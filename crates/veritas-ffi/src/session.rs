@@ -476,7 +476,10 @@ impl Session {
 	/// v23, R-AI-1 (AI-6.17): whether the user's question names a time the
 	/// period words don't read, outside the budget's names. A tool that reads
 	/// a period runs only when this is clear.
-	pub fn period_guard(&self, question: String) -> Result<crate::period_guard::PeriodGuard, FfiError> {
+	pub fn period_guard(
+		&self,
+		question: String,
+	) -> Result<crate::period_guard::PeriodGuard, FfiError> {
 		self.core.period_guard(&question)
 	}
 
@@ -1721,7 +1724,11 @@ pub(crate) mod tests {
 		let refused = crate::period_guard::PeriodGuard::Refused {
 			hint: crate::periods::PERIOD_HINT.to_owned(),
 		};
-		assert_eq!(core.period_guard(&question).unwrap(), refused, "not yet a name");
+		assert_eq!(
+			core.period_guard(&question).unwrap(),
+			refused,
+			"not yet a name"
+		);
 		let (group, _) = busy_group(&data(&core));
 		core.perform(Command::CreateCategory {
 			group_id: group,

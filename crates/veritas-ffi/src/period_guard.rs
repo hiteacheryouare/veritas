@@ -80,10 +80,26 @@ pub(crate) fn period_guard(question: &str, data: &BudgetData) -> PeriodGuard {
 /// Every category, group, payee, account and bill name. A goal's name is its
 /// category's.
 fn names(data: &BudgetData) -> Vec<String> {
-	let categories = data.categories.values().filter(|c| !c.tombstone).map(|c| &c.name);
-	let groups = data.category_groups.values().filter(|g| !g.tombstone).map(|g| &g.name);
-	let payees = data.payees.values().filter(|p| !p.tombstone).map(|p| &p.name);
-	let accounts = data.accounts.values().filter(|a| !a.tombstone).map(|a| &a.name);
+	let categories = data
+		.categories
+		.values()
+		.filter(|c| !c.tombstone)
+		.map(|c| &c.name);
+	let groups = data
+		.category_groups
+		.values()
+		.filter(|g| !g.tombstone)
+		.map(|g| &g.name);
+	let payees = data
+		.payees
+		.values()
+		.filter(|p| !p.tombstone)
+		.map(|p| &p.name);
+	let accounts = data
+		.accounts
+		.values()
+		.filter(|a| !a.tombstone)
+		.map(|a| &a.name);
 	let bills = data
 		.schedules
 		.values()
@@ -116,7 +132,9 @@ fn words(question: &str) -> Vec<Word> {
 	let mut rest = text.as_str();
 	while let Some(start) = rest.find(char::is_alphanumeric) {
 		rest = &rest[start..];
-		let end = rest.find(|c: char| !c.is_alphanumeric()).unwrap_or(rest.len());
+		let end = rest
+			.find(|c: char| !c.is_alphanumeric())
+			.unwrap_or(rest.len());
 		words.push(Word {
 			text: rest[..end].to_owned(),
 			named: false,
@@ -136,7 +154,11 @@ fn mark_names(words: &mut [Word], names: &[String]) {
 			continue;
 		}
 		for start in 0..=(keys.len() - parts.len()) {
-			if keys[start..start + parts.len()].iter().zip(&parts).all(|(key, part)| key == part) {
+			if keys[start..start + parts.len()]
+				.iter()
+				.zip(&parts)
+				.all(|(key, part)| key == part)
+			{
 				for word in &mut words[start..start + parts.len()] {
 					word.named = true;
 				}
@@ -249,15 +271,44 @@ mod tests {
 
 	#[test]
 	fn a_whole_name_is_never_read_for_time_words() {
-		let budget = names(&["Holiday Gifts", "Spring Street Cafe", "Easter Seals", "Weekend Trips"]);
-		assert!(!refuses("How much did I spend on Holiday Gifts last year?", &budget));
-		assert!(refuses("How much did I spend on Holiday Gifts over the holidays last year?", &budget));
-		assert!(!refuses("How much did I spend at Spring Street Cafe last month?", &budget));
-		assert!(!refuses("What did I give to Easter Seals this year?", &budget));
-		assert!(!refuses("How much went on weekend trips this year?", &budget), "by the AI-3.6 key");
-		assert!(refuses("How much did I spend at Spring Street Cafe last month?", &[]), "not a name in this budget");
+		let budget = names(&[
+			"Holiday Gifts",
+			"Spring Street Cafe",
+			"Easter Seals",
+			"Weekend Trips",
+		]);
+		assert!(!refuses(
+			"How much did I spend on Holiday Gifts last year?",
+			&budget
+		));
+		assert!(refuses(
+			"How much did I spend on Holiday Gifts over the holidays last year?",
+			&budget
+		));
+		assert!(!refuses(
+			"How much did I spend at Spring Street Cafe last month?",
+			&budget
+		));
+		assert!(!refuses(
+			"What did I give to Easter Seals this year?",
+			&budget
+		));
 		assert!(
-			refuses("How much did I spend on Holiday last year?", &names(&["Holiday Gifts"])),
+			!refuses("How much went on weekend trips this year?", &budget),
+			"by the AI-3.6 key"
+		);
+		assert!(
+			refuses(
+				"How much did I spend at Spring Street Cafe last month?",
+				&[]
+			),
+			"not a name in this budget"
+		);
+		assert!(
+			refuses(
+				"How much did I spend on Holiday last year?",
+				&names(&["Holiday Gifts"])
+			),
 			"part of a name is not the name"
 		);
 	}

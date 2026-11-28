@@ -57,7 +57,7 @@ struct AssistantReadOnlyTests {
 	@Test func everyToolIsBuiltFromTheReadsAloneAndCallsOnlyThem() async throws {
 		let queries = RecordingQueries()
 		let context = AssistantContext(queries: queries, format: MoneyFormat(), today: "2026-11-17")
-		let tools = AssistantTools.all(context)
+		let tools = PeriodGuardedTool.guarding(AssistantTools.all(context), asked: AskedQuestion(), queries: queries)
 		#expect(tools.count == 15)
 		for tool in tools {
 			for child in Self.descendants(of: tool) {
@@ -80,6 +80,7 @@ struct AssistantReadOnlyTests {
 		_ = try? await GoalsTool(context: context).call(arguments: .init())
 		_ = try? await TaxSummaryTool(context: context).call(arguments: .init(year: "2026"))
 		_ = try? await SavedReportTool(context: context).call(arguments: .init(name: "Spending"))
+		_ = try? await tools.first { $0.name == "spending" }?.run(AssistantToolInput(["period": .text("last month")]))
 		#expect(queries.calls.isSubset(of: Self.allowedQueries))
 		#expect(queries.calls == Self.allowedQueries.subtracting(["customReport(_:today:)"]), "customReport runs only once customReports finds the name")
 	}
@@ -134,6 +135,10 @@ final class RecordingQueries: ReadOnlyBudgetQueries {
 
 	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod { throw record("netProfitPeriod(first:last:)") }
 	func budgetHabits(today: String) async throws -> BudgetHabits { throw record("budgetHabits(today:)") }
+	func periodGuard(question: String) async throws -> PeriodGuard {
+		_ = record("periodGuard(question:)")
+		return .clear
+	}
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown { throw record("spendingByCategory(first:last:)") }
 	func balanceSheet(asOf: String) async throws -> BalanceSheet { throw record("balanceSheet(asOf:)") }
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn { throw record("cashFlowStatement(first:last:)") }
