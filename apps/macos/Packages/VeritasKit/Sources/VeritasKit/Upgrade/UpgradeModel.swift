@@ -62,7 +62,6 @@ public final class UpgradeModel: Identifiable {
 	public nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
 
 	public static let nothingToUpgrade = "Nothing to upgrade right now."
-	public static let nothingChanges = "Nothing changes until you confirm."
 
 	public var visible: [MigrationSuggestion] {
 		(suggestions ?? []).filter { showsDismissed || !$0.dismissed }

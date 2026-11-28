@@ -7,7 +7,11 @@ import VeritasKit
 struct WorkspaceWindow: View {
 	static let id = "workspace"
 
-	@State private var model = WorkspaceModel(library: LaunchEnvironment.library(), localSettings: LaunchEnvironment.localSettings())
+	@State private var model = WorkspaceModel(
+		library: LaunchEnvironment.library(),
+		localSettings: LaunchEnvironment.localSettings(),
+		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport
+	)
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
 	@SceneStorage("destination") private var storedDestination = Destination.start
 	@SceneStorage("budgetDirectory") private var storedBudgetDirectory = ""
@@ -74,6 +78,12 @@ struct WorkspaceWindow: View {
 				Task { tour.offer(await model.tourBudget()) }
 			}
 		}
+		// Ryan: the tour first, then the upgrade offer once it's finished or skipped.
+		.onChange(of: tour.index) { _, index in
+			if index == nil, model.upgradeOfferPending {
+				Task { await model.presentPendingUpgrade() }
+			}
+		}
 		.task {
 			model.go(to: storedDestination)
 			if let directory = LaunchEnvironment.budgetToOpenOnLaunch ?? restoredBudgetDirectory {
@@ -99,5 +109,10 @@ struct WorkspaceWindow: View {
 
 	private func importActualZip(_ zip: URL) async {
 		await model.importActualZip(zip)
+		guard model.upgradeOfferPending else { return }
+		tour.offer(await model.tourBudget())
+		if tour.current == nil {
+			await model.presentPendingUpgrade()
+		}
 	}
 }

@@ -11,17 +11,32 @@ struct UpgradeModelTests {
 		let library = UpgradeLibrary()
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
 		await model.importActualZip(URL(filePath: "/tmp/actual.zip"))
+		#expect(model.upgradeOfferPending, "the offer waits for the window to show it, after the tour")
+		#expect(model.upgrade == nil)
+		#expect(library.session.offerMarks == 0, "it's recorded only when it shows")
+		await model.presentPendingUpgrade()
 		#expect(model.upgrade?.step == .offer)
 		#expect(library.session.offerMarks == 1)
+		#expect(!model.upgradeOfferPending)
 
 		model.upgrade = nil
 		await model.reopen(directory: URL(filePath: "/tmp/budget"))
 		#expect(model.upgrade == nil, "it never opens by itself again")
 		await model.importActualZip(URL(filePath: "/tmp/actual.zip"))
-		#expect(model.upgrade == nil, "not even after another import of the same file")
+		#expect(!model.upgradeOfferPending, "not even after another import of the same file")
 
 		model.showUpgrade()
 		#expect(model.upgrade?.step == .overview, "the File menu opens it at any time")
+	}
+
+	@Test func uiTestLaunchesCanTurnTheOfferOff() async {
+		let library = UpgradeLibrary()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), offersUpgradeAfterImport: false)
+		await model.importActualZip(URL(filePath: "/tmp/actual.zip"))
+		#expect(!model.upgradeOfferPending)
+		await model.presentPendingUpgrade()
+		#expect(model.upgrade == nil)
+		#expect(library.session.offerMarks == 0)
 	}
 
 	@Test func onlyPreTickedItemsStartTickedAndABlockedPairTicksOne() async {

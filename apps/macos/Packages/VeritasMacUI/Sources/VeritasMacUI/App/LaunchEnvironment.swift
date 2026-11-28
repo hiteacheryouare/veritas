@@ -38,6 +38,17 @@ enum LaunchEnvironment {
 		return .standard
 	}()
 
+	/// MIG-1.1's offer after an import. UI tests don't get it, so it never
+	/// covers a journey, unless they pass `-VeritasUpgradeOffer YES`.
+	static var offersUpgradeAfterImport: Bool {
+		#if DEBUG
+		if StubLaunch.current != nil || RealCoreLaunch.isOn {
+			return UserDefaults.standard.bool(forKey: "VeritasUpgradeOffer")
+		}
+		#endif
+		return true
+	}
+
 	/// UI tests can't drive a folder panel, so the stub picks its folder itself.
 	static var backupFolderWithoutPanel: URL? {
 		#if DEBUG

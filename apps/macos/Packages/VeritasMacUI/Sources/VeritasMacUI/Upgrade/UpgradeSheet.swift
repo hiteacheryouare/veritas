@@ -38,8 +38,6 @@ struct UpgradeSheet: View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			Text("Veritas can move some of how you used Actual onto its own features: goals, the Net worth card, debt and savings categories, and bill names.")
 				.fixedSize(horizontal: false, vertical: true)
-			Text(UpgradeModel.nothingChanges)
-				.foregroundStyle(.textSecondary)
 			HStack {
 				Spacer()
 				Button("Not Now", role: .cancel) { dismiss() }
@@ -70,8 +68,6 @@ struct UpgradeSheet: View {
 						LabeledRow(Self.overviewLine(line.conversion, count: line.count)) { EmptyView() }
 					}
 				}
-				Text(UpgradeModel.nothingChanges)
-					.foregroundStyle(.textSecondary)
 			}
 			if model.hasDismissed {
 				Toggle("Show dismissed", isOn: $model.showsDismissed)

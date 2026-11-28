@@ -30,7 +30,7 @@ struct UpgradeScreenshotTests {
 		let overview = try DrawnText.texts(in: UpgradeSheet(model: model, format: workspace.format), size: CGSize(width: 560, height: 320))
 		#expect(overview.contains("1 envelope made a goal"))
 		#expect(overview.contains("1 category marked as debt or savings"))
-		#expect(overview.contains(UpgradeModel.nothingChanges))
+		#expect(!overview.contains("Nothing changes until you confirm."), "Ryan: no reassurance lines")
 		try render(UpgradeSheet(model: model, format: workspace.format), named: "overview")
 		model.step = .review
 		#expect(model.ticked == ["goal:vacation"], "the debt kind needs the user's judgment, so it starts unticked")
