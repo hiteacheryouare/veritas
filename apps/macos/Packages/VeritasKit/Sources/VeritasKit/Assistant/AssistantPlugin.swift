@@ -92,11 +92,17 @@ public final class PluginAssistant: AssistantAnswering {
 	public func answer(_ question: String) -> AsyncThrowingStream<String, any Error> {
 		let conversation = conversation ?? makeConversation()
 		self.conversation = conversation
-		asked.text = question
+		let asked = asked
 		return AsyncThrowingStream { continuation in
 			guard let conversation else {
 				continuation.finish(throwing: AssistantFailure(message: Self.unavailable))
 				return
+			}
+			// AI-6.17: a refused question's answer is the hint itself. Ending
+			// the stream also stops the model.
+			asked.ask(question) { hint in
+				continuation.yield(hint)
+				continuation.finish()
 			}
 			let progress = conversation.model.respond(to: question) { partial in
 				continuation.yield(partial)

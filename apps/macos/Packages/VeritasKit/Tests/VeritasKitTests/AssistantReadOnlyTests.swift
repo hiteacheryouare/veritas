@@ -125,6 +125,11 @@ final class RecordingQueries: ReadOnlyBudgetQueries {
 	struct Unreachable: Error {}
 
 	private let recorded = Mutex<Set<String>>([])
+	private let guarded: PeriodGuard
+
+	init(guard guarded: PeriodGuard = .clear) {
+		self.guarded = guarded
+	}
 
 	var calls: Set<String> { recorded.withLock { $0 } }
 
@@ -137,7 +142,7 @@ final class RecordingQueries: ReadOnlyBudgetQueries {
 	func budgetHabits(today: String) async throws -> BudgetHabits { throw record("budgetHabits(today:)") }
 	func periodGuard(question: String) async throws -> PeriodGuard {
 		_ = record("periodGuard(question:)")
-		return .clear
+		return guarded
 	}
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown { throw record("spendingByCategory(first:last:)") }
 	func balanceSheet(asOf: String) async throws -> BalanceSheet { throw record("balanceSheet(asOf:)") }
