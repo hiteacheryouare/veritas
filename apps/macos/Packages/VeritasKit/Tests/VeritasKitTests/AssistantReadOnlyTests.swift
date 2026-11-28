@@ -20,6 +20,7 @@ struct AssistantReadOnlyTests {
 	static let allowedQueries: Set<String> = [
 		"netProfitPeriod(first:last:)",
 		"budgetHabits(today:)",
+		"periodGuard(question:)",
 		"spendingByCategory(first:last:)",
 		"balanceSheet(asOf:)",
 		"cashFlowStatement(first:last:)",
