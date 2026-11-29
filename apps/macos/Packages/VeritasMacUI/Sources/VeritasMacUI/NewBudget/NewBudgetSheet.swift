@@ -12,12 +12,17 @@ struct NewBudgetSheet: View {
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			Text(title)
 				.font(.text(.title, weight: .semibold))
-			Group {
-				switch setup.step {
-				case .basics: BasicsStep(setup: setup)
-				case .accounts: AccountsStep(setup: setup)
-				case .paycheckSavings: PaycheckSavingsStep(setup: setup)
+			// The steps overlap as they cross-fade and the height changes at once,
+			// so Continue never moves under a quick second click.
+			ZStack(alignment: .topLeading) {
+				Group {
+					switch setup.step {
+					case .basics: BasicsStep(setup: setup)
+					case .accounts: AccountsStep(setup: setup)
+					case .paycheckSavings: PaycheckSavingsStep(setup: setup)
+					}
 				}
+				.motionTransition(.fade)
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
 			if let problem = setup.problem {
