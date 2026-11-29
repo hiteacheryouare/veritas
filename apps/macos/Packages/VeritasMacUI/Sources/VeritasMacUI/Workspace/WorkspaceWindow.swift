@@ -7,7 +7,12 @@ import VeritasKit
 struct WorkspaceWindow: View {
 	static let id = "workspace"
 
-	@State private var model = WorkspaceModel(library: LaunchEnvironment.library(), localSettings: LaunchEnvironment.localSettings(), recents: LaunchEnvironment.recentBudgets)
+	@State private var model = WorkspaceModel(
+		library: LaunchEnvironment.library(),
+		localSettings: LaunchEnvironment.localSettings(),
+		recents: LaunchEnvironment.recentBudgets,
+		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport
+	)
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
 	@SceneStorage("destination") private var storedDestination = Destination.start
 	@SceneStorage("budgetDirectory") private var storedBudgetDirectory = ""
@@ -47,6 +52,16 @@ struct WorkspaceWindow: View {
 				PlaceholderSheet(sheet: sheet)
 			}
 		}
+		.sheet(item: $model.upgrade) { upgrade in
+			UpgradeSheet(model: upgrade, format: model.format)
+		}
+		.sheet(item: Binding(get: { model.reverting?.question }, set: { question in
+			if question == nil { model.reverting = nil }
+		})) { question in
+			if let reverting = model.reverting {
+				UpgradeQuestionSheet(model: reverting, question: question, format: model.format)
+			}
+		}
 		.sheet(isPresented: $model.isOpenPickerShown) {
 			OpenBudgetSheet(budgets: model.budgetList) { budget in
 				Task { await model.openListedBudget(budget) }
@@ -62,6 +77,21 @@ struct WorkspaceWindow: View {
 				tour.stop()
 			} else {
 				Task { tour.offer(await model.tourBudget()) }
+			}
+		}
+		// Ryan: the tour first, then the upgrade offer once it's finished or skipped.
+		.onChange(of: model.upgradeOfferPending) { _, pending in
+			guard pending else { return }
+			Task {
+				tour.offer(await model.tourBudget())
+				if tour.current == nil {
+					await model.presentPendingUpgrade()
+				}
+			}
+		}
+		.onChange(of: tour.index) { _, index in
+			if index == nil, model.upgradeOfferPending {
+				Task { await model.presentPendingUpgrade() }
 			}
 		}
 		.task {

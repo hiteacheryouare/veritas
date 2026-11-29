@@ -33,6 +33,21 @@ public final class WorkspaceModel {
 	public var alert: ErrorAlert?
 	public var isImportPanelShown = false
 	public var newBudgetSetup: NewBudgetSetup?
+	/// "Upgrade to Veritas features" (MIG-1), offered once after an import
+	/// and opened from the File menu.
+	public var upgrade: UpgradeModel?
+	/// MIG-1.1's offer is due after this import. The window shows it once
+	/// the first-launch tour is finished or skipped (D79), or at once when
+	/// there is no tour. Shell state only: whether an offer is due at all is
+	/// the core's `migrationOfferDue(today:)`.
+	public private(set) var upgradeOfferPending = false
+	/// The keys of upgraded items (`goal:<category>`, `kind:<category>`,
+	/// `bill:<schedule>`, `report:<widget>`), so each screen offers Revert
+	/// where the item lives (MIG-1.5).
+	public private(set) var upgradedKeys: Set<String> = []
+	/// A Revert started from a screen, kept while it asks a question
+	/// (MIG-4.7, MIG-5.6).
+	public var reverting: UpgradeModel?
 	public var isPaletteShown = false
 	public var isFindShown = false
 	public var isAssistantShown = false
@@ -56,6 +71,7 @@ public final class WorkspaceModel {
 	@ObservationIgnored private var held: URL?
 	@ObservationIgnored private let maintenanceInterval: Duration
 	@ObservationIgnored private let checkingInterval: Duration
+	@ObservationIgnored private let offersUpgradeAfterImport: Bool
 
 	/// The core asks to be maintained every few minutes, and more often while
 	/// its open check runs, because that check can turn the budget read-only.
@@ -65,7 +81,8 @@ public final class WorkspaceModel {
 		recents: RecentBudgets? = nil,
 		format: MoneyFormat = MoneyFormat(locale: .current),
 		maintenanceInterval: Duration = .seconds(300),
-		checkingInterval: Duration = .seconds(2)
+		checkingInterval: Duration = .seconds(2),
+		offersUpgradeAfterImport: Bool = true
 	) {
 		self.library = library
 		self.localSettings = localSettings
@@ -73,6 +90,7 @@ public final class WorkspaceModel {
 		fallbackFormat = format
 		self.maintenanceInterval = maintenanceInterval
 		self.checkingInterval = checkingInterval
+		self.offersUpgradeAfterImport = offersUpgradeAfterImport
 	}
 
 	public var canUndo: Bool {
@@ -104,6 +122,7 @@ public final class WorkspaceModel {
 		let library = library
 		recents.hold(directory)
 		await open(during: .open) { try await library.open(directory: directory) }
+		await armUpgradeOffer()
 		recents.release(directory)
 	}
 
@@ -131,6 +150,48 @@ public final class WorkspaceModel {
 			defer { if access { zip.stopAccessingSecurityScopedResource() } }
 			return try await library.importActualZip(zip, into: directory)
 		}
+		await armUpgradeOffer()
+	}
+
+	/// MIG-1.1 (#128): the core decides whether the offer is due, after an
+	/// import and on a later open alike, such as after quitting mid-tour.
+	private func armUpgradeOffer() async {
+		guard phase == .open, offersUpgradeAfterImport else { return }
+		let today = Self.today()
+		if await report({ try await $0.migrationOfferDue(today: today) }) == true {
+			upgradeOfferPending = true
+		}
+	}
+
+	public func isUpgraded(_ key: String) -> Bool {
+		upgradedKeys.contains(key)
+	}
+
+	/// Revert from the screen an upgraded item lives on. A kind change or a
+	/// goal whose group is gone asks first, through `reverting`.
+	public func revertUpgrade(_ key: String) async {
+		let model = UpgradeModel(workspace: self, offering: false)
+		reverting = model
+		await model.revert(key)
+		if model.question == nil {
+			reverting = nil
+		}
+	}
+
+	/// File, "Upgrade to Veritas features…", for any budget at any time.
+	public func showUpgrade() {
+		guard phase == .open else { return }
+		upgrade = UpgradeModel(workspace: self, offering: false)
+	}
+
+	/// MIG-1.1: shows the offer an import left pending, once per file. The
+	/// offer is recorded outside undo (MIG-1.8) as it shows, so it never
+	/// opens by itself again, even after an export and a new import.
+	public func presentPendingUpgrade() async {
+		guard upgradeOfferPending, phase == .open else { return }
+		upgradeOfferPending = false
+		await change { try await $0.markMigrationOffered() }
+		upgrade = UpgradeModel(workspace: self, offering: true)
 	}
 
 	public func startNewBudget() {
@@ -432,6 +493,7 @@ public final class WorkspaceModel {
 		hold(nil)
 		maintenance?.cancel()
 		maintenance = nil
+		upgradeOfferPending = false
 		await session?.close()
 		session = nil
 		overview = nil
@@ -449,6 +511,7 @@ public final class WorkspaceModel {
 		guard let session else { return }
 		do {
 			apply(try await session.overview())
+			upgradedKeys = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
 			if sheet == .integrityReport, integrityReport == .budget(findings: nil) {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
@@ -533,6 +596,8 @@ public final class WorkspaceModel {
 	) async {
 		let previousPhase = phase
 		phase = .working
+		// An offer queued for the budget this replaces never shows over the next.
+		upgradeOfferPending = false
 		do {
 			let opened = try await opening()
 			let overview: BudgetOverview
