@@ -245,7 +245,7 @@ private struct WrappedIssueWriter {
 		if redacted {
 			// A refund-heavy year has a negative share, and "went out" can't be negative in words.
 			page.headline = report.shares.outVsIn.flatMap { $0 >= 0 ? "\(percent($0)) of what came in went out." : nil } ?? "The ledger"
-			page.dek = [report.shares.net.map(netShareSentence) ?? netWordsSentence, partialPriorYear].compactMap(\.self).joined(separator: " ")
+			page.dek = ledgerDek(net: netLine(otherwise: report.shares.net.map(netShareSentence) ?? netWordsSentence))
 			page.rows = [
 				// Every share on the page is of what came in, so it is the whole.
 				WrappedPage.Row(id: "in", label: "Came in", value: report.shares.outVsIn == nil ? WrappedWords.notApplicable : percent(1_000), note: change(prior.totalIn), share: nil),
@@ -254,7 +254,7 @@ private struct WrappedIssueWriter {
 			]
 		} else {
 			page.headline = "\(money(report.totalIn)) came in.\n\(money(report.totalOut)) went out."
-			page.dek = [netSentence, partialPriorYear].compactMap(\.self).joined(separator: " ")
+			page.dek = ledgerDek(net: netLine(otherwise: netSentence))
 			page.rows = [
 				WrappedPage.Row(id: "in", label: "Came in", value: money(report.totalIn), note: change(prior.totalIn), share: nil),
 				WrappedPage.Row(id: "out", label: "Went out", value: money(report.totalOut), note: change(prior.totalOut), share: nil),
@@ -272,6 +272,19 @@ private struct WrappedIssueWriter {
 
 	private var netLabel: String {
 		report.net < 0 ? "Came up short" : "Left over"
+	}
+
+	/// FC-8 rule 3, W-37: with net exactly 0 nothing was left over or short,
+	/// so both modes write the fixed line, and a year of transfers only (W-23)
+	/// writes none.
+	private func netLine(otherwise sentence: @autoclosure () -> String) -> String? {
+		guard report.net == 0 else { return sentence() }
+		return report.totalIn != 0 || report.totalOut != 0 ? "What came in covered what went out." : nil
+	}
+
+	private func ledgerDek(net: String?) -> String? {
+		let dek = [net, partialPriorYear].compactMap(\.self).joined(separator: " ")
+		return dek.isEmpty ? nil : dek
 	}
 
 	private var netSentence: String {

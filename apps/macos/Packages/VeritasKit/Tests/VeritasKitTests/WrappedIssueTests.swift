@@ -328,11 +328,55 @@ struct WrappedIssueTests {
 		#expect(ledger?.dek == "That came up short.", "the net in words alone, so the dek stays")
 	}
 
+	/// docs/finance/forecasting.md W-37: total in and total out of 500000, net 0.
+	static func zeroNet(totalIn: Int64 = 500_000) -> WrappedReport {
+		var report = Self.report()
+		report.totalIn = totalIn
+		report.totalOut = totalIn
+		report.net = 0
+		report.shares.outVsIn = 1_000
+		report.shares.net = 0
+		return report
+	}
+
+	/// W-23: transfers only, so nothing came in or went out.
+	static var transfersOnly: WrappedReport {
+		var report = Self.report()
+		report.totalIn = 0
+		report.totalOut = 0
+		report.net = 0
+		report.shares.outVsIn = nil
+		report.shares.net = nil
+		return report
+	}
+
+	@Test func w37_aZeroNetIsCoveredInBothModes() {
+		let covered = "What came in covered what went out."
+		for redacted in [false, true] {
+			#expect(Self.page(.ledger, Self.zeroNet(), redacted: redacted)?.dek == covered, "not \"That left $0.00\" or \"0.0% was left over.\"")
+		}
+		var reversed = Self.zeroNet(totalIn: -20_000)
+		reversed.shares.outVsIn = nil
+		reversed.shares.net = nil
+		for redacted in [false, true] {
+			#expect(Self.page(.ledger, reversed, redacted: redacted)?.dek == covered, "W-37's variant: income reversed and refunds beat spending")
+		}
+	}
+
+	@Test func w23_aYearOfTransfersOnlyWritesNoNetSentence() {
+		for redacted in [false, true] {
+			let ledger = Self.page(.ledger, Self.transfersOnly, redacted: redacted)
+			#expect(ledger != nil)
+			#expect(ledger?.dek == nil, "FC-8 rule 3: no net sentence in either mode")
+		}
+	}
+
 	// MARK: Hide amounts never reflows
 
-	/// The cowboy's ten reports: a full year, a year to date, no shares, no
+	/// The cowboy's ten reports (a full year, a year to date, no shares, no
 	/// opening net worth, a refund-heavy year, no typical share, an empty
-	/// year, one month, no goals, and no prior year.
+	/// year, one month, no goals, and no prior year), W-37's zero net and
+	/// W-23's transfers-only year.
 	static var parityReports: [(String, WrappedReport)] {
 		var noShares = Self.report()
 		noShares.shares = WrappedShares(outVsIn: nil, net: nil, debtPaydown: nil, savings: nil, biggestMonth: nil, netWorthChange: nil, otherCategories: nil, otherGroups: nil, otherPayees: nil, typicalMonth: nil)
@@ -363,7 +407,8 @@ struct WrappedIssueTests {
 		noPrior.funFacts.removeAll { if case .priorYear = $0 { true } else { false } }
 		return [("full year", Self.report()), ("year to date", Self.report(last: "2027-04-10")), ("no shares", noShares),
 			("no opening net worth", noOpening), ("refund-heavy", refundHeavy), ("no typical share", noTypical),
-			("empty year", empty), ("one month", oneMonth), ("no goals", noGoals), ("no prior year", noPrior)]
+			("empty year", empty), ("one month", oneMonth), ("no goals", noGoals), ("no prior year", noPrior),
+			("zero net", Self.zeroNet()), ("transfers only", Self.transfersOnly)]
 	}
 
 	/// A page's shape: which of its words exist, which rows it has and which
