@@ -6,6 +6,7 @@ import VeritasCore
 public protocol ReadOnlyBudgetQueries: Sendable {
 	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod
 	func budgetHabits(today: String) async throws -> BudgetHabits
+	func periodGuard(question: String) async throws -> PeriodGuard
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown
 	func balanceSheet(asOf: String) async throws -> BalanceSheet
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn

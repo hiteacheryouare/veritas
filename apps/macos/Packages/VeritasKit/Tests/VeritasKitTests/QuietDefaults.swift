@@ -2,8 +2,14 @@ import Foundation
 import VeritasCore
 import VeritasKit
 
+/// Test queries that don't exercise AI-6.17 let every question through.
+extension ReadOnlyBudgetQueries {
+	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
+}
+
 /// No-op settings calls for test sessions that don't exercise them.
 extension BudgetSession {
+	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
 	func backupStatus() async throws -> BackupStatus { .none }
 	func setBackupFolder(_ folder: URL?) async throws {}
 	func backUpNow() async throws {}

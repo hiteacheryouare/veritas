@@ -13,6 +13,8 @@ mod goals;
 mod migration;
 mod money;
 mod names;
+mod period_guard;
+mod periods;
 mod records;
 mod reports;
 mod rules;
