@@ -23,6 +23,7 @@ mod statements;
 mod tax_setup;
 #[cfg(test)]
 mod test_support;
+mod to_budget;
 mod wrapped;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -95,9 +96,14 @@ pub use rules::{
 pub use session::{ChangeListener, Session};
 pub use statements::{IncomeStatement, StatementEntity, StatementGroup};
 pub use tax_setup::{TaxCategoryBucket, TaxSetup, TaxTagMapping, TaxTagMeaning};
+pub use to_budget::{
+	ToBudgetActions, ToBudgetBlock, ToBudgetFill, ToBudgetFillReason, ToBudgetHold,
+	ToBudgetPlanView, ToBudgetSkip, ToBudgetSkipReason, ToBudgetState,
+};
 pub use wrapped::{
-	WrappedCategory, WrappedFact, WrappedGroup, WrappedMeasure, WrappedMonth, WrappedNoSpend,
-	WrappedPayee, WrappedPriorYear, WrappedReport, WrappedShares, WrappedStreak, YearChange,
+	WrappedCategory, WrappedFact, WrappedGroup, WrappedMeasure, WrappedMonth, WrappedMonthEnd,
+	WrappedNoSpend, WrappedPayee, WrappedPriorYear, WrappedReachedGoal, WrappedReport,
+	WrappedShares, WrappedStreak, YearChange,
 };
 
 uniffi::setup_scaffolding!();
