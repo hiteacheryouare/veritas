@@ -4,9 +4,14 @@ Status: draft for the independent Fred's D49 review. Owner: Fred. Builds on clas
 
 ## MIG-1 The wizard
 
-- **MIG-1.1** **When it is offered.** After an Actual import, once: the first time the imported budget opens with its import finished, a sheet offers it, with "Not now" and "Show me". It records that it was offered (`veritas_meta` key `migration.offered`, value `1`, a settings write that is not an undo step, MIG-1.8), so it never opens by itself again, in this file or after the file is exported and opened again. A budget created in Veritas is never offered it. File, "Upgrade to Veritas features…" opens it at any time, for any budget. With nothing to suggest it says "Nothing to upgrade right now."
+- **MIG-1.1** **When it is offered.** After an Actual import, a sheet offers the upgrade, with "Not now" and "Show me". The state is one `veritas_meta` key, `migration.offered`, a settings write that is not an undo step (MIG-1.8), which holds in this file and after the file is exported and opened again:
+  - **An import writes `migration.offered = 0`** (the offer is due). Showing the sheet writes `1`. A missing key means the budget was never imported and is never offered it, so a budget created in Veritas is never offered the upgrade.
+  - **The offer is due** when `migration.offered` is `0` and at least one suggestion sits at a shown level (pre-ticked or shown, unticked, MIG-1.4). The first offer and a re-armed one share this one condition. If nothing sits at a shown level, the automatic offer is not shown and `migration.offered` stays `0`, so a later reopen that does produce a suggestion can still offer it.
+  - **When it appears.** The imported budget opens with its import finished and the offer is due. After the first import the offer waits for the onboarding tour (D79): when the tour runs for that budget, it appears once the tour has finished or been skipped, and not before. When no tour runs for that budget (it has already run, or none is due), it appears at once when the budget opens. If the app quit during the tour or the tour was left unfinished, the value is still `0`, so the next open arms the offer again under the same rule.
+  - **`1` is written when the sheet is shown**, not when it is dismissed. At `1` the offer never opens by itself again, until another import writes `0`.
+  - File, "Upgrade to Veritas features…" opens it at any time, for any budget. With nothing to suggest it says "Nothing to upgrade right now."
 - **MIG-1.2** **It only suggests.** Detection reads the budget and writes nothing. Nothing changes until the user ticks an item and confirms on the last step. Closing the sheet, "Not now" or "Cancel" writes nothing except `migration.offered`, which is not an undo step (MIG-1.8).
-- **MIG-1.3** **Steps.** (1) Overview: one line per conversion with its count, and the sentence "Nothing changes until you confirm." (2) Review: each suggestion with a checkbox, the signals behind it with their figures ("Why we suggest this"), and "Don't suggest again". (3) Confirm: for each ticked item what will be written, and what will change in reports, with the figures (MIG-2.4). The Apply button is on this step only.
+- **MIG-1.3** **Steps.** (1) Overview: one line per conversion with its count, and no reassurance line: the Review and Confirm steps already make clear that nothing changes until the user confirms (MIG-1.2). (2) Review: each suggestion with a checkbox, the signals behind it with their figures ("Why we suggest this"), and "Don't suggest again". (3) Confirm: for each ticked item what will be written, and what will change in reports, with the figures (MIG-2.4). The Apply button is on this step only.
 - **MIG-1.4** **Confidence.** Every suggestion has one of three levels, decided by the rules of its conversion:
   - **Pre-ticked**: every signal rule holds, the change is reversible, and nothing the user set is overwritten. The box is ticked, and the user can untick it.
   - **Shown, unticked**: plausible, but it needs the user's judgment, or it needs a figure only the user knows. Unticked, and the sheet's "Select suggested" never ticks it.
@@ -152,3 +157,8 @@ Ryan answered the open questions of the first draft.
 3. **Tidied bill names show in Veritas only** (MIG-6.5).
 4. **(c) is pre-ticked only on strict signals** (MIG-5.3).
 5. **Apply is one command with one undo step** (MIG-1.5).
+
+## MIG-10 Decisions (Ryan, 2026-11-28)
+
+1. **The offer waits for the tour after the first import.** After the first import, the onboarding tour (D79) runs first, and the offer appears once the tour is finished or skipped. On later imports it appears right away (MIG-1.1).
+2. **The offer sheet has no "Nothing changes until you confirm." line.** It is a reassurance line, against the UI-copy rule. MIG-1.2's rule that nothing changes until the user ticks and confirms is unchanged, and the Review and Confirm steps carry it (MIG-1.3).

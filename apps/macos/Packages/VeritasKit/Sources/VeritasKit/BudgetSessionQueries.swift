@@ -14,6 +14,10 @@ struct BudgetSessionQueries: ReadOnlyBudgetQueries {
 		try await session.budgetHabits(today: today)
 	}
 
+	func periodGuard(question: String) async throws -> PeriodGuard {
+		try await session.periodGuard(question: question)
+	}
+
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown {
 		try await session.spendingByCategory(first: first, last: last)
 	}
