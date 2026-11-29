@@ -771,6 +771,8 @@ fn the_entity_name_is_one_undo_step_survives_a_reopen_and_actual_reads_the_file(
 		veritas_rows(&dump, "veritas_meta", "key"),
 		[
 			("entity_name".to_owned(), "Household, LLC".to_owned()),
+			// MIG-1.1: an Actual import makes the upgrade offer due.
+			("migration.offered".to_owned(), "0".to_owned()),
 			("schema_version".to_owned(), "1".to_owned()),
 		]
 	);
@@ -788,7 +790,10 @@ fn the_entity_name_is_one_undo_step_survives_a_reopen_and_actual_reads_the_file(
 	let dump = node(&oracle, &["dump", &cleared]);
 	assert_eq!(
 		veritas_rows(&dump, "veritas_meta", "key"),
-		[("schema_version".to_owned(), "1".to_owned())]
+		[
+			("migration.offered".to_owned(), "0".to_owned()),
+			("schema_version".to_owned(), "1".to_owned()),
+		]
 	);
 }
 

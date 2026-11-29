@@ -1723,7 +1723,10 @@ fn mig_1_1_the_offer_is_due_only_after_an_import_and_with_something_to_show() {
 	};
 	let mut budget = goal_budget();
 	budget.note("vacation", "#goal 1000");
-	assert!(!due(&budget), "a budget made in Veritas has no row and is never offered");
+	assert!(
+		!due(&budget),
+		"a budget made in Veritas has no row and is never offered"
+	);
 	budget.commit(&offer_due_rows());
 	assert!(due(&budget), "an import's 0 makes it due");
 	budget.commit(&offered_rows(&budget.data));
@@ -1731,12 +1734,18 @@ fn mig_1_1_the_offer_is_due_only_after_an_import_and_with_something_to_show() {
 
 	let mut empty = goal_budget();
 	empty.commit(&offer_due_rows());
-	assert!(!due(&empty), "an import with nothing to suggest isn't offered");
+	assert!(
+		!due(&empty),
+		"an import with nothing to suggest isn't offered"
+	);
 
 	let mut dismissed = goal_budget();
 	dismissed.note("vacation", "#goal 1000");
 	dismissed.commit(&offer_due_rows());
 	let rows = dismissal_rows(&dismissed.data, "goal:vacation", true).unwrap();
 	dismissed.commit(&rows);
-	assert!(!due(&dismissed), "a dismissed suggestion is nothing to show");
+	assert!(
+		!due(&dismissed),
+		"a dismissed suggestion is nothing to show"
+	);
 }

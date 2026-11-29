@@ -338,7 +338,10 @@ fn mig_1_8_offering_and_dismissing_leave_no_undo_step() {
 		"MIG-1.1: the import made the offer due, and the #goal note gives it something to show"
 	);
 	session.mark_migration_offered().unwrap();
-	assert!(!session.migration_offer_due(TODAY.to_owned()).unwrap(), "shown once");
+	assert!(
+		!session.migration_offer_due(TODAY.to_owned()).unwrap(),
+		"shown once"
+	);
 	session.undo().unwrap();
 	session.redo().unwrap();
 	assert!(
@@ -357,7 +360,10 @@ fn mig_1_8_offering_and_dismissing_leave_no_undo_step() {
 		.unwrap();
 	assert!(dismissed.dismissed, "and the dismissal");
 	let session = reopen(&scratch, session);
-	assert!(!session.migration_offer_due(TODAY.to_owned()).unwrap(), "it survives a reopen");
+	assert!(
+		!session.migration_offer_due(TODAY.to_owned()).unwrap(),
+		"it survives a reopen"
+	);
 }
 
 /// MIG-7.5 (and MIG-2.3): undo leaves a `zero_budgets` cell the command

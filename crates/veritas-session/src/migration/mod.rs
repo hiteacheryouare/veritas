@@ -259,7 +259,9 @@ pub fn offer_due(inputs: &Inputs<'_>) -> Result<bool, CoreError> {
 	if !offer_pending(inputs.data) {
 		return Ok(false);
 	}
-	Ok(suggestions(inputs)?.iter().any(|suggestion| !suggestion.dismissed))
+	Ok(suggestions(inputs)?
+		.iter()
+		.any(|suggestion| !suggestion.dismissed))
 }
 
 /// What an Actual import writes, outside undo: the offer is due.
@@ -273,7 +275,12 @@ pub fn offer_due_rows() -> Vec<Row> {
 /// What showing the sheet writes, outside undo (MIG-1.8): it has been
 /// offered.
 pub fn offered_rows(data: &BudgetData) -> Vec<Row> {
-	if data.settings.get(&SettingKey::MigrationOffered).map(String::as_str) == Some("1") {
+	if data
+		.settings
+		.get(&SettingKey::MigrationOffered)
+		.map(String::as_str)
+		== Some("1")
+	{
 		return Vec::new();
 	}
 	vec![Row::Setting(Setting {
