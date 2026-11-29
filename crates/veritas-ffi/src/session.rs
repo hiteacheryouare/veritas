@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use veritas_domain::{CoreError, NewBudget};
 use veritas_session::{
 	Backend, CancelToken, ChangeSet, Session as CoreSession, SessionOptions, SharedSession,
+	SnapshotReason,
 };
 
 use crate::accounts::{
@@ -160,6 +161,8 @@ impl<B: Backend> Core<B> {
 				can_redo: session.can_redo(),
 				checking: session.open_check_pending(),
 				snapshot_problem: session.snapshot_problem().map(ToString::to_string),
+				snapshot_problem_is_import: session.snapshot_problem_reason()
+					== Some(SnapshotReason::Import),
 				schedule_problem: session.schedule_problem().map(ToOwned::to_owned),
 				skipped_rows: session.load_report().skipped.len() as u64,
 				audit_findings: session
@@ -226,6 +229,13 @@ impl<B: Backend> Core<B> {
 		statement: i64,
 	) -> Result<Reconciliation, FfiError> {
 		self.call(|session| crate::accounts::reconciliation(session.data()?, account, statement))
+	}
+
+	pub(crate) fn period_guard(
+		&self,
+		question: &str,
+	) -> Result<crate::period_guard::PeriodGuard, FfiError> {
+		self.call(|session| Ok(crate::period_guard::period_guard(question, session.data()?)))
 	}
 
 	pub(crate) fn goal_list(&self, today: &str) -> Result<GoalList, FfiError> {
@@ -461,6 +471,16 @@ impl Session {
 
 	pub fn state(&self) -> Result<SessionState, FfiError> {
 		self.core.state()
+	}
+
+	/// v23, R-AI-1 (AI-6.17): whether the user's question names a time the
+	/// period words don't read, outside the budget's names. A tool that reads
+	/// a period runs only when this is clear.
+	pub fn period_guard(
+		&self,
+		question: String,
+	) -> Result<crate::period_guard::PeriodGuard, FfiError> {
+		self.core.period_guard(&question)
 	}
 
 	/// `None` while the background check still runs, or if it couldn't run.
@@ -820,6 +840,7 @@ pub(crate) mod tests {
 		assert_eq!(state.read_only, None);
 		assert!(!state.can_undo);
 		assert_eq!(state.snapshot_problem, None);
+		assert!(!state.snapshot_problem_is_import);
 		assert!(state.directory.ends_with("budget"));
 
 		let second =
@@ -1693,6 +1714,36 @@ pub(crate) mod tests {
 			.find(|e| e.kind == crate::EntityKind::Category && e.id.is_some())
 			.and_then(|e| e.id.clone())
 			.unwrap()
+	}
+
+	#[test]
+	fn the_period_guard_reads_the_budgets_own_names() {
+		// AI-6.17: a whole category name is never read for time words.
+		let (_scratch, core) = imported("period-guard");
+		let question = "How much did I spend on Holiday Gifts last year?".to_owned();
+		let refused = crate::period_guard::PeriodGuard::Refused {
+			hint: crate::periods::PERIOD_HINT.to_owned(),
+		};
+		assert_eq!(
+			core.period_guard(&question).unwrap(),
+			refused,
+			"not yet a name"
+		);
+		let (group, _) = busy_group(&data(&core));
+		core.perform(Command::CreateCategory {
+			group_id: group,
+			name: "Holiday Gifts".to_owned(),
+		})
+		.unwrap();
+		assert_eq!(
+			core.period_guard(&question).unwrap(),
+			crate::period_guard::PeriodGuard::Clear
+		);
+		assert_eq!(
+			core.period_guard("How much did I spend on Holiday Gifts over the holidays last year?")
+				.unwrap(),
+			refused
+		);
 	}
 
 	#[test]

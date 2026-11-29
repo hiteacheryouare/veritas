@@ -31,7 +31,8 @@ final class CoreBudgetSession: BudgetSession {
 			currencyCode: currency.flatMap { $0.code.isEmpty ? nil : $0.code },
 			numberStyle: overview.numberFormat?.style ?? .commaDot,
 			scheduleProblem: state.scheduleProblem,
-			snapshotProblem: state.snapshotProblem
+			snapshotProblem: state.snapshotProblem,
+			snapshotProblemIsImport: state.snapshotProblemIsImport
 		)
 	}
 
@@ -179,6 +180,11 @@ final class CoreBudgetSession: BudgetSession {
 	func budgetHabits(today: String) async throws -> BudgetHabits {
 		let session = session
 		return try await Core.run { try session.budgetHabits(today: today) }
+	}
+
+	func periodGuard(question: String) async throws -> PeriodGuard {
+		let session = session
+		return try await Core.run { try session.periodGuard(question: question) }
 	}
 
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown {

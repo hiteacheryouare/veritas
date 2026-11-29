@@ -50,6 +50,8 @@ public struct BudgetOverview: Hashable, Sendable {
 	public let scheduleProblem: String?
 	/// Why the last snapshot failed.
 	public let snapshotProblem: String?
+	/// The problem is the import snapshot's, which stays for the session.
+	public let snapshotProblemIsImport: Bool
 
 	public init(
 		name: String?,
@@ -63,7 +65,8 @@ public struct BudgetOverview: Hashable, Sendable {
 		currencyCode: String? = nil,
 		numberStyle: NumberStyle = .commaDot,
 		scheduleProblem: String? = nil,
-		snapshotProblem: String? = nil
+		snapshotProblem: String? = nil,
+		snapshotProblemIsImport: Bool = false
 	) {
 		self.name = name
 		self.directory = directory
@@ -77,6 +80,7 @@ public struct BudgetOverview: Hashable, Sendable {
 		self.numberStyle = numberStyle
 		self.scheduleProblem = scheduleProblem
 		self.snapshotProblem = snapshotProblem
+		self.snapshotProblemIsImport = snapshotProblemIsImport
 	}
 
 	public var accounts: [SidebarAccount] {
@@ -131,6 +135,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod
 	/// The assistant's budget habits (R-AI-1, AI-10), computed in the core.
 	func budgetHabits(today: String) async throws -> BudgetHabits
+	/// Whether the user's question may go to a tool that reads a period (AI-6.17).
+	func periodGuard(question: String) async throws -> PeriodGuard
 	/// Net Profit's Expenses by category for inclusive dates (R-AI-1, AI-12), ranked and summed in the core.
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown
 	/// Assets, liabilities and net worth at each month's end (R-REP-5).
