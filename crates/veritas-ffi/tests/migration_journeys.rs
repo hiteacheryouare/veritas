@@ -483,3 +483,29 @@ fn mig_1_1_a_file_already_offered_is_not_offered_again_after_a_round_trip() {
 		"the file still says 1, so the import doesn't make it due"
 	);
 }
+
+/// MIG-1.1 (#128): an import quit before the offer showed, such as
+/// mid-tour, leaves `0` on disk, so the next open offers it; once shown,
+/// a later open doesn't.
+#[test]
+fn mig_1_1_an_import_closed_before_the_offer_showed_is_offered_on_the_next_open() {
+	let scratch = Scratch::new("quit-mid-tour");
+	let session = import(&scratch);
+	session
+		.perform(Command::SetCategoryNote {
+			category_id: GROCERIES.to_owned(),
+			text: "#goal 500".to_owned(),
+		})
+		.unwrap();
+	let session = reopen(&scratch, session);
+	assert!(
+		session.migration_offer_due(TODAY.to_owned()).unwrap(),
+		"imported, never shown, something to suggest"
+	);
+	session.mark_migration_offered().unwrap();
+	let session = reopen(&scratch, session);
+	assert!(
+		!session.migration_offer_due(TODAY.to_owned()).unwrap(),
+		"shown before the close"
+	);
+}
