@@ -20,6 +20,17 @@ struct ToBudgetCard: View {
 
 	private var tone: VeritasDesign.MoneyTone { sheet.toBudgetTone.design }
 
+	private var heldLine: String? {
+		sheet.forNextMonth > 0 ? "\(screen.format.amount(sheet.forNextMonth, on: .budget)) held for next month" : nil
+	}
+
+	/// What VoiceOver reads for the card: the figure and, as on screen, what's held.
+	var accessibilityText: String {
+		["\(ToBudgetWords.label(state)) \(screen.format.currency(sheet.toBudget, on: .budget))", heldLine]
+			.compactMap(\.self)
+			.joined(separator: ", ")
+	}
+
 	var body: some View {
 		VStack(spacing: Spacing.s3) {
 			Button {
@@ -35,7 +46,7 @@ struct ToBudgetCard: View {
 					moveToCategory()
 				})
 			}
-			.accessibilityLabel("\(ToBudgetWords.label(state)) \(screen.format.currency(sheet.toBudget, on: .budget))")
+			.accessibilityLabel(accessibilityText)
 			.accessibilityHint("Shows ways to assign it")
 			.accessibilityIdentifier("budget.toBudget")
 			.tourAnchor(.toBudget)
@@ -63,8 +74,8 @@ struct ToBudgetCard: View {
 					.minimumScaleFactor(0.5)
 			}
 			.foregroundStyle(Color(tone.text))
-			if sheet.forNextMonth > 0 {
-				Text("\(screen.format.amount(sheet.forNextMonth, on: .budget)) held for next month")
+			if let heldLine {
+				Text(heldLine)
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
 			}

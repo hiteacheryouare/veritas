@@ -59,6 +59,17 @@ struct ToBudgetCardTests {
 		#expect(screen.quickResult == nil)
 	}
 
+	@Test func tb_1_1_voiceOverReadsWhatsHeldForNextMonth() async throws {
+		let (_, screen) = await openBudget()
+		var sheet = try #require(screen.sheet)
+		sheet.forNextMonth = 0
+		let plain = ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {}).accessibilityText
+		#expect(!plain.contains("held"), "nothing held, nothing said")
+		sheet.forNextMonth = 20_000
+		let held = ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {}).accessibilityText
+		#expect(held == plain + ", " + screen.format.amount(20_000, on: .budget) + " held for next month", "the line the card shows")
+	}
+
 	@Test func tb_1_1_aDenseScreenKeepsTheCardSmaller() async throws {
 		let (_, screen) = await openBudget()
 		try render(
