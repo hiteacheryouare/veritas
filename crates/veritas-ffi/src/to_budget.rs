@@ -616,6 +616,90 @@ mod tests {
 	}
 
 	#[test]
+	fn tb_5_a_hold_made_from_the_popover_can_be_reset_from_it() {
+		let (_scratch, core) = imported("small");
+		core.pin_today(TODAY).unwrap();
+		let before = read(&core);
+		assert!(before.to_budget > 20_000);
+		assert!(before.hold.offered && before.hold.block.is_none());
+		assert_eq!(
+			before.hold.default_amount, before.to_budget,
+			"TB-5.1: the field defaults to the whole To Budget"
+		);
+		assert_eq!(before.hold.held, 0);
+		assert!(!before.hold.can_reset, "nothing held, so no Reset row");
+
+		let hold = |amount: i64| {
+			core.call(|session| {
+				session.perform(&Command::HoldForNextMonth {
+					month: NOVEMBER,
+					amount,
+				})
+			})
+			.unwrap();
+		};
+		hold(20_000);
+		let part = read(&core);
+		assert_eq!(part.to_budget, before.to_budget - 20_000);
+		assert_eq!(part.hold.held, 20_000);
+		assert!(
+			part.hold.can_reset,
+			"the Reset row appears once money is held"
+		);
+		assert_eq!(part.hold.default_amount, part.to_budget);
+
+		hold(i64::from(i32::MAX));
+		let all = read(&core);
+		assert_eq!(all.to_budget, 0, "TB-5.2: nothing above To Budget is held");
+		assert_eq!(all.hold.held, before.to_budget);
+		assert_eq!(all.hold.block, Some(ToBudgetBlock::Zero));
+		assert!(
+			all.hold.can_reset,
+			"TB-5.2: with To Budget at 0, Reset is the only way to release the hold"
+		);
+
+		core.call(|session| session.perform(&Command::ResetHold { month: NOVEMBER }))
+			.unwrap();
+		assert_eq!(read(&core), before, "TB-5.3: Reset gives it all back");
+	}
+
+	#[test]
+	fn tb_5_1_auto_held_income_takes_away_the_hold_row() {
+		let (_scratch, core) = imported("small");
+		core.pin_today(TODAY).unwrap();
+		let (_, _, account) = places(&core);
+		let income = core
+			.call(|session| {
+				Ok(session
+					.data()?
+					.categories
+					.values()
+					.find(|c| c.is_income && !c.hidden && !c.tombstone)
+					.unwrap()
+					.id
+					.to_string())
+			})
+			.unwrap();
+		spend(&core, "tb-paycheck", &account, &income, 250_000);
+		assert!(read(&core).hold.offered);
+
+		core.call(|session| {
+			session.perform(&Command::SetCarryover {
+				month: NOVEMBER,
+				category_id: income.clone(),
+				carryover: true,
+			})
+		})
+		.unwrap();
+		let auto = read(&core);
+		assert!(auto.hold.auto_held >= 250_000);
+		assert!(
+			!auto.hold.offered,
+			"Actual's menu leaves out Hold while income is auto-held"
+		);
+	}
+
+	#[test]
 	fn tb_1_3_an_empty_to_budget_names_its_state() {
 		assert_eq!(empty(0), Some(ToBudgetBlock::Zero));
 		assert_eq!(
