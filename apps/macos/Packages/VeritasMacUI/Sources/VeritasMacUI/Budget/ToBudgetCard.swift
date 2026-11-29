@@ -41,12 +41,11 @@ struct ToBudgetCard: View {
 			.tourAnchor(.toBudget)
 			if let result = screen.quickResult {
 				ToBudgetResultLine(text: result, screen: screen)
-					.transition(.opacity)
+					.motionTransition(.reveal)
 			}
 		}
 		.frame(maxWidth: .infinity)
-		// TODO(#114): use Motion.settle and .motionTransition(.reveal) once ws/motion lands.
-		.animation(.spring(duration: 0.32, bounce: 0), value: screen.quickResult)
+		.motion(.settle, value: screen.quickResult)
 	}
 
 	private var card: some View {
@@ -59,6 +58,7 @@ struct ToBudgetCard: View {
 					.font(.system(size: dense ? 18 : 30, weight: .semibold))
 				Text(screen.format.currency(sheet.toBudget, on: .budget))
 					.font(.figures(dense ? .title : .showcase, weight: .bold))
+					.valueChange(sheet.toBudget)
 					.lineLimit(1)
 					.minimumScaleFactor(0.5)
 			}
@@ -121,15 +121,18 @@ struct ToBudgetActionsPopover: View {
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
-		Group {
-			if isHolding, let actions = screen.toBudgetActions {
-				HoldPopover(screen: screen, toBudget: actions.hold.defaultAmount)
-			} else {
-				rows
+		// The two cross-fade in place and the size changes at once, as New
+		// Budget's steps do, so no button moves under the pointer.
+		ZStack(alignment: .topLeading) {
+			Group {
+				if isHolding, let actions = screen.toBudgetActions {
+					HoldPopover(screen: screen, toBudget: actions.hold.defaultAmount)
+				} else {
+					rows
+				}
 			}
+			.motionTransition(.fade)
 		}
-		// TODO(#114): use .motionTransition(.fade) once ws/motion lands.
-		.animation(.spring(duration: 0.32, bounce: 0), value: isHolding)
 	}
 
 	private var rows: some View {

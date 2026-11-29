@@ -87,9 +87,11 @@ final class CurrencyJourneyTests: XCTestCase {
 		XCTAssertTrue(waitUntil { picker.isEnabled })
 		picker.click()
 		app.menuItems[currency].click()
-		for _ in 0..<3 {
+		for step in ["accounts", "paycheckSavings"] {
 			app.buttons["newBudget.continue"].click()
+			XCTAssertTrue(app.descendants(matching: .any)["newBudget.\(step)"].waitForExistence(timeout: 5), step)
 		}
+		app.buttons["newBudget.continue"].click()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 15))
 		XCTAssertTrue(firstBudgetedCell(app).waitForExistence(timeout: 10))
 	}
