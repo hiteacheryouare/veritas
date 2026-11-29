@@ -346,6 +346,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		BudgetHabits(months: [], outcome: .noHistory)
 	}
 
+	/// The stub has no core to read the question with, so every question passes.
+	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
+
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown {
 		CategoryBreakdown(expenseTotal: 0, shown: [], everythingElse: nil, uncategorized: nil)
 	}
