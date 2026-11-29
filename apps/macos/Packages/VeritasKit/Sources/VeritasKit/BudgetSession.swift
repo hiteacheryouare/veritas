@@ -19,12 +19,15 @@ public struct SidebarAccount: Hashable, Identifiable, Sendable {
 public struct SidebarGroup: Hashable, Identifiable, Sendable {
 	public let name: String
 	public let accounts: [SidebarAccount]
+	/// The core placed these accounts as liabilities (ST-9.1): Credit and Loans.
+	public let isLiability: Bool
 
 	public var id: String { name }
 
-	public init(name: String, accounts: [SidebarAccount]) {
+	public init(name: String, accounts: [SidebarAccount], isLiability: Bool = false) {
 		self.name = name
 		self.accounts = accounts
+		self.isLiability = isLiability
 	}
 }
 
@@ -88,6 +91,13 @@ public struct BudgetOverview: Hashable, Sendable {
 	}
 }
 
+public extension BudgetOverview {
+	/// Whether the core places this account as a liability (ST-9.1), as the sidebar groups it.
+	func isLiability(_ accountID: String) -> Bool {
+		accountGroups.first { $0.accounts.contains { $0.id == accountID } }?.isLiability ?? false
+	}
+}
+
 /// One open budget. Every call throws `FfiError`.
 public protocol BudgetSession: AnyObject, Sendable {
 	/// False until the core can export, so Export to Actual stays disabled.
@@ -135,6 +145,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod
 	/// The assistant's budget habits (R-AI-1, AI-10), computed in the core.
 	func budgetHabits(today: String) async throws -> BudgetHabits
+	/// Whether the user's question may go to a tool that reads a period (AI-6.17).
+	func periodGuard(question: String) async throws -> PeriodGuard
 	/// Net Profit's Expenses by category for inclusive dates (R-AI-1, AI-12), ranked and summed in the core.
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown
 	/// Assets, liabilities and net worth at each month's end (R-REP-5).
