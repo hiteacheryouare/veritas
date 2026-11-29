@@ -482,9 +482,9 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.run { try session.appliedMigrations() }
 	}
 
-	func migrationOffered() async throws -> Bool {
+	func migrationOfferDue(today: String) async throws -> Bool {
 		let session = session
-		return try await Core.run { try session.migrationOffered() }
+		return try await Core.run { try session.migrationOfferDue(today: today) }
 	}
 
 	func markMigrationOffered() async throws {

@@ -243,16 +243,37 @@ pub fn dismissed_keys(data: &BudgetData) -> BTreeSet<String> {
 		.collect()
 }
 
-pub fn was_offered(data: &BudgetData) -> bool {
+/// MIG-1.1 (#128): `migration.offered` is `0` once an Actual import makes
+/// the offer due, and `1` once the sheet has shown. No row means the budget
+/// was never imported, so it is never offered.
+pub fn offer_pending(data: &BudgetData) -> bool {
 	data.settings
 		.get(&SettingKey::MigrationOffered)
-		.is_some_and(|value| value == "1")
+		.is_some_and(|value| value == "0")
 }
 
-/// MIG-1.1's record that the sheet offered itself, for
-/// `Session::write_outside_undo` (MIG-1.8).
+/// MIG-1.1: the offer shows when it is pending and at least one suggestion
+/// is at a shown level, not dismissed. The first offer after an import and
+/// the re-arm on a later open share this one test.
+pub fn offer_due(inputs: &Inputs<'_>) -> Result<bool, CoreError> {
+	if !offer_pending(inputs.data) {
+		return Ok(false);
+	}
+	Ok(suggestions(inputs)?.iter().any(|suggestion| !suggestion.dismissed))
+}
+
+/// What an Actual import writes, outside undo: the offer is due.
+pub fn offer_due_rows() -> Vec<Row> {
+	vec![Row::Setting(Setting {
+		key: SettingKey::MigrationOffered,
+		value: Some("0".to_owned()),
+	})]
+}
+
+/// What showing the sheet writes, outside undo (MIG-1.8): it has been
+/// offered.
 pub fn offered_rows(data: &BudgetData) -> Vec<Row> {
-	if was_offered(data) {
+	if data.settings.get(&SettingKey::MigrationOffered).map(String::as_str) == Some("1") {
 		return Vec::new();
 	}
 	vec![Row::Setting(Setting {

@@ -261,8 +261,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// One item's Revert (MIG-2.3), or what the user must answer first.
 	func revertMigration(key: String, groupID: String?, confirmed: Bool, today: String) async throws -> MigrationRevert
 	func appliedMigrations() async throws -> [AppliedMigration]
-	/// MIG-1.1: whether the sheet already offered itself for this file.
-	func migrationOffered() async throws -> Bool
+	/// MIG-1.1 (#128): whether the sheet should offer itself now.
+	func migrationOfferDue(today: String) async throws -> Bool
 	/// Not an undo step (MIG-1.8).
 	func markMigrationOffered() async throws
 	/// "Don't suggest again", or bringing one back. Not an undo step.

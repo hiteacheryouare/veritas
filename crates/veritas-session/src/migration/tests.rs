@@ -1343,7 +1343,6 @@ fn dismissing_and_offering_are_settings_rows() {
 	let mut budget = goal_budget();
 	assert_eq!(offered_rows(&budget.data).len(), 1);
 	budget.commit(&offered_rows(&budget.data));
-	assert!(was_offered(&budget.data));
 	assert!(offered_rows(&budget.data).is_empty());
 	budget.note("vacation", "#goal 1000");
 	let rows = dismissal_rows(&budget.data, "goal:vacation", true).unwrap();
@@ -1703,4 +1702,41 @@ fn mig_6_3_the_loan_icon_follows_st_9_1_rules_1_and_2() {
 		None,
 		"rule 1's explicit asset kind comes first"
 	);
+}
+
+/// MIG-1.1 (#128): `0` after an import makes the offer due, `1` once shown,
+/// no row (a budget made in Veritas) never; and it is due only with at least
+/// one suggestion to show.
+#[test]
+fn mig_1_1_the_offer_is_due_only_after_an_import_and_with_something_to_show() {
+	let due = |budget: &Budget| {
+		let sheet = EnvelopeSheet::compute(&budget.data, day(TODAY)).unwrap();
+		let classification = classify(&budget.data);
+		offer_due(&Inputs {
+			data: &budget.data,
+			sheet: &sheet,
+			classification: &classification,
+			today: day(TODAY),
+			name_key: &key_fn,
+		})
+		.unwrap()
+	};
+	let mut budget = goal_budget();
+	budget.note("vacation", "#goal 1000");
+	assert!(!due(&budget), "a budget made in Veritas has no row and is never offered");
+	budget.commit(&offer_due_rows());
+	assert!(due(&budget), "an import's 0 makes it due");
+	budget.commit(&offered_rows(&budget.data));
+	assert!(!due(&budget), "1 once the sheet has shown");
+
+	let mut empty = goal_budget();
+	empty.commit(&offer_due_rows());
+	assert!(!due(&empty), "an import with nothing to suggest isn't offered");
+
+	let mut dismissed = goal_budget();
+	dismissed.note("vacation", "#goal 1000");
+	dismissed.commit(&offer_due_rows());
+	let rows = dismissal_rows(&dismissed.data, "goal:vacation", true).unwrap();
+	dismissed.commit(&rows);
+	assert!(!due(&dismissed), "a dismissed suggestion is nothing to show");
 }

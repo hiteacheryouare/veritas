@@ -21,7 +21,7 @@ extension BudgetSession {
 		.reverted(change: Change(entities: [], everything: false), notes: [])
 	}
 	func appliedMigrations() async throws -> [AppliedMigration] { [] }
-	func migrationOffered() async throws -> Bool { true }
+	func migrationOfferDue(today: String) async throws -> Bool { false }
 	func markMigrationOffered() async throws {}
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws {}
 	func goals(today: String) async throws -> GoalList { GoalList(goals: [], mixedScaleNote: nil, zeroPlaces: false) }

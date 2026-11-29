@@ -333,15 +333,21 @@ fn mig_1_8_offering_and_dismissing_leave_no_undo_step() {
 			text: "#goal 500".to_owned(),
 		})
 		.unwrap();
-	session.undo().unwrap();
-	assert!(!session.migration_offered().unwrap());
+	assert!(
+		session.migration_offer_due(TODAY.to_owned()).unwrap(),
+		"MIG-1.1: the import made the offer due, and the #goal note gives it something to show"
+	);
 	session.mark_migration_offered().unwrap();
-	assert!(session.migration_offered().unwrap());
+	assert!(!session.migration_offer_due(TODAY.to_owned()).unwrap(), "shown once");
+	session.undo().unwrap();
 	session.redo().unwrap();
+	assert!(
+		!session.migration_offer_due(TODAY.to_owned()).unwrap(),
+		"undo and redo skip the offer"
+	);
 	let key = format!("goal:{GROCERIES}");
 	session.set_migration_dismissed(key.clone(), true).unwrap();
 	session.undo().unwrap();
-	assert!(session.migration_offered().unwrap(), "undo skips the offer");
 	session.redo().unwrap();
 	let dismissed = session
 		.migration_suggestions(TODAY.to_owned())
@@ -351,7 +357,7 @@ fn mig_1_8_offering_and_dismissing_leave_no_undo_step() {
 		.unwrap();
 	assert!(dismissed.dismissed, "and the dismissal");
 	let session = reopen(&scratch, session);
-	assert!(session.migration_offered().unwrap(), "it survives a reopen");
+	assert!(!session.migration_offer_due(TODAY.to_owned()).unwrap(), "it survives a reopen");
 }
 
 /// MIG-7.5 (and MIG-2.3): undo leaves a `zero_budgets` cell the command
@@ -412,5 +418,62 @@ fn mig_7_5_undo_clears_a_created_cells_goal_and_restores_an_existing_one() {
 	assert_eq!(
 		created["zero_budgets"], retargeted_back["zero_budgets"],
 		"undoing a re-target puts every existing cell's goal back"
+	);
+}
+
+/// MIG-1.1 (#128): a budget made in Veritas has no `migration.offered` row,
+/// so it is never offered.
+#[test]
+fn mig_1_1_a_budget_made_in_veritas_is_never_offered() {
+	let scratch = Scratch::new("created");
+	let session = block_on(Session::create_budget(
+		"Fresh".to_owned(),
+		scratch.budget(),
+		veritas_ffi::NumberFormat {
+			currency: Some("USD".to_owned()),
+			style: veritas_ffi::NumberStyle::CommaDot,
+			hide_decimals: false,
+			symbol_first: None,
+			symbol_space: None,
+		},
+		veritas_ffi::NewBudgetOptions {
+			retirement_401k: false,
+			hsa: false,
+			accounts: Vec::new(),
+		},
+		CancelToken::new(),
+	))
+	.unwrap();
+	assert!(!session.migration_offer_due(TODAY.to_owned()).unwrap());
+}
+
+/// MIG-1.1 (#128): an import writes `0` only when the file has no
+/// `migration.offered` row, so a file that comes back carrying `1`, as after
+/// a round trip through Actual, isn't offered again.
+#[test]
+fn mig_1_1_a_file_already_offered_is_not_offered_again_after_a_round_trip() {
+	let scratch = Scratch::new("round-trip");
+	let session = import(&scratch);
+	session
+		.perform(Command::SetCategoryNote {
+			category_id: GROCERIES.to_owned(),
+			text: "#goal 500".to_owned(),
+		})
+		.unwrap();
+	assert!(session.migration_offer_due(TODAY.to_owned()).unwrap());
+	session.mark_migration_offered().unwrap();
+	let zip = scratch.join("offered.zip");
+	block_on(session.export_actual_zip(zip.clone(), CancelToken::new())).unwrap();
+	session.close().unwrap();
+
+	let again = block_on(Session::import_actual_zip(
+		zip,
+		scratch.join("again"),
+		CancelToken::new(),
+	))
+	.unwrap();
+	assert!(
+		!again.migration_offer_due(TODAY.to_owned()).unwrap(),
+		"the file still says 1, so the import doesn't make it due"
 	);
 }

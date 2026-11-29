@@ -79,6 +79,15 @@ struct WorkspaceWindow: View {
 			}
 		}
 		// Ryan: the tour first, then the upgrade offer once it's finished or skipped.
+		.onChange(of: model.upgradeOfferPending) { _, pending in
+			guard pending else { return }
+			Task {
+				tour.offer(await model.tourBudget())
+				if tour.current == nil {
+					await model.presentPendingUpgrade()
+				}
+			}
+		}
 		.onChange(of: tour.index) { _, index in
 			if index == nil, model.upgradeOfferPending {
 				Task { await model.presentPendingUpgrade() }
@@ -109,10 +118,5 @@ struct WorkspaceWindow: View {
 
 	private func importActualZip(_ zip: URL) async {
 		await model.importActualZip(zip)
-		guard model.upgradeOfferPending else { return }
-		tour.offer(await model.tourBudget())
-		if tour.current == nil {
-			await model.presentPendingUpgrade()
-		}
 	}
 }

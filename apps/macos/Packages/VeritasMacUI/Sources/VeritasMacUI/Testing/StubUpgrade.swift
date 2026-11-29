@@ -87,7 +87,11 @@ final class StubUpgrade: @unchecked Sendable {
 		return .reverted(change: Change(entities: [], everything: true), notes: [])
 	}
 
-	func wasOffered() -> Bool { lock.withLock { offered } }
+	/// The stub stands in for an imported budget, so the offer is due until
+	/// it shows, while there is something to suggest.
+	func isOfferDue() -> Bool {
+		!lock.withLock { offered } && suggestions().contains { !$0.dismissed }
+	}
 	func markOffered() { lock.withLock { offered = true } }
 
 	func setDismissed(_ key: String, _ isDismissed: Bool) {

@@ -257,8 +257,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		upgradeStore.appliedItems()
 	}
 
-	func migrationOffered() async throws -> Bool {
-		upgradeStore.wasOffered()
+	func migrationOfferDue(today: String) async throws -> Bool {
+		upgradeStore.isOfferDue()
 	}
 
 	func markMigrationOffered() async throws {

@@ -352,10 +352,15 @@ impl Session {
 		})
 	}
 
-	/// MIG-1.1: whether the sheet already offered itself in this file.
-	pub fn migration_offered(&self) -> Result<bool, FfiError> {
-		self.core
-			.call(|session| Ok(core::was_offered(session.data()?)))
+	/// MIG-1.1 (#128): whether the sheet should offer itself now. Only an
+	/// Actual import makes it pending, it stops once shown, and it is due only
+	/// while at least one suggestion is at a shown level. The first offer after
+	/// an import and a later re-arm ask the same question.
+	pub fn migration_offer_due(&self, today: String) -> Result<bool, FfiError> {
+		self.core.call(|session| {
+			let today = civil_date(&today)?;
+			session.with_sheet_and_classification(today, with_inputs(today, core::offer_due))
+		})
 	}
 
 	/// MIG-1.1: records the offer, as a settings write that is not an undo

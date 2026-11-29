@@ -280,6 +280,15 @@ impl<B: Backend> Session<B> {
 		{
 			session.snapshot_failed(SnapshotReason::Import, problem);
 		}
+		// MIG-1.1 (#128): an Actual import makes the upgrade offer due, unless
+		// the file already says so, such as a round trip that carries `1`.
+		let marked = session
+			.data()?
+			.settings
+			.contains_key(&SettingKey::MigrationOffered);
+		if session.read_only().is_none() && !marked {
+			session.write_outside_undo(crate::migration::offer_due_rows())?;
+		}
 		session.start_open_check();
 		Ok(session)
 	}

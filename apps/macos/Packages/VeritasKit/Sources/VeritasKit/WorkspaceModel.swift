@@ -33,7 +33,7 @@ public final class WorkspaceModel {
 	/// MIG-1.1's offer is due after this import. The window shows it once
 	/// the first-launch tour is finished or skipped (D79), or at once when
 	/// there is no tour. Shell state only: whether an offer is due at all is
-	/// the core's `migrationOffered()`.
+	/// the core's `migrationOfferDue(today:)`.
 	public private(set) var upgradeOfferPending = false
 	/// The keys of upgraded items (`goal:<category>`, `kind:<category>`,
 	/// `bill:<schedule>`, `report:<widget>`), so each screen offers Revert
@@ -109,6 +109,7 @@ public final class WorkspaceModel {
 	public func reopen(directory: URL) async {
 		let library = library
 		await open(during: .open) { try await library.open(directory: directory) }
+		await armUpgradeOffer()
 	}
 
 	/// Holds the zip's sandbox access for each attempt, so a retry can still read it.
@@ -120,8 +121,15 @@ public final class WorkspaceModel {
 			defer { if access { zip.stopAccessingSecurityScopedResource() } }
 			return try await library.importActualZip(zip, into: directory)
 		}
-		if phase == .open, offersUpgradeAfterImport,
-			let offered = await report({ try await $0.migrationOffered() }), !offered {
+		await armUpgradeOffer()
+	}
+
+	/// MIG-1.1 (#128): the core decides whether the offer is due, after an
+	/// import and on a later open alike, such as after quitting mid-tour.
+	private func armUpgradeOffer() async {
+		guard phase == .open, offersUpgradeAfterImport else { return }
+		let today = Self.today()
+		if await report({ try await $0.migrationOfferDue(today: today) }) == true {
 			upgradeOfferPending = true
 		}
 	}
@@ -430,6 +438,7 @@ public final class WorkspaceModel {
 	public func closeBudget() async {
 		maintenance?.cancel()
 		maintenance = nil
+		upgradeOfferPending = false
 		await session?.close()
 		session = nil
 		overview = nil
@@ -522,6 +531,8 @@ public final class WorkspaceModel {
 	) async {
 		let previousPhase = phase
 		phase = .working
+		// An offer queued for the budget this replaces never shows over the next.
+		upgradeOfferPending = false
 		do {
 			let opened = try await opening()
 			let overview: BudgetOverview

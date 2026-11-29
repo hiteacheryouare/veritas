@@ -29,6 +29,46 @@ struct UpgradeModelTests {
 		#expect(model.upgrade?.step == .overview, "the File menu opens it at any time")
 	}
 
+	@Test func aClosedOrReplacedBudgetsOfferNeverShowsOverTheNext() async {
+		let session = UpgradeSession()
+		let model = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		#expect(model.upgradeOfferPending)
+		await model.closeBudget()
+		#expect(!model.upgradeOfferPending, "closing it mid-tour drops the offer")
+		await model.presentPendingUpgrade()
+		#expect(model.upgrade == nil)
+		#expect(session.offerMarks == 0)
+
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		#expect(model.upgradeOfferPending)
+		session.offered = true
+		await model.reopen(directory: URL(filePath: "/tmp/b"))
+		#expect(!model.upgradeOfferPending, "opening another budget drops it too")
+	}
+
+	@Test func aReopenReArmsAnOfferThatNeverShowedAndOnlyTheCoreDecides() async {
+		let session = UpgradeSession()
+		session.imported = true
+		let model = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await model.reopen(directory: URL(filePath: "/tmp/budget"))
+		#expect(model.upgradeOfferPending, "quit mid-tour: imported, never shown, something to suggest")
+
+		let empty = UpgradeSession()
+		empty.noSuggestions = true
+		let quiet = WorkspaceModel(library: UpgradeLibrary(session: empty), format: MoneyFormat())
+		await quiet.importActualZip(URL(filePath: "/tmp/actual.zip"))
+		#expect(!quiet.upgradeOfferPending, "an import with nothing to suggest isn't offered")
+
+		let created = UpgradeSession()
+		let fresh = WorkspaceModel(library: UpgradeLibrary(session: created), format: MoneyFormat())
+		await fresh.createBudget(NewBudget(name: "Fresh", currencyCode: "USD", numberStyle: .commaDot, accounts: [], hasRetirementPlan: false, hasHealthSavingsAccount: false))
+		#expect(!fresh.upgradeOfferPending, "a budget made in Veritas is never offered")
+		await fresh.reopen(directory: URL(filePath: "/tmp/budget"))
+		#expect(!fresh.upgradeOfferPending)
+		#expect(created.offerMarks == 0)
+	}
+
 	@Test func uiTestLaunchesCanTurnTheOfferOff() async {
 		let library = UpgradeLibrary()
 		let model = WorkspaceModel(library: library, format: MoneyFormat(), offersUpgradeAfterImport: false)
@@ -191,6 +231,7 @@ private func suggestion(
 private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
 	var offered = false
+	var imported = false
 	var offerMarks = 0
 	var goalsGroupHidden = false
 	var applied: [MigrationSelection] = []
@@ -199,6 +240,7 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	var closedGoals: Set<String> = []
 	var previews: [MigrationSelection] = []
 	var previewFails = false
+	var noSuggestions = false
 
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
@@ -212,7 +254,8 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	func close() async {}
 
 	func migrationSuggestions(today: String) async throws -> [MigrationSuggestion] {
-		[
+		if noSuggestions { return [] }
+		return [
 			suggestion("goal:vacation", .goal, name: "Vacation", confidence: .preTicked, target: 300_000, asksToShowGoalsGroup: goalsGroupHidden),
 			suggestion("goal:vacation2", .goal, name: "Vacation", confidence: .preTicked, target: 100_000, blockedBy: "goal:vacation"),
 			suggestion("kind:carloan", .kind, name: "Car Loan", confidence: .shown),
@@ -252,7 +295,11 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 		}
 	}
 
-	func migrationOffered() async throws -> Bool { offered }
+	/// The core's MIG-1.1 rule: pending only after an import (`imported`),
+	/// until shown, and only with something to suggest.
+	func migrationOfferDue(today: String) async throws -> Bool {
+		imported && !offered && !noSuggestions
+	}
 
 	func markMigrationOffered() async throws {
 		offered = true
@@ -269,7 +316,10 @@ private final class UpgradeLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory) }
 	func open(directory: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession {
+		session.imported = true
+		return session
+	}
 	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
