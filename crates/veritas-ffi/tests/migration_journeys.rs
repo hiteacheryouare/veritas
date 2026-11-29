@@ -509,3 +509,29 @@ fn mig_1_1_an_import_closed_before_the_offer_showed_is_offered_on_the_next_open(
 		"shown before the close"
 	);
 }
+
+#[test]
+fn mig_1_1_a_read_only_budget_never_offers_since_it_cannot_record_the_offer() {
+	let scratch = Scratch::new("read-only-offer");
+	let session = import(&scratch);
+	session
+		.perform(Command::SetCategoryNote {
+			category_id: GROCERIES.to_owned(),
+			text: "#goal 500".to_owned(),
+		})
+		.unwrap();
+	session.close().unwrap();
+	rusqlite::Connection::open(Path::new(&scratch.budget()).join("db.sqlite"))
+		.unwrap()
+		.execute_batch("INSERT INTO __migrations__ (id) VALUES (1795000000000);")
+		.unwrap();
+	let session = children::while_no_child_starts(|| {
+		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()
+	});
+	session.budget_month(NOVEMBER, TODAY.to_owned()).unwrap();
+	assert!(session.state().unwrap().read_only.is_some());
+	assert!(
+		!session.migration_offer_due(TODAY.to_owned()).unwrap(),
+		"due on disk, but read-only, so the sheet would return on every open"
+	);
+}
