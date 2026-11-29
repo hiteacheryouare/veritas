@@ -85,7 +85,7 @@ SwiftUI's `.spring(duration:bounce:)`, where duration is perceptual.
 
 | Token | Duration | Bounce | Use |
 |---|---|---|---|
-| `settle` | 0.32 s | 0 | Layout moves: reorder, drop, collapse, Dense toggle, sheet height, coach mark move |
+| `settle` | 0.32 s | 0 | Layout moves: reorder, drop, collapse, Dense toggle, coach mark move |
 | `morph` | 0.40 s | 0 | Card to detail and back |
 | `turn` | 0.48 s | 0 | Wrapped spread movement (pairs with `story`) |
 
@@ -132,7 +132,7 @@ Going back (⌘[ or the back button) restores the previous scroll position. The 
 
 These are AppKit's. Veritas doesn't animate them itself, and nothing inside a sheet animates while the sheet is presenting. Inside a sheet:
 
-- Step changes (new budget setup) cross-fade the content over `sheet` and animate the sheet's height with `settle`.
+- Step changes (new budget setup) cross-fade the content in place: the old step fades out over the new one as it fades in (`fade`). The sheet's height and its buttons change at once, never animated, so Continue is never a moving target for a quick second click.
 - A sheet that loads (Drilldown, Integrity report) opens at its final minimum size with the spinner centered inside, so its height never jumps.
 
 ### Inspector (Mo Nee)

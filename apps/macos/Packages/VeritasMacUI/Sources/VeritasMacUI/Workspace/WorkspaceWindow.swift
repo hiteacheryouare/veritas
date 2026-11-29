@@ -10,6 +10,7 @@ struct WorkspaceWindow: View {
 	@State private var model = WorkspaceModel(
 		library: LaunchEnvironment.library(),
 		localSettings: LaunchEnvironment.localSettings(),
+		recents: LaunchEnvironment.recentBudgets,
 		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport
 	)
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
@@ -100,7 +101,12 @@ struct WorkspaceWindow: View {
 				if model.phase != .open {
 					storedBudgetDirectory = ""
 				}
+			} else {
+				await model.reopenMostRecent()
 			}
+		}
+		.onDisappear {
+			Task { await model.closeBudget() }
 		}
 	}
 
