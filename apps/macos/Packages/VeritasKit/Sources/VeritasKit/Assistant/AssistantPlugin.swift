@@ -73,6 +73,7 @@ public struct PluginAvailability: AssistantAvailabilityChecking {
 public final class PluginAssistant: AssistantAnswering {
 	private let context: AssistantContext
 	private let plugin: AssistantPlugin
+	private let asked = AskedQuestion()
 	private var conversation: Conversation?
 
 	private struct Conversation: @unchecked Sendable {
@@ -91,10 +92,17 @@ public final class PluginAssistant: AssistantAnswering {
 	public func answer(_ question: String) -> AsyncThrowingStream<String, any Error> {
 		let conversation = conversation ?? makeConversation()
 		self.conversation = conversation
+		let asked = asked
 		return AsyncThrowingStream { continuation in
 			guard let conversation else {
 				continuation.finish(throwing: AssistantFailure(message: Self.unavailable))
 				return
+			}
+			// AI-6.17: a refused question's answer is the hint itself. Ending
+			// the stream also stops the model.
+			asked.ask(question) { hint in
+				continuation.yield(hint)
+				continuation.finish()
 			}
 			let progress = conversation.model.respond(to: question) { partial in
 				continuation.yield(partial)
@@ -109,7 +117,7 @@ public final class PluginAssistant: AssistantAnswering {
 
 	private func makeConversation() -> Conversation? {
 		guard let entry = plugin.load() else { return nil }
-		let tools = AssistantTools.all(context)
+		let tools = PeriodGuardedTool.guarding(AssistantTools.all(context), asked: asked, queries: context.queries)
 		let model = entry.conversation(
 			instructions: AssistantPrompt.instructions(today: context.today),
 			tools: tools.map(Self.description),

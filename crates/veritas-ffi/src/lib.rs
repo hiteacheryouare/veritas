@@ -12,6 +12,8 @@ mod forecast;
 mod goals;
 mod money;
 mod names;
+mod period_guard;
+mod periods;
 mod records;
 mod reports;
 mod rules;
