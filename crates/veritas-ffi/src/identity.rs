@@ -19,7 +19,7 @@ pub enum AccountIdentityShown {
 	Emoji {
 		emoji: String,
 	},
-	/// A bundled logo's id, the file `bank-logos/<id>.svg`.
+	/// A bundled logo's id, the file `bank-logos/<id>.svg` or `<id>.png`.
 	Logo {
 		logo_id: String,
 	},

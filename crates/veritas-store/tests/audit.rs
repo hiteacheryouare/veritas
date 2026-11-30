@@ -280,3 +280,50 @@ fn unknown_tax_bucket_ids_are_reported_tax_3() {
 		]
 	);
 }
+
+#[test]
+fn an_identity_row_for_a_missing_account_or_category_is_reported_r_acc() {
+	let scratch = Scratch::new("audit-identity");
+	let db_path = fixture_db("small", &scratch);
+	let mut store = Store::open(&db_path, Access::ReadWrite).unwrap();
+	store.adopt().unwrap();
+	let conn = Connection::open(&db_path).unwrap();
+	let account: String = conn
+		.query_row(
+			"SELECT id FROM accounts WHERE tombstone = 0 ORDER BY id LIMIT 1",
+			[],
+			|row| row.get(0),
+		)
+		.unwrap();
+	conn.execute_batch(&format!(
+		"INSERT INTO veritas_account_identity (account_id, emoji) VALUES ('{account}', '🏦'), ('gone-account', '🏦');
+		 INSERT INTO veritas_category_emoji (category_id, emoji) VALUES ('gone-category', '🛒');"
+	))
+	.unwrap();
+	drop(conn);
+	let found: Vec<(Check, String, Option<String>)> = violations(&db_path)
+		.into_iter()
+		.map(|violation| {
+			(
+				violation.check,
+				violation.id.unwrap_or_default(),
+				violation.related,
+			)
+		})
+		.collect();
+	assert_eq!(
+		found,
+		vec![
+			(
+				Check::MissingReference("account"),
+				"gone-account".to_owned(),
+				Some("gone-account".to_owned())
+			),
+			(
+				Check::MissingReference("category"),
+				"gone-category".to_owned(),
+				Some("gone-category".to_owned())
+			),
+		]
+	);
+}
