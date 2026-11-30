@@ -22,10 +22,6 @@ Keyboard flows, the arithmetic field and motion.
 - ⌘D toggles Dense. It keeps the selection and the scroll position.
 - Move budget opens with the selected envelope as From.
 
-## Sidebar
-
-- The horizontal lockup sits above the budget switcher, 12 pt cap height with half a cap height of clear space, in the accent color. It is decorative and hidden from accessibility. The switcher is unchanged.
-
 ## Arithmetic fields
 
 Every amount field (budgeted, quick entry, Move money, Paid, split amounts) behaves the same way. This is Actual's behavior.

@@ -10,19 +10,6 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testTheSidebarLogoSitsAboveTheSwitcherAndStaysOutOfAccessibility() {
-		let app = XCUIApplication.veritas(stub: "open")
-		let switcher = app.descendants(matching: .any)["budgetSwitcher"]
-		XCTAssertTrue(switcher.waitForExistence(timeout: 10))
-		XCTAssertFalse(switcher.label.contains("Veritas"), "the logo is decorative; the switcher is still named for the budget")
-		XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == 'Veritas'")).count, 0)
-		XCTAssertEqual(app.images.matching(NSPredicate(format: "label == 'Veritas'")).count, 0)
-		attachScreenshot(of: app, named: "sidebar-logo")
-		switcher.click()
-		XCTAssertTrue(switcher.menuItems["New Budget…"].waitForExistence(timeout: 5), "the switcher's menu still opens")
-	}
-
-	@MainActor
 	func testTheSidebarAndOpenRecentSwitchBetweenTwoBudgets() {
 		let app = XCUIApplication()
 		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES"]

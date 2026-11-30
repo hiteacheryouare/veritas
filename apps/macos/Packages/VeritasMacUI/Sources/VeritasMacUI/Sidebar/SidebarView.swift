@@ -34,15 +34,9 @@ struct SidebarView: View {
 		.listStyle(.sidebar)
 		.background(NoSystemHighlight())
 		.safeAreaInset(edge: .top, spacing: 0) {
-			VStack(alignment: .leading, spacing: Spacing.s2) {
-				VeritasLockup(capHeight: SidebarLogo.capHeight)
-					.foregroundStyle(.accent)
-					.padding(SidebarLogo.capHeight / 2)
-					.accessibilityHidden(true)
-				BudgetSwitcher(model: model)
-			}
-			.padding(.horizontal, Spacing.s4)
-			.padding(.vertical, Spacing.s2)
+			BudgetSwitcher(model: model)
+				.padding(.horizontal, Spacing.s4)
+				.padding(.vertical, Spacing.s2)
 		}
 		.safeAreaInset(edge: .bottom, spacing: 0) {
 			SettingsRow(isCurrent: model.destination == .screen(.settings)) {
@@ -252,9 +246,4 @@ private struct SettingsRow: View {
 		.accessibilityIdentifier("sidebar.settings")
 		.accessibilityAddTraits(isCurrent ? .isSelected : [])
 	}
-}
-
-private enum SidebarLogo {
-	/// Above the 11 pt minimum for the horizontal lockup; the padding around it is half of this.
-	static let capHeight: CGFloat = 12
 }
