@@ -128,7 +128,7 @@ public extension Motion {
 	static let pageIn = Motion("pageIn", .timing(.standard, duration: Duration.page, delay: Duration.pageDelay), reduced: fade)
 	/// A page leaving.
 	static let pageOut = Motion("pageOut", .timing(.exit, duration: Duration.pageExit), reduced: .timing(.exit, duration: Duration.instant))
-	/// Layout moves: reorder, drop, collapse, sheet height, a coach mark moving.
+	/// Layout moves: reorder, drop, collapse, a coach mark moving.
 	static let settle = Motion("settle", .spring(duration: 0.32, bounce: 0), reduced: nil)
 	/// A card growing into its page, and back.
 	static let morph = Motion("morph", .spring(duration: 0.40, bounce: 0), reduced: fade)

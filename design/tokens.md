@@ -171,7 +171,7 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `duration-stage` | 700 ms | none | The total budget for a staged entrance |
 | `duration-launch` | 1200 ms | 150 ms fade | The launch logo on every launch. One even clock: the lockup fades up as it grows the last 4% (0–40%), eased with `easing-standard`, then holds |
 | `duration-launch-draw-on` | 1800 ms | 150 ms fade | The launch logo the first time Veritas opens on a Mac. One even clock: the outer ring draws (0–34%), the inner ring (12–42%), the $'s outline (26–56%), the $ fills (48–64%), then the wordmark wipes in letter by letter from the V (50–100%), each eased with `easing-standard` |
-| `spring-settle` | 320 ms, bounce 0 | 0 | Layout moves: reorder, drop, collapse, sheet height, the coach mark |
+| `spring-settle` | 320 ms, bounce 0 | 0 | Layout moves: reorder, drop, collapse, the coach mark |
 | `spring-morph` | 400 ms, bounce 0 | 150 ms fade | A card growing into its page |
 | `spring-push` | 320 ms, bounce 0 | 150 ms fade | A row's page pushing in |
 | `spring-turn` | 480 ms, bounce 0 | 150 ms fade | Wrapped cards and spreads |

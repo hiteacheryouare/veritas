@@ -134,7 +134,7 @@ Going back (⌘[ or the back button) restores the previous scroll position. The 
 
 These are AppKit's. Veritas doesn't animate them itself, and nothing inside a sheet animates while the sheet is presenting. Inside a sheet:
 
-- Step changes (new budget setup) cross-fade the content in place: the old step fades out over the new one as it fades in (`fade`). The sheet's height and its buttons change at once, never animated, so Continue is never a moving target for a quick second click.
+- Step changes (new budget setup) cross-fade the content in place: the old step fades out over the new one as it fades in (`fade`). The sheet's height is never animated: a taller step takes its height at once, and a shorter one takes it when the old step has finished fading out, so Continue never slides under a quick second click.
 - A sheet that loads (Drilldown, Integrity report) opens at its final minimum size with the spinner centered inside, so its height never jumps.
 
 ### Inspector (Mo Nee)
@@ -270,7 +270,7 @@ Per item, under B:
 | Peer page | Ready gate, fade-through with 4 pt rise | Ready gate, cross-fade over `fast`, no rise |
 | Card morph | `morph` | Cross-fade over `fast` |
 | Short push | 24 pt slide and fade | Cross-fade over `fast` |
-| Sheet step change | Cross-fade and `settle` height | Cross-fade, height changes in one frame |
+| Sheet step change | Cross-fade in place, height not animated | Cross-fade, height changes in one frame |
 | Banner and bar fold | Height and staged fade | Fade over `fast`, height changes in one frame |
 | Coach mark between anchors | `settle` move | Fade out, fade in at the new anchor |
 | Mo Nee question bubble | Fade and 8 pt rise | Fade over `fast` |
