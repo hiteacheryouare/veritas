@@ -140,6 +140,22 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testTheKeyboardWorksOnTheBudgetRightAfterClosingTheSettings() {
+		let app = XCUIApplication.veritas(stub: "open")
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		app.descendants(matching: .any)["envelope.groceries"].click()
+		app.typeKey(",", modifierFlags: .command)
+		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+		app.typeKey(.downArrow, modifierFlags: [])
+		app.typeKey(.return, modifierFlags: [])
+		let field = app.textFields["amountField"]
+		XCTAssertTrue(field.waitForExistence(timeout: 5), "↓ and Return reach the Budget without a click")
+		XCTAssertNotEqual(field.value as? String, "412.00", "↓ moved the selection off Groceries")
+	}
+
+	@MainActor
 	func testEscAndAClickOutsideCloseTheSettings() {
 		let app = openSettings()
 		app.typeKey(.escape, modifierFlags: [])

@@ -78,6 +78,11 @@ struct WorkspaceView: View {
 				}
 		}
 		.disabled(model.isSettingsShown)
+		.environment(\.focusRequest, model.focusRequest)
+		.onChange(of: model.isSettingsShown) { _, shown in
+			// The page is enabled again a turn later; ask for focus then.
+			if !shown { Task { @MainActor in model.focusRequest += 1 } }
+		}
 		.accessibilityHidden(model.isSettingsShown)
 		.onChange(of: model.overview?.directory) { model.isSettingsShown = false }
 		.overlay {

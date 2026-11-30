@@ -49,6 +49,7 @@ struct WrappedScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.onKeyPress(keys: [.leftArrow, .rightArrow, .space, .home, .end]) { press in
 			switch press.key {

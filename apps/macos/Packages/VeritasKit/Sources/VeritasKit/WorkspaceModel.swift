@@ -51,6 +51,8 @@ public final class WorkspaceModel {
 	public var isPaletteShown = false
 	/// Settings is a popup over whatever page is open, so it has no destination of its own.
 	public var isSettingsShown = false
+	/// Counts up when the page behind a closed popup should take keyboard focus back.
+	public var focusRequest = 0
 	public var isFindShown = false
 	public var isAssistantShown = false
 	public var isDense = false
