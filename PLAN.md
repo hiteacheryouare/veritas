@@ -789,6 +789,8 @@ Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4. This is a summary. [do
 | `proptest`, `insta`, `criterion`, `cargo-fuzz` (dev only) | Differential/property tests, snapshots, benchmarks, fuzzing | Mature |
 | `@actual-app/api` (dev only, pinned, `tools/actual-oracle`) | Test oracle | Actual project |
 | Apple frameworks: SwiftUI, AppKit, Swift Charts, PDFKit, Foundation Models | UI, charts, PDF, on-device AI | System, no install |
+| `astro`, `sass` (dev only, pinned, `apps/docs`) | The website, a static Astro site styled with SCSS (approved 2026-11-30) | Astro core team; Sass team |
+| Hanken Grotesk (font file, `apps/docs`) | The website's typeface, self-hosted (approved 2026-11-30) | SIL Open Font License |
 
 No third-party Swift packages are planned. Anything not on this list needs Ryan's approval first.
 
