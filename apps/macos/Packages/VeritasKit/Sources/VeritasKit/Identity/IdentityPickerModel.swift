@@ -72,8 +72,14 @@ public final class AccountIdentityPickerModel {
 		let data: Data
 		do {
 			data = try await Task.detached(priority: .userInitiated) { try IdentityImage.png(fileAt: file) }.value
-		} catch IdentityImage.Failure.tooLarge {
-			problem = "That image is too large. Choose one under 20 MB."
+		} catch IdentityImage.Failure.fileTooLarge {
+			problem = "That file is over 20 MB. Choose a smaller one."
+			return false
+		} catch IdentityImage.Failure.dimensionsTooLarge {
+			problem = "That image is over 20,000 pixels on a side or 64 million pixels in all. Choose a smaller one."
+			return false
+		} catch IdentityImage.Failure.cannotShrink {
+			problem = "Veritas couldn't make that image small enough to store."
 			return false
 		} catch {
 			problem = "That file isn't an image Veritas can read."

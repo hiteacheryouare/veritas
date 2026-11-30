@@ -122,12 +122,12 @@ final class AccountIdentityJourneyTests: XCTestCase {
 
 	@MainActor
 	private func emoji(_ app: XCUIApplication, _ category: String, _ glyph: String) -> XCUIElement {
-		app.descendants(matching: .any)["envelope.\(category).emoji.\(glyph)"]
+		app.descendants(matching: .any)["envelope.\(category).title.\(glyph)"]
 	}
 
 	@MainActor
 	private func anyEmoji(_ app: XCUIApplication, _ category: String) -> XCUIElement {
-		app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "envelope.\(category).emoji.")).firstMatch
+		app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "envelope.\(category).title.")).firstMatch
 	}
 
 	@MainActor

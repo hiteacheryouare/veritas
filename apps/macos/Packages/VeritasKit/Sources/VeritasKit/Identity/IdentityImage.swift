@@ -21,7 +21,12 @@ public enum IdentityImage {
 
 	public enum Failure: Error, Equatable {
 		case unreadable
-		case tooLarge
+		/// The file or data is over `maxInputBytes`.
+		case fileTooLarge
+		/// The image declares more than `maxInputSide` or `maxInputPixels`.
+		case dimensionsTooLarge
+		/// Even a tiny redraw didn't fit `maxOutputBytes`.
+		case cannotShrink
 		case encodingFailed
 	}
 
@@ -37,7 +42,7 @@ public enum IdentityImage {
 		let scoped = file.startAccessingSecurityScopedResource()
 		defer { if scoped { file.stopAccessingSecurityScopedResource() } }
 		guard let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw Failure.unreadable }
-		guard size <= maxInputBytes else { throw Failure.tooLarge }
+		guard size <= maxInputBytes else { throw Failure.fileTooLarge }
 		guard let data = try? Data(contentsOf: file) else { throw Failure.unreadable }
 		return try png(from: data)
 	}
@@ -47,13 +52,13 @@ public enum IdentityImage {
 	/// RGBA. If the PNG is over `maxOutputBytes` it is redrawn smaller until
 	/// it fits.
 	public static func png(from data: Data) throws -> Data {
-		guard data.count <= maxInputBytes else { throw Failure.tooLarge }
+		guard data.count <= maxInputBytes else { throw Failure.fileTooLarge }
 		guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
 			let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
 			let width = properties[kCGImagePropertyPixelWidth] as? Int,
 			let height = properties[kCGImagePropertyPixelHeight] as? Int
 		else { throw Failure.unreadable }
-		guard acceptsDimensions(width: width, height: height) else { throw Failure.tooLarge }
+		guard acceptsDimensions(width: width, height: height) else { throw Failure.dimensionsTooLarge }
 		let options: [CFString: Any] = [
 			kCGImageSourceCreateThumbnailFromImageAlways: true,
 			kCGImageSourceCreateThumbnailWithTransform: true,
@@ -68,7 +73,7 @@ public enum IdentityImage {
 			if encoded.count <= maxOutputBytes { return encoded }
 			longest = longest * 4 / 5
 		}
-		throw Failure.tooLarge
+		throw Failure.cannotShrink
 	}
 
 	/// Redraws into an 8-bit sRGB RGBA bitmap whose longest side is

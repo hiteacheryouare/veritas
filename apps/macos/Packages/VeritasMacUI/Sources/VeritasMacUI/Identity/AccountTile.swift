@@ -38,8 +38,8 @@ private enum UploadedImages {
 private enum MenuTiles {
 	private static let cache = NSCache<NSString, NSImage>()
 
-	static func image(for shown: AccountIdentityShown, account: String, size: CGFloat, render: () -> NSImage?) -> NSImage? {
-		let key = "\(account)|\(size)|\(AccountTile.identifier(shown))|\(AccountTile.contentHash(shown))" as NSString
+	static func image(for shown: AccountIdentityShown, account: String, size: CGFloat, scheme: ColorScheme, render: () -> NSImage?) -> NSImage? {
+		let key = "\(scheme)|\(account)|\(size)|\(AccountTile.identifier(shown))|\(AccountTile.contentHash(shown))" as NSString
 		if let hit = cache.object(forKey: key) { return hit }
 		guard let image = render() else { return nil }
 		cache.setObject(image, forKey: key)
@@ -130,9 +130,9 @@ struct AccountTile: View {
 
 	/// The tile as a menu item's image, where a Picker can't show a view.
 	@MainActor
-	static func menuImage(_ shown: AccountIdentityShown, account: String, size: CGFloat = 16) -> Image {
-		let image = MenuTiles.image(for: shown, account: account, size: size) {
-			let renderer = ImageRenderer(content: AccountTile(shown: shown, size: size, account: account))
+	static func menuImage(_ shown: AccountIdentityShown, account: String, scheme: ColorScheme, size: CGFloat = 16) -> Image {
+		let image = MenuTiles.image(for: shown, account: account, size: size, scheme: scheme) {
+			let renderer = ImageRenderer(content: AccountTile(shown: shown, size: size, account: account).environment(\.colorScheme, scheme))
 			renderer.scale = 2
 			return renderer.nsImage
 		}
@@ -146,12 +146,13 @@ struct AccountMenuLabel: View {
 	let name: String
 	let shown: AccountIdentityShown
 	let account: String
+	@Environment(\.colorScheme) private var scheme
 
 	var body: some View {
 		Label {
 			Text(name)
 		} icon: {
-			AccountTile.menuImage(shown, account: account)
+			AccountTile.menuImage(shown, account: account, scheme: scheme)
 		}
 	}
 }
@@ -166,17 +167,14 @@ enum BankLogoNames {
 	static func name(_ id: String) -> String? { names[id] }
 }
 
-/// A category's emoji beside its name, when it has one. It is found by an
-/// identifier that carries the emoji, and VoiceOver reads only "Emoji".
+/// A category's emoji beside its name, when it has one. The row folds it into
+/// the name's one accessibility element.
 struct CategoryEmojiMark: View {
 	let emoji: String?
-	let identifier: String
 
 	var body: some View {
 		if let emoji {
 			Text(emoji)
-				.accessibilityLabel("Emoji")
-				.accessibilityIdentifier("\(identifier).\(emoji)")
 		}
 	}
 }

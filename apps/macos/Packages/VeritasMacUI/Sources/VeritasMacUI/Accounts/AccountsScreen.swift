@@ -157,6 +157,7 @@ private struct AccountRow: View {
 		Button(action: open) {
 			HStack(spacing: Spacing.s3) {
 				AccountTile(shown: shown, size: 24, account: account.id, name: account.name)
+					.accessibilityHidden(true)
 				VStack(alignment: .leading, spacing: 2) {
 					Text(account.name)
 						.font(.text(.body, weight: .medium))

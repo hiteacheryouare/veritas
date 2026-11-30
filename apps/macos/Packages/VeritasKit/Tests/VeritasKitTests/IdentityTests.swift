@@ -90,7 +90,7 @@ struct IdentityImageTests {
 
 	@Test func anInputOverTheByteLimitIsRefusedBeforeDecoding() {
 		let huge = Data(count: IdentityImage.maxInputBytes + 1)
-		#expect(throws: IdentityImage.Failure.tooLarge) { try IdentityImage.png(from: huge) }
+		#expect(throws: IdentityImage.Failure.fileTooLarge) { try IdentityImage.png(from: huge) }
 	}
 
 	@Test func aFileOverTheByteLimitIsRefusedWithoutBeingRead() throws {
@@ -100,7 +100,13 @@ struct IdentityImageTests {
 		try handle.truncate(atOffset: UInt64(IdentityImage.maxInputBytes + 1))
 		try handle.close()
 		defer { try? FileManager.default.removeItem(at: file) }
-		#expect(throws: IdentityImage.Failure.tooLarge) { try IdentityImage.png(fileAt: file) }
+		#expect(throws: IdentityImage.Failure.fileTooLarge) { try IdentityImage.png(fileAt: file) }
+	}
+
+	@Test func anImageWiderThanTheSideLimitIsRefusedForItsDimensionsNotItsBytes() throws {
+		let wide = try png(width: IdentityImage.maxInputSide + 1, height: 1)
+		#expect(wide.count < IdentityImage.maxInputBytes)
+		#expect(throws: IdentityImage.Failure.dimensionsTooLarge) { try IdentityImage.png(from: wide) }
 	}
 
 	@Test func dimensionsAreCheckedBeforeAnyPixelIsDecoded() {
@@ -208,7 +214,7 @@ struct IdentityModelTests {
 		let model = AccountIdentityPickerModel(workspace: await workspace(), accountID: "checking")
 		#expect(await model.chooseImage(at: file) == false)
 		#expect(session.commands.isEmpty)
-		#expect(model.problem?.contains("too large") == true)
+		#expect(model.problem?.contains("over 20 MB") == true)
 	}
 
 	@Test func aFileThatIsNotAnImageSendsNothingAndSaysSo() async throws {

@@ -23,12 +23,23 @@ struct EnvelopeRowView: View {
 	private var isSelected: Bool { screen.selection == envelope.id }
 	private var field: AmountFieldModel? { screen.editingID == envelope.id ? screen.editing : nil }
 
+	/// The name's identifier carries the emoji, so a UI test can find it while
+	/// VoiceOver reads only the name.
+	static func titleIdentifier(_ id: String, emoji: String?) -> String {
+		"envelope.\(id).title" + (emoji.map { ".\($0)" } ?? "")
+	}
+
 	var body: some View {
 		EnvelopeGrid(dense: dense) {
 			HStack(spacing: Spacing.s2) {
-				CategoryEmojiMark(emoji: identities.emoji(forCategory: envelope.id), identifier: "envelope.\(envelope.id).emoji")
-				Text(envelope.name)
-					.lineLimit(1)
+				HStack(spacing: Spacing.s2) {
+					CategoryEmojiMark(emoji: identities.emoji(forCategory: envelope.id))
+					Text(envelope.name)
+						.lineLimit(1)
+				}
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(envelope.name)
+				.accessibilityIdentifier(Self.titleIdentifier(envelope.id, emoji: identities.emoji(forCategory: envelope.id)))
 				if let note = envelope.note {
 					Image(systemName: "text.alignleft")
 						.imageScale(.small)
