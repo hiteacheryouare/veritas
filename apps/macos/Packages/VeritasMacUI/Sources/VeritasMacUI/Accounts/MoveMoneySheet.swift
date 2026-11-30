@@ -9,6 +9,7 @@ struct MoveMoneySheet: View {
 	@Bindable var model: MoveMoneyModel
 	@State private var isConfirmingPurpose = false
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.identities) private var identities
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
@@ -97,7 +98,7 @@ struct MoveMoneySheet: View {
 					Text("Choose an account").tag("")
 				}
 				ForEach(model.accounts) { account in
-					Text("\(account.name)  \(model.format.currency(account.total, on: .register))").tag(account.id)
+					AccountMenuLabel(name: "\(account.name)  \(model.format.currency(account.total, on: .register))", shown: identities.shown(forAccount: account.id, name: account.name)).tag(account.id)
 				}
 			}
 			.labelsHidden()

@@ -16,6 +16,8 @@ struct EnvelopeRowView: View {
 	@State private var isRenaming = false
 	@State private var removal: BudgetScreenModel.Removal?
 	@State private var isMovingHistory = false
+	@State private var isChoosingEmoji = false
+	@Environment(\.identities) private var identities
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	private var isSelected: Bool { screen.selection == envelope.id }
@@ -24,6 +26,8 @@ struct EnvelopeRowView: View {
 	var body: some View {
 		EnvelopeGrid(dense: dense) {
 			HStack(spacing: Spacing.s2) {
+				CategoryEmojiMark(emoji: identities.emoji(forCategory: envelope.id))
+					.accessibilityIdentifier("envelope.\(envelope.id).emoji")
 				Text(envelope.name)
 					.lineLimit(1)
 				if let note = envelope.note {
@@ -80,6 +84,9 @@ struct EnvelopeRowView: View {
 			Button("Cancel", role: .cancel) {}
 		} message: {
 			Text(archiveMessage)
+		}
+		.sheet(isPresented: $isChoosingEmoji) {
+			CategoryEmojiSheet(model: screen.emojiEditor(for: envelope.id), name: envelope.name)
 		}
 		.sheet(isPresented: $isMovingHistory) {
 			if case .archive(let transactions, let months, let taxBucket) = archivedHistory {
@@ -180,6 +187,7 @@ struct EnvelopeRowView: View {
 				.disabled(!screen.canMoveEnvelope(envelope.id, by: 1))
 			Divider()
 			Button("Rename…") { isRenaming = true }
+			Button("Change Emoji…") { isChoosingEmoji = true }
 			Button(envelope.hidden ? "Show" : "Hide") { Task { await screen.setHidden(envelope.id, !envelope.hidden) } }
 			if screen.hasUpgradedKind(envelope.id) {
 				Button("Revert Upgrade…") { Task { await screen.revertUpgradedKind(envelope.id) } }

@@ -17,6 +17,7 @@ struct AccountRegisterScreen: View {
 	@State private var deletingPayments: [RegisterRow] = []
 	@State private var reconcile: ReconcileModel?
 	@State private var search = ""
+	@State private var isChoosingPicture = false
 
 	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil) {
 		self.workspace = workspace
@@ -69,6 +70,11 @@ struct AccountRegisterScreen: View {
 				.motionTransition(.reveal)
 			}
 			VStack(alignment: .leading, spacing: Spacing.s3) {
+				AccountHeader(
+					name: account?.name,
+					shown: workspace.identities.shown(forAccount: accountID, name: account?.name ?? ""),
+					isReadOnly: register.isReadOnly
+				) { isChoosingPicture = true }
 				// The summary's line is held from the first frame, so the table doesn't drop when the account loads.
 				Group {
 					if let account {
@@ -131,6 +137,9 @@ struct AccountRegisterScreen: View {
 		.navigationTitle(account?.name ?? "Account")
 		.navigationSubtitle(account.map { register.format.currency($0.total, on: .register) } ?? "")
 		.toolbar { toolbar }
+		.sheet(isPresented: $isChoosingPicture) {
+			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: accountID), name: account?.name ?? "")
+		}
 		.sheet(item: $editing) { TransactionSheet(model: $0) }
 		.sheet(item: $moving) { MoveMoneySheet(model: $0) }
 		.confirmationDialog(deleting.count == 1 ? "Delete this transaction?" : "Delete \(deleting.count) transactions?", isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })) {
@@ -346,6 +355,36 @@ extension RegisterRow {
 		let parts = date.split(separator: "-").compactMap { Int($0) }
 		guard parts.count == 3, let value = CivilDate.date(date) else { return date }
 		return value.formatted(.dateTime.month(.abbreviated).day())
+	}
+}
+
+/// The account's picture and name. The picture opens its picker.
+private struct AccountHeader: View {
+	let name: String?
+	let shown: AccountIdentityShown
+	let isReadOnly: Bool
+	let change: () -> Void
+
+	var body: some View {
+		HStack(spacing: Spacing.s3) {
+			if let name {
+				Button(action: change) {
+					AccountTile(shown: shown, size: 32)
+						.contentShape(.rect)
+				}
+				.buttonStyle(.plain)
+				.disabled(isReadOnly)
+				.help("Change picture")
+				.accessibilityLabel("Change picture")
+				.accessibilityValue(AccountTile.spoken(shown))
+				.accessibilityIdentifier("account.picture")
+				Text(name)
+					.font(.text(.title, weight: .semibold))
+					.lineLimit(1)
+					.accessibilityIdentifier("account.title")
+			}
+		}
+		.frame(height: 32)
 	}
 }
 

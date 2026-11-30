@@ -7,6 +7,7 @@ import VeritasKit
 /// Register amounts and a goal's budget amount each have their own field,
 /// so switching kinds never reads an amount at the wrong scale.
 private struct EventFields: View {
+	@Environment(\.identities) private var identities
 	let model: WhatIfsModel
 	@Binding var draft: ScenarioDraft
 	let registerAmount: AmountFieldModel
@@ -126,7 +127,9 @@ private struct EventFields: View {
 		LabeledRow("Account") {
 			Picker("Account", selection: $draft.accountID) {
 				Text("Choose").tag(String?.none)
-				ForEach(model.accounts, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+				ForEach(model.accounts, id: \.id) { account in
+					AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name)).tag(String?.some(account.id))
+				}
 			}
 			.labelsHidden()
 			.fixedSize()

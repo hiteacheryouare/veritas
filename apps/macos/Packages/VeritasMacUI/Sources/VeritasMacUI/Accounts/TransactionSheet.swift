@@ -11,6 +11,7 @@ struct TransactionSheet: View {
 	@State private var isConfirmingPurpose = false
 	@FocusState private var payeeFocused: Bool
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.identities) private var identities
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
@@ -75,7 +76,9 @@ struct TransactionSheet: View {
 				Divider()
 				LabeledRow("Account") {
 					Picker("Account", selection: $model.accountID) {
-						ForEach(model.accounts) { Text($0.name).tag($0.id) }
+						ForEach(model.accounts) { account in
+							AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name)).tag(account.id)
+						}
 					}
 					.labelsHidden()
 					.frame(width: 220)
