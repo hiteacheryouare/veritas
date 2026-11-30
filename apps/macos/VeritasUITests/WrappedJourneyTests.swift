@@ -42,7 +42,7 @@ final class WrappedJourneyTests: XCTestCase {
 	func testHideAmountsShowsShares() {
 		let app = openWrapped()
 		app.buttons["wrapped.next"].click()
-		let headline = app.staticTexts.matching(identifier: "wrapped.headline").firstMatch
+		let headline = app.descendants(matching: .any)["wrapped.headline"]
 		XCTAssertTrue(headline.waitForExistence(timeout: 5))
 		XCTAssertTrue(text(headline).hasPrefix("$84,210.00 came in."), text(headline))
 		app.descendants(matching: .any)["wrapped.hideAmounts"].click()
@@ -60,21 +60,21 @@ final class WrappedJourneyTests: XCTestCase {
 		XCTAssertTrue(app.menuItems["2025"].exists)
 		XCTAssertFalse(app.menuItems["2024"].exists, "the core lists 2025 as the first year with data")
 		app.menuItems["2025"].click()
-		let headline = app.staticTexts.matching(identifier: "wrapped.headline").firstMatch
+		let headline = app.descendants(matching: .any)["wrapped.headline"]
 		XCTAssertTrue(waitUntil { self.text(headline) == "2025" }, text(headline))
 	}
 
 	@MainActor
 	func testTheSpreadExportOpensASavePanel() {
 		let app = openWrapped()
-		export("wrapped.export.spread", in: app)
+		export("This Spread as Image…", redacted: false, in: app)
 		assertSavePanel(named: "Wrapped 2026 spread 1.png", in: app)
 	}
 
 	@MainActor
 	func testTheRedactedPDFExportOpensASavePanel() {
 		let app = openWrapped()
-		export("wrapped.export.pdf.redacted", in: app)
+		export("Issue as PDF…", redacted: true, in: app)
 		assertSavePanel(named: "Wrapped 2026 without amounts.pdf", in: app)
 	}
 
@@ -92,13 +92,15 @@ final class WrappedJourneyTests: XCTestCase {
 		return app
 	}
 
+	/// SwiftUI drops the identifiers of a toolbar menu's items, so they're found
+	/// by title. Each title is listed twice, and the second is "Without amounts".
 	@MainActor
-	private func export(_ item: String, in app: XCUIApplication) {
+	private func export(_ title: String, redacted: Bool, in app: XCUIApplication) {
 		let menu = app.descendants(matching: .any)["wrapped.export"]
 		XCTAssertTrue(menu.waitForExistence(timeout: 5))
 		XCTAssertTrue(waitUntil { menu.isEnabled })
 		menu.click()
-		let choice = app.menuItems.matching(identifier: item).firstMatch
+		let choice = menu.menuItems.matching(NSPredicate(format: "title == %@", title)).element(boundBy: redacted ? 1 : 0)
 		XCTAssertTrue(choice.waitForExistence(timeout: 5))
 		choice.click()
 	}
