@@ -121,6 +121,19 @@ struct BudgetScreen: View {
 				MonthStepper(screen: screen, isEditing: screen.editing != nil)
 			}
 			ToolbarItem(placement: .primaryAction) {
+				Button {
+					workspace.perform(.addTransaction)
+				} label: {
+					Label("Add Transaction", systemImage: "plus")
+				}
+				.labelStyle(.titleAndIcon)
+				.buttonStyle(.borderedProminent)
+				.tint(.accent)
+				.disabled(screen.isReadOnly)
+				.help("Add Transaction (⌘N)")
+				.accessibilityIdentifier("budget.addTransaction")
+			}
+			ToolbarItem(placement: .primaryAction) {
 				if !screen.isTracking {
 					Button {
 						isMovingBudget = true
