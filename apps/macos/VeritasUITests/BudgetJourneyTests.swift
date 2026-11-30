@@ -264,11 +264,13 @@ final class BudgetJourneyTests: XCTestCase {
 		let button = app.buttons["budget.addTransaction"]
 		XCTAssertTrue(button.waitForExistence(timeout: 5))
 		XCTAssertTrue(button.isEnabled)
+		let sheet = app.descendants(matching: .any)["sheet.transaction"]
 		button.click()
-		XCTAssertTrue(app.descendants(matching: .any)["sheet.transaction"].waitForExistence(timeout: 5))
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(sheet.waitForDisappearance())
 		app.typeKey("n", modifierFlags: .command)
-		XCTAssertTrue(app.descendants(matching: .any)["sheet.transaction"].waitForExistence(timeout: 5), "⌘N still opens it")
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5), "⌘N still opens it")
 	}
 
 	@MainActor

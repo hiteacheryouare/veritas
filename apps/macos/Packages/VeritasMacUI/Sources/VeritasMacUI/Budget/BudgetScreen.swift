@@ -124,13 +124,13 @@ struct BudgetScreen: View {
 				Button {
 					workspace.perform(.addTransaction)
 				} label: {
-					Label("Add Transaction", systemImage: "plus")
+					Label("Add transaction", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
 				.buttonStyle(.borderedProminent)
 				.tint(.accent)
 				.disabled(screen.isReadOnly)
-				.help("Add Transaction (⌘N)")
+				.help("Add transaction (⌘N)")
 				.accessibilityIdentifier("budget.addTransaction")
 			}
 			ToolbarItem(placement: .primaryAction) {

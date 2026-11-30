@@ -7,7 +7,7 @@ Keyboard flows, the arithmetic field and motion.
 | Keys | Action |
 |---|---|
 | ⌘K | Command palette: "Go to account", "New bill", "Move money", any envelope, any screen |
-| ⌘N | Quick entry sheet, from anywhere. The Budget toolbar's Add Transaction button does the same |
+| ⌘N | Quick entry sheet, from anywhere. The Budget toolbar's Add transaction button does the same |
 | ⌘← / ⌘→ | Previous / next month on Budget, Net Profit, Sankey and the register's month filter |
 | ⌘1 … ⌘6 | Budget, Accounts, Bills, Goals, Reports, Insights |
 | ⌘F | Search the current list |
@@ -15,7 +15,7 @@ Keyboard flows, the arithmetic field and motion.
 
 ## Budget
 
-- Add Transaction is the Budget screen's primary button (accent fill, ⌘N in its help). It is disabled when the budget is read-only.
+- Add transaction is the Budget screen's primary button (accent fill, ⌘N in its help). It is disabled when the budget is read-only.
 - ↑ / ↓ move the selection between envelope rows. Group heads are skipped.
 - ⌥↑ / ⌥↓ jump to the previous or next group.
 - Return, or typing any digit or operator, opens the Budgeted field of the selected row.
