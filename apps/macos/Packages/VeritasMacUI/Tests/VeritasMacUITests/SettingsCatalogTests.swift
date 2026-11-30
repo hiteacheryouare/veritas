@@ -1,0 +1,32 @@
+import Testing
+@testable import VeritasMacUI
+
+struct SettingsCatalogTests {
+	@Test func aSynonymFindsTheControl() {
+		let results = SettingsCatalog.search("dark mode", groups: SettingsGroup.allCases)
+		#expect(results.first?.target == "appearance.mode")
+	}
+
+	@Test func everyWordHasToMatch() {
+		#expect(SettingsCatalog.search("daily nonsense", groups: SettingsGroup.allCases).isEmpty)
+	}
+
+	@Test func aGroupNameOpensTheGroup() {
+		let results = SettingsCatalog.search("actual", groups: SettingsGroup.allCases)
+		#expect(results.first == SettingsResult(group: .actual, title: "Actual", target: nil))
+	}
+
+	@Test func hiddenGroupsAreNotSearched() {
+		let groups = SettingsGroup.allCases.filter { $0 != .assistant }
+		#expect(SettingsCatalog.search("assistant", groups: groups).isEmpty)
+	}
+
+	@Test func searchIgnoresCaseAndAccents() {
+		#expect(SettingsCatalog.search("RÉTENTION", groups: SettingsGroup.allCases).contains { $0.target == "snapshots.hourly" })
+	}
+
+	@Test func everyEntryTargetIsUnique() {
+		let targets = SettingsCatalog.entries.map(\.target)
+		#expect(Set(targets).count == targets.count)
+	}
+}

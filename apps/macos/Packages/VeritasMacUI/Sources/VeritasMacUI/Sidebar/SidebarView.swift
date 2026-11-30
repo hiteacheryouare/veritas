@@ -39,7 +39,7 @@ struct SidebarView: View {
 				.padding(.vertical, Spacing.s2)
 		}
 		.safeAreaInset(edge: .bottom, spacing: 0) {
-			SettingsRow(isCurrent: model.destination == .screen(.settings)) {
+			SettingsRow(isCurrent: model.isSettingsShown) {
 				model.go(to: .screen(.settings))
 			}
 			.padding(.top, Spacing.s2)
