@@ -96,7 +96,7 @@ Positive counted means "adds to this bucket". A refund in an outflow bucket is n
 
 For text columns only, a cell that begins with `=`, `+`, `-` or `@` is written with a leading single quote so spreadsheets do not run it as a formula. Numeric columns are never altered.
 
-PDF copy: the title is "Tax summary", the footer reads "Organized from your own categories and tags. Not tax advice." No line uses "deductible", "taxable" or "owed".
+PDF copy: the title is "Tax summary". The PDF opens on a Veritas cover with the title, the tax year and the entity, and closes on a back page that reads "Organized from your own categories and tags. Not tax advice." once, in place of a footer on every page. No line uses "deductible", "taxable" or "owed".
 
 ## TAX-6 Invariants
 
