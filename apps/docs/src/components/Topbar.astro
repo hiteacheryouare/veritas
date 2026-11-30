@@ -1,0 +1,87 @@
+---
+import lockup from "../../../../design/brand/svg/lockup-horizontal.svg?raw";
+import { inlineSvg } from "../lib/svg.ts";
+
+const logo = inlineSvg(lockup, { "aria-hidden": "true" }, ["coin", "word"]);
+---
+
+<header class="topbar">
+  <a class="logo" href="#top" aria-label="Veritas" set:html={logo} />
+  <a class="download" href="#download">Download for Mac</a>
+</header>
+<div class="intro" id="top" aria-hidden="true"></div>
+
+<script>
+  import { clamp, easeInOut, motion, onFrame } from "../scripts/frame.ts";
+
+  const logo = document.querySelector<HTMLElement>(".logo")!;
+
+  if (motion) {
+    onFrame(() => {
+      logo.style.transform = "none";
+      const slot = logo.getBoundingClientRect();
+      const scale = Math.min(innerWidth * 0.82, 1100) / slot.width;
+      const dx = innerWidth / 2 - (slot.left + slot.width / 2);
+      const dy = innerHeight * 0.48 - (slot.top + slot.height / 2);
+      const rest = 1 - easeInOut(clamp(scrollY / (innerHeight * 0.7)));
+      logo.style.transform = `translate(${dx * rest}px, ${dy * rest}px) scale(${1 + (scale - 1) * rest})`;
+    });
+  }
+</script>
+
+<style lang="scss">
+  @use "../styles/tokens" as *;
+
+  .topbar {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 10;
+    height: $bar-height;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: max(1rem, calc((100% - 77.5rem) / 2));
+    background: rgba(35, 22, 156, 0.92);
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+
+    .download {
+      @include below(480px) { padding: 0.5rem 0.95rem; font-size: 0.9rem; }
+    }
+  }
+
+  .logo {
+    display: block;
+    color: $on-indigo;
+    line-height: 0;
+    transform-origin: center;
+    will-change: transform;
+
+    :global(svg) { height: 1.85rem; width: auto; overflow: visible; }
+
+    @include below(480px) { :global(svg) { height: 1.45rem; } }
+
+    @include motion {
+      :global(.coin) {
+        animation: coin-in 900ms cubic-bezier(.2, .9, .25, 1) both;
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      :global(.word) { animation: word-in 900ms 250ms cubic-bezier(.2, .8, .2, 1) both; }
+    }
+  }
+
+  .intro {
+    display: none;
+    @include motion { display: block; height: 100svh; }
+  }
+
+  @keyframes coin-in {
+    from { transform: rotate(-160deg) scale(0.4); opacity: 0; }
+  }
+
+  @keyframes word-in {
+    from { clip-path: inset(0 100% 0 0); opacity: 0; }
+    to { clip-path: inset(0 0 0 0); }
+  }
+</style>

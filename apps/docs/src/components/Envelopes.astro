@@ -1,0 +1,71 @@
+---
+import { everyday, money } from "../data/november.ts";
+
+const rows = everyday.map((e) => {
+  const available = Math.round((e.budgeted - e.spent) * 100) / 100;
+  const state = available < 0 ? "over" : available / e.budgeted <= 0.2 ? "low" : "ok";
+  const left = available < 0 ? 100 : (available / e.budgeted) * 100;
+  return { ...e, available, state, left: left.toFixed(1) };
+});
+---
+
+<figure class="window envelopes" aria-label="The Everyday envelopes in November">
+  <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><b>Budget, November</b></div>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Everyday</th>
+        <th scope="col" class="bar-col"><span class="visually-hidden">Left</span></th>
+        <th scope="col">Budgeted</th>
+        <th scope="col" class="spent-col">Spent</th>
+        <th scope="col">Available</th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((r) => (
+        <tr>
+          <th scope="row">{r.name}</th>
+          <td class="bar-col"><span class:list={["drain", r.state]} style={`--v: ${r.left}%`} /></td>
+          <td>{money(r.budgeted)}</td>
+          <td class="spent-col">{money(r.spent)}</td>
+          <td class={r.state}>{r.available < 0 ? `−${money(-r.available)}` : money(r.available)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</figure>
+
+<style lang="scss">
+  @use "../styles/tokens" as *;
+
+  .envelopes {
+    margin-top: clamp(4rem, 8vw, 6rem);
+    box-shadow: 0 1px 2px rgba(20, 20, 40, 0.06), 0 40px 80px -50px rgba(20, 20, 60, 0.45);
+  }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 1rem 1.25rem; text-align: right; border-top: 1px solid #ececf1; }
+  thead th { border-top: 0; font-size: 0.9rem; font-weight: 500; color: $ink-soft; padding-block: 0.9rem 0.6rem; }
+  thead th:first-child { color: $ink; font-weight: 700; }
+  th[scope="row"], thead th:first-child { text-align: left; font-weight: 600; }
+  td { font-weight: 500; }
+  .bar-col { width: 32%; }
+  td.ok { color: $good-text; font-weight: 700; }
+  td.over { color: $bad-text; font-weight: 700; }
+  td.low { color: $low-text; font-weight: 700; }
+
+  @include below(640px) {
+    th, td { padding-inline: 0.75rem; }
+    .spent-col, .bar-col { display: none; }
+  }
+
+  .drain {
+    display: block;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: linear-gradient(90deg, $mint var(--v), #e6e6ec var(--v));
+
+    &.low { background: linear-gradient(90deg, $warning var(--v), #e6e6ec var(--v)); }
+    &.over { background: repeating-linear-gradient(-45deg, $bad 0 5px, #fff 5px 8px); }
+  }
+</style>

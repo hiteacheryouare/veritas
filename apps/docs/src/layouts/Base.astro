@@ -1,0 +1,31 @@
+---
+import { Font } from "astro:assets";
+import "../styles/global.scss";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <Font cssVariable="--font-hanken" preload />
+    <script is:inline>
+      document.documentElement.classList.add(
+        matchMedia("(prefers-reduced-motion: reduce)").matches ? "still" : "motion",
+      );
+    </script>
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

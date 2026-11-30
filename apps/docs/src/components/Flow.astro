@@ -1,0 +1,21 @@
+---
+import Sankey from "./Sankey.astro";
+---
+
+<section class="flow" aria-labelledby="flow-title">
+  <div class="wrap">
+    <h2 id="flow-title">Where did November's money go?</h2>
+  </div>
+  <Sankey />
+</section>
+
+<style lang="scss">
+  .flow {
+    padding-top: clamp(5rem, 10vw, 8rem);
+
+    h2 {
+      font-size: clamp(2rem, 4.2vw, 3.5rem);
+      margin-bottom: clamp(2rem, 4vw, 3rem);
+    }
+  }
+</style>

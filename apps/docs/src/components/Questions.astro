@@ -1,0 +1,155 @@
+---
+import { everyday, laptopGoal, money, netWorth, totals } from "../data/november.ts";
+
+const groceries = everyday.find((e) => e.name === "Groceries")!;
+const firstMonth = netWorth.byMonth[0][0];
+const laptopPct = ((laptopGoal.saved / laptopGoal.target) * 100).toFixed(1);
+---
+
+<section class="questions" aria-labelledby="questions-title">
+  <div class="wrap">
+    <h2 id="questions-title">Questions you should be able to answer</h2>
+    <dl class="answers">
+      <div class="answer">
+        <dt>How much can I still spend on groceries this month?</dt>
+        <dd>
+          <span class="figure" data-count={totals.groceriesLeft} data-prefix="$">${money(totals.groceriesLeft)}</span>
+          <span class="context">Budgeted ${money(groceries.budgeted)}, spent ${money(groceries.spent)}.</span>
+        </dd>
+      </div>
+      <div class="answer">
+        <dt>Did I spend less than I earned last month?</dt>
+        <dd>
+          <span class="figure positive" data-count={totals.netProfit} data-prefix="Yes, by $">Yes, by ${money(totals.netProfit)}</span>
+          <span class="context">${money(totals.income)} came in. ${money(totals.expenses)} went to spending.</span>
+        </dd>
+      </div>
+      <div class="answer">
+        <dt>When will I have enough for the new laptop?</dt>
+        <dd>
+          <span class="figure">In {laptopGoal.onTrackFor}</span>
+          <span class="progress" style={`--v: ${laptopPct}%`} aria-hidden="true"><span></span></span>
+          <span class="context">${money(laptopGoal.saved, 0)} of ${money(laptopGoal.target, 0)} saved so far.</span>
+        </dd>
+      </div>
+      <div class="answer">
+        <dt>What am I worth, after what I owe?</dt>
+        <dd>
+          <span class="figure" data-count={totals.netWorth} data-prefix="$">${money(totals.netWorth)}</span>
+          <span class="context">Up ${money(totals.netWorthChange)} since {firstMonth}.</span>
+        </dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<script>
+  import { clamp, ease, motion } from "../scripts/frame.ts";
+
+  const format = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function countUp(node: HTMLElement) {
+    const target = Number(node.dataset.count);
+    const prefix = node.dataset.prefix ?? "";
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = clamp((now - start) / 1200);
+      node.textContent = prefix + format(target * ease(t));
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  if (motion && "IntersectionObserver" in window) {
+    const answers = document.querySelectorAll<HTMLElement>(".answer");
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const answer = entry.target as HTMLElement;
+          answer.classList.add("seen");
+          const figure = answer.querySelector<HTMLElement>("[data-count]");
+          if (figure) countUp(figure);
+          observer.unobserve(answer);
+        }
+      },
+      { threshold: 0.6 },
+    );
+    answers.forEach((answer) => {
+      answer.classList.add("waiting");
+      const figure = answer.querySelector<HTMLElement>("[data-count]");
+      if (figure) figure.textContent = (figure.dataset.prefix ?? "") + format(0);
+      observer.observe(answer);
+    });
+  }
+</script>
+
+<style lang="scss">
+  @use "../styles/tokens" as *;
+
+  .questions {
+    background: $paper;
+    color: $ink;
+    padding-block: clamp(6rem, 12vw, 10rem);
+
+    h2 {
+      font-size: clamp(2rem, 4.2vw, 3.5rem);
+      max-width: 16ch;
+      margin-bottom: clamp(2.5rem, 5vw, 4rem);
+    }
+  }
+
+  .answer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.75rem 4rem;
+    align-items: baseline;
+    padding-block: clamp(1.75rem, 3.5vw, 2.75rem);
+    border-top: 1px solid $rule;
+
+    @include below(767px) { grid-template-columns: 1fr; }
+  }
+
+  dt {
+    font-size: clamp(1.35rem, 2.3vw, 1.9rem);
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    max-width: 22ch;
+  }
+
+  .figure {
+    display: block;
+    font-size: clamp(2.25rem, 5vw, 4.25rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    color: $indigo;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .positive { color: $good-text; }
+  .context { display: block; color: $ink-soft; margin-top: 0.6rem; }
+
+  .progress {
+    display: block;
+    height: 0.6rem;
+    max-width: 22rem;
+    margin-top: 1rem;
+    border-radius: 999px;
+    background: #e6e6ec;
+    overflow: hidden;
+
+    span {
+      display: block;
+      height: 100%;
+      width: var(--v);
+      border-radius: inherit;
+      background: $mint;
+      transition: width 1.1s cubic-bezier(.2, .8, .2, 1);
+    }
+  }
+
+  .answer:global(.waiting) .progress span { width: 0; }
+  .answer:global(.seen) .progress span { width: var(--v); }
+</style>

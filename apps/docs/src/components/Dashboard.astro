@@ -1,0 +1,138 @@
+---
+import { everyday, laptopGoal, money, netWorth, totals } from "../data/november.ts";
+
+const values = netWorth.byMonth.map(([, v]) => v);
+const low = Math.min(...values);
+const high = Math.max(...values);
+const points = values.map((v, i) => [(i / (values.length - 1)) * 300, 76 - ((v - low) / (high - low)) * 76]);
+const line = points.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
+const area = `${line} L300 90 L0 90 Z`;
+
+const groceries = everyday.find((e) => e.name === "Groceries")!;
+const groceriesPct = (totals.groceriesLeft / groceries.budgeted) * 100;
+const laptopPct = (laptopGoal.saved / laptopGoal.target) * 100;
+const spentPct = (totals.expenses / totals.income) * 100;
+const firstMonth = netWorth.byMonth[0][0];
+---
+
+<figure class="window dashboard" aria-label="The Veritas dashboard for November">
+  <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><b>Dashboard</b></div>
+  <div class="cards">
+    <article class="card worth">
+      <h3>Net worth</h3>
+      <p class="big">{money(totals.netWorth)}</p>
+      <p class="note good">+{money(totals.netWorthChange)} since {firstMonth}</p>
+      <svg class="spark" viewBox="0 0 300 90" preserveAspectRatio="none" aria-hidden="true">
+        <path class="area" d={area} />
+        <path class="line" d={line} />
+      </svg>
+    </article>
+    <article class="card month">
+      <h3>November</h3>
+      <div class="bars" aria-hidden="true">
+        <span class="in" style="--h: 100%"></span>
+        <span class="out" style={`--h: ${spentPct.toFixed(1)}%`}></span>
+      </div>
+      <dl>
+        <div><dt>Earned</dt><dd>{money(totals.income)}</dd></div>
+        <div><dt>Spent</dt><dd>{money(totals.expenses)}</dd></div>
+        <div class="net"><dt>Net profit</dt><dd>+{money(totals.netProfit)}</dd></div>
+      </dl>
+    </article>
+    <article class="card ring-card">
+      <h3>Groceries</h3>
+      <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="track" cx="60" cy="60" r="50" />
+        <circle class="fill" cx="60" cy="60" r="50" pathLength="100" style={`--v: ${groceriesPct.toFixed(1)}`} />
+      </svg>
+      <p class="big">{money(totals.groceriesLeft)}</p>
+      <p class="note">left of {money(groceries.budgeted)}</p>
+    </article>
+    <article class="card ring-card">
+      <h3>New laptop</h3>
+      <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="track" cx="60" cy="60" r="50" />
+        <circle class="fill" cx="60" cy="60" r="50" pathLength="100" style={`--v: ${laptopPct.toFixed(1)}`} />
+      </svg>
+      <p class="big">{money(laptopGoal.saved, 0)}</p>
+      <p class="note good">of {money(laptopGoal.target, 0)}, on track for {laptopGoal.onTrackFor}</p>
+    </article>
+  </div>
+</figure>
+
+<style lang="scss">
+  @use "../styles/tokens" as *;
+
+  .dashboard {
+    transform-origin: 50% 0%;
+    will-change: transform;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: 2fr 1.4fr 1fr 1fr;
+    gap: 1rem;
+    padding: 1rem 1rem 1.5rem;
+    background: #f2f2f6;
+
+    @include below(1000px) { grid-template-columns: 1fr 1fr; }
+    @include below(560px) { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    position: relative;
+    background: #fff;
+    border-radius: 10px;
+    padding: 1.1rem 1.2rem;
+    min-height: 12.5rem;
+    display: flex;
+    flex-direction: column;
+
+    h3 { font-size: 0.95rem; font-weight: 600; letter-spacing: 0; color: $ink-soft; }
+    .big { font-size: clamp(1.75rem, 2.6vw, 2.4rem); font-weight: 800; letter-spacing: -0.03em; margin-top: 0.4rem; font-variant-numeric: tabular-nums; }
+    .note { font-size: 0.9rem; color: $ink-soft; }
+    .good { color: $good-text; }
+  }
+
+  .spark {
+    margin-top: auto;
+    width: 100%;
+    height: 4.5rem;
+
+    .area { fill: rgba(0, 126, 167, 0.14); }
+    .line { fill: none; stroke: $secondary; stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  }
+
+  .bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.6rem;
+    height: 4.5rem;
+    margin: 0.75rem 0 0.9rem;
+
+    span { width: 1.4rem; height: var(--h); border-radius: 4px 4px 0 0; }
+    .in { background: $secondary; }
+    .out { background: #6e6e78; }
+  }
+
+  dl { font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+  dl div { display: flex; justify-content: space-between; }
+  dt { color: $ink-soft; }
+  dd { font-weight: 600; }
+  .net dd { color: $good-text; }
+
+  .ring {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    width: 3.25rem;
+    height: 3.25rem;
+    transform: rotate(-90deg);
+
+    circle { fill: none; stroke-width: 12; }
+    .track { stroke: #ececf1; }
+    .fill { stroke: $mint; stroke-linecap: round; stroke-dasharray: var(--v) 100; }
+  }
+
+  .ring-card .big { margin-top: auto; }
+</style>
