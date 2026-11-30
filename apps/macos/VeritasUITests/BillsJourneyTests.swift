@@ -48,7 +48,7 @@ final class BillsJourneyTests: XCTestCase {
 			markPaid.click()
 			XCTAssertTrue(markPaid.waitForDisappearance())
 		}
-		XCTAssertTrue(app.staticTexts["Nothing due in the next 7 days 🎉"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["Nothing due in the next 7 days"].waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "bills-caught-up")
 	}
 

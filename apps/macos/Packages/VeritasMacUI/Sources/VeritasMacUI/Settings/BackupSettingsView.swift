@@ -142,7 +142,7 @@ private struct SnapshotRows: View {
 	var body: some View {
 		GroupedRows {
 			if snapshots.isEmpty {
-				Text("No snapshots yet 📸")
+				Moment("No snapshots yet", emoji: "📸")
 					.foregroundStyle(.textSecondary)
 					.frame(maxWidth: .infinity, minHeight: Size.row)
 			}

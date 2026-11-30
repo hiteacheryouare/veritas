@@ -74,7 +74,7 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 
 ## Emoji
 
-Emoji appear only in empty states and success moments, one at the end of short copy: "No bills yet 🧾", "Nothing due in the next 7 days 🎉", "Reached 🎯", "No problems found ✅". They are not used in buttons, labels, errors or data. Category and account emoji are separate and unchanged.
+Emoji appear in empty states and success moments, one at the end of short copy: "No bills yet 🧾", "Nothing due in the next 7 days 🎉", "Reached 🎯", "No problems found ✅". They are drawn but never spoken: the text carries the meaning, and VoiceOver reads it without the emoji (`Moment`). They are not used in buttons, labels, errors or data, with one exception: the Settings index shows an emoji as the leading icon of each group row. Category and account emoji are separate and unchanged.
 
 ## Motion
 
