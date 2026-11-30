@@ -10,7 +10,7 @@ struct BillTimeline: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			if model.timeline.isEmpty {
-				Text("Nothing due in the next 60 days.")
+				Text("Nothing due in the next 60 days 🎉")
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
 					.padding(.leading, Spacing.s1)

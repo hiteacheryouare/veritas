@@ -85,7 +85,7 @@ struct BillsScreen: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			SectionTitle("Upcoming")
 			if model.tray.isEmpty {
-				Text("Nothing due in the next 7 days.")
+				Text("Nothing due in the next 7 days 🎉")
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
 					.padding(.leading, Spacing.s1)

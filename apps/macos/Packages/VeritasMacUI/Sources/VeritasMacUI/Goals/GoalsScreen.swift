@@ -58,7 +58,7 @@ struct GoalsScreen: View {
 			if !goals.hasLoaded {
 				ScreenState(kind: .loading)
 			} else if goals.open.isEmpty, goals.archive.isEmpty {
-				ScreenState(kind: .empty(title: "No goals"), action: ("New goal", { isCreating = true }), isActionDisabled: workspace.readOnly != nil, identifier: "goals.empty")
+				ScreenState(kind: .empty(title: "No goals 🎯"), action: ("New goal", { isCreating = true }), isActionDisabled: workspace.readOnly != nil, identifier: "goals.empty")
 			}
 		}
 		.background(.surfaceWindow)

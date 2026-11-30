@@ -26,7 +26,7 @@ struct BillList: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			SectionTitle(title)
 			if bills.isEmpty {
-				Text("No bills yet.")
+				Text("No bills yet 🧾")
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
 					.padding(.leading, Spacing.s1)

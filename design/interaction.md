@@ -72,6 +72,10 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 - Forecast: the horizon control is a segmented control (←/→ when focused). Up to three what-ifs; the add button says how many are left.
 - Wrapped: ← / → change cards.
 
+## Emoji
+
+Emoji appear only in empty states and success moments, one at the end of short copy: "No bills yet 🧾", "Nothing due in the next 7 days 🎉", "Reached 🎯", "No problems found ✅". They are not used in buttons, labels, errors or data. Category and account emoji are separate and unchanged.
+
 ## Motion
 
 Tokens are in `tokens.md`; the full system is in `motion.md`.

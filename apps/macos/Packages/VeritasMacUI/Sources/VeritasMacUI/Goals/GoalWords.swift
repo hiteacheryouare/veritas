@@ -41,7 +41,7 @@ struct GoalWords {
 				}
 			}
 		case .reached:
-			note = "Reached"
+			note = "Reached 🎯"
 			detail = nil
 		case .reachedSpent:
 			let available = format.currency(goal.available, on: .budget)

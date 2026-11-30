@@ -34,7 +34,7 @@ struct IntegrityReportSheet: View {
 			.foregroundStyle(.textSecondary)
 		case .budget(let findings?):
 			if findings.isEmpty {
-				Text("No problems found.")
+				Text("No problems found ✅")
 					.foregroundStyle(.textSecondary)
 			} else {
 				FindingRows(findings: findings)
