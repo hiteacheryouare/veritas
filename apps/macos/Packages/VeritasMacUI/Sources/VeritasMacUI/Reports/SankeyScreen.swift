@@ -55,7 +55,7 @@ struct SankeyScreen: View {
 			previous: { Task { await model.previous() } },
 			next: { Task { await model.next() } }
 		))
-		.navigationTitle(model.title)
+		.navigationTitle(Screen.sankey.title)
 		.toolbar {
 			ToolbarItem(placement: .navigation) {
 				PeriodStepper(model.title, canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "sankey")

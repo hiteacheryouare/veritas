@@ -115,7 +115,7 @@ struct BudgetScreen: View {
 			screen.editing?.type(press.characters)
 			return .handled
 		}
-		.navigationTitle(screen.sheet.map { Self.title($0.month) } ?? "Budget")
+		.navigationTitle("Budget")
 		.toolbar {
 			ToolbarItem(placement: .navigation) {
 				MonthStepper(screen: screen, isEditing: screen.editing != nil)
@@ -159,6 +159,12 @@ struct BudgetScreen: View {
 		groups.reduce(0) { $0 + $1.envelopes.count } > Motion.animatedRowLimit
 	}
 
+	/// The longest a month's title gets, so the month stepper's arrows stay put.
+	static let widestMonth: String = {
+		let longest = Calendar.current.monthSymbols.max { $0.count < $1.count } ?? "September"
+		return "\(longest) 2026"
+	}()
+
 	static func title(_ month: Month) -> String {
 		guard let date = month.date() else { return "Budget" }
 		return date.formatted(.dateTime.month(.wide).year())
@@ -174,7 +180,7 @@ private struct MonthStepper: View {
 			screen.sheet.map { BudgetScreen.title($0.month) } ?? "Budget",
 			previousTitle: "Previous month", nextTitle: "Next month",
 			previousID: "budget.previousMonth", nextID: "budget.nextMonth",
-			canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel",
+			canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel", widest: BudgetScreen.widestMonth,
 			previous: { Task { await screen.previousMonth() } },
 			next: { Task { await screen.nextMonth() } }
 		)

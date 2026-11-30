@@ -18,6 +18,9 @@ Keyboard flows, the arithmetic field and motion.
 - Every pair of previous and next arrows has the current view between them: ‹ November 2026 ›. One component (`ArrowStepper` in VeritasDesign) draws them on Budget, Net Profit, Sankey, the standard reports, Statements, Tax and Wrapped.
 - The middle is plain text. Where a control already lived there it stays in the middle: the period button on Statements (opens the period chooser) and the year menu on Tax.
 - Wrapped's arrows are the large size, centred under the spread, with the spread's title between them.
+- On Budget and Sankey the window title is the screen name, so the stepper alone names the month or period.
+- The label reserves the width of the longest text it can show, so the arrows stay put as it changes. Each arrow's help names its shortcut: "Previous month (⌘←)", and "Previous spread (←)" on Wrapped.
+- Wrapped's spread leaves room for the stepper beneath it. Its narrow stacked layout keeps plain Previous and Next buttons.
 - ⌘← / ⌘→, the arrow ids and the disabled states are unchanged.
 
 ## Budget

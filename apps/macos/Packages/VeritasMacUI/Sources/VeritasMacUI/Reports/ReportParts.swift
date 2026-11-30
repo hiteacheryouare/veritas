@@ -139,6 +139,7 @@ struct PinnedTable: View {
 
 /// Previous and next period around the period's name (⌘← ⌘→).
 struct PeriodStepper<Middle: View>: View {
+	static var widestPeriod: String { "September 2025 to September 2026" }
 	let canGoForward: Bool
 	let previous: () -> Void
 	let next: () -> Void
@@ -155,8 +156,9 @@ struct PeriodStepper<Middle: View>: View {
 }
 
 extension PeriodStepper where Middle == StepperLabel {
+	/// `widest` is the longest period text this stepper shows, so its arrows stay put.
 	init(_ label: String, canGoForward: Bool, previous: @escaping () -> Void, next: @escaping () -> Void, id: String) {
-		self.init(canGoForward: canGoForward, previous: previous, next: next, id: id) { StepperLabel(text: label, id: "\(id).label") }
+		self.init(canGoForward: canGoForward, previous: previous, next: next, id: id) { StepperLabel(text: label, id: "\(id).label", widest: Self.widestPeriod) }
 	}
 }
 

@@ -66,10 +66,14 @@ struct WrappedScreen: View {
 		.containerIdentifier("screen.wrapped")
 	}
 
+	/// The large stepper under the spread; the spread leaves room for it.
+	private static let stepperHeight: CGFloat = 40
+
 	/// The spread at canvas size, scaled to fit and never above full size.
 	private func canvas(_ spread: WrappedSpread, in size: CGSize) -> some View {
 		let inset: CGFloat = 72
-		let scale = min(1, (size.width - inset * 2) / WrappedCanvas.spread.width, (size.height - inset) / WrappedCanvas.spread.height)
+		let steppers = Self.stepperHeight + Spacing.s2 * 2
+		let scale = min(1, (size.width - inset * 2) / WrappedCanvas.spread.width, (size.height - inset - steppers) / WrappedCanvas.spread.height)
 		return ZStack {
 			WrappedSpreadView(spread: spread, palette: palette, twin: model.issue(redacted: !model.hidesAmounts)?.spreads.first { $0.index == spread.index })
 				.environment(\.wrappedEntrance, !seen.contains(spread.id))
@@ -88,11 +92,11 @@ struct WrappedScreen: View {
 				model.spread?.title ?? "",
 				previousTitle: "Previous spread", nextTitle: "Next spread",
 				previousID: "wrapped.previous", nextID: "wrapped.next",
-				canGoBack: model.canGoBack, canGoForward: model.canGoForward, size: .large, labelID: "wrapped.spreadLabel",
+				canGoBack: model.canGoBack, canGoForward: model.canGoForward, scale: .large, keys: ("←", "→"), labelID: "wrapped.spreadLabel", widest: model.spreads.map(\.title).max { $0.count < $1.count },
 				previous: { turn(to: model.index - 1) },
 				next: { turn(to: model.index + 1) }
 			)
-			.padding(.bottom, 8)
+			.padding(.bottom, Spacing.s2)
 		}
 	}
 
