@@ -88,6 +88,10 @@ pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 pub struct SessionOptions {
 	pub retention: RetentionPolicy,
 	pub clock: Clock,
+	/// Runs before each wait for a closing writer's lock. Lets a test
+	/// release the lock exactly between attempts.
+	#[doc(hidden)]
+	pub before_lock_retry: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl Default for SessionOptions {
@@ -95,6 +99,7 @@ impl Default for SessionOptions {
 		SessionOptions {
 			retention: RetentionPolicy::default(),
 			clock: Arc::new(|| DateTime::<Utc>::from(SystemTime::now())),
+			before_lock_retry: None,
 		}
 	}
 }
@@ -154,7 +159,7 @@ impl<B: Backend> Session<B> {
 				dir.display()
 			)));
 		}
-		let lock = acquire_with_retry(dir)?;
+		let lock = acquire_with_retry(dir, options.before_lock_retry.as_deref())?;
 		let (bus, load_report) =
 			open_bus(&db, lock.as_ref(), Listeners::default()).map_err(|(error, _)| error)?;
 		let today = CivilDate::from((options.clock)().date_naive());
@@ -1002,13 +1007,19 @@ fn closed() -> CoreError {
 
 /// A writer that just closed can hold the lock for a moment longer, for
 /// example while a child process it spawned shares its open files.
-fn acquire_with_retry(dir: &Path) -> Result<Option<WriterLock>, CoreError> {
+fn acquire_with_retry(
+	dir: &Path,
+	before_retry: Option<&(dyn Fn() + Send + Sync)>,
+) -> Result<Option<WriterLock>, CoreError> {
 	let mut attempt = 1;
 	loop {
 		match acquire(dir)? {
 			Access::Writer(lock) => return Ok(Some(lock)),
 			Access::ReadOnly(_) if attempt < LOCK_ATTEMPTS => {
 				attempt += 1;
+				if let Some(hook) = before_retry {
+					hook();
+				}
 				std::thread::sleep(LOCK_RETRY_DELAY);
 			}
 			Access::ReadOnly(_) => return Ok(None),
