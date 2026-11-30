@@ -13,6 +13,13 @@ Keyboard flows, the arithmetic field and motion.
 | ⌘F | Search the current list |
 | Esc | Close the top sheet or popover, or leave edit mode |
 
+## Steppers
+
+- Every pair of previous and next arrows has the current view between them: ‹ November 2026 ›. One component (`ArrowStepper` in VeritasDesign) draws them on Budget, Net Profit, Sankey, the standard reports, Statements, Tax and Wrapped.
+- The middle is plain text. Where a control already lived there it stays in the middle: the period button on Statements (opens the period chooser) and the year menu on Tax.
+- Wrapped's arrows are the large size, centred under the spread, with the spread's title between them.
+- ⌘← / ⌘→, the arrow ids and the disabled states are unchanged.
+
 ## Budget
 
 - ↑ / ↓ move the selection between envelope rows. Group heads are skipped.

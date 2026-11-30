@@ -259,6 +259,19 @@ final class BudgetJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testTheMonthStepperNamesTheMonthBetweenItsArrows() {
+		let app = openBudget()
+		let label = app.staticTexts["budget.monthLabel"]
+		XCTAssertTrue(label.waitForExistence(timeout: 5))
+		func shown() -> String { (label.value as? String) ?? label.label }
+		let before = shown()
+		XCTAssertFalse(before.isEmpty)
+		app.buttons["budget.previousMonth"].click()
+		XCTAssertTrue(waitUntil { shown() != before }, shown())
+		attachScreenshot(of: app, named: "month-stepper")
+	}
+
+	@MainActor
 	private func openBudget() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.descendants(matching: .any)["screen.budget"].waitForExistence(timeout: 10))

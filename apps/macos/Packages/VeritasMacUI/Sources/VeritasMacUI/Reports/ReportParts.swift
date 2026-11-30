@@ -137,26 +137,26 @@ struct PinnedTable: View {
 	}
 }
 
-/// Previous and next period, as on the Budget screen (⌘← ⌘→).
-struct PeriodStepper: View {
+/// Previous and next period around the period's name (⌘← ⌘→).
+struct PeriodStepper<Middle: View>: View {
 	let canGoForward: Bool
 	let previous: () -> Void
 	let next: () -> Void
 	let id: String
+	@ViewBuilder let middle: Middle
 
 	var body: some View {
-		ControlGroup {
-			Button(action: previous) {
-				Label("Previous", systemImage: "chevron.left")
-			}
-			.accessibilityIdentifier("\(id).previous")
-			Button(action: next) {
-				Label("Next", systemImage: "chevron.right")
-			}
-			.disabled(!canGoForward)
-			.accessibilityIdentifier("\(id).next")
-		}
-		.help("Previous or next period (⌘← ⌘→)")
+		ArrowStepper(
+			previousTitle: "Previous period", nextTitle: "Next period",
+			previousID: "\(id).previous", nextID: "\(id).next",
+			canGoForward: canGoForward, previous: previous, next: next
+		) { middle }
+	}
+}
+
+extension PeriodStepper where Middle == StepperLabel {
+	init(_ label: String, canGoForward: Bool, previous: @escaping () -> Void, next: @escaping () -> Void, id: String) {
+		self.init(canGoForward: canGoForward, previous: previous, next: next, id: id) { StepperLabel(text: label, id: "\(id).label") }
 	}
 }
 

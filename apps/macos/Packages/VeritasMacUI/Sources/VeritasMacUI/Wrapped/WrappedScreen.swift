@@ -83,13 +83,16 @@ struct WrappedScreen: View {
 				.motionTransition(isGoingBack ? .turnBack : .turnForward)
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.overlay(alignment: .leading) {
-			arrow("chevron.left", label: "Previous spread", id: "wrapped.previous", enabled: model.canGoBack) { turn(to: model.index - 1) }
-				.padding(.leading, 16)
-		}
-		.overlay(alignment: .trailing) {
-			arrow("chevron.right", label: "Next spread", id: "wrapped.next", enabled: model.canGoForward) { turn(to: model.index + 1) }
-				.padding(.trailing, 16)
+		.overlay(alignment: .bottom) {
+			ArrowStepper(
+				model.spread?.title ?? "",
+				previousTitle: "Previous spread", nextTitle: "Next spread",
+				previousID: "wrapped.previous", nextID: "wrapped.next",
+				canGoBack: model.canGoBack, canGoForward: model.canGoForward, size: .large, labelID: "wrapped.spreadLabel",
+				previous: { turn(to: model.index - 1) },
+				next: { turn(to: model.index + 1) }
+			)
+			.padding(.bottom, 8)
 		}
 	}
 
@@ -181,23 +184,6 @@ struct WrappedScreen: View {
 		Button(title) {
 			Task { await WrappedExport.run(kind, model: model, redacted: redacted, paper: colorScheme, workspace: workspace) }
 		}
-		.accessibilityIdentifier(id)
-	}
-
-	private func arrow(_ symbol: String, label: String, id: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-		Button(action: action) {
-			Image(systemName: symbol)
-				.font(.system(size: 15, weight: .semibold))
-				.frame(width: 40, height: 40)
-				.background(.surfaceControl, in: .circle)
-				.overlay { Circle().strokeBorder(Color.edgeControl) }
-				.contentShape(.circle)
-		}
-		.buttonStyle(.plain)
-		.disabled(!enabled)
-		.opacity(enabled ? 1 : 0.4)
-		.help(label)
-		.accessibilityLabel(label)
 		.accessibilityIdentifier(id)
 	}
 }

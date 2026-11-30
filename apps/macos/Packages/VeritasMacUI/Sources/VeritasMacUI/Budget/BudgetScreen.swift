@@ -170,22 +170,14 @@ private struct MonthStepper: View {
 	let isEditing: Bool
 
 	var body: some View {
-		ControlGroup {
-			Button {
-				Task { await screen.previousMonth() }
-			} label: {
-				Label("Previous month", systemImage: "chevron.left")
-			}
-			.disabled(!screen.canGoBack || isEditing)
-			.accessibilityIdentifier("budget.previousMonth")
-			Button {
-				Task { await screen.nextMonth() }
-			} label: {
-				Label("Next month", systemImage: "chevron.right")
-			}
-			.disabled(!screen.canGoForward || isEditing)
-			.accessibilityIdentifier("budget.nextMonth")
-		}
+		ArrowStepper(
+			screen.sheet.map { BudgetScreen.title($0.month) } ?? "Budget",
+			previousTitle: "Previous month", nextTitle: "Next month",
+			previousID: "budget.previousMonth", nextID: "budget.nextMonth",
+			canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel",
+			previous: { Task { await screen.previousMonth() } },
+			next: { Task { await screen.nextMonth() } }
+		)
 		.help("Previous or next month (⌘← ⌘→)")
 	}
 }
