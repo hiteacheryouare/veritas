@@ -40,7 +40,7 @@ struct WrappedScreenshotTests {
 		#expect(model.years == [2026, 2025], "the core's years with data, 2025 included")
 		#expect(model.spreads.map { $0.pages.map(\.kind) } == [
 			[.cover, .contents], [.ledger], [.categories, .groups], [.payees, .paidDown],
-			[.shape], [.quietDays, .goals], [.netWorth], [.notes, .backCover]
+			[.shape], [.quietDays, .goals], [.netWorth], [.backCover]
 		])
 		let goals = model.issue?.pages.first { $0.kind == .goals }
 		#expect(goals?.rows.map(\.label) == ["Vet bill", "Winter tires"], "N4, by month")

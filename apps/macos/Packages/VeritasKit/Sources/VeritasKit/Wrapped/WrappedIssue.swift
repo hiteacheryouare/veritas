@@ -44,7 +44,7 @@ public struct WrappedSpread: Identifiable, Hashable, Sendable {
 
 public struct WrappedPage: Identifiable, Hashable, Sendable {
 	public enum Kind: String, Hashable, Sendable {
-		case cover, contents, ledger, categories, groups, payees, paidDown, shape, quietDays, goals, netWorth, notes, backCover
+		case cover, contents, ledger, categories, groups, payees, paidDown, shape, quietDays, goals, netWorth, backCover
 	}
 
 	/// A ranked or summary line: a label, its figure and an optional note.
@@ -140,8 +140,6 @@ public struct WrappedPage: Identifiable, Hashable, Sendable {
 	public var annotations: [Annotation] = []
 	public var calendar: Calendar?
 	public var contents: [Entry] = []
-	public var notes: [String] = []
-	public var footnote: String?
 	/// A chart's summary for VoiceOver.
 	public var spoken: String?
 
@@ -161,8 +159,7 @@ public struct WrappedPage: Identifiable, Hashable, Sendable {
 			+ annotations.map(\.text)
 			+ (calendar?.months ?? [])
 			+ contents.map(\.title)
-			+ notes
-			+ [footnote, spoken].compactMap(\.self)
+			+ [spoken].compactMap(\.self)
 	}
 }
 
@@ -188,7 +185,7 @@ private struct WrappedIssueWriter {
 		layout += [shape()].compactMap(\.self).map { [$0] }
 		layout += pair(quietDays(), goals())
 		layout.append([netWorth()])
-		layout.append([notes(), backCover()])
+		layout.append([backCover()])
 
 		var number = 1
 		var numbered: [[WrappedPage]] = []
@@ -205,14 +202,10 @@ private struct WrappedIssueWriter {
 			pages.filter { ![.cover, .contents, .backCover, .groups].contains($0.kind) }
 				.map { WrappedPage.Entry(title: $0.title, page: $0.number, spread: index) }
 		}
-		let paidDownPage = numbered.joined().first { $0.kind == .paidDown }?.number
 		return numbered.enumerated().map { index, pages in
 			WrappedSpread(index: index, pages: pages.map { page in
 				var page = page
 				if page.kind == .contents { page.contents = entries }
-				if page.kind == .ledger {
-					page.footnote = "Debt paydown and savings aren't in \"went out\"." + (paidDownPage.map { " See page \($0)." } ?? "")
-				}
 				return page
 			})
 		}
@@ -390,8 +383,7 @@ private struct WrappedIssueWriter {
 			parts.append("\(figure) to savings")
 			page.rows.append(WrappedPage.Row(id: "savings", label: "Savings", value: figure, note: nil, share: nil))
 		}
-		let neither = parts.count == 2 ? "Neither is counted in what went out." : "It isn't counted in what went out."
-		page.dek = parts.joined(separator: " and ") + ". " + neither
+		page.dek = parts.joined(separator: " and ") + "."
 		return page
 	}
 
@@ -533,22 +525,6 @@ private struct WrappedIssueWriter {
 			}
 			page.spoken = "Net worth at each month end. " + page.points.map(\.spoken).joined(separator: "; ")
 		}
-		return page
-	}
-
-	private func notes() -> WrappedPage {
-		var page = WrappedPage(kind: .notes)
-		page.title = "Notes"
-		page.heading = "How these figures are counted"
-		page.notes = [
-			"These pages cover \(WrappedWords.day(report.first, withYear: true)) to \(WrappedWords.day(report.last, withYear: true)).",
-			"\"Went out\" is spending after refunds. Debt paydown and savings are counted separately.",
-			"Categories and groups rank by spending after refunds. Uncategorized spending isn't ranked.",
-			"Payees rank by what was paid to them. Transfers aren't payees.",
-			"A no-spend day is a day with no discretionary spending. Bills, loan payments, refunds, and transfers, card payments and savings moves between your own accounts don't count against it. A transfer recorded as spending does.",
-			"Net worth at the start is the balance at the end of the day before January 1.",
-			"Percentages compare the same dates a year earlier."
-		]
 		return page
 	}
 

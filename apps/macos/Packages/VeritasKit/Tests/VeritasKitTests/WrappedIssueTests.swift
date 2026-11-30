@@ -91,10 +91,10 @@ struct WrappedIssueTests {
 		let spreads = Self.issue().spreads.map { $0.pages.map(\.kind) }
 		#expect(spreads == [
 			[.cover, .contents], [.ledger], [.categories, .groups], [.payees, .paidDown],
-			[.shape], [.quietDays, .goals], [.netWorth], [.notes, .backCover]
+			[.shape], [.quietDays, .goals], [.netWorth], [.backCover]
 		])
 		let numbers = Self.issue().spreads.map { $0.pages.map(\.number) }
-		#expect(numbers == [[1, 2], [3], [5, 6], [7, 8], [9], [11, 12], [13], [15, 16]], "a full spread takes two page numbers")
+		#expect(numbers == [[1, 2], [3], [5, 6], [7, 8], [9], [11, 12], [13], [15]], "a full spread takes two page numbers")
 	}
 
 	@Test func aMissingPageGivesItsPartnerTheWholeSpread() {
@@ -115,10 +115,19 @@ struct WrappedIssueTests {
 
 	@Test func theContentsListEveryPageThatExistsWithItsNumber() {
 		let contents = Self.page(.contents)?.contents ?? []
-		#expect(contents.map(\.title) == ["The ledger", "Where it went", "Who you paid", "Paid down and saved", "The shape of the year", "Quiet days", "Goals reached", "Net worth", "Notes"])
-		#expect(contents.map(\.page) == [3, 5, 7, 8, 9, 11, 12, 13, 15])
-		#expect(contents.map(\.spread) == [1, 2, 3, 3, 4, 5, 5, 6, 7])
-		#expect(Self.page(.ledger)?.footnote == "Debt paydown and savings aren't in \"went out\". See page 8.")
+		#expect(contents.map(\.title) == ["The ledger", "Where it went", "Who you paid", "Paid down and saved", "The shape of the year", "Quiet days", "Goals reached", "Net worth"])
+		#expect(contents.map(\.page) == [3, 5, 7, 8, 9, 11, 12, 13])
+		#expect(contents.map(\.spread) == [1, 2, 3, 3, 4, 5, 5, 6])
+	}
+
+	@Test func noPageExplainsHowItsFiguresAreCounted() {
+		// Ryan: Wrapped states its figures and leaves the method to FC-8.
+		for redacted in [false, true] {
+			let text = Self.issue(redacted: redacted).text.joined(separator: " ")
+			for phrase in ["counted", "See page", "after refunds", "aren't in", "rank by"] {
+				#expect(!text.contains(phrase), "\(phrase): \(text)")
+			}
+		}
 	}
 
 	@Test func anEmptyYearIsTheCoverAlone() {
@@ -145,7 +154,7 @@ struct WrappedIssueTests {
 		#expect(Self.page(.categories)?.rows.map(\.label) == ["Groceries", "Dining", "Fuel", "Fun", "Old Books (hidden)", "Everything else"])
 		#expect(Self.page(.payees)?.dek == "$400.00 across 12 payments.")
 		#expect(Self.page(.payees)?.rows.map(\.note) == ["12 payments", "1 payment"])
-		#expect(Self.page(.paidDown)?.dek == "$120.00 to debt. It isn't counted in what went out.")
+		#expect(Self.page(.paidDown)?.dek == "$120.00 to debt.")
 		#expect(Self.page(.shape)?.headline == "March was the biggest month for spending.")
 		#expect(Self.page(.shape)?.dek == "$300.00, 56% more than your typical month.")
 		#expect(Self.page(.shape)?.reference?.label == "typical month $284.00")
@@ -420,8 +429,6 @@ struct WrappedIssueTests {
 		let hero: Bool
 		let rows: [String]
 		let rowNotes: [Bool]
-		let footnote: Bool
-		let notes: Int
 
 		init(_ page: WrappedPage) {
 			heading = page.heading != nil
@@ -430,8 +437,6 @@ struct WrappedIssueTests {
 			hero = page.hero != nil
 			rows = page.rows.map(\.id)
 			rowNotes = page.rows.map { $0.note != nil }
-			footnote = page.footnote != nil
-			notes = page.notes.count
 		}
 	}
 
@@ -503,15 +508,14 @@ struct WrappedIssueTests {
 		return Set(written.flatMap(tokens))
 	}
 
-	/// The tokens in `page`'s text that no report field accounts for. Page
-	/// numbers are allowed only in the ledger's "See page" reference, and
-	/// day numbers only in the calendar's lines, where they are N3's dates.
+	/// The tokens in `page`'s text that no report field accounts for. Day
+	/// numbers are allowed only in the calendar's lines, where they are N3's
+	/// dates. Page numbers appear only in folios and the contents, never in text.
 	static func strays(on page: WrappedPage, issue: WrappedIssue, allowed: Set<String>) -> [String] {
-		let pageNumbers = Set(issue.pages.map { String($0.number) })
 		let calendarDays = Set(page.calendar?.dates.compactMap { Int($0.suffix(2)) }.map(String.init) ?? [])
 		var found: [String] = []
 		for line in page.text {
-			let extra = line == page.footnote ? pageNumbers : page.calendar?.months.contains(line) == true ? calendarDays : []
+			let extra = page.calendar?.months.contains(line) == true ? calendarDays : []
 			found += tokens(in: line).filter { !allowed.contains($0) && !extra.contains($0) }.map { "\($0) in \(line)" }
 		}
 		return found
@@ -540,13 +544,13 @@ struct WrappedIssueTests {
 		let planted = ["Lunch came to $12.34.", "A run of 7 days.", "You reached 3 goals.", "That was 15 days.", "It rose 9.9%.",
 			"A total of 164.28.", "Out came 9,876.54.", "Over 37 months.", "€1,000.00 came in.", "£1,000.00 came in.", "¥1,000.00 came in."]
 		for line in planted {
-			var page = WrappedPage(kind: .notes)
-			page.notes = [line]
+			var page = WrappedPage(kind: .shape)
+			page.dek = line
 			#expect(!Self.strays(on: page, issue: issue, allowed: allowed).isEmpty, "\(line)")
 		}
 		var ledger = issue.pages.first { $0.kind == .ledger }
-		ledger?.notes = ["See page 8."]
-		#expect(ledger.map { !Self.strays(on: $0, issue: issue, allowed: allowed).isEmpty } == true, "a page number outside the cross-reference")
+		ledger?.dek = "See page 8."
+		#expect(ledger.map { !Self.strays(on: $0, issue: issue, allowed: allowed).isEmpty } == true, "a page number in the text")
 	}
 
 	@Test func aRedactedPageCanHoldNoAmountInAnyForm() {
@@ -557,7 +561,7 @@ struct WrappedIssueTests {
 		let allowed = Self.allowedTokens(report, redacted: true)
 		for line in ["typical month 284", "typical month $284.00", "came to 1,150", "Today 11,183.00"] {
 			var page = WrappedPage(kind: .shape)
-			page.notes = [line]
+			page.dek = line
 			#expect(!Self.strays(on: page, issue: issue, allowed: allowed).isEmpty, "\(line)")
 		}
 	}
