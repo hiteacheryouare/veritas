@@ -5,9 +5,10 @@
 use std::collections::BTreeMap;
 
 use crate::{
-	AccountGroupId, AccountId, AccountKind, BudgetType, CategoryGroupId, CategoryId, CategoryKind,
-	CivilDate, CustomReportId, DashboardPageId, GoalId, GoalStatus, LoanPaymentPartId, Money,
-	PayeeId, RuleId, Scenario, ScenarioId, ScheduleId, TagId, TransactionId, WidgetId, YearMonth,
+	AccountGroupId, AccountId, AccountIdentity, AccountKind, BudgetType, CategoryEmoji,
+	CategoryGroupId, CategoryId, CategoryKind, CivilDate, CustomReportId, DashboardPageId, GoalId,
+	GoalStatus, LoanPaymentPartId, Money, PayeeId, RuleId, Scenario, ScenarioId, ScheduleId, TagId,
+	TransactionId, WidgetId, YearMonth,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -455,6 +456,10 @@ pub struct BudgetData {
 	/// only, for MIG-5.3.
 	pub account_types: BTreeMap<AccountId, String>,
 	pub category_templates: BTreeMap<CategoryId, CategoryTemplates>,
+	/// `veritas_account_identity`: the emoji, bank logo or image an account shows.
+	pub account_identities: BTreeMap<AccountId, AccountIdentity>,
+	/// `veritas_category_emoji`: a category's own emoji, or a deliberate none.
+	pub category_emoji: BTreeMap<CategoryId, CategoryEmoji>,
 }
 
 impl BudgetData {
@@ -493,6 +498,8 @@ impl BudgetData {
 			migration_applied: BTreeMap::new(),
 			account_types: BTreeMap::new(),
 			category_templates: BTreeMap::new(),
+			account_identities: BTreeMap::new(),
+			category_emoji: BTreeMap::new(),
 		}
 	}
 

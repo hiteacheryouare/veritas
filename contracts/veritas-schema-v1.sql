@@ -78,6 +78,23 @@ CREATE TABLE IF NOT EXISTS veritas_schedule_meta (
 	icon TEXT
 );
 
+-- R-ACC: what an account shows beside its name. A row holds an emoji, a bundled
+-- bank logo id or a PNG of at most 128 by 128 pixels; no row shows the initials.
+-- Actual ignores the table. The image travels with the budget file.
+CREATE TABLE IF NOT EXISTS veritas_account_identity (
+	account_id TEXT PRIMARY KEY,
+	emoji TEXT,
+	logo TEXT,
+	image BLOB
+);
+
+-- A category's own emoji. A NULL emoji is a deliberate none; no row shows the
+-- emoji the category's name suggests.
+CREATE TABLE IF NOT EXISTS veritas_category_emoji (
+	category_id TEXT PRIMARY KEY,
+	emoji TEXT
+);
+
 -- docs/finance/migration.md MIG-3.4: an Actual dashboard widget Veritas shows
 -- as a native card while the fingerprint still matches (MIG-3.6, MIG-3.8).
 CREATE TABLE IF NOT EXISTS veritas_widget_override (
