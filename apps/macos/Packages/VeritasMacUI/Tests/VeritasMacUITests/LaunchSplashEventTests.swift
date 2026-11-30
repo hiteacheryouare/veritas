@@ -11,10 +11,20 @@ struct LaunchSplashEventTests {
 
 	@Test func aClickInAnotherWindowIsNotTheSplashsToSwallow() {
 		let covered = window()
-		#expect(LaunchSplashView.covers(covered, splashWindow: covered))
-		#expect(!LaunchSplashView.covers(window(), splashWindow: covered), "a second window, a sheet or an alert")
-		#expect(!LaunchSplashView.covers(nil, splashWindow: covered))
-		#expect(!LaunchSplashView.covers(covered, splashWindow: nil), "before the window is known nothing is swallowed")
+		let other = window()
+		#expect(LaunchSplashView.covers(covered, splashWindow: covered, keyWindow: covered))
+		#expect(!LaunchSplashView.covers(other, splashWindow: covered, keyWindow: covered), "a second window, a sheet or an alert")
+	}
+
+	@Test func anEventWithNoWindowCountsOnlyWhileTheSplashsWindowIsKey() {
+		let covered = window()
+		#expect(LaunchSplashView.covers(nil, splashWindow: covered, keyWindow: covered))
+		#expect(!LaunchSplashView.covers(nil, splashWindow: covered, keyWindow: window()))
+		#expect(!LaunchSplashView.covers(nil, splashWindow: covered, keyWindow: nil))
+	}
+
+	@Test func beforeTheWindowIsKnownTheSplashStillTakesTheSkip() {
+		#expect(LaunchSplashView.covers(window(), splashWindow: nil, keyWindow: nil))
 	}
 
 	@Test func theSidebarLandingSwapsToTheSmallCoinBeforeTheFullCoinGoesUnder33() {

@@ -16,9 +16,33 @@ struct LaunchSplashTests {
 
 	@Test func theFirstLaunchOnAMacDrawsOnAndLaterOnesDont() throws {
 		let defaults = try defaults()
+		let first = LaunchSplash(defaults: defaults, reduceMotion: false)
+		#expect(first.style == .drawOn)
+		first.animationFinished()
+		#expect(LaunchSplash(defaults: defaults, reduceMotion: false).style == .appear)
+		#expect(LaunchSplash(defaults: defaults, reduceMotion: false).style == .appear)
+		defaults.removePersistentDomain(forName: suite)
+	}
+
+	@Test func quittingDuringTheDrawOnKeepsItForTheNextLaunch() throws {
+		let defaults = try defaults()
 		#expect(LaunchSplash(defaults: defaults, reduceMotion: false).style == .drawOn)
+		#expect(LaunchSplash(defaults: defaults, reduceMotion: false).style == .drawOn, "the first never finished")
+		defaults.removePersistentDomain(forName: suite)
+	}
+
+	@Test func skippingTheDrawOnUsesItUp() throws {
+		let defaults = try defaults()
+		LaunchSplash(defaults: defaults, reduceMotion: false).skip()
 		#expect(LaunchSplash(defaults: defaults, reduceMotion: false).style == .appear)
-		#expect(LaunchSplash(defaults: defaults, reduceMotion: false).style == .appear)
+		defaults.removePersistentDomain(forName: suite)
+	}
+
+	@Test func theFadeAndTheLaterLogoNeverWriteTheFlag() throws {
+		let defaults = try defaults()
+		let fade = LaunchSplash(defaults: defaults, reduceMotion: true)
+		fade.animationFinished()
+		#expect(!defaults.bool(forKey: LaunchSplash.drawnOnKey))
 		defaults.removePersistentDomain(forName: suite)
 	}
 

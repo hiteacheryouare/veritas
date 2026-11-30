@@ -25,7 +25,7 @@ public final class LaunchSplash {
 		case done
 	}
 
-	/// Set once the draw-on has played on this Mac.
+	/// Set once the draw-on has played to its end, or been skipped, on this Mac.
 	public static let drawnOnKey = "LaunchSplashDrawnOn"
 
 	public let style: Style
@@ -33,23 +33,30 @@ public final class LaunchSplash {
 	private var hasPlayed = false
 	private var hasOpened = false
 	private var wasSkipped = false
+	private let defaults: UserDefaults
 
 	/// Reduce Motion doesn't use up the first launch: the draw-on still plays
 	/// the first time Veritas opens with it off.
 	public init(defaults: UserDefaults, reduceMotion: Bool) {
+		self.defaults = defaults
 		if reduceMotion {
 			style = .fade
 		} else if defaults.bool(forKey: Self.drawnOnKey) {
 			style = .appear
 		} else {
 			style = .drawOn
-			defaults.set(true, forKey: Self.drawnOnKey)
 		}
+	}
+
+	/// Quitting mid-draw leaves the draw-on for the next launch.
+	private func recordDrawOn() {
+		if style == .drawOn { defaults.set(true, forKey: Self.drawnOnKey) }
 	}
 
 	public var isShown: Bool { stage != .done }
 
 	public func animationFinished() {
+		recordDrawOn()
 		hasPlayed = true
 		advance()
 	}
@@ -70,6 +77,7 @@ public final class LaunchSplash {
 	public func skip() {
 		wasSkipped = true
 		hasPlayed = true
+		recordDrawOn()
 		if stage == .handingOff {
 			stage = .done
 		} else {

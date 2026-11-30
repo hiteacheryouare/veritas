@@ -30,7 +30,7 @@ struct LaunchSplashView: View {
 	@State private var progress = 0.0
 	@State private var handoff = 0.0
 	@State private var events: Any?
-	@State private var window: NSWindow?
+	@State private var window = SplashWindow()
 	/// The landing as last measured, for the handoff that waits on it.
 	@State private var measuredLanding: Landing?
 
@@ -80,15 +80,12 @@ struct LaunchSplashView: View {
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel("Veritas")
 		.accessibilityIdentifier("launchSplash")
-		.background(WindowReader(window: $window))
+		.background(WindowReader(window: window))
 		.onAppear {
 			measuredLanding = landing
 			play()
 		}
 		.onDisappear(perform: stopListening)
-		.onChange(of: window) { _, window in
-			if window != nil { listenForSkip() }
-		}
 		.onChange(of: landing) { _, landing in measuredLanding = landing }
 		.onChange(of: splash.stage) { _, stage in
 			switch stage {
@@ -114,7 +111,7 @@ struct LaunchSplashView: View {
 	}
 
 	private func play() {
-		if window != nil { listenForSkip() }
+		listenForSkip()
 		Motion.perform(clock) {
 			progress = 1
 		} completion: {
@@ -148,15 +145,19 @@ struct LaunchSplashView: View {
 		let splash = splash
 		let covered = window
 		events = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
-			guard Self.covers(event.window, splashWindow: covered) else { return event }
+			guard Self.covers(event.window, splashWindow: covered.window, keyWindow: NSApp.keyWindow) else { return event }
 			MainActor.assumeIsolated { splash.skip() }
 			return event.modifierFlags.contains(.command) ? event : nil
 		}
 	}
 
-	/// Whether an event landed in the window the logo covers.
-	static func covers(_ eventWindow: NSWindow?, splashWindow: NSWindow?) -> Bool {
-		guard let eventWindow, let splashWindow else { return false }
+	/// Whether an event landed in the window the logo covers. An event with no
+	/// window, as a synthesized one can be, counts when the splash's window is
+	/// the key window. Before the window is known the splash takes every event,
+	/// as it did before it was scoped, for the first moments only.
+	static func covers(_ eventWindow: NSWindow?, splashWindow: NSWindow?, keyWindow: NSWindow?) -> Bool {
+		guard let splashWindow else { return true }
+		guard let eventWindow else { return splashWindow === keyWindow }
 		return eventWindow === splashWindow
 	}
 
@@ -214,21 +215,25 @@ struct LaunchSplashView: View {
 	}
 }
 
-/// Reports the window its view ends up in.
+/// The window the splash sits in, filled in as soon as its view has one.
+final class SplashWindow {
+	weak var window: NSWindow?
+}
+
 private struct WindowReader: NSViewRepresentable {
-	@Binding var window: NSWindow?
+	let window: SplashWindow
 
 	func makeNSView(context: Context) -> NSView {
-		Reader(report: { window = $0 })
+		Reader(box: window)
 	}
 
 	func updateNSView(_ view: NSView, context: Context) {}
 
 	private final class Reader: NSView {
-		let report: (NSWindow?) -> Void
+		let box: SplashWindow
 
-		init(report: @escaping (NSWindow?) -> Void) {
-			self.report = report
+		init(box: SplashWindow) {
+			self.box = box
 			super.init(frame: .zero)
 		}
 
@@ -236,8 +241,7 @@ private struct WindowReader: NSViewRepresentable {
 
 		override func viewDidMoveToWindow() {
 			super.viewDidMoveToWindow()
-			let window = window
-			DispatchQueue.main.async { [report] in report(window) }
+			box.window = window
 		}
 	}
 }
