@@ -87,7 +87,7 @@ Tokens are in `tokens.md`; the full system is in `motion.md`.
 | Month change | `fast` cross-fade of the figures | Drain bars change at once. No sliding. On a budget with more than 20 envelopes, only To Budget cross-fades and the rows change at once. A held ⌘← or ⌘→ changes without animation after the first press |
 | Dashboard drag | `settle` | The card follows the pointer, settles into its slot on release and holds it while the core moves it. Neighbours settle around it |
 | Banners and the find bar | `settle` | The page below settles as one comes or goes |
-| Sheets and popovers | AppKit | New budget's steps cross-fade and the sheet's height settles. A loading sheet opens at its final height |
+| Sheets and popovers | AppKit | New budget's steps cross-fade in place, and the sheet's height is never animated. A loading sheet opens at its final height |
 | Coach mark | `settle` | Moves to its next anchor, or to a target that appears late |
 | Mo Nee question | `sheet` | The new question and answer rise 8 pt as they fade in. The answer grows without animation |
 | Wrapped card change | `turn` | The next card drifts in 12 pt from the side it came from. The reader pages it; nothing advances on its own |

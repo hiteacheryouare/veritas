@@ -170,7 +170,7 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `duration-story` | 480 ms | 150 ms fade | Wrapped turns |
 | `duration-stage` | 700 ms | none | The total budget for a staged entrance |
 | `duration-mint-in` | 1200 ms | 150 ms fade | The splash's coin mint-in, once per launch. One even clock: the rings draw (0–45%), the $ fades up (30–60%), the wordmark settles (42–80%), the buttons rise in (66–100%), each eased with `easing-standard`. Then nothing moves |
-| `spring-settle` | 320 ms, bounce 0 | 0 | Layout moves: reorder, drop, collapse, sheet height, the coach mark |
+| `spring-settle` | 320 ms, bounce 0 | 0 | Layout moves: reorder, drop, collapse, the coach mark |
 | `spring-morph` | 400 ms, bounce 0 | 150 ms fade | A card growing into its page |
 | `spring-push` | 320 ms, bounce 0 | 150 ms fade | A row's page pushing in |
 | `spring-turn` | 480 ms, bounce 0 | 150 ms fade | Wrapped cards and spreads |
