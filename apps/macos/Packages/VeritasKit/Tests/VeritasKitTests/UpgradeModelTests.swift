@@ -29,6 +29,21 @@ struct UpgradeModelTests {
 		#expect(model.upgrade?.step == .overview, "the File menu opens it at any time")
 	}
 
+	@Test func anOfferQueuedBeforeTheBudgetTurnsReadOnlyNeverShows() async {
+		// The reviewer: a failed background check during the tour makes the budget read-only.
+		let session = UpgradeSession()
+		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await workspace.importActualZip(URL(filePath: "/tmp/actual.zip"))
+		#expect(workspace.upgradeOfferPending)
+		session.readOnly = .trackingBudget
+		await workspace.refresh()
+		#expect(workspace.readOnly == .trackingBudget)
+		await workspace.presentPendingUpgrade()
+		#expect(workspace.upgrade == nil, "no offer on a read-only budget")
+		#expect(session.offerMarks == 0, "and nothing is written")
+		#expect(!workspace.upgradeOfferPending, "it doesn't come back later in the session")
+	}
+
 	@Test func aReadOnlyBudgetCanReviewButNotApply() async {
 		// Fred: the offer can show on a read-only budget, and Apply only then met the core's refusal.
 		let session = UpgradeSession()

@@ -33,27 +33,19 @@ final class UpgradeJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10), "and the window is usable again")
 	}
 
-	/// Fred: on a read-only budget the offer still shows and can be reviewed,
-	/// but Apply stays disabled instead of failing in the core.
+	/// The core never offers the upgrade on a read-only budget, and File's
+	/// item is disabled there, so the sheet can't open at all.
 	@MainActor
-	func testAReadOnlyBudgetCanReviewTheUpgradeButNotApplyIt() {
+	func testAReadOnlyImportGetsNoOffer() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasUpgradeOffer", "YES", "-VeritasStubReadOnly", "trackingBudget"])
 		let importButton = app.buttons["importFromActual"]
 		XCTAssertTrue(importButton.waitForExistence(timeout: 10))
 		importButton.click()
-		let showMe = app.buttons["upgrade.showMe"]
-		XCTAssertTrue(showMe.waitForExistence(timeout: 10))
-		showMe.click()
-		let review = app.buttons["upgrade.review"]
-		XCTAssertTrue(review.waitForExistence(timeout: 5))
-		review.click()
-		let selectSuggested = app.buttons["upgrade.selectSuggested"]
-		XCTAssertTrue(selectSuggested.waitForExistence(timeout: 5))
-		selectSuggested.click()
-		app.buttons["upgrade.continue"].click()
-		let apply = app.buttons["upgrade.apply"]
-		XCTAssertTrue(apply.waitForExistence(timeout: 5))
-		XCTAssertFalse(apply.isEnabled, "Apply is off on a read-only budget")
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		XCTAssertFalse(app.buttons["upgrade.showMe"].waitForExistence(timeout: 3), "no offer on a read-only budget")
+		app.menuBars.menuBarItems["File"].click()
+		XCTAssertFalse(app.menuBars.menuItems["Upgrade to Veritas Features…"].isEnabled)
+		app.typeKey(.escape, modifierFlags: [])
 		attachScreenshot(of: app, named: "upgrade-read-only")
 	}
 }
