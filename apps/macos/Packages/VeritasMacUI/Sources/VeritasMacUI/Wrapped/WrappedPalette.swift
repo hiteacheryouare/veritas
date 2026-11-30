@@ -18,10 +18,12 @@ struct WrappedPalette {
 	let shadow: Color
 	let bar: Color
 	let barSoft: Color
-	/// Headings, hero figures, folios and the one highlighted mark per chart:
-	/// the brand purple on light paper, its tint on dark paper.
+	/// Headings, hero figures, folios, the band along the top of every inside
+	/// spread and the one highlighted mark per chart: the brand purple on light
+	/// paper, `color-accent`'s dark value on dark paper, where the purple
+	/// wouldn't reach 3:1.
 	let accent: Color
-	/// The covers and the band along the top of every inside spread, in both appearances.
+	/// The covers, in both appearances.
 	let brand: Color
 	let onBrand: Color
 	let onBrandSecondary: Color
@@ -61,7 +63,7 @@ struct WrappedPalette {
 		shadow: .black.opacity(0.4),
 		bar: Color(rgba: ColorToken.chartExpense.dark),
 		barSoft: Color(rgba: ColorToken.chartExpenseSoft.dark),
-		accent: Color(rgba: ColorToken.textOnBrandSecondary.dark),
+		accent: Color(rgba: ColorToken.accent.dark),
 		brand: Color(rgba: ColorToken.brand.dark),
 		onBrand: Color(rgba: ColorToken.textOnBrand.dark),
 		onBrandSecondary: Color(rgba: ColorToken.textOnBrandSecondary.dark),

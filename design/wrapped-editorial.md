@@ -29,7 +29,7 @@ Eight spreads. A spread whose data is missing is skipped, and its partner page t
 | # | Left page | Right page | Purpose |
 |---|---|---|---|
 | 1 | Cover | Contents | Sets the year and the period, and lets the reader jump anywhere |
-| 2 | The ledger (full spread) | | What came in, what went out, what was left over, against last year |
+| 2 | The ledger (full spread) | | What came in, what was spent, what was left over, against last year |
 | 3 | Where it went: categories | Where it went: groups | The top five categories and groups, with shares |
 | 4 | Who you paid | Paid down and saved | Top payees by total and count; debt paydown and savings, kept apart from spending |
 | 5 | The shape of the year (full spread) | | The monthly spending chart, with the biggest month and refund months annotated |
@@ -91,7 +91,7 @@ New York carries the voice; SF Pro carries the data. All sizes are in points at 
 | Table total | SF Pro Rounded | 13 / 20 | Semibold | Above a hairline |
 | Annotation | SF Pro Text | 11 / 16 | Medium | Secondary ink, at the end of a leader |
 | Axis | SF Pro Text | 11 / 16 | Regular | Tertiary ink, month initials only |
-| Folio | SF Pro Rounded | 11 / 16 | Regular | Brand purple, beside the traced wordmark at 9 pt, in the outer corner |
+| Folio | SF Pro Rounded | 11 / 16 | Regular | Brand purple, beside the traced wordmark at 11 pt cap height, in the outer corner |
 
 There are no eyebrow labels, kickers or running heads. Each page opens on its headline.
 
@@ -107,7 +107,7 @@ There are no eyebrow labels, kickers or running heads. Each page opens on its he
 
 ## Color
 
-Paper follows the appearance: light pages in light mode, dark pages in dark mode. Wrapped reads as Veritas's own annual report, so the brand purple, #23169C (`color-brand`), carries it: the covers, a band along the top of every inside spread, the headings, hero figures and folios, and each chart's highlighted mark. The only purple is `color-brand` and its own tokens: `color-brand-deep` as its shade, `color-text-on-brand-secondary` as its tint. Colors are named by token; their values live in `design/tokens.css`.
+Paper follows the appearance: light pages in light mode, dark pages in dark mode. Wrapped reads as Veritas's own annual report, so the brand purple, #23169C (`color-brand`), carries it: the covers, a band along the top of every inside spread, the headings, hero figures and folios, and each chart's highlighted mark. On dark paper, where the purple doesn't reach 3:1, those marks and words use `color-accent`'s dark value instead. No other purple is used. Colors are named by token; their values live in `design/tokens.css`.
 
 ### Page colors
 
@@ -133,13 +133,13 @@ New Wrapped tokens, each defined as an existing token so there is no new hex val
 | Soft bars | `color-chart-expense-soft` |
 | Refund bar | Unfilled, hatched in `color-chart-expense`, the same non-color signal as the overspent drain bar |
 | Cover and back cover | `color-brand` fill, `color-text-on-brand` for the lockup, year and rule, `color-text-on-brand-secondary` for the budget's name and period, in both appearances |
-| Band along the top of each inside spread | `color-brand`, 6 pt, full bleed |
-| Page headings, hero figures, folios, contents page numbers | `color-brand` on light paper, `color-text-on-brand-secondary` on dark paper |
-| The one highlighted mark per chart (the biggest month's bar, the top ranked bar, the "went out" share of the ledger bar, the net worth line's end point) | The same as headings |
+| Band along the top of each inside spread | `color-brand` on light paper, `color-accent` on dark paper, 6 pt, full bleed |
+| Page headings, hero figures, folios, contents page numbers | `color-brand` on light paper, `color-accent` on dark paper |
+| The one highlighted mark per chart (the biggest month's bar, the top ranked bar, the "spent" share of the ledger bar, the net worth line's end point) | The same as headings |
 | No-spend days on the calendar | `color-accent-secondary`, full strength, so each day reaches 3:1 against the page |
 | Focus ring on contents entries | `color-focus-ring` |
 
-`color-accent-secondary` is the brand secondary, #007EA7. Brand-purple text reaches 4.5:1 on its page in both appearances (#23169C on light paper, the tint on dark paper), and each brand mark reaches 3:1 (WCAG 1.4.11). The lockup and wordmark are always the traced outlines in design/brand, never "Veritas" set in a font.
+`color-accent-secondary` is the brand secondary, #007EA7. Brand-purple text reaches 4.5:1 on its page in both appearances (#23169C on light paper, `color-accent` on dark paper), and each brand mark reaches 3:1 (WCAG 1.4.11). The lockup and wordmark are always the traced outlines in design/brand, never "Veritas" set in a font.
 
 The good, bad and warning colors, and the money-state colors (available, low, overspent, income), are not used in Wrapped. Nothing in a year review is in one of those states, and green spending bars would say the wrong thing.
 
@@ -176,9 +176,9 @@ Amounts here are made up to show shape. The real text is generated by `WrappedSt
 | Page | Headline | Dek |
 |---|---|---|
 | Cover | 2026 | Household budget. January 1 to November 25. (The budget's name is the copy-rule field from #111.) |
-| The ledger | $84,210 came in. $71,380 went out. | That left $12,830, 21.4% more than in 2025. |
-| The ledger, short year | $52,000 came in. $54,140 went out. | That came up $2,140 short. |
-| The ledger, partial prior year | $84,210 came in. $71,380 went out. | That left $12,830. No full prior year to compare. Your budget starts November 1, 2025. |
+| The ledger | $84,210 came in. $71,380 was spent. | That left $12,830, 21.4% more than in 2025. |
+| The ledger, short year | $52,000 came in. $54,140 was spent. | That came up $2,140 short. |
+| The ledger, partial prior year | $84,210 came in. $71,380 was spent. | That left $12,830. No full prior year to compare. Your budget starts November 1, 2025. |
 | Categories | Groceries took the largest share. | $9,412, 18.3% of categorized spending. |
 | Groups | Groups | Everyday was the biggest group, at $21,060. |
 | Who you paid | You paid Kroger the most. | $6,980 across 112 payments. |
@@ -200,7 +200,7 @@ Hide amounts (R-WRAP-2) keeps every layout identical and swaps each amount for t
 - **No reflow.** Each figure slot reserves the width of the longer of its two forms, so toggling never moves the page.
 - **Motion.** Toggling cross-fades only the figures, over `Motion.fast`. Instant under Reduce Motion.
 - **Copy.** Headlines that contain an amount have a redacted form:
-  - Ledger: "84.8% of what came in went out." / "15.2% was left over."
+  - Ledger: "84.8% of what came in was spent." / "15.2% was left over."
   - Categories: "Groceries took the largest share." / "18.3% of categorized spending."
   - Shape of the year: "March was the biggest month for spending." / "12.4% of the year's spending, 31% more than your typical month."
   - Net worth: the headline is unchanged ("Net worth went up."), the hero figure becomes "+55.3%", and the dek becomes "Since the start of 2026." When opening net worth is 0 or less, there is no `shares.net_worth_change` and no N1 shares, so the hero reads "n/a", as other share slots do, and the line is left out. The headline still says which way net worth went, from the sign of `net_worth_change`.
@@ -288,15 +288,15 @@ At canvas scale, not to exact proportion. `|` in the middle is the spine.
 +---------------------------------------+---------------------------------------+
 |                                       |                                       |
 |  $84,210 came in.                     |                                       |
-|  $71,380 went out.                    |  Came in            $84,210  +6.2%    |
+|  $71,380 was spent.                   |  Came in            $84,210  +6.2%    |
 |  New York 40/48 semibold              |  ---------------------------------    |
-|                                       |  Went out           $71,380  +3.9%    |
+|                                       |  Spent              $71,380  +3.9%    |
 |  That left $12,830, 21.4% more        |  ---------------------------------    |
 |  than in 2025.                        |  Left over          $12,830 +21.4%    |
 |  New York 20/28, secondary ink        |                     vs 2025           |
 |                                       |                                       |
 |                                       |  |##############################|... |
-|                                       |  went out 84.8%            left 15.2% |
+|                                       |  spent 84.8%               left 15.2% |
 |                                       |  one bar: shares.out_vs_in, net       |
 |                                       |                                       |
 |                                       |                                       |

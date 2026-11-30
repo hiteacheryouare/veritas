@@ -143,9 +143,9 @@ struct WrappedIssueTests {
 
 	@Test func amountsShowTheCoresFigures() {
 		let ledger = Self.page(.ledger)
-		#expect(ledger?.headline == "$1,000.00 came in.\n$1,150.00 went out.")
+		#expect(ledger?.headline == "$1,000.00 came in.\n$1,150.00 was spent.")
 		#expect(ledger?.dek == "That came up $150.00 short.")
-		#expect(ledger?.rows.map(\.label) == ["Came in", "Went out", "Came up short"], "a deficit says so in words")
+		#expect(ledger?.rows.map(\.label) == ["Came in", "Spent", "Came up short"], "a deficit says so in words")
 		#expect(ledger?.rows.map(\.note) == ["+7.5% vs 2026", "New this year", "+150% vs 2026"])
 		#expect(ledger?.segments.isEmpty == true, "out is more than in, so there is no bar to split")
 		#expect(Self.page(.cover)?.dek == "Household\nJanuary 1 to December 31")
@@ -172,7 +172,7 @@ struct WrappedIssueTests {
 		report.shares.outVsIn = 700
 		report.shares.net = 300
 		#expect(Self.page(.ledger, report)?.dek == "That left $300.00, 150% more than in 2026.")
-		#expect(Self.page(.ledger, report)?.segments.map(\.label) == ["went out 70.0%", "left over 30.0%"])
+		#expect(Self.page(.ledger, report)?.segments.map(\.label) == ["spent 70.0%", "left over 30.0%"])
 		report.priorYear.net = .basisPoints(value: -320)
 		#expect(Self.page(.ledger, report)?.dek == "That left $300.00, 3.2% less than in 2026.")
 	}
@@ -292,7 +292,7 @@ struct WrappedIssueTests {
 
 	@Test func redactedPagesShowTheCoresShares() {
 		let ledger = Self.page(.ledger, redacted: true)
-		#expect(ledger?.headline == "115.0% of what came in went out.")
+		#expect(ledger?.headline == "115.0% of what came in was spent.")
 		#expect(ledger?.dek == "That came up 15.0% short.")
 		#expect(ledger?.rows.map(\.value) == ["100.0%", "115.0% of what came in", "15.0% of what came in"])
 		#expect(ledger?.rows.map(\.note) == Self.page(.ledger)?.rows.map(\.note), "the changes stay as notes, as the shown page has them")
@@ -307,7 +307,7 @@ struct WrappedIssueTests {
 	}
 
 	@Test func aRefundHeavyYearHasNoNegativeWentOutHeadline() {
-		// Fred: "-0.3% of what came in went out" doesn't read; the headline falls back.
+		// Fred: "-0.3% of what came in was spent" doesn't read; the headline falls back.
 		var report = Self.report()
 		report.shares.outVsIn = -3
 		report.shares.net = 1_003
@@ -348,7 +348,7 @@ struct WrappedIssueTests {
 		return report
 	}
 
-	/// W-23: transfers only, so nothing came in or went out.
+	/// W-23: transfers only, so nothing came in or was spent.
 	static var transfersOnly: WrappedReport {
 		var report = Self.report()
 		report.totalIn = 0
@@ -360,7 +360,7 @@ struct WrappedIssueTests {
 	}
 
 	@Test func w37_aZeroNetIsCoveredInBothModes() {
-		let covered = "What came in covered what went out."
+		let covered = "What came in covered what was spent."
 		for redacted in [false, true] {
 			#expect(Self.page(.ledger, Self.zeroNet(), redacted: redacted)?.dek == covered, "not \"That left $0.00\" or \"0.0% was left over.\"")
 		}
@@ -579,7 +579,7 @@ struct WrappedIssueTests {
 		let report = Self.report()
 		var names = Set(report.topCategories.map { ReportWords.category($0.name, labels: $0.labels) } + report.topGroups.map(\.name) + report.topPayees.map(\.name))
 		names.formUnion(report.reachedGoals.map { $0.deleted ? "(deleted) \($0.name)" : $0.name })
-		let fixed: Set = ["Everything else", "Came in", "Went out", "Left over", "Came up short", "Debt paydown", "Savings"]
+		let fixed: Set = ["Everything else", "Came in", "Spent", "Left over", "Came up short", "Debt paydown", "Savings"]
 		for redacted in [false, true] {
 			for row in Self.issue(report, redacted: redacted).pages.flatMap(\.rows) {
 				#expect(names.contains(row.label) || fixed.contains(row.label), "\(row.label)")

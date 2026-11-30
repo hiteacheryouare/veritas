@@ -236,27 +236,27 @@ private struct WrappedIssueWriter {
 		page.title = "The ledger"
 		let prior = report.priorYear
 		if redacted {
-			// A refund-heavy year has a negative share, and "went out" can't be negative in words.
-			page.headline = report.shares.outVsIn.flatMap { $0 >= 0 ? "\(percent($0)) of what came in went out." : nil } ?? "The ledger"
+			// A refund-heavy year has a negative share, and "spent" can't be negative in words.
+			page.headline = report.shares.outVsIn.flatMap { $0 >= 0 ? "\(percent($0)) of what came in was spent." : nil } ?? "The ledger"
 			page.dek = ledgerDek(net: netLine(otherwise: report.shares.net.map(netShareSentence) ?? netWordsSentence))
 			page.rows = [
 				// Every share on the page is of what came in, so it is the whole.
 				WrappedPage.Row(id: "in", label: "Came in", value: report.shares.outVsIn == nil ? WrappedWords.notApplicable : percent(1_000), note: change(prior.totalIn), share: nil),
-				WrappedPage.Row(id: "out", label: "Went out", value: ofIncome(report.shares.outVsIn), note: change(prior.totalOut), share: nil),
+				WrappedPage.Row(id: "out", label: "Spent", value: ofIncome(report.shares.outVsIn), note: change(prior.totalOut), share: nil),
 				WrappedPage.Row(id: "net", label: netLabel, value: ofIncome(report.shares.net.map(abs)), note: change(prior.net), share: nil)
 			]
 		} else {
-			page.headline = "\(money(report.totalIn)) came in.\n\(money(report.totalOut)) went out."
+			page.headline = "\(money(report.totalIn)) came in.\n\(money(report.totalOut)) was spent."
 			page.dek = ledgerDek(net: netLine(otherwise: netSentence))
 			page.rows = [
 				WrappedPage.Row(id: "in", label: "Came in", value: money(report.totalIn), note: change(prior.totalIn), share: nil),
-				WrappedPage.Row(id: "out", label: "Went out", value: money(report.totalOut), note: change(prior.totalOut), share: nil),
+				WrappedPage.Row(id: "out", label: "Spent", value: money(report.totalOut), note: change(prior.totalOut), share: nil),
 				WrappedPage.Row(id: "net", label: netLabel, value: format.currencyMagnitude(report.net, on: .register), note: change(prior.net), share: nil)
 			]
 		}
 		if let out = report.shares.outVsIn, let net = report.shares.net, out >= 0, net >= 0 {
 			page.segments = [
-				WrappedPage.Segment(label: "went out \(percent(out))", share: out),
+				WrappedPage.Segment(label: "spent \(percent(out))", share: out),
 				WrappedPage.Segment(label: "left over \(percent(net))", share: net)
 			]
 		}
@@ -272,7 +272,7 @@ private struct WrappedIssueWriter {
 	/// writes none.
 	private func netLine(otherwise sentence: @autoclosure () -> String) -> String? {
 		guard report.net == 0 else { return sentence() }
-		return report.totalIn != 0 || report.totalOut != 0 ? "What came in covered what went out." : nil
+		return report.totalIn != 0 || report.totalOut != 0 ? "What came in covered what was spent." : nil
 	}
 
 	private func ledgerDek(net: String?) -> String? {
@@ -295,7 +295,7 @@ private struct WrappedIssueWriter {
 	/// With amounts hidden and no share to give (nothing came in), the net in
 	/// words alone, so the page keeps the dek the shown page has.
 	private var netWordsSentence: String {
-		report.net < 0 ? "That came up short." : "What came in covered what went out."
+		report.net < 0 ? "That came up short." : "What came in covered what was spent."
 	}
 
 	private func netShareSentence(_ tenths: Int64) -> String {

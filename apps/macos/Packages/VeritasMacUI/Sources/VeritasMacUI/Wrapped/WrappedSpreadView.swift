@@ -29,7 +29,7 @@ struct WrappedSpreadView: View {
 		.background(palette.paper)
 		.overlay(alignment: .top) {
 			if !spread.pages.contains(where: { $0.kind == .cover || $0.kind == .backCover }) {
-				Rectangle().fill(palette.brand).frame(height: WrappedCanvas.band)
+				Rectangle().fill(palette.accent).frame(height: WrappedCanvas.band)
 			}
 		}
 		.overlay {
@@ -265,7 +265,7 @@ private struct WrappedTable: View {
 	}
 }
 
-/// One bar split by the core's shares: what went out, and what was left over.
+/// One bar split by the core's shares: what was spent, and what was left over.
 private struct WrappedProportionBar: View {
 	let segments: [WrappedPage.Segment]
 	let palette: WrappedPalette
@@ -403,11 +403,13 @@ private struct WrappedStackedLockup: View {
 	}
 }
 
-/// The traced wordmark beside a folio, at the folio's size.
-private struct WrappedFolioMark: View {
+/// The traced wordmark beside a folio, above design/brand's 10 px minimum cap height.
+struct WrappedFolioMark: View {
+	static let capHeight: CGFloat = 11
+
 	var body: some View {
 		Wordmark()
-			.frame(width: Wordmark.aspectRatio * 9, height: 9)
+			.frame(width: Wordmark.width(capHeight: Self.capHeight), height: Wordmark.height(capHeight: Self.capHeight))
 			.accessibilityHidden(true)
 	}
 }

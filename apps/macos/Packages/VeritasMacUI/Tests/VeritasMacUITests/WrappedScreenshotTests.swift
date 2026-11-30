@@ -64,13 +64,30 @@ struct WrappedScreenshotTests {
 		}
 	}
 
+	/// The reviewer on #136: every brand mark reaches 3:1 on its paper, and the
+	/// folio's wordmark keeps design/brand's 10 px minimum cap height.
+	@Test func brandMarksReachThreeToOneOnBothPapers() {
+		func luminance(_ color: RGBA) -> Double {
+			func channel(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+			return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
+		}
+		func ratio(_ a: RGBA, _ b: RGBA) -> Double {
+			let (x, y) = (luminance(a), luminance(b))
+			return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+		}
+		#expect(ratio(ColorToken.brand.light, ColorToken.surfacePaper.light) >= 4.5, "light paper: headings, band, folios")
+		#expect(ratio(ColorToken.accent.dark, ColorToken.surfaceGrouped.dark) >= 4.5, "dark paper: headings, band, folios")
+		#expect(ratio(ColorToken.brand.dark, ColorToken.surfaceGrouped.dark) < 3, "why dark paper doesn't use the purple")
+		#expect(WrappedFolioMark.capHeight >= 10)
+	}
+
 	@Test func theRedactedIssueDrawsNoMoneyAmount() async throws {
 		let (_, model) = await model()
 		let redactedIssue = try #require(model.issue(redacted: true))
 		let shownIssue = try #require(model.issue(redacted: false))
 		let hidden = try renderedText(redactedIssue.spreads)
 		#expect(hidden.contains("36.1%"), "the core's share for Rent")
-		#expect(hidden.contains("72.9% of what came in") && hidden.contains("went out."), "the ledger headline, over two lines")
+		#expect(hidden.contains("72.9% of what came in") && hidden.contains("was spent."), "the ledger headline, over two lines")
 		#expect(hidden.contains("Rent took the") && hidden.contains("largest share."), "a headline over two lines, which the PDF text interleaves with the facing page")
 		#expect(!hidden.contains("$"), "no currency symbol")
 		#expect(hidden.firstMatch(of: /\d\.\d\d(?![\d%])/) == nil, "no two-place figure")

@@ -46,7 +46,7 @@ final class WrappedJourneyTests: XCTestCase {
 		XCTAssertTrue(headline.waitForExistence(timeout: 5))
 		XCTAssertTrue(text(headline).hasPrefix("$84,210.00 came in."), text(headline))
 		app.descendants(matching: .any)["wrapped.hideAmounts"].click()
-		XCTAssertTrue(waitUntil { self.text(headline) == "72.9% of what came in went out." }, text(headline))
+		XCTAssertTrue(waitUntil { self.text(headline) == "72.9% of what came in was spent." }, text(headline))
 		attachScreenshot(of: app, named: "wrapped-hidden")
 	}
 
