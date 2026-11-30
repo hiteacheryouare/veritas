@@ -23,7 +23,7 @@ struct GoalCard: View {
 				}
 				GoalProgress(goal: goal, format: format)
 				Label {
-					Text(words.note)
+					Moment(words.note, emoji: words.flourish)
 				} icon: {
 					Image(systemName: words.tone.symbol ?? "checkmark.circle").imageScale(.small)
 				}
