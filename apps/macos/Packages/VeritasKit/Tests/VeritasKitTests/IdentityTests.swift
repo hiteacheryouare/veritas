@@ -56,7 +56,61 @@ private func png(width: Int, height: Int) throws -> Data {
 	return output as Data
 }
 
+/// A noisy 16-bit RGBA PNG, the kind whose 128 by 128 version would pass the core's cap.
+private func noisy16BitPNG(side: Int) throws -> Data {
+	let bytesPerRow = side * 8
+	var pixels = [UInt8](repeating: 0, count: bytesPerRow * side)
+	var generator = SystemRandomNumberGenerator()
+	for index in pixels.indices { pixels[index] = UInt8.random(in: 0...255, using: &generator) }
+	let image: CGImage = try pixels.withUnsafeMutableBytes { buffer in
+		let context = try #require(CGContext(
+			data: buffer.baseAddress, width: side, height: side, bitsPerComponent: 16, bytesPerRow: bytesPerRow,
+			space: CGColorSpaceCreateDeviceRGB(),
+			bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Big.rawValue
+		))
+		return try #require(context.makeImage())
+	}
+	let output = NSMutableData()
+	let destination = try #require(CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil))
+	CGImageDestinationAddImage(destination, image, nil)
+	#expect(CGImageDestinationFinalize(destination))
+	return output as Data
+}
+
 struct IdentityImageTests {
+	@Test func aSixteenBitImageComesOutEightBitAndUnderTheCoresCap() throws {
+		let source = try noisy16BitPNG(side: 256)
+		#expect(IdentityImage.bitDepth(of: source) == 16)
+		let scaled = try IdentityImage.png(from: source)
+		#expect(IdentityImage.bitDepth(of: scaled) == 8)
+		#expect(scaled.count <= IdentityImage.maxOutputBytes)
+		let size = try #require(IdentityImage.pixelSize(of: scaled))
+		#expect(size.width == 128 && size.height == 128)
+	}
+
+	@Test func anInputOverTheByteLimitIsRefusedBeforeDecoding() {
+		let huge = Data(count: IdentityImage.maxInputBytes + 1)
+		#expect(throws: IdentityImage.Failure.tooLarge) { try IdentityImage.png(from: huge) }
+	}
+
+	@Test func aFileOverTheByteLimitIsRefusedWithoutBeingRead() throws {
+		let file = FileManager.default.temporaryDirectory.appending(path: "identity-big-\(UUID().uuidString).png")
+		FileManager.default.createFile(atPath: file.path, contents: nil)
+		let handle = try FileHandle(forWritingTo: file)
+		try handle.truncate(atOffset: UInt64(IdentityImage.maxInputBytes + 1))
+		try handle.close()
+		defer { try? FileManager.default.removeItem(at: file) }
+		#expect(throws: IdentityImage.Failure.tooLarge) { try IdentityImage.png(fileAt: file) }
+	}
+
+	@Test func dimensionsAreCheckedBeforeAnyPixelIsDecoded() {
+		#expect(IdentityImage.acceptsDimensions(width: 4000, height: 3000))
+		#expect(IdentityImage.acceptsDimensions(width: 20_000, height: 3_000))
+		#expect(!IdentityImage.acceptsDimensions(width: 20_001, height: 10))
+		#expect(!IdentityImage.acceptsDimensions(width: 10_000, height: 10_000))
+		#expect(!IdentityImage.acceptsDimensions(width: 0, height: 10))
+	}
+
 	@Test func aLargeImageIsScaledToFitAndKeepsItsShape() throws {
 		let scaled = try IdentityImage.png(from: png(width: 640, height: 320))
 		let size = try #require(IdentityImage.pixelSize(of: scaled))
@@ -142,6 +196,19 @@ struct IdentityModelTests {
 		}
 		let size = IdentityImage.pixelSize(of: sent)
 		#expect(size?.width == 128 && size?.height == 128)
+	}
+
+	@Test func anOversizedFileSendsNothingAndSaysWhy() async throws {
+		let file = FileManager.default.temporaryDirectory.appending(path: "identity-big-\(UUID().uuidString).png")
+		FileManager.default.createFile(atPath: file.path, contents: nil)
+		let handle = try FileHandle(forWritingTo: file)
+		try handle.truncate(atOffset: UInt64(IdentityImage.maxInputBytes + 1))
+		try handle.close()
+		defer { try? FileManager.default.removeItem(at: file) }
+		let model = AccountIdentityPickerModel(workspace: await workspace(), accountID: "checking")
+		#expect(await model.chooseImage(at: file) == false)
+		#expect(session.commands.isEmpty)
+		#expect(model.problem?.contains("too large") == true)
 	}
 
 	@Test func aFileThatIsNotAnImageSendsNothingAndSaysSo() async throws {

@@ -128,7 +128,7 @@ private struct EventFields: View {
 			Picker("Account", selection: $draft.accountID) {
 				Text("Choose").tag(String?.none)
 				ForEach(model.accounts, id: \.id) { account in
-					AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name)).tag(String?.some(account.id))
+					AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(String?.some(account.id))
 				}
 			}
 			.labelsHidden()

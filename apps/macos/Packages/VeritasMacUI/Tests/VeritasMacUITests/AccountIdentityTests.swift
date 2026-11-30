@@ -56,12 +56,27 @@ struct AccountIdentityTests {
 		#expect(workspace.identities.emoji(forCategory: "groceries") == "🛒")
 	}
 
+	@Test func voiceOverHearsTheAccountOrTheBankAndNeverTheEmojiOrTheFileName() {
+		#expect(AccountTile.spokenName(.emoji(emoji: "🏦"), accountName: "Joint") == "Joint")
+		#expect(AccountTile.spokenName(.image(png: Data()), accountName: "Joint") == "Joint")
+		#expect(AccountTile.spokenName(.monogram(initials: "JO"), accountName: "Joint") == "Joint")
+		#expect(AccountTile.spokenName(.logo(logoId: "bank-of-america"), accountName: "Joint") == "Bank of America")
+		#expect(AccountTile.spokenName(.logo(logoId: "no-such"), accountName: "Joint") == "Joint")
+	}
+
+	@Test func theKindIsReadableFromAnIdentifierOnly() {
+		#expect(AccountTile.identifier(.emoji(emoji: "🏦")) == "emoji.🏦")
+		#expect(AccountTile.identifier(.logo(logoId: "chase")) == "logo.chase")
+		#expect(AccountTile.identifier(.image(png: Data())) == "image")
+		#expect(AccountTile.identifier(.monogram(initials: "CH")) == "monogram.CH")
+	}
+
 	@Test func aTileDrawsEachKindAtItsSize() {
 		let png = Data()
 		for shown in [
 			AccountIdentityShown.emoji(emoji: "🏦"), .logo(logoId: "chase"), .image(png: png), .monogram(initials: "CH")
 		] {
-			let host = NSHostingView(rootView: AccountTile(shown: shown, size: 32))
+			let host = NSHostingView(rootView: AccountTile(shown: shown, size: 32, account: "checking", name: "Checking"))
 			host.layoutSubtreeIfNeeded()
 			#expect(host.fittingSize == CGSize(width: 32, height: 32), "\(shown)")
 		}

@@ -140,7 +140,7 @@ struct BillEditor: View {
 				Picker("Account", selection: $editing.draft.accountId) {
 					Text("None").tag(String?.none)
 					ForEach(accounts, id: \.id) { account in
-						AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name)).tag(String?.some(account.id))
+						AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(String?.some(account.id))
 					}
 				}
 				.labelsHidden()

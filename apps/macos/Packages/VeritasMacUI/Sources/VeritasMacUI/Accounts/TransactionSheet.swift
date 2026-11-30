@@ -77,7 +77,7 @@ struct TransactionSheet: View {
 				LabeledRow("Account") {
 					Picker("Account", selection: $model.accountID) {
 						ForEach(model.accounts) { account in
-							AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name)).tag(account.id)
+							AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(account.id)
 						}
 					}
 					.labelsHidden()

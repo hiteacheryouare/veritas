@@ -213,7 +213,7 @@ private struct AccountRow: View {
 
 	var body: some View {
 		HStack(spacing: Spacing.s2) {
-			AccountTile(shown: shown, size: 18)
+			AccountTile(shown: shown, size: 18, account: account.id, name: account.name)
 				.accessibilityHidden(true)
 				.opacity(account.isInactive && !isCurrent ? 0.55 : 1)
 			Text(account.name)

@@ -10,9 +10,9 @@ final class AccountIdentityJourneyTests: XCTestCase {
 	@MainActor
 	func testAnAccountShowsItsInitialsUntilAPictureIsChosen() {
 		let app = openChecking()
-		let picture = app.buttons["account.picture"]
-		XCTAssertTrue(picture.waitForExistence(timeout: 5))
-		XCTAssertEqual(picture.value as? String, "monogram CH", "the default is the initials of Checking")
+		XCTAssertTrue(picture(app).waitForExistence(timeout: 5))
+		XCTAssertEqual(pictureKind(app), "monogram.CH", "the default is the initials of Checking")
+		XCTAssertEqual(picture(app).label, "Change picture for Checking", "VoiceOver hears the account, not the initials")
 		attachScreenshot(of: app, named: "identity-monogram")
 	}
 
@@ -27,7 +27,8 @@ final class AccountIdentityJourneyTests: XCTestCase {
 		field.typeText("🏦")
 		sheet.buttons["identity.emoji.apply"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
-		XCTAssertTrue(waitUntil { (app.buttons["account.picture"].value as? String) == "emoji 🏦" })
+		XCTAssertTrue(waitUntil { self.pictureKind(app) == "emoji.🏦" })
+		XCTAssertFalse(picture(app).label.contains("🏦"), "the emoji is never spoken")
 		attachScreenshot(of: app, named: "identity-emoji")
 	}
 
@@ -46,7 +47,8 @@ final class AccountIdentityJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "identity-logo-search")
 		logo.click()
 		XCTAssertTrue(sheet.waitForDisappearance())
-		XCTAssertTrue(waitUntil { (app.buttons["account.picture"].value as? String) == "logo bank-of-america" })
+		XCTAssertTrue(waitUntil { self.pictureKind(app) == "logo.bank-of-america" })
+		XCTAssertEqual(picture(app).value as? String, "Bank of America", "a logo is spoken as the bank's name")
 		attachScreenshot(of: app, named: "identity-logo")
 	}
 
@@ -72,21 +74,19 @@ final class AccountIdentityJourneyTests: XCTestCase {
 		panel.buttons["Open"].click()
 
 		XCTAssertTrue(sheet.waitForDisappearance())
-		XCTAssertTrue(waitUntil { (app.buttons["account.picture"].value as? String) == "image" })
+		XCTAssertTrue(waitUntil { self.pictureKind(app) == "image" })
 		attachScreenshot(of: app, named: "identity-image")
 
 		openPicker(app).buttons["identity.initials"].click()
-		XCTAssertTrue(waitUntil { (app.buttons["account.picture"].value as? String) == "monogram CH" })
+		XCTAssertTrue(waitUntil { self.pictureKind(app) == "monogram.CH" })
 	}
 
 	@MainActor
 	func testACategoryShowsItsSuggestedEmojiAndTheUserCanChangeOrClearIt() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		let groceries = app.descendants(matching: .any)["envelope.groceries.emoji"]
-		XCTAssertTrue(groceries.waitForExistence(timeout: 5))
-		XCTAssertEqual(groceries.value as? String ?? groceries.label, "🛒")
-		XCTAssertTrue(app.descendants(matching: .any)["envelope.gas.emoji"].exists, "Gas suggests ⛽")
+		XCTAssertTrue(emoji(app, "groceries", "🛒").waitForExistence(timeout: 5), "Groceries suggests 🛒")
+		XCTAssertTrue(emoji(app, "gas", "⛽").exists, "Gas suggests ⛽")
 		attachScreenshot(of: app, named: "identity-category-suggested")
 
 		app.descendants(matching: .any)["envelope.groceries"].rightClick()
@@ -98,19 +98,41 @@ final class AccountIdentityJourneyTests: XCTestCase {
 		field.typeText("🥕")
 		sheet.buttons["categoryEmoji.apply"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
-		XCTAssertTrue(waitUntil { app.descendants(matching: .any)["envelope.groceries.emoji"].label == "🥕" })
+		XCTAssertTrue(waitUntil { self.emoji(app, "groceries", "🥕").exists })
 
 		app.descendants(matching: .any)["envelope.groceries"].rightClick()
 		contextItem(app, "Change Emoji…")?.click()
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		sheet.buttons["categoryEmoji.none"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
-		XCTAssertTrue(waitUntil { !app.descendants(matching: .any)["envelope.groceries.emoji"].exists }, "cleared means none, not the suggestion")
+		XCTAssertTrue(waitUntil { !self.anyEmoji(app, "groceries").exists }, "cleared means none, not the suggestion")
+	}
+
+	/// The picture button's identifier carries which kind it shows, so a test
+	/// can tell them apart without VoiceOver ever speaking it.
+	@MainActor
+	private func picture(_ app: XCUIApplication) -> XCUIElement {
+		app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'account.picture.'")).firstMatch
+	}
+
+	@MainActor
+	private func pictureKind(_ app: XCUIApplication) -> String {
+		String(picture(app).identifier.dropFirst("account.picture.".count))
+	}
+
+	@MainActor
+	private func emoji(_ app: XCUIApplication, _ category: String, _ glyph: String) -> XCUIElement {
+		app.descendants(matching: .any)["envelope.\(category).emoji.\(glyph)"]
+	}
+
+	@MainActor
+	private func anyEmoji(_ app: XCUIApplication, _ category: String) -> XCUIElement {
+		app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "envelope.\(category).emoji.")).firstMatch
 	}
 
 	@MainActor
 	private func openPicker(_ app: XCUIApplication) -> XCUIElement {
-		app.buttons["account.picture"].click()
+		picture(app).click()
 		let sheet = app.descendants(matching: .any)["sheet.accountIdentity"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		return sheet

@@ -22,7 +22,7 @@ struct AccountIdentitySheet: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			HStack(spacing: Spacing.s3) {
-				AccountTile(shown: shown, size: 40)
+				AccountTile(shown: shown, size: 40, account: model.accountID, name: name)
 				Text(name)
 					.font(.text(.title, weight: .semibold))
 					.lineLimit(1)
@@ -161,7 +161,7 @@ private struct LogoChoice: View {
 	var body: some View {
 		Button(action: action) {
 			VStack(spacing: Spacing.s1) {
-				AccountTile(shown: .logo(logoId: logo.id), size: 40)
+				AccountTile(shown: .logo(logoId: logo.id), size: 40, name: logo.name)
 				Text(logo.name)
 					.font(.text(.caption))
 					.lineLimit(2)
@@ -211,15 +211,18 @@ struct CategoryEmojiSheet: View {
 					.accessibilityIdentifier("categoryEmoji.problem")
 			}
 			HStack {
-				Button("Suggested") { Task { if await model.useSuggestion() { dismiss() } } }
-					.accessibilityIdentifier("categoryEmoji.suggested")
-				Button("No emoji") { Task { if await model.clear() { dismiss() } } }
-					.accessibilityIdentifier("categoryEmoji.none")
+				Group {
+					Button("Suggested") { Task { if await model.useSuggestion() { dismiss() } } }
+						.accessibilityIdentifier("categoryEmoji.suggested")
+					Button("No emoji") { Task { if await model.clear() { dismiss() } } }
+						.accessibilityIdentifier("categoryEmoji.none")
+				}
+				.disabled(model.isReadOnly)
 				Spacer()
 				Button("Close", role: .cancel) { dismiss() }
 					.keyboardShortcut(.cancelAction)
+					.accessibilityIdentifier("categoryEmoji.close")
 			}
-			.disabled(model.isReadOnly)
 		}
 		.padding(Spacing.s5)
 		.frame(width: 360)

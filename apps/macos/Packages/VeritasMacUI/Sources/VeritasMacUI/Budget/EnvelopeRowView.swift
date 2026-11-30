@@ -26,8 +26,7 @@ struct EnvelopeRowView: View {
 	var body: some View {
 		EnvelopeGrid(dense: dense) {
 			HStack(spacing: Spacing.s2) {
-				CategoryEmojiMark(emoji: identities.emoji(forCategory: envelope.id))
-					.accessibilityIdentifier("envelope.\(envelope.id).emoji")
+				CategoryEmojiMark(emoji: identities.emoji(forCategory: envelope.id), identifier: "envelope.\(envelope.id).emoji")
 				Text(envelope.name)
 					.lineLimit(1)
 				if let note = envelope.note {

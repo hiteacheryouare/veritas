@@ -18,12 +18,14 @@ enum BankLogoImages {
 	}
 }
 
+/// Decoded uploads, keyed by the account and the bytes, so one account's
+/// picture can never be drawn for another that happens to share a hash.
 @MainActor
 private enum UploadedImages {
-	private static let cache = NSCache<NSNumber, NSImage>()
+	private static let cache = NSCache<NSString, NSImage>()
 
-	static func image(_ png: Data) -> NSImage? {
-		let key = NSNumber(value: png.hashValue)
+	static func image(_ png: Data, account: String) -> NSImage? {
+		let key = "\(account)|\(png.count)|\(png.hashValue)" as NSString
 		if let hit = cache.object(forKey: key) { return hit }
 		guard let image = NSImage(data: png) else { return nil }
 		cache.setObject(image, forKey: key)
@@ -31,11 +33,32 @@ private enum UploadedImages {
 	}
 }
 
+/// Rendered menu tiles, so a Picker doesn't render every account again on each update.
+@MainActor
+private enum MenuTiles {
+	private static let cache = NSCache<NSString, NSImage>()
+
+	static func image(for shown: AccountIdentityShown, account: String, size: CGFloat, render: () -> NSImage?) -> NSImage? {
+		let key = "\(account)|\(size)|\(AccountTile.identifier(shown))|\(AccountTile.contentHash(shown))" as NSString
+		if let hit = cache.object(forKey: key) { return hit }
+		guard let image = render() else { return nil }
+		cache.setObject(image, forKey: key)
+		return image
+	}
+}
+
 /// What an account shows beside its name: its emoji, a bank logo, an uploaded
 /// image, or its initials. The core chose which; this only draws it.
+///
+/// VoiceOver hears the account's name, or the bank's name for a logo. It never
+/// hears the emoji, the file name or the word "image".
 struct AccountTile: View {
 	let shown: AccountIdentityShown
 	var size: CGFloat = 18
+	/// Keys the image cache.
+	var account = ""
+	/// The account's name, which the tile is read as.
+	var name = ""
 
 	private var corner: CGFloat { size <= 20 ? Radius.bar : Radius.field }
 
@@ -44,8 +67,7 @@ struct AccountTile: View {
 			.frame(width: size, height: size)
 			.clipShape(.rect(cornerRadius: corner))
 			.accessibilityElement()
-			.accessibilityLabel("Account picture")
-			.accessibilityValue(Self.spoken(shown))
+			.accessibilityLabel(Self.spokenName(shown, accountName: name))
 	}
 
 	@ViewBuilder private var content: some View {
@@ -68,7 +90,7 @@ struct AccountTile: View {
 			.background(Color.surfacePaper)
 			.overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(Color.edgeControl, lineWidth: 0.5))
 		case .image(let png):
-			if let image = UploadedImages.image(png) {
+			if let image = UploadedImages.image(png, account: account) {
 				Image(nsImage: image)
 					.resizable()
 					.scaledToFill()
@@ -84,22 +106,37 @@ struct AccountTile: View {
 		}
 	}
 
-	/// The tile's accessibility value, which UI tests read to tell the four apart.
-	static func spoken(_ shown: AccountIdentityShown) -> String {
+	/// What VoiceOver reads: the bank's name for a logo, else the account's name.
+	static func spokenName(_ shown: AccountIdentityShown, accountName: String) -> String {
+		if case .logo(let id) = shown, let bank = BankLogoNames.name(id) { return bank }
+		return accountName
+	}
+
+	/// Which kind of picture it is, for UI tests to read from an identifier.
+	/// Never spoken.
+	static func identifier(_ shown: AccountIdentityShown) -> String {
 		switch shown {
-		case .emoji(let emoji): "emoji \(emoji)"
-		case .logo(let id): "logo \(id)"
+		case .emoji(let emoji): "emoji.\(emoji)"
+		case .logo(let id): "logo.\(id)"
 		case .image: "image"
-		case .monogram(let initials): "monogram \(initials)"
+		case .monogram(let initials): "monogram.\(initials)"
 		}
+	}
+
+	static func contentHash(_ shown: AccountIdentityShown) -> Int {
+		if case .image(let png) = shown { return png.hashValue }
+		return 0
 	}
 
 	/// The tile as a menu item's image, where a Picker can't show a view.
 	@MainActor
-	static func menuImage(_ shown: AccountIdentityShown, size: CGFloat = 16) -> Image {
-		let renderer = ImageRenderer(content: AccountTile(shown: shown, size: size))
-		renderer.scale = 2
-		guard let image = renderer.nsImage else { return Image(systemName: "building.columns") }
+	static func menuImage(_ shown: AccountIdentityShown, account: String, size: CGFloat = 16) -> Image {
+		let image = MenuTiles.image(for: shown, account: account, size: size) {
+			let renderer = ImageRenderer(content: AccountTile(shown: shown, size: size, account: account))
+			renderer.scale = 2
+			return renderer.nsImage
+		}
+		guard let image else { return Image(systemName: "building.columns") }
 		return Image(nsImage: image)
 	}
 }
@@ -108,24 +145,38 @@ struct AccountTile: View {
 struct AccountMenuLabel: View {
 	let name: String
 	let shown: AccountIdentityShown
+	let account: String
 
 	var body: some View {
 		Label {
 			Text(name)
 		} icon: {
-			AccountTile.menuImage(shown)
+			AccountTile.menuImage(shown, account: account)
 		}
 	}
 }
 
-/// A category's emoji beside its name, when it has one.
+/// The bank names behind the logo ids, from the core's catalog.
+enum BankLogoNames {
+	private static let names: [String: String] = Dictionary(
+		((try? searchBankLogosByName(query: "")) ?? []).map { ($0.id, $0.name) },
+		uniquingKeysWith: { first, _ in first }
+	)
+
+	static func name(_ id: String) -> String? { names[id] }
+}
+
+/// A category's emoji beside its name, when it has one. It is found by an
+/// identifier that carries the emoji, and VoiceOver reads only "Emoji".
 struct CategoryEmojiMark: View {
 	let emoji: String?
+	let identifier: String
 
 	var body: some View {
 		if let emoji {
 			Text(emoji)
-				.accessibilityHidden(true)
+				.accessibilityLabel("Emoji")
+				.accessibilityIdentifier("\(identifier).\(emoji)")
 		}
 	}
 }

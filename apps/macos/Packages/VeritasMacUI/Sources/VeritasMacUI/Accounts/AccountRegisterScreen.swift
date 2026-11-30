@@ -71,6 +71,7 @@ struct AccountRegisterScreen: View {
 			}
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				AccountHeader(
+					accountID: accountID,
 					name: account?.name,
 					shown: workspace.identities.shown(forAccount: accountID, name: account?.name ?? ""),
 					isReadOnly: register.isReadOnly
@@ -360,6 +361,7 @@ extension RegisterRow {
 
 /// The account's picture and name. The picture opens its picker.
 private struct AccountHeader: View {
+	let accountID: String
 	let name: String?
 	let shown: AccountIdentityShown
 	let isReadOnly: Bool
@@ -369,15 +371,16 @@ private struct AccountHeader: View {
 		HStack(spacing: Spacing.s3) {
 			if let name {
 				Button(action: change) {
-					AccountTile(shown: shown, size: 32)
+					AccountTile(shown: shown, size: 32, account: accountID, name: name)
 						.contentShape(.rect)
 				}
 				.buttonStyle(.plain)
 				.disabled(isReadOnly)
 				.help("Change picture")
-				.accessibilityLabel("Change picture")
-				.accessibilityValue(AccountTile.spoken(shown))
-				.accessibilityIdentifier("account.picture")
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel("Change picture for \(name)")
+				.accessibilityValue(AccountTile.spokenName(shown, accountName: "") )
+				.accessibilityIdentifier("account.picture.\(AccountTile.identifier(shown))")
 				Text(name)
 					.font(.text(.title, weight: .semibold))
 					.lineLimit(1)

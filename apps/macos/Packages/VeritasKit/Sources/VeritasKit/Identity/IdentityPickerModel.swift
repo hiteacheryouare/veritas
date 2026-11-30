@@ -65,13 +65,16 @@ public final class AccountIdentityPickerModel {
 	}
 
 	/// Reads the file, resizes it to at most 128 by 128 and stores the PNG.
+	/// The decoding runs off the main actor, and a file or image that is too
+	/// large is refused before it is decoded.
 	@discardableResult
 	public func chooseImage(at file: URL) async -> Bool {
 		let data: Data
 		do {
-			let scoped = file.startAccessingSecurityScopedResource()
-			defer { if scoped { file.stopAccessingSecurityScopedResource() } }
-			data = try IdentityImage.png(from: Data(contentsOf: file))
+			data = try await Task.detached(priority: .userInitiated) { try IdentityImage.png(fileAt: file) }.value
+		} catch IdentityImage.Failure.tooLarge {
+			problem = "That image is too large. Choose one under 20 MB."
+			return false
 		} catch {
 			problem = "That file isn't an image Veritas can read."
 			return false

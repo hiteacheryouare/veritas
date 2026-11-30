@@ -98,7 +98,7 @@ struct MoveMoneySheet: View {
 					Text("Choose an account").tag("")
 				}
 				ForEach(model.accounts) { account in
-					AccountMenuLabel(name: "\(account.name)  \(model.format.currency(account.total, on: .register))", shown: identities.shown(forAccount: account.id, name: account.name)).tag(account.id)
+					AccountMenuLabel(name: "\(account.name)  \(model.format.currency(account.total, on: .register))", shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(account.id)
 				}
 			}
 			.labelsHidden()
