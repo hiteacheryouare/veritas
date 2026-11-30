@@ -9,12 +9,20 @@ const logo = inlineSvg(lockup, { "aria-hidden": "true" }, ["coin", "word"]);
   <a class="logo" href="#top" aria-label="Veritas" set:html={logo} />
   <a class="download" href="#download">Download for Mac</a>
 </header>
-<div class="intro" id="top" aria-hidden="true"></div>
+<div class="intro" id="top" aria-hidden="true">
+  <span class="scroll-cue">
+    <span>
+      Scroll
+      <svg viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l10 10L22 2" /></svg>
+    </span>
+  </span>
+</div>
 
 <script>
   import { clamp, easeInOut, motion, onFrame } from "../scripts/frame.ts";
 
   const logo = document.querySelector<HTMLElement>(".logo")!;
+  const cue = document.querySelector<HTMLElement>(".scroll-cue")!;
 
   if (motion) {
     onFrame(() => {
@@ -22,9 +30,10 @@ const logo = inlineSvg(lockup, { "aria-hidden": "true" }, ["coin", "word"]);
       const slot = logo.getBoundingClientRect();
       const scale = Math.min(innerWidth * 0.82, 1100) / slot.width;
       const dx = innerWidth / 2 - (slot.left + slot.width / 2);
-      const dy = innerHeight * 0.48 - (slot.top + slot.height / 2);
-      const rest = 1 - easeInOut(clamp(scrollY / (innerHeight * 0.7)));
+      const dy = innerHeight * 0.4 - (slot.top + slot.height / 2);
+      const rest = 1 - easeInOut(clamp(scrollY / (innerHeight * 0.6)));
       logo.style.transform = `translate(${dx * rest}px, ${dy * rest}px) scale(${1 + (scale - 1) * rest})`;
+      cue.style.opacity = String(1 - clamp(scrollY / (innerHeight * 0.15)));
     });
   }
 </script>
@@ -73,11 +82,41 @@ const logo = inlineSvg(lockup, { "aria-hidden": "true" }, ["coin", "word"]);
 
   .intro {
     display: none;
-    @include motion { display: block; height: 100svh; }
+    @include motion { display: block; position: relative; height: 80svh; }
+  }
+
+  .scroll-cue {
+    position: absolute;
+    left: 50%;
+    bottom: clamp(1.5rem, 5svh, 3rem);
+    translate: -50% 0;
+    color: $on-indigo;
+    font-weight: 600;
+
+    > span {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.4rem;
+      animation: cue-in 600ms 1100ms ease-out both;
+    }
+
+    svg {
+      width: 1.75rem;
+      animation: cue-bob 1.6s 1.7s ease-in-out infinite;
+    }
   }
 
   @keyframes coin-in {
     from { transform: rotate(-160deg) scale(0.4); opacity: 0; }
+  }
+
+  @keyframes cue-in {
+    from { opacity: 0; transform: translateY(-0.5rem); }
+  }
+
+  @keyframes cue-bob {
+    50% { transform: translateY(0.45rem); }
   }
 
   @keyframes word-in {
