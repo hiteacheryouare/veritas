@@ -54,6 +54,12 @@ public final class LaunchSplash {
 		advance()
 	}
 
+	/// The budget is usable as soon as its phase leaves `.working`. Later work
+	/// in the open (maintenance, a due backup) never holds the logo.
+	public func phaseChanged(to phase: WorkspaceModel.Phase) {
+		if phase != .working { openFinished() }
+	}
+
 	public func openFinished() {
 		hasOpened = true
 		advance()

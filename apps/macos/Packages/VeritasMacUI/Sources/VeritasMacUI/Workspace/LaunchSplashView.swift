@@ -30,6 +30,9 @@ struct LaunchSplashView: View {
 	@State private var progress = 0.0
 	@State private var handoff = 0.0
 	@State private var events: Any?
+	@State private var window: NSWindow?
+	/// The landing as last measured, for the handoff that waits on it.
+	@State private var measuredLanding: Landing?
 
 	/// The lockup spans about this much of the window's width.
 	static let widthShare = 0.7
@@ -41,6 +44,11 @@ struct LaunchSplashView: View {
 			let moves = splash.style != .fade
 			let lands = moves && landing != nil
 			let recolors = if case .sidebar = landing, moves { handoff } else { 0.0 }
+			let endScale = Self.endScale(capHeight: capHeight, target: landing?.frame)
+			let scale = 1 + (endScale - 1) * handoff
+			let landingCap = Self.landingCapHeight(landing?.frame)
+			let swapsCoin = lands && Self.landsBelowFullCoin(landingCap)
+			let smallArt = swapsCoin ? Self.smallCoinShare(coinDiameter: VeritasLockup.height(capHeight: capHeight) * scale) : 0
 			ZStack {
 				LinearGradient(colors: [.brand, .brandDeep], startPoint: .top, endPoint: .bottom)
 					.environment(\.colorScheme, .dark)
@@ -48,14 +56,22 @@ struct LaunchSplashView: View {
 				ZStack {
 					lockup(capHeight: capHeight)
 						.foregroundStyle(.textOnBrand)
-						.opacity(1 - recolors)
+						.opacity((1 - recolors) * (1 - smallArt))
 					if recolors > 0 {
 						lockup(capHeight: capHeight)
 							.foregroundStyle(Color.accent)
-							.opacity(recolors)
+							.opacity(recolors * (1 - smallArt))
+					}
+					if smallArt > 0, let landingCap {
+						// The lockup at the landing's own size draws the small coin; scaled back up it
+						// matches the big one, and takes over before the full coin falls under 33 px.
+						VeritasLockup(capHeight: landingCap)
+							.foregroundStyle(Color.accent)
+							.scaleEffect(1 / endScale)
+							.opacity(smallArt)
 					}
 				}
-				.scaleEffect(moves ? 1 + (Self.endScale(capHeight: capHeight, target: landing?.frame) - 1) * handoff : 1)
+				.scaleEffect(moves ? scale : 1)
 				.offset(moves ? Self.endOffset(from: frame, to: landing?.frame) * handoff : .zero)
 				.opacity(lands ? 1 : 1 - handoff)
 			}
@@ -64,10 +80,22 @@ struct LaunchSplashView: View {
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel("Veritas")
 		.accessibilityIdentifier("launchSplash")
-		.onAppear(perform: play)
+		.background(WindowReader(window: $window))
+		.onAppear {
+			measuredLanding = landing
+			play()
+		}
 		.onDisappear(perform: stopListening)
+		.onChange(of: window) { _, window in
+			if window != nil { listenForSkip() }
+		}
+		.onChange(of: landing) { _, landing in measuredLanding = landing }
 		.onChange(of: splash.stage) { _, stage in
-			if stage == .handingOff { handOff() }
+			switch stage {
+			case .handingOff: handOff()
+			case .done: stopListening()
+			case .playing, .holding: break
+			}
 		}
 	}
 
@@ -86,7 +114,7 @@ struct LaunchSplashView: View {
 	}
 
 	private func play() {
-		listenForSkip()
+		if window != nil { listenForSkip() }
 		Motion.perform(clock) {
 			progress = 1
 		} completion: {
@@ -94,20 +122,42 @@ struct LaunchSplashView: View {
 		}
 	}
 
+	/// The open can finish before the sidebar has reported where its lockup is,
+	/// so the logo waits a few turns for the measurement rather than aim at
+	/// nothing and change targets mid-move.
 	private func handOff() {
-		Motion.perform(.morph) {
-			handoff = 1
-		} completion: {
-			splash.handoffFinished()
+		Task { @MainActor in
+			var turns = 0
+			while measuredLanding == nil, turns < 4, splash.stage == .handingOff {
+				try? await Task.sleep(for: .milliseconds(30))
+				turns += 1
+			}
+			guard splash.stage == .handingOff else { return }
+			Motion.perform(.morph) {
+				handoff = 1
+			} completion: {
+				splash.handoffFinished()
+			}
 		}
 	}
 
-	/// Any click or key skips. Command-key shortcuts still reach the app.
+	/// A click or key in the splash's own window skips. Command-key shortcuts,
+	/// and everything in other windows, sheets and alerts, reach the app.
 	private func listenForSkip() {
+		guard events == nil else { return }
+		let splash = splash
+		let covered = window
 		events = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]) { event in
+			guard Self.covers(event.window, splashWindow: covered) else { return event }
 			MainActor.assumeIsolated { splash.skip() }
 			return event.modifierFlags.contains(.command) ? event : nil
 		}
+	}
+
+	/// Whether an event landed in the window the logo covers.
+	static func covers(_ eventWindow: NSWindow?, splashWindow: NSWindow?) -> Bool {
+		guard let eventWindow, let splashWindow else { return false }
+		return eventWindow === splashWindow
 	}
 
 	private func stopListening() {
@@ -129,6 +179,28 @@ struct LaunchSplashView: View {
 		if case .emptyState = landing, moves { true } else { false }
 	}
 
+	/// The cap height of a lockup that fills the landing.
+	static func landingCapHeight(_ target: CGRect?) -> CGFloat? {
+		guard let target, target.width > 0 else { return nil }
+		return target.width / VeritasLockup.width(capHeight: 1)
+	}
+
+	/// design/brand/README.md: the full coin is for 33 px and up.
+	static let fullCoinMinimum: CGFloat = 33
+
+	/// Whether the landing is small enough that it shows the small coin.
+	static func landsBelowFullCoin(_ landingCap: CGFloat?) -> Bool {
+		guard let landingCap else { return false }
+		return VeritasLockup.height(capHeight: landingCap) < fullCoinMinimum
+	}
+
+	/// 0 while the full coin is comfortably big, 1 once it reaches the minimum:
+	/// the share of the small coin in the cross-fade.
+	static func smallCoinShare(coinDiameter: CGFloat) -> Double {
+		let fadeLength: CGFloat = 15
+		return Double(min(max((fullCoinMinimum + fadeLength - coinDiameter) / fadeLength, 0), 1))
+	}
+
 	/// The scale that lands the lockup on its target's size, or a slight
 	/// growth as it fades into an open budget.
 	static func endScale(capHeight: CGFloat, target: CGRect?) -> CGFloat {
@@ -139,6 +211,34 @@ struct LaunchSplashView: View {
 	static func endOffset(from frame: CGRect, to target: CGRect?) -> CGSize {
 		guard let target else { return .zero }
 		return CGSize(width: target.midX - frame.midX, height: target.midY - frame.midY)
+	}
+}
+
+/// Reports the window its view ends up in.
+private struct WindowReader: NSViewRepresentable {
+	@Binding var window: NSWindow?
+
+	func makeNSView(context: Context) -> NSView {
+		Reader(report: { window = $0 })
+	}
+
+	func updateNSView(_ view: NSView, context: Context) {}
+
+	private final class Reader: NSView {
+		let report: (NSWindow?) -> Void
+
+		init(report: @escaping (NSWindow?) -> Void) {
+			self.report = report
+			super.init(frame: .zero)
+		}
+
+		required init?(coder: NSCoder) { nil }
+
+		override func viewDidMoveToWindow() {
+			super.viewDidMoveToWindow()
+			let window = window
+			DispatchQueue.main.async { [report] in report(window) }
+		}
 	}
 }
 

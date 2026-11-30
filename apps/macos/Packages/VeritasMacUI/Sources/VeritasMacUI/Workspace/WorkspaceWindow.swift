@@ -120,7 +120,11 @@ struct WorkspaceWindow: View {
 			} else {
 				await model.reopenMostRecent()
 			}
+			// Normally the phase change has released it already; this covers a launch with no budget to open.
 			splash?.openFinished()
+		}
+		.onChange(of: model.phase) { _, phase in
+			splash?.phaseChanged(to: phase)
 		}
 		.onDisappear {
 			Task { await model.closeBudget() }
