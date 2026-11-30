@@ -48,5 +48,9 @@ final class LaunchSplashJourneyTests: XCTestCase {
 		XCTAssertTrue(splash.waitForDisappearance(timeout: 8))
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
 		XCTAssertFalse(app.buttons["newBudget"].exists)
+		// The sidebar lockup the logo lands on is decoration, hidden from
+		// accessibility, so the switcher under it stands in, and the screenshot shows it.
+		XCTAssertTrue(app.descendants(matching: .any)["budgetSwitcher"].waitForExistence(timeout: 2))
+		attachScreenshot(of: app, named: "launch-landed-in-sidebar")
 	}
 }

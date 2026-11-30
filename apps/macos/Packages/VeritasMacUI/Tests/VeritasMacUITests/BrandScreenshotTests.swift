@@ -44,9 +44,31 @@ struct BrandScreenshotTests {
 		#expect(abs(VeritasLockup.width(capHeight: capHeight) * scale - target.width) < 0.01, "it ends at the empty state's size")
 		let offset = LaunchSplashView.endOffset(from: CGRect(origin: .zero, size: size), to: target)
 		#expect(offset == CGSize(width: target.midX - 514, height: target.midY - 320), "and on its centre")
-		#expect(LaunchSplashView.endScale(capHeight: capHeight, target: nil) > 1, "into an open budget it grows as it fades")
+		#expect(LaunchSplashView.endScale(capHeight: capHeight, target: nil) > 1, "with nothing to land on it grows as it fades")
+		#expect(LaunchSplashView.keepsBackdrop(.emptyState(target), moves: true), "the empty state shares the gradient")
+		#expect(!LaunchSplashView.keepsBackdrop(.sidebar(target), moves: true), "the budget fades in around the logo")
+		#expect(!LaunchSplashView.keepsBackdrop(.emptyState(target), moves: false), "Reduce Motion only fades")
 		let short = LaunchSplashView.capHeight(fitting: CGSize(width: 2400, height: 400))
 		#expect(VeritasLockup.height(capHeight: short) <= 200.5, "a wide, short window keeps it within half the height")
+	}
+
+	/// Ryan: the lockup above the budget's name, at no less than design/brand's
+	/// 11 pt cap height, reports where it draws so the launch logo lands on it.
+	@Test func theSidebarLockupReportsWhereTheLaunchLogoLands() throws {
+		var landed: CGRect?
+		let lockup = SidebarLockup()
+			.environment(\.sidebarLockupMoved) { landed = $0 }
+		let host = NSHostingView(rootView: lockup.padding(20))
+		host.frame.size = host.fittingSize
+		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+		window.contentView = host
+		host.layoutSubtreeIfNeeded()
+		RunLoop.main.run(until: .now.addingTimeInterval(0.2))
+		let frame = try #require(landed)
+		#expect(SidebarLockup.capHeight >= 11)
+		#expect(abs(frame.width - VeritasLockup.width(capHeight: SidebarLockup.capHeight)) < 0.5, "the logo lands on the lockup's own width")
+		#expect(frame.height >= VeritasLockup.height(capHeight: SidebarLockup.capHeight) + SidebarLockup.capHeight - 0.5, "with half the cap height clear above and below")
+		try render(SidebarLockup().padding(Spacing.s4).frame(width: 240, alignment: .leading), named: "sidebar-lockup")
 	}
 
 	/// ST-9.1 and ST-2: an asset is red below zero; a liability is neutral there,

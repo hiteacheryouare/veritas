@@ -4,14 +4,28 @@ import VeritasDesign
 import VeritasKit
 
 /// The launch logo over the whole window (design/motion.md, launch). It plays
-/// its clock, holds while the budget is still opening, then moves into the
-/// empty state's lockup or, when a budget opened, grows and fades as the
-/// budget arrives. A click or key press skips it.
+/// its clock, holds while the budget is still opening, then shrinks onto the
+/// lockup the window shows next: the empty state's, or the sidebar's as the
+/// open budget fades in around it. A click or key press skips it.
 struct LaunchSplashView: View {
+	/// The lockup the logo lands on, in global coordinates.
+	enum Landing: Equatable {
+		/// On the brand gradient, so the backdrop stays.
+		case emptyState(CGRect)
+		/// In the sidebar, in the accent color, as the budget fades in.
+		case sidebar(CGRect)
+
+		var frame: CGRect {
+			switch self {
+			case .emptyState(let frame), .sidebar(let frame): frame
+			}
+		}
+	}
+
 	let splash: LaunchSplash
-	/// Where the empty state draws its lockup, in global coordinates, or
-	/// `nil` when the window hands off to an open budget.
-	let target: CGRect?
+	/// `nil` when there's nothing measured to land on, such as a collapsed
+	/// sidebar: the logo then grows slightly as it fades.
+	let landing: Landing?
 
 	@State private var progress = 0.0
 	@State private var handoff = 0.0
@@ -25,17 +39,28 @@ struct LaunchSplashView: View {
 			let frame = proxy.frame(in: .global)
 			let capHeight = Self.capHeight(fitting: proxy.size)
 			let moves = splash.style != .fade
+			let lands = moves && landing != nil
+			let recolors = if case .sidebar = landing, moves { handoff } else { 0.0 }
 			ZStack {
 				LinearGradient(colors: [.brand, .brandDeep], startPoint: .top, endPoint: .bottom)
-				lockup(capHeight: capHeight)
-					.foregroundStyle(.textOnBrand)
-					.scaleEffect(moves ? 1 + (Self.endScale(capHeight: capHeight, target: target) - 1) * handoff : 1)
-					.offset(moves ? Self.endOffset(from: frame, to: target) * handoff : .zero)
+					.environment(\.colorScheme, .dark)
+					.opacity(Self.keepsBackdrop(landing, moves: moves) ? 1 : 1 - handoff)
+				ZStack {
+					lockup(capHeight: capHeight)
+						.foregroundStyle(.textOnBrand)
+						.opacity(1 - recolors)
+					if recolors > 0 {
+						lockup(capHeight: capHeight)
+							.foregroundStyle(Color.accent)
+							.opacity(recolors)
+					}
+				}
+				.scaleEffect(moves ? 1 + (Self.endScale(capHeight: capHeight, target: landing?.frame) - 1) * handoff : 1)
+				.offset(moves ? Self.endOffset(from: frame, to: landing?.frame) * handoff : .zero)
+				.opacity(lands ? 1 : 1 - handoff)
 			}
-			.opacity(target == nil || !moves ? 1 - handoff : 1)
 		}
 		.ignoresSafeArea()
-		.environment(\.colorScheme, .dark)
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel("Veritas")
 		.accessibilityIdentifier("launchSplash")
@@ -98,7 +123,13 @@ struct LaunchSplashView: View {
 		return max(min(byWidth, byHeight), 1)
 	}
 
-	/// The scale that lands the lockup on the empty state's, or a slight
+	/// The empty state sits on the same gradient, so landing there keeps it;
+	/// everything else fades it out around the logo.
+	static func keepsBackdrop(_ landing: Landing?, moves: Bool) -> Bool {
+		if case .emptyState = landing, moves { true } else { false }
+	}
+
+	/// The scale that lands the lockup on its target's size, or a slight
 	/// growth as it fades into an open budget.
 	static func endScale(capHeight: CGFloat, target: CGRect?) -> CGFloat {
 		guard let target, target.width > 0 else { return 1.12 }

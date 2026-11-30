@@ -157,7 +157,10 @@ Only the logo shows while a launch reopens the last budget, then it hands off to
 
 - **Every launch:** the horizontal lockup, about 70% of the window's width on the brand gradient, fades up as it grows its last 4% over `launch`, then holds.
 - **The first launch on a Mac:** the same lockup draws on over `launchDrawOn`. The outer ring and inner ring draw as strokes, the $ draws its outline and then fills, and the wordmark wipes in letter by letter from the V. The letters are the traced wordmark's own outlines, never set in a font. A flag in UserDefaults records that it has played.
-- **Handoff:** it waits for both the animation and the reopen, so the empty state never flashes while a budget opens; if the open takes longer, the logo holds still. With no budget to open, the logo moves and shrinks onto the empty state's lockup with `morph`, then the words and buttons rise in with `sheet`. When a budget opens, the logo grows slightly and fades with `morph` as the budget shows through.
+- **Handoff:** it waits for both the animation and the reopen, so the empty state never flashes while a budget opens; if the open takes longer, the logo holds still. Then the logo shrinks and moves onto the lockup the window shows next, with `morph`, landing on its measured frame:
+  - When a budget opens, it lands on the sidebar's lockup above the budget's name, turning from white to the accent as the budget fades in around it.
+  - With no budget to open, it lands on the empty state's lockup on the same gradient, then the words and buttons rise in with `sheet`.
+  - With nothing measured to land on, such as a collapsed sidebar, it grows slightly and fades.
 - **Skip:** any click or key press goes straight to the window, with no handoff. Command-key shortcuts still reach the app. If the budget is still opening, the logo holds until it has.
 - The two clocks run at an even pace and each part eases on its own stretch (`LaunchClock`), like Wrapped's staged entrance. They are the only `.linear` curves.
 - UI tests skip it unless they pass `-VeritasLaunchSplash YES`, which gives the draw-on, or every launch's logo with `-VeritasLaunchSeen YES` as well.

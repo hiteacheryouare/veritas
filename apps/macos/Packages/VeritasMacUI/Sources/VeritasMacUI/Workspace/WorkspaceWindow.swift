@@ -16,6 +16,7 @@ struct WorkspaceWindow: View {
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
 	@State private var splash = LaunchEnvironment.launchSplash()
 	@State private var emptyLockup: CGRect?
+	@State private var sidebarLockup: CGRect?
 	@SceneStorage("destination") private var storedDestination = Destination.start
 	@SceneStorage("budgetDirectory") private var storedBudgetDirectory = ""
 
@@ -24,6 +25,8 @@ struct WorkspaceWindow: View {
 		Group {
 			if model.phase == .open {
 				WorkspaceView(model: model, tour: tour)
+					.environment(\.launchCovers, splash?.isShown == true)
+					.environment(\.sidebarLockupMoved) { sidebarLockup = $0 }
 			} else {
 				EmptyStateView(
 					isWorking: model.phase == .working,
@@ -36,7 +39,7 @@ struct WorkspaceWindow: View {
 		}
 		.overlay {
 			if let splash, splash.isShown {
-				LaunchSplashView(splash: splash, target: model.phase == .open ? nil : emptyLockup)
+				LaunchSplashView(splash: splash, landing: landing)
 			}
 		}
 		.frame(minWidth: 900, minHeight: 560)
@@ -122,6 +125,10 @@ struct WorkspaceWindow: View {
 		.onDisappear {
 			Task { await model.closeBudget() }
 		}
+	}
+
+	private var landing: LaunchSplashView.Landing? {
+		model.phase == .open ? sidebarLockup.map { .sidebar($0) } : emptyLockup.map { .emptyState($0) }
 	}
 
 	private var restoredBudgetDirectory: URL? {
