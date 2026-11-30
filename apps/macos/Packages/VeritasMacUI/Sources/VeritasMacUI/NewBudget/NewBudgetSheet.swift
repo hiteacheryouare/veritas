@@ -12,8 +12,8 @@ struct NewBudgetSheet: View {
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			Text(title)
 				.font(.text(.title, weight: .semibold))
-			// The steps overlap as they cross-fade and the height changes at once,
-			// so Continue never moves under a quick second click.
+			// The steps overlap as they cross-fade and the height is never animated,
+			// so Continue never slides under a quick second click.
 			ZStack(alignment: .topLeading) {
 				Group {
 					switch setup.step {
