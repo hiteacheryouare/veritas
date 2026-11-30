@@ -10,7 +10,7 @@ public struct Motion: Hashable, Sendable {
 		/// A spring with a perceptual duration. Every spring in Veritas has a
 		/// bounce of 0: an overshooting bar would show an amount that isn't real.
 		case spring(duration: Double, bounce: Double)
-		/// An even pace, only for a staged entrance's clock (`MintIn`), whose parts
+		/// An even pace, only for the splash's mint-in clock (`MintIn`), whose parts
 		/// ease on their own. Screens can't name it: the enforcement scan rejects `.linear(duration`.
 		case linear(duration: Double)
 
@@ -126,7 +126,7 @@ public extension Motion {
 	static let pageIn = Motion("pageIn", .timing(.standard, duration: Duration.page, delay: Duration.pageDelay), reduced: fade)
 	/// A page leaving.
 	static let pageOut = Motion("pageOut", .timing(.exit, duration: Duration.pageExit), reduced: .timing(.exit, duration: Duration.instant))
-	/// Layout moves: reorder, drop, collapse, sheet height, a coach mark moving.
+	/// Layout moves: reorder, drop, collapse, a coach mark moving.
 	static let settle = Motion("settle", .spring(duration: 0.32, bounce: 0), reduced: nil)
 	/// A card growing into its page, and back.
 	static let morph = Motion("morph", .spring(duration: 0.40, bounce: 0), reduced: fade)
