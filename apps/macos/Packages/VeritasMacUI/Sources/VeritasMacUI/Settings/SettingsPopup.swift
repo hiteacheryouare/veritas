@@ -13,6 +13,8 @@ struct SettingsPopup: View {
 	@State private var pendingTarget: String?
 	@State private var highlight: String?
 	@FocusState private var isSearchFocused: Bool
+	@FocusState private var isCardFocused: Bool
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	private var groups: [SettingsGroup] {
 		SettingsGroup.allCases.filter { $0 != .assistant || assistant != nil }
@@ -21,7 +23,7 @@ struct SettingsPopup: View {
 	var body: some View {
 		ZStack {
 			Rectangle()
-				.fill(.ultraThinMaterial)
+				.fill(.thinMaterial)
 				.contentShape(.rect)
 				.onTapGesture(perform: close)
 				.motionTransition(.fade)
@@ -44,7 +46,7 @@ struct SettingsPopup: View {
 			ZStack {
 				if let group {
 					page(group)
-						.motionTransition(.push)
+						.motionTransition(goingBack ? .pop : .push)
 				} else {
 					index
 						.motionTransition(goingBack ? .pop : .push)
@@ -58,25 +60,31 @@ struct SettingsPopup: View {
 		.overlay { RoundedRectangle(cornerRadius: Radius.sheet).strokeBorder(Color.edgeGrouped) }
 		.shadow(color: .black.opacity(0.25), radius: 32, y: 12)
 		.environment(\.settingsHighlight, highlight)
+		.focusable()
+		.focusEffectDisabled()
+		.focused($isCardFocused)
+		.accessibilityAddTraits(.isModal)
 		.containerIdentifier("screen.settings")
 	}
 
 	private var header: some View {
 		HStack(spacing: Spacing.s3) {
 			if let group {
-				Button {
-					show(nil)
-				} label: {
-					Label("Settings", systemImage: "chevron.left")
+				ZStack {
+					Text("\(group.emoji) \(group.title)")
+						.font(.text(.heading, weight: .semibold))
+					HStack {
+						Button {
+							show(nil)
+						} label: {
+							Label("Settings", systemImage: "chevron.left")
+						}
+						.buttonStyle(.plain)
+						.foregroundStyle(.accent)
+						.accessibilityIdentifier("settings.back")
+						Spacer()
+					}
 				}
-				.buttonStyle(.plain)
-				.foregroundStyle(.accent)
-				.accessibilityIdentifier("settings.back")
-				Spacer()
-				Text("\(group.emoji) \(group.title)")
-					.font(.text(.heading, weight: .semibold))
-				Spacer()
-				Color.clear.frame(width: 70, height: 1)
 			} else {
 				Text("Settings")
 					.font(.text(.heading, weight: .semibold))
@@ -149,11 +157,12 @@ struct SettingsPopup: View {
 			}
 			.task(id: pendingTarget) {
 				guard let target = pendingTarget else { return }
-				try? await Task.sleep(for: .milliseconds(320))
+				// The page has to finish sliding in before the scroll lands.
+				try? await Task.sleep(for: .seconds(Motion.push.duration(reduceMotion: reduceMotion) * Motion.timeScale))
 				proxy.scrollTo(target, anchor: .center)
 				highlight = target
 				pendingTarget = nil
-				try? await Task.sleep(for: .milliseconds(1400))
+				try? await Task.sleep(for: .seconds(Motion.Duration.highlight * Motion.timeScale))
 				if highlight == target { highlight = nil }
 			}
 		}
@@ -183,7 +192,7 @@ struct SettingsPopup: View {
 		Task { @MainActor in
 			pendingTarget = target
 			group = next
-			if next == nil { query = "" }
+			if next != nil { isCardFocused = true }
 		}
 	}
 

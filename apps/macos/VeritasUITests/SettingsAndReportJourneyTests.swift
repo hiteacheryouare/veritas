@@ -124,6 +124,22 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testThePageBehindThePopupDoesNotTakeInput() {
+		let app = openSettings()
+		app.typeKey("3", modifierFlags: .command)
+		XCTAssertFalse(app.screen("bills").waitForExistence(timeout: 1), "⌘3 does nothing behind the popup")
+		XCTAssertTrue(app.screen("settings").exists)
+		app.typeKey("n", modifierFlags: .command)
+		XCTAssertFalse(app.descendants(matching: .any)["sheet.transaction"].waitForExistence(timeout: 1), "⌘N opens nothing behind it")
+		app.typeKey("k", modifierFlags: .command)
+		XCTAssertFalse(app.descendants(matching: .any)["palette"].waitForExistence(timeout: 1), "⌘K opens nothing behind it")
+		XCTAssertFalse(app.buttons["budget.moveBudget"].isEnabled, "the toolbar is disabled too")
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+		XCTAssertTrue(app.buttons["budget.moveBudget"].isEnabled)
+	}
+
+	@MainActor
 	func testEscAndAClickOutsideCloseTheSettings() {
 		let app = openSettings()
 		app.typeKey(.escape, modifierFlags: [])

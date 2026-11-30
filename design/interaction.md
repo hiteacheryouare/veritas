@@ -53,7 +53,8 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 
 ## Settings popup
 
-- ⌘, or the sidebar's Settings opens a popup over the page you are on. The window behind is blurred and the card has a material background. Esc or a click outside closes it. The page behind keeps its place.
+- ⌘, or the sidebar's Settings opens a popup over the page you are on. The window behind sits under a blurring material and the card has a material background. Esc or a click outside closes it. The page behind keeps its place.
+- The popup is modal. The page and toolbar behind it are disabled and hidden from VoiceOver, and ⌘1 to ⌘6, ⌘←/⌘→, ⌘N, ⌘K, ⌘F and ⌘D do nothing until it closes. Going anywhere else (a banner's button, an import that opens another budget) closes it. Esc closes only the popup.
 - The index lists groups (💾 Backups, 🔄 Actual, 🎨 Appearance, 🤖 AI when the assistant is available), each with a name and a one-line description.
 - The search box matches a catalog of keywords per control ("dark mode", "retention", "location"). Every word has to match. A result opens its group, scrolls to the control and highlights it for about a second and a half. A group result opens the group at its top.
 - Clicking a group slides its page in from the right; ‹ Settings slides back. Reduce Motion swaps both for a cross-fade.

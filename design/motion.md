@@ -130,7 +130,7 @@ Going back (⌘[ or the back button) restores the previous scroll position. The 
 
 ### Settings popup
 
-The popup is not an AppKit sheet. Its scrim uses `fade`, its card uses `rise`, and the page behind blurs over `sheet`. Drilling into a group uses `push` and ‹ Settings uses `pop`. A search highlight fades in and out over `fast`. No new presets.
+The popup is not an AppKit sheet. Its scrim uses `fade`, its card uses `rise`, and the scrim is a material, with no separate blur. Drilling into a group uses `push` and ‹ Settings uses `pop`. A search highlight fades in and out over `fast` and holds for `duration-highlight`; the scroll to it waits for the `push` duration. No new presets.
 
 ### Sheets, popovers, alerts
 

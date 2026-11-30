@@ -77,8 +77,9 @@ struct WorkspaceView: View {
 					assistant?.refresh()
 				}
 		}
-		.blur(radius: model.isSettingsShown ? 6 : 0)
-		.motion(.sheet, value: model.isSettingsShown)
+		.disabled(model.isSettingsShown)
+		.accessibilityHidden(model.isSettingsShown)
+		.onChange(of: model.overview?.directory) { model.isSettingsShown = false }
 		.overlay {
 			if model.isSettingsShown {
 				SettingsPopup(model: model)

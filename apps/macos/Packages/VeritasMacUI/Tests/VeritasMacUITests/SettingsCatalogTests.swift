@@ -16,6 +16,12 @@ struct SettingsCatalogTests {
 		#expect(results.first == SettingsResult(group: .actual, title: "Actual", target: nil))
 	}
 
+	@Test func wordsMatchAtTheirStartSoAIDoesNotFindDaily() {
+		let results = SettingsCatalog.search("ai", groups: SettingsGroup.allCases)
+		#expect(results.first?.group == .assistant)
+		#expect(!results.contains { $0.target == "snapshots.daily" })
+	}
+
 	@Test func hiddenGroupsAreNotSearched() {
 		let groups = SettingsGroup.allCases.filter { $0 != .assistant }
 		#expect(SettingsCatalog.search("assistant", groups: groups).isEmpty)

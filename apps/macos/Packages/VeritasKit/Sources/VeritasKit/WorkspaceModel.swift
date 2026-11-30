@@ -571,15 +571,18 @@ public final class WorkspaceModel {
 
 	public func go(to destination: Destination, arrival: Arrival = .peer) {
 		if destination == .screen(.settings) {
+			isFindShown = false
 			isSettingsShown = true
 			return
 		}
+		isSettingsShown = false
 		self.arrival = arrival
 		self.destination = destination == .screen(.insights) ? .screen(.forecast) : destination
 		isFindShown = false
 	}
 
 	public func perform(_ command: PaletteCommand) {
+		guard !isSettingsShown else { return }
 		sheet = command.sheet
 	}
 

@@ -169,6 +169,7 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `delay-page` | 60 ms | 0 | The arriving page waits for the old one to mostly fade |
 | `duration-story` | 480 ms | 150 ms fade | Wrapped turns |
 | `duration-stage` | 700 ms | none | The total budget for a staged entrance |
+| `duration-highlight` | 1400 ms | 1400 ms | How long a control opened from Settings search stays highlighted |
 | `duration-mint-in` | 1200 ms | 150 ms fade | The splash's coin mint-in, once per launch. One even clock: the rings draw (0–45%), the $ fades up (30–60%), the wordmark settles (42–80%), the buttons rise in (66–100%), each eased with `easing-standard`. Then nothing moves |
 | `spring-settle` | 320 ms, bounce 0 | 0 | Layout moves: reorder, drop, collapse, sheet height, the coach mark |
 | `spring-morph` | 400 ms, bounce 0 | 150 ms fade | A card growing into its page |

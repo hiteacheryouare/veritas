@@ -68,24 +68,24 @@ enum SettingsCatalog {
 		SettingsEntry(group: .actual, title: "Import from Actual", keywords: "open load bring migrate budget file", target: "actual.import"),
 		SettingsEntry(group: .actual, title: "Export to Actual", keywords: "save send budget file leave", target: "actual.export"),
 		SettingsEntry(group: .appearance, title: "Appearance", keywords: "theme light dark mode system color night", target: "appearance.mode"),
-		SettingsEntry(group: .assistant, title: "Answer questions about your budget", keywords: "assistant chat ai llm model claude on off enable", target: "assistant.toggle")
+		SettingsEntry(group: .assistant, title: "Answer questions about your budget", keywords: "assistant chat ai llm model on off enable", target: "assistant.toggle")
 	]
 
-	/// Every word of the query has to appear in an entry's title, keywords or group.
+	/// Every word of the query has to start a word in an entry's title, keywords or group.
 	/// Groups match on their own name and summary too, and open to their top.
 	static func search(_ query: String, groups: [SettingsGroup]) -> [SettingsResult] {
 		let words = fold(query).split(separator: " ").map(String.init)
 		guard !words.isEmpty else { return [] }
 		let shown = Set(groups)
 		let groupHits = groups.filter { group in
-			let haystack = fold("\(group.title) \(group.summary)")
-			return words.allSatisfy(haystack.contains)
+			let haystack = fold("\(group.title) \(group.summary)").split(separator: " ")
+			return words.allSatisfy { word in haystack.contains { $0.hasPrefix(word) } }
 		}
 		.map { SettingsResult(group: $0, title: $0.title, target: nil) }
 		let entryHits = entries.filter { entry in
 			guard shown.contains(entry.group) else { return false }
-			let haystack = fold("\(entry.title) \(entry.keywords) \(entry.group.title)")
-			return words.allSatisfy(haystack.contains)
+			let haystack = fold("\(entry.title) \(entry.keywords) \(entry.group.title)").split(separator: " ")
+			return words.allSatisfy { word in haystack.contains { $0.hasPrefix(word) } }
 		}
 		.map { SettingsResult(group: $0.group, title: $0.title, target: $0.target) }
 		return groupHits + entryHits
