@@ -15,26 +15,38 @@ struct BrandScreenshotTests {
 		.standardizedFileURL
 
 	@Test func firstLaunch() throws {
-		try render(EmptyStateView(isWorking: false, newBudget: {}, importActualZip: {}, playsMintIn: false).frame(width: 760, height: 460), named: "first-launch")
+		try render(EmptyStateView(isWorking: false, newBudget: {}, importActualZip: {}).frame(width: 760, height: 460), named: "first-launch")
 	}
 
-	@Test func splashMintInFrames() throws {
-		for progress in [0.15, 0.35, 0.55, 0.8, 1] {
-			let frame = SplashContent(progress: progress, isWorking: false, newBudget: {}, importActualZip: {})
-				.frame(width: 760, height: 460)
-				.background(LinearGradient(colors: [.brand, .brandDeep], startPoint: .top, endPoint: .bottom))
-				.environment(\.colorScheme, .dark)
-			try render(frame, named: "mint-in-\(Int(progress * 100))")
+	/// The first launch's draw-on and every launch's logo at points along their
+	/// clocks, at the size a 1028 by 640 window gives them.
+	@Test func launchFrames() throws {
+		let size = CGSize(width: 1028, height: 640)
+		let capHeight = LaunchSplashView.capHeight(fitting: size)
+		for style in [LaunchLockup.Style.drawOn, .appear] {
+			for progress in [0.1, 0.3, 0.5, 0.65, 0.8, 1] {
+				let frame = LaunchLockup(style: style, progress: progress, capHeight: capHeight)
+					.foregroundStyle(.textOnBrand)
+					.frame(width: size.width, height: size.height)
+					.background(LinearGradient(colors: [.brand, .brandDeep], startPoint: .top, endPoint: .bottom))
+					.environment(\.colorScheme, .dark)
+				try render(frame, named: "launch-\(style == .drawOn ? "draw-on" : "appear")-\(Int(progress * 100))")
+			}
 		}
 	}
 
-	@Test func theMintInEndsOnTheStillLockup() {
-		#expect(MintIn.stage(1, MintIn.rings) == 1)
-		#expect(MintIn.stage(1, MintIn.actions) == 1)
-		#expect(MintIn.stage(0, MintIn.rings) == 0)
-		#expect(MintIn.stage(0.5, MintIn.actions) == 0, "the actions wait for the lockup")
-		#expect(Motion.mintIn.duration == 1.2)
-		#expect(Motion.mintIn.reduced != nil && Motion.mintIn.duration(reduceMotion: true) <= Motion.Duration.fast, "Reduce Motion gives a short fade")
+	@Test func theLogoSpansSeventyPercentOfTheWindowAndLandsOnTheEmptyState() {
+		let size = CGSize(width: 1028, height: 640)
+		let capHeight = LaunchSplashView.capHeight(fitting: size)
+		#expect(abs(VeritasLockup.width(capHeight: capHeight) - size.width * 0.7) < 0.5)
+		let target = CGRect(x: 400, y: 200, width: VeritasLockup.width(capHeight: EmptyStateView.lockupCapHeight), height: 39)
+		let scale = LaunchSplashView.endScale(capHeight: capHeight, target: target)
+		#expect(abs(VeritasLockup.width(capHeight: capHeight) * scale - target.width) < 0.01, "it ends at the empty state's size")
+		let offset = LaunchSplashView.endOffset(from: CGRect(origin: .zero, size: size), to: target)
+		#expect(offset == CGSize(width: target.midX - 514, height: target.midY - 320), "and on its centre")
+		#expect(LaunchSplashView.endScale(capHeight: capHeight, target: nil) > 1, "into an open budget it grows as it fades")
+		let short = LaunchSplashView.capHeight(fitting: CGSize(width: 2400, height: 400))
+		#expect(VeritasLockup.height(capHeight: short) <= 200.5, "a wide, short window keeps it within half the height")
 	}
 
 	/// ST-9.1 and ST-2: an asset is red below zero; a liability is neutral there,

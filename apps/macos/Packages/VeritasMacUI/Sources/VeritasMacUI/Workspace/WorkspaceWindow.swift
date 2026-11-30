@@ -14,6 +14,8 @@ struct WorkspaceWindow: View {
 		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport
 	)
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
+	@State private var splash = LaunchEnvironment.launchSplash()
+	@State private var emptyLockup: CGRect?
 	@SceneStorage("destination") private var storedDestination = Destination.start
 	@SceneStorage("budgetDirectory") private var storedBudgetDirectory = ""
 
@@ -23,7 +25,18 @@ struct WorkspaceWindow: View {
 			if model.phase == .open {
 				WorkspaceView(model: model, tour: tour)
 			} else {
-				EmptyStateView(isWorking: model.phase == .working, newBudget: model.startNewBudget, importActualZip: chooseActualZip)
+				EmptyStateView(
+					isWorking: model.phase == .working,
+					newBudget: model.startNewBudget,
+					importActualZip: chooseActualZip,
+					isCovered: splash?.isShown == true,
+					lockupMoved: { emptyLockup = $0 }
+				)
+			}
+		}
+		.overlay {
+			if let splash, splash.isShown {
+				LaunchSplashView(splash: splash, target: model.phase == .open ? nil : emptyLockup)
 			}
 		}
 		.frame(minWidth: 900, minHeight: 560)
@@ -104,6 +117,7 @@ struct WorkspaceWindow: View {
 			} else {
 				await model.reopenMostRecent()
 			}
+			splash?.openFinished()
 		}
 		.onDisappear {
 			Task { await model.closeBudget() }

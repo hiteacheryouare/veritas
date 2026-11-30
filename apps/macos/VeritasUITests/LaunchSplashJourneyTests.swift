@@ -1,0 +1,52 @@
+import XCTest
+
+/// The launch logo (design/motion.md, launch). Every other journey launches
+/// without it; these pass `-VeritasLaunchSplash YES`.
+final class LaunchSplashJourneyTests: XCTestCase {
+	override func setUp() {
+		continueAfterFailure = false
+	}
+
+	@MainActor
+	func testTheFirstLaunchDrawsOnThenLandsOnTheEmptyState() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasLaunchSplash", "YES"])
+		let splash = app.descendants(matching: .any)["launchSplash"]
+		XCTAssertTrue(splash.waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "launch-draw-on")
+		XCTAssertFalse(app.buttons["newBudget"].exists, "the empty state's actions wait for the logo")
+		XCTAssertTrue(splash.waitForDisappearance(timeout: 8))
+		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 3))
+		XCTAssertTrue(app.buttons["importFromActual"].exists)
+		attachScreenshot(of: app, named: "launch-landed")
+	}
+
+	@MainActor
+	func testAClickSkipsTheLogo() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasLaunchSplash", "YES", "-VeritasLaunchSeen", "YES"])
+		let splash = app.descendants(matching: .any)["launchSplash"]
+		XCTAssertTrue(splash.waitForExistence(timeout: 5))
+		app.windows.firstMatch.click()
+		XCTAssertTrue(splash.waitForDisappearance(timeout: 1), "a click goes straight to the window")
+		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 2))
+	}
+
+	@MainActor
+	func testAKeyPressSkipsTheLogo() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasLaunchSplash", "YES"])
+		let splash = app.descendants(matching: .any)["launchSplash"]
+		XCTAssertTrue(splash.waitForExistence(timeout: 5))
+		app.typeKey(.space, modifierFlags: [])
+		XCTAssertTrue(splash.waitForDisappearance(timeout: 1), "a key goes straight to the window")
+	}
+
+	@MainActor
+	func testTheLogoCoversTheReopenThenHandsOffToTheBudget() {
+		let app = XCUIApplication.veritas(stub: "open", ["-VeritasLaunchSplash", "YES", "-VeritasLaunchSeen", "YES"])
+		let splash = app.descendants(matching: .any)["launchSplash"]
+		XCTAssertTrue(splash.waitForExistence(timeout: 5))
+		XCTAssertFalse(app.buttons["newBudget"].exists, "no empty state while the budget reopens")
+		XCTAssertTrue(splash.waitForDisappearance(timeout: 8))
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
+		XCTAssertFalse(app.buttons["newBudget"].exists)
+	}
+}
