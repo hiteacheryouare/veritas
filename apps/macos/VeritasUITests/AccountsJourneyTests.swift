@@ -133,6 +133,22 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testRegisterKeepsKeyboardFocusAfterSettingsCloses() {
+		let app = openChecking()
+		let table = app.tables["register.table"]
+		let transfer = table.staticTexts["→ To Savings"].firstMatch
+		XCTAssertTrue(transfer.waitForExistence(timeout: 5))
+		transfer.click()
+		app.typeKey(",", modifierFlags: .command)
+		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(app.descendants(matching: .any)["sheet.moveMoney"].waitForExistence(timeout: 5), "Return opens the selected row, so the register has focus and its selection")
+		app.buttons["Cancel"].click()
+	}
+
+	@MainActor
 	func testDuplicatingAndDeletingFromTheRowMenu() {
 		let app = openChecking()
 		let search = app.textFields["register.search"]

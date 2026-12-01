@@ -62,13 +62,16 @@ public final class BudgetSettingsModel {
 		local.setBackupSchedule(schedule, for: budget)
 	}
 
-	public func backUpNow() async {
-		guard backup.folder != nil, !isBackingUp else { return }
+	/// The problem the core recorded if the backup failed, so a manual backup can announce it.
+	@discardableResult
+	public func backUpNow() async -> String? {
+		guard backup.folder != nil, !isBackingUp else { return nil }
 		isBackingUp = true
 		defer { isBackingUp = false }
 		// A failed backup never blocks editing; the core records why in the status.
 		try? await session.backUpNow()
 		await refreshBackup()
+		return backup.lastProblem
 	}
 
 	func backUpIfDue(now: Date = .now) async {

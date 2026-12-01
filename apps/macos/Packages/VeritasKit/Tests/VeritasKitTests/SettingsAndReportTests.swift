@@ -49,6 +49,23 @@ struct SettingsAndReportTests {
 		#expect(model.alert == nil)
 	}
 
+	@Test func aManualBackupReturnsTheProblemItShows() async throws {
+		let session = MaintainedSession()
+		session.backupProblem = "Can't write to /Volumes/OneDrive/Backups. Check that the folder exists."
+		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"), for: budget)
+		let model = await opened(session)
+		let problem = await model.settings?.backUpNow()
+		#expect(problem == session.backupProblem)
+	}
+
+	@Test func aBackupThatWorksReturnsNoProblem() async throws {
+		let session = MaintainedSession()
+		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"), for: budget)
+		let model = await opened(session)
+		let problem = await model.settings?.backUpNow()
+		#expect(problem == nil)
+	}
+
 	@Test func backUpNowNeedsAFolder() async {
 		let session = MaintainedSession()
 		let model = await opened(session)

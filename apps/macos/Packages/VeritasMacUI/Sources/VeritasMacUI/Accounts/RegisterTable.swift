@@ -11,6 +11,7 @@ struct RegisterTable: NSViewRepresentable {
 	let model: RegisterModel
 	let open: (RegisterRow) -> Void
 	let delete: ([RegisterRow]) -> Void
+	@Environment(\.focusRequest) private var focusRequest
 
 	func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -59,6 +60,14 @@ struct RegisterTable: NSViewRepresentable {
 		guard let table = coordinator.table else { return }
 		table.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(Column.balance.rawValue))?.isHidden = !model.showsBalance
 		table.tableColumn(withIdentifier: NSUserInterfaceItemIdentifier(Column.account.rawValue))?.isHidden = model.accountID != nil
+		if coordinator.focusRequest != focusRequest {
+			let isFirstPass = coordinator.focusRequest == nil
+			coordinator.focusRequest = focusRequest
+			if !isFirstPass {
+				// The page is enabled again a turn after the popup closes.
+				Task { @MainActor in table.window?.makeFirstResponder(table) }
+			}
+		}
 		if coordinator.revision != model.revision {
 			coordinator.revision = model.revision
 			coordinator.reloadAll()
@@ -109,6 +118,7 @@ struct RegisterTable: NSViewRepresentable {
 		var parent: RegisterTable
 		weak var table: NSTableView?
 		var revision = -1
+		var focusRequest: Int?
 		let menu = NSMenu()
 		private var rowElements: [Int: RegisterRowElement] = [:]
 		private var labels: [String: String] = [:]
