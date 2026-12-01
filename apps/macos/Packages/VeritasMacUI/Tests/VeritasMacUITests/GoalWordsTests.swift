@@ -85,4 +85,10 @@ struct GoalWordsTests {
 		#expect(left.tone == .available)
 		#expect(left.detail == "$830.00 spent, $20.00 left")
 	}
+
+	@Test func aReachedGoalReadsReachedWithOneEmoji() {
+		let words = GoalWords(StubBudget.goal("tires", "Winter tires", target: 85_000, available: 85_000, date: nil, state: .reached), format: MoneyFormat())
+		#expect(words.note == "Reached")
+		#expect(words.flourish == "🎯", "drawn after the note, never in what VoiceOver reads")
+	}
 }

@@ -29,6 +29,44 @@ struct UpgradeModelTests {
 		#expect(model.upgrade?.step == .overview, "the File menu opens it at any time")
 	}
 
+	@Test func anOfferQueuedBeforeTheBudgetTurnsReadOnlyNeverShows() async {
+		// The reviewer: a failed background check during the tour makes the budget read-only.
+		let session = UpgradeSession()
+		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await workspace.importActualZip(URL(filePath: "/tmp/actual.zip"))
+		#expect(workspace.upgradeOfferPending)
+		session.readOnly = .trackingBudget
+		await workspace.refresh()
+		#expect(workspace.readOnly == .trackingBudget)
+		await workspace.presentPendingUpgrade()
+		#expect(workspace.upgrade == nil, "no offer on a read-only budget")
+		#expect(session.offerMarks == 0, "and nothing is written")
+		#expect(!workspace.upgradeOfferPending, "it doesn't come back later in the session")
+	}
+
+	@Test func aReadOnlyBudgetCanReviewButNotApply() async {
+		// Fred: the offer can show on a read-only budget, and Apply only then met the core's refusal.
+		let session = UpgradeSession()
+		session.readOnly = .trackingBudget
+		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		let model = UpgradeModel(workspace: workspace, offering: false)
+		await model.load()
+		model.selectSuggested()
+		#expect(!model.ticked.isEmpty, "the suggestions can still be reviewed")
+		#expect(model.isReadOnly)
+		#expect(!model.canApply)
+		#expect(await model.apply() == false)
+		#expect(session.applied.isEmpty, "nothing reaches the core")
+
+		session.readOnly = nil
+		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		let writable = UpgradeModel(workspace: workspace, offering: false)
+		await writable.load()
+		writable.selectSuggested()
+		#expect(writable.canApply, "the same selection applies on a budget that can be changed")
+	}
+
 	@Test func aClosedOrReplacedBudgetsOfferNeverShowsOverTheNext() async {
 		let session = UpgradeSession()
 		let model = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
@@ -241,9 +279,10 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	var previews: [MigrationSelection] = []
 	var previewFails = false
 	var noSuggestions = false
+	var readOnly: ReadOnlyKind?
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
+		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
 	}
 
 	func undo() async throws {}

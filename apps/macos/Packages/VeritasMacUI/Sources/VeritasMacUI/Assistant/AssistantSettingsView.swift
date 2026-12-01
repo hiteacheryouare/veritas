@@ -19,6 +19,7 @@ struct AssistantSettingsView: View {
 						.disabled(!settings.canTurnOn)
 						.accessibilityIdentifier("settings.assistant")
 				}
+				.settingsTarget("assistant.toggle")
 			}
 			VStack(alignment: .leading, spacing: Spacing.s1) {
 				Text(Self.scope)

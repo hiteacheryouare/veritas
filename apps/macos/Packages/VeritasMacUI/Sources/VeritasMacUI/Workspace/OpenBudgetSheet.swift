@@ -15,7 +15,7 @@ struct OpenBudgetSheet: View {
 				.font(.text(.title, weight: .semibold))
 			if let budgets {
 				if budgets.isEmpty {
-					Text("No budgets yet.")
+					Moment("No budgets yet", emoji: "📂")
 						.foregroundStyle(.textSecondary)
 				} else {
 					List(budgets, selection: $selection) { budget in

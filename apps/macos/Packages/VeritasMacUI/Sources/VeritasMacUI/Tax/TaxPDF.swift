@@ -2,9 +2,10 @@ import AppKit
 import VeritasDesign
 import VeritasKit
 
-/// The Tax summary as US Letter pages (R-REP-8, TAX-5): the statements' header
-/// on every page, the bucket totals, the rows that need a decision, each
-/// bucket's rows, TAX-8's known limits, and TAX-5's footer with page numbers.
+/// The Tax summary as US Letter pages (R-REP-8, TAX-5): a branded cover, the
+/// statements' header on every page, the bucket totals, the rows that need a
+/// decision, each bucket's rows, TAX-8's known limits, page numbers, and a
+/// back page that carries TAX-5's footer once.
 @MainActor
 enum TaxPDF {
 	static let width: CGFloat = 612
@@ -28,6 +29,9 @@ enum TaxPDF {
 		guard let consumer = CGDataConsumer(data: data as CFMutableData),
 			let context = CGContext(consumer: consumer, mediaBox: &box, info as CFDictionary)
 		else { return Data() }
+		let cover = ReportCover(report: TaxDocument.title, period: document.basis, budget: document.entity, footnote: TaxDocument.footer)
+		let size = CGSize(width: width, height: height)
+		ReportCoverPages.drawCover(cover, in: context, size: size)
 		for (index, blocks) in pages.enumerated() {
 			context.beginPDFPage(nil)
 			context.translateBy(x: 0, y: height)
@@ -43,6 +47,7 @@ enum TaxPDF {
 			NSGraphicsContext.restoreGraphicsState()
 			context.endPDFPage()
 		}
+		ReportCoverPages.drawBackPage(cover, in: context, size: size)
 		context.closePDF()
 		return data as Data
 	}
@@ -230,10 +235,8 @@ enum TaxPDF {
 
 	private static func drawFooter(page: Int, of count: Int) {
 		let font = StatementPDF.font(9)
-		let y = height - bottom + 20
-		centered(TaxDocument.footer, font: font, color: secondary, y: y)
 		if count > 1 {
-			centered("Page \(page) of \(count)", font: font, color: secondary, y: y + lineHeight(font) + 2)
+			centered("Page \(page) of \(count)", font: font, color: secondary, y: height - bottom + 20)
 		}
 	}
 

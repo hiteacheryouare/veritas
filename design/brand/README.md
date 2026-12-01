@@ -48,7 +48,7 @@ In the app, the logo takes `color-accent`: primary in light mode and #98ACFF in 
 - Don't recolor the logo outside the pairings above, add gradients, outlines or shadows, or put it on a busy photo without the `white-on-dark` ground.
 - Don't stretch, rotate or skew it, or change the spacing of a lockup.
 - Don't use the full coin below 33 px or the small coin above 64 px.
-- Don't put the logo on financial statements. They belong to the budget's owner.
+- Don't put the logo on a financial statement's pages, on screen or in print. They belong to the budget's owner. An exported report's cover and back page are the exception (D81).
 
 ## Files
 
