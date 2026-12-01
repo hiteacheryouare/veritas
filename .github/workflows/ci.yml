@@ -182,10 +182,10 @@ jobs:
         run: swift test
 
       # The screen package's tests, including the check that every bundled bank logo and icon draws.
-      # The tour card draws no readable text on the hosted image, so its screenshot tests run locally only.
+      # The tour card draws no readable text on the hosted image, so its two text checks run locally only.
       - name: Mac UI package tests
         working-directory: apps/macos/Packages/VeritasMacUI
-        run: swift test --skip TourScreenshotTests
+        run: swift test --skip 'TourScreenshotTests/(theCardSaysItsStepAndPosition|theLongestCardDrawsAllOfItsWords)'
 
       - name: Build the app
         run: cargo xtask app
