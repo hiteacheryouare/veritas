@@ -1,6 +1,6 @@
 # Bank logo provenance
 
-Each logo identifies the institution of an account the user holds. It is shown unmodified except for scaling, to mark the user's own account. Use is nominative: it does not suggest that the institution endorses, sponsors or is affiliated with Veritas. Every name and logo remains the trademark of its owner.
+Each logo identifies the institution of an account the user holds. It is shown unmodified except for scaling (icons are downscaled to 256 px) and one recolor noted in its row (MoneyLion), to mark the user's own account. Use is nominative: it does not suggest that the institution endorses, sponsors or is affiliated with Veritas. Every name and logo remains the trademark of its owner.
 
 Each institution has two files. The full logo (`BankLogos/<id>`) shows in the account header and the identity picker. The square icon (`BankLogos/Icons/<id>`) shows in the sidebar, account lists and menus. Both are named by the catalog id.
 
