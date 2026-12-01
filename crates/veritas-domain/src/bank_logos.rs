@@ -20,7 +20,7 @@ pub struct BankLogo {
 	pub aliases: &'static [&'static str],
 }
 
-/// Every bundled logo, by name.
+/// Every bundled logo, sorted by id.
 pub fn bank_logos() -> &'static [BankLogo] {
 	CATALOG
 }
