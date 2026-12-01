@@ -198,8 +198,8 @@ jobs:
           fi
           otool -L "$app/Contents/PlugIns/VeritasAI.bundle/Contents/MacOS/VeritasAI" | grep -q FoundationModels.framework
 
-      # Without UI automation the runner relaunches the app for each test and the run always fails (exit 65),
-      # which took 35 minutes and once ran the job past its timeout. Cap it.
+      # Without UI automation the runner relaunches the app for each test and no test can pass. Uncapped,
+      # the step took 35 minutes and once ran the job past its timeout, so it stops at 10.
       - name: UI tests
         continue-on-error: true
         timeout-minutes: 10
