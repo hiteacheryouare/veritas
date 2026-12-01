@@ -195,6 +195,22 @@ fn w_37_zero_net_with_a_partial_prior_year_keeps_the_prior_range_label() {
 }
 
 #[test]
+fn w_37_zero_net_against_a_full_prior_year_takes_the_sign_of_the_prior_net() {
+	for (prior_in, prior_out, expected) in [(100000, -60000, -10000), (60000, -100000, 10000)] {
+		let mut book = Book::household();
+		book.spend("Paycheck", "2025-06-01", 1000);
+		book.spend("Paycheck", "2026-03-01", prior_in);
+		book.spend("Groceries", "2026-03-02", prior_out);
+		book.spend("Paycheck", "2027-02-01", 500000);
+		book.spend("Groceries", "2027-02-02", -500000);
+		let result = wrap(&book, 2027, "2028-01-10");
+		assert_eq!(result.net, cents(0));
+		assert_eq!(result.prior_year.from, None);
+		assert_eq!(result.prior_year.net, Change::BasisPoints(expected));
+	}
+}
+
+#[test]
 fn w_15_out_vs_in_needs_positive_income() {
 	let mut book = Book::household();
 	book.spend("Paycheck", "2027-02-01", 100000);
