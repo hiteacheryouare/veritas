@@ -29,13 +29,13 @@ Eight spreads. A spread whose data is missing is skipped, and its partner page t
 | # | Left page | Right page | Purpose |
 |---|---|---|---|
 | 1 | Cover | Contents | Sets the year and the period, and lets the reader jump anywhere |
-| 2 | The ledger (full spread) | | What came in, what went out, what was left over, against last year |
+| 2 | The ledger (full spread) | | What came in, what was spent, what was left over, against last year |
 | 3 | Where it went: categories | Where it went: groups | The top five categories and groups, with shares |
 | 4 | Who you paid | Paid down and saved | Top payees by total and count; debt paydown and savings, kept apart from spending |
 | 5 | The shape of the year (full spread) | | The monthly spending chart, with the biggest month and refund months annotated |
 | 6 | Quiet days | Goals reached | No-spend days on a year calendar; goals reached, with the month each was reached |
 | 7 | Net worth (full spread) | | Start, end and change, with the month-end line |
-| 8 | Notes | Back cover | How each figure is counted, in plain words, and the period once more |
+| 8 | Back cover (full spread) | | The stacked lockup on brand purple, with the year and the budget's name |
 
 A year with no data (`has_data` false, W-13) shows only the cover, with the line "No data for 2026." in place of the period, and no contents.
 
@@ -63,7 +63,6 @@ Which report fields each page uses. New figures are marked N1 to N6 and specifie
 | Quiet days | `no_spend` (days, evaluated days, first, last, longest, current), the `NoSpendShare` fact; N3 for the calendar |
 | Goals reached | `completed_goal_ids` and goal names; N4 for reached months |
 | Net worth | `net_worth_start`, `net_worth_end`, `net_worth_change`, `shares.net_worth_change`; N1 for the line and its redacted shares |
-| Notes | FC-8's definitions, as copy Fred reviews; `first`, `last` |
 
 ## Layout grid
 
@@ -92,8 +91,7 @@ New York carries the voice; SF Pro carries the data. All sizes are in points at 
 | Table total | SF Pro Rounded | 13 / 20 | Semibold | Above a hairline |
 | Annotation | SF Pro Text | 11 / 16 | Medium | Secondary ink, at the end of a leader |
 | Axis | SF Pro Text | 11 / 16 | Regular | Tertiary ink, month initials only |
-| Notes body | SF Pro Text | 13 / 20 | Regular | |
-| Folio | SF Pro Rounded | 11 / 16 | Regular | Tertiary ink, page number only |
+| Folio | SF Pro Rounded | 11 / 16 | Regular | Brand purple, beside the traced wordmark at 11 pt cap height, in the outer corner |
 
 There are no eyebrow labels, kickers or running heads. Each page opens on its headline.
 
@@ -109,7 +107,7 @@ There are no eyebrow labels, kickers or running heads. Each page opens on its he
 
 ## Color
 
-Paper follows the appearance: light pages in light mode, dark pages in dark mode. The brand accent marks at most one thing per page. Colors are named by token; their values live in `design/tokens.css`, where `ws/brand` puts the brand palette.
+Paper follows the appearance: light pages in light mode, dark pages in dark mode. Wrapped reads as Veritas's own annual report, so the brand purple, #23169C (`color-brand`), carries it: the covers, a band along the top of every inside spread, the headings, hero figures and folios, and each chart's highlighted mark. On dark paper, where the purple doesn't reach 3:1, those marks and words use `color-accent`'s dark value instead. No other purple is used. Colors are named by token; their values live in `design/tokens.css`.
 
 ### Page colors
 
@@ -134,12 +132,14 @@ New Wrapped tokens, each defined as an existing token so there is no new hex val
 | Bars, lines | `color-chart-expense` (each appearance's own value) |
 | Soft bars | `color-chart-expense-soft` |
 | Refund bar | Unfilled, hatched in `color-chart-expense`, the same non-color signal as the overspent drain bar |
-| Cover rule | `color-accent` |
-| The one highlighted mark per chart (the biggest month's bar, the net worth line's end point, the longest no-spend run) | `color-accent` |
+| Cover and back cover | `color-brand` fill, `color-text-on-brand` for the lockup, year and rule, `color-text-on-brand-secondary` for the budget's name and period, in both appearances |
+| Band along the top of each inside spread | `color-brand` on light paper, `color-accent` on dark paper, 6 pt, full bleed |
+| Page headings, hero figures, folios, contents page numbers | `color-brand` on light paper, `color-accent` on dark paper |
+| The one highlighted mark per chart (the biggest month's bar, the top ranked bar, the "spent" share of the ledger bar, the net worth line's end point) | The same as headings |
 | No-spend days on the calendar | `color-accent-secondary`, full strength, so each day reaches 3:1 against the page |
 | Focus ring on contents entries | `color-focus-ring` |
 
-`color-accent` is the brand primary, with the derived dark-mode shade in dark mode. `color-accent-secondary` is the brand secondary. Both names follow whatever `ws/brand` lands. Each accent mark must reach 3:1 against its page in both appearances (WCAG 1.4.11); check this once `ws/brand` merges, and fall back to the ink color for any mark that misses. Text is never set in an accent color.
+`color-accent-secondary` is the brand secondary, #007EA7. Brand-purple text reaches 4.5:1 on its page in both appearances (#23169C on light paper, `color-accent` on dark paper), and each brand mark reaches 3:1 (WCAG 1.4.11). The lockup and wordmark are always the traced outlines in design/brand, never "Veritas" set in a font.
 
 The good, bad and warning colors, and the money-state colors (available, low, overspent, income), are not used in Wrapped. Nothing in a year review is in one of those states, and green spending bars would say the wrong thing.
 
@@ -165,7 +165,7 @@ Rules:
 2. **Comparisons only from the report:** prior-year changes, `biggest_vs_typical`, the two shares in `fun_facts`. Nothing against other people or averages (FC-8).
 3. **No judgment words:** not "only", "just", "impressive", "great", "careful", "splurge".
 4. **No growth or decline words** when the prior year is partial (`prior_year.from` set). The ledger shows FC-8's line instead: "No full prior year to compare. Your budget starts November 1, 2025."
-5. **Net is "left over" or "came up short"**, never "saved". Savings is its own figure.
+5. **Net is "left over" or "came up short"**, never "saved". Savings is its own figure. At net 0 the "Left over" row stays and keeps its prior-year note ("vs 2025" under the change) when the prior year is full, and shows no note when it is partial, because the partial line is in the dek once (FC-8, "The zero-net Left over row").
 6. **No-spend copy** never says the user spent nothing. Bills, loan payments, refunds, and transfers, card payments and savings moves between the user's own accounts don't break a no-spend day. A transfer booked as spending (CLS-4 row 8) does (FC-8 as revised in #111; Fred to confirm the words).
 7. **No filler, eyebrows or reassurance.** Not "What a year", "Let's look back", "Here's your", "Your money story", "Keep it up", "Don't worry", "at a glance", "insights", "journey".
 
@@ -176,31 +176,23 @@ Amounts here are made up to show shape. The real text is generated by `WrappedSt
 | Page | Headline | Dek |
 |---|---|---|
 | Cover | 2026 | Household budget. January 1 to November 25. (The budget's name is the copy-rule field from #111.) |
-| The ledger | $84,210 came in. $71,380 went out. | That left $12,830, 21.4% more than in 2025. |
-| The ledger, short year | $52,000 came in. $54,140 went out. | That came up $2,140 short. |
-| The ledger, partial prior year | $84,210 came in. $71,380 went out. | That left $12,830. No full prior year to compare. Your budget starts November 1, 2025. |
+| The ledger | $84,210 came in. $71,380 was spent. | That left $12,830, 21.4% more than in 2025. |
+| The ledger, short year | $52,000 came in. $54,140 was spent. | That came up $2,140 short. |
+| The ledger, partial prior year | $84,210 came in. $71,380 was spent. | That left $12,830. No full prior year to compare. Your budget starts November 1, 2025. |
+| The ledger, zero net | $52,000 came in. $52,000 was spent. | What came in covered what was spent. |
+| The ledger, zero net, partial prior year | $52,000 came in. $52,000 was spent. | What came in covered what was spent. No full prior year to compare. Your budget starts November 1, 2025. |
 | Categories | Groceries took the largest share. | $9,412, 18.3% of categorized spending. |
 | Groups | Groups | Everyday was the biggest group, at $21,060. |
 | Who you paid | You paid Kroger the most. | $6,980 across 112 payments. |
-| Paid down and saved | Paid down and saved | $6,000 to debt and $4,800 to savings. Neither is counted in what went out. |
+| Paid down and saved | Paid down and saved | $6,000 to debt and $4,800 to savings. |
 | The shape of the year | March was the biggest month for spending. | $8,120, 31% more than your typical month. |
 | Quiet days | 142 no-spend days. | 39.0% of the 364 days from January 1 to December 30. The longest run was 9 days, from April 4. |
 | Goals reached | You reached 3 goals. | Emergency fund in March, New laptop in July, Trip to Lisbon in October. |
 | Net worth | Net worth went up. | From $72,000 at the start of 2026 to $111,830 on December 31. (The hero figure is +$39,830.) |
-| Notes | How these figures are counted | See Notes below. |
 
 Prior-year phrasing follows FC-8 exactly: "+21.4% vs 2025" in tables, "21.4% more than in 2025" in prose, "New this year" when last year's figure was 0, and "vs this point in 2025" for a year to date.
 
-### Notes page
-
-Short, factual sentences, reviewed by Fred, drawn from FC-8:
-
-- "Went out" is spending after refunds. Debt paydown and savings are counted separately.
-- Categories and groups rank by spending after refunds. Uncategorized spending isn't ranked.
-- Payees rank by what was paid to them. Transfers aren't payees.
-- A no-spend day is a day with no discretionary spending. Bills, loan payments, refunds, and transfers, card payments and savings moves between your own accounts don't count against it. A transfer recorded as spending does.
-- Net worth at the start is the balance at the end of the day before January 1.
-- Percentages compare the same dates a year earlier.
+Wrapped states its figures and never explains how they are counted: no notes page, no footnotes, no sentence about what a total leaves out. FC-8 holds the definitions.
 
 ## Hide amounts
 
@@ -210,7 +202,7 @@ Hide amounts (R-WRAP-2) keeps every layout identical and swaps each amount for t
 - **No reflow.** Each figure slot reserves the width of the longer of its two forms, so toggling never moves the page.
 - **Motion.** Toggling cross-fades only the figures, over `Motion.fast`. Instant under Reduce Motion.
 - **Copy.** Headlines that contain an amount have a redacted form:
-  - Ledger: "84.8% of what came in went out." / "15.2% was left over."
+  - Ledger: "84.8% of what came in was spent." / "15.2% was left over."
   - Categories: "Groceries took the largest share." / "18.3% of categorized spending."
   - Shape of the year: "March was the biggest month for spending." / "12.4% of the year's spending, 31% more than your typical month."
   - Net worth: the headline is unchanged ("Net worth went up."), the hero figure becomes "+55.3%", and the dek becomes "Since the start of 2026." When opening net worth is 0 or less, there is no `shares.net_worth_change` and no N1 shares, so the hero reads "n/a", as other share slots do, and the line is left out. The headline still says which way net worth went, from the sign of `net_worth_change`.
@@ -272,17 +264,17 @@ At canvas scale, not to exact proportion. `|` in the middle is the spine.
 ```
 +---------------------------------------+---------------------------------------+
 |                                       |                                       |
-|  2026                                 |  Contents                             |
-|  New York 168, tabular                |                                       |
+|  (o) Veritas  lockup outlines, 22 pt  |  Contents                             |
+|  2026  New York 168, on color-brand   |                                       |
 |                                       |  The ledger                       3   |
-|  ____  48 pt rule, color-accent       |  Where it went                    5   |
+|  ____  48 pt rule, on-brand           |  Where it went                    5   |
 |                                       |  Who you paid                     7   |
 |  Household budget                     |  Paid down and saved              8   |
 |  January 1 to November 25             |  The shape of the year            9   |
 |  New York 20, secondary ink           |  Quiet days                      11   |
 |                                       |  Goals reached                   12   |
 |                                       |  Net worth                       13   |
-|                                       |  Notes                           15   |
+|                                       |                                       |
 |                                       |                                       |
 |                                       |  New York 17 entries, page numbers in |
 |                                       |  SF Pro Rounded 13, each a button     |
@@ -298,19 +290,19 @@ At canvas scale, not to exact proportion. `|` in the middle is the spine.
 +---------------------------------------+---------------------------------------+
 |                                       |                                       |
 |  $84,210 came in.                     |                                       |
-|  $71,380 went out.                    |  Came in            $84,210  +6.2%    |
+|  $71,380 was spent.                   |  Came in            $84,210  +6.2%    |
 |  New York 40/48 semibold              |  ---------------------------------    |
-|                                       |  Went out           $71,380  +3.9%    |
+|                                       |  Spent              $71,380  +3.9%    |
 |  That left $12,830, 21.4% more        |  ---------------------------------    |
 |  than in 2025.                        |  Left over          $12,830 +21.4%    |
 |  New York 20/28, secondary ink        |                     vs 2025           |
 |                                       |                                       |
 |                                       |  |##############################|... |
-|                                       |  went out 84.8%            left 15.2% |
+|                                       |  spent 84.8%               left 15.2% |
 |                                       |  one bar: shares.out_vs_in, net       |
 |                                       |                                       |
-|                                       |  Debt paydown and savings aren't in   |
-|                                       |  "went out". See page 8.              |
+|                                       |                                       |
+|                                       |                                       |
 |                                   3   |   4                                   |
 +---------------------------------------+---------------------------------------+
 ```

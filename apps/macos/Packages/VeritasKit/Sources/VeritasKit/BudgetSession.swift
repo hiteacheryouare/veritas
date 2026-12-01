@@ -282,6 +282,10 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func markMigrationOffered() async throws
 	/// "Don't suggest again", or bringing one back. Not an undo step.
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws
+	/// What every account shows beside its name (R-ACC, v27).
+	func accountIdentities() async throws -> [AccountIdentityView]
+	/// The emoji beside every category's name (R-ACC, v27).
+	func categoryEmojis() async throws -> [CategoryEmojiView]
 }
 
 /// The budgets in the app's budgets folder: new ones, Actual imports and reopened ones.
@@ -303,4 +307,8 @@ public extension BudgetSession {
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		throw FfiError.Invalid(message: "This session has no To Budget actions.")
 	}
+
+	/// Test sessions that draw no account pictures needn't answer these.
+	func accountIdentities() async throws -> [AccountIdentityView] { [] }
+	func categoryEmojis() async throws -> [CategoryEmojiView] { [] }
 }

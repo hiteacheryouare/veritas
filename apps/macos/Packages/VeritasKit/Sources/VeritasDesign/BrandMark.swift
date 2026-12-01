@@ -28,6 +28,16 @@ public struct Wordmark: Shape {
 	}
 
 	public static let aspectRatio = BrandArtwork.wordmarkViewBox.width / BrandArtwork.wordmarkViewBox.height
+
+	/// The frame that gives the wordmark this cap height. The box runs past the
+	/// caps to the deepest overshoot, so it is a little taller than the caps.
+	public static func width(capHeight: CGFloat) -> CGFloat {
+		BrandArtwork.wordmarkViewBox.width * capHeight / BrandArtwork.capHeight
+	}
+
+	public static func height(capHeight: CGFloat) -> CGFloat {
+		BrandArtwork.wordmarkViewBox.height * capHeight / BrandArtwork.capHeight
+	}
 }
 
 /// Coin and wordmark side by side, spaced as design/brand/svg/lockup-horizontal.svg.
@@ -76,6 +86,27 @@ struct LockupFrame<Coin: View, Word: View>: View {
 				.frame(width: box.width * unit, height: box.height * unit)
 				// The wordmark's box runs from cap height to its deepest overshoot; centre on the caps.
 				.offset(y: (box.maxY + box.minY + BrandArtwork.capHeight) / 2 * unit)
+		}
+		.accessibilityElement()
+		.accessibilityLabel("Veritas")
+	}
+}
+
+/// design/brand's stacked lockup: the coin twice the cap height, centred
+/// 0.42 cap heights above the wordmark.
+public struct VeritasStackedLockup: View {
+	public var capHeight: CGFloat
+
+	public init(capHeight: CGFloat) {
+		self.capHeight = capHeight
+	}
+
+	public var body: some View {
+		VStack(spacing: capHeight * 0.42) {
+			CoinMark(small: capHeight * 2 < 33)
+				.frame(width: capHeight * 2, height: capHeight * 2)
+			Wordmark()
+				.frame(width: Wordmark.aspectRatio * capHeight, height: capHeight)
 		}
 		.accessibilityElement()
 		.accessibilityLabel("Veritas")

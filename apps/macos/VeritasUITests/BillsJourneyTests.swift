@@ -37,6 +37,22 @@ final class BillsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testAnEmptyTrayReadsAllCaughtUp() {
+		let app = openBills()
+		let paid = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'upcoming.' AND identifier ENDSWITH '.paid'"))
+		XCTAssertTrue(paid.firstMatch.waitForExistence(timeout: 5))
+		for _ in 0..<8 where paid.count > 0 {
+			paid.firstMatch.click()
+			let markPaid = app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.markPaid'")).firstMatch
+			XCTAssertTrue(markPaid.waitForExistence(timeout: 5))
+			markPaid.click()
+			XCTAssertTrue(markPaid.waitForDisappearance())
+		}
+		XCTAssertTrue(app.staticTexts["Nothing due in the next 7 days"].waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "bills-caught-up")
+	}
+
+	@MainActor
 	func testSkip() {
 		let app = openBills()
 		let music = element(app, "upcoming.music")

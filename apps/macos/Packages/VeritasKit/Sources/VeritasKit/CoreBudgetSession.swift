@@ -492,6 +492,16 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.run { try session.appliedMigrations() }
 	}
 
+	func accountIdentities() async throws -> [AccountIdentityView] {
+		let session = session
+		return try await Core.run { try session.accountIdentities() }
+	}
+
+	func categoryEmojis() async throws -> [CategoryEmojiView] {
+		let session = session
+		return try await Core.run { try session.categoryEmojis() }
+	}
+
 	func migrationOfferDue(today: String) async throws -> Bool {
 		let session = session
 		return try await Core.run { try session.migrationOfferDue(today: today) }

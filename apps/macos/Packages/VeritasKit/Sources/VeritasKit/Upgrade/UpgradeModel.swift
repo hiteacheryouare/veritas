@@ -153,8 +153,11 @@ public final class UpgradeModel: Identifiable {
 		tickedSuggestions.contains(where: \.asksToShowGoalsGroup)
 	}
 
+	/// A read-only budget can be reviewed but not changed, as Bills and the dashboard do it.
+	public var isReadOnly: Bool { workspace.readOnly != nil }
+
 	public var canApply: Bool {
-		!ticked.isEmpty && !isApplying && (!needsGoalsGroupConsent || consentShowGoalsGroup)
+		!isReadOnly && !ticked.isEmpty && !isApplying && (!needsGoalsGroupConsent || consentShowGoalsGroup)
 	}
 
 	/// "Don't suggest again", or with "Show dismissed", bringing it back.

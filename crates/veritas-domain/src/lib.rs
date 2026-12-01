@@ -1,9 +1,13 @@
 //! Money in integer minor units, civil dates, typed ids, transaction kinds, the error taxonomy, the row changes a store writes, new-budget setup, Actual's currency list and JavaScript's whitespace class. Depends on nothing internal.
 
+mod bank_logo_data;
+mod bank_logos;
+mod category_emoji;
 mod change;
 mod currency;
 mod date;
 mod error;
+mod identity;
 mod ids;
 mod kinds;
 mod model;
@@ -13,6 +17,9 @@ mod scenario;
 mod store;
 mod text;
 
+pub use bank_logos::{BankLogo, BankLogoKind, bank_logo, bank_logos, search_bank_logos};
+pub use category_emoji::suggest_category_emoji;
+pub use change::{AccountIdentityRow, CategoryEmojiRow};
 pub use change::{
 	AccountMetaRow, CategoryMapping, CategoryMetaRow, Change, Delta, EntityRef, Hold,
 	NextDateReset, Note, PayeeMapping, Record, Retired, Row, ScenarioRow, ScheduleJsonPathsRow,
@@ -22,6 +29,11 @@ pub use change::{GoalRemoval, MigrationAppliedRow, WidgetOverrideRow};
 pub use currency::{CURRENCIES, Currency, currency};
 pub use date::{CivilDate, YearMonth};
 pub use error::{CoreError, ReadOnlyReason};
+pub use identity::{
+	AccountIdentity, AccountIdentityChoice, CategoryEmoji, CategoryEmojiChoice, EmojiSource,
+	MAX_IDENTITY_IMAGE_BYTES, MAX_IDENTITY_IMAGE_SIDE, ShownIdentity, category_emoji_shown,
+	check_identity_image, monogram,
+};
 pub use ids::*;
 pub use kinds::{AccountKind, BudgetType, CategoryKind, GoalStatus, TransactionKind};
 pub use model::*;
