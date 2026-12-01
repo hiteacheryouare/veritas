@@ -144,7 +144,6 @@ struct ToBudgetActionsPopover: View {
 			}
 			.motionTransition(.fade)
 		}
-		.motion(.sheet, value: isHolding)
 	}
 
 	private var rows: some View {

@@ -25,7 +25,6 @@ struct NewBudgetSheet: View {
 				.motionTransition(.fade)
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
-			.motion(.sheet, value: setup.step)
 			if let problem = setup.problem {
 				ProblemNote(text: problem)
 			}

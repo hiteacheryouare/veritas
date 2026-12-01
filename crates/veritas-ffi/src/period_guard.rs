@@ -135,13 +135,30 @@ fn words(question: &str) -> Vec<Word> {
 		let end = rest
 			.find(|c: char| !c.is_alphanumeric())
 			.unwrap_or(rest.len());
-		words.push(Word {
-			text: rest[..end].to_owned(),
-			named: false,
-		});
+		words.extend(
+			split_digits(&rest[..end])
+				.into_iter()
+				.map(|text| Word { text, named: false }),
+		);
 		rest = &rest[end..];
 	}
 	words
+}
+
+/// A run of digits is a token of its own, even with letters beside it:
+/// `3days` gives `3` and `days`.
+fn split_digits(run: &str) -> Vec<String> {
+	let mut parts: Vec<String> = Vec::new();
+	let mut was_digit = None;
+	for c in run.chars() {
+		let is_digit = c.is_ascii_digit();
+		match parts.last_mut() {
+			Some(part) if was_digit == Some(is_digit) => part.push(c),
+			_ => parts.push(c.to_string()),
+		}
+		was_digit = Some(is_digit);
+	}
+	parts
 }
 
 /// Marks each run of words that equals a whole name by its AI-3.6 key.
@@ -149,7 +166,11 @@ fn mark_names(words: &mut [Word], names: &[String]) {
 	let keys: Vec<String> = words.iter().map(|word| name_key(&word.text)).collect();
 	for name in names {
 		let key = name_key(name);
-		let parts: Vec<&str> = key.split(' ').filter(|part| !part.is_empty()).collect();
+		let parts: Vec<String> = key
+			.split(' ')
+			.filter(|part| !part.is_empty())
+			.flat_map(split_digits)
+			.collect();
 		if parts.is_empty() || parts.len() > keys.len() {
 			continue;
 		}
@@ -264,14 +285,28 @@ mod tests {
 	}
 
 	#[test]
-	fn digits_and_letters_run_together_are_one_token() {
-		let tokens: Vec<String> = super::words("What did 3days cost?")
+	fn a_run_of_digits_is_its_own_token() {
+		let tokens: Vec<String> = super::words("What did 3days cost? 10Things")
 			.into_iter()
 			.map(|word| word.text)
 			.collect();
-		assert_eq!(tokens, ["what", "did", "3days", "cost"]);
-		assert!(!refuses("What was my 3days spending last month?", &[]));
+		assert_eq!(tokens, ["what", "did", "3", "days", "cost", "10", "things"]);
+		assert!(refuses("What was my 3days spending last month?", &[]));
 		assert!(refuses("What was my 3 days spending last month?", &[]));
+	}
+
+	#[test]
+	fn a_name_with_a_digit_letter_run_is_still_a_span() {
+		let budget = names(&["Holidays 10Things"]);
+		assert!(!refuses(
+			"How much on Holidays 10Things last year?",
+			&budget
+		));
+		assert!(!refuses(
+			"How much on holidays 10 things last year?",
+			&budget
+		));
+		assert!(refuses("How much on holidays 10Things last year?", &[]));
 	}
 
 	#[test]
