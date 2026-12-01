@@ -124,6 +124,11 @@ public extension Motion {
 	@MainActor static func perform<Result>(_ motion: Motion, _ easing: Easing? = nil, _ body: () throws -> Result) rethrows -> Result {
 		try withAnimation(motion.animation(easing, reduceMotion: systemReducesMotion), body)
 	}
+
+	/// The same, calling `completion` once the change has finished.
+	@MainActor static func perform<Result>(_ motion: Motion, _ body: () throws -> Result, completion: @escaping () -> Void) rethrows -> Result {
+		try withAnimation(motion.animation(reduceMotion: systemReducesMotion), body, completion: completion)
+	}
 }
 
 /// Remembers when a command last ran, so a held key changes without animation

@@ -28,6 +28,16 @@ public struct Wordmark: Shape {
 	}
 
 	public static let aspectRatio = BrandArtwork.wordmarkViewBox.width / BrandArtwork.wordmarkViewBox.height
+
+	/// The frame that gives the wordmark this cap height. The box runs past the
+	/// caps to the deepest overshoot, so it is a little taller than the caps.
+	public static func width(capHeight: CGFloat) -> CGFloat {
+		BrandArtwork.wordmarkViewBox.width * capHeight / BrandArtwork.capHeight
+	}
+
+	public static func height(capHeight: CGFloat) -> CGFloat {
+		BrandArtwork.wordmarkViewBox.height * capHeight / BrandArtwork.capHeight
+	}
 }
 
 /// Coin and wordmark side by side, spaced as design/brand/svg/lockup-horizontal.svg.
@@ -40,16 +50,63 @@ public struct VeritasLockup: View {
 	}
 
 	public var body: some View {
+		LockupFrame(capHeight: capHeight) { diameter in
+			CoinMark(small: diameter < 33)
+		} wordmark: {
+			Wordmark()
+		}
+	}
+
+	/// How wide the lockup draws at `capHeight`.
+	public static func width(capHeight: CGFloat) -> CGFloat {
+		(BrandArtwork.lockupCoinDiameter + BrandArtwork.lockupGap + BrandArtwork.wordmarkViewBox.width) * capHeight / BrandArtwork.capHeight
+	}
+
+	/// How tall the lockup draws at `capHeight`: the coin, which stands taller than the caps.
+	public static func height(capHeight: CGFloat) -> CGFloat {
+		BrandArtwork.lockupCoinDiameter * capHeight / BrandArtwork.capHeight
+	}
+}
+
+/// The lockup's geometry with any coin and wordmark in it, so the launch
+/// animation draws in exactly the place the still lockup does.
+struct LockupFrame<Coin: View, Word: View>: View {
+	let capHeight: CGFloat
+	@ViewBuilder let coin: (CGFloat) -> Coin
+	@ViewBuilder let wordmark: () -> Word
+
+	var body: some View {
 		let unit = capHeight / BrandArtwork.capHeight
 		let box = BrandArtwork.wordmarkViewBox
-		let coin = BrandArtwork.lockupCoinDiameter * unit
+		let diameter = BrandArtwork.lockupCoinDiameter * unit
 		HStack(alignment: .center, spacing: BrandArtwork.lockupGap * unit) {
-			CoinMark(small: coin < 33)
-				.frame(width: coin, height: coin)
-			Wordmark()
+			coin(diameter)
+				.frame(width: diameter, height: diameter)
+			wordmark()
 				.frame(width: box.width * unit, height: box.height * unit)
 				// The wordmark's box runs from cap height to its deepest overshoot; centre on the caps.
 				.offset(y: (box.maxY + box.minY + BrandArtwork.capHeight) / 2 * unit)
+		}
+		.accessibilityElement()
+		.accessibilityLabel("Veritas")
+	}
+}
+
+/// design/brand's stacked lockup: the coin twice the cap height, centred
+/// 0.42 cap heights above the wordmark.
+public struct VeritasStackedLockup: View {
+	public var capHeight: CGFloat
+
+	public init(capHeight: CGFloat) {
+		self.capHeight = capHeight
+	}
+
+	public var body: some View {
+		VStack(spacing: capHeight * 0.42) {
+			CoinMark(small: capHeight * 2 < 33)
+				.frame(width: capHeight * 2, height: capHeight * 2)
+			Wordmark()
+				.frame(width: Wordmark.aspectRatio * capHeight, height: capHeight)
 		}
 		.accessibilityElement()
 		.accessibilityLabel("Veritas")
@@ -62,6 +119,53 @@ enum BrandPath {
 	static let wordmark = Path(svg: BrandArtwork.wordmark)
 
 	static func coin(small: Bool) -> Path { small ? smallCoin : fullCoin }
+
+	/// The wordmark's letters in reading order, V first. A subpath whose middle
+	/// falls inside a letter already found belongs to it: the e's and a's
+	/// counters, the i's dot. Letters can't be split by plain overlap, because
+	/// the V's serif reaches past where the e begins.
+	static let glyphs: [Path] = {
+		let parts = wordmark.subpaths.sorted { $0.boundingRect.minX < $1.boundingRect.minX }
+		var letters: [(span: ClosedRange<CGFloat>, path: Path)] = []
+		for part in parts {
+			let box = part.boundingRect
+			if let index = letters.firstIndex(where: { $0.span.contains(box.midX) }) {
+				let letter = letters[index]
+				var path = letter.path
+				path.addPath(part)
+				letters[index] = (min(letter.span.lowerBound, box.minX)...max(letter.span.upperBound, box.maxX), path)
+			} else {
+				letters.append((box.minX...box.maxX, part))
+			}
+		}
+		return letters.map(\.path)
+	}()
+}
+
+extension Path {
+	/// Each closed outline on its own.
+	var subpaths: [Path] {
+		var parts: [Path] = []
+		var current = Path()
+		forEach { element in
+			switch element {
+			case .move(let point):
+				if !current.isEmpty { parts.append(current) }
+				current = Path()
+				current.move(to: point)
+			case .line(let point):
+				current.addLine(to: point)
+			case .quadCurve(let point, let control):
+				current.addQuadCurve(to: point, control: control)
+			case .curve(let point, let control1, let control2):
+				current.addCurve(to: point, control1: control1, control2: control2)
+			case .closeSubpath:
+				current.closeSubpath()
+			}
+		}
+		if !current.isEmpty { parts.append(current) }
+		return parts
+	}
 }
 
 extension Path {

@@ -198,6 +198,9 @@ jobs:
           fi
           otool -L "$app/Contents/PlugIns/VeritasAI.bundle/Contents/MacOS/VeritasAI" | grep -q FoundationModels.framework
 
+      # Without UI automation the runner relaunches the app for each test and executes none,
+      # which took 35 minutes and once ran the job past its timeout. Cap it.
       - name: UI tests
         continue-on-error: true
+        timeout-minutes: 10
         run: cargo xtask app-test

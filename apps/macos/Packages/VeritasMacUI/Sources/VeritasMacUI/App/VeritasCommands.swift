@@ -26,6 +26,8 @@ struct VeritasCommands: Commands {
 		if back { budgetMonths?.previous() } else { budgetMonths?.next() }
 	}
 
+	private var settingsOpen: Bool { model?.isSettingsShown == true }
+
 	var body: some Commands {
 		CommandGroup(replacing: .appInfo) {
 			Button("About Veritas") { openWindow(id: AboutView.windowID) }
@@ -38,7 +40,7 @@ struct VeritasCommands: Commands {
 		CommandGroup(replacing: .newItem) {
 			Button("Add Transaction…") { model?.perform(.addTransaction) }
 				.keyboardShortcut("n")
-				.disabled(!isOpen)
+				.disabled(!isOpen || settingsOpen)
 			Button("New Window") { openWindow(id: WorkspaceWindow.id) }
 				.keyboardShortcut("n", modifiers: [.command, .option])
 			Divider()
@@ -82,12 +84,12 @@ struct VeritasCommands: Commands {
 			Divider()
 			Button("Find") { model?.isFindShown = true }
 				.keyboardShortcut("f")
-				.disabled(!isOpen)
+				.disabled(!isOpen || settingsOpen)
 		}
 		CommandGroup(before: .toolbar) {
 			Toggle("Dense", isOn: Binding(get: { model?.isDense ?? false }, set: { _ in model?.toggleDense() }))
 				.keyboardShortcut("d")
-				.disabled(model?.canToggleDense != true)
+				.disabled(model?.canToggleDense != true || settingsOpen)
 			Toggle("Show Hidden Envelopes", isOn: Binding(get: { model?.showsHiddenEnvelopes ?? false }, set: { model?.showsHiddenEnvelopes = $0 }))
 				.disabled(model?.canToggleDense != true)
 			Divider()
@@ -96,19 +98,19 @@ struct VeritasCommands: Commands {
 			ForEach(Screen.sections, id: \.self) { screen in
 				Button(screen.title) { model?.go(to: .screen(screen)) }
 					.keyboardShortcut(KeyEquivalent(Character(String(screen.shortcutNumber ?? 0))))
-					.disabled(!isOpen)
+					.disabled(!isOpen || settingsOpen)
 			}
 			Divider()
 			Button("Previous Month") { step(back: true) }
 				.keyboardShortcut(.leftArrow, modifiers: .command)
-				.disabled(budgetMonths?.canGoBack != true)
+				.disabled(budgetMonths?.canGoBack != true || settingsOpen)
 			Button("Next Month") { step(back: false) }
 				.keyboardShortcut(.rightArrow, modifiers: .command)
-				.disabled(budgetMonths?.canGoForward != true)
+				.disabled(budgetMonths?.canGoForward != true || settingsOpen)
 			Divider()
 			Button("Go to Anything…") { model?.isPaletteShown = true }
 				.keyboardShortcut("k")
-				.disabled(!isOpen)
+				.disabled(!isOpen || settingsOpen)
 		}
 		CommandGroup(after: .help) {
 			Button("Show Tour") {

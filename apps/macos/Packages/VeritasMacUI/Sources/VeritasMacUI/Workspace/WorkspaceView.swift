@@ -77,6 +77,19 @@ struct WorkspaceView: View {
 					assistant?.refresh()
 				}
 		}
+		.disabled(model.isSettingsShown)
+		.environment(\.focusRequest, model.focusRequest)
+		.onChange(of: model.isSettingsShown) { _, shown in
+			// The page is enabled again a turn later; ask for focus then.
+			if !shown { Task { @MainActor in model.focusRequest += 1 } }
+		}
+		.accessibilityHidden(model.isSettingsShown)
+		.onChange(of: model.overview?.directory) { model.isSettingsShown = false }
+		.overlay {
+			if model.isSettingsShown {
+				SettingsPopup(model: model)
+			}
+		}
 		.sheet(isPresented: $model.isPaletteShown, onDismiss: activatePaletteChoice) {
 			CommandPaletteView(index: model.paletteIndex, format: model.format) { item in
 				paletteChoice = item
@@ -92,9 +105,7 @@ struct WorkspaceView: View {
 
 	/// The screen for the current destination.
 	@ViewBuilder private var page: some View {
-		if model.destination == .screen(.settings) {
-			SettingsView(model: model)
-		} else if model.destination == .screen(.budget) {
+		if model.destination == .screen(.budget) {
 			BudgetScreen(workspace: model)
 		} else if model.destination == .screen(.bills) {
 			BillsScreen(workspace: model)

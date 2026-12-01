@@ -21,14 +21,17 @@ struct StatementSetPDFTests {
 		#expect(model.setFileName == "Stub Statements 2026-07 to 2026-09.pdf")
 		let pdf = try #require(PDFDocument(data: StatementPDF.data(documents, title: "Stub Statements", format: model.format)))
 		let pages = documents.map { StatementPDF.paginate($0, format: model.format).count }
-		#expect(pdf.pageCount == pages.reduce(0, +))
+		let total = pages.reduce(0, +)
+		#expect(pdf.pageCount == total + 2, "a cover, the statements, a back page")
 		var first = 0
 		for (document, count) in zip(documents, pages) {
-			let page = try #require(pdf.page(at: first)?.string)
+			let page = try #require(pdf.reportPages[first].string)
 			#expect(page.contains(document.title + StatementDocument.footnoteMark) && page.contains("Stub"), "\(document.title) starts its own page")
-			#expect(StatementsScreenshotTests.flattened(page).contains(StatementsScreenshotTests.flattened(StatementDocument.footnote)), "\(document.title) carries the footnote")
-			#expect(page.contains("Page \(first + 1) of \(pdf.pageCount)"))
+			#expect(page.contains("Page \(first + 1) of \(total)"))
+			#expect(pdf.cover.contains(document.basis), "the cover gives \(document.title)'s period")
 			first += count
 		}
+		#expect(pdf.cover.contains("Financial statements") && pdf.cover.contains("Stub"))
+		#expect(StatementsScreenshotTests.flattened(pdf.back).contains(StatementsScreenshotTests.flattened(StatementDocument.footnote)), "the footnote is on the back page")
 	}
 }
