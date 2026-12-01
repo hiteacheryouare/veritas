@@ -125,7 +125,14 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		id: "charles-schwab",
 		name: "Charles Schwab",
 		kind: BankLogoKind::Brokerage,
-		aliases: &["Schwab", "CS", "Charles Schwab Bank", "TD Ameritrade", "TDA", "Ameritrade"],
+		aliases: &[
+			"Schwab",
+			"CS",
+			"Charles Schwab Bank",
+			"TD Ameritrade",
+			"TDA",
+			"Ameritrade",
+		],
 	},
 	BankLogo {
 		id: "chase",
@@ -185,7 +192,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		id: "discover",
 		name: "Discover",
 		kind: BankLogoKind::Card,
-		aliases: &["Discover Card", "Discover Bank", "Discover Financial", "DFS"],
+		aliases: &[
+			"Discover Card",
+			"Discover Bank",
+			"Discover Financial",
+			"DFS",
+		],
 	},
 	BankLogo {
 		id: "east-west-bank",
@@ -299,7 +311,11 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		id: "merrill",
 		name: "Merrill",
 		kind: BankLogoKind::Brokerage,
-		aliases: &["Merrill Lynch", "Merrill Edge", "Merrill Lynch Bank of America"],
+		aliases: &[
+			"Merrill Lynch",
+			"Merrill Edge",
+			"Merrill Lynch Bank of America",
+		],
 	},
 	BankLogo {
 		id: "metlife",

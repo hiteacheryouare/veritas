@@ -28,5 +28,8 @@ fn retired_brands_lead_to_their_successors() {
 fn the_catalog_is_sorted_unique_and_at_least_a_hundred_banks() {
 	let ids: Vec<_> = bank_logos().iter().map(|logo| logo.id).collect();
 	assert!(ids.len() >= 100, "{} banks", ids.len());
-	assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "ids are out of order or repeated");
+	assert!(
+		ids.windows(2).all(|pair| pair[0] < pair[1]),
+		"ids are out of order or repeated"
+	);
 }
