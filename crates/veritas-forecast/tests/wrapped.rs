@@ -180,6 +180,21 @@ fn fc_8_a_prior_year_that_starts_late_is_labeled() {
 }
 
 #[test]
+fn w_37_zero_net_with_a_partial_prior_year_keeps_the_prior_range_label() {
+	let mut book = Book::household();
+	book.spend("Paycheck", "2026-09-01", 100000);
+	book.spend("Groceries", "2026-09-02", -60000);
+	book.spend("Paycheck", "2027-02-01", 500000);
+	book.spend("Groceries", "2027-02-02", -500000);
+	let result = wrap(&book, 2027, "2028-01-10");
+	assert_eq!(result.net, cents(0));
+	assert_eq!(result.prior_year.from, Some(date("2026-09-01")));
+	assert_eq!(result.prior_year.net, Change::BasisPoints(-10000));
+	let redacted = result.redacted();
+	assert_eq!((redacted.out_vs_in, redacted.net), (Some(1000), Some(0)));
+}
+
+#[test]
 fn w_15_out_vs_in_needs_positive_income() {
 	let mut book = Book::household();
 	book.spend("Paycheck", "2027-02-01", 100000);
