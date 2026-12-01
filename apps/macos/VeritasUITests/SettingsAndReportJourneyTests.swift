@@ -41,10 +41,11 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		app.buttons["settings.chooseBackupFolder"].click()
 		app.buttons["settings.backUpNow"].click()
 		let banner = app.descendants(matching: .any)["backupBanner"]
-		XCTAssertTrue(banner.waitForExistence(timeout: 5))
-		attachScreenshot(of: app, named: "backup-failed")
+		XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@", "Can't write to")).firstMatch.waitForExistence(timeout: 5), "the popup says what went wrong")
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+		XCTAssertTrue(banner.waitForExistence(timeout: 5), "the popup hides the page from accessibility, so the banner shows once it closes")
+		attachScreenshot(of: app, named: "backup-failed")
 		app.typeKey("3", modifierFlags: .command)
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 		XCTAssertTrue(banner.exists)
