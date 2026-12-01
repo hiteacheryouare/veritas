@@ -378,6 +378,7 @@ private struct AccountHeader: View {
 				.disabled(isReadOnly)
 				.help("Change picture")
 				.accessibilityElement(children: .ignore)
+				.accessibilityAddTraits(.isButton)
 				.accessibilityLabel("Change picture for \(name)")
 				.accessibilityValue(AccountTile.spokenName(shown, accountName: "") )
 				.accessibilityIdentifier("account.picture.\(AccountTile.identifier(shown))")
