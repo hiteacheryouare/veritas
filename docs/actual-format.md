@@ -721,6 +721,8 @@ Veritas keeps what Actual can't express in its own tables in the same `db.sqlite
 |---|---|
 | `veritas_meta` | `(key, value)` rows. `schema_version`: the Veritas schema the file was adopted at, written once by veritas-store and never set by a command. `entity_name`: the statements' entity name (ST-3), the trimmed text, one line of at most 100 Unicode scalar values; the row is deleted when the name is cleared, and setting it is one undo step. `migration.offered`: `1` once the upgrade sheet has offered itself after an import (MIG-1.1). `migration.dismissed`: a JSON array of the upgrade suggestion keys the user dismissed (MIG-1.6). The two `migration.*` keys are written outside undo (MIG-1.8). These are the only keys: `SettingKey` (veritas-domain) lists the settable ones, and a row with any other key is left alone and never read |
 | `veritas_category_meta` | a category's kind, tax bucket and archive date (CLS-3, TAX-2, R-BUD-5) |
+| `veritas_account_identity` | an account's emoji, bundled bank logo id or uploaded PNG (R-ACC) |
+| `veritas_category_emoji` | a category's own emoji, or a deliberate none (R-ACC) |
 | `veritas_account_meta` | an account's kind and loan terms (ST-2, R-DEBT-1) |
 | `veritas_goal` | goals (DEBT-8) |
 | `veritas_transaction_meta` | reconcile adjustments and "may need Actual" notes (CLS-5, D64) |

@@ -12,6 +12,7 @@ mod classification;
 pub mod forecast;
 mod fsio;
 pub mod goals;
+pub mod identity;
 pub mod kinds;
 pub mod loans;
 mod lock;

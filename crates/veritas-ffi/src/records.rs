@@ -79,6 +79,10 @@ pub enum EntityKind {
 	WidgetOverride,
 	/// v26. An upgraded item's Revert record (MIG-7.1); `id` is its key.
 	MigrationRecord,
+	/// v27. An account's emoji, logo or image; `id` is the account's id.
+	AccountIdentity,
+	/// v27. A category's own emoji; `id` is the category's id.
+	CategoryEmoji,
 }
 
 /// One changed row. `id` is the row's id, absent for a month's hold;
@@ -133,6 +137,8 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::Scenario(id) => row(EntityKind::Scenario, id),
 			CoreEntity::WidgetOverride(id) => row(EntityKind::WidgetOverride, id),
 			CoreEntity::MigrationApplied(key) => row(EntityKind::MigrationRecord, key),
+			CoreEntity::AccountIdentity(id) => row(EntityKind::AccountIdentity, id),
+			CoreEntity::CategoryEmoji(id) => row(EntityKind::CategoryEmoji, id),
 		}
 	}
 }

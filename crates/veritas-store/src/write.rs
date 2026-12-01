@@ -5,12 +5,12 @@ use rusqlite::types::Value;
 use rusqlite::{OptionalExtension, Transaction as SqlTransaction, params_from_iter};
 use veritas_domain::SettingKey;
 use veritas_domain::{
-	Account, AccountGroup, AccountId, AccountKind, AccountMeta, BudgetCell, BudgetType, Cadence,
-	Category, CategoryGroup, CategoryId, CategoryKind, CategoryMeta, CivilDate, CoreError,
-	CustomReportRow, DashboardPage, Goal, GoalStatus, IncomeDelta, LoanPaymentPart,
-	MigrationApplied, Money, Payee, PayeeId, Rule, RuleStage, Scenario, ScenarioChange, Schedule,
-	ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag, Transaction, TransactionId,
-	TransactionMeta, Widget, WidgetOverride, YearMonth,
+	Account, AccountGroup, AccountId, AccountIdentity, AccountKind, AccountMeta, BudgetCell,
+	BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup, CategoryId, CategoryKind,
+	CategoryMeta, CivilDate, CoreError, CustomReportRow, DashboardPage, Goal, GoalStatus,
+	IncomeDelta, LoanPaymentPart, MigrationApplied, Money, Payee, PayeeId, Rule, RuleStage,
+	Scenario, ScenarioChange, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole,
+	Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
 
 use crate::connection::storage;
@@ -261,6 +261,18 @@ fn loan_payment_part_columns(row: &LoanPaymentPart) -> Columns {
 		("part", owned(row.part.stored())),
 		("tombstone", flag(row.tombstone)),
 	]
+}
+
+fn account_identity_columns(row: &AccountIdentity) -> Columns {
+	vec![
+		("emoji", text(row.emoji.as_deref())),
+		("logo", text(row.logo.as_deref())),
+		("image", row.image.clone().map_or(Value::Null, Value::Blob)),
+	]
+}
+
+fn category_emoji_columns(row: &CategoryEmoji) -> Columns {
+	vec![("emoji", text(row.emoji.as_deref()))]
 }
 
 fn schedule_meta_columns(row: &ScheduleMeta) -> Columns {
@@ -1142,6 +1154,38 @@ impl<'conn> Writer<'conn> {
 			before,
 			after,
 			category_meta_columns,
+		)
+	}
+
+	pub fn put_account_identity(
+		&mut self,
+		account: &AccountId,
+		before: Option<&AccountIdentity>,
+		after: Option<&AccountIdentity>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_account_identity",
+			"account_id",
+			account.as_str(),
+			before,
+			after,
+			account_identity_columns,
+		)
+	}
+
+	pub fn put_category_emoji(
+		&mut self,
+		category: &CategoryId,
+		before: Option<&CategoryEmoji>,
+		after: Option<&CategoryEmoji>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_category_emoji",
+			"category_id",
+			category.as_str(),
+			before,
+			after,
+			category_emoji_columns,
 		)
 	}
 
