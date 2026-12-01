@@ -160,6 +160,14 @@ pub struct SessionState {
 	pub read_only: Option<ReadOnlyKind>,
 	pub can_undo: bool,
 	pub can_redo: bool,
+	/// v28. What the Edit menu's Undo names, "Set Budget" for "Undo Set
+	/// Budget". `None` when there is nothing to undo or the step has no name;
+	/// the menu then reads plain "Undo".
+	#[uniffi(default = None)]
+	pub undo_name: Option<String>,
+	/// v28. The same for Redo.
+	#[uniffi(default = None)]
+	pub redo_name: Option<String>,
 	/// True while the full integrity check and the open snapshot still run.
 	/// The budget is usable meanwhile.
 	pub checking: bool,

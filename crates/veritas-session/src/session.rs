@@ -15,7 +15,9 @@ use veritas_reports::Classification;
 
 use crate::background::{OpenCheck, Pending};
 use crate::backup::write_backup;
-use crate::bus::{ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription};
+use crate::bus::{
+	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, PlannedRows, Subscription,
+};
 use crate::cancel::CancelToken;
 use crate::classification::ClassificationCache;
 use crate::fsio::{io_error, reserve_partial, sweep_stale_folders, sync_dir, sync_folder};
@@ -27,6 +29,7 @@ use crate::snapshot::{
 	SNAPSHOTS_DIR, Snapshot, SnapshotReason, list_snapshots, prune_snapshots, restore_snapshot,
 	take_snapshot,
 };
+use crate::undo_name::UndoName;
 
 pub const DB_FILE: &str = "db.sqlite";
 pub const METADATA_FILE: &str = "metadata.json";
@@ -338,6 +341,15 @@ impl<B: Backend> Session<B> {
 		self.bus().is_ok_and(CommandBus::can_redo)
 	}
 
+	/// What the Edit menu's Undo names: the step `undo` would undo.
+	pub fn undo_name(&self) -> Option<UndoName> {
+		self.bus().ok().and_then(CommandBus::undo_name)
+	}
+
+	pub fn redo_name(&self) -> Option<UndoName> {
+		self.bus().ok().and_then(CommandBus::redo_name)
+	}
+
 	/// Why a snapshot failed. A failed snapshot never stops the budget
 	/// opening. An open or hourly snapshot's problem lasts until any later
 	/// snapshot works, since each holds the budget as it is now. The import
@@ -437,7 +449,7 @@ impl<B: Backend> Session<B> {
 		};
 		let sheet = &mut self.sheet;
 		let mut refreshed = false;
-		let performed = bus.perform_rows_then(rows, |data, changed| {
+		let performed = bus.perform_rows_then(command.undo_name(), rows, |data, changed| {
 			if !crate::goals::has_active_goals(data) {
 				return Ok(Vec::new());
 			}
@@ -493,8 +505,10 @@ impl<B: Backend> Session<B> {
 		}
 		let now_ms = self.now().timestamp_millis() as f64;
 		let planned = crate::bills::advance(self.data()?, today, now_ms)?;
-		let rows = planned.rows;
-		let changed = self.perform(&move |_: &BudgetData| Ok(rows.clone()))?;
+		let changed = self.perform(&PlannedRows {
+			name: UndoName::PostDueBills,
+			rows: planned.rows,
+		})?;
 		if let Some(crate::bills::ScheduleRun::Done(day)) = planned.schedule_run {
 			self.write_schedule_run(Some(day));
 		}

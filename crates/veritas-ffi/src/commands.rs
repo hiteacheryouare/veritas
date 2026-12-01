@@ -574,6 +574,10 @@ impl veritas_session::Command for Command {
 		}
 	}
 
+	fn undo_name(&self) -> Option<veritas_session::UndoName> {
+		Some(self.undo_kind())
+	}
+
 	fn reads_sheet(&self) -> bool {
 		matches!(
 			self,

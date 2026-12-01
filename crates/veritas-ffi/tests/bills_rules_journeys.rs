@@ -661,6 +661,23 @@ fn paid_with_an_edited_amount_and_date_writes_what_actual_writes_when_you_post_a
 }
 
 #[test]
+fn the_daily_run_is_one_undo_step_named_post_due_bills() {
+	let scratch = Scratch::new("run-named");
+	let base = household_base(&scratch);
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-02");
+	let posted = session.maintain("2026-11-02".to_owned()).unwrap();
+	assert!(!posted.entities.is_empty(), "rent is due and auto-posts");
+	let state = session.state().unwrap();
+	assert_eq!(state.undo_name.as_deref(), Some("Post Due Bills"));
+	session.undo().unwrap();
+	assert_eq!(
+		session.state().unwrap().redo_name.as_deref(),
+		Some("Post Due Bills")
+	);
+}
+
+#[test]
 fn paying_an_auto_post_bill_by_hand_never_lets_either_app_post_it_again() {
 	// R-BILL-2, R-BILL-3, R-BILL-5: Paid on a due auto-post bill before the
 	// day's run, Paid early on next month's rent, and an income bill paid a
