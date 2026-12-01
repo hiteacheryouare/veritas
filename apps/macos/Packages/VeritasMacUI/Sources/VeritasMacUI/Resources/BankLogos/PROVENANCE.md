@@ -43,6 +43,7 @@ The files were fetched once by hand with curl and bundled. The app never fetches
 | Discover | `discover.svg` | <https://www.discover.com/content/dam/discover/en_us/global/logos/discover-logo.svg> | 2026-11-30 | Trademark; from the institution's own website; nominative use |
 | East West Bank | `east-west-bank.svg` | <https://www.eastwestbank.com/assets/images/EWB_Logo_Horz_black.svg> | 2026-11-30 | Trademark; from the institution's own website; nominative use |
 | Edward Jones | `edward-jones.svg` | <https://commons.wikimedia.org/wiki/File:Edward_Jones_logo.svg> | 2026-11-30 | Public domain (trademarked) on Wikimedia Commons; logo is a trademark of its owner, nominative use |
+| E*TRADE | `etrade.svg` | <https://commons.wikimedia.org/wiki/File:ETrade.svg> | 2026-12-01 | PD-textlogo on Wikimedia Commons; trademark of its owner, nominative use |
 | Fidelity Investments | `fidelity.svg` | <https://commons.wikimedia.org/wiki/File:Logo_Fidelity_2011-09-12.svg> | 2026-11-30 | Public domain (trademarked) on Wikimedia Commons; logo is a trademark of its owner, nominative use |
 | Fifth Third Bank | `fifth-third.svg` | <https://commons.wikimedia.org/wiki/File:Fifth_Third_Bank_logo_%282023%2C_stacked%2C_color_with_blue_wordmark%29.svg> | 2026-11-30 | Public domain (trademarked) on Wikimedia Commons; logo is a trademark of its owner, nominative use |
 | First Horizon | `first-horizon.svg` | <https://fhb-p-001.sitecorecontenthub.cloud/api/public/content/lbpoq5kmtgaz8fawoanwsw-first-horizon-logo-one-line.svg> | 2026-11-30 | Trademark; from the institution's own website; nominative use |
@@ -150,6 +151,7 @@ The files were fetched once by hand with curl and bundled. The app never fetches
 | Discover | `Icons/discover.png` | <https://apps.apple.com/us/app/id338010821> | 2026-11-30 | Trademark; app icon from the institution's App Store listing (app id 338010821); nominative use |
 | East West Bank | `Icons/east-west-bank.png` | <https://apps.apple.com/us/app/id1517733259> | 2026-11-30 | Trademark; app icon from the institution's App Store listing (app id 1517733259); nominative use |
 | Edward Jones | `Icons/edward-jones.png` | <https://apps.apple.com/us/app/id457043098> | 2026-11-30 | Trademark; app icon from the institution's App Store listing (app id 457043098); nominative use |
+| E*TRADE | `Icons/etrade.png` | <https://apps.apple.com/us/app/id313259740> | 2026-12-01 | Trademark; app icon from the institution's App Store listing (app id 313259740); nominative use |
 | Fidelity Investments | `Icons/fidelity.png` | <https://apps.apple.com/us/app/id348177453> | 2026-11-30 | Trademark; app icon from the institution's App Store listing (app id 348177453); nominative use |
 | Fifth Third Bank | `Icons/fifth-third.png` | <https://apps.apple.com/us/app/id468738585> | 2026-11-30 | Trademark; app icon from the institution's App Store listing (app id 468738585); nominative use |
 | First Horizon | `Icons/first-horizon.png` | <https://apps.apple.com/us/app/id382177814> | 2026-11-30 | Trademark; app icon from the institution's App Store listing (app id 382177814); nominative use |
