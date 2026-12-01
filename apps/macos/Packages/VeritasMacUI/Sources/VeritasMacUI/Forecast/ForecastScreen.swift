@@ -55,6 +55,7 @@ struct ForecastScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.toolbar {
 			ToolbarItem(placement: .primaryAction) {

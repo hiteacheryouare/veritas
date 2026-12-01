@@ -22,7 +22,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testChoosingABackupFolderAndBackingUpNow() {
-		let app = openSettings()
+		let app = openSettings(group: "backups")
 		let lastBackup = app.staticTexts["settings.lastBackup"]
 		XCTAssertTrue(lastBackup.waitForExistence(timeout: 5))
 		XCTAssertEqual(lastBackup.value as? String, "Never")
@@ -36,12 +36,15 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testAFailedBackupRaisesTheBannerWithoutBlocking() {
-		let app = openSettings(["-VeritasStubBackupProblem", "YES"])
+		let app = openSettings(["-VeritasStubBackupProblem", "YES"], group: "backups")
 		XCTAssertTrue(app.buttons["settings.chooseBackupFolder"].waitForExistence(timeout: 5))
 		app.buttons["settings.chooseBackupFolder"].click()
 		app.buttons["settings.backUpNow"].click()
 		let banner = app.descendants(matching: .any)["backupBanner"]
-		XCTAssertTrue(banner.waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH %@", "Can't write to")).firstMatch.waitForExistence(timeout: 5), "the popup says what went wrong")
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+		XCTAssertTrue(banner.waitForExistence(timeout: 5), "the popup hides the page from accessibility, so the banner shows once it closes")
 		attachScreenshot(of: app, named: "backup-failed")
 		app.typeKey("3", modifierFlags: .command)
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
@@ -52,7 +55,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testRestoringASnapshotAsksFirst() {
-		let app = openSettings()
+		let app = openSettings(group: "backups")
 		let restore = app.buttons["settings.restore.hourly"]
 		XCTAssertTrue(restore.waitForExistence(timeout: 5))
 		restore.click()
@@ -81,11 +84,11 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testTheActualAndAppearanceSections() {
-		let app = openSettings()
-		segment(app, "Actual").click()
+		let app = openSettings(group: "actual")
 		XCTAssertTrue(app.buttons["Import from Actual…"].waitForExistence(timeout: 5))
 		XCTAssertTrue(app.buttons["Export to Actual…"].isEnabled)
-		segment(app, "Appearance").click()
+		app.buttons["settings.back"].click()
+		app.buttons["settings.group.appearance"].click()
 		let appearance = app.descendants(matching: .any)["settings.appearance"]
 		XCTAssertTrue(appearance.waitForExistence(timeout: 5))
 		appearance.radioButtons["Dark"].click()
@@ -94,18 +97,87 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	private func openSettings(_ extra: [String] = []) -> XCUIApplication {
+	func testTheIndexListsGroupsAndAGroupSlidesInAndBack() {
+		let app = openSettings()
+		for group in ["backups", "actual", "appearance"] {
+			XCTAssertTrue(app.buttons["settings.group.\(group)"].exists, group)
+		}
+		attachScreenshot(of: app, named: "settings-index")
+		app.buttons["settings.group.backups"].click()
+		XCTAssertTrue(app.buttons["settings.chooseBackupFolder"].waitForExistence(timeout: 5))
+		app.buttons["settings.back"].click()
+		XCTAssertTrue(app.buttons["settings.group.backups"].waitForExistence(timeout: 5))
+	}
+
+	@MainActor
+	func testSearchOpensTheGroupAtTheControl() {
+		let app = openSettings()
+		let search = app.textFields["settings.search"]
+		XCTAssertTrue(search.waitForExistence(timeout: 5))
+		search.click()
+		search.typeText("dark mode")
+		let result = app.buttons["settings.result.appearance.mode"]
+		XCTAssertTrue(result.waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "settings-search")
+		result.click()
+		XCTAssertTrue(app.descendants(matching: .any)["settings.appearance"].waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "settings-search-highlight")
+	}
+
+	@MainActor
+	func testThePageBehindThePopupDoesNotTakeInput() {
+		let app = openSettings()
+		app.typeKey("3", modifierFlags: .command)
+		XCTAssertFalse(app.screen("bills").waitForExistence(timeout: 1), "⌘3 does nothing behind the popup")
+		XCTAssertTrue(app.screen("settings").exists)
+		app.typeKey("n", modifierFlags: .command)
+		XCTAssertFalse(app.descendants(matching: .any)["sheet.transaction"].waitForExistence(timeout: 1), "⌘N opens nothing behind it")
+		app.typeKey("k", modifierFlags: .command)
+		XCTAssertFalse(app.descendants(matching: .any)["palette"].waitForExistence(timeout: 1), "⌘K opens nothing behind it")
+		XCTAssertFalse(app.buttons["budget.moveBudget"].isEnabled, "the toolbar is disabled too")
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+		XCTAssertTrue(app.buttons["budget.moveBudget"].isEnabled)
+	}
+
+	@MainActor
+	func testTheKeyboardWorksOnTheBudgetRightAfterClosingTheSettings() {
+		let app = XCUIApplication.veritas(stub: "open")
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		app.descendants(matching: .any)["envelope.groceries"].click()
+		app.typeKey(",", modifierFlags: .command)
+		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+		app.typeKey(.downArrow, modifierFlags: [])
+		app.typeKey(.return, modifierFlags: [])
+		let field = app.textFields["amountField"]
+		XCTAssertTrue(field.waitForExistence(timeout: 5), "↓ and Return reach the Budget without a click")
+		XCTAssertNotEqual(field.value as? String, "412.00", "↓ moved the selection off Groceries")
+	}
+
+	@MainActor
+	func testEscAndAClickOutsideCloseTheSettings() {
+		let app = openSettings()
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+		app.sidebar("settings").click()
+		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.97)).click()
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+	}
+
+	@MainActor
+	private func openSettings(_ extra: [String] = [], group: String? = nil) -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open", extra)
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.screen("budget").click()
 		app.typeKey(",", modifierFlags: .command)
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		if let group {
+			app.buttons["settings.group.\(group)"].click()
+		}
 		return app
-	}
-
-	@MainActor
-	private func segment(_ app: XCUIApplication, _ title: String) -> XCUIElement {
-		app.toolbars.descendants(matching: .radioButton).matching(NSPredicate(format: "title == %@ OR label == %@", title, title)).firstMatch
 	}
 
 	private func waitUntil(_ condition: @escaping () -> Bool) -> Bool {

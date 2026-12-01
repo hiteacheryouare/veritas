@@ -130,6 +130,10 @@ Chosen: morph for dashboard cards and goal cards, short push for rows. A list ro
 
 Going back (⌘[ or the back button) restores the previous scroll position. The dashboard grid keeps its scroll state while the detail is shown instead of being rebuilt.
 
+### Settings popup
+
+The popup is not an AppKit sheet. Its scrim uses `fade`, its card uses `rise`, and the scrim is a material, with no separate blur. Drilling into a group uses `push` and ‹ Settings uses `pop`. A search highlight fades in and out over `fast` and holds for `duration-highlight`; the scroll to it waits for the `push` duration. No new presets.
+
 ### Sheets, popovers, alerts
 
 These are AppKit's. Veritas doesn't animate them itself, and nothing inside a sheet animates while the sheet is presenting. Inside a sheet:

@@ -11,7 +11,8 @@ Keyboard flows, the arithmetic field and motion.
 | ⌘← / ⌘→ | Previous / next month on Budget, Net Profit, Sankey and the register's month filter |
 | ⌘1 … ⌘6 | Budget, Accounts, Bills, Goals, Reports, Insights |
 | ⌘F | Search the current list |
-| Esc | Close the top sheet or popover, or leave edit mode |
+| ⌘, | Settings popup |
+| Esc | Close the top sheet or popover, the Settings popup, or leave edit mode |
 
 ## Budget
 
@@ -50,6 +51,14 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 - Payee first. Picking a known payee fills the envelope and amount from that payee's history, and the amount is selected so it can be typed over or appended to.
 - Tab walks Payee, Amount, Envelope, Account, Date, Notes. Return saves and closes. ⌘Return saves and opens a fresh entry.
 - Typing `#` in Notes opens a list of existing tags, most used first, narrowed as you type. ↑ / ↓ pick one, Return or Tab inserts it. A tag that isn't in the list yet is added to it when the transaction is saved. Actual finds new tags in notes the same way (`tags-discover`, `reference/actual/packages/loot-core/src/server/tags/app.ts:30`).
+
+## Settings popup
+
+- ⌘, or the sidebar's Settings opens a popup over the page you are on. The window behind sits under a blurring material and the card has a material background. Esc or a click outside closes it. The page behind keeps its place.
+- The popup is modal. The page and toolbar behind it are disabled and hidden from VoiceOver, and ⌘1 to ⌘6, ⌘←/⌘→, ⌘N, ⌘K, ⌘F and ⌘D do nothing until it closes. Going anywhere else (a banner's button, an import that opens another budget) closes it. Esc closes only the popup. When it closes, the page takes keyboard focus back, so ↑ / ↓, Return and digits work without a click.
+- The index lists groups (💾 Backups, 🔄 Actual, 🎨 Appearance, 🤖 AI when the assistant is available), each with a name and a one-line description.
+- The search box matches a catalog of keywords per control ("dark mode", "retention", "location"). Every word has to match. A result opens its group, scrolls to the control and highlights it for about a second and a half. A group result opens the group at its top.
+- Clicking a group slides its page in from the right; ‹ Settings slides back. Reduce Motion swaps both for a cross-fade.
 
 ## Tags (Settings)
 

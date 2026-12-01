@@ -65,6 +65,7 @@ struct GoalsScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
 			guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys), let move = Self.move(for: press.key) else { return .ignored }
