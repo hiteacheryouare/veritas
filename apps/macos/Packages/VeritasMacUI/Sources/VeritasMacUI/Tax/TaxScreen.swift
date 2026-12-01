@@ -70,6 +70,7 @@ struct TaxScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.focusedSceneValue(\.budgetMonths, BudgetMonthActions(
 			canGoBack: true,
@@ -79,14 +80,15 @@ struct TaxScreen: View {
 		))
 		.toolbar {
 			ToolbarItemGroup(placement: .navigation) {
-				PeriodStepper(canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "tax")
-				Picker("Year", selection: Binding(get: { model.year }, set: { year in Task { await model.choose(year) } })) {
-					ForEach(model.years, id: \.self) { Text(String($0)).tag($0) }
+				PeriodStepper(canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "tax") {
+					Picker("Year", selection: Binding(get: { model.year }, set: { year in Task { await model.choose(year) } })) {
+						ForEach(model.years, id: \.self) { Text(String($0)).tag($0) }
+					}
+					.pickerStyle(.menu)
+					.labelsHidden()
+					.fixedSize()
+					.accessibilityIdentifier("tax.yearPicker")
 				}
-				.pickerStyle(.menu)
-				.labelsHidden()
-				.fixedSize()
-				.accessibilityIdentifier("tax.yearPicker")
 			}
 			ToolbarItem(placement: .primaryAction) {
 				Menu {

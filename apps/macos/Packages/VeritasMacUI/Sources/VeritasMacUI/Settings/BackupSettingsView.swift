@@ -10,31 +10,30 @@ struct BackupSettingsView: View {
 	@State private var restoring: SnapshotInfo?
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s3) {
-				SectionTitle("Backups")
-				backups
-				HStack {
-					Button("Back up now") { Task { await settings.backUpNow() } }
-						.disabled(settings.backup.folder == nil || settings.isBackingUp)
-						.accessibilityIdentifier("settings.backUpNow")
-					if settings.isBackingUp {
-						ProgressView().controlSize(.small)
-					}
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			backups
+			HStack {
+				Button("Back up now") { Task { await settings.backUpNow() } }
+					.disabled(settings.backup.folder == nil || settings.isBackingUp)
+					.accessibilityIdentifier("settings.backUpNow")
+				if settings.isBackingUp {
+					ProgressView().controlSize(.small)
 				}
-				SectionTitle("Snapshots")
-					.padding(.top, Spacing.s4)
-				if let retention = settings.retention {
-					RetentionRows(retention: retention) { retention in
-						Task { await settings.setRetention(retention) }
-					}
-				}
-				SnapshotRows(snapshots: settings.snapshots) { restoring = $0 }
 			}
-			.padding(Spacing.s5)
-			.frame(maxWidth: 640, alignment: .leading)
-			.frame(maxWidth: .infinity, alignment: .leading)
+			.settingsTarget("backups.now")
+			SectionTitle("Snapshots")
+				.padding(.top, Spacing.s4)
+			if let retention = settings.retention {
+				RetentionRows(retention: retention) { retention in
+					Task { await settings.setRetention(retention) }
+				}
+			}
+			SnapshotRows(snapshots: settings.snapshots) { restoring = $0 }
+				.settingsTarget("snapshots.list")
 		}
+		.padding(Spacing.s5)
+		.frame(maxWidth: 640, alignment: .leading)
+		.frame(maxWidth: .infinity, alignment: .leading)
 		.task { await settings.load() }
 		.alert(
 			restoring.map { "Restore the budget to \(When.text($0.takenAt))?" } ?? "",
@@ -60,6 +59,7 @@ struct BackupSettingsView: View {
 						.accessibilityIdentifier("settings.chooseBackupFolder")
 				}
 			}
+			.settingsTarget("backups.folder")
 			Divider().padding(.leading, Spacing.s4)
 			LabeledRow("Schedule") {
 				Picker("Schedule", selection: Binding(get: { settings.schedule }, set: settings.setSchedule)) {
@@ -71,6 +71,7 @@ struct BackupSettingsView: View {
 				.fixedSize()
 				.accessibilityIdentifier("settings.backupSchedule")
 			}
+			.settingsTarget("backups.schedule")
 			Divider().padding(.leading, Spacing.s4)
 			LabeledRow("Last backup") {
 				Text(settings.backup.lastAt.map(When.text) ?? "Never")
@@ -78,6 +79,7 @@ struct BackupSettingsView: View {
 					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("settings.lastBackup")
 			}
+			.settingsTarget("backups.last")
 			if let problem = settings.backup.lastProblem {
 				ProblemNote(text: problem)
 					.frame(maxWidth: .infinity, alignment: .leading)
@@ -110,17 +112,17 @@ private struct RetentionRows: View {
 
 	var body: some View {
 		GroupedRows {
-			row("Hourly snapshots", \.hourly, range: 0...240)
+			row("Hourly snapshots", \.hourly, id: "snapshots.hourly", range: 0...240)
 			Divider().padding(.leading, Spacing.s4)
-			row("Daily snapshots", \.daily, range: 0...365)
+			row("Daily snapshots", \.daily, id: "snapshots.daily", range: 0...365)
 			Divider().padding(.leading, Spacing.s4)
-			row("Monthly snapshots", \.monthly, range: 0...120)
+			row("Monthly snapshots", \.monthly, id: "snapshots.monthly", range: 0...120)
 			Divider().padding(.leading, Spacing.s4)
-			row("Days to keep snapshots taken before changes", \.operationDays, range: 1...365)
+			row("Days to keep snapshots taken before changes", \.operationDays, id: "snapshots.operationDays", range: 1...365)
 		}
 	}
 
-	private func row(_ title: String, _ field: WritableKeyPath<Retention, UInt32>, range: ClosedRange<UInt32>) -> some View {
+	private func row(_ title: String, _ field: WritableKeyPath<Retention, UInt32>, id: String, range: ClosedRange<UInt32>) -> some View {
 		LabeledRow(title) {
 			Stepper(value: Binding(get: { retention[keyPath: field] }, set: { value in
 				var updated = retention
@@ -132,6 +134,7 @@ private struct RetentionRows: View {
 					.frame(minWidth: 32, alignment: .trailing)
 			}
 		}
+		.settingsTarget(id)
 	}
 }
 

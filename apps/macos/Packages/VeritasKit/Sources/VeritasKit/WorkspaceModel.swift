@@ -49,6 +49,10 @@ public final class WorkspaceModel {
 	/// (MIG-4.7, MIG-5.6).
 	public var reverting: UpgradeModel?
 	public var isPaletteShown = false
+	/// Settings is a popup over whatever page is open, so it has no destination of its own.
+	public var isSettingsShown = false
+	/// Counts up when the page behind a closed popup should take keyboard focus back.
+	public var focusRequest = 0
 	public var isFindShown = false
 	public var isAssistantShown = false
 	public var isDense = false
@@ -568,12 +572,19 @@ public final class WorkspaceModel {
 	public private(set) var arrival = Arrival.peer
 
 	public func go(to destination: Destination, arrival: Arrival = .peer) {
+		if destination == .screen(.settings) {
+			isFindShown = false
+			isSettingsShown = true
+			return
+		}
+		isSettingsShown = false
 		self.arrival = arrival
 		self.destination = destination == .screen(.insights) ? .screen(.forecast) : destination
 		isFindShown = false
 	}
 
 	public func perform(_ command: PaletteCommand) {
+		guard !isSettingsShown else { return }
 		sheet = command.sheet
 	}
 

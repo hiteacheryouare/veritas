@@ -14,6 +14,9 @@ final class WrappedJourneyTests: XCTestCase {
 		XCTAssertFalse(app.buttons["wrapped.previous"].isEnabled, "the cover")
 		app.buttons["wrapped.next"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.spread.ledger"].waitForExistence(timeout: 5))
+		let spreadLabel = app.staticTexts["wrapped.spreadLabel"]
+		XCTAssertTrue(spreadLabel.waitForExistence(timeout: 5))
+		XCTAssertEqual((spreadLabel.value as? String) ?? spreadLabel.label, "The ledger", "the arrows name the spread")
 		attachScreenshot(of: app, named: "wrapped-ledger")
 		app.typeKey(.rightArrow, modifierFlags: [])
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.spread.categories+groups"].waitForExistence(timeout: 5))

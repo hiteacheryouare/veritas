@@ -205,7 +205,8 @@ pub fn resolve_period(text: String, today: String) -> Result<PeriodResolution, F
 }
 
 /// v23 (AI-6.14): the one day the balance sheet reads. A single date after
-/// today is refused; a period ending after today is read as of today.
+/// today is refused, and so is a period that has not started; a started
+/// period ending after today is read as of today.
 #[uniffi::export]
 pub fn resolve_balance_sheet_date(
 	text: String,
@@ -213,13 +214,9 @@ pub fn resolve_balance_sheet_date(
 ) -> Result<PeriodResolution, FfiError> {
 	guard(|| {
 		let today = checked_today(&today)?;
-		let day = span(&text, today)?.and_then(|span| {
-			if span.first == span.last {
-				(span.last <= today).then_some(span.last)
-			} else {
-				Some(span.last.min(today))
-			}
-		});
+		let day = span(&text, today)?
+			.filter(|span| span.first <= today)
+			.map(|span| span.last.min(today));
 		match day {
 			Some(day) => range(Span::day(day), today),
 			None => Ok(refused(BALANCE_DATE_HINT)),
@@ -1274,7 +1271,10 @@ mod tests {
 		assert_eq!(day("2026-10-31"), on("2026-10-31", "October 31, 2026"));
 		assert_eq!(day("this month"), on("2026-11-22", "November 22, 2026"));
 		assert_eq!(day("last month"), on("2026-10-31", "October 31, 2026"));
+		assert_eq!(day("2026"), on("2026-11-22", "November 22, 2026"));
 		assert_eq!(day("2026-12-31"), None);
+		assert_eq!(day("December 2026"), None);
+		assert_eq!(day("2027"), None);
 		assert_eq!(day("next fortnight"), None);
 	}
 

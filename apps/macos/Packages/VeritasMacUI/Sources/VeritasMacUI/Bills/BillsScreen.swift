@@ -42,6 +42,7 @@ struct BillsScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.onKeyPress(keys: [.upArrow, .downArrow]) { press in
 			guard paying == nil, !showsTimeline, press.modifiers.isDisjoint(with: BudgetKeys.chordKeys) else { return .ignored }
 			moveSelection(by: press.key == .upArrow ? -1 : 1)

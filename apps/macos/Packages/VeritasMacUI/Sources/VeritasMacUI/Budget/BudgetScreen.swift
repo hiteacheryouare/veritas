@@ -87,6 +87,7 @@ struct BudgetScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.focusedSceneValue(\.budgetMonths, screen.editing == nil ? BudgetMonthActions(
 			canGoBack: screen.canGoBack,
@@ -115,10 +116,23 @@ struct BudgetScreen: View {
 			screen.editing?.type(press.characters)
 			return .handled
 		}
-		.navigationTitle(screen.sheet.map { Self.title($0.month) } ?? "Budget")
+		.navigationTitle("Budget")
 		.toolbar {
 			ToolbarItem(placement: .navigation) {
 				MonthStepper(screen: screen, isEditing: screen.editing != nil)
+			}
+			ToolbarItem(placement: .primaryAction) {
+				Button {
+					workspace.perform(.addTransaction)
+				} label: {
+					Label("Add transaction", systemImage: "plus")
+				}
+				.labelStyle(.titleAndIcon)
+				.buttonStyle(.borderedProminent)
+				.tint(.accent)
+				.disabled(screen.isReadOnly)
+				.help("Add transaction (⌘N)")
+				.accessibilityIdentifier("budget.addTransaction")
 			}
 			ToolbarItem(placement: .primaryAction) {
 				if !screen.isTracking {
@@ -159,6 +173,12 @@ struct BudgetScreen: View {
 		groups.reduce(0) { $0 + $1.envelopes.count } > Motion.animatedRowLimit
 	}
 
+	/// The longest a month's title gets, so the month stepper's arrows stay put.
+	static let widestMonth: String = {
+		let longest = Calendar.current.monthSymbols.max { $0.count < $1.count } ?? "September"
+		return "\(longest) 2026"
+	}()
+
 	static func title(_ month: Month) -> String {
 		guard let date = month.date() else { return "Budget" }
 		return date.formatted(.dateTime.month(.wide).year())
@@ -170,22 +190,14 @@ private struct MonthStepper: View {
 	let isEditing: Bool
 
 	var body: some View {
-		ControlGroup {
-			Button {
-				Task { await screen.previousMonth() }
-			} label: {
-				Label("Previous month", systemImage: "chevron.left")
-			}
-			.disabled(!screen.canGoBack || isEditing)
-			.accessibilityIdentifier("budget.previousMonth")
-			Button {
-				Task { await screen.nextMonth() }
-			} label: {
-				Label("Next month", systemImage: "chevron.right")
-			}
-			.disabled(!screen.canGoForward || isEditing)
-			.accessibilityIdentifier("budget.nextMonth")
-		}
+		ArrowStepper(
+			screen.sheet.map { BudgetScreen.title($0.month) } ?? "Budget",
+			previousTitle: "Previous month", nextTitle: "Next month",
+			previousID: "budget.previousMonth", nextID: "budget.nextMonth",
+			canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel", widest: BudgetScreen.widestMonth,
+			previous: { Task { await screen.previousMonth() } },
+			next: { Task { await screen.nextMonth() } }
+		)
 		.help("Previous or next month (⌘← ⌘→)")
 	}
 }
