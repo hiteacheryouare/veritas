@@ -73,7 +73,7 @@ undo_names! {
 	CloseAccount => "Close Account",
 	ReopenAccount => "Reopen Account",
 	EditLoanDetails => "Edit Loan Details",
-	RecordLoanPayment => "Record Loan Payment",
+	MoveMoney => "Move Money",
 
 	AddTransaction => "Add Transaction",
 	EditTransaction => "Edit Transaction",

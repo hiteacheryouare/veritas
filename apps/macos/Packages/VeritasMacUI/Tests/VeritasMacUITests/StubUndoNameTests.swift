@@ -28,4 +28,18 @@ struct StubUndoNameTests {
 		#expect(workspace.redoMenuTitle == "Redo Set Budget")
 		#expect(!workspace.canUndo && workspace.canRedo)
 	}
+
+	@Test func aTransferIsMoveMoneyAndAPurchaseIsAddTransaction() async {
+		let workspace = await workspace()
+		func draft(payee: String?, name: String?) -> TransactionDraft {
+			TransactionDraft(id: nil, accountId: "checking", date: "2026-11-14", amount: -2_500, payeeId: payee, payeeName: name, categoryId: nil, notes: nil, cleared: false, splits: [])
+		}
+		#expect(await workspace.perform(.addTransaction(transaction: draft(payee: "to-visa", name: nil))))
+		#expect(workspace.undoMenuTitle == "Undo Move Money")
+		#expect(await workspace.perform(.addTransaction(transaction: draft(payee: nil, name: "Corner Shop"))))
+		#expect(workspace.undoMenuTitle == "Undo Add Transaction")
+		await workspace.undo()
+		await workspace.undo()
+		#expect(workspace.redoMenuTitle == "Redo Move Money")
+	}
 }

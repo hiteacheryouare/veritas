@@ -433,6 +433,7 @@ impl<B: Backend> Session<B> {
 			self.snapshot(reason)?;
 		}
 		let clears_schedule_run = command.clears_schedule_run(self.data()?);
+		let name = command.undo_name(self.data()?);
 		let rows = if command.reads_sheet() {
 			let today = self.today;
 			let State::Open(bus) = &self.state else {
@@ -449,7 +450,7 @@ impl<B: Backend> Session<B> {
 		};
 		let sheet = &mut self.sheet;
 		let mut refreshed = false;
-		let performed = bus.perform_rows_then(command.undo_name(), rows, |data, changed| {
+		let performed = bus.perform_rows_then(name, rows, |data, changed| {
 			if !crate::goals::has_active_goals(data) {
 				return Ok(Vec::new());
 			}

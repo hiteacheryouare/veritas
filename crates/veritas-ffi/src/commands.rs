@@ -574,8 +574,12 @@ impl veritas_session::Command for Command {
 		}
 	}
 
-	fn undo_name(&self) -> Option<veritas_session::UndoName> {
-		Some(self.undo_kind())
+	fn undo_name(&self, data: &BudgetData) -> Option<veritas_session::UndoName> {
+		Some(self.undo_kind(|payee_id| {
+			data.payees
+				.get(&PayeeId::new(payee_id))
+				.is_some_and(|payee| payee.transfer_account.is_some())
+		}))
 	}
 
 	fn reads_sheet(&self) -> bool {

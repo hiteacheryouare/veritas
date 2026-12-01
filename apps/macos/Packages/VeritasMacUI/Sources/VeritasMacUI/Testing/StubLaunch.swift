@@ -300,10 +300,15 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		upgradeStore.setDismissed(key, dismissed)
 	}
 
-	/// Names each step as the core does, through the core's own `undoName(command:)`.
 	func perform(_ command: Command) async throws {
 		try await apply(command)
-		let name = try undoName(command: command)
+		try record(command)
+	}
+
+	/// Names each step as the core does, through the core's own `undoName`.
+	private func record(_ command: Command) throws {
+		let transferPayees = accountStore.payeeList().filter { $0.transferAccountId != nil }.map(\.id)
+		let name = try undoName(command: command, transferPayeeIds: transferPayees)
 		lock.withLock {
 			undoSteps.append(name)
 			redoSteps.removeAll()
@@ -406,6 +411,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {
 		try writable()
 		try accountStore.recordLoanPayment(payment)
+		try record(.recordLoanPayment(payment: payment))
 	}
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 {
 		let digits = text.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)

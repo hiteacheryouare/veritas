@@ -43,9 +43,10 @@ pub trait Command {
 		false
 	}
 
-	/// What the Edit menu calls this command's undo step. A command with no
-	/// name is still undone; the menu then reads plain "Undo".
-	fn undo_name(&self) -> Option<UndoName> {
+	/// What the Edit menu calls this command's undo step, read against the
+	/// budget before the command runs. A command with no name is still
+	/// undone; the menu then reads plain "Undo".
+	fn undo_name(&self, _data: &BudgetData) -> Option<UndoName> {
 		None
 	}
 }
@@ -70,7 +71,7 @@ impl Command for PlannedRows {
 		Ok(self.rows.clone())
 	}
 
-	fn undo_name(&self) -> Option<UndoName> {
+	fn undo_name(&self, _: &BudgetData) -> Option<UndoName> {
 		Some(self.name)
 	}
 }
@@ -259,8 +260,9 @@ impl<S: Store> CommandBus<S> {
 
 	pub fn perform<C: Command + ?Sized>(&mut self, command: &C) -> Result<ChangeSet, CoreError> {
 		self.ensure_writable()?;
+		let name = command.undo_name(&self.data);
 		let rows = command.plan(&self.data)?;
-		self.perform_rows(command.undo_name(), rows)
+		self.perform_rows(name, rows)
 	}
 
 	/// Writes rows a command already planned, as one transaction and one undo

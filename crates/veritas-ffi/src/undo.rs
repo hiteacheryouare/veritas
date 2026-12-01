@@ -1,18 +1,29 @@
 use veritas_session::UndoName;
 
+use crate::accounts::TransactionDraft;
 use crate::{Command, FfiError, guard};
 
 /// v28. What the Edit menu calls `command`'s undo step, "Set Budget" for
 /// "Undo Set Budget". `SessionState.undoName` names the step on the stack;
 /// this names one before it runs, for a shell without the core's stack.
-#[uniffi::export]
-pub fn undo_name(command: Command) -> Result<String, FfiError> {
-	guard(|| Ok(command.undo_kind().title().to_owned()))
+/// `transfer_payee_ids` are the budget's transfer payees, so a transfer
+/// reads "Move Money" as it does on the stack.
+#[uniffi::export(default(transfer_payee_ids = []))]
+pub fn undo_name(command: Command, transfer_payee_ids: Vec<String>) -> Result<String, FfiError> {
+	guard(|| {
+		let name = command.undo_kind(|payee_id| transfer_payee_ids.iter().any(|id| id == payee_id));
+		Ok(name.title().to_owned())
+	})
 }
 
 impl Command {
+	/// Anything the Move money sheet saves in one step is "Move Money": a
+	/// transaction whose payee is a transfer payee, with or without "What is
+	/// this?", and a loan payment.
 	#[deny(clippy::wildcard_enum_match_arm)]
-	pub(crate) fn undo_kind(&self) -> UndoName {
+	pub(crate) fn undo_kind(&self, is_transfer_payee: impl Fn(&str) -> bool) -> UndoName {
+		let moves_money =
+			|draft: &TransactionDraft| draft.payee_id.as_deref().is_some_and(&is_transfer_payee);
 		match self {
 			Command::SetBudget { .. } => UndoName::SetBudget,
 			Command::MoveBudget { .. } => UndoName::MoveBudget,
@@ -69,8 +80,15 @@ impl Command {
 			Command::CloseAccount { .. } => UndoName::CloseAccount,
 			Command::ReopenAccount { .. } => UndoName::ReopenAccount,
 			Command::SetLoanTerms { .. } => UndoName::EditLoanDetails,
-			Command::RecordLoanPayment { .. } => UndoName::RecordLoanPayment,
+			Command::RecordLoanPayment { .. } => UndoName::MoveMoney,
 
+			Command::AddTransaction { transaction }
+			| Command::EditTransaction { transaction, .. }
+			| Command::SaveTransactionWithEnvelope { transaction, .. }
+				if moves_money(transaction) =>
+			{
+				UndoName::MoveMoney
+			}
 			Command::AddTransaction { .. } => UndoName::AddTransaction,
 			Command::EditTransaction { .. } => UndoName::EditTransaction,
 			Command::SaveTransactionWithEnvelope {
@@ -140,7 +158,7 @@ impl Command {
 mod tests {
 	use super::undo_name;
 	use crate::test_support::imported;
-	use crate::{Command, SessionState};
+	use crate::{Command, SessionState, TransactionDraft};
 
 	fn names(state: &SessionState) -> (Option<&str>, Option<&str>) {
 		(state.undo_name.as_deref(), state.redo_name.as_deref())
@@ -201,6 +219,168 @@ mod tests {
 		);
 	}
 
+	/// A live account, the transfer payee of another live on-budget account,
+	/// and that other account's id.
+	fn transfer_ids(core: &crate::session::Core<veritas_store::Store>) -> (String, String, String) {
+		core.call(|session| {
+			let data = session.data()?;
+			let open: Vec<_> = data
+				.accounts
+				.values()
+				.filter(|account| !account.tombstone && !account.closed && !account.off_budget)
+				.collect();
+			let (from, to) = (open[0], open[1]);
+			let payee = data
+				.payees
+				.values()
+				.find(|payee| !payee.tombstone && payee.transfer_account.as_ref() == Some(&to.id));
+			Ok((
+				from.id.to_string(),
+				payee.map(|payee| payee.id.to_string()).unwrap_or_default(),
+				to.id.to_string(),
+			))
+		})
+		.unwrap()
+	}
+
+	fn draft(account: &str, payee: Option<&str>, payee_name: Option<&str>) -> TransactionDraft {
+		TransactionDraft {
+			id: None,
+			account_id: account.to_owned(),
+			date: "2026-11-14".to_owned(),
+			amount: -2_500,
+			payee_id: payee.map(ToOwned::to_owned),
+			payee_name: payee_name.map(ToOwned::to_owned),
+			category_id: None,
+			notes: None,
+			cleared: false,
+			splits: Vec::new(),
+		}
+	}
+
+	#[test]
+	fn moving_money_between_accounts_is_named_move_money() {
+		let (_scratch, core) = imported("small");
+		let (from, transfer_payee, _) = transfer_ids(&core);
+		assert!(
+			!transfer_payee.is_empty(),
+			"small has a transfer payee for each account"
+		);
+
+		core.perform(Command::AddTransaction {
+			transaction: draft(&from, Some(&transfer_payee), None),
+		})
+		.unwrap();
+		assert_eq!(names(&core.state().unwrap()), (Some("Move Money"), None));
+		core.undo().unwrap();
+		assert_eq!(names(&core.state().unwrap()), (None, Some("Move Money")));
+		core.redo().unwrap();
+		assert_eq!(names(&core.state().unwrap()), (Some("Move Money"), None));
+
+		let moved = core
+			.call(|session| {
+				Ok(session
+					.data()?
+					.transactions
+					.values()
+					.find(|row| {
+						!row.tombstone
+							&& row.account.as_str() == from
+							&& row
+								.payee
+								.as_ref()
+								.is_some_and(|payee| payee.as_str() == transfer_payee)
+					})
+					.map(|row| row.id.to_string()))
+			})
+			.unwrap()
+			.unwrap();
+		let mut edited = draft(&from, Some(&transfer_payee), None);
+		edited.amount = -3_000;
+		core.perform(Command::EditTransaction {
+			transaction_id: moved,
+			transaction: edited,
+		})
+		.unwrap();
+		assert_eq!(names(&core.state().unwrap()), (Some("Move Money"), None));
+
+		core.perform(Command::AddTransaction {
+			transaction: draft(&from, None, Some("Corner Shop")),
+		})
+		.unwrap();
+		assert_eq!(
+			names(&core.state().unwrap()),
+			(Some("Add Transaction"), None),
+			"a plain purchase is still Add Transaction"
+		);
+	}
+
+	#[test]
+	fn the_free_function_names_a_transfer_from_the_payees_it_is_given() {
+		let add = |payee: &str| Command::AddTransaction {
+			transaction: draft("checking", Some(payee), None),
+		};
+		let transfers = vec!["to-savings".to_owned()];
+		assert_eq!(
+			undo_name(add("to-savings"), transfers.clone()).unwrap(),
+			"Move Money"
+		);
+		assert_eq!(
+			undo_name(add("grocer"), transfers.clone()).unwrap(),
+			"Add Transaction"
+		);
+		assert_eq!(
+			undo_name(add("to-savings"), Vec::new()).unwrap(),
+			"Add Transaction"
+		);
+		let filed =
+			|transaction_id: Option<&str>, payee: &str| Command::SaveTransactionWithEnvelope {
+				envelope: crate::EnvelopeChange::SetKind {
+					category_id: "c".to_owned(),
+					kind: crate::money::CategoryKind::Savings,
+				},
+				transaction_id: transaction_id.map(ToOwned::to_owned),
+				transaction: draft("checking", Some(payee), None),
+			};
+		assert_eq!(
+			undo_name(filed(Some("t"), "to-savings"), transfers.clone()).unwrap(),
+			"Move Money"
+		);
+		assert_eq!(
+			undo_name(filed(Some("t"), "grocer"), transfers.clone()).unwrap(),
+			"Edit Transaction"
+		);
+		assert_eq!(
+			undo_name(filed(None, "grocer"), transfers).unwrap(),
+			"Add Transaction"
+		);
+	}
+
+	#[test]
+	fn a_loan_payment_from_the_move_money_sheet_is_move_money() {
+		let payment = crate::LoanPaymentDraft {
+			id: None,
+			from_account_id: "checking".to_owned(),
+			loan_account_id: "car-loan".to_owned(),
+			date: "2026-11-14".to_owned(),
+			total: 40_000,
+			interest: 8_000,
+			escrow: 0,
+			fees: 0,
+			principal_category_id: "debt".to_owned(),
+			interest_category_id: Some("interest".to_owned()),
+			escrow_category_id: None,
+			fees_category_id: None,
+			notes: None,
+			cleared: false,
+			fund_principal: false,
+		};
+		assert_eq!(
+			undo_name(Command::RecordLoanPayment { payment }, Vec::new()).unwrap(),
+			"Move Money"
+		);
+	}
+
 	#[test]
 	fn a_refused_command_names_nothing() {
 		let (_scratch, core) = imported("small");
@@ -216,7 +396,7 @@ mod tests {
 
 	#[test]
 	fn a_toggle_is_named_for_the_way_it_went() {
-		let name = |command| undo_name(command).unwrap();
+		let name = |command| undo_name(command, Vec::new()).unwrap();
 		let hidden = |hidden| Command::SetCategoryHidden {
 			category_id: "c".to_owned(),
 			hidden,
@@ -285,7 +465,7 @@ mod tests {
 			(Command::FundGoalsMonthly { month }, "Fund Goals"),
 		];
 		for (command, title) in cases {
-			assert_eq!(undo_name(command).unwrap(), title);
+			assert_eq!(undo_name(command, Vec::new()).unwrap(), title);
 		}
 	}
 }
