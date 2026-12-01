@@ -191,9 +191,12 @@ public final class WorkspaceModel {
 	/// MIG-1.1: shows the offer an import left pending, once per file. The
 	/// offer is recorded outside undo (MIG-1.8) as it shows, so it never
 	/// opens by itself again, even after an export and a new import.
+	/// A budget can turn read-only while the offer waits for the tour, such as
+	/// after a failed background check; the core never offers one, so it drops.
 	public func presentPendingUpgrade() async {
 		guard upgradeOfferPending, phase == .open else { return }
 		upgradeOfferPending = false
+		guard readOnly == nil else { return }
 		await change { try await $0.markMigrationOffered() }
 		upgrade = UpgradeModel(workspace: self, offering: true)
 	}
