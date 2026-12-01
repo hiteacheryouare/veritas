@@ -92,6 +92,27 @@ struct LockupFrame<Coin: View, Word: View>: View {
 	}
 }
 
+/// design/brand's stacked lockup: the coin twice the cap height, centred
+/// 0.42 cap heights above the wordmark.
+public struct VeritasStackedLockup: View {
+	public var capHeight: CGFloat
+
+	public init(capHeight: CGFloat) {
+		self.capHeight = capHeight
+	}
+
+	public var body: some View {
+		VStack(spacing: capHeight * 0.42) {
+			CoinMark(small: capHeight * 2 < 33)
+				.frame(width: capHeight * 2, height: capHeight * 2)
+			Wordmark()
+				.frame(width: Wordmark.aspectRatio * capHeight, height: capHeight)
+		}
+		.accessibilityElement()
+		.accessibilityLabel("Veritas")
+	}
+}
+
 enum BrandPath {
 	static let fullCoin = Path(svg: BrandArtwork.coin)
 	static let smallCoin = Path(svg: BrandArtwork.smallCoin)

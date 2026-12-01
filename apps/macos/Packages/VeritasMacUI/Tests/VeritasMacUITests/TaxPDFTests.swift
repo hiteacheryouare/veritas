@@ -8,7 +8,7 @@ import VeritasKit
 @testable import VeritasMacUI
 
 /// The Tax summary PDF (R-REP-8): the header, TAX-4's note, the conflict,
-/// ST-10.3's brackets, TAX-8's limits and TAX-5's footer on every page.
+/// ST-10.3's brackets, TAX-8's limits, and TAX-5's footer on the back page.
 @MainActor
 struct TaxPDFTests {
 	private func document() async throws -> TaxDocument {
@@ -35,11 +35,13 @@ struct TaxPDFTests {
 				#expect(text.contains(row.amount), "\(bucket.name): \(row.id)")
 			}
 		}
-		for index in 0..<pdf.pageCount {
-			let page = try #require(pdf.page(at: index)?.string)
-			#expect(page.contains(TaxDocument.footer), "page \(index + 1)")
-			#expect(page.contains("Stub") && page.contains("Tax summary"), "page \(index + 1) has the header")
+		for (index, page) in pdf.reportPages.enumerated() {
+			let text = try #require(page.string)
+			#expect(!text.contains(TaxDocument.footer), "page \(index + 1) leaves the footer to the back page")
+			#expect(text.contains("Stub") && text.contains("Tax summary"), "page \(index + 1) has the header")
 		}
+		#expect(pdf.cover.contains("Tax summary") && pdf.cover.contains("Tax year 2026, in USD") && pdf.cover.contains("Stub"))
+		#expect(pdf.back.contains(TaxDocument.footer) && pdf.back.contains("Prepared with Veritas"))
 		for banned in ["deductible", "taxable", "owed"] {
 			#expect(!text.localizedCaseInsensitiveContains(banned))
 		}
@@ -78,14 +80,15 @@ struct TaxPDFTests {
 		let summary = TaxSummary(year: 2026, buckets: [TaxBucketTotal(bucket: .charitable, inflow: false, total: 12_000, count: 120, negative: false)], detail: rows, conflicts: 0, summaryCsv: "", detailCsv: "")
 		let document = TaxDocument(summary: summary, entity: "Home", currencyCode: "USD", format: MoneyFormat())
 		let pdf = try #require(PDFDocument(data: TaxPDF.data(document)))
-		#expect(pdf.pageCount > 1)
+		let pages = pdf.reportPages
+		#expect(pages.count > 1)
 		let text = try #require(pdf.string)
 		for index in 1...120 {
 			#expect(text.contains("Payee \(index)"), "every row, once")
 		}
-		for index in 0..<pdf.pageCount {
-			let page = try #require(pdf.page(at: index)?.string)
-			#expect(page.contains("Page \(index + 1) of \(pdf.pageCount)"))
+		for (index, page) in pages.enumerated() {
+			let page = try #require(page.string)
+			#expect(page.contains("Page \(index + 1) of \(pages.count)"))
 			#expect(page.contains("Amount"), "page \(index + 1) has the column header")
 			if index > 0 {
 				#expect(page.contains("Charitable giving, continued"), "page \(index + 1) names the table it continues")
