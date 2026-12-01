@@ -165,12 +165,9 @@ fn split_digits(run: &str) -> Vec<String> {
 fn mark_names(words: &mut [Word], names: &[String]) {
 	let keys: Vec<String> = words.iter().map(|word| name_key(&word.text)).collect();
 	for name in names {
-		let key = name_key(name);
-		let parts: Vec<String> = key
-			.split(' ')
-			.filter(|part| !part.is_empty())
-			.flat_map(split_digits)
-			.collect();
+		let split: Vec<String> = name.split_whitespace().flat_map(split_digits).collect();
+		let key = name_key(&split.join(" "));
+		let parts: Vec<&str> = key.split(' ').filter(|part| !part.is_empty()).collect();
 		if parts.is_empty() || parts.len() > keys.len() {
 			continue;
 		}
@@ -307,6 +304,14 @@ mod tests {
 			&budget
 		));
 		assert!(refuses("How much on holidays 10Things last year?", &[]));
+		assert!(!refuses(
+			"How much on Summer 4Gas last year?",
+			&names(&["Summer 4Gas"])
+		));
+		assert!(!refuses(
+			"How much on Summer 4Pies last year?",
+			&names(&["Summer 4Pies"])
+		));
 	}
 
 	#[test]
