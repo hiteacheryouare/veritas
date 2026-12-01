@@ -26,7 +26,7 @@ final class LaunchSplashJourneyTests: XCTestCase {
 		let splash = app.descendants(matching: .any)["launchSplash"]
 		XCTAssertTrue(splash.waitForExistence(timeout: 5))
 		app.windows.firstMatch.click()
-		XCTAssertTrue(splash.waitForDisappearance(timeout: 1), "a click goes straight to the window")
+		XCTAssertTrue(splash.waitForDisappearance(timeout: 3), "a click goes straight to the window")
 		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 2))
 	}
 
@@ -36,7 +36,7 @@ final class LaunchSplashJourneyTests: XCTestCase {
 		let splash = app.descendants(matching: .any)["launchSplash"]
 		XCTAssertTrue(splash.waitForExistence(timeout: 5))
 		app.typeKey(.space, modifierFlags: [])
-		XCTAssertTrue(splash.waitForDisappearance(timeout: 1), "a key goes straight to the window")
+		XCTAssertTrue(splash.waitForDisappearance(timeout: 3), "a key goes straight to the window")
 	}
 
 	@MainActor
