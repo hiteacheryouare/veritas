@@ -65,6 +65,7 @@ struct WorkspaceView: View {
 					.motion(.settle, value: banners)
 				}
 				.navigationTitle(model.title(of: model.destination))
+				.environment(\.identities, model.identities)
 				.toolbar { WorkspaceToolbar(model: model, offersAssistant: offersAssistant) }
 				.inspector(isPresented: Binding(get: { offersAssistant && model.isAssistantShown }, set: { model.isAssistantShown = $0 })) {
 					if let assistant {

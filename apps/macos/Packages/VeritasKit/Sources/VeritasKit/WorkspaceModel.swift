@@ -45,6 +45,8 @@ public final class WorkspaceModel {
 	/// `bill:<schedule>`, `report:<widget>`), so each screen offers Revert
 	/// where the item lives (MIG-1.5).
 	public private(set) var upgradedKeys: Set<String> = []
+	/// What each account and category shows beside its name (R-ACC).
+	public private(set) var identities = IdentityDirectory.empty
 	/// A Revert started from a screen, kept while it asks a question
 	/// (MIG-4.7, MIG-5.6).
 	public var reverting: UpgradeModel?
@@ -507,6 +509,7 @@ public final class WorkspaceModel {
 		readOnly = nil
 		canExport = false
 		settings = nil
+		identities = .empty
 		integrityReport = nil
 		sheet = nil
 		comparedScenarios = []
@@ -519,6 +522,7 @@ public final class WorkspaceModel {
 		do {
 			apply(try await session.overview())
 			upgradedKeys = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
+			identities = try await Self.identities(of: session)
 			if sheet == .integrityReport, integrityReport == .budget(findings: nil) {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
@@ -633,6 +637,7 @@ public final class WorkspaceModel {
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
+			identities = (try? await Self.identities(of: opened)) ?? .empty
 			phase = .open
 			hold(overview.directory)
 			recents.opened(name: overview.name, folder: overview.directory)
@@ -676,6 +681,10 @@ public final class WorkspaceModel {
 				}
 			}
 		}
+	}
+
+	private static func identities(of session: any BudgetSession) async throws -> IdentityDirectory {
+		IdentityDirectory(accounts: try await session.accountIdentities(), categories: try await session.categoryEmojis())
 	}
 
 	private func apply(_ overview: BudgetOverview) {

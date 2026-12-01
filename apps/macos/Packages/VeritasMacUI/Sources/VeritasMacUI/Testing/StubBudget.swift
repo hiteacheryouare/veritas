@@ -142,6 +142,10 @@ final class StubBudget: @unchecked Sendable {
 		return fills
 	}
 
+	func categoryNames() -> [(id: String, name: String)] {
+		lock.withLock { groups.flatMap(\.envelopes).map { ($0.id, $0.name) } }
+	}
+
 	func perform(_ command: Command) throws {
 		try lock.withLock {
 			switch command {

@@ -132,6 +132,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let ruleStore = StubRules()
 	private let forecastStore = StubForecast()
 	private let upgradeStore = StubUpgrade()
+	private let identityStore = StubIdentity()
 
 	init(readOnly: ReadOnlyKind?, hasFindings: Bool = false, backupFails: Bool = false, hidesDecimals: Bool = false) {
 		self.readOnly = readOnly
@@ -257,6 +258,14 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		return upgradeStore.revert(key, confirmed: confirmed)
 	}
 
+	func accountIdentities() async throws -> [AccountIdentityView] {
+		identityStore.accounts(accountStore.accounts.map { ($0.id, $0.name) })
+	}
+
+	func categoryEmojis() async throws -> [CategoryEmojiView] {
+		identityStore.categories(budget.categoryNames())
+	}
+
 	func appliedMigrations() async throws -> [AppliedMigration] {
 		upgradeStore.appliedItems()
 	}
@@ -276,7 +285,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func perform(_ command: Command) async throws {
 		if let readOnly { throw FfiError.ReadOnly(reason: readOnly) }
-		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) { return }
+		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) { return }
 		switch command {
 		case .applySuggestions(let today):
 			let suggestions = forecastStore.suggestions(today: today)

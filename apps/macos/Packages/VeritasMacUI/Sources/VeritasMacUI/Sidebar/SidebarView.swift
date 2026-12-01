@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import VeritasCore
 import VeritasDesign
 import VeritasKit
 
@@ -24,7 +25,7 @@ struct SidebarView: View {
 			SectionRow(screen: .budget, current: model.destination)
 			SectionRow(screen: .accounts, current: model.destination)
 			ForEach(model.overview?.accountGroups ?? []) { group in
-				SidebarGroupRows(group: group, format: model.format, current: model.destination)
+				SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: model.destination)
 			}
 			SectionWithPages(section: .bills, current: model.destination)
 			SectionRow(screen: .goals, current: model.destination)
@@ -189,6 +190,7 @@ private struct InsightsRows: View {
 private struct SidebarGroupRows: View {
 	let group: SidebarGroup
 	let format: MoneyFormat
+	let identities: IdentityDirectory
 	let current: Destination
 
 	var body: some View {
@@ -200,7 +202,7 @@ private struct SidebarGroupRows: View {
 			.selectionDisabled()
 			.accessibilityAddTraits(.isHeader)
 		ForEach(group.accounts) { account in
-			AccountRow(account: account, format: format, isCurrent: current == .account(id: account.id))
+			AccountRow(account: account, format: format, shown: identities.shown(forAccount: account.id, name: account.name), isCurrent: current == .account(id: account.id))
 				.tag(Destination.account(id: account.id))
 		}
 	}
@@ -209,10 +211,14 @@ private struct SidebarGroupRows: View {
 private struct AccountRow: View {
 	let account: SidebarAccount
 	let format: MoneyFormat
+	let shown: AccountIdentityShown
 	let isCurrent: Bool
 
 	var body: some View {
-		HStack {
+		HStack(spacing: Spacing.s2) {
+			AccountTile(shown: shown, size: 18, account: account.id, name: account.name)
+				.accessibilityHidden(true)
+				.opacity(account.isInactive && !isCurrent ? 0.55 : 1)
 			Text(account.name)
 				.foregroundStyle(isCurrent ? Color.textPrimary : (account.isInactive ? Color.textTertiary : Color.textSecondary))
 			Spacer(minLength: Spacing.s2)

@@ -31,6 +31,11 @@ public final class BudgetScreenModel {
 
 	/// MIG-1.5: the upgrade gave this category its debt or savings kind, so
 	/// its menu offers Revert.
+	/// The picker for a category's emoji (R-ACC).
+	public func emojiEditor(for categoryID: String) -> CategoryEmojiModel {
+		CategoryEmojiModel(workspace: workspace, categoryID: categoryID)
+	}
+
 	public func hasUpgradedKind(_ categoryID: String) -> Bool {
 		workspace.isUpgraded("kind:\(categoryID)")
 	}
