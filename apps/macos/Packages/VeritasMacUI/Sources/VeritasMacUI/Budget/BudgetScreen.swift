@@ -87,6 +87,7 @@ struct BudgetScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.focusedSceneValue(\.budgetMonths, screen.editing == nil ? BudgetMonthActions(
 			canGoBack: screen.canGoBack,
@@ -119,6 +120,19 @@ struct BudgetScreen: View {
 		.toolbar {
 			ToolbarItem(placement: .navigation) {
 				MonthStepper(screen: screen, isEditing: screen.editing != nil)
+			}
+			ToolbarItem(placement: .primaryAction) {
+				Button {
+					workspace.perform(.addTransaction)
+				} label: {
+					Label("Add transaction", systemImage: "plus")
+				}
+				.labelStyle(.titleAndIcon)
+				.buttonStyle(.borderedProminent)
+				.tint(.accent)
+				.disabled(screen.isReadOnly)
+				.help("Add transaction (⌘N)")
+				.accessibilityIdentifier("budget.addTransaction")
 			}
 			ToolbarItem(placement: .primaryAction) {
 				if !screen.isTracking {

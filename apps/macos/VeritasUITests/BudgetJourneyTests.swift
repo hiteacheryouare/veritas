@@ -272,6 +272,29 @@ final class BudgetJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testAddTransactionButtonOpensQuickEntry() {
+		let app = openBudget()
+		let button = app.buttons["budget.addTransaction"]
+		XCTAssertTrue(button.waitForExistence(timeout: 5))
+		XCTAssertTrue(button.isEnabled)
+		let sheet = app.descendants(matching: .any)["sheet.transaction"]
+		button.click()
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(sheet.waitForDisappearance())
+		app.typeKey("n", modifierFlags: .command)
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5), "⌘N still opens it")
+	}
+
+	@MainActor
+	func testAddTransactionButtonIsDisabledWhenReadOnly() {
+		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubReadOnly", "newerActualVersion"])
+		let button = app.buttons["budget.addTransaction"]
+		XCTAssertTrue(button.waitForExistence(timeout: 10))
+		XCTAssertFalse(button.isEnabled)
+	}
+
+	@MainActor
 	private func openBudget() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.descendants(matching: .any)["screen.budget"].waitForExistence(timeout: 10))

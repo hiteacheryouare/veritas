@@ -37,6 +37,8 @@ final class ShellJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "net-profit")
 		app.sidebar("settings").click()
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 
 		// Reports opens on its first page, the dashboard, and Insights on Forecast.
 		let digits = ["1": "budget", "2": "accounts", "3": "bills", "4": "goals", "5": "dashboard", "6": "forecast"]
