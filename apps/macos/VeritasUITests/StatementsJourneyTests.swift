@@ -35,6 +35,7 @@ final class StatementsJourneyTests: XCTestCase {
 		app.buttons["statements.previous"].click()
 		XCTAssertTrue(waitUntil { self.text(basis) != before && self.text(basis).hasPrefix("As of ") }, text(basis))
 		XCTAssertTrue(app.buttons["statements.next"].isEnabled, "a past date can step forward again")
+		XCTAssertTrue(app.buttons["statements.period"].exists, "the period button sits between the arrows")
 		attachScreenshot(of: app, named: "balance-sheet-earlier")
 	}
 

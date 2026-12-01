@@ -9,6 +9,19 @@ final class BudgetJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testTheMonthStepperNamesTheMonthBetweenItsArrows() {
+		let app = openBudget()
+		let label = app.staticTexts["budget.monthLabel"]
+		XCTAssertTrue(label.waitForExistence(timeout: 5))
+		func shown() -> String { (label.value as? String) ?? label.label }
+		let before = shown()
+		XCTAssertFalse(before.isEmpty)
+		app.buttons["budget.previousMonth"].click()
+		XCTAssertTrue(waitUntil { shown() != before }, shown())
+		attachScreenshot(of: app, named: "month-stepper")
+	}
+
+	@MainActor
 	func testAppendingToABudgetedAmountAndMovingToTheNextEnvelope() {
 		let app = openBudget()
 		let groceries = app.buttons["envelope.groceries.budgeted"]
@@ -97,7 +110,7 @@ final class BudgetJourneyTests: XCTestCase {
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
 		XCTAssertEqual(field.value as? String, "7", "typing a digit opens the field over the value")
 		field.typeKey(.escape, modifierFlags: [])
-		let title = app.windows.firstMatch.title
+		let title = monthShown(app)
 		let budgetScreen = app.descendants(matching: .any)["screen.budget"]
 		let previousMonth = app.menuBars.menuItems["Previous Month"]
 		XCTContext.runActivity(named: "Before ⌘←") { activity in
@@ -113,12 +126,12 @@ final class BudgetJourneyTests: XCTestCase {
 		XCTContext.runActivity(named: "After ⌘←") { activity in
 			record(app, in: activity)
 		}
-		let keyWorked = waitUntil { app.windows.firstMatch.title != title }
+		let keyWorked = waitUntil { monthShown(app) != title }
 		if !keyWorked {
 			// Evidence: does the menu item itself step the month?
 			go.click()
 			previousMonth.click()
-			let menuWorked = waitUntil { app.windows.firstMatch.title != title }
+			let menuWorked = waitUntil { monthShown(app) != title }
 			XCTContext.runActivity(named: "Menu item \(menuWorked ? "steps" : "doesn't step") the month") { activity in
 				record(app, in: activity)
 			}
@@ -183,7 +196,7 @@ final class BudgetJourneyTests: XCTestCase {
 	@MainActor
 	func testCommandLeftInTheFindFieldMovesTheCaret() {
 		let app = openBudget()
-		let title = app.windows.firstMatch.title
+		let title = monthShown(app)
 		app.typeKey("f", modifierFlags: .command)
 		let find = app.textFields["findBar.field"]
 		XCTAssertTrue(find.waitForExistence(timeout: 5))
@@ -191,7 +204,7 @@ final class BudgetJourneyTests: XCTestCase {
 		find.typeKey(.leftArrow, modifierFlags: .command)
 		find.typeText("X")
 		XCTAssertEqual(find.value as? String, "Xabc")
-		XCTAssertEqual(app.windows.firstMatch.title, title, "the month stays put")
+		XCTAssertEqual(monthShown(app), title, "the month stays put")
 	}
 
 	/// Interaction rules 6 to 8: Tab and Shift-Tab commit and move like Return
@@ -220,7 +233,7 @@ final class BudgetJourneyTests: XCTestCase {
 	@MainActor
 	func testCommandArrowsInTheAmountFieldMoveTheCaret() {
 		let app = openBudget()
-		let title = app.windows.firstMatch.title
+		let title = monthShown(app)
 		app.buttons["envelope.groceries.budgeted"].click()
 		let field = app.textFields["amountField"]
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -230,7 +243,7 @@ final class BudgetJourneyTests: XCTestCase {
 		field.typeKey(.rightArrow, modifierFlags: .command)
 		field.typeText("1")
 		XCTAssertEqual(field.value as? String, "9412.001")
-		XCTAssertEqual(app.windows.firstMatch.title, title, "the month stays put")
+		XCTAssertEqual(monthShown(app), title, "the month stays put")
 		field.typeKey(.escape, modifierFlags: [])
 	}
 
@@ -306,4 +319,10 @@ final class BudgetJourneyTests: XCTestCase {
 		let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in condition() }, object: nil)
 		return XCTWaiter().wait(for: [expectation], timeout: 5) == .completed
 	}
+}
+
+/// The month the stepper shows; the window title is just "Budget".
+private func monthShown(_ app: XCUIApplication) -> String {
+	let label = app.staticTexts["budget.monthLabel"]
+	return (label.value as? String) ?? label.label
 }

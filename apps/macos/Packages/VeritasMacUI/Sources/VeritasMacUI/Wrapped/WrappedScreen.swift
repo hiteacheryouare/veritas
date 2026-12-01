@@ -67,10 +67,14 @@ struct WrappedScreen: View {
 		.containerIdentifier("screen.wrapped")
 	}
 
+	/// The large stepper under the spread; the spread leaves room for it.
+	private static let stepperHeight: CGFloat = 40
+
 	/// The spread at canvas size, scaled to fit and never above full size.
 	private func canvas(_ spread: WrappedSpread, in size: CGSize) -> some View {
 		let inset: CGFloat = 72
-		let scale = min(1, (size.width - inset * 2) / WrappedCanvas.spread.width, (size.height - inset) / WrappedCanvas.spread.height)
+		let steppers = Self.stepperHeight + Spacing.s2 * 2
+		let scale = min(1, (size.width - inset * 2) / WrappedCanvas.spread.width, (size.height - inset - steppers) / WrappedCanvas.spread.height)
 		return ZStack {
 			WrappedSpreadView(spread: spread, palette: palette, twin: model.issue(redacted: !model.hidesAmounts)?.spreads.first { $0.index == spread.index })
 				.environment(\.wrappedEntrance, !seen.contains(spread.id))
@@ -84,13 +88,16 @@ struct WrappedScreen: View {
 				.motionTransition(isGoingBack ? .turnBack : .turnForward)
 		}
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.overlay(alignment: .leading) {
-			arrow("chevron.left", label: "Previous spread", id: "wrapped.previous", enabled: model.canGoBack) { turn(to: model.index - 1) }
-				.padding(.leading, 16)
-		}
-		.overlay(alignment: .trailing) {
-			arrow("chevron.right", label: "Next spread", id: "wrapped.next", enabled: model.canGoForward) { turn(to: model.index + 1) }
-				.padding(.trailing, 16)
+		.overlay(alignment: .bottom) {
+			ArrowStepper(
+				model.spread?.title ?? "",
+				previousTitle: "Previous spread", nextTitle: "Next spread",
+				previousID: "wrapped.previous", nextID: "wrapped.next",
+				canGoBack: model.canGoBack, canGoForward: model.canGoForward, scale: .large, keys: ("←", "→"), labelID: "wrapped.spreadLabel", widest: model.spreads.map(\.title).max { $0.count < $1.count },
+				previous: { turn(to: model.index - 1) },
+				next: { turn(to: model.index + 1) }
+			)
+			.padding(.bottom, Spacing.s2)
 		}
 	}
 
@@ -182,23 +189,6 @@ struct WrappedScreen: View {
 		Button(title) {
 			Task { await WrappedExport.run(kind, model: model, redacted: redacted, paper: colorScheme, workspace: workspace) }
 		}
-		.accessibilityIdentifier(id)
-	}
-
-	private func arrow(_ symbol: String, label: String, id: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-		Button(action: action) {
-			Image(systemName: symbol)
-				.font(.system(size: 15, weight: .semibold))
-				.frame(width: 40, height: 40)
-				.background(.surfaceControl, in: .circle)
-				.overlay { Circle().strokeBorder(Color.edgeControl) }
-				.contentShape(.circle)
-		}
-		.buttonStyle(.plain)
-		.disabled(!enabled)
-		.opacity(enabled ? 1 : 0.4)
-		.help(label)
-		.accessibilityLabel(label)
 		.accessibilityIdentifier(id)
 	}
 }

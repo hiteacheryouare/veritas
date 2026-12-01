@@ -47,7 +47,7 @@ struct CustomReportsScreen: View {
 		case .standard:
 			let standard = model.standard
 			ToolbarItem(placement: .navigation) {
-				PeriodStepper(canGoForward: standard.canGoForward, previous: { Task { await standard.previous() } }, next: { Task { await standard.next() } }, id: "standard")
+				PeriodStepper(standard.period.title, canGoForward: standard.canGoForward, previous: { Task { await standard.previous() } }, next: { Task { await standard.next() } }, id: "standard")
 			}
 			ToolbarItem(placement: .primaryAction) {
 				SpanPicker(selection: standard.span, choices: MonthSpan.allCases, title: \.title, id: "standard.range") { span in
