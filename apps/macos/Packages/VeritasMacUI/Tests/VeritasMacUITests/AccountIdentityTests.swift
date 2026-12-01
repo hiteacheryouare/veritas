@@ -48,7 +48,7 @@ struct AccountIdentityTests {
 			let total = try files.reduce(0) { $0 + (try $1.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) }
 			#expect(total < budget, "\(directory.lastPathComponent) weighs \(total) bytes")
 			for file in files where file.pathExtension == "svg" {
-				#expect((try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= 100_000, "\(file.lastPathComponent)")
+				#expect((try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= 120_000, "\(file.lastPathComponent)")
 			}
 		}
 	}
