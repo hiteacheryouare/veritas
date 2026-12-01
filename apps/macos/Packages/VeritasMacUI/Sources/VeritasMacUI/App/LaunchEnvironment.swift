@@ -50,7 +50,8 @@ enum LaunchEnvironment {
 			guard UserDefaults.standard.bool(forKey: "VeritasLaunchSplash"), let defaults = UserDefaults(suiteName: "veritas-ui-test-launch") else { return nil }
 			defaults.removePersistentDomain(forName: "veritas-ui-test-launch")
 			defaults.set(UserDefaults.standard.bool(forKey: "VeritasLaunchSeen"), forKey: LaunchSplash.drawnOnKey)
-			return LaunchSplash(defaults: defaults, reduceMotion: Motion.systemReducesMotion)
+			let hold = UserDefaults.standard.bool(forKey: "VeritasSplashHold") ? Duration.seconds(60) : nil
+			return LaunchSplash(defaults: defaults, reduceMotion: Motion.systemReducesMotion, hold: hold)
 		}
 		#endif
 		return LaunchSplash(defaults: .standard, reduceMotion: Motion.systemReducesMotion)

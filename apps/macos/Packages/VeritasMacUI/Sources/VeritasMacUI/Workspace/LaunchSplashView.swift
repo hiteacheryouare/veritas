@@ -115,7 +115,11 @@ struct LaunchSplashView: View {
 		Motion.perform(clock) {
 			progress = 1
 		} completion: {
-			splash.animationFinished()
+			guard let hold = splash.hold else { return splash.animationFinished() }
+			Task { @MainActor in
+				try? await Task.sleep(for: hold)
+				splash.animationFinished()
+			}
 		}
 	}
 

@@ -29,6 +29,8 @@ public final class LaunchSplash {
 	public static let drawnOnKey = "LaunchSplashDrawnOn"
 
 	public let style: Style
+	/// Test-only: how long the logo stays up after its animation unless skipped.
+	public let hold: Duration?
 	public private(set) var stage = Stage.playing
 	private var hasPlayed = false
 	private var hasOpened = false
@@ -37,8 +39,9 @@ public final class LaunchSplash {
 
 	/// Reduce Motion doesn't use up the first launch: the draw-on still plays
 	/// the first time Veritas opens with it off.
-	public init(defaults: UserDefaults, reduceMotion: Bool) {
+	public init(defaults: UserDefaults, reduceMotion: Bool, hold: Duration? = nil) {
 		self.defaults = defaults
+		self.hold = hold
 		if reduceMotion {
 			style = .fade
 		} else if defaults.bool(forKey: Self.drawnOnKey) {

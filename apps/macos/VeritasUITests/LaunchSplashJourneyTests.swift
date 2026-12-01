@@ -21,8 +21,16 @@ final class LaunchSplashJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testTheHeldLogoStaysUpWithoutInput() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasLaunchSplash", "YES", "-VeritasLaunchSeen", "YES", "-VeritasSplashHold", "YES"])
+		let splash = app.descendants(matching: .any)["launchSplash"]
+		XCTAssertTrue(splash.waitForExistence(timeout: 5))
+		XCTAssertFalse(splash.waitForDisappearance(timeout: 4), "the hold keeps the logo up, so a skip is what ends it in the tests below")
+	}
+
+	@MainActor
 	func testAClickSkipsTheLogo() {
-		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasLaunchSplash", "YES", "-VeritasLaunchSeen", "YES"])
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasLaunchSplash", "YES", "-VeritasLaunchSeen", "YES", "-VeritasSplashHold", "YES"])
 		let splash = app.descendants(matching: .any)["launchSplash"]
 		XCTAssertTrue(splash.waitForExistence(timeout: 5))
 		app.windows.firstMatch.click()
@@ -32,7 +40,7 @@ final class LaunchSplashJourneyTests: XCTestCase {
 
 	@MainActor
 	func testAKeyPressSkipsTheLogo() {
-		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasLaunchSplash", "YES"])
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasLaunchSplash", "YES", "-VeritasSplashHold", "YES"])
 		let splash = app.descendants(matching: .any)["launchSplash"]
 		XCTAssertTrue(splash.waitForExistence(timeout: 5))
 		app.typeKey(.space, modifierFlags: [])
