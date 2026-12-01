@@ -28,6 +28,16 @@ public struct Wordmark: Shape {
 	}
 
 	public static let aspectRatio = BrandArtwork.wordmarkViewBox.width / BrandArtwork.wordmarkViewBox.height
+
+	/// The frame that gives the wordmark this cap height. The box runs past the
+	/// caps to the deepest overshoot, so it is a little taller than the caps.
+	public static func width(capHeight: CGFloat) -> CGFloat {
+		BrandArtwork.wordmarkViewBox.width * capHeight / BrandArtwork.capHeight
+	}
+
+	public static func height(capHeight: CGFloat) -> CGFloat {
+		BrandArtwork.wordmarkViewBox.height * capHeight / BrandArtwork.capHeight
+	}
 }
 
 /// Coin and wordmark side by side, spaced as design/brand/svg/lockup-horizontal.svg.
