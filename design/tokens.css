@@ -213,7 +213,9 @@
 	--delay-page: 60ms;
 	--duration-story: 480ms;
 	--duration-stage: 700ms;
-	--duration-mint-in: 1200ms;
+	--duration-launch: 1200ms;
+	--duration-launch-draw-on: 1800ms;
+	--duration-highlight: 1400ms;
 	--spring-settle: 320ms;
 	--spring-morph: 400ms;
 	--spring-push: 320ms;
@@ -231,7 +233,8 @@
 		--duration-page-exit: 90ms;
 		--delay-page: 0ms;
 		--duration-story: 150ms;
-		--duration-mint-in: 150ms;
+		--duration-launch: 150ms;
+		--duration-launch-draw-on: 150ms;
 		--spring-settle: 0ms;
 		--spring-morph: 150ms;
 		--spring-push: 150ms;

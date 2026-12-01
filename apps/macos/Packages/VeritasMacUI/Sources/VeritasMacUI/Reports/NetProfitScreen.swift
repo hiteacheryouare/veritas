@@ -51,6 +51,7 @@ struct NetProfitScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.focusedSceneValue(\.budgetMonths, BudgetMonthActions(
 			canGoBack: true,
@@ -60,7 +61,7 @@ struct NetProfitScreen: View {
 		))
 		.toolbar {
 			ToolbarItem(placement: .navigation) {
-				PeriodStepper(canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "netProfit")
+				PeriodStepper(model.period.title, canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "netProfit")
 			}
 			ToolbarItem(placement: .primaryAction) {
 				SpanPicker(selection: model.span, choices: MonthSpan.allCases, title: \.title, id: "netProfit.range") { span in

@@ -48,6 +48,7 @@ struct SankeyScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.focusedSceneValue(\.budgetMonths, BudgetMonthActions(
 			canGoBack: true,
@@ -55,10 +56,10 @@ struct SankeyScreen: View {
 			previous: { Task { await model.previous() } },
 			next: { Task { await model.next() } }
 		))
-		.navigationTitle(model.title)
+		.navigationTitle(Screen.sankey.title)
 		.toolbar {
 			ToolbarItem(placement: .navigation) {
-				PeriodStepper(canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "sankey")
+				PeriodStepper(model.title, canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "sankey")
 			}
 			ToolbarItem(placement: .primaryAction) {
 				SpanPicker(selection: model.span, choices: SankeySpan.allCases, title: \.title, id: "sankey.range") { span in
