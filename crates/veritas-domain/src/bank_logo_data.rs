@@ -284,6 +284,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["IBKR", "IB"],
 	},
 	BankLogo {
+		id: "john-hancock",
+		name: "John Hancock",
+		kind: BankLogoKind::Brokerage,
+		aliases: &["John Hancock Financial", "John Hancock Insurance"],
+	},
+	BankLogo {
 		id: "keybank",
 		name: "KeyBank",
 		kind: BankLogoKind::Bank,
