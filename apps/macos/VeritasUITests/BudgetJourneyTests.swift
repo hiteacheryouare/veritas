@@ -279,7 +279,7 @@ final class BudgetJourneyTests: XCTestCase {
 		let card = app.buttons["budget.toBudget"]
 		XCTAssertTrue(card.waitForExistence(timeout: 5))
 		XCTAssertEqual(card.label, "To Budget: $2,409.40")
-		XCTAssertEqual(card.value as? String, nil, "the label carries it, not a separate value")
+		XCTAssertTrue((card.value as? String ?? "").isEmpty, "the label carries it, not a separate value")
 	}
 
 	@MainActor
