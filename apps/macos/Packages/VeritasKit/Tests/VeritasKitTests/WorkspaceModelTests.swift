@@ -219,6 +219,44 @@ struct WorkspaceModelTests {
 	}
 }
 
+@MainActor
+struct LaunchSplashOpenTests {
+	@Test func slowMaintenanceAfterTheOpenDoesNotHoldTheLogo() async throws {
+		let suite = "veritas-launch-open-tests-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let library = FakeLibrary()
+		library.session.holdsFirstMaintain = true
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		let splash = LaunchSplash(defaults: defaults, reduceMotion: false)
+		splash.animationFinished()
+		let reopening = Task { await model.reopen(directory: URL(filePath: "/tmp/budget")) }
+		var turns = 0
+		while !library.session.isHoldingFirstMaintain, turns < 10_000 {
+			await Task.yield()
+			turns += 1
+		}
+		#expect(library.session.isHoldingFirstMaintain, "the reopen is still inside maintain()")
+		#expect(model.phase == .open)
+		splash.phaseChanged(to: model.phase)
+		#expect(splash.stage == .handingOff, "the budget is usable, so the logo hands off")
+		library.session.releaseFirstMaintain()
+		await reopening.value
+	}
+
+	@Test func theLogoStaysWhileTheBudgetIsStillOpening() throws {
+		let suite = "veritas-launch-open-tests-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let splash = LaunchSplash(defaults: defaults, reduceMotion: false)
+		splash.animationFinished()
+		splash.phaseChanged(to: .working)
+		#expect(splash.stage == .holding)
+		splash.phaseChanged(to: .empty)
+		#expect(splash.stage == .handingOff, "a failed open hands off to the empty state")
+	}
+}
+
 private final class FakeSession: BudgetSession, @unchecked Sendable {
 	let exportError: FfiError?
 	let canExport: Bool
@@ -235,6 +273,10 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 	var closed = false
 	/// Holds the timer's maintain() until the session closes, then fails it as a closed core session does.
 	var holdsTimerMaintain = false
+	/// Holds the open's own maintain(), as a slow schedule run or snapshot would.
+	var holdsFirstMaintain = false
+	private(set) var isHoldingFirstMaintain = false
+	private var firstHeld: CheckedContinuation<Void, Never>?
 	private(set) var isHoldingMaintain = false
 	private(set) var heldMaintainFailed = false
 	private var held: CheckedContinuation<Void, Never>?
@@ -272,6 +314,9 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 
 	func maintain() async throws {
 		maintained += 1
+		if holdsFirstMaintain, maintained == 1 {
+			await withCheckedContinuation { firstHeld = $0; isHoldingFirstMaintain = true }
+		}
 		if holdsTimerMaintain, maintained > 1, !closed {
 			await withCheckedContinuation { held = $0; isHoldingMaintain = true }
 			heldMaintainFailed = true
@@ -281,6 +326,11 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 			checking = false
 			readOnly = .auditFailed
 		}
+	}
+
+	func releaseFirstMaintain() {
+		firstHeld?.resume()
+		firstHeld = nil
 	}
 
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] {

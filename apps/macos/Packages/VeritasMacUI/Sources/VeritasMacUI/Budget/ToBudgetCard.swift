@@ -132,8 +132,8 @@ struct ToBudgetActionsPopover: View {
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
-		// The two cross-fade in place and the size changes at once, as New
-		// Budget's steps do, so no button moves under the pointer.
+		// The two cross-fade in place and the size is never animated, as with
+		// New Budget's steps, so no button slides under the pointer.
 		ZStack(alignment: .topLeading) {
 			Group {
 				if isHolding, let actions = screen.toBudgetActions {
