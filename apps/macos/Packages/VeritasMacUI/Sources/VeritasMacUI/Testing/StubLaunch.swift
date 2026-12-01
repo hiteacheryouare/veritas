@@ -270,8 +270,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		upgradeStore.appliedItems()
 	}
 
+	/// As the core: never on a read-only budget.
 	func migrationOfferDue(today: String) async throws -> Bool {
-		upgradeStore.isOfferDue()
+		readOnly == nil && upgradeStore.isOfferDue()
 	}
 
 	func markMigrationOffered() async throws {

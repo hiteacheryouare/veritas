@@ -8,9 +8,12 @@ struct GoalWords {
 	let note: String
 	let tone: VeritasDesign.MoneyTone
 	let detail: String?
+	/// Drawn after the note, never spoken with it.
+	let flourish: String?
 
 	init(_ goal: GoalSummary, format: MoneyFormat, thisMonth: Month = GoalWords.currentMonth()) {
 		tone = goal.tone.design
+		flourish = goal.state == .reached ? "🎯" : nil
 		switch goal.state {
 		case .active:
 			// DEBT-8.1: suggestions stay in minor units, so they show at the currency's places, never rounded to whole units.

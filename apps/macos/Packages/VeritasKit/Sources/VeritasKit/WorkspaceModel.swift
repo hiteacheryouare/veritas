@@ -51,6 +51,10 @@ public final class WorkspaceModel {
 	/// (MIG-4.7, MIG-5.6).
 	public var reverting: UpgradeModel?
 	public var isPaletteShown = false
+	/// Settings is a popup over whatever page is open, so it has no destination of its own.
+	public var isSettingsShown = false
+	/// Counts up when the page behind a closed popup should take keyboard focus back.
+	public var focusRequest = 0
 	public var isFindShown = false
 	public var isAssistantShown = false
 	public var isDense = false
@@ -189,9 +193,12 @@ public final class WorkspaceModel {
 	/// MIG-1.1: shows the offer an import left pending, once per file. The
 	/// offer is recorded outside undo (MIG-1.8) as it shows, so it never
 	/// opens by itself again, even after an export and a new import.
+	/// A budget can turn read-only while the offer waits for the tour, such as
+	/// after a failed background check; the core never offers one, so it drops.
 	public func presentPendingUpgrade() async {
 		guard upgradeOfferPending, phase == .open else { return }
 		upgradeOfferPending = false
+		guard readOnly == nil else { return }
 		await change { try await $0.markMigrationOffered() }
 		upgrade = UpgradeModel(workspace: self, offering: true)
 	}
@@ -572,12 +579,19 @@ public final class WorkspaceModel {
 	public private(set) var arrival = Arrival.peer
 
 	public func go(to destination: Destination, arrival: Arrival = .peer) {
+		if destination == .screen(.settings) {
+			isFindShown = false
+			isSettingsShown = true
+			return
+		}
+		isSettingsShown = false
 		self.arrival = arrival
 		self.destination = destination == .screen(.insights) ? .screen(.forecast) : destination
 		isFindShown = false
 	}
 
 	public func perform(_ command: PaletteCommand) {
+		guard !isSettingsShown else { return }
 		sheet = command.sheet
 	}
 

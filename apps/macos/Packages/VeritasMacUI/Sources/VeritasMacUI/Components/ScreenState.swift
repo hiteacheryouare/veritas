@@ -6,7 +6,7 @@ import VeritasDesign
 struct ScreenState: View {
 	enum Kind {
 		case loading
-		case empty(title: String, message: String? = nil)
+		case empty(title: String, message: String? = nil, emoji: String? = nil)
 	}
 
 	let kind: Kind
@@ -29,8 +29,8 @@ struct ScreenState: View {
 					}
 					.accessibilityLabel("Loading")
 					.accessibilityHidden(!isLoadingShown)
-			case .empty(let title, let message):
-				Text(title)
+			case .empty(let title, let message, let emoji):
+				Moment(title, emoji: emoji)
 					.font(.text(.heading, weight: .semibold))
 					.foregroundStyle(.textPrimary)
 				if let message {

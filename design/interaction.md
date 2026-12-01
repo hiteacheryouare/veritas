@@ -7,14 +7,26 @@ Keyboard flows, the arithmetic field and motion.
 | Keys | Action |
 |---|---|
 | ⌘K | Command palette: "Go to account", "New bill", "Move money", any envelope, any screen |
-| ⌘N | Quick entry sheet, from anywhere |
+| ⌘N | Quick entry sheet, from anywhere. The Budget toolbar's Add transaction button does the same |
 | ⌘← / ⌘→ | Previous / next month on Budget, Net Profit, Sankey and the register's month filter |
 | ⌘1 … ⌘6 | Budget, Accounts, Bills, Goals, Reports, Insights |
 | ⌘F | Search the current list |
-| Esc | Close the top sheet or popover, or leave edit mode |
+| ⌘, | Settings popup |
+| Esc | Close the top sheet or popover, the Settings popup, or leave edit mode |
+
+## Steppers
+
+- Every pair of previous and next arrows has the current view between them: ‹ November 2026 ›. One component (`ArrowStepper` in VeritasDesign) draws them on Budget, Net Profit, Sankey, the standard reports, Statements, Tax and Wrapped.
+- The middle is plain text. Where a control already lived there it stays in the middle: the period button on Statements (opens the period chooser) and the year menu on Tax.
+- Wrapped's arrows are the large size, centred under the spread, with the spread's title between them.
+- On Budget and Sankey the window title is the screen name, so the stepper alone names the month or period.
+- The label reserves the width of the longest text it can show, so the arrows stay put as it changes. Each arrow's help names its shortcut: "Previous month (⌘←)", and "Previous spread (←)" on Wrapped.
+- Wrapped's spread leaves room for the stepper beneath it. Its narrow stacked layout keeps plain Previous and Next buttons.
+- ⌘← / ⌘→, the arrow ids and the disabled states are unchanged.
 
 ## Budget
 
+- Add transaction is the Budget screen's primary button (accent fill, ⌘N in its help). It is disabled when the budget is read-only.
 - ↑ / ↓ move the selection between envelope rows. Group heads are skipped.
 - ⌥↑ / ⌥↓ jump to the previous or next group.
 - Return, or typing any digit or operator, opens the Budgeted field of the selected row.
@@ -50,6 +62,14 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 - Tab walks Payee, Amount, Envelope, Account, Date, Notes. Return saves and closes. ⌘Return saves and opens a fresh entry.
 - Typing `#` in Notes opens a list of existing tags, most used first, narrowed as you type. ↑ / ↓ pick one, Return or Tab inserts it. A tag that isn't in the list yet is added to it when the transaction is saved. Actual finds new tags in notes the same way (`tags-discover`, `reference/actual/packages/loot-core/src/server/tags/app.ts:30`).
 
+## Settings popup
+
+- ⌘, or the sidebar's Settings opens a popup over the page you are on. The window behind sits under a blurring material and the card has a material background. Esc or a click outside closes it. The page behind keeps its place.
+- The popup is modal. The page and toolbar behind it are disabled and hidden from VoiceOver, and ⌘1 to ⌘6, ⌘←/⌘→, ⌘N, ⌘K, ⌘F and ⌘D do nothing until it closes. Going anywhere else (a banner's button, an import that opens another budget) closes it. Esc closes only the popup. When it closes, the page takes keyboard focus back, so ↑ / ↓, Return and digits work without a click.
+- The index lists groups (💾 Backups, 🔄 Actual, 🎨 Appearance, 🤖 AI when the assistant is available), each with a name and a one-line description.
+- The search box matches a catalog of keywords per control ("dark mode", "retention", "location"). Every word has to match. A result opens its group, scrolls to the control and highlights it for about a second and a half. A group result opens the group at its top.
+- Clicking a group slides its page in from the right; ‹ Settings slides back. Reduce Motion swaps both for a cross-fade.
+
 ## Tags (Settings)
 
 - Click a tag name to rename it, or press Return on the selected row. Return saves, Esc cancels.
@@ -72,6 +92,10 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 - Forecast: the horizon control is a segmented control (←/→ when focused). Up to three what-ifs; the add button says how many are left.
 - Wrapped: ← / → change cards.
 
+## Emoji
+
+Emoji appear in empty states and success moments, one at the end of short copy: "No bills yet 🧾", "Nothing due in the next 7 days 🎉", "Reached 🎯", "No problems found ✅". They are drawn but never spoken: the text carries the meaning, and VoiceOver reads it without the emoji (`Moment`). They are not used in buttons, labels, errors or data, with one exception: the Settings index shows an emoji as the leading icon of each group row. Category and account emoji are separate and unchanged.
+
 ## Motion
 
 Tokens are in `tokens.md`; the full system is in `motion.md`.
@@ -87,7 +111,7 @@ Tokens are in `tokens.md`; the full system is in `motion.md`.
 | Month change | `fast` cross-fade of the figures | Drain bars change at once. No sliding. On a budget with more than 20 envelopes, only To Budget cross-fades and the rows change at once. A held ⌘← or ⌘→ changes without animation after the first press |
 | Dashboard drag | `settle` | The card follows the pointer, settles into its slot on release and holds it while the core moves it. Neighbours settle around it |
 | Banners and the find bar | `settle` | The page below settles as one comes or goes |
-| Sheets and popovers | AppKit | New budget's steps cross-fade and the sheet's height settles. A loading sheet opens at its final height |
+| Sheets and popovers | AppKit | New budget's steps cross-fade in place, and the sheet's height is never animated. A loading sheet opens at its final height |
 | Coach mark | `settle` | Moves to its next anchor, or to a target that appears late |
 | Mo Nee question | `sheet` | The new question and answer rise 8 pt as they fade in. The answer grows without animation |
 | Wrapped card change | `turn` | The next card drifts in 12 pt from the side it came from. The reader pages it; nothing advances on its own |

@@ -35,12 +35,15 @@ struct SidebarView: View {
 		.listStyle(.sidebar)
 		.background(NoSystemHighlight())
 		.safeAreaInset(edge: .top, spacing: 0) {
-			BudgetSwitcher(model: model)
-				.padding(.horizontal, Spacing.s4)
-				.padding(.vertical, Spacing.s2)
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				SidebarLockup()
+				BudgetSwitcher(model: model)
+			}
+			.padding(.horizontal, Spacing.s4)
+			.padding(.vertical, Spacing.s2)
 		}
 		.safeAreaInset(edge: .bottom, spacing: 0) {
-			SettingsRow(isCurrent: model.destination == .screen(.settings)) {
+			SettingsRow(isCurrent: model.isSettingsShown) {
 				model.go(to: .screen(.settings))
 			}
 			.padding(.top, Spacing.s2)

@@ -119,7 +119,7 @@ struct AccountRegisterScreen: View {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
 					ScreenState(
-						kind: .empty(title: "No transactions"),
+						kind: .empty(title: "No transactions", emoji: "📭"),
 						action: ("Add transaction", { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }),
 						isActionDisabled: register.isReadOnly,
 						identifier: "register.empty"

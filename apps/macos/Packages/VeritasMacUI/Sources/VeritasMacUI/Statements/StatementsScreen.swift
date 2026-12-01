@@ -35,6 +35,7 @@ struct StatementsScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.focusedSceneValue(\.budgetMonths, BudgetMonthActions(
 			canGoBack: true,
@@ -44,23 +45,23 @@ struct StatementsScreen: View {
 		))
 		.toolbar {
 			ToolbarItem(placement: .navigation) {
-				PeriodStepper(canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "statements")
+				PeriodStepper(canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "statements") {
+					Button { isChoosingPeriod = true } label: {
+						HStack(spacing: Spacing.s1) {
+							Text(model.periodLabel).monospacedDigit()
+							Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+						}
+					}
+					.buttonStyle(.plain)
+					.accessibilityIdentifier("statements.period")
+					.popover(isPresented: $isChoosingPeriod, arrowEdge: .bottom) {
+						PeriodChooser(model: model)
+					}
+				}
 			}
 			ToolbarItem(placement: .principal) {
 				SpanPicker(selection: model.kind, choices: StatementKind.allCases, title: \.title, id: "statements.kind", label: "Statement") { kind in
 					Task { await model.show(kind) }
-				}
-			}
-			ToolbarItem(placement: .primaryAction) {
-				Button { isChoosingPeriod = true } label: {
-					HStack(spacing: Spacing.s1) {
-						Text(model.periodLabel).monospacedDigit()
-						Image(systemName: "chevron.up.chevron.down").imageScale(.small)
-					}
-				}
-				.accessibilityIdentifier("statements.period")
-				.popover(isPresented: $isChoosingPeriod, arrowEdge: .bottom) {
-					PeriodChooser(model: model)
 				}
 			}
 			ToolbarItem(placement: .primaryAction) {
