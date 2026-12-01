@@ -11,7 +11,7 @@ pub enum BankLogoKind {
 	Lender,
 }
 
-/// One bundled logo. `id` names the bundled file `<id>.svg`, or `<id>.png` where no SVG was available.
+/// One bundled bank. `id` names two bundled files, each `<id>.svg` or `<id>.png`: the full logo, and the square app icon under `Icons/`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BankLogo {
 	pub id: &'static str,

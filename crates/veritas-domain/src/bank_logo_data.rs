@@ -2,10 +2,22 @@ use crate::bank_logos::{BankLogo, BankLogoKind};
 
 pub(crate) const CATALOG: &[BankLogo] = &[
 	BankLogo {
+		id: "acorns",
+		name: "Acorns",
+		kind: BankLogoKind::Fintech,
+		aliases: &[],
+	},
+	BankLogo {
 		id: "affirm",
 		name: "Affirm",
 		kind: BankLogoKind::Lender,
 		aliases: &[],
+	},
+	BankLogo {
+		id: "alliant",
+		name: "Alliant Credit Union",
+		kind: BankLogoKind::CreditUnion,
+		aliases: &["Alliant", "Alliant CU"],
 	},
 	BankLogo {
 		id: "ally",
@@ -38,6 +50,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["Apple", "Apple Savings"],
 	},
 	BankLogo {
+		id: "associated-bank",
+		name: "Associated Bank",
+		kind: BankLogoKind::Bank,
+		aliases: &["Associated Banc-Corp", "ASB"],
+	},
+	BankLogo {
 		id: "axos",
 		name: "Axos Bank",
 		kind: BankLogoKind::Bank,
@@ -68,6 +86,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["Betterment Checking"],
 	},
 	BankLogo {
+		id: "bilt",
+		name: "Bilt Rewards",
+		kind: BankLogoKind::Card,
+		aliases: &["Bilt", "Bilt Card"],
+	},
+	BankLogo {
 		id: "bmo",
 		name: "BMO",
 		kind: BankLogoKind::Bank,
@@ -78,6 +102,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		name: "BOK Financial",
 		kind: BankLogoKind::Bank,
 		aliases: &["BOKF", "Bank of Oklahoma"],
+	},
+	BankLogo {
+		id: "brex",
+		name: "Brex",
+		kind: BankLogoKind::Fintech,
+		aliases: &[],
 	},
 	BankLogo {
 		id: "capital-one",
@@ -95,7 +125,7 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		id: "charles-schwab",
 		name: "Charles Schwab",
 		kind: BankLogoKind::Brokerage,
-		aliases: &["Schwab", "CS", "Charles Schwab Bank"],
+		aliases: &["Schwab", "CS", "Charles Schwab Bank", "TD Ameritrade", "TDA", "Ameritrade"],
 	},
 	BankLogo {
 		id: "chase",
@@ -128,10 +158,10 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["COIN"],
 	},
 	BankLogo {
-		id: "comerica",
-		name: "Comerica",
-		kind: BankLogoKind::Bank,
-		aliases: &["Comerica Bank"],
+		id: "credit-karma",
+		name: "Credit Karma",
+		kind: BankLogoKind::Fintech,
+		aliases: &["CK"],
 	},
 	BankLogo {
 		id: "current",
@@ -150,6 +180,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		name: "Digital Federal Credit Union (DCU)",
 		kind: BankLogoKind::CreditUnion,
 		aliases: &["DCU", "Digital Federal"],
+	},
+	BankLogo {
+		id: "discover",
+		name: "Discover",
+		kind: BankLogoKind::Card,
+		aliases: &["Discover Card", "Discover Bank", "Discover Financial", "DFS"],
 	},
 	BankLogo {
 		id: "east-west-bank",
@@ -173,13 +209,19 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		id: "fifth-third",
 		name: "Fifth Third Bank",
 		kind: BankLogoKind::Bank,
-		aliases: &["53", "5/3", "Fifth Third"],
+		aliases: &["53", "5/3", "Fifth Third", "Comerica", "Comerica Bank"],
 	},
 	BankLogo {
 		id: "first-horizon",
 		name: "First Horizon",
 		kind: BankLogoKind::Bank,
 		aliases: &["First Horizon Bank", "FHN"],
+	},
+	BankLogo {
+		id: "first-national-omaha",
+		name: "First National Bank of Omaha",
+		kind: BankLogoKind::Bank,
+		aliases: &["FNBO", "First National Bank Omaha"],
 	},
 	BankLogo {
 		id: "flagstar",
@@ -192,6 +234,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		name: "Frost Bank",
 		kind: BankLogoKind::Bank,
 		aliases: &["Frost", "Cullen/Frost"],
+	},
+	BankLogo {
+		id: "fulton",
+		name: "Fulton Bank",
+		kind: BankLogoKind::Bank,
+		aliases: &["Fulton Financial", "Fulton"],
 	},
 	BankLogo {
 		id: "goldman-sachs",
@@ -224,6 +272,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["IBKR", "IB"],
 	},
 	BankLogo {
+		id: "keybank",
+		name: "KeyBank",
+		kind: BankLogoKind::Bank,
+		aliases: &["Key Bank", "KeyCorp", "Key"],
+	},
+	BankLogo {
 		id: "klarna",
 		name: "Klarna",
 		kind: BankLogoKind::Lender,
@@ -242,6 +296,24 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["Marcus", "Goldman Sachs Marcus"],
 	},
 	BankLogo {
+		id: "merrill",
+		name: "Merrill",
+		kind: BankLogoKind::Brokerage,
+		aliases: &["Merrill Lynch", "Merrill Edge", "Merrill Lynch Bank of America"],
+	},
+	BankLogo {
+		id: "metlife",
+		name: "MetLife",
+		kind: BankLogoKind::Brokerage,
+		aliases: &["Met Life"],
+	},
+	BankLogo {
+		id: "moneygram",
+		name: "MoneyGram",
+		kind: BankLogoKind::Fintech,
+		aliases: &["Money Gram"],
+	},
+	BankLogo {
 		id: "moneylion",
 		name: "MoneyLion",
 		kind: BankLogoKind::Fintech,
@@ -254,10 +326,10 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["MS", "Morgan Stanley at Work"],
 	},
 	BankLogo {
-		id: "navient",
-		name: "Navient",
-		kind: BankLogoKind::Lender,
-		aliases: &[],
+		id: "nationwide",
+		name: "Nationwide",
+		kind: BankLogoKind::Brokerage,
+		aliases: &["Nationwide Insurance", "Nationwide Financial"],
 	},
 	BankLogo {
 		id: "navy-federal",
@@ -272,6 +344,18 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &[],
 	},
 	BankLogo {
+		id: "new-york-life",
+		name: "New York Life",
+		kind: BankLogoKind::Brokerage,
+		aliases: &["NY Life", "New York Life Insurance"],
+	},
+	BankLogo {
+		id: "old-national",
+		name: "Old National Bank",
+		kind: BankLogoKind::Bank,
+		aliases: &["Old National", "ONB"],
+	},
+	BankLogo {
 		id: "patelco",
 		name: "Patelco Credit Union",
 		kind: BankLogoKind::CreditUnion,
@@ -282,6 +366,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		name: "PayPal",
 		kind: BankLogoKind::Fintech,
 		aliases: &["PP", "Pay Pal"],
+	},
+	BankLogo {
+		id: "pinnacle",
+		name: "Pinnacle Bank",
+		kind: BankLogoKind::Bank,
+		aliases: &["Pinnacle Financial Partners", "Pinnacle"],
 	},
 	BankLogo {
 		id: "pnc",
@@ -302,6 +392,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["Principal"],
 	},
 	BankLogo {
+		id: "prosper",
+		name: "Prosper",
+		kind: BankLogoKind::Lender,
+		aliases: &["Prosper Marketplace", "Prosper Loans"],
+	},
+	BankLogo {
 		id: "ramp",
 		name: "Ramp",
 		kind: BankLogoKind::Fintech,
@@ -314,6 +410,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["RJ"],
 	},
 	BankLogo {
+		id: "regions",
+		name: "Regions Bank",
+		kind: BankLogoKind::Bank,
+		aliases: &["Regions", "Regions Financial"],
+	},
+	BankLogo {
 		id: "revolut",
 		name: "Revolut",
 		kind: BankLogoKind::Fintech,
@@ -324,6 +426,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		name: "Robinhood",
 		kind: BankLogoKind::Brokerage,
 		aliases: &["HOOD", "RH"],
+	},
+	BankLogo {
+		id: "rocket-mortgage",
+		name: "Rocket Mortgage",
+		kind: BankLogoKind::Lender,
+		aliases: &["Rocket", "Quicken Loans", "Rocket Companies", "Mr. Cooper"],
 	},
 	BankLogo {
 		id: "sallie-mae",
@@ -356,6 +464,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["Stash Invest"],
 	},
 	BankLogo {
+		id: "state-farm",
+		name: "State Farm",
+		kind: BankLogoKind::Bank,
+		aliases: &["State Farm Bank"],
+	},
+	BankLogo {
 		id: "synchrony",
 		name: "Synchrony",
 		kind: BankLogoKind::Card,
@@ -372,12 +486,6 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		name: "T. Rowe Price",
 		kind: BankLogoKind::Brokerage,
 		aliases: &["TRP", "Rowe Price", "T Rowe"],
-	},
-	BankLogo {
-		id: "td-ameritrade",
-		name: "TD Ameritrade",
-		kind: BankLogoKind::Brokerage,
-		aliases: &["TDA", "Ameritrade"],
 	},
 	BankLogo {
 		id: "td-bank",
@@ -398,16 +506,34 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["SunTrust", "BB&T", "BBT"],
 	},
 	BankLogo {
+		id: "umb",
+		name: "UMB Bank",
+		kind: BankLogoKind::Bank,
+		aliases: &["UMB Financial", "UMB"],
+	},
+	BankLogo {
 		id: "us-bank",
 		name: "U.S. Bank",
 		kind: BankLogoKind::Bank,
 		aliases: &["US Bank", "USBank", "USB"],
 	},
 	BankLogo {
+		id: "usaa",
+		name: "USAA",
+		kind: BankLogoKind::Bank,
+		aliases: &["USAA Bank", "United Services Automobile Association"],
+	},
+	BankLogo {
 		id: "valley-bank",
 		name: "Valley National Bank",
 		kind: BankLogoKind::Bank,
 		aliases: &["Valley", "Valley Bank"],
+	},
+	BankLogo {
+		id: "vanguard",
+		name: "Vanguard",
+		kind: BankLogoKind::Brokerage,
+		aliases: &["The Vanguard Group", "VG"],
 	},
 	BankLogo {
 		id: "varo",
@@ -428,6 +554,18 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["Wealthfront Cash"],
 	},
 	BankLogo {
+		id: "webster",
+		name: "Webster Bank",
+		kind: BankLogoKind::Bank,
+		aliases: &["Webster", "WBS"],
+	},
+	BankLogo {
+		id: "webull",
+		name: "Webull",
+		kind: BankLogoKind::Brokerage,
+		aliases: &[],
+	},
+	BankLogo {
 		id: "wells-fargo",
 		name: "Wells Fargo",
 		kind: BankLogoKind::Bank,
@@ -440,15 +578,27 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["WAB", "Western Alliance"],
 	},
 	BankLogo {
+		id: "western-union",
+		name: "Western Union",
+		kind: BankLogoKind::Fintech,
+		aliases: &["WU"],
+	},
+	BankLogo {
+		id: "wintrust",
+		name: "Wintrust",
+		kind: BankLogoKind::Bank,
+		aliases: &["Wintrust Financial", "Wintrust Bank"],
+	},
+	BankLogo {
 		id: "wise",
 		name: "Wise",
 		kind: BankLogoKind::Fintech,
 		aliases: &["TransferWise"],
 	},
 	BankLogo {
-		id: "zelle",
-		name: "Zelle",
-		kind: BankLogoKind::Fintech,
-		aliases: &["Early Warning"],
+		id: "zions",
+		name: "Zions Bank",
+		kind: BankLogoKind::Bank,
+		aliases: &["Zions", "Zions Bancorporation", "ZION"],
 	},
 ];
