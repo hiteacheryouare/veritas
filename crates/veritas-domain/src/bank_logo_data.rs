@@ -618,6 +618,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["TransferWise"],
 	},
 	BankLogo {
+		id: "zelle",
+		name: "Zelle",
+		kind: BankLogoKind::Fintech,
+		aliases: &["Early Warning"],
+	},
+	BankLogo {
 		id: "zions",
 		name: "Zions Bank",
 		kind: BankLogoKind::Bank,
