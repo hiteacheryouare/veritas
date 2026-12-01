@@ -14,6 +14,9 @@ struct WorkspaceWindow: View {
 		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport
 	)
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
+	@State private var splash = LaunchEnvironment.launchSplash()
+	@State private var emptyLockup: CGRect?
+	@State private var sidebarLockup: CGRect?
 	@SceneStorage("destination") private var storedDestination = Destination.start
 	@SceneStorage("budgetDirectory") private var storedBudgetDirectory = ""
 
@@ -22,8 +25,21 @@ struct WorkspaceWindow: View {
 		Group {
 			if model.phase == .open {
 				WorkspaceView(model: model, tour: tour)
+					.environment(\.launchCovers, splash?.isShown == true)
+					.environment(\.sidebarLockupMoved) { sidebarLockup = $0 }
 			} else {
-				EmptyStateView(isWorking: model.phase == .working, newBudget: model.startNewBudget, importActualZip: chooseActualZip)
+				EmptyStateView(
+					isWorking: model.phase == .working,
+					newBudget: model.startNewBudget,
+					importActualZip: chooseActualZip,
+					isCovered: splash?.isShown == true,
+					lockupMoved: { emptyLockup = $0 }
+				)
+			}
+		}
+		.overlay {
+			if let splash, splash.isShown {
+				LaunchSplashView(splash: splash, landing: landing)
 			}
 		}
 		.frame(minWidth: 900, minHeight: 560)
@@ -104,10 +120,19 @@ struct WorkspaceWindow: View {
 			} else {
 				await model.reopenMostRecent()
 			}
+			// Normally the phase change has released it already; this covers a launch with no budget to open.
+			splash?.openFinished()
+		}
+		.onChange(of: model.phase) { _, phase in
+			splash?.phaseChanged(to: phase)
 		}
 		.onDisappear {
 			Task { await model.closeBudget() }
 		}
+	}
+
+	private var landing: LaunchSplashView.Landing? {
+		model.phase == .open ? sidebarLockup.map { .sidebar($0) } : emptyLockup.map { .emptyState($0) }
 	}
 
 	private var restoredBudgetDirectory: URL? {
