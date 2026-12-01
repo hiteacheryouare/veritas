@@ -22,7 +22,7 @@ struct AccountIdentitySheet: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			HStack(spacing: Spacing.s3) {
-				AccountTile(shown: shown, size: 40, account: model.accountID, name: name)
+				AccountTile(shown: shown, size: 40, account: model.accountID, name: name, fullLogo: true)
 				Text(name)
 					.font(.text(.title, weight: .semibold))
 					.lineLimit(1)
@@ -161,7 +161,7 @@ private struct LogoChoice: View {
 	var body: some View {
 		Button(action: action) {
 			VStack(spacing: Spacing.s1) {
-				AccountTile(shown: .logo(logoId: logo.id), size: 40, name: logo.name)
+				AccountTile(shown: .logo(logoId: logo.id), size: 40, name: logo.name, fullLogo: true)
 				Text(logo.name)
 					.font(.text(.caption))
 					.lineLimit(2)

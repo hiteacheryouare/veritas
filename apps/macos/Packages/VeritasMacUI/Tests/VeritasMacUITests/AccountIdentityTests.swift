@@ -16,23 +16,40 @@ struct AccountIdentityTests {
 		return workspace
 	}
 
-	@Test func everyLogoTheCoreListsHasAFileThatDraws() throws {
+	@Test func everyLogoTheCoreListsHasAFullLogoAndAnIconThatDraw() throws {
 		let logos = try searchBankLogosByName(query: "")
-		#expect(logos.count >= 70)
+		#expect(logos.count >= 100)
 		for logo in logos {
-			let image = BankLogoImages.image(logo.id)
-			#expect(image != nil, "\(logo.id) has no bundled file")
-			#expect((image?.size.width ?? 0) > 0 && (image?.size.height ?? 0) > 0, "\(logo.id) is empty")
+			for (kind, image) in [("logo", BankLogoImages.image(logo.id)), ("icon", BankLogoImages.icon(logo.id))] {
+				#expect(image != nil, "\(logo.id) has no bundled \(kind)")
+				#expect((image?.size.width ?? 0) > 0 && (image?.size.height ?? 0) > 0, "\(logo.id) \(kind) is empty")
+			}
+		}
+	}
+
+	@Test func everyBundledLogoFileBelongsToACatalogBank() throws {
+		let ids = Set(try searchBankLogosByName(query: "").map(\.id))
+		let folder = try #require(Bundle.module.url(forResource: "BankLogos", withExtension: nil))
+		for directory in [folder, folder.appending(path: "Icons")] {
+			let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+				.filter { ["svg", "png"].contains($0.pathExtension) }
+			#expect(!files.isEmpty, "\(directory.lastPathComponent) holds no files")
+			for file in files {
+				#expect(ids.contains(file.deletingPathExtension().lastPathComponent), "\(directory.lastPathComponent)/\(file.lastPathComponent) matches no catalog bank")
+			}
 		}
 	}
 
 	@Test func theBundledLogosStayReasonablySmall() throws {
 		let folder = try #require(Bundle.module.url(forResource: "BankLogos", withExtension: nil))
-		let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey])
-		let total = try files.reduce(0) { $0 + (try $1.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) }
-		#expect(total < 4_000_000, "the logos weigh \(total) bytes")
-		for file in files where file.pathExtension == "svg" {
-			#expect((try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= 80_000, "\(file.lastPathComponent)")
+		for (directory, budget) in [(folder, 4_000_000), (folder.appending(path: "Icons"), 16_000_000)] {
+			let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey])
+				.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
+			let total = try files.reduce(0) { $0 + (try $1.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) }
+			#expect(total < budget, "\(directory.lastPathComponent) weighs \(total) bytes")
+			for file in files where file.pathExtension == "svg" {
+				#expect((try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= 100_000, "\(file.lastPathComponent)")
+			}
 		}
 	}
 

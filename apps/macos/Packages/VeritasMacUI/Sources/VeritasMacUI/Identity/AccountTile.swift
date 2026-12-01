@@ -3,14 +3,29 @@ import SwiftUI
 import VeritasCore
 import VeritasDesign
 
-/// A bundled bank logo, drawn from the SVG the app ships. Nothing is fetched.
+/// A bundled bank logo, drawn from the SVG or PNG the app ships. Nothing is
+/// fetched. Each bank has two: its full logo in `BankLogos/`, for the account
+/// header and the picker, and its square app icon in `BankLogos/Icons/`, for
+/// the small spots.
 @MainActor
 enum BankLogoImages {
-	private static let cache = NSCache<NSString, NSImage>()
+	private static let logos = NSCache<NSString, NSImage>()
+	private static let icons = NSCache<NSString, NSImage>()
+
+	static let logoFolder = "BankLogos"
+	static let iconFolder = "BankLogos/Icons"
 
 	static func image(_ id: String) -> NSImage? {
+		load(id, folder: logoFolder, cache: logos)
+	}
+
+	static func icon(_ id: String) -> NSImage? {
+		load(id, folder: iconFolder, cache: icons)
+	}
+
+	private static func load(_ id: String, folder: String, cache: NSCache<NSString, NSImage>) -> NSImage? {
 		if let hit = cache.object(forKey: id as NSString) { return hit }
-		guard let url = ["svg", "png"].lazy.compactMap({ Bundle.module.url(forResource: id, withExtension: $0, subdirectory: "BankLogos") }).first,
+		guard let url = ["svg", "png"].lazy.compactMap({ Bundle.module.url(forResource: id, withExtension: $0, subdirectory: folder) }).first,
 			let image = NSImage(contentsOf: url)
 		else { return nil }
 		cache.setObject(image, forKey: id as NSString)
@@ -59,12 +74,19 @@ struct AccountTile: View {
 	var account = ""
 	/// The account's name, which the tile is read as.
 	var name = ""
+	/// A bank logo shows the bank's full logo, as wide as it is, instead of its square icon.
+	var fullLogo = false
+
+	private var showsFullLogo: Bool {
+		if fullLogo, case .logo = shown { return true }
+		return false
+	}
 
 	private var corner: CGFloat { size <= 20 ? Radius.bar : Radius.field }
 
 	var body: some View {
 		content
-			.frame(width: size, height: size)
+			.frame(width: showsFullLogo ? nil : size, height: size)
 			.clipShape(.rect(cornerRadius: corner))
 			.accessibilityElement()
 			.accessibilityLabel(Self.spokenName(shown, accountName: name))
@@ -77,18 +99,7 @@ struct AccountTile: View {
 				.font(.system(size: size * 0.78))
 				.minimumScaleFactor(0.5)
 		case .logo(let id):
-			Group {
-				if let image = BankLogoImages.image(id) {
-					Image(nsImage: image)
-						.resizable()
-						.scaledToFit()
-						.padding(size * 0.14)
-				} else {
-					Color.clear
-				}
-			}
-			.background(Color.surfacePaper)
-			.overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(Color.edgeControl, lineWidth: 0.5))
+			logo(id)
 		case .image(let png):
 			if let image = UploadedImages.image(png, account: account) {
 				Image(nsImage: image)
@@ -103,6 +114,37 @@ struct AccountTile: View {
 				.foregroundStyle(Color.textSecondary)
 				.frame(width: size, height: size)
 				.background(Color.surfaceSelected)
+		}
+	}
+
+	@ViewBuilder private func logo(_ id: String) -> some View {
+		if showsFullLogo {
+			Group {
+				if let image = BankLogoImages.image(id) {
+					Image(nsImage: image)
+						.resizable()
+						.scaledToFit()
+						.frame(maxWidth: size * 3, maxHeight: size * 0.72)
+						.padding(size * 0.14)
+				} else {
+					Color.clear.frame(width: size)
+				}
+			}
+			.background(Color.surfacePaper)
+			.overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(Color.edgeControl, lineWidth: 0.5))
+		} else {
+			Group {
+				if let image = BankLogoImages.icon(id) {
+					Image(nsImage: image)
+						.resizable()
+						.scaledToFill()
+				} else {
+					Color.clear
+				}
+			}
+			.frame(width: size, height: size)
+			.background(Color.surfacePaper)
+			.overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(Color.edgeControl, lineWidth: 0.5))
 		}
 	}
 

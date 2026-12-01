@@ -371,7 +371,7 @@ private struct AccountHeader: View {
 		HStack(spacing: Spacing.s3) {
 			if let name {
 				Button(action: change) {
-					AccountTile(shown: shown, size: 32, account: accountID, name: name)
+					AccountTile(shown: shown, size: 32, account: accountID, name: name, fullLogo: true)
 						.contentShape(.rect)
 				}
 				.buttonStyle(.plain)
