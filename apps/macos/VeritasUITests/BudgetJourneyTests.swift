@@ -271,6 +271,18 @@ final class BudgetJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "budget-hidden-decimals")
 	}
 
+	/// The card is one button whose label is the sentence VoiceOver reads (TB-1.1),
+	/// not the figure and caption it draws. Not yet run: it needs Ryan's keyboard session.
+	@MainActor
+	func testTheToBudgetButtonSpeaksTheWholeCardAsItsLabel() throws {
+		let app = openBudget()
+		let card = app.buttons["budget.toBudget"]
+		XCTAssertTrue(card.waitForExistence(timeout: 5))
+		let pattern = #"^(To Budget|Overbudgeted): -?[^,]+(, .+ held for next month)?$"#
+		XCTAssertNotNil(card.label.range(of: pattern, options: .regularExpression), card.label)
+		XCTAssertEqual(card.value as? String, nil, "the label carries it, not a separate value")
+	}
+
 	@MainActor
 	func testAddTransactionButtonOpensQuickEntry() {
 		let app = openBudget()

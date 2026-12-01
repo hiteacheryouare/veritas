@@ -264,6 +264,41 @@ mod tests {
 	}
 
 	#[test]
+	fn digits_and_letters_run_together_are_one_token() {
+		let tokens: Vec<String> = super::words("What did 3days cost?")
+			.into_iter()
+			.map(|word| word.text)
+			.collect();
+		assert_eq!(tokens, ["what", "did", "3days", "cost"]);
+		assert!(!refuses("What was my 3days spending last month?", &[]));
+		assert!(refuses("What was my 3 days spending last month?", &[]));
+	}
+
+	#[test]
+	fn an_ampersand_name_is_one_span_however_it_is_asked() {
+		let budget = names(&["Food & Drink", "Holidays & Gifts"]);
+		for question in [
+			"How much did I spend on Food & Drink last year?",
+			"How much did I spend on food and drink last year?",
+			"How much did I spend on Holidays & Gifts last year?",
+			"How much did I spend on holidays and gifts last year?",
+		] {
+			assert!(!refuses(question, &budget), "{question}");
+		}
+		assert!(
+			refuses("How much did I spend on holidays and gifts last year?", &[]),
+			"without the name, holidays is a time word"
+		);
+		assert!(
+			refuses(
+				"How much did I spend on Holidays & Gifts over the holidays last year?",
+				&budget
+			),
+			"a time word outside the span still refuses"
+		);
+	}
+
+	#[test]
 	fn a_greeting_is_not_a_time() {
 		assert!(!refuses("Good morning, what did I spend last month?", &[]));
 		assert!(!refuses("Good afternoon, and good evening", &[]));
