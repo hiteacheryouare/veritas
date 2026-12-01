@@ -276,7 +276,7 @@ Per item, under B:
 | Peer page | Ready gate, fade-through with 4 pt rise | Ready gate, cross-fade over `fast`, no rise |
 | Card morph | `morph` | Cross-fade over `fast` |
 | Short push | 24 pt slide and fade | Cross-fade over `fast` |
-| Sheet step change | Cross-fade in place, height not animated | Cross-fade, height changes in one frame |
+| Sheet step change | Cross-fade in place, height not animated | Swaps at once, height changes in one frame |
 | Banner and bar fold | Height and staged fade | Fade over `fast`, height changes in one frame |
 | Coach mark between anchors | `settle` move | Fade out, fade in at the new anchor |
 | Mo Nee question bubble | Fade and 8 pt rise | Fade over `fast` |
@@ -342,6 +342,7 @@ Screens never write a duration, a curve or a spring. They name a preset.
 | `Motion.perform(_:_:)` | Replaces `withAnimation`, takes a named motion |
 | `.valueChange(_:)` | A money figure's cross-fade. Never a digit roll |
 | `.shown(_:)` | Fades only the view's opacity, so nothing else changing alongside it animates |
+| `.holdsHeight(whileChanging:)` | Holds a sheet's height at the outgoing step's while the step fades out (`leave`), then drops it in one jump. A taller step is not held, and Reduce Motion skips the hold |
 | `.still(whenChanging:)` | No animation in the subtree when a key changes, such as drain bars when the month changes |
 | `.stillOnRapidRepeat(of:)` | The rapid-repeat rule for a value |
 | `.withoutMotion()` | No animation in the subtree at all |

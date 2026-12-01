@@ -4,23 +4,21 @@ import SwiftUI
 /// Keeps a stepped sheet's height at the old step's while the old step fades
 /// out, then lets it snap once to the new step's (design/motion.md, Sheets).
 /// The hold is a floor, so a taller step still takes its height at once.
+/// SwiftUI reports the new height before any `onChange` of the step runs, so the
+/// hold starts from the geometry change, which carries the old height too.
 @MainActor @Observable
 public final class StepHeightHold {
 	public private(set) var floor: CGFloat?
-	private var settled: CGFloat = 0
 	private var release: Task<Void, Never>?
 
 	public init() {}
 
-	/// The height of the content as it lays out. Ignored while a hold is running,
-	/// because the outgoing and incoming steps overlap then.
-	public func measured(_ height: CGFloat) {
-		if floor == nil { settled = height }
-	}
-
-	public func stepChanged(holdingFor duration: Duration) {
+	/// A step took `new` height where the last one had `old`. Only a shorter step is
+	/// held, at the outgoing height. A second change mid-hold keeps the taller one covered.
+	public func stepChanged(from old: CGFloat, to new: CGFloat, holdingFor duration: Duration) {
+		guard old > new, duration > .zero else { return }
 		release?.cancel()
-		floor = settled
+		floor = max(floor ?? 0, old)
 		release = Task { [weak self] in
 			try? await Task.sleep(for: duration)
 			guard !Task.isCancelled else { return }
@@ -47,13 +45,15 @@ private struct HoldsHeightModifier<Value: Equatable>: ViewModifier {
 	let value: Value
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 	@State private var hold = StepHeightHold()
+	@State private var measuredValue: Value?
 
 	func body(content: Content) -> some View {
 		content
-			.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hold.measured($0) }
-			.frame(minHeight: hold.floor, alignment: .topLeading)
-			.onChange(of: value) {
-				hold.stepChanged(holdingFor: .seconds(Motion.leave.duration(reduceMotion: reduceMotion) * Motion.timeScale))
+			.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { old, new in
+				defer { measuredValue = value }
+				guard let measuredValue, measuredValue != value else { return }
+				hold.stepChanged(from: old, to: new, holdingFor: .seconds(Motion.leave.duration(reduceMotion: reduceMotion) * Motion.timeScale))
 			}
+			.frame(minHeight: hold.floor, alignment: .topLeading)
 	}
 }
