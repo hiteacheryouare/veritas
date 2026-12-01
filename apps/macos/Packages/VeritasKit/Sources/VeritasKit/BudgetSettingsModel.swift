@@ -69,8 +69,14 @@ public final class BudgetSettingsModel {
 		isBackingUp = true
 		defer { isBackingUp = false }
 		// A failed backup never blocks editing; the core records why in the status.
-		try? await session.backUpNow()
-		await refreshBackup()
+		let failed: Bool
+		do {
+			try await session.backUpNow()
+			failed = false
+		} catch {
+			failed = true
+		}
+		guard await refreshBackup(), failed else { return nil }
 		return backup.lastProblem
 	}
 
@@ -100,11 +106,14 @@ public final class BudgetSettingsModel {
 		}
 	}
 
-	func refreshBackup() async {
+	@discardableResult
+	func refreshBackup() async -> Bool {
 		do {
 			backup = try await session.backupStatus()
+			return true
 		} catch {
 			report(error)
+			return false
 		}
 	}
 }

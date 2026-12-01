@@ -64,7 +64,7 @@ struct RegisterTable: NSViewRepresentable {
 			let isFirstPass = coordinator.focusRequest == nil
 			coordinator.focusRequest = focusRequest
 			if !isFirstPass {
-				// The page is enabled again a turn after the popup closes.
+				// Changing the first responder from inside updateNSView isn't allowed; defer it.
 				Task { @MainActor in table.window?.makeFirstResponder(table) }
 			}
 		}
