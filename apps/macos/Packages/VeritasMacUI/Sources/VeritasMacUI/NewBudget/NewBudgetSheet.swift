@@ -12,8 +12,8 @@ struct NewBudgetSheet: View {
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			Text(title)
 				.font(.text(.title, weight: .semibold))
-			// The steps overlap as they cross-fade and the height is never animated,
-			// so Continue never slides under a quick second click.
+			// The height is never animated: it grows at once and shrinks once the old
+			// step has faded out, so Continue never slides under a quick second click.
 			ZStack(alignment: .topLeading) {
 				Group {
 					switch setup.step {
@@ -24,6 +24,7 @@ struct NewBudgetSheet: View {
 				}
 				.motionTransition(.fade)
 			}
+			.holdsHeight(whileChanging: setup.step)
 			.frame(maxWidth: .infinity, alignment: .leading)
 			if let problem = setup.problem {
 				ProblemNote(text: problem)
