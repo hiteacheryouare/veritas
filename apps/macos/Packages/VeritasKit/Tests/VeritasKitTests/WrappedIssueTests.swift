@@ -372,6 +372,43 @@ struct WrappedIssueTests {
 		}
 	}
 
+	static func zeroNet(priorNet: Int64) -> WrappedReport {
+		let change: YearChange = priorNet > 0 ? .basisPoints(value: -10_000) : .basisPoints(value: 10_000)
+		var report = zeroNet()
+		report.priorYear = WrappedPriorYear(totalIn: .newThisYear, totalOut: .newThisYear, net: change, from: nil)
+		return report
+	}
+
+	/// W-37: a full prior year keeps the Left over row's note, and the sentence holds no comparison.
+	@Test(arguments: [(40_000 as Int64, "\u{2212}100% vs 2026"), (-40_000 as Int64, "+100% vs 2026")])
+	func w37_aZeroNetKeepsItsPriorYearNote(priorNet: Int64, note: String) {
+		for redacted in [false, true] {
+			let ledger = Self.page(.ledger, Self.zeroNet(priorNet: priorNet), redacted: redacted)
+			let net = ledger?.rows.first { $0.id == "net" }
+			#expect(net?.label == "Left over")
+			#expect(net?.value == (redacted ? "0.0% of what came in" : "$0.00"), "\(net?.value ?? "")")
+			#expect(net?.note == note, "\(net?.note ?? "")")
+			#expect(ledger?.dek == "What came in covered what was spent.", "no comparison inside the sentence: \(ledger?.dek ?? "")")
+		}
+	}
+
+	/// W-37: a partial prior year shows the row bare, and the line appears once, in the dek.
+	@Test func w37_aZeroNetOnAPartialPriorYearSaysSoOnceInTheDek() {
+		let line = "No full prior year to compare. Your budget starts September 1, 2026."
+		var report = Self.zeroNet()
+		report.priorYear = WrappedPriorYear(totalIn: .newThisYear, totalOut: .newThisYear, net: .basisPoints(value: -10_000), from: "2026-09-01")
+		for redacted in [false, true] {
+			let ledger = Self.page(.ledger, report, redacted: redacted)
+			let net = ledger?.rows.first { $0.id == "net" }
+			#expect(net?.label == "Left over")
+			#expect(net?.value == (redacted ? "0.0% of what came in" : "$0.00"), "\(net?.value ?? "")")
+			#expect(net?.note == nil)
+			#expect(ledger?.rows.allSatisfy { $0.note == nil } == true)
+			#expect(ledger?.dek == "What came in covered what was spent. \(line)", "\(ledger?.dek ?? "")")
+			#expect((ledger?.text ?? []).filter { $0.contains("No full prior year") }.count == 1)
+		}
+	}
+
 	@Test func w23_aYearOfTransfersOnlyWritesNoNetSentence() {
 		for redacted in [false, true] {
 			let ledger = Self.page(.ledger, Self.transfersOnly, redacted: redacted)
