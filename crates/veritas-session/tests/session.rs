@@ -389,14 +389,15 @@ fn opening_waits_briefly_for_a_writer_that_is_closing() {
 	let (_root, dir) = imported("session-retry");
 	let held = acquire(&dir).unwrap();
 	assert!(matches!(held, Access::Writer(_)));
-	let closing = std::thread::spawn(move || {
-		std::thread::sleep(Duration::from_millis(25));
-		drop(held);
-	});
+	let held = Mutex::new(Some(held));
+	let release_once = Arc::new(move || drop(held.lock().unwrap().take()));
+	let options = SessionOptions {
+		before_lock_retry: Some(release_once),
+		..TestClock::new().options()
+	};
 
-	let session = TestSession::open(&dir, TestClock::new().options()).unwrap();
+	let session = TestSession::open(&dir, options).unwrap();
 
-	closing.join().unwrap();
 	assert_eq!(session.read_only(), None);
 }
 

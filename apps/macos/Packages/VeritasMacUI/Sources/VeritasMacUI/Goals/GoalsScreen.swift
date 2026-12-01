@@ -58,13 +58,14 @@ struct GoalsScreen: View {
 			if !goals.hasLoaded {
 				ScreenState(kind: .loading)
 			} else if goals.open.isEmpty, goals.archive.isEmpty {
-				ScreenState(kind: .empty(title: "No goals"), action: ("New goal", { isCreating = true }), isActionDisabled: workspace.readOnly != nil, identifier: "goals.empty")
+				ScreenState(kind: .empty(title: "No goals", emoji: "🎯"), action: ("New goal", { isCreating = true }), isActionDisabled: workspace.readOnly != nil, identifier: "goals.empty")
 			}
 		}
 		.background(.surfaceWindow)
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
 			guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys), let move = Self.move(for: press.key) else { return .ignored }
@@ -200,7 +201,7 @@ private struct LargeGoalCard: View {
 				.padding(.top, 2)
 				.padding(.bottom, Spacing.s2)
 			Label {
-				Text(words.note)
+				Moment(words.note, emoji: words.flourish)
 			} icon: {
 				Image(systemName: words.tone.symbol ?? "checkmark.circle")
 			}
@@ -251,7 +252,7 @@ private struct ArchivedGoalRow: View {
 					.foregroundStyle(.textPrimary)
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
-			Text(words.note)
+			Moment(words.note, emoji: words.flourish)
 				.frame(width: 200, alignment: .leading)
 			Text(words.detail ?? "")
 				.font(.figures(.body))
