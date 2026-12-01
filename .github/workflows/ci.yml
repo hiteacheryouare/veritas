@@ -181,6 +181,11 @@ jobs:
         working-directory: apps/macos/Packages/VeritasKit
         run: swift test
 
+      # The screen package's tests, including the check that every bundled bank logo and icon draws.
+      - name: Mac UI package tests
+        working-directory: apps/macos/Packages/VeritasMacUI
+        run: swift test
+
       - name: Build the app
         run: cargo xtask app
 
