@@ -7,7 +7,8 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 use veritas_domain::{
-	AccountId, BudgetData, CivilDate, CoreError, Money, PayeeId, RuleId, Schedule, ScheduleId,
+	Account, AccountId, BudgetData, CivilDate, CoreError, Money, PayeeId, RuleId, Schedule,
+	ScheduleId,
 };
 
 use crate::action::RuleTransaction;
@@ -148,12 +149,28 @@ struct Facts<'a> {
 	date_op_is: bool,
 }
 
-impl Facts<'_> {
+impl<'a> Facts<'a> {
 	fn recurring(&self) -> bool {
 		self.raw_date
 			.as_ref()
 			.and_then(Value::as_object)
 			.is_some_and(|config| config.contains_key("frequency"))
+	}
+
+	/// `_account` as Actual's service and Post transaction read it, through
+	/// AQL: a reference to a deleted or missing account is null
+	/// (`aql/compiler.ts:166-187`), so it is cleared here. Returns the live
+	/// account, which may be closed: AQL doesn't filter on `closed`.
+	fn live_account(&mut self, budget: &'a BudgetData) -> Option<&'a Account> {
+		let live = self
+			.account
+			.as_ref()
+			.and_then(|account| budget.accounts.get(account))
+			.filter(|account| !account.tombstone);
+		if live.is_none() {
+			self.account = None;
+		}
+		live
 	}
 }
 
@@ -448,18 +465,12 @@ pub fn advance_schedules(
 			continue;
 		};
 		// Since 26.12 a schedule without an account takes its turn too
-		// (`_account: null`, `lc/server/schedules/app.ts:688-694`). AQL
-		// reads a reference to a deleted or missing account as null
-		// (`aql/compiler.ts:166-187`), so those count as no account.
-		let live = facts
-			.account
-			.as_ref()
-			.and_then(|account| budget.accounts.get(account))
-			.filter(|account| !account.tombstone);
-		match live {
-			Some(account) if account.closed => continue,
-			Some(_) => {}
-			None => facts.account = None,
+		// (`_account: null`, `lc/server/schedules/app.ts:688-694`).
+		if facts
+			.live_account(budget)
+			.is_some_and(|account| account.closed)
+		{
+			continue;
 		}
 		planner.advance(&facts, today);
 	}
@@ -605,7 +616,8 @@ pub fn post_now(
 	dated_today: bool,
 	today: CivilDate,
 ) -> Result<SchedulePlan, CoreError> {
-	let facts = schedule_facts(budget, id)?;
+	let mut facts = schedule_facts(budget, id)?;
+	facts.live_account(budget);
 	let date = if dated_today {
 		Some(today)
 	} else {
@@ -700,7 +712,8 @@ pub fn post_today_pays(
 	id: &ScheduleId,
 	today: CivilDate,
 ) -> Result<bool, CoreError> {
-	let facts = schedule_facts(budget, id)?;
+	let mut facts = schedule_facts(budget, id)?;
+	facts.live_account(budget);
 	let Some(next) = facts.schedule.next_date.filter(|_| facts.account.is_some()) else {
 		return Ok(false);
 	};
@@ -716,8 +729,10 @@ pub fn post_today_pays(
 /// Whether "Post transaction" or Paid on `today` ends the bill, so an
 /// auto-post bill lets the service run again today, as `updateSchedule` does.
 pub fn paying_now_ends(budget: &BudgetData, id: &ScheduleId, today: CivilDate) -> bool {
-	schedule_facts(budget, id)
-		.is_ok_and(|facts| matches!(early_move(&facts, today), EarlyMove::Ends))
+	schedule_facts(budget, id).is_ok_and(|mut facts| {
+		facts.live_account(budget);
+		matches!(early_move(&facts, today), EarlyMove::Ends)
+	})
 }
 
 /// R-BILL-3 **Paid**: post the bill with the amount and date Ryan confirmed.
@@ -737,10 +752,16 @@ pub fn pay(
 	date: CivilDate,
 	today: CivilDate,
 ) -> Result<SchedulePlan, CoreError> {
-	let facts = schedule_facts(budget, id)?;
+	let mut facts = schedule_facts(budget, id)?;
 	if facts.account.is_none() {
 		return Err(CoreError::Invalid(
 			"Choose an account for this bill before marking it paid".into(),
+		));
+	}
+	if facts.live_account(budget).is_none() {
+		return Err(CoreError::Invalid(
+			"This bill's account was deleted. Choose another account for it before marking it paid."
+				.into(),
 		));
 	}
 	let mut planner = Planner {
@@ -1453,6 +1474,76 @@ mod tests {
 			"2026-12-01",
 		);
 		assert_eq!(plan, SchedulePlan::default());
+	}
+
+	/// The bill's account deleted (`gone`) or missing from the budget.
+	fn on_a_dead_account(gone: bool, posts: bool) -> BudgetData {
+		let mut budget = budget_with(&bill(monthly(), posts), "2026-12-15");
+		let checking = AccountId::new("checking");
+		if gone {
+			budget.accounts.get_mut(&checking).unwrap().tombstone = true;
+		} else {
+			budget.accounts.remove(&checking);
+		}
+		budget
+	}
+
+	// `postTransactionForSchedule` loads the schedule through AQL, which
+	// reads a reference to a deleted or missing account as null
+	// (aql/compiler.ts:166-187), so it returns at schedules/app.ts:605.
+	#[test]
+	fn posting_on_a_deleted_or_missing_account_does_nothing() {
+		let id = ScheduleId::new("rent");
+		for gone in [true, false] {
+			for posts in [false, true] {
+				let budget = on_a_dead_account(gone, posts);
+				for dated_today in [false, true] {
+					assert_eq!(
+						posted_now(&budget, dated_today, "2026-12-01"),
+						SchedulePlan::default(),
+						"deleted: {gone}"
+					);
+				}
+				assert!(!post_today_pays(&budget, &id, day("2026-12-01")).unwrap());
+				assert!(!paying_now_ends(&budget, &id, day("2026-12-01")));
+			}
+		}
+		// A closed account still posts and moves on: AQL doesn't filter on `closed`.
+		let mut closed = budget_with(&bill(monthly(), false), "2026-12-15");
+		closed
+			.accounts
+			.get_mut(&AccountId::new("checking"))
+			.unwrap()
+			.closed = true;
+		let plan = posted_now(&closed, false, "2026-12-01");
+		assert_eq!(plan.posts.len(), 1);
+		assert_eq!(plan.writes.len(), 1);
+		assert!(post_today_pays(&closed, &id, day("2026-12-01")).unwrap());
+	}
+
+	#[test]
+	fn paid_on_a_deleted_or_missing_account_is_refused() {
+		for gone in [true, false] {
+			let budget = on_a_dead_account(gone, false);
+			let book = RuleBook::new(&budget);
+			let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
+			let refused = pay(
+				&book,
+				&budget,
+				&mut payees,
+				&ScheduleId::new("rent"),
+				Money::from_minor(-150_000),
+				day("2026-12-01"),
+				day("2026-12-01"),
+			);
+			assert!(
+				matches!(
+					refused,
+					Err(CoreError::Invalid(ref note)) if note == "This bill's account was deleted. Choose another account for it before marking it paid."
+				),
+				"deleted: {gone}: {refused:?}"
+			);
+		}
 	}
 
 	#[test]

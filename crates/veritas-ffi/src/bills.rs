@@ -229,7 +229,9 @@ pub struct BillDetail {
 	/// The next few occurrences from `today`, weekend moves applied.
 	pub next_dates: Vec<String>,
 	/// Whether Paid dated `today` counts as paying the next occurrence in
-	/// Actual. When it doesn't, Paid also moves the bill on itself.
+	/// Actual. When it doesn't, Paid also moves the bill on itself. v30:
+	/// Paid before the next date always moves the bill on at once, so this
+	/// only matters on or after the next date.
 	pub paid_today_counts: bool,
 }
 

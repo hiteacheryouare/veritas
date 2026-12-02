@@ -18,8 +18,8 @@ use serde_json::{Value, json};
 use veritas_domain::{AccountId, CivilDate, Money, PayeeId, ScheduleId};
 use veritas_rules::{
 	Bill, BillAmount, BillDate, BudgetPayees, Frequency, NextDateWrite, Op, Repeat, RepeatEnd,
-	RepeatPattern, RuleBook, ScheduleWrite, WeekendMove, advance_schedules, bill_from_schedule,
-	next_date_from, parse_date_value,
+	RepeatPattern, RuleBook, SchedulePlan, ScheduleWrite, WeekendMove, advance_schedules,
+	bill_from_schedule, next_date_from, parse_date_value, post_now, post_today_pays,
 };
 
 fn day(text: &str) -> CivilDate {
@@ -456,4 +456,87 @@ fn the_schedule_service_matches_the_oracle() {
 		"{} transactions posted, {moved} schedule writes, all match",
 		actual.len()
 	);
+}
+
+/// Post transaction on a bill whose account was deleted: Actual's
+/// `postTransactionForSchedule` reads the account through AQL as null and
+/// returns without posting or moving the bill (`schedules/app.ts:604-606`),
+/// and Veritas does the same. Closing an account with no transactions
+/// deletes it.
+#[test]
+fn posting_a_bill_whose_account_was_deleted_does_nothing_in_either_app() {
+	let Some(oracle) = oracle_dir() else {
+		eprintln!(
+			"skipping the deleted-account oracle test: tools/actual-oracle/node_modules is missing, run `cargo xtask oracle setup`"
+		);
+		return;
+	};
+	let (created, today) = ("2026-11-01", "2026-11-05");
+	let id = ScheduleId::new(uuid(10, 900).as_str());
+	let bill = Bill {
+		name: Some("Parking".into()),
+		payee: Some(PayeeId::new(payees()[1].0.as_str())),
+		account: Some(AccountId::new(accounts()[2].as_str())),
+		amount: BillAmount::Exact(Money::from_minor(-4_000)),
+		date: BillDate::Repeat(Repeat {
+			start: day("2026-11-20"),
+			interval: 1,
+			frequency: Frequency::Monthly,
+			patterns: Vec::new(),
+			weekend: None,
+			end: RepeatEnd::Never,
+		}),
+		category: None,
+		posts_transaction: false,
+	};
+	let mut ops = setup_ops();
+	ops.push(create_op(&id, &bill));
+	ops.push(json!({"op": "closeAccount", "id": accounts()[2]}).to_string());
+	let scratch = scratch_dir("dead-account");
+	let base = repo_root().join("fixtures/synthetic/small.zip");
+	let _ = apply_text_and_dump(
+		&oracle,
+		&scratch,
+		"created",
+		&base,
+		&ops_text(&ops),
+		created,
+	);
+	let before = dump(
+		&oracle,
+		&scratch.join("created.zip").to_string_lossy(),
+		today,
+	);
+	let ran = scratch.join("posted.zip");
+	apply_only(
+		&oracle,
+		&scratch.join("created.zip"),
+		vec![json!({"op": "postSchedule", "id": id.as_str(), "today": false})],
+		&ran,
+		today,
+	);
+	let after = dump(&oracle, &ran.to_string_lossy(), today);
+	let _ = std::fs::remove_dir_all(&scratch);
+
+	let budget = budget_from_dump(&before);
+	assert!(
+		budget.accounts[&AccountId::new(accounts()[2].as_str())].tombstone,
+		"closing the empty account deleted it"
+	);
+	let rows = |dump: &Value| {
+		dump["tables"]["transactions"]["rows"]
+			.as_array()
+			.unwrap()
+			.len()
+	};
+	assert_eq!(rows(&after), rows(&before), "Actual posted nothing");
+	let next = |dump: &Value| dump["computed"]["schedules"][id.as_str()]["nextDate"].clone();
+	assert_eq!(next(&after), next(&before), "Actual left the next date");
+	assert_eq!(next(&before), json!("2026-11-20"));
+
+	let book = RuleBook::new(&budget);
+	let mut payees = BudgetPayees::new(&budget, || PayeeId::new("made"));
+	let plan = post_now(&book, &budget, &mut payees, &id, false, day(today)).unwrap();
+	assert_eq!(plan, SchedulePlan::default(), "Veritas does nothing either");
+	assert!(!post_today_pays(&budget, &id, day(today)).unwrap());
 }
