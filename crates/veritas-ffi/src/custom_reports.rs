@@ -333,13 +333,14 @@ fn applied(
 	report.show_uncategorized = settings.show_uncategorized;
 	report.include_current = settings.include_current;
 	report.trim_intervals = settings.trim_intervals;
-	if dates_changed && report.date_static && report.interval == Interval::Weekly {
-		if let Some((start, end)) =
+	if dates_changed
+		&& report.date_static
+		&& report.interval == Interval::Weekly
+		&& let Some((start, end)) =
 			veritas_reports::whole_weeks(&report.start_date, &report.end_date, FIRST_DAY_OF_WEEK)
-		{
-			report.start_date = start;
-			report.end_date = end;
-		}
+	{
+		report.start_date = start;
+		report.end_date = end;
 	}
 	if report.row.graph_type != settings.graph_type {
 		report.row.graph_type = settings.graph_type.clone();
