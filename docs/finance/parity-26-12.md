@@ -1,6 +1,6 @@
 # Actual 26.12 parity: the money rules (D83, D84)
 
-Status: revised after the independent Fred's D49 review of PR #157. Ryan ruled FIN-6 and FIN-7 on 2026-12-01. Owner: Fred. Written 2026-12-01 against Actual `v26.12.0`. Read the analyst's report first (`notes/actual-26.12-parity.md`). This file covers every 26.12 change that touches money semantics except the one-scale change, which is `classification.md` CLS-12.15 to CLS-12.22 (D83).
+Status: revised after the independent Fred's D49 review of PR #157. Ryan ruled FIN-6 and FIN-7 on 2026-12-01. Owner: Fred. Written 2026-12-01 against Actual `v26.12.0`. This file covers every 26.12 change that touches money semantics except the one-scale change, which is `classification.md` CLS-12.15 to CLS-12.22 (D83).
 
 Conventions. Amounts are stored integers with 2 implied decimals in every currency (CLS-12.15), written in cents in examples, USD unless an example says yen. Paths are under `reference/actual/packages/`: `lc/` is `loot-core/src/`, `dc/` is `desktop-client/src/`. Read a file at the tag with `git -C reference/actual show v26.12.0:packages/<path>`. Compatibility is the spec (D4, D73): where a rule below says "as Actual", Actual's result is correct by definition and a builder may not improve it. Where Veritas differs on purpose, the section says so under **Difference** and the decision log names it.
 
@@ -28,7 +28,7 @@ Everything not listed here matches Actual exactly. Nothing below changes a store
 | The Monte Carlo card's popover adds one sentence about one-off withdrawals | Label | PAR-4, ST-10.10 | Veritas's own words, no number |
 | The CLS-12.20 notice, its audit finding and the TB-2.7 preview exist | Veritas addition | CLS-12.20, TB-2.7 | Actual has no equivalent. Tones, goals and states: see CLS-12.18 rule 7 |
 
-Stale text outside these files, with owners: `docs/oracle.md` lines 244-250 still describe D74 and are fixed by the one-scale PR. `docs/actual-format.md` section 5.2 still gives `end = e + 12 months` as the whole rule and is fixed by the engine PR (G1), with a pointer to PAR-1.
+Stale text outside these files, with owners. The one-scale PR also fixes `contracts/ffi.md` (lines 9, 82, 85, 104, 115, 140, 146, 225, 230, 238) and the roughly 40 code comments that cite retired ids (CLS-12.8 to 12.14, D63, D74, D77): `docs/oracle.md` lines 244-250 still describe D74 and are fixed by the one-scale PR. `docs/actual-format.md` section 5.2 still gives `end = e + 12 months` as the whole rule and is fixed by the engine PR (G1), with a pointer to PAR-1.
 
 ## PAR-1 Which budget months exist, and how far carryover reaches (G1)
 
@@ -291,7 +291,7 @@ The editor's "months" read-back (`getForecastRangeMonths`, `balanceForecastRange
 | `(5` | `None` (syntax) | keep old amount | reject | digits `5`, stores 500 |
 | `5+` | `None` (syntax) | keep old amount | reject | digits `5`, stores 500 |
 | `2*3` | 6.0 | 600 | 600 | 600 |
-| `10^300*10` | 1e301 (finite) | rejected later by Veritas's overflow check (`MAX_SAFE_MINOR`) | same | same |
+| `10^300*10` | 1e301 (finite) | rejected later by Veritas's overflow check (`MAX_SAFE_MINOR`) | same overflow rejection | Actual's `safeNumber` rejects the huge integer downstream |
 
 ## PAR-9 A goal stored when automations are saved (G15)
 
@@ -307,4 +307,4 @@ Example, in cents: TB-8 example 10.
 
 ## PAR-10 Open questions
 
-None. FIN-6 (notice only, no fix-up) and FIN-7 (reject a non-finite expression) were ruled by Ryan on 2026-12-01 and are recorded in `classification.md` CLS-11, D83 and D84.
+None. FIN-6 (notice only, no fix-up) and FIN-7 (reject all unreadable input) were ruled by Ryan on 2026-12-01 and are recorded in `classification.md` CLS-11, D83 and D84.
