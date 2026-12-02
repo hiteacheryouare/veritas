@@ -215,6 +215,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 				lastProblem: fails ? "Can't write to /stub/Backups. Check that the folder exists." : nil
 			)
 		}
+		if fails { throw FfiError.Storage(message: "Can't write to /stub/Backups. Check that the folder exists.") }
 	}
 
 	func integrityFindings() async throws -> [AuditFinding]? {
