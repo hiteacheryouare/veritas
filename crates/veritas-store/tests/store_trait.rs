@@ -614,13 +614,12 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 			id: DashboardPageId::new("v-page"),
 			name: Some("Overview".to_owned()),
 			tombstone: false,
-			position: data
+			sort_order: data
 				.dashboard_pages
 				.values()
-				.map(|page| page.position)
-				.max()
-				.unwrap_or_default()
-				+ 1,
+				.map(|page| page.sort_order)
+				.fold(0.0, f64::max)
+				+ 16384.0,
 		}),
 		Row::Scenario(ScenarioRow {
 			id: ScenarioId::new("v-scenario"),

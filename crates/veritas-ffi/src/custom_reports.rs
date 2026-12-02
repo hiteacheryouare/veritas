@@ -53,6 +53,7 @@ pub enum ReportIntervalUnit {
 	Daily,
 	Weekly,
 	Monthly,
+	Quarterly,
 	Yearly,
 }
 
@@ -106,7 +107,8 @@ pub enum UncategorizedKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CustomReportCell {
-	/// `YYYY-MM`, `YYYY` or the first day for daily and weekly reports.
+	/// `YYYY-MM` (a quarterly report's quarter by its first month), `YYYY`,
+	/// or the first day for daily and weekly reports.
 	pub interval: String,
 	pub start: String,
 	pub end: String,
@@ -240,6 +242,7 @@ fn interval_unit(interval: Interval) -> ReportIntervalUnit {
 		Interval::Daily => ReportIntervalUnit::Daily,
 		Interval::Weekly => ReportIntervalUnit::Weekly,
 		Interval::Monthly => ReportIntervalUnit::Monthly,
+		Interval::Quarterly => ReportIntervalUnit::Quarterly,
 		Interval::Yearly => ReportIntervalUnit::Yearly,
 	}
 }
@@ -249,6 +252,7 @@ fn interval(unit: ReportIntervalUnit) -> Interval {
 		ReportIntervalUnit::Daily => Interval::Daily,
 		ReportIntervalUnit::Weekly => Interval::Weekly,
 		ReportIntervalUnit::Monthly => Interval::Monthly,
+		ReportIntervalUnit::Quarterly => Interval::Quarterly,
 		ReportIntervalUnit::Yearly => Interval::Yearly,
 	}
 }

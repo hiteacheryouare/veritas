@@ -62,7 +62,8 @@ impl Balances {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IntervalBalances {
-	/// `YYYY-MM`, `YYYY` or the `YYYY-MM-DD` first day (Daily, Weekly).
+	/// `YYYY-MM` (Monthly, and Quarterly by its first month), `YYYY` or the
+	/// `YYYY-MM-DD` first day (Daily, Weekly).
 	pub interval: String,
 	pub start: String,
 	pub end: String,
@@ -340,6 +341,14 @@ fn intervals(
 			}
 			out.push(key(at));
 		}
+		Interval::Quarterly => {
+			let mut at = quarter_start(first).ok_or_else(bad)?;
+			let stop = quarter_start(last).ok_or_else(bad)?;
+			while at <= stop {
+				out.push(at.format("%Y-%m").to_string());
+				at = at.checked_add_months(Months::new(3)).ok_or_else(bad)?;
+			}
+		}
 		Interval::Daily => {
 			let mut at = first;
 			while at < last {
@@ -359,6 +368,12 @@ fn intervals(
 		}
 	}
 	Ok(out)
+}
+
+/// `quarterFromDate` as a date: the first day of the date's quarter
+/// (`lc/shared/months.ts:456-469`).
+fn quarter_start(date: NaiveDate) -> Option<NaiveDate> {
+	NaiveDate::from_ymd_opt(date.year(), date.month0() / 3 * 3 + 1, 1)
 }
 
 /// `monthUtils.subDays(next, 1)`: the day before the next interval starts.
@@ -400,6 +415,14 @@ pub fn evaluate_report(
 		for row in assets.iter_mut().chain(debts.iter_mut()) {
 			if let Some(date) = parse_date(&row.date) {
 				row.date = day(week_start(date, first_day_of_week));
+			}
+		}
+	}
+	// `custom-spreadsheet.ts:234-243` and `grouped-spreadsheet.ts:92-101`.
+	if report.interval == Interval::Quarterly {
+		for row in assets.iter_mut().chain(debts.iter_mut()) {
+			if let Some(start) = parse_date(&row.date).and_then(quarter_start) {
+				row.date = start.format("%Y-%m").to_string();
 			}
 		}
 	}

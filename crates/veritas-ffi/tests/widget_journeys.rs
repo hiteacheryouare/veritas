@@ -1128,7 +1128,7 @@ fn every_new_card_matches_actual_on_a_brand_new_empty_budget_comparing(cards: Ca
 fn filters_veritas_cannot_type_or_actual_does_not_define_survive_saves_as_actuals_editor_keeps_them()
  {
 	// A card and a custom report whose filters came from a newer Actual: a
-	// repeating date (typed as `.raw`), a field and an op Actual 26.11 doesn't
+	// repeating date (typed as `.raw`), a field and an op Actual 26.12 doesn't
 	// define, a named filter and an outflow range. Veritas renames
 	// both, which must leave every filter's text exactly as stored; then it
 	// drops the first filter and edits another, which must come out as
@@ -1701,11 +1701,10 @@ fn a_settings_save_keeps_keys_veritas_does_not_know_exactly_as_actuals_save_does
 
 #[test]
 fn dashboards_are_listed_in_actuals_order() {
-	// Actual lists dashboard pages in the order its query returns them,
-	// which for this table is the order they were created, and opens the
-	// first one. A page created later whose id happens to sort first must
-	// not jump ahead of Main in Veritas, and a page Veritas creates goes
-	// last in both apps.
+	// Actual 26.12 lists dashboard pages by `sort_order`, then id, and opens
+	// the first one. A page created later whose id happens to sort first must
+	// not jump ahead of Main, a page moved in Actual keeps its place in
+	// Veritas, and a page Veritas creates goes last in both apps.
 	let scratch = Scratch::new("page-order");
 	let Some(oracle) = oracle() else {
 		return;
@@ -1717,6 +1716,7 @@ fn dashboards_are_listed_in_actuals_order() {
 		json!([
 			{"op": "createDashboardPage", "id": "0a000000-0000-4000-8000-000000000001", "name": "Taxes"},
 			{"op": "createDashboardPage", "id": "ff000000-0000-4000-8000-000000000002", "name": "Zoo"},
+			{"op": "moveDashboardPage", "id": "ff000000-0000-4000-8000-000000000002", "targetId": MAIN},
 		]),
 		&zip,
 		7,
@@ -1741,12 +1741,12 @@ fn dashboards_are_listed_in_actuals_order() {
 			.map(|page| page.name)
 			.collect()
 	};
-	assert_eq!(theirs(&zip), ["Main", "Deep dive", "Taxes", "Zoo"]);
+	assert_eq!(theirs(&zip), ["Zoo", "Main", "Deep dive", "Taxes"]);
 	let dir = scratch.join("veritas");
 	let session = import(&zip, &dir);
 	assert_eq!(ours(&session), theirs(&zip));
 
-	let taxes = dashboards(&session, "2026-11-13")[2].id.clone();
+	let taxes = dashboards(&session, "2026-11-13")[3].id.clone();
 	perform(&session, Command::DeleteDashboard { page_id: taxes });
 	for name in ["Budget", "Annual"] {
 		perform(
@@ -1756,7 +1756,7 @@ fn dashboards_are_listed_in_actuals_order() {
 			},
 		);
 	}
-	let expected = ["Main", "Deep dive", "Zoo", "Budget", "Annual"];
+	let expected = ["Zoo", "Main", "Deep dive", "Budget", "Annual"];
 	assert_eq!(ours(&session), expected);
 	let edited = scratch.join("edited.zip");
 	export(&session, &edited);

@@ -269,7 +269,7 @@ fn a_file_from_an_older_actual_must_be_upgraded_in_actual_first_r_io_7() {
 	let target = scratch.join("budget");
 	let result = import_actual_zip(&zip_path, &target);
 	assert!(
-		matches!(result, Err(CoreError::UpgradeInActualFirst { ref required }) if required == "26.11.0"),
+		matches!(result, Err(CoreError::UpgradeInActualFirst { ref required }) if required == "26.12.0"),
 		"{result:?}"
 	);
 	assert!(!target.exists());

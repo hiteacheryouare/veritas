@@ -333,14 +333,15 @@ pub struct CustomReportRow {
 	pub show_trend_lines: Option<i64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DashboardPage {
 	pub id: DashboardPageId,
 	pub name: Option<String>,
 	pub tombstone: bool,
-	/// The row's SQLite rowid, so creation order. Actual's page query has no
-	/// `ORDER BY`, so it lists pages in this order and opens the first.
-	pub position: i64,
+	/// Actual lists pages by `(sort_order, id)` and opens the first
+	/// (`lc/server/aql/schema/index.ts:299-300`). NULL loads as 0, which
+	/// sorts first as SQLite's NULL does.
+	pub sort_order: f64,
 }
 
 /// One `dashboard` row. `kind` is Actual's widget `type`, kept as text so

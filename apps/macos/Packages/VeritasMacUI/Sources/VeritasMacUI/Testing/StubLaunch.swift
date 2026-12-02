@@ -43,7 +43,7 @@ struct StubLaunch {
 
 	private static func error(_ name: String) -> FfiError? {
 		switch name {
-		case "upgradeInActualFirst": .UpgradeInActualFirst(required: "26.11.0")
+		case "upgradeInActualFirst": .UpgradeInActualFirst(required: "26.12.0")
 		case "notAnActualBudget": .NotAnActualBudget(message: "The zip has no db.sqlite.")
 		case "storage": .Storage(message: "disk I/O error")
 		case "io": .Io(message: "Can't read /stub/Budget.zip. Check that the file still exists.")

@@ -1,6 +1,6 @@
 # The Actual oracle
 
-`tools/actual-oracle/` drives Actual's own engine (`@actual-app/api`, pinned to exactly `26.11.0`) so Veritas can be checked against it. It is a dev tool and never ships. Its commands:
+`tools/actual-oracle/` drives Actual's own engine (`@actual-app/api`, pinned to exactly `26.12.0`) so Veritas can be checked against it. It is a dev tool and never ships. Its commands:
 
 | Command | Does |
 |---|---|
@@ -23,7 +23,7 @@ All commands also take `--today <YYYY-MM-DD>` (default `2026-11-09`) and `--seed
 
 ```sh
 cd tools/actual-oracle
-npm ci                      # installs only @actual-app/api 26.11.0 and its tree, no install scripts
+npm ci                      # installs only @actual-app/api 26.12.0 and its tree, no install scripts
 node src/main.ts dump ../../fixtures/synthetic/small.zip --out /tmp/small.json
 npm test
 ```
@@ -189,6 +189,7 @@ Ops run in order. The first failure stops the run and names the op's index. Amou
 | `createDashboardPage` | `id`, `name` | `internal.send('dashboard-create')` |
 | `renameDashboardPage` | `id`, `name` | `internal.send('dashboard-rename')` |
 | `deleteDashboardPage` | `id` | `internal.send('dashboard-delete')`, which tombstones the page and its widgets and refuses the last page |
+| `moveDashboardPage` | `id`, `targetId?` | `internal.send('dashboard-move')` (26.12), which moves the page before `targetId`, or last without one, and renumbers every live page's `sort_order` |
 | `addDashboardWidget` | `id`, `page`, `type`, `width`, `height`, `x?`, `y?`, `meta?` or `metaText?` | `internal.send('dashboard-add-widget')`, which keeps the supplied id |
 | `updateWidgetMeta` | `id`, `setText`, `appendConditionsText?` | `internal.send('dashboard-update-widget')` with the stored meta, the conditions appended and the keys in `setText` over it, as a card's settings save |
 | `moveWidget` | `id`, `x`, `y`, `width`, `height` | `internal.send('dashboard-update-widget')` with the frame only |
@@ -221,11 +222,13 @@ Each spec in `src/specs/` is an op list built from fixed dates and a fixed seed.
 Tables still empty in `all-features`, and why:
 
 - `banks`: written only by bank-sync linking.
-- `created_budgets`, `pending_transactions`: legacy tables nothing in 26.11.0 writes.
+- `created_budgets`, `pending_transactions`: legacy tables nothing in 26.12.0 writes.
 - `messages_crdt`, `messages_pending`: written only while syncing with a server.
 - `kvcache`, `kvcache_key`: emptied by every export and excluded from dumps.
 
 ## What the oracle found about Actual 26.11.0
+
+These were found on 26.11.0 and have not all been re-checked on 26.12.0.
 
 These go to P0.4 (`docs/actual-format.md`) and the plan's Appendix A.
 
@@ -249,4 +252,4 @@ These go to P0.4 (`docs/actual-format.md`) and the plan's Appendix A.
   - Formula card: `BUDGET_QUERY`'s budgeted, goal and balance figures.
   - Monte Carlo card: a pot linked to an account, which Actual adds to the settings' amounts at 100×.
 - **The formula engine is clean-room.** Actual evaluates a formula with HyperFormula, which is GPL, so Veritas can't port it. Veritas's engine for D75's functions (`crates/veritas-reports/src/widgets/formula/`) was written from HyperFormula's public docs and black-box runs of the `formula-card` request; no HyperFormula source was read. `tests/formula.rs` and the `_formula_cards` widget journeys are its acceptance suite. Behaviour the docs don't spell out, found by probing: a cell's number is exported rounded to 11 significant digits in floating point (so `=1e15+0.3` shows 999999999999999.9 and `=1e-300` NaN); `+` and `-` snap a result within `precisionEpsilon` of cancelling to 0, and SUM does too; text compares with the en-US collator, ignoring case; text read as a number accepts `$` before or after, a trailing `%`, and dates whose year may be empty (read as 2000) or 1582 to 9999; and YEAR, MONTH and DAY stop matching the calendar past serial 10^15, where Veritas refuses.
-- **Appendix A** says "about 61 migrations". A 26.11.0 file records 60 `__migrations__` ids.
+- **Appendix A** says "about 61 migrations". A 26.11.0 file records 60 `__migrations__` ids, and a 26.12.0 file 61.

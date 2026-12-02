@@ -86,11 +86,13 @@ public struct ReportPeriod: Hashable, Sendable {
 		month.date()?.formatted(.dateTime.month(.wide).year()) ?? ""
 	}
 
-	/// A custom report's interval as a heading: "Jun" for `2026-06`, "Jun 3"
-	/// for a day or week, the year as it is.
-	public static func interval(_ text: String) -> String {
+	/// A custom report's interval as a heading: "Jun" for `2026-06`, "Q2" for
+	/// a quarterly report's `2026-04`, "Jun 3" for a day or week, the year as
+	/// it is.
+	public static func interval(_ text: String, unit: ReportIntervalUnit? = nil) -> String {
 		let parts = text.split(separator: "-").compactMap { Int($0) }
 		switch parts.count {
+		case 2 where unit == .quarterly: return "Q\((parts[1] - 1) / 3 + 1)"
 		case 2: return Month(year: Int32(parts[0]), month: UInt32(parts[1])).date().map { $0.formatted(.dateTime.month(.abbreviated)) } ?? text
 		case 3:
 			return CivilDate.date(text)?.formatted(.dateTime.month(.abbreviated).day()) ?? text
@@ -100,8 +102,8 @@ public struct ReportPeriod: Hashable, Sendable {
 
 	/// One report's interval headings, with the year added to each when a
 	/// heading would otherwise repeat, as November does across 13 months.
-	public static func intervals(_ texts: [String]) -> [String] {
-		let headings = texts.map(interval)
+	public static func intervals(_ texts: [String], unit: ReportIntervalUnit? = nil) -> [String] {
+		let headings = texts.map { interval($0, unit: unit) }
 		guard Set(headings).count < headings.count else { return headings }
 		return zip(texts, headings).map { text, heading in
 			let year = text.prefix(4)

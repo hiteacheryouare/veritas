@@ -478,6 +478,7 @@ fn custom_report_columns(row: &CustomReportRow) -> Columns {
 fn dashboard_page_columns(row: &DashboardPage) -> Columns {
 	vec![
 		("name", text(row.name.as_deref())),
+		("sort_order", Value::Real(row.sort_order)),
 		("tombstone", flag(row.tombstone)),
 	]
 }

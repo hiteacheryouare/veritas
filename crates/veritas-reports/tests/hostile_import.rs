@@ -225,7 +225,10 @@ const COLUMNS: &[(&str, &[&str])] = &[
 			"dashboard_page_id",
 		],
 	),
-	("dashboard_pages", &["id", "name", "tombstone"]),
+	(
+		"dashboard_pages",
+		&["id", "name", "tombstone", "sort_order"],
+	),
 	(
 		"rules",
 		&[

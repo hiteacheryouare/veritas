@@ -6,7 +6,7 @@ use veritas_domain::{BudgetData, CoreError, CustomReportId, DashboardPageId, Wid
 
 use crate::json::Json;
 
-/// Widget types Actual 26.11 knows (`lc/server/dashboard/app.ts:31-50`).
+/// Widget types Actual 26.12 knows (`lc/server/dashboard/app.ts:33-52`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WidgetType {
 	NetWorth,
@@ -123,7 +123,11 @@ pub fn dashboards(budget: &BudgetData) -> Result<Vec<Dashboard>, CoreError> {
 		.values()
 		.filter(|page| !page.tombstone)
 		.collect();
-	live.sort_by_key(|page| page.position);
+	live.sort_by(|a, b| {
+		a.sort_order
+			.total_cmp(&b.sort_order)
+			.then_with(|| a.id.cmp(&b.id))
+	});
 	let mut pages: Vec<Dashboard> = live
 		.into_iter()
 		.map(|page| Dashboard {
