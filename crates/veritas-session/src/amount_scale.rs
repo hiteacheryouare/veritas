@@ -87,7 +87,12 @@ pub fn old_scale_notice(data: &BudgetData) -> Option<String> {
 /// Dismissing the notice, from the notice or from the audit: stamps the
 /// marker, a settings write outside undo. The finding goes with it.
 pub fn dismiss_notice_rows(data: &BudgetData) -> Vec<Row> {
-	if data.settings.get(&SettingKey::AmountScale).map(String::as_str) == Some(ONE_SCALE) {
+	if data
+		.settings
+		.get(&SettingKey::AmountScale)
+		.map(String::as_str)
+		== Some(ONE_SCALE)
+	{
 		return Vec::new();
 	}
 	vec![Row::Setting(Setting {
@@ -150,7 +155,11 @@ mod tests {
 	fn cls_12_20_dismissing_stamps_the_marker_and_two_places_never_count() {
 		let mut data = yen();
 		cell(&mut data, "2026-11", 30_000, None);
-		assert!(old_scale_notice(&data).unwrap().ends_with("Dismiss this if the amounts are right."));
+		assert!(
+			old_scale_notice(&data)
+				.unwrap()
+				.ends_with("Dismiss this if the amounts are right.")
+		);
 		let rows = dismiss_notice_rows(&data);
 		assert_eq!(
 			rows,
@@ -167,6 +176,10 @@ mod tests {
 		let mut usd = data.clone();
 		usd.settings.clear();
 		usd.format.currency_code = Some("USD".to_owned());
-		assert_eq!(old_scale_counts(&usd), None, "2 places never had two scales");
+		assert_eq!(
+			old_scale_counts(&usd),
+			None,
+			"2 places never had two scales"
+		);
 	}
 }
