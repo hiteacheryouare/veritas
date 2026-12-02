@@ -816,7 +816,9 @@ fn transfer_pairs(
 	aggregate_transfer_pairs(&legs)
 }
 
-/// JavaScript's string `<` and default `sort()`: UTF-16 code units.
+/// JavaScript's string `<` and default `sort()`: UTF-16 code units. Actual
+/// sorts the final transfer links with `localeCompare` instead, which only
+/// differs for mixed-case ids and only reorders links, never an amount.
 fn code_unit_order(a: &str, b: &str) -> Ordering {
 	a.encode_utf16().cmp(b.encode_utf16())
 }
@@ -1876,7 +1878,8 @@ fn category_groups_after_accounts(graph: &mut Graph) -> Result<(), CoreError> {
 
 /// `value` as a percentage of `total`, to the nearest tenth with exact ties
 /// rounded up, in integers (PAR-3 rule 5). Written as Actual's `toFixed(1)`
-/// writes it, so a small negative share reads "-0.0".
+/// writes it, so a small negative share reads "-0.0". A negative exact tie
+/// rounds away from zero, but shares are never negative in practice.
 fn percent_label(value: i64, total: i64) -> String {
 	if total == 0 {
 		return "0.0%".to_owned();

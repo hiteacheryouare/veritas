@@ -134,11 +134,11 @@ final class StubDashboards: @unchecked Sendable {
 				SankeyCardNode(key: "employer", label: .name(name: "Employer"), percentage: "99.1%", color: .palette(index: 0), value: 322_400),
 				SankeyCardNode(key: "paycheck", label: .name(name: "Paycheck"), percentage: "99.1%", color: .palette(index: 0), value: 322_400),
 				SankeyCardNode(key: "accounts", label: .allAccounts, percentage: "100%", color: .blue, value: 325_400),
-				SankeyCardNode(key: "housing", label: .name(name: "Housing and utilities"), percentage: "55.1%", color: .palette(index: 1), value: 177_600),
-				SankeyCardNode(key: "everyday", label: .name(name: "Everyday"), percentage: "21.9%", color: .palette(index: 2), value: 70_590),
-				SankeyCardNode(key: "everyday-other", label: .other, percentage: "8.8%", color: .gray, value: 28_380),
-				SankeyCardNode(key: "rent", label: .name(name: "Rent"), percentage: "51.2%", color: .palette(index: 1), value: 165_000),
-				SankeyCardNode(key: "groceries", label: .name(name: "Groceries"), percentage: "13.1%", color: .palette(index: 2), value: 42_210),
+				SankeyCardNode(key: "housing", label: .name(name: "Housing and utilities"), percentage: "54.6%", color: .palette(index: 1), value: 177_600),
+				SankeyCardNode(key: "everyday", label: .name(name: "Everyday"), percentage: "21.7%", color: .palette(index: 2), value: 70_590),
+				SankeyCardNode(key: "everyday-other", label: .other, percentage: "8.7%", color: .gray, value: 28_380),
+				SankeyCardNode(key: "rent", label: .name(name: "Rent"), percentage: "50.7%", color: .palette(index: 1), value: 165_000),
+				SankeyCardNode(key: "groceries", label: .name(name: "Groceries"), percentage: "13.0%", color: .palette(index: 2), value: 42_210),
 				SankeyCardNode(key: "gifts__NO_PAYEE", label: .noPayee, percentage: "0.9%", color: .palette(index: 3), value: 3_000),
 				SankeyCardNode(key: "gifts__NEGATIVE", label: .name(name: "Gifts"), percentage: "0.9%", color: .palette(index: 3), value: 3_000)
 			]
