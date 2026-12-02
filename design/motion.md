@@ -64,7 +64,7 @@ Values for option B. All live in `VeritasDesign/Motion.swift` and mirror `design
 |---|---|---|---|
 | `instant` | 90 ms | 90 ms | Hover tint, press, focus ring |
 | `fast` | 150 ms | 90 ms | Selection, drain bar, value cross-fade, spinner fade (unchanged) |
-| `sheet` | 220 ms | 150 ms | Banners, in-sheet step changes, Mo Nee bubbles, coach mark fade (unchanged) |
+| `sheet` | 220 ms | 150 ms | Banners and bars arriving, Mo Nee bubbles, the empty state's words and buttons, coach mark fade (unchanged). A sheet's steps use `fast` in and `leave` out, not `sheet` |
 | `page` | 200 ms, starting 60 ms in | 100 ms | Screen to screen (see Navigation) |
 | `story` | 480 ms | 480 ms | Wrapped spread turn |
 | `stage` | 700 ms cap | none | Wrapped first-view entrance, total budget for all its parts |
@@ -138,7 +138,7 @@ The popup is not an AppKit sheet. Its scrim uses `fade`, its card uses `rise`, a
 
 These are AppKit's. Veritas doesn't animate them itself, and nothing inside a sheet animates while the sheet is presenting. Inside a sheet:
 
-- Step changes (new budget setup) cross-fade the content in place: the old step fades out over the new one as it fades in (`fade`). The sheet's height is never animated: a taller step takes its height at once, and a shorter one takes it when the old step has finished fading out, so Continue never slides under a quick second click.
+- Step changes (new budget setup) cross-fade the content in place: the old step fades out over the new one as it fades in (`fade`). The sheet's height is never animated: a taller step takes its height at once, and a shorter one takes it once, when the old step has finished fading out (`leave`), so Continue never slides under a quick second click.
 - A sheet that loads (Drilldown, Integrity report) opens at its final minimum size with the spinner centered inside, so its height never jumps.
 
 ### Inspector (Mo Nee)
@@ -277,7 +277,7 @@ Per item, under B:
 | Peer page | Ready gate, fade-through with 4 pt rise | Ready gate, cross-fade over `fast`, no rise |
 | Card morph | `morph` | Cross-fade over `fast` |
 | Short push | 24 pt slide and fade | Cross-fade over `fast` |
-| Sheet step change | Cross-fade in place, height not animated | Cross-fade, height changes in one frame |
+| Sheet step change | Cross-fade in place, height not animated | Swaps at once, height changes in one frame |
 | Banner and bar fold | Height and staged fade | Fade over `fast`, height changes in one frame |
 | Coach mark between anchors | `settle` move | Fade out, fade in at the new anchor |
 | Mo Nee question bubble | Fade and 8 pt rise | Fade over `fast` |
@@ -343,6 +343,7 @@ Screens never write a duration, a curve or a spring. They name a preset.
 | `Motion.perform(_:_:)` | Replaces `withAnimation`, takes a named motion |
 | `.valueChange(_:)` | A money figure's cross-fade. Never a digit roll |
 | `.shown(_:)` | Fades only the view's opacity, so nothing else changing alongside it animates |
+| `.holdsHeight(whileChanging:)` | Holds a sheet's height at the outgoing step's while the step fades out (`leave`), then drops it in one jump. A taller step is not held, and Reduce Motion skips the hold |
 | `.still(whenChanging:)` | No animation in the subtree when a key changes, such as drain bars when the month changes |
 | `.stillOnRapidRepeat(of:)` | The rapid-repeat rule for a value |
 | `.withoutMotion()` | No animation in the subtree at all |

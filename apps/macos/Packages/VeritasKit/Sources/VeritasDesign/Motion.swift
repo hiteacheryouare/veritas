@@ -124,7 +124,7 @@ public extension Motion {
 	static let fast = Motion("fast", .timing(.standard, duration: Duration.fast), reduced: nil)
 	/// Something leaving quickly, such as a row's content before its height closes.
 	static let leave = Motion("leave", .timing(.exit, duration: Duration.instant), reduced: nil)
-	/// Banners, bars, a sheet's step, a question bubble.
+	/// Banners and bars arriving, a question bubble, the empty state's words and buttons.
 	static let sheet = Motion("sheet", .timing(.standard, duration: Duration.sheet), reduced: fade)
 	/// A page arriving. It starts once the old page is mostly gone.
 	static let pageIn = Motion("pageIn", .timing(.standard, duration: Duration.page, delay: Duration.pageDelay), reduced: fade)
