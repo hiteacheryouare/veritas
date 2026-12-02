@@ -124,6 +124,15 @@ pub enum AverageSpan {
 	Twelve = 12,
 }
 
+/// What a hold would do: the change to the month's hold (negative releases),
+/// the hold after it and To Budget after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HoldPlan {
+	pub change: Money,
+	pub held_after: Money,
+	pub to_budget_after: Money,
+}
+
 /// Reads the budget and its up-to-date sheet the way Actual's actions read
 /// sheet cells. `format` and `hide_fraction` shape amounts in movement notes.
 #[derive(Clone, Copy, Debug)]
@@ -305,6 +314,20 @@ impl<'a> BudgetEditor<'a> {
 		month: YearMonth,
 		amount: Money,
 	) -> Result<Option<BudgetWrites>, CoreError> {
+		Ok(self.plan_hold(month, amount)?.map(|plan| BudgetWrites {
+			holds: vec![(month, plan.held_after)],
+			..BudgetWrites::default()
+		}))
+	}
+
+	/// TB-5.2's clamp, shared by the hold and its preview (TB-2.7):
+	/// `change = min(max(amount, -held), To Budget)`. `None` when To Budget is
+	/// 0 or below, where Actual holds nothing.
+	pub fn plan_hold(
+		&self,
+		month: YearMonth,
+		amount: Money,
+	) -> Result<Option<HoldPlan>, CoreError> {
 		let to_budget = self.available_to_budget(month);
 		if to_budget <= 0 {
 			return Ok(None);
@@ -316,12 +339,12 @@ impl<'a> BudgetEditor<'a> {
 			.copied()
 			.flatten()
 			.map_or(0, Money::minor);
-		let change = amount.minor().max(neg(held)?).min(to_budget.max(0));
-		let mut writes = BudgetWrites::default();
-		writes
-			.holds
-			.push((month, Money::from_minor(add(held, change)?)));
-		Ok(Some(writes))
+		let change = amount.minor().max(neg(held)?).min(to_budget);
+		Ok(Some(HoldPlan {
+			change: Money::from_minor(change),
+			held_after: Money::from_minor(add(held, change)?),
+			to_budget_after: Money::from_minor(sub(to_budget, change)?),
+		}))
 	}
 
 	/// `budget/reset-hold`.

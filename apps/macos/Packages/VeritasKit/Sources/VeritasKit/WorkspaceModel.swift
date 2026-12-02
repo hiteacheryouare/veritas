@@ -267,6 +267,11 @@ public final class WorkspaceModel {
 		return try? await session.toBudgetActions(month, today: Self.today())
 	}
 
+	public func holdPreview(_ month: Month, amount: Int64) async -> HoldPreview? {
+		guard let session else { return nil }
+		return try? await session.holdPreview(month, amount: amount, today: Self.today())
+	}
+
 	public func goals() async -> [GoalSummary] {
 		await goalList().goals
 	}

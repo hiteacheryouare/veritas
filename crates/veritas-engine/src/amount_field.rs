@@ -210,6 +210,34 @@ fn is_bidi_control(c: char) -> bool {
 	matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
+/// Why refused text can't be read, when there's more to say than "not an
+/// amount": text that reads in another number format, such as `1,500.50`
+/// in a dot-comma budget (FIN-7). `None` when the text reads, or reads in
+/// no format.
+pub fn other_format_hint(text: &str, format: NumberFormat) -> Option<String> {
+	let text: String = text.chars().filter(|c| !is_bidi_control(*c)).collect();
+	if eval_expression(&text, format).is_some() {
+		return None;
+	}
+	let others = [
+		NumberFormat::CommaDot,
+		NumberFormat::DotComma,
+		NumberFormat::SpaceComma,
+		NumberFormat::ApostropheDot,
+		NumberFormat::CommaDotIn,
+	];
+	others
+		.into_iter()
+		.filter(|other| other.decimal_separator() != format.decimal_separator())
+		.any(|other| eval_expression(&text, other).is_some_and(f64::is_finite))
+		.then(|| {
+			format!(
+				"This budget writes amounts like {}.",
+				edit_text(Money::from_minor(123_456), format, false)
+			)
+		})
+}
+
 /// Actual's `amountToInteger` with two decimal places: `Math.round(v * 100)`.
 pub fn amount_to_minor(value: f64) -> Result<Money, Rejection> {
 	if !value.is_finite() {
@@ -343,6 +371,25 @@ mod tests {
 		);
 		assert_eq!(text(-5, true), "-0.05");
 		assert_eq!(text(10_000, false), "100.00");
+	}
+
+	#[test]
+	fn fin_7_text_in_the_other_number_format_says_why() {
+		assert_eq!(
+			other_format_hint("1,500.50", NumberFormat::DotComma).as_deref(),
+			Some("This budget writes amounts like 1.234,56.")
+		);
+		assert_eq!(
+			other_format_hint("1.500,50", NumberFormat::CommaDot).as_deref(),
+			Some("This budget writes amounts like 1,234.56.")
+		);
+		assert_eq!(
+			other_format_hint("1.500,50", NumberFormat::DotComma),
+			None,
+			"it reads"
+		);
+		assert_eq!(other_format_hint("12abc", NumberFormat::DotComma), None);
+		assert_eq!(other_format_hint("1/0", NumberFormat::DotComma), None);
 	}
 
 	#[test]

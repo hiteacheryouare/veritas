@@ -422,6 +422,11 @@ mod tests {
 		);
 		assert_eq!(read("1'500.50", NumberFormat::ApostropheDot), Some(1500.5));
 		assert_eq!(
+			read("1\u{2019}500.50", NumberFormat::ApostropheDot),
+			Some(1500.5),
+			"macOS smart punctuation's apostrophe"
+		);
+		assert_eq!(
 			read("1,00,000.33", NumberFormat::CommaDotIn),
 			Some(100_000.33)
 		);

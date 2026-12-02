@@ -24,8 +24,8 @@ public final class BudgetScreenModel {
 	private var quickStep: (text: String, step: Int)?
 	/// The action whose plan the popover is showing before it writes (TB-2.7).
 	public private(set) var confirming: QuickAction?
-	/// The amount Hold is asking to confirm (TB-2.7).
-	public private(set) var holdConfirming: Int64?
+	/// The amount Hold is asking to confirm and what the core says it writes (TB-2.7).
+	public private(set) var holdConfirming: (amount: Int64, preview: HoldPreview)?
 
 	public enum QuickAction: Hashable, Sendable {
 		case assign
@@ -280,15 +280,16 @@ public final class BudgetScreenModel {
 	/// Hold's click: `true` when it wrote. With `requiresConfirm` it only
 	/// keeps the amount for the confirm step.
 	public func startHold(_ amount: Int64) async -> Bool {
-		if toBudgetActions?.hold.requiresConfirm == true {
-			holdConfirming = amount
+		if toBudgetActions?.hold.requiresConfirm == true,
+		   let preview = await workspace.holdPreview(month, amount: amount) {
+			holdConfirming = (amount, preview)
 			return false
 		}
 		return await holdForNextMonth(amount)
 	}
 
 	public func confirmHold() async -> Bool {
-		guard let amount = holdConfirming else { return false }
+		guard let amount = holdConfirming?.amount else { return false }
 		holdConfirming = nil
 		return await holdForNextMonth(amount)
 	}
@@ -296,13 +297,6 @@ public final class BudgetScreenModel {
 	public func cancelConfirmation() {
 		confirming = nil
 		holdConfirming = nil
-	}
-
-	/// What a hold of `amount` leaves in To Budget, with TB-5.2's clamp.
-	public func toBudgetAfterHold(_ amount: Int64) -> Int64 {
-		let toBudget = toBudgetActions?.toBudget ?? sheet?.toBudget ?? 0
-		let held = toBudgetActions?.hold.held ?? 0
-		return toBudget - min(max(amount, -held), max(toBudget, 0))
 	}
 
 	private func run(_ action: QuickAction) async {

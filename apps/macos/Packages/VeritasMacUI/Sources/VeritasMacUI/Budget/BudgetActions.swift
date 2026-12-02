@@ -134,18 +134,18 @@ struct HoldPopover: View {
 	}
 
 	var body: some View {
-		if let amount = screen.holdConfirming {
-			confirmation(amount)
+		if let preview = screen.holdConfirming?.preview {
+			confirmation(preview)
 		} else {
 			entry
 		}
 	}
 
-	private func confirmation(_ amount: Int64) -> some View {
+	private func confirmation(_ preview: HoldPreview) -> some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			Text("Hold for next month")
 				.font(.text(.heading, weight: .semibold))
-			ForEach(ToBudgetWords.holdPlan(amount: amount, toBudgetAfter: screen.toBudgetAfterHold(amount), format: screen.format), id: \.self) { line in
+			ForEach(ToBudgetWords.holdPlan(preview, format: screen.format), id: \.self) { line in
 				Text(line)
 			}
 			Text(ToBudgetWords.oldScalePlanNote)

@@ -97,8 +97,11 @@ public enum ToBudgetWords {
 	}
 
 	/// Hold's confirm step: the amount and what To Budget keeps.
-	public static func holdPlan(amount: Int64, toBudgetAfter: Int64, format: MoneyFormat) -> [String] {
-		["Hold \(format.currency(amount))", "To Budget after: \(format.currency(toBudgetAfter))"]
+	public static func holdPlan(_ preview: HoldPreview, format: MoneyFormat) -> [String] {
+		let change = preview.change < 0
+			? "Release \(format.currencyMagnitude(preview.change))"
+			: "Hold \(format.currency(preview.change))"
+		return [change, "To Budget after: \(format.currency(preview.toBudgetAfter))"]
 	}
 
 	private static func count(_ plan: ToBudgetPlanView, _ counting: Counting) -> String {

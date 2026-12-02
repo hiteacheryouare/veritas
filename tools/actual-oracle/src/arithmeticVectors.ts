@@ -40,12 +40,14 @@ const CENTS = [
 ];
 
 // D83 (CLS-12.17, CLS-12.19, CLS-12.22): every currency is stored at 2
-// implied decimals. These run Actual's own util.ts and currencies.ts for the
-// text a stored integer shows (useFormat's format and forEdit, which use
-// getNumberFormat with the currency's places), the server's movement-note
-// amount (integerToCurrencyWithDecimal with the currency code) and the
-// integer typed text reads as (fromEdit's amountToInteger). XYZ is a code
-// the table doesn't list, which reads at 2 places.
+// implied decimals. `currencyDisplay` and `movementNote` run Actual's own
+// util.ts and currencies.ts (getNumberFormat with the currency's places, and
+// integerToCurrencyWithDecimal with the currency code, which addMovementNotes
+// writes). `budgetForEdit`'s places rule and `fromEdit`'s normalisation are
+// copies of desktop-client/src/hooks/useFormat.ts:214-262 at v26.12.0,
+// because useFormat is a React hook; the formatting and amountToInteger they
+// call are Actual's own. XYZ is a code the table doesn't list, which reads at
+// 2 places.
 const CURRENCIES = ['JPY', 'KRW', 'IRR', 'USD', 'EUR', 'XYZ'];
 
 const STORED = [

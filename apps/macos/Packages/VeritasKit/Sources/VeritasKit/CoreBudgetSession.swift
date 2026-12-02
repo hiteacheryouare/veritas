@@ -152,6 +152,11 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.run { try session.toBudgetActions(month: month, today: today) }
 	}
 
+	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
+		let session = session
+		return try await Core.run { try session.holdPreview(month: month, amount: amount, today: today) }
+	}
+
 	func goals(today: String) async throws -> GoalList {
 		let session = session
 		return try await Core.run { try session.goals(today: today) }

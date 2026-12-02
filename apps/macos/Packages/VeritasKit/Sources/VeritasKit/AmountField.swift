@@ -8,6 +8,12 @@ public protocol AmountReader: Sendable {
 	func editText(_ amount: Int64, style: NumberStyle) -> String
 	func fieldText(original: String, typed: String) -> String
 	func evaluate(_ text: String, style: NumberStyle) async throws -> Int64
+	/// Why refused text can't be read, when the core can say more (FIN-7).
+	func formatHint(_ text: String, style: NumberStyle) -> String?
+}
+
+public extension AmountReader {
+	func formatHint(_ text: String, style: NumberStyle) -> String? { nil }
 }
 
 /// Every amount has two implied decimals; the currency's places and the
@@ -37,6 +43,10 @@ public struct CoreAmountReader: AmountReader {
 
 	public func evaluate(_ text: String, style: NumberStyle) async throws -> Int64 {
 		try await Core.run { try evaluateAmount(text: text, style: style) }
+	}
+
+	public func formatHint(_ text: String, style: NumberStyle) -> String? {
+		(try? amountFormatHint(text: text, style: style)) ?? nil
 	}
 }
 
@@ -91,7 +101,8 @@ public final class AmountFieldModel {
 		} catch where text.trimmingCharacters(in: .whitespaces).isEmpty {
 			problem = "Enter an amount or press Esc."
 		} catch {
-			problem = "Can't read \(text) as an amount. Fix it or press Esc."
+			let why = reader.formatHint(text, style: style).map { "\($0) " } ?? ""
+			problem = "Can't read \(text) as an amount. \(why)Fix it or press Esc."
 		}
 		return nil
 	}

@@ -10,13 +10,15 @@ mod to_budget;
 
 pub use amount_field::{
 	AmountEdit, MAX_SAFE_MINOR, Rejection, amount_text, amount_to_minor, budget_edit_text,
-	commit_amount, currency_text, currency_text_at, edit_text, js_round, register_edit_text,
-	single_operator_rule,
+	commit_amount, currency_text, currency_text_at, edit_text, js_round, other_format_hint,
+	register_edit_text, single_operator_rule,
 };
 pub use arithmetic::{
 	NumberFormat, currency_to_amount, eval_arithmetic, eval_expression, is_currency_symbol,
 };
-pub use budget_edits::{AverageSpan, BudgetEditor, BudgetWrites, CellWrite, Envelope, GoalColumns};
+pub use budget_edits::{
+	AverageSpan, BudgetEditor, BudgetWrites, CellWrite, Envelope, GoalColumns, HoldPlan,
+};
 pub use envelope::{
 	CategoryMonth, EnvelopeSheet, GroupMonth, MonthSheet, MonthSummary, SheetChange,
 };

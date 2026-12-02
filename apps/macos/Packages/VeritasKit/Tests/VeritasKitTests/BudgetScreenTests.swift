@@ -354,6 +354,15 @@ struct BudgetScreenTests {
 		#expect(session.commands.isEmpty)
 	}
 
+	@Test func fin_7_textInTheOtherNumberFormatSaysWhyItIsRefused() async {
+		let field = AmountFieldModel(amount: 4_200, style: .dotComma, reader: CoreAmountReader(isBudgetField: true, currency: "EUR"))
+		field.type("1,500.50")
+		#expect(await field.commit() == nil)
+		#expect(field.problem == "Can't read 1,500.50 as an amount. This budget writes amounts like 1.234,56. Fix it or press Esc.")
+		field.type("1.500,50")
+		#expect(await field.commit() == 150_050)
+	}
+
 	@Test func tb_2_7_withoutRequiresConfirmAQuickActionRunsOnTheFirstClick() async {
 		let screen = await openScreen()
 		await screen.startQuickAction(.assign)
@@ -365,8 +374,9 @@ struct BudgetScreenTests {
 		session.requiresConfirm = true
 		let screen = await openScreen()
 		#expect(await screen.startHold(10_000) == false)
-		#expect(screen.holdConfirming == 10_000)
-		#expect(screen.toBudgetAfterHold(10_000) == 21_240)
+		#expect(screen.holdConfirming?.amount == 10_000)
+		#expect(screen.holdConfirming?.preview == HoldPreview(change: 10_000, heldAfter: 10_000, toBudgetAfter: 21_240), "the core's preview, not a Swift copy")
+		#expect(session.holdPreviews == [10_000])
 		#expect(session.commands.isEmpty)
 		#expect(await screen.confirmHold())
 		#expect(session.commands == [.holdForNextMonth(month: BudgetFakeSession.month, amount: 10_000)])
@@ -376,12 +386,17 @@ struct BudgetScreenTests {
 		let screen = await openScreen()
 		#expect(await screen.startHold(10_000))
 		#expect(screen.holdConfirming == nil)
+		#expect(session.holdPreviews.isEmpty)
 		#expect(session.commands == [.holdForNextMonth(month: BudgetFakeSession.month, amount: 10_000)])
 	}
 
-	@Test func tb_2_7_holdClampsToWhatToBudgetHas() async {
+	@Test func tb_2_7_aHoldTheCoreWouldNotWriteSkipsTheConfirmStep() async {
+		session.requiresConfirm = true
+		session.holdPreviewAnswer = nil
 		let screen = await openScreen()
-		#expect(screen.toBudgetAfterHold(99_999_999) == 0)
+		_ = await screen.startHold(10_000)
+		#expect(screen.holdConfirming == nil, "nothing to confirm when To Budget is 0 or below")
+		#expect(session.commands == [.holdForNextMonth(month: BudgetFakeSession.month, amount: 10_000)], "the command gives its own refusal")
 	}
 
 	private func openScreen() async -> BudgetScreenModel {
@@ -405,6 +420,13 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	var slowMonth: Month?
 	/// What the To Budget read answers for `requiresConfirm` (TB-2.7).
 	var requiresConfirm = false
+	var holdPreviewAnswer: HoldPreview? = HoldPreview(change: 10_000, heldAfter: 10_000, toBudgetAfter: 21_240)
+	var holdPreviews: [Int64] = []
+
+	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
+		holdPreviews.append(amount)
+		return holdPreviewAnswer
+	}
 
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		let plan = ToBudgetPlanView(

@@ -20,7 +20,6 @@ struct AssistantRulesTests {
 		for rule in [
 			"Tax buckets only total what the user tagged. Never say an amount is deductible, taxable or owed, and don't give tax advice.",
 			"Use each tool's own words for its figures. Call a figure Income, Expenses, Spending or Net Profit only when the tool names it that. Never call a balance, a saved report's total or a budget figure by those words.",
-			"If a result includes a note about scales, repeat it with the figures.",
 			"A question about now, such as a current balance or net worth, uses today's date.",
 			"Never give a figure for a time range a tool did not return. If a tool refuses the range, say so.",
 			"Transfers, card payments, net cash flow, debt paydown and savings are never spending.",

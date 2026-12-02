@@ -103,7 +103,7 @@ pub use session::{ChangeListener, Session};
 pub use statements::{IncomeStatement, StatementEntity, StatementGroup};
 pub use tax_setup::{TaxCategoryBucket, TaxSetup, TaxTagMapping, TaxTagMeaning};
 pub use to_budget::{
-	ToBudgetActions, ToBudgetBlock, ToBudgetFill, ToBudgetFillReason, ToBudgetHold,
+	HoldPreview, ToBudgetActions, ToBudgetBlock, ToBudgetFill, ToBudgetFillReason, ToBudgetHold,
 	ToBudgetPlanView, ToBudgetSkip, ToBudgetSkipReason, ToBudgetState,
 };
 pub use wrapped::{
@@ -298,6 +298,20 @@ pub fn evaluate_amount(text: String, style: NumberStyle) -> Result<i64, FfiError
 			None => Ok(edit.amount.minor()),
 			Some(rejection) => Err(rejected(rejection)),
 		}
+	})
+}
+
+/// v31, FIN-7: why `evaluateAmount` refused `text`, when the core can say
+/// more than "not an amount": text that reads in another number format,
+/// such as `1,500.50` in a dot-comma budget, gives "This budget writes
+/// amounts like 1.234,56." `nil` otherwise.
+#[uniffi::export]
+pub fn amount_format_hint(text: String, style: NumberStyle) -> Result<Option<String>, FfiError> {
+	guard(|| {
+		Ok(veritas_engine::other_format_hint(
+			&text,
+			engine_format(style),
+		))
 	})
 }
 
