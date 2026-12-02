@@ -6,7 +6,7 @@ import VeritasKit
 
 /// Actual's dashboards on their 12-column grid, every widget drawn natively
 /// (R-REP-4, D73). Widgets move, resize, configure and come and go; pages can
-/// be made, renamed and deleted.
+/// be made, renamed, reordered and deleted.
 struct DashboardScreen: View {
 	@Bindable var workspace: WorkspaceModel
 	@State private var model: DashboardModel
@@ -128,6 +128,12 @@ struct DashboardScreen: View {
 				Button("New Dashboard…") { isNaming = true }
 				Button("Rename Dashboard…") { isRenaming = true }
 					.disabled(model.sheet == nil)
+				Button("Move Dashboard Up") { Task { await model.moveDashboard(by: -1) } }
+					.disabled(!model.canMoveDashboard(by: -1))
+					.accessibilityIdentifier("dashboard.moveUp")
+				Button("Move Dashboard Down") { Task { await model.moveDashboard(by: 1) } }
+					.disabled(!model.canMoveDashboard(by: 1))
+					.accessibilityIdentifier("dashboard.moveDown")
 				Button("Delete Dashboard…", role: .destructive) { isDeleting = true }
 					.disabled(model.sheets.count < 2)
 			}

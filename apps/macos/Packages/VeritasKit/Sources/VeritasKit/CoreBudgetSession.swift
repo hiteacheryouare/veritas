@@ -358,6 +358,7 @@ final class CoreBudgetSession: BudgetSession {
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws { try await perform(.setWidgetConfig(widgetId: id, config: config)) }
 	func createDashboard(named name: String) async throws -> String { try await created(.dashboardPage, by: .createDashboard(name: name)) }
 	func renameDashboard(_ id: String, to name: String) async throws { try await perform(.renameDashboard(pageId: id, name: name)) }
+	func moveDashboard(_ id: String, before: String?) async throws { try await perform(.moveDashboard(pageId: id, beforePageId: before)) }
 	func deleteDashboard(_ id: String) async throws { try await perform(.deleteDashboard(pageId: id)) }
 	func createReport(_ draft: ReportDraft) async throws -> String { try await created(.customReport, by: .createCustomReport(settings: draft.settings)) }
 

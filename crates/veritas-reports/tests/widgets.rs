@@ -386,6 +386,83 @@ fn d73_budget_analysis_card_matches_actual() {
 	}
 }
 
+/// PAR-2's worked example: Gym's group is hidden, so Gym is left out, and
+/// January's 10000 of Groceries overspending is February's adjustment.
+#[test]
+fn budget_analysis_leaves_out_hidden_groups_and_carries_in_overspending_par_2() {
+	use support::{Book, RowExt};
+	use veritas_domain::{BudgetCell, Money, YearMonth};
+
+	let mut book = Book::new();
+	book.account("CHK", false)
+		.group("Food", false)
+		.group("Fitness", false)
+		.category("Groceries", "Food", None)
+		.category("Gym", "Fitness", None)
+		.hide_group("Fitness");
+	for (month, groceries, gym) in [
+		("2027-01", -60000, -1000),
+		("2027-02", -40000, -1000),
+		("2027-03", -55000, -1000),
+	] {
+		book.row(
+			&format!("groceries-{month}"),
+			"CHK",
+			&format!("{month}-10"),
+			groceries,
+		)
+		.in_category("Groceries");
+		book.row(&format!("gym-{month}"), "CHK", &format!("{month}-10"), gym)
+			.in_category("Gym");
+		for (category, budgeted) in [("Groceries", 50000), ("Gym", 3000)] {
+			let month = YearMonth::parse(month).unwrap();
+			book.budget.budget_cells.insert(
+				(month, support::cat(category)),
+				BudgetCell {
+					month,
+					category: support::cat(category),
+					budgeted: Money::from_minor(budgeted),
+					carryover: false,
+					goal: None,
+					long_goal: false,
+				},
+			);
+		}
+	}
+	let budget = book.budget;
+	let sheet = EnvelopeSheet::compute(&budget, CivilDate::new(2027, 3, 15).unwrap()).unwrap();
+	let today = NaiveDate::from_ymd_opt(2027, 3, 15).unwrap();
+	let frame = json!({"timeFrame": {"start": "2027-02", "end": "2027-03", "mode": "static"}});
+
+	let analysis = budget_analysis(&budget, &sheet, meta(&frame).as_ref(), today).unwrap();
+	let months: Vec<_> = analysis
+		.months
+		.iter()
+		.map(|month| {
+			(
+				month.budgeted.minor(),
+				month.spent.minor(),
+				month.balance.minor(),
+				month.overspending_adjustment.minor(),
+			)
+		})
+		.collect();
+	assert_eq!(
+		months,
+		[(50000, -40000, 10000, 10000), (50000, -55000, 5000, 0)]
+	);
+	assert_eq!(analysis.total_budgeted.minor(), 100000);
+	assert_eq!(analysis.total_spent.minor(), -95000);
+	assert_eq!(analysis.total_overspending_adjustment.minor(), 10000);
+	assert_eq!(analysis.final_overspending_adjustment.minor(), 0);
+
+	let mut shown = frame.clone();
+	shown["showHiddenCategories"] = json!(true);
+	let analysis = budget_analysis(&budget, &sheet, meta(&shown).as_ref(), today).unwrap();
+	assert_eq!(analysis.months[0].budgeted.minor(), 53000);
+	assert_eq!(analysis.months[0].balance.minor(), 53000 - 41000 + 2000);
+}
+
 fn optional(value: Option<f64>) -> Value {
 	value.map_or(Value::Null, number)
 }

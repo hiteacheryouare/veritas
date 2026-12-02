@@ -63,6 +63,7 @@ extension BudgetSession {
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws {}
 	func createDashboard(named name: String) async throws -> String { "" }
 	func renameDashboard(_ id: String, to name: String) async throws {}
+	func moveDashboard(_ id: String, before: String?) async throws {}
 	func deleteDashboard(_ id: String) async throws {}
 	func reportDraft(_ id: String) async throws -> ReportDraft { ReportDraft(settings: try await customReport(id, today: "").settings) }
 	func previewReport(_ draft: ReportDraft, today: String) async throws -> CustomReportView { try await previewCustomReport(draft.settings, today: today) }

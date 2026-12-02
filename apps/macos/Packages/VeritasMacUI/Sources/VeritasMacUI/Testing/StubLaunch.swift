@@ -434,6 +434,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		try writable()
 		dashboardStore.renameDashboard(id, name)
 	}
+	func moveDashboard(_ id: String, before: String?) async throws {
+		try writable()
+		try dashboardStore.moveDashboard(id, before: before)
+	}
 	func deleteDashboard(_ id: String) async throws {
 		try writable()
 		dashboardStore.deleteDashboard(id)
