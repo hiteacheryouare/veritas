@@ -26,7 +26,7 @@ struct NetWorthForecastChart: View {
 		var id: Double { date.timeIntervalSince1970 }
 	}
 
-	private var today: Date { CivilDate.date(forecast.today) ?? .now }
+	private var today: Date { CivilDate.date(forecast.today) ?? AppClock.shared.now }
 
 	private func value(_ amount: Int64) -> Double {
 		model.format.chartValue(amount, on: .register)

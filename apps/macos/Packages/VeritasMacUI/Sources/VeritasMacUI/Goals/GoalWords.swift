@@ -73,7 +73,7 @@ struct GoalWords {
 		return date(month)?.formatted(.dateTime.month(.wide)) ?? ""
 	}
 
-	static func currentMonth(_ date: Date = .now, calendar: Calendar = .current) -> Month {
+	static func currentMonth(_ date: Date = AppClock.shared.now, calendar: Calendar = .current) -> Month {
 		CivilDate.month(date, calendar: calendar)
 	}
 

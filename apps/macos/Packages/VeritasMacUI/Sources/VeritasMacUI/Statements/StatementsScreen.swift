@@ -97,14 +97,14 @@ private struct PeriodChooser: View {
 
 	init(model: StatementsModel) {
 		self.model = model
-		_date = State(initialValue: Self.date(model.asOf) ?? .now)
+		_date = State(initialValue: Self.date(model.asOf) ?? AppClock.shared.now)
 		_isCustom = State(initialValue: model.span == .custom)
 	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			if model.kind.isDated {
-				DatePicker("As of", selection: $date, in: ...(Self.date(model.today) ?? .now), displayedComponents: .date)
+				DatePicker("As of", selection: $date, in: ...(Self.date(model.today) ?? AppClock.shared.now), displayedComponents: .date)
 					.datePickerStyle(.graphical)
 					.labelsHidden()
 					.accessibilityIdentifier("statements.asOf")

@@ -414,7 +414,7 @@ struct RuleValueEditor: View {
 
 	private func dayPicker(_ day: String) -> some View {
 		DatePicker("Date", selection: Binding(
-			get: { Self.date(day) ?? .now },
+			get: { Self.date(day) ?? AppClock.shared.now },
 			set: { value = .date(date: WorkspaceModel.today($0)) }
 		), displayedComponents: .date)
 		.labelsHidden()

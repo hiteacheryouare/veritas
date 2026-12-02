@@ -49,7 +49,7 @@ public final class BudgetScreenModel {
 		self.month = month
 	}
 
-	public static func currentMonth(_ now: Date = .now, calendar: Calendar = .current) -> Month {
+	public static func currentMonth(_ now: Date = AppClock.shared.now, calendar: Calendar = .current) -> Month {
 		CivilDate.month(now, calendar: calendar)
 	}
 

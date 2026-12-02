@@ -1,10 +1,13 @@
 import XCTest
 
 extension XCUIApplication {
+	/// The day the stub was authored for; the app reads it instead of the clock, so no test depends on the date it runs on.
+	static let pinnedToday = "2026-11-15"
+
 	/// Launches against the in-app stub instead of the core, with no restored windows.
 	static func veritas(stub: String, _ extra: [String] = []) -> XCUIApplication {
 		let app = XCUIApplication()
-		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasStub", stub] + extra
+		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasStub", stub, "-VeritasToday", pinnedToday] + extra
 		app.launch()
 		return app
 	}

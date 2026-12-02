@@ -132,7 +132,7 @@ private struct PayForm: View {
 		self.model = model
 		self.close = close
 		_field = State(initialValue: AmountFieldModel(amount: abs(item.scheduledAmount ?? 0), style: model.numberStyle, reader: model.reader))
-		_date = State(initialValue: CivilDate.date(model.today) ?? .now)
+		_date = State(initialValue: CivilDate.date(model.today) ?? AppClock.shared.now)
 	}
 
 	var body: some View {
