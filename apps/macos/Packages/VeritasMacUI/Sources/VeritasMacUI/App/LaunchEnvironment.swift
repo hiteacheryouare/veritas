@@ -42,6 +42,7 @@ enum LaunchEnvironment {
 	/// The launch logo, for the first window of a launch only. UI tests skip it
 	/// unless they pass `-VeritasLaunchSplash YES`; then they get the first
 	/// launch's draw-on, or every launch's logo with `-VeritasLaunchSeen YES`.
+	/// `-VeritasSplashHold YES` holds that logo until a click or key skips it.
 	@MainActor static func launchSplash() -> LaunchSplash? {
 		guard !hasLaunchSplash else { return nil }
 		hasLaunchSplash = true

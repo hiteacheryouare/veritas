@@ -25,6 +25,7 @@ mod tax_setup;
 #[cfg(test)]
 mod test_support;
 mod to_budget;
+mod undo;
 mod wrapped;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
