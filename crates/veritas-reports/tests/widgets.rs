@@ -662,6 +662,26 @@ fn d73_spending_card_matches_actual() {
 			json!([{"field": "notes", "op": "contains", "value": "a", "type": "string"}, {"field": "category", "op": "is", "value": dining, "type": "id", "customName": "named"}]),
 			"and",
 		),
+		(
+			json!([{"field": "category", "op": "matches", "value": "^G", "type": "id"}]),
+			"and",
+		),
+		(
+			json!([{"field": "category", "op": "matches", "value": "\\bOut$", "type": "id"}]),
+			"and",
+		),
+		(
+			json!([{"field": "category", "op": "oneOf", "value": [null, groceries], "type": "id"}]),
+			"and",
+		),
+		(
+			json!([{"field": "category", "op": "contains", "value": "GR?C", "type": "id"}]),
+			"and",
+		),
+		(
+			json!([{"field": "category_group", "op": "doesNotContain", "value": "every", "type": "id"}]),
+			"and",
+		),
 	] {
 		for mode in ["single-month", "budget"] {
 			metas.push(json!({"mode": mode, "isLive": false, "compare": "2026-10", "conditions": conditions, "conditionsOp": op}));
