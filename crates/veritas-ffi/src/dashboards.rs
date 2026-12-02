@@ -310,6 +310,9 @@ pub enum SankeyLabel {
 	Overbudgeted,
 	/// Every account as one node, with Group accounts on.
 	AllAccounts,
+	/// The source of a category's money in that has no payee, one per
+	/// category (PAR-3).
+	NoPayee,
 	FromMonth {
 		month: Month,
 	},
@@ -794,6 +797,7 @@ fn sankey_label(label: reports::SankeyLabel) -> SankeyLabel {
 		L::ToBudget => SankeyLabel::ToBudget,
 		L::Overbudgeted => SankeyLabel::Overbudgeted,
 		L::AllAccounts => SankeyLabel::AllAccounts,
+		L::NoPayee => SankeyLabel::NoPayee,
 		L::FromMonth(month) => SankeyLabel::FromMonth {
 			month: month.into(),
 		},

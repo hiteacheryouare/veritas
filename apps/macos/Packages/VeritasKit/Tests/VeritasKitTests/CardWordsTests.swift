@@ -15,6 +15,7 @@ struct CardWordsTests {
 		#expect(CardWords.sankey(.fromMonth(month: Month(year: 2026, month: 10))) == "From October 2026")
 		#expect(CardWords.sankey(.forMonth(month: Month(year: 2026, month: 12))) == "For December 2026")
 		#expect(CardWords.sankey(.fromCategory(category: "Groceries")) == "From Groceries")
+		#expect(CardWords.sankey(.noPayee) == "(No payee)", "PAR-3: money in with no payee")
 		let words = [SankeyLabel.budgeted, .availableFunds, .toBudget, .overbudgeted, .allAccounts, .overspent, .other].compactMap(CardWords.sankey)
 		#expect(words == ["Budgeted", "Available funds", "To budget", "Overbudgeted", "All accounts", "Overspent", "Other"])
 		#expect(!words.contains { ["Income", "Expenses", "Spending", "Savings", "Debt paydown"].contains($0) })
