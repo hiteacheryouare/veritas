@@ -122,7 +122,7 @@ final class ReportsJourneyTests: XCTestCase {
 		let readout = app.descendants(matching: .any)["sankey.readout"]
 		XCTAssertTrue(readout.waitForExistence(timeout: 5))
 		XCTAssertTrue(waitUntil { self.text(readout).contains("1,776.00") }, text(readout))
-		XCTAssertFalse(text(readout).contains("55.1%"), text(readout))
+		XCTAssertFalse(text(readout).contains("54.6%"), text(readout))
 		attachScreenshot(of: app, named: "sankey-card-node-amount")
 	}
 

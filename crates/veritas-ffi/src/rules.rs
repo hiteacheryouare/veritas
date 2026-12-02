@@ -123,6 +123,11 @@ pub enum RuleValue {
 	Date {
 		date: String,
 	},
+	/// v30. A date `isBetween`'s two days, each `YYYY-MM-DD`, in the stored order.
+	DateRange {
+		num1: String,
+		num2: String,
+	},
 	/// `YYYY-MM`.
 	Month {
 		month: String,
@@ -272,6 +277,8 @@ pub enum RuleValueKind {
 	Date,
 	/// `.date`, `.month` or `.year`.
 	DateMonthOrYear,
+	/// v30. `.dateRange`.
+	DateRange,
 	/// `.bool`.
 	Bool,
 	/// `.percent`.
@@ -429,6 +436,7 @@ fn value(value: veritas_rules::Value) -> RuleValue {
 		V::Amount(amount) => RuleValue::Amount { amount },
 		V::AmountRange(num1, num2) => RuleValue::AmountRange { num1, num2 },
 		V::Date(date) => RuleValue::Date { date },
+		V::DateRange(num1, num2) => RuleValue::DateRange { num1, num2 },
 		V::Month(month) => RuleValue::Month { month },
 		V::Year(year) => RuleValue::Year { year },
 		V::Bool(value) => RuleValue::Bool { value },
@@ -448,6 +456,7 @@ fn core_value(value: &RuleValue) -> Result<veritas_rules::Value, CoreError> {
 		RuleValue::Amount { amount } => V::Amount(amount),
 		RuleValue::AmountRange { num1, num2 } => V::AmountRange(num1, num2),
 		RuleValue::Date { date } => V::Date(date),
+		RuleValue::DateRange { num1, num2 } => V::DateRange(num1, num2),
 		RuleValue::Month { month } => V::Month(month),
 		RuleValue::Year { year } => V::Year(year),
 		RuleValue::Bool { value } => V::Bool(value),
@@ -792,6 +801,7 @@ fn value_kind(kind: veritas_rules::ValueKind) -> RuleValueKind {
 		K::AmountRange => RuleValueKind::AmountRange,
 		K::Date => RuleValueKind::Date,
 		K::DateMonthOrYear => RuleValueKind::DateMonthOrYear,
+		K::DateRange => RuleValueKind::DateRange,
 		K::Bool => RuleValueKind::Bool,
 		K::Percent => RuleValueKind::Percent,
 		K::Nothing => RuleValueKind::Nothing,
