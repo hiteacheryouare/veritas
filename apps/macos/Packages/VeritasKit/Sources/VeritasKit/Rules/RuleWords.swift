@@ -187,6 +187,7 @@ public enum RuleWords {
 		case .amount(let amount): return format.amount(amount)
 		case .amountRange(let first, let second): return "\(format.amount(first)) and \(format.amount(second))"
 		case .date(let date): return BillWords.day(date)
+		case .dateRange(let first, let second): return "\(BillWords.day(first)) and \(BillWords.day(second))"
 		case .month(let month): return Month(date: month).map(ReportPeriod.monthYear) ?? month
 		case .year(let year): return String(year)
 		case .bool(let flag): return flag ? "true" : "false"

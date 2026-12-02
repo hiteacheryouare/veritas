@@ -420,7 +420,7 @@ impl<B: Backend> Session<B> {
 		if let Some(reason) = command.snapshot_first() {
 			self.snapshot(reason)?;
 		}
-		let clears_schedule_run = command.clears_schedule_run(self.data()?);
+		let clears_schedule_run = command.clears_schedule_run(self.data()?, self.today);
 		let rows = if command.reads_sheet() {
 			let today = self.today;
 			let State::Open(bus) = &self.state else {

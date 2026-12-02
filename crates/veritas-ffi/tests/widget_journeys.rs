@@ -45,6 +45,7 @@ const VACATION: &str = "0c2998b7-d4f3-42d6-aca6-ef72ed399ca8";
 const HOUSEHOLD: &str = "e2dcc389-9fe5-4b1f-93d6-0099cd592c17";
 const SKYAIR: &str = "23f67807-675f-4225-a732-ac37528cf2aa";
 const TRATTORIA: &str = "595fbfc6-8cb7-4e42-b56a-a74acd76be9b";
+const POP_UP: &str = "0d7c5a4e-5e1f-4b8a-9c3d-2f6e8a1b7c90";
 const SPENDING_REPORT: &str = "c7eaad37-4a0f-4f44-8c5e-ca30ff232dd2";
 const SPENDING_CARD: &str = "07fb54b8-dd18-40de-8bca-381826688a49";
 
@@ -875,13 +876,16 @@ fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_
 	// implied decimals, D83), moves money between on- and off-budget
 	// accounts, and has
 	// one bill entered a year ahead, so some budgeted ranges reach months
-	// Actual has no budget for.
+	// Actual has no budget for. A refund from a payee that was later deleted
+	// sits beside a grocery row with no payee: AQL joins neither payee, so
+	// the Sankey card sums the two together.
 	let scratch = Scratch::new("yen");
 	let Some(oracle) = oracle() else {
 		return;
 	};
 	let budgeted = |month: &str, category: &str, amount: i64| json!({"op": "setBudgetAmount", "month": month, "category": category, "amount": amount});
 	let mut ops = vec![
+		json!({"op": "createPayee", "id": POP_UP, "name": "Pop-up market"}),
 		json!({"op": "setPreference", "id": "defaultCurrencyCode", "value": "JPY"}),
 		json!({"op": "setPreference", "id": "hideFraction", "value": "true"}),
 		budgeted("2026-09", GROCERIES, 30_000),
@@ -898,7 +902,9 @@ fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_
 			{"date": "2026-11-06", "amount": -480_000, "payee": TRATTORIA, "category": DINING_OUT, "notes": "ramen"},
 			{"date": "2026-11-01", "amount": -1_250_000, "category": GROCERIES, "notes": "market"},
 			{"date": "2027-10-01", "amount": -1_200_000, "category": HOUSEHOLD, "notes": "registration"},
+			{"date": "2026-11-02", "amount": 2_000_000, "payee": POP_UP, "category": GROCERIES, "notes": "refund"},
 		]}),
+		json!({"op": "deletePayee", "id": POP_UP}),
 	];
 	ops.extend(every_new_kind("yen", DEEP_DIVE, 80));
 	let actual_made = scratch.join("yen.zip");
@@ -933,6 +939,27 @@ fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_
 	let mut ramen = entry("yen-ramen", VISA, "2026-11-12", -150_000);
 	ramen.category_id = Some(DINING_OUT.to_owned());
 	perform(&session, Command::AddTransaction { transaction: ramen });
+	let mut cash_back = entry("yen-cash-back", CHECKING, "2026-11-04", 5_000_000);
+	cash_back.category_id = Some(HOUSEHOLD.to_owned());
+	perform(
+		&session,
+		Command::AddTransaction {
+			transaction: cash_back,
+		},
+	);
+	let no_payee_node = dashboards(&session, "2026-11-13")
+		.iter()
+		.flat_map(|page| &page.widgets)
+		.any(|widget| match &widget.view {
+			WidgetView::Sankey { nodes, .. } => nodes
+				.iter()
+				.any(|node| node.label == veritas_ffi::SankeyLabel::NoPayee),
+			_ => false,
+		});
+	assert!(
+		no_payee_node,
+		"money in to an expense category with no payee draws a (No payee) node (PAR-3)"
+	);
 
 	let zip = scratch.join("veritas.zip");
 	export(&session, &zip);

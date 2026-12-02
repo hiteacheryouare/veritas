@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use veritas_domain::{
-	BudgetData, Change, CoreError, EntityRef, ReadOnlyReason, Row, Store, StoreTransaction,
+	BudgetData, Change, CivilDate, CoreError, EntityRef, ReadOnlyReason, Row, Store,
+	StoreTransaction,
 };
 
 use crate::lock::WriterLock;
@@ -38,7 +39,7 @@ pub trait Command {
 	/// Saving, ending or resuming an auto-post bill clears `metadata.json`'s
 	/// `lastScheduleRun` once it commits, outside undo, so the schedule
 	/// service runs again today (`allowAutoPostingToRunAgainToday`).
-	fn clears_schedule_run(&self, _data: &BudgetData) -> bool {
+	fn clears_schedule_run(&self, _data: &BudgetData, _today: CivilDate) -> bool {
 		false
 	}
 }

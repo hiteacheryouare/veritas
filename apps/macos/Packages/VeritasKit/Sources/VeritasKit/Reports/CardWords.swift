@@ -113,6 +113,7 @@ public enum CardWords {
 		case .toBudget: "To budget"
 		case .overbudgeted: "Overbudgeted"
 		case .allAccounts: "All accounts"
+		case .noPayee: "(No payee)"
 		case .fromMonth(let month): "From \(ReportPeriod.monthYear(month))"
 		case .forMonth(let month): "For \(ReportPeriod.monthYear(month))"
 		case .overspent: "Overspent"
