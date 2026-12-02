@@ -538,7 +538,8 @@ impl<B: Backend> Session<B> {
 
 	/// A settings write that is not an undo step (MIG-1.8): only the upgrade
 	/// sheet's `migration.offered` and `migration.dismissed`, and the
-	/// old-scale notice's dismissal (CLS-12.20), so nothing undo or redo
+	/// old-scale notice's dismissal, which stamps `amount_scale` (CLS-12.20),
+	/// so nothing undo or redo
 	/// could put back is ever written here.
 	pub fn write_outside_undo(&mut self, rows: Vec<Row>) -> Result<ChangeSet, CoreError> {
 		let allowed = |row: &Row| {
@@ -547,7 +548,7 @@ impl<B: Backend> Session<B> {
 				Row::Setting(Setting {
 					key: SettingKey::MigrationOffered
 						| SettingKey::MigrationDismissed
-						| SettingKey::AmountScaleNoticeDismissed,
+						| SettingKey::AmountScale,
 					..
 				})
 			)

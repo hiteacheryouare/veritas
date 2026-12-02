@@ -74,32 +74,25 @@ pub fn old_scale_counts(data: &BudgetData) -> Option<OldScaleCounts> {
 	(counts != OldScaleCounts::default()).then_some(counts)
 }
 
-/// The Budget and Goals screens' notice, until the user dismisses it.
+/// The notice on the Budget, Goals and Import review screens, shown while
+/// the counts are (CLS-12.20).
 pub fn old_scale_notice(data: &BudgetData) -> Option<String> {
 	old_scale_counts(data)?;
-	if data
-		.settings
-		.contains_key(&SettingKey::AmountScaleNoticeDismissed)
-	{
-		return None;
-	}
 	let currency = data.format.currency_code.as_deref().unwrap_or_default();
 	Some(format!(
-		"Amounts in this budget are read at 2 decimals in every currency, as Actual 26.12 reads them. Amounts that Actual 26.11 or an older Veritas saved at {currency}'s own scale read 100 times too small. Enter them again to correct them."
+		"Amounts in this budget are read at 2 decimals in every currency, as Actual 26.12 reads them. Amounts that Actual 26.11 or an older Veritas saved at {currency}'s own scale can read 100 times too small. Enter them again to correct them. Dismiss this if the amounts are right."
 	))
 }
 
-/// Dismissing the notice, a settings write outside undo.
+/// Dismissing the notice, from the notice or from the audit: stamps the
+/// marker, a settings write outside undo. The finding goes with it.
 pub fn dismiss_notice_rows(data: &BudgetData) -> Vec<Row> {
-	if data
-		.settings
-		.contains_key(&SettingKey::AmountScaleNoticeDismissed)
-	{
+	if data.settings.get(&SettingKey::AmountScale).map(String::as_str) == Some(ONE_SCALE) {
 		return Vec::new();
 	}
 	vec![Row::Setting(Setting {
-		key: SettingKey::AmountScaleNoticeDismissed,
-		value: Some("1".to_owned()),
+		key: SettingKey::AmountScale,
+		value: Some(ONE_SCALE.to_owned()),
 	})]
 }
 
@@ -154,27 +147,26 @@ mod tests {
 	}
 
 	#[test]
-	fn cls_12_20_the_stamp_or_two_places_mean_no_notice_and_dismissal_keeps_the_finding() {
+	fn cls_12_20_dismissing_stamps_the_marker_and_two_places_never_count() {
 		let mut data = yen();
 		cell(&mut data, "2026-11", 30_000, None);
-		data.settings
-			.insert(SettingKey::AmountScaleNoticeDismissed, "1".to_owned());
-		assert_eq!(old_scale_notice(&data), None, "dismissed");
-		assert!(
-			old_scale_counts(&data).is_some(),
-			"the audit still lists it"
+		assert!(old_scale_notice(&data).unwrap().ends_with("Dismiss this if the amounts are right."));
+		let rows = dismiss_notice_rows(&data);
+		assert_eq!(
+			rows,
+			vec![Row::Setting(Setting {
+				key: SettingKey::AmountScale,
+				value: Some(ONE_SCALE.to_owned()),
+			})]
 		);
-		assert!(dismiss_notice_rows(&data).is_empty());
 		data.settings
 			.insert(SettingKey::AmountScale, ONE_SCALE.to_owned());
-		assert_eq!(old_scale_counts(&data), None, "created under one scale");
+		assert_eq!(old_scale_counts(&data), None, "the finding goes with it");
+		assert_eq!(old_scale_notice(&data), None);
+		assert!(dismiss_notice_rows(&data).is_empty());
 		let mut usd = data.clone();
 		usd.settings.clear();
 		usd.format.currency_code = Some("USD".to_owned());
-		assert_eq!(
-			old_scale_counts(&usd),
-			None,
-			"2 places never had two scales"
-		);
+		assert_eq!(old_scale_counts(&usd), None, "2 places never had two scales");
 	}
 }

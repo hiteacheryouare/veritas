@@ -165,24 +165,21 @@ pub enum SettingKey {
 	MigrationOffered,
 	/// MIG-1.6: a JSON array of the suggestion keys the user dismissed.
 	MigrationDismissed,
-	/// CLS-12.20: `2dp` on a budget whose amounts were all written at 2
-	/// implied decimals in every currency, stamped when Veritas creates it.
+	/// CLS-12.20: `2dp` once the budget's amounts are known to be at 2
+	/// implied decimals in every currency: stamped when Veritas creates it,
+	/// or when the user dismisses the old-scale notice.
 	AmountScale,
-	/// CLS-12.20: `1` once the user dismissed the old-scale notice. The audit
-	/// finding stays.
-	AmountScaleNoticeDismissed,
 }
 
 impl SettingKey {
 	/// `amount_scale`'s value on a budget written at 2 implied decimals.
 	pub const ONE_SCALE: &'static str = "2dp";
 
-	pub const ALL: [SettingKey; 5] = [
+	pub const ALL: [SettingKey; 4] = [
 		SettingKey::EntityName,
 		SettingKey::MigrationOffered,
 		SettingKey::MigrationDismissed,
 		SettingKey::AmountScale,
-		SettingKey::AmountScaleNoticeDismissed,
 	];
 
 	pub fn id(self) -> &'static str {
@@ -191,7 +188,6 @@ impl SettingKey {
 			SettingKey::MigrationOffered => "migration.offered",
 			SettingKey::MigrationDismissed => "migration.dismissed",
 			SettingKey::AmountScale => "amount_scale",
-			SettingKey::AmountScaleNoticeDismissed => "amount_scale.notice_dismissed",
 		}
 	}
 

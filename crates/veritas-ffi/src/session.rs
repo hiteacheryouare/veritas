@@ -505,8 +505,9 @@ impl Session {
 		self.core.audit_report()
 	}
 
-	/// v31, CLS-12.20: dismisses the old-scale notice for good, as a settings
-	/// write that is not an undo step. The audit finding stays.
+	/// v31, CLS-12.20: dismisses the old-scale notice for good by stamping
+	/// `amount_scale = 2dp`, a settings write that is not an undo step. The
+	/// audit finding goes with it.
 	pub fn dismiss_old_scale_notice(&self) -> Result<Change, FfiError> {
 		self.core.dismiss_old_scale_notice()
 	}
@@ -945,10 +946,11 @@ pub(crate) mod tests {
 	}
 
 	#[test]
-	fn cls_12_20_an_imported_yen_budget_shows_the_notice_until_dismissed_and_keeps_the_finding() {
+	fn cls_12_20_an_imported_yen_budget_shows_the_notice_until_dismissed() {
 		// An Actual import has no one-scale stamp. Read as yen, its budget
 		// amounts may be old, so the Budget screen, the Goals screen and the
-		// audit say so. Dismissing writes outside undo and keeps the finding.
+		// audit say so. Dismissing stamps the marker outside undo, and the
+		// notice and the finding both go.
 		let (_scratch, core) = imported("old-scale");
 		let (month, today) = this_month();
 		let as_yen = |core: &Core<veritas_store::Store>| {
@@ -980,8 +982,7 @@ pub(crate) mod tests {
 		core.dismiss_old_scale_notice().unwrap();
 		assert!(!core.state().unwrap().can_undo, "not an undo step");
 		let (notice, finding) = as_yen(&core);
-		assert_eq!(notice, None, "dismissed for good");
-		assert!(finding.is_some(), "the audit still lists it");
+		assert_eq!((notice, finding), (None, None), "stamped for good");
 	}
 
 	#[test]

@@ -82,6 +82,9 @@ pub struct ToBudgetPlanView {
 	/// Hidden envelopes that would otherwise qualify (TB-2.3).
 	pub hidden_left_out: u32,
 	pub skipped: Vec<ToBudgetSkip>,
+	/// v31, TB-2.7: while the CLS-12.20 notice stands, show the plan and ask
+	/// before running the command.
+	pub requires_confirm: bool,
 }
 
 /// Hold for next month… (TB-5) and the hold rows Actual shows beside it.
@@ -98,6 +101,9 @@ pub struct ToBudgetHold {
 	pub auto_held: i64,
 	/// "Reset next month's buffer": something is manually held.
 	pub can_reset: bool,
+	/// v31, TB-2.7: show the amount to hold and the To Budget left after it,
+	/// and ask before holding.
+	pub requires_confirm: bool,
 }
 
 /// Everything the To Budget card and its popover show (TB-10.1).
@@ -209,6 +215,7 @@ fn view(data: &BudgetData, planned: Planned) -> Result<ToBudgetPlanView, CoreErr
 	let Planned { block, plan } = planned;
 	let acts = block.is_none();
 	Ok(ToBudgetPlanView {
+		requires_confirm: veritas_session::amount_scale::old_scale_counts(data).is_some(),
 		envelopes: if acts {
 			u32::try_from(plan.envelopes()).unwrap_or(u32::MAX)
 		} else {
@@ -299,6 +306,7 @@ pub(crate) fn actions(
 			held,
 			auto_held,
 			can_reset: held != 0,
+			requires_confirm: veritas_session::amount_scale::old_scale_counts(data).is_some(),
 		},
 	})
 }
@@ -562,6 +570,33 @@ mod tests {
 			read_in("USD"),
 			"one scale: the plan doesn't depend on places"
 		);
+		let confirm = |code: &str, stamped: bool| {
+			core.call(|session| {
+				let mut data = session.data()?.clone();
+				data.format.currency_code = Some(code.to_owned());
+				if stamped {
+					data.settings.insert(
+						veritas_domain::SettingKey::AmountScale,
+						veritas_domain::SettingKey::ONE_SCALE.to_owned(),
+					);
+				}
+				let sheet = EnvelopeSheet::compute(&data, crate::budget::civil_date(TODAY)?)?;
+				let read = actions(&data, &sheet, NOVEMBER)?;
+				Ok((
+					read.assign.requires_confirm,
+					read.fund_goals.requires_confirm,
+					read.hold.requires_confirm,
+				))
+			})
+			.unwrap()
+		};
+		assert_eq!(
+			confirm("JPY", false),
+			(true, true, true),
+			"TB-2.7: an unstamped yen budget with budget amounts previews first"
+		);
+		assert_eq!(confirm("JPY", true), (false, false, false), "stamped");
+		assert_eq!(confirm("USD", false), (false, false, false), "2 places");
 	}
 
 	#[test]
