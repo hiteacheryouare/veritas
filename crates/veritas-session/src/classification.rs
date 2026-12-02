@@ -72,6 +72,8 @@ fn affects_classification(entity: &EntityRef) -> bool {
 			| EntityRef::Widget(_)
 			| EntityRef::WidgetOverride(_)
 			| EntityRef::MigrationApplied(_)
+			| EntityRef::AccountIdentity(_)
+			| EntityRef::CategoryEmoji(_)
 	)
 }
 

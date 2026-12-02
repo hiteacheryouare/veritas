@@ -6,8 +6,8 @@ use veritas_domain::{AccountGroupId, PayeeId, ScheduleId, TransactionId};
 use veritas_domain::{ScenarioEventId, ScenarioId};
 use veritas_rules::RuleBook;
 use veritas_session::{
-	SnapshotReason, accounts, bills, categories, forecast, goals, payees, scenarios, transactions,
-	writes,
+	SnapshotReason, accounts, bills, categories, forecast, goals, identity, payees, scenarios,
+	transactions, writes,
 };
 
 use crate::forecast::{ScenarioChange, core_change};
@@ -183,6 +183,19 @@ pub enum Command {
 	SetGoalIcon {
 		goal_id: String,
 		icon: Option<String>,
+	},
+	/// v27. What the account shows beside its name (R-ACC). One pick replaces
+	/// the others; `Monogram` removes the row. Actual's account row, name
+	/// included, is untouched.
+	SetAccountIdentity {
+		account_id: String,
+		pick: crate::AccountIdentityPick,
+	},
+	/// v27. The emoji beside a category's name: its own, none, or back to the
+	/// name's suggestion.
+	SetCategoryEmoji {
+		category_id: String,
+		pick: crate::CategoryEmojiPick,
 	},
 	/// A new account at the end of its list, with its transfer payee and, for
 	/// a non-zero balance, a starting-balance row (R-ACC-1, §4.8). The id is
@@ -559,6 +572,14 @@ impl veritas_session::Command for Command {
 			Command::ApplyRule { .. } => Some(SnapshotReason::RuleApply),
 			_ => None,
 		}
+	}
+
+	fn undo_name(&self, data: &BudgetData) -> Option<veritas_session::UndoName> {
+		Some(self.undo_kind(|payee_id| {
+			data.payees
+				.get(&PayeeId::new(payee_id))
+				.is_some_and(|payee| payee.transfer_account.is_some())
+		}))
 	}
 
 	fn reads_sheet(&self) -> bool {
@@ -1054,6 +1075,16 @@ impl Command {
 				data,
 				&AccountId::new(account_id.as_str()),
 				before_account_id.as_deref().map(AccountId::new).as_ref(),
+			),
+			Command::SetAccountIdentity { account_id, pick } => identity::set_account_identity(
+				data,
+				&AccountId::new(account_id.as_str()),
+				&pick.into(),
+			),
+			Command::SetCategoryEmoji { category_id, pick } => identity::set_category_emoji(
+				data,
+				&CategoryId::new(category_id.as_str()),
+				&pick.into(),
 			),
 			Command::SetAccountOffBudget {
 				account_id,

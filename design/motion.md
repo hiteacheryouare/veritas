@@ -160,13 +160,14 @@ Notice banners, the read-only banner, the find bar and the reconcile bar fold in
 Only the logo shows while a launch reopens the last budget, then it hands off to the window.
 
 - **Every launch:** the horizontal lockup, about 70% of the window's width on the brand gradient, fades up as it grows its last 4% over `launch`, then holds.
-- **The first launch on a Mac:** the same lockup draws on over `launchDrawOn`. The outer ring and inner ring draw as strokes, the $ draws its outline and then fills, and the wordmark wipes in letter by letter from the V. The letters are the traced wordmark's own outlines, never set in a font. A flag in UserDefaults records that it has played.
+- **The first launch on a Mac:** the same lockup draws on over `launchDrawOn`. The outer ring and inner ring draw as strokes, the $ draws its outline and then fills, and the wordmark wipes in letter by letter from the V, under one edge that sweeps across the letters on the eased curve, so the wipe never speeds up again at a letter. The letters are the traced wordmark's own outlines, never set in a font. A flag in UserDefaults records that it has played.
 - **Handoff:** it waits for both the animation and the reopen, so the empty state never flashes while a budget opens; if the open takes longer, the logo holds still. Then the logo shrinks and moves onto the lockup the window shows next, with `morph`, landing on its measured frame:
   - When a budget opens, it lands on the sidebar's lockup above the budget's name, turning from white to the accent as the budget fades in around it.
   - With no budget to open, it lands on the empty state's lockup on the same gradient, then the words and buttons rise in with `sheet`.
   - The full coin is never drawn under 33 px. Over the last stretch of the move the sidebar lockup's own art (small coin) cross-fades in, finishing as the full coin reaches 33 px, so the landing and the still lockup match.
   - The logo is released when the budget's phase leaves working, not when maintenance or a due backup finishes. The skip listener only takes clicks and keys in the splash's own window and is removed when the splash ends.
   - With nothing measured to land on, such as a collapsed sidebar, it grows slightly and fades.
+  - The open budget's window is built only once the clock has run, while the logo holds still, so building it never costs the clock frames. The move starts a frame later, once the window has drawn, and the logo goes only once the spring has settled on its landing.
 - **Skip:** any click or key press goes straight to the window, with no handoff. Command-key shortcuts still reach the app. If the budget is still opening, the logo holds until it has.
 - The two clocks run at an even pace and each part eases on its own stretch (`LaunchClock`), like Wrapped's staged entrance. They are the only `.linear` curves.
 - UI tests skip it unless they pass `-VeritasLaunchSplash YES`, which gives the draw-on, or every launch's logo with `-VeritasLaunchSeen YES` as well.

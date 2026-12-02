@@ -13,7 +13,7 @@ struct BackupSettingsView: View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			backups
 			HStack {
-				Button("Back up now") { Task { await settings.backUpNow() } }
+				Button("Back up now", action: backUpNow)
 					.disabled(settings.backup.folder == nil || settings.isBackingUp)
 					.accessibilityIdentifier("settings.backUpNow")
 				if settings.isBackingUp {
@@ -89,6 +89,13 @@ struct BackupSettingsView: View {
 		}
 	}
 
+	private func backUpNow() {
+		Task {
+			guard let problem = await settings.backUpNow() else { return }
+			AccessibilityNotification.Announcement(problem).post()
+		}
+	}
+
 	private func chooseFolder() {
 		if let folder = LaunchEnvironment.backupFolderWithoutPanel {
 			Task { await settings.chooseBackupFolder(folder) }
@@ -145,7 +152,7 @@ private struct SnapshotRows: View {
 	var body: some View {
 		GroupedRows {
 			if snapshots.isEmpty {
-				Text("No snapshots yet")
+				Moment("No snapshots yet", emoji: "📸")
 					.foregroundStyle(.textSecondary)
 					.frame(maxWidth: .infinity, minHeight: Size.row)
 			}

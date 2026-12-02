@@ -277,10 +277,12 @@ fn variant(change: &Change) -> &'static str {
 		Change::WidgetOverride(_) => "WidgetOverride",
 		Change::MigrationApplied(_) => "MigrationApplied",
 		Change::GoalRemoval(_) => "GoalRemoval",
+		Change::AccountIdentity(_) => "AccountIdentity",
+		Change::CategoryEmoji(_) => "CategoryEmoji",
 	}
 }
 
-const EVERY_VARIANT: [&str; 31] = [
+const EVERY_VARIANT: [&str; 33] = [
 	"Account",
 	"AccountGroup",
 	"CategoryGroup",
@@ -312,6 +314,8 @@ const EVERY_VARIANT: [&str; 31] = [
 	"WidgetOverride",
 	"MigrationApplied",
 	"GoalRemoval",
+	"AccountIdentity",
+	"CategoryEmoji",
 ];
 
 /// One event of every kind the schema stores (R-FC-2).
@@ -655,6 +659,20 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				prior: "{\"meta\":null}".to_owned(),
 			}),
 		}),
+		Row::AccountIdentity(veritas_domain::AccountIdentityRow {
+			account: account.id.clone(),
+			value: Some(veritas_domain::AccountIdentity {
+				emoji: Some("🏦".to_owned()),
+				logo: None,
+				image: None,
+			}),
+		}),
+		Row::CategoryEmoji(veritas_domain::CategoryEmojiRow {
+			category: category.id.clone(),
+			value: Some(veritas_domain::CategoryEmoji {
+				emoji: Some("🛒".to_owned()),
+			}),
+		}),
 	];
 	let mut seen = std::collections::BTreeSet::new();
 	let mut run = |data: &mut BudgetData, rows: Vec<Row>| {
@@ -849,6 +867,18 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				Row::MigrationApplied(veritas_domain::MigrationAppliedRow { value: None, ..row })
 			}
 			Row::GoalRemoval(row) => Row::GoalRemoval(row),
+			Row::AccountIdentity(row) => Row::AccountIdentity(veritas_domain::AccountIdentityRow {
+				value: Some(veritas_domain::AccountIdentity {
+					emoji: None,
+					logo: None,
+					image: Some(vec![0, 1, 2, 255]),
+				}),
+				..row
+			}),
+			Row::CategoryEmoji(row) => Row::CategoryEmoji(veritas_domain::CategoryEmojiRow {
+				value: Some(veritas_domain::CategoryEmoji { emoji: None }),
+				..row
+			}),
 		})
 		.chain([Row::GoalRemoval(veritas_domain::GoalRemoval {
 			id: GoalId::new("v-goal"),

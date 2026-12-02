@@ -38,6 +38,10 @@ public struct BudgetOverview: Hashable, Sendable {
 	public let readOnly: ReadOnlyKind?
 	public let canUndo: Bool
 	public let canRedo: Bool
+	/// What Undo and Redo will do, "Set Budget" for "Undo Set Budget" (contract v28).
+	/// `nil` when there's nothing to undo or redo, or the step has no name.
+	public let undoName: String?
+	public let redoName: String?
 	/// The full integrity check still runs in the background. The budget is usable meanwhile.
 	public let isChecking: Bool
 	public let accountGroups: [SidebarGroup]
@@ -62,6 +66,8 @@ public struct BudgetOverview: Hashable, Sendable {
 		readOnly: ReadOnlyKind?,
 		canUndo: Bool = false,
 		canRedo: Bool = false,
+		undoName: String? = nil,
+		redoName: String? = nil,
 		isChecking: Bool = false,
 		accountGroups: [SidebarGroup],
 		format: MoneyFormat? = nil,
@@ -76,6 +82,8 @@ public struct BudgetOverview: Hashable, Sendable {
 		self.readOnly = readOnly
 		self.canUndo = canUndo
 		self.canRedo = canRedo
+		self.undoName = undoName
+		self.redoName = redoName
 		self.isChecking = isChecking
 		self.accountGroups = accountGroups
 		self.format = format
@@ -282,6 +290,10 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func markMigrationOffered() async throws
 	/// "Don't suggest again", or bringing one back. Not an undo step.
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws
+	/// What every account shows beside its name (R-ACC, v27).
+	func accountIdentities() async throws -> [AccountIdentityView]
+	/// The emoji beside every category's name (R-ACC, v27).
+	func categoryEmojis() async throws -> [CategoryEmojiView]
 }
 
 /// The budgets in the app's budgets folder: new ones, Actual imports and reopened ones.
@@ -303,4 +315,8 @@ public extension BudgetSession {
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		throw FfiError.Invalid(message: "This session has no To Budget actions.")
 	}
+
+	/// Test sessions that draw no account pictures needn't answer these.
+	func accountIdentities() async throws -> [AccountIdentityView] { [] }
+	func categoryEmojis() async throws -> [CategoryEmojiView] { [] }
 }

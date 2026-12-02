@@ -13,6 +13,7 @@ struct AccountsScreen: View {
 	@State private var renaming: AccountDetail?
 	@State private var noting: AccountDetail?
 	@State private var closing: AccountDetail?
+	@State private var choosingPicture: AccountDetail?
 	@State private var loanTerms: (account: AccountDetail, model: LoanTermsModel)?
 
 	init(workspace: WorkspaceModel, model: AccountsModel? = nil) {
@@ -55,6 +56,9 @@ struct AccountsScreen: View {
 		.sheet(isPresented: $isCreating) { NewAccountSheet(model: model) }
 		.sheet(isPresented: $isManagingPayees) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
 		.sheet(item: $closing) { CloseAccountSheet(model: model, account: $0) }
+		.sheet(item: $choosingPicture) { account in
+			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: account.id), name: account.name)
+		}
 		.sheet(item: Binding(get: { loanTerms?.model }, set: { if $0 == nil { loanTerms = nil } })) { terms in
 			LoanTermsSheet(name: loanTerms?.account.name ?? "", terms: terms) {
 				guard let id = loanTerms?.account.id else { return false }
@@ -89,7 +93,7 @@ struct AccountsScreen: View {
 					.frame(height: 26)
 					ForEach(accounts) { account in
 						Divider().padding(.leading, Spacing.s4)
-						AccountRow(account: account, format: model.format) {
+						AccountRow(account: account, format: model.format, shown: workspace.identities.shown(forAccount: account.id, name: account.name)) {
 							workspace.go(to: .account(id: account.id), arrival: .drill)
 						}
 						.contextMenu { menu(account) }
@@ -122,6 +126,7 @@ struct AccountsScreen: View {
 
 	@ViewBuilder private func editingMenu(_ account: AccountDetail) -> some View {
 		Button("Rename…") { renaming = account }
+		Button("Change Picture…") { choosingPicture = account }
 		Button(account.note == nil ? "Add Note…" : "Edit Note…") { noting = account }
 		if !account.closed {
 			Button("Move Up") { Task { await model.move(account.id, by: -1) } }
@@ -145,11 +150,14 @@ struct AccountsScreen: View {
 private struct AccountRow: View {
 	let account: AccountDetail
 	let format: MoneyFormat
+	let shown: AccountIdentityShown
 	let open: () -> Void
 
 	var body: some View {
 		Button(action: open) {
-			HStack {
+			HStack(spacing: Spacing.s3) {
+				AccountTile(shown: shown, size: 24, account: account.id, name: account.name)
+					.accessibilityHidden(true)
 				VStack(alignment: .leading, spacing: 2) {
 					Text(account.name)
 						.font(.text(.body, weight: .medium))

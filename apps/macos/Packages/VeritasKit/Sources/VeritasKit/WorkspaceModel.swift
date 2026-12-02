@@ -45,6 +45,8 @@ public final class WorkspaceModel {
 	/// `bill:<schedule>`, `report:<widget>`), so each screen offers Revert
 	/// where the item lives (MIG-1.5).
 	public private(set) var upgradedKeys: Set<String> = []
+	/// What each account and category shows beside its name (R-ACC).
+	public private(set) var identities = IdentityDirectory.empty
 	/// A Revert started from a screen, kept while it asks a question
 	/// (MIG-4.7, MIG-5.6).
 	public var reverting: UpgradeModel?
@@ -103,6 +105,15 @@ public final class WorkspaceModel {
 
 	public var canRedo: Bool {
 		phase == .open && overview?.canRedo == true
+	}
+
+	/// "Undo Set Budget", or plain "Undo" when the step has no name or there's nothing to undo.
+	public var undoMenuTitle: String {
+		UndoMenuTitle.undo(canUndo ? overview?.undoName : nil)
+	}
+
+	public var redoMenuTitle: String {
+		UndoMenuTitle.redo(canRedo ? overview?.redoName : nil)
 	}
 
 	public var paletteIndex: PaletteIndex {
@@ -191,9 +202,12 @@ public final class WorkspaceModel {
 	/// MIG-1.1: shows the offer an import left pending, once per file. The
 	/// offer is recorded outside undo (MIG-1.8) as it shows, so it never
 	/// opens by itself again, even after an export and a new import.
+	/// A budget can turn read-only while the offer waits for the tour, such as
+	/// after a failed background check; the core never offers one, so it drops.
 	public func presentPendingUpgrade() async {
 		guard upgradeOfferPending, phase == .open else { return }
 		upgradeOfferPending = false
+		guard readOnly == nil else { return }
 		await change { try await $0.markMigrationOffered() }
 		upgrade = UpgradeModel(workspace: self, offering: true)
 	}
@@ -504,6 +518,7 @@ public final class WorkspaceModel {
 		readOnly = nil
 		canExport = false
 		settings = nil
+		identities = .empty
 		integrityReport = nil
 		sheet = nil
 		comparedScenarios = []
@@ -516,6 +531,7 @@ public final class WorkspaceModel {
 		do {
 			apply(try await session.overview())
 			upgradedKeys = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
+			identities = try await Self.identities(of: session)
 			if sheet == .integrityReport, integrityReport == .budget(findings: nil) {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
@@ -630,6 +646,7 @@ public final class WorkspaceModel {
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
+			identities = (try? await Self.identities(of: opened)) ?? .empty
 			phase = .open
 			hold(overview.directory)
 			recents.opened(name: overview.name, folder: overview.directory)
@@ -673,6 +690,10 @@ public final class WorkspaceModel {
 				}
 			}
 		}
+	}
+
+	private static func identities(of session: any BudgetSession) async throws -> IdentityDirectory {
+		IdentityDirectory(accounts: try await session.accountIdentities(), categories: try await session.categoryEmojis())
 	}
 
 	private func apply(_ overview: BudgetOverview) {

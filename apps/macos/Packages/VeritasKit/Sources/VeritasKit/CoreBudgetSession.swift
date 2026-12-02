@@ -21,6 +21,8 @@ final class CoreBudgetSession: BudgetSession {
 			readOnly: state.readOnly,
 			canUndo: state.canUndo,
 			canRedo: state.canRedo,
+			undoName: state.undoName,
+			redoName: state.redoName,
 			isChecking: state.checking,
 			accountGroups: overview.groups.filter { !$0.accounts.isEmpty }.map { group in
 				SidebarGroup(name: group.group.title, accounts: group.accounts.map { account in
@@ -490,6 +492,16 @@ final class CoreBudgetSession: BudgetSession {
 	func appliedMigrations() async throws -> [AppliedMigration] {
 		let session = session
 		return try await Core.run { try session.appliedMigrations() }
+	}
+
+	func accountIdentities() async throws -> [AccountIdentityView] {
+		let session = session
+		return try await Core.run { try session.accountIdentities() }
+	}
+
+	func categoryEmojis() async throws -> [CategoryEmojiView] {
+		let session = session
+		return try await Core.run { try session.categoryEmojis() }
 	}
 
 	func migrationOfferDue(today: String) async throws -> Bool {

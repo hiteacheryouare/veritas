@@ -3,9 +3,9 @@ import CoreText
 import VeritasDesign
 import VeritasKit
 
-/// A statement as US Letter pages: the paper's header and footnote on every
-/// page, rows that never leave a heading alone at the foot of a page, and
-/// page numbers.
+/// A statement as US Letter pages: a branded cover, the paper's header on
+/// every page, rows that never leave a heading alone at the foot of a page,
+/// page numbers, and a back page that carries the footnote once (ST-3).
 @MainActor
 enum StatementPDF {
 	static let pageNumberSpace: CGFloat = 28
@@ -14,8 +14,20 @@ enum StatementPDF {
 		data([document], title: "\(document.entity) \(document.title)", format: format)
 	}
 
+	/// What a file's cover and back page say: one statement's own title and
+	/// period, or for a set, each statement's period on its own line.
+	static func cover(_ documents: [StatementDocument]) -> ReportCover {
+		let isSet = documents.count > 1
+		return ReportCover(
+			report: isSet ? "Financial statements" : documents.first?.title ?? "",
+			period: documents.map { isSet ? "\($0.title): \($0.basis)" : $0.basis }.joined(separator: "\n"),
+			budget: documents.first?.entity ?? "",
+			footnote: "\(StatementDocument.footnoteMark) \(StatementDocument.footnote)"
+		)
+	}
+
 	/// Several statements in one file, each starting on a new page, numbered
-	/// through the whole file.
+	/// through the statements' pages, between the cover and the back page.
 	static func data(_ documents: [StatementDocument], title: String, format: MoneyFormat) -> Data {
 		let sheets = documents.flatMap { document in
 			let pages = paginate(document, format: format)
@@ -30,6 +42,9 @@ enum StatementPDF {
 		guard let consumer = CGDataConsumer(data: data as CFMutableData),
 			let context = CGContext(consumer: consumer, mediaBox: &box, info as CFDictionary)
 		else { return Data() }
+		let cover = cover(documents)
+		let size = CGSize(width: PaperMetrics.width, height: PaperMetrics.height)
+		ReportCoverPages.drawCover(cover, in: context, size: size)
 		for (index, sheet) in sheets.enumerated() {
 			let (document, lines, isLast) = sheet
 			let hasGroups = document.lines.contains { $0.style == .group }
@@ -47,13 +62,13 @@ enum StatementPDF {
 			if isLast, let notice = document.notice(format: format) {
 				drawNotice(notice, at: y)
 			}
-			drawFootnote()
 			if sheets.count > 1 {
 				drawCentered("Page \(index + 1) of \(sheets.count)", font: font(PaperMetrics.pageNumberSize), color: secondary, y: PaperMetrics.height - PaperMetrics.bottom + 12)
 			}
 			NSGraphicsContext.restoreGraphicsState()
 			context.endPDFPage()
 		}
+		ReportCoverPages.drawBackPage(cover, in: context, size: size)
 		context.closePDF()
 		return data as Data
 	}
@@ -100,8 +115,8 @@ enum StatementPDF {
 	}
 	private static var contentWidth: CGFloat { PaperMetrics.width - PaperMetrics.side * 2 }
 
-	/// The space below the last row: a gap, then the footnote, above the bottom margin.
-	static var footer: CGFloat { pageNumberSpace + footnoteHeight }
+	/// The space below the last row for the page number, above the bottom margin.
+	static var footer: CGFloat { pageNumberSpace }
 
 	private static var headerHeight: CGFloat {
 		lineHeight(font(PaperMetrics.entitySize, .semibold)) + 6
@@ -163,19 +178,6 @@ enum StatementPDF {
 
 	private static func drawNotice(_ notice: String, at top: CGFloat) {
 		noticeText(notice).draw(with: CGRect(x: PaperMetrics.side, y: top + PaperMetrics.noticeGap, width: contentWidth, height: noticeHeight(notice)), options: .usesLineFragmentOrigin)
-	}
-
-	private static var footnoteText: NSAttributedString {
-		NSAttributedString(string: "\(StatementDocument.footnoteMark) \(StatementDocument.footnote)", attributes: [.font: font(PaperMetrics.footnoteSize), .foregroundColor: secondary])
-	}
-
-	private static var footnoteHeight: CGFloat {
-		ceil(footnoteText.boundingRect(with: CGSize(width: contentWidth, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin).height)
-	}
-
-	private static func drawFootnote() {
-		let top = PaperMetrics.height - PaperMetrics.bottom - footnoteHeight
-		footnoteText.draw(with: CGRect(x: PaperMetrics.side, y: top, width: contentWidth, height: footnoteHeight), options: .usesLineFragmentOrigin)
 	}
 
 	private static func rule(from x1: CGFloat, to x2: CGFloat, y: CGFloat, width: CGFloat, color: NSColor) {

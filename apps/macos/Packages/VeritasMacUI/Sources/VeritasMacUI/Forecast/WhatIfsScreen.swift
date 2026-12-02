@@ -41,7 +41,7 @@ struct WhatIfsScreen: View {
 		}
 		.overlay {
 			if model.scenarios.isEmpty {
-				ScreenState(kind: .empty(title: "No what-ifs yet"), action: ("New what-if", { isCreating = true }), isActionDisabled: model.isReadOnly, identifier: "whatIfs.empty")
+				ScreenState(kind: .empty(title: "No what-ifs yet", emoji: "🔮"), action: ("New what-if", { isCreating = true }), isActionDisabled: model.isReadOnly, identifier: "whatIfs.empty")
 			}
 		}
 		.background(.surfaceWindow)

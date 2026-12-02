@@ -10,6 +10,7 @@ mod custom_reports;
 mod dashboards;
 mod forecast;
 mod goals;
+mod identity;
 mod migration;
 mod money;
 mod names;
@@ -24,6 +25,7 @@ mod tax_setup;
 #[cfg(test)]
 mod test_support;
 mod to_budget;
+mod undo;
 mod wrapped;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -65,6 +67,11 @@ pub use forecast::{
 	ScenarioSummary, SuggestionBasis, SuggestionList, UnforecastItem,
 };
 pub use goals::{GoalClosePreview, GoalList, GoalPace, GoalState, GoalSummary, MonthAmount};
+pub use identity::{
+	AccountIdentityPick, AccountIdentityShown, AccountIdentityView, BankLogoKind, BankLogoView,
+	CategoryEmojiPick, CategoryEmojiSource, CategoryEmojiView, account_monogram,
+	search_bank_logos_by_name, suggested_category_emoji,
+};
 pub use migration::{
 	AppliedMigration, MigrationConfidence, MigrationConversion, MigrationEdits, MigrationEffect,
 	MigrationFigure, MigrationGoalPreview, MigrationItem, MigrationKindChange, MigrationProposal,

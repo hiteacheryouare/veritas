@@ -12,6 +12,7 @@ mod classification;
 pub mod forecast;
 mod fsio;
 pub mod goals;
+pub mod identity;
 pub mod kinds;
 pub mod loans;
 mod lock;
@@ -31,11 +32,14 @@ mod store;
 pub mod tax;
 pub mod transactions;
 pub mod transfers;
+mod undo_name;
 pub mod writes;
 
 pub use backup::write_backup;
 pub use budgets::{BudgetEntry, list_budgets};
-pub use bus::{ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription};
+pub use bus::{
+	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, PlannedRows, Subscription,
+};
 pub use cancel::CancelToken;
 pub use lock::{Access, LOCK_FILE, WriterLock, acquire};
 pub use overview::{AccountGroupKind, Overview, OverviewAccount, OverviewGroup, account_groups};
@@ -46,3 +50,4 @@ pub use snapshot::{
 	SNAPSHOTS_DIR, Snapshot, SnapshotReason, list_snapshots, prune_snapshots, restore_snapshot,
 	take_snapshot,
 };
+pub use undo_name::UndoName;
