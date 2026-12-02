@@ -1846,7 +1846,7 @@ The Architect settled these after the research. They are binding for every works
 4. **`schedules_json_paths` is maintained like Actual maintains it**, one row per schedule-linked rule (§6.3), but written with `INSERT … ON CONFLICT(schedule_id) DO UPDATE SET` on the known columns, never `INSERT OR REPLACE`.
 5. **Veritas syncs a transfer's date across both sides** (R-XFER-3) and leaves Actual's `sync-transfer-date` preference untouched. Actual files hold both matched and mismatched dates, so this is safe in both directions (§4.2).
 6. **Move budget and cover overspending write Actual's "Reassigned…" budget note** to `notes['budget-YYYY-MM']`, in Actual's exact format (§5.8), for parity. Close goal's release is a Move budget, so it writes one too.
-7. **The rollover flag's horizon matches Actual.** Setting it writes `carryover` from the start month through the latest created month (current + 12), and Veritas reads the flag strictly per month (§5.8).
+7. **The rollover flag's horizon matches Actual.** Setting it writes `carryover` from the start month through the latest created month (current + 12, or up to 3 past the latest allocation and at most current + 60 since v26.12.0, §5.2), and Veritas reads the flag strictly per month (§5.8).
 8. **JS rounding.** Every port of `Math.round` rounds halves toward +∞ with the floor-and-compare form in §5.13, never Rust's `f64::round` or `(x + 0.5).floor()`.
 9. **Differential tests pin "today".** The created-month range, `getCategoryAverage`, schedule next dates and the "Reassigned…" note text all depend on the current date (§5.2, §5.8, §6.3).
 

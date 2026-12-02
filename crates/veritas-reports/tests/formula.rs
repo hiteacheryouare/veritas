@@ -11,7 +11,7 @@ use chrono::NaiveDate;
 use serde_json::{Value, json};
 use support::actual::{fixture, oracle};
 use veritas_domain::{BudgetCell, BudgetData, CategoryId, CivilDate, CoreError, Money, YearMonth};
-use veritas_engine::EnvelopeSheet;
+use veritas_engine::{BudgetRange, EnvelopeSheet};
 use veritas_reports::{
 	DEFAULT_FORMULA, FontSizeMode, FormulaCard, FormulaErrorKind, FormulaValue, Json, formula_card,
 };
@@ -171,7 +171,11 @@ fn compare(budget: &BudgetData, cases: &[Case]) {
 }
 
 fn compare_after(setup: Vec<Value>, budget: &BudgetData, cases: &[Case]) {
-	let sheet = EnvelopeSheet::compute(budget, CivilDate::from(today())).unwrap();
+	// Actual creates its months when it opens the fixture. The setup's budget
+	// actions don't add any (PAR-1 rule 2), so the sheet keeps that range.
+	let civil_today = CivilDate::from(today());
+	let opened = BudgetRange::of(&fixture("all-features"), civil_today).unwrap();
+	let sheet = EnvelopeSheet::compute_over(budget, civil_today, opened).unwrap();
 	let mut requests = setup;
 	requests.extend(
 		cases
