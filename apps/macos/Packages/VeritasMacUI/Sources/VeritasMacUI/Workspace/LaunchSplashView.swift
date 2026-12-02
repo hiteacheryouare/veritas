@@ -33,48 +33,22 @@ struct LaunchSplashView: View {
 	@State private var window = SplashWindow()
 	/// The landing as last measured, for the handoff that waits on it.
 	@State private var measuredLanding: Landing?
+	/// The landing the move aims at, fixed as it starts so it never changes targets mid-move.
+	@State private var target: Landing?
 
 	/// The lockup spans about this much of the window's width.
 	static let widthShare = 0.7
 
 	var body: some View {
 		GeometryReader { proxy in
-			let frame = proxy.frame(in: .global)
-			let capHeight = Self.capHeight(fitting: proxy.size)
-			let moves = splash.style != .fade
-			let lands = moves && landing != nil
-			let recolors = if case .sidebar = landing, moves { handoff } else { 0.0 }
-			let endScale = Self.endScale(capHeight: capHeight, target: landing?.frame)
-			let scale = 1 + (endScale - 1) * handoff
-			let landingCap = Self.landingCapHeight(landing?.frame)
-			let swapsCoin = lands && Self.landsBelowFullCoin(landingCap)
-			let smallArt = swapsCoin ? Self.smallCoinShare(coinDiameter: VeritasLockup.height(capHeight: capHeight) * scale) : 0
-			ZStack {
-				LinearGradient(colors: [.brand, .brandDeep], startPoint: .top, endPoint: .bottom)
-					.environment(\.colorScheme, .dark)
-					.opacity(Self.keepsBackdrop(landing, moves: moves) ? 1 : 1 - handoff)
-				ZStack {
-					lockup(capHeight: capHeight)
-						.foregroundStyle(.textOnBrand)
-						.opacity((1 - recolors) * (1 - smallArt))
-					if recolors > 0 {
-						lockup(capHeight: capHeight)
-							.foregroundStyle(Color.accent)
-							.opacity(recolors * (1 - smallArt))
-					}
-					if smallArt > 0, let landingCap {
-						// The lockup at the landing's own size draws the small coin; scaled back up it
-						// matches the big one, and takes over before the full coin falls under 33 px.
-						VeritasLockup(capHeight: landingCap)
-							.foregroundStyle(Color.accent)
-							.scaleEffect(1 / endScale)
-							.opacity(smallArt)
-					}
-				}
-				.scaleEffect(moves ? scale : 1)
-				.offset(moves ? Self.endOffset(from: frame, to: landing?.frame) * handoff : .zero)
-				.opacity(lands ? 1 : 1 - handoff)
-			}
+			SplashFrame(
+				style: splash.style,
+				progress: progress,
+				handoff: handoff,
+				capHeight: Self.capHeight(fitting: proxy.size),
+				frame: proxy.frame(in: .global),
+				landing: target
+			)
 		}
 		.ignoresSafeArea()
 		.accessibilityElement(children: .ignore)
@@ -96,16 +70,6 @@ struct LaunchSplashView: View {
 		}
 	}
 
-	/// With Reduce Motion the still lockup only fades.
-	@ViewBuilder
-	private func lockup(capHeight: CGFloat) -> some View {
-		switch splash.style {
-		case .drawOn: LaunchLockup(style: .drawOn, progress: progress, capHeight: capHeight)
-		case .appear: LaunchLockup(style: .appear, progress: progress, capHeight: capHeight)
-		case .fade: VeritasLockup(capHeight: capHeight).opacity(progress)
-		}
-	}
-
 	private var clock: Motion {
 		splash.style == .drawOn ? .launchDrawOn : .launch
 	}
@@ -123,18 +87,21 @@ struct LaunchSplashView: View {
 		}
 	}
 
-	/// The open can finish before the sidebar has reported where its lockup is,
-	/// so the logo waits a few turns for the measurement rather than aim at
-	/// nothing and change targets mid-move.
+	/// The window's content has only just been built, so the logo waits at least
+	/// a frame for it to reach the screen before moving. The sidebar may not have
+	/// reported where its lockup is yet, so it waits a few frames more for that
+	/// rather than aim at nothing. The splash goes only once the spring has
+	/// settled on the landing, so the still lockup takes over without a jump.
 	private func handOff() {
 		Task { @MainActor in
-			var turns = 0
-			while measuredLanding == nil, turns < 4, splash.stage == .handingOff {
-				try? await Task.sleep(for: .milliseconds(30))
-				turns += 1
-			}
+			var frames = 0
+			repeat {
+				try? await Task.sleep(for: .milliseconds(17))
+				frames += 1
+			} while measuredLanding == nil && frames < 7 && splash.stage == .handingOff
 			guard splash.stage == .handingOff else { return }
-			Motion.perform(.morph) {
+			target = measuredLanding
+			Motion.perform(.morph, completionCriteria: .removed) {
 				handoff = 1
 			} completion: {
 				splash.handoffFinished()
@@ -216,6 +183,97 @@ struct LaunchSplashView: View {
 	static func endOffset(from frame: CGRect, to target: CGRect?) -> CGSize {
 		guard let target else { return .zero }
 		return CGSize(width: target.midX - frame.midX, height: target.midY - frame.midY)
+	}
+
+	/// The logo at one point of the handoff.
+	struct Pose: Equatable {
+		var scale: CGFloat
+		var offset: CGSize
+		/// The opacity of the white lockup, the accent lockup and the small-coin art.
+		var white: Double
+		var accent: Double
+		var smallCoin: Double
+		var backdrop: Double
+		var opacity: Double
+	}
+
+	static func pose(handoff: Double, style: LaunchSplash.Style, capHeight: CGFloat, frame: CGRect, landing: Landing?) -> Pose {
+		let moves = style != .fade
+		let lands = moves && landing != nil
+		let recolors = if case .sidebar = landing, moves { handoff } else { 0.0 }
+		let scale = moves ? 1 + (endScale(capHeight: capHeight, target: landing?.frame) - 1) * handoff : 1
+		let swapsCoin = lands && landsBelowFullCoin(landingCapHeight(landing?.frame))
+		let smallCoin = swapsCoin ? smallCoinShare(coinDiameter: VeritasLockup.height(capHeight: capHeight) * scale) : 0
+		return Pose(
+			scale: scale,
+			offset: moves ? endOffset(from: frame, to: landing?.frame) * handoff : .zero,
+			white: (1 - recolors) * (1 - smallCoin),
+			accent: recolors * (1 - smallCoin),
+			smallCoin: smallCoin,
+			backdrop: keepsBackdrop(landing, moves: moves) ? 1 : 1 - handoff,
+			opacity: lands ? 1 : 1 - handoff
+		)
+	}
+}
+
+/// The splash at one point of its handoff. It's animatable, so every part of
+/// the pose comes from the handoff's value on screen in that frame, and the
+/// recolor and the coin swap keep step with the move.
+private struct SplashFrame: View, Animatable {
+	let style: LaunchSplash.Style
+	let progress: Double
+	var handoff: Double
+	let capHeight: CGFloat
+	let frame: CGRect
+	let landing: LaunchSplashView.Landing?
+
+	nonisolated var animatableData: Double {
+		get { handoff }
+		set { handoff = newValue }
+	}
+
+	var body: some View {
+		let pose = LaunchSplashView.pose(handoff: handoff, style: style, capHeight: capHeight, frame: frame, landing: landing)
+		let toSidebar = if case .sidebar = landing, style != .fade { true } else { false }
+		let landingCap = LaunchSplashView.landingCapHeight(landing?.frame)
+		ZStack {
+			LinearGradient(colors: [.brand, .brandDeep], startPoint: .top, endPoint: .bottom)
+				.environment(\.colorScheme, .dark)
+				.opacity(pose.backdrop)
+			ZStack {
+				lockup
+					.foregroundStyle(.textOnBrand)
+					.opacity(pose.white)
+				if toSidebar {
+					lockup
+						.foregroundStyle(Color.accent)
+						.opacity(pose.accent)
+						.transition(.identity)
+				}
+				if toSidebar, LaunchSplashView.landsBelowFullCoin(landingCap), let landingCap {
+					// The lockup at the landing's own size draws the small coin; scaled back up it
+					// matches the big one, and takes over before the full coin falls under 33 px.
+					VeritasLockup(capHeight: landingCap)
+						.foregroundStyle(Color.accent)
+						.scaleEffect(1 / LaunchSplashView.endScale(capHeight: capHeight, target: landing?.frame))
+						.opacity(pose.smallCoin)
+						.transition(.identity)
+				}
+			}
+			.scaleEffect(pose.scale)
+			.offset(pose.offset)
+			.opacity(pose.opacity)
+		}
+	}
+
+	/// With Reduce Motion the still lockup only fades.
+	@ViewBuilder
+	private var lockup: some View {
+		switch style {
+		case .drawOn: LaunchLockup(style: .drawOn, progress: progress, capHeight: capHeight)
+		case .appear: LaunchLockup(style: .appear, progress: progress, capHeight: capHeight)
+		case .fade: VeritasLockup(capHeight: capHeight).opacity(progress)
+		}
 	}
 }
 

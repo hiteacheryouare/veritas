@@ -117,6 +117,7 @@ enum BrandPath {
 	static let fullCoin = Path(svg: BrandArtwork.coin)
 	static let smallCoin = Path(svg: BrandArtwork.smallCoin)
 	static let wordmark = Path(svg: BrandArtwork.wordmark)
+	static let dollar = Path(svg: BrandArtwork.dollar)
 
 	static func coin(small: Bool) -> Path { small ? smallCoin : fullCoin }
 

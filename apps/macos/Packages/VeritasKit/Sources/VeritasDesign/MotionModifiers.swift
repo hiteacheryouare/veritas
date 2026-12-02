@@ -125,9 +125,16 @@ public extension Motion {
 		try withAnimation(motion.animation(easing, reduceMotion: systemReducesMotion), body)
 	}
 
-	/// The same, calling `completion` once the change has finished.
-	@MainActor static func perform<Result>(_ motion: Motion, _ body: () throws -> Result, completion: @escaping () -> Void) rethrows -> Result {
-		try withAnimation(motion.animation(reduceMotion: systemReducesMotion), body, completion: completion)
+	/// The same, calling `completion` once the change has finished. A spring
+	/// finishes logically at its duration, a little short of its target; pass
+	/// `.removed` when something takes over exactly where it lands.
+	@MainActor static func perform<Result>(
+		_ motion: Motion,
+		completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
+		_ body: () throws -> Result,
+		completion: @escaping () -> Void
+	) rethrows -> Result {
+		try withAnimation(motion.animation(reduceMotion: systemReducesMotion), completionCriteria: completionCriteria, body, completion: completion)
 	}
 }
 
