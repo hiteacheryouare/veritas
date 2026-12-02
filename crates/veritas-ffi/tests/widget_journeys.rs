@@ -965,6 +965,27 @@ fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_
 	let mut ramen = entry("yen-ramen", VISA, "2026-11-12", -150_000);
 	ramen.category_id = Some(DINING_OUT.to_owned());
 	perform(&session, Command::AddTransaction { transaction: ramen });
+	let mut cash_back = entry("yen-cash-back", CHECKING, "2026-11-04", 5_000_000);
+	cash_back.category_id = Some(HOUSEHOLD.to_owned());
+	perform(
+		&session,
+		Command::AddTransaction {
+			transaction: cash_back,
+		},
+	);
+	let no_payee_node = dashboards(&session, "2026-11-13")
+		.iter()
+		.flat_map(|page| &page.widgets)
+		.any(|widget| match &widget.view {
+			WidgetView::Sankey { nodes, .. } => nodes
+				.iter()
+				.any(|node| node.label == veritas_ffi::SankeyLabel::NoPayee),
+			_ => false,
+		});
+	assert!(
+		no_payee_node,
+		"money in to an expense category with no payee draws a (No payee) node (PAR-3)"
+	);
 
 	let zip = scratch.join("veritas.zip");
 	export(&session, &zip);
