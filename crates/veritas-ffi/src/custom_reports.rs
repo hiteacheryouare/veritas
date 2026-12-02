@@ -314,6 +314,10 @@ fn applied(
 	report.conditions = stored_filters(budget, &settings.conditions, &report.conditions)?;
 	report.conditions_or = settings.conditions_or;
 	reports::check_conditions(&report.conditions, report.conditions_or)?;
+	let dates_changed = report.start_date != settings.start_date
+		|| report.end_date != settings.end_date
+		|| report.date_static != settings.date_static
+		|| report.interval != interval(settings.interval);
 	report.start_date = settings.start_date.clone();
 	report.end_date = settings.end_date.clone();
 	report.date_static = settings.date_static;
@@ -329,6 +333,14 @@ fn applied(
 	report.show_uncategorized = settings.show_uncategorized;
 	report.include_current = settings.include_current;
 	report.trim_intervals = settings.trim_intervals;
+	if dates_changed && report.date_static && report.interval == Interval::Weekly {
+		if let Some((start, end)) =
+			veritas_reports::whole_weeks(&report.start_date, &report.end_date, FIRST_DAY_OF_WEEK)
+		{
+			report.start_date = start;
+			report.end_date = end;
+		}
+	}
 	if report.row.graph_type != settings.graph_type {
 		report.row.graph_type = settings.graph_type.clone();
 	}
@@ -692,6 +704,54 @@ mod tests {
 			Some(filtered)
 		);
 		assert_eq!(data(&core).custom_reports, budget.custom_reports);
+	}
+
+	#[test]
+	fn a_static_weekly_range_covers_whole_weeks_as_actual_26_12_saves_it() {
+		let (_scratch, core) = imported("all-features");
+		let budget = data(&core);
+		let mut draft = settings(&budget, &stored(&budget, SPENDING).unwrap());
+		draft.interval = ReportIntervalUnit::Weekly;
+		draft.date_static = true;
+		draft.start_date = "2026-09-01".to_owned();
+		draft.end_date = "2026-09-30".to_owned();
+		let report = edited(&budget, &draft).unwrap();
+		assert_eq!(
+			(report.start_date.as_str(), report.end_date.as_str()),
+			("2026-08-30", "2026-10-03"),
+			"Tuesday 1 September back to Sunday, Wednesday 30 September on to Saturday"
+		);
+
+		let mut months = draft.clone();
+		months.start_date = "2026-09".to_owned();
+		months.end_date = "2026-09".to_owned();
+		let report = edited(&budget, &months).unwrap();
+		assert_eq!(report.end_date, "2026-09", "only whole dates snap");
+
+		let mut monthly = draft.clone();
+		monthly.interval = ReportIntervalUnit::Monthly;
+		assert_eq!(edited(&budget, &monthly).unwrap().end_date, "2026-09-30");
+	}
+
+	#[test]
+	fn saving_a_weekly_report_without_touching_its_dates_keeps_them() {
+		let (_scratch, core) = imported("all-features");
+		let mut budget = data(&core);
+		let mut report = stored(&budget, SPENDING).unwrap();
+		report.interval = Interval::Weekly;
+		report.date_static = true;
+		report.start_date = "2026-09-01".to_owned();
+		report.end_date = "2026-09-30".to_owned();
+		let row = report.to_row();
+		budget.custom_reports.insert(row.id.clone(), row);
+		let mut draft = settings(&budget, &stored(&budget, SPENDING).unwrap());
+		draft.name = "Renamed".to_owned();
+		let saved = edited(&budget, &draft).unwrap();
+		assert_eq!(
+			(saved.start_date.as_str(), saved.end_date.as_str()),
+			("2026-09-01", "2026-09-30"),
+			"Actual widens the weeks only when the dates or interval change"
+		);
 	}
 
 	#[test]

@@ -67,6 +67,22 @@ public enum ToBudgetWords {
 		return fill.amount < fill.need ? "\(amount) of \(format.currency(fill.need, on: .budget))" : amount
 	}
 
+	/// Where a goal line's figure came from (TB-3.3): "Goal $200.00 in your
+	/// automations". `nil` for a line that covers overspending or funds a
+	/// Veritas goal.
+	public static func source(_ fill: ToBudgetFill, format: MoneyFormat) -> String? {
+		guard fill.reason == .goalShortfall, let goal = fill.storedGoal else { return nil }
+		return "Goal \(format.currency(goal, on: .budget)) in your automations"
+	}
+
+	/// The whole line as VoiceOver reads it (TB-8 example 10): "Insurance
+	/// +$150.00, goal $200.00 in your automations".
+	public static func line(_ fill: ToBudgetFill, format: MoneyFormat) -> String {
+		let line = "\(fill.name) +\(self.fill(fill, format: format))"
+		guard let source = source(fill, format: format) else { return line }
+		return "\(line), \(source.prefix(1).lowercased())\(source.dropFirst())"
+	}
+
 	/// TB-2.4's result line: "Assigned $412.00 to 3 envelopes", from what the
 	/// command wrote.
 	public static func result(assigned: Int64, count: Int, counting: Counting, format: MoneyFormat) -> String {

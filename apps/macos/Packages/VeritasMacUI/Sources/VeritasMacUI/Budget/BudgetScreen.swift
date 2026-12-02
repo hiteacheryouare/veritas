@@ -150,7 +150,8 @@ struct BudgetScreen: View {
 		.sheet(isPresented: $isMovingBudget, onDismiss: { movesFromToBudget = false }) {
 			MoveBudgetSheet(screen: screen, from: movesFromToBudget ? nil : screen.selection)
 		}
-		.task(id: workspace.changeCount) { await screen.load() }
+		.task { await screen.open() }
+		.onChange(of: workspace.changeCount) { Task { await screen.load() } }
 		// Closing the amount field would leave keyboard focus with the sidebar.
 		// The field takes first responder through AppKit, so SwiftUI may still
 		// think the screen has focus: clear it, then set it on the next turn.

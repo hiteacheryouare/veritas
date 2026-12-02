@@ -1030,22 +1030,33 @@ Budget type and tables are in §3.11.
 
 ### 5.2 Which months exist ("created months")
 
-`createAllBudgets` (`lc/server/budget/base.ts:422-447`), run on every budget load (`lc/server/budgetfiles/app.ts:693`) and on `get-budget-bounds` (`lc/server/budget/app.ts:205-207`, which desktop calls on budget page mount, `dc/components/budget/index.tsx:61,79`):
+The money rules for this section are `docs/finance/parity-26-12.md` PAR-1, with worked examples P1-1 to P1-10. This section is the file-format side.
+
+`createAllBudgets` (`lc/server/budget/base.ts:468-503`), run on every budget load (`lc/server/budgetfiles/app.ts:785`) and on `get-budget-bounds` (`lc/server/budget/app.ts:146,205-207`). Desktop asks for the bounds each time the budget page mounts (`dc/components/budget/index.tsx:50`), and since 26.12 asks again while it is mounted after any applied change, local or synced, to `zero_budgets`, `reflect_budgets`, `transactions`, `categories` or `preferences` (`dc/sync-events.ts:21-31,134-141`). Actual's API calls `get-budget-bounds` before every budget-month read and write (`lc/server/api.ts:94-106,479-483`); its internal `budget/*` actions don't:
 
 ```
 earliest = SELECT * FROM transactions WHERE isChild=0 AND date IS NOT NULL ORDER BY date ASC LIMIT 1
-           -- no tombstone filter, no account filter (base.ts:423-425)
+           -- no tombstone filter, no account filter (base.ts:469-471)
+latest   = SELECT MAX(b.month) FROM zero_budgets b JOIN categories c ON c.id = b.category
+           WHERE c.tombstone = 0 AND b.amount != 0
+           -- reflect_budgets for a tracking budget (getLatestAllocatedMonth, base.ts:66-80)
 s = month(earliest.date) or currentMonth()
 e = currentMonth()
-if s > e: s = e                       (base.ts:27-29)
-start = s − 3 months; end = e + 12 months   (base.ts:35-36)
-created months = rangeInclusive(start, end)
+if s > e: s = e                                        (base.ts:38-40)
+start = s − 3 months; end = e + 12 months              (base.ts:47-48)
+if latest and latest + 3 months > end:
+    end = min(latest + 3 months, e + 60 months)        (base.ts:18-20,50-58)
+created months = createdMonths ∪ rangeInclusive(start, end)
+returned end   = max(end, every created month)         (base.ts:493-502)
 ```
 
+- **The range never shrinks while the budget is open.** `createdMonths` only gains months (`base.ts:382,448`), so a month created by an allocation stays after the allocation is cleared, and an older first transaction moves `start` back for good. The next load starts from the computed range again. The server's budget actions don't call `createAllBudgets` themselves: a new allocation past the end adds months at the next `get-budget-bounds`, which on desktop is the refetch that follows the write.
+- **Veritas** computes this range when a budget opens and when the Budget screen opens (`refreshBudgetRange`, contract v36), as PAR-1 rule 2 says, joins it to the months the session has already created, and never shrinks it until the budget is reopened (`veritas-engine/src/envelope/layout.rs` `BudgetRange`, `veritas-session/src/sheet.rs`). An older first transaction still moves `start` back at once, as Veritas did before 26.12. It does not refetch after each write as Actual's desktop does; whether it should is open with Fred (PAR-1 rule 2).
 - **The first month is `start`.** The month before it is a "blank sheet" where every cell is a static 0 or false: `to-budget=0`, `buffered=0`, and for each category `carryover=false`, `leftover=0`, `leftover-pos=0` (`lc/server/budget/envelope.ts:11-31, 228-238`). `buffered-selected` is *not* created on the blank sheet, so it reads null (0).
-- **Budget rows outside `[start, end]` are ignored.** They get loaded into cells that no formula depends on (`lc/server/sheet.ts:231-255`).
-- The set of created months lives in memory only (`sheet.meta().createdMonths`, `base.ts:336,402`). The `created_budgets` table exists (`lc/server/sql/init.sql:1`) but no server code reads or writes it. Only `lc/mocks/setup.ts:99` mentions it.
-- The range depends on today's date, so **the oracle and Veritas must pin "current month"** for differential tests.
+- **Budget rows outside the created months are ignored.** They get loaded into cells that no formula depends on (`lc/server/sheet.ts:229-254`). A row past the 60-month cap feeds nothing.
+- **Carryover reaches the last created month.** `set-carryover` writes one row per month from its start month through the latest created month (`lc/server/budget/actions.ts:102-111,761-778`), and `copy-until-year-end` writes every created month after its month up to December (`actions.ts:736-759`). Both read `createdMonths`, so with an allocation past the year they reach up to 60 months ahead. Months created later have no flag row and read as no carryover.
+- The set of created months lives in memory only (`sheet.meta().createdMonths`). The `created_budgets` table exists (`lc/server/sql/init.sql:1`) but no server code reads or writes it. Only `lc/mocks/setup.ts:99` mentions it.
+- The range depends on today's date, so **the oracle and Veritas must pin "current month"** for differential tests. The oracle's dump reads the months through Actual's API, which runs `get-budget-bounds` first, so a session test extends Veritas's range the same way before comparing.
 
 ### 5.3 Category universe
 

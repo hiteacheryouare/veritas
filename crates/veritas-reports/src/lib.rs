@@ -40,7 +40,7 @@ pub use report_eval::{
 	Balances, IntervalBalances, ReportData, ReportGroup, ReportInterval, Uncategorized,
 	evaluate_report,
 };
-pub use report_query::{QueryRow, report_range, report_rows, transaction_date_bounds};
+pub use report_query::{QueryRow, report_range, report_rows, transaction_date_bounds, whole_weeks};
 pub use sankey::{Flow, Node, NodeKind, Sankey, sankey};
 pub use standard::{NetWorthPoint, net_profit_by_month, net_worth_by_month};
 pub use statements::{

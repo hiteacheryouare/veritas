@@ -57,6 +57,7 @@ pub struct ToBudgetFill {
 	pub goal_id: Option<String>,
 	/// TB-3.3: the goal Actual stored for the month, which the plan line
 	/// names as its source. `nil` for every other reason.
+	#[uniffi(default = None)]
 	pub stored_goal: Option<i64>,
 	pub need: i64,
 	pub amount: i64,

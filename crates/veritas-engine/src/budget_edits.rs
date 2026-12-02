@@ -1,8 +1,10 @@
 //! Actual's envelope budget actions (`packages/loot-core/src/server/budget/
-//! actions.ts`, v26.11.0; not yet re-verified against v26.12.0). Each action reads the current sheet the way Actual
-//! reads its cells and returns the rows it writes; nothing here touches
-//! storage. Apply the writes to memory and SQLite in one command, then tell
-//! the sheet which months changed.
+//! actions.ts`, re-verified against v26.12.0: the only change to an action
+//! ported here is the movement note's amount text, which the one-scale
+//! change owns). Each action reads the current sheet the way Actual reads
+//! its cells and returns the rows it writes; nothing here touches storage.
+//! Apply the writes to memory and SQLite in one command, then tell the sheet
+//! which months changed.
 
 use veritas_domain::{BudgetCell, BudgetData, CategoryId, CivilDate, CoreError, Money, YearMonth};
 
