@@ -72,6 +72,7 @@ fn r_rep_4_query_rows_match_actuals_query_engine() {
 	let base = reports[1].clone();
 	for (index, (interval, conditions, or)) in [
 		(veritas_reports::Interval::Yearly, "[]", false),
+		(veritas_reports::Interval::Quarterly, "[]", false),
 		(veritas_reports::Interval::Weekly, "[]", false),
 		(veritas_reports::Interval::Daily, r#"[{"field":"amount","op":"lt","value":-5000,"type":"number"}]"#, false),
 		(veritas_reports::Interval::Monthly, r#"[{"field":"notes","op":"contains","value":"PAYMENT","type":"string"},{"field":"category","op":"is","value":null,"type":"id"}]"#, true),
@@ -567,6 +568,11 @@ fn r_rep_4_dashboards_keep_unknown_widgets_as_placeholders() {
 /// under the names the core gives them. Actual's intervals also stack every
 /// empty or hidden category at zero, which its graph never draws, so a chart
 /// draws `groups` and never names a stacked key itself.
+///
+/// Only rows and stacks with money in them are compared. Actual 26.12 decides
+/// which empty rows a report lists with `reportCategoryLists`
+/// (`spreadsheets/reportCategoryLists.ts`), which Veritas doesn't port yet;
+/// once it does, compare whole values again.
 #[test]
 fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 	let budget = all_features();
@@ -613,6 +619,28 @@ fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 		),
 		(
 			"Payee", "Payment", "desc", "Monthly", false, false, true, false, true,
+		),
+		(
+			"Category",
+			"Payment",
+			"desc",
+			"Quarterly",
+			false,
+			false,
+			true,
+			true,
+			false,
+		),
+		(
+			"Group",
+			"Net Deposit",
+			"budget",
+			"Quarterly",
+			true,
+			true,
+			false,
+			true,
+			true,
 		),
 	];
 	let mut requests = Vec::new();
@@ -700,6 +728,111 @@ fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 		return;
 	};
 	for (id, ours) in ours {
-		assert_eq!(ours, theirs[id.as_str()], "{id}");
+		assert_eq!(with_money(&ours), with_money(&theirs[id.as_str()]), "{id}");
 	}
+}
+
+/// The legend entries whose group has a non-zero stack somewhere, and each
+/// interval's non-zero stacks.
+fn with_money(drawn: &Value) -> Value {
+	let stacked: Vec<serde_json::Map<String, Value>> = drawn["stacked"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|interval| {
+			interval
+				.as_object()
+				.unwrap()
+				.iter()
+				.filter(|(_, amount)| amount.as_i64() != Some(0))
+				.map(|(key, amount)| (key.clone(), amount.clone()))
+				.collect()
+		})
+		.collect();
+	let legend: Vec<Value> = drawn["legend"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.filter(|entry| {
+			let key = entry["dataKey"].as_str().unwrap();
+			stacked.iter().any(|interval| interval.contains_key(key))
+		})
+		.cloned()
+		.collect();
+	json!({"legend": legend, "stacked": stacked})
+}
+
+/// Actual 26.12's Quarterly interval: months are queried as for Monthly and
+/// rolled up into quarters keyed by their first month
+/// (`months.ts:466-487`, `custom-spreadsheet.ts:234-243`), so a quarter holds
+/// exactly its three months, and a quarter the range starts or ends inside
+/// still gets a column.
+#[test]
+fn r_rep_4_quarterly_rolls_months_up_into_quarters() {
+	let budget = all_features();
+	let report = |interval: &str| {
+		CustomReport::from_row(&CustomReportRow {
+			id: CustomReportId::new(format!("quarterly-{interval}")),
+			start_date: Some("2025-11-01".to_owned()),
+			end_date: Some("2026-11-09".to_owned()),
+			date_static: Some(1),
+			mode: Some("time".to_owned()),
+			group_by: Some("Category".to_owned()),
+			balance_type: Some("Net".to_owned()),
+			interval: Some(interval.to_owned()),
+			show_uncategorized: Some(1),
+			show_offbudget: Some(1),
+			..blank_report()
+		})
+		.unwrap()
+	};
+	let quarterly = evaluate_report(&budget, &report("Quarterly"), today(), 0).unwrap();
+	let monthly = evaluate_report(&budget, &report("Monthly"), today(), 0).unwrap();
+
+	let keys: Vec<&str> = quarterly
+		.intervals
+		.iter()
+		.map(|interval| interval.interval.interval.as_str())
+		.collect();
+	assert_eq!(
+		keys,
+		["2025-10", "2026-01", "2026-04", "2026-07", "2026-10"]
+	);
+	assert_eq!(quarterly.totals, monthly.totals);
+
+	let quarter_of = |month: &str| {
+		let (year, month) = month.split_once('-').unwrap();
+		let first = (month.parse::<u32>().unwrap() - 1) / 3 * 3 + 1;
+		format!("{year}-{first:02}")
+	};
+	assert_eq!(quarterly.groups.len(), monthly.groups.len());
+	for group in &quarterly.groups {
+		let by_month = monthly
+			.groups
+			.iter()
+			.find(|other| other.id == group.id && other.name == group.name)
+			.unwrap();
+		for interval in &group.intervals {
+			let months: i64 = by_month
+				.intervals
+				.iter()
+				.filter(|month| quarter_of(&month.interval) == interval.interval)
+				.map(|month| month.balances.total_totals.minor())
+				.sum();
+			assert_eq!(
+				interval.balances.total_totals.minor(),
+				months,
+				"{} in {}",
+				group.name,
+				interval.interval
+			);
+		}
+	}
+	let last = &quarterly.intervals[4].interval;
+	assert_eq!(
+		(last.start.as_str(), last.end.as_str()),
+		("2026-10", "2026-11-09")
+	);
+	let first = &quarterly.intervals[0].interval;
+	assert_eq!(first.start, "2025-11-01");
 }

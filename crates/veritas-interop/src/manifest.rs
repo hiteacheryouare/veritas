@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use veritas_domain::{CoreError, ReadOnlyReason};
 pub use veritas_store::Access;
 
-const MANIFEST_JSON: &str = include_str!("../manifest/actual-26.11.0.json");
+const MANIFEST_JSON: &str = include_str!("../manifest/actual-26.12.0.json");
 
 /// `patchBadMigrations` renames this id before Actual checks anything.
 const BAD_FILTERS_MIGRATION: i64 = 1_685_375_406_832;
@@ -121,10 +121,10 @@ mod tests {
 	const CUTOFF: i64 = 1_780_606_215_001;
 
 	#[test]
-	fn the_compiled_manifest_is_actual_26_11_0() {
+	fn the_compiled_manifest_is_actual_26_12_0() {
 		let manifest = manifest();
-		assert_eq!(manifest.api_version, "26.11.0");
-		assert_eq!(manifest.migrations.len(), 60);
+		assert_eq!(manifest.api_version, "26.12.0");
+		assert_eq!(manifest.migrations.len(), 61);
 		assert_eq!(manifest.additive_only_cutoff, CUTOFF);
 		let pre = manifest
 			.migrations
@@ -147,7 +147,7 @@ mod tests {
 	fn unknown_post_cutoff_ids_open_read_only_r_io_7() {
 		let manifest = manifest();
 		let mut newer = manifest.migrations.clone();
-		newer.push(1_790_000_000_000);
+		newer.push(1_795_000_000_000);
 		assert!(matches!(
 			manifest.check(&newer),
 			Ok(Access::ReadOnly(ReadOnlyReason::NewerActualVersion))
@@ -164,12 +164,12 @@ mod tests {
 	#[test]
 	fn a_prefix_means_upgrade_in_actual_first_r_io_7() {
 		let manifest = manifest();
-		for len in [0, 1, 30, 57, 58, 59] {
+		for len in [0, 1, 30, 57, 58, 59, 60] {
 			let older = &manifest.migrations[..len];
 			assert!(
 				matches!(
 					manifest.check(older),
-					Err(CoreError::UpgradeInActualFirst { ref required }) if required == "26.11.0"
+					Err(CoreError::UpgradeInActualFirst { ref required }) if required == "26.12.0"
 				),
 				"prefix of {len}"
 			);
@@ -197,8 +197,8 @@ mod tests {
 		let all = &manifest.migrations;
 		let mut unknown_pre_cutoff = all.clone();
 		unknown_pre_cutoff.push(1_600_000_000_000);
-		let mut unknown_with_missing_known = all[..59].to_vec();
-		unknown_with_missing_known.push(1_790_000_000_000);
+		let mut unknown_with_missing_known = all[..60].to_vec();
+		unknown_with_missing_known.push(1_795_000_000_000);
 		let mut post_cutoff_with_pre_gap = all.clone();
 		post_cutoff_with_pre_gap.retain(|&id| id != 1_550_601_598_648);
 		let pre_gap: Vec<i64> = all[..20]

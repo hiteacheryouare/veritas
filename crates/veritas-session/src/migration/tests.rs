@@ -341,7 +341,7 @@ fn net_worth_budget() -> Budget {
 			id: page.clone(),
 			name: Some("Overview".to_owned()),
 			tombstone: false,
-			position: 1,
+			sort_order: 16384.0,
 		},
 	);
 	let report = CustomReportId::new("report");

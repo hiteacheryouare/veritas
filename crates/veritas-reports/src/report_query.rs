@@ -17,7 +17,9 @@ use crate::filter::TransactionFilter;
 /// payee, category and transfer account, as Actual's query returns it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QueryRow {
-	/// `YYYY-MM` for Monthly, `YYYY` for Yearly, otherwise `YYYY-MM-DD`.
+	/// `YYYY-MM` for Monthly and Quarterly, `YYYY` for Yearly, otherwise
+	/// `YYYY-MM-DD`. A quarterly row is still a month's row here; the report
+	/// rolls it up to its quarter.
 	pub date: String,
 	pub category: Option<CategoryId>,
 	pub category_hidden: bool,
@@ -227,21 +229,26 @@ fn fields<'a>(budget: &'a BudgetData, transaction: &'a Transaction) -> Fields<'a
 	}
 }
 
+/// `getReportQueryDateTransform` (`spreadsheets/makeQuery.ts:62-74`): a
+/// quarterly report is queried by `$month`.
 fn interval_key(date: NaiveDate, interval: Interval) -> String {
 	match interval {
-		Interval::Monthly => date.format("%Y-%m").to_string(),
+		Interval::Monthly | Interval::Quarterly => date.format("%Y-%m").to_string(),
 		Interval::Yearly => date.format("%Y").to_string(),
 		Interval::Daily | Interval::Weekly => day(date),
 	}
 }
 
-/// The date bound in the unit the query compares: whole months for Monthly,
-/// whole years for Yearly, exact days otherwise (which need full dates).
+/// The date bound in the unit the query compares: whole months for Monthly
+/// and Quarterly, whole years for Yearly, exact days otherwise (which need
+/// full dates).
 fn bound(text: &str, interval: Interval) -> Result<i64, CoreError> {
 	let date =
 		parse_date(text).ok_or_else(|| CoreError::Invalid(format!("bad report date {text:?}")))?;
 	Ok(match interval {
-		Interval::Monthly => i64::from(date.year()) * 100 + i64::from(date.month()),
+		Interval::Monthly | Interval::Quarterly => {
+			i64::from(date.year()) * 100 + i64::from(date.month())
+		}
 		Interval::Yearly => i64::from(date.year()),
 		Interval::Daily | Interval::Weekly => {
 			if text.len() != 10 {
@@ -259,7 +266,7 @@ fn date_in_unit(date: NaiveDate, interval: Interval) -> i64 {
 		i64::from(date.day()),
 	);
 	match interval {
-		Interval::Monthly => y * 100 + m,
+		Interval::Monthly | Interval::Quarterly => y * 100 + m,
 		Interval::Yearly => y,
 		Interval::Daily | Interval::Weekly => y * 10_000 + m * 100 + d,
 	}

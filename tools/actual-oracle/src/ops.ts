@@ -411,6 +411,10 @@ export const opHandlers: Record<string, OpHandler> = {
 		required(op, 'id');
 		return internal.send('dashboard-delete', op.id);
 	},
+	moveDashboardPage: ({ internal }, op) => {
+		required(op, 'id');
+		return internal.send('dashboard-move', { id: op.id, targetId: op.targetId ?? null });
+	},
 	createDashboardPage: (session, op) => {
 		required(op, 'id', 'name');
 		return createWithId(session, 'dashboard_pages', op.id, () =>

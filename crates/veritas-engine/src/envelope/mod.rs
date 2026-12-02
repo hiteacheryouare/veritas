@@ -1,5 +1,6 @@
 //! Actual's envelope budget sheet (`packages/loot-core/src/server/budget/
-//! envelope.ts` and `base.ts`, v26.11.0) as plain functions over
+//! envelope.ts` and `base.ts`, v26.11.0; `envelope.ts` is unchanged in
+//! v26.12.0, `base.ts` not yet re-verified) as plain functions over
 //! `BudgetData`. Every value matches the cell of the same meaning in Actual:
 //! `budget-`, `sum-amount-`, `leftover-` and `carryover-` per category, the
 //! group sums, and the month summary that ends in `to-budget`.
