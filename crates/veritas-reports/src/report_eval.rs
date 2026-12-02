@@ -606,7 +606,7 @@ pub fn evaluate_report(
 /// An approximation of ICU's root collation, which `localeCompare` uses:
 /// letters compare without case or accents first, then lowercase before
 /// uppercase.
-fn locale_compare(a: &str, b: &str) -> Ordering {
+pub(crate) fn locale_compare(a: &str, b: &str) -> Ordering {
 	let primary = |text: &str| normalise(text);
 	primary(a).cmp(&primary(b)).then_with(|| b.cmp(a))
 }

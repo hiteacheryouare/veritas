@@ -282,6 +282,64 @@ pub struct ForecastCardPoint {
 	pub balance: i64,
 }
 
+/// v33: one comparison line. Every line shares the card's dates, so
+/// `points` is either empty (the line has nothing to draw) or one point per
+/// date.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForecastCardLine {
+	pub id: String,
+	/// The saved name, or "Line {n}" when it is blank.
+	pub name: String,
+	pub points: Vec<ForecastCardPoint>,
+	/// The lowest point, the first on a tie, even when it is the last.
+	pub lowest: Option<ForecastCardPoint>,
+}
+
+/// v33: one schedule's occurrences on one side of the forecast.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForecastCardContributor {
+	pub schedule_id: String,
+	/// Empty for a bill with no name; show "Unnamed schedule".
+	pub name: String,
+	pub amount: i64,
+	pub occurrences: u32,
+	pub is_transfer: bool,
+	pub is_accountless: bool,
+}
+
+/// v33: the schedules past the five a contributors table shows first,
+/// rolled into one "Other {n} schedules" line.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForecastCardContributorRest {
+	pub schedules: u32,
+	pub occurrences: u32,
+	pub amount: i64,
+}
+
+/// v33: one side of the contributors panel, inflows or outflows.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForecastCardContributorSide {
+	/// Largest first.
+	pub rows: Vec<ForecastCardContributor>,
+	pub total: i64,
+	/// `nil` when the side has five rows or fewer.
+	pub rest: Option<ForecastCardContributorRest>,
+}
+
+/// v33: what drives the forecast (PAR-6 rule 4). `opening + recorded +
+/// scheduled` is always `ending`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForecastCardContributors {
+	pub opening: i64,
+	pub recorded: i64,
+	pub scheduled: i64,
+	pub ending: i64,
+	pub inflows: ForecastCardContributorSide,
+	pub outflows: ForecastCardContributorSide,
+	/// Transfer occurrences whose two legs cancel out.
+	pub internal_transfers: u32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum FormulaErrorKind {
 	/// The text doesn't start with `=`.
@@ -393,8 +451,12 @@ pub enum WidgetView {
 		links: Vec<SankeyCardLink>,
 	},
 	/// `low` is the lowest point when it isn't the last; `today` indexes
-	/// `points` at this month (monthly only). `scheduled` counts bill
-	/// occurrences on the days drawn.
+	/// the dates drawn at today (daily) or this month (monthly). `scheduled`
+	/// counts bill occurrences on the days drawn. `points`, `low` and
+	/// `scheduled` describe the first line. `fromToday`: the range is today
+	/// through `range.end`, both days. `lines` is empty unless the card
+	/// compares lines, and then holds every line, the first included.
+	/// `contributors` is only for a single schedules line.
 	BalanceForecast {
 		range: WidgetRange,
 		source: ForecastCardSource,
@@ -406,6 +468,9 @@ pub enum WidgetView {
 		scheduled: u32,
 		filtered: bool,
 		today: Option<u32>,
+		from_today: bool,
+		lines: Vec<ForecastCardLine>,
+		contributors: Option<ForecastCardContributors>,
 	},
 	Formula {
 		formula: String,
@@ -773,8 +838,54 @@ fn forecast_point(point: reports::ForecastChartPoint) -> ForecastCardPoint {
 	}
 }
 
-fn balance_forecast_view(card: reports::BalanceForecastCard) -> WidgetView {
-	WidgetView::BalanceForecast {
+fn contributor_row(row: reports::ForecastContributor) -> ForecastCardContributor {
+	ForecastCardContributor {
+		schedule_id: row.schedule.to_string(),
+		name: row.name,
+		amount: row.amount.minor(),
+		occurrences: count(row.count),
+		is_transfer: row.is_transfer,
+		is_accountless: row.is_accountless,
+	}
+}
+
+/// How many contributors a table shows before "Show all"
+/// (`ForecastContributorsTable.tsx:28-29`).
+const CONTRIBUTORS_SHOWN: usize = 5;
+
+fn contributor_side(
+	rows: Vec<reports::ForecastContributor>,
+) -> Result<ForecastCardContributorSide, CoreError> {
+	let total = Money::checked_sum(rows.iter().map(|row| row.amount))?;
+	let rest = match rows.get(CONTRIBUTORS_SHOWN..) {
+		Some(rest) if !rest.is_empty() => Some(ForecastCardContributorRest {
+			schedules: count(rest.len()),
+			occurrences: count(rest.iter().map(|row| row.count).sum()),
+			amount: Money::checked_sum(rest.iter().map(|row| row.amount))?.minor(),
+		}),
+		_ => None,
+	};
+	Ok(ForecastCardContributorSide {
+		rows: rows.into_iter().map(contributor_row).collect(),
+		total: total.minor(),
+		rest,
+	})
+}
+
+fn balance_forecast_view(card: reports::BalanceForecastCard) -> Result<WidgetView, CoreError> {
+	let contributors = match card.contributors {
+		None => None,
+		Some(summary) => Some(ForecastCardContributors {
+			opening: summary.opening.minor(),
+			recorded: summary.recorded.minor(),
+			scheduled: summary.scheduled.minor(),
+			ending: summary.ending.minor(),
+			inflows: contributor_side(summary.inflows)?,
+			outflows: contributor_side(summary.outflows)?,
+			internal_transfers: count(summary.internal_transfers),
+		}),
+	};
+	Ok(WidgetView::BalanceForecast {
 		range: range(card.range),
 		source: match card.source {
 			reports::ForecastSource::Schedules => ForecastCardSource::Schedules,
@@ -791,7 +902,19 @@ fn balance_forecast_view(card: reports::BalanceForecastCard) -> WidgetView {
 		scheduled: count(card.scheduled),
 		filtered: card.filtered,
 		today: card.today.map(count),
-	}
+		from_today: card.from_today,
+		lines: card
+			.lines
+			.into_iter()
+			.map(|line| ForecastCardLine {
+				id: line.id,
+				name: line.name,
+				points: line.points.into_iter().map(forecast_point).collect(),
+				lowest: line.lowest.map(forecast_point),
+			})
+			.collect(),
+		contributors,
+	})
 }
 
 fn formula_error(error: reports::FormulaError) -> FormulaError {
@@ -880,7 +1003,7 @@ fn card(inputs: &Inputs, kind: WidgetType, meta: Option<&Json>) -> Result<Widget
 			inputs.sheet("balance forecast")?,
 			meta,
 			today,
-		)?),
+		)?)?,
 		WidgetType::Formula => formula_view(reports::formula_card(
 			budget,
 			inputs.sheet("formula")?,
@@ -1551,13 +1674,33 @@ mod tests {
 	#[test]
 	fn the_balance_forecast_and_monte_carlo_cards_draw_natively() {
 		let (_scratch, core) = imported("all-features");
-		assert!(matches!(
-			add(&core, "balance-forecast-card", blank()),
-			WidgetView::BalanceForecast {
-				has_forecast: true,
-				..
-			}
-		));
+		let WidgetView::BalanceForecast {
+			has_forecast: true,
+			from_today: false,
+			lines,
+			contributors: Some(contributors),
+			..
+		} = add(&core, "balance-forecast-card", blank())
+		else {
+			panic!("the balance forecast card should draw natively with its contributors");
+		};
+		assert!(lines.is_empty());
+		assert_eq!(
+			contributors.opening + contributors.recorded + contributors.scheduled,
+			contributors.ending
+		);
+		assert_eq!(
+			contributors.inflows.total + contributors.outflows.total,
+			contributors.scheduled
+		);
+		assert!(
+			contributors
+				.inflows
+				.rows
+				.iter()
+				.chain(&contributors.outflows.rows)
+				.all(|row| row.occurrences > 0 && row.amount != 0)
+		);
 		let WidgetView::MonteCarlo {
 			success_percent,
 			start_age,

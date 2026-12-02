@@ -290,48 +290,96 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 			});
 			return { start: startDate, end: endDate, data: await run(spreadsheet) };
 		},
-		// BalanceForecastCard.tsx's source, range and request, the server's
-		// forecast/generate, and the card's chart data. A request's budgetType
-		// stands in for the synced pref the card reads.
+		// BalanceForecastCard.tsx's source, range, lines and requests, the
+		// server's forecast/generate for each line, the card's chart data, and
+		// the report page's contributors panel (BalanceForecastContributors.tsx).
+		// A request's budgetType stands in for the synced pref the card reads.
 		'forecast-card': async ({ meta, budgetType }) => {
 			const chart = await loadSource(`${REPORTS}/reports/balanceForecastChartData.ts`);
+			const forecastRange = await loadSource(`${REPORTS}/reports/balanceForecastRange.ts`);
+			const forecastSeries = await loadSource(`${REPORTS}/reports/balanceForecastSeries.ts`);
+			const contributors = await loadSource('packages/loot-core/src/shared/forecast-contributors.ts');
 			const stored = await internal.db.first("SELECT value FROM preferences WHERE id = 'budgetType'");
 			const type = (budgetType ?? stored?.value) === 'tracking' ? 'tracking' : 'envelope';
 			const source = meta?.source === 'tracking-budget' && type === 'tracking' ? 'tracking-budget' : 'schedules';
 			const tracking = source === 'tracking-budget';
 			const granularity = meta?.granularity || 'Monthly';
-			const defaultTimeFrame = {
-				start: months.currentMonth(),
-				end: months.addMonths(months.currentMonth(), 11),
-				mode: 'static'
-			};
-			const [start, end] = ranges.calculateTimeRange(meta?.timeFrame, defaultTimeFrame);
+			const series = !tracking && meta?.series?.length ? meta.series : undefined;
+			const { start, end, startDate, endDate, monthsFromToday } = forecastRange.resolveBalanceForecastRange(meta, source);
 			const accounts = await internal.send('accounts-get');
-			const request = Object.fromEntries(
-				Object.entries({
-					accountIds: tracking ? undefined : (meta?.accounts ?? accounts.map((a: any) => a.id)),
-					conditions: tracking ? undefined : meta?.conditions,
-					conditionsOp: tracking ? undefined : meta?.conditionsOp,
-					startDate: months.firstDayOfMonth(start),
-					endDate: months.lastDayOfMonth(end),
-					includeAccountlessSchedules: tracking ? undefined : meta?.accounts === undefined,
-					source
-				}).filter(([, value]) => value !== undefined)
-			);
-			const forecast = await internal.send('forecast/generate', request);
-			if (forecast?.error) {
-				throw new Error(forecast.error.message ?? String(forecast.error));
+			const params = {
+				accountIds: tracking ? undefined : (meta?.accounts ?? accounts.map((a: any) => a.id)),
+				conditions: tracking ? undefined : meta?.conditions,
+				conditionsOp: tracking ? undefined : meta?.conditionsOp,
+				startDate,
+				endDate,
+				includeAccountlessSchedules: tracking ? undefined : meta?.accounts === undefined,
+				source
+			};
+			// buildBalanceForecastRequest and buildBalanceForecastSeriesRequests
+			// (hooks/useBalanceForecast.ts:23-44, 102-122), copied because that
+			// module also loads react-query.
+			const defined = (request: Record<string, unknown>) =>
+				Object.fromEntries(Object.entries({ source: 'schedules', ...request }).filter(([, value]) => value !== undefined));
+			const requests =
+				!series?.length || source === 'tracking-budget'
+					? [{ id: 'balance', request: defined(params) }]
+					: series.map((line: any) => ({
+							id: line.id,
+							request: defined({
+								...params,
+								accountIds: line.accounts,
+								conditions: line.conditions,
+								conditionsOp: line.conditionsOp,
+								includeAccountlessSchedules: line.accounts === undefined
+							})
+						}));
+			const forecasts = [];
+			for (const { id, request } of requests) {
+				const forecast = await internal.send('forecast/generate', request);
+				if (forecast?.error) {
+					throw new Error(forecast.error.message ?? String(forecast.error));
+				}
+				forecasts.push({ id, forecast });
 			}
+			const forecast = forecasts[0].forecast;
 			const args = { forecastData: forecast, start, end, granularity };
 			const points = chart.buildBalanceForecastChartData(args);
+			const comparison = forecastSeries.buildForecastSeriesChart({
+				forecasts,
+				series: series?.map((line: any, index: number) => ({
+					...line,
+					name: line.name.trim() || `Line ${index + 1}`
+				})),
+				start,
+				end,
+				granularity
+			});
+			const visible = series ? comparison.chartData : points;
+			const todayDate = granularity === 'Daily' ? months.currentDay() : months.currentMonth();
+			const todayIndex = visible.findIndex((point: { date: string }) => point.date === todayDate);
+			const range = contributors.getForecastRange(start, end, granularity);
 			return {
 				start,
 				end,
 				source,
-				forecast,
+				fromToday: monthsFromToday !== undefined,
+				forecasts,
 				points,
 				scheduled: chart.countForecastScheduledOccurrences(args),
-				lowest: chart.getLowestChartDataPoint(points) ?? null
+				lowest: chart.getLowestChartDataPoint(points) ?? null,
+				lines: series
+					? comparison.lines.map((line: any) => ({
+							id: line.id,
+							name: line.name,
+							points: line.points,
+							lowest: line.lowestPoint ?? null
+						}))
+					: [],
+				hasChart: visible.length > 0,
+				today: todayIndex < 0 ? null : todayIndex,
+				contributors:
+					!tracking && !series ? contributors.summarizeForecastContributors(forecast.dataPoints, range.startDate, range.endDate) : null
 			};
 		},
 		// MonteCarloCard.tsx's run, with each linked pot resolved the way
@@ -496,6 +544,12 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 		// A bill made the way the schedule editor saves one.
 		if (request.type === 'schedule-create') {
 			await internal.send('schedule/create', request.meta);
+			continue;
+		}
+		// Entered rows, split parents and children included, saved or deleted
+		// the way the register saves them.
+		if (request.type === 'transactions-batch-update') {
+			await internal.send('transactions-batch-update', request.meta);
 			continue;
 		}
 		// Switches the budget type the way a synced preference change does. Sync
