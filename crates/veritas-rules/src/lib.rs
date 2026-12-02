@@ -32,8 +32,8 @@ pub use existing::{RuleActions, matching};
 pub use jsregex::{JsPattern, Unreadable};
 pub use posting::{
 	LeftBill, LeftBy, NextDateWrite, Posting, SchedulePlan, ScheduleWrite, advance_schedules,
-	bill_dates, bill_status, can_skip, complete, counts_as_paid, last_paid, pay, post_now, restart,
-	schedule_parts, skip,
+	bill_dates, bill_status, can_skip, complete, counts_as_paid, last_paid, pay, paying_now_ends,
+	post_now, post_today_pays, restart, schedule_parts, skip,
 };
 pub use recur::{Frequency, RecurError, Recurrence, WeekendSolveMode};
 pub use rule::{Item, ParsedRule, RuleSupport};
