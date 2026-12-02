@@ -6,6 +6,7 @@ use veritas_domain::{BudgetData, CategoryGroupId, CivilDate, CoreError, Money, R
 use veritas_engine::EnvelopeSheet;
 use veritas_reports::Classification;
 use veritas_session::migration::{self as core, Inputs};
+use veritas_session::{PlannedRows, UndoName};
 
 use crate::budget::civil_date;
 use crate::money::CategoryKind;
@@ -409,7 +410,10 @@ impl Session {
 					today,
 					with_inputs(today, |inputs| core::apply(inputs, &chosen)),
 				)?;
-				session.perform(&move |_: &BudgetData| Ok(rows.clone()))
+				session.perform(&PlannedRows {
+					name: UndoName::UpgradeToVeritasFeatures,
+					rows,
+				})
 			})
 			.map(|changes| Change::from(&changes))
 	}
@@ -449,7 +453,10 @@ impl Session {
 			)?;
 			Ok(match plan {
 				core::RevertPlan::Rows { rows, notes } => {
-					let changes = session.perform(&move |_: &BudgetData| Ok(rows.clone()))?;
+					let changes = session.perform(&PlannedRows {
+						name: UndoName::RevertUpgrade,
+						rows,
+					})?;
 					MigrationRevert::Reverted {
 						change: Change::from(&changes),
 						notes,
