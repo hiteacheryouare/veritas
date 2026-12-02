@@ -1,5 +1,5 @@
 //! A port of Actual's `evalArithmetic` and `currencyToAmount`
-//! (`packages/loot-core/src/shared/arithmetic.ts` and `util.ts`, v26.11.0),
+//! (`packages/loot-core/src/shared/arithmetic.ts` and `util.ts`, v26.12.0),
 //! including their JavaScript quirks: trailing junk is ignored, a leading `+`
 //! fails, `^` is right-associative and unary minus binds to the literal.
 
@@ -46,10 +46,17 @@ impl NumberFormat {
 	}
 }
 
-/// Evaluates an amount expression in major units. `None` is Actual's default
-/// value: empty input, a syntax error or a `NaN` result. Infinity is returned
-/// as is, exactly like Actual, so callers must check `is_finite`.
+/// Evaluates an amount expression in major units, as Actual 26.12 does.
+/// `None` is Actual's default value: empty input, a syntax error, or a result
+/// that isn't finite (`arithmetic.ts:168`).
 pub fn eval_arithmetic(expression: &str, format: NumberFormat) -> Option<f64> {
+	eval_expression(expression, format).filter(|value| value.is_finite())
+}
+
+/// `eval_arithmetic` with infinity kept, as Actual 26.11 returned it, so an
+/// amount field can say a division by zero is why it kept the old value.
+/// `None` is empty input, a syntax error or a `NaN` result.
+pub fn eval_expression(expression: &str, format: NumberFormat) -> Option<f64> {
 	if expression.is_empty() {
 		return None;
 	}

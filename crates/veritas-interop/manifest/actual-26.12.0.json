@@ -1,7 +1,7 @@
 {
-	"actualTag": "v26.11.0",
-	"actualCommit": "1766241e3f4b3c578e424c4fa15f1eb83c0da17d",
-	"apiVersion": "26.11.0",
+	"actualTag": "v26.12.0",
+	"actualCommit": "50f3cd0c43cf728ea6d3902bc0b71db97b7cd237",
+	"apiVersion": "26.12.0",
 	"additiveOnlyCutoff": 1780606215001,
 	"migrations": [
 		1548957970627,
@@ -63,6 +63,7 @@
 		1780606215001,
 		1783004650757,
 		1787013118115,
-		1788468782000
+		1788468782000,
+		1792441821604
 	]
 }

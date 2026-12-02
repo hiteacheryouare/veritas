@@ -13,7 +13,7 @@ pub use amount_field::{
 	edit_text, edit_text_at, js_round, register_currency_text, register_edit_text,
 	single_operator_rule,
 };
-pub use arithmetic::{NumberFormat, currency_to_amount, eval_arithmetic};
+pub use arithmetic::{NumberFormat, currency_to_amount, eval_arithmetic, eval_expression};
 pub use budget_edits::{AverageSpan, BudgetEditor, BudgetWrites, CellWrite, Envelope, GoalColumns};
 pub use envelope::{
 	CategoryMonth, EnvelopeSheet, GroupMonth, MonthSheet, MonthSummary, SheetChange,

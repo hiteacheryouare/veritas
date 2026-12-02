@@ -528,7 +528,7 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 	return results;
 };
 
-// Copied from Actual v26.11.0 (commit 1766241e3f4b3c578e424c4fa15f1eb83c0da17d,
+// Copied from Actual v26.12.0 (commit 50f3cd0c43cf728ea6d3902bc0b71db97b7cd237,
 // MIT), packages/desktop-client/src/hooks/useFormulaExecution.ts: the hook's
 // non-React flow, verbatim apart from returning {result, error} where the hook
 // calls setResult and setError, and pinning the locale to en-US, since Node

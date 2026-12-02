@@ -6,7 +6,7 @@ license.
 
 ## Actual Budget
 
-Source: https://github.com/actualbudget/actual (pinned to v26.11.0)
+Source: https://github.com/actualbudget/actual (pinned to v26.12.0)
 
 ```
 Copyright James Long

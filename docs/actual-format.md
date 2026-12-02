@@ -1,6 +1,6 @@
-# Actual file format and behavior (v26.11.0)
+# Actual file format and behavior (v26.12.0)
 
-This is the verified spec behind PLAN step P0.4. It was read from the pinned reference checkout `reference/actual/` (tag v26.11.0, sha 1766241e3f4b). Every claim cites `reference/actual/<path>:<line>`. Where this file and PLAN.md disagree, this file wins (PLAN §0) and PLAN.md is corrected.
+This is the verified spec behind PLAN step P0.4. It was read from the pinned reference checkout `reference/actual/` at tag v26.11.0 (sha 1766241e3f4b), and the pin moved to v26.12.0 (sha 50f3cd0c43cf) in D82. The sections 26.12's one migration touches (§3.2, §3.3, §3.4, §3.7 and §6.5) cite v26.12.0 line numbers; other citations still give v26.11.0 line numbers until they are re-verified (docs/actual-bump.md step 3.2). Every claim cites `reference/actual/<path>:<line>`. Where this file and PLAN.md disagree, this file wins (PLAN §0) and PLAN.md is corrected.
 
 **Citation conventions**
 
@@ -156,6 +156,7 @@ In id order, each cited at the line that has the effect.
 - `1759842823172` is a no-op whose id is still recorded (`mig/1759842823172_add_isGlobal_to_preferences.sql:1`).
 - `1765518577215` (JS) creates `dashboard_pages`, inserts one page named `'Main'` and points every widget at it (`mig/1765518577215_multiple_dashboards.js:6-28`).
 - `1788468782000` (JS) creates `messages_pending` from `PENDING_MESSAGES_TABLE_SQL` (`mig/1788468782000_add_messages_pending.js:4`, `lc/server/sync/messages-pending.ts:9-18`).
+- `1792441821604` (v26.12.0) adds `dashboard_pages.sort_order REAL DEFAULT 1000000000` and backfills it as `rowid * 16384`, so the seeded page sorts first on every device. The default keeps a page from a client without the column sorting last, not first (`mig/1792441821604_dashboard_page_sort_order.sql:3-13`).
 
 ### 3.3 Final tables (as SQLite stores them after all migrations)
 
@@ -352,7 +353,8 @@ CREATE TABLE dashboard (                             -- 1722804019000_create_das
   dashboard_page_id TEXT NULL                        -- 1765518577215_multiple_dashboards.js:15
 );
 CREATE TABLE dashboard_pages (                       -- 1765518577215_multiple_dashboards.js:7-10
-  id TEXT PRIMARY KEY, name TEXT NULL, tombstone INTEGER NULL DEFAULT 0
+  id TEXT PRIMARY KEY, name TEXT NULL, tombstone INTEGER NULL DEFAULT 0,
+  sort_order REAL NULL DEFAULT 1000000000            -- 1792441821604_dashboard_page_sort_order.sql:7
 );
 
 -- ===== Settings =====
@@ -378,7 +380,7 @@ CREATE TABLE kvcache_key (id INTEGER PRIMARY KEY, key REAL NULL);   -- remove_ca
 CREATE TABLE __meta__       (key TEXT PRIMARY KEY, value TEXT NULL);    -- 1615745967948_meta.sql:3
 CREATE TABLE __migrations__ (id INT PRIMARY KEY NOT NULL);              -- init.sql:88
 
--- ===== Legacy, never written by v26.11.0 app code =====
+-- ===== Legacy, never written by v26.12.0 app code =====
 CREATE TABLE created_budgets (month TEXT PRIMARY KEY);                  -- init.sql:1 (only referenced in mocks/setup.ts:99)
 CREATE TABLE pending_transactions (                                     -- init.sql:30-36
   id TEXT PRIMARY KEY, acct INTEGER NULL, amount INTEGER NULL, description TEXT NULL, date TEXT NULL,
@@ -410,8 +412,8 @@ Indexes (other than the autoindexes on PK and UNIQUE columns):
 |---|---|---|
 | `category_groups` / `categories` / `category_mapping` | 3 / 7 / 7 seed rows | `reference/actual/packages/loot-core/default-db.sqlite` (see §3.1) |
 | `dashboard` | 12 widgets, uuid ids, all with the same `dashboard_page_id` | `mig/1722804019000_create_dashboard_table.js:25-42`, `mig/1765518577215_multiple_dashboards.js:26-28` |
-| `dashboard_pages` | 1, `name='Main'` | `mig/1765518577215_multiple_dashboards.js:19-23` |
-| `__migrations__` | 60 ids (§3.7) | `lc/server/migrate/migrations.ts:143-145` |
+| `dashboard_pages` | 1, `name='Main'`, `sort_order=16384` | `mig/1765518577215_multiple_dashboards.js:19-23`, `mig/1792441821604_dashboard_page_sort_order.sql:13` |
+| `__migrations__` | 61 ids (§3.7) | `lc/server/migrate/migrations.ts:142-144` |
 | `__meta__` | `('view-hash', md5(view SQL))` | `lc/server/update.ts:15-31` |
 | `messages_clock` | 1 row `(1, '{"timestamp":…,"merkle":{}}')` written by `loadClock` | `lc/server/db/index.ts:99-115` |
 | `kvcache_key` | 1 row `(1, <random REAL>)` written whenever the spreadsheet is marked clean. On desktop and api, `kvcache` itself lives in a sibling `cache.sqlite`. In the browser it lives in `db.sqlite`. | `lc/server/sheet.ts:55-79`, `lc/server/sheet.ts:120-140` |
@@ -490,9 +492,9 @@ Further view rules:
 
 ### 3.7 `__migrations__`: manifest, cutoff and validity check
 
-**Ordered ids in a fresh v26.11.0 budget (60 rows).**
+**Ordered ids in a fresh v26.12.0 budget (61 rows).**
 
-Migration files are the `*.sql` and `*.js` files in `migrations/`, sorted by their numeric prefix (`lc/server/migrate/migrations.ts:79-95`). `README.md` is not one; there are 61 directory entries but 60 migrations. `applyMigration` inserts each id after it succeeds (`lc/server/migrate/migrations.ts:143-145`). The test asserts 57 of them are ≤ the cutoff (`lc/server/migrate/additive-migrations.test.ts:70`).
+Migration files are the `*.sql` and `*.js` files in `migrations/`, sorted by their numeric prefix (`lc/server/migrate/migrations.ts:78-94`). `README.md` is not one; there are 62 directory entries but 61 migrations. `applyMigration` inserts each id after it succeeds (`lc/server/migrate/migrations.ts:142-144`). The test asserts 57 of them are ≤ the cutoff (`lc/server/migrate/additive-migrations.test.ts:70`).
 
 ```
 1548957970627 1550601598648 1555786194328 1561751833510 1567699552727
@@ -508,29 +510,30 @@ Migration files are the `*.sql` and `*.js` files in `migrations/`, sorted by the
 1768872504000 1769000000000 1778510362740 1780099200000 1780327681000
 1780606215000 1780606215001            <- last pre-cutoff (== cutoff, counts as pre)
 1783004650757 1787013118115 1788468782000   <- post-cutoff (additive-only era)
+1792441821604                               <- v26.12.0
 ```
 
-The JS migrations are 1632571489012, 1722717601000, 1722804019000, 1723665565000, 1765518577215 and 1788468782000 (`lc/server/migrate/migrations.ts:20-27`).
+The JS migrations are 1632571489012, 1722717601000, 1722804019000, 1723665565000, 1765518577215 and 1788468782000 (`lc/server/migrate/migrations.ts:19-26`).
 
 Two other id rules:
-- An id is parsed as `parseInt(name.match(/^(\d)+/)[0])` (`lc/server/migrate/migrations.ts:43-45`).
-- `patchBadMigrations` rewrites the legacy id `1685375406832` to `1688749527273` before any check runs (`lc/server/migrate/migrations.ts:55-67`).
+- An id is parsed as `parseInt(name.match(/^(\d)+/)[0])` (`lc/server/migrate/migrations.ts:42-44`).
+- `patchBadMigrations` rewrites the legacy id `1685375406832` to `1688749527273` before any check runs (`lc/server/migrate/migrations.ts:54-66`).
 
 **`ADDITIVE_ONLY_CUTOFF`.**
 
-`ADDITIVE_ONLY_CUTOFF = 1780606215001` (`lc/server/migrate/migrations.ts:155`). Migrations after it may only add things: new tables, nullable columns or `NOT NULL DEFAULT` columns, non-unique indexes, and view changes (`mig/README.md:11-20`). `messages_pending` is the one non-synced table (`lc/server/migrate/additive-migrations.test.ts:34`).
+`ADDITIVE_ONLY_CUTOFF = 1780606215001` (`lc/server/migrate/migrations.ts:154`). Migrations after it may only add things: new tables, nullable columns or `NOT NULL DEFAULT` columns, non-unique indexes, and view changes (`mig/README.md:11-20`). `messages_pending` is the one non-synced table (`lc/server/migrate/additive-migrations.test.ts:34`).
 
 **`checkDatabaseValidity(appliedIds, available)`, exactly.**
 
-Source: `lc/server/migrate/migrations.ts:157-246`. It runs inside `migrate()` after `patchBadMigrations` (`lc/server/migrate/migrations.ts:248-262`). Every failure throws `Error('out-of-sync-migrations')`, which `_loadBudget` turns into `{error:'out-of-sync-migrations'}` and then closes the budget (`lc/server/budgetfiles/app.ts:627-639`). There are five rules, checked in order:
+Source: `lc/server/migrate/migrations.ts:156-245`. It runs inside `migrate()` after `patchBadMigrations` (`lc/server/migrate/migrations.ts:247-261`). Every failure throws `Error('out-of-sync-migrations')`, which `_loadBudget` turns into `{error:'out-of-sync-migrations'}` and then closes the budget (`lc/server/budgetfiles/app.ts:627-639`). There are five rules, checked in order:
 
-1. If `available.length === 0 && appliedIds.length > 0`, the file is invalid (`:164-169`).
-2. `unknownIds = applied − available`. If any unknown id is `≤ CUTOFF`, the file is invalid (`:171-184`).
-3. If `unknownIds.length > 0` and the number of known applied ids is not equal to `available.length`, the file is invalid. In other words, a file touched by a newer Actual must contain **every** migration this version knows (`:186-202`).
-4. If any applied id is `> CUTOFF` while some pre-cutoff migration is missing, the file is invalid (`:208-230`).
-5. The pre-cutoff applied ids must be an **exact ordered prefix** of the pre-cutoff available ids, compared index by index. Any gap or mismatch makes the file invalid (`:231-245`).
+1. If `available.length === 0 && appliedIds.length > 0`, the file is invalid (`:163-168`).
+2. `unknownIds = applied − available`. If any unknown id is `≤ CUTOFF`, the file is invalid (`:170-183`).
+3. If `unknownIds.length > 0` and the number of known applied ids is not equal to `available.length`, the file is invalid. In other words, a file touched by a newer Actual must contain **every** migration this version knows (`:185-201`).
+4. If any applied id is `> CUTOFF` while some pre-cutoff migration is missing, the file is invalid (`:207-229`).
+5. The pre-cutoff applied ids must be an **exact ordered prefix** of the pre-cutoff available ids, compared index by index. Any gap or mismatch makes the file invalid (`:230-244`).
 
-After the check, `getPending` applies every available id that isn't recorded yet, in id order (`lc/server/migrate/migrations.ts:97-102`, `:255-259`). Post-cutoff gaps are allowed and simply get applied.
+After the check, `getPending` applies every available id that isn't recorded yet, in id order (`lc/server/migrate/migrations.ts:96-101`, `:254-258`). Post-cutoff gaps are allowed and simply get applied.
 
 **Newer and older files.**
 
@@ -1756,7 +1759,7 @@ Columns, with their mapping in `reportModel` (`lc/server/reports/app.ts:47-102`)
 | `conditions` | conditions | JSON array of rule conditions with **public** field names (not run through toInternalField), evaluated by `conditionsToAQL` (§6.1) |
 | `conditions_op` | conditionsOp | `and` or `or` |
 | `metadata` | metadata (+ `tagScope`) | JSON. `tagScope` is `{mode:'all'}` or `{mode:'selected', tagIds:[]}` and is split out on read (`reports/app.ts:48,100`) |
-| `interval` | interval | Daily, Weekly, Monthly, Yearly (`ReportOptions.ts:246-275`) |
+| `interval` | interval | Daily, Weekly, Monthly, Quarterly (v26.12.0), Yearly (`ReportOptions.ts:262-298`) |
 | `color_scheme` | not mapped | Never written by `fromJS`. Pass it through |
 | `selected_categories` | not mapped | Legacy. A migration moved it into `conditions` as `category oneOf` and nulled it (`mig/1722717601000_reports_move_selected_categories.js:14-54`) |
 
@@ -1765,12 +1768,15 @@ The live date range (`getLiveRange.ts`):
 - That means the start is the first of the month N months ago, and the end is the end of the current month, or of the previous month when `include_current = 0`. "This" ranges ignore `include_current` (`dc/components/reports/reportRanges.ts:179-203`).
 - Named ranges are clamped to the earliest transaction (`validateRange`).
 
+Quarterly (v26.12.0): the query groups and filters by `$month`, as for Monthly (`dc/components/reports/spreadsheets/makeQuery.ts:62-74`). The spreadsheet then moves each row's month to its quarter, keyed by the quarter's first month (Q2 2024 is `'2024-04'`), except for the Budgeted balance type (`custom-spreadsheet.ts:234-243`, `grouped-spreadsheet.ts:92-101`, `quarterFromDate` in `lc/shared/months.ts:466-469`). The columns are `quarterRangeInclusive(start, end)`: every quarter from the start's through the end's (`months.ts:475-487`). Labels are `QQQ ''yy`, such as `Q2 '24` (`ReportOptions.ts:284-290`).
+
 ### 6.5 Dashboard
 
 **Tables.**
 
 - `dashboard(id PK, type TEXT, width INTEGER, height INTEGER, x INTEGER, y INTEGER, meta TEXT, tombstone INTEGER DEFAULT 0)` (`mig/1722804019000_create_dashboard_table.js:13-23`), plus `dashboard_page_id TEXT` (`mig/1765518577215_multiple_dashboards.js:14-16`).
-- `dashboard_pages(id PK, name TEXT, tombstone INTEGER DEFAULT 0)`. A migration creates `'Main'` (`mig/1765518577215_multiple_dashboards.js:7-28`). The last page can't be deleted, and deleting a page tombstones its widgets (`lc/server/dashboard/app.ts:116-137`).
+- `dashboard_pages(id PK, name TEXT, tombstone INTEGER DEFAULT 0, sort_order REAL DEFAULT 1000000000)`. A migration creates `'Main'` (`mig/1765518577215_multiple_dashboards.js:7-28`), and v26.12.0's backfills `sort_order` as `rowid * 16384` (`mig/1792441821604_dashboard_page_sort_order.sql:13`). The last page can't be deleted, and deleting a page tombstones its widgets (`lc/server/dashboard/app.ts:126-147`).
+- Page order: live pages are listed by `(sort_order, id)` and the first is the one that opens (`lc/server/dashboard/app.ts:111-115`, `lc/server/aql/schema/index.ts:299-300`). `dashboard-create` writes the last live page's `sort_order` plus 16384, or 16384 when there is none (`app.ts:117-124`, `shoveSortOrders` in `lc/server/db/sort.ts:34-45`). `dashboard-move` renumbers every live page to `(index + 1) * 16384` (`app.ts:149-192`); Veritas has no reorder command yet. A NULL `sort_order` sorts first, as SQLite orders NULL; Veritas reads it as 0.
 - Rows with `type IS NULL` were tombstoned (`mig/1730744182000_fix_dashboard_table.sql:3-5`).
 - AQL requires type, width, height, x and y. `meta` is JSON (`schema/index.ts:203-218`).
 - Layout: 12-column react-grid-layout with `rowHeight: 100` on desktop, a single column on mobile (`dc/components/reports/Overview.tsx:774-777`).

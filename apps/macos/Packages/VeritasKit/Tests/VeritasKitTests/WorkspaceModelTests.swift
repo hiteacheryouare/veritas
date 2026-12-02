@@ -16,7 +16,7 @@ struct WorkspaceModelTests {
 	}
 
 	@Test func aFailedImportStaysOnTheEmptyStateAndExplains() async {
-		let library = FakeLibrary(importError: .UpgradeInActualFirst(required: "26.11.0"))
+		let library = FakeLibrary(importError: .UpgradeInActualFirst(required: "26.12.0"))
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
 		await model.importActualZip(URL(filePath: "/tmp/old.zip"))
 		#expect(model.phase == .empty)

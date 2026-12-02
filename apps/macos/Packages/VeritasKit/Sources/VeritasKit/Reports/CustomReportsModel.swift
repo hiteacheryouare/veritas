@@ -83,6 +83,7 @@ public extension ReportIntervalUnit {
 		case .daily: "Daily"
 		case .weekly: "Weekly"
 		case .monthly: "Monthly"
+		case .quarterly: "Quarterly"
 		case .yearly: "Yearly"
 		}
 	}

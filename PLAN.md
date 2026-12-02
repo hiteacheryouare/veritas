@@ -2,7 +2,7 @@
 
 > Drafted 2026-11-09 from Ryan's vision and an interview. Facts marked **VERIFY** have not yet been confirmed against Actual's source code. Phase 0 confirms or corrects them before anyone builds on them.
 >
-> **Pins:** Actual **v26.11.0** (reference checkout, `@actual-app/api`, schema manifest) · **macOS 27** minimum · private GitHub repo `veritas`.
+> **Pins:** Actual **v26.12.0** (reference checkout, `@actual-app/api`, schema manifest) · **macOS 27** minimum · private GitHub repo `veritas`.
 
 ## 0. How the fleet uses this document
 
@@ -80,7 +80,7 @@ Personal daily driver first. Open source later. Platforms: **macOS → iOS → W
   - Clone `actualbudget/actual` at a **pinned release tag** into a git-ignored `reference/actual/`. Agents read it.
   - Pin `@actual-app/api` at the same version in an isolated dev-only tool (`tools/actual-oracle/`). Tests open, mutate, compute and export budgets with Actual's real engine and diff the results against Veritas's.
 
-Ryan doesn't need to provide a fork. Phase 0 clones the reference itself at tag **v26.11.0**, the version Ryan runs.
+Ryan doesn't need to provide a fork. Phase 0 clones the reference itself at tag **v26.11.0**, the version Ryan ran then. D82 moved the pin to **v26.12.0**.
 
 ---
 
@@ -467,8 +467,8 @@ Each workstream runs on its own branch (`ws/<id>`), in its own git worktree, and
 | Step | What | Where | Done when |
 |---|---|---|---|
 | P0.1 | Create the **private** GitHub repo `veritas`. Scaffold, toolchain pins, `xtask`, CI skeleton, seed `AGENTS.md`, `.gitignore`. Labels `finance`, `contract`, `file-format`; branch protection on `main` that enforces the merge bar (§0.2) | root | CI is green on an empty workspace; a test PR can't merge without review |
-| P0.2 | Clone Actual at tag **v26.11.0** into `reference/actual/` (read-only) | `reference/` | `xtask reference` reproduces it |
-| P0.3 | Build the oracle with `@actual-app/api@26.11.0` exactly (approved, Appendix B): `dump`, `apply`, `generate`; confirm the API works offline and headless | `tools/actual-oracle/` | `dump` on a fresh budget works with no server |
+| P0.2 | Clone Actual at the pinned tag (**v26.12.0** since D82) into `reference/actual/` (read-only) | `reference/` | `xtask reference` reproduces it |
+| P0.3 | Build the oracle with `@actual-app/api` at the pinned version exactly (**26.12.0** since D82; approved, Appendix B): `dump`, `apply`, `generate`; confirm the API works offline and headless | `tools/actual-oracle/` | `dump` on a fresh budget works with no server |
 | P0.4 | **VERIFY spikes** → write `docs/actual-format.md`, each claim citing reference file + line (see the checklist below) | `docs/` | Every VERIFY in this plan resolved or corrected |
 | P0.5 | Contracts v0: domain types, FFI surface skeleton, canonical dump schema, `veritas_*` v1 schema, error taxonomy | `contracts/`, `veritas-domain`, `veritas-ffi` | Compiles; Swift bindings generate |
 | P0.6 | Fixtures: `small`, `all-features`, `perf-100k` via the oracle | `fixtures/synthetic/` | Committed; dumps reproducible |
@@ -718,7 +718,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 | D17 | Built for Ryan first and structured for open source later. MIT attribution kept from day one. | Ryan |
 | D18 | All Swift code lives in local packages; the thin `.xcodeproj` avoids fleet merge conflicts. | Engineering |
 | D19 | `cargo xtask` as the task runner; no globally installed build tools. | Ryan's isolation values |
-| D20 | Name: **Veritas**. Pins: Actual v26.11.0, macOS 27, private GitHub repo. | Ryan |
+| D20 | Name: **Veritas**. Pins: Actual v26.11.0 (moved to v26.12.0 by D82), macOS 27, private GitHub repo. | Ryan |
 | D21 | Fleet = Architect, code writers, code reviewers, coverage cowboys, Fred (§0.2). | Ryan |
 | D22 | Merge bar = CI green + reviewer + cowboy tests, and Fred too for `finance` PRs. | Ryan |
 | D23 | Gates pause only the work that depends on them. | Ryan |
@@ -728,7 +728,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 
 None blocking. Ryan resolved everything on 2026-11-09:
 - name: Veritas
-- Actual version: v26.11.0
+- Actual version: v26.11.0 (moved to v26.12.0 on 2026-12-01, D82)
 - real-data fixtures: allowed locally
 - minimum OS: macOS 27
 - dependencies: approved
@@ -743,7 +743,7 @@ New questions found during the build go to Ryan as they come up (§0.1). Agents 
 
 # Appendix A: Actual internals cheat sheet
 
-Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4. This is a summary. [docs/actual-format.md](docs/actual-format.md) has the details, the file:line citations and the Architect's decisions.
+Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4, and re-pinned to v26.12.0 (sha 50f3cd0c43cf) by D82. This is a summary. [docs/actual-format.md](docs/actual-format.md) has the details, the file:line citations and the Architect's decisions.
 
 - **New budgets** copy `default-db.sqlite`, which already holds seed rows with fixed ids (3 category groups, 7 categories including "Starting Balances", 7 identity `category_mapping` rows), and run every migration on first load, which adds 12 dashboard widgets on one `Main` page. → Veritas creates budgets from a pinned template db that the oracle generates (`cargo xtask template`), committed in `crates/veritas-store/template/` because the oracle is dev-only. A test fails when the template's `__migrations__` don't match the manifest. The starter categories reuse the 3 seed groups and 7 seed categories by id (renamed and moved with plain updates, nothing deleted; "Starting Balances" is kept exactly) and add the rest as new rows (docs/finance/starter-categories.md).
 - **Migrations:** exactly **60** (57 up to `ADDITIVE_ONLY_CUTOFF = 1780606215001`, 3 after). `checkDatabaseValidity` fails a file with `out-of-sync-migrations` when it has applied ids but no migrations exist, has an unknown id ≤ the cutoff, has any unknown id while missing a known one, has a post-cutoff id while missing a pre-cutoff one, or its pre-cutoff ids aren't an exact ordered prefix. Otherwise missing ids are applied on load. → **Veritas never writes `__migrations__`.**
@@ -772,7 +772,7 @@ Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4. This is a summary. [do
   - A *leading* `+` doesn't parse. The "append to the current value" behavior comes from the field selecting all its text on focus, plus a rule that turns a lone typed operator into `<old text><op>`.
   - Invalid input in a field: transaction amounts keep the old value, budget cells save 0.
 - **Rounding:** ports use JS `Math.round` (halves toward +∞), never Rust's `f64::round`.
-- **`@actual-app/api`** (`packages/api`, v26.11.0, Node ≥ 22): `init`, `importBudget(path|buffer, {type:'actual'})`, `loadBudget`, `exportBudget()` → zip bytes, `aqlQuery`, CRUD for everything, budget month values (its `forNextMonth` is the manual hold only). It appears usable offline and headless (**VERIFY** in P0.3).
+- **`@actual-app/api`** (`packages/api`, v26.12.0, Node ≥ 22): `init`, `importBudget(path|buffer, {type:'actual'})`, `loadBudget`, `exportBudget()` → zip bytes, `aqlQuery`, CRUD for everything, budget month values (its `forNextMonth` is the manual hold only). It appears usable offline and headless (**VERIFY** in P0.3).
 
 # Appendix B: Dependencies (approved by Ryan, 2026-11-09)
 

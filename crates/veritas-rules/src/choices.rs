@@ -1,4 +1,5 @@
-//! A port of the choices Actual's rule editor offers (v26.11.0), so the
+//! A port of the choices Actual's rule editor offers (v26.11.0, plus
+//! v26.12.0's date `isbetween`), so the
 //! sentence editor's pickers come from the same tables instead of a copy in
 //! the app: `TYPE_INFO`, `FIELD_INFO` and `getValidOps` from
 //! `packages/loot-core/src/shared/rules.ts` (lines 6-118); `conditionFields`,

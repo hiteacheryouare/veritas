@@ -6,7 +6,7 @@
 
 use veritas_domain::{FormatPrefs, Money};
 
-use crate::arithmetic::{NumberFormat, eval_arithmetic};
+use crate::arithmetic::{NumberFormat, eval_expression};
 
 /// The largest magnitude Actual's `safeNumber` accepts, 2^51 − 1.
 pub const MAX_SAFE_MINOR: i64 = (1 << 51) - 1;
@@ -162,7 +162,7 @@ pub fn commit_amount(current: Money, text: &str, format: NumberFormat) -> Amount
 	if text.trim().is_empty() {
 		return kept(Rejection::Empty);
 	}
-	match eval_arithmetic(text, format) {
+	match eval_expression(text, format) {
 		None => kept(Rejection::NotAnAmount),
 		Some(value) => match amount_to_minor(value) {
 			Ok(amount) => AmountEdit {

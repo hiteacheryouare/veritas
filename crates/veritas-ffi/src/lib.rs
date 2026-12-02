@@ -307,7 +307,7 @@ pub fn evaluate_budget_amount(
 	decimal_places: u8,
 ) -> Result<i64, FfiError> {
 	use veritas_engine::{
-		MAX_SAFE_MINOR, Rejection, currency_to_amount, eval_arithmetic, js_round,
+		MAX_SAFE_MINOR, Rejection, currency_to_amount, eval_expression, js_round,
 	};
 	guard(|| {
 		let format = engine_format(style);
@@ -319,7 +319,7 @@ pub fn evaluate_budget_amount(
 		if text.trim().is_empty() {
 			return Err(rejected(Rejection::Empty));
 		}
-		let value = eval_arithmetic(&normalized, format)
+		let value = eval_expression(&normalized, format)
 			.or_else(|| currency_to_amount(&normalized, format))
 			.ok_or_else(|| rejected(Rejection::NotAnAmount))?;
 		let minor = js_round(value * 10f64.powi(i32::from(decimal_places)));

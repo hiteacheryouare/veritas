@@ -39,6 +39,9 @@ pub struct WidgetSettings {
 	pub show_balance: Option<bool>,
 }
 
+/// Actual's `SORT_INCREMENT` (`lc/server/db/sort.ts:1`).
+const SORT_INCREMENT: f64 = 16384.0;
+
 /// The text Actual gives a new markdown card (`Overview.tsx` `onAddWidget`).
 pub const DEFAULT_MARKDOWN: &str =
 	"### Text Widget\n\nEdit this widget to change the **markdown** content.";
@@ -429,20 +432,22 @@ fn page_name(name: &str) -> Result<String, CoreError> {
 	Ok(name.to_owned())
 }
 
-/// `dashboard-create`. The page goes after every other page, deleted ones
-/// included, where SQLite's next rowid puts it.
+/// `dashboard-create` appends the page one `SORT_INCREMENT` past the last
+/// live page, or at `SORT_INCREMENT` when there is none
+/// (`lc/server/dashboard/app.ts:111-124`, `shoveSortOrders` in
+/// `lc/server/db/sort.ts:34-45`).
 pub fn create_page(budget: &BudgetData, id: DashboardPageId, name: &str) -> Result<Row, CoreError> {
 	let last = budget
 		.dashboard_pages
 		.values()
-		.map(|page| page.position)
-		.max()
-		.unwrap_or_default();
+		.filter(|page| !page.tombstone)
+		.map(|page| page.sort_order)
+		.max_by(f64::total_cmp);
 	Ok(Row::DashboardPage(DashboardPage {
 		id,
 		name: Some(page_name(name)?),
 		tombstone: false,
-		position: last + 1,
+		sort_order: last.unwrap_or(0.0) + SORT_INCREMENT,
 	}))
 }
 
@@ -603,5 +608,51 @@ mod tests {
 			r#"{"field":"amount","op":"gte","value":2000,"options":{"outflow":true},"type":"number"}"#
 		);
 		assert!(condition("bogus", "is", Json::Null, None).is_err());
+	}
+
+	fn page(id: &str, sort_order: f64, tombstone: bool) -> DashboardPage {
+		DashboardPage {
+			id: DashboardPageId::new(id),
+			name: Some(id.to_owned()),
+			tombstone,
+			sort_order,
+		}
+	}
+
+	fn created_sort_order(pages: &[DashboardPage]) -> f64 {
+		let mut budget = BudgetData::empty(veritas_domain::BudgetType::Envelope);
+		for page in pages {
+			budget.dashboard_pages.insert(page.id.clone(), page.clone());
+		}
+		match create_page(&budget, DashboardPageId::new("new"), "New").unwrap() {
+			Row::DashboardPage(page) => page.sort_order,
+			other => panic!("created {other:?}"),
+		}
+	}
+
+	#[test]
+	fn a_new_page_goes_one_step_past_the_last_live_page_as_actual_26_12_does() {
+		assert_eq!(created_sort_order(&[]), 16384.0);
+		assert_eq!(
+			created_sort_order(&[page("main", 16384.0, false), page("deep", 32768.0, false)]),
+			49152.0
+		);
+		assert_eq!(
+			created_sort_order(&[page("main", 16384.0, false), page("gone", 99999.0, true)]),
+			32768.0,
+			"a deleted page doesn't count"
+		);
+		assert_eq!(
+			created_sort_order(&[page("old", 0.0, false)]),
+			16384.0,
+			"a NULL sort_order reads as 0, as JavaScript adds null"
+		);
+		assert_eq!(
+			created_sort_order(&[
+				page("main", 16384.0, false),
+				page("older client", 1e9, false)
+			]),
+			1e9 + 16384.0
+		);
 	}
 }

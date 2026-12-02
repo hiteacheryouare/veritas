@@ -300,6 +300,7 @@ fn interval_name(unit: ReportIntervalUnit) -> &'static str {
 		ReportIntervalUnit::Daily => "Daily",
 		ReportIntervalUnit::Weekly => "Weekly",
 		ReportIntervalUnit::Monthly => "Monthly",
+		ReportIntervalUnit::Quarterly => "Quarterly",
 		ReportIntervalUnit::Yearly => "Yearly",
 	}
 }
