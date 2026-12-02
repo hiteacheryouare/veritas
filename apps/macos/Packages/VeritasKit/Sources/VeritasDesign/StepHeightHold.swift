@@ -9,7 +9,7 @@ import SwiftUI
 @MainActor @Observable
 public final class StepHeightHold {
 	public private(set) var floor: CGFloat?
-	private var release: Task<Void, Never>?
+	private(set) var release: Task<Void, Never>?
 
 	public init() {}
 

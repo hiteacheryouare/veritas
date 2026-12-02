@@ -3,11 +3,11 @@ import Testing
 
 @MainActor
 struct StepHeightHoldTests {
-	@Test func aShorterStepHoldsTheOutgoingHeightThenReleases() async throws {
+	@Test func aShorterStepHoldsTheOutgoingHeightThenReleases() async {
 		let hold = StepHeightHold()
 		hold.stepChanged(from: 400, to: 250, holdingFor: .milliseconds(60))
 		#expect(hold.floor == 400)
-		try await Task.sleep(for: .milliseconds(200))
+		await hold.release?.value
 		#expect(hold.floor == nil)
 	}
 
@@ -23,15 +23,15 @@ struct StepHeightHoldTests {
 		#expect(hold.floor == nil)
 	}
 
-	@Test func aSecondChangeMidHoldKeepsTheTallerHeightAndExtendsTheHold() async throws {
+	@Test func aSecondChangeMidHoldKeepsTheTallerHeightAndExtendsTheHold() async {
 		let hold = StepHeightHold()
 		hold.stepChanged(from: 400, to: 250, holdingFor: .milliseconds(120))
-		try await Task.sleep(for: .milliseconds(80))
+		let first = hold.release
 		hold.stepChanged(from: 250, to: 100, holdingFor: .milliseconds(120))
 		#expect(hold.floor == 400)
-		try await Task.sleep(for: .milliseconds(80))
+		await first?.value
 		#expect(hold.floor == 400)
-		try await Task.sleep(for: .milliseconds(200))
+		await hold.release?.value
 		#expect(hold.floor == nil)
 	}
 
