@@ -131,14 +131,16 @@ final class StubDashboards: @unchecked Sendable {
 			return .spending(mode: .singleMonth, compare: november, compareTo: november.adding(months: -1), averageFirst: nil, averageLast: nil, days: days, headlineDay: 17, difference: -91_852)
 		case .sankey:
 			let nodes = [
-				SankeyCardNode(key: "employer", label: .name(name: "Employer"), percentage: "100%", color: .palette(index: 0), value: 322_400),
-				SankeyCardNode(key: "paycheck", label: .name(name: "Paycheck"), percentage: "100%", color: .palette(index: 0), value: 322_400),
-				SankeyCardNode(key: "accounts", label: .allAccounts, percentage: "100%", color: .blue, value: 322_400),
-				SankeyCardNode(key: "housing", label: .name(name: "Housing and utilities"), percentage: "55.1%", color: .palette(index: 1), value: 177_600),
-				SankeyCardNode(key: "everyday", label: .name(name: "Everyday"), percentage: "21.9%", color: .palette(index: 2), value: 70_590),
-				SankeyCardNode(key: "everyday-other", label: .other, percentage: "8.8%", color: .gray, value: 28_380),
-				SankeyCardNode(key: "rent", label: .name(name: "Rent"), percentage: "51.2%", color: .palette(index: 1), value: 165_000),
-				SankeyCardNode(key: "groceries", label: .name(name: "Groceries"), percentage: "13.1%", color: .palette(index: 2), value: 42_210)
+				SankeyCardNode(key: "employer", label: .name(name: "Employer"), percentage: "99.1%", color: .palette(index: 0), value: 322_400),
+				SankeyCardNode(key: "paycheck", label: .name(name: "Paycheck"), percentage: "99.1%", color: .palette(index: 0), value: 322_400),
+				SankeyCardNode(key: "accounts", label: .allAccounts, percentage: "100%", color: .blue, value: 325_400),
+				SankeyCardNode(key: "housing", label: .name(name: "Housing and utilities"), percentage: "54.6%", color: .palette(index: 1), value: 177_600),
+				SankeyCardNode(key: "everyday", label: .name(name: "Everyday"), percentage: "21.7%", color: .palette(index: 2), value: 70_590),
+				SankeyCardNode(key: "everyday-other", label: .other, percentage: "8.7%", color: .gray, value: 28_380),
+				SankeyCardNode(key: "rent", label: .name(name: "Rent"), percentage: "50.7%", color: .palette(index: 1), value: 165_000),
+				SankeyCardNode(key: "groceries", label: .name(name: "Groceries"), percentage: "13.0%", color: .palette(index: 2), value: 42_210),
+				SankeyCardNode(key: "gifts__NO_PAYEE", label: .noPayee, percentage: "0.9%", color: .palette(index: 3), value: 3_000),
+				SankeyCardNode(key: "gifts__NEGATIVE", label: .name(name: "Gifts"), percentage: "0.9%", color: .palette(index: 3), value: 3_000)
 			]
 			let links = [
 				SankeyCardLink(source: 0, target: 1, value: 322_400, folded: [], color: nil),
@@ -147,7 +149,9 @@ final class StubDashboards: @unchecked Sendable {
 				SankeyCardLink(source: 2, target: 4, value: 70_590, folded: [], color: nil),
 				SankeyCardLink(source: 3, target: 6, value: 165_000, folded: [], color: nil),
 				SankeyCardLink(source: 4, target: 7, value: 42_210, folded: [], color: nil),
-				SankeyCardLink(source: 4, target: 5, value: 28_380, folded: [SankeyFolded(name: "Dining out", value: 21_475), SankeyFolded(name: "Household", value: 6_905)], color: nil)
+				SankeyCardLink(source: 4, target: 5, value: 28_380, folded: [SankeyFolded(name: "Dining out", value: 21_475), SankeyFolded(name: "Household", value: 6_905)], color: nil),
+				SankeyCardLink(source: 8, target: 9, value: 3_000, folded: [], color: nil),
+				SankeyCardLink(source: 9, target: 2, value: 3_000, folded: [], color: nil)
 			]
 			let shown = Month(year: 2026, month: 10)
 			return .sankey(range: widgetRange(kind, config), first: shown, last: shown, mode: config.mode == "budgeted" ? .budgeted : .categorized, showPercentages: false, nodes: nodes, links: links)

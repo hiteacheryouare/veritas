@@ -835,29 +835,15 @@ fn sankey_color(color: SankeyColor) -> String {
 	}
 }
 
-/// Our card in the shape of Actual's `SankeyData`. A category with more
-/// money in than out is named by its category where Actual names it by a
-/// payee (ST-10.10), so those names are taken from Actual's side.
-fn sankey_as_actual(ours: &SankeyCard, theirs: &Value) -> Value {
-	let their_name = |key: &str| {
-		theirs["nodes"]
-			.as_array()
-			.and_then(|nodes| nodes.iter().find(|node| node["key"] == key))
-			.map(|node| node["name"].clone())
-	};
+/// Our card in the shape of Actual's `SankeyData`.
+fn sankey_as_actual(ours: &SankeyCard) -> Value {
 	let nodes: Vec<Value> = ours
 		.nodes
 		.iter()
 		.map(|node| {
-			let mut name = json!(node.label.actual_english());
-			if node.key.ends_with("__NEGATIVE")
-				&& let Some(theirs) = their_name(&node.key)
-			{
-				name = theirs;
-			}
 			json!({
 				"key": node.key,
-				"name": name,
+				"name": node.label.actual_english(),
 				"percentageLabel": node.percentage,
 				"color": sankey_color(node.color),
 				"value": node.value.minor(),
@@ -1092,6 +1078,14 @@ fn d73_sankey_card_matches_actual() {
 			.iter()
 			.any(|node| node.key.ends_with("__NEGATIVE"))
 	});
+	covered("a payee's money in to an expense category", &|card| {
+		card.links.iter().any(|link| {
+			link.target.is_some_and(|target| {
+				card.nodes[target].key.ends_with("__NEGATIVE")
+					&& matches!(card.nodes[link.source].label, SankeyLabel::Name(_))
+			})
+		})
+	});
 	let accounts: Vec<String> = budget.accounts.keys().map(ToString::to_string).collect();
 	covered("transfers between accounts", &|card| {
 		card.links.iter().any(|link| {
@@ -1161,7 +1155,7 @@ fn d73_sankey_card_matches_actual() {
 					ours.last_month.to_string(),
 					"{what}"
 				);
-				let mine = sankey_as_actual(ours, &expected["data"]);
+				let mine = sankey_as_actual(ours);
 				if mine != expected["data"] {
 					failures.push(format!(
 						"{what}\n ours:   {mine}\n theirs: {}",
@@ -1257,11 +1251,7 @@ fn d73_sankey_card_draws_negative_budgets() {
 	};
 	for (index, (value, ours)) in metas.iter().zip(&ours).enumerate() {
 		let expected = &theirs[format!("negative-{index}").as_str()];
-		assert_eq!(
-			sankey_as_actual(ours, &expected["data"]),
-			expected["data"],
-			"{value}"
-		);
+		assert_eq!(sankey_as_actual(ours), expected["data"], "{value}");
 	}
 }
 
@@ -1297,10 +1287,6 @@ fn d73_sankey_card_reads_a_tracking_budget() {
 	};
 	for (index, (value, ours)) in metas.iter().zip(&ours).enumerate() {
 		let expected = &theirs[format!("tracking-{index}").as_str()];
-		assert_eq!(
-			sankey_as_actual(ours, &expected["data"]),
-			expected["data"],
-			"{value}"
-		);
+		assert_eq!(sankey_as_actual(ours), expected["data"], "{value}");
 	}
 }
