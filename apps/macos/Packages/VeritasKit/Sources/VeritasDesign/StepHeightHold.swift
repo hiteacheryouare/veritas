@@ -10,8 +10,15 @@ import SwiftUI
 public final class StepHeightHold {
 	public private(set) var floor: CGFloat?
 	private(set) var release: Task<Void, Never>?
+	private let wait: @Sendable (Duration) async -> Void
 
-	public init() {}
+	public convenience init() {
+		self.init(wait: { try? await Task.sleep(for: $0) })
+	}
+
+	init(wait: @escaping @Sendable (Duration) async -> Void) {
+		self.wait = wait
+	}
 
 	/// A step took `new` height where the last one had `old`. Only a shorter step is
 	/// held, at the outgoing height. A second change mid-hold keeps the taller one covered.
@@ -19,8 +26,8 @@ public final class StepHeightHold {
 		guard old > new, duration > .zero else { return }
 		release?.cancel()
 		floor = max(floor ?? 0, old)
-		release = Task { [weak self] in
-			try? await Task.sleep(for: duration)
+		release = Task { [weak self, wait] in
+			await wait(duration)
 			guard !Task.isCancelled else { return }
 			self?.drop()
 		}
