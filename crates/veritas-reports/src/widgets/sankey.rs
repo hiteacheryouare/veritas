@@ -5,6 +5,7 @@
 //! Other and hidden spacer nodes keep each layer in its column, exactly as
 //! Actual builds the graph, so the node and link lists match Actual's.
 
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 
 use chrono::{Months, NaiveDate};
@@ -91,6 +92,8 @@ pub enum SankeyLabel {
 	Overbudgeted,
 	/// Every account as one node, with Group accounts on.
 	AllAccounts,
+	/// The source of a category's money in that has no payee.
+	NoPayee,
 	FromMonth(YearMonth),
 	ForMonth(YearMonth),
 	Overspent,
@@ -111,6 +114,7 @@ impl SankeyLabel {
 			SankeyLabel::ToBudget => "To budget".to_owned(),
 			SankeyLabel::Overbudgeted => "Overbudgeted".to_owned(),
 			SankeyLabel::AllAccounts => "Income".to_owned(),
+			SankeyLabel::NoPayee => "(No payee)".to_owned(),
 			SankeyLabel::FromMonth(month) => format!("From {month}"),
 			SankeyLabel::ForMonth(month) => format!("For {month}"),
 			SankeyLabel::Overspent => "Overspent".to_owned(),
@@ -192,6 +196,7 @@ pub fn sankey_height_limit(card_height: f64) -> usize {
 const OTHER: &str = "__OTHER_BUCKET";
 const HIDDEN: &str = "__HIDDEN";
 const NEGATIVE: &str = "__NEGATIVE";
+const NO_PAYEE: &str = "__NO_PAYEE";
 const TO_BUDGET: &str = "to_budget";
 const BUDGETED: &str = "budgeted";
 const LAST_MONTH_OVERSPENT: &str = "last_month_overspent";
@@ -199,7 +204,7 @@ const FOR_NEXT_MONTH: &str = "for_next_month";
 const FROM_PREVIOUS_MONTH: &str = "from_previous_month";
 const AVAILABLE_INCOME: &str = "available_income";
 const ALL_ACCOUNTS: &str = "all_income";
-const STRUCTURAL: [&str; 10] = [
+const STRUCTURAL: [&str; 11] = [
 	TO_BUDGET,
 	BUDGETED,
 	LAST_MONTH_OVERSPENT,
@@ -210,6 +215,7 @@ const STRUCTURAL: [&str; 10] = [
 	OTHER,
 	HIDDEN,
 	NEGATIVE,
+	NO_PAYEE,
 ];
 
 fn is_hidden(key: &str) -> bool {
@@ -515,7 +521,7 @@ fn node_values(
 				outgoing(node)?
 			} else {
 				let value = incoming.get(key).copied().unwrap_or(0);
-				if value < 0 { outgoing(node)? } else { value }
+				if value <= 0 { outgoing(node)? } else { value }
 			};
 			Ok((key.to_owned(), value))
 		})
@@ -633,19 +639,34 @@ fn live_account(budget: &BudgetData, row: &Transaction) -> (String, String) {
 		})
 }
 
+/// The payee AQL joins for `$payee` (`v_payees`, `aql/schema/index.ts`):
+/// none when it is deleted, or when it is a transfer payee whose account is
+/// deleted, and a transfer payee is named after its account. A deleted
+/// payee's rows therefore group with the rows that have no payee.
 fn live_payee(budget: &BudgetData, row: &Transaction) -> (String, String) {
-	row.payee
+	let Some(payee) = row
+		.payee
 		.as_ref()
 		.and_then(|id| budget.resolve_payee(id))
 		.and_then(|id| budget.payees.get(id))
 		.filter(|payee| !payee.tombstone)
-		.map_or_else(Default::default, |payee| {
-			(payee.id.to_string(), payee.name.clone())
-		})
+	else {
+		return Default::default();
+	};
+	match &payee.transfer_account {
+		None => (payee.id.to_string(), payee.name.clone()),
+		Some(account) => budget
+			.accounts
+			.get(account)
+			.filter(|account| !account.tombstone)
+			.map_or_else(Default::default, |account| {
+				(payee.id.to_string(), account.name.clone())
+			}),
+	}
 }
 
-/// `fetchCategoryData`: per category, the filtered rows summed by account
-/// (and by payee for income), in the order Actual's grouped query returns
+/// `fetchCategoryData`: per category, the filtered rows summed by the live
+/// account and payee AQL joins, in the order Actual's grouped query returns
 /// them.
 fn spent_entries(
 	budget: &BudgetData,
@@ -672,17 +693,10 @@ fn spent_entries(
 			let Some(rows) = by_category.get(&category.id) else {
 				continue;
 			};
-			let mut sums: Vec<(String, Option<String>, Money, &Transaction)> = Vec::new();
+			let mut sums: Vec<(String, String, Money, &Transaction)> = Vec::new();
 			for row in rows {
-				let account = row.account.to_string();
-				let payee = if group.is_income {
-					row.payee
-						.as_ref()
-						.and_then(|id| budget.resolve_payee(id))
-						.map(ToString::to_string)
-				} else {
-					None
-				};
+				let (account, _) = live_account(budget, row);
+				let (payee, _) = live_payee(budget, row);
 				match sums
 					.iter_mut()
 					.find(|(a, p, _, _)| *a == account && *p == payee)
@@ -715,15 +729,52 @@ fn spent_entries(
 			}
 		}
 	}
-	if group_accounts {
-		for entry in &mut entries {
+	aggregate_category_data(entries, group_accounts)
+}
+
+/// `aggregateCategoryData`. With Group accounts on, each category and
+/// payee's entries net across accounts into one entry on the all-accounts
+/// node, and an entry that nets to zero is dropped (PAR-3 rule 2).
+fn aggregate_category_data(
+	entries: Vec<Entry>,
+	group_accounts: bool,
+) -> Result<Vec<Entry>, CoreError> {
+	if !group_accounts {
+		return Ok(entries);
+	}
+	let mut netted: Vec<(Entry, i64)> = Vec::new();
+	let mut position: HashMap<(String, String), usize> = HashMap::new();
+	for entry in entries {
+		let signed = if entry.is_negative {
+			-entry.value
+		} else {
+			entry.value
+		};
+		let key = (entry.category_id.clone(), entry.payee_id.clone());
+		match position.get(&key) {
+			Some(&at) => {
+				let sum = &mut netted[at].1;
+				*sum = sum.checked_add(signed).ok_or(CoreError::Overflow)?;
+			}
+			None => {
+				position.insert(key, netted.len());
+				netted.push((entry, signed));
+			}
+		}
+	}
+	netted
+		.into_iter()
+		.filter(|(_, signed)| *signed != 0)
+		.map(|(mut entry, signed)| {
+			entry.value = signed.checked_abs().ok_or(CoreError::Overflow)?;
+			entry.is_negative = signed < 0;
 			if !entry.account_name.is_empty() && !entry.account_id.is_empty() {
 				ALL_ACCOUNTS.clone_into(&mut entry.account_name);
 				ALL_ACCOUNTS.clone_into(&mut entry.account_id);
 			}
-		}
-	}
-	Ok(entries)
+			Ok(entry)
+		})
+		.collect()
 }
 
 struct TransferPair {
@@ -734,15 +785,23 @@ struct TransferPair {
 	amount: i64,
 }
 
-/// `fetchTransferData` and `aggregateTransferPairs`: net transfers between
-/// two on-budget accounts, when both legs pass the card's filter.
+/// One transfer leg as `fetchTransferData` selects it.
+struct TransferLeg {
+	id: String,
+	account_id: String,
+	account_name: String,
+	amount: i64,
+	transfer_id: String,
+}
+
+/// `fetchTransferData`: the transfer legs in on-budget accounts that pass
+/// the card's filter.
 fn transfer_pairs(
 	budget: &BudgetData,
 	rows: &[&Transaction],
 ) -> Result<Vec<TransferPair>, CoreError> {
-	let mut legs: Vec<&Transaction> = rows
+	let legs: Vec<TransferLeg> = rows
 		.iter()
-		.copied()
 		.filter(|row| row.transfer.is_some())
 		.filter(|row| {
 			budget
@@ -751,74 +810,219 @@ fn transfer_pairs(
 				.filter(|account| !account.tombstone)
 				.is_some_and(|account| !account.off_budget)
 		})
-		.collect();
-	legs.sort_by(|a, b| actual_order(a, b));
-	let named: Vec<(String, String, i64, String, String)> = legs
-		.iter()
 		.map(|row| {
 			let (account_id, account_name) = live_account(budget, row);
-			(
-				row.id.to_string(),
+			TransferLeg {
+				id: row.id.to_string(),
 				account_id,
-				row.amount.minor(),
 				account_name,
-				row.transfer
+				amount: row.amount.minor(),
+				transfer_id: row
+					.transfer
 					.as_ref()
 					.map(ToString::to_string)
 					.unwrap_or_default(),
-			)
+			}
 		})
 		.collect();
-	let by_id: HashMap<&str, usize> = named
+	aggregate_transfer_pairs(&legs)
+}
+
+/// JavaScript's string `<` and default `sort()`: UTF-16 code units. Actual
+/// sorts the final transfer links with `localeCompare` instead, which only
+/// differs for mixed-case ids and only reorders links, never an amount.
+fn code_unit_order(a: &str, b: &str) -> Ordering {
+	a.encode_utf16().cmp(b.encode_utf16())
+}
+
+fn sorted_by_code_unit(mut keys: Vec<String>) -> Vec<String> {
+	keys.sort_by(|a, b| code_unit_order(a, b));
+	keys
+}
+
+/// Transfer weights out of each account, by the account they go to.
+type TransferGraph = HashMap<String, HashMap<String, i64>>;
+
+/// `aggregateTransferPairs` (PAR-3 rule 4). Each pair is read once, from
+/// the leg whose account sorts first, and weighed by that leg's amount.
+/// Cycles cancel, and what is left is listed by from-id, then to-id.
+fn aggregate_transfer_pairs(legs: &[TransferLeg]) -> Result<Vec<TransferPair>, CoreError> {
+	let by_id: HashMap<&str, &TransferLeg> =
+		legs.iter().map(|leg| (leg.id.as_str(), leg)).collect();
+	let account_names: HashMap<&str, &str> = legs
 		.iter()
-		.enumerate()
-		.map(|(index, leg)| (leg.0.as_str(), index))
+		.map(|leg| (leg.account_id.as_str(), leg.account_name.as_str()))
 		.collect();
-	let account_names: HashMap<&str, &str> = named
-		.iter()
-		.map(|leg| (leg.1.as_str(), leg.3.as_str()))
-		.collect();
-	let mut pairs: Vec<(String, String, i64)> = Vec::new();
-	for from in &named {
-		let Some(to) = by_id.get(from.4.as_str()).map(|index| &named[*index]) else {
+	let mut graph = TransferGraph::new();
+	for from in legs {
+		let Some(to) = by_id.get(from.transfer_id.as_str()) else {
 			continue;
 		};
-		if from.1 > to.1 {
+		if code_unit_order(&from.account_id, &to.account_id).is_gt() {
 			continue;
 		}
-		let (first, second) = (&from.1, &to.1);
-		let source = if from.2 < 0 { &from.1 } else { &to.1 };
-		let size = from.2.checked_abs().ok_or(CoreError::Overflow)?;
-		let signed = if source == first { size } else { -size };
-		match pairs.iter_mut().find(|(a, b, _)| a == first && b == second) {
-			Some((_, _, sum)) => *sum = sum.checked_add(signed).ok_or(CoreError::Overflow)?,
-			None => pairs.push((first.clone(), second.clone(), signed)),
+		let (source, target) = if from.amount < 0 {
+			(&from.account_id, &to.account_id)
+		} else {
+			(&to.account_id, &from.account_id)
+		};
+		if source == target || from.amount == 0 {
+			continue;
+		}
+		let weight = graph
+			.entry(source.clone())
+			.or_default()
+			.entry(target.clone())
+			.or_insert(0);
+		*weight = weight
+			.checked_add(from.amount.checked_abs().ok_or(CoreError::Overflow)?)
+			.ok_or(CoreError::Overflow)?;
+	}
+	cancel_transfer_cycles(&mut graph)?;
+	let name_of = |id: &str| {
+		account_names
+			.get(id)
+			.map(|name| (*name).to_owned())
+			.unwrap_or_default()
+	};
+	let mut pairs: Vec<TransferPair> = graph
+		.into_iter()
+		.flat_map(|(from_id, targets)| {
+			targets
+				.into_iter()
+				.map(move |(to_id, amount)| (from_id.clone(), to_id, amount))
+		})
+		.map(|(from_id, to_id, amount)| TransferPair {
+			from_name: name_of(&from_id),
+			to_name: name_of(&to_id),
+			from_id,
+			to_id,
+			amount,
+		})
+		.collect();
+	pairs.sort_by(|a, b| {
+		code_unit_order(&a.from_id, &b.from_id).then_with(|| code_unit_order(&a.to_id, &b.to_id))
+	});
+	Ok(pairs)
+}
+
+/// `cancelTransferCycles`: subtract each cycle's smallest weight from every
+/// edge on it until no cycle is left. Which cycle goes first changes the
+/// result when cycles overlap, so the search order is Actual's.
+fn cancel_transfer_cycles(graph: &mut TransferGraph) -> Result<(), CoreError> {
+	loop {
+		let Some(cycle) = find_directed_cycle(graph.keys().cloned().collect(), |key| {
+			graph
+				.get(key)
+				.map(|targets| targets.keys().cloned().collect())
+				.unwrap_or_default()
+		}) else {
+			return Ok(());
+		};
+		let weight_of = |graph: &TransferGraph, from: &str, to: &str| {
+			graph
+				.get(from)
+				.and_then(|targets| targets.get(to))
+				.copied()
+				.unwrap_or(0)
+		};
+		let smallest = cycle
+			.iter()
+			.map(|(from, to)| weight_of(graph, from, to))
+			.min()
+			.unwrap_or(0);
+		if smallest <= 0 {
+			return Ok(());
+		}
+		for (from, to) in &cycle {
+			let Some(targets) = graph.get_mut(from) else {
+				continue;
+			};
+			let remaining = targets
+				.get(to)
+				.copied()
+				.unwrap_or(0)
+				.checked_sub(smallest)
+				.ok_or(CoreError::Overflow)?;
+			if remaining > 0 {
+				targets.insert(to.clone(), remaining);
+			} else {
+				targets.remove(to);
+			}
+			if targets.is_empty() {
+				graph.remove(from);
+			}
 		}
 	}
-	pairs
-		.into_iter()
-		.filter(|(_, _, value)| *value != 0)
-		.map(|(first, second, value)| {
-			let (from_id, to_id) = if value > 0 {
-				(first, second)
-			} else {
-				(second, first)
+}
+
+/// `findDirectedCycle`: a depth-first search from each node in code-unit
+/// order, visiting children in code-unit order, that returns the edges of
+/// the first cycle it closes.
+fn find_directed_cycle(
+	nodes: Vec<String>,
+	children: impl Fn(&str) -> Vec<String>,
+) -> Option<Vec<(String, String)>> {
+	enum State {
+		Visiting,
+		Visited,
+	}
+	struct Frame {
+		node: String,
+		children: Vec<String>,
+		next_child: usize,
+	}
+	let mut state: HashMap<String, State> = HashMap::new();
+	for start in sorted_by_code_unit(nodes) {
+		if state.contains_key(&start) {
+			continue;
+		}
+		let mut path = vec![start.clone()];
+		let mut path_index = HashMap::from([(start.clone(), 0)]);
+		let mut stack = vec![Frame {
+			children: sorted_by_code_unit(children(&start)),
+			node: start.clone(),
+			next_child: 0,
+		}];
+		state.insert(start, State::Visiting);
+		while let Some(frame) = stack.last_mut() {
+			let Some(child) = frame.children.get(frame.next_child).cloned() else {
+				if let Some(done) = stack.pop() {
+					path_index.remove(&done.node);
+					state.insert(done.node, State::Visited);
+				}
+				path.pop();
+				continue;
 			};
-			Ok(TransferPair {
-				from_name: account_names
-					.get(from_id.as_str())
-					.map(|name| (*name).to_owned())
-					.unwrap_or_default(),
-				to_name: account_names
-					.get(to_id.as_str())
-					.map(|name| (*name).to_owned())
-					.unwrap_or_default(),
-				from_id,
-				to_id,
-				amount: value.checked_abs().ok_or(CoreError::Overflow)?,
-			})
-		})
-		.collect()
+			frame.next_child += 1;
+			let node = frame.node.clone();
+			match state.get(&child) {
+				Some(State::Visited) => {}
+				Some(State::Visiting) => {
+					let Some(&cycle_start) = path_index.get(&child) else {
+						continue;
+					};
+					let mut cycle: Vec<(String, String)> = path[cycle_start..]
+						.windows(2)
+						.map(|edge| (edge[0].clone(), edge[1].clone()))
+						.collect();
+					cycle.push((node, child));
+					return Some(cycle);
+				}
+				None => {
+					state.insert(child.clone(), State::Visiting);
+					path_index.insert(child.clone(), path.len());
+					path.push(child.clone());
+					stack.push(Frame {
+						children: sorted_by_code_unit(children(&child)),
+						node: child,
+						next_child: 0,
+					});
+				}
+			}
+		}
+	}
+	None
 }
 
 fn add_account(graph: &mut Graph, id: &str, name: &str) {
@@ -829,9 +1033,7 @@ fn add_account(graph: &mut Graph, id: &str, name: &str) {
 	}
 }
 
-/// `createTransactionsGraph`. A category with more money in than out is
-/// named by its category, where Actual names it by the payee of the
-/// account's latest row (ST-10.10).
+/// `createTransactionsGraph` (PAR-3 rule 3).
 fn transactions_graph(
 	entries: &[Entry],
 	transfers: &[TransferPair],
@@ -886,6 +1088,21 @@ fn transactions_graph(
 				graph.add_node(&negative_key, SankeyLayer::IncomeCategory, &entry.category);
 				add_account(&mut graph, &entry.account_id, &entry.account_name);
 				graph.add_value(&negative_key, &entry.account_id, entry.value)?;
+				if entry.payee_id.is_empty() {
+					let no_payee_key = format!("{}{NO_PAYEE}", entry.category_id);
+					graph.add(
+						&no_payee_key,
+						Node::new(
+							SankeyLayer::IncomePayee,
+							Some(SankeyLabel::NoPayee.actual_english()),
+							Some(SankeyLabel::NoPayee),
+						),
+					);
+					graph.add_value(&no_payee_key, &negative_key, entry.value)?;
+				} else {
+					graph.add_node(&entry.payee_id, SankeyLayer::IncomePayee, &entry.payee_name);
+					graph.add_value(&entry.payee_id, &negative_key, entry.value)?;
+				}
 			}
 		}
 	}
@@ -1671,35 +1888,55 @@ fn category_groups_after_accounts(graph: &mut Graph) -> Result<(), CoreError> {
 	Ok(())
 }
 
-/// JS `Number.prototype.toFixed(1)`: the nearest tenth, ties away from zero.
-fn to_fixed_1(x: f64) -> String {
-	let negative = x < 0.0;
-	let digits = format!("{:.80}", x.abs());
-	let (whole, fraction) = digits.split_once('.').unwrap_or((&digits, ""));
-	let mut fraction = fraction.bytes();
-	let tenth = fraction.next().map_or(0, |digit| u128::from(digit - b'0'));
-	let up = fraction.next().is_some_and(|digit| digit >= b'5');
-	let scaled = whole.parse::<u128>().unwrap_or(0) * 10 + tenth + u128::from(up);
+/// `value` as a percentage of `total`, to the nearest tenth with exact ties
+/// rounded up, in integers (PAR-3 rule 5). Written as Actual's `toFixed(1)`
+/// writes it, so a small negative share reads "-0.0". A negative exact tie
+/// rounds away from zero, but shares are never negative in practice.
+fn percent_label(value: i64, total: i64) -> String {
+	if total == 0 {
+		return "0.0%".to_owned();
+	}
+	let scaled = i128::from(value) * 1000;
+	let total = i128::from(total);
+	let (quotient, remainder) = (scaled.abs() / total.abs(), scaled.abs() % total.abs());
+	let tenths = quotient + i128::from(remainder * 2 >= total.abs());
+	let negative = (scaled < 0) != (total < 0) && scaled != 0;
 	format!(
-		"{}{}.{}",
+		"{}{}.{}%",
 		if negative { "-" } else { "" },
-		scaled / 10,
-		scaled % 10
+		tenths / 10,
+		tenths % 10
 	)
 }
 
-/// `addPercentageLabels`: each node's share of its column's total.
-#[allow(clippy::cast_precision_loss)]
+/// The total a node's percentage is a share of: its column's, except that
+/// every account node shares one, since hidden spacers can split accounts
+/// across columns.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum PercentagePool {
+	Accounts,
+	Column(usize),
+}
+
+fn percentage_pool(node: &Node, column: usize) -> PercentagePool {
+	if node.layer == SankeyLayer::Account {
+		PercentagePool::Accounts
+	} else {
+		PercentagePool::Column(column)
+	}
+}
+
+/// `addPercentageLabels`: each node's share of its pool's total.
 fn add_percentages(graph: &mut Graph) -> Result<(), CoreError> {
 	let computed = layers(graph);
 	let values = node_values(graph, &computed)?;
-	let mut sums: HashMap<usize, i64> = HashMap::new();
-	for (key, _) in graph.iter() {
+	let mut sums: HashMap<PercentagePool, i64> = HashMap::new();
+	for (key, node) in graph.iter() {
 		if is_hidden(key) {
 			continue;
 		}
-		if let Some(layer) = computed.get(key) {
-			let sum = sums.entry(*layer).or_insert(0);
+		if let Some(column) = computed.get(key) {
+			let sum = sums.entry(percentage_pool(node, *column)).or_insert(0);
 			*sum = sum
 				.checked_add(values.get(key).copied().unwrap_or(0))
 				.ok_or(CoreError::Overflow)?;
@@ -1709,15 +1946,12 @@ fn add_percentages(graph: &mut Graph) -> Result<(), CoreError> {
 		node.percentage = if is_hidden(key) {
 			None
 		} else {
-			computed.get(key).map(|layer| {
-				let total = sums.get(layer).copied().unwrap_or(1);
-				let value = values.get(key).copied().unwrap_or(0);
-				let percentage = if total == 0 {
-					0.0
-				} else {
-					(value as f64 / total as f64) * 100.0
-				};
-				format!("{}%", to_fixed_1(percentage))
+			computed.get(key).map(|column| {
+				let total = sums
+					.get(&percentage_pool(node, *column))
+					.copied()
+					.unwrap_or(1);
+				percent_label(values.get(key).copied().unwrap_or(0), total)
 			})
 		};
 	}
@@ -2007,16 +2241,416 @@ pub fn sankey_card(
 
 #[cfg(test)]
 mod tests {
-	use super::to_fixed_1;
+	use super::{
+		ALL_ACCOUNTS, Entry, Graph, SankeyLabel, SankeyLayer, TransferLeg, add_percentages,
+		aggregate_category_data, aggregate_transfer_pairs, layers, node_values, percent_label,
+		transactions_graph,
+	};
+
+	fn entry(category: &str, account: &str, payee: &str, signed: i64) -> Entry {
+		Entry {
+			group: format!("{category} group"),
+			group_id: format!("{}-group", category.to_lowercase()),
+			category: category.to_owned(),
+			category_id: category.to_lowercase(),
+			value: signed.abs(),
+			is_income: false,
+			is_negative: signed < 0,
+			account_name: account.to_uppercase(),
+			account_id: account.to_owned(),
+			payee_name: payee.to_uppercase(),
+			payee_id: payee.to_owned(),
+		}
+	}
+
+	fn income(entry: Entry) -> Entry {
+		Entry {
+			is_income: true,
+			..entry
+		}
+	}
+
+	/// A surviving entry as (payee, signed value, account).
+	type Netted = (String, i64, String);
+
+	fn netted(entries: Vec<Entry>, group_accounts: bool) -> Vec<Netted> {
+		aggregate_category_data(entries, group_accounts)
+			.unwrap()
+			.into_iter()
+			.map(|entry| {
+				let signed = if entry.is_negative {
+					-entry.value
+				} else {
+					entry.value
+				};
+				(entry.payee_id, signed, entry.account_id)
+			})
+			.collect()
+	}
+
+	fn all(payee: &str, signed: i64) -> Netted {
+		(payee.to_owned(), signed, ALL_ACCOUNTS.to_owned())
+	}
+
+	/// `sankey-spreadsheet.test.ts`'s `aggregateCategoryData` cases.
+	#[test]
+	fn group_accounts_nets_each_category_and_payee_like_actual() {
+		let base =
+			|account: &str, payee: &str, signed: i64| entry("Category", account, payee, signed);
+		let cases: Vec<(&str, Vec<Entry>, Vec<Netted>)> = vec![
+			(
+				"payment",
+				vec![base("account", "payee", -100)],
+				vec![all("payee", -100)],
+			),
+			(
+				"deposit",
+				vec![base("account", "payee", 100)],
+				vec![all("payee", 100)],
+			),
+			(
+				"net payment",
+				vec![base("one", "payee", -100), base("two", "payee", 25)],
+				vec![all("payee", -75)],
+			),
+			(
+				"net deposit",
+				vec![base("one", "payee", -25), base("two", "payee", 100)],
+				vec![all("payee", 75)],
+			),
+			(
+				"zero net",
+				vec![base("one", "payee", -100), base("two", "payee", 100)],
+				vec![],
+			),
+			(
+				"separate payees",
+				vec![base("account", "one", 100), base("account", "two", 100)],
+				vec![all("one", 100), all("two", 100)],
+			),
+			(
+				"income deposit",
+				vec![income(base("account", "payee", 100))],
+				vec![all("payee", 100)],
+			),
+			(
+				"income payment",
+				vec![income(base("account", "payee", -100))],
+				vec![all("payee", -100)],
+			),
+			(
+				"income mixed flows with separate payees",
+				vec![
+					income(base("one", "one", 100)),
+					income(base("two", "one", -25)),
+					income(base("two", "two", 50)),
+				],
+				vec![all("one", 75), all("two", 50)],
+			),
+		];
+		for (name, entries, expected) in cases {
+			assert_eq!(netted(entries, true), expected, "{name}");
+		}
+		assert_eq!(
+			netted(vec![base("account", "payee", -100)], false),
+			vec![("payee".to_owned(), -100, "account".to_owned())],
+			"without Group accounts each account keeps its own entry"
+		);
+	}
+
+	/// PAR-3 P3-1 to P3-4 and P3-7, in cents.
+	#[test]
+	fn par_3_netting_happens_inside_one_payee_and_never_across_payees() {
+		let clothing = [
+			entry("Clothing", "a-chk", "store-a", -20_000),
+			entry("Clothing", "a-chk", "store-a", 12_000),
+			entry("Clothing", "b-visa", "store-a", -5_000),
+		];
+		assert_eq!(
+			netted(clothing.to_vec(), true),
+			vec![all("store-a", -13_000)],
+			"P3-1"
+		);
+		let per_account = [
+			entry("Clothing", "a-chk", "store-a", -8_000),
+			entry("Clothing", "b-visa", "store-a", -5_000),
+		];
+		assert_eq!(
+			netted(per_account.to_vec(), false),
+			vec![
+				("store-a".to_owned(), -8_000, "a-chk".to_owned()),
+				("store-a".to_owned(), -5_000, "b-visa".to_owned()),
+			],
+			"P3-2: no cross-account netting"
+		);
+		let groceries = [
+			entry("Groceries", "a-chk", "market", -10_000),
+			entry("Groceries", "b-visa", "market", 4_000),
+		];
+		assert_eq!(
+			netted(groceries.to_vec(), true),
+			vec![all("market", -6_000)],
+			"P3-3"
+		);
+		let two_stores = [
+			entry("Clothing", "a-chk", "store-a", -13_000),
+			entry("Clothing", "a-chk", "store-b", 4_000),
+		];
+		assert_eq!(
+			netted(two_stores.to_vec(), true),
+			vec![all("store-a", -13_000), all("store-b", 4_000)],
+			"P3-4"
+		);
+		let zero = [
+			entry("Groceries", "a-chk", "market", 4_000),
+			entry("Groceries", "b-visa", "market", -4_000),
+		];
+		assert_eq!(netted(zero.to_vec(), true), vec![], "P3-7");
+	}
+
+	fn links(graph: &Graph) -> Vec<(String, String, i64)> {
+		graph
+			.iter()
+			.flat_map(|(from, node)| {
+				node.to
+					.iter()
+					.map(move |(to, value)| (from.to_owned(), to.clone(), *value))
+			})
+			.collect()
+	}
+
+	fn link(from: &str, to: &str, value: i64) -> (String, String, i64) {
+		(from.to_owned(), to.to_owned(), value)
+	}
+
+	/// PAR-3 rule 3, P3-4 to P3-6, and `createTransactionsGraph`'s tests.
+	#[test]
+	fn money_in_to_a_category_comes_from_its_payee_or_a_no_payee_node() {
+		let entries = aggregate_category_data(
+			vec![
+				entry("Clothing", "a-chk", "store-a", -13_000),
+				entry("Clothing", "a-chk", "store-b", 4_000),
+				entry("Gifts", "a-chk", "", 3_000),
+				entry("Refund", "a-chk", "", 2_000),
+				income(entry("Wages", "a-chk", "", 300_000)),
+			],
+			true,
+		)
+		.unwrap();
+		let graph = transactions_graph(&entries, &[], true).unwrap();
+		assert_eq!(
+			links(&graph),
+			vec![
+				link(ALL_ACCOUNTS, "clothing-group", 13_000),
+				link("clothing-group", "clothing", 13_000),
+				link("clothing__NEGATIVE", ALL_ACCOUNTS, 4_000),
+				link("store-b", "clothing__NEGATIVE", 4_000),
+				link("gifts__NEGATIVE", ALL_ACCOUNTS, 3_000),
+				link("gifts__NO_PAYEE", "gifts__NEGATIVE", 3_000),
+				link("refund__NEGATIVE", ALL_ACCOUNTS, 2_000),
+				link("refund__NO_PAYEE", "refund__NEGATIVE", 2_000),
+				link("wages", ALL_ACCOUNTS, 300_000),
+			],
+			"two (No payee) nodes, one per category, and none for income"
+		);
+		let source = graph.get("clothing__NEGATIVE").unwrap();
+		assert_eq!(source.layer, SankeyLayer::IncomeCategory);
+		assert_eq!(
+			source.name.as_deref(),
+			Some("Clothing"),
+			"named by its category"
+		);
+		let no_payee = graph.get("gifts__NO_PAYEE").unwrap();
+		assert_eq!(no_payee.layer, SankeyLayer::IncomePayee);
+		assert_eq!(no_payee.label, Some(SankeyLabel::NoPayee));
+		assert_eq!(SankeyLabel::NoPayee.actual_english(), "(No payee)");
+
+		let refunds = [
+			entry("Refund", "a-checking", "p-store", 50),
+			entry("Refund", "a-checking", "", 50),
+		];
+		let graph = transactions_graph(&refunds, &[], false).unwrap();
+		let values = node_values(&graph, &layers(&graph)).unwrap();
+		assert_eq!(values["refund__NEGATIVE"], 100, "both refunds count");
+	}
+
+	fn leg(id: &str, transfer_id: &str, account: &str, amount: i64) -> TransferLeg {
+		TransferLeg {
+			id: id.to_owned(),
+			account_id: account.to_owned(),
+			account_name: account.to_uppercase(),
+			amount,
+			transfer_id: transfer_id.to_owned(),
+		}
+	}
+
+	/// Both legs of a transfer of `amount` from `from` to `to`.
+	fn transfer(name: &str, from: &str, to: &str, amount: i64) -> [TransferLeg; 2] {
+		let (out, back) = (format!("{name}-out"), format!("{name}-in"));
+		[
+			leg(&out, &back, from, -amount),
+			leg(&back, &out, to, amount),
+		]
+	}
+
+	fn pairs(legs: &[TransferLeg]) -> Vec<String> {
+		aggregate_transfer_pairs(legs)
+			.unwrap()
+			.into_iter()
+			.map(|pair| {
+				assert_eq!(pair.from_name, pair.from_id.to_uppercase());
+				assert_eq!(pair.to_name, pair.to_id.to_uppercase());
+				format!("{}>{}:{}", pair.from_id, pair.to_id, pair.amount)
+			})
+			.collect()
+	}
+
+	/// PAR-3 P3-8 to P3-11, `aggregateTransferPairs`'s tests, and a few more
+	/// vectors, each checked against Actual 26.12's own function.
+	#[test]
+	fn transfer_cycles_cancel_in_actuals_search_order() {
+		let cases: Vec<(&str, Vec<TransferLeg>, Vec<&str>)> = vec![
+			(
+				"P3-8 an unequal cycle",
+				[
+					transfer("1", "a-chk", "b-visa", 10_000),
+					transfer("2", "b-visa", "c-sav", 10_000),
+					transfer("3", "c-sav", "a-chk", 4_000),
+				]
+				.into_iter()
+				.flatten()
+				.collect(),
+				vec!["a-chk>b-visa:6000", "b-visa>c-sav:6000"],
+			),
+			(
+				"P3-9 reciprocal transfers",
+				[
+					transfer("1", "a-chk", "b-visa", 5_000),
+					transfer("2", "b-visa", "a-chk", 5_000),
+				]
+				.into_iter()
+				.flatten()
+				.collect(),
+				vec![],
+			),
+			(
+				"P3-10 overlapping cycles",
+				[
+					transfer("1", "a", "b", 10_000),
+					transfer("2", "b", "c", 10_000),
+					transfer("3", "c", "a", 10_000),
+					transfer("4", "b", "d", 5_000),
+					transfer("5", "d", "a", 5_000),
+				]
+				.into_iter()
+				.flatten()
+				.collect(),
+				vec!["b>d:5000", "d>a:5000"],
+			),
+			(
+				"P3-11 mirrored amounts differ",
+				vec![
+					leg("x", "y", "a-chk", -10_000),
+					leg("y", "x", "b-visa", 9_000),
+				],
+				vec!["a-chk>b-visa:10000"],
+			),
+			(
+				"read from the first account's leg whichever way it runs",
+				vec![
+					leg("x", "y", "a-chk", 9_000),
+					leg("y", "x", "b-visa", -10_000),
+				],
+				vec!["b-visa>a-chk:9000"],
+			),
+			(
+				"an equal three-account cycle",
+				[
+					transfer("1", "account-a", "account-b", 100),
+					transfer("2", "account-b", "account-c", 100),
+					transfer("3", "account-c", "account-a", 100),
+				]
+				.into_iter()
+				.flatten()
+				.collect(),
+				vec![],
+			),
+			(
+				"two cycles through b",
+				[
+					transfer("1", "a", "b", 30),
+					transfer("2", "b", "a", 10),
+					transfer("3", "b", "c", 20),
+					transfer("4", "c", "b", 25),
+					transfer("5", "c", "a", 5),
+				]
+				.into_iter()
+				.flatten()
+				.collect(),
+				vec!["a>b:15", "c>b:10"],
+			),
+			(
+				"zero amounts and one-account transfers",
+				vec![
+					leg("z1", "z2", "a", 0),
+					leg("z2", "z1", "b", 0),
+					leg("s1", "s2", "a", -50),
+					leg("s2", "s1", "a", 50),
+				],
+				vec![],
+			),
+			(
+				"a leg whose partner was filtered out",
+				vec![leg("lone", "gone", "a", -50)],
+				vec![],
+			),
+		];
+		for (name, legs, expected) in cases {
+			assert_eq!(pairs(&legs), expected, "{name}");
+		}
+	}
+
+	/// `addPercentageLabels`' test: hidden spacers split the accounts across
+	/// columns, and their shares still add up to 100%.
+	#[test]
+	fn account_percentages_are_pooled_across_columns() {
+		let mut graph = Graph::default();
+		graph.add_node("account-a", SankeyLayer::Account, "Account A");
+		graph.add_node("account-b", SankeyLayer::Account, "Account B");
+		graph.add_node("account-b__HIDDEN", SankeyLayer::IncomeCategory, "");
+		graph.add_node("target", SankeyLayer::Category, "Target");
+		graph.add_value("account-a", "target", 75).unwrap();
+		graph
+			.add_value("account-b__HIDDEN", "account-b", -1)
+			.unwrap();
+		graph.add_value("account-b", "target", 25).unwrap();
+		add_percentages(&mut graph).unwrap();
+		let percentage = |key: &str| graph.get(key).unwrap().percentage.clone().unwrap();
+		assert_eq!(percentage("account-a"), "75.0%");
+		assert_eq!(
+			percentage("account-b"),
+			"25.0%",
+			"nothing visible comes in, so its outgoing flow sizes it"
+		);
+	}
 
 	#[test]
-	fn to_fixed_rounds_ties_away_from_zero_like_js() {
-		assert_eq!(to_fixed_1(12.25), "12.3");
-		assert_eq!(to_fixed_1(0.05), "0.1");
-		assert_eq!(to_fixed_1(1.45), "1.4");
-		assert_eq!(to_fixed_1(-0.04), "-0.0");
-		assert_eq!(to_fixed_1(-0.0), "0.0");
-		assert_eq!(to_fixed_1(99.95), "100.0");
-		assert_eq!(to_fixed_1(100.0), "100.0");
+	fn percent_labels_round_exact_ties_up_in_integers() {
+		assert_eq!(percent_label(1, 8), "12.5%");
+		assert_eq!(
+			percent_label(29, 2000),
+			"1.5%",
+			"an exact tie goes up, where toFixed(1) on 1.45 gives 1.4"
+		);
+		assert_eq!(percent_label(1, 2000), "0.1%");
+		assert_eq!(percent_label(1, 3000), "0.0%");
+		assert_eq!(percent_label(-1, 2500), "-0.0%");
+		assert_eq!(percent_label(0, 100), "0.0%");
+		assert_eq!(percent_label(19_999, 20_000), "100.0%");
+		assert_eq!(percent_label(5, 0), "0.0%");
+		assert_eq!(
+			percent_label(i64::MAX, 1),
+			format!("{}.0%", i128::from(i64::MAX) * 100)
+		);
 	}
 }

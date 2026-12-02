@@ -414,6 +414,7 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 ### D82. Actual pin moved to v26.12.0 (Ryan, 2026-12-01)
 - **Options:** stay on v26.11.0, so every budget Actual 26.12 saves opens read-only / move the pin to v26.12.0
 - **Decision:** Ryan approved moving the pin to v26.12.0 on 2026-12-01, including the oracle's `@actual-app/api@26.12.0` install. This supersedes the Actual version in D20; D20's name, macOS 27 and repo choices stand. The reference checkout, the oracle, the migration manifest (61 ids, cutoff unchanged at `1780606215001`), the new-budget template and the synthetic fixtures all move together (docs/actual-bump.md). Actual 26.12's one migration, `1792441821604_dashboard_page_sort_order`, adds `dashboard_pages.sort_order`; Veritas reads it, lists pages by `(sort_order, id)` and writes it on create. A budget last saved by Actual 26.11 or older now asks to be opened in Actual 26.12.0 first, since Veritas never runs Actual's migrations (PLAN §6.2–6.3); a Veritas export still opens in Actual 26.11, which ignores the new column. The custom report interval `Quarterly` is read, computed and editable.
+- **Date:** 2026-12-01
 
 ### D83. One scale for every currency
 - **Options:** keep the register scale and the budget scale (D63, D74, D77) / one scale, as Actual 26.12 stores it / one scale plus an opt-in one-time "multiply old amounts by 100" fix-up
