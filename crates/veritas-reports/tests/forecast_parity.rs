@@ -402,4 +402,3 @@ fn a_row_posted_in_an_account_the_card_leaves_out_is_posted() {
 	post_split(&mut book, "SAV", "2027-02-13");
 	assert_eq!(february_ending(&book, json!({})), 500_000);
 }
-

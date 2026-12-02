@@ -53,11 +53,12 @@ pub use custom_reports::{
 pub use dashboards::{
 	AgeGranularity, AgePoint, AgeTrend, BudgetAnalysisPoint, CalendarCardMonth, CalendarDayCell,
 	CrossoverCardPoint, DashboardPage, DashboardWidget, ForecastCardContributor,
-	ForecastCardContributorRest, ForecastCardContributorSide, ForecastCardContributors, ForecastCardGranularity, ForecastCardLine, ForecastCardPoint,
-	ForecastCardSource, FormulaError, FormulaErrorKind, FormulaFontSize, FormulaValue,
-	MonteCarloCardPoint, NetWorthCardInterval, NetWorthCardPoint, NetWorthCardSeries,
-	SankeyCardColor, SankeyCardLink, SankeyCardMode, SankeyCardNode, SankeyFolded, SankeyLabel,
-	SpendingCardDay, SpendingCardMode, WidgetConfig, WidgetRange, WidgetTimeFrame, WidgetView,
+	ForecastCardContributorRest, ForecastCardContributorSide, ForecastCardContributors,
+	ForecastCardGranularity, ForecastCardLine, ForecastCardPoint, ForecastCardSource, FormulaError,
+	FormulaErrorKind, FormulaFontSize, FormulaValue, MonteCarloCardPoint, NetWorthCardInterval,
+	NetWorthCardPoint, NetWorthCardSeries, SankeyCardColor, SankeyCardLink, SankeyCardMode,
+	SankeyCardNode, SankeyFolded, SankeyLabel, SpendingCardDay, SpendingCardMode, WidgetConfig,
+	WidgetRange, WidgetTimeFrame, WidgetView,
 };
 pub use forecast::{
 	BudgetSuggestion, FlowCertainty, Forecast, ForecastAccount, ForecastBandMethod,

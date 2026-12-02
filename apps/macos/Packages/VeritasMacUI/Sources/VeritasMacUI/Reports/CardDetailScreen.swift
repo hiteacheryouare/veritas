@@ -30,6 +30,9 @@ struct CardDetail: View {
 						WidgetHeader(card: card, format: model.format)
 						WidgetBody(card: card, format: model.format, expanded: true)
 							.frame(height: 440)
+						if case .balanceForecast(_, _, _, _, _, _, _, _, _, _, _, _, let contributors?) = card.content {
+							ForecastContributorsPanel(contributors: contributors, format: model.format)
+						}
 					}
 					.padding(Spacing.s5)
 					.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))

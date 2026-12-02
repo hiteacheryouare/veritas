@@ -168,7 +168,8 @@ fn calendar_months(later: NaiveDate, earlier: NaiveDate) -> i64 {
 }
 
 fn is_last_day_of_month(date: NaiveDate) -> bool {
-	date.succ_opt().is_none_or(|next| next.month() != date.month())
+	date.succ_opt()
+		.is_none_or(|next| next.month() != date.month())
 }
 
 fn sign_of(ordering: Ordering) -> i64 {
@@ -208,9 +209,7 @@ fn difference_in_months(later: NaiveDate, earlier: NaiveDate) -> Result<i64, Cor
 /// bounds are days, calendar months touched otherwise.
 pub fn forecast_range_months(start: &str, end: &str) -> Result<i64, CoreError> {
 	let months = if !is_month(start) && !is_month(end) {
-		let after_end = day_of(end, false)?
-			.succ_opt()
-			.ok_or(CoreError::Overflow)?;
+		let after_end = day_of(end, false)?.succ_opt().ok_or(CoreError::Overflow)?;
 		difference_in_months(after_end, day_of(start, false)?)?
 	} else {
 		calendar_months(
@@ -240,9 +239,8 @@ fn resolve_range(
 	today: NaiveDate,
 ) -> Result<(TimeRange, bool, NaiveDate, NaiveDate), CoreError> {
 	if let Some(months) = months_from_today(meta, source) {
-		let months = u32::try_from(months as i64).map_err(|_| {
-			CoreError::Invalid("the forecast card's months from today".to_owned())
-		})?;
+		let months = u32::try_from(months as i64)
+			.map_err(|_| CoreError::Invalid("the forecast card's months from today".to_owned()))?;
 		let (start, end) = forecast_range_from_today(months, today)?;
 		let range = TimeRange {
 			start: day(start),

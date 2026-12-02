@@ -72,11 +72,34 @@ struct CardWordsTests {
 	@Test func theForecastCaptionNamesTheRangesEnd() {
 		let view = WidgetView.balanceForecast(
 			range: WidgetRange(start: "2026-11-01", end: "2026-11-15", mode: "static"), source: .schedules, granularity: .daily,
-			zeroBased: false, hasForecast: true, points: [], low: nil, scheduled: 0, filtered: false, today: nil
+			zeroBased: false, hasForecast: true, points: [], low: nil, scheduled: 0, filtered: false, today: nil,
+			fromToday: false, lines: [], contributors: nil
 		)
 		let card = DashboardCard(id: "b", kind: .balanceForecast, rawKind: "balance-forecast-card", x: 0, y: 0, width: 4, height: 2, config: .empty, content: view)
 		#expect(card.title == "Balance with scheduled transactions")
 		#expect(CardWords.caption(card)?.contains("through November 15, 2026.") == true)
+	}
+
+	@Test func aForecastFromTodayIsHeadedWithItsDaysAndLinesTakeActualsNote() {
+		let line = ForecastCardLine(id: "a", name: "Checking", points: [], lowest: nil)
+		let view = WidgetView.balanceForecast(
+			range: WidgetRange(start: "2026-11-09", end: "2027-02-08", mode: "static"), source: .schedules, granularity: .daily,
+			zeroBased: false, hasForecast: true, points: [], low: nil, scheduled: 0, filtered: false, today: 0,
+			fromToday: true, lines: [line], contributors: nil
+		)
+		let card = DashboardCard(id: "b", kind: .balanceForecast, rawKind: "balance-forecast-card", x: 0, y: 0, width: 4, height: 2, config: .empty, content: view)
+		#expect(card.subtitle == "From today: November 9, 2026 – February 8, 2027")
+		#expect(CardWords.caption(card) == CardWords.forecastLinesNote)
+	}
+
+	@Test func contributorWordsFollowActuals() {
+		#expect(CardWords.scheduleName("") == "Unnamed schedule")
+		#expect(CardWords.scheduleName("Rent") == "Rent")
+		#expect(CardWords.otherSchedules(1) == "Other 1 schedule")
+		#expect(CardWords.otherSchedules(3) == "Other 3 schedules")
+		#expect(CardWords.internalTransfers(1) == "1 internal transfer occurrence has no net effect.")
+		#expect(CardWords.internalTransfers(2) == "2 internal transfer occurrences have no net effect.")
+		#expect(CardWords.contributorsHeading == "What drives this forecast?")
 	}
 
 	@Test func theFormulaCardShowsWhatTheFormulaReturns() {

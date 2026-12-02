@@ -18,9 +18,11 @@ public enum CardWords {
 			return "Budgeted amounts by category and month, with what was left or overspent."
 		case .sankey:
 			return "Money moving through your categories. Only rows with a category are shown. Savings and debt categories appear like any other category. Transfers between budget accounts appear only when Show transfers is on. Not the Sankey report."
-		case .balanceForecast(_, .trackingBudget, _, _, _, _, _, _, _, _):
+		case .balanceForecast(_, .trackingBudget, _, _, _, _, _, _, _, _, _, _, _):
 			return "Your balance plus budgeted income and expenses. Amounts that aren't budgeted are not included."
-		case .balanceForecast(let range, .schedules, _, _, _, _, _, _, _, _):
+		case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, _, let lines, _) where !lines.isEmpty:
+			return forecastLinesNote
+		case .balanceForecast(let range, .schedules, _, _, _, _, _, _, _, _, _, _, _):
 			return "Your balance from the start of the range, with every transaction entered in the range and scheduled transactions from today on, through \(day(range.end)). Spending and income that aren't entered or scheduled are not included, so the real balance will differ. Not Veritas's forecast."
 		case .monteCarlo(_, _, let endAge, let simulations, _):
 			let runs = Int(simulations).formatted(.number.grouping(.automatic))
@@ -143,6 +145,55 @@ public enum CardWords {
 		}
 		let count = scheduled == 1 ? "1 scheduled transaction included" : "\(Int(scheduled).formatted(.number.grouping(.automatic))) scheduled transactions included"
 		return filtered ? "\(count) (filtered running total)" : count
+	}
+
+	/// "From today" as Actual's card heads a range that starts today.
+	public static func fromToday(_ range: WidgetRange) -> String {
+		"From today: \(day(range.start)) – \(day(range.end))"
+	}
+
+	// MARK: Balance forecast lines (Actual's words)
+
+	public static let forecastLinesNote = "Transaction filters show a running total of matches, not necessarily an account balance. Transfers between selected accounts offset each other when both sides match."
+	public static let lineHeading = "Line"
+	public static let lineEndingHeading = "Ending Balance"
+	public static let lineLowestHeading = "Lowest visible point"
+	public static let noLineData = "No data"
+
+	// MARK: What drives this forecast (Actual's words)
+
+	public static let contributorsHeading = "What drives this forecast?"
+	/// Actual's note without "Select a schedule to edit it.", since the rows
+	/// here don't open the bill.
+	public static let contributorsNote = "Upcoming schedules follow this report's range and filters. Recorded occurrences are excluded from scheduled changes; transfers between included accounts cancel out."
+	public static let openingBalance = "Opening balance"
+	public static let recordedNet = "Recorded transactions (net)"
+	public static let scheduledNet = "Scheduled changes (net)"
+	public static let scheduledInflows = "Scheduled inflows"
+	public static let scheduledOutflows = "Scheduled outflows"
+	public static let scheduleHeading = "Schedule"
+	public static let occurrencesHeading = "Occurrences"
+	public static let netAmountHeading = "Net amount"
+	public static let contributorsTotal = "Total"
+	public static let showAllContributors = "Show all"
+	public static let showTopFive = "Show top five"
+	public static let noAccountAssigned = "No account assigned"
+	public static let transferTag = "Transfer"
+	public static let noContributions = "No scheduled contributions in this direction."
+
+	/// A bill's name, or Actual's words for a bill with none.
+	public static func scheduleName(_ name: String) -> String {
+		name.isEmpty ? "Unnamed schedule" : name
+	}
+
+	public static func otherSchedules(_ count: UInt32) -> String {
+		count == 1 ? "Other 1 schedule" : "Other \(Int(count).formatted(.number.grouping(.automatic))) schedules"
+	}
+
+	public static func internalTransfers(_ count: UInt32) -> String {
+		count == 1
+			? "1 internal transfer occurrence has no net effect."
+			: "\(Int(count).formatted(.number.grouping(.automatic))) internal transfer occurrences have no net effect."
 	}
 
 	// MARK: Formula

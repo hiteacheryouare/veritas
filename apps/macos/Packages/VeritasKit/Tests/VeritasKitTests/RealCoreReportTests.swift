@@ -332,8 +332,12 @@ struct RealCoreReportTests {
 			}
 			let forecast = try #require(cards.last { $0.kind == .balanceForecast })
 			#expect(forecast.title == "Balance with scheduled transactions")
-			if case .balanceForecast(_, let source, _, _, let hasForecast, let points, _, let scheduled, let filtered, _) = forecast.content {
+			if case .balanceForecast(_, let source, _, _, let hasForecast, let points, _, let scheduled, let filtered, _, _, let lines, let contributors) = forecast.content {
 				if hasForecast { #expect(!points.isEmpty) }
+				#expect(lines.isEmpty)
+				if let contributors {
+					#expect(contributors.opening + contributors.recorded + contributors.scheduled == contributors.ending)
+				}
 				#expect(!CardWords.forecastFooter(source: source, scheduled: scheduled, filtered: filtered).isEmpty)
 			} else {
 				Issue.record("a balance forecast, got \(forecast.content)")

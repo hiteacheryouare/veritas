@@ -252,7 +252,11 @@ fn check_card(label: &str, ours: &Ours, theirs: &Value) {
 		ForecastSource::TrackingBudget => "tracking-budget",
 	};
 	assert_eq!(theirs["source"], json!(source), "{label} source");
-	assert_eq!(theirs["fromToday"], json!(card.from_today), "{label} from today");
+	assert_eq!(
+		theirs["fromToday"],
+		json!(card.from_today),
+		"{label} from today"
+	);
 	let their_forecasts = theirs["forecasts"].as_array().unwrap();
 	assert_eq!(their_forecasts.len(), forecasts.len(), "{label} line count");
 	for (theirs, (id, forecast)) in their_forecasts.iter().zip(forecasts) {
@@ -444,7 +448,14 @@ fn card_metas(budget: &BudgetData) -> Vec<Value> {
 /// whole number of months above 0 on the schedules source.
 fn from_today_metas(checking: &str) -> Vec<Value> {
 	let mut metas = Vec::new();
-	for months in [json!(1), json!(3), json!(12), json!(0), json!(1.5), json!(-2)] {
+	for months in [
+		json!(1),
+		json!(3),
+		json!(12),
+		json!(0),
+		json!(1.5),
+		json!(-2),
+	] {
 		for granularity in ["Monthly", "Daily"] {
 			metas.push(json!({
 				"granularity": granularity,
@@ -476,9 +487,21 @@ fn series_metas(checking: &str, visa: &str, savings: &str, landlord: &str) -> Ve
 	]);
 	let five = json!([
 		line("one", "  ", json!({"accounts": [checking, savings]})),
-		line("two", "Cards", json!({"conditions": [{"field": "account", "op": "contains", "value": "card", "type": "id"}]})),
-		line("three", "", json!({"accounts": [visa], "conditions": [{"field": "amount", "op": "lt", "value": 0, "type": "number"}], "conditionsOp": "or"})),
-		line("four", "Rent", json!({"conditions": [{"field": "payee", "op": "is", "value": landlord, "type": "id"}]})),
+		line(
+			"two",
+			"Cards",
+			json!({"conditions": [{"field": "account", "op": "contains", "value": "card", "type": "id"}]})
+		),
+		line(
+			"three",
+			"",
+			json!({"accounts": [visa], "conditions": [{"field": "amount", "op": "lt", "value": 0, "type": "number"}], "conditionsOp": "or"})
+		),
+		line(
+			"four",
+			"Rent",
+			json!({"conditions": [{"field": "payee", "op": "is", "value": landlord, "type": "id"}]})
+		),
 		line("five", "Nothing", json!({"accounts": []})),
 	]);
 	let frame = json!({"start": "2026-11", "end": "2027-04", "mode": "static"});
@@ -746,17 +769,91 @@ fn d73_balance_forecast_card_finds_posted_bills_on_every_linked_row() {
 		parent: TransactionId::new("g10-parent"),
 	};
 	let rows = [
-		Entered { id: "g10-parent", account: &checking, date: "2026-11-10", amount: -60_000, schedule: Some("posted-split"), category: None, split: parent, cleared: false },
-		Entered { id: "g10-child-a", account: &checking, date: "2026-11-10", amount: -40_000, schedule: None, category: Some(&groceries), split: child(), cleared: false },
-		Entered { id: "g10-child-b", account: &checking, date: "2026-11-10", amount: -20_000, schedule: None, category: Some(&groceries), split: child(), cleared: false },
-		Entered { id: "g10-early", account: &checking, date: "2026-11-10", amount: -7_000, schedule: Some("posted-early"), category: None, split: SplitRole::None, cleared: false },
-		Entered { id: "g10-exact", account: &checking, date: "2026-11-11", amount: -2_500, schedule: Some("posted-exact"), category: None, split: SplitRole::None, cleared: false },
-		Entered { id: "g10-elsewhere", account: &savings, date: "2026-11-11", amount: -3_000, schedule: Some("posted-elsewhere"), category: None, split: SplitRole::None, cleared: false },
-		Entered { id: "g10-cleared", account: &checking, date: "2026-11-10", amount: -4_000, schedule: Some("posted-cleared"), category: None, split: SplitRole::None, cleared: true },
-		Entered { id: "g10-deleted", account: &checking, date: "2026-11-10", amount: -5_000, schedule: Some("posted-deleted"), category: None, split: SplitRole::None, cleared: false },
+		Entered {
+			id: "g10-parent",
+			account: &checking,
+			date: "2026-11-10",
+			amount: -60_000,
+			schedule: Some("posted-split"),
+			category: None,
+			split: parent,
+			cleared: false,
+		},
+		Entered {
+			id: "g10-child-a",
+			account: &checking,
+			date: "2026-11-10",
+			amount: -40_000,
+			schedule: None,
+			category: Some(&groceries),
+			split: child(),
+			cleared: false,
+		},
+		Entered {
+			id: "g10-child-b",
+			account: &checking,
+			date: "2026-11-10",
+			amount: -20_000,
+			schedule: None,
+			category: Some(&groceries),
+			split: child(),
+			cleared: false,
+		},
+		Entered {
+			id: "g10-early",
+			account: &checking,
+			date: "2026-11-10",
+			amount: -7_000,
+			schedule: Some("posted-early"),
+			category: None,
+			split: SplitRole::None,
+			cleared: false,
+		},
+		Entered {
+			id: "g10-exact",
+			account: &checking,
+			date: "2026-11-11",
+			amount: -2_500,
+			schedule: Some("posted-exact"),
+			category: None,
+			split: SplitRole::None,
+			cleared: false,
+		},
+		Entered {
+			id: "g10-elsewhere",
+			account: &savings,
+			date: "2026-11-11",
+			amount: -3_000,
+			schedule: Some("posted-elsewhere"),
+			category: None,
+			split: SplitRole::None,
+			cleared: false,
+		},
+		Entered {
+			id: "g10-cleared",
+			account: &checking,
+			date: "2026-11-10",
+			amount: -4_000,
+			schedule: Some("posted-cleared"),
+			category: None,
+			split: SplitRole::None,
+			cleared: true,
+		},
+		Entered {
+			id: "g10-deleted",
+			account: &checking,
+			date: "2026-11-10",
+			amount: -5_000,
+			schedule: Some("posted-deleted"),
+			category: None,
+			split: SplitRole::None,
+			cleared: false,
+		},
 	];
 	let added: Vec<Value> = rows.iter().map(|row| enter(&mut budget, row)).collect();
-	setup.push(json!({"id": "g10-add", "type": "transactions-batch-update", "meta": {"added": added}}));
+	setup.push(
+		json!({"id": "g10-add", "type": "transactions-batch-update", "meta": {"added": added}}),
+	);
 	setup.push(json!({"id": "g10-delete", "type": "transactions-batch-update", "meta": {"deleted": [{"id": "g10-deleted"}]}}));
 	budget
 		.transactions
@@ -776,13 +873,8 @@ fn d73_balance_forecast_card_finds_posted_bills_on_every_linked_row() {
 	compare("all-features", setup, &budget, &metas);
 
 	let sheet = EnvelopeSheet::compute(&budget, CivilDate::from(today())).unwrap();
-	let forecasts = veritas_reports::card_forecast(
-		&budget,
-		&sheet,
-		meta(&metas[1]).as_ref(),
-		today(),
-	)
-	.unwrap();
+	let forecasts =
+		veritas_reports::card_forecast(&budget, &sheet, meta(&metas[1]).as_ref(), today()).unwrap();
 	let november: Vec<(String, String)> = forecasts[0]
 		.1
 		.points
