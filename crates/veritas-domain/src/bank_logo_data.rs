@@ -212,6 +212,12 @@ pub(crate) const CATALOG: &[BankLogo] = &[
 		aliases: &["EJ", "Edward D. Jones"],
 	},
 	BankLogo {
+		id: "etrade",
+		name: "E*TRADE",
+		kind: BankLogoKind::Brokerage,
+		aliases: &["etrade", "E-Trade", "E*TRADE from Morgan Stanley"],
+	},
+	BankLogo {
 		id: "fidelity",
 		name: "Fidelity Investments",
 		kind: BankLogoKind::Brokerage,
