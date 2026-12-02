@@ -639,19 +639,35 @@ fn live_account(budget: &BudgetData, row: &Transaction) -> (String, String) {
 		})
 }
 
+/// The payee AQL joins for `$payee` (`v_payees`, `aql/schema/index.ts`):
+/// none when it is deleted, or when it is a transfer payee whose account is
+/// deleted, and a transfer payee is named after its account. A deleted
+/// payee's rows therefore group with the rows that have no payee.
 fn live_payee(budget: &BudgetData, row: &Transaction) -> (String, String) {
-	row.payee
+	let Some(payee) = row
+		.payee
 		.as_ref()
 		.and_then(|id| budget.resolve_payee(id))
 		.and_then(|id| budget.payees.get(id))
 		.filter(|payee| !payee.tombstone)
-		.map_or_else(Default::default, |payee| {
-			(payee.id.to_string(), payee.name.clone())
-		})
+	else {
+		return Default::default();
+	};
+	match &payee.transfer_account {
+		None => (payee.id.to_string(), payee.name.clone()),
+		Some(account) => budget
+			.accounts
+			.get(account)
+			.filter(|account| !account.tombstone)
+			.map_or_else(Default::default, |account| {
+				(payee.id.to_string(), account.name.clone())
+			}),
+	}
 }
 
-/// `fetchCategoryData`: per category, the filtered rows summed by account
-/// and payee, in the order Actual's grouped query returns them.
+/// `fetchCategoryData`: per category, the filtered rows summed by the live
+/// account and payee AQL joins, in the order Actual's grouped query returns
+/// them.
 fn spent_entries(
 	budget: &BudgetData,
 	groups: &[GroupView],
@@ -677,14 +693,10 @@ fn spent_entries(
 			let Some(rows) = by_category.get(&category.id) else {
 				continue;
 			};
-			let mut sums: Vec<(String, Option<String>, Money, &Transaction)> = Vec::new();
+			let mut sums: Vec<(String, String, Money, &Transaction)> = Vec::new();
 			for row in rows {
-				let account = row.account.to_string();
-				let payee = row
-					.payee
-					.as_ref()
-					.and_then(|id| budget.resolve_payee(id))
-					.map(ToString::to_string);
+				let (account, _) = live_account(budget, row);
+				let (payee, _) = live_payee(budget, row);
 				match sums
 					.iter_mut()
 					.find(|(a, p, _, _)| *a == account && *p == payee)

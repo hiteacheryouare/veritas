@@ -162,6 +162,7 @@ Ops run in order. The first failure stops the run and names the op's index. Amou
 | `deleteCategory` | `id`, `transferCategory?` | `api.deleteCategory` |
 | `createPayee` | `id`, `name` | `api.createPayee` |
 | `mergePayees` | `target`, `merge` (ids) | `api.mergePayees` |
+| `deletePayee` | `id` | `api.deletePayee`, which tombstones the payee and leaves its rows pointing at it |
 | `createPayeeLocation` | `id`, `payee`, `latitude`, `longitude` | `internal.send('api/payee-location-create')`. The API has no exported method for it. |
 | `addTransactions` | `account`, `transactions`, `runTransfers?` (default true), `learnCategories?` (default false) | `api.addTransactions`. Transactions use the API's field names (`id`, `date`, `amount`, `payee`, `payee_name`, `category`, `notes`, `cleared`, `subtransactions` with their own `id`s). Actual runs the rules on each one. |
 | `updateTransaction` | `id` (or `{transferOf}`), `fields` | `api.updateTransaction` |

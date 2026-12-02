@@ -835,67 +835,16 @@ fn sankey_color(color: SankeyColor) -> String {
 	}
 }
 
-/// A percent label as tenths of a percent: "12.5%" is 125.
-fn percent_tenths(label: &str) -> Option<i64> {
-	let (whole, tenth) = label.strip_suffix('%')?.split_once('.')?;
-	let tenths =
-		whole.trim_start_matches('-').parse::<i64>().ok()? * 10 + tenth.parse::<i64>().ok()?;
-	Some(if whole.starts_with('-') {
-		-tenths
-	} else {
-		tenths
-	})
-}
-
-/// Our percent label, or Actual's where the two differ only by an exact tie
-/// (PAR-0). Veritas rounds the exact share half up in integers and Actual
-/// rounds a float with `toFixed(1)`. The float can fall below the exact
-/// value but never by a tenth, so Actual can only read one tenth lower, and
-/// only when the exact share sits on a half tenth.
-fn tie_tolerant(ours: &str, theirs: Option<&str>) -> String {
-	match theirs {
-		Some(theirs)
-			if percent_tenths(ours)
-				.zip(percent_tenths(theirs))
-				.is_some_and(|(ours, theirs)| ours == theirs + 1) =>
-		{
-			theirs.to_owned()
-		}
-		_ => ours.to_owned(),
-	}
-}
-
-#[test]
-fn only_an_exact_tie_lets_a_percent_label_differ_from_actuals() {
-	assert_eq!(tie_tolerant("1.5%", Some("1.4%")), "1.4%");
-	assert_eq!(tie_tolerant("100.0%", Some("99.9%")), "99.9%");
-	assert_eq!(
-		tie_tolerant("1.5%", Some("1.6%")),
-		"1.5%",
-		"Actual never reads higher"
-	);
-	assert_eq!(
-		tie_tolerant("1.5%", Some("1.3%")),
-		"1.5%",
-		"nor two tenths lower"
-	);
-	assert_eq!(tie_tolerant("12.5%", None), "12.5%");
-	assert_eq!(percent_tenths("-0.4%"), Some(-4));
-}
-
-/// Our card in the shape of Actual's `SankeyData`, with percent labels
-/// reconciled to `theirs` on exact ties only. Amounts stay exact.
-fn sankey_as_actual(ours: &SankeyCard, theirs: &Value) -> Value {
+/// Our card in the shape of Actual's `SankeyData`.
+fn sankey_as_actual(ours: &SankeyCard) -> Value {
 	let nodes: Vec<Value> = ours
 		.nodes
 		.iter()
-		.enumerate()
-		.map(|(index, node)| {
-			let their_label = theirs["nodes"][index]["percentageLabel"].as_str();
+		.map(|node| {
 			json!({
 				"key": node.key,
 				"name": node.label.actual_english(),
-				"percentageLabel": tie_tolerant(&node.percentage, their_label),
+				"percentageLabel": node.percentage,
 				"color": sankey_color(node.color),
 				"value": node.value.minor(),
 			})
@@ -1206,7 +1155,7 @@ fn d73_sankey_card_matches_actual() {
 					ours.last_month.to_string(),
 					"{what}"
 				);
-				let mine = sankey_as_actual(ours, &expected["data"]);
+				let mine = sankey_as_actual(ours);
 				if mine != expected["data"] {
 					failures.push(format!(
 						"{what}\n ours:   {mine}\n theirs: {}",
@@ -1302,11 +1251,7 @@ fn d73_sankey_card_draws_negative_budgets() {
 	};
 	for (index, (value, ours)) in metas.iter().zip(&ours).enumerate() {
 		let expected = &theirs[format!("negative-{index}").as_str()];
-		assert_eq!(
-			sankey_as_actual(ours, &expected["data"]),
-			expected["data"],
-			"{value}"
-		);
+		assert_eq!(sankey_as_actual(ours), expected["data"], "{value}");
 	}
 }
 
@@ -1342,10 +1287,6 @@ fn d73_sankey_card_reads_a_tracking_budget() {
 	};
 	for (index, (value, ours)) in metas.iter().zip(&ours).enumerate() {
 		let expected = &theirs[format!("tracking-{index}").as_str()];
-		assert_eq!(
-			sankey_as_actual(ours, &expected["data"]),
-			expected["data"],
-			"{value}"
-		);
+		assert_eq!(sankey_as_actual(ours), expected["data"], "{value}");
 	}
 }

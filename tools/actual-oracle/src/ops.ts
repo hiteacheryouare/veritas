@@ -174,6 +174,10 @@ export const opHandlers: Record<string, OpHandler> = {
 		required(op, 'target', 'merge');
 		return api.mergePayees(op.target, op.merge);
 	},
+	deletePayee: ({ api }, op) => {
+		required(op, 'id');
+		return api.deletePayee(op.id);
+	},
 	createPayeeLocation: (session, op) => {
 		required(op, 'id', 'payee', 'latitude', 'longitude');
 		return createWithId(session, 'payee_locations', op.id, () =>
