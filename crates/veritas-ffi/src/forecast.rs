@@ -1534,7 +1534,7 @@ mod tests {
 	}
 
 	#[test]
-	fn cls_12_11_a_yen_budget_applies_suggestions_on_the_budget_scale() {
+	fn cls_12_18_a_yen_budget_suggests_and_applies_the_same_integers_as_dollars() {
 		let (_scratch, core) = imported("all-features");
 		let dollars = core.budget_suggestions(TODAY, &token()).unwrap();
 		let mut format = data(&core).format.clone();
@@ -1546,11 +1546,7 @@ mod tests {
 				yen.format = format.clone();
 				let suggestions = core::suggestions(&yen, sheet, civil_date(TODAY)?)?;
 				for (item, usd) in suggestions.items.iter().zip(&dollars.items) {
-					let expected = match usd.basis {
-						SuggestionBasis::Goal => usd.amount,
-						_ => usd.amount.map(|amount| amount / 100),
-					};
-					assert_eq!(item.amount.map(Money::minor), expected, "{}", usd.name);
+					assert_eq!(item.amount.map(Money::minor), usd.amount, "{}", usd.name);
 					assert!(!item.reason.contains('$'), "{}", item.reason);
 				}
 				let rows = core::apply_suggestions(&yen, sheet, civil_date(TODAY)?)?;
