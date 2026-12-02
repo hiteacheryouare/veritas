@@ -331,6 +331,59 @@ struct BudgetScreenTests {
 		#expect(session.undos == 0, "nothing is undone once the line is gone")
 	}
 
+	@Test(arguments: [BudgetScreenModel.QuickAction.assign, .fundGoals])
+	func tb_2_7_aQuickActionThatRequiresConfirmShowsItsPlanFirstAndWritesOnConfirm(_ action: BudgetScreenModel.QuickAction) async {
+		session.requiresConfirm = true
+		let screen = await openScreen()
+		await screen.startQuickAction(action)
+		#expect(screen.confirming == action)
+		#expect(session.commands.isEmpty, "the first click writes nothing")
+		await screen.confirmQuickAction()
+		#expect(screen.confirming == nil)
+		let command: Command = action == .assign ? .assignToUnderfunded(month: BudgetFakeSession.month) : .fundGoalsMonthly(month: BudgetFakeSession.month)
+		#expect(session.commands == [command])
+	}
+
+	@Test func tb_2_7_backWritesNothing() async {
+		session.requiresConfirm = true
+		let screen = await openScreen()
+		await screen.startQuickAction(.assign)
+		screen.cancelConfirmation()
+		await screen.confirmQuickAction()
+		#expect(screen.confirming == nil)
+		#expect(session.commands.isEmpty)
+	}
+
+	@Test func tb_2_7_withoutRequiresConfirmAQuickActionRunsOnTheFirstClick() async {
+		let screen = await openScreen()
+		await screen.startQuickAction(.assign)
+		#expect(screen.confirming == nil)
+		#expect(session.commands == [.assignToUnderfunded(month: BudgetFakeSession.month)])
+	}
+
+	@Test func tb_2_7_holdThatRequiresConfirmKeepsItsAmountUntilConfirmed() async {
+		session.requiresConfirm = true
+		let screen = await openScreen()
+		#expect(await screen.startHold(10_000) == false)
+		#expect(screen.holdConfirming == 10_000)
+		#expect(screen.toBudgetAfterHold(10_000) == 21_240)
+		#expect(session.commands.isEmpty)
+		#expect(await screen.confirmHold())
+		#expect(session.commands == [.holdForNextMonth(month: BudgetFakeSession.month, amount: 10_000)])
+	}
+
+	@Test func tb_2_7_holdWithoutRequiresConfirmWritesAtOnce() async {
+		let screen = await openScreen()
+		#expect(await screen.startHold(10_000))
+		#expect(screen.holdConfirming == nil)
+		#expect(session.commands == [.holdForNextMonth(month: BudgetFakeSession.month, amount: 10_000)])
+	}
+
+	@Test func tb_2_7_holdClampsToWhatToBudgetHas() async {
+		let screen = await openScreen()
+		#expect(screen.toBudgetAfterHold(99_999_999) == 0)
+	}
+
 	private func openScreen() async -> BudgetScreenModel {
 		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
 		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
@@ -350,6 +403,21 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	/// Answers with the month asked for instead of always November.
 	var echoesMonth = false
 	var slowMonth: Month?
+	/// What the To Budget read answers for `requiresConfirm` (TB-2.7).
+	var requiresConfirm = false
+
+	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
+		let plan = ToBudgetPlanView(
+			block: nil,
+			fills: [ToBudgetFill(categoryId: "dining", name: "Dining", reason: .overspent, goalId: nil, need: 3_475, amount: 3_475)],
+			envelopes: 1, total: 3_475, hiddenLeftOut: 0, skipped: [], requiresConfirm: requiresConfirm
+		)
+		return ToBudgetActions(
+			month: month, toBudget: 31_240, state: .positive, assign: plan, fundGoals: plan,
+			hold: ToBudgetHold(offered: true, block: nil, defaultAmount: 31_240, held: 0, autoHeld: 0, canReset: false, requiresConfirm: requiresConfirm)
+		)
+	}
+
 	/// Set by Assign to underfunded: Dining's overspending covered.
 	var diningCovered = false
 

@@ -396,9 +396,14 @@ public final class WorkspaceModel {
 		CoreAmountReader(isBudgetField: true, currency: overview?.currencyCode, hideDecimals: format.hidesDecimals)
 	}
 
-	/// Hides the one-time old-scale notice and reloads what shows it (CLS-12.20).
+	/// Stamps the budget as one-scale, which hides the notice and the audit's
+	/// `oldScaleAmounts` finding, and reloads what shows them (CLS-12.20).
 	public func dismissOldScaleNotice() async {
-		_ = await change { try await $0.dismissOldScaleNotice() }
+		guard await change({ try await $0.dismissOldScaleNotice() }) != nil else { return }
+		if case .budget(.some) = integrityReport {
+			integrityReport = .budget(findings: nil)
+			await refresh()
+		}
 	}
 
 	/// Runs one command. Errors are shown here; `false` means nothing changed.

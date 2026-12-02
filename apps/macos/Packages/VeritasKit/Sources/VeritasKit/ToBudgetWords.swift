@@ -88,6 +88,19 @@ public enum ToBudgetWords {
 		"\(format.currency(hold.held)) held goes back to To Budget"
 	}
 
+	/// TB-2.7: shown with the plan while the budget may hold old-scale amounts.
+	public static let oldScalePlanNote = "These amounts may be off by 100, because this budget may hold amounts saved at an older scale."
+
+	/// A confirm step's total line: "Total $300.00".
+	public static func total(_ plan: ToBudgetPlanView, format: MoneyFormat) -> String {
+		"Total \(format.currency(plan.total))"
+	}
+
+	/// Hold's confirm step: the amount and what To Budget keeps.
+	public static func holdPlan(amount: Int64, toBudgetAfter: Int64, format: MoneyFormat) -> [String] {
+		["Hold \(format.currency(amount))", "To Budget after: \(format.currency(toBudgetAfter))"]
+	}
+
 	private static func count(_ plan: ToBudgetPlanView, _ counting: Counting) -> String {
 		switch counting {
 		case .envelopes:

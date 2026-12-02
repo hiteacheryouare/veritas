@@ -136,7 +136,9 @@ struct ToBudgetActionsPopover: View {
 		// New Budget's steps, so no button slides under the pointer.
 		ZStack(alignment: .topLeading) {
 			Group {
-				if isHolding, let actions = screen.toBudgetActions {
+				if let action = screen.confirming, let actions = screen.toBudgetActions {
+					ToBudgetConfirm(screen: screen, action: action, plan: action == .assign ? actions.assign : actions.fundGoals)
+				} else if isHolding, let actions = screen.toBudgetActions {
 					HoldPopover(screen: screen, toBudget: actions.hold.defaultAmount)
 				} else {
 					rows
@@ -144,6 +146,7 @@ struct ToBudgetActionsPopover: View {
 			}
 			.motionTransition(.fade)
 		}
+		.onAppear { screen.cancelConfirmation() }
 	}
 
 	private var rows: some View {
@@ -160,8 +163,8 @@ struct ToBudgetActionsPopover: View {
 					isEnabled: actions.assign.block == nil && !readOnly,
 					id: "toBudget.assign"
 				) {
-					dismiss()
-					Task { await screen.assignToUnderfunded() }
+					if !actions.assign.requiresConfirm { dismiss() }
+					Task { await screen.startQuickAction(.assign) }
 				}
 				ToBudgetActionRow(
 					title: "Fund goals' monthly",
@@ -172,8 +175,8 @@ struct ToBudgetActionsPopover: View {
 					isEnabled: actions.fundGoals.block == nil && !readOnly,
 					id: "toBudget.fundGoals"
 				) {
-					dismiss()
-					Task { await screen.fundGoalsMonthly() }
+					if !actions.fundGoals.requiresConfirm { dismiss() }
+					Task { await screen.startQuickAction(.fundGoals) }
 				}
 				if actions.hold.offered {
 					ToBudgetActionRow(
@@ -224,6 +227,55 @@ struct ToBudgetActionsPopover: View {
 		.padding(Spacing.s3)
 		.frame(width: 360)
 		.containerIdentifier("popover.toBudget")
+	}
+}
+
+/// TB-2.7: the plan first, then the one command once the user confirms.
+private struct ToBudgetConfirm: View {
+	let screen: BudgetScreenModel
+	let action: BudgetScreenModel.QuickAction
+	let plan: ToBudgetPlanView
+	@Environment(\.dismiss) private var dismiss
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			Text(action == .assign ? "Assign to underfunded" : "Fund goals' monthly")
+				.font(.text(.heading, weight: .semibold))
+			VStack(alignment: .leading, spacing: 2) {
+				ForEach(Array(plan.fills.enumerated()), id: \.offset) { _, fill in
+					HStack {
+						Text(fill.name)
+						Spacer()
+						Text(ToBudgetWords.fill(fill, format: screen.format))
+							.font(.figures(.caption))
+					}
+				}
+				Divider().padding(.vertical, Spacing.s1)
+				Text(ToBudgetWords.total(plan, format: screen.format))
+					.font(.text(.body, weight: .semibold))
+			}
+			.font(.text(.caption))
+			Text(ToBudgetWords.oldScalePlanNote)
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.accessibilityIdentifier("toBudget.confirm.note")
+			HStack {
+				Spacer()
+				Button("Back") { screen.cancelConfirmation() }
+					.accessibilityIdentifier("toBudget.confirm.back")
+				Button(action == .assign ? "Assign" : "Fund goals") {
+					dismiss()
+					Task { await screen.confirmQuickAction() }
+				}
+				.buttonStyle(.borderedProminent)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("toBudget.confirm")
+			}
+		}
+		.padding(Spacing.s4)
+		.frame(width: 360)
+		.containerIdentifier("popover.toBudget.confirm")
 	}
 }
 

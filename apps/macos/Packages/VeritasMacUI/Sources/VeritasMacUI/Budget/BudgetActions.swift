@@ -134,6 +134,42 @@ struct HoldPopover: View {
 	}
 
 	var body: some View {
+		if let amount = screen.holdConfirming {
+			confirmation(amount)
+		} else {
+			entry
+		}
+	}
+
+	private func confirmation(_ amount: Int64) -> some View {
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			Text("Hold for next month")
+				.font(.text(.heading, weight: .semibold))
+			ForEach(ToBudgetWords.holdPlan(amount: amount, toBudgetAfter: screen.toBudgetAfterHold(amount), format: screen.format), id: \.self) { line in
+				Text(line)
+			}
+			Text(ToBudgetWords.oldScalePlanNote)
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.accessibilityIdentifier("toBudget.confirm.note")
+			HStack {
+				Spacer()
+				Button("Back") { screen.cancelConfirmation() }
+					.accessibilityIdentifier("toBudget.confirm.back")
+				Button("Hold") {
+					Task { if await screen.confirmHold() { dismiss() } }
+				}
+				.buttonStyle(.borderedProminent)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("toBudget.confirm")
+			}
+		}
+		.padding(Spacing.s4)
+		.frame(width: 260)
+	}
+
+	private var entry: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			Text("Hold for next month")
 				.font(.text(.heading, weight: .semibold))
@@ -158,7 +194,7 @@ struct HoldPopover: View {
 	private func hold() {
 		Task {
 			guard let amount = await field.commit() else { return }
-			if await screen.holdForNextMonth(amount) { dismiss() }
+			if await screen.startHold(amount) { dismiss() }
 		}
 	}
 }

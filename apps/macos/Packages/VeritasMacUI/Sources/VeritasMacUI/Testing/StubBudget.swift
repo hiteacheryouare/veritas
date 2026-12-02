@@ -114,16 +114,17 @@ final class StubBudget: @unchecked Sendable {
 			envelopes: empty == nil ? UInt32(fills.count) : 0,
 			total: empty == nil ? fills.reduce(0) { $0 + $1.amount } : 0,
 			hiddenLeftOut: 0,
-			skipped: []
+			skipped: [],
+			requiresConfirm: false
 		)
-		let goals = ToBudgetPlanView(block: empty ?? .noGoalNeedsFunding, fills: [], envelopes: 0, total: 0, hiddenLeftOut: 0, skipped: [])
+		let goals = ToBudgetPlanView(block: empty ?? .noGoalNeedsFunding, fills: [], envelopes: 0, total: 0, hiddenLeftOut: 0, skipped: [], requiresConfirm: false)
 		return ToBudgetActions(
 			month: sheet.month,
 			toBudget: sheet.toBudget,
 			state: sheet.toBudget < 0 ? .overbudgeted : sheet.toBudget == 0 ? .zero : .positive,
 			assign: assign,
 			fundGoals: goals,
-			hold: ToBudgetHold(offered: true, block: empty, defaultAmount: max(sheet.toBudget, 0), held: sheet.forNextMonth, autoHeld: 0, canReset: sheet.forNextMonth != 0)
+			hold: ToBudgetHold(offered: true, block: empty, defaultAmount: max(sheet.toBudget, 0), held: sheet.forNextMonth, autoHeld: 0, canReset: sheet.forNextMonth != 0, requiresConfirm: false)
 		)
 	}
 
