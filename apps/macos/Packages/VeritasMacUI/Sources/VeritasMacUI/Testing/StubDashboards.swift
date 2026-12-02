@@ -206,12 +206,17 @@ final class StubDashboards: @unchecked Sendable {
 			let row = { (id: String, name: String, amount: Int64, count: UInt32, transfer: Bool) in
 				ForecastCardContributor(scheduleId: id, name: name, amount: amount, occurrences: count, isTransfer: transfer, isAccountless: false)
 			}
+			let outflows = [
+				row("rent", "Rent", -165_000, 1, false), row("ira", "Move to IRA", -25_000, 1, true), row("gym", "", -4_000, 1, false),
+				row("phone", "Phone", -3_500, 1, false), row("water", "Water", -3_000, 1, false),
+				row("streaming", "Streaming", -1_500, 2, false), row("parking", "Parking", -1_000, 1, false)
+			]
 			let contributors = ForecastCardContributors(
 				opening: 812_440, recorded: -63_000, scheduled: 135_000, ending: 884_440,
-				inflows: ForecastCardContributorSide(rows: [row("pay", "Paycheck", 300_000, 1, false), row("interest", "Interest", 29_000, 1, false)], total: 329_000, rest: nil),
+				inflows: ForecastCardContributorSide(rows: [row("pay", "Paycheck", 300_000, 1, false), row("interest", "Interest", 38_000, 1, false)], total: 338_000, rest: nil),
 				outflows: ForecastCardContributorSide(
-					rows: [row("rent", "Rent", -165_000, 1, false), row("ira", "Move to IRA", -25_000, 1, true), row("gym", "", -4_000, 1, false)],
-					total: -194_000, rest: nil
+					rows: outflows, total: -203_000,
+					rest: ForecastCardContributorRest(schedules: 2, occurrences: 3, amount: -2_500)
 				),
 				internalTransfers: 1
 			)

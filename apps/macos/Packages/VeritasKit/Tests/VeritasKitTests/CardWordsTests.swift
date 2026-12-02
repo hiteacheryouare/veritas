@@ -101,6 +101,14 @@ struct CardWordsTests {
 		#expect(CardWords.internalTransfers(1) == "1 internal transfer occurrence has no net effect.")
 		#expect(CardWords.internalTransfers(2) == "2 internal transfer occurrences have no net effect.")
 		#expect(CardWords.contributorsHeading == "What drives this forecast?")
+		#expect(CardWords.contributorsNote == "Upcoming schedules follow this report's range and filters. Select a schedule to edit it. Recorded occurrences are excluded from scheduled changes; transfers between included accounts cancel out.")
+	}
+
+	@Test func theLineEditorWordsAreActuals() {
+		#expect(CardWords.savedAccounts(["Checking", "Savings"]) == "Saved account selection: Checking, Savings")
+		#expect(CardWords.savedAccounts([]) == "Saved account selection: No accounts")
+		#expect(CardWords.line(2) == "Line 2")
+		#expect(CardWords.linesHint == "Compare up to four lines. To combine accounts, select them in one line's filters.")
 	}
 
 	@Test func theFormulaCardShowsWhatTheFormulaReturns() {

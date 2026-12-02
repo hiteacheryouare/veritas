@@ -96,9 +96,15 @@ struct WidgetConfigSheet: View {
 						}
 					}
 				}
-				if kind.hasFilters {
+				if comparesLines {
+					linesSection
+				} else if kind.hasFilters {
 					Section("Filters") {
 						ConditionsEditor(conditions: $config.conditions, matchAny: $config.conditionsOr, names: names, style: style)
+						if canCompareLines {
+							Button(CardWords.compareLines, action: compareLines)
+								.accessibilityIdentifier("widgetConfig.compareLines")
+						}
 					}
 				}
 			}
@@ -119,6 +125,100 @@ struct WidgetConfigSheet: View {
 		}
 		.frame(width: 520, height: 600)
 		.containerIdentifier("sheet.widgetConfig")
+	}
+
+	/// Actual's lines replace the card's own filters while it has any.
+	private var comparesLines: Bool {
+		kind == .balanceForecast && config.forecastLines?.isEmpty == false
+	}
+
+	/// Actual offers lines on the schedules source only.
+	private var canCompareLines: Bool {
+		guard kind == .balanceForecast else { return false }
+		if case .balanceForecast(_, .trackingBudget, _, _, _, _, _, _, _, _, _, _, _) = card.content { return false }
+		return true
+	}
+
+	private var lines: [ForecastLineConfig] { config.forecastLines ?? [] }
+
+	/// "Compare lines" (`BalanceForecast.tsx:474-483`): line 1 starts as the
+	/// card's own accounts and the filters the sheet holds. The core gives it
+	/// an id when it is saved.
+	private func compareLines() {
+		config.forecastLines = [
+			ForecastLineConfig(
+				id: "", name: CardWords.line(1), accounts: config.forecastAccounts, accountNames: config.forecastAccountNames,
+				conditions: config.conditions, conditionsOr: config.conditionsOr
+			)
+		]
+	}
+
+	private func line(_ index: Int) -> Binding<ForecastLineConfig> {
+		Binding(
+			get: { lines[safe: index] ?? ForecastLineConfig(id: "", name: "", accounts: nil, accountNames: [], conditions: [], conditionsOr: false) },
+			set: { line in
+				guard lines.indices.contains(index) else { return }
+				config.forecastLines?[index] = line
+			}
+		)
+	}
+
+	/// `ForecastSeriesEditor.tsx`: a name, filters and their operator per
+	/// line. Saved accounts show read only and can only be cleared.
+	private var linesSection: some View {
+		Section(CardWords.linesSection) {
+			ForEach(Array(lines.indices), id: \.self) { index in
+				let shown = lines[index]
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					HStack(spacing: Spacing.s2) {
+						ForecastLineKey(index: index)
+						Text(CardWords.line(index + 1))
+							.foregroundStyle(.textSecondary)
+						TextField(
+							CardWords.line(index + 1),
+							text: Binding(get: { shown.name }, set: { line(index).wrappedValue.name = String($0.prefix(80)) })
+						)
+						.labelsHidden()
+						.accessibilityLabel("\(CardWords.line(index + 1)) name")
+						Button(CardWords.removeLine) { config.forecastLines?.remove(at: index) }
+							.buttonStyle(.borderless)
+							.disabled(lines.count == 1)
+							.accessibilityLabel("Remove \(CardWords.line(index + 1).lowercased())")
+					}
+					if shown.accounts != nil {
+						HStack(spacing: Spacing.s2) {
+							Text(CardWords.savedAccounts(shown.accountNames))
+								.foregroundStyle(.textSecondary)
+							Button(CardWords.clearAccountLimit) {
+								line(index).wrappedValue.accounts = nil
+								line(index).wrappedValue.accountNames = []
+							}
+							.buttonStyle(.borderless)
+						}
+					}
+					if shown.conditions.isEmpty {
+						Text(CardWords.noTransactionFilters)
+							.foregroundStyle(.textSecondary)
+					}
+					ConditionsEditor(conditions: line(index).conditions, matchAny: line(index).conditionsOr, names: names, style: style)
+				}
+				.accessibilityElement(children: .contain)
+				.accessibilityIdentifier("widgetConfig.line.\(index)")
+			}
+			HStack(spacing: Spacing.s3) {
+				Button(CardWords.addLine) {
+					config.forecastLines?.append(
+						ForecastLineConfig(id: "", name: CardWords.line(lines.count + 1), accounts: nil, accountNames: [], conditions: [], conditionsOr: false)
+					)
+				}
+				.disabled(lines.count >= 4)
+				.accessibilityIdentifier("widgetConfig.addLine")
+				Text(CardWords.linesHint)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+		}
 	}
 
 	private func setMode(_ mode: TimeFrameMode) {

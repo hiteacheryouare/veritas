@@ -5,10 +5,13 @@ import VeritasKit
 
 /// "What drives this forecast?", as Actual's report page shows it under the
 /// balance forecast: the four figures that add up to the ending balance,
-/// then the scheduled inflows and outflows, largest first.
+/// then the scheduled inflows and outflows, largest first. Every amount is
+/// in the neutral tone, as in Actual: a bill to come isn't overspending, and
+/// the sign already says which way it goes. Each row opens its bill.
 struct ForecastContributorsPanel: View {
 	let contributors: ForecastCardContributors
 	let format: MoneyFormat
+	let openBill: (String) -> Void
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -45,8 +48,8 @@ struct ForecastContributorsPanel: View {
 	}
 
 	@ViewBuilder private var tables: some View {
-		ContributorTable(title: CardWords.scheduledInflows, side: contributors.inflows, format: format)
-		ContributorTable(title: CardWords.scheduledOutflows, side: contributors.outflows, format: format)
+		ContributorTable(title: CardWords.scheduledInflows, side: contributors.inflows, format: format, openBill: openBill)
+		ContributorTable(title: CardWords.scheduledOutflows, side: contributors.outflows, format: format, openBill: openBill)
 	}
 
 	private func figure(_ label: String, _ amount: Int64) -> some View {
@@ -54,7 +57,7 @@ struct ForecastContributorsPanel: View {
 			Text(label)
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
-			ReportAmount(amount: amount, tone: amount < 0 ? .overspent : .neutral, format: format)
+			ReportAmount(amount: amount, format: format)
 		}
 		.accessibilityElement(children: .combine)
 	}
@@ -66,6 +69,7 @@ private struct ContributorTable: View {
 	let title: String
 	let side: ForecastCardContributorSide
 	let format: MoneyFormat
+	let openBill: (String) -> Void
 	@State private var showsAll = false
 
 	private var rows: [ForecastCardContributor] {
@@ -94,8 +98,10 @@ private struct ContributorTable: View {
 				ForEach(rows, id: \.scheduleId) { row in
 					GridRow(alignment: .firstTextBaseline) {
 						VStack(alignment: .leading, spacing: 2) {
-							Text(CardWords.scheduleName(row.name))
+							Button(CardWords.scheduleName(row.name)) { openBill(row.scheduleId) }
+								.buttonStyle(.link)
 								.font(.text(.body, weight: .medium))
+								.accessibilityIdentifier("forecast.contributor.\(row.scheduleId)")
 							if row.isAccountless {
 								tag(CardWords.noAccountAssigned)
 							}
@@ -105,7 +111,7 @@ private struct ContributorTable: View {
 						}
 						Text(row.occurrences, format: .number)
 							.font(.figures(.body))
-						ReportAmount(amount: row.amount, tone: row.amount < 0 ? .overspent : .neutral, format: format)
+						ReportAmount(amount: row.amount, format: format)
 					}
 					.accessibilityElement(children: .combine)
 				}
@@ -113,7 +119,7 @@ private struct ContributorTable: View {
 					GridRow {
 						Text(CardWords.otherSchedules(rest.schedules))
 						Text(rest.occurrences, format: .number).font(.figures(.body))
-						ReportAmount(amount: rest.amount, tone: rest.amount < 0 ? .overspent : .neutral, format: format)
+						ReportAmount(amount: rest.amount, format: format)
 					}
 					.foregroundStyle(.textSecondary)
 					.accessibilityElement(children: .combine)
@@ -123,7 +129,7 @@ private struct ContributorTable: View {
 					Text(CardWords.contributorsTotal)
 						.font(.text(.body, weight: .semibold))
 						.gridCellColumns(2)
-					ReportAmount(amount: side.total, tone: side.total < 0 ? .overspent : .neutral, format: format, weight: .semibold)
+					ReportAmount(amount: side.total, format: format, weight: .semibold)
 				}
 				.accessibilityElement(children: .combine)
 			}

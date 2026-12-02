@@ -1035,7 +1035,7 @@ enum ForecastLineStyle {
 }
 
 /// A line's key: a short stroke in the line's color and dash.
-private struct ForecastLineKey: View {
+struct ForecastLineKey: View {
 	let index: Int
 
 	var body: some View {

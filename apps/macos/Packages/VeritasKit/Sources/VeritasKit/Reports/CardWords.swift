@@ -161,12 +161,31 @@ public enum CardWords {
 	public static let lineLowestHeading = "Lowest visible point"
 	public static let noLineData = "No data"
 
+	// MARK: Balance forecast line editor (Actual's words, ForecastSeriesEditor.tsx)
+
+	public static let compareLines = "Compare lines"
+	public static let linesSection = "Lines"
+	public static let addLine = "Add line"
+	public static let removeLine = "Remove"
+	public static let linesHint = "Compare up to four lines. To combine accounts, select them in one line's filters."
+	public static let savedAccountSelection = "Saved account selection"
+	public static let noAccounts = "No accounts"
+	public static let clearAccountLimit = "Clear account limit"
+	public static let noTransactionFilters = "No transaction filters"
+
+	public static func line(_ number: Int) -> String { "Line \(number)" }
+
+	/// "Saved account selection: Checking, Savings", or "No accounts" for an
+	/// empty list.
+	public static func savedAccounts(_ names: [String]) -> String {
+		"\(savedAccountSelection): \(names.isEmpty ? noAccounts : names.joined(separator: ", "))"
+	}
+
 	// MARK: What drives this forecast (Actual's words)
 
 	public static let contributorsHeading = "What drives this forecast?"
-	/// Actual's note without "Select a schedule to edit it.", since the rows
-	/// here don't open the bill.
-	public static let contributorsNote = "Upcoming schedules follow this report's range and filters. Recorded occurrences are excluded from scheduled changes; transfers between included accounts cancel out."
+	/// Each row opens its bill, as in Actual.
+	public static let contributorsNote = "Upcoming schedules follow this report's range and filters. Select a schedule to edit it. Recorded occurrences are excluded from scheduled changes; transfers between included accounts cancel out."
 	public static let openingBalance = "Opening balance"
 	public static let recordedNet = "Recorded transactions (net)"
 	public static let scheduledNet = "Scheduled changes (net)"

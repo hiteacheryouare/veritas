@@ -31,7 +31,10 @@ struct CardDetail: View {
 						WidgetBody(card: card, format: model.format, expanded: true)
 							.frame(height: 440)
 						if case .balanceForecast(_, _, _, _, _, _, _, _, _, _, _, _, let contributors?) = card.content {
-							ForecastContributorsPanel(contributors: contributors, format: model.format)
+							ForecastContributorsPanel(contributors: contributors, format: model.format) { id in
+								workspace.pendingBillID = id
+								workspace.go(to: .screen(.bills))
+							}
 						}
 					}
 					.padding(Spacing.s5)
