@@ -49,6 +49,7 @@ public enum FilterChoices {
 		case .amount: .amount(amount: 0)
 		case .amountRange: .amountRange(num1: 0, num2: 0)
 		case .date, .dateMonthOrYear: .date(date: today)
+		case .dateRange: .dateRange(num1: today, num2: today)
 		case .bool: .bool(value: true)
 		case .percent: .percent(percent: 0)
 		case .nothing, nil: .nothing
@@ -59,7 +60,7 @@ public enum FilterChoices {
 	public static func fits(_ value: RuleValue, _ kind: RuleValueKind?) -> Bool {
 		switch (kind, value) {
 		case (.id, .id), (.ids, .ids), (.text, .text), (.texts, .texts), (.amount, .amount), (.amountRange, .amountRange),
-			(.date, .date), (.dateMonthOrYear, .date), (.dateMonthOrYear, .month), (.dateMonthOrYear, .year),
+			(.date, .date), (.dateMonthOrYear, .date), (.dateMonthOrYear, .month), (.dateMonthOrYear, .year), (.dateRange, .dateRange),
 			(.bool, .bool), (.percent, .percent), (.nothing, .nothing):
 			true
 		default:

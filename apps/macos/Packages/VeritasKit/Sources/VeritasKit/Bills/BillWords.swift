@@ -145,8 +145,8 @@ public enum BillWords {
 		"Post for \(day(date))"
 	}
 
-	/// Asked before Post today when Actual won't count a payment today as
-	/// paying that occurrence (`UpcomingBill.paidTodayCounts`, contract v15).
+	/// Asked before Post today on an occurrence it won't pay, one after the
+	/// bill's next (`UpcomingBill.paidTodayCounts`, contract v30).
 	public static func postTodayConfirm(_ date: String, isIncome: Bool) -> String {
 		isIncome
 			? "This won't count as the \(day(date)) income. Post today anyway?"

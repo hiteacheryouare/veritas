@@ -108,12 +108,34 @@ struct BillAndRuleWordsTests {
 		#expect(RuleMenus.blank(.payee, .contains, today: today) == .text(text: ""))
 		#expect(RuleMenus.blank(.date, .is, today: today) == .date(date: today))
 		#expect(RuleMenus.blank(.amount, .isBetween, today: today) == .amountRange(num1: 0, num2: 0))
+		#expect(RuleMenus.blank(.date, .isBetween, today: today) == .dateRange(num1: today, num2: today))
 		#expect(RuleMenus.blank(.account, .offBudget, today: today) == .nothing)
 		#expect(RuleMenus.blank(.set(.category), line: 0, today: today) == RuleAction(op: .set, field: .category, value: .id(id: nil), splitIndex: 0))
 		#expect(RuleMenus.blank(.set(.cleared), line: 0, today: today).value == .bool(value: true))
 		#expect(RuleMenus.blank(.appendNotes, line: 0, today: today) == RuleAction(op: .appendNotes, field: nil, value: .text(text: ""), splitIndex: 0))
 		#expect(RuleMenus.blank(.deleteTransaction, line: 0, today: today).value == .nothing)
 		#expect(RuleMenus.blank(.set(.notes), line: 2, today: today) == RuleAction(op: .set, field: .notes, value: .text(text: ""), splitIndex: 2))
+	}
+
+	@Test func aDateRangeReadsAsBothDays() {
+		let range = RuleValue.dateRange(num1: "2026-12-31", num2: "2026-12-01")
+		#expect(RuleWords.value(range, on: .date, names: .empty, format: MoneyFormat()) == "\(BillWords.day("2026-12-31")) and \(BillWords.day("2026-12-01"))")
+	}
+
+	/// Actual 26.12's editor seeds a range from the day it had, and keeps the
+	/// first day when the range goes (`rangeForCondition`, betweenRange.ts).
+	@Test func aDateKeepsItsDayWhenItBecomesARangeAndBack() {
+		let today = "2026-11-20"
+		let day = RuleCondition(field: .date, op: .is, value: .date(date: "2026-12-05"))
+		var editing = RuleEditing(id: nil, draft: RuleDraft(stage: .default, conditionsOp: .and, conditions: [day], actions: []))
+		editing.setOp(.isBetween, ofCondition: 0, today: today)
+		#expect(editing.draft.conditions[0].value == .dateRange(num1: "2026-12-05", num2: "2026-12-05"))
+		editing.draft.conditions[0].value = .dateRange(num1: "2026-12-07", num2: "2026-12-01")
+		editing.setOp(.gt, ofCondition: 0, today: today)
+		#expect(editing.draft.conditions[0].value == .date(date: "2026-12-07"))
+		editing.draft.conditions[0].value = .month(month: "2026-12")
+		editing.setOp(.isBetween, ofCondition: 0, today: today)
+		#expect(editing.draft.conditions[0].value == .dateRange(num1: today, num2: today))
 	}
 
 	@Test func choosingTheSameFieldOrOpAgainKeepsWhatWasTyped() {
