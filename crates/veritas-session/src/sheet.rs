@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use veritas_domain::{BudgetData, CivilDate, CoreError, EntityRef, TransactionId, YearMonth};
-use veritas_engine::{EnvelopeSheet, SheetChange};
+use veritas_engine::{BudgetRange, EnvelopeSheet, SheetChange};
 
 use crate::bus::ChangeSet;
 
@@ -11,6 +11,9 @@ use crate::bus::ChangeSet;
 #[derive(Default)]
 pub(crate) struct SheetCache {
 	sheet: Option<EnvelopeSheet>,
+	/// Every month the session has created. A rebuilt sheet keeps them, and
+	/// only reopening the budget lets the range shrink (PAR-1 rule 2).
+	created: Option<BudgetRange>,
 }
 
 impl SheetCache {
@@ -25,15 +28,40 @@ impl SheetCache {
 			.as_ref()
 			.is_none_or(|sheet| sheet.today() != today);
 		if stale {
-			self.sheet = Some(EnvelopeSheet::compute(data, today)?);
+			let fresh = BudgetRange::of(data, today)?;
+			let range = self.created.map_or(fresh, |created| created.union(fresh));
+			self.created = Some(range);
+			self.sheet = Some(EnvelopeSheet::compute_over(data, today, range)?);
 		}
 		self.sheet
 			.as_ref()
 			.ok_or_else(|| CoreError::Internal("the envelope sheet went missing".to_owned()))
 	}
 
+	/// Actual's `get-budget-bounds`, asked each time the Budget screen opens:
+	/// months up to three past the latest allocation are created now.
+	pub(crate) fn refresh_range(
+		&mut self,
+		data: &BudgetData,
+		today: CivilDate,
+	) -> Result<(), CoreError> {
+		self.get(data, today)?;
+		if let Some(sheet) = self.sheet.as_mut() {
+			sheet.extend_range(data)?;
+			self.created = Some(sheet.range());
+		}
+		Ok(())
+	}
+
+	/// Drops the sheet, keeping the months it had, for a rebuild on the next read.
 	pub(crate) fn clear(&mut self) {
 		self.sheet = None;
+	}
+
+	/// A budget opened again starts from Actual's range for it.
+	pub(crate) fn reset(&mut self) {
+		self.sheet = None;
+		self.created = None;
 	}
 
 	/// Brings the sheet up to date with a commit, undo or redo. If that fails,
@@ -78,8 +106,9 @@ impl SheetCache {
 				None => Ok(()),
 			})
 		};
-		if updated.is_err() {
-			self.sheet = None;
+		match updated {
+			Ok(()) => self.created = Some(sheet.range()),
+			Err(_) => self.sheet = None,
 		}
 	}
 }

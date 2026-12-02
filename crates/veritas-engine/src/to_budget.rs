@@ -19,8 +19,9 @@ use crate::goals::suggestion;
 pub enum FillReason {
 	/// Pass 1: its available was below 0 (TB-3.2).
 	Overspent,
-	/// Pass 2: its budgeted amount was below Actual's monthly goal (TB-3.3).
-	GoalShortfall,
+	/// Pass 2: its budgeted amount was below Actual's monthly goal (TB-3.3),
+	/// the stored figure carried so the plan can say where it came from.
+	GoalShortfall(Money),
 	/// A Veritas goal's monthly suggestion (TB-4.2).
 	GoalMonthly(GoalId),
 }
@@ -245,7 +246,7 @@ impl BudgetEditor<'_> {
 				working.hidden.insert(candidate.category.clone());
 				continue;
 			}
-			working.fill(&candidate.category, FillReason::GoalShortfall, need)?;
+			working.fill(&candidate.category, FillReason::GoalShortfall(goal), need)?;
 		}
 		Ok(working.finish())
 	}

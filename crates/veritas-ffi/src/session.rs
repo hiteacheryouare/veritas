@@ -265,6 +265,10 @@ impl<B: Backend> Core<B> {
 		})
 	}
 
+	pub(crate) fn refresh_budget_range(&self, today: &str) -> Result<(), FfiError> {
+		self.call(|session| session.refresh_budget_range(crate::budget::civil_date(today)?))
+	}
+
 	pub(crate) fn budget_month(&self, month: Month, today: &str) -> Result<BudgetMonth, FfiError> {
 		self.call(|session| {
 			let today = crate::budget::civil_date(today)?;
@@ -557,6 +561,14 @@ impl Session {
 	) -> Result<GoalClosePreview, FfiError> {
 		self.core
 			.goal_close_preview(&goal_id, &release_to_category_id, &today)
+	}
+
+	/// Call when the Budget screen opens, before `budget_month`: the months
+	/// reach three past the latest allocation, up to sixty after today's
+	/// (Actual 26.12, PAR-1). Edits never move the range on their own, and it
+	/// never shrinks while the budget stays open.
+	pub fn refresh_budget_range(&self, today: String) -> Result<(), FfiError> {
+		self.core.refresh_budget_range(&today)
 	}
 
 	pub fn budget_month(&self, month: Month, today: String) -> Result<BudgetMonth, FfiError> {
@@ -1447,6 +1459,50 @@ pub(crate) mod tests {
 		assert_eq!(
 			core.budget_month(far, &today).unwrap().month,
 			sheet.last_month
+		);
+	}
+
+	#[test]
+	fn the_budget_screen_opening_extends_the_months_past_the_latest_allocation() {
+		// PAR-1 rules 1 and 2
+		let (_scratch, core) = imported("budget-range");
+		let (month, today) = this_month();
+		let far = Month {
+			year: 2999,
+			month: 1,
+		};
+		let last = core.budget_month(month, &today).unwrap().last_month;
+		let envelope = envelopes(&core.budget_month(month, &today).unwrap())[0].clone();
+		let set = |amount: i64| {
+			core.perform(Command::SetBudget {
+				month: last,
+				category_id: envelope.id.clone(),
+				amount,
+			})
+			.unwrap();
+		};
+		set(1234);
+		assert_eq!(
+			core.budget_month(far, &today).unwrap().month,
+			last,
+			"an edit alone doesn't add months"
+		);
+		core.refresh_budget_range(&today).unwrap();
+		let extended: Month = crate::budget::year_month(last)
+			.unwrap()
+			.offset(3)
+			.unwrap()
+			.into();
+		assert_eq!(core.budget_month(far, &today).unwrap().month, extended);
+
+		set(0);
+		core.refresh_budget_range(&today).unwrap();
+		core.undo().unwrap();
+		core.undo().unwrap();
+		assert_eq!(
+			core.budget_month(far, &today).unwrap().month,
+			extended,
+			"the range never shrinks while the budget is open"
 		);
 	}
 

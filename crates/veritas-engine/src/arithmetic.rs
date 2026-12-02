@@ -324,6 +324,16 @@ mod tests {
 	}
 
 	#[test]
+	fn par_8_every_result_that_is_not_finite_is_the_default() {
+		let eval = |text: &str| eval_arithmetic(text, NumberFormat::CommaDot);
+		for text in ["1/0", "-1/0", "0/0", "10^400", "10^400/10^400", "(5", "5+"] {
+			assert_eq!(eval(text), None, "{text:?}");
+		}
+		assert_eq!(eval("2*3"), Some(6.0));
+		assert_eq!(eval("10^300*10"), Some(1e301), "large but finite");
+	}
+
+	#[test]
 	fn pow_follows_javascript_not_c_for_one_to_the_infinity() {
 		assert!(js_pow(1.0, f64::INFINITY).is_nan());
 		assert!(js_pow(-1.0, f64::NEG_INFINITY).is_nan());

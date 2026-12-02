@@ -107,7 +107,7 @@ fn tb_8_example_1_assign_to_underfunded_covers_then_tops_up_goals() {
 		[
 			FillReason::Overspent,
 			FillReason::Overspent,
-			FillReason::GoalShortfall
+			FillReason::GoalShortfall(cents(20_000))
 		]
 	);
 	assert_eq!(plan.total().unwrap(), cents(30_000));
@@ -195,6 +195,48 @@ fn tb_3_3_a_long_term_goal_is_not_filled() {
 		.fills
 		.is_empty()
 	);
+}
+
+#[test]
+fn tb_8_example_10_a_goal_stored_when_automations_were_saved_is_topped_up_in_its_month_only() {
+	let mut budget = book(55_000);
+	budget.budget(M, "insurance", 5_000);
+	budget.cell(M, "insurance").goal = Some(cents(20_000));
+	assert_eq!(to_budget(&budget), cents(50_000));
+	let november = plan(&budget, |editor| {
+		editor.assign_to_underfunded(ym(M)).unwrap()
+	});
+	assert_eq!(written(&november), [("insurance", 15_000)]);
+	assert_eq!(
+		november.fills[0].reason,
+		FillReason::GoalShortfall(cents(20_000)),
+		"the plan line names the stored goal as its source"
+	);
+	assert_eq!(november.total().unwrap(), cents(15_000));
+
+	let december = plan(&budget, |editor| {
+		editor.assign_to_underfunded(ym("2026-12")).unwrap()
+	});
+	assert!(
+		december.fills.is_empty(),
+		"December has no stored goal: Nothing is underfunded"
+	);
+}
+
+#[test]
+fn tb_8_example_11_a_goal_target_a_null_goal_and_a_zero_goal_need_nothing() {
+	let mut budget = book(400_000);
+	budget.budget(M, "insurance", 10_000);
+	let vacation = budget.cell(M, "insurance");
+	vacation.goal = Some(cents(300_000));
+	vacation.long_goal = true;
+	budget.budget(M, "groceries", 0);
+	budget.budget(M, "gas", 0);
+	budget.cell(M, "gas").goal = Some(Money::ZERO);
+	let plan = plan(&budget, |editor| {
+		editor.assign_to_underfunded(ym(M)).unwrap()
+	});
+	assert!(plan.fills.is_empty(), "{:?}", plan.fills);
 }
 
 /// Example 4's goals: New laptop and Trip active with target dates,
@@ -400,7 +442,10 @@ fn tb_3_4_an_envelope_filled_by_both_passes_is_one_envelope() {
 			.iter()
 			.map(|f| f.reason.clone())
 			.collect::<Vec<_>>(),
-		[FillReason::Overspent, FillReason::GoalShortfall]
+		[
+			FillReason::Overspent,
+			FillReason::GoalShortfall(cents(20_000))
+		]
 	);
 	assert_eq!(plan.envelopes(), 1, "TB-3.4: the subtitle counts it once");
 	assert_eq!(plan.total().unwrap(), cents(15_000));

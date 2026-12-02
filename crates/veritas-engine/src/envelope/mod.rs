@@ -1,6 +1,5 @@
 //! Actual's envelope budget sheet (`packages/loot-core/src/server/budget/
-//! envelope.ts` and `base.ts`, v26.11.0; `envelope.ts` is unchanged in
-//! v26.12.0, `base.ts` not yet re-verified) as plain functions over
+//! envelope.ts` and `base.ts`, re-verified against v26.12.0) as plain functions over
 //! `BudgetData`. Every value matches the cell of the same meaning in Actual:
 //! `budget-`, `sum-amount-`, `leftover-` and `carryover-` per category, the
 //! group sums, and the month summary that ends in `to-budget`.
@@ -16,7 +15,9 @@ use veritas_domain::{
 };
 
 use activity::Activity;
-use layout::{Layout, created_months};
+use layout::Layout;
+
+pub use layout::{BudgetRange, latest_allocated_month};
 use month::MonthData;
 
 pub(crate) use activity::counted_category;
@@ -91,9 +92,12 @@ pub enum SheetChange<'a> {
 
 /// The sheet for every month Actual creates, memoized per month and category.
 /// A change in month M recomputes M through the last month and nothing before.
+/// The month range is Actual's as of the last `compute` or `extend_range`,
+/// and no change shrinks it (PAR-1 rule 2).
 #[derive(Clone, Debug)]
 pub struct EnvelopeSheet {
 	today: CivilDate,
+	range: BudgetRange,
 	layout: Layout,
 	activity: Activity,
 	months: Vec<MonthData>,
@@ -101,13 +105,23 @@ pub struct EnvelopeSheet {
 
 impl EnvelopeSheet {
 	/// `today` decides the month range, exactly as Actual's clock does, so tests
-	/// and the oracle pin it.
+	/// and the oracle pin it. This is the range a budget gets when it opens.
 	pub fn compute(budget: &BudgetData, today: CivilDate) -> Result<Self, CoreError> {
-		let months = created_months(Activity::earliest_month(budget), today)?;
-		let layout = Layout::new(budget, months);
+		EnvelopeSheet::compute_over(budget, today, BudgetRange::of(budget, today)?)
+	}
+
+	/// The sheet over `range`, which a session passes to keep every month it
+	/// has already shown (`createAllBudgets` keeps `createdMonths`).
+	pub fn compute_over(
+		budget: &BudgetData,
+		today: CivilDate,
+		range: BudgetRange,
+	) -> Result<Self, CoreError> {
+		let layout = Layout::new(budget, range.months()?);
 		let activity = Activity::build(budget, &layout)?;
 		let mut sheet = EnvelopeSheet {
 			today,
+			range,
 			layout,
 			activity,
 			months: Vec::new(),
@@ -116,10 +130,23 @@ impl EnvelopeSheet {
 		Ok(sheet)
 	}
 
+	/// Actual's `get-budget-bounds`, which the Budget screen asks for each
+	/// time it opens: the range as the budget stands now, joined to the range
+	/// already created. True when months were added.
+	pub fn extend_range(&mut self, budget: &BudgetData) -> Result<bool, CoreError> {
+		let wanted = self.range.union(BudgetRange::of(budget, self.today)?);
+		if wanted == self.range {
+			return Ok(false);
+		}
+		*self = EnvelopeSheet::compute_over(budget, self.today, wanted)?;
+		Ok(true)
+	}
+
 	pub fn apply(&mut self, budget: &BudgetData, change: SheetChange<'_>) -> Result<(), CoreError> {
 		match change {
 			SheetChange::Structure => {
-				*self = EnvelopeSheet::compute(budget, self.today)?;
+				let range = self.with_first_for(Activity::earliest_month(budget))?;
+				*self = EnvelopeSheet::compute_over(budget, self.today, range)?;
 				Ok(())
 			}
 			SheetChange::Month(month) => {
@@ -133,8 +160,9 @@ impl EnvelopeSheet {
 			}
 			SheetChange::Transactions(ids) => {
 				let changed = self.activity.refresh(budget, &self.layout, ids)?;
-				if created_months(self.activity.earliest(), self.today)? != self.layout.months {
-					*self = EnvelopeSheet::compute(budget, self.today)?;
+				let range = self.with_first_for(self.activity.earliest())?;
+				if range != self.range {
+					*self = EnvelopeSheet::compute_over(budget, self.today, range)?;
 					return Ok(());
 				}
 				match changed {
@@ -143,6 +171,25 @@ impl EnvelopeSheet {
 				}
 			}
 		}
+	}
+
+	/// An older first transaction moves the start back. A later one leaves it,
+	/// and nothing but `extend_range` moves the end.
+	fn with_first_for(&self, earliest: Option<YearMonth>) -> Result<BudgetRange, CoreError> {
+		Ok(self.range.union(BudgetRange {
+			first: BudgetRange::first_for(earliest, self.today)?,
+			last: self.range.last,
+		}))
+	}
+
+	/// Every value from scratch over the same months, which the incremental
+	/// updates must always equal.
+	pub fn recomputed(&self, budget: &BudgetData) -> Result<Self, CoreError> {
+		EnvelopeSheet::compute_over(budget, self.today, self.range)
+	}
+
+	pub fn range(&self) -> BudgetRange {
+		self.range
 	}
 
 	pub fn today(&self) -> CivilDate {

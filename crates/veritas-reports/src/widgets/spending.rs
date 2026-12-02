@@ -175,13 +175,7 @@ fn budget_condition(condition: &Json) -> Result<Option<BudgetCondition>, CoreErr
 		Json::String(id) => Some(Some(id.clone())),
 		_ => None,
 	};
-	let ids = |value: &Json| {
-		value
-			.as_array()?
-			.iter()
-			.map(id)
-			.collect::<Option<Vec<_>>>()
-	};
+	let ids = |value: &Json| value.as_array()?.iter().map(id).collect::<Option<Vec<_>>>();
 	let Some(value) = condition.get("value") else {
 		return Ok(None);
 	};
@@ -194,10 +188,13 @@ fn budget_condition(condition: &Json) -> Result<Option<BudgetCondition>, CoreErr
 		Some("contains") => text.map(BudgetTest::Contains),
 		Some("doesNotContain") => text.map(BudgetTest::DoesNotContain),
 		Some("matches") => match text {
-			Some(source) if source.encode_utf16().count() > 256 => Some(BudgetTest::MatchesAnything),
-			Some(source) => Some(BudgetTest::Matches(JsPattern::new(&source).map_err(|why| {
-				unsupported(format!("a spending card filter with {why}"))
-			})?)),
+			Some(source) if source.encode_utf16().count() > 256 => {
+				Some(BudgetTest::MatchesAnything)
+			}
+			Some(source) => Some(BudgetTest::Matches(
+				JsPattern::new(&source)
+					.map_err(|why| unsupported(format!("a spending card filter with {why}")))?,
+			)),
 			None => None,
 		},
 		_ => None,
