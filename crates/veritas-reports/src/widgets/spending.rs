@@ -6,14 +6,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{Datelike, Days, NaiveDate};
-use veritas_domain::{BudgetData, Category, CategoryId, CoreError, Money, YearMonth};
-use veritas_rules::JsPattern;
+use veritas_domain::{BudgetData, CategoryId, CoreError, Money, YearMonth};
 
+use super::budget_analysis::{category_condition, category_passes};
 use super::summary::earliest_transaction;
 use super::{calculate_time_range, meta_filter};
 use crate::custom_report::Interval;
 use crate::json::Json;
-use crate::report_query::{day, like, normalise, query_rows, unsupported};
+use crate::report_query::{day, query_rows};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpendingMode {
@@ -146,98 +146,32 @@ fn average_months(
 		.map(|first| (first, last)))
 }
 
-/// One category or category-group condition as Actual 26.12's
-/// `filterCategoriesByConditions` reads it (`budgetDataQuery.ts:77-185`).
-enum BudgetTest {
-	Is(Option<String>),
-	IsNot(Option<String>),
-	OneOf(Vec<Option<String>>),
-	NotOneOf(Vec<Option<String>>),
-	Contains(String),
-	DoesNotContain(String),
-	/// A pattern over 256 UTF-16 units isn't compiled and passes every
-	/// category, so the budget line never drops what the query keeps.
-	MatchesAnything,
-	Matches(JsPattern),
-}
-
-struct BudgetCondition {
-	group: bool,
-	test: BudgetTest,
-}
-
-/// `isSupportedCategoryCondition`: `None` for a condition the card can't
-/// read in memory, which widens the budget line to every expense category.
-fn budget_condition(condition: &Json) -> Result<Option<BudgetCondition>, CoreError> {
-	let group = condition.get("field").and_then(Json::as_str) == Some("category_group");
-	let id = |value: &Json| match value {
-		Json::Null => Some(None),
-		Json::String(id) => Some(Some(id.clone())),
-		_ => None,
-	};
-	let ids = |value: &Json| value.as_array()?.iter().map(id).collect::<Option<Vec<_>>>();
-	let Some(value) = condition.get("value") else {
-		return Ok(None);
-	};
-	let text = value.as_str().map(str::to_owned);
-	let test = match condition.get("op").and_then(Json::as_str) {
-		Some("is") => id(value).map(BudgetTest::Is),
-		Some("isNot") => id(value).map(BudgetTest::IsNot),
-		Some("oneOf") => ids(value).map(BudgetTest::OneOf),
-		Some("notOneOf") => ids(value).map(BudgetTest::NotOneOf),
-		Some("contains") => text.map(BudgetTest::Contains),
-		Some("doesNotContain") => text.map(BudgetTest::DoesNotContain),
-		Some("matches") => match text {
-			Some(source) if source.encode_utf16().count() > 256 => {
-				Some(BudgetTest::MatchesAnything)
-			}
-			Some(source) => Some(BudgetTest::Matches(
-				JsPattern::new(&source)
-					.map_err(|why| unsupported(format!("a spending card filter with {why}")))?,
-			)),
-			None => None,
-		},
-		_ => None,
-	};
-	Ok(test.map(|test| BudgetCondition { group, test }))
-}
-
-impl BudgetCondition {
-	fn passes(&self, budget: &BudgetData, category: &Category) -> Result<bool, CoreError> {
-		let key = if self.group {
-			category.group.as_str()
-		} else {
-			category.id.as_str()
-		};
-		let text = if self.group {
-			budget
-				.category_groups
-				.get(&category.group)
-				.filter(|group| !group.tombstone)
-				.map_or(key, |group| group.name.as_str())
-		} else {
-			category.name.as_str()
-		};
-		let is = |value: &Option<String>| value.as_deref() == Some(key);
-		let contains = |needle: &str| like(&normalise(&format!("%{needle}%")), &normalise(text));
-		Ok(match &self.test {
-			BudgetTest::Is(value) => is(value),
-			BudgetTest::IsNot(value) => !is(value),
-			BudgetTest::OneOf(values) => values.iter().any(is),
-			BudgetTest::NotOneOf(values) => !values.is_empty() && !values.iter().any(is),
-			BudgetTest::Contains(needle) => contains(needle),
-			BudgetTest::DoesNotContain(needle) => !contains(needle),
-			BudgetTest::MatchesAnything => true,
-			BudgetTest::Matches(pattern) => pattern
-				.test(text)
-				.map_err(|_| unsupported("a spending card filter regex on this name".to_owned()))?,
-		})
+fn is_supported_category_condition(condition: &Json) -> bool {
+	let text = |value: Option<&Json>| matches!(value, Some(Json::String(_)));
+	let value = condition.get("value");
+	match condition.get("op").and_then(Json::as_str) {
+		Some("is" | "isNot" | "contains" | "doesNotContain" | "matches") => text(value),
+		Some("oneOf" | "notOneOf") => value
+			.and_then(Json::as_array)
+			.is_some_and(|values| values.iter().all(|value| text(Some(value)))),
+		_ => false,
 	}
 }
 
-/// `getSpendingBudgetFilters`: the expense categories whose budgets make the
-/// budget line. Conditions on anything but categories don't narrow it, and
-/// one it can't read in memory widens it to every expense category.
+/// `new RegExp` is skipped for a pattern over 256 UTF-16 units, and the
+/// condition then passes every category.
+fn passes_everything(condition: &Json) -> bool {
+	condition.get("op").and_then(Json::as_str) == Some("matches")
+		&& condition
+			.get("value")
+			.and_then(Json::as_str)
+			.is_some_and(|source| source.encode_utf16().count() > 256)
+}
+
+/// `getSpendingBudgetFilters` with `filterCategoriesByConditions`: the
+/// expense categories whose budgets make the budget line. Conditions on
+/// anything but categories don't narrow it, and one it can't read in memory
+/// widens it to every expense category.
 fn budget_categories(
 	budget: &BudgetData,
 	meta: Option<&Json>,
@@ -246,8 +180,7 @@ fn budget_categories(
 		.categories
 		.values()
 		.filter(|category| !category.tombstone && !category.is_income);
-	let mut conditions = Vec::new();
-	let relevant = meta
+	let conditions: Vec<&Json> = meta
 		.and_then(|meta| meta.get("conditions"))
 		.and_then(Json::as_array)
 		.unwrap_or_default()
@@ -262,25 +195,33 @@ fn budget_categories(
 				condition.get("field").and_then(Json::as_str),
 				Some("category" | "category_group")
 			)
-		});
-	for condition in relevant {
-		match budget_condition(condition)? {
-			Some(condition) => conditions.push(condition),
-			None => return Ok(expense.map(|category| category.id.clone()).collect()),
-		}
-	}
-	if conditions.is_empty() {
-		return Ok(expense.map(|category| category.id.clone()).collect());
-	}
+		})
+		.collect();
 	let any = meta
 		.and_then(|meta| meta.get("conditionsOp"))
 		.and_then(Json::as_str)
 		== Some("or");
+	let everything = conditions.is_empty()
+		|| !conditions
+			.iter()
+			.all(|condition| is_supported_category_condition(condition))
+		|| (any
+			&& conditions
+				.iter()
+				.any(|condition| passes_everything(condition)));
+	if everything {
+		return Ok(expense.map(|category| category.id.clone()).collect());
+	}
+	let tests = conditions
+		.into_iter()
+		.filter(|condition| !passes_everything(condition))
+		.map(category_condition)
+		.collect::<Result<Vec<_>, _>>()?;
 	let mut chosen = BTreeSet::new();
 	for category in expense {
-		let mut results = Vec::with_capacity(conditions.len());
-		for condition in &conditions {
-			results.push(condition.passes(budget, category)?);
+		let mut results = Vec::with_capacity(tests.len());
+		for test in &tests {
+			results.push(category_passes(test, budget, category)?);
 		}
 		let keep = if any {
 			results.iter().any(|passed| *passed)
