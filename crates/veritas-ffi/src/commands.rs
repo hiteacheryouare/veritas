@@ -411,7 +411,9 @@ pub enum Command {
 		bill_id: String,
 	},
 	/// Actual's "Post transaction", dated the next date, or "Post transaction
-	/// today". The next date moves once the daily service sees it paid.
+	/// today". Posted before the next date, the bill moves to the date after
+	/// it, or ends when none follows; otherwise the next date moves once the
+	/// daily service sees it paid.
 	PostBillNow {
 		bill_id: String,
 		dated_today: bool,
@@ -608,7 +610,7 @@ impl veritas_session::Command for Command {
 		)
 	}
 
-	fn clears_schedule_run(&self, data: &BudgetData) -> bool {
+	fn clears_schedule_run(&self, data: &BudgetData, today: CivilDate) -> bool {
 		let ending = |id: &str| {
 			data.schedules
 				.get(&ScheduleId::new(id))
@@ -620,6 +622,10 @@ impl veritas_session::Command for Command {
 			Command::PauseBill { bill_id } | Command::EndBill { bill_id } => ending(bill_id),
 			Command::ResumeBill { bill_id } => {
 				bills::clears_schedule_run(data, &ScheduleId::new(bill_id.as_str()))
+			}
+			Command::PostBillNow { bill_id, .. } => {
+				ending(bill_id)
+					&& veritas_rules::post_now_ends(data, &ScheduleId::new(bill_id.as_str()), today)
 			}
 			_ => false,
 		}
@@ -895,7 +901,8 @@ impl veritas_session::Command for Command {
 			} => bills::post_bill_now(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
-				dated_today.then(|| sheet.today()),
+				*dated_today,
+				sheet.today(),
 				now_ms(),
 			),
 			Command::ApplySuggestions { today } => {

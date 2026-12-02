@@ -1481,7 +1481,7 @@ Fields and types come from `lc/shared/rules.ts:62-88`. The ops allowed per type 
 | `category`, `category_group` | id | the id set without onBudget and offBudget, plus the internal op `and` |
 | `notes` | string | is, contains, matches, isNot, doesNotContain, hasTags, hasAnyTag (not oneOf or notOneOf) |
 | `amount` | number | is, isapprox, isbetween, gt, gte, lt, lte |
-| `date` | date | is, isapprox, gt, gte, lt, lte (**no isbetween**, although the TS type at `types/models/rule.ts:96-99` lists it, and `isValidOp` rejects it) |
+| `date` | date | is, isapprox, isbetween, gt, gte, lt, lte (isbetween since v26.12.0, `shared/rules.ts:8`; before, `isValidOp` rejected it) |
 | `cleared`, `reconciled`, `transfer`, `parent` | boolean | is |
 | `saved` | `saved` | none. `CONDITION_TYPES` has no `saved` entry, so constructing one throws (`condition.ts:203-214`) |
 
@@ -1494,7 +1494,7 @@ The value types are in `types/models/rule.ts:36-57`. `oneOf` and `notOneOf` take
 - **string**: `oneOf` and `notOneOf` drop falsy entries and lowercase the rest. Every other op lowercases the value, except `hasTags` and `hasAnyTag`, which keep the raw value. `contains`, `matches`, `doesNotContain` and the tag ops need a non-empty string (`condition.ts:105-142`).
 - **id**: the value is kept as-is, with no lowercasing. `oneOf`, `notOneOf` and `and` need an array (`condition.ts:80-90`). `nullable: true`, so `value: null` is legal (`condition.ts:79`).
 - **number**: a plain number becomes `{type:'literal', value}`, and `{num1,num2}` becomes `{type:'between'}`. `isbetween` needs the between form and every other op needs a literal (`condition.ts:147-176`, `rule-utils.ts:268-274`). It isn't nullable.
-- **date**: a string of length 10 is `{type:'date'}`, length 7 (`YYYY-MM`) is `{type:'month'}`, and length 4 is `{type:'year'}`. An object with `frequency` is `{type:'recur', schedule: RSchedule}` (`rule-utils.ts:220-266`). `isapprox` takes a date or a recur. `gt`, `gte`, `lt` and `lte` take exact dates only (`condition.ts:33-64`).
+- **date**: a string of length 10 is `{type:'date'}`, length 7 (`YYYY-MM`) is `{type:'month'}`, and length 4 is `{type:'year'}`. An object with `frequency` is `{type:'recur', schedule: RSchedule}` (`rule-utils.ts:220-266`). `isapprox` takes a date or a recur. `gt`, `gte`, `lt` and `lte` take exact dates only (`condition.ts:33-64`). Since v26.12.0 `isbetween` takes `{num1, num2}`, both full `YYYY-MM-DD` days, and anything else (a month, a year, a recur, a missing bound) throws `date-format` (`parseBetweenDate`, `rule-utils.ts:276-290`; `condition.ts:34-45`). The editor stores the pair as `{"num1":…,"num2":…}` (`normalizeDateRange`, `dc/components/util/betweenRange.ts`).
 - **boolean**: the value must be a JS boolean (`condition.ts:181-189`).
 
 **Evaluation in memory** (`Condition.eval`, `condition.ts:239-447`). This is the path `runRules` uses, so it is the one that matters for import, bank sync, manual entry and schedule posting.
@@ -1515,7 +1515,7 @@ Op semantics:
   - **number, `isapprox`**: `n − t ≤ v ≤ n + t`, where **`t = Math.round(Math.abs(n) * 0.075)`** (`:312-319`, `shared/rules.ts:234-236`). This is an f64 multiply followed by JS `Math.round`, which rounds halves up: n=100 gives 7.5, so t=8. n=−1535 gives t=115. Pinned by `index.test.ts:262-266`. [test]
   - **everything else, `is`**: `fieldValue === value` (`:322`). For an id with `value:null` this matches a null field.
 - `isNot`: `fieldValue !== value` (`:324-325`). There's no null guard, so a null field "is not X" is true.
-- `isbetween`: sorts `num1` and `num2`, then checks `low ≤ v ≤ high` inclusive (`:326-331`, `shared/rules.ts:153-158`).
+- `isbetween`: sorts `num1` and `num2`, then checks `low ≤ v ≤ high` inclusive (`:326-331`, `shared/rules.ts:153-158`). On a date (v26.12.0) the bounds and the field are `YYYY-MM-DD` strings, so this is a string comparison (`condition.ts:339-345`). The SQL path builds `[{$gte: low}, {$lte: high}]` for a date, and since v26.12.0 signs an amount range the way `eval` does: outflow is `amount ≤ 0` with `-amount` in the range, inflow `amount ≥ 0`, so 0 passes either (`transaction-rules.ts:675-707`).
 - `contains` and `doesNotContain`: `String(v).indexOf(value)` (`:332-341`). The match is literal and case-insensitive through lowercasing. An id field compares against **the raw id string**, not a name, so `payee contains "amzn"` never matches in memory even though the editor offers it (`getValidOps` for id includes `contains`). The SQL path (§6.1) matches on `payee.name`. **This is a real in-memory versus SQL divergence.** [unverified]
 - `oneOf` and `notOneOf`: `value.indexOf(v)` with strict equality. A null field is false for both (`:342-346`, `:377-381`).
 - `matches`: `new RegExp(this.value).test(v)` with **no flags** (`:418-427`). Both the pattern and the field are lowercased first, so the match is effectively case-insensitive. Lowercasing the pattern also **changes its meaning**: `\D→\d`, `\S→\s`, `\W→\w`, `\B→\b` and `[A-Z]→[a-z]`. An invalid regex gives false. Rust needs JS-regex semantics plus this lowercasing.
@@ -1659,7 +1659,7 @@ Further details:
   - `date` with **`isapprox` by default**. An existing op is kept.
   - `amount` with op `isapprox` (default), `is` or `isbetween` (`{num1,num2}`, integer cents)
 - `posts_transaction`, `name` and `custom_upcoming_length` are columns on `schedules` (`dc/components/schedules/ScheduleEditModal.tsx:124-131`).
-- **Completed schedules' rules keep running** in `runRules`, since nothing excludes them. `getCompletedScheduleRuleIds` is only used by the payees app (`lc/server/payees/app.ts:77`).
+- **Completed schedules' rules stop linking** (v26.12.0): `runRules` skips the rule of a live completed schedule unless it runs for that schedule's own post (`getCompletedScheduleRuleIds`, `transaction-rules.ts:320-328,402-404,447-449`). Before, nothing excluded them.
 
 **`RecurConfig`, the value of the date condition.**
 
@@ -1706,7 +1706,7 @@ Mapping to rschedule (`lc/shared/schedules.ts:201-253`):
   - `start` is `next_date` when the date op is `is` or the schedule auto-posts. Otherwise it's `next_date − 2d`.
   - **There is no upper bound.**
   - Pinned by `schedules.test.ts:278-462`.
-- `advanceSchedulesService` (`schedules/app.ts:680-825`) looks at every schedule that isn't completed and whose account is open:
+- `advanceSchedulesService` (`schedules/app.ts:680-825`) looks at every schedule that isn't completed and whose account is open or, since v26.12.0, that has no account (`:688-694`). One without an account is never posted, but the paid branch moves it on or completes it:
   - **posts_transaction**, with status paid (recurring only), due or missed: loop. On paid with `next_date == today`, stop. On paid, advance. On due or missed, post through `postTransactionForSchedule`, then stop if due or one-time, else advance and loop. This catches up missed recurring occurrences one by one.
   - **Without auto-post and paid**: recurring calls `setNextDate()` (from today). A one-time schedule whose date is before today becomes `completed = true`.
 - When it runs (`:860-881`): on a `sync` event of type success, error or unauthorized, when `metadata.json` `lastScheduleRun != today`. It records `lastScheduleRun = today` only on success.
@@ -1716,9 +1716,10 @@ Mapping to rschedule (`lc/shared/schedules.ts:201-253`):
   - The transaction is `{payee:_payee, account:_account, amount:getScheduledAmount(_amount), date: today ? currentDay() : next_date, schedule:id, cleared:false}`, sent through `addTransactions`. That runs the rules: the schedule's own rule actions run unconditionally, and transfers run.
   - `getScheduledAmount` returns the number, or `Math.round((num1+num2)/2)` for `isbetween` (`lc/shared/schedules.ts:356-369`).
   - It never posts without an account.
+  - Since v26.12.0 a post before `next_date` pays that occurrence: when the schedule has a date condition and `next_date > currentDay()`, it calls `skipNextDate`, or `updateSchedule({completed: true})` when `getNextDateAfter` finds no later date (`:624-635`). A schedule without an account returns before posting or moving (`:604-606`).
 - UI actions (`dc/components/schedules/index.tsx:48-75`):
   - **Post transaction** calls `schedule/post-transaction` and dates the transaction `next_date`.
-  - **Post transaction today** dates it `currentDay()`. [unverified] A transaction dated before the match start doesn't count as paid, so posting "today" well before the due date leaves the schedule unpaid.
+  - **Post transaction today** dates it `currentDay()`. Before v26.12.0 a transaction dated before the match start didn't count as paid, so posting "today" well before the due date left the schedule unpaid. Since v26.12.0 the post moves the schedule on (above).
   - **Skip next date** calls `setNextDate({advance:true})` (`schedules/app.ts:505-507`). On a one-time schedule it's a no-op, because `getNextDateAfter` returns null.
   - **Complete** only sets `completed = 1`.
   - **Restart** sets `completed: false` and `resetNextDate: true`.

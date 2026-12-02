@@ -2592,17 +2592,15 @@ fn upcoming_bills_carry_their_amount_kind_account_and_category() {
 	assert_eq!(kinds("power").0, Some(veritas_ffi::BillAmountKind::About));
 	assert_eq!(kinds("water").0, Some(veritas_ffi::BillAmountKind::Between));
 	assert_eq!(kinds("savings").1, None, "a bill without a category");
-	// v14 paidTodayCounts: the bill editor's answer, on its next occurrence only.
+	// v30 paidTodayCounts: Post today pays a bill's next occurrence, and
+	// only that one, whenever the bill has an account (Actual 26.12 moves a
+	// bill posted early past its date).
 	let mut seen = std::collections::BTreeSet::new();
 	for row in &upcoming {
-		let editor = session
-			.bill(row.bill_id.clone(), "2026-11-01".to_owned())
-			.unwrap()
-			.paid_today_counts;
 		let first = seen.insert(row.bill_id.clone());
 		assert_eq!(
 			row.paid_today_counts,
-			first && editor,
+			first && row.account_id.is_some(),
 			"{} on {}",
 			row.bill_id,
 			row.date
@@ -2613,7 +2611,7 @@ fn upcoming_bills_carry_their_amount_kind_account_and_category() {
 	assert_eq!(
 		(water_rows[0].date.as_str(), water_rows[0].paid_today_counts),
 		("2026-11-18", true),
-		"two days out, Paid today pays the next occurrence"
+		"two days out, Post today pays the next occurrence"
 	);
 	assert!(water_rows[1..].iter().all(|row| !row.paid_today_counts));
 	let ours = scratch.join("ours.zip");
@@ -2951,6 +2949,10 @@ fn sample(kind: veritas_ffi::RuleValueKind, field: RuleField, group: &str) -> Ru
 		},
 		K::DateMonthOrYear => RuleValue::Month {
 			month: "2026-11".to_owned(),
+		},
+		K::DateRange => RuleValue::DateRange {
+			num1: "2026-11-01".to_owned(),
+			num2: "2026-11-30".to_owned(),
 		},
 		K::Bool => RuleValue::Bool { value: true },
 		K::Percent => RuleValue::Percent { percent: 50.0 },
@@ -3456,12 +3458,12 @@ fn a_range_bill_takes_its_smaller_amount_first_and_reads_actuals_either_way() {
 
 #[test]
 fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
-	// v15 paidTodayCounts against Actual's own verdict. Two confirm-first
+	// v30 paidTodayCounts against Actual's own verdict. Two confirm-first
 	// bills, one due in 2 days and one in 5. "Post today" on each, then the
-	// schedule service once both dates have passed: Actual moves a bill on
-	// only when it counted today's row as paying the occurrence (the other
-	// stays on its missed date), which is what the tray's flag must have
-	// said beforehand. Veritas and Actual must agree on both.
+	// schedule service once both dates have passed. Since 26.12 a post before
+	// the next date pays that occurrence, so both move on, which is what the
+	// tray's flag must have said beforehand (v15 asked first on the bill 5
+	// days out). Veritas and Actual must agree on both.
 	let scratch = Scratch::new("paid-today-counts");
 	let setup = import(&scratch, &small_zip(), "setup");
 	see(&setup, "2026-11-16");
@@ -3487,7 +3489,7 @@ fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
 			.paid_today_counts
 	};
 	assert!(flag("near"), "2 days out: Post today pays the occurrence");
-	assert!(!flag("far"), "5 days out: Post today doesn't");
+	assert!(flag("far"), "5 days out too, since Actual 26.12");
 	let base = scratch.join("base.zip");
 	export(&setup, &base);
 	setup.close().unwrap();
@@ -3517,9 +3519,9 @@ fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
 		ours,
 		[
 			("near".to_owned(), Some("2026-12-18".to_owned())),
-			("far".to_owned(), Some("2026-11-21".to_owned())),
+			("far".to_owned(), Some("2026-12-21".to_owned())),
 		],
-		"the service moved on exactly the bill the flag said Post today would pay"
+		"Post today moved on each bill the flag said it would pay"
 	);
 	session.close().unwrap();
 
@@ -3559,4 +3561,153 @@ fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
 		})
 		.collect();
 	assert_eq!(ours, theirs, "Actual's service agrees");
+}
+
+#[test]
+fn a_date_range_rule_is_listed_runs_and_saves_as_actual_26_12_stores_it() {
+	// v30: Actual 26.12 takes `isbetween` on a date, two full days in either
+	// order with both ends counting (lc/server/rules/condition.ts:34-45,
+	// 339-345). Before, Veritas took such a rule for one Actual drops.
+	let choices = veritas_ffi::rule_choices().unwrap();
+	let date_ops: Vec<(RuleConditionOp, veritas_ffi::RuleValueKind)> = choices
+		.condition_fields
+		.iter()
+		.find(|choice| choice.field == RuleField::Date)
+		.unwrap()
+		.ops
+		.iter()
+		.map(|choice| (choice.op, choice.value))
+		.collect();
+	assert!(date_ops.contains(&(
+		RuleConditionOp::IsBetween,
+		veritas_ffi::RuleValueKind::DateRange
+	)));
+
+	let scratch = Scratch::new("date-range");
+	let session = import(&scratch, &small_zip(), "veritas");
+	see(&session, "2026-11-12");
+	let range = RuleValue::DateRange {
+		num1: "2026-11-10".to_owned(),
+		num2: "2026-11-01".to_owned(),
+	};
+	let rule = create_rule(
+		&session,
+		draft(
+			RuleConditionsOp::And,
+			vec![condition(
+				RuleField::Date,
+				RuleConditionOp::IsBetween,
+				range.clone(),
+			)],
+			vec![set(RuleField::Notes, words("early november"))],
+		),
+	);
+	let listed = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|sentence| sentence.id == rule)
+		.unwrap();
+	assert_eq!(listed.access, RuleAccess::Editable);
+	assert!(listed.runs_in_veritas);
+	assert_eq!(listed.conditions[0].value, range);
+
+	for (id, date) in [
+		("before", "2026-10-31"),
+		("first", "2026-11-01"),
+		("last", "2026-11-10"),
+		("after", "2026-11-11"),
+	] {
+		perform(&session, spend(id, date, -1_000, None, Some("Shop"), None));
+	}
+	let notes: Vec<(String, Option<String>)> = scheduled_rows_all(&session)
+		.into_iter()
+		.filter(|row| ["before", "first", "last", "after"].contains(&row.id.as_str()))
+		.map(|row| (row.id, row.notes))
+		.collect();
+	let early = |id: &str| (id.to_owned(), Some("early november".to_owned()));
+	assert_eq!(
+		notes,
+		[
+			("after".to_owned(), None),
+			early("last"),
+			early("first"),
+			("before".to_owned(), None)
+		]
+	);
+	session.close().unwrap();
+
+	let stored: String = sqlite(&scratch, "veritas")
+		.query_row(
+			"SELECT conditions FROM rules WHERE id = ?",
+			[&rule],
+			|row| row.get(0),
+		)
+		.unwrap();
+	assert_eq!(
+		stored,
+		r#"[{"op":"isbetween","field":"date","value":{"num1":"2026-11-10","num2":"2026-11-01"},"type":"date"}]"#
+	);
+}
+
+#[test]
+fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
+	// Actual 26.12's postTransactionForSchedule (lc/server/schedules/app.ts:
+	// 624-635): a post before the next date pays that occurrence. Ending an
+	// auto-post bill lets the service run again today, as updateSchedule does.
+	let scratch = Scratch::new("post-early");
+	let session = import(&scratch, &small_zip(), "veritas");
+	see(&session, "2026-11-05");
+	create(
+		&session,
+		"water",
+		bill(
+			"Water",
+			CITY_POWER,
+			BillAmount::Exact { amount: -4_000 },
+			monthly("2026-11-20", None),
+			None,
+			false,
+		),
+	);
+	create(
+		&session,
+		"permit",
+		bill(
+			"Parking permit",
+			CITY_POWER,
+			BillAmount::Exact { amount: -6_000 },
+			BillDate::Once {
+				date: "2026-11-25".to_owned(),
+			},
+			None,
+			true,
+		),
+	);
+	session.maintain("2026-11-05".to_owned()).unwrap();
+	assert_eq!(last_run(&scratch, "veritas").as_deref(), Some("2026-11-05"));
+
+	perform(
+		&session,
+		Command::PostBillNow {
+			bill_id: "water".to_owned(),
+			dated_today: false,
+		},
+	);
+	let water = bill_on(&session, "water", "2026-11-05");
+	assert_eq!(water.next_date.as_deref(), Some("2026-12-20"));
+	assert_eq!(water.last_paid_date.as_deref(), Some("2026-11-20"));
+
+	perform(
+		&session,
+		Command::PostBillNow {
+			bill_id: "permit".to_owned(),
+			dated_today: true,
+		},
+	);
+	let permit = bill_on(&session, "permit", "2026-11-05");
+	assert_eq!(permit.status, BillStatus::Completed);
+	assert_eq!(permit.last_paid_date.as_deref(), Some("2026-11-05"));
+	assert_eq!(last_run(&scratch, "veritas"), None);
+	session.close().unwrap();
 }

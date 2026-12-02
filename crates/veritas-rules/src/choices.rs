@@ -31,6 +31,8 @@ pub enum ValueKind {
 	Date,
 	/// `YYYY-MM-DD`, `YYYY-MM` or `YYYY`: a date `is` matches a day, a month or a year.
 	DateMonthOrYear,
+	/// A date `isbetween`'s two days (v26.12.0, `BetweenDateInput` in `RuleEditor.tsx:352-361`).
+	DateRange,
 	Bool,
 	/// A split line's percentage of what the fixed amounts leave.
 	Percent,
@@ -71,6 +73,7 @@ pub fn condition_value(field: Field, op: Op) -> ValueKind {
 		(FieldKind::Number, Op::IsBetween) => ValueKind::AmountRange,
 		(FieldKind::Number, _) => ValueKind::Amount,
 		(FieldKind::Date, Op::Is) => ValueKind::DateMonthOrYear,
+		(FieldKind::Date, Op::IsBetween) => ValueKind::DateRange,
 		(FieldKind::Date, _) => ValueKind::Date,
 		(FieldKind::Boolean, _) => ValueKind::Bool,
 	}
@@ -157,6 +160,27 @@ mod tests {
 				assert!(op.valid_for(choice.field), "{:?} {op:?}", choice.field);
 			}
 		}
+	}
+
+	#[test]
+	fn a_date_offers_a_range_of_two_days() {
+		let date = choices()
+			.conditions
+			.into_iter()
+			.find(|choice| choice.field == Field::Date)
+			.unwrap();
+		assert_eq!(
+			date.ops,
+			[
+				(Op::Is, ValueKind::DateMonthOrYear),
+				(Op::IsApprox, ValueKind::Date),
+				(Op::IsBetween, ValueKind::DateRange),
+				(Op::Gt, ValueKind::Date),
+				(Op::Gte, ValueKind::Date),
+				(Op::Lt, ValueKind::Date),
+				(Op::Lte, ValueKind::Date),
+			]
+		);
 	}
 
 	#[test]

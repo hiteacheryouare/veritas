@@ -758,11 +758,11 @@ fn a_year_of_household_bills_matches_actual_step_by_step() {
 				(plan, ops)
 			}
 			PostNow(n) => (
-				post_now(&book, &budget, &mut payees, &schedule(n), None).unwrap(),
+				post_now(&book, &budget, &mut payees, &schedule(n), false, day(today)).unwrap(),
 				vec![json!({"op": "postSchedule", "id": schedule(n).as_str()}).to_string()],
 			),
 			PostToday(n) => (
-				post_now(&book, &budget, &mut payees, &schedule(n), Some(day(today))).unwrap(),
+				post_now(&book, &budget, &mut payees, &schedule(n), true, day(today)).unwrap(),
 				vec![json!({"op": "postSchedule", "id": schedule(n).as_str(), "today": true}).to_string()],
 			),
 			Skip(n) => (
