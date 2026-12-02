@@ -4755,16 +4755,16 @@ pub(crate) mod tests {
 				(row.amount.minor(), row.date.to_string().as_str()),
 				(251_000, "2026-11-29")
 			);
-			// Inside the 2-day window of a confirm-first bill, so it reads paid,
-			// and the next service run completes it.
+			// Paid before its date, so the one-time bill completes at once, as
+			// Actual 26.12's Post transaction does (Ryan's ruling on #160).
 			let pay = &paid.schedules[&veritas_domain::ScheduleId::new("pay")];
-			assert!(!pay.completed);
+			assert!(pay.completed);
 			assert_eq!(
 				crate::bills::bill_detail(&paid, "pay", crate::budget::civil_date(TODAY).unwrap())
 					.unwrap()
 					.bill
 					.status,
-				BillStatus::Paid
+				BillStatus::Completed
 			);
 		}
 	}
