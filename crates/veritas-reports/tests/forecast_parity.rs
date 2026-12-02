@@ -402,3 +402,35 @@ fn a_row_posted_in_an_account_the_card_leaves_out_is_posted() {
 	post_split(&mut book, "SAV", "2027-02-13");
 	assert_eq!(february_ending(&book, json!({})), 500_000);
 }
+
+/// A line Actual's card would throw on is a problem card naming the line,
+/// and drawing the card reads `meta` without changing it.
+#[test]
+fn a_line_actuals_card_cant_draw_is_named_in_the_problem() {
+	let book = january();
+	let today = day("2027-01-10");
+	let sheet = EnvelopeSheet::compute(&book.budget, CivilDate::from(today)).unwrap();
+	for (series, message) in [
+		(
+			json!([{"id": "a", "name": "Fine", "conditions": [], "conditionsOp": "and"}, {"id": "b", "conditions": [], "conditionsOp": "and"}]),
+			"Line 2 has no name, so this card can't be drawn.",
+		),
+		(
+			json!([{"id": "a", "name": "Checking", "accounts": null, "conditions": [], "conditionsOp": "and"}]),
+			"Line 1 (\"Checking\") has its accounts set to null, so this card can't be drawn.",
+		),
+		(
+			json!([{"id": "a", "name": "Odd", "accounts": [7], "conditions": [], "conditionsOp": "and"}]),
+			"Line 1 (\"Odd\") lists accounts Veritas can't read, so this card can't be drawn.",
+		),
+	] {
+		let text = january_meta(json!({ "series": series })).to_string();
+		let meta = Json::parse(&text).unwrap();
+		let refused = balance_forecast_card(&book.budget, &sheet, Some(&meta), today);
+		assert!(
+			matches!(&refused, Err(veritas_domain::CoreError::Invalid(found)) if found == message),
+			"{refused:?}"
+		);
+		assert_eq!(meta.stringify(), Json::parse(&text).unwrap().stringify());
+	}
+}

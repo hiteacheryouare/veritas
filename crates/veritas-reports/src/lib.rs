@@ -53,9 +53,9 @@ pub use tax::{
 	extract_tags, row_text, summary_csv, tax_summary,
 };
 pub use widget_meta::{
-	DEFAULT_MARKDOWN, TimeFrame, WidgetSettings, add_widget, check_conditions, condition,
-	create_page, delete_page, live_widget, parse_meta, read_settings, remove_widget, rename_page,
-	set_widget_settings, write_settings,
+	DEFAULT_MARKDOWN, ForecastLineSetting, TimeFrame, WidgetSettings, add_widget, check_conditions,
+	condition, create_page, delete_page, live_widget, parse_meta, read_settings, remove_widget,
+	rename_page, set_widget_settings, write_settings,
 };
 pub use widgets::{
 	AgeOfMoney, AgePoint, BalanceForecastCard, BudgetAnalysis, BudgetAnalysisMonth, CalendarDay,

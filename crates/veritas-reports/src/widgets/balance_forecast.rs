@@ -544,13 +544,28 @@ struct SeriesLine<'a> {
 	any: bool,
 }
 
+/// The words a problem card uses for line `index`: "Line 2", with its
+/// name when it has one.
+fn line_label(index: usize, line: &Json) -> String {
+	match line
+		.get("name")
+		.and_then(Json::as_str)
+		.map(str::trim)
+		.filter(|name| !name.is_empty())
+	{
+		Some(name) => format!("Line {} (\"{name}\")", index + 1),
+		None => format!("Line {}", index + 1),
+	}
+}
+
 /// `meta.series`, with each blank name read as "Line {n}". `None` when the
-/// card has no lines or draws the tracking budget.
+/// card has no lines or draws the tracking budget. A line Actual's card
+/// would throw on is refused with a message naming it; `meta` is never
+/// changed.
 fn series_lines(
 	meta: Option<&Json>,
 	source: ForecastSource,
 ) -> Result<Option<Vec<SeriesLine<'_>>>, CoreError> {
-	let invalid = |what: &str| CoreError::Invalid(format!("the forecast card's line {what}"));
 	let Some(lines) = meta
 		.and_then(|meta| meta.get("series"))
 		.and_then(Json::as_array)
@@ -562,6 +577,12 @@ fn series_lines(
 		.iter()
 		.enumerate()
 		.map(|(index, line)| {
+			let refuse = |problem: &str| {
+				CoreError::Invalid(format!(
+					"{} {problem}, so this card can't be drawn.",
+					line_label(index, line)
+				))
+			};
 			let id = match line.get("id") {
 				Some(Json::String(id)) => id.clone(),
 				Some(other) => other.stringify(),
@@ -570,11 +591,13 @@ fn series_lines(
 			let name = line
 				.get("name")
 				.and_then(Json::as_str)
-				.ok_or_else(|| invalid("name"))?
+				.ok_or_else(|| refuse("has no name"))?
 				.trim();
 			let accounts = match line.get("accounts") {
-				Some(Json::Null) => return Err(invalid("accounts")),
-				value => account_list(value, "line accounts")?,
+				None => None,
+				Some(Json::Null) => return Err(refuse("has its accounts set to null")),
+				value => account_list(value, "line accounts")
+					.map_err(|_| refuse("lists accounts Veritas can't read"))?,
 			};
 			Ok(SeriesLine {
 				id,
