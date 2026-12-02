@@ -28,6 +28,8 @@ public extension ReadOnlyKind {
 			ReadOnlyNotice(message: "The integrity check found problems in this budget, so it's read-only.", action: .showIntegrityReport)
 		case .newerVeritasSchema:
 			ReadOnlyNotice(message: "A newer version of Veritas changed this budget, so it's read-only. Update Veritas to edit it.", action: nil)
+		case .currencyScale:
+			ReadOnlyNotice(message: "This budget's currency has no decimal places, so it's read-only. Veritas needs an update to edit it. Edit it in Actual for now.", action: nil)
 		}
 	}
 }

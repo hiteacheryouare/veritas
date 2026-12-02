@@ -1141,6 +1141,7 @@ fn new_account(
 }
 
 #[test]
+#[ignore = "yen budgets are read-only until the one-scale fix (Actual 26.12 C3)"]
 fn d77_sg_8_a_yen_goal_with_spending_keeps_its_budget_and_a_dollar_goal_still_gets_a_suggestion() {
 	// FC-5 SG-8 through the FFI on budgets made the way Ryan makes them: a
 	// goal "New laptop" (target 150000 on the budget scale, due 2027-06-15)

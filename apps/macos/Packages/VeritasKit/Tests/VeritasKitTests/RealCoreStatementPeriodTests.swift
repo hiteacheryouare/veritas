@@ -42,7 +42,7 @@ struct RealCoreStatementPeriodTests {
 		}
 	}
 
-	@Test func aYenBudgetsBalanceSheetShowsItsTrueAmountsAndNamesTheCurrency() async throws {
+	@Test(.disabled("yen budgets are read-only until the one-scale fix (Actual 26.12 C3)")) func aYenBudgetsBalanceSheetShowsItsTrueAmountsAndNamesTheCurrency() async throws {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
 			await workspace.createBudget(CurrencySwitchTests.yen)

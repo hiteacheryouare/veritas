@@ -473,6 +473,41 @@ fn a_tracking_budget_opens_read_only() {
 	assert_eq!(session.read_only(), Some(ReadOnlyReason::TrackingBudget));
 }
 
+fn set_currency(dir: &Path, code: &str) {
+	sql(
+		dir,
+		&format!(
+			"INSERT INTO preferences (id, value) VALUES ('defaultCurrencyCode', '{code}')
+			ON CONFLICT (id) DO UPDATE SET value = excluded.value;"
+		),
+	);
+}
+
+#[test]
+fn a_budget_in_a_currency_without_decimals_opens_read_only() {
+	// Actual 26.12 stores every currency at 2 places (C3)
+	for code in ["JPY", "KRW", "IRR"] {
+		let (_root, dir) = imported("session-zero-places");
+		set_currency(&dir, code);
+		let session = TestSession::open(&dir, TestClock::new().options()).unwrap();
+		assert_eq!(
+			session.read_only(),
+			Some(ReadOnlyReason::CurrencyScale),
+			"{code}"
+		);
+	}
+}
+
+#[test]
+fn a_budget_in_a_two_place_currency_opens_read_write() {
+	for code in ["USD", "EUR"] {
+		let (_root, dir) = imported("session-two-places");
+		set_currency(&dir, code);
+		let session = TestSession::open(&dir, TestClock::new().options()).unwrap();
+		assert_eq!(session.read_only(), None, "{code}");
+	}
+}
+
 #[test]
 fn a_folder_without_a_budget_is_a_file_error() {
 	let root = TempDir::new("session-empty");

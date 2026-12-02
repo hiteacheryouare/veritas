@@ -69,7 +69,7 @@ struct CurrencyEdgeTests {
 		}
 	}
 
-	@Test func aZeroPlaceCurrencyWithTheSymbolAfterReadsAndTypesWholeRials() async throws {
+	@Test(.disabled("yen budgets are read-only until the one-scale fix (Actual 26.12 C3)")) func aZeroPlaceCurrencyWithTheSymbolAfterReadsAndTypesWholeRials() async throws {
 		// IRR in Actual's table: 0 places, symbol after the amount, spaced as Actual's picker sets it.
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
@@ -107,7 +107,7 @@ struct CurrencyEdgeTests {
 		}
 	}
 
-	@Test func undoNeverReachesAcrossASwitchToAnotherBudget() async throws {
+	@Test(.disabled("yen budgets are read-only until the one-scale fix (Actual 26.12 C3)")) func undoNeverReachesAcrossASwitchToAnotherBudget() async throws {
 		// R-REL-5 is per session: switching budgets starts a new history.
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace

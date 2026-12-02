@@ -984,8 +984,9 @@ fn rank(reason: Option<ReadOnlyReason>) -> u8 {
 		Some(ReadOnlyReason::AuditFailed) => 1,
 		Some(ReadOnlyReason::NewerVeritasSchema) => 2,
 		Some(ReadOnlyReason::TrackingBudget) => 3,
-		Some(ReadOnlyReason::OpenElsewhere) => 4,
-		None => 5,
+		Some(ReadOnlyReason::CurrencyScale) => 4,
+		Some(ReadOnlyReason::OpenElsewhere) => 5,
+		None => 6,
 	}
 }
 
@@ -1080,6 +1081,11 @@ fn inspect<B: Backend>(db: &Path) -> Result<(B, Loaded, Option<ReadOnlyReason>),
 	let loaded = loaded?;
 	if reason.is_none() && loaded.data.budget_type == BudgetType::Tracking {
 		reason = Some(ReadOnlyReason::TrackingBudget);
+	}
+	// Actual 26.12 stores every currency's budget at 2 implied decimals, and
+	// Veritas still writes cells at the currency's own scale (C3).
+	if reason.is_none() && loaded.data.format.decimal_places() == 0 {
+		reason = Some(ReadOnlyReason::CurrencyScale);
 	}
 	Ok((reader, loaded, reason))
 }

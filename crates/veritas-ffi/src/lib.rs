@@ -148,6 +148,7 @@ pub enum ReadOnlyKind {
 	OpenElsewhere,
 	AuditFailed,
 	NewerVeritasSchema,
+	CurrencyScale,
 }
 
 impl From<CoreError> for FfiError {

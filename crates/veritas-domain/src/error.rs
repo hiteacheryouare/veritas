@@ -45,6 +45,7 @@ pub enum ReadOnlyReason {
 	OpenElsewhere,
 	AuditFailed,
 	NewerVeritasSchema,
+	CurrencyScale,
 }
 
 impl std::fmt::Display for ReadOnlyReason {
@@ -59,6 +60,9 @@ impl std::fmt::Display for ReadOnlyReason {
 			ReadOnlyReason::OpenElsewhere => "it's open in another Veritas window",
 			ReadOnlyReason::AuditFailed => "its integrity audit found problems",
 			ReadOnlyReason::NewerVeritasSchema => "it was saved by a newer version of Veritas",
+			ReadOnlyReason::CurrencyScale => {
+				"its currency has no decimal places, which Veritas can't edit yet"
+			}
 		})
 	}
 }

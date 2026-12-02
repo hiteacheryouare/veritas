@@ -2206,6 +2206,7 @@ pub(crate) mod tests {
 	}
 
 	#[test]
+	#[ignore = "yen budgets are read-only until the one-scale fix (Actual 26.12 C3)"]
 	fn a_zero_place_goal_keeps_spending_on_the_register_scale_and_never_reads_over() {
 		// CLS-12.14's example: a yen goal budgeted 30000 (budget scale), then a
 		// 500 yen purchase stored as -50000 (register scale). Spending to date

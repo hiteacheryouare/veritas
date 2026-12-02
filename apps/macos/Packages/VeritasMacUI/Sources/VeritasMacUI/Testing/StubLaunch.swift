@@ -37,6 +37,7 @@ struct StubLaunch {
 		case "openElsewhere": .openElsewhere
 		case "auditFailed": .auditFailed
 		case "newerVeritasSchema": .newerVeritasSchema
+		case "currencyScale": .currencyScale
 		default: nil
 		}
 	}

@@ -11,7 +11,7 @@ import VeritasCore
 struct CurrencySwitchTests {
 	static let yen = NewBudget(name: "Yen", currencyCode: "JPY", numberStyle: .commaDot, accounts: [], hasRetirementPlan: false, hasHealthSavingsAccount: false)
 
-	@Test func switchingToAZeroPlaceBudgetTypesWholeYenAndBackTypesCents() async throws {
+	@Test(.disabled("yen budgets are read-only until the one-scale fix (Actual 26.12 C3)")) func switchingToAZeroPlaceBudgetTypesWholeYenAndBackTypesCents() async throws {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
 			let dollars = try budget.directory
@@ -57,7 +57,7 @@ struct CurrencySwitchTests {
 		}
 	}
 
-	@Test func aGoalTargetTypedAfterTheSwitchUsesTheNewPlaces() async throws {
+	@Test(.disabled("yen budgets are read-only until the one-scale fix (Actual 26.12 C3)")) func aGoalTargetTypedAfterTheSwitchUsesTheNewPlaces() async throws {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
 			let goals = GoalsScreenModel(workspace: workspace)

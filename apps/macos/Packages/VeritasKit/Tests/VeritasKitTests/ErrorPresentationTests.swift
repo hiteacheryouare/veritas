@@ -97,7 +97,7 @@ struct ErrorPresentationTests {
 	}
 
 	@Test func everyReadOnlyReasonExplainsItselfInPlainWords() {
-		let kinds: [ReadOnlyKind] = [.newerActualVersion, .trackingBudget, .openElsewhere, .auditFailed, .newerVeritasSchema]
+		let kinds: [ReadOnlyKind] = [.newerActualVersion, .trackingBudget, .openElsewhere, .auditFailed, .newerVeritasSchema, .currencyScale]
 		for kind in kinds {
 			let message = kind.notice.message
 			#expect(message.contains("read-only"), "\(kind)")

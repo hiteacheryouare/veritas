@@ -6,7 +6,7 @@ import VeritasCore
 /// Dashboard cards in a 0-place budget through the real core (CLS-12.10).
 @MainActor
 struct ZeroPlaceReportTests {
-	@Test func everyCardFigureReadsAtItsTrueAmountInAYenBudget() async throws {
+	@Test(.disabled("yen budgets are read-only until the one-scale fix (Actual 26.12 C3)")) func everyCardFigureReadsAtItsTrueAmountInAYenBudget() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		let workspace = WorkspaceModel(library: CoreBudgetLibrary(budgetsDirectory: budgets), format: MoneyFormat())

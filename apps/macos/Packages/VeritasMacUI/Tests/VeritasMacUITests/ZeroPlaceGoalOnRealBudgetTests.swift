@@ -8,7 +8,7 @@ import VeritasKit
 /// mixes the budget's and the register's scales, so it is only "Available".
 @MainActor
 struct ZeroPlaceGoalOnRealBudgetTests {
-	@Test func aSpentYenGoalReadsAvailableAndNeverOverOrLeft() async throws {
+	@Test(.disabled("yen budgets are read-only until the one-scale fix (Actual 26.12 C3)")) func aSpentYenGoalReadsAvailableAndNeverOverOrLeft() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		let workspace = WorkspaceModel(library: CoreBudgetLibrary(budgetsDirectory: budgets), format: MoneyFormat())

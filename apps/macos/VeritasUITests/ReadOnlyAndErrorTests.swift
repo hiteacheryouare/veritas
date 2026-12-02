@@ -13,7 +13,8 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 			"trackingBudget": "This is a tracking budget",
 			"openElsewhere": "This budget is open in another window",
 			"auditFailed": "The integrity check found problems",
-			"newerVeritasSchema": "A newer version of Veritas changed this budget"
+			"newerVeritasSchema": "A newer version of Veritas changed this budget",
+			"currencyScale": "This budget's currency has no decimal places"
 		]
 		for (kind, opening) in expected {
 			let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubReadOnly", kind])

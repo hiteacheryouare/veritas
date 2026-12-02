@@ -21,6 +21,7 @@ impl From<ReadOnlyReason> for ReadOnlyKind {
 			ReadOnlyReason::OpenElsewhere => ReadOnlyKind::OpenElsewhere,
 			ReadOnlyReason::AuditFailed => ReadOnlyKind::AuditFailed,
 			ReadOnlyReason::NewerVeritasSchema => ReadOnlyKind::NewerVeritasSchema,
+			ReadOnlyReason::CurrencyScale => ReadOnlyKind::CurrencyScale,
 		}
 	}
 }

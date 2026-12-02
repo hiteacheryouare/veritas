@@ -84,7 +84,7 @@ struct CannedQueries: ReadOnlyBudgetQueries {
 /// Goals and the budget month in a 0-place budget through the real core (CLS-12.10, CLS-12.14).
 @MainActor
 struct AssistantZeroPlaceTests {
-	@Test func aYenBudgetPutsTheScaleNoteFirstAndKeepsSpendingApartFromAvailable() async throws {
+	@Test(.disabled("yen budgets are read-only until the one-scale fix (Actual 26.12 C3)")) func aYenBudgetPutsTheScaleNoteFirstAndKeepsSpendingApartFromAvailable() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		let workspace = WorkspaceModel(library: CoreBudgetLibrary(budgetsDirectory: budgets), format: MoneyFormat())
@@ -141,7 +141,7 @@ struct AssistantZeroPlaceTests {
 		await workspace.closeBudget()
 	}
 
-	@Test func aYenGoalWithSpendingRecordedSaysSoWithNoFigure() async throws {
+	@Test(.disabled("yen budgets are read-only until the one-scale fix (Actual 26.12 C3)")) func aYenGoalWithSpendingRecordedSaysSoWithNoFigure() async throws {
 		// D77: in a budget without 2 places, an active goal with spending has no ETA and no needed amount.
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
