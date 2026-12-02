@@ -25,7 +25,9 @@ public enum CardWords {
 		case .monteCarlo(_, _, let endAge, let simulations, _):
 			let runs = Int(simulations).formatted(.number.grouping(.automatic))
 			let age = number(endAge)
-			return "A projection, not a promise. It runs \(runs) simulated lifetimes from a fixed starting point, so the same settings give the same answer. Each year's return comes from the model you choose: random draws, random historical years, blocks of consecutive historical years, or replays of actual history. With random draws, inflation averages 2.5% a year with 2% variation unless you change it. With the historical models each simulated year uses that year's actual inflation. Inflation can be turned off, and then spending stays flat. The success rate is the share of simulated runs in which the money lasts to age \(age)."
+			let caption = "A projection, not a promise. It runs \(runs) simulated lifetimes from a fixed starting point, so the same settings give the same answer. Each year's return comes from the model you choose: random draws, random historical years, blocks of consecutive historical years, or replays of actual history. With random draws, inflation averages 2.5% a year with 2% variation unless you change it. With the historical models each simulated year uses that year's actual inflation. Inflation can be turned off, and then spending stays flat. The success rate is the share of simulated runs in which the money lasts to age \(age)."
+			guard card.config.monteCarlo?.lumpSums.isEmpty == false else { return caption }
+			return "\(caption) \(lumpSumsCaption)"
 		default:
 			return caption(card.kind)
 		}
@@ -172,8 +174,44 @@ public enum CardWords {
 		"Success rate to age \(number(endAge))"
 	}
 
+	/// ST-10.10's sentence for a card with one-off withdrawals (PAR-4).
+	public static let lumpSumsCaption = "One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first."
+
+	/// Actual's placeholder for an unnamed one: "One-off 2".
+	public static func lumpSumName(_ lumpSum: MonteCarloLumpSum, index: Int) -> String {
+		lumpSum.name.isEmpty ? "One-off \(index + 1)" : lumpSum.name
+	}
+
+	/// `getMonteCarloPotLabel`: the pot's name, else "Surplus cash" or
+	/// "Pot {n}" counting only the pots that aren't the surplus pot.
+	public static func potLabel(_ pots: [MonteCarloPotChoice], index: Int) -> String {
+		let pot = pots[index]
+		if !pot.name.isEmpty { return pot.name }
+		if pot.isSurplus { return "Surplus cash" }
+		return "Pot \(pots[...index].filter { !$0.isSurplus }.count)"
+	}
+
+	public static let followWithdrawalOrder = "Follow the withdrawal order"
+
+	/// "20% tax" under the flat model, "60% taxable" under bands, "Untaxed"
+	/// when the lump sum carries none.
+	public static func lumpSumTax(_ lumpSum: MonteCarloLumpSum, usesTaxBands: Bool) -> String {
+		let share = usesTaxBands ? lumpSum.taxableFraction : lumpSum.taxRate
+		guard share > 0 else { return "Untaxed" }
+		let percent = share.formatted(.percent.precision(.fractionLength(0...2)))
+		return usesTaxBands ? "\(percent) taxable" : "\(percent) tax"
+	}
+
+	public static func lumpSumOutsidePlan(age: Double, currentAge: Double, lastAge: Double) -> String {
+		"Age \(number(age)) is outside the plan (ages \(number(currentAge)) to \(number(lastAge))), so this is never taken."
+	}
+
+	public static func lumpSumSourceLocked(pot: String?, accessAge: Double, age: Double) -> String {
+		"\(pot ?? "That pot") can't be accessed until age \(number(accessAge)), so at age \(number(age)) this comes from the withdrawal order instead."
+	}
+
 	/// A number as JavaScript writes it into a string: no trailing `.0`.
-	static func number(_ value: Double) -> String {
+	public static func number(_ value: Double) -> String {
 		guard value.isFinite else { return "" }
 		if value == value.rounded(), abs(value) < 1e15 { return String(Int64(value)) }
 		return "\(value)"

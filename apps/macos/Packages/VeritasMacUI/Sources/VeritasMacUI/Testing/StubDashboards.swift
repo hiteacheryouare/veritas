@@ -7,13 +7,35 @@ import VeritasKit
 /// editable in memory so UI tests can add, move, configure and remove.
 private func meta(
 	name: String? = nil, timeFrame: WidgetTimeFrame? = nil, conditions: [RuleCondition] = [], mode: String? = nil,
-	summary: SummaryKind? = nil, content: String? = nil, textAlign: String? = nil, formula: String? = nil, reportId: String? = nil
+	summary: SummaryKind? = nil, content: String? = nil, textAlign: String? = nil, formula: String? = nil, reportId: String? = nil,
+	monteCarlo: MonteCarloSettings? = nil
 ) -> WidgetConfig {
 	WidgetConfig(
 		name: name, timeFrame: timeFrame, conditions: conditions, conditionsOr: false, mode: mode, summary: summary?.rawValue,
-		content: content, textAlign: textAlign, formula: formula, reportId: reportId
+		content: content, textAlign: textAlign, formula: formula, reportId: reportId, monteCarlo: monteCarlo
 	)
 }
+
+/// A retirement plan with a house deposit at 52 from the brokerage pot and
+/// an untaxed gift at 70 that follows the withdrawal order.
+private let retirementPlan = MonteCarloSettings(
+	lumpSums: [
+		MonteCarloLumpSum(
+			id: "house", name: "House deposit", age: 52, amount: 6_000_000, adjustsWithInflation: true,
+			sourcePotId: "brokerage", taxRate: 0.15, taxableFraction: 0
+		),
+		MonteCarloLumpSum(
+			id: "gift", name: "", age: 70, amount: 1_500_000, adjustsWithInflation: false,
+			sourcePotId: nil, taxRate: 0, taxableFraction: 0
+		)
+	],
+	pots: [
+		MonteCarloPotChoice(id: "surplus-pot", name: "", isSurplus: true, accessAge: nil),
+		MonteCarloPotChoice(id: "brokerage", name: "Brokerage", isSurplus: false, accessAge: nil),
+		MonteCarloPotChoice(id: "pension", name: "", isSurplus: false, accessAge: 57)
+	],
+	usesTaxBands: false, currentAge: 45, targetAge: 90
+)
 
 final class StubDashboards: @unchecked Sendable {
 	static let november = Month(year: 2026, month: 11)
@@ -43,7 +65,7 @@ final class StubDashboards: @unchecked Sendable {
 			("sankey", .sankey, (0, 9, 8, 3), meta( timeFrame: WidgetTimeFrame(mode: .lastMonth, start: Month(year: 2026, month: 10), end: Month(year: 2026, month: 10)), mode: "spent")),
 			("notes", .markdown, (8, 9, 4, 2), meta(content: "## Budget notes\n\nPay the card **in full** every month.", textAlign: "left")),
 			("future", .markdown, (8, 11, 4, 1), meta()),
-			("montecarlo", .monteCarlo, (0, 12, 6, 2), meta()),
+			("montecarlo", .monteCarlo, (0, 12, 6, 2), meta(monteCarlo: retirementPlan)),
 			("report", .customReport, (6, 12, 6, 3), meta(reportId: "spending"))
 		]
 		var cards = main.map { id, kind, frame, config in

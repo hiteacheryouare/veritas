@@ -357,7 +357,7 @@ pub fn register_scale_monte_carlo(meta: &mut Value, in_tax_bands: bool) {
 					"startingBalance"
 						| "annualWithdrawal"
 						| "annualAmount" | "minimumSpending"
-						| "annualFeeFixed"
+						| "annualFeeFixed" | "amount"
 				) || (in_tax_bands && key == "from");
 				if money {
 					if let Some(amount) = value.as_f64() {

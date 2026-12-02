@@ -62,6 +62,9 @@ struct WidgetConfigSheet: View {
 						}
 					}
 				}
+				if kind == .monteCarlo, let settings = config.monteCarlo {
+					LumpSumsEditor(settings: Binding(get: { config.monteCarlo ?? settings }, set: { config.monteCarlo = $0 }), style: style)
+				}
 				if kind == .markdown {
 					Section("Text") {
 						TextEditor(text: Binding(get: { config.content ?? "" }, set: { config.content = $0 }))

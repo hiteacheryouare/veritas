@@ -119,6 +119,10 @@ fn row_json(row: &RunDetailRow) -> Value {
 		"potTaxes": nums(&row.pot_taxes),
 		"potTaxables": nums(&row.pot_taxables),
 		"taxPaid": num(row.tax_paid),
+		"lumpSumWithdrawal": num(row.lump_sum_withdrawal),
+		"lumpSumTax": num(row.lump_sum_tax),
+		"lumpSumAmounts": nums(&row.lump_sum_amounts),
+		"potLumpSums": nums(&row.pot_lump_sums),
 		"feesPaid": num(row.fees_paid),
 		"potFees": nums(&row.pot_fees),
 		"potReturns": Value::Array(row.pot_returns.iter().copied().map(opt).collect()),
@@ -826,6 +830,368 @@ fn d73_monte_carlo_card_matches_actual_run_detail() {
 	assert!(after_depletion, "some captured run runs out");
 	let worst = compare_cases(&budget, &cases);
 	report("run detail", cases.len(), &worst);
+}
+
+/// PAR-4: one-off withdrawals, under both tax models, from a chosen pot or
+/// the withdrawal order, in runs that last and runs they break.
+#[test]
+fn d73_monte_carlo_card_matches_actual_with_lump_sums() {
+	let budget = fixture("all-features");
+	let bands = json!([
+		{"id": "basic", "from": 1_257_000, "rate": 0.2},
+		{"id": "higher", "from": 5_027_000, "rate": 0.4},
+		{"id": "additional", "from": 12_514_000, "rate": 0.45},
+	]);
+	let streams = json!([
+		{"id": "salary", "toAge": 64, "annualAmount": 7_000_000, "taxRate": 0.25, "taxableFraction": 1},
+		{"id": "state", "fromAge": 67, "annualAmount": 1_100_000, "taxRate": 0.1, "taxableFraction": 0.85},
+	]);
+	let mut surplus_pots = three_pots();
+	surplus_pots
+		.as_array_mut()
+		.unwrap()
+		.insert(1, json!({"id": "spare", "isSurplus": true}));
+	let base = with(
+		&quick(),
+		json!({"pots": surplus_pots, "incomeStreams": streams, "spendingPhases": [{"id": "s", "annualWithdrawal": 3_500_000}]}),
+	);
+	let house = json!({"id": "house", "name": "House", "age": 62, "amount": 15_000_000, "adjustsWithInflation": false});
+	let lump_sum_sets = [
+		("one", json!([house])),
+		(
+			"inflating-pension",
+			json!([{"id": "cash", "age": 66, "amount": 8_000_000, "sourcePotId": "pension", "taxRate": 0.2, "taxableFraction": 0.6}]),
+		),
+		(
+			"stacked",
+			json!([
+				{"id": "a", "age": 65, "amount": 5_000_000, "sourcePotId": "pension", "taxRate": 0.4, "taxableFraction": 1},
+				{"id": "b", "age": 65, "amount": 3_000_000, "taxRate": 0.1, "taxableFraction": 0.5},
+				{"id": "c", "age": 70.5, "amount": 2_000_000, "sourcePotId": "cash"},
+			]),
+		),
+		(
+			"locked-source",
+			json!([{"id": "early", "age": 61, "amount": 4_000_000, "sourcePotId": "pension", "taxRate": 0.3, "taxableFraction": 1}]),
+		),
+		(
+			"odd-sources",
+			json!([
+				{"id": "surplus", "age": 64, "amount": 1_000_000, "sourcePotId": "spare"},
+				{"id": "gone", "age": 64, "amount": 1_000_000, "sourcePotId": "deleted-pot"},
+				{"age": 66.5, "amount": 500_000},
+			]),
+		),
+		(
+			"dropped-and-outside",
+			json!([
+				{"id": "no-age", "amount": 90_000_000},
+				{"id": "text-age", "age": "62", "amount": 90_000_000},
+				{"id": "past", "age": 40, "amount": 90_000_000},
+				{"id": "beyond", "age": 140, "amount": 90_000_000},
+				{"id": "zero", "age": 63, "amount": 0},
+				{"id": "negative", "age": 63, "amount": -5_000_000},
+				{"id": "huge-rate", "age": 63, "amount": 1_000_000, "taxRate": 5, "taxableFraction": 7},
+			]),
+		),
+		(
+			"breaks-plans",
+			json!([{"id": "yacht", "age": 68, "amount": 60_000_000, "taxRate": 0.25, "taxableFraction": 1}]),
+		),
+	];
+	let mut cases = Vec::new();
+	for tax_model in ["flat", "bands"] {
+		for (name, lump_sums) in &lump_sum_sets {
+			cases.push(case(
+				format!("lump-{tax_model}-{name}"),
+				with(
+					&base,
+					json!({"lumpSums": lump_sums, "taxModel": tax_model, "taxBands": bands}),
+				),
+			));
+		}
+	}
+	for strategy in ["sequential", "best-performer", "target-mix"] {
+		cases.push(case(
+			format!("lump-strategy-{strategy}"),
+			with(
+				&base,
+				json!({"withdrawalStrategy": strategy, "lumpSums": lump_sum_sets[2].1}),
+			),
+		));
+	}
+	for model in ["historical-bootstrap", "historical-sequence"] {
+		cases.push(case(
+			format!("lump-model-{model}"),
+			with(
+				&base,
+				json!({"returnModel": model, "lumpSums": lump_sum_sets[0].1, "withdrawalRule": {"type": "guardrails"}, "minimumSpending": 3_000_000}),
+			),
+		));
+	}
+	cases.push(case(
+		"lump-fractional-age",
+		with(
+			&base,
+			json!({"currentAge": 60.4, "lumpSums": [{"id": "x", "age": 62, "amount": 9_000_000}]}),
+		),
+	));
+	cases.push(case(
+		"lump-inflation-off",
+		with(
+			&base,
+			json!({"inflationMean": null, "lumpSums": lump_sum_sets[1].1}),
+		),
+	));
+	let detailed = with(
+		&base,
+		json!({"lumpSums": lump_sum_sets[2].1, "taxModel": "bands", "taxBands": bands, "withdrawalRule": {"type": "guardrails"}, "minimumSpending": 3_000_000}),
+	);
+	let breaking = with(
+		&base,
+		json!({"lumpSums": lump_sum_sets[6].1, "taxModel": "flat"}),
+	);
+	for (name, value) in [("stacked", &detailed), ("breaking", &breaking)] {
+		let card = monte_carlo_card(&budget, meta(value).as_ref()).unwrap();
+		let depletions = &card.result.depletion_year_by_simulation;
+		for (which, capture) in [
+			("first", Some(0)),
+			("failed", depletions.iter().position(|year| *year > 0)),
+			("lasted", depletions.iter().position(|year| *year < 0)),
+		] {
+			if let Some(capture) = capture {
+				cases.push(Case {
+					id: format!("lump-detail-{name}-{which}"),
+					meta: value.clone(),
+					capture: Some(capture),
+				});
+			}
+		}
+	}
+	for tax_model in ["flat", "bands"] {
+		cases.push(Case {
+			id: format!("lump-detail-shortfall-{tax_model}"),
+			meta: with(
+				&base,
+				json!({"lumpSums": [house, {"id": "castle", "age": 63, "amount": 200_000_000, "sourcePotId": "isa", "taxRate": 0.2, "taxableFraction": 1}], "taxModel": tax_model, "taxBands": bands}),
+			),
+			capture: Some(0),
+		});
+	}
+	let breaks_in_its_year = cases.iter().any(|case| {
+		ours(&budget, case).1.run_detail.is_some_and(|rows| {
+			rows.windows(2).any(|pair| {
+				pair[0].lump_sum_withdrawal > 0.0
+					&& !pair[0].after_depletion
+					&& pair[1].after_depletion
+			})
+		})
+	});
+	assert!(
+		breaks_in_its_year,
+		"some captured run fails in a lump sum's year"
+	);
+	let worst = compare_cases(&budget, &cases);
+	report("lump sums", cases.len(), &worst);
+}
+
+/// PAR-4's worked examples: one untaxed pot of 400,000.00 that neither grows
+/// nor shrinks, 20,000.00 a year from age 60 to 78, inflation off, with the
+/// first run captured.
+fn par4_params(extra: Value) -> MonteCarloParams {
+	let base = json!({
+		"simulationCount": 1000,
+		"currentAge": 60,
+		"targetAge": 78,
+		"inflationMean": null,
+		"pots": [{"id": "only", "startingBalance": 40_000_000, "allocationPreset": "custom", "expectedReturnMean": 0, "returnStdDev": 0}],
+		"spendingPhases": [{"id": "s", "annualWithdrawal": 2_000_000}],
+	});
+	let config = monte_carlo_config_from_meta(meta(&with(&base, extra)).as_ref()).unwrap();
+	MonteCarloParams {
+		horizon_years: monte_carlo_horizon_years(&config),
+		config,
+		seed: DEFAULT_SIMULATION_SEED,
+		capture_run_detail: Some(0),
+		deflate_to_todays_money: true,
+	}
+}
+
+fn par4_plan(extra: Value) -> MonteCarloResult {
+	run_monte_carlo_simulation(&par4_params(extra)).unwrap()
+}
+
+fn lump_sum(fields: Value) -> Value {
+	with(
+		&json!({"id": "lump", "age": 62, "amount": 10_000_000, "adjustsWithInflation": false}),
+		fields,
+	)
+}
+
+#[test]
+fn par4_a_lump_sum_comes_out_before_the_years_spending() {
+	let result = par4_plan(json!({"lumpSums": [lump_sum(json!({}))]}));
+	let rows = result.run_detail.unwrap();
+	assert_eq!(rows[0].end_balance, 38_000_000.0);
+	assert_eq!(rows[1].end_balance, 36_000_000.0);
+	let year3 = &rows[2];
+	assert_eq!(year3.lump_sum_withdrawal, 10_000_000.0);
+	assert_eq!(year3.lump_sum_tax, 0.0);
+	assert_eq!(year3.lump_sum_amounts, vec![10_000_000.0]);
+	assert_eq!(year3.pot_lump_sums, vec![10_000_000.0]);
+	assert_eq!(year3.withdrawal, 2_000_000.0);
+	assert_eq!(year3.end_balance, 24_000_000.0);
+	assert_eq!(
+		year3.start_balance + year3.contributions + year3.surplus_saved
+			- year3.withdrawal
+			- year3.lump_sum_withdrawal
+			+ year3.growth
+			- year3.fees_paid,
+		year3.end_balance
+	);
+	assert!(
+		rows.iter()
+			.filter(|row| row.year != 3)
+			.all(|row| row.lump_sum_withdrawal == 0.0 && row.lump_sum_amounts == vec![0.0])
+	);
+}
+
+#[test]
+fn par4_a_lump_sum_turns_a_plan_that_lasts_into_one_that_fails() {
+	assert_eq!(par4_plan(json!({})).success_rate, 1.0);
+	let result = par4_plan(json!({"lumpSums": [lump_sum(json!({}))]}));
+	assert_eq!(result.success_rate, 0.0);
+	assert_eq!(result.earliest_depletion_year, Some(16));
+	let rows = result.run_detail.unwrap();
+	assert_eq!(rows[14].end_balance, 0.0);
+	assert!(!rows[14].after_depletion);
+	assert!(rows[16].after_depletion);
+}
+
+#[test]
+fn par4_the_flat_model_grosses_a_lump_sum_up_by_its_own_rate() {
+	let result =
+		par4_plan(json!({"lumpSums": [lump_sum(json!({"amount": 7_500_000, "taxRate": 0.25}))]}));
+	let year3 = &result.run_detail.unwrap()[2];
+	assert_eq!(year3.lump_sum_withdrawal, 10_000_000.0);
+	assert_eq!(year3.lump_sum_tax, 2_500_000.0);
+	assert_eq!(year3.lump_sum_amounts, vec![7_500_000.0]);
+	assert_eq!(year3.tax_paid, 0.0);
+}
+
+#[test]
+fn par4_a_lump_sum_the_pots_cannot_fund_fails_its_year() {
+	let pots = json!([{"id": "only", "startingBalance": 12_000_000, "allocationPreset": "custom", "expectedReturnMean": 0, "returnStdDev": 0}]);
+	assert_eq!(
+		par4_plan(json!({"pots": pots})).earliest_depletion_year,
+		Some(7)
+	);
+	let result = par4_plan(json!({"pots": pots, "lumpSums": [lump_sum(json!({}))]}));
+	assert_eq!(result.earliest_depletion_year, Some(3));
+	let year3 = &result.run_detail.unwrap()[2];
+	assert_eq!(year3.lump_sum_withdrawal, 8_000_000.0);
+	assert_eq!(year3.lump_sum_amounts, vec![10_000_000.0]);
+	assert_eq!(year3.withdrawal, 0.0);
+	assert_eq!(year3.inaccessible_balance, None);
+}
+
+#[test]
+fn par4_ages_round_as_javascript_and_land_only_inside_the_plan() {
+	let year_of = |age: Value| {
+		par4_plan(json!({"lumpSums": [lump_sum(json!({"age": age}))]}))
+			.run_detail
+			.unwrap()
+			.iter()
+			.find(|row| row.lump_sum_withdrawal > 0.0)
+			.map(|row| row.year)
+	};
+	assert_eq!(year_of(json!(62.5)), Some(4));
+	assert_eq!(year_of(json!(61.5)), Some(3));
+	assert_eq!(year_of(json!(99)), None);
+	assert_eq!(year_of(json!(null)), None);
+	let config = monte_carlo_config_from_meta(
+		meta(&json!({"lumpSums": [{"id": "no-age", "amount": 5}, {"age": 70}]})).as_ref(),
+	)
+	.unwrap();
+	assert_eq!(config.lump_sums.len(), 1);
+	assert_eq!(config.lump_sums[0].id, "lump-sum-1");
+	assert_eq!(config.lump_sums[0].amount, 1_000_000.0);
+	assert!(config.lump_sums[0].adjusts_with_inflation);
+}
+
+#[test]
+fn par4_a_chosen_pot_is_drained_first() {
+	let pots = json!([
+		{"id": "first", "startingBalance": 30_000_000, "allocationPreset": "custom", "expectedReturnMean": 0, "returnStdDev": 0},
+		{"id": "second", "startingBalance": 6_000_000, "allocationPreset": "custom", "expectedReturnMean": 0, "returnStdDev": 0},
+	]);
+	let result = par4_plan(json!({
+		"pots": pots,
+		"withdrawalStrategy": "sequential",
+		"lumpSums": [lump_sum(json!({"age": 60, "sourcePotId": "second"}))],
+	}));
+	let year1 = &result.run_detail.unwrap()[0];
+	assert_eq!(year1.pot_lump_sums, vec![4_000_000.0, 6_000_000.0]);
+	assert_eq!(year1.pot_withdrawals, vec![2_000_000.0, 0.0]);
+}
+
+#[test]
+fn par4_an_inflating_lump_sum_asks_for_todays_money_at_that_years_prices() {
+	let inflating = json!({
+		"inflationMean": 0.05,
+		"inflationStdDev": 0,
+		"lumpSums": [lump_sum(json!({"adjustsWithInflation": true}))],
+	});
+	let todays = par4_plan(inflating.clone()).run_detail.unwrap();
+	assert_eq!(todays[2].lump_sum_amounts, vec![10_000_000.0]);
+	let nominal = run_monte_carlo_simulation(&MonteCarloParams {
+		deflate_to_todays_money: false,
+		..par4_params(inflating)
+	})
+	.unwrap();
+	assert_eq!(
+		nominal.run_detail.unwrap()[2].lump_sum_amounts,
+		vec![11_025_000.0]
+	);
+}
+
+/// PAR-5: the floor never lifts spending above the phase's plan.
+#[test]
+fn par5_the_minimum_spending_floor_is_capped_at_the_plan() {
+	let withdrawals = |phase: i64, income: i64| {
+		let result = run_monte_carlo_simulation(&par4_params(json!({
+			"currentAge": 60,
+			"targetAge": 64,
+			"withdrawalRule": {"type": "guardrails", "preservationTriggerPct": 0, "preservationCutPct": 0.2, "prosperityTriggerPct": 1},
+			"minimumSpending": 3_000_000,
+			"spendingPhases": [{"id": "s", "annualWithdrawal": phase}],
+			"incomeStreams": [{"id": "part-time", "annualAmount": income, "adjustsWithInflation": false}],
+		})))
+		.unwrap();
+		result
+			.run_detail
+			.unwrap()
+			.iter()
+			.map(|row| (row.withdrawal, row.planned_spending, row.minimum_applied))
+			.collect::<Vec<_>>()
+	};
+	let cheaper = withdrawals(2_000_000, 500_000);
+	assert_eq!(cheaper[0], (1_500_000.0, 2_000_000.0, false));
+	assert!(
+		cheaper[1..]
+			.iter()
+			.all(|year| year.0 == 1_500_000.0 && year.1 == 2_000_000.0)
+	);
+	assert!(cheaper[1..].iter().any(|year| year.2));
+	let retired = withdrawals(4_000_000, 0);
+	assert!(retired[1..].iter().all(|year| year.0 >= 3_000_000.0));
+	assert!(
+		retired[1..]
+			.iter()
+			.any(|year| year.0 == 3_000_000.0 && year.2)
+	);
+	let idle = withdrawals(0, 0);
+	assert!(idle.iter().all(|year| year.0 == 0.0 && !year.2));
 }
 
 #[test]

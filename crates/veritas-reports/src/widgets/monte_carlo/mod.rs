@@ -9,18 +9,21 @@ mod fdlibm;
 mod history;
 mod investment;
 mod js;
+mod settings;
 mod simulation;
 
 pub use config::{
 	AllocationPreset, DEFAULT_HISTORICAL_BLOCK_LENGTH, InvestmentTransition, MonteCarloConfig,
 	MonteCarloContribution, MonteCarloIncomeStream, MonteCarloInvestmentFields,
-	MonteCarloInvestmentPhase, MonteCarloPot, MonteCarloSpendingPhase, MonteCarloTaxBand,
-	MonteCarloWithdrawalRule, ReturnModel, TaxModel, WITHDRAWAL_RULE_DEFAULTS, WithdrawalRuleType,
-	WithdrawalStrategy, monte_carlo_config_from_meta,
+	MonteCarloInvestmentPhase, MonteCarloLumpSum, MonteCarloPot, MonteCarloSpendingPhase,
+	MonteCarloTaxBand, MonteCarloWithdrawalRule, ReturnModel, TaxModel, WITHDRAWAL_RULE_DEFAULTS,
+	WithdrawalRuleType, WithdrawalStrategy, monte_carlo_config_from_meta,
 };
 pub use detail::{FactorRule, FloorCeilingBound, RuleAction, RuleExplanation, RunDetailRow};
 pub use history::{HISTORICAL_ANNUAL_RETURNS, HistoricalYear};
 pub use investment::{AssetWeights, PotInvestment, pot_asset_weights, pot_investment_at_age};
+pub(crate) use settings::lump_sums_json;
+pub use settings::{MonteCarloPotChoice, MonteCarloSettings, monte_carlo_settings};
 pub use simulation::{
 	DEFAULT_SIMULATION_SEED, DepletionCount, MAX_AMOUNT, MAX_ANNUAL_FEE_RATE,
 	MAX_HISTORICAL_BLOCK_LENGTH, MAX_HORIZON_YEARS, MAX_SIMULATION_COUNT, MAX_TAX_BAND_RATE,
@@ -117,6 +120,9 @@ fn to_register_scale(config: &mut MonteCarloConfig, factor: f64) {
 	}
 	for stream in &mut config.income_streams {
 		stream.annual_amount *= factor;
+	}
+	for lump_sum in &mut config.lump_sums {
+		lump_sum.amount *= factor;
 	}
 	for band in &mut config.tax_bands {
 		band.from *= factor;

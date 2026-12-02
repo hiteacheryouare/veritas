@@ -59,6 +59,116 @@ pub struct WidgetConfig {
 	/// doesn't store it, which Actual shows as `true`.
 	#[uniffi(default = None)]
 	pub show_balance: Option<bool>,
+	/// The Monte Carlo card's one-off withdrawals, with what their editor
+	/// needs to know about the plan. `nil` for other cards, and for a Monte
+	/// Carlo card whose settings can't be read here.
+	#[uniffi(default = None)]
+	pub monte_carlo: Option<MonteCarloSettings>,
+}
+
+/// One withdrawal taken at one age on top of that year's spending
+/// (Actual's `MonteCarloLumpSumMeta`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloLumpSum {
+	/// Keep a stored one's id; a new one takes a fresh UUID, as Actual's
+	/// editor gives it.
+	pub id: String,
+	/// Blank shows Actual's "One-off {n}".
+	pub name: String,
+	/// It lands in the year `round(age) - currentAge + 1`, and never when
+	/// that falls outside the plan.
+	pub age: f64,
+	/// What the user receives after the lump sum's own tax, in today's
+	/// money, minor units on the register's scale.
+	pub amount: i64,
+	pub adjusts_with_inflation: bool,
+	/// The pot drawn first; `nil` follows the withdrawal order.
+	pub source_pot_id: Option<String>,
+	/// The flat tax model's rate, 0 to 0.75.
+	pub tax_rate: f64,
+	/// The bands tax model's taxable share, 0 to 1.
+	pub taxable_fraction: f64,
+}
+
+/// A pot a lump sum can be taken from first.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloPotChoice {
+	pub id: String,
+	/// As stored; blank when the user never named it.
+	pub name: String,
+	/// The surplus pot is never offered as a source.
+	pub is_surplus: bool,
+	pub access_age: Option<f64>,
+}
+
+/// The Monte Carlo card's editable one-off withdrawals. Only `lumpSums` is
+/// saved; the other fields are the plan as stored, for the editor.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloSettings {
+	pub lump_sums: Vec<MonteCarloLumpSum>,
+	pub pots: Vec<MonteCarloPotChoice>,
+	/// The bands model asks for a taxable portion, the flat model a rate.
+	pub uses_tax_bands: bool,
+	pub current_age: f64,
+	pub target_age: f64,
+}
+
+fn monte_carlo_settings(settings: reports::monte_carlo::MonteCarloSettings) -> MonteCarloSettings {
+	MonteCarloSettings {
+		lump_sums: settings
+			.lump_sums
+			.into_iter()
+			.map(|lump_sum| MonteCarloLumpSum {
+				id: lump_sum.id,
+				name: lump_sum.name,
+				age: lump_sum.age,
+				amount: lump_sum.amount as i64,
+				adjusts_with_inflation: lump_sum.adjusts_with_inflation,
+				source_pot_id: lump_sum.source_pot_id,
+				tax_rate: lump_sum.tax_rate,
+				taxable_fraction: lump_sum.taxable_fraction,
+			})
+			.collect(),
+		pots: settings
+			.pots
+			.into_iter()
+			.map(|pot| MonteCarloPotChoice {
+				id: pot.id,
+				name: pot.name,
+				is_surplus: pot.is_surplus,
+				access_age: pot.access_age,
+			})
+			.collect(),
+		uses_tax_bands: settings.uses_tax_bands,
+		current_age: settings.current_age,
+		target_age: settings.target_age,
+	}
+}
+
+/// Only the lump sums travel back; the core keeps the plan as stored.
+fn monte_carlo_lump_sums(
+	settings: &MonteCarloSettings,
+) -> reports::monte_carlo::MonteCarloSettings {
+	reports::monte_carlo::MonteCarloSettings {
+		lump_sums: settings
+			.lump_sums
+			.iter()
+			.map(|lump_sum| reports::monte_carlo::MonteCarloLumpSum {
+				id: lump_sum.id.clone(),
+				name: lump_sum.name.clone(),
+				age: lump_sum.age,
+				amount: lump_sum.amount as f64,
+				adjusts_with_inflation: lump_sum.adjusts_with_inflation,
+				source_pot_id: lump_sum.source_pot_id.clone(),
+				tax_rate: lump_sum.tax_rate,
+				taxable_fraction: lump_sum.taxable_fraction,
+			})
+			.collect(),
+		pots: Vec::new(),
+		uses_tax_bands: settings.uses_tax_bands,
+		current_age: settings.current_age,
+		target_age: settings.target_age,
+	}
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -535,6 +645,7 @@ fn config(budget: &BudgetData, settings: WidgetSettings) -> WidgetConfig {
 		formula: settings.formula,
 		report_id: settings.report_id,
 		show_balance: settings.show_balance,
+		monte_carlo: settings.monte_carlo.map(monte_carlo_settings),
 	}
 }
 
@@ -559,6 +670,7 @@ fn settings(
 		formula: config.formula.clone(),
 		report_id: config.report_id.clone(),
 		show_balance: config.show_balance,
+		monte_carlo: config.monte_carlo.as_ref().map(monte_carlo_lump_sums),
 	})
 }
 
@@ -1400,6 +1512,7 @@ mod tests {
 			formula: None,
 			report_id: None,
 			show_balance: None,
+			monte_carlo: None,
 		}
 	}
 
