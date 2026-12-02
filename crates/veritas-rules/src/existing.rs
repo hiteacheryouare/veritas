@@ -288,7 +288,16 @@ fn matches(budget: &BudgetData, condition: &Condition, row: &ViewRow) -> Result<
 		(FieldKind::Number, op, V::Number(target)) => amount_test(condition, row, op, *target),
 		(FieldKind::Number, Op::IsBetween, V::Between(num1, num2)) => {
 			let amount = t.amount.minor() as f64;
-			amount >= num1.min(*num2) && amount <= num1.max(*num2)
+			let within = |amount: f64| amount >= num1.min(*num2) && amount <= num1.max(*num2);
+			match condition.sign {
+				AmountSign::Outflow => amount <= 0.0 && within(-amount),
+				AmountSign::Inflow => amount >= 0.0 && within(amount),
+				AmountSign::Any => within(amount),
+			}
+		}
+		(FieldKind::Date, Op::IsBetween, V::DateBetween(num1, num2)) => {
+			let day = t.date.naive();
+			day >= *num1.min(num2) && day <= *num1.max(num2)
 		}
 		(FieldKind::Date, _, V::Date(DateValue::Recur(_))) => {
 			return Err("a repeating date, which Veritas can't search for yet".to_owned());
@@ -582,6 +591,110 @@ mod tests {
 		);
 		// A condition Actual can't build is dropped, and none left finds nothing.
 		assert!(found(json!([{"op": "oneOf", "field": "notes", "value": ["x"]}])).is_empty());
+	}
+
+	fn found_in(budget: &BudgetData, conditions: Value) -> Vec<String> {
+		let rule = Rule {
+			id: RuleId::new("r"),
+			stage: RuleStage::Default,
+			conditions_op: ConditionsOp::And,
+			conditions_json: conditions.to_string(),
+			actions_json: json!([{"op": "set", "field": "cleared", "value": true}]).to_string(),
+			tombstone: false,
+		};
+		let mut ids: Vec<String> = matching(budget, &rule)
+			.unwrap()
+			.iter()
+			.map(|id| id.as_str().to_owned())
+			.collect();
+		ids.sort();
+		ids
+	}
+
+	fn rows(rows: &[(&str, (i32, u32, u32), i64)]) -> BudgetData {
+		let mut budget = budget();
+		budget.transactions.clear();
+		for (id, (year, month, day), amount) in rows {
+			budget.transactions.insert(
+				TransactionId::new(*id),
+				Transaction {
+					id: TransactionId::new(*id),
+					account: AccountId::new("checking"),
+					date: CivilDate::new(*year, *month, *day).unwrap(),
+					amount: Money::from_minor(*amount),
+					payee: Some(PayeeId::new("amazon")),
+					imported_payee: None,
+					category: None,
+					notes: None,
+					cleared: false,
+					reconciled: false,
+					split: SplitRole::None,
+					transfer: None,
+					schedule: None,
+					starting_balance: false,
+					sort_order: 0.0,
+					tombstone: false,
+					split_error: None,
+				},
+			);
+		}
+		budget
+	}
+
+	// Actual 26.12's "transactions can be queried by a date range".
+	#[test]
+	fn a_date_range_finds_both_ends() {
+		let budget = rows(&[
+			("1", (2020, 10, 4), 1),
+			("2", (2020, 10, 5), 1),
+			("3", (2020, 10, 10), 1),
+			("4", (2020, 10, 15), 1),
+			("5", (2020, 10, 16), 1),
+		]);
+		for range in [
+			json!({"num1": "2020-10-05", "num2": "2020-10-15"}),
+			json!({"num1": "2020-10-15", "num2": "2020-10-05"}),
+		] {
+			assert_eq!(
+				found_in(
+					&budget,
+					json!([{"op": "isbetween", "field": "date", "value": range}])
+				),
+				["2", "3", "4"]
+			);
+		}
+	}
+
+	// Actual 26.12's "transactions can be queried by an outflow amount range"
+	// and "a zero amount stays inside a zero-bound inflow or outflow range":
+	// `conditionsToAQL` now signs an amount range the way `Condition.eval`
+	// does, so a zero amount passes either sign (transaction-rules.ts:675-707).
+	#[test]
+	fn an_amount_range_keeps_its_inflow_or_outflow_sign() {
+		let day = (2020, 10, 1);
+		let budget = rows(&[
+			("1", day, -500),
+			("2", day, -1000),
+			("3", day, -3000),
+			("4", day, -5000),
+			("5", day, -6000),
+			("6", day, 3000),
+		]);
+		let range = |sign: &str| json!([{"op": "isbetween", "field": "amount", "options": {sign: true}, "value": {"num1": 1000, "num2": 5000}}]);
+		assert_eq!(found_in(&budget, range("outflow")), ["2", "3", "4"]);
+		assert_eq!(found_in(&budget, range("inflow")), ["6"]);
+
+		let budget = rows(&[("1", day, 0), ("2", day, -3000), ("3", day, 3000)]);
+		let range = |sign: &str| json!([{"op": "isbetween", "field": "amount", "options": {sign: true}, "value": {"num1": 0, "num2": 5000}}]);
+		assert_eq!(found_in(&budget, range("outflow")), ["1", "2"]);
+		assert_eq!(found_in(&budget, range("inflow")), ["1", "3"]);
+		assert_eq!(
+			found_in(
+				&budget,
+				json!([{"op": "isbetween", "field": "amount", "value": {"num1": 5000, "num2": -3000}}])
+			),
+			["1", "2", "3"]
+		);
 	}
 
 	#[test]

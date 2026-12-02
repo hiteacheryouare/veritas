@@ -26,6 +26,8 @@ pub enum Value {
 	AmountRange(i64, i64),
 	/// `YYYY-MM-DD`.
 	Date(String),
+	/// A date `isbetween`'s `num1` and `num2`, each `YYYY-MM-DD`, in the order stored.
+	DateRange(String, String),
 	/// `YYYY-MM`.
 	Month(String),
 	Year(i32),
@@ -184,6 +186,14 @@ fn condition_value(
 			)
 		}
 		(FieldKind::Number, _) => Value::Amount(js::integer(value?)?),
+		(FieldKind::Date, Op::IsBetween) => {
+			let range = value?;
+			let day = |key: &str| {
+				let text = range.get(key)?.as_str()?;
+				js::strict_date(text).map(|_| text.to_owned())
+			};
+			Value::DateRange(day("num1")?, day("num2")?)
+		}
 		(FieldKind::Date, _) => date_value(value?.as_str()?)?,
 		(FieldKind::Boolean, _) => Value::Bool(value?.as_bool()?),
 	})
@@ -548,7 +558,12 @@ fn check_condition(budget: &BudgetData, condition: &SentenceCondition) -> Result
 			date_value(text).is_some()
 		}
 		(FieldKind::Date, Op::Is, Value::Year(year)) => (1000..=9999).contains(year),
-		(FieldKind::Date, _, Value::Date(text)) => date_value(text).is_some(),
+		(FieldKind::Date, Op::IsBetween, Value::DateRange(num1, num2)) => {
+			js::strict_date(num1).is_some() && js::strict_date(num2).is_some()
+		}
+		(FieldKind::Date, op, Value::Date(text)) => {
+			*op != Op::IsBetween && date_value(text).is_some()
+		}
 		(FieldKind::Boolean, Op::Is, Value::Bool(_)) => true,
 		_ => false,
 	};
@@ -680,6 +695,10 @@ fn value_json(value: &Value) -> String {
 		Value::AmountRange(num1, num2) => write_object([
 			("num1", num1.to_string().as_str()),
 			("num2", num2.to_string().as_str()),
+		]),
+		Value::DateRange(num1, num2) => write_object([
+			("num1", string(num1).as_str()),
+			("num2", string(num2).as_str()),
 		]),
 		Value::Year(year) => string(&year.to_string()),
 		Value::Bool(flag) => flag.to_string(),
@@ -1010,6 +1029,84 @@ mod tests {
 			rule.actions_json,
 			r#"[{"op":"append-notes","field":"notes","value":" #big","type":"id"},{"op":"delete-transaction","field":null,"value":null}]"#
 		);
+	}
+
+	// Actual 26.12's editor saves a date range as `{num1, num2}`, both
+	// `YYYY-MM-DD` (`normalizeDateRange`, dc/components/util/betweenRange.ts;
+	// `Condition.serialize` keeps the value as given).
+	#[test]
+	fn a_date_range_is_written_and_read_as_actual_stores_it() {
+		let mut draft = amzn();
+		draft.conditions = vec![SentenceCondition {
+			field: Field::Date,
+			op: Op::IsBetween,
+			sign: AmountSign::Any,
+			value: Value::DateRange("2026-12-31".into(), "2026-12-01".into()),
+		}];
+		let rule = written(&budget(), RuleId::new("r"), &draft, None).unwrap();
+		assert_eq!(
+			rule.conditions_json,
+			r#"[{"op":"isbetween","field":"date","value":{"num1":"2026-12-31","num2":"2026-12-01"},"type":"date"}]"#
+		);
+		let read = sentence(&budget(), &rule).unwrap();
+		assert_eq!(read.access, Access::Editable);
+		assert_eq!(read.conditions, draft.conditions);
+
+		// A range saved by Actual keeps its exact text through an unrelated edit.
+		let stored = stored(
+			"r",
+			json!([{"field": "date", "op": "isbetween", "value": {"num2": "2026-12-31", "num1": "2026-12-01"}}]),
+			json!([{"op": "set", "field": "category", "value": "shopping"}]),
+		);
+		let budget = budget();
+		let read = sentence(&budget, &stored).unwrap();
+		assert_eq!(read.access, Access::Editable);
+		assert_eq!(
+			read.conditions[0].value,
+			Value::DateRange("2026-12-01".into(), "2026-12-31".into())
+		);
+		let mut draft = Draft {
+			stage: RuleStage::Default,
+			conditions_op: ConditionsOp::And,
+			conditions: read.conditions,
+			actions: read.actions,
+		};
+		draft.actions[0].value = Value::Id(Some("groceries".into()));
+		let edited = written(&budget, stored.id.clone(), &draft, Some(&stored)).unwrap();
+		assert_eq!(edited.conditions_json, stored.conditions_json);
+	}
+
+	#[test]
+	fn a_date_range_needs_two_days() {
+		let budget = budget();
+		let refuse = |op: Op, value: Value| {
+			let mut draft = amzn();
+			draft.conditions = vec![SentenceCondition {
+				field: Field::Date,
+				op,
+				sign: AmountSign::Any,
+				value,
+			}];
+			written(&budget, RuleId::new("r"), &draft, None).unwrap_err()
+		};
+		for value in [
+			Value::DateRange("2026-12".into(), "2026-12-31".into()),
+			Value::DateRange("2026-12-01".into(), "2026-02-30".into()),
+			Value::Date("2026-12-01".into()),
+			Value::AmountRange(1, 2),
+		] {
+			assert!(matches!(
+				refuse(Op::IsBetween, value),
+				CoreError::Invalid(_)
+			));
+		}
+		assert!(matches!(
+			refuse(
+				Op::Is,
+				Value::DateRange("2026-12-01".into(), "2026-12-31".into())
+			),
+			CoreError::Invalid(_)
+		));
 	}
 
 	#[test]
