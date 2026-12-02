@@ -202,19 +202,21 @@ fn ids(list: &[String]) -> Json {
 }
 
 /// `onSaveWidget` (`BalanceForecast.tsx:225-236`): each line, a blank name
-/// saved as "Line {n}", keys Veritas doesn't edit kept, and line 1 copied up
-/// to the card's own accounts and filters. A line without `accounts` stays
-/// without it.
+/// saved as "Line {n}", then line 1's `accounts`, `conditions` and
+/// `conditionsOp` copied up to the card, a key line 1 lacks removed as
+/// Actual's spread of `undefined` drops it. A line that wasn't edited keeps
+/// its stored JSON byte for byte, and an edited one keeps the keys Veritas
+/// doesn't edit. A line without `accounts` stays without it.
 fn write_lines(
 	entries: &mut Vec<(String, Json)>,
 	old: Option<&Json>,
 	lines: Option<&[ForecastLineSetting]>,
 ) -> Result<(), CoreError> {
-	if forecast_lines(old).is_err() {
+	let Ok(old_lines) = forecast_lines(old) else {
 		return Err(CoreError::Invalid(
 			"This card's lines can't be read here, so change them in Actual.".to_owned(),
 		));
-	}
+	};
 	let Some(lines) = lines.filter(|lines| !lines.is_empty()) else {
 		set(entries, "series", None);
 		return Ok(());
@@ -223,17 +225,29 @@ fn write_lines(
 		.and_then(|meta| meta.get("series"))
 		.and_then(Json::as_array)
 		.unwrap_or_default();
+	let stored_line = |id: &str| {
+		stored
+			.iter()
+			.position(|line| line.get("id").and_then(Json::as_str) == Some(id))
+	};
 	let mut series = Vec::with_capacity(lines.len());
 	for (index, line) in lines.iter().enumerate() {
+		let at = stored_line(&line.id);
+		let unedited = at.is_some_and(|at| {
+			old_lines
+				.as_ref()
+				.and_then(|old| old.get(at))
+				.is_some_and(|old| old == line)
+		});
+		if let (true, Some(at)) = (unedited, at) {
+			series.push(stored[at].clone());
+			continue;
+		}
 		check_conditions(&line.conditions, line.conditions_or)?;
-		let mut fields = stored
-			.iter()
-			.find(|old| old.get("id").and_then(Json::as_str) == Some(line.id.as_str()))
-			.and_then(|old| match old {
-				Json::Object(fields) => Some(fields.clone()),
-				_ => None,
-			})
-			.unwrap_or_default();
+		let mut fields = match at.map(|at| &stored[at]) {
+			Some(Json::Object(fields)) => fields.clone(),
+			_ => Vec::new(),
+		};
 		let name = if line.name.trim().is_empty() {
 			format!("Line {}", index + 1)
 		} else {
@@ -250,15 +264,11 @@ fn write_lines(
 		set(&mut fields, "conditionsOp", Some(op(line.conditions_or)));
 		series.push(Json::Object(fields));
 	}
+	let first = series[0].clone();
+	for key in ["accounts", "conditions", "conditionsOp"] {
+		set(entries, key, first.get(key).cloned());
+	}
 	set(entries, "series", Some(Json::Array(series)));
-	let first = &lines[0];
-	set(entries, "accounts", first.accounts.as_deref().map(ids));
-	set(
-		entries,
-		"conditions",
-		Some(Json::Array(first.conditions.clone())),
-	);
-	set(entries, "conditionsOp", Some(op(first.conditions_or)));
 	Ok(())
 }
 
@@ -787,6 +797,29 @@ mod tests {
 				.unwrap()
 				.unwrap(),
 			r#"{"series":[{"id":"a","name":"Ours","color":"teal","conditions":[],"conditionsOp":"and"}],"conditions":[],"conditionsOp":"and"}"#
+		);
+	}
+
+	#[test]
+	fn an_unedited_line_keeps_its_stored_text_byte_for_byte() {
+		let kind = Some(WidgetType::BalanceForecast);
+		let kept = r##"{"id":"b","name":"  ","accounts":[],"conditions":[{"field":"notes","op":"hasTags","value":"#trip","type":"string","customName":"Trip"}],"conditionsOp":"or","weight":1.50}"##;
+		let stored = format!(
+			r#"{{"accounts":["chk"],"series":[{{"id":"a","name":"One","accounts":["chk"],"conditions":[],"conditionsOp":"and"}},{kept}]}}"#
+		);
+		let mut settings = read_settings(kind, parse_meta(Some(&stored)).unwrap().as_ref());
+		let lines = settings.lines.as_mut().unwrap();
+		lines[0].accounts = None;
+		let written = write_settings(kind, Some(&stored), &settings)
+			.unwrap()
+			.unwrap();
+		assert!(written.contains(kept), "{written}");
+		assert_eq!(
+			written,
+			format!(
+				r#"{{"series":[{{"id":"a","name":"One","conditions":[],"conditionsOp":"and"}},{kept}],"conditions":[],"conditionsOp":"and"}}"#
+			),
+			"Clear account limit removes the key on the line and, through the copy, on the card"
 		);
 	}
 

@@ -402,11 +402,15 @@ fn register_scale_for_actual(oracle: &Path, zip: &Path, dump: &Value) -> PathBuf
 enum Cards {
 	AllButFormula,
 	FormulaOnly,
+	ForecastOnly,
 }
 
 impl Cards {
 	fn compares(self, kind: &str) -> bool {
-		(kind == "formula-card") == (self == Cards::FormulaOnly)
+		match self {
+			Cards::ForecastOnly => kind == "balance-forecast-card",
+			_ => (kind == "formula-card") == (self == Cards::FormulaOnly),
+		}
 	}
 }
 
@@ -2112,4 +2116,146 @@ fn page_order_holds_through_deleting_the_first_page_undo_redo_reopen_and_a_round
 		&["Deep dive", "One", "From Actual", "Five"],
 		"a Veritas page after Actual's",
 	);
+}
+
+/// PAR-6 rule 1 and the line editor (`BalanceForecast.tsx:225-236`,
+/// `ForecastSeriesEditor.tsx`): lines edited in Veritas are saved as
+/// Actual's editor saves them. A blank name becomes "Line {n}", Clear account
+/// limit removes the key, a new line gets an id, line 1 is copied up to the
+/// card, and a line nobody touched keeps its text byte for byte, a filter
+/// Veritas can't type included. Actual then reads the same lines back and
+/// draws the same card from them.
+#[test]
+fn forecast_lines_edited_in_veritas_are_what_actual_reads_back() {
+	let scratch = Scratch::new("forecast-lines");
+	let Some(oracle) = oracle() else {
+		return;
+	};
+	let checking = CHECKING;
+	let untouched = format!(
+		r##"{{"id":"cards","name":"Cards","accounts":["{checking}"],"conditions":[{{"field":"notes","op":"hasTags","value":"#trip","type":"string","customName":"Trip tag"}}],"conditionsOp":"or","shade":0.50}}"##
+	);
+	let meta_text = format!(
+		r#"{{"name":"Compare","timeFrame":{{"start":"2026-11","end":"2027-04","mode":"static"}},"accounts":["{checking}"],"conditions":[],"conditionsOp":"and","series":[{{"id":"all","name":"All","accounts":["{checking}"],"conditions":[],"conditionsOp":"and","color":"teal"}},{untouched},{{"id":"chk","name":"Checking","accounts":["{checking}"],"conditions":[],"conditionsOp":"and"}}]}}"#
+	);
+	let base = scratch.join("base.zip");
+	apply(
+		&oracle,
+		&all_features(),
+		json!([{"op": "addDashboardWidget", "id": "lines-card", "page": MAIN, "type": "balance-forecast-card",
+			"x": 0, "y": 50, "width": 4, "height": 3, "metaText": meta_text}]),
+		&base,
+		7,
+	);
+	let stored = table(&raw_dump(&oracle, &base), "dashboard")["lines-card"]["meta"]
+		.as_str()
+		.unwrap()
+		.to_owned();
+	let untouched = untouched.replace("0.50", "0.5");
+	assert!(
+		stored.contains(&untouched),
+		"Actual stores the line as JSON text: {stored}"
+	);
+	let session = import(&base, &scratch.join("veritas"));
+	let mut config = widget(&dashboards(&session, "2026-11-13"), "lines-card")
+		.config
+		.clone();
+	let mut lines = config.forecast_lines.clone().unwrap();
+	assert_eq!(lines.len(), 3);
+	assert_eq!(lines[0].account_names, ["Checking"]);
+	lines[0].name = " ".to_owned();
+	lines[0].accounts = None;
+	lines[0].account_names = Vec::new();
+	lines[0]
+		.conditions
+		.push(condition("amount", "lt", json!(0)));
+	lines[2].accounts = None;
+	lines.push(veritas_ffi::ForecastLineConfig {
+		id: String::new(),
+		name: "Extra".to_owned(),
+		accounts: None,
+		account_names: Vec::new(),
+		conditions: Vec::new(),
+		conditions_or: false,
+	});
+	config.forecast_lines = Some(lines);
+	perform(
+		&session,
+		Command::SetWidgetConfig {
+			widget_id: "lines-card".to_owned(),
+			config,
+		},
+	);
+	let ours_zip = scratch.join("veritas.zip");
+	export(&session, &ours_zip);
+	let saved = table(&raw_dump(&oracle, &ours_zip), "dashboard")["lines-card"]["meta"]
+		.as_str()
+		.unwrap()
+		.to_owned();
+	assert!(
+		saved.contains(&untouched),
+		"the line nobody edited keeps its text: {saved}"
+	);
+	let ours: Value = serde_json::from_str(&saved).unwrap();
+	let series = ours["series"].as_array().unwrap();
+	assert_eq!(series.len(), 4);
+	assert_eq!(series[0]["name"], "Line 1");
+	assert_eq!(
+		series[0]["color"], "teal",
+		"a key Veritas doesn't edit stays"
+	);
+	assert!(series[0].get("accounts").is_none());
+	assert!(
+		series[2].get("accounts").is_none(),
+		"Clear account limit removes the key"
+	);
+	assert!(series[3]["id"].as_str().is_some_and(|id| !id.is_empty()));
+	assert!(series[3].get("accounts").is_none());
+	assert!(
+		ours.get("accounts").is_none(),
+		"line 1's absent accounts are copied up"
+	);
+	assert_eq!(ours["conditions"], series[0]["conditions"]);
+	assert_eq!(ours["conditionsOp"], series[0]["conditionsOp"]);
+
+	let read_back: Value = serde_json::from_slice(&node(
+		&oracle,
+		&["dashboards", &text(&ours_zip)],
+		"2026-11-13",
+		1,
+	))
+	.unwrap();
+	let theirs = read_back["widgets"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|widget| widget["id"] == "lines-card")
+		.unwrap()["meta"]
+		.clone();
+	for key in ["series", "accounts", "conditions", "conditionsOp"] {
+		assert_eq!(
+			theirs.get(key),
+			ours.get(key),
+			"Actual reads back the same {key}"
+		);
+	}
+	assert!(
+		same_cards_as_actual(
+			&oracle,
+			&session,
+			&ours_zip,
+			"2026-11-13",
+			Cards::ForecastOnly
+		) > 0
+	);
+	let pages = dashboards(&session, "2026-11-13");
+	let WidgetView::BalanceForecast {
+		lines: drawn,
+		contributors: None,
+		..
+	} = &widget(&pages, "lines-card").view
+	else {
+		panic!("the card draws its lines and no panel");
+	};
+	assert_eq!(drawn.len(), 4);
 }

@@ -340,8 +340,8 @@ pub struct ForecastCardContributor {
 	pub is_accountless: bool,
 }
 
-/// v33: the schedules past the five a contributors table shows first,
-/// rolled into one "Other {n} schedules" line.
+/// v33: the schedules past the `rowsShown` a contributors table lists
+/// first, rolled into one "Other {n} schedules" line.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ForecastCardContributorRest {
 	pub schedules: u32,
@@ -355,7 +355,7 @@ pub struct ForecastCardContributorSide {
 	/// Largest first.
 	pub rows: Vec<ForecastCardContributor>,
 	pub total: i64,
-	/// `nil` when the side has five rows or fewer.
+	/// `nil` when the side has `rowsShown` rows or fewer.
 	pub rest: Option<ForecastCardContributorRest>,
 }
 
@@ -371,6 +371,9 @@ pub struct ForecastCardContributors {
 	pub outflows: ForecastCardContributorSide,
 	/// Transfer occurrences whose two legs cancel out.
 	pub internal_transfers: u32,
+	/// How many rows a side lists before Show all, the same count `rest`
+	/// rolls up after.
+	pub rows_shown: u32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -489,7 +492,8 @@ pub enum WidgetView {
 	/// `scheduled` describe the first line. `fromToday`: the range is today
 	/// through `range.end`, both days. `lines` is empty unless the card
 	/// compares lines, and then holds every line, the first included.
-	/// `contributors` is only for a single schedules line.
+	/// `contributors` is only when the card has no `series` (schedules
+	/// source).
 	BalanceForecast {
 		range: WidgetRange,
 		source: ForecastCardSource,
@@ -948,43 +952,30 @@ fn contributor_row(row: reports::ForecastContributor) -> ForecastCardContributor
 	}
 }
 
-/// How many contributors a table shows before "Show all"
-/// (`ForecastContributorsTable.tsx:28-29`).
-const CONTRIBUTORS_SHOWN: usize = 5;
-
-fn contributor_side(
-	rows: Vec<reports::ForecastContributor>,
-) -> Result<ForecastCardContributorSide, CoreError> {
-	let total = Money::checked_sum(rows.iter().map(|row| row.amount))?;
-	let rest = match rows.get(CONTRIBUTORS_SHOWN..) {
-		Some(rest) if !rest.is_empty() => Some(ForecastCardContributorRest {
-			schedules: count(rest.len()),
-			occurrences: count(rest.iter().map(|row| row.count).sum()),
-			amount: Money::checked_sum(rest.iter().map(|row| row.amount))?.minor(),
+fn contributor_side(side: reports::ContributorSide) -> ForecastCardContributorSide {
+	ForecastCardContributorSide {
+		total: side.total.minor(),
+		rest: side.rest.map(|rest| ForecastCardContributorRest {
+			schedules: count(rest.schedules),
+			occurrences: count(rest.occurrences),
+			amount: rest.amount.minor(),
 		}),
-		_ => None,
-	};
-	Ok(ForecastCardContributorSide {
-		rows: rows.into_iter().map(contributor_row).collect(),
-		total: total.minor(),
-		rest,
-	})
+		rows: side.rows.into_iter().map(contributor_row).collect(),
+	}
 }
 
-fn balance_forecast_view(card: reports::BalanceForecastCard) -> Result<WidgetView, CoreError> {
-	let contributors = match card.contributors {
-		None => None,
-		Some(summary) => Some(ForecastCardContributors {
-			opening: summary.opening.minor(),
-			recorded: summary.recorded.minor(),
-			scheduled: summary.scheduled.minor(),
-			ending: summary.ending.minor(),
-			inflows: contributor_side(summary.inflows)?,
-			outflows: contributor_side(summary.outflows)?,
-			internal_transfers: count(summary.internal_transfers),
-		}),
-	};
-	Ok(WidgetView::BalanceForecast {
+fn balance_forecast_view(card: reports::BalanceForecastCard) -> WidgetView {
+	let contributors = card.contributors.map(|summary| ForecastCardContributors {
+		opening: summary.opening.minor(),
+		recorded: summary.recorded.minor(),
+		scheduled: summary.scheduled.minor(),
+		ending: summary.ending.minor(),
+		inflows: contributor_side(summary.inflows),
+		outflows: contributor_side(summary.outflows),
+		internal_transfers: count(summary.internal_transfers),
+		rows_shown: count(reports::CONTRIBUTORS_SHOWN),
+	});
+	WidgetView::BalanceForecast {
 		range: range(card.range),
 		source: match card.source {
 			reports::ForecastSource::Schedules => ForecastCardSource::Schedules,
@@ -1013,7 +1004,7 @@ fn balance_forecast_view(card: reports::BalanceForecastCard) -> Result<WidgetVie
 			})
 			.collect(),
 		contributors,
-	})
+	}
 }
 
 fn formula_error(error: reports::FormulaError) -> FormulaError {
@@ -1102,7 +1093,7 @@ fn card(inputs: &Inputs, kind: WidgetType, meta: Option<&Json>) -> Result<Widget
 			inputs.sheet("balance forecast")?,
 			meta,
 			today,
-		)?)?,
+		)?),
 		WidgetType::Formula => formula_view(reports::formula_card(
 			budget,
 			inputs.sheet("formula")?,
@@ -1873,15 +1864,15 @@ mod tests {
 				recorded: Money::from_minor(-5_000),
 				scheduled: Money::from_minor(43_000),
 				ending: Money::from_minor(138_000),
-				inflows: vec![row("pay", 400_000, 1)],
-				outflows,
+				inflows: reports::ContributorSide::new(vec![row("pay", 400_000, 1)]).unwrap(),
+				outflows: reports::ContributorSide::new(outflows).unwrap(),
 				internal_transfers: 0,
 			}),
 		};
 		let WidgetView::BalanceForecast {
 			contributors: Some(panel),
 			..
-		} = balance_forecast_view(card).unwrap()
+		} = balance_forecast_view(card)
 		else {
 			panic!("the card should carry its contributors");
 		};
@@ -1892,9 +1883,15 @@ mod tests {
 			(rest.schedules, rest.occurrences, rest.amount),
 			(2, 3, -7_000)
 		);
-		let shown: i64 = outflows.rows.iter().take(5).map(|row| row.amount).sum();
+		let shown: i64 = outflows
+			.rows
+			.iter()
+			.take(usize::try_from(panel.rows_shown).unwrap())
+			.map(|row| row.amount)
+			.sum();
 		assert_eq!(shown + rest.amount, outflows.total);
 		assert_eq!(outflows.rows.len(), 7, "Show all lists every row");
+		assert_eq!(panel.rows_shown, 5);
 		assert_eq!(panel.inflows.rest, None);
 		assert_eq!(panel.inflows.total + panel.outflows.total, panel.scheduled);
 		assert_eq!(

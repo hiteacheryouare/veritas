@@ -64,17 +64,57 @@ pub struct ForecastContributor {
 	pub is_accountless: bool,
 }
 
+/// How many contributors a table lists before "Show all"
+/// (`ForecastContributorsTable.tsx:28-29`).
+pub const CONTRIBUTORS_SHOWN: usize = 5;
+
+/// The rows past the first `CONTRIBUTORS_SHOWN`, as the table's "Other {n}
+/// schedules" line rolls them up.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContributorRest {
+	pub schedules: usize,
+	pub occurrences: usize,
+	pub amount: Money,
+}
+
+/// One side of the panel, inflows or outflows: its rows largest first, then
+/// by name and schedule id, their total, and the roll-up past the rows shown.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContributorSide {
+	pub rows: Vec<ForecastContributor>,
+	pub total: Money,
+	pub rest: Option<ContributorRest>,
+}
+
+impl ContributorSide {
+	/// Rows already in the panel's order.
+	pub fn new(rows: Vec<ForecastContributor>) -> Result<ContributorSide, CoreError> {
+		let rest = match rows.get(CONTRIBUTORS_SHOWN..) {
+			Some(rest) if !rest.is_empty() => Some(ContributorRest {
+				schedules: rest.len(),
+				occurrences: rest.iter().map(|row| row.count).sum(),
+				amount: Money::checked_sum(rest.iter().map(|row| row.amount))?,
+			}),
+			_ => None,
+		};
+		Ok(ContributorSide {
+			total: Money::checked_sum(rows.iter().map(|row| row.amount))?,
+			rows,
+			rest,
+		})
+	}
+}
+
 /// `summarizeForecastContributors`. `opening + recorded + scheduled` is
-/// always `ending`.
+/// always `ending`, and `scheduled` is the two sides' totals.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ForecastContributors {
 	pub opening: Money,
 	pub recorded: Money,
 	pub scheduled: Money,
 	pub ending: Money,
-	/// Largest first, then by name and schedule id.
-	pub inflows: Vec<ForecastContributor>,
-	pub outflows: Vec<ForecastContributor>,
+	pub inflows: ContributorSide,
+	pub outflows: ContributorSide,
 	/// Transfer occurrences whose legs cancel out.
 	pub internal_transfers: usize,
 }
@@ -107,7 +147,8 @@ pub struct BalanceForecastCard {
 	/// The comparison lines, first line included. Empty when the card has no
 	/// `series`, and then `points` is the only line.
 	pub lines: Vec<ForecastLine>,
-	/// What drives the forecast. Only for a single schedules line.
+	/// What drives the forecast. Only when the card has no `series`, on the
+	/// schedules source.
 	pub contributors: Option<ForecastContributors>,
 }
 
@@ -512,8 +553,8 @@ fn contributors(
 		recorded,
 		scheduled,
 		ending: Money::checked_sum(ending.into_values().map(|(_, balance)| balance))?,
-		inflows,
-		outflows,
+		inflows: ContributorSide::new(inflows)?,
+		outflows: ContributorSide::new(outflows)?,
 		internal_transfers,
 	}))
 }
@@ -902,6 +943,52 @@ mod tests {
 		}
 	}
 
+	/// PAR-6 rule 4: the rows shown plus the "Other" line are the side's
+	/// total, to the cent. Never plugged.
+	#[test]
+	fn the_roll_up_past_five_rows_closes_to_the_cent() {
+		let row = |id: &str, amount: i64, count: usize| ForecastContributor {
+			schedule: ScheduleId::new(id),
+			name: id.to_owned(),
+			amount: Money::from_minor(amount),
+			count,
+			is_transfer: false,
+			is_accountless: false,
+		};
+		let side = ContributorSide::new(vec![
+			row("a", -90_000, 1),
+			row("b", -80_000, 1),
+			row("c", -70_000, 1),
+			row("d", -60_000, 1),
+			row("e", -50_000, 1),
+			row("f", -4_000, 2),
+			row("g", -3_000, 1),
+		])
+		.unwrap();
+		assert_eq!(side.total, Money::from_minor(-357_000));
+		assert_eq!(
+			side.rest,
+			Some(ContributorRest {
+				schedules: 2,
+				occurrences: 3,
+				amount: Money::from_minor(-7_000),
+			})
+		);
+		let shown = Money::checked_sum(
+			side.rows
+				.iter()
+				.take(CONTRIBUTORS_SHOWN)
+				.map(|row| row.amount),
+		)
+		.unwrap();
+		assert_eq!(
+			shown.checked_add(side.rest.unwrap().amount).unwrap(),
+			side.total
+		);
+		let five = ContributorSide::new(vec![row("a", 1, 1); 5]).unwrap();
+		assert_eq!(five.rest, None);
+	}
+
 	/// P6-5: a schedule whose direction a rule changed shows on both sides.
 	#[test]
 	fn a_schedule_rules_turn_around_shows_as_an_inflow_and_an_outflow() {
@@ -913,8 +1000,9 @@ mod tests {
 		let summary = contributors(&points, date("2027-01-01"), date("2027-01-31"))
 			.unwrap()
 			.unwrap();
-		let side = |rows: &[ForecastContributor]| {
-			rows.iter()
+		let side = |side: &ContributorSide| {
+			side.rows
+				.iter()
 				.map(|row| (row.amount.minor(), row.count))
 				.collect::<Vec<_>>()
 		};

@@ -218,7 +218,7 @@ final class StubDashboards: @unchecked Sendable {
 					rows: outflows, total: -203_000,
 					rest: ForecastCardContributorRest(schedules: 2, occurrences: 3, amount: -2_500)
 				),
-				internalTransfers: 1
+				internalTransfers: 1, rowsShown: 5
 			)
 			return .balanceForecast(
 				range: WidgetRange(start: november.firstDay, end: november.lastDay, mode: "sliding-window"), source: .schedules, granularity: .daily,

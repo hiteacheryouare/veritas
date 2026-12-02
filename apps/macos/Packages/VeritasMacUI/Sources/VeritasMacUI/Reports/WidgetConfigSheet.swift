@@ -127,16 +127,18 @@ struct WidgetConfigSheet: View {
 		.containerIdentifier("sheet.widgetConfig")
 	}
 
-	/// Actual's lines replace the card's own filters while it has any.
-	private var comparesLines: Bool {
-		kind == .balanceForecast && config.forecastLines?.isEmpty == false
-	}
-
-	/// Actual offers lines on the schedules source only.
+	/// Actual has lines on the schedules source only; the tracking source
+	/// keeps its own settings whatever `series` holds.
 	private var canCompareLines: Bool {
 		guard kind == .balanceForecast else { return false }
 		if case .balanceForecast(_, .trackingBudget, _, _, _, _, _, _, _, _, _, _, _) = card.content { return false }
 		return true
+	}
+
+	/// The line editor replaces the card's own filters only on a schedules
+	/// card that has lines.
+	private var comparesLines: Bool {
+		canCompareLines && config.forecastLines?.isEmpty == false
 	}
 
 	private var lines: [ForecastLineConfig] { config.forecastLines ?? [] }

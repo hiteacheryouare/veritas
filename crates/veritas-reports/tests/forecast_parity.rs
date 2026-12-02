@@ -167,9 +167,12 @@ fn p6_1_a_transfer_between_included_accounts_nets_to_zero() {
 		"2027-01-10",
 	);
 	let summary = card.contributors.as_ref().unwrap();
-	assert_eq!(rows(&summary.inflows), [("Paycheck", 300_000, 1, false)]);
 	assert_eq!(
-		rows(&summary.outflows),
+		rows(&summary.inflows.rows),
+		[("Paycheck", 300_000, 1, false)]
+	);
+	assert_eq!(
+		rows(&summary.outflows.rows),
 		[("Rent", -150_000, 1, false), ("Gym", -3_000, 1, false)]
 	);
 	assert_eq!(summary.internal_transfers, 1);
@@ -190,9 +193,12 @@ fn p6_2_one_included_leg_keeps_the_transfer() {
 		"2027-01-10",
 	);
 	let summary = card.contributors.as_ref().unwrap();
-	assert_eq!(rows(&summary.inflows), [("Paycheck", 300_000, 1, false)]);
 	assert_eq!(
-		rows(&summary.outflows),
+		rows(&summary.inflows.rows),
+		[("Paycheck", 300_000, 1, false)]
+	);
+	assert_eq!(
+		rows(&summary.outflows.rows),
 		[
 			("Rent", -150_000, 1, false),
 			("Move to savings", -20_000, 1, true),
@@ -300,7 +306,7 @@ fn a_blank_bill_name_stays_blank_for_the_panel_to_word() {
 		&january_meta(json!({"accounts": ["CHK"]})),
 		"2027-01-10",
 	);
-	let outflows = &card.contributors.as_ref().unwrap().outflows;
+	let outflows = &card.contributors.as_ref().unwrap().outflows.rows;
 	assert_eq!(outflows.last().unwrap().name, "");
 }
 

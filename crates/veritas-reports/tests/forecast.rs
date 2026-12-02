@@ -222,8 +222,8 @@ fn contributors_json(summary: &ForecastContributors) -> Value {
 		"endingBalance": summary.ending.minor(),
 		"recordedNet": summary.recorded.minor(),
 		"scheduledNet": summary.scheduled.minor(),
-		"inflows": summary.inflows.iter().map(contributor_json).collect::<Vec<_>>(),
-		"outflows": summary.outflows.iter().map(contributor_json).collect::<Vec<_>>(),
+		"inflows": summary.inflows.rows.iter().map(contributor_json).collect::<Vec<_>>(),
+		"outflows": summary.outflows.rows.iter().map(contributor_json).collect::<Vec<_>>(),
 		"internalTransferCount": summary.internal_transfers,
 	})
 }
@@ -439,6 +439,7 @@ fn card_metas(budget: &BudgetData) -> Vec<Value> {
 		json!({"yAxisBase": "Zero-Based", "granularity": "Weekly"}),
 	));
 	metas.push(with(json!({"conditions": [{"field": "payee", "op": "is", "value": landlord, "type": "id", "customName": "saved"}]})));
+	metas.push(with(json!({"conditions": [{"field": "payee", "op": "is", "value": landlord, "type": "id", "customName": "saved"}], "conditionsOp": "or"})));
 	metas.extend(from_today_metas(&checking));
 	metas.extend(series_metas(&checking, &visa, &savings, &landlord));
 	metas
@@ -617,8 +618,14 @@ fn d73_balance_forecast_card_forecasts_new_bills() {
 	};
 	assert!(panel(json!({"timeFrame": frame})).internal_transfers > 0);
 	let checking_only = panel(json!({"timeFrame": frame, "accounts": [checking]}));
-	assert!(checking_only.outflows.iter().any(|row| row.is_transfer));
-	assert!(!checking_only.inflows.is_empty());
+	assert!(
+		checking_only
+			.outflows
+			.rows
+			.iter()
+			.any(|row| row.is_transfer)
+	);
+	assert!(!checking_only.inflows.rows.is_empty());
 }
 
 #[test]

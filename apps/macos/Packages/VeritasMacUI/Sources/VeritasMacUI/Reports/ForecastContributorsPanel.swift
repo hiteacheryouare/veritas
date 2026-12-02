@@ -48,8 +48,8 @@ struct ForecastContributorsPanel: View {
 	}
 
 	@ViewBuilder private var tables: some View {
-		ContributorTable(title: CardWords.scheduledInflows, side: contributors.inflows, format: format, openBill: openBill)
-		ContributorTable(title: CardWords.scheduledOutflows, side: contributors.outflows, format: format, openBill: openBill)
+		ContributorTable(title: CardWords.scheduledInflows, side: contributors.inflows, shown: Int(contributors.rowsShown), format: format, openBill: openBill)
+		ContributorTable(title: CardWords.scheduledOutflows, side: contributors.outflows, shown: Int(contributors.rowsShown), format: format, openBill: openBill)
 	}
 
 	private func figure(_ label: String, _ amount: Int64) -> some View {
@@ -63,17 +63,18 @@ struct ForecastContributorsPanel: View {
 	}
 }
 
-/// One side of the panel: the five largest schedules, then the rest rolled
-/// into one line until Show all, and the side's total.
+/// One side of the panel: the core's `rowsShown` largest schedules, then the
+/// rest rolled into one line until Show all, and the side's total.
 private struct ContributorTable: View {
 	let title: String
 	let side: ForecastCardContributorSide
+	let shown: Int
 	let format: MoneyFormat
 	let openBill: (String) -> Void
 	@State private var showsAll = false
 
 	private var rows: [ForecastCardContributor] {
-		showsAll ? side.rows : Array(side.rows.prefix(5))
+		showsAll ? side.rows : Array(side.rows.prefix(shown))
 	}
 
 	var body: some View {
