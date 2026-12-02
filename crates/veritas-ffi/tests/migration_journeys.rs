@@ -232,6 +232,11 @@ fn mig_7_3_apply_changes_only_the_allowed_actual_rows_and_undo_puts_them_back() 
 		)
 		.unwrap();
 
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Upgrade to Veritas Features")
+	);
+
 	let after = actual_tables(&session, &scratch.join("after.zip"));
 	let groceries = quoted(GROCERIES);
 	for (table, key, column) in differences(&before, &after) {
@@ -251,6 +256,12 @@ fn mig_7_3_apply_changes_only_the_allowed_actual_rows_and_undo_puts_them_back() 
 	);
 
 	session.undo().unwrap();
+	let state = session.state().unwrap();
+	assert_eq!(state.undo_name.as_deref(), Some("Edit Note"));
+	assert_eq!(
+		state.redo_name.as_deref(),
+		Some("Upgrade to Veritas Features")
+	);
 	let undone = actual_tables(&session, &scratch.join("undone.zip"));
 	for (table, key, column) in differences(&before, &undone) {
 		let retired = table == "category_groups"
@@ -308,6 +319,10 @@ fn mig_7_4_a_goal_reverts_after_a_reopen_from_its_record_alone() {
 		MigrationRevert::Reverted { notes, .. } => assert!(notes.is_empty()),
 		other => panic!("{other:?}"),
 	}
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Revert Upgrade")
+	);
 	let reverted = actual_tables(&session, &scratch.join("reverted.zip"));
 	let groceries = quoted(GROCERIES);
 	assert_eq!(
@@ -337,7 +352,14 @@ fn mig_1_8_offering_and_dismissing_leave_no_undo_step() {
 		session.migration_offer_due(TODAY.to_owned()).unwrap(),
 		"MIG-1.1: the import made the offer due, and the #goal note gives it something to show"
 	);
+	let names = |session: &Session| {
+		let state = session.state().unwrap();
+		(state.undo_name, state.redo_name)
+	};
+	let edited = (Some("Edit Note".to_owned()), None);
+	assert_eq!(names(&session), edited);
 	session.mark_migration_offered().unwrap();
+	assert_eq!(names(&session), edited, "the offer is no named step");
 	assert!(
 		!session.migration_offer_due(TODAY.to_owned()).unwrap(),
 		"shown once"
@@ -349,7 +371,16 @@ fn mig_1_8_offering_and_dismissing_leave_no_undo_step() {
 		"undo and redo skip the offer"
 	);
 	let key = format!("goal:{GROCERIES}");
+	session.undo().unwrap();
+	let undone = (None, Some("Edit Note".to_owned()));
+	assert_eq!(names(&session), undone);
 	session.set_migration_dismissed(key.clone(), true).unwrap();
+	assert_eq!(
+		names(&session),
+		undone,
+		"a dismissal leaves Undo and Redo as they were"
+	);
+	session.redo().unwrap();
 	session.undo().unwrap();
 	session.redo().unwrap();
 	let dismissed = session
