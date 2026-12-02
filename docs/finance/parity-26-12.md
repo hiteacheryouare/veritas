@@ -1,6 +1,6 @@
 # Actual 26.12 parity: the money rules (D83, D84)
 
-Status: draft for the independent Fred's D49 review. Owner: Fred. Written 2026-12-01 against Actual `v26.12.0`. Read the analyst's report first (`notes/actual-26.12-parity.md`). This file covers every 26.12 change that touches money semantics except the one-scale change, which is `classification.md` CLS-12.15 to CLS-12.22 (D83).
+Status: revised after the independent Fred's D49 review of PR #157. Ryan ruled FIN-6 and FIN-7 on 2026-12-01. Owner: Fred. Written 2026-12-01 against Actual `v26.12.0`. Read the analyst's report first (`notes/actual-26.12-parity.md`). This file covers every 26.12 change that touches money semantics except the one-scale change, which is `classification.md` CLS-12.15 to CLS-12.22 (D83).
 
 Conventions. Amounts are stored integers with 2 implied decimals in every currency (CLS-12.15), written in cents in examples, USD unless an example says yen. Paths are under `reference/actual/packages/`: `lc/` is `loot-core/src/`, `dc/` is `desktop-client/src/`. Read a file at the tag with `git -C reference/actual show v26.12.0:packages/<path>`. Compatibility is the spec (D4, D73): where a rule below says "as Actual", Actual's result is correct by definition and a builder may not improve it. Where Veritas differs on purpose, the section says so under **Difference** and the decision log names it.
 
@@ -8,22 +8,36 @@ Conventions. Amounts are stored integers with 2 implied decimals in every curren
 |---|---|---|
 | PAR-1 | G1 Budget months up to 60 ahead, carryover reach | Matches exactly |
 | PAR-2 | G4 Budget analysis: hidden groups, carry-in | Matches exactly |
-| PAR-3 | G6 Sankey card: per-payee netting, transfer cycles, "(No payee)" | Matches exactly. Retires D73's payee-naming difference |
+| PAR-3 | G6 Sankey card: per-payee netting, transfer cycles, "(No payee)" | Matches exactly on every amount and flow. Two display differences (PAR-0). Retires D73's payee-naming difference |
 | PAR-4 | G7 Monte Carlo one-off withdrawals | Matches exactly (the one place floats are allowed) |
 | PAR-5 | G8 Monte Carlo minimum spending cap | Matches exactly |
 | PAR-6 | G9 Balance forecast: lines, start today, contributors | Matches exactly |
 | PAR-7 | G10 What counts as posted | Matches exactly, on the Actual-compatible card only |
-| PAR-8 | G14 Non-finite arithmetic | The function matches exactly. One entry-point policy is Ryan's call (FIN-7) |
+| PAR-8 | G14 Non-finite arithmetic | The function matches exactly. Deliberate difference at the entry fields (FIN-7, Ryan) |
 | PAR-9 | G15 Goal stored when automations are saved | Matches Actual's behavior. TB-3.3 keeps its rule |
+
+## PAR-0 Every difference from Actual, in one place
+
+Everything not listed here matches Actual exactly. Nothing below changes a stored integer, a flow or a total.
+
+| Difference | Kind | Section | Reason |
+|---|---|---|---|
+| Typed text that is not a clean number or a formula that evaluates (`1/0`, `(5`, `5+`) is rejected, the old value kept, D37 hint shown, never a digit fallback. Actual's `fromEdit` fields store the digits (10.00 for `1/0`, 5.00 for `(5`) | Result, ruled by Ryan (FIN-7, 2026-12-01) | PAR-8 | Silently turning a division by zero into 10.00 is a data-entry hazard. Rejecting writes nothing, so files stay compatible |
+| Sankey percent labels are computed from integer flows in tenths of a percent, half up. Actual uses `toFixed(1)` on a float, which can round an exact tie the other way | Display | PAR-3 rule 5 | Money rules forbid floats for sums and comparisons. A last-digit difference on an exact tie is not a parity failure |
+| The single all-accounts Sankey node is named "All accounts". Actual names it "Income" (`sankey-spreadsheet.ts:1066-1074`) | Label | PAR-3, ST-10.10 | ST-10.10: "Income" is reserved for classified income |
+| The Monte Carlo card's popover adds one sentence about one-off withdrawals | Label | PAR-4, ST-10.10 | Veritas's own words, no number |
+| The CLS-12.20 notice, its audit finding and the TB-2.7 preview exist | Veritas addition | CLS-12.20, TB-2.7 | Actual has no equivalent. Tones, goals and states: see CLS-12.18 rule 7 |
+
+Stale text outside these files, with owners: `docs/oracle.md` lines 244-250 still describe D74 and are fixed by the one-scale PR. `docs/actual-format.md` section 5.2 still gives `end = e + 12 months` as the whole rule and is fixed by the engine PR (G1), with a pointer to PAR-1.
 
 ## PAR-1 Which budget months exist, and how far carryover reaches (G1)
 
-**Source.** `lc/server/budget/base.ts:18-20` (`MIN_MONTHS_AHEAD` 12, `MONTHS_AFTER_LATEST_ALLOCATION` 3, `MAX_MONTHS_AHEAD` 60), `getBudgetRange` at `:27`, `getLatestAllocatedMonth` at `:66`, `createAllBudgets` at `:468` and its `lastMonth` loop at `:495`. `docs/actual-format.md` §5.2 describes the part that did not change (the start month).
+**Source.** `lc/server/budget/base.ts:18-20` (`MIN_MONTHS_AHEAD` 12, `MONTHS_AFTER_LATEST_ALLOCATION` 3, `MAX_MONTHS_AHEAD` 60), `getBudgetRange` at `:27`, `getLatestAllocatedMonth` at `:66-72`, `createAllBudgets` at `:468` and its `lastMonth` loop at `:495`. `docs/actual-format.md` §5.2 describes the part that did not change (the start month).
 
 **Definitions.**
 
 - `current` is the month of today. `earliest` is the month of the oldest non-child transaction, or `current` when there is none. `start = min(earliest, current) - 3 months`, unchanged.
-- `latest` is the month of the largest `zero_budgets.month` among rows whose category is live (`categories.tombstone = 0`) and whose `amount` is not 0. Only `amount` counts. A carryover flag, a goal, a hold or an amount of 0 does not. A hidden category counts. A negative amount counts.
+- `latest` is the month of the largest month in `zero_budgets` (envelope budgets) among rows whose category is live (`categories.tombstone = 0`) and whose `amount` is not 0. For a tracking budget the same query reads `reflect_budgets` (`base.ts:66-72`). Veritas draws tracking budgets read-only (D6) and uses that table for a tracking file's range, so the range is right when one is opened. Only `amount` counts. A carryover flag, a goal, a hold or an amount of 0 does not. A hidden category counts. A negative amount counts.
 - `plannedEnd = latest + 3 months`. `cap = current + 60 months`.
 
 **Rule 1: the end of the range.** `end = current + 12 months`, unless `plannedEnd` is later than that, in which case `end = plannedEnd`, held to `cap`. In one line: `end = max(current + 12, min(plannedEnd, cap))`. With no allocation at all, `end = current + 12`.
@@ -94,13 +108,13 @@ This is the dashboard Sankey card (D73, ST-10.10). The Sankey report of ST-8 use
 | Other category, net money out | account to category group to category |
 | Other category, net money in | payee to category to account. With no payee the payee node is a node named "(No payee)", keyed per category (`categoryId + __NO_PAYEE`), so two categories draw two nodes with that name. The category node is named by the category |
 
-Netting happens inside one payee, never across payees. Two payees in one category can therefore draw opposite directions in the same card. A net-money-in entry in an other category is drawn on a separate node from the spending-side category node, so the same category name can appear twice, once under its group and once as a source.
+Node identity: an income clawback node's key is the category's id plus a negative suffix, so there is one per category. Two payees clawing back in one income category share that node, and its label is the payee name (or the category name) of the first entry read, because the label is never overwritten (`addNodeWithLabel`, `:1212`). The fetch order is the database's, so the oracle and Veritas can differ on that label only. Veritas takes the first entry in its own fixed order, and a test compares the node's value, never its label. The net-money-in source node is one per category as well, with one payee link into it per payee. Netting happens inside one payee, never across payees. Two payees in one category can therefore draw opposite directions in the same card. A net-money-in entry in an other category is drawn on a separate node from the spending-side category node, so the same category name can appear twice, once under its group and once as a source.
 
 **Rule 4: transfers between accounts (not drawn with Group accounts on).** Only transfer rows in on-budget accounts are read, through the card's filters. A leg whose partner is not in the fetched set draws nothing. A pair is read once, from the leg whose account id sorts first (`from.accountId <= to.accountId`, plain string comparison). Its direction is out of the account that has the negative amount on that leg, and its weight is `abs(amount)` of that same leg, not the minimum of both legs. A pair with amount 0 or the same account on both sides is skipped. Weights add up per direction into a weighted graph. Then **cycles are cancelled**: repeatedly find a directed cycle, subtract the smallest edge weight on it from every edge on it, delete edges that reach 0 and nodes with no edges, until no cycle is left. The search is exactly Actual's: sort the node ids ascending (plain string order), depth-first from each unvisited node in that order, visiting each node's children in ascending order, and take the first cycle it closes. Overlapping cycles give different graphs depending on the order, so the order is part of the rule and a builder must port it, not reimplement netting from the description. The remaining edges are listed sorted by from-id then to-id.
 
 **Rule 5: display only.** A node whose incoming flow is 0 or less is sized by its visible outgoing flow (26.11 did this only below 0). Percent labels pool every account node together even when hidden alignment nodes split the accounts across columns (`addPercentageLabels`). Percent labels are display. They are computed from the integer flows, in tenths of a percent, rounded half up, and a last-digit difference from Actual's `toFixed(1)` on an exact tie is not a parity failure.
 
-**Difference.** None. D73's earlier difference (a net-money-in category node never carries a payee's name) is retired, because Actual 26.12 names that node by its category too. The all-accounts node keeps Veritas's "All accounts" label (ST-10.10), a label difference only.
+**Difference.** Amounts and flows: none. Two display differences, listed in PAR-0: the percent labels on an exact tie and the "All accounts" label. D73's earlier difference (a net-money-in category node never carries a payee's name) is retired, because Actual 26.12 names that node by its category too.
 
 **Examples, in cents.** Accounts CHK, VISA, SAV (on-budget), ids sort as `a-chk < b-visa < c-sav`.
 
@@ -202,7 +216,7 @@ The floor still applies only when a withdrawal rule other than "none" is active,
 | 2027-03-15 | 0, 1.5 or -2 | Ignored. The saved time frame applies |
 | 2027-03-15, tracking-budget source | 3 | Ignored. The saved time frame applies |
 
-The editor's "months" read-back for a day-shaped range is `max(1, differenceInMonths(end + 1 day, start))` (`balanceForecastRange.ts:25`), tested against `balanceForecastRange.test.ts`. A day-shaped start means the forecast begins with that day: the opening balance is the balance before it, today's entered rows are in range, and scheduled occurrences run from today on, as ST-10.10 already describes.
+The editor's "months" read-back (`getForecastRangeMonths`, `balanceForecastRange.ts:25-32`) is `max(1, n)`, where `n = differenceInMonths(end + 1 day, start)` when both bounds are days, and `n = differenceInCalendarMonths(end, start) + 1` when either bound is a `YYYY-MM`. Actual's own rows: `2026-10` to `2027-03` is 6 and `2026-12` to `2027-02` is 3. Both branches are tested against `balanceForecastRange.test.ts`. A day-shaped start means the forecast begins with that day: the opening balance is the balance before it, today's entered rows are in range, and scheduled occurrences run from today on, as ST-10.10 already describes.
 
 **Rule 3: the scheduled count.** The footer counts distinct `(occurrenceDate, scheduleId)` pairs among the points inside the shown range, where `occurrenceDate` is the schedule's original date before any rule moved a leg (falling back to the point's date when absent). A transfer's two legs count once, even when a rule moved one of them to another day. 26.11 keyed by the point's own date and counted the moved leg again.
 
@@ -263,18 +277,19 @@ The editor's "months" read-back for a day-shaped range is `max(1, differenceInMo
 - The register's amount fields keep the old amount when the text evaluates to the default (D37). `1/0` in a debit field leaves the row unchanged.
 - Actual's `fromEdit` (budget cells, goal fields and the other `useFormat` fields) falls back to `currencyToAmount` on the default, which strips the text to its digits. So in Actual 26.12 `1/0` in a budget cell reads the digits `10` and stores 1000 (10.00), `5/0` reads `50` and stores 5000 (50.00), and `0/0` reads `00` and stores 0. That is the quirk NaN already had, and it now covers infinity, which used to be a hard error.
 
-**Difference (FIN-7, Ryan's call).** Fred recommends that Veritas reject a well-formed expression whose result is not finite (`1/0`, `-1/0`, `0/0`, `10^400`, `10^400/10^400`) in the budget-cell and goal fields, keep the old value and show the D37 hint, instead of storing the digits. It is a data-entry hazard: the user typed a division by zero and Actual silently writes 10.00. Veritas does this today for infinity (its code rejects a non-finite minor amount). The stored data stays Actual-compatible, because the rejected input writes nothing. A syntax error such as `(5` keeps Actual's behavior (the digits fall back). To do this the engine needs to tell "did not parse" from "parsed and not finite", an internal distinction only, since the public function returns `None` for both. If Ryan prefers strict parity, the entry points simply fall back to the digits for both cases.
+**Ruling (FIN-7, Ryan, 2026-12-01): a deliberate difference from Actual.** Veritas rejects all unreadable input: anything that is not a clean number or a formula that evaluates. That covers a result that is not finite (`1/0`, `-1/0`, `0/0`, `10^400`, `10^400/10^400`) and a syntax error (`(5`, `5+`). The old value is kept and the D37 hint is shown. The text never falls back to its digits. The stored data stays Actual-compatible, because a rejected input writes nothing. Veritas already rejects infinity today. The rule applies to every Veritas field that Actual reads through `useFormat.fromEdit` (`useFormat.ts:234-265`): the budget cell, a hold, a goal target and contribution, the reconcile balance (`Reconcile.tsx:170`), the filter amount (`FiltersMenu.tsx:486`), and the amount fields of the rule and schedule editors (`AmountInput.tsx`, `FinancialInput.tsx`). The register's debit and credit fields already keep the old amount (Rule 2) and are unchanged. A clean number that Actual's own plain-amount reader accepts, such as `1,500.50` or `¥ 3000`, is still read as before. Empty text keeps the old value as before. The public `eval_arithmetic` still returns `None` for every failure, exactly as Actual's does, and the entry points no longer call `currency_to_amount` as a fallback after `None`. No internal parse-versus-non-finite distinction is needed any more.
 
 **Examples.**
 
-| Text | `eval_arithmetic` | Register field | Budget cell, Fred's recommendation | Budget cell, strict parity |
+| Text | `eval_arithmetic` | Register field | Budget cell and the other `fromEdit` fields (ruled) | What Actual 26.12 stores |
 |---|---|---|---|---|
-| `1/0` | `None` | keep old amount | reject, keep old value, hint | stores 1000 (10.00) |
+| `1/0` | `None` | keep old amount | reject, keep old value, hint | (Actual: stores 1000, 10.00) |
 | `-1/0` | `None` | keep old amount | reject | digits `-10`, stores -1000 |
 | `0/0` | `None` | keep old amount | reject | digits `00`, stores 0 |
 | `10^400` | `None` | keep old amount | reject | digits `10400`, stores 1040000 (10,400.00) |
 | `10^400/10^400` | `None` | keep old amount | reject | digits `1040010400`, stores 104001040000 (1,040,010,400.00) |
-| `(5` | `None` (syntax) | keep old amount | digits `5`, stores 500 | same |
+| `(5` | `None` (syntax) | keep old amount | reject | digits `5`, stores 500 |
+| `5+` | `None` (syntax) | keep old amount | reject | digits `5`, stores 500 |
 | `2*3` | 6.0 | 600 | 600 | 600 |
 | `10^300*10` | 1e301 (finite) | rejected later by Veritas's overflow check (`MAX_SAFE_MINOR`) | same | same |
 
@@ -292,4 +307,4 @@ Example, in cents: TB-8 example 10.
 
 ## PAR-10 Open questions
 
-FIN-6 (old-scale amounts: notice only, or an opt-in fix-up) and FIN-7 (reject or digit-fallback for a non-finite expression) are in `classification.md` CLS-11. The defaults above stand until Ryan answers.
+None. FIN-6 (notice only, no fix-up) and FIN-7 (reject a non-finite expression) were ruled by Ryan on 2026-12-01 and are recorded in `classification.md` CLS-11, D83 and D84.
