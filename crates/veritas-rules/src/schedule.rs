@@ -434,6 +434,51 @@ mod tests {
 		assert_eq!(after(&once, "2024-08-10"), None);
 	}
 
+	/// Actual 26.12's `getOccurrencesBetween` vectors (`shared/schedules.test.ts`),
+	/// which `computeSchedulePreviewTransactions` now uses for the upcoming
+	/// list. Its range ends before `endDay`; `schedule_dates` ends on the day
+	/// before.
+	#[test]
+	fn occurrences_match_actual_26_12_get_occurrences_between() {
+		let between = |date: &DateValue, start: &str, end_exclusive: &str| {
+			let end = day(end_exclusive).naive().pred_opt().unwrap().into();
+			strings(schedule_dates(date, day(start), Some(end), None).unwrap())
+		};
+		let weekly = |mode: &str| {
+			recur(
+				json!({"start": "2020-12-05", "interval": 1, "frequency": "weekly", "patterns": [], "skipWeekend": true, "weekendSolveMode": mode, "endMode": "never", "endOccurrences": 1, "endDate": "2099-01-01"}),
+			)
+		};
+		let before = weekly("before");
+		assert_eq!(
+			between(&before, "2020-12-05", "2020-12-26"),
+			["2020-12-11", "2020-12-18", "2020-12-25"],
+			"a move behind the cursor doesn't end the list"
+		);
+		assert_eq!(between(&before, "2020-12-20", "2020-12-26"), ["2020-12-25"]);
+		assert_eq!(between(&before, "2020-12-19", "2020-12-26"), ["2020-12-25"]);
+		let after = weekly("after");
+		assert_eq!(between(&after, "2020-12-07", "2020-12-12"), ["2020-12-07"]);
+		assert_eq!(between(&after, "2020-12-05", "2020-12-14"), ["2020-12-07"]);
+
+		let monthly = recur(
+			json!({"start": "2024-01-15", "interval": 1, "frequency": "monthly", "patterns": [], "skipWeekend": false, "weekendSolveMode": "before", "endMode": "never", "endOccurrences": 1, "endDate": "2099-01-01"}),
+		);
+		assert_eq!(
+			between(&monthly, "2024-01-01", "2024-04-01"),
+			["2024-01-15", "2024-02-15", "2024-03-15"]
+		);
+		assert_eq!(
+			between(&monthly, "2024-01-01", "2024-02-15"),
+			["2024-01-15"],
+			"the end day itself is out"
+		);
+		let ended = recur(
+			json!({"start": "2016-08-01", "interval": 1, "frequency": "monthly", "patterns": [], "skipWeekend": false, "weekendSolveMode": "before", "endMode": "on_date", "endOccurrences": 1, "endDate": "2016-08-25"}),
+		);
+		assert!(between(&ended, "2016-08-26", "2026-01-01").is_empty());
+	}
+
 	#[test]
 	fn an_ended_schedule_has_no_upcoming_dates() {
 		let date = recur(
