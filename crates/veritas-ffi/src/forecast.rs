@@ -9,7 +9,7 @@ use veritas_domain::{
 	AccountId, BudgetData, Cadence, CategoryId, CivilDate, CoreError, GoalId, IncomeDelta, Money,
 	ScenarioChange as CoreChange, ScenarioId,
 };
-use veritas_engine::{EnvelopeSheet, register_currency_text};
+use veritas_engine::{EnvelopeSheet, currency_text};
 use veritas_forecast::{
 	BandMethod, Basis, Certainty, ESTIMATED_SPLIT, EtaStatus, FlowKind, GoalEta, HorizonDifference,
 	KnownFlow, NO_INTEREST_LINE, Projection,
@@ -83,10 +83,6 @@ pub enum GoalEtaStatus {
 	NoHistory,
 	/// "No ETA: nothing is being added".
 	NotAdding,
-	/// v16, D77: "No ETA: spending recorded". Outside a 2-place budget an
-	/// active goal with spending has a mixed-scale `available`, so the whole
-	/// line is this, with no range and no `onTrack`. A what-if never changes it.
-	SpendingRecorded,
 	/// `pessimistic` is `nil` when the slowest pace adds nothing.
 	Eta {
 		month: Month,
@@ -97,15 +93,13 @@ pub enum GoalEtaStatus {
 
 /// FC-6's goal ETA from the contribution pace (R-FC-4), for a goal that
 /// isn't closed. `pace`, `optimisticPace` and `pessimisticPace` are the
-/// median, maximum and minimum of the last up to 3 complete months, on the
-/// budget scale.
+/// median, maximum and minimum of the last up to 3 complete months.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct GoalEtaItem {
 	pub goal_id: String,
 	pub name: String,
 	pub status: GoalEtaStatus,
-	/// `nil` for `.spendingRecorded`, where it would mix scales (D77).
-	pub remaining: Option<i64>,
+	pub remaining: i64,
 	pub pace: Option<i64>,
 	pub optimistic_pace: Option<i64>,
 	pub pessimistic_pace: Option<i64>,
@@ -235,8 +229,8 @@ pub enum ForecastBandMethod {
 	NoHistory,
 }
 
-/// The forecast screen (R-FC-1, R-FC-2, R-FC-4). Amounts are register
-/// scale, except goal paces and remaining, which are budget scale.
+/// The forecast screen (R-FC-1, R-FC-2, R-FC-4). Amounts are stored
+/// integers with 2 implied decimals in every currency (CLS-12.15).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct Forecast {
 	pub today: String,
@@ -276,10 +270,6 @@ pub enum SuggestionBasis {
 	NoHistory,
 	NoTargetDate,
 	GoalReached,
-	/// CLS-12.14: outside a 2-place budget, an active goal with recorded
-	/// spending keeps its budget, "{Goal}: spending recorded, keeping
-	/// {current budgeted}" (FC-5).
-	GoalSpendingRecorded,
 }
 
 /// FC-5's suggestion for one envelope, with its one reason line.
@@ -287,7 +277,7 @@ pub enum SuggestionBasis {
 pub struct BudgetSuggestion {
 	pub category_id: String,
 	pub name: String,
-	/// What "Apply suggestions" writes, on the budget scale (CLS-12.11).
+	/// What "Apply suggestions" writes.
 	/// `nil` keeps the current budget, and the reason says so.
 	pub amount: Option<i64>,
 	pub basis: SuggestionBasis,
@@ -321,8 +311,7 @@ pub enum IncomeChangeAmount {
 	Percent { percent_bp: i64 },
 }
 
-/// One what-if line (FC-3). Amounts are Actual's sign, register scale,
-/// except a goal contribution, which is budget scale (CLS-12.9).
+/// One what-if line (FC-3). Amounts use Actual's sign (CLS-12.15).
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum ScenarioChange {
 	OneTime {
@@ -634,7 +623,6 @@ fn goal_eta(data: &BudgetData, eta: &GoalEta) -> GoalEtaItem {
 			EtaStatus::Spent => GoalEtaStatus::Spent,
 			EtaStatus::NoHistory => GoalEtaStatus::NoHistory,
 			EtaStatus::NotAdding => GoalEtaStatus::NotAdding,
-			EtaStatus::SpendingRecorded => GoalEtaStatus::SpendingRecorded,
 			EtaStatus::Eta {
 				month,
 				optimistic,
@@ -645,7 +633,7 @@ fn goal_eta(data: &BudgetData, eta: &GoalEta) -> GoalEtaItem {
 				pessimistic: pessimistic.map(Month::from),
 			},
 		},
-		remaining: (eta.status != EtaStatus::SpendingRecorded).then(|| eta.remaining.minor()),
+		remaining: eta.remaining.minor(),
 		pace: eta.pace.map(|(mid, _, _)| mid.minor()),
 		optimistic_pace: eta.pace.map(|(_, max, _)| max.minor()),
 		pessimistic_pace: eta.pace.map(|(_, _, min)| min.minor()),
@@ -778,7 +766,7 @@ fn loans(data: &BudgetData, view: &ForecastView) -> Vec<LoanForecast> {
 						);
 						format!(
 							"Not repeated: {name} {}",
-							register_currency_text(part.amount, &data.format)
+							currency_text(part.amount, &data.format)
 						)
 					}),
 			);
@@ -925,7 +913,6 @@ fn suggestion_list(
 					Basis::NoHistory => SuggestionBasis::NoHistory,
 					Basis::NoTargetDate => SuggestionBasis::NoTargetDate,
 					Basis::GoalReached => SuggestionBasis::GoalReached,
-					Basis::GoalSpendingRecorded => SuggestionBasis::GoalSpendingRecorded,
 				},
 				reason: item.reason.clone(),
 			})
@@ -1681,13 +1668,13 @@ mod tests {
 		}
 	}
 
-	/// D77 and FC-6 E-15: in a yen budget an active goal with spending
-	/// recorded has no ETA and no needed figure, on the Goals screen and in
-	/// the forecast alike, and a what-if doesn't change it. A 2-place budget
-	/// keeps both.
+	/// FC-6 E-15 (D83): a goal with spending gets its ETA and needed figure
+	/// in a yen budget as in a dollar one, on the Goals screen and in the
+	/// forecast alike: the same stored integers read the same way.
 	#[test]
-	fn d77_a_goal_with_spending_outside_a_2_place_budget_has_no_eta() {
-		for (currency, expect_none) in [("JPY", true), ("USD", false)] {
+	fn e_15_a_goal_with_spending_gets_its_eta_in_every_currency() {
+		let mut read = Vec::new();
+		for currency in ["JPY", "USD"] {
 			let scratch = Scratch::new(&format!("d77-{currency}"));
 			let core = Core::<Store>::create_budget(
 				currency,
@@ -1806,41 +1793,29 @@ mod tests {
 					.clone()
 			};
 			let (base, what_if) = (eta(&forecast.baseline), eta(&forecast.scenarios[0]));
-			if expect_none {
-				assert_eq!(
-					shown.pace,
-					Some(crate::GoalPace::SpendingRecorded),
-					"{currency}"
-				);
-				assert_eq!(shown.suggested_monthly, None, "no needed figure");
-				assert_eq!(base.status, GoalEtaStatus::SpendingRecorded);
-				assert_eq!(base.text, "No ETA: spending recorded");
-				assert_eq!(base.on_track, None);
-				assert_eq!(base.remaining, None, "it would mix scales");
-				assert_eq!(
-					what_if.status,
-					GoalEtaStatus::SpendingRecorded,
-					"a what-if doesn't change it"
-				);
-			} else {
-				assert_ne!(
-					shown.pace,
-					Some(crate::GoalPace::SpendingRecorded),
-					"{currency}"
-				);
-				assert!(shown.suggested_monthly.is_some());
-				assert_ne!(base.status, GoalEtaStatus::SpendingRecorded);
-				assert!(base.remaining.is_some());
-				assert_ne!(what_if.status, GoalEtaStatus::SpendingRecorded);
-			}
+			assert!(shown.pace.is_some(), "{currency}");
+			assert!(shown.suggested_monthly.is_some(), "{currency}");
+			assert!(
+				matches!(base.status, GoalEtaStatus::Eta { .. }),
+				"{currency}: {:?}",
+				base.status
+			);
+			read.push((
+				shown.pace,
+				shown.suggested_monthly,
+				base.status,
+				base.remaining,
+				what_if.status,
+			));
 		}
+		assert_eq!(read[0], read[1], "yen and dollars read alike");
 	}
 
-	/// FC-6 E-16 (D77): the trigger runs through the end of the current
-	/// budget month, so a purchase dated after today still trips it, ahead
-	/// of "no history". Spending to date, the figure, stays through today.
+	/// FC-6 E-16 (D83): a purchase dated later this month changes the goal's
+	/// available, as Actual reads it, and nothing else: the goal keeps its
+	/// needed figure. Spending to date, the figure, stays through today.
 	#[test]
-	fn e_16_a_purchase_later_this_month_trips_d77_before_no_history() {
+	fn e_16_a_purchase_later_this_month_keeps_the_goals_figures() {
 		let scratch = Scratch::new("e-16");
 		let core = Core::<Store>::create_budget(
 			"JPY",
@@ -1942,13 +1917,21 @@ mod tests {
 
 		purchase("later", "2026-11-28", -50_000);
 		let shown = summary();
-		assert_eq!(shown.pace, Some(crate::GoalPace::SpendingRecorded));
-		assert_eq!(shown.suggested_monthly, None, "no needed figure");
+		assert!(
+			matches!(shown.pace, Some(crate::GoalPace::NoHistory { .. })),
+			"still E-10: {:?}",
+			shown.pace
+		);
+		assert!(shown.suggested_monthly.is_some(), "the needed figure stays");
 		assert_eq!(shown.spent, 0, "the figure stays through today");
+		assert_eq!(
+			shown.available,
+			25_000 - 50_000,
+			"Actual's available reads it"
+		);
 		let later = eta();
-		assert_eq!(later.status, GoalEtaStatus::SpendingRecorded);
-		assert_eq!(later.text, "No ETA: spending recorded");
-		assert_eq!(later.remaining, None);
+		assert_eq!(later.status, GoalEtaStatus::NoHistory);
+		assert_eq!(later.remaining, 150_000 - (25_000 - 50_000));
 
 		purchase("today", TODAY, -300);
 		assert_eq!(summary().spent, 300, "a purchase dated today counts");

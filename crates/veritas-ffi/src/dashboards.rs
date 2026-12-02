@@ -240,7 +240,7 @@ pub struct SankeyCardNode {
 	/// for hidden nodes.
 	pub percentage: String,
 	pub color: SankeyCardColor,
-	/// v18: the amount Actual's graph prints under the node, register scale.
+	/// v18: the amount Actual's graph prints under the node.
 	#[uniffi(default = 0)]
 	pub value: i64,
 }
@@ -1138,41 +1138,24 @@ fn widget_views(
 	done.into_iter().map(|(_, view)| view).collect()
 }
 
-/// The session's dashboards as of `today`. In a currency without 2 places,
-/// every card is computed on the budget moved to the register's scale
-/// (`register_scale`, D74), with its own envelope sheet.
+/// The session's dashboards as of `today`.
 fn session_dashboards<B: veritas_session::Backend>(
 	session: &mut veritas_session::Session<B>,
 	today: CivilDate,
 	cancel: Option<&veritas_session::CancelToken>,
 ) -> Result<Vec<DashboardPage>, CoreError> {
 	let sheet = needs_sheet(session.data()?);
-	session.with_sheet_if(
-		today,
-		sheet,
-		|budget, sheet| match reports::register_scale(budget)? {
-			Some(scaled) => {
-				let sheet = EnvelopeSheet::compute(&scaled, today)?;
-				dashboards(&Inputs {
-					budget: &scaled,
-					sheet: Some(&sheet),
-					today,
-					cancel,
-				})
-			}
-			None => dashboards(&Inputs {
-				budget,
-				sheet,
-				today,
-				cancel,
-			}),
-		},
-	)
+	session.with_sheet_if(today, sheet, |budget, sheet| {
+		dashboards(&Inputs {
+			budget,
+			sheet,
+			today,
+			cancel,
+		})
+	})
 }
 
-/// Every page as of `inputs.today`. In a currency without 2 places, the
-/// caller passes the budget on the register's scale (`register_scale`, D74),
-/// so every card's money figures come out register-scale.
+/// Every page as of `inputs.today`.
 fn dashboards(inputs: &Inputs) -> Result<Vec<DashboardPage>, CoreError> {
 	let budget = inputs.budget;
 	let mut pages = reports::dashboards(budget)?;

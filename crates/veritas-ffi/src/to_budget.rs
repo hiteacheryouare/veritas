@@ -17,7 +17,7 @@ pub enum ToBudgetState {
 	Overbudgeted,
 }
 
-/// Why a row can't act (TB-1.3, TB-1.4, TB-2.6). The shell writes the
+/// Why a row can't act (TB-1.3, TB-1.4). The shell writes the
 /// subtitle from it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum ToBudgetBlock {
@@ -32,9 +32,6 @@ pub enum ToBudgetBlock {
 	NoGoalNeedsFunding,
 	/// "Goals are funded for the current month only."
 	NotCurrentMonth,
-	/// "Spending is recorded at 2 places and budgets at {places}, so To
-	/// Budget can't be trusted here."
-	MixedScale { places: u8 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -99,8 +96,7 @@ pub struct ToBudgetHold {
 	pub held: i64,
 	/// Income held by auto hold this month.
 	pub auto_held: i64,
-	/// "Reset next month's buffer": something is manually held. Available in
-	/// every currency, since it only sets the hold to 0 (TB-5.4).
+	/// "Reset next month's buffer": something is manually held.
 	pub can_reset: bool,
 }
 
@@ -113,13 +109,6 @@ pub struct ToBudgetActions {
 	pub assign: ToBudgetPlanView,
 	pub fund_goals: ToBudgetPlanView,
 	pub hold: ToBudgetHold,
-}
-
-/// TB-2.6: outside a 2-place currency To Budget mixes two scales, so every
-/// cap would be measured against a figure that isn't true.
-pub(crate) fn mixed_scale(data: &BudgetData) -> Option<ToBudgetBlock> {
-	let places = data.format.decimal_places();
-	(places != 2).then_some(ToBudgetBlock::MixedScale { places })
 }
 
 /// TB-1.3: nothing to spend.
@@ -167,11 +156,10 @@ impl Planned {
 
 /// Assign to underfunded's plan for `month`, or why it can't act.
 pub(crate) fn plan_assign(
-	data: &BudgetData,
 	editor: &BudgetEditor<'_>,
 	month: YearMonth,
 ) -> Result<Planned, CoreError> {
-	if let Some(block) = mixed_scale(data).or_else(|| empty(editor.to_budget(month))) {
+	if let Some(block) = empty(editor.to_budget(month)) {
 		return Ok(Planned::blocked(block));
 	}
 	Ok(Planned::from(
@@ -183,16 +171,12 @@ pub(crate) fn plan_assign(
 /// Fund goals' monthly's plan for `month`, or why it can't act. `current` is
 /// the month of the session's today (TB-4.1).
 pub(crate) fn plan_fund_goals(
-	data: &BudgetData,
 	editor: &BudgetEditor<'_>,
 	month: YearMonth,
 	current: YearMonth,
 ) -> Result<Planned, CoreError> {
 	let not_current = (month != current).then_some(ToBudgetBlock::NotCurrentMonth);
-	if let Some(block) = mixed_scale(data)
-		.or(not_current)
-		.or_else(|| empty(editor.to_budget(month)))
-	{
+	if let Some(block) = not_current.or_else(|| empty(editor.to_budget(month))) {
 		return Ok(Planned::blocked(block));
 	}
 	Ok(Planned::from(
@@ -212,9 +196,6 @@ pub(crate) fn refusal(block: &ToBudgetBlock) -> CoreError {
 		ToBudgetBlock::NothingUnderfunded => "Nothing is underfunded.".to_owned(),
 		ToBudgetBlock::NoGoalNeedsFunding => "No active goal needs funding.".to_owned(),
 		ToBudgetBlock::NotCurrentMonth => "Goals are funded for the current month only.".to_owned(),
-		ToBudgetBlock::MixedScale { places } => format!(
-			"Spending is recorded at 2 places and budgets at {places}, so To Budget can't be trusted here."
-		),
 	})
 }
 
@@ -294,10 +275,10 @@ pub(crate) fn actions(
 		.ok_or_else(|| CoreError::Invalid(format!("{month} isn't in this budget.")))?;
 	let editor = BudgetEditor::new(data, sheet);
 	let to_budget = summary.to_budget.minor();
-	let assign = view(data, plan_assign(data, &editor, month)?)?;
+	let assign = view(data, plan_assign(&editor, month)?)?;
 	let fund_goals = view(
 		data,
-		plan_fund_goals(data, &editor, month, sheet.today().year_month())?,
+		plan_fund_goals(&editor, month, sheet.today().year_month())?,
 	)?;
 	let held = summary.manual_hold.minor();
 	let auto_held = summary.auto_hold.minor();
@@ -313,7 +294,7 @@ pub(crate) fn actions(
 		fund_goals,
 		hold: ToBudgetHold {
 			offered: auto_held == 0,
-			block: mixed_scale(data).or_else(|| empty(to_budget)),
+			block: empty(to_budget),
 			default_amount: to_budget.max(0),
 			held,
 			auto_held,
@@ -343,7 +324,7 @@ impl Session {
 mod tests {
 	#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-	use veritas_domain::{CategoryId, Money};
+	use veritas_domain::CategoryId;
 
 	use super::*;
 	use crate::accounts::TransactionDraft;
@@ -547,46 +528,39 @@ mod tests {
 	}
 
 	#[test]
-	fn tb_8_example_7_a_currency_without_two_places_disables_all_three() {
+	fn tb_8_example_7_a_currency_without_two_places_runs_all_three() {
+		// TB-2.6 retired (D83): the same stored amounts plan the same way in
+		// yen as in dollars, and Hold is planned, not refused.
 		let (_scratch, core) = imported("small");
 		core.pin_today(TODAY).unwrap();
-		let (block, sheet_to_budget, hold, reset) = core
-			.call(|session| {
+		let read_in = |code: &str| {
+			core.call(|session| {
 				let mut data = session.data()?.clone();
-				data.format.currency_code = Some("JPY".to_owned());
+				data.format.currency_code = Some(code.to_owned());
 				let sheet = EnvelopeSheet::compute(&data, crate::budget::civil_date(TODAY)?)?;
 				let read = actions(&data, &sheet, NOVEMBER)?;
-				let plan = |command: Command| {
-					veritas_session::Command::plan_with_sheet(&command, &data, &sheet)
-				};
-				Ok((
-					(read.assign.block, read.fund_goals.block, read.hold.block),
-					sheet
-						.summary(YearMonth::new(2026, 11)?)
-						.map(|s| s.to_budget),
-					plan(Command::HoldForNextMonth {
+				let hold = veritas_session::Command::plan_with_sheet(
+					&Command::HoldForNextMonth {
 						month: NOVEMBER,
 						amount: 1_000,
-					})
-					.map_err(|refused| refused.to_string()),
-					plan(Command::ResetHold { month: NOVEMBER }).is_ok(),
+					},
+					&data,
+					&sheet,
+				)
+				.map(|_| ())
+				.map_err(|refused| refused.to_string());
+				Ok((
+					(read.assign.block, read.fund_goals.block, read.hold.block),
+					(read.assign.total, read.fund_goals.total, read.to_budget),
+					hold,
 				))
 			})
-			.unwrap();
-		let yen = Some(ToBudgetBlock::MixedScale { places: 0 });
-		assert_eq!(block, (yen.clone(), yen.clone(), yen), "TB-2.6");
-		assert!(sheet_to_budget.is_some_and(|figure| figure != Money::ZERO));
+			.unwrap()
+		};
 		assert_eq!(
-			hold.err().as_deref(),
-			Some(
-				"Spending is recorded at 2 places and budgets at 0, so To Budget can't be trusted here."
-			),
-			"TB-5.4: the Hold command is refused with the block the row shows"
-		);
-		assert!(reset, "TB-5.4: Reset only sets the hold to 0");
-		assert_eq!(
-			refusal(&ToBudgetBlock::MixedScale { places: 3 }).to_string(),
-			"Spending is recorded at 2 places and budgets at 3, so To Budget can't be trusted here."
+			read_in("JPY"),
+			read_in("USD"),
+			"one scale: the plan doesn't depend on places"
 		);
 	}
 

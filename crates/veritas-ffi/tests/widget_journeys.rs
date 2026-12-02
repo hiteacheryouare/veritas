@@ -26,7 +26,7 @@ mod children;
 mod support;
 
 use serde_json::{Value, json};
-use support::cards::{self, as_actual, register_scale_monte_carlo, theirs_comparable};
+use support::cards::{as_actual, theirs_comparable};
 use veritas_ffi::{
 	CancelToken, Change, Command, DashboardPage, DashboardWidget, EntityKind, FormulaValue,
 	RuleCondition, RuleConditionOp, RuleField, RuleValue, Session, SplitLineDraft,
@@ -376,21 +376,6 @@ fn edited_in_actual(oracle: &Path, scratch: &Scratch) -> PathBuf {
 	out
 }
 
-/// D74: in a 0-place budget Veritas shows each card on the register's scale,
-/// where Actual's cards add 0-place budget cells to 2-place transactions.
-/// The figure Veritas must show is what Actual's card code computes once
-/// the budget's cells and holds are moved to the register's scale, so the
-/// Actual side runs on that copy of the zip (made once per zip).
-fn register_scale_for_actual(oracle: &Path, zip: &Path, dump: &Value) -> PathBuf {
-	let scaled = zip.with_extension("register-scale.zip");
-	if scaled.exists() {
-		return scaled;
-	}
-	let ops = cards::register_scale_ops(dump);
-	apply(oracle, zip, Value::Array(ops), &scaled, 15);
-	scaled
-}
-
 /// Which cards a journey compares with Actual. Formula cards run in their
 /// own `_formula_cards` tests, the clean-room formula engine's acceptance
 /// suite (D75).
@@ -419,18 +404,6 @@ fn same_cards_as_actual(
 	let ours = dashboards(session, today);
 	let dump = raw_dump(oracle, zip);
 	let rows = table(&dump, "dashboard");
-	let zero_places = session
-		.overview()
-		.unwrap()
-		.number_format
-		.and_then(|format| format.currency)
-		.as_deref()
-		== Some("JPY");
-	let actuals_zip = if zero_places {
-		register_scale_for_actual(oracle, zip, &dump)
-	} else {
-		zip.to_path_buf()
-	};
 	let mut requests = Vec::new();
 	let mut expected = Vec::new();
 	let mut drawn = 0;
@@ -467,10 +440,6 @@ fn same_cards_as_actual(
 		let meta: Value = row["meta"]
 			.as_str()
 			.map_or(Value::Null, |text| serde_json::from_str(text).unwrap());
-		let mut meta = meta;
-		if zero_places && widget.kind == "monte-carlo-card" {
-			register_scale_monte_carlo(&mut meta, false);
-		}
 		let oracle_card = match widget.kind.as_str() {
 			"balance-forecast-card" => "forecast-card",
 			other => other,
@@ -484,7 +453,7 @@ fn same_cards_as_actual(
 	std::fs::write(&file, Value::Array(requests).to_string()).unwrap();
 	let theirs: Value = serde_json::from_slice(&node(
 		oracle,
-		&["widgets", &text(&actuals_zip), &text(&file)],
+		&["widgets", &text(zip), &text(&file)],
 		today,
 		1,
 	))
@@ -645,7 +614,7 @@ fn every_native_card_matches_actuals_card_code_on_a_budget_both_apps_edited_comp
 	);
 }
 
-/// The same cards in a 0-place currency (D63): Actual's card code reads raw
+/// The same cards in a 0-place currency (D83): Actual's card code reads raw
 /// integers whatever the currency, so Veritas must never rescale a card.
 #[test]
 fn every_native_card_matches_actuals_card_code_in_a_zero_place_currency() {
@@ -715,9 +684,9 @@ fn every_native_card_matches_actuals_card_code_in_a_zero_place_currency_comparin
 				WidgetView::Formula {
 					value: FormulaValue::Number { value },
 					..
-				} if value == 33_333.0
+				} if value == 333.33
 			),
-		"BUDGET_QUERY reads the yen budget at its true amount (D74), where Actual reads 333.33: {:?}",
+		"BUDGET_QUERY reads the stored 33333 at 2 decimals, as Actual does (D83): {:?}",
 		widget(&pages, "yen-formula").view
 	);
 	let zip = scratch.join("veritas.zip");
@@ -902,9 +871,9 @@ fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_
 fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_the_budget_comparing(
 	cards: Cards,
 ) {
-	// A household that keeps its books in yen (0 places: register rows are
-	// stored ×100, budget cells as whole yen, and Actual adds them as
-	// stored), moves money between on- and off-budget accounts, and has
+	// A household that keeps its books in yen (every amount stored at 2
+	// implied decimals, D83), moves money between on- and off-budget
+	// accounts, and has
 	// one bill entered a year ahead, so some budgeted ranges reach months
 	// Actual has no budget for.
 	let scratch = Scratch::new("yen");
@@ -954,10 +923,9 @@ fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_
 				month: 11,
 			},
 			category_id: HOUSEHOLD.to_owned(),
-			amount: veritas_ffi::evaluate_budget_amount(
+			amount: veritas_ffi::evaluate_amount(
 				"20000".to_owned(),
 				veritas_ffi::NumberStyle::CommaDot,
-				0,
 			)
 			.unwrap(),
 		},

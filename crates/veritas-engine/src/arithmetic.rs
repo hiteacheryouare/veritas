@@ -50,13 +50,22 @@ impl NumberFormat {
 /// `None` is Actual's default value: empty input, a syntax error, or a result
 /// that isn't finite (`arithmetic.ts:168`).
 pub fn eval_arithmetic(expression: &str, format: NumberFormat) -> Option<f64> {
-	eval_expression(expression, format).filter(|value| value.is_finite())
+	parse(expression, format, false).filter(|value| value.is_finite())
 }
 
-/// `eval_arithmetic` with infinity kept, as Actual 26.11 returned it, so an
-/// amount field can say a division by zero is why it kept the old value.
-/// `None` is empty input, a syntax error or a `NaN` result.
+/// What an amount field reads (FIN-7, Ryan, 2026-12-01): a clean number or
+/// a formula of clean numbers that evaluates in full. A number is clean when
+/// it is digits grouped by the budget's thousands separator, with at most
+/// one decimal separator and a currency symbol only at either end, so
+/// `1,500.50` and `¥3000` read and `1.5.5` doesn't. Text left over after the
+/// formula, such as `5)`, is refused, and infinity is kept so the field can
+/// say a division by zero is why it kept the old value. `None` is empty
+/// input, a syntax error or a `NaN` result.
 pub fn eval_expression(expression: &str, format: NumberFormat) -> Option<f64> {
+	parse(expression, format, true)
+}
+
+fn parse(expression: &str, format: NumberFormat, whole: bool) -> Option<f64> {
 	if expression.is_empty() {
 		return None;
 	}
@@ -68,9 +77,68 @@ pub fn eval_expression(expression: &str, format: NumberFormat) -> Option<f64> {
 		index: 0,
 		depth: 0,
 		format,
+		strict: whole,
 	};
 	let result = parser.additive().ok()?;
+	if whole && parser.index < parser.chars.len() {
+		return None;
+	}
 	if result.is_nan() { None } else { Some(result) }
+}
+
+/// FIN-7's clean number: an optional currency symbol at either end, then
+/// either digits grouped by the format's thousands separator (threes, or
+/// twos before the last three in Indian grouping) with at most one decimal
+/// separator and its digits, or Actual's own reading of a lone `,` or `.`
+/// followed by one or two digits as the decimal point (`€12,50` in a
+/// comma-dot budget, as `currencyToAmount` reads it).
+fn clean_number(token: &str, format: NumberFormat) -> bool {
+	let number = token
+		.trim_start_matches(is_currency_symbol)
+		.trim_end_matches(is_currency_symbol);
+	grouped_number(number, format) || lone_decimal(number)
+}
+
+fn grouped_number(number: &str, format: NumberFormat) -> bool {
+	let decimal = format.decimal_separator();
+	let (whole, fraction) = number.split_once(decimal).unwrap_or((number, ""));
+	if !fraction.bytes().all(|b| b.is_ascii_digit()) || (whole.is_empty() && fraction.is_empty()) {
+		return false;
+	}
+	let thousands = |c: char| {
+		c == format.thousands_separator() || (format == NumberFormat::ApostropheDot && c == '\'')
+	};
+	let groups: Vec<&str> = whole.split(thousands).collect();
+	let Some((last, leading)) = groups.split_last() else {
+		return false;
+	};
+	if !groups
+		.iter()
+		.all(|group| group.bytes().all(|b| b.is_ascii_digit()))
+	{
+		return false;
+	}
+	if leading.is_empty() {
+		return true;
+	}
+	let middle = if format == NumberFormat::CommaDotIn {
+		2
+	} else {
+		3
+	};
+	last.len() == 3
+		&& (1..=middle).contains(&leading[0].len())
+		&& leading[1..].iter().all(|group| group.len() == middle)
+}
+
+fn lone_decimal(number: &str) -> bool {
+	let Some((whole, fraction)) = number.split_once([',', '.']) else {
+		return false;
+	};
+	!whole.is_empty()
+		&& whole.bytes().all(|b| b.is_ascii_digit())
+		&& (1..=2).contains(&fraction.len())
+		&& fraction.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// Parses one amount, choosing between thousands and decimal separator by the
@@ -165,11 +233,11 @@ fn is_number_char(c: char) -> bool {
 		|| matches!(
 			c,
 			',' | '.' | '\'' | '\u{2019}' | '\u{A0}' | '\u{202F}' | ' '
-		) || is_bmp_currency_symbol(c)
+		) || is_currency_symbol(c)
 }
 
 /// Unicode 17 General Category Sc, the set Node 26 (ICU 78) uses.
-fn is_bmp_currency_symbol(c: char) -> bool {
+pub fn is_currency_symbol(c: char) -> bool {
 	matches!(
 		c,
 		'$' | '\u{A2}'..='\u{A5}'
@@ -212,6 +280,8 @@ struct Parser {
 	index: usize,
 	depth: usize,
 	format: NumberFormat,
+	/// Every number token must be clean (FIN-7).
+	strict: bool,
 }
 
 impl Parser {
@@ -297,6 +367,9 @@ impl Parser {
 			return Err(SyntaxError);
 		}
 		let token: String = self.chars[start..self.index].iter().collect();
+		if self.strict && !clean_number(&token, self.format) {
+			return Err(SyntaxError);
+		}
 		let value = currency_to_amount(&token, self.format).ok_or(SyntaxError)?;
 		Ok(if negative { -value } else { value })
 	}
@@ -321,6 +394,71 @@ mod tests {
 		assert_eq!(js_parse_float(".null"), None);
 		assert_eq!(js_parse_float("-"), None);
 		assert_eq!(js_parse_float("-Infinity"), Some(f64::NEG_INFINITY));
+	}
+
+	#[test]
+	fn fin_7_an_amount_field_reads_only_clean_numbers_and_whole_formulas() {
+		let read = |text: &str, format| eval_expression(text, format);
+		let comma_dot = NumberFormat::CommaDot;
+		for (text, value) in [
+			("1,500.50", 1500.5),
+			("¥ 3000", 3000.0),
+			("3000 €", 3000.0),
+			("-¥3000", -3000.0),
+			("1,234,567", 1_234_567.0),
+			(".5", 0.5),
+			("3000.", 3000.0),
+			("2*3", 6.0),
+			("(1,000+500)/2", 750.0),
+			("\u{20AC}12,50", 12.5),
+			("1,5", 1.5),
+		] {
+			assert_eq!(read(text, comma_dot), Some(value), "{text:?}");
+		}
+		assert_eq!(read("1.500,50", NumberFormat::DotComma), Some(1500.5));
+		assert_eq!(
+			read("1\u{202F}500,50", NumberFormat::SpaceComma),
+			Some(1500.5)
+		);
+		assert_eq!(read("1'500.50", NumberFormat::ApostropheDot), Some(1500.5));
+		assert_eq!(
+			read("1,00,000.33", NumberFormat::CommaDotIn),
+			Some(100_000.33)
+		);
+		assert_eq!(
+			read("1/0", comma_dot),
+			Some(f64::INFINITY),
+			"kept so the field can say why"
+		);
+		for text in [
+			"1.5.5",
+			"12abc",
+			"5+",
+			"(5",
+			"5)",
+			"1,50,000",
+			"12,3456",
+			"1.500,50",
+			"12.34 USD",
+			"5%",
+			"1e5",
+			"1,2,3",
+			"1,5.5",
+			"1,,000",
+			",500",
+			"3¥000",
+			"$",
+			".",
+			"5++5",
+		] {
+			assert_eq!(read(text, comma_dot), None, "{text:?}");
+		}
+		assert_eq!(read("1,500.50", NumberFormat::DotComma), None);
+		assert_eq!(
+			eval_arithmetic("1.5.5", comma_dot),
+			Some(15.5),
+			"Actual's own evaluator stays as it is"
+		);
 	}
 
 	#[test]

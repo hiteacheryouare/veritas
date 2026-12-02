@@ -48,7 +48,7 @@ pub struct WrappedPayee {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct WrappedSpendingMonth {
 	pub month: Month,
-	/// The month's `expense_total`, register scale; negative when refunds
+	/// The month's `expense_total`; negative when refunds
 	/// beat spending.
 	pub total: i64,
 	/// `total` over total out in tenths of a percent, for "hide amounts";
@@ -191,7 +191,7 @@ pub enum WrappedFact {
 }
 
 /// One year's Wrapped, or the current year to date. Amounts are stored
-/// integers on the register scale, like every report.
+/// integers, like every report.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct WrappedReport {
 	pub year: i32,

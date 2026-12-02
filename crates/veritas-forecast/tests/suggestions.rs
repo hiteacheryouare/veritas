@@ -319,7 +319,6 @@ fn eta(book: &Book, available: i64, scenario: Option<&Scenario>) -> veritas_fore
 		&GoalId::new("laptop"),
 		ym("2027-01"),
 		cents(available),
-		false,
 		scenario,
 	)
 	.unwrap()
@@ -558,8 +557,7 @@ fn fc_6_goal_etas_read_available_from_the_sheet() {
 	book.goal("old", "Old goal", 1000, None).status = veritas_domain::GoalStatus::Closed;
 	let today = date("2027-01-20");
 	let sheet = EnvelopeSheet::compute(&book.budget, today).unwrap();
-	let classification = veritas_reports::classify(&book.budget);
-	let etas = goal_etas(&book.budget, &sheet, &classification, today, None).unwrap();
+	let etas = goal_etas(&book.budget, &sheet, today, None).unwrap();
 	assert_eq!(etas.len(), 1);
 	assert_eq!(etas[0].remaining, cents(38000));
 	assert!(
@@ -612,19 +610,15 @@ fn yen(book: &mut Book) {
 }
 
 #[test]
-fn fc_5_a_yen_suggestion_is_written_on_the_budget_scale_cls_12_11() {
+fn fc_5_a_yen_suggestion_is_written_as_rounded_cls_12_18() {
+	// D83: one scale, so the suggestion is written as it was rounded.
 	let mut book = Book::household();
 	yen(&mut book);
 	six("Groceries", &mut book, 43000);
 	let rent = known("2027-02-01", "Rent", -165000, FlowKind::Expense);
 	let suggestions = suggest(&book, "2027-01-15", &[rent]);
 	let groceries = item(&suggestions, "Groceries");
-	assert_eq!(
-		groceries.amount,
-		Some(cents(430)),
-		"¥430 on the budget scale"
-	);
-	assert_eq!(groceries.register_amount, Some(cents(43000)));
+	assert_eq!(groceries.amount, Some(cents(43000)), "¥430");
 	assert_eq!(groceries.reason, "Groceries ¥430, 6-month median");
 	assert_eq!(
 		item(&suggestions, "Rent").reason,
@@ -633,17 +627,20 @@ fn fc_5_a_yen_suggestion_is_written_on_the_budget_scale_cls_12_11() {
 }
 
 #[test]
-fn fc_5_a_yen_keeping_line_shows_the_cells_own_integer() {
+fn fc_5_a_yen_keeping_line_shows_whole_yen() {
 	let mut book = Book::household();
 	yen(&mut book);
 	book.budgeted("2027-02", "Fun", 7550);
 	let fun = item(&suggest(&book, "2027-01-15", &[]), "Fun").clone();
 	assert_eq!(fun.amount, None);
-	assert_eq!(fun.reason, "Fun: no history yet, keeping ¥7,550");
+	assert_eq!(
+		fun.reason, "Fun: no history yet, keeping ¥76",
+		"75.50 rounds half up"
+	);
 }
 
 #[test]
-fn fc_5_a_yen_debt_principal_rounds_then_converts() {
+fn fc_5_a_yen_debt_principal_rounds_to_whole_yen() {
 	let mut book = Book::household();
 	yen(&mut book);
 	book.opening("LOAN", "2026-06-30", -980000);
@@ -664,8 +661,8 @@ fn fc_5_a_yen_debt_principal_rounds_then_converts() {
 	let principal = item(&suggest(&book, "2027-01-15", &[]), "Loan principal").clone();
 	assert_eq!(
 		principal.amount,
-		Some(cents(321)),
-		"32050 is ¥321 (Fred, Q4)"
+		Some(cents(32100)),
+		"320.50 rounds half up to ¥321"
 	);
 	assert_eq!(
 		principal.reason,
@@ -674,158 +671,92 @@ fn fc_5_a_yen_debt_principal_rounds_then_converts() {
 }
 
 #[test]
-fn fc_5_a_yen_goal_stays_on_the_budget_scale_and_the_notice_compares_on_the_register() {
+fn fc_5_a_yen_goal_and_the_notice_share_one_scale() {
 	let mut book = Book::household();
 	yen(&mut book);
 	book.category("Trip", "Goals");
-	book.goal("trip", "Trip", 1500, Some("2027-08-15"));
+	book.goal("trip", "Trip", 150000, Some("2027-08-15"));
 	let pay = known("2027-02-01", "Paycheck", 21400, FlowKind::Income);
 	let suggestions = suggest(&book, "2027-01-15", &[pay]);
 	let trip = item(&suggestions, "Trip");
-	assert_eq!(trip.amount, Some(cents(215)), "ceil(1500 / 7), whole yen");
-	assert_eq!(trip.register_amount, Some(cents(21500)));
-	assert_eq!(trip.reason, "Trip ¥215: ¥1,500 left over 7 months");
-	assert_eq!(suggestions.exceeds_income_by, Some(cents(100)));
+	assert_eq!(trip.amount, Some(cents(21429)), "ceil(150000 / 7)");
+	assert_eq!(trip.reason, "Trip ¥214: ¥1,500 left over 7 months");
+	assert_eq!(suggestions.exceeds_income_by, Some(cents(29)));
 	assert_eq!(
 		suggestions.notice.as_deref(),
-		Some("Suggestions exceed expected income by ¥1")
+		Some("Suggestions exceed expected income by ¥1"),
+		"never below one whole unit"
 	);
 }
 
-/// SG-8: "New laptop", target 150000 by 2027-06-15, 10000 budgeted in the
-/// suggested month (February; January's 5000 is never the one shown), and a
-/// purchase of `spent` in its category.
-fn laptop_with_spending(book: &mut Book, spent: i64) {
+/// SG-8 and SG-9: "New laptop" with `budgeted` in January 2027, the month
+/// the suggestions are for, and a purchase of `spent` dated in it.
+fn laptop_with_spending(book: &mut Book, target: i64, by: Option<&str>, budgeted: i64, spent: i64) {
 	book.category("New laptop", "Goals");
-	book.goal("laptop", "New laptop", 150000, Some("2027-06-15"));
-	book.budgeted("2027-01", "New laptop", 5000);
-	book.budgeted("2027-02", "New laptop", 10000);
+	book.goal("laptop", "New laptop", target, by);
+	book.budgeted("2027-01", "New laptop", budgeted);
 	book.spend("New laptop", "2027-01-10", -spent);
 }
 
+fn suggest_with_carry(book: &Book, today: &str) -> Suggestions {
+	let sheet = EnvelopeSheet::compute(&book.budget, date(today)).unwrap();
+	let envelopes = next_month_envelopes(&sheet, date(today)).unwrap();
+	suggest_with(book, today, &[], &envelopes)
+}
+
 #[test]
-fn fc_5_sg_8_a_yen_goal_with_recorded_spending_keeps_its_budget_cls_12_14() {
-	// Ryan, 2026-11-18: the envelope's available would be 10000 + (-50000)
-	// = -40000, mixing ¥500 of spending with ¥10,000 of budget, so no
-	// monthly amount is built on it.
+fn fc_5_sg_8_a_yen_goal_with_spending_gets_its_suggestion_d83() {
 	let mut book = Book::household();
 	yen(&mut book);
-	laptop_with_spending(&mut book, 50000);
-	let suggestions = suggest(&book, "2027-01-15", &[]);
-	let laptop = item(&suggestions, "New laptop");
-	assert_eq!(laptop.amount, None);
-	assert_eq!(laptop.register_amount, None);
-	assert_eq!(laptop.basis, Basis::GoalSpendingRecorded);
-	assert_eq!(
-		laptop.reason,
-		"New laptop: spending recorded, keeping ¥10,000"
-	);
-	assert_eq!(suggestions.exceeds_income_by, None, "nothing suggested");
-
-	let mut clean = Book::household();
-	yen(&mut clean);
-	laptop_with_spending(&mut clean, 0);
-	let laptop = item(&suggest(&clean, "2027-01-15", &[]), "New laptop").clone();
-	assert_eq!(laptop.basis, Basis::Goal, "no spending, DEBT-8.1 as usual");
-}
-
-#[test]
-fn fc_5_sg_8_a_usd_goal_with_a_purchase_still_gets_its_suggestion() {
-	let mut book = Book::household();
-	laptop_with_spending(&mut book, 500);
-	let laptop = item(&suggest(&book, "2027-01-15", &[]), "New laptop").clone();
+	laptop_with_spending(&mut book, 15_000_000, Some("2027-06-15"), 0, 50000);
+	let laptop = item(&suggest_with_carry(&book, "2026-12-15"), "New laptop").clone();
 	assert_eq!(laptop.basis, Basis::Goal);
-	assert_eq!(laptop.amount, Some(cents(30000)), "ceil(150000 / 5)");
+	assert_eq!(laptop.amount, Some(cents(2_508_334)), "ceil(15050000 / 6)");
 	assert_eq!(
 		laptop.reason,
-		"New laptop $300.00: $1,500.00 left over 5 months"
+		"New laptop ¥25,083: ¥150,500 left over 6 months"
 	);
 }
 
 #[test]
-fn fc_5_sg_8_the_trigger_runs_through_the_end_of_the_envelopes_month() {
-	// D77: Actual's available reads every row in the envelope's month, so a
-	// suggestion (the suggested month's envelope) trips on a purchase dated
-	// any time through February, while the ETA (January's envelope) trips
-	// only on one dated through January.
-	let today = date("2027-01-15");
-	let read = |on: &str| {
-		let mut book = Book::household();
-		yen(&mut book);
-		laptop_with_spending(&mut book, 0);
-		book.spend("New laptop", on, -50000);
-		let suggestion = item(&suggest(&book, "2027-01-15", &[]), "New laptop").clone();
-		let sheet = EnvelopeSheet::compute(&book.budget, today).unwrap();
-		let classification = veritas_reports::classify(&book.budget);
-		let etas = goal_etas(&book.budget, &sheet, &classification, today, None).unwrap();
-		(suggestion, etas[0].status)
-	};
-	let (later, eta) = read("2027-01-28");
-	assert_eq!(later.basis, Basis::GoalSpendingRecorded);
+fn fc_5_sg_8_a_usd_goal_with_a_purchase_reads_the_same() {
+	let mut book = Book::household();
+	laptop_with_spending(&mut book, 150_000, Some("2027-06-15"), 0, 500);
+	let laptop = item(&suggest_with_carry(&book, "2026-12-15"), "New laptop").clone();
+	assert_eq!(laptop.basis, Basis::Goal);
+	assert_eq!(laptop.amount, Some(cents(25084)), "ceil(150500 / 6)");
 	assert_eq!(
-		later.reason,
-		"New laptop: spending recorded, keeping ¥10,000"
+		laptop.reason,
+		"New laptop $250.84: $1,505.00 left over 6 months"
 	);
-	assert_eq!(eta, EtaStatus::SpendingRecorded, "later this month");
-
-	let (next, eta) = read("2027-02-03");
-	assert_eq!(
-		next.basis,
-		Basis::GoalSpendingRecorded,
-		"inside the suggested month"
-	);
-	assert_ne!(
-		eta,
-		EtaStatus::SpendingRecorded,
-		"outside the current budget month"
-	);
-
-	let (after, _) = read("2027-03-01");
-	assert_eq!(after.basis, Basis::Goal, "after the suggested month");
 }
 
 #[test]
-fn fc_5_sg_9_spending_recorded_wins_over_no_target_date() {
-	let book = |status: veritas_domain::GoalStatus, spent: i64| {
-		let mut book = Book::household();
-		yen(&mut book);
-		book.category("New laptop", "Goals");
-		book.goal("laptop", "New laptop", 150000, None).status = status;
-		book.budgeted("2027-01", "New laptop", 5000);
-		book.budgeted("2027-02", "New laptop", 10000);
-		book.spend("New laptop", "2027-01-10", -spent);
-		book
-	};
+fn fc_5_sg_9_a_yen_goal_without_a_date_keeps_its_budget_whatever_was_spent() {
+	use veritas_domain::GoalStatus::{Active, Reached};
 	let reason = |status, spent| {
-		let laptop = item(
-			&suggest(&book(status, spent), "2027-01-15", &[]),
-			"New laptop",
-		)
-		.clone();
+		let mut book = Book::household();
+		yen(&mut book);
+		laptop_with_spending(&mut book, 15_000_000, None, 1_000_000, spent);
+		book.goal("laptop", "New laptop", 15_000_000, None).status = status;
+		let laptop = item(&suggest(&book, "2026-12-15", &[]), "New laptop").clone();
 		(laptop.basis, laptop.reason)
 	};
-	use veritas_domain::GoalStatus::{Active, Reached};
-	assert_eq!(
-		reason(Active, 50000),
-		(
-			Basis::GoalSpendingRecorded,
-			"New laptop: spending recorded, keeping ¥10,000".to_owned()
-		)
-	);
-	assert_eq!(
-		reason(Active, 0),
-		(
-			Basis::NoTargetDate,
-			"New laptop: no target date, keeping ¥10,000".to_owned()
-		),
-		"SG-3 without the purchase"
-	);
+	for spent in [0, 50000] {
+		assert_eq!(
+			reason(Active, spent),
+			(
+				Basis::NoTargetDate,
+				"New laptop: no target date, keeping ¥10,000".to_owned()
+			),
+			"the purchase changes nothing ({spent})"
+		);
+	}
 	assert_eq!(
 		reason(Reached, 50000),
 		(
 			Basis::GoalReached,
 			"New laptop: reached, keeping ¥10,000".to_owned()
-		),
-		"D77 covers active goals only"
+		)
 	);
 }

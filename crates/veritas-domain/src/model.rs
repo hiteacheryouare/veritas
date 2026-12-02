@@ -165,13 +165,24 @@ pub enum SettingKey {
 	MigrationOffered,
 	/// MIG-1.6: a JSON array of the suggestion keys the user dismissed.
 	MigrationDismissed,
+	/// CLS-12.20: `2dp` on a budget whose amounts were all written at 2
+	/// implied decimals in every currency, stamped when Veritas creates it.
+	AmountScale,
+	/// CLS-12.20: `1` once the user dismissed the old-scale notice. The audit
+	/// finding stays.
+	AmountScaleNoticeDismissed,
 }
 
 impl SettingKey {
-	pub const ALL: [SettingKey; 3] = [
+	/// `amount_scale`'s value on a budget written at 2 implied decimals.
+	pub const ONE_SCALE: &'static str = "2dp";
+
+	pub const ALL: [SettingKey; 5] = [
 		SettingKey::EntityName,
 		SettingKey::MigrationOffered,
 		SettingKey::MigrationDismissed,
+		SettingKey::AmountScale,
+		SettingKey::AmountScaleNoticeDismissed,
 	];
 
 	pub fn id(self) -> &'static str {
@@ -179,6 +190,8 @@ impl SettingKey {
 			SettingKey::EntityName => "entity_name",
 			SettingKey::MigrationOffered => "migration.offered",
 			SettingKey::MigrationDismissed => "migration.dismissed",
+			SettingKey::AmountScale => "amount_scale",
+			SettingKey::AmountScaleNoticeDismissed => "amount_scale.notice_dismissed",
 		}
 	}
 
@@ -376,8 +389,9 @@ pub struct FormatPrefs {
 }
 
 impl FormatPrefs {
-	/// The places budget cells use: the currency's, or 2 for no currency or
-	/// a code Actual's table doesn't list (CLS-12.7).
+	/// The currency's places, which decide only how a stored amount is shown
+	/// (CLS-12.15, CLS-12.17): 2 for no currency or a code Actual's table
+	/// doesn't list (CLS-12.7).
 	pub fn decimal_places(&self) -> u8 {
 		self.currency_code
 			.as_deref()

@@ -6,7 +6,7 @@
 
 use veritas_domain::{BudgetCell, BudgetData, CategoryId, CivilDate, CoreError, Money, YearMonth};
 
-use crate::amount_field::{edit_text, js_round};
+use crate::amount_field::{amount_text, js_round};
 use crate::arithmetic::NumberFormat;
 use crate::envelope::{EnvelopeSheet, counted_category, safe};
 
@@ -599,20 +599,15 @@ impl<'a> BudgetEditor<'a> {
 		from: &Envelope,
 		to: &Destination,
 	) -> Result<String, CoreError> {
-		// `addMovementNotes` runs on the server, where `integerToCurrency`
-		// divides by the currency's places and formats with the default
-		// formatter: comma-dot with 2 fraction digits, whatever the budget's
-		// number format or hideFraction (only the client calls
-		// `setNumberFormat`, prefsSlice.ts:66). A yen move of 500 reads
-		// "500.00" and a hidden-fraction USD move of 123456 "1,234.56".
-		let places = self.budget.format.decimal_places().min(2);
-		let as_two_places = safe(amount)?
-			.checked_mul(10_i64.pow(u32::from(2 - places)))
-			.ok_or(CoreError::Overflow)?;
-		let display = edit_text(
-			Money::from_minor(as_two_places),
+		// `addMovementNotes` runs on the server: `integerToCurrencyWithDecimal`
+		// shows the amount over 100 at the currency's places, comma-dot,
+		// whatever the budget's number format or hideFraction (only the
+		// client calls `setNumberFormat`). A yen move of 2000000 reads
+		// "20,000" (CLS-12.19).
+		let display = amount_text(
+			Money::from_minor(safe(amount)?),
 			NumberFormat::CommaDot,
-			false,
+			self.budget.format.decimal_places(),
 		);
 		let name = |category: &CategoryId| {
 			self.budget
