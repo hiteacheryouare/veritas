@@ -21,12 +21,12 @@ struct ToBudgetCard: View {
 	private var tone: VeritasDesign.MoneyTone { sheet.toBudgetTone.design }
 
 	private var heldLine: String? {
-		sheet.forNextMonth > 0 ? "\(screen.format.amount(sheet.forNextMonth, on: .budget)) held for next month" : nil
+		sheet.forNextMonth > 0 ? "\(screen.format.amount(sheet.forNextMonth)) held for next month" : nil
 	}
 
 	/// What VoiceOver reads for the card: the figure and, as on screen, what's held.
 	var accessibilityText: String {
-		["\(ToBudgetWords.label(state)) \(screen.format.currency(sheet.toBudget, on: .budget))", heldLine]
+		["\(ToBudgetWords.label(state)) \(screen.format.currency(sheet.toBudget))", heldLine]
 			.compactMap(\.self)
 			.joined(separator: ", ")
 	}
@@ -67,7 +67,7 @@ struct ToBudgetCard: View {
 			HStack(spacing: Spacing.s2) {
 				Image(systemName: tone.symbol ?? "tray.and.arrow.down")
 					.font(.system(size: dense ? 18 : 30, weight: .semibold))
-				Text(screen.format.currency(sheet.toBudget, on: .budget))
+				Text(screen.format.currency(sheet.toBudget))
 					.font(.figures(dense ? .title : .showcase, weight: .bold))
 					.valueChange(sheet.toBudget)
 					.lineLimit(1)

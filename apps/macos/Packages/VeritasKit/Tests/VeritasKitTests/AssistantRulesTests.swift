@@ -81,10 +81,10 @@ struct CannedQueries: ReadOnlyBudgetQueries {
 	func customReport(_ id: String, today: String) async throws -> CustomReportView { throw Missing() }
 }
 
-/// Goals and the budget month in a 0-place budget through the real core (CLS-12.10, CLS-12.14).
+/// Goals and the budget month in a 0-place budget through the real core: one scale, no note (CLS-12.15).
 @MainActor
 struct AssistantZeroPlaceTests {
-	@Test func aYenBudgetPutsTheScaleNoteFirstAndKeepsSpendingApartFromAvailable() async throws {
+	@Test func aYenBudgetsGoalAndBudgetLinesReadLikeAnyOtherCurrency() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		let workspace = WorkspaceModel(library: CoreBudgetLibrary(budgetsDirectory: budgets), format: MoneyFormat())
@@ -98,8 +98,8 @@ struct AssistantZeroPlaceTests {
 
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()
-		#expect(await goals.create(name: "Rice cooker", target: 1_000, date: nil, icon: nil, color: nil))
-		#expect(await goals.create(name: "Trip", target: 50_000, date: nil, icon: nil, color: nil))
+		#expect(await goals.create(name: "Rice cooker", target: 100_000, date: nil, icon: nil, color: nil))
+		#expect(await goals.create(name: "Trip", target: 5_000_000, date: nil, icon: nil, color: nil))
 		let cooker = try #require(goals.open.first { $0.name == "Rice cooker" })
 		let screen = BudgetScreenModel(workspace: workspace)
 		await screen.load()
@@ -109,7 +109,7 @@ struct AssistantZeroPlaceTests {
 		#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
 			id: nil, accountId: wallet, date: WorkspaceModel.today(), amount: -120_000, payeeId: nil, payeeName: "Appliance shop",
 			categoryId: cooker.categoryId, notes: nil, cleared: true, splits: []
-		))), "a ¥1,200 purchase is 120000 on the register's scale")
+		))), "a ¥1,200 purchase is 120000")
 		await goals.load()
 		let spent = try #require(goals.goals.first { $0.id == cooker.id })
 		#expect(spent.state == .reachedSpent)
@@ -118,31 +118,24 @@ struct AssistantZeroPlaceTests {
 		#expect(format.decimalPlaces == 0)
 		let context = AssistantContext(queries: try #require(workspace.readOnlyQueries), format: format, today: WorkspaceModel.today())
 		let list = try await context.queries.goals(today: context.today)
-		#expect(list.zeroPlaces)
-		let coreNote = try #require(list.mixedScaleNote, "the core sets CLS-12.10's note in a 0-place budget")
+		#expect(list.oldScaleNotice == nil, "a budget Veritas creates is stamped one-scale")
 		let text = try await GoalsTool(context: context).call(arguments: .init())
 		let lines = text.components(separatedBy: "\n")
-		#expect(lines.first == coreNote)
+		#expect(lines.first == "Goals")
 		let goalLine = try #require(lines.first { $0.hasPrefix("Rice cooker: ") })
-		#expect(goalLine.contains("target \(format.wholeCurrency(spent.target, on: .budget))"))
-		#expect(goalLine.contains("available \(format.currency(spent.available, on: .budget))"))
-		#expect(goalLine.hasSuffix("reached, then spent"), "the screen's Reached → Spent")
-		#expect(!goalLine.contains(format.currency(spent.spent, on: .register)), "spending to date is never beside available")
-		for word in ["spending", "left", "over", "remaining", " of "] {
-			#expect(!goalLine.contains(word), "\(goalLine)")
-		}
-		#expect(lines.contains("Rice cooker spending to date: \(format.currency(spent.spent, on: .register))"))
+		#expect(goalLine.hasPrefix("Rice cooker: \(format.wholeCurrency(spent.target)) of \(format.wholeCurrency(spent.target)) (100%)"))
+		#expect(goalLine.hasSuffix("reached, then spent, available \(format.currency(spent.available))"))
+		#expect(spent.available == -20_000)
 		#expect(lines.contains("Rice cooker spending to date: ¥1,200"))
 		let trip = try #require(lines.first { $0.hasPrefix("Trip: ") })
-		#expect(trip.hasPrefix("Trip: available ¥0, target ¥50,000"))
+		#expect(trip.hasPrefix("Trip: ¥0 of ¥50,000 (0%)"))
 
 		let month = try await BudgetMonthTool(context: context).call(arguments: .init(period: String(context.today.prefix(7))))
-		#expect(month.components(separatedBy: "\n").first == coreNote, "the note comes before the figures it explains")
+		#expect(month.components(separatedBy: "\n").first?.hasPrefix("Budget screen figures for ") == true)
 		await workspace.closeBudget()
 	}
 
-	@Test func aYenGoalWithSpendingRecordedSaysSoWithNoFigure() async throws {
-		// D77: in a budget without 2 places, an active goal with spending has no ETA and no needed amount.
+	@Test func aYenGoalWithSpendingGetsItsPaceLikeAnyOtherGoal() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		let workspace = WorkspaceModel(library: CoreBudgetLibrary(budgetsDirectory: budgets), format: MoneyFormat())
@@ -156,7 +149,7 @@ struct AssistantZeroPlaceTests {
 
 		let goals = GoalsScreenModel(workspace: workspace)
 		let due = try #require(Calendar.current.date(byAdding: .month, value: 8, to: .now))
-		#expect(await goals.create(name: "Trip", target: 300_000, date: due, icon: nil, color: nil))
+		#expect(await goals.create(name: "Trip", target: 30_000_000, date: due, icon: nil, color: nil))
 		let trip = try #require(goals.open.first { $0.name == "Trip" })
 		#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
 			id: nil, accountId: wallet, date: WorkspaceModel.today(), amount: -500_000, payeeId: nil, payeeName: "Rail pass",
@@ -167,13 +160,15 @@ struct AssistantZeroPlaceTests {
 		let list = try await context.queries.goals(today: context.today)
 		let recorded = try #require(list.goals.first { $0.id == trip.id })
 		#expect(recorded.state == .active)
-		#expect(recorded.pace == .spendingRecorded, "the core's D77 pace")
-		#expect(recorded.suggestedMonthly == nil)
+		#expect(recorded.pace != nil)
+		#expect(recorded.available == -500_000)
+		#expect(recorded.tone == .overspent)
 
 		let text = try await GoalsTool(context: context).call(arguments: .init())
 		let line = try #require(text.components(separatedBy: "\n").first { $0.hasPrefix("Trip: ") })
-		#expect(line.hasSuffix("no ETA, spending recorded"), "\(line)")
-		#expect(!line.contains("needs") && !line.contains("a month"), "no needed figure beside it")
+		#expect(line.hasPrefix("Trip: \u{2212}¥5,000 of ¥300,000 (0%), target date "), "\(line)")
+		#expect(line.contains("needs ¥") && line.hasSuffix(" a month"), "\(line)")
+		#expect(!line.contains("spending recorded"))
 		await workspace.closeBudget()
 	}
 }

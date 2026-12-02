@@ -184,8 +184,8 @@ public enum RuleWords {
 		case .ids(let ids): return ListFormatter.localizedString(byJoining: ids.map { name($0, on: field, names: names) ?? $0 })
 		case .text(let text): return "\u{201C}\(text)\u{201D}"
 		case .texts(let texts): return ListFormatter.localizedString(byJoining: texts.map { "\u{201C}\($0)\u{201D}" })
-		case .amount(let amount): return format.amount(amount, on: .register)
-		case .amountRange(let first, let second): return "\(format.amount(first, on: .register)) and \(format.amount(second, on: .register))"
+		case .amount(let amount): return format.amount(amount)
+		case .amountRange(let first, let second): return "\(format.amount(first)) and \(format.amount(second))"
 		case .date(let date): return BillWords.day(date)
 		case .month(let month): return Month(date: month).map(ReportPeriod.monthYear) ?? month
 		case .year(let year): return String(year)

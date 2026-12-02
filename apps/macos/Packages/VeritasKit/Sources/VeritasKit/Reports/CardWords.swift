@@ -71,7 +71,7 @@ public enum CardWords {
 		case .average: averageMonths(averageFirst, averageLast).map { "the \($0)-month average" } ?? "the average"
 		}
 		guard difference != 0 else { return "Same as \(against)" }
-		let amount = format.amount(Int64(difference.magnitude), on: .register)
+		let amount = format.amount(Int64(difference.magnitude))
 		return "\(amount) \(difference > 0 ? "more" : "less") than \(against)"
 	}
 

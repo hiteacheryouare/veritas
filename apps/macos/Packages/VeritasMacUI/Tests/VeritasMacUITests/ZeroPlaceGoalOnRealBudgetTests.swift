@@ -4,11 +4,11 @@ import VeritasCore
 import VeritasKit
 @testable import VeritasMacUI
 
-/// CLS-12.14 through the real core: in a 0-place budget a goal's available
-/// mixes the budget's and the register's scales, so it is only "Available".
+/// CLS-12.15 through the real core: a yen goal reads like any other goal,
+/// "left" or "over" at its true amount.
 @MainActor
 struct ZeroPlaceGoalOnRealBudgetTests {
-	@Test func aSpentYenGoalReadsAvailableAndNeverOverOrLeft() async throws {
+	@Test func aSpentYenGoalReadsLeftAndThenOverAtItsTrueAmount() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		let workspace = WorkspaceModel(library: CoreBudgetLibrary(budgetsDirectory: budgets), format: MoneyFormat())
@@ -21,11 +21,11 @@ struct ZeroPlaceGoalOnRealBudgetTests {
 		let wallet = try #require(workspace.overview?.accounts.first { $0.name == "Wallet" }).id
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()
-		#expect(await goals.create(name: "Bike", target: 10_000, date: nil, icon: nil, color: nil))
+		#expect(await goals.create(name: "Bike", target: 1_000_000, date: nil, icon: nil, color: nil))
 		let bike = try #require(goals.open.first { $0.name == "Bike" })
 		let screen = BudgetScreenModel(workspace: workspace)
 		await screen.load()
-		#expect(await screen.moveBudget(amount: 10_000, from: nil, to: bike.categoryId), "¥10,000 budgeted reaches the goal")
+		#expect(await screen.moveBudget(amount: 1_000_000, from: nil, to: bike.categoryId), "¥10,000 budgeted reaches the goal")
 		#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
 			id: nil, accountId: wallet, date: WorkspaceModel.today(), amount: -50_000, payeeId: nil, payeeName: "Bike shop",
 			categoryId: bike.categoryId, notes: nil, cleared: true, splits: []
@@ -33,13 +33,21 @@ struct ZeroPlaceGoalOnRealBudgetTests {
 		await goals.load()
 		let spent = try #require(goals.goals.first { $0.id == bike.id })
 		#expect(spent.state == .reachedSpent)
-		#expect(spent.available == 10_000 - 50_000, "the envelope sheet's mixed figure")
+		#expect(spent.available == 950_000)
 		let words = GoalWords(spent, format: workspace.format)
-		let detail = try #require(words.detail)
-		#expect(detail.contains("Available"), "\(detail)")
-		#expect(!detail.contains("over") && !detail.contains("left"), "\(detail)")
-		#expect(detail.hasPrefix("¥500 spent"), "spending is on the register's scale: \(detail)")
-		#expect(words.tone != .overspent, "the mixed figure isn't read as overspending")
+		#expect(words.detail == "¥500 spent, ¥9,500 left")
+		#expect(words.tone == .available)
+
+		#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
+			id: nil, accountId: wallet, date: WorkspaceModel.today(), amount: -1_000_000, payeeId: nil, payeeName: "Bike shop",
+			categoryId: bike.categoryId, notes: nil, cleared: true, splits: []
+		))), "a ¥10,000 purchase")
+		await goals.load()
+		let over = try #require(goals.goals.first { $0.id == bike.id })
+		#expect(over.available == -50_000)
+		let overWords = GoalWords(over, format: workspace.format)
+		#expect(overWords.detail == "¥10,500 spent, \u{2212}¥500 over")
+		#expect(overWords.tone == .overspent)
 		await workspace.closeBudget()
 	}
 }

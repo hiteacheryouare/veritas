@@ -97,12 +97,12 @@ public enum BillWords {
 		Month(date: date)?.date().map { $0.formatted(.dateTime.month(.wide).year()) } ?? date
 	}
 
-	/// "about 90.00", "2,400.00 to 2,600.00": the magnitudes on the register scale.
+	/// "about 90.00", "2,400.00 to 2,600.00": the magnitudes.
 	public static func amount(_ amount: BillAmount, format: MoneyFormat) -> (qualifier: String?, figures: String) {
 		switch amount.magnitudes {
-		case .exact(let amount): (nil, format.amount(amount, on: .register))
-		case .about(let amount): ("about", format.amount(amount, on: .register))
-		case .between(let low, let high): (nil, "\(format.amount(low, on: .register)) to \(format.amount(high, on: .register))")
+		case .exact(let amount): (nil, format.amount(amount))
+		case .about(let amount): ("about", format.amount(amount))
+		case .between(let low, let high): (nil, "\(format.amount(low)) to \(format.amount(high))")
 		}
 	}
 

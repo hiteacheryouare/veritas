@@ -251,7 +251,7 @@ private struct WrappedIssueWriter {
 			page.rows = [
 				WrappedPage.Row(id: "in", label: "Came in", value: money(report.totalIn), note: change(prior.totalIn), share: nil),
 				WrappedPage.Row(id: "out", label: "Spent", value: money(report.totalOut), note: change(prior.totalOut), share: nil),
-				WrappedPage.Row(id: "net", label: netLabel, value: format.currencyMagnitude(report.net, on: .register), note: change(prior.net), share: nil)
+				WrappedPage.Row(id: "net", label: netLabel, value: format.currencyMagnitude(report.net), note: change(prior.net), share: nil)
 			]
 		}
 		if let out = report.shares.outVsIn, let net = report.shares.net, out >= 0, net >= 0 {
@@ -282,7 +282,7 @@ private struct WrappedIssueWriter {
 
 	private var netSentence: String {
 		guard report.net >= 0 else {
-			return "That came up \(format.currencyMagnitude(report.net, on: .register)) short."
+			return "That came up \(format.currencyMagnitude(report.net)) short."
 		}
 		var sentence = "That left \(money(report.net))"
 		if report.priorYear.from == nil, case .basisPoints(let value) = report.priorYear.net, value != 0 {
@@ -561,7 +561,7 @@ private struct WrappedIssueWriter {
 	}
 
 	private func money(_ amount: Int64) -> String {
-		format.currency(amount, on: .register)
+		format.currency(amount)
 	}
 
 	private func percent(_ tenths: Int64) -> String {

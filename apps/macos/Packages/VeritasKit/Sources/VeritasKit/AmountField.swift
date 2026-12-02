@@ -10,23 +10,25 @@ public protocol AmountReader: Sendable {
 	func evaluate(_ text: String, style: NumberStyle) async throws -> Int64
 }
 
-/// The register's amounts are always two places; budget cells and goal
-/// amounts use the currency's own places (D63). With Actual's hide-fraction
-/// preference the core drops the fraction from the text a field opens on.
+/// Every amount has two implied decimals; the currency's places and the
+/// hide-fraction preference only decide the text a field opens on (CLS-12.17).
+/// Budget cells, holds and goal amounts open on the budget's currency.
 public struct CoreAmountReader: AmountReader {
-	public let budgetDecimalPlaces: UInt8?
+	public let isBudgetField: Bool
+	public let currency: String?
 	public let hideDecimals: Bool
 
-	public init(budgetDecimalPlaces: UInt8? = nil, hideDecimals: Bool = false) {
-		self.budgetDecimalPlaces = budgetDecimalPlaces
+	public init(isBudgetField: Bool = false, currency: String? = nil, hideDecimals: Bool = false) {
+		self.isBudgetField = isBudgetField
+		self.currency = currency
 		self.hideDecimals = hideDecimals
 	}
 
 	public func editText(_ amount: Int64, style: NumberStyle) -> String {
-		if let places = budgetDecimalPlaces {
-			return (try? budgetAmountEditText(amount: amount, style: style, decimalPlaces: places, hideDecimals: hideDecimals)) ?? ""
-		}
-		return (try? amountEditText(amount: amount, style: style, hideDecimals: hideDecimals)) ?? ""
+		let text = isBudgetField
+			? try? budgetAmountEditText(amount: amount, style: style, currency: currency, hideDecimals: hideDecimals)
+			: try? amountEditText(amount: amount, style: style, hideDecimals: hideDecimals)
+		return text ?? ""
 	}
 
 	public func fieldText(original: String, typed: String) -> String {
@@ -34,11 +36,7 @@ public struct CoreAmountReader: AmountReader {
 	}
 
 	public func evaluate(_ text: String, style: NumberStyle) async throws -> Int64 {
-		let places = budgetDecimalPlaces
-		return try await Core.run {
-			if let places { return try evaluateBudgetAmount(text: text, style: style, decimalPlaces: places) }
-			return try evaluateAmount(text: text, style: style)
-		}
+		try await Core.run { try evaluateAmount(text: text, style: style) }
 	}
 }
 
@@ -80,6 +78,10 @@ public final class AmountFieldModel {
 
 	/// The amount to save, or `nil` with `problem` set when the text can't be read.
 	public func commit() async -> Int64? {
+		if isUntouched {
+			problem = nil
+			return original
+		}
 		do {
 			let amount = try await reader.evaluate(text, style: style)
 			problem = nil

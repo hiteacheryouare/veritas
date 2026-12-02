@@ -3,7 +3,7 @@ import Testing
 import VeritasCore
 @testable import VeritasKit
 
-/// Dashboard cards in a 0-place budget through the real core (CLS-12.10).
+/// Dashboard cards in a 0-place budget through the real core (CLS-12.15).
 @MainActor
 struct ZeroPlaceReportTests {
 	@Test func everyCardFigureReadsAtItsTrueAmountInAYenBudget() async throws {
@@ -28,11 +28,11 @@ struct ZeroPlaceReportTests {
 		#expect(await workspace.perform(.addTransaction(transaction: TransactionDraft(
 			id: nil, accountId: wallet, date: WorkspaceModel.today(), amount: -148_000, payeeId: nil, payeeName: "Ramen shop",
 			categoryId: envelope.id, notes: nil, cleared: true, splits: []
-		))), "a ¥1,480 purchase is 148000 on the register's scale")
+		))), "a ¥1,480 purchase is 148000")
 		await screen.load()
 		let sheet = try #require(screen.sheet)
 		let row = try sheet.row(envelope.id)
-		#expect(row.budgeted == 5_000)
+		#expect(row.budgeted == 500_000)
 
 		let model = DashboardModel(workspace: workspace)
 		await model.load()
@@ -47,9 +47,9 @@ struct ZeroPlaceReportTests {
 		}
 		let point = try #require(months.last { $0.month == sheet.month }, "the card covers this month")
 		let format = workspace.format
-		#expect(format.amount(abs(point.budgeted), on: .register) == "5,000", "D74: the ¥5,000 budget cell arrives on the register's scale and reads at its true amount")
-		#expect(abs(format.chartValue(point.budgeted, on: .register)) == 5_000)
-		#expect(format.amount(abs(point.spent), on: .register) == "1,480", "and the ¥1,480 purchase reads as itself, not 100 times off")
+		#expect(format.amount(abs(point.budgeted)) == "5,000", "the ¥5,000 budget cell reads at its true amount")
+		#expect(abs(format.chartValue(point.budgeted)) == 5_000)
+		#expect(format.amount(abs(point.spent)) == "1,480", "and so does the ¥1,480 purchase")
 
 		let spending = try #require(model.sheet?.cards.first { $0.kind == .spending && !before.contains($0.id) })
 		#expect(spending.config.name == nil)
@@ -59,7 +59,7 @@ struct ZeroPlaceReportTests {
 			return
 		}
 		let today = try #require(days.first { $0.day == headlineDay }?.compare)
-		#expect(format.amount(abs(today), on: .register) == "1,480", "the month to date is the purchase, on the register's scale")
+		#expect(format.amount(abs(today)) == "1,480", "the month to date is the purchase")
 		await workspace.closeBudget()
 	}
 }

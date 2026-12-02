@@ -517,6 +517,11 @@ final class CoreBudgetSession: BudgetSession {
 		_ = try await Core.run { try session.setMigrationDismissed(key: key, dismissed: dismissed) }
 	}
 
+	func dismissOldScaleNotice() async throws {
+		let session = session
+		_ = try await Core.run { try session.dismissOldScaleNotice() }
+	}
+
 	func setRetention(_ retention: Retention) async throws {
 		let session = session
 		try await Core.run { try session.setRetention(retention: retention) }

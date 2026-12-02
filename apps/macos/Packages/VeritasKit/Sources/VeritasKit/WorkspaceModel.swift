@@ -271,9 +271,9 @@ public final class WorkspaceModel {
 		await goalList().goals
 	}
 
-	/// The goals with the core's 0-place note, for the Goals screen.
+	/// The goals with the core's old-scale notice, for the Goals screen.
 	public func goalList() async -> GoalList {
-		let none = GoalList(goals: [], mixedScaleNote: nil, zeroPlaces: false)
+		let none = GoalList(goals: [], oldScaleNotice: nil)
 		guard let session else { return none }
 		do {
 			return try await session.goals(today: Self.today())
@@ -389,17 +389,16 @@ public final class WorkspaceModel {
 		session.map(BudgetSessionQueries.init)
 	}
 
-	/// The budget currency's decimal places (D63): budget cells and goal
-	/// amounts use them; the register always uses two. They arrive with the
-	/// overview, so they are never another budget's.
-	public var budgetDecimalPlaces: UInt8 {
-		format.decimalPlaces
+	/// What every budget-cell, hold and goal amount field asks the core: it
+	/// opens on the open budget's currency. Fields build it when they open,
+	/// never earlier, so it is never another budget's.
+	public var budgetAmountReader: any AmountReader {
+		CoreAmountReader(isBudgetField: true, currency: overview?.currencyCode, hideDecimals: format.hidesDecimals)
 	}
 
-	/// What every budget-cell and goal amount field asks the core, at the
-	/// open budget's places. Fields build it when they open, never earlier.
-	public var budgetAmountReader: any AmountReader {
-		CoreAmountReader(budgetDecimalPlaces: budgetDecimalPlaces, hideDecimals: format.hidesDecimals)
+	/// Hides the one-time old-scale notice and reloads what shows it (CLS-12.20).
+	public func dismissOldScaleNotice() async {
+		_ = await change { try await $0.dismissOldScaleNotice() }
 	}
 
 	/// Runs one command. Errors are shown here; `false` means nothing changed.

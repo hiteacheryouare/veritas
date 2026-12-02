@@ -70,10 +70,11 @@ struct AssistantHabitsTests {
 			== "Budget habits, September to October 2026: no category ran over its monthly budget in most months.")
 	}
 
-	@Test func ex10ACurrencyWithout2Places() {
-		let note = "Spending is recorded at 2 places and budgets at 0, so these numbers mix both, as in Actual."
-		#expect(Self.text(.differentScales(note: note)) == ["Budget habits can't be compared in this budget, because budgets and activity are recorded at different scales.", note])
-		#expect(Self.text(.differentScales(note: nil)) == ["Budget habits can't be compared in this budget, because budgets and activity are recorded at different scales."])
+	@Test func ex10ACurrencyWithout2PlacesIsComparedLikeAnyOther() {
+		let yen = MoneyFormat(currencySymbol: "¥", decimalPlaces: 0)
+		let lines = Self.text(.over(qualifying: 1, shown: [Self.category("Transit", 2, 2, 925_000, 800_000)], suggestion: 125_000, suggestionMonths: 2), format: yen)
+		#expect(lines[1] == "Transit: over in 2 of 2 months. Average activity ¥9,250 a month against ¥8,000 budgeted, ¥1,250 a month over.")
+		#expect(lines.count == 5, "no refusal and no scale note")
 	}
 
 	@Test func ex11TwoNames() {

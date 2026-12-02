@@ -130,7 +130,7 @@ struct StatementPaper: View {
 				.font(line.style == .group ? font.italic() : font)
 				.padding(.leading, PaperMetrics.indent(line.style, hasGroups: hasGroups))
 				.frame(maxWidth: .infinity, alignment: .leading)
-			Text(line.amount.map { format.statement($0, on: .register) } ?? "")
+			Text(line.amount.map { format.statement($0) } ?? "")
 				.font(font.monospacedDigit())
 				.lineLimit(1)
 				.frame(width: PaperMetrics.amountWidth, alignment: .trailing)

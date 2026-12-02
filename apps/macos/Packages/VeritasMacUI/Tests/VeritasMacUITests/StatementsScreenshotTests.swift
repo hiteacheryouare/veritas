@@ -112,7 +112,7 @@ struct StatementsScreenshotTests {
 			for line in document.lines {
 				#expect(text.contains(line.title), "\(kind): \(line.title)")
 				if let amount = line.amount {
-					#expect(text.contains(model.format.statement(amount, on: .register)), "\(kind): \(line.title)")
+					#expect(text.contains(model.format.statement(amount)), "\(kind): \(line.title)")
 				}
 			}
 		}

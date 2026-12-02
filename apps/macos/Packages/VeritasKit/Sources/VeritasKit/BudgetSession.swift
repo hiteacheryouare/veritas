@@ -282,6 +282,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func markMigrationOffered() async throws
 	/// "Don't suggest again", or bringing one back. Not an undo step.
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws
+	/// Hides the one-time old-scale notice (CLS-12.20). Not an undo step.
+	func dismissOldScaleNotice() async throws
 	/// What every account shows beside its name (R-ACC, v27).
 	func accountIdentities() async throws -> [AccountIdentityView]
 	/// The emoji beside every category's name (R-ACC, v27).

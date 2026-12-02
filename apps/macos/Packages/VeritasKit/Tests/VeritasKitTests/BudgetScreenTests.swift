@@ -30,7 +30,7 @@ struct BudgetScreenTests {
 	}
 
 	@Test func anEmptyAmountAsksForOne() async {
-		let field = AmountFieldModel(amount: 41_200, style: .commaDot, reader: CoreAmountReader(budgetDecimalPlaces: 2))
+		let field = AmountFieldModel(amount: 41_200, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "USD"))
 		field.type("")
 		#expect(await field.commit() == nil)
 		#expect(field.problem == "Enter an amount or press Esc.")
@@ -128,9 +128,9 @@ struct BudgetScreenTests {
 
 	@Test func goalCardsRoundToWholeUnits() {
 		let format = MoneyFormat()
-		#expect(format.wholeCurrency(112_000, on: .budget) == "$1,120")
-		#expect(format.wholeCurrency(41_050, on: .budget) == "$411")
-		#expect(format.wholeCurrency(-41_049, on: .budget) == "\u{2212}$410")
+		#expect(format.wholeCurrency(112_000) == "$1,120")
+		#expect(format.wholeCurrency(41_050) == "$411")
+		#expect(format.wholeCurrency(-41_049) == "\u{2212}$410")
 	}
 
 	@Test func deletingAnEnvelopeWithHistoryArchivesItInstead() async {
@@ -263,11 +263,34 @@ struct BudgetScreenTests {
 		#expect(goals.selectedGoal?.id == "open6")
 	}
 
-	@Test func budgetCellsUseTheCurrencysPlaces() async throws {
-		// D63: a 0-place currency shows and reads whole units.
-		let field = AmountFieldModel(amount: 5_000, style: .commaDot, reader: CoreAmountReader(budgetDecimalPlaces: 0))
+	@Test func aYenBudgetCellShowsWholeYenAndStoresHundredths() async throws {
+		let field = AmountFieldModel(amount: 500_000, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "JPY"))
 		#expect(field.text == "5,000")
-		#expect(await field.commit() == 5_000)
+		#expect(await field.commit() == 500_000)
+		field.type("5001")
+		#expect(await field.commit() == 500_100)
+	}
+
+	@Test func anUntouchedFieldWithHiddenFractionsCommitsTheStoredAmount() async throws {
+		let yen = CoreAmountReader(isBudgetField: true, currency: "JPY", hideDecimals: true)
+		let field = AmountFieldModel(amount: 150_050, style: .commaDot, reader: yen)
+		#expect(field.text == "1,501")
+		#expect(field.isUntouched)
+		#expect(await field.commit() == 150_050, "the stored integer, not the one read back from rounded text")
+		field.type("1501")
+		#expect(await field.commit() == 150_100)
+
+		let hidden = AmountFieldModel(amount: 123_450, style: .commaDot, reader: CoreAmountReader(hideDecimals: true))
+		#expect(await hidden.commit() == 123_450)
+	}
+
+	@Test(arguments: ["1/0", "(5", "5+", "12abc"])
+	func textTheCoreCantReadKeepsTheOldValue(_ typed: String) async {
+		let field = AmountFieldModel(amount: 41_200, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "USD"))
+		field.type(typed)
+		#expect(await field.commit() == nil)
+		#expect(field.problem == "Can't read \(field.text) as an amount. Fix it or press Esc.")
+		#expect(field.original == 41_200)
 	}
 
 	/// The tone and progress are what the core answers for a goal with no pace
@@ -336,7 +359,7 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	var heldGoalReads: Int { heldGoals.count }
 
 	func goals(today: String) async throws -> GoalList {
-		let read = GoalList(goals: goals, mixedScaleNote: nil, zeroPlaces: false)
+		let read = GoalList(goals: goals, oldScaleNotice: nil)
 		if holdsGoals {
 			await withCheckedContinuation { heldGoals.append($0) }
 		}
@@ -391,7 +414,7 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 					row("salary", 0, 400_000, 0, .income)
 				])
 			],
-			mixedScaleNote: nil
+			oldScaleNotice: nil
 		)
 	}
 }

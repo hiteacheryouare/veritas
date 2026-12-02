@@ -285,7 +285,7 @@ struct WrappedIssueTests {
 			+ report.monthEnds.map(\.netWorth) + report.months.map(\.total)
 		for amount in amounts where amount != 0 {
 			for line in text {
-				#expect(!line.contains(Self.format.amount(amount, on: .register)), "\(amount) in \(line)")
+				#expect(!line.contains(Self.format.amount(amount)), "\(amount) in \(line)")
 			}
 		}
 	}
@@ -532,7 +532,7 @@ struct WrappedIssueTests {
 		}
 		var dates = [report.first, report.last, report.noSpend.first, report.noSpend.last, report.noSpend.longest?.start, report.priorYear.from].compactMap(\.self)
 		dates += report.monthEnds.map(\.date)
-		var written = redacted ? [] : amounts.flatMap { [format.currency($0, on: .register), format.currencyMagnitude($0, on: .register), format.amount($0, on: .register), "+" + format.currency($0, on: .register)] }
+		var written = redacted ? [] : amounts.flatMap { [format.currency($0), format.currencyMagnitude($0), format.amount($0), "+" + format.currency($0)] }
 		written += shares.flatMap { [WrappedWords.percent($0, format: format), WrappedWords.percent(abs($0), format: format), WrappedWords.signedPercent($0, format: format)] }
 		written += basisPoints.flatMap { [WrappedWords.basisPoints($0, format: format), WrappedWords.basisPoints(abs($0), format: format), WrappedWords.signedBasisPoints($0, format: format)] }
 		written += dates.flatMap { [WrappedWords.day($0), WrappedWords.day($0, withYear: true)] }

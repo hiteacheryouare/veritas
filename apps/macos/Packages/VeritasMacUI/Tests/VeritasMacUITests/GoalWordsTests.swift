@@ -55,24 +55,21 @@ struct GoalWordsTests {
 		#expect(stalled.detail == "Budget $214.29 a month")
 	}
 
-	@Test func aYenSuggestionIsWholeYenOnTheBudgetScale() {
-		// Goal amounts are budget cells (D63), so a yen goal's minor units are whole yen:
-		// ¥15,000 over 7 months is ceil(15000 / 7) = 2143.
+	@Test func aYenSuggestionShowsAtTheYenPlaces() {
+		// ¥15,000 over 7 months is ceil(1500000 / 7) = 214286 stored, shown as ¥2,143.
 		let yen = MoneyFormat(currencySymbol: "¥", decimalPlaces: 0)
-		let suggested = GoalWords(active(pace: nil, monthly: 2_143), format: yen, thisMonth: november)
+		let suggested = GoalWords(active(pace: nil, monthly: 214_286), format: yen, thisMonth: november)
 		#expect(suggested.note == "Budget ¥2,143 a month")
-		let fresh = GoalWords(active(pace: .noHistory(neededMonthly: 2_143)), format: yen, thisMonth: november)
+		let fresh = GoalWords(active(pace: .noHistory(neededMonthly: 214_286)), format: yen, thisMonth: november)
 		#expect(fresh.note == "Budget ¥2,143 a month")
 	}
 
-	@Test func aYenGoalWithSpendingSaysSoAndOffersNoFigure() {
-		// D77: outside a 2-place budget, recorded spending leaves no suggestion and no pace figure.
+	@Test func aYenGoalWithSpendingGetsItsPaceLikeAnyOtherGoal() {
 		let yen = MoneyFormat(currencySymbol: "¥", decimalPlaces: 0)
-		let goal = StubBudget.goal("japan", "Japan trip", target: 600_000, available: 231_000, date: "2027-03-01", state: .active, monthly: nil, pace: .spendingRecorded, zeroPlaces: true)
+		let goal = StubBudget.goal("japan", "Japan trip", target: 60_000_000, available: 23_100_000, date: "2027-03-01", state: .active, monthly: nil, pace: .behind(neededMonthly: 7_380_000))
 		let words = GoalWords(goal, format: yen, thisMonth: november)
-		#expect(words.note == "No ETA: spending recorded")
-		#expect(words.detail == nil)
-		#expect(words.tone == .neutral)
+		#expect(words.note == "Behind, needs ¥73,800 a month")
+		#expect(words.tone == .low)
 	}
 
 	@Test func aReachedGoalSpentPastZeroReadsOverAndOneWithMoneyLeftReadsLeft() {

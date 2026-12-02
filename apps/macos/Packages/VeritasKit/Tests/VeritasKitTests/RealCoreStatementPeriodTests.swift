@@ -57,8 +57,8 @@ struct RealCoreStatementPeriodTests {
 			let sheet = try #require(await workspace.report { try await $0.balanceSheet(asOf: WorkspaceModel.today()) })
 			let shown = try figures(model)
 			#expect(shown["netWorth"] == sheet.netWorth)
-			#expect(sheet.netWorth == 12_345_600, "a ¥123,456 starting balance, register scale")
-			#expect(workspace.format.currency(sheet.netWorth, on: .register) == "¥123,456", "shown as the true amount, never ¥12,345,600")
+			#expect(sheet.netWorth == 12_345_600, "a ¥123,456 starting balance")
+			#expect(workspace.format.currency(sheet.netWorth) == "¥123,456", "shown as the true amount, never ¥12,345,600")
 			let document = try #require(model.document)
 			#expect(document.basis.hasSuffix(", in JPY"), "\(document.basis)")
 		}
