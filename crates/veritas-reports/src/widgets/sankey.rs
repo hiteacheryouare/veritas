@@ -1874,20 +1874,23 @@ fn category_groups_after_accounts(graph: &mut Graph) -> Result<(), CoreError> {
 	Ok(())
 }
 
-/// JS `Number.prototype.toFixed(1)`: the nearest tenth, ties away from zero.
-fn to_fixed_1(x: f64) -> String {
-	let negative = x < 0.0;
-	let digits = format!("{:.80}", x.abs());
-	let (whole, fraction) = digits.split_once('.').unwrap_or((&digits, ""));
-	let mut fraction = fraction.bytes();
-	let tenth = fraction.next().map_or(0, |digit| u128::from(digit - b'0'));
-	let up = fraction.next().is_some_and(|digit| digit >= b'5');
-	let scaled = whole.parse::<u128>().unwrap_or(0) * 10 + tenth + u128::from(up);
+/// `value` as a percentage of `total`, to the nearest tenth with exact ties
+/// rounded up, in integers (PAR-3 rule 5). Written as Actual's `toFixed(1)`
+/// writes it, so a small negative share reads "-0.0".
+fn percent_label(value: i64, total: i64) -> String {
+	if total == 0 {
+		return "0.0%".to_owned();
+	}
+	let scaled = i128::from(value) * 1000;
+	let total = i128::from(total);
+	let (quotient, remainder) = (scaled.abs() / total.abs(), scaled.abs() % total.abs());
+	let tenths = quotient + i128::from(remainder * 2 >= total.abs());
+	let negative = (scaled < 0) != (total < 0) && scaled != 0;
 	format!(
-		"{}{}.{}",
+		"{}{}.{}%",
 		if negative { "-" } else { "" },
-		scaled / 10,
-		scaled % 10
+		tenths / 10,
+		tenths % 10
 	)
 }
 
@@ -1909,7 +1912,6 @@ fn percentage_pool(node: &Node, column: usize) -> PercentagePool {
 }
 
 /// `addPercentageLabels`: each node's share of its pool's total.
-#[allow(clippy::cast_precision_loss)]
 fn add_percentages(graph: &mut Graph) -> Result<(), CoreError> {
 	let computed = layers(graph);
 	let values = node_values(graph, &computed)?;
@@ -1934,13 +1936,7 @@ fn add_percentages(graph: &mut Graph) -> Result<(), CoreError> {
 					.get(&percentage_pool(node, *column))
 					.copied()
 					.unwrap_or(1);
-				let value = values.get(key).copied().unwrap_or(0);
-				let percentage = if total == 0 {
-					0.0
-				} else {
-					(value as f64 / total as f64) * 100.0
-				};
-				format!("{}%", to_fixed_1(percentage))
+				percent_label(values.get(key).copied().unwrap_or(0), total)
 			})
 		};
 	}
@@ -2232,7 +2228,7 @@ pub fn sankey_card(
 mod tests {
 	use super::{
 		ALL_ACCOUNTS, Entry, Graph, SankeyLabel, SankeyLayer, TransferLeg, add_percentages,
-		aggregate_category_data, aggregate_transfer_pairs, layers, node_values, to_fixed_1,
+		aggregate_category_data, aggregate_transfer_pairs, layers, node_values, percent_label,
 		transactions_graph,
 	};
 
@@ -2624,13 +2620,22 @@ mod tests {
 	}
 
 	#[test]
-	fn to_fixed_rounds_ties_away_from_zero_like_js() {
-		assert_eq!(to_fixed_1(12.25), "12.3");
-		assert_eq!(to_fixed_1(0.05), "0.1");
-		assert_eq!(to_fixed_1(1.45), "1.4");
-		assert_eq!(to_fixed_1(-0.04), "-0.0");
-		assert_eq!(to_fixed_1(-0.0), "0.0");
-		assert_eq!(to_fixed_1(99.95), "100.0");
-		assert_eq!(to_fixed_1(100.0), "100.0");
+	fn percent_labels_round_exact_ties_up_in_integers() {
+		assert_eq!(percent_label(1, 8), "12.5%");
+		assert_eq!(
+			percent_label(29, 2000),
+			"1.5%",
+			"an exact tie goes up, where toFixed(1) on 1.45 gives 1.4"
+		);
+		assert_eq!(percent_label(1, 2000), "0.1%");
+		assert_eq!(percent_label(1, 3000), "0.0%");
+		assert_eq!(percent_label(-1, 2500), "-0.0%");
+		assert_eq!(percent_label(0, 100), "0.0%");
+		assert_eq!(percent_label(19_999, 20_000), "100.0%");
+		assert_eq!(percent_label(5, 0), "0.0%");
+		assert_eq!(
+			percent_label(i64::MAX, 1),
+			format!("{}.0%", i128::from(i64::MAX) * 100)
+		);
 	}
 }
