@@ -444,20 +444,24 @@ pub fn advance_schedules(
 		.values()
 		.filter(|s| !s.tombstone && !s.completed)
 	{
-		let Some(facts) = facts(schedule, budget) else {
+		let Some(mut facts) = facts(schedule, budget) else {
 			continue;
 		};
 		// Since 26.12 a schedule without an account takes its turn too
-		// (`_account: null`, `lc/server/schedules/app.ts:688-694`).
-		let open = facts.account.as_ref().is_none_or(|account| {
-			budget
-				.accounts
-				.get(account)
-				.is_some_and(|account| !account.closed && !account.tombstone)
-		});
-		if open {
-			planner.advance(&facts, today);
+		// (`_account: null`, `lc/server/schedules/app.ts:688-694`). AQL
+		// reads a reference to a deleted or missing account as null
+		// (`aql/compiler.ts:166-187`), so those count as no account.
+		let live = facts
+			.account
+			.as_ref()
+			.and_then(|account| budget.accounts.get(account))
+			.filter(|account| !account.tombstone);
+		match live {
+			Some(account) if account.closed => continue,
+			Some(_) => {}
+			None => facts.account = None,
 		}
+		planner.advance(&facts, today);
 	}
 	if planner.plan.left.is_empty() {
 		planner
@@ -618,36 +622,49 @@ pub fn post_now(
 	let made = planner.payees.made();
 	if let Err(left) = planner.post(&facts, date, None) {
 		planner.plan.left.push(*left);
-		return Ok(planner.plan);
-	}
-	match early_move(&facts, today) {
-		EarlyMove::Stays => {}
-		EarlyMove::Moves(moved) => planner.write_next(id, NextDateWrite::Local(moved)),
-		EarlyMove::Ends => {
-			planner
-				.plan
-				.writes
-				.push(ScheduleWrite::Complete(id.clone()));
-			if facts.schedule.posts_transaction {
-				planner.plan.writes.push(ScheduleWrite::ClearScheduleRun);
-			}
-		}
-		EarlyMove::Unreadable => {
-			planner.payees.forget_made_after(made);
-			let rule = facts.schedule.rule.clone();
-			let posts = std::mem::take(&mut planner.plan.posts);
-			if let Some(posting) = posts.into_iter().last() {
-				planner.plan.left.push(LeftBill {
-					schedule: id.clone(),
-					by: LeftBy::PostNow,
-					partial: posting.transaction,
-					undetermined: vec![rule.clone()],
-					reasons: BTreeMap::from([(rule, "a bill date Veritas can't read".to_owned())]),
-				});
-			}
-		}
+	} else {
+		planner.move_if_early(&facts, today, made);
 	}
 	Ok(planner.plan)
+}
+
+impl Planner<'_> {
+	/// After a post: a bill paid before its next date moves past it, or
+	/// completes when no date follows. One whose date Veritas can't step
+	/// through is left to Actual whole, its post and new payees taken back.
+	/// True when the bill moved or completed.
+	fn move_if_early(&mut self, facts: &Facts, today: CivilDate, made: usize) -> bool {
+		let id = &facts.schedule.id;
+		match early_move(facts, today) {
+			EarlyMove::Stays => return false,
+			EarlyMove::Moves(moved) => self.write_next(id, NextDateWrite::Local(moved)),
+			EarlyMove::Ends => {
+				self.plan.writes.push(ScheduleWrite::Complete(id.clone()));
+				if facts.schedule.posts_transaction {
+					self.plan.writes.push(ScheduleWrite::ClearScheduleRun);
+				}
+			}
+			EarlyMove::Unreadable => {
+				self.payees.forget_made_after(made);
+				let rule = facts.schedule.rule.clone();
+				let posts = std::mem::take(&mut self.plan.posts);
+				self.plan.writes.clear();
+				if let Some(posting) = posts.into_iter().last() {
+					self.plan.left.push(LeftBill {
+						schedule: id.clone(),
+						by: self.by,
+						partial: posting.transaction,
+						undetermined: vec![rule.clone()],
+						reasons: BTreeMap::from([(
+							rule,
+							"a bill date Veritas can't read".to_owned(),
+						)]),
+					});
+				}
+			}
+		}
+		true
+	}
 }
 
 /// What a post now does to the next date.
@@ -696,19 +713,21 @@ pub fn post_today_pays(
 	})
 }
 
-/// Whether "Post transaction" on `today` ends the bill, so an auto-post
-/// bill lets the service run again today, as `updateSchedule` does.
-pub fn post_now_ends(budget: &BudgetData, id: &ScheduleId, today: CivilDate) -> bool {
+/// Whether "Post transaction" or Paid on `today` ends the bill, so an
+/// auto-post bill lets the service run again today, as `updateSchedule` does.
+pub fn paying_now_ends(budget: &BudgetData, id: &ScheduleId, today: CivilDate) -> bool {
 	schedule_facts(budget, id)
 		.is_ok_and(|facts| matches!(early_move(&facts, today), EarlyMove::Ends))
 }
 
 /// R-BILL-3 **Paid**: post the bill with the amount and date Ryan confirmed.
-/// His amount and date win over any rule action. If the date falls before
-/// the window in which Actual counts the occurrence paid (it would show as
-/// due again, and an auto-post bill would post twice), Veritas moves the
-/// bill on itself: a recurring bill to its next date after this one with a
-/// local write, a one-time bill to completed.
+/// His amount and date win over any rule action. Paid before the next date
+/// moves the bill on at once, as Actual 26.12's Post transaction does (Ryan,
+/// #160). Paid on or after it, a payment dated before the window in which
+/// Actual counts the occurrence paid (it would show as due again, and an
+/// auto-post bill would post twice) moves the bill on too: a recurring bill
+/// to its next date after this one with a local write, a one-time bill to
+/// completed.
 pub fn pay(
 	book: &RuleBook,
 	budget: &BudgetData,
@@ -735,8 +754,12 @@ pub fn pay(
 			LeftBy::Paid
 		},
 	};
+	let made = planner.payees.made();
 	if let Err(left) = planner.post(&facts, date, Some(amount)) {
 		planner.plan.left.push(*left);
+		return Ok(planner.plan);
+	}
+	if planner.move_if_early(&facts, today, made) {
 		return Ok(planner.plan);
 	}
 	let next = facts.schedule.next_date;
@@ -905,6 +928,10 @@ mod tests {
 	}
 
 	fn paid(budget: &BudgetData, amount: i64, date: &str) -> SchedulePlan {
+		paid_on(budget, amount, date, date)
+	}
+
+	fn paid_on(budget: &BudgetData, amount: i64, date: &str, today: &str) -> SchedulePlan {
 		let book = RuleBook::new(budget);
 		let mut payees = BudgetPayees::new(budget, || PayeeId::new("made"));
 		pay(
@@ -914,38 +941,72 @@ mod tests {
 			&ScheduleId::new("rent"),
 			Money::from_minor(amount),
 			day(date),
-			day(date),
+			day(today),
 		)
 		.unwrap()
 	}
 
 	#[test]
-	fn paid_on_time_leaves_the_bill_for_the_daily_service() {
-		// The window for a confirm-first `isapprox` bill opens two days early.
+	fn paid_on_or_after_the_date_leaves_the_bill_for_the_daily_service() {
 		let budget = budget_with(&bill(monthly(), false), "2026-12-15");
-		let plan = paid(&budget, -149_000, "2026-12-13");
-		assert_eq!(plan.posts.len(), 1);
-		assert!(plan.left.is_empty());
-		assert_eq!(
-			plan.posts[0].transaction.amount,
-			Money::from_minor(-149_000)
+		for today in ["2026-12-15", "2026-12-17"] {
+			let plan = paid_on(&budget, -149_000, "2026-12-15", today);
+			assert_eq!(plan.posts.len(), 1);
+			assert!(plan.left.is_empty());
+			assert_eq!(
+				plan.posts[0].transaction.amount,
+				Money::from_minor(-149_000)
+			);
+			assert_eq!(
+				plan.posts[0].transaction.schedule,
+				Some(ScheduleId::new("rent"))
+			);
+			assert_eq!(plan.posts[0].transaction.cleared, Some(false));
+			assert!(plan.writes.is_empty(), "{today}");
+		}
+	}
+
+	// Ryan's ruling for #160: Paid before the next date moves the bill on at
+	// once, as Actual 26.12's Post transaction does (schedules/app.ts:624-635),
+	// even inside the window where the payment would count anyway.
+	#[test]
+	fn paid_before_the_date_moves_the_bill_on_at_once() {
+		let id = ScheduleId::new("rent");
+		let moved = [ScheduleWrite::NextDate {
+			schedule: id.clone(),
+			write: NextDateWrite::Local(day("2027-01-15")),
+		}];
+		for posts in [false, true] {
+			let budget = budget_with(&bill(monthly(), posts), "2026-12-15");
+			assert_eq!(paid(&budget, -150_000, "2026-12-13").writes, moved);
+			assert_eq!(paid(&budget, -150_000, "2026-12-01").writes, moved);
+		}
+		let once = budget_with(
+			&bill(BillDate::Once(day("2026-12-15")), false),
+			"2026-12-15",
 		);
 		assert_eq!(
-			plan.posts[0].transaction.schedule,
-			Some(ScheduleId::new("rent"))
+			paid(&once, -150_000, "2026-12-01").writes,
+			[ScheduleWrite::Complete(id.clone())]
 		);
-		assert_eq!(plan.posts[0].transaction.cleared, Some(false));
-		assert!(plan.writes.is_empty());
+		let auto_once = budget_with(&bill(BillDate::Once(day("2026-12-15")), true), "2026-12-15");
+		assert_eq!(
+			paid(&auto_once, -150_000, "2026-12-01").writes,
+			[
+				ScheduleWrite::Complete(id.clone()),
+				ScheduleWrite::ClearScheduleRun
+			]
+		);
 	}
 
 	#[test]
-	fn paid_early_moves_the_bill_on_itself() {
-		// R-BILL-3: Actual wouldn't count a payment before the window, so
-		// Veritas writes the next date after this occurrence.
+	fn paid_late_but_dated_before_the_window_still_moves_the_bill_on() {
+		// R-BILL-3: Actual wouldn't count a payment dated before the window,
+		// so a missed bill would show as unpaid and an auto-post bill would
+		// post twice. Veritas writes the next date after this occurrence.
 		let budget = budget_with(&bill(monthly(), true), "2026-12-15");
-		let plan = paid(&budget, -150_000, "2026-12-01");
 		assert_eq!(
-			plan.writes,
+			paid_on(&budget, -150_000, "2026-12-01", "2026-12-20").writes,
 			[ScheduleWrite::NextDate {
 				schedule: ScheduleId::new("rent"),
 				write: NextDateWrite::Local(day("2027-01-15"))
@@ -953,9 +1014,25 @@ mod tests {
 		);
 		let once = budget_with(&bill(BillDate::Once(day("2026-12-15")), true), "2026-12-15");
 		assert_eq!(
-			paid(&once, -150_000, "2026-12-01").writes,
+			paid_on(&once, -150_000, "2026-12-01", "2026-12-20").writes,
 			[ScheduleWrite::Complete(ScheduleId::new("rent"))]
 		);
+	}
+
+	#[test]
+	fn paid_early_on_a_date_veritas_cannot_read_is_left_to_actual() {
+		let mut budget = budget_with(&bill(monthly(), false), "2026-12-15");
+		let rule = budget.rules.get_mut(&RuleId::new("rule")).unwrap();
+		let mut conditions: Vec<Value> = serde_json::from_str(&rule.conditions_json).unwrap();
+		for condition in &mut conditions {
+			if condition["field"] == "date" {
+				condition["value"] = Value::from("2026-W50-2");
+			}
+		}
+		rule.conditions_json = Value::from(conditions).to_string();
+		let plan = paid(&budget, -150_000, "2026-12-01");
+		assert!(plan.posts.is_empty() && plan.writes.is_empty());
+		assert_eq!(plan.left[0].by, LeftBy::Paid);
 	}
 
 	#[test]
@@ -1477,6 +1554,33 @@ mod tests {
 			service(&budget, "2026-10-16").writes,
 			[ScheduleWrite::ScheduleRunDone(day("2026-10-16"))]
 		);
+
+		// AQL reads a reference to a deleted or missing account as null, so
+		// such a bill counts as one without an account: moved on once paid,
+		// never posted (compiler.ts:166-187). Closing an account with no
+		// transactions deletes it (accounts/app.ts:626-628).
+		for gone in [true, false] {
+			let mut budget = budget_with(&bill(monthly(), true), "2026-10-15");
+			let checking = AccountId::new("checking");
+			if gone {
+				budget.accounts.get_mut(&checking).unwrap().tombstone = true;
+			} else {
+				budget.accounts.remove(&checking);
+			}
+			let unpaid = service(&budget, "2026-10-16");
+			assert!(unpaid.posts.is_empty(), "never posted into a dead account");
+			linked(&mut budget, "2026-10-15");
+			let plan = service(&budget, "2026-10-16");
+			assert!(plan.posts.is_empty());
+			assert_eq!(
+				plan.writes[0],
+				ScheduleWrite::NextDate {
+					schedule: id.clone(),
+					write: NextDateWrite::Local(day("2026-11-15"))
+				},
+				"deleted: {gone}"
+			);
+		}
 	}
 
 	#[test]

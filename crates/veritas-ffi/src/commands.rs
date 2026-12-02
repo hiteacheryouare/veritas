@@ -623,9 +623,13 @@ impl veritas_session::Command for Command {
 			Command::ResumeBill { bill_id } => {
 				bills::clears_schedule_run(data, &ScheduleId::new(bill_id.as_str()))
 			}
-			Command::PostBillNow { bill_id, .. } => {
+			Command::PostBillNow { bill_id, .. } | Command::PayBill { bill_id, .. } => {
 				ending(bill_id)
-					&& veritas_rules::post_now_ends(data, &ScheduleId::new(bill_id.as_str()), today)
+					&& veritas_rules::paying_now_ends(
+						data,
+						&ScheduleId::new(bill_id.as_str()),
+						today,
+					)
 			}
 			_ => false,
 		}

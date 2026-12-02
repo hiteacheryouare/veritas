@@ -1709,7 +1709,7 @@ Mapping to rschedule (`lc/shared/schedules.ts:201-253`):
   - `start` is `next_date` when the date op is `is` or the schedule auto-posts. Otherwise it's `next_date − 2d`.
   - **There is no upper bound.**
   - Pinned by `schedules.test.ts:278-462`.
-- `advanceSchedulesService` (`schedules/app.ts:680-825`) looks at every schedule that isn't completed and whose account is open or, since v26.12.0, that has no account (`:688-694`). One without an account is never posted, but the paid branch moves it on or completes it:
+- `advanceSchedulesService` (`schedules/app.ts:680-825`) looks at every schedule that isn't completed and whose account is open or, since v26.12.0, that has no account (`:688-694`). AQL reads a reference to a deleted or missing account as null (`aql/compiler.ts:166-187`), so a schedule on a deleted account counts as one without an account; closing an account with no transactions deletes it (`accounts/app.ts:626-628`). One without an account is never posted, but the paid branch moves it on or completes it:
   - **posts_transaction**, with status paid (recurring only), due or missed: loop. On paid with `next_date == today`, stop. On paid, advance. On due or missed, post through `postTransactionForSchedule`, then stop if due or one-time, else advance and loop. This catches up missed recurring occurrences one by one.
   - **Without auto-post and paid**: recurring calls `setNextDate()` (from today). A one-time schedule whose date is before today becomes `completed = true`.
 - When it runs (`:860-881`): on a `sync` event of type success, error or unauthorized, when `metadata.json` `lastScheduleRun != today`. It records `lastScheduleRun = today` only on success.
@@ -1843,7 +1843,7 @@ These came out of the research and aren't settled by PLAN.md or §7:
 
 - **Deleting one side of a transfer whose counterpart is a split child.** Actual unlinks the child instead of deleting it (§4.2). R-XFER-3 says "deleting one side deletes both", which would unbalance the split. This matters for loan payments (R-DEBT-2). Settled in contract v9 by DEBT-6 A.5's recommendation: after the shell confirms, the whole split is deleted with it.
 - **Which of the 14 widget types render natively** and which show "Open in Actual" (§6.5, R-REP-4). R-REP-6 and R-FC-1 overlap Actual's own Sankey and forecast cards.
-- **Paid with a date before `next_date`** doesn't count as paid in Actual (§6.3). Constrain the date in R-BILL-3, or advance `schedules_next_date` with the local write.
+- **Paid with a date before `next_date`** doesn't count as paid in Actual (§6.3). Constrain the date in R-BILL-3, or advance `schedules_next_date` with the local write. Veritas advances it: Paid before `next_date` moves the bill on at once, as Actual 26.12's Post transaction does (Ryan's ruling on #160), and a payment dated before the window moves it on as well.
 - **`lastScheduleRun` in exports** (R-BILL-2). Actual reruns its auto-post service when the value isn't today; the rerun is harmless only if Veritas posted with the same `schedule` link and a date ≥ `next_date`.
 - **R-BILL-4 month-end input.** Map "end of month" to `patterns: [{type: 'day', value: -1}]` and warn on days 29–31.
 - **Oracle dump hold values** (§6.4 of PLAN): carry both `buffered` and `buffered-selected`, since the API exposes only the first.

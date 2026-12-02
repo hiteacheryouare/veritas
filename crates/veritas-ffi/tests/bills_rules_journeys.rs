@@ -575,8 +575,8 @@ fn posted_id(dump: &Value, schedule: &str, date: i64) -> String {
 #[test]
 fn paid_with_an_edited_amount_and_date_writes_what_actual_writes_when_you_post_and_edit() {
 	// R-BILL-3: Paid on the confirm-first power bill, due Friday 13 Nov,
-	// paid on the 12th for 83.42. In Actual that's "Post transaction", then
-	// editing the row's amount and date.
+	// paid on the 12th for 83.42. In Actual that's "Post transaction", which
+	// since 26.12 moves the bill on, then editing the row's amount and date.
 	let scratch = Scratch::new("paid");
 	let base = household_base(&scratch);
 	let Some(oracle) = oracle() else { return };
@@ -595,11 +595,13 @@ fn paid_with_an_edited_amount_and_date_writes_what_actual_writes_when_you_post_a
 			date: day.to_owned(),
 		},
 	);
+	// Paid the day before the next date moves the bill on at once, as Actual
+	// 26.12's Post transaction does (Ryan's ruling for #160).
 	let paid = bill_on(&session, "power", day);
 	assert_eq!(
-		paid.status,
-		BillStatus::Paid,
-		"Actual counts the 12th as paying the 13th"
+		paid.next_date.as_deref(),
+		Some("2026-12-15"),
+		"the 12th pays the 13th, so the bill moves on (Sunday 13 Dec moves to Monday)"
 	);
 	let ours = scratch.join("ours.zip");
 	export(&session, &ours);
@@ -3709,5 +3711,19 @@ fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
 	assert_eq!(permit.status, BillStatus::Completed);
 	assert_eq!(permit.last_paid_date.as_deref(), Some("2026-11-05"));
 	assert_eq!(last_run(&scratch, "veritas"), None);
+
+	// Ryan's ruling for #160: Paid before the next date moves the bill on at
+	// once too, even dated inside the window where it counts anyway.
+	perform(
+		&session,
+		Command::PayBill {
+			bill_id: "water".to_owned(),
+			amount: -4_150,
+			date: "2026-12-19".to_owned(),
+		},
+	);
+	let water = bill_on(&session, "water", "2026-11-05");
+	assert_eq!(water.next_date.as_deref(), Some("2027-01-20"));
+	assert_eq!(water.last_paid_amount, Some(-4_150));
 	session.close().unwrap();
 }
