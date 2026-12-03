@@ -190,6 +190,12 @@ pub struct MonteCarloYear {
 	pub net_income: f64,
 	/// The regular withdrawal less its tax.
 	pub net_withdrawal: f64,
+	/// The Contributions column: contributions plus income saved into the
+	/// surplus pot.
+	pub contributed: f64,
+	/// Each pot's Contributed cell, in pot order, the year's saving folded
+	/// into the surplus pot's.
+	pub pot_contributed: Vec<f64>,
 }
 
 /// A pot's mix in one year, or `nil` weights with the return a mix-less
@@ -371,6 +377,8 @@ fn year(
 		},
 		net_income: figures.net_income,
 		net_withdrawal: figures.net_withdrawal,
+		contributed: figures.contributed,
+		pot_contributed: figures.pot_contributed,
 		year: u32::try_from(row.year).unwrap_or(u32::MAX),
 		start_balance: row.start_balance,
 		withdrawal: row.withdrawal,
@@ -432,7 +440,8 @@ pub(crate) fn monte_carlo_run(
 	let meta = reports::parse_meta(widget.meta.as_deref())?;
 	let detail = engine::monte_carlo_run_detail(budget, meta.as_ref(), percentile)?;
 	let config = detail.config;
-	let figures = engine::run_figures(&detail.rows);
+	let surplus: Vec<bool> = config.pots.iter().map(|pot| pot.is_surplus).collect();
+	let figures = engine::run_figures(&detail.rows, &surplus);
 	let mut allocations = detail.allocations.into_iter();
 	let years = detail
 		.rows

@@ -80,7 +80,8 @@ final class StubDashboards: @unchecked Sendable {
 				inaccessibleBalance: nil, afterDepletion: false, allocations: [], isFailure: false, growthRate: rate,
 				funding: withdrawal > 0 ? .fromPots(spent: withdrawal) : .fromPots(spent: 0),
 				lumpSumOutcome: age == 52 ? MonteCarloLumpSumOutcome(requested: 6_000_000, received: 6_000_000, short: false) : nil,
-				spentVersusPlan: .asPlanned, netIncome: 0, netWithdrawal: withdrawal
+				spentVersusPlan: .asPlanned, netIncome: 0, netWithdrawal: withdrawal,
+				contributed: 0, potContributed: [0, 0, 0]
 			))
 		}
 		let rule = MonteCarloRuleSettings(

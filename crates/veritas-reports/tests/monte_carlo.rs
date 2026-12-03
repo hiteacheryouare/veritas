@@ -15,7 +15,7 @@ use support::actual::{fixture, oracle};
 use veritas_domain::BudgetData;
 use veritas_reports::monte_carlo::{
 	DEFAULT_SIMULATION_SEED, Funding, MonteCarloParams, MonteCarloResult, PlanComparison,
-	RuleAction, RuleExplanation, RunDetailRow, monte_carlo_config_from_meta,
+	RuleAction, RuleExplanation, RunDetailRow, SpentVersusPlan, monte_carlo_config_from_meta,
 	monte_carlo_horizon_years, monte_carlo_run_detail, rank_runs_worst_first, rule_figures,
 	run_figures, run_monte_carlo_simulation,
 };
@@ -1359,12 +1359,34 @@ fn d73_monte_carlo_year_figures_match_actuals_table_and_story() {
 		json!({"simulationCount": 1000, "pots": [{"id": "only", "startingBalance": 30_000_000}],
 		"spendingPhases": [{"id": "s", "annualWithdrawal": 3_000_000}]}),
 	);
+	// Income that pays for everything, income that pays part of it, and
+	// income that pays part of it after a contribution takes its share.
+	plans.push(
+		json!({"simulationCount": 1000, "pots": [{"id": "only", "startingBalance": 30_000_000}],
+		"incomeStreams": [{"id": "rent", "annualAmount": 6_000_000}],
+		"spendingPhases": [{"id": "s", "annualWithdrawal": 3_000_000}]}),
+	);
+	plans.push(
+		json!({"simulationCount": 1000, "pots": [{"id": "only", "startingBalance": 60_000_000}],
+		"incomeStreams": [{"id": "part-time", "annualAmount": 2_000_000}],
+		"spendingPhases": [{"id": "s", "annualWithdrawal": 5_000_000}]}),
+	);
+	plans.push(json!({"simulationCount": 1000, "pots": [{"id": "isa", "startingBalance": 60_000_000}],
+		"incomeStreams": [{"id": "salary", "annualAmount": 9_000_000, "taxRate": 0.3}],
+		"contributions": [{"id": "saving", "potId": "isa", "sourceIncomeStreamId": "salary", "annualAmount": 2_000_000}],
+		"spendingPhases": [{"id": "s", "annualWithdrawal": 6_000_000}]}));
 	let mut seen = std::collections::BTreeSet::new();
 	for meta_value in &plans {
 		let parsed = meta(meta_value);
 		for percentile in [0.0, 0.25, 0.5, 0.75, 1.0] {
 			let detail = monte_carlo_run_detail(&budget, parsed.as_ref(), percentile).unwrap();
-			let figures = run_figures(&detail.rows);
+			let surplus: Vec<bool> = detail
+				.config
+				.pots
+				.iter()
+				.map(|pot| pot.is_surplus)
+				.collect();
+			let figures = run_figures(&detail.rows, &surplus);
 			let Some(theirs) = oracle(
 				"widgets",
 				"all-features",
@@ -1431,6 +1453,46 @@ fn d73_monte_carlo_year_figures_match_actuals_table_and_story() {
 					n(row, "withdrawal") - n(row, "taxPaid"),
 					"{label}"
 				);
+				// :700-703 and :1246-1252, the Contributions column and cells.
+				assert_eq!(
+					year.contributed,
+					n(row, "contributions") + n(row, "surplusSaved"),
+					"{label}"
+				);
+				let pot_contributed: Vec<f64> = surplus
+					.iter()
+					.enumerate()
+					.map(|(pot, is_surplus)| {
+						number(&row["potContributions"][pot]).unwrap_or(0.0)
+							+ if *is_surplus {
+								n(row, "surplusSaved")
+							} else {
+								0.0
+							}
+					})
+					.collect();
+				assert_eq!(year.pot_contributed, pot_contributed, "{label}");
+				// :257-283, the Spent line.
+				let (spent, planned) = (n(row, "spent"), n(row, "plannedSpending"));
+				let versus = if spent < planned {
+					SpentVersusPlan::Short {
+						by: planned - spent,
+					}
+				} else if spent > planned {
+					SpentVersusPlan::Over {
+						by: spent - planned,
+					}
+				} else {
+					SpentVersusPlan::AsPlanned
+				};
+				assert_eq!(year.spent_versus_plan, versus, "{label}");
+				if let Some(outcome) = year.lump_sum_outcome {
+					assert_eq!(
+						outcome.received,
+						n(row, "lumpSumWithdrawal") - n(row, "lumpSumTax"),
+						"{label}"
+					);
+				}
 
 				let said_here = sentences(story);
 				let (key, options) = match year.funding {
@@ -1487,7 +1549,7 @@ fn d73_monte_carlo_year_figures_match_actuals_table_and_story() {
 					said(&said_here, key, options),
 					"{label}: {key} in {said_here:?}"
 				);
-				seen.insert(key.split(' ').take(3).collect::<Vec<_>>().join(" "));
+				seen.insert(key.to_owned());
 
 				let lump_keys: Vec<&Value> = said_here
 					.iter()
@@ -1570,9 +1632,12 @@ fn d73_monte_carlo_year_figures_match_actuals_table_and_story() {
 	}
 	eprintln!("year figures: stories seen {seen:?}");
 	for story in [
-		"Only {{spent}} of",
-		"Spent {{spent}} as",
-		"Income covered {{fromIncome}}",
+		"Only {{spent}} of the {{planned}} planned could be funded - the plan ran out of accessible money here.",
+		"Spent {{spent}} as planned, funded from the pots.",
+		"Income covered all of the {{spent}} spent, so nothing had to come from the pots.",
+		"The {{netIncome}} income all went into contributions, so the {{spent}} spent came from the pots.",
+		"Income covered {{fromIncome}} of the {{spent}} spent, with another {{toContributions}} of it going into contributions; withdrawals covered the rest.",
+		"Income covered {{fromIncome}} of the {{spent}} spent; withdrawals covered the rest.",
 		"lump short",
 		"lump taken",
 		"versus plan",

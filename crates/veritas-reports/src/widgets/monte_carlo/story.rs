@@ -68,7 +68,7 @@ pub enum SpentVersusPlan {
 }
 
 /// One year's derived figures.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct YearFigures {
 	/// The year the run failed: no growth is shown for it.
 	pub is_failure: bool,
@@ -83,6 +83,12 @@ pub struct YearFigures {
 	pub net_income: f64,
 	/// The regular withdrawal less its tax: what it gave to spend.
 	pub net_withdrawal: f64,
+	/// The Contributions column: contributions plus income saved into the
+	/// surplus pot (`MonteCarloRunDetailTable.tsx:700-703`).
+	pub contributed: f64,
+	/// Each pot's Contributed cell, with the year's saving folded into the
+	/// surplus pot's (`MonteCarloRunDetailTable.tsx:1246-1252`).
+	pub pot_contributed: Vec<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -103,7 +109,8 @@ fn funding(row: &RunDetailRow) -> Funding {
 			locked: row.inaccessible_balance,
 		};
 	}
-	if row.income <= 0.0 {
+	// `row.income > 0` in Actual, so a NaN income is no income.
+	if row.income.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
 		return Funding::FromPots { spent: row.spent };
 	}
 	let net_from_pots = row.withdrawal - row.tax_paid;
@@ -161,9 +168,10 @@ fn spent_versus_plan(row: &RunDetailRow) -> SpentVersusPlan {
 	}
 }
 
-/// The figures for a captured run's rows. The table lists the rows up to
-/// the failure; the totals and the failure year are taken over those.
-pub fn run_figures(rows: &[RunDetailRow]) -> RunFigures {
+/// The figures for a captured run's rows, with `surplus` saying which pots
+/// (in the rows' pot order) is the surplus pot. The table lists the rows up
+/// to the failure; the totals and the failure year are taken over those.
+pub fn run_figures(rows: &[RunDetailRow], surplus: &[bool]) -> RunFigures {
 	let listed: Vec<&RunDetailRow> = rows.iter().filter(|row| !row.after_depletion).collect();
 	let last = listed.last().map(|row| row.year);
 	let survived = listed.last().is_some_and(|row| row.end_balance > 0.0);
@@ -191,6 +199,15 @@ pub fn run_figures(rows: &[RunDetailRow]) -> RunFigures {
 				spent_versus_plan: spent_versus_plan(row),
 				net_income: row.income - row.income_tax,
 				net_withdrawal: row.withdrawal - row.tax_paid,
+				contributed: row.contributions + row.surplus_saved,
+				pot_contributed: surplus
+					.iter()
+					.enumerate()
+					.map(|(pot, is_surplus)| {
+						row.pot_contributions.get(pot).copied().unwrap_or(0.0)
+							+ if *is_surplus { row.surplus_saved } else { 0.0 }
+					})
+					.collect(),
 			}
 		})
 		.collect();

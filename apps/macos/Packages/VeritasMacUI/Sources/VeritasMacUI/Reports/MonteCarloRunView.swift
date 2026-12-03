@@ -150,11 +150,11 @@ private struct YearRow: View {
 				.font(.figures(.body))
 				.frame(width: Column.age, alignment: .leading)
 			amount(year.startBalance)
-			if words.run.hasContributions { amount(year.contributions + year.surplusSaved) }
-			if words.hasIncome { amount(year.income - year.incomeTax) }
+			if words.run.hasContributions { amount(year.contributed) }
+			if words.hasIncome { amount(year.netIncome) }
 			amount(year.withdrawal)
 			if words.hasLumpSums { amount(year.lumpSumWithdrawal) }
-			amount(year.spent, color: year.spent < year.plannedSpending ? .moneyOverspent : nil)
+			amount(year.spent, color: year.isShortOfPlan ? .moneyOverspent : nil)
 			Text(words.isFailure(year) ? "" : words.money(year.growth))
 				.font(.figures(.body))
 				.foregroundStyle(year.growth >= 0 ? Color.moneyAvailable : Color.moneyOverspent)
@@ -240,7 +240,7 @@ private struct PotTable: View {
 					}
 					amount(year.potStartBalances, index)
 					if words.run.hasContributions {
-						Text(words.money(value(year.potContributions, index) + (words.run.pots[index].isSurplus ? year.surplusSaved : 0)))
+						amount(year.potContributed, index)
 					}
 					amount(year.potWithdrawals, index)
 					if words.hasLumpSums { amount(year.potLumpSums, index) }
