@@ -62,7 +62,7 @@ public struct TaxDocument: Hashable, Sendable {
 				id: TaxBuckets.id(total.bucket),
 				name: TaxBuckets.name(total.bucket),
 				count: Int(total.count).formatted(),
-				total: format.amount(total.total, on: .register),
+				total: format.amount(total.total),
 				note: TaxBuckets.note(for: total),
 				rows: summary.detail.filter { $0.bucket == total.bucket }.map { Self.row($0, amount: $0.counted ?? $0.amount, format: format) }
 			)
@@ -95,7 +95,7 @@ public struct TaxDocument: Hashable, Sendable {
 			payee: row.payee,
 			category: TaxBuckets.category(row),
 			account: row.accountName,
-			amount: format.amount(amount, on: .register),
+			amount: format.amount(amount),
 			note: note
 		)
 	}

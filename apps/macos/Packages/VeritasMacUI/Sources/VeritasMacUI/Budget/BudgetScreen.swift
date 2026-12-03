@@ -23,6 +23,10 @@ struct BudgetScreen: View {
 	var body: some View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: 0) {
+				if let notice = screen.sheet?.oldScaleNotice {
+					OldScaleNotice(text: notice) { await workspace.dismissOldScaleNotice() }
+						.padding(.bottom, Spacing.s4)
+				}
 				if let sheet = screen.sheet {
 					if !screen.isTracking || (!workspace.isDense && !screen.goals.isEmpty) {
 						VStack(spacing: Spacing.s4) {
@@ -66,10 +70,6 @@ struct BudgetScreen: View {
 						}
 					}
 					.accessibilityIdentifier("budget.newGroup")
-					if let note = sheet.mixedScaleNote {
-						MixedScaleNote(text: note)
-							.padding(.top, Spacing.s4)
-					}
 				}
 			}
 			.padding(.top, Spacing.s2)
@@ -262,15 +262,21 @@ extension EnvironmentValues {
 	@Entry var showsDrainBar = true
 }
 
-/// CLS-12.10's fixed line under a 0-place budget's envelope numbers.
-struct MixedScaleNote: View {
+/// The core's one-time notice about amounts saved at an older scale (CLS-12.20).
+struct OldScaleNotice: View {
 	let text: String
+	let dismiss: () async -> Void
 
 	var body: some View {
-		Text(text)
-			.font(.text(.caption))
-			.foregroundStyle(.textSecondary)
-			.fixedSize(horizontal: false, vertical: true)
-			.accessibilityIdentifier("mixedScaleNote")
+		HStack(alignment: .firstTextBaseline, spacing: Spacing.s4) {
+			Text(text)
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.accessibilityIdentifier("oldScaleNotice")
+			Spacer(minLength: 0)
+			Button("Dismiss") { Task { await dismiss() } }
+				.accessibilityIdentifier("oldScaleNotice.dismiss")
+		}
 	}
 }

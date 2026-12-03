@@ -97,44 +97,11 @@ fn account_balance(budget: &BudgetData, account: &str) -> Result<Money, CoreErro
 	)
 }
 
-/// The settings' amounts, which Actual's editor saves at the currency's
-/// places, moved to the register's scale so they add up with a linked
-/// account's balance (D74). Rates, ages and counts don't change.
-fn to_register_scale(config: &mut MonteCarloConfig, factor: f64) {
-	if factor == 1.0 {
-		return;
-	}
-	for pot in &mut config.pots {
-		pot.starting_balance *= factor;
-		pot.investment.annual_fee_fixed *= factor;
-		for phase in &mut pot.investment_phases {
-			phase.investment.annual_fee_fixed *= factor;
-		}
-	}
-	config.minimum_spending *= factor;
-	for phase in &mut config.spending_phases {
-		phase.annual_withdrawal *= factor;
-	}
-	for contribution in &mut config.contributions {
-		contribution.annual_amount *= factor;
-	}
-	for stream in &mut config.income_streams {
-		stream.annual_amount *= factor;
-	}
-	for lump_sum in &mut config.lump_sums {
-		lump_sum.amount *= factor;
-	}
-	for band in &mut config.tax_bands {
-		band.from *= factor;
-	}
-}
-
-/// The run the card draws: the settings on the register's scale, each
-/// linked pot at its account's balance, deflated to today's money, with the
+/// The run the card draws: the settings as stored, each linked pot at its
+/// account's balance, deflated to today's money, with the
 /// default seed.
 fn card_params(budget: &BudgetData, meta: Option<&Json>) -> Result<MonteCarloParams, CoreError> {
 	let mut config = monte_carlo_config_from_meta(meta)?;
-	to_register_scale(&mut config, super::register_factor(budget));
 	for pot in &mut config.pots {
 		if let Some(account) = &pot.account_id {
 			pot.starting_balance = js_max(0.0, account_balance(budget, account)?.minor() as f64);

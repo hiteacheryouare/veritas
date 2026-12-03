@@ -18,7 +18,7 @@ use crate::session::Session;
 use crate::{FfiError, Month};
 
 /// One category over the window's budgeted months (AI-10.3 to AI-10.5).
-/// Amounts are on the budget scale, as the Budget screen shows them.
+/// Amounts are the Budget screen's.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct HabitsCategory {
 	pub category_id: String,
@@ -42,9 +42,6 @@ pub enum HabitsOutcome {
 	NoHistory,
 	/// Exactly one window month counts: no pattern yet.
 	OneMonth,
-	/// The currency's places aren't 2, so budgeted and activity can't be
-	/// compared. `note` is the core's CLS-12.10 line when there is one.
-	DifferentScales { note: Option<String> },
 	/// No considered category has 2 or more budgeted months.
 	NoBudgets,
 	/// Nothing ran over in most months: the largest by average activity, at most 3.
@@ -131,15 +128,11 @@ struct Tally {
 pub(crate) fn budget_habits_from(
 	sheets: &[BudgetMonth],
 	goal_categories: &BTreeSet<String>,
-	decimal_places: u8,
 ) -> Result<BudgetHabits, CoreError> {
 	let months = sheets.iter().map(|sheet| sheet.month).collect();
 	let outcome = match sheets {
 		[] => HabitsOutcome::NoHistory,
 		[_] => HabitsOutcome::OneMonth,
-		[.., last] if decimal_places != 2 => HabitsOutcome::DifferentScales {
-			note: last.mixed_scale_note.clone(),
-		},
 		[.., last] => compare(sheets, last, goal_categories)?,
 	};
 	Ok(BudgetHabits { months, outcome })
@@ -358,21 +351,15 @@ impl Session {
 				sheets.push(sheet);
 			}
 		}
-		let (goal_categories, decimal_places) = self.core.call(|session| {
-			let data = session.data()?;
-			Ok((
-				data.goals
-					.values()
-					.map(|goal| goal.category.to_string())
-					.collect::<BTreeSet<_>>(),
-				data.format.decimal_places(),
-			))
+		let goal_categories = self.core.call(|session| {
+			Ok(session
+				.data()?
+				.goals
+				.values()
+				.map(|goal| goal.category.to_string())
+				.collect::<BTreeSet<_>>())
 		})?;
-		Ok(budget_habits_from(
-			&sheets,
-			&goal_categories,
-			decimal_places,
-		)?)
+		Ok(budget_habits_from(&sheets, &goal_categories)?)
 	}
 
 	/// v20, R-AI-1 (AI-12): the Expenses line of Net Profit for an inclusive
@@ -436,7 +423,6 @@ mod tests {
 		envelopes: &[Envelope],
 		months: &[Month],
 		hidden_groups: &[&str],
-		note: Option<&str>,
 	) -> Vec<BudgetMonth> {
 		let mut groups: Vec<&str> = Vec::new();
 		for e in envelopes {
@@ -489,7 +475,7 @@ mod tests {
 							.collect(),
 					})
 					.collect(),
-				mixed_scale_note: note.map(str::to_owned),
+				old_scale_notice: None,
 			})
 			.collect()
 	}
@@ -525,13 +511,9 @@ mod tests {
 
 	fn habits(envelopes: &[Envelope], goals: &[&str], hidden_groups: &[&str]) -> HabitsOutcome {
 		let goals = goals.iter().map(|g| (*g).to_owned()).collect();
-		budget_habits_from(
-			&sheets(envelopes, &window(), hidden_groups, None),
-			&goals,
-			2,
-		)
-		.unwrap()
-		.outcome
+		budget_habits_from(&sheets(envelopes, &window(), hidden_groups), &goals)
+			.unwrap()
+			.outcome
 	}
 
 	fn figures(category: &HabitsCategory) -> Figures<'_> {
@@ -596,7 +578,7 @@ mod tests {
 		assert_eq!(k, 4);
 		assert_eq!(shown.len(), 3);
 		assert_eq!(average(61_001, 3).unwrap(), 20_334);
-		let sheets = sheets(&envelopes, &window(), &[], None);
+		let sheets = sheets(&envelopes, &window(), &[]);
 		let compared =
 			compared_categories(&sheets, sheets.last().unwrap(), &BTreeSet::new()).unwrap();
 		let ranked = ranked_over(&compared);
@@ -680,12 +662,12 @@ mod tests {
 
 	#[test]
 	fn ex7_carryover_does_not_hide_it() {
-		let mut with_carry = sheets(&scenario_h(), &window(), &[], None);
+		let mut with_carry = sheets(&scenario_h(), &window(), &[]);
 		for sheet in &mut with_carry {
 			sheet.groups[0].envelopes[0].available = 50_000;
 		}
 		assert_eq!(
-			budget_habits_from(&with_carry, &BTreeSet::new(), 2)
+			budget_habits_from(&with_carry, &BTreeSet::new())
 				.unwrap()
 				.outcome,
 			habits(&scenario_h(), &[], &[])
@@ -714,9 +696,7 @@ mod tests {
 				.is_empty()
 		);
 		assert_eq!(
-			budget_habits_from(&[], &BTreeSet::new(), 2)
-				.unwrap()
-				.outcome,
+			budget_habits_from(&[], &BTreeSet::new()).unwrap().outcome,
 			HabitsOutcome::NoHistory
 		);
 		let dining_one = Envelope {
@@ -726,9 +706,8 @@ mod tests {
 		};
 		assert_eq!(
 			budget_habits_from(
-				&sheets(&[dining_one], &[month(2026, 10)], &[], None),
-				&BTreeSet::new(),
-				2
+				&sheets(&[dining_one], &[month(2026, 10)], &[]),
+				&BTreeSet::new()
 			)
 			.unwrap()
 			.outcome,
@@ -741,9 +720,8 @@ mod tests {
 		};
 		assert!(matches!(
 			budget_habits_from(
-				&sheets(&[dining_two], &[month(2026, 9), month(2026, 10)], &[], None),
-				&BTreeSet::new(),
-				2
+				&sheets(&[dining_two], &[month(2026, 9), month(2026, 10)], &[]),
+				&BTreeSet::new()
 			)
 			.unwrap()
 			.outcome,
@@ -755,9 +733,8 @@ mod tests {
 			..envelope("dining", "Dining", [0; 3], [0; 3])
 		};
 		let outcome = budget_habits_from(
-			&sheets(&[dining_15], &[month(2026, 9), month(2026, 10)], &[], None),
+			&sheets(&[dining_15], &[month(2026, 9), month(2026, 10)], &[]),
 			&BTreeSet::new(),
-			2,
 		)
 		.unwrap()
 		.outcome;
@@ -787,29 +764,20 @@ mod tests {
 	}
 
 	#[test]
-	fn ex10_a_currency_without_2_places() {
-		let note = "Spending is recorded at 2 places and budgets at 0, so these numbers mix both, as in Actual.";
-		let yen = budget_habits_from(
-			&sheets(&scenario_h(), &window(), &[], Some(note)),
-			&BTreeSet::new(),
-			0,
-		)
-		.unwrap()
-		.outcome;
-		assert_eq!(
-			yen,
-			HabitsOutcome::DifferentScales {
-				note: Some(note.to_owned())
-			}
+	fn ex10_a_currency_without_2_places_is_compared_like_any_other() {
+		// AI-10.8 example 10 (D83): yen amounts share one scale.
+		let outcome = habits(
+			&[envelope(
+				"dining",
+				"Dining",
+				[3_000_000; 3],
+				[3_100_000, 3_200_000, 2_900_000],
+			)],
+			&[],
+			&[],
 		);
-		let dinar = budget_habits_from(
-			&sheets(&scenario_h(), &window(), &[], None),
-			&BTreeSet::new(),
-			3,
-		)
-		.unwrap()
-		.outcome;
-		assert_eq!(dinar, HabitsOutcome::DifferentScales { note: None });
+		let (_, shown, _, _) = over(&outcome);
+		assert_eq!(shown, [("Dining", 2, 3, 3_066_667, 3_000_000, 66_667)]);
 	}
 
 	#[test]
@@ -867,10 +835,8 @@ mod tests {
 				)],
 				&months,
 				&[],
-				None,
 			),
 			&BTreeSet::new(),
-			2,
 		)
 		.unwrap()
 		.outcome;
@@ -882,9 +848,8 @@ mod tests {
 			..envelope("dining", "Dining", [0; 3], [0; 3])
 		};
 		let outcome = budget_habits_from(
-			&sheets(&[two], &[month(2025, 12), month(2026, 1)], &[], None),
+			&sheets(&[two], &[month(2025, 12), month(2026, 1)], &[]),
 			&BTreeSet::new(),
-			2,
 		)
 		.unwrap()
 		.outcome;
@@ -944,10 +909,7 @@ mod tests {
 	#[test]
 	fn an_overflowing_sum_is_an_error_not_a_figure() {
 		let huge = envelope("huge", "Huge", [i64::MAX; 3], [1; 3]);
-		assert!(
-			budget_habits_from(&sheets(&[huge], &window(), &[], None), &BTreeSet::new(), 2)
-				.is_err()
-		);
+		assert!(budget_habits_from(&sheets(&[huge], &window(), &[]), &BTreeSet::new()).is_err());
 	}
 
 	// AI-12.8

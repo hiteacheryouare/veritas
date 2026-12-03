@@ -110,7 +110,7 @@ pub use session::{ChangeListener, Session};
 pub use statements::{IncomeStatement, StatementEntity, StatementGroup};
 pub use tax_setup::{TaxCategoryBucket, TaxSetup, TaxTagMapping, TaxTagMeaning};
 pub use to_budget::{
-	ToBudgetActions, ToBudgetBlock, ToBudgetFill, ToBudgetFillReason, ToBudgetHold,
+	HoldPreview, ToBudgetActions, ToBudgetBlock, ToBudgetFill, ToBudgetFillReason, ToBudgetHold,
 	ToBudgetPlanView, ToBudgetSkip, ToBudgetSkipReason, ToBudgetState,
 };
 pub use wrapped::{
@@ -253,24 +253,29 @@ pub fn amount_edit_text(
 	})
 }
 
-/// What a budget cell or goal amount field shows when it opens, at the
-/// currency's `decimal_places` (D63, CLS-12): Actual's `forEdit`. In a
-/// 0-place budget 5000 shows `5,000`, and `evaluateBudgetAmount` reads that
-/// back as 5000. With `hide_decimals` the fraction is dropped and the amount
-/// rounded half away from zero, as `forEdit` does (`useFormat.ts`).
+/// What a budget cell, hold or goal amount field shows when it opens:
+/// Actual's budget `forEdit` (CLS-12.17). The stored amount over 100 with
+/// the places of `currency` (an ISO code, 2 when unset or unlisted), a
+/// stored fraction always with both decimals, and with `hide_decimals` no
+/// decimals at all. Commit an untouched field as the stored integer, never
+/// by reading this text back (CLS-12.17).
 #[uniffi::export(default(hide_decimals = false))]
 pub fn budget_amount_edit_text(
 	amount: i64,
 	style: NumberStyle,
-	decimal_places: u8,
+	currency: Option<String>,
 	hide_decimals: bool,
 ) -> Result<String, FfiError> {
 	guard(|| {
-		Ok(veritas_engine::edit_text_at(
+		let places = currency
+			.as_deref()
+			.and_then(veritas_domain::currency)
+			.map_or(2, |currency| currency.decimal_places);
+		Ok(veritas_engine::budget_edit_text(
 			veritas_domain::Money::from_minor(amount),
 			engine_format(style),
 			hide_decimals,
-			decimal_places,
+			places,
 		))
 	})
 }
@@ -283,13 +288,14 @@ pub fn amount_field_text(original: String, typed: String) -> Result<String, FfiE
 	guard(|| Ok(veritas_engine::single_operator_rule(&original, &typed)))
 }
 
-/// Evaluates what was typed in an amount field, arithmetic included, the
-/// way Actual does (R-BUD-3): `12.50+3` is 1550 cents. `style` decides which
-/// separator is the decimal point. Text that isn't a storable amount comes
-/// back as `Invalid` with a message to show beside the field, and the field
-/// keeps its old value (D37).
-/// Always two places, as Actual's register is (CLS-12, D63); budget cells use
-/// `evaluate_budget_amount`.
+/// Evaluates what was typed in any amount field, arithmetic included
+/// (R-BUD-3): `12.50+3` is 1550 cents, stored at 2 implied decimals in every
+/// currency, so yen `1500` is 150000 (CLS-12.17). `style` decides which
+/// separator is the decimal point. Only a clean number or a formula that
+/// evaluates is read: `1,500.50` and `¥ 3000` are, while `1/0`, `(5`, `5+`,
+/// `1.5.5` and `12abc` come back as `Invalid` with a message to show beside
+/// the field, and the field keeps its old value (FIN-7, D37). Unlike Actual
+/// 26.12 the digits are never read on their own.
 #[uniffi::export]
 pub fn evaluate_amount(text: String, style: NumberStyle) -> Result<i64, FfiError> {
 	use veritas_engine::commit_amount;
@@ -302,41 +308,17 @@ pub fn evaluate_amount(text: String, style: NumberStyle) -> Result<i64, FfiError
 	})
 }
 
-/// What was typed in a budget cell or goal amount, read at the currency's
-/// `decimal_places` as Actual's budget does (`useFormat` `fromEdit`, CLS-12,
-/// D63): letters are ignored, then arithmetic, then a plain currency amount.
-/// Take the places from `currencies()` for the budget's currency, or 2 for a
-/// code that isn't listed (CLS-12.7).
+/// v31, FIN-7: why `evaluateAmount` refused `text`, when the core can say
+/// more than "not an amount": text that reads in another number format,
+/// such as `1,500.50` in a dot-comma budget, gives "This budget writes
+/// amounts like 1.234,56." `nil` otherwise.
 #[uniffi::export]
-pub fn evaluate_budget_amount(
-	text: String,
-	style: NumberStyle,
-	decimal_places: u8,
-) -> Result<i64, FfiError> {
-	use veritas_engine::{
-		MAX_SAFE_MINOR, Rejection, currency_to_amount, eval_expression, js_round,
-	};
+pub fn amount_format_hint(text: String, style: NumberStyle) -> Result<Option<String>, FfiError> {
 	guard(|| {
-		let format = engine_format(style);
-		let normalized: String = text
-			.trim()
-			.chars()
-			.filter(|c| !is_bidi_control(*c) && !c.is_alphabetic())
-			.collect();
-		if text.trim().is_empty() {
-			return Err(rejected(Rejection::Empty));
-		}
-		let value = eval_expression(&normalized, format)
-			.or_else(|| currency_to_amount(&normalized, format))
-			.ok_or_else(|| rejected(Rejection::NotAnAmount))?;
-		let minor = js_round(value * 10f64.powi(i32::from(decimal_places)));
-		if !minor.is_finite() {
-			return Err(rejected(Rejection::NotFinite));
-		}
-		if minor.abs() > MAX_SAFE_MINOR as f64 {
-			return Err(CoreError::Overflow);
-		}
-		Ok(minor as i64)
+		Ok(veritas_engine::other_format_hint(
+			&text,
+			engine_format(style),
+		))
 	})
 }
 
@@ -358,12 +340,6 @@ fn rejected(rejection: veritas_engine::Rejection) -> CoreError {
 		),
 		Rejection::TooLarge => CoreError::Overflow,
 	}
-}
-
-/// The marks Actual strips before reading a budget amount
-/// (`[\u200E\u200F\u202A-\u202E\u2066-\u2069]`).
-fn is_bidi_control(c: char) -> bool {
-	matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 #[uniffi::export]
@@ -424,52 +400,58 @@ mod tests {
 	}
 
 	#[test]
-	fn budget_amounts_are_read_at_the_currencys_places() {
-		// D63, CLS-12: 5000 yen in a budget cell is stored as 5000.
-		let evaluate = |text: &str, places| {
-			evaluate_budget_amount(text.to_owned(), NumberStyle::CommaDot, places)
-		};
-		assert_eq!(evaluate("5000", 0).unwrap(), 5_000);
-		assert_eq!(evaluate("5000", 2).unwrap(), 500_000);
-		assert_eq!(evaluate("2.5", 0).unwrap(), 3, "Math.round(2.5)");
-		assert_eq!(evaluate("-2.5", 0).unwrap(), -2, "Math.round(-2.5)");
-		assert_eq!(evaluate("12.50+3", 2).unwrap(), 1_550);
-		assert_eq!(evaluate("1,234.567", 3).unwrap(), 1_234_567);
-		assert_eq!(evaluate("¥5,000", 0).unwrap(), 5_000);
+	fn budget_amounts_are_read_at_two_places_in_every_currency() {
+		// CLS-12.17, CLS-12.21 item 3: yen 1500 is 150000.
+		let evaluate = |text: &str| evaluate_amount(text.to_owned(), NumberStyle::CommaDot);
+		assert_eq!(evaluate("1500").unwrap(), 150_000);
+		assert_eq!(evaluate("1500.5").unwrap(), 150_050);
+		assert_eq!(evaluate("0.004").unwrap(), 0);
+		assert_eq!(evaluate("1.005").unwrap(), 100, "1.005 * 100 is 100.4999…");
+		assert_eq!(evaluate("-0.005").unwrap(), 0, "Math.round(-0.5) is -0");
+		assert_eq!(evaluate("12.50+3").unwrap(), 1_550);
+		assert_eq!(evaluate("¥5,000").unwrap(), 500_000);
+		assert_eq!(evaluate("1,500.50").unwrap(), 150_050);
+		assert_eq!(evaluate("¥ 3000").unwrap(), 300_000);
+		assert_eq!(evaluate("\u{200E}40").unwrap(), 4_000);
 		assert_eq!(
-			evaluate("5000 JPY", 0).unwrap(),
-			5_000,
-			"letters are ignored"
-		);
-		assert_eq!(evaluate("\u{200E}40", 2).unwrap(), 4_000);
-		assert_eq!(
-			evaluate_budget_amount("1.234,5".to_owned(), NumberStyle::DotComma, 2).unwrap(),
+			evaluate_amount("1.234,5".to_owned(), NumberStyle::DotComma).unwrap(),
 			123_450
 		);
-		for bad in ["", "  ", "abc", "1/0"] {
+		// FIN-7 (Ryan): never the digits Actual 26.12 falls back to.
+		for bad in [
+			"", "  ", "abc", "¥", "1/0", "-1/0", "0/0", "10^400", "(5", "5+", "5)", "5++5",
+			"1.5.5", "12abc", "5000 JPY",
+		] {
 			assert!(
-				matches!(evaluate(bad, 2), Err(FfiError::Invalid { .. })),
+				matches!(evaluate(bad), Err(FfiError::Invalid { .. })),
 				"{bad:?}"
 			);
 		}
 		assert!(matches!(
-			evaluate("99999999999999999", 0),
+			evaluate("99999999999999999"),
 			Err(FfiError::Overflow)
 		));
 	}
 
 	#[test]
 	fn a_budget_amount_round_trips_through_its_edit_text() {
-		// D63: open the field, commit it unchanged, get the same integer back.
-		for (amount, places, style, shown) in [
-			(5_000, 0, NumberStyle::CommaDot, "5,000"),
-			(-1_234_567, 0, NumberStyle::DotComma, "-1.234.567"),
-			(1_234_567, 3, NumberStyle::CommaDot, "1,234.567"),
-			(123_450, 2, NumberStyle::SpaceComma, "1\u{202f}234,50"),
+		// CLS-12.17: open the field, commit it unchanged, get the same integer back.
+		for (amount, currency, style, shown) in [
+			(500_000, Some("JPY"), NumberStyle::CommaDot, "5,000"),
+			(150_050, Some("JPY"), NumberStyle::CommaDot, "1,500.50"),
+			(
+				-123_456_700,
+				Some("JPY"),
+				NumberStyle::DotComma,
+				"-1.234.567",
+			),
+			(123_450, None, NumberStyle::SpaceComma, "1\u{202f}234,50"),
+			(123_400, Some("XYZ"), NumberStyle::CommaDot, "1,234.00"),
 		] {
-			let text = budget_amount_edit_text(amount, style, places, false).unwrap();
+			let text =
+				budget_amount_edit_text(amount, style, currency.map(str::to_owned), false).unwrap();
 			assert_eq!(text, shown);
-			assert_eq!(evaluate_budget_amount(text, style, places).unwrap(), amount);
+			assert_eq!(evaluate_amount(text, style).unwrap(), amount);
 		}
 	}
 
@@ -478,12 +460,19 @@ mod tests {
 		// Budget cells follow Actual's forEdit: no fraction, rounded half away
 		// from zero. The register drops only a fraction of .00, as Actual's
 		// integerToCurrencyWithDecimal does, so cents are never rounded away.
-		let budget = |amount, places| {
-			budget_amount_edit_text(amount, NumberStyle::CommaDot, places, true).unwrap()
+		let budget = |amount, currency: &str| {
+			budget_amount_edit_text(
+				amount,
+				NumberStyle::CommaDot,
+				Some(currency.to_owned()),
+				true,
+			)
+			.unwrap()
 		};
-		assert_eq!(budget(123_450, 2), "1,235");
-		assert_eq!(budget(-123_449, 2), "-1,234");
-		assert_eq!(budget(5_000, 0), "5,000");
+		assert_eq!(budget(123_450, "USD"), "1,235");
+		assert_eq!(budget(-123_449, "USD"), "-1,234");
+		assert_eq!(budget(500_000, "JPY"), "5,000");
+		assert_eq!(budget(150_050, "JPY"), "1,501", "CLS-12.21 item 5");
 		let register = |amount| amount_edit_text(amount, NumberStyle::DotComma, true).unwrap();
 		assert_eq!(register(123_400), "1.234");
 		assert_eq!(register(123_456), "1.234,56");

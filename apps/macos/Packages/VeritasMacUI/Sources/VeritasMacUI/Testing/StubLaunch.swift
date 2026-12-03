@@ -230,7 +230,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func goals(today: String) async throws -> GoalList {
-		GoalList(goals: budget.goals, mixedScaleNote: nil, zeroPlaces: false)
+		GoalList(goals: budget.goals, oldScaleNotice: nil)
 	}
 
 	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview {
@@ -279,6 +279,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func markMigrationOffered() async throws {
 		upgradeStore.markOffered()
 	}
+
+	func dismissOldScaleNotice() async throws {}
 
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws {
 		upgradeStore.setDismissed(key, dismissed)
@@ -436,6 +438,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func renameDashboard(_ id: String, to name: String) async throws {
 		try writable()
 		dashboardStore.renameDashboard(id, name)
+	}
+	func moveDashboard(_ id: String, before: String?) async throws {
+		try writable()
+		try dashboardStore.moveDashboard(id, before: before)
 	}
 	func deleteDashboard(_ id: String) async throws {
 		try writable()

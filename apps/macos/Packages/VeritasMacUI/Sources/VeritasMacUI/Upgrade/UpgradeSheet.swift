@@ -119,6 +119,13 @@ struct UpgradeSheet: View {
 
 	private var review: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
+			if let notice = model.oldScaleNotice {
+				Text(notice)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+					.accessibilityIdentifier("oldScaleNotice")
+			}
 			ScrollView {
 				VStack(alignment: .leading, spacing: Spacing.s3) {
 					ForEach(model.visible, id: \.key) { suggestion in

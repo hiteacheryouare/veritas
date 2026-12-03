@@ -46,6 +46,8 @@ public final class UpgradeModel: Identifiable {
 	/// The Confirm step's items, with figures for the user's edits (MIG-2.4).
 	public private(set) var confirming: [MigrationSuggestion] = []
 	public private(set) var problem: String?
+	/// The core's old-scale notice, shown before any goal is ticked (MIG-4.6).
+	public private(set) var oldScaleNotice: String?
 	public var question: Question?
 	/// What the last Revert left alone and why.
 	public private(set) var revertNotes: [String] = []
@@ -96,6 +98,9 @@ public final class UpgradeModel: Identifiable {
 				style: workspace.numberStyle,
 				reader: workspace.budgetAmountReader
 			)
+		}
+		if found.contains(where: { $0.conversion == .goal }) {
+			oldScaleNotice = await workspace.goalList().oldScaleNotice
 		}
 		ticked = ticked.intersection(found.map(\.key))
 		if first {

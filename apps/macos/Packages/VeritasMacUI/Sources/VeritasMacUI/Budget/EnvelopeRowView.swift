@@ -59,7 +59,7 @@ struct EnvelopeRowView: View {
 				.tourAnchor(.budgetCell, isOn: screen.tourCellID == envelope.id)
 		} spent: {
 			if !isIncome {
-				Text(screen.format.amount(-envelope.spent, on: .budget))
+				Text(screen.format.amount(-envelope.spent))
 					.font(.figures(.body))
 					.rowFigureChange(envelope.spent)
 					.foregroundStyle(envelope.spent == 0 ? Color(ColorToken.moneyNeutral) : Color.textPrimary)
@@ -136,7 +136,7 @@ struct EnvelopeRowView: View {
 			Button {
 				screen.beginEditing(envelope.id)
 			} label: {
-				Text(screen.format.amount(envelope.budgeted, on: .budget))
+				Text(screen.format.amount(envelope.budgeted))
 					.font(.figures(.body))
 					.rowFigureChange(envelope.budgeted)
 					.foregroundStyle(envelope.budgeted == 0 ? Color(ColorToken.moneyNeutral) : Color.textPrimary)
@@ -145,7 +145,7 @@ struct EnvelopeRowView: View {
 			}
 			.buttonStyle(.plain)
 			.disabled(screen.isReadOnly)
-			.accessibilityLabel("Budgeted \(screen.format.amount(envelope.budgeted, on: .budget))")
+			.accessibilityLabel("Budgeted \(screen.format.amount(envelope.budgeted))")
 			.accessibilityIdentifier("envelope.\(envelope.id).budgeted")
 		}
 	}
@@ -233,15 +233,15 @@ struct EnvelopeRowView: View {
 	/// design/interaction.md: rows read as a sentence.
 	static func spoken(_ envelope: EnvelopeRow, isIncome: Bool, format: MoneyFormat) -> String {
 		if isIncome {
-			return "\(envelope.name), received \(format.amount(envelope.spent, on: .budget))"
+			return "\(envelope.name), received \(format.amount(envelope.spent))"
 		}
 		let state = switch envelope.tone {
-		case .overspent: "overspent by \(format.amount(-envelope.available, on: .budget))"
-		case .low: "low, \(format.amount(envelope.available, on: .budget)) left"
+		case .overspent: "overspent by \(format.amount(-envelope.available))"
+		case .low: "low, \(format.amount(envelope.available)) left"
 		case .neutral: "nothing left"
-		default: "\(format.amount(envelope.available, on: .budget)) left"
+		default: "\(format.amount(envelope.available)) left"
 		}
-		return "\(envelope.name), budgeted \(format.amount(envelope.budgeted, on: .budget)), spent \(format.amount(-envelope.spent, on: .budget)), \(state)"
+		return "\(envelope.name), budgeted \(format.amount(envelope.budgeted)), spent \(format.amount(-envelope.spent)), \(state)"
 	}
 }
 
@@ -260,7 +260,7 @@ private struct EditPreview: View {
 					Text("Return sets")
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
-					Text(format.amount(preview, on: .budget))
+					Text(format.amount(preview))
 						.font(.figures(.body, weight: .semibold))
 				}
 				.accessibilityElement(children: .combine)

@@ -3,7 +3,7 @@ import Testing
 import VeritasCore
 @testable import VeritasKit
 
-/// CLS-12 and D63 on real budgets through the core: preferences as Actual
+/// CLS-12 and D83 on real budgets through the core: preferences as Actual
 /// stores them, currencies from Actual's own table, and undo across a switch.
 @MainActor
 struct CurrencyEdgeTests {
@@ -29,13 +29,13 @@ struct CurrencyEdgeTests {
 			try await reopen(budget, with: ["hideFraction": "true"])
 			let format = budget.workspace.format
 			#expect(format.hidesDecimals)
-			#expect(budget.workspace.budgetDecimalPlaces == 2, "fields still read cents")
+			#expect(format.decimalPlaces == 2, "the hidden fraction is display only")
 			let screen = BudgetScreenModel(workspace: budget.workspace, month: F.october)
 			await screen.load()
 			let sheet = try #require(screen.sheet)
-			#expect(format.currency(sheet.toBudget, on: .budget) == "45,052", "all-features names no currency, so no symbol")
-			#expect(format.amount(try sheet.row(F.groceries).budgeted, on: .budget) == "140")
-			#expect(format.amount(try sheet.row(F.household).available, on: .budget) == "\u{2212}1")
+			#expect(format.currency(sheet.toBudget) == "45,052", "all-features names no currency, so no symbol")
+			#expect(format.amount(try sheet.row(F.groceries).budgeted) == "140")
+			#expect(format.amount(try sheet.row(F.household).available) == "\u{2212}1")
 
 			screen.beginEditing(F.groceries)
 			#expect(screen.editing?.text == "140", "the core drops the hidden fraction from the field's opening text")
@@ -44,7 +44,7 @@ struct CurrencyEdgeTests {
 			await screen.commitEditing()
 			let groceries = try #require(screen.sheet).row(F.groceries)
 			#expect(groceries.budgeted == 14_050, "the hidden cents are still typed and stored")
-			#expect(format.amount(groceries.budgeted, on: .budget) == "141", "and shown rounded half away from zero")
+			#expect(format.amount(groceries.budgeted) == "141", "and shown rounded half away from zero")
 			#expect(try await budget.monthFromDisk(F.october).row(F.groceries).budgeted == 14_050)
 		}
 	}
@@ -55,13 +55,13 @@ struct CurrencyEdgeTests {
 			try await reopen(budget, with: ["defaultCurrencyCode": "XTS"])
 			let format = budget.workspace.format
 			#expect(format.currencySymbol == "")
-			#expect(budget.workspace.budgetDecimalPlaces == 2)
+			#expect(format.decimalPlaces == 2)
 			let goals = GoalsScreenModel(workspace: budget.workspace)
 			await goals.load()
-			#expect(goals.mixedScaleNote == nil)
+			#expect(goals.oldScaleNotice == nil)
 			let screen = BudgetScreenModel(workspace: budget.workspace, month: F.october)
 			await screen.load()
-			#expect(format.currency(try #require(screen.sheet).toBudget, on: .budget) == "45,052.29")
+			#expect(format.currency(try #require(screen.sheet).toBudget) == "45,052.29")
 			screen.beginEditing(F.groceries)
 			screen.editing?.type("50")
 			await screen.commitEditing()
@@ -69,8 +69,8 @@ struct CurrencyEdgeTests {
 		}
 	}
 
-	@Test func aZeroPlaceCurrencyWithTheSymbolAfterReadsAndTypesWholeRials() async throws {
-		// IRR in Actual's table: 0 places, symbol after the amount, spaced as Actual's picker sets it.
+	@Test func aZeroPlaceCurrencyWithTheSymbolAfterShowsAndTypesWholeRialsAtTwoImpliedDecimals() async throws {
+		// IRR in Actual's table: 0 shown places, symbol after the amount, spaced as Actual's picker sets it. Stored amounts still carry 2 implied decimals (CLS-12.15).
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
 			let rial = NewBudget(name: "Rial", currencyCode: "IRR", numberStyle: .commaDot, accounts: [], hasRetirementPlan: false, hasHealthSavingsAccount: false)
@@ -82,28 +82,28 @@ struct CurrencyEdgeTests {
 			#expect(format.decimalPlaces == 0)
 			let goals = GoalsScreenModel(workspace: workspace)
 			await goals.load()
-			#expect(goals.mixedScaleNote != nil, "the core's CLS-12.10 line comes with the goals")
+			#expect(goals.oldScaleNotice == nil, "a budget Veritas creates is stamped one-scale")
 
 			let screen = BudgetScreenModel(workspace: workspace)
 			await screen.load()
-			#expect(screen.sheet?.mixedScaleNote != nil, "the core sends CLS-12.10's line with a 0-place month")
+			#expect(screen.sheet?.oldScaleNotice == nil)
 			let envelope = try #require(screen.spendingEnvelopes.first)
 			screen.beginEditing(envelope.id)
 			screen.editing?.type("250000")
 			await screen.commitEditing()
 			let budgeted = try #require(screen.sheet).row(envelope.id).budgeted
-			#expect(budgeted == 250_000)
-			#expect(format.currency(budgeted, on: .budget) == "250,000\u{202F}\u{FDFC}")
-			#expect(format.currency(-budgeted, on: .budget) == "\u{2212}250,000\u{202F}\u{FDFC}")
-			#expect(format.currency(148_050, on: .register) == "1,481\u{202F}\u{FDFC}", "a register amount is a hundredth, rounded")
+			#expect(budgeted == 25_000_000, "250000 rials typed is stored in hundredths")
+			#expect(format.currency(budgeted) == "250,000\u{202F}\u{FDFC}")
+			#expect(format.currency(-budgeted) == "\u{2212}250,000\u{202F}\u{FDFC}")
+			#expect(format.currency(148_050) == "1,481\u{202F}\u{FDFC}", "every amount is a hundredth, rounded for display")
 
 			let target = AmountFieldModel(amount: 0, style: goals.numberStyle, reader: goals.reader)
 			target.type("1500000")
 			let amount = try #require(await target.commit())
 			#expect(await goals.create(name: "Carpet", target: amount, date: nil, icon: nil, color: nil))
 			let carpet = try #require(goals.open.first { $0.name == "Carpet" })
-			#expect(carpet.target == 1_500_000)
-			#expect(format.wholeCurrency(carpet.target, on: .budget) == "1,500,000\u{202F}\u{FDFC}")
+			#expect(carpet.target == 150_000_000)
+			#expect(format.wholeCurrency(carpet.target) == "1,500,000\u{202F}\u{FDFC}")
 		}
 	}
 
@@ -139,8 +139,8 @@ struct CurrencyEdgeTests {
 			await workspace.reopen(directory: yen)
 			let again = BudgetScreenModel(workspace: workspace)
 			await again.load()
-			#expect(try #require(again.sheet).row(envelope.id).budgeted == 5_000)
-			#expect(workspace.format.currency(5_000, on: .budget) == "¥5,000")
+			#expect(try #require(again.sheet).row(envelope.id).budgeted == 500_000)
+			#expect(workspace.format.currency(500_000) == "¥5,000")
 		}
 	}
 }

@@ -8,7 +8,7 @@ use veritas_domain::{
 	CivilDate, CoreError, LoanPart, LoanPaymentPart, LoanPaymentPartId, LoanTerms, Money, Row,
 	SplitRole, Transaction, TransactionId,
 };
-use veritas_engine::{BudgetEditor, EnvelopeSheet, register_currency_text};
+use veritas_engine::{BudgetEditor, EnvelopeSheet, currency_text};
 use veritas_rules::RuleBook;
 
 use crate::accounts::live_account;
@@ -247,7 +247,7 @@ pub fn payment_preview(
 		rate_bps,
 		problem,
 		principal_funding: principal_funding(data, date, principal)?,
-		principal_funding_asked: principal_funding_asked(data, principal)?,
+		principal_funding_asked: principal_funding_asked(principal),
 	})
 }
 
@@ -478,7 +478,7 @@ pub fn record_payment(
 	if principal.is_negative() {
 		return Err(CoreError::Invalid(format!(
 			"This payment is {} less than its interest, escrow and fees. Record unpaid interest as an adjustment on the loan instead.",
-			register_currency_text(
+			currency_text(
 				shortfall_shown(principal.checked_neg()?, data)?,
 				&data.format
 			)
@@ -667,15 +667,14 @@ fn part_rows(
 
 /// DEBT-6 A.6: what funding `principal` budgets from To Budget in the
 /// month of `date`, as Actual's `transferAvailable` moves it
-/// (`budget/actions.ts:578-593`): the principal on the budget scale, whole
-/// units rounded half up in a 0-place budget (CLS-12.11), then clamped to
+/// (`budget/actions.ts:578-593`): the principal exactly (D83), clamped to
 /// `max(0, min(amount, to_budget))`.
 pub fn principal_funding(
 	data: &BudgetData,
 	date: CivilDate,
 	principal: Money,
 ) -> Result<Money, CoreError> {
-	let amount = principal_funding_asked(data, principal)?;
+	let amount = principal_funding_asked(principal);
 	if amount == Money::ZERO {
 		return Ok(Money::ZERO);
 	}
@@ -686,14 +685,10 @@ pub fn principal_funding(
 	Ok(amount.min(to_budget).max(Money::ZERO))
 }
 
-/// The principal on the budget scale before the clamp: whole units rounded
-/// half up in a 0-place budget, else the principal itself. 0 when there is
-/// no principal.
-pub fn principal_funding_asked(data: &BudgetData, principal: Money) -> Result<Money, CoreError> {
-	if principal <= Money::ZERO {
-		return Ok(Money::ZERO);
-	}
-	principal.register_to_budget_scale(data.format.decimal_places())
+/// The principal before the clamp, exactly, in every currency (CLS-12.18
+/// rule 5). 0 when there is no principal.
+pub fn principal_funding_asked(principal: Money) -> Money {
+	principal.max(Money::ZERO)
 }
 
 /// Budgets the envelope of the principal line actually written, through

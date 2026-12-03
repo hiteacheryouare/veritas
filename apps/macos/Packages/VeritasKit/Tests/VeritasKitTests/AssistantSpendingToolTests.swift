@@ -169,7 +169,7 @@ struct AssistantSpendingTextTests {
 		EnvelopeRow(id: id, name: name, hidden: hidden, budgeted: budgeted, spent: spent, available: available, carryover: false, tone: .neutral, fill: 0, note: nil)
 	}
 
-	static func sheet(note: String? = nil) -> BudgetMonth {
+	static func sheet() -> BudgetMonth {
 		BudgetMonth(
 			month: Month(year: 2026, month: 11), firstMonth: Month(year: 2025, month: 8), lastMonth: Month(year: 2026, month: 12),
 			toBudget: 12_000, toBudgetTone: .income, income: 500_000, fromLastMonth: 0, overspentLastMonth: 0, budgeted: 120_000,
@@ -194,7 +194,7 @@ struct AssistantSpendingTextTests {
 					envelope("side", "Side work")
 				])
 			],
-			mixedScaleNote: note
+			oldScaleNotice: nil
 		)
 	}
 
@@ -314,19 +314,21 @@ struct AssistantSpendingTextTests {
 		}
 	}
 
-	@Test func ex14AZeroPlaceBudgetShowsYenAndTheMixedScaleLine() {
+	@Test func ex14AZeroPlaceBudgetShowsYenWithNoExtraLine() {
 		let yen = MoneyFormat(currencySymbol: "¥", decimalPlaces: 0)
 		let report = NetProfitPeriod(
 			column: Self.column(income: [], expenses: [Self.line("rice", "Rice cooker", group: "everyday", "Everyday", total: 50_000, count: 1)], debt: [], savings: []),
 			incomeGroups: [], expenseGroups: [Self.group("everyday", "Everyday", total: 50_000, count: 1)], debtPaydownGroups: [], savingsGroups: []
 		)
 		#expect(Self.lines(SpendingTool.text(report, period: Self.november, format: yen)).first == "Spending, November 2026: ¥500")
-		let note = "Spending is recorded at 2 places and budgets at 0, so these numbers mix both, as in Actual."
-		var sheet = Self.sheet(note: note)
-		sheet.groups[0].envelopes[0] = Self.envelope("rice", "Rice cooker", budgeted: 600, spent: -50_000, available: 100)
+		var sheet = Self.sheet()
+		sheet.groups[0].envelopes[0] = Self.envelope("rice", "Rice cooker", budgeted: 60_000, spent: -50_000, available: 10_000)
 		let text = BudgetTool.text("rice cooker", sheet: sheet, format: yen)
 		#expect(Self.lines(text).first == "Budgeted for Rice cooker, November 2026: ¥600")
-		#expect(Self.lines(text).last == note)
+		#expect(Self.lines(text) == [
+			"Budgeted for Rice cooker, November 2026: ¥600",
+			"Budget screen figures for November 2026: activity ¥500, available ¥100."
+		])
 		#expect(!text.lowercased().contains("over"))
 	}
 }
@@ -355,7 +357,7 @@ struct AssistantSpendingToolsOnRealBudgetTests {
 			let expenses = try #require(model.rows.first { $0.line == .expenses }?.cells.last?.amount)
 			#expect(expenses != 0)
 			let text = try await SpendingTool(context: context(budget)).call(arguments: .init(period: "last month"))
-			#expect(text.hasPrefix("Spending, October 2026: \(format.currency(expenses, on: .register))\nThis is the Expenses line"), "\(text)")
+			#expect(text.hasPrefix("Spending, October 2026: \(format.currency(expenses))\nThis is the Expenses line"), "\(text)")
 			for line in [NetProfitLine.debtPaydown, .savings] {
 				#expect(!text.components(separatedBy: "\n").contains { $0.hasPrefix(ReportWords.line(line)) }, "\(line) is never quoted")
 			}
@@ -378,7 +380,7 @@ struct AssistantSpendingToolsOnRealBudgetTests {
 			let category = try #require(model.report?.total.expenses.categories.filter { $0.categoryId != nil && !$0.labels.hidden }.max { $0.count < $1.count })
 			let text = try await CategorySpendingTool(context: context(budget)).call(arguments: .init(name: category.name.uppercased(), period: "last month"))
 			let title = ReportWords.category(category.name, labels: category.labels)
-			#expect(text.hasPrefix("Spending on \(title), October 2026: \(format.currency(category.total, on: .register))\n"), "\(text)")
+			#expect(text.hasPrefix("Spending on \(title), October 2026: \(format.currency(category.total))\n"), "\(text)")
 		}
 	}
 
@@ -392,7 +394,7 @@ struct AssistantSpendingToolsOnRealBudgetTests {
 			let total = everyday.reduce(Int64(0)) { $0 + $1.total }
 			let count = everyday.reduce(UInt64(0)) { $0 + $1.count }
 			let text = try await CategorySpendingTool(context: context(budget)).call(arguments: .init(name: name.lowercased(), period: "October 2026"))
-			#expect(text.hasPrefix("Spending on \(name), October 2026: \(format.currency(total, on: .register))\nFrom \(count) transactions, on the Expenses line"), "\(text)")
+			#expect(text.hasPrefix("Spending on \(name), October 2026: \(format.currency(total))\nFrom \(count) transactions, on the Expenses line"), "\(text)")
 		}
 	}
 
@@ -401,7 +403,7 @@ struct AssistantSpendingToolsOnRealBudgetTests {
 			let model = await netProfit(budget, Month(year: 2026, month: 1), Month(year: 2026, month: 12))
 			let income = try #require(model.rows.first { $0.line == .income }?.cells.last?.amount)
 			let text = try await IncomeTool(context: context(budget)).call(arguments: .init(period: "this year"))
-			#expect(text.hasPrefix("Income, 2026: \(model.format.currency(income, on: .register))\n"), "\(text)")
+			#expect(text.hasPrefix("Income, 2026: \(model.format.currency(income))\n"), "\(text)")
 		}
 	}
 
@@ -411,7 +413,7 @@ struct AssistantSpendingToolsOnRealBudgetTests {
 			let report = try await context.queries.netProfitPeriod(first: "2025-11-01", last: "2026-01-31")
 			#expect(report.column.expenses.total != 0, "the fixture has spending in that winter")
 			let text = try await SpendingTool(context: context).call(arguments: .init(period: "November 2025 to January 2026"))
-			#expect(text.hasPrefix("Spending, November 2025 to January 2026: \(context.format.currency(report.column.expenses.total, on: .register))\n"), "\(text)")
+			#expect(text.hasPrefix("Spending, November 2025 to January 2026: \(context.format.currency(report.column.expenses.total))\n"), "\(text)")
 		}
 	}
 
@@ -422,7 +424,7 @@ struct AssistantSpendingToolsOnRealBudgetTests {
 			let whole = try await context.queries.netProfitPeriod(first: "2026-10-01", last: "2026-10-31")
 			#expect(partial.column.expenses.total != whole.column.expenses.total, "the fixture has spending after the 15th")
 			let text = try await SpendingTool(context: context).call(arguments: .init(period: "so far this month"))
-			#expect(text.hasPrefix("Spending, October 1 to 15, 2026: \(context.format.currency(partial.column.expenses.total, on: .register))\n"), "\(text)")
+			#expect(text.hasPrefix("Spending, October 1 to 15, 2026: \(context.format.currency(partial.column.expenses.total))\n"), "\(text)")
 		}
 	}
 
@@ -433,8 +435,8 @@ struct AssistantSpendingToolsOnRealBudgetTests {
 			let format = screen.format
 			let text = try await BudgetTool(context: context(budget)).call(arguments: .init(name: groceries.name.lowercased(), period: "last month"))
 			#expect(text == """
-				Budgeted for \(groceries.name), October 2026: \(format.currency(groceries.budgeted, on: .budget))
-				Budget screen figures for October 2026: activity \(format.currency(-groceries.spent, on: .budget)), available \(format.currency(groceries.available, on: .budget)).
+				Budgeted for \(groceries.name), October 2026: \(format.currency(groceries.budgeted))
+				Budget screen figures for October 2026: activity \(format.currency(-groceries.spent)), available \(format.currency(groceries.available)).
 				""")
 		}
 	}

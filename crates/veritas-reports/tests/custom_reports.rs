@@ -569,10 +569,11 @@ fn r_rep_4_dashboards_keep_unknown_widgets_as_placeholders() {
 /// empty or hidden category at zero, which its graph never draws, so a chart
 /// draws `groups` and never names a stacked key itself.
 ///
-/// Only rows and stacks with money in them are compared. Actual 26.12 decides
-/// which empty rows a report lists with `reportCategoryLists`
-/// (`spreadsheets/reportCategoryLists.ts`), which Veritas doesn't port yet;
-/// once it does, compare whole values again.
+/// Empty rows count too: Actual 26.12 decides which rows a report may list
+/// with `reportCategoryLists` (`spreadsheets/reportCategoryLists.ts`), so
+/// "Show empty rows" never brings back a hidden category, one the category
+/// conditions leave out, or an Uncategorized entry that is switched off
+/// (G5). The last cases filter by category with empty rows shown.
 #[test]
 fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 	let budget = all_features();
@@ -643,12 +644,86 @@ fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 			true,
 		),
 	];
+	let gifts = "30470428-ba0a-4bfc-8c4a-ba901a52c302";
+	let groceries = "fc093a41-2d11-4d98-a211-e5db92205f23";
+	let everyday = budget
+		.category_groups
+		.values()
+		.find(|group| group.name == "Everyday")
+		.map(|group| group.id.to_string())
+		.unwrap();
+	let filtered = [
+		(
+			(
+				"Category", "Payment", "desc", "Monthly", false, true, true, true, false,
+			),
+			json!([{"field": "category", "op": "oneOf", "value": [groceries, gifts], "type": "id"}]),
+			false,
+		),
+		(
+			(
+				"Category", "Payment", "desc", "Monthly", true, true, true, true, false,
+			),
+			json!([{"field": "category", "op": "oneOf", "value": [groceries, gifts], "type": "id"}]),
+			false,
+		),
+		(
+			(
+				"Category", "Net", "name", "Monthly", false, true, true, false, false,
+			),
+			json!([{"field": "category_group", "op": "is", "value": everyday, "type": "id"}, {"field": "notes", "op": "contains", "value": "a", "type": "string"}]),
+			false,
+		),
+		(
+			(
+				"Category", "Payment", "desc", "Monthly", false, true, true, true, false,
+			),
+			json!([{"field": "category", "op": "is", "value": groceries, "type": "id"}, {"field": "amount", "op": "lt", "value": -5000, "type": "number"}]),
+			true,
+		),
+		(
+			(
+				"Category", "Net", "desc", "Monthly", false, true, true, true, false,
+			),
+			json!([{"field": "category", "op": "is", "value": null, "type": "id"}]),
+			false,
+		),
+		(
+			(
+				"Group", "Payment", "desc", "Monthly", true, true, true, true, false,
+			),
+			json!([{"field": "category", "op": "matches", "value": "^G", "type": "id"}]),
+			false,
+		),
+		(
+			(
+				"Category", "Net", "desc", "Yearly", false, true, false, true, false,
+			),
+			json!([{"field": "category", "op": "doesNotContain", "value": "o", "type": "id"}]),
+			false,
+		),
+		(
+			(
+				"Group", "Net", "desc", "Monthly", false, true, false, false, false,
+			),
+			json!([{"field": "category", "op": "is", "value": gifts, "type": "id"}]),
+			false,
+		),
+	];
 	let mut requests = Vec::new();
 	let mut ours = Vec::new();
 	for (
 		index,
-		(group_by, balance, sort, interval, hidden, empty, uncategorized, off_budget, trim),
-	) in cases.into_iter().enumerate()
+		(
+			(group_by, balance, sort, interval, hidden, empty, uncategorized, off_budget, trim),
+			conditions,
+			or,
+		),
+	) in cases
+		.into_iter()
+		.map(|case| (case, json!([]), false))
+		.chain(filtered)
+		.enumerate()
 	{
 		let id = format!("legend-{index}");
 		let row = CustomReportRow {
@@ -667,6 +742,8 @@ fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 			show_uncategorized: Some(i64::from(uncategorized)),
 			show_offbudget: Some(i64::from(off_budget)),
 			trim_intervals: Some(i64::from(trim)),
+			conditions: Some(conditions.to_string()),
+			conditions_op: Some(if or { "or" } else { "and" }.to_owned()),
 			..blank_report()
 		};
 		let report = CustomReport::from_row(&row).unwrap();
@@ -679,7 +756,6 @@ fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 			BalanceType::TotalBudgeted => "totalBudgeted",
 		};
 		let data = evaluate_report(&budget, &report, today(), 0).unwrap();
-		assert!(!data.groups.is_empty(), "{id} draws something");
 		requests.push(json!({
 			"id": id,
 			"type": "custom-report",
@@ -690,6 +766,7 @@ fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 				"showHiddenCategories": hidden, "showEmpty": empty,
 				"showUncategorized": uncategorized, "showOffBudget": off_budget,
 				"trimIntervals": trim, "graphType": "StackedBarGraph",
+				"conditions": conditions, "conditionsOp": if or { "or" } else { "and" },
 			},
 		}));
 		let legend: Vec<Value> = data
@@ -728,38 +805,8 @@ fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 		return;
 	};
 	for (id, ours) in ours {
-		assert_eq!(with_money(&ours), with_money(&theirs[id.as_str()]), "{id}");
+		assert_eq!(ours, theirs[id.as_str()], "{id}");
 	}
-}
-
-/// The legend entries whose group has a non-zero stack somewhere, and each
-/// interval's non-zero stacks.
-fn with_money(drawn: &Value) -> Value {
-	let stacked: Vec<serde_json::Map<String, Value>> = drawn["stacked"]
-		.as_array()
-		.unwrap()
-		.iter()
-		.map(|interval| {
-			interval
-				.as_object()
-				.unwrap()
-				.iter()
-				.filter(|(_, amount)| amount.as_i64() != Some(0))
-				.map(|(key, amount)| (key.clone(), amount.clone()))
-				.collect()
-		})
-		.collect();
-	let legend: Vec<Value> = drawn["legend"]
-		.as_array()
-		.unwrap()
-		.iter()
-		.filter(|entry| {
-			let key = entry["dataKey"].as_str().unwrap();
-			stacked.iter().any(|interval| interval.contains_key(key))
-		})
-		.cloned()
-		.collect();
-	json!({"legend": legend, "stacked": stacked})
 }
 
 /// Actual 26.12's Quarterly interval: months are queried as for Monthly and

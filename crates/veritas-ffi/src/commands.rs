@@ -468,6 +468,12 @@ pub enum Command {
 		page_id: String,
 		name: String,
 	},
+	/// v35. Puts the page before `before_page_id`, or last when it's `nil`,
+	/// and renumbers every page as Actual's `dashboard-move` does.
+	MoveDashboard {
+		page_id: String,
+		before_page_id: Option<String>,
+	},
 	/// Deletes the page and its widgets. The last page can't be deleted.
 	DeleteDashboard {
 		page_id: String,
@@ -538,8 +544,7 @@ pub enum Command {
 		event_id: String,
 	},
 	/// R-FC-3: sets next month's budget to every amount
-	/// `Session.budgetSuggestions(today:)` suggests, on the budget scale
-	/// (CLS-12.11). One undo step; "keeping" lines write nothing.
+	/// `Session.budgetSuggestions(today:)` suggests. One undo step; "keeping" lines write nothing.
 	ApplySuggestions {
 		today: String,
 	},
@@ -690,10 +695,6 @@ impl veritas_session::Command for Command {
 				)
 			}),
 			Command::HoldForNextMonth { month, amount } => {
-				// TB-5.4: Actual would clamp the hold against a mixed To Budget.
-				if let Some(block) = crate::to_budget::mixed_scale(data) {
-					return Err(crate::to_budget::refusal(&block));
-				}
 				edit(data, sheet, *month, |editor, month| {
 					editor
 						.hold_for_next_month(month, money(*amount))?
@@ -706,12 +707,12 @@ impl veritas_session::Command for Command {
 				Ok(editor.reset_hold(month))
 			}),
 			Command::AssignToUnderfunded { month } => edit(data, sheet, *month, |editor, month| {
-				crate::to_budget::plan_assign(data, editor, month)?.writes()
+				crate::to_budget::plan_assign(editor, month)?.writes()
 			}),
 			Command::FundGoalsMonthly { month } => {
 				let current = sheet.today().year_month();
 				edit(data, sheet, *month, |editor, month| {
-					crate::to_budget::plan_fund_goals(data, editor, month, current)?.writes()
+					crate::to_budget::plan_fund_goals(editor, month, current)?.writes()
 				})
 			}
 			Command::SetCarryover {
@@ -1248,6 +1249,10 @@ impl Command {
 			}
 			Command::CreateDashboard { name } => dashboards::create_dashboard(data, name),
 			Command::RenameDashboard { page_id, name } => reports::rename_page(data, page_id, name),
+			Command::MoveDashboard {
+				page_id,
+				before_page_id,
+			} => reports::move_page(data, page_id, before_page_id.as_deref()),
 			Command::DeleteDashboard { page_id } => reports::delete_page(data, page_id),
 			Command::CreateScenario {
 				name,

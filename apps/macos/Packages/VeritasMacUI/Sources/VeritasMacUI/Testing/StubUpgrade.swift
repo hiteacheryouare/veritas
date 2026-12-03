@@ -24,7 +24,7 @@ final class StubUpgrade: @unchecked Sendable {
 			confirmLines: ["\"Vacation\" moves to the top of the Goals group. Its budget amounts, notes and transactions stay with it, and every total stays the same."],
 			effects: [],
 			kindChange: nil,
-			goalPreview: MigrationGoalPreview(reachedMonth: nil, monthly: 22_500, monthsLeft: 8, spendingRecorded: false),
+			goalPreview: MigrationGoalPreview(reachedMonth: nil, monthly: 22_500, monthsLeft: 8),
 			targetInActual: false,
 			asksToShowGoalsGroup: false,
 			dismissed: false
