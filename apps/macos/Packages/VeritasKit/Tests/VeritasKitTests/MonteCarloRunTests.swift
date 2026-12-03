@@ -27,7 +27,8 @@ struct MonteCarloRunTests {
 			lumpSumTax: lumpSumTax, lumpSumAmounts: asked, potLumpSums: [lumpSum], feesPaid: 0, potFees: [0],
 			potReturns: [0], ruleExplanation: explanation, minimumApplied: false, inaccessibleBalance: locked,
 			afterDepletion: after, allocations: [], isFailure: failure, growthRate: failure ? nil : 0, funding: funding,
-			lumpSumOutcome: outcome, spentVersusPlan: versusPlan, netIncome: 0, netWithdrawal: withdrawal
+			lumpSumOutcome: outcome, spentVersusPlan: versusPlan, netIncome: 0, netWithdrawal: withdrawal,
+			contributed: 0, potContributed: [0]
 		)
 	}
 
@@ -108,6 +109,11 @@ struct MonteCarloRunTests {
 		)
 		#expect(words.ruleWorking(streak) == "Ratcheting: balance above 1.5× its starting level for 2 of 3 years - no raise yet, taking the planned 20,000.00.")
 		#expect(words.ruleWorking(.anchor(rate: 0.04)) == "Floor & ceiling: the first spending year takes the planned amount and sets the rule's rate at 4% of the accessible balance; future years stay within 15% below and 20% above the planned amount.")
+	}
+
+	@Test func spentShortOfThePlanIsTheCoresCall() {
+		#expect(Self.failed.years[2].isShortOfPlan)
+		#expect(!Self.failed.years[0].isShortOfPlan)
 	}
 
 	@Test func numbersReadAsActualPrintsThem() {

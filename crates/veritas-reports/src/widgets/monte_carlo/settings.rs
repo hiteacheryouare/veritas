@@ -27,8 +27,8 @@ pub struct MonteCarloPotChoice {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonteCarloSettings {
 	/// Entries without a finite age are left out, as the card leaves them
-	/// out, and amounts are rounded to whole minor units within the bounds
-	/// the run clamps them to.
+	/// out, and amounts, rates and taxable shares read within the bounds the
+	/// run clamps them to (amounts rounded to whole minor units).
 	pub lump_sums: Vec<MonteCarloLumpSum>,
 	pub pots: Vec<MonteCarloPotChoice>,
 	/// The bands model taxes a lump sum's taxable share; the flat model its
@@ -114,6 +114,8 @@ pub fn monte_carlo_settings(meta: Option<&Json>) -> Option<MonteCarloSettings> {
 			.into_iter()
 			.map(|lump_sum| MonteCarloLumpSum {
 				amount: clamp(js_round(lump_sum.amount), 0.0, MAX_AMOUNT),
+				tax_rate: clamp(lump_sum.tax_rate, 0.0, MAX_WITHDRAWAL_TAX_RATE),
+				taxable_fraction: clamp(lump_sum.taxable_fraction, 0.0, 1.0),
 				..lump_sum
 			})
 			.collect(),

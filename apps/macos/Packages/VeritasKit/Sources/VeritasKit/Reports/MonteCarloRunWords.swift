@@ -59,6 +59,17 @@ public struct MonteCarloRunWords: Sendable {
 
 	/// On a failure year with money locked away, the true remaining balance.
 	public func endingBalance(_ year: MonteCarloYear) -> Double { year.inaccessibleBalance ?? year.endBalance }
+}
+
+extension MonteCarloYear {
+	/// The year couldn't spend what the plan called for, as the core judged it.
+	public var isShortOfPlan: Bool {
+		if case .short = spentVersusPlan { return true }
+		return false
+	}
+}
+
+extension MonteCarloRunWords {
 
 	public func potLabel(_ index: Int) -> String { CardWords.potLabel(run.pots, index: index) }
 

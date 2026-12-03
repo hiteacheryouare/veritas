@@ -60,7 +60,7 @@ private struct LumpSumRows: View {
 		}
 		.accessibilityIdentifier("widgetConfig.lumpSum.age")
 		LabeledContent("Amount after tax") {
-			CoreAmountField(amount: lumpSum.amount, style: style) { lumpSum.amount = max(0, $0) }
+			CoreAmountField(amount: lumpSum.amount, style: style) { lumpSum.amount = $0 }
 		}
 		Picker("Taken from", selection: $lumpSum.sourcePotId) {
 			Text(CardWords.followWithdrawalOrder).tag(String?.none)
