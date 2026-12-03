@@ -39,6 +39,29 @@ const CENTS = [
 	10000000000, 2251799813685247, -2251799813685247, 100000000000000
 ];
 
+// D83 (CLS-12.17, CLS-12.19, CLS-12.22): every currency is stored at 2
+// implied decimals. `currencyDisplay` and `movementNote` run Actual's own
+// util.ts and currencies.ts (getNumberFormat with the currency's places, and
+// integerToCurrencyWithDecimal with the currency code, which addMovementNotes
+// writes). `budgetForEdit`'s places rule and `fromEdit`'s normalisation are
+// copies of desktop-client/src/hooks/useFormat.ts:214-262 at v26.12.0,
+// because useFormat is a React hook; the formatting and amountToInteger they
+// call are Actual's own. XYZ is a code the table doesn't list, which reads at
+// 2 places.
+const CURRENCIES = ['JPY', 'KRW', 'IRR', 'USD', 'EUR', 'XYZ'];
+
+const STORED = [
+	0, 1, -1, 20, -20, 49, 50, -50, 99, 100, 150, -150, 5000, 50049, 50050, -50050, 150000, 150049, 150050, -150050,
+	2000000, 3204950, 123456, -123456789, 2251799813685247
+];
+
+// Clean numbers and formulas only: what Veritas reads the way Actual does.
+// Unreadable text is refused by Veritas on purpose (FIN-7, PAR-8).
+const TYPED = [
+	'1500', '1500.5', '0.004', '1.005', '-0.005', '1,500.50', '\u00A5 3000', '\u00A55,000', '30000', '0.5', '-2.5',
+	'12.50+3', '1500*2', '20,000', '0.01', '99999.99'
+];
+
 // Numbers travel as JavaScript's own shortest round-trip text, so no JSON
 // float parser can shift them by an ulp.
 const encode = (v: number | null) => (v === null ? null : Object.is(v, -0) ? '-0' : String(v));
@@ -49,7 +72,11 @@ export const arithmeticVectors = (actual: ActualArithmetic): string => {
 		evalArithmetic: [],
 		currencyToAmount: [],
 		amountToInteger: [],
-		forEdit: []
+		forEdit: [],
+		currencyDisplay: [],
+		budgetForEdit: [],
+		movementNote: [],
+		fromEdit: []
 	};
 	const push = (key: string, row: unknown) => (vectors[key] as unknown[]).push(row);
 	for (const format of FORMATS) {
@@ -70,6 +97,27 @@ export const arithmeticVectors = (actual: ActualArithmetic): string => {
 	actual.setNumberFormat({ format: 'comma-dot', hideFraction: false });
 	for (const input of ROUND_INPUTS) {
 		push('amountToInteger', { input: encode(input), result: encode(Math.round(input)), cents: encode(actual.amountToInteger(input)) });
+	}
+	actual.setNumberFormat({ format: 'comma-dot', hideFraction: false });
+	for (const code of CURRENCIES) {
+		const places = actual.getDecimalPlaces(code);
+		for (const hideFraction of [false, true]) {
+			const display = actual.getNumberFormat({ format: 'comma-dot', decimalPlaces: hideFraction ? 0 : places }).formatter;
+			for (const stored of STORED) {
+				push('currencyDisplay', { code, hideFraction, stored, text: display.format(actual.integerToAmount(stored)) });
+				const editPlaces = hideFraction ? 0 : stored % 100 !== 0 ? 2 : places;
+				const edit = actual.getNumberFormat({ format: 'comma-dot', decimalPlaces: editPlaces }).formatter;
+				push('budgetForEdit', { code, hideFraction, stored, text: edit.format(actual.integerToAmount(stored)) });
+			}
+		}
+		for (const stored of STORED) {
+			push('movementNote', { code, stored, text: actual.integerToCurrencyWithDecimal(stored, code) });
+		}
+	}
+	for (const text of TYPED) {
+		const normalized = text.replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '').replace(/\p{L}+/gu, '');
+		const amount = actual.evalArithmetic(normalized, null) ?? actual.currencyToAmount(normalized);
+		push('fromEdit', { text, stored: amount === null ? null : actual.amountToInteger(amount) });
 	}
 	const lines = Object.entries(vectors).map(([key, value]) =>
 		Array.isArray(value)

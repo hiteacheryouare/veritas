@@ -615,6 +615,52 @@ pub fn rename_page(budget: &BudgetData, id: &str, name: &str) -> Result<Vec<Row>
 	})])
 }
 
+/// `dashboard-move`: the page goes before `before`, or last when `before` is
+/// `None`, and every live page is renumbered to `(index + 1) * 16384` in the
+/// new order (`lc/server/dashboard/app.ts:149-190`). A deleted or unknown
+/// page or target is `NotFound`, and moving a page before itself does
+/// nothing. Only the pages whose `sort_order` changes are written; Actual
+/// writes every page, which leaves the same values.
+pub fn move_page(
+	budget: &BudgetData,
+	id: &str,
+	before: Option<&str>,
+) -> Result<Vec<Row>, CoreError> {
+	let moved = live_page(budget, id)?;
+	if let Some(before) = before {
+		live_page(budget, before)?;
+		if before == id {
+			return Ok(Vec::new());
+		}
+	}
+	let mut pages: Vec<&DashboardPage> = budget
+		.dashboard_pages
+		.values()
+		.filter(|page| !page.tombstone && page.id != moved.id)
+		.collect();
+	pages.sort_by(|a, b| {
+		a.sort_order
+			.total_cmp(&b.sort_order)
+			.then_with(|| a.id.cmp(&b.id))
+	});
+	let at = before
+		.and_then(|before| pages.iter().position(|page| page.id.as_str() == before))
+		.unwrap_or(pages.len());
+	pages.insert(at, moved);
+	Ok(pages
+		.into_iter()
+		.zip(1_u32..)
+		.map(|(page, place)| (page, f64::from(place) * SORT_INCREMENT))
+		.filter(|(page, sort_order)| page.sort_order.total_cmp(sort_order).is_ne())
+		.map(|(page, sort_order)| {
+			Row::DashboardPage(DashboardPage {
+				sort_order,
+				..page.clone()
+			})
+		})
+		.collect())
+}
+
 /// `dashboard-delete`: the page and its live widgets are tombstoned, and the
 /// last page can't go.
 pub fn delete_page(budget: &BudgetData, id: &str) -> Result<Vec<Row>, CoreError> {
@@ -911,5 +957,81 @@ mod tests {
 			]),
 			1e9 + 16384.0
 		);
+	}
+
+	fn moved(pages: &[DashboardPage], id: &str, before: Option<&str>) -> Vec<(String, f64)> {
+		let mut budget = BudgetData::empty(veritas_domain::BudgetType::Envelope);
+		for page in pages {
+			budget.dashboard_pages.insert(page.id.clone(), page.clone());
+		}
+		move_page(&budget, id, before)
+			.unwrap()
+			.into_iter()
+			.map(|row| match row {
+				Row::DashboardPage(page) => (page.id.to_string(), page.sort_order),
+				other => panic!("moved {other:?}"),
+			})
+			.collect()
+	}
+
+	fn written(rows: &[(&str, f64)]) -> Vec<(String, f64)> {
+		rows.iter()
+			.map(|(id, sort_order)| ((*id).to_owned(), *sort_order))
+			.collect()
+	}
+
+	#[test]
+	fn a_move_renumbers_every_live_page_as_actual_26_12_does() {
+		let three = [
+			page("a", 16384.0, false),
+			page("b", 32768.0, false),
+			page("c", 49152.0, false),
+		];
+		assert_eq!(
+			moved(&three, "c", Some("a")),
+			written(&[("c", 16384.0), ("a", 32768.0), ("b", 49152.0)])
+		);
+		assert_eq!(
+			moved(&three, "a", None),
+			written(&[("b", 16384.0), ("c", 32768.0), ("a", 49152.0)])
+		);
+		assert_eq!(moved(&three, "b", Some("c")), Vec::new(), "already there");
+		assert_eq!(moved(&three, "b", Some("b")), Vec::new());
+		assert_eq!(
+			moved(
+				&[
+					page("seeded", 0.0, false),
+					page("old client", 1e9, false),
+					page("z", 1e9, false),
+					page("gone", 5.0, true),
+				],
+				"z",
+				Some("old client")
+			),
+			written(&[("seeded", 16384.0), ("z", 32768.0), ("old client", 49152.0)]),
+			"pages that tie are renumbered too, and a deleted page is skipped"
+		);
+	}
+
+	#[test]
+	fn a_move_refuses_a_deleted_or_unknown_page_or_target() {
+		let mut budget = BudgetData::empty(veritas_domain::BudgetType::Envelope);
+		for page in [page("a", 16384.0, false), page("gone", 32768.0, true)] {
+			budget.dashboard_pages.insert(page.id.clone(), page);
+		}
+		for (id, before) in [
+			("gone", None),
+			("nope", Some("a")),
+			("a", Some("gone")),
+			("a", Some("nope")),
+		] {
+			assert!(
+				matches!(
+					move_page(&budget, id, before),
+					Err(CoreError::NotFound { .. })
+				),
+				"{id} before {before:?}"
+			);
+		}
 	}
 }

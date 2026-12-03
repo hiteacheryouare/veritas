@@ -174,14 +174,14 @@ private struct BucketRow: View {
 		}
 		.buttonStyle(.plain)
 		.help(ReportWords.showTransactions(total.count) ?? "")
-		.accessibilityLabel(["\(name), \(format.amount(total.total, on: .register))", note].compactMap { $0 }.joined(separator: ". "))
+		.accessibilityLabel(["\(name), \(format.amount(total.total))", note].compactMap { $0 }.joined(separator: ". "))
 		.accessibilityHint(ReportWords.showTransactions(total.count) ?? "")
 		.accessibilityValue(isExpanded ? "expanded" : "collapsed")
 		.accessibilityIdentifier("tax.bucket.\(TaxBuckets.id(total.bucket))")
 	}
 }
 
-/// One of the core's detail rows: date, category, and an amount on the register scale.
+/// One of the core's detail rows: date, category, and an amount.
 private struct TaxDetailLine: View {
 	let row: TaxDetailRow
 	let amount: Int64

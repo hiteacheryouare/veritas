@@ -83,7 +83,7 @@ impl EscrowSource {
 		};
 		format!(
 			"Escrow taken from {name} {}{shared}",
-			veritas_engine::register_currency_text(self.amount, &budget.format)
+			veritas_engine::currency_text(self.amount, &budget.format)
 		)
 	}
 }

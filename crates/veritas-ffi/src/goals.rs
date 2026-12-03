@@ -37,9 +37,6 @@ pub enum GoalPace {
 	NotAdding {
 		needed_monthly: i64,
 	},
-	/// v16, D77: "No ETA: spending recorded", with no needed figure, in a
-	/// neutral tone. Agrees with `GoalEtaStatus.spendingRecorded`.
-	SpendingRecorded,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -63,8 +60,7 @@ pub struct GoalSummary {
 	pub available: i64,
 	/// DEBT-8's Spending to date: CLS-6 `expense_total` for the category
 	/// through today, the figure every report shows. Not clamped: refunds
-	/// can make it negative, shown with a true minus (ST-1.2). On the
-	/// register scale in a 0-place budget (CLS-12.14).
+	/// can make it negative, shown with a true minus (ST-1.2).
 	pub spent: i64,
 	/// The card's colour: on track, behind, reached, spent past zero.
 	pub tone: MoneyTone,
@@ -93,19 +89,12 @@ pub struct GoalSummary {
 	pub new_activity: bool,
 }
 
-/// v12. The Goals screen (R-GOAL-1/3/4): every goal, and what a 0-place
-/// budget changes in how they read (CLS-12.10, CLS-12.14).
+/// v12. The Goals screen (R-GOAL-1/3/4): every goal.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct GoalList {
 	pub goals: Vec<GoalSummary>,
-	/// CLS-12.10's line, set only in a 0-place budget, for any view that
-	/// shows a goal's Available or progress.
-	pub mixed_scale_note: Option<String>,
-	/// A 0-place budget (CLS-12.14): a goal's `available` and its "X of
-	/// target" figure are labeled only "Available", whatever their sign or
-	/// tone, never "over", "left" or "remaining", and Spending to date sits
-	/// on its own row, apart from Available.
-	pub zero_places: bool,
+	/// v31, CLS-12.20: the Budget screen's old-scale notice, shown here too.
+	pub old_scale_notice: Option<String>,
 }
 
 /// What closing a goal will do, for the confirmation sheet (DEBT-8.3).
@@ -126,14 +115,12 @@ pub(crate) fn goal_list(
 	sheet: &EnvelopeSheet,
 	classification: &Classification,
 ) -> Result<GoalList, CoreError> {
-	let zero_places = data.format.decimal_places() == 0;
 	Ok(GoalList {
 		goals: goals::goals(data, sheet, classification)?
 			.into_iter()
-			.map(|view| summary(view, zero_places))
+			.map(summary)
 			.collect(),
-		mixed_scale_note: crate::budget::mixed_scale_note(data),
-		zero_places,
+		old_scale_notice: veritas_session::amount_scale::old_scale_notice(data),
 	})
 }
 
@@ -156,30 +143,23 @@ pub(crate) fn close_preview(
 	})
 }
 
-/// In a 0-place budget `available` mixes register and budget scales, so a
-/// negative one isn't shown as overspent (CLS-12.14: never "over").
-fn tone(view: &GoalView, zero_places: bool) -> MoneyTone {
+fn tone(view: &GoalView) -> MoneyTone {
 	match view.state {
-		CoreState::Active if view.available < Money::ZERO && zero_places => MoneyTone::Neutral,
 		CoreState::Active if view.available < Money::ZERO => MoneyTone::Overspent,
 		CoreState::Active => match view.pace {
 			None | Some(CorePace::OnTrack { .. }) => MoneyTone::Available,
 			Some(CorePace::Behind { .. } | CorePace::NotAdding { .. }) => MoneyTone::Low,
-			Some(CorePace::SpendingRecorded) => MoneyTone::Neutral,
 			Some(CorePace::NoHistory { .. }) => MoneyTone::Neutral,
 		},
 		CoreState::Reached => MoneyTone::Available,
-		CoreState::ReachedSpent if view.available < Money::ZERO && zero_places => {
-			MoneyTone::Neutral
-		}
 		CoreState::ReachedSpent if view.available < Money::ZERO => MoneyTone::Overspent,
 		CoreState::ReachedSpent => MoneyTone::Available,
 		CoreState::Closed => MoneyTone::Neutral,
 	}
 }
 
-fn summary(view: GoalView, zero_places: bool) -> GoalSummary {
-	let tone = tone(&view, zero_places);
+fn summary(view: GoalView) -> GoalSummary {
+	let tone = tone(&view);
 	let goal = view.goal;
 	GoalSummary {
 		id: goal.id.to_string(),
@@ -215,7 +195,6 @@ fn summary(view: GoalView, zero_places: bool) -> GoalSummary {
 			CorePace::NotAdding { needed_monthly } => GoalPace::NotAdding {
 				needed_monthly: needed_monthly.minor(),
 			},
-			CorePace::SpendingRecorded => GoalPace::SpendingRecorded,
 		}),
 		reached_month: goal.reached_month.map(Month::from),
 		closed_month: goal.closed_month.map(Month::from),

@@ -284,6 +284,17 @@ final class StubDashboards: @unchecked Sendable {
 		}
 	}
 
+	func moveDashboard(_ id: String, before: String?) throws {
+		try lock.withLock {
+			guard let from = sheets.firstIndex(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "dashboard", id: id) }
+			if let before, !sheets.contains(where: { $0.id == before }) { throw FfiError.NotFound(entity: "dashboard", id: before) }
+			guard before != id else { return }
+			let moved = sheets.remove(at: from)
+			let to = before.flatMap { before in sheets.firstIndex { $0.id == before } } ?? sheets.endIndex
+			sheets.insert(moved, at: to)
+		}
+	}
+
 	func deleteDashboard(_ id: String) {
 		lock.withLock { sheets.removeAll { $0.id == id } }
 	}

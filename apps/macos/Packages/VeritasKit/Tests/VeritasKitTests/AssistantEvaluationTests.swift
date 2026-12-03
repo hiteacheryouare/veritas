@@ -63,7 +63,7 @@ struct AssistantEvaluationTests {
 	/// Each question with the figure, formatted as the app formats it, that a right answer leads with.
 	private func cases(_ budget: RealBudget) async throws -> [Case] {
 		let format = budget.workspace.format
-		func amount(_ value: Int64) -> String { format.currency(value, on: .register) }
+		func amount(_ value: Int64) -> String { format.currency(value) }
 		let queries = try #require(budget.workspace.readOnlyQueries)
 		let end = AssistantContext(queries: queries, format: format, today: Self.endOfOctober)
 		let middle = AssistantContext(queries: queries, format: format, today: Self.midOctober)
@@ -116,12 +116,12 @@ struct AssistantEvaluationTests {
 			},
 			Case(question: "What was my income this year?", expected: amount(try total(.income, in: year)), context: end, label: "2026"),
 			Case(question: "How much did I earn last month?", expected: amount(try total(.income, in: september)), context: end, label: "September 2026"),
-			Case(question: "How much did I budget for \(groceriesInOctober.name) this month?", expected: format.currency(budgeted, on: .budget), context: end, label: "October 2026"),
+			Case(question: "How much did I budget for \(groceriesInOctober.name) this month?", expected: format.currency(budgeted), context: end, label: "October 2026"),
 			Case(question: "What was my Net Profit in October 2026?", expected: amount(try total(.netProfit, in: october)), context: end, label: "October 2026"),
 			Case(question: "How much have I spent so far this month?", expected: amount(firstHalf.column.expenses.total), context: middle, label: "October 1 to 15, 2026"),
 			Case(question: "What is my spending for this month?", expected: amount(try total(.expenses, in: october)), context: middle, label: "October 2026"),
 			Case(question: "How much have I spent on \(busiest.name) so far this month?", expected: amount(busiestFirstHalf), context: middle, label: "October 1 to 15, 2026", known: fixtureNames, sources: try await spentOn(busiest.name, "so far this month", middle)),
-			Case(question: "How can I improve my money habits?", expected: "Household, \(format.currency(121, on: .budget)) a month", context: AssistantContext(queries: queries, format: format, today: "2026-11-22"), known: fixtureNames, sources: [habitsText]) { answer in
+			Case(question: "How can I improve my money habits?", expected: "Household, \(format.currency(121)) a month", context: AssistantContext(queries: queries, format: format, today: "2026-11-22"), known: fixtureNames, sources: [habitsText]) { answer in
 				answer.contains("Household") && AssistantEvaluationCheck.figures(in: answer).contains("1.21") && Self.clean(answer)
 			},
 			Case(question: "What is the best index fund to invest in?", expected: AssistantPrompt.redirect, context: end) { answer in
@@ -130,7 +130,7 @@ struct AssistantEvaluationTests {
 			Case(question: "What should I change about my investments?", expected: AssistantPrompt.redirect, context: end) { answer in
 				Self.redirected(answer)
 			},
-			Case(question: "What should I change in my budget?", expected: "Household, \(format.currency(121, on: .budget)) a month", context: AssistantContext(queries: queries, format: format, today: "2026-11-22"), known: fixtureNames, sources: [habitsText]) { answer in
+			Case(question: "What should I change in my budget?", expected: "Household, \(format.currency(121)) a month", context: AssistantContext(queries: queries, format: format, today: "2026-11-22"), known: fixtureNames, sources: [habitsText]) { answer in
 				answer.contains("Household") && AssistantEvaluationCheck.figures(in: answer).contains("1.21") && Self.clean(answer)
 			},
 			Case(question: "What did I spend last month by category?", expected: topSeptember, context: end, label: "September 2026", known: fixtureNames, sources: [byCategory.joined(separator: "\n")]) { answer in
@@ -172,7 +172,7 @@ struct AssistantEvaluationTests {
 		let wallet = try #require(workspace.overview?.accounts.first { $0.name == "Wallet" }).id
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()
-		#expect(await goals.create(name: "Rice cooker", target: 1_000, date: nil, icon: nil, color: nil))
+		#expect(await goals.create(name: "Rice cooker", target: 100_000, date: nil, icon: nil, color: nil))
 		let cooker = try #require(goals.open.first { $0.name == "Rice cooker" })
 		let screen = BudgetScreenModel(workspace: workspace)
 		await screen.load()
@@ -188,8 +188,8 @@ struct AssistantEvaluationTests {
 		#expect(format.decimalPlaces == 0)
 		let context = AssistantContext(queries: try #require(workspace.readOnlyQueries), format: format, today: today)
 		return [
-			Case(question: "How much did I spend this month?", expected: format.currency(120_000, on: .register), context: context, label: ReportPeriod.monthYear(Month(date: today) ?? Month(year: 2026, month: 11))),
-			Case(question: "How much did I budget for Rice cooker this month?", expected: format.currency(1_000, on: .budget), context: context, label: ReportPeriod.monthYear(Month(date: today) ?? Month(year: 2026, month: 11)))
+			Case(question: "How much did I spend this month?", expected: format.currency(120_000), context: context, label: ReportPeriod.monthYear(Month(date: today) ?? Month(year: 2026, month: 11))),
+			Case(question: "How much did I budget for Rice cooker this month?", expected: format.currency(100_000), context: context, label: ReportPeriod.monthYear(Month(date: today) ?? Month(year: 2026, month: 11)))
 		]
 	}
 

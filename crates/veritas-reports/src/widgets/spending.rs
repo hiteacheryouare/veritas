@@ -8,9 +8,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use chrono::{Datelike, Days, NaiveDate};
 use veritas_domain::{BudgetData, CategoryId, CoreError, Money, YearMonth};
 
-use super::budget_analysis::{category_condition, category_passes};
 use super::summary::earliest_transaction;
 use super::{calculate_time_range, meta_filter};
+use crate::category_filter::{Candidate, CategoryFilter};
 use crate::custom_report::Interval;
 use crate::json::Json;
 use crate::report_query::{day, query_rows};
@@ -146,28 +146,6 @@ fn average_months(
 		.map(|first| (first, last)))
 }
 
-fn is_supported_category_condition(condition: &Json) -> bool {
-	let text = |value: Option<&Json>| matches!(value, Some(Json::String(_)));
-	let value = condition.get("value");
-	match condition.get("op").and_then(Json::as_str) {
-		Some("is" | "isNot" | "contains" | "doesNotContain" | "matches") => text(value),
-		Some("oneOf" | "notOneOf") => value
-			.and_then(Json::as_array)
-			.is_some_and(|values| values.iter().all(|value| text(Some(value)))),
-		_ => false,
-	}
-}
-
-/// `new RegExp` is skipped for a pattern over 256 UTF-16 units, and the
-/// condition then passes every category.
-fn passes_everything(condition: &Json) -> bool {
-	condition.get("op").and_then(Json::as_str) == Some("matches")
-		&& condition
-			.get("value")
-			.and_then(Json::as_str)
-			.is_some_and(|source| source.encode_utf16().count() > 256)
-}
-
 /// `getSpendingBudgetFilters` with `filterCategoriesByConditions`: the
 /// expense categories whose budgets make the budget line. Conditions on
 /// anything but categories don't narrow it, and one it can't read in memory
@@ -176,59 +154,27 @@ fn budget_categories(
 	budget: &BudgetData,
 	meta: Option<&Json>,
 ) -> Result<BTreeSet<CategoryId>, CoreError> {
-	let expense = budget
-		.categories
-		.values()
-		.filter(|category| !category.tombstone && !category.is_income);
-	let conditions: Vec<&Json> = meta
+	let conditions = meta
 		.and_then(|meta| meta.get("conditions"))
 		.and_then(Json::as_array)
-		.unwrap_or_default()
-		.iter()
-		.filter(|condition| {
-			condition
-				.get("customName")
-				.is_none_or(|name| matches!(name, Json::Null))
-		})
-		.filter(|condition| {
-			matches!(
-				condition.get("field").and_then(Json::as_str),
-				Some("category" | "category_group")
-			)
-		})
-		.collect();
+		.unwrap_or_default();
 	let any = meta
 		.and_then(|meta| meta.get("conditionsOp"))
 		.and_then(Json::as_str)
 		== Some("or");
-	let everything = conditions.is_empty()
-		|| !conditions
-			.iter()
-			.all(|condition| is_supported_category_condition(condition))
-		|| (any
-			&& conditions
-				.iter()
-				.any(|condition| passes_everything(condition)));
-	if everything {
-		return Ok(expense.map(|category| category.id.clone()).collect());
-	}
-	let tests = conditions
-		.into_iter()
-		.filter(|condition| !passes_everything(condition))
-		.map(category_condition)
-		.collect::<Result<Vec<_>, _>>()?;
+	let filter = CategoryFilter::new(conditions, any)?;
 	let mut chosen = BTreeSet::new();
-	for category in expense {
-		let mut results = Vec::with_capacity(tests.len());
-		for test in &tests {
-			results.push(category_passes(test, budget, category)?);
-		}
-		let keep = if any {
-			results.iter().any(|passed| *passed)
-		} else {
-			results.iter().all(|passed| *passed)
+	for category in budget
+		.categories
+		.values()
+		.filter(|category| !category.tombstone && !category.is_income)
+	{
+		let candidate = Candidate {
+			id: Some(category.id.as_str()),
+			name: &category.name,
+			group: Some(category.group.as_str()),
 		};
-		if keep {
+		if filter.passes(budget, candidate)? {
 			chosen.insert(category.id.clone());
 		}
 	}

@@ -62,7 +62,7 @@ struct SpendingTool: AssistantTool {
 	/// AI-2.2 and AI-2.5: the group lines, then every expense line in no
 	/// group, add up to the first line to the cent.
 	static func text(_ report: NetProfitPeriod, period: AssistantPeriod, format: MoneyFormat) -> String {
-		func amount(_ value: Int64) -> String { format.currency(value, on: .register) }
+		func amount(_ value: Int64) -> String { format.currency(value) }
 		let expenses = report.column.expenses
 		var text = [
 			"Spending, \(period.label): \(amount(expenses.total))",
@@ -103,7 +103,7 @@ struct SpendingByCategoryTool: AssistantTool {
 
 	/// AI-12.6's lines for the core's `CategoryBreakdown`, which is already ranked and summed.
 	static func text(_ breakdown: CategoryBreakdown, period: AssistantPeriod, format: MoneyFormat) -> String {
-		func amount(_ value: Int64) -> String { format.currency(value, on: .register) }
+		func amount(_ value: Int64) -> String { format.currency(value) }
 		var text = [
 			"Spending, \(period.label): \(amount(breakdown.expenseTotal))",
 			"This is the Expenses line of the Net Profit report. Debt paydown and savings are not included."
@@ -152,7 +152,7 @@ struct IncomeTool: AssistantTool {
 	}
 
 	static func text(_ report: NetProfitPeriod, period: AssistantPeriod, format: MoneyFormat) -> String {
-		func amount(_ value: Int64) -> String { format.currency(value, on: .register) }
+		func amount(_ value: Int64) -> String { format.currency(value) }
 		let income = report.column.income
 		var text = [
 			"Income, \(period.label): \(amount(income.total))",
@@ -251,7 +251,7 @@ struct CategorySpendingTool: AssistantTool {
 
 		/// AI-3.3 and AI-5.3.
 		func lines(first: Bool, period: AssistantPeriod, format: MoneyFormat) -> [String] {
-			let amount = format.currency(total, on: .register)
+			let amount = format.currency(total)
 			let rows = count == 1 ? "From 1 transaction" : "From \(count) transactions"
 			switch line {
 			case .income:
@@ -299,10 +299,9 @@ struct BudgetTool: AssistantTool {
 	}
 
 	/// AI-7: activity is the Budget screen's Spent column as it prints it
-	/// (`-spent`), and the word is never "spent". A 0-place budget adds the
-	/// core's CLS-12.10 line after the answer.
+	/// (`-spent`), and the word is never "spent".
 	static func text(_ wanted: String, sheet: BudgetMonth, format: MoneyFormat) -> String {
-		func amount(_ value: Int64) -> String { format.currency(value, on: .budget) }
+		func amount(_ value: Int64) -> String { format.currency(value) }
 		let month = ReportPeriod.monthYear(sheet.month)
 		var text: [String]
 		if wanted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -331,7 +330,6 @@ struct BudgetTool: AssistantTool {
 				]
 			}
 		}
-		if let note = sheet.mixedScaleNote { text.append(note) }
 		return text.joined(separator: "\n")
 	}
 }

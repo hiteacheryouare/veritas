@@ -6,6 +6,7 @@ import VeritasKit
 /// The invariant audit's findings (R-REL-2). Nothing here is fixed for you.
 struct IntegrityReportSheet: View {
 	let report: IntegrityReport?
+	var dismissOldScale: (() async -> Void)?
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
@@ -37,7 +38,7 @@ struct IntegrityReportSheet: View {
 				Moment("No problems found", emoji: "✅")
 					.foregroundStyle(.textSecondary)
 			} else {
-				FindingRows(findings: findings)
+				FindingRows(findings: findings, dismissOldScale: dismissOldScale)
 			}
 		case .refusedImport:
 			Text("The file is damaged, so Veritas didn't import it. Export it from Actual again, then import the new file.")
@@ -52,21 +53,28 @@ struct IntegrityReportSheet: View {
 
 private struct FindingRows: View {
 	let findings: [AuditFinding]
+	var dismissOldScale: (() async -> Void)?
 
 	var body: some View {
 		ScrollView {
 			GroupedRows {
 				ForEach(Array(findings.enumerated()), id: \.offset) { index, finding in
-					VStack(alignment: .leading, spacing: 2) {
-						Text(finding.check.title)
-						Text(finding.detail ?? "In \(finding.table)")
-							.font(.text(.caption))
-							.foregroundStyle(.textSecondary)
+					HStack {
+						VStack(alignment: .leading, spacing: 2) {
+							Text(finding.check.title)
+							Text(finding.detail ?? "In \(finding.table)")
+								.font(.text(.caption))
+								.foregroundStyle(.textSecondary)
+						}
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.accessibilityElement(children: .combine)
+						if finding.check == .oldScaleAmounts, let dismissOldScale {
+							Button("Dismiss") { Task { await dismissOldScale() } }
+								.accessibilityIdentifier("oldScaleAmounts.dismiss")
+						}
 					}
-					.frame(maxWidth: .infinity, alignment: .leading)
 					.padding(.horizontal, Spacing.s4)
 					.padding(.vertical, Spacing.s2)
-					.accessibilityElement(children: .combine)
 					if index < findings.count - 1 {
 						Divider().padding(.leading, Spacing.s4)
 					}

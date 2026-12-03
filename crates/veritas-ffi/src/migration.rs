@@ -60,7 +60,7 @@ pub struct MigrationSignal {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct MigrationProposal {
-	/// (b) On the budget scale. `None`: the user must enter one (MIG-4.4).
+	/// (b) `None`: the user must enter one (MIG-4.4).
 	pub target: Option<i64>,
 	/// (b) `YYYY-MM-DD`.
 	pub target_date: Option<String>,
@@ -97,11 +97,9 @@ pub struct MigrationGoalPreview {
 	/// GOAL-9's backfill when the envelope already holds the target; Wrapped
 	/// counts the goal in this month's year.
 	pub reached_month: Option<Month>,
-	/// DEBT-8.1, budget scale, with a target date.
+	/// DEBT-8.1, with a target date.
 	pub monthly: Option<i64>,
 	pub months_left: Option<u32>,
-	/// D77: no suggestion and no ETA, as spending is recorded.
-	pub spending_recorded: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -257,7 +255,6 @@ impl From<&core::Suggestion> for MigrationSuggestion {
 					reached_month: preview.reached_month.map(Month::from),
 					monthly: preview.monthly.map(money),
 					months_left: preview.months_left,
-					spending_recorded: preview.spending_recorded,
 				}),
 			target_in_actual: suggestion.target_in_actual,
 			asks_to_show_goals_group: suggestion.asks_to_show_goals_group,

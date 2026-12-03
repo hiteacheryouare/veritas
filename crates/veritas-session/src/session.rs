@@ -537,21 +537,25 @@ impl<B: Backend> Session<B> {
 	}
 
 	/// A settings write that is not an undo step (MIG-1.8): only the upgrade
-	/// sheet's `migration.offered` and `migration.dismissed`, so nothing
-	/// undo or redo could put back is ever written here.
+	/// sheet's `migration.offered` and `migration.dismissed`, and the
+	/// old-scale notice's dismissal, which stamps `amount_scale` (CLS-12.20),
+	/// so nothing undo or redo
+	/// could put back is ever written here.
 	pub fn write_outside_undo(&mut self, rows: Vec<Row>) -> Result<ChangeSet, CoreError> {
 		let allowed = |row: &Row| {
 			matches!(
 				row,
 				Row::Setting(Setting {
-					key: SettingKey::MigrationOffered | SettingKey::MigrationDismissed,
+					key: SettingKey::MigrationOffered
+						| SettingKey::MigrationDismissed
+						| SettingKey::AmountScale,
 					..
 				})
 			)
 		};
 		if !rows.iter().all(allowed) {
 			return Err(CoreError::Invalid(
-				"Only the upgrade sheet's offer and dismissals are written outside undo."
+				"Only the upgrade sheet's offer and dismissals, and the scale notice's dismissal, are written outside undo."
 					.to_owned(),
 			));
 		}

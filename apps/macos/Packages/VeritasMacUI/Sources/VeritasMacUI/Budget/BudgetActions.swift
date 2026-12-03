@@ -84,7 +84,7 @@ struct EnvelopePicker: View {
 			Text("To Budget").tag(String?.none)
 			Divider()
 			ForEach(envelopes, id: \.id) { envelope in
-				Text("\(envelope.name)  \(format.amount(envelope.available, on: .budget))").tag(String?.some(envelope.id))
+				Text("\(envelope.name)  \(format.amount(envelope.available))").tag(String?.some(envelope.id))
 			}
 		}
 		.labelsHidden()
@@ -102,7 +102,7 @@ struct CoverPopover: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Text("Cover \(screen.format.amount(-envelope.available, on: .budget)) overspent")
+			Text("Cover \(screen.format.amount(-envelope.available)) overspent")
 				.font(.text(.heading, weight: .semibold))
 			EnvelopePicker(title: "From", selection: $from, envelopes: screen.sources.filter { $0.id != envelope.id }, format: screen.format)
 			HStack {
@@ -134,6 +134,42 @@ struct HoldPopover: View {
 	}
 
 	var body: some View {
+		if let preview = screen.holdConfirming?.preview {
+			confirmation(preview)
+		} else {
+			entry
+		}
+	}
+
+	private func confirmation(_ preview: HoldPreview) -> some View {
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			Text("Hold for next month")
+				.font(.text(.heading, weight: .semibold))
+			ForEach(ToBudgetWords.holdPlan(preview, format: screen.format), id: \.self) { line in
+				Text(line)
+			}
+			Text(ToBudgetWords.oldScalePlanNote)
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.accessibilityIdentifier("toBudget.confirm.note")
+			HStack {
+				Spacer()
+				Button("Back") { screen.cancelConfirmation() }
+					.accessibilityIdentifier("toBudget.confirm.back")
+				Button("Hold") {
+					Task { if await screen.confirmHold() { dismiss() } }
+				}
+				.buttonStyle(.borderedProminent)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("toBudget.confirm")
+			}
+		}
+		.padding(Spacing.s4)
+		.frame(width: 260)
+	}
+
+	private var entry: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			Text("Hold for next month")
 				.font(.text(.heading, weight: .semibold))
@@ -158,7 +194,7 @@ struct HoldPopover: View {
 	private func hold() {
 		Task {
 			guard let amount = await field.commit() else { return }
-			if await screen.holdForNextMonth(amount) { dismiss() }
+			if await screen.startHold(amount) { dismiss() }
 		}
 	}
 }

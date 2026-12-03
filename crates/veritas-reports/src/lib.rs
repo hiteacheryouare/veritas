@@ -4,6 +4,7 @@
 //! reads its [`Classification`] and never looks at `is_income` or `offbudget`.
 
 mod balances;
+mod category_filter;
 mod classify;
 mod custom_report;
 mod dashboard;
@@ -54,8 +55,8 @@ pub use tax::{
 };
 pub use widget_meta::{
 	DEFAULT_MARKDOWN, ForecastLineSetting, TimeFrame, WidgetSettings, add_widget, check_conditions,
-	condition, create_page, delete_page, live_widget, parse_meta, read_settings, remove_widget,
-	rename_page, set_widget_settings, write_settings,
+	condition, create_page, delete_page, live_widget, move_page, parse_meta, read_settings,
+	remove_widget, rename_page, set_widget_settings, write_settings,
 };
 pub use widgets::{
 	AgeOfMoney, AgePoint, BalanceForecastCard, BudgetAnalysis, BudgetAnalysisMonth,
@@ -72,4 +73,3 @@ pub use widgets::{
 	forecast_range_from_today, forecast_range_months, formula_card, generate_forecast, monte_carlo,
 	monte_carlo_card, net_worth_card, sankey_card, sankey_height_limit, spending, summary,
 };
-pub use widgets::{register_factor, register_scale};

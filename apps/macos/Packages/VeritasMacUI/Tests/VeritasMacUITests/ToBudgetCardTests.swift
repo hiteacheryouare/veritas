@@ -67,7 +67,7 @@ struct ToBudgetCardTests {
 		#expect(!plain.contains("held"), "nothing held, nothing said")
 		sheet.forNextMonth = 20_000
 		let held = ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {}).accessibilityText
-		#expect(held == plain + ", " + screen.format.amount(20_000, on: .budget) + " held for next month", "the line the card shows")
+		#expect(held == plain + ", " + screen.format.amount(20_000) + " held for next month", "the line the card shows")
 	}
 
 	@Test func tb_1_1_aDenseScreenKeepsTheCardSmaller() async throws {

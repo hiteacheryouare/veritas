@@ -397,6 +397,22 @@ public final class DashboardModel {
 		await load()
 	}
 
+	/// Move Up and Move Down in the page menu, the keyboard and menu way to
+	/// reorder that Actual does by dragging in its page selector.
+	public func moveDashboard(by step: Int) async {
+		guard let id = sheet?.id, canMoveDashboard(by: step), let index = sheets.firstIndex(where: { $0.id == id }) else { return }
+		let after = index + step + (step > 0 ? 1 : 0)
+		let before = sheets.indices.contains(after) ? sheets[after].id : nil
+		await workspace.change { try await $0.moveDashboard(id, before: before) }
+		pageID = id
+		await load()
+	}
+
+	public func canMoveDashboard(by step: Int) -> Bool {
+		guard let id = sheet?.id, let index = sheets.firstIndex(where: { $0.id == id }) else { return false }
+		return sheets.indices.contains(index + step)
+	}
+
 	public func deleteDashboard() async {
 		guard let id = sheet?.id else { return }
 		await workspace.change { try await $0.deleteDashboard(id) }

@@ -30,10 +30,8 @@ public final class WhatIfsModel {
 	public var isReadOnly: Bool { workspace.readOnly != nil }
 	public var words: ForecastWords { ForecastWords(names: names, goals: goals, format: format) }
 
-	/// Register amounts read at 2 places; a goal contribution reads at the budget's (D63).
-	public func reader(_ scale: MoneyFormat.Scale) -> any AmountReader {
-		scale == .budget ? workspace.budgetAmountReader : CoreAmountReader()
-	}
+	public var registerReader: any AmountReader { CoreAmountReader() }
+	public var budgetReader: any AmountReader { workspace.budgetAmountReader }
 
 	public func load() async {
 		loadGeneration += 1
