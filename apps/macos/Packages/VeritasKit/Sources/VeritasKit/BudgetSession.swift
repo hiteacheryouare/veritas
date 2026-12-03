@@ -226,6 +226,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	@discardableResult
 	func createDashboard(named name: String) async throws -> String
 	func renameDashboard(_ id: String, to name: String) async throws
+	/// Puts the dashboard before `before`, or last when it's `nil`.
+	func moveDashboard(_ id: String, before: String?) async throws
 	func deleteDashboard(_ id: String) async throws
 	/// A saved report's settings with its filters.
 	func reportDraft(_ id: String) async throws -> ReportDraft

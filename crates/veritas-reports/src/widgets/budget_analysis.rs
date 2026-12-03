@@ -216,11 +216,17 @@ pub fn budget_analysis(
 		.and_then(|meta| meta.get("showHiddenCategories"))
 		.and_then(Json::as_bool)
 		.unwrap_or(false);
+	let group_hidden = |category: &Category| {
+		budget
+			.category_groups
+			.get(&category.group)
+			.is_some_and(|group| !group.tombstone && group.hidden)
+	};
 	let mut base: Vec<&Category> = budget
 		.categories
 		.values()
 		.filter(|category| !category.tombstone && !category.is_income)
-		.filter(|category| show_hidden || !category.hidden)
+		.filter(|category| show_hidden || !(category.hidden || group_hidden(category)))
 		.collect();
 	base.sort_by(|a, b| {
 		a.sort_order
@@ -271,8 +277,9 @@ pub fn budget_analysis(
 
 	let first = YearMonth::new(start.year(), start.month())?;
 	let last = YearMonth::new(end.year(), end.month())?;
-	let mut running = month_totals(budget, sheet, first.offset(-1)?, &included)?.carryover;
-	let mut overspending_before = 0_i64;
+	let before = month_totals(budget, sheet, first.offset(-1)?, &included)?;
+	let mut running = before.carryover;
+	let mut overspending_before = before.overspending;
 	let (mut total_budgeted, mut total_spent, mut total_adjustment) = (0_i64, 0_i64, 0_i64);
 	let mut months = Vec::new();
 	let mut month = first;

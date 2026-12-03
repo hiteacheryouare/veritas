@@ -468,6 +468,12 @@ pub enum Command {
 		page_id: String,
 		name: String,
 	},
+	/// v35. Puts the page before `before_page_id`, or last when it's `nil`,
+	/// and renumbers every page as Actual's `dashboard-move` does.
+	MoveDashboard {
+		page_id: String,
+		before_page_id: Option<String>,
+	},
 	/// Deletes the page and its widgets. The last page can't be deleted.
 	DeleteDashboard {
 		page_id: String,
@@ -1243,6 +1249,10 @@ impl Command {
 			}
 			Command::CreateDashboard { name } => dashboards::create_dashboard(data, name),
 			Command::RenameDashboard { page_id, name } => reports::rename_page(data, page_id, name),
+			Command::MoveDashboard {
+				page_id,
+				before_page_id,
+			} => reports::move_page(data, page_id, before_page_id.as_deref()),
 			Command::DeleteDashboard { page_id } => reports::delete_page(data, page_id),
 			Command::CreateScenario {
 				name,

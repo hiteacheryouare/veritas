@@ -1418,6 +1418,10 @@ fn every_dashboard_edit_is_one_undo_step_and_survives_redo_and_a_reopen() {
 		page_id: page.clone(),
 		name: "Travel".to_owned(),
 	});
+	step(Command::MoveDashboard {
+		page_id: page.clone(),
+		before_page_id: Some(MAIN.to_owned()),
+	});
 	let spending = block_on(session.custom_report(
 		SPENDING_REPORT.to_owned(),
 		"2026-11-13".to_owned(),
@@ -1758,6 +1762,211 @@ fn dashboards_are_listed_in_actuals_order() {
 	assert_eq!(theirs(&edited), expected, "Actual agrees on the export");
 	session.close().unwrap();
 	assert_eq!(ours(&open(&dir)), expected, "a reopen keeps the order");
+}
+
+/// What Actual stores for each page: its `sort_order` and the rest of the
+/// row, by id.
+fn page_rows(oracle: &Path, zip: &Path) -> BTreeMap<String, Value> {
+	table(&raw_dump(oracle, zip), "dashboard_pages")
+		.into_iter()
+		.map(|(id, row)| (id, row.clone()))
+		.collect()
+}
+
+#[test]
+fn moving_a_dashboard_writes_what_actuals_dashboard_move_writes() {
+	// G2. The same moves made by Veritas's `MoveDashboard` and by Actual's
+	// own `dashboard-move` handler leave the same `dashboard_pages` rows,
+	// every page renumbered, and Actual lists Veritas's export in Veritas's
+	// order. Each move is one undo step.
+	let scratch = Scratch::new("page-move");
+	let Some(oracle) = oracle() else {
+		return;
+	};
+	const TAXES: &str = "0a000000-0000-4000-8000-000000000001";
+	const ZOO: &str = "ff000000-0000-4000-8000-000000000002";
+	let start = scratch.join("pages.zip");
+	apply(
+		&oracle,
+		&all_features(),
+		json!([
+			{"op": "createDashboardPage", "id": TAXES, "name": "Taxes"},
+			{"op": "createDashboardPage", "id": ZOO, "name": "Zoo"},
+		]),
+		&start,
+		7,
+	);
+	let moves: [(&str, Option<&str>); 5] = [
+		(ZOO, Some(MAIN)),
+		(MAIN, None),
+		(TAXES, Some(DEEP_DIVE)),
+		(DEEP_DIVE, Some(DEEP_DIVE)),
+		(ZOO, Some(TAXES)),
+	];
+
+	let dir = scratch.join("veritas");
+	let session = import(&start, &dir);
+	let names = |session: &Session| -> Vec<String> {
+		dashboards(session, "2026-11-13")
+			.into_iter()
+			.map(|page| page.name)
+			.collect()
+	};
+	let mut shown = vec![names(&session)];
+	for (page, before) in moves {
+		perform(
+			&session,
+			Command::MoveDashboard {
+				page_id: page.to_owned(),
+				before_page_id: before.map(str::to_owned),
+			},
+		);
+		shown.push(names(&session));
+	}
+	assert_eq!(
+		shown.last().unwrap(),
+		&["Zoo", "Taxes", "Deep dive", "Main"]
+	);
+	for refused in [
+		Command::MoveDashboard {
+			page_id: "no-such-page".to_owned(),
+			before_page_id: None,
+		},
+		Command::MoveDashboard {
+			page_id: ZOO.to_owned(),
+			before_page_id: Some("no-such-page".to_owned()),
+		},
+	] {
+		assert!(
+			matches!(
+				session.perform(refused),
+				Err(veritas_ffi::FfiError::NotFound { .. })
+			),
+			"Actual refuses a page or target it doesn't have"
+		);
+	}
+	let ours = scratch.join("ours.zip");
+	export(&session, &ours);
+
+	let theirs = scratch.join("theirs.zip");
+	let ops: Vec<Value> = moves
+		.iter()
+		.map(|(page, before)| json!({"op": "moveDashboardPage", "id": page, "targetId": before}))
+		.collect();
+	apply(&oracle, &start, Value::Array(ops), &theirs, 7);
+	assert_eq!(
+		page_rows(&oracle, &ours),
+		page_rows(&oracle, &theirs),
+		"Actual writes the same dashboard_pages rows"
+	);
+	let listed: Vec<String> = serde_json::from_slice::<Value>(&node(
+		&oracle,
+		&["dashboards", &text(&ours)],
+		"2026-11-13",
+		1,
+	))
+	.unwrap()["pages"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|page| page["name"].as_str().unwrap().to_owned())
+		.collect();
+	assert_eq!(
+		&listed,
+		shown.last().unwrap(),
+		"Actual reads the export in order"
+	);
+
+	let mut expected = shown.clone();
+	expected.dedup();
+	for n in (0..expected.len() - 1).rev() {
+		session.undo().unwrap();
+		assert_eq!(names(&session), expected[n], "undoing move {}", n + 1);
+	}
+}
+
+#[test]
+fn a_widget_whose_page_is_gone_shows_on_the_first_page_and_keeps_its_page() {
+	// G3. A widget synced from a device whose seeded page had another id
+	// points at a page this file doesn't have. Actual keeps the row live and
+	// its dashboard hook shows it on the first page by `sort_order`
+	// (`dc/hooks/useDashboardPages.ts:18-38`). That hook is React, so the
+	// oracle can't run it: the oracle makes the row through Actual's own
+	// `dashboard-add-widget` and moves Deep dive first, and the test checks
+	// Veritas adopts it there and never rewrites its page.
+	let scratch = Scratch::new("orphan");
+	let Some(oracle) = oracle() else {
+		return;
+	};
+	const ORPHAN: &str = "0e000000-0000-4000-8000-00000000000a";
+	const OTHER_DEVICE_PAGE: &str = "d0000000-0000-4000-8000-0000000000aa";
+	let zip = scratch.join("orphan.zip");
+	apply(
+		&oracle,
+		&all_features(),
+		json!([
+			{"op": "addDashboardWidget", "id": ORPHAN, "page": OTHER_DEVICE_PAGE, "type": "markdown-card",
+				"x": 0, "y": 60, "width": 4, "height": 2, "meta": {"content": "From my phone"}},
+			{"op": "moveDashboardPage", "id": DEEP_DIVE, "targetId": MAIN},
+		]),
+		&zip,
+		7,
+	);
+	let stored = table(&raw_dump(&oracle, &zip), "dashboard")[ORPHAN].clone();
+	assert_eq!(stored["dashboard_page_id"], json!(OTHER_DEVICE_PAGE));
+	assert_eq!(
+		stored["tombstone"],
+		json!(0),
+		"Actual keeps the widget live"
+	);
+
+	let session = import(&zip, &scratch.join("veritas"));
+	let pages = dashboards(&session, "2026-11-13");
+	let holding: Vec<&str> = pages
+		.iter()
+		.filter(|page| page.widgets.iter().any(|widget| widget.id == ORPHAN))
+		.map(|page| page.id.as_str())
+		.collect();
+	assert_eq!(holding, [DEEP_DIVE], "only on the first page");
+	assert!(matches!(
+		&widget(&pages, ORPHAN).view,
+		WidgetView::Markdown { text, .. } if text == "From my phone"
+	));
+
+	perform(
+		&session,
+		Command::PlaceWidget {
+			widget_id: ORPHAN.to_owned(),
+			x: 4,
+			y: 0,
+			width: 4,
+			height: 2,
+		},
+	);
+	perform(
+		&session,
+		Command::MoveDashboard {
+			page_id: MAIN.to_owned(),
+			before_page_id: Some(DEEP_DIVE.to_owned()),
+		},
+	);
+	let pages = dashboards(&session, "2026-11-13");
+	assert_eq!(pages[0].id, MAIN);
+	assert!(pages[0].widgets.iter().any(|widget| widget.id == ORPHAN));
+	assert!(pages[1].widgets.iter().all(|widget| widget.id != ORPHAN));
+
+	let exported = scratch.join("exported.zip");
+	export(&session, &exported);
+	let written = table(&raw_dump(&oracle, &exported), "dashboard")[ORPHAN].clone();
+	assert_eq!(
+		written["dashboard_page_id"],
+		json!(OTHER_DEVICE_PAGE),
+		"adopting is display only"
+	);
+	assert_eq!(
+		(written["x"].clone(), written["y"].clone()),
+		(json!(4), json!(0))
+	);
 }
 
 #[test]
