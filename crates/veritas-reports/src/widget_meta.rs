@@ -835,7 +835,7 @@ mod tests {
 	}
 
 	#[test]
-	fn a_typed_negative_amount_is_saved_as_zero_as_actuals_editor_does() {
+	fn a_typed_amount_is_saved_within_zero_and_the_maximum_as_actuals_editor_does() {
 		let stored = r#"{"lumpSums":[{"id":"house","age":62,"amount":5000000}]}"#;
 		let kind = Some(WidgetType::MonteCarlo);
 		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
@@ -843,6 +843,11 @@ mod tests {
 		assert_eq!(
 			write_settings(kind, Some(stored), &settings).unwrap(),
 			meta(r#"{"lumpSums":[{"id":"house","age":62,"amount":0}]}"#)
+		);
+		settings.monte_carlo.as_mut().unwrap().lump_sums[0].amount = 1e20;
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings).unwrap(),
+			meta(r#"{"lumpSums":[{"id":"house","age":62,"amount":100000000000000}]}"#)
 		);
 	}
 
@@ -934,7 +939,7 @@ mod tests {
 				..base.clone()
 			},
 			MonteCarloLumpSum {
-				amount: 1e20,
+				amount: f64::NAN,
 				..base.clone()
 			},
 			MonteCarloLumpSum {

@@ -155,10 +155,8 @@ fn check(lump_sums: &[MonteCarloLumpSum]) -> Result<(), CoreError> {
 		if !lump_sum.age.is_finite() {
 			return Err(invalid("A one-off withdrawal needs an age."));
 		}
-		if !(0.0..=MAX_AMOUNT).contains(&lump_sum.amount) {
-			return Err(invalid(
-				"A one-off withdrawal's amount can't be that large.",
-			));
+		if !lump_sum.amount.is_finite() {
+			return Err(invalid("A one-off withdrawal needs an amount."));
 		}
 		if !(0.0..=MAX_WITHDRAWAL_TAX_RATE).contains(&lump_sum.tax_rate) {
 			return Err(invalid(
@@ -232,8 +230,8 @@ pub(crate) fn lump_sums_json(
 				.find(|old| old.id == lump_sum.id)
 				.is_none_or(|old| old.amount != lump_sum.amount);
 			MonteCarloLumpSum {
-				amount: if edited && lump_sum.amount < 0.0 {
-					0.0
+				amount: if edited && lump_sum.amount.is_finite() {
+					clamp(lump_sum.amount, 0.0, MAX_AMOUNT)
 				} else {
 					lump_sum.amount
 				},
