@@ -70,7 +70,7 @@ public enum ToBudgetWords {
 	/// Veritas goal.
 	public static func source(_ fill: ToBudgetFill, format: MoneyFormat) -> String? {
 		guard fill.reason == .goalShortfall, let goal = fill.storedGoal else { return nil }
-		return "Goal \(format.currency(goal, on: .budget)) in your automations"
+		return "Goal \(format.currency(goal)) in your automations"
 	}
 
 	/// The whole line as VoiceOver reads it (TB-8 example 10): "Insurance

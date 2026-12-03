@@ -11,9 +11,10 @@ use crate::bus::ChangeSet;
 #[derive(Default)]
 pub(crate) struct SheetCache {
 	sheet: Option<EnvelopeSheet>,
-	/// Every month the session has created. A rebuilt sheet keeps them, and
-	/// only reopening the budget lets the range shrink (PAR-1 rule 2).
-	created: Option<BudgetRange>,
+	/// Every month the session has created, and the latest date it saw. A
+	/// rebuilt sheet keeps them, and only reopening the budget lets the range
+	/// shrink (PAR-1 rule 2).
+	created: Option<(BudgetRange, CivilDate)>,
 }
 
 impl SheetCache {
@@ -28,9 +29,16 @@ impl SheetCache {
 			.as_ref()
 			.is_none_or(|sheet| sheet.today() != today);
 		if stale {
+			// Actual's months only grow while its clock moves on. A date
+			// earlier than the session's is another day's view of the file,
+			// which Actual would open afresh, so it starts from its range.
+			let kept = self
+				.created
+				.filter(|(_, seen)| today >= *seen)
+				.map(|(range, _)| range);
 			let fresh = BudgetRange::of(data, today)?;
-			let range = self.created.map_or(fresh, |created| created.union(fresh));
-			self.created = Some(range);
+			let range = kept.map_or(fresh, |kept| kept.union(fresh));
+			self.created = Some((range, today));
 			self.sheet = Some(EnvelopeSheet::compute_over(data, today, range)?);
 		}
 		self.sheet
@@ -48,7 +56,7 @@ impl SheetCache {
 		self.get(data, today)?;
 		if let Some(sheet) = self.sheet.as_mut() {
 			sheet.extend_range(data)?;
-			self.created = Some(sheet.range());
+			self.created = Some((sheet.range(), sheet.today()));
 		}
 		Ok(())
 	}
@@ -107,7 +115,7 @@ impl SheetCache {
 			})
 		};
 		match updated {
-			Ok(()) => self.created = Some(sheet.range()),
+			Ok(()) => self.created = Some((sheet.range(), sheet.today())),
 			Err(_) => self.sheet = None,
 		}
 	}
