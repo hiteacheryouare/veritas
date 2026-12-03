@@ -35,7 +35,7 @@ struct CardDetail: View {
 						}
 						if case .monteCarlo = card.content {
 							Divider()
-							MonteCarloRunSection(workspace: workspace, widgetID: card.id)
+							MonteCarloReportSection(workspace: workspace, widgetID: card.id)
 								.id(card.id)
 						}
 						if case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, true, _, _) = card.content {

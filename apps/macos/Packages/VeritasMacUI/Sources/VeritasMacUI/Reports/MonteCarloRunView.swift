@@ -3,73 +3,122 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// One simulated run of a Monte Carlo card, year by year, as Actual's report
-/// page shows it (`MonteCarloRunDetailTable.tsx`).
-struct MonteCarloRunSection: View {
+/// The rest of Actual's Monte Carlo report page under the fan chart
+/// (`MonteCarlo.tsx`): one run's cashflow or pot balances, the runs list and
+/// the year-by-year drill-in it opens, and the depletion histogram.
+struct MonteCarloReportSection: View {
 	@Bindable var workspace: WorkspaceModel
-	@State private var model: MonteCarloRunModel
-	@State private var expanded: Set<UInt32> = []
-	@State private var working: Set<UInt32> = []
+	@State private var model: MonteCarloReportModel
 
 	init(workspace: WorkspaceModel, widgetID: String) {
 		self.workspace = workspace
-		_model = State(initialValue: MonteCarloRunModel(workspace: workspace, widgetID: widgetID))
+		_model = State(initialValue: MonteCarloReportModel(workspace: workspace, widgetID: widgetID))
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
-			HStack(spacing: Spacing.s3) {
-				Text("Year by year")
-					.font(.text(.heading, weight: .semibold))
-				Picker("Run", selection: $model.percentile) {
-					ForEach(MonteCarloRunWords.percentiles, id: \.value) { Text($0.title).tag($0.value) }
-				}
-				.fixedSize()
-				.accessibilityIdentifier("cardDetail.run.percentile")
-				Spacer()
-				if let words = model.words {
-					let all = Set(words.years.map(\.year))
-					Button(expanded == all && !all.isEmpty ? "Collapse all years" : "Expand all years") {
-						if expanded == all {
-							expanded = []
-							working = []
-						} else {
-							expanded = all
-						}
+		VStack(alignment: .leading, spacing: Spacing.s5) {
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				HStack(spacing: Spacing.s3) {
+					Text(model.view.heading)
+						.font(.text(.heading, weight: .semibold))
+					Picker("View", selection: $model.view) {
+						ForEach(MonteCarloReportModel.View.allCases, id: \.self) { Text($0.title).tag($0) }
 					}
-					.buttonStyle(.borderless)
+					.pickerStyle(.segmented)
+					.fixedSize()
+					.accessibilityIdentifier("cardDetail.monteCarlo.view")
+					Spacer()
+					if model.view != .runs {
+						Picker("Run", selection: $model.scenarioPercentile) {
+							ForEach(MonteCarloRunWords.percentiles, id: \.value) { Text($0.title).tag($0.value) }
+						}
+						.fixedSize()
+						.accessibilityIdentifier("cardDetail.monteCarlo.scenario")
+					}
+				}
+				switch model.view {
+				case .cashflow:
+					caption(MonteCarloReportWords.cashflowCaption)
+					if let run = model.scenario { CashflowChart(run: run, format: model.format) }
+				case .pots:
+					caption(MonteCarloReportWords.potsCaption)
+					if let run = model.scenario { PotBalancesChart(run: run, format: model.format) }
+				case .runs:
+					if let run = model.selected {
+						RunDrillIn(model: model, run: run)
+					} else if let report = model.report {
+						RunsList(model: model, report: report)
+					}
 				}
 			}
-			if let words = model.words {
-				Text(words.header)
-					.font(.text(.body, weight: .semibold))
-				Text(words.totals)
-					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
-				ScrollView(.horizontal) {
-					RunTable(words: words, expanded: $expanded, working: $working)
-				}
-				if let locked = words.lockedAtFailure {
-					Text(locked)
-						.font(.text(.body))
-						.foregroundStyle(.textSecondary)
-				}
-			} else {
-				ProgressView()
-					.controlSize(.small)
+			if let report = model.report {
+				Divider()
+				DepletionHistogram(report: report)
 			}
 		}
-		.task(id: TaskKey(changes: workspace.changeCount, percentile: model.percentile)) {
-			await model.load()
-			expanded = []
-			working = []
-		}
-		.containerIdentifier("cardDetail.run")
+		.task(id: workspace.changeCount) { await model.load() }
+		.onChange(of: model.scenarioPercentile) { Task { await model.loadScenario() } }
+		.containerIdentifier("cardDetail.monteCarloReport")
 	}
 
-	private struct TaskKey: Hashable {
-		let changes: Int
-		let percentile: Double
+	private func caption(_ text: String) -> some View {
+		Text(text)
+			.font(.text(.body))
+			.foregroundStyle(.textSecondary)
+			.fixedSize(horizontal: false, vertical: true)
+	}
+}
+
+/// One run opened from the list: its cashflow or pots above the
+/// year-by-year table (`MonteCarloRunDetailTable.tsx`).
+private struct RunDrillIn: View {
+	@Bindable var model: MonteCarloReportModel
+	let run: MonteCarloRun
+	@State private var expanded: Set<UInt32> = []
+	@State private var working: Set<UInt32> = []
+
+	var body: some View {
+		let words = MonteCarloRunWords(run: run, format: model.format)
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			HStack(spacing: Spacing.s3) {
+				Button(MonteCarloReportWords.backToRuns) { model.closeRun() }
+					.accessibilityIdentifier("cardDetail.monteCarlo.back")
+				Text(words.header)
+					.font(.text(.body, weight: .semibold))
+				Spacer()
+				let all = Set(words.years.map(\.year))
+				Button(expanded == all && !all.isEmpty ? "Collapse all years" : "Expand all years") {
+					if expanded == all {
+						expanded = []
+						working = []
+					} else {
+						expanded = all
+					}
+				}
+				.buttonStyle(.borderless)
+			}
+			Picker("Chart", selection: $model.detailChart) {
+				ForEach(MonteCarloReportModel.Chart.allCases, id: \.self) { Text($0.title).tag($0) }
+			}
+			.pickerStyle(.segmented)
+			.fixedSize()
+			switch model.detailChart {
+			case .cashflow: CashflowChart(run: run, format: model.format)
+			case .pots: PotBalancesChart(run: run, format: model.format)
+			}
+			Text(words.totals)
+				.font(.text(.body))
+				.foregroundStyle(.textSecondary)
+			ScrollView(.horizontal) {
+				RunTable(words: words, expanded: $expanded, working: $working)
+			}
+			if let locked = words.lockedAtFailure {
+				Text(locked)
+					.font(.text(.body))
+					.foregroundStyle(.textSecondary)
+			}
+		}
+		.id(run.simulationIndex)
 	}
 }
 

@@ -1760,6 +1760,76 @@ fn monte_carlo_one_off_withdrawals_save_as_actuals_editor_saves_them() {
 		"only a Monte Carlo card has runs"
 	);
 
+	// The report page around it: the runs list in Actual's worst-first
+	// order, each row opening the run it names, and the histogram's bars.
+	let report =
+		block_on(session.monte_carlo_report("retire".to_owned(), CancelToken::new())).unwrap();
+	std::fs::write(
+		&request,
+		json!([{"id": "retire", "type": "monte-carlo-card", "meta": saved, "rank": true}])
+			.to_string(),
+	)
+	.unwrap();
+	let theirs: Value = serde_json::from_slice(&node(
+		&oracle,
+		&["widgets", &text(&ours_zip), &text(&request)],
+		"2026-11-13",
+		1,
+	))
+	.unwrap();
+	let ranked: Vec<u64> = theirs["retire"]["ranked"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|index| index.as_u64().unwrap())
+		.collect();
+	assert_eq!(
+		report
+			.runs
+			.iter()
+			.map(|run| u64::from(run.simulation_index))
+			.collect::<Vec<_>>(),
+		ranked,
+		"the runs list's order"
+	);
+	let histogram = theirs["retire"]["result"]["depletionHistogram"]
+		.as_array()
+		.unwrap();
+	assert_eq!(report.histogram.len(), histogram.len());
+	for (ours, theirs) in report.histogram.iter().zip(histogram) {
+		assert_eq!(u64::from(ours.count), theirs["count"].as_u64().unwrap());
+		assert_eq!(ours.age, 60.0 + theirs["year"].as_f64().unwrap() - 1.0);
+	}
+	assert_eq!(
+		report.failed_count + report.survived_count,
+		report.simulation_count
+	);
+	let worst = report.runs[0];
+	let opened = block_on(session.monte_carlo_run_at(
+		"retire".to_owned(),
+		worst.simulation_index,
+		CancelToken::new(),
+	))
+	.unwrap();
+	assert_eq!(opened.simulation_index, worst.simulation_index);
+	let median =
+		block_on(session.monte_carlo_run("retire".to_owned(), 0.0, CancelToken::new())).unwrap();
+	assert_eq!(
+		opened, median,
+		"the worst row opens the same run as the worst-run picker"
+	);
+	assert_eq!(opened.pot_balances.len(), opened.years.len());
+	assert_eq!(opened.cashflow.points.len(), opened.years.len());
+	assert!(
+		block_on(session.monte_carlo_run_at(
+			"retire".to_owned(),
+			report.simulation_count,
+			CancelToken::new()
+		))
+		.is_err(),
+		"a run past the last is refused"
+	);
+
 	session.undo().unwrap();
 	let undone_zip = scratch.join("undone.zip");
 	export(&session, &undone_zip);

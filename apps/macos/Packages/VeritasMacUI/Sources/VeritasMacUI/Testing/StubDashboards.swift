@@ -97,7 +97,62 @@ final class StubDashboards: @unchecked Sendable {
 				withdrawn: years.reduce(0) { $0 + $1.withdrawal + $1.lumpSumWithdrawal },
 				tax: years.reduce(0) { $0 + $1.lumpSumTax }, fees: 0, income: 0, incomeTax: 0,
 				lumpSums: years.reduce(0) { $0 + $1.lumpSumWithdrawal }
+			),
+			cashflow: MonteCarloCashflow(
+				inflow: [
+					MonteCarloSeries(kind: .pot, index: 0, name: "", color: .palette(index: 0)),
+					MonteCarloSeries(kind: .pot, index: 1, name: "Brokerage", color: .palette(index: 1)),
+					MonteCarloSeries(kind: .pot, index: 2, name: "", color: .palette(index: 2))
+				],
+				outflow: [
+					MonteCarloSeries(kind: .phase, index: 0, name: "", color: .palette(index: 8)),
+					MonteCarloSeries(kind: .tax, index: 0, name: "", color: .negative),
+					MonteCarloSeries(kind: .lumpSum, index: 0, name: "House deposit", color: .palette(index: 6))
+				],
+				groups: [
+					MonteCarloCashflowGroup(kind: .withdrawals, series: [0, 1, 2], listMembers: true),
+					MonteCarloCashflowGroup(kind: .tax, series: [4], listMembers: false),
+					MonteCarloCashflowGroup(kind: .spending, series: [3], listMembers: true),
+					MonteCarloCashflowGroup(kind: .lumpSums, series: [5], listMembers: true)
+				],
+				points: years.map { year in
+					let withdrawn = year.potWithdrawals
+					let amounts = [0, withdrawn[1] + year.lumpSumWithdrawal, withdrawn[2], -year.plannedSpending, -year.lumpSumTax, -year.lumpSumAmounts[0]]
+					return MonteCarloCashflowPoint(
+						year: year.year, age: 45 + Double(year.year) - 1, afterDepletion: false, unspentIncome: 0, amounts: amounts,
+						groupTotals: [amounts[0] + amounts[1] + amounts[2], amounts[4], amounts[3], amounts[5]]
+					)
+				}
+			),
+			potBalances: years.map { year in
+				MonteCarloPotBalancesPoint(
+					year: year.year, age: 45 + Double(year.year) - 1, afterDepletion: false, balances: year.potBalances,
+					total: year.endBalance
+				)
+			}
+		)
+	}
+
+	/// The stub plan's runs, worst first, with the failures between 82 and 89.
+	static func report(_ widgetID: String) throws -> MonteCarloReport {
+		guard widgetID == "montecarlo" else { throw FfiError.Invalid(message: "Only a Monte Carlo card has runs.") }
+		let runs = (0..<5_000).map { rank -> MonteCarloRunSummary in
+			let failed = rank < 735
+			return MonteCarloRunSummary(
+				simulationIndex: UInt32((rank * 7_919) % 5_000),
+				depletionAge: failed ? 82 + Double(rank % 8) : nil,
+				endingBalance: failed ? 0 : Double(rank - 734) * 40_000,
+				totalWithdrawn: 135_000_000 + Double(rank) * 9_000
 			)
+		}
+		let histogram = (1...45).map { year -> MonteCarloDepletionBin in
+			let age = 45 + Double(year) - 1
+			return MonteCarloDepletionBin(age: age, count: (82.0...89.0).contains(age) ? 92 - UInt32(abs(age - 85.5) * 8) : 0)
+		}
+		return MonteCarloReport(
+			simulationCount: 5_000, startAge: 45, runs: runs, histogram: histogram,
+			failedCount: histogram.reduce(0) { $0 + $1.count }, survivedCount: 5_000 - histogram.reduce(0) { $0 + $1.count },
+			earliestDepletionAge: 82, medianDepletionAge: 85, latestDepletionAge: 89
 		)
 	}
 

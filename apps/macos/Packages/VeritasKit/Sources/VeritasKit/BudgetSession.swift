@@ -228,6 +228,10 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws
 	/// A Monte Carlo card's run at `percentile` of the worst-first ranking, year by year.
 	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun
+	/// The run a runs-list row names, by its 0-based index.
+	func monteCarloRunAt(_ widgetID: String, simulationIndex: UInt32) async throws -> MonteCarloRun
+	/// A Monte Carlo card's runs, worst outcome first, and its depletion histogram.
+	func monteCarloReport(_ widgetID: String) async throws -> MonteCarloReport
 	/// Returns the new dashboard's id.
 	@discardableResult
 	func createDashboard(named name: String) async throws -> String
@@ -329,6 +333,14 @@ public extension BudgetSession {
 
 	/// Test sessions that open no Monte Carlo card needn't answer it.
 	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
+		throw FfiError.Invalid(message: "This session has no Monte Carlo runs.")
+	}
+
+	func monteCarloRunAt(_ widgetID: String, simulationIndex: UInt32) async throws -> MonteCarloRun {
+		throw FfiError.Invalid(message: "This session has no Monte Carlo runs.")
+	}
+
+	func monteCarloReport(_ widgetID: String) async throws -> MonteCarloReport {
 		throw FfiError.Invalid(message: "This session has no Monte Carlo runs.")
 	}
 
