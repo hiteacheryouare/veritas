@@ -679,6 +679,59 @@ mod tests {
 	}
 
 	#[test]
+	fn the_editors_defaults_and_notes_come_from_the_core() {
+		use crate::widgets::monte_carlo::{LumpSumWarning, lump_sum_warning};
+		let kind = Some(WidgetType::MonteCarlo);
+		let read = |text: &str| {
+			read_settings(kind, parse_meta(Some(text)).unwrap().as_ref())
+				.monte_carlo
+				.unwrap()
+		};
+		let plan = read(
+			r#"{"currentAge":60,"targetAge":90,"pots":[{"id":"isa","name":"ISA"},{"id":"pension","accessAge":67}]}"#,
+		);
+		assert_eq!(plan.last_age, 89.0);
+		assert_eq!(plan.new_lump_sum.age, 65.0, "a few years out");
+		assert_eq!(plan.new_lump_sum.amount, 1_000_000.0);
+		assert!(plan.new_lump_sum.id.is_empty() && plan.new_lump_sum.adjusts_with_inflation);
+		let near_the_end = read(r#"{"currentAge":87,"targetAge":90}"#);
+		assert_eq!(
+			near_the_end.new_lump_sum.age, 89.0,
+			"never past the last year"
+		);
+
+		let at = |age: f64, source: Option<&str>| MonteCarloLumpSum {
+			age,
+			source_pot_id: source.map(str::to_owned),
+			..plan.new_lump_sum.clone()
+		};
+		assert_eq!(
+			lump_sum_warning(&plan, &at(90.0, Some("pension"))),
+			Some(LumpSumWarning::OutsidePlan {
+				age: 90.0,
+				current_age: 60.0,
+				last_age: 89.0
+			}),
+			"outside the plan wins over a locked pot"
+		);
+		assert!(matches!(
+			lump_sum_warning(&plan, &at(59.0, None)),
+			Some(LumpSumWarning::OutsidePlan { .. })
+		));
+		assert_eq!(
+			lump_sum_warning(&plan, &at(62.0, Some("pension"))),
+			Some(LumpSumWarning::SourceLocked {
+				pot_name: String::new(),
+				access_age: 67.0,
+				age: 62.0
+			})
+		);
+		assert_eq!(lump_sum_warning(&plan, &at(67.0, Some("pension"))), None);
+		assert_eq!(lump_sum_warning(&plan, &at(62.0, Some("isa"))), None);
+		assert_eq!(lump_sum_warning(&plan, &at(62.0, Some("gone"))), None);
+	}
+
+	#[test]
 	fn lump_sums_actuals_editor_would_never_save_are_refused() {
 		let kind = Some(WidgetType::MonteCarlo);
 		let fresh = read_settings(kind, None);

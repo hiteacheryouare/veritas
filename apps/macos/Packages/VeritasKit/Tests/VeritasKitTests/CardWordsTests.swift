@@ -63,7 +63,8 @@ struct CardWordsTests {
 	@Test func aMonteCarloCardWithOneOffWithdrawalsSaysHowTheyAreTaken() {
 		let plan = MonteCarloSettings(
 			lumpSums: [MonteCarloLumpSum(id: "a", name: "", age: 62, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0)],
-			pots: [], usesTaxBands: false, currentAge: 60, targetAge: 90
+			pots: [], usesTaxBands: false, currentAge: 60, targetAge: 90, lastAge: 89,
+			newLumpSum: MonteCarloLumpSum(id: "", name: "", age: 65, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0)
 		)
 		var config = WidgetConfig.empty
 		config.monteCarlo = plan
@@ -84,7 +85,7 @@ struct CardWordsTests {
 			MonteCarloPotChoice(id: "pension", name: "", isSurplus: false, accessAge: 67)
 		]
 		let lumpSum = MonteCarloLumpSum(id: "a", name: "", age: 62, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: "pension", taxRate: 0.2, taxableFraction: 0.5)
-		let plan = MonteCarloSettings(lumpSums: [lumpSum], pots: pots, usesTaxBands: false, currentAge: 60, targetAge: 90)
+		let plan = MonteCarloSettings(lumpSums: [lumpSum], pots: pots, usesTaxBands: false, currentAge: 60, targetAge: 90, lastAge: 89, newLumpSum: MonteCarloLumpSum(id: "", name: "", age: 65, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0))
 		#expect(CardWords.lumpSumName(lumpSum, index: 1) == "One-off 2")
 		#expect(plan.sourceChoices.map(\.label) == ["ISA", "Pot 2"], "the surplus pot isn't offered, and isn't counted")
 		#expect(CardWords.potLabel(pots, index: 0) == "Surplus cash")
@@ -100,10 +101,9 @@ struct CardWordsTests {
 		var untaxed = lumpSum
 		untaxed.taxRate = 0
 		#expect(CardWords.lumpSumTax(untaxed, usesTaxBands: false) == "Untaxed")
-		let fresh = plan.newLumpSum(id: "new")
-		#expect(fresh.age == 65 && fresh.amount == 1_000_000 && fresh.adjustsWithInflation && fresh.sourcePotId == nil)
-		let nearTheEnd = MonteCarloSettings(lumpSums: [], pots: pots, usesTaxBands: false, currentAge: 87, targetAge: 90)
-		#expect(nearTheEnd.newLumpSum().age == 89, "a new one never lands past the plan's last year")
+		let fresh = plan.addedLumpSum(id: "new")
+		#expect(fresh.id == "new" && fresh.age == plan.newLumpSum.age, "the core's defaults, with a fresh id")
+		#expect(plan.addedLumpSum().id.count == 36)
 	}
 
 	@Test func balanceForecastFootersFollowActualsWordsAndST1010() {

@@ -6,7 +6,7 @@
 use veritas_domain::CoreError;
 
 use super::config::{MonteCarloLumpSum, TaxModel, monte_carlo_config_from_meta};
-use super::js::{clamp, js_round};
+use super::js::{clamp, js_min, js_round};
 use super::simulation::{MAX_AMOUNT, MAX_WITHDRAWAL_TAX_RATE};
 use crate::json::Json;
 use crate::widgets::formula::js_number_text;
@@ -36,6 +36,72 @@ pub struct MonteCarloSettings {
 	pub uses_tax_bands: bool,
 	pub current_age: f64,
 	pub target_age: f64,
+	/// The plan's last simulated age, the one before the target age: the
+	/// latest a lump sum can land.
+	pub last_age: f64,
+	/// `createMonteCarloLumpSum` for this plan, with a blank id the shell
+	/// fills with a fresh UUID, as Actual's editor does.
+	pub new_lump_sum: MonteCarloLumpSum,
+}
+
+/// Why a lump sum won't be taken as set (`MonteCarloLumpSums.tsx:182-196`
+/// and its two notes).
+#[derive(Clone, Debug, PartialEq)]
+pub enum LumpSumWarning {
+	/// Its age is outside the plan's simulated years, so it's never taken.
+	OutsidePlan {
+		age: f64,
+		current_age: f64,
+		last_age: f64,
+	},
+	/// Its pot can't be drawn yet at that age, so the withdrawal order pays.
+	/// `pot_name` is as stored, blank for "that pot".
+	SourceLocked {
+		pot_name: String,
+		access_age: f64,
+		age: f64,
+	},
+}
+
+/// The note Actual's editor shows under a lump sum, if any.
+pub fn lump_sum_warning(
+	settings: &MonteCarloSettings,
+	lump_sum: &MonteCarloLumpSum,
+) -> Option<LumpSumWarning> {
+	let last_age = settings.last_age;
+	if lump_sum.age < settings.current_age || lump_sum.age > last_age {
+		return Some(LumpSumWarning::OutsidePlan {
+			age: lump_sum.age,
+			current_age: settings.current_age,
+			last_age,
+		});
+	}
+	let pot = settings
+		.pots
+		.iter()
+		.find(|pot| Some(&pot.id) == lump_sum.source_pot_id.as_ref())?;
+	let access_age = pot.access_age.filter(|access| *access > lump_sum.age)?;
+	Some(LumpSumWarning::SourceLocked {
+		pot_name: pot.name.clone(),
+		access_age,
+		age: lump_sum.age,
+	})
+}
+
+/// `createMonteCarloLumpSum` with the editor's starting age: a few years
+/// out, so it lands inside the plan without sitting on the current year
+/// (`MonteCarloLumpSums.tsx:78-87`, `monteCarloSimulation.ts:548-563`).
+fn new_lump_sum(current_age: f64, target_age: f64) -> MonteCarloLumpSum {
+	MonteCarloLumpSum {
+		id: String::new(),
+		name: String::new(),
+		age: js_min(target_age - 1.0, current_age + 5.0),
+		amount: 1_000_000.0,
+		adjusts_with_inflation: true,
+		source_pot_id: None,
+		tax_rate: 0.0,
+		taxable_fraction: 0.0,
+	}
 }
 
 /// The editor's view of the card's meta, or `None` when the card can't
@@ -64,6 +130,8 @@ pub fn monte_carlo_settings(meta: Option<&Json>) -> Option<MonteCarloSettings> {
 		uses_tax_bands: config.tax_model == TaxModel::Bands,
 		current_age: config.current_age,
 		target_age: config.target_age,
+		last_age: config.target_age - 1.0,
+		new_lump_sum: new_lump_sum(config.current_age, config.target_age),
 	})
 }
 

@@ -111,24 +111,60 @@ pub struct MonteCarloSettings {
 	pub uses_tax_bands: bool,
 	pub current_age: f64,
 	pub target_age: f64,
+	/// The plan's last simulated age, the latest a lump sum can land.
+	pub last_age: f64,
+	/// What "Add one-off withdrawal" adds: Actual's defaults for this plan,
+	/// with a blank `id` the shell fills with a fresh lowercase UUID.
+	pub new_lump_sum: MonteCarloLumpSum,
+}
+
+/// Why a lump sum won't be taken as set, for the note under its row.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum MonteCarloLumpSumWarning {
+	/// Never taken: its age is outside the plan, `currentAge` to `lastAge`.
+	OutsidePlan {
+		age: f64,
+		current_age: f64,
+		last_age: f64,
+	},
+	/// Its pot can't be drawn until `accessAge`, so the withdrawal order pays.
+	/// `potName` is as stored, blank for "that pot".
+	SourceLocked {
+		pot_name: String,
+		access_age: f64,
+		age: f64,
+	},
+}
+
+fn ffi_lump_sum(lump_sum: reports::monte_carlo::MonteCarloLumpSum) -> MonteCarloLumpSum {
+	MonteCarloLumpSum {
+		id: lump_sum.id,
+		name: lump_sum.name,
+		age: lump_sum.age,
+		amount: lump_sum.amount as i64,
+		adjusts_with_inflation: lump_sum.adjusts_with_inflation,
+		source_pot_id: lump_sum.source_pot_id,
+		tax_rate: lump_sum.tax_rate,
+		taxable_fraction: lump_sum.taxable_fraction,
+	}
+}
+
+fn core_lump_sum(lump_sum: &MonteCarloLumpSum) -> reports::monte_carlo::MonteCarloLumpSum {
+	reports::monte_carlo::MonteCarloLumpSum {
+		id: lump_sum.id.clone(),
+		name: lump_sum.name.clone(),
+		age: lump_sum.age,
+		amount: lump_sum.amount as f64,
+		adjusts_with_inflation: lump_sum.adjusts_with_inflation,
+		source_pot_id: lump_sum.source_pot_id.clone(),
+		tax_rate: lump_sum.tax_rate,
+		taxable_fraction: lump_sum.taxable_fraction,
+	}
 }
 
 fn monte_carlo_settings(settings: reports::monte_carlo::MonteCarloSettings) -> MonteCarloSettings {
 	MonteCarloSettings {
-		lump_sums: settings
-			.lump_sums
-			.into_iter()
-			.map(|lump_sum| MonteCarloLumpSum {
-				id: lump_sum.id,
-				name: lump_sum.name,
-				age: lump_sum.age,
-				amount: lump_sum.amount as i64,
-				adjusts_with_inflation: lump_sum.adjusts_with_inflation,
-				source_pot_id: lump_sum.source_pot_id,
-				tax_rate: lump_sum.tax_rate,
-				taxable_fraction: lump_sum.taxable_fraction,
-			})
-			.collect(),
+		lump_sums: settings.lump_sums.into_iter().map(ffi_lump_sum).collect(),
 		pots: settings
 			.pots
 			.into_iter()
@@ -142,33 +178,63 @@ fn monte_carlo_settings(settings: reports::monte_carlo::MonteCarloSettings) -> M
 		uses_tax_bands: settings.uses_tax_bands,
 		current_age: settings.current_age,
 		target_age: settings.target_age,
+		last_age: settings.last_age,
+		new_lump_sum: ffi_lump_sum(settings.new_lump_sum),
 	}
 }
 
-/// Only the lump sums travel back; the core keeps the plan as stored.
-fn monte_carlo_lump_sums(
-	settings: &MonteCarloSettings,
-) -> reports::monte_carlo::MonteCarloSettings {
+/// The settings back in the core's terms. Only the lump sums are saved;
+/// the core keeps the plan as stored.
+fn core_settings(settings: &MonteCarloSettings) -> reports::monte_carlo::MonteCarloSettings {
 	reports::monte_carlo::MonteCarloSettings {
-		lump_sums: settings
-			.lump_sums
+		lump_sums: settings.lump_sums.iter().map(core_lump_sum).collect(),
+		pots: settings
+			.pots
 			.iter()
-			.map(|lump_sum| reports::monte_carlo::MonteCarloLumpSum {
-				id: lump_sum.id.clone(),
-				name: lump_sum.name.clone(),
-				age: lump_sum.age,
-				amount: lump_sum.amount as f64,
-				adjusts_with_inflation: lump_sum.adjusts_with_inflation,
-				source_pot_id: lump_sum.source_pot_id.clone(),
-				tax_rate: lump_sum.tax_rate,
-				taxable_fraction: lump_sum.taxable_fraction,
+			.map(|pot| reports::monte_carlo::MonteCarloPotChoice {
+				id: pot.id.clone(),
+				name: pot.name.clone(),
+				is_surplus: pot.is_surplus,
+				access_age: pot.access_age,
 			})
 			.collect(),
-		pots: Vec::new(),
 		uses_tax_bands: settings.uses_tax_bands,
 		current_age: settings.current_age,
 		target_age: settings.target_age,
+		last_age: settings.last_age,
+		new_lump_sum: core_lump_sum(&settings.new_lump_sum),
 	}
+}
+
+/// v34. The note Actual's editor shows under `lumpSum` as it's being
+/// edited, or `nil`: outside the plan first, then a source pot still locked
+/// at its age (`MonteCarloLumpSums.tsx`).
+#[uniffi::export]
+pub fn monte_carlo_lump_sum_warning(
+	settings: MonteCarloSettings,
+	lump_sum: MonteCarloLumpSum,
+) -> Option<MonteCarloLumpSumWarning> {
+	reports::monte_carlo::lump_sum_warning(&core_settings(&settings), &core_lump_sum(&lump_sum))
+		.map(|warning| match warning {
+			reports::monte_carlo::LumpSumWarning::OutsidePlan {
+				age,
+				current_age,
+				last_age,
+			} => MonteCarloLumpSumWarning::OutsidePlan {
+				age,
+				current_age,
+				last_age,
+			},
+			reports::monte_carlo::LumpSumWarning::SourceLocked {
+				pot_name,
+				access_age,
+				age,
+			} => MonteCarloLumpSumWarning::SourceLocked {
+				pot_name,
+				access_age,
+				age,
+			},
+		})
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -673,7 +739,7 @@ fn settings(
 		formula: config.formula.clone(),
 		report_id: config.report_id.clone(),
 		show_balance: config.show_balance,
-		monte_carlo: config.monte_carlo.as_ref().map(monte_carlo_lump_sums),
+		monte_carlo: config.monte_carlo.as_ref().map(core_settings),
 	})
 }
 

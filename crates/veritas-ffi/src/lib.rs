@@ -55,10 +55,11 @@ pub use dashboards::{
 	AgeGranularity, AgePoint, AgeTrend, BudgetAnalysisPoint, CalendarCardMonth, CalendarDayCell,
 	CrossoverCardPoint, DashboardPage, DashboardWidget, ForecastCardGranularity, ForecastCardPoint,
 	ForecastCardSource, FormulaError, FormulaErrorKind, FormulaFontSize, FormulaValue,
-	MonteCarloCardPoint, MonteCarloLumpSum, MonteCarloPotChoice, MonteCarloSettings,
-	NetWorthCardInterval, NetWorthCardPoint, NetWorthCardSeries, SankeyCardColor, SankeyCardLink,
-	SankeyCardMode, SankeyCardNode, SankeyFolded, SankeyLabel, SpendingCardDay, SpendingCardMode,
-	WidgetConfig, WidgetRange, WidgetTimeFrame, WidgetView,
+	MonteCarloCardPoint, MonteCarloLumpSum, MonteCarloLumpSumWarning, MonteCarloPotChoice,
+	MonteCarloSettings, NetWorthCardInterval, NetWorthCardPoint, NetWorthCardSeries,
+	SankeyCardColor, SankeyCardLink, SankeyCardMode, SankeyCardNode, SankeyFolded, SankeyLabel,
+	SpendingCardDay, SpendingCardMode, WidgetConfig, WidgetRange, WidgetTimeFrame, WidgetView,
+	monte_carlo_lump_sum_warning,
 };
 pub use forecast::{
 	BudgetSuggestion, FlowCertainty, Forecast, ForecastAccount, ForecastBandMethod,

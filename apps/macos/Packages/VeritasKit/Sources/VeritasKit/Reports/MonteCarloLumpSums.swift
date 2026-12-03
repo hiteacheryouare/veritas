@@ -4,16 +4,12 @@ import VeritasCore
 /// The Monte Carlo card's one-off withdrawals, as Actual's editor offers
 /// them (`MonteCarloLumpSums.tsx`). The core checks what is saved.
 extension MonteCarloSettings {
-	/// The plan's last simulated year is the one before the target age.
-	public var lastAge: Double { targetAge - 1 }
-
-	/// `createMonteCarloLumpSum`, a few years out so it lands inside the plan
-	/// without sitting on the current year.
-	public func newLumpSum(id: String = UUID().uuidString.lowercased()) -> MonteCarloLumpSum {
-		MonteCarloLumpSum(
-			id: id, name: "", age: min(lastAge, currentAge + 5), amount: 1_000_000, adjustsWithInflation: true,
-			sourcePotId: nil, taxRate: 0, taxableFraction: 0
-		)
+	/// The core's new lump sum for this plan, with a fresh id as Actual's
+	/// editor gives it.
+	public func addedLumpSum(id: String = UUID().uuidString.lowercased()) -> MonteCarloLumpSum {
+		var lumpSum = newLumpSum
+		lumpSum.id = id
+		return lumpSum
 	}
 
 	/// Every pot but the surplus pot, which the order drains first anyway.
@@ -30,15 +26,16 @@ extension MonteCarloSettings {
 		pots.first { $0.id == lumpSum.sourcePotId && !$0.isSurplus }
 	}
 
-	/// Why a lump sum won't be taken as set, worded for under its row.
+	/// The core's note under a lump sum, worded.
 	public func warning(for lumpSum: MonteCarloLumpSum) -> String? {
-		if lumpSum.age < currentAge || lumpSum.age > lastAge {
-			return CardWords.lumpSumOutsidePlan(age: lumpSum.age, currentAge: currentAge, lastAge: lastAge)
+		switch monteCarloLumpSumWarning(settings: self, lumpSum: lumpSum) {
+		case .outsidePlan(let age, let currentAge, let lastAge):
+			CardWords.lumpSumOutsidePlan(age: age, currentAge: currentAge, lastAge: lastAge)
+		case .sourceLocked(let potName, let accessAge, let age):
+			CardWords.lumpSumSourceLocked(pot: potName.isEmpty ? nil : potName, accessAge: accessAge, age: age)
+		case nil:
+			nil
 		}
-		if let pot = source(of: lumpSum), let accessAge = pot.accessAge, accessAge > lumpSum.age {
-			return CardWords.lumpSumSourceLocked(pot: pot.name.isEmpty ? nil : pot.name, accessAge: accessAge, age: lumpSum.age)
-		}
-		return nil
 	}
 }
 

@@ -3,7 +3,8 @@ import VeritasCore
 
 /// The words of Actual's Monte Carlo run detail (`MonteCarloRunDetailTable.tsx`,
 /// `monteCarloYearStory.ts`), kept to Actual's sentences. The core sends the
-/// run; these name it.
+/// run with every figure already derived (totals, growth, how each year was
+/// funded); these only pick the sentence and format its numbers.
 public struct MonteCarloRunWords: Sendable {
 	public let run: MonteCarloRun
 	public let format: MoneyFormat
@@ -26,13 +27,11 @@ public struct MonteCarloRunWords: Sendable {
 	public var hasLumpSums: Bool { !run.lumpSumNames.isEmpty }
 	public var showsInflation: Bool { years.contains { $0.inflation != nil } }
 	public var showsAllocation: Bool { years.contains { !$0.allocations.isEmpty } }
-	public var survived: Bool { (years.last?.endBalance ?? 0) > 0 }
+	public var survived: Bool { run.survived }
 
 	public func age(_ year: MonteCarloYear) -> Double { run.startAge + Double(year.year) - 1 }
 
-	public func isFailure(_ year: MonteCarloYear) -> Bool {
-		!survived && year.year == years.last?.year
-	}
+	public func isFailure(_ year: MonteCarloYear) -> Bool { year.isFailure }
 
 	public var header: String {
 		let number = Int(run.simulationIndex) + 1
@@ -53,12 +52,9 @@ public struct MonteCarloRunWords: Sendable {
 		fraction.isFinite ? String(format: "%.2f%%", fraction * 100) : ""
 	}
 
-	/// Growth over what stayed invested after the year's money moved; none
-	/// on a failure year.
+	/// The core's growth rate; none on a failure year.
 	public func growthPercent(_ year: MonteCarloYear) -> String? {
-		let base = year.startBalance + year.contributions + year.surplusSaved - year.withdrawal - year.lumpSumWithdrawal
-		guard !isFailure(year), base > 0 else { return nil }
-		return Self.percent(year.growth / base)
+		year.growthRate.map(Self.percent)
 	}
 
 	/// On a failure year with money locked away, the true remaining balance.
@@ -87,26 +83,20 @@ public struct MonteCarloRunWords: Sendable {
 	// MARK: Run totals
 
 	public var totals: String {
-		let rows = years
-		let withdrawn = rows.reduce(0) { $0 + $1.withdrawal + $1.lumpSumWithdrawal }
-		let tax = rows.reduce(0) { $0 + $1.taxPaid + $1.lumpSumTax }
-		let fees = rows.reduce(0) { $0 + $1.feesPaid }
-		let income = rows.reduce(0) { $0 + $1.income }
-		let incomeTax = rows.reduce(0) { $0 + $1.incomeTax }
-		let lumpSums = rows.reduce(0) { $0 + $1.lumpSumWithdrawal }
-		var sentence = switch (tax > 0, fees > 0) {
-		case (true, true): "Total withdrawn over this run: \(money(withdrawn)), of which \(money(tax)) tax, plus \(money(fees)) paid in fees."
-		case (true, false): "Total withdrawn over this run: \(money(withdrawn)), of which \(money(tax)) tax."
-		case (false, true): "Total withdrawn over this run: \(money(withdrawn)), plus \(money(fees)) paid in fees."
-		case (false, false): "Total withdrawn over this run: \(money(withdrawn))."
+		let totals = run.totals
+		var sentence = switch (totals.tax > 0, totals.fees > 0) {
+		case (true, true): "Total withdrawn over this run: \(money(totals.withdrawn)), of which \(money(totals.tax)) tax, plus \(money(totals.fees)) paid in fees."
+		case (true, false): "Total withdrawn over this run: \(money(totals.withdrawn)), of which \(money(totals.tax)) tax."
+		case (false, true): "Total withdrawn over this run: \(money(totals.withdrawn)), plus \(money(totals.fees)) paid in fees."
+		case (false, false): "Total withdrawn over this run: \(money(totals.withdrawn))."
 		}
-		if lumpSums > 0 {
-			sentence += " \(money(lumpSums)) of that was one-off withdrawals."
+		if totals.lumpSums > 0 {
+			sentence += " \(money(totals.lumpSums)) of that was one-off withdrawals."
 		}
-		if income > 0 {
-			sentence += incomeTax > 0
-				? " Income received over this run: \(money(income)), of which \(money(incomeTax)) tax."
-				: " Income received over this run: \(money(income))."
+		if totals.income > 0 {
+			sentence += totals.incomeTax > 0
+				? " Income received over this run: \(money(totals.income)), of which \(money(totals.incomeTax)) tax."
+				: " Income received over this run: \(money(totals.income))."
 		}
 		return sentence
 	}
@@ -178,13 +168,13 @@ public struct MonteCarloRunWords: Sendable {
 			case .ceiling: return "Floor & ceiling held spending at \(money(ceiling)) - the rate-based amount (\(money(unclamped))) rose above the ceiling."
 			case .rate: return nil
 			}
-		case .factor(let rule, let factor, let previousFactor, let planned, let adjusted, let action, _, _, _):
+		case .factor(let rule, let factor, _, let planned, let adjusted, let action, _, _, _, let fromLevel, let versusPlan):
 			let name = ruleName(rule)
-			let from = money((planned * previousFactor).rounded())
-			var earlier: String?
-			if abs(previousFactor - 1) >= 1e-6 {
-				if adjusted < planned { earlier = "With earlier changes included, that is below the \(money(planned)) planned." }
-				if adjusted > planned { earlier = "With earlier changes included, that is above the \(money(planned)) planned." }
+			let from = money(fromLevel)
+			let earlier: String? = switch versusPlan {
+			case .below: "With earlier changes included, that is below the \(money(planned)) planned."
+			case .above: "With earlier changes included, that is above the \(money(planned)) planned."
+			case nil: nil
 			}
 			func withEarlier(_ sentence: String) -> String { earlier.map { "\(sentence) \($0)" } ?? sentence }
 			switch action {
@@ -210,40 +200,34 @@ public struct MonteCarloRunWords: Sendable {
 	}
 
 	private func funding(_ year: MonteCarloYear) -> [String] {
-		let spent = money(year.spent)
-		if year.spent < year.plannedSpending {
-			var sentences = ["Only \(spent) of the \(money(year.plannedSpending)) planned could be funded - the plan ran out of accessible money here."]
-			if let locked = year.inaccessibleBalance {
+		switch year.funding {
+		case .short(let spent, let planned, let locked):
+			var sentences = ["Only \(money(spent)) of the \(money(planned)) planned could be funded - the plan ran out of accessible money here."]
+			if let locked {
 				sentences.append("\(money(locked)) was still locked in pots that had not reached their access age.")
 			}
 			return sentences
+		case .fromPots(let spent):
+			return ["Spent \(money(spent)) as planned, funded from the pots."]
+		case .incomeCoveredAll(let spent):
+			return ["Income covered all of the \(money(spent)) spent, so nothing had to come from the pots."]
+		case .incomeToContributions(let netIncome, let spent):
+			return ["The \(money(netIncome)) income all went into contributions, so the \(money(spent)) spent came from the pots."]
+		case .split(let fromIncome, let toContributions, let spent):
+			if let toContributions {
+				return ["Income covered \(money(fromIncome)) of the \(money(spent)) spent, with another \(money(toContributions)) of it going into contributions; withdrawals covered the rest."]
+			}
+			return ["Income covered \(money(fromIncome)) of the \(money(spent)) spent; withdrawals covered the rest."]
 		}
-		guard year.income > 0 else { return ["Spent \(spent) as planned, funded from the pots."] }
-		let netFromPots = year.withdrawal - year.taxPaid
-		if netFromPots <= 0 {
-			return ["Income covered all of the \(spent) spent, so nothing had to come from the pots."]
-		}
-		let fromIncome = year.spent - netFromPots
-		let netIncome = year.income - year.incomeTax
-		let toContributions = netIncome - year.unspentIncome - fromIncome
-		if fromIncome <= 0 {
-			return ["The \(money(netIncome)) income all went into contributions, so the \(spent) spent came from the pots."]
-		}
-		if toContributions > 0 {
-			return ["Income covered \(money(fromIncome)) of the \(spent) spent, with another \(money(toContributions)) of it going into contributions; withdrawals covered the rest."]
-		}
-		return ["Income covered \(money(fromIncome)) of the \(spent) spent; withdrawals covered the rest."]
 	}
 
 	private func lumpSumStory(_ year: MonteCarloYear) -> String? {
-		let requested = year.lumpSumAmounts.enumerated().filter { $0.element > 0 }
-		guard !requested.isEmpty else { return nil }
-		let names = requested.map { "\"\(lumpSumName($0.offset))\"" }.joined(separator: ", ")
-		let amount = money(requested.reduce(0) { $0 + $1.element })
-		let singleName = requested.count == 1 && requested[0].offset < run.lumpSumNames.count ? run.lumpSumNames[requested[0].offset] : ""
-		let received = year.lumpSumWithdrawal - year.lumpSumTax
-		let short = year.afterDepletion || received < year.lumpSumAmounts.reduce(0, +)
-		if short {
+		guard let outcome = year.lumpSumOutcome else { return nil }
+		let requested = year.lumpSumAmounts.indices.filter { year.lumpSumAmounts[$0] > 0 }
+		let names = requested.map { "\"\(lumpSumName($0))\"" }.joined(separator: ", ")
+		let amount = money(outcome.requested)
+		let singleName = requested.count == 1 && requested[0] < run.lumpSumNames.count ? run.lumpSumNames[requested[0]] : ""
+		if outcome.short {
 			if requested.count > 1 { return "The \(amount) of one-off withdrawals (\(names)) could not be fully funded." }
 			return singleName.isEmpty
 				? "The \(amount) one-off withdrawal could not be fully funded."
@@ -264,7 +248,7 @@ public struct MonteCarloRunWords: Sendable {
 		if year.minimumApplied { lines.append("Lifted by the minimum spending floor to \(money(year.plannedSpending)).") }
 		if year.income > 0 {
 			var line = year.incomeTax > 0
-				? "Income: \(money(year.income)) gross − \(money(year.incomeTax)) tax = \(money(year.income - year.incomeTax)) received."
+				? "Income: \(money(year.income)) gross − \(money(year.incomeTax)) tax = \(money(year.netIncome)) received."
 				: "Income: \(money(year.income)), untaxed."
 			if run.incomeStreamNames.count > 1 {
 				let parts = year.incomeAmounts.enumerated().filter { $0.element > 0 }.map { "\(incomeName($0.offset)): \(money($0.element))" }
@@ -273,11 +257,10 @@ public struct MonteCarloRunWords: Sendable {
 			lines.append(line)
 		}
 		lines.append(year.taxPaid > 0
-			? "Withdrawal: \(money(year.withdrawal)) gross − \(money(year.taxPaid)) tax = \(money(year.withdrawal - year.taxPaid)) to spend."
+			? "Withdrawal: \(money(year.withdrawal)) gross − \(money(year.taxPaid)) tax = \(money(year.netWithdrawal)) to spend."
 			: "Withdrawal: \(money(year.withdrawal)), untaxed.")
-		let requested = year.lumpSumAmounts.reduce(0, +)
-		if requested > 0 {
-			var line = lumpSumWorking(year, requested: requested)
+		if let outcome = year.lumpSumOutcome {
+			var line = lumpSumWorking(year, outcome: outcome)
 			if run.lumpSumNames.count > 1 {
 				let parts = year.lumpSumAmounts.enumerated().filter { $0.element > 0 }.map { "\(lumpSumName($0.offset)): \(money($0.element))" }
 				line += " (\(parts.joined(separator: "; ")))"
@@ -302,25 +285,23 @@ public struct MonteCarloRunWords: Sendable {
 	private func spentWorking(_ year: MonteCarloYear) -> String {
 		let spent = money(year.spent)
 		let planned = money(year.plannedSpending)
-		if year.spent < year.plannedSpending {
-			return "Spent: \(spent) of the \(planned) planned - \(money(year.plannedSpending - year.spent)) short."
+		switch year.spentVersusPlan {
+		case .short(let by): return "Spent: \(spent) of the \(planned) planned - \(money(by)) short."
+		case .over(let by): return "Spent: \(spent) - \(money(by)) more than the \(planned) planned."
+		case .asPlanned: return "Spent: \(spent), as planned."
 		}
-		if year.spent > year.plannedSpending {
-			return "Spent: \(spent) - \(money(year.spent - year.plannedSpending)) more than the \(planned) planned."
-		}
-		return "Spent: \(spent), as planned."
 	}
 
-	private func lumpSumWorking(_ year: MonteCarloYear, requested: Double) -> String {
+	private func lumpSumWorking(_ year: MonteCarloYear, outcome: MonteCarloLumpSumOutcome) -> String {
 		let gross = money(year.lumpSumWithdrawal)
 		let tax = money(year.lumpSumTax)
-		let net = money(year.lumpSumWithdrawal - year.lumpSumTax)
-		if year.lumpSumWithdrawal - year.lumpSumTax >= requested {
+		let net = money(outcome.received)
+		if !outcome.short {
 			return year.lumpSumTax > 0
 				? "One-off withdrawals: \(gross) gross − \(tax) tax = \(net) received."
 				: "One-off withdrawals: \(gross), untaxed."
 		}
-		let asked = money(requested)
+		let asked = money(outcome.requested)
 		if year.lumpSumWithdrawal <= 0 {
 			return "One-off withdrawals: \(asked) requested, but nothing could be taken."
 		}
@@ -343,7 +324,7 @@ public struct MonteCarloRunWords: Sendable {
 			case .ceiling: return "\(lead) above the ceiling (\(rate(rule.ceilingPct)) over the planned amount: \(money(ceiling))) - the ceiling applied."
 			case .rate: return "\(lead) within \(rate(rule.floorPct)) below (\(money(floor))) and \(rate(rule.ceilingPct)) above (\(money(ceiling))) the planned amount."
 			}
-		case .factor(let kind, let factor, _, let plannedValue, let adjustedValue, let action, let currentRate, let referenceRate, let streak):
+		case .factor(let kind, let factor, _, let plannedValue, let adjustedValue, let action, let currentRate, let referenceRate, let streak, _, _):
 			let planned = money(plannedValue)
 			let adjusted = money(adjustedValue)
 			let earlier = factor != 1

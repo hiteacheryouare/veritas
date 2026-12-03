@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use veritas_domain::{BudgetData, CoreError};
 use veritas_reports::monte_carlo::{
-	self as engine, FactorRule, FloorCeilingBound, RuleAction, RuleExplanation, RunDetailRow,
+	self as engine, FactorRule, FloorCeilingBound, Funding, PlanComparison, RuleAction,
+	RuleExplanation, RunDetailRow, SpentVersusPlan, YearFigures,
 };
 use veritas_reports::{self as reports, WidgetType};
 
@@ -40,6 +41,73 @@ pub struct MonteCarloRun {
 	pub has_contributions: bool,
 	/// The rule's settings, which the year's working quotes.
 	pub rule: MonteCarloRuleSettings,
+	/// The last listed year ended with money left.
+	pub survived: bool,
+	/// The run's cost over the years the table lists.
+	pub totals: MonteCarloRunTotals,
+}
+
+/// Summed over the years the table lists (`MonteCarloRunDetailTable.tsx:172-185`).
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct MonteCarloRunTotals {
+	/// Regular and one-off withdrawals together.
+	pub withdrawn: f64,
+	pub tax: f64,
+	pub fees: f64,
+	pub income: f64,
+	pub income_tax: f64,
+	pub lump_sums: f64,
+}
+
+/// How the year's spending was paid for, one case per story
+/// (`monteCarloYearStory.ts:266-328`).
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum MonteCarloFunding {
+	/// The plan couldn't fund the year; `locked` stayed in pots not yet
+	/// accessible.
+	Short {
+		spent: f64,
+		planned: f64,
+		locked: Option<f64>,
+	},
+	FromPots {
+		spent: f64,
+	},
+	IncomeCoveredAll {
+		spent: f64,
+	},
+	IncomeToContributions {
+		net_income: f64,
+		spent: f64,
+	},
+	/// `toContributions` is the income paid into pots, when any was.
+	Split {
+		from_income: f64,
+		to_contributions: Option<f64>,
+		spent: f64,
+	},
+}
+
+/// The year's one-off withdrawals: the nets asked for, the gross less its
+/// tax that came out, and whether that fell short.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct MonteCarloLumpSumOutcome {
+	pub requested: f64,
+	pub received: f64,
+	pub short: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum MonteCarloSpentVersusPlan {
+	AsPlanned,
+	Short { by: f64 },
+	Over { by: f64 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MonteCarloPlanComparison {
+	Below,
+	Above,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -109,6 +177,19 @@ pub struct MonteCarloYear {
 	/// investment phases (the only time Actual shows the column); empty
 	/// otherwise.
 	pub allocations: Vec<MonteCarloAllocation>,
+	/// The year the run failed; the table shows no growth for it.
+	pub is_failure: bool,
+	/// Growth over what stayed invested after the year's money moved; `nil`
+	/// on the failure year or when nothing stayed invested.
+	pub growth_rate: Option<f64>,
+	pub funding: MonteCarloFunding,
+	/// `nil` when no one-off withdrawal fell in this year.
+	pub lump_sum_outcome: Option<MonteCarloLumpSumOutcome>,
+	pub spent_versus_plan: MonteCarloSpentVersusPlan,
+	/// Income less its tax.
+	pub net_income: f64,
+	/// The regular withdrawal less its tax.
+	pub net_withdrawal: f64,
 }
 
 /// A pot's mix in one year, or `nil` weights with the return a mix-less
@@ -170,10 +251,17 @@ pub enum MonteCarloRuleExplanation {
 		current_rate: Option<f64>,
 		reference_rate: Option<f64>,
 		ratchet_streak: Option<u32>,
+		/// Last year's adjusted level, `round(planned × previousFactor)`,
+		/// which a change moves spending from.
+		from: f64,
+		/// Where the result sits against the plan when earlier years had
+		/// changed it.
+		versus_plan: Option<MonteCarloPlanComparison>,
 	},
 }
 
 fn explanation(explanation: RuleExplanation) -> MonteCarloRuleExplanation {
+	let figures = engine::rule_figures(&explanation);
 	match explanation {
 		RuleExplanation::Anchor { rate } => MonteCarloRuleExplanation::Anchor { rate },
 		RuleExplanation::FloorCeiling {
@@ -221,12 +309,68 @@ fn explanation(explanation: RuleExplanation) -> MonteCarloRuleExplanation {
 			current_rate,
 			reference_rate,
 			ratchet_streak,
+			from: figures.map_or(planned, |figures| figures.from),
+			versus_plan: figures
+				.and_then(|figures| figures.versus_plan)
+				.map(|comparison| match comparison {
+					PlanComparison::Below => MonteCarloPlanComparison::Below,
+					PlanComparison::Above => MonteCarloPlanComparison::Above,
+				}),
 		},
 	}
 }
 
-fn year(row: RunDetailRow, allocations: Vec<engine::YearAllocation>) -> MonteCarloYear {
+fn funding(funding: Funding) -> MonteCarloFunding {
+	match funding {
+		Funding::Short {
+			spent,
+			planned,
+			locked,
+		} => MonteCarloFunding::Short {
+			spent,
+			planned,
+			locked,
+		},
+		Funding::FromPots { spent } => MonteCarloFunding::FromPots { spent },
+		Funding::IncomeCoveredAll { spent } => MonteCarloFunding::IncomeCoveredAll { spent },
+		Funding::IncomeToContributions { net_income, spent } => {
+			MonteCarloFunding::IncomeToContributions { net_income, spent }
+		}
+		Funding::Split {
+			from_income,
+			to_contributions,
+			spent,
+		} => MonteCarloFunding::Split {
+			from_income,
+			to_contributions,
+			spent,
+		},
+	}
+}
+
+fn year(
+	row: RunDetailRow,
+	allocations: Vec<engine::YearAllocation>,
+	figures: YearFigures,
+) -> MonteCarloYear {
 	MonteCarloYear {
+		is_failure: figures.is_failure,
+		growth_rate: figures.growth_rate,
+		funding: funding(figures.funding),
+		lump_sum_outcome: figures
+			.lump_sum_outcome
+			.map(|outcome| MonteCarloLumpSumOutcome {
+				requested: outcome.requested,
+				received: outcome.received,
+				short: outcome.short,
+			}),
+		spent_versus_plan: match figures.spent_versus_plan {
+			SpentVersusPlan::AsPlanned => MonteCarloSpentVersusPlan::AsPlanned,
+			SpentVersusPlan::Short { by } => MonteCarloSpentVersusPlan::Short { by },
+			SpentVersusPlan::Over { by } => MonteCarloSpentVersusPlan::Over { by },
+		},
+		net_income: figures.net_income,
+		net_withdrawal: figures.net_withdrawal,
 		year: u32::try_from(row.year).unwrap_or(u32::MAX),
 		start_balance: row.start_balance,
 		withdrawal: row.withdrawal,
@@ -288,12 +432,15 @@ pub(crate) fn monte_carlo_run(
 	let meta = reports::parse_meta(widget.meta.as_deref())?;
 	let detail = engine::monte_carlo_run_detail(budget, meta.as_ref(), percentile)?;
 	let config = detail.config;
+	let figures = engine::run_figures(&detail.rows);
 	let mut allocations = detail.allocations.into_iter();
 	let years = detail
 		.rows
 		.into_iter()
-		.map(|row| year(row, allocations.next().unwrap_or_default()))
+		.zip(figures.years)
+		.map(|(row, figures)| year(row, allocations.next().unwrap_or_default(), figures))
 		.collect();
+	let totals = figures.totals;
 	let rule = &config.withdrawal_rule;
 	Ok(MonteCarloRun {
 		simulation_index: u32::try_from(detail.simulation_index).unwrap_or(u32::MAX),
@@ -318,6 +465,15 @@ pub(crate) fn monte_carlo_run(
 			.iter()
 			.map(|it| it.name.clone())
 			.collect(),
+		survived: figures.survived,
+		totals: MonteCarloRunTotals {
+			withdrawn: totals.withdrawn,
+			tax: totals.tax,
+			fees: totals.fees,
+			income: totals.income,
+			income_tax: totals.income_tax,
+			lump_sums: totals.lump_sums,
+		},
 		rule: MonteCarloRuleSettings {
 			prosperity_trigger_pct: rule.prosperity_trigger_pct,
 			prosperity_increase_pct: rule.prosperity_increase_pct,

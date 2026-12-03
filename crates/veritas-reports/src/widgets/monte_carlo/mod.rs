@@ -11,6 +11,7 @@ mod investment;
 mod js;
 mod settings;
 mod simulation;
+mod story;
 
 pub use config::{
 	AllocationPreset, DEFAULT_HISTORICAL_BLOCK_LENGTH, InvestmentTransition, MonteCarloConfig,
@@ -23,13 +24,19 @@ pub use detail::{FactorRule, FloorCeilingBound, RuleAction, RuleExplanation, Run
 pub use history::{HISTORICAL_ANNUAL_RETURNS, HistoricalYear};
 pub use investment::{AssetWeights, PotInvestment, pot_asset_weights, pot_investment_at_age};
 pub(crate) use settings::lump_sums_json;
-pub use settings::{MonteCarloPotChoice, MonteCarloSettings, monte_carlo_settings};
+pub use settings::{
+	LumpSumWarning, MonteCarloPotChoice, MonteCarloSettings, lump_sum_warning, monte_carlo_settings,
+};
 pub use simulation::{
 	DEFAULT_SIMULATION_SEED, DepletionCount, MAX_AMOUNT, MAX_ANNUAL_FEE_RATE,
 	MAX_HISTORICAL_BLOCK_LENGTH, MAX_HORIZON_YEARS, MAX_SIMULATION_COUNT, MAX_TAX_BAND_RATE,
 	MAX_WITHDRAWAL_TAX_RATE, MIN_HISTORICAL_BLOCK_LENGTH, MIN_HORIZON_YEARS, MIN_SIMULATION_COUNT,
 	MonteCarloParams, MonteCarloResult, PercentileBand, monte_carlo_horizon_years,
 	run_monte_carlo_simulation,
+};
+pub use story::{
+	Funding, LumpSumOutcome, PlanComparison, RuleFigures, RunFigures, RunTotals, SpentVersusPlan,
+	YearFigures, rule_figures, run_figures,
 };
 
 use veritas_domain::{AccountId, BudgetData, CoreError, Money, SplitRole};

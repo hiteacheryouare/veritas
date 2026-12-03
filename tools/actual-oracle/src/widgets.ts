@@ -373,7 +373,22 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 					deflateToTodaysMoney: true,
 					captureRunDetail: simulationIndex
 				});
-				picked = { simulationIndex, runDetail };
+				// Each year's story, with every sentence as its key and values
+				// and every amount as its number, so a test can read which
+				// story Actual chose and with what figures.
+				const story = await loadSource(`${REPORTS}/reports/monte-carlo/monteCarloYearStory.ts`);
+				const stories = runDetail.map((row: any) =>
+					story.buildMonteCarloYearStory({
+						row,
+						withdrawalRule: resolved.withdrawalRule,
+						surplusPotName: 'surplus',
+						hasSurplusPot: resolved.pots.some((pot: any) => pot.isSurplus),
+						lumpSumNames: resolved.lumpSums.map((lumpSum: any) => lumpSum.name),
+						format: (amount: number) => String(amount),
+						translate: (key: string, options: unknown) => JSON.stringify({ key, options })
+					})
+				);
+				picked = { simulationIndex, runDetail, stories };
 			}
 			return {
 				balances,

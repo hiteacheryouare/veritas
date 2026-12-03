@@ -34,7 +34,10 @@ private let retirementPlan = MonteCarloSettings(
 		MonteCarloPotChoice(id: "brokerage", name: "Brokerage", isSurplus: false, accessAge: nil),
 		MonteCarloPotChoice(id: "pension", name: "", isSurplus: false, accessAge: 57)
 	],
-	usesTaxBands: false, currentAge: 45, targetAge: 90
+	usesTaxBands: false, currentAge: 45, targetAge: 90, lastAge: 89,
+	newLumpSum: MonteCarloLumpSum(
+		id: "", name: "", age: 50, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0
+	)
 )
 
 final class StubDashboards: @unchecked Sendable {
@@ -74,7 +77,10 @@ final class StubDashboards: @unchecked Sendable {
 				lumpSumWithdrawal: lumpSum.rounded(), lumpSumTax: lumpTax.rounded(), lumpSumAmounts: [age == 52 ? 6_000_000 : 0, age == 70 ? 1_500_000 : 0],
 				potLumpSums: [0, lumpSum.rounded(), 0], feesPaid: 0, potFees: [0, 0, 0],
 				potReturns: [nil, rate, rate], ruleExplanation: nil, minimumApplied: false,
-				inaccessibleBalance: nil, afterDepletion: false, allocations: []
+				inaccessibleBalance: nil, afterDepletion: false, allocations: [], isFailure: false, growthRate: rate,
+				funding: withdrawal > 0 ? .fromPots(spent: withdrawal) : .fromPots(spent: 0),
+				lumpSumOutcome: age == 52 ? MonteCarloLumpSumOutcome(requested: 6_000_000, received: 6_000_000, short: false) : nil,
+				spentVersusPlan: .asPlanned, netIncome: 0, netWithdrawal: withdrawal
 			))
 		}
 		let rule = MonteCarloRuleSettings(
@@ -85,7 +91,12 @@ final class StubDashboards: @unchecked Sendable {
 		return MonteCarloRun(
 			simulationIndex: UInt32((percentile * 4_999).rounded()), simulationCount: 5_000, startAge: 45, years: years,
 			pots: retirementPlan.pots, lumpSumNames: retirementPlan.lumpSums.map(\.name), incomeStreamNames: [],
-			hasContributions: true, rule: rule
+			hasContributions: true, rule: rule, survived: true,
+			totals: MonteCarloRunTotals(
+				withdrawn: years.reduce(0) { $0 + $1.withdrawal + $1.lumpSumWithdrawal },
+				tax: years.reduce(0) { $0 + $1.lumpSumTax }, fees: 0, income: 0, incomeTax: 0,
+				lumpSums: years.reduce(0) { $0 + $1.lumpSumWithdrawal }
+			)
 		)
 	}
 

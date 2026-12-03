@@ -14,9 +14,10 @@ use serde_json::{Map, Value, json};
 use support::actual::{fixture, oracle};
 use veritas_domain::BudgetData;
 use veritas_reports::monte_carlo::{
-	DEFAULT_SIMULATION_SEED, MonteCarloParams, MonteCarloResult, RuleExplanation, RunDetailRow,
-	monte_carlo_config_from_meta, monte_carlo_horizon_years, monte_carlo_run_detail,
-	rank_runs_worst_first, run_monte_carlo_simulation,
+	DEFAULT_SIMULATION_SEED, Funding, MonteCarloParams, MonteCarloResult, PlanComparison,
+	RuleAction, RuleExplanation, RunDetailRow, monte_carlo_config_from_meta,
+	monte_carlo_horizon_years, monte_carlo_run_detail, rank_runs_worst_first, rule_figures,
+	run_figures, run_monte_carlo_simulation,
 };
 use veritas_reports::{Json, MonteCarloCard, monte_carlo_card};
 
@@ -1276,6 +1277,308 @@ fn d73_monte_carlo_run_detail_picks_the_run_actuals_percentile_picker_picks() {
 	}
 	eprintln!("run detail picks: {checked} checked");
 	assert!(monte_carlo_run_detail(&budget, None, 1.5).is_err());
+}
+
+/// A number as JavaScript's `String(number)` writes it.
+fn js_string(value: f64) -> String {
+	if value.fract() == 0.0 && value.abs() < 1e21 {
+		format!("{}", value as i64)
+	} else {
+		format!("{value}")
+	}
+}
+
+/// Every sentence of an oracle year story: `{key, options}`, several per
+/// string where Actual joins two.
+fn sentences(story: &Value) -> Vec<Value> {
+	story
+		.as_array()
+		.unwrap()
+		.iter()
+		.flat_map(|text| {
+			serde_json::Deserializer::from_str(text.as_str().unwrap())
+				.into_iter::<Value>()
+				.map(Result::unwrap)
+				.collect::<Vec<_>>()
+		})
+		.collect()
+}
+
+fn said(sentences: &[Value], key: &str, options: Value) -> bool {
+	sentences.iter().any(|sentence| {
+		sentence["key"] == key
+			&& options
+				.as_object()
+				.unwrap()
+				.iter()
+				.all(|(name, value)| sentence["options"][name] == *value)
+	})
+}
+
+/// The table's and year story's derived figures, computed in the core,
+/// against Actual's own story code (`buildMonteCarloYearStory`) run on the
+/// same captured runs, and against the table's arithmetic
+/// (`MonteCarloRunDetailTable.tsx`) on Actual's own rows.
+#[test]
+fn d73_monte_carlo_year_figures_match_actuals_table_and_story() {
+	let budget = fixture("all-features");
+	let mut surplus_pots = three_pots();
+	surplus_pots
+		.as_array_mut()
+		.unwrap()
+		.insert(1, json!({"id": "spare", "isSurplus": true}));
+	let flows = json!({"simulationCount": 1000, "currentAge": 55, "pots": surplus_pots,
+		"incomeStreams": [
+			{"id": "salary", "toAge": 59, "annualAmount": 9_000_000, "taxRate": 0.3},
+			{"id": "state", "fromAge": 67, "annualAmount": 1_100_000},
+		],
+		"contributions": [
+			{"id": "sacrifice", "potId": "pension", "sourceIncomeStreamId": "salary", "beforeTax": true, "annualAmount": 800_000},
+			{"id": "after-tax", "potId": "isa", "sourceIncomeStreamId": "salary", "annualAmount": 20_000_000},
+		],
+		"spendingPhases": [
+			{"id": "work", "annualWithdrawal": 2_500_000},
+			{"id": "go", "fromAge": 60, "annualWithdrawal": 5_500_000},
+		],
+		"lumpSums": [
+			{"id": "house", "name": "House", "age": 62, "amount": 12_000_000, "sourcePotId": "isa", "taxRate": 0.2},
+			{"id": "car", "age": 62, "amount": 3_000_000},
+			{"id": "boat", "age": 75, "amount": 40_000_000},
+		],
+		"minimumSpending": 4_000_000});
+	let mut plans = Vec::new();
+	for rule in [
+		json!({"type": "guardrails"}),
+		json!({"type": "ratcheting", "consecutiveYears": 1, "balanceThresholdMultiple": 1.05}),
+		json!({"type": "boundaries", "upperRateThreshold": 0.05}),
+		json!({"type": "floor-ceiling"}),
+	] {
+		plans.push(with(&flows, json!({"withdrawalRule": rule})));
+	}
+	plans.push(
+		json!({"simulationCount": 1000, "pots": [{"id": "only", "startingBalance": 30_000_000}],
+		"spendingPhases": [{"id": "s", "annualWithdrawal": 3_000_000}]}),
+	);
+	let mut seen = std::collections::BTreeSet::new();
+	for meta_value in &plans {
+		let parsed = meta(meta_value);
+		for percentile in [0.0, 0.25, 0.5, 0.75, 1.0] {
+			let detail = monte_carlo_run_detail(&budget, parsed.as_ref(), percentile).unwrap();
+			let figures = run_figures(&detail.rows);
+			let Some(theirs) = oracle(
+				"widgets",
+				"all-features",
+				&json!([{"id": "run", "type": "monte-carlo-card", "meta": meta_value, "capturePercentile": percentile}]),
+				ORACLE_TODAY,
+			) else {
+				return;
+			};
+			let picked = &theirs["run"]["picked"];
+			let rows = picked["runDetail"].as_array().unwrap();
+			let stories = picked["stories"].as_array().unwrap();
+			let n = |row: &Value, key: &str| number(&row[key]).unwrap_or(0.0);
+			let s = |value: f64| json!(js_string(value));
+
+			// MonteCarloRunDetailTable.tsx:137-138 and 172-185, on Actual's rows.
+			let listed: Vec<&Value> = rows
+				.iter()
+				.filter(|row| row.get("afterDepletion").is_none())
+				.collect();
+			let last = listed.last().unwrap();
+			let survived = n(last, "endBalance") > 0.0;
+			assert_eq!(figures.survived, survived);
+			let total =
+				|read: &dyn Fn(&Value) -> f64| listed.iter().fold(0.0, |sum, row| sum + read(row));
+			assert_eq!(
+				figures.totals.withdrawn,
+				total(&|row| n(row, "withdrawal") + n(row, "lumpSumWithdrawal"))
+			);
+			assert_eq!(
+				figures.totals.tax,
+				total(&|row| n(row, "taxPaid") + n(row, "lumpSumTax"))
+			);
+			assert_eq!(figures.totals.fees, total(&|row| n(row, "feesPaid")));
+			assert_eq!(figures.totals.income, total(&|row| n(row, "income")));
+			assert_eq!(figures.totals.income_tax, total(&|row| n(row, "incomeTax")));
+			assert_eq!(
+				figures.totals.lump_sums,
+				total(&|row| n(row, "lumpSumWithdrawal"))
+			);
+
+			for ((row, year), (ours, story)) in rows
+				.iter()
+				.zip(&figures.years)
+				.zip(detail.rows.iter().zip(stories))
+			{
+				let label = format!("{meta_value} at {percentile}, year {}", ours.year);
+				// :635-654, the growth column.
+				let failure =
+					row.get("afterDepletion").is_none() && row["year"] == last["year"] && !survived;
+				let base =
+					n(row, "startBalance") + n(row, "contributions") + n(row, "surplusSaved")
+						- n(row, "withdrawal")
+						- n(row, "lumpSumWithdrawal");
+				let growth = (!failure && base > 0.0).then(|| n(row, "growth") / base);
+				assert_eq!(year.is_failure, failure, "{label}");
+				assert_eq!(year.growth_rate, growth, "{label}");
+				assert_eq!(
+					year.net_income,
+					n(row, "income") - n(row, "incomeTax"),
+					"{label}"
+				);
+				assert_eq!(
+					year.net_withdrawal,
+					n(row, "withdrawal") - n(row, "taxPaid"),
+					"{label}"
+				);
+
+				let said_here = sentences(story);
+				let (key, options) = match year.funding {
+					Funding::Short {
+						spent,
+						planned,
+						locked,
+					} => {
+						if let Some(locked) = locked {
+							assert!(
+								said(
+									&said_here,
+									"{{amount}} was still locked in pots that had not reached their access age.",
+									json!({"amount": s(locked)})
+								),
+								"{label}"
+							);
+						}
+						(
+							"Only {{spent}} of the {{planned}} planned could be funded - the plan ran out of accessible money here.",
+							json!({"spent": s(spent), "planned": s(planned)}),
+						)
+					}
+					Funding::FromPots { spent } => (
+						"Spent {{spent}} as planned, funded from the pots.",
+						json!({"spent": s(spent)}),
+					),
+					Funding::IncomeCoveredAll { spent } => (
+						"Income covered all of the {{spent}} spent, so nothing had to come from the pots.",
+						json!({"spent": s(spent)}),
+					),
+					Funding::IncomeToContributions { net_income, spent } => (
+						"The {{netIncome}} income all went into contributions, so the {{spent}} spent came from the pots.",
+						json!({"netIncome": s(net_income), "spent": s(spent)}),
+					),
+					Funding::Split {
+						from_income,
+						to_contributions: Some(to),
+						spent,
+					} => (
+						"Income covered {{fromIncome}} of the {{spent}} spent, with another {{toContributions}} of it going into contributions; withdrawals covered the rest.",
+						json!({"fromIncome": s(from_income), "toContributions": s(to), "spent": s(spent)}),
+					),
+					Funding::Split {
+						from_income,
+						to_contributions: None,
+						spent,
+					} => (
+						"Income covered {{fromIncome}} of the {{spent}} spent; withdrawals covered the rest.",
+						json!({"fromIncome": s(from_income), "spent": s(spent)}),
+					),
+				};
+				assert!(
+					said(&said_here, key, options),
+					"{label}: {key} in {said_here:?}"
+				);
+				seen.insert(key.split(' ').take(3).collect::<Vec<_>>().join(" "));
+
+				let lump_keys: Vec<&Value> = said_here
+					.iter()
+					.filter(|sentence| {
+						sentence["key"]
+							.as_str()
+							.unwrap()
+							.to_lowercase()
+							.contains("one-off")
+					})
+					.collect();
+				match year.lump_sum_outcome {
+					None => assert!(lump_keys.is_empty(), "{label}"),
+					Some(outcome) => {
+						assert_eq!(lump_keys.len(), 1, "{label}");
+						let key = lump_keys[0]["key"].as_str().unwrap();
+						assert_eq!(
+							key.contains("could not be fully funded"),
+							outcome.short,
+							"{label}: {key}"
+						);
+						assert_eq!(
+							lump_keys[0]["options"]["amount"],
+							s(outcome.requested),
+							"{label}"
+						);
+						seen.insert(
+							if outcome.short {
+								"lump short"
+							} else {
+								"lump taken"
+							}
+							.to_owned(),
+						);
+					}
+				}
+
+				if let Some(explanation) = &ours.rule_explanation
+					&& let Some(rule) = rule_figures(explanation)
+					&& let veritas_reports::monte_carlo::RuleExplanation::Factor { action, .. } =
+						explanation
+				{
+					if *action != RuleAction::None {
+						assert!(
+							said_here
+								.iter()
+								.any(|sentence| sentence["options"]["from"] == s(rule.from)),
+							"{label}: from {}",
+							rule.from
+						);
+					}
+					let below = said(
+						&said_here,
+						"With earlier changes included, that is below the {{planned}} planned.",
+						json!({}),
+					);
+					let above = said(
+						&said_here,
+						"With earlier changes included, that is above the {{planned}} planned.",
+						json!({}),
+					);
+					if *action != RuleAction::None {
+						assert_eq!(
+							below,
+							rule.versus_plan == Some(PlanComparison::Below),
+							"{label}"
+						);
+						assert_eq!(
+							above,
+							rule.versus_plan == Some(PlanComparison::Above),
+							"{label}"
+						);
+					}
+					if rule.versus_plan.is_some() {
+						seen.insert("versus plan".to_owned());
+					}
+				}
+			}
+		}
+	}
+	eprintln!("year figures: stories seen {seen:?}");
+	for story in [
+		"Only {{spent}} of",
+		"Spent {{spent}} as",
+		"Income covered {{fromIncome}}",
+		"lump short",
+		"lump taken",
+		"versus plan",
+	] {
+		assert!(seen.contains(story), "the plans reach {story}: {seen:?}");
+	}
 }
 
 #[test]

@@ -19,7 +19,7 @@ struct LumpSumsEditor: View {
 		}
 		Section {
 			Button("Add one-off withdrawal", systemImage: "plus") {
-				settings.lumpSums.append(settings.newLumpSum())
+				settings.lumpSums.append(settings.addedLumpSum())
 			}
 			.accessibilityIdentifier("widgetConfig.lumpSums.add")
 		} header: {
@@ -33,7 +33,7 @@ struct LumpSumsEditor: View {
 
 	private func binding(for id: String) -> Binding<MonteCarloLumpSum> {
 		Binding {
-			settings.lumpSums.first { $0.id == id } ?? settings.newLumpSum(id: id)
+			settings.lumpSums.first { $0.id == id } ?? settings.addedLumpSum(id: id)
 		} set: { edited in
 			guard let index = settings.lumpSums.firstIndex(where: { $0.id == id }) else { return }
 			settings.lumpSums[index] = edited

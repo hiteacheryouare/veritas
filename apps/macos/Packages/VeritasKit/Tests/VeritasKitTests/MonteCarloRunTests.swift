@@ -15,7 +15,9 @@ struct MonteCarloRunTests {
 	static func year(
 		_ number: UInt32, start: Double, withdrawal: Double = 2_000_000, planned: Double = 2_000_000, spent: Double = 2_000_000,
 		growth: Double = 0, end: Double, lumpSum: Double = 0, lumpSumTax: Double = 0, asked: [Double] = [0, 0],
-		locked: Double? = nil, after: Bool = false, explanation: MonteCarloRuleExplanation? = nil
+		locked: Double? = nil, after: Bool = false, explanation: MonteCarloRuleExplanation? = nil,
+		failure: Bool = false, funding: MonteCarloFunding = .fromPots(spent: 2_000_000), outcome: MonteCarloLumpSumOutcome? = nil,
+		versusPlan: MonteCarloSpentVersusPlan = .asPlanned
 	) -> MonteCarloYear {
 		MonteCarloYear(
 			year: number, startBalance: start, withdrawal: withdrawal, plannedSpending: planned, spent: spent, growth: growth,
@@ -24,7 +26,8 @@ struct MonteCarloRunTests {
 			potWithdrawals: [withdrawal], potTaxes: [0], potTaxables: [0], taxPaid: 0, lumpSumWithdrawal: lumpSum,
 			lumpSumTax: lumpSumTax, lumpSumAmounts: asked, potLumpSums: [lumpSum], feesPaid: 0, potFees: [0],
 			potReturns: [0], ruleExplanation: explanation, minimumApplied: false, inaccessibleBalance: locked,
-			afterDepletion: after, allocations: []
+			afterDepletion: after, allocations: [], isFailure: failure, growthRate: failure ? nil : 0, funding: funding,
+			lumpSumOutcome: outcome, spentVersusPlan: versusPlan, netIncome: 0, netWithdrawal: withdrawal
 		)
 	}
 
@@ -35,11 +38,17 @@ struct MonteCarloRunTests {
 		years: [
 			year(1, start: 12_000_000, end: 10_000_000),
 			year(2, start: 10_000_000, end: 8_000_000),
-			year(3, start: 8_000_000, withdrawal: 0, spent: 0, end: 0, lumpSum: 8_000_000, asked: [10_000_000, 0]),
+			year(
+				3, start: 8_000_000, withdrawal: 0, spent: 0, end: 0, lumpSum: 8_000_000, asked: [10_000_000, 0], failure: true,
+				funding: .short(spent: 0, planned: 2_000_000, locked: nil),
+				outcome: MonteCarloLumpSumOutcome(requested: 10_000_000, received: 8_000_000, short: true),
+				versusPlan: .short(by: 2_000_000)
+			),
 			year(4, start: 0, withdrawal: 0, spent: 0, end: 0, after: true)
 		],
 		pots: [MonteCarloPotChoice(id: "only", name: "", isSurplus: false, accessAge: nil)],
-		lumpSumNames: ["House deposit", ""], incomeStreamNames: [], hasContributions: false, rule: rule
+		lumpSumNames: ["House deposit", ""], incomeStreamNames: [], hasContributions: false, rule: rule, survived: false,
+		totals: MonteCarloRunTotals(withdrawn: 12_000_000, tax: 0, fees: 0, income: 0, incomeTax: 0, lumpSums: 8_000_000)
 	)
 
 	let format = MoneyFormat()
@@ -65,7 +74,11 @@ struct MonteCarloRunTests {
 
 	@Test func aFundedTaxedLumpSumReadsAsTakenWithItsGrossAndTax() {
 		var run = Self.failed
-		run.years = [Self.year(3, start: 36_000_000, end: 24_000_000, lumpSum: 10_000_000, lumpSumTax: 2_500_000, asked: [0, 7_500_000])]
+		run.years = [Self.year(
+			3, start: 36_000_000, end: 24_000_000, lumpSum: 10_000_000, lumpSumTax: 2_500_000, asked: [0, 7_500_000],
+			outcome: MonteCarloLumpSumOutcome(requested: 7_500_000, received: 7_500_000, short: false)
+		)]
+		run.survived = true
 		let words = MonteCarloRunWords(run: run, format: format)
 		let year = words.years[0]
 		#expect(words.header == "Run 42 of 1000 - survived to age 63")
@@ -84,14 +97,14 @@ struct MonteCarloRunTests {
 		let words = MonteCarloRunWords(run: Self.failed, format: format)
 		let cut = MonteCarloRuleExplanation.factor(
 			rule: .guardrails, factor: 0.9, previousFactor: 1, planned: 2_000_000, adjusted: 1_800_000, action: .cut,
-			currentRate: 0.0625, referenceRate: 0.05, ratchetStreak: nil
+			currentRate: 0.0625, referenceRate: 0.05, ratchetStreak: nil, from: 2_000_000, versusPlan: nil
 		)
 		#expect(words.ruleWorking(cut) == "Guardrails: the withdrawal rate (6.25%) rose more than 20% above the planned rate (5%), so withdrawals were cut by 10%: 18,000.00 instead of the planned 20,000.00.")
 		let year = Self.year(5, start: 30_000_000, withdrawal: 1_800_000, planned: 1_800_000, spent: 1_800_000, end: 28_200_000, explanation: cut)
 		#expect(words.story(year).first == "Guardrails cut this year's spending from 20,000.00 to 18,000.00 because the withdrawal rate had climbed too far above the plan.")
 		let streak = MonteCarloRuleExplanation.factor(
 			rule: .ratcheting, factor: 1, previousFactor: 1, planned: 2_000_000, adjusted: 2_000_000, action: .none,
-			currentRate: nil, referenceRate: nil, ratchetStreak: 2
+			currentRate: nil, referenceRate: nil, ratchetStreak: 2, from: 2_000_000, versusPlan: nil
 		)
 		#expect(words.ruleWorking(streak) == "Ratcheting: balance above 1.5× its starting level for 2 of 3 years - no raise yet, taking the planned 20,000.00.")
 		#expect(words.ruleWorking(.anchor(rate: 0.04)) == "Floor & ceiling: the first spending year takes the planned amount and sets the rule's rate at 4% of the accessible balance; future years stay within 15% below and 20% above the planned amount.")
@@ -116,7 +129,8 @@ struct MonteCarloRunTests {
 			var config = WidgetConfig.empty
 			config.monteCarlo = MonteCarloSettings(
 				lumpSums: [MonteCarloLumpSum(id: "house", name: "House", age: 62, amount: 15_000_000, adjustsWithInflation: false, sourcePotId: nil, taxRate: 0, taxableFraction: 0)],
-				pots: [], usesTaxBands: false, currentAge: 60, targetAge: 90
+				pots: [], usesTaxBands: false, currentAge: 60, targetAge: 90, lastAge: 89,
+				newLumpSum: MonteCarloLumpSum(id: "", name: "", age: 65, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0)
 			)
 			await model.add(.monteCarlo, config: config)
 			let card = try #require(model.sheet?.cards.first { $0.kind == .monteCarlo && $0.config.monteCarlo?.lumpSums.count == 1 })
