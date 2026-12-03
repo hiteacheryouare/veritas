@@ -1664,6 +1664,47 @@ pub(crate) mod tests {
 		assert_eq!(flagged().len(), 11);
 	}
 
+	/// Fred's P1-12: a session date earlier than the latest it has seen
+	/// restarts from that date's own range, and no budget row changes.
+	#[test]
+	fn a_session_date_moving_back_restarts_the_budget_range() {
+		let (_scratch, core) = imported("small");
+		let ym = |text: &str| -> Month { veritas_domain::YearMonth::parse(text).unwrap().into() };
+		let far = ym("2999-01");
+		core.refresh_budget_range("2027-03-10").unwrap();
+		let january = core.budget_month(ym("2028-01"), "2027-03-10").unwrap();
+		let other = envelopes(&january)[1].id.clone();
+		let set = |amount: i64| {
+			core.perform(Command::SetBudget {
+				month: ym("2028-09"),
+				category_id: other.clone(),
+				amount,
+			})
+			.unwrap();
+		};
+		set(5_000);
+		assert_eq!(
+			core.budget_month(far, "2027-03-10").unwrap().month,
+			ym("2028-12")
+		);
+		set(0);
+		let cells = || {
+			core.call(|session| Ok(session.data()?.budget_cells.clone()))
+				.unwrap()
+		};
+		let before = cells();
+		assert_eq!(
+			core.budget_month(far, "2027-03-10").unwrap().month,
+			ym("2028-12")
+		);
+
+		assert_eq!(
+			core.budget_month(far, "2027-02-10").unwrap().month,
+			ym("2028-02")
+		);
+		assert_eq!(cells(), before);
+	}
+
 	#[test]
 	fn setting_a_budget_is_one_undo_step() {
 		// R-BUD-1, R-REL-5
