@@ -115,6 +115,13 @@ impl BudgetRange {
 	/// today's, or three months past the latest allocation when that is later,
 	/// held to sixty months after today's.
 	pub fn of(budget: &BudgetData, today: CivilDate) -> Result<Self, CoreError> {
+		Ok(BudgetRange {
+			first: Self::first_for(Activity::earliest_month(budget), today)?,
+			last: Self::last_for(budget, today)?,
+		})
+	}
+
+	pub(super) fn last_for(budget: &BudgetData, today: CivilDate) -> Result<YearMonth, CoreError> {
 		let current = today.year_month();
 		let mut last = current.offset(MIN_MONTHS_AHEAD)?;
 		if let Some(latest) = latest_allocated_month(budget) {
@@ -123,10 +130,7 @@ impl BudgetRange {
 				last = planned.min(current.offset(MAX_MONTHS_AHEAD)?);
 			}
 		}
-		Ok(BudgetRange {
-			first: Self::first_for(Activity::earliest_month(budget), today)?,
-			last,
-		})
+		Ok(last)
 	}
 
 	pub(super) fn first_for(

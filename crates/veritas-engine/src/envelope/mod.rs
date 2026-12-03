@@ -92,8 +92,11 @@ pub enum SheetChange<'a> {
 
 /// The sheet for every month Actual creates, memoized per month and category.
 /// A change in month M recomputes M through the last month and nothing before.
-/// The month range is Actual's as of the last `compute` or `extend_range`,
-/// and no change shrinks it (PAR-1 rule 2).
+/// The month range grows as Actual 26.12's desktop grows it: every change
+/// re-reads the first transaction and the latest allocation, as its client
+/// asks for `get-budget-bounds` after each change to budget amounts,
+/// transactions or categories (`dc/sync-events.ts:21-31,134-141`). No change
+/// shrinks it; only a fresh `compute` starts over.
 #[derive(Clone, Debug)]
 pub struct EnvelopeSheet {
 	today: CivilDate,
@@ -130,11 +133,15 @@ impl EnvelopeSheet {
 		Ok(sheet)
 	}
 
-	/// Actual's `get-budget-bounds`, which the Budget screen asks for each
-	/// time it opens: the range as the budget stands now, joined to the range
-	/// already created. True when months were added.
+	/// Actual's `get-budget-bounds`: the range as the budget stands now,
+	/// joined to the range already created. The Budget screen asks for it
+	/// when it opens, and `apply` after every change. True when months were
+	/// added.
 	pub fn extend_range(&mut self, budget: &BudgetData) -> Result<bool, CoreError> {
-		let wanted = self.range.union(BudgetRange::of(budget, self.today)?);
+		let wanted = self.range.union(BudgetRange {
+			first: BudgetRange::first_for(self.activity.earliest(), self.today)?,
+			last: BudgetRange::last_for(budget, self.today)?,
+		});
 		if wanted == self.range {
 			return Ok(false);
 		}
@@ -142,12 +149,14 @@ impl EnvelopeSheet {
 		Ok(true)
 	}
 
+	/// Brings the sheet up to date with `change`, then grows the range. A
+	/// budget action plans against the range as it stood, so a carryover
+	/// written by the same command doesn't reach months its own allocation
+	/// creates (PAR-1 rule 4); the next command does.
 	pub fn apply(&mut self, budget: &BudgetData, change: SheetChange<'_>) -> Result<(), CoreError> {
 		match change {
 			SheetChange::Structure => {
-				let range = self.with_first_for(Activity::earliest_month(budget))?;
-				*self = EnvelopeSheet::compute_over(budget, self.today, range)?;
-				Ok(())
+				*self = EnvelopeSheet::compute_over(budget, self.today, self.range)?;
 			}
 			SheetChange::Month(month) => {
 				let from = self
@@ -156,30 +165,16 @@ impl EnvelopeSheet {
 					.iter()
 					.position(|m| *m >= month)
 					.unwrap_or(self.layout.months.len());
-				self.recompute_from(budget, from)
+				self.recompute_from(budget, from)?;
 			}
 			SheetChange::Transactions(ids) => {
-				let changed = self.activity.refresh(budget, &self.layout, ids)?;
-				let range = self.with_first_for(self.activity.earliest())?;
-				if range != self.range {
-					*self = EnvelopeSheet::compute_over(budget, self.today, range)?;
-					return Ok(());
-				}
-				match changed {
-					Some(from) => self.recompute_from(budget, from),
-					None => Ok(()),
+				if let Some(from) = self.activity.refresh(budget, &self.layout, ids)? {
+					self.recompute_from(budget, from)?;
 				}
 			}
 		}
-	}
-
-	/// An older first transaction moves the start back. A later one leaves it,
-	/// and nothing but `extend_range` moves the end.
-	fn with_first_for(&self, earliest: Option<YearMonth>) -> Result<BudgetRange, CoreError> {
-		Ok(self.range.union(BudgetRange {
-			first: BudgetRange::first_for(earliest, self.today)?,
-			last: self.range.last,
-		}))
+		self.extend_range(budget)?;
+		Ok(())
 	}
 
 	/// Every value from scratch over the same months, which the incremental

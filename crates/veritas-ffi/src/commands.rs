@@ -607,6 +607,8 @@ impl veritas_session::Command for Command {
 				| Command::PayBill { .. }
 				| Command::PostBillNow { .. }
 				| Command::ApplySuggestions { .. }
+				| Command::SaveCustomReport { .. }
+				| Command::CreateCustomReport { .. }
 		)
 	}
 
@@ -912,6 +914,19 @@ impl veritas_session::Command for Command {
 			Command::ApplySuggestions { today } => {
 				forecast::apply_suggestions(data, sheet, civil_date(today)?)
 			}
+			// The report editor holds a static range to today (reportRanges.ts
+			// `boundedRange`), the session's date as the sheet carries it.
+			Command::SaveCustomReport { settings } => {
+				custom_reports::save_custom_report(data, settings, sheet.today())
+			}
+			Command::CreateCustomReport { settings } => {
+				Ok(vec![custom_reports::create_custom_report(
+					data,
+					veritas_domain::CustomReportId::new(veritas_store::new_id()),
+					settings,
+					sheet.today(),
+				)?])
+			}
 			_ => self.plan_plain(data),
 		}
 	}
@@ -1207,9 +1222,6 @@ impl Command {
 			Command::SetPayeeLearnCategories { payee_id, learn } => {
 				payees::set_learn_categories(data, &PayeeId::new(payee_id.as_str()), *learn)
 			}
-			Command::SaveCustomReport { settings } => {
-				custom_reports::save_custom_report(data, settings)
-			}
 			Command::PlaceWidget {
 				widget_id,
 				x,
@@ -1312,13 +1324,6 @@ impl Command {
 				&ScenarioId::new(scenario_id.as_str()),
 				&ScenarioEventId::new(event_id.as_str()),
 			),
-			Command::CreateCustomReport { settings } => {
-				Ok(vec![custom_reports::create_custom_report(
-					data,
-					veritas_domain::CustomReportId::new(veritas_store::new_id()),
-					settings,
-				)?])
-			}
 			Command::SetEntityName { name } => {
 				veritas_session::settings::set_entity_name(data, name)
 			}

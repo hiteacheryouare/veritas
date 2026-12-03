@@ -111,7 +111,7 @@ fn a_tracking_budget_reads_its_own_amounts() {
 }
 
 #[test]
-fn p1_8_the_range_grows_when_the_budget_screen_opens_and_shrinks_only_on_the_next_open() {
+fn p1_8_the_range_grows_after_each_change_and_shrinks_only_on_the_next_open() {
 	let mut budget = book();
 	let mut sheet = budget.sheet(TODAY_P1);
 	budget.budget("2028-09", "food", 5_000);
@@ -120,11 +120,13 @@ fn p1_8_the_range_grows_when_the_budget_screen_opens_and_shrinks_only_on_the_nex
 		.unwrap();
 	assert_eq!(
 		sheet.months().last(),
-		Some(&ym("2028-03")),
-		"a write alone doesn't move the end"
+		Some(&ym("2028-12")),
+		"Actual 26.12's desktop asks for the bounds again after the write"
 	);
-	assert!(sheet.extend_range(&budget.0).unwrap());
-	assert_eq!(sheet.months().last(), Some(&ym("2028-12")));
+	assert!(
+		!sheet.extend_range(&budget.0).unwrap(),
+		"opening the screen adds nothing more"
+	);
 	assert_eq!(
 		sheet.recomputed(&budget.0).unwrap().months(),
 		sheet.months()
@@ -233,4 +235,56 @@ fn copy_to_the_end_of_the_year_reaches_every_created_month_of_that_year() {
 		.copy_until_year_end(ym("2028-02"), &cat("food"))
 		.unwrap();
 	assert_eq!(writes.cells.len(), 1, "only 2028-03 is created");
+}
+
+/// Fred's P1-11: with the Budget screen open, allocating past the end and
+/// then turning on rollover reaches the months the allocation created, as
+/// Actual 26.12's desktop does after re-asking for the bounds.
+#[test]
+fn p1_11_a_carryover_after_an_allocation_past_the_end_reaches_the_new_months() {
+	let mut budget = book();
+	budget.budget("2028-02", "food", 10_000);
+	budget.txn("car", "a", "2028-02-10", -13_000, Some("food"));
+	let mut sheet = budget.sheet(TODAY_P1);
+	assert_eq!(sheet.months().last(), Some(&ym("2028-05")));
+
+	let allocation = BudgetEditor::new(&budget.0, &sheet)
+		.set_budget(ym("2028-09"), &cat("general"), cents(5_000))
+		.unwrap();
+	allocation.apply_to(&mut budget.0);
+	sheet
+		.apply(&budget.0, SheetChange::Month(ym("2028-09")))
+		.unwrap();
+	assert_eq!(sheet.months().last(), Some(&ym("2028-12")));
+
+	let carryover = |budget: &Budget, sheet: &EnvelopeSheet| {
+		BudgetEditor::new(&budget.0, sheet)
+			.set_carryover(ym("2028-02"), &cat("food"), true)
+			.unwrap()
+	};
+	let writes = carryover(&budget, &sheet);
+	assert_eq!(writes.cells.len(), 11, "2028-02 through 2028-12");
+	assert_eq!(writes.cells.last().unwrap().month, ym("2028-12"));
+	writes.apply_to(&mut budget.0);
+	sheet
+		.apply(&budget.0, SheetChange::Month(ym("2028-02")))
+		.unwrap();
+	assert_eq!(
+		sheet.category(ym("2028-03"), &cat("food")).unwrap().balance,
+		cents(-3_000)
+	);
+
+	budget
+		.0
+		.budget_cells
+		.remove(&(ym("2028-09"), cat("general")));
+	sheet
+		.apply(&budget.0, SheetChange::Month(ym("2028-09")))
+		.unwrap();
+	assert_eq!(
+		sheet.months().last(),
+		Some(&ym("2028-12")),
+		"undoing the allocation doesn't shrink the range"
+	);
+	assert_eq!(carryover(&budget, &sheet).cells.len(), 11);
 }

@@ -284,7 +284,6 @@ private struct ToBudgetActionRow: View {
 								Text(fill.name)
 								if let source = ToBudgetWords.source(fill, format: format) {
 									Text(source)
-										.foregroundStyle(.textTertiary)
 								}
 							}
 							Spacer()

@@ -64,21 +64,6 @@ pub(crate) fn week_start(date: NaiveDate, first_day_of_week: u32) -> NaiveDate {
 	date - Days::new(u64::from(offset))
 }
 
-/// Actual 26.12's report editor on a static weekly range of whole dates
-/// (`reportRanges.ts:67-109`, `ReportSidebar.tsx:240-262`): the start moves
-/// back to the first day of its week and the end on to the last day of its
-/// week, so the last week counts in full. `None` when either end isn't a
-/// whole date. The editor's clamp to today and to the first transaction is
-/// not part of this.
-pub fn whole_weeks(start: &str, end: &str, first_day_of_week: u32) -> Option<(String, String)> {
-	if start.len() != 10 || end.len() != 10 {
-		return None;
-	}
-	let start = week_start(parse_date(start)?, first_day_of_week);
-	let end = week_start(parse_date(end)?, first_day_of_week).checked_add_days(Days::new(6))?;
-	Some((day(start), day(end)))
-}
-
 /// The first and last transaction dates, split parents counted, children not:
 /// `q('transactions').options({splits: 'none'})`. Both are `today` when the
 /// budget has no transactions.
