@@ -92,7 +92,7 @@ private struct LumpSumsList: View {
 						Text(CardWords.lumpSumName(lumpSum, index: index))
 						Text("Age \(CardWords.number(lumpSum.age))")
 							.foregroundStyle(.textSecondary)
-						Text(format.amount(lumpSum.amount, on: .register))
+						Text(format.amount(lumpSum.amount))
 							.font(.figures(.body, weight: .medium))
 							.gridColumnAlignment(.trailing)
 						Text(settings.source(of: lumpSum).flatMap { pot in settings.sourceChoices.first { $0.id == pot.id }?.label } ?? CardWords.followWithdrawalOrder)

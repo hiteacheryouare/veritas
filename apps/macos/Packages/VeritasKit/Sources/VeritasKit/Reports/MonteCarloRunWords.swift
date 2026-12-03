@@ -45,7 +45,7 @@ public struct MonteCarloRunWords: Sendable {
 	}
 
 	public func money(_ value: Double) -> String {
-		value.isFinite ? format.amount(Int64(value.rounded()), on: .register) : ""
+		value.isFinite ? format.amount(Int64(value.rounded())) : ""
 	}
 
 	/// "4.25%", as Actual prints a rate with `toFixed(2)`.
