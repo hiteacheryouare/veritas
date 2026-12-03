@@ -157,7 +157,7 @@ fn check(lump_sums: &[MonteCarloLumpSum]) -> Result<(), CoreError> {
 		}
 		if !(0.0..=MAX_AMOUNT).contains(&lump_sum.amount) {
 			return Err(invalid(
-				"A one-off withdrawal's amount can't be negative or that large.",
+				"A one-off withdrawal's amount can't be that large.",
 			));
 		}
 		if !(0.0..=MAX_WITHDRAWAL_TAX_RATE).contains(&lump_sum.tax_rate) {
@@ -224,6 +224,24 @@ pub(crate) fn lump_sums_json(
 	old: &[MonteCarloLumpSum],
 	new: &[MonteCarloLumpSum],
 ) -> Result<Json, CoreError> {
+	let floored: Vec<MonteCarloLumpSum> = new
+		.iter()
+		.map(|lump_sum| {
+			let edited = old
+				.iter()
+				.find(|old| old.id == lump_sum.id)
+				.is_none_or(|old| old.amount != lump_sum.amount);
+			MonteCarloLumpSum {
+				amount: if edited && lump_sum.amount < 0.0 {
+					0.0
+				} else {
+					lump_sum.amount
+				},
+				..lump_sum.clone()
+			}
+		})
+		.collect();
+	let new = floored.as_slice();
 	check(new)?;
 	let stored = stored_entries(meta);
 	let items = new

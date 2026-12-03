@@ -1375,6 +1375,11 @@ fn d73_monte_carlo_year_figures_match_actuals_table_and_story() {
 		"incomeStreams": [{"id": "salary", "annualAmount": 9_000_000, "taxRate": 0.3}],
 		"contributions": [{"id": "saving", "potId": "isa", "sourceIncomeStreamId": "salary", "annualAmount": 2_000_000}],
 		"spendingPhases": [{"id": "s", "annualWithdrawal": 6_000_000}]}));
+	plans.push(json!({"simulationCount": 1000,
+		"pots": [{"id": "isa", "startingBalance": 30_000_000}, {"id": "spare", "isSurplus": true}],
+		"incomeStreams": [{"id": "rent", "annualAmount": 6_000_000}],
+		"spendingPhases": [{"id": "s", "annualWithdrawal": 3_000_000}]}));
+	let mut saved_a_surplus = false;
 	let mut seen = std::collections::BTreeSet::new();
 	for meta_value in &plans {
 		let parsed = meta(meta_value);
@@ -1453,6 +1458,8 @@ fn d73_monte_carlo_year_figures_match_actuals_table_and_story() {
 					n(row, "withdrawal") - n(row, "taxPaid"),
 					"{label}"
 				);
+				saved_a_surplus |=
+					n(row, "surplusSaved") > 0.0 && row.get("afterDepletion").is_none();
 				// :700-703 and :1246-1252, the Contributions column and cells.
 				assert_eq!(
 					year.contributed,
@@ -1630,6 +1637,7 @@ fn d73_monte_carlo_year_figures_match_actuals_table_and_story() {
 			}
 		}
 	}
+	assert!(saved_a_surplus, "some listed year saves into a surplus pot");
 	eprintln!("year figures: stories seen {seen:?}");
 	for story in [
 		"Only {{spent}} of the {{planned}} planned could be funded - the plan ran out of accessible money here.",
