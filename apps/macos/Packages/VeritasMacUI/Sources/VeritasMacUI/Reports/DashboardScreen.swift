@@ -521,7 +521,7 @@ struct WidgetHeader: View {
 			Text((difference > 0 ? "+" : "") + format.amount(difference))
 				.font(.figures(.body, weight: .semibold))
 				.foregroundStyle(Self.spendingTone(difference))
-		case .balanceForecast(_, _, _, _, true, let points, let low, _, _, _):
+		case .balanceForecast(_, _, _, _, true, let points, let low, _, _, _, _, let lines, _) where lines.isEmpty:
 			if let ending = points.last {
 				VStack(alignment: .trailing, spacing: 2) {
 					Text("\(CardWords.endingBalance) \(format.amount(ending.balance))")
@@ -613,15 +613,20 @@ struct WidgetBody: View {
 			SpendingChart(mode: mode, compare: compare, compareTo: compareTo, days: days, headlineDay: headlineDay, filtered: card.isFiltered, format: format, expanded: expanded)
 		case .sankey(_, _, _, _, let showPercentages, let nodes, let links):
 			SankeyCardCanvas(nodes: nodes, links: links, showPercentages: showPercentages, format: format)
-		case .balanceForecast(_, let source, _, let zeroBased, let hasForecast, let points, let low, let scheduled, let filtered, let today):
+		case .balanceForecast(_, let source, _, let zeroBased, let hasForecast, let points, let low, let scheduled, let filtered, let today, _, let lines, _):
 			if hasForecast {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
-					ForecastChart(points: points, low: low, today: today, zeroBased: zeroBased, format: format, expanded: expanded)
+					if !lines.isEmpty {
+						ForecastLineSummary(lines: lines, format: format, expanded: expanded)
+					}
+					ForecastChart(points: points, low: low, lines: lines, today: today, zeroBased: zeroBased, format: format, expanded: expanded)
 						.frame(maxHeight: .infinity)
-					Text(CardWords.forecastFooter(source: source, scheduled: scheduled, filtered: filtered))
-						.font(.text(.caption))
-						.foregroundStyle(.textSecondary)
-						.lineLimit(2)
+					if lines.isEmpty {
+						Text(CardWords.forecastFooter(source: source, scheduled: scheduled, filtered: filtered))
+							.font(.text(.caption))
+							.foregroundStyle(.textSecondary)
+							.lineLimit(2)
+					}
 				}
 			} else {
 				Text(CardWords.noForecast)
@@ -1017,31 +1022,140 @@ private struct LegendSwatch: View {
 	}
 }
 
+/// How each compared line draws, after Actual's `getForecastSeriesStyle`:
+/// the first in the single line's color, then a color and a dash of its own,
+/// so a line never depends on color alone. Money-state colors stay out.
+enum ForecastLineStyle {
+	static func color(_ index: Int) -> Color {
+		switch index % 4 {
+		case 0: .chartMark(.moneyIncomeFill)
+		case 1: CardPalette.mark(0)
+		case 2: CardPalette.mark(3)
+		default: .chartMark(.chartExpense)
+		}
+	}
+
+	static func dash(_ index: Int) -> [CGFloat] {
+		[[], [8, 4], [3, 3], [10, 3, 2, 3]][index % 4]
+	}
+}
+
+/// A line's key: a short stroke in the line's color and dash.
+struct ForecastLineKey: View {
+	let index: Int
+
+	var body: some View {
+		Path { path in
+			path.move(to: CGPoint(x: 0, y: 4))
+			path.addLine(to: CGPoint(x: 22, y: 4))
+		}
+		.stroke(ForecastLineStyle.color(index), style: StrokeStyle(lineWidth: 2, dash: ForecastLineStyle.dash(index)))
+		.frame(width: 22, height: 8)
+		.accessibilityHidden(true)
+	}
+}
+
+/// Each compared line's ending, and on the full-size card its lowest point,
+/// as Actual's `ForecastSeriesSummary` lists them.
+private struct ForecastLineSummary: View {
+	let lines: [ForecastCardLine]
+	let format: MoneyFormat
+	var expanded = false
+
+	var body: some View {
+		ScrollView {
+			Grid(alignment: .leading, horizontalSpacing: Spacing.s3, verticalSpacing: expanded ? Spacing.s1 : 2) {
+				GridRow {
+					Text(CardWords.lineHeading)
+					Text(CardWords.lineEndingHeading).gridColumnAlignment(.trailing)
+					if expanded {
+						Text(CardWords.lineLowestHeading).gridColumnAlignment(.trailing)
+					}
+				}
+				.font(.text(.caption))
+				.foregroundStyle(.textTertiary)
+				ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+					GridRow {
+						HStack(spacing: Spacing.s2) {
+							ForecastLineKey(index: index)
+							Text(line.name).lineLimit(1)
+						}
+						figure(line.points.last)
+						if expanded {
+							HStack(spacing: 4) {
+								figure(line.lowest)
+								if let lowest = line.lowest {
+									Text("(\(lowest.date))").foregroundStyle(.textSecondary)
+								}
+							}
+						}
+					}
+					.font(.text(.caption))
+					.accessibilityElement(children: .combine)
+				}
+			}
+			.frame(maxWidth: .infinity, alignment: .leading)
+		}
+		.scrollBounceBehavior(.basedOnSize)
+		.frame(maxHeight: expanded ? 140 : 64)
+		.fixedSize(horizontal: false, vertical: true)
+		.accessibilityIdentifier("forecast.lines")
+	}
+
+	@ViewBuilder private func figure(_ point: ForecastCardPoint?) -> some View {
+		if let point {
+			Text(format.amount(point.balance))
+				.font(.figures(.caption))
+				.foregroundStyle(point.balance < 0 ? Color.moneyOverspent : Color.textPrimary)
+		} else {
+			Text(CardWords.noLineData).foregroundStyle(.textSecondary)
+		}
+	}
+}
+
 /// The balance forecast card as Actual draws it: a smoothed line that turns
 /// to the overspent tone below zero, a zero line when the balance goes
-/// negative, this month dashed, and the lowest point marked.
+/// negative, today dashed, and the lowest point marked. A card that
+/// compares lines draws each in its own style instead.
 private struct ForecastChart: View {
 	let points: [ForecastCardPoint]
 	let low: ForecastCardPoint?
+	var lines: [ForecastCardLine] = []
 	let today: UInt32?
 	let zeroBased: Bool
 	let format: MoneyFormat
 	var expanded = false
 
+	private var dates: [String] {
+		lines.first { !$0.points.isEmpty }?.points.map(\.date) ?? points.map(\.date)
+	}
+
 	var body: some View {
 		let values = points.map { format.chartValue($0.balance) }
+		let negative = lines.isEmpty ? values.contains { $0 < 0 } : lines.contains { $0.points.contains { $0.balance < 0 } }
 		Chart {
-			ForEach(Array(values.enumerated()), id: \.offset) { index, value in
-				LineMark(x: .value("Day", index), y: .value("Balance", value))
-					.interpolationMethod(.monotone)
-					.lineStyle(StrokeStyle(lineWidth: 2))
-					.foregroundStyle(zeroSplit(ZeroSplit.lineStop(values), positive: Color.chartMark(.moneyIncomeFill), negative: Color.moneyOverspent))
+			if lines.isEmpty {
+				ForEach(Array(values.enumerated()), id: \.offset) { index, value in
+					LineMark(x: .value("Day", index), y: .value("Balance", value))
+						.interpolationMethod(.monotone)
+						.lineStyle(StrokeStyle(lineWidth: 2))
+						.foregroundStyle(zeroSplit(ZeroSplit.lineStop(values), positive: Color.chartMark(.moneyIncomeFill), negative: Color.moneyOverspent))
+				}
+			} else {
+				ForEach(Array(lines.enumerated()), id: \.offset) { line, entry in
+					ForEach(Array(entry.points.enumerated()), id: \.offset) { index, point in
+						LineMark(x: .value("Day", index), y: .value("Balance", format.chartValue(point.balance)), series: .value("Line", line))
+							.interpolationMethod(.monotone)
+							.lineStyle(StrokeStyle(lineWidth: 2, dash: ForecastLineStyle.dash(line)))
+							.foregroundStyle(ForecastLineStyle.color(line))
+					}
+				}
 			}
-			if values.contains(where: { $0 < 0 }) {
+			if negative {
 				RuleMark(y: .value("Zero", 0))
 					.foregroundStyle(Color.textTertiary)
 			}
-			if let low, let index = points.firstIndex(of: low) {
+			if lines.isEmpty, let low, let index = points.firstIndex(of: low) {
 				PointMark(x: .value("Day", index), y: .value(CardWords.lowestBalance, format.chartValue(low.balance)))
 					.foregroundStyle(low.balance < 0 ? Color.moneyOverspent : Color.textSecondary)
 			}
@@ -1052,11 +1166,12 @@ private struct ForecastChart: View {
 			}
 		}
 		.chartXAxis {
-			if expanded { indexAxis(points.map(\.date)) }
+			if expanded { indexAxis(dates) }
 		}
 		.chartYAxis {
 			if expanded { moneyAxis(format) }
 		}
+		.chartLegend(.hidden)
 		.chartYScale(domain: .automatic(includesZero: zeroBased))
 	}
 }

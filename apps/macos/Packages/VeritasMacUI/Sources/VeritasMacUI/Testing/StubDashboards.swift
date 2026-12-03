@@ -203,9 +203,27 @@ final class StubDashboards: @unchecked Sendable {
 				return ForecastCardPoint(date: String(format: "2026-11-%02d", day), balance: 812_440 + rent + paid - Int64(day) * 2_100)
 			}
 			let low = points.min { $0.balance < $1.balance }
+			let row = { (id: String, name: String, amount: Int64, count: UInt32, transfer: Bool) in
+				ForecastCardContributor(scheduleId: id, name: name, amount: amount, occurrences: count, isTransfer: transfer, isAccountless: false)
+			}
+			let outflows = [
+				row("rent", "Rent", -165_000, 1, false), row("ira", "Move to IRA", -25_000, 1, true), row("gym", "", -4_000, 1, false),
+				row("phone", "Phone", -3_500, 1, false), row("water", "Water", -3_000, 1, false),
+				row("streaming", "Streaming", -1_500, 2, false), row("parking", "Parking", -1_000, 1, false)
+			]
+			let contributors = ForecastCardContributors(
+				opening: 812_440, recorded: -63_000, scheduled: 135_000, ending: 884_440,
+				inflows: ForecastCardContributorSide(rows: [row("pay", "Paycheck", 300_000, 1, false), row("interest", "Interest", 38_000, 1, false)], total: 338_000, rest: nil),
+				outflows: ForecastCardContributorSide(
+					rows: outflows, total: -203_000,
+					rest: ForecastCardContributorRest(schedules: 2, occurrences: 3, amount: -2_500)
+				),
+				internalTransfers: 1, rowsShown: 5
+			)
 			return .balanceForecast(
 				range: WidgetRange(start: november.firstDay, end: november.lastDay, mode: "sliding-window"), source: .schedules, granularity: .daily,
-				zeroBased: false, hasForecast: true, points: points, low: low == points.last ? nil : low, scheduled: 3, filtered: !config.conditions.isEmpty, today: nil
+				zeroBased: false, hasForecast: true, points: points, low: low == points.last ? nil : low, scheduled: 3, filtered: !config.conditions.isEmpty, today: nil,
+				fromToday: false, lines: [], contributors: contributors
 			)
 		case .ageOfMoney:
 			let points = [33, 35, 36, 38, 38, 41].enumerated().map { AgePoint(period: months[$0.offset].firstDay, days: Int64($0.element)) }

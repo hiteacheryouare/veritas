@@ -19,8 +19,10 @@ mod time_frame;
 
 pub use age_of_money::{AgeOfMoney, AgePoint, Granularity, Trend, age_of_money};
 pub use balance_forecast::{
-	BalanceForecastCard, ForecastChartPoint, ForecastGranularity, balance_forecast_card,
-	card_forecast,
+	BalanceForecastCard, CONTRIBUTORS_SHOWN, ContributorRest, ContributorSide, ForecastChartPoint,
+	ForecastContributor, ForecastContributors, ForecastGranularity, ForecastLine,
+	MAX_FORECAST_SERIES, balance_forecast_card, card_forecast, forecast_range_from_today,
+	forecast_range_months,
 };
 pub use budget_analysis::{BudgetAnalysis, BudgetAnalysisMonth, budget_analysis};
 pub use calendar::{CalendarDay, CalendarMonth, calendar};

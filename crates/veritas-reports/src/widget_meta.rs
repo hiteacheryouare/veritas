@@ -37,6 +37,68 @@ pub struct WidgetSettings {
 	/// The budget analysis card's `showBalance`, read as its card reads it
 	/// (`meta?.showBalance ?? true`): `None` when the key is absent or null.
 	pub show_balance: Option<bool>,
+	/// The balance forecast card's own `accounts`, `None` when absent. Read
+	/// only: it is written as line 1's accounts when lines are saved.
+	pub accounts: Option<Vec<String>>,
+	/// The balance forecast card's `series`. `None` when it has none, or when
+	/// a line can't be read, which `write_settings` then refuses to replace.
+	pub lines: Option<Vec<ForecastLineSetting>>,
+}
+
+/// One balance forecast line as `ForecastSeriesEditor.tsx` edits it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ForecastLineSetting {
+	pub id: String,
+	pub name: String,
+	/// `None` means every account and the bills with no account; an empty
+	/// list means none.
+	pub accounts: Option<Vec<String>>,
+	pub conditions: Vec<Json>,
+	pub conditions_or: bool,
+}
+
+fn id_list(value: &Json) -> Option<Vec<String>> {
+	value
+		.as_array()?
+		.iter()
+		.map(|id| id.as_str().map(str::to_owned))
+		.collect()
+}
+
+/// `meta.series` as lines. `Err` when a line isn't one Veritas can edit.
+fn forecast_lines(meta: Option<&Json>) -> Result<Option<Vec<ForecastLineSetting>>, ()> {
+	let Some(series) = meta.and_then(|meta| meta.get("series")) else {
+		return Ok(None);
+	};
+	let lines = series.as_array().ok_or(())?;
+	if lines.is_empty() {
+		return Ok(None);
+	}
+	lines
+		.iter()
+		.map(|line| {
+			let accounts = match line.get("accounts") {
+				None => None,
+				Some(value) => Some(id_list(value).ok_or(())?),
+			};
+			let conditions = match line.get("conditions") {
+				None => Vec::new(),
+				Some(value) => value.as_array().ok_or(())?.to_vec(),
+			};
+			Ok(ForecastLineSetting {
+				id: line.get("id").and_then(Json::as_str).ok_or(())?.to_owned(),
+				name: line
+					.get("name")
+					.and_then(Json::as_str)
+					.ok_or(())?
+					.to_owned(),
+				accounts,
+				conditions,
+				conditions_or: line.get("conditionsOp").and_then(Json::as_str) == Some("or"),
+			})
+		})
+		.collect::<Result<Vec<_>, ()>>()
+		.map(Some)
 }
 
 /// Actual's `SORT_INCREMENT` (`lc/server/db/sort.ts:1`).
@@ -94,6 +156,7 @@ pub fn read_settings(kind: Option<WidgetType>, meta: Option<&Json>) -> WidgetSet
 		});
 	let summary = kind == Some(WidgetType::Summary);
 	let markdown = kind == Some(WidgetType::Markdown);
+	let forecast = kind == Some(WidgetType::BalanceForecast);
 	WidgetSettings {
 		name: text(meta, "name"),
 		time_frame,
@@ -125,7 +188,91 @@ pub fn read_settings(kind: Option<WidgetType>, meta: Option<&Json>) -> WidgetSet
 			.flatten()
 			.filter(|value| !matches!(value, Json::Null))
 			.map(truthy),
+		accounts: forecast
+			.then(|| meta.and_then(|meta| meta.get("accounts")).and_then(id_list))
+			.flatten(),
+		lines: forecast
+			.then(|| forecast_lines(meta).ok().flatten())
+			.flatten(),
 	}
+}
+
+fn ids(list: &[String]) -> Json {
+	Json::Array(list.iter().cloned().map(Json::String).collect())
+}
+
+/// `onSaveWidget` (`BalanceForecast.tsx:225-236`): each line, a blank name
+/// saved as "Line {n}", then line 1's `accounts`, `conditions` and
+/// `conditionsOp` copied up to the card, a key line 1 lacks removed as
+/// Actual's spread of `undefined` drops it. A line that wasn't edited keeps
+/// its stored JSON byte for byte, and an edited one keeps the keys Veritas
+/// doesn't edit. A line without `accounts` stays without it.
+fn write_lines(
+	entries: &mut Vec<(String, Json)>,
+	old: Option<&Json>,
+	lines: Option<&[ForecastLineSetting]>,
+) -> Result<(), CoreError> {
+	let Ok(old_lines) = forecast_lines(old) else {
+		return Err(CoreError::Invalid(
+			"This card's lines can't be read here, so change them in Actual.".to_owned(),
+		));
+	};
+	let Some(lines) = lines.filter(|lines| !lines.is_empty()) else {
+		set(entries, "series", None);
+		return Ok(());
+	};
+	let stored = old
+		.and_then(|meta| meta.get("series"))
+		.and_then(Json::as_array)
+		.unwrap_or_default();
+	let stored_line = |id: &str| {
+		stored
+			.iter()
+			.position(|line| line.get("id").and_then(Json::as_str) == Some(id))
+	};
+	let mut series = Vec::with_capacity(lines.len());
+	for (index, line) in lines.iter().enumerate() {
+		let at = stored_line(&line.id);
+		let unedited = at.is_some_and(|at| {
+			old_lines
+				.as_ref()
+				.and_then(|old| old.get(at))
+				.is_some_and(|old| old == line)
+		});
+		if let (true, Some(at)) = (unedited, at) {
+			series.push(stored[at].clone());
+			continue;
+		}
+		check_conditions(&line.conditions, line.conditions_or)?;
+		let mut fields = match at.map(|at| &stored[at]) {
+			Some(Json::Object(fields)) => fields.clone(),
+			_ => Vec::new(),
+		};
+		let name = match line.name.trim() {
+			"" => format!("Line {}", index + 1),
+			trimmed => trimmed.to_owned(),
+		};
+		set(&mut fields, "id", Some(Json::String(line.id.clone())));
+		set(&mut fields, "name", Some(Json::String(name)));
+		set(&mut fields, "accounts", line.accounts.as_deref().map(ids));
+		set(
+			&mut fields,
+			"conditions",
+			Some(Json::Array(line.conditions.clone())),
+		);
+		set(&mut fields, "conditionsOp", Some(op(line.conditions_or)));
+		series.push(Json::Object(fields));
+	}
+	let first = series[0].clone();
+	for key in ["accounts", "conditions", "conditionsOp"] {
+		set(entries, key, first.get(key).cloned());
+	}
+	set(entries, "series", Some(Json::Array(series)));
+	Ok(())
+}
+
+fn op(any: bool) -> Json {
+	Json::String(if any { "or" } else { "and" }.to_owned())
 }
 
 fn set(entries: &mut Vec<(String, Json)>, key: &str, value: Option<Json>) {
@@ -286,6 +433,9 @@ pub fn write_settings(
 			"showBalance",
 			settings.show_balance.map(Json::Bool),
 		);
+	}
+	if kind == Some(WidgetType::BalanceForecast) && old.lines != settings.lines {
+		write_lines(&mut entries, parsed.as_ref(), settings.lines.as_deref())?;
 	}
 	Ok(Some(Json::Object(entries).stringify()))
 }
@@ -630,6 +780,112 @@ mod tests {
 			write_settings(kind, None, &added).unwrap(),
 			meta(r#"{"showBalance":true}"#)
 		);
+	}
+
+	fn line(
+		id: &str,
+		name: &str,
+		accounts: Option<&[&str]>,
+		conditions: Vec<Json>,
+	) -> ForecastLineSetting {
+		ForecastLineSetting {
+			id: id.to_owned(),
+			name: name.to_owned(),
+			accounts: accounts.map(|list| list.iter().map(|id| (*id).to_owned()).collect()),
+			conditions,
+			conditions_or: false,
+		}
+	}
+
+	/// `BalanceForecast.tsx:225-236` and `:474-483`: the first line is seeded
+	/// from the card's own accounts and filters, and saving copies line 1 back
+	/// up.
+	#[test]
+	fn saving_forecast_lines_mirrors_line_one_to_the_card() {
+		let kind = Some(WidgetType::BalanceForecast);
+		let stored = r#"{"name":"Cash","accounts":["chk"],"conditions":[],"conditionsOp":"and","yAxisBase":"Auto"}"#;
+		let parsed = parse_meta(Some(stored)).unwrap();
+		let mut settings = read_settings(kind, parsed.as_ref());
+		assert_eq!(settings.accounts, Some(vec!["chk".to_owned()]));
+		assert_eq!(settings.lines, None);
+		assert_eq!(write_settings(kind, Some(stored), &settings).unwrap(), None);
+		let rent = condition("amount", "lt", Json::Number("0".to_owned()), None).unwrap();
+		settings.lines = Some(vec![
+			line("a", "  ", None, vec![rent.clone()]),
+			line("b", "Checking", Some(&["chk"]), Vec::new()),
+		]);
+		let written = write_settings(kind, Some(stored), &settings)
+			.unwrap()
+			.unwrap();
+		assert_eq!(
+			written,
+			format!(
+				r#"{{"name":"Cash","conditions":[{rent}],"conditionsOp":"and","yAxisBase":"Auto","series":[{{"id":"a","name":"Line 1","conditions":[{rent}],"conditionsOp":"and"}},{{"id":"b","name":"Checking","accounts":["chk"],"conditions":[],"conditionsOp":"and"}}]}}"#,
+				rent = rent.stringify()
+			),
+			"line 1 has no accounts, so the card's accounts go too: absent is every account"
+		);
+		let reread = read_settings(kind, parse_meta(Some(&written)).unwrap().as_ref());
+		assert_eq!(reread.lines.as_ref().map(Vec::len), Some(2));
+		assert_eq!(reread.accounts, None);
+		assert_eq!(write_settings(kind, Some(&written), &reread).unwrap(), None);
+	}
+
+	#[test]
+	fn a_saved_line_keeps_keys_veritas_doesnt_edit() {
+		let kind = Some(WidgetType::BalanceForecast);
+		let stored = r#"{"series":[{"id":"a","name":"Mine","color":"teal","conditions":[],"conditionsOp":"and"}]}"#;
+		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
+		settings.lines.as_mut().unwrap()[0].name = " Ours ".to_owned();
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings)
+				.unwrap()
+				.unwrap(),
+			r#"{"series":[{"id":"a","name":"Ours","color":"teal","conditions":[],"conditionsOp":"and"}],"conditions":[],"conditionsOp":"and"}"#
+		);
+	}
+
+	#[test]
+	fn an_unedited_line_keeps_its_stored_text_byte_for_byte() {
+		let kind = Some(WidgetType::BalanceForecast);
+		let kept = r##"{"id":"b","name":"  ","accounts":[],"conditions":[{"field":"notes","op":"hasTags","value":"#trip","type":"string","customName":"Trip"}],"conditionsOp":"or","weight":1.50}"##;
+		let stored = format!(
+			r#"{{"accounts":["chk"],"series":[{{"id":"a","name":"One","accounts":["chk"],"conditions":[],"conditionsOp":"and"}},{kept}]}}"#
+		);
+		let mut settings = read_settings(kind, parse_meta(Some(&stored)).unwrap().as_ref());
+		let lines = settings.lines.as_mut().unwrap();
+		lines[0].accounts = None;
+		let written = write_settings(kind, Some(&stored), &settings)
+			.unwrap()
+			.unwrap();
+		assert!(written.contains(kept), "{written}");
+		assert_eq!(
+			written,
+			format!(
+				r#"{{"series":[{{"id":"a","name":"One","conditions":[],"conditionsOp":"and"}},{kept}],"conditions":[],"conditionsOp":"and"}}"#
+			),
+			"Clear account limit removes the key on the line and, through the copy, on the card"
+		);
+	}
+
+	#[test]
+	fn lines_veritas_cant_read_are_never_replaced() {
+		let kind = Some(WidgetType::BalanceForecast);
+		let stored = r#"{"series":[{"id":"a","conditions":[],"conditionsOp":"and"}]}"#;
+		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
+		assert_eq!(settings.lines, None);
+		settings.name = Some("Renamed".to_owned());
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings)
+				.unwrap()
+				.unwrap(),
+			r#"{"series":[{"id":"a","conditions":[],"conditionsOp":"and"}],"name":"Renamed"}"#
+		);
+		settings.lines = Some(vec![line("b", "Line 1", None, Vec::new())]);
+		assert!(matches!(
+			write_settings(kind, Some(stored), &settings),
+			Err(CoreError::Invalid(_))
+		));
 	}
 
 	#[test]
