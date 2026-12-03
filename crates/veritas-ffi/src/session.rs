@@ -662,7 +662,7 @@ impl Session {
 	/// every few minutes, with the local date (`YYYY-MM-DD`). It collects the
 	/// background integrity check, takes the hourly snapshot when one is due,
 	/// and once a day runs Actual's schedule service: due and missed
-	/// auto-post bills are posted and paid ones move on, as one undo step,
+	/// auto-post bills are posted and paid ones move on, outside undo as in Actual,
 	/// gated by `metadata.json`'s `lastScheduleRun` as Actual gates it
 	/// (R-BILL-2). The change says what that posted, or that the check
 	/// turned the budget read-only.
@@ -4502,7 +4502,7 @@ pub(crate) mod tests {
 		}
 
 		#[test]
-		fn the_service_run_is_one_undo_step_and_saving_an_auto_post_bill_lets_it_run_again() {
+		fn the_service_run_is_not_an_undo_step_and_saving_an_auto_post_bill_lets_it_run_again() {
 			let (scratch, core) = imported("bill-service");
 			let checking = new_account(&core, "Everyday", crate::NewAccountKind::Checking, 0);
 			add_landlord(&core);
@@ -4563,19 +4563,22 @@ pub(crate) mod tests {
 			assert_eq!(bills(&core)[0].status, BillStatus::Paid);
 			assert_eq!(last_run(&metadata).as_deref(), Some(TODAY));
 			core.undo().unwrap();
-			let undone = data(&core);
-			assert!(
-				undone
+			assert_eq!(
+				data(&core)
 					.transactions
 					.values()
 					.filter(|t| t.schedule.as_ref().map(|s| s.as_str()) == Some("bill-1"))
-					.all(|t| t.tombstone)
+					.filter(|t| !t.tombstone)
+					.count(),
+				1,
+				"the run is not an undo step: undo takes back creating the bill, not the post"
 			);
+			core.redo().unwrap();
 			assert_eq!(bills(&core)[0].next_date.as_deref(), Some(TODAY));
 			assert_eq!(
 				last_run(&metadata).as_deref(),
 				Some(TODAY),
-				"undo doesn't touch metadata.json"
+				"undo and redo don't touch metadata.json"
 			);
 
 			core.perform(Command::PauseBill {
