@@ -56,7 +56,12 @@ pub struct ForecastBill {
 	/// The payee's name, or the bill's name when it has no live payee.
 	pub payee: String,
 	pub schedule: ScheduleId,
+	/// Empty when the bill has no name (`forecast-schedules.ts:224`).
 	pub schedule_name: String,
+	/// The bill's own date, before a rule moved either leg.
+	pub occurrence_date: NaiveDate,
+	pub is_transfer: bool,
+	pub is_accountless: bool,
 }
 
 /// One account's balance at the end of one day (`ForecastDataPoint`).
@@ -67,6 +72,8 @@ pub struct ForecastPoint {
 	pub account: String,
 	pub account_name: String,
 	pub bills: Vec<ForecastBill>,
+	/// The day's entered rows, net. `None` for a tracking budget forecast.
+	pub recorded: Option<Money>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -355,10 +362,7 @@ fn read_bill<'a>(
 		.is_some_and(|condition| condition.get("op").and_then(Value::as_str) == Some("is"));
 	Ok(Some(Bill {
 		schedule,
-		name: schedule
-			.name
-			.clone()
-			.unwrap_or_else(|| "Unknown".to_owned()),
+		name: schedule.name.clone().unwrap_or_default(),
 		payee,
 		account,
 		amount,
@@ -405,6 +409,7 @@ struct Occurrence {
 	transfer: bool,
 	schedule: ScheduleId,
 	schedule_name: String,
+	date: NaiveDate,
 }
 
 /// Runs `runRules` the way the forecast calls it, with the stand-in account
@@ -536,6 +541,7 @@ fn bill_occurrences(
 					transfer: false,
 					schedule: bill.schedule.id.clone(),
 					schedule_name: bill.name.clone(),
+					date,
 				});
 				continue;
 			};
@@ -573,6 +579,7 @@ fn bill_occurrences(
 					transfer: true,
 					schedule: bill.schedule.id.clone(),
 					schedule_name: bill.name.clone(),
+					date,
 				});
 			}
 		}
@@ -626,6 +633,19 @@ fn filter_object(
 			.and_then(|payee| simulator.payee(payee)),
 		category,
 	}
+}
+
+/// `getPostedScheduleTransactions` (`forecast-schedules.ts:122-138`): the
+/// dates of every live row linked to a bill, split parents included, in any
+/// account and either transfer leg, whatever the card's accounts and filters.
+fn posted_schedule_dates(budget: &BudgetData) -> HashMap<&ScheduleId, Vec<NaiveDate>> {
+	let mut paid: HashMap<&ScheduleId, Vec<NaiveDate>> = HashMap::new();
+	for row in budget.transactions.values() {
+		if let Some(schedule) = row.schedule.as_ref().filter(|_| !row.tombstone) {
+			paid.entry(schedule).or_default().push(row.date.naive());
+		}
+	}
+	paid
 }
 
 #[derive(Default)]
@@ -753,6 +773,7 @@ fn tracking_forecast(
 			account: TRACKING_ACCOUNT.to_owned(),
 			account_name: TRACKING_ACCOUNT_NAME.to_owned(),
 			bills: Vec::new(),
+			recorded: None,
 		});
 		month = month.offset(1)?;
 	}
@@ -833,8 +854,8 @@ pub fn generate_forecast(
 			balance: Money::ZERO,
 		});
 	}
+	let paid = posted_schedule_dates(budget);
 	let mut posted: Vec<Posted> = accounts.iter().map(|_| Posted::default()).collect();
-	let mut paid: HashMap<&ScheduleId, Vec<NaiveDate>> = HashMap::new();
 	for row in budget.transactions.values() {
 		let Some(index) = account_index(&accounts, &row.account) else {
 			continue;
@@ -847,9 +868,6 @@ pub fn generate_forecast(
 			continue;
 		}
 		let date = row.date.naive();
-		if let Some(schedule) = &row.schedule {
-			paid.entry(schedule).or_default().push(date);
-		}
 		let summary = &mut posted[index];
 		if date < days.start {
 			summary.starting = summary.starting.checked_add(row.amount)?;
@@ -917,6 +935,9 @@ pub fn generate_forecast(
 					.map_or_else(|| occurrence.schedule_name.clone(), |payee| payee.name),
 				schedule: occurrence.schedule.clone(),
 				schedule_name: occurrence.schedule_name.clone(),
+				occurrence_date: occurrence.date,
+				is_transfer: occurrence.transfer,
+				is_accountless: account == FORECAST_UNASSIGNED_ACCOUNT,
 			});
 	}
 
@@ -936,6 +957,7 @@ pub fn generate_forecast(
 				account: account.id.clone(),
 				account_name: account.name.clone(),
 				bills,
+				recorded: Some(posted_today),
 			});
 		}
 	}

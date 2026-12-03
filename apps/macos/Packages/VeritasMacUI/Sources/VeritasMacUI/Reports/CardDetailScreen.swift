@@ -38,6 +38,18 @@ struct CardDetail: View {
 							MonteCarloRunSection(workspace: workspace, widgetID: card.id)
 								.id(card.id)
 						}
+						if case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, true, _, _) = card.content {
+							Text(CardWords.fromTodayNote)
+								.font(.text(.caption))
+								.foregroundStyle(.textSecondary)
+								.fixedSize(horizontal: false, vertical: true)
+						}
+						if case .balanceForecast(_, _, _, _, _, _, _, _, _, _, _, _, let contributors?) = card.content {
+							ForecastContributorsPanel(contributors: contributors, format: model.format) { id in
+								workspace.pendingBillID = id
+								workspace.go(to: .screen(.bills))
+							}
+						}
 					}
 					.padding(Spacing.s5)
 					.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))

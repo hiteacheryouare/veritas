@@ -190,6 +190,10 @@ fn the_dashboard_with_every_native_card_meets_r_perf_4_on_perf_100k() {
 					formula: None,
 					report_id: None,
 					show_balance: None,
+					forecast_lines: None,
+					forecast_accounts: None,
+					forecast_account_names: Vec::new(),
+					forecast_max_lines: 4,
 					monte_carlo: None,
 				},
 			})

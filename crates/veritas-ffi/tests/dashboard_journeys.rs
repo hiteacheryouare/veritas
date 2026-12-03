@@ -131,6 +131,10 @@ fn blank() -> WidgetConfig {
 		formula: None,
 		report_id: None,
 		show_balance: None,
+		forecast_lines: None,
+		forecast_accounts: None,
+		forecast_account_names: Vec::new(),
+		forecast_max_lines: 4,
 		monte_carlo: None,
 	}
 }
@@ -508,6 +512,10 @@ fn a_dashboard_rework_reads_back_in_actual_as_veritas_wrote_it() {
 		WidgetConfig {
 			report_id: Some(SPENDING_REPORT.to_owned()),
 			show_balance: None,
+			forecast_lines: None,
+			forecast_accounts: None,
+			forecast_account_names: Vec::new(),
+			forecast_max_lines: 4,
 			monte_carlo: None,
 			..blank()
 		},

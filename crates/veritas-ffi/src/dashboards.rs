@@ -59,6 +59,24 @@ pub struct WidgetConfig {
 	/// doesn't store it, which Actual shows as `true`.
 	#[uniffi(default = None)]
 	pub show_balance: Option<bool>,
+	/// v33: the balance forecast card's lines, `nil` when it has none (or
+	/// has lines Veritas can't read, which saving then refuses to replace).
+	/// While a card has lines they replace its own filters, and saving
+	/// copies line 1 up to them.
+	#[uniffi(default = None)]
+	pub forecast_lines: Option<Vec<ForecastLineConfig>>,
+	/// v33: the balance forecast card's own `accounts` (`nil` when absent),
+	/// read only, for seeding line 1 when the card starts comparing lines.
+	#[uniffi(default = None)]
+	pub forecast_accounts: Option<Vec<String>>,
+	/// v33: the names of `forecastAccounts` that still exist, in account
+	/// order.
+	#[uniffi(default = [])]
+	pub forecast_account_names: Vec<String>,
+	/// v33: the most lines the editor adds (`MAX_FORECAST_SERIES`). A file
+	/// that holds more still draws them all. Read only.
+	#[uniffi(default = 4)]
+	pub forecast_max_lines: u32,
 	/// The Monte Carlo card's one-off withdrawals, with what their editor
 	/// needs to know about the plan. `nil` for other cards, and for a Monte
 	/// Carlo card whose settings can't be read here.
@@ -235,6 +253,22 @@ pub fn monte_carlo_lump_sum_warning(
 				age,
 			},
 		})
+}
+
+/// v33: one balance forecast line as Actual's line editor edits it: a name,
+/// filters and their operator. Its accounts are shown, never picked: `nil`
+/// is every account plus bills with no account, and the only change is
+/// clearing them to `nil`. A new line has an empty `id`; the core gives it
+/// one when it is saved.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct ForecastLineConfig {
+	pub id: String,
+	pub name: String,
+	pub accounts: Option<Vec<String>>,
+	/// The names of `accounts` that still exist, in account order. Read only.
+	pub account_names: Vec<String>,
+	pub conditions: Vec<RuleCondition>,
+	pub conditions_or: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -461,6 +495,67 @@ pub struct ForecastCardPoint {
 	pub balance: i64,
 }
 
+/// v33: one comparison line. Every line shares the card's dates, so
+/// `points` is either empty (the line has nothing to draw) or one point per
+/// date.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForecastCardLine {
+	pub id: String,
+	/// The saved name, or "Line {n}" when it is blank.
+	pub name: String,
+	pub points: Vec<ForecastCardPoint>,
+	/// The lowest point, the first on a tie, even when it is the last.
+	pub lowest: Option<ForecastCardPoint>,
+}
+
+/// v33: one schedule's occurrences on one side of the forecast.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForecastCardContributor {
+	pub schedule_id: String,
+	/// Empty for a bill with no name; show "Unnamed schedule".
+	pub name: String,
+	pub amount: i64,
+	pub occurrences: u32,
+	pub is_transfer: bool,
+	pub is_accountless: bool,
+}
+
+/// v33: the schedules past the `rowsShown` a contributors table lists
+/// first, rolled into one "Other {n} schedules" line.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForecastCardContributorRest {
+	pub schedules: u32,
+	pub occurrences: u32,
+	pub amount: i64,
+}
+
+/// v33: one side of the contributors panel, inflows or outflows.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForecastCardContributorSide {
+	/// Largest first.
+	pub rows: Vec<ForecastCardContributor>,
+	pub total: i64,
+	/// `nil` when the side has `rowsShown` rows or fewer.
+	pub rest: Option<ForecastCardContributorRest>,
+}
+
+/// v33: what drives the forecast (PAR-6 rule 4). `opening + recorded +
+/// scheduled` is always `ending`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ForecastCardContributors {
+	pub opening: i64,
+	pub recorded: i64,
+	pub scheduled: i64,
+	pub ending: i64,
+	pub inflows: ForecastCardContributorSide,
+	pub outflows: ForecastCardContributorSide,
+	/// Transfer occurrences whose two legs cancel out.
+	pub internal_transfers: u32,
+	/// How many rows a side lists before Show all, the same count `rest`
+	/// rolls up after.
+	pub rows_shown: u32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum FormulaErrorKind {
 	/// The text doesn't start with `=`.
@@ -572,8 +667,13 @@ pub enum WidgetView {
 		links: Vec<SankeyCardLink>,
 	},
 	/// `low` is the lowest point when it isn't the last; `today` indexes
-	/// `points` at this month (monthly only). `scheduled` counts bill
-	/// occurrences on the days drawn.
+	/// the dates drawn at today (daily) or this month (monthly). `scheduled`
+	/// counts bill occurrences on the days drawn. `points`, `low` and
+	/// `scheduled` describe the first line. `fromToday`: the range is today
+	/// through `range.end`, both days. `lines` is empty unless the card
+	/// compares lines, and then holds every line, the first included.
+	/// `contributors` is only when the card has no `series` (schedules
+	/// source).
 	BalanceForecast {
 		range: WidgetRange,
 		source: ForecastCardSource,
@@ -585,6 +685,9 @@ pub enum WidgetView {
 		scheduled: u32,
 		filtered: bool,
 		today: Option<u32>,
+		from_today: bool,
+		lines: Vec<ForecastCardLine>,
+		contributors: Option<ForecastCardContributors>,
 	},
 	Formula {
 		formula: String,
@@ -697,8 +800,45 @@ pub struct DashboardPage {
 	pub widgets: Vec<DashboardWidget>,
 }
 
+/// The live accounts among `ids`, by name, in Actual's account order.
+fn account_names(budget: &BudgetData, ids: Option<&[String]>) -> Vec<String> {
+	let Some(ids) = ids else {
+		return Vec::new();
+	};
+	let mut accounts: Vec<_> = budget
+		.accounts
+		.values()
+		.filter(|account| !account.tombstone && ids.iter().any(|id| id == account.id.as_str()))
+		.collect();
+	accounts.sort_by(|a, b| {
+		a.sort_order
+			.total_cmp(&b.sort_order)
+			.then_with(|| a.name.cmp(&b.name))
+	});
+	accounts
+		.into_iter()
+		.map(|account| account.name.clone())
+		.collect()
+}
+
 fn config(budget: &BudgetData, settings: WidgetSettings) -> WidgetConfig {
 	WidgetConfig {
+		forecast_max_lines: count(reports::MAX_FORECAST_SERIES),
+		forecast_account_names: account_names(budget, settings.accounts.as_deref()),
+		forecast_accounts: settings.accounts,
+		forecast_lines: settings.lines.map(|lines| {
+			lines
+				.into_iter()
+				.map(|line| ForecastLineConfig {
+					account_names: account_names(budget, line.accounts.as_deref()),
+					conditions: filter_conditions(budget, &line.conditions),
+					id: line.id,
+					name: line.name,
+					accounts: line.accounts,
+					conditions_or: line.conditions_or,
+				})
+				.collect()
+		}),
 		name: settings.name,
 		time_frame: settings.time_frame.map(|frame| WidgetTimeFrame {
 			mode: frame.mode,
@@ -721,16 +861,45 @@ fn config(budget: &BudgetData, settings: WidgetSettings) -> WidgetConfig {
 fn settings(
 	budget: &BudgetData,
 	config: &WidgetConfig,
-	stored: &[Json],
+	stored: &WidgetSettings,
 ) -> Result<WidgetSettings, CoreError> {
+	let lines = match &config.forecast_lines {
+		None => None,
+		Some(lines) => Some(
+			lines
+				.iter()
+				.map(|line| {
+					let before = stored
+						.lines
+						.iter()
+						.flatten()
+						.find(|old| !line.id.is_empty() && old.id == line.id)
+						.map_or(&[][..], |old| old.conditions.as_slice());
+					Ok(reports::ForecastLineSetting {
+						id: if line.id.is_empty() {
+							veritas_store::new_id()
+						} else {
+							line.id.clone()
+						},
+						name: line.name.clone(),
+						accounts: line.accounts.clone(),
+						conditions: stored_filters(budget, &line.conditions, before)?,
+						conditions_or: line.conditions_or,
+					})
+				})
+				.collect::<Result<Vec<_>, CoreError>>()?,
+		),
+	};
 	Ok(WidgetSettings {
+		accounts: config.forecast_accounts.clone(),
+		lines,
 		name: config.name.clone(),
 		time_frame: config.time_frame.as_ref().map(|frame| reports::TimeFrame {
 			mode: frame.mode.clone(),
 			start: frame.start.clone(),
 			end: frame.end.clone(),
 		}),
-		conditions: stored_filters(budget, &config.conditions, stored)?,
+		conditions: stored_filters(budget, &config.conditions, &stored.conditions)?,
 		conditions_or: config.conditions_or,
 		mode: config.mode.clone(),
 		summary: config.summary.clone(),
@@ -955,7 +1124,40 @@ fn forecast_point(point: reports::ForecastChartPoint) -> ForecastCardPoint {
 	}
 }
 
+fn contributor_row(row: reports::ForecastContributor) -> ForecastCardContributor {
+	ForecastCardContributor {
+		schedule_id: row.schedule.to_string(),
+		name: row.name,
+		amount: row.amount.minor(),
+		occurrences: count(row.count),
+		is_transfer: row.is_transfer,
+		is_accountless: row.is_accountless,
+	}
+}
+
+fn contributor_side(side: reports::ContributorSide) -> ForecastCardContributorSide {
+	ForecastCardContributorSide {
+		total: side.total.minor(),
+		rest: side.rest.map(|rest| ForecastCardContributorRest {
+			schedules: count(rest.schedules),
+			occurrences: count(rest.occurrences),
+			amount: rest.amount.minor(),
+		}),
+		rows: side.rows.into_iter().map(contributor_row).collect(),
+	}
+}
+
 fn balance_forecast_view(card: reports::BalanceForecastCard) -> WidgetView {
+	let contributors = card.contributors.map(|summary| ForecastCardContributors {
+		opening: summary.opening.minor(),
+		recorded: summary.recorded.minor(),
+		scheduled: summary.scheduled.minor(),
+		ending: summary.ending.minor(),
+		inflows: contributor_side(summary.inflows),
+		outflows: contributor_side(summary.outflows),
+		internal_transfers: count(summary.internal_transfers),
+		rows_shown: count(reports::CONTRIBUTORS_SHOWN),
+	});
 	WidgetView::BalanceForecast {
 		range: range(card.range),
 		source: match card.source {
@@ -973,6 +1175,18 @@ fn balance_forecast_view(card: reports::BalanceForecastCard) -> WidgetView {
 		scheduled: count(card.scheduled),
 		filtered: card.filtered,
 		today: card.today.map(count),
+		from_today: card.from_today,
+		lines: card
+			.lines
+			.into_iter()
+			.map(|line| ForecastCardLine {
+				id: line.id,
+				name: line.name,
+				points: line.points.into_iter().map(forecast_point).collect(),
+				lowest: line.lowest.map(forecast_point),
+			})
+			.collect(),
+		contributors,
 	}
 }
 
@@ -1435,11 +1649,14 @@ fn dashboards(inputs: &Inputs) -> Result<Vec<DashboardPage>, CoreError> {
 	Ok(shown)
 }
 
-fn stored_widget_conditions(budget: &BudgetData, widget_id: &str) -> Result<Vec<Json>, CoreError> {
+fn stored_widget_settings(
+	budget: &BudgetData,
+	widget_id: &str,
+) -> Result<WidgetSettings, CoreError> {
 	let widget = reports::live_widget(budget, widget_id)?;
 	let kind = widget.kind.as_deref().and_then(WidgetType::parse);
 	let meta = reports::parse_meta(widget.meta.as_deref())?;
-	Ok(reports::read_settings(kind, meta.as_ref()).conditions)
+	Ok(reports::read_settings(kind, meta.as_ref()))
 }
 
 pub(crate) fn add_widget(
@@ -1455,7 +1672,7 @@ pub(crate) fn add_widget(
 		page_id,
 		kind,
 		frame,
-		&settings(budget, config, &[])?,
+		&settings(budget, config, &WidgetSettings::default())?,
 	)?;
 	Ok(vec![row])
 }
@@ -1465,7 +1682,7 @@ pub(crate) fn set_widget_config(
 	widget_id: &str,
 	config: &WidgetConfig,
 ) -> Result<Vec<Row>, CoreError> {
-	let stored = stored_widget_conditions(budget, widget_id)?;
+	let stored = stored_widget_settings(budget, widget_id)?;
 	reports::set_widget_settings(budget, widget_id, &settings(budget, config, &stored)?)
 }
 
@@ -1565,6 +1782,10 @@ mod tests {
 			formula: None,
 			report_id: None,
 			show_balance: None,
+			forecast_lines: None,
+			forecast_accounts: None,
+			forecast_account_names: Vec::new(),
+			forecast_max_lines: 4,
 			monte_carlo: None,
 		}
 	}
@@ -1685,6 +1906,168 @@ mod tests {
 		widget(&pages(core), &id).view.clone()
 	}
 
+	/// `BalanceForecast.tsx:225-236, 474-483`: comparing lines seeds line 1
+	/// from the card, and saving writes the lines and copies line 1 up. A
+	/// line without accounts stays without them.
+	#[test]
+	fn a_forecast_card_compares_lines_and_saving_copies_line_one_up() {
+		let (_scratch, core) = imported("all-features");
+		let page = pages(&core)[0].id.clone();
+		let change = core
+			.perform(Command::AddWidget {
+				page_id: page,
+				kind: "balance-forecast-card".to_owned(),
+				x: 0,
+				y: 50,
+				width: 4,
+				height: 3,
+				config: blank(),
+			})
+			.unwrap();
+		let id = created(&change, crate::EntityKind::Widget);
+		let mut config = widget(&pages(&core), &id).config.clone();
+		assert_eq!(config.forecast_lines, None);
+		assert_eq!(config.forecast_accounts, None);
+		let checking = data(&core)
+			.accounts
+			.values()
+			.find(|account| account.name == "Checking")
+			.unwrap()
+			.id
+			.to_string();
+		config.forecast_lines = Some(vec![
+			ForecastLineConfig {
+				id: String::new(),
+				name: "Line 1".to_owned(),
+				accounts: config.forecast_accounts.clone(),
+				account_names: config.forecast_account_names.clone(),
+				conditions: config.conditions.clone(),
+				conditions_or: config.conditions_or,
+			},
+			ForecastLineConfig {
+				id: String::new(),
+				name: " ".to_owned(),
+				accounts: Some(vec![checking.clone()]),
+				account_names: Vec::new(),
+				conditions: Vec::new(),
+				conditions_or: true,
+			},
+		]);
+		core.perform(Command::SetWidgetConfig {
+			widget_id: id.clone(),
+			config,
+		})
+		.unwrap();
+		let shown = widget(&pages(&core), &id).clone();
+		let lines = shown.config.forecast_lines.clone().unwrap();
+		assert_eq!(lines.len(), 2);
+		assert!(lines.iter().all(|line| !line.id.is_empty()));
+		assert_eq!(lines[1].name, "Line 2");
+		assert_eq!(lines[1].account_names, ["Checking"]);
+		assert_eq!(lines[0].accounts, None);
+		let WidgetView::BalanceForecast {
+			lines: drawn,
+			contributors: None,
+			..
+		} = &shown.view
+		else {
+			panic!("a card with lines draws them and shows no panel");
+		};
+		assert_eq!(drawn.len(), 2);
+		let budget = data(&core);
+		let meta = reports::parse_meta(budget.widgets[&WidgetId::new(id.as_str())].meta.as_deref())
+			.unwrap()
+			.unwrap();
+		assert_eq!(meta.get("accounts"), None);
+		assert_eq!(meta.get("conditionsOp").and_then(Json::as_str), Some("and"));
+		let series = meta.get("series").and_then(Json::as_array).unwrap();
+		assert_eq!(series[0].get("accounts"), None);
+		assert_eq!(
+			series[1].get("conditionsOp").and_then(Json::as_str),
+			Some("or")
+		);
+	}
+
+	/// PAR-6 rule 4: the panel's figures close to the cent, and the "Other"
+	/// line rolls up the rows past the five shown so that they plus it are the
+	/// side's total. Never plugged.
+	#[test]
+	fn the_contributors_roll_up_closes_to_the_cent() {
+		let row = |id: &str, amount: i64, count: usize| reports::ForecastContributor {
+			schedule: veritas_domain::ScheduleId::new(id),
+			name: id.to_owned(),
+			amount: Money::from_minor(amount),
+			count,
+			is_transfer: false,
+			is_accountless: false,
+		};
+		let outflows = vec![
+			row("a", -90_000, 1),
+			row("b", -80_000, 1),
+			row("c", -70_000, 1),
+			row("d", -60_000, 1),
+			row("e", -50_000, 1),
+			row("f", -4_000, 2),
+			row("g", -3_000, 1),
+		];
+		let card = reports::BalanceForecastCard {
+			range: reports::TimeRange {
+				start: "2027-01".to_owned(),
+				end: "2027-01".to_owned(),
+				mode: "static".to_owned(),
+			},
+			from_today: false,
+			source: reports::ForecastSource::Schedules,
+			granularity: reports::ForecastGranularity::Monthly,
+			zero_based: false,
+			has_forecast: true,
+			points: Vec::new(),
+			low: None,
+			scheduled: 8,
+			filtered: false,
+			today: None,
+			lines: Vec::new(),
+			contributors: Some(reports::ForecastContributors {
+				opening: Money::from_minor(100_000),
+				recorded: Money::from_minor(-5_000),
+				scheduled: Money::from_minor(43_000),
+				ending: Money::from_minor(138_000),
+				inflows: reports::ContributorSide::new(vec![row("pay", 400_000, 1)]).unwrap(),
+				outflows: reports::ContributorSide::new(outflows).unwrap(),
+				internal_transfers: 0,
+			}),
+		};
+		let WidgetView::BalanceForecast {
+			contributors: Some(panel),
+			..
+		} = balance_forecast_view(card)
+		else {
+			panic!("the card should carry its contributors");
+		};
+		let outflows = &panel.outflows;
+		assert_eq!(outflows.total, -357_000);
+		let rest = outflows.rest.as_ref().unwrap();
+		assert_eq!(
+			(rest.schedules, rest.occurrences, rest.amount),
+			(2, 3, -7_000)
+		);
+		let shown: i64 = outflows
+			.rows
+			.iter()
+			.take(usize::try_from(panel.rows_shown).unwrap())
+			.map(|row| row.amount)
+			.sum();
+		assert_eq!(shown + rest.amount, outflows.total);
+		assert_eq!(outflows.rows.len(), 7, "Show all lists every row");
+		assert_eq!(panel.rows_shown, 5);
+		assert_eq!(panel.inflows.rest, None);
+		assert_eq!(panel.inflows.total + panel.outflows.total, panel.scheduled);
+		assert_eq!(
+			panel.opening + panel.recorded + panel.scheduled,
+			panel.ending
+		);
+	}
+
 	#[test]
 	fn the_formula_card_shows_actuals_value_and_error() {
 		let (_scratch, core) = imported("all-features");
@@ -1717,13 +2100,33 @@ mod tests {
 	#[test]
 	fn the_balance_forecast_and_monte_carlo_cards_draw_natively() {
 		let (_scratch, core) = imported("all-features");
-		assert!(matches!(
-			add(&core, "balance-forecast-card", blank()),
-			WidgetView::BalanceForecast {
-				has_forecast: true,
-				..
-			}
-		));
+		let WidgetView::BalanceForecast {
+			has_forecast: true,
+			from_today: false,
+			lines,
+			contributors: Some(contributors),
+			..
+		} = add(&core, "balance-forecast-card", blank())
+		else {
+			panic!("the balance forecast card should draw natively with its contributors");
+		};
+		assert!(lines.is_empty());
+		assert_eq!(
+			contributors.opening + contributors.recorded + contributors.scheduled,
+			contributors.ending
+		);
+		assert_eq!(
+			contributors.inflows.total + contributors.outflows.total,
+			contributors.scheduled
+		);
+		assert!(
+			contributors
+				.inflows
+				.rows
+				.iter()
+				.chain(&contributors.outflows.rows)
+				.all(|row| row.occurrences > 0 && row.amount != 0)
+		);
 		let WidgetView::MonteCarlo {
 			success_percent,
 			start_age,
