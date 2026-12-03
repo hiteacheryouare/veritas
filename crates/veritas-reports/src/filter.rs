@@ -216,6 +216,9 @@ impl TransactionFilter {
 	/// from SQL only on text and names: a missing text never passes `$like`
 	/// or `$notlike`, and `%` doesn't reach across a line break.
 	pub(crate) fn matches_object(&self, object: &FilterObject) -> Result<bool, CoreError> {
+		if self.clauses.is_empty() {
+			return Ok(true);
+		}
 		self.passes(object.date, &|condition| object_matches(condition, object))
 	}
 
@@ -772,6 +775,35 @@ fn date_matches(condition: &Condition, date: NaiveDate) -> Result<bool, CoreErro
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	/// `matchesForecastFilters` (`forecast-filters.ts:303-315`): no filters
+	/// lets every made-up transaction through, whether the conditions are
+	/// joined by "and" or "or". A saved filter (`customName`) is no filter.
+	#[test]
+	fn a_forecast_with_no_usable_filter_keeps_every_bill_in_either_mode() {
+		let object = FilterObject {
+			amount: -1_000,
+			date: NaiveDate::from_ymd_opt(2027, 1, 5).unwrap(),
+			notes: None,
+			imported_payee: None,
+			cleared: false,
+			reconciled: false,
+			transfer: false,
+			account: None,
+			payee: None,
+			category: None,
+		};
+		let saved = [Json::parse(
+			r##"{"field":"notes","op":"hasTags","value":"#trip","type":"string","customName":"Trip"}"##,
+		)
+		.unwrap()];
+		for conditions in [&saved[..], &[]] {
+			for any in [false, true] {
+				let filter = TransactionFilter::new(conditions, any).unwrap();
+				assert!(filter.matches_object(&object).unwrap(), "any: {any}");
+			}
+		}
+	}
 
 	fn found(filter: &str, rows: &[(i64, &str)]) -> Vec<usize> {
 		let conditions = vec![Json::parse(filter).unwrap()];
