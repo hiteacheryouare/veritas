@@ -1631,7 +1631,7 @@ fn monte_carlo_one_off_withdrawals_save_as_actuals_editor_saves_them() {
 	let Some(oracle) = oracle() else {
 		return;
 	};
-	let stored = r#"{"name":"Retire","simulationCount":1000,"taxModel":"bands","lumpSums":[{"id":"house","age":62,"amount":15000000,"adjustsWithInflation":false,"note":"deposit"}],"futureKey":{"nested":[1,2.5,null]}}"#;
+	let stored = r##"{"name":"Retire","simulationCount":1000,"taxModel":"bands","lumpSums":[{"id":"house","age":62,"amount":15000000,"adjustsWithInflation":false,"note":"deposit"}],"futureKey":{"nested":[1,2.5,null]},"timeFrame":{"start":"2026-01","end":"2026-03","mode":"static"},"conditions":[{"field":"notes","op":"hasTags","value":"#x","type":"string"}],"conditionsOp":"and"}"##;
 	let base = scratch.join("base.zip");
 	apply(
 		&oracle,
@@ -1685,9 +1685,9 @@ fn monte_carlo_one_off_withdrawals_save_as_actuals_editor_saves_them() {
 	assert_eq!(
 		table(&raw_dump(&oracle, &ours_zip), "dashboard")["retire"]["meta"],
 		json!(
-			r#"{"name":"Retire","simulationCount":1000,"taxModel":"bands","lumpSums":[{"id":"house","age":62,"amount":9000000,"adjustsWithInflation":false,"note":"deposit"},{"id":"car","name":"Car","age":65,"amount":2000000,"adjustsWithInflation":true,"sourcePotId":"pot-1","taxRate":0,"taxableFraction":0.5}],"futureKey":{"nested":[1,2.5,null]}}"#
+			r##"{"name":"Retire","simulationCount":1000,"taxModel":"bands","lumpSums":[{"id":"house","age":62,"amount":9000000,"adjustsWithInflation":false,"note":"deposit"},{"id":"car","name":"Car","age":65,"amount":2000000,"adjustsWithInflation":true,"sourcePotId":"pot-1","taxRate":0,"taxableFraction":0.5}],"futureKey":{"nested":[1,2.5,null]},"timeFrame":{"start":"2026-01","end":"2026-03","mode":"static"},"conditions":[{"field":"notes","op":"hasTags","value":"#x","type":"string"}],"conditionsOp":"and"}"##
 		),
-		"only lumpSums changes, and only the edited key inside it"
+		"only lumpSums changes, and only the edited key inside it; a time frame and filters the card never shows stay"
 	);
 	let saved: Value = serde_json::from_str(
 		table(&raw_dump(&oracle, &ours_zip), "dashboard")["retire"]["meta"]
@@ -1712,6 +1712,68 @@ fn monte_carlo_one_off_withdrawals_save_as_actuals_editor_saves_them() {
 		as_actual(&after.view).unwrap(),
 		theirs_comparable("monte-carlo-card", &theirs["retire"], "2026-11-13"),
 		"Actual's card code draws the saved plan the same"
+	);
+
+	// The report page's run detail for the saved plan: the run Actual's
+	// percentile picker opens, year by year, lump sums included.
+	for percentile in [0.0, 0.5, 1.0] {
+		let ours =
+			block_on(session.monte_carlo_run("retire".to_owned(), percentile, CancelToken::new()))
+				.unwrap();
+		std::fs::write(
+			&request,
+			json!([{"id": "retire", "type": "monte-carlo-card", "meta": saved, "capturePercentile": percentile}])
+				.to_string(),
+		)
+		.unwrap();
+		let theirs: Value = serde_json::from_slice(&node(
+			&oracle,
+			&["widgets", &text(&ours_zip), &text(&request)],
+			"2026-11-13",
+			1,
+		))
+		.unwrap();
+		let picked = &theirs["retire"]["picked"];
+		assert_eq!(
+			picked["simulationIndex"].as_u64(),
+			Some(u64::from(ours.simulation_index)),
+			"{percentile}"
+		);
+		let rows = picked["runDetail"].as_array().unwrap();
+		assert_eq!(ours.years.len(), rows.len());
+		assert_eq!(ours.lump_sum_names, vec!["".to_owned(), "Car".to_owned()]);
+		for (year, row) in ours.years.iter().zip(rows) {
+			let number = |key: &str| row[key].as_f64().unwrap();
+			let numbers = |key: &str| -> Vec<f64> {
+				row[key]
+					.as_array()
+					.unwrap()
+					.iter()
+					.map(|value| value.as_f64().unwrap())
+					.collect()
+			};
+			assert_eq!(year.lump_sum_withdrawal, number("lumpSumWithdrawal"));
+			assert_eq!(year.lump_sum_tax, number("lumpSumTax"));
+			assert_eq!(year.lump_sum_amounts, numbers("lumpSumAmounts"));
+			assert_eq!(year.pot_lump_sums, numbers("potLumpSums"));
+			assert_eq!(year.end_balance, number("endBalance"));
+			assert_eq!(year.growth, number("growth"));
+			assert_eq!(year.spent, number("spent"));
+			assert_eq!(year.after_depletion, row.get("afterDepletion").is_some());
+			assert_eq!(
+				year.inaccessible_balance,
+				row.get("inaccessibleBalance").and_then(Value::as_f64)
+			);
+		}
+		assert!(
+			ours.years.iter().any(|year| year.lump_sum_withdrawal > 0.0),
+			"{percentile}: a lump sum shows in the run"
+		);
+	}
+	assert!(
+		block_on(session.monte_carlo_run(SPENDING_CARD.to_owned(), 0.5, CancelToken::new()))
+			.is_err(),
+		"only a Monte Carlo card has runs"
 	);
 
 	session.undo().unwrap();

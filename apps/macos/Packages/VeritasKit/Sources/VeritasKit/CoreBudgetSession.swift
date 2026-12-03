@@ -356,6 +356,10 @@ final class CoreBudgetSession: BudgetSession {
 
 	func removeWidget(_ id: String) async throws { try await perform(.removeWidget(widgetId: id)) }
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws { try await perform(.setWidgetConfig(widgetId: id, config: config)) }
+	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
+		let session = session
+		return try await Core.cancellable { try await session.monteCarloRun(widgetId: widgetID, percentile: percentile, cancel: $0) }
+	}
 	func createDashboard(named name: String) async throws -> String { try await created(.dashboardPage, by: .createDashboard(name: name)) }
 	func renameDashboard(_ id: String, to name: String) async throws { try await perform(.renameDashboard(pageId: id, name: name)) }
 	func deleteDashboard(_ id: String) async throws { try await perform(.deleteDashboard(pageId: id)) }

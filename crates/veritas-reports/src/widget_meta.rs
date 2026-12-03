@@ -610,6 +610,29 @@ mod tests {
 	}
 
 	#[test]
+	fn lump_sum_amounts_read_within_the_runs_bounds_and_keep_their_text() {
+		let stored = r#"{"lumpSums":[{"id":"big","age":60,"amount":1e20},{"id":"negative","age":60,"amount":-5}]}"#;
+		let kind = Some(WidgetType::MonteCarlo);
+		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
+		let amounts: Vec<f64> = settings
+			.monte_carlo
+			.as_ref()
+			.unwrap()
+			.lump_sums
+			.iter()
+			.map(|it| it.amount)
+			.collect();
+		assert_eq!(amounts, vec![100_000_000_000_000.0, 0.0]);
+		settings.monte_carlo.as_mut().unwrap().lump_sums[1].name = "Gift".to_owned();
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings).unwrap(),
+			meta(
+				r#"{"lumpSums":[{"id":"big","age":60,"amount":1e20},{"id":"negative","age":60,"amount":-5,"name":"Gift"}]}"#
+			)
+		);
+	}
+
+	#[test]
 	fn lump_sums_actuals_editor_would_never_save_are_refused() {
 		let kind = Some(WidgetType::MonteCarlo);
 		let fresh = read_settings(kind, None);

@@ -12,6 +12,7 @@ export interface WidgetRequest {
 	budgetType?: string;
 	cardHeight?: number;
 	captureRunDetail?: number;
+	capturePercentile?: number;
 }
 
 const REPORTS = 'packages/desktop-client/src/components/reports';
@@ -337,8 +338,9 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 		// MonteCarloCard.tsx's run, with each linked pot resolved the way
 		// useResolvedMonteCarloConfig.ts resolves it, from the accountBalance
 		// binding's own query (spreadsheet/bindings.ts:23-31). A request's
-		// captureRunDetail records one run, as the report page asks for.
-		'monte-carlo-card': async ({ meta, captureRunDetail }) => {
+		// captureRunDetail records one run, as the report page asks for;
+		// capturePercentile picks it as the page's percentile picker does.
+		'monte-carlo-card': async ({ meta, captureRunDetail, capturePercentile }) => {
 			const engine = await loadSource(`${REPORTS}/reports/monte-carlo/monteCarloSimulation.ts`);
 			const { q } = await import('@actual-app/api');
 			const config = engine.monteCarloConfigFromMeta(meta);
@@ -361,8 +363,21 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 				deflateToTodaysMoney: true,
 				...(captureRunDetail != null && { captureRunDetail })
 			});
+			let picked = null;
+			if (capturePercentile != null) {
+				const ranked = engine.rankSimulationsWorstFirst(result.endingBalances, result.depletionYearBySimulation);
+				const simulationIndex = ranked[Math.round(capturePercentile * (result.simulationCount - 1))];
+				const { runDetail } = engine.runMonteCarloSimulation({
+					...resolved,
+					horizonYears: engine.getMonteCarloHorizonYears(resolved),
+					deflateToTodaysMoney: true,
+					captureRunDetail: simulationIndex
+				});
+				picked = { simulationIndex, runDetail };
+			}
 			return {
 				balances,
+				...(picked != null && { picked }),
 				successPercent: Math.round(result.successRate * 1000) / 10,
 				startAge: config.currentAge,
 				endAge: config.currentAge + result.horizonYears,

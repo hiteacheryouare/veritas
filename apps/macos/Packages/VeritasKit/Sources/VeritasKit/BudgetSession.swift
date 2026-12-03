@@ -220,6 +220,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String
 	func removeWidget(_ id: String) async throws
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws
+	/// A Monte Carlo card's run at `percentile` of the worst-first ranking, year by year.
+	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun
 	/// Returns the new dashboard's id.
 	@discardableResult
 	func createDashboard(named name: String) async throws -> String
@@ -306,6 +308,11 @@ public extension BudgetSession {
 	/// Test sessions that never show the To Budget popover needn't answer it.
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		throw FfiError.Invalid(message: "This session has no To Budget actions.")
+	}
+
+	/// Test sessions that open no Monte Carlo card needn't answer it.
+	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
+		throw FfiError.Invalid(message: "This session has no Monte Carlo runs.")
 	}
 
 	/// Test sessions that draw no account pictures needn't answer these.

@@ -197,7 +197,7 @@ public enum CardWords {
 	/// "20% tax" under the flat model, "60% taxable" under bands, "Untaxed"
 	/// when the lump sum carries none.
 	public static func lumpSumTax(_ lumpSum: MonteCarloLumpSum, usesTaxBands: Bool) -> String {
-		let share = usesTaxBands ? lumpSum.taxableFraction : lumpSum.taxRate
+		let share = usesTaxBands ? min(1, max(0, lumpSum.taxableFraction)) : min(0.75, max(0, lumpSum.taxRate))
 		guard share > 0 else { return "Untaxed" }
 		let percent = share.formatted(.percent.precision(.fractionLength(0...2)))
 		return usesTaxBands ? "\(percent) taxable" : "\(percent) tax"

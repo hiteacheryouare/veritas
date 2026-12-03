@@ -33,6 +33,11 @@ struct CardDetail: View {
 						if case .monteCarlo = card.content, let settings = card.config.monteCarlo, !settings.lumpSums.isEmpty {
 							LumpSumsList(settings: settings, format: model.format)
 						}
+						if case .monteCarlo = card.content {
+							Divider()
+							MonteCarloRunSection(workspace: workspace, widgetID: card.id)
+								.id(card.id)
+						}
 					}
 					.padding(Spacing.s5)
 					.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))

@@ -15,7 +15,8 @@ use support::actual::{fixture, oracle};
 use veritas_domain::BudgetData;
 use veritas_reports::monte_carlo::{
 	DEFAULT_SIMULATION_SEED, MonteCarloParams, MonteCarloResult, RuleExplanation, RunDetailRow,
-	monte_carlo_config_from_meta, monte_carlo_horizon_years, run_monte_carlo_simulation,
+	monte_carlo_config_from_meta, monte_carlo_horizon_years, monte_carlo_run_detail,
+	rank_runs_worst_first, run_monte_carlo_simulation,
 };
 use veritas_reports::{Json, MonteCarloCard, monte_carlo_card};
 
@@ -1175,6 +1176,23 @@ fn par5_the_minimum_spending_floor_is_capped_at_the_plan() {
 			.map(|row| (row.withdrawal, row.planned_spending, row.minimum_applied))
 			.collect::<Vec<_>>()
 	};
+	let withdrawals_no_cut = |phase: i64, income: i64| {
+		let result = run_monte_carlo_simulation(&par4_params(json!({
+			"currentAge": 60,
+			"targetAge": 64,
+			"withdrawalRule": {"type": "guardrails", "preservationTriggerPct": 10, "prosperityTriggerPct": 1},
+			"minimumSpending": 3_000_000,
+			"spendingPhases": [{"id": "s", "annualWithdrawal": phase}],
+			"incomeStreams": [{"id": "part-time", "annualAmount": income, "adjustsWithInflation": false}],
+		})))
+		.unwrap();
+		result
+			.run_detail
+			.unwrap()
+			.iter()
+			.map(|row| (row.withdrawal, row.planned_spending, row.minimum_applied))
+			.collect::<Vec<_>>()
+	};
 	let cheaper = withdrawals(2_000_000, 500_000);
 	assert_eq!(cheaper[0], (1_500_000.0, 2_000_000.0, false));
 	assert!(
@@ -1183,6 +1201,13 @@ fn par5_the_minimum_spending_floor_is_capped_at_the_plan() {
 			.all(|year| year.0 == 1_500_000.0 && year.1 == 2_000_000.0)
 	);
 	assert!(cheaper[1..].iter().any(|year| year.2));
+	let no_cut = withdrawals_no_cut(2_000_000, 500_000);
+	assert!(
+		no_cut
+			.iter()
+			.all(|year| *year == (1_500_000.0, 2_000_000.0, false)),
+		"P5-2: a rule that leaves 1,500,000 is not lifted: {no_cut:?}"
+	);
 	let retired = withdrawals(4_000_000, 0);
 	assert!(retired[1..].iter().all(|year| year.0 >= 3_000_000.0));
 	assert!(
@@ -1192,6 +1217,71 @@ fn par5_the_minimum_spending_floor_is_capped_at_the_plan() {
 	);
 	let idle = withdrawals(0, 0);
 	assert!(idle.iter().all(|year| year.0 == 0.0 && !year.2));
+}
+
+/// The run the report page's percentile picker opens
+/// (`rankSimulationsWorstFirst`, then `round(p × (count − 1))`), and its
+/// year-by-year rows, against Actual's own ranking and capture.
+#[test]
+fn d73_monte_carlo_run_detail_picks_the_run_actuals_percentile_picker_picks() {
+	let budget = fixture("all-features");
+	let plans = [
+		(
+			"lump-sums",
+			json!({"simulationCount": 1000, "pots": three_pots(), "taxModel": "bands",
+				"taxBands": [{"id": "a", "from": 1_257_000, "rate": 0.2}],
+				"spendingPhases": [{"id": "s", "annualWithdrawal": 4_500_000}],
+				"lumpSums": [{"id": "house", "age": 63, "amount": 12_000_000, "sourcePotId": "isa", "taxableFraction": 0.5}],
+				"withdrawalRule": {"type": "guardrails"}, "minimumSpending": 3_500_000}),
+		),
+		(
+			"phases",
+			json!({"simulationCount": 1000, "returnModel": "historical-bootstrap",
+				"pots": [{"id": "glide", "allocationPreset": "equity-100", "investmentPhases": [
+					{"id": "a", "fromAge": 70, "transition": "gradual", "allocationPreset": "equity-40"}]}]}),
+		),
+		("sequence", json!({"returnModel": "historical-sequence"})),
+	];
+	let mut checked = 0;
+	for (name, meta_value) in &plans {
+		let parsed = meta(meta_value);
+		for percentile in [0.0, 0.25, 0.5, 0.75, 1.0] {
+			let ours = monte_carlo_run_detail(&budget, parsed.as_ref(), percentile).unwrap();
+			let Some(theirs) = oracle(
+				"widgets",
+				"all-features",
+				&json!([{"id": "run", "type": "monte-carlo-card", "meta": meta_value, "capturePercentile": percentile}]),
+				ORACLE_TODAY,
+			) else {
+				return;
+			};
+			let picked = &theirs["run"]["picked"];
+			let label = format!("{name} at {percentile}");
+			assert_eq!(
+				picked["simulationIndex"].as_u64(),
+				Some(ours.simulation_index as u64),
+				"{label}: the picked run"
+			);
+			let rows = Value::Array(ours.rows.iter().map(row_json).collect());
+			compare(
+				&label,
+				&rows,
+				&picked["runDetail"],
+				0.0,
+				&mut Worst::default(),
+			);
+			assert_eq!(ours.allocations.is_empty(), *name != "phases", "{label}");
+			checked += 1;
+		}
+	}
+	eprintln!("run detail picks: {checked} checked");
+	assert!(monte_carlo_run_detail(&budget, None, 1.5).is_err());
+}
+
+#[test]
+fn ranking_puts_failures_before_survivors_at_the_same_balance() {
+	let ranked = rank_runs_worst_first(&[0.0, 5.0, 0.0, 0.0, 2.0], &[-1, -1, 7, 3, -1]);
+	assert_eq!(ranked, vec![3, 2, 0, 4, 1]);
 }
 
 #[test]

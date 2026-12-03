@@ -41,3 +41,33 @@ extension MonteCarloSettings {
 		return nil
 	}
 }
+
+/// One run of a Monte Carlo card, year by year, picked as Actual's report
+/// page picks it: by percentile of the worst-first ranking.
+@MainActor
+@Observable
+public final class MonteCarloRunModel {
+	public let widgetID: String
+	/// 0 is the worst run, 1 the best; Actual opens on the median.
+	public var percentile = 0.5
+	public private(set) var run: MonteCarloRun?
+
+	@ObservationIgnored let workspace: WorkspaceModel
+
+	public init(workspace: WorkspaceModel, widgetID: String) {
+		self.workspace = workspace
+		self.widgetID = widgetID
+	}
+
+	public var words: MonteCarloRunWords? {
+		run.map { MonteCarloRunWords(run: $0, format: workspace.format) }
+	}
+
+	public func load() async {
+		let widgetID = widgetID
+		let percentile = percentile
+		guard let loaded = await workspace.report({ try await $0.monteCarloRun(widgetID, percentile: percentile) }) else { return }
+		guard percentile == self.percentile else { return }
+		run = loaded
+	}
+}

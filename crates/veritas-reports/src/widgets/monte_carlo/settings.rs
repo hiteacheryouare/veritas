@@ -6,7 +6,7 @@
 use veritas_domain::CoreError;
 
 use super::config::{MonteCarloLumpSum, TaxModel, monte_carlo_config_from_meta};
-use super::js::js_round;
+use super::js::{clamp, js_round};
 use super::simulation::{MAX_AMOUNT, MAX_WITHDRAWAL_TAX_RATE};
 use crate::json::Json;
 use crate::widgets::formula::js_number_text;
@@ -27,7 +27,8 @@ pub struct MonteCarloPotChoice {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonteCarloSettings {
 	/// Entries without a finite age are left out, as the card leaves them
-	/// out, and amounts are rounded to whole minor units.
+	/// out, and amounts are rounded to whole minor units within the bounds
+	/// the run clamps them to.
 	pub lump_sums: Vec<MonteCarloLumpSum>,
 	pub pots: Vec<MonteCarloPotChoice>,
 	/// The bands model taxes a lump sum's taxable share; the flat model its
@@ -46,7 +47,7 @@ pub fn monte_carlo_settings(meta: Option<&Json>) -> Option<MonteCarloSettings> {
 			.lump_sums
 			.into_iter()
 			.map(|lump_sum| MonteCarloLumpSum {
-				amount: js_round(lump_sum.amount),
+				amount: clamp(js_round(lump_sum.amount), 0.0, MAX_AMOUNT),
 				..lump_sum
 			})
 			.collect(),

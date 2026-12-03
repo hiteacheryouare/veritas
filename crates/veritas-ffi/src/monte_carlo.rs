@@ -1,0 +1,360 @@
+//! The Monte Carlo report page's year-by-year table for one run
+//! (`MonteCarloRunDetailTable.tsx`), picked as the page's percentile picker
+//! picks it (v34).
+
+use std::sync::Arc;
+
+use veritas_domain::{BudgetData, CoreError};
+use veritas_reports::monte_carlo::{
+	self as engine, FactorRule, FloorCeilingBound, RuleAction, RuleExplanation, RunDetailRow,
+};
+use veritas_reports::{self as reports, WidgetType};
+
+use crate::FfiError;
+use crate::blocking::{CancelToken as CancelHandle, run};
+use crate::dashboards::MonteCarloPotChoice;
+use crate::session::Session;
+
+/// One run, year by year. Amounts are `f64` whole minor units in today's
+/// money, as the card's figures are; they can be NaN or infinite where a
+/// run's balance is.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloRun {
+	/// 0-based; Actual shows "Run {index + 1} of {count}".
+	pub simulation_index: u32,
+	pub simulation_count: u32,
+	pub start_age: f64,
+	/// Every captured year. Years after the plan ran out have
+	/// `afterDepletion` set; the table leaves them out, as Actual's does.
+	pub years: Vec<MonteCarloYear>,
+	/// The plan's pots, in the order of every per-pot list.
+	pub pots: Vec<MonteCarloPotChoice>,
+	/// Each one-off withdrawal's name as stored (blank for "One-off {n}"),
+	/// in the order of `lumpSumAmounts`.
+	pub lump_sum_names: Vec<String>,
+	/// Each income stream's name as stored (blank for "Income {n}"), in the
+	/// order of `incomeAmounts`.
+	pub income_stream_names: Vec<String>,
+	/// The plan has contributions, or a surplus pot: the Contributions
+	/// columns show.
+	pub has_contributions: bool,
+	/// The rule's settings, which the year's working quotes.
+	pub rule: MonteCarloRuleSettings,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloRuleSettings {
+	pub prosperity_trigger_pct: f64,
+	pub prosperity_increase_pct: f64,
+	pub preservation_trigger_pct: f64,
+	pub preservation_cut_pct: f64,
+	pub balance_threshold_multiple: f64,
+	pub consecutive_years: f64,
+	pub ratchet_increase_pct: f64,
+	pub floor_pct: f64,
+	pub ceiling_pct: f64,
+	pub upper_rate_threshold: f64,
+	pub upper_cut_pct: f64,
+	pub lower_rate_threshold: f64,
+	pub lower_increase_pct: f64,
+}
+
+/// One simulated year (`MonteCarloRunDetailRow`). The balance chain is
+/// `startBalance + contributions + surplusSaved − withdrawal −
+/// lumpSumWithdrawal + growth − feesPaid = endBalance`.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloYear {
+	/// 1-based; the age is `startAge + year − 1`.
+	pub year: u32,
+	pub start_balance: f64,
+	pub withdrawal: f64,
+	pub planned_spending: f64,
+	pub spent: f64,
+	pub growth: f64,
+	pub end_balance: f64,
+	pub pot_balances: Vec<f64>,
+	pub pot_start_balances: Vec<f64>,
+	/// `nil` with inflation off, and after the plan ran out.
+	pub inflation: Option<f64>,
+	pub income: f64,
+	pub income_amounts: Vec<f64>,
+	pub income_tax: f64,
+	pub unspent_income: f64,
+	pub surplus_saved: f64,
+	pub contributions: f64,
+	pub pot_contributions: Vec<f64>,
+	pub contribution_amounts: Vec<f64>,
+	pub pot_withdrawals: Vec<f64>,
+	pub pot_taxes: Vec<f64>,
+	pub pot_taxables: Vec<f64>,
+	pub tax_paid: f64,
+	/// The gross taken for the year's one-off withdrawals, on top of
+	/// `withdrawal`.
+	pub lump_sum_withdrawal: f64,
+	pub lump_sum_tax: f64,
+	/// The net each one-off withdrawal asked for; on a failure year what
+	/// was asked, not what was delivered.
+	pub lump_sum_amounts: Vec<f64>,
+	pub pot_lump_sums: Vec<f64>,
+	pub fees_paid: f64,
+	pub pot_fees: Vec<f64>,
+	/// `nil` for a pot that held nothing.
+	pub pot_returns: Vec<Option<f64>>,
+	pub rule_explanation: Option<MonteCarloRuleExplanation>,
+	pub minimum_applied: bool,
+	/// Money still locked in pots in the year the plan failed.
+	pub inaccessible_balance: Option<f64>,
+	pub after_depletion: bool,
+	/// What each pot was invested in that year, when some pot has
+	/// investment phases (the only time Actual shows the column); empty
+	/// otherwise.
+	pub allocations: Vec<MonteCarloAllocation>,
+}
+
+/// A pot's mix in one year, or `nil` weights with the return a mix-less
+/// pot draws around.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct MonteCarloAllocation {
+	pub weights: Option<MonteCarloWeights>,
+	pub mean: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct MonteCarloWeights {
+	pub stocks: f64,
+	pub bonds: f64,
+	pub cash: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MonteCarloBound {
+	Floor,
+	Ceiling,
+	Rate,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MonteCarloFactorRule {
+	Guardrails,
+	Ratcheting,
+	Boundaries,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MonteCarloRuleAction {
+	Cut,
+	Raise,
+	None,
+}
+
+/// How the withdrawal rule set the year's amount
+/// (`MonteCarloRuleExplanation`).
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum MonteCarloRuleExplanation {
+	/// Floor & ceiling's first spending year, which sets its rate.
+	Anchor { rate: f64 },
+	FloorCeiling {
+		rate: f64,
+		unclamped: f64,
+		floor: f64,
+		ceiling: f64,
+		applied: MonteCarloBound,
+	},
+	Factor {
+		rule: MonteCarloFactorRule,
+		factor: f64,
+		previous_factor: f64,
+		planned: f64,
+		adjusted: f64,
+		action: MonteCarloRuleAction,
+		current_rate: Option<f64>,
+		reference_rate: Option<f64>,
+		ratchet_streak: Option<u32>,
+	},
+}
+
+fn explanation(explanation: RuleExplanation) -> MonteCarloRuleExplanation {
+	match explanation {
+		RuleExplanation::Anchor { rate } => MonteCarloRuleExplanation::Anchor { rate },
+		RuleExplanation::FloorCeiling {
+			rate,
+			unclamped,
+			floor,
+			ceiling,
+			applied,
+		} => MonteCarloRuleExplanation::FloorCeiling {
+			rate,
+			unclamped,
+			floor,
+			ceiling,
+			applied: match applied {
+				FloorCeilingBound::Floor => MonteCarloBound::Floor,
+				FloorCeilingBound::Ceiling => MonteCarloBound::Ceiling,
+				FloorCeilingBound::Rate => MonteCarloBound::Rate,
+			},
+		},
+		RuleExplanation::Factor {
+			rule,
+			factor,
+			previous_factor,
+			planned,
+			adjusted,
+			action,
+			current_rate,
+			reference_rate,
+			ratchet_streak,
+		} => MonteCarloRuleExplanation::Factor {
+			rule: match rule {
+				FactorRule::Guardrails => MonteCarloFactorRule::Guardrails,
+				FactorRule::Ratcheting => MonteCarloFactorRule::Ratcheting,
+				FactorRule::Boundaries => MonteCarloFactorRule::Boundaries,
+			},
+			factor,
+			previous_factor,
+			planned,
+			adjusted,
+			action: match action {
+				RuleAction::Cut => MonteCarloRuleAction::Cut,
+				RuleAction::Raise => MonteCarloRuleAction::Raise,
+				RuleAction::None => MonteCarloRuleAction::None,
+			},
+			current_rate,
+			reference_rate,
+			ratchet_streak,
+		},
+	}
+}
+
+fn year(row: RunDetailRow, allocations: Vec<engine::YearAllocation>) -> MonteCarloYear {
+	MonteCarloYear {
+		year: u32::try_from(row.year).unwrap_or(u32::MAX),
+		start_balance: row.start_balance,
+		withdrawal: row.withdrawal,
+		planned_spending: row.planned_spending,
+		spent: row.spent,
+		growth: row.growth,
+		end_balance: row.end_balance,
+		pot_balances: row.pot_balances,
+		pot_start_balances: row.pot_start_balances,
+		inflation: row.inflation,
+		income: row.income,
+		income_amounts: row.income_amounts,
+		income_tax: row.income_tax,
+		unspent_income: row.unspent_income,
+		surplus_saved: row.surplus_saved,
+		contributions: row.contributions,
+		pot_contributions: row.pot_contributions,
+		contribution_amounts: row.contribution_amounts,
+		pot_withdrawals: row.pot_withdrawals,
+		pot_taxes: row.pot_taxes,
+		pot_taxables: row.pot_taxables,
+		tax_paid: row.tax_paid,
+		lump_sum_withdrawal: row.lump_sum_withdrawal,
+		lump_sum_tax: row.lump_sum_tax,
+		lump_sum_amounts: row.lump_sum_amounts,
+		pot_lump_sums: row.pot_lump_sums,
+		fees_paid: row.fees_paid,
+		pot_fees: row.pot_fees,
+		pot_returns: row.pot_returns,
+		rule_explanation: row.rule_explanation.map(explanation),
+		minimum_applied: row.minimum_applied,
+		inaccessible_balance: row.inaccessible_balance,
+		after_depletion: row.after_depletion,
+		allocations: allocations
+			.into_iter()
+			.map(|allocation| MonteCarloAllocation {
+				weights: allocation.weights.map(|weights| MonteCarloWeights {
+					stocks: weights.stocks,
+					bonds: weights.bonds,
+					cash: weights.cash,
+				}),
+				mean: allocation.mean,
+			})
+			.collect(),
+	}
+}
+
+pub(crate) fn monte_carlo_run(
+	budget: &BudgetData,
+	widget_id: &str,
+	percentile: f64,
+) -> Result<MonteCarloRun, CoreError> {
+	let widget = reports::live_widget(budget, widget_id)?;
+	if widget.kind.as_deref().and_then(WidgetType::parse) != Some(WidgetType::MonteCarlo) {
+		return Err(CoreError::Invalid(
+			"Only a Monte Carlo card has runs.".to_owned(),
+		));
+	}
+	let meta = reports::parse_meta(widget.meta.as_deref())?;
+	let detail = engine::monte_carlo_run_detail(budget, meta.as_ref(), percentile)?;
+	let config = detail.config;
+	let mut allocations = detail.allocations.into_iter();
+	let years = detail
+		.rows
+		.into_iter()
+		.map(|row| year(row, allocations.next().unwrap_or_default()))
+		.collect();
+	let rule = &config.withdrawal_rule;
+	Ok(MonteCarloRun {
+		simulation_index: u32::try_from(detail.simulation_index).unwrap_or(u32::MAX),
+		simulation_count: u32::try_from(detail.simulation_count).unwrap_or(u32::MAX),
+		start_age: detail.start_age,
+		years,
+		has_contributions: !config.contributions.is_empty()
+			|| config.pots.iter().any(|pot| pot.is_surplus),
+		pots: config
+			.pots
+			.iter()
+			.map(|pot| MonteCarloPotChoice {
+				id: pot.id.clone(),
+				name: pot.name.clone(),
+				is_surplus: pot.is_surplus,
+				access_age: pot.access_age,
+			})
+			.collect(),
+		lump_sum_names: config.lump_sums.iter().map(|it| it.name.clone()).collect(),
+		income_stream_names: config
+			.income_streams
+			.iter()
+			.map(|it| it.name.clone())
+			.collect(),
+		rule: MonteCarloRuleSettings {
+			prosperity_trigger_pct: rule.prosperity_trigger_pct,
+			prosperity_increase_pct: rule.prosperity_increase_pct,
+			preservation_trigger_pct: rule.preservation_trigger_pct,
+			preservation_cut_pct: rule.preservation_cut_pct,
+			balance_threshold_multiple: rule.balance_threshold_multiple,
+			consecutive_years: rule.consecutive_years,
+			ratchet_increase_pct: rule.ratchet_increase_pct,
+			floor_pct: rule.floor_pct,
+			ceiling_pct: rule.ceiling_pct,
+			upper_rate_threshold: rule.upper_rate_threshold,
+			upper_cut_pct: rule.upper_cut_pct,
+			lower_rate_threshold: rule.lower_rate_threshold,
+			lower_increase_pct: rule.lower_increase_pct,
+		},
+	})
+}
+
+#[uniffi::export]
+impl Session {
+	/// v34. The Monte Carlo card's run at `percentile` of the worst-first
+	/// ranking (0 the worst run, 0.5 the median, 1 the best), year by year,
+	/// as Actual's report page shows it. A percentile outside 0 to 1, or a
+	/// widget that isn't a Monte Carlo card, is `Invalid`.
+	pub async fn monte_carlo_run(
+		&self,
+		widget_id: String,
+		percentile: f64,
+		cancel: Arc<CancelHandle>,
+	) -> Result<MonteCarloRun, FfiError> {
+		let core = self.core.clone();
+		run(&cancel, move |cancel| {
+			if cancel.is_cancelled() {
+				return Err(FfiError::Cancelled);
+			}
+			core.call(|session| monte_carlo_run(session.data()?, &widget_id, percentile))
+		})
+		.await
+	}
+}

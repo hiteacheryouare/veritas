@@ -40,6 +40,55 @@ private let retirementPlan = MonteCarloSettings(
 final class StubDashboards: @unchecked Sendable {
 	static let november = Month(year: 2026, month: 11)
 
+	/// The stub plan's run, year by year: 1,200,000.00 across a brokerage
+	/// pot, a pension locked until 57 and the surplus pot, growing 5% a
+	/// year (more for a better percentile), with the house deposit at 52.
+	static func run(_ widgetID: String, percentile: Double) throws -> MonteCarloRun {
+		guard widgetID == "montecarlo" else { throw FfiError.Invalid(message: "Only a Monte Carlo card has runs.") }
+		let rate = 0.03 + 0.04 * percentile
+		var brokerage = 80_000_000.0
+		var pension = 40_000_000.0
+		var years: [MonteCarloYear] = []
+		for year in UInt32(1)...45 {
+			let age = 45 + Double(year) - 1
+			let start = brokerage + pension
+			let lumpSum = age == 52 ? 6_000_000 / 0.85 : 0
+			let lumpTax = age == 52 ? lumpSum - 6_000_000 : 0
+			let withdrawal = age >= 60 ? 4_500_000.0 : 0
+			let fromPension = age >= 57 ? min(pension, withdrawal / 2) : 0
+			let fromBrokerage = withdrawal - fromPension
+			let startBrokerage = brokerage
+			let startPension = pension
+			brokerage -= lumpSum + fromBrokerage
+			pension -= fromPension
+			let growth = (brokerage + pension) * rate
+			brokerage *= 1 + rate
+			pension *= 1 + rate
+			let end = brokerage + pension
+			years.append(MonteCarloYear(
+				year: year, startBalance: start.rounded(), withdrawal: withdrawal, plannedSpending: withdrawal, spent: withdrawal,
+				growth: growth.rounded(), endBalance: end.rounded(), potBalances: [0, brokerage.rounded(), pension.rounded()],
+				potStartBalances: [0, startBrokerage.rounded(), startPension.rounded()], inflation: 0.025, income: 0, incomeAmounts: [],
+				incomeTax: 0, unspentIncome: 0, surplusSaved: 0, contributions: 0, potContributions: [0, 0, 0], contributionAmounts: [],
+				potWithdrawals: [0, fromBrokerage, fromPension], potTaxes: [0, 0, 0], potTaxables: [0, 0, 0], taxPaid: 0,
+				lumpSumWithdrawal: lumpSum.rounded(), lumpSumTax: lumpTax.rounded(), lumpSumAmounts: [age == 52 ? 6_000_000 : 0, age == 70 ? 1_500_000 : 0],
+				potLumpSums: [0, lumpSum.rounded(), 0], feesPaid: 0, potFees: [0, 0, 0],
+				potReturns: [nil, rate, rate], ruleExplanation: nil, minimumApplied: false,
+				inaccessibleBalance: nil, afterDepletion: false, allocations: []
+			))
+		}
+		let rule = MonteCarloRuleSettings(
+			prosperityTriggerPct: 0.2, prosperityIncreasePct: 0.1, preservationTriggerPct: 0.2, preservationCutPct: 0.1,
+			balanceThresholdMultiple: 1.5, consecutiveYears: 3, ratchetIncreasePct: 0.05, floorPct: 0.15, ceilingPct: 0.2,
+			upperRateThreshold: 0.06, upperCutPct: 0.1, lowerRateThreshold: 0.04, lowerIncreasePct: 0.05
+		)
+		return MonteCarloRun(
+			simulationIndex: UInt32((percentile * 4_999).rounded()), simulationCount: 5_000, startAge: 45, years: years,
+			pots: retirementPlan.pots, lumpSumNames: retirementPlan.lumpSums.map(\.name), incomeStreamNames: [],
+			hasContributions: true, rule: rule
+		)
+	}
+
 	private let lock = NSLock()
 	private let reports: StubReports
 	private var sheets: [DashboardSheet] = []
