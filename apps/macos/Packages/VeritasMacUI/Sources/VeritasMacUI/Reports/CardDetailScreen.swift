@@ -28,8 +28,11 @@ struct CardDetail: View {
 				ScrollView {
 					VStack(alignment: .leading, spacing: Spacing.s4) {
 						WidgetHeader(card: card, format: model.format)
-						WidgetBody(card: card, format: model.format, expanded: true)
-							.frame(height: 440)
+						if case .monteCarlo = card.content {
+						} else {
+							WidgetBody(card: card, format: model.format, expanded: true)
+								.frame(height: 440)
+						}
 						if case .monteCarlo = card.content, let settings = card.config.monteCarlo, !settings.lumpSums.isEmpty {
 							LumpSumsList(settings: settings, format: model.format)
 						}

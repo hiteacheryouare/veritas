@@ -14,12 +14,12 @@ use serde_json::{Map, Value, json};
 use support::actual::{fixture, oracle};
 use veritas_domain::BudgetData;
 use veritas_reports::monte_carlo::{
-	CashflowSeries, CashflowSeriesKind, DEFAULT_SIMULATION_SEED, Funding, MonteCarloConfig,
-	MonteCarloParams, MonteCarloResult, PlanComparison, RuleAction, RuleExplanation, RunDetailRow,
-	SeriesColor, SpentVersusPlan, cashflow_chart, monte_carlo_config_from_meta,
-	monte_carlo_horizon_years, monte_carlo_report, monte_carlo_run_detail,
-	monte_carlo_run_detail_at, rank_runs_worst_first, rule_figures, run_figures,
-	run_monte_carlo_simulation,
+	CashflowSeries, CashflowSeriesKind, DEFAULT_SIMULATION_SEED, FanView, Funding,
+	MonteCarloConfig, MonteCarloParams, MonteCarloResult, PlanComparison, RuleAction,
+	RuleExplanation, RunDetailRow, SeriesColor, SpentVersusPlan, cashflow_chart, fan_chart,
+	monte_carlo_config_from_meta, monte_carlo_horizon_years, monte_carlo_report,
+	monte_carlo_run_detail, monte_carlo_run_detail_at, rank_runs_worst_first, rule_figures,
+	run_figures, run_monte_carlo_simulation,
 };
 use veritas_reports::{Json, MonteCarloCard, monte_carlo_card};
 
@@ -1775,6 +1775,46 @@ fn d73_monte_carlo_report_page_matches_actual() {
 				.map(|index| index.as_u64().unwrap() as usize)
 				.collect();
 			assert_eq!(report.ranked, ranked, "{label}: the runs list's order");
+			// MonteCarloGraph.tsx: each point at startAge + year, and the
+			// single-line views read VIEW_DATA_KEYS from the same bands.
+			let fan = fan_chart(&report);
+			let bands = theirs["run"]["result"]["percentileBands"]
+				.as_array()
+				.unwrap();
+			let worst = theirs["run"]["result"]["worstRunPath"].as_array().unwrap();
+			let start = number(&theirs["run"]["startAge"]).unwrap();
+			assert_eq!(fan.points.len(), bands.len(), "{label}");
+			for (point, band) in fan.points.iter().zip(bands) {
+				assert_eq!(point.age, start + number(&band["year"]).unwrap(), "{label}");
+				for (ours, key) in [
+					(point.p10, "p10"),
+					(point.p25, "p25"),
+					(point.p50, "p50"),
+					(point.p75, "p75"),
+					(point.p90, "p90"),
+				] {
+					assert_eq!(Some(ours), number(&band[key]), "{label} {key}");
+				}
+			}
+			for (view, values) in &fan.lines {
+				let expected: Vec<Option<f64>> = bands
+					.iter()
+					.map(|band| match view {
+						FanView::SingleWorst => {
+							number(&worst[band["year"].as_u64().unwrap() as usize])
+						}
+						FanView::WorstCase => number(&band["p5"]),
+						FanView::Pessimistic => number(&band["p30"]),
+						FanView::Median => number(&band["p50"]),
+						FanView::Optimistic => number(&band["p70"]),
+					})
+					.collect();
+				assert_eq!(
+					values.iter().copied().map(Some).collect::<Vec<_>>(),
+					expected,
+					"{label} {view:?}"
+				);
+			}
 			let cashflow = &theirs["run"]["picked"]["cashflow"];
 			let series_of = |key: &str| -> Vec<Value> {
 				cashflow[key]

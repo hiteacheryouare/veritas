@@ -9,10 +9,11 @@ import VeritasCore
 @Observable
 public final class MonteCarloReportModel {
 	public enum View: String, CaseIterable, Sendable {
-		case cashflow, pots, runs
+		case chart, cashflow, pots, runs
 
 		public var title: String {
 			switch self {
+			case .chart: "Chart"
 			case .cashflow: "Cashflow"
 			case .pots: "Pots"
 			case .runs: "Runs"
@@ -22,6 +23,7 @@ public final class MonteCarloReportModel {
 		/// The section's heading, as Actual's page names it.
 		public var heading: String {
 			switch self {
+			case .chart: "Portfolio performance"
 			case .cashflow: "Cashflow"
 			case .pots: "Pot balances"
 			case .runs: "Simulation runs"
@@ -44,8 +46,28 @@ public final class MonteCarloReportModel {
 	/// The runs list's page size (`MonteCarloRunsTable.tsx`).
 	public static let pageSize = 20
 
+	/// The main chart's views (`MonteCarloGraphView`), in Actual's picker order.
+	public enum FanView: Hashable, Sendable {
+		case all
+		case line(MonteCarloFanView)
+
+		public static let allCases: [FanView] = [.all, .line(.singleWorst), .line(.worstCase), .line(.pessimistic), .line(.median), .line(.optimistic)]
+
+		public var title: String {
+			switch self {
+			case .all: "All scenarios"
+			case .line(.singleWorst): "Single worst run"
+			case .line(.worstCase): "Worst-case scenario (5th percentile)"
+			case .line(.pessimistic): "Pessimistic scenario (30th percentile)"
+			case .line(.median): "Median scenario (50th percentile)"
+			case .line(.optimistic): "Optimistic scenario (70th percentile)"
+			}
+		}
+	}
+
 	public let widgetID: String
-	public var view: View = .cashflow
+	public var view: View = .chart
+	public var fanView: FanView = .all
 	/// The run the cashflow and pots views chart: a percentile of the
 	/// worst-first ranking, the median to start.
 	public var scenarioPercentile = 0.5
@@ -195,6 +217,58 @@ public enum MonteCarloReportWords {
 	}
 
 	public static let jumpTo = "Jump to…"
+
+	// MARK: The main chart
+
+	/// The sentence over a single-line view (`MonteCarlo.tsx:556-571`).
+	public static func lineCaption(_ view: MonteCarloFanView, simulationCount: UInt32) -> String {
+		switch view {
+		case .singleWorst: "The unluckiest of all \(simulationCount) simulated runs - the one that ran out of money earliest."
+		case .worstCase: "95% of scenarios stayed above this line."
+		case .pessimistic: "70% of scenarios stayed above this line."
+		case .median: "Half of scenarios stayed above this line."
+		case .optimistic: "30% of scenarios stayed above this line."
+		}
+	}
+
+	/// The tooltip's line label (`MonteCarloGraphTooltip.tsx`).
+	public static func lineLabel(_ view: MonteCarloFanView) -> String {
+		switch view {
+		case .singleWorst: "Single worst run:"
+		case .worstCase: "Worst-case (5th percentile):"
+		case .pessimistic: "Pessimistic (30th percentile):"
+		case .median: "Median (50th percentile):"
+		case .optimistic: "Optimistic (70th percentile):"
+		}
+	}
+
+	/// The tooltip's rows for "All scenarios", best first.
+	public static let bandLabels = ["Best 10%:", "Top quartile:", "Median:", "Bottom quartile:", "Worst 10%:"]
+
+	public static func fanTooltipTitle(_ point: MonteCarloFanPoint) -> String {
+		point.year == 0 ? "Start (age \(CardWords.number(point.age)))" : "Age \(CardWords.number(point.age))"
+	}
+
+	// MARK: How the simulation works
+
+	public static let howItWorksTitle = "How does this simulation work?"
+
+	public static let howItWorks = "Each scenario replays your retirement with a different sequence of yearly investment returns. Every year, any income arrives and any contributions are paid in at the start - some of them out of that income; the income then pays for the year's spending first and the withdrawal covers the rest; anything left unspent is saved into the Surplus cash pot for later years when the plan keeps one, and otherwise leaves the plan; and then each pot grows or shrinks with that year's return. Pots with an access age stay invested but can't fund withdrawals until you reach it - if the accessible pots can't cover what a year's spending still needs, the plan counts as having run out, even if locked pots still hold money. The shaded bands show the range of outcomes across all scenarios: the darker band covers the middle half, and the lighter band covers 80% of them."
+
+	/// The paragraph for the plan's return model (`MonteCarlo.tsx:786-826`).
+	public static func returnModelNote(_ report: MonteCarloReport) -> String {
+		let years = "\(report.historyFirstYear)–\(report.historyLastYear)"
+		switch report.returnModel {
+		case .normal:
+			return "Keep in mind this is a simplified model: returns are drawn independently each year from a normal distribution, which ignores sequence-of-returns clustering and fat tails, and fees and taxes are modeled only as accurately as the rates you enter. Treat the results as a rough guide, not a guarantee."
+		case .historicalBootstrap:
+			return "Returns are actual US market years (\(years), S&P 500 / 10-year Treasuries / T-bills, Damodaran data) drawn in random order for each pot's allocation mix. Each sampled year brings its own actual US inflation with it, so high-inflation markets stay high-inflation. Real crash years are included, but multi-year momentum is lost by shuffling, fees and taxes are only as accurate as the rates you enter, and US history has been unusually good, so results may be optimistic for globally diversified portfolios."
+		case .historicalBlockBootstrap:
+			return "Each scenario chains together blocks of consecutive actual US market years (\(years), S&P 500 / 10-year Treasuries / T-bills, Damodaran data): each year usually carries on to the next real year, and now and then jumps to a different point in history, wrapping around the end of the data. Each year brings its own actual US inflation with it. Crashes keep the years that followed them within a block, but patterns are broken where blocks join, fees and taxes are only as accurate as the rates you enter, and US history may be optimistic for globally diversified portfolios."
+		case .historicalSequence:
+			return "Each scenario replays actual US market history (\(years), S&P 500 / 10-year Treasuries / T-bills, Damodaran data) starting from a different year, wrapping around the end of the data. Each replayed year brings its own actual US inflation with it. This preserves real crashes and recoveries, but there are only as many scenarios as start years, fees and taxes are only as accurate as the rates you enter, and US history may be optimistic for globally diversified portfolios."
+		}
+	}
 	public static let backToRuns = "Back to all runs"
 
 	// MARK: The histogram

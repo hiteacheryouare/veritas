@@ -155,6 +155,51 @@ pub struct MonteCarloReport {
 	pub earliest_depletion_age: Option<f64>,
 	pub median_depletion_age: Option<f64>,
 	pub latest_depletion_age: Option<f64>,
+	/// The main chart's bands, one point per year from the start.
+	pub fan: Vec<MonteCarloFanPoint>,
+	/// Each single-line view of the main chart, one value per `fan` point.
+	pub fan_lines: Vec<MonteCarloFanLine>,
+	/// Which explanation "How does this simulation work?" gives.
+	pub return_model: MonteCarloReturnModel,
+	/// The historical returns' first and last years, which it names.
+	pub history_first_year: u16,
+	pub history_last_year: u16,
+}
+
+/// v37. One year of the main chart, at `startAge + year`.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct MonteCarloFanPoint {
+	pub year: u32,
+	pub age: f64,
+	pub p10: f64,
+	pub p25: f64,
+	pub p50: f64,
+	pub p75: f64,
+	pub p90: f64,
+}
+
+/// v37. The main chart's views (`MonteCarloGraphView`) drawn as one line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MonteCarloFanView {
+	SingleWorst,
+	WorstCase,
+	Pessimistic,
+	Median,
+	Optimistic,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloFanLine {
+	pub view: MonteCarloFanView,
+	pub values: Vec<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MonteCarloReturnModel {
+	Normal,
+	HistoricalBootstrap,
+	HistoricalBlockBootstrap,
+	HistoricalSequence,
 }
 
 /// v37. One row of the runs list.
@@ -643,6 +688,16 @@ pub(crate) fn monte_carlo_report(
 	let meta = monte_carlo_meta(budget, widget_id)?;
 	let report = engine::monte_carlo_report(budget, meta.as_ref())?;
 	let summary = engine::depletion_summary(&report);
+	let fan = engine::fan_chart(&report);
+	let (history_first_year, history_last_year) = engine::history_span();
+	let return_model = match engine::monte_carlo_config_from_meta(meta.as_ref())?.return_model {
+		engine::ReturnModel::Normal => MonteCarloReturnModel::Normal,
+		engine::ReturnModel::HistoricalBootstrap => MonteCarloReturnModel::HistoricalBootstrap,
+		engine::ReturnModel::HistoricalBlockBootstrap => {
+			MonteCarloReturnModel::HistoricalBlockBootstrap
+		}
+		engine::ReturnModel::HistoricalSequence => MonteCarloReturnModel::HistoricalSequence,
+	};
 	let result = &report.result;
 	Ok(MonteCarloReport {
 		simulation_count: count(result.simulation_count),
@@ -671,6 +726,36 @@ pub(crate) fn monte_carlo_report(
 		earliest_depletion_age: summary.earliest_age,
 		median_depletion_age: summary.median_age,
 		latest_depletion_age: summary.latest_age,
+		fan: fan
+			.points
+			.iter()
+			.map(|point| MonteCarloFanPoint {
+				year: count(point.year),
+				age: point.age,
+				p10: point.p10,
+				p25: point.p25,
+				p50: point.p50,
+				p75: point.p75,
+				p90: point.p90,
+			})
+			.collect(),
+		fan_lines: fan
+			.lines
+			.into_iter()
+			.map(|(view, values)| MonteCarloFanLine {
+				view: match view {
+					engine::FanView::SingleWorst => MonteCarloFanView::SingleWorst,
+					engine::FanView::WorstCase => MonteCarloFanView::WorstCase,
+					engine::FanView::Pessimistic => MonteCarloFanView::Pessimistic,
+					engine::FanView::Median => MonteCarloFanView::Median,
+					engine::FanView::Optimistic => MonteCarloFanView::Optimistic,
+				},
+				values,
+			})
+			.collect(),
+		return_model,
+		history_first_year,
+		history_last_year,
 	})
 }
 

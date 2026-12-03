@@ -89,7 +89,8 @@ pub use money::{
 pub use monte_carlo::{
 	MonteCarloAllocation, MonteCarloBound, MonteCarloCashflow, MonteCarloCashflowGroup,
 	MonteCarloCashflowGroupKind, MonteCarloCashflowPoint, MonteCarloDepletionBin,
-	MonteCarloFactorRule, MonteCarloPotBalancesPoint, MonteCarloReport, MonteCarloRuleAction,
+	MonteCarloFactorRule, MonteCarloFanLine, MonteCarloFanPoint, MonteCarloFanView,
+	MonteCarloPotBalancesPoint, MonteCarloReport, MonteCarloReturnModel, MonteCarloRuleAction,
 	MonteCarloRuleExplanation, MonteCarloRuleSettings, MonteCarloRun, MonteCarloRunSummary,
 	MonteCarloSeries, MonteCarloSeriesColor, MonteCarloSeriesKind, MonteCarloWeights,
 	MonteCarloYear,

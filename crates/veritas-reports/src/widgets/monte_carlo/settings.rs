@@ -39,6 +39,8 @@ pub struct MonteCarloSettings {
 	/// The plan's last simulated age, the one before the target age: the
 	/// latest a lump sum can land.
 	pub last_age: f64,
+	/// The flat model's highest lump-sum tax rate, which the run clamps to.
+	pub max_tax_rate: f64,
 	/// `createMonteCarloLumpSum` for this plan, with a blank id the shell
 	/// fills with a fresh UUID, as Actual's editor does.
 	pub new_lump_sum: MonteCarloLumpSum,
@@ -133,6 +135,7 @@ pub fn monte_carlo_settings(meta: Option<&Json>) -> Option<MonteCarloSettings> {
 		current_age: config.current_age,
 		target_age: config.target_age,
 		last_age: config.target_age - 1.0,
+		max_tax_rate: MAX_WITHDRAWAL_TAX_RATE,
 		new_lump_sum: new_lump_sum(config.current_age, config.target_age),
 	})
 }

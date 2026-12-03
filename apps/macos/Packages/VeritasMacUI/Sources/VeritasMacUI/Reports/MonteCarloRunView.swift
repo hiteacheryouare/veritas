@@ -28,7 +28,14 @@ struct MonteCarloReportSection: View {
 					.fixedSize()
 					.accessibilityIdentifier("cardDetail.monteCarlo.view")
 					Spacer()
-					if model.view != .runs {
+					if model.view == .chart {
+						Picker("Scenarios", selection: $model.fanView) {
+							ForEach(MonteCarloReportModel.FanView.allCases, id: \.self) { Text($0.title).tag($0) }
+						}
+						.fixedSize()
+						.accessibilityIdentifier("cardDetail.monteCarlo.fanView")
+					}
+					if model.view == .cashflow || model.view == .pots {
 						Picker("Run", selection: $model.scenarioPercentile) {
 							ForEach(MonteCarloRunWords.percentiles, id: \.value) { Text($0.title).tag($0.value) }
 						}
@@ -37,6 +44,13 @@ struct MonteCarloReportSection: View {
 					}
 				}
 				switch model.view {
+				case .chart:
+					if let report = model.report {
+						if case .line(let view) = model.fanView {
+							caption(MonteCarloReportWords.lineCaption(view, simulationCount: report.simulationCount))
+						}
+						FanChart(report: report, view: model.fanView, format: model.format)
+					}
 				case .cashflow:
 					caption(MonteCarloReportWords.cashflowCaption)
 					if let run = model.scenario { CashflowChart(run: run, format: model.format) }
@@ -54,6 +68,13 @@ struct MonteCarloReportSection: View {
 			if let report = model.report {
 				Divider()
 				DepletionHistogram(report: report)
+				Divider()
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					Text(MonteCarloReportWords.howItWorksTitle)
+						.font(.text(.heading, weight: .semibold))
+					caption(MonteCarloReportWords.howItWorks)
+					caption(MonteCarloReportWords.returnModelNote(report))
+				}
 			}
 		}
 		.task(id: workspace.changeCount) { await model.load() }

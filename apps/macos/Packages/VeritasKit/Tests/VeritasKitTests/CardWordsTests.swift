@@ -101,9 +101,8 @@ struct CardWordsTests {
 		var untaxed = lumpSum
 		untaxed.taxRate = 0
 		#expect(CardWords.lumpSumTax(untaxed, usesTaxBands: false) == "Untaxed")
-		let fresh = plan.addedLumpSum(id: "new")
-		#expect(fresh.id == "new" && fresh.age == plan.newLumpSum.age, "the core's defaults, with a fresh id")
-		#expect(plan.addedLumpSum().id.count == 36)
+		#expect(plan.newLumpSum.id.isEmpty, "the core gives a new lump sum its id when it's saved")
+		#expect(plan.maxTaxRate == 0.75)
 	}
 
 	@Test func balanceForecastFootersFollowActualsWordsAndST1010() {

@@ -10,16 +10,19 @@ struct LumpSumsEditor: View {
 	let style: NumberStyle
 
 	var body: some View {
-		ForEach(Array(settings.lumpSums.enumerated()), id: \.element.id) { index, lumpSum in
-			Section(CardWords.lumpSumName(lumpSum, index: index)) {
-				LumpSumRows(lumpSum: binding(for: lumpSum.id), index: index, settings: settings, style: style) {
-					settings.lumpSums.removeAll { $0.id == lumpSum.id }
+		// By place: a lump sum added here has no id until the core gives it
+		// one on save, as a new forecast line does.
+		ForEach(Array(settings.lumpSums.indices), id: \.self) { index in
+			Section(CardWords.lumpSumName(settings.lumpSums[index], index: index)) {
+				LumpSumRows(lumpSum: binding(at: index), index: index, settings: settings, style: style) {
+					settings.lumpSums.remove(at: index)
 				}
 			}
+			.id("\(index)-\(settings.lumpSums[index].id)")
 		}
 		Section {
 			Button("Add one-off withdrawal", systemImage: "plus") {
-				settings.lumpSums.append(settings.addedLumpSum())
+				settings.lumpSums.append(settings.newLumpSum)
 			}
 			.accessibilityIdentifier("widgetConfig.lumpSums.add")
 		} header: {
@@ -31,11 +34,11 @@ struct LumpSumsEditor: View {
 		}
 	}
 
-	private func binding(for id: String) -> Binding<MonteCarloLumpSum> {
+	private func binding(at index: Int) -> Binding<MonteCarloLumpSum> {
 		Binding {
-			settings.lumpSums.first { $0.id == id } ?? settings.addedLumpSum(id: id)
+			settings.lumpSums.indices.contains(index) ? settings.lumpSums[index] : settings.newLumpSum
 		} set: { edited in
-			guard let index = settings.lumpSums.firstIndex(where: { $0.id == id }) else { return }
+			guard settings.lumpSums.indices.contains(index) else { return }
 			settings.lumpSums[index] = edited
 		}
 	}
@@ -72,7 +75,7 @@ private struct LumpSumRows: View {
 		if settings.usesTaxBands {
 			PercentField(title: "Taxable portion", value: $lumpSum.taxableFraction, limit: 1)
 		} else {
-			PercentField(title: "Tax", value: $lumpSum.taxRate, limit: 0.75)
+			PercentField(title: "Tax", value: $lumpSum.taxRate, limit: settings.maxTaxRate)
 		}
 		Toggle("Adjust by inflation", isOn: $lumpSum.adjustsWithInflation)
 		if let warning = settings.warning(for: lumpSum) {

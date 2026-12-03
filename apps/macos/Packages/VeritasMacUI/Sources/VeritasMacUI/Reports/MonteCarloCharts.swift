@@ -27,6 +27,11 @@ private func seriesColor(_ color: MonteCarloSeriesColor) -> Color {
 
 private func potColor(_ index: Int) -> Color { CardPalette.mark(UInt8(index % 9)) }
 
+/// An amount for a tooltip; blank where a run's balance is NaN or infinite.
+private func money(_ format: MoneyFormat, _ minorUnits: Double) -> String {
+	minorUnits.isFinite ? format.amount(Int64(minorUnits.rounded())) : ""
+}
+
 /// The tooltip box the report page's charts share.
 private struct ChartTooltip<Content: View>: View {
 	@ViewBuilder let content: Content
@@ -163,7 +168,7 @@ struct CashflowChart: View {
 				Text(MonteCarloReportWords.unfundedNote).foregroundStyle(Color.moneyOverspent)
 			}
 			if point.unspentIncome > 0 {
-				Text(MonteCarloReportWords.unspentIncome(format.amount(Int64(point.unspentIncome.rounded()))))
+				Text(MonteCarloReportWords.unspentIncome(money(format, point.unspentIncome)))
 			}
 			ForEach(cashflow.groups.indices, id: \.self) { groupIndex in
 				let group = cashflow.groups[groupIndex]
@@ -171,7 +176,7 @@ struct CashflowChart: View {
 				if !members.isEmpty {
 					TooltipRow(
 						label: MonteCarloReportWords.heading(group.kind),
-						amount: format.amount(Int64(point.groupTotals[groupIndex].rounded())),
+						amount: money(format, point.groupTotals[groupIndex]),
 						color: group.listMembers ? nil : seriesColor(series[members[0]].color),
 						bold: true
 					)
@@ -179,7 +184,7 @@ struct CashflowChart: View {
 						ForEach(members, id: \.self) { member in
 							TooltipRow(
 								label: MonteCarloReportWords.label(series[member], pots: run.pots),
-								amount: format.amount(Int64(point.amounts[member].rounded())),
+								amount: money(format, point.amounts[member]),
 								color: seriesColor(series[member].color),
 								indented: true
 							)
@@ -249,11 +254,11 @@ struct PotBalancesChart: View {
 			if point.afterDepletion {
 				Text(MonteCarloReportWords.potsRanOutNote).foregroundStyle(Color.moneyOverspent)
 			}
-			TooltipRow(label: MonteCarloReportWords.total, amount: format.amount(Int64(point.total.rounded())), bold: true)
+			TooltipRow(label: MonteCarloReportWords.total, amount: money(format, point.total), bold: true)
 			ForEach(run.pots.indices, id: \.self) { pot in
 				TooltipRow(
 					label: CardWords.potLabel(run.pots, index: pot),
-					amount: format.amount(Int64(point.balances[pot].rounded())),
+					amount: money(format, point.balances[pot]),
 					color: potColor(pot),
 					indented: true
 				)
@@ -299,9 +304,9 @@ struct RunsList: View {
 						Text("\(row.rank + 1)").font(.figures(.body))
 						Text(MonteCarloReportWords.outcome(row.run))
 							.foregroundStyle(row.run.depletionAge == nil ? Color.moneyAvailable : Color.moneyOverspent)
-						Text(row.run.depletionAge == nil ? model.format.amount(Int64(row.run.endingBalance)) : "-")
+						Text(row.run.depletionAge == nil ? money(model.format, row.run.endingBalance) : "-")
 							.font(.figures(.body))
-						Text(model.format.amount(Int64(row.run.totalWithdrawn)))
+						Text(money(model.format, row.run.totalWithdrawn))
 							.font(.figures(.body))
 					}
 					.padding(.vertical, Spacing.s1)
@@ -397,6 +402,88 @@ struct DepletionHistogram: View {
 				Text(MonteCarloReportWords.everyRunLasted)
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
+			}
+		}
+	}
+}
+
+/// The page's main chart (`MonteCarloGraph`): "All scenarios" shades the
+/// 10th to 90th and 25th to 75th percentiles and draws the median; every
+/// other view draws the one line the core sends for it.
+struct FanChart: View {
+	let report: MonteCarloReport
+	let view: MonteCarloReportModel.FanView
+	let format: MoneyFormat
+	@State private var hovered: Int?
+
+	private var line: MonteCarloFanLine? {
+		guard case .line(let kind) = view else { return nil }
+		return report.fanLines.first { $0.view == kind }
+	}
+
+	var body: some View {
+		let points = report.fan
+		Chart {
+			if let line {
+				ForEach(points.indices.filter { line.values[$0].isFinite }, id: \.self) { index in
+					AreaMark(x: .value("Age", points[index].age), y: .value("Balance", format.chartValue(line.values[index])))
+						.interpolationMethod(.monotone)
+						.foregroundStyle(Color.chartMark(.moneyIncomeFill).opacity(0.08))
+					LineMark(x: .value("Age", points[index].age), y: .value("Balance", format.chartValue(line.values[index])))
+						.interpolationMethod(.monotone)
+						.lineStyle(StrokeStyle(lineWidth: 2))
+						.foregroundStyle(Color.chartMark(.moneyIncomeFill))
+				}
+			} else {
+				ForEach(points.indices.filter { [points[$0].p10, points[$0].p25, points[$0].p50, points[$0].p75, points[$0].p90].allSatisfy(\.isFinite) }, id: \.self) { index in
+					let point = points[index]
+					AreaMark(x: .value("Age", point.age), yStart: .value("10th", format.chartValue(point.p10)), yEnd: .value("90th", format.chartValue(point.p90)), series: .value("Band", "outer"))
+						.interpolationMethod(.monotone)
+						.foregroundStyle(Color.chartBand)
+					AreaMark(x: .value("Age", point.age), yStart: .value("25th", format.chartValue(point.p25)), yEnd: .value("75th", format.chartValue(point.p75)), series: .value("Band", "inner"))
+						.interpolationMethod(.monotone)
+						.foregroundStyle(Color.chartBand)
+					LineMark(x: .value("Age", point.age), y: .value("Median", format.chartValue(point.p50)), series: .value("Band", "median"))
+						.interpolationMethod(.monotone)
+						.lineStyle(StrokeStyle(lineWidth: 2))
+						.foregroundStyle(Color.chartMark(.moneyIncomeFill))
+				}
+			}
+			if let hovered, points.indices.contains(hovered) {
+				RuleMark(x: .value("Age", points[hovered].age))
+					.foregroundStyle(Color.textTertiary.opacity(0.4))
+					.annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+						tooltip(hovered)
+					}
+			}
+		}
+		.chartXScale(domain: .automatic(includesZero: false))
+		.chartYAxis { moneyAxis(format) }
+		.chartOverlay { proxy in
+			Rectangle().fill(.clear).contentShape(.rect)
+				.onContinuousHover { phase in
+					switch phase {
+					case .active(let location):
+						guard let age = proxy.value(atX: location.x, as: Double.self) else { return }
+						hovered = points.indices.min { abs(points[$0].age - age) < abs(points[$1].age - age) }
+					case .ended: hovered = nil
+					}
+				}
+		}
+		.frame(height: 360)
+		.accessibilityIdentifier("cardDetail.monteCarlo.fan")
+	}
+
+	private func tooltip(_ index: Int) -> some View {
+		let point = report.fan[index]
+		return ChartTooltip {
+			Text(MonteCarloReportWords.fanTooltipTitle(point)).fontWeight(.semibold)
+			if let line {
+				TooltipRow(label: MonteCarloReportWords.lineLabel(line.view), amount: money(format, line.values[index]))
+			} else {
+				ForEach(Array(zip(MonteCarloReportWords.bandLabels, [point.p90, point.p75, point.p50, point.p25, point.p10]).enumerated()), id: \.offset) { _, row in
+					TooltipRow(label: row.0, amount: money(format, row.1))
+				}
 			}
 		}
 	}

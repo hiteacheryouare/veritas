@@ -149,11 +149,18 @@ struct MonteCarloRunTests {
 		#expect(MonteCarloReportWords.outcome(MonteCarloRunSummary(simulationIndex: 0, depletionAge: nil, endingBalance: 5, totalWithdrawn: 0)) == "Survived")
 		let report = MonteCarloReport(
 			simulationCount: 1_000, startAge: 60, runs: [], histogram: [MonteCarloDepletionBin(age: 82, count: 3)], failedCount: 3,
-			survivedCount: 997, earliestDepletionAge: 82, medianDepletionAge: 82, latestDepletionAge: 82
+			survivedCount: 997, earliestDepletionAge: 82, medianDepletionAge: 82, latestDepletionAge: 82,
+			fan: [MonteCarloFanPoint(year: 0, age: 60, p10: 1, p25: 2, p50: 3, p75: 4, p90: 5)], fanLines: [],
+			returnModel: .historicalSequence, historyFirstYear: 1928, historyLastYear: 2025
 		)
 		#expect(MonteCarloReportWords.histogramCaption(report) == "Only the 3 of 1000 scenarios that ran out of money are shown here - the other 997 kept a positive balance for the full horizon.")
 		#expect(MonteCarloReportWords.histogramSummary(report) == "Worst case: money ran out at age 82. Among failures, the typical depletion age was 82; the luckiest failure lasted until age 82.")
 		#expect(MonteCarloReportWords.bar(report.histogram[0], total: 1_000) == "3 of 1000 scenarios ran out of money at age 82")
+		#expect(MonteCarloReportWords.fanTooltipTitle(report.fan[0]) == "Start (age 60)")
+		#expect(MonteCarloReportWords.lineCaption(.singleWorst, simulationCount: 1_000) == "The unluckiest of all 1000 simulated runs - the one that ran out of money earliest.")
+		#expect(MonteCarloReportWords.lineLabel(.pessimistic) == "Pessimistic (30th percentile):")
+		#expect(MonteCarloReportModel.FanView.allCases.map(\.title) == ["All scenarios", "Single worst run", "Worst-case scenario (5th percentile)", "Pessimistic scenario (30th percentile)", "Median scenario (50th percentile)", "Optimistic scenario (70th percentile)"])
+		#expect(MonteCarloReportWords.returnModelNote(report).hasPrefix("Each scenario replays actual US market history (1928–2025, S&P 500"))
 	}
 
 	@MainActor @Test func theRunsListPagesJumpsAndOpensRunsThroughTheCore() async throws {
@@ -175,6 +182,10 @@ struct MonteCarloRunTests {
 			model.sortOrder = .bestFirst
 			#expect(model.currentPage == 0 && model.highlightedRank == nil)
 			#expect(model.pageRows.first?.run.simulationIndex == report.runs.last?.simulationIndex, "best first")
+			#expect(model.view == .chart && model.fanView == .all)
+			#expect(report.fan.count == report.fanLines.first?.values.count, "every line has a value per point")
+			#expect(report.fanLines.map(\.view) == [.singleWorst, .worstCase, .pessimistic, .median, .optimistic])
+			#expect(report.historyFirstYear < report.historyLastYear)
 			let scenario = try #require(model.scenario)
 			#expect(scenario.cashflow.points.count == scenario.years.count)
 			#expect(scenario.potBalances.count == scenario.years.count)

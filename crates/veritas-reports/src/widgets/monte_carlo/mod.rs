@@ -240,6 +240,84 @@ pub struct DepletionSummary {
 	pub latest_age: Option<f64>,
 }
 
+/// The report page's main chart views (`MonteCarloGraphView`), each but
+/// "all scenarios" drawn as one line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FanView {
+	/// The run that ran out first, or ended lowest (`worstRunPath`).
+	SingleWorst,
+	/// The 5th percentile.
+	WorstCase,
+	/// The 30th.
+	Pessimistic,
+	/// The 50th.
+	Median,
+	/// The 70th.
+	Optimistic,
+}
+
+/// One year of the fan chart (`MonteCarloGraph.tsx`): the bands "all
+/// scenarios" shades, at `startAge + year`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FanPoint {
+	pub year: usize,
+	pub age: f64,
+	pub p10: f64,
+	pub p25: f64,
+	pub p50: f64,
+	pub p75: f64,
+	pub p90: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FanChart {
+	pub points: Vec<FanPoint>,
+	/// Each single-line view's value per point (`VIEW_DATA_KEYS`).
+	pub lines: Vec<(FanView, Vec<f64>)>,
+}
+
+pub fn fan_chart(report: &MonteCarloReport) -> FanChart {
+	let bands = &report.result.percentile_bands;
+	let line = |read: fn(&PercentileBand) -> f64| bands.iter().map(read).collect::<Vec<f64>>();
+	let worst = &report.result.worst_run_path;
+	FanChart {
+		points: bands
+			.iter()
+			.map(|band| FanPoint {
+				year: band.year,
+				age: report.start_age + band.year as f64,
+				p10: band.p10,
+				p25: band.p25,
+				p50: band.p50,
+				p75: band.p75,
+				p90: band.p90,
+			})
+			.collect(),
+		lines: vec![
+			(
+				FanView::SingleWorst,
+				bands
+					.iter()
+					.map(|band| worst.get(band.year).copied().unwrap_or(0.0))
+					.collect(),
+			),
+			(FanView::WorstCase, line(|band| band.p5)),
+			(FanView::Pessimistic, line(|band| band.p30)),
+			(FanView::Median, line(|band| band.p50)),
+			(FanView::Optimistic, line(|band| band.p70)),
+		],
+	}
+}
+
+/// The first and last years of the historical returns the historical models
+/// draw from, which "How does this simulation work?" names.
+pub fn history_span() -> (u16, u16) {
+	(
+		HISTORICAL_ANNUAL_RETURNS[0].year,
+		HISTORICAL_ANNUAL_RETURNS[HISTORICAL_ANNUAL_RETURNS.len() - 1].year,
+	)
+}
+
 pub fn depletion_summary(report: &MonteCarloReport) -> DepletionSummary {
 	let age = |year: usize| report.start_age + year as f64 - 1.0;
 	let result = &report.result;

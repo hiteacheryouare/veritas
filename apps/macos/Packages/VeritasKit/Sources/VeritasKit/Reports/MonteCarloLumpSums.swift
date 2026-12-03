@@ -4,14 +4,6 @@ import VeritasCore
 /// The Monte Carlo card's one-off withdrawals, as Actual's editor offers
 /// them (`MonteCarloLumpSums.tsx`). The core checks what is saved.
 extension MonteCarloSettings {
-	/// The core's new lump sum for this plan, with a fresh id as Actual's
-	/// editor gives it.
-	public func addedLumpSum(id: String = UUID().uuidString.lowercased()) -> MonteCarloLumpSum {
-		var lumpSum = newLumpSum
-		lumpSum.id = id
-		return lumpSum
-	}
-
 	/// Every pot but the surplus pot, which the order drains first anyway.
 	public var sourceChoices: [(id: String, label: String)] {
 		pots.indices.compactMap { index in

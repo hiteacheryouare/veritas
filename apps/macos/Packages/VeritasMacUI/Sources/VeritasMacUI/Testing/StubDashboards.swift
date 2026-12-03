@@ -152,7 +152,18 @@ final class StubDashboards: @unchecked Sendable {
 		return MonteCarloReport(
 			simulationCount: 5_000, startAge: 45, runs: runs, histogram: histogram,
 			failedCount: histogram.reduce(0) { $0 + $1.count }, survivedCount: 5_000 - histogram.reduce(0) { $0 + $1.count },
-			earliestDepletionAge: 82, medianDepletionAge: 85, latestDepletionAge: 89
+			earliestDepletionAge: 82, medianDepletionAge: 85, latestDepletionAge: 89,
+			fan: (0...45).map { year in
+				let middle = 120_000_000 + Double(year) * 1_500_000
+				return MonteCarloFanPoint(
+					year: UInt32(year), age: 45 + Double(year), p10: middle - Double(year) * 2_600_000, p25: middle - Double(year) * 1_300_000,
+					p50: middle, p75: middle + Double(year) * 1_800_000, p90: middle + Double(year) * 3_600_000
+				)
+			},
+			fanLines: [MonteCarloFanView.singleWorst, .worstCase, .pessimistic, .median, .optimistic].enumerated().map { offset, view in
+				MonteCarloFanLine(view: view, values: (0...45).map { year in max(0, 120_000_000 + Double(year) * Double(offset - 2) * 1_400_000) })
+			},
+			returnModel: .normal, historyFirstYear: 1928, historyLastYear: 2025
 		)
 	}
 
