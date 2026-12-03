@@ -14,10 +14,11 @@ use serde_json::{Map, Value, json};
 use support::actual::{fixture, oracle};
 use veritas_domain::BudgetData;
 use veritas_reports::monte_carlo::{
-	DEFAULT_SIMULATION_SEED, Funding, MonteCarloParams, MonteCarloResult, PlanComparison,
-	RuleAction, RuleExplanation, RunDetailRow, monte_carlo_config_from_meta,
-	monte_carlo_horizon_years, monte_carlo_run_detail, rank_runs_worst_first, rule_figures,
-	run_figures, run_monte_carlo_simulation,
+	CashflowSeries, CashflowSeriesKind, DEFAULT_SIMULATION_SEED, Funding, MonteCarloConfig,
+	MonteCarloParams, MonteCarloResult, PlanComparison, RuleAction, RuleExplanation, RunDetailRow,
+	SeriesColor, cashflow_chart, monte_carlo_config_from_meta, monte_carlo_horizon_years,
+	monte_carlo_report, monte_carlo_run_detail, monte_carlo_run_detail_at, rank_runs_worst_first,
+	rule_figures, run_figures, run_monte_carlo_simulation,
 };
 use veritas_reports::{Json, MonteCarloCard, monte_carlo_card};
 
@@ -1581,10 +1582,278 @@ fn d73_monte_carlo_year_figures_match_actuals_table_and_story() {
 	}
 }
 
+/// The label Actual's chart gives a series, as the Mac words it.
+fn series_label(config: &MonteCarloConfig, series: &CashflowSeries) -> String {
+	let pot_label = |index: usize| {
+		let pot = &config.pots[index];
+		if !pot.name.is_empty() {
+			pot.name.clone()
+		} else if pot.is_surplus {
+			"Surplus cash".to_owned()
+		} else {
+			let ordinal = config.pots[..=index]
+				.iter()
+				.filter(|pot| !pot.is_surplus)
+				.count();
+			format!("Pot {ordinal}")
+		}
+	};
+	let named = |default: String| {
+		if series.name.is_empty() {
+			default
+		} else {
+			series.name.clone()
+		}
+	};
+	match series.kind {
+		CashflowSeriesKind::Pot => pot_label(series.index),
+		CashflowSeriesKind::Income => named(format!("Income {}", series.index + 1)),
+		CashflowSeriesKind::Phase => named(format!("Phase {}", series.index + 1)),
+		CashflowSeriesKind::Tax => "Tax".to_owned(),
+		CashflowSeriesKind::Contribution => named(format!("Contribution {}", series.index + 1)),
+		CashflowSeriesKind::Surplus => format!(
+			"Saved into {}",
+			config
+				.pots
+				.iter()
+				.position(|pot| pot.is_surplus)
+				.map_or("Surplus cash".to_owned(), pot_label)
+		),
+		CashflowSeriesKind::LumpSum => named(format!("One-off {}", series.index + 1)),
+	}
+}
+
+fn series_json(config: &MonteCarloConfig, series: &CashflowSeries) -> Value {
+	let kind = match series.kind {
+		CashflowSeriesKind::Pot => "pot",
+		CashflowSeriesKind::Income => "income",
+		CashflowSeriesKind::Phase => "phase",
+		CashflowSeriesKind::Tax => "tax",
+		CashflowSeriesKind::Contribution => "contribution",
+		CashflowSeriesKind::Surplus => "surplus",
+		CashflowSeriesKind::LumpSum => "lumpSum",
+	};
+	let color = match series.color {
+		SeriesColor::Palette(index) => format!("var(--color-chartQual{})", index + 1),
+		SeriesColor::Negative => "var(--color-reportsNumberNegative)".to_owned(),
+	};
+	json!({"kind": kind, "label": series_label(config, series), "color": color})
+}
+
+/// The report page beyond the year-by-year table: the runs list's
+/// worst-first order and the cashflow chart for the run its picker opens,
+/// against Actual's `rankSimulationsWorstFirst` and
+/// `buildMonteCarloCashflowChart` on the same run.
+#[test]
+fn d73_monte_carlo_report_page_matches_actual() {
+	let budget = fixture("all-features");
+	let mut surplus_pots = three_pots();
+	surplus_pots.as_array_mut().unwrap().insert(
+		1,
+		json!({"id": "spare", "name": "Rainy day", "isSurplus": true}),
+	);
+	let plans = [
+		(
+			"everything",
+			json!({"simulationCount": 1000, "currentAge": 55, "pots": surplus_pots, "taxModel": "flat",
+			"incomeStreams": [
+				{"id": "salary", "name": "Salary", "toAge": 59, "annualAmount": 9_000_000, "taxRate": 0.3},
+				{"id": "state", "fromAge": 67, "annualAmount": 1_100_000},
+				{"id": "never", "fromAge": 150, "annualAmount": 1_000_000},
+			],
+			"contributions": [
+				{"id": "top-up", "potId": "isa", "toAge": 59, "annualAmount": 600_000},
+				{"id": "nothing", "potId": "isa", "fromAge": 150, "annualAmount": 600_000},
+				{"id": "sacrifice", "name": "Sacrifice", "potId": "pension", "sourceIncomeStreamId": "salary", "beforeTax": true, "annualAmount": 800_000},
+			],
+			"spendingPhases": [
+				{"id": "later", "name": "Slow", "fromAge": 75, "annualWithdrawal": 3_500_000},
+				{"id": "work", "annualWithdrawal": 3_000_000},
+				{"id": "go", "fromAge": 60, "annualWithdrawal": 5_000_000},
+			],
+			"lumpSums": [
+				{"id": "house", "name": "House", "age": 62, "amount": 12_000_000, "sourcePotId": "isa", "taxRate": 0.2},
+				{"id": "beyond", "age": 150, "amount": 1_000_000},
+				{"id": "car", "age": 70, "amount": 3_000_000},
+			]}),
+		),
+		(
+			"breaks",
+			json!({"simulationCount": 1000, "pots": three_pots(), "taxModel": "bands",
+				"taxBands": [{"id": "a", "from": 1_000_000, "rate": 0.2}],
+				"spendingPhases": [{"id": "s", "annualWithdrawal": 6_000_000}],
+				"lumpSums": [{"id": "yacht", "age": 66, "amount": 50_000_000, "taxableFraction": 1}]}),
+		),
+		("defaults", json!({})),
+	];
+	let mut checked = 0;
+	for (name, meta_value) in &plans {
+		let parsed = meta(meta_value);
+		let report = monte_carlo_report(&budget, parsed.as_ref()).unwrap();
+		for percentile in [0.0, 0.5, 1.0] {
+			let detail = monte_carlo_run_detail(&budget, parsed.as_ref(), percentile).unwrap();
+			let chart = cashflow_chart(&detail.config, &detail.rows);
+			let Some(theirs) = oracle(
+				"widgets",
+				"all-features",
+				&json!([{"id": "run", "type": "monte-carlo-card", "meta": meta_value, "capturePercentile": percentile, "rank": true}]),
+				ORACLE_TODAY,
+			) else {
+				return;
+			};
+			let label = format!("{name} at {percentile}");
+			let ranked: Vec<usize> = theirs["run"]["ranked"]
+				.as_array()
+				.unwrap()
+				.iter()
+				.map(|index| index.as_u64().unwrap() as usize)
+				.collect();
+			assert_eq!(report.ranked, ranked, "{label}: the runs list's order");
+			let cashflow = &theirs["run"]["picked"]["cashflow"];
+			let series_of = |key: &str| -> Vec<Value> {
+				cashflow[key]
+					.as_array()
+					.unwrap()
+					.iter()
+					.map(
+						|series| json!({"kind": series["kind"], "label": series["label"], "color": series["color"]}),
+					)
+					.collect()
+			};
+			let ours_series = |list: &[CashflowSeries]| -> Vec<Value> {
+				list.iter()
+					.map(|series| series_json(&detail.config, series))
+					.collect()
+			};
+			assert_eq!(
+				ours_series(&chart.inflow),
+				series_of("inflowSeries"),
+				"{label}: money in"
+			);
+			assert_eq!(
+				ours_series(&chart.outflow),
+				series_of("outflowSeries"),
+				"{label}: money out"
+			);
+			let keys: Vec<String> = cashflow["inflowSeries"]
+				.as_array()
+				.unwrap()
+				.iter()
+				.chain(cashflow["outflowSeries"].as_array().unwrap())
+				.map(|series| series["key"].as_str().unwrap().to_owned())
+				.collect();
+			let theirs_groups: Vec<Value> = cashflow["tooltipGroups"]
+				.as_array()
+				.unwrap()
+				.iter()
+				.map(|group| {
+					json!({
+						"heading": group["heading"],
+						"series": group["series"].as_array().unwrap().iter().map(|series| series["key"].clone()).collect::<Vec<_>>(),
+						"listMembers": group["listMembers"],
+					})
+				})
+				.collect();
+			let ours_groups: Vec<Value> = chart
+				.groups
+				.iter()
+				.map(|group| {
+					json!({
+						"heading": format!("{:?}", group.kind),
+						"series": group.series.iter().map(|index| json!(keys[*index])).collect::<Vec<_>>(),
+						"listMembers": group.list_members,
+					})
+				})
+				.collect();
+			let heading = |name: &str| match name {
+				"Withdrawals" => "Withdrawals",
+				"Income" => "Income",
+				"Tax" => "Tax",
+				"Spending" => "Spending",
+				"Contributions" => "Contributions",
+				"Saved" => "Saved",
+				_ => "One-off withdrawals",
+			};
+			let ours_groups: Vec<Value> = ours_groups
+				.into_iter()
+				.map(|mut group| {
+					group["heading"] = json!(heading(group["heading"].as_str().unwrap()));
+					group
+				})
+				.collect();
+			assert_eq!(ours_groups, theirs_groups, "{label}: the tooltip's groups");
+			let points = cashflow["data"].as_array().unwrap();
+			assert_eq!(chart.points.len(), points.len(), "{label}: years");
+			for (ours, theirs) in chart.points.iter().zip(points) {
+				let ours_json = json!({
+					"year": ours.year,
+					"age": num(ours.age),
+					"afterDepletion": ours.after_depletion,
+					"unspentIncome": num(ours.unspent_income),
+					"amounts": nums(&ours.amounts),
+					"groupTotals": nums(&ours.group_totals),
+				});
+				let theirs_json = json!({
+					"year": theirs["year"],
+					"age": theirs["age"],
+					"afterDepletion": theirs["afterDepletion"],
+					"unspentIncome": theirs["unspentIncome"],
+					"amounts": keys.iter().map(|key| theirs["amounts"][key].clone()).collect::<Vec<_>>(),
+					// The tooltip's group total: its members summed in order.
+					"groupTotals": theirs_groups.iter().map(|group| {
+						num(group["series"].as_array().unwrap().iter().fold(0.0, |sum, key| {
+							sum + number(&theirs["amounts"][key.as_str().unwrap()]).unwrap_or(0.0)
+						}))
+					}).collect::<Vec<_>>(),
+				});
+				compare(
+					&format!("{label} year {}", ours.year),
+					&ours_json,
+					&theirs_json,
+					0.0,
+					&mut Worst::default(),
+				);
+			}
+			checked += 1;
+		}
+		let index = report.ranked[report.ranked.len() / 3];
+		let at = monte_carlo_run_detail_at(&budget, parsed.as_ref(), index).unwrap();
+		assert_eq!(at.simulation_index, index);
+		let config = monte_carlo_config_from_meta(parsed.as_ref()).unwrap();
+		let captured = run_monte_carlo_simulation(&MonteCarloParams {
+			horizon_years: monte_carlo_horizon_years(&config),
+			config,
+			seed: DEFAULT_SIMULATION_SEED,
+			capture_run_detail: Some(index),
+			deflate_to_todays_money: true,
+		})
+		.unwrap();
+		assert_eq!(
+			Some(at.rows),
+			captured.run_detail,
+			"{name}: the run the list opens"
+		);
+		assert!(
+			monte_carlo_run_detail_at(&budget, parsed.as_ref(), report.result.simulation_count)
+				.is_err()
+		);
+	}
+	eprintln!("report page: {checked} cashflow charts checked");
+}
+
 #[test]
 fn ranking_puts_failures_before_survivors_at_the_same_balance() {
 	let ranked = rank_runs_worst_first(&[0.0, 5.0, 0.0, 0.0, 2.0], &[-1, -1, 7, 3, -1]);
 	assert_eq!(ranked, vec![3, 2, 0, 4, 1]);
+}
+
+#[test]
+fn a_nan_balance_ranks_as_a_tie_as_javascripts_sort_reads_nan() {
+	// `balanceDiff !== 0` holds for NaN, so Actual returns NaN, which sort
+	// reads as a tie: the depletion years are never consulted and the runs
+	// keep their order.
+	let ranked = rank_runs_worst_first(&[f64::NAN, 0.0], &[-1, 4]);
+	assert_eq!(ranked, vec![0, 1]);
 }
 
 #[test]

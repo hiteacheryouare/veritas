@@ -3,6 +3,7 @@
 //! lasted and a fan chart of balances in today's money. The engine is the
 //! one the full report page runs, so the whole simulation result is here.
 
+mod cashflow;
 mod config;
 mod detail;
 mod fdlibm;
@@ -13,6 +14,10 @@ mod settings;
 mod simulation;
 mod story;
 
+pub use cashflow::{
+	CashflowChart, CashflowGroup, CashflowGroupKind, CashflowPoint, CashflowSeries,
+	CashflowSeriesKind, PotBalancesPoint, SeriesColor, cashflow_chart, pot_balances,
+};
 pub use config::{
 	AllocationPreset, DEFAULT_HISTORICAL_BLOCK_LENGTH, InvestmentTransition, MonteCarloConfig,
 	MonteCarloContribution, MonteCarloIncomeStream, MonteCarloInvestmentFields,
@@ -130,7 +135,10 @@ pub fn rank_runs_worst_first(ending_balances: &[f64], depletion_years: &[i32]) -
 	let mut ranked: Vec<usize> = (0..ending_balances.len()).collect();
 	ranked.sort_by(|&a, &b| {
 		let by_balance = ending_balances[a] - ending_balances[b];
-		if by_balance != 0.0 && !by_balance.is_nan() {
+		if by_balance.is_nan() {
+			return std::cmp::Ordering::Equal;
+		}
+		if by_balance != 0.0 {
 			return by_balance.total_cmp(&0.0);
 		}
 		match (depletion_years[a], depletion_years[b]) {
@@ -188,11 +196,97 @@ pub fn monte_carlo_run_detail(
 		&result.depletion_year_by_simulation,
 	);
 	let rank = js_round(percentile * (result.simulation_count - 1) as f64) as usize;
-	let simulation_index = ranked[rank];
+	capture(params, ranked[rank])
+}
+
+/// The run the runs list opens: the one at `simulation_index`, 0-based.
+pub fn monte_carlo_run_detail_at(
+	budget: &BudgetData,
+	meta: Option<&Json>,
+	simulation_index: usize,
+) -> Result<MonteCarloRunDetail, CoreError> {
+	let detail = capture(card_params(budget, meta)?, simulation_index)?;
+	if simulation_index >= detail.simulation_count {
+		return Err(CoreError::Invalid(format!(
+			"There is no run {} of {}.",
+			simulation_index + 1,
+			detail.simulation_count
+		)));
+	}
+	Ok(detail)
+}
+
+/// The report page's results for the card: every run worst outcome first
+/// (the runs list), and when the runs that ran out did so (the histogram).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MonteCarloReport {
+	pub start_age: f64,
+	/// Every run's index, worst outcome first.
+	pub ranked: Vec<usize>,
+	pub result: MonteCarloResult,
+}
+
+/// The depletion histogram's figures (`MonteCarlo.tsx:680-760`,
+/// `MonteCarloHistogram.tsx`): each bar at the age of the year that couldn't
+/// be funded, and the worst, typical and luckiest failure ages.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DepletionSummary {
+	/// One bar per simulated year: its age and the runs that ran out then.
+	pub bins: Vec<(f64, u32)>,
+	pub failed: u32,
+	pub survived: u32,
+	pub earliest_age: Option<f64>,
+	pub median_age: Option<f64>,
+	pub latest_age: Option<f64>,
+}
+
+pub fn depletion_summary(report: &MonteCarloReport) -> DepletionSummary {
+	let age = |year: usize| report.start_age + year as f64 - 1.0;
+	let result = &report.result;
+	let failed = result
+		.depletion_histogram
+		.iter()
+		.map(|entry| entry.count)
+		.sum::<u32>();
+	DepletionSummary {
+		bins: result
+			.depletion_histogram
+			.iter()
+			.map(|entry| (age(entry.year), entry.count))
+			.collect(),
+		failed,
+		survived: result.simulation_count as u32 - failed,
+		earliest_age: result.earliest_depletion_year.map(age),
+		median_age: result.median_depletion_year.map(age),
+		latest_age: result.latest_depletion_year.map(age),
+	}
+}
+
+pub fn monte_carlo_report(
+	budget: &BudgetData,
+	meta: Option<&Json>,
+) -> Result<MonteCarloReport, CoreError> {
+	let params = card_params(budget, meta)?;
+	let result = run_monte_carlo_simulation(&params)?;
+	Ok(MonteCarloReport {
+		start_age: params.config.current_age,
+		ranked: rank_runs_worst_first(
+			&result.ending_balances,
+			&result.depletion_year_by_simulation,
+		),
+		result,
+	})
+}
+
+fn capture(
+	params: MonteCarloParams,
+	simulation_index: usize,
+) -> Result<MonteCarloRunDetail, CoreError> {
 	let captured = run_monte_carlo_simulation(&MonteCarloParams {
 		capture_run_detail: Some(simulation_index),
 		..params.clone()
 	})?;
+	let simulation_count = captured.simulation_count;
 	let rows = captured.run_detail.unwrap_or_default();
 	let config = params.config;
 	let allocations = if config
@@ -221,7 +315,7 @@ pub fn monte_carlo_run_detail(
 	};
 	Ok(MonteCarloRunDetail {
 		simulation_index,
-		simulation_count: result.simulation_count,
+		simulation_count,
 		start_age: config.current_age,
 		rows,
 		config,
