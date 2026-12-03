@@ -18,29 +18,25 @@ struct MonteCarloReportSection: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s5) {
 			VStack(alignment: .leading, spacing: Spacing.s3) {
-				HStack(spacing: Spacing.s3) {
-					Text(model.view.heading)
-						.font(.text(.heading, weight: .semibold))
-					Picker("View", selection: $model.view) {
-						ForEach(MonteCarloReportModel.View.allCases, id: \.self) { Text($0.title).tag($0) }
+				ViewThatFits(in: .horizontal) {
+					HStack(spacing: Spacing.s3) {
+						heading
+						viewPicker
+						Spacer()
+						runPicker
 					}
-					.pickerStyle(.segmented)
-					.fixedSize()
-					.accessibilityIdentifier("cardDetail.monteCarlo.view")
-					Spacer()
-					if model.view == .chart {
-						Picker("Scenarios", selection: $model.fanView) {
-							ForEach(MonteCarloReportModel.FanView.allCases, id: \.self) { Text($0.title).tag($0) }
+					VStack(alignment: .leading, spacing: Spacing.s2) {
+						heading
+						HStack(spacing: Spacing.s3) {
+							viewPicker
+							Spacer()
+							runPicker
 						}
-						.fixedSize()
-						.accessibilityIdentifier("cardDetail.monteCarlo.fanView")
 					}
-					if model.view == .cashflow || model.view == .pots {
-						Picker("Run", selection: $model.scenarioPercentile) {
-							ForEach(MonteCarloRunWords.percentiles, id: \.value) { Text($0.title).tag($0.value) }
-						}
-						.fixedSize()
-						.accessibilityIdentifier("cardDetail.monteCarlo.scenario")
+					VStack(alignment: .leading, spacing: Spacing.s2) {
+						heading
+						viewPicker
+						runPicker
 					}
 				}
 				switch model.view {
@@ -80,6 +76,43 @@ struct MonteCarloReportSection: View {
 		.task(id: workspace.changeCount) { await model.load() }
 		.onChange(of: model.scenarioPercentile) { Task { await model.loadScenario() } }
 		.containerIdentifier("cardDetail.monteCarloReport")
+	}
+
+	private var heading: some View {
+		Text(model.view.heading)
+			.font(.text(.heading, weight: .semibold))
+	}
+
+	private var viewPicker: some View {
+		Picker("View", selection: $model.view) {
+			ForEach(MonteCarloReportModel.View.allCases, id: \.self) { Text($0.title).tag($0) }
+		}
+		.pickerStyle(.segmented)
+		.labelsHidden()
+		.fixedSize()
+		.accessibilityIdentifier("cardDetail.monteCarlo.view")
+	}
+
+	/// The chart's scenario picker, or the run picker for Cashflow and Pots.
+	@ViewBuilder private var runPicker: some View {
+		switch model.view {
+		case .chart:
+			Picker("Scenarios", selection: $model.fanView) {
+				ForEach(MonteCarloReportModel.FanView.allCases, id: \.self) { Text($0.title).tag($0) }
+			}
+			.labelsHidden()
+			.fixedSize()
+			.accessibilityIdentifier("cardDetail.monteCarlo.fanView")
+		case .cashflow, .pots:
+			Picker("Run", selection: $model.scenarioPercentile) {
+				ForEach(MonteCarloRunWords.percentiles, id: \.value) { Text($0.title).tag($0.value) }
+			}
+			.labelsHidden()
+			.fixedSize()
+			.accessibilityIdentifier("cardDetail.monteCarlo.scenario")
+		case .runs:
+			EmptyView()
+		}
 	}
 
 	private func caption(_ text: String) -> some View {
