@@ -30,6 +30,12 @@ struct CardDetail: View {
 						WidgetHeader(card: card, format: model.format)
 						WidgetBody(card: card, format: model.format, expanded: true)
 							.frame(height: 440)
+						if case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, true, _, _) = card.content {
+							Text(CardWords.fromTodayNote)
+								.font(.text(.caption))
+								.foregroundStyle(.textSecondary)
+								.fixedSize(horizontal: false, vertical: true)
+						}
 						if case .balanceForecast(_, _, _, _, _, _, _, _, _, _, _, _, let contributors?) = card.content {
 							ForecastContributorsPanel(contributors: contributors, format: model.format) { id in
 								workspace.pendingBillID = id

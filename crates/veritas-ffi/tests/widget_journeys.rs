@@ -167,6 +167,7 @@ fn blank() -> WidgetConfig {
 		forecast_lines: None,
 		forecast_accounts: None,
 		forecast_account_names: Vec::new(),
+		forecast_max_lines: 4,
 	}
 }
 
@@ -1457,6 +1458,7 @@ fn every_dashboard_edit_is_one_undo_step_and_survives_redo_and_a_reopen() {
 			forecast_lines: None,
 			forecast_accounts: None,
 			forecast_account_names: Vec::new(),
+			forecast_max_lines: 4,
 			..blank()
 		},
 	});

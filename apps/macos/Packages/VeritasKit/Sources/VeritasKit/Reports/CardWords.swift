@@ -157,7 +157,7 @@ public enum CardWords {
 
 	public static let forecastLinesNote = "Transaction filters show a running total of matches, not necessarily an account balance. Transfers between selected accounts offset each other when both sides match."
 	public static let lineHeading = "Line"
-	public static let lineEndingHeading = "Ending Balance"
+	public static let lineEndingHeading = "Ending balance"
 	public static let lineLowestHeading = "Lowest visible point"
 	public static let noLineData = "No data"
 
@@ -181,7 +181,16 @@ public enum CardWords {
 		"\(savedAccountSelection): \(names.isEmpty ? noAccounts : names.joined(separator: ", "))"
 	}
 
+	/// Under a range that starts today, as Actual's report page notes it.
+	public static let fromTodayNote = "This range moves forward from today. Monthly points show the balance on the last included day of each month."
+
 	// MARK: What drives this forecast (Actual's words)
+
+	/// A panel amount as Actual's `financial-with-sign` shows it: "+" before
+	/// a positive amount.
+	public static func withSign(_ amount: Int64, format: MoneyFormat) -> String {
+		(amount > 0 ? "+" : "") + format.amount(amount)
+	}
 
 	public static let contributorsHeading = "What drives this forecast?"
 	/// Each row opens its bill, as in Actual.

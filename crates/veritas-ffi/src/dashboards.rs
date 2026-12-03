@@ -73,6 +73,10 @@ pub struct WidgetConfig {
 	/// order.
 	#[uniffi(default = [])]
 	pub forecast_account_names: Vec<String>,
+	/// v33: the most lines the editor adds (`MAX_FORECAST_SERIES`). A file
+	/// that holds more still draws them all. Read only.
+	#[uniffi(default = 4)]
+	pub forecast_max_lines: u32,
 }
 
 /// v33: one balance forecast line as Actual's line editor edits it: a name,
@@ -643,6 +647,7 @@ fn account_names(budget: &BudgetData, ids: Option<&[String]>) -> Vec<String> {
 
 fn config(budget: &BudgetData, settings: WidgetSettings) -> WidgetConfig {
 	WidgetConfig {
+		forecast_max_lines: count(reports::MAX_FORECAST_SERIES),
 		forecast_account_names: account_names(budget, settings.accounts.as_deref()),
 		forecast_accounts: settings.accounts,
 		forecast_lines: settings.lines.map(|lines| {
@@ -1602,6 +1607,7 @@ mod tests {
 			forecast_lines: None,
 			forecast_accounts: None,
 			forecast_account_names: Vec::new(),
+			forecast_max_lines: 4,
 		}
 	}
 

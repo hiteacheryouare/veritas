@@ -108,6 +108,11 @@ struct CardWordsTests {
 		#expect(CardWords.savedAccounts(["Checking", "Savings"]) == "Saved account selection: Checking, Savings")
 		#expect(CardWords.savedAccounts([]) == "Saved account selection: No accounts")
 		#expect(CardWords.line(2) == "Line 2")
+		#expect(CardWords.lineEndingHeading == "Ending balance")
+		let format = MoneyFormat(currencySymbol: "")
+		#expect(CardWords.withSign(120_000, format: format) == "+1,200.00")
+		#expect(CardWords.withSign(0, format: format) == "0.00")
+		#expect(!CardWords.withSign(-5_000, format: format).hasPrefix("+"))
 		#expect(CardWords.linesHint == "Compare up to four lines. To combine accounts, select them in one line's filters.")
 	}
 

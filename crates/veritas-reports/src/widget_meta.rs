@@ -248,10 +248,9 @@ fn write_lines(
 			Some(Json::Object(fields)) => fields.clone(),
 			_ => Vec::new(),
 		};
-		let name = if line.name.trim().is_empty() {
-			format!("Line {}", index + 1)
-		} else {
-			line.name.clone()
+		let name = match line.name.trim() {
+			"" => format!("Line {}", index + 1),
+			trimmed => trimmed.to_owned(),
 		};
 		set(&mut fields, "id", Some(Json::String(line.id.clone())));
 		set(&mut fields, "name", Some(Json::String(name)));
@@ -837,7 +836,7 @@ mod tests {
 		let kind = Some(WidgetType::BalanceForecast);
 		let stored = r#"{"series":[{"id":"a","name":"Mine","color":"teal","conditions":[],"conditionsOp":"and"}]}"#;
 		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
-		settings.lines.as_mut().unwrap()[0].name = "Ours".to_owned();
+		settings.lines.as_mut().unwrap()[0].name = " Ours ".to_owned();
 		assert_eq!(
 			write_settings(kind, Some(stored), &settings)
 				.unwrap()

@@ -213,7 +213,7 @@ struct WidgetConfigSheet: View {
 						ForecastLineConfig(id: "", name: CardWords.line(lines.count + 1), accounts: nil, accountNames: [], conditions: [], conditionsOr: false)
 					)
 				}
-				.disabled(lines.count >= 4)
+				.disabled(lines.count >= Int(config.forecastMaxLines))
 				.accessibilityIdentifier("widgetConfig.addLine")
 				Text(CardWords.linesHint)
 					.font(.text(.caption))

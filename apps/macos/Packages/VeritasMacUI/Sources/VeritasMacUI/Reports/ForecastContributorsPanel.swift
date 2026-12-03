@@ -57,7 +57,7 @@ struct ForecastContributorsPanel: View {
 			Text(label)
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
-			ReportAmount(amount: amount, format: format)
+			PanelAmount(amount: amount, format: format)
 		}
 		.accessibilityElement(children: .combine)
 	}
@@ -112,7 +112,7 @@ private struct ContributorTable: View {
 						}
 						Text(row.occurrences, format: .number)
 							.font(.figures(.body))
-						ReportAmount(amount: row.amount, format: format)
+						PanelAmount(amount: row.amount, format: format)
 					}
 					.accessibilityElement(children: .combine)
 				}
@@ -120,7 +120,7 @@ private struct ContributorTable: View {
 					GridRow {
 						Text(CardWords.otherSchedules(rest.schedules))
 						Text(rest.occurrences, format: .number).font(.figures(.body))
-						ReportAmount(amount: rest.amount, format: format)
+						PanelAmount(amount: rest.amount, format: format)
 					}
 					.foregroundStyle(.textSecondary)
 					.accessibilityElement(children: .combine)
@@ -130,7 +130,7 @@ private struct ContributorTable: View {
 					Text(CardWords.contributorsTotal)
 						.font(.text(.body, weight: .semibold))
 						.gridCellColumns(2)
-					ReportAmount(amount: side.total, format: format, weight: .semibold)
+					PanelAmount(amount: side.total, format: format, weight: .semibold)
 				}
 				.accessibilityElement(children: .combine)
 			}
@@ -149,5 +149,22 @@ private struct ContributorTable: View {
 		Text(text)
 			.font(.text(.caption))
 			.foregroundStyle(.textSecondary)
+	}
+}
+
+/// A panel amount in the neutral tone with Actual's sign: "+" before a
+/// positive amount (`ForecastAmount.tsx`, `financial-with-sign`).
+private struct PanelAmount: View {
+	let amount: Int64
+	let format: MoneyFormat
+	var weight: Font.Weight = .medium
+
+	var body: some View {
+		Text(CardWords.withSign(amount, format: format))
+			.font(.figures(.body, weight: weight))
+			.monospacedDigit()
+			.lineLimit(1)
+			.fixedSize()
+			.foregroundStyle(.textPrimary)
 	}
 }
