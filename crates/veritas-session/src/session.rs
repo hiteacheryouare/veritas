@@ -15,7 +15,9 @@ use veritas_reports::Classification;
 
 use crate::background::{OpenCheck, Pending};
 use crate::backup::write_backup;
-use crate::bus::{ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription};
+use crate::bus::{
+	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription, Undo,
+};
 use crate::cancel::CancelToken;
 use crate::classification::ClassificationCache;
 use crate::fsio::{io_error, reserve_partial, sweep_stale_folders, sync_dir, sync_folder};
@@ -413,6 +415,14 @@ impl<B: Backend> Session<B> {
 	}
 
 	pub fn perform<C: Command + ?Sized>(&mut self, command: &C) -> Result<ChangeSet, CoreError> {
+		self.perform_as(command, Undo::Step)
+	}
+
+	fn perform_as<C: Command + ?Sized>(
+		&mut self,
+		command: &C,
+		undo: Undo,
+	) -> Result<ChangeSet, CoreError> {
 		self.poll();
 		// A read-only budget refuses before planning, so the banner's reason
 		// wins over whatever the plan would have said.
@@ -437,7 +447,7 @@ impl<B: Backend> Session<B> {
 		};
 		let sheet = &mut self.sheet;
 		let mut refreshed = false;
-		let performed = bus.perform_rows_then(rows, |data, changed| {
+		let performed = bus.perform_rows_then(rows, undo, |data, changed| {
 			if !crate::goals::has_active_goals(data) {
 				return Ok(Vec::new());
 			}
@@ -471,10 +481,12 @@ impl<B: Backend> Session<B> {
 
 	/// Actual's daily schedule service (`schedules/app.ts:858-881`): once a
 	/// day, gated by `metadata.json`'s `lastScheduleRun`, post due and missed
-	/// auto-post bills and move paid ones on, as one undo step. The day is
-	/// marked done after the commit, outside SQLite, unless a bill was left
-	/// to Actual (D60), so Actual's own service still runs it. The outcome is
-	/// also kept for `schedule_problem`.
+	/// auto-post bills and move paid ones on, in one transaction that is not
+	/// an undo step: Actual runs it in a mutator that isn't `undoable`
+	/// (`schedules/app.ts:924`, `undo.ts:49`), so opening a budget never
+	/// leaves something to undo. The day is marked done after the commit,
+	/// outside SQLite, unless a bill was left to Actual (D60), so Actual's own
+	/// service still runs it. The outcome is also kept for `schedule_problem`.
 	pub fn run_schedules(&mut self, today: CivilDate) -> Result<ChangeSet, CoreError> {
 		let ran = self.run_schedule_service(today);
 		self.schedule_problem = ran.as_ref().err().map(ToString::to_string);
@@ -494,7 +506,7 @@ impl<B: Backend> Session<B> {
 		let now_ms = self.now().timestamp_millis() as f64;
 		let planned = crate::bills::advance(self.data()?, today, now_ms)?;
 		let rows = planned.rows;
-		let changed = self.perform(&move |_: &BudgetData| Ok(rows.clone()))?;
+		let changed = self.perform_as(&move |_: &BudgetData| Ok(rows.clone()), Undo::Outside)?;
 		if let Some(crate::bills::ScheduleRun::Done(day)) = planned.schedule_run {
 			self.write_schedule_run(Some(day));
 		}

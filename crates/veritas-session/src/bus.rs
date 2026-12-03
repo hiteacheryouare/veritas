@@ -53,6 +53,15 @@ where
 	}
 }
 
+/// Whether a commit is an undo step. Only what the user did is: work the
+/// budget does on its own, such as the daily schedule service, leaves the undo
+/// and redo stacks as they are, as Actual runs it outside `undoable`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Undo {
+	Step,
+	Outside,
+}
+
 /// What a commit changed. `everything` is set when the whole budget was
 /// reloaded, after a restore for example, and every view should refetch.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -228,15 +237,16 @@ impl<S: Store> CommandBus<S> {
 	/// Writes rows a command already planned, as one transaction and one undo
 	/// step.
 	pub fn perform_rows(&mut self, rows: Vec<Row>) -> Result<ChangeSet, CoreError> {
-		self.perform_rows_then(rows, |_, _| Ok(Vec::new()))
+		self.perform_rows_then(rows, Undo::Step, |_, _| Ok(Vec::new()))
 	}
 
 	/// Like `perform_rows`, then asks `follow` for more rows given the budget
-	/// with `rows` applied, and writes those in the same transaction and undo
-	/// step. Goals use it to record being reached by the edit that reached them.
+	/// with `rows` applied, and writes those in the same transaction. Goals
+	/// use it to record being reached by the edit that reached them.
 	pub fn perform_rows_then(
 		&mut self,
 		rows: Vec<Row>,
+		undo: Undo,
 		follow: impl FnOnce(&BudgetData, &ChangeSet) -> Result<Vec<Row>, CoreError>,
 	) -> Result<ChangeSet, CoreError> {
 		self.ensure_writable()?;
@@ -253,8 +263,10 @@ impl<S: Store> CommandBus<S> {
 			return Ok(ChangeSet::default());
 		}
 		let changed = ChangeSet::of(&changes);
-		self.undo.push(changes);
-		self.redo.clear();
+		if undo == Undo::Step {
+			self.undo.push(changes);
+			self.redo.clear();
+		}
 		self.notify(&changed);
 		Ok(changed)
 	}
