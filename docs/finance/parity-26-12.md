@@ -1,6 +1,6 @@
 # Actual 26.12 parity: the money rules (D83, D84)
 
-Status: revised after the independent Fred's D49 review of PR #157. Ryan ruled FIN-6 and FIN-7 on 2026-12-01. Owner: Fred. Written 2026-12-01 against Actual `v26.12.0`. This file covers every 26.12 change that touches money semantics except the one-scale change, which is `classification.md` CLS-12.15 to CLS-12.22 (D83).
+Status: revised after the independent Fred's D49 review of PR #157 and again for the follow-ups from PRs #161 to #166 (2026-12-02). Ryan ruled FIN-6 and FIN-7 on 2026-12-01. Owner: Fred. Written 2026-12-01 against Actual `v26.12.0`. This file covers every 26.12 change that touches money semantics except the one-scale change, which is `classification.md` CLS-12.15 to CLS-12.22 (D83).
 
 Conventions. Amounts are stored integers with 2 implied decimals in every currency (CLS-12.15), written in cents in examples, USD unless an example says yen. Paths are under `reference/actual/packages/`: `lc/` is `loot-core/src/`, `dc/` is `desktop-client/src/`. Read a file at the tag with `git -C reference/actual show v26.12.0:packages/<path>`. Compatibility is the spec (D4, D73): where a rule below says "as Actual", Actual's result is correct by definition and a builder may not improve it. Where Veritas differs on purpose, the section says so under **Difference** and the decision log names it.
 
@@ -15,17 +15,24 @@ Conventions. Amounts are stored integers with 2 implied decimals in every curren
 | PAR-7 | G10 What counts as posted | Matches exactly, on the Actual-compatible card only |
 | PAR-8 | G14 Non-finite arithmetic | The function matches exactly. Deliberate difference at the entry fields (FIN-7, Ryan) |
 | PAR-9 | G15 Goal stored when automations are saved | Matches Actual's behavior. TB-3.3 keeps its rule |
+| PAR-11 | G5 Which category rows a report may list, and the spending card's budget line | Matches exactly on every figure. One refusal for a regex pattern JavaScript rejects (PAR-0) |
+| PAR-12 | The report editor's date clamp | Matches exactly once ported |
 
 ## PAR-0 Every difference from Actual, in one place
 
-Everything not listed here matches Actual exactly. Nothing below changes a stored integer, a flow or a total.
+Everything not listed here matches Actual exactly. Nothing below changes a stored integer. No row changes a flow or a total except by refusing the input (the FIN-7 row and the regex row), never by computing another number.
 
 | Difference | Kind | Section | Reason |
 |---|---|---|---|
-| Typed text that is not a clean number or a formula that evaluates (`1/0`, `(5`, `5+`) is rejected, the old value kept, D37 hint shown, never a digit fallback. Actual's `fromEdit` fields store the digits (10.00 for `1/0`, 5.00 for `(5`) | Result, ruled by Ryan (FIN-7, 2026-12-01) | PAR-8 | Silently turning a division by zero into 10.00 is a data-entry hazard. Rejecting writes nothing, so files stay compatible |
+| Typed text that is not a clean number or a formula that evaluates (`1/0`, `(5`, `5+`) is rejected, the old value kept, D37 hint shown, never a digit fallback. Actual's `fromEdit` fields store the digits (10.00 for `1/0`, 5.00 for `(5`). The same refusal covers text Actual reads by ignoring what is left over: `12abc` (12.00), `5)` (5.00), `1.5.5` (15.50) and `5000 JPY` (5000.00), in the register as well, which Actual's own register also reads that way | Result, ruled by Ryan (FIN-7, 2026-12-01) | PAR-8 | Silently turning a division by zero into 10.00 is a data-entry hazard. Rejecting writes nothing, so files stay compatible |
 | Sankey percent labels are computed from integer flows in tenths of a percent, half up. Actual uses `toFixed(1)` on a float, which can round an exact tie the other way | Display | PAR-3 rule 5 | Money rules forbid floats for sums and comparisons. A last-digit difference on an exact tie is not a parity failure |
 | The single all-accounts Sankey node is named "All accounts". Actual names it "Income" (`sankey-spreadsheet.ts:1066-1074`) | Label | PAR-3, ST-10.10 | ST-10.10: "Income" is reserved for classified income |
 | The Monte Carlo card's popover adds one sentence about one-off withdrawals | Label | PAR-4, ST-10.10 | Veritas's own words, no number |
+| Plurals in the forecast contributors panel: Veritas reads "Other 1 schedule" and "1 internal transfer occurrence has no net effect" for a count of one. Actual's strings are fixed plural templates ("Other 1 schedules", "1 internal transfer occurrences have no net effect") | Label | PAR-6 rule 4 | Grammar only. No number differs |
+| The third comparison line of the balance forecast is drawn in a category colour. Actual draws line 3 in `reportsRed` (`ForecastSeriesKey.tsx:33-42`) | Label (colour) | PAR-6 rule 1, ST-10.4 | ST-10.4 reserves the overspent tone for a negative Net Profit, a negative Net cash flow and the ST-4 notice, so a plain third line may not wear it. The dash pattern still tells the lines apart |
+| Oracle fixtures for the Sankey card must avoid exact percent ties. Where a label lands on an exact tie of tenths of a percent, Veritas rounds half up and Actual's `toFixed(1)` on a float may round the other way | Test rule, display | PAR-3 rule 5 | A fixture that compared labels on a tie would fail on the rounding rule, not on a money rule. Amounts and flows are compared on every fixture |
+| The Monte Carlo lump-sum detail names the tax as "20% tax" (flat model, the rate clamped to 0 through 0.75), "60% taxable" (bands model, the taxable fraction clamped to 0 through 1) or "Untaxed" (nothing taxed). Actual has no such label | Label | PAR-4, ST-10.10 | Veritas's own words. The percentage shown is the clamped value the run actually used, never the raw stored text |
+| A category-filter `matches` pattern that JavaScript rejects makes Veritas refuse the filter (the card or report shows it as unsupported). Actual's `try/catch` returns `false` for every category, so its card or report lists no rows | Result, refusal | PAR-11 rule 1 | Refuse rather than guess (a silently empty report reads as "no spending"). No stored integer changes. See PAR-11 for the exact behavior |
 | The CLS-12.20 notice, its audit finding and the TB-2.7 preview exist | Veritas addition | CLS-12.20, TB-2.7 | Actual has no equivalent. Tones, goals and states: see CLS-12.18 rule 7 |
 
 Stale text outside these files, with owners. The one-scale PR also fixes `contracts/ffi.md` (lines 9, 82, 85, 104, 115, 140, 146, 225, 230, 238) and the roughly 40 code comments that cite retired ids (CLS-12.8 to 12.14, D63, D74, D77): `docs/oracle.md` lines 244-250 still describe D74 and are fixed by the one-scale PR. `docs/actual-format.md` section 5.2 still gives `end = e + 12 months` as the whole rule and is fixed by the engine PR (G1), with a pointer to PAR-1.
@@ -42,7 +49,7 @@ Stale text outside these files, with owners. The one-scale PR also fixes `contra
 
 **Rule 1: the end of the range.** `end = current + 12 months`, unless `plannedEnd` is later than that, in which case `end = plannedEnd`, held to `cap`. In one line: `end = max(current + 12, min(plannedEnd, cap))`. With no allocation at all, `end = current + 12`.
 
-**Rule 2: when it is computed.** Veritas computes the range when a budget opens and each time the Budget screen opens, as Actual does on load and on `get-budget-bounds`. It does not recompute after each write. Within a session the range only grows: a month once created stays reachable, even if the allocation behind it is cleared, as `createAllBudgets` keeps `createdMonths` (`base.ts:495-501`). Clearing the allocation shrinks the range the next time the budget opens. A budget row is never deleted or hidden because it fell outside the range: history is sacred, and the rows stay in the file and in every historical report (R-REP-3). Rows outside `[start, end]` do not feed the envelope math, as today (`docs/actual-format.md` §5.2).
+**Rule 2: when it is computed.** Veritas computes the range when a budget opens, each time the Budget screen opens, and after every commit, undo, redo or incoming sync that changes budget amounts, transactions, categories or the budget type, as Actual's desktop does: `dc/sync-events.ts:21-31` lists the tables (`zero_budgets`, `reflect_budgets`, `transactions`, `categories`, `preferences`) and `:134-141` invalidates the bounds query on any of them, which covers local edits, undo and incoming sync, and `getBudgetBounds` then runs `createAllBudgets`. A write that touches none of those leaves the range alone. Within a session the range only grows: a month once created stays reachable, even if the allocation behind it is cleared or the write is undone, as `createAllBudgets` keeps `createdMonths` (`base.ts:495-501`). Clearing the allocation shrinks the range the next time the budget opens. A carryover action computes its months from the range as it stands and then writes (Rule 4), so only the commit after it can grow the range. A budget row is never deleted or hidden because it fell outside the range: history is sacred, and the rows stay in the file and in every historical report (R-REP-3). Rows outside `[start, end]` do not feed the envelope math, as today (`docs/actual-format.md` §5.2).
 
 **Rule 3: how far carryover reaches.** The envelope formulas chain month to month through every created month (`lc/server/budget/envelope.ts`, unchanged: `leftover = budgeted + spent + (prev carryover ? prev leftover : prev leftover-pos)`, and To Budget's `from-last-month`). A positive balance, a rolled-over overspending and To Budget therefore reach `end`, which can now be up to 60 months ahead. Nothing is projected past `end`, and `end`'s own carry-out appears nowhere.
 
@@ -62,6 +69,7 @@ Stale text outside these files, with owners. The one-scale PR also fixes `contra
 | P1-8 Cleared allocation | P1-2, then the 2028-09 amount is set to 0 | The session keeps `end` 2028-12. On the next open `end` is 2028-03 again, and the 2028-09 row stays in the file |
 | P1-9 Carryover across the new months | P1-2. Car is budgeted 10000 in 2028-02 and has a purchase of -13000 that month, so its 2028-02 balance is -3000. The user turns on rollover from 2028-02 | 11 rows are written, 2028-02 through 2028-12, each with `carryover` 1. 2028-03 balance is 0 + 0 + (-3000) = -3000, and it stays -3000 through 2028-12. Without the flag, 2028-03's Car balance is 0 and the -3000 lands in 2028-03's To Budget as last month's overspending. Under 26.11's range only 2 rows (2028-02, 2028-03) would be written |
 | P1-10 A flag does not cover months created later | After P1-9 an allocation of 100 appears in 2029-06 (from a sync or an API client), so the next open extends `end` to 2029-09 | 2029-01 onward have no carryover row. 2029-01 still carries -3000 in (2028-12's flag is 1). 2029-02 does not: 2029-01's own flag has no row, so it reads false and the balance resets to 0 |
+| P1-11 Growth after a write | The PAR-1 setup (today 2027-03-10, no allocation past 2028-03, so `end` is 2028-03). Car is budgeted 10000 in 2028-02 with a purchase of -13000 that month. The Budget screen is open. The user budgets 5000 for Gym in 2028-09, then, without reopening, turns on rollover for Car from 2028-02 | The Gym write is a commit that touches budget amounts, so `end` becomes 2028-12 at once. The carryover action then writes 11 rows, 2028-02 through 2028-12, each with `carryover` 1, and Car's 2028-03 balance is 0 + 0 + (-3000) = **-3000**. A range that did not grow would write 2 rows (2028-02, 2028-03), and Actual 26.12 would read the missing months as no carryover from 2028-04. Undoing the Gym write keeps `end` at 2028-12, and a carryover set after the undo still writes 11 rows |
 
 ## PAR-2 Budget analysis: hidden groups and the overspending carry-in (G4)
 
@@ -95,7 +103,7 @@ This is the dashboard Sankey card (D73, ST-10.10). The Sankey report of ST-8 use
 
 **Source.** `dc/components/reports/spreadsheets/sankey-spreadsheet.ts`: `fetchCategoryData` `:655`, `aggregateCategoryData` `:722`, `aggregateTransferPairs` `:816`, `cancelTransferCycles` `:866`, `findDirectedCycle` `:106`, `createTransactionsGraph` `:1061` (the "(No payee)" node at `:1170`). Release notes `sankey-bugfix-aggregation` and `sankey-transfer-recursion-error`. Test vectors: `sankey-spreadsheet.test.ts` (`aggregateCategoryData`, `aggregateTransferPairs`, `createTransactionsGraph`).
 
-**Rule 1: group by category, account and payee.** For every category in the card, rows in the range (and through the card's filters) are summed per `(category, account, payee)`. The query is the same for income and expense categories now (26.11 grouped expense categories without the payee). A row with no payee has payee id `''`. `value` is the absolute sum and `isNegative` is `sum < 0`. A sum of exactly 0 gives a zero-value entry that draws nothing (`cleanUpNodes` removes zero links and then nodes with no links).
+**Rule 1: group by category, account and payee.** For every category in the card, rows in the range (and through the card's filters) are summed per `(category, account, payee)`. The query is the same for income and expense categories now (26.11 grouped expense categories without the payee). A row with no payee has payee id `''`. The account and the payee of a row are the rows AQL joins, never the raw ids stored on the transaction. AQL compiles every id-reference field into the id of its joined row, in a `groupBy` exactly as in a `select` (`aql/compiler.ts:166-189`: `validateRefs` is on unless a query turns it off, and the Sankey queries do not), and each join is `LEFT JOIN` on the table's view with a tombstone test (`compiler.ts:225-234`, `:840-860`, view chosen by `tableRef` through `schema/index.ts:255-262`). For payees that view is `v_payees` (`schema/index.ts:315-329`), which leaves out a payee that is deleted and a transfer payee whose account is deleted. The joined id is then null, so the group key is null and `payeeId` reads `''` (`sankey-spreadsheet.ts:709`, `row.payeeId ?? ''`). So a row whose payee is deleted, or whose transfer payee points at a deleted account, falls into the same group as the rows with no payee: one entry, and with Group accounts off one flow, not two. The same holds for a deleted account (`accountId` `''`). A live transfer payee is named after its account (`COALESCE(__accounts.name, _.name)`). This settles a question raised on #161: the group is not keyed by the raw `$payee` id, so there is no separate `payeeId ''` group for a deleted row alongside the no-payee one. `value` is the absolute sum and `isNegative` is `sum < 0`. A sum of exactly 0 gives a zero-value entry that draws nothing (`cleanUpNodes` removes zero links and then nodes with no links).
 
 **Rule 2: group accounts nets per category and payee.** With "Group accounts" on, entries are summed again, signed, per `(category, payee)` across accounts, and an entry whose signed sum is 0 is dropped. The surviving entry's account is the single all-accounts node. This is the fix for "mixed deposits and payments for a category across several accounts": 26.11 kept an entry per account and drew each direction. With "Group accounts" off, entries stay per account and no cross-account netting happens.
 
@@ -132,6 +140,7 @@ Node identity: an income clawback node's key is the category's id plus a negativ
 | P3-10 Overlapping cycles, order matters | a to b 10000, b to c 10000, c to a 10000, b to d 5000, d to a 5000. Account ids `a`, `b`, `c`, `d` | The search starts at `a`, goes to `b`, tries `b`'s children in order (`c` first), and closes `a, b, c, a` with smallest 10000. Those three edges reach 0. Result: b to d 5000, d to a 5000. Cancelling `a, b, d, a` first would give b to c 5000 and c to a 5000 instead, which is wrong |
 | P3-11 Mirrored amounts differ | A pair where the leg on `a-chk` is -10000 and the leg on `b-visa` is +9000 | Read once from the `a-chk` leg: a-chk to b-visa 10000 |
 | P3-12 Group accounts on | Any transfers | No transfer link is drawn |
+| P3-13 A deleted payee groups with no payee | Gifts, Group accounts on: a payee that was deleted +3000 in CHK, a row with no payee -500 in CHK. Variant: the +3000 row's payee is a transfer payee whose account was deleted | One entry in either case: (Gifts, `''`) = +3000 - 500 = +2500, net money in, other category: "(No payee)" to Gifts to all accounts 2500. Keying by the raw payee id would draw two entries, 3000 in from a payee node and 500 out to the category |
 
 ## PAR-4 Monte Carlo one-off withdrawals (G7)
 
@@ -141,7 +150,7 @@ Node identity: an income clawback node's key is the category's id plus a negativ
 
 **Rule 1: reading the settings.** Each entry of `meta.lumpSums` has `id`, optional `name`, `age`, `amount` (cents, today's money), `adjustsWithInflation`, `sourcePotId`, `taxRate` and `taxableFraction`. An entry without a finite `age` is dropped, not guessed. Missing fields take Actual's defaults: `amount` 1000000 (10,000.00), `adjustsWithInflation` true, `sourcePotId` none, `taxRate` 0, `taxableFraction` 0 (`createMonteCarloLumpSum`, `:547`). `meta` keys Veritas does not use are kept byte for byte on rewrite (`widget_meta.rs`).
 
-**Rule 2: which year it lands in.** The age is rounded with JavaScript's `Math.round` (a tie goes up: 62.5 is 63, 61.5 is 62). The year is `age - currentAge + 1`. An age outside years 1 to the horizon never lands and has no effect. `amount` is clamped to 0 through `MAX_AMOUNT` (100,000,000,000,000). An amount of 0 or less is skipped. The year's requested net is `flat + adjusted * cumulativeInflation`, where `adjusted` applies when `adjustsWithInflation` is true and `cumulativeInflation` is the price level at that year in the run.
+**Rule 2: which year it lands in.** The age is rounded with JavaScript's `Math.round` (a tie goes up: 62.5 is 63, 61.5 is 62). The year is `age - currentAge + 1` when `currentAge` is a whole number. `currentAge` is not rounded, and Actual's `scheduleByYear` (`:1848-1880`) tests each year's age `currentAge + year - 1` against the rounded age with a one-year window, `fromAge = toAge = Math.round(age)`. So with a fractional `currentAge` the lump sum lands only in a year whose age equals the rounded age exactly, which a fractional `currentAge` never does: with `currentAge` 60.4 the year ages are 60.4, 61.4, 62.4 and so on, and an entry at age 62 or 63 lands in no year and has no effect. This is Actual's result and stays (compatibility is the spec). An age outside years 1 to the horizon never lands and has no effect. `amount` is clamped to 0 through `MAX_AMOUNT` (100,000,000,000,000). An amount of 0 or less is skipped. The year's requested net is `flat + adjusted * cumulativeInflation`, where `adjusted` applies when `adjustsWithInflation` is true and `cumulativeInflation` is the price level at that year in the run.
 
 **Rule 3: order inside a year.** After income and contributions settle, and before the regular withdrawal, lump sums are taken in the order they appear in the settings. For each one:
 
@@ -165,8 +174,9 @@ Node identity: an income clawback node's key is the category's id plus a negativ
 | P4-1 The balance chain | One lump sum: age 62, amount 10000000, no inflation adjustment, no tax, no source pot | Age 62 is year 3. Year 1 ends at 38000000, year 2 at 36000000. Year 3: lump sum gross 10000000 first (26000000), then spending 2000000: ends at **24000000**. Chain: 36000000 - 2000000 - 10000000 + 0 - 0 = 24000000 |
 | P4-2 Success moves | The same plan, target age 78 (horizon 18) | Without the lump sum the pot funds 20 years (40000000 / 2000000) and the plan succeeds. With it, 24000000 funds 12 more years: year 15 empties the pot to the unit and funds it, and year 16 (age 75) has nothing, so the run fails in year 16. Success rate **0%**, against 100% without the lump sum. 26.11 logic shows 100% |
 | P4-3 Flat tax gross-up | The lump sum asks net 7500000 with `taxRate` 0.25, pots untaxed | gross = 7500000 / 0.75 = **10000000**, `lumpSumTax` **2500000** |
-| P4-4 Shortfall | A pot of 12000000, spending 2000000, the lump sum of P4-1 | Year 1 ends at 10000000, year 2 at 8000000. Year 3: gross 10000000 is more than 8000000, so gross is 8000000, the pot is emptied and the run fails in year 3. Without the lump sum the plan lasts 6 years |
+| P4-4 Shortfall | A pot of 12000000, spending 2000000, the lump sum of P4-1 | Year 1 ends at 10000000, year 2 at 8000000. Year 3: gross 10000000 is more than 8000000, so gross is 8000000, the pot is emptied and the run fails in year 3. Without the lump sum the pot funds years 1 to 6 and the first empty year is year 7 |
 | P4-5 Age rounding | Age 62.5 | Year `63 - 60 + 1` = 4 |
+| P4-5b Fractional current age | `currentAge` 60.4, a lump sum at age 63 | Year ages are 60.4, 61.4, 62.4, 63.4, so no year has age 63 exactly. Never lands. No effect |
 | P4-6 No age | An entry with no `age` | Dropped. No effect, no error |
 | P4-7 Out of range | Age 99 with a horizon of 18 | Never lands. No effect |
 | P4-8 Source pot | Two pots, the lump sum names the second | The second pot is drained first (if accessible and not the surplus pot), then the withdrawal order for the rest. `potLumpSums` shows both |
@@ -202,7 +212,8 @@ The floor still applies only when a withdrawal rule other than "none" is active,
 - `meta.series` is a list of lines `{ id, name, accounts?, conditions, conditionsOp }`. The editor adds at most 4 (`MAX_FORECAST_SERIES`). A file that holds more draws them all, as Actual does. A blank name reads "Line {n}" (n from 1).
 - Each line is its own forecast request: its own `accounts` (absent means no account restriction, resolved as `forecast/generate` resolves a request with no account list, with accountless schedules included: `includeAccountlessSchedules = accounts === undefined`), its own conditions and operator. The card's range, granularity and source are shared.
 - Lines are aligned by date. A line with no points stays absent for those dates, never zero. The first line's key is `balance`, the others `series1`, `series2`, and so on.
-- The card's headline figures (Ending balance, Lowest balance, the scheduled count and its footer) come from the first line. Each line has its own ending and lowest point.
+- The card's headline figures (Ending balance, Lowest balance) and the scheduled-count footer appear only when there are no lines (`BalanceForecastCard.tsx:205`, `:405`: `!series`). With lines, the card shows a per-line summary instead (`ForecastSeriesSummary`, `:247-255`): each line's own ending and lowest point, with no figure taken from the first line alone. The lines are not added together. The contributors panel is hidden too (Rule 4).
+- Lines are drawn with Actual's four dash patterns, in the colours Actual lists in `getForecastSeriesStyle` (`ForecastSeriesKey.tsx:33-42`) except line 3, which Veritas draws in a category colour, not Actual's red (PAR-0, ST-10.4).
 - On save, the first line is mirrored to the top-level `accounts`, `conditions` and `conditionsOp` so older readers still draw something sensible. Veritas keeps both when it rewrites `meta`.
 - Series are ignored for the tracking-budget source, which Veritas draws read-only (D6).
 
@@ -218,22 +229,22 @@ The floor still applies only when a withdrawal rule other than "none" is active,
 
 The editor's "months" read-back (`getForecastRangeMonths`, `balanceForecastRange.ts:25-32`) is `max(1, n)`, where `n = differenceInMonths(end + 1 day, start)` when both bounds are days, and `n = differenceInCalendarMonths(end, start) + 1` when either bound is a `YYYY-MM`. Actual's own rows: `2026-10` to `2027-03` is 6 and `2026-12` to `2027-02` is 3. Both branches are tested against `balanceForecastRange.test.ts`. A day-shaped start means the forecast begins with that day: the opening balance is the balance before it, today's entered rows are in range, and scheduled occurrences run from today on, as ST-10.10 already describes.
 
-**Rule 3: the scheduled count.** The footer counts distinct `(occurrenceDate, scheduleId)` pairs among the points inside the shown range, where `occurrenceDate` is the schedule's original date before any rule moved a leg (falling back to the point's date when absent). A transfer's two legs count once, even when a rule moved one of them to another day. 26.11 keyed by the point's own date and counted the moved leg again.
+**Rule 3: the scheduled count.** The footer, shown only without lines, counts distinct `(occurrenceDate, scheduleId)` pairs among the points inside the shown range, where `occurrenceDate` is the schedule's original date before any rule moved a leg (falling back to the point's date when absent). A transfer's two legs count once, even when a rule moved one of them to another day. 26.11 keyed by the point's own date and counted the moved leg again.
 
-**Rule 4: what drives the forecast (the contributors panel).** Computed from the same daily points as the chart, inside the range `getForecastRange` gives: whole months for Monthly granularity, exact days for Daily with a day-shaped bound. If any point lacks `recordedAmount` (tracking-budget forecasts, older results) or there are no points, there is no panel.
+**Rule 4: what drives the forecast (the contributors panel).** Computed from the same daily points as the chart, inside the range `getForecastRange` gives: whole months for Monthly granularity, exact days for Daily with a day-shaped bound. If any point lacks `recordedAmount` (tracking-budget forecasts, older results) or there are no points, there is no panel. The panel is also hidden whenever the card has lines (`BalanceForecast.tsx:846-849`: `!isTrackingBudgetForecast && !activeSeries`), because lines are not added together and the panel explains one forecast. So the panel and the headline figures never appear together with lines.
 
 1. `recordedNet` = sum of `recordedAmount` over the points. That is entered activity, already net of the filters.
 2. Each scheduled transaction on a point is keyed `(scheduleId, occurrenceDate or the point's date)`. Legs with the same key are added together, so a transfer between two included accounts nets to 0 and a transfer with one leg included keeps that leg.
 3. An occurrence that nets to 0 is not a contributor. If it was a transfer it adds 1 to `internalTransferCount`.
 4. The rest are grouped by `(scheduleId, amount > 0)`, so a schedule whose direction a rule changed shows on both sides. A group's amount is the sum and its count is the number of occurrences.
-5. Contributors sort by absolute amount, largest first, then by name (locale compare), then by schedule id. Inflows are the groups above 0 and outflows those below 0. The panel shows the five largest of each and "Other {n} schedules" with their occurrence count, and "Show all" (Actual's own strings: "What drives this forecast?", "Opening balance", "Recorded transactions (net)", "Scheduled changes (net)", "Ending balance", "Show top five", "Unnamed schedule" for a blank name, "No account assigned", and "{n} internal transfer occurrences have no net effect."). None of them uses Income, Expenses, Spending or Net Profit (ST-10.10).
+5. Contributors sort by absolute amount, largest first, then by name (locale compare), then by schedule id. Inflows are the groups above 0 and outflows those below 0. The panel shows the five largest of each and "Other {n} schedules" with their occurrence count, and "Show all" (Actual's own strings: "What drives this forecast?", "Opening balance", "Recorded transactions (net)", "Scheduled changes (net)", "Ending balance", "Show top five", "Unnamed schedule" for a blank name, "No account assigned", and "{n} internal transfer occurrences have no net effect."). Veritas uses the singular for a count of one: "Other 1 schedule" and "1 internal transfer occurrence has no net effect" (a label only, PAR-0). None of the strings uses Income, Expenses, Spending or Net Profit (ST-10.10).
 6. `openingBalance` = for each account, the balance of its earliest in-range point minus that point's `recordedAmount` minus its scheduled amounts, added across accounts. `endingBalance` = the last in-range point's balance per account, added. `scheduledNet` = the sum of the contributors' amounts.
 
 **The identity, which a test must assert:** `openingBalance + recordedNet + scheduledNet = endingBalance`, to the cent. If it does not close, a leg was netted wrongly. Never plug it.
 
 **Rule 5: a blank schedule name.** The fallback is `''`, not `'Unknown'` (`forecast-schedules.ts:224`). The panel then shows "Unnamed schedule".
 
-**Difference.** None. The tracking-budget source stays out of series and contributors, as in Actual.
+**Difference.** The plurals and line 3's colour, both labels (PAR-0). The tracking-budget source stays out of series and contributors, as in Actual.
 
 **Examples, in cents.** Today is 2027-01-10. Range January 2027, Monthly granularity, so 2027-01-01 to 2027-01-31. CHK held 100000 and SAV 50000 before January 1. Entered: groceries -5000 on Jan 5 in CHK. Scheduled and not yet posted: Paycheck +300000 in CHK on Jan 15, Rent -150000 in CHK on Jan 12, "Move to savings" -20000 in CHK and +20000 in SAV on Jan 20, Gym -3000 in CHK on Jan 25.
 
@@ -242,7 +253,7 @@ The editor's "months" read-back (`getForecastRangeMonths`, `balanceForecastRange
 | P6-1 Both accounts | Accounts CHK and SAV | Inflows: Paycheck 300000 (1). Outflows: Rent -150000 (1), Gym -3000 (1). The transfer nets to 0: `internalTransferCount` 1. `openingBalance` 150000, `recordedNet` -5000, `scheduledNet` 147000, `endingBalance` 292000. Check 150000 - 5000 + 147000 = 292000 |
 | P6-2 CHK only | Accounts CHK | Inflows: Paycheck 300000. Outflows: Rent -150000, Move to savings -20000 (a transfer), Gym -3000. `internalTransferCount` 0. `openingBalance` 100000, `scheduledNet` 127000, `endingBalance` 222000. Check 100000 - 5000 + 127000 = 222000 |
 | P6-3 A leg moved by a rule | A rule moves SAV's leg to Jan 21 (occurrence date still Jan 20) | Both legs share the key `(Move to savings, 2027-01-20)` and still net to 0. The scheduled count counts it once |
-| P6-4 Two lines | Line 1 "All accounts" (CHK and SAV), line 2 "Checking" (CHK) | Line 1 ends at 150000 - 5000 + 147000 = 292000. Line 2 ends at 222000. The headline Ending balance is line 1's 292000 and the chart draws both |
+| P6-4 Two lines | Line 1 "All accounts" (CHK and SAV), line 2 "Checking" (CHK) | Line 1 ends at 150000 - 5000 + 147000 = 292000. Line 2 ends at 222000. There is no headline Ending balance and no contributors panel. The per-line summary shows 292000 and 222000 and the chart draws both |
 | P6-5 A direction change | A schedule has one occurrence at +4000 and one at -1000 after rules | Two rows: inflow 4000 (1) and outflow -1000 (1) |
 | P6-6 Tracking source | Source is tracking-budget | No series, no panel, `monthsFromToday` ignored |
 
@@ -274,24 +285,30 @@ The editor's "months" read-back (`getForecastRangeMonths`, `balanceForecastRange
 
 **Rule 2: what the callers do with the default.**
 
-- The register's amount fields keep the old amount when the text evaluates to the default (D37). `1/0` in a debit field leaves the row unchanged.
+- Actual's register amount fields (`deserializeTransaction`) keep the old amount when the text evaluates to the default. `1/0` in a debit field leaves the row unchanged. They call `evalArithmetic` on the raw text and nothing else: no letter stripping and no digit fallback.
 - Actual's `fromEdit` (budget cells, goal fields and the other `useFormat` fields) falls back to `currencyToAmount` on the default, which strips the text to its digits. So in Actual 26.12 `1/0` in a budget cell reads the digits `10` and stores 1000 (10.00), `5/0` reads `50` and stores 5000 (50.00), and `0/0` reads `00` and stores 0. That is the quirk NaN already had, and it now covers infinity, which used to be a hard error.
 
-**Ruling (FIN-7, Ryan, 2026-12-01): a deliberate difference from Actual.** Veritas rejects all unreadable input: anything that is not a clean number or a formula that evaluates. That covers a result that is not finite (`1/0`, `-1/0`, `0/0`, `10^400`, `10^400/10^400`) and a syntax error (`(5`, `5+`). The old value is kept and the D37 hint is shown. The text never falls back to its digits. The stored data stays Actual-compatible, because a rejected input writes nothing. Veritas already rejects infinity today. The rule applies to every Veritas field that Actual reads through `useFormat.fromEdit` (`useFormat.ts:234-265`): the budget cell, a hold, a goal target and contribution, the reconcile balance (`Reconcile.tsx:170`), the filter amount (`FiltersMenu.tsx:486`), and the amount fields of the rule and schedule editors (`AmountInput.tsx`, `FinancialInput.tsx`). The register's debit and credit fields already keep the old amount (Rule 2) and are unchanged. A clean number that Actual's own plain-amount reader accepts, such as `1,500.50` or `¥ 3000`, is still read as before. Empty text keeps the old value as before. The public `eval_arithmetic` still returns `None` for every failure, exactly as Actual's does, and the entry points no longer call `currency_to_amount` as a fallback after `None`. No internal parse-versus-non-finite distinction is needed any more.
+**Ruling (FIN-7, Ryan, 2026-12-01): a deliberate difference from Actual.** Veritas rejects all unreadable input: anything that is not a clean number or a formula that evaluates. That covers a result that is not finite (`1/0`, `-1/0`, `0/0`, `10^400`, `10^400/10^400`) and a syntax error (`(5`, `5+`). The old value is kept and the D37 hint is shown. The text never falls back to its digits. The stored data stays Actual-compatible, because a rejected input writes nothing. Veritas already rejects infinity today. The rule applies to every Veritas field that Actual reads through `useFormat.fromEdit` (`useFormat.ts:234-265`): the budget cell, a hold, a goal target and contribution, the reconcile balance (`Reconcile.tsx:170`), the filter amount (`FiltersMenu.tsx:486`), and the amount fields of the rule and schedule editors (`AmountInput.tsx`, `FinancialInput.tsx`). The register's debit and credit fields now read through the same one parser as every other field (contracts/ffi.md `evaluate_amount`). They keep the old amount and show the D37 hint when the text is rejected, as they always kept the old amount for the default, so the register is no longer a separate case: a register field and a budget cell give the same answer for the same text. A clean number that Actual's own plain-amount reader accepts, such as `1,500.50` or `¥ 3000`, is still read as before. Empty text keeps the old value as before. The public `eval_arithmetic` still returns `None` for every failure, exactly as Actual's does, and the entry points no longer call `currency_to_amount` as a fallback after `None`. No internal parse-versus-non-finite distinction is needed any more.
 
 **Examples.**
 
-| Text | `eval_arithmetic` | Register field | Budget cell and the other `fromEdit` fields (ruled) | What Actual 26.12 stores |
+| Text | `eval_arithmetic` | Register field (ruled) | Budget cell and the other `fromEdit` fields (ruled) | What Actual 26.12 stores |
 |---|---|---|---|---|
-| `1/0` | `None` | keep old amount | reject, keep old value, hint | (Actual: stores 1000, 10.00) |
-| `-1/0` | `None` | keep old amount | reject | digits `-10`, stores -1000 |
-| `0/0` | `None` | keep old amount | reject | digits `00`, stores 0 |
-| `10^400` | `None` | keep old amount | reject | digits `10400`, stores 1040000 (10,400.00) |
-| `10^400/10^400` | `None` | keep old amount | reject | digits `1040010400`, stores 104001040000 (1,040,010,400.00) |
-| `(5` | `None` (syntax) | keep old amount | reject | digits `5`, stores 500 |
-| `5+` | `None` (syntax) | keep old amount | reject | digits `5`, stores 500 |
+| `1/0` | `None` | reject, keep old amount, hint | reject, keep old value, hint | budget cell: digits `10`, stores 1000 (10.00) |
+| `-1/0` | `None` | reject, keep old amount, hint | reject | digits `-10`, stores -1000 |
+| `0/0` | `None` | reject, keep old amount, hint | reject | digits `00`, stores 0 |
+| `10^400` | `None` | reject, keep old amount, hint | reject | digits `10400`, stores 1040000 (10,400.00) |
+| `10^400/10^400` | `None` | reject, keep old amount, hint | reject | digits `1040010400`, stores 104001040000 (1,040,010,400.00) |
+| `(5` | `None` (syntax) | reject, keep old amount, hint | reject | digits `5`, stores 500 |
+| `5+` | `None` (syntax) | reject, keep old amount, hint | reject | digits `5`, stores 500 |
+| `5000 JPY` | 5000.0 (the evaluator stops at `J` and ignores the rest) | reject, keep old amount, hint | reject | 500000 (register: leftover text ignored. `fromEdit`: letters stripped first, same result) |
+| `12abc` | 12.0 | reject, keep old amount, hint | reject | 1200 (same two routes) |
+| `1.5.5` | 15.5 (`currencyToAmount` takes the last `.` as the decimal point and strips the other) | reject, keep old amount, hint | reject | 1550 |
+| `5)` | 5.0 (the parser never checks that the whole text was used, so `)` is ignored) | reject, keep old amount, hint | reject | 500 |
 | `2*3` | 6.0 | 600 | 600 | 600 |
 | `10^300*10` | 1e301 (finite) | rejected later by Veritas's overflow check (`MAX_SAFE_MINOR`) | same overflow rejection | Actual's `safeNumber` rejects the huge integer downstream |
+
+The last column is what Actual's budget cell and the other `fromEdit` fields store. Actual's own register keeps the old amount for every row whose `evalArithmetic` result is the default (`1/0`, `-1/0`, `0/0`, `10^400`, `10^400/10^400`, `(5`, `5+`), because it has no digit fallback, and stores the same value as the last column for `5000 JPY`, `12abc`, `1.5.5` and `5)`, since `evalArithmetic` reads them. Veritas rejects all of them in every field. Tests of the four new rows assert that Actual's evaluator returns the value shown (`eval_arithmetic`) and that the entry point rejects the text.
 
 ## PAR-9 A goal stored when automations are saved (G15)
 
@@ -305,6 +322,56 @@ The editor's "months" read-back (`getForecastRangeMonths`, `balanceForecastRange
 
 Example, in cents: TB-8 example 10.
 
-## PAR-10 Open questions
+## PAR-11 Which category rows a report may list, and the spending card's budget line (G5, spending card)
+
+**Source.** `dc/components/reports/spreadsheets/budgetDataQuery.ts:47-190` (`isSupportedCategoryCondition`, `filterCategoriesByConditions`), `reportCategoryLists.ts` (whole file), `spending-spreadsheet.ts:35-79` (`getSpendingBudgetFilters`), `custom-spreadsheet.ts:100-107` and the `groupByList` totals loop. Compare `v26.11.0` for the old behavior. Veritas: `crates/veritas-reports/src/category_filter.rs` and `report_eval.rs` (`Eligibility`).
+
+**Rule 1: one in-memory category filter.** The filter reads only the plain (no `customName`) conditions on `category` and `category_group`. With none, every category passes. If any such condition is unreadable (an op other than `is`, `isNot`, `oneOf`, `notOneOf`, `contains`, `doesNotContain` or `matches`, or a value of the wrong type), every category passes. `is` and `isNot` compare ids, and a null id means "no category". `notOneOf []` fails every category. `contains` and `doesNotContain` compare the normalised name, and `doesNotContain` passes the "no category" row. `matches` is case-sensitive (26.12 dropped the `'i'` flag) and passes for a pattern over 256 UTF-16 units, for that one condition only. Conditions combine with AND, or with OR when `conditionsOp` is `or`.
+
+**Rule 2: report rows.** A row is listed only when it is eligible, whatever its activity, so "Show empty rows" never restores an excluded one. A category is eligible when it is shown (not hidden itself or through its group, unless "show hidden" is on) and passes Rule 1. Under OR with any non-category condition, no category condition can rule a row out, so Rule 1 sees no conditions. Uncategorized needs "show uncategorized" and the null candidate passing. Transfers need "show uncategorized" and the null candidate passing with `category is null` read as `oneOf []`. Off-budget needs "show off budget" and at least one eligible category or a passing null candidate. A group is listed while one of its rows is, and the "Uncategorized & Off budget" entry while any of its three rows is. With no rows the report is empty, with no intervals and totals of 0.
+
+**Rule 3: money in an ineligible row is not shown (Actual's behavior, kept).** A transaction in a category the in-memory filter excludes is left out of that row, the intervals and every total, even when the transaction query selected it. Totals sum only the listed rows, so the report still reconciles to its own rows to the cent. This happens only where the query and the in-memory filter disagree, such as a case-sensitive `matches` against a query that reads the pattern case-insensitively. `reportCategoryLists` decides eligibility with no look at activity (its own comment says so), and compatibility is the spec (D4, D73). A builder must not add the money back. A screen may say in words that some transactions match the filter but belong to a row it excludes only if Ryan decides so, and it may never change a figure.
+
+**Rule 4: the spending card's budget line.** It sums the budgets of the expense categories that pass Rule 1 (income excluded), through the card's category and group conditions only. Hidden categories are not removed. In 26.11, `category is null`, `oneOf [null]` and a case-insensitive `matches` were treated differently (unreadable, so every category was budgeted); 26.12 supports them.
+
+**Rule 5: a pattern JavaScript rejects.** Actual's `try/catch` returns `false` for that condition, so every category fails it and the report lists no rows. Veritas refuses the filter instead and reports it as unsupported (a silently empty report reads as no spending). Recorded in PAR-0. A pattern that is valid in JavaScript but that Veritas's regex port cannot compile (lookaround and similar) is refused the same way.
+
+**Worked examples, in cents.**
+
+| Case | Setup | Expected |
+|---|---|---|
+| E1 Budget line | Groceries 50000, Gym 3000 and Rent 120000 budgeted for the month. Spending card filter `category matches "^g"` | 0 (26.11: 53000, case-insensitive). With `"^G"`: 53000. With `category is null`: 0 (26.11: 173000) |
+| E2 Empty rows are not restored | Groceries (visible, no activity), Gym (hidden group, spent -1000), Rent. Condition `category oneOf [Groceries]`, "show empty rows" on, "show hidden" off | The only row is Groceries at 0. Rent and Gym are not restored |
+| E3 Optional rows | No conditions, "show uncategorized" off, "show off budget" off | The Uncategorized, Transfers and Off budget rows are absent even with "show empty rows" on |
+| E4 Excluded with money | `category matches "^g"` and Groceries purchases of -40000 in range | The query fetches the -40000, but "Groceries" fails `^g` in memory, so the row is not listed and `totalDebts` is 0, not -40000 |
+| E5 A bad pattern | `category matches "("` | Actual: every category fails, no rows. Veritas: refused as unsupported (PAR-0) |
+
+**Difference.** No result differs except Rule 5's refusal (PAR-0).
+
+## PAR-12 The report editor's date clamp (`boundedRange`)
+
+**Source.** `dc/components/reports/reportRanges.ts:5-118` (`validateStart`, `validateEnd`) and `:173-205` (`boundedRange`), called from `ReportSidebar.tsx:251,688,720` on every date pick in the custom report editor. Ported by #165.
+
+**Definitions.** `earliest` is the date of the earliest transaction and `latest` is the date of the latest one, as `ReportSidebar` receives them. A range is a start and an end, as days (or `YYYY-MM` and `YYYY` keys, which `validateStart` and `validateEnd` first widen to a first or last day).
+
+**Rule 1: the clamp.** After a pick, the range is bounded as follows. For the interval, `latest` is replaced: Daily, Weekly and Yearly use today, Monthly and Quarterly use the last day of today's month, and no interval keeps the latest transaction's date. Then `end` becomes `latest` if it is after it, and `start` becomes `earliest` if it is before it. Nothing else changes: `start` is not clamped to `latest`, and `end` is not clamped to `earliest`.
+
+**Rule 2: before the clamp.** `validateStart` and `validateEnd` first move the other end when the pick would cross it: if `end` is before the picked start, `end` becomes a fallback (Monthly start plus 180 days, Quarterly the chosen quarter and the three after it ending on a quarter boundary, Yearly 1095 days, Weekly the week end of start plus 180 days, Daily 6 days, otherwise 180 days), and an end pick that falls before `start` moves `start` back to a mirrored fallback (`validateEnd`, same lengths in the other direction). With no interval, `validateStart` hands the end on as a `YYYY-MM` key and `validateEnd` hands the start on that way. Weekly picks run through the week start and end of the firstDayOfWeek preference.
+
+**Why it is money-relevant.** A saved report's dates decide what it sums. An end date in the future is trimmed in Actual's editor and a report that includes future-dated rows would total differently if Veritas kept it.
+
+**Difference.** None.
+
+**Examples.** Today is 2027-03-10, the earliest transaction is 2026-09-04 and the latest is 2027-03-02.
+
+| Case | Pick | Result |
+|---|---|---|
+| P12-1 Weekly end in the future | Weekly, the end pick is the week of 2027-04-11 | `end` is 2027-03-10 (today), not the week's end |
+| P12-2 Monthly end | Monthly, end pick 2027-05 | `dateEnd` 2027-05-31, `latest` 2027-03-31, so `end` is 2027-03-31 |
+| P12-3 Start before the first row | Start pick 2026-01 | `start` becomes 2026-09-04 |
+| P12-4 No interval | An end pick of 2027-05-20 (after the latest transaction), no interval | `end` becomes 2027-03-02 |
+| P12-5 Crossing | Daily, start pick 2027-03-08 with the old end 2027-03-01 | The end falls back to 2027-03-14, then is clamped to today, 2027-03-10 |
+
+## PAR-13 Open questions
 
 None. FIN-6 (notice only, no fix-up) and FIN-7 (reject all unreadable input) were ruled by Ryan on 2026-12-01 and are recorded in `classification.md` CLS-11, D83 and D84.
