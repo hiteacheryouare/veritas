@@ -44,7 +44,7 @@ struct WrappedRedactionWorstCaseTests {
 					+ report.topCategories.map(\.total) + report.topGroups.map(\.total) + report.topPayees.map(\.total)
 					+ report.months.map(\.total) + report.monthEnds.map(\.netWorth)
 				let written = Set(amounts.filter { abs($0) >= 100_000 }.flatMap { amount in
-					[amount, -amount].flatMap { [format.amount($0, on: .register), format.currency($0, on: .register)] }
+					[amount, -amount].flatMap { [format.amount($0), format.currency($0)] }
 				})
 				#expect((model.issue(redacted: false)?.text ?? []).contains { line in written.contains { Self.stands($0, in: line) } },
 					"\(year): the shown pages do carry these amounts, so the check can see them")

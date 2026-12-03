@@ -316,7 +316,7 @@ struct RealCoreReportTests {
 
 	@Test func everyV14CardOnTheFixtureDrawsWithItsOwnWords() async throws {
 		// D73: every card draws natively. The new cards and the reworked ones
-		// arrive with the data ST-10.10 words, on the register's scale (D74).
+		// arrive with the data ST-10.10 words.
 		try await RealBudget.with { budget in
 			let model = DashboardModel(workspace: budget.workspace)
 			await model.load()

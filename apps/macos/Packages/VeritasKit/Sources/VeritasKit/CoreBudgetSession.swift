@@ -152,6 +152,11 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.run { try session.toBudgetActions(month: month, today: today) }
 	}
 
+	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
+		let session = session
+		return try await Core.run { try session.holdPreview(month: month, amount: amount, today: today) }
+	}
+
 	func goals(today: String) async throws -> GoalList {
 		let session = session
 		return try await Core.run { try session.goals(today: today) }
@@ -515,6 +520,11 @@ final class CoreBudgetSession: BudgetSession {
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws {
 		let session = session
 		_ = try await Core.run { try session.setMigrationDismissed(key: key, dismissed: dismissed) }
+	}
+
+	func dismissOldScaleNotice() async throws {
+		let session = session
+		_ = try await Core.run { try session.dismissOldScaleNotice() }
 	}
 
 	func setRetention(_ retention: Retention) async throws {

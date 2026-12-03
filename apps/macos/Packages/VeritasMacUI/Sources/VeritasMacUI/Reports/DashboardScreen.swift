@@ -504,25 +504,25 @@ struct WidgetHeader: View {
 		case .netWorth(_, _, _, let netWorth, let change, _, _, _, _, _):
 			VStack(alignment: .trailing, spacing: 2) {
 				ReportAmount(amount: netWorth, tone: netWorth < 0 ? .overspent : .neutral, format: format, weight: .semibold)
-					.accessibilityLabel("\(CardWords.netWorth(filtered: card.isFiltered)) \(format.amount(netWorth, on: .register))")
+					.accessibilityLabel("\(CardWords.netWorth(filtered: card.isFiltered)) \(format.amount(netWorth))")
 				Signed(amount: change, format: format)
 			}
 		case .cashFlow(_, _, _, let change):
 			Signed(amount: change, format: format, weight: .semibold)
-				.accessibilityLabel("Money in less money out \(format.amount(change, on: .register))")
+				.accessibilityLabel("Money in less money out \(format.amount(change))")
 		case .spending(_, _, _, _, _, _, _, let difference):
 			// Actual's tones: more than the comparison is the overspent tone.
-			Text((difference > 0 ? "+" : "") + format.amount(difference, on: .register))
+			Text((difference > 0 ? "+" : "") + format.amount(difference))
 				.font(.figures(.body, weight: .semibold))
 				.foregroundStyle(Self.spendingTone(difference))
 		case .balanceForecast(_, _, _, _, true, let points, let low, _, _, _):
 			if let ending = points.last {
 				VStack(alignment: .trailing, spacing: 2) {
-					Text("\(CardWords.endingBalance) \(format.amount(ending.balance, on: .register))")
+					Text("\(CardWords.endingBalance) \(format.amount(ending.balance))")
 						.font(.figures(.body, weight: .semibold))
 						.foregroundStyle(ending.balance < 0 ? Color.moneyOverspent : Color.textPrimary)
 					if let low {
-						Text("\(CardWords.lowestBalance) \(format.amount(low.balance, on: .register))")
+						Text("\(CardWords.lowestBalance) \(format.amount(low.balance))")
 							.font(.figures(.caption))
 							.foregroundStyle(.textSecondary)
 					}
@@ -531,12 +531,12 @@ struct WidgetHeader: View {
 		case .calendar(let months):
 			if let shown = months.last {
 				HStack(spacing: Spacing.s2) {
-					Label(format.amount(shown.totalIncome, on: .register), systemImage: "arrow.up")
+					Label(format.amount(shown.totalIncome), systemImage: "arrow.up")
 						.foregroundStyle(Color.moneyAvailable)
-						.accessibilityLabel("Money in \(format.amount(shown.totalIncome, on: .register))")
-					Label(format.amount(shown.totalExpense, on: .register), systemImage: "arrow.down")
+						.accessibilityLabel("Money in \(format.amount(shown.totalIncome))")
+					Label(format.amount(shown.totalExpense), systemImage: "arrow.down")
 						.foregroundStyle(Color.moneyNeutral)
-						.accessibilityLabel("Money out \(format.amount(shown.totalExpense, on: .register))")
+						.accessibilityLabel("Money out \(format.amount(shown.totalExpense))")
 				}
 				.font(.figures(.caption, weight: .semibold))
 				.labelStyle(.titleAndIcon)
@@ -581,7 +581,7 @@ private struct Signed: View {
 	var weight: Font.Weight = .medium
 
 	var body: some View {
-		Text((amount > 0 ? "+" : "") + format.amount(amount, on: .register))
+		Text((amount > 0 ? "+" : "") + format.amount(amount))
 			.font(.figures(.body, weight: weight))
 			.foregroundStyle(amount == 0 ? Color.moneyNeutral : (amount < 0 ? Color.moneyOverspent : Color.moneyAvailable))
 	}
@@ -689,7 +689,7 @@ private struct BigFigure: View {
 
 	private var text: String {
 		switch figure {
-		case .money(let amount): format.amount(amount, on: .register)
+		case .money(let amount): format.amount(amount)
 		case .percent(let value): (value / 100).formatted(.percent.precision(.fractionLength(0...1)))
 		case .undefined: ""
 		}
@@ -770,7 +770,7 @@ private struct PairBars: View {
 		VStack(spacing: 4) {
 			VStack(spacing: 0) {
 				Text(item.0).font(.text(.caption)).foregroundStyle(.textSecondary)
-				Text(format.amount(item.1, on: .register)).font(.figures(.caption, weight: .semibold))
+				Text(format.amount(item.1)).font(.figures(.caption, weight: .semibold))
 			}
 			RoundedRectangle(cornerRadius: 3).fill(Color(item.2))
 				.overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(Color.chartEdge(item.2), lineWidth: 1) }
@@ -826,7 +826,7 @@ private struct NetWorthChart: View {
 	var expanded = false
 	@State private var selected: Int?
 
-	private var values: [Double] { points.map { format.chartValue($0.netWorth, on: .register) } }
+	private var values: [Double] { points.map { format.chartValue($0.netWorth) } }
 
 	var body: some View {
 		let domain = ZeroSplit.domain(values, includesZero: false)
@@ -835,7 +835,7 @@ private struct NetWorthChart: View {
 			if stacked {
 				ForEach(series, id: \.accountId) { account in
 					ForEach(Array(account.points.enumerated()), id: \.offset) { index, balance in
-						AreaMark(x: .value("Period", index), y: .value("Balance", format.chartValue(balance, on: .register)), stacking: .standard)
+						AreaMark(x: .value("Period", index), y: .value("Balance", format.chartValue(balance)), stacking: .standard)
 							.interpolationMethod(.monotone)
 							.foregroundStyle(by: .value("Account", account.accountId))
 					}
@@ -884,7 +884,7 @@ private struct NetWorthChart: View {
 	private var stackedTotals: [Double] {
 		let count = series.map(\.points.count).max() ?? 0
 		return (0..<count).flatMap { index -> [Double] in
-			let balances = series.compactMap { $0.points.indices.contains(index) ? format.chartValue($0.points[index], on: .register) : nil }
+			let balances = series.compactMap { $0.points.indices.contains(index) ? format.chartValue($0.points[index]) : nil }
 			return [balances.filter { $0 > 0 }.reduce(0, +), balances.filter { $0 < 0 }.reduce(0, +)]
 		}
 	}
@@ -906,7 +906,7 @@ private struct NetWorthChart: View {
 		HStack {
 			Text(title).foregroundStyle(.textSecondary)
 			Spacer(minLength: Spacing.s3)
-			Text(format.amount(amount, on: .register))
+			Text(format.amount(amount))
 				.monospacedDigit()
 				.foregroundStyle(amount < 0 && title == CardWords.netWorth(filtered: filtered) ? Color.moneyOverspent : Color.textPrimary)
 		}
@@ -942,7 +942,7 @@ private struct SpendingChart: View {
 			if let today = days.first(where: { $0.day == headlineDay })?.compare {
 				HStack(spacing: Spacing.s1) {
 					Text(CardWords.spending(filtered: filtered)).foregroundStyle(.textSecondary)
-					Text(format.amount(today, on: .register)).font(.figures(.caption, weight: .semibold))
+					Text(format.amount(today)).font(.figures(.caption, weight: .semibold))
 				}
 				.font(.text(.caption))
 				.lineLimit(1)
@@ -951,18 +951,18 @@ private struct SpendingChart: View {
 			Chart {
 				ForEach(points, id: \.day) { point in
 					if let other = point.comparison {
-						AreaMark(x: .value("Day", point.day), y: .value("Amount", format.chartValue(other, on: .register)), series: .value("Line", comparison))
+						AreaMark(x: .value("Day", point.day), y: .value("Amount", format.chartValue(other)), series: .value("Line", comparison))
 							.foregroundStyle(Color.chartExpenseSoft.opacity(0.5))
-						LineMark(x: .value("Day", point.day), y: .value("Amount", format.chartValue(other, on: .register)), series: .value("Line", comparison))
+						LineMark(x: .value("Day", point.day), y: .value("Amount", format.chartValue(other)), series: .value("Line", comparison))
 							.lineStyle(StrokeStyle(lineWidth: 2, dash: [6, 6]))
 							.foregroundStyle(Color.chartExpense.opacity(0.6))
 					}
 				}
 				ForEach(points, id: \.day) { point in
 					if let value = point.compare {
-						AreaMark(x: .value("Day", point.day), y: .value("Amount", format.chartValue(value, on: .register)), series: .value("Line", ReportPeriod.monthName(compare)))
+						AreaMark(x: .value("Day", point.day), y: .value("Amount", format.chartValue(value)), series: .value("Line", ReportPeriod.monthName(compare)))
 							.foregroundStyle(Color.moneyIncomeFill.opacity(0.2))
-						LineMark(x: .value("Day", point.day), y: .value("Amount", format.chartValue(value, on: .register)), series: .value("Line", ReportPeriod.monthName(compare)))
+						LineMark(x: .value("Day", point.day), y: .value("Amount", format.chartValue(value)), series: .value("Line", ReportPeriod.monthName(compare)))
 							.lineStyle(StrokeStyle(lineWidth: 2.5))
 							.foregroundStyle(Color.chartMark(.moneyIncomeFill))
 					}
@@ -1023,7 +1023,7 @@ private struct ForecastChart: View {
 	var expanded = false
 
 	var body: some View {
-		let values = points.map { format.chartValue($0.balance, on: .register) }
+		let values = points.map { format.chartValue($0.balance) }
 		Chart {
 			ForEach(Array(values.enumerated()), id: \.offset) { index, value in
 				LineMark(x: .value("Day", index), y: .value("Balance", value))
@@ -1036,7 +1036,7 @@ private struct ForecastChart: View {
 					.foregroundStyle(Color.textTertiary)
 			}
 			if let low, let index = points.firstIndex(of: low) {
-				PointMark(x: .value("Day", index), y: .value(CardWords.lowestBalance, format.chartValue(low.balance, on: .register)))
+				PointMark(x: .value("Day", index), y: .value(CardWords.lowestBalance, format.chartValue(low.balance)))
 					.foregroundStyle(low.balance < 0 ? Color.moneyOverspent : Color.textSecondary)
 			}
 			if let today {
@@ -1068,16 +1068,16 @@ private struct CrossoverChart: View {
 		let expenseLine = CardWords.crossoverCategories(filtered: filtered)
 		Chart {
 			ForEach(Array(points.enumerated()), id: \.offset) { index, point in
-				LineMark(x: .value("Month", index), y: .value("Amount", format.chartValue(point.expenses, on: .register)), series: .value("Line", expenseLine))
+				LineMark(x: .value("Month", index), y: .value("Amount", format.chartValue(point.expenses)), series: .value("Line", expenseLine))
 					.interpolationMethod(.monotone)
 					.foregroundStyle(Color.chartExpense)
 				if let adjusted = point.adjustedExpenses {
-					LineMark(x: .value("Month", index), y: .value("Amount", format.chartValue(adjusted, on: .register)), series: .value("Line", CardWords.crossoverProjectedCategories(filtered: filtered)))
+					LineMark(x: .value("Month", index), y: .value("Amount", format.chartValue(adjusted)), series: .value("Line", CardWords.crossoverProjectedCategories(filtered: filtered)))
 						.interpolationMethod(.monotone)
 						.lineStyle(StrokeStyle(lineWidth: 2, dash: [5, 5]))
 						.foregroundStyle(Color.chartExpense)
 				}
-				LineMark(x: .value("Month", index), y: .value("Amount", format.chartValue(point.investmentIncome, on: .register)), series: .value("Line", CardWords.projectedReturn))
+				LineMark(x: .value("Month", index), y: .value("Amount", format.chartValue(point.investmentIncome)), series: .value("Line", CardWords.projectedReturn))
 					.interpolationMethod(.monotone)
 					.foregroundStyle(Color.chartMark(.chartSavings))
 			}
@@ -1110,17 +1110,17 @@ private struct BudgetAnalysisChart: View {
 		Chart {
 			ForEach(months, id: \.month) { point in
 				let month = ReportPeriod.shortMonth(point.month)
-				BarMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.budgeted, on: .register)))
+				BarMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.budgeted)))
 					.position(by: .value("Series", "Budgeted"))
 					.foregroundStyle(Color.chartMark(.moneyIncomeFill))
-				BarMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.spent, on: .register)))
+				BarMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.spent)))
 					.position(by: .value("Series", "Spent"))
 					.foregroundStyle(Color.chartExpense)
-				BarMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.overspendingAdjustment, on: .register)))
+				BarMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.overspendingAdjustment)))
 					.position(by: .value("Series", "Overspending"))
 					.foregroundStyle(Color.chartMark(.moneyOverspentFill))
 				if showsBalance {
-					LineMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.balance, on: .register)), series: .value("Line", "Balance"))
+					LineMark(x: .value("Month", month), y: .value("Amount", format.chartValue(point.balance)), series: .value("Line", "Balance"))
 						.interpolationMethod(.monotone)
 						.foregroundStyle(Color.textSecondary)
 				}
@@ -1183,7 +1183,7 @@ private struct MonteCarloChart: View {
 	}
 
 	private func value(_ minorUnits: Double) -> Double {
-		format.chartValue(minorUnits, on: .register)
+		format.chartValue(minorUnits)
 	}
 }
 
@@ -1269,7 +1269,7 @@ private struct SankeyCardCanvas: View {
 		case .flow(let index): links[index].folded
 		default: []
 		}
-		return held.map { "\($0.name) \(format.amount($0.value, on: .register))" }
+		return held.map { "\($0.name) \(format.amount($0.value))" }
 	}
 
 	private func readoutPosition(in size: CGSize) -> CGPoint {
@@ -1287,7 +1287,7 @@ struct SankeyReadoutView: View {
 		VStack(alignment: .leading, spacing: 2) {
 			Text(readout.title).font(.text(.caption, weight: .semibold))
 			if let amount = readout.amount {
-				Text(format.amount(amount, on: .register)).font(.figures(.caption))
+				Text(format.amount(amount)).font(.figures(.caption))
 			}
 			ForEach(detail.prefix(8), id: \.self) { line in
 				Text(line).font(.text(.caption)).foregroundStyle(.textSecondary)
@@ -1390,7 +1390,7 @@ private struct CalendarGrid: View {
 		}
 		.frame(height: 30)
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("\(number): money in \(format.amount(day.income, on: .register)), money out \(format.amount(day.expense, on: .register))")
+		.accessibilityLabel("\(number): money in \(format.amount(day.income)), money out \(format.amount(day.expense))")
 	}
 }
 

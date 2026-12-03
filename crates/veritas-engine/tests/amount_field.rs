@@ -8,7 +8,8 @@
 use serde_json::Value;
 use veritas_domain::Money;
 use veritas_engine::{
-	AmountEdit, NumberFormat, Rejection, commit_amount, edit_text, js_round, single_operator_rule,
+	AmountEdit, NumberFormat, Rejection, amount_text, budget_edit_text, commit_amount, edit_text,
+	js_round, single_operator_rule,
 };
 
 use NumberFormat::{ApostropheDot, CommaDot, CommaDotIn, DotComma, SpaceComma};
@@ -124,7 +125,11 @@ fn edge_case_12_pasted_currency_symbols() {
 	assert_eq!(paste_into(0, "\u{20AC}12,50"), accepted(1_250));
 	assert_eq!(paste_into(0, "\u{A3}5 + \u{A5}100"), accepted(10_500));
 	assert_eq!(paste_into(700, "-$5"), accepted(-500));
-	assert_eq!(paste_into(0, "12.34 USD"), accepted(1_234));
+	assert_eq!(
+		paste_into(0, "12.34 USD"),
+		kept(0, Rejection::NotAnAmount),
+		"FIN-7: letters are unreadable"
+	);
 	assert_eq!(
 		commit_amount(cents(0), "\u{20AC}1.234,56", DotComma),
 		accepted(123_456)
@@ -172,12 +177,23 @@ fn d37_invalid_input_keeps_the_old_value() {
 	assert_eq!(type_into(4_200, "  "), kept(4_200, Rejection::Empty));
 }
 
+/// FIN-7 (Ryan, 2026-12-01): where Actual's parser stops early and keeps
+/// what it read, or falls back to the digits, an amount field keeps the old
+/// value instead.
 #[test]
-fn trailing_junk_is_ignored_like_actual() {
-	assert_eq!(type_into(0, "12.34abc"), accepted(1_234));
-	assert_eq!(type_into(0, "5%"), accepted(500));
-	assert_eq!(type_into(0, "1e5"), accepted(100));
-	assert_eq!(type_into(0, "1+2)"), accepted(300));
+fn fin_7_trailing_junk_and_unclean_numbers_keep_the_old_value() {
+	for text in [
+		"12.34abc", "5%", "1e5", "1+2)", "1.5.5", "12abc", "5+", "(5",
+	] {
+		assert_eq!(
+			type_into(4_200, text),
+			kept(4_200, Rejection::NotAnAmount),
+			"{text:?}"
+		);
+	}
+	assert_eq!(type_into(4_200, "1/0"), kept(4_200, Rejection::NotFinite));
+	assert_eq!(type_into(0, "1,500.50"), accepted(150_050));
+	assert_eq!(type_into(0, "\u{A5} 3000"), accepted(300_000));
 }
 
 #[test]
@@ -292,5 +308,57 @@ mod vectors_from_actuals_code {
 				"amountToInteger({input})"
 			);
 		}
+	}
+
+	/// CLS-12.22: what a stored integer shows, what a budget field opens
+	/// on, what a movement note prints and what typed text stores, in every
+	/// currency, from Actual 26.12's own util.ts and currencies.ts.
+	#[test]
+	fn the_one_scale_matches_actuals_text_in_every_currency() {
+		let vectors = vectors();
+		let places = |case: &Value| {
+			veritas_domain::currency(case["code"].as_str().expect("code"))
+				.map_or(2, |currency| currency.decimal_places)
+		};
+		let mut failures = Vec::new();
+		let mut check = |what: &str, case: &Value, got: String| {
+			let want = case["text"].as_str().expect("text");
+			if got != want {
+				failures.push(format!("{what} {case}: got {got:?}"));
+			}
+		};
+		for case in vectors["currencyDisplay"].as_array().expect("cases") {
+			let hide = case["hideFraction"].as_bool().expect("hideFraction");
+			let stored = cents(case["stored"].as_i64().expect("stored"));
+			check(
+				"display",
+				case,
+				amount_text(stored, CommaDot, if hide { 0 } else { places(case) }),
+			);
+		}
+		for case in vectors["budgetForEdit"].as_array().expect("cases") {
+			let hide = case["hideFraction"].as_bool().expect("hideFraction");
+			let stored = cents(case["stored"].as_i64().expect("stored"));
+			check(
+				"forEdit",
+				case,
+				budget_edit_text(stored, CommaDot, hide, places(case)),
+			);
+		}
+		for case in vectors["movementNote"].as_array().expect("cases") {
+			let stored = cents(case["stored"].as_i64().expect("stored"));
+			check("note", case, amount_text(stored, CommaDot, places(case)));
+		}
+		for case in vectors["fromEdit"].as_array().expect("cases") {
+			let text = case["text"].as_str().expect("text");
+			let want = case["stored"].as_i64().expect("a clean input reads");
+			let got = commit_amount(cents(-1), text, CommaDot);
+			if got != accepted(want) {
+				failures.push(format!(
+					"fromEdit {text:?}: got {got:?}, Actual stores {want}"
+				));
+			}
+		}
+		assert!(failures.is_empty(), "{}", failures.join("\n"));
 	}
 }

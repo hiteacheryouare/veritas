@@ -442,32 +442,6 @@ fn widgets(
 				.collect()
 		})
 		.unwrap_or_default();
-	// D74: a budget whose currency has no decimal places keeps its cells on the
-	// budget scale, so Actual's card code reads it after the register-scale ops.
-	let currency = session
-		.overview()
-		.map(|overview| overview.number_format.and_then(|format| format.currency));
-	let zero_places = zero_place_budget(currency, veritas_ffi::currencies)?;
-	let actuals_zip = if zero_places {
-		let ops = scratch.join("register-scale.ops.json");
-		let scaled = scratch.join("register-scale.zip");
-		std::fs::write(
-			&ops,
-			json!({"version": 1, "ops": cards::register_scale_ops(dump)}).to_string(),
-		)
-		.map_err(|_| Stopped(CHECK))?;
-		oracle.run(&[
-			"apply",
-			&text(exported),
-			&text(&ops),
-			"--out",
-			&text(&scaled),
-		])?;
-		scaled
-	} else {
-		exported.to_path_buf()
-	};
-
 	let mut requests = Vec::new();
 	let mut expected = Vec::new();
 	let mut undrawn = Vec::new();
@@ -482,10 +456,7 @@ fn widgets(
 			}
 			continue;
 		};
-		let mut meta = metas.get(&widget.id).cloned().unwrap_or(Value::Null);
-		if zero_places && widget.kind == "monte-carlo-card" {
-			cards::register_scale_monte_carlo(&mut meta, false);
-		}
+		let meta = metas.get(&widget.id).cloned().unwrap_or(Value::Null);
 		let card = if widget.kind == "balance-forecast-card" {
 			"forecast-card"
 		} else {
@@ -498,7 +469,7 @@ fn widgets(
 	}
 	let file = scratch.join("widgets.json");
 	std::fs::write(&file, Value::Array(requests).to_string()).map_err(|_| Stopped(CHECK))?;
-	let theirs = oracle.json(&["widgets", &text(&actuals_zip), &text(&file)])?;
+	let theirs = oracle.json(&["widgets", &text(exported), &text(&file)])?;
 	let mismatched: Vec<String> = expected
 		.iter()
 		.filter(|(position, kind, shown)| {
@@ -631,103 +602,4 @@ fn sorted(rows: &[QueryRow]) -> Vec<String> {
 		.collect();
 	keys.sort();
 	keys
-}
-
-/// Whether the budget's currency has no decimal places. It fails closed:
-/// an overview that can't be read, a currency list that can't be read, or a
-/// currency the list doesn't name stops the run rather than guess a scale.
-/// A budget with no currency is on the 2-place path, as in Actual.
-fn zero_place_budget<E, F>(
-	currency: Result<Option<String>, E>,
-	currencies: impl FnOnce() -> Result<Vec<veritas_ffi::Currency>, F>,
-) -> Checked<bool> {
-	let Some(code) = currency.map_err(|_| Stopped("reading the budget's currency"))? else {
-		return Ok(false);
-	};
-	let known = currencies().map_err(|_| Stopped("reading the currency list"))?;
-	let listed = known
-		.iter()
-		.find(|known| known.code == code)
-		.ok_or(Stopped("a currency Actual doesn't list"))?;
-	Ok(listed.decimal_places == 0)
-}
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-
-	fn currency(code: &str, places: u8) -> veritas_ffi::Currency {
-		veritas_ffi::Currency {
-			code: code.to_owned(),
-			name: code.to_owned(),
-			symbol: String::new(),
-			decimal_places: places,
-			number_format: veritas_ffi::NumberStyle::CommaDot,
-			symbol_first: true,
-		}
-	}
-
-	fn listed() -> Result<Vec<veritas_ffi::Currency>, ()> {
-		Ok(vec![
-			currency("USD", 2),
-			currency("JPY", 0),
-			currency("", 2),
-		])
-	}
-
-	fn stopped(result: Checked<bool>) -> Option<&'static str> {
-		result.err().map(|Stopped(check)| check)
-	}
-
-	#[test]
-	fn a_budget_whose_overview_cant_be_read_stops_the_run() {
-		assert_eq!(
-			stopped(zero_place_budget(Err::<Option<String>, ()>(()), listed)),
-			Some("reading the budget's currency")
-		);
-	}
-
-	#[test]
-	fn a_currency_list_that_cant_be_read_stops_the_run() {
-		assert_eq!(
-			stopped(zero_place_budget(
-				Ok::<_, ()>(Some("USD".to_owned())),
-				|| Err::<Vec<_>, ()>(())
-			)),
-			Some("reading the currency list")
-		);
-	}
-
-	#[test]
-	fn a_currency_actual_doesnt_list_stops_the_run() {
-		assert_eq!(
-			stopped(zero_place_budget(
-				Ok::<_, ()>(Some("XQQ".to_owned())),
-				listed
-			)),
-			Some("a currency Actual doesn't list")
-		);
-	}
-
-	#[test]
-	fn listed_currencies_and_no_currency_give_their_scale() {
-		assert!(matches!(
-			zero_place_budget(Ok::<_, ()>(Some("JPY".to_owned())), listed),
-			Ok(true)
-		));
-		assert!(matches!(
-			zero_place_budget(Ok::<_, ()>(Some("USD".to_owned())), listed),
-			Ok(false)
-		));
-		assert!(matches!(
-			zero_place_budget(Ok::<_, ()>(Some(String::new())), listed),
-			Ok(false)
-		));
-		assert!(matches!(
-			zero_place_budget(Ok::<_, ()>(None), || -> Result<Vec<_>, ()> {
-				panic!("no currency needs no list")
-			}),
-			Ok(false)
-		));
-	}
 }

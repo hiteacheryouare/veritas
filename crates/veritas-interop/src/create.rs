@@ -108,6 +108,15 @@ fn build(
 			}
 			Ok(())
 		};
+	// CLS-12.20: everything this budget holds is written at 2 implied
+	// decimals, so it never shows the old-scale notice.
+	write(
+		&mut planned,
+		vec![Row::Setting(veritas_domain::Setting {
+			key: veritas_domain::SettingKey::AmountScale,
+			value: Some(veritas_domain::SettingKey::ONE_SCALE.to_owned()),
+		})],
+	)?;
 	let categories =
 		veritas_store::plan_starter_categories(&planned, &veritas_store::veritas_starter_set())?;
 	write(&mut planned, categories)?;

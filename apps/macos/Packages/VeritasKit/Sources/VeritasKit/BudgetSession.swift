@@ -133,6 +133,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// The To Budget card's popover for `month` (docs/finance/to-budget.md
 	/// TB-10.1): each quick action's plan or why it can't act. Writes nothing.
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions
+	/// What Hold would write for `amount`, from the core's TB-5.2 clamp; `nil` when it writes nothing (TB-2.7).
+	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview?
 	/// One user action: one transaction and one undo step.
 	func perform(_ command: Command) async throws
 	/// Every goal, closed ones included, in the core's order.
@@ -282,6 +284,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func markMigrationOffered() async throws
 	/// "Don't suggest again", or bringing one back. Not an undo step.
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws
+	/// Hides the one-time old-scale notice (CLS-12.20). Not an undo step.
+	func dismissOldScaleNotice() async throws
 	/// What every account shows beside its name (R-ACC, v27).
 	func accountIdentities() async throws -> [AccountIdentityView]
 	/// The emoji beside every category's name (R-ACC, v27).
@@ -305,6 +309,10 @@ public protocol BudgetLibrary: Sendable {
 public extension BudgetSession {
 	/// Test sessions that never show the To Budget popover needn't answer it.
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
+		throw FfiError.Invalid(message: "This session has no To Budget actions.")
+	}
+
+	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
 		throw FfiError.Invalid(message: "This session has no To Budget actions.")
 	}
 

@@ -185,12 +185,11 @@ pub struct LoanPaymentPreview {
 	pub rate_bps: Option<i64>,
 	pub problem: Option<LoanPaymentProblem>,
 	/// v12. What `fundPrincipal` would budget for this principal in the
-	/// payment's month, on the budget scale: whole units in a 0-place budget,
-	/// clamped to what To Budget holds, as Actual's `transferAvailable`
+	/// payment's month: the principal exactly (CLS-12.18 rule 5), clamped to
+	/// what To Budget holds, as Actual's `transferAvailable`
 	/// moves it. 0 means nothing would be budgeted.
 	pub principal_funding: i64,
-	/// v12. `principal_funding` before the clamp to To Budget, on the same
-	/// scale. When `principal_funding` is smaller, show "Funded {funded} of
+	/// v12. `principal_funding` before the clamp to To Budget. When `principal_funding` is smaller, show "Funded {funded} of
 	/// {asked}" (DEBT-6 A.6).
 	pub principal_funding_asked: i64,
 }

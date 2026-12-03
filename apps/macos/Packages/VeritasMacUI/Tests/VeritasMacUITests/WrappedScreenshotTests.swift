@@ -92,7 +92,7 @@ struct WrappedScreenshotTests {
 		#expect(!hidden.contains("$"), "no currency symbol")
 		#expect(hidden.firstMatch(of: /\d\.\d\d(?![\d%])/) == nil, "no two-place figure")
 		for amount: Int64 in [8_421_000, 6_140_000, 2_281_000, 1_980_000, 812_000, 3_983_000, 520_000, 960_000, 575_000, 11_183_000, 7_150_000] {
-			#expect(!hidden.contains(model.format.amount(amount, on: .register)), "\(amount)")
+			#expect(!hidden.contains(model.format.amount(amount)), "\(amount)")
 		}
 		let shown = try renderedText(shownIssue.spreads)
 		#expect(shown.contains("$19,800.00"))

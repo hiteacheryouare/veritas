@@ -46,13 +46,13 @@ struct ForecastWordsTests {
 			== "Salary: +$500.00 a month from June 2027, Checking")
 	}
 
-	@MainActor @Test func aGoalContributionReadsOnTheBudgetScale() {
+	@MainActor @Test func aGoalContributionInYenReadsAtItsTrueAmount() {
 		var goal = BudgetScreenTests.goal("laptop", state: .active, available: 0, target: 150_000)
 		goal.name = "New laptop"
 		let yen = MoneyFormat(currencySymbol: "¥", decimalPlaces: 0, hidesDecimals: true)
 		let words = ForecastWords(names: Self.names, goals: [goal], format: yen)
-		#expect(words.sentence(.goalContribution(goalId: "laptop", amount: 25_000, startMonth: june, endMonth: nil)) == "New laptop: +¥25,000 a month from June 2027")
-		#expect(words.sentence(.oneTime(date: "2027-03-10", accountId: "checking", categoryId: nil, amount: -50_000)) == "\u{2212}¥500 on March 10, 2027, Checking", "a transaction amount stays on the register scale")
+		#expect(words.sentence(.goalContribution(goalId: "laptop", amount: 2_500_000, startMonth: june, endMonth: nil)) == "New laptop: +¥25,000 a month from June 2027")
+		#expect(words.sentence(.oneTime(date: "2027-03-10", accountId: "checking", categoryId: nil, amount: -50_000)) == "\u{2212}¥500 on March 10, 2027, Checking")
 	}
 
 	@Test func somethingNoLongerInTheBudgetSaysSo() {
@@ -150,7 +150,7 @@ struct ScenarioDraftTests {
 		#expect(!draft.usesAmountField)
 		draft.kind = .goalContribution
 		draft.goalID = "laptop"
-		#expect(draft.kind.scale == .budget)
+		#expect(draft.kind.isBudgetMove)
 		#expect(try draft.change(magnitude: 2_500) == .goalContribution(goalId: "laptop", amount: 2_500, startMonth: Month(year: 2026, month: 11), endMonth: nil), "a contribution adds, whatever the direction left from another kind")
 	}
 }
