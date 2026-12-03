@@ -228,7 +228,7 @@ public final class RegisterModel {
 	public func describe(_ payment: RegisterRow) -> String {
 		let lines = payment.lines.map { line in
 			let name = line.transferAccountId == nil ? (line.categoryName ?? "Uncategorized") : "To \(line.payeeName ?? "")"
-			return "\(name) \(format.amount(abs(line.amount), on: .register))"
+			return "\(name) \(format.amount(abs(line.amount)))"
 		}
 		return "\(payment.accountName): \(lines.joined(separator: ", "))"
 	}

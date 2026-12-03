@@ -4,7 +4,7 @@ use veritas_domain::{
 	CategoryId, CategoryKind, CivilDate, CoreError, FormatPrefs, GoalStatus, Money,
 	TransactionKind, YearMonth,
 };
-use veritas_engine::{EnvelopeSheet, currency_text_at};
+use veritas_engine::{EnvelopeSheet, currency_text, currency_text_at};
 use veritas_reports::Period;
 
 use crate::baseline::Baseline;
@@ -62,23 +62,15 @@ pub enum Basis {
 	NoTargetDate,
 	/// GOAL-10: a reached goal gets no refill suggestion.
 	GoalReached,
-	/// CLS-12.14 (Ryan, 2026-11-18): outside a 2-place budget, an active
-	/// goal with recorded spending has a mixed-scale `available`, so it gets
-	/// no suggestion.
-	GoalSpendingRecorded,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Suggestion {
 	pub category: CategoryId,
-	/// What "Apply suggestions" writes, on the budget scale (CLS-12.9): a
-	/// baseline, bill or principal suggestion rounded to whole units on the
-	/// register scale, then converted (CLS-12.11); a goal's as DEBT-8.1 has
+	/// What "Apply suggestions" writes: a baseline, bill or principal
+	/// suggestion rounded to whole units (CLS-12.4); a goal's as DEBT-8.1 has
 	/// it. `None` keeps the current budgeted amount.
 	pub amount: Option<Money>,
-	/// `amount` on the register scale, which the notice compares with
-	/// expected income (Fred, v16). The same integer at 2 places.
-	pub register_amount: Option<Money>,
 	pub basis: Basis,
 	pub reason: String,
 }
@@ -90,8 +82,6 @@ pub struct Suggestions {
 	pub items: Vec<Suggestion>,
 	/// Known income flows plus income baselines for the month.
 	pub expected_income: Money,
-	/// On the register scale, like `expected_income`: each goal suggestion
-	/// is moved to it before the comparison (Fred, v16).
 	pub exceeds_income_by: Option<Money>,
 	/// "Suggestions exceed expected income by $X", in whole dollars and never
 	/// below $1 (FC-5).
@@ -102,52 +92,20 @@ fn round_dollars(amount: Money) -> Result<Money, CoreError> {
 	to_money(round_half_up(i128::from(amount.minor().max(0)), 100) * 100)
 }
 
-/// FC-5 copy in the budget's currency, symbol and number style (CLS-12.3,
-/// CLS-12.11).
+/// FC-5 copy in the budget's currency, symbol and number style (CLS-12.3).
 struct Copy<'a> {
 	prefs: &'a FormatPrefs,
-	places: u8,
 }
 
 impl Copy<'_> {
-	/// A register-scale amount already rounded to whole units.
+	/// An amount in whole units, rounded half away from zero (CLS-12.4).
 	fn whole(&self, amount: Money) -> String {
-		currency_text_at(amount, self.prefs, 2, true)
+		currency_text_at(amount, self.prefs, 0)
 	}
 
-	/// A budget-scale amount at the currency's places, as goals show it.
-	fn budget(&self, amount: Money) -> String {
-		currency_text_at(amount, self.prefs, self.places, false)
-	}
-
-	/// A budget cell in whole units: rounded half up at 2 places, its own
-	/// integer at 0 places.
-	fn kept(&self, amount: Money) -> String {
-		currency_text_at(amount, self.prefs, self.places, true)
-	}
-
-	fn to_budget(&self, amount: Money) -> Result<Money, CoreError> {
-		amount.register_to_budget_scale(self.places)
-	}
-
-	fn to_register(&self, amount: Money) -> Result<Money, CoreError> {
-		match self.places {
-			0 | 1 => 10_i64
-				.checked_pow(u32::from(2 - self.places))
-				.and_then(|scale| amount.minor().checked_mul(scale))
-				.map(Money::from_minor)
-				.ok_or(CoreError::Overflow),
-			2 => Ok(amount),
-			_ => {
-				let scale = 10_i64
-					.checked_pow(u32::from(self.places - 2))
-					.ok_or(CoreError::Overflow)?;
-				to_money(crate::math::round_half_away(
-					i128::from(amount.minor()),
-					i128::from(scale),
-				))
-			}
-		}
+	/// An amount at the currency's places, as goals show it.
+	fn shown(&self, amount: Money) -> String {
+		currency_text(amount, self.prefs)
 	}
 }
 
@@ -167,7 +125,6 @@ impl Forecaster<'_> {
 			.collect();
 		let copy = Copy {
 			prefs: &self.budget.format,
-			places: self.budget.format.decimal_places(),
 		};
 		let all_baselines = self.baselines(today, known)?;
 		let baselines: BTreeMap<&CategoryId, &Baseline> = all_baselines
@@ -208,11 +165,10 @@ impl Forecaster<'_> {
 				.budget_cells
 				.get(&(month, id.clone()))
 				.map_or(Money::ZERO, |cell| cell.budgeted);
-			let kept = copy.kept(current);
+			let kept = copy.whole(current);
 			let keeping = |basis: Basis, text: &str| Suggestion {
 				category: id.clone(),
 				amount: None,
-				register_amount: None,
 				basis,
 				reason: format!("{text}, keeping {kept}"),
 			};
@@ -228,26 +184,6 @@ impl Forecaster<'_> {
 			let item = match (self.budget.category_kind(id), goal) {
 				(CategoryKind::Expense, Some(goal)) if goal.status == GoalStatus::Reached => {
 					keeping(Basis::GoalReached, &format!("{name}: reached"))
-				}
-				// FC-5, CLS-12.14: outside a 2-place budget a goal's available mixes
-				// register spending with budget amounts, so a goal with any
-				// recorded spending would get a suggestion off by about 100x.
-				(CategoryKind::Expense, Some(goal))
-					if goal.status == GoalStatus::Active
-						&& crate::goal::spending_recorded(
-							self.budget,
-							&self.classification,
-							id,
-							month,
-						)? =>
-				{
-					Suggestion {
-						category: id.clone(),
-						amount: None,
-						register_amount: None,
-						basis: Basis::GoalSpendingRecorded,
-						reason: format!("{name}: spending recorded, keeping {kept}"),
-					}
 				}
 				(CategoryKind::Expense, Some(goal)) => match goal.target_date {
 					None => keeping(Basis::NoTargetDate, &format!("{name}: no target date")),
@@ -266,12 +202,11 @@ impl Forecaster<'_> {
 						Suggestion {
 							category: id.clone(),
 							amount: Some(monthly),
-							register_amount: Some(copy.to_register(monthly)?),
 							basis: Basis::Goal,
 							reason: format!(
 								"{name} {}: {} left over {months_left} months",
-								copy.budget(monthly),
-								copy.budget(remaining)
+								copy.shown(monthly),
+								copy.shown(remaining)
 							),
 						}
 					}
@@ -290,8 +225,7 @@ impl Forecaster<'_> {
 						let amount = round_dollars(principal)?;
 						Suggestion {
 							category: id.clone(),
-							amount: Some(copy.to_budget(amount)?),
-							register_amount: Some(amount),
+							amount: Some(amount),
 							basis: Basis::LoanPrincipal,
 							reason: format!(
 								"{name} {}, principal of the last loan payment",
@@ -318,7 +252,7 @@ impl Forecaster<'_> {
 					.ok_or(CoreError::Overflow)?;
 			}
 		}
-		let suggested = Money::checked_sum(items.iter().filter_map(|item| item.register_amount))?;
+		let suggested = Money::checked_sum(items.iter().filter_map(|item| item.amount))?;
 		let excess = suggested.checked_sub(Money::from_minor(expected_income))?;
 		let exceeds_income_by = (excess > Money::ZERO).then_some(excess);
 		let notice = match exceeds_income_by {
@@ -420,8 +354,7 @@ impl Forecaster<'_> {
 		};
 		Ok(Suggestion {
 			category: id.clone(),
-			amount: Some(copy.to_budget(amount)?),
-			register_amount: Some(amount),
+			amount: Some(amount),
 			basis,
 			reason,
 		})

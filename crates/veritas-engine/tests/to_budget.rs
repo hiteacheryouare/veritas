@@ -162,6 +162,49 @@ fn tb_8_example_2_the_cap_bites() {
 }
 
 #[test]
+fn tb_8_example_7_a_yen_budget_assigns_at_the_specs_numbers() {
+	// D83: ¥50,000 of income (5000000) and ¥49,500 budgeted (4950000) leave
+	// To Budget 50000, ¥500. Groceries is 1200000 over, Insurance has
+	// 500000 against a 2000000 monthly goal.
+	let mut budget = book(5_000_000);
+	budget.0.format.currency_code = Some("JPY".to_owned());
+	budget.0.format.hide_fraction = true;
+	budget.budget(M, "groceries", 4_450_000);
+	budget.budget(M, "insurance", 500_000);
+	budget.cell(M, "insurance").goal = Some(cents(2_000_000));
+	budget.txn(
+		"food",
+		"checking",
+		"2026-11-05",
+		-5_650_000,
+		Some("groceries"),
+	);
+	assert_eq!(to_budget(&budget), cents(50_000));
+	let plan = plan(&budget, |editor| {
+		editor.assign_to_underfunded(ym(M)).unwrap()
+	});
+	assert_eq!(
+		written(&plan),
+		[("groceries", 50_000)],
+		"min(1200000, 50000) into Groceries, nothing left for Insurance"
+	);
+	assert_eq!(plan.fills[0].need, cents(1_200_000), "1150000 still short");
+	assert_eq!(
+		(plan.total().unwrap(), plan.envelopes()),
+		(cents(50_000), 1)
+	);
+	assert!(
+		plan.writes
+			.notes
+			.single_note()
+			.starts_with("- Reassigned 500 from To Budget \u{2192} Groceries on November 22"),
+		"CLS-12.19 in a yen budget"
+	);
+	plan.writes.apply_to(&mut budget.0);
+	assert_eq!(to_budget(&budget), Money::ZERO);
+}
+
+#[test]
 fn tb_8_example_3_nothing_to_do() {
 	let zero = example_1(5_000);
 	assert_eq!(to_budget(&zero), Money::ZERO);

@@ -97,11 +97,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 				continue;
 			};
 			let targets = s1(data, id);
-			let accumulation = if data.format.decimal_places() == 2 {
-				s2(inputs, id, &window, &spent)
-			} else {
-				None
-			};
+			let accumulation = s2(inputs, id, &window, &spent);
 			if targets.is_empty() && accumulation.is_none() {
 				continue;
 			}
@@ -242,10 +238,7 @@ pub(super) fn preview(
 			veritas_engine::goals::first_reached_month(inputs.sheet, &goal, month).or(Some(month))
 		})
 		.flatten();
-	// D77, the same test the Goals screen uses, so the two never disagree.
-	let spending_recorded =
-		veritas_forecast::spending_recorded(inputs.data, inputs.classification, category, month)?;
-	let suggestion = if spending_recorded || reached_month.is_some() {
+	let suggestion = if reached_month.is_some() {
 		None
 	} else {
 		veritas_engine::goals::suggestion(inputs.sheet, &goal, month)?
@@ -254,7 +247,6 @@ pub(super) fn preview(
 		reached_month,
 		monthly: suggestion.map(|suggestion| suggestion.monthly),
 		months_left: suggestion.map(|suggestion| suggestion.months_left),
-		spending_recorded,
 	}))
 }
 
@@ -282,9 +274,8 @@ fn candidate(data: &BudgetData, id: &CategoryId) -> bool {
 /// MIG-4.2 S1, every source found, in order: Actual's goal settings, the
 /// note's `#goal` or `#template … by` line, then the latest long-term goal.
 pub(super) fn s1(data: &BudgetData, id: &CategoryId) -> Vec<Target> {
-	let places = data.format.decimal_places();
 	let mut found = Vec::new();
-	if let Some(target) = from_settings(data, id, places) {
+	if let Some(target) = from_settings(data, id) {
 		found.push(target);
 	}
 	let note = data
@@ -292,7 +283,7 @@ pub(super) fn s1(data: &BudgetData, id: &CategoryId) -> Vec<Target> {
 		.get(id.as_str())
 		.and_then(|note| note.as_deref())
 		.unwrap_or("");
-	if let Some(target) = note.lines().find_map(|line| from_line(line, places)) {
+	if let Some(target) = note.lines().find_map(from_line) {
 		found.push(target);
 	}
 	let long_goal = data
@@ -313,7 +304,7 @@ pub(super) fn s1(data: &BudgetData, id: &CategoryId) -> Vec<Target> {
 
 /// `categories.goal_def` when `template_settings.source` is `ui`: the first
 /// `goal`, or `by` or `spend` without `repeat`, template.
-fn from_settings(data: &BudgetData, id: &CategoryId, places: u8) -> Option<Target> {
+fn from_settings(data: &BudgetData, id: &CategoryId) -> Option<Target> {
 	let templates = data.category_templates.get(id)?;
 	let settings: serde_json::Value =
 		serde_json::from_str(templates.template_settings.as_deref()?).ok()?;
@@ -323,7 +314,7 @@ fn from_settings(data: &BudgetData, id: &CategoryId, places: u8) -> Option<Targe
 	let definitions: serde_json::Value =
 		serde_json::from_str(templates.goal_def.as_deref()?).ok()?;
 	definitions.as_array()?.iter().find_map(|template| {
-		let amount = major_units_value(template.get("amount")?, places)?;
+		let amount = major_units_value(template.get("amount")?)?;
 		let kind = template.get("type")?.as_str()?;
 		let repeats = template
 			.get("repeat")
@@ -347,10 +338,10 @@ fn from_settings(data: &BudgetData, id: &CategoryId, places: u8) -> Option<Targe
 /// YYYY-MM`, optionally `spend from YYYY-MM`, never `repeat`. `by`, `spend`
 /// and `from` are in any case, and spaces and tabs between parts are
 /// optional.
-pub(super) fn from_line(line: &str, places: u8) -> Option<Target> {
+pub(super) fn from_line(line: &str) -> Option<Target> {
 	let mut rest = &line[line.find('#')?..];
 	if let Some(after) = rest.strip_prefix("#goal") {
-		let (amount, after) = amount(after.trim_start_matches([' ', '\t']), places)?;
+		let (amount, after) = amount(after.trim_start_matches([' ', '\t']))?;
 		if !after.trim_matches([' ', '\t']).is_empty() {
 			return None;
 		}
@@ -368,7 +359,7 @@ pub(super) fn from_line(line: &str, places: u8) -> Option<Target> {
 		}
 		rest = &priority[digits..];
 	}
-	let (amount, after) = amount(rest.trim_start_matches([' ', '\t']), places)?;
+	let (amount, after) = amount(rest.trim_start_matches([' ', '\t']))?;
 	let after = word(after, "by")?;
 	let (date, after) = month(after)?;
 	let after = after.trim_start_matches([' ', '\t']);
@@ -403,11 +394,15 @@ fn month(text: &str) -> Option<(CivilDate, &str)> {
 
 /// MIG-4.2's `AMOUNT`: an optional currency symbol (Unicode `Sc`), optional
 /// spaces or tabs, an optional `-`, digits, and optionally a decimal point
-/// with none, one or two digits. Converted with integer half-up at the
-/// currency's places (Actual's `amountToInteger`).
-fn amount(text: &str, places: u8) -> Option<(Money, &str)> {
+/// with none, one or two digits. The digits times 100 in every currency
+/// (Actual 26.12's `amountToInteger`, D83), exact for what the line accepts.
+fn amount(text: &str) -> Option<(Money, &str)> {
 	let mut rest = text;
-	if let Some(symbol) = rest.chars().next().filter(|c| is_currency_symbol(*c)) {
+	if let Some(symbol) = rest
+		.chars()
+		.next()
+		.filter(|c| veritas_engine::is_currency_symbol(*c))
+	{
 		rest = rest[symbol.len_utf8()..].trim_start_matches([' ', '\t']);
 	}
 	let negative = rest.starts_with('-');
@@ -429,35 +424,20 @@ fn amount(text: &str, places: u8) -> Option<(Money, &str)> {
 		fraction = &after[..digits];
 		rest = &after[digits..];
 	}
-	let minor = scaled(whole, fraction, places)?;
+	let minor = scaled(whole, fraction)?;
 	Some((
 		Money::from_minor(if negative { -minor } else { minor }),
 		rest,
 	))
 }
 
-/// Unicode's `Sc` (currency symbol) characters, as of Unicode 15.
-fn is_currency_symbol(c: char) -> bool {
-	matches!(
-		c,
-		'$' | '\u{A2}'..='\u{A5}'
-			| '\u{58F}' | '\u{60B}' | '\u{7FE}'..='\u{7FF}'
-			| '\u{9F2}'..='\u{9F3}' | '\u{9FB}' | '\u{AF1}'
-			| '\u{BF9}' | '\u{E3F}' | '\u{17DB}' | '\u{20A0}'..='\u{20C0}'
-			| '\u{A838}' | '\u{FDFC}' | '\u{FE69}' | '\u{FF04}'
-			| '\u{FFE0}'..='\u{FFE1}' | '\u{FFE5}'..='\u{FFE6}'
-			| '\u{11FDD}'..='\u{11FE0}' | '\u{1E2FF}' | '\u{1ECB0}'
-	)
-}
-
-/// Digits written in major units, scaled by `10^places` and rounded half up,
-/// in integers.
-fn scaled(whole: &str, fraction: &str, places: u8) -> Option<i64> {
-	let scale = 10_i64.checked_pow(u32::from(places))?;
-	let mut minor = whole.parse::<i64>().ok()?.checked_mul(scale)?;
-	let mut place_value = scale;
+/// Digits written in major units, times 100 and rounded half up past the
+/// second decimal, in integers (CLS-12.15).
+fn scaled(whole: &str, fraction: &str) -> Option<i64> {
+	let mut minor = whole.parse::<i64>().ok()?.checked_mul(100)?;
+	let mut place_value = 100;
 	for (index, digit) in fraction.bytes().map(|b| i64::from(b - b'0')).enumerate() {
-		if index < usize::from(places) {
+		if index < 2 {
 			place_value /= 10;
 			minor = minor.checked_add(digit * place_value)?;
 		} else {
@@ -471,7 +451,7 @@ fn scaled(whole: &str, fraction: &str, places: u8) -> Option<i64> {
 }
 
 /// A `goal_def` template's amount, a JSON number in major units.
-fn major_units_text(text: &str, places: u8) -> Option<Money> {
+fn major_units_text(text: &str) -> Option<Money> {
 	let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
 	if whole.is_empty()
 		|| !whole.bytes().all(|b| b.is_ascii_digit())
@@ -479,13 +459,13 @@ fn major_units_text(text: &str, places: u8) -> Option<Money> {
 	{
 		return None;
 	}
-	scaled(whole, fraction, places).map(Money::from_minor)
+	scaled(whole, fraction).map(Money::from_minor)
 }
 
-fn major_units_value(value: &serde_json::Value, places: u8) -> Option<Money> {
+fn major_units_value(value: &serde_json::Value) -> Option<Money> {
 	match value {
-		serde_json::Value::Number(number) => major_units_text(&number.to_string(), places),
-		serde_json::Value::String(text) => major_units_text(text, places),
+		serde_json::Value::Number(number) => major_units_text(&number.to_string()),
+		serde_json::Value::String(text) => major_units_text(text),
 		_ => None,
 	}
 }

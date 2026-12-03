@@ -26,7 +26,7 @@ mod children;
 mod support;
 
 use serde_json::{Value, json};
-use support::cards::{self, as_actual, register_scale_monte_carlo, theirs_comparable};
+use support::cards::{as_actual, theirs_comparable};
 use veritas_ffi::{
 	CancelToken, Change, Command, DashboardPage, DashboardWidget, EntityKind, FormulaValue,
 	RuleCondition, RuleConditionOp, RuleField, RuleValue, Session, SplitLineDraft,
@@ -377,21 +377,6 @@ fn edited_in_actual(oracle: &Path, scratch: &Scratch) -> PathBuf {
 	out
 }
 
-/// D74: in a 0-place budget Veritas shows each card on the register's scale,
-/// where Actual's cards add 0-place budget cells to 2-place transactions.
-/// The figure Veritas must show is what Actual's card code computes once
-/// the budget's cells and holds are moved to the register's scale, so the
-/// Actual side runs on that copy of the zip (made once per zip).
-fn register_scale_for_actual(oracle: &Path, zip: &Path, dump: &Value) -> PathBuf {
-	let scaled = zip.with_extension("register-scale.zip");
-	if scaled.exists() {
-		return scaled;
-	}
-	let ops = cards::register_scale_ops(dump);
-	apply(oracle, zip, Value::Array(ops), &scaled, 15);
-	scaled
-}
-
 /// Which cards a journey compares with Actual. Formula cards run in their
 /// own `_formula_cards` tests, the clean-room formula engine's acceptance
 /// suite (D75).
@@ -420,18 +405,6 @@ fn same_cards_as_actual(
 	let ours = dashboards(session, today);
 	let dump = raw_dump(oracle, zip);
 	let rows = table(&dump, "dashboard");
-	let zero_places = session
-		.overview()
-		.unwrap()
-		.number_format
-		.and_then(|format| format.currency)
-		.as_deref()
-		== Some("JPY");
-	let actuals_zip = if zero_places {
-		register_scale_for_actual(oracle, zip, &dump)
-	} else {
-		zip.to_path_buf()
-	};
 	let mut requests = Vec::new();
 	let mut expected = Vec::new();
 	let mut drawn = 0;
@@ -468,10 +441,6 @@ fn same_cards_as_actual(
 		let meta: Value = row["meta"]
 			.as_str()
 			.map_or(Value::Null, |text| serde_json::from_str(text).unwrap());
-		let mut meta = meta;
-		if zero_places && widget.kind == "monte-carlo-card" {
-			register_scale_monte_carlo(&mut meta, false);
-		}
 		let oracle_card = match widget.kind.as_str() {
 			"balance-forecast-card" => "forecast-card",
 			other => other,
@@ -485,7 +454,7 @@ fn same_cards_as_actual(
 	std::fs::write(&file, Value::Array(requests).to_string()).unwrap();
 	let theirs: Value = serde_json::from_slice(&node(
 		oracle,
-		&["widgets", &text(&actuals_zip), &text(&file)],
+		&["widgets", &text(zip), &text(&file)],
 		today,
 		1,
 	))
@@ -646,7 +615,7 @@ fn every_native_card_matches_actuals_card_code_on_a_budget_both_apps_edited_comp
 	);
 }
 
-/// The same cards in a 0-place currency (D63): Actual's card code reads raw
+/// The same cards in a 0-place currency (D83): Actual's card code reads raw
 /// integers whatever the currency, so Veritas must never rescale a card.
 #[test]
 fn every_native_card_matches_actuals_card_code_in_a_zero_place_currency() {
@@ -716,9 +685,9 @@ fn every_native_card_matches_actuals_card_code_in_a_zero_place_currency_comparin
 				WidgetView::Formula {
 					value: FormulaValue::Number { value },
 					..
-				} if value == 33_333.0
+				} if value == 333.33
 			),
-		"BUDGET_QUERY reads the yen budget at its true amount (D74), where Actual reads 333.33: {:?}",
+		"BUDGET_QUERY reads the stored 33333 at 2 decimals, as Actual does (D83): {:?}",
 		widget(&pages, "yen-formula").view
 	);
 	let zip = scratch.join("veritas.zip");
@@ -903,9 +872,9 @@ fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_
 fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_the_budget_comparing(
 	cards: Cards,
 ) {
-	// A household that keeps its books in yen (0 places: register rows are
-	// stored ×100, budget cells as whole yen, and Actual adds them as
-	// stored), moves money between on- and off-budget accounts, and has
+	// A household that keeps its books in yen (every amount stored at 2
+	// implied decimals, D83), moves money between on- and off-budget
+	// accounts, and has
 	// one bill entered a year ahead, so some budgeted ranges reach months
 	// Actual has no budget for. A refund from a payee that was later deleted
 	// sits beside a grocery row with no payee: AQL joins neither payee, so
@@ -960,10 +929,9 @@ fn every_new_card_matches_actual_in_a_yen_budget_with_transfers_and_months_past_
 				month: 11,
 			},
 			category_id: HOUSEHOLD.to_owned(),
-			amount: veritas_ffi::evaluate_budget_amount(
+			amount: veritas_ffi::evaluate_amount(
 				"20000".to_owned(),
 				veritas_ffi::NumberStyle::CommaDot,
-				0,
 			)
 			.unwrap(),
 		},
@@ -1450,6 +1418,10 @@ fn every_dashboard_edit_is_one_undo_step_and_survives_redo_and_a_reopen() {
 		page_id: page.clone(),
 		name: "Travel".to_owned(),
 	});
+	step(Command::MoveDashboard {
+		page_id: page.clone(),
+		before_page_id: Some(MAIN.to_owned()),
+	});
 	let spending = block_on(session.custom_report(
 		SPENDING_REPORT.to_owned(),
 		"2026-11-13".to_owned(),
@@ -1790,6 +1762,211 @@ fn dashboards_are_listed_in_actuals_order() {
 	assert_eq!(theirs(&edited), expected, "Actual agrees on the export");
 	session.close().unwrap();
 	assert_eq!(ours(&open(&dir)), expected, "a reopen keeps the order");
+}
+
+/// What Actual stores for each page: its `sort_order` and the rest of the
+/// row, by id.
+fn page_rows(oracle: &Path, zip: &Path) -> BTreeMap<String, Value> {
+	table(&raw_dump(oracle, zip), "dashboard_pages")
+		.into_iter()
+		.map(|(id, row)| (id, row.clone()))
+		.collect()
+}
+
+#[test]
+fn moving_a_dashboard_writes_what_actuals_dashboard_move_writes() {
+	// G2. The same moves made by Veritas's `MoveDashboard` and by Actual's
+	// own `dashboard-move` handler leave the same `dashboard_pages` rows,
+	// every page renumbered, and Actual lists Veritas's export in Veritas's
+	// order. Each move is one undo step.
+	let scratch = Scratch::new("page-move");
+	let Some(oracle) = oracle() else {
+		return;
+	};
+	const TAXES: &str = "0a000000-0000-4000-8000-000000000001";
+	const ZOO: &str = "ff000000-0000-4000-8000-000000000002";
+	let start = scratch.join("pages.zip");
+	apply(
+		&oracle,
+		&all_features(),
+		json!([
+			{"op": "createDashboardPage", "id": TAXES, "name": "Taxes"},
+			{"op": "createDashboardPage", "id": ZOO, "name": "Zoo"},
+		]),
+		&start,
+		7,
+	);
+	let moves: [(&str, Option<&str>); 5] = [
+		(ZOO, Some(MAIN)),
+		(MAIN, None),
+		(TAXES, Some(DEEP_DIVE)),
+		(DEEP_DIVE, Some(DEEP_DIVE)),
+		(ZOO, Some(TAXES)),
+	];
+
+	let dir = scratch.join("veritas");
+	let session = import(&start, &dir);
+	let names = |session: &Session| -> Vec<String> {
+		dashboards(session, "2026-11-13")
+			.into_iter()
+			.map(|page| page.name)
+			.collect()
+	};
+	let mut shown = vec![names(&session)];
+	for (page, before) in moves {
+		perform(
+			&session,
+			Command::MoveDashboard {
+				page_id: page.to_owned(),
+				before_page_id: before.map(str::to_owned),
+			},
+		);
+		shown.push(names(&session));
+	}
+	assert_eq!(
+		shown.last().unwrap(),
+		&["Zoo", "Taxes", "Deep dive", "Main"]
+	);
+	for refused in [
+		Command::MoveDashboard {
+			page_id: "no-such-page".to_owned(),
+			before_page_id: None,
+		},
+		Command::MoveDashboard {
+			page_id: ZOO.to_owned(),
+			before_page_id: Some("no-such-page".to_owned()),
+		},
+	] {
+		assert!(
+			matches!(
+				session.perform(refused),
+				Err(veritas_ffi::FfiError::NotFound { .. })
+			),
+			"Actual refuses a page or target it doesn't have"
+		);
+	}
+	let ours = scratch.join("ours.zip");
+	export(&session, &ours);
+
+	let theirs = scratch.join("theirs.zip");
+	let ops: Vec<Value> = moves
+		.iter()
+		.map(|(page, before)| json!({"op": "moveDashboardPage", "id": page, "targetId": before}))
+		.collect();
+	apply(&oracle, &start, Value::Array(ops), &theirs, 7);
+	assert_eq!(
+		page_rows(&oracle, &ours),
+		page_rows(&oracle, &theirs),
+		"Actual writes the same dashboard_pages rows"
+	);
+	let listed: Vec<String> = serde_json::from_slice::<Value>(&node(
+		&oracle,
+		&["dashboards", &text(&ours)],
+		"2026-11-13",
+		1,
+	))
+	.unwrap()["pages"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|page| page["name"].as_str().unwrap().to_owned())
+		.collect();
+	assert_eq!(
+		&listed,
+		shown.last().unwrap(),
+		"Actual reads the export in order"
+	);
+
+	let mut expected = shown.clone();
+	expected.dedup();
+	for n in (0..expected.len() - 1).rev() {
+		session.undo().unwrap();
+		assert_eq!(names(&session), expected[n], "undoing move {}", n + 1);
+	}
+}
+
+#[test]
+fn a_widget_whose_page_is_gone_shows_on_the_first_page_and_keeps_its_page() {
+	// G3. A widget synced from a device whose seeded page had another id
+	// points at a page this file doesn't have. Actual keeps the row live and
+	// its dashboard hook shows it on the first page by `sort_order`
+	// (`dc/hooks/useDashboardPages.ts:18-38`). That hook is React, so the
+	// oracle can't run it: the oracle makes the row through Actual's own
+	// `dashboard-add-widget` and moves Deep dive first, and the test checks
+	// Veritas adopts it there and never rewrites its page.
+	let scratch = Scratch::new("orphan");
+	let Some(oracle) = oracle() else {
+		return;
+	};
+	const ORPHAN: &str = "0e000000-0000-4000-8000-00000000000a";
+	const OTHER_DEVICE_PAGE: &str = "d0000000-0000-4000-8000-0000000000aa";
+	let zip = scratch.join("orphan.zip");
+	apply(
+		&oracle,
+		&all_features(),
+		json!([
+			{"op": "addDashboardWidget", "id": ORPHAN, "page": OTHER_DEVICE_PAGE, "type": "markdown-card",
+				"x": 0, "y": 60, "width": 4, "height": 2, "meta": {"content": "From my phone"}},
+			{"op": "moveDashboardPage", "id": DEEP_DIVE, "targetId": MAIN},
+		]),
+		&zip,
+		7,
+	);
+	let stored = table(&raw_dump(&oracle, &zip), "dashboard")[ORPHAN].clone();
+	assert_eq!(stored["dashboard_page_id"], json!(OTHER_DEVICE_PAGE));
+	assert_eq!(
+		stored["tombstone"],
+		json!(0),
+		"Actual keeps the widget live"
+	);
+
+	let session = import(&zip, &scratch.join("veritas"));
+	let pages = dashboards(&session, "2026-11-13");
+	let holding: Vec<&str> = pages
+		.iter()
+		.filter(|page| page.widgets.iter().any(|widget| widget.id == ORPHAN))
+		.map(|page| page.id.as_str())
+		.collect();
+	assert_eq!(holding, [DEEP_DIVE], "only on the first page");
+	assert!(matches!(
+		&widget(&pages, ORPHAN).view,
+		WidgetView::Markdown { text, .. } if text == "From my phone"
+	));
+
+	perform(
+		&session,
+		Command::PlaceWidget {
+			widget_id: ORPHAN.to_owned(),
+			x: 4,
+			y: 0,
+			width: 4,
+			height: 2,
+		},
+	);
+	perform(
+		&session,
+		Command::MoveDashboard {
+			page_id: MAIN.to_owned(),
+			before_page_id: Some(DEEP_DIVE.to_owned()),
+		},
+	);
+	let pages = dashboards(&session, "2026-11-13");
+	assert_eq!(pages[0].id, MAIN);
+	assert!(pages[0].widgets.iter().any(|widget| widget.id == ORPHAN));
+	assert!(pages[1].widgets.iter().all(|widget| widget.id != ORPHAN));
+
+	let exported = scratch.join("exported.zip");
+	export(&session, &exported);
+	let written = table(&raw_dump(&oracle, &exported), "dashboard")[ORPHAN].clone();
+	assert_eq!(
+		written["dashboard_page_id"],
+		json!(OTHER_DEVICE_PAGE),
+		"adopting is display only"
+	);
+	assert_eq!(
+		(written["x"].clone(), written["y"].clone()),
+		(json!(4), json!(0))
+	);
 }
 
 #[test]

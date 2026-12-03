@@ -165,9 +165,13 @@ impl<B: Backend> Core<B> {
 					== Some(SnapshotReason::Import),
 				schedule_problem: session.schedule_problem().map(ToOwned::to_owned),
 				skipped_rows: session.load_report().skipped.len() as u64,
-				audit_findings: session
-					.audit_report()
-					.map(|report| report.violations.len() as u64),
+				audit_findings: match session.audit_report() {
+					Some(report) => Some(
+						report.violations.len() as u64
+							+ u64::from(AuditFinding::old_scale(session.data()?).is_some()),
+					),
+					None => None,
+				},
 				backup_folder: session
 					.backup_folder()
 					.map(|folder| folder.display().to_string()),
@@ -304,10 +308,22 @@ impl<B: Backend> Core<B> {
 	pub(crate) fn audit_report(&self) -> Result<Option<Vec<AuditFinding>>, FfiError> {
 		self.call(|session| {
 			session.poll();
-			Ok(session
-				.audit_report()
-				.map(|report| report.violations.iter().map(AuditFinding::from).collect()))
+			let Some(report) = session.audit_report() else {
+				return Ok(None);
+			};
+			let mut findings: Vec<AuditFinding> =
+				report.violations.iter().map(AuditFinding::from).collect();
+			findings.extend(AuditFinding::old_scale(session.data()?));
+			Ok(Some(findings))
 		})
+	}
+
+	pub(crate) fn dismiss_old_scale_notice(&self) -> Result<Change, FfiError> {
+		self.call(|session| {
+			let rows = veritas_session::amount_scale::dismiss_notice_rows(session.data()?);
+			session.write_outside_undo(rows)
+		})
+		.map(|changes| Change::from(&changes))
 	}
 
 	pub(crate) fn perform(&self, command: Command) -> Result<Change, FfiError> {
@@ -488,8 +504,16 @@ impl Session {
 	}
 
 	/// `None` while the background check still runs, or if it couldn't run.
+	/// v31: with CLS-12.20's informational `oldScaleAmounts` finding last.
 	pub fn audit_report(&self) -> Result<Option<Vec<AuditFinding>>, FfiError> {
 		self.core.audit_report()
+	}
+
+	/// v31, CLS-12.20: dismisses the old-scale notice for good by stamping
+	/// `amount_scale = 2dp`, a settings write that is not an undo step. The
+	/// audit finding goes with it.
+	pub fn dismiss_old_scale_notice(&self) -> Result<Change, FfiError> {
+		self.core.dismiss_old_scale_notice()
 	}
 
 	/// The Budget screen for `month`, clamped to the months Actual has created.
@@ -545,8 +569,8 @@ impl Session {
 		self.core.reconciliation(&account_id, statement_balance)
 	}
 
-	/// Every goal, in budget order, as of `today` (`YYYY-MM-DD`). v12: with
-	/// the 0-place budget's note and flag (CLS-12.10, CLS-12.14).
+	/// Every goal, in budget order, as of `today` (`YYYY-MM-DD`). v31: with
+	/// the old-scale notice (CLS-12.20).
 	pub fn goals(&self, today: String) -> Result<GoalList, FfiError> {
 		self.core.goal_list(&today)
 	}
@@ -670,6 +694,7 @@ pub(crate) mod tests {
 	use std::path::{Path, PathBuf};
 	use std::sync::atomic::{AtomicUsize, Ordering};
 
+	use veritas_engine::EnvelopeSheet;
 	use veritas_session::SnapshotReason;
 
 	use super::*;
@@ -931,6 +956,46 @@ pub(crate) mod tests {
 			Core::<veritas_store::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
 		});
 		assert_eq!(reopened.state().unwrap().read_only, None);
+	}
+
+	#[test]
+	fn cls_12_20_an_imported_yen_budget_shows_the_notice_until_dismissed() {
+		// An Actual import has no one-scale stamp. Read as yen, its budget
+		// amounts may be old, so the Budget screen, the Goals screen and the
+		// audit say so. Dismissing stamps the marker outside undo, and the
+		// notice and the finding both go.
+		let (_scratch, core) = imported("old-scale");
+		let (month, today) = this_month();
+		let as_yen = |core: &Core<veritas_store::Store>| {
+			core.call(|session| {
+				let mut data = session.data()?.clone();
+				data.format.currency_code = Some("JPY".to_owned());
+				let sheet = EnvelopeSheet::compute(&data, crate::budget::civil_date(&today)?)?;
+				let shown = crate::budget::budget_month(&data, &sheet, month)?;
+				Ok((shown.old_scale_notice, AuditFinding::old_scale(&data)))
+			})
+			.unwrap()
+		};
+		let (notice, finding) = as_yen(&core);
+		assert!(
+			notice
+				.unwrap()
+				.starts_with("Amounts in this budget are read at 2 decimals")
+		);
+		let finding = finding.unwrap();
+		assert_eq!(finding.check, crate::AuditCheck::OldScaleAmounts);
+		assert!(finding.detail.unwrap().contains("budget amounts"));
+		assert_eq!(
+			core.call(|session| Ok(AuditFinding::old_scale(session.data()?)))
+				.unwrap(),
+			None,
+			"the fixture's own 2-place currency has one scale"
+		);
+
+		core.dismiss_old_scale_notice().unwrap();
+		assert!(!core.state().unwrap().can_undo, "not an undo step");
+		let (notice, finding) = as_yen(&core);
+		assert_eq!((notice, finding), (None, None), "stamped for good");
 	}
 
 	#[test]
@@ -2355,11 +2420,11 @@ pub(crate) mod tests {
 	}
 
 	#[test]
-	fn a_zero_place_goal_keeps_spending_on_the_register_scale_and_never_reads_over() {
-		// CLS-12.14's example: a yen goal budgeted 30000 (budget scale), then a
-		// 500 yen purchase stored as -50000 (register scale). Spending to date
-		// is 50000 (shown as 500 yen), Available is the mixed -20000, and the
-		// Budget screen carries CLS-12.10's line.
+	fn a_yen_goal_reads_on_the_one_scale_like_any_other() {
+		// CLS-12.21 items 1 and 9: a yen goal of ¥150,000 (15000000), ¥30,000
+		// budgeted (3000000) and a ¥500 purchase (-50000). Spending to date is
+		// 50000 and Available 2950000, true figures, and a budget Veritas
+		// created carries the one-scale stamp, so no notice shows (CLS-12.20).
 		let scratch = Scratch::new("goal-yen");
 		let format = crate::NumberFormat {
 			currency: Some("JPY".to_owned()),
@@ -2380,48 +2445,31 @@ pub(crate) mod tests {
 			&CancelToken::default(),
 		)
 		.unwrap();
-		let id = new_goal(&core, "Camera", 30_000, None);
+		let id = new_goal(&core, "Camera", 15_000_000, None);
 		let category = goal_of(&core, &id).category_id;
 		let checking = new_account(&core, "Goal checking", crate::NewAccountKind::Checking, 0);
-		budget(&core, NOVEMBER, &category, 30_000);
+		budget(&core, NOVEMBER, &category, 3_000_000);
 		add(&core, bought(&checking, &category, "2026-11-12", -50_000));
 
 		let goal = goal_of(&core, &id);
 		assert_eq!(
 			(goal.target, goal.spent, goal.available),
-			(30_000, 50_000, -20_000)
+			(15_000_000, 50_000, 2_950_000)
 		);
 		assert_eq!(goal.spent, report_expense(&core, &category));
-		assert_eq!(goal.state, crate::GoalState::ReachedSpent);
-		assert_eq!(
-			goal.tone,
-			crate::MoneyTone::Neutral,
-			"the mixed -20000 is not an overspend: the real position is 29500 yen left"
-		);
+		assert_eq!(goal.state, crate::GoalState::Active);
+		assert_eq!(goal.tone, crate::MoneyTone::Available);
 		let (_, today) = this_month();
 		let month = core.budget_month(NOVEMBER, &today).unwrap();
-		assert_eq!(
-			month.mixed_scale_note.as_deref(),
-			Some(
-				"Spending is recorded at 2 places and budgets at 0, so these numbers mix both, as in Actual."
-			)
-		);
-		let list = core.goal_list(&today).unwrap();
-		assert_eq!(
-			list.mixed_scale_note, month.mixed_scale_note,
-			"CLS-12.10: the Goals screen carries the same line"
-		);
-		assert!(
-			list.zero_places,
-			"CLS-12.14: the shell words Available from this, never from the tone"
-		);
+		assert_eq!(month.old_scale_notice, None, "stamped when created");
+		assert_eq!(core.goal_list(&today).unwrap().old_scale_notice, None);
 	}
 
 	#[test]
 	fn the_goal_card_reads_its_tone_and_progress_from_the_core() {
 		// design/mockups/goals.html: 75% is $1,120 of $1,500, rounded down;
-		// Reached → Spent reads 100% and its target. A 2-place budget has no
-		// mixed-scale line, and a spent goal below zero is overspent there.
+		// Reached → Spent reads 100% and its target, and a spent goal below
+		// zero is overspent.
 		let (_scratch, core) = imported("goal-progress");
 		let id = new_goal(&core, "New laptop", 150_000, None);
 		let category = goal_of(&core, &id).category_id;
@@ -2455,9 +2503,8 @@ pub(crate) mod tests {
 
 		let (_, today) = this_month();
 		let month = core.budget_month(NOVEMBER, &today).unwrap();
-		assert_eq!(month.mixed_scale_note, None);
-		let list = core.goal_list(&today).unwrap();
-		assert_eq!((list.mixed_scale_note, list.zero_places), (None, false));
+		assert_eq!(month.old_scale_notice, None);
+		assert_eq!(core.goal_list(&today).unwrap().old_scale_notice, None);
 		let expected = match month.to_budget {
 			..0 => crate::MoneyTone::Overspent,
 			0 => crate::MoneyTone::Neutral,

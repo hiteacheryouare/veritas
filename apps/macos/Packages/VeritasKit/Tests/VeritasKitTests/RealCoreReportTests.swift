@@ -202,9 +202,15 @@ struct RealCoreReportTests {
 			await model.add(.netWorth)
 			await model.renameDashboard(to: "Travel")
 			#expect(model.sheets.map(\.name) == ["Main", "Deep dive", "Travel"])
+			#expect(!model.canMoveDashboard(by: 1), "the last page can't go further down")
+			await model.moveDashboard(by: -1)
+			#expect(model.sheets.map(\.name) == ["Main", "Travel", "Deep dive"])
+			#expect(model.sheet?.name == "Travel", "the moved page stays open")
+			let sortOrders = try budget.sqlite("SELECT CAST(sort_order AS INTEGER) FROM dashboard_pages WHERE tombstone = 0 ORDER BY sort_order").map { $0[0] }
+			#expect(sortOrders == ["16384", "32768", "49152"], "every page renumbered as Actual's dashboard-move does")
 			await model.createDashboard(named: "Scratch")
 			await model.deleteDashboard()
-			#expect(model.sheets.map(\.name) == ["Main", "Deep dive", "Travel"])
+			#expect(model.sheets.map(\.name) == ["Main", "Travel", "Deep dive"])
 			let edited = model.sheets
 
 			let directory = try budget.directory
@@ -316,7 +322,7 @@ struct RealCoreReportTests {
 
 	@Test func everyV14CardOnTheFixtureDrawsWithItsOwnWords() async throws {
 		// D73: every card draws natively. The new cards and the reworked ones
-		// arrive with the data ST-10.10 words, on the register's scale (D74).
+		// arrive with the data ST-10.10 words.
 		try await RealBudget.with { budget in
 			let model = DashboardModel(workspace: budget.workspace)
 			await model.load()

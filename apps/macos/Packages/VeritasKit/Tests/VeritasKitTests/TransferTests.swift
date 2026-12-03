@@ -34,7 +34,7 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 				TransferFakeSession.envelope("carloan-cat", "Car Loan"), TransferFakeSession.envelope("interest", "Loan interest")
 			])
 		],
-		mixedScaleNote: nil
+		oldScaleNotice: nil
 	)
 
 	static func envelope(_ id: String, _ name: String) -> EnvelopeRow {

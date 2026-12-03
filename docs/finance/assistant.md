@@ -381,7 +381,6 @@ The negative sentences of AI-5.3 follow a negative Debt paydown or Savings line.
 - **AI-11.6** **Other instruction sentences.** The model's instructions also carry these sentences exactly:
   - "Answer only from what your tools return. If the tools don't have what the question needs, say which figure is missing."
   - "Use each tool's own words for its figures. Call a figure Income, Expenses, Spending or Net Profit only when the tool names it that. Never call a balance, a saved report's total or a budget figure by those words."
-  - "If a result includes a note about scales, repeat it with the figures."
   - "Tax buckets only total what the user tagged. Never say an amount is deductible, taxable or owed, and don't give tax advice."
   - Precedence: "For general advice, a forecast, the market or feelings about money, call whatMoNeeAnswers and do not say a figure is missing." The AI-11.4 tool sentence wins over "say which figure is missing" for these questions, which are not missing figures.
 

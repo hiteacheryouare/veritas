@@ -8,7 +8,7 @@ struct ToBudgetWordsTests {
 	let format = MoneyFormat()
 
 	func plan(_ fills: [ToBudgetFill], envelopes: UInt32, total: Int64, hidden: UInt32 = 0, skipped: [ToBudgetSkip] = [], block: ToBudgetBlock? = nil) -> ToBudgetPlanView {
-		ToBudgetPlanView(block: block, fills: fills, envelopes: envelopes, total: total, hiddenLeftOut: hidden, skipped: skipped)
+		ToBudgetPlanView(block: block, fills: fills, envelopes: envelopes, total: total, hiddenLeftOut: hidden, skipped: skipped, requiresConfirm: false)
 	}
 
 	func fill(_ name: String, need: Int64, amount: Int64, reason: ToBudgetFillReason = .overspent, storedGoal: Int64? = nil) -> ToBudgetFill {
@@ -40,8 +40,6 @@ struct ToBudgetWordsTests {
 		#expect(words(.nothingUnderfunded) == "Nothing is underfunded")
 		#expect(words(.noGoalNeedsFunding) == "No active goal needs funding")
 		#expect(words(.notCurrentMonth) == "Goals are funded for the current month only.", "TB-1.4, TB-8 example 8")
-		#expect(words(.mixedScale(places: 0)) == "Spending is recorded at 2 places and budgets at 0, so To Budget can't be trusted here.", "TB-2.6, TB-8 example 7")
-		#expect(words(.mixedScale(places: 3)) == "Spending is recorded at 2 places and budgets at 3, so To Budget can't be trusted here.")
 	}
 
 	@Test func tb_2_3_aRowWithOnlyHiddenEnvelopesStillCountsThem() {
@@ -71,10 +69,8 @@ struct ToBudgetWordsTests {
 	}
 
 	@Test func tb_5_holdSaysHowMuchAndResetSaysWhatComesBack() {
-		let hold = ToBudgetHold(offered: true, block: nil, defaultAmount: 35_000, held: 20_000, autoHeld: 0, canReset: true)
+		let hold = ToBudgetHold(offered: true, block: nil, defaultAmount: 35_000, held: 20_000, autoHeld: 0, canReset: true, requiresConfirm: false)
 		#expect(ToBudgetWords.hold(hold, format: format) == "Up to $350.00 into next month's To Budget")
 		#expect(ToBudgetWords.reset(hold, format: format) == "$200.00 held goes back to To Budget")
-		let yen = ToBudgetHold(offered: true, block: .mixedScale(places: 0), defaultAmount: 0, held: 0, autoHeld: 0, canReset: false)
-		#expect(ToBudgetWords.hold(yen, format: format).hasPrefix("Spending is recorded at 2 places"), "TB-5.4")
 	}
 }

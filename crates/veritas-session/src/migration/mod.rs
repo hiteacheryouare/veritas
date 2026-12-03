@@ -98,7 +98,7 @@ pub struct Signal {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Proposed {
-	/// (b), on the budget scale. `None` with S2 alone: the user must enter it.
+	/// (b). `None` with S2 alone: the user must enter it.
 	pub target: Option<Money>,
 	pub target_date: Option<CivilDate>,
 	/// (c)
@@ -130,9 +130,6 @@ pub struct GoalPreview {
 	/// DEBT-8.1, with a target date.
 	pub monthly: Option<Money>,
 	pub months_left: Option<u32>,
-	/// D77: outside a 2-place budget, recorded spending means no suggestion
-	/// and no ETA.
-	pub spending_recorded: bool,
 }
 
 /// MIG-5.4's counts, over all history: `rows` change, `transfers` of

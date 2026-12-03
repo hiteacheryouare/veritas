@@ -1568,10 +1568,10 @@ fn envelope_budgeted(month: &BudgetMonth, category: &str) -> i64 {
 }
 
 #[test]
-fn the_wizard_funds_the_principal_from_to_budget_on_the_budget_scale_and_actual_agrees() {
-	// DEBT-6 A.6 with D63's two scales. A USD budget funds 32017 cents of
-	// principal as 32017; a yen budget's principal of 3,200,000 (register
-	// scale, 32,000 yen) is budgeted as 32000 (budget scale). The payment
+fn the_wizard_funds_the_principal_exactly_in_every_currency_and_actual_agrees() {
+	// DEBT-6 A.6 on the one scale (D83, CLS-12.18 rule 5): the principal is
+	// budgeted exactly, 32017 in a dollar budget and 3204950 (¥32,049.50) in
+	// a yen one, so the envelope ends at 0 (CLS-12.21 item 7). The payment
 	// and the move are one undo step, and a payment with no interest needs
 	// no interest category (DEBT-2).
 	use veritas_ffi::CategoryKind;
@@ -1581,8 +1581,8 @@ fn the_wizard_funds_the_principal_from_to_budget_on_the_budget_scale_and_actual_
 	};
 	for (currency, principal, budgeted) in [
 		("USD", 32_017, 32_017),
-		("JPY", 3_200_000, 32_000),
-		("JPY", 3_200_050, 32_001),
+		("JPY", 3_200_000, 3_200_000),
+		("JPY", 3_204_950, 3_204_950),
 	] {
 		let scratch = Scratch::new(&format!("fund-{currency}-{principal}"));
 		let session = block_on(Session::create_budget(
@@ -1685,7 +1685,12 @@ fn the_wizard_funds_the_principal_from_to_budget_on_the_budget_scale_and_actual_
 		assert_eq!(
 			theirs["categories"][&category]["budgeted"].as_i64(),
 			Some(budgeted),
-			"{currency}: Actual reads the cell on the budget scale"
+			"{currency}: Actual reads the cell as written"
+		);
+		assert_eq!(
+			theirs["categories"][&category]["balance"].as_i64(),
+			Some(0),
+			"{currency}: the principal envelope ends at 0"
 		);
 		assert_eq!(
 			theirs["categories"][&category]["spent"].as_i64(),
@@ -1934,8 +1939,9 @@ fn hidden_and_archived_principal_categories_are_offered_back_before_a_new_one() 
 fn funding_a_principal_is_clamped_to_to_budget_skips_a_zero_and_never_rides_on_an_edit() {
 	// DEBT-6 A.6 under Fred's review of #72: the move is Actual's
 	// transferAvailable (max(0, min(amount, To Budget)), no movement note),
-	// the preview says what it will budget, a principal that rounds to 0
-	// yen writes nothing, and an edited payment can't fund again.
+	// the preview says what it will budget, the principal is never rounded
+	// (D83), a fund of 0 writes nothing, and an edited payment can't fund
+	// again.
 	use veritas_ffi::CategoryKind;
 	let december = Month {
 		year: 2026,
@@ -2076,42 +2082,66 @@ fn funding_a_principal_is_clamped_to_to_budget_skips_a_zero_and_never_rides_on_a
 		"editing without it works"
 	);
 
-	let (_short_scratch, short, loan, category, short_draft) = budget("fund-yen-short", "JPY", 200);
+	// CLS-12.21 item 7: ¥32,049.50 asked against ¥20,000 in To Budget.
+	let (_short_scratch, short, loan, category, short_draft) =
+		budget("fund-yen-short", "JPY", 2_000_000);
 	assert_eq!(
 		short
 			.budget_month(december, TODAY.to_owned())
 			.unwrap()
 			.to_budget,
-		200
+		2_000_000
 	);
 	let preview = short
-		.loan_payment_preview(loan, "2026-12-05".to_owned(), 32_000, 0, 0, 0)
+		.loan_payment_preview(loan, "2026-12-05".to_owned(), 3_204_950, 0, 0, 0)
 		.unwrap();
 	assert_eq!(
 		(preview.principal_funding_asked, preview.principal_funding),
-		(320, 200),
-		"320 yen asked, 200 funded: 'Funded \u{a5}200 of \u{a5}320'"
+		(3_204_950, 2_000_000),
+		"'Funded \u{a5}20,000 of \u{a5}32,050'"
 	);
 	perform(
 		&short,
 		Command::RecordLoanPayment {
 			payment: LoanPaymentDraft {
-				total: 32_000,
+				total: 3_204_950,
 				..short_draft
 			},
 		},
 	);
-	assert_eq!(budgeted(&short, &category), 200);
+	assert_eq!(budgeted(&short, &category), 2_000_000);
 
-	let (_yen_scratch, yen, loan, category, draft) = budget("fund-zero", "JPY", 10_000_000);
-	let preview = yen
+	let (_tiny_scratch, tiny, loan, category, tiny_draft) = budget("fund-tiny", "JPY", 10_000_000);
+	let preview = tiny
 		.loan_payment_preview(loan, "2026-12-05".to_owned(), 49, 0, 0, 0)
 		.unwrap();
-	assert_eq!(preview.principal_funding, 0, "0.49 yen rounds to 0");
+	assert_eq!(
+		preview.principal_funding, 49,
+		"¥0.49 is funded exactly, never rounded away"
+	);
+	perform(
+		&tiny,
+		Command::RecordLoanPayment {
+			payment: LoanPaymentDraft {
+				total: 49,
+				..tiny_draft
+			},
+		},
+	);
+	assert_eq!(budgeted(&tiny, &category), 49);
+
+	let (_yen_scratch, yen, loan, category, draft) = budget("fund-zero", "JPY", 0);
+	let preview = yen
+		.loan_payment_preview(loan, "2026-12-05".to_owned(), 50_000, 0, 0, 0)
+		.unwrap();
+	assert_eq!(preview.principal_funding, 0, "nothing in To Budget");
 	let change = perform(
 		&yen,
 		Command::RecordLoanPayment {
-			payment: LoanPaymentDraft { total: 49, ..draft },
+			payment: LoanPaymentDraft {
+				total: 50_000,
+				..draft
+			},
 		},
 	);
 	assert_eq!(budgeted(&yen, &category), 0);
@@ -2349,14 +2379,13 @@ fn a_payment_too_small_names_its_shortfall_in_the_budgets_own_currency_rounded_u
 
 #[test]
 fn a_yen_household_funds_each_principal_as_its_preview_said_until_to_budget_runs_out() {
-	// A yen budget (register rows ×100, budget cells in whole yen) paying a
-	// car loan through the year's last weeks. Before each payment the
-	// preview says what funding it will budget; after it, the principal
-	// envelope moved by exactly that and To Budget by its opposite, in
-	// whichever month the payment is dated. Half a yen rounds up, less
-	// rounds to nothing and writes no cell, To Budget (which adds the
-	// register-scale income to budget-scale cells, CLS-12.10) is never
-	// pushed below 0, and transferAvailable leaves no movement note. Actual reads the
+	// A yen budget (every amount at 2 implied decimals, D83) paying a car
+	// loan through the year's last weeks. Before each payment the preview
+	// says what funding it will budget; after it, the principal envelope
+	// moved by exactly that and To Budget by its opposite, in whichever
+	// month the payment is dated. Nothing is rounded, even ¥0.49 (CLS-12.18
+	// rule 5), a fund of 0 writes no cell, To Budget is never pushed below
+	// 0, and transferAvailable leaves no movement note. Actual reads the
 	// same cells and To Budget.
 	let december = Month {
 		year: 2026,
@@ -2381,7 +2410,7 @@ fn a_yen_household_funds_each_principal_as_its_preview_said_until_to_budget_runs
 		.envelopes[0]
 		.id
 		.clone();
-	let mut pay = entry("salary", &checking, "2026-12-01", 100_000);
+	let mut pay = entry("salary", &checking, "2026-12-01", 10_000_000);
 	pay.category_id = Some(income);
 	perform(&session, Command::AddTransaction { transaction: pay });
 	let budgeted = |month: Month| {
@@ -2396,19 +2425,15 @@ fn a_yen_household_funds_each_principal_as_its_preview_said_until_to_budget_runs
 			.unwrap()
 			.to_budget
 	};
-	assert_eq!(
-		to_budget(december),
-		100_000,
-		"To Budget adds the register-scale salary as stored (CLS-12.10)"
-	);
+	assert_eq!(to_budget(december), 10_000_000, "¥100,000 of salary");
 
 	let mut expected_total = 0;
 	for (n, (date, total, funded)) in [
-		("2026-12-05", 49, 0),
-		("2026-12-06", 50, 1),
-		("2026-12-10", 3_200_050, 32_001),
-		("2026-12-20", 6_000_000, 60_000),
-		("2026-12-28", 1_200_000, 7_998),
+		("2026-12-05", 49, 49),
+		("2026-12-06", 50, 50),
+		("2026-12-10", 3_200_050, 3_200_050),
+		("2026-12-20", 6_000_000, 6_000_000),
+		("2026-12-28", 1_200_000, 799_851),
 		("2026-12-30", 500_000, 0),
 	]
 	.into_iter()
@@ -2423,9 +2448,8 @@ fn a_yen_household_funds_each_principal_as_its_preview_said_until_to_budget_runs
 			"payment {n}: the preview"
 		);
 		assert_eq!(
-			preview.principal_funding_asked,
-			(total + 50) / 100,
-			"payment {n}: asked is the whole-yen principal before the clamp"
+			preview.principal_funding_asked, total,
+			"payment {n}: asked is the principal itself"
 		);
 		let (cell, left) = (budgeted(month), to_budget(month));
 		let change = perform(
@@ -2489,7 +2513,7 @@ fn a_yen_household_funds_each_principal_as_its_preview_said_until_to_budget_runs
 		.unwrap();
 	assert_eq!(
 		preview.principal_funding,
-		5_000.min(january_left),
+		500_000.min(january_left),
 		"January's To Budget"
 	);
 	perform(
@@ -2576,7 +2600,7 @@ fn actual_applies(oracle: &Path, zip: &Path, ops: Value, out: &Path) {
 
 #[test]
 fn a_budget_move_writes_the_same_movement_note_as_actuals() {
-	// The 0-place movement note fix, against Actual itself: the same move
+	// CLS-12.19, against Actual itself: the same move
 	// and the same cover of an overspent envelope, made once in Veritas and
 	// once by Actual's budget handlers with the budget's currency, must
 	// leave the month's note text identical. A new yen budget (which hides

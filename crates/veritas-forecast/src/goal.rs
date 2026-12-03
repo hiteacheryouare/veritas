@@ -38,9 +38,6 @@ pub enum EtaStatus {
 	NoHistory,
 	/// The median pace is 0 or less.
 	NotAdding,
-	/// D77, CLS-12.14: outside a 2-place budget an active goal with spending
-	/// recorded has an `available` that mixes scales, so no ETA is given.
-	SpendingRecorded,
 	Eta {
 		month: YearMonth,
 		optimistic: YearMonth,
@@ -69,7 +66,6 @@ impl GoalEta {
 			EtaStatus::Spent => "Reached → Spent".to_owned(),
 			EtaStatus::NoHistory => "No ETA yet".to_owned(),
 			EtaStatus::NotAdding => "No ETA: nothing is being added".to_owned(),
-			EtaStatus::SpendingRecorded => "No ETA: spending recorded".to_owned(),
 			EtaStatus::Eta {
 				month,
 				optimistic,
@@ -124,7 +120,6 @@ pub fn goal_eta(
 	goal: &GoalId,
 	current: YearMonth,
 	available: Money,
-	spending_recorded: bool,
 	scenario: Option<&Scenario>,
 ) -> Result<GoalEta, CoreError> {
 	let overlay = Overlay::new(scenario);
@@ -166,12 +161,6 @@ pub fn goal_eta(
 	let eta = |pace: i64| months_to_go(remaining, pace, goal, current, overlay);
 	let status = match pace {
 		_ if found.status == GoalStatus::Reached && available < found.target => EtaStatus::Spent,
-		_ if found.status == GoalStatus::Active
-			&& spending_recorded
-			&& budget.format.decimal_places() != 2 =>
-		{
-			EtaStatus::SpendingRecorded
-		}
 		_ if found.status == GoalStatus::Reached || remaining == Money::ZERO => EtaStatus::Reached,
 		None => EtaStatus::NoHistory,
 		Some((mid, max, min)) => match eta(mid)? {
@@ -265,32 +254,11 @@ pub fn spending_to_date(
 	Ok(total)
 }
 
-/// D77's trigger: outside a 2-place budget, whether the goal category has
-/// any spending through the end of `month`, the month whose envelope is
-/// read. Actual's `available` reads every row in that envelope, a purchase
-/// dated after today included, so the trigger does too. The ETA and the
-/// pace line pass the current month; a suggestion passes the suggested one.
-/// (Spending to date, the figure, stays through `today`.)
-pub fn spending_recorded(
-	budget: &BudgetData,
-	classification: &Classification,
-	category: &CategoryId,
-	month: YearMonth,
-) -> Result<bool, CoreError> {
-	if budget.format.decimal_places() == 2 {
-		return Ok(false);
-	}
-	let month_end = veritas_reports::Period::month(month).last();
-	Ok(spending_to_date(classification, category, month_end)? != Money::ZERO)
-}
-
 /// The ETA of every goal that isn't closed, with `available` read from the
-/// envelope sheet for the current month. A what-if never changes D77's "No
-/// ETA: spending recorded".
+/// envelope sheet for the current month.
 pub fn goal_etas(
 	budget: &BudgetData,
 	sheet: &EnvelopeSheet,
-	classification: &Classification,
 	today: CivilDate,
 	scenario: Option<&Scenario>,
 ) -> Result<Vec<GoalEta>, CoreError> {
@@ -303,8 +271,7 @@ pub fn goal_etas(
 			let available = sheet
 				.category(current, &goal.category)
 				.map_or(Money::ZERO, |cell| cell.balance);
-			let recorded = spending_recorded(budget, classification, &goal.category, current)?;
-			goal_eta(budget, &goal.id, current, available, recorded, scenario)
+			goal_eta(budget, &goal.id, current, available, scenario)
 		})
 		.collect()
 }

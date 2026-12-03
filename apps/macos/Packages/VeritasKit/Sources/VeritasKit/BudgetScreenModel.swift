@@ -22,6 +22,15 @@ public final class BudgetScreenModel {
 	}
 
 	private var quickStep: (text: String, step: Int)?
+	/// The action whose plan the popover is showing before it writes (TB-2.7).
+	public private(set) var confirming: QuickAction?
+	/// The amount Hold is asking to confirm and what the core says it writes (TB-2.7).
+	public private(set) var holdConfirming: (amount: Int64, preview: HoldPreview)?
+
+	public enum QuickAction: Hashable, Sendable {
+		case assign
+		case fundGoals
+	}
 	public private(set) var goals: [GoalSummary] = []
 	public var selection: String?
 	public private(set) var editing: AmountFieldModel?
@@ -143,6 +152,7 @@ public final class BudgetScreenModel {
 	public func previousMonth() async {
 		guard canGoBack else { return }
 		quickStep = nil
+		cancelConfirmation()
 		month = Self.shift(month, by: -1)
 		await load()
 	}
@@ -150,6 +160,7 @@ public final class BudgetScreenModel {
 	public func nextMonth() async {
 		guard canGoForward else { return }
 		quickStep = nil
+		cancelConfirmation()
 		month = Self.shift(month, by: 1)
 		await load()
 	}
@@ -252,6 +263,53 @@ public final class BudgetScreenModel {
 	/// TB-4: the current month only; the read disables it otherwise.
 	public func fundGoalsMonthly() async {
 		await quickAction(.fundGoalsMonthly(month: month), counting: .goals)
+	}
+
+	/// The popover's click on a quick action: with `requiresConfirm` it only
+	/// shows the plan, otherwise it runs at once (TB-2.7).
+	public func startQuickAction(_ action: QuickAction) async {
+		guard let actions = toBudgetActions else { return }
+		let plan = action == .assign ? actions.assign : actions.fundGoals
+		if plan.requiresConfirm {
+			confirming = action
+		} else {
+			await run(action)
+		}
+	}
+
+	public func confirmQuickAction() async {
+		guard let action = confirming else { return }
+		confirming = nil
+		await run(action)
+	}
+
+	/// Hold's click: `true` when it wrote. With `requiresConfirm` it only
+	/// keeps the amount for the confirm step.
+	public func startHold(_ amount: Int64) async -> Bool {
+		if toBudgetActions?.hold.requiresConfirm == true,
+		   let preview = await workspace.holdPreview(month, amount: amount) {
+			holdConfirming = (amount, preview)
+			return false
+		}
+		return await holdForNextMonth(amount)
+	}
+
+	public func confirmHold() async -> Bool {
+		guard let amount = holdConfirming?.amount else { return false }
+		holdConfirming = nil
+		return await holdForNextMonth(amount)
+	}
+
+	public func cancelConfirmation() {
+		confirming = nil
+		holdConfirming = nil
+	}
+
+	private func run(_ action: QuickAction) async {
+		switch action {
+		case .assign: await assignToUnderfunded()
+		case .fundGoals: await fundGoalsMonthly()
+		}
 	}
 
 	/// Undoes the last quick action, the step its result line offers.

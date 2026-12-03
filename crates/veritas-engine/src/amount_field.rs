@@ -32,7 +32,7 @@ pub struct AmountEdit {
 /// grouping separators, no currency symbol, two decimals unless the fraction
 /// is hidden, and `-0` shown as `0`.
 pub fn edit_text(amount: Money, format: NumberFormat, hide_fraction: bool) -> String {
-	edit_text_at(amount, format, hide_fraction, 2)
+	amount_text(amount, format, if hide_fraction { 0 } else { 2 })
 }
 
 /// The register's edit text (`serializeTransaction` with
@@ -43,15 +43,30 @@ pub fn register_edit_text(amount: Money, format: NumberFormat, hide_fraction: bo
 	edit_text(amount, format, hide_fraction && amount.minor() % 100 == 0)
 }
 
-/// `forEdit` at the currency's `places`, as budget cells show amounts
-/// (`useFormat`, CLS-12, D63).
-pub fn edit_text_at(
+/// Actual's budget `forEdit` (`useFormat.ts:214-232`, CLS-12.17): the stored
+/// amount over 100 at the currency's places, a stored fraction always with
+/// both decimals, and no decimals at all when the budget hides fractions.
+pub fn budget_edit_text(
 	amount: Money,
 	format: NumberFormat,
 	hide_fraction: bool,
-	places: u8,
+	currency_places: u8,
 ) -> String {
-	let digits = magnitude_text(amount.minor().unsigned_abs(), format, hide_fraction, places);
+	let places = if hide_fraction {
+		0
+	} else if amount.minor() % 100 != 0 {
+		2
+	} else {
+		currency_places
+	};
+	amount_text(amount, format, places)
+}
+
+/// A stored amount (2 implied decimals in every currency, CLS-12.15) shown
+/// with `places` decimals, rounded half away from zero, with a hyphen for a
+/// negative and none on an amount that shows as zero.
+pub fn amount_text(amount: Money, format: NumberFormat, places: u8) -> String {
+	let digits = magnitude_text(amount.minor().unsigned_abs(), format, places);
 	if amount.is_negative() && digits.bytes().any(|b| b.is_ascii_digit() && b != b'0') {
 		format!("-{digits}")
 	} else {
@@ -59,41 +74,50 @@ pub fn edit_text_at(
 	}
 }
 
-/// The digits of a magnitude, without a sign.
-fn magnitude_text(magnitude: u64, format: NumberFormat, hide_fraction: bool, places: u8) -> String {
-	// No currency has more than 3 places; 10^18 still fits a u64.
-	let places = places.min(18);
-	let scale = 10u64.pow(u32::from(places));
-	let (whole, fraction) = if hide_fraction || places == 0 {
-		// Intl rounds half away from zero.
-		((magnitude + scale / 2) / scale, None)
-	} else {
-		(magnitude / scale, Some(magnitude % scale))
+/// The digits of a stored magnitude shown with `places` decimals, without a
+/// sign. Fewer than 2 places round half away from zero, as Intl does; more
+/// than 2 pad with zeros that are never stored.
+fn magnitude_text(magnitude: u64, format: NumberFormat, places: u8) -> String {
+	let (whole, fraction) = match places {
+		0 => (magnitude / 100 + u64::from(magnitude % 100 >= 50), None),
+		1 => {
+			let tenths = magnitude / 10 + u64::from(magnitude % 10 >= 5);
+			(tenths / 10, Some(format!("{}", tenths % 10)))
+		}
+		_ => {
+			let padding = "0".repeat(usize::from(places - 2));
+			(
+				magnitude / 100,
+				Some(format!("{:02}{padding}", magnitude % 100)),
+			)
+		}
 	};
 	let mut text = group_digits(whole, format);
 	if let Some(fraction) = fraction {
 		text.push(format.decimal_separator());
-		text.push_str(&format!("{fraction:0width$}", width = usize::from(places)));
+		text.push_str(&fraction);
 	}
 	text
 }
 
-/// A register-scale amount as copy shows it (CLS-12.3): the budget's
-/// currency places (rounded half away from zero when fewer than 2, or when
-/// the budget hides fractions), its number style, a true minus, and the
-/// symbol placed and spaced by the budget's preferences, unset reading as
-/// Actual's default (before, no space).
-pub fn register_currency_text(amount: Money, prefs: &FormatPrefs) -> String {
-	let whole = prefs.hide_fraction || prefs.decimal_places() == 0;
-	currency_text_at(amount, prefs, 2, whole)
+/// A stored amount as copy shows it (CLS-12.3): the budget's currency places,
+/// or none when the budget hides fractions, rounded half away from zero, its
+/// number style, a true minus, and the symbol placed and spaced by the
+/// budget's preferences, unset reading as Actual's default (before, no space).
+pub fn currency_text(amount: Money, prefs: &FormatPrefs) -> String {
+	let places = if prefs.hide_fraction {
+		0
+	} else {
+		prefs.decimal_places()
+	};
+	currency_text_at(amount, prefs, places)
 }
 
-/// An amount with `places` implied decimals as copy shows it, with the
-/// budget's number style, a true minus and its symbol (CLS-12.3). `whole`
-/// drops the fraction, rounding half away from zero.
-pub fn currency_text_at(amount: Money, prefs: &FormatPrefs, places: u8, whole: bool) -> String {
+/// A stored amount as copy shows it with exactly `places` decimals, with the
+/// budget's number style, a true minus and its symbol (CLS-12.3).
+pub fn currency_text_at(amount: Money, prefs: &FormatPrefs, places: u8) -> String {
 	let format = NumberFormat::from_preference(prefs.number_format.as_deref().unwrap_or(""));
-	let digits = magnitude_text(amount.minor().unsigned_abs(), format, whole, places);
+	let digits = magnitude_text(amount.minor().unsigned_abs(), format, places);
 	let shown_zero = digits.chars().all(|c| !c.is_ascii_digit() || c == '0');
 	let sign = if amount.is_negative() && !shown_zero {
 		"\u{2212}"
@@ -153,8 +177,14 @@ pub fn single_operator_rule(original_text: &str, new_text: &str) -> String {
 
 /// Commits the field's text as it stands, as Actual's `InputValue` does on
 /// Return, Tab or blur. The single-operator rule has already shaped the text
-/// keystroke by keystroke, so it isn't applied again here.
+/// keystroke by keystroke, so it isn't applied again here. Every amount
+/// field reads this way, stored at 2 implied decimals in every currency
+/// (CLS-12.17): directional marks are dropped, then the text must be a clean
+/// number or a formula that evaluates (FIN-7). Unlike Actual 26.12 it never
+/// falls back to the digits, so `1/0`, `(5`, `5+` and `12abc` keep the old
+/// value (D37).
 pub fn commit_amount(current: Money, text: &str, format: NumberFormat) -> AmountEdit {
+	let text: String = text.chars().filter(|c| !is_bidi_control(*c)).collect();
 	let kept = |rejection| AmountEdit {
 		amount: current,
 		rejection: Some(rejection),
@@ -162,7 +192,7 @@ pub fn commit_amount(current: Money, text: &str, format: NumberFormat) -> Amount
 	if text.trim().is_empty() {
 		return kept(Rejection::Empty);
 	}
-	match eval_expression(text, format) {
+	match eval_expression(&text, format) {
 		None => kept(Rejection::NotAnAmount),
 		Some(value) => match amount_to_minor(value) {
 			Ok(amount) => AmountEdit {
@@ -172,6 +202,40 @@ pub fn commit_amount(current: Money, text: &str, format: NumberFormat) -> Amount
 			Err(rejection) => kept(rejection),
 		},
 	}
+}
+
+/// The marks Actual strips before reading an amount
+/// (`[\u200E\u200F\u202A-\u202E\u2066-\u2069]`).
+fn is_bidi_control(c: char) -> bool {
+	matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Why refused text can't be read, when there's more to say than "not an
+/// amount": text that reads in another number format, such as `1,500.50`
+/// in a dot-comma budget (FIN-7). `None` when the text reads, or reads in
+/// no format.
+pub fn other_format_hint(text: &str, format: NumberFormat) -> Option<String> {
+	let text: String = text.chars().filter(|c| !is_bidi_control(*c)).collect();
+	if eval_expression(&text, format).is_some() {
+		return None;
+	}
+	let others = [
+		NumberFormat::CommaDot,
+		NumberFormat::DotComma,
+		NumberFormat::SpaceComma,
+		NumberFormat::ApostropheDot,
+		NumberFormat::CommaDotIn,
+	];
+	others
+		.into_iter()
+		.filter(|other| other.decimal_separator() != format.decimal_separator())
+		.any(|other| eval_expression(&text, other).is_some_and(f64::is_finite))
+		.then(|| {
+			format!(
+				"This budget writes amounts like {}.",
+				edit_text(Money::from_minor(123_456), format, false)
+			)
+		})
 }
 
 /// Actual's `amountToInteger` with two decimal places: `Math.round(v * 100)`.
@@ -218,8 +282,7 @@ mod tests {
 				symbol_position: Some(if after { "after" } else { "before" }.to_owned()),
 				symbol_space: Some(space.to_string()),
 			};
-		let text =
-			|minor, prefs: &FormatPrefs| register_currency_text(Money::from_minor(minor), prefs);
+		let text = |minor, prefs: &FormatPrefs| currency_text(Money::from_minor(minor), prefs);
 		let usd = prefs(Some("USD"), "comma-dot", false, false, false);
 		assert_eq!(text(2_000, &usd), "$20.00", "DEBT-2.2's example");
 		assert_eq!(text(-123_456, &usd), "\u{2212}$1,234.56");
@@ -238,8 +301,7 @@ mod tests {
 
 	#[test]
 	fn copy_shows_the_extreme_amounts_exactly() {
-		let text =
-			|minor| register_currency_text(Money::from_minor(minor), &FormatPrefs::default());
+		let text = |minor| currency_text(Money::from_minor(minor), &FormatPrefs::default());
 		assert_eq!(text(i64::MIN), "\u{2212}92,233,720,368,547,758.08");
 		assert_eq!(text(i64::MAX), "92,233,720,368,547,758.07");
 		let edit = |minor| edit_text(Money::from_minor(minor), NumberFormat::CommaDot, false);
@@ -247,24 +309,51 @@ mod tests {
 	}
 
 	#[test]
-	fn edit_text_follows_the_currencys_places() {
+	fn budget_edit_text_is_actuals_for_edit_on_the_one_scale() {
 		let text = |minor, hide, places| {
-			edit_text_at(
+			budget_edit_text(
 				Money::from_minor(minor),
 				NumberFormat::CommaDot,
 				hide,
 				places,
 			)
 		};
-		assert_eq!(text(5_000, false, 0), "5,000");
-		assert_eq!(text(-5_000, false, 0), "-5,000");
-		assert_eq!(text(1_234_567, false, 3), "1,234.567");
-		assert_eq!(text(-5, false, 3), "-0.005");
-		assert_eq!(text(1_234_500, true, 3), "1,235");
 		assert_eq!(
-			text(123_456, false, 2),
-			edit_text(Money::from_minor(123_456), NumberFormat::CommaDot, false)
+			text(150_000, false, 0),
+			"1,500",
+			"CLS-12.17: yen at 0 places"
 		);
+		assert_eq!(
+			text(150_050, false, 0),
+			"1,500.50",
+			"a stored fraction shows"
+		);
+		assert_eq!(
+			text(150_050, true, 0),
+			"1,501",
+			"hidden fractions show none"
+		);
+		assert_eq!(text(-150_000, false, 0), "-1,500");
+		assert_eq!(text(150_000, false, 2), "1,500.00");
+		assert_eq!(
+			text(150_000, false, 3),
+			"1,500.000",
+			"a trailing 0 never stored"
+		);
+		assert_eq!(text(-20, true, 0), "0", "no minus on a zero");
+	}
+
+	#[test]
+	fn amounts_show_at_any_places_rounding_half_away_from_zero() {
+		let text =
+			|minor, places| amount_text(Money::from_minor(minor), NumberFormat::CommaDot, places);
+		assert_eq!(text(2_000_000, 0), "20,000", "CLS-12.19");
+		assert_eq!(text(50_049, 0), "500");
+		assert_eq!(text(50_050, 0), "501");
+		assert_eq!(text(-50_050, 0), "-501");
+		assert_eq!(text(-20, 0), "0");
+		assert_eq!(text(123_456, 2), "1,234.56");
+		assert_eq!(text(123_456, 1), "1,234.6");
 	}
 
 	#[test]
@@ -282,6 +371,25 @@ mod tests {
 		);
 		assert_eq!(text(-5, true), "-0.05");
 		assert_eq!(text(10_000, false), "100.00");
+	}
+
+	#[test]
+	fn fin_7_text_in_the_other_number_format_says_why() {
+		assert_eq!(
+			other_format_hint("1,500.50", NumberFormat::DotComma).as_deref(),
+			Some("This budget writes amounts like 1.234,56.")
+		);
+		assert_eq!(
+			other_format_hint("1.500,50", NumberFormat::CommaDot).as_deref(),
+			Some("This budget writes amounts like 1,234.56.")
+		);
+		assert_eq!(
+			other_format_hint("1.500,50", NumberFormat::DotComma),
+			None,
+			"it reads"
+		);
+		assert_eq!(other_format_hint("12abc", NumberFormat::DotComma), None);
+		assert_eq!(other_format_hint("1/0", NumberFormat::DotComma), None);
 	}
 
 	#[test]

@@ -100,7 +100,7 @@ struct NetProfitTool: AssistantTool {
 	static func text(_ column: NetProfitColumn, period: AssistantPeriod, format: MoneyFormat) -> String {
 		lines.compactMap { line -> String? in
 			let total = NetProfitModel.value(line, in: column).total
-			let figure = "\(ReportWords.line(line)), \(period.label): \(format.currency(total, on: .register))"
+			let figure = "\(ReportWords.line(line)), \(period.label): \(format.currency(total))"
 			switch line {
 			case .debtPaydown: return "\(figure). It is not spending.\(total < 0 ? " \(negativeDebtPaydown)" : "")"
 			case .savings: return "\(figure). It is not spending.\(total < 0 ? " \(negativeSavings)" : "")"
@@ -138,9 +138,8 @@ struct BudgetMonthTool: AssistantTool {
 	/// The Budget screen with hidden envelopes left out, as it opens. AI-7:
 	/// its figures say "activity", never "spent".
 	static func text(_ sheet: BudgetMonth, format: MoneyFormat) -> String {
-		func amount(_ value: Int64) -> String { format.currency(value, on: .budget) }
-		var text = sheet.mixedScaleNote.map { [$0] } ?? []
-		text += [
+		func amount(_ value: Int64) -> String { format.currency(value) }
+		var text = [
 			"Budget screen figures for \(ReportPeriod.monthYear(sheet.month))",
 			"To Budget: \(amount(sheet.toBudget))"
 		]
@@ -185,7 +184,7 @@ struct AccountsTool: AssistantTool {
 			if account.offBudget { traits.append("off budget") }
 			if account.closed { traits.append("closed") }
 			let suffix = traits.isEmpty ? "" : " (\(traits.joined(separator: ", ")))"
-			return "\(account.name): \(format.amount(account.total, on: .register))\(suffix)"
+			return "\(account.name): \(format.amount(account.total))\(suffix)"
 		}
 		return text.joined(separator: "\n")
 	}
@@ -197,7 +196,7 @@ struct AccountsTool: AssistantTool {
 enum StatementText {
 	static func lines(_ lines: [StatementLine], format: MoneyFormat) -> [String] {
 		lines.map { line in
-			line.amount.map { "\(line.title): \(format.amount($0, on: .register))" } ?? line.title
+			line.amount.map { "\(line.title): \(format.amount($0))" } ?? line.title
 		}
 	}
 }
@@ -267,30 +266,19 @@ struct GoalsTool: AssistantTool {
 		Self.text(try await context.queries.goals(today: context.today), format: context.format)
 	}
 
-	/// In a 0-place budget (CLS-12.14) the core's note comes first, a goal's mixed
-	/// figure is labeled only "available", and spending to date has its own line.
 	static func text(_ list: GoalList, format: MoneyFormat) -> String {
 		guard !list.goals.isEmpty else { return "This budget has no goals." }
-		var text = list.mixedScaleNote.map { [$0] } ?? []
-		text.append("Goals")
+		var text = ["Goals"]
 		for goal in list.goals {
-			text += lines(goal, format: format, zeroPlaces: list.zeroPlaces)
+			text += lines(goal, format: format)
 		}
 		return text.joined(separator: "\n")
 	}
 
-	/// The goal card's figures: whole units on the budget scale, spending on the register's.
-	static func lines(_ goal: GoalSummary, format: MoneyFormat, zeroPlaces: Bool) -> [String] {
-		func whole(_ value: Int64) -> String { format.wholeCurrency(value, on: .budget) }
-		func monthly(_ value: Int64) -> String { format.currency(value, on: .budget) }
-		var parts: [String]
-		if zeroPlaces {
-			parts = goal.state == .reachedSpent
-				? ["target \(whole(goal.target))", "available \(format.currency(goal.available, on: .budget))"]
-				: ["available \(whole(goal.progressAmount))", "target \(whole(goal.target))"]
-		} else {
-			parts = ["\(whole(goal.progressAmount)) of \(whole(goal.target)) (\(goal.progressPercent)%)"]
-		}
+	static func lines(_ goal: GoalSummary, format: MoneyFormat) -> [String] {
+		func whole(_ value: Int64) -> String { format.wholeCurrency(value) }
+		func monthly(_ value: Int64) -> String { format.currency(value) }
+		var parts = ["\(whole(goal.progressAmount)) of \(whole(goal.target)) (\(goal.progressPercent)%)"]
 		if let date = goal.targetDate { parts.append("target date \(StatementsModel.date(date, style: .wide))") }
 		switch goal.state {
 		case .active:
@@ -299,20 +287,19 @@ struct GoalsTool: AssistantTool {
 			case .behind(let needed): parts.append("behind, needs \(monthly(needed)) a month")
 			case .noHistory(let needed): parts.append("needs \(monthly(needed)) a month")
 			case .notAdding(let needed): parts.append("nothing is being added, needs \(monthly(needed)) a month")
-			case .spendingRecorded: parts.append("no ETA, spending recorded")
 			case nil: if let suggested = goal.suggestedMonthly { parts.append("budget \(monthly(suggested)) a month") }
 			}
 		case .reached:
 			parts.append(goal.reachedMonth.map { "reached in \(ReportPeriod.monthYear($0))" } ?? "reached")
 		case .reachedSpent:
 			parts.append("reached, then spent")
-			if !zeroPlaces { parts.append("available \(format.currency(goal.available, on: .budget))") }
+			parts.append("available \(format.currency(goal.available))")
 		case .closed:
 			parts.append(goal.closedMonth.map { "closed in \(ReportPeriod.monthYear($0))" } ?? "closed")
 		}
 		var lines = ["\(goal.name): \(parts.joined(separator: ", "))"]
 		if goal.state == .reachedSpent || goal.state == .closed {
-			lines.append("\(goal.name) spending to date: \(format.currency(goal.spent, on: .register))")
+			lines.append("\(goal.name) spending to date: \(format.currency(goal.spent))")
 		}
 		return lines
 	}
@@ -346,7 +333,7 @@ struct TaxSummaryTool: AssistantTool {
 	static func text(_ summary: TaxSummary, format: MoneyFormat) -> String {
 		var text = ["Tax summary for \(summary.year)"]
 		text += summary.buckets.map { bucket in
-			let line = "\(TaxBuckets.name(bucket.bucket)): \(format.amount(bucket.total, on: .register)) from \(bucket.count) \(bucket.count == 1 ? "transaction" : "transactions")"
+			let line = "\(TaxBuckets.name(bucket.bucket)): \(format.amount(bucket.total)) from \(bucket.count) \(bucket.count == 1 ? "transaction" : "transactions")"
 			return TaxBuckets.note(for: bucket).map { "\(line). \($0)" } ?? line
 		}
 		if summary.buckets.isEmpty { text.append("No transactions are in a tax bucket this year.") }
@@ -388,8 +375,8 @@ struct SavedReportTool: AssistantTool {
 		let settings = view.settings
 		let range = !settings.dateStatic ? (settings.dateRange ?? "\(settings.startDate) to \(settings.endDate)") : "\(settings.startDate) to \(settings.endDate)"
 		var text = ["Saved report \(name), \(settings.balanceType.title) by \(settings.groupBy.title.lowercased()), \(range)"]
-		text += data.groups.map { "\($0.name): \(format.amount($0.amount, on: .register))" }
-		text.append("Total: \(format.amount(data.total, on: .register))")
+		text += data.groups.map { "\($0.name): \(format.amount($0.amount))" }
+		text.append("Total: \(format.amount(data.total))")
 		return text.joined(separator: "\n")
 	}
 }

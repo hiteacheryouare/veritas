@@ -2,7 +2,7 @@
 //! everything the popover shows, and the refusals the two commands share
 //! with it, so a row the read disables is a command the core refuses.
 
-use veritas_domain::{BudgetData, CategoryId, CoreError, YearMonth};
+use veritas_domain::{BudgetData, CategoryId, CoreError, Money, YearMonth};
 use veritas_engine::{BudgetEditor, EnvelopeSheet, FillReason, Skip, ToBudgetPlan};
 
 use crate::budget::year_month;
@@ -17,7 +17,7 @@ pub enum ToBudgetState {
 	Overbudgeted,
 }
 
-/// Why a row can't act (TB-1.3, TB-1.4, TB-2.6). The shell writes the
+/// Why a row can't act (TB-1.3, TB-1.4). The shell writes the
 /// subtitle from it.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum ToBudgetBlock {
@@ -32,9 +32,6 @@ pub enum ToBudgetBlock {
 	NoGoalNeedsFunding,
 	/// "Goals are funded for the current month only."
 	NotCurrentMonth,
-	/// "Spending is recorded at 2 places and budgets at {places}, so To
-	/// Budget can't be trusted here."
-	MixedScale { places: u8 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -89,6 +86,9 @@ pub struct ToBudgetPlanView {
 	/// Hidden envelopes that would otherwise qualify (TB-2.3).
 	pub hidden_left_out: u32,
 	pub skipped: Vec<ToBudgetSkip>,
+	/// v31, TB-2.7: while the CLS-12.20 notice stands, show the plan and ask
+	/// before running the command.
+	pub requires_confirm: bool,
 }
 
 /// Hold for next month… (TB-5) and the hold rows Actual shows beside it.
@@ -103,9 +103,47 @@ pub struct ToBudgetHold {
 	pub held: i64,
 	/// Income held by auto hold this month.
 	pub auto_held: i64,
-	/// "Reset next month's buffer": something is manually held. Available in
-	/// every currency, since it only sets the hold to 0 (TB-5.4).
+	/// "Reset next month's buffer": something is manually held.
 	pub can_reset: bool,
+	/// v31, TB-2.7: show the amount to hold and the To Budget left after it,
+	/// and ask before holding.
+	pub requires_confirm: bool,
+}
+
+/// v31, TB-2.7: what Hold for next month… would write for a typed amount,
+/// from the same TB-5.2 clamp the command uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct HoldPreview {
+	/// The change to the month's hold; negative releases part of it.
+	pub change: i64,
+	pub held_after: i64,
+	pub to_budget_after: i64,
+}
+
+/// The hold preview for `month`, or `None` when Hold would write nothing
+/// because To Budget is 0 or below. A month the sheet doesn't cover gets a
+/// sheet of its own, as the command does.
+pub(crate) fn hold_preview(
+	data: &BudgetData,
+	sheet: &EnvelopeSheet,
+	month: Month,
+	amount: i64,
+) -> Result<Option<HoldPreview>, CoreError> {
+	let month = year_month(month)?;
+	let own;
+	let sheet = if sheet.months().contains(&month) {
+		sheet
+	} else {
+		own = EnvelopeSheet::compute(data, month.first_day())?;
+		&own
+	};
+	Ok(BudgetEditor::new(data, sheet)
+		.plan_hold(month, Money::from_minor(amount))?
+		.map(|plan| HoldPreview {
+			change: plan.change.minor(),
+			held_after: plan.held_after.minor(),
+			to_budget_after: plan.to_budget_after.minor(),
+		}))
 }
 
 /// Everything the To Budget card and its popover show (TB-10.1).
@@ -117,13 +155,6 @@ pub struct ToBudgetActions {
 	pub assign: ToBudgetPlanView,
 	pub fund_goals: ToBudgetPlanView,
 	pub hold: ToBudgetHold,
-}
-
-/// TB-2.6: outside a 2-place currency To Budget mixes two scales, so every
-/// cap would be measured against a figure that isn't true.
-pub(crate) fn mixed_scale(data: &BudgetData) -> Option<ToBudgetBlock> {
-	let places = data.format.decimal_places();
-	(places != 2).then_some(ToBudgetBlock::MixedScale { places })
 }
 
 /// TB-1.3: nothing to spend.
@@ -171,11 +202,10 @@ impl Planned {
 
 /// Assign to underfunded's plan for `month`, or why it can't act.
 pub(crate) fn plan_assign(
-	data: &BudgetData,
 	editor: &BudgetEditor<'_>,
 	month: YearMonth,
 ) -> Result<Planned, CoreError> {
-	if let Some(block) = mixed_scale(data).or_else(|| empty(editor.to_budget(month))) {
+	if let Some(block) = empty(editor.to_budget(month)) {
 		return Ok(Planned::blocked(block));
 	}
 	Ok(Planned::from(
@@ -187,16 +217,12 @@ pub(crate) fn plan_assign(
 /// Fund goals' monthly's plan for `month`, or why it can't act. `current` is
 /// the month of the session's today (TB-4.1).
 pub(crate) fn plan_fund_goals(
-	data: &BudgetData,
 	editor: &BudgetEditor<'_>,
 	month: YearMonth,
 	current: YearMonth,
 ) -> Result<Planned, CoreError> {
 	let not_current = (month != current).then_some(ToBudgetBlock::NotCurrentMonth);
-	if let Some(block) = mixed_scale(data)
-		.or(not_current)
-		.or_else(|| empty(editor.to_budget(month)))
-	{
+	if let Some(block) = not_current.or_else(|| empty(editor.to_budget(month))) {
 		return Ok(Planned::blocked(block));
 	}
 	Ok(Planned::from(
@@ -216,9 +242,6 @@ pub(crate) fn refusal(block: &ToBudgetBlock) -> CoreError {
 		ToBudgetBlock::NothingUnderfunded => "Nothing is underfunded.".to_owned(),
 		ToBudgetBlock::NoGoalNeedsFunding => "No active goal needs funding.".to_owned(),
 		ToBudgetBlock::NotCurrentMonth => "Goals are funded for the current month only.".to_owned(),
-		ToBudgetBlock::MixedScale { places } => format!(
-			"Spending is recorded at 2 places and budgets at {places}, so To Budget can't be trusted here."
-		),
 	})
 }
 
@@ -232,6 +255,7 @@ fn view(data: &BudgetData, planned: Planned) -> Result<ToBudgetPlanView, CoreErr
 	let Planned { block, plan } = planned;
 	let acts = block.is_none();
 	Ok(ToBudgetPlanView {
+		requires_confirm: veritas_session::amount_scale::old_scale_counts(data).is_some(),
 		envelopes: if acts {
 			u32::try_from(plan.envelopes()).unwrap_or(u32::MAX)
 		} else {
@@ -303,10 +327,10 @@ pub(crate) fn actions(
 		.ok_or_else(|| CoreError::Invalid(format!("{month} isn't in this budget.")))?;
 	let editor = BudgetEditor::new(data, sheet);
 	let to_budget = summary.to_budget.minor();
-	let assign = view(data, plan_assign(data, &editor, month)?)?;
+	let assign = view(data, plan_assign(&editor, month)?)?;
 	let fund_goals = view(
 		data,
-		plan_fund_goals(data, &editor, month, sheet.today().year_month())?,
+		plan_fund_goals(&editor, month, sheet.today().year_month())?,
 	)?;
 	let held = summary.manual_hold.minor();
 	let auto_held = summary.auto_hold.minor();
@@ -322,11 +346,12 @@ pub(crate) fn actions(
 		fund_goals,
 		hold: ToBudgetHold {
 			offered: auto_held == 0,
-			block: mixed_scale(data).or_else(|| empty(to_budget)),
+			block: empty(to_budget),
 			default_amount: to_budget.max(0),
 			held,
 			auto_held,
 			can_reset: held != 0,
+			requires_confirm: veritas_session::amount_scale::old_scale_counts(data).is_some(),
 		},
 	})
 }
@@ -346,13 +371,31 @@ impl Session {
 			session.with_sheet(today, |data, sheet| actions(data, sheet, month))
 		})
 	}
+
+	/// v31, TB-2.7: what `holdForNextMonth(month:amount:)` would write now,
+	/// for the confirm step: the change, the hold after it and To Budget after
+	/// it. `nil` when the hold would write nothing (To Budget is 0 or below).
+	/// Writes nothing.
+	pub fn hold_preview(
+		&self,
+		month: Month,
+		amount: i64,
+		today: String,
+	) -> Result<Option<HoldPreview>, FfiError> {
+		self.core.call(|session| {
+			let today = crate::budget::civil_date(&today)?;
+			session.with_sheet(today, |data, sheet| {
+				hold_preview(data, sheet, month, amount)
+			})
+		})
+	}
 }
 
 #[cfg(test)]
 mod tests {
 	#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-	use veritas_domain::{CategoryId, Money};
+	use veritas_domain::CategoryId;
 
 	use super::*;
 	use crate::accounts::TransactionDraft;
@@ -644,47 +687,137 @@ mod tests {
 	}
 
 	#[test]
-	fn tb_8_example_7_a_currency_without_two_places_disables_all_three() {
+	fn tb_8_example_7_a_currency_without_two_places_runs_all_three() {
+		// TB-2.6 retired (D83): the same stored amounts plan the same way in
+		// yen as in dollars, and Hold is planned, not refused.
 		let (_scratch, core) = imported("small");
 		core.pin_today(TODAY).unwrap();
-		let (block, sheet_to_budget, hold, reset) = core
-			.call(|session| {
+		let read_in = |code: &str| {
+			core.call(|session| {
 				let mut data = session.data()?.clone();
-				data.format.currency_code = Some("JPY".to_owned());
+				data.format.currency_code = Some(code.to_owned());
 				let sheet = EnvelopeSheet::compute(&data, crate::budget::civil_date(TODAY)?)?;
 				let read = actions(&data, &sheet, NOVEMBER)?;
-				let plan = |command: Command| {
-					veritas_session::Command::plan_with_sheet(&command, &data, &sheet)
-				};
-				Ok((
-					(read.assign.block, read.fund_goals.block, read.hold.block),
-					sheet
-						.summary(YearMonth::new(2026, 11)?)
-						.map(|s| s.to_budget),
-					plan(Command::HoldForNextMonth {
+				let hold = veritas_session::Command::plan_with_sheet(
+					&Command::HoldForNextMonth {
 						month: NOVEMBER,
 						amount: 1_000,
-					})
-					.map_err(|refused| refused.to_string()),
-					plan(Command::ResetHold { month: NOVEMBER }).is_ok(),
+					},
+					&data,
+					&sheet,
+				)
+				.map(|_| ())
+				.map_err(|refused| refused.to_string());
+				Ok((
+					(read.assign.block, read.fund_goals.block, read.hold.block),
+					(read.assign.total, read.fund_goals.total, read.to_budget),
+					hold,
 				))
 			})
-			.unwrap();
-		let yen = Some(ToBudgetBlock::MixedScale { places: 0 });
-		assert_eq!(block, (yen.clone(), yen.clone(), yen), "TB-2.6");
-		assert!(sheet_to_budget.is_some_and(|figure| figure != Money::ZERO));
+			.unwrap()
+		};
 		assert_eq!(
-			hold.err().as_deref(),
-			Some(
-				"Spending is recorded at 2 places and budgets at 0, so To Budget can't be trusted here."
-			),
-			"TB-5.4: the Hold command is refused with the block the row shows"
+			read_in("JPY"),
+			read_in("USD"),
+			"one scale: the plan doesn't depend on places"
 		);
-		assert!(reset, "TB-5.4: Reset only sets the hold to 0");
+		let confirm = |code: &str, stamped: bool| {
+			core.call(|session| {
+				let mut data = session.data()?.clone();
+				data.format.currency_code = Some(code.to_owned());
+				if stamped {
+					data.settings.insert(
+						veritas_domain::SettingKey::AmountScale,
+						veritas_domain::SettingKey::ONE_SCALE.to_owned(),
+					);
+				}
+				let sheet = EnvelopeSheet::compute(&data, crate::budget::civil_date(TODAY)?)?;
+				let read = actions(&data, &sheet, NOVEMBER)?;
+				Ok((
+					read.assign.requires_confirm,
+					read.fund_goals.requires_confirm,
+					read.hold.requires_confirm,
+				))
+			})
+			.unwrap()
+		};
 		assert_eq!(
-			refusal(&ToBudgetBlock::MixedScale { places: 3 }).to_string(),
-			"Spending is recorded at 2 places and budgets at 3, so To Budget can't be trusted here."
+			confirm("JPY", false),
+			(true, true, true),
+			"TB-2.7: an unstamped yen budget with budget amounts previews first"
 		);
+		assert_eq!(confirm("JPY", true), (false, false, false), "stamped");
+		assert_eq!(confirm("USD", false), (false, false, false), "2 places");
+	}
+
+	#[test]
+	fn tb_2_7_the_hold_preview_is_the_clamp_the_command_writes() {
+		// TB-5.2 through one engine function: the preview and the command
+		// can't disagree, and To Budget of 0 or below previews nothing.
+		let (_scratch, core) = imported("small");
+		core.pin_today(TODAY).unwrap();
+		let preview = |amount: i64| {
+			core.call(|session| {
+				session.with_sheet(crate::budget::civil_date(TODAY)?, |data, sheet| {
+					hold_preview(data, sheet, NOVEMBER, amount)
+				})
+			})
+			.unwrap()
+		};
+		let to_budget = || {
+			core.call(|session| {
+				session.with_sheet(crate::budget::civil_date(TODAY)?, |data, sheet| {
+					actions(data, sheet, NOVEMBER).map(|read| read.to_budget)
+				})
+			})
+			.unwrap()
+		};
+		let start = to_budget();
+		assert!(start > 1_000, "{start}");
+		assert_eq!(
+			preview(1_000),
+			Some(HoldPreview {
+				change: 1_000,
+				held_after: 1_000,
+				to_budget_after: start - 1_000,
+			})
+		);
+		assert_eq!(
+			preview(start + 5_000).map(|p| (p.change, p.to_budget_after)),
+			Some((start, 0)),
+			"nothing above To Budget is held"
+		);
+		core.call(|session| {
+			session.perform(&Command::HoldForNextMonth {
+				month: NOVEMBER,
+				amount: 1_000,
+			})
+		})
+		.unwrap();
+		assert_eq!(
+			to_budget(),
+			start - 1_000,
+			"the command wrote what was previewed"
+		);
+		assert_eq!(
+			preview(-5_000),
+			Some(HoldPreview {
+				change: -1_000,
+				held_after: 0,
+				to_budget_after: start,
+			}),
+			"a release stops at what is held"
+		);
+		core.call(|session| {
+			session.perform(&Command::HoldForNextMonth {
+				month: NOVEMBER,
+				amount: start - 1_000,
+			})
+		})
+		.unwrap();
+		assert_eq!(to_budget(), 0);
+		assert_eq!(preview(500), None, "To Budget 0: Hold writes nothing");
+		assert_eq!(preview(-500), None, "and releases nothing; Reset does");
 	}
 
 	#[test]

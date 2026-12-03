@@ -25,6 +25,9 @@ struct GoalsScreen: View {
 	var body: some View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: Spacing.s6) {
+				if let notice = goals.oldScaleNotice {
+					OldScaleNotice(text: notice) { await workspace.dismissOldScaleNotice() }
+				}
 				LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s4, alignment: .top), count: Self.columns), spacing: Spacing.s4) {
 					ForEach(goals.open) { goal in
 						LargeGoalCard(goal: goal, format: goals.format, isSelected: goals.selection == goal.id) { closing = goal }
@@ -46,9 +49,6 @@ struct GoalsScreen: View {
 							}
 						}
 					}
-				}
-				if let note = goals.mixedScaleNote {
-					MixedScaleNote(text: note)
 				}
 			}
 			.padding(Spacing.s5)
@@ -229,7 +229,7 @@ private struct LargeGoalCard: View {
 		.motion(.fast, value: isSelected)
 		.contentShape(.rect)
 		.accessibilityElement(children: .contain)
-		.accessibilityLabel("\(goal.name), \(format.wholeCurrency(goal.progressAmount, on: .budget)) of \(format.wholeCurrency(goal.target, on: .budget)), \(words.note)")
+		.accessibilityLabel("\(goal.name), \(format.wholeCurrency(goal.progressAmount)) of \(format.wholeCurrency(goal.target)), \(words.note)")
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier("goal.\(goal.id)")
 	}

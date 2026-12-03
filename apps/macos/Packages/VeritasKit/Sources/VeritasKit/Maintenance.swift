@@ -85,6 +85,7 @@ public extension AuditCheck {
 		case .mappingCycle: "Merged items that point to each other"
 		case .duplicateBudgetCell: "Budget amount stored twice"
 		case .unknownTaxBucket: "Unknown tax bucket"
+		case .oldScaleAmounts: "Amounts saved at an older scale"
 		}
 	}
 }

@@ -3,20 +3,10 @@ import VeritasCore
 
 /// Formats amounts that cross the bridge as integer minor units, with the
 /// budget's number format and its currency's row from the core (CLS-12.3).
+/// Every amount carries two implied decimals whatever the currency (D83).
 /// Negatives use a real minus sign, U+2212. Integer arithmetic only (CLS-12.5).
 public struct MoneyFormat: Hashable, Sendable {
 	public static let minus = "\u{2212}"
-
-	/// D63 stores a 0-place budget's numbers on two scales 100 times apart, so
-	/// every call names the scale of the number it shows (CLS-12.9).
-	public enum Scale: Hashable, Sendable {
-		/// Transaction amounts and everything summed from them alone, such as
-		/// account balances: always two implied places.
-		case register
-		/// Budget cells, holds and goal amounts, and every number on the
-		/// envelope sheet, mixed ones included (CLS-12.10): the currency's places.
-		case budget
-	}
 
 	public var currencySymbol: String
 	public var symbolFirst: Bool
@@ -26,10 +16,12 @@ public struct MoneyFormat: Hashable, Sendable {
 	public var decimalSeparator: String
 	/// Lakh and crore grouping (`1,00,000.33`): three digits, then twos.
 	public var groupsInTwosAfterThousands: Bool
-	/// The currency's places from Actual's table: 2 for most, 0 for JPY, KRW and IRR.
+	/// The currency's places from Actual's table: 2 for most, 0 for JPY, KRW and IRR. Display only: every amount is stored with 2 implied decimals (CLS-12.15).
 	public var decimalPlaces: UInt8
 	/// Actual's hide-fraction preference: amounts show no decimals at all.
 	public var hidesDecimals: Bool
+
+	static let impliedPlaces = 2
 
 	public init(
 		currencySymbol: String = "$",
@@ -87,47 +79,46 @@ public struct MoneyFormat: Hashable, Sendable {
 	}
 
 	/// `2,140.18`, `−612.33`: rows, columns and the sidebar.
-	public func amount(_ minorUnits: Int64, on scale: Scale) -> String {
+	public func amount(_ minorUnits: Int64) -> String {
 		let shown = shownPlaces
-		let magnitude = Self.rounded(minorUnits.magnitude, from: impliedPlaces(scale), to: shown)
+		let magnitude = Self.rounded(minorUnits.magnitude, from: Self.impliedPlaces, to: shown)
 		return sign(minorUnits, magnitude) + digits(magnitude, places: shown)
 	}
 
 	/// `2,140.18`, `(612.33)`: a statement shows a negative in parentheses (ST-3).
-	public func statement(_ minorUnits: Int64, on scale: Scale) -> String {
+	public func statement(_ minorUnits: Int64) -> String {
 		let shown = shownPlaces
-		let magnitude = Self.rounded(minorUnits.magnitude, from: impliedPlaces(scale), to: shown)
+		let magnitude = Self.rounded(minorUnits.magnitude, from: Self.impliedPlaces, to: shown)
 		let text = digits(magnitude, places: shown)
 		return sign(minorUnits, magnitude).isEmpty ? text : "(\(text))"
 	}
 
 	/// `$312.40`, `−$34.75`, `12,50€`: titles and hero figures.
-	public func currency(_ minorUnits: Int64, on scale: Scale) -> String {
+	public func currency(_ minorUnits: Int64) -> String {
 		let shown = shownPlaces
-		let magnitude = Self.rounded(minorUnits.magnitude, from: impliedPlaces(scale), to: shown)
+		let magnitude = Self.rounded(minorUnits.magnitude, from: Self.impliedPlaces, to: shown)
 		return sign(minorUnits, magnitude) + withSymbol(digits(magnitude, places: shown))
 	}
 
 	/// `$34.75` for both 3475 and -3475: prose that names the direction in words.
-	public func currencyMagnitude(_ minorUnits: Int64, on scale: Scale) -> String {
+	public func currencyMagnitude(_ minorUnits: Int64) -> String {
 		let shown = shownPlaces
-		return withSymbol(digits(Self.rounded(minorUnits.magnitude, from: impliedPlaces(scale), to: shown), places: shown))
+		return withSymbol(digits(Self.rounded(minorUnits.magnitude, from: Self.impliedPlaces, to: shown), places: shown))
 	}
 
 	/// `$1,120`: goal cards, rounded half away from zero to the whole unit (CLS-12.4).
-	public func wholeCurrency(_ minorUnits: Int64, on scale: Scale) -> String {
-		let magnitude = Self.rounded(minorUnits.magnitude, from: impliedPlaces(scale), to: 0)
+	public func wholeCurrency(_ minorUnits: Int64) -> String {
+		let magnitude = Self.rounded(minorUnits.magnitude, from: Self.impliedPlaces, to: 0)
 		return sign(minorUnits, magnitude) + withSymbol(digits(magnitude, places: 0))
 	}
 
-	/// A figure for a chart's axis, in whole units of the currency: register
-	/// amounts always carry 2 places, budget amounts the budget's own.
-	public func chartValue(_ minorUnits: Int64, on scale: Scale) -> Double {
-		chartValue(Double(minorUnits), on: scale)
+	/// A figure for a chart's axis, in whole units of the currency.
+	public func chartValue(_ minorUnits: Int64) -> Double {
+		chartValue(Double(minorUnits))
 	}
 
-	public func chartValue(_ minorUnits: Double, on scale: Scale) -> Double {
-		minorUnits / pow(10, Double(impliedPlaces(scale)))
+	public func chartValue(_ minorUnits: Double) -> Double {
+		minorUnits / 100
 	}
 
 	/// `$12k`, `$2.5k`, `−$800`: a chart axis label for a `chartValue`, with the symbol where the budget puts it.
@@ -156,13 +147,6 @@ public struct MoneyFormat: Hashable, Sendable {
 
 	private var shownPlaces: Int {
 		hidesDecimals ? 0 : Int(decimalPlaces)
-	}
-
-	private func impliedPlaces(_ scale: Scale) -> Int {
-		switch scale {
-		case .register: 2
-		case .budget: Int(decimalPlaces)
-		}
 	}
 
 	private func withSymbol(_ digits: String) -> String {
