@@ -429,6 +429,10 @@ fn a_month_of_bills_posts_the_same_rows_whether_veritas_actual_or_both_open_the_
 		veritas.maintain(day.to_owned()).unwrap();
 		match day {
 			"2026-11-02" => {
+				assert!(
+					!veritas.state().unwrap().can_undo,
+					"the run is not an undo step, as in Actual"
+				);
 				veritas.undo().unwrap();
 				assert!(
 					veritas
@@ -436,7 +440,7 @@ fn a_month_of_bills_posts_the_same_rows_whether_veritas_actual_or_both_open_the_
 						.unwrap()
 						.entities
 						.is_empty(),
-					"undoing the run leaves the day marked done, so nothing reposts today"
+					"once a day"
 				);
 				let rent = veritas
 					.bills(day.to_owned())
@@ -446,8 +450,8 @@ fn a_month_of_bills_posts_the_same_rows_whether_veritas_actual_or_both_open_the_
 					.unwrap();
 				assert_eq!(
 					rent.status,
-					BillStatus::Due,
-					"rent is unpaid again, on its due day"
+					BillStatus::Paid,
+					"undo never takes back what the service posted"
 				);
 			}
 			"2026-11-13" => {
@@ -550,6 +554,41 @@ fn a_month_of_bills_posts_the_same_rows_whether_veritas_actual_or_both_open_the_
 	);
 	assert_eq!(schedules(&ours), schedules(&theirs));
 	assert_eq!(schedules(&turns), schedules(&theirs));
+}
+
+#[test]
+fn opening_a_budget_on_a_bills_due_day_posts_it_and_leaves_nothing_to_undo() {
+	// R-BILL-2, R-REL-5: the app opens a budget and runs `maintain` at once.
+	// On all-features, Rent auto-posts on 3 Dec 2026, so the open posts it,
+	// and there's still nothing to undo or redo, as when Actual opens it.
+	const RENT_BILL: &str = "a03f874c-fde2-4296-b515-fa2f0fb33c4b";
+	let day = "2026-12-03";
+	let scratch = Scratch::new("open-undo");
+	let zip =
+		Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/all-features.zip");
+	let session = import(&scratch, &zip, "budget");
+	see(&session, day);
+	assert_eq!(bill_on(&session, RENT_BILL, day).status, BillStatus::Due);
+
+	let posted = session.maintain(day.to_owned()).unwrap();
+	assert!(
+		posted
+			.entities
+			.iter()
+			.any(|e| e.kind == EntityKind::Transaction),
+		"the open posted Rent"
+	);
+	assert_eq!(bill_on(&session, RENT_BILL, day).status, BillStatus::Paid);
+	let state = session.state().unwrap();
+	assert!(!state.can_undo, "opening a budget leaves nothing to undo");
+	assert!(!state.can_redo);
+	session.close().unwrap();
+
+	let session = reopen(&scratch, "budget");
+	see(&session, day);
+	session.maintain(day.to_owned()).unwrap();
+	assert!(!session.state().unwrap().can_undo, "nor does reopening it");
+	session.close().unwrap();
 }
 
 fn bill_on(session: &Session, id: &str, day: &str) -> veritas_ffi::BillSummary {
