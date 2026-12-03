@@ -269,6 +269,10 @@ impl<B: Backend> Core<B> {
 		})
 	}
 
+	pub(crate) fn refresh_budget_range(&self, today: &str) -> Result<(), FfiError> {
+		self.call(|session| session.refresh_budget_range(crate::budget::civil_date(today)?))
+	}
+
 	pub(crate) fn budget_month(&self, month: Month, today: &str) -> Result<BudgetMonth, FfiError> {
 		self.call(|session| {
 			let today = crate::budget::civil_date(today)?;
@@ -581,6 +585,15 @@ impl Session {
 	) -> Result<GoalClosePreview, FfiError> {
 		self.core
 			.goal_close_preview(&goal_id, &release_to_category_id, &today)
+	}
+
+	/// Call when the Budget screen opens, before `budget_month`: the months
+	/// reach three past the latest allocation, up to sixty after today's
+	/// (Actual 26.12, PAR-1). Every commit, undo and redo grows it too; this
+	/// catches a file changed before the screen opened. It never shrinks while
+	/// the budget stays open.
+	pub fn refresh_budget_range(&self, today: String) -> Result<(), FfiError> {
+		self.core.refresh_budget_range(&today)
 	}
 
 	pub fn budget_month(&self, month: Month, today: String) -> Result<BudgetMonth, FfiError> {
@@ -1513,6 +1526,183 @@ pub(crate) mod tests {
 			core.budget_month(far, &today).unwrap().month,
 			sheet.last_month
 		);
+	}
+
+	#[test]
+	fn the_months_grow_after_an_allocation_and_never_shrink_while_open() {
+		// PAR-1 rules 1 and 2, as Actual 26.12's desktop re-asks for the
+		// bounds after each change
+		let (_scratch, core) = imported("budget-range");
+		let (month, today) = this_month();
+		let far = Month {
+			year: 2999,
+			month: 1,
+		};
+		let last = core.budget_month(month, &today).unwrap().last_month;
+		let envelope = envelopes(&core.budget_month(month, &today).unwrap())[0].clone();
+		let set = |amount: i64| {
+			core.perform(Command::SetBudget {
+				month: last,
+				category_id: envelope.id.clone(),
+				amount,
+			})
+			.unwrap();
+		};
+		set(1234);
+		let extended: Month = crate::budget::year_month(last)
+			.unwrap()
+			.offset(3)
+			.unwrap()
+			.into();
+		assert_eq!(
+			core.budget_month(far, &today).unwrap().month,
+			extended,
+			"the edit itself adds the months"
+		);
+		core.refresh_budget_range(&today).unwrap();
+		assert_eq!(core.budget_month(far, &today).unwrap().month, extended);
+
+		set(0);
+		core.refresh_budget_range(&today).unwrap();
+		core.undo().unwrap();
+		core.undo().unwrap();
+		assert_eq!(
+			core.budget_month(far, &today).unwrap().month,
+			extended,
+			"the range never shrinks while the budget is open"
+		);
+	}
+
+	/// Fred's P1-11, with P1-9's numbers: with the Budget screen open, an
+	/// allocation in 2028-09 creates months through 2028-12, so rollover from
+	/// 2028-02 writes 11 rows and Car carries -30.00 into 2028-03.
+	#[test]
+	fn rollover_after_an_allocation_past_the_end_reaches_the_new_months() {
+		let (_scratch, core) = imported("small");
+		let today = "2027-03-10";
+		let ym = |text: &str| -> Month { veritas_domain::YearMonth::parse(text).unwrap().into() };
+		let far = ym("2999-01");
+		core.refresh_budget_range(today).unwrap();
+		assert_eq!(
+			core.budget_month(far, today).unwrap().month,
+			ym("2028-03"),
+			"small.zip allocates nothing past 2027-12"
+		);
+		let january = core.budget_month(ym("2028-01"), today).unwrap();
+		let car = envelopes(&january)[0].clone();
+		let other = envelopes(&january)[1].id.clone();
+		let account = core
+			.accounts()
+			.unwrap()
+			.accounts
+			.into_iter()
+			.find(|a| !a.off_budget && !a.closed)
+			.unwrap()
+			.id;
+		core.perform(Command::SetBudget {
+			month: ym("2028-02"),
+			category_id: car.id.clone(),
+			amount: 10_000,
+		})
+		.unwrap();
+		let mut purchase = typed(&account, -(13_000 + car.available));
+		purchase.date = "2028-02-10".to_owned();
+		purchase.category_id = Some(car.id.clone());
+		add(&core, purchase);
+		let available = |month: &str| {
+			envelopes(&core.budget_month(ym(month), today).unwrap())
+				.into_iter()
+				.find(|e| e.id == car.id)
+				.unwrap()
+				.available
+		};
+		assert_eq!(available("2028-02"), -3_000);
+
+		core.perform(Command::SetBudget {
+			month: ym("2028-09"),
+			category_id: other,
+			amount: 5_000,
+		})
+		.unwrap();
+		let rollover = || {
+			core.perform(Command::SetCarryover {
+				month: ym("2028-02"),
+				category_id: car.id.clone(),
+				carryover: true,
+			})
+			.unwrap();
+		};
+		let flagged = || -> Vec<String> {
+			core.call(|session| {
+				Ok(session
+					.data()?
+					.budget_cells
+					.values()
+					.filter(|cell| cell.category.as_str() == car.id && cell.carryover)
+					.map(|cell| cell.month.to_string())
+					.collect())
+			})
+			.unwrap()
+		};
+		rollover();
+		let months = flagged();
+		assert_eq!(months.len(), 11, "{months:?}");
+		assert_eq!(months.first().map(String::as_str), Some("2028-02"));
+		assert_eq!(months.last().map(String::as_str), Some("2028-12"));
+		assert_eq!(available("2028-03"), -3_000);
+		assert_eq!(available("2028-12"), -3_000);
+
+		core.undo().unwrap();
+		core.undo().unwrap();
+		assert!(flagged().is_empty());
+		assert_eq!(
+			core.budget_month(far, today).unwrap().month,
+			ym("2028-12"),
+			"undoing the allocation keeps the months"
+		);
+		rollover();
+		assert_eq!(flagged().len(), 11);
+	}
+
+	/// Fred's P1-12: a session date earlier than the latest it has seen
+	/// restarts from that date's own range, and no budget row changes.
+	#[test]
+	fn a_session_date_moving_back_restarts_the_budget_range() {
+		let (_scratch, core) = imported("small");
+		let ym = |text: &str| -> Month { veritas_domain::YearMonth::parse(text).unwrap().into() };
+		let far = ym("2999-01");
+		core.refresh_budget_range("2027-03-10").unwrap();
+		let january = core.budget_month(ym("2028-01"), "2027-03-10").unwrap();
+		let other = envelopes(&january)[1].id.clone();
+		let set = |amount: i64| {
+			core.perform(Command::SetBudget {
+				month: ym("2028-09"),
+				category_id: other.clone(),
+				amount,
+			})
+			.unwrap();
+		};
+		set(5_000);
+		assert_eq!(
+			core.budget_month(far, "2027-03-10").unwrap().month,
+			ym("2028-12")
+		);
+		set(0);
+		let cells = || {
+			core.call(|session| Ok(session.data()?.budget_cells.clone()))
+				.unwrap()
+		};
+		let before = cells();
+		assert_eq!(
+			core.budget_month(far, "2027-03-10").unwrap().month,
+			ym("2028-12")
+		);
+
+		assert_eq!(
+			core.budget_month(far, "2027-02-10").unwrap().month,
+			ym("2028-02")
+		);
+		assert_eq!(cells(), before);
 	}
 
 	#[test]

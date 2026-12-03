@@ -20,6 +20,7 @@ pub use budget_edits::{
 	AverageSpan, BudgetEditor, BudgetWrites, CellWrite, Envelope, GoalColumns, HoldPlan,
 };
 pub use envelope::{
-	CategoryMonth, EnvelopeSheet, GroupMonth, MonthSheet, MonthSummary, SheetChange,
+	BudgetRange, CategoryMonth, EnvelopeSheet, GroupMonth, MonthSheet, MonthSummary, SheetChange,
+	latest_allocated_month,
 };
 pub use to_budget::{Fill, FillReason, Skip, ToBudgetPlan};

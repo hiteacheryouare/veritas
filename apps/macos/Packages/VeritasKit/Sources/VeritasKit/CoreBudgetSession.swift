@@ -142,6 +142,11 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.run { try session.retention() }
 	}
 
+	func refreshBudgetRange(today: String) async throws {
+		let session = session
+		try await Core.run { try session.refreshBudgetRange(today: today) }
+	}
+
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
 		let session = session
 		return try await Core.run { try session.budgetMonth(month: month, today: today) }

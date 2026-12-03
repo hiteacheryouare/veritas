@@ -331,14 +331,21 @@ private struct ToBudgetActionRow: View {
 			if showsList {
 				VStack(alignment: .leading, spacing: 2) {
 					ForEach(Array(fills.enumerated()), id: \.offset) { _, fill in
-						HStack {
-							Text(fill.name)
+						HStack(alignment: .firstTextBaseline) {
+							VStack(alignment: .leading, spacing: 0) {
+								Text(fill.name)
+								if let source = ToBudgetWords.source(fill, format: format) {
+									Text(source)
+								}
+							}
 							Spacer()
 							Text(ToBudgetWords.fill(fill, format: format))
 								.font(.figures(.caption))
 						}
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
+						.accessibilityElement(children: .ignore)
+						.accessibilityLabel(ToBudgetWords.line(fill, format: format))
 					}
 				}
 				.padding(.leading, Spacing.s2)

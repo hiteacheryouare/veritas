@@ -397,6 +397,16 @@ mod tests {
 	}
 
 	#[test]
+	fn par_8_every_result_that_is_not_finite_is_the_default() {
+		let eval = |text: &str| eval_arithmetic(text, NumberFormat::CommaDot);
+		for text in ["1/0", "-1/0", "0/0", "10^400", "10^400/10^400", "(5", "5+"] {
+			assert_eq!(eval(text), None, "{text:?}");
+		}
+		assert_eq!(eval("2*3"), Some(6.0));
+		assert_eq!(eval("10^300*10"), Some(1e301), "large but finite");
+	}
+
+	#[test]
 	fn fin_7_an_amount_field_reads_only_clean_numbers_and_whole_formulas() {
 		let read = |text: &str, format| eval_expression(text, format);
 		let comma_dot = NumberFormat::CommaDot;

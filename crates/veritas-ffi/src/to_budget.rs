@@ -52,6 +52,10 @@ pub struct ToBudgetFill {
 	pub name: String,
 	pub reason: ToBudgetFillReason,
 	pub goal_id: Option<String>,
+	/// TB-3.3: the goal Actual stored for the month, which the plan line
+	/// names as its source. `nil` for every other reason.
+	#[uniffi(default = None)]
+	pub stored_goal: Option<i64>,
 	pub need: i64,
 	pub amount: i64,
 }
@@ -276,18 +280,23 @@ fn view(data: &BudgetData, planned: Planned) -> Result<ToBudgetPlanView, CoreErr
 			plan.fills
 				.iter()
 				.map(|fill| {
-					let (reason, goal_id) = match &fill.reason {
-						FillReason::Overspent => (ToBudgetFillReason::Overspent, None),
-						FillReason::GoalShortfall => (ToBudgetFillReason::GoalShortfall, None),
-						FillReason::GoalMonthly(goal) => {
-							(ToBudgetFillReason::GoalMonthly, Some(goal.to_string()))
+					let (reason, goal_id, stored_goal) = match &fill.reason {
+						FillReason::Overspent => (ToBudgetFillReason::Overspent, None, None),
+						FillReason::GoalShortfall(goal) => {
+							(ToBudgetFillReason::GoalShortfall, None, Some(goal.minor()))
 						}
+						FillReason::GoalMonthly(goal) => (
+							ToBudgetFillReason::GoalMonthly,
+							Some(goal.to_string()),
+							None,
+						),
 					};
 					ToBudgetFill {
 						category_id: fill.category.to_string(),
 						name: name(&fill.category),
 						reason,
 						goal_id,
+						stored_goal,
 						need: fill.need.minor(),
 						amount: fill.amount.minor(),
 					}
@@ -551,6 +560,94 @@ mod tests {
 			read(&core).to_budget,
 			before.to_budget,
 			"one undo step undoes the whole action"
+		);
+	}
+
+	/// The popover for `month` after Actual 26.12 stored `goal` for `first`
+	/// in November when its automations were saved (TB-8 example 10).
+	fn with_stored_goal(
+		core: &crate::session::Core<veritas_store::Store>,
+		first: &str,
+		goal: i64,
+		long_goal: bool,
+		month: Month,
+	) -> (ToBudgetActions, i64) {
+		core.call(|session| {
+			let mut data = session.data()?.clone();
+			let november = YearMonth::new(2026, 11)?;
+			let category = CategoryId::new(first);
+			let cell = data
+				.budget_cells
+				.entry((november, category.clone()))
+				.or_insert(veritas_domain::BudgetCell {
+					month: november,
+					category,
+					budgeted: Money::ZERO,
+					carryover: false,
+					goal: None,
+					long_goal: false,
+				});
+			cell.goal = Some(Money::from_minor(goal));
+			cell.long_goal = long_goal;
+			let budgeted = cell.budgeted.minor();
+			let sheet = EnvelopeSheet::compute(&data, crate::budget::civil_date(TODAY)?)?;
+			Ok((actions(&data, &sheet, month)?, budgeted))
+		})
+		.unwrap()
+	}
+
+	#[test]
+	fn tb_8_example_10_the_plan_names_the_stored_goal_it_tops_up_to() {
+		let (_scratch, core) = imported("small");
+		core.pin_today(TODAY).unwrap();
+		let (first, _, _) = places(&core);
+		let (november, budgeted) = with_stored_goal(&core, &first, 20_000_000, false, NOVEMBER);
+		let fill = november
+			.assign
+			.fills
+			.iter()
+			.find(|fill| fill.category_id == first)
+			.unwrap();
+		assert_eq!(fill.reason, ToBudgetFillReason::GoalShortfall);
+		assert_eq!(fill.stored_goal, Some(20_000_000));
+		assert_eq!(fill.need, 20_000_000 - budgeted);
+		assert!(
+			november
+				.assign
+				.fills
+				.iter()
+				.filter(|fill| fill.reason != ToBudgetFillReason::GoalShortfall)
+				.all(|fill| fill.stored_goal.is_none()),
+			"only a goal line names a stored goal"
+		);
+
+		let december = Month {
+			year: 2026,
+			month: 12,
+		};
+		let (december, _) = with_stored_goal(&core, &first, 20_000_000, false, december);
+		assert!(
+			december
+				.assign
+				.fills
+				.iter()
+				.all(|fill| fill.category_id != first),
+			"the goal is November's only"
+		);
+	}
+
+	#[test]
+	fn tb_8_example_11_a_goal_target_is_not_topped_up() {
+		let (_scratch, core) = imported("small");
+		core.pin_today(TODAY).unwrap();
+		let (first, _, _) = places(&core);
+		let (november, _) = with_stored_goal(&core, &first, 20_000_000, true, NOVEMBER);
+		assert!(
+			november
+				.assign
+				.fills
+				.iter()
+				.all(|fill| fill.reason != ToBudgetFillReason::GoalShortfall)
 		);
 	}
 

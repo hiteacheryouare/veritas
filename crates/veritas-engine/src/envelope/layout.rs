@@ -1,6 +1,10 @@
 use std::collections::HashMap;
 
-use veritas_domain::{BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, YearMonth};
+use veritas_domain::{
+	BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, Money, YearMonth,
+};
+
+use super::activity::Activity;
 
 /// Which groups, categories and months get cells, in Actual's order.
 #[derive(Clone, Debug, PartialEq)]
@@ -92,20 +96,84 @@ fn month_number(month: YearMonth) -> i64 {
 	i64::from(month.year()) * 12 + i64::from(month.month())
 }
 
-/// Actual's `createAllBudgets`: three months before the earlier of the first
-/// transaction's month and today's month, through twelve months after today's.
-pub(super) fn created_months(
-	earliest: Option<YearMonth>,
-	today: CivilDate,
-) -> Result<Vec<YearMonth>, CoreError> {
-	let current = today.year_month();
-	let start = earliest.unwrap_or(current).min(current).offset(-3)?;
-	let end = current.offset(12)?;
-	let mut months = Vec::new();
-	let mut month = start;
-	while month <= end {
-		months.push(month);
-		month = month.offset(1)?;
+const MIN_MONTHS_AHEAD: i32 = 12;
+const MONTHS_AFTER_LATEST_ALLOCATION: i32 = 3;
+const MAX_MONTHS_AHEAD: i32 = 60;
+
+/// The months Actual's sheet holds, `first` through `last`, both included
+/// (docs/finance/parity-26-12.md PAR-1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BudgetRange {
+	pub first: YearMonth,
+	pub last: YearMonth,
+}
+
+impl BudgetRange {
+	/// Actual's `getBudgetRange` fed by `getLatestAllocatedMonth`
+	/// (`base.ts:27-80`): three months before the earlier of the first
+	/// transaction's month and today's month, through twelve months after
+	/// today's, or three months past the latest allocation when that is later,
+	/// held to sixty months after today's.
+	pub fn of(budget: &BudgetData, today: CivilDate) -> Result<Self, CoreError> {
+		Ok(BudgetRange {
+			first: Self::first_for(Activity::earliest_month(budget), today)?,
+			last: Self::last_for(budget, today)?,
+		})
 	}
-	Ok(months)
+
+	pub(super) fn last_for(budget: &BudgetData, today: CivilDate) -> Result<YearMonth, CoreError> {
+		let current = today.year_month();
+		let mut last = current.offset(MIN_MONTHS_AHEAD)?;
+		if let Some(latest) = latest_allocated_month(budget) {
+			let planned = latest.offset(MONTHS_AFTER_LATEST_ALLOCATION)?;
+			if planned > last {
+				last = planned.min(current.offset(MAX_MONTHS_AHEAD)?);
+			}
+		}
+		Ok(last)
+	}
+
+	pub(super) fn first_for(
+		earliest: Option<YearMonth>,
+		today: CivilDate,
+	) -> Result<YearMonth, CoreError> {
+		let current = today.year_month();
+		earliest.unwrap_or(current).min(current).offset(-3)
+	}
+
+	/// Both ranges hold today's month, so together they are one range again.
+	pub fn union(self, other: BudgetRange) -> BudgetRange {
+		BudgetRange {
+			first: self.first.min(other.first),
+			last: self.last.max(other.last),
+		}
+	}
+
+	pub fn months(self) -> Result<Vec<YearMonth>, CoreError> {
+		let mut months = Vec::new();
+		let mut month = self.first;
+		while month <= self.last {
+			months.push(month);
+			month = month.offset(1)?;
+		}
+		Ok(months)
+	}
+}
+
+/// `getLatestAllocatedMonth` (`base.ts:66-80`): the last month with a
+/// non-zero amount in a live category. `budget_cells` already holds the
+/// active type's table, `reflect_budgets` for a tracking budget.
+pub fn latest_allocated_month(budget: &BudgetData) -> Option<YearMonth> {
+	budget
+		.budget_cells
+		.values()
+		.filter(|cell| cell.budgeted != Money::ZERO)
+		.filter(|cell| {
+			budget
+				.categories
+				.get(&cell.category)
+				.is_some_and(|category| !category.tombstone)
+		})
+		.map(|cell| cell.month)
+		.max()
 }

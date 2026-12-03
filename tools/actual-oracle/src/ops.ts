@@ -471,6 +471,12 @@ export const applyOps = async (session: ActualSession, ops: Op[], { settleEachOp
 			await handler(session, op);
 			if (settleEachOp) {
 				await settle();
+				// Actual 26.12's desktop asks for the budget bounds again after
+				// every change to budget amounts, transactions, categories or
+				// preferences (desktop-client/src/sync-events.ts:21-31,134-141).
+				// Asking after every op is the same, because only those tables
+				// can move the bounds.
+				await session.internal.send('get-budget-bounds');
 			}
 		} catch (error) {
 			throw new Error(`Op #${index} (${op.op}) failed: ${(error as Error).message}`, { cause: error });
