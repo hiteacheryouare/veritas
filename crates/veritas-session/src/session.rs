@@ -607,6 +607,17 @@ impl<B: Backend> Session<B> {
 		read(bus.data(), sheet)
 	}
 
+	/// The Budget screen opened: Actual's `get-budget-bounds` creates the
+	/// months up to three past the latest allocation, held to sixty months
+	/// after today's, and keeps every month already created (PAR-1 rule 2).
+	pub fn refresh_budget_range(&mut self, today: CivilDate) -> Result<(), CoreError> {
+		self.today = today;
+		let State::Open(bus) = &self.state else {
+			return Err(closed());
+		};
+		self.sheet.refresh_range(bus.data(), today)
+	}
+
 	/// Runs `read` against the budget and every row's classification, which
 	/// is cached until a commit changes something it reads.
 	pub fn with_classification<T>(
@@ -943,7 +954,7 @@ impl<B: Backend> Session<B> {
 	}
 
 	fn reopen(&mut self, listeners: Listeners) -> Result<(), CoreError> {
-		self.sheet.clear();
+		self.sheet.reset();
 		self.register = None;
 		self.classification.clear();
 		match open_bus(&self.db, self.lock.as_ref(), listeners) {

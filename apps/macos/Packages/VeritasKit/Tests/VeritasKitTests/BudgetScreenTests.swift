@@ -94,6 +94,16 @@ struct BudgetScreenTests {
 		#expect(BudgetScreenModel.shift(Month(year: 2026, month: 12), by: 1) == Month(year: 2027, month: 1))
 	}
 
+	@Test func par_1_openingTheScreenRefreshesTheMonthsBeforeReadingTheSheet() async {
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		let screen = BudgetScreenModel(workspace: workspace, month: BudgetFakeSession.month)
+		await screen.open()
+		#expect(session.reads == ["range", "month"])
+		await screen.load()
+		#expect(session.reads == ["range", "month", "month"], "a reload after an edit leaves the months alone")
+	}
+
 	@Test func coveringOverspendingAndMovingBudgetSendTheirCommands() async {
 		// R-BUD-4
 		let screen = await openScreen()
@@ -442,6 +452,8 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 
 	/// Set by Assign to underfunded: Dining's overspending covered.
 	var diningCovered = false
+	/// The Budget screen's reads in order: "range" or "month".
+	var reads: [String] = []
 
 	/// Holds each goals read with what it read, until `releaseOldestGoals`, as a slow load would.
 	var holdsGoals = false
@@ -481,7 +493,12 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 		if case .assignToUnderfunded = command { diningCovered = true }
 	}
 
+	func refreshBudgetRange(today: String) async throws {
+		reads.append("range")
+	}
+
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
+		reads.append("month")
 		if month == slowMonth {
 			try await Task.sleep(for: .milliseconds(300))
 		}

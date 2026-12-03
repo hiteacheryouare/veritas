@@ -11,8 +11,8 @@ struct ToBudgetWordsTests {
 		ToBudgetPlanView(block: block, fills: fills, envelopes: envelopes, total: total, hiddenLeftOut: hidden, skipped: skipped, requiresConfirm: false)
 	}
 
-	func fill(_ name: String, need: Int64, amount: Int64, reason: ToBudgetFillReason = .overspent) -> ToBudgetFill {
-		ToBudgetFill(categoryId: name.lowercased(), name: name, reason: reason, goalId: nil, need: need, amount: amount)
+	func fill(_ name: String, need: Int64, amount: Int64, reason: ToBudgetFillReason = .overspent, storedGoal: Int64? = nil) -> ToBudgetFill {
+		ToBudgetFill(categoryId: name.lowercased(), name: name, reason: reason, goalId: nil, storedGoal: storedGoal, need: need, amount: amount)
 	}
 
 	@Test func tb_1_1_theLabelIsActualsOwn() {
@@ -55,6 +55,17 @@ struct ToBudgetWordsTests {
 		let goals = plan([laptop], envelopes: 1, total: 10_000, skipped: [ToBudgetSkip(goalId: "someday", name: "Someday", reason: .noTargetDate)])
 		#expect(ToBudgetWords.subtitle(goals, counting: .goals, format: format) == "1 goal, $100.00", "TB-4.5")
 		#expect(ToBudgetWords.notes(goals) == ["1 goal skipped: no target date"], "TB-4.3")
+	}
+
+	@Test func tb_8_example_10_aGoalLineNamesTheStoredGoalAsItsSource() {
+		let insurance = fill("Insurance", need: 15_000, amount: 15_000, reason: .goalShortfall, storedGoal: 20_000)
+		#expect(ToBudgetWords.source(insurance, format: format) == "Goal $200.00 in your automations")
+		#expect(ToBudgetWords.line(insurance, format: format) == "Insurance +$150.00, goal $200.00 in your automations")
+		let gas = fill("Gas", need: 3_000, amount: 3_000)
+		#expect(ToBudgetWords.source(gas, format: format) == nil, "an overspent line has no stored goal")
+		#expect(ToBudgetWords.line(gas, format: format) == "Gas +$30.00")
+		let short = fill("Insurance", need: 15_000, amount: 10_000, reason: .goalShortfall, storedGoal: 20_000)
+		#expect(ToBudgetWords.line(short, format: format) == "Insurance +$100.00 of $150.00, goal $200.00 in your automations")
 	}
 
 	@Test func tb_5_holdSaysHowMuchAndResetSaysWhatComesBack() {

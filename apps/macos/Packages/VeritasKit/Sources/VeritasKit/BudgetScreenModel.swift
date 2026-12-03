@@ -115,6 +115,12 @@ public final class BudgetScreenModel {
 	/// takes the screen back a month or shows a sheet from before the edit.
 	@ObservationIgnored private var loadGeneration = 0
 
+	/// The screen appeared: Actual's months as of now, then the sheet.
+	public func open() async {
+		await workspace.refreshBudgetRange()
+		await load()
+	}
+
 	public func load() async {
 		loadGeneration += 1
 		let generation = loadGeneration

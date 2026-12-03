@@ -128,6 +128,10 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func retention() async throws -> Retention
 	func setRetention(_ retention: Retention) async throws
 
+	/// The Budget screen opened: the months reach 3 past the latest budget
+	/// allocation, up to 60 after today's, and never shrink while the budget
+	/// stays open (Actual 26.12, PAR-1).
+	func refreshBudgetRange(today: String) async throws
 	/// The Budget screen for `month`. `today` is the local civil date, `YYYY-MM-DD`.
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth
 	/// The To Budget card's popover for `month` (docs/finance/to-budget.md
@@ -315,6 +319,9 @@ public extension BudgetSession {
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		throw FfiError.Invalid(message: "This session has no To Budget actions.")
 	}
+
+	/// Test sessions keep the range computed when the budget opened.
+	func refreshBudgetRange(today: String) async throws {}
 
 	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
 		throw FfiError.Invalid(message: "This session has no To Budget actions.")

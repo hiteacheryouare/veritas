@@ -250,6 +250,15 @@ public final class WorkspaceModel {
 		overview?.numberStyle ?? .commaDot
 	}
 
+	public func refreshBudgetRange() async {
+		guard let session else { return }
+		do {
+			try await session.refreshBudgetRange(today: Self.today())
+		} catch {
+			present(error, isRefresh: true)
+		}
+	}
+
 	public func budgetMonth(_ month: Month) async -> BudgetMonth? {
 		guard let session else { return nil }
 		do {

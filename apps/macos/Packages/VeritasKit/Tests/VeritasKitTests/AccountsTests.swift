@@ -127,6 +127,11 @@ struct AccountsTests {
 		await waitUntil { register.row(at: 300) != nil }
 		#expect(session.pages == [0, 250])
 		#expect(register.showsBalance)
+		await register.setSort(.date, ascending: true)
+		#expect(register.showsBalance, "oldest first keeps the running balance, as in Actual 26.12")
+		await register.setSort(.payee, ascending: true)
+		#expect(!register.showsBalance)
+		await register.setSort(.date, ascending: false)
 		await register.setFilter { $0.search = "fern" }
 		#expect(!register.showsBalance, "a filtered register has no running balance")
 	}
@@ -174,6 +179,19 @@ struct AccountsTests {
 		#expect(draft.amount == -3_640)
 		#expect(draft.categoryId == "household")
 		#expect(draft.id != nil, "the app picks the new row's id")
+	}
+
+	@Test func multiLineNotesSurviveOpeningAndSavingUnchanged() async {
+		// notes-keep-line-breaks-on-focus (Actual 26.12): opening a row and
+		// saving it without touching the notes keeps every line break.
+		var row = AccountsFakeSession.row("rent", amount: -150_000, payee: "Landlord")
+		row.notes = "March rent\nPaid early #home"
+		let editor = TransactionEditorModel(workspace: await workspace(), accountID: "checking", editing: row, reader: FakeAmounts.reader)
+		await editor.load()
+		#expect(editor.notes == "March rent\nPaid early #home")
+		#expect(await editor.save())
+		guard case .editTransaction(_, let draft) = session.commands.last else { Issue.record("no edit"); return }
+		#expect(draft.notes == "March rent\nPaid early #home")
 	}
 
 	@Test func aSplitSendsItsLinesWithTheSameSign() async {

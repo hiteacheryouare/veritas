@@ -104,6 +104,7 @@ fn random_sessions_match_actual(fixture: &str) {
 			for op in &ops {
 				session.run(op);
 			}
+			session.open_budget_screen();
 			Case { ops, session }
 		})
 		.collect();
