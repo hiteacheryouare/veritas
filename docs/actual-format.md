@@ -1030,7 +1030,7 @@ Budget type and tables are in §3.11.
 
 ### 5.2 Which months exist ("created months")
 
-The money rules for this section are `docs/finance/parity-26-12.md` PAR-1, with worked examples P1-1 to P1-10. This section is the file-format side.
+The money rules for this section are `docs/finance/parity-26-12.md` PAR-1, with worked examples P1-1 to P1-12. This section is the file-format side.
 
 `createAllBudgets` (`lc/server/budget/base.ts:468-503`), run on every budget load (`lc/server/budgetfiles/app.ts:785`) and on `get-budget-bounds` (`lc/server/budget/app.ts:146,205-207`). Desktop asks for the bounds each time the budget page mounts (`dc/components/budget/index.tsx:50`), and since 26.12 asks again while it is mounted after any applied change, local or synced, to `zero_budgets`, `reflect_budgets`, `transactions`, `categories` or `preferences` (`dc/sync-events.ts:21-31,134-141`). Actual's API calls `get-budget-bounds` before every budget-month read and write (`lc/server/api.ts:94-106,479-483`); its internal `budget/*` actions don't:
 
