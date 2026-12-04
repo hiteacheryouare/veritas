@@ -114,8 +114,8 @@ private struct EventFields: View {
 	private var datePicker: some View {
 		DatePicker(
 			"Date",
-			selection: Binding(get: { CivilDate.date(draft.date) ?? .now }, set: { draft.date = CivilDate.text($0) }),
-			in: (CivilDate.date(model.today) ?? .now)...,
+			selection: Binding(get: { CivilDate.date(draft.date) ?? AppClock.shared.now }, set: { draft.date = CivilDate.text($0) }),
+			in: (CivilDate.date(model.today) ?? AppClock.shared.now)...,
 			displayedComponents: .date
 		)
 		.labelsHidden()

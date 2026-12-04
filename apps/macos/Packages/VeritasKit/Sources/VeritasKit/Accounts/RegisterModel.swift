@@ -136,7 +136,7 @@ public final class RegisterModel {
 	private func loadChart() async {
 		guard let accountID, workspace.canPlanTransfers else { return }
 		let today = WorkspaceModel.today()
-		let monthAgo = Calendar.current.date(byAdding: .day, value: -30, to: .now).map(TransactionEditorModel.civilDate) ?? today
+		let monthAgo = Calendar.current.date(byAdding: .day, value: -30, to: AppClock.shared.now).map(TransactionEditorModel.civilDate) ?? today
 		let from = filter.from ?? monthAgo
 		let to = filter.to ?? today
 		history = await workspace.report { try await $0.balanceHistory(accountID, from: from, to: to) }

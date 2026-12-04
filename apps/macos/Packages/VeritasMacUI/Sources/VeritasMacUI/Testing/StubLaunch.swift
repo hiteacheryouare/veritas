@@ -8,19 +8,28 @@ import VeritasKit
 /// `-VeritasStubFindings YES`, `-VeritasStubBackupProblem YES` or
 /// `-VeritasStubHideDecimals YES`. The stub keeps
 /// the UI tests independent of fixtures, file panels and the sandbox.
+/// `-VeritasToday YYYY-MM-DD` pins the app's clock to that day, and only on a stub launch.
 struct StubLaunch {
 	static let budgetDirectory = URL(filePath: "/stub/budget", directoryHint: .isDirectory)
 	static let zip = URL(filePath: "/stub/Budget.zip")
 	static let backupFolder = URL(filePath: "/stub/Backups", directoryHint: .isDirectory)
 
-	static let current: StubLaunch? = StubLaunch(defaults: .standard)
+	static let current: StubLaunch? = launch(defaults: .standard, arguments: ProcessInfo.processInfo.arguments, pin: AppClock.pin)
+
+	static func launch(defaults: UserDefaults, arguments: [String], pin: (String) -> Void) -> StubLaunch? {
+		let launch = StubLaunch(defaults: defaults, arguments: arguments)
+		if let day = launch?.pinnedDay { pin(day) }
+		return launch
+	}
 
 	let opensBudgetOnLaunch: Bool
 	let library: StubLibrary
+	let pinnedDay: String?
 
-	init?(defaults: UserDefaults) {
+	init?(defaults: UserDefaults, arguments: [String]) {
 		guard let mode = defaults.string(forKey: "VeritasStub") else { return nil }
 		opensBudgetOnLaunch = mode == "open"
+		pinnedDay = arguments.firstIndex(of: "-VeritasToday").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
 		library = StubLibrary(
 			readOnly: defaults.string(forKey: "VeritasStubReadOnly").flatMap(Self.readOnlyKind),
 			importError: defaults.string(forKey: "VeritasStubImportError").flatMap(Self.error),
@@ -210,7 +219,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		lock.withLock {
 			backup = BackupStatus(
 				folder: backup.folder,
-				lastAt: .now,
+				lastAt: AppClock.shared.now,
 				lastFile: fails ? nil : "2026-11-11-Stub.zip",
 				lastProblem: fails ? "Can't write to /stub/Backups. Check that the folder exists." : nil
 			)

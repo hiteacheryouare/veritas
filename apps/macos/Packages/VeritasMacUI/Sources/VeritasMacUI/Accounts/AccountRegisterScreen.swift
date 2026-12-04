@@ -183,7 +183,7 @@ private struct RegisterFilters: View {
 			}
 		}
 
-		func bounds(today: Date = .now) -> (String?, String?) {
+		func bounds(today: Date = AppClock.shared.now) -> (String?, String?) {
 			let calendar = Calendar.current.civil
 			let civil = TransactionEditorModel.civilDate
 			switch self {

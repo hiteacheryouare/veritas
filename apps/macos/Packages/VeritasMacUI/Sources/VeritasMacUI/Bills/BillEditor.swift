@@ -377,7 +377,7 @@ struct BillEditor: View {
 	private func datePicker(_ text: Binding<String>, identifier: String) -> some View {
 		DatePicker(
 			"Date",
-			selection: Binding(get: { CivilDate.date(text.wrappedValue) ?? .now }, set: { text.wrappedValue = CivilDate.text($0) }),
+			selection: Binding(get: { CivilDate.date(text.wrappedValue) ?? AppClock.shared.now }, set: { text.wrappedValue = CivilDate.text($0) }),
 			displayedComponents: .date
 		)
 		.labelsHidden()

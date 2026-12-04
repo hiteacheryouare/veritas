@@ -10,7 +10,7 @@ struct NewGoalSheet: View {
 	@State private var name = ""
 	@State private var target: AmountFieldModel
 	@State private var hasDate = true
-	@State private var date = Calendar.current.date(byAdding: .month, value: 6, to: .now) ?? .now
+	@State private var date = Calendar.current.date(byAdding: .month, value: 6, to: AppClock.shared.now) ?? AppClock.shared.now
 	@State private var icon: String?
 	@State private var color = Color(ColorToken.moneyIncomeFill)
 	@State private var usesColor = false
@@ -48,7 +48,7 @@ struct NewGoalSheet: View {
 				LabeledRow("Target date") {
 					HStack {
 						Toggle("Target date", isOn: $hasDate).labelsHidden()
-						DatePicker("Target date", selection: $date, in: Date.now..., displayedComponents: .date)
+						DatePicker("Target date", selection: $date, in: AppClock.shared.now..., displayedComponents: .date)
 							.labelsHidden()
 							.disabled(!hasDate)
 					}
@@ -229,7 +229,7 @@ struct RetargetGoalSheet: View {
 		self.goal = goal
 		_target = State(initialValue: AmountFieldModel(amount: goal.target, style: goals.numberStyle, reader: goals.reader))
 		_hasDate = State(initialValue: goal.targetMonth != nil)
-		_date = State(initialValue: goal.targetMonth.flatMap(GoalWords.date) ?? .now)
+		_date = State(initialValue: goal.targetMonth.flatMap(GoalWords.date) ?? AppClock.shared.now)
 	}
 
 	var body: some View {
