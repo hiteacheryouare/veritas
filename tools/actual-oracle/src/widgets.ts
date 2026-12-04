@@ -13,6 +13,7 @@ export interface WidgetRequest {
 	cardHeight?: number;
 	captureRunDetail?: number;
 	capturePercentile?: number;
+	rank?: boolean;
 }
 
 const REPORTS = 'packages/desktop-client/src/components/reports';
@@ -387,8 +388,10 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 		// useResolvedMonteCarloConfig.ts resolves it, from the accountBalance
 		// binding's own query (spreadsheet/bindings.ts:23-31). A request's
 		// captureRunDetail records one run, as the report page asks for;
-		// capturePercentile picks it as the page's percentile picker does.
-		'monte-carlo-card': async ({ meta, captureRunDetail, capturePercentile }) => {
+		// capturePercentile picks it as the page's percentile picker does,
+		// with the cashflow chart the page draws for it; rank adds the runs
+		// list's worst-first order.
+		'monte-carlo-card': async ({ meta, captureRunDetail, capturePercentile, rank }) => {
 			const engine = await loadSource(`${REPORTS}/reports/monte-carlo/monteCarloSimulation.ts`);
 			const { q } = await import('@actual-app/api');
 			const config = engine.monteCarloConfigFromMeta(meta);
@@ -436,11 +439,47 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 						translate: (key: string, options: unknown) => JSON.stringify({ key, options })
 					})
 				);
-				picked = { simulationIndex, runDetail, stories };
+				const charts = await loadSource(`${REPORTS}/graphs/util/monteCarloCashflowChart.ts`);
+				const translate = (key: string, options: Record<string, unknown> = {}) =>
+					key.replace(/{{(\w+)}}/g, (_, name) => String(options[name]));
+				const cashflow = charts.buildMonteCarloCashflowChart({
+					rows: runDetail,
+					pots: resolved.pots,
+					contributions: resolved.contributions,
+					incomeStreams: resolved.incomeStreams,
+					spendingPhases: resolved.spendingPhases,
+					lumpSums: resolved.lumpSums,
+					startAge: config.currentAge,
+					translate
+				});
+				const pots = await loadSource(`${REPORTS}/graphs/util/monteCarloPotBalancesChart.ts`);
+				const potBalances = pots.buildMonteCarloPotBalancesChart({
+					rows: runDetail,
+					pots: resolved.pots,
+					startAge: config.currentAge,
+					translate
+				});
+				picked = { simulationIndex, runDetail, stories, cashflow, potBalances };
 			}
 			return {
 				balances,
 				...(picked != null && { picked }),
+				// The runs list as MonteCarloRunsTable.tsx:150-225 renders each
+				// row: the failure age, and the two amounts Math.round()ed.
+				...(rank && {
+					ranked: engine.rankSimulationsWorstFirst(result.endingBalances, result.depletionYearBySimulation),
+					runsList: engine
+						.rankSimulationsWorstFirst(result.endingBalances, result.depletionYearBySimulation)
+						.map((index: number) => {
+							const depletionYear = result.depletionYearBySimulation[index];
+							return {
+								simulationIndex: index,
+								depletionAge: depletionYear === -1 ? null : config.currentAge + depletionYear - 1,
+								endingBalance: Math.round(result.endingBalances[index]),
+								totalWithdrawn: Math.round(result.totalWithdrawnBySimulation[index])
+							};
+						})
+				}),
 				successPercent: Math.round(result.successRate * 1000) / 10,
 				startAge: config.currentAge,
 				endAge: config.currentAge + result.horizonYears,

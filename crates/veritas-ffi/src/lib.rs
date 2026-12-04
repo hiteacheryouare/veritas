@@ -87,8 +87,12 @@ pub use money::{
 	LoanPaymentProblem, LoanTerms, TagSummary, TransferPreview, TransferPurpose, evaluate_rate,
 };
 pub use monte_carlo::{
-	MonteCarloAllocation, MonteCarloBound, MonteCarloFactorRule, MonteCarloRuleAction,
-	MonteCarloRuleExplanation, MonteCarloRuleSettings, MonteCarloRun, MonteCarloWeights,
+	MonteCarloAllocation, MonteCarloBound, MonteCarloCashflow, MonteCarloCashflowGroup,
+	MonteCarloCashflowGroupKind, MonteCarloCashflowPoint, MonteCarloDepletionBin,
+	MonteCarloFactorRule, MonteCarloFanLine, MonteCarloFanPoint, MonteCarloFanView,
+	MonteCarloPotBalancesPoint, MonteCarloReport, MonteCarloReturnModel, MonteCarloRuleAction,
+	MonteCarloRuleExplanation, MonteCarloRuleSettings, MonteCarloRun, MonteCarloRunSummary,
+	MonteCarloSeries, MonteCarloSeriesColor, MonteCarloSeriesKind, MonteCarloWeights,
 	MonteCarloYear,
 };
 pub use records::{

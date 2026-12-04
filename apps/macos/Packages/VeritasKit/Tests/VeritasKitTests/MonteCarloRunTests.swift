@@ -49,7 +49,8 @@ struct MonteCarloRunTests {
 		],
 		pots: [MonteCarloPotChoice(id: "only", name: "", isSurplus: false, accessAge: nil)],
 		lumpSumNames: ["House deposit", ""], incomeStreamNames: [], hasContributions: false, rule: rule, survived: false,
-		totals: MonteCarloRunTotals(withdrawn: 12_000_000, tax: 0, fees: 0, income: 0, incomeTax: 0, lumpSums: 8_000_000)
+		totals: MonteCarloRunTotals(withdrawn: 12_000_000, tax: 0, fees: 0, income: 0, incomeTax: 0, lumpSums: 8_000_000),
+		cashflow: MonteCarloCashflow(inflow: [], outflow: [], groups: [], points: []), potBalances: []
 	)
 
 	let format = MoneyFormat()
@@ -126,6 +127,73 @@ struct MonteCarloRunTests {
 
 	@Test func theMonteCarloSettingsHaveNoRangeOrFilters() {
 		#expect(!WidgetKind.monteCarlo.hasTimeFrame && !WidgetKind.monteCarlo.hasFilters, "Actual's card has neither")
+	}
+
+	@Test func theReportPagesWordsAreActuals() {
+		let pots = [
+			MonteCarloPotChoice(id: "spare", name: "", isSurplus: true, accessAge: nil),
+			MonteCarloPotChoice(id: "isa", name: "ISA", isSurplus: false, accessAge: nil),
+			MonteCarloPotChoice(id: "other", name: "", isSurplus: false, accessAge: nil)
+		]
+		let label = { (kind: MonteCarloSeriesKind, index: UInt32, name: String) in
+			MonteCarloReportWords.label(MonteCarloSeries(kind: kind, index: index, name: name, color: .negative), pots: pots)
+		}
+		#expect(label(.pot, 2, "") == "Pot 2")
+		#expect(label(.income, 1, "") == "Income 2")
+		#expect(label(.phase, 0, "Go-go") == "Go-go")
+		#expect(label(.tax, 0, "") == "Tax")
+		#expect(label(.surplus, 0, "") == "Saved into Surplus cash")
+		#expect(label(.lumpSum, 0, "") == "One-off 1")
+		#expect(MonteCarloReportWords.heading(.lumpSums) == "One-off withdrawals")
+		#expect(MonteCarloReportWords.outcome(MonteCarloRunSummary(simulationIndex: 0, depletionAge: 82, endingBalance: 0, totalWithdrawn: 0)) == "Ran out at age 82")
+		#expect(MonteCarloReportWords.outcome(MonteCarloRunSummary(simulationIndex: 0, depletionAge: nil, endingBalance: 5, totalWithdrawn: 0)) == "Survived")
+		let report = MonteCarloReport(
+			simulationCount: 1_000, startAge: 60, runs: [], histogram: [MonteCarloDepletionBin(age: 82, count: 3)], failedCount: 3,
+			survivedCount: 997, earliestDepletionAge: 82, medianDepletionAge: 82, latestDepletionAge: 82,
+			fan: [MonteCarloFanPoint(year: 0, age: 60, p10: 1, p25: 2, p50: 3, p75: 4, p90: 5)], fanLines: [],
+			returnModel: .historicalSequence, historyFirstYear: 1928, historyLastYear: 2025
+		)
+		#expect(MonteCarloReportWords.histogramCaption(report) == "Only the 3 of 1000 scenarios that ran out of money are shown here - the other 997 kept a positive balance for the full horizon.")
+		#expect(MonteCarloReportWords.histogramSummary(report) == "Worst case: money ran out at age 82. Among failures, the typical depletion age was 82; the luckiest failure lasted until age 82.")
+		#expect(MonteCarloReportWords.bar(report.histogram[0], total: 1_000) == "3 of 1000 scenarios ran out of money at age 82")
+		#expect(MonteCarloReportWords.fanTooltipTitle(report.fan[0]) == "Start (age 60)")
+		#expect(MonteCarloReportWords.lineCaption(.singleWorst, simulationCount: 1_000) == "The unluckiest of all 1000 simulated runs - the one that ran out of money earliest.")
+		#expect(MonteCarloReportWords.lineLabel(.pessimistic) == "Pessimistic (30th percentile):")
+		#expect(MonteCarloReportModel.FanView.allCases.map(\.title) == ["All scenarios", "Single worst run", "Worst-case scenario (5th percentile)", "Pessimistic scenario (30th percentile)", "Median scenario (50th percentile)", "Optimistic scenario (70th percentile)"])
+		#expect(MonteCarloReportWords.returnModelNote(report).hasPrefix("Each scenario replays actual US market history (1928–2025, S&P 500"))
+	}
+
+	@MainActor @Test func theRunsListPagesJumpsAndOpensRunsThroughTheCore() async throws {
+		try await RealBudget.with { budget in
+			let dashboard = DashboardModel(workspace: budget.workspace)
+			await dashboard.load()
+			await dashboard.add(.monteCarlo)
+			let card = try #require(dashboard.sheet?.cards.last { $0.kind == .monteCarlo })
+			let model = MonteCarloReportModel(workspace: budget.workspace, widgetID: card.id)
+			await model.load()
+			let report = try #require(model.report)
+			#expect(report.runs.count == Int(report.simulationCount))
+			#expect(report.failedCount + report.survivedCount == report.simulationCount)
+			#expect(model.pageRows.count == MonteCarloReportModel.pageSize)
+			#expect(model.pageRows.first?.run.simulationIndex == report.runs[0].simulationIndex, "worst first")
+			model.jump(to: 0.5)
+			let median = Int((0.5 * Double(report.runs.count - 1)).rounded())
+			#expect(model.currentPage == median / MonteCarloReportModel.pageSize && model.highlightedRank == median)
+			model.sortOrder = .bestFirst
+			#expect(model.currentPage == 0 && model.highlightedRank == nil)
+			#expect(model.pageRows.first?.run.simulationIndex == report.runs.last?.simulationIndex, "best first")
+			#expect(model.view == .chart && model.fanView == .all)
+			#expect(report.fan.count == report.fanLines.first?.values.count, "every line has a value per point")
+			#expect(report.fanLines.map(\.view) == [.singleWorst, .worstCase, .pessimistic, .median, .optimistic])
+			#expect(report.historyFirstYear < report.historyLastYear)
+			let scenario = try #require(model.scenario)
+			#expect(scenario.cashflow.points.count == scenario.years.count)
+			#expect(scenario.potBalances.count == scenario.years.count)
+			await model.open(report.runs[0].simulationIndex)
+			#expect(model.selected?.simulationIndex == report.runs[0].simulationIndex)
+			model.closeRun()
+			#expect(model.selected == nil)
+		}
 	}
 
 	@MainActor @Test func aSavedPlanOpensYearByYearThroughTheCore() async throws {

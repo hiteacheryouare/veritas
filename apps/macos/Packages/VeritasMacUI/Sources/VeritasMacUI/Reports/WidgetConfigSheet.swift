@@ -12,6 +12,9 @@ struct WidgetConfigSheet: View {
 	let save: (WidgetConfig) -> Void
 	@State private var config: WidgetConfig
 	@State private var months: Int
+	/// View-only identities for the forecast lines, since a line added here
+	/// has no id until the core gives it one on save.
+	@State private var lineRows: RowIdentities
 	@Environment(\.dismiss) private var dismiss
 
 	init(card: DashboardCard, reports: [CustomReportItem], names: BudgetNames, style: NumberStyle, save: @escaping (WidgetConfig) -> Void) {
@@ -21,6 +24,7 @@ struct WidgetConfigSheet: View {
 		self.style = style
 		self.save = save
 		_config = State(initialValue: card.config)
+		_lineRows = State(initialValue: RowIdentities(count: card.config.forecastLines?.count ?? 0))
 		let frame = card.config.timeFrame
 		_months = State(initialValue: frame.flatMap { frame in frame.startMonth.flatMap { start in frame.endMonth.map { start.months(through: $0) + 1 } } } ?? 6)
 	}
@@ -156,6 +160,7 @@ struct WidgetConfigSheet: View {
 				conditions: config.conditions, conditionsOr: config.conditionsOr
 			)
 		]
+		lineRows = RowIdentities(count: 1)
 	}
 
 	private func line(_ index: Int) -> Binding<ForecastLineConfig> {
@@ -185,7 +190,10 @@ struct WidgetConfigSheet: View {
 						)
 						.labelsHidden()
 						.accessibilityLabel("\(CardWords.line(index + 1)) name")
-						Button(CardWords.removeLine) { config.forecastLines?.remove(at: index) }
+						Button(CardWords.removeLine) {
+							config.forecastLines?.remove(at: index)
+							lineRows.remove(at: index)
+						}
 							.buttonStyle(.borderless)
 							.disabled(lines.count == 1)
 							.accessibilityLabel("Remove \(CardWords.line(index + 1).lowercased())")
@@ -209,15 +217,18 @@ struct WidgetConfigSheet: View {
 				}
 				.accessibilityElement(children: .contain)
 				.accessibilityIdentifier("widgetConfig.line.\(index)")
+				.id(lineRows.id(at: index))
 			}
 			HStack(spacing: Spacing.s3) {
 				Button(CardWords.addLine) {
 					config.forecastLines?.append(
 						ForecastLineConfig(id: "", name: CardWords.line(lines.count + 1), accounts: nil, accountNames: [], conditions: [], conditionsOr: false)
 					)
+					lineRows.append()
 				}
 				.disabled(lines.count >= Int(config.forecastMaxLines))
 				.accessibilityIdentifier("widgetConfig.addLine")
+				.onChange(of: lines.count) { lineRows.match(count: lines.count) }
 				Text(CardWords.linesHint)
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)

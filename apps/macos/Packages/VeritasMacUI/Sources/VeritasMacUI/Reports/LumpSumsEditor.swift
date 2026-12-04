@@ -8,22 +8,35 @@ import VeritasKit
 struct LumpSumsEditor: View {
 	@Binding var settings: MonteCarloSettings
 	let style: NumberStyle
+	/// A lump sum added here has no id until the core gives it one on save,
+	/// so each row keeps a view-only identity of its own.
+	@State private var rows: RowIdentities
+
+	init(settings: Binding<MonteCarloSettings>, style: NumberStyle) {
+		_settings = settings
+		self.style = style
+		_rows = State(initialValue: RowIdentities(count: settings.wrappedValue.lumpSums.count))
+	}
 
 	var body: some View {
-		ForEach(Array(settings.lumpSums.enumerated()), id: \.element.id) { index, lumpSum in
-			Section(CardWords.lumpSumName(lumpSum, index: index)) {
-				LumpSumRows(lumpSum: binding(for: lumpSum.id), index: index, settings: settings, style: style) {
-					settings.lumpSums.removeAll { $0.id == lumpSum.id }
+		ForEach(Array(settings.lumpSums.indices), id: \.self) { index in
+			Section(CardWords.lumpSumName(settings.lumpSums[index], index: index)) {
+				LumpSumRows(lumpSum: binding(at: index), index: index, settings: settings, style: style) {
+					settings.lumpSums.remove(at: index)
+					rows.remove(at: index)
 				}
 			}
+			.id(rows.id(at: index))
 		}
 		Section {
 			Button("Add one-off withdrawal", systemImage: "plus") {
-				settings.lumpSums.append(settings.addedLumpSum())
+				settings.lumpSums.append(settings.newLumpSum)
+				rows.append()
 			}
 			.accessibilityIdentifier("widgetConfig.lumpSums.add")
 		} header: {
 			Text("One-off withdrawals")
+				.onChange(of: settings.lumpSums.count) { rows.match(count: settings.lumpSums.count) }
 		} footer: {
 			Text("Taken at an age, on top of that year's spending. The amount is what you receive after tax, in today's money. A withdrawal rule and the minimum spending never change it, and one the pots can't fund fails the plan.")
 				.font(.text(.caption))
@@ -31,11 +44,11 @@ struct LumpSumsEditor: View {
 		}
 	}
 
-	private func binding(for id: String) -> Binding<MonteCarloLumpSum> {
+	private func binding(at index: Int) -> Binding<MonteCarloLumpSum> {
 		Binding {
-			settings.lumpSums.first { $0.id == id } ?? settings.addedLumpSum(id: id)
+			settings.lumpSums.indices.contains(index) ? settings.lumpSums[index] : settings.newLumpSum
 		} set: { edited in
-			guard let index = settings.lumpSums.firstIndex(where: { $0.id == id }) else { return }
+			guard settings.lumpSums.indices.contains(index) else { return }
 			settings.lumpSums[index] = edited
 		}
 	}
@@ -72,7 +85,7 @@ private struct LumpSumRows: View {
 		if settings.usesTaxBands {
 			PercentField(title: "Taxable portion", value: $lumpSum.taxableFraction, limit: 1)
 		} else {
-			PercentField(title: "Tax", value: $lumpSum.taxRate, limit: 0.75)
+			PercentField(title: "Tax", value: $lumpSum.taxRate, limit: settings.maxTaxRate)
 		}
 		Toggle("Adjust by inflation", isOn: $lumpSum.adjustsWithInflation)
 		if let warning = settings.warning(for: lumpSum) {

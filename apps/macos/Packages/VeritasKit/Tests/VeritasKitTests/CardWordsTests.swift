@@ -56,7 +56,7 @@ struct CardWordsTests {
 		)
 		let caption = CardWords.caption(card) ?? ""
 		#expect(caption.hasPrefix("A projection, not a promise. It runs 5,000 simulated lifetimes"))
-		#expect(caption.hasSuffix("the money lasts to age 90."))
+		#expect(caption.hasSuffix("the money lasts to age 90. A simulation from the plan you set, not from your recorded transactions."))
 		#expect(card.title == "Monte Carlo analysis")
 	}
 
@@ -72,10 +72,10 @@ struct CardWordsTests {
 			id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config,
 			content: .monteCarlo(successPercent: 85, startAge: 60, endAge: 90, simulations: 5_000, chart: [])
 		)
-		#expect(CardWords.caption(card)?.hasSuffix("lasts to age 90. One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first.") == true)
+		#expect(CardWords.caption(card)?.hasSuffix("lasts to age 90. A simulation from the plan you set, not from your recorded transactions. One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first.") == true)
 		config.monteCarlo?.lumpSums = []
 		let none = DashboardCard(id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config, content: card.content)
-		#expect(CardWords.caption(none)?.hasSuffix("lasts to age 90.") == true)
+		#expect(CardWords.caption(none)?.hasSuffix("lasts to age 90. A simulation from the plan you set, not from your recorded transactions.") == true)
 	}
 
 	@Test func oneOffWithdrawalsAreNamedAndWarnedAboutAsActualsEditorDoes() {
@@ -101,9 +101,8 @@ struct CardWordsTests {
 		var untaxed = lumpSum
 		untaxed.taxRate = 0
 		#expect(CardWords.lumpSumTax(untaxed, usesTaxBands: false) == "Untaxed")
-		let fresh = plan.addedLumpSum(id: "new")
-		#expect(fresh.id == "new" && fresh.age == plan.newLumpSum.age, "the core's defaults, with a fresh id")
-		#expect(plan.addedLumpSum().id.count == 36)
+		#expect(plan.newLumpSum.id.isEmpty, "the core gives a new lump sum its id when it's saved")
+		#expect(plan.maxTaxRate == 0.75)
 	}
 
 	@Test func balanceForecastFootersFollowActualsWordsAndST1010() {

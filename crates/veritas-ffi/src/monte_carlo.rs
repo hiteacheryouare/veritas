@@ -9,7 +9,7 @@ use veritas_reports::monte_carlo::{
 	self as engine, FactorRule, FloorCeilingBound, Funding, PlanComparison, RuleAction,
 	RuleExplanation, RunDetailRow, SpentVersusPlan, YearFigures,
 };
-use veritas_reports::{self as reports, WidgetType};
+use veritas_reports::{self as reports, Json, WidgetType};
 
 use crate::FfiError;
 use crate::blocking::{CancelToken as CancelHandle, run};
@@ -45,6 +45,244 @@ pub struct MonteCarloRun {
 	pub survived: bool,
 	/// The run's cost over the years the table lists.
 	pub totals: MonteCarloRunTotals,
+	/// v37: the run's cashflow chart (`monteCarloCashflowChart.ts`).
+	pub cashflow: MonteCarloCashflow,
+	/// v37: the run's pot balances chart, one point per captured year.
+	pub pot_balances: Vec<MonteCarloPotBalancesPoint>,
+}
+
+/// v37. Which series a cashflow bar belongs to. `index` numbers its label
+/// as Actual does: the pot's, stream's, contribution's or lump sum's place,
+/// and a phase's place in the spending editor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MonteCarloSeriesKind {
+	Pot,
+	Income,
+	Phase,
+	Tax,
+	Contribution,
+	Surplus,
+	LumpSum,
+}
+
+/// v37. A step of the qualitative chart scale (0 to 8), or the reports'
+/// negative colour, which tax takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MonteCarloSeriesColor {
+	Palette { index: u32 },
+	Negative,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloSeries {
+	pub kind: MonteCarloSeriesKind,
+	pub index: u32,
+	/// As stored; blank means the default label.
+	pub name: String,
+	pub color: MonteCarloSeriesColor,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MonteCarloCashflowGroupKind {
+	Withdrawals,
+	Income,
+	Tax,
+	Spending,
+	Contributions,
+	Saved,
+	LumpSums,
+}
+
+/// v37. A section of the cashflow tooltip.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloCashflowGroup {
+	pub kind: MonteCarloCashflowGroupKind,
+	/// Indexes into `inflow` then `outflow`.
+	pub series: Vec<u32>,
+	/// A single-series group shows only its heading row.
+	pub list_members: bool,
+}
+
+/// v37. One year of the cashflow chart.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloCashflowPoint {
+	pub year: u32,
+	pub age: f64,
+	/// Spending the plan still called for after it ran out, drawn dimmed.
+	pub after_depletion: bool,
+	/// Income that left the plan.
+	pub unspent_income: f64,
+	/// Per series, `inflow` then `outflow`: positive in, negative out.
+	pub amounts: Vec<f64>,
+	/// Per group, the sum of its series.
+	pub group_totals: Vec<f64>,
+}
+
+/// v37. Money in above zero, money out below.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloCashflow {
+	pub inflow: Vec<MonteCarloSeries>,
+	pub outflow: Vec<MonteCarloSeries>,
+	pub groups: Vec<MonteCarloCashflowGroup>,
+	pub points: Vec<MonteCarloCashflowPoint>,
+}
+
+/// v37. One year of the pot balances chart: each pot's end balance, in pot
+/// order, and their total.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloPotBalancesPoint {
+	pub year: u32,
+	pub age: f64,
+	pub after_depletion: bool,
+	pub balances: Vec<f64>,
+	pub total: f64,
+}
+
+/// v37. The report page's results: every run worst outcome first, and the
+/// depletion histogram.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloReport {
+	pub simulation_count: u32,
+	pub start_age: f64,
+	/// Worst outcome first (`rankSimulationsWorstFirst`).
+	pub runs: Vec<MonteCarloRunSummary>,
+	/// One bar per simulated year, at the age of the year that couldn't be
+	/// funded.
+	pub histogram: Vec<MonteCarloDepletionBin>,
+	pub failed_count: u32,
+	pub survived_count: u32,
+	pub earliest_depletion_age: Option<f64>,
+	pub median_depletion_age: Option<f64>,
+	pub latest_depletion_age: Option<f64>,
+	/// The main chart's bands, one point per year from the start.
+	pub fan: Vec<MonteCarloFanPoint>,
+	/// Each single-line view of the main chart, one value per `fan` point.
+	pub fan_lines: Vec<MonteCarloFanLine>,
+	/// Which explanation "How does this simulation work?" gives.
+	pub return_model: MonteCarloReturnModel,
+	/// The historical returns' first and last years, which it names.
+	pub history_first_year: u16,
+	pub history_last_year: u16,
+}
+
+/// v37. One year of the main chart, at `startAge + year`.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct MonteCarloFanPoint {
+	pub year: u32,
+	pub age: f64,
+	pub p10: f64,
+	pub p25: f64,
+	pub p50: f64,
+	pub p75: f64,
+	pub p90: f64,
+}
+
+/// v37. The main chart's views (`MonteCarloGraphView`) drawn as one line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MonteCarloFanView {
+	SingleWorst,
+	WorstCase,
+	Pessimistic,
+	Median,
+	Optimistic,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloFanLine {
+	pub view: MonteCarloFanView,
+	pub values: Vec<f64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MonteCarloReturnModel {
+	Normal,
+	HistoricalBootstrap,
+	HistoricalBlockBootstrap,
+	HistoricalSequence,
+}
+
+/// v37. One row of the runs list.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct MonteCarloRunSummary {
+	/// 0-based, for `monteCarloRunAt`.
+	pub simulation_index: u32,
+	/// The age of the year that couldn't be funded; `nil` for a run that lasted.
+	pub depletion_age: Option<f64>,
+	/// Rounded to whole minor units, as the list shows it.
+	pub ending_balance: f64,
+	pub total_withdrawn: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+pub struct MonteCarloDepletionBin {
+	pub age: f64,
+	pub count: u32,
+}
+
+fn series(series: &engine::CashflowSeries) -> MonteCarloSeries {
+	MonteCarloSeries {
+		kind: match series.kind {
+			engine::CashflowSeriesKind::Pot => MonteCarloSeriesKind::Pot,
+			engine::CashflowSeriesKind::Income => MonteCarloSeriesKind::Income,
+			engine::CashflowSeriesKind::Phase => MonteCarloSeriesKind::Phase,
+			engine::CashflowSeriesKind::Tax => MonteCarloSeriesKind::Tax,
+			engine::CashflowSeriesKind::Contribution => MonteCarloSeriesKind::Contribution,
+			engine::CashflowSeriesKind::Surplus => MonteCarloSeriesKind::Surplus,
+			engine::CashflowSeriesKind::LumpSum => MonteCarloSeriesKind::LumpSum,
+		},
+		index: count(series.index),
+		name: series.name.clone(),
+		color: match series.color {
+			engine::SeriesColor::Palette(index) => MonteCarloSeriesColor::Palette {
+				index: count(index),
+			},
+			engine::SeriesColor::Negative => MonteCarloSeriesColor::Negative,
+		},
+	}
+}
+
+fn count(value: usize) -> u32 {
+	u32::try_from(value).unwrap_or(u32::MAX)
+}
+
+fn cashflow(chart: engine::CashflowChart) -> MonteCarloCashflow {
+	MonteCarloCashflow {
+		inflow: chart.inflow.iter().map(series).collect(),
+		outflow: chart.outflow.iter().map(series).collect(),
+		groups: chart
+			.groups
+			.into_iter()
+			.map(|group| MonteCarloCashflowGroup {
+				kind: match group.kind {
+					engine::CashflowGroupKind::Withdrawals => {
+						MonteCarloCashflowGroupKind::Withdrawals
+					}
+					engine::CashflowGroupKind::Income => MonteCarloCashflowGroupKind::Income,
+					engine::CashflowGroupKind::Tax => MonteCarloCashflowGroupKind::Tax,
+					engine::CashflowGroupKind::Spending => MonteCarloCashflowGroupKind::Spending,
+					engine::CashflowGroupKind::Contributions => {
+						MonteCarloCashflowGroupKind::Contributions
+					}
+					engine::CashflowGroupKind::Saved => MonteCarloCashflowGroupKind::Saved,
+					engine::CashflowGroupKind::LumpSums => MonteCarloCashflowGroupKind::LumpSums,
+				},
+				series: group.series.into_iter().map(count).collect(),
+				list_members: group.list_members,
+			})
+			.collect(),
+		points: chart
+			.points
+			.into_iter()
+			.map(|point| MonteCarloCashflowPoint {
+				year: count(point.year),
+				age: point.age,
+				after_depletion: point.after_depletion,
+				unspent_income: point.unspent_income,
+				amounts: point.amounts,
+				group_totals: point.group_totals,
+			})
+			.collect(),
+	}
 }
 
 /// Summed over the years the table lists (`MonteCarloRunDetailTable.tsx:172-185`).
@@ -426,20 +664,119 @@ fn year(
 	}
 }
 
-pub(crate) fn monte_carlo_run(
-	budget: &BudgetData,
-	widget_id: &str,
-	percentile: f64,
-) -> Result<MonteCarloRun, CoreError> {
+/// Which run to open: by the page's percentile picker, or the runs list's row.
+pub(crate) enum RunPick {
+	Percentile(f64),
+	Index(usize),
+}
+
+fn monte_carlo_meta(budget: &BudgetData, widget_id: &str) -> Result<Option<Json>, CoreError> {
 	let widget = reports::live_widget(budget, widget_id)?;
 	if widget.kind.as_deref().and_then(WidgetType::parse) != Some(WidgetType::MonteCarlo) {
 		return Err(CoreError::Invalid(
 			"Only a Monte Carlo card has runs.".to_owned(),
 		));
 	}
-	let meta = reports::parse_meta(widget.meta.as_deref())?;
-	let detail = engine::monte_carlo_run_detail(budget, meta.as_ref(), percentile)?;
+	reports::parse_meta(widget.meta.as_deref())
+}
+
+pub(crate) fn monte_carlo_report(
+	budget: &BudgetData,
+	widget_id: &str,
+) -> Result<MonteCarloReport, CoreError> {
+	let meta = monte_carlo_meta(budget, widget_id)?;
+	let report = engine::monte_carlo_report(budget, meta.as_ref())?;
+	let summary = engine::depletion_summary(&report);
+	let fan = engine::fan_chart(&report);
+	let (history_first_year, history_last_year) = engine::history_span();
+	let return_model = match engine::monte_carlo_config_from_meta(meta.as_ref())?.return_model {
+		engine::ReturnModel::Normal => MonteCarloReturnModel::Normal,
+		engine::ReturnModel::HistoricalBootstrap => MonteCarloReturnModel::HistoricalBootstrap,
+		engine::ReturnModel::HistoricalBlockBootstrap => {
+			MonteCarloReturnModel::HistoricalBlockBootstrap
+		}
+		engine::ReturnModel::HistoricalSequence => MonteCarloReturnModel::HistoricalSequence,
+	};
+	let result = &report.result;
+	Ok(MonteCarloReport {
+		simulation_count: count(result.simulation_count),
+		start_age: report.start_age,
+		runs: engine::run_summaries(&report)
+			.into_iter()
+			.map(|run| MonteCarloRunSummary {
+				simulation_index: count(run.simulation_index),
+				depletion_age: run.depletion_age,
+				ending_balance: run.ending_balance,
+				total_withdrawn: run.total_withdrawn,
+			})
+			.collect(),
+		histogram: summary
+			.bins
+			.iter()
+			.map(|&(age, count)| MonteCarloDepletionBin { age, count })
+			.collect(),
+		failed_count: summary.failed,
+		survived_count: summary.survived,
+		earliest_depletion_age: summary.earliest_age,
+		median_depletion_age: summary.median_age,
+		latest_depletion_age: summary.latest_age,
+		fan: fan
+			.points
+			.iter()
+			.map(|point| MonteCarloFanPoint {
+				year: count(point.year),
+				age: point.age,
+				p10: point.p10,
+				p25: point.p25,
+				p50: point.p50,
+				p75: point.p75,
+				p90: point.p90,
+			})
+			.collect(),
+		fan_lines: fan
+			.lines
+			.into_iter()
+			.map(|(view, values)| MonteCarloFanLine {
+				view: match view {
+					engine::FanView::SingleWorst => MonteCarloFanView::SingleWorst,
+					engine::FanView::WorstCase => MonteCarloFanView::WorstCase,
+					engine::FanView::Pessimistic => MonteCarloFanView::Pessimistic,
+					engine::FanView::Median => MonteCarloFanView::Median,
+					engine::FanView::Optimistic => MonteCarloFanView::Optimistic,
+				},
+				values,
+			})
+			.collect(),
+		return_model,
+		history_first_year,
+		history_last_year,
+	})
+}
+
+pub(crate) fn monte_carlo_run(
+	budget: &BudgetData,
+	widget_id: &str,
+	pick: RunPick,
+) -> Result<MonteCarloRun, CoreError> {
+	let meta = monte_carlo_meta(budget, widget_id)?;
+	let detail = match pick {
+		RunPick::Percentile(percentile) => {
+			engine::monte_carlo_run_detail(budget, meta.as_ref(), percentile)?
+		}
+		RunPick::Index(index) => engine::monte_carlo_run_detail_at(budget, meta.as_ref(), index)?,
+	};
 	let config = detail.config;
+	let chart = cashflow(engine::cashflow_chart(&config, &detail.rows));
+	let pot_balances = engine::pot_balances(&config, &detail.rows)
+		.into_iter()
+		.map(|point| MonteCarloPotBalancesPoint {
+			year: count(point.year),
+			age: point.age,
+			after_depletion: point.after_depletion,
+			balances: point.balances,
+			total: point.total,
+		})
+		.collect();
 	let surplus: Vec<bool> = config.pots.iter().map(|pot| pot.is_surplus).collect();
 	let figures = engine::run_figures(&detail.rows, &surplus);
 	let mut allocations = detail.allocations.into_iter();
@@ -475,6 +812,8 @@ pub(crate) fn monte_carlo_run(
 			.map(|it| it.name.clone())
 			.collect(),
 		survived: figures.survived,
+		cashflow: chart,
+		pot_balances,
 		totals: MonteCarloRunTotals {
 			withdrawn: totals.withdrawn,
 			tax: totals.tax,
@@ -518,7 +857,50 @@ impl Session {
 			if cancel.is_cancelled() {
 				return Err(FfiError::Cancelled);
 			}
-			core.call(|session| monte_carlo_run(session.data()?, &widget_id, percentile))
+			core.call(|session| {
+				monte_carlo_run(session.data()?, &widget_id, RunPick::Percentile(percentile))
+			})
+		})
+		.await
+	}
+
+	/// v37. The run the runs list opens, by its 0-based `simulationIndex`,
+	/// year by year. An index past the last run is `Invalid`.
+	pub async fn monte_carlo_run_at(
+		&self,
+		widget_id: String,
+		simulation_index: u32,
+		cancel: Arc<CancelHandle>,
+	) -> Result<MonteCarloRun, FfiError> {
+		let core = self.core.clone();
+		run(&cancel, move |cancel| {
+			if cancel.is_cancelled() {
+				return Err(FfiError::Cancelled);
+			}
+			core.call(|session| {
+				monte_carlo_run(
+					session.data()?,
+					&widget_id,
+					RunPick::Index(simulation_index as usize),
+				)
+			})
+		})
+		.await
+	}
+
+	/// v37. The report page's runs list, worst outcome first, and its
+	/// depletion histogram, for a Monte Carlo card.
+	pub async fn monte_carlo_report(
+		&self,
+		widget_id: String,
+		cancel: Arc<CancelHandle>,
+	) -> Result<MonteCarloReport, FfiError> {
+		let core = self.core.clone();
+		run(&cancel, move |cancel| {
+			if cancel.is_cancelled() {
+				return Err(FfiError::Cancelled);
+			}
+			core.call(|session| monte_carlo_report(session.data()?, &widget_id))
 		})
 		.await
 	}

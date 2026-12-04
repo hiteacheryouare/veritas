@@ -370,6 +370,14 @@ final class CoreBudgetSession: BudgetSession {
 		let session = session
 		return try await Core.cancellable { try await session.monteCarloRun(widgetId: widgetID, percentile: percentile, cancel: $0) }
 	}
+	func monteCarloRunAt(_ widgetID: String, simulationIndex: UInt32) async throws -> MonteCarloRun {
+		let session = session
+		return try await Core.cancellable { try await session.monteCarloRunAt(widgetId: widgetID, simulationIndex: simulationIndex, cancel: $0) }
+	}
+	func monteCarloReport(_ widgetID: String) async throws -> MonteCarloReport {
+		let session = session
+		return try await Core.cancellable { try await session.monteCarloReport(widgetId: widgetID, cancel: $0) }
+	}
 	func createDashboard(named name: String) async throws -> String { try await created(.dashboardPage, by: .createDashboard(name: name)) }
 	func renameDashboard(_ id: String, to name: String) async throws { try await perform(.renameDashboard(pageId: id, name: name)) }
 	func moveDashboard(_ id: String, before: String?) async throws { try await perform(.moveDashboard(pageId: id, beforePageId: before)) }

@@ -131,8 +131,13 @@ pub struct MonteCarloSettings {
 	pub target_age: f64,
 	/// The plan's last simulated age, the latest a lump sum can land.
 	pub last_age: f64,
+	/// v37: the highest tax rate the flat model takes (0.75), the editor's
+	/// limit. Read only.
+	#[uniffi(default = 0.75)]
+	pub max_tax_rate: f64,
 	/// What "Add one-off withdrawal" adds: Actual's defaults for this plan,
-	/// with a blank `id` the shell fills with a fresh lowercase UUID.
+	/// with a blank `id`. Since v37 the core gives a blank id a fresh one
+	/// when the lump sum is saved, as it does a new forecast line.
 	pub new_lump_sum: MonteCarloLumpSum,
 }
 
@@ -197,6 +202,7 @@ fn monte_carlo_settings(settings: reports::monte_carlo::MonteCarloSettings) -> M
 		current_age: settings.current_age,
 		target_age: settings.target_age,
 		last_age: settings.last_age,
+		max_tax_rate: settings.max_tax_rate,
 		new_lump_sum: ffi_lump_sum(settings.new_lump_sum),
 	}
 }
@@ -220,6 +226,7 @@ fn core_settings(settings: &MonteCarloSettings) -> reports::monte_carlo::MonteCa
 		current_age: settings.current_age,
 		target_age: settings.target_age,
 		last_age: settings.last_age,
+		max_tax_rate: settings.max_tax_rate,
 		new_lump_sum: core_lump_sum(&settings.new_lump_sum),
 	}
 }
@@ -908,7 +915,17 @@ fn settings(
 		formula: config.formula.clone(),
 		report_id: config.report_id.clone(),
 		show_balance: config.show_balance,
-		monte_carlo: config.monte_carlo.as_ref().map(core_settings),
+		monte_carlo: config.monte_carlo.as_ref().map(|settings| {
+			let mut saved = core_settings(settings);
+			// A lump sum added in the editor arrives with a blank id; it gets
+			// one here, on save only, so reads never mint one.
+			for lump_sum in &mut saved.lump_sums {
+				if lump_sum.id.is_empty() {
+					lump_sum.id = veritas_store::new_id();
+				}
+			}
+			saved
+		}),
 	})
 }
 
@@ -1904,6 +1921,50 @@ mod tests {
 			.unwrap();
 		let id = created(&change, crate::EntityKind::Widget);
 		widget(&pages(core), &id).view.clone()
+	}
+
+	/// A lump sum added in the editor arrives with a blank id and gets one
+	/// when saved, and only then: reading the card back mints nothing.
+	#[test]
+	fn a_new_lump_sum_gets_its_id_on_save_only() {
+		let (_scratch, core) = imported("all-features");
+		let page = pages(&core)[0].id.clone();
+		let change = core
+			.perform(Command::AddWidget {
+				page_id: page,
+				kind: "monte-carlo-card".to_owned(),
+				x: 0,
+				y: 50,
+				width: 4,
+				height: 2,
+				config: blank(),
+			})
+			.unwrap();
+		let id = created(&change, crate::EntityKind::Widget);
+		let mut config = widget(&pages(&core), &id).config.clone();
+		let settings = config.monte_carlo.as_mut().unwrap();
+		assert!(settings.new_lump_sum.id.is_empty());
+		assert_eq!(settings.max_tax_rate, 0.75);
+		let added = settings.new_lump_sum.clone();
+		settings.lump_sums = vec![added.clone(), added];
+		core.perform(Command::SetWidgetConfig {
+			widget_id: id.clone(),
+			config,
+		})
+		.unwrap();
+		let read = |core: &Core<veritas_store::Store>| {
+			widget(&pages(core), &id)
+				.config
+				.monte_carlo
+				.clone()
+				.unwrap()
+				.lump_sums
+		};
+		let first = read(&core);
+		assert_eq!(first.len(), 2);
+		assert!(first.iter().all(|lump_sum| !lump_sum.id.is_empty()));
+		assert_ne!(first[0].id, first[1].id, "each blank gets its own");
+		assert_eq!(read(&core), first, "a read keeps the ids it was saved with");
 	}
 
 	/// `BalanceForecast.tsx:225-236, 474-483`: comparing lines seeds line 1

@@ -1,0 +1,293 @@
+import Foundation
+import VeritasCore
+
+/// Actual 26.12's Monte Carlo report page beyond the fan chart
+/// (`MonteCarlo.tsx`): the cashflow and pot balances of one run, the runs
+/// list and the drill-in it opens, and the depletion histogram. The core
+/// computes every figure; this holds what's on screen.
+@MainActor
+@Observable
+public final class MonteCarloReportModel {
+	public enum View: String, CaseIterable, Sendable {
+		case chart, cashflow, pots, runs
+
+		public var title: String {
+			switch self {
+			case .chart: "Chart"
+			case .cashflow: "Cashflow"
+			case .pots: "Pots"
+			case .runs: "Runs"
+			}
+		}
+
+		/// The section's heading, as Actual's page names it.
+		public var heading: String {
+			switch self {
+			case .chart: "Portfolio performance"
+			case .cashflow: "Cashflow"
+			case .pots: "Pot balances"
+			case .runs: "Simulation runs"
+			}
+		}
+	}
+
+	public enum Chart: String, CaseIterable, Sendable {
+		case cashflow, pots
+
+		public var title: String { self == .cashflow ? "Cashflow" : "Pots" }
+	}
+
+	public enum SortOrder: String, CaseIterable, Sendable {
+		case worstFirst, bestFirst
+
+		public var title: String { self == .worstFirst ? "Worst outcomes first" : "Best outcomes first" }
+	}
+
+	/// The runs list's page size (`MonteCarloRunsTable.tsx`).
+	public static let pageSize = 20
+
+	/// The main chart's views (`MonteCarloGraphView`), in Actual's picker order.
+	public enum FanView: Hashable, Sendable {
+		case all
+		case line(MonteCarloFanView)
+
+		public static let allCases: [FanView] = [.all, .line(.singleWorst), .line(.worstCase), .line(.pessimistic), .line(.median), .line(.optimistic)]
+
+		public var title: String {
+			switch self {
+			case .all: "All scenarios"
+			case .line(.singleWorst): "Single worst run"
+			case .line(.worstCase): "Worst-case scenario (5th percentile)"
+			case .line(.pessimistic): "Pessimistic scenario (30th percentile)"
+			case .line(.median): "Median scenario (50th percentile)"
+			case .line(.optimistic): "Optimistic scenario (70th percentile)"
+			}
+		}
+	}
+
+	public let widgetID: String
+	public var view: View = .chart
+	public var fanView: FanView = .all
+	/// The run the cashflow and pots views chart: a percentile of the
+	/// worst-first ranking, the median to start.
+	public var scenarioPercentile = 0.5
+	public private(set) var scenario: MonteCarloRun?
+	public private(set) var report: MonteCarloReport?
+	public var sortOrder: SortOrder = .worstFirst {
+		didSet {
+			page = 0
+			highlightedRank = nil
+		}
+	}
+	public var page = 0
+	/// The row a "Jump to" landed on.
+	public private(set) var highlightedRank: Int?
+	/// The run opened from the list, and which chart sits above its table.
+	public private(set) var selected: MonteCarloRun?
+	public var detailChart: Chart = .cashflow
+
+	@ObservationIgnored let workspace: WorkspaceModel
+
+	public init(workspace: WorkspaceModel, widgetID: String) {
+		self.workspace = workspace
+		self.widgetID = widgetID
+	}
+
+	public var format: MoneyFormat { workspace.format }
+
+	public func load() async {
+		let widgetID = widgetID
+		let percentile = scenarioPercentile
+		async let report = workspace.report { try await $0.monteCarloReport(widgetID) }
+		async let scenario = workspace.report { try await $0.monteCarloRun(widgetID, percentile: percentile) }
+		let (loadedReport, loadedScenario) = await (report, scenario)
+		if let loadedReport { self.report = loadedReport }
+		if let loadedScenario, percentile == scenarioPercentile { self.scenario = loadedScenario }
+		if let index = selected?.simulationIndex { await open(index) }
+	}
+
+	public func loadScenario() async {
+		let widgetID = widgetID
+		let percentile = scenarioPercentile
+		guard let loaded = await workspace.report({ try await $0.monteCarloRun(widgetID, percentile: percentile) }) else { return }
+		if percentile == scenarioPercentile { scenario = loaded }
+	}
+
+	public func open(_ simulationIndex: UInt32) async {
+		let widgetID = widgetID
+		selected = await workspace.report { try await $0.monteCarloRunAt(widgetID, simulationIndex: simulationIndex) }
+	}
+
+	public func closeRun() {
+		selected = nil
+	}
+
+	// MARK: The runs list
+
+	public var pageCount: Int {
+		max(1, ((report?.runs.count ?? 0) + Self.pageSize - 1) / Self.pageSize)
+	}
+
+	public var currentPage: Int { min(page, pageCount - 1) }
+
+	/// The page's rows, each with its rank in the current order.
+	public var pageRows: [(rank: Int, run: MonteCarloRunSummary)] {
+		guard let runs = report?.runs else { return [] }
+		let start = currentPage * Self.pageSize
+		let end = min(runs.count, start + Self.pageSize)
+		guard start < end else { return [] }
+		return (start..<end).map { rank in
+			(rank, runs[sortOrder == .bestFirst ? runs.count - 1 - rank : rank])
+		}
+	}
+
+	/// `jumpToPercentile`: the page holding that percentile's run, with it
+	/// highlighted.
+	public func jump(to percentile: Double) {
+		guard let count = report?.runs.count, count > 0 else { return }
+		let worstFirst = Int((percentile * Double(count - 1)).rounded())
+		let rank = sortOrder == .worstFirst ? worstFirst : count - 1 - worstFirst
+		page = rank / Self.pageSize
+		highlightedRank = rank
+	}
+
+	public func turnPage(by offset: Int) {
+		page = min(max(0, currentPage + offset), pageCount - 1)
+		highlightedRank = nil
+	}
+}
+
+/// The words around the report page's charts, list and histogram, kept to
+/// Actual's.
+public enum MonteCarloReportWords {
+	public static let cashflowCaption = "Money flowing in and out each year of this simulated run: withdrawals and income above zero; planned spending, tax, contributions, money saved into the surplus pot and any one-off withdrawals below."
+	public static let potsCaption = "What each pot was worth at the end of every year of this simulated run, stacked to the plan's total - locked pots and the surplus pot included."
+	public static let moneyIn = "Money in"
+	public static let moneyOut = "Money out"
+	public static let potsLegend = "Pots"
+	public static let unfundedNote = "The pots had already run out - this spending went unfunded."
+	public static let potsRanOutNote = "The pots had run out by this year."
+	public static let total = "Total"
+
+	/// A series' label (`buildMonteCarloCashflowChart`).
+	public static func label(_ series: MonteCarloSeries, pots: [MonteCarloPotChoice]) -> String {
+		let named = { (fallback: String) in series.name.isEmpty ? fallback : series.name }
+		switch series.kind {
+		case .pot: return Int(series.index) < pots.count ? CardWords.potLabel(pots, index: Int(series.index)) : named("Pot \(series.index + 1)")
+		case .income: return named("Income \(series.index + 1)")
+		case .phase: return named("Phase \(series.index + 1)")
+		case .tax: return "Tax"
+		case .contribution: return named("Contribution \(series.index + 1)")
+		case .surplus: return "Saved into \(surplusLabel(pots))"
+		case .lumpSum: return named("One-off \(series.index + 1)")
+		}
+	}
+
+	/// `getMonteCarloSurplusPotLabel`.
+	public static func surplusLabel(_ pots: [MonteCarloPotChoice]) -> String {
+		pots.firstIndex { $0.isSurplus }.map { CardWords.potLabel(pots, index: $0) } ?? "Surplus cash"
+	}
+
+	public static func heading(_ group: MonteCarloCashflowGroupKind) -> String {
+		switch group {
+		case .withdrawals: "Withdrawals"
+		case .income: "Income"
+		case .tax: "Tax"
+		case .spending: "Spending"
+		case .contributions: "Contributions"
+		case .saved: "Saved"
+		case .lumpSums: "One-off withdrawals"
+		}
+	}
+
+	public static func age(_ age: Double) -> String { "Age \(CardWords.number(age))" }
+
+	public static func unspentIncome(_ amount: String) -> String {
+		"Unspent income: \(amount) - it leaves the plan."
+	}
+
+	// MARK: The runs list
+
+	public static func showing(from: Int, to: Int, total: Int) -> String {
+		"Showing \(from)-\(to) of \(total) runs"
+	}
+
+	public static func outcome(_ run: MonteCarloRunSummary) -> String {
+		run.depletionAge.map { "Ran out at age \(CardWords.number($0))" } ?? "Survived"
+	}
+
+	public static let jumpTo = "Jump to…"
+
+	// MARK: The main chart
+
+	/// The sentence over a single-line view (`MonteCarlo.tsx:556-571`).
+	public static func lineCaption(_ view: MonteCarloFanView, simulationCount: UInt32) -> String {
+		switch view {
+		case .singleWorst: "The unluckiest of all \(simulationCount) simulated runs - the one that ran out of money earliest."
+		case .worstCase: "95% of scenarios stayed above this line."
+		case .pessimistic: "70% of scenarios stayed above this line."
+		case .median: "Half of scenarios stayed above this line."
+		case .optimistic: "30% of scenarios stayed above this line."
+		}
+	}
+
+	/// The tooltip's line label (`MonteCarloGraphTooltip.tsx`).
+	public static func lineLabel(_ view: MonteCarloFanView) -> String {
+		switch view {
+		case .singleWorst: "Single worst run:"
+		case .worstCase: "Worst-case (5th percentile):"
+		case .pessimistic: "Pessimistic (30th percentile):"
+		case .median: "Median (50th percentile):"
+		case .optimistic: "Optimistic (70th percentile):"
+		}
+	}
+
+	/// The tooltip's rows for "All scenarios", best first.
+	public static let bandLabels = ["Best 10%:", "Top quartile:", "Median:", "Bottom quartile:", "Worst 10%:"]
+
+	public static func fanTooltipTitle(_ point: MonteCarloFanPoint) -> String {
+		point.year == 0 ? "Start (age \(CardWords.number(point.age)))" : "Age \(CardWords.number(point.age))"
+	}
+
+	// MARK: How the simulation works
+
+	public static let howItWorksTitle = "How does this simulation work?"
+
+	public static let howItWorks = "Each scenario replays your retirement with a different sequence of yearly investment returns. Every year, any income arrives and any contributions are paid in at the start - some of them out of that income; the income then pays for the year's spending first and the withdrawal covers the rest; anything left unspent is saved into the Surplus cash pot for later years when the plan keeps one, and otherwise leaves the plan; and then each pot grows or shrinks with that year's return. Pots with an access age stay invested but can't fund withdrawals until you reach it - if the accessible pots can't cover what a year's spending still needs, the plan counts as having run out, even if locked pots still hold money. The shaded bands show the range of outcomes across all scenarios: the darker band covers the middle half, and the lighter band covers 80% of them."
+
+	/// The paragraph for the plan's return model (`MonteCarlo.tsx:786-826`).
+	public static func returnModelNote(_ report: MonteCarloReport) -> String {
+		let years = "\(report.historyFirstYear)–\(report.historyLastYear)"
+		switch report.returnModel {
+		case .normal:
+			return "Keep in mind this is a simplified model: returns are drawn independently each year from a normal distribution, which ignores sequence-of-returns clustering and fat tails, and fees and taxes are modeled only as accurately as the rates you enter. Treat the results as a rough guide, not a guarantee."
+		case .historicalBootstrap:
+			return "Returns are actual US market years (\(years), S&P 500 / 10-year Treasuries / T-bills, Damodaran data) drawn in random order for each pot's allocation mix. Each sampled year brings its own actual US inflation with it, so high-inflation markets stay high-inflation. Real crash years are included, but multi-year momentum is lost by shuffling, fees and taxes are only as accurate as the rates you enter, and US history has been unusually good, so results may be optimistic for globally diversified portfolios."
+		case .historicalBlockBootstrap:
+			return "Each scenario chains together blocks of consecutive actual US market years (\(years), S&P 500 / 10-year Treasuries / T-bills, Damodaran data): each year usually carries on to the next real year, and now and then jumps to a different point in history, wrapping around the end of the data. Each year brings its own actual US inflation with it. Crashes keep the years that followed them within a block, but patterns are broken where blocks join, fees and taxes are only as accurate as the rates you enter, and US history may be optimistic for globally diversified portfolios."
+		case .historicalSequence:
+			return "Each scenario replays actual US market history (\(years), S&P 500 / 10-year Treasuries / T-bills, Damodaran data) starting from a different year, wrapping around the end of the data. Each replayed year brings its own actual US inflation with it. This preserves real crashes and recoveries, but there are only as many scenarios as start years, fees and taxes are only as accurate as the rates you enter, and US history may be optimistic for globally diversified portfolios."
+		}
+	}
+	public static let backToRuns = "Back to all runs"
+
+	// MARK: The histogram
+
+	public static let histogramTitle = "When did the pot run out?"
+	public static let everyRunLasted = "The pot survived the full time horizon in every simulated scenario."
+
+	public static func histogramCaption(_ report: MonteCarloReport) -> String {
+		"Only the \(report.failedCount) of \(report.simulationCount) scenarios that ran out of money are shown here - the other \(report.survivedCount) kept a positive balance for the full horizon."
+	}
+
+	/// Actual falls back to the first year's age when there is no failure.
+	public static func histogramSummary(_ report: MonteCarloReport) -> String {
+		let fallback = report.startAge
+		let age = { (value: Double?) in CardWords.number(value ?? fallback) }
+		return "Worst case: money ran out at age \(age(report.earliestDepletionAge)). Among failures, the typical depletion age was \(age(report.medianDepletionAge)); the luckiest failure lasted until age \(age(report.latestDepletionAge))."
+	}
+
+	public static func bar(_ bin: MonteCarloDepletionBin, total: UInt32) -> String {
+		"\(bin.count) of \(total) scenarios ran out of money at age \(CardWords.number(bin.age))"
+	}
+}
