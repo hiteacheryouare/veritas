@@ -16,24 +16,20 @@ struct GoalWords {
 		flourish = goal.state == .reached ? "🎯" : nil
 		switch goal.state {
 		case .active:
-			// DEBT-8.1: suggestions stay in minor units, so they show at the currency's places, never rounded to whole units.
-			let suggestion = goal.suggestedMonthly.map { "Budget \(format.currency($0, on: .budget)) a month" }
+			let suggestion = goal.suggestedMonthly.map { "Budget \(format.currency($0)) a month" }
 			switch goal.pace {
 			case .onTrack(let eta):
 				note = "On track for \(GoalWords.etaName(eta, from: thisMonth))"
 				detail = suggestion
 			case .behind(let needed):
-				note = "Behind, needs \(format.currency(needed, on: .budget)) a month"
+				note = "Behind, needs \(format.currency(needed)) a month"
 				detail = nil
 			case .noHistory(let needed):
-				note = "Budget \(format.currency(needed, on: .budget)) a month"
+				note = "Budget \(format.currency(needed)) a month"
 				detail = "No ETA yet"
 			case .notAdding(let needed):
 				note = "Nothing is being added"
-				detail = "Budget \(format.currency(needed, on: .budget)) a month"
-			case .spendingRecorded:
-				note = "No ETA: spending recorded"
-				detail = nil
+				detail = "Budget \(format.currency(needed)) a month"
 			case nil:
 				if let suggestion, let month = goal.targetMonth {
 					note = suggestion
@@ -47,21 +43,17 @@ struct GoalWords {
 			note = "Reached"
 			detail = nil
 		case .reachedSpent:
-			let available = format.currency(goal.available, on: .budget)
-			// CLS-12.14: in a 0-place budget the figure mixes scales, so it is only
-			// ever "Available", whatever its sign.
-			let position = if format.decimalPlaces == 0 {
-				"Available \(available)"
-			} else if goal.tone == .overspent {
+			let available = format.currency(goal.available)
+			let position = if goal.tone == .overspent {
 				"\(available) over"
 			} else {
 				"\(available) left"
 			}
 			note = goal.tone == .overspent ? "Reached → Spent, overspent" : "Reached → Spent"
-			detail = "\(format.currency(goal.spent, on: .register)) spent, \(position)"
+			detail = "\(format.currency(goal.spent)) spent, \(position)"
 		case .closed:
 			note = goal.closedMonth.map { "Closed \(GoalWords.monthYear($0))" } ?? "Closed"
-			detail = "\(format.amount(goal.spent, on: .register)) spent"
+			detail = "\(format.amount(goal.spent)) spent"
 		}
 	}
 
@@ -73,7 +65,7 @@ struct GoalWords {
 		return date(month)?.formatted(.dateTime.month(.wide)) ?? ""
 	}
 
-	static func currentMonth(_ date: Date = .now, calendar: Calendar = .current) -> Month {
+	static func currentMonth(_ date: Date = AppClock.shared.now, calendar: Calendar = .current) -> Month {
 		CivilDate.month(date, calendar: calendar)
 	}
 

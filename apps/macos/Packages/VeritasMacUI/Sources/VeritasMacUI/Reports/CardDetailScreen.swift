@@ -28,8 +28,31 @@ struct CardDetail: View {
 				ScrollView {
 					VStack(alignment: .leading, spacing: Spacing.s4) {
 						WidgetHeader(card: card, format: model.format)
-						WidgetBody(card: card, format: model.format, expanded: true)
-							.frame(height: 440)
+						if case .monteCarlo = card.content {
+						} else {
+							WidgetBody(card: card, format: model.format, expanded: true)
+								.frame(height: 440)
+						}
+						if case .monteCarlo = card.content, let settings = card.config.monteCarlo, !settings.lumpSums.isEmpty {
+							LumpSumsList(settings: settings, format: model.format)
+						}
+						if case .monteCarlo = card.content {
+							Divider()
+							MonteCarloReportSection(workspace: workspace, widgetID: card.id)
+								.id(card.id)
+						}
+						if case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, true, _, _) = card.content {
+							Text(CardWords.fromTodayNote)
+								.font(.text(.caption))
+								.foregroundStyle(.textSecondary)
+								.fixedSize(horizontal: false, vertical: true)
+						}
+						if case .balanceForecast(_, _, _, _, _, _, _, _, _, _, _, _, let contributors?) = card.content {
+							ForecastContributorsPanel(contributors: contributors, format: model.format) { id in
+								workspace.pendingBillID = id
+								workspace.go(to: .screen(.bills))
+							}
+						}
 					}
 					.padding(Spacing.s5)
 					.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
@@ -65,6 +88,47 @@ struct CardDetail: View {
 			}
 		}
 		.containerIdentifier("screen.cardDetail")
+	}
+}
+
+/// The plan's one-off withdrawals under the Monte Carlo fan, in settings
+/// order, which is the order each year takes them.
+private struct LumpSumsList: View {
+	let settings: MonteCarloSettings
+	let format: MoneyFormat
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			Text("One-off withdrawals")
+				.font(.text(.heading, weight: .semibold))
+			Grid(alignment: .leading, horizontalSpacing: Spacing.s4, verticalSpacing: Spacing.s2) {
+				ForEach(Array(settings.lumpSums.enumerated()), id: \.element.id) { index, lumpSum in
+					GridRow {
+						Text(CardWords.lumpSumName(lumpSum, index: index))
+						Text("Age \(CardWords.number(lumpSum.age))")
+							.foregroundStyle(.textSecondary)
+						Text(format.amount(lumpSum.amount))
+							.font(.figures(.body, weight: .medium))
+							.gridColumnAlignment(.trailing)
+						Text(settings.source(of: lumpSum).flatMap { pot in settings.sourceChoices.first { $0.id == pot.id }?.label } ?? CardWords.followWithdrawalOrder)
+							.foregroundStyle(.textSecondary)
+						Text(CardWords.lumpSumTax(lumpSum, usesTaxBands: settings.usesTaxBands))
+							.foregroundStyle(.textSecondary)
+					}
+					.font(.text(.body))
+					if let warning = settings.warning(for: lumpSum) {
+						Text(warning)
+							.font(.text(.caption))
+							.foregroundStyle(.moneyLow)
+							.gridCellColumns(5)
+					}
+				}
+			}
+			Text(CardWords.lumpSumsCaption)
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+		}
+		.accessibilityIdentifier("cardDetail.lumpSums")
 	}
 }
 

@@ -144,6 +144,11 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.run { try session.retention() }
 	}
 
+	func refreshBudgetRange(today: String) async throws {
+		let session = session
+		try await Core.run { try session.refreshBudgetRange(today: today) }
+	}
+
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
 		let session = session
 		return try await Core.run { try session.budgetMonth(month: month, today: today) }
@@ -152,6 +157,11 @@ final class CoreBudgetSession: BudgetSession {
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		let session = session
 		return try await Core.run { try session.toBudgetActions(month: month, today: today) }
+	}
+
+	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
+		let session = session
+		return try await Core.run { try session.holdPreview(month: month, amount: amount, today: today) }
 	}
 
 	func goals(today: String) async throws -> GoalList {
@@ -358,8 +368,21 @@ final class CoreBudgetSession: BudgetSession {
 
 	func removeWidget(_ id: String) async throws { try await perform(.removeWidget(widgetId: id)) }
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws { try await perform(.setWidgetConfig(widgetId: id, config: config)) }
+	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
+		let session = session
+		return try await Core.cancellable { try await session.monteCarloRun(widgetId: widgetID, percentile: percentile, cancel: $0) }
+	}
+	func monteCarloRunAt(_ widgetID: String, simulationIndex: UInt32) async throws -> MonteCarloRun {
+		let session = session
+		return try await Core.cancellable { try await session.monteCarloRunAt(widgetId: widgetID, simulationIndex: simulationIndex, cancel: $0) }
+	}
+	func monteCarloReport(_ widgetID: String) async throws -> MonteCarloReport {
+		let session = session
+		return try await Core.cancellable { try await session.monteCarloReport(widgetId: widgetID, cancel: $0) }
+	}
 	func createDashboard(named name: String) async throws -> String { try await created(.dashboardPage, by: .createDashboard(name: name)) }
 	func renameDashboard(_ id: String, to name: String) async throws { try await perform(.renameDashboard(pageId: id, name: name)) }
+	func moveDashboard(_ id: String, before: String?) async throws { try await perform(.moveDashboard(pageId: id, beforePageId: before)) }
 	func deleteDashboard(_ id: String) async throws { try await perform(.deleteDashboard(pageId: id)) }
 	func createReport(_ draft: ReportDraft) async throws -> String { try await created(.customReport, by: .createCustomReport(settings: draft.settings)) }
 
@@ -517,6 +540,11 @@ final class CoreBudgetSession: BudgetSession {
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws {
 		let session = session
 		_ = try await Core.run { try session.setMigrationDismissed(key: key, dismissed: dismissed) }
+	}
+
+	func dismissOldScaleNotice() async throws {
+		let session = session
+		_ = try await Core.run { try session.dismissOldScaleNotice() }
 	}
 
 	func setRetention(_ retention: Retention) async throws {

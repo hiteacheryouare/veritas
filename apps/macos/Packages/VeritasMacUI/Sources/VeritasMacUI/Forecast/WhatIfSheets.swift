@@ -114,8 +114,8 @@ private struct EventFields: View {
 	private var datePicker: some View {
 		DatePicker(
 			"Date",
-			selection: Binding(get: { CivilDate.date(draft.date) ?? .now }, set: { draft.date = CivilDate.text($0) }),
-			in: (CivilDate.date(model.today) ?? .now)...,
+			selection: Binding(get: { CivilDate.date(draft.date) ?? AppClock.shared.now }, set: { draft.date = CivilDate.text($0) }),
+			in: (CivilDate.date(model.today) ?? AppClock.shared.now)...,
 			displayedComponents: .date
 		)
 		.labelsHidden()
@@ -236,10 +236,10 @@ private struct EventForm {
 
 	init(model: WhatIfsModel, draft: ScenarioDraft) {
 		self.draft = draft
-		let register = draft.kind.scale == .register ? draft.magnitude : 0
-		let budget = draft.kind.scale == .budget ? draft.magnitude : 0
-		registerAmount = AmountFieldModel(amount: register, style: model.numberStyle, reader: model.reader(.register))
-		budgetAmount = AmountFieldModel(amount: budget, style: model.numberStyle, reader: model.reader(.budget))
+		let register = !draft.kind.isBudgetMove ? draft.magnitude : 0
+		let budget = draft.kind.isBudgetMove ? draft.magnitude : 0
+		registerAmount = AmountFieldModel(amount: register, style: model.numberStyle, reader: model.registerReader)
+		budgetAmount = AmountFieldModel(amount: budget, style: model.numberStyle, reader: model.budgetReader)
 	}
 
 	/// The change to send, or the line to show under the fields. Amounts and
@@ -248,7 +248,7 @@ private struct EventForm {
 		var magnitude: Int64 = 0
 		var percent: Int64?
 		if draft.usesAmountField {
-			let field = draft.kind.scale == .budget ? budgetAmount : registerAmount
+			let field = draft.kind.isBudgetMove ? budgetAmount : registerAmount
 			guard let amount = await field.commit() else {
 				return .failure(ScenarioDraft.Problem(message: field.problem ?? "Enter an amount."))
 			}

@@ -56,7 +56,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           VERITAS_REQUIRE_ORACLE: 1
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
 
   # PLAN §10: every core-measurable R-PERF budget on perf-100k, in a release
   # build. `cargo xtask perf` reads criterion's median of each bench and fails

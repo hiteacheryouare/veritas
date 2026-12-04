@@ -71,8 +71,8 @@ final class StubAccounts: @unchecked Sendable {
 		}
 		// Three years of history before the mockup's month and a half.
 		let calendar = Calendar.current.civil
-		var day = calendar.date(from: DateComponents(year: 2023, month: 10, day: 1)) ?? .now
-		let end = calendar.date(from: DateComponents(year: 2026, month: 10, day: 9)) ?? .now
+		var day = calendar.date(from: DateComponents(year: 2023, month: 10, day: 1)) ?? AppClock.shared.now
+		let end = calendar.date(from: DateComponents(year: 2026, month: 10, day: 9)) ?? AppClock.shared.now
 		var seed: UInt64 = 7
 		func random(_ bound: Int64) -> Int64 {
 			seed = seed &* 6364136223846793005 &+ 1442695040888963407
@@ -276,13 +276,13 @@ final class StubAccounts: @unchecked Sendable {
 				if let index = txns.firstIndex(where: { $0.id == id }) { txns[index].reconciled = false }
 			case .addReconcileAdjustment(let account, let statement):
 				let cleared = txns.filter { $0.account == account && $0.cleared }.reduce(0) { $0 + $1.amount }
-				txns.append(Txn(id: UUID().uuidString, account: account, date: TransactionEditorModel.civilDate(.now), amount: statement - cleared, payee: nil, category: nil, notes: "Reconciliation balance adjustment", cleared: true, reconciled: false, transfer: nil, counterpart: nil))
+				txns.append(Txn(id: UUID().uuidString, account: account, date: TransactionEditorModel.civilDate(AppClock.shared.now), amount: statement - cleared, payee: nil, category: nil, notes: "Reconciliation balance adjustment", cleared: true, reconciled: false, transfer: nil, counterpart: nil))
 			case .finishReconcile(let account, let statement):
 				let cleared = txns.filter { $0.account == account && $0.cleared }.reduce(0) { $0 + $1.amount }
 				if cleared == statement {
 					for index in txns.indices where txns[index].account == account && txns[index].cleared { txns[index].reconciled = true }
 				}
-				reconciledAt[account] = String(Int(Date.now.timeIntervalSince1970 * 1000))
+				reconciledAt[account] = String(Int(AppClock.shared.now.timeIntervalSince1970 * 1000))
 			case .createAccount(let new):
 				let id = "acct-\(accounts.count)"
 				let offBudget = [.investment, .retirement, .property, .loan, .mortgage].contains(new.kind)
@@ -291,7 +291,7 @@ final class StubAccounts: @unchecked Sendable {
 				payees["to-\(id)"] = PayeeDetail(id: "to-\(id)", name: new.name, transferAccountId: id, favorite: false, learnCategories: false, transactions: 0)
 				if new.startingBalance != 0 {
 					let owed = [.creditCard, .lineOfCredit, .loan, .mortgage].contains(new.kind)
-					txns.append(Txn(id: UUID().uuidString, account: id, date: TransactionEditorModel.civilDate(.now), amount: owed ? -new.startingBalance : new.startingBalance, payee: nil, category: nil, notes: "Starting balance", cleared: true, reconciled: false, transfer: nil, counterpart: nil, startingBalance: true))
+					txns.append(Txn(id: UUID().uuidString, account: id, date: TransactionEditorModel.civilDate(AppClock.shared.now), amount: owed ? -new.startingBalance : new.startingBalance, payee: nil, category: nil, notes: "Starting balance", cleared: true, reconciled: false, transfer: nil, counterpart: nil, startingBalance: true))
 				}
 			case .renameAccount(let id, let name):
 				guard let index = accounts.firstIndex(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "account", id: id) }
@@ -315,7 +315,7 @@ final class StubAccounts: @unchecked Sendable {
 				if balance != 0 {
 					guard let transferTo else { throw FfiError.Invalid(message: "Choose where the \(balance) left in \(accounts[index].name) goes.") }
 					let a = UUID().uuidString, b = UUID().uuidString
-					let today = TransactionEditorModel.civilDate(.now)
+					let today = TransactionEditorModel.civilDate(AppClock.shared.now)
 					txns.append(Txn(id: a, account: id, date: today, amount: -balance, payee: "to-\(transferTo)", category: category, notes: "Closing account", cleared: true, reconciled: false, transfer: transferTo, counterpart: b))
 					txns.append(Txn(id: b, account: transferTo, date: today, amount: balance, payee: "to-\(id)", category: nil, notes: "Closing account", cleared: true, reconciled: false, transfer: id, counterpart: a))
 				}

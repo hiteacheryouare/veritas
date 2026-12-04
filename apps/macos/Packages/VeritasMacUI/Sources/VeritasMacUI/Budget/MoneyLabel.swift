@@ -32,7 +32,7 @@ struct AvailableLabel: View {
 					.opacity(0.8)
 					.accessibilityHidden(true)
 			}
-			Text(format.amount(amount, on: .budget))
+			Text(format.amount(amount))
 				.font(.figures(.body, weight: .semibold))
 				.rowFigureChange(amount)
 			Text(word ?? tone.word ?? "")

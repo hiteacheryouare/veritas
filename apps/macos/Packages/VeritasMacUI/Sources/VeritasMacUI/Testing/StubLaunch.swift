@@ -8,19 +8,28 @@ import VeritasKit
 /// `-VeritasStubFindings YES`, `-VeritasStubBackupProblem YES` or
 /// `-VeritasStubHideDecimals YES`. The stub keeps
 /// the UI tests independent of fixtures, file panels and the sandbox.
+/// `-VeritasToday YYYY-MM-DD` pins the app's clock to that day, and only on a stub launch.
 struct StubLaunch {
 	static let budgetDirectory = URL(filePath: "/stub/budget", directoryHint: .isDirectory)
 	static let zip = URL(filePath: "/stub/Budget.zip")
 	static let backupFolder = URL(filePath: "/stub/Backups", directoryHint: .isDirectory)
 
-	static let current: StubLaunch? = StubLaunch(defaults: .standard)
+	static let current: StubLaunch? = launch(defaults: .standard, arguments: ProcessInfo.processInfo.arguments, pin: AppClock.pin)
+
+	static func launch(defaults: UserDefaults, arguments: [String], pin: (String) -> Void) -> StubLaunch? {
+		let launch = StubLaunch(defaults: defaults, arguments: arguments)
+		if let day = launch?.pinnedDay { pin(day) }
+		return launch
+	}
 
 	let opensBudgetOnLaunch: Bool
 	let library: StubLibrary
+	let pinnedDay: String?
 
-	init?(defaults: UserDefaults) {
+	init?(defaults: UserDefaults, arguments: [String]) {
 		guard let mode = defaults.string(forKey: "VeritasStub") else { return nil }
 		opensBudgetOnLaunch = mode == "open"
+		pinnedDay = arguments.firstIndex(of: "-VeritasToday").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
 		library = StubLibrary(
 			readOnly: defaults.string(forKey: "VeritasStubReadOnly").flatMap(Self.readOnlyKind),
 			importError: defaults.string(forKey: "VeritasStubImportError").flatMap(Self.error),
@@ -43,7 +52,7 @@ struct StubLaunch {
 
 	private static func error(_ name: String) -> FfiError? {
 		switch name {
-		case "upgradeInActualFirst": .UpgradeInActualFirst(required: "26.11.0")
+		case "upgradeInActualFirst": .UpgradeInActualFirst(required: "26.12.0")
 		case "notAnActualBudget": .NotAnActualBudget(message: "The zip has no db.sqlite.")
 		case "storage": .Storage(message: "disk I/O error")
 		case "io": .Io(message: "Can't read /stub/Budget.zip. Check that the file still exists.")
@@ -210,7 +219,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		lock.withLock {
 			backup = BackupStatus(
 				folder: backup.folder,
-				lastAt: .now,
+				lastAt: AppClock.shared.now,
 				lastFile: fails ? nil : "2026-11-11-Stub.zip",
 				lastProblem: fails ? "Can't write to /stub/Backups. Check that the folder exists." : nil
 			)
@@ -247,7 +256,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func goals(today: String) async throws -> GoalList {
-		GoalList(goals: budget.goals, mixedScaleNote: nil, zeroPlaces: false)
+		GoalList(goals: budget.goals, oldScaleNotice: nil)
 	}
 
 	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview {
@@ -296,6 +305,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func markMigrationOffered() async throws {
 		upgradeStore.markOffered()
 	}
+
+	func dismissOldScaleNotice() async throws {}
 
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws {
 		upgradeStore.setDismissed(key, dismissed)
@@ -459,6 +470,15 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		try writable()
 		try dashboardStore.configure(id, config)
 	}
+	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
+		try StubDashboards.run(widgetID, percentile: percentile)
+	}
+	func monteCarloRunAt(_ widgetID: String, simulationIndex: UInt32) async throws -> MonteCarloRun {
+		try StubDashboards.run(widgetID, percentile: Double(simulationIndex) / 4_999)
+	}
+	func monteCarloReport(_ widgetID: String) async throws -> MonteCarloReport {
+		try StubDashboards.report(widgetID)
+	}
 	func createDashboard(named name: String) async throws -> String {
 		try writable()
 		return dashboardStore.createDashboard(name)
@@ -466,6 +486,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func renameDashboard(_ id: String, to name: String) async throws {
 		try writable()
 		dashboardStore.renameDashboard(id, name)
+	}
+	func moveDashboard(_ id: String, before: String?) async throws {
+		try writable()
+		try dashboardStore.moveDashboard(id, before: before)
 	}
 	func deleteDashboard(_ id: String) async throws {
 		try writable()

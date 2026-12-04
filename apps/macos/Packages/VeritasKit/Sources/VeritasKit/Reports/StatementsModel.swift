@@ -47,7 +47,7 @@ public struct StatementLine: Identifiable, Hashable, Sendable {
 
 	public let id: String
 	public let title: String
-	/// Register scale (CLS-12.9). Headings have none.
+	/// Headings have none.
 	public let amount: Int64?
 	public let style: Style
 
@@ -71,7 +71,7 @@ public struct StatementDocument: Hashable, Sendable {
 	/// "As of November 9, 2026, in USD", "June to November 2026, in USD".
 	public let basis: String
 	public let lines: [StatementLine]
-	/// ST-4's `unexplained`, register scale, when it isn't zero. It is never a
+	/// ST-4's `unexplained`, when it isn't zero. It is never a
 	/// line in the column, only the notice below the statement.
 	public let unexplained: Int64?
 
@@ -89,7 +89,7 @@ public struct StatementDocument: Hashable, Sendable {
 	/// closing equity, a negative one that they go over it.
 	public func notice(format: MoneyFormat) -> String? {
 		guard let unexplained else { return nil }
-		let amount = format.currencyMagnitude(unexplained, on: .register)
+		let amount = format.currencyMagnitude(unexplained)
 		let direction = unexplained > 0 ? "short of" : "over"
 		return "The lines above are \(amount) \(direction) closing equity. Check the audit."
 	}

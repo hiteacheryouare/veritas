@@ -173,8 +173,8 @@ struct RegisterTable: NSViewRepresentable {
 				PayeeText(row).label,
 				row.envelopeText,
 				row.notes,
-				(row.amount > 0 ? "+" : "") + model.format.amount(row.amount, on: .register),
-				model.showsBalance ? row.runningBalance.map { "balance \(model.format.amount($0, on: .register))" } : nil,
+				(row.amount > 0 ? "+" : "") + model.format.amount(row.amount),
+				model.showsBalance ? row.runningBalance.map { "balance \(model.format.amount($0))" } : nil,
 				status
 			]
 			let label = parts.compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ", ")
@@ -446,11 +446,11 @@ final class RegisterCell: NSTableCellView {
 			label.stringValue = row.notes ?? ""
 			label.textColor = .secondaryLabelColor
 		case .amount:
-			label.stringValue = (row.amount > 0 ? "+" : "") + model.format.amount(row.amount, on: .register)
+			label.stringValue = (row.amount > 0 ? "+" : "") + model.format.amount(row.amount)
 			label.font = Self.amountFont
 			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : .labelColor
 		case .balance:
-			label.stringValue = row.runningBalance.map { model.format.amount($0, on: .register) } ?? ""
+			label.stringValue = row.runningBalance.map { model.format.amount($0) } ?? ""
 			label.textColor = .secondaryLabelColor
 			label.font = figures
 		}

@@ -379,17 +379,19 @@ pub fn pay_bill(
 	posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)
 }
 
-/// "Post transaction" on its next date, or "Post transaction today".
+/// "Post transaction" on its next date, or "Post transaction today". Posted
+/// before the next date, the bill moves on or completes.
 pub fn post_bill_now(
 	data: &BudgetData,
 	id: &ScheduleId,
-	today: Option<CivilDate>,
+	dated_today: bool,
+	today: CivilDate,
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	live_schedule(data, id)?;
 	let book = RuleBook::new(data);
 	let mut directory = payees(data);
-	let plan = veritas_rules::post_now(&book, data, &mut directory, id, today)?;
+	let plan = veritas_rules::post_now(&book, data, &mut directory, id, dated_today, today)?;
 	posted(plan_rows(data, plan, &directory.created, &book, now_ms)?)
 }
 

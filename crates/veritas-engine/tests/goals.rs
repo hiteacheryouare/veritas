@@ -340,25 +340,21 @@ fn d36_the_target_is_written_as_a_goal_line_and_monthly_goal_rows() {
 }
 
 #[test]
-fn the_goal_line_is_written_at_the_currencys_places() {
-	// CLS-12.3, D63: 150000 yen is `#goal 150000`.
+fn the_goal_line_is_the_target_over_100_with_2_decimals_in_every_currency() {
+	// DEBT-8.2, D83: 3000000 is `#goal 30000.00` in a yen budget too.
 	let mut budget = with_goal();
 	let sheet = budget.sheet(TODAY);
 	let line = |budget: &Budget| {
-		goals::target_writes(&budget.0, &sheet, &cat("laptop"), cents(150_000), ym(M))
+		goals::target_writes(&budget.0, &sheet, &cat("laptop"), cents(3_000_000), ym(M))
 			.unwrap()
 			.notes[0]
 			.1
 			.clone()
 	};
 	budget.0.format.currency_code = Some("JPY".to_owned());
-	assert_eq!(line(&budget), "#goal 150000");
+	assert_eq!(line(&budget), "#goal 30000.00");
 	budget.0.format.currency_code = Some("USD".to_owned());
-	assert_eq!(line(&budget), "#goal 1500.00");
+	assert_eq!(line(&budget), "#goal 30000.00");
 	budget.0.format.currency_code = Some("XYZ".to_owned());
-	assert_eq!(
-		line(&budget),
-		"#goal 1500.00",
-		"an unlisted code uses 2 (CLS-12.7)"
-	);
+	assert_eq!(line(&budget), "#goal 30000.00");
 }

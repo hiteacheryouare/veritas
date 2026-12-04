@@ -71,7 +71,7 @@ public final class MoveMoneyModel: Identifiable {
 		interest = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
 		escrow = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
 		fees = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
-		date = editing.flatMap { TransactionEditorModel.date($0.date) } ?? .now
+		date = editing.flatMap { TransactionEditorModel.date($0.date) } ?? AppClock.shared.now
 		notes = editing?.notes ?? ""
 		purpose = TransferPurposeModel(workspace: workspace, categoryID: editing?.categoryId)
 		amountTouched = editing != nil

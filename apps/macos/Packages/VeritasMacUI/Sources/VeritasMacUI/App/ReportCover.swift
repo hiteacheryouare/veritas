@@ -12,7 +12,7 @@ struct ReportCover {
 	let budget: String
 	/// The legal line the report carries, printed once on the back page.
 	let footnote: String?
-	var exported = Date.now
+	var exported = AppClock.shared.now
 
 	var exportedDay: String {
 		exported.formatted(date: .long, time: .omitted)

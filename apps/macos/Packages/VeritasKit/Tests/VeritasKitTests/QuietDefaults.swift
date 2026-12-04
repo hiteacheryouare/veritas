@@ -29,8 +29,9 @@ extension BudgetSession {
 	func appliedMigrations() async throws -> [AppliedMigration] { [] }
 	func migrationOfferDue(today: String) async throws -> Bool { false }
 	func markMigrationOffered() async throws {}
+	func dismissOldScaleNotice() async throws {}
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws {}
-	func goals(today: String) async throws -> GoalList { GoalList(goals: [], mixedScaleNote: nil, zeroPlaces: false) }
+	func goals(today: String) async throws -> GoalList { GoalList(goals: [], oldScaleNotice: nil) }
 	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview {
 		GoalClosePreview(leftover: 0, laterBudget: [], destinationAvailableAfter: 0)
 	}
@@ -63,6 +64,7 @@ extension BudgetSession {
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws {}
 	func createDashboard(named name: String) async throws -> String { "" }
 	func renameDashboard(_ id: String, to name: String) async throws {}
+	func moveDashboard(_ id: String, before: String?) async throws {}
 	func deleteDashboard(_ id: String) async throws {}
 	func reportDraft(_ id: String) async throws -> ReportDraft { ReportDraft(settings: try await customReport(id, today: "").settings) }
 	func previewReport(_ draft: ReportDraft, today: String) async throws -> CustomReportView { try await previewCustomReport(draft.settings, today: today) }

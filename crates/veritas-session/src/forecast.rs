@@ -60,16 +60,9 @@ pub fn forecast(
 		cancel.check()?;
 		projections.push(forecaster.project(today, &flows.flows, Some(scenario))?);
 	}
-	let classification = forecaster.classification();
-	let mut etas = vec![goal_etas(data, sheet, classification, today, None)?];
+	let mut etas = vec![goal_etas(data, sheet, today, None)?];
 	for scenario in &scenarios {
-		etas.push(goal_etas(
-			data,
-			sheet,
-			classification,
-			today,
-			Some(scenario),
-		)?);
+		etas.push(goal_etas(data, sheet, today, Some(scenario))?);
 	}
 	let history = forecaster.net_worth_history(today)?;
 	cancel.check()?;
@@ -105,7 +98,7 @@ pub fn suggestions(
 }
 
 /// "Apply suggestions" (R-FC-3): next month's budget set to every suggested
-/// amount, already on the budget scale (CLS-12.11), as one command. A
+/// amount, as one command. A
 /// "keeping" line writes nothing.
 pub fn apply_suggestions(
 	data: &BudgetData,

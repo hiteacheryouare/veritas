@@ -171,8 +171,14 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 	private func menuSearch(_ app: XCUIApplication, _ item: String) {
 		app.typeKey("/", modifierFlags: [.command, .shift])
 		app.typeText(item)
-		XCTAssertTrue(app.menuItems[item].waitForExistence(timeout: 5))
-		app.typeKey(.downArrow, modifierFlags: [])
+		let result = app.tables["_SC_RESULTS_TABLE"].staticTexts[item]
+		XCTAssertTrue(result.waitForExistence(timeout: 5), "Help search lists \(item)")
+		let menuItem = app.menuItems[item]
+		for _ in 0..<3 where !menuItem.isSelected {
+			app.typeKey(.downArrow, modifierFlags: [])
+			_ = waitUntil { menuItem.isSelected }
+		}
+		XCTAssertTrue(menuItem.isSelected, "↓ highlights \(item)")
 		app.typeKey(.return, modifierFlags: [])
 	}
 

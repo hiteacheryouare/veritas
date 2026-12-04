@@ -10,6 +10,7 @@ use veritas_domain::{
 use crate::dashboard::{GRID_COLUMNS, WidgetType};
 use crate::filter::TransactionFilter;
 use crate::json::Json;
+use crate::widgets::monte_carlo::{MonteCarloSettings, lump_sums_json, monte_carlo_settings};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TimeFrame {
@@ -37,7 +38,76 @@ pub struct WidgetSettings {
 	/// The budget analysis card's `showBalance`, read as its card reads it
 	/// (`meta?.showBalance ?? true`): `None` when the key is absent or null.
 	pub show_balance: Option<bool>,
+	/// The balance forecast card's own `accounts`, `None` when absent. Read
+	/// only: it is written as line 1's accounts when lines are saved.
+	pub accounts: Option<Vec<String>>,
+	/// The balance forecast card's `series`. `None` when it has none, or when
+	/// a line can't be read, which `write_settings` then refuses to replace.
+	pub lines: Option<Vec<ForecastLineSetting>>,
+	/// The Monte Carlo card's one-off withdrawals and the plan facts their
+	/// editor needs; `None` for other cards and for a Monte Carlo card whose
+	/// settings Veritas can't read. Only its lump sums are written.
+	pub monte_carlo: Option<MonteCarloSettings>,
 }
+
+/// One balance forecast line as `ForecastSeriesEditor.tsx` edits it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ForecastLineSetting {
+	pub id: String,
+	pub name: String,
+	/// `None` means every account and the bills with no account; an empty
+	/// list means none.
+	pub accounts: Option<Vec<String>>,
+	pub conditions: Vec<Json>,
+	pub conditions_or: bool,
+}
+
+fn id_list(value: &Json) -> Option<Vec<String>> {
+	value
+		.as_array()?
+		.iter()
+		.map(|id| id.as_str().map(str::to_owned))
+		.collect()
+}
+
+/// `meta.series` as lines. `Err` when a line isn't one Veritas can edit.
+fn forecast_lines(meta: Option<&Json>) -> Result<Option<Vec<ForecastLineSetting>>, ()> {
+	let Some(series) = meta.and_then(|meta| meta.get("series")) else {
+		return Ok(None);
+	};
+	let lines = series.as_array().ok_or(())?;
+	if lines.is_empty() {
+		return Ok(None);
+	}
+	lines
+		.iter()
+		.map(|line| {
+			let accounts = match line.get("accounts") {
+				None => None,
+				Some(value) => Some(id_list(value).ok_or(())?),
+			};
+			let conditions = match line.get("conditions") {
+				None => Vec::new(),
+				Some(value) => value.as_array().ok_or(())?.to_vec(),
+			};
+			Ok(ForecastLineSetting {
+				id: line.get("id").and_then(Json::as_str).ok_or(())?.to_owned(),
+				name: line
+					.get("name")
+					.and_then(Json::as_str)
+					.ok_or(())?
+					.to_owned(),
+				accounts,
+				conditions,
+				conditions_or: line.get("conditionsOp").and_then(Json::as_str) == Some("or"),
+			})
+		})
+		.collect::<Result<Vec<_>, ()>>()
+		.map(Some)
+}
+
+/// Actual's `SORT_INCREMENT` (`lc/server/db/sort.ts:1`).
+const SORT_INCREMENT: f64 = 16384.0;
 
 /// The text Actual gives a new markdown card (`Overview.tsx` `onAddWidget`).
 pub const DEFAULT_MARKDOWN: &str =
@@ -91,6 +161,7 @@ pub fn read_settings(kind: Option<WidgetType>, meta: Option<&Json>) -> WidgetSet
 		});
 	let summary = kind == Some(WidgetType::Summary);
 	let markdown = kind == Some(WidgetType::Markdown);
+	let forecast = kind == Some(WidgetType::BalanceForecast);
 	WidgetSettings {
 		name: text(meta, "name"),
 		time_frame,
@@ -122,7 +193,94 @@ pub fn read_settings(kind: Option<WidgetType>, meta: Option<&Json>) -> WidgetSet
 			.flatten()
 			.filter(|value| !matches!(value, Json::Null))
 			.map(truthy),
+		monte_carlo: (kind == Some(WidgetType::MonteCarlo))
+			.then(|| monte_carlo_settings(meta))
+			.flatten(),
+		accounts: forecast
+			.then(|| meta.and_then(|meta| meta.get("accounts")).and_then(id_list))
+			.flatten(),
+		lines: forecast
+			.then(|| forecast_lines(meta).ok().flatten())
+			.flatten(),
 	}
+}
+
+fn ids(list: &[String]) -> Json {
+	Json::Array(list.iter().cloned().map(Json::String).collect())
+}
+
+/// `onSaveWidget` (`BalanceForecast.tsx:225-236`): each line, a blank name
+/// saved as "Line {n}", then line 1's `accounts`, `conditions` and
+/// `conditionsOp` copied up to the card, a key line 1 lacks removed as
+/// Actual's spread of `undefined` drops it. A line that wasn't edited keeps
+/// its stored JSON byte for byte, and an edited one keeps the keys Veritas
+/// doesn't edit. A line without `accounts` stays without it.
+fn write_lines(
+	entries: &mut Vec<(String, Json)>,
+	old: Option<&Json>,
+	lines: Option<&[ForecastLineSetting]>,
+) -> Result<(), CoreError> {
+	let Ok(old_lines) = forecast_lines(old) else {
+		return Err(CoreError::Invalid(
+			"This card's lines can't be read here, so change them in Actual.".to_owned(),
+		));
+	};
+	let Some(lines) = lines.filter(|lines| !lines.is_empty()) else {
+		set(entries, "series", None);
+		return Ok(());
+	};
+	let stored = old
+		.and_then(|meta| meta.get("series"))
+		.and_then(Json::as_array)
+		.unwrap_or_default();
+	let stored_line = |id: &str| {
+		stored
+			.iter()
+			.position(|line| line.get("id").and_then(Json::as_str) == Some(id))
+	};
+	let mut series = Vec::with_capacity(lines.len());
+	for (index, line) in lines.iter().enumerate() {
+		let at = stored_line(&line.id);
+		let unedited = at.is_some_and(|at| {
+			old_lines
+				.as_ref()
+				.and_then(|old| old.get(at))
+				.is_some_and(|old| old == line)
+		});
+		if let (true, Some(at)) = (unedited, at) {
+			series.push(stored[at].clone());
+			continue;
+		}
+		check_conditions(&line.conditions, line.conditions_or)?;
+		let mut fields = match at.map(|at| &stored[at]) {
+			Some(Json::Object(fields)) => fields.clone(),
+			_ => Vec::new(),
+		};
+		let name = match line.name.trim() {
+			"" => format!("Line {}", index + 1),
+			trimmed => trimmed.to_owned(),
+		};
+		set(&mut fields, "id", Some(Json::String(line.id.clone())));
+		set(&mut fields, "name", Some(Json::String(name)));
+		set(&mut fields, "accounts", line.accounts.as_deref().map(ids));
+		set(
+			&mut fields,
+			"conditions",
+			Some(Json::Array(line.conditions.clone())),
+		);
+		set(&mut fields, "conditionsOp", Some(op(line.conditions_or)));
+		series.push(Json::Object(fields));
+	}
+	let first = series[0].clone();
+	for key in ["accounts", "conditions", "conditionsOp"] {
+		set(entries, key, first.get(key).cloned());
+	}
+	set(entries, "series", Some(Json::Array(series)));
+	Ok(())
+}
+
+fn op(any: bool) -> Json {
+	Json::String(if any { "or" } else { "and" }.to_owned())
 }
 
 fn set(entries: &mut Vec<(String, Json)>, key: &str, value: Option<Json>) {
@@ -208,6 +366,21 @@ pub fn write_settings(
 ) -> Result<Option<String>, CoreError> {
 	let parsed = parse_meta(meta)?;
 	let old = read_settings(kind, parsed.as_ref());
+	let mut settings = settings.clone();
+	settings.monte_carlo = match (settings.monte_carlo.take(), &old.monte_carlo) {
+		(Some(new), Some(old)) => Some(MonteCarloSettings {
+			lump_sums: new.lump_sums,
+			..old.clone()
+		}),
+		(Some(new), None) if !new.lump_sums.is_empty() => {
+			return Err(CoreError::Invalid(
+				"This card's settings can't be read here, so edit its one-off withdrawals in Actual."
+					.to_owned(),
+			));
+		}
+		(_, old) => old.clone(),
+	};
+	let settings = &settings;
 	if old == *settings {
 		return Ok(None);
 	}
@@ -283,6 +456,15 @@ pub fn write_settings(
 			"showBalance",
 			settings.show_balance.map(Json::Bool),
 		);
+	}
+	if let (Some(old), Some(new)) = (&old.monte_carlo, &settings.monte_carlo)
+		&& old.lump_sums != new.lump_sums
+	{
+		let value = lump_sums_json(parsed.as_ref(), &old.lump_sums, &new.lump_sums)?;
+		set(&mut entries, "lumpSums", Some(value));
+	}
+	if kind == Some(WidgetType::BalanceForecast) && old.lines != settings.lines {
+		write_lines(&mut entries, parsed.as_ref(), settings.lines.as_deref())?;
 	}
 	Ok(Some(Json::Object(entries).stringify()))
 }
@@ -429,20 +611,22 @@ fn page_name(name: &str) -> Result<String, CoreError> {
 	Ok(name.to_owned())
 }
 
-/// `dashboard-create`. The page goes after every other page, deleted ones
-/// included, where SQLite's next rowid puts it.
+/// `dashboard-create` appends the page one `SORT_INCREMENT` past the last
+/// live page, or at `SORT_INCREMENT` when there is none
+/// (`lc/server/dashboard/app.ts:111-124`, `shoveSortOrders` in
+/// `lc/server/db/sort.ts:34-45`).
 pub fn create_page(budget: &BudgetData, id: DashboardPageId, name: &str) -> Result<Row, CoreError> {
 	let last = budget
 		.dashboard_pages
 		.values()
-		.map(|page| page.position)
-		.max()
-		.unwrap_or_default();
+		.filter(|page| !page.tombstone)
+		.map(|page| page.sort_order)
+		.max_by(f64::total_cmp);
 	Ok(Row::DashboardPage(DashboardPage {
 		id,
 		name: Some(page_name(name)?),
 		tombstone: false,
-		position: last + 1,
+		sort_order: last.unwrap_or(0.0) + SORT_INCREMENT,
 	}))
 }
 
@@ -457,6 +641,52 @@ pub fn rename_page(budget: &BudgetData, id: &str, name: &str) -> Result<Vec<Row>
 		name: Some(name),
 		..page.clone()
 	})])
+}
+
+/// `dashboard-move`: the page goes before `before`, or last when `before` is
+/// `None`, and every live page is renumbered to `(index + 1) * 16384` in the
+/// new order (`lc/server/dashboard/app.ts:149-190`). A deleted or unknown
+/// page or target is `NotFound`, and moving a page before itself does
+/// nothing. Only the pages whose `sort_order` changes are written; Actual
+/// writes every page, which leaves the same values.
+pub fn move_page(
+	budget: &BudgetData,
+	id: &str,
+	before: Option<&str>,
+) -> Result<Vec<Row>, CoreError> {
+	let moved = live_page(budget, id)?;
+	if let Some(before) = before {
+		live_page(budget, before)?;
+		if before == id {
+			return Ok(Vec::new());
+		}
+	}
+	let mut pages: Vec<&DashboardPage> = budget
+		.dashboard_pages
+		.values()
+		.filter(|page| !page.tombstone && page.id != moved.id)
+		.collect();
+	pages.sort_by(|a, b| {
+		a.sort_order
+			.total_cmp(&b.sort_order)
+			.then_with(|| a.id.cmp(&b.id))
+	});
+	let at = before
+		.and_then(|before| pages.iter().position(|page| page.id.as_str() == before))
+		.unwrap_or(pages.len());
+	pages.insert(at, moved);
+	Ok(pages
+		.into_iter()
+		.zip(1_u32..)
+		.map(|(page, place)| (page, f64::from(place) * SORT_INCREMENT))
+		.filter(|(page, sort_order)| page.sort_order.total_cmp(sort_order).is_ne())
+		.map(|(page, sort_order)| {
+			Row::DashboardPage(DashboardPage {
+				sort_order,
+				..page.clone()
+			})
+		})
+		.collect())
 }
 
 /// `dashboard-delete`: the page and its live widgets are tombstoned, and the
@@ -495,6 +725,7 @@ pub fn delete_page(budget: &BudgetData, id: &str) -> Result<Vec<Row>, CoreError>
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::widgets::monte_carlo::MonteCarloLumpSum;
 
 	fn meta(text: &str) -> Option<String> {
 		Some(text.to_owned())
@@ -534,6 +765,211 @@ mod tests {
 			write_settings(kind, Some(stored), &settings).unwrap(),
 			meta(r#"{"content":"{\"type\":\"sum\",\"divisorConditions\":[]}"}"#)
 		);
+	}
+
+	#[test]
+	fn lump_sums_are_written_key_by_key_and_new_ones_whole() {
+		let stored = r#"{"currentAge":55,"taxModel":"bands","lumpSums":[{"id":"house","age":62,"amount":1.5e7,"note":"keep"},{"amount":5},{"age":70.5,"amount":250000.4}],"pots":[{"id":"isa","name":"ISA"},{"id":"spare","isSurplus":true,"accessAge":57}]}"#;
+		let kind = Some(WidgetType::MonteCarlo);
+		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
+		let editor = settings.monte_carlo.clone().unwrap();
+		assert!(editor.uses_tax_bands);
+		assert_eq!(editor.current_age, 55.0);
+		assert_eq!(editor.pots.len(), 2);
+		assert_eq!(editor.pots[1].access_age, Some(57.0));
+		assert_eq!(
+			editor.lump_sums.len(),
+			2,
+			"the entry without an age is dropped"
+		);
+		assert_eq!(editor.lump_sums[1].id, "lump-sum-2");
+		assert_eq!(editor.lump_sums[1].amount, 250_000.0);
+		assert_eq!(write_settings(kind, Some(stored), &settings).unwrap(), None);
+
+		let lump_sums = &mut settings.monte_carlo.as_mut().unwrap().lump_sums;
+		lump_sums[0].source_pot_id = Some("isa".to_owned());
+		lump_sums[0].tax_rate = 0.2;
+		let mut added = lump_sums[1].clone();
+		added.id = "car".to_owned();
+		added.name = "Car".to_owned();
+		added.age = 60.0;
+		added.amount = 2_000_000.0;
+		lump_sums.push(added);
+		settings.monte_carlo.as_mut().unwrap().current_age = 99.0;
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings).unwrap(),
+			meta(
+				r#"{"currentAge":55,"taxModel":"bands","lumpSums":[{"id":"house","age":62,"amount":1.5e7,"note":"keep","sourcePotId":"isa","taxRate":0.2},{"age":70.5,"amount":250000.4},{"id":"car","name":"Car","age":60,"amount":2000000,"adjustsWithInflation":true,"sourcePotId":null,"taxRate":0,"taxableFraction":0}],"pots":[{"id":"isa","name":"ISA"},{"id":"spare","isSurplus":true,"accessAge":57}]}"#
+			),
+			"only lump sums are written, never the plan facts beside them"
+		);
+	}
+
+	#[test]
+	fn lump_sum_amounts_read_within_the_runs_bounds_and_keep_their_text() {
+		let stored = r#"{"lumpSums":[{"id":"big","age":60,"amount":1e20,"taxRate":5,"taxableFraction":-1},{"id":"negative","age":60,"amount":-5}]}"#;
+		let kind = Some(WidgetType::MonteCarlo);
+		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
+		let amounts: Vec<f64> = settings
+			.monte_carlo
+			.as_ref()
+			.unwrap()
+			.lump_sums
+			.iter()
+			.map(|it| it.amount)
+			.collect();
+		assert_eq!(amounts, vec![100_000_000_000_000.0, 0.0]);
+		let big = &settings.monte_carlo.as_ref().unwrap().lump_sums[0];
+		assert_eq!(
+			(big.tax_rate, big.taxable_fraction),
+			(0.75, 0.0),
+			"as the run reads them"
+		);
+		settings.monte_carlo.as_mut().unwrap().lump_sums[1].name = "Gift".to_owned();
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings).unwrap(),
+			meta(
+				r#"{"lumpSums":[{"id":"big","age":60,"amount":1e20,"taxRate":5,"taxableFraction":-1},{"id":"negative","age":60,"amount":-5,"name":"Gift"}]}"#
+			)
+		);
+	}
+
+	#[test]
+	fn a_typed_amount_is_saved_within_zero_and_the_maximum_as_actuals_editor_does() {
+		let stored = r#"{"lumpSums":[{"id":"house","age":62,"amount":5000000}]}"#;
+		let kind = Some(WidgetType::MonteCarlo);
+		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
+		settings.monte_carlo.as_mut().unwrap().lump_sums[0].amount = -500.0;
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings).unwrap(),
+			meta(r#"{"lumpSums":[{"id":"house","age":62,"amount":0}]}"#)
+		);
+		settings.monte_carlo.as_mut().unwrap().lump_sums[0].amount = 1e20;
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings).unwrap(),
+			meta(r#"{"lumpSums":[{"id":"house","age":62,"amount":100000000000000}]}"#)
+		);
+	}
+
+	#[test]
+	fn the_editors_defaults_and_notes_come_from_the_core() {
+		use crate::widgets::monte_carlo::{LumpSumWarning, lump_sum_warning};
+		let kind = Some(WidgetType::MonteCarlo);
+		let read = |text: &str| {
+			read_settings(kind, parse_meta(Some(text)).unwrap().as_ref())
+				.monte_carlo
+				.unwrap()
+		};
+		let plan = read(
+			r#"{"currentAge":60,"targetAge":90,"pots":[{"id":"isa","name":"ISA"},{"id":"pension","accessAge":67}]}"#,
+		);
+		assert_eq!(plan.last_age, 89.0);
+		assert_eq!(plan.new_lump_sum.age, 65.0, "a few years out");
+		assert_eq!(plan.new_lump_sum.amount, 1_000_000.0);
+		assert!(plan.new_lump_sum.id.is_empty() && plan.new_lump_sum.adjusts_with_inflation);
+		let near_the_end = read(r#"{"currentAge":87,"targetAge":90}"#);
+		assert_eq!(
+			near_the_end.new_lump_sum.age, 89.0,
+			"never past the last year"
+		);
+
+		let at = |age: f64, source: Option<&str>| MonteCarloLumpSum {
+			age,
+			source_pot_id: source.map(str::to_owned),
+			..plan.new_lump_sum.clone()
+		};
+		assert_eq!(
+			lump_sum_warning(&plan, &at(90.0, Some("pension"))),
+			Some(LumpSumWarning::OutsidePlan {
+				age: 90.0,
+				current_age: 60.0,
+				last_age: 89.0
+			}),
+			"outside the plan wins over a locked pot"
+		);
+		assert!(matches!(
+			lump_sum_warning(&plan, &at(59.0, None)),
+			Some(LumpSumWarning::OutsidePlan { .. })
+		));
+		assert_eq!(
+			lump_sum_warning(&plan, &at(62.0, Some("pension"))),
+			Some(LumpSumWarning::SourceLocked {
+				pot_name: String::new(),
+				access_age: 67.0,
+				age: 62.0
+			})
+		);
+		assert_eq!(lump_sum_warning(&plan, &at(67.0, Some("pension"))), None);
+		assert_eq!(lump_sum_warning(&plan, &at(62.0, Some("isa"))), None);
+		assert_eq!(lump_sum_warning(&plan, &at(62.0, Some("gone"))), None);
+	}
+
+	#[test]
+	fn lump_sums_actuals_editor_would_never_save_are_refused() {
+		let kind = Some(WidgetType::MonteCarlo);
+		let fresh = read_settings(kind, None);
+		let base = MonteCarloLumpSum {
+			id: "a".to_owned(),
+			name: String::new(),
+			age: 65.0,
+			amount: 1_000_000.0,
+			adjusts_with_inflation: true,
+			source_pot_id: None,
+			tax_rate: 0.0,
+			taxable_fraction: 0.0,
+		};
+		let write = |lump_sums: Vec<MonteCarloLumpSum>| {
+			let mut settings = fresh.clone();
+			settings.monte_carlo.as_mut().unwrap().lump_sums = lump_sums;
+			write_settings(kind, None, &settings)
+		};
+		assert_eq!(
+			write(vec![base.clone()]).unwrap(),
+			meta(
+				r#"{"lumpSums":[{"id":"a","name":"","age":65,"amount":1000000,"adjustsWithInflation":true,"sourcePotId":null,"taxRate":0,"taxableFraction":0}]}"#
+			)
+		);
+		for broken in [
+			MonteCarloLumpSum {
+				id: String::new(),
+				..base.clone()
+			},
+			MonteCarloLumpSum {
+				age: f64::NAN,
+				..base.clone()
+			},
+			MonteCarloLumpSum {
+				amount: f64::NAN,
+				..base.clone()
+			},
+			MonteCarloLumpSum {
+				tax_rate: 0.8,
+				..base.clone()
+			},
+			MonteCarloLumpSum {
+				taxable_fraction: 1.5,
+				..base.clone()
+			},
+		] {
+			assert!(matches!(write(vec![broken]), Err(CoreError::Invalid(_))));
+		}
+		assert!(matches!(
+			write(vec![base.clone(), base.clone()]),
+			Err(CoreError::Invalid(_))
+		));
+		let unreadable = r#"{"returnModel":"lottery"}"#;
+		let mut settings = read_settings(kind, parse_meta(Some(unreadable)).unwrap().as_ref());
+		assert_eq!(settings.monte_carlo, None);
+		settings.monte_carlo = fresh.monte_carlo.clone();
+		assert_eq!(
+			write_settings(kind, Some(unreadable), &settings).unwrap(),
+			None
+		);
+		settings.monte_carlo.as_mut().unwrap().lump_sums = vec![base];
+		assert!(matches!(
+			write_settings(kind, Some(unreadable), &settings),
+			Err(CoreError::Invalid(_))
+		));
 	}
 
 	#[test]
@@ -581,6 +1017,112 @@ mod tests {
 		);
 	}
 
+	fn line(
+		id: &str,
+		name: &str,
+		accounts: Option<&[&str]>,
+		conditions: Vec<Json>,
+	) -> ForecastLineSetting {
+		ForecastLineSetting {
+			id: id.to_owned(),
+			name: name.to_owned(),
+			accounts: accounts.map(|list| list.iter().map(|id| (*id).to_owned()).collect()),
+			conditions,
+			conditions_or: false,
+		}
+	}
+
+	/// `BalanceForecast.tsx:225-236` and `:474-483`: the first line is seeded
+	/// from the card's own accounts and filters, and saving copies line 1 back
+	/// up.
+	#[test]
+	fn saving_forecast_lines_mirrors_line_one_to_the_card() {
+		let kind = Some(WidgetType::BalanceForecast);
+		let stored = r#"{"name":"Cash","accounts":["chk"],"conditions":[],"conditionsOp":"and","yAxisBase":"Auto"}"#;
+		let parsed = parse_meta(Some(stored)).unwrap();
+		let mut settings = read_settings(kind, parsed.as_ref());
+		assert_eq!(settings.accounts, Some(vec!["chk".to_owned()]));
+		assert_eq!(settings.lines, None);
+		assert_eq!(write_settings(kind, Some(stored), &settings).unwrap(), None);
+		let rent = condition("amount", "lt", Json::Number("0".to_owned()), None).unwrap();
+		settings.lines = Some(vec![
+			line("a", "  ", None, vec![rent.clone()]),
+			line("b", "Checking", Some(&["chk"]), Vec::new()),
+		]);
+		let written = write_settings(kind, Some(stored), &settings)
+			.unwrap()
+			.unwrap();
+		assert_eq!(
+			written,
+			format!(
+				r#"{{"name":"Cash","conditions":[{rent}],"conditionsOp":"and","yAxisBase":"Auto","series":[{{"id":"a","name":"Line 1","conditions":[{rent}],"conditionsOp":"and"}},{{"id":"b","name":"Checking","accounts":["chk"],"conditions":[],"conditionsOp":"and"}}]}}"#,
+				rent = rent.stringify()
+			),
+			"line 1 has no accounts, so the card's accounts go too: absent is every account"
+		);
+		let reread = read_settings(kind, parse_meta(Some(&written)).unwrap().as_ref());
+		assert_eq!(reread.lines.as_ref().map(Vec::len), Some(2));
+		assert_eq!(reread.accounts, None);
+		assert_eq!(write_settings(kind, Some(&written), &reread).unwrap(), None);
+	}
+
+	#[test]
+	fn a_saved_line_keeps_keys_veritas_doesnt_edit() {
+		let kind = Some(WidgetType::BalanceForecast);
+		let stored = r#"{"series":[{"id":"a","name":"Mine","color":"teal","conditions":[],"conditionsOp":"and"}]}"#;
+		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
+		settings.lines.as_mut().unwrap()[0].name = " Ours ".to_owned();
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings)
+				.unwrap()
+				.unwrap(),
+			r#"{"series":[{"id":"a","name":"Ours","color":"teal","conditions":[],"conditionsOp":"and"}],"conditions":[],"conditionsOp":"and"}"#
+		);
+	}
+
+	#[test]
+	fn an_unedited_line_keeps_its_stored_text_byte_for_byte() {
+		let kind = Some(WidgetType::BalanceForecast);
+		let kept = r##"{"id":"b","name":"  ","accounts":[],"conditions":[{"field":"notes","op":"hasTags","value":"#trip","type":"string","customName":"Trip"}],"conditionsOp":"or","weight":1.50}"##;
+		let stored = format!(
+			r#"{{"accounts":["chk"],"series":[{{"id":"a","name":"One","accounts":["chk"],"conditions":[],"conditionsOp":"and"}},{kept}]}}"#
+		);
+		let mut settings = read_settings(kind, parse_meta(Some(&stored)).unwrap().as_ref());
+		let lines = settings.lines.as_mut().unwrap();
+		lines[0].accounts = None;
+		let written = write_settings(kind, Some(&stored), &settings)
+			.unwrap()
+			.unwrap();
+		assert!(written.contains(kept), "{written}");
+		assert_eq!(
+			written,
+			format!(
+				r#"{{"series":[{{"id":"a","name":"One","conditions":[],"conditionsOp":"and"}},{kept}],"conditions":[],"conditionsOp":"and"}}"#
+			),
+			"Clear account limit removes the key on the line and, through the copy, on the card"
+		);
+	}
+
+	#[test]
+	fn lines_veritas_cant_read_are_never_replaced() {
+		let kind = Some(WidgetType::BalanceForecast);
+		let stored = r#"{"series":[{"id":"a","conditions":[],"conditionsOp":"and"}]}"#;
+		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
+		assert_eq!(settings.lines, None);
+		settings.name = Some("Renamed".to_owned());
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings)
+				.unwrap()
+				.unwrap(),
+			r#"{"series":[{"id":"a","conditions":[],"conditionsOp":"and"}],"name":"Renamed"}"#
+		);
+		settings.lines = Some(vec![line("b", "Line 1", None, Vec::new())]);
+		assert!(matches!(
+			write_settings(kind, Some(stored), &settings),
+			Err(CoreError::Invalid(_))
+		));
+	}
+
 	#[test]
 	fn default_settings_store_null_meta() {
 		assert_eq!(
@@ -603,5 +1145,127 @@ mod tests {
 			r#"{"field":"amount","op":"gte","value":2000,"options":{"outflow":true},"type":"number"}"#
 		);
 		assert!(condition("bogus", "is", Json::Null, None).is_err());
+	}
+
+	fn page(id: &str, sort_order: f64, tombstone: bool) -> DashboardPage {
+		DashboardPage {
+			id: DashboardPageId::new(id),
+			name: Some(id.to_owned()),
+			tombstone,
+			sort_order,
+		}
+	}
+
+	fn created_sort_order(pages: &[DashboardPage]) -> f64 {
+		let mut budget = BudgetData::empty(veritas_domain::BudgetType::Envelope);
+		for page in pages {
+			budget.dashboard_pages.insert(page.id.clone(), page.clone());
+		}
+		match create_page(&budget, DashboardPageId::new("new"), "New").unwrap() {
+			Row::DashboardPage(page) => page.sort_order,
+			other => panic!("created {other:?}"),
+		}
+	}
+
+	#[test]
+	fn a_new_page_goes_one_step_past_the_last_live_page_as_actual_26_12_does() {
+		assert_eq!(created_sort_order(&[]), 16384.0);
+		assert_eq!(
+			created_sort_order(&[page("main", 16384.0, false), page("deep", 32768.0, false)]),
+			49152.0
+		);
+		assert_eq!(
+			created_sort_order(&[page("main", 16384.0, false), page("gone", 99999.0, true)]),
+			32768.0,
+			"a deleted page doesn't count"
+		);
+		assert_eq!(
+			created_sort_order(&[page("old", 0.0, false)]),
+			16384.0,
+			"a NULL sort_order reads as 0, as JavaScript adds null"
+		);
+		assert_eq!(
+			created_sort_order(&[
+				page("main", 16384.0, false),
+				page("older client", 1e9, false)
+			]),
+			1e9 + 16384.0
+		);
+	}
+
+	fn moved(pages: &[DashboardPage], id: &str, before: Option<&str>) -> Vec<(String, f64)> {
+		let mut budget = BudgetData::empty(veritas_domain::BudgetType::Envelope);
+		for page in pages {
+			budget.dashboard_pages.insert(page.id.clone(), page.clone());
+		}
+		move_page(&budget, id, before)
+			.unwrap()
+			.into_iter()
+			.map(|row| match row {
+				Row::DashboardPage(page) => (page.id.to_string(), page.sort_order),
+				other => panic!("moved {other:?}"),
+			})
+			.collect()
+	}
+
+	fn written(rows: &[(&str, f64)]) -> Vec<(String, f64)> {
+		rows.iter()
+			.map(|(id, sort_order)| ((*id).to_owned(), *sort_order))
+			.collect()
+	}
+
+	#[test]
+	fn a_move_renumbers_every_live_page_as_actual_26_12_does() {
+		let three = [
+			page("a", 16384.0, false),
+			page("b", 32768.0, false),
+			page("c", 49152.0, false),
+		];
+		assert_eq!(
+			moved(&three, "c", Some("a")),
+			written(&[("c", 16384.0), ("a", 32768.0), ("b", 49152.0)])
+		);
+		assert_eq!(
+			moved(&three, "a", None),
+			written(&[("b", 16384.0), ("c", 32768.0), ("a", 49152.0)])
+		);
+		assert_eq!(moved(&three, "b", Some("c")), Vec::new(), "already there");
+		assert_eq!(moved(&three, "b", Some("b")), Vec::new());
+		assert_eq!(
+			moved(
+				&[
+					page("seeded", 0.0, false),
+					page("old client", 1e9, false),
+					page("z", 1e9, false),
+					page("gone", 5.0, true),
+				],
+				"z",
+				Some("old client")
+			),
+			written(&[("seeded", 16384.0), ("z", 32768.0), ("old client", 49152.0)]),
+			"pages that tie are renumbered too, and a deleted page is skipped"
+		);
+	}
+
+	#[test]
+	fn a_move_refuses_a_deleted_or_unknown_page_or_target() {
+		let mut budget = BudgetData::empty(veritas_domain::BudgetType::Envelope);
+		for page in [page("a", 16384.0, false), page("gone", 32768.0, true)] {
+			budget.dashboard_pages.insert(page.id.clone(), page);
+		}
+		for (id, before) in [
+			("gone", None),
+			("nope", Some("a")),
+			("a", Some("gone")),
+			("a", Some("nope")),
+		] {
+			assert!(
+				matches!(
+					move_page(&budget, id, before),
+					Err(CoreError::NotFound { .. })
+				),
+				"{id} before {before:?}"
+			);
+		}
 	}
 }

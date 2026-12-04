@@ -108,7 +108,7 @@ struct RegisterAccessibilityTests {
 		let row = try #require(model.loadedRow(at: index))
 		let label = { ((table.accessibilityRows() ?? [])[index] as? NSAccessibilityElement)?.accessibilityLabel() ?? "" }
 		let status = { (cleared: Bool) in cleared ? "Cleared" : "Uncleared" }
-		for part in [row.shortDate(thisYear: model.thisYear), PayeeText(row).label, row.envelopeText, row.notes ?? "", model.format.amount(row.amount, on: .register), status(row.cleared)] {
+		for part in [row.shortDate(thisYear: model.thisYear), PayeeText(row).label, row.envelopeText, row.notes ?? "", model.format.amount(row.amount), status(row.cleared)] {
 			#expect(label().contains(part), "\(part) in \(label())")
 		}
 		#expect(await model.setCleared([row.id], !row.cleared))

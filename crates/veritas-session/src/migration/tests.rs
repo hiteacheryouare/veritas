@@ -341,7 +341,7 @@ fn net_worth_budget() -> Budget {
 			id: page.clone(),
 			name: Some("Overview".to_owned()),
 			tombstone: false,
-			position: 1,
+			sort_order: 16384.0,
 		},
 	);
 	let report = CustomReportId::new("report");
@@ -620,7 +620,7 @@ fn mig_1_7_two_identical_categories_with_different_names_get_the_same_suggestion
 }
 
 #[test]
-fn example_9_a_yen_budget_reads_targets_on_the_budget_scale_and_skips_s2() {
+fn example_9_a_yen_budget_reads_targets_times_100_and_runs_s2_d83() {
 	let mut budget = goal_budget();
 	budget.data.format.currency_code = Some("JPY".to_owned());
 	budget.category("trip", "Trip", "everyday", 4.0);
@@ -632,9 +632,13 @@ fn example_9_a_yen_budget_reads_targets_on_the_budget_scale_and_skips_s2() {
 	let all = budget.suggestions(TODAY);
 	assert_eq!(
 		find(&all, "goal:trip").and_then(|s| s.proposed.target),
-		Some(Money::from_minor(100_000))
+		Some(Money::from_minor(10_000_000)),
+		"¥100,000"
 	);
-	assert!(find(&all, "goal:rice").is_none());
+	assert!(
+		find(&all, "goal:rice").is_some(),
+		"MIG-4.2: S2 is computed in every currency"
+	);
 }
 
 #[test]
@@ -676,7 +680,7 @@ fn example_22_conflicting_sources_propose_the_first_and_are_shown() {
 #[test]
 fn template_lines_follow_actuals_shapes() {
 	let line =
-		|text: &str| goal::from_line(text, 2).map(|target| (target.amount.minor(), target.date));
+		|text: &str| goal::from_line(text).map(|target| (target.amount.minor(), target.date));
 	assert_eq!(
 		line("#template 3000 by 2027-06"),
 		Some((300_000, Some(day("2027-06-30"))))
@@ -697,8 +701,9 @@ fn template_lines_follow_actuals_shapes() {
 	);
 	assert_eq!(line("#goal 0"), None);
 	assert_eq!(
-		goal::from_line("#goal 100000", 0).map(|t| t.amount.minor()),
-		Some(100_000)
+		goal::from_line("#goal 100000").map(|t| t.amount.minor()),
+		Some(10_000_000),
+		"the same digits times 100 in a yen budget (D83)"
 	);
 }
 
@@ -1450,31 +1455,28 @@ fn example_7a_s2_takes_fc_1s_median_half_away_from_zero() {
 
 #[test]
 fn example_7b_and_mig_4_2_lines_follow_actuals_grammar() {
-	let line =
-		|text: &str, places| goal::from_line(text, places).map(|target| target.amount.minor());
-	assert_eq!(line("#goal 100.5", 0), Some(101));
-	assert_eq!(line("#goal 100.49", 0), Some(100));
-	assert_eq!(line("#goal ¥ 3000.", 0), Some(3_000));
-	assert_eq!(line("#goal¥100.5", 0), Some(101));
-	assert_eq!(line("#goal $ 3000", 2), Some(300_000));
+	let line = |text: &str| goal::from_line(text).map(|target| target.amount.minor());
+	assert_eq!(line("#goal 100.5"), Some(10_050), "example 7b");
+	assert_eq!(line("#goal 100.49"), Some(10_049));
+	assert_eq!(line("#goal ¥ 3000."), Some(300_000));
+	assert_eq!(line("#goal¥100.5"), Some(10_050));
+	assert_eq!(line("#goal $ 3000"), Some(300_000));
 	assert_eq!(
-		line("Vacation #goal 3000", 2),
+		line("Vacation #goal 3000"),
 		Some(300_000),
 		"read from the first #"
 	);
-	assert_eq!(line("#goal 3000.55", 1), Some(30_006));
-	assert_eq!(line("#goal 3000.55", 3), Some(3_000_550));
-	assert_eq!(line("#GOAL 3000", 2), None, "the start is case-sensitive");
-	assert_eq!(line("#goal 3,000", 2), None);
-	assert_eq!(line("#goal 3000.123", 2), None);
-	assert_eq!(line("#goal -5", 2), None);
-	let dated = goal::from_line("#template-2 3000.5 BY 2027-06", 2).unwrap();
+	assert_eq!(line("#GOAL 3000"), None, "the start is case-sensitive");
+	assert_eq!(line("#goal 3,000"), None);
+	assert_eq!(line("#goal 3000.123"), None);
+	assert_eq!(line("#goal -5"), None);
+	let dated = goal::from_line("#template-2 3000.5 BY 2027-06").unwrap();
 	assert_eq!(
 		(dated.amount.minor(), dated.date),
 		(300_050, Some(day("2027-06-30")))
 	);
-	assert!(goal::from_line("#template 3000 by 2027-06 SPEND FROM 2027-01", 2).is_some());
-	assert!(goal::from_line("#template 3000 by 2027-06 repeat every year", 2).is_none());
+	assert!(goal::from_line("#template 3000 by 2027-06 SPEND FROM 2027-01").is_some());
+	assert!(goal::from_line("#template 3000 by 2027-06 repeat every year").is_none());
 }
 
 #[test]
@@ -1636,32 +1638,18 @@ fn mig_2_4_and_5_4_the_confirm_figures_follow_the_chosen_kind() {
 }
 
 #[test]
-fn d77_the_confirm_step_reads_spending_as_the_goals_screen_does() {
-	let preview = |refunded: bool| {
-		let mut budget = goal_budget();
-		budget.data.format.currency_code = Some("JPY".to_owned());
-		budget.category("trip", "Trip", "everyday", 4.0);
-		budget.note("trip", "#template 100000 by 2027-06");
-		budget.row("checking", "2026-11-05", -5_000, Some("trip"), None);
-		if refunded {
-			budget.row("checking", "2026-11-09", 5_000, Some("trip"), None);
-		}
-		find(&budget.suggestions(TODAY), "goal:trip")
-			.and_then(|s| s.goal_preview.clone())
-			.unwrap()
-	};
-	let spent = preview(false);
-	assert!(
-		spent.spending_recorded,
-		"example 9: spending recorded, so no suggestion and no ETA"
-	);
-	assert_eq!(spent.monthly, None);
-	let refunded = preview(true);
-	assert!(
-		!refunded.spending_recorded,
-		"a refund that nets it to zero is no recorded spending, as on the Goals screen"
-	);
-	assert!(refunded.monthly.is_some());
+fn example_9_a_yen_goal_with_spending_still_gets_its_suggestion() {
+	// MIG-4.6 retired with D77 (D83): spending changes nothing here.
+	let mut budget = goal_budget();
+	budget.data.format.currency_code = Some("JPY".to_owned());
+	budget.category("trip", "Trip", "everyday", 4.0);
+	budget.note("trip", "#template 100000 by 2027-06");
+	budget.row("checking", "2026-11-05", -5_000, Some("trip"), None);
+	let preview = find(&budget.suggestions(TODAY), "goal:trip")
+		.and_then(|s| s.goal_preview.clone())
+		.unwrap();
+	assert!(preview.monthly.is_some());
+	assert!(preview.months_left.is_some());
 }
 
 #[test]

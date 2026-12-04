@@ -259,6 +259,15 @@ public final class WorkspaceModel {
 		overview?.numberStyle ?? .commaDot
 	}
 
+	public func refreshBudgetRange() async {
+		guard let session else { return }
+		do {
+			try await session.refreshBudgetRange(today: Self.today())
+		} catch {
+			present(error, isRefresh: true)
+		}
+	}
+
 	public func budgetMonth(_ month: Month) async -> BudgetMonth? {
 		guard let session else { return nil }
 		do {
@@ -276,13 +285,18 @@ public final class WorkspaceModel {
 		return try? await session.toBudgetActions(month, today: Self.today())
 	}
 
+	public func holdPreview(_ month: Month, amount: Int64) async -> HoldPreview? {
+		guard let session else { return nil }
+		return try? await session.holdPreview(month, amount: amount, today: Self.today())
+	}
+
 	public func goals() async -> [GoalSummary] {
 		await goalList().goals
 	}
 
-	/// The goals with the core's 0-place note, for the Goals screen.
+	/// The goals with the core's old-scale notice, for the Goals screen.
 	public func goalList() async -> GoalList {
-		let none = GoalList(goals: [], mixedScaleNote: nil, zeroPlaces: false)
+		let none = GoalList(goals: [], oldScaleNotice: nil)
 		guard let session else { return none }
 		do {
 			return try await session.goals(today: Self.today())
@@ -398,17 +412,21 @@ public final class WorkspaceModel {
 		session.map(BudgetSessionQueries.init)
 	}
 
-	/// The budget currency's decimal places (D63): budget cells and goal
-	/// amounts use them; the register always uses two. They arrive with the
-	/// overview, so they are never another budget's.
-	public var budgetDecimalPlaces: UInt8 {
-		format.decimalPlaces
+	/// What every budget-cell, hold and goal amount field asks the core: it
+	/// opens on the open budget's currency. Fields build it when they open,
+	/// never earlier, so it is never another budget's.
+	public var budgetAmountReader: any AmountReader {
+		CoreAmountReader(isBudgetField: true, currency: overview?.currencyCode, hideDecimals: format.hidesDecimals)
 	}
 
-	/// What every budget-cell and goal amount field asks the core, at the
-	/// open budget's places. Fields build it when they open, never earlier.
-	public var budgetAmountReader: any AmountReader {
-		CoreAmountReader(budgetDecimalPlaces: budgetDecimalPlaces, hideDecimals: format.hidesDecimals)
+	/// Stamps the budget as one-scale, which hides the notice and the audit's
+	/// `oldScaleAmounts` finding, and reloads what shows them (CLS-12.20).
+	public func dismissOldScaleNotice() async {
+		guard await change({ try await $0.dismissOldScaleNotice() }) != nil else { return }
+		if case .budget(.some) = integrityReport {
+			integrityReport = .budget(findings: nil)
+			await refresh()
+		}
 	}
 
 	/// Runs one command. Errors are shown here; `false` means nothing changed.
@@ -450,7 +468,7 @@ public final class WorkspaceModel {
 
 	/// The local civil date (PLAN §9 #14): time zones never shift it, and it
 	/// is Gregorian whatever calendar `calendar` reads dates in.
-	public nonisolated static func today(_ now: Date = .now, calendar: Calendar = .current) -> String {
+	public nonisolated static func today(_ now: Date = AppClock.shared.now, calendar: Calendar = .current) -> String {
 		let parts = calendar.civil.dateComponents([.year, .month, .day], from: now)
 		return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
 	}

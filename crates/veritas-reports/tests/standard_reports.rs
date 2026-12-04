@@ -924,3 +924,38 @@ fn with_every_category_bucketed_the_tax_summary_accounts_for_the_whole_net_cash_
 		);
 	}
 }
+
+#[test]
+fn cls_12_21_item_10_a_yen_tax_summary_counts_the_stored_integer_at_2_decimals() {
+	// D83: -50000 (¥500) in an outflow bucket counts 50000. The CSV writes
+	// `500.00`, never rounded (TAX-5), and the screen shows ¥500.
+	let mut book = Book::new();
+	book.account("CHK", false)
+		.group("Health", false)
+		.category("Medical", "Health", None);
+	book.budget.format.currency_code = Some("JPY".to_owned());
+	book.budget.format.hide_fraction = true;
+	spend(&mut book, "clinic", "CHK", "2027-03-10", "Medical", -50_000);
+	bucket(&mut book.budget, "Medical", "medical");
+	let classification = book.classify();
+	let summary = tax_summary(&book.budget, &classification, 2027).unwrap();
+	let medical = summary
+		.buckets
+		.iter()
+		.find(|total| total.bucket == Bucket::Medical)
+		.unwrap();
+	assert_eq!(medical.total, Money::from_minor(50_000));
+	let csv = parse_csv(&summary_csv(&summary));
+	let at = |name: &str| csv[0].iter().position(|cell| cell == name).unwrap();
+	assert_eq!(
+		(
+			csv[1][at("total_cents")].as_str(),
+			csv[1][at("total")].as_str()
+		),
+		("50000", "500.00")
+	);
+	assert_eq!(
+		veritas_engine::currency_text(medical.total, &book.budget.format),
+		"¥500"
+	);
+}

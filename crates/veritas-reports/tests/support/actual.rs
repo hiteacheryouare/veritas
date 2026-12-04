@@ -135,7 +135,7 @@ fn load_fixture(name: &str, tracking: bool) -> BudgetData {
 		budget.custom_reports.insert(report.id.clone(), report);
 	}
 	let mut pages = conn
-		.prepare("SELECT id, name, tombstone, rowid FROM dashboard_pages")
+		.prepare("SELECT id, name, tombstone, sort_order FROM dashboard_pages")
 		.unwrap();
 	let mut rows = pages.query([]).unwrap();
 	while let Some(row) = rows.next().unwrap() {
@@ -146,7 +146,10 @@ fn load_fixture(name: &str, tracking: bool) -> BudgetData {
 				id,
 				name: text(row, "name"),
 				tombstone: int(row, "tombstone") == Some(1),
-				position: int(row, "rowid").unwrap(),
+				sort_order: row
+					.get::<_, Option<f64>>("sort_order")
+					.unwrap()
+					.unwrap_or_default(),
 			},
 		);
 	}
