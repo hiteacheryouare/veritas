@@ -282,7 +282,7 @@ final class StubAccounts: @unchecked Sendable {
 				if cleared == statement {
 					for index in txns.indices where txns[index].account == account && txns[index].cleared { txns[index].reconciled = true }
 				}
-				reconciledAt[account] = String(Int(Date.now.timeIntervalSince1970 * 1000))
+				reconciledAt[account] = String(Int(AppClock.shared.now.timeIntervalSince1970 * 1000))
 			case .createAccount(let new):
 				let id = "acct-\(accounts.count)"
 				let offBudget = [.investment, .retirement, .property, .loan, .mortgage].contains(new.kind)

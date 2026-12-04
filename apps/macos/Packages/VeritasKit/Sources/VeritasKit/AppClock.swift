@@ -1,23 +1,22 @@
 import Foundation
+import Synchronization
 
-/// The one place the app asks what time it is. Debug builds launched with
-/// `-VeritasToday YYYY-MM-DD` read that day at noon instead, so UI tests
-/// don't depend on the date they run on. Release builds always read the clock.
+/// The one place the app asks what time it is. A UI-test launch pins a day
+/// with `pin(day:)` so tests don't depend on the date they run on. Nothing
+/// else pins it, so every other launch reads the clock.
 public struct AppClock: Sendable {
-	public static let launchKey = "VeritasToday"
+	private static let current = Mutex(AppClock(day: nil))
 
-	public static let shared: AppClock = {
-		#if DEBUG
-		AppClock(defaults: .standard)
-		#else
-		AppClock(defaults: nil)
-		#endif
-	}()
+	public static var shared: AppClock { current.withLock { $0 } }
+
+	public static func pin(day: String?) {
+		current.withLock { $0 = AppClock(day: day) }
+	}
 
 	private let pinned: Date?
 
-	public init(defaults: UserDefaults?) {
-		pinned = defaults?.string(forKey: Self.launchKey)
+	public init(day: String?) {
+		pinned = day
 			.flatMap { CivilDate.date($0, calendar: Calendar(identifier: .gregorian)) }
 			.map { $0.addingTimeInterval(12 * 3600) }
 	}
