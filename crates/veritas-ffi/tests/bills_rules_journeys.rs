@@ -715,8 +715,17 @@ fn the_daily_run_leaves_both_undo_names_as_they_were() {
 			date: "2026-11-05".to_owned(),
 		},
 	);
+	perform(
+		&session,
+		Command::PauseBill {
+			bill_id: "paycheck".to_owned(),
+		},
+	);
+	session.undo().unwrap();
 	let before = session.state().unwrap();
 	assert_eq!(before.undo_name.as_deref(), Some("Mark Paid"));
+	assert_eq!(before.redo_name.as_deref(), Some("Pause Bill"));
+	assert!(before.can_redo);
 
 	let posted = session.maintain("2026-11-05".to_owned()).unwrap();
 	assert!(
@@ -725,13 +734,13 @@ fn the_daily_run_leaves_both_undo_names_as_they_were() {
 	);
 	let after = session.state().unwrap();
 	assert_eq!(after.undo_name, before.undo_name);
-	assert_eq!(after.redo_name, None);
+	assert_eq!(after.redo_name, before.redo_name);
+	assert!(after.can_redo);
 
-	session.undo().unwrap();
-	assert_eq!(
-		session.state().unwrap().redo_name.as_deref(),
-		Some("Mark Paid")
-	);
+	session.redo().unwrap();
+	let redone = session.state().unwrap();
+	assert_eq!(redone.undo_name.as_deref(), Some("Pause Bill"));
+	assert_eq!(redone.redo_name, None);
 }
 
 #[test]

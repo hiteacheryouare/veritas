@@ -914,3 +914,35 @@ impl Session {
 		.await
 	}
 }
+
+#[cfg(test)]
+mod run_rank_tests {
+	use super::monte_carlo_run_rank;
+
+	#[test]
+	fn no_runs_ranks_zero() {
+		assert_eq!(monte_carlo_run_rank(0, 0.5), 0);
+		assert_eq!(monte_carlo_run_rank(0, 1.0), 0);
+	}
+
+	#[test]
+	fn a_percentile_outside_zero_to_one_is_held_to_it() {
+		assert_eq!(monte_carlo_run_rank(101, -0.5), 0);
+		assert_eq!(monte_carlo_run_rank(101, 1.5), 100);
+		assert_eq!(monte_carlo_run_rank(101, f64::INFINITY), 100);
+		assert_eq!(monte_carlo_run_rank(101, f64::NEG_INFINITY), 0);
+	}
+
+	#[test]
+	fn a_nan_percentile_ranks_zero() {
+		assert_eq!(monte_carlo_run_rank(101, f64::NAN), 0);
+	}
+
+	#[test]
+	fn ties_round_half_up_as_math_round_does() {
+		assert_eq!(monte_carlo_run_rank(4, 0.5), 2);
+		assert_eq!(monte_carlo_run_rank(2, 0.5), 1);
+		assert_eq!(monte_carlo_run_rank(6, 0.5), 3);
+		assert_eq!(monte_carlo_run_rank(101, 0.5), 50);
+	}
+}
