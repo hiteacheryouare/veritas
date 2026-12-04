@@ -8,25 +8,35 @@ import VeritasKit
 struct LumpSumsEditor: View {
 	@Binding var settings: MonteCarloSettings
 	let style: NumberStyle
+	/// A lump sum added here has no id until the core gives it one on save,
+	/// so each row keeps a view-only identity of its own.
+	@State private var rows: RowIdentities
+
+	init(settings: Binding<MonteCarloSettings>, style: NumberStyle) {
+		_settings = settings
+		self.style = style
+		_rows = State(initialValue: RowIdentities(count: settings.wrappedValue.lumpSums.count))
+	}
 
 	var body: some View {
-		// By place: a lump sum added here has no id until the core gives it
-		// one on save, as a new forecast line does.
 		ForEach(Array(settings.lumpSums.indices), id: \.self) { index in
 			Section(CardWords.lumpSumName(settings.lumpSums[index], index: index)) {
 				LumpSumRows(lumpSum: binding(at: index), index: index, settings: settings, style: style) {
 					settings.lumpSums.remove(at: index)
+					rows.remove(at: index)
 				}
 			}
-			.id("\(index)-\(settings.lumpSums[index].id)")
+			.id(rows.id(at: index))
 		}
 		Section {
 			Button("Add one-off withdrawal", systemImage: "plus") {
 				settings.lumpSums.append(settings.newLumpSum)
+				rows.append()
 			}
 			.accessibilityIdentifier("widgetConfig.lumpSums.add")
 		} header: {
 			Text("One-off withdrawals")
+				.onChange(of: settings.lumpSums.count) { rows.match(count: settings.lumpSums.count) }
 		} footer: {
 			Text("Taken at an age, on top of that year's spending. The amount is what you receive after tax, in today's money. A withdrawal rule and the minimum spending never change it, and one the pots can't fund fails the plan.")
 				.font(.text(.caption))

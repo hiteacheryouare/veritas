@@ -18,8 +18,8 @@ use veritas_reports::monte_carlo::{
 	MonteCarloConfig, MonteCarloParams, MonteCarloResult, PlanComparison, RuleAction,
 	RuleExplanation, RunDetailRow, SeriesColor, SpentVersusPlan, cashflow_chart, fan_chart,
 	monte_carlo_config_from_meta, monte_carlo_horizon_years, monte_carlo_report,
-	monte_carlo_run_detail, monte_carlo_run_detail_at, rank_runs_worst_first, rule_figures,
-	run_figures, run_monte_carlo_simulation,
+	monte_carlo_run_detail, monte_carlo_run_detail_at, pot_balances, rank_runs_worst_first,
+	rule_figures, run_figures, run_monte_carlo_simulation, run_summaries,
 };
 use veritas_reports::{Json, MonteCarloCard, monte_carlo_card};
 
@@ -1783,6 +1783,43 @@ fn d73_monte_carlo_report_page_matches_actual() {
 				.map(|index| index.as_u64().unwrap() as usize)
 				.collect();
 			assert_eq!(report.ranked, ranked, "{label}: the runs list's order");
+			// The runs list's rows, as MonteCarloRunsTable.tsx renders them.
+			let rows: Vec<Value> = run_summaries(&report)
+				.iter()
+				.map(|run| {
+					json!({
+						"simulationIndex": run.simulation_index,
+						"depletionAge": run.depletion_age.map_or(Value::Null, num),
+						"endingBalance": num(run.ending_balance),
+						"totalWithdrawn": num(run.total_withdrawn),
+					})
+				})
+				.collect();
+			compare(
+				&format!("{label} runs list"),
+				&Value::Array(rows),
+				&theirs["run"]["runsList"],
+				0.0,
+				&mut Worst::default(),
+			);
+			// The pot balances chart (monteCarloPotBalancesChart.ts).
+			let theirs_pots = &theirs["run"]["picked"]["potBalances"];
+			let ours_pots = pot_balances(&detail.config, &detail.rows);
+			let data = theirs_pots["data"].as_array().unwrap();
+			let totals = theirs_pots["totals"].as_array().unwrap();
+			assert_eq!(ours_pots.len(), data.len(), "{label}: pot balance years");
+			for ((ours, theirs), total) in ours_pots.iter().zip(data).zip(totals) {
+				let pot_keys: Vec<String> = (0..ours.balances.len())
+					.map(|pot| format!("pot-{pot}"))
+					.collect();
+				compare(
+					&format!("{label} pots year {}", ours.year),
+					&json!({"year": ours.year, "age": num(ours.age), "afterDepletion": ours.after_depletion, "balances": nums(&ours.balances), "total": num(ours.total)}),
+					&json!({"year": theirs["year"], "age": theirs["age"], "afterDepletion": theirs["afterDepletion"], "balances": pot_keys.iter().map(|key| theirs["amounts"][key].clone()).collect::<Vec<_>>(), "total": total}),
+					0.0,
+					&mut Worst::default(),
+				);
+			}
 			// MonteCarloGraph.tsx: each point at startAge + year, and the
 			// single-line views read VIEW_DATA_KEYS from the same bands.
 			let fan = fan_chart(&report);
@@ -1968,6 +2005,28 @@ fn a_nan_balance_ranks_as_a_tie_as_javascripts_sort_reads_nan() {
 	// keep their order.
 	let ranked = rank_runs_worst_first(&[f64::NAN, 0.0], &[-1, 4]);
 	assert_eq!(ranked, vec![0, 1]);
+	// NaN runs keep their places and never reach the sort, so no comparison
+	// breaks its total order; the finite runs rank as they would alone.
+	let balances = [5.0, f64::NAN, 1.0, f64::NAN, 3.0, f64::INFINITY, 1.0];
+	let years = [-1, -1, 4, 2, -1, -1, 2];
+	let ranked = rank_runs_worst_first(&balances, &years);
+	assert_eq!(ranked, vec![6, 1, 2, 3, 4, 0, 5]);
+	let finite: Vec<usize> = ranked
+		.into_iter()
+		.filter(|run| !balances[*run].is_nan())
+		.collect();
+	assert_eq!(finite, rank_finite_alone(&balances, &years));
+}
+
+fn rank_finite_alone(balances: &[f64], years: &[i32]) -> Vec<usize> {
+	let kept: Vec<usize> = (0..balances.len())
+		.filter(|run| !balances[*run].is_nan())
+		.collect();
+	let ranked = rank_runs_worst_first(
+		&kept.iter().map(|run| balances[*run]).collect::<Vec<_>>(),
+		&kept.iter().map(|run| years[*run]).collect::<Vec<_>>(),
+	);
+	ranked.into_iter().map(|index| kept[index]).collect()
 }
 
 #[test]

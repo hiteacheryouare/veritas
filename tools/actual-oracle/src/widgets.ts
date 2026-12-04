@@ -452,12 +452,34 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 					startAge: config.currentAge,
 					translate
 				});
-				picked = { simulationIndex, runDetail, stories, cashflow };
+				const pots = await loadSource(`${REPORTS}/graphs/util/monteCarloPotBalancesChart.ts`);
+				const potBalances = pots.buildMonteCarloPotBalancesChart({
+					rows: runDetail,
+					pots: resolved.pots,
+					startAge: config.currentAge,
+					translate
+				});
+				picked = { simulationIndex, runDetail, stories, cashflow, potBalances };
 			}
 			return {
 				balances,
 				...(picked != null && { picked }),
-				...(rank && { ranked: engine.rankSimulationsWorstFirst(result.endingBalances, result.depletionYearBySimulation) }),
+				// The runs list as MonteCarloRunsTable.tsx:150-225 renders each
+				// row: the failure age, and the two amounts Math.round()ed.
+				...(rank && {
+					ranked: engine.rankSimulationsWorstFirst(result.endingBalances, result.depletionYearBySimulation),
+					runsList: engine
+						.rankSimulationsWorstFirst(result.endingBalances, result.depletionYearBySimulation)
+						.map((index: number) => {
+							const depletionYear = result.depletionYearBySimulation[index];
+							return {
+								simulationIndex: index,
+								depletionAge: depletionYear === -1 ? null : config.currentAge + depletionYear - 1,
+								endingBalance: Math.round(result.endingBalances[index]),
+								totalWithdrawn: Math.round(result.totalWithdrawnBySimulation[index])
+							};
+						})
+				}),
 				successPercent: Math.round(result.successRate * 1000) / 10,
 				startAge: config.currentAge,
 				endAge: config.currentAge + result.horizonYears,

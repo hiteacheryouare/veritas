@@ -123,10 +123,16 @@ private struct FilterValueEditor: View {
 
 /// An amount on the register's scale, read through the core as it's typed.
 struct CoreAmountField: View {
+	let amount: Int64
+	let style: NumberStyle
 	@State private var field: AmountFieldModel
+	/// What this field last wrote, so its own write doesn't reset it.
+	@State private var written: Int64?
 	let write: (Int64) -> Void
 
 	init(amount: Int64, style: NumberStyle, write: @escaping (Int64) -> Void) {
+		self.amount = amount
+		self.style = style
 		_field = State(initialValue: AmountFieldModel(amount: amount, style: style, reader: CoreAmountReader()))
 		self.write = write
 	}
@@ -136,7 +142,14 @@ struct CoreAmountField: View {
 			.frame(width: 130, height: 24)
 			.task(id: field.text) {
 				guard !field.isUntouched, let amount = await field.commit(), !Task.isCancelled else { return }
+				written = amount
 				write(amount)
+			}
+			.onChange(of: amount) {
+				// The amount changed from outside the field: show it.
+				guard amount != written else { return }
+				field = AmountFieldModel(amount: amount, style: style, reader: CoreAmountReader())
+				written = nil
 			}
 	}
 }

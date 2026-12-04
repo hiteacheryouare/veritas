@@ -5,7 +5,6 @@
 use std::sync::Arc;
 
 use veritas_domain::{BudgetData, CoreError};
-use veritas_engine::js_round;
 use veritas_reports::monte_carlo::{
 	self as engine, FactorRule, FloorCeilingBound, Funding, PlanComparison, RuleAction,
 	RuleExplanation, RunDetailRow, SpentVersusPlan, YearFigures,
@@ -702,18 +701,13 @@ pub(crate) fn monte_carlo_report(
 	Ok(MonteCarloReport {
 		simulation_count: count(result.simulation_count),
 		start_age: report.start_age,
-		runs: report
-			.ranked
-			.iter()
-			.map(|&index| {
-				let depletion_year = result.depletion_year_by_simulation[index];
-				MonteCarloRunSummary {
-					simulation_index: count(index),
-					depletion_age: (depletion_year >= 0)
-						.then(|| report.start_age + f64::from(depletion_year) - 1.0),
-					ending_balance: js_round(result.ending_balances[index]),
-					total_withdrawn: js_round(result.total_withdrawn_by_simulation[index]),
-				}
+		runs: engine::run_summaries(&report)
+			.into_iter()
+			.map(|run| MonteCarloRunSummary {
+				simulation_index: count(run.simulation_index),
+				depletion_age: run.depletion_age,
+				ending_balance: run.ending_balance,
+				total_withdrawn: run.total_withdrawn,
 			})
 			.collect(),
 		histogram: summary

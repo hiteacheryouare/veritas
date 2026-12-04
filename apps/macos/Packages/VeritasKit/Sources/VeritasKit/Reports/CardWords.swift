@@ -28,8 +28,9 @@ public enum CardWords {
 			let runs = Int(simulations).formatted(.number.grouping(.automatic))
 			let age = number(endAge)
 			let caption = "A projection, not a promise. It runs \(runs) simulated lifetimes from a fixed starting point, so the same settings give the same answer. Each year's return comes from the model you choose: random draws, random historical years, blocks of consecutive historical years, or replays of actual history. With random draws, inflation averages 2.5% a year with 2% variation unless you change it. With the historical models each simulated year uses that year's actual inflation. Inflation can be turned off, and then spending stays flat. The success rate is the share of simulated runs in which the money lasts to age \(age)."
-			guard card.config.monteCarlo?.lumpSums.isEmpty == false else { return caption }
-			return "\(caption) \(lumpSumsCaption)"
+			let simulated = "\(caption) \(simulationCaption)"
+			guard card.config.monteCarlo?.lumpSums.isEmpty == false else { return simulated }
+			return "\(simulated) \(lumpSumsCaption)"
 		default:
 			return caption(card.kind)
 		}
@@ -253,6 +254,10 @@ public enum CardWords {
 	public static func successRateLabel(endAge: Double) -> String {
 		"Success rate to age \(number(endAge))"
 	}
+
+	/// ST-10.10's sentence on every Monte Carlo card: its words name the
+	/// plan's inputs, not recorded money (Ryan, 2026-12-03).
+	public static let simulationCaption = "A simulation from the plan you set, not from your recorded transactions."
 
 	/// ST-10.10's sentence for a card with one-off withdrawals (PAR-4).
 	public static let lumpSumsCaption = "One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first."

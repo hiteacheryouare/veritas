@@ -130,15 +130,17 @@ fn card_params(budget: &BudgetData, meta: Option<&Json>) -> Result<MonteCarloPar
 
 /// `rankSimulationsWorstFirst` (`monteCarloSimulation.ts:1354-1385`): by
 /// ending balance, then a run that ran out before one that lasted, earlier
-/// failures first. Stable, as V8's sort is. A NaN comparison is a tie.
+/// failures first. Stable, as V8's sort is. A NaN balance compares as a tie
+/// with every run, which no total order can hold, so those runs are left
+/// out of the sort and keep their places: the finite runs sort into the
+/// places around them, in the order the comparator gives them.
 pub fn rank_runs_worst_first(ending_balances: &[f64], depletion_years: &[i32]) -> Vec<usize> {
-	let mut ranked: Vec<usize> = (0..ending_balances.len()).collect();
-	ranked.sort_by(|&a, &b| {
+	let mut finite: Vec<usize> = (0..ending_balances.len())
+		.filter(|&run| !ending_balances[run].is_nan())
+		.collect();
+	finite.sort_by(|&a, &b| {
 		let by_balance = ending_balances[a] - ending_balances[b];
-		if by_balance.is_nan() {
-			return std::cmp::Ordering::Equal;
-		}
-		if by_balance != 0.0 {
+		if by_balance != 0.0 && !by_balance.is_nan() {
 			return by_balance.total_cmp(&0.0);
 		}
 		match (depletion_years[a], depletion_years[b]) {
@@ -148,7 +150,16 @@ pub fn rank_runs_worst_first(ending_balances: &[f64], depletion_years: &[i32]) -
 			(a, b) => a.cmp(&b),
 		}
 	});
-	ranked
+	let mut sorted = finite.into_iter();
+	(0..ending_balances.len())
+		.map(|run| {
+			if ending_balances[run].is_nan() {
+				run
+			} else {
+				sorted.next().unwrap_or(run)
+			}
+		})
+		.collect()
 }
 
 /// What a pot held in one year, for the run detail's Allocation column:
@@ -316,6 +327,37 @@ pub fn history_span() -> (u16, u16) {
 		HISTORICAL_ANNUAL_RETURNS[0].year,
 		HISTORICAL_ANNUAL_RETURNS[HISTORICAL_ANNUAL_RETURNS.len() - 1].year,
 	)
+}
+
+/// One row of the runs list (`MonteCarloRunsTable.tsx:150-225`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RunSummary {
+	pub simulation_index: usize,
+	/// The age of the year that couldn't be funded; `None` for a run that
+	/// lasted.
+	pub depletion_age: Option<f64>,
+	/// `Math.round`ed, as the list shows them.
+	pub ending_balance: f64,
+	pub total_withdrawn: f64,
+}
+
+/// The runs list, worst outcome first.
+pub fn run_summaries(report: &MonteCarloReport) -> Vec<RunSummary> {
+	let result = &report.result;
+	report
+		.ranked
+		.iter()
+		.map(|&index| {
+			let depletion_year = result.depletion_year_by_simulation[index];
+			RunSummary {
+				simulation_index: index,
+				depletion_age: (depletion_year >= 0)
+					.then(|| report.start_age + f64::from(depletion_year) - 1.0),
+				ending_balance: js_round(result.ending_balances[index]),
+				total_withdrawn: js_round(result.total_withdrawn_by_simulation[index]),
+			}
+		})
+		.collect()
 }
 
 pub fn depletion_summary(report: &MonteCarloReport) -> DepletionSummary {
