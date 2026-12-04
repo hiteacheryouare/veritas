@@ -60,6 +60,52 @@ struct CardWordsTests {
 		#expect(card.title == "Monte Carlo analysis")
 	}
 
+	@Test func aMonteCarloCardWithOneOffWithdrawalsSaysHowTheyAreTaken() {
+		let plan = MonteCarloSettings(
+			lumpSums: [MonteCarloLumpSum(id: "a", name: "", age: 62, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0)],
+			pots: [], usesTaxBands: false, currentAge: 60, targetAge: 90, lastAge: 89,
+			newLumpSum: MonteCarloLumpSum(id: "", name: "", age: 65, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0)
+		)
+		var config = WidgetConfig.empty
+		config.monteCarlo = plan
+		let card = DashboardCard(
+			id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config,
+			content: .monteCarlo(successPercent: 85, startAge: 60, endAge: 90, simulations: 5_000, chart: [])
+		)
+		#expect(CardWords.caption(card)?.hasSuffix("lasts to age 90. One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first.") == true)
+		config.monteCarlo?.lumpSums = []
+		let none = DashboardCard(id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config, content: card.content)
+		#expect(CardWords.caption(none)?.hasSuffix("lasts to age 90.") == true)
+	}
+
+	@Test func oneOffWithdrawalsAreNamedAndWarnedAboutAsActualsEditorDoes() {
+		let pots = [
+			MonteCarloPotChoice(id: "spare", name: "", isSurplus: true, accessAge: nil),
+			MonteCarloPotChoice(id: "isa", name: "ISA", isSurplus: false, accessAge: nil),
+			MonteCarloPotChoice(id: "pension", name: "", isSurplus: false, accessAge: 67)
+		]
+		let lumpSum = MonteCarloLumpSum(id: "a", name: "", age: 62, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: "pension", taxRate: 0.2, taxableFraction: 0.5)
+		let plan = MonteCarloSettings(lumpSums: [lumpSum], pots: pots, usesTaxBands: false, currentAge: 60, targetAge: 90, lastAge: 89, newLumpSum: MonteCarloLumpSum(id: "", name: "", age: 65, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0))
+		#expect(CardWords.lumpSumName(lumpSum, index: 1) == "One-off 2")
+		#expect(plan.sourceChoices.map(\.label) == ["ISA", "Pot 2"], "the surplus pot isn't offered, and isn't counted")
+		#expect(CardWords.potLabel(pots, index: 0) == "Surplus cash")
+		#expect(plan.warning(for: lumpSum) == "That pot can't be accessed until age 67, so at age 62 this comes from the withdrawal order instead.")
+		var late = lumpSum
+		late.age = 90
+		#expect(plan.warning(for: late) == "Age 90 is outside the plan (ages 60 to 89), so this is never taken.")
+		var fromSurplus = lumpSum
+		fromSurplus.sourcePotId = "spare"
+		#expect(plan.source(of: fromSurplus) == nil && plan.warning(for: fromSurplus) == nil)
+		#expect(CardWords.lumpSumTax(lumpSum, usesTaxBands: false) == "20% tax")
+		#expect(CardWords.lumpSumTax(lumpSum, usesTaxBands: true) == "50% taxable")
+		var untaxed = lumpSum
+		untaxed.taxRate = 0
+		#expect(CardWords.lumpSumTax(untaxed, usesTaxBands: false) == "Untaxed")
+		let fresh = plan.addedLumpSum(id: "new")
+		#expect(fresh.id == "new" && fresh.age == plan.newLumpSum.age, "the core's defaults, with a fresh id")
+		#expect(plan.addedLumpSum().id.count == 36)
+	}
+
 	@Test func balanceForecastFootersFollowActualsWordsAndST1010() {
 		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 3, filtered: false) == "3 scheduled transactions included")
 		#expect(CardWords.forecastFooter(source: .schedules, scheduled: 1, filtered: false) == "1 scheduled transaction included")

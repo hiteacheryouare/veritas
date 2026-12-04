@@ -105,7 +105,7 @@ private struct FilterValueEditor: View {
 		case .texts(let texts):
 			TextList(texts: Binding(get: { texts }, set: { value = .texts(texts: $0) }))
 		case .amount(let amount):
-			FilterAmountField(amount: amount, style: style) { value = .amount(amount: $0) }
+			CoreAmountField(amount: amount, style: style) { value = .amount(amount: $0) }
 		case .date, .month, .year:
 			DateValue(value: $value, allowsMonthOrYear: kind == .dateMonthOrYear)
 		case .bool(let flag):
@@ -122,7 +122,7 @@ private struct FilterValueEditor: View {
 }
 
 /// An amount on the register's scale, read through the core as it's typed.
-private struct FilterAmountField: View {
+struct CoreAmountField: View {
 	@State private var field: AmountFieldModel
 	let write: (Int64) -> Void
 

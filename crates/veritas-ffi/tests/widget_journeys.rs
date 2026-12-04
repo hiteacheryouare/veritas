@@ -29,8 +29,8 @@ use serde_json::{Value, json};
 use support::cards::{as_actual, theirs_comparable};
 use veritas_ffi::{
 	CancelToken, Change, Command, DashboardPage, DashboardWidget, EntityKind, FormulaValue,
-	RuleCondition, RuleConditionOp, RuleField, RuleValue, Session, SplitLineDraft,
-	TransactionDraft, WidgetConfig, WidgetTimeFrame, WidgetView,
+	MonteCarloLumpSum, RuleCondition, RuleConditionOp, RuleField, RuleValue, Session,
+	SplitLineDraft, TransactionDraft, WidgetConfig, WidgetTimeFrame, WidgetView,
 };
 
 const MAIN: &str = "48f79e8a-0a29-4f3c-a7a3-9c04110766ad";
@@ -168,6 +168,7 @@ fn blank() -> WidgetConfig {
 		forecast_accounts: None,
 		forecast_account_names: Vec::new(),
 		forecast_max_lines: 4,
+		monte_carlo: None,
 	}
 }
 
@@ -370,7 +371,9 @@ fn edited_in_actual(oracle: &Path, scratch: &Scratch) -> PathBuf {
 		card("cw-monte-carlo", "monte-carlo-card", 19, json!({"simulationCount": 1000,
 			"currentAge": 40, "targetAge": 90,
 			"pots": [{"id": "linked", "accountId": BROKERAGE}, {"id": "cash", "startingBalance": 5_000_000}],
-			"spendingPhases": [{"id": "all", "annualWithdrawal": 2_500_000}]})),
+			"spendingPhases": [{"id": "all", "annualWithdrawal": 2_500_000}],
+			"lumpSums": [{"id": "roof", "age": 55, "amount": 3_000_000, "sourcePotId": "cash", "taxRate": 0.2},
+				{"id": "boat", "age": 70.5, "amount": 9_000_000, "adjustsWithInflation": false}]})),
 		card("cw-crossover", "crossover-card", 13, json!({"incomeAccountIds": [BROKERAGE, SAVINGS],
 			"expenseCategoryIds": [GROCERIES, DINING_OUT, VACATION], "safeWithdrawalRate": 0.03,
 			"projectionType": "median", "expectedContribution": 25_000,
@@ -670,7 +673,8 @@ fn every_native_card_matches_actuals_card_code_in_a_zero_place_currency_comparin
 		card("yen-formula", "formula-card", 8, json!({"formula": "=BUDGET_QUERY(\"budgeted\", {\"fc093a41-2d11-4d98-a211-e5db92205f23\"}, \"2026-04\", \"2026-04\")"})),
 		card("yen-monte-carlo", "monte-carlo-card", 9, json!({"simulationCount": 1000,
 			"currentAge": 50, "targetAge": 80, "pots": [{"id": "linked", "accountId": CHECKING}],
-			"spendingPhases": [{"id": "all", "annualWithdrawal": 1_000_000}]})),
+			"spendingPhases": [{"id": "all", "annualWithdrawal": 1_000_000}],
+			"lumpSums": [{"id": "gift", "age": 60, "amount": 2_000_000}]})),
 	]);
 	let actual_made = scratch.join("yen.zip");
 	apply(&oracle, &all_features(), ops, &actual_made, 11);
@@ -1459,6 +1463,7 @@ fn every_dashboard_edit_is_one_undo_step_and_survives_redo_and_a_reopen() {
 			forecast_accounts: None,
 			forecast_account_names: Vec::new(),
 			forecast_max_lines: 4,
+			monte_carlo: None,
 			..blank()
 		},
 	});
@@ -1595,6 +1600,171 @@ fn the_budget_analysis_cards_show_balance_reads_and_saves_as_actuals_card_does()
 	export(&session, &undone_zip);
 	assert_eq!(
 		table(&raw_dump(&oracle, &undone_zip), "dashboard")["with-key"]["meta"],
+		json!(stored),
+		"undo puts the original text back byte for byte"
+	);
+}
+
+#[test]
+fn monte_carlo_one_off_withdrawals_save_as_actuals_editor_saves_them() {
+	// A card Actual made with one lump sum beside keys Veritas never reads.
+	// Veritas changes its amount and adds a second; the meta keeps every
+	// other byte, the card draws what Actual's card code draws for the
+	// saved meta, and one undo puts the original text back.
+	let scratch = Scratch::new("lump-sums");
+	let Some(oracle) = oracle() else {
+		return;
+	};
+	let stored = r##"{"name":"Retire","simulationCount":1000,"taxModel":"bands","lumpSums":[{"id":"house","age":62,"amount":15000000,"adjustsWithInflation":false,"note":"deposit"}],"futureKey":{"nested":[1,2.5,null]},"timeFrame":{"start":"2026-01","end":"2026-03","mode":"static"},"conditions":[{"field":"notes","op":"hasTags","value":"#x","type":"string"}],"conditionsOp":"and"}"##;
+	let base = scratch.join("base.zip");
+	apply(
+		&oracle,
+		&all_features(),
+		json!([
+			{"op": "addDashboardWidget", "id": "retire", "page": MAIN, "type": "monte-carlo-card",
+				"x": 0, "y": 50, "width": 4, "height": 2, "metaText": stored},
+		]),
+		&base,
+		9,
+	);
+	let session = import(&base, &scratch.join("veritas"));
+	let before = widget(&dashboards(&session, "2026-11-13"), "retire").clone();
+	let settings = before.config.monte_carlo.clone().unwrap();
+	assert!(settings.uses_tax_bands);
+	assert_eq!(settings.current_age, 60.0);
+	assert_eq!(settings.lump_sums.len(), 1);
+	assert_eq!(settings.lump_sums[0].amount, 15_000_000);
+	assert!(settings.pots.iter().any(|pot| pot.is_surplus));
+
+	let mut config = before.config.clone();
+	let editor = config.monte_carlo.as_mut().unwrap();
+	editor.lump_sums[0].amount = 9_000_000;
+	editor.lump_sums.push(MonteCarloLumpSum {
+		id: "car".to_owned(),
+		name: "Car".to_owned(),
+		age: 65.0,
+		amount: 2_000_000,
+		adjusts_with_inflation: true,
+		source_pot_id: Some("pot-1".to_owned()),
+		tax_rate: 0.0,
+		taxable_fraction: 0.5,
+	});
+	editor.current_age = 20.0;
+	perform(
+		&session,
+		Command::SetWidgetConfig {
+			widget_id: "retire".to_owned(),
+			config,
+		},
+	);
+	let after = widget(&dashboards(&session, "2026-11-13"), "retire").clone();
+	assert_eq!(
+		after.config.monte_carlo.as_ref().unwrap().lump_sums.len(),
+		2
+	);
+	assert_ne!(after.view, before.view, "the plan changed, so the card did");
+
+	let ours_zip = scratch.join("veritas.zip");
+	export(&session, &ours_zip);
+	assert_eq!(
+		table(&raw_dump(&oracle, &ours_zip), "dashboard")["retire"]["meta"],
+		json!(
+			r##"{"name":"Retire","simulationCount":1000,"taxModel":"bands","lumpSums":[{"id":"house","age":62,"amount":9000000,"adjustsWithInflation":false,"note":"deposit"},{"id":"car","name":"Car","age":65,"amount":2000000,"adjustsWithInflation":true,"sourcePotId":"pot-1","taxRate":0,"taxableFraction":0.5}],"futureKey":{"nested":[1,2.5,null]},"timeFrame":{"start":"2026-01","end":"2026-03","mode":"static"},"conditions":[{"field":"notes","op":"hasTags","value":"#x","type":"string"}],"conditionsOp":"and"}"##
+		),
+		"only lumpSums changes, and only the edited key inside it; a time frame and filters the card never shows stay"
+	);
+	let saved: Value = serde_json::from_str(
+		table(&raw_dump(&oracle, &ours_zip), "dashboard")["retire"]["meta"]
+			.as_str()
+			.unwrap(),
+	)
+	.unwrap();
+	let request = scratch.join("request.json");
+	std::fs::write(
+		&request,
+		json!([{"id": "retire", "type": "monte-carlo-card", "meta": saved}]).to_string(),
+	)
+	.unwrap();
+	let theirs: Value = serde_json::from_slice(&node(
+		&oracle,
+		&["widgets", &text(&ours_zip), &text(&request)],
+		"2026-11-13",
+		1,
+	))
+	.unwrap();
+	assert_eq!(
+		as_actual(&after.view).unwrap(),
+		theirs_comparable("monte-carlo-card", &theirs["retire"], "2026-11-13"),
+		"Actual's card code draws the saved plan the same"
+	);
+
+	// The report page's run detail for the saved plan: the run Actual's
+	// percentile picker opens, year by year, lump sums included.
+	for percentile in [0.0, 0.5, 1.0] {
+		let ours =
+			block_on(session.monte_carlo_run("retire".to_owned(), percentile, CancelToken::new()))
+				.unwrap();
+		std::fs::write(
+			&request,
+			json!([{"id": "retire", "type": "monte-carlo-card", "meta": saved, "capturePercentile": percentile}])
+				.to_string(),
+		)
+		.unwrap();
+		let theirs: Value = serde_json::from_slice(&node(
+			&oracle,
+			&["widgets", &text(&ours_zip), &text(&request)],
+			"2026-11-13",
+			1,
+		))
+		.unwrap();
+		let picked = &theirs["retire"]["picked"];
+		assert_eq!(
+			picked["simulationIndex"].as_u64(),
+			Some(u64::from(ours.simulation_index)),
+			"{percentile}"
+		);
+		let rows = picked["runDetail"].as_array().unwrap();
+		assert_eq!(ours.years.len(), rows.len());
+		assert_eq!(ours.lump_sum_names, vec!["".to_owned(), "Car".to_owned()]);
+		for (year, row) in ours.years.iter().zip(rows) {
+			let number = |key: &str| row[key].as_f64().unwrap();
+			let numbers = |key: &str| -> Vec<f64> {
+				row[key]
+					.as_array()
+					.unwrap()
+					.iter()
+					.map(|value| value.as_f64().unwrap())
+					.collect()
+			};
+			assert_eq!(year.lump_sum_withdrawal, number("lumpSumWithdrawal"));
+			assert_eq!(year.lump_sum_tax, number("lumpSumTax"));
+			assert_eq!(year.lump_sum_amounts, numbers("lumpSumAmounts"));
+			assert_eq!(year.pot_lump_sums, numbers("potLumpSums"));
+			assert_eq!(year.end_balance, number("endBalance"));
+			assert_eq!(year.growth, number("growth"));
+			assert_eq!(year.spent, number("spent"));
+			assert_eq!(year.after_depletion, row.get("afterDepletion").is_some());
+			assert_eq!(
+				year.inaccessible_balance,
+				row.get("inaccessibleBalance").and_then(Value::as_f64)
+			);
+		}
+		assert!(
+			ours.years.iter().any(|year| year.lump_sum_withdrawal > 0.0),
+			"{percentile}: a lump sum shows in the run"
+		);
+	}
+	assert!(
+		block_on(session.monte_carlo_run(SPENDING_CARD.to_owned(), 0.5, CancelToken::new()))
+			.is_err(),
+		"only a Monte Carlo card has runs"
+	);
+
+	session.undo().unwrap();
+	let undone_zip = scratch.join("undone.zip");
+	export(&session, &undone_zip);
+	assert_eq!(
+		table(&raw_dump(&oracle, &undone_zip), "dashboard")["retire"]["meta"],
 		json!(stored),
 		"undo puts the original text back byte for byte"
 	);

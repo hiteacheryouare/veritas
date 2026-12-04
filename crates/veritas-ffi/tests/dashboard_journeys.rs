@@ -135,6 +135,7 @@ fn blank() -> WidgetConfig {
 		forecast_accounts: None,
 		forecast_account_names: Vec::new(),
 		forecast_max_lines: 4,
+		monte_carlo: None,
 	}
 }
 
@@ -515,6 +516,7 @@ fn a_dashboard_rework_reads_back_in_actual_as_veritas_wrote_it() {
 			forecast_accounts: None,
 			forecast_account_names: Vec::new(),
 			forecast_max_lines: 4,
+			monte_carlo: None,
 			..blank()
 		},
 		json!({"id": SPENDING_REPORT}),

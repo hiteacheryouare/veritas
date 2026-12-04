@@ -60,14 +60,14 @@ public enum WidgetKind: String, CaseIterable, Hashable, Sendable {
 	/// The settings a widget of this kind has, beyond its name.
 	public var hasTimeFrame: Bool {
 		switch self {
-		case .markdown, .customReport, .formula: false
+		case .markdown, .customReport, .formula, .monteCarlo: false
 		default: true
 		}
 	}
 
 	public var hasFilters: Bool {
 		switch self {
-		case .markdown, .customReport, .formula: false
+		case .markdown, .customReport, .formula, .monteCarlo: false
 		default: true
 		}
 	}

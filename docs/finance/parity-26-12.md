@@ -20,11 +20,12 @@ Conventions. Amounts are stored integers with 2 implied decimals in every curren
 
 ## PAR-0 Every difference from Actual, in one place
 
-Everything not listed here matches Actual exactly. Nothing below changes a stored integer. No row changes a flow or a total except by refusing the input (the FIN-7 row and the regex row), or, for the clock-moves-back row, by writing carryover rows for a different range of months; no row computes another number.
+Everything not listed here matches Actual exactly. Nothing below changes a stored integer. No row changes a flow or a total except by refusing the input (the FIN-7 row, the regex row and the lump-sum amount row), or, for the clock-moves-back row, by writing carryover rows for a different range of months; no row computes another number.
 
 | Difference | Kind | Section | Reason |
 |---|---|---|---|
 | Typed text that is not a clean number or a formula that evaluates (`1/0`, `(5`, `5+`) is rejected, the old value kept, D37 hint shown, never a digit fallback. Actual's `fromEdit` fields store the digits (10.00 for `1/0`, 5.00 for `(5`). The same refusal covers text Actual reads by ignoring what is left over: `12abc` (12.00), `5)` (5.00), `1.5.5` (15.50) and `5000 JPY` (5000.00), in the register as well, which Actual's own register also reads that way | Result, ruled by Ryan (FIN-7, 2026-12-01) | PAR-8 | Silently turning a division by zero into 10.00 is a data-entry hazard. Rejecting writes nothing, so files stay compatible |
+| A Monte Carlo one-off withdrawal amount that is not finite (Infinity or NaN) is refused through `setWidgetConfig` and nothing is written. Actual's clamp `Math.min(MAX_AMOUNT, Math.max(0, value))` (`MonteCarloLumpSums.tsx:252-255`) would store Infinity as 100,000,000,000,000 and NaN as NaN, but 26.12's parser never hands the clamp a non-finite value (PAR-8), so no typed text reaches this case. Every finite amount is clamped as Actual clamps it | Result, refusal (FIN-7, 2026-12-01) | PAR-4 | FIN-7 rejects unreadable input rather than turning it into a number. Rejecting writes nothing |
 | Sankey percent labels are computed from integer flows in tenths of a percent, half up. Actual uses `toFixed(1)` on a float, which can round an exact tie the other way | Display | PAR-3 rule 5 | Money rules forbid floats for sums and comparisons. A last-digit difference on an exact tie is not a parity failure |
 | The single all-accounts Sankey node is named "All accounts". Actual names it "Income" (`sankey-spreadsheet.ts:1066-1074`) | Label | PAR-3, ST-10.10 | ST-10.10: "Income" is reserved for classified income |
 | The Monte Carlo card's popover adds one sentence about one-off withdrawals | Label | PAR-4, ST-10.10 | Veritas's own words, no number |

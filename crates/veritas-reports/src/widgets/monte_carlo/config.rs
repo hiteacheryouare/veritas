@@ -131,6 +131,25 @@ pub struct MonteCarloIncomeStream {
 	pub taxable_fraction: f64,
 }
 
+/// One withdrawal taken at one age on top of that year's spending
+/// (`MonteCarloLumpSum`). `amount` is what the user receives, net of the
+/// lump sum's own tax, in today's money.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MonteCarloLumpSum {
+	pub id: String,
+	pub name: String,
+	/// The year it lands in is `Math.round(age) - currentAge + 1`.
+	pub age: f64,
+	pub amount: f64,
+	pub adjusts_with_inflation: bool,
+	/// The pot drawn first; `None` follows the withdrawal order.
+	pub source_pot_id: Option<String>,
+	/// The flat tax model's rate.
+	pub tax_rate: f64,
+	/// The bands tax model's taxable share.
+	pub taxable_fraction: f64,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct MonteCarloTaxBand {
 	pub id: String,
@@ -188,6 +207,7 @@ pub struct MonteCarloConfig {
 	pub spending_phases: Vec<MonteCarloSpendingPhase>,
 	pub contributions: Vec<MonteCarloContribution>,
 	pub income_streams: Vec<MonteCarloIncomeStream>,
+	pub lump_sums: Vec<MonteCarloLumpSum>,
 	/// `None` keeps spending flat.
 	pub inflation_mean: Option<f64>,
 	pub inflation_std_dev: f64,
@@ -211,6 +231,7 @@ impl Default for MonteCarloConfig {
 			spending_phases: vec![spending_phase("phase-1".into())],
 			contributions: Vec::new(),
 			income_streams: Vec::new(),
+			lump_sums: Vec::new(),
 			inflation_mean: Some(0.025),
 			inflation_std_dev: 0.02,
 			tax_model: TaxModel::Flat,
@@ -495,6 +516,29 @@ fn withdrawal_rule(meta: Option<&Json>) -> Result<MonteCarloWithdrawalRule, Core
 	})
 }
 
+/// `lumpSumFromMeta` (`monteCarloSimulation.ts:1001-1025`). An entry
+/// without a finite age is dropped, as `hasLumpSumAge` drops it, and the
+/// fallback id counts only the entries kept.
+fn lump_sum_from_meta(meta: &Json, index: usize) -> Result<Option<MonteCarloLumpSum>, CoreError> {
+	let Some(age) = meta
+		.get("age")
+		.and_then(Json::as_f64)
+		.filter(|age| age.is_finite())
+	else {
+		return Ok(None);
+	};
+	Ok(Some(MonteCarloLumpSum {
+		id: id(meta, || format!("lump-sum-{}", index + 1))?,
+		name: text(meta, "name")?.unwrap_or_default(),
+		age,
+		amount: number(meta, "amount")?.unwrap_or(1_000_000.0),
+		adjusts_with_inflation: boolean(meta, "adjustsWithInflation")?.unwrap_or(true),
+		source_pot_id: text(meta, "sourcePotId")?,
+		tax_rate: number(meta, "taxRate")?.unwrap_or(0.0),
+		taxable_fraction: number(meta, "taxableFraction")?.unwrap_or(0.0),
+	}))
+}
+
 fn each<T>(
 	items: Option<&[Json]>,
 	what: &str,
@@ -565,6 +609,13 @@ pub fn monte_carlo_config_from_meta(meta: Option<&Json>) -> Result<MonteCarloCon
 			})
 		},
 	)?;
+	let mut lump_sums = Vec::new();
+	for item in list(meta, "lumpSums")?.unwrap_or_default() {
+		let item = object(item, "lump sum")?;
+		if let Some(lump_sum) = lump_sum_from_meta(item, lump_sums.len())? {
+			lump_sums.push(lump_sum);
+		}
+	}
 	let tax_bands = each(list(meta, "taxBands")?, "tax band", |band, index| {
 		let defaults = tax_band(id(band, || format!("band-{}", index + 1))?);
 		Ok(MonteCarloTaxBand {
@@ -616,6 +667,7 @@ pub fn monte_carlo_config_from_meta(meta: Option<&Json>) -> Result<MonteCarloCon
 		spending_phases: spending_phases.unwrap_or(defaults.spending_phases),
 		contributions: contributions.unwrap_or_default(),
 		income_streams: income_streams.unwrap_or_default(),
+		lump_sums,
 		inflation_mean,
 		inflation_std_dev: number(meta, "inflationStdDev")?.unwrap_or(defaults.inflation_std_dev),
 		tax_model: choice(

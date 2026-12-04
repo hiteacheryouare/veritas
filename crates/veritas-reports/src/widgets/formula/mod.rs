@@ -15,6 +15,8 @@ mod months;
 mod parser;
 mod value;
 
+pub(in crate::widgets) use value::js_number_text;
+
 use std::collections::HashMap;
 
 use chrono::{Datelike, NaiveDate};

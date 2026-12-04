@@ -77,6 +77,182 @@ pub struct WidgetConfig {
 	/// that holds more still draws them all. Read only.
 	#[uniffi(default = 4)]
 	pub forecast_max_lines: u32,
+	/// The Monte Carlo card's one-off withdrawals, with what their editor
+	/// needs to know about the plan. `nil` for other cards, and for a Monte
+	/// Carlo card whose settings can't be read here.
+	#[uniffi(default = None)]
+	pub monte_carlo: Option<MonteCarloSettings>,
+}
+
+/// One withdrawal taken at one age on top of that year's spending
+/// (Actual's `MonteCarloLumpSumMeta`).
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloLumpSum {
+	/// Keep a stored one's id; a new one takes a fresh UUID, as Actual's
+	/// editor gives it.
+	pub id: String,
+	/// Blank shows Actual's "One-off {n}".
+	pub name: String,
+	/// It lands in the year `round(age) - currentAge + 1`, and never when
+	/// that falls outside the plan.
+	pub age: f64,
+	/// What the user receives after the lump sum's own tax, in today's
+	/// money, minor units with 2 implied places in every currency.
+	pub amount: i64,
+	pub adjusts_with_inflation: bool,
+	/// The pot drawn first; `nil` follows the withdrawal order.
+	pub source_pot_id: Option<String>,
+	/// The flat tax model's rate, 0 to 0.75.
+	pub tax_rate: f64,
+	/// The bands tax model's taxable share, 0 to 1.
+	pub taxable_fraction: f64,
+}
+
+/// A pot a lump sum can be taken from first.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloPotChoice {
+	pub id: String,
+	/// As stored; blank when the user never named it.
+	pub name: String,
+	/// The surplus pot is never offered as a source.
+	pub is_surplus: bool,
+	pub access_age: Option<f64>,
+}
+
+/// The Monte Carlo card's editable one-off withdrawals. Only `lumpSums` is
+/// saved; the other fields are the plan as stored, for the editor.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct MonteCarloSettings {
+	pub lump_sums: Vec<MonteCarloLumpSum>,
+	pub pots: Vec<MonteCarloPotChoice>,
+	/// The bands model asks for a taxable portion, the flat model a rate.
+	pub uses_tax_bands: bool,
+	pub current_age: f64,
+	pub target_age: f64,
+	/// The plan's last simulated age, the latest a lump sum can land.
+	pub last_age: f64,
+	/// What "Add one-off withdrawal" adds: Actual's defaults for this plan,
+	/// with a blank `id` the shell fills with a fresh lowercase UUID.
+	pub new_lump_sum: MonteCarloLumpSum,
+}
+
+/// Why a lump sum won't be taken as set, for the note under its row.
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum MonteCarloLumpSumWarning {
+	/// Never taken: its age is outside the plan, `currentAge` to `lastAge`.
+	OutsidePlan {
+		age: f64,
+		current_age: f64,
+		last_age: f64,
+	},
+	/// Its pot can't be drawn until `accessAge`, so the withdrawal order pays.
+	/// `potName` is as stored, blank for "that pot".
+	SourceLocked {
+		pot_name: String,
+		access_age: f64,
+		age: f64,
+	},
+}
+
+fn ffi_lump_sum(lump_sum: reports::monte_carlo::MonteCarloLumpSum) -> MonteCarloLumpSum {
+	MonteCarloLumpSum {
+		id: lump_sum.id,
+		name: lump_sum.name,
+		age: lump_sum.age,
+		amount: lump_sum.amount as i64,
+		adjusts_with_inflation: lump_sum.adjusts_with_inflation,
+		source_pot_id: lump_sum.source_pot_id,
+		tax_rate: lump_sum.tax_rate,
+		taxable_fraction: lump_sum.taxable_fraction,
+	}
+}
+
+fn core_lump_sum(lump_sum: &MonteCarloLumpSum) -> reports::monte_carlo::MonteCarloLumpSum {
+	reports::monte_carlo::MonteCarloLumpSum {
+		id: lump_sum.id.clone(),
+		name: lump_sum.name.clone(),
+		age: lump_sum.age,
+		amount: lump_sum.amount as f64,
+		adjusts_with_inflation: lump_sum.adjusts_with_inflation,
+		source_pot_id: lump_sum.source_pot_id.clone(),
+		tax_rate: lump_sum.tax_rate,
+		taxable_fraction: lump_sum.taxable_fraction,
+	}
+}
+
+fn monte_carlo_settings(settings: reports::monte_carlo::MonteCarloSettings) -> MonteCarloSettings {
+	MonteCarloSettings {
+		lump_sums: settings.lump_sums.into_iter().map(ffi_lump_sum).collect(),
+		pots: settings
+			.pots
+			.into_iter()
+			.map(|pot| MonteCarloPotChoice {
+				id: pot.id,
+				name: pot.name,
+				is_surplus: pot.is_surplus,
+				access_age: pot.access_age,
+			})
+			.collect(),
+		uses_tax_bands: settings.uses_tax_bands,
+		current_age: settings.current_age,
+		target_age: settings.target_age,
+		last_age: settings.last_age,
+		new_lump_sum: ffi_lump_sum(settings.new_lump_sum),
+	}
+}
+
+/// The settings back in the core's terms. Only the lump sums are saved;
+/// the core keeps the plan as stored.
+fn core_settings(settings: &MonteCarloSettings) -> reports::monte_carlo::MonteCarloSettings {
+	reports::monte_carlo::MonteCarloSettings {
+		lump_sums: settings.lump_sums.iter().map(core_lump_sum).collect(),
+		pots: settings
+			.pots
+			.iter()
+			.map(|pot| reports::monte_carlo::MonteCarloPotChoice {
+				id: pot.id.clone(),
+				name: pot.name.clone(),
+				is_surplus: pot.is_surplus,
+				access_age: pot.access_age,
+			})
+			.collect(),
+		uses_tax_bands: settings.uses_tax_bands,
+		current_age: settings.current_age,
+		target_age: settings.target_age,
+		last_age: settings.last_age,
+		new_lump_sum: core_lump_sum(&settings.new_lump_sum),
+	}
+}
+
+/// v34. The note Actual's editor shows under `lumpSum` as it's being
+/// edited, or `nil`: outside the plan first, then a source pot still locked
+/// at its age (`MonteCarloLumpSums.tsx`).
+#[uniffi::export]
+pub fn monte_carlo_lump_sum_warning(
+	settings: MonteCarloSettings,
+	lump_sum: MonteCarloLumpSum,
+) -> Option<MonteCarloLumpSumWarning> {
+	reports::monte_carlo::lump_sum_warning(&core_settings(&settings), &core_lump_sum(&lump_sum))
+		.map(|warning| match warning {
+			reports::monte_carlo::LumpSumWarning::OutsidePlan {
+				age,
+				current_age,
+				last_age,
+			} => MonteCarloLumpSumWarning::OutsidePlan {
+				age,
+				current_age,
+				last_age,
+			},
+			reports::monte_carlo::LumpSumWarning::SourceLocked {
+				pot_name,
+				access_age,
+				age,
+			} => MonteCarloLumpSumWarning::SourceLocked {
+				pot_name,
+				access_age,
+				age,
+			},
+		})
 }
 
 /// v33: one balance forecast line as Actual's line editor edits it: a name,
@@ -678,6 +854,7 @@ fn config(budget: &BudgetData, settings: WidgetSettings) -> WidgetConfig {
 		formula: settings.formula,
 		report_id: settings.report_id,
 		show_balance: settings.show_balance,
+		monte_carlo: settings.monte_carlo.map(monte_carlo_settings),
 	}
 }
 
@@ -731,6 +908,7 @@ fn settings(
 		formula: config.formula.clone(),
 		report_id: config.report_id.clone(),
 		show_balance: config.show_balance,
+		monte_carlo: config.monte_carlo.as_ref().map(core_settings),
 	})
 }
 
@@ -1608,6 +1786,7 @@ mod tests {
 			forecast_accounts: None,
 			forecast_account_names: Vec::new(),
 			forecast_max_lines: 4,
+			monte_carlo: None,
 		}
 	}
 

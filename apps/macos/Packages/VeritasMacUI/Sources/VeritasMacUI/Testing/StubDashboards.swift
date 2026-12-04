@@ -7,16 +7,99 @@ import VeritasKit
 /// editable in memory so UI tests can add, move, configure and remove.
 private func meta(
 	name: String? = nil, timeFrame: WidgetTimeFrame? = nil, conditions: [RuleCondition] = [], mode: String? = nil,
-	summary: SummaryKind? = nil, content: String? = nil, textAlign: String? = nil, formula: String? = nil, reportId: String? = nil
+	summary: SummaryKind? = nil, content: String? = nil, textAlign: String? = nil, formula: String? = nil, reportId: String? = nil,
+	monteCarlo: MonteCarloSettings? = nil
 ) -> WidgetConfig {
 	WidgetConfig(
 		name: name, timeFrame: timeFrame, conditions: conditions, conditionsOr: false, mode: mode, summary: summary?.rawValue,
-		content: content, textAlign: textAlign, formula: formula, reportId: reportId
+		content: content, textAlign: textAlign, formula: formula, reportId: reportId, monteCarlo: monteCarlo
 	)
 }
 
+/// A retirement plan with a house deposit at 52 from the brokerage pot and
+/// an untaxed gift at 70 that follows the withdrawal order.
+private let retirementPlan = MonteCarloSettings(
+	lumpSums: [
+		MonteCarloLumpSum(
+			id: "house", name: "House deposit", age: 52, amount: 6_000_000, adjustsWithInflation: true,
+			sourcePotId: "brokerage", taxRate: 0.15, taxableFraction: 0
+		),
+		MonteCarloLumpSum(
+			id: "gift", name: "", age: 70, amount: 1_500_000, adjustsWithInflation: false,
+			sourcePotId: nil, taxRate: 0, taxableFraction: 0
+		)
+	],
+	pots: [
+		MonteCarloPotChoice(id: "surplus-pot", name: "", isSurplus: true, accessAge: nil),
+		MonteCarloPotChoice(id: "brokerage", name: "Brokerage", isSurplus: false, accessAge: nil),
+		MonteCarloPotChoice(id: "pension", name: "", isSurplus: false, accessAge: 57)
+	],
+	usesTaxBands: false, currentAge: 45, targetAge: 90, lastAge: 89,
+	newLumpSum: MonteCarloLumpSum(
+		id: "", name: "", age: 50, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0
+	)
+)
+
 final class StubDashboards: @unchecked Sendable {
 	static let november = Month(year: 2026, month: 11)
+
+	/// The stub plan's run, year by year: 1,200,000.00 across a brokerage
+	/// pot, a pension locked until 57 and the surplus pot, growing 5% a
+	/// year (more for a better percentile), with the house deposit at 52.
+	static func run(_ widgetID: String, percentile: Double) throws -> MonteCarloRun {
+		guard widgetID == "montecarlo" else { throw FfiError.Invalid(message: "Only a Monte Carlo card has runs.") }
+		let rate = 0.03 + 0.04 * percentile
+		var brokerage = 80_000_000.0
+		var pension = 40_000_000.0
+		var years: [MonteCarloYear] = []
+		for year in UInt32(1)...45 {
+			let age = 45 + Double(year) - 1
+			let start = brokerage + pension
+			let lumpSum = age == 52 ? 6_000_000 / 0.85 : 0
+			let lumpTax = age == 52 ? lumpSum - 6_000_000 : 0
+			let withdrawal = age >= 60 ? 4_500_000.0 : 0
+			let fromPension = age >= 57 ? min(pension, withdrawal / 2) : 0
+			let fromBrokerage = withdrawal - fromPension
+			let startBrokerage = brokerage
+			let startPension = pension
+			brokerage -= lumpSum + fromBrokerage
+			pension -= fromPension
+			let growth = (brokerage + pension) * rate
+			brokerage *= 1 + rate
+			pension *= 1 + rate
+			let end = brokerage + pension
+			years.append(MonteCarloYear(
+				year: year, startBalance: start.rounded(), withdrawal: withdrawal, plannedSpending: withdrawal, spent: withdrawal,
+				growth: growth.rounded(), endBalance: end.rounded(), potBalances: [0, brokerage.rounded(), pension.rounded()],
+				potStartBalances: [0, startBrokerage.rounded(), startPension.rounded()], inflation: 0.025, income: 0, incomeAmounts: [],
+				incomeTax: 0, unspentIncome: 0, surplusSaved: 0, contributions: 0, potContributions: [0, 0, 0], contributionAmounts: [],
+				potWithdrawals: [0, fromBrokerage, fromPension], potTaxes: [0, 0, 0], potTaxables: [0, 0, 0], taxPaid: 0,
+				lumpSumWithdrawal: lumpSum.rounded(), lumpSumTax: lumpTax.rounded(), lumpSumAmounts: [age == 52 ? 6_000_000 : 0, age == 70 ? 1_500_000 : 0],
+				potLumpSums: [0, lumpSum.rounded(), 0], feesPaid: 0, potFees: [0, 0, 0],
+				potReturns: [nil, rate, rate], ruleExplanation: nil, minimumApplied: false,
+				inaccessibleBalance: nil, afterDepletion: false, allocations: [], isFailure: false, growthRate: rate,
+				funding: withdrawal > 0 ? .fromPots(spent: withdrawal) : .fromPots(spent: 0),
+				lumpSumOutcome: age == 52 ? MonteCarloLumpSumOutcome(requested: 6_000_000, received: 6_000_000, short: false) : nil,
+				spentVersusPlan: .asPlanned, netIncome: 0, netWithdrawal: withdrawal,
+				contributed: 0, potContributed: [0, 0, 0]
+			))
+		}
+		let rule = MonteCarloRuleSettings(
+			prosperityTriggerPct: 0.2, prosperityIncreasePct: 0.1, preservationTriggerPct: 0.2, preservationCutPct: 0.1,
+			balanceThresholdMultiple: 1.5, consecutiveYears: 3, ratchetIncreasePct: 0.05, floorPct: 0.15, ceilingPct: 0.2,
+			upperRateThreshold: 0.06, upperCutPct: 0.1, lowerRateThreshold: 0.04, lowerIncreasePct: 0.05
+		)
+		return MonteCarloRun(
+			simulationIndex: UInt32((percentile * 4_999).rounded()), simulationCount: 5_000, startAge: 45, years: years,
+			pots: retirementPlan.pots, lumpSumNames: retirementPlan.lumpSums.map(\.name), incomeStreamNames: [],
+			hasContributions: true, rule: rule, survived: true,
+			totals: MonteCarloRunTotals(
+				withdrawn: years.reduce(0) { $0 + $1.withdrawal + $1.lumpSumWithdrawal },
+				tax: years.reduce(0) { $0 + $1.lumpSumTax }, fees: 0, income: 0, incomeTax: 0,
+				lumpSums: years.reduce(0) { $0 + $1.lumpSumWithdrawal }
+			)
+		)
+	}
 
 	private let lock = NSLock()
 	private let reports: StubReports
@@ -43,7 +126,7 @@ final class StubDashboards: @unchecked Sendable {
 			("sankey", .sankey, (0, 9, 8, 3), meta( timeFrame: WidgetTimeFrame(mode: .lastMonth, start: Month(year: 2026, month: 10), end: Month(year: 2026, month: 10)), mode: "spent")),
 			("notes", .markdown, (8, 9, 4, 2), meta(content: "## Budget notes\n\nPay the card **in full** every month.", textAlign: "left")),
 			("future", .markdown, (8, 11, 4, 1), meta()),
-			("montecarlo", .monteCarlo, (0, 12, 6, 2), meta()),
+			("montecarlo", .monteCarlo, (0, 12, 6, 2), meta(monteCarlo: retirementPlan)),
 			("report", .customReport, (6, 12, 6, 3), meta(reportId: "spending"))
 		]
 		var cards = main.map { id, kind, frame, config in

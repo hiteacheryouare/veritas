@@ -428,6 +428,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		try writable()
 		try dashboardStore.configure(id, config)
 	}
+	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
+		try StubDashboards.run(widgetID, percentile: percentile)
+	}
 	func createDashboard(named name: String) async throws -> String {
 		try writable()
 		return dashboardStore.createDashboard(name)

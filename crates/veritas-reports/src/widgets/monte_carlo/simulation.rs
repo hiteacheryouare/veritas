@@ -1,4 +1,4 @@
-//! `runMonteCarloSimulation` (`monte-carlo/monteCarloSimulation.ts:1304-2853`),
+//! `runMonteCarloSimulation` (`monte-carlo/monteCarloSimulation.ts:1400-3222`),
 //! kept to its order of operations, since float sums depend on it, and to its
 //! order of random draws, since every later draw depends on that.
 
@@ -150,6 +150,16 @@ struct Plan {
 	income_tax_rates: Vec<f64>,
 	income_taxable_fractions: Vec<f64>,
 	has_income_tax: bool,
+	/// `None` follows the withdrawal order, as does a pot that no longer
+	/// exists.
+	lump_sum_source: Vec<Option<usize>>,
+	lump_sum_tax_rates: Vec<f64>,
+	lump_sum_taxable_fractions: Vec<f64>,
+	has_lump_sum_tax: bool,
+	/// Each lump sum's net in the one year its rounded age lands in.
+	lump_sums: Schedule,
+	has_lump_sum_by_year: Vec<bool>,
+	has_lump_sums: bool,
 	contribution_pot: Vec<Option<usize>>,
 	/// `None` for money from outside the plan, and for a stream that no
 	/// longer exists, whose contribution is scheduled at 0.
@@ -206,6 +216,15 @@ impl Plan {
 		tax
 	}
 
+	/// `bandTaxOnSlice`: band tax on a nominal taxable slice taken above
+	/// `taxable_base`, both deflated to today's money for the bands and the
+	/// tax reinflated.
+	fn band_tax_on_slice(&self, taxable_slice: f64, taxable_base: f64, inflation: f64) -> f64 {
+		let base_today = taxable_base / inflation;
+		(self.band_tax(base_today + taxable_slice / inflation) - self.band_tax(base_today))
+			* inflation
+	}
+
 	/// `taxForTakes`: tax on the takes, above the income that already used
 	/// up the lower bands.
 	fn tax_for_takes(&self, takes: &[f64], inflation: f64, taxable_income_base: f64) -> f64 {
@@ -223,8 +242,84 @@ impl Plan {
 		for (take, fraction) in takes.iter().zip(&self.pot_taxable_fractions) {
 			taxable += take * fraction;
 		}
-		let base_today = taxable_income_base / inflation;
-		(self.band_tax(base_today + taxable / inflation) - self.band_tax(base_today)) * inflation
+		self.band_tax_on_slice(taxable, taxable_income_base, inflation)
+	}
+
+	/// `taxOnLumpSumGross`: a lump sum's tax under its own setting, above
+	/// `taxable_base`.
+	fn tax_on_lump_sum_gross(
+		&self,
+		gross: f64,
+		lump_sum: usize,
+		inflation: f64,
+		taxable_base: f64,
+	) -> f64 {
+		if !self.has_lump_sum_tax {
+			return 0.0;
+		}
+		if self.tax_model == TaxModel::Flat {
+			return gross * self.lump_sum_tax_rates[lump_sum];
+		}
+		let taxable_fraction = self.lump_sum_taxable_fractions[lump_sum];
+		if taxable_fraction <= 0.0 {
+			return 0.0;
+		}
+		self.band_tax_on_slice(gross * taxable_fraction, taxable_base, inflation)
+	}
+
+	/// `grossUpLumpSum`: closed form under the flat model, the fixed point
+	/// under bands.
+	fn gross_up_lump_sum(
+		&self,
+		net: f64,
+		lump_sum: usize,
+		inflation: f64,
+		taxable_base: f64,
+	) -> f64 {
+		if !self.has_lump_sum_tax {
+			return net;
+		}
+		if self.tax_model == TaxModel::Flat {
+			return net / (1.0 - self.lump_sum_tax_rates[lump_sum]);
+		}
+		solve_gross(net, |gross| {
+			self.tax_on_lump_sum_gross(gross, lump_sum, inflation, taxable_base)
+		})
+	}
+
+	/// `allocateLumpSumTakes`: the chosen pot first, when it can be drained
+	/// this year, then the withdrawal order over what is left. Leaves
+	/// `pots.takes` clobbered, as Actual leaves `potTakes`.
+	fn allocate_lump_sum_takes(
+		&self,
+		pots: &mut Pots,
+		lump_sum_takes: &mut [f64],
+		gross: f64,
+		year: usize,
+		source: Option<usize>,
+		accessible_remaining: f64,
+	) {
+		let mut remaining = gross;
+		let mut remaining_accessible = accessible_remaining;
+		if let Some(source) = source.filter(|pot| self.can_drain(*pot, year)) {
+			let take = js_min(pots.balances[source], remaining);
+			pots.balances[source] -= take;
+			lump_sum_takes[source] += take;
+			remaining -= take;
+			remaining_accessible -= take;
+		}
+		if remaining > 0.0 && remaining_accessible > 0.0 {
+			self.compute_takes(pots, remaining, year, remaining_accessible);
+			for ((balance, take), taken) in pots
+				.balances
+				.iter_mut()
+				.zip(&pots.takes)
+				.zip(lump_sum_takes.iter_mut())
+			{
+				*balance -= take;
+				*taken += take;
+			}
+		}
 	}
 
 	fn capture_taxables(&self, takes: &[f64], into: &mut [f64]) {
@@ -462,6 +557,28 @@ impl Plan {
 			spendable_income,
 		}
 	}
+
+	/// `settleLumpSumNets`: each lump sum's requested net this year.
+	fn settle_lump_sum_nets(&self, into: &mut [f64], year: usize, inflation: f64) {
+		for (lump_sum, net) in into.iter_mut().enumerate() {
+			*net = self.lump_sums.amount(year, lump_sum, inflation);
+		}
+	}
+}
+
+/// `solveGross`: the gross that delivers `net` after tax, `g = net + tax(g)`.
+/// Tax is piecewise linear with marginal rates below 1, so the fixed point
+/// converges geometrically.
+fn solve_gross(net: f64, mut tax_for_gross: impl FnMut(f64) -> f64) -> f64 {
+	let mut gross = net;
+	for _ in 0..40 {
+		let next = net + tax_for_gross(gross);
+		if (next - gross).abs() <= 1e-7 * js_max(1.0, next) {
+			return next;
+		}
+		gross = next;
+	}
+	gross
 }
 
 /// `scheduleByYear`: each item's amount in the years its ages cover.
@@ -568,6 +685,8 @@ struct Captured {
 	failure_snapshot: Option<Vec<f64>>,
 	rule_explanation: Option<RuleExplanation>,
 	minimum_applied: bool,
+	lump_sum_nets: Vec<f64>,
+	pot_lump_sums: Vec<f64>,
 }
 
 /// `runMonteCarloSimulation`. Fails only when an age or the run count isn't
@@ -624,10 +743,11 @@ pub fn run_monte_carlo_simulation(
 		.map(|pot| clamp(pot.taxable_fraction, 0.0, 1.0))
 		.collect();
 	let any_band_rate = tax_bands.iter().any(|band| band.rate > 0.0);
-	let has_tax = match tax_model {
-		TaxModel::Bands => any_band_rate && pot_taxable_fractions.iter().any(|f| *f > 0.0),
-		TaxModel::Flat => pot_tax_rates.iter().any(|rate| *rate > 0.0),
+	let has_any_tax = |rates: &[f64], taxable_fractions: &[f64]| match tax_model {
+		TaxModel::Bands => any_band_rate && taxable_fractions.iter().any(|f| *f > 0.0),
+		TaxModel::Flat => rates.iter().any(|rate| *rate > 0.0),
 	};
+	let has_tax = has_any_tax(&pot_tax_rates, &pot_taxable_fractions);
 	let streams = &config.income_streams;
 	let income_tax_rates: Vec<f64> = streams
 		.iter()
@@ -637,10 +757,7 @@ pub fn run_monte_carlo_simulation(
 		.iter()
 		.map(|stream| clamp(stream.taxable_fraction, 0.0, 1.0))
 		.collect();
-	let has_income_tax = match tax_model {
-		TaxModel::Bands => any_band_rate && income_taxable_fractions.iter().any(|f| *f > 0.0),
-		TaxModel::Flat => income_tax_rates.iter().any(|rate| *rate > 0.0),
-	};
+	let has_income_tax = has_any_tax(&income_tax_rates, &income_taxable_fractions);
 	let max_tax_rate = match tax_model {
 		TaxModel::Bands => tax_bands
 			.iter()
@@ -755,6 +872,38 @@ pub fn run_monte_carlo_simulation(
 		streams.len(),
 	);
 
+	let lump_sums_config = &config.lump_sums;
+	let lump_sum_tax_rates: Vec<f64> = lump_sums_config
+		.iter()
+		.map(|lump_sum| clamp(lump_sum.tax_rate, 0.0, MAX_WITHDRAWAL_TAX_RATE))
+		.collect();
+	let lump_sum_taxable_fractions: Vec<f64> = lump_sums_config
+		.iter()
+		.map(|lump_sum| clamp(lump_sum.taxable_fraction, 0.0, 1.0))
+		.collect();
+	let has_lump_sum_tax = has_any_tax(&lump_sum_tax_rates, &lump_sum_taxable_fractions);
+	let lump_sums = schedule(
+		horizon,
+		current_age,
+		lump_sums_config.iter().map(|lump_sum| {
+			let age = js_round(lump_sum.age);
+			(
+				Some(age),
+				Some(age),
+				lump_sum.amount,
+				lump_sum.adjusts_with_inflation,
+			)
+		}),
+		lump_sums_config.len(),
+	);
+	let has_lump_sum_by_year: Vec<bool> = lump_sums
+		.flat
+		.iter()
+		.zip(&lump_sums.adjusted)
+		.map(|(flat, adjusted)| flat.iter().chain(adjusted).any(|amount| *amount > 0.0))
+		.collect();
+	let has_lump_sums = has_lump_sum_by_year.iter().any(|has| *has);
+
 	let pot_start_balances: Vec<f64> = pots_config
 		.iter()
 		.map(|pot| clamp(pot.starting_balance, 0.0, MAX_AMOUNT))
@@ -779,6 +928,21 @@ pub fn run_monte_carlo_simulation(
 		income_tax_rates,
 		income_taxable_fractions,
 		has_income_tax,
+		lump_sum_source: lump_sums_config
+			.iter()
+			.map(|lump_sum| {
+				lump_sum
+					.source_pot_id
+					.as_ref()
+					.and_then(|source| pots_config.iter().position(|pot| pot.id == *source))
+			})
+			.collect(),
+		lump_sum_tax_rates,
+		lump_sum_taxable_fractions,
+		has_lump_sum_tax,
+		lump_sums,
+		has_lump_sum_by_year,
+		has_lump_sums,
 		contribution_pot,
 		contribution_source,
 		contribution_before_tax: config
@@ -861,6 +1025,9 @@ pub fn run_monte_carlo_simulation(
 	};
 	let rule = &config.withdrawal_rule;
 	let minimum_spending = plan.minimum_spending;
+	let lump_sum_count = config.lump_sums.len();
+	let mut year_lump_sum_nets = vec![0.0; lump_sum_count];
+	let mut lump_sum_takes = vec![0.0; pot_count];
 
 	let mut accessible_start_by_year = vec![0.0; horizon + 1];
 	for (year, accessible_start) in accessible_start_by_year.iter_mut().enumerate().skip(1) {
@@ -1075,7 +1242,10 @@ pub fn run_monte_carlo_simulation(
 					withdrawal = planned * adjustment_factor;
 				}
 				let minimum_this_year = minimum_spending * cumulative_inflation;
-				let minimum_from_pots = js_max(0.0, minimum_this_year - income_towards_spending);
+				let minimum_from_pots = js_min(
+					planned,
+					js_max(0.0, minimum_this_year - income_towards_spending),
+				);
 				if rule.kind != WithdrawalRuleType::None
 					&& minimum_spending > 0.0
 					&& planned > 0.0
@@ -1106,24 +1276,90 @@ pub fn run_monte_carlo_simulation(
 					failure_snapshot: None,
 					rule_explanation: rule_explanation.take(),
 					minimum_applied,
+					lump_sum_nets: vec![0.0; lump_sum_count],
+					pot_lump_sums: vec![0.0; pot_count],
 				});
 
-				let mut accessible_net_capacity = accessible_total;
-				if plan.has_tax && accessible_total * min_net_factor <= net_required {
-					plan.compute_takes(&mut pots, accessible_total, year, accessible_total);
-					accessible_net_capacity = accessible_total
+				let mut lump_sum_gross_this_year = 0.0;
+				let mut lump_sum_tax_this_year = 0.0;
+				let mut lump_sum_taxable_slice = 0.0;
+				let mut lump_sum_shortfall = false;
+				let mut accessible_after_lump_sums = accessible_total;
+				if plan.has_lump_sums && plan.has_lump_sum_by_year[year] {
+					lump_sum_takes.fill(0.0);
+					plan.settle_lump_sum_nets(&mut year_lump_sum_nets, year, cumulative_inflation);
+					for (lump_sum, &net) in year_lump_sum_nets.iter().enumerate() {
+						if let Some(captured) = captured.as_mut() {
+							captured.lump_sum_nets[lump_sum] = net;
+						}
+						if net <= 0.0 {
+							continue;
+						}
+						let taxable_base = settled.taxable_income_base + lump_sum_taxable_slice;
+						let mut gross = plan.gross_up_lump_sum(
+							net,
+							lump_sum,
+							cumulative_inflation,
+							taxable_base,
+						);
+						if gross > accessible_after_lump_sums {
+							gross = accessible_after_lump_sums;
+							lump_sum_shortfall = true;
+						}
+						let tax = plan.tax_on_lump_sum_gross(
+							gross,
+							lump_sum,
+							cumulative_inflation,
+							taxable_base,
+						);
+						plan.allocate_lump_sum_takes(
+							&mut pots,
+							&mut lump_sum_takes,
+							gross,
+							year,
+							plan.lump_sum_source[lump_sum],
+							accessible_after_lump_sums,
+						);
+						accessible_after_lump_sums -= gross;
+						lump_sum_gross_this_year += gross;
+						lump_sum_tax_this_year += tax;
+						if plan.tax_model == TaxModel::Bands {
+							lump_sum_taxable_slice +=
+								gross * plan.lump_sum_taxable_fractions[lump_sum];
+						}
+					}
+					withdrawn_sum =
+						to_safe_amount(withdrawn_sum + lump_sum_gross_this_year * start_deflator);
+					if let Some(captured) = captured.as_mut() {
+						captured.pot_lump_sums.copy_from_slice(&lump_sum_takes);
+					}
+				}
+				let taxable_base_for_withdrawal =
+					settled.taxable_income_base + lump_sum_taxable_slice;
+
+				let mut accessible_net_capacity = accessible_after_lump_sums;
+				if plan.has_tax && accessible_after_lump_sums * min_net_factor <= net_required {
+					plan.compute_takes(
+						&mut pots,
+						accessible_after_lump_sums,
+						year,
+						accessible_after_lump_sums,
+					);
+					accessible_net_capacity = accessible_after_lump_sums
 						- plan.tax_for_takes(
 							&pots.takes,
 							cumulative_inflation,
-							settled.taxable_income_base,
+							taxable_base_for_withdrawal,
 						);
 				}
 
-				if net_required > 0.0 && accessible_net_capacity < net_required {
+				if lump_sum_shortfall
+					|| (net_required > 0.0 && accessible_net_capacity < net_required)
+				{
 					funding_shortfall = true;
 					withdrawn_sum =
-						to_safe_amount(withdrawn_sum + accessible_total * start_deflator);
-					withdrawal_taken = accessible_total;
+						to_safe_amount(withdrawn_sum + accessible_after_lump_sums * start_deflator);
+					withdrawal_taken = accessible_after_lump_sums;
 					net_delivered = js_max(0.0, accessible_net_capacity);
 					if let Some(captured) = captured.as_mut() {
 						let accessible = |pot: usize| year as f64 >= plan.access_from_year[pot];
@@ -1146,7 +1382,7 @@ pub fn run_monte_carlo_simulation(
 							};
 						}
 						plan.attribute_tax_to_pots(
-							accessible_total - net_delivered,
+							accessible_after_lump_sums - net_delivered,
 							&pots.takes,
 							&mut captured.pot_taxes,
 						);
@@ -1162,23 +1398,24 @@ pub fn run_monte_carlo_simulation(
 				} else {
 					let mut gross_total = net_required;
 					if plan.has_tax {
-						for _ in 0..40 {
-							plan.compute_takes(&mut pots, gross_total, year, accessible_total);
-							let next = net_required
-								+ plan.tax_for_takes(
+						gross_total = js_min(
+							solve_gross(net_required, |gross| {
+								plan.compute_takes(
+									&mut pots,
+									gross,
+									year,
+									accessible_after_lump_sums,
+								);
+								plan.tax_for_takes(
 									&pots.takes,
 									cumulative_inflation,
-									settled.taxable_income_base,
-								);
-							if (next - gross_total).abs() <= 1e-7 * js_max(1.0, next) {
-								gross_total = next;
-								break;
-							}
-							gross_total = next;
-						}
-						gross_total = js_min(gross_total, accessible_total);
+									taxable_base_for_withdrawal,
+								)
+							}),
+							accessible_after_lump_sums,
+						);
 					}
-					plan.compute_takes(&mut pots, gross_total, year, accessible_total);
+					plan.compute_takes(&mut pots, gross_total, year, accessible_after_lump_sums);
 					for (balance, take) in pots.balances.iter_mut().zip(&pots.takes) {
 						*balance -= take;
 					}
@@ -1279,6 +1516,8 @@ pub fn run_monte_carlo_simulation(
 						emit(year_start_total - contributions_this_year, start_deflator);
 					let contributions = emit(contributions_this_year, start_deflator);
 					let withdrawal = emit(withdrawal_taken, start_deflator);
+					let lump_sum_withdrawal = emit(lump_sum_gross_this_year, start_deflator);
+					let lump_sum_tax = emit(lump_sum_tax_this_year, start_deflator);
 					let tax_paid = emit(withdrawal_taken - net_delivered, start_deflator);
 					let income = emit(settled.gross_income, start_deflator);
 					let mut row = RunDetailRow {
@@ -1328,6 +1567,18 @@ pub fn run_monte_carlo_simulation(
 							.map(|taxable| emit(*taxable, start_deflator))
 							.collect(),
 						tax_paid,
+						lump_sum_withdrawal,
+						lump_sum_tax,
+						lump_sum_amounts: emit_parts(
+							Some(&captured.lump_sum_nets),
+							start_deflator,
+							lump_sum_withdrawal - lump_sum_tax,
+						),
+						pot_lump_sums: emit_parts(
+							Some(&captured.pot_lump_sums),
+							start_deflator,
+							lump_sum_withdrawal,
+						),
 						fees_paid: 0.0,
 						pot_fees: vec![0.0; pot_count],
 						pot_returns: captured.pot_returns.clone(),
@@ -1337,7 +1588,10 @@ pub fn run_monte_carlo_simulation(
 						after_depletion: false,
 					};
 					if funding_shortfall {
-						let locked = emit(year_start_total - withdrawal_taken, start_deflator);
+						let locked = emit(
+							year_start_total - lump_sum_gross_this_year - withdrawal_taken,
+							start_deflator,
+						);
 						row.pot_balances = emit_parts(
 							captured.failure_snapshot.as_deref(),
 							start_deflator,
@@ -1349,8 +1603,8 @@ pub fn run_monte_carlo_simulation(
 						row.end_balance = emit(total, end_deflator);
 						row.growth = to_safe_amount(js_round(
 							(total + fees_this_year) * end_deflator
-								- (year_start_total - withdrawal_taken + surplus_saved_this_year)
-									* start_deflator,
+								- (year_start_total - withdrawal_taken - lump_sum_gross_this_year
+									+ surplus_saved_this_year) * start_deflator,
 						));
 						row.pot_fees =
 							emit_parts(Some(&captured.pot_fees), end_deflator, row.fees_paid);
@@ -1373,6 +1627,7 @@ pub fn run_monte_carlo_simulation(
 			} else if let Some(rows) = run_detail.as_mut().filter(|_| captured_run) {
 				rows.push(plan.after_depletion_row(
 					&mut flows,
+					&mut year_lump_sum_nets,
 					year,
 					cumulative_inflation,
 					planned_today[year],
@@ -1474,6 +1729,7 @@ impl Plan {
 	fn after_depletion_row(
 		&self,
 		flows: &mut Flows,
+		year_lump_sum_nets: &mut [f64],
 		year: usize,
 		cumulative_inflation: f64,
 		planned_today: f64,
@@ -1488,6 +1744,9 @@ impl Plan {
 		let settled = self.settle_year_flows(flows, year, cumulative_inflation, false);
 		let total_planned = planned_today * cumulative_inflation;
 		let income_towards_spending = js_min(settled.spendable_income, total_planned);
+		if self.has_lump_sums {
+			self.settle_lump_sum_nets(year_lump_sum_nets, year, cumulative_inflation);
+		}
 		let pot_funded_plan = total_planned - income_towards_spending;
 		let mut adjusted_plan = pot_funded_plan * adjustment_factor;
 		if self.rule != WithdrawalRuleType::None
@@ -1496,7 +1755,10 @@ impl Plan {
 		{
 			adjusted_plan = js_max(
 				adjusted_plan,
-				self.minimum_spending * cumulative_inflation - income_towards_spending,
+				js_min(
+					pot_funded_plan,
+					self.minimum_spending * cumulative_inflation - income_towards_spending,
+				),
 			);
 		}
 		let pot_count = self.pot_start_balances.len();
@@ -1528,6 +1790,17 @@ impl Plan {
 			pot_taxes: zeros.clone(),
 			pot_taxables: zeros.clone(),
 			tax_paid: 0.0,
+			lump_sum_withdrawal: 0.0,
+			lump_sum_tax: 0.0,
+			lump_sum_amounts: if self.has_lump_sums {
+				year_lump_sum_nets
+					.iter()
+					.map(|net| emit_frozen(*net))
+					.collect()
+			} else {
+				vec![0.0; year_lump_sum_nets.len()]
+			},
+			pot_lump_sums: zeros.clone(),
 			fees_paid: 0.0,
 			pot_fees: zeros,
 			pot_returns: vec![None; pot_count],

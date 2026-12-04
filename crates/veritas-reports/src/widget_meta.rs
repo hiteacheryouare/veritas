@@ -10,6 +10,7 @@ use veritas_domain::{
 use crate::dashboard::{GRID_COLUMNS, WidgetType};
 use crate::filter::TransactionFilter;
 use crate::json::Json;
+use crate::widgets::monte_carlo::{MonteCarloSettings, lump_sums_json, monte_carlo_settings};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TimeFrame {
@@ -43,6 +44,10 @@ pub struct WidgetSettings {
 	/// The balance forecast card's `series`. `None` when it has none, or when
 	/// a line can't be read, which `write_settings` then refuses to replace.
 	pub lines: Option<Vec<ForecastLineSetting>>,
+	/// The Monte Carlo card's one-off withdrawals and the plan facts their
+	/// editor needs; `None` for other cards and for a Monte Carlo card whose
+	/// settings Veritas can't read. Only its lump sums are written.
+	pub monte_carlo: Option<MonteCarloSettings>,
 }
 
 /// One balance forecast line as `ForecastSeriesEditor.tsx` edits it.
@@ -188,6 +193,9 @@ pub fn read_settings(kind: Option<WidgetType>, meta: Option<&Json>) -> WidgetSet
 			.flatten()
 			.filter(|value| !matches!(value, Json::Null))
 			.map(truthy),
+		monte_carlo: (kind == Some(WidgetType::MonteCarlo))
+			.then(|| monte_carlo_settings(meta))
+			.flatten(),
 		accounts: forecast
 			.then(|| meta.and_then(|meta| meta.get("accounts")).and_then(id_list))
 			.flatten(),
@@ -358,6 +366,21 @@ pub fn write_settings(
 ) -> Result<Option<String>, CoreError> {
 	let parsed = parse_meta(meta)?;
 	let old = read_settings(kind, parsed.as_ref());
+	let mut settings = settings.clone();
+	settings.monte_carlo = match (settings.monte_carlo.take(), &old.monte_carlo) {
+		(Some(new), Some(old)) => Some(MonteCarloSettings {
+			lump_sums: new.lump_sums,
+			..old.clone()
+		}),
+		(Some(new), None) if !new.lump_sums.is_empty() => {
+			return Err(CoreError::Invalid(
+				"This card's settings can't be read here, so edit its one-off withdrawals in Actual."
+					.to_owned(),
+			));
+		}
+		(_, old) => old.clone(),
+	};
+	let settings = &settings;
 	if old == *settings {
 		return Ok(None);
 	}
@@ -433,6 +456,12 @@ pub fn write_settings(
 			"showBalance",
 			settings.show_balance.map(Json::Bool),
 		);
+	}
+	if let (Some(old), Some(new)) = (&old.monte_carlo, &settings.monte_carlo)
+		&& old.lump_sums != new.lump_sums
+	{
+		let value = lump_sums_json(parsed.as_ref(), &old.lump_sums, &new.lump_sums)?;
+		set(&mut entries, "lumpSums", Some(value));
 	}
 	if kind == Some(WidgetType::BalanceForecast) && old.lines != settings.lines {
 		write_lines(&mut entries, parsed.as_ref(), settings.lines.as_deref())?;
@@ -696,6 +725,7 @@ pub fn delete_page(budget: &BudgetData, id: &str) -> Result<Vec<Row>, CoreError>
 #[cfg(test)]
 mod tests {
 	use super::*;
+	use crate::widgets::monte_carlo::MonteCarloLumpSum;
 
 	fn meta(text: &str) -> Option<String> {
 		Some(text.to_owned())
@@ -735,6 +765,211 @@ mod tests {
 			write_settings(kind, Some(stored), &settings).unwrap(),
 			meta(r#"{"content":"{\"type\":\"sum\",\"divisorConditions\":[]}"}"#)
 		);
+	}
+
+	#[test]
+	fn lump_sums_are_written_key_by_key_and_new_ones_whole() {
+		let stored = r#"{"currentAge":55,"taxModel":"bands","lumpSums":[{"id":"house","age":62,"amount":1.5e7,"note":"keep"},{"amount":5},{"age":70.5,"amount":250000.4}],"pots":[{"id":"isa","name":"ISA"},{"id":"spare","isSurplus":true,"accessAge":57}]}"#;
+		let kind = Some(WidgetType::MonteCarlo);
+		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
+		let editor = settings.monte_carlo.clone().unwrap();
+		assert!(editor.uses_tax_bands);
+		assert_eq!(editor.current_age, 55.0);
+		assert_eq!(editor.pots.len(), 2);
+		assert_eq!(editor.pots[1].access_age, Some(57.0));
+		assert_eq!(
+			editor.lump_sums.len(),
+			2,
+			"the entry without an age is dropped"
+		);
+		assert_eq!(editor.lump_sums[1].id, "lump-sum-2");
+		assert_eq!(editor.lump_sums[1].amount, 250_000.0);
+		assert_eq!(write_settings(kind, Some(stored), &settings).unwrap(), None);
+
+		let lump_sums = &mut settings.monte_carlo.as_mut().unwrap().lump_sums;
+		lump_sums[0].source_pot_id = Some("isa".to_owned());
+		lump_sums[0].tax_rate = 0.2;
+		let mut added = lump_sums[1].clone();
+		added.id = "car".to_owned();
+		added.name = "Car".to_owned();
+		added.age = 60.0;
+		added.amount = 2_000_000.0;
+		lump_sums.push(added);
+		settings.monte_carlo.as_mut().unwrap().current_age = 99.0;
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings).unwrap(),
+			meta(
+				r#"{"currentAge":55,"taxModel":"bands","lumpSums":[{"id":"house","age":62,"amount":1.5e7,"note":"keep","sourcePotId":"isa","taxRate":0.2},{"age":70.5,"amount":250000.4},{"id":"car","name":"Car","age":60,"amount":2000000,"adjustsWithInflation":true,"sourcePotId":null,"taxRate":0,"taxableFraction":0}],"pots":[{"id":"isa","name":"ISA"},{"id":"spare","isSurplus":true,"accessAge":57}]}"#
+			),
+			"only lump sums are written, never the plan facts beside them"
+		);
+	}
+
+	#[test]
+	fn lump_sum_amounts_read_within_the_runs_bounds_and_keep_their_text() {
+		let stored = r#"{"lumpSums":[{"id":"big","age":60,"amount":1e20,"taxRate":5,"taxableFraction":-1},{"id":"negative","age":60,"amount":-5}]}"#;
+		let kind = Some(WidgetType::MonteCarlo);
+		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
+		let amounts: Vec<f64> = settings
+			.monte_carlo
+			.as_ref()
+			.unwrap()
+			.lump_sums
+			.iter()
+			.map(|it| it.amount)
+			.collect();
+		assert_eq!(amounts, vec![100_000_000_000_000.0, 0.0]);
+		let big = &settings.monte_carlo.as_ref().unwrap().lump_sums[0];
+		assert_eq!(
+			(big.tax_rate, big.taxable_fraction),
+			(0.75, 0.0),
+			"as the run reads them"
+		);
+		settings.monte_carlo.as_mut().unwrap().lump_sums[1].name = "Gift".to_owned();
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings).unwrap(),
+			meta(
+				r#"{"lumpSums":[{"id":"big","age":60,"amount":1e20,"taxRate":5,"taxableFraction":-1},{"id":"negative","age":60,"amount":-5,"name":"Gift"}]}"#
+			)
+		);
+	}
+
+	#[test]
+	fn a_typed_amount_is_saved_within_zero_and_the_maximum_as_actuals_editor_does() {
+		let stored = r#"{"lumpSums":[{"id":"house","age":62,"amount":5000000}]}"#;
+		let kind = Some(WidgetType::MonteCarlo);
+		let mut settings = read_settings(kind, parse_meta(Some(stored)).unwrap().as_ref());
+		settings.monte_carlo.as_mut().unwrap().lump_sums[0].amount = -500.0;
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings).unwrap(),
+			meta(r#"{"lumpSums":[{"id":"house","age":62,"amount":0}]}"#)
+		);
+		settings.monte_carlo.as_mut().unwrap().lump_sums[0].amount = 1e20;
+		assert_eq!(
+			write_settings(kind, Some(stored), &settings).unwrap(),
+			meta(r#"{"lumpSums":[{"id":"house","age":62,"amount":100000000000000}]}"#)
+		);
+	}
+
+	#[test]
+	fn the_editors_defaults_and_notes_come_from_the_core() {
+		use crate::widgets::monte_carlo::{LumpSumWarning, lump_sum_warning};
+		let kind = Some(WidgetType::MonteCarlo);
+		let read = |text: &str| {
+			read_settings(kind, parse_meta(Some(text)).unwrap().as_ref())
+				.monte_carlo
+				.unwrap()
+		};
+		let plan = read(
+			r#"{"currentAge":60,"targetAge":90,"pots":[{"id":"isa","name":"ISA"},{"id":"pension","accessAge":67}]}"#,
+		);
+		assert_eq!(plan.last_age, 89.0);
+		assert_eq!(plan.new_lump_sum.age, 65.0, "a few years out");
+		assert_eq!(plan.new_lump_sum.amount, 1_000_000.0);
+		assert!(plan.new_lump_sum.id.is_empty() && plan.new_lump_sum.adjusts_with_inflation);
+		let near_the_end = read(r#"{"currentAge":87,"targetAge":90}"#);
+		assert_eq!(
+			near_the_end.new_lump_sum.age, 89.0,
+			"never past the last year"
+		);
+
+		let at = |age: f64, source: Option<&str>| MonteCarloLumpSum {
+			age,
+			source_pot_id: source.map(str::to_owned),
+			..plan.new_lump_sum.clone()
+		};
+		assert_eq!(
+			lump_sum_warning(&plan, &at(90.0, Some("pension"))),
+			Some(LumpSumWarning::OutsidePlan {
+				age: 90.0,
+				current_age: 60.0,
+				last_age: 89.0
+			}),
+			"outside the plan wins over a locked pot"
+		);
+		assert!(matches!(
+			lump_sum_warning(&plan, &at(59.0, None)),
+			Some(LumpSumWarning::OutsidePlan { .. })
+		));
+		assert_eq!(
+			lump_sum_warning(&plan, &at(62.0, Some("pension"))),
+			Some(LumpSumWarning::SourceLocked {
+				pot_name: String::new(),
+				access_age: 67.0,
+				age: 62.0
+			})
+		);
+		assert_eq!(lump_sum_warning(&plan, &at(67.0, Some("pension"))), None);
+		assert_eq!(lump_sum_warning(&plan, &at(62.0, Some("isa"))), None);
+		assert_eq!(lump_sum_warning(&plan, &at(62.0, Some("gone"))), None);
+	}
+
+	#[test]
+	fn lump_sums_actuals_editor_would_never_save_are_refused() {
+		let kind = Some(WidgetType::MonteCarlo);
+		let fresh = read_settings(kind, None);
+		let base = MonteCarloLumpSum {
+			id: "a".to_owned(),
+			name: String::new(),
+			age: 65.0,
+			amount: 1_000_000.0,
+			adjusts_with_inflation: true,
+			source_pot_id: None,
+			tax_rate: 0.0,
+			taxable_fraction: 0.0,
+		};
+		let write = |lump_sums: Vec<MonteCarloLumpSum>| {
+			let mut settings = fresh.clone();
+			settings.monte_carlo.as_mut().unwrap().lump_sums = lump_sums;
+			write_settings(kind, None, &settings)
+		};
+		assert_eq!(
+			write(vec![base.clone()]).unwrap(),
+			meta(
+				r#"{"lumpSums":[{"id":"a","name":"","age":65,"amount":1000000,"adjustsWithInflation":true,"sourcePotId":null,"taxRate":0,"taxableFraction":0}]}"#
+			)
+		);
+		for broken in [
+			MonteCarloLumpSum {
+				id: String::new(),
+				..base.clone()
+			},
+			MonteCarloLumpSum {
+				age: f64::NAN,
+				..base.clone()
+			},
+			MonteCarloLumpSum {
+				amount: f64::NAN,
+				..base.clone()
+			},
+			MonteCarloLumpSum {
+				tax_rate: 0.8,
+				..base.clone()
+			},
+			MonteCarloLumpSum {
+				taxable_fraction: 1.5,
+				..base.clone()
+			},
+		] {
+			assert!(matches!(write(vec![broken]), Err(CoreError::Invalid(_))));
+		}
+		assert!(matches!(
+			write(vec![base.clone(), base.clone()]),
+			Err(CoreError::Invalid(_))
+		));
+		let unreadable = r#"{"returnModel":"lottery"}"#;
+		let mut settings = read_settings(kind, parse_meta(Some(unreadable)).unwrap().as_ref());
+		assert_eq!(settings.monte_carlo, None);
+		settings.monte_carlo = fresh.monte_carlo.clone();
+		assert_eq!(
+			write_settings(kind, Some(unreadable), &settings).unwrap(),
+			None
+		);
+		settings.monte_carlo.as_mut().unwrap().lump_sums = vec![base];
+		assert!(matches!(
+			write_settings(kind, Some(unreadable), &settings),
+			Err(CoreError::Invalid(_))
+		));
 	}
 
 	#[test]

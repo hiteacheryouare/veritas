@@ -13,6 +13,7 @@ mod goals;
 mod identity;
 mod migration;
 mod money;
+mod monte_carlo;
 mod names;
 mod period_guard;
 mod periods;
@@ -56,9 +57,11 @@ pub use dashboards::{
 	ForecastCardContributorRest, ForecastCardContributorSide, ForecastCardContributors,
 	ForecastCardGranularity, ForecastCardLine, ForecastCardPoint, ForecastCardSource,
 	ForecastLineConfig, FormulaError, FormulaErrorKind, FormulaFontSize, FormulaValue,
-	MonteCarloCardPoint, NetWorthCardInterval, NetWorthCardPoint, NetWorthCardSeries,
+	MonteCarloCardPoint, MonteCarloLumpSum, MonteCarloLumpSumWarning, MonteCarloPotChoice,
+	MonteCarloSettings, NetWorthCardInterval, NetWorthCardPoint, NetWorthCardSeries,
 	SankeyCardColor, SankeyCardLink, SankeyCardMode, SankeyCardNode, SankeyFolded, SankeyLabel,
 	SpendingCardDay, SpendingCardMode, WidgetConfig, WidgetRange, WidgetTimeFrame, WidgetView,
+	monte_carlo_lump_sum_warning,
 };
 pub use forecast::{
 	BudgetSuggestion, FlowCertainty, Forecast, ForecastAccount, ForecastBandMethod,
@@ -82,6 +85,11 @@ pub use money::{
 	BalanceAfter, BalanceHistory, BalancePoint, CategoryKind, HiddenCategoryMatch,
 	KindCategoryPlan, KindTarget, LoanPaymentDefaults, LoanPaymentDraft, LoanPaymentPreview,
 	LoanPaymentProblem, LoanTerms, TagSummary, TransferPreview, TransferPurpose, evaluate_rate,
+};
+pub use monte_carlo::{
+	MonteCarloAllocation, MonteCarloBound, MonteCarloFactorRule, MonteCarloRuleAction,
+	MonteCarloRuleExplanation, MonteCarloRuleSettings, MonteCarloRun, MonteCarloWeights,
+	MonteCarloYear,
 };
 pub use records::{
 	AccountGroup, AccountGroupSummary, AccountSummary, AuditCheck, AuditFinding, BackupInfo,

@@ -9,24 +9,34 @@ mod fdlibm;
 mod history;
 mod investment;
 mod js;
+mod settings;
 mod simulation;
+mod story;
 
 pub use config::{
 	AllocationPreset, DEFAULT_HISTORICAL_BLOCK_LENGTH, InvestmentTransition, MonteCarloConfig,
 	MonteCarloContribution, MonteCarloIncomeStream, MonteCarloInvestmentFields,
-	MonteCarloInvestmentPhase, MonteCarloPot, MonteCarloSpendingPhase, MonteCarloTaxBand,
-	MonteCarloWithdrawalRule, ReturnModel, TaxModel, WITHDRAWAL_RULE_DEFAULTS, WithdrawalRuleType,
-	WithdrawalStrategy, monte_carlo_config_from_meta,
+	MonteCarloInvestmentPhase, MonteCarloLumpSum, MonteCarloPot, MonteCarloSpendingPhase,
+	MonteCarloTaxBand, MonteCarloWithdrawalRule, ReturnModel, TaxModel, WITHDRAWAL_RULE_DEFAULTS,
+	WithdrawalRuleType, WithdrawalStrategy, monte_carlo_config_from_meta,
 };
 pub use detail::{FactorRule, FloorCeilingBound, RuleAction, RuleExplanation, RunDetailRow};
 pub use history::{HISTORICAL_ANNUAL_RETURNS, HistoricalYear};
 pub use investment::{AssetWeights, PotInvestment, pot_asset_weights, pot_investment_at_age};
+pub(crate) use settings::lump_sums_json;
+pub use settings::{
+	LumpSumWarning, MonteCarloPotChoice, MonteCarloSettings, lump_sum_warning, monte_carlo_settings,
+};
 pub use simulation::{
 	DEFAULT_SIMULATION_SEED, DepletionCount, MAX_AMOUNT, MAX_ANNUAL_FEE_RATE,
 	MAX_HISTORICAL_BLOCK_LENGTH, MAX_HORIZON_YEARS, MAX_SIMULATION_COUNT, MAX_TAX_BAND_RATE,
 	MAX_WITHDRAWAL_TAX_RATE, MIN_HISTORICAL_BLOCK_LENGTH, MIN_HORIZON_YEARS, MIN_SIMULATION_COUNT,
 	MonteCarloParams, MonteCarloResult, PercentileBand, monte_carlo_horizon_years,
 	run_monte_carlo_simulation,
+};
+pub use story::{
+	Funding, LumpSumOutcome, PlanComparison, RuleFigures, RunFigures, RunTotals, SpentVersusPlan,
+	YearFigures, rule_figures, run_figures,
 };
 
 use veritas_domain::{AccountId, BudgetData, CoreError, Money, SplitRole};
@@ -94,6 +104,131 @@ fn account_balance(budget: &BudgetData, account: &str) -> Result<Money, CoreErro
 	)
 }
 
+/// The run the card draws: the settings as stored, each linked pot at its
+/// account's balance, deflated to today's money, with the
+/// default seed.
+fn card_params(budget: &BudgetData, meta: Option<&Json>) -> Result<MonteCarloParams, CoreError> {
+	let mut config = monte_carlo_config_from_meta(meta)?;
+	for pot in &mut config.pots {
+		if let Some(account) = &pot.account_id {
+			pot.starting_balance = js_max(0.0, account_balance(budget, account)?.minor() as f64);
+		}
+	}
+	Ok(MonteCarloParams {
+		horizon_years: monte_carlo_horizon_years(&config),
+		config,
+		seed: DEFAULT_SIMULATION_SEED,
+		capture_run_detail: None,
+		deflate_to_todays_money: true,
+	})
+}
+
+/// `rankSimulationsWorstFirst` (`monteCarloSimulation.ts:1354-1385`): by
+/// ending balance, then a run that ran out before one that lasted, earlier
+/// failures first. Stable, as V8's sort is. A NaN comparison is a tie.
+pub fn rank_runs_worst_first(ending_balances: &[f64], depletion_years: &[i32]) -> Vec<usize> {
+	let mut ranked: Vec<usize> = (0..ending_balances.len()).collect();
+	ranked.sort_by(|&a, &b| {
+		let by_balance = ending_balances[a] - ending_balances[b];
+		if by_balance != 0.0 && !by_balance.is_nan() {
+			return by_balance.total_cmp(&0.0);
+		}
+		match (depletion_years[a], depletion_years[b]) {
+			(-1, -1) => std::cmp::Ordering::Equal,
+			(-1, _) => std::cmp::Ordering::Greater,
+			(_, -1) => std::cmp::Ordering::Less,
+			(a, b) => a.cmp(&b),
+		}
+	});
+	ranked
+}
+
+/// What a pot held in one year, for the run detail's Allocation column:
+/// the mix the pot was in that year, or `None` with the return a mix-less
+/// pot draws around.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct YearAllocation {
+	pub weights: Option<AssetWeights>,
+	pub mean: f64,
+}
+
+/// One run of the report page's year-by-year table
+/// (`MonteCarloRunDetailTable.tsx`), picked as the page's percentile picker
+/// picks it: the run at `round(percentile × (count − 1))` of the worst-first
+/// ranking.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MonteCarloRunDetail {
+	/// 0-based; the page shows it plus 1.
+	pub simulation_index: usize,
+	pub simulation_count: usize,
+	pub start_age: f64,
+	/// Every captured year, the after-depletion ones included; the table
+	/// shows only the funded years and the cashflow keeps the rest.
+	pub rows: Vec<RunDetailRow>,
+	pub config: MonteCarloConfig,
+	/// Per row, then per pot, when some pot has investment phases (the only
+	/// time the page shows the column); otherwise empty.
+	pub allocations: Vec<Vec<YearAllocation>>,
+}
+
+pub fn monte_carlo_run_detail(
+	budget: &BudgetData,
+	meta: Option<&Json>,
+	percentile: f64,
+) -> Result<MonteCarloRunDetail, CoreError> {
+	if !(0.0..=1.0).contains(&percentile) {
+		return Err(CoreError::Invalid(
+			"A run's percentile must be between 0 and 1.".to_owned(),
+		));
+	}
+	let params = card_params(budget, meta)?;
+	let result = run_monte_carlo_simulation(&params)?;
+	let ranked = rank_runs_worst_first(
+		&result.ending_balances,
+		&result.depletion_year_by_simulation,
+	);
+	let rank = js_round(percentile * (result.simulation_count - 1) as f64) as usize;
+	let simulation_index = ranked[rank];
+	let captured = run_monte_carlo_simulation(&MonteCarloParams {
+		capture_run_detail: Some(simulation_index),
+		..params.clone()
+	})?;
+	let rows = captured.run_detail.unwrap_or_default();
+	let config = params.config;
+	let allocations = if config
+		.pots
+		.iter()
+		.any(|pot| !pot.investment_phases.is_empty())
+	{
+		rows.iter()
+			.map(|row| {
+				let age = config.current_age + row.year as f64 - 1.0;
+				config
+					.pots
+					.iter()
+					.map(|pot| {
+						let investment = pot_investment_at_age(pot, config.current_age, age);
+						YearAllocation {
+							weights: investment.weights,
+							mean: investment.mean,
+						}
+					})
+					.collect()
+			})
+			.collect()
+	} else {
+		Vec::new()
+	};
+	Ok(MonteCarloRunDetail {
+		simulation_index,
+		simulation_count: result.simulation_count,
+		start_age: config.current_age,
+		rows,
+		config,
+		allocations,
+	})
+}
+
 /// The card's headline: `Math.round(successRate * 1000) / 10`, a percent
 /// to one decimal (`MonteCarloCard.tsx:61`).
 pub fn success_percent(success_rate: f64) -> f64 {
@@ -108,21 +243,9 @@ pub fn monte_carlo_card(
 	budget: &BudgetData,
 	meta: Option<&Json>,
 ) -> Result<MonteCarloCard, CoreError> {
-	let mut config = monte_carlo_config_from_meta(meta)?;
-	for pot in &mut config.pots {
-		if let Some(account) = &pot.account_id {
-			pot.starting_balance = js_max(0.0, account_balance(budget, account)?.minor() as f64);
-		}
-	}
-	let current_age = config.current_age;
-	let horizon_years = monte_carlo_horizon_years(&config);
-	let result = run_monte_carlo_simulation(&MonteCarloParams {
-		config,
-		horizon_years,
-		seed: DEFAULT_SIMULATION_SEED,
-		capture_run_detail: None,
-		deflate_to_todays_money: true,
-	})?;
+	let params = card_params(budget, meta)?;
+	let current_age = params.config.current_age;
+	let result = run_monte_carlo_simulation(&params)?;
 	let chart = result
 		.percentile_bands
 		.iter()
