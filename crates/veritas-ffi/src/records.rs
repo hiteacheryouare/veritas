@@ -517,6 +517,24 @@ pub enum AuditCheck {
 	MappingCycle,
 	DuplicateBudgetCell,
 	UnknownTaxBucket,
+	/// v31, CLS-12.20: informational. Amounts that an older Actual or
+	/// Veritas may have saved at a 0-place currency's own scale. `detail`
+	/// holds the counts. Never makes the budget read-only, and goes once
+	/// `dismissOldScaleNotice` stamps the budget.
+	OldScaleAmounts,
+}
+
+impl AuditFinding {
+	/// CLS-12.20's finding, listed until the budget is stamped.
+	pub(crate) fn old_scale(data: &veritas_domain::BudgetData) -> Option<AuditFinding> {
+		veritas_session::amount_scale::old_scale_counts(data).map(|counts| AuditFinding {
+			check: AuditCheck::OldScaleAmounts,
+			detail: Some(counts.summary()),
+			table: "zero_budgets".to_owned(),
+			id: None,
+			related: None,
+		})
+	}
 }
 
 impl From<&Violation> for AuditFinding {

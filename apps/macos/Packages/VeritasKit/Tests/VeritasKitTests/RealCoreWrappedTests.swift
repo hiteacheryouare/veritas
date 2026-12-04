@@ -28,9 +28,9 @@ struct RealCoreWrappedTests {
 				let shown = try #require(model.issue(redacted: false))
 				#expect(shown.spreads.count > 2, "\(year)")
 				let ledger = shown.pages.first { $0.kind == .ledger }
-				#expect(ledger?.rows.first?.value == model.format.currency(report.totalIn, on: .register))
+				#expect(ledger?.rows.first?.value == model.format.currency(report.totalIn))
 				if let top = report.topCategories.first {
-					#expect(shown.pages.first { $0.kind == .categories }?.rows.first?.value == model.format.currency(top.total, on: .register))
+					#expect(shown.pages.first { $0.kind == .categories }?.rows.first?.value == model.format.currency(top.total))
 				}
 				#expect(shown.pages.first { $0.kind == .netWorth }?.points.count == report.monthEnds.count, "N1: a point per month end")
 
@@ -64,7 +64,7 @@ struct RealCoreWrappedTests {
 				let shape = try #require(model.issue(redacted: false)?.pages.first { $0.kind == .shape }, "\(year)")
 				#expect(shape.columns.map(\.share) == report.months.map(\.share))
 				#expect(shape.columns.filter(\.isBiggest).count == 1)
-				#expect(shape.annotations.first?.text.hasSuffix(model.format.currency(report.biggestMonth?.total ?? 0, on: .register)) == true)
+				#expect(shape.annotations.first?.text.hasSuffix(model.format.currency(report.biggestMonth?.total ?? 0)) == true)
 				let hidden = try #require(model.issue(redacted: true)?.pages.first { $0.kind == .shape })
 				#expect(hidden.columns.map(\.share) == shape.columns.map(\.share))
 			}

@@ -16,7 +16,7 @@ use veritas_reports::Classification;
 use crate::background::{OpenCheck, Pending};
 use crate::backup::write_backup;
 use crate::bus::{
-	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, PlannedRows, Subscription,
+	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription, Undo,
 };
 use crate::cancel::CancelToken;
 use crate::classification::ClassificationCache;
@@ -425,6 +425,14 @@ impl<B: Backend> Session<B> {
 	}
 
 	pub fn perform<C: Command + ?Sized>(&mut self, command: &C) -> Result<ChangeSet, CoreError> {
+		self.perform_as(command, Undo::Step(None))
+	}
+
+	fn perform_as<C: Command + ?Sized>(
+		&mut self,
+		command: &C,
+		undo: Undo,
+	) -> Result<ChangeSet, CoreError> {
 		self.poll();
 		// A read-only budget refuses before planning, so the banner's reason
 		// wins over whatever the plan would have said.
@@ -432,8 +440,11 @@ impl<B: Backend> Session<B> {
 		if let Some(reason) = command.snapshot_first() {
 			self.snapshot(reason)?;
 		}
-		let clears_schedule_run = command.clears_schedule_run(self.data()?);
-		let name = command.undo_name(self.data()?);
+		let clears_schedule_run = command.clears_schedule_run(self.data()?, self.today);
+		let undo = match undo {
+			Undo::Step(_) => Undo::Step(command.undo_name(self.data()?)),
+			Undo::Outside => Undo::Outside,
+		};
 		let rows = if command.reads_sheet() {
 			let today = self.today;
 			let State::Open(bus) = &self.state else {
@@ -450,7 +461,7 @@ impl<B: Backend> Session<B> {
 		};
 		let sheet = &mut self.sheet;
 		let mut refreshed = false;
-		let performed = bus.perform_rows_then(name, rows, |data, changed| {
+		let performed = bus.perform_rows_then(undo, rows, |data, changed| {
 			if !crate::goals::has_active_goals(data) {
 				return Ok(Vec::new());
 			}
@@ -484,10 +495,12 @@ impl<B: Backend> Session<B> {
 
 	/// Actual's daily schedule service (`schedules/app.ts:858-881`): once a
 	/// day, gated by `metadata.json`'s `lastScheduleRun`, post due and missed
-	/// auto-post bills and move paid ones on, as one undo step. The day is
-	/// marked done after the commit, outside SQLite, unless a bill was left
-	/// to Actual (D60), so Actual's own service still runs it. The outcome is
-	/// also kept for `schedule_problem`.
+	/// auto-post bills and move paid ones on, in one transaction that is not
+	/// an undo step: Actual runs it in a mutator that isn't `undoable`
+	/// (`schedules/app.ts:924`, `undo.ts:49`), so opening a budget never
+	/// leaves something to undo. The day is marked done after the commit,
+	/// outside SQLite, unless a bill was left to Actual (D60), so Actual's own
+	/// service still runs it. The outcome is also kept for `schedule_problem`.
 	pub fn run_schedules(&mut self, today: CivilDate) -> Result<ChangeSet, CoreError> {
 		let ran = self.run_schedule_service(today);
 		self.schedule_problem = ran.as_ref().err().map(ToString::to_string);
@@ -506,10 +519,8 @@ impl<B: Backend> Session<B> {
 		}
 		let now_ms = self.now().timestamp_millis() as f64;
 		let planned = crate::bills::advance(self.data()?, today, now_ms)?;
-		let changed = self.perform(&PlannedRows {
-			name: UndoName::PostDueBills,
-			rows: planned.rows,
-		})?;
+		let rows = planned.rows;
+		let changed = self.perform_as(&move |_: &BudgetData| Ok(rows.clone()), Undo::Outside)?;
 		if let Some(crate::bills::ScheduleRun::Done(day)) = planned.schedule_run {
 			self.write_schedule_run(Some(day));
 		}
@@ -552,21 +563,25 @@ impl<B: Backend> Session<B> {
 	}
 
 	/// A settings write that is not an undo step (MIG-1.8): only the upgrade
-	/// sheet's `migration.offered` and `migration.dismissed`, so nothing
-	/// undo or redo could put back is ever written here.
+	/// sheet's `migration.offered` and `migration.dismissed`, and the
+	/// old-scale notice's dismissal, which stamps `amount_scale` (CLS-12.20),
+	/// so nothing undo or redo
+	/// could put back is ever written here.
 	pub fn write_outside_undo(&mut self, rows: Vec<Row>) -> Result<ChangeSet, CoreError> {
 		let allowed = |row: &Row| {
 			matches!(
 				row,
 				Row::Setting(Setting {
-					key: SettingKey::MigrationOffered | SettingKey::MigrationDismissed,
+					key: SettingKey::MigrationOffered
+						| SettingKey::MigrationDismissed
+						| SettingKey::AmountScale,
 					..
 				})
 			)
 		};
 		if !rows.iter().all(allowed) {
 			return Err(CoreError::Invalid(
-				"Only the upgrade sheet's offer and dismissals are written outside undo."
+				"Only the upgrade sheet's offer and dismissals, and the scale notice's dismissal, are written outside undo."
 					.to_owned(),
 			));
 		}
@@ -604,6 +619,17 @@ impl<B: Backend> Session<B> {
 		};
 		let sheet = self.sheet.get(bus.data(), today)?;
 		read(bus.data(), sheet)
+	}
+
+	/// The Budget screen opened: Actual's `get-budget-bounds` creates the
+	/// months up to three past the latest allocation, held to sixty months
+	/// after today's, and keeps every month already created (PAR-1 rule 2).
+	pub fn refresh_budget_range(&mut self, today: CivilDate) -> Result<(), CoreError> {
+		self.today = today;
+		let State::Open(bus) = &self.state else {
+			return Err(closed());
+		};
+		self.sheet.refresh_range(bus.data(), today)
 	}
 
 	/// Runs `read` against the budget and every row's classification, which
@@ -942,7 +968,7 @@ impl<B: Backend> Session<B> {
 	}
 
 	fn reopen(&mut self, listeners: Listeners) -> Result<(), CoreError> {
-		self.sheet.clear();
+		self.sheet.reset();
 		self.register = None;
 		self.classification.clear();
 		match open_bus(&self.db, self.lock.as_ref(), listeners) {

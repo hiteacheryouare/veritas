@@ -183,7 +183,7 @@ fn fixtures() -> Result {
 
 /// Where veritas-store keeps the db of a brand-new Actual budget. The name
 /// carries the Actual version, so a bump makes a new file (docs/actual-bump.md).
-const TEMPLATE_DB: &str = "crates/veritas-store/template/actual-26.11.0.sqlite";
+const TEMPLATE_DB: &str = "crates/veritas-store/template/actual-26.12.0.sqlite";
 
 fn template() -> Result {
 	let root = root();

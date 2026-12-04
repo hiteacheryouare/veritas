@@ -152,14 +152,23 @@ public extension RuleEditing {
 		draft.conditions[index] = RuleCondition(field: field, op: op, value: RuleMenus.blank(field, op, today: today))
 	}
 
-	/// A new op keeps the value when it takes the same kind of value.
+	/// A new op keeps the value when it takes the same kind of value. A day
+	/// becomes a range of that one day, and a range keeps its first day, as
+	/// Actual's editor does (`rangeForCondition`).
 	mutating func setOp(_ op: RuleConditionOp, ofCondition index: Int, today: String) {
 		guard draft.conditions.indices.contains(index), draft.conditions[index].op != op else { return }
 		let condition = draft.conditions[index]
 		let blank = RuleMenus.blank(condition.field, op, today: today)
 		draft.conditions[index].op = op
-		if !blank.isSameKind(as: condition.value) {
-			draft.conditions[index].value = blank
+		switch (blank, condition.value) {
+		case (.dateRange, .date(let day)):
+			draft.conditions[index].value = .dateRange(num1: day, num2: day)
+		case (.date, .dateRange(let first, _)):
+			draft.conditions[index].value = .date(date: first)
+		default:
+			if !blank.isSameKind(as: condition.value) {
+				draft.conditions[index].value = blank
+			}
 		}
 	}
 
@@ -213,7 +222,7 @@ extension RuleValue {
 	func isSameKind(as other: RuleValue) -> Bool {
 		switch (self, other) {
 		case (.id, .id), (.ids, .ids), (.text, .text), (.texts, .texts), (.amount, .amount), (.amountRange, .amountRange),
-			(.date, .date), (.month, .month), (.year, .year), (.bool, .bool),
+			(.date, .date), (.dateRange, .dateRange), (.month, .month), (.year, .year), (.bool, .bool),
 			(.percent, .percent), (.nothing, .nothing), (.raw, .raw):
 			true
 		default:

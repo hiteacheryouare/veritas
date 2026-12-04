@@ -6,7 +6,7 @@ use veritas_domain::{BudgetData, CoreError, CustomReportId, DashboardPageId, Wid
 
 use crate::json::Json;
 
-/// Widget types Actual 26.11 knows (`lc/server/dashboard/app.ts:31-50`).
+/// Widget types Actual 26.12 knows (`lc/server/dashboard/app.ts:33-52`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WidgetType {
 	NetWorth,
@@ -116,14 +116,21 @@ pub struct Dashboard {
 pub const GRID_COLUMNS: i64 = 12;
 
 /// Every live dashboard page with its live widgets, in Actual's order. Rows
-/// Actual treats as deleted (tombstoned, or with no type) are left out.
+/// Actual treats as deleted (tombstoned, or with no type) are left out. A
+/// widget whose page isn't a live page shows on the first page, as Actual
+/// 26.12 adopts widgets synced from a device whose seeded page had another id
+/// (`dc/hooks/useDashboardPages.ts:18-38`). Nothing is written.
 pub fn dashboards(budget: &BudgetData) -> Result<Vec<Dashboard>, CoreError> {
 	let mut live: Vec<_> = budget
 		.dashboard_pages
 		.values()
 		.filter(|page| !page.tombstone)
 		.collect();
-	live.sort_by_key(|page| page.position);
+	live.sort_by(|a, b| {
+		a.sort_order
+			.total_cmp(&b.sort_order)
+			.then_with(|| a.id.cmp(&b.id))
+	});
 	let mut pages: Vec<Dashboard> = live
 		.into_iter()
 		.map(|page| Dashboard {
@@ -136,10 +143,10 @@ pub fn dashboards(budget: &BudgetData) -> Result<Vec<Dashboard>, CoreError> {
 		let Some(content) = content(widget)? else {
 			continue;
 		};
-		let Some(page) = pages
-			.iter_mut()
-			.find(|page| widget.page.as_ref() == Some(&page.id))
-		else {
+		let home = pages
+			.iter()
+			.position(|page| widget.page.as_ref() == Some(&page.id));
+		let Some(page) = pages.get_mut(home.unwrap_or(0)) else {
 			continue;
 		};
 		page.widgets.push(DashboardWidget {

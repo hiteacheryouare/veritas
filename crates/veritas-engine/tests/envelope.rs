@@ -539,8 +539,10 @@ mod incremental {
 	use super::*;
 	use veritas_engine::SheetChange;
 
+	/// A rebuild over the months the sheet already holds, which a session
+	/// never shrinks (PAR-1 rule 2).
 	fn assert_matches_a_fresh_sheet(sheet: &EnvelopeSheet, budget: &Budget) {
-		let fresh = budget.sheet(TODAY);
+		let fresh = sheet.recomputed(&budget.0).unwrap();
 		assert_eq!(sheet.months(), fresh.months());
 		for month in fresh.months() {
 			assert_eq!(sheet.month(*month), fresh.month(*month), "{month}");
@@ -701,7 +703,16 @@ mod incremental {
 		sheet
 			.apply(&budget.0, SheetChange::Transactions(&ancient))
 			.unwrap();
-		assert_eq!(sheet.months().first(), Some(&ym("2026-05")));
+		assert_eq!(
+			sheet.months().first(),
+			Some(&ym("2023-11")),
+			"a month once created stays for the session"
+		);
 		assert_matches_a_fresh_sheet(&sheet, &budget);
+		assert_eq!(
+			budget.sheet(TODAY).months().first(),
+			Some(&ym("2026-05")),
+			"the next open starts from the first transaction again"
+		);
 	}
 }

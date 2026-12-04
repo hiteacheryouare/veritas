@@ -512,12 +512,20 @@ impl Bill {
 			.map(|item| serde_json::from_str(item).unwrap_or(Value::Null))
 			.collect();
 		let actions_json = self.edit_actions(&rule.actions_json, &new_values);
+		// `areScheduleConditionsEqual` (`schedules/app.ts:97-108`, v26.12.0)
+		// ignores `type` and the field's spelling, `account` or `acct`.
 		let changed = |field: Field| {
 			let find = |values: &[Value]| {
 				values
 					.iter()
 					.find(|value| field_of(value) == Some(field))
-					.map(without_type)
+					.map(|value| {
+						let mut value = without_type(value);
+						if let Some(object) = value.as_object_mut() {
+							object.remove("field");
+						}
+						value
+					})
 			};
 			find(&old_values) != find(&new_values)
 		};
@@ -978,6 +986,35 @@ mod tests {
 		let (schedule, _) = stored(&rent(), "s");
 		let view = bill_from_schedule(&schedule, &rule, &budget).unwrap();
 		assert!(view.custom_rule);
+	}
+
+	#[test]
+	fn a_skipped_date_survives_an_edit_whatever_the_account_field_is_called() {
+		// preserve-skipped-schedule-date (Actual 26.12): a rule written with
+		// the public `account` name and no `type` keeps its next date when
+		// only the amount changes, and resets it when the account changes.
+		let rule = Rule {
+			id: RuleId::new("r"),
+			stage: RuleStage::Default,
+			conditions_op: ConditionsOp::And,
+			conditions_json: r#"[{"op":"is","field":"description","value":"landlord"},{"op":"is","field":"account","value":"checking"},{"op":"isapprox","field":"date","value":{"start":"2026-08-15","interval":1,"frequency":"monthly","patterns":[],"skipWeekend":false,"weekendSolveMode":"before","endMode":"never","endOccurrences":1,"endDate":"2026-08-15"}},{"op":"isapprox","field":"amount","value":-150000}]"#.into(),
+			actions_json: r#"[{"op":"link-schedule","value":"s"}]"#.into(),
+			tombstone: false,
+		};
+		let mut cheaper = rent();
+		cheaper.amount = BillAmount::About(Money::from_minor(-140_000));
+		let edited = cheaper.edit_rule(&rule, day("2026-11-09")).unwrap();
+		assert_eq!(edited.reset_next_date, None);
+		let items = array_items(&edited.conditions_json).unwrap();
+		assert_eq!(
+			items[1], r#"{"op":"is","field":"account","value":"checking"}"#,
+			"the stored spelling is kept"
+		);
+
+		let mut moved = rent();
+		moved.account = Some(AccountId::new("savings"));
+		let edited = moved.edit_rule(&rule, day("2026-11-09")).unwrap();
+		assert!(edited.reset_next_date.is_some());
 	}
 
 	#[test]

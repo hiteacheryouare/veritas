@@ -7,16 +7,165 @@ import VeritasKit
 /// editable in memory so UI tests can add, move, configure and remove.
 private func meta(
 	name: String? = nil, timeFrame: WidgetTimeFrame? = nil, conditions: [RuleCondition] = [], mode: String? = nil,
-	summary: SummaryKind? = nil, content: String? = nil, textAlign: String? = nil, formula: String? = nil, reportId: String? = nil
+	summary: SummaryKind? = nil, content: String? = nil, textAlign: String? = nil, formula: String? = nil, reportId: String? = nil,
+	monteCarlo: MonteCarloSettings? = nil
 ) -> WidgetConfig {
 	WidgetConfig(
 		name: name, timeFrame: timeFrame, conditions: conditions, conditionsOr: false, mode: mode, summary: summary?.rawValue,
-		content: content, textAlign: textAlign, formula: formula, reportId: reportId
+		content: content, textAlign: textAlign, formula: formula, reportId: reportId, monteCarlo: monteCarlo
 	)
 }
 
+/// A retirement plan with a house deposit at 52 from the brokerage pot and
+/// an untaxed gift at 70 that follows the withdrawal order.
+private let retirementPlan = MonteCarloSettings(
+	lumpSums: [
+		MonteCarloLumpSum(
+			id: "house", name: "House deposit", age: 52, amount: 6_000_000, adjustsWithInflation: true,
+			sourcePotId: "brokerage", taxRate: 0.15, taxableFraction: 0
+		),
+		MonteCarloLumpSum(
+			id: "gift", name: "", age: 70, amount: 1_500_000, adjustsWithInflation: false,
+			sourcePotId: nil, taxRate: 0, taxableFraction: 0
+		)
+	],
+	pots: [
+		MonteCarloPotChoice(id: "surplus-pot", name: "", isSurplus: true, accessAge: nil),
+		MonteCarloPotChoice(id: "brokerage", name: "Brokerage", isSurplus: false, accessAge: nil),
+		MonteCarloPotChoice(id: "pension", name: "", isSurplus: false, accessAge: 57)
+	],
+	usesTaxBands: false, currentAge: 45, targetAge: 90, lastAge: 89,
+	newLumpSum: MonteCarloLumpSum(
+		id: "", name: "", age: 50, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0
+	)
+)
+
 final class StubDashboards: @unchecked Sendable {
 	static let november = Month(year: 2026, month: 11)
+
+	/// The stub plan's run, year by year: 1,200,000.00 across a brokerage
+	/// pot, a pension locked until 57 and the surplus pot, growing 5% a
+	/// year (more for a better percentile), with the house deposit at 52.
+	static func run(_ widgetID: String, percentile: Double) throws -> MonteCarloRun {
+		guard widgetID == "montecarlo" else { throw FfiError.Invalid(message: "Only a Monte Carlo card has runs.") }
+		let rate = 0.03 + 0.04 * percentile
+		var brokerage = 80_000_000.0
+		var pension = 40_000_000.0
+		var years: [MonteCarloYear] = []
+		for year in UInt32(1)...45 {
+			let age = 45 + Double(year) - 1
+			let start = brokerage + pension
+			let lumpSum = age == 52 ? 6_000_000 / 0.85 : 0
+			let lumpTax = age == 52 ? lumpSum - 6_000_000 : 0
+			let withdrawal = age >= 60 ? 4_500_000.0 : 0
+			let fromPension = age >= 57 ? min(pension, withdrawal / 2) : 0
+			let fromBrokerage = withdrawal - fromPension
+			let startBrokerage = brokerage
+			let startPension = pension
+			brokerage -= lumpSum + fromBrokerage
+			pension -= fromPension
+			let growth = (brokerage + pension) * rate
+			brokerage *= 1 + rate
+			pension *= 1 + rate
+			let end = brokerage + pension
+			years.append(MonteCarloYear(
+				year: year, startBalance: start.rounded(), withdrawal: withdrawal, plannedSpending: withdrawal, spent: withdrawal,
+				growth: growth.rounded(), endBalance: end.rounded(), potBalances: [0, brokerage.rounded(), pension.rounded()],
+				potStartBalances: [0, startBrokerage.rounded(), startPension.rounded()], inflation: 0.025, income: 0, incomeAmounts: [],
+				incomeTax: 0, unspentIncome: 0, surplusSaved: 0, contributions: 0, potContributions: [0, 0, 0], contributionAmounts: [],
+				potWithdrawals: [0, fromBrokerage, fromPension], potTaxes: [0, 0, 0], potTaxables: [0, 0, 0], taxPaid: 0,
+				lumpSumWithdrawal: lumpSum.rounded(), lumpSumTax: lumpTax.rounded(), lumpSumAmounts: [age == 52 ? 6_000_000 : 0, age == 70 ? 1_500_000 : 0],
+				potLumpSums: [0, lumpSum.rounded(), 0], feesPaid: 0, potFees: [0, 0, 0],
+				potReturns: [nil, rate, rate], ruleExplanation: nil, minimumApplied: false,
+				inaccessibleBalance: nil, afterDepletion: false, allocations: [], isFailure: false, growthRate: rate,
+				funding: withdrawal > 0 ? .fromPots(spent: withdrawal) : .fromPots(spent: 0),
+				lumpSumOutcome: age == 52 ? MonteCarloLumpSumOutcome(requested: 6_000_000, received: 6_000_000, short: false) : nil,
+				spentVersusPlan: .asPlanned, netIncome: 0, netWithdrawal: withdrawal,
+				contributed: 0, potContributed: [0, 0, 0]
+			))
+		}
+		let rule = MonteCarloRuleSettings(
+			prosperityTriggerPct: 0.2, prosperityIncreasePct: 0.1, preservationTriggerPct: 0.2, preservationCutPct: 0.1,
+			balanceThresholdMultiple: 1.5, consecutiveYears: 3, ratchetIncreasePct: 0.05, floorPct: 0.15, ceilingPct: 0.2,
+			upperRateThreshold: 0.06, upperCutPct: 0.1, lowerRateThreshold: 0.04, lowerIncreasePct: 0.05
+		)
+		return MonteCarloRun(
+			simulationIndex: UInt32((percentile * 4_999).rounded()), simulationCount: 5_000, startAge: 45, years: years,
+			pots: retirementPlan.pots, lumpSumNames: retirementPlan.lumpSums.map(\.name), incomeStreamNames: [],
+			hasContributions: true, rule: rule, survived: true,
+			totals: MonteCarloRunTotals(
+				withdrawn: years.reduce(0) { $0 + $1.withdrawal + $1.lumpSumWithdrawal },
+				tax: years.reduce(0) { $0 + $1.lumpSumTax }, fees: 0, income: 0, incomeTax: 0,
+				lumpSums: years.reduce(0) { $0 + $1.lumpSumWithdrawal }
+			),
+			cashflow: MonteCarloCashflow(
+				inflow: [
+					MonteCarloSeries(kind: .pot, index: 0, name: "", color: .palette(index: 0)),
+					MonteCarloSeries(kind: .pot, index: 1, name: "Brokerage", color: .palette(index: 1)),
+					MonteCarloSeries(kind: .pot, index: 2, name: "", color: .palette(index: 2))
+				],
+				outflow: [
+					MonteCarloSeries(kind: .phase, index: 0, name: "", color: .palette(index: 8)),
+					MonteCarloSeries(kind: .tax, index: 0, name: "", color: .negative),
+					MonteCarloSeries(kind: .lumpSum, index: 0, name: "House deposit", color: .palette(index: 6))
+				],
+				groups: [
+					MonteCarloCashflowGroup(kind: .withdrawals, series: [0, 1, 2], listMembers: true),
+					MonteCarloCashflowGroup(kind: .tax, series: [4], listMembers: false),
+					MonteCarloCashflowGroup(kind: .spending, series: [3], listMembers: true),
+					MonteCarloCashflowGroup(kind: .lumpSums, series: [5], listMembers: true)
+				],
+				points: years.map { year in
+					let withdrawn = year.potWithdrawals
+					let amounts = [0, withdrawn[1] + year.lumpSumWithdrawal, withdrawn[2], -year.plannedSpending, -year.lumpSumTax, -year.lumpSumAmounts[0]]
+					return MonteCarloCashflowPoint(
+						year: year.year, age: 45 + Double(year.year) - 1, afterDepletion: false, unspentIncome: 0, amounts: amounts,
+						groupTotals: [amounts[0] + amounts[1] + amounts[2], amounts[4], amounts[3], amounts[5]]
+					)
+				}
+			),
+			potBalances: years.map { year in
+				MonteCarloPotBalancesPoint(
+					year: year.year, age: 45 + Double(year.year) - 1, afterDepletion: false, balances: year.potBalances,
+					total: year.endBalance
+				)
+			}
+		)
+	}
+
+	/// The stub plan's runs, worst first, with the failures between 82 and 89.
+	static func report(_ widgetID: String) throws -> MonteCarloReport {
+		guard widgetID == "montecarlo" else { throw FfiError.Invalid(message: "Only a Monte Carlo card has runs.") }
+		let runs = (0..<5_000).map { rank -> MonteCarloRunSummary in
+			let failed = rank < 735
+			return MonteCarloRunSummary(
+				simulationIndex: UInt32((rank * 7_919) % 5_000),
+				depletionAge: failed ? 82 + Double(rank % 8) : nil,
+				endingBalance: failed ? 0 : Double(rank - 734) * 40_000,
+				totalWithdrawn: 135_000_000 + Double(rank) * 9_000
+			)
+		}
+		let histogram = (1...45).map { year -> MonteCarloDepletionBin in
+			let age = 45 + Double(year) - 1
+			return MonteCarloDepletionBin(age: age, count: (82.0...89.0).contains(age) ? 92 - UInt32(abs(age - 85.5) * 8) : 0)
+		}
+		return MonteCarloReport(
+			simulationCount: 5_000, startAge: 45, runs: runs, histogram: histogram,
+			failedCount: histogram.reduce(0) { $0 + $1.count }, survivedCount: 5_000 - histogram.reduce(0) { $0 + $1.count },
+			earliestDepletionAge: 82, medianDepletionAge: 85, latestDepletionAge: 89,
+			fan: (0...45).map { year in
+				let middle = 120_000_000 + Double(year) * 1_500_000
+				return MonteCarloFanPoint(
+					year: UInt32(year), age: 45 + Double(year), p10: middle - Double(year) * 2_600_000, p25: middle - Double(year) * 1_300_000,
+					p50: middle, p75: middle + Double(year) * 1_800_000, p90: middle + Double(year) * 3_600_000
+				)
+			},
+			fanLines: [MonteCarloFanView.singleWorst, .worstCase, .pessimistic, .median, .optimistic].enumerated().map { offset, view in
+				MonteCarloFanLine(view: view, values: (0...45).map { year in max(0, 120_000_000 + Double(year) * Double(offset - 2) * 1_400_000) })
+			},
+			returnModel: .normal, historyFirstYear: 1928, historyLastYear: 2025
+		)
+	}
 
 	private let lock = NSLock()
 	private let reports: StubReports
@@ -43,7 +192,7 @@ final class StubDashboards: @unchecked Sendable {
 			("sankey", .sankey, (0, 9, 8, 3), meta( timeFrame: WidgetTimeFrame(mode: .lastMonth, start: Month(year: 2026, month: 10), end: Month(year: 2026, month: 10)), mode: "spent")),
 			("notes", .markdown, (8, 9, 4, 2), meta(content: "## Budget notes\n\nPay the card **in full** every month.", textAlign: "left")),
 			("future", .markdown, (8, 11, 4, 1), meta()),
-			("montecarlo", .monteCarlo, (0, 12, 6, 2), meta()),
+			("montecarlo", .monteCarlo, (0, 12, 6, 2), meta(monteCarlo: retirementPlan)),
 			("report", .customReport, (6, 12, 6, 3), meta(reportId: "spending"))
 		]
 		var cards = main.map { id, kind, frame, config in
@@ -131,14 +280,16 @@ final class StubDashboards: @unchecked Sendable {
 			return .spending(mode: .singleMonth, compare: november, compareTo: november.adding(months: -1), averageFirst: nil, averageLast: nil, days: days, headlineDay: 17, difference: -91_852)
 		case .sankey:
 			let nodes = [
-				SankeyCardNode(key: "employer", label: .name(name: "Employer"), percentage: "100%", color: .palette(index: 0), value: 322_400),
-				SankeyCardNode(key: "paycheck", label: .name(name: "Paycheck"), percentage: "100%", color: .palette(index: 0), value: 322_400),
-				SankeyCardNode(key: "accounts", label: .allAccounts, percentage: "100%", color: .blue, value: 322_400),
-				SankeyCardNode(key: "housing", label: .name(name: "Housing and utilities"), percentage: "55.1%", color: .palette(index: 1), value: 177_600),
-				SankeyCardNode(key: "everyday", label: .name(name: "Everyday"), percentage: "21.9%", color: .palette(index: 2), value: 70_590),
-				SankeyCardNode(key: "everyday-other", label: .other, percentage: "8.8%", color: .gray, value: 28_380),
-				SankeyCardNode(key: "rent", label: .name(name: "Rent"), percentage: "51.2%", color: .palette(index: 1), value: 165_000),
-				SankeyCardNode(key: "groceries", label: .name(name: "Groceries"), percentage: "13.1%", color: .palette(index: 2), value: 42_210)
+				SankeyCardNode(key: "employer", label: .name(name: "Employer"), percentage: "99.1%", color: .palette(index: 0), value: 322_400),
+				SankeyCardNode(key: "paycheck", label: .name(name: "Paycheck"), percentage: "99.1%", color: .palette(index: 0), value: 322_400),
+				SankeyCardNode(key: "accounts", label: .allAccounts, percentage: "100%", color: .blue, value: 325_400),
+				SankeyCardNode(key: "housing", label: .name(name: "Housing and utilities"), percentage: "54.6%", color: .palette(index: 1), value: 177_600),
+				SankeyCardNode(key: "everyday", label: .name(name: "Everyday"), percentage: "21.7%", color: .palette(index: 2), value: 70_590),
+				SankeyCardNode(key: "everyday-other", label: .other, percentage: "8.7%", color: .gray, value: 28_380),
+				SankeyCardNode(key: "rent", label: .name(name: "Rent"), percentage: "50.7%", color: .palette(index: 1), value: 165_000),
+				SankeyCardNode(key: "groceries", label: .name(name: "Groceries"), percentage: "13.0%", color: .palette(index: 2), value: 42_210),
+				SankeyCardNode(key: "gifts__NO_PAYEE", label: .noPayee, percentage: "0.9%", color: .palette(index: 3), value: 3_000),
+				SankeyCardNode(key: "gifts__NEGATIVE", label: .name(name: "Gifts"), percentage: "0.9%", color: .palette(index: 3), value: 3_000)
 			]
 			let links = [
 				SankeyCardLink(source: 0, target: 1, value: 322_400, folded: [], color: nil),
@@ -147,7 +298,9 @@ final class StubDashboards: @unchecked Sendable {
 				SankeyCardLink(source: 2, target: 4, value: 70_590, folded: [], color: nil),
 				SankeyCardLink(source: 3, target: 6, value: 165_000, folded: [], color: nil),
 				SankeyCardLink(source: 4, target: 7, value: 42_210, folded: [], color: nil),
-				SankeyCardLink(source: 4, target: 5, value: 28_380, folded: [SankeyFolded(name: "Dining out", value: 21_475), SankeyFolded(name: "Household", value: 6_905)], color: nil)
+				SankeyCardLink(source: 4, target: 5, value: 28_380, folded: [SankeyFolded(name: "Dining out", value: 21_475), SankeyFolded(name: "Household", value: 6_905)], color: nil),
+				SankeyCardLink(source: 8, target: 9, value: 3_000, folded: [], color: nil),
+				SankeyCardLink(source: 9, target: 2, value: 3_000, folded: [], color: nil)
 			]
 			let shown = Month(year: 2026, month: 10)
 			return .sankey(range: widgetRange(kind, config), first: shown, last: shown, mode: config.mode == "budgeted" ? .budgeted : .categorized, showPercentages: false, nodes: nodes, links: links)
@@ -199,9 +352,27 @@ final class StubDashboards: @unchecked Sendable {
 				return ForecastCardPoint(date: String(format: "2026-11-%02d", day), balance: 812_440 + rent + paid - Int64(day) * 2_100)
 			}
 			let low = points.min { $0.balance < $1.balance }
+			let row = { (id: String, name: String, amount: Int64, count: UInt32, transfer: Bool) in
+				ForecastCardContributor(scheduleId: id, name: name, amount: amount, occurrences: count, isTransfer: transfer, isAccountless: false)
+			}
+			let outflows = [
+				row("rent", "Rent", -165_000, 1, false), row("ira", "Move to IRA", -25_000, 1, true), row("gym", "", -4_000, 1, false),
+				row("phone", "Phone", -3_500, 1, false), row("water", "Water", -3_000, 1, false),
+				row("streaming", "Streaming", -1_500, 2, false), row("parking", "Parking", -1_000, 1, false)
+			]
+			let contributors = ForecastCardContributors(
+				opening: 812_440, recorded: -63_000, scheduled: 135_000, ending: 884_440,
+				inflows: ForecastCardContributorSide(rows: [row("pay", "Paycheck", 300_000, 1, false), row("interest", "Interest", 38_000, 1, false)], total: 338_000, rest: nil),
+				outflows: ForecastCardContributorSide(
+					rows: outflows, total: -203_000,
+					rest: ForecastCardContributorRest(schedules: 2, occurrences: 3, amount: -2_500)
+				),
+				internalTransfers: 1, rowsShown: 5
+			)
 			return .balanceForecast(
 				range: WidgetRange(start: november.firstDay, end: november.lastDay, mode: "sliding-window"), source: .schedules, granularity: .daily,
-				zeroBased: false, hasForecast: true, points: points, low: low == points.last ? nil : low, scheduled: 3, filtered: !config.conditions.isEmpty, today: nil
+				zeroBased: false, hasForecast: true, points: points, low: low == points.last ? nil : low, scheduled: 3, filtered: !config.conditions.isEmpty, today: nil,
+				fromToday: false, lines: [], contributors: contributors
 			)
 		case .ageOfMoney:
 			let points = [33, 35, 36, 38, 38, 41].enumerated().map { AgePoint(period: months[$0.offset].firstDay, days: Int64($0.element)) }
@@ -259,6 +430,17 @@ final class StubDashboards: @unchecked Sendable {
 	func renameDashboard(_ id: String, _ name: String) {
 		lock.withLock {
 			if let index = sheets.firstIndex(where: { $0.id == id }) { sheets[index].name = name }
+		}
+	}
+
+	func moveDashboard(_ id: String, before: String?) throws {
+		try lock.withLock {
+			guard let from = sheets.firstIndex(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "dashboard", id: id) }
+			if let before, !sheets.contains(where: { $0.id == before }) { throw FfiError.NotFound(entity: "dashboard", id: before) }
+			guard before != id else { return }
+			let moved = sheets.remove(at: from)
+			let to = before.flatMap { before in sheets.firstIndex { $0.id == before } } ?? sheets.endIndex
+			sheets.insert(moved, at: to)
 		}
 	}
 

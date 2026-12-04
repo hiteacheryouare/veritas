@@ -29,7 +29,7 @@ struct NetWorthForecastChart: View {
 	private var today: Date { CivilDate.date(forecast.today) ?? AppClock.shared.now }
 
 	private func value(_ amount: Int64) -> Double {
-		model.format.chartValue(amount, on: .register)
+		model.format.chartValue(amount)
 	}
 
 	private static func end(of month: Month) -> Date? {

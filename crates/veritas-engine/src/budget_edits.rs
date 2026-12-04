@@ -1,12 +1,14 @@
 //! Actual's envelope budget actions (`packages/loot-core/src/server/budget/
-//! actions.ts`, v26.11.0). Each action reads the current sheet the way Actual
-//! reads its cells and returns the rows it writes; nothing here touches
-//! storage. Apply the writes to memory and SQLite in one command, then tell
-//! the sheet which months changed.
+//! actions.ts`, re-verified against v26.12.0: the only change to an action
+//! ported here is the movement note's amount text, which the one-scale
+//! change owns). Each action reads the current sheet the way Actual reads
+//! its cells and returns the rows it writes; nothing here touches storage.
+//! Apply the writes to memory and SQLite in one command, then tell the sheet
+//! which months changed.
 
 use veritas_domain::{BudgetCell, BudgetData, CategoryId, CivilDate, CoreError, Money, YearMonth};
 
-use crate::amount_field::{edit_text, js_round};
+use crate::amount_field::{amount_text, js_round};
 use crate::arithmetic::NumberFormat;
 use crate::envelope::{EnvelopeSheet, counted_category, safe};
 
@@ -122,6 +124,15 @@ pub enum AverageSpan {
 	Three = 3,
 	Six = 6,
 	Twelve = 12,
+}
+
+/// What a hold would do: the change to the month's hold (negative releases),
+/// the hold after it and To Budget after it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HoldPlan {
+	pub change: Money,
+	pub held_after: Money,
+	pub to_budget_after: Money,
 }
 
 /// Reads the budget and its up-to-date sheet the way Actual's actions read
@@ -305,6 +316,20 @@ impl<'a> BudgetEditor<'a> {
 		month: YearMonth,
 		amount: Money,
 	) -> Result<Option<BudgetWrites>, CoreError> {
+		Ok(self.plan_hold(month, amount)?.map(|plan| BudgetWrites {
+			holds: vec![(month, plan.held_after)],
+			..BudgetWrites::default()
+		}))
+	}
+
+	/// TB-5.2's clamp, shared by the hold and its preview (TB-2.7):
+	/// `change = min(max(amount, -held), To Budget)`. `None` when To Budget is
+	/// 0 or below, where Actual holds nothing.
+	pub fn plan_hold(
+		&self,
+		month: YearMonth,
+		amount: Money,
+	) -> Result<Option<HoldPlan>, CoreError> {
 		let to_budget = self.available_to_budget(month);
 		if to_budget <= 0 {
 			return Ok(None);
@@ -316,12 +341,12 @@ impl<'a> BudgetEditor<'a> {
 			.copied()
 			.flatten()
 			.map_or(0, Money::minor);
-		let change = amount.minor().max(neg(held)?).min(to_budget.max(0));
-		let mut writes = BudgetWrites::default();
-		writes
-			.holds
-			.push((month, Money::from_minor(add(held, change)?)));
-		Ok(Some(writes))
+		let change = amount.minor().max(neg(held)?).min(to_budget);
+		Ok(Some(HoldPlan {
+			change: Money::from_minor(change),
+			held_after: Money::from_minor(add(held, change)?),
+			to_budget_after: Money::from_minor(sub(to_budget, change)?),
+		}))
 	}
 
 	/// `budget/reset-hold`.
@@ -599,20 +624,15 @@ impl<'a> BudgetEditor<'a> {
 		from: &Envelope,
 		to: &Destination,
 	) -> Result<String, CoreError> {
-		// `addMovementNotes` runs on the server, where `integerToCurrency`
-		// divides by the currency's places and formats with the default
-		// formatter: comma-dot with 2 fraction digits, whatever the budget's
-		// number format or hideFraction (only the client calls
-		// `setNumberFormat`, prefsSlice.ts:66). A yen move of 500 reads
-		// "500.00" and a hidden-fraction USD move of 123456 "1,234.56".
-		let places = self.budget.format.decimal_places().min(2);
-		let as_two_places = safe(amount)?
-			.checked_mul(10_i64.pow(u32::from(2 - places)))
-			.ok_or(CoreError::Overflow)?;
-		let display = edit_text(
-			Money::from_minor(as_two_places),
+		// `addMovementNotes` runs on the server: `integerToCurrencyWithDecimal`
+		// shows the amount over 100 at the currency's places, comma-dot,
+		// whatever the budget's number format or hideFraction (only the
+		// client calls `setNumberFormat`). A yen move of 2000000 reads
+		// "20,000" (CLS-12.19).
+		let display = amount_text(
+			Money::from_minor(safe(amount)?),
 			NumberFormat::CommaDot,
-			false,
+			self.budget.format.decimal_places(),
 		);
 		let name = |category: &CategoryId| {
 			self.budget

@@ -357,7 +357,7 @@ struct RealCoreAccountsTests {
 			#expect(deleted.map(\.id) == [payment.id])
 			let words = register.describe(try #require(deleted.first))
 			for line in payment.lines {
-				let amount = workspace.format.amount(abs(line.amount), on: .register)
+				let amount = workspace.format.amount(abs(line.amount))
 				#expect(words.contains(amount), "the confirmation names \(amount): \(words)")
 			}
 		}

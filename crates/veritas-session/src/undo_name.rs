@@ -100,7 +100,6 @@ undo_names! {
 	MarkPaid => "Mark Paid",
 	SkipBill => "Skip Bill",
 	PostBill => "Post Bill",
-	PostDueBills => "Post Due Bills",
 
 	AddRule => "Add Rule",
 	EditRule => "Edit Rule",
@@ -115,6 +114,7 @@ undo_names! {
 	ConfigureWidget => "Configure Widget",
 	CreateDashboard => "Create Dashboard",
 	RenameDashboard => "Rename Dashboard",
+	MoveDashboard => "Move Dashboard",
 	DeleteDashboard => "Delete Dashboard",
 
 	ChangeStatementName => "Change Statement Name",

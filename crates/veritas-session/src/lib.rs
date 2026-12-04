@@ -1,6 +1,7 @@
 //! Open and close, the single-writer lock, the command bus with undo and redo, change events, snapshots and backups.
 
 pub mod accounts;
+pub mod amount_scale;
 mod background;
 mod backup;
 pub mod bills;
@@ -39,6 +40,7 @@ pub use backup::write_backup;
 pub use budgets::{BudgetEntry, list_budgets};
 pub use bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, PlannedRows, Subscription,
+	Undo,
 };
 pub use cancel::CancelToken;
 pub use lock::{Access, LOCK_FILE, WriterLock, acquire};

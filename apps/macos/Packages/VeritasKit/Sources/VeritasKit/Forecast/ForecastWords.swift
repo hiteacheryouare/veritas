@@ -20,22 +20,22 @@ public struct ForecastWords: Sendable {
 	public func sentence(_ change: ScenarioChange) -> String {
 		switch change {
 		case .oneTime(let date, let accountID, let categoryID, let amount):
-			return labeled(category(categoryID), "\(signed(amount, on: .register)) on \(Self.day(date)), \(account(accountID))")
+			return labeled(category(categoryID), "\(signed(amount)) on \(Self.day(date)), \(account(accountID))")
 		case .recurring(let start, let endMonth, let cadence, let accountID, let categoryID, let amount):
 			let span = endMonth.map { "from \(Self.day(start)) through \(ReportPeriod.monthYear($0))" } ?? "from \(Self.day(start))"
-			return labeled(category(categoryID), "\(signed(amount, on: .register)) \(Self.cadence(cadence)) \(span), \(account(accountID))")
+			return labeled(category(categoryID), "\(signed(amount)) \(Self.cadence(cadence)) \(span), \(account(accountID))")
 		case .categoryPercent(let categoryID, let percentBp, let startMonth, let endMonth):
 			return labeled(category(categoryID) ?? Self.missingCategory, "\(percent(percentBp)) \(Self.span(startMonth, endMonth))")
 		case .incomeChange(let accountID, let categoryID, let change, let startMonth, let endMonth):
 			let size = switch change {
-			case .amount(let amount): "\(signed(amount, on: .register)) a month"
+			case .amount(let amount): "\(signed(amount)) a month"
 			case .percent(let percentBp): percent(percentBp)
 			}
 			let name = categoryID == nil ? "All income" : category(categoryID) ?? Self.missingCategory
 			return labeled(name, "\(size) \(Self.span(startMonth, endMonth)), \(account(accountID))")
 		case .goalContribution(let goalID, let amount, let startMonth, let endMonth):
 			let name = goals.first { $0.id == goalID }?.name ?? "Missing goal"
-			return labeled(name, "\(signed(amount, on: .budget)) a month \(Self.span(startMonth, endMonth))")
+			return labeled(name, "\(signed(amount)) a month \(Self.span(startMonth, endMonth))")
 		}
 	}
 
@@ -55,8 +55,8 @@ public struct ForecastWords: Sendable {
 	}
 
 	/// `+$500.00`, `−$2,000.00`: a what-if names its direction with its sign.
-	public func signed(_ amount: Int64, on scale: MoneyFormat.Scale) -> String {
-		let text = format.currency(amount, on: scale)
+	public func signed(_ amount: Int64) -> String {
+		let text = format.currency(amount)
 		return amount > 0 ? "+" + text : text
 	}
 
@@ -113,7 +113,7 @@ public struct ForecastWords: Sendable {
 	/// DEBT-2.2 and DEBT-2.6: the payment covers less than its interest and
 	/// escrow, and the difference isn't recorded.
 	public func shortfall(_ item: ForecastShortfall) -> String {
-		"\(item.loanName), \(Self.day(item.date)): \(format.currencyMagnitude(item.uncovered, on: .register)) short of interest and escrow, not recorded."
+		"\(item.loanName), \(Self.day(item.date)): \(format.currencyMagnitude(item.uncovered)) short of interest and escrow, not recorded."
 	}
 
 	/// FC-4's method detail and FC-3's non-cash assumption, shown on request
@@ -147,13 +147,13 @@ public struct ForecastWords: Sendable {
 	/// "+$1,200" or "−$300": a what-if's difference from the baseline, as the
 	/// core sends it. Less than a whole unit reads "$0", with no sign.
 	public func difference(_ amount: Int64) -> String {
-		let text = format.wholeCurrency(amount, on: .register)
-		return amount > 0 && text != format.wholeCurrency(0, on: .register) ? "+" + text : text
+		let text = format.wholeCurrency(amount)
+		return amount > 0 && text != format.wholeCurrency(0) ? "+" + text : text
 	}
 
 	/// "$30,100 to $33,900", the band at a horizon. `nil` with no history.
 	public func band(_ horizon: ForecastHorizon) -> String? {
 		guard let low = horizon.bandLow, let high = horizon.bandHigh else { return nil }
-		return "\(format.wholeCurrency(low, on: .register)) to \(format.wholeCurrency(high, on: .register))"
+		return "\(format.wholeCurrency(low)) to \(format.wholeCurrency(high))"
 	}
 }

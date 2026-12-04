@@ -19,7 +19,7 @@ public enum UpgradeWords {
 	public static func kindChange(_ change: MigrationKindChange, format: MoneyFormat, reverting: Bool) -> String {
 		let rows = change.rows == 1 ? "1 row will change" : "\(change.rows) rows will change"
 		let transfers = change.transfers == 1 ? "1 transfer" : "\(change.transfers) transfers"
-		let amount = format.amount(change.amount, on: .register)
+		let amount = format.amount(change.amount)
 		let kind = kindName(change.kind)
 		let moves = reverting ? "move from \(kind) back to spending" : "move from spending to \(kind)"
 		var sentence = "\(rows): \(transfers) of \(amount) \(moves)"
@@ -34,11 +34,11 @@ public enum UpgradeWords {
 	/// "Expenses, October 2026: 1,585.50 → 1,200.00".
 	public static func effect(_ effect: MigrationEffect, format: MoneyFormat) -> String {
 		let month = effect.month.map { ", \(ReportPeriod.monthYear($0))" } ?? ""
-		return "\(effect.report)\(month): \(format.amount(effect.before, on: .register)) → \(format.amount(effect.after, on: .register))"
+		return "\(effect.report)\(month): \(format.amount(effect.before)) → \(format.amount(effect.after))"
 	}
 
 	/// MIG-2.4's goal lines: the Goals screen, Wrapped, and the suggestion
-	/// and ETA (DEBT-8.1, FC-6, D77).
+	/// and ETA (DEBT-8.1, FC-6).
 	public static func goalLines(_ preview: MigrationGoalPreview, format: MoneyFormat) -> [String] {
 		var lines = ["The Goals screen lists the goal."]
 		if let reached = preview.reachedMonth {
@@ -46,11 +46,9 @@ public enum UpgradeWords {
 		} else {
 			lines.append("Wrapped counts it in the year it's reached.")
 		}
-		if preview.spendingRecorded {
-			lines.append("No suggestion or ETA, because spending is recorded.")
-		} else if let monthly = preview.monthly, let months = preview.monthsLeft {
+		if let monthly = preview.monthly, let months = preview.monthsLeft {
 			let span = months == 1 ? "1 month" : "\(months) months"
-			lines.append("It suggests \(format.currency(monthly, on: .budget)) a month for \(span), and shows an ETA.")
+			lines.append("It suggests \(format.currency(monthly)) a month for \(span), and shows an ETA.")
 		} else if preview.reachedMonth == nil {
 			lines.append("It shows an ETA once it has a pace.")
 		}

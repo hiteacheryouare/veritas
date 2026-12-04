@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use veritas_domain::{BudgetData, CivilDate, CoreError, CustomReportId, CustomReportRow, Row};
 use veritas_reports::{
-	self as reports, BalanceType, CustomReport, GroupBy, Interval, SortBy, Uncategorized,
+	self as reports, BalanceType, CustomReport, EditorBounds, GroupBy, Interval, PickedEnd, SortBy,
+	Uncategorized, picker_key, validate_report_dates,
 };
 
 use crate::FfiError;
@@ -53,6 +54,7 @@ pub enum ReportIntervalUnit {
 	Daily,
 	Weekly,
 	Monthly,
+	Quarterly,
 	Yearly,
 }
 
@@ -106,7 +108,8 @@ pub enum UncategorizedKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CustomReportCell {
-	/// `YYYY-MM`, `YYYY` or the first day for daily and weekly reports.
+	/// `YYYY-MM` (a quarterly report's quarter by its first month), `YYYY`,
+	/// or the first day for daily and weekly reports.
 	pub interval: String,
 	pub start: String,
 	pub end: String,
@@ -240,6 +243,7 @@ fn interval_unit(interval: Interval) -> ReportIntervalUnit {
 		Interval::Daily => ReportIntervalUnit::Daily,
 		Interval::Weekly => ReportIntervalUnit::Weekly,
 		Interval::Monthly => ReportIntervalUnit::Monthly,
+		Interval::Quarterly => ReportIntervalUnit::Quarterly,
 		Interval::Yearly => ReportIntervalUnit::Yearly,
 	}
 }
@@ -249,6 +253,7 @@ fn interval(unit: ReportIntervalUnit) -> Interval {
 		ReportIntervalUnit::Daily => Interval::Daily,
 		ReportIntervalUnit::Weekly => Interval::Weekly,
 		ReportIntervalUnit::Monthly => Interval::Monthly,
+		ReportIntervalUnit::Quarterly => Interval::Quarterly,
 		ReportIntervalUnit::Yearly => Interval::Yearly,
 	}
 }
@@ -295,10 +300,11 @@ pub(crate) fn stored(budget: &BudgetData, id: &str) -> Result<CustomReport, Core
 pub(crate) fn edited(
 	budget: &BudgetData,
 	settings: &CustomReportSettings,
+	today: CivilDate,
 ) -> Result<CustomReport, CoreError> {
 	let mut report = stored(budget, &settings.id)?;
 	report.name = report_name(budget, &settings.name, Some(&report.id))?;
-	applied(budget, report, settings)
+	applied(budget, report, settings, today)
 }
 
 /// `report` with every setting but the name applied.
@@ -306,10 +312,17 @@ fn applied(
 	budget: &BudgetData,
 	mut report: CustomReport,
 	settings: &CustomReportSettings,
+	today: CivilDate,
 ) -> Result<CustomReport, CoreError> {
 	report.conditions = stored_filters(budget, &settings.conditions, &report.conditions)?;
 	report.conditions_or = settings.conditions_or;
 	reports::check_conditions(&report.conditions, report.conditions_or)?;
+	let picks = DatePicks {
+		start: report.start_date != settings.start_date,
+		end: report.end_date != settings.end_date,
+		interval: report.interval != interval(settings.interval)
+			|| report.date_static != settings.date_static,
+	};
 	report.start_date = settings.start_date.clone();
 	report.end_date = settings.end_date.clone();
 	report.date_static = settings.date_static;
@@ -325,10 +338,75 @@ fn applied(
 	report.show_uncategorized = settings.show_uncategorized;
 	report.include_current = settings.include_current;
 	report.trim_intervals = settings.trim_intervals;
+	if report.date_static {
+		(report.start_date, report.end_date) = editor_dates(budget, &report, picks, today)?;
+	}
 	if report.row.graph_type != settings.graph_type {
 		report.row.graph_type = settings.graph_type.clone();
 	}
 	Ok(report)
+}
+
+/// Which of a static range's settings a save changed.
+#[derive(Clone, Copy)]
+struct DatePicks {
+	start: bool,
+	end: bool,
+	interval: bool,
+}
+
+/// Actual 26.12's report editor on the dates a save changed
+/// (`ReportSidebar.tsx`): a new start runs `validateStart` and a new end
+/// `validateEnd`, both held to the first transaction and today. Veritas sends
+/// both ends at once, so when both changed they run one after the other, as
+/// two picks would. A new interval alone widens a static range to whole
+/// weeks when it becomes Weekly (`onChangeInterval`) and leaves it otherwise.
+/// Untouched dates are kept as stored.
+fn editor_dates(
+	budget: &BudgetData,
+	report: &CustomReport,
+	picks: DatePicks,
+	today: CivilDate,
+) -> Result<(String, String), CoreError> {
+	let (earliest, latest) = reports::transaction_date_bounds(budget, today.naive());
+	let bounds = EditorBounds {
+		earliest,
+		latest,
+		today: today.naive(),
+		first_day_of_week: FIRST_DAY_OF_WEEK,
+	};
+	let interval = report.interval;
+	let key = |value: &str, picked| picker_key(value, interval, picked, FIRST_DAY_OF_WEEK);
+	let (picked_start, picked_end) = (&report.start_date, &report.end_date);
+	let (mut start, mut end) = (picked_start.clone(), picked_end.clone());
+	if picks.start {
+		(start, end) = validate_report_dates(
+			PickedEnd::Start,
+			&key(picked_start, PickedEnd::Start)?,
+			&end,
+			interval,
+			bounds,
+		)?;
+	}
+	if picks.end {
+		(start, end) = validate_report_dates(
+			PickedEnd::End,
+			&key(picked_end, PickedEnd::End)?,
+			&start,
+			interval,
+			bounds,
+		)?;
+	}
+	if picks.interval && !picks.start && !picks.end && interval == Interval::Weekly {
+		(start, end) = validate_report_dates(
+			PickedEnd::End,
+			&key(&end, PickedEnd::End)?,
+			&key(&start, PickedEnd::Start)?,
+			interval,
+			bounds,
+		)?;
+	}
+	Ok((start, end))
 }
 
 fn report_name(
@@ -415,13 +493,14 @@ fn blank_report(id: CustomReportId, name: String) -> CustomReport {
 fn previewed(
 	budget: &BudgetData,
 	settings: &CustomReportSettings,
+	today: CivilDate,
 ) -> Result<CustomReport, CoreError> {
 	let saved = Some(settings.id.as_str())
 		.filter(|id| !id.is_empty())
 		.and_then(|id| stored(budget, id).ok());
 	let mut base = saved.unwrap_or_else(|| blank_report(CustomReportId::new(""), String::new()));
 	base.name = settings.name.trim().to_owned();
-	applied(budget, base, settings)
+	applied(budget, base, settings, today)
 }
 
 /// A new report as `report/create` inserts it: every column `fromJS` writes,
@@ -431,6 +510,7 @@ pub(crate) fn create_custom_report(
 	budget: &BudgetData,
 	id: CustomReportId,
 	settings: &CustomReportSettings,
+	today: CivilDate,
 ) -> Result<Row, CoreError> {
 	let name = report_name(budget, &settings.name, None)?;
 	if settings.group_by == ReportGrouping::Tag
@@ -440,7 +520,7 @@ pub(crate) fn create_custom_report(
 			"Budgeted reports cannot be split by tags.".to_owned(),
 		));
 	}
-	let report = applied(budget, blank_report(id, name), settings)?;
+	let report = applied(budget, blank_report(id, name), settings, today)?;
 	let mut row = report.to_new_row();
 	row.graph_type = Some(
 		settings
@@ -454,8 +534,9 @@ pub(crate) fn create_custom_report(
 pub(crate) fn save_custom_report(
 	budget: &BudgetData,
 	settings: &CustomReportSettings,
+	today: CivilDate,
 ) -> Result<Vec<Row>, CoreError> {
-	let report = edited(budget, settings)?;
+	let report = edited(budget, settings, today)?;
 	let mut row = report.to_row();
 	row.graph_type = report.row.graph_type.clone();
 	Ok(vec![Row::CustomReport(row)])
@@ -612,7 +693,8 @@ impl Session {
 		run(&cancel, move |cancel| {
 			core.pin_today(&today)?;
 			core.report(cancel, |budget, _| {
-				view(budget, &previewed(budget, &settings)?, civil_date(&today)?)
+				let today = civil_date(&today)?;
+				view(budget, &previewed(budget, &settings, today)?, today)
 			})
 		})
 		.await
@@ -664,10 +746,14 @@ mod tests {
 		let budget = data(&core);
 		let mut draft = settings(&budget, &stored(&budget, SPENDING).unwrap());
 		draft.conditions.clear();
-		let unfiltered = view(&budget, &previewed(&budget, &draft).unwrap(), today())
-			.unwrap()
-			.data
-			.unwrap();
+		let unfiltered = view(
+			&budget,
+			&previewed(&budget, &draft, today()).unwrap(),
+			today(),
+		)
+		.unwrap()
+		.data
+		.unwrap();
 		draft.id = String::new();
 		draft.name = String::new();
 		draft.conditions = vec![RuleCondition {
@@ -675,19 +761,119 @@ mod tests {
 			op: crate::RuleConditionOp::Gte,
 			value: crate::RuleValue::Amount { amount: 10_000 },
 		}];
-		let preview = view(&budget, &previewed(&budget, &draft).unwrap(), today()).unwrap();
+		let preview = view(
+			&budget,
+			&previewed(&budget, &draft, today()).unwrap(),
+			today(),
+		)
+		.unwrap();
 		assert_eq!(preview.problem, None);
 		assert_eq!(preview.settings.conditions, draft.conditions);
 		let filtered = preview.data.unwrap();
 		assert!(filtered.total.abs() < unfiltered.total.abs());
 		draft.id = "not-saved-yet".to_owned();
 		assert_eq!(
-			view(&budget, &previewed(&budget, &draft).unwrap(), today())
-				.unwrap()
-				.data,
+			view(
+				&budget,
+				&previewed(&budget, &draft, today()).unwrap(),
+				today()
+			)
+			.unwrap()
+			.data,
 			Some(filtered)
 		);
 		assert_eq!(data(&core).custom_reports, budget.custom_reports);
+	}
+
+	#[test]
+	fn a_static_weekly_range_covers_whole_weeks_as_actual_26_12_saves_it() {
+		let (_scratch, core) = imported("all-features");
+		let budget = data(&core);
+		let mut draft = settings(&budget, &stored(&budget, SPENDING).unwrap());
+		draft.interval = ReportIntervalUnit::Weekly;
+		draft.date_static = true;
+		draft.start_date = "2026-09-01".to_owned();
+		draft.end_date = "2026-09-30".to_owned();
+		let report = edited(&budget, &draft, today()).unwrap();
+		assert_eq!(
+			(report.start_date.as_str(), report.end_date.as_str()),
+			("2026-08-30", "2026-10-03"),
+			"Tuesday 1 September back to Sunday, Wednesday 30 September on to Saturday"
+		);
+
+		let mut months = draft.clone();
+		months.start_date = "2026-09".to_owned();
+		months.end_date = "2026-09".to_owned();
+		let report = edited(&budget, &months, today()).unwrap();
+		assert_eq!(
+			(report.start_date.as_str(), report.end_date.as_str()),
+			("2026-08-30", "2026-10-03"),
+			"a month pick stands for the weeks that hold its first and last days"
+		);
+
+		let mut monthly = draft.clone();
+		monthly.interval = ReportIntervalUnit::Monthly;
+		assert_eq!(
+			edited(&budget, &monthly, today()).unwrap().end_date,
+			"2026-09-30"
+		);
+	}
+
+	#[test]
+	fn the_editor_holds_a_static_range_to_the_first_transaction_and_today() {
+		// reportRanges.ts `boundedRange`, on every date pick
+		let (_scratch, core) = imported("all-features");
+		let budget = data(&core);
+		let (earliest, _) = reports::transaction_date_bounds(&budget, today().naive());
+		let mut draft = settings(&budget, &stored(&budget, SPENDING).unwrap());
+		draft.date_static = true;
+		draft.interval = ReportIntervalUnit::Monthly;
+		draft.start_date = "2020-01".to_owned();
+		draft.end_date = "2027-06".to_owned();
+		let report = edited(&budget, &draft, today()).unwrap();
+		assert_eq!(report.start_date, earliest.format("%Y-%m-%d").to_string());
+		assert_eq!(
+			report.end_date, "2026-11-30",
+			"Monthly ends with today's month"
+		);
+
+		draft.interval = ReportIntervalUnit::Daily;
+		draft.start_date = "2026-11-01".to_owned();
+		draft.end_date = "2026-12-31".to_owned();
+		let report = edited(&budget, &draft, today()).unwrap();
+		assert_eq!(report.end_date, "2026-11-13", "Daily ends today");
+
+		draft.interval = ReportIntervalUnit::Monthly;
+		draft.start_date = "2026-09".to_owned();
+		draft.end_date = "2026-03".to_owned();
+		let report = edited(&budget, &draft, today()).unwrap();
+		assert_eq!(report.end_date, "2026-03-31");
+		assert_eq!(
+			report.start_date,
+			earliest.format("%Y-%m-%d").to_string(),
+			"an end before the start takes Actual's 180-day fallback start, 2025-10-02, held to the first transaction"
+		);
+	}
+
+	#[test]
+	fn saving_a_weekly_report_without_touching_its_dates_keeps_them() {
+		let (_scratch, core) = imported("all-features");
+		let mut budget = data(&core);
+		let mut report = stored(&budget, SPENDING).unwrap();
+		report.interval = Interval::Weekly;
+		report.date_static = true;
+		report.start_date = "2026-09-01".to_owned();
+		report.end_date = "2026-09-30".to_owned();
+		let row = report.to_row();
+		budget.custom_reports.insert(row.id.clone(), row);
+		let mut draft = settings(&budget, &stored(&budget, SPENDING).unwrap());
+		draft.name = "Renamed".to_owned();
+		let saved = edited(&budget, &draft, today()).unwrap();
+		assert_eq!(
+			(saved.start_date.as_str(), saved.end_date.as_str()),
+			("2026-09-01", "2026-09-30"),
+			"Actual widens the weeks only when the dates or interval change"
+		);
 	}
 
 	#[test]
@@ -696,10 +882,10 @@ mod tests {
 		let budget = data(&core);
 		let mut settings = settings(&budget, &stored(&budget, SPENDING).unwrap());
 		settings.name = "net worth over time".to_owned();
-		assert!(edited(&budget, &settings).is_ok());
+		assert!(edited(&budget, &settings, today()).is_ok());
 		settings.name = "Net worth over time".to_owned();
 		assert!(matches!(
-			edited(&budget, &settings),
+			edited(&budget, &settings, today()),
 			Err(CoreError::Invalid(_))
 		));
 	}
@@ -710,7 +896,12 @@ mod tests {
 		let budget = data(&core);
 		let mut settings = settings(&budget, &stored(&budget, SPENDING).unwrap());
 		settings.balance_type = ReportBalanceKind::Budgeted;
-		let report = view(&budget, &edited(&budget, &settings).unwrap(), today()).unwrap();
+		let report = view(
+			&budget,
+			&edited(&budget, &settings, today()).unwrap(),
+			today(),
+		)
+		.unwrap();
 		assert_eq!(report.data, None);
 		assert!(report.problem.unwrap().contains("Budgeted"));
 	}

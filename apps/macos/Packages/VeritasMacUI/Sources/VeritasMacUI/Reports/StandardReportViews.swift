@@ -17,12 +17,12 @@ struct StandardReportView: View {
 					Hero(amount: last.netWorth, caption: "Net worth at the end of \(ReportPeriod.monthYear(last.month))", format: model.format, tone: last.netWorth < 0 ? .overspent : .neutral)
 				}
 				Card {
-					let stop = ZeroSplit.lineStop(model.netWorth.map { model.format.chartValue($0.netWorth, on: .register) })
+					let stop = ZeroSplit.lineStop(model.netWorth.map { model.format.chartValue($0.netWorth) })
 					Chart(model.netWorth, id: \.month) { point in
-						LineMark(x: .value("Month", ReportPeriod.shortMonth(point.month)), y: .value("Net worth", model.format.chartValue(point.netWorth, on: .register)))
+						LineMark(x: .value("Month", ReportPeriod.shortMonth(point.month)), y: .value("Net worth", model.format.chartValue(point.netWorth)))
 							.foregroundStyle(LinearGradient(stops: [.init(color: .chartMark(.moneyIncomeFill), location: 0), .init(color: .chartMark(.moneyIncomeFill), location: stop), .init(color: .moneyOverspent, location: stop), .init(color: .moneyOverspent, location: 1)], startPoint: .top, endPoint: .bottom))
 							.lineStyle(StrokeStyle(lineWidth: 2.5))
-						PointMark(x: .value("Month", ReportPeriod.shortMonth(point.month)), y: .value("Net worth", model.format.chartValue(point.netWorth, on: .register)))
+						PointMark(x: .value("Month", ReportPeriod.shortMonth(point.month)), y: .value("Net worth", model.format.chartValue(point.netWorth)))
 							.foregroundStyle(point.netWorth < 0 ? Color.moneyOverspent : Color.chartMark(.moneyIncomeFill))
 					}
 					.chartYAxis { thousandsAxis }
@@ -38,10 +38,10 @@ struct StandardReportView: View {
 				Card {
 					Chart(model.netProfit?.months ?? [], id: \.first) { column in
 						let month = column.month.map(ReportPeriod.shortMonth) ?? ""
-						BarMark(x: .value("Month", month), y: .value("Amount", model.format.chartValue(column.income.total, on: .register)), width: .fixed(22))
+						BarMark(x: .value("Month", month), y: .value("Amount", model.format.chartValue(column.income.total)), width: .fixed(22))
 							.position(by: .value("Series", "Income"))
 							.foregroundStyle(Color.chartMark(.moneyIncomeFill))
-						BarMark(x: .value("Month", month), y: .value("Amount", model.format.chartValue(column.expenses.total, on: .register)), width: .fixed(22))
+						BarMark(x: .value("Month", month), y: .value("Amount", model.format.chartValue(column.expenses.total)), width: .fixed(22))
 							.position(by: .value("Series", "Expenses"))
 							.foregroundStyle(Color.chartExpense)
 					}
@@ -133,7 +133,7 @@ struct RowsTable: View {
 						.frame(minWidth: 96, alignment: .trailing)
 						.padding(.horizontal, Spacing.s4)
 						.accessibilityElement(children: .ignore)
-						.accessibilityLabel("\(row.title), \(headings.indices.contains(index) ? headings[index] : ""): \(format.amount(row.values[index], on: .register))")
+						.accessibilityLabel("\(row.title), \(headings.indices.contains(index) ? headings[index] : ""): \(format.amount(row.values[index]))")
 				)
 			}
 		)
@@ -170,7 +170,7 @@ private struct SpendingList: View {
 				}
 				.buttonStyle(.plain)
 				.help(ReportWords.showTransactions(line.count) ?? "")
-				.accessibilityLabel("\(line.title), \(model.format.amount(line.amount, on: .register))")
+				.accessibilityLabel("\(line.title), \(model.format.amount(line.amount))")
 				.accessibilityIdentifier("spending.\(line.id)")
 				Divider().padding(.leading, Spacing.s4)
 			}

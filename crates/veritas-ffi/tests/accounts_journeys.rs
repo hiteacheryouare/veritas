@@ -1467,6 +1467,24 @@ fn register_pages_add_up_to_the_whole_register_and_follow_every_commit() {
 			pair[1].running_balance.unwrap()
 		);
 	}
+	let oldest_first = session
+		.register(
+			scope.clone(),
+			RegisterFilter::default(),
+			RegisterSort {
+				key: RegisterSortKey::Date,
+				ascending: true,
+			},
+			0,
+			1_000,
+		)
+		.unwrap();
+	let mut reversed = whole.rows.clone();
+	reversed.reverse();
+	assert_eq!(
+		oldest_first.rows, reversed,
+		"Actual 26.12 keeps each row's balance after it when the oldest comes first"
+	);
 
 	let top_before = page(0, 3).rows;
 	let mut late = entry("late", &everyday, "2026-11-30", -7_777);

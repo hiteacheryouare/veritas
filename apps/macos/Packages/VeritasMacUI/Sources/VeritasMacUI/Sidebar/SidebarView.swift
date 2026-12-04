@@ -222,7 +222,7 @@ private struct AccountRow: View {
 			Text(account.name)
 				.foregroundStyle(isCurrent ? Color.textPrimary : (account.isInactive ? Color.textTertiary : Color.textSecondary))
 			Spacer(minLength: Spacing.s2)
-			Text(format.amount(account.balance, on: .register))
+			Text(format.amount(account.balance))
 				.font(.figures(.body))
 				.foregroundStyle(account.isInactive && !isCurrent ? Color.textTertiary : Color.textPrimary)
 		}

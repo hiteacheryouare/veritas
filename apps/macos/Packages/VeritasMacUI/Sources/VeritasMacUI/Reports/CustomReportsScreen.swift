@@ -280,10 +280,10 @@ struct CustomReportChart: View {
 
 	private var points: [Point] {
 		let keys = data.intervals.map(\.interval.interval)
-		let headings = Dictionary(zip(keys, ReportPeriod.intervals(keys)), uniquingKeysWith: { first, _ in first })
+		let headings = Dictionary(zip(keys, ReportPeriod.intervals(keys, unit: settings.interval)), uniquingKeysWith: { first, _ in first })
 		return series.flatMap { group in
 			group.points.map { point in
-				Point(id: "\(point.interval).\(group.id)", interval: headings[point.interval] ?? ReportPeriod.interval(point.interval), series: group.id, amount: format.chartValue(point.amount, on: .register))
+				Point(id: "\(point.interval).\(group.id)", interval: headings[point.interval] ?? ReportPeriod.interval(point.interval, unit: settings.interval), series: group.id, amount: format.chartValue(point.amount))
 			}
 		}
 	}
@@ -319,7 +319,7 @@ struct CustomReportChart: View {
 				EmptyView()
 			default:
 				Chart(series) { group in
-					BarMark(x: .value("Group", group.name), y: .value("Amount", format.chartValue(group.total, on: .register)))
+					BarMark(x: .value("Group", group.name), y: .value("Amount", format.chartValue(group.total)))
 						.foregroundStyle(by: .value("Group", group.id))
 						.clipShape(.rect(cornerRadius: 3))
 				}
@@ -375,7 +375,7 @@ private struct CustomReportTable: View {
 	let format: MoneyFormat
 
 	var body: some View {
-		let intervals = settings.totalMode ? [] : ReportPeriod.intervals(data.intervals.map(\.interval.interval))
+		let intervals = settings.totalMode ? [] : ReportPeriod.intervals(data.intervals.map(\.interval.interval), unit: settings.interval)
 		let headings = intervals + ["Total"]
 		let groups = data.groups.map { group in
 			line(id: group.id, title: group.name, height: 34, rule: .light, weight: .regular, headings: headings,
@@ -406,7 +406,7 @@ private struct CustomReportTable: View {
 					ReportAmount(amount: amounts[index], format: format, weight: weight == .bold ? .bold : (isTotal ? .semibold : .medium))
 						.padding(.horizontal, Spacing.s4)
 						.accessibilityElement(children: .ignore)
-						.accessibilityLabel("\(title), \(headings[index]): \(format.amount(amounts[index], on: .register))")
+						.accessibilityLabel("\(title), \(headings[index]): \(format.amount(amounts[index]))")
 				)
 			}
 		)
@@ -446,7 +446,7 @@ struct CustomReportEditor: View {
 				}
 				.accessibilityIdentifier("customReport.balance")
 				Picker("Interval", selection: $draft.settings.interval) {
-					ForEach([ReportIntervalUnit.daily, .weekly, .monthly, .yearly], id: \.self) { Text($0.title).tag($0) }
+					ForEach([ReportIntervalUnit.daily, .weekly, .monthly, .quarterly, .yearly], id: \.self) { Text($0.title).tag($0) }
 				}
 				Picker("Sort", selection: $draft.settings.sortBy) {
 					ForEach([ReportSortOrder.descending, .ascending, .name, .budget], id: \.self) { Text($0.title).tag($0) }

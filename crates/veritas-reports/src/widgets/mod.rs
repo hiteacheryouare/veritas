@@ -13,15 +13,16 @@ mod formula;
 pub mod monte_carlo;
 mod net_worth;
 mod sankey;
-mod scale;
 mod spending;
 mod summary;
 mod time_frame;
 
 pub use age_of_money::{AgeOfMoney, AgePoint, Granularity, Trend, age_of_money};
 pub use balance_forecast::{
-	BalanceForecastCard, ForecastChartPoint, ForecastGranularity, balance_forecast_card,
-	card_forecast,
+	BalanceForecastCard, CONTRIBUTORS_SHOWN, ContributorRest, ContributorSide, ForecastChartPoint,
+	ForecastContributor, ForecastContributors, ForecastGranularity, ForecastLine,
+	MAX_FORECAST_SERIES, balance_forecast_card, card_forecast, forecast_range_from_today,
+	forecast_range_months,
 };
 pub use budget_analysis::{BudgetAnalysis, BudgetAnalysisMonth, budget_analysis};
 pub use calendar::{CalendarDay, CalendarMonth, calendar};
@@ -43,7 +44,6 @@ pub use sankey::{
 	SankeyCard, SankeyColor, SankeyLabel, SankeyLayer, SankeyLink, SankeyMode, SankeyNode,
 	SankeySort, sankey_card, sankey_height_limit,
 };
-pub use scale::{register_factor, register_scale};
 pub use spending::{Spending, SpendingDay, SpendingMode, spending};
 pub use summary::{SummaryContent, SummaryData, summary};
 pub use time_frame::{TimeRange, calculate_time_range};

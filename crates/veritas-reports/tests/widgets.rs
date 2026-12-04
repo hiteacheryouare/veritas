@@ -386,6 +386,83 @@ fn d73_budget_analysis_card_matches_actual() {
 	}
 }
 
+/// PAR-2's worked example: Gym's group is hidden, so Gym is left out, and
+/// January's 10000 of Groceries overspending is February's adjustment.
+#[test]
+fn budget_analysis_leaves_out_hidden_groups_and_carries_in_overspending_par_2() {
+	use support::{Book, RowExt};
+	use veritas_domain::{BudgetCell, Money, YearMonth};
+
+	let mut book = Book::new();
+	book.account("CHK", false)
+		.group("Food", false)
+		.group("Fitness", false)
+		.category("Groceries", "Food", None)
+		.category("Gym", "Fitness", None)
+		.hide_group("Fitness");
+	for (month, groceries, gym) in [
+		("2027-01", -60000, -1000),
+		("2027-02", -40000, -1000),
+		("2027-03", -55000, -1000),
+	] {
+		book.row(
+			&format!("groceries-{month}"),
+			"CHK",
+			&format!("{month}-10"),
+			groceries,
+		)
+		.in_category("Groceries");
+		book.row(&format!("gym-{month}"), "CHK", &format!("{month}-10"), gym)
+			.in_category("Gym");
+		for (category, budgeted) in [("Groceries", 50000), ("Gym", 3000)] {
+			let month = YearMonth::parse(month).unwrap();
+			book.budget.budget_cells.insert(
+				(month, support::cat(category)),
+				BudgetCell {
+					month,
+					category: support::cat(category),
+					budgeted: Money::from_minor(budgeted),
+					carryover: false,
+					goal: None,
+					long_goal: false,
+				},
+			);
+		}
+	}
+	let budget = book.budget;
+	let sheet = EnvelopeSheet::compute(&budget, CivilDate::new(2027, 3, 15).unwrap()).unwrap();
+	let today = NaiveDate::from_ymd_opt(2027, 3, 15).unwrap();
+	let frame = json!({"timeFrame": {"start": "2027-02", "end": "2027-03", "mode": "static"}});
+
+	let analysis = budget_analysis(&budget, &sheet, meta(&frame).as_ref(), today).unwrap();
+	let months: Vec<_> = analysis
+		.months
+		.iter()
+		.map(|month| {
+			(
+				month.budgeted.minor(),
+				month.spent.minor(),
+				month.balance.minor(),
+				month.overspending_adjustment.minor(),
+			)
+		})
+		.collect();
+	assert_eq!(
+		months,
+		[(50000, -40000, 10000, 10000), (50000, -55000, 5000, 0)]
+	);
+	assert_eq!(analysis.total_budgeted.minor(), 100000);
+	assert_eq!(analysis.total_spent.minor(), -95000);
+	assert_eq!(analysis.total_overspending_adjustment.minor(), 10000);
+	assert_eq!(analysis.final_overspending_adjustment.minor(), 0);
+
+	let mut shown = frame.clone();
+	shown["showHiddenCategories"] = json!(true);
+	let analysis = budget_analysis(&budget, &sheet, meta(&shown).as_ref(), today).unwrap();
+	assert_eq!(analysis.months[0].budgeted.minor(), 53000);
+	assert_eq!(analysis.months[0].balance.minor(), 53000 - 41000 + 2000);
+}
+
 fn optional(value: Option<f64>) -> Value {
 	value.map_or(Value::Null, number)
 }
@@ -835,29 +912,15 @@ fn sankey_color(color: SankeyColor) -> String {
 	}
 }
 
-/// Our card in the shape of Actual's `SankeyData`. A category with more
-/// money in than out is named by its category where Actual names it by a
-/// payee (ST-10.10), so those names are taken from Actual's side.
-fn sankey_as_actual(ours: &SankeyCard, theirs: &Value) -> Value {
-	let their_name = |key: &str| {
-		theirs["nodes"]
-			.as_array()
-			.and_then(|nodes| nodes.iter().find(|node| node["key"] == key))
-			.map(|node| node["name"].clone())
-	};
+/// Our card in the shape of Actual's `SankeyData`.
+fn sankey_as_actual(ours: &SankeyCard) -> Value {
 	let nodes: Vec<Value> = ours
 		.nodes
 		.iter()
 		.map(|node| {
-			let mut name = json!(node.label.actual_english());
-			if node.key.ends_with("__NEGATIVE")
-				&& let Some(theirs) = their_name(&node.key)
-			{
-				name = theirs;
-			}
 			json!({
 				"key": node.key,
-				"name": name,
+				"name": node.label.actual_english(),
 				"percentageLabel": node.percentage,
 				"color": sankey_color(node.color),
 				"value": node.value.minor(),
@@ -1092,6 +1155,14 @@ fn d73_sankey_card_matches_actual() {
 			.iter()
 			.any(|node| node.key.ends_with("__NEGATIVE"))
 	});
+	covered("a payee's money in to an expense category", &|card| {
+		card.links.iter().any(|link| {
+			link.target.is_some_and(|target| {
+				card.nodes[target].key.ends_with("__NEGATIVE")
+					&& matches!(card.nodes[link.source].label, SankeyLabel::Name(_))
+			})
+		})
+	});
 	let accounts: Vec<String> = budget.accounts.keys().map(ToString::to_string).collect();
 	covered("transfers between accounts", &|card| {
 		card.links.iter().any(|link| {
@@ -1161,7 +1232,7 @@ fn d73_sankey_card_matches_actual() {
 					ours.last_month.to_string(),
 					"{what}"
 				);
-				let mine = sankey_as_actual(ours, &expected["data"]);
+				let mine = sankey_as_actual(ours);
 				if mine != expected["data"] {
 					failures.push(format!(
 						"{what}\n ours:   {mine}\n theirs: {}",
@@ -1257,11 +1328,7 @@ fn d73_sankey_card_draws_negative_budgets() {
 	};
 	for (index, (value, ours)) in metas.iter().zip(&ours).enumerate() {
 		let expected = &theirs[format!("negative-{index}").as_str()];
-		assert_eq!(
-			sankey_as_actual(ours, &expected["data"]),
-			expected["data"],
-			"{value}"
-		);
+		assert_eq!(sankey_as_actual(ours), expected["data"], "{value}");
 	}
 }
 
@@ -1297,10 +1364,6 @@ fn d73_sankey_card_reads_a_tracking_budget() {
 	};
 	for (index, (value, ours)) in metas.iter().zip(&ours).enumerate() {
 		let expected = &theirs[format!("tracking-{index}").as_str()];
-		assert_eq!(
-			sankey_as_actual(ours, &expected["data"]),
-			expected["data"],
-			"{value}"
-		);
+		assert_eq!(sankey_as_actual(ours), expected["data"], "{value}");
 	}
 }

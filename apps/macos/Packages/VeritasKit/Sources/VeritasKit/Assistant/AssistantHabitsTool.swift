@@ -39,12 +39,11 @@ struct WhatMoNeeAnswersTool: AssistantTool {
 /// AI-10.9's lines for the core's `BudgetHabits`.
 enum HabitsText {
 	static let noHistory = "Budget habits: no complete month of history yet."
-	static let scales = "Budget habits can't be compared in this budget, because budgets and activity are recorded at different scales."
 	static let basis = "Activity and budgeted are the Budget screen's figures for each month. Carryover is not counted."
 	static let disclosure = "Hidden categories, goal categories and months with no budget aren't included."
 
 	static func text(_ habits: BudgetHabits, format: MoneyFormat) -> String {
-		func amount(_ value: Int64) -> String { format.currency(value, on: .budget) }
+		func amount(_ value: Int64) -> String { format.currency(value) }
 		let range = habits.months.first.flatMap { first in habits.months.last.map { ReportPeriod(first: first, last: $0).title } } ?? ""
 		switch habits.outcome {
 		case .noHistory:
@@ -52,8 +51,6 @@ enum HabitsText {
 		case .oneMonth:
 			let month = habits.months.first.map(ReportPeriod.monthYear) ?? ""
 			return "Budget habits: only 1 complete month of history (\(month)), so there is no pattern to report yet."
-		case .differentScales(let note):
-			return ([scales] + (note.map { [$0] } ?? [])).joined(separator: "\n")
 		case .noBudgets:
 			return ["No category has a monthly budget in \(range), so there is nothing to compare.", disclosure].joined(separator: "\n")
 		case .nothingOver(let largest):

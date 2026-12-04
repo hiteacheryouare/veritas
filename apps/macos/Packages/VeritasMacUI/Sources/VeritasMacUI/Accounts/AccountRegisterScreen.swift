@@ -136,7 +136,7 @@ struct AccountRegisterScreen: View {
 		}
 		.background(.surfaceWindow)
 		.navigationTitle(account?.name ?? "Account")
-		.navigationSubtitle(account.map { register.format.currency($0.total, on: .register) } ?? "")
+		.navigationSubtitle(account.map { register.format.currency($0.total) } ?? "")
 		.toolbar { toolbar }
 		.sheet(isPresented: $isChoosingPicture) {
 			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: accountID), name: account?.name ?? "")
@@ -303,7 +303,7 @@ struct BalanceGraph: View {
 				.frame(maxWidth: .infinity, alignment: .trailing)
 			}
 			.accessibilityElement(children: .ignore)
-			.accessibilityLabel("Balance from \(RegisterRow.short(first.date)), \(format.amount(first.balance, on: .register)), to \(RegisterRow.short(last.date)), \(format.amount(last.balance, on: .register))\(history.change.map { ", " + Self.change($0) } ?? "")")
+			.accessibilityLabel("Balance from \(RegisterRow.short(first.date)), \(format.amount(first.balance)), to \(RegisterRow.short(last.date)), \(format.amount(last.balance))\(history.change.map { ", " + Self.change($0) } ?? "")")
 		} else {
 			Color.clear
 		}
@@ -399,9 +399,9 @@ private struct BalanceSummary: View {
 
 	var body: some View {
 		HStack(spacing: Spacing.s5) {
-			LabeledFigure(title: "Balance", value: format.currency(account.total, on: .register))
-			LabeledFigure(title: "Cleared", value: format.amount(account.cleared, on: .register))
-			LabeledFigure(title: "Uncleared", value: format.amount(account.uncleared, on: .register))
+			LabeledFigure(title: "Balance", value: format.currency(account.total))
+			LabeledFigure(title: "Cleared", value: format.amount(account.cleared))
+			LabeledFigure(title: "Uncleared", value: format.amount(account.uncleared))
 		}
 		.font(.text(.body))
 		.accessibilityElement(children: .combine)
@@ -446,8 +446,8 @@ struct ReconcileBar: View {
 			Button("Check") { check() }
 				.accessibilityIdentifier("reconcile.check")
 			if let result = model.result {
-				LabeledFigure(title: "Cleared", value: format.amount(result.cleared, on: .register))
-				LabeledFigure(title: "Difference", value: format.amount(result.difference, on: .register))
+				LabeledFigure(title: "Cleared", value: format.amount(result.cleared))
+				LabeledFigure(title: "Difference", value: format.amount(result.difference))
 					.foregroundStyle(result.difference == 0 ? Color.moneyAvailable : Color.moneyOverspent)
 					.accessibilityIdentifier("reconcile.difference")
 			}

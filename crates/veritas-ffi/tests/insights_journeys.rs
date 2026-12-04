@@ -1141,26 +1141,26 @@ fn new_account(
 }
 
 #[test]
-fn d77_sg_8_a_yen_goal_with_spending_keeps_its_budget_and_a_dollar_goal_still_gets_a_suggestion() {
+fn sg_8_a_yen_goal_with_spending_gets_the_same_suggestion_as_a_dollar_goal_d83() {
 	// FC-5 SG-8 through the FFI on budgets made the way Ryan makes them: a
-	// goal "New laptop" (target 150000 on the budget scale, due 2027-06-15)
-	// budgeted 10000 this month and next, with one small purchase in it.
-	// In yen the purchase (¥500, stored -50000) makes the goal's available
-	// mix scales, so it gets no suggestion, its line says why in yen, Apply
-	// suggestions leaves its cell alone, and its ETA and pace say "spending
-	// recorded". The same goal in dollars ($5.00, stored -500) keeps all of
-	// them. A purchase dated later this month, after today, counts too: D77
-	// reads spending through the end of the month.
+	// goal "New laptop" (target 150000, due 2027-06-15) budgeted 10000 this
+	// month and next, with one purchase of -500 in it. On the one scale the
+	// same stored integers give the same suggestion, Apply suggestions writes
+	// it, and the ETA and pace are there, in yen as in dollars, whether the
+	// purchase is dated before today or later this month.
 	use veritas_ffi::EntityKind;
 	let december = Month {
 		year: 2026,
 		month: 12,
 	};
-	for (currency, purchase, date) in [
-		("JPY", -50_000, "2026-11-10"),
-		("JPY", -50_000, "2026-11-28"),
-		("USD", -500, "2026-11-10"),
+	let mut read = std::collections::BTreeMap::new();
+	for (currency, date) in [
+		("JPY", "2026-11-10"),
+		("JPY", "2026-11-28"),
+		("USD", "2026-11-10"),
+		("USD", "2026-11-28"),
 	] {
+		let purchase = -500;
 		let what = format!("{currency} purchase on {date}");
 		let (_scratch, session) = fresh(&format!("sg8-{currency}-{date}"), currency);
 		let account = new_account(
@@ -1238,38 +1238,21 @@ fn d77_sg_8_a_yen_goal_with_spending_keeps_its_budget_and_a_dollar_goal_still_ge
 			.unwrap()
 			.budgeted;
 		session.undo().unwrap();
-		if currency == "JPY" {
-			assert_eq!(line.amount, None, "{what}: no suggestion");
-			assert_eq!(
-				line.reason, "New laptop: spending recorded, keeping ¥10,000",
-				"{what}"
-			);
-			assert_eq!(
-				december_cell, 10_000,
-				"{what}: Apply suggestions keeps the goal's cell"
-			);
-			assert_eq!(
-				summary.pace,
-				Some(veritas_ffi::GoalPace::SpendingRecorded),
-				"{what}"
-			);
-			assert_eq!(summary.suggested_monthly, None, "{what}");
-			assert_eq!(eta.text, "No ETA: spending recorded", "{what}");
-			assert_eq!(eta.remaining, None, "{what}: no remaining figure");
-		} else {
-			let amount = line
-				.amount
-				.unwrap_or_else(|| panic!("{what}: dollars keep the suggestion: {}", line.reason));
-			assert!(
-				!line.reason.contains("spending recorded"),
-				"{}",
-				line.reason
-			);
-			assert_eq!(december_cell, amount, "{what}: Apply suggestions writes it");
-			assert_ne!(summary.pace, Some(veritas_ffi::GoalPace::SpendingRecorded));
-			assert!(summary.suggested_monthly.is_some());
-			assert_ne!(eta.text, "No ETA: spending recorded");
-		}
+		let amount = line
+			.amount
+			.unwrap_or_else(|| panic!("{what}: a suggestion: {}", line.reason));
+		assert_eq!(december_cell, amount, "{what}: Apply suggestions writes it");
+		assert!(summary.pace.is_some(), "{what}");
+		assert!(summary.suggested_monthly.is_some(), "{what}");
+		read.entry(date).or_insert_with(Vec::new).push((
+			amount,
+			summary.suggested_monthly,
+			eta.remaining,
+			eta.status,
+		));
+	}
+	for (date, runs) in read {
+		assert_eq!(runs[0], runs[1], "{date}: yen and dollars read alike");
 	}
 }
 

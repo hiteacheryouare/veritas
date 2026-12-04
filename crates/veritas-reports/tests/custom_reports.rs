@@ -72,6 +72,7 @@ fn r_rep_4_query_rows_match_actuals_query_engine() {
 	let base = reports[1].clone();
 	for (index, (interval, conditions, or)) in [
 		(veritas_reports::Interval::Yearly, "[]", false),
+		(veritas_reports::Interval::Quarterly, "[]", false),
 		(veritas_reports::Interval::Weekly, "[]", false),
 		(veritas_reports::Interval::Daily, r#"[{"field":"amount","op":"lt","value":-5000,"type":"number"}]"#, false),
 		(veritas_reports::Interval::Monthly, r#"[{"field":"notes","op":"contains","value":"PAYMENT","type":"string"},{"field":"category","op":"is","value":null,"type":"id"}]"#, true),
@@ -567,6 +568,12 @@ fn r_rep_4_dashboards_keep_unknown_widgets_as_placeholders() {
 /// under the names the core gives them. Actual's intervals also stack every
 /// empty or hidden category at zero, which its graph never draws, so a chart
 /// draws `groups` and never names a stacked key itself.
+///
+/// Empty rows count too: Actual 26.12 decides which rows a report may list
+/// with `reportCategoryLists` (`spreadsheets/reportCategoryLists.ts`), so
+/// "Show empty rows" never brings back a hidden category, one the category
+/// conditions leave out, or an Uncategorized entry that is switched off
+/// (G5). The last cases filter by category with empty rows shown.
 #[test]
 fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 	let budget = all_features();
@@ -614,13 +621,109 @@ fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 		(
 			"Payee", "Payment", "desc", "Monthly", false, false, true, false, true,
 		),
+		(
+			"Category",
+			"Payment",
+			"desc",
+			"Quarterly",
+			false,
+			false,
+			true,
+			true,
+			false,
+		),
+		(
+			"Group",
+			"Net Deposit",
+			"budget",
+			"Quarterly",
+			true,
+			true,
+			false,
+			true,
+			true,
+		),
+	];
+	let gifts = "30470428-ba0a-4bfc-8c4a-ba901a52c302";
+	let groceries = "fc093a41-2d11-4d98-a211-e5db92205f23";
+	let everyday = budget
+		.category_groups
+		.values()
+		.find(|group| group.name == "Everyday")
+		.map(|group| group.id.to_string())
+		.unwrap();
+	let filtered = [
+		(
+			(
+				"Category", "Payment", "desc", "Monthly", false, true, true, true, false,
+			),
+			json!([{"field": "category", "op": "oneOf", "value": [groceries, gifts], "type": "id"}]),
+			false,
+		),
+		(
+			(
+				"Category", "Payment", "desc", "Monthly", true, true, true, true, false,
+			),
+			json!([{"field": "category", "op": "oneOf", "value": [groceries, gifts], "type": "id"}]),
+			false,
+		),
+		(
+			(
+				"Category", "Net", "name", "Monthly", false, true, true, false, false,
+			),
+			json!([{"field": "category_group", "op": "is", "value": everyday, "type": "id"}, {"field": "notes", "op": "contains", "value": "a", "type": "string"}]),
+			false,
+		),
+		(
+			(
+				"Category", "Payment", "desc", "Monthly", false, true, true, true, false,
+			),
+			json!([{"field": "category", "op": "is", "value": groceries, "type": "id"}, {"field": "amount", "op": "lt", "value": -5000, "type": "number"}]),
+			true,
+		),
+		(
+			(
+				"Category", "Net", "desc", "Monthly", false, true, true, true, false,
+			),
+			json!([{"field": "category", "op": "is", "value": null, "type": "id"}]),
+			false,
+		),
+		(
+			(
+				"Group", "Payment", "desc", "Monthly", true, true, true, true, false,
+			),
+			json!([{"field": "category", "op": "matches", "value": "^G", "type": "id"}]),
+			false,
+		),
+		(
+			(
+				"Category", "Net", "desc", "Yearly", false, true, false, true, false,
+			),
+			json!([{"field": "category", "op": "doesNotContain", "value": "o", "type": "id"}]),
+			false,
+		),
+		(
+			(
+				"Group", "Net", "desc", "Monthly", false, true, false, false, false,
+			),
+			json!([{"field": "category", "op": "is", "value": gifts, "type": "id"}]),
+			false,
+		),
 	];
 	let mut requests = Vec::new();
 	let mut ours = Vec::new();
 	for (
 		index,
-		(group_by, balance, sort, interval, hidden, empty, uncategorized, off_budget, trim),
-	) in cases.into_iter().enumerate()
+		(
+			(group_by, balance, sort, interval, hidden, empty, uncategorized, off_budget, trim),
+			conditions,
+			or,
+		),
+	) in cases
+		.into_iter()
+		.map(|case| (case, json!([]), false))
+		.chain(filtered)
+		.enumerate()
 	{
 		let id = format!("legend-{index}");
 		let row = CustomReportRow {
@@ -639,6 +742,8 @@ fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 			show_uncategorized: Some(i64::from(uncategorized)),
 			show_offbudget: Some(i64::from(off_budget)),
 			trim_intervals: Some(i64::from(trim)),
+			conditions: Some(conditions.to_string()),
+			conditions_op: Some(if or { "or" } else { "and" }.to_owned()),
 			..blank_report()
 		};
 		let report = CustomReport::from_row(&row).unwrap();
@@ -651,7 +756,6 @@ fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 			BalanceType::TotalBudgeted => "totalBudgeted",
 		};
 		let data = evaluate_report(&budget, &report, today(), 0).unwrap();
-		assert!(!data.groups.is_empty(), "{id} draws something");
 		requests.push(json!({
 			"id": id,
 			"type": "custom-report",
@@ -662,6 +766,7 @@ fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 				"showHiddenCategories": hidden, "showEmpty": empty,
 				"showUncategorized": uncategorized, "showOffBudget": off_budget,
 				"trimIntervals": trim, "graphType": "StackedBarGraph",
+				"conditions": conditions, "conditionsOp": if or { "or" } else { "and" },
 			},
 		}));
 		let legend: Vec<Value> = data
@@ -702,4 +807,79 @@ fn r_rep_4_legend_names_and_stacks_match_actuals_spreadsheet() {
 	for (id, ours) in ours {
 		assert_eq!(ours, theirs[id.as_str()], "{id}");
 	}
+}
+
+/// Actual 26.12's Quarterly interval: months are queried as for Monthly and
+/// rolled up into quarters keyed by their first month
+/// (`months.ts:466-487`, `custom-spreadsheet.ts:234-243`), so a quarter holds
+/// exactly its three months, and a quarter the range starts or ends inside
+/// still gets a column.
+#[test]
+fn r_rep_4_quarterly_rolls_months_up_into_quarters() {
+	let budget = all_features();
+	let report = |interval: &str| {
+		CustomReport::from_row(&CustomReportRow {
+			id: CustomReportId::new(format!("quarterly-{interval}")),
+			start_date: Some("2025-11-01".to_owned()),
+			end_date: Some("2026-11-09".to_owned()),
+			date_static: Some(1),
+			mode: Some("time".to_owned()),
+			group_by: Some("Category".to_owned()),
+			balance_type: Some("Net".to_owned()),
+			interval: Some(interval.to_owned()),
+			show_uncategorized: Some(1),
+			show_offbudget: Some(1),
+			..blank_report()
+		})
+		.unwrap()
+	};
+	let quarterly = evaluate_report(&budget, &report("Quarterly"), today(), 0).unwrap();
+	let monthly = evaluate_report(&budget, &report("Monthly"), today(), 0).unwrap();
+
+	let keys: Vec<&str> = quarterly
+		.intervals
+		.iter()
+		.map(|interval| interval.interval.interval.as_str())
+		.collect();
+	assert_eq!(
+		keys,
+		["2025-10", "2026-01", "2026-04", "2026-07", "2026-10"]
+	);
+	assert_eq!(quarterly.totals, monthly.totals);
+
+	let quarter_of = |month: &str| {
+		let (year, month) = month.split_once('-').unwrap();
+		let first = (month.parse::<u32>().unwrap() - 1) / 3 * 3 + 1;
+		format!("{year}-{first:02}")
+	};
+	assert_eq!(quarterly.groups.len(), monthly.groups.len());
+	for group in &quarterly.groups {
+		let by_month = monthly
+			.groups
+			.iter()
+			.find(|other| other.id == group.id && other.name == group.name)
+			.unwrap();
+		for interval in &group.intervals {
+			let months: i64 = by_month
+				.intervals
+				.iter()
+				.filter(|month| quarter_of(&month.interval) == interval.interval)
+				.map(|month| month.balances.total_totals.minor())
+				.sum();
+			assert_eq!(
+				interval.balances.total_totals.minor(),
+				months,
+				"{} in {}",
+				group.name,
+				interval.interval
+			);
+		}
+	}
+	let last = &quarterly.intervals[4].interval;
+	assert_eq!(
+		(last.start.as_str(), last.end.as_str()),
+		("2026-10", "2026-11-09")
+	);
+	let first = &quarterly.intervals[0].interval;
+	assert_eq!(first.start, "2025-11-01");
 }

@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use veritas_domain::{
-	BudgetData, Change, CoreError, EntityRef, ReadOnlyReason, Row, Store, StoreTransaction,
+	BudgetData, Change, CivilDate, CoreError, EntityRef, ReadOnlyReason, Row, Store,
+	StoreTransaction,
 };
 
 use crate::lock::WriterLock;
@@ -39,7 +40,7 @@ pub trait Command {
 	/// Saving, ending or resuming an auto-post bill clears `metadata.json`'s
 	/// `lastScheduleRun` once it commits, outside undo, so the schedule
 	/// service runs again today (`allowAutoPostingToRunAgainToday`).
-	fn clears_schedule_run(&self, _data: &BudgetData) -> bool {
+	fn clears_schedule_run(&self, _data: &BudgetData, _today: CivilDate) -> bool {
 		false
 	}
 
@@ -58,6 +59,16 @@ where
 	fn plan(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
 		self(data)
 	}
+}
+
+/// Whether a commit is an undo step, and what the Edit menu calls it. Only
+/// what the user did is a step: work the budget does on its own, such as the
+/// daily schedule service, leaves the undo and redo stacks and both names as
+/// they are, as Actual runs it outside `undoable`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Undo {
+	Step(Option<UndoName>),
+	Outside,
 }
 
 /// Rows planned before the session runs them, as one named undo step.
@@ -272,15 +283,15 @@ impl<S: Store> CommandBus<S> {
 		name: Option<UndoName>,
 		rows: Vec<Row>,
 	) -> Result<ChangeSet, CoreError> {
-		self.perform_rows_then(name, rows, |_, _| Ok(Vec::new()))
+		self.perform_rows_then(Undo::Step(name), rows, |_, _| Ok(Vec::new()))
 	}
 
 	/// Like `perform_rows`, then asks `follow` for more rows given the budget
-	/// with `rows` applied, and writes those in the same transaction and undo
-	/// step. Goals use it to record being reached by the edit that reached them.
+	/// with `rows` applied, and writes those in the same transaction. Goals
+	/// use it to record being reached by the edit that reached them.
 	pub fn perform_rows_then(
 		&mut self,
-		name: Option<UndoName>,
+		undo: Undo,
 		rows: Vec<Row>,
 		follow: impl FnOnce(&BudgetData, &ChangeSet) -> Result<Vec<Row>, CoreError>,
 	) -> Result<ChangeSet, CoreError> {
@@ -298,8 +309,10 @@ impl<S: Store> CommandBus<S> {
 			return Ok(ChangeSet::default());
 		}
 		let changed = ChangeSet::of(&changes);
-		self.undo.push(Step { name, changes });
-		self.redo.clear();
+		if let Undo::Step(name) = undo {
+			self.undo.push(Step { name, changes });
+			self.redo.clear();
+		}
 		self.notify(&changed);
 		Ok(changed)
 	}

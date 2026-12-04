@@ -89,6 +89,45 @@ fn an_edit_writes_only_the_changed_column_and_an_unknown_column_survives_edge_ca
 }
 
 #[test]
+fn an_accounts_bank_sync_status_is_kept_as_actual_wrote_it() {
+	// Actual 26.12 adds 'server-down' to `bank_sync_status`. Veritas reads no
+	// sync status (D14), so any value, a new one included, passes through.
+	let scratch = Scratch::new("write-sync-status");
+	let db = fixture_db("small", &scratch);
+	let data = loaded(&db);
+	let before = data
+		.accounts
+		.values()
+		.find(|a| !a.tombstone)
+		.unwrap()
+		.clone();
+	let raw = Connection::open(&db).unwrap();
+	raw.execute(
+		"UPDATE accounts SET bank_sync_status = 'server-down' WHERE id = ?1",
+		[before.id.as_str()],
+	)
+	.unwrap();
+	let snapshot = row(&raw, "accounts", before.id.as_str());
+
+	let after = Account {
+		name: format!("{} renamed", before.name),
+		..before.clone()
+	};
+	let mut store = Store::open(&db, Access::ReadWrite).unwrap();
+	let mut writer = store.writer().unwrap();
+	writer.put_account(Some(&before), Some(&after)).unwrap();
+	writer.commit().unwrap();
+
+	let edited = row(&raw, "accounts", before.id.as_str());
+	assert_eq!(changed_columns(&snapshot, &edited), ["name"]);
+	assert!(edited.contains(&(
+		"bank_sync_status".to_owned(),
+		Value::Text("server-down".to_owned())
+	)));
+	assert_eq!(loaded(&db).accounts[&before.id], after);
+}
+
+#[test]
 fn writing_a_row_unchanged_touches_nothing() {
 	let scratch = Scratch::new("write-noop");
 	let db = fixture_db("all-features", &scratch);

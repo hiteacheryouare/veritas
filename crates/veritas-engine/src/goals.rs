@@ -195,9 +195,9 @@ pub fn close(
 
 /// D36: the target as Actual's long-term goal. The category note keeps one
 /// `#goal <amount>` line (replacing an existing one), and every created month
-/// from `from` on gets `goal = target`, `long_goal = 1`. The amount is in
-/// major units at the currency's places (CLS-12.3): 150000 yen is
-/// `#goal 150000`.
+/// from `from` on gets `goal = target`, `long_goal = 1`. The amount is the
+/// target divided by 100 with 2 decimals in every currency (DEBT-8.2, D83):
+/// 3000000 is `#goal 30000.00` in a yen budget too.
 pub fn target_writes(
 	budget: &BudgetData,
 	sheet: &EnvelopeSheet,
@@ -210,8 +210,7 @@ pub fn target_writes(
 			"A goal's target has to be more than zero.".to_owned(),
 		));
 	}
-	let places = budget.format.decimal_places();
-	let line = format!("#goal {}", major_units(target, places));
+	let line = format!("#goal {target}");
 	let existing = budget
 		.notes
 		.get(category.as_str())
@@ -257,23 +256,6 @@ pub fn target_writes(
 		holds: Vec::new(),
 		notes: vec![(category.as_str().to_owned(), text)],
 	})
-}
-
-/// `minor` as plain decimal text with `places` decimals and no grouping.
-fn major_units(amount: Money, places: u8) -> String {
-	let minor = amount.minor();
-	let sign = if minor < 0 { "-" } else { "" };
-	let magnitude = minor.unsigned_abs();
-	let scale = 10u64.pow(u32::from(places.min(18)));
-	if places == 0 {
-		return format!("{sign}{magnitude}");
-	}
-	format!(
-		"{sign}{}.{:0width$}",
-		magnitude / scale,
-		magnitude % scale,
-		width = usize::from(places)
-	)
 }
 
 /// Actual reads a template line from its first `#`, case-sensitively

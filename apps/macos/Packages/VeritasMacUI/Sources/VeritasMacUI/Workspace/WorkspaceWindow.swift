@@ -61,7 +61,7 @@ struct WorkspaceWindow: View {
 		}
 		.sheet(item: $model.sheet) { sheet in
 			if sheet == .integrityReport {
-				IntegrityReportSheet(report: model.integrityReport)
+				IntegrityReportSheet(report: model.integrityReport) { await model.dismissOldScaleNotice() }
 			} else if sheet == .addTransaction {
 				TransactionSheet(model: TransactionEditorModel(workspace: model, accountID: model.currentAccountID))
 			} else if sheet == .moveMoney {

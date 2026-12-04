@@ -165,13 +165,21 @@ pub enum SettingKey {
 	MigrationOffered,
 	/// MIG-1.6: a JSON array of the suggestion keys the user dismissed.
 	MigrationDismissed,
+	/// CLS-12.20: `2dp` once the budget's amounts are known to be at 2
+	/// implied decimals in every currency: stamped when Veritas creates it,
+	/// or when the user dismisses the old-scale notice.
+	AmountScale,
 }
 
 impl SettingKey {
-	pub const ALL: [SettingKey; 3] = [
+	/// `amount_scale`'s value on a budget written at 2 implied decimals.
+	pub const ONE_SCALE: &'static str = "2dp";
+
+	pub const ALL: [SettingKey; 4] = [
 		SettingKey::EntityName,
 		SettingKey::MigrationOffered,
 		SettingKey::MigrationDismissed,
+		SettingKey::AmountScale,
 	];
 
 	pub fn id(self) -> &'static str {
@@ -179,6 +187,7 @@ impl SettingKey {
 			SettingKey::EntityName => "entity_name",
 			SettingKey::MigrationOffered => "migration.offered",
 			SettingKey::MigrationDismissed => "migration.dismissed",
+			SettingKey::AmountScale => "amount_scale",
 		}
 	}
 
@@ -333,14 +342,15 @@ pub struct CustomReportRow {
 	pub show_trend_lines: Option<i64>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DashboardPage {
 	pub id: DashboardPageId,
 	pub name: Option<String>,
 	pub tombstone: bool,
-	/// The row's SQLite rowid, so creation order. Actual's page query has no
-	/// `ORDER BY`, so it lists pages in this order and opens the first.
-	pub position: i64,
+	/// Actual lists pages by `(sort_order, id)` and opens the first
+	/// (`lc/server/aql/schema/index.ts:299-300`). NULL loads as 0, which
+	/// sorts first as SQLite's NULL does.
+	pub sort_order: f64,
 }
 
 /// One `dashboard` row. `kind` is Actual's widget `type`, kept as text so
@@ -375,8 +385,9 @@ pub struct FormatPrefs {
 }
 
 impl FormatPrefs {
-	/// The places budget cells use: the currency's, or 2 for no currency or
-	/// a code Actual's table doesn't list (CLS-12.7).
+	/// The currency's places, which decide only how a stored amount is shown
+	/// (CLS-12.15, CLS-12.17): 2 for no currency or a code Actual's table
+	/// doesn't list (CLS-12.7).
 	pub fn decimal_places(&self) -> u8 {
 		self.currency_code
 			.as_deref()

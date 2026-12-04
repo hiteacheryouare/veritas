@@ -1,6 +1,6 @@
 import XCTest
 
-/// D63 and CLS-12 against the real core: budgets made through New Budget in a
+/// D83 and CLS-12 against the real core: budgets made through New Budget in a
 /// scratch folder, so each journey has a 2-place and a 0-place budget.
 final class CurrencyJourneyTests: XCTestCase {
 	override func setUp() {
@@ -8,9 +8,9 @@ final class CurrencyJourneyTests: XCTestCase {
 	}
 
 	/// The PR #61 review's failure: open a JPY budget after a USD one, type
-	/// 5000, and it must read ¥5,000, not save ¥500,000. Then the other way.
+	/// 5000, and it must read ¥5,000, stored as 500000. Then the other way.
 	@MainActor
-	func testSwitchingBetweenDollarsAndYenTypesAtEachBudgetsPlaces() {
+	func testSwitchingBetweenDollarsAndYenReadsEachBudgetsCurrency() {
 		let app = launch()
 		createBudget(app, named: "Dollars", currency: "US Dollar (USD)", first: true)
 		createBudget(app, named: "Yen", currency: "Japanese Yen (JPY)")
@@ -18,7 +18,7 @@ final class CurrencyJourneyTests: XCTestCase {
 		let cell = firstBudgetedCell(app)
 		let cellID = cell.identifier
 		XCTAssertEqual(cell.label, "Budgeted 0")
-		XCTAssertTrue(app.descendants(matching: .any)["mixedScaleNote"].exists, "CLS-12.10's line shows in a 0-place budget")
+		XCTAssertFalse(app.descendants(matching: .any)["oldScaleNotice"].exists, "a budget made here is stamped one-scale")
 		budget(app, cellID, "5000")
 		XCTAssertTrue(waitUntil { app.buttons[cellID].label == "Budgeted 5,000" }, app.buttons[cellID].label)
 		app.buttons[cellID].click()
@@ -30,13 +30,13 @@ final class CurrencyJourneyTests: XCTestCase {
 
 		openBudget(app, named: "Dollars")
 		let dollars = firstBudgetedCell(app)
-		XCTAssertFalse(app.descendants(matching: .any)["mixedScaleNote"].exists)
+		XCTAssertFalse(app.descendants(matching: .any)["oldScaleNotice"].exists)
 		budget(app, dollars.identifier, "50")
 		XCTAssertTrue(waitUntil { app.buttons[dollars.identifier].label == "Budgeted 50.00" }, app.buttons[dollars.identifier].label)
 
 		openBudget(app, named: "Yen")
 		XCTAssertTrue(app.buttons[cellID].waitForExistence(timeout: 10))
-		XCTAssertEqual(app.buttons[cellID].label, "Budgeted 5,000", "the stored 5000 was never rescaled")
+		XCTAssertEqual(app.buttons[cellID].label, "Budgeted 5,000", "the stored 500000 still reads ¥5,000")
 	}
 
 	/// Undo from the Edit menu while an untouched field is open shows the

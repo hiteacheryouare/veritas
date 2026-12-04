@@ -204,7 +204,7 @@ struct SankeyCanvas: View {
 		.focused($focused, equals: placed.index)
 		.position(x: placed.rect.midX, y: placed.rect.midY)
 		.help(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
-		.accessibilityLabel("\(ReportWords.node(node)), \(format.amount(node.value, on: .register))")
+		.accessibilityLabel("\(ReportWords.node(node)), \(format.amount(node.value))")
 		.accessibilityHint(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
 		.accessibilityIdentifier("sankey.node.\(Self.identifier(node.key))")
 	}
@@ -220,14 +220,14 @@ struct SankeyCanvas: View {
 			.allowsHitTesting(false)
 			.accessibilityElement()
 			.accessibilityAddTraits(.isButton)
-			.accessibilityLabel("\(ReportWords.node(from)) → \(ReportWords.node(to)), \(format.amount(report.flows[ribbon.flow].value, on: .register))")
+			.accessibilityLabel("\(ReportWords.node(from)) → \(ReportWords.node(to)), \(format.amount(report.flows[ribbon.flow].value))")
 			.accessibilityAction { activate(.flow(ribbon.flow)) }
 			.accessibilityIdentifier("sankey.flow.\(Self.identifier(from.key)).\(Self.identifier(to.key))")
 	}
 
 	private func explanation(_ node: SankeyNode) -> some View {
 		VStack(alignment: .leading, spacing: 4) {
-			Text("Shortfall \(format.amount(node.value, on: .register))").font(.text(.body, weight: .semibold))
+			Text("Shortfall \(format.amount(node.value))").font(.text(.body, weight: .semibold))
 			Text(ReportWords.shortfallCaption).foregroundStyle(.textSecondary)
 		}
 		.padding(Spacing.s3)
@@ -252,7 +252,7 @@ struct SankeyCanvas: View {
 
 	@ViewBuilder private func label(_ node: SankeyNode, _ placed: SankeyLayout.Node, y: CGFloat) -> some View {
 		let name = ReportWords.node(node)
-		let value = format.amount(node.value, on: .register)
+		let value = format.amount(node.value)
 		let small = compact || node.column == 3
 		let width: CGFloat = 200
 		switch placed.labelSide {

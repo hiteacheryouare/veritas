@@ -6,15 +6,18 @@ export interface ReportRowsRequest {
 	id: string;
 	startDate: string;
 	endDate: string;
-	interval: 'Daily' | 'Weekly' | 'Monthly' | 'Yearly';
+	interval: 'Daily' | 'Weekly' | 'Monthly' | 'Quarterly' | 'Yearly';
 	conditions: unknown[];
 	conditionsOp: 'and' | 'or';
 }
 
-const intervalUnit = { Daily: 'day', Weekly: 'week', Monthly: 'month', Yearly: 'year' };
+// getReportQueryDateTransform
+// (reference/actual/packages/desktop-client/src/components/reports/spreadsheets/makeQuery.ts:62-74).
+const dateTransform = (interval: ReportRowsRequest['interval']) =>
+	interval === 'Yearly' ? '$year' : interval === 'Monthly' || interval === 'Quarterly' ? '$month' : '$day';
 
 // The query of desktop-client's makeQuery, verbatim apart from the Tag branch
-// (reference/actual/packages/desktop-client/src/components/reports/spreadsheets/makeQuery.ts:6-69).
+// (reference/actual/packages/desktop-client/src/components/reports/spreadsheets/makeQuery.ts:4-60).
 const makeQuery = (
 	q: any,
 	name: 'assets' | 'debts',
@@ -22,9 +25,8 @@ const makeQuery = (
 	filters: unknown[]
 ) => {
 	const { interval, startDate, endDate } = request;
-	const intervalGroup =
-		interval === 'Monthly' ? { $month: '$date' } : interval === 'Yearly' ? { $year: '$date' } : { $day: '$date' };
-	const intervalFilter = interval === 'Weekly' ? '$day' : '$' + intervalUnit[interval];
+	const intervalFilter = dateTransform(interval);
+	const intervalGroup = { [intervalFilter]: '$date' };
 	return q('transactions')
 		.filter({ [request.conditionsOp === 'or' ? '$or' : '$and']: filters })
 		.filter({

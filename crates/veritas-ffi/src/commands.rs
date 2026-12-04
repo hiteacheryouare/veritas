@@ -411,7 +411,9 @@ pub enum Command {
 		bill_id: String,
 	},
 	/// Actual's "Post transaction", dated the next date, or "Post transaction
-	/// today". The next date moves once the daily service sees it paid.
+	/// today". Posted before the next date, the bill moves to the date after
+	/// it, or ends when none follows; otherwise the next date moves once the
+	/// daily service sees it paid.
 	PostBillNow {
 		bill_id: String,
 		dated_today: bool,
@@ -465,6 +467,12 @@ pub enum Command {
 	RenameDashboard {
 		page_id: String,
 		name: String,
+	},
+	/// v35. Puts the page before `before_page_id`, or last when it's `nil`,
+	/// and renumbers every page as Actual's `dashboard-move` does.
+	MoveDashboard {
+		page_id: String,
+		before_page_id: Option<String>,
 	},
 	/// Deletes the page and its widgets. The last page can't be deleted.
 	DeleteDashboard {
@@ -536,8 +544,7 @@ pub enum Command {
 		event_id: String,
 	},
 	/// R-FC-3: sets next month's budget to every amount
-	/// `Session.budgetSuggestions(today:)` suggests, on the budget scale
-	/// (CLS-12.11). One undo step; "keeping" lines write nothing.
+	/// `Session.budgetSuggestions(today:)` suggests. One undo step; "keeping" lines write nothing.
 	ApplySuggestions {
 		today: String,
 	},
@@ -613,10 +620,12 @@ impl veritas_session::Command for Command {
 				| Command::PayBill { .. }
 				| Command::PostBillNow { .. }
 				| Command::ApplySuggestions { .. }
+				| Command::SaveCustomReport { .. }
+				| Command::CreateCustomReport { .. }
 		)
 	}
 
-	fn clears_schedule_run(&self, data: &BudgetData) -> bool {
+	fn clears_schedule_run(&self, data: &BudgetData, today: CivilDate) -> bool {
 		let ending = |id: &str| {
 			data.schedules
 				.get(&ScheduleId::new(id))
@@ -628,6 +637,14 @@ impl veritas_session::Command for Command {
 			Command::PauseBill { bill_id } | Command::EndBill { bill_id } => ending(bill_id),
 			Command::ResumeBill { bill_id } => {
 				bills::clears_schedule_run(data, &ScheduleId::new(bill_id.as_str()))
+			}
+			Command::PostBillNow { bill_id, .. } | Command::PayBill { bill_id, .. } => {
+				ending(bill_id)
+					&& veritas_rules::paying_now_ends(
+						data,
+						&ScheduleId::new(bill_id.as_str()),
+						today,
+					)
 			}
 			_ => false,
 		}
@@ -688,10 +705,6 @@ impl veritas_session::Command for Command {
 				)
 			}),
 			Command::HoldForNextMonth { month, amount } => {
-				// TB-5.4: Actual would clamp the hold against a mixed To Budget.
-				if let Some(block) = crate::to_budget::mixed_scale(data) {
-					return Err(crate::to_budget::refusal(&block));
-				}
 				edit(data, sheet, *month, |editor, month| {
 					editor
 						.hold_for_next_month(month, money(*amount))?
@@ -704,12 +717,12 @@ impl veritas_session::Command for Command {
 				Ok(editor.reset_hold(month))
 			}),
 			Command::AssignToUnderfunded { month } => edit(data, sheet, *month, |editor, month| {
-				crate::to_budget::plan_assign(data, editor, month)?.writes()
+				crate::to_budget::plan_assign(editor, month)?.writes()
 			}),
 			Command::FundGoalsMonthly { month } => {
 				let current = sheet.today().year_month();
 				edit(data, sheet, *month, |editor, month| {
-					crate::to_budget::plan_fund_goals(data, editor, month, current)?.writes()
+					crate::to_budget::plan_fund_goals(editor, month, current)?.writes()
 				})
 			}
 			Command::SetCarryover {
@@ -903,11 +916,25 @@ impl veritas_session::Command for Command {
 			} => bills::post_bill_now(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
-				dated_today.then(|| sheet.today()),
+				*dated_today,
+				sheet.today(),
 				now_ms(),
 			),
 			Command::ApplySuggestions { today } => {
 				forecast::apply_suggestions(data, sheet, civil_date(today)?)
+			}
+			// The report editor holds a static range to today (reportRanges.ts
+			// `boundedRange`), the session's date as the sheet carries it.
+			Command::SaveCustomReport { settings } => {
+				custom_reports::save_custom_report(data, settings, sheet.today())
+			}
+			Command::CreateCustomReport { settings } => {
+				Ok(vec![custom_reports::create_custom_report(
+					data,
+					veritas_domain::CustomReportId::new(veritas_store::new_id()),
+					settings,
+					sheet.today(),
+				)?])
 			}
 			_ => self.plan_plain(data),
 		}
@@ -1204,9 +1231,6 @@ impl Command {
 			Command::SetPayeeLearnCategories { payee_id, learn } => {
 				payees::set_learn_categories(data, &PayeeId::new(payee_id.as_str()), *learn)
 			}
-			Command::SaveCustomReport { settings } => {
-				custom_reports::save_custom_report(data, settings)
-			}
 			Command::PlaceWidget {
 				widget_id,
 				x,
@@ -1245,6 +1269,10 @@ impl Command {
 			}
 			Command::CreateDashboard { name } => dashboards::create_dashboard(data, name),
 			Command::RenameDashboard { page_id, name } => reports::rename_page(data, page_id, name),
+			Command::MoveDashboard {
+				page_id,
+				before_page_id,
+			} => reports::move_page(data, page_id, before_page_id.as_deref()),
 			Command::DeleteDashboard { page_id } => reports::delete_page(data, page_id),
 			Command::CreateScenario {
 				name,
@@ -1309,13 +1337,6 @@ impl Command {
 				&ScenarioId::new(scenario_id.as_str()),
 				&ScenarioEventId::new(event_id.as_str()),
 			),
-			Command::CreateCustomReport { settings } => {
-				Ok(vec![custom_reports::create_custom_report(
-					data,
-					veritas_domain::CustomReportId::new(veritas_store::new_id()),
-					settings,
-				)?])
-			}
 			Command::SetEntityName { name } => {
 				veritas_session::settings::set_entity_name(data, name)
 			}

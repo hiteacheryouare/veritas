@@ -34,7 +34,7 @@ test('eval runs each case under its own number format', { skip: noReference }, t
 		])
 	);
 	const results = JSON.parse(runOracleOk(['eval', cases])).map((r: { result: string | null }) => r.result);
-	assert.deepEqual(results, ['1244.56', '1244.56', '512', 'Infinity', null]);
+	assert.deepEqual(results, ['1244.56', '1244.56', '512', null, null]);
 });
 
 test('eval refuses a missing or unpinned reference and says how to fix it', t => {
@@ -55,5 +55,5 @@ test('eval refuses a missing or unpinned reference and says how to fix it', t =>
 	git('commit', '--quiet', '-m', 'not Actual');
 	const unpinned = runOracle(['eval', cases], { env: { ACTUAL_REFERENCE_DIR: wrong } });
 	assert.notEqual(unpinned.status, 0);
-	assert.match(unpinned.stderr, /but the manifest pins v26\.11\.0 .*run `cargo xtask reference`/);
+	assert.match(unpinned.stderr, /but the manifest pins v26\.12\.0 .*run `cargo xtask reference`/);
 });

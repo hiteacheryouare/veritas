@@ -138,6 +138,7 @@ impl Command {
 			Command::SetWidgetConfig { .. } => UndoName::ConfigureWidget,
 			Command::CreateDashboard { .. } => UndoName::CreateDashboard,
 			Command::RenameDashboard { .. } => UndoName::RenameDashboard,
+			Command::MoveDashboard { .. } => UndoName::MoveDashboard,
 			Command::DeleteDashboard { .. } => UndoName::DeleteDashboard,
 
 			Command::SetEntityName { .. } => UndoName::ChangeStatementName,
@@ -415,6 +416,15 @@ mod tests {
 		};
 		assert_eq!(name(off_budget(true)), "Move Off Budget");
 		assert_eq!(name(off_budget(false)), "Move On Budget");
+	}
+
+	#[test]
+	fn moving_a_dashboard_page_is_named_for_the_move() {
+		let command = Command::MoveDashboard {
+			page_id: "page".to_owned(),
+			before_page_id: None,
+		};
+		assert_eq!(undo_name(command, Vec::new()).unwrap(), "Move Dashboard");
 	}
 
 	#[test]

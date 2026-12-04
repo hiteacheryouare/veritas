@@ -150,7 +150,7 @@ enum StatementPDF {
 		NSAttributedString(string: line.title, attributes: [.font: titleFont, .foregroundColor: ink])
 			.draw(with: CGRect(x: left + PaperMetrics.indent(line.style, hasGroups: hasGroups), y: textTop, width: titleWidth, height: lineHeight(titleFont)), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
 		if let amount = line.amount {
-			let text = NSAttributedString(string: format.statement(amount, on: .register), attributes: [.font: rowFont, .foregroundColor: ink])
+			let text = NSAttributedString(string: format.statement(amount), attributes: [.font: rowFont, .foregroundColor: ink])
 			text.draw(at: CGPoint(x: right - text.size().width, y: textTop))
 		}
 		switch line.style {

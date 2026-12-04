@@ -35,6 +35,9 @@ pub enum Interval {
 	Daily,
 	Weekly,
 	Monthly,
+	/// Actual 26.12: queried by month, then each month rolled up to its
+	/// quarter, keyed by the quarter's first month (`ReportOptions.ts:284-290`).
+	Quarterly,
 	Yearly,
 }
 
@@ -103,6 +106,7 @@ impl CustomReport {
 			"Daily" => Interval::Daily,
 			"Weekly" => Interval::Weekly,
 			"Monthly" => Interval::Monthly,
+			"Quarterly" => Interval::Quarterly,
 			"Yearly" => Interval::Yearly,
 			other => return Err(invalid(&format!("unknown interval {other:?}"))),
 		};
