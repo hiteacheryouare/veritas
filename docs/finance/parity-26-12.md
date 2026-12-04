@@ -1,20 +1,20 @@
 # Actual 26.12 parity: the money rules (D83, D84)
 
-Status: revised after the independent Fred's D49 review of PR #157 and again for the follow-ups from PRs #161 to #166 (2026-12-02). Ryan ruled FIN-6 and FIN-7 on 2026-12-01. Owner: Fred. Written 2026-12-01 against Actual `v26.12.0`. This file covers every 26.12 change that touches money semantics except the one-scale change, which is `classification.md` CLS-12.15 to CLS-12.22 (D83).
+Status: revised after the independent Fred's D49 review of PR #157 and again for the follow-ups from PRs #161 to #171 (2026-12-02 and 2026-12-03). Ryan ruled FIN-6 and FIN-7 on 2026-12-01. Owner: Fred. Written 2026-12-01 against Actual `v26.12.0`. This file covers every 26.12 change that touches money semantics except the one-scale change, which is `classification.md` CLS-12.15 to CLS-12.22 (D83).
 
 Conventions. Amounts are stored integers with 2 implied decimals in every currency (CLS-12.15), written in cents in examples, USD unless an example says yen. Paths are under `reference/actual/packages/`: `lc/` is `loot-core/src/`, `dc/` is `desktop-client/src/`. Read a file at the tag with `git -C reference/actual show v26.12.0:packages/<path>`. Compatibility is the spec (D4, D73): where a rule below says "as Actual", Actual's result is correct by definition and a builder may not improve it. Where Veritas differs on purpose, the section says so under **Difference** and the decision log names it.
 
 | Section | Gap | Veritas vs Actual |
 |---|---|---|
-| PAR-1 | G1 Budget months up to 60 ahead, carryover reach | Matches exactly |
+| PAR-1 | G1 Budget months up to 60 ahead, carryover reach | Matches exactly, except when the session's date moves back (PAR-0) |
 | PAR-2 | G4 Budget analysis: hidden groups, carry-in | Matches exactly |
 | PAR-3 | G6 Sankey card: per-payee netting, transfer cycles, "(No payee)" | Matches exactly on every amount and flow. Two display differences (PAR-0). Retires D73's payee-naming difference |
-| PAR-4 | G7 Monte Carlo one-off withdrawals | Matches exactly (the one place floats are allowed) |
+| PAR-4 | G7 Monte Carlo one-off withdrawals | Matches exactly on every figure (the one place floats are allowed). One refusal and two labels (PAR-0) |
 | PAR-5 | G8 Monte Carlo minimum spending cap | Matches exactly |
-| PAR-6 | G9 Balance forecast: lines, start today, contributors | Matches exactly |
+| PAR-6 | G9 Balance forecast: lines, start today, contributors | Matches exactly on every figure. Labels only: plurals, line 3's colour and the sign on a zero (PAR-0) |
 | PAR-7 | G10 What counts as posted | Matches exactly, on the Actual-compatible card only |
 | PAR-8 | G14 Non-finite arithmetic | The function matches exactly. Deliberate difference at the entry fields (FIN-7, Ryan) |
-| PAR-9 | G15 Goal stored when automations are saved | Matches Actual's behavior. TB-3.3 keeps its rule |
+| PAR-9 | G15 Goal stored when automations are saved | Matches Actual's behavior. TB-3.3 keeps its rule, and the plan line names its source (PAR-0) |
 | PAR-11 | G5 Which category rows a report may list, and the spending card's budget line | Matches exactly on every figure. One ruled refusal for a `matches` pattern Veritas cannot use (PAR-0, Ryan 2026-12-03) |
 | PAR-12 | The report editor's date clamp | Matches exactly once ported |
 
@@ -39,7 +39,7 @@ Everything not listed here matches Actual exactly. Nothing below changes a store
 | The forecast contributors panel shows "+" on positive amounts only. Actual's `financial-with-sign` also puts "+" on zero (`numericValue >= 0`), so a 0 opening balance or a 0 amount reads `+0.00` in Actual and `0.00` in Veritas | Label | PAR-6 rule 4 | A zero has no direction, so a sign on it says nothing. No number differs |
 | The CLS-12.20 notice, its audit finding and the TB-2.7 preview exist | Veritas addition | CLS-12.20, TB-2.7 | Actual has no equivalent. Tones, goals and states: see CLS-12.18 rule 7 |
 
-Stale text outside these files: `docs/actual-format.md` section 5.2 still gives `end = e + 12 months` as the whole rule and is fixed by the engine PR (G1), with a pointer to PAR-1. The earlier items (`contracts/ffi.md`, `docs/oracle.md`, the code comments that cited CLS-12.8 to 12.14, D63, D74 and D77) were fixed by #162.
+Stale text outside these files: none known. The earlier items (`contracts/ffi.md`, `docs/oracle.md`, the code comments that cited CLS-12.8 to 12.14, D63, D74 and D77) were fixed by #162, and `docs/actual-format.md` section 5.2 now gives the 26.12 range with a pointer to PAR-1.
 
 ## PAR-1 Which budget months exist, and how far carryover reaches (G1)
 
@@ -170,7 +170,7 @@ Node identity: an income clawback node's key is the category's id plus a negativ
 
 **Rule 6: numbers.** This is a projection and a simulation. It is the one place in Veritas where money is computed in floating point, because compatibility with Actual's own numbers requires the same operation order (D73, `docs/oracle.md`). Nothing the simulation computes is stored. Lump sums draw no random numbers, so the draw order of the existing models is unchanged and the same settings still give the same answer. Outputs are rounded to whole cents where Actual rounds them (`toSafeAmount`, `Math.round` in the captured detail). Success rate, ending balances and the detail must equal Actual's for the same settings and seed, tested against oracle vectors that include lump sums. The popover says the result is a projection, never a promise (ST-10.10).
 
-**Difference.** None. Until this lands, Veritas ignores the key and shows a higher success rate than Actual for any plan that has one-off withdrawals. The card must not ship drawing a plan with `lumpSums` before this is done.
+**Difference.** Amounts, flows and success rates: none. Three differences, listed in PAR-0: a non-finite one-off amount is refused at save (FIN-7), the lump-sum tax labels, and the popover's added sentences.
 
 **Examples, in cents.** One pot of 40000000 ($400,000), accessible from age 60, expected return 0 with no deviation, no fees, inflation off, no income, no tax, withdrawal rule none, no minimum. One spending phase of 2000000 a year from age 60. Current age 60. The horizon is `targetAge - 60`.
 
