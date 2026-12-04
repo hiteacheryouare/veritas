@@ -1,0 +1,222 @@
+//! The name the Edit menu gives each undo step: "Undo Set Budget",
+//! "Redo Move Budget". Every title lives in the one table below, so the
+//! shell never names a step itself.
+
+macro_rules! undo_names {
+	($($name:ident => $title:literal,)+) => {
+		/// What kind of change an undo step made. Titles are title case and
+		/// verb first, as macOS names undo actions, and never carry an amount
+		/// or a row's name.
+		#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+		pub enum UndoName {
+			$($name,)+
+		}
+
+		impl UndoName {
+			pub const ALL: &[UndoName] = &[$(UndoName::$name,)+];
+
+			pub fn title(self) -> &'static str {
+				match self {
+					$(UndoName::$name => $title,)+
+				}
+			}
+		}
+	};
+}
+
+undo_names! {
+	SetBudget => "Set Budget",
+	MoveBudget => "Move Budget",
+	CoverOverspending => "Cover Overspending",
+	HoldForNextMonth => "Hold for Next Month",
+	ResetHold => "Reset Hold",
+	AssignToUnderfunded => "Assign to Underfunded",
+	FundGoals => "Fund Goals",
+	RollOverOverspending => "Roll Over Overspending",
+	EditNote => "Edit Note",
+	ApplySuggestions => "Apply Suggestions",
+
+	AddEnvelope => "Add Envelope",
+	RenameEnvelope => "Rename Envelope",
+	MoveEnvelope => "Move Envelope",
+	HideEnvelope => "Hide Envelope",
+	ShowEnvelope => "Show Envelope",
+	ArchiveEnvelope => "Archive Envelope",
+	DeleteEnvelope => "Delete Envelope",
+	DeleteAndMoveHistory => "Delete and Move History",
+	ChangeKind => "Change Kind",
+	ChangeEmoji => "Change Emoji",
+	AddGroup => "Add Group",
+	RenameGroup => "Rename Group",
+	MoveGroup => "Move Group",
+	HideGroup => "Hide Group",
+	ShowGroup => "Show Group",
+
+	CreateGoal => "Create Goal",
+	CloseGoal => "Close Goal",
+	ReopenGoal => "Reopen Goal",
+	DismissNotice => "Dismiss Notice",
+	ChangeTarget => "Change Target",
+	ChangeIcon => "Change Icon",
+
+	AddAccount => "Add Account",
+	RenameAccount => "Rename Account",
+	MoveAccount => "Move Account",
+	MoveOffBudget => "Move Off Budget",
+	MoveOnBudget => "Move On Budget",
+	ChangeAccountGroup => "Change Account Group",
+	AddAccountGroup => "Add Account Group",
+	RenameAccountGroup => "Rename Account Group",
+	MoveAccountGroup => "Move Account Group",
+	DeleteAccountGroup => "Delete Account Group",
+	ChangePicture => "Change Picture",
+	CloseAccount => "Close Account",
+	ReopenAccount => "Reopen Account",
+	EditLoanDetails => "Edit Loan Details",
+	MoveMoney => "Move Money",
+
+	AddTransaction => "Add Transaction",
+	EditTransaction => "Edit Transaction",
+	DeleteTransaction => "Delete Transaction",
+	DuplicateTransaction => "Duplicate Transaction",
+	MarkCleared => "Mark Cleared",
+	MarkUncleared => "Mark Uncleared",
+	UnlockTransaction => "Unlock Transaction",
+	AddAdjustment => "Add Adjustment",
+	FinishReconciling => "Finish Reconciling",
+
+	RenamePayee => "Rename Payee",
+	MergePayees => "Merge Payees",
+	FavoritePayee => "Favorite Payee",
+	UnfavoritePayee => "Unfavorite Payee",
+	LearnEnvelope => "Learn Envelope",
+	StopLearningEnvelope => "Stop Learning Envelope",
+
+	AddBill => "Add Bill",
+	EditBill => "Edit Bill",
+	PauseBill => "Pause Bill",
+	EndBill => "End Bill",
+	ResumeBill => "Resume Bill",
+	MarkPaid => "Mark Paid",
+	SkipBill => "Skip Bill",
+	PostBill => "Post Bill",
+	PostDueBills => "Post Due Bills",
+
+	AddRule => "Add Rule",
+	EditRule => "Edit Rule",
+	DeleteRule => "Delete Rule",
+	ApplyRule => "Apply Rule",
+
+	CreateReport => "Create Report",
+	SaveReport => "Save Report",
+	AddWidget => "Add Widget",
+	MoveWidget => "Move Widget",
+	RemoveWidget => "Remove Widget",
+	ConfigureWidget => "Configure Widget",
+	CreateDashboard => "Create Dashboard",
+	RenameDashboard => "Rename Dashboard",
+	DeleteDashboard => "Delete Dashboard",
+
+	ChangeStatementName => "Change Statement Name",
+	ChangeTaxBucket => "Change Tax Bucket",
+	ChangeTaxTag => "Change Tax Tag",
+
+	AddWhatIf => "Add What-If",
+	RenameWhatIf => "Rename What-If",
+	DeleteWhatIf => "Delete What-If",
+	AddEvent => "Add Event",
+	EditEvent => "Edit Event",
+	RemoveEvent => "Remove Event",
+
+	UpgradeToVeritasFeatures => "Upgrade to Veritas Features",
+	RevertUpgrade => "Revert Upgrade",
+}
+
+#[cfg(test)]
+mod tests {
+	use std::collections::HashSet;
+
+	use super::UndoName;
+
+	const LOWERCASE_WORDS: &[&str] = &["and", "for", "to"];
+
+	#[test]
+	fn every_title_is_unique() {
+		let titles: HashSet<_> = UndoName::ALL.iter().map(|name| name.title()).collect();
+		assert_eq!(titles.len(), UndoName::ALL.len());
+	}
+
+	#[test]
+	fn every_title_is_title_case_with_no_amount() {
+		for name in UndoName::ALL {
+			let title = name.title();
+			assert!(
+				title
+					.chars()
+					.all(|c| c.is_ascii_alphabetic() || c == ' ' || c == '-'),
+				"{title} holds only letters, spaces and hyphens, so no amount or currency"
+			);
+			for (index, word) in title.split(' ').enumerate() {
+				let lowercase_allowed = index > 0 && LOWERCASE_WORDS.contains(&word);
+				let capitalized = word
+					.split('-')
+					.all(|part| part.starts_with(|c: char| c.is_ascii_uppercase()));
+				assert!(
+					capitalized || lowercase_allowed,
+					"{title}: \"{word}\" is capitalized"
+				);
+			}
+		}
+	}
+
+	#[test]
+	fn every_title_starts_with_a_verb() {
+		const VERBS: &[&str] = &[
+			"Add",
+			"Apply",
+			"Archive",
+			"Assign",
+			"Change",
+			"Close",
+			"Configure",
+			"Cover",
+			"Create",
+			"Delete",
+			"Dismiss",
+			"Duplicate",
+			"Edit",
+			"End",
+			"Favorite",
+			"Finish",
+			"Fund",
+			"Hide",
+			"Hold",
+			"Learn",
+			"Mark",
+			"Merge",
+			"Move",
+			"Pause",
+			"Post",
+			"Record",
+			"Remove",
+			"Rename",
+			"Reopen",
+			"Reset",
+			"Resume",
+			"Revert",
+			"Roll",
+			"Save",
+			"Set",
+			"Show",
+			"Skip",
+			"Stop",
+			"Unfavorite",
+			"Unlock",
+			"Upgrade",
+		];
+		for name in UndoName::ALL {
+			let verb = name.title().split(' ').next().unwrap_or_default();
+			assert!(VERBS.contains(&verb), "{} starts with a verb", name.title());
+		}
+	}
+}

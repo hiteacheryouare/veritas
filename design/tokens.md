@@ -163,7 +163,7 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 |---|---|---|---|
 | `duration-instant` | 90 ms | 0 | Hover, press, focus |
 | `duration-fast` | 150 ms | 0 | Selection, drain bars, a figure cross-fading after a commit, spinners |
-| `duration-sheet` | 220 ms | 150 ms fade | Banners, bars, sheet steps, question bubbles |
+| `duration-sheet` | 220 ms | 150 ms fade | Banners and bars arriving, question bubbles, the empty state's words and buttons |
 | `duration-page` | 200 ms | 150 ms fade | A page arriving, after `delay-page` |
 | `duration-page-exit` | 100 ms | 90 ms | A page leaving |
 | `delay-page` | 60 ms | 0 | The arriving page waits for the old one to mostly fade |

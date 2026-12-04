@@ -20,7 +20,9 @@ use veritas_domain::{
 	Store, StoreTransaction, Tag, TagId, TaxTag, Transaction, TransactionId, TransactionMeta,
 	TransactionMetaRow, YearMonth,
 };
-use veritas_session::{Access, ChangeListener, ChangeSet, CommandBus, Permit, acquire};
+use veritas_session::{
+	Access, ChangeListener, ChangeSet, CommandBus, Permit, PlannedRows, UndoName, acquire,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Failure {
@@ -490,6 +492,94 @@ fn a_failed_undo_or_redo_keeps_its_step_for_a_retry() {
 	bus.redo().unwrap();
 	assert_eq!(bus.data(), &edited);
 	assert_in_sync(&bus);
+}
+
+fn named(name: UndoName, rows: Vec<Row>) -> PlannedRows {
+	PlannedRows { name, rows }
+}
+
+#[test]
+fn undo_and_redo_carry_each_steps_name_with_it() {
+	let mut bus = bus();
+	assert_eq!((bus.undo_name(), bus.redo_name()), (None, None));
+	bus.perform(&named(UndoName::SetBudget, vec![budgeted("rent", 1)]))
+		.unwrap();
+	let rename = renamed(bus.data(), "checking", "Everyday");
+	bus.perform(&named(UndoName::RenameAccount, vec![rename]))
+		.unwrap();
+	assert_eq!(bus.undo_name(), Some(UndoName::RenameAccount));
+	assert_eq!(bus.redo_name(), None);
+
+	bus.undo().unwrap();
+	assert_eq!(bus.undo_name(), Some(UndoName::SetBudget));
+	assert_eq!(bus.redo_name(), Some(UndoName::RenameAccount));
+
+	bus.undo().unwrap();
+	assert_eq!(bus.undo_name(), None);
+	assert_eq!(bus.redo_name(), Some(UndoName::SetBudget));
+
+	bus.redo().unwrap();
+	assert_eq!(bus.undo_name(), Some(UndoName::SetBudget));
+	assert_eq!(bus.redo_name(), Some(UndoName::RenameAccount));
+
+	bus.perform(&named(UndoName::MoveBudget, vec![budgeted("groceries", 2)]))
+		.unwrap();
+	assert_eq!(bus.undo_name(), Some(UndoName::MoveBudget));
+	assert_eq!(
+		bus.redo_name(),
+		None,
+		"a new step clears Redo's name with its step"
+	);
+}
+
+#[test]
+fn a_step_without_a_name_is_still_undone() {
+	let mut bus = bus();
+	bus.perform(&named(UndoName::SetBudget, vec![budgeted("rent", 1)]))
+		.unwrap();
+	bus.perform(&rows(vec![budgeted("rent", 2)])).unwrap();
+	assert!(bus.can_undo());
+	assert_eq!(bus.undo_name(), None, "the menu reads plain Undo");
+	bus.undo().unwrap();
+	assert_eq!(bus.undo_name(), Some(UndoName::SetBudget));
+	assert!(bus.can_redo());
+	assert_eq!(bus.redo_name(), None);
+}
+
+#[test]
+fn a_command_that_changes_nothing_leaves_the_names_alone() {
+	let mut bus = bus();
+	bus.perform(&named(UndoName::SetBudget, vec![budgeted("rent", 1)]))
+		.unwrap();
+	bus.perform(&named(UndoName::MoveBudget, vec![budgeted("rent", 1)]))
+		.unwrap();
+	assert_eq!(bus.undo_name(), Some(UndoName::SetBudget));
+}
+
+#[test]
+fn a_write_outside_undo_leaves_both_names_as_they_were() {
+	// MIG-1.8: the upgrade sheet's offer and dismissals are no undo step.
+	let mut bus = bus();
+	bus.perform(&named(UndoName::SetBudget, vec![budgeted("rent", 1)]))
+		.unwrap();
+	bus.perform(&named(UndoName::MoveBudget, vec![budgeted("groceries", 2)]))
+		.unwrap();
+	bus.undo().unwrap();
+	bus.perform_rows_outside_undo(vec![budgeted("vacation", 3)])
+		.unwrap();
+	assert_eq!(bus.undo_name(), Some(UndoName::SetBudget));
+	assert_eq!(bus.redo_name(), Some(UndoName::MoveBudget));
+}
+
+#[test]
+fn a_failed_undo_keeps_its_name() {
+	let mut bus = bus();
+	bus.perform(&named(UndoName::SetBudget, vec![budgeted("rent", 1)]))
+		.unwrap();
+	bus.store_mut().fail_next(Failure::OnCommit);
+	assert!(bus.undo().is_err());
+	assert_eq!(bus.undo_name(), Some(UndoName::SetBudget));
+	assert_eq!(bus.redo_name(), None);
 }
 
 #[test]

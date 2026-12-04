@@ -49,6 +49,33 @@ struct SettingsAndReportTests {
 		#expect(model.alert == nil)
 	}
 
+	@Test func aManualBackupReturnsTheProblemItShows() async throws {
+		let session = MaintainedSession()
+		session.backupProblem = "Can't write to /Volumes/OneDrive/Backups. Check that the folder exists."
+		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"), for: budget)
+		let model = await opened(session)
+		let problem = await model.settings?.backUpNow()
+		#expect(problem == session.backupProblem)
+	}
+
+	@Test func aBackupThatWorksReturnsNoProblem() async throws {
+		let session = MaintainedSession()
+		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"), for: budget)
+		let model = await opened(session)
+		let problem = await model.settings?.backUpNow()
+		#expect(problem == nil)
+	}
+
+	@Test func aProblemIsntAnnouncedWhenTheStatusCantBeRead() async throws {
+		let session = MaintainedSession()
+		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"), for: budget)
+		let model = await opened(session)
+		session.backupProblem = "Can't write to /Volumes/OneDrive/Backups. Check that the folder exists."
+		session.statusFails = true
+		let problem = await model.settings?.backUpNow()
+		#expect(problem == nil)
+	}
+
 	@Test func backUpNowNeedsAFolder() async {
 		let session = MaintainedSession()
 		let model = await opened(session)
@@ -139,6 +166,7 @@ final class MaintainedSession: BudgetSession, @unchecked Sendable {
 	var backupFolder: URL?
 	var lastBackup: Date?
 	var backupProblem: String?
+	var statusFails = false
 	var backups = 0
 	var findings: [AuditFinding] = []
 	var exportFindings: [AuditFinding] = []
@@ -164,7 +192,8 @@ final class MaintainedSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func backupStatus() async throws -> BackupStatus {
-		BackupStatus(folder: backupFolder, lastAt: lastBackup, lastFile: nil, lastProblem: backupProblem)
+		if statusFails { throw FakeFailure() }
+		return BackupStatus(folder: backupFolder, lastAt: lastBackup, lastFile: nil, lastProblem: backupProblem)
 	}
 
 	func setBackupFolder(_ folder: URL?) async throws {
@@ -173,7 +202,8 @@ final class MaintainedSession: BudgetSession, @unchecked Sendable {
 
 	func backUpNow() async throws {
 		backups += 1
-		if backupProblem == nil { lastBackup = .now }
+		if backupProblem != nil { throw FakeFailure() }
+		lastBackup = .now
 	}
 
 	func integrityFindings() async throws -> [AuditFinding]? {
@@ -232,3 +262,5 @@ final class MaintainedLibrary: BudgetLibrary, @unchecked Sendable {
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
+
+private struct FakeFailure: Error {}

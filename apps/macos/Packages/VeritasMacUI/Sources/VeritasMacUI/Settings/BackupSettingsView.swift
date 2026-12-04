@@ -13,7 +13,7 @@ struct BackupSettingsView: View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			backups
 			HStack {
-				Button("Back up now") { Task { await settings.backUpNow() } }
+				Button("Back up now", action: backUpNow)
 					.disabled(settings.backup.folder == nil || settings.isBackingUp)
 					.accessibilityIdentifier("settings.backUpNow")
 				if settings.isBackingUp {
@@ -86,6 +86,13 @@ struct BackupSettingsView: View {
 					.padding(.horizontal, Spacing.s4)
 					.padding(.bottom, Spacing.s3)
 			}
+		}
+	}
+
+	private func backUpNow() {
+		Task {
+			guard let problem = await settings.backUpNow() else { return }
+			AccessibilityNotification.Announcement(problem).post()
 		}
 	}
 

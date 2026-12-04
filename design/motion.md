@@ -64,7 +64,7 @@ Values for option B. All live in `VeritasDesign/Motion.swift` and mirror `design
 |---|---|---|---|
 | `instant` | 90 ms | 90 ms | Hover tint, press, focus ring |
 | `fast` | 150 ms | 90 ms | Selection, drain bar, value cross-fade, spinner fade (unchanged) |
-| `sheet` | 220 ms | 150 ms | Banners, in-sheet step changes, Mo Nee bubbles, coach mark fade (unchanged) |
+| `sheet` | 220 ms | 150 ms | Banners and bars arriving, Mo Nee bubbles, the empty state's words and buttons, coach mark fade (unchanged). A sheet's steps use `fast` in and `leave` out, not `sheet` |
 | `page` | 200 ms, starting 60 ms in | 100 ms | Screen to screen (see Navigation) |
 | `story` | 480 ms | 480 ms | Wrapped spread turn |
 | `stage` | 700 ms cap | none | Wrapped first-view entrance, total budget for all its parts |
@@ -138,7 +138,7 @@ The popup is not an AppKit sheet. Its scrim uses `fade`, its card uses `rise`, a
 
 These are AppKit's. Veritas doesn't animate them itself, and nothing inside a sheet animates while the sheet is presenting. Inside a sheet:
 
-- Step changes (new budget setup) cross-fade the content in place: the old step fades out over the new one as it fades in (`fade`). The sheet's height is never animated: a taller step takes its height at once, and a shorter one takes it when the old step has finished fading out, so Continue never slides under a quick second click.
+- Step changes (new budget setup) cross-fade the content in place: the old step fades out over the new one as it fades in (`fade`). The sheet's height is never animated: a taller step takes its height at once, and a shorter one takes it once, when the old step has finished fading out (`leave`), so Continue never slides under a quick second click.
 - A sheet that loads (Drilldown, Integrity report) opens at its final minimum size with the spinner centered inside, so its height never jumps.
 
 ### Inspector (Mo Nee)
@@ -160,13 +160,14 @@ Notice banners, the read-only banner, the find bar and the reconcile bar fold in
 Only the logo shows while a launch reopens the last budget, then it hands off to the window.
 
 - **Every launch:** the horizontal lockup, about 70% of the window's width on the brand gradient, fades up as it grows its last 4% over `launch`, then holds.
-- **The first launch on a Mac:** the same lockup draws on over `launchDrawOn`. The outer ring and inner ring draw as strokes, the $ draws its outline and then fills, and the wordmark wipes in letter by letter from the V. The letters are the traced wordmark's own outlines, never set in a font. A flag in UserDefaults records that it has played.
+- **The first launch on a Mac:** the same lockup draws on over `launchDrawOn`. The outer ring and inner ring draw as strokes, the $ draws its outline and then fills, and the wordmark wipes in letter by letter from the V, under one edge that sweeps across the letters on the eased curve, so the wipe never speeds up again at a letter. The letters are the traced wordmark's own outlines, never set in a font. A flag in UserDefaults records that it has played.
 - **Handoff:** it waits for both the animation and the reopen, so the empty state never flashes while a budget opens; if the open takes longer, the logo holds still. Then the logo shrinks and moves onto the lockup the window shows next, with `morph`, landing on its measured frame:
   - When a budget opens, it lands on the sidebar's lockup above the budget's name, turning from white to the accent as the budget fades in around it.
   - With no budget to open, it lands on the empty state's lockup on the same gradient, then the words and buttons rise in with `sheet`.
   - The full coin is never drawn under 33 px. Over the last stretch of the move the sidebar lockup's own art (small coin) cross-fades in, finishing as the full coin reaches 33 px, so the landing and the still lockup match.
   - The logo is released when the budget's phase leaves working, not when maintenance or a due backup finishes. The skip listener only takes clicks and keys in the splash's own window and is removed when the splash ends.
   - With nothing measured to land on, such as a collapsed sidebar, it grows slightly and fades.
+  - The open budget's window is built only once the clock has run, while the logo holds still, so building it never costs the clock frames. The move starts a frame later, once the window has drawn, and the logo goes only once the spring has settled on its landing.
 - **Skip:** any click or key press goes straight to the window, with no handoff. Command-key shortcuts still reach the app. If the budget is still opening, the logo holds until it has.
 - The two clocks run at an even pace and each part eases on its own stretch (`LaunchClock`), like Wrapped's staged entrance. They are the only `.linear` curves.
 - UI tests skip it unless they pass `-VeritasLaunchSplash YES`, which gives the draw-on, or every launch's logo with `-VeritasLaunchSeen YES` as well.
@@ -276,7 +277,7 @@ Per item, under B:
 | Peer page | Ready gate, fade-through with 4 pt rise | Ready gate, cross-fade over `fast`, no rise |
 | Card morph | `morph` | Cross-fade over `fast` |
 | Short push | 24 pt slide and fade | Cross-fade over `fast` |
-| Sheet step change | Cross-fade in place, height not animated | Cross-fade, height changes in one frame |
+| Sheet step change | Cross-fade in place, height not animated | Swaps at once, height changes in one frame |
 | Banner and bar fold | Height and staged fade | Fade over `fast`, height changes in one frame |
 | Coach mark between anchors | `settle` move | Fade out, fade in at the new anchor |
 | Mo Nee question bubble | Fade and 8 pt rise | Fade over `fast` |
@@ -342,6 +343,7 @@ Screens never write a duration, a curve or a spring. They name a preset.
 | `Motion.perform(_:_:)` | Replaces `withAnimation`, takes a named motion |
 | `.valueChange(_:)` | A money figure's cross-fade. Never a digit roll |
 | `.shown(_:)` | Fades only the view's opacity, so nothing else changing alongside it animates |
+| `.holdsHeight(whileChanging:)` | Holds a sheet's height at the outgoing step's while the step fades out (`leave`), then drops it in one jump. A taller step is not held, and Reduce Motion skips the hold |
 | `.still(whenChanging:)` | No animation in the subtree when a key changes, such as drain bars when the month changes |
 | `.stillOnRapidRepeat(of:)` | The rapid-repeat rule for a value |
 | `.withoutMotion()` | No animation in the subtree at all |
