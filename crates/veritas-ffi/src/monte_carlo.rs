@@ -840,6 +840,15 @@ pub(crate) fn monte_carlo_run(
 	})
 }
 
+/// v38. The 0-based position of `percentile` (0 the worst run, 1 the best)
+/// in a worst-first list of `run_count` runs, rounded as Actual's report page
+/// rounds it, for the runs list's "Jump to". `0` for an empty list.
+#[uniffi::export]
+pub fn monte_carlo_run_rank(run_count: u32, percentile: f64) -> u32 {
+	let rank = engine::percentile_rank(run_count as usize, percentile.clamp(0.0, 1.0));
+	u32::try_from(rank).unwrap_or(u32::MAX)
+}
+
 #[uniffi::export]
 impl Session {
 	/// v34. The Monte Carlo card's run at `percentile` of the worst-first

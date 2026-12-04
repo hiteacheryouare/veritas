@@ -42,6 +42,39 @@ final class BudgetJourneyTests: XCTestCase {
 		XCTAssertTrue(field.waitForDisappearance())
 	}
 
+	/// Named Undo (contract v28): the Edit menu says what Undo and Redo will
+	/// do. The stub moves the step's name and leaves its numbers as they are.
+	@MainActor
+	func testTheEditMenuNamesTheStepUndoAndRedoWillTake() {
+		let app = openBudget()
+		let groceries = app.buttons["envelope.groceries.budgeted"]
+		groceries.click()
+		let field = app.textFields["amountField"]
+		XCTAssertTrue(field.waitForExistence(timeout: 5))
+		field.typeText("+40")
+		field.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(waitUntil { groceries.label == "Budgeted 452.00" }, groceries.label)
+		field.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(field.waitForDisappearance())
+
+		let edit = app.menuBars.menuBarItems["Edit"]
+		edit.click()
+		let undo = app.menuBars.menuItems["Undo Set Budget"]
+		XCTAssertTrue(undo.waitForExistence(timeout: 5))
+		XCTAssertTrue(undo.isEnabled)
+		XCTAssertFalse(app.menuBars.menuItems["Redo"].isEnabled, "nothing to redo yet")
+		attachScreenshot(of: app, named: "edit-menu-undo-set-budget", wholeScreen: true)
+		undo.click()
+
+		edit.click()
+		let redo = app.menuBars.menuItems["Redo Set Budget"]
+		XCTAssertTrue(redo.waitForExistence(timeout: 5))
+		XCTAssertTrue(redo.isEnabled)
+		XCTAssertFalse(app.menuBars.menuItems["Undo"].isEnabled, "the only step was undone")
+		attachScreenshot(of: app, named: "edit-menu-redo-set-budget", wholeScreen: true)
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
 	@MainActor
 	func testAnAmountThatCantBeReadKeepsTheOldValue() {
 		let app = openBudget()
@@ -269,6 +302,17 @@ final class BudgetJourneyTests: XCTestCase {
 		let toBudgetText = [toBudget.label, toBudget.value as? String].compactMap(\.self).joined(separator: " ")
 		XCTAssertFalse(toBudgetText.contains("."), toBudgetText)
 		attachScreenshot(of: app, named: "budget-hidden-decimals")
+	}
+
+	/// The card is one button whose label is the sentence VoiceOver reads (TB-1.1),
+	/// not the figure and caption it draws. Not yet run: it needs Ryan's keyboard session.
+	@MainActor
+	func testTheToBudgetButtonSpeaksTheWholeCardAsItsLabel() throws {
+		let app = openBudget()
+		let card = app.buttons["budget.toBudget"]
+		XCTAssertTrue(card.waitForExistence(timeout: 5))
+		XCTAssertEqual(card.label, "To Budget: $2,409.40")
+		XCTAssertTrue((card.value as? String ?? "").isEmpty, "the label carries it, not a separate value")
 	}
 
 	@MainActor

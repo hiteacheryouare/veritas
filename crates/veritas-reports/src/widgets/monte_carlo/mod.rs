@@ -190,6 +190,12 @@ pub struct MonteCarloRunDetail {
 	pub allocations: Vec<Vec<YearAllocation>>,
 }
 
+/// Where `percentile` falls in a worst-first ranking of `count` runs:
+/// `round(percentile × (count − 1))`, as the report page's picker rounds it.
+pub fn percentile_rank(count: usize, percentile: f64) -> usize {
+	js_round(percentile * count.saturating_sub(1) as f64) as usize
+}
+
 pub fn monte_carlo_run_detail(
 	budget: &BudgetData,
 	meta: Option<&Json>,
@@ -206,8 +212,10 @@ pub fn monte_carlo_run_detail(
 		&result.ending_balances,
 		&result.depletion_year_by_simulation,
 	);
-	let rank = js_round(percentile * (result.simulation_count - 1) as f64) as usize;
-	capture(params, ranked[rank])
+	capture(
+		params,
+		ranked[percentile_rank(result.simulation_count, percentile)],
+	)
 }
 
 /// The run the runs list opens: the one at `simulation_index`, 0-based.

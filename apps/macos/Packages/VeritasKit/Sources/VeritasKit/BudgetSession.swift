@@ -38,6 +38,10 @@ public struct BudgetOverview: Hashable, Sendable {
 	public let readOnly: ReadOnlyKind?
 	public let canUndo: Bool
 	public let canRedo: Bool
+	/// What Undo and Redo will do, "Set Budget" for "Undo Set Budget" (contract v28).
+	/// `nil` when there's nothing to undo or redo, or the step has no name.
+	public let undoName: String?
+	public let redoName: String?
 	/// The full integrity check still runs in the background. The budget is usable meanwhile.
 	public let isChecking: Bool
 	public let accountGroups: [SidebarGroup]
@@ -62,6 +66,8 @@ public struct BudgetOverview: Hashable, Sendable {
 		readOnly: ReadOnlyKind?,
 		canUndo: Bool = false,
 		canRedo: Bool = false,
+		undoName: String? = nil,
+		redoName: String? = nil,
 		isChecking: Bool = false,
 		accountGroups: [SidebarGroup],
 		format: MoneyFormat? = nil,
@@ -76,6 +82,8 @@ public struct BudgetOverview: Hashable, Sendable {
 		self.readOnly = readOnly
 		self.canUndo = canUndo
 		self.canRedo = canRedo
+		self.undoName = undoName
+		self.redoName = redoName
 		self.isChecking = isChecking
 		self.accountGroups = accountGroups
 		self.format = format

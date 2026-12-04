@@ -10,6 +10,7 @@ struct VeritasCommands: Commands {
 	@Environment(\.openWindow) private var openWindow
 
 	private var isOpen: Bool { model?.phase == .open }
+	private var fieldUndo: FieldUndo { .shared }
 
 	/// ⌘← and ⌘→ step the month wherever focus is in the window, except in a
 	/// text field, where they move the caret to the line's ends as usual, and
@@ -73,12 +74,12 @@ struct VeritasCommands: Commands {
 			.disabled(!isOpen)
 		}
 		CommandGroup(replacing: .undoRedo) {
-			Button("Undo") { undo(redo: false) }
+			Button(fieldUndo.undoTitle ?? model?.undoMenuTitle ?? UndoMenuTitle.undo(nil)) { undo(redo: false) }
 				.keyboardShortcut("z")
-				.disabled(model?.canUndo != true)
-			Button("Redo") { undo(redo: true) }
+				.disabled(fieldUndo.undoTitle == nil && model?.canUndo != true)
+			Button(fieldUndo.redoTitle ?? model?.redoMenuTitle ?? UndoMenuTitle.redo(nil)) { undo(redo: true) }
 				.keyboardShortcut("z", modifiers: [.command, .shift])
-				.disabled(model?.canRedo != true)
+				.disabled(fieldUndo.redoTitle == nil && model?.canRedo != true)
 		}
 		CommandGroup(after: .pasteboard) {
 			Divider()
@@ -133,9 +134,7 @@ struct VeritasCommands: Commands {
 
 	/// While a text field is editing, ⌘Z belongs to its own text undo.
 	private func undo(redo: Bool) {
-		if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, let undoManager = editor.undoManager,
-			redo ? undoManager.canRedo : undoManager.canUndo
-		{
+		if let undoManager = FieldUndo.manager(redo: redo) {
 			redo ? undoManager.redo() : undoManager.undo()
 			return
 		}

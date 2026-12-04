@@ -145,7 +145,7 @@ public final class MonteCarloReportModel {
 	/// highlighted.
 	public func jump(to percentile: Double) {
 		guard let count = report?.runs.count, count > 0 else { return }
-		let worstFirst = Int((percentile * Double(count - 1)).rounded())
+		let worstFirst = Int(monteCarloRunRank(runCount: UInt32(count), percentile: percentile))
 		let rank = sortOrder == .worstFirst ? worstFirst : count - 1 - worstFirst
 		page = rank / Self.pageSize
 		highlightedRank = rank

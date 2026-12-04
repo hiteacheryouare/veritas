@@ -23,10 +23,12 @@ struct WorkspaceWindow: View {
 	var body: some View {
 		@Bindable var model = model
 		Group {
-			if model.phase == .open {
+			if model.phase == .open, Self.buildsWorkspace(during: splash?.stage) {
 				WorkspaceView(model: model, tour: tour)
 					.environment(\.launchCovers, splash?.isShown == true)
 					.environment(\.sidebarLockupMoved) { sidebarLockup = $0 }
+			} else if model.phase == .open {
+				Color.clear
 			} else {
 				EmptyStateView(
 					isWorking: model.phase == .working,
@@ -129,6 +131,12 @@ struct WorkspaceWindow: View {
 		.onDisappear {
 			Task { await model.closeBudget() }
 		}
+	}
+
+	/// Building an open budget's window takes many frames, so it waits under
+	/// the launch logo until the logo's clock has run, rather than stall it.
+	static func buildsWorkspace(during splash: LaunchSplash.Stage?) -> Bool {
+		splash != .playing
 	}
 
 	private var landing: LaunchSplashView.Landing? {

@@ -56,7 +56,7 @@ final class CurrencyJourneyTests: XCTestCase {
 		field.typeKey(.return, modifierFlags: .shift)
 		XCTAssertTrue(waitUntil { field.value as? String == "50.00" }, "Shift-Return goes back to the first envelope, untouched")
 		app.menuBars.menuBarItems["Edit"].click()
-		app.menuBars.menuItems["Undo"].click()
+		app.menuBars.menuItems["Undo Set Budget"].click()
 		XCTAssertTrue(waitUntil { field.value as? String == "0.00" }, String(describing: field.value))
 		field.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(waitUntil { app.buttons[cellID].label == "Budgeted 0.00" })

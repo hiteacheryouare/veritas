@@ -10,6 +10,7 @@ use crate::lock::WriterLock;
 use veritas_engine::EnvelopeSheet;
 
 use crate::snapshot::SnapshotReason;
+use crate::undo_name::UndoName;
 
 /// A user action. `plan` validates against the loaded budget and returns the
 /// rows that should exist afterwards, without touching anything.
@@ -42,6 +43,13 @@ pub trait Command {
 	fn clears_schedule_run(&self, _data: &BudgetData, _today: CivilDate) -> bool {
 		false
 	}
+
+	/// What the Edit menu calls this command's undo step, read against the
+	/// budget before the command runs. A command with no name is still
+	/// undone; the menu then reads plain "Undo".
+	fn undo_name(&self, _data: &BudgetData) -> Option<UndoName> {
+		None
+	}
 }
 
 impl<F> Command for F
@@ -53,13 +61,30 @@ where
 	}
 }
 
-/// Whether a commit is an undo step. Only what the user did is: work the
-/// budget does on its own, such as the daily schedule service, leaves the undo
-/// and redo stacks as they are, as Actual runs it outside `undoable`.
+/// Whether a commit is an undo step, and what the Edit menu calls it. Only
+/// what the user did is a step: work the budget does on its own, such as the
+/// daily schedule service, leaves the undo and redo stacks and both names as
+/// they are, as Actual runs it outside `undoable`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Undo {
-	Step,
+	Step(Option<UndoName>),
 	Outside,
+}
+
+/// Rows planned before the session runs them, as one named undo step.
+pub struct PlannedRows {
+	pub name: UndoName,
+	pub rows: Vec<Row>,
+}
+
+impl Command for PlannedRows {
+	fn plan(&self, _: &BudgetData) -> Result<Vec<Row>, CoreError> {
+		Ok(self.rows.clone())
+	}
+
+	fn undo_name(&self, _: &BudgetData) -> Option<UndoName> {
+		Some(self.name)
+	}
 }
 
 /// What a commit changed. `everything` is set when the whole budget was
@@ -140,9 +165,15 @@ pub struct CommandBus<S: Store> {
 	data: BudgetData,
 	store: S,
 	read_only: Option<ReadOnlyReason>,
-	undo: Vec<Vec<Change>>,
-	redo: Vec<Vec<Change>>,
+	undo: Vec<Step>,
+	redo: Vec<Step>,
 	listeners: Listeners,
+}
+
+/// One undo step: every change one command made, and what it is called.
+struct Step {
+	name: Option<UndoName>,
+	changes: Vec<Change>,
 }
 
 #[expect(
@@ -228,16 +259,31 @@ impl<S: Store> CommandBus<S> {
 		!self.redo.is_empty()
 	}
 
+	/// The name of the step `undo` would undo, `None` when there is no step
+	/// or it has no name.
+	pub fn undo_name(&self) -> Option<UndoName> {
+		self.undo.last().and_then(|step| step.name)
+	}
+
+	pub fn redo_name(&self) -> Option<UndoName> {
+		self.redo.last().and_then(|step| step.name)
+	}
+
 	pub fn perform<C: Command + ?Sized>(&mut self, command: &C) -> Result<ChangeSet, CoreError> {
 		self.ensure_writable()?;
+		let name = command.undo_name(&self.data);
 		let rows = command.plan(&self.data)?;
-		self.perform_rows(rows)
+		self.perform_rows(name, rows)
 	}
 
 	/// Writes rows a command already planned, as one transaction and one undo
-	/// step.
-	pub fn perform_rows(&mut self, rows: Vec<Row>) -> Result<ChangeSet, CoreError> {
-		self.perform_rows_then(rows, Undo::Step, |_, _| Ok(Vec::new()))
+	/// step called `name`.
+	pub fn perform_rows(
+		&mut self,
+		name: Option<UndoName>,
+		rows: Vec<Row>,
+	) -> Result<ChangeSet, CoreError> {
+		self.perform_rows_then(Undo::Step(name), rows, |_, _| Ok(Vec::new()))
 	}
 
 	/// Like `perform_rows`, then asks `follow` for more rows given the budget
@@ -245,8 +291,8 @@ impl<S: Store> CommandBus<S> {
 	/// use it to record being reached by the edit that reached them.
 	pub fn perform_rows_then(
 		&mut self,
-		rows: Vec<Row>,
 		undo: Undo,
+		rows: Vec<Row>,
 		follow: impl FnOnce(&BudgetData, &ChangeSet) -> Result<Vec<Row>, CoreError>,
 	) -> Result<ChangeSet, CoreError> {
 		self.ensure_writable()?;
@@ -263,8 +309,8 @@ impl<S: Store> CommandBus<S> {
 			return Ok(ChangeSet::default());
 		}
 		let changed = ChangeSet::of(&changes);
-		if undo == Undo::Step {
-			self.undo.push(changes);
+		if let Undo::Step(name) = undo {
+			self.undo.push(Step { name, changes });
 			self.redo.clear();
 		}
 		self.notify(&changed);
@@ -294,7 +340,7 @@ impl<S: Store> CommandBus<S> {
 		match transact(
 			&mut self.data,
 			&mut self.store,
-			step.iter().rev().map(Intent::Undo),
+			step.changes.iter().rev().map(Intent::Undo),
 		) {
 			Ok(changes) => {
 				let changed = ChangeSet::of(&changes);
@@ -317,7 +363,7 @@ impl<S: Store> CommandBus<S> {
 		match transact(
 			&mut self.data,
 			&mut self.store,
-			step.iter().map(Intent::Redo),
+			step.changes.iter().map(Intent::Redo),
 		) {
 			Ok(changes) => {
 				let changed = ChangeSet::of(&changes);

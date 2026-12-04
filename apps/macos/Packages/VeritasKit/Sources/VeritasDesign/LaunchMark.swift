@@ -9,14 +9,25 @@ public enum LaunchClock {
 	public static let innerRing: ClosedRange<Double> = 0.12...0.42
 	public static let dollarLine: ClosedRange<Double> = 0.26...0.56
 	public static let dollarFill: ClosedRange<Double> = 0.48...0.64
-	static let firstLetter = 0.5
-	static let letterLength = 0.2
+	/// One edge sweeps across the letters from the V, so they wipe in one after another.
+	public static let wordmark: ClosedRange<Double> = 0.5...1
 
-	/// One letter's wipe. They start one after another, the V first, and the last ends at 1.
-	public static func letter(_ index: Int, of count: Int) -> ClosedRange<Double> {
-		let gap = (1 - firstLetter - letterLength) / Double(max(count - 1, 1))
-		let start = firstLetter + Double(index) * gap
-		return start...(start + letterLength)
+	/// Where the wipe's edge is, in the wordmark's own units: the V's left edge
+	/// before the wipe starts, the s's right edge once it ends.
+	public static func wipeEdge(_ progress: Double) -> CGFloat {
+		let letters = BrandPath.wordmark.boundingRect
+		return letters.minX + letters.width * stage(progress, wordmark)
+	}
+
+	/// The stretch of the clock over which the edge crosses one letter, V first.
+	public static func letter(_ index: Int) -> ClosedRange<Double> {
+		let letters = BrandPath.wordmark.boundingRect
+		let glyph = BrandPath.glyphs[index].boundingRect
+		func reaches(_ x: CGFloat) -> Double {
+			let across = min(max((x - letters.minX) / letters.width, 0), 1)
+			return wordmark.lowerBound + (wordmark.upperBound - wordmark.lowerBound) * curve.inverse.value(at: across)
+		}
+		return reaches(glyph.minX)...reaches(glyph.maxX)
 	}
 
 	/// Every later launch: the lockup fades up as it grows the last few percent, then holds.
@@ -25,17 +36,20 @@ public enum LaunchClock {
 	/// How far one part is through its stretch, eased with `Easing.standard`.
 	public static func stage(_ progress: Double, _ stretch: ClosedRange<Double>) -> Double {
 		let local = min(max((progress - stretch.lowerBound) / (stretch.upperBound - stretch.lowerBound), 0), 1)
-		let points = Easing.standard.controlPoints
-		let curve = UnitCurve.bezier(startControlPoint: UnitPoint(x: points.x1, y: points.y1), endControlPoint: UnitPoint(x: points.x2, y: points.y2))
 		return curve.value(at: local)
 	}
+
+	private static let curve: UnitCurve = {
+		let points = Easing.standard.controlPoints
+		return UnitCurve.bezier(startControlPoint: UnitPoint(x: points.x1, y: points.y1), endControlPoint: UnitPoint(x: points.x2, y: points.y2))
+	}()
 }
 
 /// The horizontal lockup at a point in a launch clock. At `progress` 1 it
 /// draws exactly what `VeritasLockup` draws.
 public struct LaunchLockup: View, Animatable {
 	public enum Style: Hashable, Sendable {
-		/// Rings and $ drawn as strokes, then the wordmark wiped in letter by letter.
+		/// Rings and $ drawn as strokes, then the wordmark wiped in from the V.
 		case drawOn
 		/// The still lockup fading up.
 		case appear
@@ -107,28 +121,21 @@ private struct DrawingCoin: View {
 
 private struct DollarShape: Shape {
 	func path(in rect: CGRect) -> Path {
-		Path(svg: BrandArtwork.dollar).fitted(BrandArtwork.coinViewBox, in: rect)
+		BrandPath.dollar.fitted(BrandArtwork.coinViewBox, in: rect)
 	}
 }
 
-/// The wordmark with each letter wiped in from its left edge on its own stretch of the clock.
-private struct WipedWordmark: Shape {
+/// The still wordmark under a mask whose edge sweeps from the V. The mask
+/// only scales, so no outline is rebuilt as the clock runs.
+private struct WipedWordmark: View {
 	let progress: Double
 
-	func path(in rect: CGRect) -> Path {
-		let glyphs = BrandPath.glyphs
-		var drawn = Path()
-		for (index, glyph) in glyphs.enumerated() {
-			let shown = LaunchClock.stage(progress, LaunchClock.letter(index, of: glyphs.count))
-			guard shown > 0 else { continue }
-			if shown >= 1 {
-				drawn.addPath(glyph)
-			} else {
-				let box = glyph.boundingRect
-				let edge = CGRect(x: box.minX, y: box.minY - 1, width: box.width * shown, height: box.height + 2)
-				drawn.addPath(glyph.intersection(Path(edge)))
+	var body: some View {
+		let box = BrandArtwork.wordmarkViewBox
+		let shown = (LaunchClock.wipeEdge(progress) - box.minX) / box.width
+		Wordmark()
+			.mask(alignment: .leading) {
+				Rectangle().scaleEffect(x: shown, y: 1, anchor: .leading)
 			}
-		}
-		return drawn.fitted(BrandArtwork.wordmarkViewBox, in: rect)
 	}
 }

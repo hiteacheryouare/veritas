@@ -21,6 +21,8 @@ final class CoreBudgetSession: BudgetSession {
 			readOnly: state.readOnly,
 			canUndo: state.canUndo,
 			canRedo: state.canRedo,
+			undoName: state.undoName,
+			redoName: state.redoName,
 			isChecking: state.checking,
 			accountGroups: overview.groups.filter { !$0.accounts.isEmpty }.map { group in
 				SidebarGroup(name: group.group.title, accounts: group.accounts.map { account in

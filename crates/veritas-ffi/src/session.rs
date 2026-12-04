@@ -159,6 +159,8 @@ impl<B: Backend> Core<B> {
 				read_only: session.read_only().map(Into::into),
 				can_undo: session.can_undo(),
 				can_redo: session.can_redo(),
+				undo_name: session.undo_name().map(|name| name.title().to_owned()),
+				redo_name: session.redo_name().map(|name| name.title().to_owned()),
 				checking: session.open_check_pending(),
 				snapshot_problem: session.snapshot_problem().map(ToString::to_string),
 				snapshot_problem_is_import: session.snapshot_problem_reason()

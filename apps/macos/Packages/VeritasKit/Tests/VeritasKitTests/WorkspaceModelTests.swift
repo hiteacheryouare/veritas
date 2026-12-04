@@ -148,6 +148,31 @@ struct WorkspaceModelTests {
 		#expect(model.canUndo && !model.canRedo)
 	}
 
+	@Test func theEditMenuNamesWhatUndoAndRedoWillDo() async {
+		let library = FakeLibrary()
+		library.session.undoable = 1
+		library.session.stepName = "Set Budget"
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		#expect(model.undoMenuTitle == "Undo Set Budget")
+		#expect(model.redoMenuTitle == "Redo")
+		await model.undo()
+		#expect(model.undoMenuTitle == "Undo")
+		#expect(model.redoMenuTitle == "Redo Set Budget")
+		await model.closeBudget()
+		#expect(model.undoMenuTitle == "Undo", "a closed budget names nothing")
+		#expect(model.redoMenuTitle == "Redo")
+	}
+
+	@Test func aStepWithNoNameReadsPlainUndo() async {
+		let library = FakeLibrary()
+		library.session.undoable = 1
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		#expect(model.canUndo)
+		#expect(model.undoMenuTitle == "Undo")
+	}
+
 	@Test func aChangeFromTheCoreRefreshesTheWindow() async throws {
 		let library = FakeLibrary()
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
@@ -265,6 +290,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 	var overviews = 0
 	var undoable = 0
 	var redoable = 0
+	var stepName: String?
 	var checking = false
 	/// Which maintain() call finishes the open check.
 	var checkFinishesOnMaintain = 1
@@ -297,6 +323,8 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 			readOnly: readOnly,
 			canUndo: undoable > 0,
 			canRedo: redoable > 0,
+			undoName: undoable > 0 ? stepName : nil,
+			redoName: redoable > 0 ? stepName : nil,
 			isChecking: checking,
 			accountGroups: [SidebarGroup(name: "Cash", accounts: [SidebarAccount(id: "chk", name: "Checking", balance: 214_018)])]
 		)
