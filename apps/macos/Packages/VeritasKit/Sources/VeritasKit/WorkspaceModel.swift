@@ -107,6 +107,15 @@ public final class WorkspaceModel {
 		phase == .open && overview?.canRedo == true
 	}
 
+	/// "Undo Set Budget", or plain "Undo" when the step has no name or there's nothing to undo.
+	public var undoMenuTitle: String {
+		UndoMenuTitle.undo(canUndo ? overview?.undoName : nil)
+	}
+
+	public var redoMenuTitle: String {
+		UndoMenuTitle.redo(canRedo ? overview?.redoName : nil)
+	}
+
 	public var paletteIndex: PaletteIndex {
 		PaletteIndex(accounts: overview?.accounts ?? [], format: format)
 	}

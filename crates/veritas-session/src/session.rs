@@ -29,6 +29,7 @@ use crate::snapshot::{
 	SNAPSHOTS_DIR, Snapshot, SnapshotReason, list_snapshots, prune_snapshots, restore_snapshot,
 	take_snapshot,
 };
+use crate::undo_name::UndoName;
 
 pub const DB_FILE: &str = "db.sqlite";
 pub const METADATA_FILE: &str = "metadata.json";
@@ -340,6 +341,15 @@ impl<B: Backend> Session<B> {
 		self.bus().is_ok_and(CommandBus::can_redo)
 	}
 
+	/// What the Edit menu's Undo names: the step `undo` would undo.
+	pub fn undo_name(&self) -> Option<UndoName> {
+		self.bus().ok().and_then(CommandBus::undo_name)
+	}
+
+	pub fn redo_name(&self) -> Option<UndoName> {
+		self.bus().ok().and_then(CommandBus::redo_name)
+	}
+
 	/// Why a snapshot failed. A failed snapshot never stops the budget
 	/// opening. An open or hourly snapshot's problem lasts until any later
 	/// snapshot works, since each holds the budget as it is now. The import
@@ -415,7 +425,7 @@ impl<B: Backend> Session<B> {
 	}
 
 	pub fn perform<C: Command + ?Sized>(&mut self, command: &C) -> Result<ChangeSet, CoreError> {
-		self.perform_as(command, Undo::Step)
+		self.perform_as(command, Undo::Step(None))
 	}
 
 	fn perform_as<C: Command + ?Sized>(
@@ -431,6 +441,10 @@ impl<B: Backend> Session<B> {
 			self.snapshot(reason)?;
 		}
 		let clears_schedule_run = command.clears_schedule_run(self.data()?, self.today);
+		let undo = match undo {
+			Undo::Step(_) => Undo::Step(command.undo_name(self.data()?)),
+			Undo::Outside => Undo::Outside,
+		};
 		let rows = if command.reads_sheet() {
 			let today = self.today;
 			let State::Open(bus) = &self.state else {
@@ -447,7 +461,7 @@ impl<B: Backend> Session<B> {
 		};
 		let sheet = &mut self.sheet;
 		let mut refreshed = false;
-		let performed = bus.perform_rows_then(rows, undo, |data, changed| {
+		let performed = bus.perform_rows_then(undo, rows, |data, changed| {
 			if !crate::goals::has_active_goals(data) {
 				return Ok(Vec::new());
 			}
