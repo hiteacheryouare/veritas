@@ -7,9 +7,11 @@ import Synchronization
 public struct AppClock: Sendable {
 	private static let current = Mutex(AppClock(day: nil))
 
-	public static var shared: AppClock { current.withLock { $0 } }
+	@TaskLocal public static var override: AppClock?
 
-	public static func pin(day: String?) {
+	public static var shared: AppClock { override ?? current.withLock { $0 } }
+
+	public static func pin(day: String) {
 		current.withLock { $0 = AppClock(day: day) }
 	}
 

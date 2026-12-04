@@ -3,7 +3,7 @@ import Testing
 import VeritasCore
 @testable import VeritasKit
 
-@Suite(.serialized) struct AppClockTests {
+@Suite struct AppClockTests {
 	@Test func aPinnedDayIsNoonOnThatDay() {
 		let clock = AppClock(day: "2026-11-15")
 		#expect(WorkspaceModel.today(clock.now) == "2026-11-15")
@@ -22,8 +22,8 @@ import VeritasCore
 	}
 
 	@Test func todayWithNoArgumentsFollowsTheClock() {
-		AppClock.pin(day: "2026-11-15")
-		defer { AppClock.pin(day: nil) }
-		#expect(WorkspaceModel.today() == "2026-11-15")
+		AppClock.$override.withValue(AppClock(day: "2026-11-15")) {
+			#expect(WorkspaceModel.today() == "2026-11-15")
+		}
 	}
 }
