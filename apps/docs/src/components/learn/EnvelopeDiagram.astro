@@ -1,0 +1,105 @@
+---
+import { envelopes, groupLabels, groupTotal, paycheckCents, type Group } from "../../data/maya.ts";
+import { showCents } from "../../scripts/learn/cents.ts";
+
+const groups = (Object.keys(groupLabels) as Group[]).map((g, i) => ({
+  id: g,
+  label: groupLabels[g],
+  total: groupTotal(g),
+  tone: `var(--doc-fill-${[2, 5, 3][i]})`,
+  items: envelopes.filter((e) => e.group === g),
+}));
+const left = paycheckCents - envelopes.reduce((a, e) => a + e.cents, 0);
+---
+
+<div class="diagram">
+  <p class="paycheck"><span>Paycheck</span> <strong>{showCents(paycheckCents)}</strong></p>
+  <div class="split" aria-hidden="true">
+    {groups.map((g) => <span style={`flex: ${g.total}; background: ${g.tone}`}></span>)}
+  </div>
+  <ul class="groups">
+    {groups.map((g) => (
+      <li class="group" style={`--tone: ${g.tone}; --count: ${g.items.length}`}>
+        <p class="group-name"><span>{g.label}</span> <strong>{showCents(g.total)}</strong></p>
+        <ul class="envelopes">
+          {g.items.map((e) => (
+            <li class="envelope">
+              <span class="label">{e.label}</span>
+              <span class="amount">{showCents(e.cents)}</span>
+            </li>
+          ))}
+        </ul>
+      </li>
+    ))}
+  </ul>
+  <p class="left">Left to assign <strong>{showCents(left)}</strong></p>
+</div>
+
+<style lang="scss">
+  .diagram { display: grid; gap: 0.9rem; font-variant-numeric: tabular-nums; }
+
+  p { margin: 0; }
+
+  .paycheck {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.7rem 1rem;
+    border-radius: 8px;
+    background: var(--doc-accent);
+    color: var(--doc-bg);
+    font-weight: 600;
+
+    strong { font-weight: 800; }
+  }
+
+  .split { display: flex; gap: 2px; height: 0.6rem; }
+  .split span:first-child { border-radius: 3px 0 0 3px; }
+  .split span:last-child { border-radius: 0 3px 3px 0; }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+
+  .groups {
+    display: grid;
+    grid-template-columns: 6fr 2fr 2fr;
+    gap: 0.75rem;
+
+    @media (max-width: 40rem) { grid-template-columns: 1fr; }
+  }
+
+  .group-name {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding-bottom: 0.4rem;
+    margin-bottom: 0.6rem;
+    border-bottom: 3px solid var(--tone);
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+
+  .envelopes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+    gap: 0.5rem;
+  }
+
+  .envelope {
+    position: relative;
+    display: grid;
+    align-content: end;
+    min-height: 4.75rem;
+    padding: 1.4rem 0.6rem 0.5rem;
+    border: 1px solid var(--doc-rule);
+    border-radius: 4px;
+    background:
+      linear-gradient(to bottom right, transparent calc(50% - 1px), var(--doc-rule) 50%, transparent calc(50% + 1px)) left top / 50% 1.1rem no-repeat,
+      linear-gradient(to bottom left, transparent calc(50% - 1px), var(--doc-rule) 50%, transparent calc(50% + 1px)) right top / 50% 1.1rem no-repeat,
+      var(--doc-surface);
+    font-size: 0.82rem;
+    line-height: 1.25;
+  }
+
+  .amount { font-weight: 800; font-size: 0.95rem; }
+
+  .left { text-align: right; font-size: 0.95rem; color: var(--doc-ink-soft); strong { color: var(--doc-good); } }
+</style>

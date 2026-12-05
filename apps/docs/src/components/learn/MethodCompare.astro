@@ -1,0 +1,239 @@
+---
+import { compare } from "../../data/maya.ts";
+import { showCents, showPercent } from "../../scripts/learn/cents.ts";
+import { compareMethods } from "../../scripts/learn/compare.ts";
+import Widget from "./Widget.astro";
+
+const r = compareMethods(compare, compare.dining.initial);
+const over = compare.dining.initial - compare.plannedDining;
+---
+
+<Widget kind="compare" title="Three methods, one paycheck" config={compare}>
+  <Fragment slot="fallback">
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th scope="col"><span class="visually-hidden">Measure</span></th><th scope="col">Zero-sum</th><th scope="col">Maya's month vs 50/30/20</th><th scope="col">Spend what's left</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Needs</th>
+            <td>{showCents(r.zeroSum.needs)}</td>
+            <td>{showCents(r.rule.needs)} ({showPercent(r.rule.needsTenths)}, target {compare.targets.needs}%)</td>
+            <td>{showCents(r.leftover.paid)} paid, yearly bills not set aside</td>
+          </tr>
+          <tr>
+            <th scope="row">Wants</th>
+            <td>{showCents(r.zeroSum.wants)}</td>
+            <td>{showCents(r.rule.wants)} ({showPercent(r.rule.wantsTenths)}, target {compare.targets.wants}%)</td>
+            <td>{showCents(r.leftover.spent)}</td>
+          </tr>
+          <tr>
+            <th scope="row">Saved</th>
+            <td>{showCents(r.zeroSum.saved)}</td>
+            <td>{showCents(r.rule.savings)} ({showPercent(r.rule.savingsTenths)}, target {compare.targets.savings}%)</td>
+            <td>{showCents(r.leftover.left)} left over, of which {showCents(r.leftover.owed)} is owed to bills not yet due</td>
+          </tr>
+          <tr>
+            <th scope="row">How it handles the extra {showCents(over, 0)} on dining</th>
+            <td>Move {showCents(over)} from another envelope</td>
+            <td>The extra {showCents(over)} is {showCents(over)} less saved</td>
+            <td>{showCents(over, 0)} less is left at month end</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </Fragment>
+
+  <div class="compare">
+    <label class="dining">
+      <span>Maya's dining out this month: <strong data-dining-value>{showCents(compare.dining.initial)}</strong></span>
+      <input type="range" min={compare.dining.min / 100} max={compare.dining.max / 100} step={compare.dining.step / 100} value={compare.dining.initial / 100} data-dining />
+    </label>
+
+    <ul class="legend" aria-hidden="true">
+      <li><span class="key needs"></span>Needs</li>
+      <li><span class="key wants"></span>Wants</li>
+      <li><span class="key saved"></span>Saved or left over</li>
+      <li><span class="key owed"></span>Owed to bills not yet due</li>
+    </ul>
+    <p class="total">Each column accounts for the full {showCents(compare.paycheckCents)}.</p>
+
+    <div class="methods">
+      <section class="method" aria-labelledby="compare-zero">
+        <h3 id="compare-zero">Zero-sum</h3>
+        <div class="bar" aria-hidden="true"><span class="needs" data-bar="zs-needs"></span><span class="wants" data-bar="zs-wants"></span><span class="saved" data-bar="zs-saved"></span></div>
+        <dl>
+          <div><dt>Left to assign</dt><dd>$0.00</dd></div>
+          <div><dt>Saved</dt><dd data-out="zs-saved"></dd></div>
+          <div><dt>Trip fund</dt><dd data-out="zs-trip"></dd></div>
+        </dl>
+        <p data-say="zs"></p>
+      </section>
+
+      <section class="method" aria-labelledby="compare-rule">
+        <h3 id="compare-rule">Maya's month against 50/30/20</h3>
+        <p class="total">This column shows Maya's month compared with the 50/30/20 targets, not a plan the rule would produce.</p>
+        <div class="bar" aria-hidden="true"><span class="needs" data-bar="rule-needs"></span><span class="wants" data-bar="rule-wants"></span><span class="saved" data-bar="rule-saved"></span></div>
+        <dl class="targets">
+          <div><dt>Needs, Maya's actual</dt><dd data-out="rule-needs"></dd></div>
+          <div><dt>Wants, Maya's actual</dt><dd data-out="rule-wants"></dd></div>
+          <div><dt>Saved, Maya's actual</dt><dd data-out="rule-saved"></dd></div>
+        </dl>
+        <p data-say="rule"></p>
+      </section>
+
+      <section class="method" aria-labelledby="compare-left">
+        <h3 id="compare-left">Spend what's left</h3>
+        <div class="bar" aria-hidden="true"><span class="needs" data-bar="left-paid"></span><span class="wants" data-bar="left-spent"></span><span class="owed" data-bar="left-owed"></span><span class="saved" data-bar="left-free"></span></div>
+        <dl>
+          <div><dt>Bills paid</dt><dd>{showCents(r.leftover.paid)}</dd></div>
+          <div><dt>Spent</dt><dd data-out="left-spent"></dd></div>
+          <div><dt>Left over</dt><dd data-out="left-left"></dd></div>
+        </dl>
+        <p data-say="left"></p>
+      </section>
+    </div>
+    <p class="visually-hidden" aria-live="polite" data-announce></p>
+  </div>
+</Widget>
+
+<script>
+  import { announcer } from "../../scripts/learn/announce.ts";
+  import { enhance, readConfig, showCents, showPercent } from "../../scripts/learn/cents.ts";
+  import { compareMethods, type CompareConfig } from "../../scripts/learn/compare.ts";
+
+  function wire(widget: HTMLElement) {
+    const config = readConfig<CompareConfig & { plannedDining: number }>(widget);
+    const dining = widget.querySelector<HTMLInputElement>("[data-dining]")!;
+    const say = announcer(widget.querySelector<HTMLElement>("[data-announce]")!);
+    const out = (key: string) => widget.querySelector<HTMLElement>(`[data-out="${key}"]`)!;
+    const bar = (key: string, cents: number) => {
+      widget.querySelector<HTMLElement>(`[data-bar="${key}"]`)!.style.width = `${(cents / config.paycheckCents) * 100}%`;
+    };
+    const gap = (cents: number) => (cents === 0 ? "on target" : cents > 0 ? `${showCents(cents)} over target` : `${showCents(-cents)} under target`);
+
+    function render() {
+      const d = Math.round(Number(dining.value) * 100);
+      const r = compareMethods(config, d);
+      widget.querySelector("[data-dining-value]")!.textContent = showCents(d);
+      dining.setAttribute("aria-valuetext", showCents(d));
+
+      bar("zs-needs", r.zeroSum.needs);
+      bar("zs-wants", config.paycheckCents - r.zeroSum.needs - r.zeroSum.saved);
+      bar("zs-saved", r.zeroSum.saved);
+      out("zs-saved").textContent = showCents(r.zeroSum.saved);
+      out("zs-trip").textContent = showCents(r.zeroSum.trip);
+      const under = config.plannedDining - d;
+      widget.querySelector("[data-say='zs']")!.textContent = r.zeroSum.over
+        ? `Dining is ${showCents(r.zeroSum.over)} over. Fun is already spent, so the plan moves ${showCents(r.zeroSum.over)} from the trip fund, which now holds ${showCents(r.zeroSum.trip)}. The envelopes still add up to ${showCents(config.paycheckCents)}.`
+        : under > 0
+          ? `Dining is ${showCents(under)} under. The ${showCents(under)} stays assigned to dining and rolls into next month, so it still counts as wants here.`
+          : `Dining is exactly on plan. Nothing moves.`;
+
+      bar("rule-needs", r.rule.needs);
+      bar("rule-wants", r.rule.wants);
+      bar("rule-saved", r.rule.savings);
+      out("rule-needs").textContent = `${showCents(r.rule.needs)}, ${showPercent(r.rule.needsTenths)} against a 50% target, ${gap(r.rule.needsGap)}`;
+      out("rule-wants").textContent = `${showCents(r.rule.wants)}, ${showPercent(r.rule.wantsTenths)} against a 30% target, ${gap(r.rule.wantsGap)}`;
+      out("rule-saved").textContent = `${showCents(r.rule.savings)}, ${showPercent(r.rule.savingsTenths)} against a 20% target, ${gap(r.rule.savingsGap)}`;
+
+      const flat = "The rule has no dining envelope to overspend.";
+      widget.querySelector("[data-say='rule']")!.textContent = r.zeroSum.over
+        ? `Savings is whatever is left after needs and wants, so the extra ${showCents(r.zeroSum.over)} shows up as ${showCents(r.zeroSum.over)} less saved. ${flat}`
+        : under > 0
+          ? `Dining came in ${showCents(under)} under, so ${showCents(under)} more is saved. ${flat}`
+          : `Savings is whatever is left after needs and wants: ${showCents(r.rule.savings)}. ${flat}`;
+
+      bar("left-paid", r.leftover.paid);
+      bar("left-spent", r.leftover.spent);
+      bar("left-owed", Math.min(r.leftover.owed, r.leftover.left));
+      bar("left-free", Math.max(0, r.leftover.left - r.leftover.owed));
+      out("left-spent").textContent = showCents(r.leftover.spent);
+      out("left-left").textContent = showCents(r.leftover.left);
+      widget.querySelector("[data-say='left']")!.textContent =
+        `Maya pays the bills and spends the same on dining and fun as in the other columns. Nothing is set aside along the way. ${showCents(r.leftover.left)} is left at month end, and ${showCents(r.leftover.owed)} of it is already owed to bills that have not arrived yet. You learn this number after the month, not before.`;
+
+      return `Dining ${showCents(d)}. Zero-sum saves ${showCents(r.zeroSum.saved)}. 50/30/20 shows savings at ${showPercent(r.rule.savingsTenths)}. Spend what's left ends with ${showCents(r.leftover.left)}.`;
+    }
+
+    dining.addEventListener("input", () => say(render()));
+    enhance(widget);
+    render();
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-widget="compare"]').forEach(wire);
+</script>
+
+<style lang="scss">
+  .compare { display: grid; gap: 1.25rem; }
+
+  .dining { display: grid; gap: 0.35rem; font-weight: 600; max-width: 28rem; }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85rem;
+    color: var(--doc-ink-soft);
+
+    li { display: inline-flex; align-items: center; gap: 0.4rem; }
+  }
+
+  .key { width: 0.8rem; height: 0.8rem; border-radius: 3px; }
+
+  .needs { background: var(--doc-fill-2); }
+  .wants { background: var(--doc-fill-5); }
+  .saved { background: var(--doc-fill-3); }
+  .owed { background: repeating-linear-gradient(-45deg, var(--doc-fill-3) 0 4px, var(--doc-surface) 4px 7px); }
+
+  .methods {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+    gap: 1rem;
+  }
+
+  .method {
+    display: grid;
+    align-content: start;
+    gap: 0.75rem;
+    padding: 1rem;
+    border: 1px solid var(--doc-rule);
+    border-radius: 8px;
+
+    h3 { margin: 0; font-size: 1.1rem; font-weight: 800; }
+    p { margin: 0; font-size: 0.95rem; }
+  }
+
+  .bar {
+    display: flex;
+    height: 1.25rem;
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--doc-track);
+
+    span { transition: width 160ms ease-out; }
+  }
+
+  dl {
+    display: grid;
+    gap: 0.3rem;
+    margin: 0;
+    font-size: 0.92rem;
+    font-variant-numeric: tabular-nums;
+
+    div { display: flex; justify-content: space-between; gap: 0.75rem; }
+    dt { color: var(--doc-ink-soft); }
+    dd { margin: 0; font-weight: 700; text-align: right; }
+  }
+
+  .targets div { display: grid; gap: 0.1rem; }
+  .targets dd { text-align: left; font-weight: 600; }
+
+  .total { color: var(--doc-ink-soft); font-size: 0.85rem !important; }
+
+  .table-wrap { overflow-x: auto; }
+</style>

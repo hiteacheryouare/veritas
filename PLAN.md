@@ -793,6 +793,7 @@ Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4. This is a summary. [do
 | Hanken Grotesk (font file, `apps/docs`) | The website's typeface, self-hosted (approved 2026-11-30) | SIL Open Font License |
 | `@astrojs/check` 0.9.12 (dev only, pinned, `apps/docs`, website only) | Type-checks the website with `astro check` in CI (approved 2026-12-05) | Astro core team; MIT |
 | `typescript` 6.0.3 (dev only, pinned, `apps/docs`, website only) | Peer dependency of `@astrojs/check` (approved 2026-12-05) | Microsoft; Apache-2.0 |
+| `@astrojs/mdx` 8.1.6 (dev only, pinned, `apps/docs`, website only) | MDX content for the Learn and Guide docs (approved 2026-12-05) | Astro core team; MIT |
 
 No third-party Swift packages are planned. Anything not on this list needs Ryan's approval first.
 

@@ -1,0 +1,43 @@
+---
+interface Link { href: string; title: string }
+
+interface Props {
+  prev?: Link;
+  next?: Link;
+}
+
+const { prev, next } = Astro.props;
+---
+
+{(prev || next) && (
+  <nav class="prev-next" aria-label="More articles">
+    {prev ? <a class="prev" href={prev.href} rel="prev"><span>Previous</span>{prev.title}</a> : <span />}
+    {next && <a class="next" href={next.href} rel="next"><span>Next</span>{next.title}</a>}
+  </nav>
+)}
+
+<style lang="scss">
+  .prev-next {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+    margin-top: 3rem;
+  }
+
+  a {
+    display: block;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--doc-rule);
+    border-radius: 8px;
+    color: var(--doc-ink);
+    font-weight: 700;
+    text-decoration: none;
+    line-height: 1.35;
+
+    &:hover { border-color: var(--doc-accent); }
+
+    span { display: block; font-size: 0.85rem; font-weight: 500; color: var(--doc-ink-soft); margin-bottom: 0.2rem; }
+  }
+
+  .next { text-align: right; grid-column: 2; }
+</style>

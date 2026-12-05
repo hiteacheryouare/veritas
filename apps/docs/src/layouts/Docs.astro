@@ -1,0 +1,33 @@
+---
+import DocsHeader from "../components/docs/DocsHeader.astro";
+import Sidebar from "../components/docs/Sidebar.astro";
+import type { SectionId } from "../lib/sections.ts";
+import "../styles/docs.scss";
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  section: SectionId;
+  ogType?: "website" | "article";
+}
+
+const { title, description, section, ogType } = Astro.props;
+---
+
+<Base title={`${title} | Veritas`} description={description} bodyClass="docs" ogType={ogType}>
+  <slot name="head" slot="head" />
+  <a class="skip" href="#content">Skip to content</a>
+  <DocsHeader current={section} />
+  <div class="docs-grid">
+    <aside class="docs-nav" aria-label="Docs">
+      <Sidebar currentHref={Astro.url.pathname} />
+    </aside>
+    <aside class="docs-toc" aria-label="On this page">
+      <slot name="toc" />
+    </aside>
+    <main id="content" class="docs-main" tabindex="-1">
+      <slot />
+    </main>
+  </div>
+</Base>

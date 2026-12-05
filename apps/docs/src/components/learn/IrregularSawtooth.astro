@@ -1,0 +1,103 @@
+---
+import { sawtooth } from "../../data/maya.ts";
+import { showCents } from "../../scripts/learn/cents.ts";
+
+const months = Array.from({ length: 12 }, (_, i) => i + 1);
+let balance = 0;
+const rows = months.map((m) => {
+  balance += sawtooth.monthlyCents;
+  const due = sawtooth.dueMonths.includes(m);
+  const row = { month: m, bill: due ? sawtooth.billCents : 0, balance, paid: due };
+  if (due) balance -= sawtooth.billCents;
+  return row;
+});
+const pct = (cents: number) => `${(cents / sawtooth.billCents) * 100}%`;
+const y = (cents: number) => 100 - (cents / sawtooth.billCents) * 100;
+const line = ["M0,100", ...rows.flatMap((r) => (r.paid ? [`L${r.month * 10},${y(r.balance)}`, `L${r.month * 10},100`] : [`L${r.month * 10},${y(r.balance)}`]))].join(" ");
+---
+
+<div class="sawtooth">
+  <p class="panel-title">Without an envelope: the bill as it arrives</p>
+  <div class="plot" aria-hidden="true">
+    {rows.map((r) => (
+      <div class="col">
+        {r.bill > 0 && <span class="bill" style={`height: ${pct(r.bill)}`}><b>{showCents(r.bill, 0)}</b></span>}
+      </div>
+    ))}
+  </div>
+
+  <p class="panel-title">With a {showCents(sawtooth.monthlyCents, 0)}-a-month envelope: what the envelope holds</p>
+  <div class="plot line-plot" aria-hidden="true">
+    <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+      <path class="area" d={`${line} Z`} />
+      <path class="edge" d={line} />
+    </svg>
+    {rows.map((r) => (
+      <div class="col">{r.paid && <span class="peak" style={`height: ${pct(r.balance)}`}><b>{showCents(r.balance, 0)}, then paid</b></span>}</div>
+    ))}
+  </div>
+  <div class="months" aria-hidden="true">
+    {months.map((m) => <span>{m}</span>)}
+  </div>
+  <p class="axis" aria-hidden="true">Month</p>
+
+  <div class="visually-hidden print-table">
+  <table>
+    <caption>A {showCents(sawtooth.billCents)} bill twice a year, with and without a {showCents(sawtooth.monthlyCents)} monthly envelope</caption>
+    <thead><tr><th scope="col">Month</th><th scope="col">Bill due</th><th scope="col">Envelope balance this month</th></tr></thead>
+    <tbody>
+      {rows.map((r) => <tr><th scope="row">{r.month}</th><td>{showCents(r.bill)}</td><td>{showCents(r.balance)}{r.paid ? ", then paid out" : ""}</td></tr>)}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<style lang="scss">
+  .sawtooth { display: grid; gap: 0.4rem; font-variant-numeric: tabular-nums; }
+
+  p { margin: 0; }
+  .panel-title { font-size: 0.9rem; font-weight: 700; margin-top: 0.6rem; }
+
+  .plot, .months {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .plot { height: 7rem; align-items: end; border-bottom: 1px solid var(--doc-ink-soft); }
+
+  .col { height: 100%; display: flex; align-items: end; }
+
+  .bill, .peak {
+    position: relative;
+    width: 100%;
+    border-radius: 3px 3px 0 0;
+
+    b {
+      position: absolute;
+      bottom: calc(100% + 0.2rem);
+      left: 50%;
+      translate: -50% 0;
+      font-size: 0.78rem;
+      white-space: nowrap;
+    }
+  }
+
+  .bill { background: var(--doc-over); }
+  .line-plot { position: relative; }
+  .line-plot svg { position: absolute; inset: 1.25rem 0 0; width: 100%; height: calc(100% - 1.25rem); overflow: visible; }
+  .area { fill: var(--doc-fill-3); opacity: 0.3; }
+  .edge { fill: none; stroke: var(--doc-fill-3); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .peak { position: relative; width: 100%; }
+  .peak b { right: 0; left: auto; translate: 0 0; }
+
+  .plot:first-of-type { margin-top: 1.25rem; }
+  .plot { padding-top: 1.25rem; }
+
+  .months span { text-align: center; font-size: 0.78rem; color: var(--doc-ink-soft); }
+  @media print {
+    .print-table { position: static !important; width: auto; height: auto; margin: 0; clip-path: none; white-space: normal; overflow: visible; }
+  }
+
+  .axis { text-align: center; font-size: 0.8rem; color: var(--doc-ink-soft); }
+</style>

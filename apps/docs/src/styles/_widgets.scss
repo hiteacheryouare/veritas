@@ -1,0 +1,57 @@
+.widget {
+  margin: 2.75rem 0;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid var(--doc-rule);
+  border-radius: 12px;
+  background: var(--doc-surface);
+  font-size: 1rem;
+  line-height: 1.5;
+
+  > figcaption {
+    margin-top: 1rem;
+    font-size: 0.9rem;
+    color: var(--doc-ink-soft);
+  }
+
+  .fallback table { margin: 0; }
+
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+  button {
+    font: inherit;
+    font-weight: 600;
+    padding: 0.5rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid var(--doc-field-border);
+    background: var(--doc-bg);
+    color: var(--doc-ink);
+    cursor: pointer;
+
+    &:hover:not(:disabled) { border-color: var(--doc-accent); }
+    &:disabled { opacity: 0.45; cursor: default; }
+    &.primary { background: var(--doc-accent); border-color: var(--doc-accent); color: var(--doc-bg); }
+  }
+
+  input[type="text"], input[type="number"], select {
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+    padding: 0.4rem 0.6rem;
+    border-radius: 6px;
+    border: 1px solid var(--doc-field-border);
+    background: var(--doc-bg);
+    color: var(--doc-ink);
+    min-width: 0;
+  }
+
+  ::placeholder { color: var(--doc-ink-soft); opacity: 1; }
+
+  input[type="range"] { accent-color: var(--doc-accent); width: 100%; }
+
+  :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+}
+
+@media print {
+  .widget { border-color: #999; print-color-adjust: exact; }
+  .widget .live { display: none !important; }
+  .widget .fallback { display: block !important; }
+}
