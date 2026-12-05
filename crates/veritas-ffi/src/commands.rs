@@ -87,7 +87,7 @@ pub enum Command {
 		category_id: String,
 		text: String,
 	},
-	/// v39. A category group's note. Blank text removes it.
+	/// v40. A category group's note. Blank text removes it.
 	SetCategoryGroupNote {
 		group_id: String,
 		text: String,
@@ -509,7 +509,7 @@ pub enum Command {
 		tag: String,
 		meaning: Option<crate::tax_setup::TaxTagMeaning>,
 	},
-	/// v39. A tag's color as `#RRGGBB` in any case, or `nil` for the theme's.
+	/// v40. A tag's color as `#RRGGBB` in any case, or `nil` for the theme's.
 	/// Found by exact name; a tag only written in notes gets a row, and a
 	/// deleted one comes back. Any other color text is `Invalid`. The `tag`
 	/// entity.
@@ -517,19 +517,19 @@ pub enum Command {
 		tag: String,
 		color: Option<String>,
 	},
-	/// v39. Actual's `createTag`: a new row, or the row of that name brought
+	/// v40. Actual's `createTag`: a new row, or the row of that name brought
 	/// back with no color or description. The name must be one word without
 	/// `#`, else `Invalid`.
 	CreateTag {
 		tag: String,
 	},
-	/// v39. Hides a tag from the suggestions, or shows it again. A tag with
+	/// v40. Hides a tag from the suggestions, or shows it again. A tag with
 	/// no row gets one.
 	SetTagHidden {
 		tag: String,
 		hidden: bool,
 	},
-	/// v39. Deletes the tag's row and leaves every note as written. A tag
+	/// v40. Deletes the tag's row and leaves every note as written. A tag
 	/// with no live row is `NotFound`.
 	DeleteTag {
 		tag: String,

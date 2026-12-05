@@ -70,6 +70,9 @@ public protocol LocalBudgetSettings: Sendable {
 	/// per device too (`budget.collapsed`), never in the budget file.
 	func collapsedGroups(for budget: URL) -> Set<String>
 	func setCollapsedGroups(_ groups: Set<String>, for budget: URL)
+	/// The sidebar's pinned reports, accounts and goals, in order.
+	func pins(for budget: URL) -> [Pin]
+	func setPins(_ pins: [Pin], for budget: URL)
 }
 
 public extension AuditCheck {

@@ -268,7 +268,7 @@ public final class DashboardModel {
 	/// Payees, accounts and categories, for the widget filter editor's pickers.
 	public private(set) var names = BudgetNames.empty
 
-	@ObservationIgnored let workspace: WorkspaceModel
+	@ObservationIgnored public let workspace: WorkspaceModel
 
 	public init(workspace: WorkspaceModel) {
 		self.workspace = workspace
@@ -299,6 +299,7 @@ public final class DashboardModel {
 		hasLoaded = true
 		guard let sheets = loaded else { return }
 		self.sheets = sheets
+		workspace.noteCardTitles(sheets)
 		if pageID == nil || !sheets.contains(where: { $0.id == pageID }) { pageID = sheets.first?.id }
 		let names = await workspace.budgetNames()
 		guard generation == loadGeneration else { return }

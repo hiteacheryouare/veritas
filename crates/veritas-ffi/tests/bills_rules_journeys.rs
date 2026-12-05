@@ -3808,3 +3808,161 @@ fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
 	assert_eq!(water.last_paid_amount, Some(-4_150));
 	session.close().unwrap();
 }
+
+#[test]
+fn one_time_bills_that_have_run_and_ended_bills_are_listed_as_ended_but_paused_ones_are_not() {
+	let scratch = Scratch::new("ended-group");
+	let session = import(&scratch, &small_zip(), "veritas");
+	see(&session, "2026-10-31");
+	let once = |date: &str| BillDate::Once {
+		date: date.to_owned(),
+	};
+	let amount = BillAmount::Exact { amount: -4_000 };
+	create(
+		&session,
+		"ran",
+		bill("Ran", ACME, amount, once("2026-11-10"), None, true),
+	);
+	create(
+		&session,
+		"ahead",
+		bill("Ahead", ACME, amount, once("2026-12-20"), None, false),
+	);
+	create(
+		&session,
+		"rent",
+		bill(
+			"Rent",
+			LANDLORD,
+			amount,
+			monthly("2026-11-01", None),
+			None,
+			false,
+		),
+	);
+	let series = |id: &str, start: &str, end: BillRepeatEnd, auto_post: bool| {
+		create(
+			&session,
+			id,
+			bill(
+				id,
+				LANDLORD,
+				amount,
+				repeat(start, 1, BillFrequency::Monthly, None, end),
+				None,
+				auto_post,
+			),
+		);
+	};
+	series(
+		"dated",
+		"2026-09-10",
+		BillRepeatEnd::OnDate {
+			date: "2026-11-10".to_owned(),
+		},
+		true,
+	);
+	series(
+		"counted",
+		"2026-10-10",
+		BillRepeatEnd::AfterOccurrences { count: 2 },
+		true,
+	);
+	series(
+		"lastdue",
+		"2026-09-10",
+		BillRepeatEnd::OnDate {
+			date: "2026-11-10".to_owned(),
+		},
+		false,
+	);
+	series(
+		"later",
+		"2026-09-10",
+		BillRepeatEnd::OnDate {
+			date: "2027-12-10".to_owned(),
+		},
+		true,
+	);
+	series(
+		"morecount",
+		"2026-10-10",
+		BillRepeatEnd::AfterOccurrences { count: 6 },
+		true,
+	);
+	create(
+		&session,
+		"paused",
+		bill(
+			"Paused",
+			LANDLORD,
+			amount,
+			monthly("2026-11-05", None),
+			None,
+			false,
+		),
+	);
+	create(
+		&session,
+		"stopped",
+		bill(
+			"Stopped",
+			LANDLORD,
+			amount,
+			monthly("2026-11-07", None),
+			None,
+			false,
+		),
+	);
+	perform(
+		&session,
+		Command::PauseBill {
+			bill_id: "paused".to_owned(),
+		},
+	);
+	perform(
+		&session,
+		Command::EndBill {
+			bill_id: "stopped".to_owned(),
+		},
+	);
+	see(&session, "2026-11-13");
+	session.maintain("2026-11-13".to_owned()).unwrap();
+
+	let ended = |id: &str| bill_on(&session, id, "2026-11-13").is_ended;
+	assert_eq!(
+		bill_on(&session, "ran", "2026-11-13").state,
+		BillState::Active,
+		"Actual only completes a one-time bill on a later run"
+	);
+	assert!(ended("ran"), "a one-time bill that posted is done");
+	assert!(
+		ended("dated"),
+		"a repeating bill whose end date has passed is done"
+	);
+	assert!(
+		ended("counted"),
+		"a repeating bill that used its last occurrence is done"
+	);
+	assert!(
+		!ended("lastdue"),
+		"the last occurrence is still unpaid, so the bill is not done"
+	);
+	assert!(!ended("later"), "an end date still ahead keeps it listed");
+	assert!(
+		!ended("morecount"),
+		"occurrences still to come keep it listed"
+	);
+	assert!(ended("stopped"), "an ended bill is done");
+	assert!(
+		!ended("ahead"),
+		"a one-time bill still ahead stays in the list"
+	);
+	assert!(!ended("rent"), "a repeating bill stays in the list");
+	assert!(!ended("paused"), "a paused bill is not an ended one");
+	assert_eq!(
+		bill_on(&session, "paused", "2026-11-13").state,
+		BillState::Paused
+	);
+	session.close().unwrap();
+}

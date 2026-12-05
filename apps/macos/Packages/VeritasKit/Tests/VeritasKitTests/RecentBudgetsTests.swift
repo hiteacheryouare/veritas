@@ -244,11 +244,153 @@ struct RecentBudgetsTests {
 		#expect(model.alert != nil)
 		#expect(model.recents.entries.map(\.name) == ["b"])
 	}
+
+	@Test func aWindowIsntSettledUntilItKnowsWhetherThereIsABudgetToReopen() async {
+		let library = SwitchingLibrary()
+		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
+		recents.opened(name: "a", folder: Self.folder("a"))
+		library.holdsOpen = true
+		let model = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
+		#expect(!model.hasRestored, "the window shows no empty state before this")
+		let restoring = Task { await model.restore(directory: nil) }
+		while !library.isHoldingOpen { await Task.yield() }
+		#expect(!model.hasRestored)
+		library.releaseOpen()
+		#expect(await restoring.value)
+		#expect(model.hasRestored)
+
+		let nothing = WorkspaceModel(library: SwitchingLibrary(), recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		#expect(await nothing.restore(directory: nil) == false)
+		#expect(nothing.hasRestored, "with nothing to reopen, the empty state is the answer")
+	}
+
+	@Test func deletingTheOpenBudgetClosesItThenTrashesItsFolder() async {
+		let library = SwitchingLibrary()
+		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: Self.folder("a"))
+		model.askToDelete(name: "a", folder: Self.folder("a"))
+		#expect(model.pendingDeletion?.isOpen == true)
+		#expect(model.pendingDeletion?.title == "\"a\"")
+		await model.confirmDeletion(model.pendingDeletion!)
+		#expect(library.log == ["open a", "close a"])
+		#expect(library.trashed == [Self.folder("a")])
+		#expect(model.phase == .empty)
+		#expect(model.pendingDeletion == nil)
+		#expect(model.recents.entries.isEmpty)
+	}
+
+	@Test func deletingAnotherBudgetLeavesTheOpenOneAlone() async {
+		let library = SwitchingLibrary()
+		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: Self.folder("a"))
+		await model.reopen(directory: Self.folder("b"))
+		model.askToDelete(name: "a", folder: Self.folder("a"))
+		#expect(model.pendingDeletion?.isOpen == false)
+		await model.confirmDeletion(model.pendingDeletion!)
+		#expect(library.trashed == [Self.folder("a")])
+		#expect(model.overview?.name == "b")
+		#expect(model.recents.entries.map(\.name) == ["b"])
+	}
+
+	@Test func aBudgetOpenInAnotherWindowIsntDeleted() async {
+		let library = SwitchingLibrary()
+		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
+		let other = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
+		let model = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
+		await other.reopen(directory: Self.folder("a"))
+		model.askToDelete(name: "a", folder: Self.folder("a"))
+		await model.confirmDeletion(model.pendingDeletion!)
+		#expect(library.trashed.isEmpty)
+		#expect(model.alert != nil)
+		#expect(other.overview?.name == "a")
+	}
+
+	@Test func aBudgetTwoWindowsHaveOpenIsntDeletedFromEither() async {
+		let library = SwitchingLibrary()
+		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
+		let first = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
+		let second = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
+		await first.reopen(directory: Self.folder("a"))
+		await second.reopen(directory: Self.folder("a"))
+		second.askToDelete(name: "a", folder: Self.folder("a"))
+		#expect(second.pendingDeletion?.isOpen == true)
+		await second.confirmDeletion(second.pendingDeletion!)
+		#expect(library.trashed.isEmpty)
+		#expect(second.alert != nil)
+		#expect(second.overview?.name == "a", "the window that asked still has it open")
+		#expect(first.overview?.name == "a")
+		#expect(!library.log.contains("close a"))
+	}
+
+	@Test func aBudgetAnotherProcessHoldsIsntDeleted() async {
+		let library = SwitchingLibrary()
+		library.opensReadOnly = .openElsewhere
+		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: Self.folder("a"))
+		#expect(model.readOnly == .openElsewhere)
+		model.askToDelete(name: "a", folder: Self.folder("a"))
+		await model.confirmDeletion(model.pendingDeletion!)
+		#expect(library.trashed.isEmpty)
+		#expect(model.alert != nil)
+		#expect(model.overview?.name == "a", "it stays open")
+	}
+
+	@Test func aFailedTrashKeepsTheBudgetListed() async {
+		let library = SwitchingLibrary()
+		library.trashFails = true
+		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: Self.folder("a"))
+		await model.reopen(directory: Self.folder("b"))
+		model.askToDelete(name: "a", folder: Self.folder("a"))
+		await model.confirmDeletion(model.pendingDeletion!)
+		#expect(model.alert != nil)
+		#expect(model.recents.entries.map(\.name).contains("a"))
+	}
+
+	@Test func theCoreLibraryTrashesOnlyFoldersInsideItsBudgetsDirectory() async {
+		let library = CoreBudgetLibrary(budgetsDirectory: URL(filePath: "/tmp/veritas-budgets-test", directoryHint: .isDirectory))
+		let outside = [
+			"/tmp/veritas-budgets-test",
+			"/tmp/elsewhere/budget",
+			"/tmp/veritas-budgets-test/../elsewhere",
+			"/tmp/veritas-budgets-test-other/budget",
+			"/tmp/veritas-budgets-test/budget/deeper",
+		]
+		for path in outside {
+			await #expect(throws: FfiError.self) {
+				try await library.trashBudget(at: URL(filePath: path, directoryHint: .isDirectory))
+			}
+		}
+	}
+
+	@Test func theCoreLibraryTrashesABudgetFolderInsideItsBudgetsDirectory() async throws {
+		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-trash-\(UUID().uuidString)", directoryHint: .isDirectory)
+		let budget = root.appending(path: "budget-\(UUID().uuidString)", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: budget, withIntermediateDirectories: true)
+		defer {
+			try? FileManager.default.removeItem(at: root)
+			try? FileManager.default.removeItem(at: URL.homeDirectory.appending(path: ".Trash/\(budget.lastPathComponent)", directoryHint: .isDirectory))
+		}
+		try await CoreBudgetLibrary(budgetsDirectory: root).trashBudget(at: budget)
+		#expect(!FileManager.default.fileExists(atPath: budget.path(percentEncoded: false)))
+		#expect(FileManager.default.fileExists(atPath: root.path(percentEncoded: false)), "only the budget's folder went")
+	}
 }
 
 /// Opens one session per folder, named after it, and logs opens and closes.
-private final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
+final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	var log: [String] = []
+	var trashed: [URL] = []
+	var opensReadOnly: ReadOnlyKind?
+	var opensWithUndo = false
+	private(set) var sessions: [SwitchingSession] = []
+	var trashFails = false
+
+	func trashBudget(at folder: URL) async throws {
+		if trashFails { throw FfiError.Io(message: "Can't move it to the Trash.") }
+		trashed.append(folder)
+	}
+
 	var missing: Set<URL> = []
 	/// Holds the next open until `releaseOpen`, as a slow open would.
 	var holdsOpen = false
@@ -288,7 +430,9 @@ private final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 		}
 		let name = directory.lastPathComponent
 		log.append("open \(name)")
-		return SwitchingSession(name: name, directory: directory) { [weak self] in await self?.closed(name) }
+		let session = SwitchingSession(name: name, directory: directory, readOnly: opensReadOnly, canStep: opensWithUndo) { [weak self] in await self?.closed(name) }
+		sessions.append(session)
+		return session
 	}
 
 	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { try await open(directory: directory) }
@@ -297,26 +441,35 @@ private final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
 
-private final class SwitchingSession: BudgetSession, @unchecked Sendable {
+final class SwitchingSession: BudgetSession, @unchecked Sendable {
 	let name: String
 	let directory: URL
 	let closed: () async -> Void
 	let canExport = true
 
-	init(name: String, directory: URL, closed: @escaping () async -> Void) {
+	let readOnly: ReadOnlyKind?
+	let canStep: Bool
+	private var changed: (@Sendable () -> Void)?
+
+	init(name: String, directory: URL, readOnly: ReadOnlyKind? = nil, canStep: Bool = false, closed: @escaping () async -> Void) {
 		self.name = name
 		self.directory = directory
+		self.readOnly = readOnly
+		self.canStep = canStep
 		self.closed = closed
 	}
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: name, directory: directory, readOnly: nil, accountGroups: [])
+		BudgetOverview(name: name, directory: directory, readOnly: readOnly, canUndo: canStep, canRedo: canStep, accountGroups: [])
 	}
 
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
-	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
+	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws { self.changed = changed }
 	func close() async { await closed() }
+
+	/// A change made outside this window, as another process's write would announce.
+	func announceChange() { changed?() }
 }

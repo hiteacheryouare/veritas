@@ -49,7 +49,7 @@ pub struct EnvelopeGroup {
 	pub spent: i64,
 	pub available: i64,
 	pub envelopes: Vec<EnvelopeRow>,
-	/// v39. The group's note, from `notes` under the group's id.
+	/// v40. The group's note, from `notes` under the group's id.
 	#[uniffi(default = None)]
 	pub note: Option<String>,
 }

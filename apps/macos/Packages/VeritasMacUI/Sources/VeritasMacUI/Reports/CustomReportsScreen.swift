@@ -43,29 +43,8 @@ struct CustomReportsScreen: View {
 	}
 
 	@ToolbarContentBuilder private var toolbar: some ToolbarContent {
-		switch model.choice {
-		case .standard:
-			let standard = model.standard
-			ToolbarItem(placement: .navigation) {
-				PeriodStepper(standard.period.title, canGoForward: standard.canGoForward, previous: { Task { await standard.previous() } }, next: { Task { await standard.next() } }, id: "standard")
-			}
-			ToolbarItem(placement: .primaryAction) {
-				SpanPicker(selection: standard.span, choices: MonthSpan.allCases, title: \.title, id: "standard.range") { span in
-					if span == .custom {
-						isChoosingRange = true
-					} else {
-						Task { await standard.choose(span) }
-					}
-				}
-				.popover(isPresented: $isChoosingRange, arrowEdge: .bottom) {
-					MonthRangePicker(period: standard.period, thisMonth: standard.thisMonth) { first, last in
-						Task { await standard.setCustom(first: first, last: last) }
-					}
-				}
-			}
-		case .custom:
-			ToolbarItem(placement: .primaryAction) { CustomReportEditButton(model: model) }
-		}
+		ToolbarItem(placement: .navigation) { ReportBackButton(workspace: workspace) }
+		ReportChoiceToolbar(model: model, isChoosingRange: $isChoosingRange)
 		if model.canCreate {
 			ToolbarItem(placement: .primaryAction) {
 				Button {
