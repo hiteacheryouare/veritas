@@ -1,0 +1,163 @@
+---
+import { envelopes, laptopGoal, lastMonth, netWorth, totals } from "../../data/sample.ts";
+import { dollars } from "../../lib/format.ts";
+
+const groceries = envelopes.rows.find((e) => e.name === "Groceries")!;
+const firstMonth = netWorth.byMonthEnd[0][0];
+const laptopPct = ((laptopGoal.saved / laptopGoal.target) * 100).toFixed(1);
+---
+
+<section class="questions" aria-labelledby="questions-title">
+  <div class="wrap">
+    <h2 id="questions-title">Questions your books can answer.</h2>
+    <dl class="answers">
+      <div class="answer">
+        <dt>How much can I still spend on groceries this month?</dt>
+        <dd>
+          <span class="figure">
+            <span class="visually-hidden">{dollars(totals.groceriesLeft)}</span>
+            <span aria-hidden="true" data-count={totals.groceriesLeft}>{dollars(totals.groceriesLeft)}</span>
+          </span>
+          <span class="context">Budgeted {dollars(groceries.budgeted)}, spent {dollars(groceries.spent)}.</span>
+        </dd>
+      </div>
+      <div class="answer">
+        <dt>Did I spend less than I earned in {lastMonth}?</dt>
+        <dd>
+          <span class="figure positive">
+            <span class="visually-hidden">Yes, by {dollars(totals.netProfit)}</span>
+            <span aria-hidden="true" data-count={totals.netProfit} data-prefix="Yes, by ">Yes, by {dollars(totals.netProfit)}</span>
+          </span>
+          <span class="context">{dollars(totals.income)} came in. {dollars(totals.expenses)} went to spending.</span>
+        </dd>
+      </div>
+      <div class="answer">
+        <dt>When will I have enough for the new laptop?</dt>
+        <dd>
+          <span class="figure">In {laptopGoal.finishMonth}</span>
+          <span class="progress" style={`--v: ${laptopPct}%`} aria-hidden="true"><span></span></span>
+          <span class="context">{dollars(laptopGoal.saved, 0)} of {dollars(laptopGoal.target, 0)} saved so far.</span>
+        </dd>
+      </div>
+      <div class="answer">
+        <dt>What am I worth, after what I owe?</dt>
+        <dd>
+          <span class="figure">
+            <span class="visually-hidden">{dollars(totals.netWorth)}</span>
+            <span aria-hidden="true" data-count={totals.netWorth}>{dollars(totals.netWorth)}</span>
+          </span>
+          <span class="context">Up {dollars(totals.netWorthChange)} since the end of {firstMonth}.</span>
+        </dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<script>
+  import { dollars } from "../../lib/format.ts";
+  import { clamp, ease, motion } from "../../scripts/frame.ts";
+
+  function countUp(node: HTMLElement) {
+    const target = Number(node.dataset.count);
+    const prefix = node.dataset.prefix ?? "";
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = clamp((now - start) / 1200);
+      node.textContent = prefix + dollars(target * ease(t));
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+
+  if (motion && "IntersectionObserver" in window) {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const answer = entry.target as HTMLElement;
+          answer.classList.add("seen");
+          const figure = answer.querySelector<HTMLElement>("[data-count]");
+          if (figure) countUp(figure);
+          observer.unobserve(answer);
+        }
+      },
+      { threshold: 0, rootMargin: "0px 0px -15% 0px" },
+    );
+    document.querySelectorAll<HTMLElement>(".questions .answer").forEach((answer) => {
+      answer.classList.add("waiting");
+      const figure = answer.querySelector<HTMLElement>("[data-count]");
+      if (figure) figure.textContent = (figure.dataset.prefix ?? "") + dollars(0);
+      observer.observe(answer);
+    });
+  }
+</script>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .questions {
+    background: var(--paper);
+    color: var(--ink);
+    padding-block: clamp(6rem, 12vw, 10rem);
+
+    h2 {
+      font-size: clamp(2rem, 4.2vw, 3.5rem);
+      max-width: 16ch;
+      margin-bottom: clamp(2.5rem, 5vw, 4rem);
+    }
+  }
+
+  .answer {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0.75rem 4rem;
+    align-items: baseline;
+    padding-block: clamp(1.75rem, 3.5vw, 2.75rem);
+    border-top: 1px solid var(--rule);
+
+    @include below(767px) { grid-template-columns: 1fr; }
+  }
+
+  dt {
+    font-size: clamp(1.35rem, 2.3vw, 1.9rem);
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: -0.01em;
+    max-width: 22ch;
+  }
+
+  .figure {
+    display: block;
+    font-size: clamp(2.25rem, 5vw, 4.25rem);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1;
+    color: var(--indigo);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .positive { color: var(--good-text); }
+  .context { display: block; color: var(--ink-soft); margin-top: 0.6rem; }
+
+  .progress {
+    display: block;
+    height: 0.6rem;
+    max-width: 22rem;
+    margin-top: 1rem;
+    border-radius: 999px;
+    background: var(--track);
+    overflow: hidden;
+
+    span {
+      display: block;
+      height: 100%;
+      width: var(--v);
+      border-radius: inherit;
+      background: var(--mint);
+      transition: width 1.1s cubic-bezier(.2, .8, .2, 1);
+    }
+  }
+
+  .answer:global(.waiting) .progress span { width: 0; }
+  .answer:global(.seen) .progress span { width: var(--v); }
+</style>

@@ -1,0 +1,128 @@
+---
+import lockup from "../../../../../design/brand/svg/lockup-horizontal.svg?raw";
+import { inlineSvg } from "../../lib/svg.ts";
+
+const logo = inlineSvg(lockup, { "aria-hidden": "true" }, { coin: "coin", wordmark: "word" });
+---
+
+<header class="topbar" data-intro>
+  <a class="logo" href="/" aria-label="Veritas" set:html={logo} />
+  <a class="download" href="/#download">Download for Mac</a>
+</header>
+<div class="intro" aria-hidden="true">
+  <span class="scroll-cue">
+    <span>
+      Scroll
+      <svg viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 2l10 10L22 2" /></svg>
+    </span>
+  </span>
+</div>
+
+<script>
+  import { clamp, easeInOut, motion, onFrame } from "../../scripts/frame.ts";
+
+  if (motion) {
+    for (const bar of document.querySelectorAll<HTMLElement>("[data-intro]")) {
+      const logo = bar.querySelector<HTMLElement>(".logo");
+      const cue = bar.nextElementSibling?.querySelector<HTMLElement>(".scroll-cue");
+      if (!logo || !cue) continue;
+      onFrame(() => {
+        logo.style.transform = "none";
+        const slot = logo.getBoundingClientRect();
+        const scale = Math.min(innerWidth * 0.82, 1100) / slot.width;
+        const dx = innerWidth / 2 - (slot.left + slot.width / 2);
+        const dy = innerHeight * 0.4 - (slot.top + slot.height / 2);
+        const rest = 1 - easeInOut(clamp(scrollY / (innerHeight * 0.6)));
+        logo.style.transform = `translate(${dx * rest}px, ${dy * rest}px) scale(${1 + (scale - 1) * rest})`;
+        cue.style.opacity = String(1 - clamp(scrollY / (innerHeight * 0.15)));
+      });
+    }
+  }
+</script>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .topbar {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 10;
+    height: $bar-height;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: max(1rem, calc((100% - 77.5rem) / 2));
+    background: color-mix(in srgb, var(--indigo) 92%, transparent);
+    backdrop-filter: blur(14px) saturate(1.4);
+    -webkit-backdrop-filter: blur(14px) saturate(1.4);
+
+    .download {
+      @include below(480px) { padding: 0.5rem 0.95rem; font-size: 0.9rem; }
+    }
+  }
+
+  .logo {
+    display: block;
+    color: var(--on-indigo);
+    line-height: 0;
+    transform-origin: center;
+    will-change: transform;
+
+    :global(svg) { height: 1.85rem; width: auto; overflow: visible; }
+
+    @include below(480px) { :global(svg) { height: 1.45rem; } }
+
+    @include motion {
+      :global(.coin) {
+        animation: coin-in 900ms cubic-bezier(.2, .9, .25, 1) both;
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+      :global(.word) { animation: word-in 900ms 250ms cubic-bezier(.2, .8, .2, 1) both; }
+    }
+  }
+
+  .intro {
+    display: none;
+    @include motion { display: block; position: relative; height: 80svh; }
+  }
+
+  .scroll-cue {
+    position: absolute;
+    left: 50%;
+    bottom: clamp(1.5rem, 5svh, 3rem);
+    translate: -50% 0;
+    color: var(--on-indigo);
+    font-weight: 600;
+
+    > span {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.4rem;
+      animation: cue-in 600ms 1200ms ease-out both;
+    }
+
+    svg {
+      width: 1.75rem;
+      animation: cue-bob 1.6s 1.8s ease-in-out infinite;
+    }
+  }
+
+  @keyframes coin-in {
+    from { transform: rotate(-160deg) scale(0.4); opacity: 0; }
+  }
+
+  @keyframes cue-in {
+    from { opacity: 0; transform: translateY(-0.5rem); }
+  }
+
+  @keyframes cue-bob {
+    50% { transform: translateY(0.45rem); }
+  }
+
+  @keyframes word-in {
+    from { clip-path: inset(0 100% 0 0); opacity: 0; }
+    to { clip-path: inset(0 0 0 0); }
+  }
+</style>

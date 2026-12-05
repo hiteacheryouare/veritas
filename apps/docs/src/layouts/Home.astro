@@ -1,0 +1,22 @@
+---
+import Footer from "../components/home/Footer.astro";
+import Topbar from "../components/home/Topbar.astro";
+import "../styles/home.scss";
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+---
+
+<Base title={title} description={description} bodyClass="home">
+  <slot name="head" slot="head" />
+  <Topbar />
+  <main>
+    <slot />
+  </main>
+  <Footer />
+</Base>
