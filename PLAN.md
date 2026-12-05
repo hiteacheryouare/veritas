@@ -136,7 +136,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-IO-4 | Edits made in Veritas to data Actual understands look correct in Actual: budgets, transactions, transfers, splits, categories, goals as categories, bills as schedules, rules, custom reports and dashboard layout. | P0 |
 | R-IO-5 | Data Veritas doesn't model (unknown tables, unknown columns, unknown rule actions, unknown widget types, templates) passes through byte-identical. | P0 |
 | R-IO-6 | Veritas-only data lives in `veritas_*` tables inside the same SQLite file. Ryan accepted that Actual may drop it. In practice it survives, because Actual exports the raw db file. When re-importing, Veritas reconciles dangling references (for example, a goal whose category was deleted in Actual) without crashing. | P0 |
-| R-IO-7 | Version guard. Veritas compares the file's `__migrations__` ids to its supported manifest. A newer file opens **read-only** with a clear explanation. An older file is told to upgrade in Actual first. | P0 |
+| R-IO-7 | Version guard. Veritas compares the file's `__migrations__` ids to its supported manifest. A newer file opens **read-only** with a clear explanation. An older file is told to upgrade in Actual first. Amended by D85: an import from a newer Actual is read-write when every unknown migration is post-cutoff, and budgets live in Veritas's own document, which Actual's migrations never touch. | P0 |
 | R-IO-8 | Veritas never modifies the source zip or any Actual app data. Importing always copies. | P0 |
 | R-IO-9 | "Import from Actual on this Mac" reads the Electron app's budget directory directly, read-only, and refuses while Actual is running. | P2 |
 
@@ -228,9 +228,9 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-REL-1 | Every user action is exactly one SQLite transaction. A crash or power loss loses at most the in-flight action, and the file is always valid. | P0 |
 | R-REL-2 | `PRAGMA integrity_check` plus an **invariant audit** on open and before export. The audit covers transfer pairs consistent, split children summing to parent, no live rows referencing missing rows, budget months consistent, and mapping tables acyclic. Violations are reported and never auto-"fixed" silently. | P0 |
 | R-REL-3 | Automatic local snapshots: on open, before import/export/version changes/bulk edits/rule apply, and hourly while dirty. Retention is configurable (default 48 hourly, 30 daily, 12 monthly). One-click restore. | P0 |
-| R-REL-4 | Scheduled Actual-format `.zip` backup to a user-chosen folder (Ryan's OneDrive folder). The write is atomic (temp file then rename). Failures alert the user and never block editing. | P0 |
+| R-REL-4 | Scheduled Actual-format `.zip` backup to a user-chosen folder (Ryan's OneDrive folder). The write is atomic (temp file then rename). Failures alert the user and never block editing. Amended by D85: on by default, daily, folder chosen during onboarding, with a copy of the `.veritas` document beside the zip. | P0 |
 | R-REL-5 | Unlimited undo/redo per session, covering every command. | P0 |
-| R-REL-6 | Single-writer lock per budget, so a second window or instance on the same file gets read-only access. | P0 |
+| R-REL-6 | Single-writer lock per budget, so a second window or instance on the same file gets read-only access. Amended by D85: the lock belongs to the working copy bound to one document file, and other Macs are covered by the document's lease and conflict detection (D85 §4). | P0 |
 | R-REL-7 | The Rust core never panics across the FFI boundary. All failures are typed errors, and the UI shows actionable messages. | P0 |
 
 ## 4.9 Performance (R-PERF)
@@ -804,7 +804,7 @@ No third-party Swift packages are planned. Anything not on this list needs Ryan'
 - Read PLAN.md §0–§7 and your workstream brief before touching code.
 - Work only in your workstream's directories, on branch ws/<id>, in your own worktree. Delete the worktree and branch after merge.
 - Actual's behavior is the spec for anything touching the file format or budget math. Check reference/actual/ and the oracle; never guess. Cite file:line in PRs.
-- veritas-store is the only code that knows Actual column names. Never INSERT OR REPLACE an Actual row. Never hard-delete an Actual row. Never write __migrations__.
+- veritas-store is the only code that knows Actual column names. Never INSERT OR REPLACE an Actual row. Never hard-delete an Actual row. Never write __migrations__. (D85: from Phase A this rule names `veritas-actual`, the Actual adapter, and `veritas-store` becomes the native store.)
 - No unwrap/expect/panic in non-test core code. All errors are typed.
 - No business logic in Swift. Numbers on screen come from the core.
 - Every behavior change ships with a test, and parity changes ship with a differential test against the oracle.

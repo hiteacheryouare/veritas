@@ -58,6 +58,7 @@ Ryan picked, 2026-12-05:
 - **The file's balance wins.** If a value-update row, or any earlier real row, was added, edited, moved or deleted in Actual, the valuation takes the file's balance and is flagged for review with the old value shown, so export, import, export stays identical (VAL-11.4, VAL-11.7).
 - **What Actual shows.** Its balances and net worth match Veritas to the cent. Its reports see uncategorized off-budget rows; its budget and To Budget are unaffected (VAL-11.8).
 - **What can't survive** if a tool drops the side table: `source`, `note` and zero-change confirmations. No balance is lost (VAL-11.9).
+- **Derived rows and D85's comparisons.** Value-update adjustments exist in no transactions table in the native store, but they are real rows in an exported Actual file. D85's export diff, its export self-check and round-trip family 1 therefore compare the native model with every derived row materialized as the transaction it exports to, with its exported id (VAL-11.2). Without that step a no-edit round trip would show the value-update rows as differences.
 - Tests: D85 family 1 on a fixture with valuations; family 2 with back-dated edits under a valuation; VT-16 in the spec.
 
 ### Statement import (D86)
