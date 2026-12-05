@@ -121,6 +121,12 @@ undo_names! {
 	ChangeTaxBucket => "Change Tax Bucket",
 	ChangeTaxTag => "Change Tax Tag",
 
+	SetTagColor => "Set Tag Color",
+	CreateTag => "Create Tag",
+	HideTag => "Hide Tag",
+	ShowTag => "Show Tag",
+	DeleteTag => "Delete Tag",
+
 	AddWhatIf => "Add What-If",
 	RenameWhatIf => "Rename What-If",
 	DeleteWhatIf => "Delete What-If",

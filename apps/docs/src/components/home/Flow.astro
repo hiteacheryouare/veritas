@@ -1,0 +1,30 @@
+---
+import { flowTones, income, notSpending, spending, totals } from "../../data/sample.ts";
+import Sankey from "./Sankey.astro";
+
+const data = {
+  sources: income.sources,
+  groups: spending.groups,
+  ends: { ...spending.ends, ...notSpending },
+  unallocated: totals.unallocated,
+  tones: flowTones,
+};
+---
+
+<section class="flow" aria-labelledby="flow-title">
+  <div class="wrap">
+    <h2 id="flow-title">Where did {spending.month}'s money go?</h2>
+  </div>
+  <Sankey id="flow-sankey" label={`${spending.month}'s income and where it went`} data={data} />
+</section>
+
+<style lang="scss">
+  .flow {
+    padding-top: clamp(5rem, 10vw, 8rem);
+
+    h2 {
+      font-size: clamp(2rem, 4.2vw, 3.5rem);
+      margin-bottom: clamp(2rem, 4vw, 3rem);
+    }
+  }
+</style>

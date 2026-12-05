@@ -20,6 +20,11 @@ struct WorkspaceWindow: View {
 	@SceneStorage("destination") private var storedDestination = Destination.start
 	@SceneStorage("budgetDirectory") private var storedBudgetDirectory = ""
 
+	private var tagColorSetter: ((String, String?) -> Void)? {
+		guard model.readOnly == nil else { return nil }
+		return { tag, color in Task { await model.setTagColor(tag, color) } }
+	}
+
 	var body: some View {
 		@Bindable var model = model
 		Group {
@@ -47,6 +52,9 @@ struct WorkspaceWindow: View {
 		.frame(minWidth: 900, minHeight: 560)
 		.background(.surfaceWindow)
 		.tint(Color.accent)
+		.environment(\.identities, model.identities)
+		.environment(\.tagDirectory, model.tagDirectory)
+		.environment(\.setTagColor, tagColorSetter)
 		.focusedSceneValue(\.workspace, model)
 		.focusedSceneValue(\.tour, tour)
 		.fileImporter(isPresented: $model.isImportPanelShown, allowedContentTypes: [.zip]) { result in
@@ -66,6 +74,8 @@ struct WorkspaceWindow: View {
 				TransactionSheet(model: TransactionEditorModel(workspace: model, accountID: model.currentAccountID))
 			} else if sheet == .moveMoney {
 				MoveMoneySheet(model: MoveMoneyModel(workspace: model, fromID: model.currentAccountID))
+			} else if sheet == .manageTags {
+				TagManagerSheet(workspace: model)
 			} else {
 				PlaceholderSheet(sheet: sheet)
 			}

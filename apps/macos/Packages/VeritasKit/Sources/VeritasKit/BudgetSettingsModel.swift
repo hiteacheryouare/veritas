@@ -124,6 +124,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private var folders: [URL: URL] = [:]
 	private var schedules: [URL: BackupSchedule] = [:]
 	private var packets: [String: StatementPacket] = [:]
+	private var collapsed: [URL: Set<String>] = [:]
 	private var pinned: [URL: [Pin]] = [:]
 
 	public init() {}
@@ -158,5 +159,13 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 
 	public func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int) {
 		lock.withLock { packets["\(budget.path)|\(year)"] = packet }
+	}
+
+	public func collapsedGroups(for budget: URL) -> Set<String> {
+		lock.withLock { collapsed[budget] ?? [] }
+	}
+
+	public func setCollapsedGroups(_ groups: Set<String>, for budget: URL) {
+		lock.withLock { collapsed[budget] = groups }
 	}
 }

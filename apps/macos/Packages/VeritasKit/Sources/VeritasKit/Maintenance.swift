@@ -59,7 +59,7 @@ public enum BackupSchedule: String, CaseIterable, Hashable, Sendable {
 }
 
 /// Per-budget settings the Mac keeps rather than the budget file: the backup
-/// folder's security-scoped bookmark and the schedule.
+/// folder's security-scoped bookmark, the schedule and which groups are folded.
 public protocol LocalBudgetSettings: Sendable {
 	/// Resolves the saved folder and starts its sandbox access, or `nil`.
 	func backupFolder(for budget: URL) -> URL?
@@ -69,6 +69,10 @@ public protocol LocalBudgetSettings: Sendable {
 	/// The statement packet's layout and text for a statement year, kept here and not in the budget file.
 	func statementPacket(for budget: URL, year: Int) -> StatementPacket?
 	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int)
+	/// The category groups folded shut on the Budget screen. Actual keeps this
+	/// per device too (`budget.collapsed`), never in the budget file.
+	func collapsedGroups(for budget: URL) -> Set<String>
+	func setCollapsedGroups(_ groups: Set<String>, for budget: URL)
 	/// The sidebar's pinned reports, accounts and goals, in order.
 	func pins(for budget: URL) -> [Pin]
 	func setPins(_ pins: [Pin], for budget: URL)

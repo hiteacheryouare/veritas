@@ -70,6 +70,17 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		"\(key(budget))|\(year)"
 	}
 
+	func collapsedGroups(for budget: URL) -> Set<String> {
+		let all = defaults.dictionary(forKey: "collapsedBudgetGroups") as? [String: [String]]
+		return Set(all?[key(budget)] ?? [])
+	}
+
+	func setCollapsedGroups(_ groups: Set<String>, for budget: URL) {
+		var all = defaults.dictionary(forKey: "collapsedBudgetGroups") as? [String: [String]] ?? [:]
+		all[key(budget)] = groups.isEmpty ? nil : groups.sorted()
+		defaults.set(all, forKey: "collapsedBudgetGroups")
+	}
+
 	func pins(for budget: URL) -> [Pin] {
 		let stored = (defaults.dictionary(forKey: "sidebarPins") as? [String: Data])?[key(budget)]
 		return stored.flatMap { try? JSONDecoder().decode([Pin].self, from: $0) } ?? []

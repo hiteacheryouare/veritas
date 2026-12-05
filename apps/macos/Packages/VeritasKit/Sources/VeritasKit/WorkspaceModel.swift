@@ -73,6 +73,8 @@ public final class WorkspaceModel {
 	public private(set) var upgradedKeys: Set<String> = []
 	/// What each account and category shows beside its name (R-ACC).
 	public private(set) var identities = IdentityDirectory.empty
+	/// The tags and the colors of their chips.
+	public private(set) var tagDirectory = TagDirectory.empty
 	/// A Revert started from a screen, kept while it asks a question
 	/// (MIG-4.7, MIG-5.6).
 	public var reverting: UpgradeModel?
@@ -85,6 +87,8 @@ public final class WorkspaceModel {
 	public var isAssistantShown = false
 	public var isDense = false
 	public var showsHiddenEnvelopes = false
+	/// The groups folded shut on the Budget screen, remembered per budget on this Mac.
+	public private(set) var collapsedGroups: Set<String> = []
 	/// The what-ifs Forecast compares against the baseline, in the order
 	/// chosen, kept here so the What-ifs page and Forecast share them.
 	public var comparedScenarios: [String] = []
@@ -640,10 +644,12 @@ public final class WorkspaceModel {
 		readOnly = nil
 		canExport = false
 		settings = nil
+		collapsedGroups = []
 		pins = []
 		cardTitles = [:]
 		cardTitlesLoaded = false
 		identities = .empty
+		tagDirectory = .empty
 		integrityReport = nil
 		sheet = nil
 		comparedScenarios = []
@@ -659,6 +665,7 @@ public final class WorkspaceModel {
 			if upgraded != upgradedKeys { upgradedKeys = upgraded }
 			let shown = try await Self.identities(of: session)
 			if shown != identities { identities = shown }
+			await refreshTags(of: session)
 			if sheet == .integrityReport, integrityReport == .budget(findings: nil) {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
@@ -739,6 +746,13 @@ public final class WorkspaceModel {
 		}
 	}
 
+	public func setCollapsedGroups(_ groups: Set<String>) {
+		collapsedGroups = groups
+		if let directory = overview?.directory {
+			localSettings.setCollapsedGroups(groups, for: directory)
+		}
+	}
+
 	public func toggleDense() {
 		guard canToggleDense else { return }
 		isDense.toggle()
@@ -774,8 +788,10 @@ public final class WorkspaceModel {
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
+			collapsedGroups = localSettings.collapsedGroups(for: overview.directory)
 			pins = localSettings.pins(for: overview.directory)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
+			await refreshTags(of: opened)
 			phase = .open
 			hold(overview.directory)
 			recents.opened(name: overview.name, folder: overview.directory)
@@ -821,6 +837,11 @@ public final class WorkspaceModel {
 		}
 	}
 
+	private func refreshTags(of session: any BudgetSession) async {
+		let loaded = TagDirectory(tags: (try? await session.tags()) ?? [])
+		if loaded != tagDirectory { tagDirectory = loaded }
+	}
+
 	private static func identities(of session: any BudgetSession) async throws -> IdentityDirectory {
 		IdentityDirectory(accounts: try await session.accountIdentities(), categories: try await session.categoryEmojis())
 	}
@@ -832,5 +853,20 @@ public final class WorkspaceModel {
 		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }) {
 			destination = .screen(.accounts)
 		}
+	}
+}
+
+public extension WorkspaceModel {
+	/// A tag's chip color: `nil` is the theme's. Works for a tag only written in notes.
+	func setTagColor(_ tag: String, _ color: String?) async {
+		await perform(.setTagColor(tag: tag, color: color))
+	}
+
+	func setTagHidden(_ tag: String, _ hidden: Bool) async {
+		await perform(.setTagHidden(tag: tag, hidden: hidden))
+	}
+
+	func deleteTag(_ tag: String) async {
+		await perform(.deleteTag(tag: tag))
 	}
 }
