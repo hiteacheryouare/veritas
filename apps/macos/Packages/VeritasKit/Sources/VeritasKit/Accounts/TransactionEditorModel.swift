@@ -60,11 +60,14 @@ public final class TransactionEditorModel: Identifiable {
 	public private(set) var transferAsks = false
 
 	@ObservationIgnored let workspace: WorkspaceModel
+	/// The `#tag` list under the notes field.
+	public let tags: TagCompletionModel
 	@ObservationIgnored let reader: any AmountReader
 	@ObservationIgnored private var amountTouched = false
 
 	public init(workspace: WorkspaceModel, accountID: String, editing: RegisterRow? = nil, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
+		tags = TagCompletionModel(workspace: workspace)
 		self.reader = reader
 		self.editing = editing
 		self.accountID = editing?.accountId ?? accountID

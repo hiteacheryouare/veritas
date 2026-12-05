@@ -40,6 +40,36 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testTypingAHashInNotesSuggestsExistingTagsAndTabAcceptsOne() {
+		let app = openChecking()
+		app.typeKey("n", modifierFlags: .command)
+		let sheet = app.descendants(matching: .any)["sheet.transaction"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		let notes = sheet.textFields["transaction.notes"]
+		notes.click()
+		notes.typeText("Pharmacy #med")
+		let suggestion = app.descendants(matching: .any)["tagSuggestion.medical"]
+		XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+		app.typeKey(.tab, modifierFlags: [])
+		XCTAssertTrue(waitUntil { (notes.value as? String) == "Pharmacy #medical " })
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	@MainActor
+	func testTagManagerListsTagsAndHidesOne() {
+		let app = openChecking()
+		app.typeKey("k", modifierFlags: .command)
+		app.typeText("Manage tags")
+		app.typeKey(.return, modifierFlags: [])
+		let sheet = app.descendants(matching: .any)["sheet.manageTags"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		XCTAssertTrue(sheet.descendants(matching: .any)["tag.medical"].exists)
+		sheet.buttons["tag.hide.medical"].click()
+		XCTAssertTrue(waitUntil { sheet.buttons["tag.hide.medical"].label == "Show" })
+		attachScreenshot(of: app, named: "tag-manager")
+	}
+
+	@MainActor
 	func testQuickEntryFillsFromThePayeesLastTransaction() {
 		// R-ACC-4, D38
 		let app = openChecking()

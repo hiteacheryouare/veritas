@@ -29,6 +29,22 @@ struct AccountRegisterScreen: View {
 
 	private var account: AccountDetail? { accounts.account(accountID) }
 
+	private var notesContext: RegisterNotesContext {
+		RegisterNotesContext(
+			tags: workspace.tagDirectory,
+			edit: { row in
+				if row.transferAccountId != nil, row.lines.isEmpty {
+					moving = MoveMoneyModel(workspace: workspace, fromID: accountID, editing: row)
+				} else {
+					editing = TransactionEditorModel(workspace: workspace, accountID: accountID, editing: row)
+				}
+			},
+			setTagColor: { tag, color in Task { await workspace.setTagColor(tag, color) } },
+			manageTags: { workspace.perform(.manageTags) },
+			isReadOnly: register.isReadOnly
+		)
+	}
+
 	/// No transactions at all, as opposed to none that match the filters.
 	private var isEmpty: Bool { register.hasLoaded && register.total == 0 && register.filter == RegisterModel.unfiltered }
 
@@ -100,7 +116,7 @@ struct AccountRegisterScreen: View {
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s2)
 			.padding(.bottom, Spacing.s3)
-			RegisterTable(model: register) { row in
+			RegisterTable(model: register, notes: notesContext) { row in
 				if row.transferAccountId != nil, row.lines.isEmpty {
 					moving = MoveMoneyModel(workspace: workspace, fromID: accountID, editing: row)
 				} else {

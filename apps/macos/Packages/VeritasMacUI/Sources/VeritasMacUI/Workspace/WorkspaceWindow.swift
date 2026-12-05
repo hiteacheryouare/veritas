@@ -68,6 +68,8 @@ struct WorkspaceWindow: View {
 				TransactionSheet(model: TransactionEditorModel(workspace: model, accountID: model.currentAccountID))
 			} else if sheet == .moveMoney {
 				MoveMoneySheet(model: MoveMoneyModel(workspace: model, fromID: model.currentAccountID))
+			} else if sheet == .manageTags {
+				TagManagerSheet(workspace: model)
 			} else {
 				PlaceholderSheet(sheet: sheet)
 			}

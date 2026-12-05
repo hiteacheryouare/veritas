@@ -138,6 +138,7 @@ private struct PaletteRow: View {
 		case .perform(.addTransaction): "plus"
 		case .perform(.moveMoney): "arrow.left.arrow.right"
 		case .perform(.newBill): "calendar.badge.plus"
+		case .perform(.manageTags): "tag"
 		}
 	}
 }
