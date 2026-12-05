@@ -542,6 +542,13 @@ public final class WorkspaceModel {
 		return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
 	}
 
+	/// The inverse of `today`: a `YYYY-MM-DD` civil date as a local-noon `Date`.
+	public nonisolated static func date(fromCivil text: String, calendar: Calendar = .current) -> Date? {
+		let parts = text.split(separator: "-").compactMap { Int($0) }
+		guard parts.count == 3 else { return nil }
+		return calendar.civil.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
+	}
+
 	public func showOpenPicker() {
 		budgetList = nil
 		isOpenPickerShown = true

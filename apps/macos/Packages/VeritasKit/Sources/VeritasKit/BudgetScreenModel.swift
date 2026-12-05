@@ -45,6 +45,15 @@ public final class BudgetScreenModel {
 		CategoryEmojiModel(workspace: workspace, categoryID: categoryID)
 	}
 
+	public func turnIntoGoalEditor(for categoryID: String) -> TurnIntoGoalModel {
+		TurnIntoGoalModel(workspace: workspace, categoryID: categoryID)
+	}
+
+	/// An open goal already holds this envelope's place, so there is nothing to turn.
+	public func isGoal(_ categoryID: String) -> Bool {
+		goals.contains { $0.categoryId == categoryID }
+	}
+
 	public func hasUpgradedKind(_ categoryID: String) -> Bool {
 		workspace.isUpgraded("kind:\(categoryID)")
 	}

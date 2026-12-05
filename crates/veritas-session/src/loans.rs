@@ -126,6 +126,7 @@ pub fn set_loan_terms(
 			loan_payment: terms.payment,
 			loan_payment_day: terms.payment_day,
 			lender: terms.lender,
+			label: meta.label.clone(),
 		},
 	})])
 }

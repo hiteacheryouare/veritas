@@ -183,6 +183,34 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testAnEnvelopeTurnsIntoAGoalFromItsMenu() {
+		let app = openBudget()
+		let envelope = app.descendants(matching: .any)["envelope.gifts"]
+		XCTAssertTrue(envelope.waitForExistence(timeout: 5))
+		envelope.rightClick()
+		app.menuItems["Turn into Goal…"].click()
+		let sheet = app.descendants(matching: .any)["sheet.turnIntoGoal"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "turn-into-goal")
+		sheet.buttons["turnIntoGoal.create"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+	}
+
+	@MainActor
+	func testAGoalTurnsBackIntoAnEnvelopeFromItsMenu() {
+		let app = openGoals()
+		let laptop = app.descendants(matching: .any)["goal.laptop"]
+		XCTAssertTrue(laptop.waitForExistence(timeout: 5))
+		laptop.rightClick()
+		contextItem(app, "Turn into Envelope…")?.click()
+		let sheet = app.descendants(matching: .any)["sheet.turnIntoEnvelope"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "turn-into-envelope")
+		sheet.buttons["turnIntoEnvelope.confirm"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+	}
+
+	@MainActor
 	func testAddingRenamingAndDeletingAnEnvelope() {
 		let app = openBudget()
 		app.descendants(matching: .any)["group.housing"].rightClick()

@@ -335,14 +335,18 @@ pub fn retarget_goal(
 			"Reopen this goal before giving it a new target.".to_owned(),
 		));
 	}
-	let writes = engine::target_writes(
-		data,
-		sheet,
-		&goal.category,
-		target,
-		sheet.today().year_month(),
-	)?;
-	let mut planned = rows(data, &writes);
+	let mut planned = if crate::migration::has_actual_goal(data, &goal.category) {
+		let writes = engine::target_writes(
+			data,
+			sheet,
+			&goal.category,
+			target,
+			sheet.today().year_month(),
+		)?;
+		rows(data, &writes)
+	} else {
+		Vec::new()
+	};
 	planned.push(Row::Goal(Goal {
 		target,
 		target_date,

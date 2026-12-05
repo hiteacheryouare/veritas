@@ -98,19 +98,14 @@ pub fn create_account(
 	Ok((rows, id))
 }
 
-/// A new account's loan terms, checked. Only a loan or a mortgage, which
-/// land in the sidebar's Loans group, take them (R-DEBT-1).
+/// A new account's loan terms, checked. Only a loan kind, which lands in
+/// the sidebar's Loans group, takes them (R-DEBT-1).
 pub fn loan_terms_for(new: &NewAccount) -> Result<Option<veritas_domain::LoanTerms>, CoreError> {
 	let Some(terms) = &new.loan else {
 		return Ok(None);
 	};
-	if !matches!(
-		new.kind,
-		veritas_domain::NewAccountKind::Loan | veritas_domain::NewAccountKind::Mortgage
-	) {
-		return Err(CoreError::Invalid(
-			"Only a loan or a mortgage has loan terms.".to_owned(),
-		));
+	if !new.kind.is_loan() {
+		return Err(CoreError::Invalid("Only a loan has loan terms.".to_owned()));
 	}
 	crate::loans::checked_terms(terms).map(Some)
 }

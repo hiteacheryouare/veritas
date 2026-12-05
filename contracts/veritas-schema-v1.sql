@@ -20,14 +20,15 @@ CREATE TABLE IF NOT EXISTS veritas_category_meta (
 	archived_on INTEGER
 );
 
--- docs/finance/statements.md ST-2 (kind) and docs/finance/debt.md (loan fields, R-DEBT-1).
+-- docs/finance/statements.md ST-2 (kind), ST-11.10 (label) and docs/finance/debt.md (loan fields, R-DEBT-1).
 CREATE TABLE IF NOT EXISTS veritas_account_meta (
 	account_id TEXT PRIMARY KEY,
 	kind TEXT CHECK (kind IN ('asset', 'liability')),
 	loan_rate_bps INTEGER CHECK (loan_rate_bps >= 0),
 	loan_payment INTEGER CHECK (loan_payment >= 0),
 	loan_payment_day INTEGER CHECK (loan_payment_day BETWEEN 1 AND 31),
-	lender TEXT
+	lender TEXT,
+	label TEXT
 );
 
 -- R-GOAL-*, docs/finance/debt.md DEBT-8. status moves forward, except an explicit Reopen (DEBT-8.2).

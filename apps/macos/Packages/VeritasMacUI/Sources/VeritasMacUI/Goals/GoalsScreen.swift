@@ -15,6 +15,7 @@ struct GoalsScreen: View {
 	@State private var closing: GoalSummary?
 	@State private var retargeting: GoalSummary?
 	@State private var choosingIcon: GoalSummary?
+	@State private var envelopeEditor: (goal: GoalSummary, model: TurnIntoEnvelopeModel)?
 	@State private var focusing: String?
 	@FocusState private var hasKeyFocus: Bool
 
@@ -96,6 +97,9 @@ struct GoalsScreen: View {
 		.sheet(item: $closing) { goal in CloseGoalSheet(goals: goals, goal: goal) }
 		.sheet(item: $retargeting) { goal in RetargetGoalSheet(goals: goals, goal: goal) }
 		.sheet(item: $choosingIcon) { goal in GoalIconSheet(goals: goals, goal: goal) }
+		.sheet(item: Binding(get: { envelopeEditor?.model }, set: { if $0 == nil { envelopeEditor = nil } })) { model in
+			TurnIntoEnvelopeSheet(model: model, name: envelopeEditor?.goal.name ?? "")
+		}
 		.task(id: workspace.changeCount) {
 			await goals.load()
 			if let id = focusing {
@@ -164,6 +168,10 @@ struct GoalsScreen: View {
 			Button("Reopen Goal") { Task { await goals.reopen(goal) } }
 		}
 		Button("Change Icon…") { choosingIcon = goal }
+		if goal.isOpen {
+			Button("Turn into Envelope…") { envelopeEditor = (goal, goals.turnIntoEnvelopeEditor(for: goal)) }
+				.accessibilityIdentifier("goal.turnIntoEnvelope")
+		}
 		PinMenuButton(model: workspace, pin: .goal(id: goal.id))
 		let upgrade = "goal:\(goal.categoryId)"
 		if workspace.isUpgraded(upgrade) {

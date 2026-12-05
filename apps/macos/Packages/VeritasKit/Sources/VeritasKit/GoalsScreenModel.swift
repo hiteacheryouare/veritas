@@ -136,6 +136,10 @@ public final class GoalsScreenModel {
 		}
 	}
 
+	public func turnIntoEnvelopeEditor(for goal: GoalSummary) -> TurnIntoEnvelopeModel {
+		TurnIntoEnvelopeModel(workspace: workspace, goalID: goal.id)
+	}
+
 	/// Envelopes a goal's leftover can go to, from this month's budget.
 	public func destinations() async -> CloseDestinations? {
 		let goalCategories = Set(goals.map(\.categoryId))

@@ -20,6 +20,7 @@ struct AssistantReadOnlyTests {
 	static let allowedQueries: Set<String> = [
 		"netProfitPeriod(first:last:)",
 		"budgetHabits(today:)",
+		"adviceFigures(today:)",
 		"periodGuard(question:)",
 		"spendingByCategory(first:last:)",
 		"balanceSheet(asOf:)",
@@ -58,7 +59,7 @@ struct AssistantReadOnlyTests {
 		let queries = RecordingQueries()
 		let context = AssistantContext(queries: queries, format: MoneyFormat(), today: "2026-11-17")
 		let tools = PeriodGuardedTool.guarding(AssistantTools.all(context), asked: AskedQuestion(), queries: queries)
-		#expect(tools.count == 15)
+		#expect(tools.count == 16)
 		for tool in tools {
 			for child in Self.descendants(of: tool) {
 				#expect(!(child is any BudgetSession), "\(tool.name) holds a session")
@@ -72,6 +73,7 @@ struct AssistantReadOnlyTests {
 		_ = try? await IncomeTool(context: context).call(arguments: .init(period: "this year"))
 		_ = try? await BudgetTool(context: context).call(arguments: .init(name: "Groceries", period: ""))
 		_ = try? await BudgetHabitsTool(context: context).call(arguments: .init())
+		_ = try? await BudgetRoomTool(context: context).run(AssistantToolInput([:]))
 		_ = try? await NetProfitTool(context: context).call(arguments: .init(period: "May to October 2026"))
 		_ = try? await BudgetMonthTool(context: context).call(arguments: .init(period: "2026-10"))
 		_ = try? await AccountsTool(context: context).call(arguments: .init())
@@ -140,6 +142,7 @@ final class RecordingQueries: ReadOnlyBudgetQueries {
 
 	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod { throw record("netProfitPeriod(first:last:)") }
 	func budgetHabits(today: String) async throws -> BudgetHabits { throw record("budgetHabits(today:)") }
+	func adviceFigures(today: String) async throws -> AdviceFigures { throw record("adviceFigures(today:)") }
 	func periodGuard(question: String) async throws -> PeriodGuard {
 		_ = record("periodGuard(question:)")
 		return guarded

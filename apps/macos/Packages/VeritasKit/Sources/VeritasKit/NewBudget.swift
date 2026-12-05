@@ -36,7 +36,8 @@ public struct CurrencyOption: Hashable, Identifiable, Sendable {
 
 public extension NewAccountKind {
 	static let allCases: [NewAccountKind] = [
-		.checking, .savings, .cash, .creditCard, .lineOfCredit, .investment, .retirement, .property, .loan, .mortgage
+		.checking, .savings, .cash, .creditCard, .lineOfCredit, .investment, .retirement, .property, .vehicle, .otherAsset,
+		.studentLoan, .mortgage, .autoLoan, .personalLoan, .loan
 	]
 
 	var title: String {
@@ -46,11 +47,16 @@ public extension NewAccountKind {
 		case .cash: "Cash"
 		case .creditCard: "Credit card"
 		case .lineOfCredit: "Line of credit"
-		case .investment: "Investment"
+		case .investment: "Brokerage"
 		case .retirement: "Retirement"
-		case .property: "Property"
-		case .loan: "Loan"
+		case .property: "House"
+		case .vehicle: "Vehicle"
+		case .otherAsset: "Other asset"
+		case .studentLoan: "Student loan"
 		case .mortgage: "Mortgage"
+		case .autoLoan: "Auto loan"
+		case .personalLoan: "Personal loan"
+		case .loan: "Other loan"
 		}
 	}
 
@@ -60,10 +66,13 @@ public extension NewAccountKind {
 		switch self {
 		case .checking, .savings, .cash: .cash
 		case .creditCard, .lineOfCredit: .credit
-		case .investment, .retirement, .property: .investments
-		case .loan, .mortgage: .loans
+		case .investment, .retirement, .property, .vehicle, .otherAsset: .investments
+		case .loan, .mortgage, .studentLoan, .autoLoan, .personalLoan: .loans
 		}
 	}
+
+	/// A kind that takes loan terms (R-DEBT-1).
+	var isLoan: Bool { group == .loans }
 
 	/// The core takes what's owed on these as a positive amount.
 	var isOwed: Bool {

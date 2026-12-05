@@ -726,7 +726,7 @@ Veritas keeps what Actual can't express in its own tables in the same `db.sqlite
 | `veritas_category_meta` | a category's kind, tax bucket and archive date (CLS-3, TAX-2, R-BUD-5) |
 | `veritas_account_identity` | an account's emoji, bundled bank logo id or uploaded PNG (R-ACC) |
 | `veritas_category_emoji` | a category's own emoji, or a deliberate none (R-ACC) |
-| `veritas_account_meta` | an account's kind and loan terms (ST-2, R-DEBT-1) |
+| `veritas_account_meta` | an account's kind, loan terms and label (ST-2, R-DEBT-1, ST-11.10). `label` is a nullable code added to older files with `ALTER TABLE … ADD COLUMN`, and a code Veritas does not know is kept as written |
 | `veritas_goal` | goals (DEBT-8) |
 | `veritas_transaction_meta` | reconcile adjustments and "may need Actual" notes (CLS-5, D64) |
 | `veritas_loan_payment_part` | `(id, payment, line, part, tombstone)`: which expense line of a loan payment the wizard wrote as `interest`, `escrow` or `fees`, written in the same SQLite transaction and undo step as the payment; an edit tombstones the old rows. DEBT-3's pre-fill and FC-2's forecast read parts only through it (D76) |
