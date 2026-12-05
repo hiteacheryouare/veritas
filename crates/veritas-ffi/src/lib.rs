@@ -1,6 +1,8 @@
 //! The only surface the apps see: commands, queries and the change-event stream, exported through UniFFI.
 
+mod account_type;
 mod accounts;
+mod advice;
 mod assistant;
 mod bills;
 mod blocking;
@@ -33,6 +35,9 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use veritas_domain::{CoreError, YearMonth};
 
+pub use account_type::{
+	AccountType, AccountTypeInfo, MigrationAccount, MovedIntoLine, PendingAccountType,
+};
 pub use accounts::{
 	AccountDetail, AccountGroupDetail, AccountList, ClearedStatus, PayeeDetail, PayeeMemory,
 	Reconciliation, RegisterFilter, RegisterLine, RegisterPage, RegisterRow, RegisterScope,
@@ -78,9 +83,10 @@ pub use identity::{
 	search_bank_logos_by_name, suggested_category_emoji,
 };
 pub use migration::{
-	AppliedMigration, MigrationConfidence, MigrationConversion, MigrationEdits, MigrationEffect,
-	MigrationFigure, MigrationGoalPreview, MigrationItem, MigrationKindChange, MigrationProposal,
-	MigrationRevert, MigrationSelection, MigrationSignal, MigrationSuggestion,
+	AppliedMigration, EnvelopeOffer, GoalOffer, GoalOfferSource, GoalRequest, MigrationConfidence,
+	MigrationConversion, MigrationEdits, MigrationEffect, MigrationFigure, MigrationGoalPreview,
+	MigrationItem, MigrationKindChange, MigrationProposal, MigrationRevert, MigrationSelection,
+	MigrationSignal, MigrationSuggestion,
 };
 pub use money::{
 	BalanceAfter, BalanceHistory, BalancePoint, CategoryKind, HiddenCategoryMatch,

@@ -5,6 +5,7 @@
 
 mod apply;
 mod bill;
+mod convert;
 mod fingerprint;
 mod goal;
 mod kind;
@@ -21,7 +22,12 @@ use veritas_engine::EnvelopeSheet;
 use veritas_reports::Classification;
 
 pub use apply::{Edits, Selected, Selection, apply, preview};
+pub use convert::{
+	EnvelopeOffer, GoalOffer, GoalRequest, envelope_offer, goal_offer, turn_into_envelope,
+	turn_into_goal,
+};
 pub use fingerprint::fingerprint;
+pub use goal::has_actual_goal;
 pub use revert::{AppliedItem, KindRevert, RevertPlan, applied_items, kind_revert, revert};
 
 /// Everything detection reads, as of the shell's local `today`.

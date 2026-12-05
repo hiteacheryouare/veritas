@@ -19,7 +19,7 @@ use super::{
 };
 
 /// MIG-5.1's window: the 12 calendar months ending with today's.
-fn window(today: CivilDate) -> Result<Period, CoreError> {
+pub(super) fn window(today: CivilDate) -> Result<Period, CoreError> {
 	Period::new(today.year_month().offset(-11)?.first_day(), today)
 }
 
@@ -74,10 +74,21 @@ fn candidate(data: &BudgetData, id: &CategoryId) -> bool {
 pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreError> {
 	let data = inputs.data;
 	let window = window(inputs.today)?;
-	let sides: HashMap<AccountId, Side> =
+	let sides: HashMap<AccountId, (Side, bool)> =
 		account_balances(data, inputs.classification, inputs.today)?
 			.into_iter()
-			.map(|balance| (balance.account, balance.side))
+			.map(|balance| {
+				let placed = veritas_reports::placement(data, &balance.account, balance.balance);
+				let side = if placed.liability {
+					Side::Liability
+				} else {
+					Side::Asset
+				};
+				(
+					balance.account,
+					(side, placed.liability && placed.explicit()),
+				)
+			})
 			.collect();
 	let mut out = Vec::new();
 	for id in transfer_categories(inputs)? {
@@ -100,10 +111,16 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			.iter()
 			.filter_map(|row| row.transfer_account.as_ref())
 			.collect();
-		if counterparties.is_empty() || t < 2 || t * 100 < n * 80 {
+		let side =
+			|account: &&AccountId| sides.get(*account).map_or(Side::Asset, |(side, _)| *side);
+		let explicit_debt = !counterparties.is_empty()
+			&& counterparties
+				.iter()
+				.all(|account| sides.get(*account).is_some_and(|(_, explicit)| *explicit));
+		let least = if explicit_debt { 1 } else { 2 };
+		if counterparties.is_empty() || t < least || t * 100 < n * 80 {
 			continue;
 		}
-		let side = |account: &&AccountId| sides.get(*account).copied().unwrap_or(Side::Asset);
 		let kind = if counterparties
 			.iter()
 			.all(|account| side(account) == Side::Liability)

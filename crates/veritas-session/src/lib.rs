@@ -1,5 +1,6 @@
 //! Open and close, the single-writer lock, the command bus with undo and redo, change events, snapshots and backups.
 
+pub mod account_type;
 pub mod accounts;
 pub mod amount_scale;
 mod background;

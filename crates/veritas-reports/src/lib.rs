@@ -12,6 +12,7 @@ mod filter;
 mod json;
 mod net_profit;
 mod period;
+mod placement;
 mod report_eval;
 mod report_query;
 mod report_ranges;
@@ -38,6 +39,7 @@ pub use net_profit::{
 	labels as category_labels, net_profit,
 };
 pub use period::{Period, months};
+pub use placement::{Placement, PlacementRule, placement};
 pub use report_eval::{
 	Balances, IntervalBalances, ReportData, ReportGroup, ReportInterval, Uncategorized,
 	evaluate_report,

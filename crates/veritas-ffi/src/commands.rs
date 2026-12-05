@@ -323,6 +323,12 @@ pub enum Command {
 		kind: crate::money::CategoryKind,
 		category_id: String,
 	},
+	/// v39. ST-11.4: pins the account's side with one of the two types on its
+	/// budget side. `Invalid` for the other side's types.
+	SetAccountType {
+		account_id: String,
+		account_type: crate::account_type::AccountType,
+	},
 	/// v9. R-DEBT-1: replaces the terms; a `nil` field clears it.
 	SetLoanTerms {
 		account_id: String,
@@ -1193,6 +1199,14 @@ impl Command {
 					&category(category_id),
 				)
 			}
+			Command::SetAccountType {
+				account_id,
+				account_type,
+			} => veritas_session::account_type::set_account_type(
+				data,
+				&AccountId::new(account_id.as_str()),
+				(*account_type).into(),
+			),
 			Command::SetLoanTerms { account_id, terms } => {
 				crate::money::set_loan_terms(data, account_id, terms)
 			}

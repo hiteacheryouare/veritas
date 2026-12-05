@@ -65,7 +65,7 @@ impl Source {
 		}
 	}
 
-	fn words(self) -> &'static str {
+	pub(super) fn words(self) -> &'static str {
 		match self {
 			Source::Settings => "Actual's goal settings",
 			Source::Note | Source::Template => "the category's note",
@@ -79,14 +79,15 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 	let excluded = kind::transfer_categories(inputs)?;
 	let goals = goals_group(data);
 	let last = last_complete_month(inputs.today)?;
-	let window: Vec<YearMonth> = (0..6)
+	let wide: Vec<YearMonth> = (0..12)
 		.rev()
 		.map(|back| last.offset(-back))
 		.collect::<Result<_, _>>()?;
-	let spent = expense_by_month(inputs.classification, &window);
+	let window: Vec<YearMonth> = wide[6..].to_vec();
+	let spent = expense_by_month(inputs.classification, &wide);
 	let no_spending = HashMap::new();
 	let spending = spent.get(&last).unwrap_or(&no_spending);
-	let mut out: Vec<Suggestion> = Vec::new();
+	let mut out: Vec<(u8, Suggestion)> = Vec::new();
 	let mut first_with_name: HashMap<String, String> = HashMap::new();
 	for (group, categories) in inputs.sheet.group_order() {
 		for id in categories {
@@ -98,7 +99,12 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			};
 			let targets = s1(data, id);
 			let accumulation = s2(inputs, id, &window, &spent);
-			if targets.is_empty() && accumulation.is_none() {
+			let builds = if targets.is_empty() && accumulation.is_none() {
+				s2b(inputs, id, &wide, &spent)
+			} else {
+				None
+			};
+			if targets.is_empty() && accumulation.is_none() && builds.is_none() {
 				continue;
 			}
 			let mut suggestion = Suggestion::new(Conversion::Goal, id.as_str(), &category.name);
@@ -115,6 +121,9 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			}
 			if let Some(steady) = &accumulation {
 				suggestion.signals.push(steady.clone());
+			}
+			if let Some(builds) = &builds {
+				suggestion.signals.push(builds.clone());
 			}
 			if let Some(words) = s3(inputs, &category.name) {
 				suggestion.signals.push(signal(
@@ -178,7 +187,7 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 				Some(_) => {}
 			}
 			suggestion.confirm_lines.push(format!(
-				"\"{}\" moves to the top of the Goals group. Its budget amounts, notes and transactions stay with it, and every total stays the same.",
+				"\"{}\" moves to the top of the Goals group.",
 				category.name
 			));
 			suggestion.goal_preview = preview(
@@ -195,10 +204,17 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 				spending,
 				last,
 			)?;
-			out.push(suggestion);
+			let tier = match targets.first() {
+				Some(_) if suggestion.conflicts.is_empty() => 0,
+				Some(_) => 1,
+				None if accumulation.is_some() => 2,
+				None => 3,
+			};
+			out.push((tier, suggestion));
 		}
 	}
-	Ok(out)
+	out.sort_by_key(|(tier, _)| *tier);
+	Ok(out.into_iter().map(|(_, suggestion)| suggestion).collect())
 }
 
 /// MIG-2.4's goal lines for `target` and `date`, as Apply would write the
@@ -300,6 +316,14 @@ pub(super) fn s1(data: &BudgetData, id: &CategoryId) -> Vec<Target> {
 		});
 	}
 	found
+}
+
+/// GOAL-11.3: Actual's own goal representation, a `#goal` line or long-term
+/// goal cells, is already on the category.
+pub fn has_actual_goal(data: &BudgetData, id: &CategoryId) -> bool {
+	s1(data, id)
+		.iter()
+		.any(|target| matches!(target.source, Source::Note | Source::LongGoal))
 }
 
 /// `categories.goal_def` when `template_settings.source` is `ui`: the first
@@ -549,6 +573,84 @@ fn s2(
 			figure("budgeted_months", budgeted.len() as i64),
 			figure("smallest", smallest.minor()),
 			figure("largest", largest.minor()),
+			figure("spending_months", spending_months),
+		],
+	))
+}
+
+/// MIG-4.2 S2b: over the last 12 complete months not before the budget's
+/// first (at least 6), a balance that has built and is rarely spent from.
+fn s2b(
+	inputs: &Inputs<'_>,
+	id: &CategoryId,
+	wide: &[YearMonth],
+	spent: &HashMap<YearMonth, HashMap<CategoryId, Money>>,
+) -> Option<super::Signal> {
+	let sheet = inputs.sheet;
+	let first_month = sheet.months().first().copied();
+	let months: Vec<YearMonth> = wide
+		.iter()
+		.copied()
+		.filter(|month| first_month.is_none_or(|first| *month >= first))
+		.collect();
+	let (&first, &last) = (months.first()?, months.last()?);
+	if months.len() < 6 {
+		return None;
+	}
+	let mut budgeted = Vec::new();
+	let mut spending_months = 0i64;
+	let mut spending_total = 0i64;
+	for &month in &months {
+		if let Some(cell) = sheet.category(month, id)
+			&& cell.budgeted > Money::ZERO
+		{
+			budgeted.push(cell.budgeted.minor());
+		}
+		let amount = spent
+			.get(&month)
+			.and_then(|categories| categories.get(id))
+			.map_or(0, |amount| amount.minor());
+		if amount > 0 {
+			spending_months += 1;
+			spending_total = spending_total.checked_add(amount)?;
+		}
+	}
+	let b = budgeted.len();
+	let total: i64 = budgeted
+		.iter()
+		.try_fold(0i64, |sum, value| sum.checked_add(*value))?;
+	if b < 6 || 2 * b < months.len() {
+		return None;
+	}
+	if spending_months > 2 || spending_total.checked_mul(4)? > total {
+		return None;
+	}
+	budgeted.sort_unstable();
+	let middle = budgeted.len() / 2;
+	let median = if budgeted.len() % 2 == 1 {
+		budgeted[middle]
+	} else {
+		(budgeted[middle - 1] + budgeted[middle] + 1) / 2
+	};
+	let available = sheet
+		.category(last, id)
+		.map_or(0, |cell| cell.balance.minor());
+	let at_start = sheet
+		.category(first, id)
+		.map_or(0, |cell| cell.balance.minor());
+	if available < median.checked_mul(3)? || available <= at_start {
+		return None;
+	}
+	Some(signal(
+		"s2b_builds",
+		format!(
+			"Budgeted in {b} of the last {} months and spent from in {spending_months}.",
+			months.len()
+		),
+		vec![
+			figure("available", available),
+			figure("budgeted_months", b as i64),
+			figure("months", months.len() as i64),
 			figure("spending_months", spending_months),
 		],
 	))
