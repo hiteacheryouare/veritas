@@ -88,11 +88,11 @@ final class StatementsJourneyTests: XCTestCase {
 		text.click()
 		text.typeText("Dear reader")
 		attachScreenshot(of: app, named: "statement-packet")
-		app.buttons["Cancel"].click()
+		app.buttons["Done"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
 		export("Statement packet…", in: app)
 		XCTAssertTrue(app.descendants(matching: .any)["statements.packet"].waitForExistence(timeout: 5))
-		app.buttons["Cancel"].click()
+		app.buttons["Done"].click()
 	}
 
 	@MainActor

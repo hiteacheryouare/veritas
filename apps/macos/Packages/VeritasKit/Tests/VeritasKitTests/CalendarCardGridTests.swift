@@ -65,6 +65,8 @@ struct CalendarCardGridTests {
 		#expect(both.accessibilityLabel == "February 9, 2026")
 		#expect(both.accessibilityValue == "Money in \(MoneyFormat().amount(200_000)), money out \(MoneyFormat().amount(3_000))")
 		#expect(both.help == "Feb 9\nMoney in \(MoneyFormat().amount(200_000)) (50%)\nMoney out \(MoneyFormat().amount(3_000)) (0.4%)")
+		let incomeOnly = try #require(cells.first { $0.day == 3 })
+		#expect(incomeOnly.help == "Feb 3\nMoney in \(MoneyFormat().amount(200_000)) (50%)\nMoney out (0%)", "a side with no money shows no amount, as Actual's tooltip leaves it blank")
 		let quiet = try #require(cells.first { $0.day == 10 })
 		#expect(quiet.accessibilityValue == "No money in or out")
 	}

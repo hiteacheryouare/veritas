@@ -1323,7 +1323,7 @@ private struct SankeyCardCanvas: View {
 		GeometryReader { proxy in
 			let inset = SankeyCardLayout.insets(width: proxy.size.width)
 			let layout = SankeyCardLayout(nodes: nodes, links: links, size: proxy.size, leadingInset: inset, trailingInset: inset)
-			let labels = layout.labels(nodes: nodes, showPercentages: showPercentages, size: proxy.size)
+			let labels = layout.labels(nodes: nodes, showPercentages: showPercentages, size: proxy.size, measure: SankeyLabelFonts.measure)
 			let lit = hovered.map { SankeyHighlight($0, links: SankeyCardLayout.links(links)) }
 			ZStack(alignment: .topLeading) {
 				Canvas { context, _ in

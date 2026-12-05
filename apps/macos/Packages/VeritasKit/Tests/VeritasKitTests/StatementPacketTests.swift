@@ -55,6 +55,24 @@ struct StatementPacketTests {
 		#expect(packet.notes.isEmpty)
 	}
 
+	@Test func resetOrderRestoresTheStatementsAndKeepsEveryPageAndNote() throws {
+		var packet = StatementPacket.standard()
+		packet.addPreface()
+		let custom = packet.addCustomPage()
+		packet.setText("My own words", ofPage: custom)
+		packet.setNote("A note", for: .cashFlow)
+		let balance = try #require(packet.pages.first { $0.content == .statement(.balanceSheet) })
+		packet.remove(balance.id)
+		packet.movePages(fromOffsets: IndexSet(integer: packet.pages.count - 1), toOffset: 0)
+		packet.resetLayout()
+		#expect(packet.statements == [.incomeStatement, .ownersEquity, .balanceSheet, .cashFlow])
+		#expect(packet.pages.first?.content == .preface(text: ""))
+		let kept = try #require(packet.pages.first { $0.id == custom })
+		#expect(kept.text == "My own words")
+		#expect(packet.note(.cashFlow) == "A note")
+		#expect(packet.pages.count == 6)
+	}
+
 	@Test func aPacketRoundTripsThroughItsSavedForm() throws {
 		var packet = StatementPacket.standard()
 		packet.addPreface()

@@ -36,7 +36,7 @@ struct SankeyLabelTests {
 	func noTwoFullSizeLabelsIntersectAndAllStayOnTheCanvas(size: CGSize) {
 		let report = crowdedReport
 		let layout = SankeyLayout(report: report, size: size)
-		let labels = layout.labels(report: report, size: size)
+		let labels = layout.labels(report: report, size: size, format: MoneyFormat())
 		#expect(!labels.isEmpty)
 		#expect(!SankeyPlacedLabel.anyOverlap(labels))
 		let canvas = CGRect(origin: .zero, size: size).insetBy(dx: -1, dy: -4)
@@ -49,7 +49,7 @@ struct SankeyLabelTests {
 	@Test func theBiggestNodesKeepTheirLabelsAndLongNamesTruncate() {
 		let report = crowdedReport
 		let layout = SankeyLayout(report: report, size: CGSize(width: 960, height: 600))
-		let labels = layout.labels(report: report, size: CGSize(width: 960, height: 600))
+		let labels = layout.labels(report: report, size: CGSize(width: 960, height: 600), format: MoneyFormat())
 		let shown = Set(labels.map(\.node))
 		#expect(shown.contains(0) && shown.contains(2), "the paycheck and Income")
 		let biggestCategory = report.nodes.indices.filter { report.nodes[$0].column == 3 }.max { report.nodes[$0].value < report.nodes[$1].value }!
@@ -78,6 +78,31 @@ struct SankeyLabelTests {
 				#expect(labels.count <= 4 * layout.columns, "a small card labels only its top few per column")
 			}
 		}
+	}
+
+	@Test func savingsDebtPaydownAndUnallocatedAreLabelledOnTheirRight() throws {
+		func node(_ kind: SankeyNodeKind, _ name: String, _ value: Int64, _ column: UInt8) -> SankeyNode {
+			SankeyNode(key: SankeyNodeKey(kind: kind, id: name), name: name, value: value, labels: none, count: 1, column: column)
+		}
+		let nodes = [node(.incomeCategory, "Pay", 1000, 0), node(.income, "", 1000, 1), node(.categoryGroup, "Housing", 500, 2), node(.savings, "Savings", 200, 2), node(.debtPaydown, "Debt", 200, 2), node(.unallocated, "Left", 100, 2), node(.category, "Rent", 500, 3)]
+		let flows: [(UInt32, UInt32, Int64)] = [(0, 1, 1000), (1, 2, 500), (1, 3, 200), (1, 4, 200), (1, 5, 100), (2, 6, 500)]
+		let report = SankeyReport(first: "2026-10-01", last: "2026-10-31", nodes: nodes, flows: flows.map { SankeyFlow(from: $0.0, to: $0.1, value: $0.2) })
+		let size = CGSize(width: 960, height: 600)
+		let layout = SankeyLayout(report: report, size: size)
+		let labels = layout.labels(report: report, size: size, format: MoneyFormat())
+		for index in [3, 4, 5] {
+			let label = try #require(labels.first { $0.node == index })
+			#expect(label.side == .trailing)
+			#expect(label.frame.minX >= layout.nodes[index].rect.maxX)
+		}
+		let group = try #require(labels.first { $0.node == 2 })
+		#expect(group.side == .leading && group.frame.maxX <= layout.nodes[2].rect.minX)
+		#expect(!SankeyPlacedLabel.anyOverlap(labels))
+	}
+
+	@Test func aLabelNeverGetsLessRoomThanItsAmount() {
+		let request = SankeyLabelRequest(node: 0, side: .trailing, anchorX: 50, centerY: 100, size: CGSize(width: 120, height: 32), maxWidth: 70, minWidth: 90, priority: 1)
+		#expect(SankeyLabelPlacer.place([request], vertical: 0...300, maxShift: 20).isEmpty)
 	}
 
 	@Test func hoveringALabelNamesItsNode() {

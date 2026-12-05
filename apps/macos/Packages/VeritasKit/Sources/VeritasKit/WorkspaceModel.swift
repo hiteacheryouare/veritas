@@ -429,8 +429,6 @@ public final class WorkspaceModel {
 		}
 	}
 
-	/// Runs one command. Errors are shown here; `false` means nothing changed.
-	@discardableResult
 	/// The packet laid out for a statement year in this budget, kept on this Mac.
 	public func statementPacket(year: Int) -> StatementPacket? {
 		overview.flatMap { localSettings.statementPacket(for: $0.directory, year: year) }
@@ -441,6 +439,8 @@ public final class WorkspaceModel {
 		localSettings.setStatementPacket(packet, for: overview.directory, year: year)
 	}
 
+	/// Runs one command. Errors are shown here; `false` means nothing changed.
+	@discardableResult
 	public func perform(_ command: Command) async -> Bool {
 		guard let session else { return false }
 		do {

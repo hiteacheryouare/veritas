@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VeritasCore
 import VeritasDesign
@@ -111,7 +112,7 @@ struct SankeyCanvas: View {
 		GeometryReader { proxy in
 			let layout = SankeyLayout(report: report, size: proxy.size)
 			let lit = shown.map { SankeyHighlight($0, links: layout.links) }
-			let labels = layout.labels(report: report, size: proxy.size)
+			let labels = layout.labels(report: report, size: proxy.size, format: format, measure: SankeyLabelFonts.measure)
 			ZStack(alignment: .topLeading) {
 				Canvas { context, _ in
 					for ribbon in layout.ribbons {
@@ -239,7 +240,7 @@ struct SankeyCanvas: View {
 			if placed.side == .above {
 				VStack(spacing: 0) {
 					Text(name).font(.text(.body, weight: .semibold)).lineLimit(1).truncationMode(.tail)
-					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary)
+					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
 				}
 			} else if single {
 				HStack(spacing: 6) {
@@ -249,7 +250,7 @@ struct SankeyCanvas: View {
 			} else {
 				VStack(alignment: leading ? .trailing : .leading, spacing: 0) {
 					Text(name).font(.text(.body, weight: .medium)).lineLimit(1).truncationMode(.tail)
-					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary)
+					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
 				}
 			}
 		}
@@ -287,5 +288,18 @@ struct SankeyCanvas: View {
 
 	static func identifier(_ key: SankeyNodeKey) -> String {
 		"\(key.kind)" + (key.id.map { ".\($0)" } ?? "")
+	}
+}
+
+/// Label text measured in the faces the labels are drawn in.
+enum SankeyLabelFonts {
+	static let measure: SankeyLabelMeasure = { text, font in
+		let face: NSFont = switch font {
+		case .name: .systemFont(ofSize: 13, weight: .medium)
+		case .nameSmall: .systemFont(ofSize: 11, weight: .medium)
+		case .amount:
+			NSFont.systemFont(ofSize: 11, weight: .medium).fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 11) } ?? .systemFont(ofSize: 11, weight: .medium)
+		}
+		return ceil((text as NSString).size(withAttributes: [.font: face]).width) + 2
 	}
 }

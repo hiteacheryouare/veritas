@@ -130,6 +130,22 @@ public struct StatementPacket: Codable, Equatable, Sendable {
 		pages.insert(contentsOf: moving, at: destination - before)
 	}
 
+	/// Puts the preface first, then the four statements in the standard order,
+	/// then every other page as it was. No page and no text is lost.
+	public mutating func resetLayout() {
+		let prefaces = pages.filter { if case .preface = $0.content { true } else { false } }
+		let statements = Self.standard().statements.map { kind in
+			pages.first { $0.content == .statement(kind) } ?? PacketPage(content: .statement(kind))
+		}
+		let others = pages.filter {
+			switch $0.content {
+			case .preface, .statement: false
+			default: true
+			}
+		}
+		pages = prefaces + statements + others
+	}
+
 	public mutating func setText(_ text: String, ofPage id: String) {
 		guard let index = pages.firstIndex(where: { $0.id == id }) else { return }
 		pages[index].text = text
@@ -167,6 +183,7 @@ public final class StatementPacketModel {
 	}
 	public var selection: String?
 	public private(set) var choices: [PacketChartChoice] = []
+	public private(set) var hasLoadedChoices = false
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let first: String
@@ -191,15 +208,21 @@ public final class StatementPacketModel {
 			if case .markdown = card.content { return false }
 			return card.kind != nil
 		}
+		defer { hasLoadedChoices = true }
 		choices = [PacketChartChoice(chart: .sankey, title: "Where the income went")]
 			+ cards.map { card in
 				PacketChartChoice(chart: .dashboardCard(id: card.id, title: card.title ?? card.kind?.title ?? card.rawKind), title: card.title ?? card.kind?.title ?? card.rawKind)
 			}
 	}
 
-	public func reset() {
-		packet = .standard()
-		selection = packet.pages.first?.id
+	/// A chart page whose dashboard card has been deleted prints nothing.
+	public func isMissing(_ page: PacketPage) -> Bool {
+		guard hasLoadedChoices, case .chart(.dashboardCard(let id, _)) = page.content else { return false }
+		return !choices.contains { if case .dashboardCard(let other, _) = $0.chart { other == id } else { false } }
+	}
+
+	public func resetLayout() {
+		packet.resetLayout()
 	}
 
 	public func addPreface() { select(mutate { $0.addPreface() }) }

@@ -52,7 +52,7 @@ public struct CalendarCardGrid: Equatable, Sendable {
 					? "Money in \(format.amount(day.income)), money out \(format.amount(day.expense))"
 					: "No money in or out",
 				help: hasIncome || hasExpense
-					? "\(short)\nMoney in \(format.amount(day.income)) (\(Self.percent(day.incomeSize)))\nMoney out \(format.amount(day.expense)) (\(Self.percent(day.expenseSize)))"
+					? "\(short)\nMoney in \(hasIncome ? format.amount(day.income) + " " : "")(\(Self.percent(day.incomeSize)))\nMoney out \(hasExpense ? format.amount(day.expense) + " " : "")(\(Self.percent(day.expenseSize)))"
 					: nil
 			)
 		}

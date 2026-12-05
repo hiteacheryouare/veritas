@@ -29,6 +29,12 @@ struct StatementPacketSheet: View {
 
 	private var pageList: some View {
 		VStack(spacing: 0) {
+			Text("Packet for \(model.year.formatted(.number.grouping(.never)))")
+				.font(.text(.body, weight: .semibold))
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.padding([.horizontal, .top], Spacing.s3)
+				.padding(.bottom, Spacing.s1)
+				.accessibilityIdentifier("statements.packet.year")
 			List(selection: $model.selection) {
 				fixed("Cover")
 				ForEach(model.packet.pages) { page in
@@ -47,7 +53,7 @@ struct StatementPacketSheet: View {
 			HStack {
 				addMenu
 				Spacer()
-				Button("Reset") { model.reset() }
+				Button("Reset order") { model.resetLayout() }
 					.accessibilityIdentifier("statements.packet.reset")
 			}
 			.padding(Spacing.s2)
@@ -63,8 +69,9 @@ struct StatementPacketSheet: View {
 	}
 
 	private func row(_ page: PacketPage) -> some View {
-		Label(page.title, systemImage: Self.symbol(page))
+		Label(model.isMissing(page) ? "\(page.title) (missing)" : page.title, systemImage: Self.symbol(page))
 			.lineLimit(1)
+			.foregroundStyle(model.isMissing(page) ? Color.textSecondary : Color.textPrimary)
 			.accessibilityIdentifier("statements.packet.page.\(page.id)")
 	}
 
@@ -120,6 +127,10 @@ struct StatementPacketSheet: View {
 					markdownEditor(note(kind), label: "Notes")
 				case .chart:
 					Text(page.title).font(.text(.heading, weight: .semibold))
+					if model.isMissing(page) {
+						Text("This card is no longer on the dashboard, so the page is left out of the PDF.")
+							.foregroundStyle(.textSecondary)
+					}
 				}
 				Spacer(minLength: 0)
 				HStack {
@@ -171,8 +182,9 @@ struct StatementPacketSheet: View {
 	private var footer: some View {
 		HStack {
 			Spacer()
-			Button("Cancel", role: .cancel) { dismiss() }
+			Button("Done") { dismiss() }
 				.keyboardShortcut(.cancelAction)
+				.accessibilityIdentifier("statements.packet.done")
 			Button("Export PDF…") { export() }
 				.buttonStyle(.borderedProminent)
 				.keyboardShortcut(.defaultAction)

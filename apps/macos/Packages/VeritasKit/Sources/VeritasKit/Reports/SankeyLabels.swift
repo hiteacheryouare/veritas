@@ -16,15 +16,18 @@ public struct SankeyLabelRequest: Sendable, Equatable {
 	public let centerY: CGFloat
 	public let size: CGSize
 	public let maxWidth: CGFloat
+	/// The least room the label is worth drawing in: its amount in full.
+	public let minWidth: CGFloat
 	public let priority: Double
 
-	public init(node: Int, side: Side, anchorX: CGFloat, centerY: CGFloat, size: CGSize, maxWidth: CGFloat, priority: Double) {
+	public init(node: Int, side: Side, anchorX: CGFloat, centerY: CGFloat, size: CGSize, maxWidth: CGFloat, minWidth: CGFloat = 0, priority: Double) {
 		self.node = node
 		self.side = side
 		self.anchorX = anchorX
 		self.centerY = centerY
 		self.size = size
 		self.maxWidth = maxWidth
+		self.minWidth = minWidth
 		self.priority = priority
 	}
 }
@@ -43,7 +46,7 @@ public struct SankeyPlacedLabel: Sendable, Equatable {
 public enum SankeyLabelPlacer {
 	public static let gap: CGFloat = 8
 	public static let spacing: CGFloat = 2
-	static let narrowest: CGFloat = 56
+	static let narrowest: CGFloat = 44
 
 	public static func place(
 		_ requests: [SankeyLabelRequest], vertical: ClosedRange<CGFloat>, maxShift: CGFloat, limitPerColumn: Int = .max
@@ -55,7 +58,7 @@ public enum SankeyLabelPlacer {
 				isTruncated: false
 			)
 		}
-		let sides = requests.filter { $0.side != .above && min($0.size.width, $0.maxWidth) >= narrowest }
+		let sides = requests.filter { $0.side != .above && $0.maxWidth >= max(narrowest, $0.minWidth) }
 		for column in Dictionary(grouping: sides, by: { "\($0.side)\($0.anchorX)" }).values {
 			var kept: [(request: SankeyLabelRequest, top: CGFloat)] = []
 			for candidate in column.sorted(by: { ($0.priority, $1.node) > ($1.priority, $0.node) }) {
@@ -129,7 +132,7 @@ extension SankeyLayout {
 
 	/// The report's labels placed on this layout. Columns 0 to 2 carry a name over
 	/// an amount, the categories one line, and Income's sits above its node.
-	public func labels(report: SankeyReport, size: CGSize, estimateWidth: (String) -> CGFloat = SankeyLabelWidth.estimate) -> [SankeyPlacedLabel] {
+	public func labels(report: SankeyReport, size: CGSize, format: MoneyFormat, measure: SankeyLabelMeasure = SankeyLabelWidth.estimate) -> [SankeyPlacedLabel] {
 		let columnLeft = Dictionary(grouping: nodes.map { (column: Int(report.nodes[$0.index].column), rect: $0.rect) }, by: \.column).mapValues { $0.map(\.rect.minX).min() ?? 0 }
 		let margin: CGFloat = 4
 		let requests = nodes.map { placed -> SankeyLabelRequest in
@@ -137,8 +140,9 @@ extension SankeyLayout {
 			let column = Int(node.column)
 			let single = column == 3
 			let name = ReportWords.node(node)
-			let amount = SankeyLabelWidth.amount
-			let width = single ? estimateWidth(name) + 6 + amount : max(estimateWidth(name), amount)
+			let amount = measure(format.amount(node.value), .amount)
+			let nameWidth = measure(name, single ? .nameSmall : .name)
+			let width = single ? nameWidth + 6 + amount : max(nameWidth, amount)
 			let room: CGFloat
 			switch placed.labelSide {
 			case .leading:
@@ -148,14 +152,14 @@ extension SankeyLayout {
 				let next = columnLeft[column + 1].map { $0 - margin } ?? size.width - margin
 				room = next - (placed.rect.maxX + SankeyLabelPlacer.gap)
 			case .above:
-				room = 200
+				room = max(200, width)
 			}
 			return SankeyLabelRequest(
 				node: placed.index, side: placed.labelSide.requestSide,
 				anchorX: placed.labelSide == .leading ? placed.rect.minX : placed.labelSide == .trailing ? placed.rect.maxX : placed.rect.midX,
 				centerY: placed.labelSide == .above ? placed.rect.minY - 16 : placed.rect.midY,
-				size: CGSize(width: width, height: placed.labelSide == .above ? Self.labelTwoLineHeight : single ? Self.labelLineHeight : Self.labelTwoLineHeight),
-				maxWidth: room, priority: Double(node.value)
+				size: CGSize(width: placed.labelSide == .above ? min(width, room) : width, height: placed.labelSide == .above ? Self.labelTwoLineHeight : single ? Self.labelLineHeight : Self.labelTwoLineHeight),
+				maxWidth: room, minWidth: single ? amount + 6 + 30 : amount, priority: Double(node.value)
 			)
 		}
 		return SankeyLabelPlacer.place(requests, vertical: Self.top...(size.height - 2), maxShift: Self.labelTwoLineHeight * 2.5)
@@ -178,22 +182,22 @@ extension SankeyCardLayout {
 	/// The card's insets: the first column's labels sit left of its nodes and the last
 	/// column's right of them, so both edges need room that scales with the card.
 	public static func insets(width: CGFloat) -> CGFloat {
-		min(max(width * 0.22, 56), 130)
+		min(max(width * 0.26, 64), 130)
 	}
 
 	/// The top labels that fit, each to the right of its node except the first
-	/// column's, which sit left of it and the last column's, which sit
-	/// right of it, outside the ribbons.
+	/// column's, which sit left of it, outside the ribbons.
 	public func labels(
 		nodes cardNodes: [SankeyCardNode], showPercentages: Bool, size: CGSize,
-		estimateWidth: (String) -> CGFloat = SankeyLabelWidth.estimate
+		measure: SankeyLabelMeasure = SankeyLabelWidth.estimate
 	) -> [SankeyPlacedLabel] {
 		let margin: CGFloat = 4
 		let columnLeft = Dictionary(grouping: nodes, by: \.column).mapValues { $0.map(\.rect.minX).min() ?? 0 }
 		let requests = nodes.compactMap { placed -> SankeyLabelRequest? in
 			guard let words = CardWords.sankey(cardNodes[placed.index].label) else { return nil }
 			let percentage = showPercentages ? cardNodes[placed.index].percentage : ""
-			let width = estimateWidth(words) + (percentage.isEmpty ? 0 : 4 + estimateWidth(percentage))
+			let percentageWidth = percentage.isEmpty ? 0 : 4 + measure(percentage, .amount)
+			let width = measure(words, .nameSmall) + percentageWidth
 			let isFirst = placed.column == 0 && columns > 1
 			let side: SankeyLabelRequest.Side = isFirst ? .leading : .trailing
 			let room: CGFloat
@@ -207,7 +211,7 @@ extension SankeyCardLayout {
 			return SankeyLabelRequest(
 				node: placed.index, side: side, anchorX: isFirst ? placed.rect.minX + 2 : placed.rect.maxX - 2,
 				centerY: placed.rect.midY, size: CGSize(width: width, height: Self.labelHeight),
-				maxWidth: room, priority: Double(cardNodes[placed.index].value)
+				maxWidth: room, minWidth: percentageWidth + 24, priority: Double(cardNodes[placed.index].value)
 			)
 		}
 		let tall = max(Int(size.height / 44), 3)
@@ -217,12 +221,19 @@ extension SankeyCardLayout {
 	}
 }
 
-public enum SankeyLabelWidth {
-	public static let amount: CGFloat = 64
+public enum SankeyLabelFont: Sendable {
+	/// 13 pt medium, 11 pt medium, and 11 pt rounded tabular figures.
+	case name
+	case nameSmall
+	case amount
+}
 
-	/// A proportional face's average advance, a little generous so a label's frame
-	/// is never narrower than its text.
-	public static func estimate(_ text: String) -> CGFloat {
-		CGFloat(text.count) * 6.6
+public typealias SankeyLabelMeasure = @Sendable (String, SankeyLabelFont) -> CGFloat
+
+public enum SankeyLabelWidth {
+	/// A proportional face's average advance, a little generous, for callers with no font to measure.
+	public static func estimate(_ text: String, _ font: SankeyLabelFont) -> CGFloat {
+		let size: CGFloat = font == .name ? 13 : 11
+		return CGFloat(text.count) * size * 0.55
 	}
 }

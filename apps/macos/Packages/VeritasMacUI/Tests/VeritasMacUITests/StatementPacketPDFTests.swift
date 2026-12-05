@@ -85,6 +85,19 @@ struct StatementPacketPDFTests {
 		#expect(box.size == CGSize(width: 612, height: 792), "US Letter portrait throughout")
 	}
 
+	@Test func aChartPageForADeletedCardIsMarkedMissing() async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		let model = StatementPacketModel(workspace: workspace, year: 2026, first: "2026-07-01", last: "2026-09-30", periodTitle: "Q3 2026")
+		model.add(chart: .dashboardCard(id: "gone", title: "Old card"))
+		let page = try #require(model.packet.pages.last)
+		#expect(!model.isMissing(page), "not known until the dashboard has been read")
+		await model.loadChoices()
+		#expect(model.isMissing(page))
+		model.add(chart: .sankey)
+		#expect(!model.isMissing(try #require(model.packet.pages.last)))
+	}
+
 	@Test func theSavedPacketComesBackForTheSameBudgetAndYear() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await workspace.reopen(directory: StubLaunch.budgetDirectory)
