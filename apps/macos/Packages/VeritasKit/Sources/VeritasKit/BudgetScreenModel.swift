@@ -92,12 +92,39 @@ public final class BudgetScreenModel {
 
 	/// The Budgeted cell the tour points at: the first one on screen.
 	public var tourCellID: String? {
-		groups.first { !$0.isIncome && !$0.envelopes.isEmpty }?.envelopes.first?.id
+		shownGroups.first { !$0.isIncome && !$0.envelopes.isEmpty }?.envelopes.first?.id
 	}
 
-	/// Envelopes in screen order, income last, for ↑ and ↓.
+	/// Groups whose envelopes are showing. A folded group still shows its totals.
+	private var shownGroups: [EnvelopeGroup] {
+		groups.filter { !isCollapsed($0.id) }
+	}
+
+	/// Envelopes on screen in order, income last, for ↑ and ↓. A folded group has none.
 	public var envelopeIDs: [String] {
-		groups.flatMap { $0.envelopes.map(\.id) }
+		shownGroups.flatMap { $0.envelopes.map(\.id) }
+	}
+
+	public func isCollapsed(_ groupID: String) -> Bool {
+		workspace.collapsedGroups.contains(groupID)
+	}
+
+	/// Folds or opens one group. With `all`, every group follows the one that
+	/// was clicked: all fold when it was open, all open when it was folded.
+	public func toggleGroup(_ groupID: String, all: Bool = false) {
+		let fold = !isCollapsed(groupID)
+		var folded = workspace.collapsedGroups
+		if all {
+			folded = fold ? Set(groups.map(\.id)) : []
+		} else if fold {
+			folded.insert(groupID)
+		} else {
+			folded.remove(groupID)
+		}
+		workspace.setCollapsedGroups(folded)
+		if let selection, !envelopeIDs.contains(selection) {
+			self.selection = nil
+		}
 	}
 
 	public var canGoBack: Bool {
@@ -213,7 +240,7 @@ public final class BudgetScreenModel {
 
 	/// ⌥↑ and ⌥↓: the first envelope of the previous or next group.
 	public func moveSelectionToGroup(by step: Int) {
-		let groups = self.groups.filter { !$0.envelopes.isEmpty }
+		let groups = shownGroups.filter { !$0.envelopes.isEmpty }
 		guard !groups.isEmpty else { return }
 		let index = selection.flatMap { id in groups.firstIndex { $0.envelopes.contains { $0.id == id } } }
 		let target = index.map { min(max($0 + step, 0), groups.count - 1) } ?? (step > 0 ? 0 : groups.count - 1)
@@ -221,7 +248,7 @@ public final class BudgetScreenModel {
 	}
 
 	private func neighbour(of id: String, step: Int, skippingIncome: Bool) -> String? {
-		let ids = groups
+		let ids = shownGroups
 			.filter { !skippingIncome || !$0.isIncome }
 			.flatMap { $0.envelopes.map(\.id) }
 		guard let index = ids.firstIndex(of: id) else { return nil }
@@ -352,6 +379,10 @@ public final class BudgetScreenModel {
 		if await workspace.perform(.setCategoryNote(categoryId: id, text: text)) { await load() }
 	}
 
+	public func setGroupNote(_ id: String, _ text: String) async {
+		await run(.setCategoryGroupNote(groupId: id, text: text))
+	}
+
 	/// What happens when the user deletes an envelope (R-BUD-5): one with
 	/// history is archived instead, and a real delete moves its history.
 	public enum Removal: Hashable, Sendable {
@@ -378,7 +409,8 @@ public final class BudgetScreenModel {
 	}
 
 	public func createEnvelope(in groupID: String, named name: String) async -> Bool {
-		await run(.createCategory(groupId: groupID, name: name))
+		if isCollapsed(groupID) { toggleGroup(groupID) }
+		return await run(.createCategory(groupId: groupID, name: name))
 	}
 
 	public func renameEnvelope(_ id: String, to name: String) async -> Bool {

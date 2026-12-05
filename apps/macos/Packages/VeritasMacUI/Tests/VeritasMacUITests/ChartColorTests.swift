@@ -1,6 +1,8 @@
+import Foundation
 import Testing
 import VeritasCore
 import VeritasDesign
+import VeritasKit
 @testable import VeritasMacUI
 
 /// The money colors the balance graph and the Sankey choose, read through
@@ -18,6 +20,13 @@ struct ChartColorTests {
 		}
 		#expect(BalanceGraph.aboveLine().token == ColorToken.moneyAvailableFill.chartMark, "green above zero for every account")
 		#expect(BalanceGraph.aboveArea().token == .moneyAvailableFill)
+	}
+
+	@Test func theBalanceGraphSpeaksEachDayWithItsBalance() {
+		let format = MoneyFormat(locale: Locale(identifier: "en_US"))
+		let spoken = BalanceGraph.spoken(BalancePoint(date: "2026-11-05", balance: 123_456), format: format)
+		#expect(spoken == "Nov 5, 2026, \(format.amount(123_456))")
+		#expect(RegisterRow.full("not a date") == "not a date")
 	}
 
 	@Test func sankeyGroupsTakeTheCategoryPaletteAndCategoriesTheirGroups() {

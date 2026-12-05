@@ -41,11 +41,7 @@ struct EnvelopeRowView: View {
 				.accessibilityLabel(envelope.name)
 				.accessibilityIdentifier(Self.titleIdentifier(envelope.id, emoji: identities.emoji(forCategory: envelope.id)))
 				if let note = envelope.note {
-					Image(systemName: "text.alignleft")
-						.imageScale(.small)
-						.foregroundStyle(.textTertiary)
-						.help(note)
-						.accessibilityLabel("Note: \(note)")
+					NoteIndicator(note: note) { isEditingNote = true }
 				}
 			}
 		} bar: {

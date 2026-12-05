@@ -34,6 +34,10 @@ final class StubAccounts: @unchecked Sendable {
 	private var payees: [String: PayeeDetail] = [:]
 	private var txns: [Txn] = []
 	private var notes: [String: String] = ["checking": "Joint with Sam. Statement closes on the 9th."]
+	private var tagState: [(name: String, color: String?, hidden: Bool, count: UInt64)] = [
+		("medical", "#0F8A9A", false, 14), ("gift", "#5A6614", false, 11), ("reimbursable", "#5D6B82", false, 9),
+		("donation", nil, false, 6), ("japan-trip", nil, false, 4), ("side-gig", nil, false, 3)
+	]
 	private var reconciledAt: [String: String] = [:]
 
 	static let categories: [String: String] = [
@@ -306,6 +310,10 @@ final class StubAccounts: @unchecked Sendable {
 				accounts.insert(moving, at: at)
 			case .setAccountOffBudget(let id, let offBudget):
 				if let index = accounts.firstIndex(where: { $0.id == id }) { accounts[index].offBudget = offBudget }
+			case .setTagColor(let tag, let color): setTag(tag) { $0.color = color }
+			case .createTag(let tag): setTag(tag) { $0.color = nil }
+			case .setTagHidden(let tag, let hidden): setTag(tag) { $0.hidden = hidden }
+			case .deleteTag(let tag): tagState.removeAll { $0.name == tag }
 			case .setAccountNote(let id, let text):
 				let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 				notes[id] = trimmed.isEmpty ? nil : trimmed
@@ -395,14 +403,32 @@ final class StubAccounts: @unchecked Sendable {
 
 	/// The register mockup's tags, with invented counts.
 	func tagSummaries() -> [TagSummary] {
-		[
-			TagSummary(name: "medical", color: "#0f8a9a", hidden: false, count: 14),
-			TagSummary(name: "gift", color: "#5a6614", hidden: false, count: 11),
-			TagSummary(name: "reimbursable", color: "#5d6b82", hidden: false, count: 9),
-			TagSummary(name: "donation", color: nil, hidden: false, count: 6),
-			TagSummary(name: "japan-trip", color: nil, hidden: false, count: 4),
-			TagSummary(name: "side-gig", color: nil, hidden: false, count: 3)
-		]
+		lock.withLock { tagState.map { TagSummary(name: $0.name, color: $0.color, hidden: $0.hidden, count: $0.count) } }
+	}
+
+	/// A prefix match on the word before the cursor; the core fuzzy-matches.
+	func suggestTags(text: String, cursor: UInt32) -> TagCompletion? {
+		let utf16 = Array(text.utf16)
+		let end = min(Int(cursor), utf16.count)
+		var start = end
+		while start > 0, !(Character(UnicodeScalar(utf16[start - 1]) ?? " ").isWhitespace) { start -= 1 }
+		let word = String(decoding: utf16[start..<end], as: UTF16.self)
+		guard word.hasPrefix("#") else { return nil }
+		let typed = String(word.drop { $0 == "#" }).lowercased()
+		let matches = tagSummaries().filter { !$0.hidden && $0.name.lowercased().hasPrefix(typed) }
+		let exact = matches.contains { $0.name == typed }
+		return TagCompletion(rangeStart: UInt32(start), rangeEnd: UInt32(end), matches: matches, create: typed.isEmpty || exact ? nil : typed)
+	}
+
+	/// Called from `perform`, which holds the lock.
+	private func setTag(_ name: String, _ change: (inout (name: String, color: String?, hidden: Bool, count: UInt64)) -> Void) {
+		if let index = tagState.firstIndex(where: { $0.name == name }) {
+			change(&tagState[index])
+		} else {
+			var tag = (name: name, color: String?.none, hidden: false, count: UInt64(0))
+			change(&tag)
+			tagState.append(tag)
+		}
 	}
 
 	func transferPreview(from: String, to: String, amount: Int64) throws -> TransferPreview {

@@ -185,6 +185,9 @@ Ops run in order. The first failure stops the run and names the op's index. Amou
 | `updateSchedule` | `id`, `fields?` (`schedules` columns such as `completed` or `posts_transaction`), `conditions?`, `resetNextDate?` | `internal.send('schedule/update')`, which merges the conditions with `updateConditions` and may reset the next date |
 | `setNote` | `id` (an entity id, `account-<id>`, `budget-<month>`, …), `note` | `api.updateNote` |
 | `createTag` | `id`, `tag`, `color?`, `description?` | `api.createTag` |
+| `updateTag` | `id`, `fields` (`tag?`, `color?`, `description?`, `hidden?`) | `api.updateTag` |
+| `deleteTag` | `id` | `api.deleteTag` (tombstones the row) |
+| `recreateTag` | `tag`, `color?`, `description?` | `api.createTag` for a name that already has a row, which Actual brings back with that color and description (`tags/app.ts` `createTag`) |
 | `createCustomReport` | `id`, `report` or `reportText` (a `CustomReportEntity` without `id`; as text, nested JSON such as `conditions` keeps its key order) | `internal.send('report/create')` |
 | `updateCustomReport` | `id`, `setText`, `appendConditionsText?` | `internal.send('report/update')` with the stored entity from `report/get`, the conditions appended and the fields in `setText` over it, as the report editor saves |
 | `createDashboardPage` | `id`, `name` | `internal.send('dashboard-create')` |

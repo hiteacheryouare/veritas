@@ -17,6 +17,59 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testHoveringTheBalanceGraphShowsThatDaysBalance() {
+		let app = openChecking()
+		let graph = app.descendants(matching: .any)["register.graph"]
+		XCTAssertTrue(graph.waitForExistence(timeout: 5))
+		let callout = app.descendants(matching: .any)["register.graph.callout"]
+		XCTAssertFalse(callout.exists)
+		graph.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).hover()
+		XCTAssertTrue(callout.waitForExistence(timeout: 5), "hovering the line shows the day and its balance")
+		attachScreenshot(of: app, named: "register-graph-hover")
+	}
+
+	@MainActor
+	func testQuickEntryAccountPickerShowsTheSidebarsAccountTiles() {
+		let app = openChecking()
+		app.typeKey("n", modifierFlags: .command)
+		let sheet = app.descendants(matching: .any)["sheet.transaction"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		sheet.popUpButtons["transaction.account"].click()
+		attachScreenshot(of: app, named: "quick-entry-account-picker")
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	@MainActor
+	func testTypingAHashInNotesSuggestsExistingTagsAndTabAcceptsOne() {
+		let app = openChecking()
+		app.typeKey("n", modifierFlags: .command)
+		let sheet = app.descendants(matching: .any)["sheet.transaction"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		let notes = sheet.textFields["transaction.notes"]
+		notes.click()
+		notes.typeText("Pharmacy #med")
+		let suggestion = app.descendants(matching: .any)["tagSuggestion.medical"]
+		XCTAssertTrue(suggestion.waitForExistence(timeout: 5))
+		app.typeKey(.tab, modifierFlags: [])
+		XCTAssertTrue(waitUntil { (notes.value as? String) == "Pharmacy #medical " })
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	@MainActor
+	func testTagManagerListsTagsAndHidesOne() {
+		let app = openChecking()
+		app.typeKey("k", modifierFlags: .command)
+		app.typeText("Manage tags")
+		app.typeKey(.return, modifierFlags: [])
+		let sheet = app.descendants(matching: .any)["sheet.manageTags"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		XCTAssertTrue(sheet.descendants(matching: .any)["tag.medical"].exists)
+		sheet.buttons["tag.hide.medical"].click()
+		XCTAssertTrue(waitUntil { sheet.buttons["tag.hide.medical"].label == "Show" })
+		attachScreenshot(of: app, named: "tag-manager")
+	}
+
+	@MainActor
 	func testQuickEntryFillsFromThePayeesLastTransaction() {
 		// R-ACC-4, D38
 		let app = openChecking()

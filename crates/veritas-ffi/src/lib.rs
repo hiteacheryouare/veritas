@@ -22,6 +22,8 @@ mod reports;
 mod rules;
 mod session;
 mod statements;
+#[cfg(test)]
+mod tag_tests;
 mod tax_setup;
 #[cfg(test)]
 mod test_support;
@@ -85,7 +87,8 @@ pub use migration::{
 pub use money::{
 	BalanceAfter, BalanceHistory, BalancePoint, CategoryKind, HiddenCategoryMatch,
 	KindCategoryPlan, KindTarget, LoanPaymentDefaults, LoanPaymentDraft, LoanPaymentPreview,
-	LoanPaymentProblem, LoanTerms, TagSummary, TransferPreview, TransferPurpose, evaluate_rate,
+	LoanPaymentProblem, LoanTerms, NoteSegment, TagCompletion, TagEdit, TagSummary,
+	TransferPreview, TransferPurpose, apply_tag_completion, evaluate_rate, parse_notes,
 };
 pub use monte_carlo::{
 	MonteCarloAllocation, MonteCarloBound, MonteCarloCashflow, MonteCarloCashflowGroup,

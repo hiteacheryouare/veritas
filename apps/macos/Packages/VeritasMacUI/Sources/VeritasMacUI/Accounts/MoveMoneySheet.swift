@@ -45,12 +45,8 @@ struct MoveMoneySheet: View {
 				}
 				Divider()
 				LabeledRow("Notes") {
-					TextField("Notes", text: $model.notes)
-						.labelsHidden()
-						.multilineTextAlignment(.trailing)
-						.textFieldStyle(.plain)
+					TagNotesField(text: $model.notes, prompt: "", completion: model.tags, identifier: "moveMoney.notes")
 						.frame(width: 300)
-						.accessibilityIdentifier("moveMoney.notes")
 				}
 			}
 			if model.isLoanPayment && model.isNew {
