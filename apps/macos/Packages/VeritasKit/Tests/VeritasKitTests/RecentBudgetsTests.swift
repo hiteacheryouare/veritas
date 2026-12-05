@@ -244,6 +244,25 @@ struct RecentBudgetsTests {
 		#expect(model.alert != nil)
 		#expect(model.recents.entries.map(\.name) == ["b"])
 	}
+
+	@Test func aWindowIsntSettledUntilItKnowsWhetherThereIsABudgetToReopen() async {
+		let library = SwitchingLibrary()
+		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
+		recents.opened(name: "a", folder: Self.folder("a"))
+		library.holdsOpen = true
+		let model = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
+		#expect(!model.hasRestored, "the window shows no empty state before this")
+		let restoring = Task { await model.restore(directory: nil) }
+		while !library.isHoldingOpen { await Task.yield() }
+		#expect(!model.hasRestored)
+		library.releaseOpen()
+		#expect(await restoring.value)
+		#expect(model.hasRestored)
+
+		let nothing = WorkspaceModel(library: SwitchingLibrary(), recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		#expect(await nothing.restore(directory: nil) == false)
+		#expect(nothing.hasRestored, "with nothing to reopen, the empty state is the answer")
+	}
 }
 
 /// Opens one session per folder, named after it, and logs opens and closes.

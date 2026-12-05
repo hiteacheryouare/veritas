@@ -26,8 +26,8 @@ struct WorkspaceWindow: View {
 			if model.phase == .open, Self.buildsWorkspace(during: splash?.stage) {
 				WorkspaceView(model: model, tour: tour)
 					.environment(\.launchCovers, splash?.isShown == true)
-					.environment(\.sidebarLockupMoved) { sidebarLockup = $0 }
-			} else if model.phase == .open {
+					.environment(\.sidebarLockupMoved, splash?.isShown == true ? { sidebarLockup = $0 } : nil)
+			} else if model.phase == .open || !model.hasRestored {
 				Color.clear
 			} else {
 				EmptyStateView(
@@ -35,7 +35,7 @@ struct WorkspaceWindow: View {
 					newBudget: model.startNewBudget,
 					importActualZip: chooseActualZip,
 					isCovered: splash?.isShown == true,
-					lockupMoved: { emptyLockup = $0 }
+					lockupMoved: { if splash?.isShown == true { emptyLockup = $0 } }
 				)
 			}
 		}
@@ -114,13 +114,9 @@ struct WorkspaceWindow: View {
 		}
 		.task {
 			model.go(to: storedDestination)
-			if let directory = LaunchEnvironment.budgetToOpenOnLaunch ?? restoredBudgetDirectory {
-				await model.reopen(directory: directory)
-				if model.phase != .open {
-					storedBudgetDirectory = ""
-				}
-			} else {
-				await model.reopenMostRecent()
+			let directory = LaunchEnvironment.budgetToOpenOnLaunch ?? restoredBudgetDirectory
+			if await !model.restore(directory: directory), directory != nil {
+				storedBudgetDirectory = ""
 			}
 			// Normally the phase change has released it already; this covers a launch with no budget to open.
 			splash?.openFinished()

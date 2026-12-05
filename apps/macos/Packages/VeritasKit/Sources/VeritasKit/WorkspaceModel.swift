@@ -24,6 +24,10 @@ public final class WorkspaceModel {
 	public let recents: RecentBudgets
 	/// Goes up after every change the core announces, so open screens refetch.
 	public private(set) var changeCount = 0
+	/// False until a new window has decided whether there is a budget to
+	/// reopen. `phase` is `.empty` until then, but the window has no budget to
+	/// offer yet, so it shouldn't show the screen for having none.
+	public private(set) var hasRestored = false
 	/// Goes up with each step this window adds to or takes off the undo
 	/// stack: a command, a write, an undo or a redo. Changes announced from
 	/// elsewhere don't move it, so it tells whether a step is still the latest.
@@ -167,6 +171,19 @@ public final class WorkspaceModel {
 		}
 		await armUpgradeOffer()
 	}
+	/// What a new window does first: reopens the budget it was showing, else the
+	/// one used last. `false` when it ends up with none open.
+	@discardableResult
+	public func restore(directory: URL?) async -> Bool {
+		defer { hasRestored = true }
+		if let directory {
+			await reopen(directory: directory)
+		} else {
+			await reopenMostRecent()
+		}
+		return phase == .open
+	}
+
 
 	/// MIG-1.1 (#128): the core decides whether the offer is due, after an
 	/// import and on a later open alike, such as after quitting mid-tour.
