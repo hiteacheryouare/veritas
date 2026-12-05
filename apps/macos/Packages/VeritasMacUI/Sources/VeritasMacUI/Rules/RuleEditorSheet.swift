@@ -463,6 +463,7 @@ private struct IdPicker: View {
 	@Binding var selection: String?
 	let field: RuleField?
 	let names: BudgetNames
+	@Environment(\.identities) private var identities
 
 	var body: some View {
 		Picker(RuleWords.field(field ?? .payee), selection: $selection) {
@@ -470,7 +471,9 @@ private struct IdPicker: View {
 			Divider()
 			switch field {
 			case .account:
-				ForEach(names.accounts, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+				ForEach(names.accounts, id: \.id) { account in
+					AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(String?.some(account.id))
+				}
 			case .category:
 				ForEach(names.categoryGroups, id: \.id) { group in
 					Section(group.name) {

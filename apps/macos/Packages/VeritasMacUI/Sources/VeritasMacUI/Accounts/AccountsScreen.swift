@@ -295,6 +295,7 @@ private struct CloseAccountSheet: View {
 	@State private var category: String?
 	@State private var envelopes: [EnvelopeGroup] = []
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.identities) private var identities
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
@@ -303,7 +304,9 @@ private struct CloseAccountSheet: View {
 				Text("\(model.format.currency(account.total)) is in it. Move it to")
 				Picker("Move it to", selection: $destination) {
 					Text("Choose an account").tag(String?.none)
-					ForEach(model.open.filter { $0.id != account.id }) { Text($0.name).tag(String?.some($0.id)) }
+					ForEach(model.open.filter { $0.id != account.id }) { other in
+						AccountMenuLabel(name: other.name, shown: identities.shown(forAccount: other.id, name: other.name), account: other.id).tag(String?.some(other.id))
+					}
 				}
 				.labelsHidden()
 				.accessibilityIdentifier("closeAccount.destination")
