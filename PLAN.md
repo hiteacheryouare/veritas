@@ -219,7 +219,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-FC-4 | Goal ETA from the current contribution pace. | P0 |
 | R-WRAP-1 | Wrapped for any completed year (and the current year to date): total in and out, top categories and payees, biggest month, no-spend streaks, goals completed, net-worth change, and fun comparisons. Card-by-card presentation. | P0 |
 | R-WRAP-2 | Export cards as images, with a "hide amounts" redaction mode that shows percentages instead. | P0 |
-| R-AI-1 | Optional, **off by default**, on-device only (Apple Foundation Models on macOS). Natural-language Q&A over aggregates, Wrapped narration, plain-English forecast explanations. Read-only: it never mutates data. The app is fully functional without it. Nothing leaves the device. | P0 |
+| R-AI-1 | Optional, **off by default**, on-device only (Apple Foundation Models on macOS). Natural-language Q&A over aggregates, Wrapped narration, plain-English forecast explanations. Read-only: it never mutates data. The app is fully functional without it. Nothing leaves the device unless you export it or connect an AI app (D87). | P0 |
 
 ## 4.8 Reliability (R-REL)
 
@@ -318,6 +318,8 @@ Before Phase 2 UI work, WS-DESIGN delivers mockups of these screens for Ryan to 
 Dependency direction is strictly downward. `veritas-domain` depends on nothing internal. UI code never sees SQL or Actual column names.
 
 ## 6.2 Storage: the Actual file *is* the native format
+
+> Superseded by D85 (docs/adr/D85-native-store.md), 2026-12-05: Veritas keeps its own `.veritas` document and Actual becomes an import/export adapter. This section describes the current build until D85's Phase B ships.
 
 This is the key decision. Veritas's working file is an **Actual-schema SQLite database** (pinned version) plus additive `veritas_*` tables, stored per budget in a directory that mirrors Actual's layout:
 
@@ -701,7 +703,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 |---|---|---|
 | D1 | Fresh repo; Actual as a pinned read-only reference + oracle. No fork, no clean room. | Recommendation (§2) |
 | D2 | Rust core shared by all UIs via UniFFI. | Ryan |
-| D3 | Working file = Actual-schema SQLite + `veritas_*` tables. | Recommendation (§6.2) |
+| D3 | Working file = Actual-schema SQLite + `veritas_*` tables. Superseded by D85. | Recommendation (§6.2) |
 | D4 | Lossless for Actual data. Veritas-only extras may be lost if Actual drops them; in practice they ride along. | Ryan |
 | D5 | Interop = file import/export. Live sync with actual-server is a **non-goal**; Ryan's server plans are ~10 years out. CRDT tables are untouched. | Ryan |
 | D6 | Envelope budgeting only in the v1 UI. Tracking budgets are preserved and read-only. | Assumption (Ryan uses envelopes) |
@@ -709,7 +711,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 | D8 | Credit cards stay on-budget and loans off-budget, matching Ryan's current setup. No forced migration. | Ryan |
 | D9 | Goal close = budget move + hide. It never re-files transactions. Category delete defaults to Archive. | Ryan + root-cause hypothesis, confirmed: deleting a category with a transfer target re-maps all its history and budgets to the target (see docs/actual-format.md) |
 | D10 | Bills = Actual schedules, with a per-bill auto/confirm choice. | Ryan |
-| D11 | AI is optional, off by default, on-device only, read-only. | Ryan |
+| D11 | AI is optional, off by default, on-device only, read-only. Narrowed by D87 (bring your own AI). | Ryan |
 | D12 | "Native but opinionated" UI. SwiftUI + AppKit tables. Minimum macOS 27. | Ryan |
 | D13 | US tax = summary export, not form-line mapping or liability estimates. | Ryan |
 | D14 | Bank sync is out of scope (Ryan enters everything manually). Bank-sync columns are preserved untouched. | Ryan |
@@ -786,6 +788,8 @@ Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4, and re-pinned to v26.1
 | `chrono` | Civil dates | Mature |
 | `thiserror` | Typed errors | dtolnay |
 | `regex` | Actual rule `matches` conditions (approved 2026-11-10, D47) | rust-lang |
+| `csv` | Bank and app CSV import and export (approved 2026-12-05, D86) | BurntSushi |
+| `rmcp` | MCP protocol in the `veritas-mcp` helper binary only, stdio features only (approved 2026-12-05, D87) | Official MCP Rust SDK |
 | `proptest`, `insta`, `criterion`, `cargo-fuzz` (dev only) | Differential/property tests, snapshots, benchmarks, fuzzing | Mature |
 | `@actual-app/api` (dev only, pinned, `tools/actual-oracle`) | Test oracle | Actual project |
 | Apple frameworks: SwiftUI, AppKit, Swift Charts, PDFKit, Foundation Models | UI, charts, PDF, on-device AI | System, no install |

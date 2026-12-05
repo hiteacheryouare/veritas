@@ -1,6 +1,6 @@
 # D88. Assets whose value moves on its own
 
-- **Status:** proposed, waiting on Ryan. The finance rules are Fred's, in `docs/finance/valuations.md` (VAL-1 to VAL-17). Fred wrote that spec, so an independent Fred instance signs it off (D49). Where this ADR and the spec disagree, the spec wins.
+- **Status:** accepted by Ryan, 2026-12-05 (answers at the end). The finance rules are Fred's, in `docs/finance/valuations.md` (VAL-1 to VAL-17). Fred wrote that spec, so an independent Fred instance signs it off (D49). Where this ADR and the spec disagree, the spec wins.
 - **Date:** 2026-12-05
 - **Depends on:** D85 for the native `asset_valuation` table and the Actual adapter mapping. D86 for statement import (OFX investment statements, brokerage CSV).
 
@@ -23,7 +23,7 @@ Ryan picked, 2026-12-05:
 | Between two valuations | Steps / straight line | Steps (VAL-6). A line between valuations is an invented number and breaks the equity identity |
 | Forecast | Zero growth / trend from past valuations | Zero growth (VAL-7). Few points, mixed with contributions, no error measure |
 | What Actual gets | A Veritas-only table / balance-adjustment rows / both | Both (VAL-11): rows so Actual's balances match, the table so a re-import restores the history |
-| The word on screen | "Unrealized gain or loss" / "Change in value" | "Change in value", pending Ryan (open question 1) |
+| The word on screen | "Unrealized gain or loss" / "Changes in asset value" | "Changes in asset value" (Ryan) |
 
 ## Decision
 
@@ -84,17 +84,17 @@ The OFX importer adds positions and cash into one value for the statement's end 
 |---|---|---|
 | 1 | `docs/finance/valuations.md` signed off by an independent Fred; no code | Spec only |
 | 2 | Native `asset_valuation`, derived rows and the adapter mapping, after D85 Phase C's account-treatment step | Existing hand-typed adjustments keep working as CLS-4 row 11 |
-| 3 | Update value, the history chart, cadence, Update all values, and Vehicle and Other asset in the setup picker if Ryan approves | Additive |
+| 3 | Update value, the history chart, cadence, Update all values, and Vehicle and Other asset in the setup picker | Additive |
 | 4 | Statement import through D86 | Additive |
 
-Follow-ups outside this PR, once accepted: the `veritas_asset_valuation` side table in `docs/actual-format.md` §3.12 and the schema contract, oracle fixtures for VT-16, and D61's picker.
+Follow-ups outside this PR, once accepted: the `veritas_asset_valuation` side table in `docs/actual-format.md` §3.12 and the schema contract, and oracle fixtures for VT-16.
 
-## Open questions for Ryan
+## Decisions (Ryan, 2026-12-05)
 
-1. **The word.** You said "unrealized gain or loss". Fred recommends "Changes in asset value" on the equity statement and "change in value" elsewhere, because dividends and fees inside an account are realized and Veritas can't separate them. The mechanics are the same either way.
-2. **Account types.** Add Vehicle and Other asset to the setup picker (off budget, yearly cadence)? Recommended: yes. This amends D61.
-3. **Statement import.** Skip activity inside the account and import only deposits and withdrawals, with no toggle in v1? Recommended: yes.
-4. **Actual's own reconcile rows** in off-budget accounts stay reconciliation adjustments (E4). Offer to turn them into value updates? Recommended: no; both close the identity.
-5. **Cadence defaults** as in ruling 12? Recommended: yes.
-6. **Growth what-if** (a typed growth rate in a scenario only)? Recommended: defer.
-7. **Negative values** for margin accounts? Recommended: refuse in v1.
+1. **The word:** "Changes in asset value" on the equity statement, "change in value" elsewhere. "Unrealized" is not used.
+2. **Account types:** Vehicle and Other asset join the setup picker, off budget, yearly cadence. Amends D61.
+3. **Statement import:** skips activity inside the account and imports only deposits and withdrawals. No toggle in v1.
+4. **Actual's own reconcile rows** in off-budget accounts stay reconciliation adjustments (E4).
+5. **Cadence defaults:** as in ruling 12.
+6. **Growth what-if:** deferred.
+7. **Negative values:** refused in v1.
