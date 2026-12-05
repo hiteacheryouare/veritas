@@ -3,7 +3,7 @@ import Observation
 import VeritasCore
 
 /// R-REP-5's four reports.
-public enum StandardReport: String, CaseIterable, Hashable, Sendable {
+public enum StandardReport: String, CaseIterable, Hashable, Sendable, Codable {
 	case netWorth
 	case cashFlow
 	case spendingByCategory

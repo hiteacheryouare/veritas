@@ -189,6 +189,14 @@ pub struct BillSummary {
 	pub next_date: Option<String>,
 	pub state: BillState,
 	pub status: BillStatus,
+	/// v39. The bill belongs in the list's Ended group: ended or completed
+	/// (Pause keeps a bill out), a one-time bill whose payment is in, or a
+	/// repeating bill whose last occurrence is paid and whose end date or
+	/// count leaves nothing after it (Actual leaves that schedule
+	/// active). A one-time bill still ahead of its date, a repeating bill
+	/// with a date still to come or one still due, and a paused bill, are not.
+	#[uniffi(default = false)]
+	pub is_ended: bool,
 	/// The editor's model. `nil` when Actual holds a schedule shape the bill
 	/// screen can't show; that bill is read-only, "Edit in Actual".
 	pub draft: Option<BillDraft>,
@@ -487,6 +495,16 @@ fn summary(data: &BudgetData, id: &ScheduleId, today: CivilDate) -> Result<BillS
 		(true, Some(meta)) if meta.paused => BillState::Paused,
 		(true, _) => BillState::Ended,
 	};
+	let status = bill_status_of(status);
+	let is_ended = match state {
+		BillState::Ended => true,
+		BillState::Paused => false,
+		BillState::Active => {
+			status == BillStatus::Paid
+				&& (veritas_rules::is_one_time(data, id) == Some(true)
+					|| veritas_rules::has_run_out(data, id) == Some(true))
+		}
+	};
 	Ok(BillSummary {
 		id: id.to_string(),
 		name: schedule.name.clone(),
@@ -506,7 +524,8 @@ fn summary(data: &BudgetData, id: &ScheduleId, today: CivilDate) -> Result<BillS
 		auto_post: schedule.posts_transaction,
 		next_date: schedule.next_date.map(|date| date.to_string()),
 		state,
-		status: bill_status_of(status),
+		status,
+		is_ended,
 		custom_rule: view.as_ref().is_some_and(|view| view.custom_rule),
 		custom_parts: view.as_ref().map_or_else(Vec::new, |view| {
 			[

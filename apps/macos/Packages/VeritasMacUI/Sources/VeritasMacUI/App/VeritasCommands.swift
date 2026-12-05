@@ -72,6 +72,9 @@ struct VeritasCommands: Commands {
 				Task { await model.closeBudget() }
 			}
 			.disabled(!isOpen)
+			if let model {
+				DeleteBudgetMenu(model: model)
+			}
 		}
 		CommandGroup(replacing: .undoRedo) {
 			Button(fieldUndo.undoTitle ?? model?.undoMenuTitle ?? UndoMenuTitle.undo(nil)) { undo(redo: false) }

@@ -68,12 +68,15 @@ struct CardDetail: View {
 		.toolbar {
 			ToolbarItem(placement: .navigation) {
 				Button(action: close) {
-					Label("Dashboard", systemImage: "chevron.left")
+					Label(Screen.reports.title, systemImage: "chevron.left")
 				}
 				.labelStyle(.titleAndIcon)
 				.keyboardShortcut("[", modifiers: .command)
-				.help("Back to the dashboard")
+				.help("Back to Reports")
 				.accessibilityIdentifier("cardDetail.back")
+			}
+			ToolbarItem(placement: .primaryAction) {
+				ReportPinButton(workspace: workspace, report: .pinned(card: card))
 			}
 			if reportID == nil, model.canEdit, card.kind != nil {
 				ToolbarItem(placement: .primaryAction) {

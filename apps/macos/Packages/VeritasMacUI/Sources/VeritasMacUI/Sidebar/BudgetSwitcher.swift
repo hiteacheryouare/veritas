@@ -14,6 +14,8 @@ struct BudgetSwitcher: View {
 			Button("Open…") { model.showOpenPicker() }
 			Button("New Budget…") { model.startNewBudget() }
 			Button("Import from Actual…") { model.isImportPanelShown = true }
+			Divider()
+			DeleteBudgetMenu(model: model)
 		} label: {
 			HStack(spacing: Spacing.s1) {
 				Text(name)
