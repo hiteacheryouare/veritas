@@ -86,6 +86,53 @@ struct BudgetScreenTests {
 		#expect(screen.selection == "groceries")
 	}
 
+	@Test func aFoldedGroupHidesItsEnvelopesFromTheKeyboardAndKeepsTheRest() async {
+		let screen = await openScreen()
+		screen.toggleGroup("everyday")
+		#expect(screen.isCollapsed("everyday"))
+		#expect(screen.envelopeIDs == ["rent", "salary"])
+		screen.moveSelection(by: 1)
+		#expect(screen.selection == "rent")
+		screen.moveSelectionToGroup(by: -1)
+		#expect(screen.selection == "rent")
+		screen.toggleGroup("everyday")
+		#expect(screen.envelopeIDs == ["groceries", "dining", "rent", "salary"])
+	}
+
+	@Test func foldingTheGroupOfTheSelectionClearsIt() async {
+		let screen = await openScreen()
+		screen.selection = "dining"
+		screen.toggleGroup("everyday")
+		#expect(screen.selection == nil)
+	}
+
+	@Test func optionClickFoldsEveryGroupThenOpensEveryGroup() async {
+		let screen = await openScreen()
+		screen.toggleGroup("housing", all: true)
+		#expect(screen.envelopeIDs.isEmpty)
+		screen.toggleGroup("everyday", all: true)
+		#expect(screen.envelopeIDs == ["groceries", "dining", "rent", "salary"])
+	}
+
+	@Test func foldedGroupsAreRememberedAcrossLaunchesAndStartOpen() async {
+		let local = InMemoryBudgetSettings()
+		let first = WorkspaceModel(library: BudgetFakeLibrary(session: session), localSettings: local, format: MoneyFormat())
+		await first.reopen(directory: URL(filePath: "/tmp/budget"))
+		#expect(first.collapsedGroups.isEmpty)
+		first.setCollapsedGroups(["housing"])
+
+		let relaunched = WorkspaceModel(library: BudgetFakeLibrary(session: session), localSettings: local, format: MoneyFormat())
+		await relaunched.reopen(directory: URL(filePath: "/tmp/budget"))
+		#expect(relaunched.collapsedGroups == ["housing"])
+	}
+
+	@Test func addingAnEnvelopeOpensItsFoldedGroup() async {
+		let screen = await openScreen()
+		screen.toggleGroup("everyday")
+		_ = await screen.createEnvelope(in: "everyday", named: "Coffee")
+		#expect(!screen.isCollapsed("everyday"))
+	}
+
 	@Test func monthsStayInsideTheBudget() async {
 		let screen = await openScreen()
 		#expect(screen.canGoBack)

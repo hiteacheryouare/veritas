@@ -59,6 +59,8 @@ public final class WorkspaceModel {
 	public var isAssistantShown = false
 	public var isDense = false
 	public var showsHiddenEnvelopes = false
+	/// The groups folded shut on the Budget screen, remembered per budget on this Mac.
+	public private(set) var collapsedGroups: Set<String> = []
 	/// The what-ifs Forecast compares against the baseline, in the order
 	/// chosen, kept here so the What-ifs page and Forecast share them.
 	public var comparedScenarios: [String] = []
@@ -536,6 +538,7 @@ public final class WorkspaceModel {
 		readOnly = nil
 		canExport = false
 		settings = nil
+		collapsedGroups = []
 		identities = .empty
 		integrityReport = nil
 		sheet = nil
@@ -630,6 +633,13 @@ public final class WorkspaceModel {
 		}
 	}
 
+	public func setCollapsedGroups(_ groups: Set<String>) {
+		collapsedGroups = groups
+		if let directory = overview?.directory {
+			localSettings.setCollapsedGroups(groups, for: directory)
+		}
+	}
+
 	public func toggleDense() {
 		guard canToggleDense else { return }
 		isDense.toggle()
@@ -664,6 +674,7 @@ public final class WorkspaceModel {
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
+			collapsedGroups = localSettings.collapsedGroups(for: overview.directory)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
 			phase = .open
 			hold(overview.directory)

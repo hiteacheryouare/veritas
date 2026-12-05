@@ -189,6 +189,24 @@ final class BudgetJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testClickingAGroupFoldsItAndOptionClickFoldsEveryGroup() {
+		let app = openBudget()
+		let everyday = app.descendants(matching: .any)["group.everyday"]
+		XCTAssertTrue(everyday.waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].exists)
+		everyday.click()
+		XCTAssertTrue(waitUntil { !app.buttons["envelope.groceries.budgeted"].exists }, "a folded group hides its envelopes")
+		XCTAssertTrue(everyday.exists, "a folded group still shows its totals")
+		XCTAssertEqual(everyday.value as? String, "Collapsed")
+		XCTAssertTrue(app.buttons["envelope.rent.budgeted"].exists)
+		XCUIElement.perform(withKeyModifiers: .option) { everyday.click() }
+		XCTAssertTrue(waitUntil { app.buttons["envelope.groceries.budgeted"].exists && app.buttons["envelope.rent.budgeted"].exists })
+		XCUIElement.perform(withKeyModifiers: .option) { everyday.click() }
+		XCTAssertTrue(waitUntil { !app.buttons["envelope.groceries.budgeted"].exists && !app.buttons["envelope.rent.budgeted"].exists })
+		attachScreenshot(of: app, named: "budget-folded")
+	}
+
+	@MainActor
 	func testDenseModeKeepsEveryEnvelope() {
 		let app = openBudget()
 		app.typeKey("d", modifierFlags: .command)

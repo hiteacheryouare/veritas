@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VeritasCore
 import VeritasDesign
@@ -13,8 +14,16 @@ struct EnvelopeGroupView: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			EnvelopeGrid(dense: dense) {
-				Text(group.name)
-					.font(.text(.body, weight: .semibold))
+				HStack(spacing: Spacing.s2) {
+					Image(systemName: "chevron.down")
+						.font(.system(size: 9, weight: .semibold))
+						.foregroundStyle(.textTertiary)
+						.rotationEffect(.degrees(isCollapsed ? -90 : 0))
+						.motion(.fast, value: isCollapsed)
+						.frame(width: 10)
+					Text(group.name)
+						.font(.text(.body, weight: .semibold))
+				}
 			} bar: {
 				Color.clear
 			} budgeted: {
@@ -28,7 +37,11 @@ struct EnvelopeGroupView: View {
 			.opacity(group.hidden ? 0.5 : 1)
 			.background(dense ? AnyShapeStyle(.surfaceHover) : AnyShapeStyle(.clear))
 			.contentShape(.rect)
+			.onTapGesture { toggle(all: NSEvent.modifierFlags.contains(.option)) }
 			.contextMenu {
+				Button(isCollapsed ? "Expand Group" : "Collapse Group") { toggle(all: false) }
+				Button(isCollapsed ? "Expand All Groups" : "Collapse All Groups") { toggle(all: true) }
+				Divider()
 				Group {
 					if !group.isIncome {
 						Button("New Envelope…") { isAdding = true }
@@ -63,15 +76,25 @@ struct EnvelopeGroupView: View {
 				return true
 			}
 			.accessibilityElement(children: .combine)
-			.accessibilityAddTraits(.isHeader)
+			.accessibilityAddTraits([.isHeader, .isButton])
+			.accessibilityValue(isCollapsed ? "Collapsed" : "Expanded")
+			.accessibilityAction { toggle(all: false) }
 			.accessibilityIdentifier("group.\(group.id)")
-			if dense {
-				rows
-			} else {
-				GroupedRows { rows }
+			if !isCollapsed {
+				if dense {
+					rows
+				} else {
+					GroupedRows { rows }
+				}
 			}
 		}
 		.padding(.bottom, dense ? 0 : Spacing.s5)
+	}
+
+	private var isCollapsed: Bool { screen.isCollapsed(group.id) }
+
+	private func toggle(all: Bool) {
+		screen.toggleGroup(group.id, all: all)
 	}
 
 	/// Dense is one ledger, as in the mockup: group heads are bands inside it.

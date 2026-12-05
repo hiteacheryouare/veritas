@@ -51,6 +51,17 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		defaults.set(all, forKey: "backupSchedules")
 	}
 
+	func collapsedGroups(for budget: URL) -> Set<String> {
+		let all = defaults.dictionary(forKey: "collapsedBudgetGroups") as? [String: [String]]
+		return Set(all?[key(budget)] ?? [])
+	}
+
+	func setCollapsedGroups(_ groups: Set<String>, for budget: URL) {
+		var all = defaults.dictionary(forKey: "collapsedBudgetGroups") as? [String: [String]] ?? [:]
+		all[key(budget)] = groups.isEmpty ? nil : groups.sorted()
+		defaults.set(all, forKey: "collapsedBudgetGroups")
+	}
+
 	private var bookmarks: [String: Data] {
 		get { defaults.dictionary(forKey: "backupFolderBookmarks") as? [String: Data] ?? [:] }
 		set { defaults.set(newValue, forKey: "backupFolderBookmarks") }
