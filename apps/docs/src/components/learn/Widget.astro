@@ -1,0 +1,20 @@
+---
+interface Props {
+  kind: string;
+  title: string;
+  caption?: string;
+  config?: unknown;
+}
+
+const { kind, title, caption, config } = Astro.props;
+---
+
+<figure class="widget wide" data-widget={kind} data-config={config === undefined ? undefined : JSON.stringify(config)} aria-label={title}>
+  <div class="fallback">
+    <slot name="fallback" />
+  </div>
+  <div class="live" hidden>
+    <slot />
+  </div>
+  {caption && <figcaption>{caption}</figcaption>}
+</figure>

@@ -1,0 +1,75 @@
+---
+import type { MarkdownHeading } from "astro";
+
+interface Props {
+  headings: MarkdownHeading[];
+}
+
+const headings = Astro.props.headings.filter((h) => h.depth === 2 || h.depth === 3);
+---
+
+{headings.length > 1 && (
+  <nav class="toc" aria-label="On this page">
+    <details open>
+      <summary>On this page</summary>
+      <ol>
+        {headings.map((h) => (
+          <li class:list={[`depth-${h.depth}`]}><a href={`#${h.slug}`}>{h.text}</a></li>
+        ))}
+      </ol>
+    </details>
+  </nav>
+)}
+
+<script>
+  for (const toc of document.querySelectorAll<HTMLElement>(".toc")) {
+    const links = new Map<Element, HTMLAnchorElement>();
+    for (const a of toc.querySelectorAll<HTMLAnchorElement>("a")) {
+      const target = document.getElementById(decodeURIComponent(a.hash.slice(1)));
+      if (target) links.set(target, a);
+    }
+    const visible = new Set<Element>();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) e.isIntersecting ? visible.add(e.target) : visible.delete(e.target);
+        const first = [...links.keys()].find((h) => visible.has(h));
+        if (!first) return;
+        for (const [h, a] of links) a.toggleAttribute("data-current", h === first);
+      },
+      { rootMargin: "0px 0px -70% 0px" },
+    );
+    links.forEach((_, h) => observer.observe(h));
+
+    const wide = matchMedia("(min-width: 80rem)");
+    const details = toc.querySelector("details");
+    const sync = () => details && (details.open = wide.matches);
+    sync();
+    wide.addEventListener("change", sync);
+  }
+</script>
+
+<style lang="scss">
+  .toc { font-size: 0.9rem; }
+
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: var(--doc-ink);
+    padding-block: 0.35rem;
+  }
+
+  ol { list-style: none; margin: 0.5rem 0 0; padding: 0; }
+  li { margin: 0; }
+  .depth-3 { padding-left: 0.9rem; }
+
+  a {
+    display: block;
+    padding-block: 0.25rem;
+    color: var(--doc-ink-soft);
+    text-decoration: none;
+    line-height: 1.35;
+
+    &:hover { color: var(--doc-ink); }
+    &[data-current] { color: var(--doc-accent); font-weight: 600; }
+  }
+</style>

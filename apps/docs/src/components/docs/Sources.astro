@@ -1,0 +1,41 @@
+---
+import type { Source } from "../../content.config.ts";
+
+interface Props {
+  sources: Source[];
+}
+
+const { sources } = Astro.props;
+---
+
+{sources.length > 0 && (
+  <section class="sources" aria-labelledby="sources-title">
+    <h2 id="sources-title">Sources</h2>
+    <ol>
+      {sources.map((s) => (
+        <li id={`source-${s.id}`}>
+          <span>{s.publisher}, <a href={s.url}>{s.title}</a> ({s.date}).</span>
+          {s.note && <span> {s.note}</span>}
+          {" "}<a class="back" href={`#cite-${s.id}-1`} aria-label="Back to the text">↩</a>
+        </li>
+      ))}
+    </ol>
+  </section>
+)}
+
+<style lang="scss">
+  .sources {
+    margin-top: 4rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--doc-rule);
+    font-size: 0.95rem;
+    color: var(--doc-ink-soft);
+  }
+
+  h2 { font-size: 1.25rem; margin: 0 0 1rem; color: var(--doc-ink); }
+  ol { padding-left: 1.5rem; margin: 0; }
+  li { margin-bottom: 0.6rem; padding-left: 0.25rem; scroll-margin-top: 2rem; }
+  li:target { background: var(--doc-highlight); border-radius: 4px; }
+  a { color: var(--doc-accent); overflow-wrap: anywhere; }
+  .back { text-decoration: none; }
+</style>
