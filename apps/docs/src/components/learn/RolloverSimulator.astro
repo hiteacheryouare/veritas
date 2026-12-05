@@ -91,7 +91,7 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
 <script>
   import { announcer } from "../../scripts/learn/announce.ts";
   import { enhance, readConfig, showCents } from "../../scripts/learn/cents.ts";
-  import { simulate, type RolloverConfig, type Row } from "../../scripts/learn/rollover.ts";
+  import { ledgerThrough, simulate, sumRows, type RolloverConfig, type Row } from "../../scripts/learn/rollover.ts";
 
   type Config = RolloverConfig & {
     dining: { initial: number };
@@ -123,10 +123,6 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
         cell("available").textContent = showCents(available);
         cell("available").dataset.tone = available < 0 ? "over" : "";
       }
-    }
-
-    function sumRows(rows: Row[], key: "budgeted" | "spent" | "available") {
-      return rows.reduce((a, r) => a + r[key], 0);
     }
 
     function render() {
@@ -172,12 +168,8 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
         spent = sumRows(jan.before, "spent");
         left = sumRows(jan.before, "available");
       } else {
-        const upto = run.months.slice(0, Math.min(monthIndex, 2) + 1);
         fill(month.after, { spent: true });
-        assigned = upto.reduce((a, m) => a + sumRows(m.before, "budgeted"), 0);
-        spent = upto.reduce((a, m) => a + sumRows(m.before, "spent"), 0);
-        taken = upto.reduce((a, m) => a + m.shortfall, 0);
-        left = assigned - spent + taken;
+        ({ assigned, spent, taken, left } = ledgerThrough(run, Math.min(monthIndex, 2)));
       }
 
       const move = $("[data-move]");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { simulate } from "../scripts/learn/rollover.ts";
+import { ledgerThrough, simulate, sumRows } from "../scripts/learn/rollover.ts";
 import { percentTenths } from "../scripts/learn/cents.ts";
 import { compareMethods } from "../scripts/learn/compare.ts";
 import { balanceStates, billMath, bills, compare, envelopes, extraBills, groupTotal, paycheckCents, rollover } from "./maya.ts";
@@ -66,5 +66,16 @@ test("the methods compare as Fred specified at the default dining amount", () =>
     const x = compareMethods(compare, d);
     assert.equal(x.rule.needs + x.rule.wants + x.rule.savings, compare.paycheckCents);
     assert.ok(x.zeroSum.trip >= 0);
+  }
+});
+
+test("the rollover identity matches the table it sits under, on every path", () => {
+  for (const cover of ["fun", "groceries", "none"]) {
+    for (const dining of [rollover.dining.min, rollover.dining.initial, rollover.dining.max]) {
+      const run = simulate(rollover, dining, cover);
+      run.months.forEach((month, i) => {
+        assert.equal(ledgerThrough(run, i).left, sumRows(month.after, "available"), `${cover} ${dining} ${month.name}`);
+      });
+    }
   }
 });
