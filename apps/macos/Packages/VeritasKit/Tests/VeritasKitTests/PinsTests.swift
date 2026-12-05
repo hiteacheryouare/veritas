@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VeritasCore
 @testable import VeritasKit
 
 @MainActor
@@ -66,6 +67,40 @@ struct PinsTests {
 		model.togglePin(.report(.standard(.cashFlow)))
 		let items = await model.pinnedItems()
 		#expect(items.map(\.title) == ["Net Profit", "Cash flow"])
+	}
+
+	private static func sheet(_ cards: [(String, String)]) -> DashboardSheet {
+		DashboardSheet(id: "p", name: "Main", cards: cards.map { id, name in
+			var config = WidgetConfig.empty
+			config.name = name
+			return DashboardCard(id: id, kind: .summary, rawKind: "summary-card", x: 0, y: 0, width: 4, height: 2, config: config, content: .missingReport)
+		})
+	}
+
+	@Test func aPinnedCardFollowsItsRenameRemovalAndUndo() async {
+		let model = WorkspaceModel(library: SwitchingLibrary(), recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: URL(filePath: "/tmp/budgets/a", directoryHint: .isDirectory))
+		model.togglePin(.report(.card(id: "w")))
+		model.noteCardTitles([Self.sheet([("w", "Old name")])])
+		#expect(await model.pinnedItems().map(\.title) == ["Old name"])
+
+		let beforeRename = model.cardTitlesRevision
+		model.noteCardTitles([Self.sheet([("w", "New name")])])
+		#expect(model.cardTitlesRevision != beforeRename, "the sidebar is told to name it again")
+		#expect(await model.pinnedItems().map(\.title) == ["New name"])
+
+		let beforeRemoval = model.cardTitlesRevision
+		model.noteCardTitles([Self.sheet([])])
+		#expect(model.cardTitlesRevision != beforeRemoval)
+		#expect(await model.pinnedItems().isEmpty, "a removed card leaves the sidebar")
+		#expect(model.pins == [.report(.card(id: "w"))], "and stays pinned in case it comes back")
+
+		model.noteCardTitles([Self.sheet([("w", "New name")])])
+		let beforeUndo = model.cardTitlesRevision
+		await model.undo()
+		model.invalidateCardTitles()
+		#expect(model.cardTitlesRevision != beforeUndo)
+		#expect(!model.cardTitlesLoaded, "the next naming reads the core again")
 	}
 
 	@Test func deletingABudgetForgetsItsPins() async {

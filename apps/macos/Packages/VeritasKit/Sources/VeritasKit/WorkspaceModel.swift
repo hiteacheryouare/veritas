@@ -39,6 +39,9 @@ public final class WorkspaceModel {
 	/// never computes every widget just to name a pinned card.
 	var cardTitles: [String: String] = [:]
 	var cardTitlesLoaded = false
+	/// Goes up whenever the card titles may have changed, so the sidebar names
+	/// its pinned cards again.
+	public internal(set) var cardTitlesRevision = 0
 	public private(set) var budgetList: [BudgetListingItem]?
 	public var isOpenPickerShown = false
 	/// The budget a Delete is waiting on the user's word for.
@@ -558,13 +561,13 @@ public final class WorkspaceModel {
 	}
 
 	/// Moves the budget's working copy to the Trash, closing it first when this
-	/// window has it open. A budget another window holds is left alone, and this
-	/// window keeps it open too.
+	/// window has it open. A budget another window or process holds is left alone,
+	/// and this window keeps it open too.
 	public func confirmDeletion(_ deletion: BudgetDeletion) async {
 		pendingDeletion = nil
 		guard phase != .working else { return }
 		let otherHolders = recents.holderCount(deletion.folder) - (deletion.isOpen ? 1 : 0)
-		guard otherHolders <= 0 else {
+		guard otherHolders <= 0, !(deletion.isOpen && readOnly == .openElsewhere) else {
 			present(FfiError.Io(message: "\(deletion.title) is open in another window. Close it there first."))
 			return
 		}
@@ -591,6 +594,7 @@ public final class WorkspaceModel {
 		do {
 			try await session.undo()
 			stepCount += 1
+			invalidateCardTitles()
 			await refresh()
 		} catch {
 			present(error)
@@ -602,6 +606,7 @@ public final class WorkspaceModel {
 		do {
 			try await session.redo()
 			stepCount += 1
+			invalidateCardTitles()
 			await refresh()
 		} catch {
 			present(error)
@@ -741,6 +746,7 @@ public final class WorkspaceModel {
 				try await opened.observeChanges { [weak self] in
 					Task { @MainActor in
 						self?.changeCount += 1
+						self?.invalidateCardTitles()
 						await self?.refresh()
 					}
 				}

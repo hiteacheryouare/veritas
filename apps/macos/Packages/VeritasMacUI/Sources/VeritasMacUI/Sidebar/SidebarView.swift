@@ -72,7 +72,7 @@ struct SidebarView: View {
 		}
 		.listStyle(.sidebar)
 		.background(NoSystemHighlight())
-		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, directory: model.overview?.directory)) {
+		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, cardTitles: model.cardTitlesRevision, directory: model.overview?.directory)) {
 			let items = await model.pinnedItems()
 			if items != pinned { pinned = items }
 		}
@@ -106,6 +106,7 @@ private enum SidebarRow: Hashable {
 private struct PinnedKey: Hashable {
 	let pins: [Pin]
 	let changeCount: Int
+	let cardTitles: Int
 	let directory: URL?
 }
 

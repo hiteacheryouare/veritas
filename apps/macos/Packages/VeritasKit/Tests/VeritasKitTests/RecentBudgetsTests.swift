@@ -322,6 +322,19 @@ struct RecentBudgetsTests {
 		#expect(!library.log.contains("close a"))
 	}
 
+	@Test func aBudgetAnotherProcessHoldsIsntDeleted() async {
+		let library = SwitchingLibrary()
+		library.opensReadOnly = .openElsewhere
+		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: Self.folder("a"))
+		#expect(model.readOnly == .openElsewhere)
+		model.askToDelete(name: "a", folder: Self.folder("a"))
+		await model.confirmDeletion(model.pendingDeletion!)
+		#expect(library.trashed.isEmpty)
+		#expect(model.alert != nil)
+		#expect(model.overview?.name == "a", "it stays open")
+	}
+
 	@Test func aFailedTrashKeepsTheBudgetListed() async {
 		let library = SwitchingLibrary()
 		library.trashFails = true
@@ -368,6 +381,7 @@ struct RecentBudgetsTests {
 final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	var log: [String] = []
 	var trashed: [URL] = []
+	var opensReadOnly: ReadOnlyKind?
 	var trashFails = false
 
 	func trashBudget(at folder: URL) async throws {
@@ -414,7 +428,7 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 		}
 		let name = directory.lastPathComponent
 		log.append("open \(name)")
-		return SwitchingSession(name: name, directory: directory) { [weak self] in await self?.closed(name) }
+		return SwitchingSession(name: name, directory: directory, readOnly: opensReadOnly) { [weak self] in await self?.closed(name) }
 	}
 
 	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { try await open(directory: directory) }
@@ -429,14 +443,17 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 	let closed: () async -> Void
 	let canExport = true
 
-	init(name: String, directory: URL, closed: @escaping () async -> Void) {
+	let readOnly: ReadOnlyKind?
+
+	init(name: String, directory: URL, readOnly: ReadOnlyKind? = nil, closed: @escaping () async -> Void) {
 		self.name = name
 		self.directory = directory
+		self.readOnly = readOnly
 		self.closed = closed
 	}
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: name, directory: directory, readOnly: nil, accountGroups: [])
+		BudgetOverview(name: name, directory: directory, readOnly: readOnly, accountGroups: [])
 	}
 
 	func undo() async throws {}

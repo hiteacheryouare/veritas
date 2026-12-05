@@ -136,8 +136,18 @@ extension WorkspaceModel {
 			sheets.flatMap(\.cards).map { ($0.id, $0.title ?? $0.rawKind) },
 			uniquingKeysWith: { first, _ in first }
 		)
-		if titles != cardTitles { cardTitles = titles }
+		if titles != cardTitles {
+			cardTitles = titles
+			cardTitlesRevision += 1
+		}
 		cardTitlesLoaded = true
+	}
+
+	/// An undo, a redo or a change from elsewhere may have renamed or removed a
+	/// card, so the next naming reads the core again.
+	func invalidateCardTitles() {
+		cardTitlesLoaded = false
+		cardTitlesRevision += 1
 	}
 
 	/// Read from the core once per open budget, until the dashboard loads and
