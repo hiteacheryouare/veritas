@@ -51,6 +51,25 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		defaults.set(all, forKey: "backupSchedules")
 	}
 
+	func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
+		lock.withLock {
+			(defaults.dictionary(forKey: "statementPackets") as? [String: Data])?[packetKey(budget, year)]
+				.flatMap { try? JSONDecoder().decode(StatementPacket.self, from: $0) }
+		}
+	}
+
+	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int) {
+		lock.withLock {
+			var all = defaults.dictionary(forKey: "statementPackets") as? [String: Data] ?? [:]
+			all[packetKey(budget, year)] = packet.flatMap { try? JSONEncoder().encode($0) }
+			defaults.set(all, forKey: "statementPackets")
+		}
+	}
+
+	private func packetKey(_ budget: URL, _ year: Int) -> String {
+		"\(key(budget))|\(year)"
+	}
+
 	private var bookmarks: [String: Data] {
 		get { defaults.dictionary(forKey: "backupFolderBookmarks") as? [String: Data] ?? [:] }
 		set { defaults.set(newValue, forKey: "backupFolderBookmarks") }

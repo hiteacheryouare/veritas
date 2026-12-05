@@ -43,7 +43,7 @@ public struct SankeyPlacedLabel: Sendable, Equatable {
 public enum SankeyLabelPlacer {
 	public static let gap: CGFloat = 8
 	public static let spacing: CGFloat = 2
-	static let narrowest: CGFloat = 28
+	static let narrowest: CGFloat = 56
 
 	public static func place(
 		_ requests: [SankeyLabelRequest], vertical: ClosedRange<CGFloat>, maxShift: CGFloat, limitPerColumn: Int = .max

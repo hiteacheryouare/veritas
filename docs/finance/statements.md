@@ -55,6 +55,16 @@ Checks that must hold on every fixture and in every test (each one failing is a 
 3. Equity statement closing equity = balance sheet net worth at the period end (ST-4).
 4. Cash flow statement closing balance = sum of on-budget balances at the period end (ST-6).
 
+### ST-3.1 Statement packet
+
+A PDF can carry the user's own pages between the cover and the back page: a preface, notes under each statement, custom Markdown pages and charts from the dashboard or the Sankey report. The layout and text are kept on the Mac per budget and statement year, never in the budget file.
+
+- The footnote is on the back page only, once, word for word, whether or not the packet holds statements. A chart-only packet still ends on it, because its numbers are derived from the user's records.
+- The footnote's wording covers the statements. Prefaces, notes, custom pages and charts are the user's own and it does not vouch for them.
+- The heading above a statement's notes is "Notes", and nothing longer: no "Notes to the financial statements", no "disclosures". Notes follow the statement's last line and its ST-4 notice, before the back page.
+- Chart pages carry the chart's own title and period. Amounts keep ST-10.4's true minus sign, never parentheses, which belong to the four statements.
+- A packet with no statement has the cover title "Financial statements" with the entity name, no period and no asterisk.
+
 ## ST-4 Statement of Owner's Equity and the reconciliation
 
 Opening equity = net worth on the day before the period starts. Closing equity = net worth on the last day of the period.

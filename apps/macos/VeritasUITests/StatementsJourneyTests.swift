@@ -75,6 +75,27 @@ final class StatementsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testThePacketSheetListsThePagesAndTakesAPreface() {
+		let app = openStatements()
+		export("Statement packet…", in: app)
+		let sheet = app.descendants(matching: .any)["statements.packet"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		let add = app.descendants(matching: .any)["statements.packet.add"]
+		add.click()
+		app.menuItems["Preface"].click()
+		let text = app.textViews["statements.packet.text"]
+		XCTAssertTrue(text.waitForExistence(timeout: 5))
+		text.click()
+		text.typeText("Dear reader")
+		attachScreenshot(of: app, named: "statement-packet")
+		app.buttons["Cancel"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+		export("Statement packet…", in: app)
+		XCTAssertTrue(app.descendants(matching: .any)["statements.packet"].waitForExistence(timeout: 5))
+		app.buttons["Cancel"].click()
+	}
+
+	@MainActor
 	private func export(_ item: String, in app: XCUIApplication) {
 		let menu = app.descendants(matching: .any)["statements.export"]
 		XCTAssertTrue(menu.waitForExistence(timeout: 5))
