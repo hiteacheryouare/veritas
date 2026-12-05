@@ -68,7 +68,7 @@ Every reconciling line is defined here. There are no others, and there is never 
 | E2 | Capitalized transfers | minus the sum of `amount` for rows of kind `expense` or `income` that are on<->off transfers (CLS-4 rows 8 and 9) | Money left the budget as an "expense" but is still owned as an off-budget asset. Net worth did not fall, so equity adds it back. A row with amount -50000 adds +50000 |
 | E3 | Starting balances | sum of `amount` for kind `starting_balance` (all accounts) | New accounts bring opening wealth |
 | E4 | Reconciliation adjustments | sum of `amount` for kind `adjustment`, source `reconciliation` | Unexplained cash difference found at reconcile |
-| E5 | Off-budget revaluations | sum of `amount` for kind `adjustment`, source `offbudget_revaluation`, including derived valuation rows (valuations.md VAL-3, VAL-4) | Asset value changes (house, brokerage). Non-cash |
+| E5 | Changes in asset value | sum of `amount` for kind `adjustment`, source `offbudget_revaluation`, including derived valuation rows (valuations.md VAL-3, VAL-4) | Asset value changes (house, brokerage). Non-cash |
 | E6 | Unpaired transfer legs | sum of `amount` of rows flagged `unpaired` whose kind is `internal_transfer`, `debt_principal` or `savings_contribution` (all accounts, both rows of a one-way link) | One side of a transfer is missing, the link is not reciprocal, or the two amounts do not net to zero (edge case 4), so net worth moved with no matching partner. Zero on a clean file. A flagged problem, not a plug |
 | E7 | Transfers in transit | sum of `amount` of rows that belong to a paired transfer, dated inside the period, whose partner is dated outside the period (all accounts) | Actual does not sync transfer dates. A pair split across two periods moves net worth in the period of each leg. Zero over any range that contains both legs, and always zero when Veritas wrote both legs on the same date |
 
@@ -107,7 +107,7 @@ Assets = 388800 + 520000 + 1015000 + 50000 + 100000 = **2073800**. Liabilities =
 | E2 Capitalized transfers (T8: -(-50000)) | 50000 |
 | E3 Starting balances (T7) | 100000 |
 | E4 Reconciliation adjustments (T10) | -1200 |
-| E5 Off-budget revaluations (T9) | 15000 |
+| E5 Changes in asset value (T9) | 15000 |
 | **Closing equity** | **1118300** |
 
 720000 + 234500 + 50000 + 100000 - 1200 + 15000 = 1118300 and matches the balance sheet.

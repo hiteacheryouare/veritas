@@ -36,14 +36,14 @@ Ryan picked, 2026-12-05:
 | 3 | Sankey | Excluded. ST-8's invariants hold (statements.md X-11) | VAL-5 |
 | 4 | Statements | Balance sheet shows the value as of D with a muted "Updated {date}". E5 is labeled "Changes in asset value", one line, by account on drilldown. Cash flow statement: absent (off budget). R-REP-7 still closes to the cent with no plug | VAL-5, ST-4 |
 | 5 | Charts | Steps on the valuation date, flat between | VAL-6 |
-| 6 | Forecasts | Values held at the last update. The screen says "Asset values are held at their last update. No gains or losses are assumed." | VAL-7 |
-| 7 | Money in and out | A contribution stays `savings_contribution`. A withdrawal or sale to checking is the same rule reversed. Reinvested dividends and fees charged inside the account have no rows; the next value contains them. Cash dividends to checking are income; fees paid from checking are expenses | VAL-8 |
+| 6 | Forecasts | Values held at the last update. The screen says "Asset values are held at their last update. No change in value is assumed." | VAL-7 |
+| 7 | Money in and out | A contribution stays `savings_contribution`. A withdrawal or sale to checking is the same rule reversed. For a sale, record the transfer first, then the value after it (0 if the asset is gone), because a valuation states the end of its date. Reinvested dividends and fees charged inside the account have no rows; the next value contains them. Cash dividends to checking are income; fees paid from checking are expenses | VAL-8 |
 | 8 | On-budget accounts | Refused: "Budget accounts take their balance from transactions. Use Reconcile." An account with valuations can't be switched to on budget | VAL-2.2, VAL-2.3 |
-| 9 | Statement import | The statement's total value, cash included, becomes a valuation on its end date and always wins. Deposits and withdrawals import as deduped transfer legs. Activity inside the account is skipped by default | VAL-10 |
-| 10 | Realized vs unrealized | Calling every difference "unrealized" isn't honest: dividends kept in the account and fees taken inside are realized, and Veritas has no lots or cost basis. Labels say "change in value". A car's depreciation is a negative change in value, never an expense. Valuations never reach a tax bucket | VAL-9, VAL-14 |
+| 9 | Statement import | The statement's total value, cash included, becomes a valuation on its end date and always wins. Deposits and withdrawals import as deduped transfer legs. Activity inside the account is skipped, with no toggle in v1 | VAL-10 |
+| 10 | Realized vs unrealized | Calling every difference "unrealized" isn't honest: dividends kept in the account and fees taken inside are realized, and Veritas has no lots or cost basis. Labels say "Changes in asset value". A car's depreciation is a negative change in value, never an expense. Valuations never reach a tax bucket | VAL-9, VAL-14 |
 | 11 | Round trip to Actual | See below | VAL-11 |
 | 12 | Cadence | Investment monthly, Retirement quarterly, Property yearly, Vehicle yearly, Other asset yearly. Existing and imported accounts start `off` | VAL-12 |
-| 13 | Wrapped and Mo Nee | Wrapped's net-worth breakdown has an "Asset values changed" line. Mo Nee gets no valuation tool in v1 and never calls a valuation income, spending or a return | VAL-13 |
+| 13 | Wrapped and Mo Nee | Wrapped's net-worth breakdown uses the same "Changes in asset value" line. Mo Nee gets no valuation tool in v1 and never calls a valuation income, spending or a return | VAL-13 |
 
 ### Storage (D85)
 
@@ -53,9 +53,9 @@ Ryan picked, 2026-12-05:
 
 ### Round trip to Actual (D85 adapter)
 
-- **Export.** Each derived row with a non-zero amount becomes a transaction in the valued account: no payee, no category, cleared, notes `Veritas value update`, a deterministic id from the valuation's id. Every valuation, zero changes included, goes into a `veritas_asset_valuation` side table. The note is deliberately not Actual's `Reconciliation balance adjustment`, which CLS-5 reads as a reconciliation (VAL-11.2).
+- **Export.** Each derived row with a non-zero amount becomes a transaction in the valued account: no payee, no category, cleared, notes `Veritas value update`, a deterministic id from the valuation's id and a generation number, so a row moved in Actual never shares an id with the next export's row (VAL-11.5). Every valuation, zero changes included, goes into a `veritas_asset_valuation` side table. The note is deliberately not Actual's `Reconciliation balance adjustment`, which CLS-5 reads as a reconciliation (VAL-11.2).
 - **Import.** Rows whose id is in the side table are recognized as value updates. Without the side table, rows are recognized by the note and shape, and their valuations are recreated with source `import` (VAL-11.3).
-- **The file's balance wins.** If a row was edited or deleted in Actual, the valuation takes the file's balance and is flagged for review, so export, import, export stays identical (VAL-11.4, VAL-11.7).
+- **The file's balance wins.** If a value-update row, or any earlier real row, was added, edited, moved or deleted in Actual, the valuation takes the file's balance and is flagged for review with the old value shown, so export, import, export stays identical (VAL-11.4, VAL-11.7).
 - **What Actual shows.** Its balances and net worth match Veritas to the cent. Its reports see uncategorized off-budget rows; its budget and To Budget are unaffected (VAL-11.8).
 - **What can't survive** if a tool drops the side table: `source`, `note` and zero-change confirmations. No balance is lost (VAL-11.9).
 - Tests: D85 family 1 on a fixture with valuations; family 2 with back-dated edits under a valuation; VT-16 in the spec.
@@ -91,7 +91,7 @@ Follow-ups outside this PR, once accepted: the `veritas_asset_valuation` side ta
 
 ## Decisions (Ryan, 2026-12-05)
 
-1. **The word:** "Changes in asset value" on the equity statement, "change in value" elsewhere. "Unrealized" is not used.
+1. **The word:** "Changes in asset value", on the equity statement and in Wrapped. "Unrealized", "gain" and "loss" are not used in labels.
 2. **Account types:** Vehicle and Other asset join the setup picker, off budget, yearly cadence. Amends D61.
 3. **Statement import:** skips activity inside the account and imports only deposits and withdrawals. No toggle in v1.
 4. **Actual's own reconcile rows** in off-budget accounts stay reconciliation adjustments (E4).
