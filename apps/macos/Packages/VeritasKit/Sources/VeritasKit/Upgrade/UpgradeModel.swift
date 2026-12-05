@@ -12,6 +12,8 @@ public final class UpgradeModel: Identifiable {
 		/// MIG-1.1's offer after an import: "Not now" or "Show me".
 		case offer
 		case overview
+		/// MIG-1.3 (2): each open account's type, with a way to change it.
+		case accounts
 		case review
 		case confirm
 	}
@@ -31,6 +33,10 @@ public final class UpgradeModel: Identifiable {
 	public var step: Step
 	public private(set) var suggestions: [MigrationSuggestion]?
 	public private(set) var applied: [AppliedMigration] = []
+	/// MIG-11.1: every open account with its detected and chosen type.
+	public private(set) var accountRows: [MigrationAccount] = []
+	/// MIG-11.3: only the labels the user changed, by account id.
+	public private(set) var pendingLabels: [String: String] = [:]
 	public var ticked: Set<String> = []
 	public var showsDismissed = false
 	public var consentShowGoalsGroup = false
@@ -82,13 +88,28 @@ public final class UpgradeModel: Identifiable {
 		}
 	}
 
+	public var pending: [PendingAccountType] {
+		pendingLabels.sorted { $0.key < $1.key }.map { PendingAccountType(accountId: $0.key, label: $0.value) }
+	}
+
+	/// MIG-1.3: a budget with no open account has no Accounts step.
+	public var hasAccountsStep: Bool { !accountRows.isEmpty }
+
+	/// MIG-11.4: one line per changed account.
+	public var accountChangeLines: [String] { accountRows.compactMap(\.changeLine) }
+
+	/// MIG-1.1: the sheet has nothing to show with no suggestion and no open account.
+	public var hasNothing: Bool { counts.isEmpty && accountRows.isEmpty }
+
 	public var tickedSuggestions: [MigrationSuggestion] {
 		visible.filter { ticked.contains($0.key) }
 	}
 
 	public func load() async {
 		let today = today
-		guard let found = await workspace.report({ try await $0.migrationSuggestions(today: today) }) else { return }
+		let pending = pending
+		guard let found = await workspace.report({ try await $0.migrationSuggestions(today: today, accountTypes: pending) }) else { return }
+		accountRows = await workspace.report { try await $0.migrationAccounts(today: today, pending: pending) } ?? []
 		applied = await workspace.report { try await $0.appliedMigrations() } ?? []
 		let first = suggestions == nil
 		suggestions = found
@@ -106,6 +127,18 @@ public final class UpgradeModel: Identifiable {
 		if first {
 			selectSuggested()
 		}
+	}
+
+	/// MIG-11.2: the selected label again changes nothing, and choosing the
+	/// detected one removes the pending change.
+	public func choose(_ choice: AccountLabelChoice, for row: MigrationAccount) async {
+		guard choice.code != row.chosen.label else { return }
+		if choice.code == row.detected.label {
+			pendingLabels[row.detected.accountId] = nil
+		} else {
+			pendingLabels[row.detected.accountId] = choice.code
+		}
+		await load()
 	}
 
 	/// MIG-1.4: pre-ticked items only, never "shown" ones.
@@ -162,7 +195,7 @@ public final class UpgradeModel: Identifiable {
 	public var isReadOnly: Bool { workspace.readOnly != nil }
 
 	public var canApply: Bool {
-		!isReadOnly && !ticked.isEmpty && !isApplying && (!needsGoalsGroupConsent || consentShowGoalsGroup)
+		!isReadOnly && (!ticked.isEmpty || !pendingLabels.isEmpty) && !isApplying && (!needsGoalsGroupConsent || consentShowGoalsGroup)
 	}
 
 	/// "Don't suggest again", or with "Show dismissed", bringing it back.
@@ -198,7 +231,7 @@ public final class UpgradeModel: Identifiable {
 			}
 			items.append(MigrationItem(key: suggestion.key, edits: edits))
 		}
-		return MigrationSelection(items: items, consentShowGoalsGroup: consentShowGoalsGroup)
+		return MigrationSelection(items: items, consentShowGoalsGroup: consentShowGoalsGroup, accountTypes: pending)
 	}
 
 	/// Review to Confirm: the figures are recomputed for the user's edits,
@@ -236,6 +269,7 @@ public final class UpgradeModel: Identifiable {
 		let done: Void? = await workspace.change({ try await $0.applyMigration(selection, today: today) }, inline: { problem = $0 })
 		guard done != nil else { return false }
 		ticked = []
+		pendingLabels = [:]
 		await load()
 		return true
 	}

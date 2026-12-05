@@ -1,5 +1,6 @@
 //! Money in integer minor units, civil dates, typed ids, transaction kinds, the error taxonomy, the row changes a store writes, new-budget setup, Actual's currency list and JavaScript's whitespace class. Depends on nothing internal.
 
+mod account_label;
 mod bank_logo_data;
 mod bank_logos;
 mod category_emoji;
@@ -17,6 +18,7 @@ mod scenario;
 mod store;
 mod text;
 
+pub use account_label::AccountLabel;
 pub use bank_logos::{BankLogo, BankLogoKind, bank_logo, bank_logos, search_bank_logos};
 pub use category_emoji::suggest_category_emoji;
 pub use change::{AccountIdentityRow, CategoryEmojiRow};

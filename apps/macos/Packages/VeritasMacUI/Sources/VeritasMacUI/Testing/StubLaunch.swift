@@ -269,8 +269,33 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		budget.history(categoryID)
 	}
 
-	func migrationSuggestions(today: String) async throws -> [MigrationSuggestion] {
+	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] {
 		upgradeStore.suggestions()
+	}
+
+	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] {
+		try accountStore.migrationAccounts(pending: pending)
+	}
+
+	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo {
+		try accountStore.typeInfo(accountID)
+	}
+
+	func goalOffer(categoryID: String, today: String) async throws -> GoalOffer {
+		StubUpgrade.goalOffer(name: budget.categoryNames().first { $0.0 == categoryID }?.1 ?? categoryID)
+	}
+
+	func turnIntoGoal(_ request: GoalRequest) async throws {
+		if let readOnly { throw FfiError.ReadOnly(reason: readOnly) }
+	}
+
+	func envelopeOffer(goalID: String, today: String) async throws -> EnvelopeOffer {
+		EnvelopeOffer(name: "Vacation", refusal: nil, target: 300_000, groupName: "Fun", reachedYear: nil, noteRemoved: false, noteStays: false)
+	}
+
+	func turnIntoEnvelope(goalID: String, groupID: String?, today: String) async throws -> MigrationRevert {
+		if let readOnly { throw FfiError.ReadOnly(reason: readOnly) }
+		return .reverted(change: Change(entities: [], everything: true), notes: [])
 	}
 
 	func migrationPreview(_ selection: MigrationSelection, today: String) async throws -> [MigrationSuggestion] {
@@ -437,6 +462,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func netProfit(first: Month, last: Month) async throws -> NetProfitReport { reports.netProfit(first: first, last: last) }
 	func budgetHabits(today: String) async throws -> BudgetHabits {
 		BudgetHabits(months: [], outcome: .noHistory)
+	}
+
+	func adviceFigures(today: String) async throws -> AdviceFigures {
+		AdviceFigures(room: BudgetRoom(months: [], outcome: .noHistory), habits: BudgetHabits(months: [], outcome: .noHistory))
 	}
 
 	/// The stub has no core to read the question with, so every question passes.

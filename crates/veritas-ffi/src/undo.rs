@@ -82,6 +82,7 @@ impl Command {
 			Command::CloseAccount { .. } => UndoName::CloseAccount,
 			Command::ReopenAccount { .. } => UndoName::ReopenAccount,
 			Command::SetLoanTerms { .. } => UndoName::EditLoanDetails,
+			Command::SetAccountType { .. } => UndoName::SetAccountType,
 			Command::RecordLoanPayment { .. } => UndoName::MoveMoney,
 
 			Command::AddTransaction { transaction }

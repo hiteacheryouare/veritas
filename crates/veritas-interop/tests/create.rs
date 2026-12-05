@@ -183,6 +183,12 @@ fn a_new_budget_has_the_starter_set_accounts_and_starting_balances_r_io_0() {
 			"{}",
 			new.name
 		);
+		assert_eq!(
+			data.account_meta[&made.id].label.as_deref(),
+			Some(new.kind.label().code()),
+			"ST-11.10.7: a new account stores its label with its kind: {}",
+			new.name
+		);
 		let opening: i64 = data
 			.transactions
 			.values()

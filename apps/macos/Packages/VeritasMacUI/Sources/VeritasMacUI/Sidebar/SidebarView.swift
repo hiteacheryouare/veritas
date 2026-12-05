@@ -15,6 +15,7 @@ import VeritasKit
 /// with primary text instead, whatever accent the app has.
 struct SidebarView: View {
 	@Bindable var model: WorkspaceModel
+	@State private var typing: AccountTypeModel?
 	/// The pinned row that was clicked, while its destination is still the page.
 	/// A pinned account is also in the account list, so the list needs to know
 	/// which of the two rows holds the selection.
@@ -60,7 +61,9 @@ struct SidebarView: View {
 			SectionRow(screen: .budget, current: listCurrent)
 			SectionRow(screen: .accounts, current: listCurrent)
 			ForEach(model.overview?.accountGroups ?? []) { group in
-				SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: listCurrent, model: model)
+				SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: listCurrent, model: model) { id in
+					typing = AccountTypeModel(workspace: model, accountID: id)
+				}
 			}
 			SectionRow(screen: .bills, current: listCurrent)
 			SectionRow(screen: .goals, current: listCurrent)
@@ -71,6 +74,7 @@ struct SidebarView: View {
 			}
 		}
 		.listStyle(.sidebar)
+		.sheet(item: $typing) { AccountTypeSheet(model: $0) }
 		.background(NoSystemHighlight())
 		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, cardTitles: model.cardTitlesRevision, directory: model.overview?.directory)) {
 			let items = await model.pinnedItems()
@@ -281,6 +285,7 @@ private struct SidebarGroupRows: View {
 	let identities: IdentityDirectory
 	let current: Destination?
 	let model: WorkspaceModel
+	let showType: (String) -> Void
 
 	var body: some View {
 		Text(group.name)
@@ -293,7 +298,10 @@ private struct SidebarGroupRows: View {
 		ForEach(group.accounts) { account in
 			AccountRow(account: account, format: format, shown: identities.shown(forAccount: account.id, name: account.name), isCurrent: current == .account(id: account.id))
 				.tag(SidebarRow.destination(.account(id: account.id)))
-				.contextMenu { PinMenuButton(model: model, pin: .account(id: account.id)) }
+				.contextMenu {
+					Button("Account Type…") { showType(account.id) }
+					PinMenuButton(model: model, pin: .account(id: account.id))
+				}
 		}
 	}
 }
