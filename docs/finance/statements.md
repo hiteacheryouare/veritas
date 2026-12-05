@@ -57,7 +57,7 @@ Checks that must hold on every fixture and in every test (each one failing is a 
 
 ### ST-3.1 Statement packet
 
-A PDF can carry the user's own pages between the cover and the back page: a preface, notes under each statement, custom Markdown pages and charts from the dashboard or the Sankey report. The layout and text are kept on the Mac per budget and statement year, never in the budget file.
+A PDF can carry the user's own pages between the cover and the back page: a preface, notes under each statement, custom Markdown pages and charts from the dashboard or the Sankey report. The layout and text are kept on the Mac per budget and statement year, never in the budget file. Notes are the user's own words and carry no figures from the core. They are keyed by the year the export ends in: every export ending in the same year prints the same notes, so a January to March export and a January to December export share them, and a single balance sheet keys by its as-of year.
 
 - The footnote is on the back page only, once, word for word, whether or not the packet holds statements. A chart-only packet still ends on it, because its numbers are derived from the user's records.
 - The footnote's wording covers the statements. Prefaces, notes, custom pages and charts are the user's own and it does not vouch for them.
