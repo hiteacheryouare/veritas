@@ -190,9 +190,11 @@ pub struct BillSummary {
 	pub state: BillState,
 	pub status: BillStatus,
 	/// v39. The bill belongs in the list's Ended group: ended or completed
-	/// (Pause keeps a bill out), or a one-time bill whose payment is in. A
-	/// one-time bill still ahead of its date, and a paused repeating bill,
-	/// are not.
+	/// (Pause keeps a bill out), a one-time bill whose payment is in, or a
+	/// repeating bill whose last occurrence is paid and whose end date or
+	/// count leaves nothing after it (Actual leaves that schedule
+	/// active). A one-time bill still ahead of its date, a repeating bill
+	/// with a date still to come or one still due, and a paused bill, are not.
 	#[uniffi(default = false)]
 	pub is_ended: bool,
 	/// The editor's model. `nil` when Actual holds a schedule shape the bill
@@ -498,7 +500,9 @@ fn summary(data: &BudgetData, id: &ScheduleId, today: CivilDate) -> Result<BillS
 		BillState::Ended => true,
 		BillState::Paused => false,
 		BillState::Active => {
-			status == BillStatus::Paid && veritas_rules::is_one_time(data, id) == Some(true)
+			status == BillStatus::Paid
+				&& (veritas_rules::is_one_time(data, id) == Some(true)
+					|| veritas_rules::has_run_out(data, id) == Some(true))
 		}
 	};
 	Ok(BillSummary {
