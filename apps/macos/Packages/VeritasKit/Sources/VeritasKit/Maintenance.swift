@@ -66,6 +66,9 @@ public protocol LocalBudgetSettings: Sendable {
 	func rememberBackupFolder(_ folder: URL?, for budget: URL) throws
 	func backupSchedule(for budget: URL) -> BackupSchedule
 	func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL)
+	/// The statement packet's layout and text for a statement year, kept here and not in the budget file.
+	func statementPacket(for budget: URL, year: Int) -> StatementPacket?
+	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int)
 	/// The category groups folded shut on the Budget screen. Actual keeps this
 	/// per device too (`budget.collapsed`), never in the budget file.
 	func collapsedGroups(for budget: URL) -> Set<String>

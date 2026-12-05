@@ -3,7 +3,7 @@ import Observation
 import VeritasCore
 
 /// The four statements of R-REP-7 (ST-3).
-public enum StatementKind: String, CaseIterable, Hashable, Sendable {
+public enum StatementKind: String, CaseIterable, Hashable, Sendable, Codable {
 	case balanceSheet
 	case incomeStatement
 	case ownersEquity
@@ -229,6 +229,25 @@ public final class StatementsModel {
 	public var periodFileName: String {
 		kind.isDated ? asOf : Self.fileName(period)
 	}
+
+	/// The year the packet's layout and the notes are kept under: the one the statements end in.
+	public var packetYear: Int {
+		Int(String(effectiveEnd.prefix(4))) ?? 0
+	}
+
+	/// The year the statement on show ends in, which its notes are kept under.
+	public var statementYear: Int {
+		Int(String((kind.isDated ? asOf : effectiveEnd).prefix(4))) ?? 0
+	}
+
+	/// The last day a set of statements covers: the months' last day, or today if sooner.
+	public var effectiveEnd: String {
+		min(period.last.lastDay, today)
+	}
+
+	public var setFirstDay: String { period.first.firstDay }
+
+	public var setPeriodTitle: String { period.title }
 
 	/// The months the four-statement PDF covers, as its file name gives them.
 	public var setFileName: String? {
