@@ -10,7 +10,7 @@ Investments, a house and a car change value without a transaction. Today the onl
 
 Ryan picked, 2026-12-05:
 
-1. **Update value.** Type today's value; Veritas books the difference as an unrealized gain or loss, never income or spending, and keeps a value history.
+1. **Update value.** Type today's value; Veritas books the difference as a change in asset value, never income or spending, and keeps a value history.
 2. **Staleness nudges.** A per-account cadence; overdue assets get a gentle badge and one "Update all values" sheet.
 3. **Import a statement.** A brokerage CSV or OFX sets the value.
 
@@ -31,14 +31,14 @@ Ryan picked, 2026-12-05:
 
 | # | Topic | Ruling | Spec |
 |---|---|---|---|
-| 1 | Derived adjustment | `A_i = V_i - B_i`, where `B_i` is the balance at the end of the valuation date without that row. So the balance on a valuation date always equals the typed value. Editing a valuation moves only its own adjustment and the next one, in opposite directions. Deleting one merges its adjustment into the next. A first valuation on an account with no rows is a `starting_balance` (E3), so a newly entered 300,000.00 house is not a 300,000.00 gain | VAL-3, VAL-4.2 |
+| 1 | Derived adjustment | `A_i = V_i - B_i`, where `B_i` is the balance at the end of the valuation date without that row. So the balance on a valuation date always equals the typed value, except at Actual import, where the file's balance sets the value first. Editing a valuation moves only its own adjustment and the next one, in opposite directions. Deleting one merges its adjustment into the next, except the opening value: deleting it keeps that amount as a real starting-balance row on the same date (the prompt says so), so opening wealth never turns into a change in value. A first valuation on an account with no rows is a `starting_balance` (E3), so a newly entered 300,000.00 house is not a 300,000.00 gain | VAL-3, VAL-4.2 |
 | 2 | Net Profit, Net cash flow, Income statement | Never appear. No label or note there | VAL-5 |
 | 3 | Sankey | Excluded. ST-8's invariants hold (statements.md X-11) | VAL-5 |
-| 4 | Statements | Balance sheet shows the value as of D with a muted "Updated {date}". E5 is labeled "Changes in asset value", one line, by account on drilldown. Cash flow statement: absent (off budget). R-REP-7 still closes to the cent with no plug | VAL-5, ST-4 |
+| 4 | Statements | Balance sheet shows the value as of D with a muted "Updated {date}". Closing a valued account with a non-zero balance first asks for its value on the closing date (0 if gone), so the close never leaves a stale value. E5 is labeled "Changes in asset value", one line, by account on drilldown. Cash flow statement: absent (off budget). R-REP-7 still closes to the cent with no plug | VAL-5, ST-4 |
 | 5 | Charts | Steps on the valuation date, flat between | VAL-6 |
 | 6 | Forecasts | Values held at the last update. The screen says "Asset values are held at their last update. No change in value is assumed." | VAL-7 |
 | 7 | Money in and out | A contribution stays `savings_contribution`. A withdrawal or sale to checking is the same rule reversed. For a sale, record the transfer first, then the value after it (0 if the asset is gone), because a valuation states the end of its date. Reinvested dividends and fees charged inside the account have no rows; the next value contains them. Cash dividends to checking are income; fees paid from checking are expenses | VAL-8 |
-| 8 | On-budget accounts | Refused: "Budget accounts take their balance from transactions. Use Reconcile." An account with valuations can't be switched to on budget | VAL-2.2, VAL-2.3 |
+| 8 | On-budget accounts | Refused: "Budget accounts take their balance from transactions. Use Reconcile." An account with valuations can't be switched to on budget. The first valuation on an account with no type sets it to Asset in the same step; if that account's balance is negative, Veritas refuses with "Set the account type first." so a valuation can't erase a debt (Ryan) | VAL-2.1, VAL-2.2, VAL-2.3 |
 | 9 | Statement import | The statement's total value, cash included, becomes a valuation on its end date and always wins. Deposits and withdrawals import as deduped transfer legs. Activity inside the account is skipped, with no toggle in v1 | VAL-10 |
 | 10 | Realized vs unrealized | Calling every difference "unrealized" isn't honest: dividends kept in the account and fees taken inside are realized, and Veritas has no lots or cost basis. Labels say "Changes in asset value". A car's depreciation is a negative change in value, never an expense. Valuations never reach a tax bucket | VAL-9, VAL-14 |
 | 11 | Round trip to Actual | See below | VAL-11 |
@@ -76,7 +76,7 @@ The OFX importer adds positions and cash into one value for the statement's end 
 - Net worth, the balance sheet and the equity statement show market value without inventing income or spending.
 - Actual users keep matching balances after export, with less meaning attached to the rows.
 - A back-dated contribution under a valuation changes that valuation's adjustment, not the value the user typed. That is intended: the typed value for a date is the fact.
-- No percentage return is shown anywhere. Veritas has no cost basis to compute one honestly.
+- No percentage change or return is shown for a valued account anywhere (Ryan): not on the valuation, not in the register's change figure (ST-9.7), not in Wrapped's redacted shares. Veritas has no cost basis to compute one honestly, and a balance change that includes contributions would read as a return.
 
 ## Migration plan
 
