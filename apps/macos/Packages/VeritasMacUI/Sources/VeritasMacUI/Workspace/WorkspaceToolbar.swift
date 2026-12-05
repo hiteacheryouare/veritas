@@ -18,6 +18,11 @@ struct WorkspaceToolbar: ToolbarContent {
 				.accessibilityIdentifier("toolbar.dense")
 			}
 		}
+		if case .screen(let screen) = model.destination, !screen.siblings.isEmpty {
+			ToolbarItem(placement: .principal) {
+				SiblingSwitcher(model: model, current: screen)
+			}
+		}
 		ToolbarItem(placement: .primaryAction) {
 			GoToAnythingButton { model.isPaletteShown = true }
 		}
@@ -31,5 +36,24 @@ struct WorkspaceToolbar: ToolbarContent {
 				.accessibilityIdentifier("toolbar.assistant")
 			}
 		}
+	}
+}
+
+/// Moves between pages the sidebar lists under one item, such as Bills and Rules.
+private struct SiblingSwitcher: View {
+	let model: WorkspaceModel
+	let current: Screen
+
+	var body: some View {
+		Picker("Page", selection: Binding(
+			get: { current },
+			set: { model.go(to: .screen($0)) }
+		)) {
+			ForEach(current.siblings, id: \.self) { Text($0.title).tag($0) }
+		}
+		.pickerStyle(.segmented)
+		.labelsHidden()
+		.fixedSize()
+		.accessibilityIdentifier("toolbar.pages")
 	}
 }

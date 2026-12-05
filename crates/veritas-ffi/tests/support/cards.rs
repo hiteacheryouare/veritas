@@ -119,6 +119,9 @@ pub fn as_actual(view: &WidgetView) -> Option<Value> {
 			points,
 			low,
 			scheduled,
+			from_today,
+			lines,
+			contributors,
 			..
 		} => json!({
 			"start": range.start, "end": range.end,
@@ -130,6 +133,22 @@ pub fn as_actual(view: &WidgetView) -> Option<Value> {
 			"points": points.iter().map(|point| json!({"date": point.date, "balance": point.balance})).collect::<Vec<_>>(),
 			"low": low.as_ref().map(|low| json!({"date": low.date, "balance": low.balance})),
 			"scheduled": scheduled,
+			"fromToday": from_today,
+			"lines": lines.iter().map(|line| json!({
+				"name": line.name,
+				"points": line.points.iter().map(|point| json!({"date": point.date, "balance": point.balance})).collect::<Vec<_>>(),
+			})).collect::<Vec<_>>(),
+			"contributors": contributors.as_ref().map(|summary| {
+				let rows = |side: &veritas_ffi::ForecastCardContributorSide| {
+					side.rows.iter().map(|row| json!({"scheduleId": row.schedule_id, "amount": row.amount, "count": row.occurrences})).collect::<Vec<_>>()
+				};
+				json!({
+					"opening": summary.opening, "recorded": summary.recorded,
+					"scheduled": summary.scheduled, "ending": summary.ending,
+					"inflows": rows(&summary.inflows), "outflows": rows(&summary.outflows),
+					"internalTransfers": summary.internal_transfers,
+				})
+			}),
 		}),
 		WidgetView::Problem { .. } => json!({"error": true}),
 		WidgetView::Formula { value, .. } => match value {
@@ -330,10 +349,23 @@ pub fn theirs_comparable(kind: &str, result: &Value, today: &str) -> Value {
 				}
 				_ => Value::Null,
 			};
+			let rows = |side: &Value| {
+				side.as_array().map_or_else(Vec::new, |rows| {
+					rows.iter().map(|row| json!({"scheduleId": row["scheduleId"], "amount": row["amount"], "count": row["count"]})).collect::<Vec<_>>()
+				})
+			};
+			let contributors = &result["contributors"];
 			json!({
 				"start": result["start"], "end": result["end"], "source": result["source"],
-				"hasForecast": result["forecast"]["dataPoints"].as_array().is_some_and(|points| !points.is_empty()),
+				"hasForecast": result["hasChart"], "fromToday": result["fromToday"],
 				"points": points, "low": low, "scheduled": result["scheduled"],
+				"lines": result["lines"].as_array().unwrap().iter().map(|line| json!({"name": line["name"], "points": line["points"]})).collect::<Vec<_>>(),
+				"contributors": if contributors.is_null() { Value::Null } else { json!({
+					"opening": contributors["openingBalance"], "recorded": contributors["recordedNet"],
+					"scheduled": contributors["scheduledNet"], "ending": contributors["endingBalance"],
+					"inflows": rows(&contributors["inflows"]), "outflows": rows(&contributors["outflows"]),
+					"internalTransfers": contributors["internalTransferCount"],
+				}) },
 			})
 		}
 		"formula-card" if !result["error"].is_null() => json!({"error": result["error"]}),
@@ -344,68 +376,4 @@ pub fn theirs_comparable(kind: &str, result: &Value, today: &str) -> Value {
 		}),
 		_ => data.clone(),
 	}
-}
-
-/// The Monte Carlo settings' amounts, which Actual's editor saves at the
-/// currency's places, on the register's scale (D74).
-pub fn register_scale_monte_carlo(meta: &mut Value, in_tax_bands: bool) {
-	match meta {
-		Value::Object(fields) => {
-			for (key, value) in fields.iter_mut() {
-				let money = matches!(
-					key.as_str(),
-					"startingBalance"
-						| "annualWithdrawal"
-						| "annualAmount" | "minimumSpending"
-						| "annualFeeFixed"
-				) || (in_tax_bands && key == "from");
-				if money {
-					if let Some(amount) = value.as_f64() {
-						*value = json!(amount * 100.0);
-					}
-				} else {
-					register_scale_monte_carlo(value, key == "taxBands");
-				}
-			}
-		}
-		Value::Array(items) => {
-			for item in items {
-				register_scale_monte_carlo(item, in_tax_bands);
-			}
-		}
-		_ => {}
-	}
-}
-
-/// The ops that put a 0-place budget's cells on the register's scale for
-/// Actual's card code (D74): every budgeted amount and hold times 100.
-pub fn register_scale_ops(dump: &Value) -> Vec<Value> {
-	let rows = |name: &str| {
-		dump["tables"][name]["rows"]
-			.as_array()
-			.cloned()
-			.unwrap_or_default()
-	};
-	let month = |row: &Value| {
-		let month = row["month"].as_i64().unwrap_or_default();
-		format!("{}-{:02}", month / 100, month % 100)
-	};
-	let mut ops: Vec<Value> = rows("zero_budgets")
-		.iter()
-		.filter(|row| row["amount"].as_i64().unwrap_or(0) != 0)
-		.map(|row| {
-			json!({"op": "setBudgetAmount", "month": month(row), "category": row["category"],
-				"amount": row["amount"].as_i64().unwrap_or_default() * 100})
-		})
-		.collect();
-	ops.extend(
-		rows("zero_budget_months")
-			.iter()
-			.filter(|row| row["buffered"].as_i64().unwrap_or(0) != 0)
-			.map(|row| {
-				json!({"op": "holdForNextMonth", "month": row["id"],
-					"amount": row["buffered"].as_i64().unwrap_or_default() * 100})
-			}),
-	);
-	ops
 }

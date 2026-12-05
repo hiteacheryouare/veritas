@@ -62,13 +62,22 @@ public final class BudgetSettingsModel {
 		local.setBackupSchedule(schedule, for: budget)
 	}
 
-	public func backUpNow() async {
-		guard backup.folder != nil, !isBackingUp else { return }
+	/// The problem the core recorded if the backup failed, so a manual backup can announce it.
+	@discardableResult
+	public func backUpNow() async -> String? {
+		guard backup.folder != nil, !isBackingUp else { return nil }
 		isBackingUp = true
 		defer { isBackingUp = false }
 		// A failed backup never blocks editing; the core records why in the status.
-		try? await session.backUpNow()
-		await refreshBackup()
+		let failed: Bool
+		do {
+			try await session.backUpNow()
+			failed = false
+		} catch {
+			failed = true
+		}
+		guard await refreshBackup(), failed else { return nil }
+		return backup.lastProblem
 	}
 
 	func backUpIfDue(now: Date = .now) async {
@@ -97,11 +106,14 @@ public final class BudgetSettingsModel {
 		}
 	}
 
-	func refreshBackup() async {
+	@discardableResult
+	func refreshBackup() async -> Bool {
 		do {
 			backup = try await session.backupStatus()
+			return true
 		} catch {
 			report(error)
+			return false
 		}
 	}
 }
@@ -111,8 +123,19 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private let lock = NSLock()
 	private var folders: [URL: URL] = [:]
 	private var schedules: [URL: BackupSchedule] = [:]
+	private var packets: [String: StatementPacket] = [:]
+	private var collapsed: [URL: Set<String>] = [:]
+	private var pinned: [URL: [Pin]] = [:]
 
 	public init() {}
+
+	public func pins(for budget: URL) -> [Pin] {
+		lock.withLock { pinned[budget] ?? [] }
+	}
+
+	public func setPins(_ pins: [Pin], for budget: URL) {
+		lock.withLock { pinned[budget] = pins }
+	}
 
 	public func backupFolder(for budget: URL) -> URL? {
 		lock.withLock { folders[budget] }
@@ -128,5 +151,21 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 
 	public func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL) {
 		lock.withLock { schedules[budget] = schedule }
+	}
+
+	public func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
+		lock.withLock { packets["\(budget.path)|\(year)"] }
+	}
+
+	public func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int) {
+		lock.withLock { packets["\(budget.path)|\(year)"] = packet }
+	}
+
+	public func collapsedGroups(for budget: URL) -> Set<String> {
+		lock.withLock { collapsed[budget] ?? [] }
+	}
+
+	public func setCollapsedGroups(_ groups: Set<String>, for budget: URL) {
+		lock.withLock { collapsed[budget] = groups }
 	}
 }

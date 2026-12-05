@@ -9,6 +9,7 @@ struct MoveMoneySheet: View {
 	@Bindable var model: MoveMoneyModel
 	@State private var isConfirmingPurpose = false
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.identities) private var identities
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
@@ -44,12 +45,8 @@ struct MoveMoneySheet: View {
 				}
 				Divider()
 				LabeledRow("Notes") {
-					TextField("Notes", text: $model.notes)
-						.labelsHidden()
-						.multilineTextAlignment(.trailing)
-						.textFieldStyle(.plain)
+					TagNotesField(text: $model.notes, prompt: "", completion: model.tags, identifier: "moveMoney.notes")
 						.frame(width: 300)
-						.accessibilityIdentifier("moveMoney.notes")
 				}
 			}
 			if model.isLoanPayment && model.isNew {
@@ -97,7 +94,7 @@ struct MoveMoneySheet: View {
 					Text("Choose an account").tag("")
 				}
 				ForEach(model.accounts) { account in
-					Text("\(account.name)  \(model.format.currency(account.total, on: .register))").tag(account.id)
+					AccountMenuLabel(name: "\(account.name)  \(model.format.currency(account.total))", shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(account.id)
 				}
 			}
 			.labelsHidden()
@@ -106,12 +103,12 @@ struct MoveMoneySheet: View {
 				Grid(alignment: .leading, horizontalSpacing: Spacing.s3, verticalSpacing: 2) {
 					GridRow {
 						Text("Now")
-						Text(model.format.currency(balance.now, on: .register)).font(.figures(.body))
+						Text(model.format.currency(balance.now)).font(.figures(.body))
 					}
 					if model.showsAfter {
 						GridRow {
 							Text("After")
-							Text(model.format.currency(balance.after, on: .register))
+							Text(model.format.currency(balance.after))
 								.font(.figures(.body, weight: .semibold))
 								.foregroundStyle(.textPrimary)
 								.accessibilityIdentifier("\(id).after")
@@ -134,9 +131,9 @@ struct MoveMoneySheet: View {
 	}
 
 	func balanceLabel(_ balance: BalanceAfter) -> String {
-		let now = "Now \(model.format.currency(balance.now, on: .register))"
+		let now = "Now \(model.format.currency(balance.now))"
 		guard model.showsAfter else { return now }
-		return "\(now), After \(model.format.currency(balance.after, on: .register))"
+		return "\(now), After \(model.format.currency(balance.after))"
 	}
 }
 
@@ -164,7 +161,7 @@ private struct LoanSplit: View {
 				HStack(spacing: Spacing.s3) {
 					Text("Principal")
 					Spacer()
-					Text(model.loan.map { model.format.amount($0.principal, on: .register) } ?? "")
+					Text(model.loan.map { model.format.amount($0.principal) } ?? "")
 						.font(.figures(.body))
 						.foregroundStyle(.textSecondary)
 						.frame(width: 120, alignment: .trailing)
@@ -193,11 +190,11 @@ private struct LoanSplit: View {
 						.foregroundStyle(Color.moneyOverspent)
 						.accessibilityIdentifier("moveMoney.loanProblem")
 				case .paysOff(let credit)?:
-					Text("This pays off the loan and leaves a credit of \(model.format.currency(credit, on: .register)).")
+					Text("This pays off the loan and leaves a credit of \(model.format.currency(credit)).")
 						.accessibilityIdentifier("moveMoney.loanProblem")
 				case nil:
 					if let estimate = loan.estimate, let rate = loan.rateBps {
-						Text("About \(model.format.currency(estimate, on: .register)) is probably interest at \(Self.percent(rate)) a year.")
+						Text("About \(model.format.currency(estimate)) is probably interest at \(Self.percent(rate)) a year.")
 							.font(.text(.caption))
 							.foregroundStyle(.textSecondary)
 							.accessibilityIdentifier("moveMoney.estimate")
@@ -319,8 +316,8 @@ extension MoveMoneySheet {
 	/// shortfall never reads as 0. Replaced by the core's message after #72.
 	static func shortText(_ shortBy: Int64, format: MoneyFormat) -> String {
 		let shown = format.hidesDecimals || format.decimalPlaces == 0
-			? format.wholeCurrency((shortBy + 99) / 100 * 100, on: .register)
-			: format.currency(shortBy, on: .register)
+			? format.wholeCurrency((shortBy + 99) / 100 * 100)
+			: format.currency(shortBy)
 		return "This payment is \(shown) less than its interest, escrow and fees."
 	}
 }

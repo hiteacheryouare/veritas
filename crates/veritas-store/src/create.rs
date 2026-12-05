@@ -9,7 +9,7 @@ use crate::audit::TAX_BUCKETS;
 use crate::starter::StarterGroup;
 
 /// The db of a brand-new Actual budget, made by `cargo xtask template`.
-pub const TEMPLATE_DB: &[u8] = include_bytes!("../template/actual-26.11.0.sqlite");
+pub const TEMPLATE_DB: &[u8] = include_bytes!("../template/actual-26.12.0.sqlite");
 
 /// Actual's gap between neighbouring `sort_order` values (db/sort.ts).
 const SORT_INCREMENT: f64 = 16384.0;
@@ -217,6 +217,7 @@ pub fn plan_new_account(
 					loan_payment: terms.payment,
 					loan_payment_day: terms.payment_day,
 					lender: terms.lender,
+					label: Some(account.kind.label().code().to_owned()),
 				}
 			},
 		}),

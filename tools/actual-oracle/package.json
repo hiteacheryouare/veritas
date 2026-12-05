@@ -15,6 +15,6 @@
 		"test": "node --test test/*.test.ts"
 	},
 	"devDependencies": {
-		"@actual-app/api": "26.11.0"
+		"@actual-app/api": "26.12.0"
 	}
 }

@@ -5,6 +5,7 @@
 
 mod apply;
 mod bill;
+mod convert;
 mod fingerprint;
 mod goal;
 mod kind;
@@ -21,7 +22,12 @@ use veritas_engine::EnvelopeSheet;
 use veritas_reports::Classification;
 
 pub use apply::{Edits, Selected, Selection, apply, preview};
+pub use convert::{
+	EnvelopeOffer, GoalOffer, GoalRequest, envelope_offer, goal_offer, turn_into_envelope,
+	turn_into_goal,
+};
 pub use fingerprint::fingerprint;
+pub use goal::has_actual_goal;
 pub use revert::{AppliedItem, KindRevert, RevertPlan, applied_items, kind_revert, revert};
 
 /// Everything detection reads, as of the shell's local `today`.
@@ -98,7 +104,7 @@ pub struct Signal {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Proposed {
-	/// (b), on the budget scale. `None` with S2 alone: the user must enter it.
+	/// (b). `None` with S2 alone: the user must enter it.
 	pub target: Option<Money>,
 	pub target_date: Option<CivilDate>,
 	/// (c)
@@ -130,9 +136,6 @@ pub struct GoalPreview {
 	/// DEBT-8.1, with a target date.
 	pub monthly: Option<Money>,
 	pub months_left: Option<u32>,
-	/// D77: outside a 2-place budget, recorded spending means no suggestion
-	/// and no ETA.
-	pub spending_recorded: bool,
 }
 
 /// MIG-5.4's counts, over all history: `rows` change, `transfers` of
@@ -168,6 +171,9 @@ pub struct Suggestion {
 	pub kind_change: Option<KindChange>,
 	/// (b) MIG-2.4's goal lines, for the proposed or edited target.
 	pub goal_preview: Option<GoalPreview>,
+	/// (b) `H` of MIG-4.4: the envelope's `available` for the current month,
+	/// shown beside the target field and never tested.
+	pub available_now: Option<Money>,
 	/// (b) Actual already shows the target (a `#goal` line or long-term goal
 	/// rows), so "Also show this target in Actual" doesn't apply (MIG-4.5).
 	pub target_in_actual: bool,
@@ -194,6 +200,7 @@ impl Suggestion {
 			effects: Vec::new(),
 			kind_change: None,
 			goal_preview: None,
+			available_now: None,
 			target_in_actual: false,
 			asks_to_show_goals_group: false,
 			dismissed: false,

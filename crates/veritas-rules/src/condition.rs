@@ -196,7 +196,7 @@ impl Op {
 	pub fn valid_for(self, field: Field) -> bool {
 		use Op::*;
 		let by_kind = match field.kind() {
-			FieldKind::Date => matches!(self, Is | IsApprox | Gt | Gte | Lt | Lte),
+			FieldKind::Date => matches!(self, Is | IsApprox | IsBetween | Gt | Gte | Lt | Lte),
 			FieldKind::Id => matches!(
 				self,
 				Is | Contains
@@ -234,7 +234,7 @@ impl Op {
 	pub fn valid_ops(field: Field) -> Vec<Op> {
 		use Op::*;
 		let by_kind: &[Op] = match field.kind() {
-			FieldKind::Date => &[Is, IsApprox, Gt, Gte, Lt, Lte],
+			FieldKind::Date => &[Is, IsApprox, IsBetween, Gt, Gte, Lt, Lte],
 			FieldKind::Id => &[
 				Is,
 				Contains,
@@ -288,6 +288,8 @@ pub enum ConditionValue {
 	Number(f64),
 	Between(f64, f64),
 	Date(DateValue),
+	/// A date `isbetween`'s `num1` and `num2`, in the order stored.
+	DateBetween(NaiveDate, NaiveDate),
 	Bool(bool),
 	/// A `matches` regex, lowercased first on text fields as Actual does.
 	Pattern(JsPattern),
@@ -410,6 +412,26 @@ pub fn parse_date_value(op: Op, value: Option<&Value>) -> Result<DateValue, Gap>
 	Ok(parsed)
 }
 
+/// `parseBetweenDate` (`rule-utils.ts:276-290`, v26.12.0): both bounds must
+/// be full days. A month or a year is turned away whatever its text, so only
+/// a 10-character bound can be one Veritas doesn't read.
+fn parse_between_date(value: Option<&Value>) -> Result<ConditionValue, Gap> {
+	let bound = |key: &str| match value.and_then(|value| value.get(key)) {
+		Some(Value::String(text)) if js_length(text) == 10 => match parse_date_string(text)? {
+			DateValue::Day(day) => Ok(day),
+			_ => rejected(format!("{text:?} is not a date")),
+		},
+		_ => rejected("invalid between date value"),
+	};
+	match (bound("num1"), bound("num2")) {
+		(Ok(num1), Ok(num2)) => Ok(ConditionValue::DateBetween(num1, num2)),
+		(Err(gap @ Gap::RejectedByActual(_)), _) | (_, Err(gap @ Gap::RejectedByActual(_))) => {
+			Err(gap)
+		}
+		(Err(gap), _) | (_, Err(gap)) => Err(gap),
+	}
+}
+
 fn amount_sign(options: Option<&Value>) -> AmountSign {
 	match options {
 		Some(Value::Object(options)) if js::truthy(options.get("outflow")) => AmountSign::Outflow,
@@ -447,6 +469,7 @@ impl Condition {
 			FieldKind::Text => parse_text(op, value)?,
 			FieldKind::Id => parse_id(op, value)?,
 			FieldKind::Number => parse_number(op, value)?,
+			FieldKind::Date if op == Op::IsBetween => parse_between_date(value)?,
 			FieldKind::Date => ConditionValue::Date(parse_date_value(op, value)?),
 			FieldKind::Boolean => match value {
 				Some(Value::Bool(flag)) => ConditionValue::Bool(*flag),
@@ -551,6 +574,15 @@ impl Condition {
 					(num2, num1)
 				};
 				amount >= low && amount <= high
+			}
+			(Op::IsBetween, F::Text(text), V::DateBetween(num1, num2)) => {
+				let (num1, num2) = (num1.to_string(), num2.to_string());
+				let (low, high) = if num1 < num2 {
+					(num1, num2)
+				} else {
+					(num2, num1)
+				};
+				*text >= low && *text <= high
 			}
 			(_, F::Null, _) if self.op != Op::OnBudget && self.op != Op::OffBudget => false,
 			(Op::Contains, F::Text(text), V::Text(needle) | V::Id(Some(needle))) => {
@@ -1071,6 +1103,122 @@ mod tests {
 			Gap::RejectedByActual(_)
 		));
 		assert!(!eval(&condition("and", "category", json!([])), text("c1")));
+	}
+
+	// Actual 26.12's vectors, from index.test.ts ("date validates `isbetween`
+	// value") and rule-utils.test.ts (`parseBetweenDate`).
+	#[test]
+	fn date_isbetween_takes_two_exact_days() {
+		assert_eq!(
+			condition(
+				"isbetween",
+				"date",
+				json!({"num1": "2020-01-01", "num2": "2020-01-31"})
+			)
+			.value,
+			ConditionValue::DateBetween(day("2020-01-01"), day("2020-01-31"))
+		);
+		for value in [
+			json!("2020-01-01"),
+			json!({"num1": "2020-01-01"}),
+			json!({"num1": "2020-01-01", "num2": "hello"}),
+			json!({"num1": 1, "num2": 2}),
+			json!({"num1": "2020-01", "num2": "2020-03"}),
+			json!({"num1": "2020", "num2": "2021"}),
+			json!({"num1": "2020-01-01", "num2": "2020-03"}),
+			json!({"num1": "2020-14-01", "num2": "2020-01-31"}),
+			json!({"num1": "2020-01-01", "num2": "2020-05-53"}),
+			json!(["2020-01-01", "2020-01-31"]),
+			json!(null),
+		] {
+			assert!(
+				matches!(
+					parse_gap("isbetween", "date", value.clone()),
+					Gap::RejectedByActual(_)
+				),
+				"{value}"
+			);
+		}
+		assert!(matches!(
+			parse_gap(
+				"is",
+				"date",
+				json!({"num1": "2020-01-01", "num2": "2020-01-31"})
+			),
+			Gap::RejectedByActual(_)
+		));
+		// A 10-character bound in another of `parseISO`'s forms may pass in
+		// Actual, so Veritas leaves the rule to it, unless the other bound
+		// is one Actual turns away for sure.
+		assert!(matches!(
+			parse_gap(
+				"isbetween",
+				"date",
+				json!({"num1": "2020-W01-1", "num2": "2020-01-31"})
+			),
+			Gap::Unsupported(_)
+		));
+		assert!(matches!(
+			parse_gap(
+				"isbetween",
+				"date",
+				json!({"num1": "2020-W01-1", "num2": "2020-01"})
+			),
+			Gap::RejectedByActual(_)
+		));
+	}
+
+	#[test]
+	fn date_isbetween_is_inclusive_in_either_order() {
+		let between = condition(
+			"isbetween",
+			"date",
+			json!({"num1": "2020-08-05", "num2": "2020-08-10"}),
+		);
+		assert!(!eval(&between, text("2020-08-04")));
+		assert!(eval(&between, text("2020-08-05")));
+		assert!(eval(&between, text("2020-08-07")));
+		assert!(eval(&between, text("2020-08-10")));
+		assert!(!eval(&between, text("2020-08-11")));
+		assert!(!eval(&between, FieldValue::Null));
+		assert!(!eval(&between, FieldValue::Absent));
+
+		let reversed = condition(
+			"isbetween",
+			"date",
+			json!({"num1": "2020-08-10", "num2": "2020-08-05"}),
+		);
+		assert!(eval(&reversed, text("2020-08-07")));
+		assert!(!eval(&reversed, text("2020-08-11")));
+
+		let new_year = condition(
+			"isbetween",
+			"date",
+			json!({"num1": "2019-12-28", "num2": "2020-01-03"}),
+		);
+		assert!(eval(&new_year, text("2019-12-31")));
+		assert!(eval(&new_year, text("2020-01-01")));
+		assert!(!eval(&new_year, text("2020-01-04")));
+	}
+
+	#[test]
+	fn date_isbetween_is_offered_after_isapprox() {
+		assert_eq!(
+			Op::valid_ops(Field::Date),
+			[
+				Op::Is,
+				Op::IsApprox,
+				Op::IsBetween,
+				Op::Gt,
+				Op::Gte,
+				Op::Lt,
+				Op::Lte
+			]
+		);
+	}
+
+	fn day(text: &str) -> NaiveDate {
+		NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
 	}
 
 	#[test]

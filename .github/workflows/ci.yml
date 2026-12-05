@@ -56,7 +56,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           VERITAS_REQUIRE_ORACLE: 1
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
 
   # PLAN §10: every core-measurable R-PERF budget on perf-100k, in a release
   # build. `cargo xtask perf` reads criterion's median of each bench and fails
@@ -209,6 +209,12 @@ jobs:
         working-directory: apps/macos/Packages/VeritasKit
         run: swift test
 
+      # The screen package's tests, including the check that every bundled bank logo and icon draws.
+      # The tour card draws no readable text on the hosted image, so its two text checks run locally only.
+      - name: Mac UI package tests
+        working-directory: apps/macos/Packages/VeritasMacUI
+        run: swift test --skip 'TourScreenshotTests/(theCardSaysItsStepAndPosition|theLongestCardDrawsAllOfItsWords)'
+
       - name: Build the app
         run: cargo xtask app
 
@@ -226,6 +232,9 @@ jobs:
           fi
           otool -L "$app/Contents/PlugIns/VeritasAI.bundle/Contents/MacOS/VeritasAI" | grep -q FoundationModels.framework
 
+      # Without UI automation the runner relaunches the app for each test and no test can pass. Uncapped,
+      # the step took 35 minutes and once ran the job past its timeout, so it stops at 10.
       - name: UI tests
         continue-on-error: true
+        timeout-minutes: 10
         run: cargo xtask app-test

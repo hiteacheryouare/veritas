@@ -194,8 +194,10 @@ public final class BillsModel {
 		bills.first { $0.id == id }
 	}
 
-	public var activeBills: [BillSummary] { bills.filter { $0.state == .active } }
-	public var stoppedBills: [BillSummary] { bills.filter { $0.state != .active } }
+	/// The three groups the list shows; the core decides which bill is `isEnded`.
+	public var activeBills: [BillSummary] { bills.filter { $0.state == .active && !$0.isEnded } }
+	public var pausedBills: [BillSummary] { bills.filter { $0.state == .paused && !$0.isEnded } }
+	public var endedBills: [BillSummary] { bills.filter(\.isEnded) }
 
 	/// The timeline in the core's order, split at each month.
 	public var timelineMonths: [(month: String, bills: [UpcomingBill])] {

@@ -135,9 +135,12 @@ private struct PaletteRow: View {
 		switch item.target {
 		case .go(.screen(let screen)): screen.symbol
 		case .go(.account): Screen.accounts.symbol
+		case .go(.goal): Screen.goals.symbol
+		case .go(.report): Screen.reports.symbol
 		case .perform(.addTransaction): "plus"
 		case .perform(.moveMoney): "arrow.left.arrow.right"
 		case .perform(.newBill): "calendar.badge.plus"
+		case .perform(.manageTags): "tag"
 		}
 	}
 }

@@ -60,4 +60,21 @@ struct StubJourneyDataTests {
 		#expect(workspace.alert == nil, "\(String(describing: workspace.alert))")
 		#expect(model.sheet?.cards.first { $0.id == "worth" }?.y == worth.y + 1)
 	}
+
+	/// Move Dashboard Down and Up in the page menu, on the stub's two pages.
+	@MainActor
+	@Test func movingADashboardReordersTheStubsPages() async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		let model = DashboardModel(workspace: workspace)
+		await model.load()
+		#expect(model.sheets.map(\.id) == ["main", "deep"])
+		#expect(!model.canMoveDashboard(by: -1), "the first page can't go further up")
+		await model.moveDashboard(by: 1)
+		#expect(workspace.alert == nil, "\(String(describing: workspace.alert))")
+		#expect(model.sheets.map(\.id) == ["deep", "main"])
+		#expect(model.sheet?.id == "main", "the moved page stays open")
+		await model.moveDashboard(by: -1)
+		#expect(model.sheets.map(\.id) == ["main", "deep"])
+	}
 }

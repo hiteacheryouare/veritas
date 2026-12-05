@@ -195,7 +195,7 @@ fn adopting_adds_the_veritas_tables_and_leaves_migrations_alone() {
 	let mut store = Store::open(&db_path, Access::ReadWrite).unwrap();
 	store.adopt().unwrap();
 	store.adopt().unwrap();
-	assert_eq!(store.migration_ids().unwrap().len(), 60);
+	assert_eq!(store.migration_ids().unwrap().len(), 61);
 	drop(store);
 	assert_eq!(migrations(&db_path), before);
 
@@ -213,7 +213,7 @@ fn adopting_adds_the_veritas_tables_and_leaves_migrations_alone() {
 			&raw,
 			"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name LIKE 'veritas\\_%' ESCAPE '\\'"
 		),
-		12
+		14
 	);
 	assert_eq!(
 		count(
@@ -269,7 +269,7 @@ fn veritas_metadata_loads_when_present() {
 		.unwrap();
 	raw.execute_batch(&format!(
 		"INSERT INTO veritas_category_meta VALUES ('{category}', 'savings', 'hsa', 20270115);
-		 INSERT INTO veritas_account_meta VALUES ('{account}', 'liability', 649, 31250, 15, 'Credit union');
+		 INSERT INTO veritas_account_meta VALUES ('{account}', 'liability', 649, 31250, 15, 'Credit union', 'mortgage');
 		 INSERT INTO veritas_category_meta VALUES ('kindless', NULL, NULL, NULL);
 		 INSERT INTO veritas_tax_tag VALUES ('medical', 'medical'), ('gift', 'none');
 		 INSERT INTO veritas_transaction_meta VALUES ('t-adjust', 1, 'a rule ran a template'), ('t-plain', 0, NULL);
@@ -300,6 +300,7 @@ fn veritas_metadata_loads_when_present() {
 	let loan = &data.account_meta[&veritas_domain::AccountId::new(&account)];
 	assert_eq!(loan.loan_payment, Some(Money::from_minor(31250)));
 	assert_eq!(loan.loan_payment_day, Some(15));
+	assert_eq!(loan.label.as_deref(), Some("mortgage"));
 	let goal = data.goals.values().next().unwrap();
 	assert_eq!(goal.status, GoalStatus::Reached);
 	assert_eq!(

@@ -41,7 +41,7 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 		XCTAssertTrue(app.buttons["importFromActual"].waitForExistence(timeout: 10))
 		app.buttons["importFromActual"].click()
 		XCTAssertTrue(app.staticTexts["Upgrade this budget in Actual first"].waitForExistence(timeout: 5))
-		XCTAssertTrue(app.staticTexts["Open this budget in Actual 26.11.0 or newer, then export it again."].exists)
+		XCTAssertTrue(app.staticTexts["Open this budget in Actual 26.12.0 or newer, then export it again."].exists)
 		app.buttons["Close"].click()
 		XCTAssertTrue(app.staticTexts["No budget open"].waitForExistence(timeout: 5))
 	}

@@ -18,6 +18,7 @@ struct UpgradeSheet: View {
 			switch model.step {
 			case .offer: offer
 			case .overview: overview
+			case .accounts: accounts
 			case .review: review
 			case .confirm: confirm
 			}
@@ -57,7 +58,7 @@ struct UpgradeSheet: View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			if model.suggestions == nil {
 				ProgressView().frame(maxWidth: .infinity)
-			} else if model.counts.isEmpty {
+			} else if model.hasNothing {
 				Text(UpgradeModel.nothingToUpgrade)
 					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("upgrade.nothing")
@@ -79,10 +80,10 @@ struct UpgradeSheet: View {
 			}
 			HStack {
 				Spacer()
-				Button(model.counts.isEmpty ? "Close" : "Cancel", role: .cancel) { dismiss() }
+				Button(model.hasNothing ? "Close" : "Cancel", role: .cancel) { dismiss() }
 					.keyboardShortcut(.cancelAction)
-				if !model.counts.isEmpty {
-					Button("Review") { model.step = .review }
+				if !model.hasNothing {
+					Button("Continue") { model.step = model.hasAccountsStep ? .accounts : .review }
 						.buttonStyle(.borderedProminent)
 						.keyboardShortcut(.defaultAction)
 						.accessibilityIdentifier("upgrade.review")
@@ -115,14 +116,53 @@ struct UpgradeSheet: View {
 		}
 	}
 
-	// MIG-1.3 (2)
+	// MIG-1.3 (2), MIG-11
 
-	private var review: some View {
+	private var accounts: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			ScrollView {
 				VStack(alignment: .leading, spacing: Spacing.s3) {
+					ForEach(model.accountRows, id: \.detected.accountId) { row in
+						UpgradeAccountRow(model: model, row: row, format: format)
+					}
+				}
+			}
+			.frame(maxHeight: 420)
+			HStack {
+				Spacer()
+				Button("Back") { model.step = .overview }
+				Button("Continue") { continueFromAccounts() }
+					.buttonStyle(.borderedProminent)
+					.keyboardShortcut(.defaultAction)
+					.disabled(model.counts.isEmpty && model.pendingLabels.isEmpty)
+					.accessibilityIdentifier("upgrade.accountsContinue")
+			}
+		}
+	}
+
+	private func continueFromAccounts() {
+		if model.counts.isEmpty {
+			Task { await model.continueToConfirm() }
+		} else {
+			model.step = .review
+		}
+	}
+
+	// MIG-1.3 (3)
+
+	private var review: some View {
+		VStack(alignment: .leading, spacing: Spacing.s4) {
+			if let notice = model.oldScaleNotice {
+				Text(notice)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+					.accessibilityIdentifier("oldScaleNotice")
+			}
+			ScrollView {
+				VStack(alignment: .leading, spacing: Spacing.s3) {
 					ForEach(model.visible, id: \.key) { suggestion in
-						UpgradeRow(model: model, suggestion: suggestion)
+						UpgradeRow(model: model, suggestion: suggestion, format: format)
 					}
 				}
 			}
@@ -134,11 +174,11 @@ struct UpgradeSheet: View {
 				Button("Select Suggested") { model.selectSuggested() }
 					.accessibilityIdentifier("upgrade.selectSuggested")
 				Spacer()
-				Button("Back") { model.step = .overview }
+				Button("Back") { model.step = model.hasAccountsStep ? .accounts : .overview }
 				Button("Continue") { Task { await model.continueToConfirm() } }
 					.buttonStyle(.borderedProminent)
 					.keyboardShortcut(.defaultAction)
-					.disabled(model.ticked.isEmpty)
+					.disabled(model.ticked.isEmpty && model.pendingLabels.isEmpty)
 					.accessibilityIdentifier("upgrade.continue")
 			}
 		}
@@ -150,6 +190,11 @@ struct UpgradeSheet: View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			ScrollView {
 				VStack(alignment: .leading, spacing: Spacing.s4) {
+					ForEach(model.accountChangeLines, id: \.self) { line in
+						Text(line)
+							.fixedSize(horizontal: false, vertical: true)
+							.accessibilityIdentifier("upgrade.confirm.accountType")
+					}
 					ForEach(model.confirming, id: \.key) { suggestion in
 						VStack(alignment: .leading, spacing: Spacing.s1) {
 							Text(suggestion.subjectName)
@@ -192,7 +237,7 @@ struct UpgradeSheet: View {
 			}
 			HStack {
 				Spacer()
-				Button("Back") { model.step = .review }
+				Button("Back") { model.step = model.counts.isEmpty ? .accounts : .review }
 				Button("Apply") {
 					Task {
 						if await model.apply() { dismiss() }
@@ -218,7 +263,7 @@ struct UpgradeSheet: View {
 	static func overviewLine(_ conversion: MigrationConversion, count: Int) -> String {
 		switch conversion {
 		case .report: count == 1 ? "1 report shown as the Net worth card" : "\(count) reports shown as the Net worth card"
-		case .goal: count == 1 ? "1 envelope made a goal" : "\(count) envelopes made goals"
+		case .goal: count == 1 ? "1 envelope that looks like a goal" : "\(count) envelopes that look like goals"
 		case .kind: count == 1 ? "1 category marked as debt or savings" : "\(count) categories marked as debt or savings"
 		case .bill: count == 1 ? "1 bill named" : "\(count) bills named"
 		}
@@ -229,6 +274,11 @@ struct UpgradeSheet: View {
 private struct UpgradeRow: View {
 	let model: UpgradeModel
 	let suggestion: MigrationSuggestion
+	let format: MoneyFormat
+
+	private func text(_ signal: MigrationSignal) -> String {
+		UpgradeWords.signalText(signal, format: format)
+	}
 
 	/// MIG-6.3: any symbol the user likes, the proposed one first.
 	static func icons(including proposed: String?) -> [String] {
@@ -257,7 +307,7 @@ private struct UpgradeRow: View {
 					.font(.text(.caption, weight: .semibold))
 					.foregroundStyle(.textTertiary)
 				ForEach(suggestion.signals, id: \.code) { signal in
-					Text(signal.text).fixedSize(horizontal: false, vertical: true)
+					Text(text(signal)).fixedSize(horizontal: false, vertical: true)
 				}
 				if !suggestion.conflicts.isEmpty {
 					Text("These disagree, so check the target: \(suggestion.conflicts.joined(separator: ", ")).")
@@ -279,6 +329,10 @@ private struct UpgradeRow: View {
 					}
 				}
 				.padding(.leading, Spacing.s5)
+				if let now = suggestion.availableNow {
+					Text(UpgradeWords.holdsNow(now, format: format)).foregroundStyle(.textSecondary)
+						.padding(.leading, Spacing.s5)
+				}
 				if let problem = field.problem {
 					ProblemNote(text: problem).padding(.leading, Spacing.s5)
 				}
@@ -405,5 +459,53 @@ struct UpgradeQuestionSheet: View {
 				groups = await model.liveGroups()
 			}
 		}
+	}
+}
+
+/// MIG-11.1: one open account with its detected type and a picker.
+private struct UpgradeAccountRow: View {
+	let model: UpgradeModel
+	let row: MigrationAccount
+	let format: MoneyFormat
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			HStack {
+				Text(row.chosen.name).font(.text(.body, weight: .semibold))
+				Spacer()
+				Text(format.currency(row.chosen.balance)).font(.figures(.body))
+				Text(row.chosen.offBudget ? "Off budget" : "On budget").foregroundStyle(.textSecondary)
+			}
+			HStack {
+				Picker(row.chosen.name, selection: Binding(get: { row.chosen.label }, set: { code in
+					if let choice = row.chosen.choices.first(where: { $0.code == code }) { Task { await model.choose(choice, for: row) } }
+				})) {
+					if row.chosen.label == nil { Text(row.chosen.headline).tag(String?.none) }
+					ForEach(row.chosen.choiceGroups) { group in
+						Section(group.title) {
+							ForEach(group.choices, id: \.code) { choice in Text(choice.title).tag(Optional(choice.code)) }
+						}
+					}
+				}
+				.labelsHidden()
+				.fixedSize()
+				.disabled(model.isReadOnly)
+				.accessibilityIdentifier("upgrade.accountType.\(row.detected.accountId)")
+				Spacer()
+			}
+			Text(row.chosen.title).font(.text(.body, weight: .semibold))
+			Text(row.chosen.sentence).fixedSize(horizontal: false, vertical: true)
+			Text(row.chosen.reason).foregroundStyle(.textSecondary)
+			if let line = row.chosen.onBudgetLoanLine {
+				Text(line).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
+			}
+			if let actual = row.chosen.actualType {
+				Text("Actual's account type: \(actual)").foregroundStyle(.textSecondary)
+			}
+		}
+		.padding(Spacing.s3)
+		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
+		.accessibilityElement(children: .contain)
+		.accessibilityIdentifier("upgrade.account.\(row.detected.accountId)")
 	}
 }

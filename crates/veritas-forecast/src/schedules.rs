@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use veritas_domain::{
-	AccountId, AccountKind, BudgetData, CategoryId, CategoryKind, CivilDate, ConditionsOp,
-	CoreError, LoanPart, Money, PayeeId, Schedule, ScheduleId, Transaction, TransactionKind,
+	AccountId, BudgetData, CategoryId, CategoryKind, CivilDate, ConditionsOp, CoreError, LoanPart,
+	Money, PayeeId, Schedule, ScheduleId, Transaction, TransactionKind,
 };
 use veritas_reports::{ClassifiedRow, Period};
 use veritas_rules::{
@@ -83,7 +83,7 @@ impl EscrowSource {
 		};
 		format!(
 			"Escrow taken from {name} {}{shared}",
-			veritas_engine::register_currency_text(self.amount, &budget.format)
+			veritas_engine::currency_text(self.amount, &budget.format)
 		)
 	}
 }
@@ -352,19 +352,11 @@ impl Forecaster<'_> {
 		if !found.off_budget {
 			return Ok(false);
 		}
-		Ok(
-			match self
-				.budget
-				.account_meta
-				.get(account)
-				.and_then(|meta| meta.kind)
-			{
-				Some(kind) => kind == AccountKind::Liability,
-				None => balances(self.budget, &self.classification, today)?
-					.get(account)
-					.is_some_and(|balance| *balance < 0),
-			},
-		)
+		let balance = balances(self.budget, &self.classification, today)?
+			.get(account)
+			.copied()
+			.map_or(Money::ZERO, Money::from_minor);
+		Ok(veritas_reports::placement(self.budget, account, balance).liability)
 	}
 
 	/// FC-2's payment split inferred from the last payment to `loan`: its
@@ -651,7 +643,15 @@ impl Forecaster<'_> {
 			let (Some(payment), Some(day)) = (meta.loan_payment, meta.loan_payment_day) else {
 				continue;
 			};
-			if meta.kind != Some(AccountKind::Liability) || scheduled.contains(loan) {
+			let off_budget = self
+				.budget
+				.accounts
+				.get(loan)
+				.is_some_and(|account| account.off_budget);
+			if !off_budget
+				|| !veritas_reports::placement(self.budget, loan, Money::ZERO).liability
+				|| scheduled.contains(loan)
+			{
 				continue;
 			}
 			let name = self

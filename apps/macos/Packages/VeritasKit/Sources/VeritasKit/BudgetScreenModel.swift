@@ -22,6 +22,15 @@ public final class BudgetScreenModel {
 	}
 
 	private var quickStep: (text: String, step: Int)?
+	/// The action whose plan the popover is showing before it writes (TB-2.7).
+	public private(set) var confirming: QuickAction?
+	/// The amount Hold is asking to confirm and what the core says it writes (TB-2.7).
+	public private(set) var holdConfirming: (amount: Int64, preview: HoldPreview)?
+
+	public enum QuickAction: Hashable, Sendable {
+		case assign
+		case fundGoals
+	}
 	public private(set) var goals: [GoalSummary] = []
 	public var selection: String?
 	public private(set) var editing: AmountFieldModel?
@@ -31,6 +40,20 @@ public final class BudgetScreenModel {
 
 	/// MIG-1.5: the upgrade gave this category its debt or savings kind, so
 	/// its menu offers Revert.
+	/// The picker for a category's emoji (R-ACC).
+	public func emojiEditor(for categoryID: String) -> CategoryEmojiModel {
+		CategoryEmojiModel(workspace: workspace, categoryID: categoryID)
+	}
+
+	public func turnIntoGoalEditor(for categoryID: String) -> TurnIntoGoalModel {
+		TurnIntoGoalModel(workspace: workspace, categoryID: categoryID)
+	}
+
+	/// An open goal already holds this envelope's place, so there is nothing to turn.
+	public func isGoal(_ categoryID: String) -> Bool {
+		goals.contains { $0.categoryId == categoryID }
+	}
+
 	public func hasUpgradedKind(_ categoryID: String) -> Bool {
 		workspace.isUpgraded("kind:\(categoryID)")
 	}
@@ -44,7 +67,7 @@ public final class BudgetScreenModel {
 		self.month = month
 	}
 
-	public static func currentMonth(_ now: Date = .now, calendar: Calendar = .current) -> Month {
+	public static func currentMonth(_ now: Date = AppClock.shared.now, calendar: Calendar = .current) -> Month {
 		CivilDate.month(now, calendar: calendar)
 	}
 
@@ -78,12 +101,39 @@ public final class BudgetScreenModel {
 
 	/// The Budgeted cell the tour points at: the first one on screen.
 	public var tourCellID: String? {
-		groups.first { !$0.isIncome && !$0.envelopes.isEmpty }?.envelopes.first?.id
+		shownGroups.first { !$0.isIncome && !$0.envelopes.isEmpty }?.envelopes.first?.id
 	}
 
-	/// Envelopes in screen order, income last, for ↑ and ↓.
+	/// Groups whose envelopes are showing. A folded group still shows its totals.
+	private var shownGroups: [EnvelopeGroup] {
+		groups.filter { !isCollapsed($0.id) }
+	}
+
+	/// Envelopes on screen in order, income last, for ↑ and ↓. A folded group has none.
 	public var envelopeIDs: [String] {
-		groups.flatMap { $0.envelopes.map(\.id) }
+		shownGroups.flatMap { $0.envelopes.map(\.id) }
+	}
+
+	public func isCollapsed(_ groupID: String) -> Bool {
+		workspace.collapsedGroups.contains(groupID)
+	}
+
+	/// Folds or opens one group. With `all`, every group follows the one that
+	/// was clicked: all fold when it was open, all open when it was folded.
+	public func toggleGroup(_ groupID: String, all: Bool = false) {
+		let fold = !isCollapsed(groupID)
+		var folded = workspace.collapsedGroups
+		if all {
+			folded = fold ? Set(groups.map(\.id)) : []
+		} else if fold {
+			folded.insert(groupID)
+		} else {
+			folded.remove(groupID)
+		}
+		workspace.setCollapsedGroups(folded)
+		if let selection, !envelopeIDs.contains(selection) {
+			self.selection = nil
+		}
 	}
 
 	public var canGoBack: Bool {
@@ -100,6 +150,12 @@ public final class BudgetScreenModel {
 	/// month's load meanwhile. Only the latest load lands, so a slow one never
 	/// takes the screen back a month or shows a sheet from before the edit.
 	@ObservationIgnored private var loadGeneration = 0
+
+	/// The screen appeared: Actual's months as of now, then the sheet.
+	public func open() async {
+		await workspace.refreshBudgetRange()
+		await load()
+	}
 
 	public func load() async {
 		loadGeneration += 1
@@ -132,6 +188,7 @@ public final class BudgetScreenModel {
 	public func previousMonth() async {
 		guard canGoBack else { return }
 		quickStep = nil
+		cancelConfirmation()
 		month = Self.shift(month, by: -1)
 		await load()
 	}
@@ -139,6 +196,7 @@ public final class BudgetScreenModel {
 	public func nextMonth() async {
 		guard canGoForward else { return }
 		quickStep = nil
+		cancelConfirmation()
 		month = Self.shift(month, by: 1)
 		await load()
 	}
@@ -191,7 +249,7 @@ public final class BudgetScreenModel {
 
 	/// ⌥↑ and ⌥↓: the first envelope of the previous or next group.
 	public func moveSelectionToGroup(by step: Int) {
-		let groups = self.groups.filter { !$0.envelopes.isEmpty }
+		let groups = shownGroups.filter { !$0.envelopes.isEmpty }
 		guard !groups.isEmpty else { return }
 		let index = selection.flatMap { id in groups.firstIndex { $0.envelopes.contains { $0.id == id } } }
 		let target = index.map { min(max($0 + step, 0), groups.count - 1) } ?? (step > 0 ? 0 : groups.count - 1)
@@ -199,7 +257,7 @@ public final class BudgetScreenModel {
 	}
 
 	private func neighbour(of id: String, step: Int, skippingIncome: Bool) -> String? {
-		let ids = groups
+		let ids = shownGroups
 			.filter { !skippingIncome || !$0.isIncome }
 			.flatMap { $0.envelopes.map(\.id) }
 		guard let index = ids.firstIndex(of: id) else { return nil }
@@ -243,6 +301,53 @@ public final class BudgetScreenModel {
 		await quickAction(.fundGoalsMonthly(month: month), counting: .goals)
 	}
 
+	/// The popover's click on a quick action: with `requiresConfirm` it only
+	/// shows the plan, otherwise it runs at once (TB-2.7).
+	public func startQuickAction(_ action: QuickAction) async {
+		guard let actions = toBudgetActions else { return }
+		let plan = action == .assign ? actions.assign : actions.fundGoals
+		if plan.requiresConfirm {
+			confirming = action
+		} else {
+			await run(action)
+		}
+	}
+
+	public func confirmQuickAction() async {
+		guard let action = confirming else { return }
+		confirming = nil
+		await run(action)
+	}
+
+	/// Hold's click: `true` when it wrote. With `requiresConfirm` it only
+	/// keeps the amount for the confirm step.
+	public func startHold(_ amount: Int64) async -> Bool {
+		if toBudgetActions?.hold.requiresConfirm == true,
+		   let preview = await workspace.holdPreview(month, amount: amount) {
+			holdConfirming = (amount, preview)
+			return false
+		}
+		return await holdForNextMonth(amount)
+	}
+
+	public func confirmHold() async -> Bool {
+		guard let amount = holdConfirming?.amount else { return false }
+		holdConfirming = nil
+		return await holdForNextMonth(amount)
+	}
+
+	public func cancelConfirmation() {
+		confirming = nil
+		holdConfirming = nil
+	}
+
+	private func run(_ action: QuickAction) async {
+		switch action {
+		case .assign: await assignToUnderfunded()
+		case .fundGoals: await fundGoalsMonthly()
+		}
+	}
+
 	/// Undoes the last quick action, the step its result line offers.
 	public func undoQuickAction() async {
 		guard quickResult != nil else { return }
@@ -283,6 +388,10 @@ public final class BudgetScreenModel {
 		if await workspace.perform(.setCategoryNote(categoryId: id, text: text)) { await load() }
 	}
 
+	public func setGroupNote(_ id: String, _ text: String) async {
+		await run(.setCategoryGroupNote(groupId: id, text: text))
+	}
+
 	/// What happens when the user deletes an envelope (R-BUD-5): one with
 	/// history is archived instead, and a real delete moves its history.
 	public enum Removal: Hashable, Sendable {
@@ -309,7 +418,8 @@ public final class BudgetScreenModel {
 	}
 
 	public func createEnvelope(in groupID: String, named name: String) async -> Bool {
-		await run(.createCategory(groupId: groupID, name: name))
+		if isCollapsed(groupID) { toggleGroup(groupID) }
+		return await run(.createCategory(groupId: groupID, name: name))
 	}
 
 	public func renameEnvelope(_ id: String, to name: String) async -> Bool {

@@ -18,14 +18,19 @@ public enum CardWords {
 			return "Budgeted amounts by category and month, with what was left or overspent."
 		case .sankey:
 			return "Money moving through your categories. Only rows with a category are shown. Savings and debt categories appear like any other category. Transfers between budget accounts appear only when Show transfers is on. Not the Sankey report."
-		case .balanceForecast(_, .trackingBudget, _, _, _, _, _, _, _, _):
+		case .balanceForecast(_, .trackingBudget, _, _, _, _, _, _, _, _, _, _, _):
 			return "Your balance plus budgeted income and expenses. Amounts that aren't budgeted are not included."
-		case .balanceForecast(let range, .schedules, _, _, _, _, _, _, _, _):
+		case .balanceForecast(_, .schedules, _, _, _, _, _, _, _, _, _, let lines, _) where !lines.isEmpty:
+			return forecastLinesNote
+		case .balanceForecast(let range, .schedules, _, _, _, _, _, _, _, _, _, _, _):
 			return "Your balance from the start of the range, with every transaction entered in the range and scheduled transactions from today on, through \(day(range.end)). Spending and income that aren't entered or scheduled are not included, so the real balance will differ. Not Veritas's forecast."
 		case .monteCarlo(_, _, let endAge, let simulations, _):
 			let runs = Int(simulations).formatted(.number.grouping(.automatic))
 			let age = number(endAge)
-			return "A projection, not a promise. It runs \(runs) simulated lifetimes from a fixed starting point, so the same settings give the same answer. Each year's return comes from the model you choose: random draws, random historical years, blocks of consecutive historical years, or replays of actual history. With random draws, inflation averages 2.5% a year with 2% variation unless you change it. With the historical models each simulated year uses that year's actual inflation. Inflation can be turned off, and then spending stays flat. The success rate is the share of simulated runs in which the money lasts to age \(age)."
+			let caption = "A projection, not a promise. It runs \(runs) simulated lifetimes from a fixed starting point, so the same settings give the same answer. Each year's return comes from the model you choose: random draws, random historical years, blocks of consecutive historical years, or replays of actual history. With random draws, inflation averages 2.5% a year with 2% variation unless you change it. With the historical models each simulated year uses that year's actual inflation. Inflation can be turned off, and then spending stays flat. The success rate is the share of simulated runs in which the money lasts to age \(age)."
+			let simulated = "\(caption) \(simulationCaption)"
+			guard card.config.monteCarlo?.lumpSums.isEmpty == false else { return simulated }
+			return "\(simulated) \(lumpSumsCaption)"
 		default:
 			return caption(card.kind)
 		}
@@ -71,7 +76,7 @@ public enum CardWords {
 		case .average: averageMonths(averageFirst, averageLast).map { "the \($0)-month average" } ?? "the average"
 		}
 		guard difference != 0 else { return "Same as \(against)" }
-		let amount = format.amount(Int64(difference.magnitude), on: .register)
+		let amount = format.amount(Int64(difference.magnitude))
 		return "\(amount) \(difference > 0 ? "more" : "less") than \(against)"
 	}
 
@@ -113,6 +118,7 @@ public enum CardWords {
 		case .toBudget: "To budget"
 		case .overbudgeted: "Overbudgeted"
 		case .allAccounts: "All accounts"
+		case .noPayee: "(No payee)"
 		case .fromMonth(let month): "From \(ReportPeriod.monthYear(month))"
 		case .forMonth(let month): "For \(ReportPeriod.monthYear(month))"
 		case .overspent: "Overspent"
@@ -145,6 +151,83 @@ public enum CardWords {
 		return filtered ? "\(count) (filtered running total)" : count
 	}
 
+	/// "From today" as Actual's card heads a range that starts today.
+	public static func fromToday(_ range: WidgetRange) -> String {
+		"From today: \(day(range.start)) – \(day(range.end))"
+	}
+
+	// MARK: Balance forecast lines (Actual's words)
+
+	public static let forecastLinesNote = "Transaction filters show a running total of matches, not necessarily an account balance. Transfers between selected accounts offset each other when both sides match."
+	public static let lineHeading = "Line"
+	public static let lineEndingHeading = "Ending balance"
+	public static let lineLowestHeading = "Lowest visible point"
+	public static let noLineData = "No data"
+
+	// MARK: Balance forecast line editor (Actual's words, ForecastSeriesEditor.tsx)
+
+	public static let compareLines = "Compare lines"
+	public static let linesSection = "Lines"
+	public static let addLine = "Add line"
+	public static let removeLine = "Remove"
+	public static let linesHint = "Compare up to four lines. To combine accounts, select them in one line's filters."
+	public static let savedAccountSelection = "Saved account selection"
+	public static let noAccounts = "No accounts"
+	public static let clearAccountLimit = "Clear account limit"
+	public static let noTransactionFilters = "No transaction filters"
+
+	public static func line(_ number: Int) -> String { "Line \(number)" }
+
+	/// "Saved account selection: Checking, Savings", or "No accounts" for an
+	/// empty list.
+	public static func savedAccounts(_ names: [String]) -> String {
+		"\(savedAccountSelection): \(names.isEmpty ? noAccounts : names.joined(separator: ", "))"
+	}
+
+	/// Under a range that starts today, as Actual's report page notes it.
+	public static let fromTodayNote = "This range moves forward from today. Monthly points show the balance on the last included day of each month."
+
+	// MARK: What drives this forecast (Actual's words)
+
+	/// A panel amount as Actual's `financial-with-sign` shows it: "+" before
+	/// a positive amount.
+	public static func withSign(_ amount: Int64, format: MoneyFormat) -> String {
+		(amount > 0 ? "+" : "") + format.amount(amount)
+	}
+
+	public static let contributorsHeading = "What drives this forecast?"
+	/// Each row opens its bill, as in Actual.
+	public static let contributorsNote = "Upcoming schedules follow this report's range and filters. Select a schedule to edit it. Recorded occurrences are excluded from scheduled changes; transfers between included accounts cancel out."
+	public static let openingBalance = "Opening balance"
+	public static let recordedNet = "Recorded transactions (net)"
+	public static let scheduledNet = "Scheduled changes (net)"
+	public static let scheduledInflows = "Scheduled inflows"
+	public static let scheduledOutflows = "Scheduled outflows"
+	public static let scheduleHeading = "Schedule"
+	public static let occurrencesHeading = "Occurrences"
+	public static let netAmountHeading = "Net amount"
+	public static let contributorsTotal = "Total"
+	public static let showAllContributors = "Show all"
+	public static let showTopFive = "Show top five"
+	public static let noAccountAssigned = "No account assigned"
+	public static let transferTag = "Transfer"
+	public static let noContributions = "No scheduled contributions in this direction."
+
+	/// A bill's name, or Actual's words for a bill with none.
+	public static func scheduleName(_ name: String) -> String {
+		name.isEmpty ? "Unnamed schedule" : name
+	}
+
+	public static func otherSchedules(_ count: UInt32) -> String {
+		count == 1 ? "Other 1 schedule" : "Other \(Int(count).formatted(.number.grouping(.automatic))) schedules"
+	}
+
+	public static func internalTransfers(_ count: UInt32) -> String {
+		count == 1
+			? "1 internal transfer occurrence has no net effect."
+			: "\(Int(count).formatted(.number.grouping(.automatic))) internal transfer occurrences have no net effect."
+	}
+
 	// MARK: Formula
 
 	/// What the formula card shows: the result, or Actual's own error text.
@@ -172,8 +255,48 @@ public enum CardWords {
 		"Success rate to age \(number(endAge))"
 	}
 
+	/// ST-10.10's sentence on every Monte Carlo card: its words name the
+	/// plan's inputs, not recorded money (Ryan, 2026-12-03).
+	public static let simulationCaption = "A simulation from the plan you set, not from your recorded transactions."
+
+	/// ST-10.10's sentence for a card with one-off withdrawals (PAR-4).
+	public static let lumpSumsCaption = "One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first."
+
+	/// Actual's placeholder for an unnamed one: "One-off 2".
+	public static func lumpSumName(_ lumpSum: MonteCarloLumpSum, index: Int) -> String {
+		lumpSum.name.isEmpty ? "One-off \(index + 1)" : lumpSum.name
+	}
+
+	/// `getMonteCarloPotLabel`: the pot's name, else "Surplus cash" or
+	/// "Pot {n}" counting only the pots that aren't the surplus pot.
+	public static func potLabel(_ pots: [MonteCarloPotChoice], index: Int) -> String {
+		let pot = pots[index]
+		if !pot.name.isEmpty { return pot.name }
+		if pot.isSurplus { return "Surplus cash" }
+		return "Pot \(pots[...index].filter { !$0.isSurplus }.count)"
+	}
+
+	public static let followWithdrawalOrder = "Follow the withdrawal order"
+
+	/// "20% tax" under the flat model, "60% taxable" under bands, "Untaxed"
+	/// when the lump sum carries none.
+	public static func lumpSumTax(_ lumpSum: MonteCarloLumpSum, usesTaxBands: Bool) -> String {
+		let share = usesTaxBands ? lumpSum.taxableFraction : lumpSum.taxRate
+		guard share > 0 else { return "Untaxed" }
+		let percent = share.formatted(.percent.precision(.fractionLength(0...2)))
+		return usesTaxBands ? "\(percent) taxable" : "\(percent) tax"
+	}
+
+	public static func lumpSumOutsidePlan(age: Double, currentAge: Double, lastAge: Double) -> String {
+		"Age \(number(age)) is outside the plan (ages \(number(currentAge)) to \(number(lastAge))), so this is never taken."
+	}
+
+	public static func lumpSumSourceLocked(pot: String?, accessAge: Double, age: Double) -> String {
+		"\(pot ?? "That pot") can't be accessed until age \(number(accessAge)), so at age \(number(age)) this comes from the withdrawal order instead."
+	}
+
 	/// A number as JavaScript writes it into a string: no trailing `.0`.
-	static func number(_ value: Double) -> String {
+	public static func number(_ value: Double) -> String {
 		guard value.isFinite else { return "" }
 		if value == value.rounded(), abs(value) < 1e15 { return String(Int64(value)) }
 		return "\(value)"

@@ -51,6 +51,47 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		defaults.set(all, forKey: "backupSchedules")
 	}
 
+	func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
+		lock.withLock {
+			(defaults.dictionary(forKey: "statementPackets") as? [String: Data])?[packetKey(budget, year)]
+				.flatMap { try? JSONDecoder().decode(StatementPacket.self, from: $0) }
+		}
+	}
+
+	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int) {
+		lock.withLock {
+			var all = defaults.dictionary(forKey: "statementPackets") as? [String: Data] ?? [:]
+			all[packetKey(budget, year)] = packet.flatMap { try? JSONEncoder().encode($0) }
+			defaults.set(all, forKey: "statementPackets")
+		}
+	}
+
+	private func packetKey(_ budget: URL, _ year: Int) -> String {
+		"\(key(budget))|\(year)"
+	}
+
+	func collapsedGroups(for budget: URL) -> Set<String> {
+		let all = defaults.dictionary(forKey: "collapsedBudgetGroups") as? [String: [String]]
+		return Set(all?[key(budget)] ?? [])
+	}
+
+	func setCollapsedGroups(_ groups: Set<String>, for budget: URL) {
+		var all = defaults.dictionary(forKey: "collapsedBudgetGroups") as? [String: [String]] ?? [:]
+		all[key(budget)] = groups.isEmpty ? nil : groups.sorted()
+		defaults.set(all, forKey: "collapsedBudgetGroups")
+	}
+
+	func pins(for budget: URL) -> [Pin] {
+		let stored = (defaults.dictionary(forKey: "sidebarPins") as? [String: Data])?[key(budget)]
+		return stored.flatMap { try? JSONDecoder().decode([Pin].self, from: $0) } ?? []
+	}
+
+	func setPins(_ pins: [Pin], for budget: URL) {
+		var all = defaults.dictionary(forKey: "sidebarPins") as? [String: Data] ?? [:]
+		all[key(budget)] = pins.isEmpty ? nil : try? JSONEncoder().encode(pins)
+		defaults.set(all, forKey: "sidebarPins")
+	}
+
 	private var bookmarks: [String: Data] {
 		get { defaults.dictionary(forKey: "backupFolderBookmarks") as? [String: Data] ?? [:] }
 		set { defaults.set(newValue, forKey: "backupFolderBookmarks") }

@@ -14,21 +14,47 @@ struct WorkspaceWindow: View {
 		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport
 	)
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
+	@State private var splash = LaunchEnvironment.launchSplash()
+	@State private var emptyLockup: CGRect?
+	@State private var sidebarLockup: CGRect?
 	@SceneStorage("destination") private var storedDestination = Destination.start
 	@SceneStorage("budgetDirectory") private var storedBudgetDirectory = ""
+
+	private var tagColorSetter: ((String, String?) -> Void)? {
+		guard model.readOnly == nil else { return nil }
+		return { tag, color in Task { await model.setTagColor(tag, color) } }
+	}
 
 	var body: some View {
 		@Bindable var model = model
 		Group {
-			if model.phase == .open {
+			if model.phase == .open, Self.buildsWorkspace(during: splash?.stage) {
 				WorkspaceView(model: model, tour: tour)
+					.environment(\.launchCovers, splash?.isShown == true)
+					.environment(\.sidebarLockupMoved, splash?.isShown == true ? { sidebarLockup = $0 } : nil)
+			} else if model.phase == .open || !model.hasRestored {
+				Color.clear
 			} else {
-				EmptyStateView(isWorking: model.phase == .working, newBudget: model.startNewBudget, importActualZip: chooseActualZip)
+				EmptyStateView(
+					isWorking: model.phase == .working,
+					newBudget: model.startNewBudget,
+					importActualZip: chooseActualZip,
+					isCovered: splash?.isShown == true,
+					lockupMoved: { if splash?.isShown == true { emptyLockup = $0 } }
+				)
+			}
+		}
+		.overlay {
+			if let splash, splash.isShown {
+				LaunchSplashView(splash: splash, landing: landing)
 			}
 		}
 		.frame(minWidth: 900, minHeight: 560)
 		.background(.surfaceWindow)
 		.tint(Color.accent)
+		.environment(\.identities, model.identities)
+		.environment(\.tagDirectory, model.tagDirectory)
+		.environment(\.setTagColor, tagColorSetter)
 		.focusedSceneValue(\.workspace, model)
 		.focusedSceneValue(\.tour, tour)
 		.fileImporter(isPresented: $model.isImportPanelShown, allowedContentTypes: [.zip]) { result in
@@ -43,11 +69,13 @@ struct WorkspaceWindow: View {
 		}
 		.sheet(item: $model.sheet) { sheet in
 			if sheet == .integrityReport {
-				IntegrityReportSheet(report: model.integrityReport)
+				IntegrityReportSheet(report: model.integrityReport) { await model.dismissOldScaleNotice() }
 			} else if sheet == .addTransaction {
 				TransactionSheet(model: TransactionEditorModel(workspace: model, accountID: model.currentAccountID))
 			} else if sheet == .moveMoney {
 				MoveMoneySheet(model: MoveMoneyModel(workspace: model, fromID: model.currentAccountID))
+			} else if sheet == .manageTags {
+				TagManagerSheet(workspace: model)
 			} else {
 				PlaceholderSheet(sheet: sheet)
 			}
@@ -65,8 +93,12 @@ struct WorkspaceWindow: View {
 		.sheet(isPresented: $model.isOpenPickerShown) {
 			OpenBudgetSheet(budgets: model.budgetList) { budget in
 				Task { await model.openListedBudget(budget) }
+			} delete: { budget in
+				model.askToDelete(name: budget.name, folder: budget.folder)
 			}
+			.confirmsBudgetDeletion(model)
 		}
+		.confirmsBudgetDeletion(model, isActive: !model.isOpenPickerShown)
 		.errorAlert(model: model)
 		.onChange(of: model.destination) { _, destination in
 			storedDestination = destination
@@ -96,18 +128,29 @@ struct WorkspaceWindow: View {
 		}
 		.task {
 			model.go(to: storedDestination)
-			if let directory = LaunchEnvironment.budgetToOpenOnLaunch ?? restoredBudgetDirectory {
-				await model.reopen(directory: directory)
-				if model.phase != .open {
-					storedBudgetDirectory = ""
-				}
-			} else {
-				await model.reopenMostRecent()
+			let directory = LaunchEnvironment.budgetToOpenOnLaunch ?? restoredBudgetDirectory
+			if await !model.restore(directory: directory), directory != nil {
+				storedBudgetDirectory = ""
 			}
+			// Normally the phase change has released it already; this covers a launch with no budget to open.
+			splash?.openFinished()
+		}
+		.onChange(of: model.phase) { _, phase in
+			splash?.phaseChanged(to: phase)
 		}
 		.onDisappear {
 			Task { await model.closeBudget() }
 		}
+	}
+
+	/// Building an open budget's window takes many frames, so it waits under
+	/// the launch logo until the logo's clock has run, rather than stall it.
+	static func buildsWorkspace(during splash: LaunchSplash.Stage?) -> Bool {
+		splash != .playing
+	}
+
+	private var landing: LaunchSplashView.Landing? {
+		model.phase == .open ? sidebarLockup.map { .sidebar($0) } : emptyLockup.map { .emptyState($0) }
 	}
 
 	private var restoredBudgetDirectory: URL? {

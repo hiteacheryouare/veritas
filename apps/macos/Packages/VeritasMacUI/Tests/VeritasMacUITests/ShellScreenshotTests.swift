@@ -55,7 +55,7 @@ struct ShellScreenshotTests {
 
 	@Test func openBudget() async throws {
 		let budgets = try await StubLibrary(readOnly: nil, importError: nil).listBudgets()
-		try render(OpenBudgetSheet(budgets: budgets) { _ in }, named: "open-budget")
+		try render(OpenBudgetSheet(budgets: budgets, open: { _ in }, delete: { _ in }), named: "open-budget")
 	}
 
 	private func openStub() async -> WorkspaceModel {
@@ -82,9 +82,9 @@ struct ShellScreenshotTests {
 }
 
 struct SettingsSectionTests {
-	@Test func onlyTheSectionsThatWorkAreShown() {
+	@Test func onlyTheGroupsThatWorkAreShown() {
 		// D69: Tags comes back when it works. AI shows when the app provides its setting.
-		#expect(SettingsView.Section.allCases.map(\.title) == ["Backups", "Actual", "Appearance", "AI"])
+		#expect(SettingsGroup.allCases.map(\.title) == ["Backups", "Actual", "Appearance", "AI"])
 	}
 }
 

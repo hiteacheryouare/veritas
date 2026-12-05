@@ -23,6 +23,10 @@ struct BudgetScreen: View {
 	var body: some View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: 0) {
+				if let notice = screen.sheet?.oldScaleNotice {
+					OldScaleNotice(text: notice) { await workspace.dismissOldScaleNotice() }
+						.padding(.bottom, Spacing.s4)
+				}
 				if let sheet = screen.sheet {
 					if !screen.isTracking || (!workspace.isDense && !screen.goals.isEmpty) {
 						VStack(spacing: Spacing.s4) {
@@ -66,10 +70,6 @@ struct BudgetScreen: View {
 						}
 					}
 					.accessibilityIdentifier("budget.newGroup")
-					if let note = sheet.mixedScaleNote {
-						MixedScaleNote(text: note)
-							.padding(.top, Spacing.s4)
-					}
 				}
 			}
 			.padding(.top, Spacing.s2)
@@ -87,6 +87,7 @@ struct BudgetScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.focusedSceneValue(\.budgetMonths, screen.editing == nil ? BudgetMonthActions(
 			canGoBack: screen.canGoBack,
@@ -115,10 +116,23 @@ struct BudgetScreen: View {
 			screen.editing?.type(press.characters)
 			return .handled
 		}
-		.navigationTitle(screen.sheet.map { Self.title($0.month) } ?? "Budget")
+		.navigationTitle("Budget")
 		.toolbar {
 			ToolbarItem(placement: .navigation) {
 				MonthStepper(screen: screen, isEditing: screen.editing != nil)
+			}
+			ToolbarItem(placement: .primaryAction) {
+				Button {
+					workspace.perform(.addTransaction)
+				} label: {
+					Label("Add transaction", systemImage: "plus")
+				}
+				.labelStyle(.titleAndIcon)
+				.buttonStyle(.borderedProminent)
+				.tint(.accent)
+				.disabled(screen.isReadOnly)
+				.help("Add transaction (⌘N)")
+				.accessibilityIdentifier("budget.addTransaction")
 			}
 			ToolbarItem(placement: .primaryAction) {
 				if !screen.isTracking {
@@ -136,7 +150,8 @@ struct BudgetScreen: View {
 		.sheet(isPresented: $isMovingBudget, onDismiss: { movesFromToBudget = false }) {
 			MoveBudgetSheet(screen: screen, from: movesFromToBudget ? nil : screen.selection)
 		}
-		.task(id: workspace.changeCount) { await screen.load() }
+		.task { await screen.open() }
+		.onChange(of: workspace.changeCount) { Task { await screen.load() } }
 		// Closing the amount field would leave keyboard focus with the sidebar.
 		// The field takes first responder through AppKit, so SwiftUI may still
 		// think the screen has focus: clear it, then set it on the next turn.
@@ -159,6 +174,12 @@ struct BudgetScreen: View {
 		groups.reduce(0) { $0 + $1.envelopes.count } > Motion.animatedRowLimit
 	}
 
+	/// The longest a month's title gets, so the month stepper's arrows stay put.
+	static let widestMonth: String = {
+		let longest = Calendar.current.monthSymbols.max { $0.count < $1.count } ?? "September"
+		return "\(longest) 2026"
+	}()
+
 	static func title(_ month: Month) -> String {
 		guard let date = month.date() else { return "Budget" }
 		return date.formatted(.dateTime.month(.wide).year())
@@ -170,22 +191,14 @@ private struct MonthStepper: View {
 	let isEditing: Bool
 
 	var body: some View {
-		ControlGroup {
-			Button {
-				Task { await screen.previousMonth() }
-			} label: {
-				Label("Previous month", systemImage: "chevron.left")
-			}
-			.disabled(!screen.canGoBack || isEditing)
-			.accessibilityIdentifier("budget.previousMonth")
-			Button {
-				Task { await screen.nextMonth() }
-			} label: {
-				Label("Next month", systemImage: "chevron.right")
-			}
-			.disabled(!screen.canGoForward || isEditing)
-			.accessibilityIdentifier("budget.nextMonth")
-		}
+		ArrowStepper(
+			screen.sheet.map { BudgetScreen.title($0.month) } ?? "Budget",
+			previousTitle: "Previous month", nextTitle: "Next month",
+			previousID: "budget.previousMonth", nextID: "budget.nextMonth",
+			canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel", widest: BudgetScreen.widestMonth,
+			previous: { Task { await screen.previousMonth() } },
+			next: { Task { await screen.nextMonth() } }
+		)
 		.help("Previous or next month (⌘← ⌘→)")
 	}
 }
@@ -250,15 +263,21 @@ extension EnvironmentValues {
 	@Entry var showsDrainBar = true
 }
 
-/// CLS-12.10's fixed line under a 0-place budget's envelope numbers.
-struct MixedScaleNote: View {
+/// The core's one-time notice about amounts saved at an older scale (CLS-12.20).
+struct OldScaleNotice: View {
 	let text: String
+	let dismiss: () async -> Void
 
 	var body: some View {
-		Text(text)
-			.font(.text(.caption))
-			.foregroundStyle(.textSecondary)
-			.fixedSize(horizontal: false, vertical: true)
-			.accessibilityIdentifier("mixedScaleNote")
+		HStack(alignment: .firstTextBaseline, spacing: Spacing.s4) {
+			Text(text)
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+				.fixedSize(horizontal: false, vertical: true)
+				.accessibilityIdentifier("oldScaleNotice")
+			Spacer(minLength: 0)
+			Button("Dismiss") { Task { await dismiss() } }
+				.accessibilityIdentifier("oldScaleNotice.dismiss")
+		}
 	}
 }

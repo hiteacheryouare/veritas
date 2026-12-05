@@ -15,16 +15,23 @@ struct GoalsScreen: View {
 	@State private var closing: GoalSummary?
 	@State private var retargeting: GoalSummary?
 	@State private var choosingIcon: GoalSummary?
+	@State private var envelopeEditor: (goal: GoalSummary, model: TurnIntoEnvelopeModel)?
+	@State private var focusing: String?
 	@FocusState private var hasKeyFocus: Bool
 
-	init(workspace: WorkspaceModel, goals: GoalsScreenModel? = nil) {
+	/// `focusing` is a pinned goal to select once the goals have loaded.
+	init(workspace: WorkspaceModel, goals: GoalsScreenModel? = nil, focusing: String? = nil) {
 		self.workspace = workspace
+		_focusing = State(initialValue: focusing)
 		_goals = State(initialValue: goals ?? GoalsScreenModel(workspace: workspace))
 	}
 
 	var body: some View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: Spacing.s6) {
+				if let notice = goals.oldScaleNotice {
+					OldScaleNotice(text: notice) { await workspace.dismissOldScaleNotice() }
+				}
 				LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s4, alignment: .top), count: Self.columns), spacing: Spacing.s4) {
 					ForEach(goals.open) { goal in
 						LargeGoalCard(goal: goal, format: goals.format, isSelected: goals.selection == goal.id) { closing = goal }
@@ -47,9 +54,6 @@ struct GoalsScreen: View {
 						}
 					}
 				}
-				if let note = goals.mixedScaleNote {
-					MixedScaleNote(text: note)
-				}
 			}
 			.padding(Spacing.s5)
 			.frame(maxWidth: .infinity, alignment: .leading)
@@ -58,13 +62,14 @@ struct GoalsScreen: View {
 			if !goals.hasLoaded {
 				ScreenState(kind: .loading)
 			} else if goals.open.isEmpty, goals.archive.isEmpty {
-				ScreenState(kind: .empty(title: "No goals"), action: ("New goal", { isCreating = true }), isActionDisabled: workspace.readOnly != nil, identifier: "goals.empty")
+				ScreenState(kind: .empty(title: "No goals", emoji: "🎯"), action: ("New goal", { isCreating = true }), isActionDisabled: workspace.readOnly != nil, identifier: "goals.empty")
 			}
 		}
 		.background(.surfaceWindow)
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
 			guard press.modifiers.isDisjoint(with: BudgetKeys.chordKeys), let move = Self.move(for: press.key) else { return .ignored }
@@ -92,7 +97,16 @@ struct GoalsScreen: View {
 		.sheet(item: $closing) { goal in CloseGoalSheet(goals: goals, goal: goal) }
 		.sheet(item: $retargeting) { goal in RetargetGoalSheet(goals: goals, goal: goal) }
 		.sheet(item: $choosingIcon) { goal in GoalIconSheet(goals: goals, goal: goal) }
-		.task(id: workspace.changeCount) { await goals.load() }
+		.sheet(item: Binding(get: { envelopeEditor?.model }, set: { if $0 == nil { envelopeEditor = nil } })) { model in
+			TurnIntoEnvelopeSheet(model: model, name: envelopeEditor?.goal.name ?? "")
+		}
+		.task(id: workspace.changeCount) {
+			await goals.load()
+			if let id = focusing {
+				focusing = nil
+				if goals.open.contains(where: { $0.id == id }) || goals.archive.contains(where: { $0.id == id }) { goals.selection = id }
+			}
+		}
 		// Reached from another screen with ⌘4, the sidebar still holds the
 		// keys; defaultFocus only applies when the window first opens.
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
@@ -154,6 +168,11 @@ struct GoalsScreen: View {
 			Button("Reopen Goal") { Task { await goals.reopen(goal) } }
 		}
 		Button("Change Icon…") { choosingIcon = goal }
+		if goal.isOpen {
+			Button("Turn into Envelope…") { envelopeEditor = (goal, goals.turnIntoEnvelopeEditor(for: goal)) }
+				.accessibilityIdentifier("goal.turnIntoEnvelope")
+		}
+		PinMenuButton(model: workspace, pin: .goal(id: goal.id))
 		let upgrade = "goal:\(goal.categoryId)"
 		if workspace.isUpgraded(upgrade) {
 			Divider()
@@ -200,7 +219,7 @@ private struct LargeGoalCard: View {
 				.padding(.top, 2)
 				.padding(.bottom, Spacing.s2)
 			Label {
-				Text(words.note)
+				Moment(words.note, emoji: words.flourish)
 			} icon: {
 				Image(systemName: words.tone.symbol ?? "checkmark.circle")
 			}
@@ -228,7 +247,7 @@ private struct LargeGoalCard: View {
 		.motion(.fast, value: isSelected)
 		.contentShape(.rect)
 		.accessibilityElement(children: .contain)
-		.accessibilityLabel("\(goal.name), \(format.wholeCurrency(goal.progressAmount, on: .budget)) of \(format.wholeCurrency(goal.target, on: .budget)), \(words.note)")
+		.accessibilityLabel("\(goal.name), \(format.wholeCurrency(goal.progressAmount)) of \(format.wholeCurrency(goal.target)), \(words.note)")
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier("goal.\(goal.id)")
 	}
@@ -251,7 +270,7 @@ private struct ArchivedGoalRow: View {
 					.foregroundStyle(.textPrimary)
 			}
 			.frame(maxWidth: .infinity, alignment: .leading)
-			Text(words.note)
+			Moment(words.note, emoji: words.flourish)
 				.frame(width: 200, alignment: .leading)
 			Text(words.detail ?? "")
 				.font(.figures(.body))

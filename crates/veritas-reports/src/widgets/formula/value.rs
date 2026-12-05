@@ -112,7 +112,7 @@ pub(super) fn export_number(number: f64) -> f64 {
 }
 
 /// JavaScript's `Number.prototype.toString`.
-pub(super) fn js_number_text(number: f64) -> String {
+pub(crate) fn js_number_text(number: f64) -> String {
 	if number.is_nan() {
 		return "NaN".to_owned();
 	}

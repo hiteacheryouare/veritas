@@ -16,22 +16,33 @@ struct EnvelopeRowView: View {
 	@State private var isRenaming = false
 	@State private var removal: BudgetScreenModel.Removal?
 	@State private var isMovingHistory = false
+	@State private var isChoosingEmoji = false
+	@State private var goalEditor: TurnIntoGoalModel?
+	@Environment(\.identities) private var identities
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	private var isSelected: Bool { screen.selection == envelope.id }
 	private var field: AmountFieldModel? { screen.editingID == envelope.id ? screen.editing : nil }
 
+	/// The name's identifier carries the emoji, so a UI test can find it while
+	/// VoiceOver reads only the name.
+	static func titleIdentifier(_ id: String, emoji: String?) -> String {
+		"envelope.\(id).title" + (emoji.map { ".\($0)" } ?? "")
+	}
+
 	var body: some View {
 		EnvelopeGrid(dense: dense) {
 			HStack(spacing: Spacing.s2) {
-				Text(envelope.name)
-					.lineLimit(1)
+				HStack(spacing: Spacing.s2) {
+					CategoryEmojiMark(emoji: identities.emoji(forCategory: envelope.id))
+					Text(envelope.name)
+						.lineLimit(1)
+				}
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(envelope.name)
+				.accessibilityIdentifier(Self.titleIdentifier(envelope.id, emoji: identities.emoji(forCategory: envelope.id)))
 				if let note = envelope.note {
-					Image(systemName: "text.alignleft")
-						.imageScale(.small)
-						.foregroundStyle(.textTertiary)
-						.help(note)
-						.accessibilityLabel("Note: \(note)")
+					NoteIndicator(note: note) { isEditingNote = true }
 				}
 			}
 		} bar: {
@@ -45,7 +56,7 @@ struct EnvelopeRowView: View {
 				.tourAnchor(.budgetCell, isOn: screen.tourCellID == envelope.id)
 		} spent: {
 			if !isIncome {
-				Text(screen.format.amount(-envelope.spent, on: .budget))
+				Text(screen.format.amount(-envelope.spent))
 					.font(.figures(.body))
 					.rowFigureChange(envelope.spent)
 					.foregroundStyle(envelope.spent == 0 ? Color(ColorToken.moneyNeutral) : Color.textPrimary)
@@ -81,6 +92,10 @@ struct EnvelopeRowView: View {
 		} message: {
 			Text(archiveMessage)
 		}
+		.sheet(isPresented: $isChoosingEmoji) {
+			CategoryEmojiSheet(model: screen.emojiEditor(for: envelope.id), name: envelope.name)
+		}
+		.sheet(item: $goalEditor) { TurnIntoGoalSheet(model: $0, name: envelope.name) }
 		.sheet(isPresented: $isMovingHistory) {
 			if case .archive(let transactions, let months, let taxBucket) = archivedHistory {
 				DeleteMovingHistorySheet(screen: screen, envelope: envelope, transactions: transactions, budgetedMonths: months, taxBucket: taxBucket)
@@ -119,7 +134,7 @@ struct EnvelopeRowView: View {
 			Button {
 				screen.beginEditing(envelope.id)
 			} label: {
-				Text(screen.format.amount(envelope.budgeted, on: .budget))
+				Text(screen.format.amount(envelope.budgeted))
 					.font(.figures(.body))
 					.rowFigureChange(envelope.budgeted)
 					.foregroundStyle(envelope.budgeted == 0 ? Color(ColorToken.moneyNeutral) : Color.textPrimary)
@@ -128,7 +143,7 @@ struct EnvelopeRowView: View {
 			}
 			.buttonStyle(.plain)
 			.disabled(screen.isReadOnly)
-			.accessibilityLabel("Budgeted \(screen.format.amount(envelope.budgeted, on: .budget))")
+			.accessibilityLabel("Budgeted \(screen.format.amount(envelope.budgeted))")
 			.accessibilityIdentifier("envelope.\(envelope.id).budgeted")
 		}
 	}
@@ -180,6 +195,11 @@ struct EnvelopeRowView: View {
 				.disabled(!screen.canMoveEnvelope(envelope.id, by: 1))
 			Divider()
 			Button("Rename…") { isRenaming = true }
+			Button("Change Emoji…") { isChoosingEmoji = true }
+			if !isIncome, !screen.isGoal(envelope.id) {
+				Button("Turn into Goal…") { goalEditor = screen.turnIntoGoalEditor(for: envelope.id) }
+					.accessibilityIdentifier("envelope.turnIntoGoal")
+			}
 			Button(envelope.hidden ? "Show" : "Hide") { Task { await screen.setHidden(envelope.id, !envelope.hidden) } }
 			if screen.hasUpgradedKind(envelope.id) {
 				Button("Revert Upgrade…") { Task { await screen.revertUpgradedKind(envelope.id) } }
@@ -215,15 +235,15 @@ struct EnvelopeRowView: View {
 	/// design/interaction.md: rows read as a sentence.
 	static func spoken(_ envelope: EnvelopeRow, isIncome: Bool, format: MoneyFormat) -> String {
 		if isIncome {
-			return "\(envelope.name), received \(format.amount(envelope.spent, on: .budget))"
+			return "\(envelope.name), received \(format.amount(envelope.spent))"
 		}
 		let state = switch envelope.tone {
-		case .overspent: "overspent by \(format.amount(-envelope.available, on: .budget))"
-		case .low: "low, \(format.amount(envelope.available, on: .budget)) left"
+		case .overspent: "overspent by \(format.amount(-envelope.available))"
+		case .low: "low, \(format.amount(envelope.available)) left"
 		case .neutral: "nothing left"
-		default: "\(format.amount(envelope.available, on: .budget)) left"
+		default: "\(format.amount(envelope.available)) left"
 		}
-		return "\(envelope.name), budgeted \(format.amount(envelope.budgeted, on: .budget)), spent \(format.amount(-envelope.spent, on: .budget)), \(state)"
+		return "\(envelope.name), budgeted \(format.amount(envelope.budgeted)), spent \(format.amount(-envelope.spent)), \(state)"
 	}
 }
 
@@ -242,7 +262,7 @@ private struct EditPreview: View {
 					Text("Return sets")
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
-					Text(format.amount(preview, on: .budget))
+					Text(format.amount(preview))
 						.font(.figures(.body, weight: .semibold))
 				}
 				.accessibilityElement(children: .combine)

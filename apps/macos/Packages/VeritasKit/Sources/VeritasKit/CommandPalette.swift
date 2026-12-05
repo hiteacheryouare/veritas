@@ -4,12 +4,14 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 	case addTransaction
 	case moveMoney
 	case newBill
+	case manageTags
 
 	public var title: String {
 		switch self {
 		case .addTransaction: "Add transaction"
 		case .moveMoney: "Move money"
 		case .newBill: "New bill"
+		case .manageTags: "Manage tags"
 		}
 	}
 
@@ -18,6 +20,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		case .addTransaction: .addTransaction
 		case .moveMoney: .moveMoney
 		case .newBill: .newBill
+		case .manageTags: .manageTags
 		}
 	}
 }
@@ -47,7 +50,7 @@ public struct PaletteIndex: Sendable {
 			PaletteItem(title: $0.title, detail: nil, target: .go(.screen($0)))
 		}
 		let accountItems = accounts.map {
-			PaletteItem(title: $0.name, detail: format.amount($0.balance, on: .register), target: .go(.account(id: $0.id)))
+			PaletteItem(title: $0.name, detail: format.amount($0.balance), target: .go(.account(id: $0.id)))
 		}
 		items = commands + screens + accountItems
 	}

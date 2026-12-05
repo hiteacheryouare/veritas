@@ -1,4 +1,5 @@
 import Foundation
+import VeritasDesign
 import VeritasKit
 
 /// Where a window gets its budgets from, and whether file panels are skipped.
@@ -37,6 +38,30 @@ enum LaunchEnvironment {
 		#endif
 		return .standard
 	}()
+
+	/// The launch logo, for every window that opens. UI tests skip it unless
+	/// they pass `-VeritasLaunchSplash YES`, and then only the first window gets
+	/// it; they get the first launch's draw-on, or every launch's logo with
+	/// `-VeritasLaunchSeen YES`. `-VeritasSplashHold YES` holds that logo until
+	/// a click or key skips it.
+	@MainActor static func launchSplash() -> LaunchSplash? {
+		#if DEBUG
+		if StubLaunch.current != nil || RealCoreLaunch.isOn {
+			guard !hasLaunchSplash else { return nil }
+			hasLaunchSplash = true
+			guard UserDefaults.standard.bool(forKey: "VeritasLaunchSplash"), let defaults = UserDefaults(suiteName: "veritas-ui-test-launch") else { return nil }
+			defaults.removePersistentDomain(forName: "veritas-ui-test-launch")
+			defaults.set(UserDefaults.standard.bool(forKey: "VeritasLaunchSeen"), forKey: LaunchSplash.drawnOnKey)
+			let hold = UserDefaults.standard.bool(forKey: "VeritasSplashHold") ? Duration.seconds(60) : nil
+			return LaunchSplash(defaults: defaults, reduceMotion: Motion.systemReducesMotion, hold: hold)
+		}
+		#endif
+		return LaunchSplash(defaults: .standard, reduceMotion: Motion.systemReducesMotion)
+	}
+
+	#if DEBUG
+	@MainActor private static var hasLaunchSplash = false
+	#endif
 
 	/// MIG-1.1's offer after an import. UI tests don't get it, so it never
 	/// covers a journey, unless they pass `-VeritasUpgradeOffer YES`.

@@ -20,8 +20,8 @@ struct NewBudgetSetupTests {
 	}
 
 	@Test func everyAccountTypeBelongsToOneSidebarGroup() {
-		#expect(NewAccountKind.allCases.map(\.group) == [.cash, .cash, .cash, .credit, .credit, .investments, .investments, .investments, .loans, .loans])
-		#expect(NewAccountKind.allCases.filter(\.isOwed) == [.creditCard, .lineOfCredit, .loan, .mortgage])
+		#expect(NewAccountKind.allCases.map(\.group) == [.cash, .cash, .cash, .credit, .credit, .investments, .investments, .investments, .investments, .investments, .loans, .loans, .loans, .loans, .loans])
+		#expect(NewAccountKind.allCases.filter(\.isOwed) == [.creditCard, .lineOfCredit, .studentLoan, .mortgage, .autoLoan, .personalLoan, .loan])
 		#expect(NewAccountKind.checking == NewBudgetSetup.AccountDraft().type)
 	}
 

@@ -243,7 +243,7 @@ final class TourFakeSession: BudgetSession, @unchecked Sendable {
 		return BudgetMonth(
 			month: month, firstMonth: month, lastMonth: month,
 			toBudget: 0, toBudgetTone: .neutral, income: 0, fromLastMonth: 0, overspentLastMonth: 0, budgeted: 0, forNextMonth: 0, spent: 0, available: 0,
-			groups: groups, mixedScaleNote: nil
+			groups: groups, oldScaleNotice: nil
 		)
 	}
 

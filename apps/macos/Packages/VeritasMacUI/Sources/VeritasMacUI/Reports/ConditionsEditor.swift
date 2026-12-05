@@ -105,7 +105,7 @@ private struct FilterValueEditor: View {
 		case .texts(let texts):
 			TextList(texts: Binding(get: { texts }, set: { value = .texts(texts: $0) }))
 		case .amount(let amount):
-			FilterAmountField(amount: amount, style: style) { value = .amount(amount: $0) }
+			CoreAmountField(amount: amount, style: style) { value = .amount(amount: $0) }
 		case .date, .month, .year:
 			DateValue(value: $value, allowsMonthOrYear: kind == .dateMonthOrYear)
 		case .bool(let flag):
@@ -115,18 +115,24 @@ private struct FilterValueEditor: View {
 			}
 			.labelsHidden()
 			.fixedSize()
-		case .amountRange, .percent, .nothing, .raw:
+		case .amountRange, .dateRange, .percent, .nothing, .raw:
 			EmptyView()
 		}
 	}
 }
 
 /// An amount on the register's scale, read through the core as it's typed.
-private struct FilterAmountField: View {
+struct CoreAmountField: View {
+	let amount: Int64
+	let style: NumberStyle
 	@State private var field: AmountFieldModel
+	/// What this field last wrote, so its own write doesn't reset it.
+	@State private var written: Int64?
 	let write: (Int64) -> Void
 
 	init(amount: Int64, style: NumberStyle, write: @escaping (Int64) -> Void) {
+		self.amount = amount
+		self.style = style
 		_field = State(initialValue: AmountFieldModel(amount: amount, style: style, reader: CoreAmountReader()))
 		self.write = write
 	}
@@ -136,7 +142,14 @@ private struct FilterAmountField: View {
 			.frame(width: 130, height: 24)
 			.task(id: field.text) {
 				guard !field.isUntouched, let amount = await field.commit(), !Task.isCancelled else { return }
+				written = amount
 				write(amount)
+			}
+			.onChange(of: amount) {
+				// The amount changed from outside the field: show it.
+				guard amount != written else { return }
+				field = AmountFieldModel(amount: amount, style: style, reader: CoreAmountReader())
+				written = nil
 			}
 	}
 }
@@ -174,7 +187,7 @@ private struct DateValue: View {
 			}
 			switch value {
 			case .date(let day):
-				DatePicker("Date", selection: Binding(get: { Self.date(day) ?? .now }, set: { value = .date(date: WorkspaceModel.today($0)) }), displayedComponents: .date)
+				DatePicker("Date", selection: Binding(get: { Self.date(day) ?? AppClock.shared.now }, set: { value = .date(date: WorkspaceModel.today($0)) }), displayedComponents: .date)
 					.labelsHidden()
 					.fixedSize()
 			case .month(let month):
@@ -213,6 +226,7 @@ private struct IdPicker: View {
 	@Binding var selection: String?
 	let field: RuleField
 	let names: BudgetNames
+	@Environment(\.identities) private var identities
 
 	var body: some View {
 		Picker(FilterWords.field(field), selection: $selection) {
@@ -220,7 +234,9 @@ private struct IdPicker: View {
 			Divider()
 			switch field {
 			case .account:
-				ForEach(names.accounts, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+				ForEach(names.accounts, id: \.id) { account in
+					AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(String?.some(account.id))
+				}
 			case .category:
 				ForEach(names.categoryGroups, id: \.id) { group in
 					Section(group.name) {

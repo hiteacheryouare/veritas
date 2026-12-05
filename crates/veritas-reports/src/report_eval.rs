@@ -3,11 +3,14 @@
 //! `filterHiddenItems`, `filterEmptyRows`, `trimIntervals`, `sortData`).
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
 use chrono::{Datelike, Days, Months, NaiveDate};
-use veritas_domain::{BudgetData, CoreError, Money};
+use veritas_domain::{BudgetData, Category, CategoryId, CoreError, Money};
 
+use crate::category_filter::{Candidate, CategoryFilter};
 use crate::custom_report::{BalanceType, CustomReport, GroupBy, Interval, SortBy};
+use crate::json::Json;
 use crate::report_query::{
 	QueryRow, day, normalise, parse_date, report_range, report_rows, unsupported, week_start,
 };
@@ -62,7 +65,8 @@ impl Balances {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IntervalBalances {
-	/// `YYYY-MM`, `YYYY` or the `YYYY-MM-DD` first day (Daily, Weekly).
+	/// `YYYY-MM` (Monthly, and Quarterly by its first month), `YYYY` or the
+	/// `YYYY-MM-DD` first day (Daily, Weekly).
 	pub interval: String,
 	pub start: String,
 	pub end: String,
@@ -140,10 +144,115 @@ fn category_name(name: &str) -> String {
 	}
 }
 
+/// Actual 26.12's `reportCategoryLists` (`spreadsheets/reportCategoryLists.ts`):
+/// which category rows a report may list at all, whatever their activity, so
+/// "Show empty rows" never brings back a hidden category, one the report's
+/// category conditions leave out, or an Uncategorized entry its switches or
+/// conditions turn off.
+struct Eligibility {
+	categories: BTreeSet<CategoryId>,
+	uncategorized: bool,
+	transfers: bool,
+	off_budget: bool,
+}
+
+impl Eligibility {
+	fn new(budget: &BudgetData, report: &CustomReport) -> Result<Eligibility, CoreError> {
+		let plain: Vec<Json> = report
+			.conditions
+			.iter()
+			.filter(|condition| {
+				condition
+					.get("customName")
+					.is_none_or(|name| matches!(name, Json::Null))
+			})
+			.cloned()
+			.collect();
+		// With OR, another field can match rows in any category.
+		let other_field = plain.iter().any(|condition| {
+			!matches!(
+				condition.get("field").and_then(Json::as_str),
+				Some("category" | "category_group")
+			)
+		});
+		let rows = if report.conditions_or && other_field {
+			Vec::new()
+		} else {
+			plain
+		};
+		let filter = CategoryFilter::new(&rows, report.conditions_or)?;
+		let hidden_group = |category: &Category| {
+			budget
+				.category_groups
+				.get(&category.group)
+				.is_some_and(|group| !group.tombstone && group.hidden)
+		};
+		let mut categories = BTreeSet::new();
+		for category in budget.categories.values().filter(|category| {
+			!category.tombstone
+				&& (report.show_hidden || !(category.hidden || hidden_group(category)))
+		}) {
+			let candidate = Candidate {
+				id: Some(category.id.as_str()),
+				name: &category.name,
+				group: Some(category.group.as_str()),
+			};
+			if filter.passes(budget, candidate)? {
+				categories.insert(category.id.clone());
+			}
+		}
+		let none = Candidate {
+			id: None,
+			name: "",
+			group: None,
+		};
+		let allows_uncategorized = filter.passes(budget, none)?;
+		// `category is null` also leaves out transfers (`conditionsToAQL`).
+		let transfer_rows: Vec<Json> = rows
+			.iter()
+			.map(|condition| {
+				let null_category = condition.get("field").and_then(Json::as_str)
+					== Some("category")
+					&& condition.get("op").and_then(Json::as_str) == Some("is")
+					&& matches!(condition.get("value"), Some(Json::Null));
+				if null_category {
+					Json::parse(r#"{"field":"category","op":"oneOf","value":[]}"#)
+						.unwrap_or(Json::Null)
+				} else {
+					condition.clone()
+				}
+			})
+			.collect();
+		let allows_transfers =
+			CategoryFilter::new(&transfer_rows, report.conditions_or)?.passes(budget, none)?;
+		Ok(Eligibility {
+			off_budget: report.show_off_budget && (!categories.is_empty() || allows_uncategorized),
+			uncategorized: report.show_uncategorized && allows_uncategorized,
+			transfers: report.show_uncategorized && allows_transfers,
+			categories,
+		})
+	}
+
+	fn category(&self, id: &CategoryId) -> bool {
+		self.categories.contains(id)
+	}
+
+	fn entry(&self, kind: Uncategorized) -> bool {
+		match kind {
+			Uncategorized::Other => self.uncategorized,
+			Uncategorized::Transfer => self.transfers,
+			Uncategorized::OffBudget => self.off_budget,
+			Uncategorized::All => self.uncategorized || self.transfers || self.off_budget,
+		}
+	}
+}
+
 /// Actual's `get-categories` (live groups by is_income, sort_order, id, each
 /// with its live categories by sort_order, id) followed by the Uncategorized
-/// entries, and `getPayees`/`getAccounts` for the other groupings.
-fn items(budget: &BudgetData, group_by: GroupBy) -> (Vec<Item>, Label) {
+/// entries, and `getPayees`/`getAccounts` for the other groupings. Category
+/// rows and groups are only the eligible ones; a group is listed while one
+/// of its categories is.
+fn items(budget: &BudgetData, group_by: GroupBy, eligible: &Eligibility) -> (Vec<Item>, Label) {
 	let mut groups: Vec<_> = budget
 		.category_groups
 		.values()
@@ -169,31 +278,51 @@ fn items(budget: &BudgetData, group_by: GroupBy) -> (Vec<Item>, Label) {
 						.total_cmp(&b.sort_order)
 						.then_with(|| a.id.cmp(&b.id))
 				});
-				list.extend(categories.into_iter().map(|category| Item {
-					id: category.id.to_string(),
-					name: category_name(&category.name),
-					uncategorized: None,
-				}));
+				list.extend(
+					categories
+						.into_iter()
+						.filter(|category| eligible.category(&category.id))
+						.map(|category| Item {
+							id: category.id.to_string(),
+							name: category_name(&category.name),
+							uncategorized: None,
+						}),
+				);
 			}
-			list.push(uncategorized("Uncategorized", Uncategorized::Other));
-			list.push(uncategorized("Off budget", Uncategorized::OffBudget));
-			list.push(uncategorized("Transfers", Uncategorized::Transfer));
+			for (name, kind) in [
+				("Uncategorized", Uncategorized::Other),
+				("Off budget", Uncategorized::OffBudget),
+				("Transfers", Uncategorized::Transfer),
+			] {
+				if eligible.entry(kind) {
+					list.push(uncategorized(name, kind));
+				}
+			}
 			(list, Label::Category)
 		}
 		GroupBy::Group | GroupBy::CategoryGroup => {
 			let mut list: Vec<Item> = groups
 				.iter()
+				.filter(|group| {
+					budget.categories.values().any(|category| {
+						!category.tombstone
+							&& category.group == group.id
+							&& eligible.category(&category.id)
+					})
+				})
 				.map(|group| Item {
 					id: group.id.to_string(),
 					name: group.name.clone(),
 					uncategorized: None,
 				})
 				.collect();
-			list.push(Item {
-				id: "uncategorized".to_owned(),
-				name: "Uncategorized & Off budget".to_owned(),
-				uncategorized: Some(Uncategorized::All),
-			});
+			if eligible.entry(Uncategorized::All) {
+				list.push(Item {
+					id: "uncategorized".to_owned(),
+					name: "Uncategorized & Off budget".to_owned(),
+					uncategorized: Some(Uncategorized::All),
+				});
+			}
 			(list, Label::CategoryGroup)
 		}
 		GroupBy::Payee => {
@@ -340,6 +469,14 @@ fn intervals(
 			}
 			out.push(key(at));
 		}
+		Interval::Quarterly => {
+			let mut at = quarter_start(first).ok_or_else(bad)?;
+			let stop = quarter_start(last).ok_or_else(bad)?;
+			while at <= stop {
+				out.push(at.format("%Y-%m").to_string());
+				at = at.checked_add_months(Months::new(3)).ok_or_else(bad)?;
+			}
+		}
 		Interval::Daily => {
 			let mut at = first;
 			while at < last {
@@ -359,6 +496,12 @@ fn intervals(
 		}
 	}
 	Ok(out)
+}
+
+/// `quarterFromDate` as a date: the first day of the date's quarter
+/// (`lc/shared/months.ts:456-469`).
+fn quarter_start(date: NaiveDate) -> Option<NaiveDate> {
+	NaiveDate::from_ymd_opt(date.year(), date.month0() / 3 * 3 + 1, 1)
 }
 
 /// `monthUtils.subDays(next, 1)`: the day before the next interval starts.
@@ -403,9 +546,28 @@ pub fn evaluate_report(
 			}
 		}
 	}
+	// `custom-spreadsheet.ts:234-243` and `grouped-spreadsheet.ts:92-101`.
+	if report.interval == Interval::Quarterly {
+		for row in assets.iter_mut().chain(debts.iter_mut()) {
+			if let Some(start) = parse_date(&row.date).and_then(quarter_start) {
+				row.date = start.format("%Y-%m").to_string();
+			}
+		}
+	}
 	assets.retain(|row| visible(report, row));
 	debts.retain(|row| visible(report, row));
-	let (items, label) = items(budget, report.group_by);
+	let eligible = Eligibility::new(budget, report)?;
+	let (items, label) = items(budget, report.group_by, &eligible);
+	// `createCustomSpreadsheet` stops here with no rows and no intervals.
+	if items.is_empty() {
+		return Ok(ReportData {
+			start,
+			end,
+			groups: Vec::new(),
+			intervals: Vec::new(),
+			totals: Balances::default(),
+		});
+	}
 	let by_category = matches!(label, Label::Category | Label::CategoryGroup);
 	let keys = intervals(report, &start, &end, first_day_of_week)?;
 	let bounds = |index: usize, key: &str| {
@@ -583,7 +745,7 @@ pub fn evaluate_report(
 /// An approximation of ICU's root collation, which `localeCompare` uses:
 /// letters compare without case or accents first, then lowercase before
 /// uppercase.
-fn locale_compare(a: &str, b: &str) -> Ordering {
+pub(crate) fn locale_compare(a: &str, b: &str) -> Ordering {
 	let primary = |text: &str| normalise(text);
 	primary(a).cmp(&primary(b)).then_with(|| b.cmp(a))
 }

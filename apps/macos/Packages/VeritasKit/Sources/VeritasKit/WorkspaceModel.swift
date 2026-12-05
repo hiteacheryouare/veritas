@@ -2,6 +2,17 @@ import Foundation
 import Observation
 import VeritasCore
 
+/// A budget the user asked to delete.
+public struct BudgetDeletion: Hashable, Identifiable, Sendable {
+	public let name: String?
+	public let folder: URL
+	/// This window has it open, so deleting it closes it first.
+	public let isOpen: Bool
+
+	public var id: URL { folder }
+	public var title: String { name.map { "\"\($0)\"" } ?? "This budget" }
+}
+
 /// One window: the budget it has open, where it is, and what it's showing on top.
 @MainActor
 @Observable
@@ -13,13 +24,28 @@ public final class WorkspaceModel {
 	}
 
 	public private(set) var phase = Phase.empty
+	/// False until a new window has decided whether there is a budget to
+	/// reopen. `phase` is `.empty` until then, but the window has no budget to
+	/// offer yet, so it shouldn't show the screen for having none.
+	public private(set) var hasRestored = false
 	public private(set) var overview: BudgetOverview?
 	public private(set) var readOnly: ReadOnlyKind?
 	public private(set) var canExport = false
 	public private(set) var settings: BudgetSettingsModel?
 	public private(set) var integrityReport: IntegrityReport?
+	/// What the sidebar's Pinned section lists, kept per budget on this Mac.
+	public internal(set) var pins: [Pin] = []
+	/// Dashboard card titles, kept from the dashboard's last load so the sidebar
+	/// never computes every widget just to name a pinned card.
+	var cardTitles: [String: String] = [:]
+	var cardTitlesLoaded = false
+	/// Goes up whenever the card titles may have changed, so the sidebar names
+	/// its pinned cards again.
+	public internal(set) var cardTitlesRevision = 0
 	public private(set) var budgetList: [BudgetListingItem]?
 	public var isOpenPickerShown = false
+	/// The budget a Delete is waiting on the user's word for.
+	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
 	public let recents: RecentBudgets
 	/// Goes up after every change the core announces, so open screens refetch.
@@ -45,14 +71,24 @@ public final class WorkspaceModel {
 	/// `bill:<schedule>`, `report:<widget>`), so each screen offers Revert
 	/// where the item lives (MIG-1.5).
 	public private(set) var upgradedKeys: Set<String> = []
+	/// What each account and category shows beside its name (R-ACC).
+	public private(set) var identities = IdentityDirectory.empty
+	/// The tags and the colors of their chips.
+	public private(set) var tagDirectory = TagDirectory.empty
 	/// A Revert started from a screen, kept while it asks a question
 	/// (MIG-4.7, MIG-5.6).
 	public var reverting: UpgradeModel?
 	public var isPaletteShown = false
+	/// Settings is a popup over whatever page is open, so it has no destination of its own.
+	public var isSettingsShown = false
+	/// Counts up when the page behind a closed popup should take keyboard focus back.
+	public var focusRequest = 0
 	public var isFindShown = false
 	public var isAssistantShown = false
 	public var isDense = false
 	public var showsHiddenEnvelopes = false
+	/// The groups folded shut on the Budget screen, remembered per budget on this Mac.
+	public private(set) var collapsedGroups: Set<String> = []
 	/// The what-ifs Forecast compares against the baseline, in the order
 	/// chosen, kept here so the What-ifs page and Forecast share them.
 	public var comparedScenarios: [String] = []
@@ -101,6 +137,15 @@ public final class WorkspaceModel {
 		phase == .open && overview?.canRedo == true
 	}
 
+	/// "Undo Set Budget", or plain "Undo" when the step has no name or there's nothing to undo.
+	public var undoMenuTitle: String {
+		UndoMenuTitle.undo(canUndo ? overview?.undoName : nil)
+	}
+
+	public var redoMenuTitle: String {
+		UndoMenuTitle.redo(canRedo ? overview?.redoName : nil)
+	}
+
 	public var paletteIndex: PaletteIndex {
 		PaletteIndex(accounts: overview?.accounts ?? [], format: format)
 	}
@@ -113,6 +158,17 @@ public final class WorkspaceModel {
 		switch destination {
 		case .screen(let screen): screen.title
 		case .account(let id): overview?.accounts.first { $0.id == id }?.name ?? Screen.accounts.title
+		case .goal: Screen.goals.title
+		case .report(let report): reportTitle(report)
+		}
+	}
+
+	private func reportTitle(_ report: ReportRef) -> String {
+		switch report {
+		case .netProfit: Screen.netProfit.title
+		case .sankey: Screen.sankey.title
+		case .standard(let standard): standard.title
+		case .custom, .card: Screen.reports.title
 		}
 	}
 
@@ -126,11 +182,29 @@ public final class WorkspaceModel {
 		recents.release(directory)
 	}
 
+	/// What a new window does first: reopens the budget it was showing, else the
+	/// one used last. `false` when it ends up with none open.
+	@discardableResult
+	public func restore(directory: URL?) async -> Bool {
+		defer { hasRestored = true }
+		if let directory {
+			await reopen(directory: directory)
+		} else {
+			await reopenMostRecent()
+		}
+		return phase == .open
+	}
+
 	/// A new window with nothing to restore opens the budget used last, so
 	/// closing the window and coming back from the Dock or a relaunch finds it.
 	public func reopenMostRecent() async {
 		guard phase == .empty, let budget = recents.budgetToReopen else { return }
 		await reopen(directory: budget.folder)
+	}
+
+	func savePins() {
+		guard let directory = overview?.directory else { return }
+		localSettings.setPins(pins, for: directory)
 	}
 
 	/// Swaps the folder this window holds in `recents` for `folder`.
@@ -187,9 +261,12 @@ public final class WorkspaceModel {
 	/// MIG-1.1: shows the offer an import left pending, once per file. The
 	/// offer is recorded outside undo (MIG-1.8) as it shows, so it never
 	/// opens by itself again, even after an export and a new import.
+	/// A budget can turn read-only while the offer waits for the tour, such as
+	/// after a failed background check; the core never offers one, so it drops.
 	public func presentPendingUpgrade() async {
 		guard upgradeOfferPending, phase == .open else { return }
 		upgradeOfferPending = false
+		guard readOnly == nil else { return }
 		await change { try await $0.markMigrationOffered() }
 		upgrade = UpgradeModel(workspace: self, offering: true)
 	}
@@ -241,6 +318,15 @@ public final class WorkspaceModel {
 		overview?.numberStyle ?? .commaDot
 	}
 
+	public func refreshBudgetRange() async {
+		guard let session else { return }
+		do {
+			try await session.refreshBudgetRange(today: Self.today())
+		} catch {
+			present(error, isRefresh: true)
+		}
+	}
+
 	public func budgetMonth(_ month: Month) async -> BudgetMonth? {
 		guard let session else { return nil }
 		do {
@@ -258,13 +344,18 @@ public final class WorkspaceModel {
 		return try? await session.toBudgetActions(month, today: Self.today())
 	}
 
+	public func holdPreview(_ month: Month, amount: Int64) async -> HoldPreview? {
+		guard let session else { return nil }
+		return try? await session.holdPreview(month, amount: amount, today: Self.today())
+	}
+
 	public func goals() async -> [GoalSummary] {
 		await goalList().goals
 	}
 
-	/// The goals with the core's 0-place note, for the Goals screen.
+	/// The goals with the core's old-scale notice, for the Goals screen.
 	public func goalList() async -> GoalList {
-		let none = GoalList(goals: [], mixedScaleNote: nil, zeroPlaces: false)
+		let none = GoalList(goals: [], oldScaleNotice: nil)
 		guard let session else { return none }
 		do {
 			return try await session.goals(today: Self.today())
@@ -380,17 +471,31 @@ public final class WorkspaceModel {
 		session.map(BudgetSessionQueries.init)
 	}
 
-	/// The budget currency's decimal places (D63): budget cells and goal
-	/// amounts use them; the register always uses two. They arrive with the
-	/// overview, so they are never another budget's.
-	public var budgetDecimalPlaces: UInt8 {
-		format.decimalPlaces
+	/// What every budget-cell, hold and goal amount field asks the core: it
+	/// opens on the open budget's currency. Fields build it when they open,
+	/// never earlier, so it is never another budget's.
+	public var budgetAmountReader: any AmountReader {
+		CoreAmountReader(isBudgetField: true, currency: overview?.currencyCode, hideDecimals: format.hidesDecimals)
 	}
 
-	/// What every budget-cell and goal amount field asks the core, at the
-	/// open budget's places. Fields build it when they open, never earlier.
-	public var budgetAmountReader: any AmountReader {
-		CoreAmountReader(budgetDecimalPlaces: budgetDecimalPlaces, hideDecimals: format.hidesDecimals)
+	/// Stamps the budget as one-scale, which hides the notice and the audit's
+	/// `oldScaleAmounts` finding, and reloads what shows them (CLS-12.20).
+	public func dismissOldScaleNotice() async {
+		guard await change({ try await $0.dismissOldScaleNotice() }) != nil else { return }
+		if case .budget(.some) = integrityReport {
+			integrityReport = .budget(findings: nil)
+			await refresh()
+		}
+	}
+
+	/// The packet laid out for a statement year in this budget, kept on this Mac.
+	public func statementPacket(year: Int) -> StatementPacket? {
+		overview.flatMap { localSettings.statementPacket(for: $0.directory, year: year) }
+	}
+
+	public func saveStatementPacket(_ packet: StatementPacket, year: Int) {
+		guard let overview else { return }
+		localSettings.setStatementPacket(packet, for: overview.directory, year: year)
 	}
 
 	/// Runs one command. Errors are shown here; `false` means nothing changed.
@@ -432,9 +537,16 @@ public final class WorkspaceModel {
 
 	/// The local civil date (PLAN §9 #14): time zones never shift it, and it
 	/// is Gregorian whatever calendar `calendar` reads dates in.
-	public nonisolated static func today(_ now: Date = .now, calendar: Calendar = .current) -> String {
+	public nonisolated static func today(_ now: Date = AppClock.shared.now, calendar: Calendar = .current) -> String {
 		let parts = calendar.civil.dateComponents([.year, .month, .day], from: now)
 		return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
+	}
+
+	/// The inverse of `today`: a `YYYY-MM-DD` civil date as a local-noon `Date`.
+	public nonisolated static func date(fromCivil text: String, calendar: Calendar = .current) -> Date? {
+		let parts = text.split(separator: "-").compactMap { Int($0) }
+		guard parts.count == 3 else { return nil }
+		return calendar.civil.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
 	}
 
 	public func showOpenPicker() {
@@ -465,11 +577,49 @@ public final class WorkspaceModel {
 		if phase != .open { recents.forgetMissing() }
 	}
 
+	public func askToDelete(name: String?, folder: URL) {
+		pendingDeletion = BudgetDeletion(name: name, folder: folder, isOpen: overview.map { RecentBudgets.key($0.directory) } == RecentBudgets.key(folder))
+	}
+
+	/// Moves the budget's working copy to the Trash, closing it first when this
+	/// window has it open. A budget another window or process holds is left alone,
+	/// and this window keeps it open too.
+	public func confirmDeletion(_ deletion: BudgetDeletion) async {
+		pendingDeletion = nil
+		guard phase != .working else { return }
+		let otherHolders = recents.holderCount(deletion.folder) - (deletion.isOpen ? 1 : 0)
+		guard !(deletion.isOpen && readOnly == .openElsewhere) else {
+			present(FfiError.Io(message: "\(deletion.title) is open in another copy of Veritas. Close it there first."))
+			return
+		}
+		guard otherHolders <= 0 else {
+			present(FfiError.Io(message: "\(deletion.title) is open in another window. Close it there first."))
+			return
+		}
+		if deletion.isOpen {
+			await closeBudget()
+			guard !recents.isHeld(deletion.folder) else {
+				present(FfiError.Io(message: "\(deletion.title) is open in another window. Close it there first."))
+				return
+			}
+		}
+		do {
+			try await library.trashBudget(at: deletion.folder)
+		} catch {
+			present(error)
+			return
+		}
+		recents.remove(deletion.folder)
+		localSettings.setPins([], for: deletion.folder)
+		budgetList?.removeAll { RecentBudgets.key($0.folder) == RecentBudgets.key(deletion.folder) }
+	}
+
 	public func undo() async {
 		guard let session, canUndo else { return }
 		do {
 			try await session.undo()
 			stepCount += 1
+			invalidateCardTitles()
 			await refresh()
 		} catch {
 			present(error)
@@ -481,6 +631,7 @@ public final class WorkspaceModel {
 		do {
 			try await session.redo()
 			stepCount += 1
+			invalidateCardTitles()
 			await refresh()
 		} catch {
 			present(error)
@@ -500,6 +651,12 @@ public final class WorkspaceModel {
 		readOnly = nil
 		canExport = false
 		settings = nil
+		collapsedGroups = []
+		pins = []
+		cardTitles = [:]
+		cardTitlesLoaded = false
+		identities = .empty
+		tagDirectory = .empty
 		integrityReport = nil
 		sheet = nil
 		comparedScenarios = []
@@ -511,7 +668,11 @@ public final class WorkspaceModel {
 		guard let session else { return }
 		do {
 			apply(try await session.overview())
-			upgradedKeys = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
+			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
+			if upgraded != upgradedKeys { upgradedKeys = upgraded }
+			let shown = try await Self.identities(of: session)
+			if shown != identities { identities = shown }
+			await refreshTags(of: session)
 			if sheet == .integrityReport, integrityReport == .budget(findings: nil) {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
@@ -568,12 +729,19 @@ public final class WorkspaceModel {
 	public private(set) var arrival = Arrival.peer
 
 	public func go(to destination: Destination, arrival: Arrival = .peer) {
+		if destination == .screen(.settings) {
+			isFindShown = false
+			isSettingsShown = true
+			return
+		}
+		isSettingsShown = false
 		self.arrival = arrival
 		self.destination = destination == .screen(.insights) ? .screen(.forecast) : destination
 		isFindShown = false
 	}
 
 	public func perform(_ command: PaletteCommand) {
+		guard !isSettingsShown else { return }
 		sheet = command.sheet
 	}
 
@@ -582,6 +750,13 @@ public final class WorkspaceModel {
 		switch item.target {
 		case .go(let destination): go(to: destination)
 		case .perform(let command): perform(command)
+		}
+	}
+
+	public func setCollapsedGroups(_ groups: Set<String>) {
+		collapsedGroups = groups
+		if let directory = overview?.directory {
+			localSettings.setCollapsedGroups(groups, for: directory)
 		}
 	}
 
@@ -606,6 +781,7 @@ public final class WorkspaceModel {
 				try await opened.observeChanges { [weak self] in
 					Task { @MainActor in
 						self?.changeCount += 1
+						self?.invalidateCardTitles()
 						await self?.refresh()
 					}
 				}
@@ -619,6 +795,10 @@ public final class WorkspaceModel {
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
+			collapsedGroups = localSettings.collapsedGroups(for: overview.directory)
+			pins = localSettings.pins(for: overview.directory)
+			identities = (try? await Self.identities(of: opened)) ?? .empty
+			await refreshTags(of: opened)
 			phase = .open
 			hold(overview.directory)
 			recents.opened(name: overview.name, folder: overview.directory)
@@ -664,12 +844,36 @@ public final class WorkspaceModel {
 		}
 	}
 
+	private func refreshTags(of session: any BudgetSession) async {
+		let loaded = TagDirectory(tags: (try? await session.tags()) ?? [])
+		if loaded != tagDirectory { tagDirectory = loaded }
+	}
+
+	private static func identities(of session: any BudgetSession) async throws -> IdentityDirectory {
+		IdentityDirectory(accounts: try await session.accountIdentities(), categories: try await session.categoryEmojis())
+	}
+
 	private func apply(_ overview: BudgetOverview) {
-		self.overview = overview
-		readOnly = overview.readOnly
+		if self.overview != overview { self.overview = overview }
+		if readOnly != overview.readOnly { readOnly = overview.readOnly }
 		recents.renamed(overview.name, folder: overview.directory)
 		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }) {
 			destination = .screen(.accounts)
 		}
+	}
+}
+
+public extension WorkspaceModel {
+	/// A tag's chip color: `nil` is the theme's. Works for a tag only written in notes.
+	func setTagColor(_ tag: String, _ color: String?) async {
+		await perform(.setTagColor(tag: tag, color: color))
+	}
+
+	func setTagHidden(_ tag: String, _ hidden: Bool) async {
+		await perform(.setTagHidden(tag: tag, hidden: hidden))
+	}
+
+	func deleteTag(_ tag: String) async {
+		await perform(.deleteTag(tag: tag))
 	}
 }

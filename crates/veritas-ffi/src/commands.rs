@@ -6,8 +6,8 @@ use veritas_domain::{AccountGroupId, PayeeId, ScheduleId, TransactionId};
 use veritas_domain::{ScenarioEventId, ScenarioId};
 use veritas_rules::RuleBook;
 use veritas_session::{
-	SnapshotReason, accounts, bills, categories, forecast, goals, payees, scenarios, transactions,
-	writes,
+	SnapshotReason, accounts, bills, categories, forecast, goals, identity, payees, scenarios,
+	transactions, writes,
 };
 
 use crate::forecast::{ScenarioChange, core_change};
@@ -85,6 +85,11 @@ pub enum Command {
 	/// A category's note (R-BUD-6). Blank text removes it.
 	SetCategoryNote {
 		category_id: String,
+		text: String,
+	},
+	/// v40. A category group's note. Blank text removes it.
+	SetCategoryGroupNote {
+		group_id: String,
 		text: String,
 	},
 	/// A new category at the top of its group (R-BUD-5). Its id comes back in
@@ -183,6 +188,19 @@ pub enum Command {
 	SetGoalIcon {
 		goal_id: String,
 		icon: Option<String>,
+	},
+	/// v27. What the account shows beside its name (R-ACC). One pick replaces
+	/// the others; `Monogram` removes the row. Actual's account row, name
+	/// included, is untouched.
+	SetAccountIdentity {
+		account_id: String,
+		pick: crate::AccountIdentityPick,
+	},
+	/// v27. The emoji beside a category's name: its own, none, or back to the
+	/// name's suggestion.
+	SetCategoryEmoji {
+		category_id: String,
+		pick: crate::CategoryEmojiPick,
 	},
 	/// A new account at the end of its list, with its transfer payee and, for
 	/// a non-zero balance, a starting-balance row (R-ACC-1, §4.8). The id is
@@ -310,6 +328,14 @@ pub enum Command {
 		kind: crate::money::CategoryKind,
 		category_id: String,
 	},
+	/// v41. ST-11.4, ST-11.10.4: pins the account's side with one of the labels
+	/// on its budget side (`code` from `AccountLabelChoice`). `Invalid` for the
+	/// other side's labels and for an unknown code. Choosing what the account
+	/// already holds writes nothing and adds no undo step.
+	SetAccountType {
+		account_id: String,
+		label: String,
+	},
 	/// v9. R-DEBT-1: replaces the terms; a `nil` field clears it.
 	SetLoanTerms {
 		account_id: String,
@@ -398,7 +424,9 @@ pub enum Command {
 		bill_id: String,
 	},
 	/// Actual's "Post transaction", dated the next date, or "Post transaction
-	/// today". The next date moves once the daily service sees it paid.
+	/// today". Posted before the next date, the bill moves to the date after
+	/// it, or ends when none follows; otherwise the next date moves once the
+	/// daily service sees it paid.
 	PostBillNow {
 		bill_id: String,
 		dated_today: bool,
@@ -453,6 +481,12 @@ pub enum Command {
 		page_id: String,
 		name: String,
 	},
+	/// v35. Puts the page before `before_page_id`, or last when it's `nil`,
+	/// and renumbers every page as Actual's `dashboard-move` does.
+	MoveDashboard {
+		page_id: String,
+		before_page_id: Option<String>,
+	},
 	/// Deletes the page and its widgets. The last page can't be deleted.
 	DeleteDashboard {
 		page_id: String,
@@ -482,6 +516,31 @@ pub enum Command {
 	SetTaxTag {
 		tag: String,
 		meaning: Option<crate::tax_setup::TaxTagMeaning>,
+	},
+	/// v40. A tag's color as `#RRGGBB` in any case, or `nil` for the theme's.
+	/// Found by exact name; a tag only written in notes gets a row, and a
+	/// deleted one comes back. Any other color text is `Invalid`. The `tag`
+	/// entity.
+	SetTagColor {
+		tag: String,
+		color: Option<String>,
+	},
+	/// v40. Actual's `createTag`: a new row, or the row of that name brought
+	/// back with no color or description. The name must be one word without
+	/// `#`, else `Invalid`.
+	CreateTag {
+		tag: String,
+	},
+	/// v40. Hides a tag from the suggestions, or shows it again. A tag with
+	/// no row gets one.
+	SetTagHidden {
+		tag: String,
+		hidden: bool,
+	},
+	/// v40. Deletes the tag's row and leaves every note as written. A tag
+	/// with no live row is `NotFound`.
+	DeleteTag {
+		tag: String,
 	},
 	/// v16. A new what-if (R-FC-2). Its id comes back as the `scenario`
 	/// entity. A blank name, or one another what-if has
@@ -523,8 +582,7 @@ pub enum Command {
 		event_id: String,
 	},
 	/// R-FC-3: sets next month's budget to every amount
-	/// `Session.budgetSuggestions(today:)` suggests, on the budget scale
-	/// (CLS-12.11). One undo step; "keeping" lines write nothing.
+	/// `Session.budgetSuggestions(today:)` suggests. One undo step; "keeping" lines write nothing.
 	ApplySuggestions {
 		today: String,
 	},
@@ -561,6 +619,14 @@ impl veritas_session::Command for Command {
 		}
 	}
 
+	fn undo_name(&self, data: &BudgetData) -> Option<veritas_session::UndoName> {
+		Some(self.undo_kind(|payee_id| {
+			data.payees
+				.get(&PayeeId::new(payee_id))
+				.is_some_and(|payee| payee.transfer_account.is_some())
+		}))
+	}
+
 	fn reads_sheet(&self) -> bool {
 		matches!(
 			self,
@@ -592,10 +658,12 @@ impl veritas_session::Command for Command {
 				| Command::PayBill { .. }
 				| Command::PostBillNow { .. }
 				| Command::ApplySuggestions { .. }
+				| Command::SaveCustomReport { .. }
+				| Command::CreateCustomReport { .. }
 		)
 	}
 
-	fn clears_schedule_run(&self, data: &BudgetData) -> bool {
+	fn clears_schedule_run(&self, data: &BudgetData, today: CivilDate) -> bool {
 		let ending = |id: &str| {
 			data.schedules
 				.get(&ScheduleId::new(id))
@@ -607,6 +675,14 @@ impl veritas_session::Command for Command {
 			Command::PauseBill { bill_id } | Command::EndBill { bill_id } => ending(bill_id),
 			Command::ResumeBill { bill_id } => {
 				bills::clears_schedule_run(data, &ScheduleId::new(bill_id.as_str()))
+			}
+			Command::PostBillNow { bill_id, .. } | Command::PayBill { bill_id, .. } => {
+				ending(bill_id)
+					&& veritas_rules::paying_now_ends(
+						data,
+						&ScheduleId::new(bill_id.as_str()),
+						today,
+					)
 			}
 			_ => false,
 		}
@@ -667,10 +743,6 @@ impl veritas_session::Command for Command {
 				)
 			}),
 			Command::HoldForNextMonth { month, amount } => {
-				// TB-5.4: Actual would clamp the hold against a mixed To Budget.
-				if let Some(block) = crate::to_budget::mixed_scale(data) {
-					return Err(crate::to_budget::refusal(&block));
-				}
 				edit(data, sheet, *month, |editor, month| {
 					editor
 						.hold_for_next_month(month, money(*amount))?
@@ -683,12 +755,12 @@ impl veritas_session::Command for Command {
 				Ok(editor.reset_hold(month))
 			}),
 			Command::AssignToUnderfunded { month } => edit(data, sheet, *month, |editor, month| {
-				crate::to_budget::plan_assign(data, editor, month)?.writes()
+				crate::to_budget::plan_assign(editor, month)?.writes()
 			}),
 			Command::FundGoalsMonthly { month } => {
 				let current = sheet.today().year_month();
 				edit(data, sheet, *month, |editor, month| {
-					crate::to_budget::plan_fund_goals(data, editor, month, current)?.writes()
+					crate::to_budget::plan_fund_goals(editor, month, current)?.writes()
 				})
 			}
 			Command::SetCarryover {
@@ -882,11 +954,25 @@ impl veritas_session::Command for Command {
 			} => bills::post_bill_now(
 				data,
 				&ScheduleId::new(bill_id.as_str()),
-				dated_today.then(|| sheet.today()),
+				*dated_today,
+				sheet.today(),
 				now_ms(),
 			),
 			Command::ApplySuggestions { today } => {
 				forecast::apply_suggestions(data, sheet, civil_date(today)?)
+			}
+			// The report editor holds a static range to today (reportRanges.ts
+			// `boundedRange`), the session's date as the sheet carries it.
+			Command::SaveCustomReport { settings } => {
+				custom_reports::save_custom_report(data, settings, sheet.today())
+			}
+			Command::CreateCustomReport { settings } => {
+				Ok(vec![custom_reports::create_custom_report(
+					data,
+					veritas_domain::CustomReportId::new(veritas_store::new_id()),
+					settings,
+					sheet.today(),
+				)?])
 			}
 			_ => self.plan_plain(data),
 		}
@@ -1007,6 +1093,9 @@ impl Command {
 					text: (!text.is_empty()).then(|| text.to_owned()),
 				})])
 			}
+			Command::SetCategoryGroupNote { group_id, text } => {
+				categories::set_group_note(data, &group(group_id), text)
+			}
 			Command::CreateCategory { group_id, name } => {
 				categories::create_category(data, &group(group_id), name).map(|(rows, _)| rows)
 			}
@@ -1054,6 +1143,16 @@ impl Command {
 				data,
 				&AccountId::new(account_id.as_str()),
 				before_account_id.as_deref().map(AccountId::new).as_ref(),
+			),
+			Command::SetAccountIdentity { account_id, pick } => identity::set_account_identity(
+				data,
+				&AccountId::new(account_id.as_str()),
+				&pick.into(),
+			),
+			Command::SetCategoryEmoji { category_id, pick } => identity::set_category_emoji(
+				data,
+				&CategoryId::new(category_id.as_str()),
+				&pick.into(),
 			),
 			Command::SetAccountOffBudget {
 				account_id,
@@ -1135,6 +1234,13 @@ impl Command {
 					&category(category_id),
 				)
 			}
+			Command::SetAccountType { account_id, label } => {
+				veritas_session::account_type::set_account_label(
+					data,
+					&AccountId::new(account_id.as_str()),
+					crate::account_type::label(label)?,
+				)
+			}
 			Command::SetLoanTerms { account_id, terms } => {
 				crate::money::set_loan_terms(data, account_id, terms)
 			}
@@ -1172,9 +1278,6 @@ impl Command {
 			}
 			Command::SetPayeeLearnCategories { payee_id, learn } => {
 				payees::set_learn_categories(data, &PayeeId::new(payee_id.as_str()), *learn)
-			}
-			Command::SaveCustomReport { settings } => {
-				custom_reports::save_custom_report(data, settings)
 			}
 			Command::PlaceWidget {
 				widget_id,
@@ -1214,6 +1317,10 @@ impl Command {
 			}
 			Command::CreateDashboard { name } => dashboards::create_dashboard(data, name),
 			Command::RenameDashboard { page_id, name } => reports::rename_page(data, page_id, name),
+			Command::MoveDashboard {
+				page_id,
+				before_page_id,
+			} => reports::move_page(data, page_id, before_page_id.as_deref()),
 			Command::DeleteDashboard { page_id } => reports::delete_page(data, page_id),
 			Command::CreateScenario {
 				name,
@@ -1278,13 +1385,6 @@ impl Command {
 				&ScenarioId::new(scenario_id.as_str()),
 				&ScenarioEventId::new(event_id.as_str()),
 			),
-			Command::CreateCustomReport { settings } => {
-				Ok(vec![custom_reports::create_custom_report(
-					data,
-					veritas_domain::CustomReportId::new(veritas_store::new_id()),
-					settings,
-				)?])
-			}
 			Command::SetEntityName { name } => {
 				veritas_session::settings::set_entity_name(data, name)
 			}
@@ -1299,6 +1399,14 @@ impl Command {
 			Command::SetTaxTag { tag, meaning } => {
 				veritas_session::tax::set_tax_tag(data, tag, meaning.map(Into::into))
 			}
+			Command::SetTagColor { tag, color } => {
+				veritas_session::tags::set_tag_color(data, tag, color.as_deref())
+			}
+			Command::CreateTag { tag } => veritas_session::tags::create_tag(data, tag),
+			Command::SetTagHidden { tag, hidden } => {
+				veritas_session::tags::set_tag_hidden(data, tag, *hidden)
+			}
+			Command::DeleteTag { tag } => veritas_session::tags::delete_tag(data, tag),
 			_ => Err(CoreError::Internal(
 				"a budget command was planned without the envelope sheet".to_owned(),
 			)),

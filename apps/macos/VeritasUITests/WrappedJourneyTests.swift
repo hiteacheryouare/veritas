@@ -14,6 +14,9 @@ final class WrappedJourneyTests: XCTestCase {
 		XCTAssertFalse(app.buttons["wrapped.previous"].isEnabled, "the cover")
 		app.buttons["wrapped.next"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.spread.ledger"].waitForExistence(timeout: 5))
+		let spreadLabel = app.staticTexts["wrapped.spreadLabel"]
+		XCTAssertTrue(spreadLabel.waitForExistence(timeout: 5))
+		XCTAssertEqual((spreadLabel.value as? String) ?? spreadLabel.label, "The ledger", "the arrows name the spread")
 		attachScreenshot(of: app, named: "wrapped-ledger")
 		app.typeKey(.rightArrow, modifierFlags: [])
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.spread.categories+groups"].waitForExistence(timeout: 5))
@@ -46,7 +49,7 @@ final class WrappedJourneyTests: XCTestCase {
 		XCTAssertTrue(headline.waitForExistence(timeout: 5))
 		XCTAssertTrue(text(headline).hasPrefix("$84,210.00 came in."), text(headline))
 		app.descendants(matching: .any)["wrapped.hideAmounts"].click()
-		XCTAssertTrue(waitUntil { self.text(headline) == "72.9% of what came in went out." }, text(headline))
+		XCTAssertTrue(waitUntil { self.text(headline) == "72.9% of what came in was spent." }, text(headline))
 		attachScreenshot(of: app, named: "wrapped-hidden")
 	}
 
@@ -84,9 +87,7 @@ final class WrappedJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.sidebar("insights").click()
-		let wrapped = app.sidebar("wrapped")
-		XCTAssertTrue(wrapped.waitForExistence(timeout: 5))
-		wrapped.click()
+		app.switchPage(to: "Wrapped")
 		XCTAssertTrue(app.screen("wrapped").waitForExistence(timeout: 5))
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.spread.cover+contents"].waitForExistence(timeout: 5))
 		return app

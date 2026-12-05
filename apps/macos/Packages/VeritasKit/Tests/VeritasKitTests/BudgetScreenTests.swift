@@ -30,7 +30,7 @@ struct BudgetScreenTests {
 	}
 
 	@Test func anEmptyAmountAsksForOne() async {
-		let field = AmountFieldModel(amount: 41_200, style: .commaDot, reader: CoreAmountReader(budgetDecimalPlaces: 2))
+		let field = AmountFieldModel(amount: 41_200, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "USD"))
 		field.type("")
 		#expect(await field.commit() == nil)
 		#expect(field.problem == "Enter an amount or press Esc.")
@@ -86,12 +86,69 @@ struct BudgetScreenTests {
 		#expect(screen.selection == "groceries")
 	}
 
+	@Test func aFoldedGroupHidesItsEnvelopesFromTheKeyboardAndKeepsTheRest() async {
+		let screen = await openScreen()
+		screen.toggleGroup("everyday")
+		#expect(screen.isCollapsed("everyday"))
+		#expect(screen.envelopeIDs == ["rent", "salary"])
+		screen.moveSelection(by: 1)
+		#expect(screen.selection == "rent")
+		screen.moveSelectionToGroup(by: -1)
+		#expect(screen.selection == "rent")
+		screen.toggleGroup("everyday")
+		#expect(screen.envelopeIDs == ["groceries", "dining", "rent", "salary"])
+	}
+
+	@Test func foldingTheGroupOfTheSelectionClearsIt() async {
+		let screen = await openScreen()
+		screen.selection = "dining"
+		screen.toggleGroup("everyday")
+		#expect(screen.selection == nil)
+	}
+
+	@Test func optionClickFoldsEveryGroupThenOpensEveryGroup() async {
+		let screen = await openScreen()
+		screen.toggleGroup("housing", all: true)
+		#expect(screen.envelopeIDs.isEmpty)
+		screen.toggleGroup("everyday", all: true)
+		#expect(screen.envelopeIDs == ["groceries", "dining", "rent", "salary"])
+	}
+
+	@Test func foldedGroupsAreRememberedAcrossLaunchesAndStartOpen() async {
+		let local = InMemoryBudgetSettings()
+		let first = WorkspaceModel(library: BudgetFakeLibrary(session: session), localSettings: local, format: MoneyFormat())
+		await first.reopen(directory: URL(filePath: "/tmp/budget"))
+		#expect(first.collapsedGroups.isEmpty)
+		first.setCollapsedGroups(["housing"])
+
+		let relaunched = WorkspaceModel(library: BudgetFakeLibrary(session: session), localSettings: local, format: MoneyFormat())
+		await relaunched.reopen(directory: URL(filePath: "/tmp/budget"))
+		#expect(relaunched.collapsedGroups == ["housing"])
+	}
+
+	@Test func addingAnEnvelopeOpensItsFoldedGroup() async {
+		let screen = await openScreen()
+		screen.toggleGroup("everyday")
+		_ = await screen.createEnvelope(in: "everyday", named: "Coffee")
+		#expect(!screen.isCollapsed("everyday"))
+	}
+
 	@Test func monthsStayInsideTheBudget() async {
 		let screen = await openScreen()
 		#expect(screen.canGoBack)
 		#expect(!screen.canGoForward)
 		#expect(BudgetScreenModel.shift(Month(year: 2026, month: 1), by: -1) == Month(year: 2025, month: 12))
 		#expect(BudgetScreenModel.shift(Month(year: 2026, month: 12), by: 1) == Month(year: 2027, month: 1))
+	}
+
+	@Test func par_1_openingTheScreenRefreshesTheMonthsBeforeReadingTheSheet() async {
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		let screen = BudgetScreenModel(workspace: workspace, month: BudgetFakeSession.month)
+		await screen.open()
+		#expect(session.reads == ["range", "month"])
+		await screen.load()
+		#expect(session.reads == ["range", "month", "month"], "a reload after an edit leaves the months alone")
 	}
 
 	@Test func coveringOverspendingAndMovingBudgetSendTheirCommands() async {
@@ -128,9 +185,9 @@ struct BudgetScreenTests {
 
 	@Test func goalCardsRoundToWholeUnits() {
 		let format = MoneyFormat()
-		#expect(format.wholeCurrency(112_000, on: .budget) == "$1,120")
-		#expect(format.wholeCurrency(41_050, on: .budget) == "$411")
-		#expect(format.wholeCurrency(-41_049, on: .budget) == "\u{2212}$410")
+		#expect(format.wholeCurrency(112_000) == "$1,120")
+		#expect(format.wholeCurrency(41_050) == "$411")
+		#expect(format.wholeCurrency(-41_049) == "\u{2212}$410")
 	}
 
 	@Test func deletingAnEnvelopeWithHistoryArchivesItInstead() async {
@@ -263,11 +320,34 @@ struct BudgetScreenTests {
 		#expect(goals.selectedGoal?.id == "open6")
 	}
 
-	@Test func budgetCellsUseTheCurrencysPlaces() async throws {
-		// D63: a 0-place currency shows and reads whole units.
-		let field = AmountFieldModel(amount: 5_000, style: .commaDot, reader: CoreAmountReader(budgetDecimalPlaces: 0))
+	@Test func aYenBudgetCellShowsWholeYenAndStoresHundredths() async throws {
+		let field = AmountFieldModel(amount: 500_000, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "JPY"))
 		#expect(field.text == "5,000")
-		#expect(await field.commit() == 5_000)
+		#expect(await field.commit() == 500_000)
+		field.type("5001")
+		#expect(await field.commit() == 500_100)
+	}
+
+	@Test func anUntouchedFieldWithHiddenFractionsCommitsTheStoredAmount() async throws {
+		let yen = CoreAmountReader(isBudgetField: true, currency: "JPY", hideDecimals: true)
+		let field = AmountFieldModel(amount: 150_050, style: .commaDot, reader: yen)
+		#expect(field.text == "1,501")
+		#expect(field.isUntouched)
+		#expect(await field.commit() == 150_050, "the stored integer, not the one read back from rounded text")
+		field.type("1501")
+		#expect(await field.commit() == 150_100)
+
+		let hidden = AmountFieldModel(amount: 123_450, style: .commaDot, reader: CoreAmountReader(hideDecimals: true))
+		#expect(await hidden.commit() == 123_450)
+	}
+
+	@Test(arguments: ["1/0", "(5", "5+", "12abc"])
+	func textTheCoreCantReadKeepsTheOldValue(_ typed: String) async {
+		let field = AmountFieldModel(amount: 41_200, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "USD"))
+		field.type(typed)
+		#expect(await field.commit() == nil)
+		#expect(field.problem == "Can't read \(field.text) as an amount. Fix it or press Esc.")
+		#expect(field.original == 41_200)
 	}
 
 	/// The tone and progress are what the core answers for a goal with no pace
@@ -308,6 +388,74 @@ struct BudgetScreenTests {
 		#expect(session.undos == 0, "nothing is undone once the line is gone")
 	}
 
+	@Test(arguments: [BudgetScreenModel.QuickAction.assign, .fundGoals])
+	func tb_2_7_aQuickActionThatRequiresConfirmShowsItsPlanFirstAndWritesOnConfirm(_ action: BudgetScreenModel.QuickAction) async {
+		session.requiresConfirm = true
+		let screen = await openScreen()
+		await screen.startQuickAction(action)
+		#expect(screen.confirming == action)
+		#expect(session.commands.isEmpty, "the first click writes nothing")
+		await screen.confirmQuickAction()
+		#expect(screen.confirming == nil)
+		let command: Command = action == .assign ? .assignToUnderfunded(month: BudgetFakeSession.month) : .fundGoalsMonthly(month: BudgetFakeSession.month)
+		#expect(session.commands == [command])
+	}
+
+	@Test func tb_2_7_backWritesNothing() async {
+		session.requiresConfirm = true
+		let screen = await openScreen()
+		await screen.startQuickAction(.assign)
+		screen.cancelConfirmation()
+		await screen.confirmQuickAction()
+		#expect(screen.confirming == nil)
+		#expect(session.commands.isEmpty)
+	}
+
+	@Test func fin_7_textInTheOtherNumberFormatSaysWhyItIsRefused() async {
+		let field = AmountFieldModel(amount: 4_200, style: .dotComma, reader: CoreAmountReader(isBudgetField: true, currency: "EUR"))
+		field.type("1,500.50")
+		#expect(await field.commit() == nil)
+		#expect(field.problem == "Can't read 1,500.50 as an amount. This budget writes amounts like 1.234,56. Fix it or press Esc.")
+		field.type("1.500,50")
+		#expect(await field.commit() == 150_050)
+	}
+
+	@Test func tb_2_7_withoutRequiresConfirmAQuickActionRunsOnTheFirstClick() async {
+		let screen = await openScreen()
+		await screen.startQuickAction(.assign)
+		#expect(screen.confirming == nil)
+		#expect(session.commands == [.assignToUnderfunded(month: BudgetFakeSession.month)])
+	}
+
+	@Test func tb_2_7_holdThatRequiresConfirmKeepsItsAmountUntilConfirmed() async {
+		session.requiresConfirm = true
+		let screen = await openScreen()
+		#expect(await screen.startHold(10_000) == false)
+		#expect(screen.holdConfirming?.amount == 10_000)
+		#expect(screen.holdConfirming?.preview == HoldPreview(change: 10_000, heldAfter: 10_000, toBudgetAfter: 21_240), "the core's preview, not a Swift copy")
+		#expect(session.holdPreviews == [10_000])
+		#expect(session.commands.isEmpty)
+		#expect(await screen.confirmHold())
+		#expect(session.commands == [.holdForNextMonth(month: BudgetFakeSession.month, amount: 10_000)])
+	}
+
+	@Test func tb_2_7_holdWithoutRequiresConfirmWritesAtOnce() async {
+		let screen = await openScreen()
+		#expect(await screen.startHold(10_000))
+		#expect(screen.holdConfirming == nil)
+		#expect(session.holdPreviews.isEmpty)
+		#expect(session.commands == [.holdForNextMonth(month: BudgetFakeSession.month, amount: 10_000)])
+	}
+
+	@Test func tb_2_7_aHoldTheCoreWouldNotWriteSkipsTheConfirmStep() async {
+		session.requiresConfirm = true
+		session.holdPreviewAnswer = nil
+		let screen = await openScreen()
+		_ = await screen.startHold(10_000)
+		#expect(screen.holdConfirming == nil, "nothing to confirm when To Budget is 0 or below")
+		#expect(session.commands == [.holdForNextMonth(month: BudgetFakeSession.month, amount: 10_000)], "the command gives its own refusal")
+	}
+
 	private func openScreen() async -> BudgetScreenModel {
 		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
 		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
@@ -321,14 +469,40 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	static let month = Month(year: 2026, month: 11)
 	let canExport = true
 	var commands: [Command] = []
+	var tagCompletion: TagCompletion?
+	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion? { tagCompletion }
 	var hideRent = false
 	var goals: [GoalSummary] = []
 	var history = CategoryHistory(transactions: 0, budgetedMonths: 0, taxBucket: nil)
 	/// Answers with the month asked for instead of always November.
 	var echoesMonth = false
 	var slowMonth: Month?
+	/// What the To Budget read answers for `requiresConfirm` (TB-2.7).
+	var requiresConfirm = false
+	var holdPreviewAnswer: HoldPreview? = HoldPreview(change: 10_000, heldAfter: 10_000, toBudgetAfter: 21_240)
+	var holdPreviews: [Int64] = []
+
+	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
+		holdPreviews.append(amount)
+		return holdPreviewAnswer
+	}
+
+	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
+		let plan = ToBudgetPlanView(
+			block: nil,
+			fills: [ToBudgetFill(categoryId: "dining", name: "Dining", reason: .overspent, goalId: nil, need: 3_475, amount: 3_475)],
+			envelopes: 1, total: 3_475, hiddenLeftOut: 0, skipped: [], requiresConfirm: requiresConfirm
+		)
+		return ToBudgetActions(
+			month: month, toBudget: 31_240, state: .positive, assign: plan, fundGoals: plan,
+			hold: ToBudgetHold(offered: true, block: nil, defaultAmount: 31_240, held: 0, autoHeld: 0, canReset: false, requiresConfirm: requiresConfirm)
+		)
+	}
+
 	/// Set by Assign to underfunded: Dining's overspending covered.
 	var diningCovered = false
+	/// The Budget screen's reads in order: "range" or "month".
+	var reads: [String] = []
 
 	/// Holds each goals read with what it read, until `releaseOldestGoals`, as a slow load would.
 	var holdsGoals = false
@@ -336,7 +510,7 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	var heldGoalReads: Int { heldGoals.count }
 
 	func goals(today: String) async throws -> GoalList {
-		let read = GoalList(goals: goals, mixedScaleNote: nil, zeroPlaces: false)
+		let read = GoalList(goals: goals, oldScaleNotice: nil)
 		if holdsGoals {
 			await withCheckedContinuation { heldGoals.append($0) }
 		}
@@ -368,7 +542,12 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 		if case .assignToUnderfunded = command { diningCovered = true }
 	}
 
+	func refreshBudgetRange(today: String) async throws {
+		reads.append("range")
+	}
+
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
+		reads.append("month")
 		if month == slowMonth {
 			try await Task.sleep(for: .milliseconds(300))
 		}
@@ -391,7 +570,7 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 					row("salary", 0, 400_000, 0, .income)
 				])
 			],
-			mixedScaleNote: nil
+			oldScaleNotice: nil
 		)
 	}
 }

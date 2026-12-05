@@ -10,7 +10,7 @@ public struct Motion: Hashable, Sendable {
 		/// A spring with a perceptual duration. Every spring in Veritas has a
 		/// bounce of 0: an overshooting bar would show an amount that isn't real.
 		case spring(duration: Double, bounce: Double)
-		/// An even pace, only for the splash's mint-in clock (`MintIn`), whose parts
+		/// An even pace, only for a brand clock (`LaunchClock`), whose parts
 		/// ease on their own. Screens can't name it: the enforcement scan rejects `.linear(duration`.
 		case linear(duration: Double)
 
@@ -104,12 +104,16 @@ public extension Motion {
 		public static let stage = 0.70
 		/// The gap between the parts of a staged entrance.
 		public static let stagger = 0.03
-		/// The splash's coin mint-in: the one brand moment, played once per launch.
-		public static let mintIn = 1.2
+		/// The launch logo on every launch.
+		public static let launch = 1.2
+		/// The launch logo the first time Veritas opens on a Mac, drawn on.
+		public static let launchDrawOn = 1.8
 		/// How long a page waits for its content before showing a spinner.
 		public static let readyGate = 0.25
 		/// A command repeated sooner than this changes without animation.
 		public static let rapidRepeat = 0.15
+		/// How long a control a search just opened stays highlighted.
+		public static let highlight = 1.4
 	}
 
 	private static let fade = Curve.timing(.standard, duration: Duration.fast)
@@ -120,7 +124,7 @@ public extension Motion {
 	static let fast = Motion("fast", .timing(.standard, duration: Duration.fast), reduced: nil)
 	/// Something leaving quickly, such as a row's content before its height closes.
 	static let leave = Motion("leave", .timing(.exit, duration: Duration.instant), reduced: nil)
-	/// Banners, bars, a sheet's step, a question bubble.
+	/// Banners and bars arriving, a question bubble, the empty state's words and buttons.
 	static let sheet = Motion("sheet", .timing(.standard, duration: Duration.sheet), reduced: fade)
 	/// A page arriving. It starts once the old page is mostly gone.
 	static let pageIn = Motion("pageIn", .timing(.standard, duration: Duration.page, delay: Duration.pageDelay), reduced: fade)
@@ -134,11 +138,13 @@ public extension Motion {
 	static let push = Motion("push", .spring(duration: 0.32, bounce: 0), reduced: fade)
 	/// Wrapped: a spread or card turning.
 	static let turn = Motion("turn", .spring(duration: Duration.story, bounce: 0), reduced: fade)
-	/// The splash's mint-in clock. It runs at an even pace and each part eases on
-	/// its own stretch of it (`MintIn`); with Reduce Motion the whole splash fades in.
-	static let mintIn = Motion("mintIn", .linear(duration: Duration.mintIn), reduced: fade)
+	/// The launch logo's clock on every launch. It runs at an even pace and its
+	/// parts ease on their own stretches (`LaunchClock`); with Reduce Motion the logo fades in.
+	static let launch = Motion("launch", .linear(duration: Duration.launch), reduced: fade)
+	/// The first launch's draw-on clock, the same way.
+	static let launchDrawOn = Motion("launchDrawOn", .linear(duration: Duration.launchDrawOn), reduced: fade)
 
-	static let all: [Motion] = [.instant, .fast, .leave, .sheet, .pageIn, .pageOut, .settle, .morph, .push, .turn, .mintIn]
+	static let all: [Motion] = [.instant, .fast, .leave, .sheet, .pageIn, .pageOut, .settle, .morph, .push, .turn, .launch, .launchDrawOn]
 
 	/// One part of a staged entrance (Wrapped's first view of a spread): a
 	/// `fast` fade that starts `step` staggers in. Steps stop at

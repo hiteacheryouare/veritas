@@ -5,6 +5,7 @@ import VeritasDesign
 /// the appearance: light pages in light mode, dark pages in dark mode. Every
 /// color is an existing token's own value for that appearance, so an
 /// exported image looks the same wherever it opens and adds no new value.
+/// The only purple is the brand's #23169C and its own tint and shade tokens.
 struct WrappedPalette {
 	let isDark: Bool
 	let window: Color
@@ -17,8 +18,15 @@ struct WrappedPalette {
 	let shadow: Color
 	let bar: Color
 	let barSoft: Color
-	/// The one highlighted mark per chart and the cover rule.
+	/// Headings, hero figures, folios, the band along the top of every inside
+	/// spread and the one highlighted mark per chart: the brand purple on light
+	/// paper, `color-accent`'s dark value on dark paper, where the purple
+	/// wouldn't reach 3:1.
 	let accent: Color
+	/// The covers, in both appearances.
+	let brand: Color
+	let onBrand: Color
+	let onBrandSecondary: Color
 	/// No-spend days on the calendar: the brand's secondary accent.
 	let accentSecondary: Color
 
@@ -37,7 +45,10 @@ struct WrappedPalette {
 		shadow: .black.opacity(0.18),
 		bar: Color(rgba: ColorToken.chartExpense.light),
 		barSoft: Color(rgba: ColorToken.chartExpenseSoft.light),
-		accent: Color(rgba: ColorToken.accent.light),
+		accent: Color(rgba: ColorToken.brand.light),
+		brand: Color(rgba: ColorToken.brand.light),
+		onBrand: Color(rgba: ColorToken.textOnBrand.light),
+		onBrandSecondary: Color(rgba: ColorToken.textOnBrandSecondary.light),
 		accentSecondary: Color(rgba: ColorToken.brandSecondary.light)
 	)
 
@@ -53,6 +64,9 @@ struct WrappedPalette {
 		bar: Color(rgba: ColorToken.chartExpense.dark),
 		barSoft: Color(rgba: ColorToken.chartExpenseSoft.dark),
 		accent: Color(rgba: ColorToken.accent.dark),
+		brand: Color(rgba: ColorToken.brand.dark),
+		onBrand: Color(rgba: ColorToken.textOnBrand.dark),
+		onBrandSecondary: Color(rgba: ColorToken.textOnBrandSecondary.dark),
 		accentSecondary: Color(rgba: ColorToken.brandSecondary.dark)
 	)
 }
@@ -74,7 +88,6 @@ enum WrappedType {
 	static let figure = Font.system(size: 13, weight: .medium, design: .rounded).monospacedDigit()
 	static let annotation = Font.system(size: 11, weight: .medium)
 	static let axis = Font.system(size: 11)
-	static let notes = Font.system(size: 13)
 	static let folio = Font.system(size: 11, design: .rounded).monospacedDigit()
 }
 
@@ -86,6 +99,8 @@ enum WrappedCanvas {
 	static let bottom: CGFloat = 64
 	static let outer: CGFloat = 64
 	static let spine: CGFloat = 40
+	/// The brand band along the top of an inside spread.
+	static let band: CGFloat = 6
 	/// Below this window width the pages of a spread stack and scroll.
 	static let narrow: CGFloat = 1000
 }

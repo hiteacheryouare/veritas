@@ -65,7 +65,7 @@ impl Source {
 		}
 	}
 
-	fn words(self) -> &'static str {
+	pub(super) fn words(self) -> &'static str {
 		match self {
 			Source::Settings => "Actual's goal settings",
 			Source::Note | Source::Template => "the category's note",
@@ -79,14 +79,15 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 	let excluded = kind::transfer_categories(inputs)?;
 	let goals = goals_group(data);
 	let last = last_complete_month(inputs.today)?;
-	let window: Vec<YearMonth> = (0..6)
+	let wide: Vec<YearMonth> = (0..12)
 		.rev()
 		.map(|back| last.offset(-back))
 		.collect::<Result<_, _>>()?;
-	let spent = expense_by_month(inputs.classification, &window);
+	let window: Vec<YearMonth> = wide[6..].to_vec();
+	let spent = expense_by_month(inputs.classification, &wide);
 	let no_spending = HashMap::new();
 	let spending = spent.get(&last).unwrap_or(&no_spending);
-	let mut out: Vec<Suggestion> = Vec::new();
+	let mut out: Vec<(u8, Suggestion)> = Vec::new();
 	let mut first_with_name: HashMap<String, String> = HashMap::new();
 	for (group, categories) in inputs.sheet.group_order() {
 		for id in categories {
@@ -97,12 +98,13 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 				continue;
 			};
 			let targets = s1(data, id);
-			let accumulation = if data.format.decimal_places() == 2 {
-				s2(inputs, id, &window, &spent)
+			let accumulation = s2(inputs, id, &window, &spent);
+			let builds = if targets.is_empty() && accumulation.is_none() {
+				s2b(inputs, id, &wide, &spent)
 			} else {
 				None
 			};
-			if targets.is_empty() && accumulation.is_none() {
+			if targets.is_empty() && accumulation.is_none() && builds.is_none() {
 				continue;
 			}
 			let mut suggestion = Suggestion::new(Conversion::Goal, id.as_str(), &category.name);
@@ -119,6 +121,9 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 			}
 			if let Some(steady) = &accumulation {
 				suggestion.signals.push(steady.clone());
+			}
+			if let Some(builds) = &builds {
+				suggestion.signals.push(builds.clone());
 			}
 			if let Some(words) = s3(inputs, &category.name) {
 				suggestion.signals.push(signal(
@@ -182,9 +187,15 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 				Some(_) => {}
 			}
 			suggestion.confirm_lines.push(format!(
-				"\"{}\" moves to the top of the Goals group. Its budget amounts, notes and transactions stay with it, and every total stays the same.",
+				"\"{}\" moves to the top of the Goals group.",
 				category.name
 			));
+			suggestion.available_now = Some(
+				inputs
+					.sheet
+					.category(inputs.today.year_month(), id)
+					.map_or(Money::ZERO, |cell| cell.balance),
+			);
 			suggestion.goal_preview = preview(
 				inputs,
 				id,
@@ -199,10 +210,17 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 				spending,
 				last,
 			)?;
-			out.push(suggestion);
+			let tier = match targets.first() {
+				Some(_) if suggestion.conflicts.is_empty() => 0,
+				Some(_) => 1,
+				None if accumulation.is_some() => 2,
+				None => 3,
+			};
+			out.push((tier, suggestion));
 		}
 	}
-	Ok(out)
+	out.sort_by_key(|(tier, _)| *tier);
+	Ok(out.into_iter().map(|(_, suggestion)| suggestion).collect())
 }
 
 /// MIG-2.4's goal lines for `target` and `date`, as Apply would write the
@@ -242,10 +260,7 @@ pub(super) fn preview(
 			veritas_engine::goals::first_reached_month(inputs.sheet, &goal, month).or(Some(month))
 		})
 		.flatten();
-	// D77, the same test the Goals screen uses, so the two never disagree.
-	let spending_recorded =
-		veritas_forecast::spending_recorded(inputs.data, inputs.classification, category, month)?;
-	let suggestion = if spending_recorded || reached_month.is_some() {
+	let suggestion = if reached_month.is_some() {
 		None
 	} else {
 		veritas_engine::goals::suggestion(inputs.sheet, &goal, month)?
@@ -254,7 +269,6 @@ pub(super) fn preview(
 		reached_month,
 		monthly: suggestion.map(|suggestion| suggestion.monthly),
 		months_left: suggestion.map(|suggestion| suggestion.months_left),
-		spending_recorded,
 	}))
 }
 
@@ -282,9 +296,8 @@ fn candidate(data: &BudgetData, id: &CategoryId) -> bool {
 /// MIG-4.2 S1, every source found, in order: Actual's goal settings, the
 /// note's `#goal` or `#template … by` line, then the latest long-term goal.
 pub(super) fn s1(data: &BudgetData, id: &CategoryId) -> Vec<Target> {
-	let places = data.format.decimal_places();
 	let mut found = Vec::new();
-	if let Some(target) = from_settings(data, id, places) {
+	if let Some(target) = from_settings(data, id) {
 		found.push(target);
 	}
 	let note = data
@@ -292,7 +305,7 @@ pub(super) fn s1(data: &BudgetData, id: &CategoryId) -> Vec<Target> {
 		.get(id.as_str())
 		.and_then(|note| note.as_deref())
 		.unwrap_or("");
-	if let Some(target) = note.lines().find_map(|line| from_line(line, places)) {
+	if let Some(target) = note.lines().find_map(from_line) {
 		found.push(target);
 	}
 	let long_goal = data
@@ -311,9 +324,17 @@ pub(super) fn s1(data: &BudgetData, id: &CategoryId) -> Vec<Target> {
 	found
 }
 
+/// GOAL-11.3: Actual's own goal representation, a `#goal` line or long-term
+/// goal cells, is already on the category.
+pub fn has_actual_goal(data: &BudgetData, id: &CategoryId) -> bool {
+	s1(data, id)
+		.iter()
+		.any(|target| matches!(target.source, Source::Note | Source::LongGoal))
+}
+
 /// `categories.goal_def` when `template_settings.source` is `ui`: the first
 /// `goal`, or `by` or `spend` without `repeat`, template.
-fn from_settings(data: &BudgetData, id: &CategoryId, places: u8) -> Option<Target> {
+fn from_settings(data: &BudgetData, id: &CategoryId) -> Option<Target> {
 	let templates = data.category_templates.get(id)?;
 	let settings: serde_json::Value =
 		serde_json::from_str(templates.template_settings.as_deref()?).ok()?;
@@ -323,7 +344,7 @@ fn from_settings(data: &BudgetData, id: &CategoryId, places: u8) -> Option<Targe
 	let definitions: serde_json::Value =
 		serde_json::from_str(templates.goal_def.as_deref()?).ok()?;
 	definitions.as_array()?.iter().find_map(|template| {
-		let amount = major_units_value(template.get("amount")?, places)?;
+		let amount = major_units_value(template.get("amount")?)?;
 		let kind = template.get("type")?.as_str()?;
 		let repeats = template
 			.get("repeat")
@@ -347,10 +368,10 @@ fn from_settings(data: &BudgetData, id: &CategoryId, places: u8) -> Option<Targe
 /// YYYY-MM`, optionally `spend from YYYY-MM`, never `repeat`. `by`, `spend`
 /// and `from` are in any case, and spaces and tabs between parts are
 /// optional.
-pub(super) fn from_line(line: &str, places: u8) -> Option<Target> {
+pub(super) fn from_line(line: &str) -> Option<Target> {
 	let mut rest = &line[line.find('#')?..];
 	if let Some(after) = rest.strip_prefix("#goal") {
-		let (amount, after) = amount(after.trim_start_matches([' ', '\t']), places)?;
+		let (amount, after) = amount(after.trim_start_matches([' ', '\t']))?;
 		if !after.trim_matches([' ', '\t']).is_empty() {
 			return None;
 		}
@@ -368,7 +389,7 @@ pub(super) fn from_line(line: &str, places: u8) -> Option<Target> {
 		}
 		rest = &priority[digits..];
 	}
-	let (amount, after) = amount(rest.trim_start_matches([' ', '\t']), places)?;
+	let (amount, after) = amount(rest.trim_start_matches([' ', '\t']))?;
 	let after = word(after, "by")?;
 	let (date, after) = month(after)?;
 	let after = after.trim_start_matches([' ', '\t']);
@@ -403,11 +424,15 @@ fn month(text: &str) -> Option<(CivilDate, &str)> {
 
 /// MIG-4.2's `AMOUNT`: an optional currency symbol (Unicode `Sc`), optional
 /// spaces or tabs, an optional `-`, digits, and optionally a decimal point
-/// with none, one or two digits. Converted with integer half-up at the
-/// currency's places (Actual's `amountToInteger`).
-fn amount(text: &str, places: u8) -> Option<(Money, &str)> {
+/// with none, one or two digits. The digits times 100 in every currency
+/// (Actual 26.12's `amountToInteger`, D83), exact for what the line accepts.
+fn amount(text: &str) -> Option<(Money, &str)> {
 	let mut rest = text;
-	if let Some(symbol) = rest.chars().next().filter(|c| is_currency_symbol(*c)) {
+	if let Some(symbol) = rest
+		.chars()
+		.next()
+		.filter(|c| veritas_engine::is_currency_symbol(*c))
+	{
 		rest = rest[symbol.len_utf8()..].trim_start_matches([' ', '\t']);
 	}
 	let negative = rest.starts_with('-');
@@ -429,35 +454,20 @@ fn amount(text: &str, places: u8) -> Option<(Money, &str)> {
 		fraction = &after[..digits];
 		rest = &after[digits..];
 	}
-	let minor = scaled(whole, fraction, places)?;
+	let minor = scaled(whole, fraction)?;
 	Some((
 		Money::from_minor(if negative { -minor } else { minor }),
 		rest,
 	))
 }
 
-/// Unicode's `Sc` (currency symbol) characters, as of Unicode 15.
-fn is_currency_symbol(c: char) -> bool {
-	matches!(
-		c,
-		'$' | '\u{A2}'..='\u{A5}'
-			| '\u{58F}' | '\u{60B}' | '\u{7FE}'..='\u{7FF}'
-			| '\u{9F2}'..='\u{9F3}' | '\u{9FB}' | '\u{AF1}'
-			| '\u{BF9}' | '\u{E3F}' | '\u{17DB}' | '\u{20A0}'..='\u{20C0}'
-			| '\u{A838}' | '\u{FDFC}' | '\u{FE69}' | '\u{FF04}'
-			| '\u{FFE0}'..='\u{FFE1}' | '\u{FFE5}'..='\u{FFE6}'
-			| '\u{11FDD}'..='\u{11FE0}' | '\u{1E2FF}' | '\u{1ECB0}'
-	)
-}
-
-/// Digits written in major units, scaled by `10^places` and rounded half up,
-/// in integers.
-fn scaled(whole: &str, fraction: &str, places: u8) -> Option<i64> {
-	let scale = 10_i64.checked_pow(u32::from(places))?;
-	let mut minor = whole.parse::<i64>().ok()?.checked_mul(scale)?;
-	let mut place_value = scale;
+/// Digits written in major units, times 100 and rounded half up past the
+/// second decimal, in integers (CLS-12.15).
+fn scaled(whole: &str, fraction: &str) -> Option<i64> {
+	let mut minor = whole.parse::<i64>().ok()?.checked_mul(100)?;
+	let mut place_value = 100;
 	for (index, digit) in fraction.bytes().map(|b| i64::from(b - b'0')).enumerate() {
-		if index < usize::from(places) {
+		if index < 2 {
 			place_value /= 10;
 			minor = minor.checked_add(digit * place_value)?;
 		} else {
@@ -471,7 +481,7 @@ fn scaled(whole: &str, fraction: &str, places: u8) -> Option<i64> {
 }
 
 /// A `goal_def` template's amount, a JSON number in major units.
-fn major_units_text(text: &str, places: u8) -> Option<Money> {
+fn major_units_text(text: &str) -> Option<Money> {
 	let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
 	if whole.is_empty()
 		|| !whole.bytes().all(|b| b.is_ascii_digit())
@@ -479,13 +489,13 @@ fn major_units_text(text: &str, places: u8) -> Option<Money> {
 	{
 		return None;
 	}
-	scaled(whole, fraction, places).map(Money::from_minor)
+	scaled(whole, fraction).map(Money::from_minor)
 }
 
-fn major_units_value(value: &serde_json::Value, places: u8) -> Option<Money> {
+fn major_units_value(value: &serde_json::Value) -> Option<Money> {
 	match value {
-		serde_json::Value::Number(number) => major_units_text(&number.to_string(), places),
-		serde_json::Value::String(text) => major_units_text(text, places),
+		serde_json::Value::Number(number) => major_units_text(&number.to_string()),
+		serde_json::Value::String(text) => major_units_text(text),
 		_ => None,
 	}
 }
@@ -565,11 +575,96 @@ fn s2(
 			budgeted.len()
 		),
 		vec![
-			figure("available", available.minor()),
+			figure("available_end", available.minor()),
 			figure("budgeted_months", budgeted.len() as i64),
 			figure("smallest", smallest.minor()),
 			figure("largest", largest.minor()),
 			figure("spending_months", spending_months),
+		],
+	))
+}
+
+/// MIG-4.2 S2b: over the last 12 complete months not before the budget's
+/// first (at least 6), a balance that has built and is rarely spent from.
+fn s2b(
+	inputs: &Inputs<'_>,
+	id: &CategoryId,
+	wide: &[YearMonth],
+	spent: &HashMap<YearMonth, HashMap<CategoryId, Money>>,
+) -> Option<super::Signal> {
+	let sheet = inputs.sheet;
+	let first_month = sheet.months().first().copied();
+	let months: Vec<YearMonth> = wide
+		.iter()
+		.copied()
+		.filter(|month| first_month.is_none_or(|first| *month >= first))
+		.collect();
+	let (&first, &last) = (months.first()?, months.last()?);
+	if months.len() < 6 {
+		return None;
+	}
+	let mut budgeted = Vec::new();
+	let mut spending_months = 0i64;
+	let mut spending_total = 0i64;
+	for &month in &months {
+		if let Some(cell) = sheet.category(month, id)
+			&& cell.budgeted > Money::ZERO
+		{
+			budgeted.push(cell.budgeted.minor());
+		}
+		let amount = spent
+			.get(&month)
+			.and_then(|categories| categories.get(id))
+			.map_or(0, |amount| amount.minor());
+		if amount > 0 {
+			spending_months += 1;
+			spending_total = spending_total.checked_add(amount)?;
+		}
+	}
+	let b = budgeted.len();
+	let total: i64 = budgeted
+		.iter()
+		.try_fold(0i64, |sum, value| sum.checked_add(*value))?;
+	if b < 6 || 2 * b < months.len() {
+		return None;
+	}
+	if spending_months > 2 || spending_total.checked_mul(4)? > total {
+		return None;
+	}
+	budgeted.sort_unstable();
+	let middle = budgeted.len() / 2;
+	let median = if budgeted.len() % 2 == 1 {
+		budgeted[middle]
+	} else {
+		(budgeted[middle - 1] + budgeted[middle] + 1) / 2
+	};
+	let available = sheet
+		.category(last, id)
+		.map_or(0, |cell| cell.balance.minor());
+	let at_start = sheet
+		.category(first, id)
+		.map_or(0, |cell| cell.balance.minor());
+	if available < median.checked_mul(3)? || available <= at_start {
+		return None;
+	}
+	Some(signal(
+		"s2b_builds",
+		format!(
+			"Budgeted in {b} of the last {} months and spent from in {spending_months}.",
+			months.len()
+		),
+		vec![
+			figure("budgeted_months", b as i64),
+			figure("months", months.len() as i64),
+			figure("spending_months", spending_months),
+			figure("budgeted_total", total),
+			figure("spent_total", spending_total),
+			figure("available_start", at_start),
+			figure("available_end", available),
+			figure(
+				"available_end_month",
+				i64::from(last.year()) * 100 + i64::from(last.month()),
+			),
 		],
 	))
 }

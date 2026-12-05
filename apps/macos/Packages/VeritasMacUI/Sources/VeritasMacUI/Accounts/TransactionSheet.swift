@@ -11,6 +11,7 @@ struct TransactionSheet: View {
 	@State private var isConfirmingPurpose = false
 	@FocusState private var payeeFocused: Bool
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.identities) private var identities
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
@@ -75,7 +76,9 @@ struct TransactionSheet: View {
 				Divider()
 				LabeledRow("Account") {
 					Picker("Account", selection: $model.accountID) {
-						ForEach(model.accounts) { Text($0.name).tag($0.id) }
+						ForEach(model.accounts) { account in
+							AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(account.id)
+						}
 					}
 					.labelsHidden()
 					.frame(width: 220)
@@ -89,12 +92,8 @@ struct TransactionSheet: View {
 				}
 				Divider()
 				LabeledRow("Notes") {
-					TextField("Notes", text: $model.notes, prompt: Text("#tags work here"))
-						.labelsHidden()
-						.multilineTextAlignment(.trailing)
-						.textFieldStyle(.plain)
+					TagNotesField(text: $model.notes, prompt: "#tags work here", completion: model.tags, identifier: "transaction.notes")
 						.frame(width: 300)
-						.accessibilityIdentifier("transaction.notes")
 				}
 				Divider()
 				LabeledRow(model.isLocked ? "Reconciled" : "Cleared") {
@@ -180,7 +179,7 @@ private struct SplitLines: View {
 				.font(.text(.heading, weight: .semibold))
 			GroupedRows {
 				ForEach(model.splits) { line in
-					SplitLineRow(line: line, groups: model.envelopes, isDeposit: model.isDeposit) { model.removeSplitLine(line) }
+					SplitLineRow(line: line, groups: model.envelopes, isDeposit: model.isDeposit, completion: model.tags) { model.removeSplitLine(line) }
 					if line.id != model.splits.last?.id { Divider() }
 				}
 			}
@@ -193,6 +192,7 @@ private struct SplitLineRow: View {
 	@Bindable var line: SplitLineEditor
 	let groups: [EnvelopeGroup]
 	let isDeposit: Bool
+	let completion: TagCompletionModel
 	let remove: () -> Void
 
 	var body: some View {
@@ -204,9 +204,7 @@ private struct SplitLineRow: View {
 					.accessibilityIdentifier("transaction.line.transfer")
 			}
 			EnvelopeMenu(groups: groups, selection: $line.categoryID)
-			TextField("Notes", text: $line.notes, prompt: Text("Notes"))
-				.labelsHidden()
-				.textFieldStyle(.plain)
+			TagNotesField(text: $line.notes, prompt: "Notes", completion: completion, alignment: .left, identifier: "transaction.line.notes")
 			AmountTextField(field: line.amount, takesFocus: false) { _ in }
 				.frame(width: 110)
 			Button(action: remove) { Image(systemName: "minus.circle") }

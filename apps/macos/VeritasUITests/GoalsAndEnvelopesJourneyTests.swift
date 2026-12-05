@@ -171,9 +171,43 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 	private func menuSearch(_ app: XCUIApplication, _ item: String) {
 		app.typeKey("/", modifierFlags: [.command, .shift])
 		app.typeText(item)
-		XCTAssertTrue(app.menuItems[item].waitForExistence(timeout: 5))
-		app.typeKey(.downArrow, modifierFlags: [])
+		let result = app.tables["_SC_RESULTS_TABLE"].staticTexts[item]
+		XCTAssertTrue(result.waitForExistence(timeout: 5), "Help search lists \(item)")
+		let menuItem = app.menuItems[item]
+		for _ in 0..<3 where !menuItem.isSelected {
+			app.typeKey(.downArrow, modifierFlags: [])
+			_ = waitUntil { menuItem.isSelected }
+		}
+		XCTAssertTrue(menuItem.isSelected, "↓ highlights \(item)")
 		app.typeKey(.return, modifierFlags: [])
+	}
+
+	@MainActor
+	func testAnEnvelopeTurnsIntoAGoalFromItsMenu() {
+		let app = openBudget()
+		let envelope = app.descendants(matching: .any)["envelope.gifts"]
+		XCTAssertTrue(envelope.waitForExistence(timeout: 5))
+		envelope.rightClick()
+		app.menuItems["Turn into Goal…"].click()
+		let sheet = app.descendants(matching: .any)["sheet.turnIntoGoal"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "turn-into-goal")
+		sheet.buttons["turnIntoGoal.create"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+	}
+
+	@MainActor
+	func testAGoalTurnsBackIntoAnEnvelopeFromItsMenu() {
+		let app = openGoals()
+		let laptop = app.descendants(matching: .any)["goal.laptop"]
+		XCTAssertTrue(laptop.waitForExistence(timeout: 5))
+		laptop.rightClick()
+		contextItem(app, "Turn into Envelope…")?.click()
+		let sheet = app.descendants(matching: .any)["sheet.turnIntoEnvelope"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "turn-into-envelope")
+		sheet.buttons["turnIntoEnvelope.confirm"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
 	}
 
 	@MainActor

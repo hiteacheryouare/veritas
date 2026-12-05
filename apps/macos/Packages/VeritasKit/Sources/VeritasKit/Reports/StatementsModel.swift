@@ -3,7 +3,7 @@ import Observation
 import VeritasCore
 
 /// The four statements of R-REP-7 (ST-3).
-public enum StatementKind: String, CaseIterable, Hashable, Sendable {
+public enum StatementKind: String, CaseIterable, Hashable, Sendable, Codable {
 	case balanceSheet
 	case incomeStatement
 	case ownersEquity
@@ -47,7 +47,7 @@ public struct StatementLine: Identifiable, Hashable, Sendable {
 
 	public let id: String
 	public let title: String
-	/// Register scale (CLS-12.9). Headings have none.
+	/// Headings have none.
 	public let amount: Int64?
 	public let style: Style
 
@@ -71,7 +71,7 @@ public struct StatementDocument: Hashable, Sendable {
 	/// "As of November 9, 2026, in USD", "June to November 2026, in USD".
 	public let basis: String
 	public let lines: [StatementLine]
-	/// ST-4's `unexplained`, register scale, when it isn't zero. It is never a
+	/// ST-4's `unexplained`, when it isn't zero. It is never a
 	/// line in the column, only the notice below the statement.
 	public let unexplained: Int64?
 
@@ -89,7 +89,7 @@ public struct StatementDocument: Hashable, Sendable {
 	/// closing equity, a negative one that they go over it.
 	public func notice(format: MoneyFormat) -> String? {
 		guard let unexplained else { return nil }
-		let amount = format.currencyMagnitude(unexplained, on: .register)
+		let amount = format.currencyMagnitude(unexplained)
 		let direction = unexplained > 0 ? "short of" : "over"
 		return "The lines above are \(amount) \(direction) closing equity. Check the audit."
 	}
@@ -229,6 +229,25 @@ public final class StatementsModel {
 	public var periodFileName: String {
 		kind.isDated ? asOf : Self.fileName(period)
 	}
+
+	/// The year the packet's layout and the notes are kept under: the one the statements end in.
+	public var packetYear: Int {
+		Int(String(effectiveEnd.prefix(4))) ?? 0
+	}
+
+	/// The year the statement on show ends in, which its notes are kept under.
+	public var statementYear: Int {
+		Int(String((kind.isDated ? asOf : effectiveEnd).prefix(4))) ?? 0
+	}
+
+	/// The last day a set of statements covers: the months' last day, or today if sooner.
+	public var effectiveEnd: String {
+		min(period.last.lastDay, today)
+	}
+
+	public var setFirstDay: String { period.first.firstDay }
+
+	public var setPeriodTitle: String { period.title }
 
 	/// The months the four-statement PDF covers, as its file name gives them.
 	public var setFileName: String? {

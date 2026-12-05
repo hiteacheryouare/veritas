@@ -174,6 +174,10 @@ export const opHandlers: Record<string, OpHandler> = {
 		required(op, 'target', 'merge');
 		return api.mergePayees(op.target, op.merge);
 	},
+	deletePayee: ({ api }, op) => {
+		required(op, 'id');
+		return api.deletePayee(op.id);
+	},
 	createPayeeLocation: (session, op) => {
 		required(op, 'id', 'payee', 'latitude', 'longitude');
 		return createWithId(session, 'payee_locations', op.id, () =>
@@ -359,6 +363,23 @@ export const opHandlers: Record<string, OpHandler> = {
 			session.api.createTag({ tag: op.tag, color: op.color ?? null, description: op.description ?? null })
 		);
 	},
+	updateTag: ({ api }, op) => {
+		required(op, 'id', 'fields');
+		return api.updateTag(op.id, op.fields);
+	},
+	deleteTag: ({ api }, op) => {
+		required(op, 'id');
+		return api.deleteTag(op.id);
+	},
+	// createTag for a name whose row exists, deleted or not: Actual updates that row
+	// (tags/app.ts createTag) instead of inserting one, so no id is supplied.
+	recreateTag: async ({ api, internal }, op) => {
+		required(op, 'tag');
+		if (!(await internal.db.first('SELECT id FROM tags WHERE tag = ?', [op.tag]))) {
+			throw new Error(`No tags row named ${op.tag} to bring back`);
+		}
+		await api.createTag({ tag: op.tag, color: op.color ?? null, description: op.description ?? null });
+	},
 	createCustomReport: (session, op) => {
 		required(op, 'id');
 		// reportText keeps the key order of nested JSON such as conditions.
@@ -410,6 +431,10 @@ export const opHandlers: Record<string, OpHandler> = {
 	deleteDashboardPage: ({ internal }, op) => {
 		required(op, 'id');
 		return internal.send('dashboard-delete', op.id);
+	},
+	moveDashboardPage: ({ internal }, op) => {
+		required(op, 'id');
+		return internal.send('dashboard-move', { id: op.id, targetId: op.targetId ?? null });
 	},
 	createDashboardPage: (session, op) => {
 		required(op, 'id', 'name');
@@ -463,6 +488,12 @@ export const applyOps = async (session: ActualSession, ops: Op[], { settleEachOp
 			await handler(session, op);
 			if (settleEachOp) {
 				await settle();
+				// Actual 26.12's desktop asks for the budget bounds again after
+				// every change to budget amounts, transactions, categories or
+				// preferences (desktop-client/src/sync-events.ts:21-31,134-141).
+				// Asking after every op is the same, because only those tables
+				// can move the bounds.
+				await session.internal.send('get-budget-bounds');
 			}
 		} catch (error) {
 			throw new Error(`Op #${index} (${op.op}) failed: ${(error as Error).message}`, { cause: error });

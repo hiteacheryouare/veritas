@@ -21,10 +21,11 @@ final class StubUpgrade: @unchecked Sendable {
 			conflicts: [],
 			blocked: nil,
 			blockedBy: nil,
-			confirmLines: ["\"Vacation\" moves to the top of the Goals group. Its budget amounts, notes and transactions stay with it, and every total stays the same."],
+			confirmLines: ["\"Vacation\" moves to the top of the Goals group."],
 			effects: [],
 			kindChange: nil,
-			goalPreview: MigrationGoalPreview(reachedMonth: nil, monthly: 22_500, monthsLeft: 8, spendingRecorded: false),
+			goalPreview: MigrationGoalPreview(reachedMonth: nil, monthly: 22_500, monthsLeft: 8),
+			availableNow: 120_000,
 			targetInActual: false,
 			asksToShowGoalsGroup: false,
 			dismissed: false
@@ -44,11 +45,28 @@ final class StubUpgrade: @unchecked Sendable {
 			effects: [MigrationEffect(report: "Expenses", month: Month(year: 2026, month: 10), before: 158_550, after: 120_000)],
 			kindChange: MigrationKindChange(rows: 2, transfers: 2, amount: 77_100, purchases: 0, kind: .debtPrincipal),
 			goalPreview: nil,
+			availableNow: nil,
 			targetInActual: false,
 			asksToShowGoalsGroup: false,
 			dismissed: false
 		)
 	]
+
+	static func goalOffer(name: String) -> GoalOffer {
+		GoalOffer(
+			name: name,
+			refusal: nil,
+			target: 300_000,
+			targetDate: "2027-06-30",
+			otherSources: [],
+			available: 120_000,
+			movedOffBudget: 0,
+			targetInActual: false,
+			makesGoalsGroup: false,
+			hiddenGoalsGroup: nil,
+			preview: MigrationGoalPreview(reachedMonth: nil, monthly: 22_500, monthsLeft: 8)
+		)
+	}
 
 	func suggestions() -> [MigrationSuggestion] {
 		lock.withLock {

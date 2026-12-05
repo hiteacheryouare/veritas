@@ -11,7 +11,7 @@ import VeritasKit
 @MainActor
 struct AmountFieldTypingTests {
 	@Test func clickingTheCellThenTypingPlusFortyAppendsToTheValue() async throws {
-		let field = AmountFieldModel(amount: 14_000, style: .commaDot, reader: CoreAmountReader(budgetDecimalPlaces: 2))
+		let field = AmountFieldModel(amount: 14_000, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "USD"))
 		let typing = try Typing(into: field)
 		#expect(typing.view.stringValue == "140.00")
 		try await typing.type("+40")
@@ -20,7 +20,7 @@ struct AmountFieldTypingTests {
 	}
 
 	@Test func clickingTheCellThenTypingANumberReplacesTheValue() async throws {
-		let field = AmountFieldModel(amount: 14_000, style: .commaDot, reader: CoreAmountReader(budgetDecimalPlaces: 2))
+		let field = AmountFieldModel(amount: 14_000, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "USD"))
 		let typing = try Typing(into: field)
 		try await typing.type("75")
 		#expect(await field.commit() == 7_500)
@@ -30,7 +30,7 @@ struct AmountFieldTypingTests {
 	/// typed (`beginEditing`, then `editing?.type(press.characters)`), so the
 	/// field must open with the caret after it for the next key to append.
 	@Test func typingPlusFortyOnASelectedEnvelopeAppendsToItsValue() async throws {
-		let field = AmountFieldModel(amount: 14_000, style: .commaDot, reader: CoreAmountReader(budgetDecimalPlaces: 2))
+		let field = AmountFieldModel(amount: 14_000, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "USD"))
 		field.type("+")
 		let typing = try Typing(into: field)
 		try await typing.type("40")
@@ -39,7 +39,7 @@ struct AmountFieldTypingTests {
 	}
 
 	@Test func typingSeventyFiveOnASelectedEnvelopeSetsSeventyFive() async throws {
-		let field = AmountFieldModel(amount: 14_000, style: .commaDot, reader: CoreAmountReader(budgetDecimalPlaces: 2))
+		let field = AmountFieldModel(amount: 14_000, style: .commaDot, reader: CoreAmountReader(isBudgetField: true, currency: "USD"))
 		field.type("7")
 		let typing = try Typing(into: field)
 		try await typing.type("5")

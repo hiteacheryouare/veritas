@@ -295,6 +295,12 @@ impl Session {
 			.unwrap()
 	}
 
+	/// What Actual's `get-budget-bounds` does before the oracle dumps the
+	/// months: the range grows to cover the latest allocation (PAR-1 rule 2).
+	pub fn open_budget_screen(&mut self) {
+		self.sheet.extend_range(&self.budget).unwrap();
+	}
+
 	fn month(&self, index: usize) -> YearMonth {
 		self.months[index % self.months.len()]
 	}
@@ -772,7 +778,7 @@ impl Session {
 	/// each dollar: To Budget + for next month + envelope balances equals the
 	/// income and spending of every month so far.
 	pub fn assert_consistent(&self, after: &Op) {
-		let fresh = EnvelopeSheet::compute(&self.budget, self.sheet.today()).unwrap();
+		let fresh = self.sheet.recomputed(&self.budget).unwrap();
 		assert_eq!(self.sheet.months(), fresh.months(), "after {after:?}");
 		let mut accounted = 0i64;
 		for month in fresh.months() {

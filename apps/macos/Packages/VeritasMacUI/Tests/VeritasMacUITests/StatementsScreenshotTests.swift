@@ -93,8 +93,8 @@ struct StatementsScreenshotTests {
 			let pdf = try #require(PDFDocument(data: StatementPDF.data(document, format: format)))
 			let found = try #require(pdf.findString("Check the audit.", withOptions: []).first)
 			let page = try #require(found.pages.first)
-			#expect(pdf.index(for: page) == pdf.pageCount - 1, "the notice is on the last page")
-			#expect(found.bounds(for: page).minY >= PaperMetrics.bottom + StatementPDF.footer - 1, "above the footnote with \(count) extra lines")
+			#expect(pdf.index(for: page) == pdf.pageCount - 2, "the notice is on the statement's last page")
+			#expect(found.bounds(for: page).minY >= PaperMetrics.bottom + StatementPDF.footer - 1, "above the page number with \(count) extra lines")
 		}
 	}
 
@@ -103,8 +103,8 @@ struct StatementsScreenshotTests {
 			let (_, model) = await model(kind)
 			let document = try #require(model.document)
 			let pdf = try #require(PDFDocument(data: StatementPDF.data(document, format: model.format)))
-			#expect(pdf.pageCount == StatementPDF.paginate(document, format: model.format).count, "\(kind)")
-			#expect(pdf.pageCount == (kind == .incomeStatement ? 2 : 1), "\(kind)")
+			#expect(pdf.reportPages.count == StatementPDF.paginate(document, format: model.format).count, "\(kind)")
+			#expect(pdf.reportPages.count == (kind == .incomeStatement ? 2 : 1), "\(kind)")
 			let text = try #require(pdf.string)
 			for expected in ["Stub", document.title + StatementDocument.footnoteMark, document.basis] {
 				#expect(text.contains(expected), "\(kind): \(expected)")
@@ -112,7 +112,7 @@ struct StatementsScreenshotTests {
 			for line in document.lines {
 				#expect(text.contains(line.title), "\(kind): \(line.title)")
 				if let amount = line.amount {
-					#expect(text.contains(model.format.statement(amount, on: .register)), "\(kind): \(line.title)")
+					#expect(text.contains(model.format.statement(amount)), "\(kind): \(line.title)")
 				}
 			}
 		}
@@ -131,21 +131,21 @@ struct StatementsScreenshotTests {
 		#expect(pages.flatMap { $0 } == long.lines, "every line, once, in order")
 		#expect(pages.dropLast().allSatisfy { page in page.last.map { $0.style != .section && $0.style != .group } ?? false }, "no heading ends a page")
 		let pdf = try #require(PDFDocument(data: StatementPDF.data(long, format: model.format)))
-		#expect(pdf.pageCount == pages.count)
-		for index in 0..<pdf.pageCount {
-			let text = try #require(pdf.page(at: index)?.string)
+		#expect(pdf.reportPages.count == pages.count)
+		for (index, page) in pdf.reportPages.enumerated() {
+			let text = try #require(page.string)
 			#expect(text.contains("Balance sheet") && text.contains(short.basis), "page \(index + 1) has the header")
-			#expect(Self.flattened(text).contains(Self.flattened(StatementDocument.footnote)), "page \(index + 1) has the footnote")
-			#expect(text.contains("Page \(index + 1) of \(pdf.pageCount)"))
+			#expect(!Self.flattened(text).contains(Self.flattened(StatementDocument.footnote)), "page \(index + 1) leaves the footnote to the back page")
+			#expect(text.contains("Page \(index + 1) of \(pages.count)"))
 		}
-		#expect(pdf.page(at: pdf.pageCount - 1)?.string?.contains("Net worth") == true)
+		#expect(pdf.reportPages.last?.string?.contains("Net worth") == true)
 	}
 
 	@Test func aPDFPageAsAnImage() async throws {
 		let (_, model) = await model(.balanceSheet)
 		let document = try #require(model.document)
 		let pdf = try #require(PDFDocument(data: StatementPDF.data(document, format: model.format)))
-		let page = try #require(pdf.page(at: 0))
+		let page = try #require(pdf.reportPages.first)
 		let bounds = page.bounds(for: .mediaBox)
 		let scale: CGFloat = 2
 		let bitmap = try #require(NSBitmapImageRep(
@@ -162,15 +162,19 @@ struct StatementsScreenshotTests {
 		try png.write(to: Self.output.appending(path: "statement-pdf-page-1.png"))
 	}
 
-	@Test func everyPDFPageCarriesTheFootnote() async throws {
+	@Test func theCoverNamesTheStatementAndTheBackPageCarriesTheFootnoteOnce() async throws {
 		for kind in StatementKind.allCases {
 			let (_, model) = await model(kind)
 			let document = try #require(model.document)
 			let pdf = try #require(PDFDocument(data: StatementPDF.data(document, format: model.format)))
-			for index in 0..<pdf.pageCount {
-				let text = Self.flattened(try #require(pdf.page(at: index)?.string))
-				#expect(text.contains("\(StatementDocument.footnoteMark) \(Self.flattened(StatementDocument.footnote))"), "\(kind) page \(index + 1)")
+			for expected in [document.title, document.basis, document.entity] {
+				#expect(pdf.cover.contains(expected), "\(kind) cover: \(expected)")
 			}
+			let back = Self.flattened(pdf.back)
+			#expect(back.contains("\(StatementDocument.footnoteMark) \(Self.flattened(StatementDocument.footnote))"), "\(kind) back page")
+			#expect(back.contains("Prepared with Veritas") && back.contains(document.entity))
+			let mentions = Self.flattened(try #require(pdf.string)).components(separatedBy: Self.flattened(StatementDocument.footnote)).count - 1
+			#expect(mentions == 1, "\(kind): the footnote is printed once")
 		}
 	}
 

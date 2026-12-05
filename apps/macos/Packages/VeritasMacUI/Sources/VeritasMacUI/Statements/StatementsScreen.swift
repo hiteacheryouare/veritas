@@ -9,6 +9,7 @@ struct StatementsScreen: View {
 	@Bindable var workspace: WorkspaceModel
 	@State private var model: StatementsModel
 	@State private var isChoosingPeriod = false
+	@State private var packet: StatementPacketModel?
 	@FocusState private var hasKeyFocus: Bool
 
 	init(workspace: WorkspaceModel, model: StatementsModel? = nil) {
@@ -35,6 +36,7 @@ struct StatementsScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.focusedSceneValue(\.budgetMonths, BudgetMonthActions(
 			canGoBack: true,
@@ -44,7 +46,19 @@ struct StatementsScreen: View {
 		))
 		.toolbar {
 			ToolbarItem(placement: .navigation) {
-				PeriodStepper(canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "statements")
+				PeriodStepper(canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "statements") {
+					Button { isChoosingPeriod = true } label: {
+						HStack(spacing: Spacing.s1) {
+							Text(model.periodLabel).monospacedDigit()
+							Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+						}
+					}
+					.buttonStyle(.plain)
+					.accessibilityIdentifier("statements.period")
+					.popover(isPresented: $isChoosingPeriod, arrowEdge: .bottom) {
+						PeriodChooser(model: model)
+					}
+				}
 			}
 			ToolbarItem(placement: .principal) {
 				SpanPicker(selection: model.kind, choices: StatementKind.allCases, title: \.title, id: "statements.kind", label: "Statement") { kind in
@@ -52,34 +66,34 @@ struct StatementsScreen: View {
 				}
 			}
 			ToolbarItem(placement: .primaryAction) {
-				Button { isChoosingPeriod = true } label: {
-					HStack(spacing: Spacing.s1) {
-						Text(model.periodLabel).monospacedDigit()
-						Image(systemName: "chevron.up.chevron.down").imageScale(.small)
-					}
-				}
-				.accessibilityIdentifier("statements.period")
-				.popover(isPresented: $isChoosingPeriod, arrowEdge: .bottom) {
-					PeriodChooser(model: model)
-				}
-			}
-			ToolbarItem(placement: .primaryAction) {
 				Menu {
 					Button("\(model.kind.documentTitle)…") {
 						guard let document = model.document else { return }
-						Task { await StatementExport.run(document, period: model.periodFileName, format: model.format, workspace: workspace) }
+						Task { await StatementExport.run(document, period: model.periodFileName, year: model.statementYear, format: model.format, workspace: workspace) }
 					}
 					.accessibilityIdentifier("statements.export.current")
 					Button("All four statements…") {
 						Task { await StatementExport.runSet(model, workspace: workspace) }
 					}
 					.accessibilityIdentifier("statements.export.all")
+					Button("Statement packet…") {
+						packet = StatementPacketModel(workspace: workspace, year: model.packetYear, first: model.setFirstDay, last: model.effectiveEnd, periodTitle: model.setPeriodTitle)
+					}
+					.accessibilityIdentifier("statements.export.packet")
 				} label: {
 					Label("Export PDF", systemImage: "square.and.arrow.up")
 						.labelStyle(.titleAndIcon)
 				}
 				.disabled(model.document == nil)
 				.accessibilityIdentifier("statements.export")
+			}
+		}
+		.sheet(isPresented: Binding(get: { packet != nil }, set: { if !$0 { packet = nil } })) {
+			if let packet {
+				StatementPacketSheet(model: packet) {
+					self.packet = nil
+					Task { await StatementExport.runPacket(model, packet: packet, workspace: workspace) }
+				}
 			}
 		}
 		.task(id: workspace.changeCount) { await model.load() }
@@ -96,14 +110,14 @@ private struct PeriodChooser: View {
 
 	init(model: StatementsModel) {
 		self.model = model
-		_date = State(initialValue: Self.date(model.asOf) ?? .now)
+		_date = State(initialValue: Self.date(model.asOf) ?? AppClock.shared.now)
 		_isCustom = State(initialValue: model.span == .custom)
 	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			if model.kind.isDated {
-				DatePicker("As of", selection: $date, in: ...(Self.date(model.today) ?? .now), displayedComponents: .date)
+				DatePicker("As of", selection: $date, in: ...(Self.date(model.today) ?? AppClock.shared.now), displayedComponents: .date)
 					.datePickerStyle(.graphical)
 					.labelsHidden()
 					.accessibilityIdentifier("statements.asOf")

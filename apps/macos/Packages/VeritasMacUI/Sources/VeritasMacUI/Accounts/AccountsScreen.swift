@@ -13,7 +13,9 @@ struct AccountsScreen: View {
 	@State private var renaming: AccountDetail?
 	@State private var noting: AccountDetail?
 	@State private var closing: AccountDetail?
+	@State private var choosingPicture: AccountDetail?
 	@State private var loanTerms: (account: AccountDetail, model: LoanTermsModel)?
+	@State private var typing: AccountTypeModel?
 
 	init(workspace: WorkspaceModel, model: AccountsModel? = nil) {
 		self.workspace = workspace
@@ -55,6 +57,10 @@ struct AccountsScreen: View {
 		.sheet(isPresented: $isCreating) { NewAccountSheet(model: model) }
 		.sheet(isPresented: $isManagingPayees) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
 		.sheet(item: $closing) { CloseAccountSheet(model: model, account: $0) }
+		.sheet(item: $typing, onDismiss: { Task { await model.load() } }) { AccountTypeSheet(model: $0) }
+		.sheet(item: $choosingPicture) { account in
+			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: account.id), name: account.name)
+		}
 		.sheet(item: Binding(get: { loanTerms?.model }, set: { if $0 == nil { loanTerms = nil } })) { terms in
 			LoanTermsSheet(name: loanTerms?.account.name ?? "", terms: terms) {
 				guard let id = loanTerms?.account.id else { return false }
@@ -89,7 +95,10 @@ struct AccountsScreen: View {
 					.frame(height: 26)
 					ForEach(accounts) { account in
 						Divider().padding(.leading, Spacing.s4)
-						AccountRow(account: account, format: model.format) {
+						AccountRow(
+							account: account, format: model.format, shown: workspace.identities.shown(forAccount: account.id, name: account.name),
+							editNote: { if !model.isReadOnly { noting = account } }
+						) {
 							workspace.go(to: .account(id: account.id), arrival: .drill)
 						}
 						.contextMenu { menu(account) }
@@ -113,6 +122,9 @@ struct AccountsScreen: View {
 
 	@ViewBuilder private func menu(_ account: AccountDetail) -> some View {
 		Button("Open Register") { workspace.go(to: .account(id: account.id), arrival: .drill) }
+		if !account.closed {
+			Button("Account Type…") { typing = AccountTypeModel(workspace: workspace, accountID: account.id) }
+		}
 		Divider()
 		Group {
 			editingMenu(account)
@@ -122,6 +134,7 @@ struct AccountsScreen: View {
 
 	@ViewBuilder private func editingMenu(_ account: AccountDetail) -> some View {
 		Button("Rename…") { renaming = account }
+		Button("Change Picture…") { choosingPicture = account }
 		Button(account.note == nil ? "Add Note…" : "Edit Note…") { noting = account }
 		if !account.closed {
 			Button("Move Up") { Task { await model.move(account.id, by: -1) } }
@@ -145,20 +158,21 @@ struct AccountsScreen: View {
 private struct AccountRow: View {
 	let account: AccountDetail
 	let format: MoneyFormat
+	let shown: AccountIdentityShown
+	let editNote: () -> Void
 	let open: () -> Void
 
 	var body: some View {
 		Button(action: open) {
-			HStack {
+			HStack(spacing: Spacing.s3) {
+				AccountTile(shown: shown, size: 24, account: account.id, name: account.name)
+					.accessibilityHidden(true)
 				VStack(alignment: .leading, spacing: 2) {
 					Text(account.name)
 						.font(.text(.body, weight: .medium))
-					if let note = account.note {
-						Text(note)
-							.font(.text(.caption))
-							.foregroundStyle(.textSecondary)
-							.lineLimit(1)
-					}
+				}
+				if let note = account.note {
+					NoteIndicator(note: note, edit: editNote)
 				}
 				Spacer()
 				figure(account.cleared, weight: .regular)
@@ -172,19 +186,20 @@ private struct AccountRow: View {
 		.buttonStyle(.plain)
 		.foregroundStyle(account.closed ? Color.textSecondary : Color.textPrimary)
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("\(account.name), balance \(format.amount(account.total, on: .register)), cleared \(format.amount(account.cleared, on: .register)), uncleared \(format.amount(account.uncleared, on: .register))")
+		.accessibilityLabel("\(account.name), balance \(format.amount(account.total)), cleared \(format.amount(account.cleared)), uncleared \(format.amount(account.uncleared))\(account.note.map { ", note: " + $0 } ?? "")")
 		.accessibilityAddTraits(.isButton)
 		.accessibilityIdentifier("account.\(account.id)")
 	}
 
 	private func figure(_ amount: Int64, weight: Font.Weight) -> some View {
-		Text(format.amount(amount, on: .register))
+		Text(format.amount(amount))
 			.font(.figures(.body, weight: weight))
 			.frame(width: 110, alignment: .trailing)
 	}
 }
 
-private struct NotePrompt: View {
+/// An account's note, edited in a popover. Clearing it removes the note.
+struct NotePrompt: View {
 	@State var text: String
 	let save: (String) async -> Bool
 	@Environment(\.dismiss) private var dismiss
@@ -215,7 +230,7 @@ private struct NewAccountSheet: View {
 	@State private var balance = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader())
 	@State private var loan: LoanTermsModel?
 
-	private var isLoan: Bool { model.canSetLoanTerms && [.loan, .mortgage].contains(kind) }
+	private var isLoan: Bool { model.canSetLoanTerms && kind.isLoan }
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
@@ -287,15 +302,18 @@ private struct CloseAccountSheet: View {
 	@State private var category: String?
 	@State private var envelopes: [EnvelopeGroup] = []
 	@Environment(\.dismiss) private var dismiss
+	@Environment(\.identities) private var identities
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			Text("Close \(account.name)?").font(.text(.title, weight: .semibold))
 			if account.total != 0 {
-				Text("\(model.format.currency(account.total, on: .register)) is in it. Move it to")
+				Text("\(model.format.currency(account.total)) is in it. Move it to")
 				Picker("Move it to", selection: $destination) {
 					Text("Choose an account").tag(String?.none)
-					ForEach(model.open.filter { $0.id != account.id }) { Text($0.name).tag(String?.some($0.id)) }
+					ForEach(model.open.filter { $0.id != account.id }) { other in
+						AccountMenuLabel(name: other.name, shown: identities.shown(forAccount: other.id, name: other.name), account: other.id).tag(String?.some(other.id))
+					}
 				}
 				.labelsHidden()
 				.accessibilityIdentifier("closeAccount.destination")

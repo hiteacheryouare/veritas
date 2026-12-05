@@ -20,14 +20,15 @@ CREATE TABLE IF NOT EXISTS veritas_category_meta (
 	archived_on INTEGER
 );
 
--- docs/finance/statements.md ST-2 (kind) and docs/finance/debt.md (loan fields, R-DEBT-1).
+-- docs/finance/statements.md ST-2 (kind), ST-11.10 (label) and docs/finance/debt.md (loan fields, R-DEBT-1).
 CREATE TABLE IF NOT EXISTS veritas_account_meta (
 	account_id TEXT PRIMARY KEY,
 	kind TEXT CHECK (kind IN ('asset', 'liability')),
 	loan_rate_bps INTEGER CHECK (loan_rate_bps >= 0),
 	loan_payment INTEGER CHECK (loan_payment >= 0),
 	loan_payment_day INTEGER CHECK (loan_payment_day BETWEEN 1 AND 31),
-	lender TEXT
+	lender TEXT,
+	label TEXT
 );
 
 -- R-GOAL-*, docs/finance/debt.md DEBT-8. status moves forward, except an explicit Reopen (DEBT-8.2).
@@ -76,6 +77,23 @@ CREATE TABLE IF NOT EXISTS veritas_schedule_meta (
 	paused INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
 	display_name TEXT,
 	icon TEXT
+);
+
+-- R-ACC: what an account shows beside its name. A row holds an emoji, a bundled
+-- bank logo id or a PNG of at most 128 by 128 pixels; no row shows the initials.
+-- Actual ignores the table. The image travels with the budget file.
+CREATE TABLE IF NOT EXISTS veritas_account_identity (
+	account_id TEXT PRIMARY KEY,
+	emoji TEXT,
+	logo TEXT,
+	image BLOB
+);
+
+-- A category's own emoji. A NULL emoji is a deliberate none; no row shows the
+-- emoji the category's name suggests.
+CREATE TABLE IF NOT EXISTS veritas_category_emoji (
+	category_id TEXT PRIMARY KEY,
+	emoji TEXT
 );
 
 -- docs/finance/migration.md MIG-3.4: an Actual dashboard widget Veritas shows

@@ -65,6 +65,8 @@ struct WorkspaceView: View {
 					.motion(.settle, value: banners)
 				}
 				.navigationTitle(model.title(of: model.destination))
+				.environment(\.identities, model.identities)
+				.environment(\.tagDirectory, model.tagDirectory)
 				.toolbar { WorkspaceToolbar(model: model, offersAssistant: offersAssistant) }
 				.inspector(isPresented: Binding(get: { offersAssistant && model.isAssistantShown }, set: { model.isAssistantShown = $0 })) {
 					if let assistant {
@@ -76,6 +78,19 @@ struct WorkspaceView: View {
 				.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
 					assistant?.refresh()
 				}
+		}
+		.disabled(model.isSettingsShown)
+		.environment(\.focusRequest, model.focusRequest)
+		.onChange(of: model.isSettingsShown) { _, shown in
+			// The page is enabled again a turn later; ask for focus then.
+			if !shown { Task { @MainActor in model.focusRequest += 1 } }
+		}
+		.accessibilityHidden(model.isSettingsShown)
+		.onChange(of: model.overview?.directory) { model.isSettingsShown = false }
+		.overlay {
+			if model.isSettingsShown {
+				SettingsPopup(model: model)
+			}
 		}
 		.sheet(isPresented: $model.isPaletteShown, onDismiss: activatePaletteChoice) {
 			CommandPaletteView(index: model.paletteIndex, format: model.format) { item in
@@ -92,9 +107,7 @@ struct WorkspaceView: View {
 
 	/// The screen for the current destination.
 	@ViewBuilder private var page: some View {
-		if model.destination == .screen(.settings) {
-			SettingsView(model: model)
-		} else if model.destination == .screen(.budget) {
+		if model.destination == .screen(.budget) {
 			BudgetScreen(workspace: model)
 		} else if model.destination == .screen(.bills) {
 			BillsScreen(workspace: model)
@@ -112,13 +125,22 @@ struct WorkspaceView: View {
 			WrappedScreen(workspace: model)
 		} else if model.destination == .screen(.goals) {
 			GoalsScreen(workspace: model)
+		} else if case .goal(let id) = model.destination {
+			GoalsScreen(workspace: model, focusing: id)
+				.id(id)
 		} else if model.destination == .screen(.accounts) {
 			AccountsScreen(workspace: model)
 		} else if case .account(let id) = model.destination {
 			AccountRegisterScreen(workspace: model, accountID: id)
 				.id(id)
-		} else if model.destination == .screen(.reports) || model.destination == .screen(.dashboard) {
+		} else if model.destination == .screen(.reports) {
 			DashboardScreen(workspace: model)
+		} else if case .report(.card(let id)) = model.destination {
+			DashboardScreen(workspace: model, opening: id)
+				.id(id)
+		} else if case .report(let report) = model.destination {
+			ReportFocusScreen(workspace: model, report: report)
+				.id(report.rawValue)
 		} else if model.destination == .screen(.netProfit) {
 			NetProfitScreen(workspace: model)
 		} else if model.destination == .screen(.sankey) {

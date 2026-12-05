@@ -17,6 +17,8 @@ struct AccountRegisterScreen: View {
 	@State private var deletingPayments: [RegisterRow] = []
 	@State private var reconcile: ReconcileModel?
 	@State private var search = ""
+	@State private var isChoosingPicture = false
+	@State private var isEditingNote = false
 
 	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil) {
 		self.workspace = workspace
@@ -26,6 +28,22 @@ struct AccountRegisterScreen: View {
 	}
 
 	private var account: AccountDetail? { accounts.account(accountID) }
+
+	private var notesContext: RegisterNotesContext {
+		RegisterNotesContext(
+			tags: workspace.tagDirectory,
+			edit: { row in
+				if row.transferAccountId != nil, row.lines.isEmpty {
+					moving = MoveMoneyModel(workspace: workspace, fromID: accountID, editing: row)
+				} else {
+					editing = TransactionEditorModel(workspace: workspace, accountID: accountID, editing: row)
+				}
+			},
+			setTagColor: { tag, color in Task { await workspace.setTagColor(tag, color) } },
+			manageTags: { workspace.perform(.manageTags) },
+			isReadOnly: register.isReadOnly
+		)
+	}
 
 	/// No transactions at all, as opposed to none that match the filters.
 	private var isEmpty: Bool { register.hasLoaded && register.total == 0 && register.filter == RegisterModel.unfiltered }
@@ -69,6 +87,17 @@ struct AccountRegisterScreen: View {
 				.motionTransition(.reveal)
 			}
 			VStack(alignment: .leading, spacing: Spacing.s3) {
+				AccountHeader(
+					accountID: accountID,
+					name: account?.name,
+					shown: workspace.identities.shown(forAccount: accountID, name: account?.name ?? ""),
+					note: account?.note,
+					isReadOnly: register.isReadOnly,
+					editNote: { if !register.isReadOnly { isEditingNote = true } }
+				) { isChoosingPicture = true }
+				.popover(isPresented: $isEditingNote, arrowEdge: .bottom) {
+					NotePrompt(text: account?.note ?? "") { text in await accounts.setNote(accountID, text) }
+				}
 				// The summary's line is held from the first frame, so the table doesn't drop when the account loads.
 				Group {
 					if let account {
@@ -87,7 +116,7 @@ struct AccountRegisterScreen: View {
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s2)
 			.padding(.bottom, Spacing.s3)
-			RegisterTable(model: register) { row in
+			RegisterTable(model: register, notes: notesContext) { row in
 				if row.transferAccountId != nil, row.lines.isEmpty {
 					moving = MoveMoneyModel(workspace: workspace, fromID: accountID, editing: row)
 				} else {
@@ -112,7 +141,7 @@ struct AccountRegisterScreen: View {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
 					ScreenState(
-						kind: .empty(title: "No transactions"),
+						kind: .empty(title: "No transactions", emoji: "📭"),
 						action: ("Add transaction", { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }),
 						isActionDisabled: register.isReadOnly,
 						identifier: "register.empty"
@@ -129,8 +158,11 @@ struct AccountRegisterScreen: View {
 		}
 		.background(.surfaceWindow)
 		.navigationTitle(account?.name ?? "Account")
-		.navigationSubtitle(account.map { register.format.currency($0.total, on: .register) } ?? "")
+		.navigationSubtitle(account.map { register.format.currency($0.total) } ?? "")
 		.toolbar { toolbar }
+		.sheet(isPresented: $isChoosingPicture) {
+			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: accountID), name: account?.name ?? "")
+		}
 		.sheet(item: $editing) { TransactionSheet(model: $0) }
 		.sheet(item: $moving) { MoveMoneySheet(model: $0) }
 		.confirmationDialog(deleting.count == 1 ? "Delete this transaction?" : "Delete \(deleting.count) transactions?", isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })) {
@@ -173,7 +205,7 @@ private struct RegisterFilters: View {
 			}
 		}
 
-		func bounds(today: Date = .now) -> (String?, String?) {
+		func bounds(today: Date = AppClock.shared.now) -> (String?, String?) {
 			let calendar = Calendar.current.civil
 			let civil = TransactionEditorModel.civilDate
 			switch self {
@@ -258,6 +290,7 @@ struct BalanceGraph: View {
 	/// The core's placement (ST-9.1). A liability sits below zero by nature, so
 	/// below zero it is drawn in neutral ink, not the overspent red.
 	var isLiability = false
+	@State private var hovered: String?
 
 	var body: some View {
 		if let history, history.points.count > 1, let first = history.points.first, let last = history.points.last {
@@ -271,10 +304,30 @@ struct BalanceGraph: View {
 					LineMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100))
 						.foregroundStyle(Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color))
 						.lineStyle(StrokeStyle(lineWidth: 1.5))
+					if let hovered, let point = history.points.first(where: { $0.date == hovered }) {
+						RuleMark(x: .value("Day", point.date))
+							.foregroundStyle(Color.textTertiary)
+							.annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+								callout(point)
+							}
+						PointMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100))
+							.symbolSize(40)
+							.foregroundStyle(Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color))
+					}
 				}
 				.chartXAxis(.hidden)
 				.chartYAxis(.hidden)
 				.chartYScale(domain: domain)
+				.chartOverlay { proxy in
+					Rectangle().fill(.clear).contentShape(.rect)
+						.onContinuousHover { phase in
+							switch phase {
+							case .active(let location): hovered = proxy.value(atX: location.x, as: String.self)
+							case .ended: hovered = nil
+							}
+						}
+				}
+				.accessibilityChartDescriptor(BalanceChartDescriptor(points: history.points, format: format))
 				.padding(.trailing, 140)
 				VStack(alignment: .trailing, spacing: 2) {
 					if let change = history.change {
@@ -291,12 +344,35 @@ struct BalanceGraph: View {
 						.foregroundStyle(.textSecondary)
 				}
 				.frame(maxWidth: .infinity, alignment: .trailing)
+				.accessibilityHidden(true)
 			}
-			.accessibilityElement(children: .ignore)
-			.accessibilityLabel("Balance from \(RegisterRow.short(first.date)), \(format.amount(first.balance, on: .register)), to \(RegisterRow.short(last.date)), \(format.amount(last.balance, on: .register))\(history.change.map { ", " + Self.change($0) } ?? "")")
+			.accessibilityElement(children: .contain)
+			.accessibilityIdentifier("register.graph")
+			.accessibilityLabel("Balance from \(RegisterRow.short(first.date)), \(format.amount(first.balance)), to \(RegisterRow.short(last.date)), \(format.amount(last.balance))\(history.change.map { ", " + Self.change($0) } ?? "")")
 		} else {
 			Color.clear
 		}
+	}
+
+	private func callout(_ point: BalancePoint) -> some View {
+		VStack(alignment: .leading, spacing: 2) {
+			Text(RegisterRow.full(point.date))
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+			Text(format.amount(point.balance))
+				.font(.figures(.body, weight: .semibold))
+				.foregroundStyle(point.balance < 0 && !isLiability ? Color.moneyOverspent : Color.textPrimary)
+		}
+		.padding(Spacing.s2)
+		.background(.surfaceRaised, in: .rect(cornerRadius: Radius.control))
+		.overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.edgeControl) }
+		.accessibilityElement(children: .combine)
+		.accessibilityIdentifier("register.graph.callout")
+	}
+
+	/// What VoiceOver reads for one day of the audio graph.
+	static func spoken(_ point: BalancePoint, format: MoneyFormat) -> String {
+		"\(RegisterRow.full(point.date)), \(format.amount(point.balance))"
 	}
 
 	/// The balance's range with room above and below, so a flat month draws a
@@ -341,11 +417,74 @@ struct BalanceGraph: View {
 	}
 }
 
+/// The balance line as an audio graph: each day and its end-of-day balance.
+private struct BalanceChartDescriptor: AXChartDescriptorRepresentable {
+	let points: [BalancePoint]
+	let format: MoneyFormat
+
+	func makeChartDescriptor() -> AXChartDescriptor {
+		let values = points.map { Double($0.balance) / 100 }
+		let low = values.min() ?? 0
+		let x = AXCategoricalDataAxisDescriptor(title: "Day", categoryOrder: points.map(\.date))
+		let y = AXNumericDataAxisDescriptor(title: "Balance", range: low...max(values.max() ?? 0, low + 1), gridlinePositions: []) { value in
+			format.amount(Int64((value * 100).rounded()))
+		}
+		let series = AXDataSeriesDescriptor(
+			name: "Balance", isContinuous: true,
+			dataPoints: points.map { AXDataPoint(x: $0.date, y: Double($0.balance) / 100, label: BalanceGraph.spoken($0, format: format)) }
+		)
+		return AXChartDescriptor(title: "Balance by day", summary: nil, xAxis: x, yAxis: y, additionalAxes: [], series: [series])
+	}
+}
+
 extension RegisterRow {
+	static func full(_ date: String) -> String {
+		guard let value = CivilDate.date(date) else { return date }
+		return value.formatted(.dateTime.month(.abbreviated).day().year())
+	}
+
 	static func short(_ date: String) -> String {
 		let parts = date.split(separator: "-").compactMap { Int($0) }
 		guard parts.count == 3, let value = CivilDate.date(date) else { return date }
 		return value.formatted(.dateTime.month(.abbreviated).day())
+	}
+}
+
+/// The account's picture and name. The picture opens its picker.
+private struct AccountHeader: View {
+	let accountID: String
+	let name: String?
+	let shown: AccountIdentityShown
+	let note: String?
+	let isReadOnly: Bool
+	let editNote: () -> Void
+	let change: () -> Void
+
+	var body: some View {
+		HStack(spacing: Spacing.s3) {
+			if let name {
+				Button(action: change) {
+					AccountTile(shown: shown, size: 32, account: accountID, name: name, fullLogo: true)
+						.contentShape(.rect)
+				}
+				.buttonStyle(.plain)
+				.disabled(isReadOnly)
+				.help("Change picture")
+				.accessibilityElement(children: .ignore)
+				.accessibilityAddTraits(.isButton)
+				.accessibilityLabel("Change picture for \(name)")
+				.accessibilityValue(AccountTile.spokenName(shown, accountName: "") )
+				.accessibilityIdentifier("account.picture.\(AccountTile.identifier(shown))")
+				Text(name)
+					.font(.text(.title, weight: .semibold))
+					.lineLimit(1)
+					.accessibilityIdentifier("account.title")
+				if let note {
+					NoteIndicator(note: note, edit: editNote)
+				}
+			}
+		}
+		.frame(height: 32)
 	}
 }
 
@@ -356,9 +495,9 @@ private struct BalanceSummary: View {
 
 	var body: some View {
 		HStack(spacing: Spacing.s5) {
-			LabeledFigure(title: "Balance", value: format.currency(account.total, on: .register))
-			LabeledFigure(title: "Cleared", value: format.amount(account.cleared, on: .register))
-			LabeledFigure(title: "Uncleared", value: format.amount(account.uncleared, on: .register))
+			LabeledFigure(title: "Balance", value: format.currency(account.total))
+			LabeledFigure(title: "Cleared", value: format.amount(account.cleared))
+			LabeledFigure(title: "Uncleared", value: format.amount(account.uncleared))
 		}
 		.font(.text(.body))
 		.accessibilityElement(children: .combine)
@@ -403,8 +542,8 @@ struct ReconcileBar: View {
 			Button("Check") { check() }
 				.accessibilityIdentifier("reconcile.check")
 			if let result = model.result {
-				LabeledFigure(title: "Cleared", value: format.amount(result.cleared, on: .register))
-				LabeledFigure(title: "Difference", value: format.amount(result.difference, on: .register))
+				LabeledFigure(title: "Cleared", value: format.amount(result.cleared))
+				LabeledFigure(title: "Difference", value: format.amount(result.difference))
 					.foregroundStyle(result.difference == 0 ? Color.moneyAvailable : Color.moneyOverspent)
 					.accessibilityIdentifier("reconcile.difference")
 			}

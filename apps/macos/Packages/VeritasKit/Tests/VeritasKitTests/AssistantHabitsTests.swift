@@ -21,22 +21,28 @@ struct AssistantHabitsTests {
 
 	static let example1Shown = [category("Dining", 3, 3, 41_250, 30_000), category("Shopping", 2, 3, 23_010, 15_000), category("Rideshare", 3, 3, 9_600, 6_000)]
 
-	static func text(_ outcome: HabitsOutcome, months: [Month] = window, format: MoneyFormat = format) -> [String] {
-		HabitsText.text(BudgetHabits(months: months, outcome: outcome), format: format).components(separatedBy: "\n")
+	static func text(_ outcome: HabitsOutcome, months: [Month] = window, format: MoneyFormat = format, withCaveats: Bool = false) -> [String] {
+		HabitsText.text(BudgetHabits(months: months, outcome: outcome), format: format, withCaveats: withCaveats).components(separatedBy: "\n")
 	}
 
+	/// AI-10.10 example 1 in its default form. The two caveat lines follow only for a question that asked.
 	static let example1 = [
 		"Budget habits, August to October 2026: 3 categories ran over their monthly budget in most months.",
 		"Dining: over in 3 of 3 months. Average activity $412.50 a month against $300.00 budgeted, $112.50 a month over.",
 		"Shopping: over in 2 of 3 months. Average activity $230.10 a month against $150.00 budgeted, $80.10 a month over.",
 		"Rideshare: over in 3 of 3 months. Average activity $96.00 a month against $60.00 budgeted, $36.00 a month over.",
-		"Bringing Dining back to its monthly budget would free about $112.50 a month (average of 3 budgeted months in August to October 2026).",
-		basis,
-		disclosure
+		"Bringing Dining back to its monthly budget would free about $112.50 a month (average of 3 budgeted months in August to October 2026)."
 	]
 
 	@Test func ex1RyansPreview() {
 		#expect(Self.text(.over(qualifying: 3, shown: Self.example1Shown, suggestion: 11_250, suggestionMonths: 3)) == Self.example1)
+	}
+
+	@Test func theCaveatLinesFollowOnlyForAQuestionThatAskedForThem() {
+		let over = HabitsOutcome.over(qualifying: 3, shown: Self.example1Shown, suggestion: 11_250, suggestionMonths: 3)
+		#expect(Self.text(over, withCaveats: true) == Self.example1 + [Self.basis, Self.disclosure])
+		let lines = Self.text(over).joined(separator: "\n")
+		#expect(!lines.contains("Carryover") && !lines.contains("Hidden categories"), "AI-11.7: lines 5 and 6 are absent by default")
 	}
 
 	@Test func ex2TheLimitLine() {
@@ -44,6 +50,7 @@ struct AssistantHabitsTests {
 		#expect(lines.first == "Budget habits, August to October 2026: 4 categories ran over their monthly budget in most months.")
 		#expect(lines[4] == "Showing the 3 largest of 4.")
 		#expect(Array(lines[5...]) == Array(Self.example1[4...]))
+		#expect(lines.count == 6, "nothing after the suggestion")
 	}
 
 	@Test func ex3NothingOver() {
@@ -52,9 +59,14 @@ struct AssistantHabitsTests {
 			"Largest categories by average activity:",
 			"Groceries: average activity $440.00 a month against $450.00 budgeted.",
 			"Gas: average activity $100.00 a month against $100.00 budgeted.",
-			Self.basis,
 			Self.disclosure
 		])
+	}
+
+	@Test func theNothingOverClaimKeepsItsScopeSentenceAndAskedForGetsTheBasisToo() {
+		let nothing = HabitsOutcome.nothingOver(largest: [Self.category("Gas", 1, 3, 10_000, 10_000)])
+		#expect(Self.text(nothing).last == Self.disclosure, "AI-11.7 item 3: 'no category' is a claim about every category")
+		#expect(Self.text(nothing, withCaveats: true).suffix(2) == [Self.disclosure, Self.basis])
 	}
 
 	@Test func ex5TheSuggestionNamesItsOwnBudgetedMonths() {
@@ -70,10 +82,11 @@ struct AssistantHabitsTests {
 			== "Budget habits, September to October 2026: no category ran over its monthly budget in most months.")
 	}
 
-	@Test func ex10ACurrencyWithout2Places() {
-		let note = "Spending is recorded at 2 places and budgets at 0, so these numbers mix both, as in Actual."
-		#expect(Self.text(.differentScales(note: note)) == ["Budget habits can't be compared in this budget, because budgets and activity are recorded at different scales.", note])
-		#expect(Self.text(.differentScales(note: nil)) == ["Budget habits can't be compared in this budget, because budgets and activity are recorded at different scales."])
+	@Test func ex10ACurrencyWithout2PlacesIsComparedLikeAnyOther() {
+		let yen = MoneyFormat(currencySymbol: "¥", decimalPlaces: 0)
+		let lines = Self.text(.over(qualifying: 1, shown: [Self.category("Transit", 2, 2, 925_000, 800_000)], suggestion: 125_000, suggestionMonths: 2), format: yen)
+		#expect(lines[1] == "Transit: over in 2 of 2 months. Average activity ¥9,250 a month against ¥8,000 budgeted, ¥1,250 a month over.")
+		#expect(lines.count == 3, "no refusal and no scale note")
 	}
 
 	@Test func ex11TwoNames() {
@@ -95,7 +108,9 @@ struct AssistantHabitsTests {
 	}
 
 	@Test func noCategoryHasAMonthlyBudget() {
-		#expect(Self.text(.noBudgets) == ["No category has a monthly budget in August to October 2026, so there is nothing to compare.", Self.disclosure])
+		let sentence = "No category has a monthly budget in August to October 2026, so there is nothing to compare."
+		#expect(Self.text(.noBudgets) == [sentence], "the sentence is the whole finding")
+		#expect(Self.text(.noBudgets, withCaveats: true) == [sentence, Self.disclosure])
 	}
 
 	@Test func theAnswerNeverSaysSpentOrSpending() {
@@ -111,6 +126,7 @@ struct AssistantHabitsTests {
 		let habits: BudgetHabits
 
 		func budgetHabits(today: String) async throws -> BudgetHabits { habits }
+		func adviceFigures(today: String) async throws -> AdviceFigures { throw Unused() }
 		func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown { throw Unused() }
 		func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod { throw Unused() }
 		func balanceSheet(asOf: String) async throws -> BalanceSheet { throw Unused() }
@@ -141,7 +157,8 @@ struct AssistantHabitsOnRealBudgetTests {
 			let lines = try await BudgetHabitsTool(context: context).call(arguments: .init()).components(separatedBy: "\n")
 			#expect(lines.joined(separator: "\n") == HabitsText.text(habits, format: context.format))
 			#expect(lines.first?.hasPrefix("Budget habits, August to October 2026: ") == true, "\(lines)")
-			#expect(lines.suffix(2) == [AssistantHabitsTests.basis, AssistantHabitsTests.disclosure])
+			let asked = try await BudgetHabitsTool(context: context, caveats: .asked).call(arguments: .init()).components(separatedBy: "\n")
+			#expect(asked.suffix(2) == [AssistantHabitsTests.basis, AssistantHabitsTests.disclosure] || asked.suffix(2) == [AssistantHabitsTests.disclosure, AssistantHabitsTests.basis])
 		}
 	}
 }

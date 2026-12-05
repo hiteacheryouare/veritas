@@ -48,6 +48,8 @@ public final class MoveMoneyModel: Identifiable {
 	public private(set) var problem: String?
 
 	@ObservationIgnored let workspace: WorkspaceModel
+	/// The `#tag` list under the notes field.
+	public let tags: TagCompletionModel
 	@ObservationIgnored private let reader: any AmountReader
 	@ObservationIgnored private var payees: [PayeeDetail] = []
 	@ObservationIgnored private var amountTouched = false
@@ -57,6 +59,7 @@ public final class MoveMoneyModel: Identifiable {
 
 	public init(workspace: WorkspaceModel, fromID: String, editing: RegisterRow? = nil, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
+		tags = TagCompletionModel(workspace: workspace)
 		self.reader = reader
 		self.editing = editing
 		let outflow = (editing?.amount ?? -1) < 0
@@ -71,7 +74,7 @@ public final class MoveMoneyModel: Identifiable {
 		interest = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
 		escrow = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
 		fees = AmountFieldModel(amount: 0, style: workspace.numberStyle, reader: reader)
-		date = editing.flatMap { TransactionEditorModel.date($0.date) } ?? .now
+		date = editing.flatMap { TransactionEditorModel.date($0.date) } ?? AppClock.shared.now
 		notes = editing?.notes ?? ""
 		purpose = TransferPurposeModel(workspace: workspace, categoryID: editing?.categoryId)
 		amountTouched = editing != nil

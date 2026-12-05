@@ -10,8 +10,8 @@ public final class GoalsScreenModel {
 	public private(set) var goals: [GoalSummary] = []
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
-	/// The core's CLS-12.10 line, set only in a 0-place budget (`GoalList.mixedScaleNote`).
-	public private(set) var mixedScaleNote: String?
+	/// The core's one-time old-scale notice until it is dismissed (CLS-12.20).
+	public private(set) var oldScaleNotice: String?
 	/// The goal the arrow keys and the Goal menu act on.
 	public var selection: String?
 
@@ -21,7 +21,7 @@ public final class GoalsScreenModel {
 		self.workspace = workspace
 	}
 
-	/// Read when each field opens, so a field always uses the open budget's places.
+	/// Read when each field opens, so a field always uses the open budget's currency.
 	public var reader: any AmountReader { workspace.budgetAmountReader }
 
 	public var open: [GoalSummary] { goals.filter(\.isOpen) }
@@ -44,7 +44,7 @@ public final class GoalsScreenModel {
 		let loaded = await workspace.goalList()
 		guard generation == loadGeneration else { return }
 		goals = loaded.goals
-		mixedScaleNote = loaded.mixedScaleNote
+		oldScaleNotice = loaded.oldScaleNotice
 		hasLoaded = true
 		if let selection, !goals.contains(where: { $0.id == selection }) {
 			self.selection = nil
@@ -134,6 +134,10 @@ public final class GoalsScreenModel {
 			guard let id else { return toBudget }
 			return envelopes.first { $0.id == id }?.available
 		}
+	}
+
+	public func turnIntoEnvelopeEditor(for goal: GoalSummary) -> TurnIntoEnvelopeModel {
+		TurnIntoEnvelopeModel(workspace: workspace, goalID: goal.id)
 	}
 
 	/// Envelopes a goal's leftover can go to, from this month's budget.

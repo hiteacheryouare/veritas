@@ -51,6 +51,7 @@ struct NetProfitScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.focusedSceneValue(\.budgetMonths, BudgetMonthActions(
 			canGoBack: true,
@@ -59,8 +60,9 @@ struct NetProfitScreen: View {
 			next: { Task { await model.next() } }
 		))
 		.toolbar {
+			ToolbarItem(placement: .navigation) { ReportBackButton(workspace: workspace) }
 			ToolbarItem(placement: .navigation) {
-				PeriodStepper(canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "netProfit")
+				PeriodStepper(model.period.title, canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "netProfit")
 			}
 			ToolbarItem(placement: .primaryAction) {
 				SpanPicker(selection: model.span, choices: MonthSpan.allCases, title: \.title, id: "netProfit.range") { span in
@@ -76,6 +78,7 @@ struct NetProfitScreen: View {
 					}
 				}
 			}
+			ToolbarItem(placement: .primaryAction) { ReportPinButton(workspace: workspace, report: .netProfit) }
 		}
 		.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }
@@ -136,7 +139,7 @@ private struct NetProfitChart: View {
 			Chart(bars) { bar in
 				BarMark(
 					x: .value("Month", bar.month),
-					y: .value("Amount", model.format.chartValue(bar.amount, on: .register)),
+					y: .value("Amount", model.format.chartValue(bar.amount)),
 					width: .fixed(26)
 				)
 				.position(by: .value("Series", bar.series))
@@ -184,7 +187,7 @@ private struct NetProfitChart: View {
 
 	/// The mockup's chart shorthand: whole units with a sign, "+1,024", "−414".
 	static func net(_ amount: Int64, format: MoneyFormat) -> String {
-		let whole = format.wholeCurrency(amount, on: .register).replacingOccurrences(of: format.currencySymbol, with: "")
+		let whole = format.wholeCurrency(amount).replacingOccurrences(of: format.currencySymbol, with: "")
 		return amount < 0 ? whole : "+\(whole)"
 	}
 }
@@ -294,7 +297,7 @@ private struct CellButton: View {
 		.buttonStyle(.plain)
 		.onHover { isHovered = $0 }
 		.help(ReportWords.showTransactions(cell.count) ?? "")
-		.accessibilityLabel("\(cell.title), \(format.amount(cell.amount, on: .register))")
+		.accessibilityLabel("\(cell.title), \(format.amount(cell.amount))")
 		.accessibilityHint(ReportWords.showTransactions(cell.count) ?? "")
 	}
 }

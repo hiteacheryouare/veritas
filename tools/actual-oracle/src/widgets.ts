@@ -12,6 +12,8 @@ export interface WidgetRequest {
 	budgetType?: string;
 	cardHeight?: number;
 	captureRunDetail?: number;
+	capturePercentile?: number;
+	rank?: boolean;
 }
 
 const REPORTS = 'packages/desktop-client/src/components/reports';
@@ -290,55 +292,106 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 			});
 			return { start: startDate, end: endDate, data: await run(spreadsheet) };
 		},
-		// BalanceForecastCard.tsx's source, range and request, the server's
-		// forecast/generate, and the card's chart data. A request's budgetType
-		// stands in for the synced pref the card reads.
+		// BalanceForecastCard.tsx's source, range, lines and requests, the
+		// server's forecast/generate for each line, the card's chart data, and
+		// the report page's contributors panel (BalanceForecastContributors.tsx).
+		// A request's budgetType stands in for the synced pref the card reads.
 		'forecast-card': async ({ meta, budgetType }) => {
 			const chart = await loadSource(`${REPORTS}/reports/balanceForecastChartData.ts`);
+			const forecastRange = await loadSource(`${REPORTS}/reports/balanceForecastRange.ts`);
+			const forecastSeries = await loadSource(`${REPORTS}/reports/balanceForecastSeries.ts`);
+			const contributors = await loadSource('packages/loot-core/src/shared/forecast-contributors.ts');
 			const stored = await internal.db.first("SELECT value FROM preferences WHERE id = 'budgetType'");
 			const type = (budgetType ?? stored?.value) === 'tracking' ? 'tracking' : 'envelope';
 			const source = meta?.source === 'tracking-budget' && type === 'tracking' ? 'tracking-budget' : 'schedules';
 			const tracking = source === 'tracking-budget';
 			const granularity = meta?.granularity || 'Monthly';
-			const defaultTimeFrame = {
-				start: months.currentMonth(),
-				end: months.addMonths(months.currentMonth(), 11),
-				mode: 'static'
-			};
-			const [start, end] = ranges.calculateTimeRange(meta?.timeFrame, defaultTimeFrame);
+			const series = !tracking && meta?.series?.length ? meta.series : undefined;
+			const { start, end, startDate, endDate, monthsFromToday } = forecastRange.resolveBalanceForecastRange(meta, source);
 			const accounts = await internal.send('accounts-get');
-			const request = Object.fromEntries(
-				Object.entries({
-					accountIds: tracking ? undefined : (meta?.accounts ?? accounts.map((a: any) => a.id)),
-					conditions: tracking ? undefined : meta?.conditions,
-					conditionsOp: tracking ? undefined : meta?.conditionsOp,
-					startDate: months.firstDayOfMonth(start),
-					endDate: months.lastDayOfMonth(end),
-					includeAccountlessSchedules: tracking ? undefined : meta?.accounts === undefined,
-					source
-				}).filter(([, value]) => value !== undefined)
-			);
-			const forecast = await internal.send('forecast/generate', request);
-			if (forecast?.error) {
-				throw new Error(forecast.error.message ?? String(forecast.error));
+			const params = {
+				accountIds: tracking ? undefined : (meta?.accounts ?? accounts.map((a: any) => a.id)),
+				conditions: tracking ? undefined : meta?.conditions,
+				conditionsOp: tracking ? undefined : meta?.conditionsOp,
+				startDate,
+				endDate,
+				includeAccountlessSchedules: tracking ? undefined : meta?.accounts === undefined,
+				source
+			};
+			// buildBalanceForecastRequest and buildBalanceForecastSeriesRequests
+			// (hooks/useBalanceForecast.ts:23-44, 102-122), copied because that
+			// module also loads react-query.
+			const defined = (request: Record<string, unknown>) =>
+				Object.fromEntries(Object.entries({ source: 'schedules', ...request }).filter(([, value]) => value !== undefined));
+			const requests =
+				!series?.length || source === 'tracking-budget'
+					? [{ id: 'balance', request: defined(params) }]
+					: series.map((line: any) => ({
+							id: line.id,
+							request: defined({
+								...params,
+								accountIds: line.accounts,
+								conditions: line.conditions,
+								conditionsOp: line.conditionsOp,
+								includeAccountlessSchedules: line.accounts === undefined
+							})
+						}));
+			const forecasts = [];
+			for (const { id, request } of requests) {
+				const forecast = await internal.send('forecast/generate', request);
+				if (forecast?.error) {
+					throw new Error(forecast.error.message ?? String(forecast.error));
+				}
+				forecasts.push({ id, forecast });
 			}
+			const forecast = forecasts[0].forecast;
 			const args = { forecastData: forecast, start, end, granularity };
 			const points = chart.buildBalanceForecastChartData(args);
+			const comparison = forecastSeries.buildForecastSeriesChart({
+				forecasts,
+				series: series?.map((line: any, index: number) => ({
+					...line,
+					name: line.name.trim() || `Line ${index + 1}`
+				})),
+				start,
+				end,
+				granularity
+			});
+			const visible = series ? comparison.chartData : points;
+			const todayDate = granularity === 'Daily' ? months.currentDay() : months.currentMonth();
+			const todayIndex = visible.findIndex((point: { date: string }) => point.date === todayDate);
+			const range = contributors.getForecastRange(start, end, granularity);
 			return {
 				start,
 				end,
 				source,
-				forecast,
+				fromToday: monthsFromToday !== undefined,
+				forecasts,
 				points,
 				scheduled: chart.countForecastScheduledOccurrences(args),
-				lowest: chart.getLowestChartDataPoint(points) ?? null
+				lowest: chart.getLowestChartDataPoint(points) ?? null,
+				lines: series
+					? comparison.lines.map((line: any) => ({
+							id: line.id,
+							name: line.name,
+							points: line.points,
+							lowest: line.lowestPoint ?? null
+						}))
+					: [],
+				hasChart: visible.length > 0,
+				today: todayIndex < 0 ? null : todayIndex,
+				contributors:
+					!tracking && !series ? contributors.summarizeForecastContributors(forecast.dataPoints, range.startDate, range.endDate) : null
 			};
 		},
 		// MonteCarloCard.tsx's run, with each linked pot resolved the way
 		// useResolvedMonteCarloConfig.ts resolves it, from the accountBalance
 		// binding's own query (spreadsheet/bindings.ts:23-31). A request's
-		// captureRunDetail records one run, as the report page asks for.
-		'monte-carlo-card': async ({ meta, captureRunDetail }) => {
+		// captureRunDetail records one run, as the report page asks for;
+		// capturePercentile picks it as the page's percentile picker does,
+		// with the cashflow chart the page draws for it; rank adds the runs
+		// list's worst-first order.
+		'monte-carlo-card': async ({ meta, captureRunDetail, capturePercentile, rank }) => {
 			const engine = await loadSource(`${REPORTS}/reports/monte-carlo/monteCarloSimulation.ts`);
 			const { q } = await import('@actual-app/api');
 			const config = engine.monteCarloConfigFromMeta(meta);
@@ -361,8 +414,72 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 				deflateToTodaysMoney: true,
 				...(captureRunDetail != null && { captureRunDetail })
 			});
+			let picked = null;
+			if (capturePercentile != null) {
+				const ranked = engine.rankSimulationsWorstFirst(result.endingBalances, result.depletionYearBySimulation);
+				const simulationIndex = ranked[Math.round(capturePercentile * (result.simulationCount - 1))];
+				const { runDetail } = engine.runMonteCarloSimulation({
+					...resolved,
+					horizonYears: engine.getMonteCarloHorizonYears(resolved),
+					deflateToTodaysMoney: true,
+					captureRunDetail: simulationIndex
+				});
+				// Each year's story, with every sentence as its key and values
+				// and every amount as its number, so a test can read which
+				// story Actual chose and with what figures.
+				const story = await loadSource(`${REPORTS}/reports/monte-carlo/monteCarloYearStory.ts`);
+				const stories = runDetail.map((row: any) =>
+					story.buildMonteCarloYearStory({
+						row,
+						withdrawalRule: resolved.withdrawalRule,
+						surplusPotName: 'surplus',
+						hasSurplusPot: resolved.pots.some((pot: any) => pot.isSurplus),
+						lumpSumNames: resolved.lumpSums.map((lumpSum: any) => lumpSum.name),
+						format: (amount: number) => String(amount),
+						translate: (key: string, options: unknown) => JSON.stringify({ key, options })
+					})
+				);
+				const charts = await loadSource(`${REPORTS}/graphs/util/monteCarloCashflowChart.ts`);
+				const translate = (key: string, options: Record<string, unknown> = {}) =>
+					key.replace(/{{(\w+)}}/g, (_, name) => String(options[name]));
+				const cashflow = charts.buildMonteCarloCashflowChart({
+					rows: runDetail,
+					pots: resolved.pots,
+					contributions: resolved.contributions,
+					incomeStreams: resolved.incomeStreams,
+					spendingPhases: resolved.spendingPhases,
+					lumpSums: resolved.lumpSums,
+					startAge: config.currentAge,
+					translate
+				});
+				const pots = await loadSource(`${REPORTS}/graphs/util/monteCarloPotBalancesChart.ts`);
+				const potBalances = pots.buildMonteCarloPotBalancesChart({
+					rows: runDetail,
+					pots: resolved.pots,
+					startAge: config.currentAge,
+					translate
+				});
+				picked = { simulationIndex, runDetail, stories, cashflow, potBalances };
+			}
 			return {
 				balances,
+				...(picked != null && { picked }),
+				// The runs list as MonteCarloRunsTable.tsx:150-225 renders each
+				// row: the failure age, and the two amounts Math.round()ed.
+				...(rank && {
+					ranked: engine.rankSimulationsWorstFirst(result.endingBalances, result.depletionYearBySimulation),
+					runsList: engine
+						.rankSimulationsWorstFirst(result.endingBalances, result.depletionYearBySimulation)
+						.map((index: number) => {
+							const depletionYear = result.depletionYearBySimulation[index];
+							return {
+								simulationIndex: index,
+								depletionAge: depletionYear === -1 ? null : config.currentAge + depletionYear - 1,
+								endingBalance: Math.round(result.endingBalances[index]),
+								totalWithdrawn: Math.round(result.totalWithdrawnBySimulation[index])
+							};
+						})
+				}),
 				successPercent: Math.round(result.successRate * 1000) / 10,
 				startAge: config.currentAge,
 				endAge: config.currentAge + result.horizonYears,
@@ -498,6 +615,12 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 			await internal.send('schedule/create', request.meta);
 			continue;
 		}
+		// Entered rows, split parents and children included, saved or deleted
+		// the way the register saves them.
+		if (request.type === 'transactions-batch-update') {
+			await internal.send('transactions-batch-update', request.meta);
+			continue;
+		}
 		// Switches the budget type the way a synced preference change does. Sync
 		// starts setType without awaiting it (loot-core/src/server/sync/index.ts:552),
 		// so this waits until the month's numbers stop changing.
@@ -528,7 +651,7 @@ export const widgetData = async ({ internal }: ActualSession, requests: WidgetRe
 	return results;
 };
 
-// Copied from Actual v26.11.0 (commit 1766241e3f4b3c578e424c4fa15f1eb83c0da17d,
+// Copied from Actual v26.12.0 (commit 50f3cd0c43cf728ea6d3902bc0b71db97b7cd237,
 // MIT), packages/desktop-client/src/hooks/useFormulaExecution.ts: the hook's
 // non-React flow, verbatim apart from returning {result, error} where the hook
 // calls setResult and setError, and pinning the locale to en-US, since Node

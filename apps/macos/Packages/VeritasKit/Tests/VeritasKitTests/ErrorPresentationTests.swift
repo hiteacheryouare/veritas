@@ -17,11 +17,11 @@ struct ErrorPresentationTests {
 	}
 
 	@Test func anOlderActualFileSaysWhichVersionToOpenItIn() throws {
-		guard case .alert(let alert) = ErrorPresentation(FfiError.UpgradeInActualFirst(required: "26.11.0")) else {
+		guard case .alert(let alert) = ErrorPresentation(FfiError.UpgradeInActualFirst(required: "26.12.0")) else {
 			Issue.record("expected an alert")
 			return
 		}
-		#expect(alert.message == "Open this budget in Actual 26.11.0 or newer, then export it again.")
+		#expect(alert.message == "Open this budget in Actual 26.12.0 or newer, then export it again.")
 		#expect(!alert.offersRetry)
 	}
 
@@ -53,7 +53,7 @@ struct ErrorPresentationTests {
 
 	@Test func alertTitlesNeverEndWithAPeriod() {
 		let errors: [FfiError] = [
-			.UpgradeInActualFirst(required: "26.11.0"), .NotAnActualBudget(message: "No db.sqlite."),
+			.UpgradeInActualFirst(required: "26.12.0"), .NotAnActualBudget(message: "No db.sqlite."),
 			.Storage(message: "x"), .Io(message: "x"), .Internal(message: "x"), .Overflow
 		]
 		for error in errors {

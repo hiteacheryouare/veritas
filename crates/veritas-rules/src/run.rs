@@ -19,6 +19,7 @@ pub struct RuleBook {
 	imported_payee_keys: BTreeMap<RuleId, BTreeSet<IndexKey>>,
 	payee_keys: BTreeMap<RuleId, BTreeSet<IndexKey>>,
 	schedule_rules: BTreeMap<ScheduleId, RuleId>,
+	completed_schedule_rules: BTreeSet<RuleId>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -175,11 +176,18 @@ impl RuleBook {
 			.values()
 			.map(|schedule| (schedule.id.clone(), schedule.rule.clone()))
 			.collect();
+		let completed_schedule_rules = budget
+			.schedules
+			.values()
+			.filter(|schedule| schedule.completed && !schedule.tombstone)
+			.map(|schedule| schedule.rule.clone())
+			.collect();
 		RuleBook {
 			rules,
 			imported_payee_keys,
 			payee_keys,
 			schedule_rules,
+			completed_schedule_rules,
 		}
 	}
 
@@ -262,7 +270,9 @@ impl RuleBook {
 		for rule in rank(self.candidates(transaction)) {
 			let verdict = if schedule_rule == Some(&rule.id) {
 				Verdict::Match
-			} else if other_schedule_rules.contains(&rule.id) {
+			} else if other_schedule_rules.contains(&rule.id)
+				|| (schedule_rule.is_none() && self.completed_schedule_rules.contains(&rule.id))
+			{
 				continue;
 			} else {
 				evaluate(
@@ -1181,6 +1191,55 @@ mod tests {
 		applied.sort();
 		assert_eq!(applied, ["everyone", "rent-rule"]);
 		assert_eq!(outcome.partial.notes.as_deref(), Some("rent-rule"));
+	}
+
+	// Actual 26.12 skips a completed schedule's rule unless the run is for
+	// that schedule (`runRules`, transaction-rules.ts:402-404, 447-449). A
+	// deleted schedule's rule still counts as a schedule's, as before.
+	#[test]
+	fn a_completed_schedules_rule_links_nothing_new() {
+		let mut budget = budget();
+		for (schedule, completed, tombstone) in [
+			("done", true, false),
+			("live", false, false),
+			("gone", true, true),
+		] {
+			let rule = format!("{schedule}-rule");
+			add_rule(
+				&mut budget,
+				&rule,
+				RuleStage::Default,
+				ConditionsOp::And,
+				json!([{"op": "contains", "field": "imported_payee", "value": "shop"}]),
+				json!([{"op": "link-schedule", "value": schedule}]),
+			);
+			budget.schedules.insert(
+				ScheduleId::new(schedule),
+				Schedule {
+					id: ScheduleId::new(schedule),
+					name: None,
+					rule: RuleId::new(&rule),
+					posts_transaction: false,
+					completed,
+					next_date: None,
+					tombstone,
+				},
+			);
+		}
+		let applied = |txn: &RuleTransaction| -> Vec<String> {
+			let mut applied: Vec<String> = run(&budget, txn)
+				.applied
+				.iter()
+				.map(|id| id.as_str().to_owned())
+				.collect();
+			applied.sort();
+			applied
+		};
+		assert_eq!(applied(&transaction("Shop")), ["gone-rule", "live-rule"]);
+
+		let mut own = transaction("Shop");
+		own.schedule = Some(ScheduleId::new("done"));
+		assert_eq!(applied(&own), ["done-rule"]);
 	}
 
 	#[test]

@@ -2,12 +2,13 @@ use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use crate::{
-	Account, AccountGroup, AccountGroupId, AccountId, AccountMeta, BudgetCell, BudgetData,
-	Category, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CivilDate, CustomReportId,
-	CustomReportRow, DashboardPage, DashboardPageId, Goal, GoalId, LoanPaymentPart,
-	LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, Rule, RuleId, Scenario, ScenarioId,
-	Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SettingKey, Tag, TagId, Transaction,
-	TransactionId, TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
+	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, BudgetCell,
+	BudgetData, Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta,
+	CivilDate, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, Goal, GoalId,
+	LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, Rule, RuleId,
+	Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SettingKey, Tag,
+	TagId, Transaction, TransactionId, TransactionMeta, Widget, WidgetId, WidgetOverride,
+	YearMonth,
 };
 
 /// One row a subscriber may need to refetch after a commit.
@@ -40,6 +41,8 @@ pub enum EntityRef {
 	Scenario(ScenarioId),
 	WidgetOverride(WidgetId),
 	MigrationApplied(String),
+	AccountIdentity(AccountId),
+	CategoryEmoji(CategoryId),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -146,6 +149,22 @@ pub struct MigrationAppliedRow {
 pub struct GoalRemoval {
 	pub id: GoalId,
 	pub goal: Option<Goal>,
+}
+
+/// `veritas_account_identity` as a row a command may also delete: `None` is
+/// no row, which shows the monogram.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AccountIdentityRow {
+	pub account: AccountId,
+	pub value: Option<AccountIdentity>,
+}
+
+/// `veritas_category_emoji`, deletable the same way: `None` is no row, which
+/// shows the name's suggestion.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CategoryEmojiRow {
+	pub category: CategoryId,
+	pub value: Option<CategoryEmoji>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -336,6 +355,8 @@ rows!(
 	WidgetOverride(WidgetOverrideRow),
 	MigrationApplied(MigrationAppliedRow),
 	GoalRemoval(GoalRemoval),
+	AccountIdentity(AccountIdentityRow),
+	CategoryEmoji(CategoryEmojiRow),
 );
 
 fn put<K: Ord + Clone, V>(map: &mut BTreeMap<K, V>, key: &K, value: Option<V>) {
@@ -963,5 +984,67 @@ impl Record for GoalRemoval {
 
 	fn entity(key: &GoalId) -> EntityRef {
 		EntityRef::Goal(key.clone())
+	}
+}
+
+impl Record for AccountIdentityRow {
+	type Key = AccountId;
+
+	fn key(&self) -> AccountId {
+		self.account.clone()
+	}
+
+	fn read(data: &BudgetData, key: &AccountId) -> Option<Self> {
+		Some(AccountIdentityRow {
+			account: key.clone(),
+			value: data.account_identities.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &AccountId, value: Option<Self>) {
+		put(
+			&mut data.account_identities,
+			key,
+			value.and_then(|row| row.value),
+		);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &AccountId) -> EntityRef {
+		EntityRef::AccountIdentity(key.clone())
+	}
+}
+
+impl Record for CategoryEmojiRow {
+	type Key = CategoryId;
+
+	fn key(&self) -> CategoryId {
+		self.category.clone()
+	}
+
+	fn read(data: &BudgetData, key: &CategoryId) -> Option<Self> {
+		Some(CategoryEmojiRow {
+			category: key.clone(),
+			value: data.category_emoji.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &CategoryId, value: Option<Self>) {
+		put(
+			&mut data.category_emoji,
+			key,
+			value.and_then(|row| row.value),
+		);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &CategoryId) -> EntityRef {
+		EntityRef::CategoryEmoji(key.clone())
 	}
 }

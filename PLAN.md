@@ -2,7 +2,7 @@
 
 > Drafted 2026-11-09 from Ryan's vision and an interview. Facts marked **VERIFY** have not yet been confirmed against Actual's source code. Phase 0 confirms or corrects them before anyone builds on them.
 >
-> **Pins:** Actual **v26.11.0** (reference checkout, `@actual-app/api`, schema manifest) · **macOS 27** minimum · private GitHub repo `veritas`.
+> **Pins:** Actual **v26.12.0** (reference checkout, `@actual-app/api`, schema manifest) · **macOS 27** minimum · private GitHub repo `veritas`.
 
 ## 0. How the fleet uses this document
 
@@ -80,7 +80,7 @@ Personal daily driver first. Open source later. Platforms: **macOS → iOS → W
   - Clone `actualbudget/actual` at a **pinned release tag** into a git-ignored `reference/actual/`. Agents read it.
   - Pin `@actual-app/api` at the same version in an isolated dev-only tool (`tools/actual-oracle/`). Tests open, mutate, compute and export budgets with Actual's real engine and diff the results against Veritas's.
 
-Ryan doesn't need to provide a fork. Phase 0 clones the reference itself at tag **v26.11.0**, the version Ryan runs.
+Ryan doesn't need to provide a fork. Phase 0 clones the reference itself at tag **v26.11.0**, the version Ryan ran then. D82 moved the pin to **v26.12.0**.
 
 ---
 
@@ -136,7 +136,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-IO-4 | Edits made in Veritas to data Actual understands look correct in Actual: budgets, transactions, transfers, splits, categories, goals as categories, bills as schedules, rules, custom reports and dashboard layout. | P0 |
 | R-IO-5 | Data Veritas doesn't model (unknown tables, unknown columns, unknown rule actions, unknown widget types, templates) passes through byte-identical. | P0 |
 | R-IO-6 | Veritas-only data lives in `veritas_*` tables inside the same SQLite file. Ryan accepted that Actual may drop it. In practice it survives, because Actual exports the raw db file. When re-importing, Veritas reconciles dangling references (for example, a goal whose category was deleted in Actual) without crashing. | P0 |
-| R-IO-7 | Version guard. Veritas compares the file's `__migrations__` ids to its supported manifest. A newer file opens **read-only** with a clear explanation. An older file is told to upgrade in Actual first. | P0 |
+| R-IO-7 | Version guard. Veritas compares the file's `__migrations__` ids to its supported manifest. A newer file opens **read-only** with a clear explanation. An older file is told to upgrade in Actual first. Amended by D85: an import from a newer Actual is read-write when every unknown migration is post-cutoff, and budgets live in Veritas's own document, which Actual's migrations never touch. | P0 |
 | R-IO-8 | Veritas never modifies the source zip or any Actual app data. Importing always copies. | P0 |
 | R-IO-9 | "Import from Actual on this Mac" reads the Electron app's budget directory directly, read-only, and refuses while Actual is running. | P2 |
 
@@ -219,7 +219,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-FC-4 | Goal ETA from the current contribution pace. | P0 |
 | R-WRAP-1 | Wrapped for any completed year (and the current year to date): total in and out, top categories and payees, biggest month, no-spend streaks, goals completed, net-worth change, and fun comparisons. Card-by-card presentation. | P0 |
 | R-WRAP-2 | Export cards as images, with a "hide amounts" redaction mode that shows percentages instead. | P0 |
-| R-AI-1 | Optional, **off by default**, on-device only (Apple Foundation Models on macOS). Natural-language Q&A over aggregates, Wrapped narration, plain-English forecast explanations. Read-only: it never mutates data. The app is fully functional without it. Nothing leaves the device. | P0 |
+| R-AI-1 | Optional, **off by default**, on-device only (Apple Foundation Models on macOS). Natural-language Q&A over aggregates, Wrapped narration, plain-English forecast explanations. Read-only: it never mutates data. The app is fully functional without it. Nothing leaves the device unless you export it or connect an AI app (D87). | P0 |
 
 ## 4.8 Reliability (R-REL)
 
@@ -228,9 +228,9 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-REL-1 | Every user action is exactly one SQLite transaction. A crash or power loss loses at most the in-flight action, and the file is always valid. | P0 |
 | R-REL-2 | `PRAGMA integrity_check` plus an **invariant audit** on open and before export. The audit covers transfer pairs consistent, split children summing to parent, no live rows referencing missing rows, budget months consistent, and mapping tables acyclic. Violations are reported and never auto-"fixed" silently. | P0 |
 | R-REL-3 | Automatic local snapshots: on open, before import/export/version changes/bulk edits/rule apply, and hourly while dirty. Retention is configurable (default 48 hourly, 30 daily, 12 monthly). One-click restore. | P0 |
-| R-REL-4 | Scheduled Actual-format `.zip` backup to a user-chosen folder (Ryan's OneDrive folder). The write is atomic (temp file then rename). Failures alert the user and never block editing. | P0 |
+| R-REL-4 | Scheduled Actual-format `.zip` backup to a user-chosen folder (Ryan's OneDrive folder). The write is atomic (temp file then rename). Failures alert the user and never block editing. Amended by D85: on by default, daily, folder chosen during onboarding, with a copy of the `.veritas` document beside the zip. | P0 |
 | R-REL-5 | Unlimited undo/redo per session, covering every command. | P0 |
-| R-REL-6 | Single-writer lock per budget, so a second window or instance on the same file gets read-only access. | P0 |
+| R-REL-6 | Single-writer lock per budget, so a second window or instance on the same file gets read-only access. Amended by D85: the lock belongs to the working copy bound to one document file, and other Macs are covered by the document's lease and conflict detection (D85 §4). | P0 |
 | R-REL-7 | The Rust core never panics across the FFI boundary. All failures are typed errors, and the UI shows actionable messages. | P0 |
 
 ## 4.9 Performance (R-PERF)
@@ -267,8 +267,9 @@ Sidebar:
 - **Accounts** (grouped, with balances)
 - **Bills**
 - **Goals**
-- **Reports** (dashboard, Net Profit, Sankey, custom reports)
-- **Insights** (Forecast, What-ifs, Wrapped, Statements, Tax)
+- **Reports** (the dashboard of widgets; Net Profit, Sankey, the standard reports and custom reports open from it)
+- **Insights** (Forecast, What-ifs, Wrapped, Statements, Tax, switched from the toolbar)
+- **Pinned** (any report, account or goal the user pinned; shown only once something is pinned, D89)
 - Settings: backups, Actual interop, AI, appearance
 
 ## 5.3 Design gate
@@ -318,6 +319,8 @@ Before Phase 2 UI work, WS-DESIGN delivers mockups of these screens for Ryan to 
 Dependency direction is strictly downward. `veritas-domain` depends on nothing internal. UI code never sees SQL or Actual column names.
 
 ## 6.2 Storage: the Actual file *is* the native format
+
+> Superseded by D85 (docs/adr/D85-native-store.md), 2026-12-05: Veritas keeps its own `.veritas` document and Actual becomes an import/export adapter. This section describes the current build until D85's Phase B ships.
 
 This is the key decision. Veritas's working file is an **Actual-schema SQLite database** (pinned version) plus additive `veritas_*` tables, stored per budget in a directory that mirrors Actual's layout:
 
@@ -383,6 +386,8 @@ Fixtures:
 - **Off the main thread.** Reports and forecasts run on a background queue in the core and are cancellable when the user navigates away.
 
 ## 6.6 Reliability engineering
+
+> Partly superseded by D85 (docs/adr/D85-native-store.md), 2026-12-05: the native document turns foreign keys on, enforced only between Veritas-only tables, so references into data that round-trips through Actual stay audited (D85 §2), and a new budget is built in the replacement directory for its destination's volume, then moved to the URL the save panel returned (D85 §5). The rest of this section stands. It describes the current build until D85's Phase B ships.
 
 - SQLite: WAL mode, `synchronous=FULL`, `foreign_keys` off (Actual's schema doesn't declare them; the invariant audit replaces them), and a busy timeout. Use bundled SQLite.
 - The audit (R-REL-2) lives in `veritas-store`. It runs on open, before export, and in every test.
@@ -467,8 +472,8 @@ Each workstream runs on its own branch (`ws/<id>`), in its own git worktree, and
 | Step | What | Where | Done when |
 |---|---|---|---|
 | P0.1 | Create the **private** GitHub repo `veritas`. Scaffold, toolchain pins, `xtask`, CI skeleton, seed `AGENTS.md`, `.gitignore`. Labels `finance`, `contract`, `file-format`; branch protection on `main` that enforces the merge bar (§0.2) | root | CI is green on an empty workspace; a test PR can't merge without review |
-| P0.2 | Clone Actual at tag **v26.11.0** into `reference/actual/` (read-only) | `reference/` | `xtask reference` reproduces it |
-| P0.3 | Build the oracle with `@actual-app/api@26.11.0` exactly (approved, Appendix B): `dump`, `apply`, `generate`; confirm the API works offline and headless | `tools/actual-oracle/` | `dump` on a fresh budget works with no server |
+| P0.2 | Clone Actual at the pinned tag (**v26.12.0** since D82) into `reference/actual/` (read-only) | `reference/` | `xtask reference` reproduces it |
+| P0.3 | Build the oracle with `@actual-app/api` at the pinned version exactly (**26.12.0** since D82; approved, Appendix B): `dump`, `apply`, `generate`; confirm the API works offline and headless | `tools/actual-oracle/` | `dump` on a fresh budget works with no server |
 | P0.4 | **VERIFY spikes** → write `docs/actual-format.md`, each claim citing reference file + line (see the checklist below) | `docs/` | Every VERIFY in this plan resolved or corrected |
 | P0.5 | Contracts v0: domain types, FFI surface skeleton, canonical dump schema, `veritas_*` v1 schema, error taxonomy | `contracts/`, `veritas-domain`, `veritas-ffi` | Compiles; Swift bindings generate |
 | P0.6 | Fixtures: `small`, `all-features`, `perf-100k` via the oracle | `fixtures/synthetic/` | Committed; dumps reproducible |
@@ -701,7 +706,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 |---|---|---|
 | D1 | Fresh repo; Actual as a pinned read-only reference + oracle. No fork, no clean room. | Recommendation (§2) |
 | D2 | Rust core shared by all UIs via UniFFI. | Ryan |
-| D3 | Working file = Actual-schema SQLite + `veritas_*` tables. | Recommendation (§6.2) |
+| D3 | Working file = Actual-schema SQLite + `veritas_*` tables. Superseded by D85. | Recommendation (§6.2) |
 | D4 | Lossless for Actual data. Veritas-only extras may be lost if Actual drops them; in practice they ride along. | Ryan |
 | D5 | Interop = file import/export. Live sync with actual-server is a **non-goal**; Ryan's server plans are ~10 years out. CRDT tables are untouched. | Ryan |
 | D6 | Envelope budgeting only in the v1 UI. Tracking budgets are preserved and read-only. | Assumption (Ryan uses envelopes) |
@@ -709,7 +714,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 | D8 | Credit cards stay on-budget and loans off-budget, matching Ryan's current setup. No forced migration. | Ryan |
 | D9 | Goal close = budget move + hide. It never re-files transactions. Category delete defaults to Archive. | Ryan + root-cause hypothesis, confirmed: deleting a category with a transfer target re-maps all its history and budgets to the target (see docs/actual-format.md) |
 | D10 | Bills = Actual schedules, with a per-bill auto/confirm choice. | Ryan |
-| D11 | AI is optional, off by default, on-device only, read-only. | Ryan |
+| D11 | AI is optional, off by default, on-device only, read-only. Narrowed by D87 (bring your own AI). | Ryan |
 | D12 | "Native but opinionated" UI. SwiftUI + AppKit tables. Minimum macOS 27. | Ryan |
 | D13 | US tax = summary export, not form-line mapping or liability estimates. | Ryan |
 | D14 | Bank sync is out of scope (Ryan enters everything manually). Bank-sync columns are preserved untouched. | Ryan |
@@ -718,7 +723,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 | D17 | Built for Ryan first and structured for open source later. MIT attribution kept from day one. | Ryan |
 | D18 | All Swift code lives in local packages; the thin `.xcodeproj` avoids fleet merge conflicts. | Engineering |
 | D19 | `cargo xtask` as the task runner; no globally installed build tools. | Ryan's isolation values |
-| D20 | Name: **Veritas**. Pins: Actual v26.11.0, macOS 27, private GitHub repo. | Ryan |
+| D20 | Name: **Veritas**. Pins: Actual v26.11.0 (moved to v26.12.0 by D82), macOS 27, private GitHub repo. | Ryan |
 | D21 | Fleet = Architect, code writers, code reviewers, coverage cowboys, Fred (§0.2). | Ryan |
 | D22 | Merge bar = CI green + reviewer + cowboy tests, and Fred too for `finance` PRs. | Ryan |
 | D23 | Gates pause only the work that depends on them. | Ryan |
@@ -728,7 +733,7 @@ Shared rule: views go in `VeritasMacUI`, view models in `VeritasKit`, and no bus
 
 None blocking. Ryan resolved everything on 2026-11-09:
 - name: Veritas
-- Actual version: v26.11.0
+- Actual version: v26.11.0 (moved to v26.12.0 on 2026-12-01, D82)
 - real-data fixtures: allowed locally
 - minimum OS: macOS 27
 - dependencies: approved
@@ -743,7 +748,7 @@ New questions found during the build go to Ryan as they come up (§0.1). Agents 
 
 # Appendix A: Actual internals cheat sheet
 
-Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4. This is a summary. [docs/actual-format.md](docs/actual-format.md) has the details, the file:line citations and the Architect's decisions.
+Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4, and re-pinned to v26.12.0 (sha 50f3cd0c43cf) by D82. This is a summary. [docs/actual-format.md](docs/actual-format.md) has the details, the file:line citations and the Architect's decisions.
 
 - **New budgets** copy `default-db.sqlite`, which already holds seed rows with fixed ids (3 category groups, 7 categories including "Starting Balances", 7 identity `category_mapping` rows), and run every migration on first load, which adds 12 dashboard widgets on one `Main` page. → Veritas creates budgets from a pinned template db that the oracle generates (`cargo xtask template`), committed in `crates/veritas-store/template/` because the oracle is dev-only. A test fails when the template's `__migrations__` don't match the manifest. The starter categories reuse the 3 seed groups and 7 seed categories by id (renamed and moved with plain updates, nothing deleted; "Starting Balances" is kept exactly) and add the rest as new rows (docs/finance/starter-categories.md).
 - **Migrations:** exactly **60** (57 up to `ADDITIVE_ONLY_CUTOFF = 1780606215001`, 3 after). `checkDatabaseValidity` fails a file with `out-of-sync-migrations` when it has applied ids but no migrations exist, has an unknown id ≤ the cutoff, has any unknown id while missing a known one, has a post-cutoff id while missing a pre-cutoff one, or its pre-cutoff ids aren't an exact ordered prefix. Otherwise missing ids are applied on load. → **Veritas never writes `__migrations__`.**
@@ -772,7 +777,7 @@ Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4. This is a summary. [do
   - A *leading* `+` doesn't parse. The "append to the current value" behavior comes from the field selecting all its text on focus, plus a rule that turns a lone typed operator into `<old text><op>`.
   - Invalid input in a field: transaction amounts keep the old value, budget cells save 0.
 - **Rounding:** ports use JS `Math.round` (halves toward +∞), never Rust's `f64::round`.
-- **`@actual-app/api`** (`packages/api`, v26.11.0, Node ≥ 22): `init`, `importBudget(path|buffer, {type:'actual'})`, `loadBudget`, `exportBudget()` → zip bytes, `aqlQuery`, CRUD for everything, budget month values (its `forNextMonth` is the manual hold only). It appears usable offline and headless (**VERIFY** in P0.3).
+- **`@actual-app/api`** (`packages/api`, v26.12.0, Node ≥ 22): `init`, `importBudget(path|buffer, {type:'actual'})`, `loadBudget`, `exportBudget()` → zip bytes, `aqlQuery`, CRUD for everything, budget month values (its `forNextMonth` is the manual hold only). It appears usable offline and headless (**VERIFY** in P0.3).
 
 # Appendix B: Dependencies (approved by Ryan, 2026-11-09)
 
@@ -786,6 +791,8 @@ Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4. This is a summary. [do
 | `chrono` | Civil dates | Mature |
 | `thiserror` | Typed errors | dtolnay |
 | `regex` | Actual rule `matches` conditions (approved 2026-11-10, D47) | rust-lang |
+| `csv` | Bank and app CSV import and export (approved 2026-12-05, D86) | BurntSushi |
+| `rmcp` | MCP protocol in the `veritas-mcp` helper binary only, stdio features only (approved 2026-12-05, D87) | Official MCP Rust SDK |
 | `proptest`, `insta`, `criterion`, `cargo-fuzz` (dev only) | Differential/property tests, snapshots, benchmarks, fuzzing | Mature |
 | `@actual-app/api` (dev only, pinned, `tools/actual-oracle`) | Test oracle | Actual project |
 | Apple frameworks: SwiftUI, AppKit, Swift Charts, PDFKit, Foundation Models | UI, charts, PDF, on-device AI | System, no install |
@@ -805,7 +812,7 @@ No third-party Swift packages are planned. Anything not on this list needs Ryan'
 - Read PLAN.md §0–§7 and your workstream brief before touching code.
 - Work only in your workstream's directories, on branch ws/<id>, in your own worktree. Delete the worktree and branch after merge.
 - Actual's behavior is the spec for anything touching the file format or budget math. Check reference/actual/ and the oracle; never guess. Cite file:line in PRs.
-- veritas-store is the only code that knows Actual column names. Never INSERT OR REPLACE an Actual row. Never hard-delete an Actual row. Never write __migrations__.
+- veritas-store is the only code that knows Actual column names. Never INSERT OR REPLACE an Actual row. Never hard-delete an Actual row. Never write __migrations__. (D85: from Phase A this rule names `veritas-actual`, the Actual adapter, and `veritas-store` becomes the native store.)
 - No unwrap/expect/panic in non-test core code. All errors are typed.
 - No business logic in Swift. Numbers on screen come from the core.
 - Every behavior change ships with a test, and parity changes ship with a differential test against the oracle.

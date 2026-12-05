@@ -382,6 +382,16 @@ struct RuleValueEditor: View {
 			}
 		case .date(let date):
 			dayPicker(date)
+		case .dateRange(let first, let second):
+			HStack(spacing: Spacing.s2) {
+				dayPicker(first) { new in
+					if case .dateRange(_, let second) = value { value = .dateRange(num1: new, num2: second) }
+				}
+				Text("and").foregroundStyle(.textSecondary).fixedSize()
+				dayPicker(second) { new in
+					if case .dateRange(let first, _) = value { value = .dateRange(num1: first, num2: new) }
+				}
+			}
 		case .month(let month):
 			dayPicker("\(month)-01")
 		case .year(let year):
@@ -413,9 +423,13 @@ struct RuleValueEditor: View {
 	}
 
 	private func dayPicker(_ day: String) -> some View {
+		dayPicker(day) { value = .date(date: $0) }
+	}
+
+	private func dayPicker(_ day: String, write: @escaping (String) -> Void) -> some View {
 		DatePicker("Date", selection: Binding(
-			get: { Self.date(day) ?? .now },
-			set: { value = .date(date: WorkspaceModel.today($0)) }
+			get: { Self.date(day) ?? AppClock.shared.now },
+			set: { write(WorkspaceModel.today($0)) }
 		), displayedComponents: .date)
 		.labelsHidden()
 		.fixedSize()
@@ -449,6 +463,7 @@ private struct IdPicker: View {
 	@Binding var selection: String?
 	let field: RuleField?
 	let names: BudgetNames
+	@Environment(\.identities) private var identities
 
 	var body: some View {
 		Picker(RuleWords.field(field ?? .payee), selection: $selection) {
@@ -456,7 +471,9 @@ private struct IdPicker: View {
 			Divider()
 			switch field {
 			case .account:
-				ForEach(names.accounts, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+				ForEach(names.accounts, id: \.id) { account in
+					AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(String?.some(account.id))
+				}
 			case .category:
 				ForEach(names.categoryGroups, id: \.id) { group in
 					Section(group.name) {

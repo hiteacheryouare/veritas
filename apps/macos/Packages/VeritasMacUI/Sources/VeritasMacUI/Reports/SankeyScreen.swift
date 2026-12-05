@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VeritasCore
 import VeritasDesign
@@ -48,6 +49,7 @@ struct SankeyScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.focusedSceneValue(\.budgetMonths, BudgetMonthActions(
 			canGoBack: true,
@@ -55,10 +57,11 @@ struct SankeyScreen: View {
 			previous: { Task { await model.previous() } },
 			next: { Task { await model.next() } }
 		))
-		.navigationTitle(model.title)
+		.navigationTitle(Screen.sankey.title)
 		.toolbar {
+			ToolbarItem(placement: .navigation) { ReportBackButton(workspace: workspace) }
 			ToolbarItem(placement: .navigation) {
-				PeriodStepper(canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "sankey")
+				PeriodStepper(model.title, canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "sankey")
 			}
 			ToolbarItem(placement: .primaryAction) {
 				SpanPicker(selection: model.span, choices: SankeySpan.allCases, title: \.title, id: "sankey.range") { span in
@@ -74,6 +77,7 @@ struct SankeyScreen: View {
 					}
 				}
 			}
+			ToolbarItem(placement: .primaryAction) { ReportPinButton(workspace: workspace, report: .sankey) }
 		}
 		.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }
@@ -88,15 +92,13 @@ struct SankeyScreen: View {
 struct SankeyCanvas: View {
 	let report: SankeyReport
 	let format: MoneyFormat
-	var compact = false
 	let open: (SankeyNode) -> Void
 	/// Each node's color, worked out once per report rather than on every redraw.
 	private let tokens: [ColorToken]
 
-	init(report: SankeyReport, format: MoneyFormat, compact: Bool = false, open: @escaping (SankeyNode) -> Void) {
+	init(report: SankeyReport, format: MoneyFormat, open: @escaping (SankeyNode) -> Void) {
 		self.report = report
 		self.format = format
-		self.compact = compact
 		self.open = open
 		tokens = Self.tokens(for: report)
 	}
@@ -112,7 +114,7 @@ struct SankeyCanvas: View {
 		GeometryReader { proxy in
 			let layout = SankeyLayout(report: report, size: proxy.size)
 			let lit = shown.map { SankeyHighlight($0, links: layout.links) }
-			let labelY = labelCenters(layout.nodes)
+			let labels = layout.labels(report: report, size: proxy.size, format: format, measure: SankeyLabelFonts.measure)
 			ZStack(alignment: .topLeading) {
 				Canvas { context, _ in
 					for ribbon in layout.ribbons {
@@ -130,12 +132,11 @@ struct SankeyCanvas: View {
 						}
 					}
 				}
+				ForEach(labels, id: \.node) { placed in
+					label(report.nodes[placed.node], placed)
+				}
 				ForEach(layout.nodes, id: \.index) { placed in
-					let node = report.nodes[placed.index]
-					if !compact || placed.rect.height >= 9 || node.column < 3 {
-						label(node, placed, y: labelY[placed.index] ?? placed.rect.midY)
-					}
-					nodeElement(node, placed)
+					nodeElement(report.nodes[placed.index], placed)
 				}
 				ForEach(layout.ribbons, id: \.flow) { ribbon in
 					flowElement(ribbon)
@@ -160,7 +161,7 @@ struct SankeyCanvas: View {
 				switch phase {
 				case .active(let location):
 					pointer = location
-					hovered = layout.target(at: location)
+					hovered = layout.target(at: location) ?? SankeyLabelPlacer.node(at: location, in: labels).map(SankeyTarget.node)
 				case .ended:
 					hovered = nil
 				}
@@ -203,7 +204,7 @@ struct SankeyCanvas: View {
 		.focused($focused, equals: placed.index)
 		.position(x: placed.rect.midX, y: placed.rect.midY)
 		.help(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
-		.accessibilityLabel("\(ReportWords.node(node)), \(format.amount(node.value, on: .register))")
+		.accessibilityLabel("\(ReportWords.node(node)), \(format.amount(node.value))")
 		.accessibilityHint(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
 		.accessibilityIdentifier("sankey.node.\(Self.identifier(node.key))")
 	}
@@ -219,72 +220,46 @@ struct SankeyCanvas: View {
 			.allowsHitTesting(false)
 			.accessibilityElement()
 			.accessibilityAddTraits(.isButton)
-			.accessibilityLabel("\(ReportWords.node(from)) → \(ReportWords.node(to)), \(format.amount(report.flows[ribbon.flow].value, on: .register))")
+			.accessibilityLabel("\(ReportWords.node(from)) → \(ReportWords.node(to)), \(format.amount(report.flows[ribbon.flow].value))")
 			.accessibilityAction { activate(.flow(ribbon.flow)) }
 			.accessibilityIdentifier("sankey.flow.\(Self.identifier(from.key)).\(Self.identifier(to.key))")
 	}
 
 	private func explanation(_ node: SankeyNode) -> some View {
 		VStack(alignment: .leading, spacing: 4) {
-			Text("Shortfall \(format.amount(node.value, on: .register))").font(.text(.body, weight: .semibold))
+			Text("Shortfall \(format.amount(node.value))").font(.text(.body, weight: .semibold))
 			Text(ReportWords.shortfallCaption).foregroundStyle(.textSecondary)
 		}
 		.padding(Spacing.s3)
 	}
 
-	/// Side labels in one column keep a line's height apart, so small neighbours
-	/// stack instead of overlapping; each stays as close to its node as it can.
-	private func labelCenters(_ nodes: [SankeyLayout.Node]) -> [Int: CGFloat] {
-		var centers: [Int: CGFloat] = [:]
-		let sides = nodes.filter { $0.labelSide != .above && (!compact || $0.rect.height >= 9 || report.nodes[$0.index].column < 3) }
-		for column in Dictionary(grouping: sides, by: { "\($0.labelSide)\(Int($0.rect.minX))" }).values {
-			var bottom = -CGFloat.infinity
-			for node in column.sorted(by: { $0.rect.midY < $1.rect.midY }) {
-				let height: CGFloat = compact || report.nodes[node.index].column == 3 ? 15 : 32
-				let center = max(node.rect.midY, bottom + height / 2)
-				centers[node.index] = center
-				bottom = center + height / 2
-			}
-		}
-		return centers
-	}
-
-	@ViewBuilder private func label(_ node: SankeyNode, _ placed: SankeyLayout.Node, y: CGFloat) -> some View {
+	@ViewBuilder private func label(_ node: SankeyNode, _ placed: SankeyPlacedLabel) -> some View {
 		let name = ReportWords.node(node)
-		let value = format.amount(node.value, on: .register)
-		let small = compact || node.column == 3
-		let width: CGFloat = 200
-		switch placed.labelSide {
-		case .above:
-			VStack(spacing: 0) {
-				Text(name).font(.text(.body, weight: .semibold))
-				Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary)
-			}
-			.frame(width: width)
-			.position(x: placed.rect.midX, y: placed.rect.minY - 16)
-			.allowsHitTesting(false)
-			.accessibilityHidden(true)
-		case .leading, .trailing:
-			let leading = placed.labelSide == .leading
-			Group {
-				if small {
-					HStack(spacing: 6) {
-						Text(name).font(.text(.caption, weight: .medium))
-						Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary)
-					}
-				} else {
-					VStack(alignment: leading ? .trailing : .leading, spacing: 0) {
-						Text(name).font(.text(.body, weight: .medium))
-						Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary)
-					}
+		let value = format.amount(node.value)
+		let single = node.column == 3
+		let leading = placed.side == .leading
+		Group {
+			if placed.side == .above {
+				VStack(spacing: 0) {
+					Text(name).font(.text(.body, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
+				}
+			} else if single {
+				HStack(spacing: 6) {
+					Text(name).font(.text(.caption, weight: .medium)).lineLimit(1).truncationMode(.tail)
+					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).fixedSize()
+				}
+			} else {
+				VStack(alignment: leading ? .trailing : .leading, spacing: 0) {
+					Text(name).font(.text(.body, weight: .medium)).lineLimit(1).truncationMode(.tail)
+					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
 				}
 			}
-			.lineLimit(1)
-			.frame(width: width, alignment: leading ? .trailing : .leading)
-			.position(x: leading ? placed.rect.minX - 10 - width / 2 : placed.rect.maxX + 10 + width / 2, y: y)
-			.allowsHitTesting(false)
-			.accessibilityHidden(true)
 		}
+		.frame(width: placed.frame.width, height: placed.frame.height, alignment: placed.side == .above ? .center : leading ? .trailing : .leading)
+		.position(x: placed.frame.midX, y: placed.frame.midY)
+		.allowsHitTesting(false)
+		.accessibilityHidden(true)
 	}
 
 	/// Spending groups take the category palette in order, and each category its
@@ -315,5 +290,18 @@ struct SankeyCanvas: View {
 
 	static func identifier(_ key: SankeyNodeKey) -> String {
 		"\(key.kind)" + (key.id.map { ".\($0)" } ?? "")
+	}
+}
+
+/// Label text measured in the faces the labels are drawn in.
+enum SankeyLabelFonts {
+	static let measure: SankeyLabelMeasure = { text, font in
+		let face: NSFont = switch font {
+		case .name: .systemFont(ofSize: 13, weight: .medium)
+		case .nameSmall: .systemFont(ofSize: 11, weight: .medium)
+		case .amount:
+			NSFont.systemFont(ofSize: 11, weight: .medium).fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 11) } ?? .systemFont(ofSize: 11, weight: .medium)
+		}
+		return ceil((text as NSString).size(withAttributes: [.font: face]).width) + 2
 	}
 }

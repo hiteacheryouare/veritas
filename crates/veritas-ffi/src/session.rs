@@ -159,15 +159,21 @@ impl<B: Backend> Core<B> {
 				read_only: session.read_only().map(Into::into),
 				can_undo: session.can_undo(),
 				can_redo: session.can_redo(),
+				undo_name: session.undo_name().map(|name| name.title().to_owned()),
+				redo_name: session.redo_name().map(|name| name.title().to_owned()),
 				checking: session.open_check_pending(),
 				snapshot_problem: session.snapshot_problem().map(ToString::to_string),
 				snapshot_problem_is_import: session.snapshot_problem_reason()
 					== Some(SnapshotReason::Import),
 				schedule_problem: session.schedule_problem().map(ToOwned::to_owned),
 				skipped_rows: session.load_report().skipped.len() as u64,
-				audit_findings: session
-					.audit_report()
-					.map(|report| report.violations.len() as u64),
+				audit_findings: match session.audit_report() {
+					Some(report) => Some(
+						report.violations.len() as u64
+							+ u64::from(AuditFinding::old_scale(session.data()?).is_some()),
+					),
+					None => None,
+				},
 				backup_folder: session
 					.backup_folder()
 					.map(|folder| folder.display().to_string()),
@@ -265,6 +271,10 @@ impl<B: Backend> Core<B> {
 		})
 	}
 
+	pub(crate) fn refresh_budget_range(&self, today: &str) -> Result<(), FfiError> {
+		self.call(|session| session.refresh_budget_range(crate::budget::civil_date(today)?))
+	}
+
 	pub(crate) fn budget_month(&self, month: Month, today: &str) -> Result<BudgetMonth, FfiError> {
 		self.call(|session| {
 			let today = crate::budget::civil_date(today)?;
@@ -300,10 +310,22 @@ impl<B: Backend> Core<B> {
 	pub(crate) fn audit_report(&self) -> Result<Option<Vec<AuditFinding>>, FfiError> {
 		self.call(|session| {
 			session.poll();
-			Ok(session
-				.audit_report()
-				.map(|report| report.violations.iter().map(AuditFinding::from).collect()))
+			let Some(report) = session.audit_report() else {
+				return Ok(None);
+			};
+			let mut findings: Vec<AuditFinding> =
+				report.violations.iter().map(AuditFinding::from).collect();
+			findings.extend(AuditFinding::old_scale(session.data()?));
+			Ok(Some(findings))
 		})
+	}
+
+	pub(crate) fn dismiss_old_scale_notice(&self) -> Result<Change, FfiError> {
+		self.call(|session| {
+			let rows = veritas_session::amount_scale::dismiss_notice_rows(session.data()?);
+			session.write_outside_undo(rows)
+		})
+		.map(|changes| Change::from(&changes))
 	}
 
 	pub(crate) fn perform(&self, command: Command) -> Result<Change, FfiError> {
@@ -484,8 +506,16 @@ impl Session {
 	}
 
 	/// `None` while the background check still runs, or if it couldn't run.
+	/// v31: with CLS-12.20's informational `oldScaleAmounts` finding last.
 	pub fn audit_report(&self) -> Result<Option<Vec<AuditFinding>>, FfiError> {
 		self.core.audit_report()
+	}
+
+	/// v31, CLS-12.20: dismisses the old-scale notice for good by stamping
+	/// `amount_scale = 2dp`, a settings write that is not an undo step. The
+	/// audit finding goes with it.
+	pub fn dismiss_old_scale_notice(&self) -> Result<Change, FfiError> {
+		self.core.dismiss_old_scale_notice()
 	}
 
 	/// The Budget screen for `month`, clamped to the months Actual has created.
@@ -541,8 +571,8 @@ impl Session {
 		self.core.reconciliation(&account_id, statement_balance)
 	}
 
-	/// Every goal, in budget order, as of `today` (`YYYY-MM-DD`). v12: with
-	/// the 0-place budget's note and flag (CLS-12.10, CLS-12.14).
+	/// Every goal, in budget order, as of `today` (`YYYY-MM-DD`). v31: with
+	/// the old-scale notice (CLS-12.20).
 	pub fn goals(&self, today: String) -> Result<GoalList, FfiError> {
 		self.core.goal_list(&today)
 	}
@@ -557,6 +587,15 @@ impl Session {
 	) -> Result<GoalClosePreview, FfiError> {
 		self.core
 			.goal_close_preview(&goal_id, &release_to_category_id, &today)
+	}
+
+	/// Call when the Budget screen opens, before `budget_month`: the months
+	/// reach three past the latest allocation, up to sixty after today's
+	/// (Actual 26.12, PAR-1). Every commit, undo and redo grows it too; this
+	/// catches a file changed before the screen opened. It never shrinks while
+	/// the budget stays open.
+	pub fn refresh_budget_range(&self, today: String) -> Result<(), FfiError> {
+		self.core.refresh_budget_range(&today)
 	}
 
 	pub fn budget_month(&self, month: Month, today: String) -> Result<BudgetMonth, FfiError> {
@@ -638,7 +677,7 @@ impl Session {
 	/// every few minutes, with the local date (`YYYY-MM-DD`). It collects the
 	/// background integrity check, takes the hourly snapshot when one is due,
 	/// and once a day runs Actual's schedule service: due and missed
-	/// auto-post bills are posted and paid ones move on, as one undo step,
+	/// auto-post bills are posted and paid ones move on, outside undo as in Actual,
 	/// gated by `metadata.json`'s `lastScheduleRun` as Actual gates it
 	/// (R-BILL-2). The change says what that posted, or that the check
 	/// turned the budget read-only.
@@ -657,6 +696,7 @@ pub(crate) mod tests {
 	use std::path::{Path, PathBuf};
 	use std::sync::atomic::{AtomicUsize, Ordering};
 
+	use veritas_engine::EnvelopeSheet;
 	use veritas_session::SnapshotReason;
 
 	use super::*;
@@ -918,6 +958,46 @@ pub(crate) mod tests {
 			Core::<veritas_store::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
 		});
 		assert_eq!(reopened.state().unwrap().read_only, None);
+	}
+
+	#[test]
+	fn cls_12_20_an_imported_yen_budget_shows_the_notice_until_dismissed() {
+		// An Actual import has no one-scale stamp. Read as yen, its budget
+		// amounts may be old, so the Budget screen, the Goals screen and the
+		// audit say so. Dismissing stamps the marker outside undo, and the
+		// notice and the finding both go.
+		let (_scratch, core) = imported("old-scale");
+		let (month, today) = this_month();
+		let as_yen = |core: &Core<veritas_store::Store>| {
+			core.call(|session| {
+				let mut data = session.data()?.clone();
+				data.format.currency_code = Some("JPY".to_owned());
+				let sheet = EnvelopeSheet::compute(&data, crate::budget::civil_date(&today)?)?;
+				let shown = crate::budget::budget_month(&data, &sheet, month)?;
+				Ok((shown.old_scale_notice, AuditFinding::old_scale(&data)))
+			})
+			.unwrap()
+		};
+		let (notice, finding) = as_yen(&core);
+		assert!(
+			notice
+				.unwrap()
+				.starts_with("Amounts in this budget are read at 2 decimals")
+		);
+		let finding = finding.unwrap();
+		assert_eq!(finding.check, crate::AuditCheck::OldScaleAmounts);
+		assert!(finding.detail.unwrap().contains("budget amounts"));
+		assert_eq!(
+			core.call(|session| Ok(AuditFinding::old_scale(session.data()?)))
+				.unwrap(),
+			None,
+			"the fixture's own 2-place currency has one scale"
+		);
+
+		core.dismiss_old_scale_notice().unwrap();
+		assert!(!core.state().unwrap().can_undo, "not an undo step");
+		let (notice, finding) = as_yen(&core);
+		assert_eq!((notice, finding), (None, None), "stamped for good");
 	}
 
 	#[test]
@@ -1451,6 +1531,183 @@ pub(crate) mod tests {
 	}
 
 	#[test]
+	fn the_months_grow_after_an_allocation_and_never_shrink_while_open() {
+		// PAR-1 rules 1 and 2, as Actual 26.12's desktop re-asks for the
+		// bounds after each change
+		let (_scratch, core) = imported("budget-range");
+		let (month, today) = this_month();
+		let far = Month {
+			year: 2999,
+			month: 1,
+		};
+		let last = core.budget_month(month, &today).unwrap().last_month;
+		let envelope = envelopes(&core.budget_month(month, &today).unwrap())[0].clone();
+		let set = |amount: i64| {
+			core.perform(Command::SetBudget {
+				month: last,
+				category_id: envelope.id.clone(),
+				amount,
+			})
+			.unwrap();
+		};
+		set(1234);
+		let extended: Month = crate::budget::year_month(last)
+			.unwrap()
+			.offset(3)
+			.unwrap()
+			.into();
+		assert_eq!(
+			core.budget_month(far, &today).unwrap().month,
+			extended,
+			"the edit itself adds the months"
+		);
+		core.refresh_budget_range(&today).unwrap();
+		assert_eq!(core.budget_month(far, &today).unwrap().month, extended);
+
+		set(0);
+		core.refresh_budget_range(&today).unwrap();
+		core.undo().unwrap();
+		core.undo().unwrap();
+		assert_eq!(
+			core.budget_month(far, &today).unwrap().month,
+			extended,
+			"the range never shrinks while the budget is open"
+		);
+	}
+
+	/// Fred's P1-11, with P1-9's numbers: with the Budget screen open, an
+	/// allocation in 2028-09 creates months through 2028-12, so rollover from
+	/// 2028-02 writes 11 rows and Car carries -30.00 into 2028-03.
+	#[test]
+	fn rollover_after_an_allocation_past_the_end_reaches_the_new_months() {
+		let (_scratch, core) = imported("small");
+		let today = "2027-03-10";
+		let ym = |text: &str| -> Month { veritas_domain::YearMonth::parse(text).unwrap().into() };
+		let far = ym("2999-01");
+		core.refresh_budget_range(today).unwrap();
+		assert_eq!(
+			core.budget_month(far, today).unwrap().month,
+			ym("2028-03"),
+			"small.zip allocates nothing past 2027-12"
+		);
+		let january = core.budget_month(ym("2028-01"), today).unwrap();
+		let car = envelopes(&january)[0].clone();
+		let other = envelopes(&january)[1].id.clone();
+		let account = core
+			.accounts()
+			.unwrap()
+			.accounts
+			.into_iter()
+			.find(|a| !a.off_budget && !a.closed)
+			.unwrap()
+			.id;
+		core.perform(Command::SetBudget {
+			month: ym("2028-02"),
+			category_id: car.id.clone(),
+			amount: 10_000,
+		})
+		.unwrap();
+		let mut purchase = typed(&account, -(13_000 + car.available));
+		purchase.date = "2028-02-10".to_owned();
+		purchase.category_id = Some(car.id.clone());
+		add(&core, purchase);
+		let available = |month: &str| {
+			envelopes(&core.budget_month(ym(month), today).unwrap())
+				.into_iter()
+				.find(|e| e.id == car.id)
+				.unwrap()
+				.available
+		};
+		assert_eq!(available("2028-02"), -3_000);
+
+		core.perform(Command::SetBudget {
+			month: ym("2028-09"),
+			category_id: other,
+			amount: 5_000,
+		})
+		.unwrap();
+		let rollover = || {
+			core.perform(Command::SetCarryover {
+				month: ym("2028-02"),
+				category_id: car.id.clone(),
+				carryover: true,
+			})
+			.unwrap();
+		};
+		let flagged = || -> Vec<String> {
+			core.call(|session| {
+				Ok(session
+					.data()?
+					.budget_cells
+					.values()
+					.filter(|cell| cell.category.as_str() == car.id && cell.carryover)
+					.map(|cell| cell.month.to_string())
+					.collect())
+			})
+			.unwrap()
+		};
+		rollover();
+		let months = flagged();
+		assert_eq!(months.len(), 11, "{months:?}");
+		assert_eq!(months.first().map(String::as_str), Some("2028-02"));
+		assert_eq!(months.last().map(String::as_str), Some("2028-12"));
+		assert_eq!(available("2028-03"), -3_000);
+		assert_eq!(available("2028-12"), -3_000);
+
+		core.undo().unwrap();
+		core.undo().unwrap();
+		assert!(flagged().is_empty());
+		assert_eq!(
+			core.budget_month(far, today).unwrap().month,
+			ym("2028-12"),
+			"undoing the allocation keeps the months"
+		);
+		rollover();
+		assert_eq!(flagged().len(), 11);
+	}
+
+	/// Fred's P1-12: a session date earlier than the latest it has seen
+	/// restarts from that date's own range, and no budget row changes.
+	#[test]
+	fn a_session_date_moving_back_restarts_the_budget_range() {
+		let (_scratch, core) = imported("small");
+		let ym = |text: &str| -> Month { veritas_domain::YearMonth::parse(text).unwrap().into() };
+		let far = ym("2999-01");
+		core.refresh_budget_range("2027-03-10").unwrap();
+		let january = core.budget_month(ym("2028-01"), "2027-03-10").unwrap();
+		let other = envelopes(&january)[1].id.clone();
+		let set = |amount: i64| {
+			core.perform(Command::SetBudget {
+				month: ym("2028-09"),
+				category_id: other.clone(),
+				amount,
+			})
+			.unwrap();
+		};
+		set(5_000);
+		assert_eq!(
+			core.budget_month(far, "2027-03-10").unwrap().month,
+			ym("2028-12")
+		);
+		set(0);
+		let cells = || {
+			core.call(|session| Ok(session.data()?.budget_cells.clone()))
+				.unwrap()
+		};
+		let before = cells();
+		assert_eq!(
+			core.budget_month(far, "2027-03-10").unwrap().month,
+			ym("2028-12")
+		);
+
+		assert_eq!(
+			core.budget_month(far, "2027-02-10").unwrap().month,
+			ym("2028-02")
+		);
+		assert_eq!(cells(), before);
+	}
+
+	#[test]
 	fn setting_a_budget_is_one_undo_step() {
 		// R-BUD-1, R-REL-5
 		let (_scratch, core) = imported("set-budget");
@@ -1592,6 +1849,146 @@ pub(crate) mod tests {
 			Some("Annual renewal in March".to_owned())
 		);
 		assert_eq!(note("  "), None);
+	}
+
+	fn group_note(core: &Core<veritas_store::Store>, id: &str) -> Option<String> {
+		let (month, today) = this_month();
+		core.budget_month(month, &today)
+			.unwrap()
+			.groups
+			.into_iter()
+			.find(|group| group.id == id)
+			.unwrap()
+			.note
+	}
+
+	fn first_group(core: &Core<veritas_store::Store>) -> String {
+		let (month, today) = this_month();
+		core.budget_month(month, &today).unwrap().groups[0]
+			.id
+			.clone()
+	}
+
+	fn notes_row(scratch: &Scratch, id: &str) -> Vec<(String, Option<String>)> {
+		let db = scratch.0.join("budget").join("db.sqlite");
+		let connection =
+			rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+				.unwrap();
+		let mut statement = connection
+			.prepare("SELECT id, note FROM notes WHERE id = ?")
+			.unwrap();
+		statement
+			.query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))
+			.unwrap()
+			.map(Result::unwrap)
+			.collect()
+	}
+
+	#[test]
+	fn a_group_note_is_saved_trimmed_under_the_groups_id_and_a_blank_one_removed() {
+		let (scratch, core) = imported("group-note");
+		let id = first_group(&core);
+		assert_eq!(group_note(&core, &id), None);
+
+		core.perform(Command::SetCategoryGroupNote {
+			group_id: id.clone(),
+			text: "  Everything we eat  ".to_owned(),
+		})
+		.unwrap();
+		assert_eq!(group_note(&core, &id), Some("Everything we eat".to_owned()));
+		assert_eq!(
+			notes_row(&scratch, &id),
+			[(id.clone(), Some("Everything we eat".to_owned()))],
+			"one notes row, keyed by the group id, as Actual's sidebar saves it"
+		);
+		assert_eq!(
+			core.state().unwrap().undo_name.as_deref(),
+			Some("Edit Note")
+		);
+
+		core.perform(Command::SetCategoryGroupNote {
+			group_id: id.clone(),
+			text: "  ".to_owned(),
+		})
+		.unwrap();
+		assert_eq!(group_note(&core, &id), None);
+		assert_eq!(
+			notes_row(&scratch, &id),
+			[(id, None)],
+			"blank empties the note, as a category's blank note does"
+		);
+	}
+
+	#[test]
+	fn a_group_note_is_one_undo_step() {
+		let (_scratch, core) = imported("group-note-undo");
+		let id = first_group(&core);
+		for text in ["First", "Second"] {
+			core.perform(Command::SetCategoryGroupNote {
+				group_id: id.clone(),
+				text: text.to_owned(),
+			})
+			.unwrap();
+		}
+
+		core.undo().unwrap();
+		assert_eq!(group_note(&core, &id), Some("First".to_owned()));
+		assert_eq!(
+			core.state().unwrap().redo_name.as_deref(),
+			Some("Edit Note")
+		);
+		core.undo().unwrap();
+		assert_eq!(group_note(&core, &id), None);
+		core.redo().unwrap();
+		core.redo().unwrap();
+		assert_eq!(group_note(&core, &id), Some("Second".to_owned()));
+	}
+
+	#[test]
+	fn a_group_note_on_an_unknown_group_is_not_found_and_leaves_no_undo_step() {
+		let (_scratch, core) = imported("group-note-missing");
+		assert!(matches!(
+			core.perform(Command::SetCategoryGroupNote {
+				group_id: "no-such-group".to_owned(),
+				text: "x".to_owned(),
+			}),
+			Err(FfiError::NotFound { .. })
+		));
+		assert_eq!(core.state().unwrap().undo_name, None);
+	}
+
+	#[test]
+	fn a_group_note_is_the_notes_row_actual_writes_for_the_same_group() {
+		let (_, today) = this_month();
+		let (scratch, base, ..) = two_account_base("group-note-oracle");
+		let core = imported_from(&scratch, &base, "veritas");
+		let id = first_group(&core);
+		core.perform(Command::SetCategoryGroupNote {
+			group_id: id.clone(),
+			text: "  Weekly stuff ".to_owned(),
+		})
+		.unwrap();
+		let veritas = scratch.0.join("veritas.zip");
+		core.export_actual_zip(&veritas.display().to_string(), &CancelToken::default())
+			.unwrap();
+
+		let actual = scratch.0.join("actual.zip");
+		let ops = serde_json::json!([{"op": "setNote", "id": id, "note": "Weekly stuff"}]);
+		if !actual_apply(&base, ops, &actual, &today) {
+			return;
+		}
+		let note = |zip: &Path| {
+			let dump = actual_reads(zip, &today).unwrap();
+			table(&dump, "notes")
+				.iter()
+				.find(|row| row["id"] == serde_json::json!(id))
+				.cloned()
+		};
+		assert_eq!(
+			note(&veritas),
+			Some(serde_json::json!({"id": id, "note": "Weekly stuff"}))
+		);
+		assert_eq!(note(&veritas), note(&actual));
 	}
 
 	#[test]
@@ -2206,11 +2603,11 @@ pub(crate) mod tests {
 	}
 
 	#[test]
-	fn a_zero_place_goal_keeps_spending_on_the_register_scale_and_never_reads_over() {
-		// CLS-12.14's example: a yen goal budgeted 30000 (budget scale), then a
-		// 500 yen purchase stored as -50000 (register scale). Spending to date
-		// is 50000 (shown as 500 yen), Available is the mixed -20000, and the
-		// Budget screen carries CLS-12.10's line.
+	fn a_yen_goal_reads_on_the_one_scale_like_any_other() {
+		// CLS-12.21 items 1 and 9: a yen goal of ¥150,000 (15000000), ¥30,000
+		// budgeted (3000000) and a ¥500 purchase (-50000). Spending to date is
+		// 50000 and Available 2950000, true figures, and a budget Veritas
+		// created carries the one-scale stamp, so no notice shows (CLS-12.20).
 		let scratch = Scratch::new("goal-yen");
 		let format = crate::NumberFormat {
 			currency: Some("JPY".to_owned()),
@@ -2231,48 +2628,31 @@ pub(crate) mod tests {
 			&CancelToken::default(),
 		)
 		.unwrap();
-		let id = new_goal(&core, "Camera", 30_000, None);
+		let id = new_goal(&core, "Camera", 15_000_000, None);
 		let category = goal_of(&core, &id).category_id;
 		let checking = new_account(&core, "Goal checking", crate::NewAccountKind::Checking, 0);
-		budget(&core, NOVEMBER, &category, 30_000);
+		budget(&core, NOVEMBER, &category, 3_000_000);
 		add(&core, bought(&checking, &category, "2026-11-12", -50_000));
 
 		let goal = goal_of(&core, &id);
 		assert_eq!(
 			(goal.target, goal.spent, goal.available),
-			(30_000, 50_000, -20_000)
+			(15_000_000, 50_000, 2_950_000)
 		);
 		assert_eq!(goal.spent, report_expense(&core, &category));
-		assert_eq!(goal.state, crate::GoalState::ReachedSpent);
-		assert_eq!(
-			goal.tone,
-			crate::MoneyTone::Neutral,
-			"the mixed -20000 is not an overspend: the real position is 29500 yen left"
-		);
+		assert_eq!(goal.state, crate::GoalState::Active);
+		assert_eq!(goal.tone, crate::MoneyTone::Available);
 		let (_, today) = this_month();
 		let month = core.budget_month(NOVEMBER, &today).unwrap();
-		assert_eq!(
-			month.mixed_scale_note.as_deref(),
-			Some(
-				"Spending is recorded at 2 places and budgets at 0, so these numbers mix both, as in Actual."
-			)
-		);
-		let list = core.goal_list(&today).unwrap();
-		assert_eq!(
-			list.mixed_scale_note, month.mixed_scale_note,
-			"CLS-12.10: the Goals screen carries the same line"
-		);
-		assert!(
-			list.zero_places,
-			"CLS-12.14: the shell words Available from this, never from the tone"
-		);
+		assert_eq!(month.old_scale_notice, None, "stamped when created");
+		assert_eq!(core.goal_list(&today).unwrap().old_scale_notice, None);
 	}
 
 	#[test]
 	fn the_goal_card_reads_its_tone_and_progress_from_the_core() {
 		// design/mockups/goals.html: 75% is $1,120 of $1,500, rounded down;
-		// Reached → Spent reads 100% and its target. A 2-place budget has no
-		// mixed-scale line, and a spent goal below zero is overspent there.
+		// Reached → Spent reads 100% and its target, and a spent goal below
+		// zero is overspent.
 		let (_scratch, core) = imported("goal-progress");
 		let id = new_goal(&core, "New laptop", 150_000, None);
 		let category = goal_of(&core, &id).category_id;
@@ -2306,9 +2686,8 @@ pub(crate) mod tests {
 
 		let (_, today) = this_month();
 		let month = core.budget_month(NOVEMBER, &today).unwrap();
-		assert_eq!(month.mixed_scale_note, None);
-		let list = core.goal_list(&today).unwrap();
-		assert_eq!((list.mixed_scale_note, list.zero_places), (None, false));
+		assert_eq!(month.old_scale_notice, None);
+		assert_eq!(core.goal_list(&today).unwrap().old_scale_notice, None);
 		let expected = match month.to_budget {
 			..0 => crate::MoneyTone::Overspent,
 			0 => crate::MoneyTone::Neutral,
@@ -4455,7 +4834,7 @@ pub(crate) mod tests {
 		}
 
 		#[test]
-		fn the_service_run_is_one_undo_step_and_saving_an_auto_post_bill_lets_it_run_again() {
+		fn the_service_run_is_not_an_undo_step_and_saving_an_auto_post_bill_lets_it_run_again() {
 			let (scratch, core) = imported("bill-service");
 			let checking = new_account(&core, "Everyday", crate::NewAccountKind::Checking, 0);
 			add_landlord(&core);
@@ -4516,19 +4895,22 @@ pub(crate) mod tests {
 			assert_eq!(bills(&core)[0].status, BillStatus::Paid);
 			assert_eq!(last_run(&metadata).as_deref(), Some(TODAY));
 			core.undo().unwrap();
-			let undone = data(&core);
-			assert!(
-				undone
+			assert_eq!(
+				data(&core)
 					.transactions
 					.values()
 					.filter(|t| t.schedule.as_ref().map(|s| s.as_str()) == Some("bill-1"))
-					.all(|t| t.tombstone)
+					.filter(|t| !t.tombstone)
+					.count(),
+				1,
+				"the run is not an undo step: undo takes back creating the bill, not the post"
 			);
+			core.redo().unwrap();
 			assert_eq!(bills(&core)[0].next_date.as_deref(), Some(TODAY));
 			assert_eq!(
 				last_run(&metadata).as_deref(),
 				Some(TODAY),
-				"undo doesn't touch metadata.json"
+				"undo and redo don't touch metadata.json"
 			);
 
 			core.perform(Command::PauseBill {
@@ -4755,16 +5137,16 @@ pub(crate) mod tests {
 				(row.amount.minor(), row.date.to_string().as_str()),
 				(251_000, "2026-11-29")
 			);
-			// Inside the 2-day window of a confirm-first bill, so it reads paid,
-			// and the next service run completes it.
+			// Paid before its date, so the one-time bill completes at once, as
+			// Actual 26.12's Post transaction does (Ryan's ruling on #160).
 			let pay = &paid.schedules[&veritas_domain::ScheduleId::new("pay")];
-			assert!(!pay.completed);
+			assert!(pay.completed);
 			assert_eq!(
 				crate::bills::bill_detail(&paid, "pay", crate::budget::civil_date(TODAY).unwrap())
 					.unwrap()
 					.bill
 					.status,
-				BillStatus::Paid
+				BillStatus::Completed
 			);
 		}
 	}

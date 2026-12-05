@@ -429,6 +429,10 @@ fn a_month_of_bills_posts_the_same_rows_whether_veritas_actual_or_both_open_the_
 		veritas.maintain(day.to_owned()).unwrap();
 		match day {
 			"2026-11-02" => {
+				assert!(
+					!veritas.state().unwrap().can_undo,
+					"the run is not an undo step, as in Actual"
+				);
 				veritas.undo().unwrap();
 				assert!(
 					veritas
@@ -436,7 +440,7 @@ fn a_month_of_bills_posts_the_same_rows_whether_veritas_actual_or_both_open_the_
 						.unwrap()
 						.entities
 						.is_empty(),
-					"undoing the run leaves the day marked done, so nothing reposts today"
+					"once a day"
 				);
 				let rent = veritas
 					.bills(day.to_owned())
@@ -446,8 +450,8 @@ fn a_month_of_bills_posts_the_same_rows_whether_veritas_actual_or_both_open_the_
 					.unwrap();
 				assert_eq!(
 					rent.status,
-					BillStatus::Due,
-					"rent is unpaid again, on its due day"
+					BillStatus::Paid,
+					"undo never takes back what the service posted"
 				);
 			}
 			"2026-11-13" => {
@@ -552,6 +556,41 @@ fn a_month_of_bills_posts_the_same_rows_whether_veritas_actual_or_both_open_the_
 	assert_eq!(schedules(&turns), schedules(&theirs));
 }
 
+#[test]
+fn opening_a_budget_on_a_bills_due_day_posts_it_and_leaves_nothing_to_undo() {
+	// R-BILL-2, R-REL-5: the app opens a budget and runs `maintain` at once.
+	// On all-features, Rent auto-posts on 3 Dec 2026, so the open posts it,
+	// and there's still nothing to undo or redo, as when Actual opens it.
+	const RENT_BILL: &str = "a03f874c-fde2-4296-b515-fa2f0fb33c4b";
+	let day = "2026-12-03";
+	let scratch = Scratch::new("open-undo");
+	let zip =
+		Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/all-features.zip");
+	let session = import(&scratch, &zip, "budget");
+	see(&session, day);
+	assert_eq!(bill_on(&session, RENT_BILL, day).status, BillStatus::Due);
+
+	let posted = session.maintain(day.to_owned()).unwrap();
+	assert!(
+		posted
+			.entities
+			.iter()
+			.any(|e| e.kind == EntityKind::Transaction),
+		"the open posted Rent"
+	);
+	assert_eq!(bill_on(&session, RENT_BILL, day).status, BillStatus::Paid);
+	let state = session.state().unwrap();
+	assert!(!state.can_undo, "opening a budget leaves nothing to undo");
+	assert!(!state.can_redo);
+	session.close().unwrap();
+
+	let session = reopen(&scratch, "budget");
+	see(&session, day);
+	session.maintain(day.to_owned()).unwrap();
+	assert!(!session.state().unwrap().can_undo, "nor does reopening it");
+	session.close().unwrap();
+}
+
 fn bill_on(session: &Session, id: &str, day: &str) -> veritas_ffi::BillSummary {
 	session
 		.bills(day.to_owned())
@@ -575,8 +614,8 @@ fn posted_id(dump: &Value, schedule: &str, date: i64) -> String {
 #[test]
 fn paid_with_an_edited_amount_and_date_writes_what_actual_writes_when_you_post_and_edit() {
 	// R-BILL-3: Paid on the confirm-first power bill, due Friday 13 Nov,
-	// paid on the 12th for 83.42. In Actual that's "Post transaction", then
-	// editing the row's amount and date.
+	// paid on the 12th for 83.42. In Actual that's "Post transaction", which
+	// since 26.12 moves the bill on, then editing the row's amount and date.
 	let scratch = Scratch::new("paid");
 	let base = household_base(&scratch);
 	let Some(oracle) = oracle() else { return };
@@ -595,11 +634,13 @@ fn paid_with_an_edited_amount_and_date_writes_what_actual_writes_when_you_post_a
 			date: day.to_owned(),
 		},
 	);
+	// Paid the day before the next date moves the bill on at once, as Actual
+	// 26.12's Post transaction does (Ryan's ruling for #160).
 	let paid = bill_on(&session, "power", day);
 	assert_eq!(
-		paid.status,
-		BillStatus::Paid,
-		"Actual counts the 12th as paying the 13th"
+		paid.next_date.as_deref(),
+		Some("2026-12-15"),
+		"the 12th pays the 13th, so the bill moves on (Sunday 13 Dec moves to Monday)"
 	);
 	let ours = scratch.join("ours.zip");
 	export(&session, &ours);
@@ -658,6 +699,48 @@ fn paid_with_an_edited_amount_and_date_writes_what_actual_writes_when_you_post_a
 		schedules(&theirs_later)["power"]
 	);
 	assert_eq!(posted(&ours_later), posted(&theirs_later));
+}
+
+#[test]
+fn the_daily_run_leaves_both_undo_names_as_they_were() {
+	let scratch = Scratch::new("run-names");
+	let base = household_base(&scratch);
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+	perform(
+		&session,
+		Command::PayBill {
+			bill_id: "paycheck".to_owned(),
+			amount: 251_250,
+			date: "2026-11-05".to_owned(),
+		},
+	);
+	perform(
+		&session,
+		Command::PauseBill {
+			bill_id: "paycheck".to_owned(),
+		},
+	);
+	session.undo().unwrap();
+	let before = session.state().unwrap();
+	assert_eq!(before.undo_name.as_deref(), Some("Mark Paid"));
+	assert_eq!(before.redo_name.as_deref(), Some("Pause Bill"));
+	assert!(before.can_redo);
+
+	let posted = session.maintain("2026-11-05".to_owned()).unwrap();
+	assert!(
+		!posted.entities.is_empty(),
+		"rent is overdue and auto-posts"
+	);
+	let after = session.state().unwrap();
+	assert_eq!(after.undo_name, before.undo_name);
+	assert_eq!(after.redo_name, before.redo_name);
+	assert!(after.can_redo);
+
+	session.redo().unwrap();
+	let redone = session.state().unwrap();
+	assert_eq!(redone.undo_name.as_deref(), Some("Pause Bill"));
+	assert_eq!(redone.redo_name, None);
 }
 
 #[test]
@@ -2592,17 +2675,15 @@ fn upcoming_bills_carry_their_amount_kind_account_and_category() {
 	assert_eq!(kinds("power").0, Some(veritas_ffi::BillAmountKind::About));
 	assert_eq!(kinds("water").0, Some(veritas_ffi::BillAmountKind::Between));
 	assert_eq!(kinds("savings").1, None, "a bill without a category");
-	// v14 paidTodayCounts: the bill editor's answer, on its next occurrence only.
+	// v30 paidTodayCounts: Post today pays a bill's next occurrence, and
+	// only that one, whenever the bill has an account (Actual 26.12 moves a
+	// bill posted early past its date).
 	let mut seen = std::collections::BTreeSet::new();
 	for row in &upcoming {
-		let editor = session
-			.bill(row.bill_id.clone(), "2026-11-01".to_owned())
-			.unwrap()
-			.paid_today_counts;
 		let first = seen.insert(row.bill_id.clone());
 		assert_eq!(
 			row.paid_today_counts,
-			first && editor,
+			first && row.account_id.is_some(),
 			"{} on {}",
 			row.bill_id,
 			row.date
@@ -2613,7 +2694,7 @@ fn upcoming_bills_carry_their_amount_kind_account_and_category() {
 	assert_eq!(
 		(water_rows[0].date.as_str(), water_rows[0].paid_today_counts),
 		("2026-11-18", true),
-		"two days out, Paid today pays the next occurrence"
+		"two days out, Post today pays the next occurrence"
 	);
 	assert!(water_rows[1..].iter().all(|row| !row.paid_today_counts));
 	let ours = scratch.join("ours.zip");
@@ -2951,6 +3032,10 @@ fn sample(kind: veritas_ffi::RuleValueKind, field: RuleField, group: &str) -> Ru
 		},
 		K::DateMonthOrYear => RuleValue::Month {
 			month: "2026-11".to_owned(),
+		},
+		K::DateRange => RuleValue::DateRange {
+			num1: "2026-11-01".to_owned(),
+			num2: "2026-11-30".to_owned(),
 		},
 		K::Bool => RuleValue::Bool { value: true },
 		K::Percent => RuleValue::Percent { percent: 50.0 },
@@ -3456,12 +3541,12 @@ fn a_range_bill_takes_its_smaller_amount_first_and_reads_actuals_either_way() {
 
 #[test]
 fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
-	// v15 paidTodayCounts against Actual's own verdict. Two confirm-first
+	// v30 paidTodayCounts against Actual's own verdict. Two confirm-first
 	// bills, one due in 2 days and one in 5. "Post today" on each, then the
-	// schedule service once both dates have passed: Actual moves a bill on
-	// only when it counted today's row as paying the occurrence (the other
-	// stays on its missed date), which is what the tray's flag must have
-	// said beforehand. Veritas and Actual must agree on both.
+	// schedule service once both dates have passed. Since 26.12 a post before
+	// the next date pays that occurrence, so both move on, which is what the
+	// tray's flag must have said beforehand (v15 asked first on the bill 5
+	// days out). Veritas and Actual must agree on both.
 	let scratch = Scratch::new("paid-today-counts");
 	let setup = import(&scratch, &small_zip(), "setup");
 	see(&setup, "2026-11-16");
@@ -3487,7 +3572,7 @@ fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
 			.paid_today_counts
 	};
 	assert!(flag("near"), "2 days out: Post today pays the occurrence");
-	assert!(!flag("far"), "5 days out: Post today doesn't");
+	assert!(flag("far"), "5 days out too, since Actual 26.12");
 	let base = scratch.join("base.zip");
 	export(&setup, &base);
 	setup.close().unwrap();
@@ -3517,9 +3602,9 @@ fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
 		ours,
 		[
 			("near".to_owned(), Some("2026-12-18".to_owned())),
-			("far".to_owned(), Some("2026-11-21".to_owned())),
+			("far".to_owned(), Some("2026-12-21".to_owned())),
 		],
-		"the service moved on exactly the bill the flag said Post today would pay"
+		"Post today moved on each bill the flag said it would pay"
 	);
 	session.close().unwrap();
 
@@ -3559,4 +3644,325 @@ fn paid_today_counts_says_whether_actuals_service_will_move_the_bill_on() {
 		})
 		.collect();
 	assert_eq!(ours, theirs, "Actual's service agrees");
+}
+
+#[test]
+fn a_date_range_rule_is_listed_runs_and_saves_as_actual_26_12_stores_it() {
+	// v30: Actual 26.12 takes `isbetween` on a date, two full days in either
+	// order with both ends counting (lc/server/rules/condition.ts:34-45,
+	// 339-345). Before, Veritas took such a rule for one Actual drops.
+	let choices = veritas_ffi::rule_choices().unwrap();
+	let date_ops: Vec<(RuleConditionOp, veritas_ffi::RuleValueKind)> = choices
+		.condition_fields
+		.iter()
+		.find(|choice| choice.field == RuleField::Date)
+		.unwrap()
+		.ops
+		.iter()
+		.map(|choice| (choice.op, choice.value))
+		.collect();
+	assert!(date_ops.contains(&(
+		RuleConditionOp::IsBetween,
+		veritas_ffi::RuleValueKind::DateRange
+	)));
+
+	let scratch = Scratch::new("date-range");
+	let session = import(&scratch, &small_zip(), "veritas");
+	see(&session, "2026-11-12");
+	let range = RuleValue::DateRange {
+		num1: "2026-11-10".to_owned(),
+		num2: "2026-11-01".to_owned(),
+	};
+	let rule = create_rule(
+		&session,
+		draft(
+			RuleConditionsOp::And,
+			vec![condition(
+				RuleField::Date,
+				RuleConditionOp::IsBetween,
+				range.clone(),
+			)],
+			vec![set(RuleField::Notes, words("early november"))],
+		),
+	);
+	let listed = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|sentence| sentence.id == rule)
+		.unwrap();
+	assert_eq!(listed.access, RuleAccess::Editable);
+	assert!(listed.runs_in_veritas);
+	assert_eq!(listed.conditions[0].value, range);
+
+	for (id, date) in [
+		("before", "2026-10-31"),
+		("first", "2026-11-01"),
+		("last", "2026-11-10"),
+		("after", "2026-11-11"),
+	] {
+		perform(&session, spend(id, date, -1_000, None, Some("Shop"), None));
+	}
+	let notes: Vec<(String, Option<String>)> = scheduled_rows_all(&session)
+		.into_iter()
+		.filter(|row| ["before", "first", "last", "after"].contains(&row.id.as_str()))
+		.map(|row| (row.id, row.notes))
+		.collect();
+	let early = |id: &str| (id.to_owned(), Some("early november".to_owned()));
+	assert_eq!(
+		notes,
+		[
+			("after".to_owned(), None),
+			early("last"),
+			early("first"),
+			("before".to_owned(), None)
+		]
+	);
+	session.close().unwrap();
+
+	let stored: String = sqlite(&scratch, "veritas")
+		.query_row(
+			"SELECT conditions FROM rules WHERE id = ?",
+			[&rule],
+			|row| row.get(0),
+		)
+		.unwrap();
+	assert_eq!(
+		stored,
+		r#"[{"op":"isbetween","field":"date","value":{"num1":"2026-11-10","num2":"2026-11-01"},"type":"date"}]"#
+	);
+}
+
+#[test]
+fn posting_a_bill_before_its_date_moves_it_on_or_ends_it() {
+	// Actual 26.12's postTransactionForSchedule (lc/server/schedules/app.ts:
+	// 624-635): a post before the next date pays that occurrence. Ending an
+	// auto-post bill lets the service run again today, as updateSchedule does.
+	let scratch = Scratch::new("post-early");
+	let session = import(&scratch, &small_zip(), "veritas");
+	see(&session, "2026-11-05");
+	create(
+		&session,
+		"water",
+		bill(
+			"Water",
+			CITY_POWER,
+			BillAmount::Exact { amount: -4_000 },
+			monthly("2026-11-20", None),
+			None,
+			false,
+		),
+	);
+	create(
+		&session,
+		"permit",
+		bill(
+			"Parking permit",
+			CITY_POWER,
+			BillAmount::Exact { amount: -6_000 },
+			BillDate::Once {
+				date: "2026-11-25".to_owned(),
+			},
+			None,
+			true,
+		),
+	);
+	session.maintain("2026-11-05".to_owned()).unwrap();
+	assert_eq!(last_run(&scratch, "veritas").as_deref(), Some("2026-11-05"));
+
+	perform(
+		&session,
+		Command::PostBillNow {
+			bill_id: "water".to_owned(),
+			dated_today: false,
+		},
+	);
+	let water = bill_on(&session, "water", "2026-11-05");
+	assert_eq!(water.next_date.as_deref(), Some("2026-12-20"));
+	assert_eq!(water.last_paid_date.as_deref(), Some("2026-11-20"));
+
+	perform(
+		&session,
+		Command::PostBillNow {
+			bill_id: "permit".to_owned(),
+			dated_today: true,
+		},
+	);
+	let permit = bill_on(&session, "permit", "2026-11-05");
+	assert_eq!(permit.status, BillStatus::Completed);
+	assert_eq!(permit.last_paid_date.as_deref(), Some("2026-11-05"));
+	assert_eq!(last_run(&scratch, "veritas"), None);
+
+	// Ryan's ruling for #160: Paid before the next date moves the bill on at
+	// once too, even dated inside the window where it counts anyway.
+	perform(
+		&session,
+		Command::PayBill {
+			bill_id: "water".to_owned(),
+			amount: -4_150,
+			date: "2026-12-19".to_owned(),
+		},
+	);
+	let water = bill_on(&session, "water", "2026-11-05");
+	assert_eq!(water.next_date.as_deref(), Some("2027-01-20"));
+	assert_eq!(water.last_paid_amount, Some(-4_150));
+	session.close().unwrap();
+}
+
+#[test]
+fn one_time_bills_that_have_run_and_ended_bills_are_listed_as_ended_but_paused_ones_are_not() {
+	let scratch = Scratch::new("ended-group");
+	let session = import(&scratch, &small_zip(), "veritas");
+	see(&session, "2026-10-31");
+	let once = |date: &str| BillDate::Once {
+		date: date.to_owned(),
+	};
+	let amount = BillAmount::Exact { amount: -4_000 };
+	create(
+		&session,
+		"ran",
+		bill("Ran", ACME, amount, once("2026-11-10"), None, true),
+	);
+	create(
+		&session,
+		"ahead",
+		bill("Ahead", ACME, amount, once("2026-12-20"), None, false),
+	);
+	create(
+		&session,
+		"rent",
+		bill(
+			"Rent",
+			LANDLORD,
+			amount,
+			monthly("2026-11-01", None),
+			None,
+			false,
+		),
+	);
+	let series = |id: &str, start: &str, end: BillRepeatEnd, auto_post: bool| {
+		create(
+			&session,
+			id,
+			bill(
+				id,
+				LANDLORD,
+				amount,
+				repeat(start, 1, BillFrequency::Monthly, None, end),
+				None,
+				auto_post,
+			),
+		);
+	};
+	series(
+		"dated",
+		"2026-09-10",
+		BillRepeatEnd::OnDate {
+			date: "2026-11-10".to_owned(),
+		},
+		true,
+	);
+	series(
+		"counted",
+		"2026-10-10",
+		BillRepeatEnd::AfterOccurrences { count: 2 },
+		true,
+	);
+	series(
+		"lastdue",
+		"2026-09-10",
+		BillRepeatEnd::OnDate {
+			date: "2026-11-10".to_owned(),
+		},
+		false,
+	);
+	series(
+		"later",
+		"2026-09-10",
+		BillRepeatEnd::OnDate {
+			date: "2027-12-10".to_owned(),
+		},
+		true,
+	);
+	series(
+		"morecount",
+		"2026-10-10",
+		BillRepeatEnd::AfterOccurrences { count: 6 },
+		true,
+	);
+	create(
+		&session,
+		"paused",
+		bill(
+			"Paused",
+			LANDLORD,
+			amount,
+			monthly("2026-11-05", None),
+			None,
+			false,
+		),
+	);
+	create(
+		&session,
+		"stopped",
+		bill(
+			"Stopped",
+			LANDLORD,
+			amount,
+			monthly("2026-11-07", None),
+			None,
+			false,
+		),
+	);
+	perform(
+		&session,
+		Command::PauseBill {
+			bill_id: "paused".to_owned(),
+		},
+	);
+	perform(
+		&session,
+		Command::EndBill {
+			bill_id: "stopped".to_owned(),
+		},
+	);
+	see(&session, "2026-11-13");
+	session.maintain("2026-11-13".to_owned()).unwrap();
+
+	let ended = |id: &str| bill_on(&session, id, "2026-11-13").is_ended;
+	assert_eq!(
+		bill_on(&session, "ran", "2026-11-13").state,
+		BillState::Active,
+		"Actual only completes a one-time bill on a later run"
+	);
+	assert!(ended("ran"), "a one-time bill that posted is done");
+	assert!(
+		ended("dated"),
+		"a repeating bill whose end date has passed is done"
+	);
+	assert!(
+		ended("counted"),
+		"a repeating bill that used its last occurrence is done"
+	);
+	assert!(
+		!ended("lastdue"),
+		"the last occurrence is still unpaid, so the bill is not done"
+	);
+	assert!(!ended("later"), "an end date still ahead keeps it listed");
+	assert!(
+		!ended("morecount"),
+		"occurrences still to come keep it listed"
+	);
+	assert!(ended("stopped"), "an ended bill is done");
+	assert!(
+		!ended("ahead"),
+		"a one-time bill still ahead stays in the list"
+	);
+	assert!(!ended("rent"), "a repeating bill stays in the list");
+	assert!(!ended("paused"), "a paused bill is not an ended one");
+	assert_eq!(
+		bill_on(&session, "paused", "2026-11-13").state,
+		BillState::Paused
+	);
+	session.close().unwrap();
 }

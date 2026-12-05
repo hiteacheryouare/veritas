@@ -22,12 +22,8 @@ public struct ScenarioDraft: Hashable, Sendable {
 			}
 		}
 
-		/// A goal contribution is a budget move, on the budget's scale; the
-		/// others are transactions, on the register's (CLS-12.9).
-		public var scale: MoneyFormat.Scale {
-			self == .goalContribution ? .budget : .register
-		}
-
+		/// A goal contribution is a budget move, so its field opens on the budget's currency.
+		public var isBudgetMove: Bool { self == .goalContribution }
 	}
 
 	/// Money out is Actual's negative sign; for a percent or income change,
@@ -56,7 +52,7 @@ public struct ScenarioDraft: Hashable, Sendable {
 	public var incomeByPercent: Bool
 	/// What's typed for a percent, such as `10` or `2.5`.
 	public var percentText: String
-	/// The magnitude the amount field opens on, on `kind.scale`.
+	/// The magnitude the amount field opens on, .
 	public var magnitude: Int64
 
 	public init(today: String, accountID: String? = nil) {
@@ -144,7 +140,7 @@ public struct ScenarioDraft: Hashable, Sendable {
 
 	public static let percentMissing = "Enter a percent, such as 10 or 2.5."
 
-	/// The change to send, with `magnitude` on `kind.scale` when the kind takes
+	/// The change to send, with `magnitude` when the kind takes
 	/// an amount, and `percent` in basis points, as the core read the percent
 	/// field, when it takes one. Throws the line to show when a choice is missing.
 	public func change(magnitude: Int64, percent: Int64? = nil) throws(Problem) -> ScenarioChange {

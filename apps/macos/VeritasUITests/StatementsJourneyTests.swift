@@ -35,6 +35,7 @@ final class StatementsJourneyTests: XCTestCase {
 		app.buttons["statements.previous"].click()
 		XCTAssertTrue(waitUntil { self.text(basis) != before && self.text(basis).hasPrefix("As of ") }, text(basis))
 		XCTAssertTrue(app.buttons["statements.next"].isEnabled, "a past date can step forward again")
+		XCTAssertTrue(app.buttons["statements.period"].exists, "the period button sits between the arrows")
 		attachScreenshot(of: app, named: "balance-sheet-earlier")
 	}
 
@@ -74,6 +75,27 @@ final class StatementsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testThePacketSheetListsThePagesAndTakesAPreface() {
+		let app = openStatements()
+		export("Statement packet…", in: app)
+		let sheet = app.descendants(matching: .any)["statements.packet"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		let add = app.descendants(matching: .any)["statements.packet.add"]
+		add.click()
+		app.menuItems["Preface"].click()
+		let text = app.textViews["statements.packet.text"]
+		XCTAssertTrue(text.waitForExistence(timeout: 5))
+		text.click()
+		text.typeText("Dear reader")
+		attachScreenshot(of: app, named: "statement-packet")
+		app.buttons["Done"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+		export("Statement packet…", in: app)
+		XCTAssertTrue(app.descendants(matching: .any)["statements.packet"].waitForExistence(timeout: 5))
+		app.buttons["Done"].click()
+	}
+
+	@MainActor
 	private func export(_ item: String, in app: XCUIApplication) {
 		let menu = app.descendants(matching: .any)["statements.export"]
 		XCTAssertTrue(menu.waitForExistence(timeout: 5))
@@ -102,9 +124,7 @@ final class StatementsJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.sidebar("insights").click()
-		let statements = app.sidebar("statements")
-		XCTAssertTrue(statements.waitForExistence(timeout: 5))
-		statements.click()
+		app.switchPage(to: "Statements")
 		XCTAssertTrue(app.screen("statements").waitForExistence(timeout: 5))
 		XCTAssertTrue(app.descendants(matching: .any)["statements.paper"].waitForExistence(timeout: 5))
 		return app

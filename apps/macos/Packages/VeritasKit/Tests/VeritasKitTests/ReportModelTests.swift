@@ -27,6 +27,15 @@ struct ReportPeriodTests {
 		#expect(ReportPeriod.intervals(["2026-06", "2026-07"]) == ["Jun", "Jul"], "a year of months or less keeps the short headings")
 	}
 
+	@Test func quartersAreNamedByTheirFirstMonth() {
+		#expect(ReportPeriod.interval("2026-04", unit: .quarterly) == "Q2")
+		#expect(ReportPeriod.interval("2026-10", unit: .quarterly) == "Q4")
+		#expect(ReportPeriod.intervals(["2026-01", "2026-04"], unit: .quarterly) == ["Q1", "Q2"])
+		let fiveQuarters = ReportPeriod.intervals(["2025-10", "2026-01", "2026-04", "2026-07", "2026-10"], unit: .quarterly)
+		#expect(fiveQuarters == ["Q4 2025", "Q1 2026", "Q2 2026", "Q3 2026", "Q4 2026"])
+		#expect(ReportIntervalUnit.quarterly.title == "Quarterly")
+	}
+
 	@Test func rangesReadAsTheMockupsWriteThem() {
 		let six = MonthSpan.sixMonths.period(endingIn: Month(year: 2026, month: 11), current: ReportPeriod(first: Month(year: 2026, month: 11), last: Month(year: 2026, month: 11)))
 		#expect(six.title == "June to November 2026")

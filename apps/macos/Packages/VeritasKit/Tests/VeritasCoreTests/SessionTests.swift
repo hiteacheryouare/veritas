@@ -214,7 +214,7 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 	#expect(reached.tone == .available)
 	#expect(reached.spent == 0)
 	let month = try session.budgetMonth(month: november, today: today)
-	#expect(month.mixedScaleNote == nil)
+	#expect(month.oldScaleNotice == nil)
 
 	let preview = try session.goalClosePreview(
 		goalId: goalId, releaseToCategoryId: nil, today: today)
@@ -233,13 +233,16 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 	#expect(retargeted.reachedMonth == november)
 	#expect(retargeted.target == 150_000)
 
-	#expect(try evaluateBudgetAmount(text: "5000", style: .commaDot, decimalPlaces: 0) == 5_000)
-	#expect(try evaluateBudgetAmount(text: "12.50+3", style: .commaDot, decimalPlaces: 2) == 1_550)
-	let yen = try budgetAmountEditText(amount: 5_000, style: .commaDot, decimalPlaces: 0)
+	#expect(try evaluateAmount(text: "5000", style: .commaDot) == 500_000)
+	#expect(try evaluateAmount(text: "12.50+3", style: .commaDot) == 1_550)
+	let yen = try budgetAmountEditText(amount: 500_000, style: .commaDot, currency: "JPY")
 	#expect(yen == "5,000")
-	#expect(try evaluateBudgetAmount(text: yen, style: .commaDot, decimalPlaces: 0) == 5_000)
+	#expect(try evaluateAmount(text: yen, style: .commaDot) == 500_000)
+	#expect(try budgetAmountEditText(amount: 150_050, style: .commaDot, currency: "JPY") == "1,500.50")
 	#expect(
-		try budgetAmountEditText(amount: 123_450, style: .commaDot, decimalPlaces: 2, hideDecimals: true)
+		try budgetAmountEditText(amount: 150_050, style: .commaDot, currency: "JPY", hideDecimals: true) == "1,501")
+	#expect(
+		try budgetAmountEditText(amount: 123_450, style: .commaDot, currency: "USD", hideDecimals: true)
 			== "1,235")
 	#expect(try amountEditText(amount: 123_400, style: .commaDot, hideDecimals: true) == "1,234")
 }
