@@ -16,7 +16,7 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 
 ### D3. What is the working file format?
 - **Options:** a Veritas-native schema with import/export translation / Actual's SQLite schema plus additive `veritas_*` tables
-- **Decision:** The Actual-schema SQLite file *is* the native format, plus `veritas_*` tables. Round trip by construction; `veritas-store` is the only code that knows physical Actual names.
+- **Decision:** The Actual-schema SQLite file *is* the native format, plus `veritas_*` tables. Round trip by construction; `veritas-store` is the only code that knows physical Actual names. Superseded by D85.
 - **Date:** 2026-11-09
 
 ### D4. How lossless must interop be?
@@ -56,7 +56,7 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 
 ### D11. AI features?
 - **Options:** none / cloud / on-device only
-- **Decision:** Optional, off by default, on-device only (Apple Foundation Models), read-only.
+- **Decision:** Optional, off by default, on-device only (Apple Foundation Models), read-only. Narrowed by D87: this still holds for Mo Nee and anything that runs inside Veritas, and a user may export a snapshot or connect their own AI app.
 - **Date:** 2026-11-09
 
 ### D12. UI technology and look?
@@ -263,12 +263,12 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 
 ### D52. Does Veritas need Actual to start?
 - **Options:** Actual-first (import is the way in) / Veritas stands on its own
-- **Decision:** Veritas stands on its own, with excellent Actual interop (R-IO-0). Ryan chose to keep the Actual-format SQLite file as Veritas's native storage, so a budget made in Veritas is a valid Actual budget from the first write and export stays lossless by construction.
+- **Decision:** Veritas stands on its own, with excellent Actual interop (R-IO-0). Ryan chose to keep the Actual-format SQLite file as Veritas's native storage, so a budget made in Veritas is a valid Actual budget from the first write and export stays lossless by construction. The storage clause is superseded by D85; "Veritas stands on its own" stands.
 - **Date:** 2026-11-10
 
 ### D53. What does first launch offer?
 - **Options:** a guided new budget first / a blank new budget first / two equal choices
-- **Decision:** Two equal choices, New budget and Import from Actual, with neither one primary. This replaces PLAN §9 scenario 20.
+- **Decision:** Two equal choices, New budget and Import from Actual, with neither one primary. This replaces PLAN §9 scenario 20. Superseded by D86: one onboarding flow, with import as a step inside it.
 - **Date:** 2026-11-10
 
 ### D54. Which categories does a new budget start with?
@@ -308,7 +308,7 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 
 ### D61. Sidebar group label and new-budget account types
 - **Options:** "Investments" / "Other assets" / Ryan's own wording
-- **Decision:** The third sidebar group reads "Investments & Other assets". Setup offers ten account types (Checking, Savings, Cash, Credit card, Line of credit, Investment, Retirement, Property, Loan, Mortgage), with debts entered as a positive "Amount owed". A line of credit is on budget like a card (D8), and the setup HSA account is an Investment.
+- **Decision:** The third sidebar group reads "Investments & Other assets". Setup offers ten account types (Checking, Savings, Cash, Credit card, Line of credit, Investment, Retirement, Property, Loan, Mortgage), with debts entered as a positive "Amount owed". A line of credit is on budget like a card (D8), and the setup HSA account is an Investment. Amended by D88: Vehicle and Other asset join the picker, off budget, making twelve types.
 - **Date:** 2026-11-11
 
 ### D62. Currency codes that aren't in Actual's table (CLS-12.7)
@@ -429,4 +429,28 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 ### D89. Pinned sidebar items are local to each budget
 - **Options:** store pins in the budget's database / keep them with the other per-budget local settings / keep them app-wide
 - **Decision:** Pins sit with the other per-budget local settings (`LocalBudgetSettings.pins(for:)`), keyed by the budget's folder, so an Actual round trip never carries them and a budget keeps its own. A pin is a report (Net Profit, Sankey, a standard report, a custom report or a dashboard card), an account or a goal. The sidebar's fixed rows are Budget, Accounts, Bills, Goals, Reports and Insights; Pinned shows below them only while something is pinned. A pin whose target can't be found when the sidebar resolves its names (a deleted goal or account, a removed card) is hidden but stays in the saved list, so it comes back if the thing does. A read that fails for a moment hides the pins that read feeds for one pass, until the next change refreshes the names. Deleting a budget clears its pins.
+- **Date:** 2026-12-05
+
+## General-purpose direction
+
+Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own identity, and keeps exporting to Actual and other formats close to losslessly. D85 to D88 carry this out. Each has its own file in `docs/adr/` with options, consequences, a phased plan and Ryan's answers to its open questions, all given on 2026-12-05.
+
+### D85. What is the working file format now?
+- **Options:** keep the Actual file / a native schema modeling every Actual column / a native schema for Veritas's model, with the imported Actual file kept read-only as an origin that export replays onto / a native schema with Actual exports rebuilt from scratch
+- **Decision:** The third. Veritas owns its SQLite schema, and Actual becomes an adapter crate whose round trip is proved by the oracle and the canonical dump, as today. A budget is one `.veritas` document file, saved atomically so any copy is consistent, with the Actual origin inside it, because Ryan's criterion was whatever is easiest to back up and move between devices. A daily Actual zip backup is on by default. Supersedes D3 and D52's storage clause. See [D85-native-store.md](D85-native-store.md).
+- **Date:** 2026-12-05
+
+### D86. How do other apps' files come in and go out?
+- **Options:** providers in Swift / providers in a Rust crate behind one import and one export interface
+- **Decision:** A Rust crate, `veritas-providers`, with a staged import plan the user reviews, per-provider loss lists, dedupe by stable id, fingerprint and hand-entry matching (always a click), and one onboarding flow with import inside it. OFX export only, no QFX. `csv` approved; `encoding_rs`, `quick-xml` and `schemars` declined, so those parts are hand-written. Supersedes D53. See [D86-import-export-providers.md](D86-import-export-providers.md).
+- **Date:** 2026-12-05
+
+### D87. How can people use their own AI?
+- **Options:** snapshot export / a proposal format with an approval inbox / a local stdio MCP server (Ryan picked all three); for the sandbox: helper reads the budget / socket relay / XPC service / redacted read model plus an inbox folder in an App Group
+- **Decision:** All three, with the MCP helper reading only a redacted read model the app publishes and writing proposals to an inbox folder. No AI change is applied without a per-change click. Redaction defaults: notes hidden, payees shown, exact amounts. `rmcp` approved for the helper binary only. Mo Nee is unchanged. Narrows D11 and R-AI-1. See [D87-bring-your-own-ai.md](D87-bring-your-own-ai.md).
+- **Date:** 2026-12-05
+
+### D88. How do assets whose value moves on their own work?
+- **Options:** keep hand-typed adjustment rows / valuations with a fixed adjustment / valuations as the record with a derived adjustment; in Actual, a side table, balance-adjustment rows, or both
+- **Decision:** Update value, update cadence and statement import as Ryan picked, with the derived adjustment, steps between valuations, zero growth in forecasts, and both rows and a side table in Actual exports. The equity line reads "Changes in asset value". Vehicle and Other asset join the setup picker (amends D61). Fred's rules are in `docs/finance/valuations.md`. See [D88-asset-valuations.md](D88-asset-valuations.md).
 - **Date:** 2026-12-05

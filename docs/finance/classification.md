@@ -13,7 +13,7 @@ Conventions used in all finance specs:
 
 | Term | Meaning |
 |---|---|
-| Row | One row of Actual's `v_transactions_internal_alive` with `is_parent = 0`. That view drops tombstoned rows and children whose parent is tombstoned or missing (`docs/actual-format.md` §4, `reference/actual/packages/loot-core/src/server/aql/schema/index.ts:404-412`). A split parent is never classified; its children are. Children sum to the parent, so nothing is lost or doubled. Balances use the same rows. |
+| Row | One row of Actual's `v_transactions_internal_alive` with `is_parent = 0`. That view drops tombstoned rows and children whose parent is tombstoned or missing (`docs/actual-format.md` §4, `reference/actual/packages/loot-core/src/server/aql/schema/index.ts:404-412`). A split parent is never classified; its children are. Children sum to the parent, so nothing is lost or doubled. Balances use the same rows. Derived valuation rows (valuations.md VAL-3) join these rows after the view and go through the same classification (VAL-4). |
 | Category of a row | The row's `category` resolved through `category_mapping`, as `v_transactions_internal` does. A merged or deleted category's history therefore classifies under its target's kind, as Actual's budget sums do (`budget/base.ts:138-143`). No resolvable category means uncategorized. A category deleted with no transfer target maps to itself and is tombstoned: the row still counts as categorized, classified by the tombstoned row's kind, and is labeled `(deleted) <name>` (edge case 3). This follows Actual's budget sums, and differs from `v_transactions`, which shows such rows as uncategorized. |
 | Transfer row | A row whose payee (resolved through `payee_mapping`) has `transfer_acct` set. The counterpart account is `payees.transfer_acct`, never inferred from the counterpart row. |
 | Pair | The two rows of one transfer, linked by `transferred_id`. Two rows are **paired** only if the link is reciprocal: A's `transferred_id` is B, B's `transferred_id` is A, both are live rows (see Row), each is in the other's `transfer_acct` account, and the amounts net to zero (`a + b = 0`). A pair whose amounts do not net to zero is not a transfer: both rows are unpaired. Dates need not match: Actual does not sync transfer dates by default, so legs on different dates are normal and are paired. Each leg belongs to the period of its own date (ST-4 line E7, ST-6). A split parent never counts as a partner. If the link is one-way, **both** rows are unpaired, so E6 (ST-4) adds the two amounts together and nets to zero like a pair does. The audit (R-REL-2) reports every unpaired row. Any other transfer row is **unpaired** (edge case 4): partner missing, link not reciprocal, or amounts not netting to zero. An unpaired row is still classified by the table below using `transfer_acct`, and carries flag `unpaired`. |
@@ -90,7 +90,7 @@ Why the unusual rows:
 - **Row 14.** A principal or savings category only makes sense when money actually lands in another account. Without a transfer partner the balance sheet would drop with no matching asset or liability. We book it as `expense` (conservative) and flag it. Never silently treat it as paydown.
 - **Row 15.** An uncategorized row is `expense` regardless of sign. A positive amount reduces expense. We never book unknown money as income. Net Profit is identical either way. Only the gross income and expense totals differ.
 - **Row 10.** An uncategorized on<->off transfer stays out of Net Profit and flows to its own line in the cash flow statement (ST-6) and the Sankey (ST-8, "Unreviewed transfers"). It keeps every identity closed until the user decides what it was.
-- **Row 11.** Off-budget accounts have no categories in Actual. A non-transfer row there (a house revalued, a brokerage balance updated) is a non-cash change, not income. Interest earned inside an off-budget account is therefore an `adjustment` unless the user records it in an on-budget account.
+- **Row 11.** Off-budget accounts have no categories in Actual. A non-transfer row there (a house revalued, a brokerage balance updated) is a non-cash change, not income. Interest earned inside an off-budget account is therefore an `adjustment` unless the user records it in an on-budget account. A value update (valuations.md VAL-3) is a derived row of this kind, and its first one on an account with no rows is row 2.
 - **Row 4.** Actual clears the category on same-side transfers (`reference/actual/packages/loot-core/src/server/transactions/transfer.ts:25-45`), so a present category on rows 4 and 5 means odd imported data.
 
 ### CLS-4.1 Kind assignment for on<->off prompts (R-XFER-4)
@@ -121,7 +121,7 @@ On import, every on<->off transfer whose category has no Veritas kind lands on r
 A row is a reconciliation adjustment if either:
 
 1. Veritas created it through its reconcile flow. Recorded in `veritas_transaction_meta.adjustment = 1`. This is authoritative.
-2. Actual created it: row is cleared, has no payee, no category, and `notes` equals exactly `Reconciliation balance adjustment` (`reference/actual/packages/desktop-client/src/accounts/reconciliation.ts:108`). Best effort only. The text is localized in Actual and rules may rewrite it. A miss falls to row 15 (`expense`, `needs_review`) and the user can mark it as an adjustment.
+2. Actual created it: row is cleared, has no payee, no category, and `notes` equals exactly `Reconciliation balance adjustment` (`reference/actual/packages/desktop-client/src/accounts/reconciliation.ts:108`). Best effort only. The text is localized in Actual and rules may rewrite it. A miss falls to row 15 (`expense`, `needs_review`) and the user can mark it as an adjustment. A value-update row that Veritas exports carries a different note (VAL-11.2) and never matches item 2, so it is never `reconciliation`.
 
 ## CLS-6 Report magnitudes
 
@@ -239,7 +239,7 @@ Rules:
 - Withholding is an expense, so Net Profit is gross pay minus taxes and other deductions. This is how Ryan's tax-adjusted income reads on the Income Statement.
 - Retirement and HSA deductions are real money moved to an account the user owns, so they are savings contributions, not expenses. That needs an off-budget account to receive them. Without one, the child is on-budget, non-transfer, in a `savings` category: row 14 (`expense`, `misfiled`). The wizard tells the user to add the account.
 - The parent amount is the net deposit and equals the sum of the children.
-- Employer contributions are not cash on the paycheck and are not recorded unless the user records them as an off-budget revaluation (row 11).
+- Employer contributions are not cash on the paycheck and are not recorded unless the user records them as an off-budget revaluation (row 11), or lets the account's next value update carry them (valuations.md VAL-8).
 
 Worked example C-16 (made-up numbers, checking CHK, 401k and HSA are off-budget accounts):
 
