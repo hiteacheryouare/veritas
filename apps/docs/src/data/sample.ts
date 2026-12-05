@@ -51,22 +51,22 @@ export const envelopes = {
 };
 
 export const paycheckSplit = {
-  label: "Paycheck, November 27",
+  label: "Paycheck, December 1",
   amount: 2656.0,
   allocations: [
-    { name: "Rent", amount: 1650.0, tone: "indigo" },
+    { name: "Rent", amount: 825.0, tone: "indigo" },
     { name: "Groceries", amount: 206.0, tone: "secondary" },
     { name: "Dining out", amount: 90.0, tone: "sky" },
     { name: "Gas", amount: 70.0, tone: "sky-light" },
-    { name: "Japan trip", amount: 335.46, tone: "green" },
+    { name: "Japan trip", amount: 735.46, tone: "green" },
     { name: "New laptop", amount: 95.0, tone: "mint" },
-    { name: "Savings", amount: 209.54, tone: "mint-light" },
+    { name: "Savings", amount: 634.54, tone: "mint-light" },
   ] satisfies Allocation[],
 };
 
 const laptop = { saved: 1120, target: 1500, perPaycheck: 95, paychecksPerMonth: 2 };
 
-const toCents = (n: number) => Math.round(n * 100);
+export const toCents = (n: number) => Math.round(n * 100);
 
 export const laptopGoal = {
   ...laptop,
@@ -77,15 +77,10 @@ export const laptopGoal = {
   })(),
 };
 
+const netWorthByMonthEnd = [49048.0, 50102.0, 51240.0, 52410.0, 53644.0, 54670.0];
+
 export const netWorth = {
-  byMonthEnd: [
-    ["June", 49048.0],
-    ["July", 50102.0],
-    ["August", 51240.0],
-    ["September", 52410.0],
-    ["October", 53644.0],
-    ["November", 54670.0],
-  ] as [string, number][],
+  byMonthEnd: netWorthByMonthEnd.map((value, i, all): [string, number] => [monthName(today.month - all.length + i), value]),
 };
 
 const cents = (n: number) => Math.round(n * 100) / 100;
