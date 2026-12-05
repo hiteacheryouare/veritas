@@ -48,6 +48,7 @@ struct SankeyScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.focusedSceneValue(\.budgetMonths, BudgetMonthActions(
 			canGoBack: true,
@@ -55,10 +56,11 @@ struct SankeyScreen: View {
 			previous: { Task { await model.previous() } },
 			next: { Task { await model.next() } }
 		))
-		.navigationTitle(model.title)
+		.navigationTitle(Screen.sankey.title)
 		.toolbar {
+			ToolbarItem(placement: .navigation) { ReportBackButton(workspace: workspace) }
 			ToolbarItem(placement: .navigation) {
-				PeriodStepper(canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "sankey")
+				PeriodStepper(model.title, canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "sankey")
 			}
 			ToolbarItem(placement: .primaryAction) {
 				SpanPicker(selection: model.span, choices: SankeySpan.allCases, title: \.title, id: "sankey.range") { span in
@@ -74,6 +76,7 @@ struct SankeyScreen: View {
 					}
 				}
 			}
+			ToolbarItem(placement: .primaryAction) { ReportPinButton(workspace: workspace, report: .sankey) }
 		}
 		.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }
@@ -203,7 +206,7 @@ struct SankeyCanvas: View {
 		.focused($focused, equals: placed.index)
 		.position(x: placed.rect.midX, y: placed.rect.midY)
 		.help(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
-		.accessibilityLabel("\(ReportWords.node(node)), \(format.amount(node.value, on: .register))")
+		.accessibilityLabel("\(ReportWords.node(node)), \(format.amount(node.value))")
 		.accessibilityHint(ReportWords.drillAction(for: node) ?? ReportWords.shortfallCaption)
 		.accessibilityIdentifier("sankey.node.\(Self.identifier(node.key))")
 	}
@@ -219,14 +222,14 @@ struct SankeyCanvas: View {
 			.allowsHitTesting(false)
 			.accessibilityElement()
 			.accessibilityAddTraits(.isButton)
-			.accessibilityLabel("\(ReportWords.node(from)) → \(ReportWords.node(to)), \(format.amount(report.flows[ribbon.flow].value, on: .register))")
+			.accessibilityLabel("\(ReportWords.node(from)) → \(ReportWords.node(to)), \(format.amount(report.flows[ribbon.flow].value))")
 			.accessibilityAction { activate(.flow(ribbon.flow)) }
 			.accessibilityIdentifier("sankey.flow.\(Self.identifier(from.key)).\(Self.identifier(to.key))")
 	}
 
 	private func explanation(_ node: SankeyNode) -> some View {
 		VStack(alignment: .leading, spacing: 4) {
-			Text("Shortfall \(format.amount(node.value, on: .register))").font(.text(.body, weight: .semibold))
+			Text("Shortfall \(format.amount(node.value))").font(.text(.body, weight: .semibold))
 			Text(ReportWords.shortfallCaption).foregroundStyle(.textSecondary)
 		}
 		.padding(Spacing.s3)
@@ -251,7 +254,7 @@ struct SankeyCanvas: View {
 
 	@ViewBuilder private func label(_ node: SankeyNode, _ placed: SankeyLayout.Node, y: CGFloat) -> some View {
 		let name = ReportWords.node(node)
-		let value = format.amount(node.value, on: .register)
+		let value = format.amount(node.value)
 		let small = compact || node.column == 3
 		let width: CGFloat = 200
 		switch placed.labelSide {

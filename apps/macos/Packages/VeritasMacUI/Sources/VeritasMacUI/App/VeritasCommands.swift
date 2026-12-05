@@ -10,6 +10,7 @@ struct VeritasCommands: Commands {
 	@Environment(\.openWindow) private var openWindow
 
 	private var isOpen: Bool { model?.phase == .open }
+	private var fieldUndo: FieldUndo { .shared }
 
 	/// ⌘← and ⌘→ step the month wherever focus is in the window, except in a
 	/// text field, where they move the caret to the line's ends as usual, and
@@ -26,6 +27,8 @@ struct VeritasCommands: Commands {
 		if back { budgetMonths?.previous() } else { budgetMonths?.next() }
 	}
 
+	private var settingsOpen: Bool { model?.isSettingsShown == true }
+
 	var body: some Commands {
 		CommandGroup(replacing: .appInfo) {
 			Button("About Veritas") { openWindow(id: AboutView.windowID) }
@@ -38,7 +41,7 @@ struct VeritasCommands: Commands {
 		CommandGroup(replacing: .newItem) {
 			Button("Add Transaction…") { model?.perform(.addTransaction) }
 				.keyboardShortcut("n")
-				.disabled(!isOpen)
+				.disabled(!isOpen || settingsOpen)
 			Button("New Window") { openWindow(id: WorkspaceWindow.id) }
 				.keyboardShortcut("n", modifiers: [.command, .option])
 			Divider()
@@ -69,25 +72,28 @@ struct VeritasCommands: Commands {
 				Task { await model.closeBudget() }
 			}
 			.disabled(!isOpen)
+			if let model {
+				DeleteBudgetMenu(model: model)
+			}
 		}
 		CommandGroup(replacing: .undoRedo) {
-			Button("Undo") { undo(redo: false) }
+			Button(fieldUndo.undoTitle ?? model?.undoMenuTitle ?? UndoMenuTitle.undo(nil)) { undo(redo: false) }
 				.keyboardShortcut("z")
-				.disabled(model?.canUndo != true)
-			Button("Redo") { undo(redo: true) }
+				.disabled(fieldUndo.undoTitle == nil && model?.canUndo != true)
+			Button(fieldUndo.redoTitle ?? model?.redoMenuTitle ?? UndoMenuTitle.redo(nil)) { undo(redo: true) }
 				.keyboardShortcut("z", modifiers: [.command, .shift])
-				.disabled(model?.canRedo != true)
+				.disabled(fieldUndo.redoTitle == nil && model?.canRedo != true)
 		}
 		CommandGroup(after: .pasteboard) {
 			Divider()
 			Button("Find") { model?.isFindShown = true }
 				.keyboardShortcut("f")
-				.disabled(!isOpen)
+				.disabled(!isOpen || settingsOpen)
 		}
 		CommandGroup(before: .toolbar) {
 			Toggle("Dense", isOn: Binding(get: { model?.isDense ?? false }, set: { _ in model?.toggleDense() }))
 				.keyboardShortcut("d")
-				.disabled(model?.canToggleDense != true)
+				.disabled(model?.canToggleDense != true || settingsOpen)
 			Toggle("Show Hidden Envelopes", isOn: Binding(get: { model?.showsHiddenEnvelopes ?? false }, set: { model?.showsHiddenEnvelopes = $0 }))
 				.disabled(model?.canToggleDense != true)
 			Divider()
@@ -96,19 +102,19 @@ struct VeritasCommands: Commands {
 			ForEach(Screen.sections, id: \.self) { screen in
 				Button(screen.title) { model?.go(to: .screen(screen)) }
 					.keyboardShortcut(KeyEquivalent(Character(String(screen.shortcutNumber ?? 0))))
-					.disabled(!isOpen)
+					.disabled(!isOpen || settingsOpen)
 			}
 			Divider()
 			Button("Previous Month") { step(back: true) }
 				.keyboardShortcut(.leftArrow, modifiers: .command)
-				.disabled(budgetMonths?.canGoBack != true)
+				.disabled(budgetMonths?.canGoBack != true || settingsOpen)
 			Button("Next Month") { step(back: false) }
 				.keyboardShortcut(.rightArrow, modifiers: .command)
-				.disabled(budgetMonths?.canGoForward != true)
+				.disabled(budgetMonths?.canGoForward != true || settingsOpen)
 			Divider()
 			Button("Go to Anything…") { model?.isPaletteShown = true }
 				.keyboardShortcut("k")
-				.disabled(!isOpen)
+				.disabled(!isOpen || settingsOpen)
 		}
 		CommandGroup(after: .help) {
 			Button("Show Tour") {
@@ -131,9 +137,7 @@ struct VeritasCommands: Commands {
 
 	/// While a text field is editing, ⌘Z belongs to its own text undo.
 	private func undo(redo: Bool) {
-		if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, let undoManager = editor.undoManager,
-			redo ? undoManager.canRedo : undoManager.canUndo
-		{
+		if let undoManager = FieldUndo.manager(redo: redo) {
 			redo ? undoManager.redo() : undoManager.undo()
 			return
 		}

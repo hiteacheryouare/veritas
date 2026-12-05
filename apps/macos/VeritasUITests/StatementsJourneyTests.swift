@@ -35,6 +35,7 @@ final class StatementsJourneyTests: XCTestCase {
 		app.buttons["statements.previous"].click()
 		XCTAssertTrue(waitUntil { self.text(basis) != before && self.text(basis).hasPrefix("As of ") }, text(basis))
 		XCTAssertTrue(app.buttons["statements.next"].isEnabled, "a past date can step forward again")
+		XCTAssertTrue(app.buttons["statements.period"].exists, "the period button sits between the arrows")
 		attachScreenshot(of: app, named: "balance-sheet-earlier")
 	}
 
@@ -102,9 +103,7 @@ final class StatementsJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.sidebar("insights").click()
-		let statements = app.sidebar("statements")
-		XCTAssertTrue(statements.waitForExistence(timeout: 5))
-		statements.click()
+		app.switchPage(to: "Statements")
 		XCTAssertTrue(app.screen("statements").waitForExistence(timeout: 5))
 		XCTAssertTrue(app.descendants(matching: .any)["statements.paper"].waitForExistence(timeout: 5))
 		return app

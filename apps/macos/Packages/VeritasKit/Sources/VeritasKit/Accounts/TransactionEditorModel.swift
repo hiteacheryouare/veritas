@@ -73,7 +73,7 @@ public final class TransactionEditorModel: Identifiable {
 		amount = AmountFieldModel(amount: abs(editing?.amount ?? 0), style: workspace.numberStyle, reader: reader)
 		isDeposit = (editing?.amount ?? -1) > 0
 		categoryID = editing?.categoryId
-		date = editing.flatMap { Self.date($0.date) } ?? .now
+		date = editing.flatMap { Self.date($0.date) } ?? AppClock.shared.now
 		notes = editing?.notes ?? ""
 		cleared = editing?.cleared ?? false
 		isLocked = editing?.reconciled ?? false

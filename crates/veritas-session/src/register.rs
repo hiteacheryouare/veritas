@@ -491,16 +491,25 @@ pub fn index(
 			}
 		}
 	}
+	// Actual 26.12 shows the running balance in either date order, oldest
+	// first included (`Account.tsx` `canCalculateBalance`, `calculateBalances`).
 	let running =
-		matches!(scope, Scope::Account(_)) && filter.dates_only() && sort == Sort::DEFAULT;
+		matches!(scope, Scope::Account(_)) && filter.dates_only() && sort.key == SortKey::Date;
 	let mut balances = Vec::new();
 	if running && filter.is_empty() {
 		let mut balance = Money::ZERO;
-		for row in rows.iter().rev() {
+		let oldest_first: Box<dyn Iterator<Item = &&Transaction>> = if sort.ascending {
+			Box::new(rows.iter())
+		} else {
+			Box::new(rows.iter().rev())
+		};
+		for row in oldest_first {
 			balance = balance.checked_add(row.amount)?;
 			balances.push(balance);
 		}
-		balances.reverse();
+		if !sort.ascending {
+			balances.reverse();
+		}
 	} else if running {
 		let after = running_balances(data, scope)?;
 		balances = rows

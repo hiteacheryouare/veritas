@@ -61,11 +61,13 @@ struct RealCoreBillsTests {
 
 			#expect(await model.pause(power.id))
 			#expect(model.bill(power.id)?.state == .paused)
-			#expect(model.stoppedBills.contains { $0.id == power.id })
+			#expect(model.pausedBills.contains { $0.id == power.id })
 			#expect(!model.tray.contains { $0.billId == power.id })
 
 			#expect(await model.end(pay.id))
 			#expect(model.bill(pay.id)?.state == .ended)
+			#expect(model.endedBills.contains { $0.id == pay.id }, "an ended bill moves to the Ended group")
+			#expect(!model.pausedBills.contains { $0.id == pay.id } && !model.activeBills.contains { $0.id == pay.id })
 
 			#expect(await model.resume(power.id))
 			#expect(model.bill(power.id)?.state == .active)
@@ -113,7 +115,8 @@ struct RealCoreBillsTests {
 			#expect(model.bills.map(\.id) == bills.map(\.id))
 			#expect(model.tray == tray)
 			#expect(model.timeline == timeline)
-			#expect(model.activeBills + model.stoppedBills == model.bills, "active first, then paused and ended")
+			#expect(Set((model.activeBills + model.pausedBills + model.endedBills).map(\.id)) == Set(model.bills.map(\.id)), "every bill is in exactly one group")
+			#expect(model.activeBills.count + model.pausedBills.count + model.endedBills.count == model.bills.count)
 			#expect(model.tray.contains { $0.name == "Soon bill" })
 			#expect(!model.tray.contains { $0.name == "Later bill" })
 			#expect(model.timeline.contains { $0.name == "Later bill" })

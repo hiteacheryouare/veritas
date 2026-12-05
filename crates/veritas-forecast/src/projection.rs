@@ -107,7 +107,7 @@ impl Projection {
 /// currency. A rounded i64 still fits once multiplied back by 100.
 fn whole_text(amount: Money, prefs: &FormatPrefs) -> String {
 	let rounded = i64::try_from(whole_dollars(amount) * 100).unwrap_or(amount.minor());
-	currency_text_at(Money::from_minor(rounded), prefs, 2, true)
+	currency_text_at(Money::from_minor(rounded), prefs, 0)
 }
 
 /// Each schedule's most common category over the classified rows it posted

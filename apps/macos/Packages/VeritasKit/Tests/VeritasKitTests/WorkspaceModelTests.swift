@@ -16,7 +16,7 @@ struct WorkspaceModelTests {
 	}
 
 	@Test func aFailedImportStaysOnTheEmptyStateAndExplains() async {
-		let library = FakeLibrary(importError: .UpgradeInActualFirst(required: "26.11.0"))
+		let library = FakeLibrary(importError: .UpgradeInActualFirst(required: "26.12.0"))
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
 		await model.importActualZip(URL(filePath: "/tmp/old.zip"))
 		#expect(model.phase == .empty)
@@ -148,6 +148,31 @@ struct WorkspaceModelTests {
 		#expect(model.canUndo && !model.canRedo)
 	}
 
+	@Test func theEditMenuNamesWhatUndoAndRedoWillDo() async {
+		let library = FakeLibrary()
+		library.session.undoable = 1
+		library.session.stepName = "Set Budget"
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		#expect(model.undoMenuTitle == "Undo Set Budget")
+		#expect(model.redoMenuTitle == "Redo")
+		await model.undo()
+		#expect(model.undoMenuTitle == "Undo")
+		#expect(model.redoMenuTitle == "Redo Set Budget")
+		await model.closeBudget()
+		#expect(model.undoMenuTitle == "Undo", "a closed budget names nothing")
+		#expect(model.redoMenuTitle == "Redo")
+	}
+
+	@Test func aStepWithNoNameReadsPlainUndo() async {
+		let library = FakeLibrary()
+		library.session.undoable = 1
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		#expect(model.canUndo)
+		#expect(model.undoMenuTitle == "Undo")
+	}
+
 	@Test func aChangeFromTheCoreRefreshesTheWindow() async throws {
 		let library = FakeLibrary()
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
@@ -219,6 +244,44 @@ struct WorkspaceModelTests {
 	}
 }
 
+@MainActor
+struct LaunchSplashOpenTests {
+	@Test func slowMaintenanceAfterTheOpenDoesNotHoldTheLogo() async throws {
+		let suite = "veritas-launch-open-tests-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let library = FakeLibrary()
+		library.session.holdsFirstMaintain = true
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		let splash = LaunchSplash(defaults: defaults, reduceMotion: false)
+		splash.animationFinished()
+		let reopening = Task { await model.reopen(directory: URL(filePath: "/tmp/budget")) }
+		var turns = 0
+		while !library.session.isHoldingFirstMaintain, turns < 10_000 {
+			await Task.yield()
+			turns += 1
+		}
+		#expect(library.session.isHoldingFirstMaintain, "the reopen is still inside maintain()")
+		#expect(model.phase == .open)
+		splash.phaseChanged(to: model.phase)
+		#expect(splash.stage == .handingOff, "the budget is usable, so the logo hands off")
+		library.session.releaseFirstMaintain()
+		await reopening.value
+	}
+
+	@Test func theLogoStaysWhileTheBudgetIsStillOpening() throws {
+		let suite = "veritas-launch-open-tests-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let splash = LaunchSplash(defaults: defaults, reduceMotion: false)
+		splash.animationFinished()
+		splash.phaseChanged(to: .working)
+		#expect(splash.stage == .holding)
+		splash.phaseChanged(to: .empty)
+		#expect(splash.stage == .handingOff, "a failed open hands off to the empty state")
+	}
+}
+
 private final class FakeSession: BudgetSession, @unchecked Sendable {
 	let exportError: FfiError?
 	let canExport: Bool
@@ -227,6 +290,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 	var overviews = 0
 	var undoable = 0
 	var redoable = 0
+	var stepName: String?
 	var checking = false
 	/// Which maintain() call finishes the open check.
 	var checkFinishesOnMaintain = 1
@@ -235,6 +299,10 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 	var closed = false
 	/// Holds the timer's maintain() until the session closes, then fails it as a closed core session does.
 	var holdsTimerMaintain = false
+	/// Holds the open's own maintain(), as a slow schedule run or snapshot would.
+	var holdsFirstMaintain = false
+	private(set) var isHoldingFirstMaintain = false
+	private var firstHeld: CheckedContinuation<Void, Never>?
 	private(set) var isHoldingMaintain = false
 	private(set) var heldMaintainFailed = false
 	private var held: CheckedContinuation<Void, Never>?
@@ -255,6 +323,8 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 			readOnly: readOnly,
 			canUndo: undoable > 0,
 			canRedo: redoable > 0,
+			undoName: undoable > 0 ? stepName : nil,
+			redoName: redoable > 0 ? stepName : nil,
 			isChecking: checking,
 			accountGroups: [SidebarGroup(name: "Cash", accounts: [SidebarAccount(id: "chk", name: "Checking", balance: 214_018)])]
 		)
@@ -272,6 +342,9 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 
 	func maintain() async throws {
 		maintained += 1
+		if holdsFirstMaintain, maintained == 1 {
+			await withCheckedContinuation { firstHeld = $0; isHoldingFirstMaintain = true }
+		}
 		if holdsTimerMaintain, maintained > 1, !closed {
 			await withCheckedContinuation { held = $0; isHoldingMaintain = true }
 			heldMaintainFailed = true
@@ -281,6 +354,11 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 			checking = false
 			readOnly = .auditFailed
 		}
+	}
+
+	func releaseFirstMaintain() {
+		firstHeld?.resume()
+		firstHeld = nil
 	}
 
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] {

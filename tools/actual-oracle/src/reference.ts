@@ -24,6 +24,9 @@ export interface ActualArithmetic {
 	getNumberFormat: (config: { format?: string; hideFraction?: boolean; decimalPlaces?: number }) => {
 		formatter: { format: (value: number) => string };
 	};
+	integerToAmount: (integer: number, decimalPlaces?: number) => number;
+	integerToCurrencyWithDecimal: (integer: number, currencyCode?: string) => string;
+	getDecimalPlaces: (currencyCode: string) => number;
 }
 
 export const referenceDir = () => process.env.ACTUAL_REFERENCE_DIR ?? join(ROOT, 'reference/actual');
@@ -132,12 +135,16 @@ export const loadArithmetic = async (given = referenceDir()): Promise<ActualArit
 	const shared = join(dir, 'packages/loot-core/src/shared');
 	const arithmetic = await import(pathToFileURL(join(shared, 'arithmetic.ts')).href);
 	const util = await import(pathToFileURL(join(shared, 'util.ts')).href);
+	const currencies = await import(pathToFileURL(join(shared, 'currencies.ts')).href);
 	return {
 		pin,
 		evalArithmetic: arithmetic.evalArithmetic,
 		currencyToAmount: util.currencyToAmount,
 		amountToInteger: util.amountToInteger,
 		setNumberFormat: util.setNumberFormat,
-		getNumberFormat: util.getNumberFormat
+		getNumberFormat: util.getNumberFormat,
+		integerToAmount: util.integerToAmount,
+		integerToCurrencyWithDecimal: util.integerToCurrencyWithDecimal,
+		getDecimalPlaces: currencies.getDecimalPlaces
 	};
 };

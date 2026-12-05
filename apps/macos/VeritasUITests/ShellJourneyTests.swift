@@ -31,14 +31,16 @@ final class ShellJourneyTests: XCTestCase {
 		app.sidebar("account.checking").click()
 		XCTAssertTrue(registerOpens("Checking", in: app))
 		app.sidebar("reports").click()
-		XCTAssertTrue(app.sidebar("netProfit").waitForExistence(timeout: 5))
-		app.sidebar("netProfit").click()
+		XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5))
+		app.buttons["reportTile.netProfit"].click()
 		XCTAssertTrue(app.screen("netProfit").waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "net-profit")
 		app.sidebar("settings").click()
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 
-		// Reports opens on its first page, the dashboard, and Insights on Forecast.
+		// Reports opens the dashboard, and Insights opens on Forecast.
 		let digits = ["1": "budget", "2": "accounts", "3": "bills", "4": "goals", "5": "dashboard", "6": "forecast"]
 		for (digit, screen) in digits.sorted(by: { $0.key < $1.key }) {
 			app.typeKey(digit, modifierFlags: .command)

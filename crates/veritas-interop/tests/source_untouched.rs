@@ -156,9 +156,9 @@ fn a_read_only_source_survives_every_import_outcome_unchanged_r_io_8() {
 			edited_zip(
 				&scratch,
 				"older",
-				"DELETE FROM __migrations__ WHERE id = 1788468782000; DROP TABLE messages_pending;",
+				"DELETE FROM __migrations__ WHERE id = 1792441821604; ALTER TABLE dashboard_pages DROP COLUMN sort_order;",
 			),
-			Some("Open it in Actual 26.11.0 or newer"),
+			Some("Open it in Actual 26.12.0 or newer"),
 		),
 	];
 

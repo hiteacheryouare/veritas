@@ -66,6 +66,9 @@ public protocol LocalBudgetSettings: Sendable {
 	func rememberBackupFolder(_ folder: URL?, for budget: URL) throws
 	func backupSchedule(for budget: URL) -> BackupSchedule
 	func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL)
+	/// The sidebar's pinned reports, accounts and goals, in order.
+	func pins(for budget: URL) -> [Pin]
+	func setPins(_ pins: [Pin], for budget: URL)
 }
 
 public extension AuditCheck {
@@ -85,6 +88,7 @@ public extension AuditCheck {
 		case .mappingCycle: "Merged items that point to each other"
 		case .duplicateBudgetCell: "Budget amount stored twice"
 		case .unknownTaxBucket: "Unknown tax bucket"
+		case .oldScaleAmounts: "Amounts saved at an older scale"
 		}
 	}
 }

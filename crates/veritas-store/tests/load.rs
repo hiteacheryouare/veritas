@@ -195,7 +195,7 @@ fn adopting_adds_the_veritas_tables_and_leaves_migrations_alone() {
 	let mut store = Store::open(&db_path, Access::ReadWrite).unwrap();
 	store.adopt().unwrap();
 	store.adopt().unwrap();
-	assert_eq!(store.migration_ids().unwrap().len(), 60);
+	assert_eq!(store.migration_ids().unwrap().len(), 61);
 	drop(store);
 	assert_eq!(migrations(&db_path), before);
 
@@ -213,7 +213,7 @@ fn adopting_adds_the_veritas_tables_and_leaves_migrations_alone() {
 			&raw,
 			"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name LIKE 'veritas\\_%' ESCAPE '\\'"
 		),
-		12
+		14
 	);
 	assert_eq!(
 		count(

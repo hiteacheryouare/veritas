@@ -4,15 +4,15 @@ use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, Row};
 use veritas_domain::SettingKey;
 use veritas_domain::{
-	Account, AccountGroup, AccountGroupId, AccountId, AccountKind, AccountMeta, BudgetCell,
-	BudgetData, BudgetType, Cadence, Category, CategoryGroup, CategoryGroupId, CategoryId,
-	CategoryKind, CategoryMeta, CategoryTemplates, CivilDate, ConditionsOp, CoreError,
-	CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId,
-	GoalStatus, IncomeDelta, LoanPart, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money,
-	Payee, PayeeId, Rule, RuleId, RuleStage, Scenario, ScenarioChange, ScenarioEvent,
-	ScenarioEventId, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole,
-	Tag, TagId, Transaction, TransactionId, TransactionMeta, Widget, WidgetId, WidgetOverride,
-	YearMonth,
+	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountKind, AccountMeta,
+	BudgetCell, BudgetData, BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup,
+	CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, CategoryTemplates, CivilDate,
+	ConditionsOp, CoreError, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId,
+	FormatPrefs, Goal, GoalId, GoalStatus, IncomeDelta, LoanPart, LoanPaymentPart,
+	LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, Rule, RuleId, RuleStage, Scenario,
+	ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
+	ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag, TagId, Transaction, TransactionId,
+	TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 use crate::cells::{
@@ -658,7 +658,7 @@ fn load_reports(
 	each_row(
 		conn,
 		"dashboard_pages",
-		"SELECT id, name, tombstone, rowid FROM dashboard_pages",
+		"SELECT id, name, tombstone, sort_order FROM dashboard_pages",
 		skipped,
 		|row| {
 			let id = DashboardPageId::new(id(row, 0)?);
@@ -666,7 +666,7 @@ fn load_reports(
 				id: id.clone(),
 				name: text(at(row, 1)?)?,
 				tombstone: tombstone(at(row, 2)?),
-				position: integer(at(row, 3)?)?.unwrap_or_default(),
+				sort_order: sort_order(at(row, 3)?)?,
 			};
 			data.dashboard_pages.insert(id, page);
 			Ok(())
@@ -762,6 +762,51 @@ fn load_veritas_tables(
 					lender: text(at(row, 5)?)?,
 				};
 				data.account_meta.insert(account, meta);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_account_identity")? {
+		each_row(
+			conn,
+			"veritas_account_identity",
+			"SELECT account_id, emoji, logo, image FROM veritas_account_identity",
+			skipped,
+			|row| {
+				let account = AccountId::new(id(row, 0)?);
+				let image = match at(row, 3)? {
+					ValueRef::Null => None,
+					ValueRef::Blob(bytes) => Some(bytes.to_vec()),
+					_ => return Err("an image column holds text or a number"),
+				};
+				data.account_identities.insert(
+					account,
+					AccountIdentity {
+						emoji: text(at(row, 1)?)?,
+						logo: text(at(row, 2)?)?,
+						image,
+					},
+				);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_category_emoji")? {
+		each_row(
+			conn,
+			"veritas_category_emoji",
+			"SELECT category_id, emoji FROM veritas_category_emoji",
+			skipped,
+			|row| {
+				let category = CategoryId::new(id(row, 0)?);
+				data.category_emoji.insert(
+					category,
+					CategoryEmoji {
+						emoji: text(at(row, 1)?)?,
+					},
+				);
 				Ok(())
 			},
 		)?;

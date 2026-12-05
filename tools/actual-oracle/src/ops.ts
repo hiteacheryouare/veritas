@@ -174,6 +174,10 @@ export const opHandlers: Record<string, OpHandler> = {
 		required(op, 'target', 'merge');
 		return api.mergePayees(op.target, op.merge);
 	},
+	deletePayee: ({ api }, op) => {
+		required(op, 'id');
+		return api.deletePayee(op.id);
+	},
 	createPayeeLocation: (session, op) => {
 		required(op, 'id', 'payee', 'latitude', 'longitude');
 		return createWithId(session, 'payee_locations', op.id, () =>
@@ -411,6 +415,10 @@ export const opHandlers: Record<string, OpHandler> = {
 		required(op, 'id');
 		return internal.send('dashboard-delete', op.id);
 	},
+	moveDashboardPage: ({ internal }, op) => {
+		required(op, 'id');
+		return internal.send('dashboard-move', { id: op.id, targetId: op.targetId ?? null });
+	},
 	createDashboardPage: (session, op) => {
 		required(op, 'id', 'name');
 		return createWithId(session, 'dashboard_pages', op.id, () =>
@@ -463,6 +471,12 @@ export const applyOps = async (session: ActualSession, ops: Op[], { settleEachOp
 			await handler(session, op);
 			if (settleEachOp) {
 				await settle();
+				// Actual 26.12's desktop asks for the budget bounds again after
+				// every change to budget amounts, transactions, categories or
+				// preferences (desktop-client/src/sync-events.ts:21-31,134-141).
+				// Asking after every op is the same, because only those tables
+				// can move the bounds.
+				await session.internal.send('get-budget-bounds');
 			}
 		} catch (error) {
 			throw new Error(`Op #${index} (${op.op}) failed: ${(error as Error).message}`, { cause: error });

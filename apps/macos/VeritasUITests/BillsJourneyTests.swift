@@ -19,6 +19,23 @@ final class BillsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testOneOffsThatHaveRunSitInACollapsedEndedSection() {
+		let app = openBills()
+		let ended = element(app, "bills.ended")
+		XCTAssertTrue(ended.waitForExistence(timeout: 5))
+		XCTAssertEqual(ended.value as? String, "collapsed", "Ended starts collapsed")
+		XCTAssertTrue(ended.label.contains("2"), "it counts the ended one-offs: \(ended.label)")
+		XCTAssertFalse(element(app, "bill.gym-fee").exists)
+		XCTAssertTrue(element(app, "bill.gym").exists, "a paused recurring bill stays in the list")
+		ended.click()
+		XCTAssertTrue(element(app, "bill.gym-fee").waitForExistence(timeout: 5))
+		XCTAssertTrue(element(app, "bill.amazon-order").exists)
+		attachScreenshot(of: app, named: "bills-ended")
+		ended.click()
+		XCTAssertTrue(element(app, "bill.gym-fee").waitForDisappearance())
+	}
+
+	@MainActor
 	func testPaidWithAnEditedAmount() {
 		let app = openBills()
 		app.buttons["upcoming.electric.paid"].click()
@@ -34,6 +51,22 @@ final class BillsJourneyTests: XCTestCase {
 		XCTAssertTrue(element(app, "upcoming.electric").waitForDisappearance(), "paid, so it leaves the tray")
 		let electric = element(app, "bill.electric")
 		XCTAssertTrue(waitUntil { electric.label.contains("next Dec 15") }, electric.label)
+	}
+
+	@MainActor
+	func testAnEmptyTrayReadsAllCaughtUp() {
+		let app = openBills()
+		let paid = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'upcoming.' AND identifier ENDSWITH '.paid'"))
+		XCTAssertTrue(paid.firstMatch.waitForExistence(timeout: 5))
+		for _ in 0..<8 where paid.count > 0 {
+			paid.firstMatch.click()
+			let markPaid = app.buttons.matching(NSPredicate(format: "identifier ENDSWITH '.markPaid'")).firstMatch
+			XCTAssertTrue(markPaid.waitForExistence(timeout: 5))
+			markPaid.click()
+			XCTAssertTrue(markPaid.waitForDisappearance())
+		}
+		XCTAssertTrue(app.staticTexts["Nothing due in the next 7 days"].waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "bills-caught-up")
 	}
 
 	@MainActor

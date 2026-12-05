@@ -2,25 +2,21 @@ import SwiftUI
 import VeritasDesign
 
 /// First launch, or after Close Budget: the splash, with two equal ways in
-/// (D53), so neither is the default button. The coin mints in on the first
-/// splash of a launch; later ones, and screenshots, are already still.
+/// (D53), so neither is the default button. At launch the launch logo lands
+/// on this lockup, and the rest arrives once it has.
 struct EmptyStateView: View {
 	let isWorking: Bool
 	let newBudget: () -> Void
 	let importActualZip: () -> Void
-	var playsMintIn = !EmptyStateView.hasPlayedMintIn
+	/// The launch logo still covers the window.
+	var isCovered = false
+	/// Where the lockup draws, in global coordinates, for the launch logo to land on.
+	var lockupMoved: (CGRect) -> Void = { _ in }
 
-	@MainActor static var hasPlayedMintIn = false
-
-	@State private var progress = 1.0
-	@State private var isShown = true
-	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	static let lockupCapHeight: CGFloat = 36
 
 	var body: some View {
-		SplashContent(progress: reduceMotion ? 1 : progress, isWorking: isWorking, newBudget: newBudget, importActualZip: importActualZip)
-			.opacity(isShown ? 1 : 0)
-			.motion(.mintIn, value: progress)
-			.motion(.mintIn, value: isShown)
+		SplashContent(isWorking: isWorking, isCovered: isCovered, newBudget: newBudget, importActualZip: importActualZip, lockupMoved: lockupMoved)
 			.frame(maxWidth: .infinity, maxHeight: .infinity)
 			.background {
 				LinearGradient(colors: [.brand, .brandDeep], startPoint: .top, endPoint: .bottom)
@@ -29,38 +25,22 @@ struct EmptyStateView: View {
 			.environment(\.colorScheme, .dark)
 			.navigationTitle("Veritas")
 			.toolbar(removing: .title)
-			.onAppear(perform: mintIn)
-	}
-
-	private func mintIn() {
-		guard playsMintIn else { return }
-		Self.hasPlayedMintIn = true
-		progress = 0
-		isShown = !reduceMotion
-		Task { @MainActor in
-			progress = 1
-			isShown = true
-		}
 	}
 }
 
-/// The splash at one point of the mint-in.
-struct SplashContent: View, Animatable {
-	var progress: Double
+/// The lockup, the words and the two ways in.
+struct SplashContent: View {
 	let isWorking: Bool
+	let isCovered: Bool
 	let newBudget: () -> Void
 	let importActualZip: () -> Void
-
-	nonisolated var animatableData: Double {
-		get { progress }
-		set { progress = newValue }
-	}
+	let lockupMoved: (CGRect) -> Void
 
 	var body: some View {
-		let actions = MintIn.stage(progress, MintIn.actions)
 		VStack(spacing: Spacing.s3) {
-			MintInLockup(progress: progress, capHeight: 36)
+			VeritasLockup(capHeight: EmptyStateView.lockupCapHeight)
 				.foregroundStyle(.textOnBrand)
+				.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { lockupMoved($0) }
 				.padding(.bottom, Spacing.s5)
 			VStack(spacing: Spacing.s3) {
 				Text("No budget open")
@@ -84,8 +64,10 @@ struct SplashContent: View, Animatable {
 					.opacity(isWorking ? 1 : 0)
 					.accessibilityHidden(!isWorking)
 			}
-			.offset(y: (1 - actions) * Spacing.s3)
-			.opacity(actions)
+			.offset(y: isCovered ? Spacing.s3 : 0)
+			.opacity(isCovered ? 0 : 1)
+			.accessibilityHidden(isCovered)
+			.motion(.sheet, value: isCovered)
 		}
 		.padding(Spacing.s6)
 	}

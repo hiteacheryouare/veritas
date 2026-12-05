@@ -27,6 +27,11 @@ struct WrappedSpreadView: View {
 		}
 		.frame(width: WrappedCanvas.spread.width, height: WrappedCanvas.spread.height)
 		.background(palette.paper)
+		.overlay(alignment: .top) {
+			if !spread.pages.contains(where: { $0.kind == .cover || $0.kind == .backCover }) {
+				Rectangle().fill(palette.accent).frame(height: WrappedCanvas.band)
+			}
+		}
 		.overlay {
 			if !spread.isFull {
 				Rectangle().fill(palette.rule).frame(width: 1)
@@ -74,10 +79,15 @@ struct WrappedPageView: View {
 			.padding(.leading, side.leading)
 			.padding(.trailing, side.trailing)
 			.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+			.background(isCover ? palette.brand : .clear)
 			.overlay(alignment: .bottom) { folios }
-			.foregroundStyle(palette.ink)
+			.foregroundStyle(isCover ? palette.onBrand : palette.ink)
 			.accessibilityElement(children: .contain)
 			.accessibilityIdentifier("wrapped.page.\(page.kind.rawValue)")
+	}
+
+	private var isCover: Bool {
+		page.kind == .cover || page.kind == .backCover
 	}
 
 	@ViewBuilder private var content: some View {
@@ -130,45 +140,32 @@ struct WrappedPageView: View {
 				if !page.points.isEmpty {
 					WrappedLineChart(page: page, palette: palette)
 				}
-			case .notes:
-				VStack(alignment: .leading, spacing: 12) {
-					ForEach(page.notes, id: \.self) { note in
-						Text(note)
-							.font(WrappedType.notes)
-							.lineSpacing(5)
-							.fixedSize(horizontal: false, vertical: true)
-					}
-				}
-				.frame(maxWidth: 460, alignment: .leading)
 			default:
 				EmptyView()
-			}
-			if let footnote = page.footnote {
-				Text(footnote)
-					.font(WrappedType.notes)
-					.foregroundStyle(palette.inkSecondary)
-					.fixedSize(horizontal: false, vertical: true)
 			}
 		}
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.staged(4)
 	}
 
-	/// The page number in the outer corner, or both numbers across a full spread.
+	/// The page number in the outer corner beside the wordmark, or both across a full spread.
 	private var folios: some View {
-		HStack {
+		HStack(spacing: 10) {
 			if side != .right && side != .single {
 				Text(String(page.number))
+				WrappedFolioMark()
 			}
 			Spacer()
 			if side == .right || side == .single {
+				WrappedFolioMark()
 				Text(String(page.number))
 			} else if side == .full {
+				WrappedFolioMark()
 				Text(String(page.number + 1))
 			}
 		}
 		.font(WrappedType.folio)
-		.foregroundStyle(palette.inkSecondary)
+		.foregroundStyle(palette.accent)
 		.padding(.leading, side.leading)
 		.padding(.trailing, side.trailing)
 		.padding(.bottom, 24)
@@ -188,6 +185,7 @@ private struct WrappedPageWords: View {
 			if let heading = page.heading {
 				Text(heading)
 					.font(WrappedType.heading)
+					.foregroundStyle(palette.accent)
 					.accessibilityAddTraits(.isHeader)
 			}
 			if let headline = page.headline {
@@ -207,6 +205,7 @@ private struct WrappedPageWords: View {
 			if let hero = page.hero {
 				WrappedTwinText(text: hero, twin: twin?.hero, id: "wrapped.hero")
 					.font(WrappedType.hero)
+					.foregroundStyle(palette.accent)
 					.lineLimit(1)
 					.minimumScaleFactor(0.5)
 					.staged(3)
@@ -266,7 +265,7 @@ private struct WrappedTable: View {
 	}
 }
 
-/// One bar split by the core's shares: what went out, and what was left over.
+/// One bar split by the core's shares: what was spent, and what was left over.
 private struct WrappedProportionBar: View {
 	let segments: [WrappedPage.Segment]
 	let palette: WrappedPalette
@@ -277,7 +276,7 @@ private struct WrappedProportionBar: View {
 				HStack(spacing: 2) {
 					ForEach(Array(segments.enumerated()), id: \.offset) { index, segment in
 						Rectangle()
-							.fill(index == 0 ? palette.bar : palette.barSoft)
+							.fill(index == 0 ? palette.accent : palette.barSoft)
 							.frame(width: max(0, proxy.size.width * CGFloat(segment.share) / 1000 - 1))
 					}
 				}
@@ -303,7 +302,7 @@ private struct WrappedCover: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 24) {
-			WrappedMasthead(palette: palette)
+			VeritasLockup(capHeight: 22)
 			Spacer()
 			Text(page.headline ?? "")
 				.font(WrappedType.coverYear)
@@ -311,14 +310,14 @@ private struct WrappedCover: View {
 				.accessibilityAddTraits(.isHeader)
 				.accessibilityIdentifier("wrapped.headline")
 			Rectangle()
-				.fill(palette.accent)
+				.fill(palette.onBrand)
 				.frame(width: 48, height: 3)
 				.accessibilityHidden(true)
 			if let dek = page.dek {
 				Text(dek)
 					.font(WrappedType.dek)
 					.lineSpacing(8)
-					.foregroundStyle(palette.inkSecondary)
+					.foregroundStyle(palette.onBrandSecondary)
 					.accessibilityIdentifier("wrapped.dek")
 			}
 		}
@@ -332,19 +331,21 @@ private struct WrappedBackCover: View {
 	let palette: WrappedPalette
 
 	var body: some View {
-		VStack(alignment: .trailing, spacing: 12) {
+		VStack(spacing: 32) {
 			Spacer()
-			Text(page.headline ?? "")
-				.font(WrappedType.heading)
-			if let dek = page.dek {
-				Text(dek)
-					.font(WrappedType.label)
-					.foregroundStyle(palette.inkSecondary)
+			WrappedStackedLockup(capHeight: 48)
+			Spacer()
+			VStack(spacing: 6) {
+				Text(page.headline ?? "")
+					.font(WrappedType.heading)
+				if let dek = page.dek {
+					Text(dek)
+						.font(WrappedType.label)
+						.foregroundStyle(palette.onBrandSecondary)
+				}
 			}
-			WrappedMasthead(palette: palette)
-				.padding(.top, 24)
 		}
-		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
 	}
 }
 
@@ -369,7 +370,7 @@ private struct WrappedContents: View {
 							Spacer()
 							Text(String(entry.page))
 								.font(WrappedType.folio)
-								.foregroundStyle(palette.inkSecondary)
+								.foregroundStyle(palette.accent)
 						}
 						.frame(height: 32)
 						.contentShape(.rect)
@@ -385,18 +386,31 @@ private struct WrappedContents: View {
 	}
 }
 
-/// The Veritas wordmark on the cover and the back cover. VeritasDesign's
-/// `Wordmark` takes its place when the brand (#115) lands; nothing else on
-/// the page depends on its size.
-struct WrappedMasthead: View {
-	let palette: WrappedPalette
+/// design/brand's stacked lockup: the coin twice the cap height, centred
+/// 0.42 cap heights above the wordmark.
+private struct WrappedStackedLockup: View {
+	let capHeight: CGFloat
 
 	var body: some View {
-		Text("Veritas")
-			.font(WrappedType.serif(15, .semibold))
-			.tracking(1)
-			.foregroundStyle(palette.ink)
-			.accessibilityLabel("Veritas")
+		VStack(spacing: capHeight * 0.42) {
+			CoinMark()
+				.frame(width: capHeight * 2, height: capHeight * 2)
+			Wordmark()
+				.frame(width: Wordmark.aspectRatio * capHeight, height: capHeight)
+		}
+		.accessibilityElement()
+		.accessibilityLabel("Veritas")
+	}
+}
+
+/// The traced wordmark beside a folio, above design/brand's 10 px minimum cap height.
+struct WrappedFolioMark: View {
+	static let capHeight: CGFloat = 11
+
+	var body: some View {
+		Wordmark()
+			.frame(width: Wordmark.width(capHeight: Self.capHeight), height: Wordmark.height(capHeight: Self.capHeight))
+			.accessibilityHidden(true)
 	}
 }
 

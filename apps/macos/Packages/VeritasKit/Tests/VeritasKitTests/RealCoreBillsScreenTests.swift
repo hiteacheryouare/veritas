@@ -47,20 +47,18 @@ struct RealCoreBillsScreenTests {
 			#expect(await model.postNow(gym.id, datedToday: false), "\(String(describing: model.actionProblem?.message))")
 			#expect(try await posted(budget, gym.id).map(\.date) == [inTwo], "Post for the date posts on that date")
 			#expect(try await posted(budget, gym.id).map(\.amount) == [-3_000])
-			#expect(model.bill(gym.id)?.status == .paid, "Actual counts the occurrence paid")
+			// Actual 26.12 pays the occurrence a post before its date is for,
+			// so the bill moves on to the next month at once.
+			#expect(model.bill(gym.id)?.nextDate.map { $0 > inTwo } == true, "the bill moves past the date it was posted for")
 			#expect(!model.tray.contains { $0.billId == gym.id }, "so it leaves the tray")
-			#expect(model.bill(gym.id)?.nextDate == inTwo, "the next date moves at the service's next run, as in Actual")
 
-			#expect(gymDue.paidTodayCounts, "two days out, paying today counts the occurrence")
+			#expect(gymDue.paidTodayCounts, "Post today pays the next occurrence")
 			let fineDue = try #require(model.tray.first { $0.billId == fine.id })
-			#expect(!fineDue.paidTodayCounts, "three days out it doesn't, so the tray asks before Post today (v15)")
+			#expect(fineDue.paidTodayCounts, "three days out too, so the tray doesn't ask first (v30)")
 			#expect(await model.postNow(fine.id, datedToday: true), "\(String(describing: model.actionProblem?.message))")
 			#expect(try await posted(budget, fine.id).map(\.date) == [today], "Post today posts today")
-			// Actual's getStatus counts a post only from two days before the
-			// next date (getScheduleOccurrenceMatchStartDate), so a row posted
-			// today for an occurrence three days out leaves it upcoming.
-			#expect(model.bill(fine.id)?.status == .upcoming, "as Actual reads it")
-			#expect(model.tray.first { $0.billId == fine.id }?.date == inThree)
+			#expect(model.bill(fine.id)?.nextDate.map { $0 > inThree } == true, "and moves the bill past the date it paid")
+			#expect(!model.tray.contains { $0.billId == fine.id })
 			#expect(budget.workspace.alert == nil, "\(String(describing: budget.workspace.alert))")
 		}
 	}

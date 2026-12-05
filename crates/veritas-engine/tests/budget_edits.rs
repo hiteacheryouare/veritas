@@ -136,9 +136,9 @@ fn moving_budget_to_to_budget_only_lowers_the_source() {
 
 #[test]
 fn movement_notes_use_actuals_server_format_and_name_deleted_categories_like_actual() {
-	// addMovementNotes runs on the server with the default formatter:
-	// comma-dot, 2 fraction digits, whatever the budget's number format or
-	// hideFraction. Only the currency's places change the amount.
+	// addMovementNotes runs on the server: integerToCurrencyWithDecimal with
+	// the currency code, comma-dot, whatever the budget's number format or
+	// hideFraction. The currency's places decide the digits (CLS-12.19).
 	let note_for = |budget: &Budget, amount: i64| {
 		let sheet = budget.sheet(TODAY);
 		BudgetEditor::new(&budget.0, &sheet)
@@ -163,9 +163,10 @@ fn movement_notes_use_actuals_server_format_and_name_deleted_categories_like_act
 	yen.0.format.currency_code = Some("JPY".to_owned());
 	yen.0.format.hide_fraction = true;
 	assert!(
-		note_for(&yen, 500).contains("Reassigned 500.00 from"),
-		"integerToCurrency divides by the currency's places, still with 2 digits"
+		note_for(&yen, 2_000_000).contains("Reassigned 20,000 from"),
+		"CLS-12.21 item 6: the amount over 100 at 0 places"
 	);
+	assert!(note_for(&yen, 50_050).contains("Reassigned 501 from"));
 
 	let mut budget = small_fixture();
 	budget.category("dining", "everyday", false).tombstone = true;

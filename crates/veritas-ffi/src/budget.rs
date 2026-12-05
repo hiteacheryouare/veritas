@@ -72,21 +72,28 @@ pub struct BudgetMonth {
 	pub spent: i64,
 	pub available: i64,
 	pub groups: Vec<EnvelopeGroup>,
-	/// CLS-12.10's fixed line, set in a 0-place budget, where the sheet adds
-	/// register amounts (2 places) to budget amounts (the currency's).
-	pub mixed_scale_note: Option<String>,
+	/// v31, CLS-12.20: the one-time notice for a budget that may hold
+	/// amounts saved at a 0-place currency's own scale, until dismissed.
+	pub old_scale_notice: Option<String>,
 }
 
-/// CLS-12.10, word for word.
-pub const MIXED_SCALE_NOTE: &str =
-	"Spending is recorded at 2 places and budgets at 0, so these numbers mix both, as in Actual.";
-
-pub(crate) fn mixed_scale_note(data: &BudgetData) -> Option<String> {
-	(data.format.decimal_places() == 0).then(|| MIXED_SCALE_NOTE.to_owned())
+/// CLS-12.18 rule 7: a tone Actual draws compares the number as displayed,
+/// rounded half away from zero to the unit the budget shows, so a yen
+/// balance of -49, shown as ¥0, is not overspent.
+pub(crate) fn as_shown(amount: Money, data: &BudgetData) -> i64 {
+	let unit: i64 = match (data.format.hide_fraction, data.format.decimal_places()) {
+		(true, _) | (false, 0) => 100,
+		(false, 1) => 10,
+		_ => return amount.minor(),
+	};
+	let units =
+		(i128::from(amount.minor().unsigned_abs()) + i128::from(unit / 2)) / i128::from(unit);
+	let shown = i64::try_from(units * i128::from(unit)).unwrap_or(i64::MAX);
+	if amount.is_negative() { -shown } else { shown }
 }
 
-fn to_budget_tone(to_budget: Money) -> MoneyTone {
-	match to_budget.minor() {
+fn to_budget_tone(to_budget: i64) -> MoneyTone {
+	match to_budget {
 		..0 => MoneyTone::Overspent,
 		0 => MoneyTone::Neutral,
 		_ => MoneyTone::Income,
@@ -137,7 +144,7 @@ pub(crate) fn budget_month(
 			.filter_map(|id| {
 				let category = data.categories.get(id)?;
 				let cell = sheet.category(month, id)?;
-				let (tone, fill) = tone_and_fill(cell);
+				let (tone, fill) = tone_and_fill(cell, as_shown(cell.balance, data));
 				Some(EnvelopeRow {
 					id: id.to_string(),
 					name: category.name.clone(),
@@ -169,7 +176,7 @@ pub(crate) fn budget_month(
 		first_month: first.into(),
 		last_month: last.into(),
 		to_budget: summary.to_budget.minor(),
-		to_budget_tone: to_budget_tone(summary.to_budget),
+		to_budget_tone: to_budget_tone(as_shown(summary.to_budget, data)),
 		income: summary.total_income.minor(),
 		from_last_month: summary.from_last_month.minor(),
 		overspent_last_month: summary.last_month_overspent.minor(),
@@ -178,21 +185,22 @@ pub(crate) fn budget_month(
 		spent: summary.total_spent.minor(),
 		available: summary.total_balance.minor(),
 		groups,
-		mixed_scale_note: mixed_scale_note(data),
+		old_scale_notice: veritas_session::amount_scale::old_scale_notice(data),
 	})
 }
 
 /// design/tokens.md, drain bars: what's left of carried-in plus budgeted.
 /// Spending is negative, so carried in + budgeted is available − spent.
-fn tone_and_fill(cell: &CategoryMonth) -> (MoneyTone, f64) {
+/// Overspent and zero read from `shown`, the balance as displayed.
+fn tone_and_fill(cell: &CategoryMonth, shown: i64) -> (MoneyTone, f64) {
 	let available = cell.balance.minor();
 	if cell.is_income {
 		return (MoneyTone::Income, 0.0);
 	}
-	if available < 0 {
+	if shown < 0 {
 		return (MoneyTone::Overspent, 0.0);
 	}
-	if available == 0 {
+	if shown == 0 {
 		return (MoneyTone::Neutral, 0.0);
 	}
 	let start = available - cell.spent.minor();
@@ -258,23 +266,30 @@ mod tests {
 		}
 	}
 
+	fn tone_and_fill_exact(cell: &CategoryMonth) -> (MoneyTone, f64) {
+		tone_and_fill(cell, cell.balance.minor())
+	}
+
 	#[test]
 	fn the_drain_bar_shows_what_is_left_of_carried_in_plus_budgeted() {
 		// design/mockups/budget.html: Gas has 43.90 of 140.00 left.
-		let (tone, fill) = tone_and_fill(&cell(14_000, -9_610, 4_390));
+		let (tone, fill) = tone_and_fill_exact(&cell(14_000, -9_610, 4_390));
 		assert_eq!(tone, MoneyTone::Available);
 		assert!((fill - 0.3136).abs() < 0.001);
 	}
 
 	#[test]
 	fn twenty_percent_or_less_left_is_low() {
-		assert_eq!(tone_and_fill(&cell(6_000, -5_120, 880)).0, MoneyTone::Low);
 		assert_eq!(
-			tone_and_fill(&cell(10_000, -8_000, 2_000)).0,
+			tone_and_fill_exact(&cell(6_000, -5_120, 880)).0,
 			MoneyTone::Low
 		);
 		assert_eq!(
-			tone_and_fill(&cell(10_000, -7_999, 2_001)).0,
+			tone_and_fill_exact(&cell(10_000, -8_000, 2_000)).0,
+			MoneyTone::Low
+		);
+		assert_eq!(
+			tone_and_fill_exact(&cell(10_000, -7_999, 2_001)).0,
 			MoneyTone::Available
 		);
 	}
@@ -282,51 +297,55 @@ mod tests {
 	#[test]
 	fn overspent_zero_and_income_have_their_own_tones() {
 		assert_eq!(
-			tone_and_fill(&cell(18_000, -21_475, -3_475)),
+			tone_and_fill_exact(&cell(18_000, -21_475, -3_475)),
 			(MoneyTone::Overspent, 0.0)
 		);
 		assert_eq!(
-			tone_and_fill(&cell(165_000, -165_000, 0)),
+			tone_and_fill_exact(&cell(165_000, -165_000, 0)),
 			(MoneyTone::Neutral, 0.0)
 		);
 		let income = CategoryMonth {
 			is_income: true,
 			..cell(0, 400_000, 0)
 		};
-		assert_eq!(tone_and_fill(&income).0, MoneyTone::Income);
+		assert_eq!(tone_and_fill_exact(&income).0, MoneyTone::Income);
 	}
 
 	#[test]
 	fn carried_in_money_counts_toward_a_full_bar() {
 		// Gifts: 40.00 budgeted, 80.00 carried in, nothing spent: a full bar.
 		assert_eq!(
-			tone_and_fill(&cell(4_000, 0, 12_000)),
+			tone_and_fill_exact(&cell(4_000, 0, 12_000)),
 			(MoneyTone::Available, 1.0)
 		);
 		// A refund bigger than the budget still reads as full, not over 100%.
-		assert_eq!(tone_and_fill(&cell(1_000, 500, 1_500)).1, 1.0);
+		assert_eq!(tone_and_fill_exact(&cell(1_000, 500, 1_500)).1, 1.0);
 	}
 
 	#[test]
 	fn to_budget_reads_overspent_below_zero_and_income_above() {
-		assert_eq!(to_budget_tone(Money::from_minor(-1)), MoneyTone::Overspent);
-		assert_eq!(to_budget_tone(Money::ZERO), MoneyTone::Neutral);
-		assert_eq!(to_budget_tone(Money::from_minor(1)), MoneyTone::Income);
+		assert_eq!(to_budget_tone(-1), MoneyTone::Overspent);
+		assert_eq!(to_budget_tone(0), MoneyTone::Neutral);
+		assert_eq!(to_budget_tone(1), MoneyTone::Income);
 	}
 
 	#[test]
-	fn only_a_zero_place_budget_carries_the_mixed_scale_line() {
+	fn cls_12_18_tones_compare_the_number_as_displayed() {
 		let mut data = BudgetData::empty(veritas_domain::BudgetType::Envelope);
-		for (code, note) in [
-			(None, None),
-			(Some("USD"), None),
-			(Some("XYZ"), None),
-			(Some("JPY"), Some(MIXED_SCALE_NOTE)),
-			(Some("krw"), Some(MIXED_SCALE_NOTE)),
-		] {
-			data.format.currency_code = code.map(str::to_owned);
-			assert_eq!(mixed_scale_note(&data).as_deref(), note, "{code:?}");
-		}
+		let shown = |minor, data: &BudgetData| as_shown(Money::from_minor(minor), data);
+		assert_eq!(shown(-49, &data), -49, "no currency: 2 places, exact");
+		data.format.currency_code = Some("JPY".to_owned());
+		assert_eq!(shown(-49, &data), 0, "a yen balance of -49 reads ¥0");
+		assert_eq!(shown(-50, &data), -100);
+		assert_eq!(shown(150_050, &data), 150_100);
+		assert_eq!(
+			tone_and_fill(&cell(0, -49, -49), shown(-49, &data)),
+			(MoneyTone::Neutral, 0.0),
+			"not drawn as overspent"
+		);
+		data.format.currency_code = Some("USD".to_owned());
+		data.format.hide_fraction = true;
+		assert_eq!(shown(-49, &data), 0, "hidden fractions show whole dollars");
 	}
 
 	#[test]

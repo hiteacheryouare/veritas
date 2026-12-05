@@ -7,6 +7,7 @@ import VeritasKit
 /// Fields edit a copy; Save hands it to the model, which signs the amounts
 /// and shows the core's `Invalid` message here.
 struct BillEditor: View {
+	@Environment(\.identities) private var identities
 	let model: BillsModel
 	@State private var editing: BillEditing
 	@State private var amountKind: BillAmountKind
@@ -139,7 +140,7 @@ struct BillEditor: View {
 				Picker("Account", selection: $editing.draft.accountId) {
 					Text("None").tag(String?.none)
 					ForEach(accounts, id: \.id) { account in
-						Text(account.name).tag(String?.some(account.id))
+						AccountMenuLabel(name: account.name, shown: identities.shown(forAccount: account.id, name: account.name), account: account.id).tag(String?.some(account.id))
 					}
 				}
 				.labelsHidden()
@@ -376,7 +377,7 @@ struct BillEditor: View {
 	private func datePicker(_ text: Binding<String>, identifier: String) -> some View {
 		DatePicker(
 			"Date",
-			selection: Binding(get: { CivilDate.date(text.wrappedValue) ?? .now }, set: { text.wrappedValue = CivilDate.text($0) }),
+			selection: Binding(get: { CivilDate.date(text.wrappedValue) ?? AppClock.shared.now }, set: { text.wrappedValue = CivilDate.text($0) }),
 			displayedComponents: .date
 		)
 		.labelsHidden()

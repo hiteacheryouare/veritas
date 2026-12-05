@@ -96,7 +96,7 @@ final class StubBudget: @unchecked Sendable {
 				month: Self.clamped(month), firstMonth: Month(year: 2026, month: 1), lastMonth: Month(year: 2026, month: 12),
 				toBudget: income - budgeted - held, toBudgetTone: Self.toBudgetTone(income - budgeted - held),
 				income: income, fromLastMonth: 0, overspentLastMonth: 0,
-				budgeted: budgeted, forNextMonth: held, spent: 0, available: 0, groups: rows, mixedScaleNote: nil
+				budgeted: budgeted, forNextMonth: held, spent: 0, available: 0, groups: rows, oldScaleNotice: nil
 			)
 		}
 	}
@@ -114,16 +114,17 @@ final class StubBudget: @unchecked Sendable {
 			envelopes: empty == nil ? UInt32(fills.count) : 0,
 			total: empty == nil ? fills.reduce(0) { $0 + $1.amount } : 0,
 			hiddenLeftOut: 0,
-			skipped: []
+			skipped: [],
+			requiresConfirm: false
 		)
-		let goals = ToBudgetPlanView(block: empty ?? .noGoalNeedsFunding, fills: [], envelopes: 0, total: 0, hiddenLeftOut: 0, skipped: [])
+		let goals = ToBudgetPlanView(block: empty ?? .noGoalNeedsFunding, fills: [], envelopes: 0, total: 0, hiddenLeftOut: 0, skipped: [], requiresConfirm: false)
 		return ToBudgetActions(
 			month: sheet.month,
 			toBudget: sheet.toBudget,
 			state: sheet.toBudget < 0 ? .overbudgeted : sheet.toBudget == 0 ? .zero : .positive,
 			assign: assign,
 			fundGoals: goals,
-			hold: ToBudgetHold(offered: true, block: empty, defaultAmount: max(sheet.toBudget, 0), held: sheet.forNextMonth, autoHeld: 0, canReset: sheet.forNextMonth != 0)
+			hold: ToBudgetHold(offered: true, block: empty, defaultAmount: max(sheet.toBudget, 0), held: sheet.forNextMonth, autoHeld: 0, canReset: sheet.forNextMonth != 0, requiresConfirm: false)
 		)
 	}
 
@@ -140,6 +141,10 @@ final class StubBudget: @unchecked Sendable {
 			fills.append(ToBudgetFill(categoryId: envelope.id, name: envelope.name, reason: .overspent, goalId: nil, need: need, amount: amount))
 		}
 		return fills
+	}
+
+	func categoryNames() -> [(id: String, name: String)] {
+		lock.withLock { groups.flatMap(\.envelopes).map { ($0.id, $0.name) } }
 	}
 
 	func perform(_ command: Command) throws {
@@ -251,31 +256,29 @@ final class StubBudget: @unchecked Sendable {
 		}
 	}
 
-	/// `zeroPlaces` stands for a 0-place budget, where the core keeps a
-	/// negative, mixed-scale goal neutral (CLS-12.14).
-	static func goal(_ id: String, _ name: String, target: Int64, available: Int64, date: String?, state: GoalState, monthly: Int64? = nil, monthsLeft: UInt32 = 5, spent: Int64 = 0, closed: Month? = nil, pace: GoalPace? = nil, icon: String? = nil, zeroPlaces: Bool = false) -> GoalSummary {
+	static func goal(_ id: String, _ name: String, target: Int64, available: Int64, date: String?, state: GoalState, monthly: Int64? = nil, monthsLeft: UInt32 = 5, spent: Int64 = 0, closed: Month? = nil, pace: GoalPace? = nil, icon: String? = nil) -> GoalSummary {
 		withCoreFields(GoalSummary(
 			id: id, categoryId: id, name: name, target: target, targetDate: date, icon: icon, color: nil, state: state,
 			available: available, spent: spent, tone: .neutral, progressPercent: 0, progressAmount: 0,
 			suggestedMonthly: monthly, monthsLeft: monthly == nil ? nil : monthsLeft,
 			pace: pace, reachedMonth: nil, closedMonth: closed, laterBudget: [], newActivity: false
-		), zeroPlaces: zeroPlaces)
+		))
 	}
 
 	/// The core's rules for the fields it derives (veritas-ffi goals.rs and
 	/// budget.rs), so the stub answers as a real budget would.
-	static func withCoreFields(_ goal: GoalSummary, zeroPlaces: Bool = false) -> GoalSummary {
+	static func withCoreFields(_ goal: GoalSummary) -> GoalSummary {
 		var goal = goal
 		let reached = goal.state == .reached || goal.state == .reachedSpent
 		goal.progressPercent = reached ? 100 : goal.available <= 0 || goal.target <= 0 ? 0 : UInt8(min(goal.available * 100 / goal.target, 99))
 		goal.progressAmount = goal.state == .reachedSpent ? goal.target : goal.available
 		goal.tone = switch goal.state {
-		case .active where goal.available < 0, .reachedSpent where goal.available < 0: zeroPlaces ? .neutral : .overspent
+		case .active where goal.available < 0, .reachedSpent where goal.available < 0: .overspent
 		case .active:
 			switch goal.pace {
 			case nil, .onTrack: .available
 			case .behind, .notAdding: .low
-			case .noHistory, .spendingRecorded: .neutral
+			case .noHistory: .neutral
 			}
 		case .reached, .reachedSpent: .available
 		case .closed: .neutral

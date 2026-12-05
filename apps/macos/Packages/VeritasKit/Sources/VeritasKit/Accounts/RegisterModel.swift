@@ -105,11 +105,12 @@ public final class RegisterModel {
 		return nil
 	}
 
-	/// The running balance is the account's, so it shows only in date order with no filter.
-	/// Contract v9 keeps the running balance under a date range, so only
-	/// the other filters hide it.
+	/// The running balance is the account's, so it shows only in date order,
+	/// newest or oldest first (v36, as Actual 26.12), with no filter. Contract
+	/// v9 keeps the running balance under a date range, so only the other
+	/// filters hide it.
 	public var showsBalance: Bool {
-		accountID != nil && sort.key == .date && !sort.ascending && isUnfilteredButDates
+		accountID != nil && sort.key == .date && isUnfilteredButDates
 	}
 
 	private var isUnfilteredButDates: Bool {
@@ -135,7 +136,7 @@ public final class RegisterModel {
 	private func loadChart() async {
 		guard let accountID, workspace.canPlanTransfers else { return }
 		let today = WorkspaceModel.today()
-		let monthAgo = Calendar.current.date(byAdding: .day, value: -30, to: .now).map(TransactionEditorModel.civilDate) ?? today
+		let monthAgo = Calendar.current.date(byAdding: .day, value: -30, to: AppClock.shared.now).map(TransactionEditorModel.civilDate) ?? today
 		let from = filter.from ?? monthAgo
 		let to = filter.to ?? today
 		history = await workspace.report { try await $0.balanceHistory(accountID, from: from, to: to) }
@@ -227,7 +228,7 @@ public final class RegisterModel {
 	public func describe(_ payment: RegisterRow) -> String {
 		let lines = payment.lines.map { line in
 			let name = line.transferAccountId == nil ? (line.categoryName ?? "Uncategorized") : "To \(line.payeeName ?? "")"
-			return "\(name) \(format.amount(abs(line.amount), on: .register))"
+			return "\(name) \(format.amount(abs(line.amount)))"
 		}
 		return "\(payment.accountName): \(lines.joined(separator: ", "))"
 	}

@@ -490,6 +490,28 @@ fn references(data: &BudgetData, findings: &mut Findings) {
 			exists,
 		);
 	}
+	for row_account in data.account_identities.keys() {
+		let exists = account(row_account.as_str()).map(|_| false);
+		reference(
+			findings,
+			"veritas_account_identity",
+			row_account.as_str(),
+			"account",
+			row_account.as_str(),
+			exists,
+		);
+	}
+	for row_category in data.category_emoji.keys() {
+		let exists = category(row_category.as_str()).map(|_| false);
+		reference(
+			findings,
+			"veritas_category_emoji",
+			row_category.as_str(),
+			"category",
+			row_category.as_str(),
+			exists,
+		);
+	}
 	for transaction in data.transaction_meta.keys() {
 		let exists = data.transactions.get(transaction).map(|_| false);
 		reference(

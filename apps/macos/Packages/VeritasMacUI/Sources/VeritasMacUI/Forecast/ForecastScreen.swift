@@ -55,6 +55,7 @@ struct ForecastScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
 		.toolbar {
 			ToolbarItem(placement: .primaryAction) {
@@ -91,7 +92,7 @@ private struct ForecastHero: View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
 			if let point = model.selected {
 				HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
-					Text(model.format.wholeCurrency(point.netWorth, on: .register))
+					Text(model.format.wholeCurrency(point.netWorth))
 						.font(.figures(.display, weight: .bold))
 					Text("net worth in \(ReportPeriod.monthYear(point.month))")
 						.font(.text(.heading, weight: .semibold))
@@ -220,7 +221,7 @@ private struct CompareRow: View {
 						.foregroundStyle(.textSecondary)
 				}
 				if let point {
-					Text(model.format.wholeCurrency(point.netWorth, on: .register))
+					Text(model.format.wholeCurrency(point.netWorth))
 						.font(.figures(.body, weight: .semibold))
 						.frame(minWidth: 96, alignment: .trailing)
 				}

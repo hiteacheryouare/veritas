@@ -17,6 +17,7 @@ struct AccountRegisterScreen: View {
 	@State private var deletingPayments: [RegisterRow] = []
 	@State private var reconcile: ReconcileModel?
 	@State private var search = ""
+	@State private var isChoosingPicture = false
 
 	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil) {
 		self.workspace = workspace
@@ -69,6 +70,12 @@ struct AccountRegisterScreen: View {
 				.motionTransition(.reveal)
 			}
 			VStack(alignment: .leading, spacing: Spacing.s3) {
+				AccountHeader(
+					accountID: accountID,
+					name: account?.name,
+					shown: workspace.identities.shown(forAccount: accountID, name: account?.name ?? ""),
+					isReadOnly: register.isReadOnly
+				) { isChoosingPicture = true }
 				// The summary's line is held from the first frame, so the table doesn't drop when the account loads.
 				Group {
 					if let account {
@@ -112,7 +119,7 @@ struct AccountRegisterScreen: View {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
 					ScreenState(
-						kind: .empty(title: "No transactions"),
+						kind: .empty(title: "No transactions", emoji: "📭"),
 						action: ("Add transaction", { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }),
 						isActionDisabled: register.isReadOnly,
 						identifier: "register.empty"
@@ -129,8 +136,11 @@ struct AccountRegisterScreen: View {
 		}
 		.background(.surfaceWindow)
 		.navigationTitle(account?.name ?? "Account")
-		.navigationSubtitle(account.map { register.format.currency($0.total, on: .register) } ?? "")
+		.navigationSubtitle(account.map { register.format.currency($0.total) } ?? "")
 		.toolbar { toolbar }
+		.sheet(isPresented: $isChoosingPicture) {
+			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: accountID), name: account?.name ?? "")
+		}
 		.sheet(item: $editing) { TransactionSheet(model: $0) }
 		.sheet(item: $moving) { MoveMoneySheet(model: $0) }
 		.confirmationDialog(deleting.count == 1 ? "Delete this transaction?" : "Delete \(deleting.count) transactions?", isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })) {
@@ -173,7 +183,7 @@ private struct RegisterFilters: View {
 			}
 		}
 
-		func bounds(today: Date = .now) -> (String?, String?) {
+		func bounds(today: Date = AppClock.shared.now) -> (String?, String?) {
 			let calendar = Calendar.current.civil
 			let civil = TransactionEditorModel.civilDate
 			switch self {
@@ -293,7 +303,7 @@ struct BalanceGraph: View {
 				.frame(maxWidth: .infinity, alignment: .trailing)
 			}
 			.accessibilityElement(children: .ignore)
-			.accessibilityLabel("Balance from \(RegisterRow.short(first.date)), \(format.amount(first.balance, on: .register)), to \(RegisterRow.short(last.date)), \(format.amount(last.balance, on: .register))\(history.change.map { ", " + Self.change($0) } ?? "")")
+			.accessibilityLabel("Balance from \(RegisterRow.short(first.date)), \(format.amount(first.balance)), to \(RegisterRow.short(last.date)), \(format.amount(last.balance))\(history.change.map { ", " + Self.change($0) } ?? "")")
 		} else {
 			Color.clear
 		}
@@ -349,6 +359,39 @@ extension RegisterRow {
 	}
 }
 
+/// The account's picture and name. The picture opens its picker.
+private struct AccountHeader: View {
+	let accountID: String
+	let name: String?
+	let shown: AccountIdentityShown
+	let isReadOnly: Bool
+	let change: () -> Void
+
+	var body: some View {
+		HStack(spacing: Spacing.s3) {
+			if let name {
+				Button(action: change) {
+					AccountTile(shown: shown, size: 32, account: accountID, name: name, fullLogo: true)
+						.contentShape(.rect)
+				}
+				.buttonStyle(.plain)
+				.disabled(isReadOnly)
+				.help("Change picture")
+				.accessibilityElement(children: .ignore)
+				.accessibilityAddTraits(.isButton)
+				.accessibilityLabel("Change picture for \(name)")
+				.accessibilityValue(AccountTile.spokenName(shown, accountName: "") )
+				.accessibilityIdentifier("account.picture.\(AccountTile.identifier(shown))")
+				Text(name)
+					.font(.text(.title, weight: .semibold))
+					.lineLimit(1)
+					.accessibilityIdentifier("account.title")
+			}
+		}
+		.frame(height: 32)
+	}
+}
+
 /// The account's balance as the register mockup heads it: cleared, uncleared and the total.
 private struct BalanceSummary: View {
 	let account: AccountDetail
@@ -356,9 +399,9 @@ private struct BalanceSummary: View {
 
 	var body: some View {
 		HStack(spacing: Spacing.s5) {
-			LabeledFigure(title: "Balance", value: format.currency(account.total, on: .register))
-			LabeledFigure(title: "Cleared", value: format.amount(account.cleared, on: .register))
-			LabeledFigure(title: "Uncleared", value: format.amount(account.uncleared, on: .register))
+			LabeledFigure(title: "Balance", value: format.currency(account.total))
+			LabeledFigure(title: "Cleared", value: format.amount(account.cleared))
+			LabeledFigure(title: "Uncleared", value: format.amount(account.uncleared))
 		}
 		.font(.text(.body))
 		.accessibilityElement(children: .combine)
@@ -403,8 +446,8 @@ struct ReconcileBar: View {
 			Button("Check") { check() }
 				.accessibilityIdentifier("reconcile.check")
 			if let result = model.result {
-				LabeledFigure(title: "Cleared", value: format.amount(result.cleared, on: .register))
-				LabeledFigure(title: "Difference", value: format.amount(result.difference, on: .register))
+				LabeledFigure(title: "Cleared", value: format.amount(result.cleared))
+				LabeledFigure(title: "Difference", value: format.amount(result.difference))
 					.foregroundStyle(result.difference == 0 ? Color.moneyAvailable : Color.moneyOverspent)
 					.accessibilityIdentifier("reconcile.difference")
 			}

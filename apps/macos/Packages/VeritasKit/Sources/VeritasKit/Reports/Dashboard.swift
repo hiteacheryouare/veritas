@@ -60,14 +60,14 @@ public enum WidgetKind: String, CaseIterable, Hashable, Sendable {
 	/// The settings a widget of this kind has, beyond its name.
 	public var hasTimeFrame: Bool {
 		switch self {
-		case .markdown, .customReport, .formula: false
+		case .markdown, .customReport, .formula, .monteCarlo: false
 		default: true
 		}
 	}
 
 	public var hasFilters: Bool {
 		switch self {
-		case .markdown, .customReport, .formula: false
+		case .markdown, .customReport, .formula, .monteCarlo: false
 		default: true
 		}
 	}
@@ -256,7 +256,7 @@ public struct DashboardCard: Identifiable, Hashable, Sendable {
 			return ReportPeriod(first: first, last: last)
 		}
 		switch content {
-		case .netWorth(let range, _, _, _, _, _, _, _, _, _), .cashFlow(let range, _, _, _), .balanceForecast(let range, _, _, _, _, _, _, _, _, _):
+		case .netWorth(let range, _, _, _, _, _, _, _, _, _), .cashFlow(let range, _, _, _), .balanceForecast(let range, _, _, _, _, _, _, _, _, _, _, _, _):
 			return period(range.start, range.end)
 		case .sankey(_, let first, let last, _, _, _, _):
 			return ReportPeriod(first: first, last: last)
@@ -274,6 +274,9 @@ public struct DashboardCard: Identifiable, Hashable, Sendable {
 
 	/// The line under the title: the range, or what the spending card compares.
 	public var subtitle: String? {
+		if case .balanceForecast(let range, _, _, _, _, _, _, _, _, _, true, _, _) = content {
+			return CardWords.fromToday(range)
+		}
 		guard case .spending(let mode, let compare, let compareTo, let averageFirst, let averageLast, _, _, _) = content else { return range?.title }
 		let shown = ReportPeriod.monthYear(compare)
 		switch mode {

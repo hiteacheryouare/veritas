@@ -15,6 +15,7 @@ struct CardWordsTests {
 		#expect(CardWords.sankey(.fromMonth(month: Month(year: 2026, month: 10))) == "From October 2026")
 		#expect(CardWords.sankey(.forMonth(month: Month(year: 2026, month: 12))) == "For December 2026")
 		#expect(CardWords.sankey(.fromCategory(category: "Groceries")) == "From Groceries")
+		#expect(CardWords.sankey(.noPayee) == "(No payee)", "PAR-3: money in with no payee")
 		let words = [SankeyLabel.budgeted, .availableFunds, .toBudget, .overbudgeted, .allAccounts, .overspent, .other].compactMap(CardWords.sankey)
 		#expect(words == ["Budgeted", "Available funds", "To budget", "Overbudgeted", "All accounts", "Overspent", "Other"])
 		#expect(!words.contains { ["Income", "Expenses", "Spending", "Savings", "Debt paydown"].contains($0) })
@@ -55,8 +56,53 @@ struct CardWordsTests {
 		)
 		let caption = CardWords.caption(card) ?? ""
 		#expect(caption.hasPrefix("A projection, not a promise. It runs 5,000 simulated lifetimes"))
-		#expect(caption.hasSuffix("the money lasts to age 90."))
+		#expect(caption.hasSuffix("the money lasts to age 90. A simulation from the plan you set, not from your recorded transactions."))
 		#expect(card.title == "Monte Carlo analysis")
+	}
+
+	@Test func aMonteCarloCardWithOneOffWithdrawalsSaysHowTheyAreTaken() {
+		let plan = MonteCarloSettings(
+			lumpSums: [MonteCarloLumpSum(id: "a", name: "", age: 62, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0)],
+			pots: [], usesTaxBands: false, currentAge: 60, targetAge: 90, lastAge: 89,
+			newLumpSum: MonteCarloLumpSum(id: "", name: "", age: 65, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0)
+		)
+		var config = WidgetConfig.empty
+		config.monteCarlo = plan
+		let card = DashboardCard(
+			id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config,
+			content: .monteCarlo(successPercent: 85, startAge: 60, endAge: 90, simulations: 5_000, chart: [])
+		)
+		#expect(CardWords.caption(card)?.hasSuffix("lasts to age 90. A simulation from the plan you set, not from your recorded transactions. One-off withdrawals are taken in the year of their age, before that year's spending, from the pot you choose first.") == true)
+		config.monteCarlo?.lumpSums = []
+		let none = DashboardCard(id: "m", kind: .monteCarlo, rawKind: "monte-carlo-card", x: 0, y: 0, width: 4, height: 2, config: config, content: card.content)
+		#expect(CardWords.caption(none)?.hasSuffix("lasts to age 90. A simulation from the plan you set, not from your recorded transactions.") == true)
+	}
+
+	@Test func oneOffWithdrawalsAreNamedAndWarnedAboutAsActualsEditorDoes() {
+		let pots = [
+			MonteCarloPotChoice(id: "spare", name: "", isSurplus: true, accessAge: nil),
+			MonteCarloPotChoice(id: "isa", name: "ISA", isSurplus: false, accessAge: nil),
+			MonteCarloPotChoice(id: "pension", name: "", isSurplus: false, accessAge: 67)
+		]
+		let lumpSum = MonteCarloLumpSum(id: "a", name: "", age: 62, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: "pension", taxRate: 0.2, taxableFraction: 0.5)
+		let plan = MonteCarloSettings(lumpSums: [lumpSum], pots: pots, usesTaxBands: false, currentAge: 60, targetAge: 90, lastAge: 89, newLumpSum: MonteCarloLumpSum(id: "", name: "", age: 65, amount: 1_000_000, adjustsWithInflation: true, sourcePotId: nil, taxRate: 0, taxableFraction: 0))
+		#expect(CardWords.lumpSumName(lumpSum, index: 1) == "One-off 2")
+		#expect(plan.sourceChoices.map(\.label) == ["ISA", "Pot 2"], "the surplus pot isn't offered, and isn't counted")
+		#expect(CardWords.potLabel(pots, index: 0) == "Surplus cash")
+		#expect(plan.warning(for: lumpSum) == "That pot can't be accessed until age 67, so at age 62 this comes from the withdrawal order instead.")
+		var late = lumpSum
+		late.age = 90
+		#expect(plan.warning(for: late) == "Age 90 is outside the plan (ages 60 to 89), so this is never taken.")
+		var fromSurplus = lumpSum
+		fromSurplus.sourcePotId = "spare"
+		#expect(plan.source(of: fromSurplus) == nil && plan.warning(for: fromSurplus) == nil)
+		#expect(CardWords.lumpSumTax(lumpSum, usesTaxBands: false) == "20% tax")
+		#expect(CardWords.lumpSumTax(lumpSum, usesTaxBands: true) == "50% taxable")
+		var untaxed = lumpSum
+		untaxed.taxRate = 0
+		#expect(CardWords.lumpSumTax(untaxed, usesTaxBands: false) == "Untaxed")
+		#expect(plan.newLumpSum.id.isEmpty, "the core gives a new lump sum its id when it's saved")
+		#expect(plan.maxTaxRate == 0.75)
 	}
 
 	@Test func balanceForecastFootersFollowActualsWordsAndST1010() {
@@ -72,11 +118,47 @@ struct CardWordsTests {
 	@Test func theForecastCaptionNamesTheRangesEnd() {
 		let view = WidgetView.balanceForecast(
 			range: WidgetRange(start: "2026-11-01", end: "2026-11-15", mode: "static"), source: .schedules, granularity: .daily,
-			zeroBased: false, hasForecast: true, points: [], low: nil, scheduled: 0, filtered: false, today: nil
+			zeroBased: false, hasForecast: true, points: [], low: nil, scheduled: 0, filtered: false, today: nil,
+			fromToday: false, lines: [], contributors: nil
 		)
 		let card = DashboardCard(id: "b", kind: .balanceForecast, rawKind: "balance-forecast-card", x: 0, y: 0, width: 4, height: 2, config: .empty, content: view)
 		#expect(card.title == "Balance with scheduled transactions")
 		#expect(CardWords.caption(card)?.contains("through November 15, 2026.") == true)
+	}
+
+	@Test func aForecastFromTodayIsHeadedWithItsDaysAndLinesTakeActualsNote() {
+		let line = ForecastCardLine(id: "a", name: "Checking", points: [], lowest: nil)
+		let view = WidgetView.balanceForecast(
+			range: WidgetRange(start: "2026-11-09", end: "2027-02-08", mode: "static"), source: .schedules, granularity: .daily,
+			zeroBased: false, hasForecast: true, points: [], low: nil, scheduled: 0, filtered: false, today: 0,
+			fromToday: true, lines: [line], contributors: nil
+		)
+		let card = DashboardCard(id: "b", kind: .balanceForecast, rawKind: "balance-forecast-card", x: 0, y: 0, width: 4, height: 2, config: .empty, content: view)
+		#expect(card.subtitle == "From today: November 9, 2026 – February 8, 2027")
+		#expect(CardWords.caption(card) == CardWords.forecastLinesNote)
+	}
+
+	@Test func contributorWordsFollowActuals() {
+		#expect(CardWords.scheduleName("") == "Unnamed schedule")
+		#expect(CardWords.scheduleName("Rent") == "Rent")
+		#expect(CardWords.otherSchedules(1) == "Other 1 schedule")
+		#expect(CardWords.otherSchedules(3) == "Other 3 schedules")
+		#expect(CardWords.internalTransfers(1) == "1 internal transfer occurrence has no net effect.")
+		#expect(CardWords.internalTransfers(2) == "2 internal transfer occurrences have no net effect.")
+		#expect(CardWords.contributorsHeading == "What drives this forecast?")
+		#expect(CardWords.contributorsNote == "Upcoming schedules follow this report's range and filters. Select a schedule to edit it. Recorded occurrences are excluded from scheduled changes; transfers between included accounts cancel out.")
+	}
+
+	@Test func theLineEditorWordsAreActuals() {
+		#expect(CardWords.savedAccounts(["Checking", "Savings"]) == "Saved account selection: Checking, Savings")
+		#expect(CardWords.savedAccounts([]) == "Saved account selection: No accounts")
+		#expect(CardWords.line(2) == "Line 2")
+		#expect(CardWords.lineEndingHeading == "Ending balance")
+		let format = MoneyFormat(currencySymbol: "")
+		#expect(CardWords.withSign(120_000, format: format) == "+1,200.00")
+		#expect(CardWords.withSign(0, format: format) == "0.00")
+		#expect(!CardWords.withSign(-5_000, format: format).hasPrefix("+"))
+		#expect(CardWords.linesHint == "Compare up to four lines. To combine accounts, select them in one line's filters.")
 	}
 
 	@Test func theFormulaCardShowsWhatTheFormulaReturns() {

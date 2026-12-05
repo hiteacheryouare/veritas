@@ -73,6 +73,38 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testDeletingAnotherBudgetMovesItToTheTrashAfterAsking() {
+		let app = XCUIApplication()
+		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES"]
+		app.launch()
+		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
+		app.buttons["newBudget"].click()
+		createBudget(named: "Household", account: "Everyday", in: app)
+		let switcher = app.descendants(matching: .any)["budgetSwitcher"]
+		switcher.click()
+		switcher.menuItems["New Budget…"].click()
+		createBudget(named: "Side business", account: "Business checking", in: app)
+		XCTAssertTrue(waitUntil { self.text(of: switcher).contains("Side business") }, text(of: switcher))
+
+		let file = app.menuBars.menuBarItems["File"]
+		file.click()
+		let deleteMenu = file.menuItems["Delete Budget"]
+		deleteMenu.hover()
+		deleteMenu.menuItems["Household…"].click()
+		let confirm = app.buttons["deleteBudget.confirm"]
+		XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["Delete \u{201C}Household\u{201D}?"].exists || app.staticTexts["Delete \"Household\"?"].exists, "the dialog names the budget")
+		attachScreenshot(of: app, named: "delete-budget-dialog", wholeScreen: true)
+		confirm.click()
+		XCTAssertTrue(confirm.waitForDisappearance())
+
+		switcher.click()
+		XCTAssertFalse(recentBudget("Household", in: switcher).exists, "it's gone from the list")
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(waitUntil { self.text(of: switcher).contains("Side business") }, "the open budget is untouched")
+	}
+
+	@MainActor
 	private func createBudget(named name: String, account: String, in app: XCUIApplication) {
 		let field = app.textFields["newBudget.name"]
 		XCTAssertTrue(field.waitForExistence(timeout: 5))

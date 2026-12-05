@@ -79,6 +79,10 @@ pub enum EntityKind {
 	WidgetOverride,
 	/// v26. An upgraded item's Revert record (MIG-7.1); `id` is its key.
 	MigrationRecord,
+	/// v27. An account's emoji, logo or image; `id` is the account's id.
+	AccountIdentity,
+	/// v27. A category's own emoji; `id` is the category's id.
+	CategoryEmoji,
 }
 
 /// One changed row. `id` is the row's id, absent for a month's hold;
@@ -133,6 +137,8 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::Scenario(id) => row(EntityKind::Scenario, id),
 			CoreEntity::WidgetOverride(id) => row(EntityKind::WidgetOverride, id),
 			CoreEntity::MigrationApplied(key) => row(EntityKind::MigrationRecord, key),
+			CoreEntity::AccountIdentity(id) => row(EntityKind::AccountIdentity, id),
+			CoreEntity::CategoryEmoji(id) => row(EntityKind::CategoryEmoji, id),
 		}
 	}
 }
@@ -154,6 +160,14 @@ pub struct SessionState {
 	pub read_only: Option<ReadOnlyKind>,
 	pub can_undo: bool,
 	pub can_redo: bool,
+	/// v28. What the Edit menu's Undo names, "Set Budget" for "Undo Set
+	/// Budget". `None` when there is nothing to undo or the step has no name;
+	/// the menu then reads plain "Undo".
+	#[uniffi(default = None)]
+	pub undo_name: Option<String>,
+	/// v28. The same for Redo.
+	#[uniffi(default = None)]
+	pub redo_name: Option<String>,
 	/// True while the full integrity check and the open snapshot still run.
 	/// The budget is usable meanwhile.
 	pub checking: bool,
@@ -503,6 +517,24 @@ pub enum AuditCheck {
 	MappingCycle,
 	DuplicateBudgetCell,
 	UnknownTaxBucket,
+	/// v31, CLS-12.20: informational. Amounts that an older Actual or
+	/// Veritas may have saved at a 0-place currency's own scale. `detail`
+	/// holds the counts. Never makes the budget read-only, and goes once
+	/// `dismissOldScaleNotice` stamps the budget.
+	OldScaleAmounts,
+}
+
+impl AuditFinding {
+	/// CLS-12.20's finding, listed until the budget is stamped.
+	pub(crate) fn old_scale(data: &veritas_domain::BudgetData) -> Option<AuditFinding> {
+		veritas_session::amount_scale::old_scale_counts(data).map(|counts| AuditFinding {
+			check: AuditCheck::OldScaleAmounts,
+			detail: Some(counts.summary()),
+			table: "zero_budgets".to_owned(),
+			id: None,
+			related: None,
+		})
+	}
 }
 
 impl From<&Violation> for AuditFinding {

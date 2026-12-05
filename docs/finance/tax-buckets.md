@@ -73,7 +73,7 @@ Positive counted means "adds to this bucket". A refund in an outflow bucket is n
 | `bucket` | bucket id |
 | `direction` | `inflow` or `outflow` |
 | `total_cents` | integer, signed |
-| `total` | same value as a decimal string, formatted from the integer (never from a float), `-` prefix if negative. It has 2 decimal places for every currency, because a transaction amount is on the register scale (CLS-12.3, CLS-12.9) and a CSV never rounds. A 2-place budget: `13000` is `130.00`. A 0-place budget: `50000` is `500.00` (the screen shows `¥500`) |
+| `total` | same value as a decimal string, formatted from the integer (never from a float), `-` prefix if negative. It has 2 decimal places for every currency, because every stored amount has 2 implied decimals (CLS-12.3, CLS-12.15) and a CSV never rounds. A 2-place budget: `13000` is `130.00`. A 0-place budget: `50000` is `500.00` (the screen shows `¥500`) |
 | `transaction_count` | number of counted rows |
 
 **Detail file** `veritas-tax-detail-<year>.csv`, one row per counted or conflicting row (split children, not parents), sorted by bucket, then date, then id:
@@ -96,7 +96,7 @@ Positive counted means "adds to this bucket". A refund in an outflow bucket is n
 
 For text columns only, a cell that begins with `=`, `+`, `-` or `@` is written with a leading single quote so spreadsheets do not run it as a formula. Numeric columns are never altered.
 
-PDF copy: the title is "Tax summary", the footer reads "Organized from your own categories and tags. Not tax advice." No line uses "deductible", "taxable" or "owed".
+PDF copy: the title is "Tax summary". The PDF opens on a Veritas cover with the title, the tax year and the entity, and closes on a back page that reads "Organized from your own categories and tags. Not tax advice." once, in place of a footer on every page. No line uses "deductible", "taxable" or "owed".
 
 ## TAX-6 Invariants
 

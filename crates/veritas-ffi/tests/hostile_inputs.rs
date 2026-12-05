@@ -456,7 +456,8 @@ fn whatever_is_typed_in_an_amount_field_comes_back_as_an_amount_or_a_typed_refus
 			Err(other) => panic!("{text:?} in {style:?}: {other:?}"),
 		}
 	}
-	assert!(amounts > 1_000, "only {amounts} of 20000 were amounts");
+	// FIN-7 refuses most random text, so only a few hundred read as amounts.
+	assert!(amounts > 100, "only {amounts} of 20000 were amounts");
 
 	for text in [
 		"9".repeat(100_000),

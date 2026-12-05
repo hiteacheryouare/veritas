@@ -40,7 +40,7 @@ struct WrappedScreenshotTests {
 		#expect(model.years == [2026, 2025], "the core's years with data, 2025 included")
 		#expect(model.spreads.map { $0.pages.map(\.kind) } == [
 			[.cover, .contents], [.ledger], [.categories, .groups], [.payees, .paidDown],
-			[.shape], [.quietDays, .goals], [.netWorth], [.notes, .backCover]
+			[.shape], [.quietDays, .goals], [.netWorth], [.backCover]
 		])
 		let goals = model.issue?.pages.first { $0.kind == .goals }
 		#expect(goals?.rows.map(\.label) == ["Vet bill", "Winter tires"], "N4, by month")
@@ -64,18 +64,35 @@ struct WrappedScreenshotTests {
 		}
 	}
 
+	/// The reviewer on #136: every brand mark reaches 3:1 on its paper, and the
+	/// folio's wordmark keeps design/brand's 10 px minimum cap height.
+	@Test func brandMarksReachThreeToOneOnBothPapers() {
+		func luminance(_ color: RGBA) -> Double {
+			func channel(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+			return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
+		}
+		func ratio(_ a: RGBA, _ b: RGBA) -> Double {
+			let (x, y) = (luminance(a), luminance(b))
+			return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+		}
+		#expect(ratio(ColorToken.brand.light, ColorToken.surfacePaper.light) >= 4.5, "light paper: headings, band, folios")
+		#expect(ratio(ColorToken.accent.dark, ColorToken.surfaceGrouped.dark) >= 4.5, "dark paper: headings, band, folios")
+		#expect(ratio(ColorToken.brand.dark, ColorToken.surfaceGrouped.dark) < 3, "why dark paper doesn't use the purple")
+		#expect(WrappedFolioMark.capHeight >= 10)
+	}
+
 	@Test func theRedactedIssueDrawsNoMoneyAmount() async throws {
 		let (_, model) = await model()
 		let redactedIssue = try #require(model.issue(redacted: true))
 		let shownIssue = try #require(model.issue(redacted: false))
 		let hidden = try renderedText(redactedIssue.spreads)
 		#expect(hidden.contains("36.1%"), "the core's share for Rent")
-		#expect(hidden.contains("72.9% of what came in") && hidden.contains("went out."), "the ledger headline, over two lines")
+		#expect(hidden.contains("72.9% of what came in") && hidden.contains("was spent."), "the ledger headline, over two lines")
 		#expect(hidden.contains("Rent took the") && hidden.contains("largest share."), "a headline over two lines, which the PDF text interleaves with the facing page")
 		#expect(!hidden.contains("$"), "no currency symbol")
 		#expect(hidden.firstMatch(of: /\d\.\d\d(?![\d%])/) == nil, "no two-place figure")
 		for amount: Int64 in [8_421_000, 6_140_000, 2_281_000, 1_980_000, 812_000, 3_983_000, 520_000, 960_000, 575_000, 11_183_000, 7_150_000] {
-			#expect(!hidden.contains(model.format.amount(amount, on: .register)), "\(amount)")
+			#expect(!hidden.contains(model.format.amount(amount)), "\(amount)")
 		}
 		let shown = try renderedText(shownIssue.spreads)
 		#expect(shown.contains("$19,800.00"))

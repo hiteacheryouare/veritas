@@ -4,6 +4,7 @@
 //! reads its [`Classification`] and never looks at `is_income` or `offbudget`.
 
 mod balances;
+mod category_filter;
 mod classify;
 mod custom_report;
 mod dashboard;
@@ -13,6 +14,7 @@ mod net_profit;
 mod period;
 mod report_eval;
 mod report_query;
+mod report_ranges;
 mod sankey;
 mod standard;
 mod statements;
@@ -41,6 +43,7 @@ pub use report_eval::{
 	evaluate_report,
 };
 pub use report_query::{QueryRow, report_range, report_rows, transaction_date_bounds};
+pub use report_ranges::{EditorBounds, PickedEnd, picker_key, validate as validate_report_dates};
 pub use sankey::{Flow, Node, NodeKind, Sankey, sankey};
 pub use standard::{NetWorthPoint, net_profit_by_month, net_worth_by_month};
 pub use statements::{
@@ -53,21 +56,22 @@ pub use tax::{
 	extract_tags, row_text, summary_csv, tax_summary,
 };
 pub use widget_meta::{
-	DEFAULT_MARKDOWN, TimeFrame, WidgetSettings, add_widget, check_conditions, condition,
-	create_page, delete_page, live_widget, parse_meta, read_settings, remove_widget, rename_page,
-	set_widget_settings, write_settings,
+	DEFAULT_MARKDOWN, ForecastLineSetting, TimeFrame, WidgetSettings, add_widget, check_conditions,
+	condition, create_page, delete_page, live_widget, move_page, parse_meta, read_settings,
+	remove_widget, rename_page, set_widget_settings, write_settings,
 };
 pub use widgets::{
-	AgeOfMoney, AgePoint, BalanceForecastCard, BudgetAnalysis, BudgetAnalysisMonth, CalendarDay,
-	CalendarMonth, CashFlowCard, Crossover, CrossoverPoint, DEFAULT_FORMULA,
-	FORECAST_UNASSIGNED_ACCOUNT, FontSizeMode, Forecast, ForecastBill, ForecastChartPoint,
-	ForecastGranularity, ForecastLowest, ForecastPoint, ForecastRequest, ForecastSource,
-	FormulaCard, FormulaError, FormulaErrorKind, FormulaValue, Granularity, MonteCarloCard,
-	MonteCarloChartPoint, NetWorthCard, NetWorthInterval, NetWorthPeriod, NetWorthStack,
-	SankeyCard, SankeyColor, SankeyLabel, SankeyLayer, SankeyLink, SankeyMode, SankeyNode,
-	SankeySort, Spending, SpendingDay, SpendingMode, SummaryContent, SummaryData, TimeRange, Trend,
-	age_of_money, balance_forecast_card, budget_analysis, calculate_time_range, calendar,
-	card_forecast, cash_flow_card, crossover, formula_card, generate_forecast, monte_carlo,
+	AgeOfMoney, AgePoint, BalanceForecastCard, BudgetAnalysis, BudgetAnalysisMonth,
+	CONTRIBUTORS_SHOWN, CalendarDay, CalendarMonth, CashFlowCard, ContributorRest, ContributorSide,
+	Crossover, CrossoverPoint, DEFAULT_FORMULA, FORECAST_UNASSIGNED_ACCOUNT, FontSizeMode,
+	Forecast, ForecastBill, ForecastChartPoint, ForecastContributor, ForecastContributors,
+	ForecastGranularity, ForecastLine, ForecastLowest, ForecastPoint, ForecastRequest,
+	ForecastSource, FormulaCard, FormulaError, FormulaErrorKind, FormulaValue, Granularity,
+	MAX_FORECAST_SERIES, MonteCarloCard, MonteCarloChartPoint, NetWorthCard, NetWorthInterval,
+	NetWorthPeriod, NetWorthStack, SankeyCard, SankeyColor, SankeyLabel, SankeyLayer, SankeyLink,
+	SankeyMode, SankeyNode, SankeySort, Spending, SpendingDay, SpendingMode, SummaryContent,
+	SummaryData, TimeRange, Trend, age_of_money, balance_forecast_card, budget_analysis,
+	calculate_time_range, calendar, card_forecast, cash_flow_card, crossover,
+	forecast_range_from_today, forecast_range_months, formula_card, generate_forecast, monte_carlo,
 	monte_carlo_card, net_worth_card, sankey_card, sankey_height_limit, spending, summary,
 };
-pub use widgets::{register_factor, register_scale};

@@ -68,6 +68,20 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		try await Core.run { try VeritasCore.evaluateAmount(text: text, style: style) }
 	}
 
+	/// Only a budget's own folder inside the budgets folder is ever trashed.
+	public func trashBudget(at folder: URL) async throws {
+		let root = budgetsDirectory.standardizedFileURL.pathComponents
+		let target = folder.standardizedFileURL.pathComponents
+		guard target.count == root.count + 1, Array(target.prefix(root.count)) == root else {
+			throw FfiError.Io(message: "\(folder.lastPathComponent) isn't one of Veritas's own budgets.")
+		}
+		do {
+			try FileManager.default.trashItem(at: folder, resultingItemURL: nil)
+		} catch {
+			throw FfiError.Io(message: "Can't move \(folder.lastPathComponent) to the Trash. \(error.localizedDescription)")
+		}
+	}
+
 	private func makeBudgetsDirectory() throws {
 		do {
 			try FileManager.default.createDirectory(at: budgetsDirectory, withIntermediateDirectories: true)

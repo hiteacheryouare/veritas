@@ -38,6 +38,10 @@ public struct BudgetOverview: Hashable, Sendable {
 	public let readOnly: ReadOnlyKind?
 	public let canUndo: Bool
 	public let canRedo: Bool
+	/// What Undo and Redo will do, "Set Budget" for "Undo Set Budget" (contract v28).
+	/// `nil` when there's nothing to undo or redo, or the step has no name.
+	public let undoName: String?
+	public let redoName: String?
 	/// The full integrity check still runs in the background. The budget is usable meanwhile.
 	public let isChecking: Bool
 	public let accountGroups: [SidebarGroup]
@@ -62,6 +66,8 @@ public struct BudgetOverview: Hashable, Sendable {
 		readOnly: ReadOnlyKind?,
 		canUndo: Bool = false,
 		canRedo: Bool = false,
+		undoName: String? = nil,
+		redoName: String? = nil,
 		isChecking: Bool = false,
 		accountGroups: [SidebarGroup],
 		format: MoneyFormat? = nil,
@@ -76,6 +82,8 @@ public struct BudgetOverview: Hashable, Sendable {
 		self.readOnly = readOnly
 		self.canUndo = canUndo
 		self.canRedo = canRedo
+		self.undoName = undoName
+		self.redoName = redoName
 		self.isChecking = isChecking
 		self.accountGroups = accountGroups
 		self.format = format
@@ -128,11 +136,17 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func retention() async throws -> Retention
 	func setRetention(_ retention: Retention) async throws
 
+	/// The Budget screen opened: the months reach 3 past the latest budget
+	/// allocation, up to 60 after today's, and never shrink while the budget
+	/// stays open (Actual 26.12, PAR-1).
+	func refreshBudgetRange(today: String) async throws
 	/// The Budget screen for `month`. `today` is the local civil date, `YYYY-MM-DD`.
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth
 	/// The To Budget card's popover for `month` (docs/finance/to-budget.md
 	/// TB-10.1): each quick action's plan or why it can't act. Writes nothing.
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions
+	/// What Hold would write for `amount`, from the core's TB-5.2 clamp; `nil` when it writes nothing (TB-2.7).
+	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview?
 	/// One user action: one transaction and one undo step.
 	func perform(_ command: Command) async throws
 	/// Every goal, closed ones included, in the core's order.
@@ -220,10 +234,18 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String
 	func removeWidget(_ id: String) async throws
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws
+	/// A Monte Carlo card's run at `percentile` of the worst-first ranking, year by year.
+	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun
+	/// The run a runs-list row names, by its 0-based index.
+	func monteCarloRunAt(_ widgetID: String, simulationIndex: UInt32) async throws -> MonteCarloRun
+	/// A Monte Carlo card's runs, worst outcome first, and its depletion histogram.
+	func monteCarloReport(_ widgetID: String) async throws -> MonteCarloReport
 	/// Returns the new dashboard's id.
 	@discardableResult
 	func createDashboard(named name: String) async throws -> String
 	func renameDashboard(_ id: String, to name: String) async throws
+	/// Puts the dashboard before `before`, or last when it's `nil`.
+	func moveDashboard(_ id: String, before: String?) async throws
 	func deleteDashboard(_ id: String) async throws
 	/// A saved report's settings with its filters.
 	func reportDraft(_ id: String) async throws -> ReportDraft
@@ -282,6 +304,12 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func markMigrationOffered() async throws
 	/// "Don't suggest again", or bringing one back. Not an undo step.
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws
+	/// Hides the one-time old-scale notice (CLS-12.20). Not an undo step.
+	func dismissOldScaleNotice() async throws
+	/// What every account shows beside its name (R-ACC, v27).
+	func accountIdentities() async throws -> [AccountIdentityView]
+	/// The emoji beside every category's name (R-ACC, v27).
+	func categoryEmojis() async throws -> [CategoryEmojiView]
 }
 
 /// The budgets in the app's budgets folder: new ones, Actual imports and reopened ones.
@@ -296,6 +324,16 @@ public protocol BudgetLibrary: Sendable {
 	func currencies() async throws -> [CurrencyOption]
 	/// Reads an amount the way every amount field does, arithmetic included.
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64
+	/// Moves a budget's working copy to the Trash, where it can be put back.
+	/// Nothing outside the budget's own folder is touched.
+	func trashBudget(at folder: URL) async throws
+}
+
+public extension BudgetLibrary {
+	/// A library that doesn't say how to trash its budgets trashes nothing.
+	func trashBudget(at folder: URL) async throws {
+		throw FfiError.Io(message: "Can't move \(folder.lastPathComponent) to the Trash.")
+	}
 }
 
 public extension BudgetSession {
@@ -303,4 +341,28 @@ public extension BudgetSession {
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		throw FfiError.Invalid(message: "This session has no To Budget actions.")
 	}
+
+	/// Test sessions keep the range computed when the budget opened.
+	func refreshBudgetRange(today: String) async throws {}
+
+	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
+		throw FfiError.Invalid(message: "This session has no To Budget actions.")
+	}
+
+	/// Test sessions that open no Monte Carlo card needn't answer it.
+	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
+		throw FfiError.Invalid(message: "This session has no Monte Carlo runs.")
+	}
+
+	func monteCarloRunAt(_ widgetID: String, simulationIndex: UInt32) async throws -> MonteCarloRun {
+		throw FfiError.Invalid(message: "This session has no Monte Carlo runs.")
+	}
+
+	func monteCarloReport(_ widgetID: String) async throws -> MonteCarloReport {
+		throw FfiError.Invalid(message: "This session has no Monte Carlo runs.")
+	}
+
+	/// Test sessions that draw no account pictures needn't answer these.
+	func accountIdentities() async throws -> [AccountIdentityView] { [] }
+	func categoryEmojis() async throws -> [CategoryEmojiView] { [] }
 }

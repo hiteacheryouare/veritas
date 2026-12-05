@@ -84,7 +84,7 @@ private struct ApplyRow: View {
 							.foregroundStyle(.textSecondary)
 							.accessibilityIdentifier("applyRule.row.\(row.id).locked")
 					}
-					Text(model.format.amount(match.amount, on: .register))
+					Text(model.format.amount(match.amount))
 						.font(.figures(.body))
 				}
 				ForEach(Array(match.changes.enumerated()), id: \.offset) { _, change in
@@ -135,7 +135,7 @@ private struct ApplyRow: View {
 			Text("Split \(number)")
 				.foregroundStyle(.textSecondary)
 				.frame(width: 96, alignment: .leading)
-			Text(model.format.amount(line.amount, on: .register))
+			Text(model.format.amount(line.amount))
 				.font(.figures(.body))
 				.frame(minWidth: 70, alignment: .trailing)
 			Text(parts.joined(separator: ", "))

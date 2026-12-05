@@ -14,6 +14,8 @@ struct BudgetSwitcher: View {
 			Button("Open…") { model.showOpenPicker() }
 			Button("New Budget…") { model.startNewBudget() }
 			Button("Import from Actual…") { model.isImportPanelShown = true }
+			Divider()
+			DeleteBudgetMenu(model: model)
 		} label: {
 			HStack(spacing: Spacing.s1) {
 				Text(name)
@@ -63,4 +65,30 @@ struct RecentBudgetItems: View {
 			.accessibilityIdentifier("recentBudget.\(budget.name ?? Self.untitled)")
 		}
 	}
+}
+
+/// The Veritas lockup above the budget's name. It's decoration, so VoiceOver
+/// skips it. At launch the launch logo lands on it, so it stays hidden until then.
+struct SidebarLockup: View {
+	/// Above design/brand's 11 pt minimum, with half of it as clear space above and below.
+	static let capHeight: CGFloat = 13
+
+	@Environment(\.launchCovers) private var isCovered
+	@Environment(\.sidebarLockupMoved) private var moved
+
+	var body: some View {
+		VeritasLockup(capHeight: Self.capHeight)
+			.foregroundStyle(Color.accent)
+			.padding(.vertical, Self.capHeight / 2)
+			.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { moved?($0) }
+			.opacity(isCovered ? 0 : 1)
+			.accessibilityHidden(true)
+	}
+}
+
+extension EnvironmentValues {
+	/// The launch logo still covers the window.
+	@Entry var launchCovers = false
+	/// Where the sidebar's lockup draws, for the launch logo to land on.
+	@Entry var sidebarLockupMoved: ((CGRect) -> Void)? = nil
 }

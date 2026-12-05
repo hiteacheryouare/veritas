@@ -216,6 +216,9 @@ impl TransactionFilter {
 	/// from SQL only on text and names: a missing text never passes `$like`
 	/// or `$notlike`, and `%` doesn't reach across a line break.
 	pub(crate) fn matches_object(&self, object: &FilterObject) -> Result<bool, CoreError> {
+		if self.clauses.is_empty() {
+			return Ok(true);
+		}
 		self.passes(object.date, &|condition| object_matches(condition, object))
 	}
 
@@ -731,7 +734,12 @@ fn number_matches(condition: &Condition, amount: i64) -> Result<bool, CoreError>
 		}
 		(Op::IsBetween, V::Between(a, b)) => {
 			let (low, high) = if a < b { (*a, *b) } else { (*b, *a) };
-			amount >= low && amount <= high
+			let within = |amount: f64| amount >= low && amount <= high;
+			match condition.sign {
+				AmountSign::Outflow => amount <= 0.0 && within(-amount),
+				AmountSign::Inflow => amount >= 0.0 && within(amount),
+				AmountSign::Any => within(amount),
+			}
 		}
 		(Op::Is | Op::Gt | Op::Gte | Op::Lt | Op::Lte, V::Number(number)) => signed(op, *number),
 		_ => {
@@ -757,6 +765,7 @@ fn date_matches(condition: &Condition, date: NaiveDate) -> Result<bool, CoreErro
 		(Op::Gte, V::Date(DateValue::Day(day))) => date >= *day,
 		(Op::Lt, V::Date(DateValue::Day(day))) => date < *day,
 		(Op::Lte, V::Date(DateValue::Day(day))) => date <= *day,
+		(Op::IsBetween, V::DateBetween(a, b)) => date >= *a.min(b) && date <= *a.max(b),
 		_ => {
 			return Err(unsupported(format!("the filter {field:?} {op:?}")));
 		}
@@ -766,6 +775,103 @@ fn date_matches(condition: &Condition, date: NaiveDate) -> Result<bool, CoreErro
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	/// `matchesForecastFilters` (`forecast-filters.ts:303-315`): no filters
+	/// lets every made-up transaction through, whether the conditions are
+	/// joined by "and" or "or". A saved filter (`customName`) is no filter.
+	#[test]
+	fn a_forecast_with_no_usable_filter_keeps_every_bill_in_either_mode() {
+		let object = FilterObject {
+			amount: -1_000,
+			date: NaiveDate::from_ymd_opt(2027, 1, 5).unwrap(),
+			notes: None,
+			imported_payee: None,
+			cleared: false,
+			reconciled: false,
+			transfer: false,
+			account: None,
+			payee: None,
+			category: None,
+		};
+		let saved = [Json::parse(
+			r##"{"field":"notes","op":"hasTags","value":"#trip","type":"string","customName":"Trip"}"##,
+		)
+		.unwrap()];
+		for conditions in [&saved[..], &[]] {
+			for any in [false, true] {
+				let filter = TransactionFilter::new(conditions, any).unwrap();
+				assert!(filter.matches_object(&object).unwrap(), "any: {any}");
+			}
+		}
+	}
+
+	fn found(filter: &str, rows: &[(i64, &str)]) -> Vec<usize> {
+		let conditions = vec![Json::parse(filter).unwrap()];
+		let filter = TransactionFilter::new(&conditions, false).unwrap();
+		let budget = BudgetData::empty(veritas_domain::BudgetType::Envelope);
+		rows.iter()
+			.enumerate()
+			.filter(|(_, (amount, date))| {
+				let transaction = Transaction {
+					id: veritas_domain::TransactionId::new("t"),
+					account: veritas_domain::AccountId::new("a"),
+					date: NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap().into(),
+					amount: veritas_domain::Money::from_minor(*amount),
+					payee: None,
+					imported_payee: None,
+					category: None,
+					notes: None,
+					cleared: false,
+					reconciled: false,
+					split: SplitRole::None,
+					transfer: None,
+					schedule: None,
+					starting_balance: false,
+					sort_order: 0.0,
+					tombstone: false,
+					split_error: None,
+				};
+				filter.matches(&budget, &transaction).unwrap()
+			})
+			.map(|(index, _)| index)
+			.collect()
+	}
+
+	// Actual 26.12's filter editor offers a date range, and `conditionsToAQL`
+	// signs an amount range the way `Condition.eval` does
+	// (transaction-rules.ts:675-707).
+	#[test]
+	fn ranges_take_both_ends_and_the_amount_sign() {
+		let days = [
+			(1, "2020-10-04"),
+			(1, "2020-10-05"),
+			(1, "2020-10-15"),
+			(1, "2020-10-16"),
+		];
+		for range in [
+			r#"{"num1":"2020-10-05","num2":"2020-10-15"}"#,
+			r#"{"num1":"2020-10-15","num2":"2020-10-05"}"#,
+		] {
+			let filter = format!(r#"{{"field":"date","op":"isbetween","value":{range}}}"#);
+			assert_eq!(found(&filter, &days), [1, 2]);
+		}
+		let day = "2020-10-01";
+		let amounts = [(0, day), (-3000, day), (3000, day), (-6000, day)];
+		let range = |options: &str| {
+			format!(
+				r#"{{"field":"amount","op":"isbetween","value":{{"num1":0,"num2":5000}}{options}}}"#
+			)
+		};
+		assert_eq!(
+			found(&range(r#","options":{"outflow":true}"#), &amounts),
+			[0, 1]
+		);
+		assert_eq!(
+			found(&range(r#","options":{"inflow":true}"#), &amounts),
+			[0, 2]
+		);
+		assert_eq!(found(&range(""), &amounts), [0, 2]);
+	}
 
 	#[test]
 	fn tags_match_case_sensitively_and_never_inside_a_longer_tag() {

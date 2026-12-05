@@ -8,19 +8,28 @@ import VeritasKit
 /// `-VeritasStubFindings YES`, `-VeritasStubBackupProblem YES` or
 /// `-VeritasStubHideDecimals YES`. The stub keeps
 /// the UI tests independent of fixtures, file panels and the sandbox.
+/// `-VeritasToday YYYY-MM-DD` pins the app's clock to that day, and only on a stub launch.
 struct StubLaunch {
 	static let budgetDirectory = URL(filePath: "/stub/budget", directoryHint: .isDirectory)
 	static let zip = URL(filePath: "/stub/Budget.zip")
 	static let backupFolder = URL(filePath: "/stub/Backups", directoryHint: .isDirectory)
 
-	static let current: StubLaunch? = StubLaunch(defaults: .standard)
+	static let current: StubLaunch? = launch(defaults: .standard, arguments: ProcessInfo.processInfo.arguments, pin: AppClock.pin)
+
+	static func launch(defaults: UserDefaults, arguments: [String], pin: (String) -> Void) -> StubLaunch? {
+		let launch = StubLaunch(defaults: defaults, arguments: arguments)
+		if let day = launch?.pinnedDay { pin(day) }
+		return launch
+	}
 
 	let opensBudgetOnLaunch: Bool
 	let library: StubLibrary
+	let pinnedDay: String?
 
-	init?(defaults: UserDefaults) {
+	init?(defaults: UserDefaults, arguments: [String]) {
 		guard let mode = defaults.string(forKey: "VeritasStub") else { return nil }
 		opensBudgetOnLaunch = mode == "open"
+		pinnedDay = arguments.firstIndex(of: "-VeritasToday").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
 		library = StubLibrary(
 			readOnly: defaults.string(forKey: "VeritasStubReadOnly").flatMap(Self.readOnlyKind),
 			importError: defaults.string(forKey: "VeritasStubImportError").flatMap(Self.error),
@@ -43,7 +52,7 @@ struct StubLaunch {
 
 	private static func error(_ name: String) -> FfiError? {
 		switch name {
-		case "upgradeInActualFirst": .UpgradeInActualFirst(required: "26.11.0")
+		case "upgradeInActualFirst": .UpgradeInActualFirst(required: "26.12.0")
 		case "notAnActualBudget": .NotAnActualBudget(message: "The zip has no db.sqlite.")
 		case "storage": .Storage(message: "disk I/O error")
 		case "io": .Io(message: "Can't read /stub/Budget.zip. Check that the file still exists.")
@@ -71,6 +80,8 @@ struct StubLibrary: BudgetLibrary {
 	func newBudgetDirectory() -> URL {
 		StubLaunch.budgetDirectory
 	}
+
+	func trashBudget(at folder: URL) async throws {}
 
 	func open(directory: URL) async throws -> any BudgetSession {
 		StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
@@ -124,6 +135,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		SnapshotInfo(id: "open", takenAt: "2026-11-11T14:00:00Z", reason: .open)
 	]
 	private var keep = Retention(hourly: 48, daily: 30, monthly: 12, operationDays: 30)
+	/// The names of the steps `perform` took, so UI tests can read the Edit
+	/// menu. Undo and Redo move a name between them and leave the stub's data as it is.
+	private var undoSteps: [String] = []
+	private var redoSteps: [String] = []
 	private let budget = StubBudget()
 	private let reports = StubReports()
 	private let accountStore = StubAccounts()
@@ -132,6 +147,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let ruleStore = StubRules()
 	private let forecastStore = StubForecast()
 	private let upgradeStore = StubUpgrade()
+	private let identityStore = StubIdentity()
 
 	init(readOnly: ReadOnlyKind?, hasFindings: Bool = false, backupFails: Bool = false, hidesDecimals: Bool = false) {
 		self.readOnly = readOnly
@@ -160,16 +176,29 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	static let dollar = Currency(code: "USD", name: "US Dollar", symbol: "$", decimalPlaces: 2, numberFormat: .commaDot, symbolFirst: true)
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(
-			name: name, directory: StubLaunch.budgetDirectory, readOnly: readOnly, accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
+		let (undoName, redoName) = lock.withLock { (undoSteps.last, redoSteps.last) }
+		return BudgetOverview(
+			name: name, directory: StubLaunch.budgetDirectory, readOnly: readOnly,
+			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
+			accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,
 			currencyCode: Self.dollar.code
 		)
 	}
 
-	func undo() async throws {}
+	func undo() async throws {
+		lock.withLock {
+			guard let step = undoSteps.popLast() else { return }
+			redoSteps.append(step)
+		}
+	}
 
-	func redo() async throws {}
+	func redo() async throws {
+		lock.withLock {
+			guard let step = redoSteps.popLast() else { return }
+			undoSteps.append(step)
+		}
+	}
 
 	func maintain() async throws {}
 
@@ -192,11 +221,12 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		lock.withLock {
 			backup = BackupStatus(
 				folder: backup.folder,
-				lastAt: .now,
+				lastAt: AppClock.shared.now,
 				lastFile: fails ? nil : "2026-11-11-Stub.zip",
 				lastProblem: fails ? "Can't write to /stub/Backups. Check that the folder exists." : nil
 			)
 		}
+		if fails { throw FfiError.Storage(message: "Can't write to /stub/Backups. Check that the folder exists.") }
 	}
 
 	func integrityFindings() async throws -> [AuditFinding]? {
@@ -228,7 +258,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func goals(today: String) async throws -> GoalList {
-		GoalList(goals: budget.goals, mixedScaleNote: nil, zeroPlaces: false)
+		GoalList(goals: budget.goals, oldScaleNotice: nil)
 	}
 
 	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview {
@@ -257,25 +287,51 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		return upgradeStore.revert(key, confirmed: confirmed)
 	}
 
+	func accountIdentities() async throws -> [AccountIdentityView] {
+		identityStore.accounts(accountStore.accounts.map { ($0.id, $0.name) })
+	}
+
+	func categoryEmojis() async throws -> [CategoryEmojiView] {
+		identityStore.categories(budget.categoryNames())
+	}
+
 	func appliedMigrations() async throws -> [AppliedMigration] {
 		upgradeStore.appliedItems()
 	}
 
+	/// As the core: never on a read-only budget.
 	func migrationOfferDue(today: String) async throws -> Bool {
-		upgradeStore.isOfferDue()
+		readOnly == nil && upgradeStore.isOfferDue()
 	}
 
 	func markMigrationOffered() async throws {
 		upgradeStore.markOffered()
 	}
 
+	func dismissOldScaleNotice() async throws {}
+
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws {
 		upgradeStore.setDismissed(key, dismissed)
 	}
 
 	func perform(_ command: Command) async throws {
+		try await apply(command)
+		try record(command)
+	}
+
+	/// Names each step as the core does, through the core's own `undoName`.
+	private func record(_ command: Command) throws {
+		let transferPayees = accountStore.payeeList().filter { $0.transferAccountId != nil }.map(\.id)
+		let name = try undoName(command: command, transferPayeeIds: transferPayees)
+		lock.withLock {
+			undoSteps.append(name)
+			redoSteps.removeAll()
+		}
+	}
+
+	private func apply(_ command: Command) async throws {
 		if let readOnly { throw FfiError.ReadOnly(reason: readOnly) }
-		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) { return }
+		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) { return }
 		switch command {
 		case .applySuggestions(let today):
 			let suggestions = forecastStore.suggestions(today: today)
@@ -288,7 +344,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		case .saveTransactionWithEnvelope(let envelope, let transactionID, let draft):
 			var filed = draft
 			filed.categoryId = try await envelopeID(envelope)
-			try await perform(transactionID.map { .editTransaction(transactionId: $0, transaction: filed) } ?? .addTransaction(transaction: filed))
+			try await apply(transactionID.map { .editTransaction(transactionId: $0, transaction: filed) } ?? .addTransaction(transaction: filed))
 		default:
 			if try !accountStore.perform(command) { try budget.perform(command) }
 		}
@@ -369,6 +425,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws {
 		try writable()
 		try accountStore.recordLoanPayment(payment)
+		try record(.recordLoanPayment(payment: payment))
 	}
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 {
 		let digits = text.replacingOccurrences(of: "%", with: "").trimmingCharacters(in: .whitespaces)
@@ -415,6 +472,15 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		try writable()
 		try dashboardStore.configure(id, config)
 	}
+	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
+		try StubDashboards.run(widgetID, percentile: percentile)
+	}
+	func monteCarloRunAt(_ widgetID: String, simulationIndex: UInt32) async throws -> MonteCarloRun {
+		try StubDashboards.run(widgetID, percentile: Double(simulationIndex) / 4_999)
+	}
+	func monteCarloReport(_ widgetID: String) async throws -> MonteCarloReport {
+		try StubDashboards.report(widgetID)
+	}
 	func createDashboard(named name: String) async throws -> String {
 		try writable()
 		return dashboardStore.createDashboard(name)
@@ -422,6 +488,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func renameDashboard(_ id: String, to name: String) async throws {
 		try writable()
 		dashboardStore.renameDashboard(id, name)
+	}
+	func moveDashboard(_ id: String, before: String?) async throws {
+		try writable()
+		try dashboardStore.moveDashboard(id, before: before)
 	}
 	func deleteDashboard(_ id: String) async throws {
 		try writable()

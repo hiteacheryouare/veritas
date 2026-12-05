@@ -49,7 +49,7 @@ fn veritas_verdict(zip: &Path, scratch: &Scratch, name: &str) -> Result<Verdict,
 			Access::ReadOnly(other) => panic!("{name}: unexpected read-only reason {other:?}"),
 		},
 		Err(CoreError::UpgradeInActualFirst { required }) => {
-			assert_eq!(required, "26.11.0", "{name}");
+			assert_eq!(required, "26.12.0", "{name}");
 			Verdict::UpgradeInActualFirst
 		}
 		Err(CoreError::NotAnActualBudget(_)) => Verdict::Refused(""),
@@ -72,15 +72,13 @@ fn veritas_and_actual_agree_on_which_zips_are_budgets_r_io_1_r_io_7() {
 		 ALTER TABLE accounts ADD COLUMN future_flag INTEGER DEFAULT NULL;
 		 INSERT INTO __migrations__ (id) VALUES (1795000000000);",
 	);
-	// Undo the last two 26.11.0 migrations, effects included, so the file is
-	// shaped like one an earlier Actual wrote.
+	// Undo 26.12.0's one migration, its column included, so the file is
+	// shaped like one Actual 26.11.0 wrote.
 	let older = edited_db(
 		&scratch,
 		"older",
-		"DROP TABLE messages_pending;
-		 DROP TABLE account_groups;
-		 ALTER TABLE accounts DROP COLUMN account_group_id;
-		 DELETE FROM __migrations__ WHERE id IN (1787013118115, 1788468782000);",
+		"ALTER TABLE dashboard_pages DROP COLUMN sort_order;
+		 DELETE FROM __migrations__ WHERE id = 1792441821604;",
 	);
 	let unknown_pre_cutoff = edited_db(
 		&scratch,

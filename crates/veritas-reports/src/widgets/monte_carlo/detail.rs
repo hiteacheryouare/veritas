@@ -82,6 +82,16 @@ pub struct RunDetailRow {
 	pub pot_taxes: Vec<f64>,
 	pub pot_taxables: Vec<f64>,
 	pub tax_paid: f64,
+	/// The gross taken for the year's lump sums, on top of `withdrawal`.
+	/// The balance chain is `start + contributions + surplus_saved -
+	/// withdrawal - lump_sum_withdrawal + growth - fees = end`.
+	pub lump_sum_withdrawal: f64,
+	pub lump_sum_tax: f64,
+	/// The net each lump sum asked for, in settings order: on a failure
+	/// year what was asked, not what was delivered.
+	pub lump_sum_amounts: Vec<f64>,
+	/// How much of `lump_sum_withdrawal` each pot funded.
+	pub pot_lump_sums: Vec<f64>,
 	pub fees_paid: f64,
 	pub pot_fees: Vec<f64>,
 	/// Each pot's return that year, `None` when it held nothing.

@@ -29,8 +29,11 @@ struct BillsScreen: View {
 				} else {
 					upcoming
 					BillList(title: "All bills", bills: model.activeBills, model: model)
-					if !model.stoppedBills.isEmpty {
-						BillList(title: "Paused and ended", bills: model.stoppedBills, model: model)
+					if !model.pausedBills.isEmpty {
+						BillList(title: "Paused", bills: model.pausedBills, model: model)
+					}
+					if !model.endedBills.isEmpty {
+						EndedBills(bills: model.endedBills, model: model)
 					}
 				}
 			}
@@ -42,6 +45,7 @@ struct BillsScreen: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.onKeyPress(keys: [.upArrow, .downArrow]) { press in
 			guard paying == nil, !showsTimeline, press.modifiers.isDisjoint(with: BudgetKeys.chordKeys) else { return .ignored }
 			moveSelection(by: press.key == .upArrow ? -1 : 1)
@@ -85,7 +89,7 @@ struct BillsScreen: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			SectionTitle("Upcoming")
 			if model.tray.isEmpty {
-				Text("Nothing due in the next 7 days.")
+				Moment("Nothing due in the next 7 days", emoji: "🎉")
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
 					.padding(.leading, Spacing.s1)
