@@ -15,6 +15,7 @@ import VeritasKit
 /// with primary text instead, whatever accent the app has.
 struct SidebarView: View {
 	@Bindable var model: WorkspaceModel
+	@State private var typing: AccountTypeModel?
 
 	private var selection: Binding<Destination?> {
 		Binding(get: { model.destination }, set: { if let destination = $0 { model.go(to: destination) } })
@@ -25,7 +26,9 @@ struct SidebarView: View {
 			SectionRow(screen: .budget, current: model.destination)
 			SectionRow(screen: .accounts, current: model.destination)
 			ForEach(model.overview?.accountGroups ?? []) { group in
-				SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: model.destination)
+				SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: model.destination) { id in
+					typing = AccountTypeModel(workspace: model, accountID: id)
+				}
 			}
 			SectionWithPages(section: .bills, current: model.destination)
 			SectionRow(screen: .goals, current: model.destination)
@@ -33,6 +36,7 @@ struct SidebarView: View {
 			InsightsRows(current: model.destination)
 		}
 		.listStyle(.sidebar)
+		.sheet(item: $typing) { AccountTypeSheet(model: $0) }
 		.background(NoSystemHighlight())
 		.safeAreaInset(edge: .top, spacing: 0) {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
@@ -192,6 +196,7 @@ private struct SidebarGroupRows: View {
 	let format: MoneyFormat
 	let identities: IdentityDirectory
 	let current: Destination
+	let showType: (String) -> Void
 
 	var body: some View {
 		Text(group.name)
@@ -204,6 +209,9 @@ private struct SidebarGroupRows: View {
 		ForEach(group.accounts) { account in
 			AccountRow(account: account, format: format, shown: identities.shown(forAccount: account.id, name: account.name), isCurrent: current == .account(id: account.id))
 				.tag(Destination.account(id: account.id))
+				.contextMenu {
+					Button("Account Type…") { showType(account.id) }
+				}
 		}
 	}
 }

@@ -44,6 +44,74 @@ struct UpgradeModelTests {
 		#expect(!workspace.upgradeOfferPending, "it doesn't come back later in the session")
 	}
 
+	@Test func anAccountTypeChosenInTheWizardIsPendingUntilApplyAndComesBackOffWhenRestored() async throws {
+		let session = UpgradeSession()
+		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		let model = UpgradeModel(workspace: workspace, offering: false)
+		await model.load()
+		let row = try #require(model.accountRows.first)
+		#expect(model.hasAccountsStep)
+		#expect(model.pending.isEmpty)
+		await model.choose(.loan, for: row)
+		#expect(model.pending == [PendingAccountType(accountId: "mortgage", accountType: .loan)])
+		#expect(session.accountTypeCalls.last == model.pending, "the rows and the suggestions are recomputed with the pending type")
+		#expect(model.accountChangeLines == ["Mortgage changes from Investment or other asset to Loan and is listed under Loans."])
+		#expect(session.applied.isEmpty, "nothing is written until Apply")
+		#expect(model.canApply, "a changed type alone is enough to apply")
+		await model.choose(.investmentOrOtherAsset, for: row)
+		#expect(model.pending.isEmpty, "choosing the detected type again removes the change")
+		await model.choose(.loan, for: row)
+		model.ticked = []
+		#expect(await model.apply())
+		#expect(session.applied.last?.accountTypes == [PendingAccountType(accountId: "mortgage", accountType: .loan)])
+		#expect(model.pending.isEmpty)
+	}
+
+	@Test func aBudgetWithNoOpenAccountHasNoAccountsStep() async {
+		let session = UpgradeSession()
+		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		let model = UpgradeModel(workspace: workspace, offering: false)
+		session.noSuggestions = true
+		await model.load()
+		#expect(model.accountRows.count == 1)
+		#expect(!model.hasNothing, "an open account to list keeps the sheet from saying there is nothing")
+	}
+
+	@Test func turnIntoGoalIsPrefilledAndWritesOnlyWhenTheCoreDoesNotRefuse() async throws {
+		let session = UpgradeSession()
+		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		let model = TurnIntoGoalModel(workspace: workspace, categoryID: "vacation")
+		await model.load()
+		#expect(model.hasDate)
+		#expect(model.canCreate)
+		#expect(await model.create())
+		let request = try #require(session.turned.first)
+		#expect(request.categoryId == "vacation" && request.target == 300_000 && request.targetDate == "2027-06-30")
+
+		session.offerRefusal = "Income envelopes can't be goals."
+		let refused = TurnIntoGoalModel(workspace: workspace, categoryID: "salary")
+		await refused.load()
+		#expect(refused.refusal != nil)
+		#expect(!refused.canCreate)
+		#expect(await refused.create() == false)
+		#expect(session.turned.count == 1)
+	}
+
+	@Test func turnIntoEnvelopeConfirmsThroughTheCore() async {
+		let session = UpgradeSession()
+		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		let model = TurnIntoEnvelopeModel(workspace: workspace, goalID: "goal-1")
+		await model.load()
+		#expect(model.offer?.groupName == "Fun")
+		#expect(model.canConfirm)
+		#expect(await model.confirm())
+		#expect(session.turnedBack == ["goal-1"])
+	}
+
 	@Test func aReadOnlyBudgetCanReviewButNotApply() async {
 		// Fred: the offer can show on a read-only budget, and Apply only then met the core's refusal.
 		let session = UpgradeSession()
@@ -280,6 +348,35 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	var previewFails = false
 	var noSuggestions = false
 	var readOnly: ReadOnlyKind?
+	var accountTypeCalls: [[PendingAccountType]] = []
+	var turned: [GoalRequest] = []
+	var turnedBack: [String] = []
+	var offerRefusal: String?
+
+	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] {
+		accountTypeCalls.append(pending)
+		let chosen = pending.first?.accountType ?? .cash
+		func info(_ type: AccountType) -> AccountTypeInfo {
+			AccountTypeInfo(accountId: "mortgage", name: "Mortgage", balance: 0, offBudget: true, accountType: type, title: type.title, groupTitle: type.groupTitle, sentence: "", reason: "", onBudgetLoanLine: nil, actualType: nil, choices: [.investmentOrOtherAsset, .loan], movedInto: [])
+		}
+		let changed = pending.first != nil
+		return [MigrationAccount(detected: info(.investmentOrOtherAsset), chosen: info(changed ? chosen : .investmentOrOtherAsset), changeLine: changed ? "Mortgage changes from Investment or other asset to Loan and is listed under Loans." : nil)]
+	}
+
+	func goalOffer(categoryID: String, today: String) async throws -> GoalOffer {
+		GoalOffer(name: "Vacation", refusal: offerRefusal, target: 300_000, targetDate: "2027-06-30", otherSources: [], available: 120_000, movedOffBudget: 0, targetInActual: false, makesGoalsGroup: false, hiddenGoalsGroup: nil, preview: nil)
+	}
+
+	func turnIntoGoal(_ request: GoalRequest) async throws { turned.append(request) }
+
+	func envelopeOffer(goalID: String, today: String) async throws -> EnvelopeOffer {
+		EnvelopeOffer(name: "Vacation", refusal: nil, target: 300_000, groupName: "Fun", reachedYear: nil, noteRemoved: false, noteStays: false)
+	}
+
+	func turnIntoEnvelope(goalID: String, groupID: String?, today: String) async throws -> MigrationRevert {
+		turnedBack.append(goalID)
+		return .reverted(change: Change(entities: [], everything: true), notes: [])
+	}
 
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
@@ -292,7 +389,7 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 
-	func migrationSuggestions(today: String) async throws -> [MigrationSuggestion] {
+	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] {
 		if noSuggestions { return [] }
 		return [
 			suggestion("goal:vacation", .goal, name: "Vacation", confidence: .preTicked, target: 300_000, asksToShowGoalsGroup: goalsGroupHidden),
@@ -309,7 +406,7 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	func migrationPreview(_ selection: MigrationSelection, today: String) async throws -> [MigrationSuggestion] {
 		previews.append(selection)
 		if previewFails { throw FfiError.Storage(message: "disk I/O error") }
-		let all = try await migrationSuggestions(today: today)
+		let all = try await migrationSuggestions(today: today, accountTypes: [])
 		return selection.items.compactMap { item in
 			guard var suggestion = all.first(where: { $0.key == item.key }) else { return nil }
 			if let kind = item.edits.kind {

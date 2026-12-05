@@ -203,6 +203,36 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testAnAccountsTypeIsShownAndChangeable() {
+		let app = openAccounts()
+		let loan = app.descendants(matching: .any)["account.carloan"]
+		XCTAssertTrue(loan.waitForExistence(timeout: 5))
+		loan.rightClick()
+		app.menuItems["Account Type…"].click()
+		let sheet = app.descendants(matching: .any)["sheet.accountType"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		XCTAssertTrue(sheet.staticTexts["accountType.sentence"].exists || sheet.descendants(matching: .any)["accountType.sentence"].exists)
+		attachScreenshot(of: app, named: "account-type-loan")
+		sheet.buttons["Investment or other asset"].click()
+		XCTAssertTrue(waitUntil { sheet.descendants(matching: .any)["accountType.sentence"].label.contains("An asset outside your budget") })
+		sheet.buttons["accountType.done"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+	}
+
+	@MainActor
+	func testTheSidebarOffersAnAccountsTypeToo() {
+		let app = openAccounts()
+		let row = app.descendants(matching: .any)["sidebar.account.checking"]
+		XCTAssertTrue(row.waitForExistence(timeout: 5))
+		row.rightClick()
+		app.menuItems["Account Type…"].click()
+		let sheet = app.descendants(matching: .any)["sheet.accountType"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		sheet.buttons["accountType.done"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+	}
+
+	@MainActor
 	func testPayeesOpenFromTheAccountsScreen() {
 		let app = openAccounts()
 		app.buttons["accounts.payees"].click()

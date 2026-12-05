@@ -23,7 +23,7 @@ final class StubAccounts: @unchecked Sendable {
 		var startingBalance = false
 	}
 
-	private let lock = NSLock()
+	let lock = NSLock()
 	/// The stub budget's accounts, which the Bills and Rules stubs name too.
 	static let seed: [AccountDetail] = [
 		StubAccounts.account("checking", "Checking"), StubAccounts.account("savings", "Savings"), StubAccounts.account("visa", "Visa"),
@@ -42,8 +42,9 @@ final class StubAccounts: @unchecked Sendable {
 		"principal": "Car loan payment", "interest": "Loan interest", "savingsfund": "Savings", "investing": "Investments"
 	]
 	private var kinds: [String: CategoryKind] = ["principal": .debtPrincipal, "savingsfund": .savings, "investing": .savings, "paycheck": .income]
-	private var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
+	var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
 	private var created: [String: String] = [:]
+	var pinnedTypes: [String: AccountType] = [:]
 
 	static func account(_ id: String, _ name: String, offBudget: Bool = false, closed: Bool = false) -> AccountDetail {
 		AccountDetail(id: id, name: name, offBudget: offBudget, closed: closed, groupId: nil, cleared: 0, uncleared: 0, total: 0, note: nil, lastReconciled: nil)
@@ -306,6 +307,8 @@ final class StubAccounts: @unchecked Sendable {
 				accounts.insert(moving, at: at)
 			case .setAccountOffBudget(let id, let offBudget):
 				if let index = accounts.firstIndex(where: { $0.id == id }) { accounts[index].offBudget = offBudget }
+			case .setAccountType(let id, let type):
+				pinnedTypes[id] = type
 			case .setAccountNote(let id, let text):
 				let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 				notes[id] = trimmed.isEmpty ? nil : trimmed

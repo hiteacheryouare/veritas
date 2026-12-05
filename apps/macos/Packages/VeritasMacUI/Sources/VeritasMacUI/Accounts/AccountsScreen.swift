@@ -15,6 +15,7 @@ struct AccountsScreen: View {
 	@State private var closing: AccountDetail?
 	@State private var choosingPicture: AccountDetail?
 	@State private var loanTerms: (account: AccountDetail, model: LoanTermsModel)?
+	@State private var typing: AccountTypeModel?
 
 	init(workspace: WorkspaceModel, model: AccountsModel? = nil) {
 		self.workspace = workspace
@@ -56,6 +57,7 @@ struct AccountsScreen: View {
 		.sheet(isPresented: $isCreating) { NewAccountSheet(model: model) }
 		.sheet(isPresented: $isManagingPayees) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
 		.sheet(item: $closing) { CloseAccountSheet(model: model, account: $0) }
+		.sheet(item: $typing, onDismiss: { Task { await model.load() } }) { AccountTypeSheet(model: $0) }
 		.sheet(item: $choosingPicture) { account in
 			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: account.id), name: account.name)
 		}
@@ -117,6 +119,9 @@ struct AccountsScreen: View {
 
 	@ViewBuilder private func menu(_ account: AccountDetail) -> some View {
 		Button("Open Register") { workspace.go(to: .account(id: account.id), arrival: .drill) }
+		if !account.closed {
+			Button("Account Type…") { typing = AccountTypeModel(workspace: workspace, accountID: account.id) }
+		}
 		Divider()
 		Group {
 			editingMenu(account)

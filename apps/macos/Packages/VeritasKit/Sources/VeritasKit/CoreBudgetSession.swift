@@ -199,6 +199,11 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.run { try session.budgetHabits(today: today) }
 	}
 
+	func adviceFigures(today: String) async throws -> AdviceFigures {
+		let session = session
+		return try await Core.run { try session.adviceFigures(today: today) }
+	}
+
 	func periodGuard(question: String) async throws -> PeriodGuard {
 		let session = session
 		return try await Core.run { try session.periodGuard(question: question) }
@@ -492,9 +497,39 @@ final class CoreBudgetSession: BudgetSession {
 		_ = try await Core.run { try session.perform(command: command) }
 	}
 
-	func migrationSuggestions(today: String) async throws -> [MigrationSuggestion] {
+	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] {
 		let session = session
-		return try await Core.run { try session.migrationSuggestions(today: today) }
+		return try await Core.run { try session.migrationAccounts(today: today, pending: pending) }
+	}
+
+	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo {
+		let session = session
+		return try await Core.run { try session.accountType(accountId: accountID, today: today) }
+	}
+
+	func goalOffer(categoryID: String, today: String) async throws -> GoalOffer {
+		let session = session
+		return try await Core.run { try session.goalOffer(categoryId: categoryID, today: today) }
+	}
+
+	func turnIntoGoal(_ request: GoalRequest) async throws {
+		let session = session
+		_ = try await Core.run { try session.turnIntoGoal(request: request) }
+	}
+
+	func envelopeOffer(goalID: String, today: String) async throws -> EnvelopeOffer {
+		let session = session
+		return try await Core.run { try session.envelopeOffer(goalId: goalID, today: today) }
+	}
+
+	func turnIntoEnvelope(goalID: String, groupID: String?, today: String) async throws -> MigrationRevert {
+		let session = session
+		return try await Core.run { try session.turnIntoEnvelope(goalId: goalID, groupId: groupID, today: today) }
+	}
+
+	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] {
+		let session = session
+		return try await Core.run { try session.migrationSuggestions(today: today, accountTypes: accountTypes) }
 	}
 
 	func migrationPreview(_ selection: MigrationSelection, today: String) async throws -> [MigrationSuggestion] {

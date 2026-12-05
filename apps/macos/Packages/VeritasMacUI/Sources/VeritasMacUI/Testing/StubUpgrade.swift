@@ -21,7 +21,7 @@ final class StubUpgrade: @unchecked Sendable {
 			conflicts: [],
 			blocked: nil,
 			blockedBy: nil,
-			confirmLines: ["\"Vacation\" moves to the top of the Goals group. Its budget amounts, notes and transactions stay with it, and every total stays the same."],
+			confirmLines: ["\"Vacation\" moves to the top of the Goals group."],
 			effects: [],
 			kindChange: nil,
 			goalPreview: MigrationGoalPreview(reachedMonth: nil, monthly: 22_500, monthsLeft: 8),
@@ -49,6 +49,22 @@ final class StubUpgrade: @unchecked Sendable {
 			dismissed: false
 		)
 	]
+
+	static func goalOffer(name: String) -> GoalOffer {
+		GoalOffer(
+			name: name,
+			refusal: nil,
+			target: 300_000,
+			targetDate: "2027-06-30",
+			otherSources: [],
+			available: 120_000,
+			movedOffBudget: 0,
+			targetInActual: false,
+			makesGoalsGroup: false,
+			hiddenGoalsGroup: nil,
+			preview: MigrationGoalPreview(reachedMonth: nil, monthly: 22_500, monthsLeft: 8)
+		)
+	}
 
 	func suggestions() -> [MigrationSuggestion] {
 		lock.withLock {
