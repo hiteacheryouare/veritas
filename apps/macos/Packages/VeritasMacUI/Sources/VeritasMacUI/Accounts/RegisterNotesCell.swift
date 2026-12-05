@@ -68,11 +68,11 @@ final class NoteHover {
 	private var overPopover = false
 	private var pending: Task<Void, Never>?
 
-	func markEntered(note: String, tags: TagDirectory, in view: NSView) {
+	func markEntered(note: String, tags: TagDirectory, setTagColor: ((String, String?) -> Void)?, in view: NSView) {
 		overMark = true
 		schedule { [weak self, weak view] in
 			guard let self, let view, view.window != nil else { return }
-			self.show(note: note, tags: tags, in: view)
+			self.show(note: note, tags: tags, setTagColor: setTagColor, in: view)
 		}
 	}
 
@@ -98,13 +98,14 @@ final class NoteHover {
 		}
 	}
 
-	private func show(note: String, tags: TagDirectory, in view: NSView) {
+	private func show(note: String, tags: TagDirectory, setTagColor: ((String, String?) -> Void)?, in view: NSView) {
 		popover?.close()
 		let popover = NSPopover()
 		popover.behavior = .applicationDefined
 		popover.animates = false
 		let content = NoteContent(note: note)
 			.environment(\.tagDirectory, tags)
+			.environment(\.setTagColor, setTagColor)
 			.onHover { [weak self] inside in
 				self?.overPopover = inside
 				if !inside { self?.markExited() }
@@ -119,6 +120,7 @@ final class NoteHover {
 final class NoteMarkView: NSImageView {
 	var note = ""
 	var tags = TagDirectory.empty
+	var setTagColor: ((String, String?) -> Void)?
 	var clicked: () -> Void = {}
 
 	override init(frame: NSRect) {
@@ -132,7 +134,7 @@ final class NoteMarkView: NSImageView {
 	required init?(coder: NSCoder) { nil }
 
 	override func mouseEntered(with event: NSEvent) {
-		MainActor.assumeIsolated { NoteHover.shared.markEntered(note: note, tags: tags, in: self) }
+		MainActor.assumeIsolated { NoteHover.shared.markEntered(note: note, tags: tags, setTagColor: setTagColor, in: self) }
 	}
 
 	override func mouseExited(with event: NSEvent) {

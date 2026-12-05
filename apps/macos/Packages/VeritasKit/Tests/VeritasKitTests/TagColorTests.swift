@@ -24,4 +24,10 @@ struct TagColorTests {
 		}
 		#expect(Set(TagColor.swatches).count == TagColor.swatches.count)
 	}
+
+	@Test func theSwatchesAreActualsFullSetSoImportedColorsMatch() {
+		#expect(TagColor.swatches.count == 40)
+		#expect(TagColor.swatches.first == "#690CB0")
+		#expect(TagColor.swatches.contains("#FF99FF"))
+	}
 }

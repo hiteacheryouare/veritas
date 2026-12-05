@@ -503,6 +503,7 @@ final class RegisterCell: NSTableCellView {
 			mark.isHidden = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 			mark.note = text
 			mark.tags = context.tags
+			mark.setTagColor = context.isReadOnly ? nil : context.setTagColor
 			mark.clicked = { [weak self] in
 				guard let self, let row = self.row else { return }
 				self.notesContext.edit(row)

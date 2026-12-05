@@ -7,6 +7,16 @@ import VeritasKit
 /// A note's Markdown laid out as Actual shows it in a note popover.
 struct NoteContent: View {
 	let note: String
+	@Environment(\.tagDirectory) private var tags
+	@Environment(\.setTagColor) private var setTagColor
+
+	private var tagNames: [String] {
+		var seen = Set<String>()
+		return parseNotes(text: note).compactMap { segment in
+			if case .tag(let name) = segment, seen.insert(name).inserted { return name }
+			return nil
+		}
+	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
@@ -20,6 +30,13 @@ struct NoteContent: View {
 		.padding(Spacing.s3)
 		.accessibilityElement(children: .combine)
 		.accessibilityIdentifier("note.content")
+		.contextMenu {
+			if let setTagColor {
+				ForEach(tagNames, id: \.self) { name in
+					TagColorMenu(tag: name, current: tags.color(of: name)) { setTagColor(name, $0) }
+				}
+			}
+		}
 	}
 
 	@ViewBuilder private func row(_ block: NoteBlock) -> some View {

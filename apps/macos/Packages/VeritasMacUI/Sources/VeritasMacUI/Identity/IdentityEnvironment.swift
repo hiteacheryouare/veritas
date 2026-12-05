@@ -10,6 +10,9 @@ private struct TagDirectoryKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+	/// Recolors a tag; `nil` where recoloring isn't offered.
+	@Entry var setTagColor: ((String, String?) -> Void)? = nil
+
 	/// Every tag and its chip color, set once at the workspace like `identities`.
 	var tagDirectory: TagDirectory {
 		get { self[TagDirectoryKey.self] }
