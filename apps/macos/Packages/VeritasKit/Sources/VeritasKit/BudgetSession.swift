@@ -330,12 +330,9 @@ public protocol BudgetLibrary: Sendable {
 }
 
 public extension BudgetLibrary {
+	/// A library that doesn't say how to trash its budgets trashes nothing.
 	func trashBudget(at folder: URL) async throws {
-		do {
-			try FileManager.default.trashItem(at: folder, resultingItemURL: nil)
-		} catch {
-			throw FfiError.Io(message: "Can't move \(folder.lastPathComponent) to the Trash. \(error.localizedDescription)")
-		}
+		throw FfiError.Io(message: "Can't move \(folder.lastPathComponent) to the Trash.")
 	}
 }
 

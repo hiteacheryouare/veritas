@@ -305,6 +305,23 @@ struct RecentBudgetsTests {
 		#expect(other.overview?.name == "a")
 	}
 
+	@Test func aBudgetTwoWindowsHaveOpenIsntDeletedFromEither() async {
+		let library = SwitchingLibrary()
+		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
+		let first = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
+		let second = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
+		await first.reopen(directory: Self.folder("a"))
+		await second.reopen(directory: Self.folder("a"))
+		second.askToDelete(name: "a", folder: Self.folder("a"))
+		#expect(second.pendingDeletion?.isOpen == true)
+		await second.confirmDeletion(second.pendingDeletion!)
+		#expect(library.trashed.isEmpty)
+		#expect(second.alert != nil)
+		#expect(second.overview?.name == "a", "the window that asked still has it open")
+		#expect(first.overview?.name == "a")
+		#expect(!library.log.contains("close a"))
+	}
+
 	@Test func aFailedTrashKeepsTheBudgetListed() async {
 		let library = SwitchingLibrary()
 		library.trashFails = true
@@ -319,11 +336,31 @@ struct RecentBudgetsTests {
 
 	@Test func theCoreLibraryTrashesOnlyFoldersInsideItsBudgetsDirectory() async {
 		let library = CoreBudgetLibrary(budgetsDirectory: URL(filePath: "/tmp/veritas-budgets-test", directoryHint: .isDirectory))
-		for outside in ["/tmp/veritas-budgets-test", "/tmp/elsewhere/budget", "/tmp/veritas-budgets-test/../elsewhere"] {
+		let outside = [
+			"/tmp/veritas-budgets-test",
+			"/tmp/elsewhere/budget",
+			"/tmp/veritas-budgets-test/../elsewhere",
+			"/tmp/veritas-budgets-test-other/budget",
+			"/tmp/veritas-budgets-test/budget/deeper",
+		]
+		for path in outside {
 			await #expect(throws: FfiError.self) {
-				try await library.trashBudget(at: URL(filePath: outside, directoryHint: .isDirectory))
+				try await library.trashBudget(at: URL(filePath: path, directoryHint: .isDirectory))
 			}
 		}
+	}
+
+	@Test func theCoreLibraryTrashesABudgetFolderInsideItsBudgetsDirectory() async throws {
+		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-trash-\(UUID().uuidString)", directoryHint: .isDirectory)
+		let budget = root.appending(path: "budget-\(UUID().uuidString)", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: budget, withIntermediateDirectories: true)
+		defer {
+			try? FileManager.default.removeItem(at: root)
+			try? FileManager.default.removeItem(at: URL.homeDirectory.appending(path: ".Trash/\(budget.lastPathComponent)", directoryHint: .isDirectory))
+		}
+		try await CoreBudgetLibrary(budgetsDirectory: root).trashBudget(at: budget)
+		#expect(!FileManager.default.fileExists(atPath: budget.path(percentEncoded: false)))
+		#expect(FileManager.default.fileExists(atPath: root.path(percentEncoded: false)), "only the budget's folder went")
 	}
 }
 

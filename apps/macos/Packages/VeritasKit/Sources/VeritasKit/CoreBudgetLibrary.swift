@@ -72,8 +72,8 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	public func trashBudget(at folder: URL) async throws {
 		let root = budgetsDirectory.standardizedFileURL.pathComponents
 		let target = folder.standardizedFileURL.pathComponents
-		guard target.count > root.count, Array(target.prefix(root.count)) == root else {
-			throw FfiError.Io(message: "\(folder.lastPathComponent) isn't one of Veritas's own budgets, so it stays where it is.")
+		guard target.count == root.count + 1, Array(target.prefix(root.count)) == root else {
+			throw FfiError.Io(message: "\(folder.lastPathComponent) isn't one of Veritas's own budgets.")
 		}
 		do {
 			try FileManager.default.trashItem(at: folder, resultingItemURL: nil)

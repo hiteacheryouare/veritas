@@ -83,6 +83,11 @@ public final class RecentBudgets {
 		holders[Self.key(folder)] != nil
 	}
 
+	/// How many windows hold this folder, this one included when it has it open.
+	public func holderCount(_ folder: URL) -> Int {
+		holders[Self.key(folder), default: 0]
+	}
+
 	/// Takes a deleted budget off the list.
 	public func remove(_ folder: URL) {
 		let key = Self.key(folder)

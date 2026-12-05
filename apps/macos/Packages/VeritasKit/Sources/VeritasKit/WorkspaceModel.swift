@@ -554,13 +554,13 @@ public final class WorkspaceModel {
 	}
 
 	/// Moves the budget's working copy to the Trash, closing it first when this
-	/// window has it open. Another window's open budget is left alone.
+	/// window has it open. A budget another window holds is left alone, and this
+	/// window keeps it open too.
 	public func confirmDeletion(_ deletion: BudgetDeletion) async {
 		pendingDeletion = nil
 		guard phase != .working else { return }
-		if deletion.isOpen {
-			await closeBudget()
-		} else if recents.isHeld(deletion.folder) {
+		let otherHolders = recents.holderCount(deletion.folder) - (deletion.isOpen ? 1 : 0)
+		guard otherHolders <= 0 else {
 			present(FfiError.Io(message: "\(deletion.title) is open in another window. Close it there first."))
 			return
 		}
@@ -568,6 +568,13 @@ public final class WorkspaceModel {
 			try await library.trashBudget(at: deletion.folder)
 		} catch {
 			present(error)
+		if deletion.isOpen {
+			await closeBudget()
+			guard !recents.isHeld(deletion.folder) else {
+				present(FfiError.Io(message: "\(deletion.title) is open in another window. Close it there first."))
+				return
+			}
+		}
 			return
 		}
 		recents.remove(deletion.folder)
