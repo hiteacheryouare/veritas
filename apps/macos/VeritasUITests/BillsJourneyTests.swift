@@ -19,6 +19,23 @@ final class BillsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testOneOffsThatHaveRunSitInACollapsedEndedSection() {
+		let app = openBills()
+		let ended = element(app, "bills.ended")
+		XCTAssertTrue(ended.waitForExistence(timeout: 5))
+		XCTAssertEqual(ended.value as? String, "collapsed", "Ended starts collapsed")
+		XCTAssertTrue(ended.label.contains("2"), "it counts the ended one-offs: \(ended.label)")
+		XCTAssertFalse(element(app, "bill.gym-fee").exists)
+		XCTAssertTrue(element(app, "bill.gym").exists, "a paused recurring bill stays in the list")
+		ended.click()
+		XCTAssertTrue(element(app, "bill.gym-fee").waitForExistence(timeout: 5))
+		XCTAssertTrue(element(app, "bill.amazon-order").exists)
+		attachScreenshot(of: app, named: "bills-ended")
+		ended.click()
+		XCTAssertTrue(element(app, "bill.gym-fee").waitForDisappearance())
+	}
+
+	@MainActor
 	func testPaidWithAnEditedAmount() {
 		let app = openBills()
 		app.buttons["upcoming.electric.paid"].click()

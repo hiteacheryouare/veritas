@@ -29,8 +29,11 @@ struct BillsScreen: View {
 				} else {
 					upcoming
 					BillList(title: "All bills", bills: model.activeBills, model: model)
-					if !model.stoppedBills.isEmpty {
-						BillList(title: "Paused and ended", bills: model.stoppedBills, model: model)
+					if !model.pausedBills.isEmpty {
+						BillList(title: "Paused", bills: model.pausedBills, model: model)
+					}
+					if !model.endedBills.isEmpty {
+						EndedBills(bills: model.endedBills, model: model)
 					}
 				}
 			}
