@@ -23,7 +23,7 @@ final class StubAccounts: @unchecked Sendable {
 		var startingBalance = false
 	}
 
-	private let lock = NSLock()
+	let lock = NSLock()
 	/// The stub budget's accounts, which the Bills and Rules stubs name too.
 	static let seed: [AccountDetail] = [
 		StubAccounts.account("checking", "Checking"), StubAccounts.account("savings", "Savings"), StubAccounts.account("visa", "Visa"),
@@ -46,8 +46,9 @@ final class StubAccounts: @unchecked Sendable {
 		"principal": "Car loan payment", "interest": "Loan interest", "savingsfund": "Savings", "investing": "Investments"
 	]
 	private var kinds: [String: CategoryKind] = ["principal": .debtPrincipal, "savingsfund": .savings, "investing": .savings, "paycheck": .income]
-	private var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
+	var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
 	private var created: [String: String] = [:]
+	var pinnedLabels: [String: String] = [:]
 
 	static func account(_ id: String, _ name: String, offBudget: Bool = false, closed: Bool = false) -> AccountDetail {
 		AccountDetail(id: id, name: name, offBudget: offBudget, closed: closed, groupId: nil, cleared: 0, uncleared: 0, total: 0, note: nil, lastReconciled: nil)
@@ -289,12 +290,12 @@ final class StubAccounts: @unchecked Sendable {
 				reconciledAt[account] = String(Int(AppClock.shared.now.timeIntervalSince1970 * 1000))
 			case .createAccount(let new):
 				let id = "acct-\(accounts.count)"
-				let offBudget = [.investment, .retirement, .property, .loan, .mortgage].contains(new.kind)
+				let offBudget = new.kind.group == .investments || new.kind.group == .loans
 				accounts.append(Self.account(id, new.name, offBudget: offBudget))
-				if [.loan, .mortgage].contains(new.kind) { loans[id] = new.loan ?? LoanTerms(rateBps: nil, payment: nil, paymentDay: nil, lender: nil) }
+				if new.kind.isLoan { loans[id] = new.loan ?? LoanTerms(rateBps: nil, payment: nil, paymentDay: nil, lender: nil) }
 				payees["to-\(id)"] = PayeeDetail(id: "to-\(id)", name: new.name, transferAccountId: id, favorite: false, learnCategories: false, transactions: 0)
 				if new.startingBalance != 0 {
-					let owed = [.creditCard, .lineOfCredit, .loan, .mortgage].contains(new.kind)
+					let owed = new.kind.isOwed
 					txns.append(Txn(id: UUID().uuidString, account: id, date: TransactionEditorModel.civilDate(AppClock.shared.now), amount: owed ? -new.startingBalance : new.startingBalance, payee: nil, category: nil, notes: "Starting balance", cleared: true, reconciled: false, transfer: nil, counterpart: nil, startingBalance: true))
 				}
 			case .renameAccount(let id, let name):
@@ -310,6 +311,8 @@ final class StubAccounts: @unchecked Sendable {
 				accounts.insert(moving, at: at)
 			case .setAccountOffBudget(let id, let offBudget):
 				if let index = accounts.firstIndex(where: { $0.id == id }) { accounts[index].offBudget = offBudget }
+			case .setAccountType(let id, let label):
+				pinnedLabels[id] = label
 			case .setTagColor(let tag, let color): setTag(tag) { $0.color = color }
 			case .createTag(let tag): setTag(tag) { $0.color = nil }
 			case .setTagHidden(let tag, let hidden): setTag(tag) { $0.hidden = hidden }

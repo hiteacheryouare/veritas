@@ -296,6 +296,11 @@ pub enum NewAccountKind {
 	Property,
 	Loan,
 	Mortgage,
+	StudentLoan,
+	AutoLoan,
+	PersonalLoan,
+	Vehicle,
+	OtherAsset,
 }
 
 impl From<&NewAccount> for CoreNewAccount {
@@ -313,6 +318,11 @@ impl From<&NewAccount> for CoreNewAccount {
 				NewAccountKind::Property => CoreNewAccountKind::Property,
 				NewAccountKind::Loan => CoreNewAccountKind::Loan,
 				NewAccountKind::Mortgage => CoreNewAccountKind::Mortgage,
+				NewAccountKind::StudentLoan => CoreNewAccountKind::StudentLoan,
+				NewAccountKind::AutoLoan => CoreNewAccountKind::AutoLoan,
+				NewAccountKind::PersonalLoan => CoreNewAccountKind::PersonalLoan,
+				NewAccountKind::Vehicle => CoreNewAccountKind::Vehicle,
+				NewAccountKind::OtherAsset => CoreNewAccountKind::OtherAsset,
 			},
 			starting_balance: Money::from_minor(account.starting_balance),
 			loan: account.loan.as_ref().map(Into::into),

@@ -126,6 +126,9 @@ pub struct MigrationSuggestion {
 	/// (b) The goal lines, for the proposed target or, from
 	/// `migration_preview`, the edited one.
 	pub goal_preview: Option<MigrationGoalPreview>,
+	/// (b) MIG-4.4's `H`: what the envelope holds for the current month, beside
+	/// the target field. Never tested by a signal.
+	pub available_now: Option<i64>,
 	/// (b) Actual already shows the target, so there's no "Also show this
 	/// target in Actual" box.
 	pub target_in_actual: bool,
@@ -133,6 +136,53 @@ pub struct MigrationSuggestion {
 	pub asks_to_show_goals_group: bool,
 	/// "Don't suggest again" was chosen; shown only with "Show dismissed".
 	pub dismissed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GoalOfferSource {
+	pub words: String,
+	pub amount: i64,
+	pub date: Option<String>,
+}
+
+/// GOAL-11.2: what the Turn into Goal sheet shows.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GoalOffer {
+	pub name: String,
+	/// GOAL-11.1's sentence; nothing can be written while it is set.
+	pub refusal: Option<String>,
+	pub target: Option<i64>,
+	pub target_date: Option<String>,
+	pub other_sources: Vec<GoalOfferSource>,
+	pub available: i64,
+	pub moved_off_budget: i64,
+	pub target_in_actual: bool,
+	pub makes_goals_group: bool,
+	pub hidden_goals_group: Option<String>,
+	pub preview: Option<MigrationGoalPreview>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct GoalRequest {
+	pub category_id: String,
+	pub target: i64,
+	pub target_date: Option<String>,
+	pub icon: Option<String>,
+	pub color: Option<String>,
+	pub write_note_in_actual: bool,
+	pub consent_show_goals_group: bool,
+}
+
+/// GOAL-12.4's facts.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EnvelopeOffer {
+	pub name: String,
+	pub refusal: Option<String>,
+	pub target: i64,
+	pub group_name: Option<String>,
+	pub reached_year: Option<i32>,
+	pub note_removed: bool,
+	pub note_stays: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, uniffi::Record)]
@@ -155,6 +205,8 @@ pub struct MigrationItem {
 pub struct MigrationSelection {
 	pub items: Vec<MigrationItem>,
 	pub consent_show_goals_group: bool,
+	/// MIG-11: the account types the user changed.
+	pub account_types: Vec<crate::account_type::PendingAccountType>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -184,7 +236,7 @@ pub enum MigrationRevert {
 	},
 }
 
-fn money(value: Money) -> i64 {
+pub(crate) fn money(value: Money) -> i64 {
 	value.minor()
 }
 
@@ -257,6 +309,7 @@ impl From<&core::Suggestion> for MigrationSuggestion {
 					monthly: preview.monthly.map(money),
 					months_left: preview.months_left,
 				}),
+			available_now: suggestion.available_now.map(|amount| amount.minor()),
 			target_in_actual: suggestion.target_in_actual,
 			asks_to_show_goals_group: suggestion.asks_to_show_goals_group,
 			dismissed: suggestion.dismissed,
@@ -286,6 +339,7 @@ fn selection(selection: &MigrationSelection) -> Result<core::Selection, CoreErro
 	Ok(core::Selection {
 		items,
 		consent_show_goals_group: selection.consent_show_goals_group,
+		account_types: crate::account_type::pins(&selection.account_types)?,
 	})
 }
 
@@ -293,9 +347,21 @@ fn with_inputs<T>(
 	today: CivilDate,
 	read: impl FnOnce(&Inputs<'_>) -> Result<T, CoreError>,
 ) -> impl FnOnce(&BudgetData, &EnvelopeSheet, &Classification) -> Result<T, CoreError> {
+	with_pins(today, Vec::new(), read)
+}
+
+/// MIG-11.3: the suggestions are computed on a copy with the pending account
+/// types pinned.
+pub(crate) fn with_pins<T>(
+	today: CivilDate,
+	pins: Vec<(veritas_domain::AccountId, veritas_domain::AccountLabel)>,
+	read: impl FnOnce(&Inputs<'_>) -> Result<T, CoreError>,
+) -> impl FnOnce(&BudgetData, &EnvelopeSheet, &Classification) -> Result<T, CoreError> {
 	move |data, sheet, classification| {
+		let patched =
+			(!pins.is_empty()).then(|| veritas_session::account_type::pinned(data, &pins));
 		read(&Inputs {
-			data,
+			data: patched.as_ref().unwrap_or(data),
 			sheet,
 			classification,
 			today,
@@ -311,12 +377,14 @@ impl Session {
 	pub fn migration_suggestions(
 		&self,
 		today: String,
+		account_types: Vec<crate::account_type::PendingAccountType>,
 	) -> Result<Vec<MigrationSuggestion>, FfiError> {
 		self.core.call(|session| {
 			let today = civil_date(&today)?;
+			let pins = crate::account_type::pins(&account_types)?;
 			session.with_sheet_and_classification(
 				today,
-				with_inputs(today, |inputs| {
+				with_pins(today, pins, |inputs| {
 					Ok(core::suggestions(inputs)?
 						.iter()
 						.map(MigrationSuggestion::from)
@@ -338,9 +406,10 @@ impl Session {
 		self.core.call(|session| {
 			let today = civil_date(&today)?;
 			let chosen = self::selection(&selection)?;
+			let pins = chosen.account_types.clone();
 			session.with_sheet_and_classification(
 				today,
-				with_inputs(today, |inputs| {
+				with_pins(today, pins, |inputs| {
 					Ok(core::preview(inputs, &chosen)?
 						.iter()
 						.map(MigrationSuggestion::from)
@@ -403,9 +472,16 @@ impl Session {
 			.call(|session| {
 				let today = civil_date(&today)?;
 				let chosen = self::selection(&selection)?;
+				let pins = chosen.account_types.clone();
 				let rows: Vec<Row> = session.with_sheet_and_classification(
 					today,
-					with_inputs(today, |inputs| core::apply(inputs, &chosen)),
+					|data, sheet, classification| {
+						with_pins(today, pins, |inputs| core::apply(inputs, data, &chosen))(
+							data,
+							sheet,
+							classification,
+						)
+					},
 				)?;
 				session.perform(&PlannedRows {
 					name: UndoName::UpgradeToVeritasFeatures,
@@ -413,6 +489,152 @@ impl Session {
 				})
 			})
 			.map(|changes| Change::from(&changes))
+	}
+
+	/// v41, GOAL-11.2: what the Turn into Goal sheet shows for one envelope.
+	/// Writes nothing. An envelope the goal can't be made from carries
+	/// `refusal`.
+	pub fn goal_offer(&self, category_id: String, today: String) -> Result<GoalOffer, FfiError> {
+		self.core.call(|session| {
+			let today = civil_date(&today)?;
+			session.with_sheet_and_classification(
+				today,
+				with_inputs(today, |inputs| {
+					let offer = core::goal_offer(
+						inputs,
+						&veritas_domain::CategoryId::new(category_id.as_str()),
+					)?;
+					Ok(GoalOffer {
+						name: offer.name,
+						refusal: offer.refusal,
+						target: offer.target.map(money),
+						target_date: offer.target_date.map(|date| date.to_string()),
+						other_sources: offer
+							.other_sources
+							.into_iter()
+							.map(|(words, amount, date)| GoalOfferSource {
+								words,
+								amount: money(amount),
+								date: date.map(|date| date.to_string()),
+							})
+							.collect(),
+						available: money(offer.available),
+						moved_off_budget: money(offer.moved_off_budget),
+						target_in_actual: offer.target_in_actual,
+						makes_goals_group: offer.makes_goals_group,
+						hidden_goals_group: offer.hidden_goals_group,
+						preview: offer.preview.map(|preview| MigrationGoalPreview {
+							reached_month: preview.reached_month.map(Month::from),
+							monthly: preview.monthly.map(money),
+							months_left: preview.months_left,
+						}),
+					})
+				}),
+			)
+		})
+	}
+
+	/// v41, GOAL-11.3: one envelope becomes a goal, as one undo step named
+	/// "Turn into Goal". Nothing is written when it is refused.
+	pub fn turn_into_goal(&self, request: GoalRequest) -> Result<Change, FfiError> {
+		self.core
+			.call(|session| {
+				let today = session.today();
+				let target_date = request.target_date.as_deref().map(civil_date).transpose()?;
+				let rows = session.with_sheet_and_classification(today, |data, sheet, _| {
+					core::turn_into_goal(
+						data,
+						sheet,
+						&core::GoalRequest {
+							category: veritas_domain::CategoryId::new(request.category_id.as_str()),
+							target: Money::from_minor(request.target),
+							target_date,
+							icon: request.icon.clone(),
+							color: request.color.clone(),
+							write_note_in_actual: request.write_note_in_actual,
+							consent_show_goals_group: request.consent_show_goals_group,
+						},
+					)
+				})?;
+				session.perform(&PlannedRows {
+					name: UndoName::TurnIntoGoal,
+					rows,
+				})
+			})
+			.map(|changes| Change::from(&changes))
+	}
+
+	/// v41, GOAL-12.4: the facts the Turn into Envelope confirm states.
+	pub fn envelope_offer(
+		&self,
+		goal_id: String,
+		today: String,
+	) -> Result<EnvelopeOffer, FfiError> {
+		self.core.call(|session| {
+			let today = civil_date(&today)?;
+			session.with_sheet_and_classification(
+				today,
+				with_inputs(today, |inputs| {
+					let offer = core::envelope_offer(
+						inputs,
+						&veritas_domain::GoalId::new(goal_id.as_str()),
+					)?;
+					Ok(EnvelopeOffer {
+						name: offer.name,
+						refusal: offer.refusal,
+						target: money(offer.target),
+						group_name: offer.group_name,
+						reached_year: offer.reached_year,
+						note_removed: offer.note_removed,
+						note_stays: offer.note_stays,
+					})
+				}),
+			)
+		})
+	}
+
+	/// v41, GOAL-12.2: the goal becomes an envelope again, as one undo step
+	/// named "Turn into Envelope". `group_id` answers `chooseGroup`.
+	pub fn turn_into_envelope(
+		&self,
+		goal_id: String,
+		group_id: Option<String>,
+		today: String,
+	) -> Result<MigrationRevert, FfiError> {
+		self.core.call(|session| {
+			let today = civil_date(&today)?;
+			let group = group_id.map(CategoryGroupId::new);
+			let plan = session.with_sheet_and_classification(
+				today,
+				with_inputs(today, |inputs| {
+					core::turn_into_envelope(
+						inputs,
+						&veritas_domain::GoalId::new(goal_id.as_str()),
+						group.as_ref(),
+					)
+				}),
+			)?;
+			Ok(match plan {
+				core::RevertPlan::Rows { rows, notes } => {
+					let changes = session.perform(&PlannedRows {
+						name: UndoName::TurnIntoEnvelope,
+						rows,
+					})?;
+					MigrationRevert::Reverted {
+						change: Change::from(&changes),
+						notes,
+					}
+				}
+				core::RevertPlan::ChooseGroup { message } => {
+					MigrationRevert::ChooseGroup { message }
+				}
+				core::RevertPlan::ConfirmKind(_) => {
+					return Err(CoreError::Invalid(
+						"That goal can't be turned back.".to_owned(),
+					));
+				}
+			})
+		})
 	}
 
 	/// The converted items a Revert can still undo, after a reopen too.

@@ -328,6 +328,14 @@ pub enum Command {
 		kind: crate::money::CategoryKind,
 		category_id: String,
 	},
+	/// v41. ST-11.4, ST-11.10.4: pins the account's side with one of the labels
+	/// on its budget side (`code` from `AccountLabelChoice`). `Invalid` for the
+	/// other side's labels and for an unknown code. Choosing what the account
+	/// already holds writes nothing and adds no undo step.
+	SetAccountType {
+		account_id: String,
+		label: String,
+	},
 	/// v9. R-DEBT-1: replaces the terms; a `nil` field clears it.
 	SetLoanTerms {
 		account_id: String,
@@ -1224,6 +1232,13 @@ impl Command {
 					data,
 					(*kind).into(),
 					&category(category_id),
+				)
+			}
+			Command::SetAccountType { account_id, label } => {
+				veritas_session::account_type::set_account_label(
+					data,
+					&AccountId::new(account_id.as_str()),
+					crate::account_type::label(label)?,
 				)
 			}
 			Command::SetLoanTerms { account_id, terms } => {

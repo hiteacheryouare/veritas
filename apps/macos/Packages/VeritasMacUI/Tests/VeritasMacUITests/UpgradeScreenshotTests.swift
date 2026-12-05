@@ -28,10 +28,13 @@ struct UpgradeScreenshotTests {
 		try render(UpgradeSheet(model: model, format: workspace.format), named: "offer")
 		model.step = .overview
 		let overview = try DrawnText.texts(in: UpgradeSheet(model: model, format: workspace.format), size: CGSize(width: 560, height: 320))
-		#expect(overview.contains("1 envelope made a goal"))
+		#expect(overview.contains("1 envelope that looks like a goal"))
 		#expect(overview.contains("1 category marked as debt or savings"))
 		#expect(!overview.contains("Nothing changes until you confirm."), "Ryan: no reassurance lines")
 		try render(UpgradeSheet(model: model, format: workspace.format), named: "overview")
+		model.step = .accounts
+		#expect(model.accountRows.map(\.chosen.name) == ["Checking", "Savings", "Visa", "Brokerage", "Car loan"], "every open account is listed, closed ones not")
+		try render(UpgradeSheet(model: model, format: workspace.format), named: "accounts", size: CGSize(width: 560, height: 640))
 		model.step = .review
 		#expect(model.ticked == ["goal:vacation"], "the debt kind needs the user's judgment, so it starts unticked")
 		try render(UpgradeSheet(model: model, format: workspace.format), named: "review", size: CGSize(width: 560, height: 640))
@@ -44,6 +47,23 @@ struct UpgradeScreenshotTests {
 		#expect(lines.contains("The Goals screen lists the goal."), "MIG-2.4")
 		#expect(lines.contains { $0.hasPrefix("It suggests") && $0.contains("8 months") })
 		try render(UpgradeSheet(model: model, format: workspace.format), named: "confirm", size: CGSize(width: 560, height: 520))
+	}
+
+	@Test func anAccountTypeChosenOnTheAccountsStepIsConfirmedAndApplied() async throws {
+		let (_, model) = await loaded()
+		let row = try #require(model.accountRows.first { $0.detected.accountId == "carloan" })
+		#expect(row.detected.accountType == .loan)
+		let vehicle = try #require(row.chosen.choices.first { $0.code == "vehicle" })
+		await model.choose(vehicle, for: row)
+		#expect(model.accountChangeLines == ["Car loan changes from Loan to Investment or other asset and is listed under Investments & Other assets."])
+		let sameType = try #require(row.chosen.choices.first { $0.code == "auto_loan" })
+		await model.choose(sameType, for: model.accountRows.first { $0.detected.accountId == "carloan" } ?? row)
+		#expect(model.accountChangeLines == ["Car loan is labeled Auto loan and stays under Loans."], "MIG-11.4: only the label changes")
+		await model.choose(vehicle, for: model.accountRows.first { $0.detected.accountId == "carloan" } ?? row)
+		await model.continueToConfirm()
+		#expect(model.step == .confirm)
+		#expect(await model.apply())
+		#expect(model.pending.isEmpty)
 	}
 
 	@Test func applyThenRevertTheKindAsksFirst() async throws {

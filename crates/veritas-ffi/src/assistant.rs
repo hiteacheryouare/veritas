@@ -63,6 +63,56 @@ pub struct BudgetHabits {
 	pub outcome: HabitsOutcome,
 }
 
+/// One category listed under room (AI-13.4, AI-13.5). Amounts are the Budget
+/// screen's.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RoomCategory {
+	pub category_id: String,
+	pub name: String,
+	pub group_name: String,
+	/// Months with a budget above 0 (B).
+	pub budgeted_months: u32,
+	/// Budgeted months whose activity was below the budget (U).
+	pub under_months: u32,
+	pub average_activity: i64,
+	pub average_budgeted: i64,
+	/// `average_budgeted - average_activity`, from the two rounded averages.
+	pub room: i64,
+	/// The Budget screen's available at the end of the window's last month.
+	pub available: i64,
+}
+
+/// What `budgetRoom` found (AI-13.1, AI-13.4, AI-13.6).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum RoomOutcome {
+	NoHistory,
+	OneMonth,
+	NoBudgets,
+	/// Categories were compared and none ran steadily under budget.
+	NoRoom,
+	/// `qualifying` categories have room; `shown` is the largest 3 by room
+	/// and `together` the exact sum of their room.
+	Room {
+		qualifying: u32,
+		shown: Vec<RoomCategory>,
+		together: i64,
+	},
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct BudgetRoom {
+	/// The window months that count, oldest first (N is its length).
+	pub months: Vec<Month>,
+	pub outcome: RoomOutcome,
+}
+
+/// AI-14.4's two lists from one set of sheets.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AdviceFigures {
+	pub room: BudgetRoom,
+	pub habits: BudgetHabits,
+}
+
 /// The categories left out of the shown lines (AI-12.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct EverythingElse {
@@ -82,6 +132,11 @@ pub struct CategoryBreakdown {
 }
 
 const HABITS_SHOWN: usize = 3;
+const ROOM_SHOWN: usize = 3;
+/// AI-13.4 test 5: activity is at most this percent of the budget.
+const ROOM_MAX_ACTIVITY_PERCENT: i128 = 75;
+/// AI-13.4 test 6: room is at least this percent of the total monthly budget.
+const ROOM_MIN_TOTAL_PERCENT: i128 = 1;
 const BREAKDOWN_IN_FULL: usize = 6;
 
 /// AI-10.1: the last 3 complete months before today's month that aren't
@@ -102,7 +157,7 @@ pub(crate) fn habits_window(
 
 /// AI-10.5: `sum / count` rounded once to the minor unit, half away from zero.
 fn average(sum: i64, count: u32) -> Result<i64, CoreError> {
-	let overflow = || CoreError::Invalid("A budget habits figure is too large.".to_owned());
+	let overflow = || CoreError::Overflow;
 	let count = i64::from(count);
 	let doubled = sum
 		.checked_abs()
@@ -120,8 +175,19 @@ struct Tally {
 	group_name: String,
 	budgeted_months: u32,
 	over_months: u32,
+	under_months: u32,
+	idle_months: u32,
+	available: i64,
 	activity: Money,
 	budgeted: Money,
+}
+
+/// A compared category with what only the room test (AI-13.4) reads.
+struct Compared {
+	category: HabitsCategory,
+	under_months: u32,
+	idle_months: u32,
+	available: i64,
 }
 
 /// AI-10.2 to AI-10.8 over the window's Budget screen sheets, oldest first.
@@ -143,7 +209,10 @@ fn compare(
 	today: &BudgetMonth,
 	goal_categories: &BTreeSet<String>,
 ) -> Result<HabitsOutcome, CoreError> {
-	let compared = compared_categories(sheets, today, goal_categories)?;
+	let compared: Vec<HabitsCategory> = compared_categories(sheets, today, goal_categories)?
+		.into_iter()
+		.map(|compared| compared.category)
+		.collect();
 	if compared.is_empty() {
 		return Ok(HabitsOutcome::NoBudgets);
 	}
@@ -169,7 +238,7 @@ fn compared_categories(
 	sheets: &[BudgetMonth],
 	today: &BudgetMonth,
 	goal_categories: &BTreeSet<String>,
-) -> Result<Vec<HabitsCategory>, CoreError> {
+) -> Result<Vec<Compared>, CoreError> {
 	let mut tallies: Vec<Tally> = Vec::new();
 	for group in today
 		.groups
@@ -200,6 +269,7 @@ fn compared_categories(
 			else {
 				continue;
 			};
+			tally.available = row.available;
 			if row.budgeted <= 0 {
 				continue;
 			}
@@ -211,6 +281,12 @@ fn compared_categories(
 			if activity > budgeted {
 				tally.over_months += 1;
 			}
+			if activity < budgeted {
+				tally.under_months += 1;
+			}
+			if activity <= Money::ZERO {
+				tally.idle_months += 1;
+			}
 		}
 	}
 	let mut compared = Vec::new();
@@ -220,20 +296,100 @@ fn compared_categories(
 	{
 		let average_activity = average(tally.activity.minor(), tally.budgeted_months)?;
 		let average_budgeted = average(tally.budgeted.minor(), tally.budgeted_months)?;
-		compared.push(HabitsCategory {
-			overage: Money::from_minor(average_activity)
-				.checked_sub(Money::from_minor(average_budgeted))?
-				.minor(),
-			category_id: tally.category_id,
-			name: tally.name,
-			group_name: tally.group_name,
-			budgeted_months: tally.budgeted_months,
-			over_months: tally.over_months,
-			average_activity,
-			average_budgeted,
+		compared.push(Compared {
+			under_months: tally.under_months,
+			idle_months: tally.idle_months,
+			available: tally.available,
+			category: HabitsCategory {
+				overage: Money::from_minor(average_activity)
+					.checked_sub(Money::from_minor(average_budgeted))?
+					.minor(),
+				category_id: tally.category_id,
+				name: tally.name,
+				group_name: tally.group_name,
+				budgeted_months: tally.budgeted_months,
+				over_months: tally.over_months,
+				average_activity,
+				average_budgeted,
+			},
 		});
 	}
 	Ok(compared)
+}
+
+pub(crate) fn budget_room_from(
+	sheets: &[BudgetMonth],
+	goal_categories: &BTreeSet<String>,
+) -> Result<BudgetRoom, CoreError> {
+	let months = sheets.iter().map(|sheet| sheet.month).collect();
+	let outcome = match sheets {
+		[] => RoomOutcome::NoHistory,
+		[_] => RoomOutcome::OneMonth,
+		[.., last] => room(sheets, last, goal_categories)?,
+	};
+	Ok(BudgetRoom { months, outcome })
+}
+
+/// AI-13.4 to AI-13.6.
+fn room(
+	sheets: &[BudgetMonth],
+	today: &BudgetMonth,
+	goal_categories: &BTreeSet<String>,
+) -> Result<RoomOutcome, CoreError> {
+	let compared = compared_categories(sheets, today, goal_categories)?;
+	if compared.is_empty() {
+		return Ok(RoomOutcome::NoBudgets);
+	}
+	let total = compared.iter().try_fold(Money::ZERO, |sum, compared| {
+		sum.checked_add(Money::from_minor(compared.category.average_budgeted))
+	})?;
+	let mut listed: Vec<RoomCategory> = Vec::new();
+	for compared in compared {
+		let category = &compared.category;
+		let room = Money::from_minor(category.average_budgeted)
+			.checked_sub(Money::from_minor(category.average_activity))?
+			.minor();
+		let qualifies = 2 * compared.under_months > category.budgeted_months
+			&& category.over_months == 0
+			&& compared.idle_months == 0
+			&& i128::from(category.average_activity) * 100
+				<= i128::from(category.average_budgeted) * ROOM_MAX_ACTIVITY_PERCENT
+			&& room > 0
+			&& i128::from(room) * 100 >= i128::from(total.minor()) * ROOM_MIN_TOTAL_PERCENT;
+		if qualifies {
+			listed.push(RoomCategory {
+				category_id: category.category_id.clone(),
+				name: category.name.clone(),
+				group_name: category.group_name.clone(),
+				budgeted_months: category.budgeted_months,
+				under_months: compared.under_months,
+				average_activity: category.average_activity,
+				average_budgeted: category.average_budgeted,
+				room,
+				available: compared.available,
+			});
+		}
+	}
+	if listed.is_empty() {
+		return Ok(RoomOutcome::NoRoom);
+	}
+	listed.sort_by(|a, b| {
+		b.room
+			.cmp(&a.room)
+			.then_with(|| b.average_budgeted.cmp(&a.average_budgeted))
+			.then_with(|| name_key(&a.name).cmp(&name_key(&b.name)))
+			.then_with(|| a.category_id.cmp(&b.category_id))
+	});
+	let qualifying = listed.len() as u32;
+	listed.truncate(ROOM_SHOWN);
+	let together = listed.iter().try_fold(Money::ZERO, |sum, category| {
+		sum.checked_add(Money::from_minor(category.room))
+	})?;
+	Ok(RoomOutcome::Room {
+		qualifying,
+		shown: listed,
+		together: together.minor(),
+	})
 }
 
 /// AI-10.6's tie order: the AI-3.6 name key, then the category id.
@@ -332,20 +488,18 @@ fn category_breakdown(
 	rank_breakdown(report.expenses.total.minor(), lines)
 }
 
-#[uniffi::export]
 impl Session {
-	/// v20, R-AI-1 (AI-10): the categories that ran over their monthly budget
-	/// in most of the last 3 complete months before `today`'s month.
-	pub fn budget_habits(&self, today: String) -> Result<BudgetHabits, FfiError> {
-		let this_month = civil_date(&today)?.year_month();
+	/// AI-10.1's window sheets, oldest first, and the goal categories.
+	fn window_sheets(&self, today: &str) -> Result<(Vec<BudgetMonth>, BTreeSet<String>), FfiError> {
+		let this_month = civil_date(today)?.year_month();
 		let latest_month = this_month.offset(-1)?;
-		let latest = self.core.budget_month(latest_month.into(), &today)?;
+		let latest = self.core.budget_month(latest_month.into(), today)?;
 		let mut sheets = Vec::new();
 		for month in habits_window(this_month, year_month(latest.first_month)?)? {
 			let sheet = if month == latest_month {
 				latest.clone()
 			} else {
-				self.core.budget_month(month.into(), &today)?
+				self.core.budget_month(month.into(), today)?
 			};
 			if year_month(sheet.month)? == month {
 				sheets.push(sheet);
@@ -359,7 +513,34 @@ impl Session {
 				.map(|goal| goal.category.to_string())
 				.collect::<BTreeSet<_>>())
 		})?;
+		Ok((sheets, goal_categories))
+	}
+}
+
+#[uniffi::export]
+impl Session {
+	/// v20, R-AI-1 (AI-10): the categories that ran over their monthly budget
+	/// in most of the last 3 complete months before `today`'s month.
+	pub fn budget_habits(&self, today: String) -> Result<BudgetHabits, FfiError> {
+		let (sheets, goal_categories) = self.window_sheets(&today)?;
 		Ok(budget_habits_from(&sheets, &goal_categories)?)
+	}
+
+	/// v41, R-AI-1 (AI-13): the categories that ran steadily under their
+	/// monthly budget over the same window.
+	pub fn budget_room(&self, today: String) -> Result<BudgetRoom, FfiError> {
+		let (sheets, goal_categories) = self.window_sheets(&today)?;
+		Ok(budget_room_from(&sheets, &goal_categories)?)
+	}
+
+	/// v41, R-AI-1 (AI-14.4): both lists from one snapshot, for an advice
+	/// question's block.
+	pub fn advice_figures(&self, today: String) -> Result<AdviceFigures, FfiError> {
+		let (sheets, goal_categories) = self.window_sheets(&today)?;
+		Ok(AdviceFigures {
+			room: budget_room_from(&sheets, &goal_categories)?,
+			habits: budget_habits_from(&sheets, &goal_categories)?,
+		})
 	}
 
 	/// v20, R-AI-1 (AI-12): the Expenses line of Net Profit for an inclusive
@@ -465,7 +646,10 @@ mod tests {
 								hidden: e.hidden,
 								budgeted: e.budgeted[index],
 								spent: -e.activity[index],
-								available: 0,
+								available: e.budgeted[..=index]
+									.iter()
+									.zip(&e.activity)
+									.fold(0i64, |sum, (b, a)| sum.wrapping_add(b.wrapping_sub(*a))),
 								carryover: false,
 								tone: MoneyTone::Neutral,
 								fill: 0.0,
@@ -549,6 +733,230 @@ mod tests {
 		)
 	}
 
+	fn scenario_r() -> Vec<Envelope> {
+		vec![
+			envelope("fun", "Fun Fund", [21_731; 3], [8_241, 9_703, 10_445]),
+			envelope("coffee", "Coffee", [6_000; 3], [2_000, 2_500, 3_000]),
+			envelope("jic", "JIC Cash", [2_123; 3], [1_800, 1_873, 1_946]),
+			envelope(
+				"groceries",
+				"Groceries",
+				[45_000; 3],
+				[44_000, 47_000, 41_000],
+			),
+			envelope("rent", "Rent", [150_000; 3], [150_000, 150_000, 150_000]),
+			envelope("gas", "Gas", [10_000; 3], [10_500, 4_000, 4_000]),
+			envelope("insurance", "Insurance", [12_000; 3], [0, 0, 9_000]),
+			envelope("parking", "Parking", [400; 3], [100, 100, 100]),
+			envelope("dining", "Dining", [30_000; 3], [45_000, 38_250, 40_500]),
+		]
+	}
+
+	fn room_of(envelopes: &[Envelope]) -> RoomOutcome {
+		budget_room_from(&sheets(envelopes, &window(), &[]), &BTreeSet::new())
+			.unwrap()
+			.outcome
+	}
+
+	type Room<'a> = (&'a str, u32, u32, i64, i64, i64, i64);
+
+	fn listed(outcome: &RoomOutcome) -> (u32, Vec<Room<'_>>, i64) {
+		let RoomOutcome::Room {
+			qualifying,
+			shown,
+			together,
+		} = outcome
+		else {
+			panic!("{outcome:?}")
+		};
+		(
+			*qualifying,
+			shown
+				.iter()
+				.map(|c| {
+					(
+						c.name.as_str(),
+						c.under_months,
+						c.budgeted_months,
+						c.average_activity,
+						c.average_budgeted,
+						c.room,
+						c.available,
+					)
+				})
+				.collect(),
+			*together,
+		)
+	}
+
+	#[test]
+	fn room_scenario_r_lists_fun_fund_and_coffee_only() {
+		let outcome = room_of(&scenario_r());
+		assert_eq!(
+			listed(&outcome),
+			(
+				2,
+				vec![
+					("Fun Fund", 3, 3, 9_463, 21_731, 12_268, 36_804),
+					("Coffee", 3, 3, 2_500, 6_000, 3_500, 10_500),
+				],
+				15_768
+			)
+		);
+	}
+
+	#[test]
+	fn room_an_equal_month_is_not_under() {
+		let outcome = room_of(&[
+			envelope("fun", "Fun Fund", [21_731; 3], [21_731, 8_241, 9_703]),
+			envelope("rent", "Rent", [150_000; 3], [150_000; 3]),
+		]);
+		let (_, shown, _) = listed(&outcome);
+		assert_eq!(shown[0].0, "Fun Fund");
+		assert_eq!((shown[0].1, shown[0].3, shown[0].5), (2, 13_225, 8_506));
+	}
+
+	#[test]
+	fn room_one_big_month_or_a_month_of_nothing_is_not_room() {
+		for activity in [[3_000, 3_000, 23_000], [8_241, -500, 10_445], [0, 0, 9_000]] {
+			let outcome = room_of(&[
+				envelope("fun", "Fun Fund", [21_731; 3], activity),
+				envelope("rent", "Rent", [150_000; 3], [150_000; 3]),
+			]);
+			assert_eq!(outcome, RoomOutcome::NoRoom, "{activity:?}");
+		}
+	}
+
+	#[test]
+	fn room_exactly_half_under_is_not_room() {
+		let two = [month(2026, 9), month(2026, 10)];
+		let envelopes = [Envelope {
+			budgeted: vec![21_731; 2],
+			activity: vec![21_731, 8_241],
+			..envelope("fun", "Fun Fund", [0; 3], [0; 3])
+		}];
+		let outcome = budget_room_from(&sheets(&envelopes, &two, &[]), &BTreeSet::new())
+			.unwrap()
+			.outcome;
+		assert_eq!(outcome, RoomOutcome::NoRoom);
+	}
+
+	#[test]
+	fn room_rounds_half_away_from_zero_over_two_months() {
+		let two = [month(2026, 9), month(2026, 10)];
+		let envelopes = [Envelope {
+			budgeted: vec![21_731; 2],
+			activity: vec![9_704, 10_445],
+			..envelope("fun", "Fun Fund", [0; 3], [0; 3])
+		}];
+		let room = budget_room_from(&sheets(&envelopes, &two, &[]), &BTreeSet::new()).unwrap();
+		assert_eq!(
+			listed(&room.outcome),
+			(
+				1,
+				vec![("Fun Fund", 2, 2, 10_075, 21_731, 11_656, 23_313)],
+				11_656
+			)
+		);
+	}
+
+	#[test]
+	fn room_shows_the_three_largest_and_breaks_ties_by_budget() {
+		let mut envelopes = vec![envelope("rent", "Rent", [150_000; 3], [150_000; 3])];
+		envelopes.push(envelope("a", "Fun Fund", [21_731; 3], [9_463; 3]));
+		envelopes.push(envelope("b", "Coffee", [6_000; 3], [2_500; 3]));
+		envelopes.push(envelope("c", "Books", [5_500; 3], [2_000; 3]));
+		envelopes.push(envelope("d", "Gifts", [5_000; 3], [2_000; 3]));
+		let outcome = room_of(&envelopes);
+		let (qualifying, shown, together) = listed(&outcome);
+		assert_eq!(qualifying, 4);
+		let names: Vec<&str> = shown.iter().map(|r| r.0).collect();
+		assert_eq!(names, ["Fun Fund", "Coffee", "Books"]);
+		assert_eq!(together, 12_268 + 3_500 + 3_500);
+	}
+
+	#[test]
+	fn room_when_nothing_is_listed_or_budgeted_or_old_enough() {
+		assert_eq!(
+			room_of(&[
+				envelope("g", "Groceries", [45_000; 3], [44_000, 47_000, 41_000]),
+				envelope("rent", "Rent", [150_000; 3], [150_000; 3]),
+			]),
+			RoomOutcome::NoRoom
+		);
+		assert_eq!(
+			room_of(&[envelope("g", "Groceries", [0; 3], [100; 3])]),
+			RoomOutcome::NoBudgets
+		);
+		let one = [month(2026, 10)];
+		let envelopes = [Envelope {
+			budgeted: vec![100],
+			activity: vec![50],
+			..envelope("g", "G", [0; 3], [0; 3])
+		}];
+		assert_eq!(
+			budget_room_from(&sheets(&envelopes, &one, &[]), &BTreeSet::new())
+				.unwrap()
+				.outcome,
+			RoomOutcome::OneMonth
+		);
+		assert_eq!(
+			budget_room_from(&[], &BTreeSet::new()).unwrap().outcome,
+			RoomOutcome::NoHistory
+		);
+	}
+
+	#[test]
+	fn room_leaves_out_hidden_goal_and_non_expense_envelopes() {
+		let mut hidden = envelope("h", "Hidden", [21_731; 3], [3_000; 3]);
+		hidden.hidden = true;
+		let mut savings = envelope("s", "Savings", [21_731; 3], [3_000; 3]);
+		savings.kind = CategoryKind::Savings;
+		let mut other_group = envelope("o", "Elsewhere", [21_731; 3], [3_000; 3]);
+		other_group.group = "Fun";
+		let envelopes = [
+			hidden,
+			savings,
+			other_group,
+			envelope("goal", "Goal", [21_731; 3], [3_000; 3]),
+			envelope("rent", "Rent", [150_000; 3], [150_000; 3]),
+		];
+		let goals: BTreeSet<String> = ["goal".to_owned()].into();
+		let outcome = budget_room_from(&sheets(&envelopes, &window(), &["Fun"]), &goals)
+			.unwrap()
+			.outcome;
+		assert_eq!(outcome, RoomOutcome::NoRoom);
+	}
+
+	#[test]
+	fn room_a_currency_without_2_places_is_compared_like_any_other() {
+		let outcome = room_of(&[
+			envelope(
+				"fun",
+				"Fun Fund",
+				[3_000_000; 3],
+				[1_000_000, 1_200_000, 800_000],
+			),
+			envelope("rent", "Rent", [9_000_000; 3], [9_000_000; 3]),
+		]);
+		let (_, shown, together) = listed(&outcome);
+		assert_eq!(
+			shown,
+			[("Fun Fund", 3, 3, 1_000_000, 3_000_000, 2_000_000, 6_000_000)]
+		);
+		assert_eq!(together, 2_000_000);
+	}
+
+	#[test]
+	fn room_an_overflowing_sum_is_an_error_not_a_figure() {
+		let big = i64::MAX / 2;
+		let envelopes = [
+			envelope("a", "A", [big; 3], [1; 3]),
+			envelope("b", "B", [big; 3], [1; 3]),
+		];
+		assert!(budget_room_from(&sheets(&envelopes, &window(), &[]), &BTreeSet::new()).is_err());
+	}
+
 	#[test]
 	fn ex1_ryans_preview() {
 		let outcome = habits(&scenario_h(), &[], &[]);
@@ -580,8 +988,12 @@ mod tests {
 		assert_eq!(shown.len(), 3);
 		assert_eq!(average(61_001, 3).unwrap(), 20_334);
 		let sheets = sheets(&envelopes, &window(), &[]);
-		let compared =
-			compared_categories(&sheets, sheets.last().unwrap(), &BTreeSet::new()).unwrap();
+		let compared: Vec<HabitsCategory> =
+			compared_categories(&sheets, sheets.last().unwrap(), &BTreeSet::new())
+				.unwrap()
+				.into_iter()
+				.map(|compared| compared.category)
+				.collect();
 		let ranked = ranked_over(&compared);
 		assert_eq!(
 			ranked.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),

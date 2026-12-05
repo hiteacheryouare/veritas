@@ -162,6 +162,7 @@ fn edit_in_veritas(store: &mut Store, data: &BudgetData, picks: &Picks) {
 				loan_payment: None,
 				loan_payment_day: None,
 				lender: None,
+				label: None,
 			}),
 		)
 		.unwrap();

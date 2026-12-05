@@ -14,6 +14,10 @@ struct BudgetSessionQueries: ReadOnlyBudgetQueries {
 		try await session.budgetHabits(today: today)
 	}
 
+	func adviceFigures(today: String) async throws -> AdviceFigures {
+		try await session.adviceFigures(today: today)
+	}
+
 	func periodGuard(question: String) async throws -> PeriodGuard {
 		try await session.periodGuard(question: question)
 	}

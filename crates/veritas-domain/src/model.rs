@@ -210,6 +210,8 @@ pub struct AccountMeta {
 	pub loan_payment: Option<Money>,
 	pub loan_payment_day: Option<u8>,
 	pub lender: Option<String>,
+	/// ST-11.10.2: the raw code, kept as written so an unknown one survives a rewrite.
+	pub label: Option<String>,
 }
 
 /// A `schedules_json_paths` row: JSON paths such as `$[2]` into the rule's
