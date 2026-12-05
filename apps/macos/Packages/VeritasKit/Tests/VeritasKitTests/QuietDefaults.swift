@@ -102,6 +102,7 @@ extension BudgetSession {
 	func createKindCategory(kind: CategoryKind, name: String, unhideGroup: Bool) async throws -> String { "" }
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory { BalanceHistory(points: [], change: nil) }
 	func tags() async throws -> [TagSummary] { [] }
+	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion? { nil }
 	func loanTerms(_ accountID: String) async throws -> LoanTerms? { nil }
 	func setLoanTerms(_ accountID: String, _ terms: LoanTerms) async throws {}
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String { "" }

@@ -354,6 +354,11 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.run { try session.tags() }
 	}
 
+	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion? {
+		let session = session
+		return try await Core.run { try session.suggestTags(text: text, cursor: cursor) }
+	}
+
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String {
 		var account = account
 		account.loan = loan

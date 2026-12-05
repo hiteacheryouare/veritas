@@ -657,6 +657,7 @@ mod tests {
 								kind: e.kind,
 							})
 							.collect(),
+						note: None,
 					})
 					.collect(),
 				old_scale_notice: None,

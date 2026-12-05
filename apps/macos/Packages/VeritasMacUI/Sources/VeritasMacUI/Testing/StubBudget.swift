@@ -23,6 +23,7 @@ final class StubBudget: @unchecked Sendable {
 		let isIncome: Bool
 		var envelopes: [Envelope]
 		var hidden = false
+		var note: String?
 	}
 
 	static let month = Month(year: 2026, month: 11)
@@ -87,7 +88,8 @@ final class StubBudget: @unchecked Sendable {
 					budgeted: group.envelopes.reduce(0) { $0 + $1.budgeted },
 					spent: group.envelopes.reduce(0) { $0 + $1.spent },
 					available: group.isIncome ? 0 : group.envelopes.reduce(0) { $0 + available($1) },
-					envelopes: group.envelopes.map { row($0, isIncome: group.isIncome) }
+					envelopes: group.envelopes.map { row($0, isIncome: group.isIncome) },
+					note: group.note
 				)
 			}
 			let income = groups.filter(\.isIncome).flatMap(\.envelopes).reduce(0) { $0 + $1.spent }
@@ -175,6 +177,10 @@ final class StubBudget: @unchecked Sendable {
 				held = 0
 			case .setCarryover(_, let id, let carryover):
 				try update(id) { $0.carryover = carryover }
+			case .setCategoryGroupNote(let id, let text):
+				let note = text.trimmingCharacters(in: .whitespacesAndNewlines)
+				guard let g = groups.firstIndex(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "group", id: id) }
+				groups[g].note = note.isEmpty ? nil : note
 			case .setCategoryNote(let id, let text):
 				let note = text.trimmingCharacters(in: .whitespacesAndNewlines)
 				try update(id) { $0.note = note.isEmpty ? nil : note }

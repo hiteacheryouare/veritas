@@ -2,8 +2,12 @@
 target/
 **/*.rs.bk
 
-# Node (only tools/actual-oracle has a package.json)
+# Node (tools/actual-oracle and apps/docs have a package.json)
 node_modules/
+
+# Astro build output and generated types for the website
+apps/docs/dist/
+apps/docs/.astro/
 
 # Editors and OS
 .idea/

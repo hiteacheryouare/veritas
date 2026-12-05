@@ -31,6 +31,7 @@ mod shared;
 mod sheet;
 mod snapshot;
 mod store;
+pub mod tags;
 pub mod tax;
 pub mod transactions;
 pub mod transfers;

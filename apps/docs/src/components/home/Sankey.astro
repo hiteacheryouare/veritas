@@ -1,0 +1,92 @@
+---
+import { dollars } from "../../lib/format.ts";
+import type { SankeyData } from "../../scripts/sankey.ts";
+
+interface Props {
+  id: string;
+  label: string;
+  data: SankeyData;
+}
+
+const { id, label, data } = Astro.props;
+const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
+const income = sum(data.sources);
+const outflows = [
+  ...Object.entries(data.groups).map(([name, leaves]) => `${name} ${dollars(sum(leaves))}`),
+  ...Object.entries(data.ends).map(([name, v]) => `${name} ${dollars(v)}`),
+  `Unallocated ${dollars(data.unallocated)}`,
+].join(", ");
+---
+
+<figure class="sankey-figure" data-sankey={JSON.stringify(data)}>
+  <svg class="sankey" role="group" aria-label={label} aria-describedby={`${id}-desc`}>
+    <desc id={`${id}-desc`}>{dollars(income)} of income: {outflows}.</desc>
+  </svg>
+  <figcaption class="wrap readout">Point at any flow to follow it.</figcaption>
+</figure>
+
+<script>
+  import { drawSankey, type SankeyData } from "../../scripts/sankey.ts";
+
+  for (const figure of document.querySelectorAll<HTMLElement>("[data-sankey]")) {
+    const data = JSON.parse(figure.dataset.sankey!) as SankeyData;
+    const svg = figure.querySelector<SVGSVGElement>("svg");
+    const readout = figure.querySelector<HTMLElement>(".readout");
+    if (!svg || !readout) continue;
+
+    let width = 0;
+    const draw = () => {
+      const next = figure.getBoundingClientRect().width;
+      if (next === width) return;
+      width = next;
+      drawSankey(svg, readout, data, next < 760);
+    };
+    draw();
+    addEventListener("resize", draw);
+  }
+</script>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .sankey {
+    display: block;
+    width: min(100% - 2rem, 90rem);
+    height: auto;
+    margin-inline: auto;
+    overflow: visible;
+
+    :global(.link) { fill: currentColor; fill-opacity: 0.38; transition: fill-opacity 180ms ease; }
+    :global(.node) { fill: currentColor; cursor: pointer; transition: opacity 180ms ease; }
+    :global(.node:focus) { outline: none; }
+    :global(.node:focus-visible) { stroke: var(--on-indigo); stroke-width: 2; }
+
+    :global(text) {
+      fill: var(--on-indigo);
+      font-family: var(--font-hanken);
+      font-weight: 700;
+      paint-order: stroke;
+      stroke: var(--indigo);
+      stroke-width: 5px;
+      stroke-linejoin: round;
+      pointer-events: none;
+      transition: opacity 180ms ease;
+    }
+
+    :global(.value) { fill: var(--on-indigo-soft); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+    &:global(.tracing) :global(.link) { fill-opacity: 0.1; }
+    &:global(.tracing) :global(.link.on) { fill-opacity: 0.7; }
+    &:global(.tracing) :global(.node:not(.on)),
+    &:global(.tracing) :global(.label:not(.on)) { opacity: 0.3; }
+  }
+
+  .readout {
+    color: var(--on-indigo-soft);
+    min-height: 1.6em;
+    margin-top: clamp(1.5rem, 3vw, 2.5rem);
+    font-variant-numeric: tabular-nums;
+
+    :global(strong) { color: var(--on-indigo); }
+  }
+</style>

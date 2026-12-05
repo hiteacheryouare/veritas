@@ -203,18 +203,41 @@ struct HoldPopover: View {
 struct NotePopover: View {
 	let screen: BudgetScreenModel
 	let envelope: EnvelopeRow
+
+	var body: some View {
+		NoteEditor(title: envelope.name, note: envelope.note) { text in
+			await screen.setNote(envelope.id, text)
+		}
+	}
+}
+
+/// A category group's note. Clearing it removes the note.
+struct GroupNotePopover: View {
+	let screen: BudgetScreenModel
+	let group: EnvelopeGroup
+
+	var body: some View {
+		NoteEditor(title: group.name, note: group.note) { text in
+			await screen.setGroupNote(group.id, text)
+		}
+	}
+}
+
+struct NoteEditor: View {
+	let title: String
+	let save: (String) async -> Void
 	@State private var text: String
 	@Environment(\.dismiss) private var dismiss
 
-	init(screen: BudgetScreenModel, envelope: EnvelopeRow) {
-		self.screen = screen
-		self.envelope = envelope
-		_text = State(initialValue: envelope.note ?? "")
+	init(title: String, note: String?, save: @escaping (String) async -> Void) {
+		self.title = title
+		self.save = save
+		_text = State(initialValue: note ?? "")
 	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Text(envelope.name)
+			Text(title)
 				.font(.text(.heading, weight: .semibold))
 			TextEditor(text: $text)
 				.font(.text(.body))
@@ -226,7 +249,7 @@ struct NotePopover: View {
 					.keyboardShortcut(.cancelAction)
 				Button("Save note") {
 					Task {
-						await screen.setNote(envelope.id, text)
+						await save(text)
 						dismiss()
 					}
 				}

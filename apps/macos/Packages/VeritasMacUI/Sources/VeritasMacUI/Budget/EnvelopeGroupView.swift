@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VeritasCore
 import VeritasDesign
@@ -9,12 +10,24 @@ struct EnvelopeGroupView: View {
 	let dense: Bool
 	@State private var isAdding = false
 	@State private var isRenaming = false
+	@State private var isEditingNote = false
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
 			EnvelopeGrid(dense: dense) {
-				Text(group.name)
-					.font(.text(.body, weight: .semibold))
+				HStack(spacing: Spacing.s2) {
+					Image(systemName: "chevron.down")
+						.font(.system(size: 9, weight: .semibold))
+						.foregroundStyle(.textTertiary)
+						.rotationEffect(.degrees(isCollapsed ? -90 : 0))
+						.motion(.fast, value: isCollapsed)
+						.frame(width: 10)
+					Text(group.name)
+						.font(.text(.body, weight: .semibold))
+					if let note = group.note {
+						NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
+					}
+				}
 			} bar: {
 				Color.clear
 			} budgeted: {
@@ -28,11 +41,16 @@ struct EnvelopeGroupView: View {
 			.opacity(group.hidden ? 0.5 : 1)
 			.background(dense ? AnyShapeStyle(.surfaceHover) : AnyShapeStyle(.clear))
 			.contentShape(.rect)
+			.onTapGesture { toggle(all: NSEvent.modifierFlags.contains(.option)) }
 			.contextMenu {
+				Button(isCollapsed ? "Expand Group" : "Collapse Group") { toggle(all: false) }
+				Button(isCollapsed ? "Expand All Groups" : "Collapse All Groups") { toggle(all: true) }
+				Divider()
 				Group {
 					if !group.isIncome {
 						Button("New Envelope…") { isAdding = true }
 					}
+					Button(group.note == nil ? "Add Note…" : "Edit Note…") { isEditingNote = true }
 					Button("Rename Group…") { isRenaming = true }
 					Button(group.hidden ? "Show Group" : "Hide Group") { Task { await screen.setGroupHidden(group.id, !group.hidden) } }
 				}
@@ -42,6 +60,9 @@ struct EnvelopeGroupView: View {
 				NamePrompt(title: "New envelope in \(group.name)", action: "Add envelope") { name in
 					await screen.createEnvelope(in: group.id, named: name)
 				}
+			}
+			.popover(isPresented: $isEditingNote, arrowEdge: .bottom) {
+				GroupNotePopover(screen: screen, group: group)
 			}
 			.popover(isPresented: $isRenaming, arrowEdge: .bottom) {
 				NamePrompt(title: "Rename group", action: "Rename", name: group.name) { name in
@@ -63,15 +84,25 @@ struct EnvelopeGroupView: View {
 				return true
 			}
 			.accessibilityElement(children: .combine)
-			.accessibilityAddTraits(.isHeader)
+			.accessibilityAddTraits([.isHeader, .isButton])
+			.accessibilityValue((isCollapsed ? "Collapsed" : "Expanded") + (group.note.map { ". Note: " + $0 } ?? ""))
+			.accessibilityAction { toggle(all: false) }
 			.accessibilityIdentifier("group.\(group.id)")
-			if dense {
-				rows
-			} else {
-				GroupedRows { rows }
+			if !isCollapsed {
+				if dense {
+					rows
+				} else {
+					GroupedRows { rows }
+				}
 			}
 		}
 		.padding(.bottom, dense ? 0 : Spacing.s5)
+	}
+
+	private var isCollapsed: Bool { screen.isCollapsed(group.id) }
+
+	private func toggle(all: Bool) {
+		screen.toggleGroup(group.id, all: all)
 	}
 
 	/// Dense is one ledger, as in the mockup: group heads are bands inside it.

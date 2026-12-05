@@ -1,0 +1,45 @@
+:root {
+  --indigo: #23169c;
+  --on-indigo: #f5f5f7;
+  --on-indigo-soft: #cfcbf2;
+  --paper: #f6f6fa;
+  --surface: #ffffff;
+  --canvas: #f2f2f6;
+  --ink: #17161f;
+  --ink-soft: #55555f;
+  --rule: #dcdce6;
+  --hairline: #ececf1;
+  --track: #e6e6ec;
+  --muted: #6e6e78;
+
+  --secondary: #007ea7;
+  --sky: #2f9bc4;
+  --sky-light: #63b9da;
+  --green: #1fae6f;
+  --mint: #56e39f;
+  --mint-light: #9aefc6;
+  --warning: #f5b700;
+  --bad: #db162f;
+
+  --good-text: #036f46;
+  --bad-text: #c30225;
+  --low-text: #7c5b02;
+
+  --window: #fcfcfe;
+  --window-bar: #ededf2;
+  --window-dot: #d4d4dc;
+
+  --flow-income: #59bbe6;
+  --flow-housing: #98acff;
+  --flow-everyday: #7fe0d0;
+  --flow-personal: #f3b6cf;
+  --flow-interest: #e7c08f;
+  --flow-debt: #c99a6b;
+  --flow-savings: var(--mint);
+  --flow-unallocated: #afafb7;
+
+  --shadow-ink: rgb(4 1 40 / 0.55);
+  --shadow-soft: rgb(20 20 60 / 0.45);
+
+  --focus: var(--mint);
+}

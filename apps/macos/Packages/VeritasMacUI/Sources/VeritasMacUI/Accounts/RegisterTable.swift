@@ -9,6 +9,7 @@ import VeritasKit
 /// `RegisterModel`; a row not loaded yet draws empty until its page arrives.
 struct RegisterTable: NSViewRepresentable {
 	let model: RegisterModel
+	var notes = RegisterNotesContext()
 	let open: (RegisterRow) -> Void
 	let delete: ([RegisterRow]) -> Void
 	@Environment(\.focusRequest) private var focusRequest
@@ -68,9 +69,13 @@ struct RegisterTable: NSViewRepresentable {
 				Task { @MainActor in table.window?.makeFirstResponder(table) }
 			}
 		}
+		let tagsChanged = coordinator.tags != notes.tags
+		coordinator.tags = notes.tags
 		if coordinator.revision != model.revision {
 			coordinator.revision = model.revision
 			coordinator.reloadAll()
+		} else if tagsChanged {
+			table.reloadData(forRowIndexes: IndexSet(integersIn: 0..<table.numberOfRows), columnIndexes: IndexSet(integer: Column.allCases.firstIndex(of: .notes) ?? 0))
 		}
 	}
 
@@ -118,6 +123,7 @@ struct RegisterTable: NSViewRepresentable {
 		var parent: RegisterTable
 		weak var table: NSTableView?
 		var revision = -1
+		var tags = TagDirectory.empty
 		var focusRequest: Int?
 		let menu = NSMenu()
 		private var rowElements: [Int: RegisterRowElement] = [:]
@@ -196,7 +202,7 @@ struct RegisterTable: NSViewRepresentable {
 		func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row index: Int) -> NSView? {
 			guard let tableColumn, let column = Column(rawValue: tableColumn.identifier.rawValue) else { return nil }
 			let cell = tableView.makeView(withIdentifier: tableColumn.identifier, owner: self) as? RegisterCell ?? RegisterCell(column: column)
-			cell.show(model.row(at: index), column: column, model: model) { [weak self] row in
+			cell.show(model.row(at: index), column: column, model: model, notes: parent.notes) { [weak self] row in
 				Task { await self?.model.toggleCleared(row) }
 			}
 			return cell
@@ -363,8 +369,12 @@ final class RegisterCell: NSTableCellView {
 	private let button = NSButton()
 	private var toggle: ((RegisterRow) -> Void)?
 	private var row: RegisterRow?
+	private let column: RegisterTable.Column
+	private let mark = NoteMarkView(frame: .zero)
+	private var notesContext = RegisterNotesContext()
 
 	init(column: RegisterTable.Column) {
+		self.column = column
 		super.init(frame: .zero)
 		identifier = NSUserInterfaceItemIdentifier(column.rawValue)
 		if column == .cleared {
@@ -382,12 +392,54 @@ final class RegisterCell: NSTableCellView {
 			label.alignment = column.isNumeric ? .right : .left
 			addSubview(label)
 			textField = label
+			let trailing = column == .notes ? mark.leadingAnchor : trailingAnchor
+			if column == .notes {
+				mark.translatesAutoresizingMaskIntoConstraints = false
+				addSubview(mark)
+				NSLayoutConstraint.activate([
+					mark.trailingAnchor.constraint(equalTo: trailingAnchor),
+					mark.centerYAnchor.constraint(equalTo: centerYAnchor),
+					mark.widthAnchor.constraint(equalToConstant: 18),
+					mark.heightAnchor.constraint(equalToConstant: 18)
+				])
+			}
 			NSLayoutConstraint.activate([
 				label.leadingAnchor.constraint(equalTo: leadingAnchor),
-				label.trailingAnchor.constraint(equalTo: trailingAnchor),
+				label.trailingAnchor.constraint(equalTo: trailing),
 				label.centerYAnchor.constraint(equalTo: centerYAnchor)
 			])
 		}
+	}
+
+	/// Right-clicking a tag's chip offers its color; anywhere else the row's own menu.
+	override func menu(for event: NSEvent) -> NSMenu? {
+		guard column == .notes, let text = row?.notes else { return super.menu(for: event) }
+		let x = convert(event.locationInWindow, from: nil).x - label.frame.minX
+		let chips = MainActor.assumeIsolated { RegisterNotesText.chips(text, tags: notesContext.tags) }
+		guard let chip = chips.first(where: { $0.span.contains(x) }) else { return super.menu(for: event) }
+		let context = notesContext
+		let current = context.tags.color(of: chip.name)
+		let menu = NSMenu()
+		menu.autoenablesItems = false
+		let title = NSMenuItem(title: "#" + chip.name, action: nil, keyEquivalent: "")
+		title.isEnabled = false
+		menu.addItem(title)
+		menu.addItem(.separator())
+		let change = ClosureMenuItem(title: "Change Color…") { [weak self] in
+			guard let self else { return }
+			let rect = NSRect(x: self.label.frame.minX + chip.span.lowerBound, y: 0, width: chip.span.upperBound - chip.span.lowerBound, height: self.bounds.height)
+			MainActor.assumeIsolated {
+				TagColorPopover.show(tag: chip.name, current: current, relativeTo: rect, of: self) { context.setTagColor(chip.name, $0) }
+			}
+		}
+		change.isEnabled = !context.isReadOnly
+		menu.addItem(change)
+		let reset = ClosureMenuItem(title: "Use Theme Color") { context.setTagColor(chip.name, nil) }
+		reset.isEnabled = !context.isReadOnly && current != nil
+		menu.addItem(reset)
+		menu.addItem(.separator())
+		menu.addItem(ClosureMenuItem(title: "Manage Tags…") { context.manageTags() })
+		return menu
 	}
 
 	required init?(coder: NSCoder) { nil }
@@ -406,9 +458,11 @@ final class RegisterCell: NSTableCellView {
 	private static let cleared = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: "Cleared")
 	private static let uncleared = NSImage(systemSymbolName: "circle", accessibilityDescription: "Uncleared")
 
-	func show(_ row: RegisterRow?, column: RegisterTable.Column, model: RegisterModel, toggle: @escaping (RegisterRow) -> Void) {
+	func show(_ row: RegisterRow?, column: RegisterTable.Column, model: RegisterModel, notes context: RegisterNotesContext, toggle: @escaping (RegisterRow) -> Void) {
 		self.row = row
 		self.toggle = toggle
+		notesContext = context
+		mark.isHidden = true
 		let body = Self.body
 		let figures = Self.figures
 		label.textColor = .labelColor
@@ -443,8 +497,17 @@ final class RegisterCell: NSTableCellView {
 			label.stringValue = row.envelopeText
 			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : .secondaryLabelColor
 		case .notes:
-			label.stringValue = row.notes ?? ""
-			label.textColor = .secondaryLabelColor
+			let text = row.notes ?? ""
+			MainActor.assumeIsolated { label.attributedStringValue = RegisterNotesText.attributed(text, tags: context.tags) }
+			label.setAccessibilityLabel(text)
+			mark.isHidden = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+			mark.note = text
+			mark.tags = context.tags
+			mark.setTagColor = context.isReadOnly ? nil : context.setTagColor
+			mark.clicked = { [weak self] in
+				guard let self, let row = self.row else { return }
+				self.notesContext.edit(row)
+			}
 		case .amount:
 			label.stringValue = (row.amount > 0 ? "+" : "") + model.format.amount(row.amount)
 			label.font = Self.amountFont

@@ -424,6 +424,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		accountStore.balanceHistory(accountID, from: from, to: to)
 	}
 	func tags() async throws -> [TagSummary] { accountStore.tagSummaries() }
+	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion? { accountStore.suggestTags(text: text, cursor: cursor) }
 	func createKindCategory(kind: CategoryKind, name: String, unhideGroup: Bool) async throws -> String {
 		try writable()
 		let id = try budget.createEnvelope(in: "savingsdebt", name: name)
