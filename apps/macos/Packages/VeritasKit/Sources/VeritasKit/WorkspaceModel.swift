@@ -565,8 +565,10 @@ public final class WorkspaceModel {
 		guard let session else { return }
 		do {
 			apply(try await session.overview())
-			upgradedKeys = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
-			identities = try await Self.identities(of: session)
+			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
+			if upgraded != upgradedKeys { upgradedKeys = upgraded }
+			let shown = try await Self.identities(of: session)
+			if shown != identities { identities = shown }
 			if sheet == .integrityReport, integrityReport == .budget(findings: nil) {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
@@ -732,8 +734,8 @@ public final class WorkspaceModel {
 	}
 
 	private func apply(_ overview: BudgetOverview) {
-		self.overview = overview
-		readOnly = overview.readOnly
+		if self.overview != overview { self.overview = overview }
+		if readOnly != overview.readOnly { readOnly = overview.readOnly }
 		recents.renamed(overview.name, folder: overview.directory)
 		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }) {
 			destination = .screen(.accounts)
