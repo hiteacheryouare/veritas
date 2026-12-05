@@ -89,15 +89,13 @@ struct SankeyScreen: View {
 struct SankeyCanvas: View {
 	let report: SankeyReport
 	let format: MoneyFormat
-	var compact = false
 	let open: (SankeyNode) -> Void
 	/// Each node's color, worked out once per report rather than on every redraw.
 	private let tokens: [ColorToken]
 
-	init(report: SankeyReport, format: MoneyFormat, compact: Bool = false, open: @escaping (SankeyNode) -> Void) {
+	init(report: SankeyReport, format: MoneyFormat, open: @escaping (SankeyNode) -> Void) {
 		self.report = report
 		self.format = format
-		self.compact = compact
 		self.open = open
 		tokens = Self.tokens(for: report)
 	}
@@ -113,7 +111,7 @@ struct SankeyCanvas: View {
 		GeometryReader { proxy in
 			let layout = SankeyLayout(report: report, size: proxy.size)
 			let lit = shown.map { SankeyHighlight($0, links: layout.links) }
-			let labelY = labelCenters(layout.nodes)
+			let labels = layout.labels(report: report, size: proxy.size)
 			ZStack(alignment: .topLeading) {
 				Canvas { context, _ in
 					for ribbon in layout.ribbons {
@@ -131,12 +129,11 @@ struct SankeyCanvas: View {
 						}
 					}
 				}
+				ForEach(labels, id: \.node) { placed in
+					label(report.nodes[placed.node], placed)
+				}
 				ForEach(layout.nodes, id: \.index) { placed in
-					let node = report.nodes[placed.index]
-					if !compact || placed.rect.height >= 9 || node.column < 3 {
-						label(node, placed, y: labelY[placed.index] ?? placed.rect.midY)
-					}
-					nodeElement(node, placed)
+					nodeElement(report.nodes[placed.index], placed)
 				}
 				ForEach(layout.ribbons, id: \.flow) { ribbon in
 					flowElement(ribbon)
@@ -161,7 +158,7 @@ struct SankeyCanvas: View {
 				switch phase {
 				case .active(let location):
 					pointer = location
-					hovered = layout.target(at: location)
+					hovered = layout.target(at: location) ?? SankeyLabelPlacer.node(at: location, in: labels).map(SankeyTarget.node)
 				case .ended:
 					hovered = nil
 				}
@@ -233,59 +230,33 @@ struct SankeyCanvas: View {
 		.padding(Spacing.s3)
 	}
 
-	/// Side labels in one column keep a line's height apart, so small neighbours
-	/// stack instead of overlapping; each stays as close to its node as it can.
-	private func labelCenters(_ nodes: [SankeyLayout.Node]) -> [Int: CGFloat] {
-		var centers: [Int: CGFloat] = [:]
-		let sides = nodes.filter { $0.labelSide != .above && (!compact || $0.rect.height >= 9 || report.nodes[$0.index].column < 3) }
-		for column in Dictionary(grouping: sides, by: { "\($0.labelSide)\(Int($0.rect.minX))" }).values {
-			var bottom = -CGFloat.infinity
-			for node in column.sorted(by: { $0.rect.midY < $1.rect.midY }) {
-				let height: CGFloat = compact || report.nodes[node.index].column == 3 ? 15 : 32
-				let center = max(node.rect.midY, bottom + height / 2)
-				centers[node.index] = center
-				bottom = center + height / 2
-			}
-		}
-		return centers
-	}
-
-	@ViewBuilder private func label(_ node: SankeyNode, _ placed: SankeyLayout.Node, y: CGFloat) -> some View {
+	@ViewBuilder private func label(_ node: SankeyNode, _ placed: SankeyPlacedLabel) -> some View {
 		let name = ReportWords.node(node)
 		let value = format.amount(node.value)
-		let small = compact || node.column == 3
-		let width: CGFloat = 200
-		switch placed.labelSide {
-		case .above:
-			VStack(spacing: 0) {
-				Text(name).font(.text(.body, weight: .semibold))
-				Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary)
-			}
-			.frame(width: width)
-			.position(x: placed.rect.midX, y: placed.rect.minY - 16)
-			.allowsHitTesting(false)
-			.accessibilityHidden(true)
-		case .leading, .trailing:
-			let leading = placed.labelSide == .leading
-			Group {
-				if small {
-					HStack(spacing: 6) {
-						Text(name).font(.text(.caption, weight: .medium))
-						Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary)
-					}
-				} else {
-					VStack(alignment: leading ? .trailing : .leading, spacing: 0) {
-						Text(name).font(.text(.body, weight: .medium))
-						Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary)
-					}
+		let single = node.column == 3
+		let leading = placed.side == .leading
+		Group {
+			if placed.side == .above {
+				VStack(spacing: 0) {
+					Text(name).font(.text(.body, weight: .semibold)).lineLimit(1).truncationMode(.tail)
+					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary)
+				}
+			} else if single {
+				HStack(spacing: 6) {
+					Text(name).font(.text(.caption, weight: .medium)).lineLimit(1).truncationMode(.tail)
+					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary).fixedSize()
+				}
+			} else {
+				VStack(alignment: leading ? .trailing : .leading, spacing: 0) {
+					Text(name).font(.text(.body, weight: .medium)).lineLimit(1).truncationMode(.tail)
+					Text(value).font(.figures(.caption)).foregroundStyle(.textSecondary)
 				}
 			}
-			.lineLimit(1)
-			.frame(width: width, alignment: leading ? .trailing : .leading)
-			.position(x: leading ? placed.rect.minX - 10 - width / 2 : placed.rect.maxX + 10 + width / 2, y: y)
-			.allowsHitTesting(false)
-			.accessibilityHidden(true)
 		}
+		.frame(width: placed.frame.width, height: placed.frame.height, alignment: placed.side == .above ? .center : leading ? .trailing : .leading)
+		.position(x: placed.frame.midX, y: placed.frame.midY)
+		.allowsHitTesting(false)
+		.accessibilityHidden(true)
 	}
 
 	/// Spending groups take the category palette in order, and each category its

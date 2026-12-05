@@ -1321,7 +1321,9 @@ private struct SankeyCardCanvas: View {
 
 	var body: some View {
 		GeometryReader { proxy in
-			let layout = SankeyCardLayout(nodes: nodes, links: links, size: proxy.size)
+			let inset = SankeyCardLayout.insets(width: proxy.size.width)
+			let layout = SankeyCardLayout(nodes: nodes, links: links, size: proxy.size, leadingInset: inset, trailingInset: inset)
+			let labels = layout.labels(nodes: nodes, showPercentages: showPercentages, size: proxy.size)
 			let lit = hovered.map { SankeyHighlight($0, links: SankeyCardLayout.links(links)) }
 			ZStack(alignment: .topLeading) {
 				Canvas { context, _ in
@@ -1337,23 +1339,24 @@ private struct SankeyCardCanvas: View {
 						context.stroke(shape, with: .color(CardPalette.edge(nodes[node.index].color).opacity(dimmed ? 0.4 : 1)), lineWidth: 1)
 					}
 				}
+				ForEach(labels, id: \.node) { placed in
+					let node = nodes[placed.node]
+					HStack(spacing: 4) {
+						Text(CardWords.sankey(node.label) ?? "").font(.text(.caption, weight: .medium))
+						if showPercentages, !node.percentage.isEmpty {
+							Text(node.percentage).font(.figures(.caption)).foregroundStyle(.textSecondary).fixedSize()
+						}
+					}
+					.lineLimit(1)
+					.truncationMode(.tail)
+					.frame(width: placed.frame.width, height: placed.frame.height, alignment: placed.side == .leading ? .trailing : .leading)
+					.position(x: placed.frame.midX, y: placed.frame.midY)
+					.allowsHitTesting(false)
+					.accessibilityHidden(true)
+				}
 				ForEach(layout.nodes, id: \.index) { placed in
 					let node = nodes[placed.index]
 					let words = CardWords.sankey(node.label) ?? ""
-					let leading = placed.column == layout.columns - 1 && layout.columns > 1
-					if placed.rect.height >= 10 {
-						HStack(spacing: 4) {
-							Text(words).font(.text(.caption, weight: .medium))
-							if showPercentages, !node.percentage.isEmpty {
-								Text(node.percentage).font(.figures(.caption)).foregroundStyle(.textSecondary)
-							}
-						}
-						.lineLimit(1)
-						.fixedSize()
-						.frame(width: 160, alignment: leading ? .trailing : .leading)
-						.position(x: leading ? placed.rect.minX - 6 - 80 : placed.rect.maxX + 6 + 80, y: placed.rect.midY)
-						.allowsHitTesting(false)
-					}
 					Color.clear
 						.frame(width: placed.rect.width, height: max(placed.rect.height, 1))
 						.position(x: placed.rect.midX, y: placed.rect.midY)
