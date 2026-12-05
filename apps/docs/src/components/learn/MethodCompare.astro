@@ -72,7 +72,7 @@ const over = compare.dining.initial - compare.plannedDining;
       </section>
 
       <section class="method" aria-labelledby="compare-rule">
-        <h3 id="compare-rule">50/30/20</h3>
+        <h3 id="compare-rule">50/30/20 as a yardstick</h3>
         <div class="bar" aria-hidden="true"><span class="needs" data-bar="rule-needs"></span><span class="wants" data-bar="rule-wants"></span><span class="saved" data-bar="rule-saved"></span></div>
         <dl class="targets">
           <div><dt>Needs</dt><dd data-out="rule-needs"></dd></div>
@@ -125,17 +125,17 @@ const over = compare.dining.initial - compare.plannedDining;
       out("zs-trip").textContent = showCents(r.zeroSum.trip);
       const under = config.plannedDining - d;
       widget.querySelector("[data-say='zs']")!.textContent = r.zeroSum.over
-        ? `Dining is ${showCents(r.zeroSum.over)} over. Fun is already spent, so the plan moves ${showCents(r.zeroSum.over)} from the Trip fund, which now holds ${showCents(r.zeroSum.trip)}. The envelopes still add up to ${showCents(config.paycheckCents)}.`
+        ? `Dining is ${showCents(r.zeroSum.over)} over. Fun is already spent, so the plan moves ${showCents(r.zeroSum.over)} from the trip fund, which now holds ${showCents(r.zeroSum.trip)}. The envelopes still add up to ${showCents(config.paycheckCents)}.`
         : under > 0
-          ? `Dining is ${showCents(under)} under. The ${showCents(under)} stays in the dining envelope for next month.`
+          ? `Dining is ${showCents(under)} under. The ${showCents(under)} stays assigned to dining and rolls into next month, so it still counts as wants here.`
           : `Dining is exactly on plan. Nothing moves.`;
 
       bar("rule-needs", r.rule.needs);
       bar("rule-wants", r.rule.wants);
       bar("rule-saved", r.rule.savings);
-      out("rule-needs").textContent = `${showCents(r.rule.needs)}, ${showPercent(r.rule.needsTenths)} of a 50% target, ${gap(r.rule.needsGap)}`;
-      out("rule-wants").textContent = `${showCents(r.rule.wants)}, ${showPercent(r.rule.wantsTenths)} of a 30% target, ${gap(r.rule.wantsGap)}`;
-      out("rule-saved").textContent = `${showCents(r.rule.savings)}, ${showPercent(r.rule.savingsTenths)} of a 20% target, ${gap(r.rule.savingsGap)}`;
+      out("rule-needs").textContent = `${showCents(r.rule.needs)}, ${showPercent(r.rule.needsTenths)} against a 50% target, ${gap(r.rule.needsGap)}`;
+      out("rule-wants").textContent = `${showCents(r.rule.wants)}, ${showPercent(r.rule.wantsTenths)} against a 30% target, ${gap(r.rule.wantsGap)}`;
+      out("rule-saved").textContent = `${showCents(r.rule.savings)}, ${showPercent(r.rule.savingsTenths)} against a 20% target, ${gap(r.rule.savingsGap)}`;
 
       const flat = "The rule has no dining envelope to overspend.";
       widget.querySelector("[data-say='rule']")!.textContent = r.zeroSum.over
@@ -151,7 +151,7 @@ const over = compare.dining.initial - compare.plannedDining;
       out("left-spent").textContent = showCents(r.leftover.spent);
       out("left-left").textContent = showCents(r.leftover.left);
       widget.querySelector("[data-say='left']")!.textContent =
-        `Bills paid, the rest spent as it came. ${showCents(r.leftover.left)} is left at month end. ${showCents(r.leftover.owed)} of that is already owed to bills that have not arrived yet. You learn this number after the month, not before.`;
+        `Maya pays the bills and spends the rest as it comes. Nothing is set aside along the way. ${showCents(r.leftover.left)} is left at month end, and ${showCents(r.leftover.owed)} of it is already owed to bills that have not arrived yet. You learn this number after the month, not before.`;
 
       return `Dining ${showCents(d)}. Zero-sum saves ${showCents(r.zeroSum.saved)}. 50/30/20 shows savings at ${showPercent(r.rule.savingsTenths)}. Spend what's left ends with ${showCents(r.leftover.left)}.`;
     }

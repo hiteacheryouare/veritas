@@ -24,7 +24,7 @@ const config = { extra: extraBills };
         <tr><th scope="row">Total</th><td class="num">{showCents(total("perYear"))}</td><td class="num">{showCents(total("steady"))}</td><td class="num">{showCents(total("untilNext"))}</td></tr>
       </tfoot>
     </table>
-    <p class="fallback-caption">Yearly total {showCents(total("perYear"))}, divided by 12 is {showCents(total("steady"))} a month. Starting from nothing, the first months ask {showCents(total("untilNext"))} a month, mostly because the car insurance is due in 3 months and needs $240.00 of it.</p>
+    <p class="fallback-caption">Yearly total {showCents(total("perYear"))}, divided by 12 is {showCents(total("steady"))} a month. Starting from nothing, the first months need {showCents(total("untilNext"))} a month, mostly because the car insurance is due in 3 months and needs $240.00 of it.</p>
   </Fragment>
 
   <div class="irregular">

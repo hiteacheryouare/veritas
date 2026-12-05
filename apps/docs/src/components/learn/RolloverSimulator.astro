@@ -23,7 +23,7 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
   <Fragment slot="fallback">
     <table>
       <thead>
-        <tr><th scope="col">Month</th><th scope="col">Envelope</th><th scope="col" class="num">Budgeted</th><th scope="col" class="num">Carried in</th><th scope="col" class="num">Spent</th><th scope="col" class="num">Available</th></tr>
+        <tr><th scope="col">Month</th><th scope="col">Envelope</th><th scope="col" class="num">Assigned</th><th scope="col" class="num">Carried in</th><th scope="col" class="num">Spent</th><th scope="col" class="num">Available</th></tr>
       </thead>
       <tbody>
         {fallbackRows.map((r) => (
@@ -53,14 +53,13 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
           <label><input type="radio" name="rollover-cover" value={c.id} checked={i === 0} data-cover /> {c.label}</label>
         ))}
       </fieldset>
-      <p class="nothing" data-nothing hidden>Nothing to cover.</p>
     </div>
 
     <div class="table-wrap">
       <table>
         <caption class="visually-hidden" data-caption>January</caption>
         <thead>
-          <tr><th scope="col">Envelope</th><th scope="col" class="num">Budgeted</th><th scope="col" class="num">Carried in</th><th scope="col" class="num">Spent</th><th scope="col" class="num">Available</th></tr>
+          <tr><th scope="col">Envelope</th><th scope="col" class="num">Assigned</th><th scope="col" class="num">Carried in</th><th scope="col" class="num">Spent</th><th scope="col" class="num">Available</th></tr>
         </thead>
         <tbody>
           {rollover.envelopes.map((e) => (
@@ -141,7 +140,6 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
       dining.setAttribute("aria-valuetext", showCents(diningCents));
       $("[data-dining-control]").hidden = step < 2 || step > 3;
       $("[data-cover-control]").hidden = step !== 3 || !overspent;
-      $("[data-nothing]").hidden = step !== 3 || overspent;
 
       const titles = ["January: the plan", "January: the spending", "January: cover the overspending", "February", "March", "Three months later"];
       $("[data-step-count]").textContent = `Step ${step} of ${STEPS}`;
@@ -193,7 +191,7 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
         : "";
 
       const identity = taken
-        ? `Assigned ${showCents(assigned)} − spent ${showCents(spent)} + ${showCents(taken)} overspending that came off the top of next month's assignable money = ${showCents(left)} left across the envelopes.`
+        ? `Assigned ${showCents(assigned)} − spent ${showCents(spent)} + ${showCents(taken)} of uncovered overspending = ${showCents(left)} left across the envelopes.`
         : `Assigned ${showCents(assigned)} − spent ${showCents(spent)} = ${showCents(left)} left across the envelopes.`;
       $("[data-identity]").textContent = identity;
 
@@ -252,7 +250,6 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
     input { accent-color: var(--doc-accent); width: 1.05rem; height: 1.05rem; }
   }
 
-  .nothing { margin: 0; color: var(--doc-ink-soft); }
 
   .table-wrap { overflow-x: auto; }
 
