@@ -17,6 +17,29 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testHoveringTheBalanceGraphShowsThatDaysBalance() {
+		let app = openChecking()
+		let graph = app.descendants(matching: .any)["register.graph"]
+		XCTAssertTrue(graph.waitForExistence(timeout: 5))
+		let callout = app.descendants(matching: .any)["register.graph.callout"]
+		XCTAssertFalse(callout.exists)
+		graph.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).hover()
+		XCTAssertTrue(callout.waitForExistence(timeout: 5), "hovering the line shows the day and its balance")
+		attachScreenshot(of: app, named: "register-graph-hover")
+	}
+
+	@MainActor
+	func testQuickEntryAccountPickerShowsTheSidebarsAccountTiles() {
+		let app = openChecking()
+		app.typeKey("n", modifierFlags: .command)
+		let sheet = app.descendants(matching: .any)["sheet.transaction"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		sheet.popUpButtons["transaction.account"].click()
+		attachScreenshot(of: app, named: "quick-entry-account-picker")
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	@MainActor
 	func testQuickEntryFillsFromThePayeesLastTransaction() {
 		// R-ACC-4, D38
 		let app = openChecking()
