@@ -4,7 +4,7 @@ export type Envelope = { id: string; label: string; group: Group; hint: string; 
 export const paycheckCents = 400000;
 
 export const envelopes: Envelope[] = [
-  { id: "rent", label: "Rent", group: "needs", hint: "Rent or mortgage, due on the 1st", cents: 125000 },
+  { id: "rent", label: "Rent", group: "needs", hint: "Due on the 1st", cents: 125000 },
   { id: "utilities", label: "Utilities & phone", group: "needs", hint: "Power, internet and phone", cents: 22000 },
   { id: "groceries", label: "Groceries & household", group: "needs", hint: "Food at home, cleaning, toiletries", cents: 50000 },
   { id: "transport", label: "Transport", group: "needs", hint: "Gas, transit, parking", cents: 18000 },

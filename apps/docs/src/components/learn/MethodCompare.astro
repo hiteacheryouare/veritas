@@ -35,10 +35,10 @@ const over = compare.dining.initial - compare.plannedDining;
             <td>{showCents(r.leftover.left)} left over, of which {showCents(r.leftover.owed)} is owed to bills not yet due</td>
           </tr>
           <tr>
-            <th scope="row">What it says about the extra {showCents(over, 0)} dining</th>
+            <th scope="row">How it handles the extra {showCents(over, 0)} on dining</th>
             <td>Move {showCents(over)} from another envelope</td>
             <td>The extra {showCents(over)} is {showCents(over)} less saved</td>
-            <td>It shows up at month end</td>
+            <td>{showCents(over, 0)} less is left at month end</td>
           </tr>
         </tbody>
       </table>
@@ -151,7 +151,7 @@ const over = compare.dining.initial - compare.plannedDining;
       out("left-spent").textContent = showCents(r.leftover.spent);
       out("left-left").textContent = showCents(r.leftover.left);
       widget.querySelector("[data-say='left']")!.textContent =
-        `Maya pays the bills and spends only what her plan did. Nothing is set aside along the way. ${showCents(r.leftover.left)} is left at month end, and ${showCents(r.leftover.owed)} of it is already owed to bills that have not arrived yet. You learn this number after the month, not before.`;
+        `Maya pays the bills and spends the same on dining and fun as in the other columns. Nothing is set aside along the way. ${showCents(r.leftover.left)} is left at month end, and ${showCents(r.leftover.owed)} of it is already owed to bills that have not arrived yet. You learn this number after the month, not before.`;
 
       return `Dining ${showCents(d)}. Zero-sum saves ${showCents(r.zeroSum.saved)}. 50/30/20 shows savings at ${showPercent(r.rule.savingsTenths)}. Spend what's left ends with ${showCents(r.leftover.left)}.`;
     }

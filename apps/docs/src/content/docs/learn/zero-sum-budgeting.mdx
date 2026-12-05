@@ -57,7 +57,7 @@ A budget does not change what anyone earns. It shows, before the month starts, w
 
 ## The whole idea is one subtraction
 
-Take the money you will receive. Subtract every amount you assign to a purpose, such as rent, groceries, a car-repair fund or a vacation. What is left is the number the method cares about, and the rule is that it ends at zero. The method also goes by zero-based budgeting, and the name zero-sum is literal: more for one purpose means less for another.
+Take the money you will receive. Subtract every amount you assign to a purpose, such as rent, groceries, a car-repair fund or a vacation. What is left is the number that matters, and the rule is that it ends at zero. The method also goes by zero-based budgeting.
 
 Each assigned amount is an envelope. It can be a paper envelope with cash in it, a row in a spreadsheet or a line in an app.
 
@@ -73,13 +73,13 @@ Two things can go wrong with the subtraction, and the figure shows both. Assign 
 
 Throughout this article, one made-up person does the budgeting. Maya takes home $4,000 a month, which is her pay after taxes and other deductions. She is paid once a month, so there is one paycheck to plan. Someone paid more often can plan the month's total pay and spread the amounts across the paychecks.
 
-Her rent is $1,250. Her utilities and phone come to $220, groceries and household supplies to $500, transport to $180 and her student loan payment to $250. She also pays car insurance, renters insurance and car registration once or twice a year, and sets aside an estimate for car repairs. Later in the article those turn into one monthly figure, $200. Beyond bills, her plan has dining out, fun and shopping, an emergency fund and a trip fund.
+Her plan has ten envelopes: rent, utilities and phone, groceries and household, transport, her student loan payment, yearly bills, dining out, fun and shopping, an emergency fund and a trip fund. The yearly-bills envelope covers car insurance, renters insurance, car registration and an estimate for car repairs, and later in the article it is worked out as $200 a month.
 
-The tool below holds her paycheck and ten empty envelopes. The muted number in each box is Maya's amount. Type an amount into each box, or drag the sliders, until the line at the top reads $0.00 left to assign. Subtotals for needs, wants and savings update above the list, and the Fill in Maya's plan button enters all ten at once.
+The tool below holds her paycheck and the ten envelopes, empty. The muted number in each box is Maya's amount. Type an amount into each box, or drag the sliders, until the line at the top reads $0.00 left to assign. Subtotals for needs, wants and savings update above the list, and the Fill in Maya's plan button enters all ten at once.
 
 <PaycheckAllocator />
 
-When the line reaches zero, the plan balances. Savings sit in the list next to rent: Maya's plan sets aside $600 a month.
+When the line reaches zero, the plan balances. Savings sit in the list next to rent. Maya's plan sets aside $600 a month.
 
 <Figure id="envelope-diagram" caption="Maya's plan for one paycheck: needs $2,600, wants $800, savings $600.">
   <EnvelopeDiagram />
@@ -89,7 +89,7 @@ When the line reaches zero, the plan balances. Savings sit in the list next to r
 
 Many people already budget in their heads. They carry a rough sense that this money is for rent and that money is for going out. The economist Richard Thaler studied this habit and called it mental accounting. His 1985 paper blends psychology and economics to explain how people handle money, and it discusses household budgeting directly.<Cite id="thaler-1985" />
 
-The St. Louis Fed's 2026 explainer summarizes it. Economics treats money as interchangeable, so every dollar has the same value wherever it came from and whatever it is meant for. People do not behave that way. They sort money into mental pockets such as rent money and fun money, and those pockets shape what they spend and save.<Cite id="stlouisfed-mental-accounting-2026" /> It presents this as a departure from textbook rationality that can lead to irrational choices: people spend a tax refund like a bonus, though it is money they already earned. Its advice is to keep the mental categories and use them wisely. A written zero-sum plan makes those pockets explicit: each has a name and an exact amount, and a shortfall shows up as a number you can look at, not a vague sense that the month went badly.
+The St. Louis Fed's 2026 explainer summarizes it. Economics treats money as interchangeable, so every dollar has the same value wherever it came from and whatever it is meant for. People do not behave that way. They sort money into mental pockets such as rent money and fun money, and those pockets shape what they spend and save.<Cite id="stlouisfed-mental-accounting-2026" /> The explainer advises keeping the categories and using them wisely. A written zero-sum plan does that: in the head a pocket has no exact amount, and on paper it does, so a shortfall shows up as a number you can look at.
 
 ## When the month goes wrong
 
@@ -101,9 +101,9 @@ The simulator below runs three of Maya's flexible envelopes (groceries, dining o
 
 <RolloverSimulator />
 
-At the starting setting of $360 for dining, against a $300 envelope, January ends with dining $60 over and fun $60 under. Moving the $60 brings both to zero, and the $30 left in groceries rolls into February. Over three months Maya assigned $3,900 to these envelopes and spent $3,725, and the $175 difference is what sits in the three envelopes at the end of March.
+At the starting setting of $360 for dining, against a $300 envelope, January ends with dining $60 over and fun $60 under. Moving the $60 brings both to zero, and the $30 left in groceries rolls into February.
 
-Choose groceries as the source and the cover falls short. It had only $30 left, so dining stays $30 over. In this version of the method, an overspend nobody covers does not follow the envelope into the next month. The $30 was real money, spent in January beyond what Maya had assigned, so her bank balance is $30 lower than the plan assumed. February's paycheck makes up that gap first, leaving $3,970 to assign, and another envelope gives up $30. Nothing goes missing from the books: the $30 counts as spent in January.
+Choose groceries as the source and the cover falls short: it had only $30, so dining stays $30 over. An overspend nobody covers does not follow the envelope into February. The $30 is real money already spent, so Maya has $3,970 left to assign in February instead of $4,000, and she takes the $30 from another envelope, such as the trip fund.
 
 ## Bills that do not come every month
 
@@ -123,15 +123,13 @@ The method for the predictable bills is division. Add up what a bill costs over 
   <IrregularSawtooth />
 </Figure>
 
-The calculator below does the division for those four bills. The $660 a year for repairs is Maya's own guess. Only 30 percent of adults had a major vehicle repair or replacement in the year, so a yearly estimate sits well below the median bill.<Cite id="shed-2025-hardships" /> *Due in* is the number of months until a bill's next date, and *Saved so far* is what the envelope already holds. *Monthly until first bill* shows what each month must add for the envelope to be full on that date.
+The calculator below does the division for those four bills. The $660 a year for repairs is Maya's own guess. The median bill above is higher, so a single repair can exceed it. *Due in* is the number of months until a bill's next date, and *Saved so far* is what the envelope already holds. *Monthly until first bill* shows what each month must add for the envelope to be full on that date.
 
 <IrregularCalculator />
 
-When a bill does not divide evenly, the calculator rounds each monthly figure up to the next cent, so the envelope never ends the year short. Press Add water and sewer to see one. A $250 quarterly bill is $1,000 a year, one twelfth of that is $83.33 and a third of a cent, so the envelope gets $83.34, which is $0.08 over across the year.
+When a bill does not divide evenly, the calculator rounds up to the next cent, so the envelope never ends the year short.
 
-A new envelope starts empty and the first bill may be due in a few months, which is why the last column is larger. Maya's car insurance is due in three months, so to have $720 ready she must save $240 a month at first, against the steady $120. Across all four bills, starting from nothing asks $355 a month, not $200. The $355 does not last: the extra for insurance ends with the bill in month three, and the two $30 amounts end in months four and six.
-
-Maya's plan funds the steady $200 instead, so her first year is short. At steady rates her insurance envelope holds $360 of $720 when that bill arrives, registration $40 of $120 and renters insurance $90 of $180. That is $530 in all, covered once from another envelope or from emergency savings. After each bill has come due once, $200 a month is enough.
+A new envelope starts empty and the first bill may be due in a few months, so starting from nothing takes $355 a month, not $200. Maya's car insurance is due in three months, so to have $720 ready she must save $240 a month at first, against the steady $120. Her plan funds $200, so her first year has a one-time gap, which she covers from emergency savings. After each bill has come due once, $200 a month is enough.
 
 <TryVeritas>
 
@@ -149,15 +147,13 @@ The comparison below runs the same paycheck through all three. The slider starts
 
 <MethodCompare />
 
-The middle column applies 50/30/20 to what Maya spent, as a yardstick. Followed as written, the rule would set $800, or 20 percent, aside first and squeeze needs or wants. Here the needs are rent, utilities, groceries, transport, the loan payment and the yearly-bills envelope, the wants are dining and fun, and savings is whatever remains. The loan counts as a need because it is a minimum payment, and a different sorting would move the percentages.
+The middle column measures Maya's actual month against the rule. Needs are rent, utilities, groceries, transport, the loan payment and yearly bills, wants are dining and fun, and savings is what remains. Followed as written, the rule would set $800 aside first, so this column is a yardstick.
 
-In the zero-sum column the extra dining has to come from somewhere. In the simulator fun had $60 unspent, but here Maya spends her whole fun envelope, so the $60 comes out of the trip fund, the one envelope she is willing to cut this month. Savings fall from $600 to $540, and the same $540 appears in the 50/30/20 column as the amount that remains.
+Dining runs $60 over. Maya has spent all of her fun money, so in the zero-sum column the $60 comes from the trip fund and savings fall from $600 to $540. Her needs are 65 percent of her pay against the rule's 50, and her savings are 13.5 percent against 20.
 
-At the starting setting, Maya's needs reach 65 percent of her pay against the rule's 50. Her wants are 21.5 percent, which is $860: $500 for fun and $360 for dining. Her savings are 13.5 percent against a target of 20. The rule has no dining envelope to overspend, so the extra $60 shows up only as $60 less saved. The percentages describe where the money went. They do not say which line to change.
+In the third column Maya ends the month with $740 left over, but $200 of it is already owed to bills that have not arrived. Add her $200 yearly-bills envelope to the $540 saved and the zero-sum column holds the same $740. The difference is that every part of it has a name.
 
-In the third column Maya ends the month with $740 left over, which is $200 more than the $540 saved. But that $200 is already owed to car insurance and other bills that have not arrived, and nothing in that method shows it until they do. A careful person can keep the $200 aside in their head, and then they are using an envelope without the name. Add Maya's $200 yearly-bills envelope to her $540 saved and the zero-sum column holds the same $740. The difference is that zero-sum has named every part of it.
-
-Each method answers a different question. 50/30/20 answers whether your spending matches a recommended split. Spending what is left answers how much remains. Zero-sum answers what each amount is for. The methods also combine: someone can use 50/30/20 to pick first amounts and then name a purpose for each remaining amount.
+Each method answers a different question. 50/30/20 answers whether your spending matches a recommended split. Spending what is left answers how much remains. Zero-sum answers what each amount is for. The methods also combine: someone can use 50/30/20 to pick first amounts and then split each into named envelopes.
 
 ## Where it falls short
 
@@ -165,7 +161,7 @@ The method costs time. Every transaction goes into an envelope, and the envelope
 
 Some situations are harder. When income varies, one adjustment is to assign only money that is already in the account and treat next month's pay as next month's. Couples have to decide whether to share one set of envelopes or keep two.
 
-Separate pockets can also hide trade-offs: a cash cushion earning little can sit next to a credit card balance that costs far more, and each looks fine inside its own envelope.
+Separate pockets can also hide trade-offs: an emergency fund earning little can sit next to a credit card balance that costs far more, and each looks fine inside its own envelope.
 
 ## Try it on one paycheck
 
@@ -177,7 +173,7 @@ Separate pockets can also hide trade-offs: a cash cushion earning little can sit
 
 A notebook is enough. So is a spreadsheet with one column of amounts and one cell that subtracts them from the paycheck. The Consumer Financial Protection Bureau lists a worksheet called "Creating a cash flow budget" in its Your Money, Your Goals toolkit.<Cite id="cfpb-ymyg-toolkit" />
 
-The method comes down to naming each amount before it is spent, and checking at the end of the month that the amounts still add up to the paycheck.
+The method comes down to naming each amount before it is spent, and checking at the end of the month what each envelope spent against what it was given.
 
 <TryVeritas>
 
