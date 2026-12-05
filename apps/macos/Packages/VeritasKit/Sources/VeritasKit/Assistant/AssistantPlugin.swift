@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import VeritasAIBridge
+import VeritasCore
 
 /// The AI plug-in, PlugIns/VeritasAI.bundle. It is the only code that links
 /// FoundationModels, and it loads the first time `load()` is called, which is
@@ -93,6 +94,7 @@ public final class PluginAssistant: AssistantAnswering {
 		let conversation = conversation ?? makeConversation()
 		self.conversation = conversation
 		let asked = asked
+		let context = context
 		return AsyncThrowingStream { continuation in
 			guard let conversation else {
 				continuation.finish(throwing: AssistantFailure(message: Self.unavailable))
@@ -104,12 +106,43 @@ public final class PluginAssistant: AssistantAnswering {
 				continuation.yield(hint)
 				continuation.finish()
 			}
-			let progress = conversation.model.respond(to: question) { partial in
-				continuation.yield(partial)
-			} finished: { failure in
-				continuation.finish(throwing: failure.map { AssistantFailure(message: $0) })
+			let running = RunningAnswer()
+			let task = Task {
+				do {
+					guard let prompt = try await Self.prompt(for: question, context: context) else {
+						continuation.yield(AssistantOverflow.line)
+						continuation.finish()
+						return
+					}
+					try Task.checkCancellation()
+					running.set(conversation.model.respond(to: prompt) { partial in
+						continuation.yield(partial)
+					} finished: { failure in
+						continuation.finish(throwing: failure.map { AssistantFailure(message: $0) })
+					})
+				} catch is CancellationError {
+					continuation.finish()
+				} catch {
+					continuation.finish(throwing: AssistantFailure(message: ErrorPresentation.coreMessage(error)))
+				}
 			}
-			continuation.onTermination = { _ in progress.cancel() }
+			continuation.onTermination = { _ in
+				task.cancel()
+				running.cancel()
+			}
+		}
+	}
+
+	/// AI-14.4: an advice question carries the figures block ahead of it. Nil
+	/// when the figures overflow, so the answer is the AI-1.7 line and the
+	/// model isn't called.
+	static func prompt(for question: String, context: AssistantContext) async throws -> String? {
+		guard adviceIntent(question: question) else { return question }
+		do {
+			let figures = try await context.queries.adviceFigures(today: context.today)
+			return AdviceBlock.prompt(AdviceBlock.text(figures, format: context.format), question: question)
+		} catch FfiError.Overflow {
+			return nil
 		}
 	}
 
@@ -143,6 +176,27 @@ public final class PluginAssistant: AssistantAnswering {
 				return described
 			}
 		]
+	}
+}
+
+/// The model's progress for the answer in flight, once it has started.
+private final class RunningAnswer: @unchecked Sendable {
+	private let progress = Mutex<(Progress?, cancelled: Bool)>((nil, false))
+
+	func set(_ started: Progress) {
+		let cancelled = progress.withLock { state in
+			state.0 = started
+			return state.cancelled
+		}
+		if cancelled { started.cancel() }
+	}
+
+	func cancel() {
+		let started = progress.withLock { state in
+			state.cancelled = true
+			return state.0
+		}
+		started?.cancel()
 	}
 }
 

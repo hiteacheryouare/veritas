@@ -18,7 +18,11 @@ struct BudgetHabitsTool: AssistantTool {
 	}
 
 	func call(arguments: Arguments) async throws -> String {
-		HabitsText.text(try await context.queries.budgetHabits(today: context.today), format: context.format)
+		do {
+			return HabitsText.text(try await context.queries.budgetHabits(today: context.today), format: context.format)
+		} catch FfiError.Overflow {
+			return AssistantOverflow.line
+		}
 	}
 }
 
@@ -63,16 +67,27 @@ enum HabitsText {
 			var text = [qualifying == 1
 				? "Budget habits, \(range): 1 category ran over its monthly budget in most months."
 				: "Budget habits, \(range): \(qualifying) categories ran over their monthly budget in most months."]
-			text += shown.map { category in
-				"\(names[category.categoryId] ?? category.name): over in \(category.overMonths) of \(category.budgetedMonths) months. Average activity \(amount(category.averageActivity)) a month against \(amount(category.averageBudgeted)) budgeted, \(amount(category.overage)) a month over."
-			}
+			text += overLines(shown, format: format)
 			if Int(qualifying) > shown.count { text.append("Showing the \(shown.count) largest of \(qualifying).") }
 			if let top = shown.first {
-				text.append("Bringing \(names[top.categoryId] ?? top.name) back to its monthly budget would free about \(amount(suggestion)) a month (average of \(suggestionMonths) budgeted months in \(range)).")
+				text.append(suggestionLine(name: names[top.categoryId] ?? top.name, amount: suggestion, months: suggestionMonths, range: range, format: format))
 			}
 			text += [basis, disclosure]
 			return text.joined(separator: "\n")
 		}
+	}
+
+	/// AI-10.9 line 2, one per shown category.
+	static func overLines(_ shown: [HabitsCategory], format: MoneyFormat) -> [String] {
+		let names = labels(shown)
+		return shown.map { category in
+			"\(names[category.categoryId] ?? category.name): over in \(category.overMonths) of \(category.budgetedMonths) months. Average activity \(format.currency(category.averageActivity)) a month against \(format.currency(category.averageBudgeted)) budgeted, \(format.currency(category.overage)) a month over."
+		}
+	}
+
+	/// AI-10.7.
+	static func suggestionLine(name: String, amount: Int64, months: UInt32, range: String, format: MoneyFormat) -> String {
+		"Bringing \(name) back to its monthly budget would free about \(format.currency(amount)) a month (average of \(months) budgeted months in \(range))."
 	}
 
 	/// AI-10.6: two shown categories of one name read "<name> in <group>".

@@ -7,7 +7,7 @@ import VeritasCore
 /// become advice, reserved words stay with their figures, and scale notes travel with them.
 struct AssistantRulesTests {
 	@Test func theRedirectIsAI11_4WordForWord() {
-		#expect(AssistantPrompt.redirect == "Mo Nee answers from your own numbers: spending, income, budgets and which categories ran over their monthly budget. For example: \"How much did I spend last month?\", \"Which categories ran over budget lately?\" or \"How much did I budget for Groceries this month?\"")
+		#expect(AssistantPrompt.redirect == "Mo Nee answers from your own numbers: spending, income, budgets, which categories ran over or under their monthly budget, and where your budget has room. For example: \"How much did I spend last month?\", \"How can I save more?\" or \"Which categories ran over budget lately?\"")
 	}
 
 	@Test func theRedirectComesFromItsToolNotTheInstructions() async throws {
@@ -15,28 +15,45 @@ struct AssistantRulesTests {
 		#expect(!AssistantPrompt.instructions(today: "2026-11-18").contains("For example:"), "the example questions stay out of the instructions")
 	}
 
+	/// AI-1.1a, AI-1.2, AI-1.3, AI-7.5, AI-11.3, AI-11.4, AI-11.6, AI-12.7 and AI-14.9.
+	static let pinnedSentences = [
+		"Call a tool for every question about money, every time, even one asked before. Every figure you give must come from a tool you called for this question.",
+		"When a tool answers the question, start your answer with the first line the tool returns, copied exactly. It names the figure and the dates it covers, and it is the answer: the lines after it are detail, even one with the same word, and never replace it. Then copy the tool's other lines as they are. Keep anything you add to one short sentence.",
+		"Never give a figure for a time range a tool did not return. If a tool refuses the range, say so.",
+		"For how much was budgeted, use budget, even when the question names a category.",
+		"For questions about being over budget or overspending, call budgetHabits and give only what it returns. Give only the suggestion the tool returns, never orders.",
+		"For questions about which categories ran under budget or have room, call budgetRoom and give only what it returns.",
+		"Say a category ran over its budget only when a budgetHabits line says it did. When budgetHabits says no category ran over, say that.",
+		"Never give general financial advice, generic tips, or investment, debt or tax advice.",
+		"Only when none of your other tools can answer the question, such as general advice that is not about the user's own budget, a forecast, the market or feelings about money, call whatMoNeeAnswers and reply with exactly what it returns and nothing else.",
+		"Answer only from what your tools return or from the block headed Figures from the budget. If they don't have what the question needs, say which figure is missing.",
+		"Use each tool's own words for its figures. Call a figure Income, Expenses, Spending or Net Profit only when the tool names it that. Never call a balance, a saved report's total or a budget figure by those words.",
+		"For general advice that is not about the user's own budget, a forecast, the market or feelings about money, call whatMoNeeAnswers and do not say a figure is missing.",
+		"For questions about being over budget or overspending, use budgetHabits.",
+		"For questions about categories under budget or with room in the budget, use budgetRoom.",
+		"For any other question about spending by category, a breakdown, or what was spent the most on, use spendingByCategory.",
+		"For a total, or spending by group, use spending.",
+		"Use categorySpending only when the question names a category or group. If it names more than one, call categorySpending once for each name and never add the figures together.",
+		"When the question comes with a block headed Figures from the budget, that block is a tool result for this question. Do not call budgetHabits or budgetRoom for it, and do not copy its lines.",
+		"Answer from the block in at most four plain sentences. Name the envelopes it lists and give their figures exactly as the block prints them, with the block's words activity, budgeted and room and never spent or spending. Say once that the figures are averages a month over the months the block names.",
+		"Only when the question asks what to do, you may say that an envelope listed under Room could give some of its room to a savings or goal category, or to another envelope, through Move budget, and that an envelope listed under Over budget could be brought back to its budget. Use the words you could for this. Never write you should, you must, you need to, I recommend or consider.",
+		"Never suggest moving more than an envelope's Available figure, and never suggest moving money from an envelope whose Available figure is zero or negative.",
+		"In an answer built on the block, use only the envelope names and figures that are in it. Never add, subtract, multiply, annualize or round them, and never promise or predict what a change would save.",
+		"Never call unspent budget free, extra, spare or unused money, and never say a budget is too high or too low. Never give a generic tip, a rule of thumb, or advice on investing, interest rates, debt payoff, emergency funds or taxes.",
+		"When the block lists no room and nothing over budget, say that in one sentence and stop. When the block says there is too little history or no budget to compare, say that and stop.",
+		"Leave out the lines under Only if asked. State them in your own words only when the user asks how the figures are worked out or what is left out.",
+		"If the question also asks for a figure the block does not hold, call the tool for that figure and start that part of your answer with the tool's first line, copied exactly."
+	]
+
 	@Test func theInstructionsCarryEachRuleWordForWord() {
 		let instructions = AssistantPrompt.instructions(today: "2026-11-18")
-		for rule in [
+		for rule in Self.pinnedSentences + [
 			"Tax buckets only total what the user tagged. Never say an amount is deductible, taxable or owed, and don't give tax advice.",
-			"Use each tool's own words for its figures. Call a figure Income, Expenses, Spending or Net Profit only when the tool names it that. Never call a balance, a saved report's total or a budget figure by those words.",
 			"A question about now, such as a current balance or net worth, uses today's date.",
-			"Never give a figure for a time range a tool did not return. If a tool refuses the range, say so.",
 			"Transfers, card payments, net cash flow, debt paydown and savings are never spending.",
 			"Refunds are never income. Mention debt paydown or savings only when the question asks for them by name.",
 			"The tool works out the dates. Never work out dates yourself.",
-			"Start your answer with the first line the tool returns, copied exactly. It names the figure and the dates it covers, and it is the answer: the lines after it are detail, even one with the same word, and never replace it. Then copy the tool's other lines as they are. Keep anything you add to one short sentence.",
-			"Answer only from what your tools return. If the tools don't have what the question needs, say which figure is missing.",
-			"For general advice, a forecast, the market or feelings about money, call whatMoNeeAnswers and do not say a figure is missing.",
-			"For how much was budgeted, use budget, even when the question names a category.",
 			"Your name is Mo Nee, the assistant in Veritas.",
-			"For questions about improving money habits, call budgetHabits and give only what it returns. Give only the suggestion the tool returns, never orders.",
-			"Never give general financial advice, generic tips, or investment, debt or tax advice.",
-			"Only when none of your other tools can answer the question, such as general advice, a forecast, the market or feelings about money, call whatMoNeeAnswers and reply with exactly what it returns and nothing else.",
-			"For questions about being over budget, overspending, improving money habits or what to change in my budget, use budgetHabits. For any other question about spending by category, a breakdown, or what was spent the most on, use spendingByCategory.",
-			"For a total, or spending by group, use spending.",
-			"Use categorySpending only when the question names a category or group. If it names more than one, call categorySpending once for each name and never add the figures together.",
-			"Call a tool for every question about money, every time, even one asked before. Every figure you give must come from a tool you called for this question.",
 			"Today is 2026-11-18."
 		] {
 			#expect(instructions.contains(rule), "\(rule)")
@@ -66,9 +83,16 @@ struct CannedQueries: ReadOnlyBudgetQueries {
 
 	var tax: TaxSummary?
 	var goalList: GoalList?
+	var advice: AdviceFigures?
+	var adviceError: (any Error)?
 
 	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod { throw Missing() }
 	func budgetHabits(today: String) async throws -> BudgetHabits { throw Missing() }
+	func adviceFigures(today: String) async throws -> AdviceFigures {
+		if let adviceError { throw adviceError }
+		guard let advice else { throw Missing() }
+		return advice
+	}
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown { throw Missing() }
 	func balanceSheet(asOf: String) async throws -> BalanceSheet { throw Missing() }
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn { throw Missing() }

@@ -14,6 +14,7 @@ public enum AssistantTools {
 			IncomeTool(context: context),
 			BudgetTool(context: context),
 			BudgetHabitsTool(context: context),
+			BudgetRoomTool(context: context),
 			WhatMoNeeAnswersTool(),
 			NetProfitTool(context: context),
 			BudgetMonthTool(context: context),
