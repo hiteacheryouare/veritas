@@ -12,6 +12,8 @@ const rows = months.map((m) => {
   return row;
 });
 const pct = (cents: number) => `${(cents / sawtooth.billCents) * 100}%`;
+const y = (cents: number) => 100 - (cents / sawtooth.billCents) * 100;
+const line = ["M0,100", ...rows.flatMap((r) => (r.paid ? [`L${r.month * 10},${y(r.balance)}`, `L${r.month * 10},100`] : [`L${r.month * 10},${y(r.balance)}`]))].join(" ");
 ---
 
 <div class="sawtooth">
@@ -24,12 +26,14 @@ const pct = (cents: number) => `${(cents / sawtooth.billCents) * 100}%`;
     ))}
   </div>
 
-  <p class="panel-title">With a {showCents(sawtooth.monthlyCents, 0)}-a-month envelope: the balance before each bill</p>
-  <div class="plot" aria-hidden="true">
+  <p class="panel-title">With a {showCents(sawtooth.monthlyCents, 0)}-a-month envelope: what the envelope holds</p>
+  <div class="plot line-plot" aria-hidden="true">
+    <svg viewBox="0 0 120 100" preserveAspectRatio="none">
+      <path class="area" d={`${line} Z`} />
+      <path class="edge" d={line} />
+    </svg>
     {rows.map((r) => (
-      <div class="col">
-        <span class:list={["fund", { paid: r.paid }]} style={`height: ${pct(r.balance)}`}>{r.paid && <b>{showCents(r.balance, 0)}</b>}</span>
-      </div>
+      <div class="col">{r.paid && <span class="peak" style={`height: ${pct(r.balance)}`}><b>{showCents(r.balance, 0)}, then paid</b></span>}</div>
     ))}
   </div>
   <div class="months" aria-hidden="true">
@@ -64,7 +68,7 @@ const pct = (cents: number) => `${(cents / sawtooth.billCents) * 100}%`;
 
   .col { height: 100%; display: flex; align-items: end; }
 
-  .bill, .fund {
+  .bill, .peak {
     position: relative;
     width: 100%;
     border-radius: 3px 3px 0 0;
@@ -80,8 +84,12 @@ const pct = (cents: number) => `${(cents / sawtooth.billCents) * 100}%`;
   }
 
   .bill { background: var(--doc-over); }
-  .fund { background: var(--doc-fill-3); opacity: 0.55; }
-  .fund.paid { opacity: 1; }
+  .line-plot { position: relative; }
+  .line-plot svg { position: absolute; inset: 1.25rem 0 0; width: 100%; height: calc(100% - 1.25rem); overflow: visible; }
+  .area { fill: var(--doc-fill-3); opacity: 0.3; }
+  .edge { fill: none; stroke: var(--doc-fill-3); stroke-width: 2.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .peak { position: relative; width: 100%; }
+  .peak b { right: 0; left: auto; translate: 0 0; }
 
   .plot:first-of-type { margin-top: 1.25rem; }
   .plot { padding-top: 1.25rem; }
