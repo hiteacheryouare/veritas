@@ -1,0 +1,48 @@
+---
+import { unexpected } from "../../data/maya.ts";
+
+const max = Math.max(...unexpected.map((u) => u.percent));
+---
+
+<div class="chart">
+  <p class="callout"><strong>59%</strong> had at least one.</p>
+  <ul class="bars">
+    {unexpected.map((u) => (
+      <li>
+        <span class="label">{u.label}</span>
+        <span class="track" aria-hidden="true"><span class="fill" style={`width: ${(u.percent / max) * 100}%`}></span></span>
+        <span class="value">{u.percent}%</span>
+      </li>
+    ))}
+  </ul>
+  <p class="aside">63% would cover a $400 emergency with cash or its equivalent. 12% could not pay it by any means.</p>
+</div>
+
+<style lang="scss">
+  .chart { display: grid; gap: 1rem; font-variant-numeric: tabular-nums; }
+
+  p { margin: 0; }
+
+  .callout { font-size: 1.05rem; strong { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; margin-right: 0.3rem; } }
+
+  .bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.55rem; }
+
+  li {
+    display: grid;
+    grid-template-columns: minmax(9rem, 16rem) minmax(0, 1fr) 2.75rem;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.92rem;
+
+    @media (max-width: 34rem) {
+      grid-template-columns: minmax(0, 1fr) 2.75rem;
+      .label { grid-column: 1 / -1; }
+    }
+  }
+
+  .track { height: 1rem; }
+  .fill { display: block; height: 100%; border-radius: 0 3px 3px 0; background: var(--doc-fill-2); }
+  .value { font-weight: 700; text-align: right; }
+
+  .aside { font-size: 0.92rem; color: var(--doc-ink-soft); padding-top: 0.75rem; border-top: 1px solid var(--doc-rule); }
+</style>

@@ -1,0 +1,76 @@
+---
+import { balanceStates, paycheckCents } from "../../data/maya.ts";
+import { showCents } from "../../scripts/learn/cents.ts";
+
+const top = Math.max(...balanceStates.map((s) => s.assigned));
+const pct = (cents: number) => `${(cents / top) * 100}%`;
+const states = balanceStates.map((s) => {
+  const left = paycheckCents - s.assigned;
+  return { ...s, left, note: left < 0 ? `Over by ${showCents(-left)}` : `Left to assign ${showCents(left)}`, tone: left === 0 ? "even" : left < 0 ? "over" : "under" };
+});
+---
+
+<div class="balance" style={`--line: ${pct(paycheckCents)}`}>
+  {states.map((s) => (
+    <div class:list={["state", s.tone]}>
+      <div class="track" aria-hidden="true">
+        <span class="assigned" style={`height: ${pct(Math.min(s.assigned, paycheckCents))}`}></span>
+        {s.left > 0 && <span class="gap" style={`bottom: ${pct(s.assigned)}; height: ${pct(s.left)}`}></span>}
+        {s.left < 0 && <span class="excess" style={`bottom: ${pct(paycheckCents)}; height: ${pct(-s.left)}`}></span>}
+        <span class="line"></span>
+      </div>
+      <p class="name">{s.label}</p>
+      <p class="figures">{showCents(s.assigned)} assigned</p>
+      <p class="note">{s.note}</p>
+    </div>
+  ))}
+  <p class="legend" aria-hidden="true"><span class="dash"></span>Paycheck, {showCents(paycheckCents)}</p>
+</div>
+
+<style lang="scss">
+  .balance {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem clamp(0.75rem, 3vw, 2rem);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .track {
+    position: relative;
+    height: 11rem;
+    width: min(100%, 6.5rem);
+    margin-inline: auto;
+    border-bottom: 1px solid var(--doc-ink-soft);
+  }
+
+  .assigned, .gap, .excess { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 3px 3px 0 0; }
+  .assigned { background: var(--doc-fill-2); }
+  .gap { background: repeating-linear-gradient(-45deg, var(--doc-fill-2) 0 2px, transparent 2px 8px); opacity: 0.6; }
+  .excess { background: var(--doc-over); }
+
+  .line {
+    position: absolute;
+    left: -0.6rem;
+    right: -0.6rem;
+    bottom: var(--line);
+    border-top: 2px dashed var(--doc-ink);
+  }
+
+  p { margin: 0; text-align: center; font-size: 0.9rem; line-height: 1.35; }
+  .name { margin-top: 0.6rem; font-weight: 700; font-size: 1rem; }
+  .figures { color: var(--doc-ink-soft); }
+  .note { font-weight: 700; }
+  .even .note { color: var(--doc-good); }
+  .over .note { color: var(--doc-bad); }
+
+  .legend {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--doc-ink-soft);
+  }
+
+  .dash { width: 1.75rem; border-top: 2px dashed var(--doc-ink); }
+</style>

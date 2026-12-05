@@ -116,11 +116,11 @@
 }
 
 .prose {
-  max-width: 42rem;
   font-size: 1.15rem;
   line-height: 1.7;
 
   > * + * { margin-top: 1.25em; }
+  > :not(.wide) { max-width: 42rem; }
 
   h1, h2, h3 {
     font-weight: 800;
@@ -165,9 +165,6 @@
 
   hr { border: 0; border-top: 1px solid var(--doc-rule); margin-block: 3rem; }
 
-  .wide {
-    @media (min-width: 64rem) { margin-right: -6rem; }
-  }
 }
 
 .article-head {

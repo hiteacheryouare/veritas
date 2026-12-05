@@ -1,0 +1,264 @@
+---
+import { envelopes, groupLabels, paycheckCents, type Group } from "../../data/maya.ts";
+import { showCents } from "../../scripts/learn/cents.ts";
+import Widget from "./Widget.astro";
+
+const groups = Object.keys(groupLabels) as Group[];
+const tone = (i: number) => `--tone: var(--doc-fill-${(i % 6) + 1})`;
+const config = { paycheckCents, envelopes: envelopes.map((e) => ({ id: e.id, group: e.group, cents: e.cents })) };
+---
+
+<Widget kind="allocator" title="Paycheck allocator" config={config}>
+  <Fragment slot="fallback">
+    <table>
+      <thead><tr><th scope="col">Envelope</th><th scope="col" class="num">Amount</th></tr></thead>
+      <tbody>
+        {envelopes.map((e) => <tr><th scope="row">{e.label}</th><td class="num">{showCents(e.cents)}</td></tr>)}
+      </tbody>
+      <tfoot><tr><th scope="row">Total assigned</th><td class="num">{showCents(paycheckCents)}</td></tr></tfoot>
+    </table>
+    <p class="fallback-caption">Paycheck {showCents(paycheckCents)}. Total assigned {showCents(paycheckCents)}. Left to assign $0.00.</p>
+  </Fragment>
+
+  <div class="allocator">
+    <div class="head">
+      <label class="paycheck">
+        <span>Paycheck</span>
+        <input type="text" inputmode="decimal" autocomplete="off" value={(paycheckCents / 100).toFixed(2)} data-paycheck />
+      </label>
+      <p class="left" data-state="open" data-left>{showCents(paycheckCents)} left to assign</p>
+    </div>
+    <p class="visually-hidden" aria-live="polite" data-announce></p>
+
+    <div class="bar" aria-hidden="true">
+      {envelopes.map((_, i) => <span class="seg" style={tone(i)} data-seg></span>)}
+      <span class="seg rest" data-rest></span>
+    </div>
+
+    <dl class="groups">
+      {groups.map((g) => (
+        <div>
+          <dt>{groupLabels[g]}</dt>
+          <dd data-group={g}>$0.00 (0.0%)</dd>
+        </div>
+      ))}
+    </dl>
+
+    <ul class="rows">
+      {envelopes.map((e, i) => (
+        <li>
+          <span class="swatch" style={tone(i)} aria-hidden="true"></span>
+          <span class="what">
+            <label for={`alloc-${e.id}`}>{e.label}</label>
+            <span class="hint" id={`alloc-${e.id}-hint`}>{e.hint}</span>
+          </span>
+          <input class="slide" type="range" min="0" max="0" step="10" value="0" aria-label={`${e.label}, slider`} data-slide />
+          <input class="amount" id={`alloc-${e.id}`} type="text" inputmode="decimal" autocomplete="off" value="0.00" aria-describedby={`alloc-${e.id}-hint`} data-amount />
+        </li>
+      ))}
+    </ul>
+
+    <div class="actions">
+      <button type="button" data-example>Fill an example</button>
+      <button type="button" data-reset>Clear</button>
+    </div>
+  </div>
+</Widget>
+
+<script>
+  import { announcer } from "../../scripts/learn/announce.ts";
+  import { clamp, enhance, parseCents, percentTenths, plainCents, readConfig, showCents, showPercent } from "../../scripts/learn/cents.ts";
+
+  type Config = { paycheckCents: number; envelopes: { id: string; group: string; cents: number }[] };
+
+  const FIELD_MAX = 9999999;
+  const PAYCHECK_MIN = 10000;
+  const PAYCHECK_MAX = 5000000;
+
+  function message(left: number) {
+    if (left > 0) return `${showCents(left)} left to assign`;
+    if (left === 0) return "$0.00 left to assign. The plan balances.";
+    return `Over by ${showCents(-left)}. Lower an envelope by that much.`;
+  }
+
+  function wire(widget: HTMLElement) {
+    const config = readConfig<Config>(widget);
+    const paycheckInput = widget.querySelector<HTMLInputElement>("[data-paycheck]")!;
+    const leftOut = widget.querySelector<HTMLElement>("[data-left]")!;
+    const say = announcer(widget.querySelector<HTMLElement>("[data-announce]")!);
+    const slides = [...widget.querySelectorAll<HTMLInputElement>("[data-slide]")];
+    const amounts = [...widget.querySelectorAll<HTMLInputElement>("[data-amount]")];
+    const segs = [...widget.querySelectorAll<HTMLElement>("[data-seg]")];
+    const rest = widget.querySelector<HTMLElement>("[data-rest]")!;
+    const groupOuts = [...widget.querySelectorAll<HTMLElement>("[data-group]")];
+
+    let paycheck = config.paycheckCents;
+    let values = config.envelopes.map(() => 0);
+
+    function render(source?: HTMLInputElement) {
+      const assigned = values.reduce((a, b) => a + b, 0);
+      const left = paycheck - assigned;
+      const scale = Math.max(paycheck, assigned) || 1;
+      values.forEach((v, i) => {
+        if (slides[i] !== source) {
+          slides[i].max = String((v + Math.max(left, 0)) / 100);
+          slides[i].value = String(v / 100);
+        }
+        slides[i].setAttribute("aria-valuetext", showCents(v));
+        if (amounts[i] !== source) amounts[i].value = plainCents(v);
+        segs[i].style.width = `${(v / scale) * 100}%`;
+      });
+      rest.style.width = `${(Math.max(left, 0) / scale) * 100}%`;
+      for (const out of groupOuts) {
+        const total = config.envelopes.reduce((a, e, i) => (e.group === out.dataset.group ? a + values[i] : a), 0);
+        out.textContent = `${showCents(total)} (${showPercent(percentTenths(total, paycheck))})`;
+      }
+      leftOut.dataset.state = left === 0 ? "done" : left < 0 ? "over" : "open";
+      leftOut.textContent = message(left);
+      say(message(left));
+    }
+
+    slides.forEach((slide, i) =>
+      slide.addEventListener("input", () => {
+        values[i] = Math.round(Number(slide.value) * 100);
+        render(slide);
+      }),
+    );
+
+    amounts.forEach((input, i) => {
+      input.addEventListener("input", () => {
+        const cents = parseCents(input.value);
+        if (cents === null) return;
+        values[i] = Math.min(cents, FIELD_MAX);
+        render(input);
+      });
+      input.addEventListener("blur", () => render());
+    });
+
+    paycheckInput.addEventListener("input", () => {
+      const cents = parseCents(paycheckInput.value);
+      if (cents === null || cents < PAYCHECK_MIN || cents > PAYCHECK_MAX) return;
+      paycheck = cents;
+      render(paycheckInput);
+    });
+    paycheckInput.addEventListener("blur", () => {
+      const cents = parseCents(paycheckInput.value);
+      if (cents !== null) paycheck = clamp(cents, PAYCHECK_MIN, PAYCHECK_MAX);
+      paycheckInput.value = plainCents(paycheck);
+      render();
+    });
+
+    widget.querySelector("[data-example]")!.addEventListener("click", () => {
+      values = config.envelopes.map((e) => e.cents);
+      render();
+    });
+    widget.querySelector("[data-reset]")!.addEventListener("click", () => {
+      values = values.map(() => 0);
+      render();
+    });
+
+    enhance(widget);
+    render();
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-widget="allocator"]').forEach(wire);
+</script>
+
+<style lang="scss">
+  .allocator { display: grid; gap: 1.25rem; }
+
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+  }
+
+  .paycheck {
+    display: grid;
+    gap: 0.3rem;
+    font-weight: 600;
+
+    input { font-size: 1.25rem; width: 10ch; }
+  }
+
+  .left {
+    margin: 0;
+    max-width: 24rem;
+    font-size: clamp(1.15rem, 3vw, 1.45rem);
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+
+    &[data-state="done"] { color: var(--doc-good); }
+    &[data-state="over"] { color: var(--doc-bad); }
+  }
+
+  .bar {
+    display: flex;
+    height: 1.75rem;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--doc-track);
+  }
+
+  .seg {
+    background: var(--tone);
+    transition: width 160ms ease-out;
+
+    & + .seg { box-shadow: -1px 0 0 var(--doc-surface); }
+  }
+
+  .rest {
+    background: repeating-linear-gradient(-45deg, var(--doc-track) 0 6px, transparent 6px 10px);
+  }
+
+  .groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.75rem;
+    margin: 0;
+    font-size: 0.95rem;
+    font-variant-numeric: tabular-nums;
+
+    div { display: flex; gap: 0.4rem; }
+    dt { color: var(--doc-ink-soft); }
+    dd { margin: 0; font-weight: 600; }
+  }
+
+  .rows {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  li {
+    display: grid;
+    grid-template-columns: 0.75rem minmax(8rem, 13rem) minmax(0, 1fr) 7.5rem;
+    align-items: center;
+    gap: 0.75rem;
+
+    @media (max-width: 36rem) {
+      grid-template-columns: 0.75rem minmax(0, 1fr) 7rem;
+
+      .slide { grid-column: 2 / -1; grid-row: 2; }
+    }
+  }
+
+  .swatch { width: 0.75rem; height: 0.75rem; border-radius: 3px; background: var(--tone); align-self: start; margin-top: 0.4rem; }
+
+  .what { display: grid; line-height: 1.3; }
+  label { font-weight: 600; }
+  .hint { font-size: 0.82rem; color: var(--doc-ink-soft); }
+
+  .amount { width: 100%; text-align: right; }
+
+  .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+
+  .fallback-caption { margin: 0.75rem 0 0; font-size: 0.9rem; color: var(--doc-ink-soft); }
+</style>

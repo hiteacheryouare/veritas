@@ -1,20 +1,24 @@
 ---
+import Cite from "./Cite.astro";
+
 interface Props {
   caption: string;
   id?: string;
-  wide?: boolean;
+  cites?: string[];
 }
 
-const { caption, id, wide = false } = Astro.props;
+const { caption, id, cites = [] } = Astro.props;
 ---
 
-<figure class:list={["doc-figure", { wide }]} id={id}>
+<figure class="doc-figure" id={id}>
   <slot />
-  <figcaption>{caption}</figcaption>
+  <figcaption>{caption}{cites.map((c) => <Cite id={c} />)}</figcaption>
 </figure>
 
 <style>
   .doc-figure { margin: 2.5rem 0; }
+
+  .doc-figure :global(svg) { display: block; width: 100%; height: auto; overflow: visible; }
 
   figcaption {
     margin-top: 0.75rem;

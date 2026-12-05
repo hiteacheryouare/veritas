@@ -1,0 +1,261 @@
+---
+import { rollover } from "../../data/maya.ts";
+import { showCents } from "../../scripts/learn/cents.ts";
+import { simulate } from "../../scripts/learn/rollover.ts";
+import Widget from "./Widget.astro";
+
+const run = simulate(rollover, rollover.dining.initial, rollover.coverFrom[0].id);
+const [jan, feb, mar] = run.months;
+const short = (id: string) => rollover.envelopes.find((e) => e.id === id)!.label.split(" ")[0];
+const movedTo = jan.after.find((r, i) => r.budgeted > jan.before[i].budgeted)!;
+const fallbackRows = [
+  ...jan.before.map((r) => ({ month: "Jan", ...r })),
+  ...jan.after
+    .filter((r, i) => r.budgeted !== jan.before[i].budgeted)
+    .map((r) => ({ month: `Jan, after moving ${showCents(jan.moved)} from ${short(jan.from!)} to ${short(movedTo.id)}`, ...r })),
+  ...feb.after.map((r) => ({ month: "Feb", ...r })),
+  ...mar.after.map((r) => ({ month: "Mar", ...r })),
+];
+const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
+---
+
+<Widget kind="rollover" title="Overspending and rollover simulator" config={rollover}>
+  <Fragment slot="fallback">
+    <table>
+      <thead>
+        <tr><th scope="col">Month</th><th scope="col">Envelope</th><th scope="col" class="num">Budgeted</th><th scope="col" class="num">Carried in</th><th scope="col" class="num">Spent</th><th scope="col" class="num">Available</th></tr>
+      </thead>
+      <tbody>
+        {fallbackRows.map((r) => (
+          <tr><td>{r.month}</td><th scope="row">{r.label}</th><td class="num">{showCents(r.budgeted)}</td><td class="num">{showCents(r.carriedIn)}</td><td class="num">{showCents(r.spent)}</td><td class="num">{showCents(r.available)}</td></tr>
+        ))}
+      </tbody>
+    </table>
+    <p class="fallback-caption">Dining out went {showCents(jan.moved)} over in January. Fun & shopping had {showCents(jan.moved)} unspent, so {showCents(jan.moved)} moved from Fun to Dining. Groceries rolled {showCents(groceriesCarry)} into February.</p>
+  </Fragment>
+
+  <div class="rollover">
+    <div class="step-head">
+      <p class="step" data-step-count>Step 1 of 6</p>
+      <p class="title" data-title>January: the plan</p>
+    </div>
+
+    <div class="controls">
+      <label class="dining" data-dining-control hidden>
+        <span>Dining out spending in January: <strong data-dining-value>{showCents(rollover.dining.initial)}</strong></span>
+        <input type="range" min={rollover.dining.min / 100} max={rollover.dining.max / 100} step={rollover.dining.step / 100} value={rollover.dining.initial / 100} data-dining />
+      </label>
+
+      <fieldset class="cover" data-cover-control hidden>
+        <legend>Cover the overspending from</legend>
+        {rollover.coverFrom.map((c, i) => (
+          <label><input type="radio" name="rollover-cover" value={c.id} checked={i === 0} data-cover /> {c.label}</label>
+        ))}
+      </fieldset>
+      <p class="nothing" data-nothing hidden>Nothing to cover.</p>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <caption class="visually-hidden" data-caption>January</caption>
+        <thead>
+          <tr><th scope="col">Envelope</th><th scope="col" class="num">Budgeted</th><th scope="col" class="num">Carried in</th><th scope="col" class="num">Spent</th><th scope="col" class="num">Available</th></tr>
+        </thead>
+        <tbody>
+          {rollover.envelopes.map((e) => (
+            <tr data-row={e.id}>
+              <th scope="row">{e.label}</th>
+              <td class="num" data-cell="budgeted"></td>
+              <td class="num" data-cell="carriedIn"></td>
+              <td class="num" data-cell="spent"></td>
+              <td class="num" data-cell="available"></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <p class="move" data-move hidden></p>
+    <p class="shortfall" data-shortfall hidden></p>
+    <p class="identity" data-identity></p>
+    <p class="visually-hidden" aria-live="polite" data-announce></p>
+
+    <div class="nav">
+      <button type="button" data-back>Back</button>
+      <button type="button" class="primary" data-next>Next</button>
+      <button type="button" data-reset>Reset</button>
+    </div>
+  </div>
+</Widget>
+
+<script>
+  import { announcer } from "../../scripts/learn/announce.ts";
+  import { enhance, readConfig, showCents } from "../../scripts/learn/cents.ts";
+  import { simulate, type RolloverConfig, type Row } from "../../scripts/learn/rollover.ts";
+
+  type Config = RolloverConfig & {
+    dining: { initial: number };
+    coverFrom: { id: string; label: string }[];
+  };
+
+  const STEPS = 6;
+
+  function wire(widget: HTMLElement) {
+    const config = readConfig<Config>(widget);
+    const $ = <T extends Element = HTMLElement>(selector: string) => widget.querySelector<T>(selector)!;
+    const say = announcer($("[data-announce]"), 400);
+    const dining = $<HTMLInputElement>("[data-dining]");
+    const covers = [...widget.querySelectorAll<HTMLInputElement>("[data-cover]")];
+    const back = $<HTMLButtonElement>("[data-back]");
+    const next = $<HTMLButtonElement>("[data-next]");
+    const label = (id: string) => config.envelopes.find((e) => e.id === id)!.label;
+
+    let step = 1;
+
+    function fill(rows: Row[], show: { spent: boolean }) {
+      for (const r of rows) {
+        const tr = $(`[data-row="${r.id}"]`);
+        const cell = (k: string) => tr.querySelector<HTMLElement>(`[data-cell="${k}"]`)!;
+        cell("budgeted").textContent = showCents(r.budgeted);
+        cell("carriedIn").textContent = showCents(r.carriedIn);
+        cell("spent").textContent = show.spent ? showCents(r.spent) : "$0.00";
+        const available = show.spent ? r.available : r.carriedIn + r.budgeted;
+        cell("available").textContent = showCents(available);
+        cell("available").dataset.tone = available < 0 ? "over" : "";
+      }
+    }
+
+    function sumRows(rows: Row[], key: "budgeted" | "spent" | "available") {
+      return rows.reduce((a, r) => a + r[key], 0);
+    }
+
+    function render() {
+      const diningCents = Math.round(Number(dining.value) * 100);
+      const cover = covers.find((c) => c.checked)?.value ?? "none";
+      const run = simulate(config, diningCents, cover);
+      const [jan] = run.months;
+      const overspent = jan.before.some((r) => r.available < 0);
+
+      $("[data-dining-value]").textContent = showCents(diningCents);
+      dining.setAttribute("aria-valuetext", showCents(diningCents));
+      $("[data-dining-control]").hidden = step < 2 || step > 3;
+      $("[data-cover-control]").hidden = step !== 3 || !overspent;
+      $("[data-nothing]").hidden = step !== 3 || overspent;
+
+      const titles = ["January: the plan", "January: the spending", "January: cover the overspending", "February", "March", "Three months later"];
+      $("[data-step-count]").textContent = `Step ${step} of ${STEPS}`;
+      $("[data-title]").textContent = titles[step - 1];
+
+      const monthIndex = step <= 3 ? 0 : step - 3;
+      const month = run.months[Math.min(monthIndex, 2)];
+      $("[data-caption]").textContent = month.name;
+
+      let assigned = 0;
+      let spent = 0;
+      let left = 0;
+      let taken = 0;
+      if (step === 1) {
+        fill(jan.before, { spent: false });
+        assigned = sumRows(jan.before, "budgeted");
+        left = assigned;
+      } else if (step === 2) {
+        fill(jan.before, { spent: true });
+        assigned = sumRows(jan.before, "budgeted");
+        spent = sumRows(jan.before, "spent");
+        left = sumRows(jan.before, "available");
+      } else {
+        const upto = run.months.slice(0, Math.min(monthIndex, 2) + 1);
+        fill(month.after, { spent: true });
+        assigned = upto.reduce((a, m) => a + sumRows(m.before, "budgeted"), 0);
+        spent = upto.reduce((a, m) => a + sumRows(m.before, "spent"), 0);
+        taken = upto.reduce((a, m) => a + m.shortfall, 0);
+        left = assigned - spent + taken;
+      }
+
+      const move = $("[data-move]");
+      move.hidden = step !== 3 || jan.moved === 0;
+      move.textContent = jan.from ? `Budget moved, not spent: ${showCents(jan.moved)} from ${label(jan.from)} to Dining out.` : "";
+
+      const shortfall = $("[data-shortfall]");
+      shortfall.hidden = step !== 3 || jan.shortfall === 0;
+      shortfall.textContent = jan.shortfall
+        ? `Next month's paycheck to assign: ${showCents(config.paycheckCents)} − ${showCents(jan.shortfall)}. That ${showCents(jan.shortfall)} has to come out of another envelope in February.`
+        : "";
+
+      const identity = taken
+        ? `Assigned ${showCents(assigned)} − spent ${showCents(spent)} + ${showCents(taken)} overspending taken from next month's paycheck = ${showCents(left)} left across the envelopes.`
+        : `Assigned ${showCents(assigned)} − spent ${showCents(spent)} = ${showCents(left)} left across the envelopes.`;
+      $("[data-identity]").textContent = identity;
+
+      back.disabled = step === 1;
+      next.disabled = step === STEPS;
+      return `${titles[step - 1]}. ${identity}`;
+    }
+
+    function go(to: number) {
+      step = Math.min(STEPS, Math.max(1, to));
+      say(render());
+      if (step === 1) next.focus();
+      if (step === STEPS) back.focus();
+    }
+
+    back.addEventListener("click", () => go(step - 1));
+    next.addEventListener("click", () => go(step + 1));
+    $("[data-reset]").addEventListener("click", () => {
+      dining.value = String(config.dining.initial / 100);
+      covers.forEach((c, i) => (c.checked = i === 0));
+      go(1);
+    });
+    dining.addEventListener("input", () => say(render()));
+    for (const c of covers) c.addEventListener("change", () => say(render()));
+
+    enhance(widget);
+    render();
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-widget="rollover"]').forEach(wire);
+</script>
+
+<style lang="scss">
+  .rollover { display: grid; gap: 1rem; }
+
+  .step-head { display: grid; gap: 0.1rem; }
+  .step { margin: 0; font-size: 0.85rem; color: var(--doc-ink-soft); }
+  .title { margin: 0; font-size: 1.3rem; font-weight: 800; letter-spacing: -0.01em; }
+
+  .controls:has(> :not([hidden])) { display: grid; gap: 0.75rem; }
+
+  .dining { display: grid; gap: 0.35rem; font-weight: 600; }
+
+  .cover {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 1.25rem;
+
+    legend { font-weight: 600; margin-bottom: 0.4rem; padding: 0; }
+    label { display: inline-flex; align-items: center; gap: 0.4rem; }
+    input { accent-color: var(--doc-accent); width: 1.05rem; height: 1.05rem; }
+  }
+
+  .nothing { margin: 0; color: var(--doc-ink-soft); }
+
+  .table-wrap { overflow-x: auto; }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--doc-rule); text-align: left; }
+  thead th { font-size: 0.85rem; font-weight: 600; color: var(--doc-ink-soft); }
+  .num { text-align: right; }
+  td[data-tone="over"] { color: var(--doc-bad); font-weight: 700; }
+
+  .move, .shortfall, .identity { margin: 0; font-variant-numeric: tabular-nums; }
+  .move { font-weight: 600; }
+  .shortfall { color: var(--doc-bad); }
+  .identity { font-size: 0.95rem; color: var(--doc-ink-soft); }
+
+  .nav { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+
+  .fallback-caption { margin: 0.75rem 0 0; font-size: 0.9rem; color: var(--doc-ink-soft); }
+</style>
