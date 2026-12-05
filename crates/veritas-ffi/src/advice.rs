@@ -217,7 +217,7 @@ pub(crate) fn has_caveat_intent(question: &str) -> bool {
 	holds(&words(question), CAVEAT_CUES)
 }
 
-/// v39, R-AI-1 (AI-14.2): whether the question asks what to do with the
+/// v41, R-AI-1 (AI-14.2): whether the question asks what to do with the
 /// budget, or how it is going. The app then attaches the figures block.
 #[uniffi::export]
 pub fn advice_intent(question: String) -> bool {

@@ -58,6 +58,7 @@ struct SankeyScreen: View {
 		))
 		.navigationTitle(Screen.sankey.title)
 		.toolbar {
+			ToolbarItem(placement: .navigation) { ReportBackButton(workspace: workspace) }
 			ToolbarItem(placement: .navigation) {
 				PeriodStepper(model.title, canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "sankey")
 			}
@@ -75,6 +76,7 @@ struct SankeyScreen: View {
 					}
 				}
 			}
+			ToolbarItem(placement: .primaryAction) { ReportPinButton(workspace: workspace, report: .sankey) }
 		}
 		.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }

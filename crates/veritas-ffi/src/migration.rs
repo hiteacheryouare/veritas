@@ -485,7 +485,7 @@ impl Session {
 			.map(|changes| Change::from(&changes))
 	}
 
-	/// v39, GOAL-11.2: what the Turn into Goal sheet shows for one envelope.
+	/// v41, GOAL-11.2: what the Turn into Goal sheet shows for one envelope.
 	/// Writes nothing. An envelope the goal can't be made from carries
 	/// `refusal`.
 	pub fn goal_offer(&self, category_id: String, today: String) -> Result<GoalOffer, FfiError> {
@@ -528,7 +528,7 @@ impl Session {
 		})
 	}
 
-	/// v39, GOAL-11.3: one envelope becomes a goal, as one undo step named
+	/// v41, GOAL-11.3: one envelope becomes a goal, as one undo step named
 	/// "Turn into Goal". Nothing is written when it is refused.
 	pub fn turn_into_goal(&self, request: GoalRequest) -> Result<Change, FfiError> {
 		self.core
@@ -558,7 +558,7 @@ impl Session {
 			.map(|changes| Change::from(&changes))
 	}
 
-	/// v39, GOAL-12.4: the facts the Turn into Envelope confirm states.
+	/// v41, GOAL-12.4: the facts the Turn into Envelope confirm states.
 	pub fn envelope_offer(
 		&self,
 		goal_id: String,
@@ -587,7 +587,7 @@ impl Session {
 		})
 	}
 
-	/// v39, GOAL-12.2: the goal becomes an envelope again, as one undo step
+	/// v41, GOAL-12.2: the goal becomes an envelope again, as one undo step
 	/// named "Turn into Envelope". `group_id` answers `chooseGroup`.
 	pub fn turn_into_envelope(
 		&self,

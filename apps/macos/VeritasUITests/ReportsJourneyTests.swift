@@ -285,8 +285,12 @@ final class ReportsJourneyTests: XCTestCase {
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.typeKey("5", modifierFlags: .command)
 		XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5))
+		switch page {
+		case "dashboard": break
+		case "customReports": app.buttons["reports.manage"].click()
+		default: app.buttons["reportTile.\(page)"].click()
+		}
 		if page != "dashboard" {
-			app.sidebar(page).click()
 			XCTAssertTrue(app.screen(page).waitForExistence(timeout: 5))
 		}
 		return app

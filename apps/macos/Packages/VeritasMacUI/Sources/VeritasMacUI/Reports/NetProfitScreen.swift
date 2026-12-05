@@ -60,6 +60,7 @@ struct NetProfitScreen: View {
 			next: { Task { await model.next() } }
 		))
 		.toolbar {
+			ToolbarItem(placement: .navigation) { ReportBackButton(workspace: workspace) }
 			ToolbarItem(placement: .navigation) {
 				PeriodStepper(model.period.title, canGoForward: model.canGoForward, previous: { Task { await model.previous() } }, next: { Task { await model.next() } }, id: "netProfit")
 			}
@@ -77,6 +78,7 @@ struct NetProfitScreen: View {
 					}
 				}
 			}
+			ToolbarItem(placement: .primaryAction) { ReportPinButton(workspace: workspace, report: .netProfit) }
 		}
 		.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }

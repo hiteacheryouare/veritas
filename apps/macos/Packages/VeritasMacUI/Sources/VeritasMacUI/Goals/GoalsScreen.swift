@@ -16,10 +16,13 @@ struct GoalsScreen: View {
 	@State private var retargeting: GoalSummary?
 	@State private var choosingIcon: GoalSummary?
 	@State private var envelopeEditor: (goal: GoalSummary, model: TurnIntoEnvelopeModel)?
+	@State private var focusing: String?
 	@FocusState private var hasKeyFocus: Bool
 
-	init(workspace: WorkspaceModel, goals: GoalsScreenModel? = nil) {
+	/// `focusing` is a pinned goal to select once the goals have loaded.
+	init(workspace: WorkspaceModel, goals: GoalsScreenModel? = nil, focusing: String? = nil) {
 		self.workspace = workspace
+		_focusing = State(initialValue: focusing)
 		_goals = State(initialValue: goals ?? GoalsScreenModel(workspace: workspace))
 	}
 
@@ -97,7 +100,13 @@ struct GoalsScreen: View {
 		.sheet(item: Binding(get: { envelopeEditor?.model }, set: { if $0 == nil { envelopeEditor = nil } })) { model in
 			TurnIntoEnvelopeSheet(model: model, name: envelopeEditor?.goal.name ?? "")
 		}
-		.task(id: workspace.changeCount) { await goals.load() }
+		.task(id: workspace.changeCount) {
+			await goals.load()
+			if let id = focusing {
+				focusing = nil
+				if goals.open.contains(where: { $0.id == id }) || goals.archive.contains(where: { $0.id == id }) { goals.selection = id }
+			}
+		}
 		// Reached from another screen with ⌘4, the sidebar still holds the
 		// keys; defaultFocus only applies when the window first opens.
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
@@ -163,6 +172,7 @@ struct GoalsScreen: View {
 			Button("Turn into Envelope…") { envelopeEditor = (goal, goals.turnIntoEnvelopeEditor(for: goal)) }
 				.accessibilityIdentifier("goal.turnIntoEnvelope")
 		}
+		PinMenuButton(model: workspace, pin: .goal(id: goal.id))
 		let upgrade = "goal:\(goal.categoryId)"
 		if workspace.isUpgraded(upgrade) {
 			Divider()

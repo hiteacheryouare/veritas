@@ -176,7 +176,7 @@ fn parse_today(today: &str) -> Result<CivilDate, CoreError> {
 
 #[uniffi::export]
 impl Session {
-	/// v39, ST-11: one account's type, sentence and reason line. `today` is
+	/// v41, ST-11: one account's type, sentence and reason line. `today` is
 	/// the local date, `YYYY-MM-DD`.
 	pub fn account_type(
 		&self,
@@ -194,7 +194,7 @@ impl Session {
 		})
 	}
 
-	/// v39, MIG-11.1: every open account's detected type and the type with
+	/// v41, MIG-11.1: every open account's detected type and the type with
 	/// the pending changes applied. Writes nothing.
 	pub fn migration_accounts(
 		&self,

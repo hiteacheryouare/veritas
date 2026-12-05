@@ -526,14 +526,14 @@ impl Session {
 		Ok(budget_habits_from(&sheets, &goal_categories)?)
 	}
 
-	/// v39, R-AI-1 (AI-13): the categories that ran steadily under their
+	/// v41, R-AI-1 (AI-13): the categories that ran steadily under their
 	/// monthly budget over the same window.
 	pub fn budget_room(&self, today: String) -> Result<BudgetRoom, FfiError> {
 		let (sheets, goal_categories) = self.window_sheets(&today)?;
 		Ok(budget_room_from(&sheets, &goal_categories)?)
 	}
 
-	/// v39, R-AI-1 (AI-14.4): both lists from one snapshot, for an advice
+	/// v41, R-AI-1 (AI-14.4): both lists from one snapshot, for an advice
 	/// question's block.
 	pub fn advice_figures(&self, today: String) -> Result<AdviceFigures, FfiError> {
 		let (sheets, goal_categories) = self.window_sheets(&today)?;

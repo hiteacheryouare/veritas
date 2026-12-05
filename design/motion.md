@@ -159,6 +159,7 @@ Notice banners, the read-only banner, the find bar and the reconcile bar fold in
 
 Only the logo shows while a launch reopens the last budget, then it hands off to the window.
 
+- **Every window:** a window that opens later, from File › New Window, gets the logo too, and shows nothing at all until the reopen has been tried, so the empty state never flashes before the last budget has loaded.
 - **Every launch:** the horizontal lockup, about 70% of the window's width on the brand gradient, fades up as it grows its last 4% over `launch`, then holds.
 - **The first launch on a Mac:** the same lockup draws on over `launchDrawOn`. The outer ring and inner ring draw as strokes, the $ draws its outline and then fills, and the wordmark wipes in letter by letter from the V, under one edge that sweeps across the letters on the eased curve, so the wipe never speeds up again at a letter. The letters are the traced wordmark's own outlines, never set in a font. A flag in UserDefaults records that it has played.
 - **Handoff:** it waits for both the animation and the reopen, so the empty state never flashes while a budget opens; if the open takes longer, the logo holds still. Then the logo shrinks and moves onto the lockup the window shows next, with `morph`, landing on its measured frame:
