@@ -47,13 +47,13 @@ Ryan picked, 2026-12-05:
 
 ### Storage (D85)
 
-- Native table `asset_valuation(id, account_id, date, value, source, note, created_at)`, `source` in `manual`, `statement`, `import`, plus a `needs_review` flag (VAL-11.4). Foreign key to `account`. One valuation per account per date; a second one on the same date replaces the first as one undo step (VAL-2.4).
+- Native table `asset_valuation(id, account_id, date, value, source, note, created_at)`, `source` in `manual`, `statement`, `import`, plus a `needs_review` flag (VAL-11.4). `account_id` carries no foreign key: accounts round-trip through Actual, whose Reset sync can hard-delete a tombstoned account (D85 §2). A valuation whose account is missing is kept and reported by the audit, like an orphaned goal. One valuation per account per date; a second one on the same date replaces the first as one undo step (VAL-2.4).
 - `account.valuation_cadence` in `off`, `monthly`, `quarterly`, `yearly`. "Overdue" is computed, never stored (VAL-12.1).
 - Derived rows are computed in the core from valuations and real rows. They are classified rows for every report, and never stored as editable transactions in the native store.
 
 ### Round trip to Actual (D85 adapter)
 
-- **Export.** Each derived row with a non-zero amount becomes a transaction in the valued account: no payee, no category, cleared, notes `Veritas value update`, a deterministic id from the valuation's id and a generation number, so a row moved in Actual never shares an id with the next export's row (VAL-11.5). Every valuation, zero changes included, goes into a `veritas_asset_valuation` side table. The note is deliberately not Actual's `Reconciliation balance adjustment`, which CLS-5 reads as a reconciliation (VAL-11.2).
+- **Export.** Each derived row with a non-zero amount becomes a transaction in the valued account: no payee, no category, cleared, notes `Veritas value update`, a deterministic id from the valuation's id and a release number, so a row moved in Actual never shares an id with the next export's row (VAL-11.5). Every valuation, zero changes included, goes into a `veritas_asset_valuation` side table. The note is deliberately not Actual's `Reconciliation balance adjustment`, which CLS-5 reads as a reconciliation (VAL-11.2).
 - **Import.** Rows whose id is in the side table are recognized as value updates. Without the side table, rows are recognized by the note and shape, and their valuations are recreated with source `import` (VAL-11.3).
 - **The file's balance wins.** If a value-update row, or any earlier real row, was added, edited, moved or deleted in Actual, the valuation takes the file's balance and is flagged for review with the old value shown, so export, import, export stays identical (VAL-11.4, VAL-11.7).
 - **What Actual shows.** Its balances and net worth match Veritas to the cent. Its reports see uncategorized off-budget rows; its budget and To Budget are unaffected (VAL-11.8).

@@ -386,7 +386,7 @@ Fixtures:
 
 ## 6.6 Reliability engineering
 
-> Partly superseded by D85 (docs/adr/D85-native-store.md), 2026-12-05: the native document turns foreign keys on for relationships Veritas owns (D85 §2), and a new budget is built in the replacement directory for its destination's volume, then moved to the URL the save panel returned (D85 §5). The rest of this section stands. It describes the current build until D85's Phase B ships.
+> Partly superseded by D85 (docs/adr/D85-native-store.md), 2026-12-05: the native document turns foreign keys on, enforced only between Veritas-only tables, so references into data that round-trips through Actual stay audited (D85 §2), and a new budget is built in the replacement directory for its destination's volume, then moved to the URL the save panel returned (D85 §5). The rest of this section stands. It describes the current build until D85's Phase B ships.
 
 - SQLite: WAL mode, `synchronous=FULL`, `foreign_keys` off (Actual's schema doesn't declare them; the invariant audit replaces them), and a busy timeout. Use bundled SQLite.
 - The audit (R-REL-2) lives in `veritas-store`. It runs on open, before export, and in every test.
