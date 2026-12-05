@@ -141,7 +141,7 @@ mod tests {
 
 	use super::UndoName;
 
-	const LOWERCASE_WORDS: &[&str] = &["and", "for", "to"];
+	const LOWERCASE_WORDS: &[&str] = &["and", "for", "into", "to"];
 
 	#[test]
 	fn every_title_is_unique() {
@@ -213,6 +213,7 @@ mod tests {
 			"Show",
 			"Skip",
 			"Stop",
+			"Turn",
 			"Unfavorite",
 			"Unlock",
 			"Upgrade",

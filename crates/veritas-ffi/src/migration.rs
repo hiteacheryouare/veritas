@@ -621,9 +621,9 @@ impl Session {
 					MigrationRevert::ChooseGroup { message }
 				}
 				core::RevertPlan::ConfirmKind(_) => {
-					return Err(
-						CoreError::Invalid("That goal can't be turned back.".to_owned()).into(),
-					);
+					return Err(CoreError::Invalid(
+						"That goal can't be turned back.".to_owned(),
+					));
 				}
 			})
 		})

@@ -197,7 +197,9 @@ fn mig_7_3_apply_changes_only_the_allowed_actual_rows_and_undo_puts_them_back() 
 		.unwrap();
 	let before = actual_tables(&session, &scratch.join("before.zip"));
 
-	let suggestions = session.migration_suggestions(TODAY.to_owned()).unwrap();
+	let suggestions = session
+		.migration_suggestions(TODAY.to_owned(), Vec::new())
+		.unwrap();
 	let goal_key = format!("goal:{GROCERIES}");
 	let goal = suggestions
 		.iter()
@@ -227,6 +229,7 @@ fn mig_7_3_apply_changes_only_the_allowed_actual_rows_and_undo_puts_them_back() 
 			MigrationSelection {
 				items,
 				consent_show_goals_group: true,
+				account_types: Vec::new(),
 			},
 			TODAY.to_owned(),
 		)
@@ -295,6 +298,7 @@ fn mig_7_4_a_goal_reverts_after_a_reopen_from_its_record_alone() {
 					edits: MigrationEdits::default(),
 				}],
 				consent_show_goals_group: true,
+				account_types: Vec::new(),
 			},
 			TODAY.to_owned(),
 		)
@@ -384,7 +388,7 @@ fn mig_1_8_offering_and_dismissing_leave_no_undo_step() {
 	session.undo().unwrap();
 	session.redo().unwrap();
 	let dismissed = session
-		.migration_suggestions(TODAY.to_owned())
+		.migration_suggestions(TODAY.to_owned(), Vec::new())
 		.unwrap()
 		.into_iter()
 		.find(|suggestion| suggestion.key == key)
