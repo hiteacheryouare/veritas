@@ -35,8 +35,8 @@ public final class UpgradeModel: Identifiable {
 	public private(set) var applied: [AppliedMigration] = []
 	/// MIG-11.1: every open account with its detected and chosen type.
 	public private(set) var accountRows: [MigrationAccount] = []
-	/// MIG-11.3: only the types the user changed, by account id.
-	public private(set) var pendingTypes: [String: AccountType] = [:]
+	/// MIG-11.3: only the labels the user changed, by account id.
+	public private(set) var pendingLabels: [String: String] = [:]
 	public var ticked: Set<String> = []
 	public var showsDismissed = false
 	public var consentShowGoalsGroup = false
@@ -89,7 +89,7 @@ public final class UpgradeModel: Identifiable {
 	}
 
 	public var pending: [PendingAccountType] {
-		pendingTypes.sorted { $0.key < $1.key }.map { PendingAccountType(accountId: $0.key, accountType: $0.value) }
+		pendingLabels.sorted { $0.key < $1.key }.map { PendingAccountType(accountId: $0.key, label: $0.value) }
 	}
 
 	/// MIG-1.3: a budget with no open account has no Accounts step.
@@ -129,12 +129,14 @@ public final class UpgradeModel: Identifiable {
 		}
 	}
 
-	/// MIG-11.2: choosing the detected type again removes the pending change.
-	public func choose(_ type: AccountType, for row: MigrationAccount) async {
-		if type == row.detected.accountType {
-			pendingTypes[row.detected.accountId] = nil
+	/// MIG-11.2: the selected label again changes nothing, and choosing the
+	/// detected one removes the pending change.
+	public func choose(_ choice: AccountLabelChoice, for row: MigrationAccount) async {
+		guard choice.code != row.chosen.label else { return }
+		if choice.code == row.detected.label {
+			pendingLabels[row.detected.accountId] = nil
 		} else {
-			pendingTypes[row.detected.accountId] = type
+			pendingLabels[row.detected.accountId] = choice.code
 		}
 		await load()
 	}
@@ -193,7 +195,7 @@ public final class UpgradeModel: Identifiable {
 	public var isReadOnly: Bool { workspace.readOnly != nil }
 
 	public var canApply: Bool {
-		!isReadOnly && (!ticked.isEmpty || !pendingTypes.isEmpty) && !isApplying && (!needsGoalsGroupConsent || consentShowGoalsGroup)
+		!isReadOnly && (!ticked.isEmpty || !pendingLabels.isEmpty) && !isApplying && (!needsGoalsGroupConsent || consentShowGoalsGroup)
 	}
 
 	/// "Don't suggest again", or with "Show dismissed", bringing it back.
@@ -267,7 +269,7 @@ public final class UpgradeModel: Identifiable {
 		let done: Void? = await workspace.change({ try await $0.applyMigration(selection, today: today) }, inline: { problem = $0 })
 		guard done != nil else { return false }
 		ticked = []
-		pendingTypes = [:]
+		pendingLabels = [:]
 		await load()
 		return true
 	}

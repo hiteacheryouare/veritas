@@ -171,6 +171,9 @@ pub struct Suggestion {
 	pub kind_change: Option<KindChange>,
 	/// (b) MIG-2.4's goal lines, for the proposed or edited target.
 	pub goal_preview: Option<GoalPreview>,
+	/// (b) `H` of MIG-4.4: the envelope's `available` for the current month,
+	/// shown beside the target field and never tested.
+	pub available_now: Option<Money>,
 	/// (b) Actual already shows the target (a `#goal` line or long-term goal
 	/// rows), so "Also show this target in Actual" doesn't apply (MIG-4.5).
 	pub target_in_actual: bool,
@@ -197,6 +200,7 @@ impl Suggestion {
 			effects: Vec::new(),
 			kind_change: None,
 			goal_preview: None,
+			available_now: None,
 			target_in_actual: false,
 			asks_to_show_goals_group: false,
 			dismissed: false,

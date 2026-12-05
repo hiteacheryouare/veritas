@@ -1879,7 +1879,7 @@ fn a_pending_account_type_changes_what_the_wizard_suggests() {
 		&budget.data,
 		&[(
 			AccountId::new("loan_b"),
-			crate::account_type::AccountType::InvestmentOrOtherAsset,
+			veritas_domain::AccountLabel::OtherAsset,
 		)],
 	);
 	let mut changed = budget;
@@ -1930,6 +1930,64 @@ fn s2b_a_balance_that_builds_unevenly_is_shown_unticked_with_no_target() {
 		budget.apply(TODAY, &tick(&["goal:trip"])).is_err(),
 		"the target is required"
 	);
+}
+
+fn figure_of(suggestion: &Suggestion, name: &str) -> i64 {
+	suggestion
+		.signals
+		.iter()
+		.flat_map(|signal| &signal.figures)
+		.find(|figure| figure.name == name)
+		.unwrap_or_else(|| panic!("no figure {name}"))
+		.value
+}
+
+#[test]
+fn s2b_states_the_end_of_last_month_and_holds_now_is_a_separate_figure_example_7c() {
+	let mut budget = goal_budget();
+	budget.category("repairs", "Home repairs", "everyday", 4.0);
+	builds_over_a_year(
+		&mut budget,
+		"repairs",
+		&YEAR[4..],
+		&[3_000, 3_000, 4_000, 5_000, 5_000, 6_000, 8_000, 10_000],
+	);
+	budget.row("checking", "2026-08-10", -6_000, Some("repairs"), None);
+	budget.budget("repairs", "2026-11", 5_000);
+	let all = budget.suggestions(TODAY);
+	let found = find(&all, "goal:repairs").expect("S2b holds");
+	assert_eq!(found.confidence, Confidence::Shown);
+	assert_eq!(found.proposed.target, None);
+	for (name, value) in [
+		("available_start", 0),
+		("available_end", 38_000),
+		("budgeted_months", 8),
+		("months", 12),
+		("spending_months", 1),
+		("budgeted_total", 44_000),
+		("spent_total", 6_000),
+		("available_end_month", 202_610),
+	] {
+		assert_eq!(figure_of(found, name), value, "{name}");
+	}
+	assert_eq!(
+		found.available_now,
+		Some(Money::from_minor(43_000)),
+		"H is this month's available, shown beside the target and never tested"
+	);
+	assert!(
+		found
+			.signals
+			.iter()
+			.all(|signal| !signal.text.contains("now")),
+		"the signal never says now"
+	);
+
+	budget.row("checking", "2026-11-10", -40_000, Some("repairs"), None);
+	let all = budget.suggestions(TODAY);
+	let found = find(&all, "goal:repairs").expect("a purchase this month does not hide it");
+	assert_eq!(found.available_now, Some(Money::from_minor(3_000)));
+	assert_eq!(figure_of(found, "available_end"), 38_000);
 }
 
 #[test]
@@ -2130,4 +2188,274 @@ fn a_closed_goal_is_not_turned_back() {
 			.inputs_for(|inputs| crate::migration::turn_into_envelope(inputs, &id, None))
 			.is_err()
 	);
+}
+
+// Rulings R-19, R-21 and R-23 (docs/finance/debt.md)
+
+use veritas_domain::{Goal, GoalId, GoalStatus};
+
+impl Budget {
+	fn at<T>(&self, today: &str, read: impl FnOnce(&Inputs<'_>) -> T) -> T {
+		let sheet = EnvelopeSheet::compute(&self.data, day(today)).unwrap();
+		let classification = classify(&self.data);
+		read(&Inputs {
+			data: &self.data,
+			sheet: &sheet,
+			classification: &classification,
+			today: day(today),
+			name_key: &key_fn,
+		})
+	}
+
+	fn goal_made_at(&self, today: &str, category: &str, target: i64, date: Option<&str>) -> Goal {
+		let sheet = EnvelopeSheet::compute(&self.data, day(today)).unwrap();
+		let rows = crate::migration::turn_into_goal(
+			&self.data,
+			&sheet,
+			&crate::migration::GoalRequest {
+				category: CategoryId::new(category),
+				target: Money::from_minor(target),
+				target_date: date.map(day),
+				icon: None,
+				color: None,
+				write_note_in_actual: false,
+				consent_show_goals_group: false,
+			},
+		)
+		.unwrap();
+		rows.into_iter()
+			.find_map(|row| match row {
+				Row::Goal(goal) => Some(goal),
+				_ => None,
+			})
+			.expect("a goal row")
+	}
+}
+
+fn repairs_budget() -> Budget {
+	let mut budget = goal_budget();
+	budget.category("repairs", "Car repairs", "everyday", 4.0);
+	for at in [
+		"2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10",
+	] {
+		budget.budget("repairs", at, 5_000);
+	}
+	budget.budget("repairs", "2026-11", 0);
+	budget.row("checking", "2026-11-05", -5_000, Some("repairs"), None);
+	budget
+}
+
+#[test]
+fn r_19_a_target_decides_reached_by_the_first_month_end_that_held_it() {
+	let budget = repairs_budget();
+	let found = offer(&budget, "repairs");
+	assert_eq!(found.target, None);
+	assert_eq!(
+		found.available,
+		Money::from_minor(25_000),
+		"Holds $250.00 now"
+	);
+	assert!(!found.target_in_actual);
+
+	let reached = budget.goal_made_at(TODAY, "repairs", 20_000, None);
+	assert_eq!(reached.status, GoalStatus::Reached);
+	assert_eq!(reached.reached_month, Some(month("2026-08")));
+	let reached = budget.goal_made_at(TODAY, "repairs", 25_000, None);
+	assert_eq!(reached.status, GoalStatus::Reached);
+	assert_eq!(reached.reached_month, Some(month("2026-09")));
+	let active = budget.goal_made_at(TODAY, "repairs", 28_000, None);
+	assert_eq!(active.status, GoalStatus::Active);
+	assert_eq!(
+		active.reached_month, None,
+		"October ended at 30000 but it holds 25000 now"
+	);
+}
+
+#[test]
+fn r_19_the_monthly_suggestion_rounds_up_over_the_months_left() {
+	let budget = repairs_budget();
+	let monthly = |target: i64| {
+		budget
+			.at(TODAY, |inputs| {
+				super::goal::preview(
+					inputs,
+					&CategoryId::new("repairs"),
+					Some(Money::from_minor(target)),
+					Some(day("2027-03-31")),
+				)
+			})
+			.unwrap()
+			.and_then(|preview| preview.monthly)
+	};
+	assert_eq!(monthly(28_000), Some(Money::from_minor(600)));
+	assert_eq!(monthly(28_001), Some(Money::from_minor(601)));
+}
+
+#[test]
+fn r_21_money_moved_off_budget_is_counted_over_twelve_months_and_never_refused() {
+	let mut budget = goal_budget();
+	budget.account("savings", "Savings", true);
+	for at in ["2026-08", "2026-09", "2026-10"] {
+		budget.budget("vacation", at, 25_000);
+	}
+	for date in ["2026-08-20", "2026-09-20", "2026-10-20", "2025-11-30"] {
+		budget.transfer("checking", "savings", "vacation", date, 25_000);
+	}
+	let found = offer(&budget, "vacation");
+	assert_eq!(found.refusal, None);
+	assert_eq!(found.moved_off_budget, Money::from_minor(75_000));
+	assert_eq!(found.available, Money::ZERO, "Holds $0.00 now");
+	assert_eq!(found.target, None);
+	let goal = budget.goal_made_at(TODAY, "vacation", 300_000, None);
+	assert_eq!(goal.status, GoalStatus::Active);
+	assert_eq!(goal.reached_month, None);
+
+	let mut inside = goal_budget();
+	inside.account("savings", "Savings", true);
+	inside.transfer("checking", "savings", "vacation", "2025-12-01", 25_000);
+	assert_eq!(
+		offer(&inside, "vacation").moved_off_budget,
+		Money::from_minor(25_000),
+		"the first day of the window is inside it"
+	);
+	let none = goal_budget();
+	assert_eq!(offer(&none, "vacation").moved_off_budget, Money::ZERO);
+}
+
+fn wrapped_goal(budget: &mut Budget, id: &str, name: &str, target: i64, reached: &str) -> GoalId {
+	budget.group("goals", "Goals", false, 9.0);
+	budget.category(id, name, "goals", 1.0);
+	let goal = GoalId::new(id);
+	budget.data.goals.insert(
+		goal.clone(),
+		Goal {
+			id: goal.clone(),
+			category: CategoryId::new(id),
+			target: Money::from_minor(target),
+			target_date: None,
+			icon: None,
+			color: None,
+			status: GoalStatus::Reached,
+			reached_month: Some(month(reached)),
+			closed_month: None,
+			released_to: None,
+			released: None,
+			activity_seen_through: None,
+			activity_seen_total: None,
+			close_month_dismissed_available: None,
+		},
+	);
+	goal
+}
+
+fn reached_in(budget: &Budget, year: i32, today: &str) -> Vec<(String, String)> {
+	let classification = classify(&budget.data);
+	veritas_forecast::wrapped(&budget.data, &classification, year, day(today))
+		.unwrap()
+		.reached_goals
+		.into_iter()
+		.map(|goal| (goal.name, goal.month.to_string()))
+		.collect()
+}
+
+fn laptop_budget() -> (Budget, GoalId) {
+	let mut budget = goal_budget();
+	let laptop = wrapped_goal(&mut budget, "laptop", "New laptop", 150_000, "2027-02");
+	wrapped_goal(&mut budget, "trip", "Trip", 100_000, "2027-09");
+	wrapped_goal(&mut budget, "fund", "Old fund", 80_000, "2026-11");
+	budget.note("laptop", "#goal 1500.00");
+	(budget, laptop)
+}
+
+fn turn_back(budget: &mut Budget, today: &str, goal: &GoalId) {
+	let plan = budget
+		.at(today, |inputs| {
+			crate::migration::turn_into_envelope(inputs, goal, None)
+		})
+		.unwrap();
+	let RevertPlan::Rows { rows, .. } = plan else {
+		panic!("rows");
+	};
+	budget.commit(&rows);
+}
+
+#[test]
+fn r_23_turning_a_reached_goal_back_leaves_wrapped_for_the_year_it_was_reached() {
+	let (mut budget, laptop) = laptop_budget();
+	let today = "2027-11-22";
+	assert_eq!(
+		reached_in(&budget, 2027, today),
+		[
+			("New laptop".to_owned(), "2027-02".to_owned()),
+			("Trip".to_owned(), "2027-09".to_owned())
+		]
+	);
+	assert_eq!(reached_in(&budget, 2026, today).len(), 1);
+	let confirm = budget
+		.at(today, |inputs| {
+			crate::migration::envelope_offer(inputs, &laptop)
+		})
+		.unwrap();
+	assert_eq!(confirm.reached_year, Some(2027));
+	assert_eq!(
+		confirm.group_name, None,
+		"made with New goal, so no group to go back to"
+	);
+	assert!(confirm.note_stays);
+
+	turn_back(&mut budget, today, &laptop);
+	assert_eq!(
+		reached_in(&budget, 2027, today),
+		[("Trip".to_owned(), "2027-09".to_owned())]
+	);
+	assert_eq!(reached_in(&budget, 2026, today).len(), 1);
+}
+
+#[test]
+fn r_23_the_year_that_falls_is_the_reached_year_not_the_year_of_turning_back() {
+	let (mut budget, laptop) = laptop_budget();
+	let today = "2028-01-15";
+	assert_eq!(reached_in(&budget, 2027, today).len(), 2);
+	assert_eq!(reached_in(&budget, 2028, today).len(), 0);
+	turn_back(&mut budget, today, &laptop);
+	assert_eq!(reached_in(&budget, 2027, today).len(), 1);
+	assert_eq!(reached_in(&budget, 2028, today).len(), 0);
+}
+
+#[test]
+fn r_23_a_goal_never_reached_changes_no_wrapped_figure_and_the_confirm_has_no_year() {
+	let (mut budget, _) = laptop_budget();
+	let today = "2027-11-22";
+	let pending = wrapped_goal(&mut budget, "boat", "Boat", 900_000, "2027-03");
+	let goal = budget.data.goals.get_mut(&pending).unwrap();
+	goal.status = GoalStatus::Active;
+	goal.reached_month = None;
+	let before = reached_in(&budget, 2027, today);
+	let confirm = budget
+		.at(today, |inputs| {
+			crate::migration::envelope_offer(inputs, &pending)
+		})
+		.unwrap();
+	assert_eq!(confirm.reached_year, None);
+	turn_back(&mut budget, today, &pending);
+	assert_eq!(reached_in(&budget, 2027, today), before);
+}
+
+#[test]
+fn r_23_turned_into_a_goal_again_is_reached_only_when_it_holds_the_target() {
+	let (mut budget, laptop) = laptop_budget();
+	let today = "2027-11-22";
+	budget.budget("laptop", "2027-02", 150_000);
+	turn_back(&mut budget, today, &laptop);
+	assert!(budget.data.goals.is_empty() || !budget.data.goals.contains_key(&laptop));
+	let again = budget.goal_made_at(today, "laptop", 150_000, None);
+	assert_eq!(again.status, GoalStatus::Reached);
+	assert_eq!(again.reached_month, Some(month("2027-02")), "GOAL-9's scan");
+
+	let (mut thin, laptop) = laptop_budget();
+	thin.budget("laptop", "2027-11", 2_000);
+	turn_back(&mut thin, today, &laptop);
+	let again = thin.goal_made_at(today, "laptop", 150_000, None);
+	assert_eq!(again.status, GoalStatus::Active);
+	assert_eq!(again.reached_month, None);
 }

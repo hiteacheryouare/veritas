@@ -2,8 +2,8 @@
 //! ST-9.1 side and Actual's `offbudget` flag, and choosing one pins the side.
 
 use veritas_domain::{
-	AccountId, AccountKind, AccountMeta, AccountMetaRow, BudgetData, CivilDate, CoreError, Money,
-	Row,
+	AccountId, AccountKind, AccountLabel, AccountMeta, AccountMetaRow, BudgetData, CivilDate,
+	CoreError, Money, Row,
 };
 use veritas_reports::{Classification, Decision, Period, PlacementRule, account_balances};
 
@@ -71,21 +71,93 @@ impl AccountType {
 		}
 	}
 
-	/// The two types on one side of the budget (ST-11.4).
-	pub fn choices(off_budget: bool) -> [AccountType; 2] {
-		if off_budget {
-			[AccountType::InvestmentOrOtherAsset, AccountType::Loan]
-		} else {
-			[AccountType::Cash, AccountType::Credit]
-		}
-	}
-
 	pub fn kind(self) -> AccountKind {
 		match self {
 			AccountType::Cash | AccountType::InvestmentOrOtherAsset => AccountKind::Asset,
 			AccountType::Credit | AccountType::Loan => AccountKind::Liability,
 		}
 	}
+}
+
+impl AccountType {
+	pub fn of_label(label: AccountLabel) -> AccountType {
+		AccountType::of(label.off_budget(), label.kind() == AccountKind::Liability)
+	}
+}
+
+/// ST-11.10.1's label, as the picker and the headline show it.
+pub fn label_title(label: AccountLabel) -> &'static str {
+	match label {
+		AccountLabel::Checking => "Checking",
+		AccountLabel::Savings => "Savings",
+		AccountLabel::Cash => "Cash",
+		AccountLabel::CreditCard => "Credit card",
+		AccountLabel::LineOfCredit => "Line of credit",
+		AccountLabel::Brokerage => "Brokerage",
+		AccountLabel::Retirement => "Retirement",
+		AccountLabel::House => "House",
+		AccountLabel::Vehicle => "Vehicle",
+		AccountLabel::OtherAsset => "Other asset",
+		AccountLabel::StudentLoan => "Student loan",
+		AccountLabel::Mortgage => "Mortgage",
+		AccountLabel::AutoLoan => "Auto loan",
+		AccountLabel::PersonalLoan => "Personal loan",
+		AccountLabel::OtherLoan => "Other loan",
+	}
+}
+
+/// ST-11.10.1's sentence, word for word. Shown only beside its row in the picker.
+pub fn label_sentence(label: AccountLabel) -> &'static str {
+	match label {
+		AccountLabel::Checking => "A bank account for everyday deposits and payments.",
+		AccountLabel::Savings => {
+			"A bank account inside your budget for money you keep apart from checking. Moving money into it from another budget account is moving money, not the Savings line of reports."
+		}
+		AccountLabel::Cash => "Cash you hold, such as a wallet or a cash box.",
+		AccountLabel::CreditCard => {
+			"A card whose balance you owe and pay down from another budget account."
+		}
+		AccountLabel::LineOfCredit => {
+			"A credit line you borrow from and pay back, kept inside your budget."
+		}
+		AccountLabel::Brokerage => "An account that holds investments such as stocks and funds.",
+		AccountLabel::Retirement => {
+			"An account set aside for retirement, such as a 401(k) or an IRA."
+		}
+		AccountLabel::House => "A home you own.",
+		AccountLabel::Vehicle => "A car or other vehicle you own.",
+		AccountLabel::OtherAsset => "Any other asset you keep outside your budget.",
+		AccountLabel::StudentLoan => "Money you borrowed to pay for school.",
+		AccountLabel::Mortgage => "A loan you took to buy a home.",
+		AccountLabel::AutoLoan => "A loan you took to buy a vehicle.",
+		AccountLabel::PersonalLoan => {
+			"A loan from a bank or lender that was not for one specific purchase."
+		}
+		AccountLabel::OtherLoan => "Any other debt you keep outside your budget.",
+	}
+}
+
+/// ST-11.4: the labels on one side of the budget, in ST-11.10.1's order.
+pub fn offered_labels(off_budget: bool) -> Vec<AccountLabel> {
+	AccountLabel::ALL
+		.iter()
+		.copied()
+		.filter(|label| label.off_budget() == off_budget)
+		.collect()
+}
+
+/// ST-11.10.5: the stored code counts only when it is a shipped label whose
+/// type is the derived one. Nothing is written or cleared by reading it.
+pub fn effective_label(
+	data: &BudgetData,
+	id: &AccountId,
+	account_type: AccountType,
+) -> Option<AccountLabel> {
+	data.account_meta
+		.get(id)
+		.and_then(|meta| meta.label.as_deref())
+		.and_then(AccountLabel::from_code)
+		.filter(|label| AccountType::of_label(*label) == account_type)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -95,6 +167,8 @@ pub struct AccountTypeView {
 	pub balance: Money,
 	pub off_budget: bool,
 	pub account_type: AccountType,
+	/// ST-11.10.5: `None` when none is stored or the stored one does not fit.
+	pub label: Option<AccountLabel>,
 	pub rule: PlacementRule,
 	pub has_loan_details: bool,
 	/// Actual's own `accounts.type` text, shown as a plain fact (MIG-11.1).
@@ -159,12 +233,14 @@ pub fn views(
 			continue;
 		}
 		let placed = veritas_reports::placement(data, &account.id, line.balance);
+		let account_type = AccountType::of(account.off_budget, placed.liability);
 		out.push(AccountTypeView {
 			account: account.id.clone(),
 			name: account.name.clone(),
 			balance: line.balance,
 			off_budget: account.off_budget,
-			account_type: AccountType::of(account.off_budget, placed.liability),
+			account_type,
+			label: effective_label(data, &account.id, account_type),
 			rule: placed.rule,
 			has_loan_details: has_loan_details(data, &account.id),
 			actual_type: data.account_types.get(&account.id).cloned(),
@@ -186,34 +262,41 @@ pub fn view(
 		.ok_or_else(|| CoreError::Invalid("That account is closed.".to_owned()))
 }
 
-/// ST-11.4: one upsert of `kind`, loan fields kept. Only the two types on the
-/// account's own budget side are offered.
-pub fn set_account_type(
+/// ST-11.4 and ST-11.10.4: one upsert of `kind` and `label`, loan fields kept.
+/// Only a label on the account's own budget side is accepted. A choice that
+/// would write what the row already holds writes nothing.
+pub fn set_account_label(
 	data: &BudgetData,
 	id: &AccountId,
-	account_type: AccountType,
+	label: AccountLabel,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
-	if account_type.off_budget() != account.off_budget {
+	if label.off_budget() != account.off_budget {
 		return Err(CoreError::Invalid(
 			"That type is for the other side of the budget. Move the account first.".to_owned(),
 		));
 	}
+	let current = data.account_meta.get(id).cloned().unwrap_or_default();
+	if current.kind == Some(label.kind()) && current.label.as_deref() == Some(label.code()) {
+		return Ok(Vec::new());
+	}
 	Ok(vec![Row::AccountMeta(AccountMetaRow {
 		account: id.clone(),
 		meta: AccountMeta {
-			kind: Some(account_type.kind()),
-			..data.account_meta.get(id).cloned().unwrap_or_default()
+			kind: Some(label.kind()),
+			label: Some(label.code().to_owned()),
+			..current
 		},
 	})])
 }
 
-/// A copy of the budget with the pending types pinned (MIG-11.3).
-pub fn pinned(data: &BudgetData, pins: &[(AccountId, AccountType)]) -> BudgetData {
+/// A copy of the budget with the pending labels pinned (MIG-11.3).
+pub fn pinned(data: &BudgetData, pins: &[(AccountId, AccountLabel)]) -> BudgetData {
 	let mut copy = data.clone();
-	for (id, account_type) in pins {
+	for (id, label) in pins {
 		let meta = copy.account_meta.entry(id.clone()).or_default();
-		meta.kind = Some(account_type.kind());
+		meta.kind = Some(label.kind());
+		meta.label = Some(label.code().to_owned());
 	}
 	copy
 }
@@ -337,12 +420,8 @@ mod tests {
 			type_of(&data, "owed"),
 			(AccountType::Loan, PlacementRule::NegativeBalance)
 		);
-		let rows = set_account_type(
-			&data,
-			&AccountId::new("owed"),
-			AccountType::InvestmentOrOtherAsset,
-		)
-		.unwrap();
+		let rows =
+			set_account_label(&data, &AccountId::new("owed"), AccountLabel::OtherAsset).unwrap();
 		data.account_meta.insert(
 			AccountId::new("owed"),
 			match &rows[0] {
@@ -371,12 +450,146 @@ mod tests {
 		let mut data = BudgetData::empty(BudgetType::Envelope);
 		account(&mut data, "chk", false, 100, AccountMeta::default());
 		account(&mut data, "loan", true, -100, loan_details());
-		assert!(set_account_type(&data, &AccountId::new("chk"), AccountType::Loan).is_err());
-		let rows = set_account_type(&data, &AccountId::new("loan"), AccountType::Loan).unwrap();
+		assert!(set_account_label(&data, &AccountId::new("chk"), AccountLabel::Mortgage).is_err());
+		let rows =
+			set_account_label(&data, &AccountId::new("loan"), AccountLabel::Mortgage).unwrap();
 		let Row::AccountMeta(row) = &rows[0] else {
 			panic!("one account meta row");
 		};
 		assert_eq!(row.meta.kind, Some(AccountKind::Liability));
 		assert_eq!(row.meta.loan_rate_bps, Some(500));
+	}
+
+	fn apply(data: &mut BudgetData, id: &str, label: AccountLabel) -> Vec<Row> {
+		let rows = set_account_label(data, &AccountId::new(id), label).unwrap();
+		for row in &rows {
+			if let Row::AccountMeta(row) = row {
+				data.account_meta
+					.insert(row.account.clone(), row.meta.clone());
+			}
+		}
+		rows
+	}
+
+	fn headline(data: &BudgetData, id: &str) -> Option<AccountLabel> {
+		view(data, &classify(data), today(), &AccountId::new(id))
+			.unwrap()
+			.label
+	}
+
+	#[test]
+	fn labeling_an_account_pins_its_side_and_shows_the_label_a7_a8() {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		account(
+			&mut data,
+			"everyday",
+			false,
+			120_000,
+			AccountMeta::default(),
+		);
+		account(
+			&mut data,
+			"overdrawn",
+			false,
+			-1_500,
+			AccountMeta::default(),
+		);
+		assert_eq!(headline(&data, "everyday"), None);
+		assert_eq!(
+			type_of(&data, "overdrawn"),
+			(AccountType::Credit, PlacementRule::NegativeBalance)
+		);
+		apply(&mut data, "everyday", AccountLabel::Savings);
+		assert_eq!(headline(&data, "everyday"), Some(AccountLabel::Savings));
+		assert_eq!(
+			type_of(&data, "everyday"),
+			(AccountType::Cash, PlacementRule::Pinned)
+		);
+		apply(&mut data, "overdrawn", AccountLabel::Checking);
+		assert_eq!(
+			type_of(&data, "overdrawn"),
+			(AccountType::Cash, PlacementRule::Pinned)
+		);
+	}
+
+	#[test]
+	fn choosing_what_the_row_already_holds_writes_nothing() {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		account(&mut data, "chk", false, 100, AccountMeta::default());
+		assert_eq!(apply(&mut data, "chk", AccountLabel::Checking).len(), 1);
+		assert!(apply(&mut data, "chk", AccountLabel::Checking).is_empty());
+		assert_eq!(apply(&mut data, "chk", AccountLabel::Savings).len(), 1);
+	}
+
+	#[test]
+	fn a_flag_flip_hides_a_label_without_writing_a_thing_a10() {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		account(&mut data, "reserve", false, 50_000, AccountMeta::default());
+		apply(&mut data, "reserve", AccountLabel::Savings);
+		let id = AccountId::new("reserve");
+		data.accounts.get_mut(&id).unwrap().off_budget = true;
+		let stored = data.account_meta.get(&id).cloned();
+		assert_eq!(headline(&data, "reserve"), None);
+		assert_eq!(
+			type_of(&data, "reserve").0,
+			AccountType::InvestmentOrOtherAsset
+		);
+		assert_eq!(data.account_meta.get(&id).cloned(), stored);
+		data.accounts.get_mut(&id).unwrap().off_budget = false;
+		assert_eq!(headline(&data, "reserve"), Some(AccountLabel::Savings));
+		data.accounts.get_mut(&id).unwrap().off_budget = true;
+		apply(&mut data, "reserve", AccountLabel::OtherAsset);
+		assert_eq!(headline(&data, "reserve"), Some(AccountLabel::OtherAsset));
+	}
+
+	#[test]
+	fn each_side_is_offered_its_own_labels_a11() {
+		assert_eq!(offered_labels(false).len(), 5);
+		assert_eq!(offered_labels(true).len(), 10);
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		account(&mut data, "student", false, 38_550, loan_details());
+		account(&mut data, "mortgage", true, 0, loan_details());
+		assert!(
+			set_account_label(&data, &AccountId::new("student"), AccountLabel::Mortgage).is_err()
+		);
+		assert!(
+			set_account_label(&data, &AccountId::new("mortgage"), AccountLabel::CreditCard)
+				.is_err()
+		);
+		apply(&mut data, "mortgage", AccountLabel::Mortgage);
+		let meta = data.account_meta.get(&AccountId::new("mortgage")).unwrap();
+		assert_eq!(meta.loan_rate_bps, Some(500));
+		assert_eq!(type_of(&data, "mortgage").0, AccountType::Loan);
+		data.transactions.clear();
+		account(&mut data, "paid", true, 5_000, loan_details());
+		apply(&mut data, "paid", AccountLabel::StudentLoan);
+		assert_eq!(type_of(&data, "paid").0, AccountType::Loan);
+	}
+
+	#[test]
+	fn a_stored_label_that_does_not_fit_is_ignored_a13() {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		let wrong_type = AccountMeta {
+			kind: Some(AccountKind::Asset),
+			label: Some("mortgage".to_owned()),
+			..AccountMeta::default()
+		};
+		let unknown = AccountMeta {
+			label: Some("boat".to_owned()),
+			..AccountMeta::default()
+		};
+		account(&mut data, "a", true, 900_000, wrong_type);
+		account(&mut data, "b", true, 900_000, unknown);
+		assert_eq!(headline(&data, "a"), None);
+		assert_eq!(headline(&data, "b"), None);
+		assert_eq!(type_of(&data, "a").0, AccountType::InvestmentOrOtherAsset);
+	}
+
+	#[test]
+	fn the_label_sentences_are_present_for_every_label() {
+		for label in AccountLabel::ALL {
+			assert!(!label_title(*label).is_empty());
+			assert!(label_sentence(*label).ends_with('.'));
+		}
 	}
 }

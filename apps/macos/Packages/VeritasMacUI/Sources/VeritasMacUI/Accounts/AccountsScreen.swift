@@ -228,7 +228,7 @@ private struct NewAccountSheet: View {
 	@State private var balance = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader())
 	@State private var loan: LoanTermsModel?
 
-	private var isLoan: Bool { model.canSetLoanTerms && [.loan, .mortgage].contains(kind) }
+	private var isLoan: Bool { model.canSetLoanTerms && kind.isLoan }
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {

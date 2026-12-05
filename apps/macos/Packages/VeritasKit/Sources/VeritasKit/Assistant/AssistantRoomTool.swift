@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import VeritasCore
 
 /// docs/finance/assistant.md AI-13: the categories that ran steadily under
@@ -6,6 +7,7 @@ import VeritasCore
 /// formats them.
 struct BudgetRoomTool: AssistantTool {
 	let context: AssistantContext
+	var caveats = CaveatSwitch()
 	let name = "budgetRoom"
 	let description = "Categories that ran steadily under their monthly budget in the last 3 months."
 	let arguments: [AssistantToolArgument] = []
@@ -13,11 +15,22 @@ struct BudgetRoomTool: AssistantTool {
 	func run(_ input: AssistantToolInput) async throws -> String {
 		do {
 			let room = try await context.queries.adviceFigures(today: context.today).room
-			return RoomText.text(room, format: context.format)
+			return RoomText.text(room, format: context.format, withCaveats: caveats.isOn)
 		} catch FfiError.Overflow {
 			return AssistantOverflow.line
 		}
 	}
+}
+
+/// AI-11.7: whether this question asked how the figures are worked out or
+/// what is left out. The core decides from the question's own words, so the
+/// model never picks it. The assistant sets it as each question starts.
+final class CaveatSwitch: Sendable {
+	private let state = Mutex(false)
+
+	var isOn: Bool { state.withLock { $0 } }
+
+	func set(_ on: Bool) { state.withLock { $0 = on } }
 }
 
 /// AI-1.7: the whole answer when a core sum overflows.
@@ -28,9 +41,11 @@ enum AssistantOverflow {
 /// AI-13.8's lines for the core's `BudgetRoom`.
 enum RoomText {
 	static let basis = "Activity and budgeted are the Budget screen's figures for each month. Room does not count carryover. Available is the Budget screen's figure at the end of"
-	static let disclosure = "Hidden categories, goal categories and months with no budget aren't included. A category is left out of this list when any month ran over budget or had no activity, or when its room is under a quarter of its budget or under 1% of the total of the monthly budgets."
+	/// The scope of an absence (AI-11.7 item 3): it stays when no caveat was asked for.
+	static let scope = "Hidden categories, goal categories and months with no budget aren't included."
+	static let disclosure = "\(scope) A category is left out of this list when any month ran over budget or had no activity, or when its room is under a quarter of its budget or under 1% of the total of the monthly budgets."
 
-	static func text(_ room: BudgetRoom, format: MoneyFormat) -> String {
+	static func text(_ room: BudgetRoom, format: MoneyFormat, withCaveats: Bool = false) -> String {
 		let range = rangeTitle(room.months)
 		let month = room.months.last.map(ReportPeriod.monthYear) ?? ""
 		switch room.outcome {
@@ -39,16 +54,17 @@ enum RoomText {
 		case .oneMonth:
 			return "Budget room: only 1 complete month of history (\(room.months.first.map(ReportPeriod.monthYear) ?? "")), so there is no pattern to report yet."
 		case .noBudgets:
-			return ["No category has a monthly budget in \(range), so there is nothing to compare.", disclosure].joined(separator: "\n")
+			return (["No category has a monthly budget in \(range), so there is nothing to compare."] + (withCaveats ? [disclosure] : [])).joined(separator: "\n")
 		case .noRoom:
-			return ["Budget room, \(range): no category ran steadily under its monthly budget.", "\(basis) \(month).", disclosure].joined(separator: "\n")
+			let first = "Budget room, \(range): no category ran steadily under its monthly budget."
+			return (withCaveats ? [first, "\(basis) \(month).", disclosure] : [first, scope]).joined(separator: "\n")
 		case .room(let qualifying, let shown, let together):
 			var lines = [qualifying == 1
 				? "Budget room, \(range): 1 category ran steadily under its monthly budget."
 				: "Budget room, \(range): \(qualifying) categories ran steadily under their monthly budget."]
 			lines += categoryLines(shown, month: month, format: format)
 			lines += tail(qualifying: qualifying, shown: shown.count, together: together, format: format)
-			lines += ["\(basis) \(month).", disclosure]
+			if withCaveats { lines += ["\(basis) \(month).", disclosure] }
 			return lines.joined(separator: "\n")
 		}
 	}
@@ -86,10 +102,10 @@ enum RoomText {
 /// question. It is a tool result for this question, and the user never sees it.
 enum AdviceBlock {
 	static let heading = "Figures from the budget"
-	static let askedHeading = "Only if asked how these are worked out or what is left out:"
+	static let askedHeading = "How these are worked out and what is left out:"
 	static let disclosure = "Hidden categories, goal categories and months with no budget aren't included. A category is left out of Room when any month ran over budget or had no activity, or when its room is under a quarter of its budget or under 1% of the total of the monthly budgets."
 
-	static func text(_ figures: AdviceFigures, format: MoneyFormat) -> String {
+	static func text(_ figures: AdviceFigures, format: MoneyFormat, withCaveats: Bool = false) -> String {
 		let months = figures.room.months
 		let range = RoomText.rangeTitle(months)
 		var lines = [heading]
@@ -104,7 +120,7 @@ enum AdviceBlock {
 		let month = months.last.map(ReportPeriod.monthYear) ?? ""
 		if case .noBudgets = figures.room.outcome {
 			lines.append("No category has a monthly budget in \(range), so there is nothing to compare.")
-			return (lines + [askedHeading, disclosure]).joined(separator: "\n")
+			return (lines + (withCaveats ? caveatLines(month: month) : [])).joined(separator: "\n")
 		}
 		if case .room(let qualifying, let shown, let together) = figures.room.outcome {
 			lines.append("Room:")
@@ -123,8 +139,17 @@ enum AdviceBlock {
 		} else {
 			lines.append("Over budget: none.")
 		}
-		lines += [askedHeading, "\(RoomText.basis) \(month).", disclosure]
+		if withCaveats {
+			lines += caveatLines(month: month)
+		} else if lines.contains("Room: none.") || lines.contains("Over budget: none.") {
+			lines.append(RoomText.scope)
+		}
 		return lines.joined(separator: "\n")
+	}
+
+	/// AI-14.4 lines 7 to 9, only for a question that asked (AI-11.7).
+	static func caveatLines(month: String) -> [String] {
+		[askedHeading, "\(RoomText.basis) \(month).", disclosure]
 	}
 
 	/// The block, a blank line, then the question unchanged.

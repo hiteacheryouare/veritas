@@ -213,8 +213,10 @@ final class AccountsJourneyTests: XCTestCase {
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		XCTAssertTrue(sheet.staticTexts["accountType.sentence"].exists || sheet.descendants(matching: .any)["accountType.sentence"].exists)
 		attachScreenshot(of: app, named: "account-type-loan")
-		sheet.buttons["Investment or other asset"].click()
+		sheet.buttons["accountType.label.student_loan"].click()
+		sheet.buttons["accountType.label.vehicle"].click()
 		XCTAssertTrue(waitUntil { sheet.descendants(matching: .any)["accountType.sentence"].label.contains("An asset outside your budget") })
+		XCTAssertTrue(sheet.staticTexts["accountType.headline"].exists || sheet.descendants(matching: .any)["accountType.headline"].label == "Vehicle")
 		sheet.buttons["accountType.done"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
 	}

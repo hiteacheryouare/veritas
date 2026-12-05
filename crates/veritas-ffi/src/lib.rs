@@ -36,7 +36,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use veritas_domain::{CoreError, YearMonth};
 
 pub use account_type::{
-	AccountType, AccountTypeInfo, MigrationAccount, MovedIntoLine, PendingAccountType,
+	AccountLabelChoice, AccountType, AccountTypeInfo, MigrationAccount, MovedIntoLine,
+	PendingAccountType,
 };
 pub use accounts::{
 	AccountDetail, AccountGroupDetail, AccountList, ClearedStatus, PayeeDetail, PayeeMemory,

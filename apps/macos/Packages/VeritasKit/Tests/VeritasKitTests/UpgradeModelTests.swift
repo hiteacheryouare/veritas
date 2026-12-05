@@ -53,31 +53,49 @@ struct UpgradeModelTests {
 		let row = try #require(model.accountRows.first)
 		#expect(model.hasAccountsStep)
 		#expect(model.pending.isEmpty)
-		await model.choose(.loan, for: row)
-		#expect(model.pending == [PendingAccountType(accountId: "mortgage", accountType: .loan)])
+		let mortgage = UpgradeSession.offBudgetChoices[1]
+		await model.choose(mortgage, for: row)
+		#expect(model.pending == [PendingAccountType(accountId: "mortgage", label: "mortgage")])
 		#expect(session.accountTypeCalls.last == model.pending, "the rows and the suggestions are recomputed with the pending type")
 		#expect(model.accountChangeLines == ["Mortgage changes from Investment or other asset to Loan and is listed under Loans."])
 		#expect(session.applied.isEmpty, "nothing is written until Apply")
 		#expect(model.canApply, "a changed type alone is enough to apply")
-		await model.choose(.investmentOrOtherAsset, for: row)
-		#expect(model.pending.isEmpty, "choosing the detected type again removes the change")
-		await model.choose(.loan, for: row)
+		await model.choose(mortgage, for: model.accountRows[0])
+		#expect(model.pending.count == 1, "choosing the selected label again changes nothing")
+		await model.choose(UpgradeSession.offBudgetChoices[2], for: model.accountRows[0])
+		#expect(model.pending == [PendingAccountType(accountId: "mortgage", label: "student_loan")], "another label replaces the pending one")
+		#expect(model.accountRows[0].detected.label == nil)
+		await model.choose(mortgage, for: model.accountRows[0])
 		model.ticked = []
 		#expect(await model.apply())
-		#expect(session.applied.last?.accountTypes == [PendingAccountType(accountId: "mortgage", accountType: .loan)])
+		#expect(session.applied.last?.accountTypes == [PendingAccountType(accountId: "mortgage", label: "mortgage")])
 		#expect(model.pending.isEmpty)
 	}
 
-	@Test func anAccountTypeTheUserHasNotSetCanBePinnedAsItStands() async {
+	@Test func choosingTheLabelAlreadyShownWritesNothingAndAnotherPinsTheSide() async throws {
 		let session = UpgradeSession()
+		session.storedLabel = "mortgage"
 		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
 		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
 		let model = AccountTypeModel(workspace: workspace, accountID: "mortgage")
 		await model.load()
-		#expect(model.canKeepCurrent, "ST-11.4: a rule decided it, so keeping it is a choice")
-		session.typeReason = "Set by you."
-		await model.load()
-		#expect(!model.canKeepCurrent, "already pinned")
+		let info = try #require(model.info)
+		#expect(info.choiceGroups.map(\.title) == ["Investment or other asset", "Loan"], "ST-11.4: grouped under the type titles")
+		await model.choose(UpgradeSession.offBudgetChoices[1])
+		#expect(session.typeWrites.isEmpty, "ST-11.10.4: the selected label again writes nothing")
+		await model.choose(UpgradeSession.offBudgetChoices[2])
+		#expect(session.typeWrites.count == 1)
+	}
+
+	@Test func s2bsSignalStatesTheEndOfLastMonthAndNeverSaysNow() {
+		let signal = MigrationSignal(code: "s2b_builds", text: "Budgeted in 8 of the last 12 months and spent from in 1.", figures: [
+			MigrationFigure(name: "available_end", value: 38_000),
+			MigrationFigure(name: "available_end_month", value: 202_610)
+		])
+		let text = UpgradeWords.signalText(signal, format: MoneyFormat())
+		#expect(text.hasSuffix("Held $380.00 at the end of October 2026."), "\(text)")
+		#expect(!text.contains("now"))
+		#expect(UpgradeWords.holdsNow(43_000, format: MoneyFormat()) == "Holds $430.00 now.")
 	}
 
 	@Test func aBudgetWithNoOpenAccountHasNoAccountsStep() async {
@@ -340,6 +358,7 @@ private func suggestion(
 		effects: [],
 		kindChange: nil,
 		goalPreview: nil,
+		availableNow: nil,
 		targetInActual: false,
 		asksToShowGoalsGroup: asksToShowGoalsGroup,
 		dismissed: false
@@ -366,18 +385,30 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	var offerRefusal: String?
 	var typeReason = "Nothing marks it as a debt."
 
+	var storedLabel: String?
+	var typeWrites: [Command] = []
+
+	static let offBudgetChoices = [
+		AccountLabelChoice(code: "other_asset", title: "Other asset", sentence: "", accountType: .investmentOrOtherAsset, typeTitle: "Investment or other asset"),
+		AccountLabelChoice(code: "mortgage", title: "Mortgage", sentence: "", accountType: .loan, typeTitle: "Loan"),
+		AccountLabelChoice(code: "student_loan", title: "Student loan", sentence: "", accountType: .loan, typeTitle: "Loan")
+	]
+
+	func perform(_ command: Command) async throws { typeWrites.append(command) }
+
 	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo {
-		AccountTypeInfo(accountId: accountID, name: "Mortgage", balance: 0, offBudget: true, accountType: .loan, title: "Loan", groupTitle: "Loans", sentence: "", reason: typeReason, onBudgetLoanLine: nil, actualType: nil, choices: [.investmentOrOtherAsset, .loan], movedInto: [])
+		AccountTypeInfo(accountId: accountID, name: "Mortgage", balance: 0, offBudget: true, accountType: .loan, headline: storedLabel ?? "Loan", label: storedLabel, title: "Loan", groupTitle: "Loans", sentence: "", reason: typeReason, onBudgetLoanLine: nil, actualType: nil, choices: Self.offBudgetChoices, movedInto: [])
 	}
 
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] {
 		accountTypeCalls.append(pending)
-		let chosen = pending.first?.accountType ?? .cash
-		func info(_ type: AccountType) -> AccountTypeInfo {
-			AccountTypeInfo(accountId: "mortgage", name: "Mortgage", balance: 0, offBudget: true, accountType: type, title: type.title, groupTitle: type.groupTitle, sentence: "", reason: "", onBudgetLoanLine: nil, actualType: nil, choices: [.investmentOrOtherAsset, .loan], movedInto: [])
+		let picked = Self.offBudgetChoices.first { $0.code == pending.first?.label }
+		func info(_ choice: AccountLabelChoice?) -> AccountTypeInfo {
+			let type = choice?.accountType ?? .investmentOrOtherAsset
+			return AccountTypeInfo(accountId: "mortgage", name: "Mortgage", balance: 0, offBudget: true, accountType: type, headline: choice?.title ?? type.title, label: choice?.code, title: type.title, groupTitle: type.groupTitle, sentence: "", reason: "", onBudgetLoanLine: nil, actualType: nil, choices: Self.offBudgetChoices, movedInto: [])
 		}
-		let changed = pending.first != nil
-		return [MigrationAccount(detected: info(.investmentOrOtherAsset), chosen: info(changed ? chosen : .investmentOrOtherAsset), changeLine: changed ? "Mortgage changes from Investment or other asset to Loan and is listed under Loans." : nil)]
+		let changed = picked != nil
+		return [MigrationAccount(detected: info(nil), chosen: info(picked), changeLine: changed ? "Mortgage changes from Investment or other asset to Loan and is listed under Loans." : nil)]
 	}
 
 	func goalOffer(categoryID: String, today: String) async throws -> GoalOffer {

@@ -6,15 +6,15 @@ import VeritasCore
 /// already formatted the way the matching screen formats them, so the model
 /// never does money arithmetic.
 public enum AssistantTools {
-	public static func all(_ context: AssistantContext) -> [any AssistantTool] {
+	static func all(_ context: AssistantContext, caveats: CaveatSwitch = CaveatSwitch()) -> [any AssistantTool] {
 		[
 			SpendingTool(context: context),
 			SpendingByCategoryTool(context: context),
 			CategorySpendingTool(context: context),
 			IncomeTool(context: context),
 			BudgetTool(context: context),
-			BudgetHabitsTool(context: context),
-			BudgetRoomTool(context: context),
+			BudgetHabitsTool(context: context, caveats: caveats),
+			BudgetRoomTool(context: context, caveats: caveats),
 			WhatMoNeeAnswersTool(),
 			NetProfitTool(context: context),
 			BudgetMonthTool(context: context),

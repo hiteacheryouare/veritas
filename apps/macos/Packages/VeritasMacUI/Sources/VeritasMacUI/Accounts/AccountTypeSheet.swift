@@ -13,24 +13,12 @@ struct AccountTypeSheet: View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			if let info = model.info {
 				Text(info.name).font(.text(.title, weight: .semibold))
-				GroupedRows {
-					LabeledRow("Type") {
-						Picker("Type", selection: Binding(get: { info.accountType }, set: { type in Task { await model.choose(type) } })) {
-							ForEach(info.choices, id: \.self) { type in Text(type.title).tag(type) }
-						}
-						.labelsHidden()
-						.pickerStyle(.segmented)
-						.fixedSize()
-						.disabled(model.isReadOnly)
-						.accessibilityIdentifier("accountType.picker")
-					}
-				}
-				if model.canKeepCurrent {
-					Button("Keep as \(info.accountType.title)") { Task { await model.choose(info.accountType) } }
-						.disabled(model.isReadOnly)
-						.accessibilityIdentifier("accountType.keep")
-				}
+				Text(info.headline)
+					.font(.text(.body, weight: .semibold))
+					.accessibilityIdentifier("accountType.headline")
+				labels(info)
 				VStack(alignment: .leading, spacing: Spacing.s2) {
+					Text(info.title).font(.text(.body, weight: .semibold))
 					Text(info.sentence)
 					Text(info.reason).foregroundStyle(.textSecondary)
 					if let line = info.onBudgetLoanLine {
@@ -65,6 +53,25 @@ struct AccountTypeSheet: View {
 		.containerIdentifier("sheet.accountType")
 	}
 
+	/// ST-11.4: the labels on this account's side of the budget, grouped under
+	/// their type, each with its sentence (ST-11.10.1).
+	private func labels(_ info: AccountTypeInfo) -> some View {
+		ScrollView {
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				ForEach(info.choiceGroups) { group in
+					Text(group.title).font(.text(.caption, weight: .semibold)).foregroundStyle(.textSecondary)
+					ForEach(group.choices, id: \.code) { choice in
+						LabelRow(choice: choice, isSelected: choice.code == info.label, isDisabled: model.isReadOnly) {
+							Task { await model.choose(choice) }
+						}
+					}
+				}
+			}
+		}
+		.frame(maxHeight: 280)
+		.accessibilityIdentifier("accountType.picker")
+	}
+
 	private func movedInto(_ info: AccountTypeInfo) -> some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			Text("Moved into it, last 12 months").font(.text(.body, weight: .semibold))
@@ -77,5 +84,34 @@ struct AccountTypeSheet: View {
 				}
 			}
 		}
+	}
+}
+
+private struct LabelRow: View {
+	let choice: AccountLabelChoice
+	let isSelected: Bool
+	let isDisabled: Bool
+	let action: () -> Void
+
+	var body: some View {
+		Button(action: action) {
+			HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
+				Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+					.foregroundStyle(isSelected ? Color.primary : Color.textSecondary)
+				VStack(alignment: .leading, spacing: 2) {
+					Text(choice.title).font(.text(.body, weight: .semibold))
+					Text(choice.sentence)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+				}
+				Spacer(minLength: 0)
+			}
+			.contentShape(.rect)
+		}
+		.buttonStyle(.plain)
+		.disabled(isDisabled)
+		.accessibilityAddTraits(isSelected ? .isSelected : [])
+		.accessibilityIdentifier("accountType.label.\(choice.code)")
 	}
 }

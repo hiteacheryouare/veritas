@@ -130,6 +130,60 @@ const ASSESSMENTS: &[&str] = &[
 	"am i doing well",
 ];
 
+/// AI-11.7: phrases that ask how a figure is worked out or what a list leaves out.
+const CAVEAT_CUES: &[&str] = &[
+	"how do you work",
+	"how did you work",
+	"how do you calculate",
+	"how did you calculate",
+	"how do you get",
+	"how did you get",
+	"how do you figure",
+	"how are those worked",
+	"how are these worked",
+	"how is that worked",
+	"how is this worked",
+	"how are they worked",
+	"how are those calculated",
+	"how are these calculated",
+	"how is that calculated",
+	"how is this calculated",
+	"how are they calculated",
+	"work it out",
+	"work that out",
+	"work those out",
+	"work these out",
+	"worked out",
+	"explain",
+	"calculated",
+	"calculation",
+	"basis",
+	"method",
+	"left out",
+	"leave out",
+	"leaves out",
+	"left off",
+	"excluded",
+	"exclude",
+	"excludes",
+	"not included",
+	"isn t included",
+	"aren t included",
+	"included",
+	"include",
+	"includes",
+	"counted",
+	"carryover",
+	"carry over",
+	"rollover",
+	"hidden categories",
+	"goal categories",
+	"caveat",
+	"caveats",
+	"fine print",
+	"assumptions",
+];
+
 fn words(question: &str) -> Vec<String> {
 	fold(question)
 		.replace(['\u{2019}', '\u{2018}'], "'")
@@ -159,6 +213,10 @@ pub(crate) fn is_advice(question: &str) -> bool {
 	(holds(&words, FRAMES) && holds(&words, CUES)) || holds(&words, ASSESSMENTS)
 }
 
+pub(crate) fn has_caveat_intent(question: &str) -> bool {
+	holds(&words(question), CAVEAT_CUES)
+}
+
 /// v39, R-AI-1 (AI-14.2): whether the question asks what to do with the
 /// budget, or how it is going. The app then attaches the figures block.
 #[uniffi::export]
@@ -166,9 +224,17 @@ pub fn advice_intent(question: String) -> bool {
 	is_advice(&question)
 }
 
+/// v41, AI-11.7: whether the question asks how the figures are worked out
+/// or what is left out. The app then keeps each answer's caveat lines. The
+/// question's own words decide, never a model-chosen switch.
+#[uniffi::export]
+pub fn caveat_intent(question: String) -> bool {
+	has_caveat_intent(&question)
+}
+
 #[cfg(test)]
 mod tests {
-	use super::is_advice;
+	use super::{has_caveat_intent, is_advice};
 
 	const ADVICE: &[&str] = &[
 		"How can I improve my saving habits?",
@@ -234,5 +300,26 @@ mod tests {
 			!is_advice("Admiral Ira says how can I save"),
 			"ira is a guard word"
 		);
+	}
+
+	#[test]
+	fn the_caveat_intent_table_of_ai_11_7() {
+		for (question, asked) in [
+			("Which categories ran over budget lately?", false),
+			(
+				"Which categories ran over budget lately, and what's left out?",
+				true,
+			),
+			("How do you work those out?", true),
+			("How are these calculated?", true),
+			("Does that include hidden categories?", true),
+			("Are goals counted?", true),
+			("How can I save more?", false),
+			("Explain my budget", true),
+			("How much did I spend last month?", false),
+			("What's the basis for room?", true),
+		] {
+			assert_eq!(has_caveat_intent(question), asked, "{question}");
+		}
 	}
 }

@@ -25,6 +25,7 @@ final class StubUpgrade: @unchecked Sendable {
 			effects: [],
 			kindChange: nil,
 			goalPreview: MigrationGoalPreview(reachedMonth: nil, monthly: 22_500, monthsLeft: 8),
+			availableNow: 120_000,
 			targetInActual: false,
 			asksToShowGoalsGroup: false,
 			dismissed: false
@@ -44,6 +45,7 @@ final class StubUpgrade: @unchecked Sendable {
 			effects: [MigrationEffect(report: "Expenses", month: Month(year: 2026, month: 10), before: 158_550, after: 120_000)],
 			kindChange: MigrationKindChange(rows: 2, transfers: 2, amount: 77_100, purchases: 0, kind: .debtPrincipal),
 			goalPreview: nil,
+			availableNow: nil,
 			targetInActual: false,
 			asksToShowGoalsGroup: false,
 			dismissed: false

@@ -24,7 +24,7 @@ use std::thread::Thread;
 use serde_json::Value;
 use veritas_ffi::{
 	CancelToken, Command, MigrationConfidence, MigrationConversion, MigrationEdits, MigrationItem,
-	MigrationRevert, MigrationSelection, Month, Session,
+	MigrationRevert, MigrationSelection, Month, PendingAccountType, Session,
 };
 
 const TODAY: &str = "2026-11-13";
@@ -568,5 +568,119 @@ fn mig_1_1_a_read_only_budget_never_offers_since_it_cannot_record_the_offer() {
 	assert!(
 		!session.migration_offer_due(TODAY.to_owned()).unwrap(),
 		"due on disk, but read-only, so the sheet would return on every open"
+	);
+}
+
+/// ST-11.4, ST-11.10: a label pins the side, writes no Actual table, is one
+/// undo step, survives a reopen, and choosing it again writes nothing.
+#[test]
+fn st_11_10_a_label_is_one_undo_step_writes_no_actual_row_and_survives_a_reopen() {
+	let scratch = Scratch::new("labels");
+	let session = import(&scratch);
+	let accounts = session
+		.migration_accounts(TODAY.to_owned(), Vec::new())
+		.unwrap();
+	let on_budget = accounts
+		.iter()
+		.find(|row| !row.detected.off_budget)
+		.expect("an on-budget account")
+		.detected
+		.clone();
+	let off_budget = accounts
+		.iter()
+		.find(|row| row.detected.off_budget)
+		.expect("an off-budget account")
+		.detected
+		.clone();
+	assert_eq!(on_budget.choices.len(), 5);
+	assert_eq!(off_budget.choices.len(), 10);
+	let before = actual_tables(&session, &scratch.join("before.zip"));
+
+	let wrong_side = off_budget.choices.first().unwrap().code.clone();
+	assert!(
+		session
+			.perform(Command::SetAccountType {
+				account_id: on_budget.account_id.clone(),
+				label: wrong_side,
+			})
+			.is_err(),
+		"an off-budget label is refused on an on-budget account"
+	);
+	assert!(
+		session
+			.perform(Command::SetAccountType {
+				account_id: on_budget.account_id.clone(),
+				label: "boat".to_owned(),
+			})
+			.is_err()
+	);
+
+	let pick = |code: &str| Command::SetAccountType {
+		account_id: on_budget.account_id.clone(),
+		label: code.to_owned(),
+	};
+	session.perform(pick("savings")).unwrap();
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Set Account Type")
+	);
+	let shown = session
+		.account_type(on_budget.account_id.clone(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(shown.headline, "Savings");
+	assert_eq!(shown.label.as_deref(), Some("savings"));
+	assert_eq!(shown.reason, "Set by you.");
+	assert_eq!(
+		shown.title, "Cash",
+		"the type is Cash, and the label only names it"
+	);
+	assert_eq!(
+		differences(
+			&before,
+			&actual_tables(&session, &scratch.join("after.zip"))
+		),
+		BTreeSet::new(),
+		"no Actual table changes"
+	);
+
+	session.perform(pick("savings")).unwrap();
+	session.undo().unwrap();
+	let undone = session
+		.account_type(on_budget.account_id.clone(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(
+		undone.label, None,
+		"choosing the shown label again added no step, so one undo removes the label"
+	);
+
+	session.redo().unwrap();
+	let reopened = reopen(&scratch, session);
+	let again = reopened
+		.account_type(on_budget.account_id.clone(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(again.headline, "Savings");
+
+	let pending = vec![PendingAccountType {
+		account_id: on_budget.account_id.clone(),
+		label: "checking".to_owned(),
+	}];
+	let rows = reopened
+		.migration_accounts(TODAY.to_owned(), pending)
+		.unwrap();
+	let row = rows
+		.iter()
+		.find(|row| row.detected.account_id == on_budget.account_id)
+		.unwrap();
+	assert_eq!(row.chosen.headline, "Checking");
+	assert_eq!(
+		row.change_line.as_deref(),
+		Some(
+			format!(
+				"{} is labeled Checking and stays under Cash.",
+				row.chosen.name
+			)
+			.as_str()
+		),
+		"MIG-11.4: only the label changes"
 	);
 }

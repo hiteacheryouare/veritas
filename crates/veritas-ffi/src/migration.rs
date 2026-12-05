@@ -126,6 +126,9 @@ pub struct MigrationSuggestion {
 	/// (b) The goal lines, for the proposed target or, from
 	/// `migration_preview`, the edited one.
 	pub goal_preview: Option<MigrationGoalPreview>,
+	/// (b) MIG-4.4's `H`: what the envelope holds for the current month, beside
+	/// the target field. Never tested by a signal.
+	pub available_now: Option<i64>,
 	/// (b) Actual already shows the target, so there's no "Also show this
 	/// target in Actual" box.
 	pub target_in_actual: bool,
@@ -306,6 +309,7 @@ impl From<&core::Suggestion> for MigrationSuggestion {
 					monthly: preview.monthly.map(money),
 					months_left: preview.months_left,
 				}),
+			available_now: suggestion.available_now.map(|amount| amount.minor()),
 			target_in_actual: suggestion.target_in_actual,
 			asks_to_show_goals_group: suggestion.asks_to_show_goals_group,
 			dismissed: suggestion.dismissed,
@@ -335,7 +339,7 @@ fn selection(selection: &MigrationSelection) -> Result<core::Selection, CoreErro
 	Ok(core::Selection {
 		items,
 		consent_show_goals_group: selection.consent_show_goals_group,
-		account_types: crate::account_type::pins(&selection.account_types),
+		account_types: crate::account_type::pins(&selection.account_types)?,
 	})
 }
 
@@ -350,10 +354,7 @@ fn with_inputs<T>(
 /// types pinned.
 pub(crate) fn with_pins<T>(
 	today: CivilDate,
-	pins: Vec<(
-		veritas_domain::AccountId,
-		veritas_session::account_type::AccountType,
-	)>,
+	pins: Vec<(veritas_domain::AccountId, veritas_domain::AccountLabel)>,
 	read: impl FnOnce(&Inputs<'_>) -> Result<T, CoreError>,
 ) -> impl FnOnce(&BudgetData, &EnvelopeSheet, &Classification) -> Result<T, CoreError> {
 	move |data, sheet, classification| {
@@ -380,9 +381,10 @@ impl Session {
 	) -> Result<Vec<MigrationSuggestion>, FfiError> {
 		self.core.call(|session| {
 			let today = civil_date(&today)?;
+			let pins = crate::account_type::pins(&account_types)?;
 			session.with_sheet_and_classification(
 				today,
-				with_pins(today, crate::account_type::pins(&account_types), |inputs| {
+				with_pins(today, pins, |inputs| {
 					Ok(core::suggestions(inputs)?
 						.iter()
 						.map(MigrationSuggestion::from)

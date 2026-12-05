@@ -1,7 +1,7 @@
-//! v39, docs/finance/statements.md ST-11 and migration.md MIG-11: an
-//! account's type, its sentence, and the wizard's Accounts step.
+//! v41, docs/finance/statements.md ST-11 and migration.md MIG-11: an
+//! account's type and label, its sentence, and the wizard's Accounts step.
 
-use veritas_domain::{AccountId, CivilDate, CoreError};
+use veritas_domain::{AccountId, AccountLabel, CivilDate, CoreError};
 use veritas_session::account_type::{self as core, AccountTypeView};
 
 use crate::FfiError;
@@ -52,6 +52,10 @@ pub struct AccountTypeInfo {
 	pub balance: i64,
 	pub off_budget: bool,
 	pub account_type: AccountType,
+	/// ST-11.10.3: the effective label's title, or the type title when there is none.
+	pub headline: String,
+	/// The effective label's code (ST-11.10.5), `nil` when there is none.
+	pub label: Option<String>,
 	pub title: String,
 	pub group_title: String,
 	/// ST-11.2's sentence.
@@ -62,16 +66,28 @@ pub struct AccountTypeInfo {
 	pub on_budget_loan_line: Option<String>,
 	/// Actual's own `accounts.type` text, a plain fact (MIG-11.1).
 	pub actual_type: Option<String>,
-	/// The two types on the account's budget side (ST-11.4).
-	pub choices: Vec<AccountType>,
+	/// The labels on the account's budget side, in ST-11.10.1's order: 5 on
+	/// budget, 10 off budget (ST-11.4). Group them under `type_title`.
+	pub choices: Vec<AccountLabelChoice>,
 	/// ST-11.8, for an off-budget account; empty when all are zero.
 	pub moved_into: Vec<MovedIntoLine>,
+}
+
+/// One row of the picker (ST-11.10.1).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AccountLabelChoice {
+	pub code: String,
+	pub title: String,
+	pub sentence: String,
+	pub account_type: AccountType,
+	pub type_title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct PendingAccountType {
 	pub account_id: String,
-	pub account_type: AccountType,
+	/// An ST-11.10.1 code.
+	pub label: String,
 }
 
 /// One row of the wizard's Accounts step (MIG-11.1).
@@ -110,6 +126,11 @@ pub(crate) fn info(view: &AccountTypeView, moved: core::MovedInto) -> AccountTyp
 		balance: view.balance.minor(),
 		off_budget: view.off_budget,
 		account_type: view.account_type.into(),
+		headline: view
+			.label
+			.map_or(view.account_type.title(), core::label_title)
+			.to_owned(),
+		label: view.label.map(|label| label.code().to_owned()),
 		title: view.account_type.title().to_owned(),
 		group_title: view.account_type.group_title().to_owned(),
 		sentence: view.account_type.sentence().to_owned(),
@@ -117,25 +138,35 @@ pub(crate) fn info(view: &AccountTypeView, moved: core::MovedInto) -> AccountTyp
 		on_budget_loan_line: (!view.off_budget && view.has_loan_details)
 			.then(|| core::ON_BUDGET_LOAN_LINE.to_owned()),
 		actual_type: view.actual_type.clone(),
-		choices: core::AccountType::choices(view.off_budget)
+		choices: core::offered_labels(view.off_budget)
 			.into_iter()
-			.map(Into::into)
+			.map(|label| {
+				let account_type = core::AccountType::of_label(label);
+				AccountLabelChoice {
+					code: label.code().to_owned(),
+					title: core::label_title(label).to_owned(),
+					sentence: core::label_sentence(label).to_owned(),
+					account_type: account_type.into(),
+					type_title: account_type.title().to_owned(),
+				}
+			})
 			.collect(),
 		moved_into,
 	}
 }
 
+pub(crate) fn label(code: &str) -> Result<AccountLabel, CoreError> {
+	AccountLabel::from_code(code).ok_or_else(|| {
+		CoreError::Invalid("That account label isn't one Veritas offers.".to_owned())
+	})
+}
+
 pub(crate) fn pins(
 	pending: &[PendingAccountType],
-) -> Vec<(AccountId, veritas_session::account_type::AccountType)> {
+) -> Result<Vec<(AccountId, AccountLabel)>, CoreError> {
 	pending
 		.iter()
-		.map(|pin| {
-			(
-				AccountId::new(pin.account_id.as_str()),
-				pin.account_type.into(),
-			)
-		})
+		.map(|pin| Ok((AccountId::new(pin.account_id.as_str()), label(&pin.label)?)))
 		.collect()
 }
 
@@ -172,7 +203,7 @@ impl Session {
 	) -> Result<Vec<MigrationAccount>, FfiError> {
 		self.core.call(|session| {
 			let today = parse_today(&today)?;
-			let pins = pins(&pending);
+			let pins = pins(&pending)?;
 			session.with_sheet_and_classification(today, |data, _, classification| {
 				let patched = core::pinned(data, &pins);
 				let detected = core::views(data, classification, today)?;
@@ -181,20 +212,33 @@ impl Session {
 					.iter()
 					.zip(&chosen)
 					.map(|(detected, chosen)| {
-						let changed = pins.iter().any(|(id, _)| *id == detected.account)
-							&& chosen.account_type != detected.account_type;
+						let pinned = pins.iter().any(|(id, _)| *id == detected.account);
+						let change_line = if !pinned {
+							None
+						} else if chosen.account_type != detected.account_type {
+							Some(format!(
+								"{} changes from {} to {} and is listed under {}.",
+								chosen.name,
+								detected.account_type.title(),
+								chosen.account_type.title(),
+								chosen.account_type.group_title()
+							))
+						} else if chosen.label != detected.label {
+							chosen.label.map(|label| {
+								format!(
+									"{} is labeled {} and stays under {}.",
+									chosen.name,
+									core::label_title(label),
+									chosen.account_type.group_title()
+								)
+							})
+						} else {
+							None
+						};
 						MigrationAccount {
 							detected: info(detected, core::MovedInto::default()),
 							chosen: info(chosen, core::MovedInto::default()),
-							change_line: changed.then(|| {
-								format!(
-									"{} changes from {} to {} and is listed under {}.",
-									chosen.name,
-									detected.account_type.title(),
-									chosen.account_type.title(),
-									chosen.account_type.group_title()
-								)
-							}),
+							change_line,
 						}
 					})
 					.collect())

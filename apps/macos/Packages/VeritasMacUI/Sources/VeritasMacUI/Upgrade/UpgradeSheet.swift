@@ -134,7 +134,7 @@ struct UpgradeSheet: View {
 				Button("Continue") { continueFromAccounts() }
 					.buttonStyle(.borderedProminent)
 					.keyboardShortcut(.defaultAction)
-					.disabled(model.counts.isEmpty && model.pendingTypes.isEmpty)
+					.disabled(model.counts.isEmpty && model.pendingLabels.isEmpty)
 					.accessibilityIdentifier("upgrade.accountsContinue")
 			}
 		}
@@ -178,7 +178,7 @@ struct UpgradeSheet: View {
 				Button("Continue") { Task { await model.continueToConfirm() } }
 					.buttonStyle(.borderedProminent)
 					.keyboardShortcut(.defaultAction)
-					.disabled(model.ticked.isEmpty && model.pendingTypes.isEmpty)
+					.disabled(model.ticked.isEmpty && model.pendingLabels.isEmpty)
 					.accessibilityIdentifier("upgrade.continue")
 			}
 		}
@@ -276,10 +276,8 @@ private struct UpgradeRow: View {
 	let suggestion: MigrationSuggestion
 	let format: MoneyFormat
 
-	/// MIG-4.2 S2b names what the envelope holds now.
 	private func text(_ signal: MigrationSignal) -> String {
-		guard signal.code == "s2b_builds", let held = signal.figures.first(where: { $0.name == "available" }) else { return signal.text }
-		return "\(signal.text) Holds \(format.currency(held.value)) now."
+		UpgradeWords.signalText(signal, format: format)
 	}
 
 	/// MIG-6.3: any symbol the user likes, the proposed one first.
@@ -331,6 +329,10 @@ private struct UpgradeRow: View {
 					}
 				}
 				.padding(.leading, Spacing.s5)
+				if let now = suggestion.availableNow {
+					Text(UpgradeWords.holdsNow(now, format: format)).foregroundStyle(.textSecondary)
+						.padding(.leading, Spacing.s5)
+				}
 				if let problem = field.problem {
 					ProblemNote(text: problem).padding(.leading, Spacing.s5)
 				}
@@ -475,16 +477,23 @@ private struct UpgradeAccountRow: View {
 				Text(row.chosen.offBudget ? "Off budget" : "On budget").foregroundStyle(.textSecondary)
 			}
 			HStack {
-				Picker(row.chosen.name, selection: Binding(get: { row.chosen.accountType }, set: { type in Task { await model.choose(type, for: row) } })) {
-					ForEach(row.chosen.choices, id: \.self) { type in Text(type.title).tag(type) }
+				Picker(row.chosen.name, selection: Binding(get: { row.chosen.label }, set: { code in
+					if let choice = row.chosen.choices.first(where: { $0.code == code }) { Task { await model.choose(choice, for: row) } }
+				})) {
+					if row.chosen.label == nil { Text(row.chosen.headline).tag(String?.none) }
+					ForEach(row.chosen.choiceGroups) { group in
+						Section(group.title) {
+							ForEach(group.choices, id: \.code) { choice in Text(choice.title).tag(Optional(choice.code)) }
+						}
+					}
 				}
 				.labelsHidden()
-				.pickerStyle(.segmented)
 				.fixedSize()
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("upgrade.accountType.\(row.detected.accountId)")
 				Spacer()
 			}
+			Text(row.chosen.title).font(.text(.body, weight: .semibold))
 			Text(row.chosen.sentence).fixedSize(horizontal: false, vertical: true)
 			Text(row.chosen.reason).foregroundStyle(.textSecondary)
 			if let line = row.chosen.onBudgetLoanLine {

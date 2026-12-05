@@ -31,8 +31,11 @@ struct AssistantAdviceTests {
 	static let caveat1 = "Activity and budgeted are the Budget screen's figures for each month. Room does not count carryover. Available is the Budget screen's figure at the end of October 2026."
 	static let caveat2 = "Hidden categories, goal categories and months with no budget aren't included. A category is left out of Room when any month ran over budget or had no activity, or when its room is under a quarter of its budget or under 1% of the total of the monthly budgets."
 
-	func block(_ figures: AdviceFigures) -> [String] {
-		AdviceBlock.text(figures, format: MoneyFormat()).components(separatedBy: "\n")
+	static let asked = "How these are worked out and what is left out:"
+	static let scope = "Hidden categories, goal categories and months with no budget aren't included."
+
+	func block(_ figures: AdviceFigures, withCaveats: Bool = false) -> [String] {
+		AdviceBlock.text(figures, format: MoneyFormat(), withCaveats: withCaveats).components(separatedBy: "\n")
 	}
 
 	@Test func scenarioRsBlockIsAI14_11CharacterForCharacter() {
@@ -45,15 +48,17 @@ struct AssistantAdviceTests {
 			"Together, the 2 shown: $157.68 a month of room.",
 			"Over budget:",
 			"- Dining: over in 3 of 3 months. Average activity $412.50 a month against $300.00 budgeted, $112.50 a month over.",
-			"Bringing Dining back to its monthly budget would free about $112.50 a month (average of 3 budgeted months in August to October 2026).",
-			"Only if asked how these are worked out or what is left out:",
-			Self.caveat1,
-			Self.caveat2
+			"Bringing Dining back to its monthly budget would free about $112.50 a month (average of 3 budgeted months in August to October 2026)."
 		])
 	}
 
+	@Test func aQuestionThatAskedForCaveatsGetsLines7To9() {
+		let lines = block(Self.scenarioR, withCaveats: true)
+		#expect(Array(lines.suffix(3)) == [Self.asked, Self.caveat1, Self.caveat2])
+		#expect(Array(lines.dropLast(3)) == block(Self.scenarioR), "AI-14.10: the default block followed by the caveat lines")
+	}
+
 	@Test func theBlocksShortFormsFollowAI14_4() {
-		let asked = "Only if asked how these are worked out or what is left out:"
 		let months = "Months: August to October 2026, the last 3 complete months. Figures are averages a month over those months."
 		#expect(block(Self.figures(room: .oneMonth, habits: .oneMonth, months: [Self.window[2]])) == [
 			"Figures from the budget",
@@ -63,13 +68,15 @@ struct AssistantAdviceTests {
 			"Figures from the budget",
 			"Months: no complete month of history yet."
 		])
-		#expect(block(Self.figures(room: .noBudgets, habits: .noBudgets)) == [
-			"Figures from the budget", months,
-			"No category has a monthly budget in August to October 2026, so there is nothing to compare.",
-			asked, Self.caveat2
+		let noBudget = "No category has a monthly budget in August to October 2026, so there is nothing to compare."
+		#expect(block(Self.figures(room: .noBudgets, habits: .noBudgets)) == ["Figures from the budget", months, noBudget])
+		#expect(block(Self.figures(room: .noBudgets, habits: .noBudgets), withCaveats: true) == [
+			"Figures from the budget", months, noBudget, Self.asked, Self.caveat1, Self.caveat2
 		])
-		#expect(block(Self.figures(room: .noRoom, habits: .nothingOver(largest: [Self.dining]))) == [
-			"Figures from the budget", months, "Room: none.", "Over budget: none.", asked, Self.caveat1, Self.caveat2
+		let nothing = Self.figures(room: .noRoom, habits: .nothingOver(largest: [Self.dining]))
+		#expect(block(nothing) == ["Figures from the budget", months, "Room: none.", "Over budget: none.", Self.scope], "AI-11.7 item 3: the scope of an absence stays once")
+		#expect(block(nothing, withCaveats: true) == [
+			"Figures from the budget", months, "Room: none.", "Over budget: none.", Self.asked, Self.caveat1, Self.caveat2
 		])
 		let overOnly = block(Self.figures(room: .noRoom, habits: .over(qualifying: 4, shown: [Self.dining], suggestion: 11_250, suggestionMonths: 3)))
 		#expect(overOnly[2] == "Room: none.")
@@ -82,9 +89,29 @@ struct AssistantAdviceTests {
 		let lines = try await BudgetRoomTool(context: context).run(AssistantToolInput([:])).components(separatedBy: "\n")
 		#expect(lines.first == "Budget room, August to October 2026: 2 categories ran steadily under their monthly budget.")
 		#expect(lines[3] == "Together, the 2 shown: $157.68 a month of room.")
-		#expect(lines[4] == Self.caveat1)
-		#expect(lines[5] == "Hidden categories, goal categories and months with no budget aren't included. A category is left out of this list when any month ran over budget or had no activity, or when its room is under a quarter of its budget or under 1% of the total of the monthly budgets.")
-		#expect(lines.count == 6)
+		#expect(lines.count == 4, "AI-11.7: lines 5 and 6 are caveat lines, absent unless asked")
+		let asked = try await BudgetRoomTool(context: context, caveats: .asked).run(AssistantToolInput([:])).components(separatedBy: "\n")
+		#expect(Array(asked.prefix(4)) == lines)
+		#expect(asked[4] == Self.caveat1)
+		#expect(asked[5] == "Hidden categories, goal categories and months with no budget aren't included. A category is left out of this list when any month ran over budget or had no activity, or when its room is under a quarter of its budget or under 1% of the total of the monthly budgets.")
+		#expect(asked.count == 6)
+	}
+
+	@Test func anAbsenceKeepsItsScopeSentenceWhateverWasAsked() async throws {
+		let none = Self.figures(room: .noRoom, habits: .nothingOver(largest: [Self.dining]))
+		let context = AssistantContext(queries: CannedQueries(advice: none), format: MoneyFormat(), today: "2026-11-22")
+		let room = try await BudgetRoomTool(context: context).run(AssistantToolInput([:])).components(separatedBy: "\n")
+		#expect(room == ["Budget room, August to October 2026: no category ran steadily under its monthly budget.", Self.scope])
+	}
+
+	@Test func aFollowUpThatAsksHowTheFiguresAreWorkedOutGetsTheBlockWithItsCaveatLines() async throws {
+		let recorder = RecordingPlugin()
+		let assistant = Self.assistant(recorder, advice: Self.scenarioR)
+		let question = "How do you work those out?"
+		_ = try await Self.drain(assistant.answer(question))
+		let prompt = try #require(recorder.conversations.last?.questions.last)
+		#expect(prompt == AdviceBlock.text(Self.scenarioR, format: MoneyFormat(), withCaveats: true) + "\n\n" + question)
+		#expect(prompt.contains(Self.asked))
 	}
 
 	@Test func anOverflowIsTheAI1_7LineInTheToolsAndNeverAFigure() async throws {
@@ -183,4 +210,12 @@ final class RecordingConversation: NSObject, AIPluginConversation, @unchecked Se
 	}
 
 	func reset() {}
+}
+
+extension CaveatSwitch {
+	static var asked: CaveatSwitch {
+		let on = CaveatSwitch()
+		on.set(true)
+		return on
+	}
 }

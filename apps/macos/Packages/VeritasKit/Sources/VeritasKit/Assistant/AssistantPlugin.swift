@@ -75,6 +75,7 @@ public final class PluginAssistant: AssistantAnswering {
 	private let context: AssistantContext
 	private let plugin: AssistantPlugin
 	private let asked = AskedQuestion()
+	private let caveats = CaveatSwitch()
 	private var conversation: Conversation?
 
 	private struct Conversation: @unchecked Sendable {
@@ -95,6 +96,7 @@ public final class PluginAssistant: AssistantAnswering {
 		self.conversation = conversation
 		let asked = asked
 		let context = context
+		caveats.set(caveatIntent(question: question))
 		return AsyncThrowingStream { continuation in
 			guard let conversation else {
 				continuation.finish(throwing: AssistantFailure(message: Self.unavailable))
@@ -133,14 +135,16 @@ public final class PluginAssistant: AssistantAnswering {
 		}
 	}
 
-	/// AI-14.4: an advice question carries the figures block ahead of it. Nil
-	/// when the figures overflow, so the answer is the AI-1.7 line and the
-	/// model isn't called.
+	/// AI-14.4: an advice question carries the figures block ahead of it, and
+	/// so does one that asks how the figures are worked out (AI-11.7 item 4),
+	/// which also gets the block's caveat lines. Nil when the figures
+	/// overflow, so the answer is the AI-1.7 line and the model isn't called.
 	static func prompt(for question: String, context: AssistantContext) async throws -> String? {
-		guard adviceIntent(question: question) else { return question }
+		let asksCaveats = caveatIntent(question: question)
+		guard adviceIntent(question: question) || asksCaveats else { return question }
 		do {
 			let figures = try await context.queries.adviceFigures(today: context.today)
-			return AdviceBlock.prompt(AdviceBlock.text(figures, format: context.format), question: question)
+			return AdviceBlock.prompt(AdviceBlock.text(figures, format: context.format, withCaveats: asksCaveats), question: question)
 		} catch FfiError.Overflow {
 			return nil
 		}
@@ -150,7 +154,7 @@ public final class PluginAssistant: AssistantAnswering {
 
 	private func makeConversation() -> Conversation? {
 		guard let entry = plugin.load() else { return nil }
-		let tools = PeriodGuardedTool.guarding(AssistantTools.all(context), asked: asked, queries: context.queries)
+		let tools = PeriodGuardedTool.guarding(AssistantTools.all(context, caveats: caveats), asked: asked, queries: context.queries)
 		let model = entry.conversation(
 			instructions: AssistantPrompt.instructions(today: context.today),
 			tools: tools.map(Self.description),

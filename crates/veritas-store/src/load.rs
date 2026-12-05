@@ -737,7 +737,7 @@ fn load_veritas_tables(
 		each_row(
 			conn,
 			"veritas_account_meta",
-			"SELECT account_id, kind, loan_rate_bps, loan_payment, loan_payment_day, lender \
+			"SELECT account_id, kind, loan_rate_bps, loan_payment, loan_payment_day, lender, label \
 			 FROM veritas_account_meta",
 			skipped,
 			|row| {
@@ -760,6 +760,7 @@ fn load_veritas_tables(
 						})
 						.transpose()?,
 					lender: text(at(row, 5)?)?,
+					label: text(at(row, 6)?)?,
 				};
 				data.account_meta.insert(account, meta);
 				Ok(())

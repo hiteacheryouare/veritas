@@ -244,6 +244,7 @@ fn account_meta_columns(row: &AccountMeta) -> Columns {
 				.map_or(Value::Null, |day| Value::Integer(i64::from(day))),
 		),
 		("lender", text(row.lender.as_deref())),
+		("label", text(row.label.as_deref())),
 	]
 }
 

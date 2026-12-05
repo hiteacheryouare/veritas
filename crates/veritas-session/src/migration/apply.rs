@@ -5,15 +5,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 use veritas_domain::{
-	AccountId, BudgetCell, CategoryGroupId, CategoryId, CategoryKind, CivilDate, CoreError, Goal,
-	GoalId, GoalStatus, MigrationApplied, MigrationAppliedRow, Money, Row, ScheduleId,
-	ScheduleMeta, ScheduleMetaRow, WidgetId, WidgetOverride, WidgetOverrideRow, is_goal_icon,
+	AccountId, AccountLabel, BudgetCell, CategoryGroupId, CategoryId, CategoryKind, CivilDate,
+	CoreError, Goal, GoalId, GoalStatus, MigrationApplied, MigrationAppliedRow, Money, Row,
+	ScheduleId, ScheduleMeta, ScheduleMetaRow, WidgetId, WidgetOverride, WidgetOverrideRow,
+	is_goal_icon,
 };
 use veritas_engine::goals as engine;
 
 use super::goal::goals_group;
 use super::{Conversion, Inputs, Suggestion, fingerprint, report, suggestions};
-use crate::account_type::{AccountType, set_account_type};
+use crate::account_type::set_account_label;
 use crate::categories;
 use crate::writes::{applied, rows as write_rows};
 
@@ -42,7 +43,7 @@ pub struct Selection {
 	/// The user's yes to showing a hidden Goals group again (MIG-4.5).
 	pub consent_show_goals_group: bool,
 	/// MIG-11: the account types the user changed on the Accounts step.
-	pub account_types: Vec<(AccountId, AccountType)>,
+	pub account_types: Vec<(AccountId, AccountLabel)>,
 }
 
 fn refuse(message: impl Into<String>) -> CoreError {
@@ -78,8 +79,8 @@ pub fn apply(inputs: &Inputs<'_>, selection: &Selection) -> Result<Vec<Row>, Cor
 		}
 	}
 	let mut planned: Vec<Row> = Vec::new();
-	for (account, account_type) in &selection.account_types {
-		planned.extend(set_account_type(inputs.data, account, *account_type)?);
+	for (account, label) in &selection.account_types {
+		planned.extend(set_account_label(inputs.data, account, *label)?);
 	}
 	let goals: Vec<(&Suggestion, &Edits)> = picked
 		.iter()

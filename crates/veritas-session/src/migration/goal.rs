@@ -190,6 +190,12 @@ pub(super) fn suggestions(inputs: &Inputs<'_>) -> Result<Vec<Suggestion>, CoreEr
 				"\"{}\" moves to the top of the Goals group.",
 				category.name
 			));
+			suggestion.available_now = Some(
+				inputs
+					.sheet
+					.category(inputs.today.year_month(), id)
+					.map_or(Money::ZERO, |cell| cell.balance),
+			);
 			suggestion.goal_preview = preview(
 				inputs,
 				id,
@@ -569,7 +575,7 @@ fn s2(
 			budgeted.len()
 		),
 		vec![
-			figure("available", available.minor()),
+			figure("available_end", available.minor()),
 			figure("budgeted_months", budgeted.len() as i64),
 			figure("smallest", smallest.minor()),
 			figure("largest", largest.minor()),
@@ -648,10 +654,17 @@ fn s2b(
 			months.len()
 		),
 		vec![
-			figure("available", available),
 			figure("budgeted_months", b as i64),
 			figure("months", months.len() as i64),
 			figure("spending_months", spending_months),
+			figure("budgeted_total", total),
+			figure("spent_total", spending_total),
+			figure("available_start", at_start),
+			figure("available_end", available),
+			figure(
+				"available_end_month",
+				i64::from(last.year()) * 100 + i64::from(last.month()),
+			),
 		],
 	))
 }

@@ -4,6 +4,23 @@ import VeritasCore
 /// The upgrade sheet's sentences with their figures (MIG-2.4, MIG-5.4,
 /// MIG-5.6).
 public enum UpgradeWords {
+	/// MIG-4.3: S2b's signal states the figure its test used, with the month
+	/// it is as of. It never says "now", because that figure is not this month's.
+	public static func signalText(_ signal: MigrationSignal, format: MoneyFormat) -> String {
+		guard signal.code == "s2b_builds",
+			let held = signal.figures.first(where: { $0.name == "available_end" }),
+			let stamp = signal.figures.first(where: { $0.name == "available_end_month" })
+		else { return signal.text }
+		let month = ReportPeriod.monthYear(Month(year: Int32(stamp.value / 100), month: UInt32(stamp.value % 100)))
+		return "\(signal.text) Held \(format.currency(held.value)) at the end of \(month)."
+	}
+
+	/// MIG-4.4 and GOAL-11.2: the envelope's available for the current month,
+	/// beside the target field.
+	public static func holdsNow(_ amount: Int64, format: MoneyFormat) -> String {
+		"Holds \(format.currency(amount)) now."
+	}
+
 	public static func kindName(_ kind: CategoryKind) -> String {
 		switch kind {
 		case .debtPrincipal: "debt paydown"
