@@ -136,6 +136,7 @@ struct WorkspaceView: View {
 			DashboardScreen(workspace: model)
 		} else if case .report(.card(let id)) = model.destination {
 			DashboardScreen(workspace: model, opening: id)
+				.id(id)
 		} else if case .report(let report) = model.destination {
 			ReportFocusScreen(workspace: model, report: report)
 				.id(report.rawValue)

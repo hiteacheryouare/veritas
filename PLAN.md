@@ -269,7 +269,7 @@ Sidebar:
 - **Goals**
 - **Reports** (the dashboard of widgets; Net Profit, Sankey, the standard reports and custom reports open from it)
 - **Insights** (Forecast, What-ifs, Wrapped, Statements, Tax, switched from the toolbar)
-- **Pinned** (any report, account or goal the user pinned; shown only once something is pinned, D85)
+- **Pinned** (any report, account or goal the user pinned; shown only once something is pinned, D89)
 - Settings: backups, Actual interop, AI, appearance
 
 ## 5.3 Design gate

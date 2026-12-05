@@ -43,6 +43,28 @@ final class PinsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testSwitchingBetweenTwoPinnedCardsShowsEachOne() {
+		let app = XCUIApplication.veritas(stub: "open")
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		app.sidebar("reports").click()
+		XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5))
+		for card in ["worth", "salary"] {
+			let widget = app.descendants(matching: .any)["widget.\(card)"]
+			XCTAssertTrue(widget.waitForExistence(timeout: 5), card)
+			widget.rightClick()
+			app.menuItems["Pin to Sidebar"].click()
+			XCTAssertTrue(app.sidebar("pinned.report.card:\(card)").waitForExistence(timeout: 5))
+		}
+
+		app.sidebar("pinned.report.card:worth").click()
+		XCTAssertTrue(app.screen("cardDetail").waitForExistence(timeout: 5))
+		let first = app.windows.firstMatch.title
+		XCTAssertFalse(first.isEmpty)
+		app.sidebar("pinned.report.card:salary").click()
+		XCTAssertTrue(waitUntil { app.windows.firstMatch.title != first }, "the second pin opens its own card, not \(first)")
+	}
+
+	@MainActor
 	func testPinsCanBeReorderedByDragging() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))

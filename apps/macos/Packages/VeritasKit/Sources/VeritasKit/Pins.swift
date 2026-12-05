@@ -105,7 +105,8 @@ extension WorkspaceModel {
 	}
 
 	/// What the Pinned section lists: each pin's current name, in pin order.
-	/// A pin whose report, account or goal is gone is left out.
+	/// A pin whose report, account or goal can't be found is left out of the
+	/// list, and stays pinned in case it comes back.
 	public func pinnedItems() async -> [PinnedItem] {
 		guard !pins.isEmpty else { return [] }
 		let wants = { (matches: (Pin) -> Bool) in self.pins.contains(where: matches) }
@@ -129,12 +130,25 @@ extension WorkspaceModel {
 		}
 	}
 
-	private func cardTitleIndex() async -> [String: String] {
-		let today = Self.today()
-		let sheets = await report { try await $0.dashboardSheets(today: today) } ?? []
-		return Dictionary(
+	/// The dashboard has loaded, so its card titles are current.
+	func noteCardTitles(_ sheets: [DashboardSheet]) {
+		let titles = Dictionary(
 			sheets.flatMap(\.cards).map { ($0.id, $0.title ?? $0.rawKind) },
 			uniquingKeysWith: { first, _ in first }
 		)
+		if titles != cardTitles { cardTitles = titles }
+		cardTitlesLoaded = true
+	}
+
+	/// Read from the core once per open budget, until the dashboard loads and
+	/// keeps them current.
+	private func cardTitleIndex() async -> [String: String] {
+		if !cardTitlesLoaded {
+			let today = Self.today()
+			if let sheets = await report({ try await $0.dashboardSheets(today: today) }) {
+				noteCardTitles(sheets)
+			}
+		}
+		return cardTitles
 	}
 }

@@ -43,6 +43,7 @@ struct CustomReportsScreen: View {
 	}
 
 	@ToolbarContentBuilder private var toolbar: some ToolbarContent {
+		ToolbarItem(placement: .navigation) { ReportBackButton(workspace: workspace) }
 		ReportChoiceToolbar(model: model, isChoosingRange: $isChoosingRange)
 		if model.canCreate {
 			ToolbarItem(placement: .primaryAction) {

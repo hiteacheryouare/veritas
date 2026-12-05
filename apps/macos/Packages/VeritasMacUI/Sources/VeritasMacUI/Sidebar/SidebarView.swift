@@ -21,10 +21,23 @@ struct SidebarView: View {
 	@State private var pinSelection: Pin?
 	@State private var pinned: [PinnedItem] = []
 
+	/// The pinned row that holds the highlight: the one clicked, while the page
+	/// is still its own. A page reached any other way is marked in its own row.
+	private var activePin: Pin? {
+		guard let pinSelection, pinSelection.destination == model.destination else { return nil }
+		return pinSelection
+	}
+
+	/// What the main rows mark as current. While a pinned row has the highlight,
+	/// none of them does, so one click never marks two rows.
+	private var listCurrent: Destination? {
+		activePin == nil ? model.destination : nil
+	}
+
 	private var selection: Binding<SidebarRow?> {
 		Binding(
 			get: {
-				if let pinSelection, pinSelection.destination == model.destination { return .pinned(pinSelection) }
+				if let activePin { return .pinned(activePin) }
 				return .destination(model.destination)
 			},
 			set: { row in
@@ -44,17 +57,17 @@ struct SidebarView: View {
 
 	var body: some View {
 		List(selection: selection) {
-			SectionRow(screen: .budget, current: model.destination)
-			SectionRow(screen: .accounts, current: model.destination)
+			SectionRow(screen: .budget, current: listCurrent)
+			SectionRow(screen: .accounts, current: listCurrent)
 			ForEach(model.overview?.accountGroups ?? []) { group in
-				SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: model.destination, model: model)
+				SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: listCurrent, model: model)
 			}
-			SectionRow(screen: .bills, current: model.destination)
-			SectionRow(screen: .goals, current: model.destination)
-			SectionRow(screen: .reports, current: model.destination)
-			SectionRow(screen: .insights, current: model.destination)
+			SectionRow(screen: .bills, current: listCurrent)
+			SectionRow(screen: .goals, current: listCurrent)
+			SectionRow(screen: .reports, current: listCurrent)
+			SectionRow(screen: .insights, current: listCurrent)
 			if !pinned.isEmpty {
-				PinnedRows(items: pinned, current: model.destination, model: model)
+				PinnedRows(items: pinned, selected: activePin, model: model)
 			}
 		}
 		.listStyle(.sidebar)
@@ -172,12 +185,13 @@ struct NoSystemHighlight: NSViewRepresentable {
 
 private struct SectionRow: View {
 	let screen: Screen
-	let current: Destination
+	let current: Destination?
 
 	/// The row marks its own screen and the pages that belong to it, such as
 	/// Net Profit under Reports. An account is marked in the account list.
 	private var isCurrent: Bool {
-		current == .screen(screen) || (screen != .accounts && current.marksSectionRow && current.section == screen)
+		guard let current else { return false }
+		return current == .screen(screen) || (screen != .accounts && current.marksSectionRow && current.section == screen)
 	}
 
 	var body: some View {
@@ -194,13 +208,13 @@ private struct SectionRow: View {
 /// close, in the order they dragged them to. It appears with the first pin.
 private struct PinnedRows: View {
 	let items: [PinnedItem]
-	let current: Destination
+	let selected: Pin?
 	let model: WorkspaceModel
 
 	var body: some View {
 		Section {
 			ForEach(items) { item in
-				PinnedRow(item: item, isCurrent: current == item.pin.destination)
+				PinnedRow(item: item, isCurrent: selected == item.pin)
 					.tag(SidebarRow.pinned(item.pin))
 					.contextMenu { PinMenuButton(model: model, pin: item.pin) }
 			}
@@ -264,7 +278,7 @@ private struct SidebarGroupRows: View {
 	let group: SidebarGroup
 	let format: MoneyFormat
 	let identities: IdentityDirectory
-	let current: Destination
+	let current: Destination?
 	let model: WorkspaceModel
 
 	var body: some View {

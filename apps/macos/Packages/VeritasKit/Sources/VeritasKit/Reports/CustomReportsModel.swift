@@ -299,6 +299,7 @@ public final class DashboardModel {
 		hasLoaded = true
 		guard let sheets = loaded else { return }
 		self.sheets = sheets
+		workspace.noteCardTitles(sheets)
 		if pageID == nil || !sheets.contains(where: { $0.id == pageID }) { pageID = sheets.first?.id }
 		let names = await workspace.budgetNames()
 		guard generation == loadGeneration else { return }

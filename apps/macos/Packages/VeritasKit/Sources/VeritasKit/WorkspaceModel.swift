@@ -35,6 +35,10 @@ public final class WorkspaceModel {
 	public private(set) var integrityReport: IntegrityReport?
 	/// What the sidebar's Pinned section lists, kept per budget on this Mac.
 	public internal(set) var pins: [Pin] = []
+	/// Dashboard card titles, kept from the dashboard's last load so the sidebar
+	/// never computes every widget just to name a pinned card.
+	var cardTitles: [String: String] = [:]
+	var cardTitlesLoaded = false
 	public private(set) var budgetList: [BudgetListingItem]?
 	public var isOpenPickerShown = false
 	/// The budget a Delete is waiting on the user's word for.
@@ -564,10 +568,6 @@ public final class WorkspaceModel {
 			present(FfiError.Io(message: "\(deletion.title) is open in another window. Close it there first."))
 			return
 		}
-		do {
-			try await library.trashBudget(at: deletion.folder)
-		} catch {
-			present(error)
 		if deletion.isOpen {
 			await closeBudget()
 			guard !recents.isHeld(deletion.folder) else {
@@ -575,6 +575,10 @@ public final class WorkspaceModel {
 				return
 			}
 		}
+		do {
+			try await library.trashBudget(at: deletion.folder)
+		} catch {
+			present(error)
 			return
 		}
 		recents.remove(deletion.folder)
@@ -618,6 +622,8 @@ public final class WorkspaceModel {
 		canExport = false
 		settings = nil
 		pins = []
+		cardTitles = [:]
+		cardTitlesLoaded = false
 		identities = .empty
 		integrityReport = nil
 		sheet = nil
