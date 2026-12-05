@@ -33,7 +33,9 @@ impl Command {
 			Command::AssignToUnderfunded { .. } => UndoName::AssignToUnderfunded,
 			Command::FundGoalsMonthly { .. } => UndoName::FundGoals,
 			Command::SetCarryover { .. } => UndoName::RollOverOverspending,
-			Command::SetCategoryNote { .. } | Command::SetAccountNote { .. } => UndoName::EditNote,
+			Command::SetCategoryNote { .. }
+			| Command::SetCategoryGroupNote { .. }
+			| Command::SetAccountNote { .. } => UndoName::EditNote,
 			Command::ApplySuggestions { .. } => UndoName::ApplySuggestions,
 
 			Command::CreateCategory { .. } | Command::CreateKindCategory { .. } => {
@@ -416,6 +418,13 @@ mod tests {
 		};
 		assert_eq!(name(off_budget(true)), "Move Off Budget");
 		assert_eq!(name(off_budget(false)), "Move On Budget");
+		assert_eq!(
+			name(Command::SetCategoryGroupNote {
+				group_id: "g".to_owned(),
+				text: String::new(),
+			}),
+			"Edit Note"
+		);
 	}
 
 	#[test]

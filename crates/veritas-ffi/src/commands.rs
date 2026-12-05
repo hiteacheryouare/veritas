@@ -87,6 +87,11 @@ pub enum Command {
 		category_id: String,
 		text: String,
 	},
+	/// v39. A category group's note. Blank text removes it.
+	SetCategoryGroupNote {
+		group_id: String,
+		text: String,
+	},
 	/// A new category at the top of its group (R-BUD-5). Its id comes back in
 	/// the `Change`.
 	CreateCategory {
@@ -1054,6 +1059,9 @@ impl Command {
 					id: id.to_string(),
 					text: (!text.is_empty()).then(|| text.to_owned()),
 				})])
+			}
+			Command::SetCategoryGroupNote { group_id, text } => {
+				categories::set_group_note(data, &group(group_id), text)
 			}
 			Command::CreateCategory { group_id, name } => {
 				categories::create_category(data, &group(group_id), name).map(|(rows, _)| rows)

@@ -5,7 +5,7 @@
 
 use veritas_domain::{
 	BudgetCell, BudgetData, Category, CategoryGroup, CategoryGroupId, CategoryId, CategoryMapping,
-	CategoryMeta, CategoryMetaRow, CivilDate, CoreError, Money, Row, YearMonth,
+	CategoryMeta, CategoryMetaRow, CivilDate, CoreError, Money, Note, Row, YearMonth,
 };
 use veritas_store::new_id;
 
@@ -68,6 +68,21 @@ fn live_group<'a>(
 			entity: "category group",
 			id: id.to_string(),
 		})
+}
+
+/// A group's note lives in `notes` under the group's id, as a category's
+/// does (SidebarGroup.tsx:191). Blank text removes it.
+pub fn set_group_note(
+	data: &BudgetData,
+	id: &CategoryGroupId,
+	text: &str,
+) -> Result<Vec<Row>, CoreError> {
+	live_group(data, id)?;
+	let text = text.trim();
+	Ok(vec![Row::Note(Note {
+		id: id.to_string(),
+		text: (!text.is_empty()).then(|| text.to_owned()),
+	})])
 }
 
 fn name(text: &str, what: &str) -> Result<String, CoreError> {
@@ -546,5 +561,46 @@ mod tests {
 			[("c1".to_owned(), 16386.0), ("c2".to_owned(), 32770.0)]
 		);
 		assert_eq!(order, 1.5);
+	}
+
+	#[test]
+	fn a_group_note_is_a_notes_row_under_the_group_id_and_a_deleted_group_has_none() {
+		let mut data = BudgetData::empty(veritas_domain::BudgetType::Envelope);
+		let group = |id: &str, tombstone| CategoryGroup {
+			id: CategoryGroupId::new(id),
+			name: id.to_owned(),
+			is_income: false,
+			hidden: false,
+			sort_order: 1.0,
+			tombstone,
+		};
+		for row in [group("live", false), group("gone", true)] {
+			data.category_groups.insert(row.id.clone(), row);
+		}
+		let rows = set_group_note(&data, &CategoryGroupId::new("live"), "  Bills \n").unwrap();
+		assert_eq!(
+			rows,
+			[Row::Note(Note {
+				id: "live".to_owned(),
+				text: Some("Bills".to_owned())
+			})]
+		);
+		let rows = set_group_note(&data, &CategoryGroupId::new("live"), " ").unwrap();
+		assert_eq!(
+			rows,
+			[Row::Note(Note {
+				id: "live".to_owned(),
+				text: None
+			})]
+		);
+		for id in ["gone", "never"] {
+			assert!(matches!(
+				set_group_note(&data, &CategoryGroupId::new(id), "x"),
+				Err(CoreError::NotFound {
+					entity: "category group",
+					..
+				})
+			));
+		}
 	}
 }
