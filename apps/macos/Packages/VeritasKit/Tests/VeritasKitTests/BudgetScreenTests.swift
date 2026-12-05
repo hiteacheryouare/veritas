@@ -469,6 +469,8 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	static let month = Month(year: 2026, month: 11)
 	let canExport = true
 	var commands: [Command] = []
+	var tagCompletion: TagCompletion?
+	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion? { tagCompletion }
 	var hideRent = false
 	var goals: [GoalSummary] = []
 	var history = CategoryHistory(transactions: 0, budgetedMonths: 0, taxBucket: nil)

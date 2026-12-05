@@ -48,6 +48,7 @@ struct WorkspaceWindow: View {
 		.background(.surfaceWindow)
 		.tint(Color.accent)
 		.environment(\.identities, model.identities)
+		.environment(\.tagDirectory, model.tagDirectory)
 		.focusedSceneValue(\.workspace, model)
 		.focusedSceneValue(\.tour, tour)
 		.fileImporter(isPresented: $model.isImportPanelShown, allowedContentTypes: [.zip]) { result in

@@ -47,6 +47,8 @@ public final class WorkspaceModel {
 	public private(set) var upgradedKeys: Set<String> = []
 	/// What each account and category shows beside its name (R-ACC).
 	public private(set) var identities = IdentityDirectory.empty
+	/// The tags and the colors of their chips.
+	public private(set) var tagDirectory = TagDirectory.empty
 	/// A Revert started from a screen, kept while it asks a question
 	/// (MIG-4.7, MIG-5.6).
 	public var reverting: UpgradeModel?
@@ -540,6 +542,7 @@ public final class WorkspaceModel {
 		settings = nil
 		collapsedGroups = []
 		identities = .empty
+		tagDirectory = .empty
 		integrityReport = nil
 		sheet = nil
 		comparedScenarios = []
@@ -553,6 +556,7 @@ public final class WorkspaceModel {
 			apply(try await session.overview())
 			upgradedKeys = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
 			identities = try await Self.identities(of: session)
+			await refreshTags(of: session)
 			if sheet == .integrityReport, integrityReport == .budget(findings: nil) {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
@@ -676,6 +680,7 @@ public final class WorkspaceModel {
 			apply(overview)
 			collapsedGroups = localSettings.collapsedGroups(for: overview.directory)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
+			await refreshTags(of: opened)
 			phase = .open
 			hold(overview.directory)
 			recents.opened(name: overview.name, folder: overview.directory)
@@ -721,6 +726,11 @@ public final class WorkspaceModel {
 		}
 	}
 
+	private func refreshTags(of session: any BudgetSession) async {
+		let loaded = TagDirectory(tags: (try? await session.tags()) ?? [])
+		if loaded != tagDirectory { tagDirectory = loaded }
+	}
+
 	private static func identities(of session: any BudgetSession) async throws -> IdentityDirectory {
 		IdentityDirectory(accounts: try await session.accountIdentities(), categories: try await session.categoryEmojis())
 	}
@@ -732,5 +742,20 @@ public final class WorkspaceModel {
 		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }) {
 			destination = .screen(.accounts)
 		}
+	}
+}
+
+public extension WorkspaceModel {
+	/// A tag's chip color: `nil` is the theme's. Works for a tag only written in notes.
+	func setTagColor(_ tag: String, _ color: String?) async {
+		await perform(.setTagColor(tag: tag, color: color))
+	}
+
+	func setTagHidden(_ tag: String, _ hidden: Bool) async {
+		await perform(.setTagHidden(tag: tag, hidden: hidden))
+	}
+
+	func deleteTag(_ tag: String) async {
+		await perform(.deleteTag(tag: tag))
 	}
 }

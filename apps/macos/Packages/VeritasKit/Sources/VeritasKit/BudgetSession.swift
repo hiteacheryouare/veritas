@@ -223,6 +223,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory
 	/// Every tag, most used first.
 	func tags() async throws -> [TagSummary]
+	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion?
 
 	/// Whether the core can add, remove and configure widgets and dashboards,
 	/// and save report filters. Until it can, those actions stay hidden.

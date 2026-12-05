@@ -184,7 +184,11 @@ final class BudgetJourneyTests: XCTestCase {
 		text.click()
 		text.typeText("Guitar strings in January")
 		app.buttons["note.save"].click()
-		XCTAssertTrue(hobbies.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Note: Guitar strings in January")).firstMatch.waitForExistence(timeout: 5))
+		let mark = hobbies.descendants(matching: .any)["note.indicator"]
+		XCTAssertTrue(mark.waitForExistence(timeout: 5))
+		XCTAssertEqual(mark.value as? String, "Guitar strings in January")
+		mark.hover()
+		XCTAssertTrue(app.descendants(matching: .any)["note.content"].waitForExistence(timeout: 5), "hovering the mark reads the note without editing it")
 		attachScreenshot(of: app, named: "budget-note")
 	}
 

@@ -18,6 +18,7 @@ struct AccountRegisterScreen: View {
 	@State private var reconcile: ReconcileModel?
 	@State private var search = ""
 	@State private var isChoosingPicture = false
+	@State private var isEditingNote = false
 
 	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil) {
 		self.workspace = workspace
@@ -74,8 +75,13 @@ struct AccountRegisterScreen: View {
 					accountID: accountID,
 					name: account?.name,
 					shown: workspace.identities.shown(forAccount: accountID, name: account?.name ?? ""),
-					isReadOnly: register.isReadOnly
+					note: account?.note,
+					isReadOnly: register.isReadOnly,
+					editNote: { if !register.isReadOnly { isEditingNote = true } }
 				) { isChoosingPicture = true }
+				.popover(isPresented: $isEditingNote, arrowEdge: .bottom) {
+					NotePrompt(text: account?.note ?? "") { text in await accounts.setNote(accountID, text) }
+				}
 				// The summary's line is held from the first frame, so the table doesn't drop when the account loads.
 				Group {
 					if let account {
@@ -433,7 +439,9 @@ private struct AccountHeader: View {
 	let accountID: String
 	let name: String?
 	let shown: AccountIdentityShown
+	let note: String?
 	let isReadOnly: Bool
+	let editNote: () -> Void
 	let change: () -> Void
 
 	var body: some View {
@@ -455,6 +463,9 @@ private struct AccountHeader: View {
 					.font(.text(.title, weight: .semibold))
 					.lineLimit(1)
 					.accessibilityIdentifier("account.title")
+				if let note {
+					NoteIndicator(note: note, edit: editNote)
+				}
 			}
 		}
 		.frame(height: 32)

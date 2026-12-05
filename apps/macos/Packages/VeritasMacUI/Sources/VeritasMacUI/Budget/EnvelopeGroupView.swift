@@ -10,6 +10,7 @@ struct EnvelopeGroupView: View {
 	let dense: Bool
 	@State private var isAdding = false
 	@State private var isRenaming = false
+	@State private var isEditingNote = false
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
@@ -23,6 +24,9 @@ struct EnvelopeGroupView: View {
 						.frame(width: 10)
 					Text(group.name)
 						.font(.text(.body, weight: .semibold))
+					if let note = group.note {
+						NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
+					}
 				}
 			} bar: {
 				Color.clear
@@ -46,6 +50,7 @@ struct EnvelopeGroupView: View {
 					if !group.isIncome {
 						Button("New Envelope…") { isAdding = true }
 					}
+					Button(group.note == nil ? "Add Note…" : "Edit Note…") { isEditingNote = true }
 					Button("Rename Group…") { isRenaming = true }
 					Button(group.hidden ? "Show Group" : "Hide Group") { Task { await screen.setGroupHidden(group.id, !group.hidden) } }
 				}
@@ -55,6 +60,9 @@ struct EnvelopeGroupView: View {
 				NamePrompt(title: "New envelope in \(group.name)", action: "Add envelope") { name in
 					await screen.createEnvelope(in: group.id, named: name)
 				}
+			}
+			.popover(isPresented: $isEditingNote, arrowEdge: .bottom) {
+				GroupNotePopover(screen: screen, group: group)
 			}
 			.popover(isPresented: $isRenaming, arrowEdge: .bottom) {
 				NamePrompt(title: "Rename group", action: "Rename", name: group.name) { name in
@@ -77,7 +85,7 @@ struct EnvelopeGroupView: View {
 			}
 			.accessibilityElement(children: .combine)
 			.accessibilityAddTraits([.isHeader, .isButton])
-			.accessibilityValue(isCollapsed ? "Collapsed" : "Expanded")
+			.accessibilityValue((isCollapsed ? "Collapsed" : "Expanded") + (group.note.map { ". Note: " + $0 } ?? ""))
 			.accessibilityAction { toggle(all: false) }
 			.accessibilityIdentifier("group.\(group.id)")
 			if !isCollapsed {

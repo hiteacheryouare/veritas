@@ -66,6 +66,7 @@ struct WorkspaceView: View {
 				}
 				.navigationTitle(model.title(of: model.destination))
 				.environment(\.identities, model.identities)
+				.environment(\.tagDirectory, model.tagDirectory)
 				.toolbar { WorkspaceToolbar(model: model, offersAssistant: offersAssistant) }
 				.inspector(isPresented: Binding(get: { offersAssistant && model.isAssistantShown }, set: { model.isAssistantShown = $0 })) {
 					if let assistant {

@@ -379,6 +379,10 @@ public final class BudgetScreenModel {
 		if await workspace.perform(.setCategoryNote(categoryId: id, text: text)) { await load() }
 	}
 
+	public func setGroupNote(_ id: String, _ text: String) async {
+		await run(.setCategoryGroupNote(groupId: id, text: text))
+	}
+
 	/// What happens when the user deletes an envelope (R-BUD-5): one with
 	/// history is archived instead, and a real delete moves its history.
 	public enum Removal: Hashable, Sendable {
