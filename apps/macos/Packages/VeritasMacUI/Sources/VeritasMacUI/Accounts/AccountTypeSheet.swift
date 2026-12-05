@@ -25,6 +25,11 @@ struct AccountTypeSheet: View {
 						.accessibilityIdentifier("accountType.picker")
 					}
 				}
+				if model.canKeepCurrent {
+					Button("Keep as \(info.accountType.title)") { Task { await model.choose(info.accountType) } }
+						.disabled(model.isReadOnly)
+						.accessibilityIdentifier("accountType.keep")
+				}
 				VStack(alignment: .leading, spacing: Spacing.s2) {
 					Text(info.sentence)
 					Text(info.reason).foregroundStyle(.textSecondary)

@@ -343,19 +343,21 @@ fn room(
 	let total = compared.iter().try_fold(Money::ZERO, |sum, compared| {
 		sum.checked_add(Money::from_minor(compared.category.average_budgeted))
 	})?;
-	let mut listed: Vec<RoomCategory> = compared
-		.into_iter()
-		.filter_map(|compared| {
-			let category = &compared.category;
-			let room = category.average_budgeted - category.average_activity;
-			let listed = 2 * compared.under_months > category.budgeted_months
-				&& category.over_months == 0
-				&& compared.idle_months == 0
-				&& i128::from(category.average_activity) * 100
-					<= i128::from(category.average_budgeted) * ROOM_MAX_ACTIVITY_PERCENT
-				&& room > 0 && i128::from(room) * 100
-				>= i128::from(total.minor()) * ROOM_MIN_TOTAL_PERCENT;
-			listed.then(|| RoomCategory {
+	let mut listed: Vec<RoomCategory> = Vec::new();
+	for compared in compared {
+		let category = &compared.category;
+		let room = Money::from_minor(category.average_budgeted)
+			.checked_sub(Money::from_minor(category.average_activity))?
+			.minor();
+		let qualifies = 2 * compared.under_months > category.budgeted_months
+			&& category.over_months == 0
+			&& compared.idle_months == 0
+			&& i128::from(category.average_activity) * 100
+				<= i128::from(category.average_budgeted) * ROOM_MAX_ACTIVITY_PERCENT
+			&& room > 0
+			&& i128::from(room) * 100 >= i128::from(total.minor()) * ROOM_MIN_TOTAL_PERCENT;
+		if qualifies {
+			listed.push(RoomCategory {
 				category_id: category.category_id.clone(),
 				name: category.name.clone(),
 				group_name: category.group_name.clone(),
@@ -365,9 +367,9 @@ fn room(
 				average_budgeted: category.average_budgeted,
 				room,
 				available: compared.available,
-			})
-		})
-		.collect();
+			});
+		}
+	}
 	if listed.is_empty() {
 		return Ok(RoomOutcome::NoRoom);
 	}

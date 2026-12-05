@@ -1836,6 +1836,43 @@ fn one_payment_into_a_known_debt_is_shown_but_never_pre_ticked() {
 }
 
 #[test]
+fn moved_into_an_account_sums_its_primary_legs_by_what_they_count_as() {
+	let mut budget = Budget::new();
+	budget.account("checking", "Checking", false);
+	budget.opening("checking", 1_000_000);
+	budget.account("loan", "Student Loan", true);
+	budget.opening("loan", -500_000);
+	budget.group("bills", "Bills", false, 1.0);
+	budget.category("student", "Student Loan", "bills", 1.0);
+	for date in ["2026-08-20", "2026-09-20", "2026-10-20"] {
+		budget.transfer("checking", "loan", "student", date, 38_550);
+	}
+	budget.transfer("checking", "loan", "student", "2025-09-20", 99_999);
+	let loan = AccountId::new("loan");
+	let moved =
+		crate::account_type::moved_into(&classify(&budget.data), &loan, day(TODAY)).unwrap();
+	assert_eq!(
+		moved.expenses,
+		Money::from_minor(115_650),
+		"a payment under an expense category counts as Expenses, and the leg before the 12 months is left out"
+	);
+	assert_eq!(moved.debt_paydown, Money::ZERO);
+
+	budget.data.category_meta.insert(
+		veritas_domain::CategoryId::new("student"),
+		veritas_domain::CategoryMeta {
+			kind: Some(CategoryKind::DebtPrincipal),
+			tax_bucket: None,
+			archived_on: None,
+		},
+	);
+	let moved =
+		crate::account_type::moved_into(&classify(&budget.data), &loan, day(TODAY)).unwrap();
+	assert_eq!(moved.debt_paydown, Money::from_minor(115_650));
+	assert_eq!(moved.expenses, Money::ZERO);
+}
+
+#[test]
 fn a_pending_account_type_changes_what_the_wizard_suggests() {
 	let budget = three_loans();
 	let pinned = crate::account_type::pinned(

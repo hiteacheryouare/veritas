@@ -30,8 +30,15 @@ public final class AccountTypeModel: Identifiable {
 		if let found = await workspace.report({ try await $0.accountType(id, today: today) }) { info = found }
 	}
 
+	/// ST-11.4: a type the user hasn't set can be pinned as it stands, so a
+	/// later balance or loan detail can't move the account.
+	public var canKeepCurrent: Bool {
+		guard let info else { return false }
+		return info.reason != AccountTypeWords.pinnedReason
+	}
+
 	public func choose(_ type: AccountType) async {
-		guard let info, info.accountType != type else { return }
+		guard let info, info.accountType != type || canKeepCurrent else { return }
 		problem = nil
 		let done = await workspace.perform(.setAccountType(accountId: accountID, accountType: type), inline: { problem = $0 })
 		if done { await load() }

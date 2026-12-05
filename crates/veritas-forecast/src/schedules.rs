@@ -643,7 +643,13 @@ impl Forecaster<'_> {
 			let (Some(payment), Some(day)) = (meta.loan_payment, meta.loan_payment_day) else {
 				continue;
 			};
-			if !veritas_reports::placement(self.budget, loan, Money::ZERO).liability
+			let off_budget = self
+				.budget
+				.accounts
+				.get(loan)
+				.is_some_and(|account| account.off_budget);
+			if !off_budget
+				|| !veritas_reports::placement(self.budget, loan, Money::ZERO).liability
 				|| scheduled.contains(loan)
 			{
 				continue;

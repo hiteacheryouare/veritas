@@ -68,6 +68,18 @@ struct UpgradeModelTests {
 		#expect(model.pending.isEmpty)
 	}
 
+	@Test func anAccountTypeTheUserHasNotSetCanBePinnedAsItStands() async {
+		let session = UpgradeSession()
+		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		let model = AccountTypeModel(workspace: workspace, accountID: "mortgage")
+		await model.load()
+		#expect(model.canKeepCurrent, "ST-11.4: a rule decided it, so keeping it is a choice")
+		session.typeReason = "Set by you."
+		await model.load()
+		#expect(!model.canKeepCurrent, "already pinned")
+	}
+
 	@Test func aBudgetWithNoOpenAccountHasNoAccountsStep() async {
 		let session = UpgradeSession()
 		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
@@ -352,6 +364,11 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	var turned: [GoalRequest] = []
 	var turnedBack: [String] = []
 	var offerRefusal: String?
+	var typeReason = "Nothing marks it as a debt."
+
+	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo {
+		AccountTypeInfo(accountId: accountID, name: "Mortgage", balance: 0, offBudget: true, accountType: .loan, title: "Loan", groupTitle: "Loans", sentence: "", reason: typeReason, onBudgetLoanLine: nil, actualType: nil, choices: [.investmentOrOtherAsset, .loan], movedInto: [])
+	}
 
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] {
 		accountTypeCalls.append(pending)
