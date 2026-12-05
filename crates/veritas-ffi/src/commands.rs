@@ -509,6 +509,31 @@ pub enum Command {
 		tag: String,
 		meaning: Option<crate::tax_setup::TaxTagMeaning>,
 	},
+	/// v39. A tag's color as `#RRGGBB` in any case, or `nil` for the theme's.
+	/// Found by exact name; a tag only written in notes gets a row, and a
+	/// deleted one comes back. Any other color text is `Invalid`. The `tag`
+	/// entity.
+	SetTagColor {
+		tag: String,
+		color: Option<String>,
+	},
+	/// v39. Actual's `createTag`: a new row, or the row of that name brought
+	/// back with no color or description. The name must be one word without
+	/// `#`, else `Invalid`.
+	CreateTag {
+		tag: String,
+	},
+	/// v39. Hides a tag from the suggestions, or shows it again. A tag with
+	/// no row gets one.
+	SetTagHidden {
+		tag: String,
+		hidden: bool,
+	},
+	/// v39. Deletes the tag's row and leaves every note as written. A tag
+	/// with no live row is `NotFound`.
+	DeleteTag {
+		tag: String,
+	},
 	/// v16. A new what-if (R-FC-2). Its id comes back as the `scenario`
 	/// entity. A blank name, or one another what-if has
 	/// (case-insensitively), is `Invalid`. v17: `firstEvent` makes the
@@ -1359,6 +1384,14 @@ impl Command {
 			Command::SetTaxTag { tag, meaning } => {
 				veritas_session::tax::set_tax_tag(data, tag, meaning.map(Into::into))
 			}
+			Command::SetTagColor { tag, color } => {
+				veritas_session::tags::set_tag_color(data, tag, color.as_deref())
+			}
+			Command::CreateTag { tag } => veritas_session::tags::create_tag(data, tag),
+			Command::SetTagHidden { tag, hidden } => {
+				veritas_session::tags::set_tag_hidden(data, tag, *hidden)
+			}
+			Command::DeleteTag { tag } => veritas_session::tags::delete_tag(data, tag),
 			_ => Err(CoreError::Internal(
 				"a budget command was planned without the envelope sheet".to_owned(),
 			)),

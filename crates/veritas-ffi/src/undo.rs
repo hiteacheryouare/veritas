@@ -147,6 +147,12 @@ impl Command {
 			Command::SetCategoryTaxBucket { .. } => UndoName::ChangeTaxBucket,
 			Command::SetTaxTag { .. } => UndoName::ChangeTaxTag,
 
+			Command::SetTagColor { .. } => UndoName::SetTagColor,
+			Command::CreateTag { .. } => UndoName::CreateTag,
+			Command::SetTagHidden { hidden: true, .. } => UndoName::HideTag,
+			Command::SetTagHidden { hidden: false, .. } => UndoName::ShowTag,
+			Command::DeleteTag { .. } => UndoName::DeleteTag,
+
 			Command::CreateScenario { .. } => UndoName::AddWhatIf,
 			Command::RenameScenario { .. } => UndoName::RenameWhatIf,
 			Command::DeleteScenario { .. } => UndoName::DeleteWhatIf,
@@ -418,6 +424,12 @@ mod tests {
 		};
 		assert_eq!(name(off_budget(true)), "Move Off Budget");
 		assert_eq!(name(off_budget(false)), "Move On Budget");
+		let tag_hidden = |hidden| Command::SetTagHidden {
+			tag: "t".to_owned(),
+			hidden,
+		};
+		assert_eq!(name(tag_hidden(true)), "Hide Tag");
+		assert_eq!(name(tag_hidden(false)), "Show Tag");
 		assert_eq!(
 			name(Command::SetCategoryGroupNote {
 				group_id: "g".to_owned(),
