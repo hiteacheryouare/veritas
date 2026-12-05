@@ -5,13 +5,13 @@ export const paycheckCents = 400000;
 
 export const envelopes: Envelope[] = [
   { id: "rent", label: "Rent", group: "needs", hint: "Rent or mortgage, due on the 1st", cents: 125000 },
-  { id: "utilities", label: "Utilities & phone", group: "needs", hint: "Power, water, internet and phone", cents: 22000 },
+  { id: "utilities", label: "Utilities & phone", group: "needs", hint: "Power, internet and phone", cents: 22000 },
   { id: "groceries", label: "Groceries & household", group: "needs", hint: "Food at home, cleaning, toiletries", cents: 50000 },
   { id: "transport", label: "Transport", group: "needs", hint: "Gas, transit, parking", cents: 18000 },
   { id: "loan", label: "Student loan payment", group: "needs", hint: "Minimum monthly payment", cents: 25000 },
-  { id: "irregular", label: "Yearly & quarterly bills", group: "needs", hint: "Insurance, registration and a car repair estimate", cents: 20000 },
+  { id: "irregular", label: "Yearly bills", group: "needs", hint: "Car insurance, renters insurance, registration and a repair estimate", cents: 20000 },
   { id: "dining", label: "Dining out", group: "wants", hint: "Restaurants, takeout, coffee", cents: 30000 },
-  { id: "fun", label: "Fun & shopping", group: "wants", hint: "Clothes, hobbies, going out", cents: 50000 },
+  { id: "fun", label: "Fun & shopping", group: "wants", hint: "Clothes, hobbies, tickets", cents: 50000 },
   { id: "emergency", label: "Emergency savings", group: "savings", hint: "For the bill nobody planned", cents: 40000 },
   { id: "trip", label: "Trip fund", group: "savings", hint: "A trip later this year", cents: 20000 },
 ];
