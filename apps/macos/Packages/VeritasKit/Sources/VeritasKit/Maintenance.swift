@@ -66,6 +66,9 @@ public protocol LocalBudgetSettings: Sendable {
 	func rememberBackupFolder(_ folder: URL?, for budget: URL) throws
 	func backupSchedule(for budget: URL) -> BackupSchedule
 	func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL)
+	/// The sidebar's pinned reports, accounts and goals, in order.
+	func pins(for budget: URL) -> [Pin]
+	func setPins(_ pins: [Pin], for budget: URL)
 }
 
 public extension AuditCheck {

@@ -124,13 +124,21 @@ struct WorkspaceView: View {
 			WrappedScreen(workspace: model)
 		} else if model.destination == .screen(.goals) {
 			GoalsScreen(workspace: model)
+		} else if case .goal(let id) = model.destination {
+			GoalsScreen(workspace: model, focusing: id)
+				.id(id)
 		} else if model.destination == .screen(.accounts) {
 			AccountsScreen(workspace: model)
 		} else if case .account(let id) = model.destination {
 			AccountRegisterScreen(workspace: model, accountID: id)
 				.id(id)
-		} else if model.destination == .screen(.reports) || model.destination == .screen(.dashboard) {
+		} else if model.destination == .screen(.reports) {
 			DashboardScreen(workspace: model)
+		} else if case .report(.card(let id)) = model.destination {
+			DashboardScreen(workspace: model, opening: id)
+		} else if case .report(let report) = model.destination {
+			ReportFocusScreen(workspace: model, report: report)
+				.id(report.rawValue)
 		} else if model.destination == .screen(.netProfit) {
 			NetProfitScreen(workspace: model)
 		} else if model.destination == .screen(.sankey) {

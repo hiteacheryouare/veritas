@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+@testable import VeritasKit
+
+@MainActor
+struct PinsTests {
+	@Test func aReportKnowsWhereItOpens() {
+		#expect(ReportRef.netProfit.destination == .screen(.netProfit))
+		#expect(ReportRef.sankey.destination == .screen(.sankey))
+		#expect(ReportRef.custom(id: "r").destination == .report(.custom(id: "r")))
+		#expect(Pin.account(id: "a").destination == .account(id: "a"))
+		#expect(Pin.goal(id: "g").destination == .goal(id: "g"))
+	}
+
+	@Test func pinsSurviveEncoding() throws {
+		let pins: [Pin] = [.report(.netProfit), .report(.standard(.netWorth)), .report(.custom(id: "r")), .report(.card(id: "w")), .account(id: "a"), .goal(id: "g")]
+		let decoded = try JSONDecoder().decode([Pin].self, from: JSONEncoder().encode(pins))
+		#expect(decoded == pins)
+	}
+
+	@Test func aNewPinGoesLastAndTogglingAgainUnpinsIt() async {
+		let model = WorkspaceModel(library: SwitchingLibrary(), recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: URL(filePath: "/tmp/budgets/a", directoryHint: .isDirectory))
+		model.togglePin(.account(id: "checking"))
+		model.togglePin(.goal(id: "laptop"))
+		#expect(model.pins == [.account(id: "checking"), .goal(id: "laptop")])
+		#expect(model.isPinned(.goal(id: "laptop")))
+		model.togglePin(.account(id: "checking"))
+		#expect(model.pins == [.goal(id: "laptop")])
+		#expect(!model.isPinned(.account(id: "checking")))
+	}
+
+	@Test func reorderingKeepsPinsThatCantBeShown() async {
+		let model = WorkspaceModel(library: SwitchingLibrary(), recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: URL(filePath: "/tmp/budgets/a", directoryHint: .isDirectory))
+		for pin in [Pin.goal(id: "a"), .goal(id: "gone"), .goal(id: "b")] { model.togglePin(pin) }
+		model.reorderPins([.goal(id: "b"), .goal(id: "a")])
+		#expect(model.pins == [.goal(id: "b"), .goal(id: "a"), .goal(id: "gone")])
+	}
+
+	@Test func pinsAreKeptPerBudgetAndComeBackWithIt() async {
+		let settings = InMemoryBudgetSettings()
+		let library = SwitchingLibrary()
+		let a = URL(filePath: "/tmp/budgets/a", directoryHint: .isDirectory)
+		let b = URL(filePath: "/tmp/budgets/b", directoryHint: .isDirectory)
+		let model = WorkspaceModel(library: library, localSettings: settings, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: a)
+		model.togglePin(.report(.sankey))
+		await model.closeBudget()
+		#expect(model.pins.isEmpty, "a closed window shows no pins")
+		await model.reopen(directory: b)
+		#expect(model.pins.isEmpty, "another budget starts with none")
+		model.togglePin(.goal(id: "x"))
+		await model.reopen(directory: a)
+		#expect(model.pins == [.report(.sankey)], "the first budget's pins are its own")
+		let later = WorkspaceModel(library: library, localSettings: settings, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await later.reopen(directory: b)
+		#expect(later.pins == [.goal(id: "x")])
+	}
+
+	@Test func theSidebarListsOnlyPinsThatStillExistWithTheirCurrentNames() async {
+		let model = WorkspaceModel(library: SwitchingLibrary(), recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: URL(filePath: "/tmp/budgets/a", directoryHint: .isDirectory))
+		model.togglePin(.report(.netProfit))
+		model.togglePin(.account(id: "missing"))
+		model.togglePin(.report(.standard(.cashFlow)))
+		let items = await model.pinnedItems()
+		#expect(items.map(\.title) == ["Net Profit", "Cash flow"])
+	}
+
+	@Test func deletingABudgetForgetsItsPins() async {
+		let settings = InMemoryBudgetSettings()
+		let a = URL(filePath: "/tmp/budgets/a", directoryHint: .isDirectory)
+		let model = WorkspaceModel(library: SwitchingLibrary(), localSettings: settings, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: a)
+		model.togglePin(.report(.sankey))
+		model.askToDelete(name: "a", folder: a)
+		await model.confirmDeletion(model.pendingDeletion!)
+		#expect(settings.pins(for: a).isEmpty)
+	}
+}

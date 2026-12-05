@@ -33,6 +33,8 @@ public final class WorkspaceModel {
 	/// elsewhere don't move it, so it tells whether a step is still the latest.
 	public private(set) var stepCount = 0
 	public var destination = Destination.start
+	/// What the sidebar's Pinned section lists, kept per budget on this Mac.
+	public internal(set) var pins: [Pin] = []
 	public var sheet: WorkspaceSheet?
 	public var alert: ErrorAlert?
 	public var isImportPanelShown = false
@@ -145,6 +147,17 @@ public final class WorkspaceModel {
 		recents.release(directory)
 	}
 
+		case .goal: Screen.goals.title
+		case .report(let report): reportTitle(report)
+		}
+	}
+
+	private func reportTitle(_ report: ReportRef) -> String {
+		switch report {
+		case .netProfit: Screen.netProfit.title
+		case .sankey: Screen.sankey.title
+		case .standard(let standard): standard.title
+		case .custom, .card: Screen.reports.title
 	/// A new window with nothing to restore opens the budget used last, so
 	/// closing the window and coming back from the Dock or a relaunch finds it.
 	public func reopenMostRecent() async {
@@ -178,6 +191,11 @@ public final class WorkspaceModel {
 		defer { hasRestored = true }
 		if let directory {
 			await reopen(directory: directory)
+	func savePins() {
+		guard let directory = overview?.directory else { return }
+		localSettings.setPins(pins, for: directory)
+	}
+
 		} else {
 			await reopenMostRecent()
 		}
@@ -592,6 +610,7 @@ public final class WorkspaceModel {
 				Task { await refresh() }
 			}
 		case .readOnly(let kind):
+		pins = []
 			readOnly = kind
 		case .integrityReport(let problems):
 			if operation == .importing || session == nil {
@@ -722,6 +741,7 @@ public final class WorkspaceModel {
 					await self.settings?.backUpIfDue()
 				} catch {
 					// Closing or reopening can cut a call short; that failure belongs to a session that's gone.
+			pins = localSettings.pins(for: overview.directory)
 					guard !Task.isCancelled, self.session === session else { return }
 					self.present(error)
 				}

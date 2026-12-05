@@ -268,7 +268,7 @@ public final class DashboardModel {
 	/// Payees, accounts and categories, for the widget filter editor's pickers.
 	public private(set) var names = BudgetNames.empty
 
-	@ObservationIgnored let workspace: WorkspaceModel
+	@ObservationIgnored public let workspace: WorkspaceModel
 
 	public init(workspace: WorkspaceModel) {
 		self.workspace = workspace
