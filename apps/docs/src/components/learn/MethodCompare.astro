@@ -73,7 +73,7 @@ const over = compare.dining.initial - compare.plannedDining;
 
       <section class="method" aria-labelledby="compare-rule">
         <h3 id="compare-rule">Maya's month against 50/30/20</h3>
-        <p class="total">This column shows Maya's month compared with the 50/30/20 targets, not a plan the rule would produce.</p>
+        <p class="total">This section shows Maya's month compared with the 50/30/20 targets, not a plan the rule would produce.</p>
         <div class="bar" aria-hidden="true"><span class="needs" data-bar="rule-needs"></span><span class="wants" data-bar="rule-wants"></span><span class="saved" data-bar="rule-saved"></span></div>
         <dl class="targets">
           <div><dt>Needs, Maya's actual</dt><dd data-out="rule-needs"></dd></div>
@@ -126,7 +126,7 @@ const over = compare.dining.initial - compare.plannedDining;
       out("zs-trip").textContent = showCents(r.zeroSum.trip);
       const under = config.plannedDining - d;
       widget.querySelector("[data-say='zs']")!.textContent = r.zeroSum.over
-        ? `Dining is ${showCents(r.zeroSum.over)} over. Fun is already spent, so the plan moves ${showCents(r.zeroSum.over)} from the trip fund, which now holds ${showCents(r.zeroSum.trip)}. The envelopes still add up to ${showCents(config.paycheckCents)}.`
+        ? `Dining is ${showCents(r.zeroSum.over)} over. Fun is already spent, so Maya moves ${showCents(r.zeroSum.over)} from the trip fund, which now holds ${showCents(r.zeroSum.trip)}. The envelopes still add up to ${showCents(config.paycheckCents)}.`
         : under > 0
           ? `Dining is ${showCents(under)} under. The ${showCents(under)} stays assigned to dining and rolls into next month, so it still counts as wants here.`
           : `Dining is exactly on plan. Nothing moves.`;

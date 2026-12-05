@@ -179,7 +179,7 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
       const shortfall = $("[data-shortfall]");
       shortfall.hidden = step !== 3 || jan.shortfall === 0;
       shortfall.textContent = jan.shortfall
-        ? `February starts with ${showCents(config.paycheckCents - jan.shortfall)} to assign instead of ${showCents(config.paycheckCents)}. January's ${showCents(jan.shortfall)} overspending comes off the top, so another envelope gives up ${showCents(jan.shortfall)}. Dining's Available reads negative here and resets to $0.00 in February.`
+        ? `February starts with ${showCents(config.paycheckCents - jan.shortfall)} to assign instead of ${showCents(config.paycheckCents)}. January's ${showCents(jan.shortfall)} overspending comes off the top, so another envelope gives up ${showCents(jan.shortfall)}. Dining's Available is negative here. In February dining carries in nothing, because the overspending comes out of February's paycheck instead.`
         : "";
 
       const identity = taken
