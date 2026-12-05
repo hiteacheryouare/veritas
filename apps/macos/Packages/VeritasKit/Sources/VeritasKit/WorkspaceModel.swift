@@ -2,6 +2,17 @@ import Foundation
 import Observation
 import VeritasCore
 
+/// A budget the user asked to delete.
+public struct BudgetDeletion: Hashable, Identifiable, Sendable {
+	public let name: String?
+	public let folder: URL
+	/// This window has it open, so deleting it closes it first.
+	public let isOpen: Bool
+
+	public var id: URL { folder }
+	public var title: String { name.map { "\"\($0)\"" } ?? "This budget" }
+}
+
 /// One window: the budget it has open, where it is, and what it's showing on top.
 @MainActor
 @Observable
@@ -13,13 +24,28 @@ public final class WorkspaceModel {
 	}
 
 	public private(set) var phase = Phase.empty
+	/// False until a new window has decided whether there is a budget to
+	/// reopen. `phase` is `.empty` until then, but the window has no budget to
+	/// offer yet, so it shouldn't show the screen for having none.
+	public private(set) var hasRestored = false
 	public private(set) var overview: BudgetOverview?
 	public private(set) var readOnly: ReadOnlyKind?
 	public private(set) var canExport = false
 	public private(set) var settings: BudgetSettingsModel?
 	public private(set) var integrityReport: IntegrityReport?
+	/// What the sidebar's Pinned section lists, kept per budget on this Mac.
+	public internal(set) var pins: [Pin] = []
+	/// Dashboard card titles, kept from the dashboard's last load so the sidebar
+	/// never computes every widget just to name a pinned card.
+	var cardTitles: [String: String] = [:]
+	var cardTitlesLoaded = false
+	/// Goes up whenever the card titles may have changed, so the sidebar names
+	/// its pinned cards again.
+	public internal(set) var cardTitlesRevision = 0
 	public private(set) var budgetList: [BudgetListingItem]?
 	public var isOpenPickerShown = false
+	/// The budget a Delete is waiting on the user's word for.
+	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
 	public let recents: RecentBudgets
 	/// Goes up after every change the core announces, so open screens refetch.
@@ -128,6 +154,17 @@ public final class WorkspaceModel {
 		switch destination {
 		case .screen(let screen): screen.title
 		case .account(let id): overview?.accounts.first { $0.id == id }?.name ?? Screen.accounts.title
+		case .goal: Screen.goals.title
+		case .report(let report): reportTitle(report)
+		}
+	}
+
+	private func reportTitle(_ report: ReportRef) -> String {
+		switch report {
+		case .netProfit: Screen.netProfit.title
+		case .sankey: Screen.sankey.title
+		case .standard(let standard): standard.title
+		case .custom, .card: Screen.reports.title
 		}
 	}
 
@@ -141,11 +178,29 @@ public final class WorkspaceModel {
 		recents.release(directory)
 	}
 
+	/// What a new window does first: reopens the budget it was showing, else the
+	/// one used last. `false` when it ends up with none open.
+	@discardableResult
+	public func restore(directory: URL?) async -> Bool {
+		defer { hasRestored = true }
+		if let directory {
+			await reopen(directory: directory)
+		} else {
+			await reopenMostRecent()
+		}
+		return phase == .open
+	}
+
 	/// A new window with nothing to restore opens the budget used last, so
 	/// closing the window and coming back from the Dock or a relaunch finds it.
 	public func reopenMostRecent() async {
 		guard phase == .empty, let budget = recents.budgetToReopen else { return }
 		await reopen(directory: budget.folder)
+	}
+
+	func savePins() {
+		guard let directory = overview?.directory else { return }
+		localSettings.setPins(pins, for: directory)
 	}
 
 	/// Swaps the folder this window holds in `recents` for `folder`.
@@ -511,11 +566,49 @@ public final class WorkspaceModel {
 		if phase != .open { recents.forgetMissing() }
 	}
 
+	public func askToDelete(name: String?, folder: URL) {
+		pendingDeletion = BudgetDeletion(name: name, folder: folder, isOpen: overview.map { RecentBudgets.key($0.directory) } == RecentBudgets.key(folder))
+	}
+
+	/// Moves the budget's working copy to the Trash, closing it first when this
+	/// window has it open. A budget another window or process holds is left alone,
+	/// and this window keeps it open too.
+	public func confirmDeletion(_ deletion: BudgetDeletion) async {
+		pendingDeletion = nil
+		guard phase != .working else { return }
+		let otherHolders = recents.holderCount(deletion.folder) - (deletion.isOpen ? 1 : 0)
+		guard !(deletion.isOpen && readOnly == .openElsewhere) else {
+			present(FfiError.Io(message: "\(deletion.title) is open in another copy of Veritas. Close it there first."))
+			return
+		}
+		guard otherHolders <= 0 else {
+			present(FfiError.Io(message: "\(deletion.title) is open in another window. Close it there first."))
+			return
+		}
+		if deletion.isOpen {
+			await closeBudget()
+			guard !recents.isHeld(deletion.folder) else {
+				present(FfiError.Io(message: "\(deletion.title) is open in another window. Close it there first."))
+				return
+			}
+		}
+		do {
+			try await library.trashBudget(at: deletion.folder)
+		} catch {
+			present(error)
+			return
+		}
+		recents.remove(deletion.folder)
+		localSettings.setPins([], for: deletion.folder)
+		budgetList?.removeAll { RecentBudgets.key($0.folder) == RecentBudgets.key(deletion.folder) }
+	}
+
 	public func undo() async {
 		guard let session, canUndo else { return }
 		do {
 			try await session.undo()
 			stepCount += 1
+			invalidateCardTitles()
 			await refresh()
 		} catch {
 			present(error)
@@ -527,6 +620,7 @@ public final class WorkspaceModel {
 		do {
 			try await session.redo()
 			stepCount += 1
+			invalidateCardTitles()
 			await refresh()
 		} catch {
 			present(error)
@@ -546,6 +640,9 @@ public final class WorkspaceModel {
 		readOnly = nil
 		canExport = false
 		settings = nil
+		pins = []
+		cardTitles = [:]
+		cardTitlesLoaded = false
 		identities = .empty
 		integrityReport = nil
 		sheet = nil
@@ -558,8 +655,10 @@ public final class WorkspaceModel {
 		guard let session else { return }
 		do {
 			apply(try await session.overview())
-			upgradedKeys = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
-			identities = try await Self.identities(of: session)
+			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
+			if upgraded != upgradedKeys { upgradedKeys = upgraded }
+			let shown = try await Self.identities(of: session)
+			if shown != identities { identities = shown }
 			if sheet == .integrityReport, integrityReport == .budget(findings: nil) {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
@@ -661,6 +760,7 @@ public final class WorkspaceModel {
 				try await opened.observeChanges { [weak self] in
 					Task { @MainActor in
 						self?.changeCount += 1
+						self?.invalidateCardTitles()
 						await self?.refresh()
 					}
 				}
@@ -674,6 +774,7 @@ public final class WorkspaceModel {
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
+			pins = localSettings.pins(for: overview.directory)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
 			phase = .open
 			hold(overview.directory)
@@ -725,8 +826,8 @@ public final class WorkspaceModel {
 	}
 
 	private func apply(_ overview: BudgetOverview) {
-		self.overview = overview
-		readOnly = overview.readOnly
+		if self.overview != overview { self.overview = overview }
+		if readOnly != overview.readOnly { readOnly = overview.readOnly }
 		recents.renamed(overview.name, folder: overview.directory)
 		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }) {
 			destination = .screen(.accounts)

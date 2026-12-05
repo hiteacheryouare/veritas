@@ -69,6 +69,9 @@ public protocol LocalBudgetSettings: Sendable {
 	/// The statement packet's layout and text for a statement year, kept here and not in the budget file.
 	func statementPacket(for budget: URL, year: Int) -> StatementPacket?
 	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int)
+	/// The sidebar's pinned reports, accounts and goals, in order.
+	func pins(for budget: URL) -> [Pin]
+	func setPins(_ pins: [Pin], for budget: URL)
 }
 
 public extension AuditCheck {

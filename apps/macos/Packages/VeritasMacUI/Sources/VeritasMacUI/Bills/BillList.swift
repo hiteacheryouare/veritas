@@ -6,7 +6,7 @@ import VeritasKit
 /// Every bill in one state group, as the mockup's columns. A row opens the
 /// editor; a bill Actual holds in a shape Veritas can't show stays read-only.
 struct BillList: View {
-	let title: String
+	let title: String?
 	let bills: [BillSummary]
 	let model: BillsModel
 
@@ -24,7 +24,9 @@ struct BillList: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
-			SectionTitle(title)
+			if let title {
+				SectionTitle(title)
+			}
 			if bills.isEmpty {
 				Moment("No bills yet", emoji: "🧾")
 					.font(.text(.body))
@@ -187,5 +189,42 @@ private extension View {
 	/// A bill column at its width, narrowing to 60% of it when the list is narrow.
 	func billColumn(_ width: CGFloat, alignment: Alignment) -> some View {
 		frame(minWidth: width * 0.6, maxWidth: width, alignment: alignment)
+	}
+}
+
+/// One-time bills that have run and ended bills, behind a disclosure that
+/// starts closed and stays as the user left it.
+struct EndedBills: View {
+	let bills: [BillSummary]
+	let model: BillsModel
+	@AppStorage("billsEndedExpanded") private var isExpanded = false
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			Button {
+				Motion.perform(.fast) { isExpanded.toggle() }
+			} label: {
+				HStack(spacing: 5) {
+					Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+						.font(.system(size: 10, weight: .semibold))
+						.foregroundStyle(.textTertiary)
+						.frame(width: 12)
+					SectionTitle("Ended")
+					Text("\(bills.count)")
+						.font(.figures(.body))
+						.foregroundStyle(.textSecondary)
+				}
+				.contentShape(.rect)
+			}
+			.buttonStyle(.plain)
+			.accessibilityLabel("Ended, \(bills.count)")
+			.accessibilityValue(isExpanded ? "expanded" : "collapsed")
+			.accessibilityIdentifier("bills.ended")
+			if isExpanded {
+				BillList(title: nil, bills: bills, model: model)
+					.motionTransition(.reveal)
+			}
+		}
+		.motion(.fast, value: isExpanded)
 	}
 }

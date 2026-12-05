@@ -124,8 +124,17 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private var folders: [URL: URL] = [:]
 	private var schedules: [URL: BackupSchedule] = [:]
 	private var packets: [String: StatementPacket] = [:]
+	private var pinned: [URL: [Pin]] = [:]
 
 	public init() {}
+
+	public func pins(for budget: URL) -> [Pin] {
+		lock.withLock { pinned[budget] ?? [] }
+	}
+
+	public func setPins(_ pins: [Pin], for budget: URL) {
+		lock.withLock { pinned[budget] = pins }
+	}
 
 	public func backupFolder(for budget: URL) -> URL? {
 		lock.withLock { folders[budget] }

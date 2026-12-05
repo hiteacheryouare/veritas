@@ -18,13 +18,16 @@ struct DashboardScreen: View {
 	@State private var reports: [CustomReportItem] = []
 	/// The card opened full size, as clicking a card in Actual opens its report.
 	@State private var openedID: String?
+	/// A card a pin asked for, opened once the pages have loaded.
+	@State private var pendingOpening: String?
 	@Namespace private var morphSpace
 	static let rowHeight: CGFloat = 100
 	static let gap: CGFloat = Spacing.s3
 
-	init(workspace: WorkspaceModel, model: DashboardModel? = nil) {
+	init(workspace: WorkspaceModel, model: DashboardModel? = nil, opening: String? = nil) {
 		self.workspace = workspace
 		_model = State(initialValue: model ?? DashboardModel(workspace: workspace))
+		_pendingOpening = State(initialValue: opening)
 	}
 
 	private var opened: DashboardCard? {
@@ -40,11 +43,11 @@ struct DashboardScreen: View {
 				.allowsHitTesting(opened == nil)
 				.accessibilityHidden(opened != nil)
 			if let card = opened {
-				CardDetail(card: card, workspace: workspace, model: model, morphSpace: morphSpace, configure: { configuring = $0 }, close: { open(nil) })
+				CardDetail(card: card, workspace: workspace, model: model, morphSpace: morphSpace, configure: { configuring = $0 }, close: close)
 					.motionTransition(.fade)
 			}
 		}
-		.navigationTitle(opened.map { $0.title ?? $0.rawKind } ?? model.sheet?.name ?? "Dashboard")
+		.navigationTitle(opened.map { $0.title ?? $0.rawKind } ?? model.sheet?.name ?? Screen.reports.title)
 		.sheet(item: $configuring) { card in
 			WidgetConfigSheet(card: card, reports: reports, names: model.names, style: model.numberStyle) { config in
 				Task { await model.configure(card, config) }
@@ -53,33 +56,56 @@ struct DashboardScreen: View {
 		.task(id: workspace.changeCount) {
 			await model.load()
 			reports = await model.customReports()
+			if let id = pendingOpening {
+				pendingOpening = nil
+				if let sheet = model.sheets.first(where: { $0.cards.contains { $0.id == id } }) {
+					model.pageID = sheet.id
+					openedID = id
+				}
+			}
 		}
-		.onChange(of: model.sheet?.id) { openedID = nil }
+		.onChange(of: model.sheet?.id) {
+			if let openedID, model.sheet?.cards.contains(where: { $0.id == openedID }) != true { self.openedID = nil }
+		}
 	}
 
 	private func open(_ card: DashboardCard?) {
 		Motion.perform(.morph) { openedID = card?.id }
 	}
 
+	/// A card a pin opened has no grid to go back to, so back leaves for Reports.
+	private func close() {
+		if case .report = workspace.destination {
+			workspace.go(to: .screen(.reports))
+		} else {
+			open(nil)
+		}
+	}
+
 	private var grid: some View {
 		ScrollView {
-			Group {
-				if let sheet = model.sheet {
-					if sheet.cards.isEmpty {
-						VStack(spacing: Spacing.s3) {
-							Text("No widgets on \(sheet.name)")
-								.foregroundStyle(.textSecondary)
-							if model.canEdit { addMenu.fixedSize() }
+			VStack(alignment: .leading, spacing: Spacing.s6) {
+				Group {
+					if let sheet = model.sheet {
+						if sheet.cards.isEmpty {
+							VStack(spacing: Spacing.s3) {
+								Text("No widgets on \(sheet.name)")
+									.foregroundStyle(.textSecondary)
+								if model.canEdit { addMenu.fixedSize() }
+							}
+							.frame(maxWidth: .infinity, minHeight: 240)
+							.containerIdentifier("dashboard.empty")
+						} else {
+							DashboardGrid(sheet: sheet, model: model, openedID: openedID, morphSpace: morphSpace, open: { open($0) }, configure: { configuring = $0 }, remove: { removing = $0 })
 						}
-						.frame(maxWidth: .infinity, minHeight: 240)
-						.containerIdentifier("dashboard.empty")
-					} else {
-						DashboardGrid(sheet: sheet, model: model, openedID: openedID, morphSpace: morphSpace, open: { open($0) }, configure: { configuring = $0 }, remove: { removing = $0 })
+					} else if !model.sheets.isEmpty || !model.canEdit {
+						Text("No dashboards")
+							.foregroundStyle(.textSecondary)
+							.frame(maxWidth: .infinity, minHeight: 240)
 					}
-				} else if !model.sheets.isEmpty || !model.canEdit {
-					Text("No dashboards")
-						.foregroundStyle(.textSecondary)
-						.frame(maxWidth: .infinity, minHeight: 240)
+				}
+				if model.hasLoaded, !model.isEditing {
+					ReportTiles(workspace: workspace, reports: reports, onPage: Set(model.sheet?.cards.compactMap(\.config.reportId) ?? []))
 				}
 			}
 			.padding(.top, Spacing.s2)
@@ -92,6 +118,13 @@ struct DashboardScreen: View {
 			if opened == nil {
 				ToolbarItem(placement: .navigation) { pageMenu }
 				ToolbarItemGroup(placement: .primaryAction) {
+					Button {
+						workspace.go(to: .screen(.customReports), arrival: .drill)
+					} label: {
+						Label("Custom reports", systemImage: "list.bullet")
+					}
+					.labelStyle(.titleAndIcon)
+					.accessibilityIdentifier("reports.manage")
 					if model.canEdit { addMenu }
 					Toggle(isOn: $model.isEditing) {
 						Label(model.isEditing ? "Done" : "Edit layout", systemImage: model.isEditing ? "checkmark" : "rectangle.3.group")
@@ -416,6 +449,7 @@ private struct WidgetCard: View {
 		if model.canEdit, card.kind != nil, !card.upgraded {
 			Button("Configure…") { configure(card) }
 		}
+		PinMenuButton(model: model.workspace, pin: .report(.pinned(card: card)))
 		if card.upgraded, !model.isReadOnly {
 			Button("Show Actual's Report Again") { Task { await model.revertUpgrade(card) } }
 		}

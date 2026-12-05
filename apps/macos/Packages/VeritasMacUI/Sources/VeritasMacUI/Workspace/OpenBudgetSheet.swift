@@ -6,6 +6,7 @@ import VeritasKit
 struct OpenBudgetSheet: View {
 	let budgets: [BudgetListingItem]?
 	let open: (BudgetListingItem) -> Void
+	let delete: (BudgetListingItem) -> Void
 	@Environment(\.dismiss) private var dismiss
 	@State private var selection: BudgetListingItem.ID?
 
@@ -34,7 +35,11 @@ struct OpenBudgetSheet: View {
 					.scrollContentBackground(.hidden)
 					.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
 					.frame(height: 220)
-					.contextMenu(forSelectionType: BudgetListingItem.ID.self) { _ in } primaryAction: { ids in
+					.contextMenu(forSelectionType: BudgetListingItem.ID.self) { ids in
+						if let budget = chosen(ids.first) {
+							Button("Delete…", role: .destructive) { delete(budget) }
+						}
+					} primaryAction: { ids in
 						chosen(ids.first).map(open)
 					}
 				}
@@ -42,6 +47,9 @@ struct OpenBudgetSheet: View {
 				ProgressView().controlSize(.small)
 			}
 			HStack {
+				Button("Delete…", role: .destructive) { chosen(selection).map(delete) }
+					.disabled(chosen(selection) == nil)
+					.accessibilityIdentifier("openBudget.delete")
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
 					.keyboardShortcut(.cancelAction)

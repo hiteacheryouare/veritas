@@ -70,6 +70,17 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		"\(key(budget))|\(year)"
 	}
 
+	func pins(for budget: URL) -> [Pin] {
+		let stored = (defaults.dictionary(forKey: "sidebarPins") as? [String: Data])?[key(budget)]
+		return stored.flatMap { try? JSONDecoder().decode([Pin].self, from: $0) } ?? []
+	}
+
+	func setPins(_ pins: [Pin], for budget: URL) {
+		var all = defaults.dictionary(forKey: "sidebarPins") as? [String: Data] ?? [:]
+		all[key(budget)] = pins.isEmpty ? nil : try? JSONEncoder().encode(pins)
+		defaults.set(all, forKey: "sidebarPins")
+	}
+
 	private var bookmarks: [String: Data] {
 		get { defaults.dictionary(forKey: "backupFolderBookmarks") as? [String: Data] ?? [:] }
 		set { defaults.set(newValue, forKey: "backupFolderBookmarks") }
