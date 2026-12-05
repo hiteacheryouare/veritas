@@ -488,6 +488,16 @@ public final class WorkspaceModel {
 		}
 	}
 
+	/// The packet laid out for a statement year in this budget, kept on this Mac.
+	public func statementPacket(year: Int) -> StatementPacket? {
+		overview.flatMap { localSettings.statementPacket(for: $0.directory, year: year) }
+	}
+
+	public func saveStatementPacket(_ packet: StatementPacket, year: Int) {
+		guard let overview else { return }
+		localSettings.setStatementPacket(packet, for: overview.directory, year: year)
+	}
+
 	/// Runs one command. Errors are shown here; `false` means nothing changed.
 	@discardableResult
 	public func perform(_ command: Command) async -> Bool {

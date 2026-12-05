@@ -30,7 +30,7 @@ public struct SankeyCardLayout {
 	public let ribbons: [Ribbon]
 	public let columns: Int
 
-	public init(nodes graphNodes: [SankeyCardNode], links: [SankeyCardLink], size: CGSize, nodeWidth: CGFloat = 8, gap: CGFloat = 6) {
+	public init(nodes graphNodes: [SankeyCardNode], links: [SankeyCardLink], size: CGSize, nodeWidth: CGFloat = 8, gap: CGFloat = 6, leadingInset: CGFloat = 0, trailingInset: CGFloat = 0) {
 		let count = graphNodes.count
 		let edges = links.enumerated().compactMap { index, link -> (index: Int, source: Int, target: Int, weight: CGFloat)? in
 			guard let target = link.target.map(Int.init), target < count, Int(link.source) < count else { return nil }
@@ -64,13 +64,13 @@ public struct SankeyCardLayout {
 			return total > 0 ? max(room, 1) / total : .infinity
 		}.min() ?? 1
 		let unit = scale.isFinite ? scale : 1
-		let step = last > 0 ? (size.width - nodeWidth) / CGFloat(last) : 0
+		let step = last > 0 ? (size.width - leadingInset - trailingInset - nodeWidth) / CGFloat(last) : 0
 		var rects: [Int: CGRect] = [:]
 		for (column, members) in byColumn {
 			var y: CGFloat = 0
 			for index in members {
 				let height = max(weight[index] * unit, 1)
-				rects[index] = CGRect(x: CGFloat(column) * step, y: y, width: nodeWidth, height: height)
+				rects[index] = CGRect(x: leadingInset + CGFloat(column) * step, y: y, width: nodeWidth, height: height)
 				y += height + gap
 			}
 		}

@@ -681,7 +681,7 @@ struct WidgetBody: View {
 					VStack(alignment: .leading, spacing: Spacing.s4) {
 						ForEach(months.reversed(), id: \.start) { month in
 							Text(Month(date: month.start).map(ReportPeriod.monthYear) ?? month.start).font(.text(.body, weight: .semibold))
-							CalendarGrid(month: month, format: format)
+							CalendarGrid(month: month, format: format, cellHeight: 44)
 						}
 					}
 				}
@@ -1355,7 +1355,9 @@ private struct SankeyCardCanvas: View {
 
 	var body: some View {
 		GeometryReader { proxy in
-			let layout = SankeyCardLayout(nodes: nodes, links: links, size: proxy.size)
+			let inset = SankeyCardLayout.insets(width: proxy.size.width)
+			let layout = SankeyCardLayout(nodes: nodes, links: links, size: proxy.size, leadingInset: inset, trailingInset: inset)
+			let labels = layout.labels(nodes: nodes, showPercentages: showPercentages, size: proxy.size, measure: SankeyLabelFonts.measure)
 			let lit = hovered.map { SankeyHighlight($0, links: SankeyCardLayout.links(links)) }
 			ZStack(alignment: .topLeading) {
 				Canvas { context, _ in
@@ -1371,23 +1373,24 @@ private struct SankeyCardCanvas: View {
 						context.stroke(shape, with: .color(CardPalette.edge(nodes[node.index].color).opacity(dimmed ? 0.4 : 1)), lineWidth: 1)
 					}
 				}
+				ForEach(labels, id: \.node) { placed in
+					let node = nodes[placed.node]
+					HStack(spacing: 4) {
+						Text(CardWords.sankey(node.label) ?? "").font(.text(.caption, weight: .medium))
+						if showPercentages, !node.percentage.isEmpty {
+							Text(node.percentage).font(.figures(.caption)).foregroundStyle(.textSecondary).fixedSize()
+						}
+					}
+					.lineLimit(1)
+					.truncationMode(.tail)
+					.frame(width: placed.frame.width, height: placed.frame.height, alignment: placed.side == .leading ? .trailing : .leading)
+					.position(x: placed.frame.midX, y: placed.frame.midY)
+					.allowsHitTesting(false)
+					.accessibilityHidden(true)
+				}
 				ForEach(layout.nodes, id: \.index) { placed in
 					let node = nodes[placed.index]
 					let words = CardWords.sankey(node.label) ?? ""
-					let leading = placed.column == layout.columns - 1 && layout.columns > 1
-					if placed.rect.height >= 10 {
-						HStack(spacing: 4) {
-							Text(words).font(.text(.caption, weight: .medium))
-							if showPercentages, !node.percentage.isEmpty {
-								Text(node.percentage).font(.figures(.caption)).foregroundStyle(.textSecondary)
-							}
-						}
-						.lineLimit(1)
-						.fixedSize()
-						.frame(width: 160, alignment: leading ? .trailing : .leading)
-						.position(x: leading ? placed.rect.minX - 6 - 80 : placed.rect.maxX + 6 + 80, y: placed.rect.midY)
-						.allowsHitTesting(false)
-					}
 					Color.clear
 						.frame(width: placed.rect.width, height: max(placed.rect.height, 1))
 						.position(x: placed.rect.midX, y: placed.rect.midY)
@@ -1487,65 +1490,80 @@ enum CardPalette {
 private struct CalendarGrid: View {
 	let month: CalendarCardMonth
 	let format: MoneyFormat
+	var cellHeight: CGFloat?
 
-	private var first: Month? { Month(date: month.start) }
-
-	private var leadingBlanks: Int {
-		guard let date = first?.dateValue else { return 0 }
-		return Calendar.current.component(.weekday, from: date) - Calendar.current.firstWeekday
-	}
+	private static let spacing: CGFloat = 2
+	private static let headerHeight: CGFloat = 18
 
 	var body: some View {
-		let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
-		let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
-		let firstWeekday = Calendar.current.firstWeekday - 1
-		let ordered = Array(symbols[firstWeekday...] + symbols[..<firstWeekday])
-		LazyVGrid(columns: columns, spacing: 4) {
-			ForEach(cells(ordered), id: \.id) { cell in
-				switch cell.kind {
-				case .weekday(let symbol):
-					Text(symbol).font(.text(.caption)).foregroundStyle(.textTertiary)
-				case .blank:
-					Color.clear.frame(height: 30)
-				case .day(let day):
-					dayCell(day)
-				}
+		let grid = CalendarCardGrid(month: month, format: format)
+		if let cellHeight {
+			weeks(grid, cellHeight: cellHeight)
+		} else {
+			GeometryReader { proxy in
+				let rows = CGFloat(max(grid.rows, 1))
+				let room = proxy.size.height - Self.headerHeight - Self.spacing * rows
+				weeks(grid, cellHeight: min(max(room / rows, 18), 64))
 			}
 		}
 	}
 
-	private enum CellKind {
-		case weekday(String)
-		case blank
-		case day(CalendarDayCell)
-	}
-
-	private func cells(_ symbols: [String]) -> [(id: String, kind: CellKind)] {
-		symbols.enumerated().map { ("weekday\($0.offset)", .weekday($0.element)) }
-			+ (0..<((leadingBlanks + 7) % 7)).map { ("blank\($0)", .blank) }
-			+ month.days.map { ("day\($0.date)", .day($0)) }
-	}
-
-	/// Each bar is the day's share of the month, as the core sizes it.
-	private func dayCell(_ day: CalendarDayCell) -> some View {
-		let number = Int(day.date.suffix(2)) ?? 1
-		return ZStack(alignment: .bottom) {
-			RoundedRectangle(cornerRadius: 4).fill(Color.track.opacity(0.5))
-			HStack(alignment: .bottom, spacing: 2) {
-				if day.income > 0 {
-					Rectangle().fill(Color.moneyAvailableFill).overlay { Rectangle().strokeBorder(Color.chartEdge(.moneyAvailableFill), lineWidth: 1) }.frame(width: 4, height: 24 * CGFloat(day.incomeSize) / 100)
-				}
-				if day.expense > 0 {
-					Rectangle().fill(Color.moneyOverspentFill).overlay { Rectangle().strokeBorder(Color.chartEdge(.moneyOverspentFill), lineWidth: 1) }.frame(width: 4, height: 24 * CGFloat(day.expenseSize) / 100)
+	private func weeks(_ grid: CalendarCardGrid, cellHeight: CGFloat) -> some View {
+		Grid(horizontalSpacing: Self.spacing, verticalSpacing: Self.spacing) {
+			GridRow {
+				ForEach(Array(grid.weekdays.enumerated()), id: \.offset) { _, symbol in
+					Text(symbol)
+						.font(.text(.caption, weight: .medium))
+						.foregroundStyle(.textTertiary)
+						.frame(maxWidth: .infinity, minHeight: Self.headerHeight)
+						.accessibilityHidden(true)
 				}
 			}
-			.frame(maxWidth: .infinity, alignment: .trailing)
-			.padding(3)
-			Text("\(number)").font(.figures(.caption)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(4)
+			ForEach(0..<grid.rows, id: \.self) { row in
+				GridRow {
+					ForEach(grid.cells[(row * 7)..<(row * 7 + 7)]) { cell in
+						CalendarDay(cell: cell, height: cellHeight)
+					}
+				}
+			}
 		}
-		.frame(height: 30)
-		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("\(number): money in \(format.amount(day.income)), money out \(format.amount(day.expense))")
+	}
+}
+
+/// One day as Actual draws it: a tinted half for each of money in (left) and
+/// money out (right), and a darker bar rising from the bottom by the day's share of the month.
+private struct CalendarDay: View {
+	let cell: CalendarCell
+	let height: CGFloat
+
+	var body: some View {
+		if cell.isInMonth {
+			ZStack {
+				Rectangle().fill(Color.track.opacity(0.5))
+				HStack(spacing: 0) {
+					half(Color.moneyAvailableFill, tinted: cell.hasIncome, fill: cell.incomeFill)
+					half(Color.moneyOverspentFill, tinted: cell.hasExpense, fill: cell.expenseFill)
+				}
+				Text("\(cell.day)").font(.figures(.caption, weight: .medium))
+			}
+			.frame(maxWidth: .infinity)
+			.frame(height: height)
+			.clipShape(.rect(cornerRadius: 3))
+			.help(cell.help ?? "")
+			.accessibilityElement(children: .ignore)
+			.accessibilityLabel(cell.accessibilityLabel)
+			.accessibilityValue(cell.accessibilityValue)
+		} else {
+			Color.clear.frame(height: height).accessibilityHidden(true)
+		}
+	}
+
+	private func half(_ color: Color, tinted: Bool, fill: Double) -> some View {
+		ZStack(alignment: .bottom) {
+			Rectangle().fill(tinted ? color.opacity(0.2) : .clear)
+			Rectangle().fill(color).opacity(0.9).frame(height: height * fill)
+		}
+		.frame(maxWidth: .infinity)
 	}
 }
 
