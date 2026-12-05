@@ -77,7 +77,7 @@ struct PinsTests {
 		})
 	}
 
-	@Test func aPinnedCardFollowsItsRenameRemovalAndUndo() async {
+	@Test func aPinnedCardFollowsItsRenameAndRemoval() async {
 		let model = WorkspaceModel(library: SwitchingLibrary(), recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
 		await model.reopen(directory: URL(filePath: "/tmp/budgets/a", directoryHint: .isDirectory))
 		model.togglePin(.report(.card(id: "w")))
@@ -94,13 +94,32 @@ struct PinsTests {
 		#expect(model.cardTitlesRevision != beforeRemoval)
 		#expect(await model.pinnedItems().isEmpty, "a removed card leaves the sidebar")
 		#expect(model.pins == [.report(.card(id: "w"))], "and stays pinned in case it comes back")
+	}
 
-		model.noteCardTitles([Self.sheet([("w", "New name")])])
-		let beforeUndo = model.cardTitlesRevision
+	@Test func undoRedoAndOutsideChangesMakeTheSidebarNameCardsAgain() async {
+		let library = SwitchingLibrary()
+		library.opensWithUndo = true
+		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: URL(filePath: "/tmp/budgets/a", directoryHint: .isDirectory))
+		model.noteCardTitles([Self.sheet([("w", "Name")])])
+		#expect(model.cardTitlesLoaded)
+
+		var revision = model.cardTitlesRevision
 		await model.undo()
-		model.invalidateCardTitles()
-		#expect(model.cardTitlesRevision != beforeUndo)
-		#expect(!model.cardTitlesLoaded, "the next naming reads the core again")
+		#expect(model.cardTitlesRevision != revision)
+		#expect(!model.cardTitlesLoaded, "an undo may have renamed or removed a card")
+
+		model.noteCardTitles([Self.sheet([("w", "Name")])])
+		revision = model.cardTitlesRevision
+		await model.redo()
+		#expect(model.cardTitlesRevision != revision)
+		#expect(!model.cardTitlesLoaded)
+
+		model.noteCardTitles([Self.sheet([("w", "Name")])])
+		revision = model.cardTitlesRevision
+		library.sessions.last?.announceChange()
+		while model.cardTitlesRevision == revision { await Task.yield() }
+		#expect(!model.cardTitlesLoaded, "so does a change another process made")
 	}
 
 	@Test func deletingABudgetForgetsItsPins() async {

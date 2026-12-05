@@ -567,7 +567,11 @@ public final class WorkspaceModel {
 		pendingDeletion = nil
 		guard phase != .working else { return }
 		let otherHolders = recents.holderCount(deletion.folder) - (deletion.isOpen ? 1 : 0)
-		guard otherHolders <= 0, !(deletion.isOpen && readOnly == .openElsewhere) else {
+		guard !(deletion.isOpen && readOnly == .openElsewhere) else {
+			present(FfiError.Io(message: "\(deletion.title) is open in another copy of Veritas. Close it there first."))
+			return
+		}
+		guard otherHolders <= 0 else {
 			present(FfiError.Io(message: "\(deletion.title) is open in another window. Close it there first."))
 			return
 		}

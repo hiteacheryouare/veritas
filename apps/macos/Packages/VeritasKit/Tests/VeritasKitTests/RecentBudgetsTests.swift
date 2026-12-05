@@ -382,6 +382,8 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	var log: [String] = []
 	var trashed: [URL] = []
 	var opensReadOnly: ReadOnlyKind?
+	var opensWithUndo = false
+	private(set) var sessions: [SwitchingSession] = []
 	var trashFails = false
 
 	func trashBudget(at folder: URL) async throws {
@@ -428,7 +430,9 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 		}
 		let name = directory.lastPathComponent
 		log.append("open \(name)")
-		return SwitchingSession(name: name, directory: directory, readOnly: opensReadOnly) { [weak self] in await self?.closed(name) }
+		let session = SwitchingSession(name: name, directory: directory, readOnly: opensReadOnly, canStep: opensWithUndo) { [weak self] in await self?.closed(name) }
+		sessions.append(session)
+		return session
 	}
 
 	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { try await open(directory: directory) }
@@ -444,22 +448,28 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
 
 	let readOnly: ReadOnlyKind?
+	let canStep: Bool
+	private var changed: (@Sendable () -> Void)?
 
-	init(name: String, directory: URL, readOnly: ReadOnlyKind? = nil, closed: @escaping () async -> Void) {
+	init(name: String, directory: URL, readOnly: ReadOnlyKind? = nil, canStep: Bool = false, closed: @escaping () async -> Void) {
 		self.name = name
 		self.directory = directory
 		self.readOnly = readOnly
+		self.canStep = canStep
 		self.closed = closed
 	}
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: name, directory: directory, readOnly: readOnly, accountGroups: [])
+		BudgetOverview(name: name, directory: directory, readOnly: readOnly, canUndo: canStep, canRedo: canStep, accountGroups: [])
 	}
 
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
-	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
+	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws { self.changed = changed }
 	func close() async { await closed() }
+
+	/// A change made outside this window, as another process's write would announce.
+	func announceChange() { changed?() }
 }
