@@ -55,7 +55,7 @@ struct ShellScreenshotTests {
 
 	@Test func openBudget() async throws {
 		let budgets = try await StubLibrary(readOnly: nil, importError: nil).listBudgets()
-		try render(OpenBudgetSheet(budgets: budgets) { _ in }, named: "open-budget")
+		try render(OpenBudgetSheet(budgets: budgets, open: { _ in }, delete: { _ in }), named: "open-budget")
 	}
 
 	private func openStub() async -> WorkspaceModel {

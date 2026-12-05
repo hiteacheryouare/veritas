@@ -81,6 +81,8 @@ struct StubLibrary: BudgetLibrary {
 		StubLaunch.budgetDirectory
 	}
 
+	func trashBudget(at folder: URL) async throws {}
+
 	func open(directory: URL) async throws -> any BudgetSession {
 		StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
 	}

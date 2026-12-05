@@ -263,11 +263,81 @@ struct RecentBudgetsTests {
 		#expect(await nothing.restore(directory: nil) == false)
 		#expect(nothing.hasRestored, "with nothing to reopen, the empty state is the answer")
 	}
+
+	@Test func deletingTheOpenBudgetClosesItThenTrashesItsFolder() async {
+		let library = SwitchingLibrary()
+		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: Self.folder("a"))
+		model.askToDelete(name: "a", folder: Self.folder("a"))
+		#expect(model.pendingDeletion?.isOpen == true)
+		#expect(model.pendingDeletion?.title == "\"a\"")
+		await model.confirmDeletion(model.pendingDeletion!)
+		#expect(library.log == ["open a", "close a"])
+		#expect(library.trashed == [Self.folder("a")])
+		#expect(model.phase == .empty)
+		#expect(model.pendingDeletion == nil)
+		#expect(model.recents.entries.isEmpty)
+	}
+
+	@Test func deletingAnotherBudgetLeavesTheOpenOneAlone() async {
+		let library = SwitchingLibrary()
+		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: Self.folder("a"))
+		await model.reopen(directory: Self.folder("b"))
+		model.askToDelete(name: "a", folder: Self.folder("a"))
+		#expect(model.pendingDeletion?.isOpen == false)
+		await model.confirmDeletion(model.pendingDeletion!)
+		#expect(library.trashed == [Self.folder("a")])
+		#expect(model.overview?.name == "b")
+		#expect(model.recents.entries.map(\.name) == ["b"])
+	}
+
+	@Test func aBudgetOpenInAnotherWindowIsntDeleted() async {
+		let library = SwitchingLibrary()
+		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
+		let other = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
+		let model = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
+		await other.reopen(directory: Self.folder("a"))
+		model.askToDelete(name: "a", folder: Self.folder("a"))
+		await model.confirmDeletion(model.pendingDeletion!)
+		#expect(library.trashed.isEmpty)
+		#expect(model.alert != nil)
+		#expect(other.overview?.name == "a")
+	}
+
+	@Test func aFailedTrashKeepsTheBudgetListed() async {
+		let library = SwitchingLibrary()
+		library.trashFails = true
+		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: Self.folder("a"))
+		await model.reopen(directory: Self.folder("b"))
+		model.askToDelete(name: "a", folder: Self.folder("a"))
+		await model.confirmDeletion(model.pendingDeletion!)
+		#expect(model.alert != nil)
+		#expect(model.recents.entries.map(\.name).contains("a"))
+	}
+
+	@Test func theCoreLibraryTrashesOnlyFoldersInsideItsBudgetsDirectory() async {
+		let library = CoreBudgetLibrary(budgetsDirectory: URL(filePath: "/tmp/veritas-budgets-test", directoryHint: .isDirectory))
+		for outside in ["/tmp/veritas-budgets-test", "/tmp/elsewhere/budget", "/tmp/veritas-budgets-test/../elsewhere"] {
+			await #expect(throws: FfiError.self) {
+				try await library.trashBudget(at: URL(filePath: outside, directoryHint: .isDirectory))
+			}
+		}
+	}
 }
 
 /// Opens one session per folder, named after it, and logs opens and closes.
-private final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
+final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	var log: [String] = []
+	var trashed: [URL] = []
+	var trashFails = false
+
+	func trashBudget(at folder: URL) async throws {
+		if trashFails { throw FfiError.Io(message: "Can't move it to the Trash.") }
+		trashed.append(folder)
+	}
+
 	var missing: Set<URL> = []
 	/// Holds the next open until `releaseOpen`, as a slow open would.
 	var holdsOpen = false
@@ -316,7 +386,7 @@ private final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
 
-private final class SwitchingSession: BudgetSession, @unchecked Sendable {
+final class SwitchingSession: BudgetSession, @unchecked Sendable {
 	let name: String
 	let directory: URL
 	let closed: () async -> Void

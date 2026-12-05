@@ -83,8 +83,12 @@ struct WorkspaceWindow: View {
 		.sheet(isPresented: $model.isOpenPickerShown) {
 			OpenBudgetSheet(budgets: model.budgetList) { budget in
 				Task { await model.openListedBudget(budget) }
+			} delete: { budget in
+				model.askToDelete(name: budget.name, folder: budget.folder)
 			}
+			.confirmsBudgetDeletion(model)
 		}
+		.confirmsBudgetDeletion(model, isActive: !model.isOpenPickerShown)
 		.errorAlert(model: model)
 		.onChange(of: model.destination) { _, destination in
 			storedDestination = destination

@@ -324,6 +324,19 @@ public protocol BudgetLibrary: Sendable {
 	func currencies() async throws -> [CurrencyOption]
 	/// Reads an amount the way every amount field does, arithmetic included.
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64
+	/// Moves a budget's working copy to the Trash, where it can be put back.
+	/// Nothing outside the budget's own folder is touched.
+	func trashBudget(at folder: URL) async throws
+}
+
+public extension BudgetLibrary {
+	func trashBudget(at folder: URL) async throws {
+		do {
+			try FileManager.default.trashItem(at: folder, resultingItemURL: nil)
+		} catch {
+			throw FfiError.Io(message: "Can't move \(folder.lastPathComponent) to the Trash. \(error.localizedDescription)")
+		}
+	}
 }
 
 public extension BudgetSession {

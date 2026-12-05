@@ -2,6 +2,17 @@ import Foundation
 import Observation
 import VeritasCore
 
+/// A budget the user asked to delete.
+public struct BudgetDeletion: Hashable, Identifiable, Sendable {
+	public let name: String?
+	public let folder: URL
+	/// This window has it open, so deleting it closes it first.
+	public let isOpen: Bool
+
+	public var id: URL { folder }
+	public var title: String { name.map { "\"\($0)\"" } ?? "This budget" }
+}
+
 /// One window: the budget it has open, where it is, and what it's showing on top.
 @MainActor
 @Observable
@@ -13,28 +24,30 @@ public final class WorkspaceModel {
 	}
 
 	public private(set) var phase = Phase.empty
+	/// False until a new window has decided whether there is a budget to
+	/// reopen. `phase` is `.empty` until then, but the window has no budget to
+	/// offer yet, so it shouldn't show the screen for having none.
+	public private(set) var hasRestored = false
 	public private(set) var overview: BudgetOverview?
 	public private(set) var readOnly: ReadOnlyKind?
 	public private(set) var canExport = false
 	public private(set) var settings: BudgetSettingsModel?
 	public private(set) var integrityReport: IntegrityReport?
+	/// What the sidebar's Pinned section lists, kept per budget on this Mac.
+	public internal(set) var pins: [Pin] = []
 	public private(set) var budgetList: [BudgetListingItem]?
 	public var isOpenPickerShown = false
+	/// The budget a Delete is waiting on the user's word for.
+	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
 	public let recents: RecentBudgets
 	/// Goes up after every change the core announces, so open screens refetch.
 	public private(set) var changeCount = 0
-	/// False until a new window has decided whether there is a budget to
-	/// reopen. `phase` is `.empty` until then, but the window has no budget to
-	/// offer yet, so it shouldn't show the screen for having none.
-	public private(set) var hasRestored = false
 	/// Goes up with each step this window adds to or takes off the undo
 	/// stack: a command, a write, an undo or a redo. Changes announced from
 	/// elsewhere don't move it, so it tells whether a step is still the latest.
 	public private(set) var stepCount = 0
 	public var destination = Destination.start
-	/// What the sidebar's Pinned section lists, kept per budget on this Mac.
-	public internal(set) var pins: [Pin] = []
 	public var sheet: WorkspaceSheet?
 	public var alert: ErrorAlert?
 	public var isImportPanelShown = false
@@ -134,6 +147,17 @@ public final class WorkspaceModel {
 		switch destination {
 		case .screen(let screen): screen.title
 		case .account(let id): overview?.accounts.first { $0.id == id }?.name ?? Screen.accounts.title
+		case .goal: Screen.goals.title
+		case .report(let report): reportTitle(report)
+		}
+	}
+
+	private func reportTitle(_ report: ReportRef) -> String {
+		switch report {
+		case .netProfit: Screen.netProfit.title
+		case .sankey: Screen.sankey.title
+		case .standard(let standard): standard.title
+		case .custom, .card: Screen.reports.title
 		}
 	}
 
@@ -147,22 +171,29 @@ public final class WorkspaceModel {
 		recents.release(directory)
 	}
 
-		case .goal: Screen.goals.title
-		case .report(let report): reportTitle(report)
+	/// What a new window does first: reopens the budget it was showing, else the
+	/// one used last. `false` when it ends up with none open.
+	@discardableResult
+	public func restore(directory: URL?) async -> Bool {
+		defer { hasRestored = true }
+		if let directory {
+			await reopen(directory: directory)
+		} else {
+			await reopenMostRecent()
 		}
+		return phase == .open
 	}
 
-	private func reportTitle(_ report: ReportRef) -> String {
-		switch report {
-		case .netProfit: Screen.netProfit.title
-		case .sankey: Screen.sankey.title
-		case .standard(let standard): standard.title
-		case .custom, .card: Screen.reports.title
 	/// A new window with nothing to restore opens the budget used last, so
 	/// closing the window and coming back from the Dock or a relaunch finds it.
 	public func reopenMostRecent() async {
 		guard phase == .empty, let budget = recents.budgetToReopen else { return }
 		await reopen(directory: budget.folder)
+	}
+
+	func savePins() {
+		guard let directory = overview?.directory else { return }
+		localSettings.setPins(pins, for: directory)
 	}
 
 	/// Swaps the folder this window holds in `recents` for `folder`.
@@ -184,24 +215,6 @@ public final class WorkspaceModel {
 		}
 		await armUpgradeOffer()
 	}
-	/// What a new window does first: reopens the budget it was showing, else the
-	/// one used last. `false` when it ends up with none open.
-	@discardableResult
-	public func restore(directory: URL?) async -> Bool {
-		defer { hasRestored = true }
-		if let directory {
-			await reopen(directory: directory)
-	func savePins() {
-		guard let directory = overview?.directory else { return }
-		localSettings.setPins(pins, for: directory)
-	}
-
-		} else {
-			await reopenMostRecent()
-		}
-		return phase == .open
-	}
-
 
 	/// MIG-1.1 (#128): the core decides whether the offer is due, after an
 	/// import and on a later open alike, such as after quitting mid-tour.
@@ -536,6 +549,32 @@ public final class WorkspaceModel {
 		if phase != .open { recents.forgetMissing() }
 	}
 
+	public func askToDelete(name: String?, folder: URL) {
+		pendingDeletion = BudgetDeletion(name: name, folder: folder, isOpen: overview.map { RecentBudgets.key($0.directory) } == RecentBudgets.key(folder))
+	}
+
+	/// Moves the budget's working copy to the Trash, closing it first when this
+	/// window has it open. Another window's open budget is left alone.
+	public func confirmDeletion(_ deletion: BudgetDeletion) async {
+		pendingDeletion = nil
+		guard phase != .working else { return }
+		if deletion.isOpen {
+			await closeBudget()
+		} else if recents.isHeld(deletion.folder) {
+			present(FfiError.Io(message: "\(deletion.title) is open in another window. Close it there first."))
+			return
+		}
+		do {
+			try await library.trashBudget(at: deletion.folder)
+		} catch {
+			present(error)
+			return
+		}
+		recents.remove(deletion.folder)
+		localSettings.setPins([], for: deletion.folder)
+		budgetList?.removeAll { RecentBudgets.key($0.folder) == RecentBudgets.key(deletion.folder) }
+	}
+
 	public func undo() async {
 		guard let session, canUndo else { return }
 		do {
@@ -571,6 +610,7 @@ public final class WorkspaceModel {
 		readOnly = nil
 		canExport = false
 		settings = nil
+		pins = []
 		identities = .empty
 		integrityReport = nil
 		sheet = nil
@@ -610,7 +650,6 @@ public final class WorkspaceModel {
 				Task { await refresh() }
 			}
 		case .readOnly(let kind):
-		pins = []
 			readOnly = kind
 		case .integrityReport(let problems):
 			if operation == .importing || session == nil {
@@ -702,6 +741,7 @@ public final class WorkspaceModel {
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
+			pins = localSettings.pins(for: overview.directory)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
 			phase = .open
 			hold(overview.directory)
@@ -741,7 +781,6 @@ public final class WorkspaceModel {
 					await self.settings?.backUpIfDue()
 				} catch {
 					// Closing or reopening can cut a call short; that failure belongs to a session that's gone.
-			pins = localSettings.pins(for: overview.directory)
 					guard !Task.isCancelled, self.session === session else { return }
 					self.present(error)
 				}

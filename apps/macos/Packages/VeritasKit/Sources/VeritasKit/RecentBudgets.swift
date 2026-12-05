@@ -79,6 +79,18 @@ public final class RecentBudgets {
 		holders[key] = count > 1 ? count - 1 : nil
 	}
 
+	public func isHeld(_ folder: URL) -> Bool {
+		holders[Self.key(folder)] != nil
+	}
+
+	/// Takes a deleted budget off the list.
+	public func remove(_ folder: URL) {
+		let key = Self.key(folder)
+		holders[key] = nil
+		locations[key] = nil
+		save(entries.filter { $0.id != key })
+	}
+
 	/// What a window with nothing to restore opens: the most recent budget,
 	/// if its folder is here and no window holds it.
 	public var budgetToReopen: Entry? {
