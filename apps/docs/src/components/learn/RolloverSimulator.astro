@@ -199,7 +199,8 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
 
       back.disabled = step === 1;
       next.disabled = step === STEPS;
-      return `${titles[step - 1]}. ${identity}`;
+      const parts = [`Step ${step} of ${STEPS}: ${titles[step - 1]}.`, hints[step - 1], move.hidden ? "" : move.textContent, shortfall.hidden ? "" : shortfall.textContent, identity];
+      return parts.filter(Boolean).join(" ");
     }
 
     function go(to: number) {

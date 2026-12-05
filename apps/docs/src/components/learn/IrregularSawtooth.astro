@@ -41,10 +41,10 @@ const line = ["M0,100", ...rows.flatMap((r) => (r.paid ? [`L${r.month * 10},${y(
   </div>
   <p class="axis" aria-hidden="true">Month</p>
 
-  <div class="visually-hidden">
+  <div class="visually-hidden print-table">
   <table>
     <caption>A {showCents(sawtooth.billCents)} bill twice a year, with and without a {showCents(sawtooth.monthlyCents)} monthly envelope</caption>
-    <thead><tr><th scope="col">Month</th><th scope="col">Bill due</th><th scope="col">Envelope balance when the bill is due</th></tr></thead>
+    <thead><tr><th scope="col">Month</th><th scope="col">Bill due</th><th scope="col">Envelope balance this month</th></tr></thead>
     <tbody>
       {rows.map((r) => <tr><th scope="row">{r.month}</th><td>{showCents(r.bill)}</td><td>{showCents(r.balance)}{r.paid ? ", then paid out" : ""}</td></tr>)}
     </tbody>
@@ -95,5 +95,9 @@ const line = ["M0,100", ...rows.flatMap((r) => (r.paid ? [`L${r.month * 10},${y(
   .plot { padding-top: 1.25rem; }
 
   .months span { text-align: center; font-size: 0.78rem; color: var(--doc-ink-soft); }
+  @media print {
+    .print-table { position: static !important; width: auto; height: auto; margin: 0; clip-path: none; white-space: normal; overflow: visible; }
+  }
+
   .axis { text-align: center; font-size: 0.8rem; color: var(--doc-ink-soft); }
 </style>

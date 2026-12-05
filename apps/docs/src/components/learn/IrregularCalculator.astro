@@ -61,7 +61,7 @@ const config = { extra: extraBills };
     const config = readConfig<Config>(widget);
     const list = widget.querySelector<HTMLElement>("[data-bills]")!;
     const template = widget.querySelector<HTMLTemplateElement>("[data-template]")!;
-    const say = announcer(widget.querySelector<HTMLElement>("[data-announce]")!);
+    let say = (_message: string) => {};
     const totals = Object.fromEntries([...widget.querySelectorAll<HTMLElement>("[data-total]")].map((el) => [el.dataset.total!, el]));
 
     const money = (row: HTMLElement, field: string) => {
@@ -163,6 +163,7 @@ const config = { extra: extraBills };
     for (const row of list.querySelectorAll<HTMLElement>("[data-bill]")) relabel(row, read(row).label);
     enhance(widget);
     update();
+    say = announcer(widget.querySelector<HTMLElement>("[data-announce]")!);
   }
 
   document.querySelectorAll<HTMLElement>('[data-widget="irregular"]').forEach(wire);

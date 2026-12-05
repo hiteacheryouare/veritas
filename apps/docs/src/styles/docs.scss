@@ -20,6 +20,7 @@
   --doc-fill-5: var(--warning);
   --doc-fill-6: #9a8f86;
   --doc-over: var(--bad);
+  --doc-field-border: #7c7b8f;
   --focus: var(--secondary);
 
   background: var(--doc-bg);
@@ -27,13 +28,14 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   .docs {
     --doc-bg: #12111d;
     --doc-surface: #1b1a29;
     --doc-ink: #ececf3;
     --doc-ink-soft: #b2b1c2;
     --doc-rule: #343247;
+    --doc-field-border: #8a889f;
     --doc-accent: #a9b6ff;
     --doc-tint: #1f1d38;
     --doc-highlight: #3d3514;
@@ -104,10 +106,18 @@
       max-height: none;
     }
 
-    @media (max-width: 63.99rem) { order: -1; }
   }
 
-  .docs-nav { @media (max-width: 63.99rem) { order: -2; } }
+  @media (min-width: 64rem) {
+    .docs-nav { grid-column: 1; grid-row: 1 / span 2; }
+    .docs-main { grid-column: 2; grid-row: 2; }
+  }
+
+  @media (min-width: 80rem) {
+    .docs-nav { grid-row: 1; }
+    .docs-toc { grid-column: 3; grid-row: 1; }
+    .docs-main { grid-row: 1; }
+  }
 
   .docs-main {
     min-width: 0;
@@ -213,6 +223,7 @@
 
   .prose { max-width: none; font-size: 11pt; }
   .prose h2, .prose h3 { break-after: avoid; }
+  .doc-figure { print-color-adjust: exact; }
   .prose figure, .prose table, .widget { break-inside: avoid; }
 
   .sources a[href^="http"]::after { content: " " attr(href); }

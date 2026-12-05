@@ -20,14 +20,14 @@ const { title, description, section, ogType } = Astro.props;
   <a class="skip" href="#content">Skip to content</a>
   <DocsHeader current={section} />
   <div class="docs-grid">
-    <aside class="docs-nav">
+    <aside class="docs-nav" aria-label="Docs">
       <Sidebar currentHref={Astro.url.pathname} />
+    </aside>
+    <aside class="docs-toc" aria-label="On this page">
+      <slot name="toc" />
     </aside>
     <main id="content" class="docs-main" tabindex="-1">
       <slot />
     </main>
-    <aside class="docs-toc">
-      <slot name="toc" />
-    </aside>
   </div>
 </Base>

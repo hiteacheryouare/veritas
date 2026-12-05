@@ -52,7 +52,7 @@ const config = { paycheckCents, envelopes: envelopes.map((e) => ({ id: e.id, gro
             <label for={`alloc-${e.id}`}>{e.label}</label>
             <span class="hint" id={`alloc-${e.id}-hint`}>{e.hint}</span>
           </span>
-          <input class="slide" type="range" min="0" max="0" step="10" value="0" aria-label={`${e.label}, slider`} data-slide />
+          <input class="slide" type="range" min="0" max="0" step="10" value="0" aria-label={e.label} data-slide />
           <input class="amount" id={`alloc-${e.id}`} type="text" inputmode="decimal" autocomplete="off" value="" placeholder={(e.cents / 100).toFixed(2)} aria-describedby={`alloc-${e.id}-hint`} data-amount />
         </li>
       ))}
@@ -85,7 +85,7 @@ const config = { paycheckCents, envelopes: envelopes.map((e) => ({ id: e.id, gro
     const config = readConfig<Config>(widget);
     const paycheckInput = widget.querySelector<HTMLInputElement>("[data-paycheck]")!;
     const leftOut = widget.querySelector<HTMLElement>("[data-left]")!;
-    const say = announcer(widget.querySelector<HTMLElement>("[data-announce]")!);
+    let say = (_message: string) => {};
     const slides = [...widget.querySelectorAll<HTMLInputElement>("[data-slide]")];
     const amounts = [...widget.querySelectorAll<HTMLInputElement>("[data-amount]")];
     const segs = [...widget.querySelectorAll<HTMLElement>("[data-seg]")];
@@ -159,6 +159,7 @@ const config = { paycheckCents, envelopes: envelopes.map((e) => ({ id: e.id, gro
 
     enhance(widget);
     render();
+    say = announcer(widget.querySelector<HTMLElement>("[data-announce]")!);
   }
 
   document.querySelectorAll<HTMLElement>('[data-widget="allocator"]').forEach(wire);
