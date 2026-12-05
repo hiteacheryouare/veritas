@@ -40,6 +40,12 @@ sources:
     url: https://guides.loc.gov/personal-finance/Budgeting
     date: "2005"
     note: The call number carries 2005. The Library of Congress catalog entry is dated 2006. The 50/30/20 split is quoted from the publisher's description reproduced there.
+  - id: ynab-about
+    title: About YNAB
+    publisher: YNAB
+    url: https://www.ynab.com/about
+    date: n.d.
+    note: Supports only that YNAB describes its method as assigning money to purposes. Accessed December 2026.
   - id: cfpb-ymyg-toolkit
     title: Your Money, Your Goals toolkit
     publisher: Consumer Financial Protection Bureau
@@ -57,9 +63,7 @@ A budget does not change what anyone earns. It shows, before the month starts, w
 
 ## The whole idea is one subtraction
 
-Take the money you will receive. Subtract every amount you assign to a purpose, such as rent, groceries, a car-repair fund or a vacation. What is left is the number that matters, and the rule is that it ends at zero. The method also goes by zero-based budgeting.
-
-Each assigned amount is an envelope. It can be a paper envelope with cash in it, a row in a spreadsheet or a line in an app.
+Take the money you will receive. Give each purpose its own amount, called an envelope: rent, groceries, a car-repair fund, a vacation. An envelope can be paper with cash in it, a row in a spreadsheet or a line in an app. Subtract every envelope from the money you will receive. What is left is the number that matters, and the rule is that it ends at zero. The method also goes by zero-based budgeting.
 
 Zero does not mean the money is gone. Savings is a purpose too. If $400 goes to an emergency fund, it is assigned, and it counts toward the zero exactly as rent does. A $4,000 paycheck is still $4,000 in the bank after the plan is made. Only the plan has changed.
 
@@ -97,13 +101,13 @@ Spending rarely matches the plan exactly. The version of the method used here ha
 
 Moving money between envelopes changes the plan, not the facts. If Maya moves $60 from her fun envelope to dining, no money leaves her bank account. She has only changed what that $60 is for.
 
-The simulator below runs three of Maya's flexible envelopes (groceries, dining out and fun) through three months. Press Next to move through it. On the second step you set what she spends on dining in January, and on the third you choose which envelope covers any overspending. In each month's table, *Assigned* is the amount planned for that month, *Carried in* is what rolled over from the month before and *Available* is what is left to spend.
+The simulator below runs three of Maya's flexible envelopes (groceries, dining out and fun) through three months. Press Next to move through it. It has six steps. In Step 2 you set what she spends on dining in January, and in Step 3 you choose which envelope covers any overspending. In each month's table, *Assigned* is the amount planned for that month, *Carried in* is what rolled over from the month before and *Available* is what is left to spend.
 
 <RolloverSimulator />
 
 At the starting setting of $360 for dining, against a $300 envelope, January ends with dining $60 over and fun $60 under. Moving the $60 brings both to zero, and the $30 left in groceries rolls into February.
 
-Choose groceries as the source and the cover falls short: it had only $30, so dining stays $30 over. An overspend nobody covers does not follow the envelope into February. The $30 is real money already spent, so Maya has $3,970 left to assign in February instead of $4,000, and she takes the $30 from another envelope, such as the trip fund.
+Choose groceries as the source and the cover falls short: it had only $30, so dining stays $30 over. Dining's *Available* reads negative $30 for January. In February it starts again at zero, but the $30 is real money already spent, so only $3,970 of her $4,000 paycheck is left to assign. She finds the $30 by trimming an envelope with room, such as the trip fund.
 
 ## Bills that do not come every month
 
@@ -115,7 +119,7 @@ The Fed's survey shows how common the unscheduled kind is. In the past year, 30 
   <UnexpectedExpensesChart />
 </Figure>
 
-Two kinds of bill need different handling. A bill that is expected but irregular, like car insurance, has a known amount and a known date. It goes in a yearly-bills envelope, funded a little each month. A surprise has neither, so it comes out of emergency savings. In the survey, 55 percent of adults said they had set aside money for three months of expenses.<Cite id="shed-2025-savings" /> Maya's plan has both, with one blurry line: the yearly-bills envelope also holds an estimate for car repairs. A repair has no known date or amount, so that line is a guess, and a repair larger than the guess would come out of the emergency fund.
+Two kinds of bill need different handling. A bill that is expected but irregular, like car insurance, has a known amount and a known date. It goes in a yearly-bills envelope, funded a little each month. A surprise has neither, so it comes out of emergency savings. In the survey, 55 percent of adults said they had set aside money for three months of expenses.<Cite id="shed-2025-savings" /> Maya's plan has both. Her yearly-bills envelope also holds a guess for car repairs, and a repair bigger than the guess comes out of the emergency fund.
 
 The method for the predictable bills is division. Add up what a bill costs over a year and divide by 12. A $720 insurance bill twice a year is $1,440, and $1,440 divided by 12 is $120 a month. The envelope fills for six months, the bill empties it and the cycle starts again.
 
@@ -129,7 +133,7 @@ The calculator below does the division for those four bills. The $660 a year for
 
 When a bill does not divide evenly, the calculator rounds up to the next cent, so the envelope never ends the year short.
 
-A new envelope starts empty and the first bill may be due in a few months, so starting from nothing takes $355 a month, not $200. Maya's car insurance is due in three months, so to have $720 ready she must save $240 a month at first, against the steady $120. Her plan funds $200, so her first year has a one-time gap, which she covers from emergency savings. After each bill has come due once, $200 a month is enough.
+A new envelope starts empty, and some bills arrive within a few months. The calculator's last column shows the cost: $355 a month at the start, against the steady $200. Maya's plan funds $200, so she covers a one-time gap in her first year from emergency savings. Once each bill has come due once, $200 a month is enough.
 
 <TryVeritas>
 
@@ -147,9 +151,9 @@ The comparison below runs the same paycheck through all three. The slider starts
 
 <MethodCompare />
 
-The middle column measures Maya's actual month against the rule. Needs are rent, utilities, groceries, transport, the loan payment and yearly bills, wants are dining and fun, and savings is what remains. Followed as written, the rule would set $800 aside first, so this column is a yardstick.
+The middle column is Maya's own month, sorted into needs, wants and savings and set against the 50/30/20 targets. It does not show what following the rule would have done. Needs are rent, utilities, groceries, transport, the loan payment and yearly bills, wants are dining and fun, and savings is what remains.
 
-Dining runs $60 over. Maya has spent all of her fun money, so in the zero-sum column the $60 comes from the trip fund and savings fall from $600 to $540. Her needs are 65 percent of her pay against the rule's 50, and her savings are 13.5 percent against 20.
+Dining runs $60 over. Maya has spent all of her fun money, so in the zero-sum column the $60 comes from the trip fund and savings fall from $600 to $540. Her savings are 13.5 percent of her pay against the rule's 20.
 
 In the third column Maya ends the month with $740 left over, but $200 of it is already owed to bills that have not arrived. Add her $200 yearly-bills envelope to the $540 saved and the zero-sum column holds the same $740. The difference is that every part of it has a name.
 
@@ -171,7 +175,7 @@ Separate pockets can also hide trade-offs: an emergency fund earning little can 
 4. Add savings, then adjust the envelopes until nothing is left to assign.
 5. During the month, record each purchase against an envelope, and move money between envelopes when one runs out.
 
-A notebook is enough. So is a spreadsheet with one column of amounts and one cell that subtracts them from the paycheck. The Consumer Financial Protection Bureau lists a worksheet called "Creating a cash flow budget" in its Your Money, Your Goals toolkit.<Cite id="cfpb-ymyg-toolkit" />
+A notebook is enough. So is a spreadsheet with one column of amounts and one cell that subtracts them from the paycheck. YNAB is a well-known budgeting app built around the same idea of assigning money to purposes.<Cite id="ynab-about" /> The Consumer Financial Protection Bureau lists a worksheet called "Creating a cash flow budget" in its Your Money, Your Goals toolkit.<Cite id="cfpb-ymyg-toolkit" />
 
 The method comes down to naming each amount before it is spent, and checking at the end of the month what each envelope spent against what it was given.
 
