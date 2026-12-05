@@ -53,13 +53,13 @@ const config = { paycheckCents, envelopes: envelopes.map((e) => ({ id: e.id, gro
             <span class="hint" id={`alloc-${e.id}-hint`}>{e.hint}</span>
           </span>
           <input class="slide" type="range" min="0" max="0" step="10" value="0" aria-label={`${e.label}, slider`} data-slide />
-          <input class="amount" id={`alloc-${e.id}`} type="text" inputmode="decimal" autocomplete="off" value="0.00" aria-describedby={`alloc-${e.id}-hint`} data-amount />
+          <input class="amount" id={`alloc-${e.id}`} type="text" inputmode="decimal" autocomplete="off" value="" placeholder={(e.cents / 100).toFixed(2)} aria-describedby={`alloc-${e.id}-hint`} data-amount />
         </li>
       ))}
     </ul>
 
     <div class="actions">
-      <button type="button" data-example>Fill an example</button>
+      <button type="button" data-example>Fill in Maya's plan</button>
       <button type="button" data-reset>Clear</button>
     </div>
   </div>
@@ -105,7 +105,7 @@ const config = { paycheckCents, envelopes: envelopes.map((e) => ({ id: e.id, gro
           slides[i].value = String(v / 100);
         }
         slides[i].setAttribute("aria-valuetext", showCents(v));
-        if (amounts[i] !== source) amounts[i].value = plainCents(v);
+        if (amounts[i] !== source) amounts[i].value = v === 0 ? "" : plainCents(v);
         segs[i].style.width = `${(v / scale) * 100}%`;
       });
       rest.style.width = `${(Math.max(left, 0) / scale) * 100}%`;

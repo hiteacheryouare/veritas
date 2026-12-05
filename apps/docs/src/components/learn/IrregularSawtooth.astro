@@ -44,7 +44,7 @@ const line = ["M0,100", ...rows.flatMap((r) => (r.paid ? [`L${r.month * 10},${y(
   <div class="visually-hidden">
   <table>
     <caption>A {showCents(sawtooth.billCents)} bill twice a year, with and without a {showCents(sawtooth.monthlyCents)} monthly envelope</caption>
-    <thead><tr><th scope="col">Month</th><th scope="col">Bill due</th><th scope="col">Envelope balance before the bill</th></tr></thead>
+    <thead><tr><th scope="col">Month</th><th scope="col">Bill due</th><th scope="col">Envelope balance when the bill is due</th></tr></thead>
     <tbody>
       {rows.map((r) => <tr><th scope="row">{r.month}</th><td>{showCents(r.bill)}</td><td>{showCents(r.balance)}{r.paid ? ", then paid out" : ""}</td></tr>)}
     </tbody>

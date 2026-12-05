@@ -38,6 +38,7 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
     <div class="step-head">
       <p class="step" data-step-count>Step 1 of 6</p>
       <p class="title" data-title>January: the plan</p>
+      <p class="step-hint" data-hint>Press Next to see January's spending.</p>
     </div>
 
     <div class="controls">
@@ -145,6 +146,15 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
       const titles = ["January: the plan", "January: the spending", "January: cover the overspending", "February", "March", "Three months later"];
       $("[data-step-count]").textContent = `Step ${step} of ${STEPS}`;
       $("[data-title]").textContent = titles[step - 1];
+      const hints = [
+        "Press Next to see January's spending.",
+        "Drag the dining slider, then press Next to cover any overspending.",
+        overspent ? "Choose where the money comes from, then press Next." : "Nothing is over, so press Next.",
+        "Press Next for March.",
+        "Press Next for the three-month summary.",
+        "Press Back or Reset to try a different choice.",
+      ];
+      $("[data-hint]").textContent = hints[step - 1];
 
       const monthIndex = step <= 3 ? 0 : step - 3;
       const month = run.months[Math.min(monthIndex, 2)];
@@ -179,11 +189,11 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
       const shortfall = $("[data-shortfall]");
       shortfall.hidden = step !== 3 || jan.shortfall === 0;
       shortfall.textContent = jan.shortfall
-        ? `Next month's paycheck to assign: ${showCents(config.paycheckCents)} − ${showCents(jan.shortfall)}. That ${showCents(jan.shortfall)} has to come out of another envelope in February.`
+        ? `February starts with ${showCents(config.paycheckCents - jan.shortfall)} to assign instead of ${showCents(config.paycheckCents)}. January's ${showCents(jan.shortfall)} overspending comes off the top, so another envelope gives up ${showCents(jan.shortfall)}.`
         : "";
 
       const identity = taken
-        ? `Assigned ${showCents(assigned)} − spent ${showCents(spent)} + ${showCents(taken)} overspending taken from next month's paycheck = ${showCents(left)} left across the envelopes.`
+        ? `Assigned ${showCents(assigned)} − spent ${showCents(spent)} + ${showCents(taken)} overspending that came off the top of next month's assignable money = ${showCents(left)} left across the envelopes.`
         : `Assigned ${showCents(assigned)} − spent ${showCents(spent)} = ${showCents(left)} left across the envelopes.`;
       $("[data-identity]").textContent = identity;
 
@@ -221,6 +231,7 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
 
   .step-head { display: grid; gap: 0.1rem; }
   .step { margin: 0; font-size: 0.85rem; color: var(--doc-ink-soft); }
+  .step-hint { margin: 0; font-size: 0.9rem; color: var(--doc-ink-soft); }
   .title { margin: 0; font-size: 1.3rem; font-weight: 800; letter-spacing: -0.01em; }
 
   .controls:has(> :not([hidden])) { display: grid; gap: 0.75rem; }

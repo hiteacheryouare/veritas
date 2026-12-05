@@ -37,7 +37,7 @@ const over = compare.dining.initial - compare.plannedDining;
           <tr>
             <th scope="row">What it says about the extra {showCents(over, 0)} dining</th>
             <td>Move {showCents(over)} from another envelope</td>
-            <td>No reading</td>
+            <td>The extra {showCents(over)} is {showCents(over)} less saved</td>
             <td>You see it at month end</td>
           </tr>
         </tbody>
@@ -57,6 +57,7 @@ const over = compare.dining.initial - compare.plannedDining;
       <li><span class="key saved"></span>Saved or left over</li>
       <li><span class="key owed"></span>Owed to bills not yet due</li>
     </ul>
+    <p class="total">Each column accounts for the full {showCents(compare.paycheckCents)}.</p>
 
     <div class="methods">
       <section class="method" aria-labelledby="compare-zero">
@@ -68,7 +69,6 @@ const over = compare.dining.initial - compare.plannedDining;
           <div><dt>Trip fund</dt><dd data-out="zs-trip"></dd></div>
         </dl>
         <p data-say="zs"></p>
-        <p class="total">Total accounted for: {showCents(compare.paycheckCents)}</p>
       </section>
 
       <section class="method" aria-labelledby="compare-rule">
@@ -79,8 +79,7 @@ const over = compare.dining.initial - compare.plannedDining;
           <div><dt>Wants</dt><dd data-out="rule-wants"></dd></div>
           <div><dt>Savings</dt><dd data-out="rule-saved"></dd></div>
         </dl>
-        <p>The rule flags needs and savings. It has no reading on dining, because wants are under their target.</p>
-        <p class="total">Total accounted for: {showCents(compare.paycheckCents)}</p>
+        <p data-say="rule"></p>
       </section>
 
       <section class="method" aria-labelledby="compare-left">
@@ -92,7 +91,6 @@ const over = compare.dining.initial - compare.plannedDining;
           <div><dt>Left over</dt><dd data-out="left-left"></dd></div>
         </dl>
         <p data-say="left"></p>
-        <p class="total">Total accounted for: {showCents(compare.paycheckCents)}</p>
       </section>
     </div>
     <p class="visually-hidden" aria-live="polite" data-announce></p>
@@ -127,7 +125,7 @@ const over = compare.dining.initial - compare.plannedDining;
       out("zs-trip").textContent = showCents(r.zeroSum.trip);
       const under = config.plannedDining - d;
       widget.querySelector("[data-say='zs']")!.textContent = r.zeroSum.over
-        ? `Dining is ${showCents(r.zeroSum.over)} over. The plan moves ${showCents(r.zeroSum.over)} from the Trip fund, which now holds ${showCents(r.zeroSum.trip)}. Every envelope still adds up to ${showCents(config.paycheckCents)}.`
+        ? `Dining is ${showCents(r.zeroSum.over)} over. Fun is already spent, so the plan moves ${showCents(r.zeroSum.over)} from the Trip fund, which now holds ${showCents(r.zeroSum.trip)}. The envelopes still add up to ${showCents(config.paycheckCents)}.`
         : under > 0
           ? `Dining is ${showCents(under)} under. The ${showCents(under)} stays in the dining envelope for next month.`
           : `Dining is exactly on plan. Nothing moves.`;
@@ -138,6 +136,13 @@ const over = compare.dining.initial - compare.plannedDining;
       out("rule-needs").textContent = `${showCents(r.rule.needs)}, ${showPercent(r.rule.needsTenths)} of a 50% target, ${gap(r.rule.needsGap)}`;
       out("rule-wants").textContent = `${showCents(r.rule.wants)}, ${showPercent(r.rule.wantsTenths)} of a 30% target, ${gap(r.rule.wantsGap)}`;
       out("rule-saved").textContent = `${showCents(r.rule.savings)}, ${showPercent(r.rule.savingsTenths)} of a 20% target, ${gap(r.rule.savingsGap)}`;
+
+      const flat = "The rule has no dining envelope to overspend.";
+      widget.querySelector("[data-say='rule']")!.textContent = r.zeroSum.over
+        ? `Savings is whatever is left after needs and wants, so the extra ${showCents(r.zeroSum.over)} shows up as ${showCents(r.zeroSum.over)} less saved. ${flat}`
+        : under > 0
+          ? `Dining came in ${showCents(under)} under, so ${showCents(under)} more is saved. ${flat}`
+          : `Savings is whatever is left after needs and wants: ${showCents(r.rule.savings)}. ${flat}`;
 
       bar("left-paid", r.leftover.paid);
       bar("left-spent", r.leftover.spent);
