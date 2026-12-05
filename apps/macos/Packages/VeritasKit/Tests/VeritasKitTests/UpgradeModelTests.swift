@@ -130,6 +130,24 @@ struct UpgradeModelTests {
 		#expect(session.turned.count == 1)
 	}
 
+	@Test func turnIntoGoalNeedsATargetAboveZero() async {
+		let session = UpgradeSession()
+		session.offerTarget = nil
+		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		let model = TurnIntoGoalModel(workspace: workspace, categoryID: "vacation")
+		await model.load()
+		#expect(!model.canCreate, "GOAL-11.2: no target yet")
+		model.target.type("500")
+		#expect(model.canCreate)
+		model.target.type("")
+		#expect(!model.canCreate)
+		session.offerTarget = 0
+		let zero = TurnIntoGoalModel(workspace: workspace, categoryID: "vacation")
+		await zero.load()
+		#expect(!zero.canCreate, "a target of zero is not a target")
+	}
+
 	@Test func turnIntoEnvelopeConfirmsThroughTheCore() async {
 		let session = UpgradeSession()
 		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
@@ -382,6 +400,7 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	var accountTypeCalls: [[PendingAccountType]] = []
 	var turned: [GoalRequest] = []
 	var turnedBack: [String] = []
+	var offerTarget: Int64? = 300_000
 	var offerRefusal: String?
 	var typeReason = "Nothing marks it as a debt."
 
@@ -412,7 +431,7 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func goalOffer(categoryID: String, today: String) async throws -> GoalOffer {
-		GoalOffer(name: "Vacation", refusal: offerRefusal, target: 300_000, targetDate: "2027-06-30", otherSources: [], available: 120_000, movedOffBudget: 0, targetInActual: false, makesGoalsGroup: false, hiddenGoalsGroup: nil, preview: nil)
+		GoalOffer(name: "Vacation", refusal: offerRefusal, target: offerTarget, targetDate: "2027-06-30", otherSources: [], available: 120_000, movedOffBudget: 0, targetInActual: false, makesGoalsGroup: false, hiddenGoalsGroup: nil, preview: nil)
 	}
 
 	func turnIntoGoal(_ request: GoalRequest) async throws { turned.append(request) }

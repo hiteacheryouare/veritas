@@ -63,7 +63,7 @@ enum HabitsText {
 		case .nothingOver(let largest):
 			let names = labels(largest)
 			return (["Budget habits, \(range): no category ran over its monthly budget in most months.", "Largest categories by average activity:"]
-				+ largest.map { "\(names[$0.categoryId] ?? $0.name): average activity \(amount($0.averageActivity)) a month against \(amount($0.averageBudgeted)) budgeted." }
+				+ largest.map { "\(names[$0.categoryId] ?? AssistantNames.line($0.name)): average activity \(amount($0.averageActivity)) a month against \(amount($0.averageBudgeted)) budgeted." }
 				+ [disclosure] + (withCaveats ? [basis] : [])).joined(separator: "\n")
 		case .over(let qualifying, let shown, let suggestion, let suggestionMonths):
 			let names = labels(shown)
@@ -73,7 +73,7 @@ enum HabitsText {
 			text += overLines(shown, format: format)
 			if Int(qualifying) > shown.count { text.append("Showing the \(shown.count) largest of \(qualifying).") }
 			if let top = shown.first {
-				text.append(suggestionLine(name: names[top.categoryId] ?? top.name, amount: suggestion, months: suggestionMonths, range: range, format: format))
+				text.append(suggestionLine(name: names[top.categoryId] ?? AssistantNames.line(top.name), amount: suggestion, months: suggestionMonths, range: range, format: format))
 			}
 			if withCaveats { text += [basis, disclosure] }
 			return text.joined(separator: "\n")
@@ -84,7 +84,7 @@ enum HabitsText {
 	static func overLines(_ shown: [HabitsCategory], format: MoneyFormat) -> [String] {
 		let names = labels(shown)
 		return shown.map { category in
-			"\(names[category.categoryId] ?? category.name): over in \(category.overMonths) of \(category.budgetedMonths) months. Average activity \(format.currency(category.averageActivity)) a month against \(format.currency(category.averageBudgeted)) budgeted, \(format.currency(category.overage)) a month over."
+			"\(names[category.categoryId] ?? AssistantNames.line(category.name)): over in \(category.overMonths) of \(category.budgetedMonths) months. Average activity \(format.currency(category.averageActivity)) a month against \(format.currency(category.averageBudgeted)) budgeted, \(format.currency(category.overage)) a month over."
 		}
 	}
 
@@ -97,7 +97,7 @@ enum HabitsText {
 	static func labels(_ categories: [HabitsCategory]) -> [String: String] {
 		let keys = categories.map { AssistantNames.key($0.name) }
 		return Dictionary(categories.enumerated().map { index, category in
-			(category.categoryId, keys.filter { $0 == keys[index] }.count > 1 ? "\(category.name) in \(category.groupName)" : category.name)
+			(category.categoryId, keys.filter { $0 == keys[index] }.count > 1 ? "\(AssistantNames.line(category.name)) in \(AssistantNames.line(category.groupName))" : AssistantNames.line(category.name))
 		}) { first, _ in first }
 	}
 }

@@ -49,7 +49,12 @@ public final class TurnIntoGoalModel: Identifiable {
 	/// GOAL-11.1: nothing can be written while the core refuses.
 	public var refusal: String? { offer?.refusal }
 
-	public var canCreate: Bool { offer != nil && refusal == nil && !isReadOnly && !isSaving }
+	/// GOAL-11.2: a goal needs a target above zero. An edited expression is checked when it is committed.
+	private var hasTarget: Bool {
+		target.isUntouched ? target.original > 0 : !target.text.trimmingCharacters(in: .whitespaces).isEmpty
+	}
+
+	public var canCreate: Bool { offer != nil && refusal == nil && hasTarget && !isReadOnly && !isSaving }
 
 	@discardableResult
 	public func create() async -> Bool {

@@ -16,6 +16,17 @@ enum AssistantNames {
 		(try? categoryNameKey(name: name)) ?? name
 	}
 
+	/// A name as one line of tool text: line breaks and control characters become
+	/// spaces, so a name can't start a line of its own in a figures block.
+	static func line(_ name: String) -> String {
+		let separators = CharacterSet.controlCharacters.union(.newlines)
+		return name.unicodeScalars
+			.map { separators.contains($0) ? " " : String($0) }
+			.joined()
+			.split(separator: " ", omittingEmptySubsequences: true)
+			.joined(separator: " ")
+	}
+
 	/// What a tool says when `match` found no single category or group.
 	static func text(_ match: NameMatch, wanted: String) -> String? {
 		let asked = wanted.trimmingCharacters(in: .whitespacesAndNewlines)

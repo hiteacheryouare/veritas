@@ -30,6 +30,25 @@ const OUT_OF_SCOPE: &[&str] = &[
 	"emergency fund",
 ];
 
+/// Words that make a question about using the app, not about the budget.
+const APP_SUBJECTS: &[&str] = &[
+	"report",
+	"reports",
+	"transaction",
+	"transactions",
+	"file",
+	"files",
+	"export",
+	"import",
+	"backup",
+	"pdf",
+	"csv",
+	"screen",
+	"window",
+	"sidebar",
+	"split",
+];
+
 const FRAMES: &[&str] = &[
 	"how can i",
 	"how could i",
@@ -169,10 +188,6 @@ const CAVEAT_CUES: &[&str] = &[
 	"not included",
 	"isn t included",
 	"aren t included",
-	"included",
-	"include",
-	"includes",
-	"counted",
 	"carryover",
 	"carry over",
 	"rollover",
@@ -182,6 +197,20 @@ const CAVEAT_CUES: &[&str] = &[
 	"caveats",
 	"fine print",
 	"assumptions",
+];
+
+/// A word about being counted in, which says nothing about the figures unless
+/// it sits beside something the figures leave out.
+const COUNTED_VERBS: &[&str] = &["include", "included", "includes", "counted"];
+
+const LEFT_OUT_SUBJECTS: &[&str] = &[
+	"hidden",
+	"goal",
+	"goals",
+	"unbudgeted",
+	"overspent",
+	"months",
+	"month",
 ];
 
 fn words(question: &str) -> Vec<String> {
@@ -207,14 +236,15 @@ fn holds(words: &[String], phrases: &[&str]) -> bool {
 
 pub(crate) fn is_advice(question: &str) -> bool {
 	let words = words(question);
-	if holds(&words, OUT_OF_SCOPE) {
+	if holds(&words, OUT_OF_SCOPE) || holds(&words, APP_SUBJECTS) {
 		return false;
 	}
 	(holds(&words, FRAMES) && holds(&words, CUES)) || holds(&words, ASSESSMENTS)
 }
 
 pub(crate) fn has_caveat_intent(question: &str) -> bool {
-	holds(&words(question), CAVEAT_CUES)
+	let words = words(question);
+	holds(&words, CAVEAT_CUES) || (holds(&words, COUNTED_VERBS) && holds(&words, LEFT_OUT_SUBJECTS))
 }
 
 /// v41, R-AI-1 (AI-14.2): whether the question asks what to do with the
@@ -273,6 +303,10 @@ mod tests {
 		"How can I pay off my debt faster?",
 		"What can I do with my savings?",
 		"Is my budget realistic?",
+		"How do I save this report?",
+		"How do I cut a transaction in two?",
+		"How do I export my budget to a file?",
+		"Where can I find the import screen?",
 	];
 
 	#[test]
@@ -318,6 +352,11 @@ mod tests {
 			("Explain my budget", true),
 			("How much did I spend last month?", false),
 			("What's the basis for room?", true),
+			("Does that include hidden categories?", true),
+			("How do I include a transaction in a report?", false),
+			("Is my rent counted as spending?", false),
+			("Which months are included?", true),
+			("Include the savings category in my budget", false),
 		] {
 			assert_eq!(has_caveat_intent(question), asked, "{question}");
 		}

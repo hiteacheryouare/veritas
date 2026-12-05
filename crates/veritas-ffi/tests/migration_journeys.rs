@@ -684,3 +684,211 @@ fn st_11_10_a_label_is_one_undo_step_writes_no_actual_row_and_survives_a_reopen(
 		"MIG-11.4: only the label changes"
 	);
 }
+
+fn off_budget_account(session: &Session) -> veritas_ffi::AccountTypeInfo {
+	session
+		.migration_accounts(TODAY.to_owned(), Vec::new())
+		.unwrap()
+		.into_iter()
+		.map(|row| row.detected)
+		.find(|info| info.off_budget)
+		.expect("an off-budget account")
+}
+
+/// A label that changes the account's type, so the wizard's choice is not a
+/// no-op against what is stored.
+fn other_type_label(info: &veritas_ffi::AccountTypeInfo) -> &veritas_ffi::AccountLabelChoice {
+	info.choices
+		.iter()
+		.find(|choice| choice.account_type != info.account_type)
+		.expect("a label of the other off-budget type")
+}
+
+#[test]
+fn mig_11_3_an_account_type_chosen_alone_is_stored_by_apply_and_survives_a_reopen() {
+	let scratch = Scratch::new("apply-types");
+	let session = import(&scratch);
+	let account = off_budget_account(&session);
+	let choice = other_type_label(&account).clone();
+	let pending = vec![PendingAccountType {
+		account_id: account.account_id.clone(),
+		label: choice.code.clone(),
+	}];
+	session
+		.apply_migration(
+			MigrationSelection {
+				items: Vec::new(),
+				consent_show_goals_group: false,
+				account_types: pending,
+			},
+			TODAY.to_owned(),
+		)
+		.unwrap();
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Upgrade to Veritas Features")
+	);
+
+	session.undo().unwrap();
+	let undone = session
+		.account_type(account.account_id.clone(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(undone.label, None, "one undo takes the type back");
+	assert_eq!(undone.account_type, account.account_type);
+	session.redo().unwrap();
+
+	let reopened = reopen(&scratch, session);
+	let stored = reopened
+		.account_type(account.account_id.clone(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(stored.label.as_deref(), Some(choice.code.as_str()));
+	assert_eq!(stored.account_type, choice.account_type);
+	assert_eq!(stored.reason, "Set by you.");
+}
+
+#[test]
+fn mig_11_3_account_types_and_suggestions_apply_together_and_both_persist() {
+	let scratch = Scratch::new("apply-both");
+	let session = import(&scratch);
+	session
+		.perform(Command::SetCategoryNote {
+			category_id: GROCERIES.to_owned(),
+			text: "#goal 500".to_owned(),
+		})
+		.unwrap();
+	let account = off_budget_account(&session);
+	let choice = other_type_label(&account).clone();
+	let pending = vec![PendingAccountType {
+		account_id: account.account_id.clone(),
+		label: choice.code.clone(),
+	}];
+	let goal_key = format!("goal:{GROCERIES}");
+	session
+		.apply_migration(
+			MigrationSelection {
+				items: vec![MigrationItem {
+					key: goal_key.clone(),
+					edits: MigrationEdits::default(),
+				}],
+				consent_show_goals_group: true,
+				account_types: pending,
+			},
+			TODAY.to_owned(),
+		)
+		.unwrap();
+
+	session.undo().unwrap();
+	assert_eq!(
+		session
+			.account_type(account.account_id.clone(), TODAY.to_owned())
+			.unwrap()
+			.label,
+		None,
+		"both come back in one undo step"
+	);
+	assert!(session.applied_migrations().unwrap().is_empty());
+	session.redo().unwrap();
+
+	let reopened = reopen(&scratch, session);
+	let stored = reopened
+		.account_type(account.account_id.clone(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(stored.label.as_deref(), Some(choice.code.as_str()));
+	assert_eq!(stored.account_type, choice.account_type);
+	assert!(
+		reopened
+			.applied_migrations()
+			.unwrap()
+			.iter()
+			.any(|applied| applied.key == goal_key),
+		"the goal conversion is recorded too"
+	);
+}
+
+fn reached_in_wrapped(session: &Session, year: i32) -> Vec<String> {
+	block_on(session.wrapped(year, TODAY.to_owned(), CancelToken::new()))
+		.unwrap()
+		.reached_goals
+		.into_iter()
+		.map(|goal| format!("{} {}-{:02}", goal.name, goal.month.year, goal.month.month))
+		.collect()
+}
+
+fn goal_request(target: i64) -> veritas_ffi::GoalRequest {
+	veritas_ffi::GoalRequest {
+		category_id: GROCERIES.to_owned(),
+		target,
+		target_date: None,
+		icon: None,
+		color: None,
+		write_note_in_actual: false,
+		consent_show_goals_group: true,
+	}
+}
+
+#[test]
+fn goal_12_5_turn_into_envelope_leaves_wrapped_and_its_undo_brings_the_goal_back() {
+	let scratch = Scratch::new("wrapped-undo");
+	let session = import(&scratch);
+	session.turn_into_goal(goal_request(100)).unwrap();
+	let goal = session
+		.goals(TODAY.to_owned())
+		.unwrap()
+		.goals
+		.into_iter()
+		.find(|goal| goal.category_id == GROCERIES)
+		.expect("the new goal is listed");
+	assert_eq!(
+		reached_in_wrapped(&session, 2025),
+		["Groceries 2025-11"],
+		"GOAL-9's scan reached it in the year the envelope first held the target"
+	);
+	let offer = session
+		.envelope_offer(goal.id.clone(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(offer.reached_year, Some(2025));
+
+	session
+		.turn_into_envelope(goal.id.clone(), None, TODAY.to_owned())
+		.unwrap();
+	assert!(reached_in_wrapped(&session, 2025).is_empty());
+
+	session.undo().unwrap();
+	assert_eq!(
+		reached_in_wrapped(&session, 2025),
+		["Groceries 2025-11"],
+		"undo returns the row with its reached month"
+	);
+}
+
+#[test]
+fn goal_11_3_turning_an_envelope_into_a_goal_writes_only_the_allowed_actual_rows() {
+	let scratch = Scratch::new("turn-into-goal");
+	let session = import(&scratch);
+	let before = actual_tables(&session, &scratch.join("before.zip"));
+	session.turn_into_goal(goal_request(100)).unwrap();
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Turn into Goal")
+	);
+	let after = actual_tables(&session, &scratch.join("after.zip"));
+	for (table, key, column) in differences(&before, &after) {
+		let allowed = match table.as_str() {
+			"categories" => {
+				key == quoted(GROCERIES) && (column == "cat_group" || column == "sort_order")
+					|| column == "sort_order"
+			}
+			"category_groups" => column == "+" || column == "hidden",
+			_ => false,
+		};
+		assert!(allowed, "{table} {key} {column} isn't a GOAL-11.3 write");
+	}
+	session.undo().unwrap();
+	let undone = actual_tables(&session, &scratch.join("undone.zip"));
+	for (table, key, column) in differences(&before, &undone) {
+		let retired = table == "category_groups"
+			&& column == "+"
+			&& undone["category_groups"][&key]["tombstone"] == 1;
+		assert!(retired, "after undo, {table} {key} {column} differs");
+	}
+}

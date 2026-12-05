@@ -244,7 +244,7 @@ impl Budget {
 			today: day(today),
 			name_key: &key,
 		};
-		apply(&inputs, selection)
+		apply(&inputs, &self.data, selection)
 	}
 
 	fn revert(

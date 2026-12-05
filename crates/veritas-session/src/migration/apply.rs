@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 use veritas_domain::{
-	AccountId, AccountLabel, BudgetCell, CategoryGroupId, CategoryId, CategoryKind, CivilDate,
-	CoreError, Goal, GoalId, GoalStatus, MigrationApplied, MigrationAppliedRow, Money, Row,
-	ScheduleId, ScheduleMeta, ScheduleMetaRow, WidgetId, WidgetOverride, WidgetOverrideRow,
+	AccountId, AccountLabel, BudgetCell, BudgetData, CategoryGroupId, CategoryId, CategoryKind,
+	CivilDate, CoreError, Goal, GoalId, GoalStatus, MigrationApplied, MigrationAppliedRow, Money,
+	Row, ScheduleId, ScheduleMeta, ScheduleMetaRow, WidgetId, WidgetOverride, WidgetOverrideRow,
 	is_goal_icon,
 };
 use veritas_engine::goals as engine;
@@ -52,7 +52,13 @@ fn refuse(message: impl Into<String>) -> CoreError {
 
 /// The rows of "Upgrade to Veritas features". A key that is no longer a
 /// suggestion, or a blocked one, refuses the whole command (MIG-7.1).
-pub fn apply(inputs: &Inputs<'_>, selection: &Selection) -> Result<Vec<Row>, CoreError> {
+/// `stored` is the budget as saved: the account labels are planned against it
+/// because `inputs` may carry the pending ones already (MIG-11.3).
+pub fn apply(
+	inputs: &Inputs<'_>,
+	stored: &BudgetData,
+	selection: &Selection,
+) -> Result<Vec<Row>, CoreError> {
 	let current: BTreeMap<String, Suggestion> = suggestions(inputs)?
 		.into_iter()
 		.map(|suggestion| (suggestion.key.clone(), suggestion))
@@ -80,7 +86,7 @@ pub fn apply(inputs: &Inputs<'_>, selection: &Selection) -> Result<Vec<Row>, Cor
 	}
 	let mut planned: Vec<Row> = Vec::new();
 	for (account, label) in &selection.account_types {
-		planned.extend(set_account_label(inputs.data, account, *label)?);
+		planned.extend(set_account_label(stored, account, *label)?);
 	}
 	let goals: Vec<(&Suggestion, &Edits)> = picked
 		.iter()

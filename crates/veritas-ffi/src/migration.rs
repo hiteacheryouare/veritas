@@ -475,7 +475,13 @@ impl Session {
 				let pins = chosen.account_types.clone();
 				let rows: Vec<Row> = session.with_sheet_and_classification(
 					today,
-					with_pins(today, pins, |inputs| core::apply(inputs, &chosen)),
+					|data, sheet, classification| {
+						with_pins(today, pins, |inputs| core::apply(inputs, data, &chosen))(
+							data,
+							sheet,
+							classification,
+						)
+					},
 				)?;
 				session.perform(&PlannedRows {
 					name: UndoName::UpgradeToVeritasFeatures,
