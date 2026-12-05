@@ -103,6 +103,7 @@ struct StubReadOnlyQueries: ReadOnlyBudgetQueries {
 	struct Unused: Error {}
 	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod { throw Unused() }
 	func budgetHabits(today: String) async throws -> BudgetHabits { throw Unused() }
+	func adviceFigures(today: String) async throws -> AdviceFigures { throw Unused() }
 	func periodGuard(question: String) async throws -> PeriodGuard { throw Unused() }
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown { throw Unused() }
 	func balanceSheet(asOf: String) async throws -> BalanceSheet { throw Unused() }

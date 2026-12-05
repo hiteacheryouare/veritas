@@ -217,6 +217,7 @@ pub fn plan_new_account(
 					loan_payment: terms.payment,
 					loan_payment_day: terms.payment_day,
 					lender: terms.lender,
+					label: Some(account.kind.label().code().to_owned()),
 				}
 			},
 		}),

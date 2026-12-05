@@ -852,6 +852,26 @@ pub fn schedule_parts(
 	Some((facts.payee, facts.account, facts.amount.ok()))
 }
 
+/// Whether the bill has one date and no repeat. `None` when its rule has no
+/// date condition to read, so the bill can't be called either.
+pub fn is_one_time(budget: &BudgetData, id: &ScheduleId) -> Option<bool> {
+	let facts = schedule_facts(budget, id).ok()?;
+	facts.has_date.then(|| !facts.recurring())
+}
+
+/// Whether a repeating bill has used up its end date or its count: nothing
+/// falls after the date it is stored at. Actual leaves such a schedule active
+/// at its last date. `None` when the bill doesn't repeat or has no stored date.
+pub fn has_run_out(budget: &BudgetData, id: &ScheduleId) -> Option<bool> {
+	let facts = schedule_facts(budget, id).ok()?;
+	if !facts.recurring() {
+		return None;
+	}
+	let next = facts.schedule.next_date?;
+	let date = facts.date.as_ref()?;
+	Some(next_date_after(date, next).ok()?.is_none())
+}
+
 /// The bill's occurrences from `start` through `end`, weekend moves applied.
 pub fn bill_dates(
 	budget: &BudgetData,

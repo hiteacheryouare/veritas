@@ -1,0 +1,39 @@
+<section class="yours" aria-labelledby="yours-title">
+  <div class="wrap">
+    <h2 id="yours-title">The books are yours.</h2>
+    <p>They live on your Mac, in a file you can back up, move or export. Veritas never asks for your bank password and doesn't send your numbers anywhere.</p>
+  </div>
+</section>
+
+<section class="finish" id="download" aria-labelledby="download-title">
+  <div class="wrap">
+    <h2 id="download-title">Start with this month's paycheck.</h2>
+    <div class="cta">
+      <a class="download large" href="/#download">Download for Mac</a>
+      <span class="requirement">macOS 27 or later. Opens budgets exported from Actual Budget.</span>
+    </div>
+  </div>
+</section>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .yours {
+    padding-block: clamp(6rem, 12vw, 10rem) clamp(3rem, 6vw, 5rem);
+
+    h2 { font-size: clamp(2.25rem, 5vw, 4rem); margin-bottom: 1.5rem; }
+    p { color: var(--on-indigo-soft); max-width: 46ch; font-size: clamp(1.15rem, 1.6vw, 1.35rem); }
+  }
+
+  .finish {
+    padding-block: clamp(3rem, 6vw, 5rem) clamp(6rem, 12vw, 10rem);
+
+    h2 {
+      font-size: clamp(2.75rem, 7.4vw, 6.75rem);
+      line-height: 0.95;
+      letter-spacing: -0.035em;
+      max-width: 12ch;
+      margin-bottom: 2.5rem;
+    }
+  }
+</style>

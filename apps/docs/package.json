@@ -1,0 +1,24 @@
+{
+	"name": "veritas-docs",
+	"version": "0.0.0",
+	"private": true,
+	"description": "The Veritas website, built with Astro as a static site",
+	"license": "MIT",
+	"type": "module",
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
+		"build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
+		"preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
+		"check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
+		"test": "node --test 'src/**/*.test.ts'"
+	},
+	"devDependencies": {
+		"@astrojs/check": "0.9.12",
+		"astro": "7.4.13",
+		"sass": "1.108.2",
+		"typescript": "6.0.3"
+	}
+}

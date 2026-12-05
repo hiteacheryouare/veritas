@@ -15,25 +15,71 @@ import VeritasKit
 /// with primary text instead, whatever accent the app has.
 struct SidebarView: View {
 	@Bindable var model: WorkspaceModel
+	@State private var typing: AccountTypeModel?
+	/// The pinned row that was clicked, while its destination is still the page.
+	/// A pinned account is also in the account list, so the list needs to know
+	/// which of the two rows holds the selection.
+	@State private var pinSelection: Pin?
+	@State private var pinned: [PinnedItem] = []
 
-	private var selection: Binding<Destination?> {
-		Binding(get: { model.destination }, set: { if let destination = $0 { model.go(to: destination) } })
+	/// The pinned row that holds the highlight: the one clicked, while the page
+	/// is still its own. A page reached any other way is marked in its own row.
+	private var activePin: Pin? {
+		guard let pinSelection, pinSelection.destination == model.destination else { return nil }
+		return pinSelection
+	}
+
+	/// What the main rows mark as current. While a pinned row has the highlight,
+	/// none of them does, so one click never marks two rows.
+	private var listCurrent: Destination? {
+		activePin == nil ? model.destination : nil
+	}
+
+	private var selection: Binding<SidebarRow?> {
+		Binding(
+			get: {
+				if let activePin { return .pinned(activePin) }
+				return .destination(model.destination)
+			},
+			set: { row in
+				switch row {
+				case .pinned(let pin):
+					pinSelection = pin
+					model.go(to: pin.destination)
+				case .destination(let destination):
+					pinSelection = nil
+					model.go(to: destination)
+				case nil:
+					break
+				}
+			}
+		)
 	}
 
 	var body: some View {
 		List(selection: selection) {
-			SectionRow(screen: .budget, current: model.destination)
-			SectionRow(screen: .accounts, current: model.destination)
+			SectionRow(screen: .budget, current: listCurrent)
+			SectionRow(screen: .accounts, current: listCurrent)
 			ForEach(model.overview?.accountGroups ?? []) { group in
-				SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: model.destination)
+				SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: listCurrent, model: model) { id in
+					typing = AccountTypeModel(workspace: model, accountID: id)
+				}
 			}
-			SectionWithPages(section: .bills, current: model.destination)
-			SectionRow(screen: .goals, current: model.destination)
-			SectionWithPages(section: .reports, current: model.destination)
-			InsightsRows(current: model.destination)
+			SectionRow(screen: .bills, current: listCurrent)
+			SectionRow(screen: .goals, current: listCurrent)
+			SectionRow(screen: .reports, current: listCurrent)
+			SectionRow(screen: .insights, current: listCurrent)
+			if !pinned.isEmpty {
+				PinnedRows(items: pinned, selected: activePin, model: model)
+			}
 		}
 		.listStyle(.sidebar)
+		.sheet(item: $typing) { AccountTypeSheet(model: $0) }
 		.background(NoSystemHighlight())
+		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, cardTitles: model.cardTitlesRevision, directory: model.overview?.directory)) {
+			let items = await model.pinnedItems()
+			if items != pinned { pinned = items }
+		}
 		.safeAreaInset(edge: .top, spacing: 0) {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				SidebarLockup()
@@ -50,6 +96,22 @@ struct SidebarView: View {
 			.background(.bar)
 		}
 	}
+}
+
+/// What the sidebar's list selects: a row in the main list, or one under Pinned.
+/// A pinned account shares its destination with the account's own row, so the
+/// two can't share a tag.
+private enum SidebarRow: Hashable {
+	case destination(Destination)
+	case pinned(Pin)
+}
+
+/// What the pinned names are read for again.
+private struct PinnedKey: Hashable {
+	let pins: [Pin]
+	let changeCount: Int
+	let cardTitles: Int
+	let directory: URL?
 }
 
 /// The current row's fill: neutral, inset like the system's highlight.
@@ -128,62 +190,92 @@ struct NoSystemHighlight: NSViewRepresentable {
 
 private struct SectionRow: View {
 	let screen: Screen
-	let current: Destination
+	let current: Destination?
+
+	/// The row marks its own screen and the pages that belong to it, such as
+	/// Net Profit under Reports. An account is marked in the account list.
+	private var isCurrent: Bool {
+		guard let current else { return false }
+		return current == .screen(screen) || (screen != .accounts && current.marksSectionRow && current.section == screen)
+	}
 
 	var body: some View {
 		Label(screen.title, systemImage: screen.symbol)
 			.foregroundStyle(Color.textPrimary)
-			.fontWeight(current == .screen(screen) ? .medium : .regular)
-			.modifier(CurrentRowFill(isCurrent: current == .screen(screen)))
-			.tag(Destination.screen(screen))
+			.fontWeight(isCurrent ? .medium : .regular)
+			.modifier(CurrentRowFill(isCurrent: isCurrent))
+			.tag(SidebarRow.destination(.screen(screen)))
 			.accessibilityIdentifier("sidebar.\(screen.rawValue)")
 	}
 }
 
-/// A section's pages show while you're in that section, as in the mockups.
-private struct SectionWithPages: View {
-	let section: Screen
-	let current: Destination
+/// The Pinned section: reports, accounts and goals the user chose to keep
+/// close, in the order they dragged them to. It appears with the first pin.
+private struct PinnedRows: View {
+	let items: [PinnedItem]
+	let selected: Pin?
+	let model: WorkspaceModel
 
 	var body: some View {
-		SectionRow(screen: section, current: current)
-		if current.section == section {
-			ForEach(section.pages, id: \.self) { page in
-				PageRow(page: page, current: current)
+		Section {
+			ForEach(items) { item in
+				PinnedRow(item: item, isCurrent: selected == item.pin)
+					.tag(SidebarRow.pinned(item.pin))
+					.contextMenu { PinMenuButton(model: model, pin: item.pin) }
 			}
+			.onMove { source, destination in
+				var order = items.map(\.pin)
+				order.move(fromOffsets: source, toOffset: destination)
+				model.reorderPins(order)
+			}
+		} header: {
+			Text("Pinned")
+				.accessibilityIdentifier("sidebar.pinned")
 		}
 	}
 }
 
-private struct PageRow: View {
-	let page: Screen
-	let current: Destination
+private struct PinnedRow: View {
+	let item: PinnedItem
+	let isCurrent: Bool
+
+	private var symbol: String {
+		switch item.pin {
+		case .report: "chart.bar"
+		case .account: "building.columns"
+		case .goal: "target"
+		}
+	}
 
 	var body: some View {
-		let isCurrent = current == .screen(page)
-		Text(page.title)
-			.padding(.leading, 26)
-			.foregroundStyle(isCurrent ? Color.textPrimary : Color.textSecondary)
+		Label(item.title, systemImage: symbol)
+			.foregroundStyle(Color.textPrimary)
+			.lineLimit(1)
 			.fontWeight(isCurrent ? .medium : .regular)
 			.modifier(CurrentRowFill(isCurrent: isCurrent))
-			.tag(Destination.screen(page))
-			.accessibilityIdentifier("sidebar.\(page.rawValue)")
+			.accessibilityIdentifier("sidebar.pinned.\(Self.identifier(item.pin))")
+	}
+
+	static func identifier(_ pin: Pin) -> String {
+		switch pin {
+		case .report(let report): "report.\(report.rawValue)"
+		case .account(let id): "account.\(id)"
+		case .goal(let id): "goal.\(id)"
+		}
 	}
 }
 
-/// Insights has no page of its own, so it heads its pages, which always show.
-private struct InsightsRows: View {
-	let current: Destination
+/// "Pin to Sidebar" or "Unpin", for anything that can be pinned.
+struct PinMenuButton: View {
+	let model: WorkspaceModel
+	let pin: Pin
 
 	var body: some View {
-		Label(Screen.insights.title, systemImage: Screen.insights.symbol)
-			.foregroundStyle(Color.textPrimary)
-			.selectionDisabled()
-			.accessibilityAddTraits(.isHeader)
-			.accessibilityIdentifier("sidebar.insights")
-		ForEach(Screen.insights.pages, id: \.self) { page in
-			PageRow(page: page, current: current)
+		let isPinned = model.isPinned(pin)
+		Button(isPinned ? "Unpin" : "Pin to Sidebar") {
+			model.togglePin(pin)
 		}
+		.accessibilityIdentifier(isPinned ? "unpin" : "pin")
 	}
 }
 
@@ -191,7 +283,9 @@ private struct SidebarGroupRows: View {
 	let group: SidebarGroup
 	let format: MoneyFormat
 	let identities: IdentityDirectory
-	let current: Destination
+	let current: Destination?
+	let model: WorkspaceModel
+	let showType: (String) -> Void
 
 	var body: some View {
 		Text(group.name)
@@ -203,7 +297,11 @@ private struct SidebarGroupRows: View {
 			.accessibilityAddTraits(.isHeader)
 		ForEach(group.accounts) { account in
 			AccountRow(account: account, format: format, shown: identities.shown(forAccount: account.id, name: account.name), isCurrent: current == .account(id: account.id))
-				.tag(Destination.account(id: account.id))
+				.tag(SidebarRow.destination(.account(id: account.id)))
+				.contextMenu {
+					Button("Account Type…") { showType(account.id) }
+					PinMenuButton(model: model, pin: .account(id: account.id))
+				}
 		}
 	}
 }

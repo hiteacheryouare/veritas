@@ -20,7 +20,13 @@ extension BudgetSession {
 	func setRetention(_ retention: Retention) async throws {}
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth { throw FfiError.Cancelled }
 	func perform(_ command: Command) async throws {}
-	func migrationSuggestions(today: String) async throws -> [MigrationSuggestion] { [] }
+	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] { [] }
+	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] { [] }
+	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo { throw FfiError.Cancelled }
+	func goalOffer(categoryID: String, today: String) async throws -> GoalOffer { throw FfiError.Cancelled }
+	func turnIntoGoal(_ request: GoalRequest) async throws { throw FfiError.Cancelled }
+	func envelopeOffer(goalID: String, today: String) async throws -> EnvelopeOffer { throw FfiError.Cancelled }
+	func turnIntoEnvelope(goalID: String, groupID: String?, today: String) async throws -> MigrationRevert { throw FfiError.Cancelled }
 	func applyMigration(_ selection: MigrationSelection, today: String) async throws {}
 	func migrationPreview(_ selection: MigrationSelection, today: String) async throws -> [MigrationSuggestion] { [] }
 	func revertMigration(key: String, groupID: String?, confirmed: Bool, today: String) async throws -> MigrationRevert {
@@ -41,6 +47,7 @@ extension BudgetSession {
 	func netProfit(first: Month, last: Month) async throws -> NetProfitReport { throw FfiError.Cancelled }
 	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod { throw FfiError.Cancelled }
 	func budgetHabits(today: String) async throws -> BudgetHabits { throw FfiError.Cancelled }
+	func adviceFigures(today: String) async throws -> AdviceFigures { throw FfiError.Cancelled }
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown { throw FfiError.Cancelled }
 	func netWorth(first: Month, last: Month) async throws -> [NetWorthMonth] { [] }
 	func cashFlow(first: Month, last: Month) async throws -> [CashFlowColumn] { [] }
@@ -95,6 +102,7 @@ extension BudgetSession {
 	func createKindCategory(kind: CategoryKind, name: String, unhideGroup: Bool) async throws -> String { "" }
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory { BalanceHistory(points: [], change: nil) }
 	func tags() async throws -> [TagSummary] { [] }
+	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion? { nil }
 	func loanTerms(_ accountID: String) async throws -> LoanTerms? { nil }
 	func setLoanTerms(_ accountID: String, _ terms: LoanTerms) async throws {}
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String { "" }

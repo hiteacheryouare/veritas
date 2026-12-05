@@ -66,7 +66,10 @@ fn refuse(message: impl Into<String>) -> CoreError {
 	CoreError::Invalid(message.into())
 }
 
-fn prior(inputs: &Inputs<'_>, key: &str) -> Result<(Conversion, String, Value), CoreError> {
+pub(super) fn prior(
+	inputs: &Inputs<'_>,
+	key: &str,
+) -> Result<(Conversion, String, Value), CoreError> {
 	let record = inputs
 		.data
 		.migration_applied
@@ -241,7 +244,7 @@ fn revert_kind(
 /// MIG-4.7: back into the recorded group, directly before the recorded
 /// neighbour or last, from wherever it is now. The goal row goes, and the
 /// opt-in line and cells only if they are still what the upgrade wrote.
-fn revert_goal(
+pub(super) fn revert_goal(
 	inputs: &Inputs<'_>,
 	key: &str,
 	category: &CategoryId,

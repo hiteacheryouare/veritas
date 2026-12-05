@@ -87,6 +87,11 @@ pub enum Command {
 		category_id: String,
 		text: String,
 	},
+	/// v40. A category group's note. Blank text removes it.
+	SetCategoryGroupNote {
+		group_id: String,
+		text: String,
+	},
 	/// A new category at the top of its group (R-BUD-5). Its id comes back in
 	/// the `Change`.
 	CreateCategory {
@@ -323,6 +328,14 @@ pub enum Command {
 		kind: crate::money::CategoryKind,
 		category_id: String,
 	},
+	/// v41. ST-11.4, ST-11.10.4: pins the account's side with one of the labels
+	/// on its budget side (`code` from `AccountLabelChoice`). `Invalid` for the
+	/// other side's labels and for an unknown code. Choosing what the account
+	/// already holds writes nothing and adds no undo step.
+	SetAccountType {
+		account_id: String,
+		label: String,
+	},
 	/// v9. R-DEBT-1: replaces the terms; a `nil` field clears it.
 	SetLoanTerms {
 		account_id: String,
@@ -503,6 +516,31 @@ pub enum Command {
 	SetTaxTag {
 		tag: String,
 		meaning: Option<crate::tax_setup::TaxTagMeaning>,
+	},
+	/// v40. A tag's color as `#RRGGBB` in any case, or `nil` for the theme's.
+	/// Found by exact name; a tag only written in notes gets a row, and a
+	/// deleted one comes back. Any other color text is `Invalid`. The `tag`
+	/// entity.
+	SetTagColor {
+		tag: String,
+		color: Option<String>,
+	},
+	/// v40. Actual's `createTag`: a new row, or the row of that name brought
+	/// back with no color or description. The name must be one word without
+	/// `#`, else `Invalid`.
+	CreateTag {
+		tag: String,
+	},
+	/// v40. Hides a tag from the suggestions, or shows it again. A tag with
+	/// no row gets one.
+	SetTagHidden {
+		tag: String,
+		hidden: bool,
+	},
+	/// v40. Deletes the tag's row and leaves every note as written. A tag
+	/// with no live row is `NotFound`.
+	DeleteTag {
+		tag: String,
 	},
 	/// v16. A new what-if (R-FC-2). Its id comes back as the `scenario`
 	/// entity. A blank name, or one another what-if has
@@ -1055,6 +1093,9 @@ impl Command {
 					text: (!text.is_empty()).then(|| text.to_owned()),
 				})])
 			}
+			Command::SetCategoryGroupNote { group_id, text } => {
+				categories::set_group_note(data, &group(group_id), text)
+			}
 			Command::CreateCategory { group_id, name } => {
 				categories::create_category(data, &group(group_id), name).map(|(rows, _)| rows)
 			}
@@ -1191,6 +1232,13 @@ impl Command {
 					data,
 					(*kind).into(),
 					&category(category_id),
+				)
+			}
+			Command::SetAccountType { account_id, label } => {
+				veritas_session::account_type::set_account_label(
+					data,
+					&AccountId::new(account_id.as_str()),
+					crate::account_type::label(label)?,
 				)
 			}
 			Command::SetLoanTerms { account_id, terms } => {
@@ -1351,6 +1399,14 @@ impl Command {
 			Command::SetTaxTag { tag, meaning } => {
 				veritas_session::tax::set_tax_tag(data, tag, meaning.map(Into::into))
 			}
+			Command::SetTagColor { tag, color } => {
+				veritas_session::tags::set_tag_color(data, tag, color.as_deref())
+			}
+			Command::CreateTag { tag } => veritas_session::tags::create_tag(data, tag),
+			Command::SetTagHidden { tag, hidden } => {
+				veritas_session::tags::set_tag_hidden(data, tag, *hidden)
+			}
+			Command::DeleteTag { tag } => veritas_session::tags::delete_tag(data, tag),
 			_ => Err(CoreError::Internal(
 				"a budget command was planned without the envelope sheet".to_owned(),
 			)),

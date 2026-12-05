@@ -53,6 +53,8 @@ undo_names! {
 	ShowGroup => "Show Group",
 
 	CreateGoal => "Create Goal",
+	TurnIntoGoal => "Turn into Goal",
+	TurnIntoEnvelope => "Turn into Envelope",
 	CloseGoal => "Close Goal",
 	ReopenGoal => "Reopen Goal",
 	DismissNotice => "Dismiss Notice",
@@ -73,6 +75,7 @@ undo_names! {
 	CloseAccount => "Close Account",
 	ReopenAccount => "Reopen Account",
 	EditLoanDetails => "Edit Loan Details",
+	SetAccountType => "Set Account Type",
 	MoveMoney => "Move Money",
 
 	AddTransaction => "Add Transaction",
@@ -121,6 +124,12 @@ undo_names! {
 	ChangeTaxBucket => "Change Tax Bucket",
 	ChangeTaxTag => "Change Tax Tag",
 
+	SetTagColor => "Set Tag Color",
+	CreateTag => "Create Tag",
+	HideTag => "Hide Tag",
+	ShowTag => "Show Tag",
+	DeleteTag => "Delete Tag",
+
 	AddWhatIf => "Add What-If",
 	RenameWhatIf => "Rename What-If",
 	DeleteWhatIf => "Delete What-If",
@@ -138,7 +147,7 @@ mod tests {
 
 	use super::UndoName;
 
-	const LOWERCASE_WORDS: &[&str] = &["and", "for", "to"];
+	const LOWERCASE_WORDS: &[&str] = &["and", "for", "into", "to"];
 
 	#[test]
 	fn every_title_is_unique() {
@@ -210,6 +219,7 @@ mod tests {
 			"Show",
 			"Skip",
 			"Stop",
+			"Turn",
 			"Unfavorite",
 			"Unlock",
 			"Upgrade",

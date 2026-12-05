@@ -1,0 +1,109 @@
+---
+import { envelopes, laptopGoal, paycheckSplit } from "../../data/sample.ts";
+import { dollars } from "../../lib/format.ts";
+import Envelopes from "./Envelopes.astro";
+import PaycheckSplit from "./PaycheckSplit.astro";
+
+const beliefs = [
+  {
+    title: "Plan the month before you spend it.",
+    body: "Every envelope shows what's left. You find out groceries are running low while you can still do something about it.",
+  },
+  {
+    title: "Change the plan on purpose.",
+    body: "Plans change. When dining out runs over, move money from another envelope and decide what gives. The budget changes because you changed it.",
+  },
+  {
+    title: "Save for things by name.",
+    body: `A goal is an envelope with a target and a date, like ${dollars(laptopGoal.target, 0)} for a new laptop by ${laptopGoal.finishMonth}. Veritas works out what to set aside each month.`,
+  },
+];
+---
+
+<section class="decide" aria-labelledby="decide-title">
+  <div class="split-track" data-split-track>
+    <div class="split-stage wrap">
+      <div class="split-copy">
+        <h2 id="decide-title">Decide what your money is for.</h2>
+        <p class="decide-lede">When you get paid, you split the paycheck across rent, groceries, the trip you're saving for and anything else you name. Then you spend from what you decided.</p>
+      </div>
+      <PaycheckSplit split={paycheckSplit} />
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="beliefs">
+      {beliefs.map((b) => (
+        <div class="belief">
+          <h3>{b.title}</h3>
+          <p>{b.body}</p>
+        </div>
+      ))}
+    </div>
+    <Envelopes month={envelopes.month} group={envelopes.group} rows={envelopes.rows} />
+  </div>
+</section>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .decide {
+    background: var(--paper);
+    color: var(--ink);
+    padding-top: calc(#{$overlap} + clamp(5rem, 11vw, 9rem));
+  }
+
+  .split-track {
+    @include motion { height: 320vh; }
+  }
+
+  .split-stage {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 3rem 4rem;
+    align-items: center;
+
+    @include below(900px) { grid-template-columns: 1fr; gap: 1.5rem; }
+
+    @include motion {
+      position: sticky;
+      top: $bar-height;
+      min-height: calc(100svh - #{$bar-height});
+    }
+  }
+
+  .split-copy h2 {
+    font-size: clamp(2.2rem, 6vw, 5.5rem);
+    line-height: 0.95;
+    letter-spacing: -0.035em;
+    color: var(--indigo);
+    max-width: 11ch;
+  }
+
+  .decide-lede {
+    font-size: clamp(1.1rem, 1.6vw, 1.3rem);
+    color: var(--ink-soft);
+    max-width: 40ch;
+    margin-top: 1.75rem;
+  }
+
+  .beliefs {
+    display: grid;
+    gap: clamp(2.5rem, 5vw, 4rem);
+    padding-top: clamp(5rem, 11vw, 9rem);
+  }
+
+  .belief {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 0.75rem 4rem;
+    align-items: baseline;
+    padding-top: clamp(1.75rem, 3.5vw, 2.75rem);
+    border-top: 1px solid var(--rule);
+
+    h3 { font-size: clamp(1.75rem, 3.4vw, 2.75rem); max-width: 16ch; }
+    p { color: var(--ink-soft); max-width: 36ch; }
+
+    @include below(767px) { grid-template-columns: 1fr; }
+  }
+</style>

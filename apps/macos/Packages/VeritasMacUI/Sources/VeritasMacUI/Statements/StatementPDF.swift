@@ -16,23 +16,29 @@ enum StatementPDF {
 
 	/// What a file's cover and back page say: one statement's own title and
 	/// period, or for a set, each statement's period on its own line.
-	static func cover(_ documents: [StatementDocument]) -> ReportCover {
-		let isSet = documents.count > 1
+	static func cover(_ documents: [StatementDocument], entity: String? = nil) -> ReportCover {
+		let isSet = documents.count != 1
 		return ReportCover(
 			report: isSet ? "Financial statements" : documents.first?.title ?? "",
 			period: documents.map { isSet ? "\($0.title): \($0.basis)" : $0.basis }.joined(separator: "\n"),
-			budget: documents.first?.entity ?? "",
+			budget: documents.first?.entity ?? entity ?? "",
 			footnote: "\(StatementDocument.footnoteMark) \(StatementDocument.footnote)"
 		)
 	}
 
-	/// Several statements in one file, each starting on a new page, numbered
-	/// through the statements' pages, between the cover and the back page.
-	static func data(_ documents: [StatementDocument], title: String, format: MoneyFormat) -> Data {
-		let sheets = documents.flatMap { document in
-			let pages = paginate(document, format: format)
-			return pages.enumerated().map { (document, $0.element, isLast: $0.offset == pages.count - 1) }
+	/// A packet's pages in one file, each statement starting on a new page with its
+	/// notes under it, numbered through the pages between the cover and the back
+	/// page. Without a `packet`, the statements as given.
+	static func data(
+		_ documents: [StatementDocument], title: String, format: MoneyFormat,
+		packet: StatementPacket? = nil, charts: [String: PacketChartContent] = [:], entity: String? = nil
+	) -> Data {
+		let packet = packet ?? StatementPacket(pages: documents.map { PacketPage(content: .statement($0.kind)) })
+		let included = packet.pages.compactMap { page -> StatementDocument? in
+			guard case .statement(let kind) = page.content else { return nil }
+			return documents.first { $0.kind == kind }
 		}
+		let sheets = packet.pages.flatMap { sheets(for: $0, documents: documents, packet: packet, charts: charts, format: format) }
 		let data = NSMutableData()
 		var box = CGRect(x: 0, y: 0, width: PaperMetrics.width, height: PaperMetrics.height)
 		let info: [CFString: Any] = [
@@ -42,28 +48,30 @@ enum StatementPDF {
 		guard let consumer = CGDataConsumer(data: data as CFMutableData),
 			let context = CGContext(consumer: consumer, mediaBox: &box, info as CFDictionary)
 		else { return Data() }
-		let cover = cover(documents)
+		let cover = cover(included, entity: entity)
 		let size = CGSize(width: PaperMetrics.width, height: PaperMetrics.height)
 		ReportCoverPages.drawCover(cover, in: context, size: size)
 		for (index, sheet) in sheets.enumerated() {
-			let (document, lines, isLast) = sheet
-			let hasGroups = document.lines.contains { $0.style == .group }
+			let number = sheets.count > 1 ? "Page \(index + 1) of \(sheets.count)" : nil
+			if case .chart(let content) = sheet {
+				PacketChartPage.draw(content, format: format, number: number, in: context, size: size)
+				continue
+			}
 			context.beginPDFPage(nil)
 			context.translateBy(x: 0, y: PaperMetrics.height)
 			context.scaleBy(x: 1, y: -1)
 			NSGraphicsContext.saveGraphicsState()
 			NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-			var y = drawHeader(document)
-			var previous: StatementLine.Style?
-			for line in lines {
-				y = draw(line, at: y, after: previous, format: format, hasGroups: hasGroups)
-				previous = line.style
+			switch sheet {
+			case .statement(let document, let lines, let isLast, let notes):
+				drawStatementPage(document, lines: lines, isLast: isLast, notes: notes, format: format, context: context)
+			case .text(let text, let range, let top, let height):
+				PacketText.draw(text, range: range, at: CGPoint(x: PaperMetrics.side, y: top), width: contentWidth, height: height, in: context)
+			case .chart:
+				break
 			}
-			if isLast, let notice = document.notice(format: format) {
-				drawNotice(notice, at: y)
-			}
-			if sheets.count > 1 {
-				drawCentered("Page \(index + 1) of \(sheets.count)", font: font(PaperMetrics.pageNumberSize), color: secondary, y: PaperMetrics.height - PaperMetrics.bottom + 12)
+			if let number {
+				drawCentered(number, font: font(PaperMetrics.pageNumberSize), color: secondary, y: PaperMetrics.height - PaperMetrics.bottom + 12)
 			}
 			NSGraphicsContext.restoreGraphicsState()
 			context.endPDFPage()
@@ -71,6 +79,99 @@ enum StatementPDF {
 		ReportCoverPages.drawBackPage(cover, in: context, size: size)
 		context.closePDF()
 		return data as Data
+	}
+
+	struct NoteSlice {
+		let text: NSAttributedString
+		let range: Range<Int>
+		let top: CGFloat
+		let height: CGFloat
+	}
+
+	enum Sheet {
+		case statement(StatementDocument, lines: [StatementLine], isLast: Bool, notes: NoteSlice?)
+		case text(NSAttributedString, range: Range<Int>, top: CGFloat, height: CGFloat)
+		case chart(PacketChartContent)
+	}
+
+	static var pageTop: CGFloat { PaperMetrics.top }
+	static var pageLimit: CGFloat { PaperMetrics.height - PaperMetrics.bottom - footer }
+
+	/// Every physical page a packet page takes: a statement's own, its notes in what room is left under
+	/// its last line and on pages after it, and Markdown pages that run on as long as the text does.
+	static func sheets(for page: PacketPage, documents: [StatementDocument], packet: StatementPacket, charts: [String: PacketChartContent], format: MoneyFormat) -> [Sheet] {
+		switch page.content {
+		case .statement(let kind):
+			guard let document = documents.first(where: { $0.kind == kind }) else { return [] }
+			return statementSheets(document, note: packet.note(kind), format: format)
+		case .preface(let text):
+			return textSheets(PacketText.attributed(text), top: pageTop)
+		case .custom(let title, let text):
+			return textSheets(PacketText.attributed(text, headingFirst: title.isEmpty ? "Untitled page" : title), top: pageTop)
+		case .chart:
+			return charts[page.id].map { [.chart($0)] } ?? []
+		}
+	}
+
+	static func textSheets(_ text: NSAttributedString, from first: Int = 0, top: CGFloat) -> [Sheet] {
+		var sheets: [Sheet] = []
+		var start = first
+		while start < text.length {
+			let fitted = PacketText.fit(text, from: start, in: CGSize(width: contentWidth, height: pageLimit - top))
+			guard fitted.end > start else { break }
+			sheets.append(.text(text, range: start..<fitted.end, top: top, height: pageLimit - top))
+			start = fitted.end
+		}
+		return sheets
+	}
+
+	static func statementSheets(_ document: StatementDocument, note: String, format: MoneyFormat) -> [Sheet] {
+		let pages = paginate(document, format: format)
+		let notice = document.notice(format: format)
+		var sheets: [Sheet] = pages.enumerated().map { index, lines in
+			.statement(document, lines: lines, isLast: index == pages.count - 1, notes: nil)
+		}
+		let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+		guard !trimmed.isEmpty, let last = pages.last else { return sheets }
+		let text = notesText(trimmed)
+		var y = pageTop + headerHeight
+		var previous: StatementLine.Style?
+		for line in last {
+			y += height(line, after: previous)
+			previous = line.style
+		}
+		if let notice { y += noticeHeight(notice) }
+		let top = y + PaperMetrics.noticeGap
+		var start = 0
+		let room = pageLimit - top
+		if room >= PacketText.bodySize * 4 {
+			let fitted = PacketText.fit(text, from: 0, in: CGSize(width: contentWidth, height: room))
+			if fitted.end > "Notes\n".utf16.count {
+				sheets[sheets.count - 1] = .statement(document, lines: last, isLast: true, notes: NoteSlice(text: text, range: 0..<fitted.end, top: top, height: room))
+				start = fitted.end
+			}
+		}
+		return sheets + textSheets(text, from: start, top: pageTop)
+	}
+
+	static func notesText(_ markdown: String) -> NSAttributedString {
+		PacketText.attributed(markdown, headingFirst: "Notes", titleFont: PacketText.prose(PaperMetrics.sectionSize, .bold))
+	}
+
+	private static func drawStatementPage(_ document: StatementDocument, lines: [StatementLine], isLast: Bool, notes: NoteSlice?, format: MoneyFormat, context: CGContext) {
+		let hasGroups = document.lines.contains { $0.style == .group }
+		var y = drawHeader(document)
+		var previous: StatementLine.Style?
+		for line in lines {
+			y = draw(line, at: y, after: previous, format: format, hasGroups: hasGroups)
+			previous = line.style
+		}
+		if isLast, let notice = document.notice(format: format) {
+			drawNotice(notice, at: y)
+		}
+		if let notes {
+			PacketText.draw(notes.text, range: notes.range, at: CGPoint(x: PaperMetrics.side, y: notes.top), width: contentWidth, height: notes.height, in: context)
+		}
 	}
 
 	/// The lines on each page. A section or group heading moves to the next

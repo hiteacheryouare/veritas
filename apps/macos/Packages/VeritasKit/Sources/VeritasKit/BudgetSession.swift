@@ -162,6 +162,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod
 	/// The assistant's budget habits (R-AI-1, AI-10), computed in the core.
 	func budgetHabits(today: String) async throws -> BudgetHabits
+	/// The assistant's budget room and habits from one snapshot (R-AI-1, AI-14.4).
+	func adviceFigures(today: String) async throws -> AdviceFigures
 	/// Whether the user's question may go to a tool that reads a period (AI-6.17).
 	func periodGuard(question: String) async throws -> PeriodGuard
 	/// Net Profit's Expenses by category for inclusive dates (R-AI-1, AI-12), ranked and summed in the core.
@@ -223,6 +225,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory
 	/// Every tag, most used first.
 	func tags() async throws -> [TagSummary]
+	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion?
 
 	/// Whether the core can add, remove and configure widgets and dashboards,
 	/// and save report filters. Until it can, those actions stay hidden.
@@ -290,7 +293,19 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func createScenario(named name: String, firstEvent: ScenarioChange?, today: String) async throws -> String
 	/// Upgrade to Veritas features (docs/finance/migration.md): every
 	/// suggestion, recomputed now. Writes nothing.
-	func migrationSuggestions(today: String) async throws -> [MigrationSuggestion]
+	/// `accountTypes` are the Accounts step's pending changes, applied to a copy
+	/// before the suggestions are worked out (MIG-11).
+	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion]
+	/// MIG-11.1: every open account's detected and chosen type. Writes nothing.
+	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount]
+	/// ST-11.2: how Veritas counts one account.
+	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo
+	/// GOAL-11.2: the Turn into Goal sheet's prefill, or its refusal.
+	func goalOffer(categoryID: String, today: String) async throws -> GoalOffer
+	func turnIntoGoal(_ request: GoalRequest) async throws
+	/// GOAL-12.4: what turning a goal back into an envelope does.
+	func envelopeOffer(goalID: String, today: String) async throws -> EnvelopeOffer
+	func turnIntoEnvelope(goalID: String, groupID: String?, today: String) async throws -> MigrationRevert
 	/// The ticked items with the Confirm figures for the user's edits (MIG-2.4).
 	func migrationPreview(_ selection: MigrationSelection, today: String) async throws -> [MigrationSuggestion]
 	/// The ticked items as one command and one undo step (MIG-1.5).
@@ -324,6 +339,16 @@ public protocol BudgetLibrary: Sendable {
 	func currencies() async throws -> [CurrencyOption]
 	/// Reads an amount the way every amount field does, arithmetic included.
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64
+	/// Moves a budget's working copy to the Trash, where it can be put back.
+	/// Nothing outside the budget's own folder is touched.
+	func trashBudget(at folder: URL) async throws
+}
+
+public extension BudgetLibrary {
+	/// A library that doesn't say how to trash its budgets trashes nothing.
+	func trashBudget(at folder: URL) async throws {
+		throw FfiError.Io(message: "Can't move \(folder.lastPathComponent) to the Trash.")
+	}
 }
 
 public extension BudgetSession {

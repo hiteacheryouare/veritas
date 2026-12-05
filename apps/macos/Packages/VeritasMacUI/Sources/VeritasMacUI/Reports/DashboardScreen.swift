@@ -18,13 +18,16 @@ struct DashboardScreen: View {
 	@State private var reports: [CustomReportItem] = []
 	/// The card opened full size, as clicking a card in Actual opens its report.
 	@State private var openedID: String?
+	/// A card a pin asked for, opened once the pages have loaded.
+	@State private var pendingOpening: String?
 	@Namespace private var morphSpace
 	static let rowHeight: CGFloat = 100
 	static let gap: CGFloat = Spacing.s3
 
-	init(workspace: WorkspaceModel, model: DashboardModel? = nil) {
+	init(workspace: WorkspaceModel, model: DashboardModel? = nil, opening: String? = nil) {
 		self.workspace = workspace
 		_model = State(initialValue: model ?? DashboardModel(workspace: workspace))
+		_pendingOpening = State(initialValue: opening)
 	}
 
 	private var opened: DashboardCard? {
@@ -40,11 +43,11 @@ struct DashboardScreen: View {
 				.allowsHitTesting(opened == nil)
 				.accessibilityHidden(opened != nil)
 			if let card = opened {
-				CardDetail(card: card, workspace: workspace, model: model, morphSpace: morphSpace, configure: { configuring = $0 }, close: { open(nil) })
+				CardDetail(card: card, workspace: workspace, model: model, morphSpace: morphSpace, configure: { configuring = $0 }, close: close)
 					.motionTransition(.fade)
 			}
 		}
-		.navigationTitle(opened.map { $0.title ?? $0.rawKind } ?? model.sheet?.name ?? "Dashboard")
+		.navigationTitle(opened.map { $0.title ?? $0.rawKind } ?? model.sheet?.name ?? Screen.reports.title)
 		.sheet(item: $configuring) { card in
 			WidgetConfigSheet(card: card, reports: reports, names: model.names, style: model.numberStyle) { config in
 				Task { await model.configure(card, config) }
@@ -53,33 +56,56 @@ struct DashboardScreen: View {
 		.task(id: workspace.changeCount) {
 			await model.load()
 			reports = await model.customReports()
+			if let id = pendingOpening {
+				pendingOpening = nil
+				if let sheet = model.sheets.first(where: { $0.cards.contains { $0.id == id } }) {
+					model.pageID = sheet.id
+					openedID = id
+				}
+			}
 		}
-		.onChange(of: model.sheet?.id) { openedID = nil }
+		.onChange(of: model.sheet?.id) {
+			if let openedID, model.sheet?.cards.contains(where: { $0.id == openedID }) != true { self.openedID = nil }
+		}
 	}
 
 	private func open(_ card: DashboardCard?) {
 		Motion.perform(.morph) { openedID = card?.id }
 	}
 
+	/// A card a pin opened has no grid to go back to, so back leaves for Reports.
+	private func close() {
+		if case .report = workspace.destination {
+			workspace.go(to: .screen(.reports))
+		} else {
+			open(nil)
+		}
+	}
+
 	private var grid: some View {
 		ScrollView {
-			Group {
-				if let sheet = model.sheet {
-					if sheet.cards.isEmpty {
-						VStack(spacing: Spacing.s3) {
-							Text("No widgets on \(sheet.name)")
-								.foregroundStyle(.textSecondary)
-							if model.canEdit { addMenu.fixedSize() }
+			VStack(alignment: .leading, spacing: Spacing.s6) {
+				Group {
+					if let sheet = model.sheet {
+						if sheet.cards.isEmpty {
+							VStack(spacing: Spacing.s3) {
+								Text("No widgets on \(sheet.name)")
+									.foregroundStyle(.textSecondary)
+								if model.canEdit { addMenu.fixedSize() }
+							}
+							.frame(maxWidth: .infinity, minHeight: 240)
+							.containerIdentifier("dashboard.empty")
+						} else {
+							DashboardGrid(sheet: sheet, model: model, openedID: openedID, morphSpace: morphSpace, open: { open($0) }, configure: { configuring = $0 }, remove: { removing = $0 })
 						}
-						.frame(maxWidth: .infinity, minHeight: 240)
-						.containerIdentifier("dashboard.empty")
-					} else {
-						DashboardGrid(sheet: sheet, model: model, openedID: openedID, morphSpace: morphSpace, open: { open($0) }, configure: { configuring = $0 }, remove: { removing = $0 })
+					} else if !model.sheets.isEmpty || !model.canEdit {
+						Text("No dashboards")
+							.foregroundStyle(.textSecondary)
+							.frame(maxWidth: .infinity, minHeight: 240)
 					}
-				} else if !model.sheets.isEmpty || !model.canEdit {
-					Text("No dashboards")
-						.foregroundStyle(.textSecondary)
-						.frame(maxWidth: .infinity, minHeight: 240)
+				}
+				if model.hasLoaded, !model.isEditing {
+					ReportTiles(workspace: workspace, reports: reports, onPage: Set(model.sheet?.cards.compactMap(\.config.reportId) ?? []))
 				}
 			}
 			.padding(.top, Spacing.s2)
@@ -92,6 +118,13 @@ struct DashboardScreen: View {
 			if opened == nil {
 				ToolbarItem(placement: .navigation) { pageMenu }
 				ToolbarItemGroup(placement: .primaryAction) {
+					Button {
+						workspace.go(to: .screen(.customReports), arrival: .drill)
+					} label: {
+						Label("Custom reports", systemImage: "list.bullet")
+					}
+					.labelStyle(.titleAndIcon)
+					.accessibilityIdentifier("reports.manage")
 					if model.canEdit { addMenu }
 					Toggle(isOn: $model.isEditing) {
 						Label(model.isEditing ? "Done" : "Edit layout", systemImage: model.isEditing ? "checkmark" : "rectangle.3.group")
@@ -416,6 +449,7 @@ private struct WidgetCard: View {
 		if model.canEdit, card.kind != nil, !card.upgraded {
 			Button("Configure…") { configure(card) }
 		}
+		PinMenuButton(model: model.workspace, pin: .report(.pinned(card: card)))
 		if card.upgraded, !model.isReadOnly {
 			Button("Show Actual's Report Again") { Task { await model.revertUpgrade(card) } }
 		}
@@ -647,7 +681,7 @@ struct WidgetBody: View {
 					VStack(alignment: .leading, spacing: Spacing.s4) {
 						ForEach(months.reversed(), id: \.start) { month in
 							Text(Month(date: month.start).map(ReportPeriod.monthYear) ?? month.start).font(.text(.body, weight: .semibold))
-							CalendarGrid(month: month, format: format)
+							CalendarGrid(month: month, format: format, cellHeight: 44)
 						}
 					}
 				}
@@ -1321,7 +1355,9 @@ private struct SankeyCardCanvas: View {
 
 	var body: some View {
 		GeometryReader { proxy in
-			let layout = SankeyCardLayout(nodes: nodes, links: links, size: proxy.size)
+			let inset = SankeyCardLayout.insets(width: proxy.size.width)
+			let layout = SankeyCardLayout(nodes: nodes, links: links, size: proxy.size, leadingInset: inset, trailingInset: inset)
+			let labels = layout.labels(nodes: nodes, showPercentages: showPercentages, size: proxy.size, measure: SankeyLabelFonts.measure)
 			let lit = hovered.map { SankeyHighlight($0, links: SankeyCardLayout.links(links)) }
 			ZStack(alignment: .topLeading) {
 				Canvas { context, _ in
@@ -1337,23 +1373,24 @@ private struct SankeyCardCanvas: View {
 						context.stroke(shape, with: .color(CardPalette.edge(nodes[node.index].color).opacity(dimmed ? 0.4 : 1)), lineWidth: 1)
 					}
 				}
+				ForEach(labels, id: \.node) { placed in
+					let node = nodes[placed.node]
+					HStack(spacing: 4) {
+						Text(CardWords.sankey(node.label) ?? "").font(.text(.caption, weight: .medium))
+						if showPercentages, !node.percentage.isEmpty {
+							Text(node.percentage).font(.figures(.caption)).foregroundStyle(.textSecondary).fixedSize()
+						}
+					}
+					.lineLimit(1)
+					.truncationMode(.tail)
+					.frame(width: placed.frame.width, height: placed.frame.height, alignment: placed.side == .leading ? .trailing : .leading)
+					.position(x: placed.frame.midX, y: placed.frame.midY)
+					.allowsHitTesting(false)
+					.accessibilityHidden(true)
+				}
 				ForEach(layout.nodes, id: \.index) { placed in
 					let node = nodes[placed.index]
 					let words = CardWords.sankey(node.label) ?? ""
-					let leading = placed.column == layout.columns - 1 && layout.columns > 1
-					if placed.rect.height >= 10 {
-						HStack(spacing: 4) {
-							Text(words).font(.text(.caption, weight: .medium))
-							if showPercentages, !node.percentage.isEmpty {
-								Text(node.percentage).font(.figures(.caption)).foregroundStyle(.textSecondary)
-							}
-						}
-						.lineLimit(1)
-						.fixedSize()
-						.frame(width: 160, alignment: leading ? .trailing : .leading)
-						.position(x: leading ? placed.rect.minX - 6 - 80 : placed.rect.maxX + 6 + 80, y: placed.rect.midY)
-						.allowsHitTesting(false)
-					}
 					Color.clear
 						.frame(width: placed.rect.width, height: max(placed.rect.height, 1))
 						.position(x: placed.rect.midX, y: placed.rect.midY)
@@ -1453,65 +1490,80 @@ enum CardPalette {
 private struct CalendarGrid: View {
 	let month: CalendarCardMonth
 	let format: MoneyFormat
+	var cellHeight: CGFloat?
 
-	private var first: Month? { Month(date: month.start) }
-
-	private var leadingBlanks: Int {
-		guard let date = first?.dateValue else { return 0 }
-		return Calendar.current.component(.weekday, from: date) - Calendar.current.firstWeekday
-	}
+	private static let spacing: CGFloat = 2
+	private static let headerHeight: CGFloat = 18
 
 	var body: some View {
-		let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
-		let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
-		let firstWeekday = Calendar.current.firstWeekday - 1
-		let ordered = Array(symbols[firstWeekday...] + symbols[..<firstWeekday])
-		LazyVGrid(columns: columns, spacing: 4) {
-			ForEach(cells(ordered), id: \.id) { cell in
-				switch cell.kind {
-				case .weekday(let symbol):
-					Text(symbol).font(.text(.caption)).foregroundStyle(.textTertiary)
-				case .blank:
-					Color.clear.frame(height: 30)
-				case .day(let day):
-					dayCell(day)
-				}
+		let grid = CalendarCardGrid(month: month, format: format)
+		if let cellHeight {
+			weeks(grid, cellHeight: cellHeight)
+		} else {
+			GeometryReader { proxy in
+				let rows = CGFloat(max(grid.rows, 1))
+				let room = proxy.size.height - Self.headerHeight - Self.spacing * rows
+				weeks(grid, cellHeight: min(max(room / rows, 18), 64))
 			}
 		}
 	}
 
-	private enum CellKind {
-		case weekday(String)
-		case blank
-		case day(CalendarDayCell)
-	}
-
-	private func cells(_ symbols: [String]) -> [(id: String, kind: CellKind)] {
-		symbols.enumerated().map { ("weekday\($0.offset)", .weekday($0.element)) }
-			+ (0..<((leadingBlanks + 7) % 7)).map { ("blank\($0)", .blank) }
-			+ month.days.map { ("day\($0.date)", .day($0)) }
-	}
-
-	/// Each bar is the day's share of the month, as the core sizes it.
-	private func dayCell(_ day: CalendarDayCell) -> some View {
-		let number = Int(day.date.suffix(2)) ?? 1
-		return ZStack(alignment: .bottom) {
-			RoundedRectangle(cornerRadius: 4).fill(Color.track.opacity(0.5))
-			HStack(alignment: .bottom, spacing: 2) {
-				if day.income > 0 {
-					Rectangle().fill(Color.moneyAvailableFill).overlay { Rectangle().strokeBorder(Color.chartEdge(.moneyAvailableFill), lineWidth: 1) }.frame(width: 4, height: 24 * CGFloat(day.incomeSize) / 100)
-				}
-				if day.expense > 0 {
-					Rectangle().fill(Color.moneyOverspentFill).overlay { Rectangle().strokeBorder(Color.chartEdge(.moneyOverspentFill), lineWidth: 1) }.frame(width: 4, height: 24 * CGFloat(day.expenseSize) / 100)
+	private func weeks(_ grid: CalendarCardGrid, cellHeight: CGFloat) -> some View {
+		Grid(horizontalSpacing: Self.spacing, verticalSpacing: Self.spacing) {
+			GridRow {
+				ForEach(Array(grid.weekdays.enumerated()), id: \.offset) { _, symbol in
+					Text(symbol)
+						.font(.text(.caption, weight: .medium))
+						.foregroundStyle(.textTertiary)
+						.frame(maxWidth: .infinity, minHeight: Self.headerHeight)
+						.accessibilityHidden(true)
 				}
 			}
-			.frame(maxWidth: .infinity, alignment: .trailing)
-			.padding(3)
-			Text("\(number)").font(.figures(.caption)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(4)
+			ForEach(0..<grid.rows, id: \.self) { row in
+				GridRow {
+					ForEach(grid.cells[(row * 7)..<(row * 7 + 7)]) { cell in
+						CalendarDay(cell: cell, height: cellHeight)
+					}
+				}
+			}
 		}
-		.frame(height: 30)
-		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("\(number): money in \(format.amount(day.income)), money out \(format.amount(day.expense))")
+	}
+}
+
+/// One day as Actual draws it: a tinted half for each of money in (left) and
+/// money out (right), and a darker bar rising from the bottom by the day's share of the month.
+private struct CalendarDay: View {
+	let cell: CalendarCell
+	let height: CGFloat
+
+	var body: some View {
+		if cell.isInMonth {
+			ZStack {
+				Rectangle().fill(Color.track.opacity(0.5))
+				HStack(spacing: 0) {
+					half(Color.moneyAvailableFill, tinted: cell.hasIncome, fill: cell.incomeFill)
+					half(Color.moneyOverspentFill, tinted: cell.hasExpense, fill: cell.expenseFill)
+				}
+				Text("\(cell.day)").font(.figures(.caption, weight: .medium))
+			}
+			.frame(maxWidth: .infinity)
+			.frame(height: height)
+			.clipShape(.rect(cornerRadius: 3))
+			.help(cell.help ?? "")
+			.accessibilityElement(children: .ignore)
+			.accessibilityLabel(cell.accessibilityLabel)
+			.accessibilityValue(cell.accessibilityValue)
+		} else {
+			Color.clear.frame(height: height).accessibilityHidden(true)
+		}
+	}
+
+	private func half(_ color: Color, tinted: Bool, fill: Double) -> some View {
+		ZStack(alignment: .bottom) {
+			Rectangle().fill(tinted ? color.opacity(0.2) : .clear)
+			Rectangle().fill(color).opacity(0.9).frame(height: height * fill)
+		}
+		.frame(maxWidth: .infinity)
 	}
 }
 

@@ -1851,6 +1851,146 @@ pub(crate) mod tests {
 		assert_eq!(note("  "), None);
 	}
 
+	fn group_note(core: &Core<veritas_store::Store>, id: &str) -> Option<String> {
+		let (month, today) = this_month();
+		core.budget_month(month, &today)
+			.unwrap()
+			.groups
+			.into_iter()
+			.find(|group| group.id == id)
+			.unwrap()
+			.note
+	}
+
+	fn first_group(core: &Core<veritas_store::Store>) -> String {
+		let (month, today) = this_month();
+		core.budget_month(month, &today).unwrap().groups[0]
+			.id
+			.clone()
+	}
+
+	fn notes_row(scratch: &Scratch, id: &str) -> Vec<(String, Option<String>)> {
+		let db = scratch.0.join("budget").join("db.sqlite");
+		let connection =
+			rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+				.unwrap();
+		let mut statement = connection
+			.prepare("SELECT id, note FROM notes WHERE id = ?")
+			.unwrap();
+		statement
+			.query_map([id], |row| Ok((row.get(0)?, row.get(1)?)))
+			.unwrap()
+			.map(Result::unwrap)
+			.collect()
+	}
+
+	#[test]
+	fn a_group_note_is_saved_trimmed_under_the_groups_id_and_a_blank_one_removed() {
+		let (scratch, core) = imported("group-note");
+		let id = first_group(&core);
+		assert_eq!(group_note(&core, &id), None);
+
+		core.perform(Command::SetCategoryGroupNote {
+			group_id: id.clone(),
+			text: "  Everything we eat  ".to_owned(),
+		})
+		.unwrap();
+		assert_eq!(group_note(&core, &id), Some("Everything we eat".to_owned()));
+		assert_eq!(
+			notes_row(&scratch, &id),
+			[(id.clone(), Some("Everything we eat".to_owned()))],
+			"one notes row, keyed by the group id, as Actual's sidebar saves it"
+		);
+		assert_eq!(
+			core.state().unwrap().undo_name.as_deref(),
+			Some("Edit Note")
+		);
+
+		core.perform(Command::SetCategoryGroupNote {
+			group_id: id.clone(),
+			text: "  ".to_owned(),
+		})
+		.unwrap();
+		assert_eq!(group_note(&core, &id), None);
+		assert_eq!(
+			notes_row(&scratch, &id),
+			[(id, None)],
+			"blank empties the note, as a category's blank note does"
+		);
+	}
+
+	#[test]
+	fn a_group_note_is_one_undo_step() {
+		let (_scratch, core) = imported("group-note-undo");
+		let id = first_group(&core);
+		for text in ["First", "Second"] {
+			core.perform(Command::SetCategoryGroupNote {
+				group_id: id.clone(),
+				text: text.to_owned(),
+			})
+			.unwrap();
+		}
+
+		core.undo().unwrap();
+		assert_eq!(group_note(&core, &id), Some("First".to_owned()));
+		assert_eq!(
+			core.state().unwrap().redo_name.as_deref(),
+			Some("Edit Note")
+		);
+		core.undo().unwrap();
+		assert_eq!(group_note(&core, &id), None);
+		core.redo().unwrap();
+		core.redo().unwrap();
+		assert_eq!(group_note(&core, &id), Some("Second".to_owned()));
+	}
+
+	#[test]
+	fn a_group_note_on_an_unknown_group_is_not_found_and_leaves_no_undo_step() {
+		let (_scratch, core) = imported("group-note-missing");
+		assert!(matches!(
+			core.perform(Command::SetCategoryGroupNote {
+				group_id: "no-such-group".to_owned(),
+				text: "x".to_owned(),
+			}),
+			Err(FfiError::NotFound { .. })
+		));
+		assert_eq!(core.state().unwrap().undo_name, None);
+	}
+
+	#[test]
+	fn a_group_note_is_the_notes_row_actual_writes_for_the_same_group() {
+		let (_, today) = this_month();
+		let (scratch, base, ..) = two_account_base("group-note-oracle");
+		let core = imported_from(&scratch, &base, "veritas");
+		let id = first_group(&core);
+		core.perform(Command::SetCategoryGroupNote {
+			group_id: id.clone(),
+			text: "  Weekly stuff ".to_owned(),
+		})
+		.unwrap();
+		let veritas = scratch.0.join("veritas.zip");
+		core.export_actual_zip(&veritas.display().to_string(), &CancelToken::default())
+			.unwrap();
+
+		let actual = scratch.0.join("actual.zip");
+		let ops = serde_json::json!([{"op": "setNote", "id": id, "note": "Weekly stuff"}]);
+		if !actual_apply(&base, ops, &actual, &today) {
+			return;
+		}
+		let note = |zip: &Path| {
+			let dump = actual_reads(zip, &today).unwrap();
+			table(&dump, "notes")
+				.iter()
+				.find(|row| row["id"] == serde_json::json!(id))
+				.cloned()
+		};
+		assert_eq!(
+			note(&veritas),
+			Some(serde_json::json!({"id": id, "note": "Weekly stuff"}))
+		);
+		assert_eq!(note(&veritas), note(&actual));
+	}
+
 	#[test]
 	fn commands_name_missing_envelopes() {
 		let (_scratch, core) = imported("missing");

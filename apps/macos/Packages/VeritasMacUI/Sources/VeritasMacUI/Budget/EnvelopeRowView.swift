@@ -17,6 +17,7 @@ struct EnvelopeRowView: View {
 	@State private var removal: BudgetScreenModel.Removal?
 	@State private var isMovingHistory = false
 	@State private var isChoosingEmoji = false
+	@State private var goalEditor: TurnIntoGoalModel?
 	@Environment(\.identities) private var identities
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -41,11 +42,7 @@ struct EnvelopeRowView: View {
 				.accessibilityLabel(envelope.name)
 				.accessibilityIdentifier(Self.titleIdentifier(envelope.id, emoji: identities.emoji(forCategory: envelope.id)))
 				if let note = envelope.note {
-					Image(systemName: "text.alignleft")
-						.imageScale(.small)
-						.foregroundStyle(.textTertiary)
-						.help(note)
-						.accessibilityLabel("Note: \(note)")
+					NoteIndicator(note: note) { isEditingNote = true }
 				}
 			}
 		} bar: {
@@ -98,6 +95,7 @@ struct EnvelopeRowView: View {
 		.sheet(isPresented: $isChoosingEmoji) {
 			CategoryEmojiSheet(model: screen.emojiEditor(for: envelope.id), name: envelope.name)
 		}
+		.sheet(item: $goalEditor) { TurnIntoGoalSheet(model: $0, name: envelope.name) }
 		.sheet(isPresented: $isMovingHistory) {
 			if case .archive(let transactions, let months, let taxBucket) = archivedHistory {
 				DeleteMovingHistorySheet(screen: screen, envelope: envelope, transactions: transactions, budgetedMonths: months, taxBucket: taxBucket)
@@ -198,6 +196,10 @@ struct EnvelopeRowView: View {
 			Divider()
 			Button("Rename…") { isRenaming = true }
 			Button("Change Emoji…") { isChoosingEmoji = true }
+			if !isIncome, !screen.isGoal(envelope.id) {
+				Button("Turn into Goal…") { goalEditor = screen.turnIntoGoalEditor(for: envelope.id) }
+					.accessibilityIdentifier("envelope.turnIntoGoal")
+			}
 			Button(envelope.hidden ? "Show" : "Hide") { Task { await screen.setHidden(envelope.id, !envelope.hidden) } }
 			if screen.hasUpgradedKind(envelope.id) {
 				Button("Revert Upgrade…") { Task { await screen.revertUpgradedKind(envelope.id) } }

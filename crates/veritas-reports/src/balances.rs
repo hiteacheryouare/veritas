@@ -1,9 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use veritas_domain::{
-	Account, AccountGroupId, AccountId, AccountKind, BudgetData, CivilDate, CoreError, Money,
-};
+use veritas_domain::{Account, AccountGroupId, AccountId, BudgetData, CivilDate, CoreError, Money};
 
 use crate::{Classification, ClassifiedRow};
 
@@ -72,14 +70,10 @@ pub(crate) fn describe(
 		.into_iter()
 		.map(|account| {
 			let balance = sums.get(&account.id).copied().unwrap_or(Money::ZERO);
-			let stored = budget
-				.account_meta
-				.get(&account.id)
-				.and_then(|meta| meta.kind);
 			let side = match balance.minor().signum() {
 				1 => Side::Asset,
 				-1 => Side::Liability,
-				_ if stored == Some(AccountKind::Liability) => Side::Liability,
+				_ if crate::placement(budget, &account.id, balance).liability => Side::Liability,
 				_ => Side::Asset,
 			};
 			AccountBalance {

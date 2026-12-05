@@ -1,4 +1,4 @@
-use crate::{AccountKind, CoreError, Money};
+use crate::{AccountKind, AccountLabel, CoreError, Money};
 
 /// Actual's number format preferences: `numberFormat`, `hideFraction`,
 /// `defaultCurrencyCode`, `currencySymbolPosition` and
@@ -118,6 +118,11 @@ pub enum NewAccountKind {
 	Property,
 	Loan,
 	Mortgage,
+	StudentLoan,
+	AutoLoan,
+	PersonalLoan,
+	Vehicle,
+	OtherAsset,
 }
 
 impl NewAccountKind {
@@ -132,7 +137,12 @@ impl NewAccountKind {
 			| NewAccountKind::Retirement
 			| NewAccountKind::Property
 			| NewAccountKind::Loan
-			| NewAccountKind::Mortgage => true,
+			| NewAccountKind::Mortgage
+			| NewAccountKind::StudentLoan
+			| NewAccountKind::AutoLoan
+			| NewAccountKind::PersonalLoan
+			| NewAccountKind::Vehicle
+			| NewAccountKind::OtherAsset => true,
 		}
 	}
 
@@ -141,13 +151,51 @@ impl NewAccountKind {
 			NewAccountKind::CreditCard
 			| NewAccountKind::LineOfCredit
 			| NewAccountKind::Loan
-			| NewAccountKind::Mortgage => AccountKind::Liability,
+			| NewAccountKind::Mortgage
+			| NewAccountKind::StudentLoan
+			| NewAccountKind::AutoLoan
+			| NewAccountKind::PersonalLoan => AccountKind::Liability,
 			NewAccountKind::Checking
 			| NewAccountKind::Savings
 			| NewAccountKind::Cash
 			| NewAccountKind::Investment
 			| NewAccountKind::Retirement
-			| NewAccountKind::Property => AccountKind::Asset,
+			| NewAccountKind::Property
+			| NewAccountKind::Vehicle
+			| NewAccountKind::OtherAsset => AccountKind::Asset,
+		}
+	}
+
+	/// A kind that lands in the sidebar's Loans group and takes loan terms (R-DEBT-1).
+	pub fn is_loan(self) -> bool {
+		matches!(
+			self,
+			NewAccountKind::Loan
+				| NewAccountKind::Mortgage
+				| NewAccountKind::StudentLoan
+				| NewAccountKind::AutoLoan
+				| NewAccountKind::PersonalLoan
+		)
+	}
+
+	/// ST-11.10.7: the label a new account stores with its kind.
+	pub fn label(self) -> AccountLabel {
+		match self {
+			NewAccountKind::Checking => AccountLabel::Checking,
+			NewAccountKind::Savings => AccountLabel::Savings,
+			NewAccountKind::Cash => AccountLabel::Cash,
+			NewAccountKind::CreditCard => AccountLabel::CreditCard,
+			NewAccountKind::LineOfCredit => AccountLabel::LineOfCredit,
+			NewAccountKind::Investment => AccountLabel::Brokerage,
+			NewAccountKind::Retirement => AccountLabel::Retirement,
+			NewAccountKind::Property => AccountLabel::House,
+			NewAccountKind::Loan => AccountLabel::OtherLoan,
+			NewAccountKind::Mortgage => AccountLabel::Mortgage,
+			NewAccountKind::StudentLoan => AccountLabel::StudentLoan,
+			NewAccountKind::AutoLoan => AccountLabel::AutoLoan,
+			NewAccountKind::PersonalLoan => AccountLabel::PersonalLoan,
+			NewAccountKind::Vehicle => AccountLabel::Vehicle,
+			NewAccountKind::OtherAsset => AccountLabel::OtherAsset,
 		}
 	}
 }
@@ -209,6 +257,40 @@ mod tests {
 				(true, Liability),
 				(true, Liability),
 			]
+		);
+	}
+
+	const NEW_KINDS: [NewAccountKind; 15] = [
+		NewAccountKind::Checking,
+		NewAccountKind::Savings,
+		NewAccountKind::Cash,
+		NewAccountKind::CreditCard,
+		NewAccountKind::LineOfCredit,
+		NewAccountKind::Investment,
+		NewAccountKind::Retirement,
+		NewAccountKind::Property,
+		NewAccountKind::Loan,
+		NewAccountKind::Mortgage,
+		NewAccountKind::StudentLoan,
+		NewAccountKind::AutoLoan,
+		NewAccountKind::PersonalLoan,
+		NewAccountKind::Vehicle,
+		NewAccountKind::OtherAsset,
+	];
+
+	#[test]
+	fn a_new_accounts_label_agrees_with_its_side_and_kind() {
+		for kind in NEW_KINDS {
+			let label = kind.label();
+			assert_eq!(label.off_budget(), kind.off_budget(), "{kind:?}");
+			assert_eq!(label.kind(), kind.account_kind(), "{kind:?}");
+		}
+		let labels: std::collections::HashSet<_> =
+			NEW_KINDS.iter().map(|kind| kind.label()).collect();
+		assert_eq!(
+			labels.len(),
+			AccountLabel::ALL.len(),
+			"the form offers every label"
 		);
 	}
 

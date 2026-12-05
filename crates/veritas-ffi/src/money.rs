@@ -6,7 +6,7 @@ use veritas_domain::{
 };
 use veritas_engine::category_kinds::KindTarget as CoreKindTarget;
 use veritas_rules::RuleBook;
-use veritas_session::{kinds, loans, register, transfers};
+use veritas_session::{kinds, loans, register, tags, transfers};
 
 use crate::budget::{civil_date, money};
 use crate::session::Session;
@@ -252,6 +252,74 @@ pub struct TagSummary {
 	pub color: Option<String>,
 	pub hidden: bool,
 	pub count: u64,
+}
+
+/// v40. One piece of a note: plain text, or a `#tag` (its name without the
+/// `#`). Joining the segments doesn't always give the note back, because a
+/// doubled `#` shows as one.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum NoteSegment {
+	Text { content: String },
+	Tag { name: String },
+}
+
+/// v40. What the tag autocomplete offers for the word under the cursor.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TagCompletion {
+	/// UTF-16 offsets of that word in the text, its `#` included.
+	pub range_start: u32,
+	pub range_end: u32,
+	/// Visible tags, best match first, at most 100.
+	pub matches: Vec<TagSummary>,
+	/// The name a "Create tag" row would make, when no visible tag has it.
+	pub create: Option<String>,
+}
+
+/// v40. The text after a completion is accepted, and where the cursor goes
+/// (a UTF-16 offset).
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TagEdit {
+	pub text: String,
+	pub cursor: u32,
+}
+
+/// v40. Notes split into text and tags, as Actual's notes display does for
+/// tags. Links aren't detected.
+#[uniffi::export]
+pub fn parse_notes(text: String) -> Vec<NoteSegment> {
+	tags::parse_notes(&text)
+		.into_iter()
+		.map(|segment| match segment {
+			tags::NoteSegment::Text(content) => NoteSegment::Text { content },
+			tags::NoteSegment::Tag(name) => NoteSegment::Tag { name },
+		})
+		.collect()
+}
+
+/// v40. Accepting `tag` for the word at `range_start..range_end` (UTF-16
+/// offsets from `suggestTags`): `#tag` replaces it, with a space after unless
+/// one already follows.
+#[uniffi::export]
+pub fn apply_tag_completion(
+	text: String,
+	range_start: u32,
+	range_end: u32,
+	tag: String,
+) -> TagEdit {
+	let edit = tags::apply_tag_completion(&text, range_start as usize, range_end as usize, &tag);
+	TagEdit {
+		text: edit.text,
+		cursor: u32::try_from(edit.cursor).unwrap_or(u32::MAX),
+	}
+}
+
+fn tag_summary(tag: register::TagSummary) -> TagSummary {
+	TagSummary {
+		name: tag.name,
+		color: tag.color,
+		hidden: tag.hidden,
+		count: tag.count as u64,
+	}
 }
 
 fn parts(total: i64, interest: i64, escrow: i64, fees: i64) -> loans::Parts {
@@ -521,13 +589,29 @@ impl Session {
 		self.core.call(|session| {
 			Ok(register::tag_summaries(session.data()?)
 				.into_iter()
-				.map(|tag| TagSummary {
-					name: tag.name,
-					color: tag.color,
-					hidden: tag.hidden,
-					count: tag.count as u64,
-				})
+				.map(tag_summary)
 				.collect())
+		})
+	}
+
+	/// v40. The tag autocomplete for the word the cursor ends, `cursor` a
+	/// UTF-16 offset into `text`. `nil` unless that word starts with `#`.
+	pub fn suggest_tags(
+		&self,
+		text: String,
+		cursor: u32,
+	) -> Result<Option<TagCompletion>, FfiError> {
+		self.core.call(|session| {
+			Ok(
+				tags::suggest_tags(session.data()?, &text, cursor as usize).map(|found| {
+					TagCompletion {
+						range_start: u32::try_from(found.range_start).unwrap_or(u32::MAX),
+						range_end: u32::try_from(found.range_end).unwrap_or(u32::MAX),
+						matches: found.matches.into_iter().map(tag_summary).collect(),
+						create: found.create,
+					}
+				}),
+			)
 		})
 	}
 }

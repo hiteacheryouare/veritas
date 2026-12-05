@@ -1,0 +1,69 @@
+@use "mixins" as *;
+
+html:has(body.home) { scroll-padding-top: $bar-height; }
+
+.home {
+  overflow-x: clip;
+  background: var(--indigo);
+  color: var(--on-indigo);
+
+  h1, h2, h3, p, figure, dl, dd, ol { margin: 0; }
+  ol { padding: 0; list-style: none; }
+
+  h1, h2, h3 {
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.02;
+  }
+
+  .wrap {
+    width: min(100% - 2rem, 77.5rem);
+    margin-inline: auto;
+  }
+
+  .download {
+    display: inline-block;
+    padding: 0.65rem 1.25rem;
+    border-radius: 999px;
+    background: var(--on-indigo);
+    color: var(--indigo);
+    font-weight: 700;
+    text-decoration: none;
+    transition: transform 120ms ease, background-color 120ms ease;
+
+    &:hover { background: var(--surface); }
+    &:active { transform: scale(0.97); }
+    &.large { padding: 1rem 1.8rem; font-size: 1.15rem; }
+  }
+
+  .cta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+  }
+
+  .requirement { color: var(--on-indigo-soft); font-size: 0.95rem; }
+
+  .window {
+    background: var(--window);
+    color: var(--ink);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.4) inset, 0 60px 120px -60px var(--shadow-ink);
+  }
+
+  .window-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.75rem;
+    padding-inline: 1rem;
+    background: var(--window-bar);
+    border-bottom: 1px solid var(--rule);
+    font-size: 0.85rem;
+
+    span { width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--window-dot); }
+    b { margin-inline: auto; font-weight: 600; color: var(--ink-soft); transform: translateX(-1.6rem); }
+  }
+}

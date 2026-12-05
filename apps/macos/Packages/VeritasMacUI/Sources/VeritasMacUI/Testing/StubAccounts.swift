@@ -23,7 +23,7 @@ final class StubAccounts: @unchecked Sendable {
 		var startingBalance = false
 	}
 
-	private let lock = NSLock()
+	let lock = NSLock()
 	/// The stub budget's accounts, which the Bills and Rules stubs name too.
 	static let seed: [AccountDetail] = [
 		StubAccounts.account("checking", "Checking"), StubAccounts.account("savings", "Savings"), StubAccounts.account("visa", "Visa"),
@@ -34,6 +34,10 @@ final class StubAccounts: @unchecked Sendable {
 	private var payees: [String: PayeeDetail] = [:]
 	private var txns: [Txn] = []
 	private var notes: [String: String] = ["checking": "Joint with Sam. Statement closes on the 9th."]
+	private var tagState: [(name: String, color: String?, hidden: Bool, count: UInt64)] = [
+		("medical", "#0F8A9A", false, 14), ("gift", "#5A6614", false, 11), ("reimbursable", "#5D6B82", false, 9),
+		("donation", nil, false, 6), ("japan-trip", nil, false, 4), ("side-gig", nil, false, 3)
+	]
 	private var reconciledAt: [String: String] = [:]
 
 	static let categories: [String: String] = [
@@ -42,8 +46,9 @@ final class StubAccounts: @unchecked Sendable {
 		"principal": "Car loan payment", "interest": "Loan interest", "savingsfund": "Savings", "investing": "Investments"
 	]
 	private var kinds: [String: CategoryKind] = ["principal": .debtPrincipal, "savingsfund": .savings, "investing": .savings, "paycheck": .income]
-	private var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
+	var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
 	private var created: [String: String] = [:]
+	var pinnedLabels: [String: String] = [:]
 
 	static func account(_ id: String, _ name: String, offBudget: Bool = false, closed: Bool = false) -> AccountDetail {
 		AccountDetail(id: id, name: name, offBudget: offBudget, closed: closed, groupId: nil, cleared: 0, uncleared: 0, total: 0, note: nil, lastReconciled: nil)
@@ -285,12 +290,12 @@ final class StubAccounts: @unchecked Sendable {
 				reconciledAt[account] = String(Int(AppClock.shared.now.timeIntervalSince1970 * 1000))
 			case .createAccount(let new):
 				let id = "acct-\(accounts.count)"
-				let offBudget = [.investment, .retirement, .property, .loan, .mortgage].contains(new.kind)
+				let offBudget = new.kind.group == .investments || new.kind.group == .loans
 				accounts.append(Self.account(id, new.name, offBudget: offBudget))
-				if [.loan, .mortgage].contains(new.kind) { loans[id] = new.loan ?? LoanTerms(rateBps: nil, payment: nil, paymentDay: nil, lender: nil) }
+				if new.kind.isLoan { loans[id] = new.loan ?? LoanTerms(rateBps: nil, payment: nil, paymentDay: nil, lender: nil) }
 				payees["to-\(id)"] = PayeeDetail(id: "to-\(id)", name: new.name, transferAccountId: id, favorite: false, learnCategories: false, transactions: 0)
 				if new.startingBalance != 0 {
-					let owed = [.creditCard, .lineOfCredit, .loan, .mortgage].contains(new.kind)
+					let owed = new.kind.isOwed
 					txns.append(Txn(id: UUID().uuidString, account: id, date: TransactionEditorModel.civilDate(AppClock.shared.now), amount: owed ? -new.startingBalance : new.startingBalance, payee: nil, category: nil, notes: "Starting balance", cleared: true, reconciled: false, transfer: nil, counterpart: nil, startingBalance: true))
 				}
 			case .renameAccount(let id, let name):
@@ -306,6 +311,12 @@ final class StubAccounts: @unchecked Sendable {
 				accounts.insert(moving, at: at)
 			case .setAccountOffBudget(let id, let offBudget):
 				if let index = accounts.firstIndex(where: { $0.id == id }) { accounts[index].offBudget = offBudget }
+			case .setAccountType(let id, let label):
+				pinnedLabels[id] = label
+			case .setTagColor(let tag, let color): setTag(tag) { $0.color = color }
+			case .createTag(let tag): setTag(tag) { $0.color = nil }
+			case .setTagHidden(let tag, let hidden): setTag(tag) { $0.hidden = hidden }
+			case .deleteTag(let tag): tagState.removeAll { $0.name == tag }
 			case .setAccountNote(let id, let text):
 				let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
 				notes[id] = trimmed.isEmpty ? nil : trimmed
@@ -395,14 +406,32 @@ final class StubAccounts: @unchecked Sendable {
 
 	/// The register mockup's tags, with invented counts.
 	func tagSummaries() -> [TagSummary] {
-		[
-			TagSummary(name: "medical", color: "#0f8a9a", hidden: false, count: 14),
-			TagSummary(name: "gift", color: "#5a6614", hidden: false, count: 11),
-			TagSummary(name: "reimbursable", color: "#5d6b82", hidden: false, count: 9),
-			TagSummary(name: "donation", color: nil, hidden: false, count: 6),
-			TagSummary(name: "japan-trip", color: nil, hidden: false, count: 4),
-			TagSummary(name: "side-gig", color: nil, hidden: false, count: 3)
-		]
+		lock.withLock { tagState.map { TagSummary(name: $0.name, color: $0.color, hidden: $0.hidden, count: $0.count) } }
+	}
+
+	/// A prefix match on the word before the cursor; the core fuzzy-matches.
+	func suggestTags(text: String, cursor: UInt32) -> TagCompletion? {
+		let utf16 = Array(text.utf16)
+		let end = min(Int(cursor), utf16.count)
+		var start = end
+		while start > 0, !(Character(UnicodeScalar(utf16[start - 1]) ?? " ").isWhitespace) { start -= 1 }
+		let word = String(decoding: utf16[start..<end], as: UTF16.self)
+		guard word.hasPrefix("#") else { return nil }
+		let typed = String(word.drop { $0 == "#" }).lowercased()
+		let matches = tagSummaries().filter { !$0.hidden && $0.name.lowercased().hasPrefix(typed) }
+		let exact = matches.contains { $0.name == typed }
+		return TagCompletion(rangeStart: UInt32(start), rangeEnd: UInt32(end), matches: matches, create: typed.isEmpty || exact ? nil : typed)
+	}
+
+	/// Called from `perform`, which holds the lock.
+	private func setTag(_ name: String, _ change: (inout (name: String, color: String?, hidden: Bool, count: UInt64)) -> Void) {
+		if let index = tagState.firstIndex(where: { $0.name == name }) {
+			change(&tagState[index])
+		} else {
+			var tag = (name: name, color: String?.none, hidden: false, count: UInt64(0))
+			change(&tag)
+			tagState.append(tag)
+		}
 	}
 
 	func transferPreview(from: String, to: String, amount: Int64) throws -> TransferPreview {

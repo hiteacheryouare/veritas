@@ -19,6 +19,13 @@ extension XCUIApplication {
 	func sidebar(_ id: String) -> XCUIElement {
 		descendants(matching: .any)["sidebar.\(id)"]
 	}
+
+	/// The toolbar's switcher between pages that share one sidebar item, such as Bills and Rules.
+	func switchPage(to title: String) {
+		let page = descendants(matching: .any)["toolbar.pages"].radioButtons[title]
+		XCTAssertTrue(page.waitForExistence(timeout: 5), title)
+		page.click()
+	}
 }
 
 extension XCUIElement {

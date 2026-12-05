@@ -31,12 +31,12 @@ final class StubBills: @unchecked Sendable {
 		}
 		func bill(
 			_ id: String, _ name: String, payee: String, account: String?, category: String?, amount: BillAmount, scheduled: Int64,
-			date: BillDate, autoPost: Bool, next: String?, state: BillState = .active, status: BillStatus = .scheduled, readOnly: Bool = false, customRule: Bool = false
+			date: BillDate, autoPost: Bool, next: String?, state: BillState = .active, status: BillStatus = .scheduled, isEnded: Bool = false, readOnly: Bool = false, customRule: Bool = false
 		) -> BillSummary {
 			BillSummary(
 				id: id, name: name, payeeId: payee, payeeName: StubBills.payees.first { $0.id == payee }?.name,
 				accountId: account, accountName: StubBills.accountName(account), categoryId: category,
-				scheduledAmount: scheduled, isIncome: scheduled > 0, autoPost: autoPost, nextDate: next, state: state, status: status,
+				scheduledAmount: scheduled, isIncome: scheduled > 0, autoPost: autoPost, nextDate: next, state: state, status: status, isEnded: isEnded,
 				draft: readOnly ? nil : BillDraft(name: name, payeeId: payee, accountId: account, amount: amount, date: date, categoryId: category, autoPost: autoPost),
 				customRule: customRule
 			)
@@ -52,7 +52,11 @@ final class StubBills: @unchecked Sendable {
 			bill("internet", "Internet", payee: "isp", account: "checking", category: "internet", amount: .exact(amount: -7_000), scheduled: -7_000,
 				date: .repeat(repeat: BillRepeat(start: "2026-01-03", interval: 1, frequency: .monthly, patterns: [.day(day: 3), .day(day: -1)], weekend: nil, end: .afterOccurrences(count: 24))), autoPost: true, next: "2026-12-03"),
 			bill("insurance", "Car insurance", payee: "to-carloan", account: "checking", category: nil, amount: .exact(amount: -61_000), scheduled: -61_000, date: monthly("2026-03-08"), autoPost: false, next: "2027-03-08", readOnly: true),
-			bill("gym", "Gym", payee: "gym", account: "visa", category: "hobbies", amount: .exact(amount: -3_500), scheduled: -3_500, date: monthly("2026-01-05"), autoPost: true, next: nil, state: .paused, status: .completed)
+			bill("gym", "Gym", payee: "gym", account: "visa", category: "hobbies", amount: .exact(amount: -3_500), scheduled: -3_500, date: monthly("2026-01-05"), autoPost: true, next: nil, state: .paused, status: .completed),
+			bill("gym-fee", "Gym joining fee", payee: "gym", account: "visa", category: "hobbies", amount: .exact(amount: -4_000), scheduled: -4_000,
+				date: .once(date: "2026-02-10"), autoPost: true, next: nil, state: .ended, status: .completed, isEnded: true),
+			bill("amazon-order", "Amazon order", payee: "amazon", account: "visa", category: "hobbies", amount: .exact(amount: -2_500), scheduled: -2_500,
+				date: .once(date: "2026-10-03"), autoPost: true, next: nil, state: .ended, status: .completed, isEnded: true)
 		]
 	}
 
@@ -95,9 +99,9 @@ final class StubBills: @unchecked Sendable {
 				bill.scheduledAmount = Self.scheduled(draft.amount)
 				bill.isIncome = Self.scheduled(draft.amount) > 0
 			}
-		case .pauseBill(let id): try update(id) { $0.state = .paused; $0.nextDate = nil }
-		case .endBill(let id): try update(id) { $0.state = .ended; $0.nextDate = nil }
-		case .resumeBill(let id): try update(id) { $0.state = .active; $0.nextDate = "2026-12-15"; $0.status = .scheduled }
+		case .pauseBill(let id): try update(id) { $0.state = .paused; $0.isEnded = false; $0.nextDate = nil }
+		case .endBill(let id): try update(id) { $0.state = .ended; $0.isEnded = true; $0.nextDate = nil }
+		case .resumeBill(let id): try update(id) { $0.state = .active; $0.isEnded = false; $0.nextDate = "2026-12-15"; $0.status = .scheduled }
 		case .payBill(let id, _, _), .postBillNow(let id, _): try update(id) { $0.nextDate = "2026-12-15"; $0.status = .paid }
 		case .skipBill(let id): try update(id) { $0.nextDate = "2026-12-15"; $0.status = .scheduled }
 		default: return false

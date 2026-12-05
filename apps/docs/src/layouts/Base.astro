@@ -1,0 +1,43 @@
+---
+import { Font } from "astro:assets";
+import "../styles/tokens.css";
+import "../styles/base.scss";
+
+interface Props {
+  title: string;
+  description: string;
+  bodyClass?: string;
+  ogType?: "website" | "article";
+}
+
+const { title, description, bodyClass, ogType = "website" } = Astro.props;
+const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {canonical && <link rel="canonical" href={canonical} />}
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:site_name" content="Veritas" />
+    {canonical && <meta property="og:url" content={canonical} />}
+    <meta name="twitter:card" content="summary" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <Font cssVariable="--font-hanken" preload />
+    <script is:inline>
+      document.documentElement.classList.add(
+        matchMedia("(prefers-reduced-motion: reduce)").matches ? "still" : "motion",
+      );
+    </script>
+    <slot name="head" />
+  </head>
+  <body class={bodyClass}>
+    <slot />
+  </body>
+</html>

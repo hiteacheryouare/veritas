@@ -49,6 +49,9 @@ pub struct EnvelopeGroup {
 	pub spent: i64,
 	pub available: i64,
 	pub envelopes: Vec<EnvelopeRow>,
+	/// v40. The group's note, from `notes` under the group's id.
+	#[uniffi(default = None)]
+	pub note: Option<String>,
 }
 
 /// The Budget screen for one month (R-BUD-1). Groups and envelopes are in
@@ -169,6 +172,7 @@ pub(crate) fn budget_month(
 			spent: totals.spent.minor(),
 			available: totals.balance.minor(),
 			envelopes,
+			note: data.notes.get(group_id.as_str()).cloned().flatten(),
 		});
 	}
 	Ok(BudgetMonth {

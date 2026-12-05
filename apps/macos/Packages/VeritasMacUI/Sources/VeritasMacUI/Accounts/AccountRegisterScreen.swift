@@ -18,6 +18,7 @@ struct AccountRegisterScreen: View {
 	@State private var reconcile: ReconcileModel?
 	@State private var search = ""
 	@State private var isChoosingPicture = false
+	@State private var isEditingNote = false
 
 	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil) {
 		self.workspace = workspace
@@ -27,6 +28,22 @@ struct AccountRegisterScreen: View {
 	}
 
 	private var account: AccountDetail? { accounts.account(accountID) }
+
+	private var notesContext: RegisterNotesContext {
+		RegisterNotesContext(
+			tags: workspace.tagDirectory,
+			edit: { row in
+				if row.transferAccountId != nil, row.lines.isEmpty {
+					moving = MoveMoneyModel(workspace: workspace, fromID: accountID, editing: row)
+				} else {
+					editing = TransactionEditorModel(workspace: workspace, accountID: accountID, editing: row)
+				}
+			},
+			setTagColor: { tag, color in Task { await workspace.setTagColor(tag, color) } },
+			manageTags: { workspace.perform(.manageTags) },
+			isReadOnly: register.isReadOnly
+		)
+	}
 
 	/// No transactions at all, as opposed to none that match the filters.
 	private var isEmpty: Bool { register.hasLoaded && register.total == 0 && register.filter == RegisterModel.unfiltered }
@@ -74,8 +91,13 @@ struct AccountRegisterScreen: View {
 					accountID: accountID,
 					name: account?.name,
 					shown: workspace.identities.shown(forAccount: accountID, name: account?.name ?? ""),
-					isReadOnly: register.isReadOnly
+					note: account?.note,
+					isReadOnly: register.isReadOnly,
+					editNote: { if !register.isReadOnly { isEditingNote = true } }
 				) { isChoosingPicture = true }
+				.popover(isPresented: $isEditingNote, arrowEdge: .bottom) {
+					NotePrompt(text: account?.note ?? "") { text in await accounts.setNote(accountID, text) }
+				}
 				// The summary's line is held from the first frame, so the table doesn't drop when the account loads.
 				Group {
 					if let account {
@@ -94,7 +116,7 @@ struct AccountRegisterScreen: View {
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s2)
 			.padding(.bottom, Spacing.s3)
-			RegisterTable(model: register) { row in
+			RegisterTable(model: register, notes: notesContext) { row in
 				if row.transferAccountId != nil, row.lines.isEmpty {
 					moving = MoveMoneyModel(workspace: workspace, fromID: accountID, editing: row)
 				} else {
@@ -268,6 +290,7 @@ struct BalanceGraph: View {
 	/// The core's placement (ST-9.1). A liability sits below zero by nature, so
 	/// below zero it is drawn in neutral ink, not the overspent red.
 	var isLiability = false
+	@State private var hovered: String?
 
 	var body: some View {
 		if let history, history.points.count > 1, let first = history.points.first, let last = history.points.last {
@@ -281,10 +304,30 @@ struct BalanceGraph: View {
 					LineMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100))
 						.foregroundStyle(Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color))
 						.lineStyle(StrokeStyle(lineWidth: 1.5))
+					if let hovered, let point = history.points.first(where: { $0.date == hovered }) {
+						RuleMark(x: .value("Day", point.date))
+							.foregroundStyle(Color.textTertiary)
+							.annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+								callout(point)
+							}
+						PointMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100))
+							.symbolSize(40)
+							.foregroundStyle(Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color))
+					}
 				}
 				.chartXAxis(.hidden)
 				.chartYAxis(.hidden)
 				.chartYScale(domain: domain)
+				.chartOverlay { proxy in
+					Rectangle().fill(.clear).contentShape(.rect)
+						.onContinuousHover { phase in
+							switch phase {
+							case .active(let location): hovered = proxy.value(atX: location.x, as: String.self)
+							case .ended: hovered = nil
+							}
+						}
+				}
+				.accessibilityChartDescriptor(BalanceChartDescriptor(points: history.points, format: format))
 				.padding(.trailing, 140)
 				VStack(alignment: .trailing, spacing: 2) {
 					if let change = history.change {
@@ -301,12 +344,35 @@ struct BalanceGraph: View {
 						.foregroundStyle(.textSecondary)
 				}
 				.frame(maxWidth: .infinity, alignment: .trailing)
+				.accessibilityHidden(true)
 			}
-			.accessibilityElement(children: .ignore)
+			.accessibilityElement(children: .contain)
+			.accessibilityIdentifier("register.graph")
 			.accessibilityLabel("Balance from \(RegisterRow.short(first.date)), \(format.amount(first.balance)), to \(RegisterRow.short(last.date)), \(format.amount(last.balance))\(history.change.map { ", " + Self.change($0) } ?? "")")
 		} else {
 			Color.clear
 		}
+	}
+
+	private func callout(_ point: BalancePoint) -> some View {
+		VStack(alignment: .leading, spacing: 2) {
+			Text(RegisterRow.full(point.date))
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+			Text(format.amount(point.balance))
+				.font(.figures(.body, weight: .semibold))
+				.foregroundStyle(point.balance < 0 && !isLiability ? Color.moneyOverspent : Color.textPrimary)
+		}
+		.padding(Spacing.s2)
+		.background(.surfaceRaised, in: .rect(cornerRadius: Radius.control))
+		.overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.edgeControl) }
+		.accessibilityElement(children: .combine)
+		.accessibilityIdentifier("register.graph.callout")
+	}
+
+	/// What VoiceOver reads for one day of the audio graph.
+	static func spoken(_ point: BalancePoint, format: MoneyFormat) -> String {
+		"\(RegisterRow.full(point.date)), \(format.amount(point.balance))"
 	}
 
 	/// The balance's range with room above and below, so a flat month draws a
@@ -351,7 +417,32 @@ struct BalanceGraph: View {
 	}
 }
 
+/// The balance line as an audio graph: each day and its end-of-day balance.
+private struct BalanceChartDescriptor: AXChartDescriptorRepresentable {
+	let points: [BalancePoint]
+	let format: MoneyFormat
+
+	func makeChartDescriptor() -> AXChartDescriptor {
+		let values = points.map { Double($0.balance) / 100 }
+		let low = values.min() ?? 0
+		let x = AXCategoricalDataAxisDescriptor(title: "Day", categoryOrder: points.map(\.date))
+		let y = AXNumericDataAxisDescriptor(title: "Balance", range: low...max(values.max() ?? 0, low + 1), gridlinePositions: []) { value in
+			format.amount(Int64((value * 100).rounded()))
+		}
+		let series = AXDataSeriesDescriptor(
+			name: "Balance", isContinuous: true,
+			dataPoints: points.map { AXDataPoint(x: $0.date, y: Double($0.balance) / 100, label: BalanceGraph.spoken($0, format: format)) }
+		)
+		return AXChartDescriptor(title: "Balance by day", summary: nil, xAxis: x, yAxis: y, additionalAxes: [], series: [series])
+	}
+}
+
 extension RegisterRow {
+	static func full(_ date: String) -> String {
+		guard let value = CivilDate.date(date) else { return date }
+		return value.formatted(.dateTime.month(.abbreviated).day().year())
+	}
+
 	static func short(_ date: String) -> String {
 		let parts = date.split(separator: "-").compactMap { Int($0) }
 		guard parts.count == 3, let value = CivilDate.date(date) else { return date }
@@ -364,7 +455,9 @@ private struct AccountHeader: View {
 	let accountID: String
 	let name: String?
 	let shown: AccountIdentityShown
+	let note: String?
 	let isReadOnly: Bool
+	let editNote: () -> Void
 	let change: () -> Void
 
 	var body: some View {
@@ -386,6 +479,9 @@ private struct AccountHeader: View {
 					.font(.text(.title, weight: .semibold))
 					.lineLimit(1)
 					.accessibilityIdentifier("account.title")
+				if let note {
+					NoteIndicator(note: note, edit: editNote)
+				}
 			}
 		}
 		.frame(height: 32)

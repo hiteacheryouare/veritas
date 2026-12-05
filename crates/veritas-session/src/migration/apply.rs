@@ -5,14 +5,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 use veritas_domain::{
-	BudgetCell, CategoryGroupId, CategoryId, CategoryKind, CivilDate, CoreError, Goal, GoalId,
-	GoalStatus, MigrationApplied, MigrationAppliedRow, Money, Row, ScheduleId, ScheduleMeta,
-	ScheduleMetaRow, WidgetId, WidgetOverride, WidgetOverrideRow, is_goal_icon,
+	AccountId, AccountLabel, BudgetCell, BudgetData, CategoryGroupId, CategoryId, CategoryKind,
+	CivilDate, CoreError, Goal, GoalId, GoalStatus, MigrationApplied, MigrationAppliedRow, Money,
+	Row, ScheduleId, ScheduleMeta, ScheduleMetaRow, WidgetId, WidgetOverride, WidgetOverrideRow,
+	is_goal_icon,
 };
 use veritas_engine::goals as engine;
 
 use super::goal::goals_group;
 use super::{Conversion, Inputs, Suggestion, fingerprint, report, suggestions};
+use crate::account_type::set_account_label;
 use crate::categories;
 use crate::writes::{applied, rows as write_rows};
 
@@ -40,6 +42,8 @@ pub struct Selection {
 	pub items: Vec<Selected>,
 	/// The user's yes to showing a hidden Goals group again (MIG-4.5).
 	pub consent_show_goals_group: bool,
+	/// MIG-11: the account types the user changed on the Accounts step.
+	pub account_types: Vec<(AccountId, AccountLabel)>,
 }
 
 fn refuse(message: impl Into<String>) -> CoreError {
@@ -48,7 +52,13 @@ fn refuse(message: impl Into<String>) -> CoreError {
 
 /// The rows of "Upgrade to Veritas features". A key that is no longer a
 /// suggestion, or a blocked one, refuses the whole command (MIG-7.1).
-pub fn apply(inputs: &Inputs<'_>, selection: &Selection) -> Result<Vec<Row>, CoreError> {
+/// `stored` is the budget as saved: the account labels are planned against it
+/// because `inputs` may carry the pending ones already (MIG-11.3).
+pub fn apply(
+	inputs: &Inputs<'_>,
+	stored: &BudgetData,
+	selection: &Selection,
+) -> Result<Vec<Row>, CoreError> {
 	let current: BTreeMap<String, Suggestion> = suggestions(inputs)?
 		.into_iter()
 		.map(|suggestion| (suggestion.key.clone(), suggestion))
@@ -75,6 +85,9 @@ pub fn apply(inputs: &Inputs<'_>, selection: &Selection) -> Result<Vec<Row>, Cor
 		}
 	}
 	let mut planned: Vec<Row> = Vec::new();
+	for (account, label) in &selection.account_types {
+		planned.extend(set_account_label(stored, account, *label)?);
+	}
 	let goals: Vec<(&Suggestion, &Edits)> = picked
 		.iter()
 		.copied()
@@ -82,7 +95,8 @@ pub fn apply(inputs: &Inputs<'_>, selection: &Selection) -> Result<Vec<Row>, Cor
 		.collect();
 	if !goals.is_empty() {
 		planned.extend(goal_rows(
-			inputs,
+			inputs.data,
+			inputs.sheet,
 			&goals,
 			selection.consent_show_goals_group,
 		)?);
@@ -250,14 +264,13 @@ fn bill_rows(
 /// (b) MIG-4.5, for every ticked goal in Budget screen order: the Goals
 /// group (made or shown again if needed), each move to the top of it, the
 /// goal row, and the opt-in `#goal` line and cells.
-fn goal_rows(
-	inputs: &Inputs<'_>,
+pub(super) fn goal_rows(
+	data: &veritas_domain::BudgetData,
+	sheet: &veritas_engine::EnvelopeSheet,
 	goals: &[(&Suggestion, &Edits)],
 	consent_show_goals_group: bool,
 ) -> Result<Vec<Row>, CoreError> {
-	let data = inputs.data;
-	let sheet = inputs.sheet;
-	let month = inputs.today.year_month();
+	let month = sheet.today().year_month();
 	let adopted: BTreeSet<CategoryId> = goals
 		.iter()
 		.map(|(suggestion, _)| CategoryId::new(suggestion.subject_id.as_str()))
@@ -320,7 +333,11 @@ fn goal_rows(
 				.filter(|target| *target > Money::ZERO)
 				.ok_or_else(|| refuse(format!("Enter a target for {}", original.name)))?;
 			let target_date = edits.target_date.or(suggestion.proposed.target_date);
-			let mut rows = categories::move_category(&current, category, &group, anchor.as_ref())?;
+			let mut rows = if original.group == group {
+				Vec::new()
+			} else {
+				categories::move_category(&current, category, &group, anchor.as_ref())?
+			};
 			current = applied(&current, &rows);
 			let mut note = Value::Null;
 			let mut cells = Vec::new();

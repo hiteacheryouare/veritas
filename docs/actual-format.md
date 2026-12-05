@@ -726,7 +726,7 @@ Veritas keeps what Actual can't express in its own tables in the same `db.sqlite
 | `veritas_category_meta` | a category's kind, tax bucket and archive date (CLS-3, TAX-2, R-BUD-5) |
 | `veritas_account_identity` | an account's emoji, bundled bank logo id or uploaded PNG (R-ACC) |
 | `veritas_category_emoji` | a category's own emoji, or a deliberate none (R-ACC) |
-| `veritas_account_meta` | an account's kind and loan terms (ST-2, R-DEBT-1) |
+| `veritas_account_meta` | an account's kind, loan terms and label (ST-2, R-DEBT-1, ST-11.10). `label` is a nullable code added to older files with `ALTER TABLE … ADD COLUMN`, and a code Veritas does not know is kept as written |
 | `veritas_goal` | goals (DEBT-8) |
 | `veritas_transaction_meta` | reconcile adjustments and "may need Actual" notes (CLS-5, D64) |
 | `veritas_loan_payment_part` | `(id, payment, line, part, tombstone)`: which expense line of a loan payment the wizard wrote as `interest`, `escrow` or `fees`, written in the same SQLite transaction and undo step as the payment; an edit tombstones the old rows. DEBT-3's pre-fill and FC-2's forecast read parts only through it (D76) |
@@ -1015,6 +1015,26 @@ Source: `lc/server/accounts/app.ts:596-706`. The handler is `mutator` without `u
      - The UI requires `categoryId` only for on-budget → off-budget (`dc/components/modals/CloseAccountModal.tsx:33-40`, `:86-94`).
 5. Reopening writes only `closed = 0` (`lc/server/accounts/app.ts:708-710`).
 6. Closed accounts are excluded from category learning (`lc/server/transactions/transaction-rules.ts:1025`).
+
+### 4.10 Tags and tag colors
+
+A tag is a row of `tags` (`id, tag, color, description, tombstone, hidden`; `tag` is `UNIQUE`, so a deleted tag keeps its name). `#word` in a transaction's notes never writes a row: rows come from the tag UI (`tags-create`, `tags-update`) or `tags-discover` (`lc/server/tags/app.ts:152-169`). A tag only written in notes has no color, no `hidden` and no row. `color` is a CSS color text; the tag manager's picker stores `#rrggbb`. Veritas reads any text and writes only `#RRGGBB`, in the case it was given. `description` is never written by Veritas.
+
+What Veritas matches (`dc` is `desktop-client/src`, `lc` is `loot-core/src`; paths under `reference/actual/packages/`):
+
+| Operation | Actual | Veritas command |
+|---|---|---|
+| Create | `createTag` looks for a row of that name among all rows, deleted ones included. If there is one it updates `{tag, color, description, tombstone: 0}`, so a live tag comes back with **no color and no description** (`lc/server/tags/app.ts:42-59`); otherwise it inserts `{tag: tag.trim(), color: color?.trim() ?? null, description}` (`:61-65`). | `createTag(tag:)`, and `setTagColor` on a tag with no row or a deleted one (which brings it back with the color given). |
+| Color | `tags-update` with `{id, color}` changes only `color` (`:104-113`). | `setTagColor(tag:color:)` on a live row. `nil` clears it. |
+| Hide | `tags-update` with `{id, hidden}` (`:104-113`, `:85-92`). | `setTagHidden(tag:hidden:)`. A tag with no row gets one with `hidden = 1`, as discovering it and then hiding it would. |
+| Delete | `deleteTag` tombstones the row and leaves every note as written (`:70-73`). | `deleteTag(tag:)`; a tag with no live row is `NotFound`. |
+| Name | `/^[^#\s]+$/` after `trim()` (`:119-123`). | Every tag command trims and checks it. |
+
+Each command is one undo step and finds the row by exact, case-sensitive name. Veritas never deletes a row and never replaces one. Renaming a tag, which also rewrites notes (`lc/server/tags/app.ts:115-150`), isn't offered.
+
+Notes are split into text and tags by `parseNotes` and `parseTagsInWord` (`dc/notes/linkParser.ts:65-112`, `:225-265`): a word is a run of non-whitespace characters, it splits at `#`, and a `#` right after another `#` is an escape that shows as one literal `#` (`:72-99`). Veritas runs that for tags only, so URLs, markdown links and file paths are not detected. The tags it yields are the ones `extractTagsFromText` finds (`lc/shared/tags.ts:34-48`, `register::tags`), once each, in order.
+
+The autocomplete follows `dc/components/autocomplete/TagAutocomplete.tsx` and `dc/hooks/useCurrentWordRange.ts:13-30`. The word under the cursor runs back to the previous whitespace (`:24`) and counts only when it starts with `#`. Hidden tags are never suggested; Actual hides them unless the `show-hidden-tags` pref is on (`dc/hooks/useTags.ts:12-17`). Matches are case-insensitive and limited to 100 (`:40-49`); Actual ranks with `fzf`, shorter name then earlier start breaking ties, and Veritas ranks exact, then prefix, then any other subsequence, then shorter name, earlier first letter, more uses, name. A "Create tag" row is offered when the word is more than a bare `#` and no tag has its name (`TagAutocomplete.tsx:59-70`). Accepting one replaces the word with `#tag` and a space unless a space already follows, and puts the cursor after the tag plus that added space (`:96-116`). Differences: Actual drops one leading `#` before filtering (`useTags.ts:48`) and Veritas drops all of them, so `##foo` still suggests `foo`; and Actual's "exact match" check looks only at the best match.
 
 ---
 

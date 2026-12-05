@@ -363,6 +363,23 @@ export const opHandlers: Record<string, OpHandler> = {
 			session.api.createTag({ tag: op.tag, color: op.color ?? null, description: op.description ?? null })
 		);
 	},
+	updateTag: ({ api }, op) => {
+		required(op, 'id', 'fields');
+		return api.updateTag(op.id, op.fields);
+	},
+	deleteTag: ({ api }, op) => {
+		required(op, 'id');
+		return api.deleteTag(op.id);
+	},
+	// createTag for a name whose row exists, deleted or not: Actual updates that row
+	// (tags/app.ts createTag) instead of inserting one, so no id is supplied.
+	recreateTag: async ({ api, internal }, op) => {
+		required(op, 'tag');
+		if (!(await internal.db.first('SELECT id FROM tags WHERE tag = ?', [op.tag]))) {
+			throw new Error(`No tags row named ${op.tag} to bring back`);
+		}
+		await api.createTag({ tag: op.tag, color: op.color ?? null, description: op.description ?? null });
+	},
 	createCustomReport: (session, op) => {
 		required(op, 'id');
 		// reportText keeps the key order of nested JSON such as conditions.

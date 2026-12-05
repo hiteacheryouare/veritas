@@ -1,0 +1,79 @@
+---
+import type { Envelope } from "../../data/sample.ts";
+import { money } from "../../lib/format.ts";
+
+interface Props {
+  month: string;
+  group: string;
+  rows: Envelope[];
+}
+
+const { month, group } = Astro.props;
+const rows = Astro.props.rows.map((e) => {
+  const available = Math.round((e.budgeted - e.spent) * 100) / 100;
+  const state = available < 0 ? "over" : available / e.budgeted <= 0.2 ? "low" : "ok";
+  const left = available < 0 ? 100 : (available / e.budgeted) * 100;
+  return { ...e, available, state, left: left.toFixed(1) };
+});
+---
+
+<figure class="window envelopes" aria-label={`The ${group} envelopes in ${month}`}>
+  <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><b>Budget, {month}</b></div>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">{group}</th>
+        <th scope="col" class="bar-col"><span class="visually-hidden">Left</span></th>
+        <th scope="col">Budgeted</th>
+        <th scope="col" class="spent-col">Spent</th>
+        <th scope="col">Available</th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((r) => (
+        <tr>
+          <th scope="row">{r.name}</th>
+          <td class="bar-col"><span class:list={["drain", r.state]} style={`--v: ${r.left}%`} /></td>
+          <td>{money(r.budgeted)}</td>
+          <td class="spent-col">{money(r.spent)}</td>
+          <td class={r.state}>{money(r.available)}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</figure>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .envelopes {
+    margin-top: clamp(4rem, 8vw, 6rem);
+    box-shadow: 0 1px 2px rgb(20 20 40 / 0.06), 0 40px 80px -50px var(--shadow-soft);
+  }
+
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { padding: 1rem 1.25rem; text-align: right; border-top: 1px solid var(--hairline); }
+  thead th { border-top: 0; font-size: 0.9rem; font-weight: 500; color: var(--ink-soft); padding-block: 0.9rem 0.6rem; }
+  thead th:first-child { color: var(--ink); font-weight: 700; }
+  th[scope="row"], thead th:first-child { text-align: left; font-weight: 600; }
+  td { font-weight: 500; }
+  .bar-col { width: 32%; }
+  td.ok { color: var(--good-text); font-weight: 700; }
+  td.over { color: var(--bad-text); font-weight: 700; }
+  td.low { color: var(--low-text); font-weight: 700; }
+
+  @include below(640px) {
+    th, td { padding-inline: 0.75rem; }
+    .spent-col, .bar-col { display: none; }
+  }
+
+  .drain {
+    display: block;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--mint) var(--v), var(--track) var(--v));
+
+    &.low { background: linear-gradient(90deg, var(--warning) var(--v), var(--track) var(--v)); }
+    &.over { background: repeating-linear-gradient(-45deg, var(--bad) 0 5px, var(--surface) 5px 8px); }
+  }
+</style>

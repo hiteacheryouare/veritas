@@ -123,8 +123,19 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private let lock = NSLock()
 	private var folders: [URL: URL] = [:]
 	private var schedules: [URL: BackupSchedule] = [:]
+	private var packets: [String: StatementPacket] = [:]
+	private var collapsed: [URL: Set<String>] = [:]
+	private var pinned: [URL: [Pin]] = [:]
 
 	public init() {}
+
+	public func pins(for budget: URL) -> [Pin] {
+		lock.withLock { pinned[budget] ?? [] }
+	}
+
+	public func setPins(_ pins: [Pin], for budget: URL) {
+		lock.withLock { pinned[budget] = pins }
+	}
 
 	public func backupFolder(for budget: URL) -> URL? {
 		lock.withLock { folders[budget] }
@@ -140,5 +151,21 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 
 	public func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL) {
 		lock.withLock { schedules[budget] = schedule }
+	}
+
+	public func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
+		lock.withLock { packets["\(budget.path)|\(year)"] }
+	}
+
+	public func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int) {
+		lock.withLock { packets["\(budget.path)|\(year)"] = packet }
+	}
+
+	public func collapsedGroups(for budget: URL) -> Set<String> {
+		lock.withLock { collapsed[budget] ?? [] }
+	}
+
+	public func setCollapsedGroups(_ groups: Set<String>, for budget: URL) {
+		lock.withLock { collapsed[budget] = groups }
 	}
 }
