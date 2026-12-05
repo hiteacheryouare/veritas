@@ -1,0 +1,15 @@
+$bar-height: 4.5rem;
+$overlap: clamp(6rem, 14vw, 12rem);
+
+@mixin focus-ring($color: var(--focus)) {
+  outline: 3px solid $color;
+  outline-offset: 3px;
+}
+
+@mixin below($width) {
+  @media (max-width: $width) { @content; }
+}
+
+@mixin motion {
+  :global(.motion) & { @content; }
+}

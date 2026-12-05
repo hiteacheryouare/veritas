@@ -1,25 +1,19 @@
 ---
-import Closing from "../components/Closing.astro";
-import Decide from "../components/Decide.astro";
-import Flow from "../components/Flow.astro";
-import Footer from "../components/Footer.astro";
-import Hero from "../components/Hero.astro";
-import Questions from "../components/Questions.astro";
-import Topbar from "../components/Topbar.astro";
-import Base from "../layouts/Base.astro";
+import Closing from "../components/home/Closing.astro";
+import Decide from "../components/home/Decide.astro";
+import Flow from "../components/home/Flow.astro";
+import Hero from "../components/home/Hero.astro";
+import Questions from "../components/home/Questions.astro";
+import Home from "../layouts/Home.astro";
 ---
 
-<Base
+<Home
   title="Veritas for Mac"
   description="It's your money. Veritas keeps the books. Decide what each dollar is for, then answer any question about it."
 >
-  <Topbar />
-  <main>
-    <Hero />
-    <Decide />
-    <Questions />
-    <Flow />
-    <Closing />
-  </main>
-  <Footer />
-</Base>
+  <Hero />
+  <Decide />
+  <Questions />
+  <Flow />
+  <Closing />
+</Home>

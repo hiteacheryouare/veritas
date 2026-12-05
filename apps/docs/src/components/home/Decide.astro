@@ -1,4 +1,6 @@
 ---
+import { envelopes, laptopGoal, paycheckSplit } from "../../data/sample.ts";
+import { dollars } from "../../lib/format.ts";
 import Envelopes from "./Envelopes.astro";
 import PaycheckSplit from "./PaycheckSplit.astro";
 
@@ -13,19 +15,19 @@ const beliefs = [
   },
   {
     title: "Save for things by name.",
-    body: "A goal is an envelope with a target and a date, like $1,500 for a new laptop by March. Veritas works out what to set aside each month.",
+    body: `A goal is an envelope with a target and a date, like ${dollars(laptopGoal.target, 0)} for a new laptop by ${laptopGoal.finishMonth}. Veritas works out what to set aside each month.`,
   },
 ];
 ---
 
 <section class="decide" aria-labelledby="decide-title">
-  <div class="split-track">
+  <div class="split-track" data-split-track>
     <div class="split-stage wrap">
       <div class="split-copy">
         <h2 id="decide-title">Decide what your money is for.</h2>
         <p class="decide-lede">When you get paid, you split the paycheck across rent, groceries, the trip you're saving for and anything else you name. Then you spend from what you decided.</p>
       </div>
-      <PaycheckSplit />
+      <PaycheckSplit split={paycheckSplit} />
     </div>
   </div>
 
@@ -38,16 +40,16 @@ const beliefs = [
         </div>
       ))}
     </div>
-    <Envelopes />
+    <Envelopes month={envelopes.month} group={envelopes.group} rows={envelopes.rows} />
   </div>
 </section>
 
 <style lang="scss">
-  @use "../styles/tokens" as *;
+  @use "../../styles/mixins" as *;
 
   .decide {
-    background: $paper;
-    color: $ink;
+    background: var(--paper);
+    color: var(--ink);
     padding-top: calc(#{$overlap} + clamp(5rem, 11vw, 9rem));
   }
 
@@ -74,13 +76,13 @@ const beliefs = [
     font-size: clamp(2.2rem, 6vw, 5.5rem);
     line-height: 0.95;
     letter-spacing: -0.035em;
-    color: $indigo;
+    color: var(--indigo);
     max-width: 11ch;
   }
 
   .decide-lede {
     font-size: clamp(1.1rem, 1.6vw, 1.3rem);
-    color: $ink-soft;
+    color: var(--ink-soft);
     max-width: 40ch;
     margin-top: 1.75rem;
   }
@@ -97,10 +99,10 @@ const beliefs = [
     gap: 0.75rem 4rem;
     align-items: baseline;
     padding-top: clamp(1.75rem, 3.5vw, 2.75rem);
-    border-top: 1px solid $rule;
+    border-top: 1px solid var(--rule);
 
     h3 { font-size: clamp(1.75rem, 3.4vw, 2.75rem); max-width: 16ch; }
-    p { color: $ink-soft; max-width: 36ch; }
+    p { color: var(--ink-soft); max-width: 36ch; }
 
     @include below(767px) { grid-template-columns: 1fr; }
   }

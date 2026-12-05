@@ -112,6 +112,9 @@ jobs:
       - name: Website data tests
         run: npm test
 
+      - name: Type check
+        run: npm run check
+
       - name: Build
         run: npm run build
 

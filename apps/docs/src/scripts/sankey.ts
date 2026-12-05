@@ -1,28 +1,17 @@
+import { money, percent } from "../lib/format.ts";
+
 export type SankeyData = {
   sources: Record<string, number>;
   groups: Record<string, Record<string, number>>;
   ends: Record<string, number>;
   unallocated: number;
+  tones: Record<string, string>;
 };
 
 type Item = { node: Element; keys: string[] };
 
-const palette: Record<string, string> = {
-  Paycheck: "#59bbe6",
-  "Interest income": "#59bbe6",
-  Income: "#59bbe6",
-  "Housing and utilities": "#98acff",
-  Everyday: "#7fe0d0",
-  Personal: "#f3b6cf",
-  "Loan interest": "#e7c08f",
-  "Debt paydown": "#c99a6b",
-  Savings: "#56e39f",
-  Unallocated: "#afafb7",
-};
-
 const NS = "http://www.w3.org/2000/svg";
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
-const money = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function el<K extends keyof SVGElementTagNameMap>(name: K, attrs: Record<string, string | number>, parent: Element) {
   const node = document.createElementNS(NS, name);
@@ -68,6 +57,15 @@ export function drawSankey(svg: SVGSVGElement, readout: HTMLElement, data: Sanke
   const [cSrc, cInc, cOut, cLeaf] = L.cols;
   const half = L.node / 2;
 
+  const tone = (key: string) => `var(--flow-${data.tones[key] ?? "unallocated"})`;
+  const nodes: SVGRectElement[] = [];
+
+  function say(name: string, detail: string) {
+    const strong = document.createElement("strong");
+    strong.textContent = name;
+    readout.replaceChildren(strong, detail);
+  }
+
   function trace(name: string | null) {
     svg.classList.toggle("tracing", Boolean(name));
     const lineage = name ? pathOf(name) : [];
@@ -78,9 +76,14 @@ export function drawSankey(svg: SVGSVGElement, readout: HTMLElement, data: Sanke
       item.node.classList.toggle("on", on);
     }
     if (!name) readout.textContent = "Point at any flow to follow it.";
-    else if (name === "Unallocated") readout.innerHTML = `<strong>Unallocated</strong>: ${money(values[name])} of income not yet spent, saved or paid toward debt`;
-    else if (name === "Income") readout.innerHTML = `<strong>Income</strong>: ${money(income)}`;
-    else readout.innerHTML = `<strong>${name}</strong>: ${money(values[name])}, ${((values[name] / income) * 100).toFixed(1)}% of income`;
+    else if (name === "Unallocated") say(name, `: ${money(values[name])} of income not yet spent, saved or paid toward debt`);
+    else if (name === "Income") say(name, `: ${money(income)}`);
+    else say(name, `: ${money(values[name])}, ${percent(values[name], income)} of income`);
+  }
+
+  function describe(name: string) {
+    if (name === "Income") return `Income, ${money(income)}`;
+    return `${name}, ${money(values[name])}, ${percent(values[name], income)} of income`;
   }
 
   function label(name: string, x: number, y: number, h: number, side: "left" | "right" | "top") {
@@ -100,8 +103,9 @@ export function drawSankey(svg: SVGSVGElement, readout: HTMLElement, data: Sanke
   }
 
   function node(name: string, x: number, y: number, h: number, colorKey: string, side: "left" | "right" | "top") {
-    const rect = el("rect", { class: "node", x: x - half, y, width: L.node, height: Math.max(h, 2), rx: 3, tabindex: 0, role: "img", "aria-label": `${name}, ${money(values[name])}` }, nodeLayer);
-    rect.style.color = palette[colorKey] ?? palette[name];
+    const rect = el("rect", { class: "node", x: x - half, y, width: L.node, height: Math.max(h, 2), rx: 3, tabindex: nodes.length ? -1 : 0, role: "img", "aria-label": describe(name) }, nodeLayer);
+    rect.style.color = tone(colorKey);
+    nodes.push(rect);
     items.push({ node: rect, keys: pathOf(name) });
     rect.addEventListener("pointerenter", () => trace(name));
     rect.addEventListener("focus", () => trace(name));
@@ -112,8 +116,11 @@ export function drawSankey(svg: SVGSVGElement, readout: HTMLElement, data: Sanke
 
   function link(d: string, colorKey: string, keys: string[]) {
     const path = el("path", { class: "link", d }, linkLayer);
-    path.style.color = palette[colorKey];
+    path.style.color = tone(colorKey);
     items.push({ node: path, keys });
+    const target = keys.at(-1)!;
+    path.addEventListener("pointerenter", () => trace(target));
+    path.addEventListener("pointerleave", () => trace(null));
   }
 
   const incomeH = income * k;
@@ -160,4 +167,19 @@ export function drawSankey(svg: SVGSVGElement, readout: HTMLElement, data: Sanke
     iy += h;
     oy += h + L.gap;
   }
+
+  svg.onkeydown = (event) => {
+    const keys: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+    const index = nodes.indexOf(event.target as SVGRectElement);
+    if (index < 0) return;
+    let next = index;
+    if (event.key in keys) next = (index + keys[event.key] + nodes.length) % nodes.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = nodes.length - 1;
+    else return;
+    event.preventDefault();
+    nodes[index].setAttribute("tabindex", "-1");
+    nodes[next].setAttribute("tabindex", "0");
+    nodes[next].focus();
+  };
 }

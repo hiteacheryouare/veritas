@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig, fontProviders } from "astro/config";
 
-const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+const projectRoot = fileURLToPath(new URL(".", import.meta.url));
+const brandSvg = fileURLToPath(new URL("../../design/brand/svg", import.meta.url));
 
 export default defineConfig({
   fonts: [
@@ -18,6 +19,6 @@ export default defineConfig({
     },
   ],
   vite: {
-    server: { fs: { allow: [repoRoot] } },
+    server: { fs: { allow: [projectRoot, brandSvg] } },
   },
 });

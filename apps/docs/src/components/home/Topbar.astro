@@ -1,15 +1,15 @@
 ---
-import lockup from "../../../../design/brand/svg/lockup-horizontal.svg?raw";
-import { inlineSvg } from "../lib/svg.ts";
+import lockup from "../../../../../design/brand/svg/lockup-horizontal.svg?raw";
+import { inlineSvg } from "../../lib/svg.ts";
 
-const logo = inlineSvg(lockup, { "aria-hidden": "true" }, ["coin", "word"]);
+const logo = inlineSvg(lockup, { "aria-hidden": "true" }, { coin: "coin", wordmark: "word" });
 ---
 
-<header class="topbar">
-  <a class="logo" href="#top" aria-label="Veritas" set:html={logo} />
-  <a class="download" href="#download">Download for Mac</a>
+<header class="topbar" data-intro>
+  <a class="logo" href="/" aria-label="Veritas" set:html={logo} />
+  <a class="download" href="/#download">Download for Mac</a>
 </header>
-<div class="intro" id="top" aria-hidden="true">
+<div class="intro" aria-hidden="true">
   <span class="scroll-cue">
     <span>
       Scroll
@@ -19,27 +19,29 @@ const logo = inlineSvg(lockup, { "aria-hidden": "true" }, ["coin", "word"]);
 </div>
 
 <script>
-  import { clamp, easeInOut, motion, onFrame } from "../scripts/frame.ts";
-
-  const logo = document.querySelector<HTMLElement>(".logo")!;
-  const cue = document.querySelector<HTMLElement>(".scroll-cue")!;
+  import { clamp, easeInOut, motion, onFrame } from "../../scripts/frame.ts";
 
   if (motion) {
-    onFrame(() => {
-      logo.style.transform = "none";
-      const slot = logo.getBoundingClientRect();
-      const scale = Math.min(innerWidth * 0.82, 1100) / slot.width;
-      const dx = innerWidth / 2 - (slot.left + slot.width / 2);
-      const dy = innerHeight * 0.4 - (slot.top + slot.height / 2);
-      const rest = 1 - easeInOut(clamp(scrollY / (innerHeight * 0.6)));
-      logo.style.transform = `translate(${dx * rest}px, ${dy * rest}px) scale(${1 + (scale - 1) * rest})`;
-      cue.style.opacity = String(1 - clamp(scrollY / (innerHeight * 0.15)));
-    });
+    for (const bar of document.querySelectorAll<HTMLElement>("[data-intro]")) {
+      const logo = bar.querySelector<HTMLElement>(".logo");
+      const cue = bar.nextElementSibling?.querySelector<HTMLElement>(".scroll-cue");
+      if (!logo || !cue) continue;
+      onFrame(() => {
+        logo.style.transform = "none";
+        const slot = logo.getBoundingClientRect();
+        const scale = Math.min(innerWidth * 0.82, 1100) / slot.width;
+        const dx = innerWidth / 2 - (slot.left + slot.width / 2);
+        const dy = innerHeight * 0.4 - (slot.top + slot.height / 2);
+        const rest = 1 - easeInOut(clamp(scrollY / (innerHeight * 0.6)));
+        logo.style.transform = `translate(${dx * rest}px, ${dy * rest}px) scale(${1 + (scale - 1) * rest})`;
+        cue.style.opacity = String(1 - clamp(scrollY / (innerHeight * 0.15)));
+      });
+    }
   }
 </script>
 
 <style lang="scss">
-  @use "../styles/tokens" as *;
+  @use "../../styles/mixins" as *;
 
   .topbar {
     position: fixed;
@@ -50,7 +52,7 @@ const logo = inlineSvg(lockup, { "aria-hidden": "true" }, ["coin", "word"]);
     align-items: center;
     justify-content: space-between;
     padding-inline: max(1rem, calc((100% - 77.5rem) / 2));
-    background: rgba(35, 22, 156, 0.92);
+    background: color-mix(in srgb, var(--indigo) 92%, transparent);
     backdrop-filter: blur(14px) saturate(1.4);
     -webkit-backdrop-filter: blur(14px) saturate(1.4);
 
@@ -61,7 +63,7 @@ const logo = inlineSvg(lockup, { "aria-hidden": "true" }, ["coin", "word"]);
 
   .logo {
     display: block;
-    color: $on-indigo;
+    color: var(--on-indigo);
     line-height: 0;
     transform-origin: center;
     will-change: transform;
@@ -90,7 +92,7 @@ const logo = inlineSvg(lockup, { "aria-hidden": "true" }, ["coin", "word"]);
     left: 50%;
     bottom: clamp(1.5rem, 5svh, 3rem);
     translate: -50% 0;
-    color: $on-indigo;
+    color: var(--on-indigo);
     font-weight: 600;
 
     > span {

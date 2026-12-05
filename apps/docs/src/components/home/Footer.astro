@@ -1,6 +1,6 @@
 ---
-import coinSvg from "../../../../design/brand/svg/coin.svg?raw";
-import { inlineSvg } from "../lib/svg.ts";
+import coinSvg from "../../../../../design/brand/svg/coin.svg?raw";
+import { inlineSvg } from "../../lib/svg.ts";
 
 const coin = inlineSvg(coinSvg, { class: "coin", "aria-hidden": "true" });
 ---
@@ -15,7 +15,7 @@ const coin = inlineSvg(coinSvg, { class: "coin", "aria-hidden": "true" });
 </footer>
 
 <style lang="scss">
-  @use "../styles/tokens" as *;
+  @use "../../styles/mixins" as *;
 
   .footer {
     display: flex;
@@ -23,12 +23,12 @@ const coin = inlineSvg(coinSvg, { class: "coin", "aria-hidden": "true" });
     align-items: center;
     gap: 1.5rem;
     padding-block: 2rem 3rem;
-    border-top: 1px solid rgba(245, 245, 247, 0.22);
+    border-top: 1px solid color-mix(in srgb, var(--on-indigo) 22%, transparent);
 
-    :global(.coin) { width: 2.25rem; height: 2.25rem; color: $on-indigo; }
+    :global(.coin) { width: 2.25rem; height: 2.25rem; color: var(--on-indigo); }
   }
 
   nav { display: flex; flex-wrap: wrap; gap: 0.5rem 1.75rem; }
-  a { color: $on-indigo-soft; text-decoration: none; }
-  a:hover { color: $on-indigo; }
+  a { color: var(--on-indigo-soft); text-decoration: none; }
+  a:hover { color: var(--on-indigo); }
 </style>
