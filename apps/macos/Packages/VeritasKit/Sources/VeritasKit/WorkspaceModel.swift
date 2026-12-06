@@ -646,8 +646,9 @@ public final class WorkspaceModel {
 		maintenance?.cancel()
 		maintenance = nil
 		upgradeOfferPending = false
-		await session?.close()
+		let closing = session
 		session = nil
+		await closing?.close()
 		overview = nil
 		readOnly = nil
 		canExport = false
@@ -678,6 +679,7 @@ public final class WorkspaceModel {
 				integrityReport = .budget(findings: try await session.integrityFindings())
 			}
 		} catch {
+			guard self.session === session else { return }
 			present(error, during: .open, isRefresh: true)
 		}
 	}
