@@ -292,6 +292,22 @@ struct RecentBudgetsTests {
 		#expect(model.recents.entries.map(\.name) == ["b"])
 	}
 
+	@Test func deletingABudgetDropsItsSavedStatementPackets() async {
+		let settings = InMemoryBudgetSettings()
+		var packet = StatementPacket.standard()
+		packet.addPreface()
+		for year in [2025, 2026] {
+			settings.setStatementPacket(packet, for: Self.folder("a"), year: year)
+			settings.setStatementPacket(packet, for: Self.folder("b"), year: year)
+		}
+		let model = WorkspaceModel(library: SwitchingLibrary(), localSettings: settings, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		model.askToDelete(name: "a", folder: Self.folder("a"))
+		await model.confirmDeletion(model.pendingDeletion!)
+		#expect(settings.statementPacket(for: Self.folder("a"), year: 2025) == nil)
+		#expect(settings.statementPacket(for: Self.folder("a"), year: 2026) == nil)
+		#expect(settings.statementPacket(for: Self.folder("b"), year: 2026) == packet)
+	}
+
 	@Test func aBudgetOpenInAnotherWindowIsntDeleted() async {
 		let library = SwitchingLibrary()
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })

@@ -66,6 +66,13 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		}
 	}
 
+	func clearStatementPackets(for budget: URL) {
+		lock.withLock {
+			let all = defaults.dictionary(forKey: "statementPackets") as? [String: Data] ?? [:]
+			defaults.set(all.filter { !$0.key.hasPrefix("\(key(budget))|") }, forKey: "statementPackets")
+		}
+	}
+
 	private func packetKey(_ budget: URL, _ year: Int) -> String {
 		"\(key(budget))|\(year)"
 	}

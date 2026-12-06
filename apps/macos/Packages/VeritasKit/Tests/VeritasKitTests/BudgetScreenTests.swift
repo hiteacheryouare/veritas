@@ -88,29 +88,46 @@ struct BudgetScreenTests {
 
 	@Test func aFoldedGroupHidesItsEnvelopesFromTheKeyboardAndKeepsTheRest() async {
 		let screen = await openScreen()
-		screen.toggleGroup("everyday")
+		await screen.toggleGroup("everyday")
 		#expect(screen.isCollapsed("everyday"))
 		#expect(screen.envelopeIDs == ["rent", "salary"])
 		screen.moveSelection(by: 1)
 		#expect(screen.selection == "rent")
 		screen.moveSelectionToGroup(by: -1)
 		#expect(screen.selection == "rent")
-		screen.toggleGroup("everyday")
+		await screen.toggleGroup("everyday")
 		#expect(screen.envelopeIDs == ["groceries", "dining", "rent", "salary"])
 	}
 
 	@Test func foldingTheGroupOfTheSelectionClearsIt() async {
 		let screen = await openScreen()
 		screen.selection = "dining"
-		screen.toggleGroup("everyday")
+		await screen.toggleGroup("everyday")
 		#expect(screen.selection == nil)
+	}
+
+	@Test func foldingAGroupSavesAnOpenBudgetedEditInIt() async {
+		let screen = await openScreen()
+		screen.beginEditing("groceries")
+		screen.editing?.type("452.00")
+		await screen.toggleGroup("everyday")
+		#expect(session.commands == [.setBudget(month: BudgetFakeSession.month, categoryId: "groceries", amount: 45_200)])
+		#expect(screen.editingID == nil)
+		#expect(screen.isCollapsed("everyday"))
+	}
+
+	@Test func foldingAnotherGroupLeavesTheOpenEditAlone() async {
+		let screen = await openScreen()
+		screen.beginEditing("groceries")
+		await screen.toggleGroup("housing")
+		#expect(screen.editingID == "groceries")
 	}
 
 	@Test func optionClickFoldsEveryGroupThenOpensEveryGroup() async {
 		let screen = await openScreen()
-		screen.toggleGroup("housing", all: true)
+		await screen.toggleGroup("housing", all: true)
 		#expect(screen.envelopeIDs.isEmpty)
-		screen.toggleGroup("everyday", all: true)
+		await screen.toggleGroup("everyday", all: true)
 		#expect(screen.envelopeIDs == ["groceries", "dining", "rent", "salary"])
 	}
 
@@ -128,7 +145,7 @@ struct BudgetScreenTests {
 
 	@Test func addingAnEnvelopeOpensItsFoldedGroup() async {
 		let screen = await openScreen()
-		screen.toggleGroup("everyday")
+		await screen.toggleGroup("everyday")
 		_ = await screen.createEnvelope(in: "everyday", named: "Coffee")
 		#expect(!screen.isCollapsed("everyday"))
 	}

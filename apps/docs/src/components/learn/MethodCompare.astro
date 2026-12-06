@@ -1,9 +1,11 @@
 ---
 import { compare } from "../../data/maya.ts";
+import { instanceId } from "../../lib/instance.ts";
 import { showCents, showPercent } from "../../scripts/learn/cents.ts";
 import { compareMethods } from "../../scripts/learn/compare.ts";
 import Widget from "./Widget.astro";
 
+const uid = instanceId(Astro.request, "compare");
 const r = compareMethods(compare, compare.dining.initial);
 const over = compare.dining.initial - compare.plannedDining;
 ---
@@ -60,8 +62,8 @@ const over = compare.dining.initial - compare.plannedDining;
     <p class="total">Each column accounts for the full {showCents(compare.paycheckCents)}.</p>
 
     <div class="methods">
-      <section class="method" aria-labelledby="compare-zero">
-        <h3 id="compare-zero">Zero-sum</h3>
+      <section class="method" aria-labelledby={`${uid}-zero`}>
+        <h3 id={`${uid}-zero`}>Zero-sum</h3>
         <div class="bar" aria-hidden="true"><span class="needs" data-bar="zs-needs"></span><span class="wants" data-bar="zs-wants"></span><span class="saved" data-bar="zs-saved"></span></div>
         <dl>
           <div><dt>Left to assign</dt><dd>$0.00</dd></div>
@@ -71,8 +73,8 @@ const over = compare.dining.initial - compare.plannedDining;
         <p data-say="zs"></p>
       </section>
 
-      <section class="method" aria-labelledby="compare-rule">
-        <h3 id="compare-rule">Maya's month against 50/30/20</h3>
+      <section class="method" aria-labelledby={`${uid}-rule`}>
+        <h3 id={`${uid}-rule`}>Maya's month against 50/30/20</h3>
         <p class="total">This section shows Maya's month compared with the 50/30/20 targets, not a plan the rule would produce.</p>
         <div class="bar" aria-hidden="true"><span class="needs" data-bar="rule-needs"></span><span class="wants" data-bar="rule-wants"></span><span class="saved" data-bar="rule-saved"></span></div>
         <dl class="targets">
@@ -83,8 +85,8 @@ const over = compare.dining.initial - compare.plannedDining;
         <p data-say="rule"></p>
       </section>
 
-      <section class="method" aria-labelledby="compare-left">
-        <h3 id="compare-left">Spend what's left</h3>
+      <section class="method" aria-labelledby={`${uid}-left`}>
+        <h3 id={`${uid}-left`}>Spend what's left</h3>
         <div class="bar" aria-hidden="true"><span class="needs" data-bar="left-paid"></span><span class="wants" data-bar="left-spent"></span><span class="owed" data-bar="left-owed"></span><span class="saved" data-bar="left-free"></span></div>
         <dl>
           <div><dt>Bills paid</dt><dd>{showCents(r.leftover.paid)}</dd></div>
