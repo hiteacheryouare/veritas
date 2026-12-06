@@ -28,7 +28,7 @@ fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
 
 /// Actual's `exportBuffer` copies metadata.json with `resetClock: true`, so
 /// the importing device takes a fresh CRDT node id. Everything else stays.
-fn export_metadata(metadata_path: &Path) -> Result<Vec<u8>, CoreError> {
+pub(crate) fn export_metadata(metadata_path: &Path) -> Result<Vec<u8>, CoreError> {
 	let bytes = std::fs::read(metadata_path).map_err(|error| io_error(metadata_path, &error))?;
 	if bytes.len() as u64 > crate::archive::MAX_METADATA_SIZE {
 		return Err(CoreError::Invalid(
@@ -74,7 +74,7 @@ pub(crate) fn partial_path(to: &Path) -> Result<PathBuf, CoreError> {
 	)))
 }
 
-fn write_zip(path: &Path, db_path: &Path, metadata: &[u8]) -> Result<(), CoreError> {
+pub(crate) fn write_zip(path: &Path, db_path: &Path, metadata: &[u8]) -> Result<(), CoreError> {
 	let file = File::create_new(path).map_err(|error| io_error(path, &error))?;
 	let mut zip = ZipWriter::new(BufWriter::new(file));
 	let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);

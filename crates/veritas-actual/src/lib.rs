@@ -12,6 +12,8 @@ mod load;
 mod manifest;
 mod metadata;
 mod new_budget;
+#[cfg(feature = "replay")]
+pub mod replay;
 mod schema;
 mod scratch;
 mod starter;

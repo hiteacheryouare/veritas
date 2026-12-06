@@ -13,5 +13,12 @@ veritas-domain = { path = "../veritas-domain" }
 veritas-store = { path = "../veritas-store" }
 zip.workspace = true
 
+[features]
+# Export by replay (D85 Phase A). Test-only: nothing in the app enables it.
+replay = []
+
 [lints]
 workspace = true
+
+[dev-dependencies]
+veritas-actual = { path = ".", features = ["replay"] }
