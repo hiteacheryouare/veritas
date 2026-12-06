@@ -136,6 +136,19 @@ struct WorkspaceModelTests {
 		#expect(library.session.overviews == before + 1)
 	}
 
+	@Test func aChangeNoticeThatLandsWhileTheBudgetClosesRaisesNoAlert() async {
+		let library = FakeLibrary()
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		library.session.whileClosing = {
+			library.session.overviewErrors = [.Io(message: "this budget is closed")]
+			await model.refresh()
+		}
+		await model.closeBudget()
+		#expect(model.alert == nil, "\(String(describing: model.alert))")
+		#expect(model.phase == .empty)
+	}
+
 	@Test func undoAndRedoFollowTheCoresState() async {
 		let library = FakeLibrary()
 		library.session.undoable = 1
@@ -371,10 +384,13 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		self.changed = changed
 	}
 
+	var whileClosing: (@MainActor () async -> Void)?
+
 	func close() async {
 		closed = true
 		held?.resume()
 		held = nil
+		await whileClosing?()
 	}
 }
 

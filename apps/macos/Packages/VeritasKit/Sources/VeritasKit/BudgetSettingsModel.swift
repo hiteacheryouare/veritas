@@ -161,6 +161,16 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 		lock.withLock { packets["\(budget.path)|\(year)"] = packet }
 	}
 
+	public func forget(_ budget: URL) {
+		lock.withLock {
+			folders[budget] = nil
+			schedules[budget] = nil
+			collapsed[budget] = nil
+			pinned[budget] = nil
+			packets = packets.filter { !$0.key.hasPrefix("\(budget.path)|") }
+		}
+	}
+
 	public func collapsedGroups(for budget: URL) -> Set<String> {
 		lock.withLock { collapsed[budget] ?? [] }
 	}

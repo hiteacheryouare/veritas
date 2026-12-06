@@ -38,11 +38,11 @@ Ryan picked, 2026-12-05:
 | 5 | Charts | Steps on the valuation date, flat between | VAL-6 |
 | 6 | Forecasts | Values held at the last update. The screen says "Asset values are held at their last update. No change in value is assumed." | VAL-7 |
 | 7 | Money in and out | A contribution stays `savings_contribution`. A withdrawal or sale to checking is the same rule reversed. For a sale, record the transfer first, then the value after it (0 if the asset is gone), because a valuation states the end of its date. Reinvested dividends and fees charged inside the account have no rows; the next value contains them. Cash dividends to checking are income; fees paid from checking are expenses | VAL-8 |
-| 8 | On-budget accounts | Refused: "Budget accounts take their balance from transactions. Use Reconcile." An account with valuations can't be switched to on budget. The first valuation on an account with no type sets it to Asset in the same step; if that account's balance is negative, Veritas refuses with "Set the account type first." so a valuation can't erase a debt (Ryan) | VAL-2.1, VAL-2.2, VAL-2.3 |
+| 8 | On-budget accounts | Refused: "Budget accounts take their balance from transactions. Use Reconcile." An account with valuations can't be switched to on budget, and can't take a Loan label (VAL-2.3, VAL-2.8). The first valuation on an account with kind unset sets it to Asset in the same step; if that account's balance is negative, Veritas refuses with "Set the account type first." so a valuation can't erase a debt (Ryan) | VAL-2.1, VAL-2.2, VAL-2.3, VAL-2.8 |
 | 9 | Statement import | The statement's total value, cash included, becomes a valuation on its end date and always wins. Deposits and withdrawals import as deduped transfer legs. Activity inside the account is skipped, with no toggle in v1 | VAL-10 |
 | 10 | Realized vs unrealized | Calling every difference "unrealized" isn't honest: dividends kept in the account and fees taken inside are realized, and Veritas has no lots or cost basis. Labels say "Changes in asset value". A car's depreciation is a negative change in value, never an expense. Valuations never reach a tax bucket | VAL-9, VAL-14 |
 | 11 | Round trip to Actual | See below | VAL-11 |
-| 12 | Cadence | Investment monthly, Retirement quarterly, Property yearly, Vehicle yearly, Other asset yearly. Existing and imported accounts start `off` | VAL-12 |
+| 12 | Cadence | Brokerage monthly, Retirement quarterly, House yearly, Vehicle yearly, Other asset yearly (the labels of statements.md ST-11.10.1), chosen from the label at creation and never recomputed. Existing and imported accounts start `off` | VAL-12 |
 | 13 | Wrapped and Mo Nee | Wrapped's net-worth breakdown uses the same "Changes in asset value" line. Mo Nee gets no valuation tool in v1 and never calls a valuation income, spending or a return | VAL-13 |
 
 ### Storage (D85)
@@ -85,7 +85,7 @@ The OFX importer adds positions and cash into one value for the statement's end 
 |---|---|---|
 | 1 | `docs/finance/valuations.md` signed off by an independent Fred; no code | Spec only |
 | 2 | Native `asset_valuation`, derived rows and the adapter mapping, after D85 Phase C's account-treatment step | Existing hand-typed adjustments keep working as CLS-4 row 11 |
-| 3 | Update value, the history chart, cadence, Update all values, and Vehicle and Other asset in the setup picker | Additive |
+| 3 | Update value, the history chart, cadence (defaults by label), and Update all values | Additive |
 | 4 | Statement import through D86 | Additive |
 
 Follow-ups outside this PR, once accepted: the `veritas_asset_valuation` side table in `docs/actual-format.md` §3.12 and the schema contract, and oracle fixtures for VT-16.
@@ -93,7 +93,7 @@ Follow-ups outside this PR, once accepted: the `veritas_asset_valuation` side ta
 ## Decisions (Ryan, 2026-12-05)
 
 1. **The word:** "Changes in asset value", on the equity statement and in Wrapped. "Unrealized", "gain" and "loss" are not used in labels.
-2. **Account types:** Vehicle and Other asset join the setup picker, off budget, yearly cadence. Amends D61.
+2. **Account types:** Vehicle and Other asset are offered at setup, off budget, yearly cadence. The picker itself is statements.md ST-11.10.7's, which already offers all fifteen labels.
 3. **Statement import:** skips activity inside the account and imports only deposits and withdrawals. No toggle in v1.
 4. **Actual's own reconcile rows** in off-budget accounts stay reconciliation adjustments (E4).
 5. **Cadence defaults:** as in ruling 12.

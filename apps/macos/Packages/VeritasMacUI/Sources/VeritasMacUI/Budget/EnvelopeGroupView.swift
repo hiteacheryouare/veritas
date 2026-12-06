@@ -102,7 +102,7 @@ struct EnvelopeGroupView: View {
 	private var isCollapsed: Bool { screen.isCollapsed(group.id) }
 
 	private func toggle(all: Bool) {
-		screen.toggleGroup(group.id, all: all)
+		Task { await screen.toggleGroup(group.id, all: all) }
 	}
 
 	/// Dense is one ledger, as in the mockup: group heads are bands inside it.

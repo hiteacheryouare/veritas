@@ -76,6 +76,8 @@ public protocol LocalBudgetSettings: Sendable {
 	/// The sidebar's pinned reports, accounts and goals, in order.
 	func pins(for budget: URL) -> [Pin]
 	func setPins(_ pins: [Pin], for budget: URL)
+	/// Drops everything kept here for a budget that was deleted.
+	func forget(_ budget: URL)
 }
 
 public extension AuditCheck {

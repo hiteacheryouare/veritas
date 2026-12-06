@@ -390,7 +390,7 @@ public final class StatementsModel {
 		let optional: [(String, String, ReportLine)] = [
 			("startingBalances", "Starting balances", equity.startingBalances),
 			("reconciliationAdjustments", "Reconciliation adjustments", equity.reconciliationAdjustments),
-			("revaluations", "Off-budget revaluations", equity.revaluations),
+			("revaluations", "Changes in asset value", equity.revaluations),
 			("unpairedTransfers", "Unpaired transfer legs", equity.unpairedTransfers),
 			("inTransit", "Transfers in transit", equity.inTransit)
 		]

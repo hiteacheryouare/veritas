@@ -44,7 +44,7 @@ struct EnvelopeRowView: View {
 				.accessibilityLabel(envelope.name)
 				.accessibilityIdentifier(Self.titleIdentifier(envelope.id, emoji: identities.emoji(forCategory: envelope.id)))
 				if let note = envelope.note {
-					NoteIndicator(note: note) { isEditingNote = true }
+					NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
 				}
 			}
 		} bar: {
