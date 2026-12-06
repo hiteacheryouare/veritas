@@ -308,7 +308,7 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 
 ### D61. Sidebar group label and new-budget account types
 - **Options:** "Investments" / "Other assets" / Ryan's own wording
-- **Decision:** The third sidebar group reads "Investments & Other assets". Setup offers ten account types (Checking, Savings, Cash, Credit card, Line of credit, Investment, Retirement, Property, Loan, Mortgage), with debts entered as a positive "Amount owed". A line of credit is on budget like a card (D8), and the setup HSA account is an Investment. Amended by D88: Vehicle and Other asset join the picker, off budget, making twelve types.
+- **Decision:** The third sidebar group reads "Investments & Other assets". Setup offers ten account types (Checking, Savings, Cash, Credit card, Line of credit, Investment, Retirement, Property, Loan, Mortgage), with debts entered as a positive "Amount owed". A line of credit is on budget like a card (D8), and the setup HSA account is an Investment. Amended 2026-12-05 by statements.md ST-11.10.7: setup offers all fifteen labels of ST-11.10.1 (adding Student loan, Auto loan, Personal loan, Vehicle and Other asset, and showing Investment as Brokerage, Property as House and Loan as Other loan).
 - **Date:** 2026-11-11
 
 ### D62. Currency codes that aren't in Actual's table (CLS-12.7)
@@ -452,5 +452,5 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
 
 ### D88. How do assets whose value moves on their own work?
 - **Options:** keep hand-typed adjustment rows / valuations with a fixed adjustment / valuations as the record with a derived adjustment; in Actual, a side table, balance-adjustment rows, or both
-- **Decision:** Update value, update cadence and statement import as Ryan picked, with the derived adjustment, steps between valuations, zero growth in forecasts, and both rows and a side table in Actual exports. The equity line reads "Changes in asset value". Vehicle and Other asset join the setup picker (amends D61). Fred's rules are in `docs/finance/valuations.md`. See [D88-asset-valuations.md](D88-asset-valuations.md).
+- **Decision:** Update value, update cadence and statement import as Ryan picked, with the derived adjustment, steps between valuations, zero growth in forecasts, and both rows and a side table in Actual exports. The equity line reads "Changes in asset value". Valuation uses ST-11.10's House, Vehicle and Other asset labels, already in setup. Fred's rules are in `docs/finance/valuations.md`. See [D88-asset-valuations.md](D88-asset-valuations.md).
 - **Date:** 2026-12-05

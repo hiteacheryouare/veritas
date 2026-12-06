@@ -1,8 +1,10 @@
 ---
 import { envelopes, groupLabels, paycheckCents, type Group } from "../../data/maya.ts";
+import { instanceId } from "../../lib/instance.ts";
 import { showCents } from "../../scripts/learn/cents.ts";
 import Widget from "./Widget.astro";
 
+const uid = instanceId(Astro.request, "alloc");
 const groups = Object.keys(groupLabels) as Group[];
 const tone = (i: number) => `--tone: var(--doc-fill-${(i % 6) + 1})`;
 const config = { paycheckCents, envelopes: envelopes.map((e) => ({ id: e.id, group: e.group, cents: e.cents })) };
@@ -49,11 +51,11 @@ const config = { paycheckCents, envelopes: envelopes.map((e) => ({ id: e.id, gro
         <li>
           <span class="swatch" style={tone(i)} aria-hidden="true"></span>
           <span class="what">
-            <label for={`alloc-${e.id}`}>{e.label}</label>
-            <span class="hint" id={`alloc-${e.id}-hint`}>{e.hint}</span>
+            <label for={`${uid}-${e.id}`}>{e.label}</label>
+            <span class="hint" id={`${uid}-${e.id}-hint`}>{e.hint}</span>
           </span>
           <input class="slide" type="range" min="0" max="0" step="10" value="0" aria-label={e.label} data-slide />
-          <input class="amount" id={`alloc-${e.id}`} type="text" inputmode="decimal" autocomplete="off" value="" placeholder={(e.cents / 100).toFixed(2)} aria-describedby={`alloc-${e.id}-hint`} data-amount />
+          <input class="amount" id={`${uid}-${e.id}`} type="text" inputmode="decimal" autocomplete="off" value="" placeholder={(e.cents / 100).toFixed(2)} aria-describedby={`${uid}-${e.id}-hint`} data-amount />
         </li>
       ))}
     </ul>

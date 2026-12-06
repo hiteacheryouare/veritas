@@ -32,22 +32,15 @@ const OUT_OF_SCOPE: &[&str] = &[
 
 /// Words that make a question about using the app, not about the budget.
 const APP_SUBJECTS: &[&str] = &[
-	"report",
-	"reports",
-	"transaction",
-	"transactions",
-	"file",
-	"files",
-	"export",
-	"import",
-	"backup",
-	"pdf",
-	"csv",
-	"screen",
-	"window",
-	"sidebar",
-	"split",
+	"report", "reports", "file", "files", "export", "import", "backup", "pdf", "csv", "screen",
+	"window", "sidebar",
 ];
+
+/// Words that are about the app only when the user asks how to do something
+/// with them: "How do I split a transaction?" but not "How should I split my
+/// paycheck to save more?".
+const APP_HOW_SUBJECTS: &[&str] = &["transaction", "transactions", "split"];
+const APP_HOW_FRAMES: &[&str] = &["how do i", "how do we"];
 
 const FRAMES: &[&str] = &[
 	"how can i",
@@ -188,6 +181,8 @@ const CAVEAT_CUES: &[&str] = &[
 	"not included",
 	"isn t included",
 	"aren t included",
+	"what is included",
+	"what s included",
 	"carryover",
 	"carry over",
 	"rollover",
@@ -236,7 +231,8 @@ fn holds(words: &[String], phrases: &[&str]) -> bool {
 
 pub(crate) fn is_advice(question: &str) -> bool {
 	let words = words(question);
-	if holds(&words, OUT_OF_SCOPE) || holds(&words, APP_SUBJECTS) {
+	let asks_how_to_use_the_app = holds(&words, APP_HOW_FRAMES) && holds(&words, APP_HOW_SUBJECTS);
+	if holds(&words, OUT_OF_SCOPE) || holds(&words, APP_SUBJECTS) || asks_how_to_use_the_app {
 		return false;
 	}
 	(holds(&words, FRAMES) && holds(&words, CUES)) || holds(&words, ASSESSMENTS)
@@ -286,6 +282,9 @@ mod tests {
 		"How's my budget?",
 		"Am I on track?",
 		"How much did I spend last month, and where can I cut back?",
+		"Looking at my transactions, where can I cut back?",
+		"How should I split my paycheck to save more?",
+		"How can I save more, and which transactions were biggest?",
 	];
 
 	const LOOKUP: &[&str] = &[
@@ -307,6 +306,8 @@ mod tests {
 		"How do I cut a transaction in two?",
 		"How do I export my budget to a file?",
 		"Where can I find the import screen?",
+		"How do I split a transaction?",
+		"How do we split transactions to save time?",
 	];
 
 	#[test]
@@ -352,6 +353,8 @@ mod tests {
 			("Explain my budget", true),
 			("How much did I spend last month?", false),
 			("What's the basis for room?", true),
+			("What's included in room?", true),
+			("What is included in my budget?", true),
 			("Does that include hidden categories?", true),
 			("How do I include a transaction in a report?", false),
 			("Is my rent counted as spending?", false),
