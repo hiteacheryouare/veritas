@@ -18,6 +18,7 @@ struct EnvelopeRowView: View {
 	@State private var isMovingHistory = false
 	@State private var isChoosingEmoji = false
 	@State private var isHoveringBudgeted = false
+	@State private var snaps = 0
 	@State private var goalEditor: TurnIntoGoalModel?
 	@Environment(\.identities) private var identities
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -50,7 +51,7 @@ struct EnvelopeRowView: View {
 			if let field {
 				EditPreview(field: field, format: screen.format)
 			} else if !isIncome {
-				DrainBar(fill: envelope.fill, tone: envelope.tone.design)
+				DrainBar(fill: envelope.fill, tone: envelope.tone.design, snaps: snaps)
 			}
 		} budgeted: {
 			budgeted
@@ -67,6 +68,9 @@ struct EnvelopeRowView: View {
 		}
 		.frame(height: dense ? Size.rowDense : Size.row)
 		.opacity(envelope.hidden ? 0.5 : 1)
+		.onChange(of: BarSnap.Reading(month: screen.month, overspent: envelope.tone == .overspent)) { old, new in
+			if BarSnap.plays(from: old, to: new) { snaps += 1 }
+		}
 		.background(isSelected || field != nil ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
 		.motion(.fast, value: isSelected)
 		.contentShape(.rect)

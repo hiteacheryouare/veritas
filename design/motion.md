@@ -144,7 +144,7 @@ When the core reports To Budget at $0 after a change in the month on screen, the
 
 ### Micro-moments from the mockup
 
-A Budgeted amount takes the field surface and an edge while the pointer is over it (`instant`), which says it opens an amount field. The row, group chevron, drain bar and card hover states the mockup shows were already in the app. The mockup's decorative moments are not built: the glow on a drain bar when an amount lands, the check's pop from 0.6 to 1.12, the sheen across the To Budget card and the To Budget digit roll. They overshoot, run past 150 ms or show a figure that isn't real.
+A Budgeted amount takes the field surface and an edge while the pointer is over it (`instant`), which says it opens an amount field. The row, group chevron, drain bar and card hover states the mockup shows were already in the app. Two of the mockup's moments are built, shortened to what they show. The check that comes with "All assigned" grows from 60% to full size as it fades in over `sheet` (0.22 s), with no overshoot. An envelope's drain bar takes a 3 pt ring in the money-available green at 55% for `fast`, once, when its envelope in the month on screen stops being overspent (`BarSnap`), which says the cover or assignment worked. Moving to another month never glows. With Reduce Motion the check is simply there and the bar does not glow. The sheen across the To Budget card and the To Budget digit roll are not built: one is decoration, and the other shows a figure that isn't real.
 
 ### Sheets, popovers, alerts
 
