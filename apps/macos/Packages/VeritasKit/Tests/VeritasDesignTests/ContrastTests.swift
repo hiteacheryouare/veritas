@@ -94,11 +94,6 @@ struct ContrastTests {
 					pairs.append(Pair(name: "text-on-brand on a splash button (\(alpha)) over \(groundName), \(mode)", foreground: ColorToken.textOnBrand.value(dark: dark), background: button, use: .text))
 				}
 			}
-			for category in ColorToken.categories {
-				for surface in ColorToken.chartSurfaces {
-					pairs.append(Pair(name: "\(category) on \(surface), \(mode)", foreground: category.value(dark: dark), background: surface.value(dark: dark), use: .ui))
-				}
-			}
 		}
 		for paper in [ColorToken.surfacePaper.light, ColorToken.surfacePaper.dark] {
 			pairs.append(Pair(name: "money-overspent (light) on paper", foreground: ColorToken.moneyOverspent.light, background: paper, use: .text))

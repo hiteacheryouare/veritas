@@ -262,10 +262,10 @@ struct SankeyCanvas: View {
 		.accessibilityHidden(true)
 	}
 
-	/// Spending groups take the category palette in order, and each category its
-	/// group's. Income and its sources are cerulean and debt paydown is brown, so the
-	/// groups skip cerulean, copper and moss; savings keeps the good color.
-	static let groupTokens: [ColorToken] = ColorToken.categories.filter { ![ColorToken.category2, .category4, .category9].contains($0) }
+	/// Spending groups take the chart series in order, and each category its
+	/// group's. Income and its sources are the secondary blue and debt paydown is brown,
+	/// so the groups skip sky and copper; savings keeps the good color.
+	static let groupTokens: [ColorToken] = ChartPalette.series.filter { ![ColorToken.chartSeries2, .chartSeries3].contains($0) }
 
 	static func tokens(for report: SankeyReport) -> [ColorToken] {
 		var tokens: [ColorToken] = []

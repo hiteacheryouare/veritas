@@ -50,24 +50,13 @@ public extension ColorToken {
 	static let chartUnallocated = ColorToken(light: RGBA(0x007ea7, alpha: 0.35), dark: RGBA(0x007ea7, alpha: 0.4))
 	static let chartBand = ColorToken(light: RGBA(0x3a3a42, alpha: 0.2), dark: RGBA(0xe2e2e8, alpha: 0.2))
 	static let chartGrid = ColorToken(light: RGBA(0x14161e, alpha: 0.07), dark: RGBA(0xf0f0fa, alpha: 0.07))
-	static let category1 = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x7285db))
-	static let category2 = ColorToken(light: RGBA(0x007ea7), dark: RGBA(0x86d7fd))
-	static let category3 = ColorToken(light: RGBA(0x9c76e3), dark: RGBA(0xaf92eb))
-	static let category4 = ColorToken(light: RGBA(0xb87c58), dark: RGBA(0xe0a17c))
-	static let category5 = ColorToken(light: RGBA(0x6b106c), dark: RGBA(0xb66eb4))
-	static let category6 = ColorToken(light: RGBA(0x03544b), dark: RGBA(0x70b3a8))
-	static let category7 = ColorToken(light: RGBA(0x4e6376), dark: RGBA(0xaac1d6))
-	static let category8 = ColorToken(light: RGBA(0x707102), dark: RGBA(0x909235))
-	static let category9 = ColorToken(light: RGBA(0x544f08), dark: RGBA(0xd2ce8d))
-	static let scenarioBaseline = ColorToken(light: RGBA(0x3a3a42), dark: RGBA(0xe2e2e8))
-	static let scenario1 = ColorToken(light: RGBA(0x2f84dc), dark: RGBA(0x5eaaf5))
-	static let scenario2 = ColorToken(light: RGBA(0x8b5e34), dark: RGBA(0xc99a6b))
-	static let scenario3 = ColorToken(light: RGBA(0x0f8a9a), dark: RGBA(0x4cc0cf))
-}
-
-public extension ColorToken {
-	/// Chart categories (design/tokens.md, Categories): Actual's chart colors 1 to 9, one each.
-	static let categories: [ColorToken] = [.category1, .category2, .category3, .category4, .category5, .category6, .category7, .category8, .category9]
+	static let chartBaseline = ColorToken(light: RGBA(0x3a3a42), dark: RGBA(0xe2e2e8))
+	static let chartSeries1 = ColorToken(light: RGBA(0xb83f6a), dark: RGBA(0xc24973))
+	static let chartSeries2 = ColorToken(light: RGBA(0x15bdfc), dark: RGBA(0x12ace6))
+	static let chartSeries3 = ColorToken(light: RGBA(0xab5803), dark: RGBA(0xb75f0b))
+	static let chartSeries4 = ColorToken(light: RGBA(0x1cc6c2), dark: RGBA(0x02b5b2))
+	static let chartSeries5 = ColorToken(light: RGBA(0x3a6cce), dark: RGBA(0x4376d8))
+	static let chartSeries6 = ColorToken(light: RGBA(0x9dbd37), dark: RGBA(0x8ead20))
 }
 
 public extension ShapeStyle where Self == Color {
@@ -120,10 +109,13 @@ public extension ShapeStyle where Self == Color {
 	static var chartUnallocated: Color { Color(ColorToken.chartUnallocated) }
 	static var chartBand: Color { Color(ColorToken.chartBand) }
 	static var chartGrid: Color { Color(ColorToken.chartGrid) }
-	static var scenarioBaseline: Color { Color(ColorToken.scenarioBaseline) }
-	static var scenario1: Color { Color(ColorToken.scenario1) }
-	static var scenario2: Color { Color(ColorToken.scenario2) }
-	static var scenario3: Color { Color(ColorToken.scenario3) }
+	static var chartBaseline: Color { Color(ColorToken.chartBaseline) }
+	static var chartSeries1: Color { Color(ColorToken.chartSeries1) }
+	static var chartSeries2: Color { Color(ColorToken.chartSeries2) }
+	static var chartSeries3: Color { Color(ColorToken.chartSeries3) }
+	static var chartSeries4: Color { Color(ColorToken.chartSeries4) }
+	static var chartSeries5: Color { Color(ColorToken.chartSeries5) }
+	static var chartSeries6: Color { Color(ColorToken.chartSeries6) }
 }
 
 extension ColorToken {
@@ -177,18 +169,12 @@ extension ColorToken {
 		"chart-unallocated": .chartUnallocated,
 		"chart-band": .chartBand,
 		"chart-grid": .chartGrid,
-		"category-1": .category1,
-		"category-2": .category2,
-		"category-3": .category3,
-		"category-4": .category4,
-		"category-5": .category5,
-		"category-6": .category6,
-		"category-7": .category7,
-		"category-8": .category8,
-		"category-9": .category9,
-		"scenario-baseline": .scenarioBaseline,
-		"scenario-1": .scenario1,
-		"scenario-2": .scenario2,
-		"scenario-3": .scenario3
+		"chart-baseline": .chartBaseline,
+		"chart-series-1": .chartSeries1,
+		"chart-series-2": .chartSeries2,
+		"chart-series-3": .chartSeries3,
+		"chart-series-4": .chartSeries4,
+		"chart-series-5": .chartSeries5,
+		"chart-series-6": .chartSeries6,
 	]
 }

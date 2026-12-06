@@ -43,10 +43,10 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 | `color-chart-expense` | #6e6e78 | #a5a5ae | Spending in charts. Spending is not a warning, so it is graphite |
 | `color-chart-savings` | #56e39f | #56e39f | Savings in Net Profit and the Sankey (good) |
 | `color-chart-debt-paydown` | #8b5e34 | #c99a6b | Debt paydown in Net Profit and the Sankey |
-| `color-category-1..9` | | | Chart categories: custom reports, dashboard cards, Sankey groups. See Categories |
+| `color-chart-series-1..6` | | | Chart series: custom reports, dashboard cards, Sankey groups, net worth lines, Wrapped's mini charts. See Chart palette |
 | `color-brand-deep` | #1b107e | #120a4e | The splash's gradient runs from `color-brand` down to this |
 | `color-text-on-brand-secondary` | #cfcbf2 | #cfcbf2 | The splash's sentence, under `color-text-on-brand` |
-| `color-scenario-1..3` | blue, umber, teal | | What-if lines. Baseline uses `color-scenario-baseline` |
+| `color-chart-baseline` | #3a3a42 | #e2e2e8 | The baseline line of a what-if chart. The compared what-ifs take chart series 1, 2 and 3 |
 | `color-surface-*` | | | window, sidebar (glass), grouped, raised (sheets, popovers), field, paper, scrim |
 | `color-text-*` | | | primary, secondary, tertiary, on-accent, paper. Secondary is #5d5d66 / #b0b0b9 and tertiary #5f5f68 / #afafb7: every text token reaches 4.5:1 on every surface, including rows tinted by selection or hover |
 | `color-surface-selected` | rgba(20, 22, 30, 0.08) | rgba(240, 240, 250, 0.12) | The selected sidebar row. Neutral, so it works with any accent; its text is `color-text-primary` |
@@ -97,27 +97,27 @@ The fills themselves are not 3:1 everywhere. In light mode the mint is 1.6:1 and
 - **Chart marks that can't** (lines, and Swift Charts series) use `ColorToken.chartMark`: the fill where it reaches 3:1, else the edge shade.
 - **Drain bars and goal rings are exempt.** The amount beside them, with its icon and word, carries the state, so the bar is decoration and keeps the plain fill.
 
-### Categories
+### Chart palette
 
-Charts that color by category (custom reports, dashboard cards, the dashboard Sankey, and the spending groups on the Sankey screen) use nine colors from Ryan's brand, in this order, one for each of the core's nine chart series (Actual's chart colors 1 to 9).
+One token API colors every chart: `ChartPalette` in VeritasDesign (`Color.chartSeries(_:)` for a fill, `Color.chartSeriesMark(_:)` for a line or a Swift Charts series, `ChartPalette.series(_:)` for the token). Nothing else picks a chart color. A series passes its zero-based index and keeps that slot whatever else is on the chart.
 
-| # | Light | Dark | Hue |
+| Slot | Name | Light | Dark |
 |---|---|---|---|
-| 1 | #23169c | #7285db | Indigo (Ryan's primary) |
-| 2 | #007ea7 | #86d7fd | Cerulean (Ryan's secondary) |
-| 3 | #9c76e3 | #af92eb | Orchid |
-| 4 | #b87c58 | #e0a17c | Copper |
-| 5 | #6b106c | #b66eb4 | Plum |
-| 6 | #03544b | #70b3a8 | Pine |
-| 7 | #4e6376 | #aac1d6 | Slate |
-| 8 | #707102 | #909235 | Olive |
-| 9 | #544f08 | #d2ce8d | Moss: near olive's hue, much darker in light mode and much lighter in dark. No other hue clears the money states, debt paydown's brown and the distance floors |
+| 1 | Raspberry | #b83f6a | #c24973 |
+| 2 | Sky | #15bdfc | #12ace6 |
+| 3 | Copper | #ab5803 | #b75f0b |
+| 4 | Aqua | #1cc6c2 | #02b5b2 |
+| 5 | Cobalt | #3a6cce | #4376d8 |
+| 6 | Lime | #9dbd37 | #8ead20 |
 
-- **Not money:** no category sits within 26° of bad's OKLCH hue, 20° of warning's or 22° of good's. Good, warning and bad keep their meaning, and only a money state uses them. On the Sankey screen, the spending groups skip cerulean and copper, because income is cerulean and debt paydown is brown.
-- **Readable:** every category reaches 3:1 on the window, grouped and raised surfaces in its own appearance, so its marks need no edge.
-- **Distinct:** in OKLab ×100, every pair stays at least 7 apart in light mode and 5 apart in dark mode. That holds under normal vision and under full protanopia, deuteranopia and tritanopia (Machado, Oliveira and Fernandes 2009). The legend and tooltips name every series, so color is never the only cue.
-- **Dark mode:** each category keeps its light hue, with chroma capped at 0.13 so nothing glows.
-- **Checks:** `tools/brand/chart-palette.py` chose the palette and prints these figures. `CategoryPaletteTests` and `ContrastTests` fail if any of them slips.
+- **Past the sixth series** the color is `ChartPalette.other`, graphite, the same as spending. The legend and the labels name those series, so the color is never the only cue.
+- **Order is part of the palette.** Lightness alternates dark, light, dark down the list, which keeps neighbors apart for colorblind readers. Reordering breaks the validation.
+- **Not money:** the slots avoid the hues of bad, warning and good, and avoid violet. Money states keep their own colors, and only a money state uses them.
+- **Checks:** the dataviz validator passes both modes. Worst neighbor distance (OKLab x 100): normal vision 26.0 in light and 20.1 in dark, colorblind 23.2 in light and 17.1 in dark (targets 15 and 8). `ChartPaletteTests` holds those floors.
+- **Contrast relief:** in light mode sky, aqua and lime are about 2.1:1 on a white surface, and in dark mode raspberry and copper sit just under 3:1. So every chart has a legend, direct labels or a table view, and a mark never relies on its color alone.
+- **Sankey:** the spending groups take the series in order and skip sky and copper, because income is the secondary blue and debt paydown is brown. A category takes its group's color.
+- **Calendar and money in and out** are not categorical. They use money in (`color-money-income-fill`) and money out (`color-chart-expense`), a light tint for a day with transactions and a solid fill for its share of the month.
+
 
 ### Balance graphs
 
