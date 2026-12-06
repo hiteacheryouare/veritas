@@ -812,7 +812,7 @@ No third-party Swift packages are planned. Anything not on this list needs Ryan'
 - Read PLAN.md §0–§7 and your workstream brief before touching code.
 - Work only in your workstream's directories, on branch ws/<id>, in your own worktree. Delete the worktree and branch after merge.
 - Actual's behavior is the spec for anything touching the file format or budget math. Check reference/actual/ and the oracle; never guess. Cite file:line in PRs.
-- veritas-store is the only code that knows Actual column names. Never INSERT OR REPLACE an Actual row. Never hard-delete an Actual row. Never write __migrations__. (D85: from Phase A this rule names `veritas-actual`, the Actual adapter, and `veritas-store` becomes the native store.)
+- veritas-actual is the only code that knows Actual column names. Never INSERT OR REPLACE an Actual row. Never hard-delete an Actual row. Never write __migrations__.
 - No unwrap/expect/panic in non-test core code. All errors are typed.
 - No business logic in Swift. Numbers on screen come from the core.
 - Every behavior change ships with a test, and parity changes ship with a differential test against the oracle.

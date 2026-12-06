@@ -48,8 +48,8 @@ fn keys_of<K: Clone, V>(
 ///
 /// A schedule's next date is one field in memory but two writes in Actual: a
 /// local date and, for `setNextDate({reset: true})`, the base date. State
-/// can't tell which was written, so `log` names the schedules whose date was
-/// reset.
+/// can't tell which was written, so for a schedule the log resets, its date
+/// writes are replayed from `log` in order, one change per date it took.
 pub fn diff(
 	origin: &BudgetData,
 	native: &BudgetData,
@@ -72,10 +72,10 @@ pub fn diff(
 			"replay can't write a change to the {name}"
 		)));
 	}
-	let reset: BTreeSet<&ScheduleId> = log
+	let reset: BTreeSet<ScheduleId> = log
 		.iter()
 		.filter_map(|change| match change {
-			Change::NextDateReset(delta) => Some(&delta.key),
+			Change::NextDateReset(delta) => Some(delta.key.clone()),
 			_ => None,
 		})
 		.collect();
@@ -124,24 +124,66 @@ pub fn diff(
 		AccountIdentity(veritas_domain::AccountIdentityRow) over account_identities,
 		CategoryEmoji(veritas_domain::CategoryEmojiRow) over category_emoji,
 	);
-	for change in &mut out {
-		if let Change::Schedule(delta) = change
-			&& reset.contains(&delta.key)
-			&& let (Some(before), Some(after)) = (&delta.before, &mut delta.after)
-		{
-			after.next_date = before.next_date;
+	for key in &reset {
+		let Some(schedule) = native.schedules.get(key) else {
+			continue;
+		};
+		let initial = match origin.schedules.get(key) {
+			Some(existing) => existing.next_date,
+			None => log
+				.iter()
+				.find_map(|change| match change {
+					Change::Schedule(delta) if delta.key == *key => {
+						delta.after.as_ref().map(|row| row.next_date)
+					}
+					_ => None,
+				})
+				.unwrap_or(schedule.next_date),
+		};
+		for change in &mut out {
+			if let Change::Schedule(delta) = change
+				&& delta.key == *key
+				&& let Some(after) = &mut delta.after
+			{
+				after.next_date = initial;
+			}
 		}
-	}
-	out.retain(|change| !change.is_noop());
-	for key in reset {
-		let before = NextDateReset::read(origin, key);
-		let after = NextDateReset::read(native, key);
-		if before != after {
-			out.push(Change::NextDateReset(Delta {
-				key: key.clone(),
-				before,
-				after,
-			}));
+		out.retain(|change| !change.is_noop());
+		let mut date = initial;
+		let with_date = |next_date| {
+			let mut row = schedule.clone();
+			row.next_date = next_date;
+			row
+		};
+		for change in log {
+			match change {
+				Change::NextDateReset(delta) if delta.key == *key => {
+					let Some(after) = &delta.after else { continue };
+					if after.date != date {
+						out.push(Change::NextDateReset(Delta {
+							key: key.clone(),
+							before: Some(NextDateReset {
+								schedule: key.clone(),
+								date,
+							}),
+							after: Some(after.clone()),
+						}));
+						date = after.date;
+					}
+				}
+				Change::Schedule(delta) if delta.key == *key => {
+					let Some(after) = &delta.after else { continue };
+					if after.next_date != date {
+						out.push(Change::Schedule(Delta {
+							key: key.clone(),
+							before: Some(with_date(date)),
+							after: Some(with_date(after.next_date)),
+						}));
+						date = after.next_date;
+					}
+				}
+				_ => {}
+			}
 		}
 	}
 	Ok(out)
