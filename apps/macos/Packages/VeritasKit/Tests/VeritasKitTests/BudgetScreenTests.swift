@@ -123,6 +123,26 @@ struct BudgetScreenTests {
 		#expect(screen.editingID == "groceries")
 	}
 
+	@Test func aGroupFoldedWhileAnotherFoldSavesItsEditStaysFolded() async {
+		let screen = await openScreen()
+		let (entered, enteredSignal) = AsyncStream<Void>.makeStream()
+		let (release, releaseSignal) = AsyncStream<Void>.makeStream()
+		session.performGate = {
+			enteredSignal.yield()
+			for await _ in release { break }
+		}
+		screen.beginEditing("groceries")
+		screen.editing?.type("452.00")
+		let foldingEveryday = Task { await screen.toggleGroup("everyday") }
+		for await _ in entered { break }
+		session.performGate = nil
+		await screen.toggleGroup("housing")
+		releaseSignal.yield()
+		await foldingEveryday.value
+		#expect(screen.isCollapsed("everyday"))
+		#expect(screen.isCollapsed("housing"))
+	}
+
 	@Test func optionClickFoldsEveryGroupThenOpensEveryGroup() async {
 		let screen = await openScreen()
 		await screen.toggleGroup("housing", all: true)
@@ -554,7 +574,10 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 
+	var performGate: (@Sendable () async -> Void)?
+
 	func perform(_ command: Command) async throws {
+		await performGate?()
 		commands.append(command)
 		if case .assignToUnderfunded = command { diningCovered = true }
 	}

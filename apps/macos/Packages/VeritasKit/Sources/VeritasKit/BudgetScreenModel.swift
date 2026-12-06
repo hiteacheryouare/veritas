@@ -124,17 +124,18 @@ public final class BudgetScreenModel {
 	/// when its amount can't be read.
 	public func toggleGroup(_ groupID: String, all: Bool = false) async {
 		let fold = !isCollapsed(groupID)
+		let folding: Set<String> = fold ? (all ? Set(groups.map(\.id)) : [groupID]) : []
+		if let id = editingID, let owner = group(of: id)?.id, folding.contains(owner) {
+			await commitEditing()
+			cancelEditing()
+		}
 		var folded = workspace.collapsedGroups
 		if all {
-			folded = fold ? Set(groups.map(\.id)) : []
+			folded = folding
 		} else if fold {
 			folded.insert(groupID)
 		} else {
 			folded.remove(groupID)
-		}
-		if let id = editingID, let owner = group(of: id)?.id, folded.contains(owner) {
-			await commitEditing()
-			cancelEditing()
 		}
 		workspace.setCollapsedGroups(folded)
 		if let selection, !envelopeIDs.contains(selection) {
