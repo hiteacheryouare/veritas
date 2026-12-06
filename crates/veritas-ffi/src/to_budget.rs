@@ -845,6 +845,47 @@ mod tests {
 		);
 	}
 
+	/// TB-11: the hero's figures come from the core and agree with each other,
+	/// with and without a hold.
+	#[test]
+	fn tb_11_the_hero_figures_agree_and_the_allocation_closes() {
+		let (_scratch, core) = imported("small");
+		core.pin_today(TODAY).unwrap();
+		let month = |core: &crate::session::Core<veritas_store::Store>| {
+			core.budget_month(NOVEMBER, TODAY).unwrap()
+		};
+		for hold in [0, 20_000] {
+			if hold > 0 {
+				core.call(|session| {
+					session.perform(&Command::HoldForNextMonth {
+						month: NOVEMBER,
+						amount: hold,
+					})
+				})
+				.unwrap();
+			}
+			let sheet = month(&core);
+			assert_eq!(sheet.available_funds, sheet.income + sheet.from_last_month);
+			assert_eq!(sheet.budgeted_total, -sheet.budgeted, "a positive figure");
+			assert_eq!(sheet.for_next_month, hold);
+			assert!(sheet.to_budget >= 0);
+			let drawn: i64 = sheet.allocation.iter().map(|segment| segment.amount).sum();
+			assert_eq!(
+				drawn,
+				sheet.available_funds + sheet.overspent_last_month,
+				"hold {hold}: the bar closes to the money there was to budget"
+			);
+			assert!(sheet.allocation.iter().all(|segment| segment.amount > 0));
+			assert_eq!(
+				sheet
+					.allocation
+					.iter()
+					.any(|segment| segment.kind == crate::budget::AllocationKind::Held),
+				hold > 0
+			);
+		}
+	}
+
 	#[test]
 	fn tb_5_a_hold_made_from_the_popover_can_be_reset_from_it() {
 		let (_scratch, core) = imported("small");

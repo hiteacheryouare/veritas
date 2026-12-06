@@ -37,28 +37,15 @@ struct ToBudgetCard: View {
 		ToBudgetCelebration.Reading(month: sheet.month, state: state)
 	}
 
+	private var hero: ToBudgetHero { ToBudgetHero(sheet: sheet, format: screen.format) }
+
 	var body: some View {
 		VStack(spacing: Spacing.s3) {
-			Button {
-				isShowingActions = true
-			} label: {
-				card
-			}
-			.buttonStyle(.plain)
-			.onHover { isHovering = $0 }
-			.popover(isPresented: $isShowingActions, arrowEdge: .bottom) {
-				ToBudgetActionsPopover(screen: screen, moveToCategory: {
-					isShowingActions = false
-					moveToCategory()
-				})
-			}
-			.accessibilityLabel(accessibilityText)
-			.accessibilityHint("Shows ways to assign it")
-			.accessibilityIdentifier("budget.toBudget")
-			.tourAnchor(.toBudget)
-			.onChange(of: reading) { old, new in
-				if ToBudgetCelebration.plays(from: old, to: new) { celebrate() }
-			}
+			card
+				.tourAnchor(.toBudget)
+				.onChange(of: reading) { old, new in
+					if ToBudgetCelebration.plays(from: old, to: new) { celebrate() }
+				}
 			if let result = screen.quickResult {
 				ToBudgetResultLine(text: result, screen: screen)
 					.motionTransition(.reveal)
@@ -80,43 +67,75 @@ struct ToBudgetCard: View {
 
 	private var ink: Color { isDone ? .textOnToBudgetDone : .textOnAccent }
 
+	/// The card is a button laid under its content, so its label is the one
+	/// sentence VoiceOver reads and the stats and bar stay their own elements.
 	private var card: some View {
-		VStack(spacing: dense ? Spacing.s1 : Spacing.s2) {
-			if isDone {
-				allAssigned
-					.motionTransition(.fade)
-			} else {
-				amount
-					.motionTransition(.fade)
+		ZStack {
+			RoundedRectangle(cornerRadius: Radius.panel).fill(fill)
+			Button {
+				isShowingActions = true
+			} label: {
+				RoundedRectangle(cornerRadius: Radius.panel)
+					.fill(ink.opacity(isHovering ? 0.1 : 0))
+					.motion(.instant, value: isHovering)
+					.contentShape(.rect(cornerRadius: Radius.panel))
 			}
-			if let heldLine {
-				Text(heldLine)
-					.font(.text(.body))
-					.foregroundStyle(ink.opacity(0.85))
+			.buttonStyle(.plain)
+			.onHover { isHovering = $0 }
+			.popover(isPresented: $isShowingActions, arrowEdge: .bottom) {
+				ToBudgetActionsPopover(screen: screen, moveToCategory: {
+					isShowingActions = false
+					moveToCategory()
+				})
 			}
-			Image(systemName: "chevron.down")
-				.font(.system(size: 11, weight: .semibold))
-				.foregroundStyle(ink.opacity(0.75))
-				.accessibilityHidden(true)
+			.accessibilityLabel(accessibilityText)
+			.accessibilityHint("Shows ways to assign it")
+			.accessibilityIdentifier("budget.toBudget")
+			content
+				.padding(.vertical, dense ? Spacing.s3 : Spacing.s5)
+				.padding(.horizontal, Spacing.s6)
 		}
-		.padding(.vertical, dense ? Spacing.s3 : Spacing.s5)
-		.padding(.horizontal, Spacing.s6)
-		.frame(minWidth: dense ? 260 : 360)
-		.background(fill, in: .rect(cornerRadius: Radius.panel))
-		.overlay {
-			RoundedRectangle(cornerRadius: Radius.panel)
-				.fill(ink.opacity(isHovering ? 0.1 : 0))
-				.motion(.instant, value: isHovering)
-		}
-		.contentShape(.rect(cornerRadius: Radius.panel))
+		.frame(minWidth: dense ? 420 : 560, maxWidth: 820)
+		.fixedSize(horizontal: false, vertical: true)
 		.motion(.sheet, value: state)
 	}
 
+	private var content: some View {
+		VStack(alignment: .leading, spacing: dense ? Spacing.s2 : Spacing.s4) {
+			HStack(alignment: .bottom, spacing: Spacing.s5) {
+				ZStack(alignment: .leading) {
+					if isDone {
+						allAssigned
+							.motionTransition(.fade)
+					} else {
+						amount
+							.motionTransition(.fade)
+					}
+				}
+				.allowsHitTesting(false)
+				.accessibilityHidden(true)
+				Spacer(minLength: Spacing.s4)
+				HeroStats(stats: hero.stats, ink: ink, dense: dense)
+			}
+			if !dense, !hero.entries.isEmpty {
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					AllocationBar(hero: hero, ink: ink)
+					AllocationLegend(hero: hero, ink: ink)
+				}
+				.allowsHitTesting(false)
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(ToBudgetHero.allocationLabel)
+				.accessibilityValue(hero.spoken)
+				.accessibilityIdentifier("budget.allocation")
+			}
+		}
+	}
+
 	private var amount: some View {
-		VStack(spacing: dense ? Spacing.s1 : Spacing.s2) {
+		VStack(alignment: .leading, spacing: dense ? Spacing.s1 : Spacing.s2) {
 			Text(ToBudgetWords.label(state))
 				.font(.text(dense ? .body : .heading, weight: .semibold))
-				.foregroundStyle(ink.opacity(0.8))
+				.foregroundStyle(ink.opacity(0.85))
 			HStack(spacing: Spacing.s2) {
 				Image(systemName: tone.symbol ?? "tray.and.arrow.down")
 					.font(.system(size: dense ? 18 : 30, weight: .semibold))
@@ -134,11 +153,7 @@ struct ToBudgetCard: View {
 	/// is still read to VoiceOver by the card's label.
 	private var allAssigned: some View {
 		HStack(spacing: Spacing.s3) {
-			Image(systemName: "checkmark")
-				.font(.system(size: dense ? 16 : 26, weight: .heavy))
-				.foregroundStyle(Color.toBudgetDone)
-				.frame(width: dense ? 30 : 48, height: dense ? 30 : 48)
-				.background(ink, in: .circle)
+			CheckPop(size: dense ? 30 : 48, symbol: dense ? 16 : 26, fill: ink, mark: .toBudgetDone)
 			Text(ToBudgetWords.allAssigned)
 				.font(.text(dense ? .heading : .display, weight: .bold))
 				.foregroundStyle(ink)
@@ -146,6 +161,29 @@ struct ToBudgetCard: View {
 				.minimumScaleFactor(0.5)
 				.accessibilityIdentifier("budget.allAssigned")
 		}
+	}
+}
+
+/// The check that comes with "All assigned": it grows from 60% as it fades in,
+/// with no overshoot. With Reduce Motion it is simply there.
+private struct CheckPop: View {
+	let size: CGFloat
+	let symbol: CGFloat
+	let fill: Color
+	let mark: Color
+	@State private var shown = false
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+	var body: some View {
+		Image(systemName: "checkmark")
+			.font(.system(size: symbol, weight: .heavy))
+			.foregroundStyle(mark)
+			.frame(width: size, height: size)
+			.background(fill, in: .circle)
+			.scaleEffect(shown || reduceMotion ? 1 : 0.6)
+			.opacity(shown || reduceMotion ? 1 : 0)
+			.motion(.sheet, value: shown)
+			.onAppear { shown = true }
 	}
 }
 

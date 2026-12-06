@@ -506,7 +506,7 @@ public final class BudgetScreenModel {
 		groups.filter { !$0.isIncome }.flatMap(\.envelopes)
 	}
 
-	static func shift(_ month: Month, by step: Int) -> Month {
+	nonisolated static func shift(_ month: Month, by step: Int) -> Month {
 		let index = Int(month.year) * 12 + Int(month.month) - 1 + step
 		return Month(year: Int32(index / 12), month: UInt32(index % 12 + 1))
 	}

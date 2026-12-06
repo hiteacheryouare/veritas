@@ -54,6 +54,30 @@ pub struct EnvelopeGroup {
 	pub note: Option<String>,
 }
 
+/// What one stretch of the To Budget card's allocation bar stands for (TB-11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum AllocationKind {
+	/// An expense group's budgeted amount.
+	Group,
+	/// Held for next month.
+	Held,
+	/// Money still to budget. The hatched stretch.
+	ToBudget,
+	/// Budgeted beyond what there is. A legend entry only: it has no width.
+	Over,
+}
+
+/// One entry of the allocation bar and its legend, in drawing order (TB-11.2).
+/// Widths are the amounts as relative weights; the app shows no percentage.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AllocationSegment {
+	pub kind: AllocationKind,
+	pub group_id: Option<String>,
+	pub label: String,
+	/// Always above zero.
+	pub amount: i64,
+}
+
 /// The Budget screen for one month (R-BUD-1). Groups and envelopes are in
 /// Actual's order, income last.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -78,6 +102,69 @@ pub struct BudgetMonth {
 	/// v31, CLS-12.20: the one-time notice for a budget that may hold
 	/// amounts saved at a 0-place currency's own scale, until dismissed.
 	pub old_scale_notice: Option<String>,
+	/// v41, TB-11.1. Actual's `available-funds`: income plus carried in.
+	#[uniffi(default = 0)]
+	pub available_funds: i64,
+	/// v41, TB-11.1. What the expense groups budgeted, as a positive figure
+	/// (`budgeted` is Actual's negated total).
+	#[uniffi(default = 0)]
+	pub budgeted_total: i64,
+	/// v41, TB-11.2. Where this month's money went. Empty when nothing is
+	/// budgeted, held or left.
+	#[uniffi(default = [])]
+	pub allocation: Vec<AllocationSegment>,
+}
+
+/// TB-11.2: the expense groups' budgeted amounts, then what is held, then what
+/// is left (hatched) or, when overbudgeted, the amount over. A group at or
+/// below zero draws nothing.
+pub(crate) fn allocation(
+	groups: &[EnvelopeGroup],
+	held: i64,
+	to_budget: i64,
+) -> Vec<AllocationSegment> {
+	let mut segments: Vec<AllocationSegment> = groups
+		.iter()
+		.filter(|group| !group.is_income && group.budgeted > 0)
+		.map(|group| AllocationSegment {
+			kind: AllocationKind::Group,
+			group_id: Some(group.id.clone()),
+			label: if group.hidden {
+				format!("{} (hidden)", group.name)
+			} else {
+				group.name.clone()
+			},
+			amount: group.budgeted,
+		})
+		.collect();
+	if held > 0 {
+		segments.push(AllocationSegment {
+			kind: AllocationKind::Held,
+			group_id: None,
+			label: "Held for next month".to_owned(),
+			amount: held,
+		});
+	}
+	if to_budget > 0 {
+		segments.push(AllocationSegment {
+			kind: AllocationKind::ToBudget,
+			group_id: None,
+			label: "To Budget".to_owned(),
+			amount: to_budget,
+		});
+	}
+	if segments.is_empty() {
+		return segments;
+	}
+	if to_budget < 0 {
+		segments.push(AllocationSegment {
+			kind: AllocationKind::Over,
+			group_id: None,
+			label: "Overbudgeted".to_owned(),
+			amount: to_budget.saturating_neg(),
+		});
+	}
+	segments
 }
 
 /// CLS-12.18 rule 7: a tone Actual draws compares the number as displayed,
@@ -175,6 +262,15 @@ pub(crate) fn budget_month(
 			note: data.notes.get(group_id.as_str()).cloned().flatten(),
 		});
 	}
+	let budgeted_total = groups
+		.iter()
+		.filter(|group| !group.is_income)
+		.fold(0i64, |sum, group| sum.saturating_add(group.budgeted));
+	let allocation = allocation(
+		&groups,
+		summary.for_next_month.minor(),
+		summary.to_budget.minor(),
+	);
 	Ok(BudgetMonth {
 		month: month.into(),
 		first_month: first.into(),
@@ -190,6 +286,9 @@ pub(crate) fn budget_month(
 		available: summary.total_balance.minor(),
 		groups,
 		old_scale_notice: veritas_session::amount_scale::old_scale_notice(data),
+		available_funds: summary.available_funds.minor(),
+		budgeted_total,
+		allocation,
 	})
 }
 
@@ -357,5 +456,103 @@ mod tests {
 		assert!(civil_date("2026-11-15").is_ok());
 		assert!(civil_date("2026-11").is_err());
 		assert!(civil_date("tomorrow").is_err());
+	}
+	fn group(id: &str, name: &str, budgeted: i64, hidden: bool, is_income: bool) -> EnvelopeGroup {
+		EnvelopeGroup {
+			id: id.to_owned(),
+			name: name.to_owned(),
+			is_income,
+			hidden,
+			budgeted,
+			spent: 0,
+			available: 0,
+			envelopes: Vec::new(),
+			note: None,
+		}
+	}
+
+	fn drawn(segments: &[AllocationSegment]) -> i64 {
+		segments
+			.iter()
+			.filter(|segment| segment.kind != AllocationKind::Over)
+			.map(|segment| segment.amount)
+			.sum()
+	}
+
+	/// TB-11 example A: a hold, a hidden group and last month's overspending.
+	/// The bar closes to the money there was to budget.
+	#[test]
+	fn the_allocation_closes_to_what_there_was_to_budget() {
+		let groups = [
+			group("bills", "Bills", 250_000, false, false),
+			group("everyday", "Everyday", 150_000, false, false),
+			group("fun", "Fun", 30_000, false, false),
+			group("old", "Old", 10_000, true, false),
+			group("income", "Income", 0, false, true),
+		];
+		let segments = allocation(&groups, 40_000, 100_000);
+		let labels: Vec<&str> = segments.iter().map(|s| s.label.as_str()).collect();
+		assert_eq!(
+			labels,
+			[
+				"Bills",
+				"Everyday",
+				"Fun",
+				"Old (hidden)",
+				"Held for next month",
+				"To Budget"
+			]
+		);
+		// income 500000 + from last month 100000 - overspent 20000
+		assert_eq!(drawn(&segments), 600_000 - 20_000);
+		assert_eq!(segments[3].group_id.as_deref(), Some("old"));
+		assert_eq!(segments[5].kind, AllocationKind::ToBudget);
+	}
+
+	/// TB-11 example B: budgeted more than there is. No hatched stretch, and
+	/// the amount over is the last legend entry.
+	#[test]
+	fn overbudgeted_ends_with_the_amount_over_and_no_hatched_stretch() {
+		let groups = [
+			group("bills", "Bills", 250_000, false, false),
+			group("fun", "Fun", 100_000, false, false),
+		];
+		let segments = allocation(&groups, 0, -50_000);
+		assert!(segments.iter().all(|s| s.kind != AllocationKind::ToBudget));
+		let last = segments.last().expect("a bar");
+		assert_eq!((last.kind, last.amount), (AllocationKind::Over, 50_000));
+		assert_eq!(drawn(&segments), 350_000);
+	}
+
+	/// TB-11 example C: all assigned, so no hatched stretch, not even an empty one.
+	#[test]
+	fn at_zero_there_is_no_left_over_stretch() {
+		let groups = [group("bills", "Bills", 300_000, false, false)];
+		let segments = allocation(&groups, 0, 0);
+		assert_eq!(segments.len(), 1);
+		assert_eq!(segments[0].kind, AllocationKind::Group);
+	}
+
+	/// TB-11 example D: no income, money carried in and nothing budgeted is one hatched stretch.
+	#[test]
+	fn carried_in_money_alone_is_one_hatched_stretch() {
+		let segments = allocation(&[group("income", "Income", 0, false, true)], 0, 80_000);
+		assert_eq!(segments.len(), 1);
+		assert_eq!(
+			(segments[0].kind, segments[0].amount),
+			(AllocationKind::ToBudget, 80_000)
+		);
+	}
+
+	/// TB-11 example E and the zero-history group: nothing to draw.
+	#[test]
+	fn an_empty_month_has_no_bar_and_a_group_at_zero_or_below_has_no_stretch() {
+		assert!(allocation(&[group("bills", "Bills", 0, false, false)], 0, 0).is_empty());
+		let groups = [
+			group("bills", "Bills", 20_000, false, false),
+			group("refund", "Refund", -5_000, false, false),
+		];
+		let segments = allocation(&groups, 0, 1_000);
+		assert_eq!(segments.len(), 2, "the negative group draws nothing");
 	}
 }

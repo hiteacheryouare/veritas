@@ -374,6 +374,20 @@ final class BudgetJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "budget-all-assigned")
 	}
 
+	/// Beside the figure the card says what the month has and what is budgeted, and the bar splits
+	/// the money among the groups, anything held and what is left (TB-11). Not yet run: it needs Ryan's keyboard session.
+	@MainActor
+	func testTheCardShowsTheHeroStatsAndTheAllocationBar() throws {
+		let app = openBudget()
+		XCTAssertTrue(app.buttons["budget.toBudget"].waitForExistence(timeout: 5))
+		XCTAssertEqual(app.descendants(matching: .any)["budget.stat.availableFunds"].label, "Available funds $5,126.40")
+		XCTAssertEqual(app.descendants(matching: .any)["budget.stat.budgeted"].label, "Budgeted $2,717.00")
+		let bar = app.descendants(matching: .any)["budget.allocation"]
+		XCTAssertEqual(bar.label, "Budget allocation")
+		XCTAssertTrue((bar.value as? String ?? "").contains("To Budget $2,409.40"))
+		attachScreenshot(of: app, named: "budget-hero")
+	}
+
 	@MainActor
 	func testAddTransactionButtonOpensQuickEntry() {
 		let app = openBudget()

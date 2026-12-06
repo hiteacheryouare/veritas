@@ -98,9 +98,22 @@ final class StubBudget: @unchecked Sendable {
 				month: Self.clamped(month), firstMonth: Month(year: 2026, month: 1), lastMonth: Month(year: 2026, month: 12),
 				toBudget: income - budgeted - held, toBudgetTone: Self.toBudgetTone(income - budgeted - held),
 				income: income, fromLastMonth: 0, overspentLastMonth: 0,
-				budgeted: budgeted, forNextMonth: held, spent: 0, available: 0, groups: rows, oldScaleNotice: nil
+				budgeted: budgeted, forNextMonth: held, spent: 0, available: 0, groups: rows, oldScaleNotice: nil,
+				availableFunds: income, budgetedTotal: budgeted,
+				allocation: Self.allocation(rows, held: held, toBudget: income - budgeted - held)
 			)
 		}
+	}
+
+	/// What the core builds for the allocation bar (TB-11.2), for the stub's figures.
+	static func allocation(_ groups: [EnvelopeGroup], held: Int64, toBudget: Int64) -> [AllocationSegment] {
+		var segments = groups.filter { !$0.isIncome && $0.budgeted > 0 }.map {
+			AllocationSegment(kind: .group, groupId: $0.id, label: $0.hidden ? "\($0.name) (hidden)" : $0.name, amount: $0.budgeted)
+		}
+		if held > 0 { segments.append(AllocationSegment(kind: .held, groupId: nil, label: "Held for next month", amount: held)) }
+		if toBudget > 0 { segments.append(AllocationSegment(kind: .toBudget, groupId: nil, label: "To Budget", amount: toBudget)) }
+		if !segments.isEmpty, toBudget < 0 { segments.append(AllocationSegment(kind: .over, groupId: nil, label: "Overbudgeted", amount: -toBudget)) }
+		return segments
 	}
 
 	/// The To Budget popover (TB-10.1): Assign to underfunded covers the stub's
