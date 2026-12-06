@@ -232,12 +232,15 @@ private struct WrappedYearCalendar: View {
 
 	private let gap: CGFloat = 14
 	private let spacing: CGFloat = 2
+	private let rowGap: CGFloat = 10
 
 	var body: some View {
 		GeometryReader { proxy in
 			let month = (proxy.size.width - gap * 3) / 4
-			let cell = max(3, (month - spacing * 6) / 7)
-			Grid(horizontalSpacing: gap, verticalSpacing: 10) {
+			let widthCell = (month - spacing * 6) / 7
+			let heightCell = ((proxy.size.height - rowGap * 2) / 3 - spacing * 5) / 6
+			let cell = max(3, min(widthCell, heightCell))
+			Grid(horizontalSpacing: gap, verticalSpacing: rowGap) {
 				ForEach(0..<3, id: \.self) { row in
 					GridRow {
 						ForEach(0..<4, id: \.self) { column in
@@ -247,7 +250,7 @@ private struct WrappedYearCalendar: View {
 				}
 			}
 		}
-		.frame(height: 170)
+		.frame(minHeight: 60)
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(([spoken] + calendar.months).joined(separator: ". "))
 		.staged(2)
@@ -267,6 +270,7 @@ private struct WrappedYearCalendar: View {
 				}
 			}
 		}
+		.frame(width: cell * 7 + spacing * 6, alignment: .topLeading)
 	}
 
 	@ViewBuilder private func day(_ date: String, cell: CGFloat) -> some View {

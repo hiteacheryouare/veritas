@@ -72,6 +72,12 @@ struct WrappedScreenshotTests {
 		}
 	}
 
+	@Test func theQuietDaysCalendarFitsTheSmallestWindow() async throws {
+		let (_, model) = await model()
+		let moment = try #require(model.story(redacted: false)?.moment(.quietDays))
+		try render(WrappedMomentView(moment: moment, style: .story), named: "story-quietDays-small", size: CGSize(width: 900, height: 560))
+	}
+
 	@Test func everyMomentsInkReadsOnItsSurface() {
 		for kind in WrappedMoment.Kind.allCases {
 			let theme = WrappedTheme.tokens(kind)

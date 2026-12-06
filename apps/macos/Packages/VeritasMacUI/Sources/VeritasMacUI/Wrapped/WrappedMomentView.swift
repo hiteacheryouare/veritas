@@ -23,6 +23,11 @@ struct WrappedMomentView: View {
 
 	private var theme: WrappedTheme { .of(moment.kind) }
 
+	/// The calendar takes the height the text leaves and sizes its days to it.
+	private var fillsHeight: Bool {
+		if case .calendar? = moment.chart { true } else { false }
+	}
+
 	private struct Sizes {
 		let margin: CGFloat
 		let figure: CGFloat
@@ -58,7 +63,7 @@ struct WrappedMomentView: View {
 			ZStack(alignment: .topLeading) {
 				theme.background
 				VStack(alignment: .leading, spacing: 0) {
-					Spacer(minLength: 0)
+					if !fillsHeight { Spacer(minLength: 0) }
 					VStack(alignment: .leading, spacing: 0) {
 						Text(moment.figure)
 							.font(WrappedType.figure(sizes.figure))
@@ -90,9 +95,11 @@ struct WrappedMomentView: View {
 					if let chart = moment.chart {
 						WrappedChartView(chart: chart, spoken: moment.spoken, theme: theme)
 							.frame(maxWidth: sizes.chartWidth)
+							.frame(maxHeight: fillsHeight ? .infinity : nil, alignment: .top)
+							.padding(.bottom, fillsHeight ? 20 : 0)
 							.padding(.top, 28)
 					}
-					Spacer(minLength: 0)
+					if !fillsHeight { Spacer(minLength: 0) }
 					if case .card(let credit) = style {
 						HStack {
 							Wordmark()
