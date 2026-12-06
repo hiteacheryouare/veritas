@@ -55,7 +55,7 @@ const config = { paycheckCents, envelopes: envelopes.map((e) => ({ id: e.id, gro
             <span class="hint" id={`${uid}-${e.id}-hint`}>{e.hint}</span>
           </span>
           <input class="slide" type="range" min="0" max="0" step="10" value="0" aria-label={e.label} data-slide />
-          <input class="amount" id={`${uid}-${e.id}`} type="text" inputmode="decimal" autocomplete="off" value="" placeholder={(e.cents / 100).toFixed(2)} aria-describedby={`alloc-${e.id}-hint`} data-amount />
+          <input class="amount" id={`${uid}-${e.id}`} type="text" inputmode="decimal" autocomplete="off" value="" placeholder={(e.cents / 100).toFixed(2)} aria-describedby={`${uid}-${e.id}-hint`} data-amount />
         </li>
       ))}
     </ul>
