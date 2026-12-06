@@ -14,7 +14,7 @@ const logo = inlineSvg(lockup, { "aria-hidden": "true" });
 <header class="docs-header">
   <a class="logo" href="/" aria-label="Veritas" set:html={logo} />
   <nav aria-label="Site">
-    {Object.entries(sections).map(([id, s]) => (
+    {Object.entries(sections).filter(([, s]) => s.inTopNav).map(([id, s]) => (
       <a href={`/${id}/`} aria-current={id === current ? "true" : undefined}>{s.title}</a>
     ))}
     <a class="get" href="/#download">Download for Mac</a>
