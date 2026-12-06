@@ -1,0 +1,9 @@
+name: MB variant min
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
