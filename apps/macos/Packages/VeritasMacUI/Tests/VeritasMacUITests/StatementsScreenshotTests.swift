@@ -52,7 +52,7 @@ struct StatementsScreenshotTests {
 		let titles = try #require(model.document).lines.map(\.title)
 		#expect(titles == [
 			"Opening equity", "Net income", "Off-budget assets acquired (expensed above)", "Reconciliation adjustments",
-			"Off-budget revaluations", "Closing equity"
+			"Changes in asset value", "Closing equity"
 		])
 	}
 
