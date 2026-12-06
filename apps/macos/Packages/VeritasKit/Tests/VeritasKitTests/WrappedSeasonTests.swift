@@ -41,7 +41,7 @@ struct WrappedSeasonTests {
 	@Test func aDayThatIsNotADateOffersNothingCurrent() {
 		let season = WrappedSeason(today: "soon")
 		#expect(!season.isDecember)
-		#expect(season.offered([2026, 2025]).isEmpty || season.offered([2026, 2025]) == [])
+		#expect(season.offered([2026, 2025]).isEmpty)
 	}
 
 	@Test func theClockDecidesTheSeason() {

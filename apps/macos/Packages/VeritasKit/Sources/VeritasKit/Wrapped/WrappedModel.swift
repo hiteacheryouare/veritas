@@ -86,6 +86,14 @@ public final class WrappedModel {
 		if moments.indices.contains(index) { self.index = index }
 	}
 
+	/// What VoiceOver says when a moment comes up: its place, then its headline.
+	public var announcement: String? {
+		moment.map { moment in
+			let headline = [moment.figure, moment.line].compactMap(\.self).joined(separator: " ")
+			return "Moment \(index + 1) of \(moments.count). \(headline)"
+		}
+	}
+
 	/// "Wrapped 2026", "Wrapped 2026 so far".
 	public var title: String {
 		(story?.isYearToDate ?? !season.isArchived(year)) ? "Wrapped \(year) so far" : "Wrapped \(year)"
@@ -95,7 +103,7 @@ public final class WrappedModel {
 		moment.map { WrappedShareCard(model: self, kind: $0.kind) }
 	}
 
-	/// "Wrapped 2026 portrait.pdf", "Wrapped 2026 with amounts.pdf".
+	/// "Wrapped 2026.pdf", "Wrapped 2026 with amounts.pdf".
 	public func pdfFileName(redacted: Bool) -> String {
 		"Wrapped \(year)\(redacted ? "" : " with amounts").pdf"
 	}
@@ -110,7 +118,7 @@ public final class WrappedShareCard: Identifiable {
 	public var showsAmounts = false
 	public var showsNames = false
 
-	@ObservationIgnored private unowned let model: WrappedModel
+	@ObservationIgnored private let model: WrappedModel
 
 	init(model: WrappedModel, kind: WrappedMoment.Kind) {
 		self.model = model

@@ -83,6 +83,9 @@ public final class WorkspaceModel {
 	public var isSettingsShown = false
 	/// The year whose Wrapped story fills the window, if one is open.
 	public private(set) var wrappedStoryYear: Int32?
+
+	/// A popup or a story covers the page, so nothing should reach it.
+	public var isPageCovered: Bool { isSettingsShown || wrappedStoryYear != nil }
 	/// Counts up when the page behind a closed popup should take keyboard focus back.
 	public var focusRequest = 0
 	public var isFindShown = false
@@ -643,6 +646,7 @@ public final class WorkspaceModel {
 	/// Working until the session has closed, so nothing opens or switches meanwhile.
 	public func closeBudget() async {
 		phase = .working
+		wrappedStoryYear = nil
 		hold(nil)
 		maintenance?.cancel()
 		maintenance = nil
@@ -736,6 +740,7 @@ public final class WorkspaceModel {
 			isSettingsShown = true
 			return
 		}
+		guard wrappedStoryYear == nil else { return }
 		isSettingsShown = false
 		self.arrival = arrival
 		self.destination = destination == .screen(.insights) ? .screen(.forecast) : destination
@@ -753,7 +758,7 @@ public final class WorkspaceModel {
 	}
 
 	public func perform(_ command: PaletteCommand) {
-		guard !isSettingsShown else { return }
+		guard !isPageCovered else { return }
 		sheet = command.sheet
 	}
 
@@ -783,6 +788,7 @@ public final class WorkspaceModel {
 	) async {
 		let previousPhase = phase
 		phase = .working
+		wrappedStoryYear = nil
 		// An offer queued for the budget this replaces never shows over the next.
 		upgradeOfferPending = false
 		do {

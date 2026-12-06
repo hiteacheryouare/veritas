@@ -35,6 +35,58 @@ struct RealCoreWrappedTests {
 		}
 	}
 
+	@Test func theArchiveReadsTheClockAgainWhenItLoads() async throws {
+		try await RealBudget.with { budget in
+			let archive = WrappedArchiveModel(workspace: budget.workspace)
+			await AppClock.$override.withValue(AppClock(day: "2026-11-30")) { await archive.load() }
+			#expect(archive.currentYear == nil)
+			await AppClock.$override.withValue(AppClock(day: "2026-12-01")) { await archive.load() }
+			#expect(archive.currentYear == 2026)
+		}
+	}
+
+	@Test func eachMomentIsAnnouncedWithItsPlaceAndHeadline() async throws {
+		try await RealBudget.with { budget in
+			let model = WrappedModel(workspace: budget.workspace, year: 2026, today: Self.december)
+			await model.load()
+			let count = model.moments.count
+			#expect(model.announcement?.hasPrefix("Moment 1 of \(count). ") == true)
+			model.advance()
+			let second = try #require(model.moment)
+			#expect(model.announcement == "Moment 2 of \(count). \([second.figure, second.line].compactMap(\.self).joined(separator: " "))")
+		}
+	}
+
+	@Test func aStoryDoesNotOutliveItsBudget() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			workspace.openWrappedStory(year: 2025)
+			#expect(workspace.wrappedStoryYear == 2025)
+			await workspace.reopen(directory: try budget.directory)
+			#expect(workspace.wrappedStoryYear == nil, "opening a budget starts on its own page")
+			workspace.openWrappedStory(year: 2025)
+			await workspace.closeBudget()
+			#expect(workspace.wrappedStoryYear == nil, "closing a budget closes the story")
+		}
+	}
+
+	@Test func theStoryCoversThePageSoNothingReachesIt() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			workspace.go(to: .screen(.goals))
+			workspace.openWrappedStory(year: 2025)
+			#expect(workspace.isPageCovered)
+			workspace.go(to: .screen(.bills))
+			#expect(workspace.destination == .screen(.goals), "a command can't change the hidden page")
+			workspace.perform(.addTransaction)
+			#expect(workspace.sheet == nil)
+			workspace.closeWrappedStory()
+			#expect(!workspace.isPageCovered)
+			workspace.go(to: .screen(.bills))
+			#expect(workspace.destination == .screen(.bills))
+		}
+	}
+
 	@Test func januaryFirstArchivesTheYearJustEnded() async throws {
 		try await RealBudget.with { budget in
 			let archive = WrappedArchiveModel(workspace: budget.workspace, today: "2027-01-01")

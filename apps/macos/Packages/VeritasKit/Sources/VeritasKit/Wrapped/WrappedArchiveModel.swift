@@ -14,13 +14,18 @@ public final class WrappedArchiveModel {
 	public private(set) var isLoaded = false
 
 	@ObservationIgnored let workspace: WorkspaceModel
+	@ObservationIgnored private let pinnedToday: String?
 
 	public init(workspace: WorkspaceModel, today: String? = nil) {
 		self.workspace = workspace
+		pinnedToday = today
 		season = WrappedSeason(today: today ?? WorkspaceModel.today())
 	}
 
+	/// Reads the clock again each time, so a page left open past midnight on
+	/// November 30 offers the new year on its next load.
 	public func load() async {
+		season = WrappedSeason(today: pinnedToday ?? WorkspaceModel.today())
 		let today = season.today
 		guard let listed = await workspace.report({ try await $0.wrappedYears(today: today) }) else { return }
 		years = season.offered(listed)

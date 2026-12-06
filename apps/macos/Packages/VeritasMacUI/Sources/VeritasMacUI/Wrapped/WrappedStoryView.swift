@@ -45,7 +45,9 @@ struct WrappedStoryView: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
+		.restoresKeyFocus($hasKeyFocus)
 		.defaultFocus($hasKeyFocus, true)
+		.onAppear { Task { @MainActor in hasKeyFocus = true } }
 		.onKeyPress(keys: [.leftArrow, .rightArrow, .space, .escape, .home, .end]) { press in
 			switch press.key {
 			case .escape: close()
@@ -60,6 +62,9 @@ struct WrappedStoryView: View {
 		.onExitCommand { close() }
 		.onChange(of: model.isFinished) { _, finished in
 			if finished { close() }
+		}
+		.onChange(of: model.moment?.id) {
+			if let announcement = model.announcement { AccessibilityNotification.Announcement(announcement).post() }
 		}
 		.onChange(of: shareCard == nil) { _, isClosed in
 			if isClosed { hasKeyFocus = true }

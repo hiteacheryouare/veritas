@@ -54,6 +54,24 @@ final class WrappedJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testTheArrowsWorkTheMomentTheStoryOpensWithoutAClick() {
+		let app = openStory()
+		app.typeKey(.rightArrow, modifierFlags: [])
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.ledger"].waitForExistence(timeout: 5))
+	}
+
+	@MainActor
+	func testMenuCommandsDoNotReachThePageUnderTheStory() {
+		let app = openStory()
+		app.typeKey("k", modifierFlags: .command)
+		XCTAssertFalse(app.descendants(matching: .any)["palette"].waitForExistence(timeout: 1), "⌘K opens nothing over a story")
+		app.typeKey("3", modifierFlags: .command)
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.story"].exists)
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("wrapped").waitForExistence(timeout: 5), "the page underneath didn't change")
+	}
+
+	@MainActor
 	func testAClickAdvancesAndTheLastMomentEndsTheStory() {
 		let app = openStory()
 		let stage = app.descendants(matching: .any)["wrapped.moment.opening"]
