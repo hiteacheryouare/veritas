@@ -1,5 +1,7 @@
 # Wrapped, editorial
 
+> Superseded by `wrapped-story.md`. Kept for the decisions it records.
+
 The design for turning Wrapped from nine story cards into a short year-in-review magazine: spreads with serif headlines, ranked tables, and charts annotated in place. Ryan's decisions are collected at the end. The build waits for the core figures N1 to N4. Motion references point to `design/motion.md`.
 
 The voice is classy and plain. It reports the year; it doesn't cheer, judge or console. Every figure on every page comes from the core's `WrappedReport` (FC-8), or from a new figure listed at the end for Fred to spec. The app formats; it never computes a money figure of its own.

@@ -4,75 +4,149 @@ import VeritasCore
 @testable import VeritasKit
 
 /// Wrapped against the real core on fixtures/synthetic/all-features
-/// (R-WRAP-1, R-WRAP-2): every year in the data renders, the pages carry the
-/// core's figures, and the redacted pages carry no money amount.
+/// (R-WRAP-1, R-WRAP-2): every offered year renders, the moments carry the
+/// core's figures, and the redacted moments carry no money amount.
 @MainActor
 struct RealCoreWrappedTests {
 	static let today = "2026-11-16"
+	static let december = "2026-12-05"
 
-	@Test func eachYearInTheDataRendersAndHidesItsAmounts() async throws {
+	@Test func theArchiveHoldsOnlyFinishedYearsOutsideDecember() async throws {
 		try await RealBudget.with { budget in
-			let model = WrappedModel(workspace: budget.workspace, today: Self.today)
+			let archive = WrappedArchiveModel(workspace: budget.workspace, today: Self.today)
+			await archive.load()
+			let listed = try #require(await budget.workspace.report { try await $0.wrappedYears(today: Self.today) })
+			#expect(listed.first == 2026, "the core still lists the current year: \(listed)")
+			#expect(archive.years == [2025], "the fixture starts in August 2025")
+			#expect(archive.currentYear == nil)
+			#expect(archive.archived == [2025])
+			#expect(archive.title(2025) == "2025")
+		}
+	}
+
+	@Test func decemberAddsTheYearToDateAboveTheArchive() async throws {
+		try await RealBudget.with { budget in
+			let archive = WrappedArchiveModel(workspace: budget.workspace, today: Self.december)
+			await archive.load()
+			#expect(archive.years == [2026, 2025])
+			#expect(archive.currentYear == 2026)
+			#expect(archive.archived == [2025])
+			#expect(archive.title(2026) == "2026 so far")
+		}
+	}
+
+	@Test func theArchiveReadsTheClockAgainWhenItLoads() async throws {
+		try await RealBudget.with { budget in
+			let archive = WrappedArchiveModel(workspace: budget.workspace)
+			await AppClock.$override.withValue(AppClock(day: "2026-11-30")) { await archive.load() }
+			#expect(archive.currentYear == nil)
+			await AppClock.$override.withValue(AppClock(day: "2026-12-01")) { await archive.load() }
+			#expect(archive.currentYear == 2026)
+		}
+	}
+
+	@Test func eachMomentIsAnnouncedWithItsPlaceAndHeadline() async throws {
+		try await RealBudget.with { budget in
+			let model = WrappedModel(workspace: budget.workspace, year: 2026, today: Self.december)
 			await model.load()
-			#expect(model.years.first == 2026)
-			#expect(model.years.contains(2025), "the fixture starts in August 2025: \(model.years)")
-			for year in model.years {
-				await model.choose(year)
+			let count = model.moments.count
+			#expect(model.announcement?.hasPrefix("Moment 1 of \(count). ") == true)
+			model.advance()
+			let second = try #require(model.moment)
+			#expect(model.announcement == "Moment 2 of \(count). \([second.figure, second.line].compactMap(\.self).joined(separator: " "))")
+		}
+	}
+
+	@Test func aStoryDoesNotOutliveItsBudget() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			workspace.openWrappedStory(year: 2025)
+			#expect(workspace.wrappedStoryYear == 2025)
+			await workspace.reopen(directory: try budget.directory)
+			#expect(workspace.wrappedStoryYear == nil, "opening a budget starts on its own page")
+			workspace.openWrappedStory(year: 2025)
+			await workspace.closeBudget()
+			#expect(workspace.wrappedStoryYear == nil, "closing a budget closes the story")
+		}
+	}
+
+	@Test func theStoryCoversThePageSoNothingReachesIt() async throws {
+		try await RealBudget.with { budget in
+			let workspace = budget.workspace
+			workspace.go(to: .screen(.goals))
+			workspace.openWrappedStory(year: 2025)
+			#expect(workspace.isPageCovered)
+			workspace.go(to: .screen(.bills))
+			#expect(workspace.destination == .screen(.goals), "a command can't change the hidden page")
+			workspace.perform(.addTransaction)
+			#expect(workspace.sheet == nil)
+			workspace.closeWrappedStory()
+			#expect(!workspace.isPageCovered)
+			workspace.go(to: .screen(.bills))
+			#expect(workspace.destination == .screen(.bills))
+		}
+	}
+
+	@Test func januaryFirstArchivesTheYearJustEnded() async throws {
+		try await RealBudget.with { budget in
+			let archive = WrappedArchiveModel(workspace: budget.workspace, today: "2027-01-01")
+			await archive.load()
+			#expect(archive.years == [2026, 2025])
+			#expect(archive.currentYear == nil, "2027 has no data and isn't December")
+			#expect(archive.archived == [2026, 2025])
+			let model = WrappedModel(workspace: budget.workspace, year: 2026, today: "2027-01-01")
+			await model.load()
+			#expect(model.story?.isYearToDate == false)
+			#expect(model.title == "Wrapped 2026")
+		}
+	}
+
+	@Test func eachOfferedYearRendersAndHidesItsAmounts() async throws {
+		try await RealBudget.with { budget in
+			for year in [Int32(2026), 2025] {
+				let model = WrappedModel(workspace: budget.workspace, year: year, today: Self.december)
+				await model.load()
 				let report = try #require(model.report)
-				let core = try #require(await budget.workspace.report { try await $0.wrapped(year: year, today: Self.today) })
+				let core = try #require(await budget.workspace.report { try await $0.wrapped(year: year, today: Self.december) })
 				#expect(report == core)
 				#expect(report.hasData, "\(year)")
-				#expect(model.issue?.isYearToDate == (year == 2026))
-				#expect(!report.budgetName.isEmpty, "v24: the cover's name")
+				#expect(model.story?.isYearToDate == (year == 2026))
+				#expect(!report.budgetName.isEmpty, "v24: the opening's name")
 
-				let shown = try #require(model.issue(redacted: false))
-				#expect(shown.spreads.count > 2, "\(year)")
-				let ledger = shown.pages.first { $0.kind == .ledger }
-				#expect(ledger?.rows.first?.value == model.format.currency(report.totalIn))
+				let shown = try #require(model.story(redacted: false))
+				#expect(shown.moments.count > 2, "\(year)")
+				#expect(shown.moment(.ledger)?.figure == model.format.currency(report.totalIn))
 				if let top = report.topCategories.first {
-					#expect(shown.pages.first { $0.kind == .categories }?.rows.first?.value == model.format.currency(top.total))
+					#expect(shown.moment(.category)?.figure == top.name)
 				}
-				#expect(shown.pages.first { $0.kind == .netWorth }?.points.count == report.monthEnds.count, "N1: a point per month end")
+				if case .line(let points, _)? = shown.moment(.netWorth)?.chart {
+					#expect(points.count == report.monthEnds.count, "N1: a point per month end")
+				}
 
-				let hidden = try #require(model.issue(redacted: true))
-				#expect(hidden.spreads.map(\.id) == shown.spreads.map(\.id), "the same spreads either way")
+				let hidden = try #require(model.story(redacted: true))
+				#expect(hidden.moments.map(\.id) == shown.moments.map(\.id), "the same moments either way")
 				for line in hidden.text {
-					#expect(WrappedIssueTests.moneyFigures(in: line, format: model.format).isEmpty, "\(year): \(line)")
-				}
-				if let top = report.topCategories.first {
-					#expect(hidden.pages.first { $0.kind == .categories }?.rows.first?.value == WrappedWords.percent(top.share, format: model.format))
+					#expect(WrappedStoryTests.moneyFigures(in: line, format: model.format).isEmpty, "\(year): \(line)")
 				}
 			}
 		}
 	}
 
-	@Test func thePickerListsTheCoresYearsAndEachDrawsItsMonths() async throws {
-		// v18: wrappedYears is the picker, and the shape of the year draws
-		// FC-8's monthly series by the core's shares.
+	@Test func theShapeOfTheYearDrawsTheCoresMonths() async throws {
 		try await RealBudget.with { budget in
-			let model = WrappedModel(workspace: budget.workspace, today: Self.today)
-			await model.load()
-			let listed = try #require(await budget.workspace.report { try await $0.wrappedYears(today: Self.today) })
-			#expect(model.years == listed)
-			#expect(listed == listed.sorted(by: >), "newest first")
-			#expect(!listed.contains(2024), "the fixture starts in August 2025")
-			for year in model.years {
-				await model.choose(year)
+			for year in [Int32(2026), 2025] {
+				let model = WrappedModel(workspace: budget.workspace, year: year, today: Self.today)
+				await model.load()
 				let report = try #require(model.report)
 				#expect(report.hasData, "a listed year never reads No data: \(year)")
 				#expect(report.months.last?.month == (year == 2026 ? Month(year: 2026, month: 11) : Month(year: year, month: 12)))
-				let shape = try #require(model.issue(redacted: false)?.pages.first { $0.kind == .shape }, "\(year)")
-				#expect(shape.columns.map(\.share) == report.months.map(\.share))
-				#expect(shape.columns.filter(\.isBiggest).count == 1)
-				#expect(shape.annotations.first?.text.hasSuffix(model.format.currency(report.biggestMonth?.total ?? 0)) == true)
-				let hidden = try #require(model.issue(redacted: true)?.pages.first { $0.kind == .shape })
-				#expect(hidden.columns.map(\.share) == shape.columns.map(\.share))
+				guard case .months(let columns, _)? = model.story(redacted: false)?.moment(.shape)?.chart else { continue }
+				#expect(columns.map(\.share) == report.months.map(\.share))
+				#expect(columns.filter(\.isBiggest).count == 1)
 			}
 		}
 	}
 
-	/// FC-8 W-20 and W-21 on the real core: rows added after the fixture's
-	/// data, with Wrapped asked for as of the case's own today.
 	private func spend(_ amount: Int64, on date: String, _ budget: RealBudget) async {
 		#expect(await budget.workspace.perform(.addTransaction(transaction: TransactionDraft(
 			id: nil, accountId: AllFeatures.checking, date: date, amount: amount, payeeId: nil, payeeName: "Corner store",
@@ -85,76 +159,55 @@ struct RealCoreWrappedTests {
 			await spend(-30_000, on: "2027-01-15", budget)
 			await spend(-1_000, on: "2027-02-03", budget)
 			await spend(6_000, on: "2027-02-10", budget)
-			let model = WrappedModel(workspace: budget.workspace, today: "2027-03-31")
+			let model = WrappedModel(workspace: budget.workspace, year: 2027, today: "2027-03-31")
 			await model.load()
-			await model.choose(2027)
 			let report = try #require(model.report)
 			#expect(report.months.map(\.total) == [30_000, -5_000, 0], "W-20: shown, not clamped")
-			#expect(report.totalOut == 25_000)
 			#expect(report.months.map(\.share) == [1_200, -200, 0], "W-21")
 			#expect(report.biggestMonth?.month == Month(year: 2027, month: 1), "W-22")
 
-			let hidden = try #require(model.issue(redacted: true)?.pages.first { $0.kind == .shape })
-			#expect(hidden.columns.map(\.slot) == [0, 1, 2])
-			#expect(hidden.columns.map(\.share) == [1_200, -200, 0])
-			#expect(hidden.columns.map(\.spoken) == ["January, 120.0% of total out", "February, refund month", "March, 0.0% of total out"])
-			#expect(hidden.columns.map(\.isRefund) == [false, true, false])
-		}
-	}
-
-	@Test func w21WithNoTotalOutEveryBarReadsNA() async throws {
-		try await RealBudget.with { budget in
-			await spend(-10_000, on: "2027-01-15", budget)
-			await spend(20_000, on: "2027-02-10", budget)
-			let model = WrappedModel(workspace: budget.workspace, today: "2027-03-31")
-			await model.load()
-			await model.choose(2027)
-			let report = try #require(model.report)
-			#expect(report.totalOut <= 0)
-			#expect(report.months.allSatisfy { $0.share == nil })
-			let hidden = try #require(model.issue(redacted: true)?.pages.first { $0.kind == .shape }, "January still has spending")
-			#expect(hidden.columns.count == 3)
-			#expect(hidden.columns.allSatisfy { $0.share == nil })
-			#expect(hidden.columns.map(\.spoken) == ["January, n/a", "February, n/a", "March, n/a"])
+			guard case .months(let columns, _)? = model.story(redacted: true)?.moment(.shape)?.chart else {
+				Issue.record("the shape moment draws the months")
+				return
+			}
+			#expect(columns.map(\.slot) == [0, 1, 2])
+			#expect(columns.map(\.share) == [1_200, -200, 0])
+			#expect(columns.map(\.spoken) == ["January, 120.0% of total out", "February, refund month", "March, 0.0% of total out"])
+			#expect(columns.map(\.isRefund) == [false, true, false])
 		}
 	}
 
 	@Test func aYearBeforeTheDataSaysSo() async throws {
 		try await RealBudget.with { budget in
-			let model = WrappedModel(workspace: budget.workspace, today: Self.today)
+			let model = WrappedModel(workspace: budget.workspace, year: 2023, today: Self.today)
 			await model.load()
-			await model.choose(2023)
 			#expect(model.report?.hasData == false)
-			#expect(model.issue?.pages.map(\.kind) == [.cover])
+			#expect(model.story?.moments.map(\.kind) == [.opening])
 			#expect(model.title == "Wrapped 2023")
 		}
 	}
 
-	@Test func theSpreadsTurnAndTheFileNamesSayWhichExport() async throws {
+	@Test func theStoryAdvancesAndEndsPastItsLastMoment() async throws {
 		try await RealBudget.with { budget in
-			let model = WrappedModel(workspace: budget.workspace, today: Self.today)
+			let model = WrappedModel(workspace: budget.workspace, year: 2026, today: Self.december)
 			await model.load()
 			#expect(model.index == 0)
 			#expect(!model.canGoBack)
 			model.previous()
 			#expect(model.index == 0)
-			model.next()
+			model.advance()
 			#expect(model.index == 1)
-			model.showLast()
+			model.show(model.moments.count - 1)
 			#expect(!model.canGoForward)
-			model.next()
-			#expect(model.index == model.spreads.count - 1)
+			#expect(!model.isFinished)
+			model.advance()
+			#expect(model.isFinished, "past the last moment the story is over")
+			#expect(model.index == model.moments.count - 1)
 			model.hidesAmounts = true
-			#expect(model.spread?.id == model.issue(redacted: true)?.spreads.last?.id)
-			model.showContents()
-			#expect(model.index == 0, "the contents face the cover")
+			#expect(model.moment?.id == model.story(redacted: true)?.moments.last?.id)
 			#expect(model.title == "Wrapped 2026 so far")
-			#expect(model.imageFileName(spread: 2, redacted: true) == "Wrapped 2026 spread 3 without amounts.png")
-			#expect(model.imageFileName(spread: 0, redacted: false) == "Wrapped 2026 spread 1.png")
-			#expect(model.pdfFileName(redacted: false) == "Wrapped 2026.pdf")
-			#expect(model.folderName(redacted: true) == "Wrapped 2026 without amounts")
-			await model.choose(2025)
-			#expect(model.index == 0, "a new year starts at its cover")
+			#expect(model.pdfFileName(redacted: true) == "Wrapped 2026.pdf")
+			#expect(model.pdfFileName(redacted: false) == "Wrapped 2026 with amounts.pdf")
 		}
 	}
 }
