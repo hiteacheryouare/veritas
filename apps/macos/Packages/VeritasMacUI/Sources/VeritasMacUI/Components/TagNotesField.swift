@@ -56,20 +56,40 @@ private struct TagNotesFieldRepresentable: NSViewRepresentable {
 		var parent: TagNotesFieldRepresentable
 		weak var field: NSTextField?
 		private var popover: NSPopover?
+		private var selectionObserver: (any NSObjectProtocol)?
+		private var lastQuery: (text: String, cursor: UInt32)?
+		private var isApplyingEdit = false
 
 		init(_ parent: TagNotesFieldRepresentable) {
 			self.parent = parent
 		}
 
+		func controlTextDidBeginEditing(_ notification: Notification) {
+			guard let editor = field?.currentEditor() else { return }
+			selectionObserver = NotificationCenter.default.addObserver(forName: NSTextView.didChangeSelectionNotification, object: editor, queue: .main) { [weak self] _ in
+				MainActor.assumeIsolated { self?.refreshSuggestions() }
+			}
+		}
+
 		func controlTextDidChange(_ notification: Notification) {
-			guard let field, let editor = field.currentEditor() else { return }
+			guard let field else { return }
 			parent.text = field.stringValue
-			let cursor = UInt32(editor.selectedRange.location)
+			refreshSuggestions()
+		}
+
+		private func refreshSuggestions() {
+			guard !isApplyingEdit, let field, let editor = field.currentEditor() else { return }
 			let text = field.stringValue
+			let cursor = UInt32(editor.selectedRange.location)
+			guard lastQuery?.text != text || lastQuery?.cursor != cursor else { return }
+			lastQuery = (text, cursor)
 			Task { await parent.completion.update(text: text, cursor: cursor) }
 		}
 
 		func controlTextDidEndEditing(_ notification: Notification) {
+			selectionObserver.map(NotificationCenter.default.removeObserver)
+			selectionObserver = nil
+			lastQuery = nil
 			Task { @MainActor in
 				try? await Task.sleep(for: .milliseconds(200))
 				parent.completion.dismiss()
@@ -95,8 +115,11 @@ private struct TagNotesFieldRepresentable: NSViewRepresentable {
 			Task {
 				guard let edit = await parent.completion.accept(index, in: current) else { return }
 				field.window?.makeFirstResponder(field)
+				isApplyingEdit = true
 				field.stringValue = edit.text
 				field.currentEditor()?.selectedRange = NSRange(location: Int(edit.cursor), length: 0)
+				isApplyingEdit = false
+				lastQuery = (edit.text, edit.cursor)
 				parent.text = edit.text
 			}
 		}
@@ -127,22 +150,25 @@ private struct TagSuggestionList: View {
 	let choose: (Int) -> Void
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: 0) {
-				ForEach(Array(model.items.enumerated()), id: \.offset) { index, item in
-					row(item)
-						.padding(.horizontal, Spacing.s2)
-						.padding(.vertical, Spacing.s1)
-						.frame(maxWidth: .infinity, alignment: .leading)
-						.background(index == model.highlighted ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
-						.contentShape(.rect)
-						.onHover { if $0 { model.highlight(index) } }
-						.onTapGesture { choose(index) }
-						.accessibilityElement(children: .combine)
-						.accessibilityAddTraits(index == model.highlighted ? [.isButton, .isSelected] : .isButton)
-						.accessibilityIdentifier("tagSuggestion.\(item.name)")
+		ScrollViewReader { proxy in
+			ScrollView {
+				VStack(alignment: .leading, spacing: 0) {
+					ForEach(Array(model.items.enumerated()), id: \.offset) { index, item in
+						row(item)
+							.padding(.horizontal, Spacing.s2)
+							.padding(.vertical, Spacing.s1)
+							.frame(maxWidth: .infinity, alignment: .leading)
+							.background(index == model.highlighted ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
+							.contentShape(.rect)
+							.onHover { if $0 { model.highlight(index) } }
+							.onTapGesture { choose(index) }
+							.accessibilityElement(children: .combine)
+							.accessibilityAddTraits(index == model.highlighted ? [.isButton, .isSelected] : .isButton)
+							.accessibilityIdentifier("tagSuggestion.\(item.name)")
+					}
 				}
 			}
+			.onChange(of: model.highlighted) { _, index in proxy.scrollTo(index) }
 		}
 		.frame(width: 240)
 		.frame(maxHeight: 180)

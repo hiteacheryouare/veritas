@@ -10,14 +10,6 @@ public enum TagColor {
 		"#FFAEAE", "#FFCCFF", "#E4D4FF", "#B0B0FF", "#D8FFFF", "#CFE5CF", "#FFFFB2", "#FFD5B3", "#E4D3C3", "#DADADA"
 	]
 
-	/// What a typed hex color means: Actual's `parseHexColor`, six digits with or without the `#`.
-	public static func parse(_ typed: String) -> String? {
-		let trimmed = typed.trimmingCharacters(in: .whitespaces)
-		let digits = trimmed.hasPrefix("#") ? String(trimmed.dropFirst()) : trimmed
-		guard digits.count == 6, digits.allSatisfy(\.isHexDigit) else { return nil }
-		return "#" + digits.uppercased()
-	}
-
 	/// Actual draws a custom-colored chip's label black or white, whichever the
 	/// W3C brightness formula says contrasts with the background.
 	public static func prefersDarkText(on hex: String) -> Bool {

@@ -19,14 +19,12 @@ struct TagColorPicker: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			HStack {
-				TagChip(name: tag, color: TagColor.parse(hex) ?? current)
+				TagChip(name: tag, color: TagColor.components(hex) == nil ? current : hex)
 				Spacer()
 				TextField("Hex color", text: $hex, prompt: Text("#RRGGBB"))
 					.textFieldStyle(.roundedBorder)
 					.frame(width: 96)
-					.onSubmit {
-						if let color = TagColor.parse(hex) { pick(color) }
-					}
+					.onSubmit { pick(hex) }
 					.accessibilityIdentifier("tagColor.hex")
 			}
 			LazyVGrid(columns: Array(repeating: GridItem(.fixed(22), spacing: Spacing.s2), count: 10), spacing: Spacing.s2) {

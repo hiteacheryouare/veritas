@@ -120,7 +120,9 @@ public final class BudgetScreenModel {
 
 	/// Folds or opens one group. With `all`, every group follows the one that
 	/// was clicked: all fold when it was open, all open when it was folded.
-	public func toggleGroup(_ groupID: String, all: Bool = false) {
+	/// An open Budgeted edit in a group that folds is saved first, or dropped
+	/// when its amount can't be read.
+	public func toggleGroup(_ groupID: String, all: Bool = false) async {
 		let fold = !isCollapsed(groupID)
 		var folded = workspace.collapsedGroups
 		if all {
@@ -129,6 +131,10 @@ public final class BudgetScreenModel {
 			folded.insert(groupID)
 		} else {
 			folded.remove(groupID)
+		}
+		if let id = editingID, let owner = group(of: id)?.id, folded.contains(owner) {
+			await commitEditing()
+			cancelEditing()
 		}
 		workspace.setCollapsedGroups(folded)
 		if let selection, !envelopeIDs.contains(selection) {
@@ -418,7 +424,7 @@ public final class BudgetScreenModel {
 	}
 
 	public func createEnvelope(in groupID: String, named name: String) async -> Bool {
-		if isCollapsed(groupID) { toggleGroup(groupID) }
+		if isCollapsed(groupID) { await toggleGroup(groupID) }
 		return await run(.createCategory(groupId: groupID, name: name))
 	}
 
