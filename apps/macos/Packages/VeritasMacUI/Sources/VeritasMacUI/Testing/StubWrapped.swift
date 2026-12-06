@@ -116,7 +116,7 @@ enum StubWrapped {
 			noSpend: WrappedNoSpend(first: "2026-01-01", last: last, days: UInt32(dates.count), evaluatedDays: evaluated, longest: WrappedStreak(start: "2026-06-03", days: 9), current: isCurrent ? 3 : nil, dates: dates),
 			completedGoalIds: ["vet", "tires"],
 			netWorthStart: 7_200_000, netWorthEnd: 11_183_000, netWorthChange: 3_983_000,
-			priorYear: WrappedPriorYear(totalIn: .basisPoints(value: 750), totalOut: .basisPoints(value: -320), net: .basisPoints(value: 4_100), from: nil),
+			priorYear: WrappedPriorYear(totalIn: .basisPoints(value: 750), totalOut: .basisPoints(value: -320), net: .basisPoints(value: 4_100), priorNet: 1_617_700, from: nil),
 			shares: WrappedShares(
 				outVsIn: 729, net: 271, debtPaydown: 62, savings: 114, biggestMonth: 132, netWorthChange: 553,
 				otherCategories: 219, otherGroups: 219, otherPayees: 224, typicalMonth: 94

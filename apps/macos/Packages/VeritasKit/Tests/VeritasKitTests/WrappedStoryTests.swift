@@ -40,7 +40,7 @@ struct WrappedStoryTests {
 				dates: ["2027-01-05", "2027-01-07", "2027-01-08", "2027-01-11", "2027-01-14"]),
 			completedGoalIds: ["laptop", "trip"],
 			netWorthStart: 720_000, netWorthEnd: 1_118_300, netWorthChange: 398_300,
-			priorYear: prior ?? WrappedPriorYear(totalIn: .basisPoints(value: 750), totalOut: .newThisYear, net: .basisPoints(value: 15_000), from: nil),
+			priorYear: prior ?? WrappedPriorYear(totalIn: .basisPoints(value: 750), totalOut: .newThisYear, net: .basisPoints(value: 15_000), priorNet: 20_000, from: nil),
 			shares: WrappedShares(outVsIn: 1_150, net: -150, debtPaydown: 120, savings: 0, biggestMonth: 261, netWorthChange: 553, otherCategories: 78, otherGroups: nil, otherPayees: nil, typicalMonth: 247),
 			funFacts: [
 				.priorYear(measure: .totalIn, basisPoints: 750),
@@ -196,6 +196,23 @@ struct WrappedStoryTests {
 		#expect(Self.moment(.ledger, report)?.detail == "$1,150.00 was spent. That left $300.00, 3.2% less than in 2026.")
 	}
 
+	@Test func w9c_aPriorYearThatCameUpShortIsNotCalledLess() {
+		var report = Self.report()
+		report.net = 50_000
+		report.shares.net = 500
+		report.priorYear.net = .basisPoints(value: 2_500)
+		report.priorYear.priorNet = 40_000
+		#expect(Self.moment(.ledger, report)?.detail?.contains("That left $500.00, 25% more than in 2026.") == true)
+		report.net = 10_000
+		report.priorYear.net = .basisPoints(value: 15_000)
+		report.priorYear.priorNet = -20_000
+		let detail = Self.moment(.ledger, report)?.detail ?? ""
+		#expect(detail.contains("That left $100.00.") && !detail.contains("more than") && !detail.contains("less than"), "\(detail)")
+		report.priorYear.priorNet = 0
+		let zero = Self.moment(.ledger, report)?.detail ?? ""
+		#expect(!zero.contains("than in 2026"), "\(zero)")
+	}
+
 	@Test func paidDownAndSavedKeepTheTwoApart() {
 		var report = Self.report()
 		report.savings = 48_000
@@ -210,6 +227,77 @@ struct WrappedStoryTests {
 		report.debtPaydown = 0
 		#expect(Self.moment(.paidDown, report)?.figure == "$480.00", "a half that is 0 is skipped")
 		#expect(Self.moment(.paidDown, report)?.line == "moved to savings.")
+	}
+
+	/// W-45: a half below 0 is written with its magnitude and the direction in words.
+	@Test func w45_savingsTakenOutReadsMovedOutOfSavings() {
+		var report = Self.report()
+		report.debtPaydown = 0
+		report.savings = -25_000
+		report.shares.debtPaydown = nil
+		report.shares.savings = -250
+		let shown = Self.moment(.paidDown, report)
+		#expect(shown?.figure == "$250.00")
+		#expect(shown?.line == "moved out of savings.")
+		#expect(shown?.detail == nil)
+		let hidden = Self.moment(.paidDown, report, redacted: true)
+		#expect(hidden?.figure == "25.0%")
+		#expect(hidden?.line == "of what came in moved out of savings.")
+		report.shares.savings = nil
+		let absent = Self.moment(.paidDown, report, redacted: true)
+		#expect(absent?.figure == WrappedWords.notApplicable)
+		#expect(absent?.line == "Moved out of savings, as a share of what came in.")
+	}
+
+	@Test func w45_debtAddedToReadsAddedToDebtAndTheDetailFollows() {
+		var report = Self.report()
+		report.debtPaydown = -12_000
+		report.savings = 25_000
+		report.shares.debtPaydown = -120
+		report.shares.savings = 250
+		let shown = Self.moment(.paidDown, report)
+		#expect(shown?.figure == "$120.00")
+		#expect(shown?.line == "added to debt.")
+		#expect(shown?.detail == "$250.00 moved to savings.")
+		#expect(shown?.chart == nil, "a chart needs both halves above 0")
+		let hidden = Self.moment(.paidDown, report, redacted: true)
+		#expect(hidden?.figure == "12.0%")
+		#expect(hidden?.line == "of what came in was added to debt.")
+		#expect(hidden?.detail == "25.0% of what came in moved to savings.")
+		#expect(hidden?.chart == nil)
+		report.savings = -25_000
+		report.shares.savings = -250
+		#expect(Self.moment(.paidDown, report)?.detail == "$250.00 moved out of savings.")
+		#expect(Self.moment(.paidDown, report, redacted: true)?.detail == "25.0% of what came in moved out of savings.")
+		report.shares.debtPaydown = nil
+		report.shares.savings = nil
+		let absent = Self.moment(.paidDown, report, redacted: true)
+		#expect(absent?.line == "Added to debt, as a share of what came in.")
+		#expect(absent?.detail == "Moved out of savings, as a share of what came in.")
+	}
+
+	@Test func w45_noNegativeHalfPrintsASignOrAJudgmentWord() {
+		var report = Self.report()
+		report.debtPaydown = -12_000
+		report.savings = -25_000
+		report.shares.debtPaydown = -120
+		report.shares.savings = -250
+		for redacted in [false, true] {
+			let words = Self.lines(Self.moment(.paidDown, report, redacted: redacted)!).joined(separator: " ")
+			#expect(!words.contains("-") && !words.contains("\u{2212}"), "\(words)")
+			#expect(!words.contains("only") && !words.contains("just") && !words.contains("unfortunately"), "\(words)")
+		}
+	}
+
+	@Test func theTwoRowChartNeedsBothHalvesAboveZero() {
+		var report = Self.report()
+		report.savings = 48_000
+		report.shares.savings = 480
+		for redacted in [false, true] {
+			if case .ranking(let rows)? = Self.moment(.paidDown, report, redacted: redacted)?.chart {
+				#expect(rows.map(\.id) == ["debt", "savings"])
+			} else { Issue.record("two rows") }
+		}
 	}
 
 	@Test func theShapeOfTheYearDrawsTheCoresMonthsByShare() {

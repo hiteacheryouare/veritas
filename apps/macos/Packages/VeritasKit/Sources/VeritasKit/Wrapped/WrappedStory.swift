@@ -272,30 +272,60 @@ private struct WrappedStoryWriter {
 		return moment
 	}
 
-	private func paidDown() -> WrappedMoment? {
-		let hasDebt = report.debtPaydown != 0, hasSavings = report.savings != 0
-		guard hasDebt || hasSavings else { return nil }
-		let debt = redacted ? report.shares.debtPaydown : nil
-		let savings = redacted ? report.shares.savings : nil
-		var moment: WrappedMoment
-		var rest: String?
-		if hasDebt {
-			moment = WrappedMoment(kind: .paidDown, figure: redacted ? shareFigure(debt) : money(report.debtPaydown))
-			moment.line = redacted ? (debt == nil ? "Paid toward debt, as a share of what came in." : "of what came in paid toward debt.") : "paid toward debt."
-			if hasSavings {
-				rest = redacted
-					? (savings.map { "\(percent($0)) of what came in moved to savings." } ?? "Moved to savings, as a share of what came in.")
-					: "\(money(report.savings)) moved to savings."
+	private enum PaidHalf {
+		case debt, savings
+
+		func phrase(_ amount: Int64, redacted: Bool) -> String {
+			switch (self, amount < 0, redacted) {
+			case (.debt, false, false): "paid toward debt."
+			case (.debt, false, true): "of what came in paid toward debt."
+			case (.debt, true, false): "added to debt."
+			case (.debt, true, true): "of what came in was added to debt."
+			case (.savings, false, false): "moved to savings."
+			case (.savings, false, true): "of what came in moved to savings."
+			case (.savings, true, false): "moved out of savings."
+			case (.savings, true, true): "of what came in moved out of savings."
 			}
-		} else {
-			moment = WrappedMoment(kind: .paidDown, figure: redacted ? shareFigure(report.shares.savings) : money(report.savings))
-			moment.line = redacted ? (report.shares.savings == nil ? "Moved to savings, as a share of what came in." : "of what came in moved to savings.") : "moved to savings."
 		}
-		moment.detail = rest
-		if hasDebt, hasSavings, let debtShare = report.shares.debtPaydown, let savingsShare = report.shares.savings {
+
+		func label(_ amount: Int64) -> String {
+			switch (self, amount < 0) {
+			case (.debt, false): "Paid toward debt, as a share of what came in."
+			case (.debt, true): "Added to debt, as a share of what came in."
+			case (.savings, false): "Moved to savings, as a share of what came in."
+			case (.savings, true): "Moved out of savings, as a share of what came in."
+			}
+		}
+	}
+
+	private func paidFigure(_ amount: Int64, share: Int64?) -> String {
+		redacted ? shareFigure(share.map(abs)) : format.currencyMagnitude(amount)
+	}
+
+	private func paidLine(_ half: PaidHalf, _ amount: Int64, share: Int64?) -> String {
+		redacted && share == nil ? half.label(amount) : half.phrase(amount, redacted: redacted)
+	}
+
+	private func paidSentence(_ half: PaidHalf, _ amount: Int64, share: Int64?) -> String {
+		guard redacted else { return "\(paidFigure(amount, share: share)) \(half.phrase(amount, redacted: false))" }
+		guard let share else { return half.label(amount) }
+		return "\(percent(abs(share))) \(half.phrase(amount, redacted: true))"
+	}
+
+	private func paidDown() -> WrappedMoment? {
+		let debt = report.debtPaydown, savings = report.savings
+		let debtShare = report.shares.debtPaydown, savingsShare = report.shares.savings
+		let halves: [(half: PaidHalf, amount: Int64, share: Int64?)] = [(.debt, debt, debtShare), (.savings, savings, savingsShare)].filter { $0.1 != 0 }
+		guard let first = halves.first else { return nil }
+		var moment = WrappedMoment(kind: .paidDown, figure: paidFigure(first.amount, share: first.share))
+		moment.line = paidLine(first.half, first.amount, share: first.share)
+		if halves.count == 2 {
+			moment.detail = paidSentence(.savings, savings, share: savingsShare)
+		}
+		if let debtShare, let savingsShare, debt > 0, savings > 0, debtShare > 0, savingsShare > 0 {
 			moment.chart = .ranking([
-				WrappedMoment.Row(id: "debt", label: "Paid toward debt", value: redacted ? percent(debtShare) : money(report.debtPaydown), note: nil, share: debtShare),
-				WrappedMoment.Row(id: "savings", label: "Moved to savings", value: redacted ? percent(savingsShare) : money(report.savings), note: nil, share: savingsShare)
+				WrappedMoment.Row(id: "debt", label: "Paid toward debt", value: redacted ? percent(debtShare) : money(debt), note: nil, share: debtShare),
+				WrappedMoment.Row(id: "savings", label: "Moved to savings", value: redacted ? percent(savingsShare) : money(savings), note: nil, share: savingsShare)
 			])
 		}
 		return moment
@@ -449,7 +479,7 @@ private struct WrappedStoryWriter {
 			return "That came up \(format.currencyMagnitude(report.net)) short."
 		}
 		var sentence = "That left \(money(report.net))"
-		if report.priorYear.from == nil, case .basisPoints(let value) = report.priorYear.net, value != 0 {
+		if report.priorYear.from == nil, report.priorYear.priorNet > 0, case .basisPoints(let value) = report.priorYear.net, value != 0 {
 			let base = isYearToDate ? "at this point in \(previousYear)" : "in \(previousYear)"
 			sentence += ", \(WrappedWords.basisPoints(abs(value), format: format)) \(value > 0 ? "more" : "less") than \(base)"
 		}
