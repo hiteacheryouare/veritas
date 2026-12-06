@@ -62,13 +62,13 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 - Tab walks Payee, Amount, Envelope, Account, Date, Notes. Return saves and closes. ⌘Return saves and opens a fresh entry.
 - Typing `#` in Notes opens a list of existing tags, most used first, narrowed as you type. ↑ / ↓ pick one, Return or Tab inserts it. A tag that isn't in the list yet is added to it when the transaction is saved. Actual finds new tags in notes the same way (`tags-discover`, `reference/actual/packages/loot-core/src/server/tags/app.ts:30`).
 
-## Settings popup
+## Settings sheet
 
-- ⌘, or the sidebar's Settings opens a popup over the page you are on. The window behind sits under a blurring material and the card has a material background. Esc or a click outside closes it. The page behind keeps its place.
+- ⌘, or the sidebar's Settings opens a dialog over the page you are on. The page behind darkens and blurs, as in Bootstrap 6's Dialog. Esc, the close button or a click outside closes it. The page behind keeps its place.
 - The popup is modal. The page and toolbar behind it are disabled and hidden from VoiceOver, and ⌘1 to ⌘6, ⌘←/⌘→, ⌘N, ⌘K, ⌘F and ⌘D do nothing until it closes. Going anywhere else (a banner's button, an import that opens another budget) closes it. Esc closes only the popup. When it closes, the page takes keyboard focus back, so ↑ / ↓, Return and digits work without a click.
-- The index lists groups (💾 Backups, 🔄 Actual, 🎨 Appearance, 🤖 AI when the assistant is available), each with a name and a one-line description.
-- The search box matches a catalog of keywords per control ("dark mode", "retention", "location"). Every word has to match. A result opens its group, scrolls to the control and highlights it for about a second and a half. A group result opens the group at its top.
-- Clicking a group slides its page in from the right; ‹ Settings slides back. Reduce Motion swaps both for a cross-fade.
+- Sections run down the left: Appearance (theme and accent), Budget behavior (celebrate at $0, show hidden envelopes), Screens & layout (dense rows), Notifications & nudges (show the tour), Backups, Actual, and AI when the assistant is available. The open section is on the right.
+- The search box matches a catalog of keywords per control ("dark mode", "retention", "location"). Every word has to match. Results replace the open section. A result opens its section, scrolls to the control and highlights it for about a second and a half. A section result opens the section at its top.
+- Clicking a section cross-fades the right side. With Reduce Motion the dialog's own arrival is a fade too.
 
 ## Tags (Settings)
 

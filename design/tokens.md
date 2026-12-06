@@ -22,7 +22,7 @@ Direction: Quiet native's layout and grouped lists, with drain bars, semantic co
 
 ## Color
 
-Every color has a light and a dark value. There is no pure black or white anywhere, except `color-shadow` and the text on the all-assigned card.
+Every color has a light and a dark value. There is no pure black or white anywhere, except `color-shadow`, `color-surface-scrim` and the text on the all-assigned card.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -49,7 +49,7 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 | `color-brand-deep` | #1b107e | #120a4e | The splash's gradient runs from `color-brand` down to this |
 | `color-text-on-brand-secondary` | #cfcbf2 | #cfcbf2 | The splash's sentence, under `color-text-on-brand` |
 | `color-chart-baseline` | #3a3a42 | #e2e2e8 | The baseline line of a what-if chart. The compared what-ifs take chart series 1, 2 and 3 |
-| `color-surface-*` | | | window, sidebar (glass), grouped, raised (sheets, popovers), field, paper, scrim |
+| `color-surface-*` | | | window, sidebar (glass), grouped, raised (sheets, popovers), field, paper, scrim (black at 50%, 65% in dark, behind the Settings sheet) |
 | `color-text-*` | | | primary, secondary, tertiary, on-accent, paper. Secondary is #5d5d66 / #b0b0b9 and tertiary #5f5f68 / #afafb7: every text token reaches 4.5:1 on every surface, including rows tinted by selection or hover |
 | `color-surface-selected` | rgba(20, 22, 30, 0.08) | rgba(240, 240, 250, 0.12) | The selected sidebar row. Neutral, so it works with any accent; its text is `color-text-primary` |
 
@@ -174,12 +174,19 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `radius-field` | 6 |
 | `radius-bar` | 3 |
 
+## Blur
+
+| Token | Value |
+|---|---|
+| `blur-scrim` | 8 (the page behind the Settings sheet) |
+
 ## Motion
 
 `VeritasDesign/Motion.swift` mirrors these. Screens name a motion (`.motion(.settle, value:)`, `.motionTransition(.page)`, `Motion.perform(.morph) { }`) and never write a duration, curve or spring; `MotionEnforcementTests` fails the build if they do. The full system is in `motion.md`.
 
 | Token | Value | Reduce Motion | Use |
 |---|---|---|---|
+| `duration-overlay` | 300 ms | 150 ms fade | The Settings backdrop darkening and blurring and its card arriving, eased with `easing-overlay` |
 | `duration-instant` | 90 ms | 0 | Hover, press, focus |
 | `duration-fast` | 150 ms | 0 | Selection, drain bars, a figure cross-fading after a commit, spinners |
 | `duration-sheet` | 220 ms | 150 ms fade | Banners and bars arriving, question bubbles, the empty state's words and buttons |
@@ -198,5 +205,6 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `spring-turn` | 480 ms, bounce 0 | 150 ms fade | Wrapped cards and spreads |
 | `easing-standard` | cubic-bezier(0.2, 0.7, 0.2, 1) | | Everything that appears or changes |
 | `easing-exit` | cubic-bezier(0.4, 0, 1, 1) | | Things that leave |
+| `easing-overlay` | cubic-bezier(0.22, 1, 0.36, 1) | | Modal overlays: the Settings backdrop and card |
 
 Springs never bounce: an overshooting bar would show an amount that isn't real. With Reduce Motion on, anything that moves, scales or resizes becomes a short fade, small changes happen at once, and nothing loops. In debug builds, the launch argument `-MotionTimeScale 5` slows every motion five times.

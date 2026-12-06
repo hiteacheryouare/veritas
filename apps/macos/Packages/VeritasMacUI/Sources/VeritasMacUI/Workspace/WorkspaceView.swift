@@ -86,6 +86,8 @@ struct WorkspaceView: View {
 			if !shown { Task { @MainActor in model.focusRequest += 1 } }
 		}
 		.accessibilityHidden(model.isSettingsShown)
+		.blur(radius: model.isSettingsShown ? Blur.scrim : 0)
+		.motion(.overlay, value: model.isSettingsShown)
 		.onChange(of: model.overview?.directory) { model.isSettingsShown = false }
 		.overlay {
 			if model.isSettingsShown {

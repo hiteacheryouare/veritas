@@ -7,7 +7,7 @@ public extension ColorToken {
 	static let surfaceRaised = ColorToken(light: RGBA(0xfbfbfc), dark: RGBA(0x2e2e34))
 	static let surfaceField = ColorToken(light: RGBA(0xfdfdfe), dark: RGBA(0x1a1a1e))
 	static let surfacePaper = ColorToken(light: RGBA(0xfcfcfa), dark: RGBA(0xf4f4f1))
-	static let surfaceScrim = ColorToken(light: RGBA(0x1c1e26, alpha: 0.22), dark: RGBA(0x06060c, alpha: 0.45))
+	static let surfaceScrim = ColorToken(light: RGBA(0x000000, alpha: 0.5), dark: RGBA(0x000000, alpha: 0.65))
 	static let surfaceHover = ColorToken(light: RGBA(0x14161e, alpha: 0.04), dark: RGBA(0xf0f0fa, alpha: 0.05))
 	static let surfaceControl = ColorToken(light: RGBA(0xfafafc, alpha: 0.85), dark: RGBA(0x3c3d44, alpha: 0.8))
 	static let edgeWindow = ColorToken(light: RGBA(0x14161e, alpha: 0.12), dark: RGBA(0xf0f0fa, alpha: 0.12))

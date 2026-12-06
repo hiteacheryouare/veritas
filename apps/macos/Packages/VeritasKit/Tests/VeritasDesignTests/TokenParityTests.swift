@@ -22,7 +22,7 @@ struct TokenParityTests {
 		"size-ring": Size.ring, "size-ring-large": Size.ringLarge,
 		"radius-window": Radius.window, "radius-panel": Radius.panel, "radius-sheet": Radius.sheet,
 		"radius-section": Radius.section, "radius-control": Radius.control, "radius-field": Radius.field,
-		"radius-bar": Radius.bar,
+		"radius-bar": Radius.bar, "blur-scrim": Blur.scrim,
 		"text-caption": TextSize.caption.rawValue, "text-body": TextSize.body.rawValue,
 		"text-heading": TextSize.heading.rawValue, "text-title": TextSize.title.rawValue,
 		"text-display": TextSize.display.rawValue, "text-showcase": TextSize.showcase.rawValue
@@ -31,12 +31,12 @@ struct TokenParityTests {
 	/// Each motion token and the motion whose duration it mirrors, normally and with Reduce Motion.
 	static let motions: [String: Motion] = [
 		"duration-instant": .instant, "duration-fast": .fast, "duration-sheet": .sheet,
-		"duration-page": .pageIn, "duration-page-exit": .pageOut, "duration-story": .turn, "duration-launch": .launch, "duration-launch-draw-on": .launchDrawOn,
+		"duration-overlay": .overlay, "duration-page": .pageIn, "duration-page-exit": .pageOut, "duration-story": .turn, "duration-launch": .launch, "duration-launch-draw-on": .launchDrawOn,
 		"spring-settle": .settle, "spring-morph": .morph, "spring-push": .push, "spring-turn": .turn
 	]
 
 	static let otherMirrored: Set<String> = Set(motions.keys).union([
-		"delay-page", "duration-stage", "duration-highlight", "duration-confetti", "easing-standard", "easing-exit", "line-tight", "line-body"
+		"delay-page", "duration-stage", "duration-highlight", "duration-confetti", "easing-standard", "easing-exit", "easing-overlay", "line-tight", "line-body"
 	])
 
 	let css: String
@@ -97,6 +97,7 @@ struct TokenParityTests {
 		#expect(value("duration-confetti") == milliseconds(Motion.Duration.confetti))
 		#expect(value("easing-standard") == bezier(.standard))
 		#expect(value("easing-exit") == bezier(.exit))
+		#expect(value("easing-overlay") == bezier(.overlay))
 	}
 
 	private func milliseconds(_ seconds: Double) -> String {

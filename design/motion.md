@@ -62,6 +62,7 @@ Values for option B. All live in `VeritasDesign/Motion.swift` and mirror `design
 
 | Token | Enter | Exit | Use |
 |---|---|---|---|
+| `overlay` | 300 ms | 300 ms | The Settings backdrop darkening and blurring and its card arriving. With Reduce Motion a 150 ms fade |
 | `instant` | 90 ms | 90 ms | Hover tint, press, focus ring |
 | `fast` | 150 ms | 90 ms | Selection, drain bar, value cross-fade, spinner fade (unchanged) |
 | `sheet` | 220 ms | 150 ms | Banners and bars arriving, Mo Nee bubbles, the empty state's words and buttons, coach mark fade (unchanged). A sheet's steps use `fast` in and `leave` out, not `sheet` |
@@ -79,6 +80,7 @@ Exits are explicit rather than a formula, but they follow ArenaSwap's rule of ro
 |---|---|---|
 | `standard` | `cubic-bezier(0.2, 0.7, 0.2, 1)` | Everything that appears or changes (unchanged) |
 | `exit` | `cubic-bezier(0.4, 0, 1, 1)` | Things that leave (unchanged) |
+| `overlay` | `cubic-bezier(0.22, 1, 0.36, 1)` | The Settings backdrop and card, from Bootstrap 6's `--transition-timing-overlay` |
 | `linear` | linear | Determinate progress only (import, export) |
 
 ### Springs
@@ -132,7 +134,9 @@ Going back (⌘[ or the back button) restores the previous scroll position. The 
 
 ### Settings popup
 
-The popup is not an AppKit sheet. Its scrim uses `fade`, its card uses `rise`, and the scrim is a material, with no separate blur. Drilling into a group uses `push` and ‹ Settings uses `pop`. A search highlight fades in and out over `fast` and holds for `duration-highlight`; the scroll to it waits for the `push` duration. No new presets.
+The sheet is not an AppKit sheet. It matches Bootstrap 6's Dialog (`research.md`): a black scrim at 50% (65% in dark, `color-surface-scrim`) fades in while the page behind it blurs by `blur-scrim` (8 pt), over `overlay` (0.3 s, `cubic-bezier(0.22, 1, 0.36, 1)`). The card rises 8 pt over the same curve (`MotionTransition.dialog`; the scrim is `.scrim`). Closing runs it backwards. With Reduce Motion the scrim and blur take a 150 ms fade and the card does not move.
+
+Sections sit in a list down the left and switching one cross-fades the right side in place (`fade`). Searching replaces the right side with results. A search highlight fades in and out over `fast` and holds for `duration-highlight`; the scroll to it waits one `fast`.
 
 ### To Budget reaches $0
 
