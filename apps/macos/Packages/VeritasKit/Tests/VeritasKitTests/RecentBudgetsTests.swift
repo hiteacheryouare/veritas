@@ -292,20 +292,33 @@ struct RecentBudgetsTests {
 		#expect(model.recents.entries.map(\.name) == ["b"])
 	}
 
-	@Test func deletingABudgetDropsItsSavedStatementPackets() async {
+	@Test func deletingABudgetDropsEverythingTheMacKeptForIt() async throws {
 		let settings = InMemoryBudgetSettings()
 		var packet = StatementPacket.standard()
 		packet.addPreface()
-		for year in [2025, 2026] {
-			settings.setStatementPacket(packet, for: Self.folder("a"), year: year)
-			settings.setStatementPacket(packet, for: Self.folder("b"), year: year)
+		let backups = URL(filePath: "/tmp/backups", directoryHint: .isDirectory)
+		for name in ["a", "b"] {
+			let folder = Self.folder(name)
+			for year in [2025, 2026] { settings.setStatementPacket(packet, for: folder, year: year) }
+			try settings.rememberBackupFolder(backups, for: folder)
+			settings.setBackupSchedule(.daily, for: folder)
+			settings.setCollapsedGroups(["housing"], for: folder)
+			settings.setPins([.goal(id: "g")], for: folder)
 		}
 		let model = WorkspaceModel(library: SwitchingLibrary(), localSettings: settings, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
 		model.askToDelete(name: "a", folder: Self.folder("a"))
 		await model.confirmDeletion(model.pendingDeletion!)
 		#expect(settings.statementPacket(for: Self.folder("a"), year: 2025) == nil)
 		#expect(settings.statementPacket(for: Self.folder("a"), year: 2026) == nil)
+		#expect(settings.backupFolder(for: Self.folder("a")) == nil)
+		#expect(settings.backupSchedule(for: Self.folder("a")) == .off)
+		#expect(settings.collapsedGroups(for: Self.folder("a")).isEmpty)
+		#expect(settings.pins(for: Self.folder("a")).isEmpty)
 		#expect(settings.statementPacket(for: Self.folder("b"), year: 2026) == packet)
+		#expect(settings.backupFolder(for: Self.folder("b")) == backups)
+		#expect(settings.backupSchedule(for: Self.folder("b")) == .daily)
+		#expect(settings.collapsedGroups(for: Self.folder("b")) == ["housing"])
+		#expect(settings.pins(for: Self.folder("b")).count == 1)
 	}
 
 	@Test func aBudgetOpenInAnotherWindowIsntDeleted() async {

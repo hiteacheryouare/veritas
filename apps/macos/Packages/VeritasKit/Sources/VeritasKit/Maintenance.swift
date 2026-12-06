@@ -69,8 +69,6 @@ public protocol LocalBudgetSettings: Sendable {
 	/// The statement packet's layout and text for a statement year, kept here and not in the budget file.
 	func statementPacket(for budget: URL, year: Int) -> StatementPacket?
 	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int)
-	/// Drops every year's packet for a budget that was deleted.
-	func clearStatementPackets(for budget: URL)
 	/// The category groups folded shut on the Budget screen. Actual keeps this
 	/// per device too (`budget.collapsed`), never in the budget file.
 	func collapsedGroups(for budget: URL) -> Set<String>
@@ -78,6 +76,8 @@ public protocol LocalBudgetSettings: Sendable {
 	/// The sidebar's pinned reports, accounts and goals, in order.
 	func pins(for budget: URL) -> [Pin]
 	func setPins(_ pins: [Pin], for budget: URL)
+	/// Drops everything kept here for a budget that was deleted.
+	func forget(_ budget: URL)
 }
 
 public extension AuditCheck {

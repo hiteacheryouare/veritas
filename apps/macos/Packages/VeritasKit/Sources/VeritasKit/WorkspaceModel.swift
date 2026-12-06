@@ -610,8 +610,7 @@ public final class WorkspaceModel {
 			return
 		}
 		recents.remove(deletion.folder)
-		localSettings.setPins([], for: deletion.folder)
-		localSettings.clearStatementPackets(for: deletion.folder)
+		localSettings.forget(deletion.folder)
 		budgetList?.removeAll { RecentBudgets.key($0.folder) == RecentBudgets.key(deletion.folder) }
 	}
 
