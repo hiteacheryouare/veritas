@@ -31,7 +31,7 @@ struct AmountTextField: NSViewRepresentable {
 			.withDesign(.rounded)
 		view.delegate = context.coordinator
 		view.bezelStyle = .roundedBezel
-		view.focusRingType = .exterior
+		view.focusRingType = .none
 		view.setAccessibilityIdentifier("amountField")
 		return view
 	}
@@ -53,6 +53,7 @@ struct AmountTextField: NSViewRepresentable {
 			}
 		}
 		view.hasProblem = field.problem != nil
+		view.refreshBorder()
 	}
 
 	func makeCoordinator() -> Coordinator {
@@ -97,7 +98,28 @@ final class FocusingTextField: NSTextField {
 	var opensWithSelection = true
 
 	var hasProblem = false {
-		didSet { layer?.borderWidth = hasProblem ? 1.5 : 0 }
+		didSet { refreshBorder() }
+	}
+
+	private var isFocused = false
+
+	/// The system's focus ring can't take the accent, so the field draws its own.
+	func refreshBorder() {
+		layer?.borderWidth = hasProblem ? 1.5 : (isFocused ? 2 : 0)
+		layer?.borderColor = (hasProblem ? ColorToken.moneyOverspent.nsColor : ColorToken.focusRing.nsColor).cgColor
+	}
+
+	override func becomeFirstResponder() -> Bool {
+		let accepted = super.becomeFirstResponder()
+		isFocused = accepted
+		refreshBorder()
+		return accepted
+	}
+
+	override func textDidEndEditing(_ notification: Notification) {
+		super.textDidEndEditing(notification)
+		isFocused = false
+		refreshBorder()
 	}
 
 	override func viewDidMoveToWindow() {
@@ -105,7 +127,7 @@ final class FocusingTextField: NSTextField {
 		guard let window else { return }
 		wantsLayer = true
 		layer?.cornerRadius = Radius.field
-		layer?.borderColor = NSColor(Color(ColorToken.moneyOverspent)).cgColor
+		refreshBorder()
 		guard takesFocus else { return }
 		window.makeFirstResponder(self)
 		if opensWithSelection {

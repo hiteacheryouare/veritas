@@ -39,6 +39,23 @@ struct AccentChoiceTests {
 		}
 	}
 
+	/// The parts of a text field that follow the accent: the selection (the fill at 40%
+	/// over the field, under the text) and the caret and focus ring, which are marks of their own.
+	@Test func selectionCaretAndFocusRingStayLegibleInEveryAccent() {
+		for choice in AccentChoice.allCases {
+			for dark in [false, true] {
+				let mode = dark ? "dark" : "light"
+				for (name, token) in ContrastTests.opaqueSurfaces {
+					let field = token.value(dark: dark)
+					let selection = Contrast.over(choice.fill.value(dark: dark).with(alpha: 0.4), field)
+					let text = ColorToken.textPrimary.value(dark: dark)
+					#expect(Contrast.ratio(text, selection) >= 4.5, "\(choice) selected text on \(name), \(mode)")
+					#expect(Contrast.ratio(choice.ink.value(dark: dark), field) >= 3, "\(choice) caret and focus ring on \(name), \(mode)")
+				}
+			}
+		}
+	}
+
 	@Test func theChoiceIsKeptAsAnAppPreference() throws {
 		let suite = try #require(UserDefaults(suiteName: "veritas-accent-test"))
 		suite.removePersistentDomain(forName: "veritas-accent-test")

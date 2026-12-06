@@ -69,9 +69,12 @@ struct RegisterTable: NSViewRepresentable {
 				Task { @MainActor in table.window?.makeFirstResponder(table) }
 			}
 		}
+		let accent = AccentSelection.shared.choice
+		let accentChanged = coordinator.accent != accent
+		coordinator.accent = accent
 		let tagsChanged = coordinator.tags != notes.tags
 		coordinator.tags = notes.tags
-		if coordinator.revision != model.revision {
+		if coordinator.revision != model.revision || accentChanged {
 			coordinator.revision = model.revision
 			coordinator.reloadAll()
 		} else if tagsChanged {
@@ -123,6 +126,7 @@ struct RegisterTable: NSViewRepresentable {
 		var parent: RegisterTable
 		weak var table: NSTableView?
 		var revision = -1
+		var accent = AccentSelection.shared.choice
 		var tags = TagDirectory.empty
 		var focusRequest: Int?
 		let menu = NSMenu()
@@ -206,6 +210,10 @@ struct RegisterTable: NSViewRepresentable {
 				Task { await self?.model.toggleCleared(row) }
 			}
 			return cell
+		}
+
+		func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+			AccentRowView()
 		}
 
 		func tableViewSelectionDidChange(_ notification: Notification) {
@@ -475,7 +483,7 @@ final class RegisterCell: NSTableCellView {
 		switch column {
 		case .cleared:
 			button.image = row.reconciled ? Self.reconciled : (row.cleared ? Self.cleared : Self.uncleared)
-			button.contentTintColor = row.cleared ? .controlAccentColor : .tertiaryLabelColor
+			button.contentTintColor = row.cleared ? ColorToken.accent.nsColor : .tertiaryLabelColor
 			button.isEnabled = !row.reconciled && !model.isReadOnly
 			button.setAccessibilityIdentifier("register.cleared.\(row.id)")
 		case .date:
@@ -517,5 +525,17 @@ final class RegisterCell: NSTableCellView {
 			label.textColor = .secondaryLabelColor
 			label.font = figures
 		}
+	}
+}
+
+/// A selected row in the accent's soft tint, with its text left as it is, instead of the system accent's solid fill.
+final class AccentRowView: NSTableRowView {
+	static var selectionColor: NSColor { ColorToken.accentSoft.nsColor }
+
+	override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+
+	override func drawSelection(in dirtyRect: NSRect) {
+		Self.selectionColor.setFill()
+		bounds.fill()
 	}
 }

@@ -6,7 +6,9 @@ import VeritasKit
 public struct VeritasScenes: Scene {
 	@State private var assistant = AssistantSettings()
 
-	public init() {}
+	public init() {
+		MainActor.assumeIsolated { AccentTint.install() }
+	}
 
 	public var body: some Scene {
 		WindowGroup(id: WorkspaceWindow.id) {
