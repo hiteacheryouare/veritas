@@ -9,9 +9,8 @@ publish.workspace = true
 # Run through `cargo xtask shadow`, which gives it a guarded scratch folder.
 [dependencies]
 veritas-ffi = { path = "../../crates/veritas-ffi" }
-veritas-interop = { path = "../../crates/veritas-interop" }
+veritas-actual = { path = "../../crates/veritas-actual" }
 veritas-reports = { path = "../../crates/veritas-reports" }
-veritas-store = { path = "../../crates/veritas-store" }
 chrono.workspace = true
 serde_json.workspace = true
 

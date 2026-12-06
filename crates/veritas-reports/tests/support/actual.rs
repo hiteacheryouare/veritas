@@ -62,7 +62,7 @@ pub fn int(row: &rusqlite::Row, name: &str) -> Option<i64> {
 }
 
 /// A synthetic fixture loaded the way the app loads it, plus the report and
-/// dashboard tables, which veritas-store does not read yet.
+/// dashboard tables, which veritas-actual does not read yet.
 pub fn fixture(name: &str) -> BudgetData {
 	load_fixture(name, false)
 }
@@ -80,7 +80,7 @@ fn load_fixture(name: &str, tracking: bool) -> BudgetData {
 		NEXT.fetch_add(1, Ordering::Relaxed)
 	));
 	let _ = std::fs::remove_dir_all(&scratch);
-	let veritas_interop::ImportOutcome::Imported(imported) = veritas_interop::import_actual_zip(
+	let veritas_actual::ImportOutcome::Imported(imported) = veritas_actual::import_actual_zip(
 		&root().join(format!("fixtures/synthetic/{name}.zip")),
 		&scratch,
 	)
@@ -97,7 +97,7 @@ fn load_fixture(name: &str, tracking: bool) -> BudgetData {
 			.unwrap();
 	}
 	let mut store =
-		veritas_store::Store::open(&imported.db_path, veritas_store::Access::ReadWrite).unwrap();
+		veritas_actual::Store::open(&imported.db_path, veritas_actual::Access::ReadWrite).unwrap();
 	store.adopt().unwrap();
 	let mut budget = store.load().unwrap().data;
 	drop(store);

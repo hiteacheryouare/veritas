@@ -1,15 +1,15 @@
 use std::path::Path;
 
+use veritas_actual::ExportOutcome;
+use veritas_actual::{Access, AuditReport, Loaded, Store};
 use veritas_domain::{CivilDate, CoreError};
-use veritas_interop::ExportOutcome;
-use veritas_store::{Access, AuditReport, Loaded, Store};
 
 use veritas_domain::NewBudget;
 
 use crate::session::Backend;
 
-/// veritas-store's working copy is the real backend. Its writes come from
-/// veritas-store's own `veritas_domain::Store` impl.
+/// veritas-actual's working copy is the real backend. Its writes come from
+/// veritas-actual's own `veritas_domain::Store` impl.
 impl Backend for Store {
 	fn open(db: &Path, access: Access) -> Result<Self, CoreError> {
 		Store::open(db, access)
@@ -29,7 +29,7 @@ impl Backend for Store {
 	}
 
 	fn verify(db: &Path) -> Result<AuditReport, CoreError> {
-		let (_, report) = veritas_store::audit_connection(&veritas_store::open_read_only(db)?)?;
+		let (_, report) = veritas_actual::audit_connection(&veritas_actual::open_read_only(db)?)?;
 		Ok(report)
 	}
 
@@ -49,17 +49,17 @@ impl Backend for Store {
 	) -> Result<ExportOutcome, CoreError> {
 		match snapshot {
 			Some(snapshot) => {
-				veritas_interop::export_actual_zip_from_snapshot(self, snapshot, metadata, to)
+				veritas_actual::export_actual_zip_from_snapshot(self, snapshot, metadata, to)
 			}
-			None => veritas_interop::export_actual_zip(self, metadata, to),
+			None => veritas_actual::export_actual_zip(self, metadata, to),
 		}
 	}
 
 	fn create(dir: &Path, budget: &NewBudget, today: CivilDate) -> Result<(), CoreError> {
-		veritas_interop::create_budget(dir, budget, today).map(|_| ())
+		veritas_actual::create_budget(dir, budget, today).map(|_| ())
 	}
 
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError> {
-		veritas_store::recover_after_crash(db)
+		veritas_actual::recover_after_crash(db)
 	}
 }

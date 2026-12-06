@@ -9,10 +9,10 @@ mod support;
 use std::path::{Path, PathBuf};
 
 use support::*;
+use veritas_actual::{Access, Store};
+use veritas_actual::{ImportOutcome, import_actual_zip};
 use veritas_domain::BudgetData;
-use veritas_interop::{ImportOutcome, import_actual_zip};
 use veritas_reports::{Period, balance_sheet, cash_flow, classify, months, owners_equity};
-use veritas_store::{Access, Store};
 
 struct Scratch(PathBuf);
 

@@ -714,7 +714,7 @@ mod tests {
 		CivilDate::new(2026, 11, 13).unwrap()
 	}
 
-	fn data(core: &Core<veritas_store::Store>) -> BudgetData {
+	fn data(core: &Core<veritas_actual::Store>) -> BudgetData {
 		core.call(|session| session.data().cloned()).unwrap()
 	}
 

@@ -20,15 +20,14 @@ fn load_perf_100k() -> BudgetData {
 	let scratch =
 		Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("perf-100k-{}", std::process::id()));
 	let _ = std::fs::remove_dir_all(&scratch);
-	let veritas_interop::ImportOutcome::Imported(budget) = veritas_interop::import_actual_zip(
-		&root.join("fixtures/synthetic/perf-100k.zip"),
-		&scratch,
-	)
-	.unwrap() else {
+	let veritas_actual::ImportOutcome::Imported(budget) =
+		veritas_actual::import_actual_zip(&root.join("fixtures/synthetic/perf-100k.zip"), &scratch)
+			.unwrap()
+	else {
 		panic!("perf-100k imports cleanly");
 	};
 	let mut store =
-		veritas_store::Store::open(&budget.db_path, veritas_store::Access::ReadWrite).unwrap();
+		veritas_actual::Store::open(&budget.db_path, veritas_actual::Access::ReadWrite).unwrap();
 	store.adopt().unwrap();
 	let data = store.load().unwrap().data;
 	drop(store);

@@ -88,7 +88,7 @@ fn off_budget(data: &BudgetData, account: &AccountId) -> bool {
 }
 
 fn new_transaction_id() -> TransactionId {
-	TransactionId::new(veritas_store::new_id())
+	TransactionId::new(veritas_actual::new_id())
 }
 
 fn top_level<'a>(data: &'a BudgetData, id: &TransactionId) -> Result<&'a Transaction, CoreError> {
@@ -205,7 +205,7 @@ pub fn add(
 ) -> Result<Planned, CoreError> {
 	check(data, draft)?;
 	let entered = ruled(draft);
-	let mut payees = BudgetPayees::new(data, || PayeeId::new(veritas_store::new_id()));
+	let mut payees = BudgetPayees::new(data, || PayeeId::new(veritas_actual::new_id()));
 	let outcome = book.run(&entered, data, &mut payees);
 	let entry = manual_entry(&entered, &outcome, &[]);
 	let mut rows = Vec::new();
@@ -398,7 +398,7 @@ fn counterpart_row(
 ) -> (Transaction, Option<String>) {
 	let (kept, note) = match book {
 		Some(book) => {
-			let mut payees = BudgetPayees::new(data, || PayeeId::new(veritas_store::new_id()));
+			let mut payees = BudgetPayees::new(data, || PayeeId::new(veritas_actual::new_id()));
 			let outcome = book.run(mirror, data, &mut payees);
 			match &outcome.transaction {
 				Some(ruled) => (counterpart(mirror, ruled), None),
@@ -862,7 +862,7 @@ pub fn payee_named(data: &BudgetData, name: &str) -> Result<(Vec<Row>, PayeeId),
 	{
 		return Ok((Vec::new(), found.id.clone()));
 	}
-	let id = PayeeId::new(veritas_store::new_id());
+	let id = PayeeId::new(veritas_actual::new_id());
 	Ok((
 		vec![
 			Row::Payee(new_payee(&id, name)),
@@ -1085,7 +1085,7 @@ fn category_rule(
 	}
 	if !found && !one_of {
 		rows.push(Row::Rule(Rule {
-			id: RuleId::new(veritas_store::new_id()),
+			id: RuleId::new(veritas_actual::new_id()),
 			stage: RuleStage::Default,
 			conditions_op: veritas_domain::ConditionsOp::And,
 			conditions_json: serde_json::json!([

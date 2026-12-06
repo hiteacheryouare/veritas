@@ -20,7 +20,7 @@ use veritas_engine::{BudgetEditor, EnvelopeSheet};
 use veritas_session::register::{self, Filter, Scope, Sort};
 use veritas_session::{Command, Session, SessionOptions};
 
-type BenchSession = Session<veritas_store::Store>;
+type BenchSession = Session<veritas_actual::Store>;
 
 fn fixture() -> PathBuf {
 	Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/perf-100k.zip")
@@ -43,7 +43,7 @@ fn scratch() -> PathBuf {
 fn benches(c: &mut Criterion) {
 	let root = scratch();
 	let budget = root.join("budget");
-	veritas_interop::import_actual_zip(&fixture(), &budget).unwrap();
+	veritas_actual::import_actual_zip(&fixture(), &budget).unwrap();
 
 	let mut group = c.benchmark_group("perf-100k");
 	group.sample_size(10);
@@ -71,7 +71,7 @@ fn benches(c: &mut Criterion) {
 			for _ in 0..iters {
 				let into = scratch();
 				let started = Instant::now();
-				veritas_interop::import_actual_zip(&fixture(), &into.join("budget")).unwrap();
+				veritas_actual::import_actual_zip(&fixture(), &into.join("budget")).unwrap();
 				total += started.elapsed();
 				std::fs::remove_dir_all(&into).unwrap();
 			}

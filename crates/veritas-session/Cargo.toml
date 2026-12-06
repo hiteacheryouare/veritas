@@ -8,8 +8,7 @@ publish.workspace = true
 
 [dependencies]
 veritas-domain = { path = "../veritas-domain" }
-veritas-store = { path = "../veritas-store" }
-veritas-interop = { path = "../veritas-interop" }
+veritas-actual = { path = "../veritas-actual" }
 veritas-engine = { path = "../veritas-engine" }
 veritas-rules = { path = "../veritas-rules" }
 veritas-reports = { path = "../veritas-reports" }

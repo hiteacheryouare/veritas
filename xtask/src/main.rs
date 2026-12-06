@@ -8,7 +8,7 @@ commands:
 	oracle setup       install the oracle's pinned dependencies (npm ci)
 	oracle <args...>   run the Actual oracle CLI (dump, apply, generate)
 	fixtures           regenerate fixtures/synthetic with the oracle
-	template           regenerate the new-budget template db in veritas-store with the oracle
+	template           regenerate the new-budget template db in veritas-actual with the oracle
 	bindings           build the core and generate its Swift bindings into VeritasKit
 	app                build the macOS app into target/xcode
 	app-test           run the macOS app's UI tests
@@ -95,7 +95,7 @@ struct Pin {
 }
 
 fn pin() -> Result<Pin> {
-	let dir = root().join("crates/veritas-interop/manifest");
+	let dir = root().join("crates/veritas-actual/manifest");
 	let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
 	let mut manifests: Vec<PathBuf> = entries
 		.filter_map(|entry| entry.ok().map(|entry| entry.path()))
@@ -181,9 +181,9 @@ fn fixtures() -> Result {
 	Ok(())
 }
 
-/// Where veritas-store keeps the db of a brand-new Actual budget. The name
+/// Where veritas-actual keeps the db of a brand-new Actual budget. The name
 /// carries the Actual version, so a bump makes a new file (docs/actual-bump.md).
-const TEMPLATE_DB: &str = "crates/veritas-store/template/actual-26.12.0.sqlite";
+const TEMPLATE_DB: &str = "crates/veritas-actual/template/actual-26.12.0.sqlite";
 
 fn template() -> Result {
 	let root = root();

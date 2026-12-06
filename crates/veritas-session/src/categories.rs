@@ -3,11 +3,11 @@
 //! reassign through `category_mapping`. Each returns the rows to write, so
 //! the command bus applies them as one transaction and one undo step.
 
+use veritas_actual::new_id;
 use veritas_domain::{
 	BudgetCell, BudgetData, Category, CategoryGroup, CategoryGroupId, CategoryId, CategoryMapping,
 	CategoryMeta, CategoryMetaRow, CivilDate, CoreError, Money, Note, Row, YearMonth,
 };
-use veritas_store::new_id;
 
 /// Actual's `SORT_INCREMENT` (loot-core/src/server/db/sort.ts:1).
 const SORT_INCREMENT: f64 = 16384.0;

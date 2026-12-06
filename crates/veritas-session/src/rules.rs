@@ -40,7 +40,7 @@ fn rule_of(data: &BudgetData, source: Source) -> Result<Rule, CoreError> {
 
 /// `insertRule`: a new row with a new id (`db.insertWithUUID`).
 pub fn create(data: &BudgetData, draft: &Draft) -> Result<(Vec<Row>, RuleId), CoreError> {
-	let id = RuleId::new(veritas_store::new_id());
+	let id = RuleId::new(veritas_actual::new_id());
 	let rule = written(data, id.clone(), draft, None)?;
 	Ok((vec![Row::Rule(rule)], id))
 }
@@ -127,7 +127,7 @@ fn apply_rule(
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
 	let actions = RuleActions::new(data, rule).map_err(|reason| cannot_run(&reason))?;
-	let mut payees = BudgetPayees::new(data, || PayeeId::new(veritas_store::new_id()));
+	let mut payees = BudgetPayees::new(data, || PayeeId::new(veritas_actual::new_id()));
 	let mut updated = Vec::new();
 	for id in ids {
 		let row = data
@@ -198,7 +198,7 @@ fn apply_rule(
 			.into_iter()
 			.zip(1..)
 			.map(|(line, n)| Transaction {
-				id: TransactionId::new(veritas_store::new_id()),
+				id: TransactionId::new(veritas_actual::new_id()),
 				amount: line.amount,
 				payee: line.payee,
 				imported_payee: None,

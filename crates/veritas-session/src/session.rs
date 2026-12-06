@@ -3,12 +3,12 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use chrono::{DateTime, TimeDelta, Utc};
+use veritas_actual::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
+use veritas_actual::{ExportOutcome, ImportOutcome, Manifest, import_actual_zip};
 use veritas_domain::{
 	BudgetData, BudgetType, CivilDate, CoreError, NewBudget, ReadOnlyReason, Row, Setting,
 	SettingKey, Store,
 };
-use veritas_interop::{ExportOutcome, ImportOutcome, Manifest, import_actual_zip};
-use veritas_store::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
 
 use veritas_engine::{EnvelopeSheet, MAX_SAFE_MINOR};
 use veritas_reports::Classification;
@@ -39,7 +39,7 @@ const LOCK_RETRY_DELAY: Duration = Duration::from_millis(20);
 const SNAPSHOT_INTERVAL: TimeDelta = TimeDelta::hours(1);
 
 /// What a session needs from durable storage beyond writing commands.
-/// veritas-store's working copy is the real one.
+/// veritas-actual's working copy is the real one.
 pub trait Backend: Store + Sized {
 	/// A `ReadOnly` open writes nothing, not even the journal mode. The
 	/// session opens every budget that way first, and reopens it `ReadWrite`
@@ -514,7 +514,7 @@ impl<B: Backend> Session<B> {
 		}
 		let metadata = self.dir.join(METADATA_FILE);
 		let day = today.to_string();
-		if veritas_interop::last_schedule_run(&metadata)?.as_deref() == Some(day.as_str()) {
+		if veritas_actual::last_schedule_run(&metadata)?.as_deref() == Some(day.as_str()) {
 			return Ok(ChangeSet::default());
 		}
 		let now_ms = self.now().timestamp_millis() as f64;
@@ -530,7 +530,7 @@ impl<B: Backend> Session<B> {
 	/// Best effort: the commit already stands, and a missed write only means
 	/// a service run that finds nothing new to post (`app.ts:318-333`).
 	fn write_schedule_run(&self, day: Option<CivilDate>) {
-		let _ = veritas_interop::set_last_schedule_run(&self.dir.join(METADATA_FILE), day);
+		let _ = veritas_actual::set_last_schedule_run(&self.dir.join(METADATA_FILE), day);
 	}
 
 	/// A page of the register, from the index kept since the last commit when
@@ -1096,8 +1096,8 @@ fn open_bus<B: Backend>(
 fn inspect<B: Backend>(db: &Path) -> Result<(B, Loaded, Option<ReadOnlyReason>), CoreError> {
 	let reader = B::open(db, StoreAccess::ReadOnly(ReadOnlyReason::OpenElsewhere))?;
 	let mut reason = match Manifest::supported()?.check(&reader.migration_ids()?)? {
-		veritas_interop::Access::ReadWrite => None,
-		veritas_interop::Access::ReadOnly(reason) => Some(reason),
+		veritas_actual::Access::ReadWrite => None,
+		veritas_actual::Access::ReadOnly(reason) => Some(reason),
 	};
 	// The quick check reads every page and the load every row, so the quick
 	// check runs on a reader of its own alongside the load.

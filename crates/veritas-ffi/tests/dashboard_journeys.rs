@@ -772,7 +772,7 @@ fn a_dashboard_rework_reads_back_in_actual_as_veritas_wrote_it() {
 		}
 	}
 
-	let budget = veritas_store::load(
+	let budget = veritas_actual::load(
 		&rusqlite::Connection::open(scratch.join("veritas").join("db.sqlite")).unwrap(),
 	)
 	.unwrap()

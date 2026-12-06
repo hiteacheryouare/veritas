@@ -1071,7 +1071,7 @@ mod tests {
 		}
 	}
 
-	fn stored_rule(core: &Core<veritas_store::Store>, id: &str) -> Value {
+	fn stored_rule(core: &Core<veritas_actual::Store>, id: &str) -> Value {
 		let rule = &data(core).rules[&RuleId::new(id)];
 		json!({
 			"stage": match rule.stage {
@@ -1262,7 +1262,7 @@ mod tests {
 			return;
 		}
 		let core = imported_from(&scratch, &seeded, "veritas");
-		let ids = |core: &Core<veritas_store::Store>| {
+		let ids = |core: &Core<veritas_actual::Store>| {
 			let data = data(core);
 			let find = |notes: &str| {
 				data.transactions
