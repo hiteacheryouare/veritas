@@ -18,6 +18,17 @@ public struct RGBA: Hashable, Sendable {
 		blue = Double(hex & 0xff) / 255
 		self.alpha = alpha
 	}
+
+	private init(red: Double, green: Double, blue: Double, alpha: Double) {
+		self.red = red
+		self.green = green
+		self.blue = blue
+		self.alpha = alpha
+	}
+
+	public func with(alpha: Double) -> RGBA {
+		RGBA(red: red, green: green, blue: blue, alpha: alpha)
+	}
 }
 
 public struct ColorToken: Hashable, Sendable {

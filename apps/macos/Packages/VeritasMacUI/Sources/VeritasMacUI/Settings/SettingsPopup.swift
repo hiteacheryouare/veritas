@@ -275,6 +275,11 @@ private struct AppearanceSettingsView: View {
 				.accessibilityIdentifier("settings.appearance")
 			}
 			.settingsTarget("appearance.mode")
+			Divider().padding(.leading, Spacing.s4)
+			LabeledRow("Accent") {
+				AccentPicker()
+			}
+			.settingsTarget("appearance.accent")
 		}
 		.padding(Spacing.s5)
 		.frame(maxWidth: 640, alignment: .leading)

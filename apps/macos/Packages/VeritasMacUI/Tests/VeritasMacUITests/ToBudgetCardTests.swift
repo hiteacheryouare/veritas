@@ -11,6 +11,7 @@ import VeritasKit
 /// target/screenshots/to-budget, and Assign to underfunded run end to end
 /// against the stub with its result line and Undo (TB-2.4).
 @MainActor
+@Suite(.serialized)
 struct ToBudgetCardTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()
@@ -68,6 +69,17 @@ struct ToBudgetCardTests {
 		sheet.forNextMonth = 20_000
 		let held = ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {}).accessibilityText
 		#expect(held == plain + ", " + screen.format.amount(20_000) + " held for next month", "the line the card shows")
+	}
+
+	/// The card takes the person's accent, so each choice is drawn once.
+	@Test func tb_1_1_theCardTakesTheChosenAccent() async throws {
+		let (_, screen) = await openBudget()
+		let sheet = try #require(screen.sheet)
+		defer { AccentSelection.shared.choice = .default }
+		for choice in AccentChoice.allCases {
+			AccentSelection.shared.choice = choice
+			try render(ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {}).frame(width: 900), named: "card-accent-\(choice.rawValue)")
+		}
 	}
 
 	@Test func tb_1_1_aDenseScreenKeepsTheCardSmaller() async throws {

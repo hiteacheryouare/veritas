@@ -57,6 +57,19 @@ The accent is Ryan's primary, #23169c (D80, which replaces D40's graphite). As t
 
 The app's tint is `color-accent-fill`. Text buttons that need the accent as ink use `AccentLinkButtonStyle` (`.buttonStyle(.accentLink)`), because the system's link style reads the tint.
 
+### Accent choices
+
+Settings, Appearance lets a person choose the accent. It is an app preference (`accent` in the app's defaults), never part of a budget file, and it recolors `color-accent`, `color-accent-fill`, `color-accent-soft` and `color-focus-ring`, so the To Budget card, primary buttons, selected rows and the app tint all follow it. The four choices are sets, defined in `AccentChoice`:
+
+| Choice | Ink, light / dark | Fill, light / dark |
+|---|---|---|
+| Indigo (default) | #23169c / #98acff | #23169c / #3b2fc0 |
+| Cerulean | #00688b / #59bbe6 | #00688b / #00688b |
+| Pine | #0f6b5c / #5fcdb6 | #0f6b5c / #0f6b5c |
+| Graphite | #4b4b55 / #b9b9c4 | #4b4b55 / #5b5b67 |
+
+`AccentChoiceTests` holds every choice to 4.5:1 for its ink on each surface (plain, selected, hovered, and the sidebar) and for `color-text-on-accent` on its fill. The tokens.css values are the default, Indigo. The AccentColor asset, which the system uses for AppKit's own selection and focus rings, stays Indigo.
+
 ### Brand colors as text
 
 Ryan's colors are used exactly for fills, bars, dots and chart marks. Where one is text or a small icon, it uses a shade of the same OKLCH hue, darker in light mode and lighter in dark mode (Ryan's choice, D80). A brand color that already reads keeps its own value. `tools/brand/palette.py` derives the shades, and the greys, to 4.65:1, a little over the 4.5:1 they must reach.

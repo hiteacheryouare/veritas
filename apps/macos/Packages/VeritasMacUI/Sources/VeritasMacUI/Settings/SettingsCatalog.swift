@@ -30,7 +30,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		switch self {
 		case .backups: "Backup folder, schedule and snapshots."
 		case .actual: "Import from and export to Actual."
-		case .appearance: "Light, dark or match the system."
+		case .appearance: "Light, dark or match the system, and the accent color."
 		case .assistant: "Let the assistant answer questions about your budget."
 		}
 	}
@@ -68,6 +68,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .actual, title: "Import from Actual", keywords: "open load bring migrate budget file", target: "actual.import"),
 		SettingsEntry(group: .actual, title: "Export to Actual", keywords: "save send budget file leave", target: "actual.export"),
 		SettingsEntry(group: .appearance, title: "Appearance", keywords: "theme light dark mode system color night", target: "appearance.mode"),
+		SettingsEntry(group: .appearance, title: "Accent", keywords: "color colour tint theme indigo cerulean pine graphite", target: "appearance.accent"),
 		SettingsEntry(group: .assistant, title: "Answer questions about your budget", keywords: "assistant chat ai llm model on off enable", target: "assistant.toggle")
 	]
 

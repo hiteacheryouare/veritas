@@ -19,11 +19,11 @@ public extension ColorToken {
 	static let textSecondary = ColorToken(light: RGBA(0x5d5d66), dark: RGBA(0xb0b0b9))
 	static let textTertiary = ColorToken(light: RGBA(0x5f5f68), dark: RGBA(0xafafb7))
 	static let textPaper = ColorToken(light: RGBA(0x23232a), dark: RGBA(0x23232a))
-	static let accent = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x98acff))
-	static let accentFill = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x3b2fc0))
-	static let accentSoft = ColorToken(light: RGBA(0x23169c, alpha: 0.1), dark: RGBA(0x98acff, alpha: 0.14))
+	static var accent: ColorToken { AccentSelection.shared.choice.ink }
+	static var accentFill: ColorToken { AccentSelection.shared.choice.fill }
+	static var accentSoft: ColorToken { AccentSelection.shared.choice.soft }
 	static let surfaceSelected = ColorToken(light: RGBA(0x14161e, alpha: 0.08), dark: RGBA(0xf0f0fa, alpha: 0.12))
-	static let focusRing = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x98acff))
+	static var focusRing: ColorToken { AccentSelection.shared.choice.ink }
 	static let textOnAccent = ColorToken(light: RGBA(0xf5f5f7), dark: RGBA(0xf5f5f7))
 	static let brandSecondary = ColorToken(light: RGBA(0x00688b), dark: RGBA(0x59bbe6))
 	static let brandSecondaryFill = ColorToken(light: RGBA(0x007ea7), dark: RGBA(0x007ea7))
@@ -146,11 +146,11 @@ extension ColorToken {
 		"text-secondary": .textSecondary,
 		"text-tertiary": .textTertiary,
 		"text-paper": .textPaper,
-		"accent": .accent,
-		"accent-fill": .accentFill,
-		"accent-soft": .accentSoft,
+		"accent": AccentChoice.default.ink,
+		"accent-fill": AccentChoice.default.fill,
+		"accent-soft": AccentChoice.default.soft,
 		"surface-selected": .surfaceSelected,
-		"focus-ring": .focusRing,
+		"focus-ring": AccentChoice.default.ink,
 		"text-on-accent": .textOnAccent,
 		"brand-secondary": .brandSecondary,
 		"brand-secondary-fill": .brandSecondaryFill,
