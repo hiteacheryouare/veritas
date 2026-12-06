@@ -81,6 +81,8 @@ public final class WorkspaceModel {
 	public var isPaletteShown = false
 	/// Settings is a popup over whatever page is open, so it has no destination of its own.
 	public var isSettingsShown = false
+	/// The year whose Wrapped story fills the window, if one is open.
+	public private(set) var wrappedStoryYear: Int32?
 	/// Counts up when the page behind a closed popup should take keyboard focus back.
 	public var focusRequest = 0
 	public var isFindShown = false
@@ -738,6 +740,16 @@ public final class WorkspaceModel {
 		self.arrival = arrival
 		self.destination = destination == .screen(.insights) ? .screen(.forecast) : destination
 		isFindShown = false
+	}
+
+	public func openWrappedStory(year: Int32) {
+		isSettingsShown = false
+		wrappedStoryYear = year
+	}
+
+	public func closeWrappedStory() {
+		wrappedStoryYear = nil
+		focusRequest += 1
 	}
 
 	public func perform(_ command: PaletteCommand) {

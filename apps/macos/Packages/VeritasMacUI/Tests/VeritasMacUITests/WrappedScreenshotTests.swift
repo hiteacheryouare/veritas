@@ -7,126 +7,130 @@ import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
-/// Wrapped's editorial spreads on the stub budget, into
-/// target/screenshots/wrapped: every spread on light and dark paper, with and
-/// without amounts, the screen at a wide and a narrow window, and the exports.
-/// The redacted issue is drawn into a PDF so the text it renders can be read
-/// back and checked for money amounts.
+/// Wrapped's story on the stub budget, into target/screenshots/wrapped: every
+/// moment as a story screen and as a share card, with and without amounts, the
+/// archive page, and the portrait PDF. The redacted PDF is read back as text
+/// and checked for money amounts.
 @MainActor
 struct WrappedScreenshotTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()
 		.appending(path: "../../../../../../target/screenshots/wrapped")
 		.standardizedFileURL
-	static let today = "2026-11-09"
+	static let today = "2026-12-05"
 
-	private func model() async -> (WorkspaceModel, WrappedModel) {
+	private func model(year: Int32 = 2026, today: String = today) async -> (WorkspaceModel, WrappedModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await workspace.reopen(directory: StubLaunch.budgetDirectory)
-		let model = WrappedModel(workspace: workspace, today: Self.today)
+		let model = WrappedModel(workspace: workspace, year: year, today: today)
 		await model.load()
 		return (workspace, model)
 	}
 
-	private func renderedText(_ spreads: [WrappedSpread]) throws -> String {
-		let data = try #require(WrappedExport.pdf(spreads, paper: .light))
+	private func renderedText(_ moments: [WrappedMoment], credit: String) throws -> String {
+		let data = try #require(WrappedExport.pdf(moments, credit: credit))
 		let pdf = try #require(PDFDocument(data: data))
-		#expect(pdf.pageCount == spreads.count, "a page per spread")
+		#expect(pdf.pageCount == moments.count, "a page per moment")
 		return try #require(pdf.string).split(whereSeparator: \.isWhitespace).joined(separator: " ")
 	}
 
-	@Test func theIssueHasEverySpreadForTheStubYear() async throws {
+	@Test func theStoryHasEveryMomentForTheStubYear() async throws {
 		let (_, model) = await model()
-		#expect(model.years == [2026, 2025], "the core's years with data, 2025 included")
-		#expect(model.spreads.map { $0.pages.map(\.kind) } == [
-			[.cover, .contents], [.ledger], [.categories, .groups], [.payees, .paidDown],
-			[.shape], [.quietDays, .goals], [.netWorth], [.backCover]
-		])
-		let goals = model.issue?.pages.first { $0.kind == .goals }
-		#expect(goals?.rows.map(\.label) == ["Vet bill", "Winter tires"], "N4, by month")
+		#expect(model.moments.map(\.kind) == [.opening, .ledger, .category, .payee, .paidDown, .shape, .quietDays, .goals, .netWorth])
+		#expect(model.story?.moment(.goals)?.detail == "Vet bill in April and Winter tires in October.", "N4, by month")
 		#expect(model.title == "Wrapped 2026 so far")
+		#expect(model.story?.credit == "2026 Wrapped, through December 5")
 	}
 
-	@Test func everySpreadOnLightAndDarkPaperWithAndWithoutAmounts() async throws {
+	@Test func theArchiveListsTheStubYearsByTheSeason() async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		let december = WrappedArchiveModel(workspace: workspace, today: "2026-12-05")
+		await december.load()
+		#expect(december.years == [2026, 2025])
+		#expect(december.currentYear == 2026)
+		let november = WrappedArchiveModel(workspace: workspace, today: "2026-11-15")
+		await november.load()
+		#expect(november.years == [2025])
+		#expect(november.currentYear == nil)
+	}
+
+	@Test func everyMomentAsAStoryScreenAndAShareCard() async throws {
 		let (_, model) = await model()
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
 		for redacted in [false, true] {
-			let issue = try #require(model.issue(redacted: redacted))
-			for spread in issue.spreads {
-				for paper in [ColorScheme.light, .dark] {
-					let png = try #require(WrappedExport.png(spread, paper: paper))
-					let image = try #require(NSBitmapImageRep(data: png))
-					#expect(image.pixelsWide == 2560 && image.pixelsHigh == 1600, "\(spread.id)")
-					let name = "spread-\(spread.index + 1)-\(spread.id)\(redacted ? "-redacted" : "")-\(paper == .dark ? "dark" : "light").png"
-					try png.write(to: Self.output.appending(path: name))
-				}
+			let story = try #require(model.story(redacted: redacted, hidesNames: redacted))
+			for moment in story.moments {
+				let png = try #require(WrappedExport.png(moment, credit: story.credit))
+				let image = try #require(NSBitmapImageRep(data: png))
+				#expect(image.pixelsWide == 1080 && image.pixelsHigh == 1350, "\(moment.kind)")
+				try png.write(to: Self.output.appending(path: "card-\(moment.kind.rawValue)\(redacted ? "-hidden" : "").png"))
 			}
 		}
+		for moment in try #require(model.story(redacted: false)).moments {
+			try render(WrappedMomentView(moment: moment, style: .story), named: "story-\(moment.kind.rawValue)", size: CGSize(width: 1400, height: 900))
+		}
 	}
 
-	/// The reviewer on #136: every brand mark reaches 3:1 on its paper, and the
-	/// folio's wordmark keeps design/brand's 10 px minimum cap height.
-	@Test func brandMarksReachThreeToOneOnBothPapers() {
-		func luminance(_ color: RGBA) -> Double {
-			func channel(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
-			return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
+	@Test func everyMomentsInkReadsOnItsSurface() {
+		for kind in WrappedMoment.Kind.allCases {
+			let theme = WrappedTheme.tokens(kind)
+			let channels = [theme.ink.light.red, theme.ink.light.green, theme.ink.light.blue].map { UInt32(($0 * 255).rounded()) }
+			let ink = Contrast.over(RGBA(channels[0] << 16 | channels[1] << 8 | channels[2], alpha: 0.9), theme.background.light)
+			#expect(Contrast.ratio(ink, theme.background.light) >= 4.5, "\(kind): text")
+			#expect(Contrast.ratio(theme.accent.light, theme.background.light) >= 3, "\(kind): the highlighted mark")
 		}
-		func ratio(_ a: RGBA, _ b: RGBA) -> Double {
-			let (x, y) = (luminance(a), luminance(b))
-			return (max(x, y) + 0.05) / (min(x, y) + 0.05)
-		}
-		#expect(ratio(ColorToken.brand.light, ColorToken.surfacePaper.light) >= 4.5, "light paper: headings, band, folios")
-		#expect(ratio(ColorToken.accent.dark, ColorToken.surfaceGrouped.dark) >= 4.5, "dark paper: headings, band, folios")
-		#expect(ratio(ColorToken.brand.dark, ColorToken.surfaceGrouped.dark) < 3, "why dark paper doesn't use the purple")
-		#expect(WrappedFolioMark.capHeight >= 10)
 	}
 
-	@Test func theRedactedIssueDrawsNoMoneyAmount() async throws {
+	@Test func thePDFIsPortraitWithAPagePerMoment() async throws {
 		let (_, model) = await model()
-		let redactedIssue = try #require(model.issue(redacted: true))
-		let shownIssue = try #require(model.issue(redacted: false))
-		let hidden = try renderedText(redactedIssue.spreads)
+		let story = try #require(model.story(redacted: true))
+		let data = try #require(WrappedExport.pdf(story.moments, credit: story.credit))
+		let pdf = try #require(PDFDocument(data: data))
+		for index in 0..<pdf.pageCount {
+			let bounds = try #require(pdf.page(at: index)).bounds(for: .mediaBox)
+			#expect(bounds.height > bounds.width, "page \(index + 1) is portrait")
+		}
+	}
+
+	@Test func theRedactedPDFDrawsNoMoneyAmount() async throws {
+		let (_, model) = await model()
+		let redacted = try #require(model.story(redacted: true))
+		let shown = try #require(model.story(redacted: false))
+		let hidden = try renderedText(redacted.moments, credit: redacted.credit)
 		#expect(hidden.contains("36.1%"), "the core's share for Rent")
-		#expect(hidden.contains("72.9% of what came in") && hidden.contains("was spent."), "the ledger headline, over two lines")
-		#expect(hidden.contains("Rent took the") && hidden.contains("largest share."), "a headline over two lines, which the PDF text interleaves with the facing page")
+		#expect(hidden.contains("72.9%"), "the ledger figure")
 		#expect(!hidden.contains("$"), "no currency symbol")
 		#expect(hidden.firstMatch(of: /\d\.\d\d(?![\d%])/) == nil, "no two-place figure")
 		for amount: Int64 in [8_421_000, 6_140_000, 2_281_000, 1_980_000, 812_000, 3_983_000, 520_000, 960_000, 575_000, 11_183_000, 7_150_000] {
 			#expect(!hidden.contains(model.format.amount(amount)), "\(amount)")
 		}
-		let shown = try renderedText(shownIssue.spreads)
-		#expect(shown.contains("$19,800.00"))
-		#expect(shown.contains("$84,210.00"))
-		// An export draws one mode only: the hidden twin that keeps a figure's
-		// room on screen never reaches the file (the PNG draws the same view).
-		#expect(!shown.contains("72.9% of what came in"), "no redacted twin in the shown export")
-		#expect(!shown.contains("Since the start of 2026."))
-		#expect(!hidden.contains("From "), "no shown twin, the net worth dek, in the redacted export")
+		let withAmounts = try renderedText(shown.moments, credit: shown.credit)
+		#expect(withAmounts.contains("$19,800.00"))
+		#expect(withAmounts.contains("$84,210.00"))
+		#expect(!withAmounts.contains("72.9% of what came in"), "no redacted twin in the shown export")
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
-		try #require(WrappedExport.pdf(shownIssue.spreads, paper: .light)).write(to: Self.output.appending(path: "issue.pdf"))
+		try #require(WrappedExport.pdf(shown.moments, credit: shown.credit)).write(to: Self.output.appending(path: "wrapped.pdf"))
 	}
 
-	@Test func theScreenWideAndNarrow() async throws {
-		let (workspace, model) = await model()
-		try render(WrappedScreen(workspace: workspace, model: model), named: "screen-cover", size: CGSize(width: 1400, height: 900))
-		model.show(4)
-		try render(WrappedScreen(workspace: workspace, model: model), named: "screen-shape", size: CGSize(width: 1400, height: 900))
-		model.hidesAmounts = true
-		try render(WrappedScreen(workspace: workspace, model: model), named: "screen-shape-hidden", size: CGSize(width: 1400, height: 900))
-		model.hidesAmounts = false
-		model.show(2)
-		try render(WrappedScreen(workspace: workspace, model: model), named: "screen-narrow", size: CGSize(width: 800, height: 900))
+	@Test func theArchivePage() async throws {
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		for (name, today) in [("archive-december", "2026-12-05"), ("archive-november", "2026-11-15")] {
+			let archive = WrappedArchiveModel(workspace: workspace, today: today)
+			await archive.load()
+			try render(WrappedScreen(workspace: workspace, archive: archive), named: name, size: CGSize(width: 1000, height: 700))
+		}
 	}
 
-	@Test func anEmptyYearIsTheCoverAlone() async throws {
-		let (workspace, model) = await model()
-		await model.choose(2024)
-		#expect(model.issue?.pages.map(\.kind) == [.cover])
-		#expect(model.issue?.pages.first?.dek == "No data for 2024.")
-		try render(WrappedScreen(workspace: workspace, model: model), named: "screen-empty", size: CGSize(width: 1400, height: 900))
+	@Test func anEmptyYearIsTheOpeningAlone() async throws {
+		let (_, model) = await model(year: 2024)
+		#expect(model.moments.map(\.kind) == [.opening])
+		#expect(model.moment?.detail == "No data for 2024.")
+		try render(WrappedMomentView(moment: try #require(model.moment), style: .story), named: "story-empty", size: CGSize(width: 1400, height: 900))
 	}
 
-	/// A second lets a spread's first-view entrance (at most 700 ms) finish before the capture.
+	/// A second lets a moment's first-view entrance (at most 700 ms) finish before the capture.
 	func render(_ view: some View, named name: String, size: CGSize, settle: TimeInterval = 1) throws {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
 		for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {

@@ -1,0 +1,120 @@
+import SwiftUI
+import VeritasDesign
+import VeritasKit
+
+/// Where a moment is drawn: filling the story's window, or on a share card
+/// or PDF page, a fixed portrait canvas with the credit along its foot.
+enum WrappedStyle {
+	case story
+	case card(credit: String)
+}
+
+enum WrappedCanvas {
+	/// A share card and a PDF page: 4:5, saved at 2x as 1080 by 1350.
+	static let card = CGSize(width: 540, height: 675)
+}
+
+/// One moment: its figure, the words after it, a detail line and a chart.
+/// It draws only the story's own text, so the screen, the card and the PDF
+/// say the same thing.
+struct WrappedMomentView: View {
+	let moment: WrappedMoment
+	let style: WrappedStyle
+
+	private var theme: WrappedTheme { .of(moment.kind) }
+
+	private struct Sizes {
+		let margin: CGFloat
+		let figure: CGFloat
+		let line: CGFloat
+		let detail: CGFloat
+		let chartWidth: CGFloat
+		let bottom: CGFloat
+
+		init(_ style: WrappedStyle, _ size: CGSize) {
+			switch style {
+			case .story:
+				let width = size.width
+				margin = max(28, width * 0.09)
+				figure = min(max(width * 0.1, 56), 132)
+				line = min(max(width * 0.03, 22), 36)
+				detail = min(max(width * 0.014, 16), 20)
+				chartWidth = min(640, width - margin * 2)
+				bottom = 96
+			case .card:
+				margin = 44
+				figure = 92
+				line = 30
+				detail = 18
+				chartWidth = size.width - margin * 2
+				bottom = 28
+			}
+		}
+	}
+
+	var body: some View {
+		GeometryReader { proxy in
+			let sizes = Sizes(style, proxy.size)
+			ZStack(alignment: .topLeading) {
+				theme.background
+				VStack(alignment: .leading, spacing: 0) {
+					Spacer(minLength: 0)
+					VStack(alignment: .leading, spacing: 0) {
+						Text(moment.figure)
+							.font(WrappedType.figure(sizes.figure))
+							.tracking(-sizes.figure * 0.03)
+							.lineLimit(1)
+							.minimumScaleFactor(0.3)
+							.accessibilityIdentifier("wrapped.figure")
+						if let line = moment.line {
+							Text(line)
+								.font(WrappedType.line(sizes.line))
+								.fixedSize(horizontal: false, vertical: true)
+								.padding(.top, sizes.line * 0.5)
+								.accessibilityIdentifier("wrapped.line")
+						}
+					}
+					.foregroundStyle(theme.ink)
+					.accessibilityElement(children: .combine)
+					.accessibilityAddTraits(.isHeader)
+					.accessibilityIdentifier("wrapped.headline")
+					if let detail = moment.detail {
+						Text(detail)
+							.font(WrappedType.detail(sizes.detail))
+							.foregroundStyle(theme.ink.opacity(0.9))
+							.fixedSize(horizontal: false, vertical: true)
+							.frame(maxWidth: sizes.chartWidth, alignment: .leading)
+							.padding(.top, 16)
+							.accessibilityIdentifier("wrapped.detail")
+					}
+					if let chart = moment.chart {
+						WrappedChartView(chart: chart, spoken: moment.spoken, theme: theme)
+							.frame(maxWidth: sizes.chartWidth)
+							.padding(.top, 28)
+					}
+					Spacer(minLength: 0)
+					if case .card(let credit) = style {
+						HStack {
+							Wordmark()
+								.fill(theme.ink)
+								.frame(width: Wordmark.width(capHeight: 14), height: Wordmark.height(capHeight: 14))
+								.accessibilityHidden(true)
+							Spacer()
+							Text(credit)
+								.font(WrappedType.detail(14))
+								.foregroundStyle(theme.ink.opacity(0.9))
+						}
+					}
+				}
+				.padding(.horizontal, sizes.margin)
+				.padding(.top, 72)
+				.padding(.bottom, sizes.bottom)
+				.frame(maxWidth: .infinity, alignment: .leading)
+			}
+		}
+		.environment(\.colorScheme, .dark)
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel(moment.title)
+		.accessibilityIdentifier("wrapped.moment.\(moment.kind.rawValue)")
+	}
+}

@@ -1,121 +1,141 @@
 import XCTest
 
-/// Wrapped against the stub (R-WRAP-1, R-WRAP-2, design/wrapped-editorial.md):
-/// the issue turns spread by spread, the contents turn straight to a spread,
-/// Hide amounts swaps amounts for shares, and each export reaches a save panel.
+/// Wrapped against the stub (R-WRAP-1, R-WRAP-2, design/wrapped-story.md): the
+/// archive lists finished years, December adds this year's story, the story
+/// moves one moment per screen by click, arrow and space and ends on Esc, a
+/// share card starts without amounts, and the PDF reaches a save panel.
 final class WrappedJourneyTests: XCTestCase {
+	static let december = "2026-12-05"
+
 	override func setUp() {
 		continueAfterFailure = false
 	}
 
 	@MainActor
-	func testTheIssueTurnsSpreadBySpread() {
-		let app = openWrapped()
-		XCTAssertFalse(app.buttons["wrapped.previous"].isEnabled, "the cover")
+	func testOutsideDecemberTheArchiveHoldsOnlyFinishedYears() {
+		let app = openWrappedPage(today: XCUIApplication.pinnedToday)
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.year.2025"].waitForExistence(timeout: 5))
+		XCTAssertFalse(app.descendants(matching: .any)["wrapped.current"].exists, "this year's Wrapped opens in December")
+		XCTAssertFalse(app.descendants(matching: .any)["wrapped.year.2026"].exists)
+		attachScreenshot(of: app, named: "wrapped-archive-november")
+		app.buttons["wrapped.watch.2025"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.story"].waitForExistence(timeout: 5))
+		XCTAssertTrue(text(app.descendants(matching: .any)["wrapped.figure"]).contains("2025"))
+	}
+
+	@MainActor
+	func testDecemberOffersThisYearsStory() {
+		let app = openWrappedPage(today: Self.december)
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.current"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.year.2025"].exists, "past years stay below")
+		attachScreenshot(of: app, named: "wrapped-archive-december")
+		app.buttons["wrapped.watch.2026"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.opening"].waitForExistence(timeout: 5))
+	}
+
+	@MainActor
+	func testTheStoryMovesOneMomentAtATimeAndEscLeaves() {
+		let app = openStory()
+		let previous = app.buttons["wrapped.previous"]
+		XCTAssertFalse(previous.isEnabled, "the opening")
 		app.buttons["wrapped.next"].click()
-		XCTAssertTrue(app.descendants(matching: .any)["wrapped.spread.ledger"].waitForExistence(timeout: 5))
-		let spreadLabel = app.staticTexts["wrapped.spreadLabel"]
-		XCTAssertTrue(spreadLabel.waitForExistence(timeout: 5))
-		XCTAssertEqual((spreadLabel.value as? String) ?? spreadLabel.label, "The ledger", "the arrows name the spread")
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.ledger"].waitForExistence(timeout: 5))
+		XCTAssertTrue(text(app.descendants(matching: .any)["wrapped.figure"]).contains("$84,210.00"))
 		attachScreenshot(of: app, named: "wrapped-ledger")
 		app.typeKey(.rightArrow, modifierFlags: [])
-		XCTAssertTrue(app.descendants(matching: .any)["wrapped.spread.categories+groups"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.category"].waitForExistence(timeout: 5))
+		app.typeKey(" ", modifierFlags: [])
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.payee"].waitForExistence(timeout: 5))
 		app.typeKey(.leftArrow, modifierFlags: [])
-		XCTAssertTrue(app.descendants(matching: .any)["wrapped.spread.ledger"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.category"].waitForExistence(timeout: 5))
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.story"].waitForDisappearance())
+		XCTAssertTrue(app.screen("wrapped").exists, "back on the Wrapped page")
 	}
 
 	@MainActor
-	func testTheContentsTurnStraightToASpread() {
-		let app = openWrapped()
-		let entry = app.descendants(matching: .any)["wrapped.contents.4"]
-		XCTAssertTrue(entry.waitForExistence(timeout: 5))
-		entry.click()
-		XCTAssertTrue(app.descendants(matching: .any)["wrapped.spread.shape"].waitForExistence(timeout: 5))
-		let columns = app.descendants(matching: .any)["wrapped.columns"]
-		XCTAssertTrue(columns.waitForExistence(timeout: 5))
-		XCTAssertTrue(columns.label.contains("January, $5,400.00; February, $4,980.00; March, $8,120.00"), columns.label)
-		attachScreenshot(of: app, named: "wrapped-shape")
-		app.descendants(matching: .any)["wrapped.hideAmounts"].click()
-		XCTAssertTrue(waitUntil { columns.label.contains("January, 8.8% of total out") }, columns.label)
-		XCTAssertFalse(columns.label.contains("$"), columns.label)
-		attachScreenshot(of: app, named: "wrapped-shape-hidden")
-	}
-
-	@MainActor
-	func testHideAmountsShowsShares() {
-		let app = openWrapped()
+	func testAClickAdvancesAndTheLastMomentEndsTheStory() {
+		let app = openStory()
+		let stage = app.descendants(matching: .any)["wrapped.moment.opening"]
+		stage.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).click()
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.ledger"].waitForExistence(timeout: 5))
+		app.typeKey(.end, modifierFlags: [])
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.netWorth"].waitForExistence(timeout: 5))
 		app.buttons["wrapped.next"].click()
-		let headline = app.descendants(matching: .any)["wrapped.headline"]
-		XCTAssertTrue(headline.waitForExistence(timeout: 5))
-		XCTAssertTrue(text(headline).hasPrefix("$84,210.00 came in."), text(headline))
-		app.descendants(matching: .any)["wrapped.hideAmounts"].click()
-		XCTAssertTrue(waitUntil { self.text(headline) == "72.9% of what came in was spent." }, text(headline))
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.story"].waitForDisappearance(), "past the last moment the story is over")
+	}
+
+	@MainActor
+	func testHideAmountsSwapsAmountsForShares() {
+		let app = openStory()
+		app.buttons["wrapped.next"].click()
+		let figure = app.descendants(matching: .any)["wrapped.figure"]
+		XCTAssertTrue(waitUntil { self.text(figure) == "$84,210.00" })
+		app.buttons["wrapped.hideAmounts"].click()
+		XCTAssertTrue(waitUntil { self.text(figure) == "72.9%" }, text(figure))
 		attachScreenshot(of: app, named: "wrapped-hidden")
 	}
 
 	@MainActor
-	func testTheYearPickerListsOnlyYearsWithData() {
-		let app = openWrapped()
-		let picker = app.descendants(matching: .any)["wrapped.yearPicker"]
-		XCTAssertTrue(picker.waitForExistence(timeout: 5))
-		picker.click()
-		XCTAssertTrue(app.menuItems["2026 so far"].waitForExistence(timeout: 5))
-		XCTAssertTrue(app.menuItems["2025"].exists)
-		XCTAssertFalse(app.menuItems["2024"].exists, "the core lists 2025 as the first year with data")
-		app.menuItems["2025"].click()
-		let headline = app.descendants(matching: .any)["wrapped.headline"]
-		XCTAssertTrue(waitUntil { self.text(headline) == "2025" }, text(headline))
+	func testAShareCardStartsWithoutAmountsOrNames() {
+		let app = openStory()
+		app.buttons["wrapped.next"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.ledger"].waitForExistence(timeout: 5))
+		app.buttons["wrapped.share"].click()
+		let sheet = app.descendants(matching: .any)["wrapped.share.sheet"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		let card = app.descendants(matching: .any)["wrapped.share.card"]
+		XCTAssertTrue(card.waitForExistence(timeout: 5))
+		XCTAssertFalse(card.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '$' OR value CONTAINS '$'")).firstMatch.exists, "no amount until the switch is on")
+		let amounts = app.switches["wrapped.share.amounts"]
+		XCTAssertEqual(amounts.value as? String, "0")
+		attachScreenshot(of: app, named: "wrapped-share-hidden")
+		amounts.click()
+		XCTAssertTrue(waitUntil { card.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '$84,210.00' OR value CONTAINS '$84,210.00'")).firstMatch.exists })
+		attachScreenshot(of: app, named: "wrapped-share-shown")
+		app.buttons["wrapped.share.save"].click()
+		let panel = app.sheets.element(boundBy: 1)
+		XCTAssertTrue(panel.waitForExistence(timeout: 10), "the save panel")
+		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026 in and out with amounts.png")
+		panel.buttons["Cancel"].click()
 	}
 
 	@MainActor
-	func testTheSpreadExportOpensASavePanel() {
-		let app = openWrapped()
-		export("This Spread as Image…", redacted: false, in: app)
-		assertSavePanel(named: "Wrapped 2026 spread 1.png", in: app)
+	func testThePDFExportOpensASavePanel() {
+		let app = openStory()
+		let menu = app.descendants(matching: .any)["wrapped.pdf"]
+		XCTAssertTrue(menu.waitForExistence(timeout: 5))
+		menu.click()
+		let choice = app.menuItems["Without Amounts…"]
+		XCTAssertTrue(choice.waitForExistence(timeout: 5))
+		choice.click()
+		let panel = app.sheets.firstMatch
+		XCTAssertTrue(panel.waitForExistence(timeout: 10), "the save panel opens on the window")
+		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026.pdf")
+		attachScreenshot(of: app, named: "wrapped-pdf")
+		panel.buttons["Cancel"].click()
+		XCTAssertTrue(panel.waitForDisappearance())
 	}
 
 	@MainActor
-	func testTheRedactedPDFExportOpensASavePanel() {
-		let app = openWrapped()
-		export("Issue as PDF…", redacted: true, in: app)
-		assertSavePanel(named: "Wrapped 2026 without amounts.pdf", in: app)
-	}
-
-	/// The stub's Wrapped is 2026's, so these journeys expect today to fall in 2026.
-	@MainActor
-	private func openWrapped() -> XCUIApplication {
-		let app = XCUIApplication.veritas(stub: "open")
+	private func openWrappedPage(today: String) -> XCUIApplication {
+		let app = XCUIApplication.veritas(stub: "open", today: today)
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.sidebar("insights").click()
 		app.switchPage(to: "Wrapped")
 		XCTAssertTrue(app.screen("wrapped").waitForExistence(timeout: 5))
-		XCTAssertTrue(app.descendants(matching: .any)["wrapped.spread.cover+contents"].waitForExistence(timeout: 5))
 		return app
 	}
 
-	/// SwiftUI drops the identifiers of a toolbar menu's items, so they're found
-	/// by title. Each title is listed twice, and the second is "Without amounts".
+	/// The stub's Wrapped is 2026's, watched on a December day.
 	@MainActor
-	private func export(_ title: String, redacted: Bool, in app: XCUIApplication) {
-		let menu = app.descendants(matching: .any)["wrapped.export"]
-		XCTAssertTrue(menu.waitForExistence(timeout: 5))
-		XCTAssertTrue(waitUntil { menu.isEnabled })
-		menu.click()
-		let choice = menu.menuItems.matching(NSPredicate(format: "title == %@", title)).element(boundBy: redacted ? 1 : 0)
-		XCTAssertTrue(choice.waitForExistence(timeout: 5))
-		choice.click()
-	}
-
-	@MainActor
-	private func assertSavePanel(named name: String, in app: XCUIApplication) {
-		let panel = app.sheets.firstMatch
-		XCTAssertTrue(panel.waitForExistence(timeout: 10), "the save panel opens on the window")
-		let field = panel.textFields["saveAsNameTextField"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		XCTAssertEqual(field.value as? String, name)
-		attachScreenshot(of: app, named: name)
-		panel.buttons["Cancel"].click()
-		XCTAssertTrue(panel.waitForDisappearance())
+	private func openStory() -> XCUIApplication {
+		let app = openWrappedPage(today: Self.december)
+		let watch = app.buttons["wrapped.watch.2026"]
+		XCTAssertTrue(watch.waitForExistence(timeout: 5))
+		watch.click()
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.opening"].waitForExistence(timeout: 5))
+		return app
 	}
 
 	/// SwiftUI puts a combined element's text in `value` rather than `label`.
