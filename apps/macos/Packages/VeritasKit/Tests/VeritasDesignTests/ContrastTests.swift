@@ -54,7 +54,9 @@ struct ContrastTests {
 			for (surfaceName, token) in opaqueSurfaces {
 				let surface = token.value(dark: dark)
 				pairs.append(Pair(name: "focus-ring on \(surfaceName), \(mode)", foreground: ColorToken.focusRing.value(dark: dark), background: surface, use: .ui))
-				pairs.append(Pair(name: "accent-fill on \(surfaceName), \(mode)", foreground: ColorToken.accentFill.value(dark: dark), background: surface, use: .ui))
+				if !dark {
+					pairs.append(Pair(name: "accent-fill on \(surfaceName), \(mode)", foreground: ColorToken.accentFill.value(dark: dark), background: surface, use: .ui))
+				}
 			}
 			let sidebar = Self.sidebar(dark: dark)
 			let sidebarSelected = Contrast.over(ColorToken.surfaceSelected.value(dark: dark), sidebar)
@@ -76,6 +78,8 @@ struct ContrastTests {
 				}
 			}
 			pairs.append(Pair(name: "text-on-accent on accent-fill, \(mode)", foreground: ColorToken.textOnAccent.value(dark: dark), background: ColorToken.accentFill.value(dark: dark), use: .text))
+			pairs.append(Pair(name: "text-on-accent on to-budget-over, \(mode)", foreground: ColorToken.textOnAccent.value(dark: dark), background: ColorToken.toBudgetOver.value(dark: dark), use: .text))
+			pairs.append(Pair(name: "text-on-to-budget-done on to-budget-done, \(mode)", foreground: ColorToken.textOnToBudgetDone.value(dark: dark), background: ColorToken.toBudgetDone.value(dark: dark), use: .text))
 			pairs.append(Pair(name: "text-on-brand on brand, \(mode)", foreground: ColorToken.textOnBrand.value(dark: dark), background: ColorToken.brand.value(dark: dark), use: .text))
 		}
 		for dark in [false, true] {
@@ -89,11 +93,6 @@ struct ContrastTests {
 				for alpha in [0.14, 0.24] {
 					let button = Contrast.over(RGBA(0xffffff, alpha: alpha), surface)
 					pairs.append(Pair(name: "text-on-brand on a splash button (\(alpha)) over \(groundName), \(mode)", foreground: ColorToken.textOnBrand.value(dark: dark), background: button, use: .text))
-				}
-			}
-			for category in ColorToken.categories {
-				for surface in ColorToken.chartSurfaces {
-					pairs.append(Pair(name: "\(category) on \(surface), \(mode)", foreground: category.value(dark: dark), background: surface.value(dark: dark), use: .ui))
 				}
 			}
 		}

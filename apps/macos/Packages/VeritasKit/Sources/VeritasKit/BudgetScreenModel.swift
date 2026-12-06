@@ -71,6 +71,17 @@ public final class BudgetScreenModel {
 		CivilDate.month(now, calendar: calendar)
 	}
 
+	public func isAwayFromThisMonth(now: Date = AppClock.shared.now, calendar: Calendar = .current) -> Bool {
+		!MonthMarker.isCurrent(month, now: now, calendar: calendar)
+	}
+
+	public func goToThisMonth() async {
+		quickStep = nil
+		cancelConfirmation()
+		month = Self.currentMonth()
+		await load()
+	}
+
 	public var format: MoneyFormat { workspace.format }
 
 	public var isReadOnly: Bool { workspace.readOnly != nil }

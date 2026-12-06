@@ -97,7 +97,7 @@ private struct LabelRow: View {
 		Button(action: action) {
 			HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
 				Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-					.foregroundStyle(isSelected ? Color.primary : Color.textSecondary)
+					.foregroundStyle(isSelected ? Color.textPrimary : Color.textSecondary)
 				VStack(alignment: .leading, spacing: 2) {
 					Text(choice.title).font(.text(.body, weight: .semibold))
 					Text(choice.sentence)

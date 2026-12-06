@@ -20,12 +20,12 @@ private func ageAxis(_ labels: [String]) -> some AxisContent {
 
 private func seriesColor(_ color: MonteCarloSeriesColor) -> Color {
 	switch color {
-	case .palette(let index): CardPalette.mark(UInt8(index % 9))
+	case .palette(let index): .chartSeriesMark(Int(index))
 	case .negative: .moneyOverspent
 	}
 }
 
-private func potColor(_ index: Int) -> Color { CardPalette.mark(UInt8(index % 9)) }
+private func potColor(_ index: Int) -> Color { .chartSeriesMark(index) }
 
 /// An amount for a tooltip; blank where a run's balance is NaN or infinite.
 private func money(_ format: MoneyFormat, _ minorUnits: Double) -> String {

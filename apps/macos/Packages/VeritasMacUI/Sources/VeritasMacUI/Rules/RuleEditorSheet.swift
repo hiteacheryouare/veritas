@@ -95,7 +95,7 @@ struct RuleEditorSheet: View {
 			} label: {
 				Label("Condition", systemImage: "plus")
 			}
-			.buttonStyle(.link)
+			.buttonStyle(.accentLink)
 			.accessibilityIdentifier("ruleEditor.addCondition")
 		}
 	}
@@ -160,7 +160,7 @@ struct RuleEditorSheet: View {
 				}
 				.accessibilityIdentifier("ruleEditor.addSplit")
 			}
-			.buttonStyle(.link)
+			.buttonStyle(.accentLink)
 		}
 	}
 
@@ -205,7 +205,7 @@ struct RuleEditorSheet: View {
 					.font(.text(.heading, weight: .semibold))
 				Spacer()
 				Button("Remove split \(line)") { change { $0.removeSplitLine(line) } }
-					.buttonStyle(.link)
+					.buttonStyle(.accentLink)
 					.accessibilityIdentifier("ruleEditor.split.\(line).remove")
 			}
 			GroupedRows {
@@ -240,7 +240,7 @@ struct RuleEditorSheet: View {
 			} label: {
 				Label("Action", systemImage: "plus")
 			}
-			.buttonStyle(.link)
+			.buttonStyle(.accentLink)
 			.accessibilityIdentifier("ruleEditor.split.\(line).addAction")
 		}
 		.containerIdentifier("ruleEditor.split.\(line)")

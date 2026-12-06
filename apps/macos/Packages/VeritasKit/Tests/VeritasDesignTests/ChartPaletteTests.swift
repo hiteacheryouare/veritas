@@ -2,43 +2,58 @@ import Foundation
 import Testing
 import VeritasDesign
 
-/// The chart categories (design/tokens.md, Categories): anchored on Ryan's
-/// primary and secondary, clear of the money states, and apart from each other
-/// under normal vision and full protanopia, deuteranopia and tritanopia
-/// (Machado, Oliveira and Fernandes 2009). tools/brand/chart-palette.py chose them.
-struct CategoryPaletteTests {
-	static let floors = (light: 7.0, dark: 5.0)
+/// The chart palette (design/tokens.md, Chart palette): six slots in a fixed
+/// order, checked with the dataviz validator, clear of the money states, and
+/// apart from each neighbour under normal vision and full protanopia,
+/// deuteranopia and tritanopia (Machado, Oliveira and Fernandes 2009).
+struct ChartPaletteTests {
+	static let light = [0xb83f6a, 0x15bdfc, 0xab5803, 0x1cc6c2, 0x3a6cce, 0x9dbd37]
+	static let dark = [0xc24973, 0x12ace6, 0xb75f0b, 0x02b5b2, 0x4376d8, 0x8ead20]
 
-	@Test func theCategoriesStartFromRyansPrimaryAndSecondary() {
-		#expect(ColorToken.categories.count == 9, "one per core chart series, so series 9 never repeats series 1")
-		#expect(ColorToken.category1.light == RGBA(0x23169c))
-		#expect(ColorToken.category2.light == RGBA(0x007ea7))
+	@Test func theSixSlotsAreTheApprovedColorsInOrder() {
+		#expect(ChartPalette.series.count == 6)
+		#expect(ChartPalette.series.map(\.light) == Self.light.map { RGBA(UInt32($0)) })
+		#expect(ChartPalette.series.map(\.dark) == Self.dark.map { RGBA(UInt32($0)) })
 	}
 
-	@Test func noCategoryReadsAsAMoneyState() {
-		let money: [(hue: Double, clear: Double)] = [(25, 26), (85, 20), (160, 22)]
-		for category in ColorToken.categories {
-			for value in [category.light, category.dark] {
+	@Test func aSeriesKeepsItsSlotAndPastTheSixthIsOther() {
+		for index in 0..<6 {
+			#expect(ChartPalette.series(index) == ChartPalette.series[index])
+		}
+		for index in [6, 7, 8, 40] {
+			#expect(ChartPalette.series(index) == ChartPalette.other)
+		}
+		#expect(ChartPalette.series(-1) == ChartPalette.other)
+	}
+
+	@Test func aWhatIfLineStartsFromTheBaselineThenTakesTheSeries() {
+		#expect(ChartPalette.scenario(0) == .chartBaseline)
+		#expect(ChartPalette.scenario(1) == ChartPalette.series(0))
+		#expect(ChartPalette.scenario(3) == ChartPalette.series(2))
+	}
+
+	@Test func noSeriesReadsAsAMoneyState() {
+		let money: [(hue: Double, clear: Double)] = [(25, 20), (85, 20), (160, 20)]
+		for token in ChartPalette.series {
+			for value in [token.light, token.dark] {
 				let (_, chroma, hue) = OKLab.lch(value)
 				guard chroma >= 0.05 else { continue }
 				for state in money {
 					let apart = min(abs(hue - state.hue), 360 - abs(hue - state.hue))
-					#expect(apart > state.clear, "\(category) sits \(apart)° from a money state")
+					#expect(apart > state.clear, "\(token) sits \(apart)° from a money state")
 				}
 			}
 		}
 	}
 
-	@Test func everyPairStaysApartUnderEveryKindOfVision() {
+	/// The validator's floors: 8 under colorblind vision, 15 under normal vision, for neighbours in the order.
+	@Test func everyNeighbourStaysApartUnderEveryKindOfVision() {
 		for dark in [false, true] {
-			let colors = ColorToken.categories.map { dark ? $0.dark : $0.light }
-			let floor = dark ? Self.floors.dark : Self.floors.light
-			for (i, a) in colors.enumerated() {
-				for b in colors[(i + 1)...] {
-					for vision in OKLab.Vision.allCases {
-						let distance = OKLab.distance(a, b, vision)
-						#expect(distance >= floor, "\(a) and \(b), \(vision), dark \(dark): \(distance)")
-					}
+			let colors = ChartPalette.series.map { dark ? $0.dark : $0.light }
+			for (a, b) in zip(colors, colors.dropFirst()) {
+				for vision in OKLab.Vision.allCases {
+					let distance = OKLab.distance(a, b, vision)
+					#expect(distance >= (vision == .normal ? 15 : 8), "\(a) and \(b), \(vision), dark \(dark): \(distance)")
 				}
 			}
 		}

@@ -51,7 +51,7 @@ struct WorkspaceWindow: View {
 		}
 		.frame(minWidth: 900, minHeight: 560)
 		.background(.surfaceWindow)
-		.tint(Color.accent)
+		.tint(Color.accentFill)
 		.environment(\.identities, model.identities)
 		.environment(\.tagDirectory, model.tagDirectory)
 		.environment(\.setTagColor, tagColorSetter)

@@ -163,7 +163,7 @@ struct CoachMark: View {
 			let shape = CoachMarkShape(side: side, arrowX: arrowX)
 			shape.fill(.surfaceRaised)
 				.overlay { shape.stroke(.edgeControl, lineWidth: 1) }
-				.shadow(color: .black.opacity(0.18), radius: 12, y: 4)
+				.shadow(color: .shadow, radius: 12, y: 4)
 		}
 		.focusable()
 		.focusEffectDisabled()

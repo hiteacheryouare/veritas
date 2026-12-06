@@ -11,6 +11,7 @@ import VeritasKit
 /// target/screenshots/to-budget, and Assign to underfunded run end to end
 /// against the stub with its result line and Undo (TB-2.4).
 @MainActor
+@Suite(.serialized)
 struct ToBudgetCardTests {
 	static let output = URL(filePath: #filePath)
 		.deletingLastPathComponent()
@@ -70,6 +71,32 @@ struct ToBudgetCardTests {
 		#expect(held == plain + ", " + screen.format.amount(20_000) + " held for next month", "the line the card shows")
 	}
 
+	/// The card takes the person's accent, so each choice is drawn once.
+	@Test func tb_1_1_theCardTakesTheChosenAccent() async throws {
+		let (_, screen) = await openBudget()
+		let sheet = try #require(screen.sheet)
+		defer { AccentSelection.shared.choice = .default }
+		for choice in AccentChoice.allCases {
+			AccentSelection.shared.choice = choice
+			try render(ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {}).frame(width: 900), named: "card-accent-\(choice.rawValue)")
+		}
+	}
+
+	/// At $0 the figure gives way to a check and "All assigned"; VoiceOver still hears the amount.
+	@Test func tb_1_1_atZeroTheCardSaysAllAssigned() async throws {
+		let (_, screen) = await openBudget()
+		let held = try #require(screen.sheet).toBudget
+		#expect(await screen.holdForNextMonth(held + (try #require(screen.sheet).forNextMonth)))
+		let sheet = try #require(screen.sheet)
+		#expect(sheet.toBudget == 0)
+		let card = ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {})
+		#expect(screen.toBudgetActions?.state == .zero)
+		#expect(card.accessibilityText.hasPrefix(ToBudgetWords.allAssigned + ", "))
+		#expect(card.accessibilityText.contains(screen.format.currency(0)))
+		try render(card.frame(width: 900), named: "card-zero")
+		try render(ToBudgetCard(sheet: sheet, dense: true, screen: screen, moveToCategory: {}).frame(width: 900), named: "card-zero-dense")
+	}
+
 	@Test func tb_1_1_aDenseScreenKeepsTheCardSmaller() async throws {
 		let (_, screen) = await openBudget()
 		try render(
@@ -81,7 +108,7 @@ struct ToBudgetCardTests {
 	private func render(_ view: some View, named name: String) throws {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
 		for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
-			let host = NSHostingView(rootView: view.tint(Color.accent).background(.surfaceWindow))
+			let host = NSHostingView(rootView: view.tint(Color.accentFill).background(.surfaceWindow))
 			host.frame.size = host.fittingSize
 			let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
 			window.appearance = NSAppearance(named: appearance)

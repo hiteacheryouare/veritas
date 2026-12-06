@@ -1,36 +1,48 @@
 import Foundation
 
 enum SettingsGroup: String, CaseIterable, Identifiable {
+	case appearance
+	case budget
+	case layout
+	case nudges
 	case backups
 	case actual
-	case appearance
 	case assistant
 
 	var id: String { rawValue }
 
-	var emoji: String {
+	var symbol: String {
 		switch self {
-		case .backups: "💾"
-		case .actual: "🔄"
-		case .appearance: "🎨"
-		case .assistant: "🤖"
+		case .appearance: "paintpalette"
+		case .budget: "tray.full"
+		case .layout: "rectangle.3.group"
+		case .nudges: "bell"
+		case .backups: "externaldrive"
+		case .actual: "arrow.left.arrow.right"
+		case .assistant: "sparkles"
 		}
 	}
 
 	var title: String {
 		switch self {
+		case .appearance: "Appearance"
+		case .budget: "Budget behavior"
+		case .layout: "Screens & layout"
+		case .nudges: "Notifications & nudges"
 		case .backups: "Backups"
 		case .actual: "Actual"
-		case .appearance: "Appearance"
 		case .assistant: "AI"
 		}
 	}
 
 	var summary: String {
 		switch self {
+		case .budget: "Hidden envelopes and the celebration at $0."
+		case .layout: "Dense rows."
+		case .nudges: "Replay the tour."
 		case .backups: "Backup folder, schedule and snapshots."
 		case .actual: "Import from and export to Actual."
-		case .appearance: "Light, dark or match the system."
+		case .appearance: "Light, dark or match the system, and the accent color."
 		case .assistant: "Let the assistant answer questions about your budget."
 		}
 	}
@@ -68,6 +80,11 @@ enum SettingsCatalog {
 		SettingsEntry(group: .actual, title: "Import from Actual", keywords: "open load bring migrate budget file", target: "actual.import"),
 		SettingsEntry(group: .actual, title: "Export to Actual", keywords: "save send budget file leave", target: "actual.export"),
 		SettingsEntry(group: .appearance, title: "Appearance", keywords: "theme light dark mode system color night", target: "appearance.mode"),
+		SettingsEntry(group: .appearance, title: "Accent", keywords: "color colour tint theme indigo cerulean pine graphite", target: "appearance.accent"),
+		SettingsEntry(group: .budget, title: "Celebrate when To Budget reaches $0", keywords: "confetti animation burst motion zero assigned party", target: "budget.celebrate"),
+		SettingsEntry(group: .budget, title: "Show hidden envelopes", keywords: "hide archive reveal visible", target: "budget.hidden"),
+		SettingsEntry(group: .layout, title: "Dense rows", keywords: "compact tight spacing size small smaller row height", target: "layout.dense"),
+		SettingsEntry(group: .nudges, title: "Show tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
 		SettingsEntry(group: .assistant, title: "Answer questions about your budget", keywords: "assistant chat ai llm model on off enable", target: "assistant.toggle")
 	]
 

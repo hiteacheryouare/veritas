@@ -17,6 +17,7 @@ struct EnvelopeRowView: View {
 	@State private var removal: BudgetScreenModel.Removal?
 	@State private var isMovingHistory = false
 	@State private var isChoosingEmoji = false
+	@State private var isHoveringBudgeted = false
 	@State private var goalEditor: TurnIntoGoalModel?
 	@Environment(\.identities) private var identities
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -139,10 +140,20 @@ struct EnvelopeRowView: View {
 					.rowFigureChange(envelope.budgeted)
 					.foregroundStyle(envelope.budgeted == 0 ? Color(ColorToken.moneyNeutral) : Color.textPrimary)
 					.frame(maxWidth: .infinity, alignment: .trailing)
+					.background {
+						RoundedRectangle(cornerRadius: Radius.field)
+							.fill(Color.surfaceField)
+							.overlay { RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.edgeControl) }
+							.padding(.horizontal, -6)
+							.padding(.vertical, -3)
+							.opacity(isHoveringBudgeted && !screen.isReadOnly ? 1 : 0)
+					}
 					.contentShape(.rect)
 			}
 			.buttonStyle(.plain)
 			.disabled(screen.isReadOnly)
+			.onHover { isHoveringBudgeted = $0 }
+			.motion(.instant, value: isHoveringBudgeted)
 			.accessibilityLabel("Budgeted \(screen.format.amount(envelope.budgeted))")
 			.accessibilityIdentifier("envelope.\(envelope.id).budgeted")
 		}

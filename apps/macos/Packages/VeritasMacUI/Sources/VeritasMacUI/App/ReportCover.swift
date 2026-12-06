@@ -35,7 +35,7 @@ enum ReportCoverPages {
 	private static func draw(_ page: some View, in context: CGContext, size: CGSize) {
 		let content = page
 			.frame(width: size.width, height: size.height)
-			.background(Color.white)
+			.background(.surfacePaper)
 			.environment(\.colorScheme, .light)
 		ImageRenderer(content: content).render { _, draw in
 			context.beginPDFPage(nil)

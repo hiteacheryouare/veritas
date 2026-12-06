@@ -13,6 +13,8 @@ struct BudgetScreen: View {
 	@State private var movesFromToBudget = false
 	@State private var isAddingGroup = false
 	@State private var showsBar = true
+	@State private var celebrations = 0
+	@AppStorage(ToBudgetCelebration.storageKey) private var celebratesZero = true
 	@FocusState private var hasKeyFocus: Bool
 
 	init(workspace: WorkspaceModel, screen: BudgetScreenModel? = nil) {
@@ -31,10 +33,12 @@ struct BudgetScreen: View {
 					if !screen.isTracking || (!workspace.isDense && !screen.goals.isEmpty) {
 						VStack(spacing: Spacing.s4) {
 							if !screen.isTracking {
-								ToBudgetCard(sheet: sheet, dense: workspace.isDense, screen: screen) {
+								ToBudgetCard(sheet: sheet, dense: workspace.isDense, screen: screen, moveToCategory: {
 									movesFromToBudget = true
 									isMovingBudget = true
-								}
+								}, celebrate: {
+									if celebratesZero { celebrations += 1 }
+								})
 							}
 							if !workspace.isDense, !screen.goals.isEmpty {
 								HStack(spacing: Spacing.s4) {
@@ -83,6 +87,7 @@ struct BudgetScreen: View {
 			.environment(\.showsDrainBar, showsBar)
 		}
 		.overlay { if screen.sheet == nil { ScreenState(kind: .loading) } }
+		.overlay { ConfettiBurstView(trigger: celebrations) }
 		.background(.surfaceWindow)
 		.focusable()
 		.focusEffectDisabled()
@@ -129,7 +134,7 @@ struct BudgetScreen: View {
 				}
 				.labelStyle(.titleAndIcon)
 				.buttonStyle(.borderedProminent)
-				.tint(.accent)
+				.tint(.accentFill)
 				.disabled(screen.isReadOnly)
 				.help("Add transaction (⌘N)")
 				.accessibilityIdentifier("budget.addTransaction")
@@ -186,20 +191,38 @@ struct BudgetScreen: View {
 	}
 }
 
-private struct MonthStepper: View {
+struct MonthStepper: View {
 	let screen: BudgetScreenModel
 	let isEditing: Bool
 
+	private var title: String { screen.sheet.map { BudgetScreen.title($0.month) } ?? "Budget" }
+
+	private var isCurrent: Bool { screen.sheet != nil && !screen.isAwayFromThisMonth() }
+
 	var body: some View {
-		ArrowStepper(
-			screen.sheet.map { BudgetScreen.title($0.month) } ?? "Budget",
-			previousTitle: "Previous month", nextTitle: "Next month",
-			previousID: "budget.previousMonth", nextID: "budget.nextMonth",
-			canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel", widest: BudgetScreen.widestMonth,
-			previous: { Task { await screen.previousMonth() } },
-			next: { Task { await screen.nextMonth() } }
-		)
-		.help("Previous or next month (⌘← ⌘→)")
+		HStack(spacing: Spacing.s2) {
+			ArrowStepper(
+				title,
+				previousTitle: "Previous month", nextTitle: "Next month",
+				previousID: "budget.previousMonth", nextID: "budget.nextMonth",
+				canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel", widest: BudgetScreen.widestMonth,
+				marker: isCurrent ? MonthMarker.spoken(title, isCurrent: true) : nil,
+				previous: { Task { await screen.previousMonth() } },
+				next: { Task { await screen.nextMonth() } }
+			)
+			.help("Previous or next month (⌘← ⌘→)")
+			Button(MonthMarker.todayTitle) { Task { await screen.goToThisMonth() } }
+				.buttonStyle(.accentLink)
+				.font(.text(.body, weight: .semibold))
+				.disabled(isEditing)
+				.opacity(screen.isAwayFromThisMonth() && !isEditing ? 1 : 0)
+				.allowsHitTesting(screen.isAwayFromThisMonth() && !isEditing)
+				.accessibilityHidden(!screen.isAwayFromThisMonth())
+				.accessibilityLabel("Go to this month")
+				.accessibilityIdentifier("budget.today")
+				.help("Go to this month")
+				.motion(.instant, value: screen.isAwayFromThisMonth())
+		}
 	}
 }
 
