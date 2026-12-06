@@ -1,10 +1,13 @@
 import { fileURLToPath } from "node:url";
+import mdx from "@astrojs/mdx";
 import { defineConfig, fontProviders } from "astro/config";
 
 const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 const brandSvg = fileURLToPath(new URL("../../design/brand/svg", import.meta.url));
 
 export default defineConfig({
+  integrations: [mdx()],
+  trailingSlash: "always",
   fonts: [
     {
       provider: fontProviders.local(),

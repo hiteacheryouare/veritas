@@ -1,0 +1,58 @@
+---
+import { getCollection, render } from "astro:content";
+import Cite from "../../components/docs/Cite.astro";
+import Figure from "../../components/docs/Figure.astro";
+import PrevNext from "../../components/docs/PrevNext.astro";
+import Sources from "../../components/docs/Sources.astro";
+import Toc from "../../components/docs/Toc.astro";
+import TryVeritas from "../../components/docs/TryVeritas.astro";
+import { learnComponents } from "../../components/learn/index.ts";
+import { docsIn, hrefOf, slugOf, type Doc } from "../../lib/docs.ts";
+import { readingMinutes } from "../../lib/reading.ts";
+import Docs from "../../layouts/Docs.astro";
+
+export async function getStaticPaths() {
+  const all = await getCollection("docs");
+  return Promise.all(
+    all.map(async (doc) => {
+      const folder = doc.id.split("/")[0];
+      if (folder !== doc.data.section) throw new Error(`${doc.id} says section "${doc.data.section}" but lives in "${folder}/"`);
+      const siblings = await docsIn(doc.data.section);
+      const i = siblings.findIndex((d) => d.id === doc.id);
+      const link = (d?: Doc) => d && { href: hrefOf(d), title: d.data.title };
+      return {
+        params: { section: doc.data.section, slug: slugOf(doc) },
+        props: { doc, prev: link(siblings[i - 1]), next: link(siblings[i + 1]) },
+      };
+    }),
+  );
+}
+
+const { doc, prev, next } = Astro.props;
+const { Content, headings } = await render(doc);
+const minutes = readingMinutes(doc.body ?? "");
+const updated = doc.data.updated.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
+Astro.locals.citations = { sources: doc.data.sources, seen: new Map() };
+---
+
+<Docs title={doc.data.title} description={doc.data.description} section={doc.data.section} ogType="article">
+  <Fragment slot="head">
+    <meta property="article:modified_time" content={doc.data.updated.toISOString()} />
+  </Fragment>
+  <Toc slot="toc" headings={headings} />
+  <article>
+    <header class="article-head">
+      <h1>{doc.data.title}</h1>
+      <p class="dek">{doc.data.description}</p>
+      <p class="meta">
+        <span>{minutes}-minute read</span>
+        <span>Updated <time datetime={doc.data.updated.toISOString().slice(0, 10)}>{updated}</time></span>
+      </p>
+    </header>
+    <div class="prose">
+      <Content components={{ Cite, Figure, TryVeritas, ...learnComponents }} />
+      <Sources sources={doc.data.sources} />
+    </div>
+  </article>
+  <PrevNext prev={prev} next={next} />
+</Docs>

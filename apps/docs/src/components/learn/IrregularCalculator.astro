@@ -1,0 +1,197 @@
+---
+import { billMath, bills, extraBills } from "../../data/maya.ts";
+import BillRow from "./BillRow.astro";
+import { showCents } from "../../scripts/learn/cents.ts";
+import Widget from "./Widget.astro";
+
+const rows = bills.map((b) => ({ ...b, ...billMath(b) }));
+const total = (key: "perYear" | "steady" | "untilNext") => rows.reduce((a, r) => a + r[key], 0);
+const config = { extra: extraBills };
+---
+
+<Widget kind="irregular" title="Irregular expenses calculator" config={config}>
+  <Fragment slot="fallback">
+    <table>
+      <thead>
+        <tr><th scope="col">Bill</th><th scope="col" class="num">Per year</th><th scope="col" class="num">Steady monthly</th><th scope="col" class="num">Monthly until first bill</th></tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr><th scope="row">{r.label}</th><td class="num">{showCents(r.perYear)}</td><td class="num">{showCents(r.steady)}</td><td class="num">{showCents(r.untilNext)}</td></tr>
+        ))}
+      </tbody>
+      <tfoot>
+        <tr><th scope="row">Total</th><td class="num">{showCents(total("perYear"))}</td><td class="num">{showCents(total("steady"))}</td><td class="num">{showCents(total("untilNext"))}</td></tr>
+      </tfoot>
+    </table>
+    <p class="fallback-caption">Yearly total {showCents(total("perYear"))}, divided by 12 is {showCents(total("steady"))} a month. Starting from nothing, the first months need {showCents(total("untilNext"))} a month, mostly because the car insurance is due in 3 months.</p>
+  </Fragment>
+
+  <div class="irregular">
+    <ol class="bills" data-bills>
+      {bills.map((b) => <BillRow bill={b} />)}
+    </ol>
+    <template data-template><BillRow bill={{ label: "", amountCents: 0, perYear: 1, dueInMonths: 12, savedCents: 0 }} /></template>
+
+    <div class="adders">
+      <button type="button" data-add>Add a bill</button>
+      {extraBills.map((b, i) => <button type="button" data-extra={i}>{b.button}</button>)}
+    </div>
+
+    <dl class="totals">
+      <div><dt>Per year</dt><dd data-total="perYear">{showCents(total("perYear"))}</dd></div>
+      <div class="main"><dt>Steady monthly</dt><dd data-total="steady">{showCents(total("steady"))}</dd></div>
+      <div><dt>Monthly until first bill</dt><dd data-total="untilNext">{showCents(total("untilNext"))}</dd></div>
+    </dl>
+    <p class="fallback-caption">Monthly until first bill is what each month must add for every bill to be ready on its first due date. Once each bill has come due once, Steady monthly is enough.</p>
+    <p class="visually-hidden" aria-live="polite" data-announce></p>
+  </div>
+</Widget>
+
+<script>
+  import { announcer } from "../../scripts/learn/announce.ts";
+  import { clamp, enhance, parseCents, plainCents, readConfig, showCents } from "../../scripts/learn/cents.ts";
+
+  import { billMath as math, type Bill } from "../../data/maya.ts";
+
+  type Config = { extra: (Bill & { button: string })[] };
+
+  const AMOUNT_MAX = 10000000;
+
+  function wire(widget: HTMLElement) {
+    const config = readConfig<Config>(widget);
+    const list = widget.querySelector<HTMLElement>("[data-bills]")!;
+    const template = widget.querySelector<HTMLTemplateElement>("[data-template]")!;
+    let say = (_message: string) => {};
+    const totals = Object.fromEntries([...widget.querySelectorAll<HTMLElement>("[data-total]")].map((el) => [el.dataset.total!, el]));
+
+    const money = (row: HTMLElement, field: string) => {
+      const cents = parseCents(row.querySelector<HTMLInputElement>(`[data-field="${field}"]`)!.value);
+      return cents === null ? 0 : Math.min(cents, AMOUNT_MAX);
+    };
+
+    function read(row: HTMLElement): Bill {
+      return {
+        label: row.querySelector<HTMLInputElement>('[data-field="label"]')!.value.trim(),
+        amountCents: money(row, "amount"),
+        perYear: Number(row.querySelector<HTMLSelectElement>('[data-field="perYear"]')!.value) as Bill["perYear"],
+        dueInMonths: clamp(Math.round(Number(row.querySelector<HTMLInputElement>('[data-field="due"]')!.value) || 1), 1, 12),
+        savedCents: money(row, "saved"),
+      };
+    }
+
+    function relabel(row: HTMLElement, name: string) {
+      const who = name || "New bill";
+      row.querySelector("[data-remove]")!.setAttribute("aria-label", `Remove ${who}`);
+      row.querySelector("[data-name]")!.textContent = who;
+    }
+
+    function update() {
+      const sum = { perYear: 0, steady: 0, untilNext: 0 };
+      for (const row of list.querySelectorAll<HTMLElement>("[data-bill]")) {
+        const b = read(row);
+        const m = math(b);
+        sum.perYear += m.perYear;
+        sum.steady += m.steady;
+        sum.untilNext += m.untilNext;
+        row.querySelector('[data-out="perYear"]')!.textContent = showCents(m.perYear);
+        row.querySelector('[data-out="steady"]')!.textContent = showCents(m.steady);
+        row.querySelector('[data-out="untilNext"]')!.textContent = b.amountCents > 0 && m.remaining === 0 ? "Already covered" : showCents(m.untilNext);
+        const note = row.querySelector<HTMLElement>("[data-note]")!;
+        note.hidden = m.extra === 0;
+        note.textContent = m.extra ? `Rounded up: ${showCents(m.extra)} more than needed per year` : "";
+      }
+      for (const [key, el] of Object.entries(totals)) el.textContent = showCents(sum[key as keyof typeof sum]);
+      say(`Steady monthly ${showCents(sum.steady)}. Monthly until first bill ${showCents(sum.untilNext)}.`);
+    }
+
+    function add(bill?: Bill) {
+      const row = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+      if (bill) {
+        row.querySelector<HTMLInputElement>('[data-field="label"]')!.value = bill.label;
+        row.querySelector<HTMLInputElement>('[data-field="amount"]')!.value = plainCents(bill.amountCents);
+        row.querySelector<HTMLSelectElement>('[data-field="perYear"]')!.value = String(bill.perYear);
+        row.querySelector<HTMLInputElement>('[data-field="due"]')!.value = String(bill.dueInMonths);
+        row.querySelector<HTMLInputElement>('[data-field="saved"]')!.value = plainCents(bill.savedCents);
+      }
+      relabel(row, bill?.label ?? "");
+      list.append(row);
+      update();
+      return row;
+    }
+
+    list.addEventListener("input", (event) => {
+      const target = event.target as HTMLInputElement;
+      const row = target.closest<HTMLElement>("[data-bill]")!;
+      if (target.dataset.field === "label") relabel(row, target.value.trim());
+      update();
+    });
+    list.addEventListener("change", update);
+    list.addEventListener("focusout", (event) => {
+      const target = event.target as HTMLInputElement;
+      const field = target.dataset.field;
+      const row = target.closest<HTMLElement>("[data-bill]");
+      if (!row) return;
+      const b = read(row);
+      if (field === "amount") target.value = plainCents(b.amountCents);
+      if (field === "saved") target.value = plainCents(b.savedCents);
+      if (field === "due") target.value = String(b.dueInMonths);
+    });
+    list.addEventListener("click", (event) => {
+      const button = (event.target as Element).closest("[data-remove]");
+      if (!button) return;
+      const row = button.closest<HTMLElement>("[data-bill]")!;
+      const extra = row.dataset.extra;
+      const next = (row.nextElementSibling ?? row.previousElementSibling) as HTMLElement | null;
+      row.remove();
+      if (extra !== undefined) widget.querySelector<HTMLButtonElement>(`[data-extra="${extra}"]`)!.disabled = false;
+      (next?.querySelector<HTMLElement>('[data-field="label"]') ?? widget.querySelector<HTMLElement>("[data-add]"))?.focus();
+      update();
+    });
+
+    widget.querySelector("[data-add]")!.addEventListener("click", () => {
+      add().querySelector<HTMLElement>('[data-field="label"]')!.focus();
+    });
+    for (const button of widget.querySelectorAll<HTMLButtonElement>("[data-extra]")) {
+      button.addEventListener("click", () => {
+        const row = add(config.extra[Number(button.dataset.extra)]);
+        row.dataset.extra = button.dataset.extra;
+        button.disabled = true;
+        row.querySelector<HTMLElement>('[data-field="amount"]')!.focus();
+      });
+    }
+
+    for (const row of list.querySelectorAll<HTMLElement>("[data-bill]")) relabel(row, read(row).label);
+    enhance(widget);
+    update();
+    say = announcer(widget.querySelector<HTMLElement>("[data-announce]")!);
+  }
+
+  document.querySelectorAll<HTMLElement>('[data-widget="irregular"]').forEach(wire);
+</script>
+
+<style lang="scss">
+  .irregular { display: grid; gap: 1.25rem; }
+
+  .bills { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+
+  .adders { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+
+  .totals {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.75rem 2rem;
+    margin: 0;
+    padding-top: 1rem;
+    border-top: 1px solid var(--doc-rule);
+    font-variant-numeric: tabular-nums;
+
+    div { text-align: right; }
+    dt { font-size: 0.85rem; color: var(--doc-ink-soft); }
+    dd { margin: 0; font-size: 1.25rem; font-weight: 800; }
+    .main dd { font-size: clamp(1.5rem, 4vw, 2rem); letter-spacing: -0.02em; }
+  }
+
+  .fallback-caption { margin: 0.75rem 0 0; font-size: 0.9rem; color: var(--doc-ink-soft); }
+</style>

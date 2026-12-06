@@ -1,0 +1,70 @@
+---
+import lockup from "../../../../../design/brand/svg/lockup-horizontal.svg?raw";
+import { inlineSvg } from "../../lib/svg.ts";
+import { sections, type SectionId } from "../../lib/sections.ts";
+
+interface Props {
+  current?: SectionId;
+}
+
+const { current } = Astro.props;
+const logo = inlineSvg(lockup, { "aria-hidden": "true" });
+---
+
+<header class="docs-header">
+  <a class="logo" href="/" aria-label="Veritas" set:html={logo} />
+  <nav aria-label="Site">
+    {Object.entries(sections).map(([id, s]) => (
+      <a href={`/${id}/`} aria-current={id === current ? "true" : undefined}>{s.title}</a>
+    ))}
+    <a class="get" href="/#download">Download for Mac</a>
+  </nav>
+</header>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .docs-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    height: 3.75rem;
+    padding-inline: max(1rem, calc((100% - 84rem) / 2));
+    background: var(--indigo);
+    color: var(--on-indigo);
+    --focus: var(--mint);
+  }
+
+  .logo {
+    color: var(--on-indigo);
+    line-height: 0;
+
+    :global(svg) { height: 1.5rem; width: auto; }
+
+    @include below(480px) { :global(svg) { height: 1.2rem; } }
+  }
+
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem 1.25rem;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+
+  a { color: var(--on-indigo-soft); text-decoration: none; }
+  a:hover, a[aria-current] { color: var(--on-indigo); }
+  a[aria-current] { text-decoration: underline; text-underline-offset: 0.4em; text-decoration-thickness: 2px; }
+
+  .get {
+    padding: 0.4rem 0.9rem;
+    border-radius: 999px;
+    background: var(--on-indigo);
+    color: var(--indigo);
+
+    &:hover { color: var(--indigo); background: var(--surface); }
+
+    @include below(560px) { display: none; }
+  }
+</style>

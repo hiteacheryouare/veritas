@@ -1,0 +1,36 @@
+---
+import { docsIn, hrefOf } from "../../lib/docs.ts";
+import { sections, sectionIds, type SectionId } from "../../lib/sections.ts";
+import Docs from "../../layouts/Docs.astro";
+
+export function getStaticPaths() {
+  return sectionIds.map((section) => ({ params: { section } }));
+}
+
+const section = Astro.params.section as SectionId;
+const { title, description } = sections[section];
+const docs = await docsIn(section);
+---
+
+<Docs title={title} description={description} section={section}>
+  <header class="article-head">
+    <h1>{title}</h1>
+    <p class="dek">{description}</p>
+  </header>
+  <ul class="index">
+    {docs.map((d) => (
+      <li>
+        <a href={hrefOf(d)}>{d.data.title}</a>
+        <p>{d.data.description}</p>
+      </li>
+    ))}
+  </ul>
+</Docs>
+
+<style>
+  .index { list-style: none; margin: 0; padding: 0; max-width: 42rem; }
+  li { padding-block: 1.25rem; border-top: 1px solid var(--doc-rule); }
+  a { font-size: 1.35rem; font-weight: 800; letter-spacing: -0.015em; color: var(--doc-ink); text-decoration-color: var(--doc-rule); text-underline-offset: 0.2em; }
+  a:hover { text-decoration-color: var(--doc-accent); }
+  p { margin: 0.35rem 0 0; color: var(--doc-ink-soft); }
+</style>

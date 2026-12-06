@@ -1,0 +1,77 @@
+---
+import { docsIn, hrefOf } from "../../lib/docs.ts";
+import { sections, sectionIds } from "../../lib/sections.ts";
+
+interface Props {
+  currentHref: string;
+}
+
+const { currentHref } = Astro.props;
+const groups = await Promise.all(sectionIds.map(async (id) => ({ id, ...sections[id], docs: await docsIn(id) })));
+---
+
+<nav class="sidebar" aria-label="Articles">
+  <details open>
+    <summary>Articles</summary>
+    {groups.map((g) => (
+      <div class="group">
+        <a class="section" href={`/${g.id}/`} aria-current={currentHref === `/${g.id}/` ? "page" : undefined}>{g.title}</a>
+        <ul>
+          {g.docs.map((d) => (
+            <li><a href={hrefOf(d)} aria-current={hrefOf(d) === currentHref ? "page" : undefined}>{d.data.title}</a></li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </details>
+</nav>
+
+<script>
+  const wide = matchMedia("(min-width: 64rem)");
+  const sync = () => {
+    for (const details of document.querySelectorAll<HTMLDetailsElement>(".sidebar details")) details.open = wide.matches;
+  };
+  sync();
+  wide.addEventListener("change", sync);
+</script>
+
+<style lang="scss">
+  .sidebar {
+    font-size: 0.95rem;
+  }
+
+  summary {
+    cursor: pointer;
+    font-weight: 700;
+    padding-block: 0.5rem;
+
+    @media (min-width: 64rem) { display: none; }
+  }
+
+  .group + .group { margin-top: 1.75rem; }
+
+  .section {
+    display: block;
+    font-weight: 700;
+    color: var(--doc-ink);
+    text-decoration: none;
+    margin-bottom: 0.5rem;
+  }
+
+  ul { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--doc-rule); }
+
+  li a {
+    display: block;
+    padding: 0.3rem 0 0.3rem 0.9rem;
+    margin-left: -1px;
+    border-left: 2px solid transparent;
+    color: var(--doc-ink-soft);
+    text-decoration: none;
+    line-height: 1.35;
+
+    &:hover { color: var(--doc-ink); }
+  }
+
+  a[aria-current="page"] { color: var(--doc-accent); }
+  li a[aria-current="page"] { border-left-color: var(--doc-accent); font-weight: 600; }
+</style>
