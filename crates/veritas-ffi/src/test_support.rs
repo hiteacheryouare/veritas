@@ -36,13 +36,13 @@ impl Drop for Scratch {
 }
 
 /// A fresh copy of `fixtures/synthetic/{fixture}.zip`, open.
-pub(crate) fn imported(fixture: &str) -> (Scratch, Core<veritas_store::Store>) {
+pub(crate) fn imported(fixture: &str) -> (Scratch, Core<veritas_actual::Store>) {
 	let scratch = Scratch::new(fixture);
 	let zip = Path::new(env!("CARGO_MANIFEST_DIR"))
 		.join(format!("../../fixtures/synthetic/{fixture}.zip"))
 		.display()
 		.to_string();
-	let core = Core::<veritas_store::Store>::import_actual_zip(
+	let core = Core::<veritas_actual::Store>::import_actual_zip(
 		&zip,
 		&scratch.budget(),
 		&CancelToken::default(),
@@ -87,11 +87,11 @@ pub(crate) fn while_no_child_starts<T>(work: impl FnOnce() -> T) -> T {
 
 /// Closes `core` and opens its budget again, as the only writer.
 pub(crate) fn reopened(
-	core: Core<veritas_store::Store>,
+	core: Core<veritas_actual::Store>,
 	scratch: &Scratch,
-) -> Core<veritas_store::Store> {
+) -> Core<veritas_actual::Store> {
 	while_no_child_starts(|| {
 		drop(core);
-		Core::<veritas_store::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
+		Core::<veritas_actual::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
 	})
 }

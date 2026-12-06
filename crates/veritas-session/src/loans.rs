@@ -656,7 +656,7 @@ fn part_rows(
 	}
 	rows.extend(lines.into_iter().zip(parts).map(|(line, part)| {
 		Row::LoanPaymentPart(LoanPaymentPart {
-			id: LoanPaymentPartId::new(veritas_store::new_id()),
+			id: LoanPaymentPartId::new(veritas_actual::new_id()),
 			payment: payment.clone(),
 			line: line.id.clone(),
 			part: *part,

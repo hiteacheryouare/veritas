@@ -27,7 +27,7 @@ use veritas_domain::{
 };
 use veritas_session::{Session, SessionOptions, SnapshotReason};
 
-type CrashSession = Session<veritas_store::Store>;
+type CrashSession = Session<veritas_actual::Store>;
 
 const CRASH_DIR: &str = "VERITAS_CRASH_DIR";
 
@@ -231,7 +231,7 @@ fn a_killed_writer_never_damages_the_budget_or_loses_a_commit() {
 		.unwrap_or(25);
 	let root = TempDir::new("crash");
 	let dir = root.path().join("budget");
-	veritas_interop::import_actual_zip(&fixture("small"), &dir).unwrap();
+	veritas_actual::import_actual_zip(&fixture("small"), &dir).unwrap();
 	let baseline = {
 		let mut session = CrashSession::open(&dir, SessionOptions::default()).unwrap();
 		session.wait_for_open_check();
@@ -309,7 +309,7 @@ fn a_killed_create_never_leaves_a_half_made_budget() {
 	// PLAN §6.6, R-IO-0: create builds aside and renames into place, so every
 	// budget folder a crash leaves behind is whole, and only hidden build
 	// folders can be partial. The child builds real budgets from the pinned
-	// template through veritas-store.
+	// template through veritas-actual.
 	let kills: usize = std::env::var("VERITAS_CRASH_KILLS")
 		.ok()
 		.and_then(|kills| kills.parse().ok())
@@ -370,7 +370,7 @@ fn a_second_window_never_writes_through_a_writer_crash() {
 		.unwrap_or(25);
 	let root = TempDir::new("crash-windows");
 	let dir = root.path().join("budget");
-	veritas_interop::import_actual_zip(&fixture("small"), &dir).unwrap();
+	veritas_actual::import_actual_zip(&fixture("small"), &dir).unwrap();
 	let mut moments = Moments(0xA076_1D64_78BD_642F);
 
 	for round in 0..rounds {
@@ -441,7 +441,7 @@ fn a_window_opened_while_another_writes_loads_only_whole_actions() {
 	// the other process, so a torn load stays on screen.
 	let root = TempDir::new("crash-torn");
 	let dir = root.path().join("budget");
-	veritas_interop::import_actual_zip(&fixture("small"), &dir).unwrap();
+	veritas_actual::import_actual_zip(&fixture("small"), &dir).unwrap();
 	let mut torn = 0;
 	run_and_kill_with(&dir, Duration::ZERO, "edit_until_killed", || {
 		for _ in 0..200 {

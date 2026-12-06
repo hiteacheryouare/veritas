@@ -2,7 +2,7 @@
 members = [
 	"crates/veritas-domain",
 	"crates/veritas-store",
-	"crates/veritas-interop",
+	"crates/veritas-actual",
 	"crates/veritas-engine",
 	"crates/veritas-rules",
 	"crates/veritas-reports",

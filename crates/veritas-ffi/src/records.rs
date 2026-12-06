@@ -1,4 +1,5 @@
 use chrono::{DateTime, Utc};
+use veritas_actual::{Check, Violation};
 use veritas_domain::{
 	Currency as CoreCurrency, Money, NewAccount as CoreNewAccount,
 	NewAccountKind as CoreNewAccountKind, NumberFormat as CoreNumberFormat,
@@ -9,7 +10,6 @@ use veritas_session::{
 	AccountGroupKind, BackupResult, BudgetEntry, ChangeSet, Overview as CoreOverview,
 	OverviewGroup, RetentionPolicy, Snapshot, SnapshotReason,
 };
-use veritas_store::{Check, Violation};
 
 use crate::{Month, ReadOnlyKind};
 

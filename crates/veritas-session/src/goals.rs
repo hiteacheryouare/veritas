@@ -232,7 +232,7 @@ pub fn create_goal(
 	)?;
 	planned.extend(rows(&with_category, &writes));
 	let goal = Goal {
-		id: GoalId::new(veritas_store::new_id()),
+		id: GoalId::new(veritas_actual::new_id()),
 		category,
 		target: new.target,
 		target_date: new.target_date,

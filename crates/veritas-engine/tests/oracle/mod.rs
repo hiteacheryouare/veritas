@@ -1,4 +1,4 @@
-//! Drives `tools/actual-oracle` and loads Actual files through veritas-store,
+//! Drives `tools/actual-oracle` and loads Actual files through veritas-actual,
 //! for the differential tests. Without the oracle these tests skip, unless
 //! `VERITAS_REQUIRE_ORACLE` is set (CI), where a missing oracle is a failure.
 
@@ -10,10 +10,10 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;
+use veritas_actual::Store;
+use veritas_actual::{Access, ImportOutcome, import_actual_zip};
 use veritas_domain::{BudgetData, YearMonth};
 use veritas_engine::EnvelopeSheet;
-use veritas_interop::{Access, ImportOutcome, import_actual_zip};
-use veritas_store::Store;
 
 pub fn repo_root() -> PathBuf {
 	Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")

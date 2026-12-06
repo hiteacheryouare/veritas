@@ -87,7 +87,7 @@ pub fn create_account(
 		loan: loan_terms_for(new)?,
 		..new.clone()
 	};
-	let rows = veritas_store::plan_new_account(data, &new, today, now_ms)?;
+	let rows = veritas_actual::plan_new_account(data, &new, today, now_ms)?;
 	let id = rows
 		.iter()
 		.find_map(|row| match row {
@@ -231,7 +231,7 @@ pub fn create_account_group(
 		.filter(|group| !group.tombstone)
 		.map(|group| group.sort_order)
 		.fold(0.0, f64::max);
-	let id = AccountGroupId::new(veritas_store::new_id());
+	let id = AccountGroupId::new(veritas_actual::new_id());
 	Ok((
 		vec![Row::AccountGroup(AccountGroup {
 			id: id.clone(),

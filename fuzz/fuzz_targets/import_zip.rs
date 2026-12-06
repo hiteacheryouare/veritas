@@ -22,10 +22,10 @@ fuzz_target!(|bytes: &[u8]| {
 	let zip = dir.join("input.zip");
 	let budget = dir.join("budget");
 	std::fs::write(&zip, bytes).expect("the fuzzer can write its input");
-	let imported = veritas_interop::import_actual_zip(&zip, &budget);
-	if !matches!(imported, Ok(veritas_interop::ImportOutcome::Imported(_))) {
+	let imported = veritas_actual::import_actual_zip(&zip, &budget);
+	if !matches!(imported, Ok(veritas_actual::ImportOutcome::Imported(_))) {
 		assert!(!budget.exists(), "a failed import left its folder behind");
 	}
 	let _ = std::fs::remove_dir_all(&budget);
-	let _ = veritas_interop::canonical_dump_to_vec(&zip);
+	let _ = veritas_actual::canonical_dump_to_vec(&zip);
 });

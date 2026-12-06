@@ -47,7 +47,7 @@ impl veritas_session::ChangeListener for Outbox {
 }
 
 /// The FFI session over any backend, so tests can run it without SQLite
-/// writes. `Session` below is this over veritas-store.
+/// writes. `Session` below is this over veritas-actual.
 pub(crate) struct Core<B: Backend> {
 	shared: SharedSession<B>,
 	outbox: Arc<Outbox>,
@@ -431,11 +431,11 @@ impl<B: Backend> Core<B> {
 /// on the same budget opens read-only, and `state().read_only` says why.
 #[derive(uniffi::Object)]
 pub struct Session {
-	pub(crate) core: Arc<Core<veritas_store::Store>>,
+	pub(crate) core: Arc<Core<veritas_actual::Store>>,
 }
 
 impl Session {
-	fn wrap(core: Core<veritas_store::Store>) -> Arc<Session> {
+	fn wrap(core: Core<veritas_actual::Store>) -> Arc<Session> {
 		Arc::new(Session {
 			core: Arc::new(core),
 		})
@@ -739,9 +739,9 @@ pub(crate) mod tests {
 			.to_string()
 	}
 
-	fn imported(label: &str) -> (Scratch, Arc<Core<veritas_store::Store>>) {
+	fn imported(label: &str) -> (Scratch, Arc<Core<veritas_actual::Store>>) {
 		let scratch = Scratch::new(label);
-		let core = Core::<veritas_store::Store>::import_actual_zip(
+		let core = Core::<veritas_actual::Store>::import_actual_zip(
 			&small_zip(),
 			&scratch.budget(),
 			&CancelToken::default(),
@@ -750,7 +750,7 @@ pub(crate) mod tests {
 		(scratch, Arc::new(core))
 	}
 
-	fn accounts(core: &Core<veritas_store::Store>) -> Vec<(String, String, bool)> {
+	fn accounts(core: &Core<veritas_actual::Store>) -> Vec<(String, String, bool)> {
 		core.call(|session| {
 			Ok(session
 				.data()?
@@ -768,7 +768,7 @@ pub(crate) mod tests {
 		.unwrap()
 	}
 
-	fn live_account(core: &Core<veritas_store::Store>) -> String {
+	fn live_account(core: &Core<veritas_actual::Store>) -> String {
 		accounts(core)
 			.into_iter()
 			.find(|(_, _, tombstone)| !tombstone)
@@ -779,7 +779,7 @@ pub(crate) mod tests {
 	/// Calls back into the session from inside the callback, the way a view
 	/// model refetching straight away would.
 	struct Refetcher {
-		core: Mutex<Option<Arc<Core<veritas_store::Store>>>>,
+		core: Mutex<Option<Arc<Core<veritas_actual::Store>>>>,
 		heard: Mutex<Vec<(Change, bool)>>,
 	}
 
@@ -791,7 +791,7 @@ pub(crate) mod tests {
 		}
 	}
 
-	fn refetcher(core: &Arc<Core<veritas_store::Store>>) -> Arc<Refetcher> {
+	fn refetcher(core: &Arc<Core<veritas_actual::Store>>) -> Arc<Refetcher> {
 		let listener = Arc::new(Refetcher {
 			core: Mutex::new(Some(core.clone())),
 			heard: Mutex::new(Vec::new()),
@@ -884,7 +884,8 @@ pub(crate) mod tests {
 		assert!(state.directory.ends_with("budget"));
 
 		let second =
-			Core::<veritas_store::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap();
+			Core::<veritas_actual::Store>::open(&scratch.budget(), &CancelToken::default())
+				.unwrap();
 		assert_eq!(
 			second.state().unwrap().read_only,
 			Some(ReadOnlyKind::OpenElsewhere)
@@ -955,7 +956,7 @@ pub(crate) mod tests {
 		let reopened = while_no_child_starts(|| {
 			core.close().unwrap();
 			assert!(matches!(core.state(), Err(FfiError::Invalid { .. })));
-			Core::<veritas_store::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
+			Core::<veritas_actual::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
 		});
 		assert_eq!(reopened.state().unwrap().read_only, None);
 	}
@@ -968,7 +969,7 @@ pub(crate) mod tests {
 		// notice and the finding both go.
 		let (_scratch, core) = imported("old-scale");
 		let (month, today) = this_month();
-		let as_yen = |core: &Core<veritas_store::Store>| {
+		let as_yen = |core: &Core<veritas_actual::Store>| {
 			core.call(|session| {
 				let mut data = session.data()?.clone();
 				data.format.currency_code = Some("JPY".to_owned());
@@ -1033,7 +1034,7 @@ pub(crate) mod tests {
 			hsa: false,
 			accounts: Vec::new(),
 		};
-		let core = Core::<veritas_store::Store>::create_budget(
+		let core = Core::<veritas_actual::Store>::create_budget(
 			"Euro",
 			&scratch.budget(),
 			&format,
@@ -1041,7 +1042,7 @@ pub(crate) mod tests {
 			&CancelToken::default(),
 		)
 		.unwrap();
-		let placement = |core: &Core<veritas_store::Store>| {
+		let placement = |core: &Core<veritas_actual::Store>| {
 			let format = core.overview().unwrap().number_format.unwrap();
 			(format.symbol_first, format.symbol_space)
 		};
@@ -1081,7 +1082,7 @@ pub(crate) mod tests {
 			]
 		);
 		let reopened = || {
-			Core::<veritas_store::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
+			Core::<veritas_actual::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
 		};
 
 		prefs(
@@ -1112,7 +1113,7 @@ pub(crate) mod tests {
 		// hideFraction to true, and any other currency to false.
 		for (code, hidden) in [("JPY", "true"), ("KRW", "true"), ("USD", "false")] {
 			let scratch = Scratch::new(&format!("hide-{code}"));
-			let core = Core::<veritas_store::Store>::create_budget(
+			let core = Core::<veritas_actual::Store>::create_budget(
 				code,
 				&scratch.budget(),
 				&crate::NumberFormat {
@@ -1256,7 +1257,7 @@ pub(crate) mod tests {
 			symbol_first: None,
 			symbol_space: None,
 		};
-		let core = Core::<veritas_store::Store>::create_budget(
+		let core = Core::<veritas_actual::Store>::create_budget(
 			"Household",
 			&scratch.budget(),
 			&format,
@@ -1360,7 +1361,7 @@ pub(crate) mod tests {
 			}],
 		};
 		let create = |into: &str, cancel: &CancelToken| {
-			Core::<veritas_store::Store>::create_budget(
+			Core::<veritas_actual::Store>::create_budget(
 				"Household",
 				into,
 				&format,
@@ -1369,7 +1370,7 @@ pub(crate) mod tests {
 			)
 		};
 		let import = |into: &str, cancel: &CancelToken| {
-			Core::<veritas_store::Store>::import_actual_zip(&small_zip(), into, cancel)
+			Core::<veritas_actual::Store>::import_actual_zip(&small_zip(), into, cancel)
 		};
 		let mut outcomes = std::collections::BTreeMap::new();
 
@@ -1402,7 +1403,7 @@ pub(crate) mod tests {
 						assert_eq!(core.state().unwrap().read_only, None);
 						let reopened = while_no_child_starts(|| {
 							core.close().unwrap();
-							Core::<veritas_store::Store>::open(
+							Core::<veritas_actual::Store>::open(
 								&scratch.budget(),
 								&CancelToken::default(),
 							)
@@ -1439,14 +1440,14 @@ pub(crate) mod tests {
 			let cancel = CancelToken::default();
 			cancel.cancel();
 
-			let opened = Core::<veritas_store::Store>::open(&scratch.budget(), &cancel);
+			let opened = Core::<veritas_actual::Store>::open(&scratch.budget(), &cancel);
 
 			assert!(
 				matches!(opened, Err(FfiError::Cancelled)),
 				"{:?}",
 				opened.err()
 			);
-			Core::<veritas_store::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
+			Core::<veritas_actual::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
 		});
 		assert_eq!(reopened.state().unwrap().read_only, None);
 	}
@@ -1469,7 +1470,7 @@ pub(crate) mod tests {
 		};
 
 		let imported =
-			Core::<veritas_store::Store>::import_actual_zip(&zip, &scratch.budget(), &cancel);
+			Core::<veritas_actual::Store>::import_actual_zip(&zip, &scratch.budget(), &cancel);
 
 		canceller.join().unwrap();
 		assert!(
@@ -1851,7 +1852,7 @@ pub(crate) mod tests {
 		assert_eq!(note("  "), None);
 	}
 
-	fn group_note(core: &Core<veritas_store::Store>, id: &str) -> Option<String> {
+	fn group_note(core: &Core<veritas_actual::Store>, id: &str) -> Option<String> {
 		let (month, today) = this_month();
 		core.budget_month(month, &today)
 			.unwrap()
@@ -1862,7 +1863,7 @@ pub(crate) mod tests {
 			.note
 	}
 
-	fn first_group(core: &Core<veritas_store::Store>) -> String {
+	fn first_group(core: &Core<veritas_actual::Store>) -> String {
 		let (month, today) = this_month();
 		core.budget_month(month, &today).unwrap().groups[0]
 			.id
@@ -2005,7 +2006,7 @@ pub(crate) mod tests {
 		));
 	}
 
-	pub(crate) fn data(core: &Core<veritas_store::Store>) -> veritas_domain::BudgetData {
+	pub(crate) fn data(core: &Core<veritas_actual::Store>) -> veritas_domain::BudgetData {
 		core.call(|session| Ok(session.data()?.clone())).unwrap()
 	}
 
@@ -2060,7 +2061,8 @@ pub(crate) mod tests {
 			)
 			.unwrap();
 		let core = Arc::new(
-			Core::<veritas_store::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap(),
+			Core::<veritas_actual::Store>::open(&scratch.budget(), &CancelToken::default())
+				.unwrap(),
 		);
 		let after = data(&core);
 		let archived_id = veritas_domain::CategoryId::new(archived.as_str());
@@ -2306,7 +2308,8 @@ pub(crate) mod tests {
 
 		core.close().unwrap();
 		let reopened =
-			Core::<veritas_store::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap();
+			Core::<veritas_actual::Store>::open(&scratch.budget(), &CancelToken::default())
+				.unwrap();
 		let reloaded = data(&reopened);
 		assert!(reloaded.categories[&with_history.id].tombstone);
 		assert_eq!(
@@ -2410,7 +2413,7 @@ pub(crate) mod tests {
 		month: 12,
 	};
 
-	fn goal_of(core: &Core<veritas_store::Store>, id: &str) -> crate::GoalSummary {
+	fn goal_of(core: &Core<veritas_actual::Store>, id: &str) -> crate::GoalSummary {
 		let (_, today) = this_month();
 		core.goals(&today)
 			.unwrap()
@@ -2420,7 +2423,7 @@ pub(crate) mod tests {
 	}
 
 	fn new_goal(
-		core: &Core<veritas_store::Store>,
+		core: &Core<veritas_actual::Store>,
 		name: &str,
 		target: i64,
 		due: Option<&str>,
@@ -2444,7 +2447,7 @@ pub(crate) mod tests {
 			.unwrap()
 	}
 
-	fn budget(core: &Core<veritas_store::Store>, month: Month, category: &str, amount: i64) {
+	fn budget(core: &Core<veritas_actual::Store>, month: Month, category: &str, amount: i64) {
 		core.perform(Command::SetBudget {
 			month,
 			category_id: category.to_owned(),
@@ -2453,7 +2456,7 @@ pub(crate) mod tests {
 		.unwrap();
 	}
 
-	fn budgeted(core: &Core<veritas_store::Store>, month: Month, category: &str) -> i64 {
+	fn budgeted(core: &Core<veritas_actual::Store>, month: Month, category: &str) -> i64 {
 		let data = data(core);
 		let month = veritas_domain::YearMonth::new(month.year, month.month).unwrap();
 		data.budget_cells
@@ -2462,7 +2465,7 @@ pub(crate) mod tests {
 	}
 
 	/// An expense category of the fixture that isn't a goal.
-	fn other_envelope(core: &Core<veritas_store::Store>, not: &str) -> String {
+	fn other_envelope(core: &Core<veritas_actual::Store>, not: &str) -> String {
 		let data = data(core);
 		data.categories
 			.values()
@@ -2557,7 +2560,7 @@ pub(crate) mod tests {
 		draft
 	}
 
-	fn report_expense(core: &Core<veritas_store::Store>, category: &str) -> i64 {
+	fn report_expense(core: &Core<veritas_actual::Store>, category: &str) -> i64 {
 		let november = veritas_domain::YearMonth::new(2026, 11).unwrap();
 		core.call(|session| {
 			session.with_classification(|data, kinds| {
@@ -2616,7 +2619,7 @@ pub(crate) mod tests {
 			symbol_first: None,
 			symbol_space: None,
 		};
-		let core = Core::<veritas_store::Store>::create_budget(
+		let core = Core::<veritas_actual::Store>::create_budget(
 			"Yen",
 			&scratch.budget(),
 			&format,
@@ -2797,7 +2800,7 @@ pub(crate) mod tests {
 		budget(&core, NOVEMBER, &category, 50_000);
 		budget(&core, DECEMBER, &category, 30_000);
 		let (_, today) = this_month();
-		let destination_available = |core: &Core<veritas_store::Store>| {
+		let destination_available = |core: &Core<veritas_actual::Store>| {
 			envelopes(&core.budget_month(NOVEMBER, &today).unwrap())
 				.iter()
 				.find(|e| e.id == destination)
@@ -3122,7 +3125,7 @@ pub(crate) mod tests {
 
 		let reopened = while_no_child_starts(|| {
 			core.close().unwrap();
-			Core::<veritas_store::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
+			Core::<veritas_actual::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
 		});
 		assert_eq!(goal_of(&reopened, &id), retargeted);
 		budget(&reopened, NOVEMBER, &category, 80_000);
@@ -3345,7 +3348,7 @@ pub(crate) mod tests {
 	}
 
 	fn new_account(
-		core: &Core<veritas_store::Store>,
+		core: &Core<veritas_actual::Store>,
 		name: &str,
 		kind: crate::NewAccountKind,
 		starting_balance: i64,
@@ -3365,7 +3368,7 @@ pub(crate) mod tests {
 		entity(&change, crate::EntityKind::Account)
 	}
 
-	fn account_of(core: &Core<veritas_store::Store>, id: &str) -> crate::AccountDetail {
+	fn account_of(core: &Core<veritas_actual::Store>, id: &str) -> crate::AccountDetail {
 		core.accounts()
 			.unwrap()
 			.accounts
@@ -3374,7 +3377,7 @@ pub(crate) mod tests {
 			.unwrap()
 	}
 
-	pub(crate) fn transfer_payee_of(core: &Core<veritas_store::Store>, account: &str) -> String {
+	pub(crate) fn transfer_payee_of(core: &Core<veritas_actual::Store>, account: &str) -> String {
 		core.payees()
 			.unwrap()
 			.into_iter()
@@ -3400,18 +3403,21 @@ pub(crate) mod tests {
 		}
 	}
 
-	pub(crate) fn add(core: &Core<veritas_store::Store>, draft: crate::TransactionDraft) -> String {
+	pub(crate) fn add(
+		core: &Core<veritas_actual::Store>,
+		draft: crate::TransactionDraft,
+	) -> String {
 		let id = draft.id.clone().unwrap();
 		core.perform(Command::AddTransaction { transaction: draft })
 			.unwrap();
 		id
 	}
 
-	pub(crate) fn row(core: &Core<veritas_store::Store>, id: &str) -> veritas_domain::Transaction {
+	pub(crate) fn row(core: &Core<veritas_actual::Store>, id: &str) -> veritas_domain::Transaction {
 		data(core).transactions[&veritas_domain::TransactionId::new(id)].clone()
 	}
 
-	fn an_expense(core: &Core<veritas_store::Store>) -> String {
+	fn an_expense(core: &Core<veritas_actual::Store>) -> String {
 		let (_, members) = busy_group(&data(core));
 		members[0].clone()
 	}
@@ -3930,7 +3936,7 @@ pub(crate) mod tests {
 			payees.push(row(&core, &id).payee.unwrap().to_string());
 			rows.push(id);
 		}
-		let bulk = |core: &Core<veritas_store::Store>| {
+		let bulk = |core: &Core<veritas_actual::Store>| {
 			core.snapshots()
 				.unwrap()
 				.into_iter()
@@ -4068,7 +4074,7 @@ pub(crate) mod tests {
 			))
 			.unwrap();
 			drop(sql);
-			Core::<veritas_store::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
+			Core::<veritas_actual::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
 		});
 		let shown = core.register_row("odd").unwrap();
 		assert_eq!(shown.split_difference, Some(-500));
@@ -4287,8 +4293,8 @@ pub(crate) mod tests {
 		scratch: &Scratch,
 		zip: &Path,
 		name: &str,
-	) -> Core<veritas_store::Store> {
-		Core::<veritas_store::Store>::import_actual_zip(
+	) -> Core<veritas_actual::Store> {
+		Core::<veritas_actual::Store>::import_actual_zip(
 			&zip.display().to_string(),
 			&scratch.0.join(name).display().to_string(),
 			&CancelToken::default(),
@@ -4384,7 +4390,7 @@ pub(crate) mod tests {
 		draft.notes = Some("to savings".to_owned());
 		draft.cleared = true;
 		let id = add(&core, draft.clone());
-		let pair = |core: &Core<veritas_store::Store>| {
+		let pair = |core: &Core<veritas_actual::Store>| {
 			let source = row(core, &id);
 			let other = row(core, source.transfer.as_ref().unwrap().as_str());
 			let view = |t: &veritas_domain::Transaction| {
@@ -4565,7 +4571,7 @@ pub(crate) mod tests {
 			}
 		}
 
-		fn add_landlord(core: &Core<veritas_store::Store>) {
+		fn add_landlord(core: &Core<veritas_actual::Store>) {
 			core.call(|session| {
 				let id = veritas_domain::PayeeId::new(LANDLORD);
 				session.perform(&Rows(vec![
@@ -4610,7 +4616,7 @@ pub(crate) mod tests {
 			(scratch, base, checking)
 		}
 
-		fn export(core: &Core<veritas_store::Store>, scratch: &Scratch, name: &str) -> PathBuf {
+		fn export(core: &Core<veritas_actual::Store>, scratch: &Scratch, name: &str) -> PathBuf {
 			let zip = scratch.0.join(name);
 			core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
 				.unwrap();
@@ -4856,7 +4862,7 @@ pub(crate) mod tests {
 				None,
 				"createSchedule clears it for an auto-post bill"
 			);
-			let bills = |core: &Core<veritas_store::Store>| {
+			let bills = |core: &Core<veritas_actual::Store>| {
 				core.call(|session| {
 					crate::bills::bills(session.data()?, crate::budget::civil_date(TODAY)?)
 				})
@@ -4960,7 +4966,7 @@ pub(crate) mod tests {
 				.into_iter()
 				.find(|snapshot| snapshot.reason == crate::SnapshotKind::BulkEdit)
 				.unwrap();
-			let posted_rent = |core: &Core<veritas_store::Store>| {
+			let posted_rent = |core: &Core<veritas_actual::Store>| {
 				data(core)
 					.transactions
 					.values()

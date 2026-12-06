@@ -58,7 +58,7 @@ A dump is one JSON document with this shape:
 }
 ```
 
-The raw part (`metadata`, `schema`, `tables`) comes only from the bytes in the zip. It opens the zip's `db.sqlite` read-only with `node:sqlite` and never lets Actual touch it, so migrations, view rebuilds and clock resets don't show up in it. The Rust `canonical_dump` in `veritas-interop` mirrors exactly this part. Only the oracle produces `computed`.
+The raw part (`metadata`, `schema`, `tables`) comes only from the bytes in the zip. It opens the zip's `db.sqlite` read-only with `node:sqlite` and never lets Actual touch it, so migrations, view rebuilds and clock resets don't show up in it. The Rust `canonical_dump` in `veritas-actual` mirrors exactly this part. Only the oracle produces `computed`.
 
 ### Locating the files
 

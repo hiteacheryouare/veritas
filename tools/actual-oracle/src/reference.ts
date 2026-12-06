@@ -32,7 +32,7 @@ export interface ActualArithmetic {
 export const referenceDir = () => process.env.ACTUAL_REFERENCE_DIR ?? join(ROOT, 'reference/actual');
 
 const readPin = (): Pin => {
-	const dir = join(ROOT, 'crates/veritas-interop/manifest');
+	const dir = join(ROOT, 'crates/veritas-actual/manifest');
 	const [file, ...others] = readdirSync(dir).filter(name => name.endsWith('.json'));
 	if (!file || others.length > 0) {
 		throw new Error(`Expected exactly one migration manifest in ${dir}`);

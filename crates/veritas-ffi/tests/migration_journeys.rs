@@ -110,7 +110,7 @@ fn reopen(scratch: &Scratch, session: Arc<Session>) -> Arc<Session> {
 fn actual_tables(session: &Session, zip: &str) -> BTreeMap<String, BTreeMap<String, Value>> {
 	block_on(session.export_actual_zip(zip.to_owned(), CancelToken::new())).unwrap();
 	let dump: Value = serde_json::from_slice(
-		&veritas_interop::canonical_dump_of_actual_tables(Path::new(zip)).unwrap(),
+		&veritas_actual::canonical_dump_of_actual_tables(Path::new(zip)).unwrap(),
 	)
 	.unwrap();
 	let mut tables = BTreeMap::new();

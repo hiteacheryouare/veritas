@@ -2332,7 +2332,7 @@ fn saved_filters_select_the_same_rows_as_actual_on_a_budget_both_apps_edited() {
 	export(&session, &zip);
 	session.close().unwrap();
 
-	let budget = veritas_store::load(&rusqlite::Connection::open(dir.join("db.sqlite")).unwrap())
+	let budget = veritas_actual::load(&rusqlite::Connection::open(dir.join("db.sqlite")).unwrap())
 		.unwrap()
 		.data;
 	let base = veritas_reports::CustomReport::from_row(

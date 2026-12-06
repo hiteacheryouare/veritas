@@ -1,6 +1,6 @@
 //! PLAN §6.4 family 2 and WS-ENGINE's done-when (R-BUD-1, R-BUD-4): random
 //! op sequences run in Veritas and, through `oracle replay`, in Actual, each
-//! from a synthetic fixture loaded by veritas-store. Afterwards every month of the
+//! from a synthetic fixture loaded by veritas-actual. Afterwards every month of the
 //! sheet, every `zero_budgets` and `zero_budget_months` row and every budget
 //! month note must match.
 //!
