@@ -8,6 +8,7 @@ import VeritasKit
 struct WrappedScreen: View {
 	let workspace: WorkspaceModel
 	@State private var archive: WrappedArchiveModel
+	@State private var pdfYear: PDFYear?
 
 	init(workspace: WorkspaceModel, archive: WrappedArchiveModel? = nil) {
 		self.workspace = workspace
@@ -52,6 +53,9 @@ struct WrappedScreen: View {
 		.background(.surfaceWindow)
 		.navigationTitle("Wrapped")
 		.task(id: workspace.changeCount) { await archive.load() }
+		.sheet(item: $pdfYear) { pdf in
+			WrappedPDFSheet(workspace: workspace, year: pdf.id)
+		}
 		.containerIdentifier("screen.wrapped")
 	}
 
@@ -71,7 +75,7 @@ struct WrappedScreen: View {
 					.tint(theme.ink)
 					.foregroundStyle(theme.background)
 					.accessibilityIdentifier("wrapped.watch.\(year)")
-				pdfMenu(year)
+				pdfButton(year)
 					.foregroundStyle(theme.ink)
 			}
 			.padding(.top, Spacing.s2)
@@ -91,7 +95,7 @@ struct WrappedScreen: View {
 			Spacer()
 			Button("Watch") { workspace.openWrappedStory(year: year) }
 				.accessibilityIdentifier("wrapped.watch.\(year)")
-			pdfMenu(year)
+			pdfButton(year)
 		}
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s3)
@@ -99,17 +103,12 @@ struct WrappedScreen: View {
 		.accessibilityIdentifier("wrapped.year.\(year)")
 	}
 
-	private func pdfMenu(_ year: Int32) -> some View {
-		Menu("Save as PDF") {
-			Button("Without Amounts…") { save(year, redacted: true) }
-			Button("With Amounts…") { save(year, redacted: false) }
-		}
-		.menuStyle(.button)
-		.fixedSize()
-		.accessibilityIdentifier("wrapped.pdf.\(year)")
+	private func pdfButton(_ year: Int32) -> some View {
+		Button("Save as PDF…") { pdfYear = PDFYear(id: year) }
+			.accessibilityIdentifier("wrapped.pdf.\(year)")
 	}
 
-	private func save(_ year: Int32, redacted: Bool) {
-		Task { await WrappedExport.savePDF(year: year, redacted: redacted, workspace: workspace) }
+	private struct PDFYear: Identifiable {
+		let id: Int32
 	}
 }

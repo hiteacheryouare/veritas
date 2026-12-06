@@ -9,6 +9,7 @@ struct WrappedStoryView: View {
 	let workspace: WorkspaceModel
 	@State private var model: WrappedModel
 	@State private var shareCard: WrappedShareCard?
+	@State private var isChoosingPDF = false
 	@State private var isGoingBack = false
 	/// Moments already seen this session show complete; a first view arrives in order.
 	@State private var seen: Set<String> = []
@@ -66,11 +67,14 @@ struct WrappedStoryView: View {
 		.onChange(of: model.moment?.id) {
 			if let announcement = model.announcement { AccessibilityNotification.Announcement(announcement).post() }
 		}
-		.onChange(of: shareCard == nil) { _, isClosed in
+		.onChange(of: shareCard == nil && !isChoosingPDF) { _, isClosed in
 			if isClosed { hasKeyFocus = true }
 		}
 		.sheet(item: $shareCard) { card in
 			WrappedShareSheet(card: card, workspace: workspace)
+		}
+		.sheet(isPresented: $isChoosingPDF) {
+			WrappedPDFSheet(workspace: workspace, year: model.year)
 		}
 		.task(id: workspace.changeCount) { await model.load() }
 		.environment(\.colorScheme, .dark)
@@ -123,18 +127,10 @@ struct WrappedStoryView: View {
 			.help("Share this card")
 			.accessibilityLabel("Share this card")
 			.accessibilityIdentifier("wrapped.share")
-			Menu {
-				Button("Without Amounts…") { savePDF(redacted: true) }
-					.accessibilityIdentifier("wrapped.pdf.redacted")
-				Button("With Amounts…") { savePDF(redacted: false) }
-					.accessibilityIdentifier("wrapped.pdf.shown")
-			} label: {
+			Button { isChoosingPDF = true } label: {
 				Image(systemName: "doc.richtext")
 			}
-			.menuStyle(.button)
 			.buttonStyle(WrappedIconStyle(theme: theme))
-			.menuIndicator(.hidden)
-			.fixedSize()
 			.help("Save as PDF")
 			.accessibilityLabel("Save as PDF")
 			.accessibilityIdentifier("wrapped.pdf")
@@ -165,9 +161,6 @@ struct WrappedStoryView: View {
 		.padding(Spacing.s5)
 	}
 
-	private func savePDF(redacted: Bool) {
-		Task { await WrappedExport.savePDF(model: model, redacted: redacted, workspace: workspace) }
-	}
 }
 
 /// A round control on a moment's surface: ink on a faint tint of itself.

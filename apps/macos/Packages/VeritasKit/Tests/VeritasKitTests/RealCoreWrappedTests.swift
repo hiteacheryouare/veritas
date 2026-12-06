@@ -206,8 +206,14 @@ struct RealCoreWrappedTests {
 			model.hidesAmounts = true
 			#expect(model.moment?.id == model.story(redacted: true)?.moments.last?.id)
 			#expect(model.title == "Wrapped 2026 so far")
-			#expect(model.pdfFileName(redacted: true) == "Wrapped 2026.pdf")
-			#expect(model.pdfFileName(redacted: false) == "Wrapped 2026 with amounts.pdf")
+			let choice = WrappedPDFChoice()
+			#expect(model.pdfFileName(choice) == "Wrapped 2026.pdf", "names on and amounts off to start")
+			choice.showsAmounts = true
+			#expect(model.pdfFileName(choice) == "Wrapped 2026 with amounts.pdf")
+			choice.showsNames = false
+			#expect(model.pdfFileName(choice) == "Wrapped 2026 with amounts, without names.pdf")
+			choice.showsAmounts = false
+			#expect(model.pdfFileName(choice) == "Wrapped 2026 without names.pdf")
 		}
 	}
 }

@@ -119,20 +119,26 @@ final class WrappedJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testThePDFExportOpensASavePanel() {
+	func testThePDFExportAsksForAmountsAndNamesThenOpensASavePanel() {
 		let app = openStory()
-		let menu = app.descendants(matching: .any)["wrapped.pdf"]
-		XCTAssertTrue(menu.waitForExistence(timeout: 5))
-		menu.click()
-		let choice = app.menuItems["Without Amounts…"]
-		XCTAssertTrue(choice.waitForExistence(timeout: 5))
-		choice.click()
-		let panel = app.sheets.firstMatch
-		XCTAssertTrue(panel.waitForExistence(timeout: 10), "the save panel opens on the window")
+		let button = app.buttons["wrapped.pdf"]
+		XCTAssertTrue(button.waitForExistence(timeout: 5))
+		button.click()
+		XCTAssertTrue(app.descendants(matching: .any)["wrapped.pdf.sheet"].waitForExistence(timeout: 5))
+		XCTAssertEqual(app.switches["wrapped.pdf.amounts"].value as? String, "0", "amounts start off")
+		XCTAssertEqual(app.switches["wrapped.pdf.names"].value as? String, "1", "names start on")
+		attachScreenshot(of: app, named: "wrapped-pdf-choice")
+		app.buttons["wrapped.pdf.save"].click()
+		let panel = app.sheets.element(boundBy: 1)
+		XCTAssertTrue(panel.waitForExistence(timeout: 10), "the save panel opens over the choice")
 		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026.pdf")
-		attachScreenshot(of: app, named: "wrapped-pdf")
 		panel.buttons["Cancel"].click()
 		XCTAssertTrue(panel.waitForDisappearance())
+		app.switches["wrapped.pdf.names"].click()
+		app.buttons["wrapped.pdf.save"].click()
+		XCTAssertTrue(panel.waitForExistence(timeout: 10))
+		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026 without names.pdf")
+		panel.buttons["Cancel"].click()
 	}
 
 	@MainActor

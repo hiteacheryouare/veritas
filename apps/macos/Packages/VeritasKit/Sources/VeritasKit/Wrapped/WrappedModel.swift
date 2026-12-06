@@ -103,10 +103,28 @@ public final class WrappedModel {
 		moment.map { WrappedShareCard(model: self, kind: $0.kind) }
 	}
 
-	/// "Wrapped 2026.pdf", "Wrapped 2026 with amounts.pdf".
-	public func pdfFileName(redacted: Bool) -> String {
-		"Wrapped \(year)\(redacted ? "" : " with amounts").pdf"
+	/// The story as the PDF writes it: amounts and names each as chosen.
+	public func pdfStory(_ choice: WrappedPDFChoice) -> WrappedStory? {
+		story(redacted: !choice.showsAmounts, hidesNames: !choice.showsNames)
 	}
+
+	/// "Wrapped 2026.pdf", "Wrapped 2026 with amounts.pdf", "Wrapped 2026 without names.pdf",
+	/// "Wrapped 2026 with amounts, without names.pdf".
+	public func pdfFileName(_ choice: WrappedPDFChoice) -> String {
+		let parts = [choice.showsAmounts ? "with amounts" : nil, choice.showsNames ? nil : "without names"].compactMap(\.self)
+		return (["Wrapped \(year)"] + [parts.joined(separator: ", ")].filter { !$0.isEmpty }).joined(separator: " ") + ".pdf"
+	}
+}
+
+/// What the PDF shows. It is the user's own file, so names start on and
+/// amounts off; each applies to every page.
+@MainActor
+@Observable
+public final class WrappedPDFChoice {
+	public var showsAmounts = false
+	public var showsNames = true
+
+	public init() {}
 }
 
 /// The card for one moment. Dollar amounts and names stay off it until each

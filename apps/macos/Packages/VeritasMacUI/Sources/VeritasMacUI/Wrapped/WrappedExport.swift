@@ -57,11 +57,11 @@ enum WrappedExport {
 		}
 	}
 
-	static func savePDF(model: WrappedModel, redacted: Bool, workspace: WorkspaceModel) async {
-		guard let story = model.story(redacted: redacted) else { return }
+	static func savePDF(model: WrappedModel, choice: WrappedPDFChoice, workspace: WorkspaceModel) async {
+		guard let story = model.pdfStory(choice) else { return }
 		let panel = NSSavePanel()
 		panel.allowedContentTypes = [.pdf]
-		panel.nameFieldStringValue = model.pdfFileName(redacted: redacted)
+		panel.nameFieldStringValue = model.pdfFileName(choice)
 		panel.canCreateDirectories = true
 		panel.isExtensionHidden = false
 		panel.prompt = "Save"
@@ -71,13 +71,6 @@ enum WrappedExport {
 		} catch {
 			workspace.alert = ErrorAlert(title: "Couldn't save Wrapped", message: error.localizedDescription)
 		}
-	}
-
-	/// The archive's PDF: loads the year, then saves it.
-	static func savePDF(year: Int32, redacted: Bool, workspace: WorkspaceModel) async {
-		let model = WrappedModel(workspace: workspace, year: year)
-		await model.load()
-		await savePDF(model: model, redacted: redacted, workspace: workspace)
 	}
 
 	private static func write(_ data: Data?, to url: URL) throws {

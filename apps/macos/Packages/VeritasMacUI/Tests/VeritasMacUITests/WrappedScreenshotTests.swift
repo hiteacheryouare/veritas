@@ -119,6 +119,26 @@ struct WrappedScreenshotTests {
 		try #require(WrappedExport.pdf(shown.moments, credit: shown.credit)).write(to: Self.output.appending(path: "wrapped.pdf"))
 	}
 
+	@Test func thePDFHoldsNoNameWithNamesOffAndNoAmountWithAmountsOff() async throws {
+		let (_, model) = await model()
+		let report = try #require(model.report)
+		let names = [report.budgetName, report.topPayees.first?.name, report.reachedGoals.first?.name].compactMap(\.self).filter { !$0.isEmpty }
+		#expect(names.count == 3, "a budget, a payee and a goal to look for: \(names)")
+		let choice = WrappedPDFChoice()
+		for (amounts, shown) in [(false, true), (true, true), (false, false), (true, false)] {
+			choice.showsAmounts = amounts
+			choice.showsNames = shown
+			let story = try #require(model.pdfStory(choice))
+			let text = try renderedText(story.moments, credit: story.credit)
+			let label = "amounts \(amounts), names \(shown)"
+			for name in names {
+				#expect(text.contains(name) == shown, "\(name): \(label)")
+			}
+			#expect(text.contains("Rent"), "category names stay: \(label)")
+			#expect(text.contains("$") == amounts, "\(label)")
+		}
+	}
+
 	@Test func theArchivePage() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await workspace.reopen(directory: StubLaunch.budgetDirectory)
