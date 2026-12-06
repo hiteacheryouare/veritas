@@ -105,7 +105,7 @@ struct ToBudgetCardTests {
 		#expect(hero.stats.first?.id == "availableFunds")
 		#expect(hero.stats.first?.value == screen.format.currency(sheet.availableFunds))
 		#expect(hero.stats.first { $0.id == "budgeted" }?.value == screen.format.currency(sheet.budgetedTotal))
-		#expect(hero.entries.map(\.weight) == sheet.allocation.map(\.amount))
+		#expect(hero.entries.map(\.weight) == sheet.allocation.map(\.weight))
 		let card = ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {})
 		#expect(card.accessibilityText.contains(screen.format.currency(sheet.toBudget)), "the card's own sentence still carries To Budget")
 		try render(card.frame(width: 900), named: "hero")
@@ -118,20 +118,39 @@ struct ToBudgetCardTests {
 		var sheet = try #require(screen.sheet)
 		sheet.toBudget = -15_000
 		sheet.forNextMonth = 0
-		sheet.allocation = StubBudget.allocation(sheet.groups, held: 0, toBudget: sheet.toBudget)
+		sheet.allocation = StubBudget.allocation(sheet.groups, held: 0, toBudget: sheet.toBudget, money: sheet.availableFunds)
 		let hero = ToBudgetHero(sheet: sheet, format: screen.format)
 		#expect(hero.entries.last?.kind == .over)
 		#expect(hero.entries.last?.amount == screen.format.currency(15_000))
-		#expect(hero.barEntries.allSatisfy { $0.kind != .over }, "nothing is drawn wider than the money there is")
+		#expect(hero.barEntries.allSatisfy { $0.kind != .over }, "the amount over has no width")
+		#expect(hero.barEntries.map(\.weight).reduce(0, +) <= sheet.availableFunds, "nothing is drawn wider than the money there is")
+		#expect(hero.stats.first { $0.id == "availableFunds" }?.help != nil)
 		try render(ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {}).frame(width: 900), named: "hero-over")
 	}
 
 	@Test func tb_11_manyGroupsWrapTheLegendInsteadOfClipping() async throws {
 		let (_, screen) = await openBudget()
 		var sheet = try #require(screen.sheet)
-		sheet.allocation = (1...14).map { AllocationSegment(kind: .group, groupId: "g\($0)", label: "Group number \($0)", amount: Int64($0) * 10_000) }
-			+ [AllocationSegment(kind: .toBudget, groupId: nil, label: "To Budget", amount: sheet.toBudget)]
+		sheet.allocation = (1...14).map { AllocationSegment(kind: .group, groupId: "g\($0)", label: "Group number \($0)", amount: Int64($0) * 10_000, weight: Int64($0) * 10_000) }
+			+ [AllocationSegment(kind: .toBudget, groupId: nil, label: "To Budget", amount: sheet.toBudget, weight: sheet.toBudget)]
 		try render(ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {}).frame(width: 900), named: "hero-many")
+	}
+
+	/// TB-1.1: $0 with nothing budgeted or held is an empty month, not an assigned one.
+	@Test func tb_1_1_anEmptyMonthAtZeroIsNotAllAssigned() async throws {
+		let (_, screen) = await openBudget()
+		var sheet = try #require(screen.sheet)
+		sheet.toBudget = 0
+		sheet.forNextMonth = 0
+		sheet.budgetedTotal = 0
+		sheet.allocation = []
+		sheet.allAssigned = false
+		let card = ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {})
+		#expect(!card.accessibilityText.contains(ToBudgetWords.allAssigned))
+		#expect(card.accessibilityText.hasPrefix("To Budget"))
+		try render(card.frame(width: 900), named: "card-empty-month")
+		sheet.allAssigned = true
+		#expect(ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {}).accessibilityText.hasPrefix(ToBudgetWords.allAssigned + ", "))
 	}
 
 	@Test func tb_1_1_aDenseScreenKeepsTheCardSmaller() async throws {

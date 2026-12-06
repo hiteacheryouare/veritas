@@ -14,8 +14,8 @@ struct HeroStats: View {
 			ForEach(stats) { stat in
 				VStack(alignment: .trailing, spacing: 2) {
 					Text(stat.title)
-						.font(.text(.caption))
-						.foregroundStyle(ink.opacity(0.85))
+						.font(.text(.caption, weight: .medium))
+						.foregroundStyle(ink)
 					Text(stat.value)
 						.font(.figures(dense ? .body : .heading, weight: .semibold))
 						.foregroundStyle(ink)
@@ -27,6 +27,7 @@ struct HeroStats: View {
 				.accessibilityLabel("\(stat.title) \(stat.value)")
 				.accessibilityIdentifier("budget.stat.\(stat.id)")
 				.helpIfPresent(stat.help)
+				.accessibilityHintIfPresent(stat.help)
 			}
 		}
 	}
@@ -35,6 +36,10 @@ struct HeroStats: View {
 private extension View {
 	@ViewBuilder func helpIfPresent(_ text: String?) -> some View {
 		if let text { help(text) } else { self }
+	}
+
+	@ViewBuilder func accessibilityHintIfPresent(_ text: String?) -> some View {
+		if let text { accessibilityHint(text) } else { self }
 	}
 }
 
@@ -45,13 +50,11 @@ struct AllocationBar: View {
 	let ink: Color
 	@Environment(\.shownMonth) private var shownMonth
 
-	private static let groupOpacities = [0.8, 0.62, 0.46, 0.32]
-
 	var body: some View {
 		let entries = hero.barEntries
 		WeightedRow(weights: entries.map { Double($0.weight) }, spacing: 2) {
-			ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-				segment(entry, groupIndex: index)
+			ForEach(entries) { entry in
+				segment(entry)
 			}
 		}
 		.frame(height: 10)
@@ -61,7 +64,7 @@ struct AllocationBar: View {
 		.accessibilityHidden(true)
 	}
 
-	@ViewBuilder private func segment(_ entry: ToBudgetHero.Entry, groupIndex: Int) -> some View {
+	@ViewBuilder private func segment(_ entry: ToBudgetHero.Entry) -> some View {
 		switch entry.kind {
 		case .toBudget:
 			Canvas { context, size in
@@ -78,7 +81,7 @@ struct AllocationBar: View {
 		case .held:
 			Rectangle().fill(ink.opacity(0.18))
 		default:
-			Rectangle().fill(ink.opacity(Self.groupOpacities[groupIndex % Self.groupOpacities.count]))
+			Rectangle().fill(ink.opacity(GroupShade.opacity(entry.position)))
 		}
 	}
 }
@@ -90,16 +93,16 @@ struct AllocationLegend: View {
 
 	var body: some View {
 		WrapRow(spacing: Spacing.s2) {
-			ForEach(Array(hero.entries.enumerated()), id: \.element.id) { index, entry in
+			ForEach(hero.entries) { entry in
 				HStack(spacing: 5) {
-					if entry.kind != .over {
+					if entry.kind != .over, entry.kind != .reduced {
 						RoundedRectangle(cornerRadius: 2)
-							.fill(swatch(entry, index: index))
+							.fill(swatch(entry))
 							.frame(width: 8, height: 8)
 					}
 					Text(entry.spoken)
-						.font(.text(.caption))
-						.foregroundStyle(ink.opacity(0.9))
+						.font(.text(.caption, weight: .medium))
+						.foregroundStyle(ink)
 				}
 				.padding(.trailing, Spacing.s2)
 			}
@@ -107,12 +110,21 @@ struct AllocationLegend: View {
 		.accessibilityHidden(true)
 	}
 
-	private func swatch(_ entry: ToBudgetHero.Entry, index: Int) -> Color {
+	private func swatch(_ entry: ToBudgetHero.Entry) -> Color {
 		switch entry.kind {
 		case .toBudget: ink.opacity(0.4)
 		case .held: ink.opacity(0.18)
-		default: ink.opacity([0.8, 0.62, 0.46, 0.32][index % 4])
+		default: ink.opacity(GroupShade.opacity(entry.position))
 		}
+	}
+}
+
+/// A group's shade of the card's ink. The steps cover the chart palette's length
+/// before they repeat, and the legend carries the name either way.
+private enum GroupShade {
+	static func opacity(_ position: Int) -> Double {
+		let steps = max(ChartPalette.series.count, 2)
+		return 0.84 - 0.54 * Double(position % steps) / Double(steps - 1)
 	}
 }
 

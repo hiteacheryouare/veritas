@@ -223,6 +223,14 @@ public final class BudgetScreenModel {
 		groups.lazy.flatMap(\.envelopes).first { $0.id == id }
 	}
 
+	/// The envelope's overspent state in the month its own sheet is for, which is
+	/// what the screen shows. `month` moves before the new sheet arrives, so it
+	/// can't stand in for the sheet's month.
+	public func barReading(_ id: String) -> BarSnap.Reading? {
+		guard let sheet, let envelope = envelope(id) else { return nil }
+		return BarSnap.Reading(month: sheet.month, overspent: envelope.tone == .overspent)
+	}
+
 	public func group(of id: String) -> EnvelopeGroup? {
 		groups.first { $0.envelopes.contains { $0.id == id } }
 	}

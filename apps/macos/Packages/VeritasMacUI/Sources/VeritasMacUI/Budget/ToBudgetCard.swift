@@ -28,13 +28,13 @@ struct ToBudgetCard: View {
 
 	/// What VoiceOver reads for the card: the figure and, as on screen, what's held.
 	var accessibilityText: String {
-		[state == .zero ? ToBudgetWords.allAssigned : nil, "\(ToBudgetWords.label(state)) \(screen.format.currency(sheet.toBudget))", heldLine]
+		[sheet.allAssigned ? ToBudgetWords.allAssigned : nil, "\(ToBudgetWords.label(state)) \(screen.format.currency(sheet.toBudget))", heldLine]
 			.compactMap(\.self)
 			.joined(separator: ", ")
 	}
 
 	private var reading: ToBudgetCelebration.Reading {
-		ToBudgetCelebration.Reading(month: sheet.month, state: state)
+		ToBudgetCelebration.Reading(month: sheet.month, allAssigned: sheet.allAssigned)
 	}
 
 	private var hero: ToBudgetHero { ToBudgetHero(sheet: sheet, format: screen.format) }
@@ -55,14 +55,11 @@ struct ToBudgetCard: View {
 		.motion(.settle, value: screen.quickResult)
 	}
 
-	private var isDone: Bool { state == .zero }
+	private var isDone: Bool { sheet.allAssigned }
 
 	private var fill: Color {
-		switch state {
-		case .overbudgeted: .toBudgetOver
-		case .zero: .toBudgetDone
-		case .positive: .accentFill
-		}
+		if state == .overbudgeted { return .toBudgetOver }
+		return isDone ? .toBudgetDone : .accentFill
 	}
 
 	private var ink: Color { isDone ? .textOnToBudgetDone : .textOnAccent }
@@ -76,7 +73,7 @@ struct ToBudgetCard: View {
 				isShowingActions = true
 			} label: {
 				RoundedRectangle(cornerRadius: Radius.panel)
-					.fill(ink.opacity(isHovering ? 0.1 : 0))
+					.fill(Color.surfaceScrim.opacity(isHovering ? 0.2 : 0))
 					.motion(.instant, value: isHovering)
 					.contentShape(.rect(cornerRadius: Radius.panel))
 			}
@@ -97,7 +94,7 @@ struct ToBudgetCard: View {
 		}
 		.frame(minWidth: dense ? 420 : 560, maxWidth: 820)
 		.fixedSize(horizontal: false, vertical: true)
-		.motion(.sheet, value: state)
+		.motion(.sheet, value: fill)
 	}
 
 	private var content: some View {

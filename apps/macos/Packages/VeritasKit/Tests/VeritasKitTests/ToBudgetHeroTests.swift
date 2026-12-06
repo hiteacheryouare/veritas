@@ -12,8 +12,8 @@ struct ToBudgetHeroTests {
 		EnvelopeGroup(id: id, name: name, isIncome: false, hidden: hidden, budgeted: budgeted, spent: 0, available: 0, envelopes: [])
 	}
 
-	private func segment(_ kind: AllocationKind, _ label: String, _ amount: Int64, id: String? = nil) -> AllocationSegment {
-		AllocationSegment(kind: kind, groupId: id, label: label, amount: amount)
+	private func segment(_ kind: AllocationKind, _ label: String, _ amount: Int64, weight: Int64? = nil, id: String? = nil) -> AllocationSegment {
+		AllocationSegment(kind: kind, groupId: id, label: label, amount: amount, weight: weight ?? amount)
 	}
 
 	private func sheet(
@@ -49,15 +49,41 @@ struct ToBudgetHeroTests {
 		#expect(hero.stats.map(\.title) == ["Available funds", "Budgeted"])
 	}
 
-	/// TB-11 example B: the amount over is a legend line with no width in the bar.
-	@Test func exampleBEndsTheLegendWithTheAmountOverAndDrawsNoWidthForIt() {
+	/// TB-11 example B: the bar draws the core's weights as sent, and the legend keeps the true amounts.
+	@Test func exampleBDrawsTheWeightsAndEndsTheLegendWithTheAmountOver() {
 		let allocation = [
-			segment(.group, "Bills", 250_000, id: "bills"), segment(.group, "Fun", 100_000, id: "fun"),
-			segment(.over, "Overbudgeted", 50_000)
+			segment(.group, "Bills", 250_000, weight: 250_000, id: "bills"), segment(.group, "Fun", 100_000, weight: 50_000, id: "fun"),
+			segment(.over, "Overbudgeted", 50_000, weight: 0)
 		]
 		let hero = ToBudgetHero(sheet: sheet(income: 300_000, toBudget: -50_000, budgetedTotal: 350_000, allocation: allocation), format: format)
 		#expect(hero.entries.last?.spoken == "Overbudgeted \(format.currency(50_000))")
+		#expect(hero.entries[1].spoken == "Fun \(format.currency(100_000))")
 		#expect(hero.barEntries.map(\.label) == ["Bills", "Fun"])
+		#expect(hero.barEntries.map(\.weight) == [250_000, 50_000])
+	}
+
+	/// TB-11 example G: a negative group is a legend line with no width, and what is cut draws nothing.
+	@Test func exampleGKeepsTheReducedByLineAndDropsZeroWeightFromTheBar() {
+		let allocation = [
+			segment(.group, "Bills", 20_000, weight: 16_000, id: "bills"), segment(.toBudget, "To Budget", 1_000, weight: 0),
+			segment(.reduced, "Reduced by", 5_000, weight: 0)
+		]
+		let hero = ToBudgetHero(sheet: sheet(income: 16_000, toBudget: 1_000, budgetedTotal: 15_000, allocation: allocation), format: format)
+		#expect(hero.entries.last?.spoken == "Reduced by \(format.currency(5_000))")
+		#expect(hero.barEntries.map(\.label) == ["Bills"])
+		#expect(hero.entries.map(\.position) == [0, 1, 2], "a shade stays with its entry in the bar and the legend")
+	}
+
+	/// TB-11 example F: the amount over shows with nothing budgeted or held.
+	@Test func exampleFShowsTheAmountOverAlone() {
+		let hero = ToBudgetHero(sheet: sheet(income: 100_000, overspent: -150_000, toBudget: -50_000, allocation: [segment(.over, "Overbudgeted", 50_000, weight: 0)]), format: format)
+		#expect(hero.entries.map(\.spoken) == ["Overbudgeted \(format.currency(50_000))"])
+		#expect(hero.barEntries.isEmpty)
+	}
+
+	@Test func theAvailableFundsStatSaysWhereTheFigureCameFrom() {
+		let hero = ToBudgetHero(sheet: sheet(income: 500_000, fromLast: 100_000), format: format)
+		#expect(hero.stats[0].help == "Income \(format.currency(500_000)), From last month \(format.currency(100_000))")
 	}
 
 	/// TB-11 example D: money carried in and nothing budgeted is one stretch.

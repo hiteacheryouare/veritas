@@ -13,10 +13,11 @@ public struct ToBudgetHero: Equatable, Sendable {
 
 	public struct Entry: Equatable, Sendable, Identifiable {
 		public let id: String
+		public let position: Int
 		public let kind: AllocationKind
 		public let label: String
 		public let amount: String
-		/// The core's amount, for the width the entry takes in the bar.
+		/// The core's `weight`: the width the bar gives this entry. The shell draws it as sent.
 		public let weight: Int64
 
 		public var spoken: String { "\(label) \(amount)" }
@@ -30,8 +31,8 @@ public struct ToBudgetHero: Equatable, Sendable {
 	public let stats: [Stat]
 	public let entries: [Entry]
 
-	/// What the bar draws: everything but the amount over, which is a legend line.
-	public var barEntries: [Entry] { entries.filter { $0.kind != .over } }
+	/// What the bar draws: the entries the core gave a width.
+	public var barEntries: [Entry] { entries.filter { $0.weight > 0 } }
 
 	/// The bar and legend as one sentence for VoiceOver.
 	public var spoken: String { entries.map(\.spoken).joined(separator: ", ") }
@@ -51,10 +52,10 @@ public struct ToBudgetHero: Equatable, Sendable {
 			stats.append(Stat(id: "held", title: Self.heldForNextMonth, value: format.currency(sheet.forNextMonth), help: nil))
 		}
 		self.stats = stats
-		entries = sheet.allocation.map { segment in
+		entries = sheet.allocation.enumerated().map { position, segment in
 			Entry(
-				id: segment.groupId ?? "\(segment.kind)", kind: segment.kind, label: segment.label,
-				amount: format.currency(segment.amount), weight: segment.amount
+				id: segment.groupId ?? "\(segment.kind)", position: position, kind: segment.kind, label: segment.label,
+				amount: format.currency(segment.amount), weight: segment.weight
 			)
 		}
 	}

@@ -68,8 +68,8 @@ struct EnvelopeRowView: View {
 		}
 		.frame(height: dense ? Size.rowDense : Size.row)
 		.opacity(envelope.hidden ? 0.5 : 1)
-		.onChange(of: BarSnap.Reading(month: screen.month, overspent: envelope.tone == .overspent)) { old, new in
-			if BarSnap.plays(from: old, to: new) { snaps += 1 }
+		.onChange(of: screen.barReading(envelope.id)) { old, new in
+			if let old, let new, BarSnap.plays(from: old, to: new) { snaps += 1 }
 		}
 		.background(isSelected || field != nil ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
 		.motion(.fast, value: isSelected)

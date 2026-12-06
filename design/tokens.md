@@ -30,8 +30,8 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 | `color-accent-fill` | #23169c | #3b2fc0 | Solid fill for primary buttons, the app tint and the To Budget card. Its text is `color-text-on-accent` (#f5f5f7) in both appearances |
 | `color-accent-soft` | rgba(35, 22, 156, 0.1) | rgba(152, 172, 255, 0.14) | Selected and editing rows, question bubbles |
 | `color-to-budget-over` | #8e0b20 | #8e0b20 | The To Budget card when it is below zero. Text is `color-text-on-accent` |
-| `color-to-budget-done` | #007ea7 | #007ea7 | The To Budget card at $0: Ryan's secondary as a fill, with a check and "All assigned" |
-| `color-text-on-to-budget-done` | #ffffff | #ffffff | Its text. #f5f5f7 on #007ea7 is 4.2:1, under 4.5 for small text, so this is the one white in the system |
+| `color-to-budget-done` | #007ea7 | #007ea7 | The To Budget card when the core says all assigned (To Budget is $0 and something was budgeted or held, not an empty month): Ryan's secondary as a fill, with a check and "All assigned" |
+| `color-text-on-to-budget-done` | #ffffff | #ffffff | Its text. #f5f5f7 on #007ea7 is 4.2:1, under 4.5 for small text, so this is the one white in the system. Every text on the card, the stats and the legend included, draws in it at full strength: at 85% it is 3.79:1 and at 90% 4.05:1. The hover wash darkens the fill (the scrim at 20%) so the text only gains contrast. `ContrastTests` checks every strength the card draws |
 | `color-shadow` | rgba(0, 0, 0, 0.18) | rgba(0, 0, 0, 0.4) | Drop shadows under paper, coach marks and the Settings sheet |
 | `color-brand-secondary` | #00688b | #59bbe6 | Ryan's secondary as text: links and secondary emphasis |
 | `color-brand-secondary-fill` | #007ea7 | #007ea7 | Ryan's secondary as a fill |
