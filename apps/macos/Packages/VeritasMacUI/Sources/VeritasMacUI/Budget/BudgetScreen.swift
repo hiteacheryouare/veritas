@@ -13,6 +13,8 @@ struct BudgetScreen: View {
 	@State private var movesFromToBudget = false
 	@State private var isAddingGroup = false
 	@State private var showsBar = true
+	@State private var celebrations = 0
+	@AppStorage(ToBudgetCelebration.storageKey) private var celebratesZero = true
 	@FocusState private var hasKeyFocus: Bool
 
 	init(workspace: WorkspaceModel, screen: BudgetScreenModel? = nil) {
@@ -31,10 +33,12 @@ struct BudgetScreen: View {
 					if !screen.isTracking || (!workspace.isDense && !screen.goals.isEmpty) {
 						VStack(spacing: Spacing.s4) {
 							if !screen.isTracking {
-								ToBudgetCard(sheet: sheet, dense: workspace.isDense, screen: screen) {
+								ToBudgetCard(sheet: sheet, dense: workspace.isDense, screen: screen, moveToCategory: {
 									movesFromToBudget = true
 									isMovingBudget = true
-								}
+								}, celebrate: {
+									if celebratesZero { celebrations += 1 }
+								})
 							}
 							if !workspace.isDense, !screen.goals.isEmpty {
 								HStack(spacing: Spacing.s4) {
@@ -83,6 +87,7 @@ struct BudgetScreen: View {
 			.environment(\.showsDrainBar, showsBar)
 		}
 		.overlay { if screen.sheet == nil { ScreenState(kind: .loading) } }
+		.overlay { ConfettiBurstView(trigger: celebrations) }
 		.background(.surfaceWindow)
 		.focusable()
 		.focusEffectDisabled()

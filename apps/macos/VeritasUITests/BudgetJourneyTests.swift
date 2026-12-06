@@ -337,6 +337,25 @@ final class BudgetJourneyTests: XCTestCase {
 		XCTAssertTrue((card.value as? String ?? "").isEmpty, "the label carries it, not a separate value")
 	}
 
+	/// Assigning the last dollar turns the card teal and says "All assigned"; the label keeps the amount.
+	/// Not yet run: it needs Ryan's keyboard session.
+	@MainActor
+	func testAssigningEverythingShowsAllAssigned() throws {
+		let app = openBudget()
+		let groceries = app.buttons["envelope.groceries.budgeted"]
+		XCTAssertTrue(groceries.waitForExistence(timeout: 5))
+		XCTAssertFalse(app.staticTexts["budget.allAssigned"].exists)
+		groceries.click()
+		let field = app.textFields["amountField"]
+		XCTAssertTrue(field.waitForExistence(timeout: 5))
+		field.typeKey("a", modifierFlags: .command)
+		field.typeText("2821.40")
+		field.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(app.staticTexts["budget.allAssigned"].waitForExistence(timeout: 5))
+		XCTAssertEqual(app.buttons["budget.toBudget"].label, "All assigned, To Budget: $0.00")
+		attachScreenshot(of: app, named: "budget-all-assigned")
+	}
+
 	@MainActor
 	func testAddTransactionButtonOpensQuickEntry() {
 		let app = openBudget()

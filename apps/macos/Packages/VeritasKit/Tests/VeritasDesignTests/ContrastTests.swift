@@ -79,6 +79,7 @@ struct ContrastTests {
 			}
 			pairs.append(Pair(name: "text-on-accent on accent-fill, \(mode)", foreground: ColorToken.textOnAccent.value(dark: dark), background: ColorToken.accentFill.value(dark: dark), use: .text))
 			pairs.append(Pair(name: "text-on-accent on to-budget-over, \(mode)", foreground: ColorToken.textOnAccent.value(dark: dark), background: ColorToken.toBudgetOver.value(dark: dark), use: .text))
+			pairs.append(Pair(name: "text-on-to-budget-done on to-budget-done, \(mode)", foreground: ColorToken.textOnToBudgetDone.value(dark: dark), background: ColorToken.toBudgetDone.value(dark: dark), use: .text))
 			pairs.append(Pair(name: "text-on-brand on brand, \(mode)", foreground: ColorToken.textOnBrand.value(dark: dark), background: ColorToken.brand.value(dark: dark), use: .text))
 		}
 		for dark in [false, true] {

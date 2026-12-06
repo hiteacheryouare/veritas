@@ -114,6 +114,8 @@ public extension Motion {
 		public static let rapidRepeat = 0.15
 		/// How long a control a search just opened stays highlighted.
 		public static let highlight = 1.4
+		/// The confetti when To Budget reaches $0, from burst to gone.
+		public static let confetti = 1.5
 	}
 
 	private static let fade = Curve.timing(.standard, duration: Duration.fast)

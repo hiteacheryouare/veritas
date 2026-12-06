@@ -36,7 +36,7 @@ struct TokenParityTests {
 	]
 
 	static let otherMirrored: Set<String> = Set(motions.keys).union([
-		"delay-page", "duration-stage", "duration-highlight", "easing-standard", "easing-exit", "line-tight", "line-body"
+		"delay-page", "duration-stage", "duration-highlight", "duration-confetti", "easing-standard", "easing-exit", "line-tight", "line-body"
 	])
 
 	let css: String
@@ -94,6 +94,7 @@ struct TokenParityTests {
 		#expect(value("duration-stage") == milliseconds(Motion.Duration.stage))
 		#expect(value("duration-story") == milliseconds(Motion.Duration.story))
 		#expect(value("duration-highlight") == milliseconds(Motion.Duration.highlight))
+		#expect(value("duration-confetti") == milliseconds(Motion.Duration.confetti))
 		#expect(value("easing-standard") == bezier(.standard))
 		#expect(value("easing-exit") == bezier(.exit))
 	}

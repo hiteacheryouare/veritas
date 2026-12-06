@@ -134,6 +134,10 @@ Going back (⌘[ or the back button) restores the previous scroll position. The 
 
 The popup is not an AppKit sheet. Its scrim uses `fade`, its card uses `rise`, and the scrim is a material, with no separate blur. Drilling into a group uses `push` and ‹ Settings uses `pop`. A search highlight fades in and out over `fast` and holds for `duration-highlight`; the scroll to it waits for the `push` duration. No new presets.
 
+### To Budget reaches $0
+
+When the core reports To Budget at $0 after a change in the month on screen, the card changes from the accent to the secondary teal (#007ea7) and shows a check with "All assigned" (`sheet`, a short cross-fade; with Reduce Motion the same fade and nothing else). Every time it happens, a burst of 150 pieces rises from the card over `duration-confetti`, falls under gravity with drag at 60 Hz steps and fades from 0.9 s. Opening a month that is already at $0, or switching months, does not play it. Reduce Motion draws no pieces. Settings, Budget behavior can turn the burst off, and the card still changes.
+
 ### Sheets, popovers, alerts
 
 These are AppKit's. Veritas doesn't animate them itself, and nothing inside a sheet animates while the sheet is presenting. Inside a sheet:

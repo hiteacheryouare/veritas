@@ -82,6 +82,21 @@ struct ToBudgetCardTests {
 		}
 	}
 
+	/// At $0 the figure gives way to a check and "All assigned"; VoiceOver still hears the amount.
+	@Test func tb_1_1_atZeroTheCardSaysAllAssigned() async throws {
+		let (_, screen) = await openBudget()
+		let held = try #require(screen.sheet).toBudget
+		#expect(await screen.holdForNextMonth(held + (try #require(screen.sheet).forNextMonth)))
+		let sheet = try #require(screen.sheet)
+		#expect(sheet.toBudget == 0)
+		let card = ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {})
+		#expect(screen.toBudgetActions?.state == .zero)
+		#expect(card.accessibilityText.hasPrefix(ToBudgetWords.allAssigned + ", "))
+		#expect(card.accessibilityText.contains(screen.format.currency(0)))
+		try render(card.frame(width: 900), named: "card-zero")
+		try render(ToBudgetCard(sheet: sheet, dense: true, screen: screen, moveToCategory: {}).frame(width: 900), named: "card-zero-dense")
+	}
+
 	@Test func tb_1_1_aDenseScreenKeepsTheCardSmaller() async throws {
 		let (_, screen) = await openBudget()
 		try render(

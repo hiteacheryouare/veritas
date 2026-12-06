@@ -22,7 +22,7 @@ Direction: Quiet native's layout and grouped lists, with drain bars, semantic co
 
 ## Color
 
-Every color has a light and a dark value. There is no pure black or white anywhere.
+Every color has a light and a dark value. There is no pure black or white anywhere, except `color-shadow` and the text on the all-assigned card.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -30,6 +30,8 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 | `color-accent-fill` | #23169c | #3b2fc0 | Solid fill for primary buttons, the app tint and the To Budget card. Its text is `color-text-on-accent` (#f5f5f7) in both appearances |
 | `color-accent-soft` | rgba(35, 22, 156, 0.1) | rgba(152, 172, 255, 0.14) | Selected and editing rows, question bubbles |
 | `color-to-budget-over` | #8e0b20 | #8e0b20 | The To Budget card when it is below zero. Text is `color-text-on-accent` |
+| `color-to-budget-done` | #007ea7 | #007ea7 | The To Budget card at $0: Ryan's secondary as a fill, with a check and "All assigned" |
+| `color-text-on-to-budget-done` | #ffffff | #ffffff | Its text. #f5f5f7 on #007ea7 is 4.2:1, under 4.5 for small text, so this is the one white in the system |
 | `color-shadow` | rgba(0, 0, 0, 0.18) | rgba(0, 0, 0, 0.4) | Drop shadows under paper, coach marks and the Settings sheet |
 | `color-brand-secondary` | #00688b | #59bbe6 | Ryan's secondary as text: links and secondary emphasis |
 | `color-brand-secondary-fill` | #007ea7 | #007ea7 | Ryan's secondary as a fill |
@@ -87,7 +89,7 @@ Ryan's colors are used exactly for fills, bars, dots and chart marks. Where one 
 `ContrastTests` in VeritasDesignTests fails if any of these drops below its threshold.
 
 - **Splash, 4.5:1:** text-on-brand and text-on-brand-secondary on brand and on brand-deep, and text-on-brand on a splash button's fill and its pressed fill over each.
-- **4.5:1, in both appearances:** text-on-accent on `color-to-budget-over`; every text token (primary, secondary, tertiary, accent, brand-secondary) and every money text token (available, low, overspent, income, neutral) on the window, grouped, raised and field surfaces. The same holds on each of those surfaces tinted by selection (`color-accent-soft`) or hover, on the sidebar and its selected row, and on RuleApplySheet's reconciled-warning row (money-low at 8%). Also text-on-accent on accent-fill, text-on-brand on brand, and the statement's notice on paper.
+- **4.5:1, in both appearances:** text-on-accent on `color-to-budget-over` and `color-text-on-to-budget-done` on `color-to-budget-done`; every text token (primary, secondary, tertiary, accent, brand-secondary) and every money text token (available, low, overspent, income, neutral) on the window, grouped, raised and field surfaces. The same holds on each of those surfaces tinted by selection (`color-accent-soft`) or hover, on the sidebar and its selected row, and on RuleApplySheet's reconciled-warning row (money-low at 8%). Also text-on-accent on accent-fill, text-on-brand on brand, and the statement's notice on paper.
 - **3:1, in both appearances:** the focus ring on the four surfaces (the accent fill too, in light mode), and every brand fill's chart edge and chart mark on the window, grouped and raised surfaces, where charts sit (dashboard cards draw on raised).
 - **7:1:** primary text on the selected sidebar row.
 
@@ -189,6 +191,7 @@ A bar shows what is left: `available / (carried in + budgeted)`, clamped to 0–
 | `duration-launch` | 1200 ms | 150 ms fade | The launch logo on every launch. One even clock: the lockup fades up as it grows the last 4% (0–40%), eased with `easing-standard`, then holds |
 | `duration-launch-draw-on` | 1800 ms | 150 ms fade | The launch logo the first time Veritas opens on a Mac. One even clock: the outer ring draws (0–34%), the inner ring (12–42%), the $'s outline (26–56%), the $ fills (48–64%), then the wordmark wipes in letter by letter from the V (50–100%), each eased with `easing-standard` |
 | `duration-highlight` | 1400 ms | 1400 ms | How long a control opened from Settings search stays highlighted |
+| `duration-confetti` | 1500 ms | no particles | The confetti when To Budget reaches $0, from burst to gone. With Reduce Motion on nothing is drawn |
 | `spring-settle` | 320 ms, bounce 0 | 0 | Layout moves: reorder, drop, collapse, the coach mark |
 | `spring-morph` | 400 ms, bounce 0 | 150 ms fade | A card growing into its page |
 | `spring-push` | 320 ms, bounce 0 | 150 ms fade | A row's page pushing in |

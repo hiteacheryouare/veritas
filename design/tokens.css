@@ -39,6 +39,8 @@
 	--color-brand-deep: #1b107e;
 	--color-text-on-brand-secondary: #cfcbf2;
 	--color-to-budget-over: #8e0b20;
+	--color-to-budget-done: #007ea7;
+	--color-text-on-to-budget-done: #ffffff;
 	--color-shadow: rgba(0, 0, 0, 0.18);
 
 	--color-track: rgba(20, 22, 30, 0.08);
@@ -114,6 +116,8 @@
 	--color-brand-deep: #120a4e;
 	--color-text-on-brand-secondary: #cfcbf2;
 	--color-to-budget-over: #8e0b20;
+	--color-to-budget-done: #007ea7;
+	--color-text-on-to-budget-done: #ffffff;
 	--color-shadow: rgba(0, 0, 0, 0.4);
 
 	--color-track: rgba(240, 240, 250, 0.09);
@@ -208,6 +212,7 @@
 	--duration-launch: 1200ms;
 	--duration-launch-draw-on: 1800ms;
 	--duration-highlight: 1400ms;
+	--duration-confetti: 1500ms;
 	--spring-settle: 320ms;
 	--spring-morph: 400ms;
 	--spring-push: 320ms;
