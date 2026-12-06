@@ -869,12 +869,13 @@ mod tests {
 			assert_eq!(sheet.budgeted_total, -sheet.budgeted, "a positive figure");
 			assert_eq!(sheet.for_next_month, hold);
 			assert!(sheet.to_budget >= 0);
-			let drawn: i64 = sheet.allocation.iter().map(|segment| segment.amount).sum();
+			let drawn: i64 = sheet.allocation.iter().map(|segment| segment.weight).sum();
 			assert_eq!(
 				drawn,
 				sheet.available_funds + sheet.overspent_last_month,
 				"hold {hold}: the bar closes to the money there was to budget"
 			);
+			assert_bar_within_the_money(&sheet);
 			assert!(sheet.allocation.iter().all(|segment| segment.amount > 0));
 			assert_eq!(
 				sheet
@@ -884,6 +885,123 @@ mod tests {
 				hold > 0
 			);
 		}
+	}
+
+	fn assert_bar_within_the_money(sheet: &crate::budget::BudgetMonth) {
+		let money = (sheet.available_funds + sheet.overspent_last_month).max(0);
+		let weights: i64 = sheet.allocation.iter().map(|segment| segment.weight).sum();
+		assert!(
+			weights <= money,
+			"the bar draws {weights} of {money} there was to budget"
+		);
+		assert!(sheet.allocation.iter().all(|segment| segment.weight >= 0));
+		assert!(
+			sheet
+				.allocation
+				.iter()
+				.all(|segment| segment.weight <= segment.amount)
+		);
+	}
+
+	/// TB-11.2 on the engine: budgeting more than there is cuts the weights at
+	/// the money there was and ends the legend with the amount over.
+	#[test]
+	fn tb_11_overbudgeting_keeps_the_bar_within_the_money() {
+		let (_scratch, core) = imported("small");
+		core.pin_today(TODAY).unwrap();
+		let (first, _, _) = places(&core);
+		let start = core.budget_month(NOVEMBER, TODAY).unwrap();
+		let current = start
+			.groups
+			.iter()
+			.flat_map(|group| &group.envelopes)
+			.find(|envelope| envelope.id == first)
+			.unwrap()
+			.budgeted;
+		core.call(|session| {
+			session.perform(&Command::SetBudget {
+				month: NOVEMBER,
+				category_id: first.clone(),
+				amount: current + start.to_budget + 50_000,
+			})
+		})
+		.unwrap();
+		let sheet = core.budget_month(NOVEMBER, TODAY).unwrap();
+		assert_eq!(sheet.to_budget, -50_000);
+		assert!(!sheet.all_assigned);
+		assert_bar_within_the_money(&sheet);
+		let last = sheet.allocation.last().unwrap();
+		assert_eq!(
+			(last.kind, last.amount, last.weight),
+			(crate::budget::AllocationKind::Over, 50_000, 0)
+		);
+		assert!(
+			sheet
+				.allocation
+				.iter()
+				.any(|segment| segment.weight < segment.amount),
+			"something was cut"
+		);
+	}
+
+	/// TB-11.2 on the engine: a group below zero is a "Reduced by" line, not width.
+	#[test]
+	fn tb_11_a_negative_group_keeps_the_bar_within_the_money() {
+		let (_scratch, core) = imported("small");
+		core.pin_today(TODAY).unwrap();
+		let (first, _, _) = places(&core);
+		let before = core.budget_month(NOVEMBER, TODAY).unwrap();
+		let group = before
+			.groups
+			.iter()
+			.find(|group| group.envelopes.iter().any(|envelope| envelope.id == first))
+			.unwrap();
+		for envelope in &group.envelopes {
+			core.call(|session| {
+				session.perform(&Command::SetBudget {
+					month: NOVEMBER,
+					category_id: envelope.id.clone(),
+					amount: if envelope.id == first { -5_000 } else { 0 },
+				})
+			})
+			.unwrap();
+		}
+		let sheet = core.budget_month(NOVEMBER, TODAY).unwrap();
+		let taken: i64 = sheet
+			.groups
+			.iter()
+			.filter(|group| !group.is_income && group.budgeted < 0)
+			.map(|group| -group.budgeted)
+			.sum();
+		assert!(taken >= 5_000);
+		assert_bar_within_the_money(&sheet);
+		let reduced = sheet
+			.allocation
+			.iter()
+			.find(|segment| segment.kind == crate::budget::AllocationKind::Reduced)
+			.expect("a Reduced by line");
+		assert_eq!((reduced.amount, reduced.weight), (taken, 0));
+		assert_eq!(sheet.budgeted_total, -sheet.budgeted);
+	}
+
+	/// TB-1.1 on the engine: holding all of To Budget is all assigned; leaving
+	/// money is not.
+	#[test]
+	fn tb_1_1_all_assigned_follows_holding_everything() {
+		let (_scratch, core) = imported("small");
+		core.pin_today(TODAY).unwrap();
+		let start = core.budget_month(NOVEMBER, TODAY).unwrap();
+		assert!(!start.all_assigned, "money left to budget");
+		core.call(|session| {
+			session.perform(&Command::HoldForNextMonth {
+				month: NOVEMBER,
+				amount: start.to_budget,
+			})
+		})
+		.unwrap();
+		let held = core.budget_month(NOVEMBER, TODAY).unwrap();
+		assert_eq!(held.to_budget, 0);
+		assert!(held.all_assigned);
 	}
 
 	#[test]
