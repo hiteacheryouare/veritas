@@ -4,8 +4,8 @@
 //! `components/autocomplete/TagAutocomplete.tsx`. A `#tag` in notes never
 //! writes a `tags` row on its own; rows come from these commands.
 
+use veritas_actual::new_id;
 use veritas_domain::{BudgetData, CoreError, Row, Tag, TagId, is_js_whitespace};
-use veritas_store::new_id;
 
 use crate::register::{TagSummary, tag_summaries};
 

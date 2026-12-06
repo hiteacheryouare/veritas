@@ -1,24 +1,16 @@
-//! The Actual-schema SQLite adapter, the veritas_* extension tables and the invariant audit. The only crate that knows Actual's physical table and column names.
+//! The storage-neutral pieces every backing store shares. Actual's physical format lives in `veritas-actual` (D85).
 
-mod audit;
-mod cells;
-mod connection;
-mod create;
-mod load;
-mod schema;
-mod starter;
-mod store_trait;
-mod write;
+use veritas_domain::ReadOnlyReason;
 
-pub use audit::{AuditReport, Check, Violation, audit};
-pub use connection::{
-	Access, Store, audit_connection, export_copy, integrity_check, migration_ids, open_read_only,
-	recover_after_crash,
-};
-pub use create::{
-	TEMPLATE_DB, new_id, paycheck_accounts, plan_new_account, plan_starter_categories,
-};
-pub use load::{LoadReport, Loaded, SkippedRow, load};
-pub use schema::VERITAS_SCHEMA_VERSION;
-pub use starter::{StarterCategory, StarterGroup, veritas_starter_set};
-pub use write::Writer;
+/// Whether Veritas may write a budget. A read-only budget is opened without
+/// any write, so it isn't switched to WAL, adopted or edited.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Access {
+	ReadWrite,
+	ReadOnly(ReadOnlyReason),
+}
+
+/// An id in the shape Actual generates: a lowercase UUIDv4.
+pub fn new_id() -> String {
+	uuid::Uuid::new_v4().to_string()
+}

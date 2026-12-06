@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::thread::{self, JoinHandle};
 
+use veritas_actual::AuditReport;
 use veritas_domain::CoreError;
-use veritas_store::AuditReport;
 
 use crate::retention::RetentionPolicy;
 use crate::session::Clock;

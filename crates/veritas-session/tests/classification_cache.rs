@@ -19,7 +19,7 @@ use veritas_reports::{ClassifiedRow, classify};
 use veritas_session::{Session, SessionOptions};
 
 fn cached_and_fresh(
-	session: &mut Session<veritas_store::Store>,
+	session: &mut Session<veritas_actual::Store>,
 ) -> (Vec<ClassifiedRow>, Vec<ClassifiedRow>) {
 	session
 		.with_classification(|data, cached| {
@@ -33,7 +33,7 @@ fn a_category_kind_changing_alone_reclassifies_its_rows() {
 	let dir = TempDir::new("classification-kind");
 	let zip =
 		Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/all-features.zip");
-	let mut session = Session::<veritas_store::Store>::import_actual_zip(
+	let mut session = Session::<veritas_actual::Store>::import_actual_zip(
 		&zip,
 		&dir.path().join("budget"),
 		SessionOptions::default(),

@@ -309,8 +309,8 @@ Before Phase 2 UI work, WS-DESIGN delivers mockups of these screens for Ryan to 
    veritas-rules      rules engine, schedule recurrence, bill posting
    veritas-reports    classification, Net Profit, Sankey, custom reports, statements, tax
    veritas-forecast   projections, scenarios, suggestions, Wrapped aggregates
-   veritas-store      Actual-schema adapter + veritas_* extension tables + invariant audit
-   veritas-interop    zip import/export, migration manifest, canonical dump
+   veritas-actual     Actual-schema adapter + veritas_* extension tables + invariant audit + zip import/export, migration manifest, canonical dump
+   veritas-store      storage-neutral pieces (Access, new_id); the native store from D85 Phase B
    veritas-domain     Money(i64 minor units), CivilDate, typed ids, kinds, errors
  ─────────────────────────────────────────────────────────────────────────────
  SQLite (bundled via rusqlite: same SQLite version on every platform)
@@ -340,7 +340,7 @@ Why:
 
 The cost is that we inherit Actual's quirks: `transactions.description` holds the payee id, mapping tables, tombstones. We also inherit its schema churn of about one migration a month. Both are contained:
 
-- **`veritas-store` is the only module that knows physical Actual names.** It maps them to clean `veritas-domain` types. Everything above it speaks domain.
+- **`veritas-actual` is the only module that knows physical Actual names.** It maps them to clean `veritas-domain` types. Everything above it speaks domain.
 - **Writes are partial.** `UPDATE` touches only the columns being changed. Never use `INSERT OR REPLACE` or rewrite a whole row, because that would wipe columns we don't know about. Inserts write explicit defaults matching Actual.
 - **Deletes follow Actual.** They set `tombstone = 1`. Rows are never hard-deleted.
 - **Side tables are maintained like Actual maintains them:** `payee_mapping`, `category_mapping`, transfer payees (one per account), `starting_balance_flag`, `sort_order` conventions.
@@ -350,12 +350,12 @@ The cost is that we inherit Actual's quirks: `transactions.description` holds th
 
 ## 6.3 Migration manifest and Actual version bumps
 
-- `veritas-interop/manifest/actual-<version>.json` lists the exact `__migrations__` ids Veritas's writer supports, plus the Actual release tag that the reference checkout and the oracle are pinned to.
+- `veritas-actual/manifest/actual-<version>.json` lists the exact `__migrations__` ids Veritas's writer supports, plus the Actual release tag that the reference checkout and the oracle are pinned to.
 - On open:
   - ids are exactly equal → read/write.
   - The file is missing ids → "Open this budget in Actual ≥ vX first, then export again."
   - The file has unknown ids → read-only plus an explanation (R-IO-7).
-- An **"Actual bump" playbook** (`docs/actual-bump.md`, written in Phase 0) covers moving to a new Actual version: update the pinned tag and the oracle version, diff the new migrations, update the `veritas-store` mappings, regenerate fixtures, and run the full differential suite. Any agent can execute it later.
+- An **"Actual bump" playbook** (`docs/actual-bump.md`, written in Phase 0) covers moving to a new Actual version: update the pinned tag and the oracle version, diff the new migrations, update the `veritas-actual` mappings, regenerate fixtures, and run the full differential suite. Any agent can execute it later.
 
 ## 6.4 Proving parity: oracle + canonical dump
 
@@ -365,7 +365,7 @@ The cost is that we inherit Actual's quirks: `transactions.description` holds th
 - `apply <zip> <ops.json>` → applies a scripted operation list with Actual's engine and exports.
 - `generate <spec>` → builds the synthetic fixtures.
 
-Rust has a matching `canonical_dump` in `veritas-interop`. That gives three test families:
+Rust has a matching `canonical_dump` in `veritas-actual`. That gives three test families:
 
 1. **Round trip:** `dump(export(import(zip))) == dump(zip)` for every fixture.
 2. **Differential behavior:** a random op sequence, generated with proptest, is applied by Veritas *and* by the oracle. Then the budget values, balances and schedule dates must be equal. This is how R-BUD-1 and R-RULE-1 get proven, not just argued.
@@ -390,7 +390,7 @@ Fixtures:
 > Partly superseded by D85 (docs/adr/D85-native-store.md), 2026-12-05: the native document turns foreign keys on, enforced only between Veritas-only tables, so references into data that round-trips through Actual stay audited (D85 §2), and a new budget is built in the replacement directory for its destination's volume, then moved to the URL the save panel returned (D85 §5). The rest of this section stands. It describes the current build until D85's Phase B ships.
 
 - SQLite: WAL mode, `synchronous=FULL`, `foreign_keys` off (Actual's schema doesn't declare them; the invariant audit replaces them), and a busy timeout. Use bundled SQLite.
-- The audit (R-REL-2) lives in `veritas-store`. It runs on open, before export, and in every test.
+- The audit (R-REL-2) lives in `veritas-actual`. It runs on open, before export, and in every test.
 - Snapshots use `VACUUM INTO`. Retention pruning never deletes the newest snapshot of each tier.
 - Lint gate: `clippy::unwrap_used`, `expect_used` and `panic` are denied in non-test core code. The FFI layer wraps everything in `catch_unwind` → `CoreError::Internal`.
 - **Crash tests:** a harness kills the process (SIGKILL) at random points during scripted edits, reopens, and asserts integrity, the audit and "last committed action present".
@@ -440,7 +440,7 @@ veritas/
   rust-toolchain.toml
   Cargo.toml                     workspace
   crates/
-    veritas-domain/  veritas-store/  veritas-interop/  veritas-engine/
+    veritas-domain/  veritas-store/  veritas-actual/  veritas-engine/
     veritas-rules/   veritas-reports/  veritas-forecast/  veritas-session/  veritas-ffi/
   xtask/
   contracts/
@@ -503,7 +503,7 @@ Each workstream runs on its own branch (`ws/<id>`), in its own git worktree, and
 ## Phase 1: Core engine (parallel) + design (parallel)
 
 ### WS-STORE: Actual schema adapter + interop
-- **Owns:** `veritas-store`, `veritas-interop`.
+- **Owns:** `veritas-actual`.
 - **Depends on:** P0.
 - **Steps:**
   1. Read and write mappings for every Actual table Veritas models.
@@ -750,7 +750,7 @@ New questions found during the build go to Ryan as they come up (§0.1). Agents 
 
 Verified against tag v26.11.0 (sha 1766241e3f4b) in P0.4, and re-pinned to v26.12.0 (sha 50f3cd0c43cf) by D82. This is a summary. [docs/actual-format.md](docs/actual-format.md) has the details, the file:line citations and the Architect's decisions.
 
-- **New budgets** copy `default-db.sqlite`, which already holds seed rows with fixed ids (3 category groups, 7 categories including "Starting Balances", 7 identity `category_mapping` rows), and run every migration on first load, which adds 12 dashboard widgets on one `Main` page. → Veritas creates budgets from a pinned template db that the oracle generates (`cargo xtask template`), committed in `crates/veritas-store/template/` because the oracle is dev-only. A test fails when the template's `__migrations__` don't match the manifest. The starter categories reuse the 3 seed groups and 7 seed categories by id (renamed and moved with plain updates, nothing deleted; "Starting Balances" is kept exactly) and add the rest as new rows (docs/finance/starter-categories.md).
+- **New budgets** copy `default-db.sqlite`, which already holds seed rows with fixed ids (3 category groups, 7 categories including "Starting Balances", 7 identity `category_mapping` rows), and run every migration on first load, which adds 12 dashboard widgets on one `Main` page. → Veritas creates budgets from a pinned template db that the oracle generates (`cargo xtask template`), committed in `crates/veritas-actual/template/` because the oracle is dev-only. A test fails when the template's `__migrations__` don't match the manifest. The starter categories reuse the 3 seed groups and 7 seed categories by id (renamed and moved with plain updates, nothing deleted; "Starting Balances" is kept exactly) and add the rest as new rows (docs/finance/starter-categories.md).
 - **Migrations:** exactly **60** (57 up to `ADDITIVE_ONLY_CUTOFF = 1780606215001`, 3 after). `checkDatabaseValidity` fails a file with `out-of-sync-migrations` when it has applied ids but no migrations exist, has an unknown id ≤ the cutoff, has any unknown id while missing a known one, has a post-cutoff id while missing a pre-cutoff one, or its pre-cutoff ids aren't an exact ordered prefix. Otherwise missing ids are applied on load. → **Veritas never writes `__migrations__`.**
 - **Export** (`exportBuffer`): a zip of exactly `db.sqlite` + `metadata.json` at the root. The db is a SQLite **backup copy** with `kvcache`/`kvcache_key` emptied, not the raw file. `metadata.json` is copied from disk with `resetClock: true`. No export at all when `budgetName` is missing.
 - **metadata.json** (`MetadataPrefs`): `budgetName, id, lastUploaded, cloudFileId, groupId, encryptKeyId, lastSyncedTimestamp, resetClock, lastScheduleRun, userId`. Import requires none of them, only valid JSON.
@@ -812,7 +812,7 @@ No third-party Swift packages are planned. Anything not on this list needs Ryan'
 - Read PLAN.md §0–§7 and your workstream brief before touching code.
 - Work only in your workstream's directories, on branch ws/<id>, in your own worktree. Delete the worktree and branch after merge.
 - Actual's behavior is the spec for anything touching the file format or budget math. Check reference/actual/ and the oracle; never guess. Cite file:line in PRs.
-- veritas-store is the only code that knows Actual column names. Never INSERT OR REPLACE an Actual row. Never hard-delete an Actual row. Never write __migrations__. (D85: from Phase A this rule names `veritas-actual`, the Actual adapter, and `veritas-store` becomes the native store.)
+- veritas-actual is the only code that knows Actual column names. Never INSERT OR REPLACE an Actual row. Never hard-delete an Actual row. Never write __migrations__.
 - No unwrap/expect/panic in non-test core code. All errors are typed.
 - No business logic in Swift. Numbers on screen come from the core.
 - Every behavior change ships with a test, and parity changes ship with a differential test against the oracle.

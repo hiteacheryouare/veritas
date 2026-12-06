@@ -467,9 +467,9 @@ fn with_a_goal_open_every_edit_still_reaches_the_reports() {
 /// The budget as it is on disk, loaded by the store with no session.
 fn on_disk(scratch: &Scratch) -> BudgetData {
 	let db = Path::new(&scratch.budget()).join(veritas_session::DB_FILE);
-	let store = veritas_store::Store::open(
+	let store = veritas_actual::Store::open(
 		&db,
-		veritas_store::Access::ReadOnly(ReadOnlyReason::OpenElsewhere),
+		veritas_actual::Access::ReadOnly(ReadOnlyReason::OpenElsewhere),
 	)
 	.unwrap();
 	store.load().unwrap().data

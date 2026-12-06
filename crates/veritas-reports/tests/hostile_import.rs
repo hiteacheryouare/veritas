@@ -21,9 +21,10 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use chrono::NaiveDate;
+use veritas_actual::Access;
+use veritas_actual::{ImportOutcome, import_actual_zip, open_budget};
 use veritas_domain::{BudgetData, CivilDate, CoreError, PayeeId, ScheduleId};
 use veritas_engine::EnvelopeSheet;
-use veritas_interop::{ImportOutcome, import_actual_zip, open_budget};
 use veritas_reports::{
 	CustomReport, WidgetType, account_balances, age_of_money, balance_forecast_card,
 	budget_analysis, calendar, cash_flow_card, classify, crossover, dashboards, evaluate_report,
@@ -32,7 +33,6 @@ use veritas_reports::{
 use veritas_rules::{
 	BudgetPayees, RuleBook, RuleTransaction, advance_schedules, bill_dates, bill_status, read_bill,
 };
-use veritas_store::Access;
 
 fn today() -> NaiveDate {
 	NaiveDate::from_ymd_opt(2026, 11, 20).unwrap()
@@ -891,7 +891,7 @@ fn a_range_past_the_integer_limit_is_refused_before_budget_analysis_draws_it() {
 }
 
 /// Imports small.zip after `sql` and loads it the way the app does.
-fn import_edited(sql: &str) -> veritas_store::Loaded {
+fn import_edited(sql: &str) -> veritas_actual::Loaded {
 	let (db, metadata) = small();
 	let scratch = Scratch::new("edited");
 	let db_path = scratch.0.join("db.sqlite");

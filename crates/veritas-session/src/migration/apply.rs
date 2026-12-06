@@ -357,7 +357,7 @@ pub(super) fn goal_rows(
 				rows.extend(written);
 			}
 			let mut goal = Goal {
-				id: GoalId::new(veritas_store::new_id()),
+				id: GoalId::new(veritas_actual::new_id()),
 				category: category.clone(),
 				target,
 				target_date,

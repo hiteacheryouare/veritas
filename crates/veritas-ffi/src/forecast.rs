@@ -1023,7 +1023,7 @@ mod tests {
 	use crate::records::EntityKind;
 	use crate::test_support::{Scratch, imported, reopened};
 
-	type Store = veritas_store::Store;
+	type Store = veritas_actual::Store;
 
 	const TODAY: &str = "2026-11-18";
 
