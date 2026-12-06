@@ -129,7 +129,7 @@ struct BudgetScreen: View {
 				}
 				.labelStyle(.titleAndIcon)
 				.buttonStyle(.borderedProminent)
-				.tint(.accent)
+				.tint(.accentFill)
 				.disabled(screen.isReadOnly)
 				.help("Add transaction (⌘N)")
 				.accessibilityIdentifier("budget.addTransaction")

@@ -89,10 +89,10 @@ struct SplashButtonStyle: ButtonStyle {
 			.foregroundStyle(.textOnBrand)
 			.padding(.horizontal, Spacing.s4)
 			.frame(height: Size.control)
-			.background(Color.white.opacity(configuration.isPressed ? Self.pressedFill : Self.fill), in: Self.shape)
+			.background(Color.textOnBrand.opacity(configuration.isPressed ? Self.pressedFill : Self.fill), in: Self.shape)
 			.overlay {
 				let width: CGFloat = isFocused ? 2 : 1
-				Self.shape.subtracting(Self.shape.inset(by: width)).fill(Color.white.opacity(isFocused ? 0.9 : 0.28))
+				Self.shape.subtracting(Self.shape.inset(by: width)).fill(Color.textOnBrand.opacity(isFocused ? 0.9 : 0.28))
 			}
 			.contentShape(Self.shape)
 			.focusEffectDisabled()

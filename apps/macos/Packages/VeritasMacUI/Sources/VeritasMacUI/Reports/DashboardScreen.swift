@@ -336,7 +336,7 @@ private struct WidgetCard: View {
 			if let notice = card.notice {
 				Text(notice)
 					.font(.text(.caption))
-					.foregroundStyle(.secondary)
+					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("widget.\(card.id).notice")
 			}
 		}

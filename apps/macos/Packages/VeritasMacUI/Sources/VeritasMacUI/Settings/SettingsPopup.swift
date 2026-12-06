@@ -58,7 +58,7 @@ struct SettingsPopup: View {
 		.frame(width: 580, height: 540)
 		.background(.regularMaterial, in: .rect(cornerRadius: Radius.sheet))
 		.overlay { RoundedRectangle(cornerRadius: Radius.sheet).strokeBorder(Color.edgeGrouped) }
-		.shadow(color: .black.opacity(0.25), radius: 32, y: 12)
+		.shadow(color: .shadow, radius: 32, y: 12)
 		.environment(\.settingsHighlight, highlight)
 		.focusable()
 		.focusEffectDisabled()

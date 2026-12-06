@@ -20,17 +20,19 @@ public extension ColorToken {
 	static let textTertiary = ColorToken(light: RGBA(0x5f5f68), dark: RGBA(0xafafb7))
 	static let textPaper = ColorToken(light: RGBA(0x23232a), dark: RGBA(0x23232a))
 	static let accent = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x98acff))
-	static let accentFill = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x98acff))
+	static let accentFill = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x3b2fc0))
 	static let accentSoft = ColorToken(light: RGBA(0x23169c, alpha: 0.1), dark: RGBA(0x98acff, alpha: 0.14))
 	static let surfaceSelected = ColorToken(light: RGBA(0x14161e, alpha: 0.08), dark: RGBA(0xf0f0fa, alpha: 0.12))
 	static let focusRing = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x98acff))
-	static let textOnAccent = ColorToken(light: RGBA(0xf5f5f7), dark: RGBA(0x1c1c21))
+	static let textOnAccent = ColorToken(light: RGBA(0xf5f5f7), dark: RGBA(0xf5f5f7))
 	static let brandSecondary = ColorToken(light: RGBA(0x00688b), dark: RGBA(0x59bbe6))
 	static let brandSecondaryFill = ColorToken(light: RGBA(0x007ea7), dark: RGBA(0x007ea7))
 	static let brand = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x23169c))
 	static let textOnBrand = ColorToken(light: RGBA(0xf5f5f7), dark: RGBA(0xf5f5f7))
 	static let brandDeep = ColorToken(light: RGBA(0x1b107e), dark: RGBA(0x120a4e))
 	static let textOnBrandSecondary = ColorToken(light: RGBA(0xcfcbf2), dark: RGBA(0xcfcbf2))
+	static let toBudgetOver = ColorToken(light: RGBA(0x8e0b20), dark: RGBA(0x8e0b20))
+	static let shadow = ColorToken(light: RGBA(0x000000, alpha: 0.18), dark: RGBA(0x000000, alpha: 0.4))
 	static let track = ColorToken(light: RGBA(0x14161e, alpha: 0.08), dark: RGBA(0xf0f0fa, alpha: 0.09))
 	static let moneyAvailable = ColorToken(light: RGBA(0x036f46), dark: RGBA(0x56e39f))
 	static let moneyAvailableFill = ColorToken(light: RGBA(0x56e39f), dark: RGBA(0x56e39f))
@@ -99,6 +101,8 @@ public extension ShapeStyle where Self == Color {
 	static var textOnBrand: Color { Color(ColorToken.textOnBrand) }
 	static var brandDeep: Color { Color(ColorToken.brandDeep) }
 	static var textOnBrandSecondary: Color { Color(ColorToken.textOnBrandSecondary) }
+	static var toBudgetOver: Color { Color(ColorToken.toBudgetOver) }
+	static var shadow: Color { Color(ColorToken.shadow) }
 	static var track: Color { Color(ColorToken.track) }
 	static var moneyAvailable: Color { Color(ColorToken.moneyAvailable) }
 	static var moneyAvailableFill: Color { Color(ColorToken.moneyAvailableFill) }
@@ -154,6 +158,8 @@ extension ColorToken {
 		"text-on-brand": .textOnBrand,
 		"brand-deep": .brandDeep,
 		"text-on-brand-secondary": .textOnBrandSecondary,
+		"to-budget-over": .toBudgetOver,
+		"shadow": .shadow,
 		"track": .track,
 		"money-available": .moneyAvailable,
 		"money-available-fill": .moneyAvailableFill,

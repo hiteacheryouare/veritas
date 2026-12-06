@@ -10,7 +10,7 @@ enum PacketChartPage {
 	static func draw(_ content: PacketChartContent, format: MoneyFormat, number: String?, in context: CGContext, size: CGSize) {
 		let page = PacketChartPageView(content: content, format: format, number: number)
 			.frame(width: size.width, height: size.height)
-			.background(Color.white)
+			.background(.surfacePaper)
 			.environment(\.colorScheme, .light)
 		ImageRenderer(content: page).render { _, draw in
 			context.beginPDFPage(nil)

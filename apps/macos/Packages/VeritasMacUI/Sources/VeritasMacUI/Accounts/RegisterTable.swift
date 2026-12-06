@@ -25,7 +25,7 @@ struct RegisterTable: NSViewRepresentable {
 		table.intercellSpacing = NSSize(width: 12, height: 0)
 		table.allowsMultipleSelection = true
 		table.gridStyleMask = [.solidHorizontalGridLineMask]
-		table.gridColor = NSColor.separatorColor.withAlphaComponent(0.4)
+		table.gridColor = ColorToken.separator.nsColor
 		table.setAccessibilityIdentifier("register.table")
 		for column in Column.allCases {
 			let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(column.rawValue))
@@ -489,9 +489,9 @@ final class RegisterCell: NSTableCellView {
 			let payee = PayeeText(row)
 			let text = NSMutableAttributedString()
 			if let direction = payee.direction {
-				text.append(NSAttributedString(string: direction + " ", attributes: [.font: Self.direction, .foregroundColor: NSColor.secondaryLabelColor]))
+				text.append(NSAttributedString(string: direction + " ", attributes: [.font: Self.direction, .foregroundColor: ColorToken.textSecondary.nsColor]))
 			}
-			text.append(NSAttributedString(string: payee.text, attributes: [.font: Self.payee, .foregroundColor: NSColor.labelColor]))
+			text.append(NSAttributedString(string: payee.text, attributes: [.font: Self.payee, .foregroundColor: ColorToken.textPrimary.nsColor]))
 			label.attributedStringValue = text
 		case .envelope:
 			label.stringValue = row.envelopeText

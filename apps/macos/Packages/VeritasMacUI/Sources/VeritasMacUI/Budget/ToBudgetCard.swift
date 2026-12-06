@@ -59,11 +59,15 @@ struct ToBudgetCard: View {
 		.motion(.settle, value: screen.quickResult)
 	}
 
+	private var fill: Color {
+		state == .overbudgeted ? .toBudgetOver : .accentFill
+	}
+
 	private var card: some View {
 		VStack(spacing: dense ? Spacing.s1 : Spacing.s2) {
 			Text(ToBudgetWords.label(state))
 				.font(.text(dense ? .body : .heading, weight: .semibold))
-				.foregroundStyle(.textSecondary)
+				.foregroundStyle(Color.textOnAccent.opacity(0.8))
 			HStack(spacing: Spacing.s2) {
 				Image(systemName: tone.symbol ?? "tray.and.arrow.down")
 					.font(.system(size: dense ? 18 : 30, weight: .semibold))
@@ -73,26 +77,27 @@ struct ToBudgetCard: View {
 					.lineLimit(1)
 					.minimumScaleFactor(0.5)
 			}
-			.foregroundStyle(Color(tone.text))
+			.foregroundStyle(.textOnAccent)
 			if let heldLine {
 				Text(heldLine)
 					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
+					.foregroundStyle(Color.textOnAccent.opacity(0.8))
 			}
 			Image(systemName: "chevron.down")
 				.font(.system(size: 11, weight: .semibold))
-				.foregroundStyle(.textTertiary)
+				.foregroundStyle(Color.textOnAccent.opacity(0.7))
 				.accessibilityHidden(true)
 		}
 		.padding(.vertical, dense ? Spacing.s3 : Spacing.s5)
 		.padding(.horizontal, Spacing.s6)
 		.frame(minWidth: dense ? 260 : 360)
-		.background(Color.accent.opacity(isHovering ? 0.1 : 0.06), in: .rect(cornerRadius: Radius.section))
+		.background(fill, in: .rect(cornerRadius: Radius.panel))
 		.overlay {
-			RoundedRectangle(cornerRadius: Radius.section)
-				.strokeBorder(Color.accent.opacity(isHovering ? 0.45 : 0.25), lineWidth: 1)
+			RoundedRectangle(cornerRadius: Radius.panel)
+				.fill(Color.textOnAccent.opacity(isHovering ? 0.1 : 0))
+				.motion(.instant, value: isHovering)
 		}
-		.contentShape(.rect(cornerRadius: Radius.section))
+		.contentShape(.rect(cornerRadius: Radius.panel))
 	}
 }
 
@@ -108,7 +113,7 @@ private struct ToBudgetResultLine: View {
 				.foregroundStyle(.textSecondary)
 				.accessibilityIdentifier("budget.quickResult")
 			Button("Undo") { Task { await screen.undoQuickAction() } }
-				.buttonStyle(.link)
+				.buttonStyle(.accentLink)
 				.accessibilityIdentifier("budget.quickResult.undo")
 			Button {
 				screen.dismissQuickResult()

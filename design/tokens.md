@@ -27,8 +27,10 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 | Token | Light | Dark | Use |
 |---|---|---|---|
 | `color-accent` | #23169c | #98acff | Ryan's primary. Selection, focus ring, primary buttons, links in lists, the tour's Next, Mo Nee's send button and example questions. Never money |
-| `color-accent-fill` | #23169c | #98acff | Primary button fill. In dark mode it is light, so `color-text-on-accent` flips to dark |
+| `color-accent-fill` | #23169c | #3b2fc0 | Solid fill for primary buttons, the app tint and the To Budget card. Its text is `color-text-on-accent` (#f5f5f7) in both appearances |
 | `color-accent-soft` | rgba(35, 22, 156, 0.1) | rgba(152, 172, 255, 0.14) | Selected and editing rows, question bubbles |
+| `color-to-budget-over` | #8e0b20 | #8e0b20 | The To Budget card when it is below zero. Text is `color-text-on-accent` |
+| `color-shadow` | rgba(0, 0, 0, 0.18) | rgba(0, 0, 0, 0.4) | Drop shadows under paper, coach marks and the Settings sheet |
 | `color-brand-secondary` | #00688b | #59bbe6 | Ryan's secondary as text: links and secondary emphasis |
 | `color-brand-secondary-fill` | #007ea7 | #007ea7 | Ryan's secondary as a fill |
 | `color-brand` | #23169c | #23169c | Ryan's primary in both appearances: Wrapped's cards. Its text is `color-text-on-brand` (#f5f5f7) |
@@ -51,7 +53,9 @@ Every color has a light and a dark value. There is no pure black or white anywhe
 
 ### Accent
 
-The accent is Ryan's primary, #23169c (D80, which replaces D40's graphite). In dark mode it is #98acff: the same OKLCH hue, lightened until it reads at 4.5:1 on every dark surface, including rows tinted with `color-accent-soft`. It marks what can be acted on: selection, focus, primary buttons, links. Money keeps its own colors, so the accent never sits on an amount.
+The accent is Ryan's primary, #23169c (D80, which replaces D40's graphite). As text, a ring or a link in dark mode it is #98acff: the same OKLCH hue, lightened until it reads at 4.5:1 on every dark surface, including rows tinted with `color-accent-soft`. As a fill in dark mode it is solid indigo #3b2fc0 with white text, so primary buttons and the To Budget card are as bold in dark as in light. The fill needs no 3:1 against the window: what sits on it is text at 4.5:1 or better, and `ContrastTests` checks that. It marks what can be acted on: selection, focus, primary buttons, links. Money keeps its own colors, so the accent never sits on an amount.
+
+The app's tint is `color-accent-fill`. Text buttons that need the accent as ink use `AccentLinkButtonStyle` (`.buttonStyle(.accentLink)`), because the system's link style reads the tint.
 
 ### Brand colors as text
 
@@ -70,8 +74,8 @@ Ryan's colors are used exactly for fills, bars, dots and chart marks. Where one 
 `ContrastTests` in VeritasDesignTests fails if any of these drops below its threshold.
 
 - **Splash, 4.5:1:** text-on-brand and text-on-brand-secondary on brand and on brand-deep, and text-on-brand on a splash button's fill and its pressed fill over each.
-- **4.5:1, in both appearances:** every text token (primary, secondary, tertiary, accent, brand-secondary) and every money text token (available, low, overspent, income, neutral) on the window, grouped, raised and field surfaces. The same holds on each of those surfaces tinted by selection (`color-accent-soft`) or hover, on the sidebar and its selected row, and on RuleApplySheet's reconciled-warning row (money-low at 8%). Also text-on-accent on accent-fill, text-on-brand on brand, and the statement's notice on paper.
-- **3:1, in both appearances:** the focus ring and accent fill on the four surfaces, and every brand fill's chart edge and chart mark on the window, grouped and raised surfaces, where charts sit (dashboard cards draw on raised).
+- **4.5:1, in both appearances:** text-on-accent on `color-to-budget-over`; every text token (primary, secondary, tertiary, accent, brand-secondary) and every money text token (available, low, overspent, income, neutral) on the window, grouped, raised and field surfaces. The same holds on each of those surfaces tinted by selection (`color-accent-soft`) or hover, on the sidebar and its selected row, and on RuleApplySheet's reconciled-warning row (money-low at 8%). Also text-on-accent on accent-fill, text-on-brand on brand, and the statement's notice on paper.
+- **3:1, in both appearances:** the focus ring on the four surfaces (the accent fill too, in light mode), and every brand fill's chart edge and chart mark on the window, grouped and raised surfaces, where charts sit (dashboard cards draw on raised).
 - **7:1:** primary text on the selected sidebar row.
 
 The fills themselves are not 3:1 everywhere. In light mode the mint is 1.6:1 and the yellow 1.8:1; in dark mode the red is about 3:1 and the secondary 2.9:1 on raised. So:

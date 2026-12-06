@@ -71,7 +71,7 @@ struct ForecastScreenshotTests {
 	func render(_ view: some View, named name: String, size: CGSize, settle: TimeInterval = 0.6) throws {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
 		for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
-			let host = NSHostingView(rootView: view.tint(Color.accent).background(.surfaceWindow))
+			let host = NSHostingView(rootView: view.tint(Color.accentFill).background(.surfaceWindow))
 			host.frame.size = size
 			let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
 			window.appearance = NSAppearance(named: appearance)

@@ -180,7 +180,7 @@ private struct LoanSplit: View {
 			}
 			if !model.showsEscrowAndFees {
 				Button("Add Escrow or Fees") { model.showsEscrowAndFees = true }
-					.buttonStyle(.link)
+					.buttonStyle(.accentLink)
 					.accessibilityIdentifier("moveMoney.showEscrow")
 			}
 			if let loan = model.loan {

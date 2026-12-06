@@ -387,7 +387,7 @@ private struct UpgradeRow: View {
 				Button(suggestion.dismissed ? "Suggest Again" : "Don't Suggest Again") {
 					Task { await model.setDismissed(suggestion, !suggestion.dismissed) }
 				}
-				.buttonStyle(.link)
+				.buttonStyle(.accentLink)
 				.font(.text(.caption))
 				.accessibilityIdentifier("upgrade.dismiss.\(suggestion.key)")
 			}
