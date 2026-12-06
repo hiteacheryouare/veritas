@@ -21,6 +21,24 @@ final class BudgetJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "month-stepper")
 	}
 
+	/// The pinned day is in November, so the stepper starts on "this month" and Today appears only away from it.
+	/// Not yet run: it needs Ryan's keyboard session.
+	@MainActor
+	func testTheStepperMarksThisMonthAndTodayComesBack() {
+		let app = openBudget()
+		let label = app.staticTexts["budget.monthLabel"]
+		let today = app.buttons["budget.today"]
+		XCTAssertTrue(label.waitForExistence(timeout: 5))
+		XCTAssertEqual(label.label, "November 2026, this month")
+		XCTAssertFalse(today.isHittable)
+		app.buttons["budget.previousMonth"].click()
+		XCTAssertTrue(waitUntil { label.label == "October 2026" }, label.label)
+		attachScreenshot(of: app, named: "month-today")
+		XCTAssertTrue(today.isHittable)
+		today.click()
+		XCTAssertTrue(waitUntil { label.label == "November 2026, this month" }, label.label)
+	}
+
 	@MainActor
 	func testAppendingToABudgetedAmountAndMovingToTheNextEnvelope() {
 		let app = openBudget()

@@ -183,14 +183,18 @@ struct MonthRangePicker: View {
 		ReportPeriod(first: Month(year: thisMonth.year - 5, month: 1), last: thisMonth).months.reversed()
 	}
 
+	private func name(_ month: Month) -> String {
+		MonthMarker.choice(ReportPeriod.monthYear(month), isCurrent: month == thisMonth)
+	}
+
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			Picker("From", selection: $first) {
-				ForEach(choices, id: \.self) { Text(ReportPeriod.monthYear($0)).tag($0) }
+				ForEach(choices, id: \.self) { Text(name($0)).tag($0) }
 			}
 			.accessibilityIdentifier("range.from")
 			Picker("To", selection: $last) {
-				ForEach(choices, id: \.self) { Text(ReportPeriod.monthYear($0)).tag($0) }
+				ForEach(choices, id: \.self) { Text(name($0)).tag($0) }
 			}
 			.accessibilityIdentifier("range.to")
 			HStack {

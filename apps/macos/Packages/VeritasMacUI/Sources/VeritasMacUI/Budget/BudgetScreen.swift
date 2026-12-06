@@ -191,20 +191,38 @@ struct BudgetScreen: View {
 	}
 }
 
-private struct MonthStepper: View {
+struct MonthStepper: View {
 	let screen: BudgetScreenModel
 	let isEditing: Bool
 
+	private var title: String { screen.sheet.map { BudgetScreen.title($0.month) } ?? "Budget" }
+
+	private var isCurrent: Bool { screen.sheet != nil && !screen.isAwayFromThisMonth() }
+
 	var body: some View {
-		ArrowStepper(
-			screen.sheet.map { BudgetScreen.title($0.month) } ?? "Budget",
-			previousTitle: "Previous month", nextTitle: "Next month",
-			previousID: "budget.previousMonth", nextID: "budget.nextMonth",
-			canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel", widest: BudgetScreen.widestMonth,
-			previous: { Task { await screen.previousMonth() } },
-			next: { Task { await screen.nextMonth() } }
-		)
-		.help("Previous or next month (⌘← ⌘→)")
+		HStack(spacing: Spacing.s2) {
+			ArrowStepper(
+				title,
+				previousTitle: "Previous month", nextTitle: "Next month",
+				previousID: "budget.previousMonth", nextID: "budget.nextMonth",
+				canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel", widest: BudgetScreen.widestMonth,
+				marker: isCurrent ? MonthMarker.spoken(title, isCurrent: true) : nil,
+				previous: { Task { await screen.previousMonth() } },
+				next: { Task { await screen.nextMonth() } }
+			)
+			.help("Previous or next month (⌘← ⌘→)")
+			Button(MonthMarker.todayTitle) { Task { await screen.goToThisMonth() } }
+				.buttonStyle(.accentLink)
+				.font(.text(.body, weight: .semibold))
+				.disabled(isEditing)
+				.opacity(screen.isAwayFromThisMonth() && !isEditing ? 1 : 0)
+				.allowsHitTesting(screen.isAwayFromThisMonth() && !isEditing)
+				.accessibilityHidden(!screen.isAwayFromThisMonth())
+				.accessibilityLabel("Go to this month")
+				.accessibilityIdentifier("budget.today")
+				.help("Go to this month")
+				.motion(.instant, value: screen.isAwayFromThisMonth())
+		}
 	}
 }
 
