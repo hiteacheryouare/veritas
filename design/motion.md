@@ -142,6 +142,10 @@ Sections sit in a list down the left and switching one cross-fades the right sid
 
 When the core reports To Budget at $0 after a change in the month on screen, the card changes from the accent to the secondary teal (#007ea7) and shows a check with "All assigned" (`sheet`, a short cross-fade; with Reduce Motion the same fade and nothing else). Every time it happens, a burst of 150 pieces rises from the card over `duration-confetti`, falls under gravity with drag at 60 Hz steps and fades from 0.9 s. Opening a month that is already at $0, or switching months, does not play it. Reduce Motion draws no pieces. Settings, Budget behavior can turn the burst off, and the card still changes.
 
+### Micro-moments from the mockup
+
+A Budgeted amount takes the field surface and an edge while the pointer is over it (`instant`), which says it opens an amount field. The row, group chevron, drain bar and card hover states the mockup shows were already in the app. The mockup's decorative moments are not built: the glow on a drain bar when an amount lands, the check's pop from 0.6 to 1.12, the sheen across the To Budget card and the To Budget digit roll. They overshoot, run past 150 ms or show a figure that isn't real.
+
 ### Sheets, popovers, alerts
 
 These are AppKit's. Veritas doesn't animate them itself, and nothing inside a sheet animates while the sheet is presenting. Inside a sheet:
