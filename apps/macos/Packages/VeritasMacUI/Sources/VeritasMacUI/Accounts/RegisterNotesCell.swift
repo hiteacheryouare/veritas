@@ -127,7 +127,7 @@ final class NoteMarkView: NSImageView {
 		super.init(frame: frame)
 		image = NSImage(systemSymbolName: "text.alignleft", accessibilityDescription: "Note")
 		symbolConfiguration = .init(pointSize: 11, weight: .regular)
-		contentTintColor = .tertiaryLabelColor
+		contentTintColor = ColorToken.textTertiary.nsColor
 		addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .inVisibleRect, .activeInKeyWindow], owner: self))
 	}
 

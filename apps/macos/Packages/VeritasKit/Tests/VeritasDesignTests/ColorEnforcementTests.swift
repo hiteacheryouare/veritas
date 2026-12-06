@@ -15,6 +15,7 @@ struct ColorEnforcementTests {
 			(/(?:Color|\.foregroundStyle\(|\.fill\(|\.background\(|\.tint\(|\.stroke\()\s*\.?(?:white|black|red|green|blue|orange|yellow|purple|gray|grey|pink|teal|indigo|mint|cyan|brown|primary|secondary)\b/, "a system color"),
 			(/\.(?:white|black)\.opacity/, "white or black with an opacity"),
 			(/NSColor\.\w+Color\b|NSColor\(\s*(?:red|white|calibrated|deviceRed)/, "an NSColor not from a token"),
+			(/\.(?:\w+(?:Label|Control|Separator|Background|Accent|Selected|Highlight|Link)\w*|label|separator|link|highlight)Color\b/, "an AppKit system color written without its NSColor prefix"),
 			(/0x[0-9a-fA-F]{6}\b/, "a hex color")
 		]
 	}
@@ -54,7 +55,9 @@ struct ColorEnforcementTests {
 	@Test func theScanCatchesAHardCodedColor() {
 		let dodges = [
 			"Color(red: 0.1, green: 0.2, blue: 0.3)", ".foregroundStyle(.white)", ".background(Color.black)",
-			"x.fill(.red)", "Color.white.opacity(0.2)", "NSColor.labelColor", "let c = 0x23169c", ".tint(.blue)"
+			"x.fill(.red)", "Color.white.opacity(0.2)", "NSColor.labelColor", "let c = 0x23169c", ".tint(.blue)",
+			"label.textColor = .secondaryLabelColor", "button.contentTintColor = .tertiaryLabelColor", "view.layer?.borderColor = .controlAccentColor",
+			"x.textColor = .labelColor"
 		]
 		for dodge in dodges {
 			#expect(!Self.violations(in: Substring(dodge)).isEmpty, "\(dodge)")
@@ -62,5 +65,7 @@ struct ColorEnforcementTests {
 		#expect(Self.violations(in: ".foregroundStyle(.textPrimary)").isEmpty)
 		#expect(Self.violations(in: ".foregroundStyle(.accent)").isEmpty)
 		#expect(Self.violations(in: "// Color.white").isEmpty)
+		#expect(Self.violations(in: "label.textColor = ColorToken.textSecondary.nsColor").isEmpty)
+		#expect(Self.violations(in: "button.contentTintColor = row.cleared ? ColorToken.accent.nsColor : ColorToken.textTertiary.nsColor").isEmpty)
 	}
 }

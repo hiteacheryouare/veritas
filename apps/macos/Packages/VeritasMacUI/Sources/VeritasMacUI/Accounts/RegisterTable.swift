@@ -473,7 +473,7 @@ final class RegisterCell: NSTableCellView {
 		mark.isHidden = true
 		let body = Self.body
 		let figures = Self.figures
-		label.textColor = .labelColor
+		label.textColor = ColorToken.textPrimary.nsColor
 		label.font = body
 		guard let row else {
 			label.stringValue = ""
@@ -483,16 +483,16 @@ final class RegisterCell: NSTableCellView {
 		switch column {
 		case .cleared:
 			button.image = row.reconciled ? Self.reconciled : (row.cleared ? Self.cleared : Self.uncleared)
-			button.contentTintColor = row.cleared ? ColorToken.accent.nsColor : .tertiaryLabelColor
+			button.contentTintColor = row.cleared ? ColorToken.accent.nsColor : ColorToken.textTertiary.nsColor
 			button.isEnabled = !row.reconciled && !model.isReadOnly
 			button.setAccessibilityIdentifier("register.cleared.\(row.id)")
 		case .date:
 			label.stringValue = row.shortDate(thisYear: model.thisYear)
-			label.textColor = .secondaryLabelColor
+			label.textColor = ColorToken.textSecondary.nsColor
 			label.font = figures
 		case .account:
 			label.stringValue = row.accountName
-			label.textColor = .secondaryLabelColor
+			label.textColor = ColorToken.textSecondary.nsColor
 		case .payee:
 			let payee = PayeeText(row)
 			let text = NSMutableAttributedString()
@@ -503,7 +503,7 @@ final class RegisterCell: NSTableCellView {
 			label.attributedStringValue = text
 		case .envelope:
 			label.stringValue = row.envelopeText
-			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : .secondaryLabelColor
+			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : ColorToken.textSecondary.nsColor
 		case .notes:
 			let text = row.notes ?? ""
 			MainActor.assumeIsolated { label.attributedStringValue = RegisterNotesText.attributed(text, tags: context.tags) }
@@ -519,10 +519,10 @@ final class RegisterCell: NSTableCellView {
 		case .amount:
 			label.stringValue = (row.amount > 0 ? "+" : "") + model.format.amount(row.amount)
 			label.font = Self.amountFont
-			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : .labelColor
+			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : ColorToken.textPrimary.nsColor
 		case .balance:
 			label.stringValue = row.runningBalance.map { model.format.amount($0) } ?? ""
-			label.textColor = .secondaryLabelColor
+			label.textColor = ColorToken.textSecondary.nsColor
 			label.font = figures
 		}
 	}

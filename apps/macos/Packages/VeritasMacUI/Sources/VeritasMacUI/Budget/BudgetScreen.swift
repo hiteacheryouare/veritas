@@ -214,7 +214,7 @@ struct MonthStepper: View {
 			Button(MonthMarker.todayTitle) { Task { await screen.goToThisMonth() } }
 				.buttonStyle(.accentLink)
 				.font(.text(.body, weight: .semibold))
-				.disabled(isEditing)
+				.disabled(isEditing || !screen.isAwayFromThisMonth())
 				.opacity(screen.isAwayFromThisMonth() && !isEditing ? 1 : 0)
 				.allowsHitTesting(screen.isAwayFromThisMonth() && !isEditing)
 				.accessibilityHidden(!screen.isAwayFromThisMonth())

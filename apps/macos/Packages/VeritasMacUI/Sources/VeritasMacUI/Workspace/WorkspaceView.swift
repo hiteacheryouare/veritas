@@ -7,6 +7,7 @@ struct WorkspaceView: View {
 	let tour: GuidedTour
 	@State private var paletteChoice: PaletteItem?
 	@Environment(AssistantSettings.self) private var assistant: AssistantSettings?
+	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
 	private var offersAssistant: Bool { assistant?.offersPanel ?? false }
 
@@ -86,7 +87,7 @@ struct WorkspaceView: View {
 			if !shown { Task { @MainActor in model.focusRequest += 1 } }
 		}
 		.accessibilityHidden(model.isSettingsShown)
-		.blur(radius: model.isSettingsShown ? Blur.scrim : 0)
+		.blur(radius: model.isSettingsShown && !reduceTransparency ? Blur.scrim : 0)
 		.motion(.overlay, value: model.isSettingsShown)
 		.onChange(of: model.overview?.directory) { model.isSettingsShown = false }
 		.overlay {

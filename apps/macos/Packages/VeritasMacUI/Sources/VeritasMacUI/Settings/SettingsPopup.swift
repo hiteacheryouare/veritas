@@ -15,6 +15,7 @@ struct SettingsPopup: View {
 	@State private var highlight: String?
 	@FocusState private var isSearchFocused: Bool
 	@FocusState private var isCardFocused: Bool
+	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
 	init(model: WorkspaceModel, group: SettingsGroup = .appearance) {
 		self.model = model
@@ -31,6 +32,7 @@ struct SettingsPopup: View {
 		ZStack {
 			Rectangle()
 				.fill(Color.surfaceScrim)
+				.overlay { if reduceTransparency { Rectangle().fill(Color.surfaceScrim) } }
 				.contentShape(.rect)
 				.onTapGesture(perform: close)
 				.motionTransition(.scrim)
@@ -67,6 +69,8 @@ struct SettingsPopup: View {
 		.focusable()
 		.focusEffectDisabled()
 		.focused($isCardFocused)
+		.defaultFocus($isSearchFocused, true)
+		.onAppear { isSearchFocused = true }
 		.accessibilityAddTraits(.isModal)
 		.containerIdentifier("screen.settings")
 	}
@@ -147,7 +151,7 @@ struct SettingsPopup: View {
 	}
 
 	private var results: some View {
-		let hits = SettingsCatalog.search(query, groups: groups)
+		let hits = SettingsCatalog.search(query, groups: groups, format: model.format)
 		return ScrollView {
 			VStack(spacing: Spacing.s2) {
 				if hits.isEmpty {

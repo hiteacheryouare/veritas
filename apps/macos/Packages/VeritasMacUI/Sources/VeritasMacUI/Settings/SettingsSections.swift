@@ -14,10 +14,12 @@ struct BudgetBehaviorSettingsView: View {
 	@Bindable var model: WorkspaceModel
 	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
 
+	private var celebrateTitle: String { SettingsCatalog.celebrateTitle(format: model.format) }
+
 	var body: some View {
 		GroupedRows {
-			LabeledRow("Celebrate when To Budget reaches $0") {
-				Toggle("Celebrate when To Budget reaches $0", isOn: $celebrates)
+			LabeledRow(celebrateTitle) {
+				Toggle(celebrateTitle, isOn: $celebrates)
 					.toggleStyle(.switch)
 					.labelsHidden()
 					.help("With Reduce Motion on, the card changes and nothing else moves.")

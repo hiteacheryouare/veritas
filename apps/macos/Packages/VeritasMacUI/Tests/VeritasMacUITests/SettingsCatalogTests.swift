@@ -38,7 +38,7 @@ struct SettingsCatalogTests {
 	}
 
 	@Test func everyEntryTargetIsUnique() {
-		let targets = SettingsCatalog.entries.map(\.target)
+		let targets = SettingsCatalog.entries().map(\.target)
 		#expect(Set(targets).count == targets.count)
 	}
 }
