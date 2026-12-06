@@ -217,8 +217,8 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-FC-2 | **What-if scenarios**: named overlays made of one-time events, recurring changes, % change to a category, income changes and goal contributions. Compare up to 3 against the baseline. Stored in `veritas_*`. They **never** modify real data. | P0 |
 | R-FC-3 | Next-month budget suggestions per category, each with a one-line reason. One click applies them, and that is undoable. | P0 |
 | R-FC-4 | Goal ETA from the current contribution pace. | P0 |
-| R-WRAP-1 | Wrapped for any completed year (and the current year to date): total in and out, top categories and payees, biggest month, no-spend streaks, goals completed, net-worth change, and fun comparisons. Card-by-card presentation. | P0 |
-| R-WRAP-2 | Export cards as images, with a "hide amounts" redaction mode that shows percentages instead. | P0 |
+| R-WRAP-1 | Wrapped for any completed year, kept in an archive under Insights, and for the current year to date in December only: total in and out, top categories and payees, biggest month, no-spend streaks, goals completed, net-worth change, and fun comparisons. A full-screen story, one moment per screen. | P0 |
+| R-WRAP-2 | Share cards as images and a portrait PDF, one moment per page, with a redaction mode that shows percentages instead of amounts. Cards start with amounts and names hidden. | P0 |
 | R-AI-1 | Optional, **off by default**, on-device only (Apple Foundation Models on macOS). Natural-language Q&A over aggregates, Wrapped narration, plain-English forecast explanations. Read-only: it never mutates data. The app is fully functional without it. Nothing leaves the device unless you export it or connect an AI app (D87). | P0 |
 
 ## 4.8 Reliability (R-REL)

@@ -284,7 +284,7 @@ private struct WrappedStoryWriter {
 			moment.line = redacted ? (debt == nil ? "Paid toward debt, as a share of what came in." : "of what came in paid toward debt.") : "paid toward debt."
 			if hasSavings {
 				rest = redacted
-					? (savings.map { "\(percent($0)) of what came in moved to savings." } ?? "Moved to savings, as a share of what came in: \(WrappedWords.notApplicable).")
+					? (savings.map { "\(percent($0)) of what came in moved to savings." } ?? "Moved to savings, as a share of what came in.")
 					: "\(money(report.savings)) moved to savings."
 			}
 		} else {
@@ -313,7 +313,7 @@ private struct WrappedStoryWriter {
 			if let share = report.shares.biggestMonth {
 				moment.detail = ["\(percent(share)) \(isYearToDate ? "of spending so far" : "of the year's spending")", typical].compactMap(\.self).joined(separator: ", ") + "."
 			} else {
-				moment.detail = typical.map { "It was \($0)." } ?? "Its share of \(isYearToDate ? "spending so far" : "the year's spending") is \(WrappedWords.notApplicable)."
+				moment.detail = typical.map { "It was \($0)." }
 			}
 		} else {
 			moment.detail = [money(biggest.total), typical].compactMap(\.self).joined(separator: ", ") + "."

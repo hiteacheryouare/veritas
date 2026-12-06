@@ -95,7 +95,7 @@ struct WorkspaceView: View {
 			if let year = model.wrappedStoryYear {
 				WrappedStoryView(workspace: model, year: year)
 					.id(year)
-					.transition(.opacity)
+					.motionTransition(.fade)
 			}
 		}
 		.overlay {
