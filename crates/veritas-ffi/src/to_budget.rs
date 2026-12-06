@@ -851,7 +851,7 @@ mod tests {
 	fn tb_11_the_hero_figures_agree_and_the_allocation_closes() {
 		let (_scratch, core) = imported("small");
 		core.pin_today(TODAY).unwrap();
-		let month = |core: &crate::session::Core<veritas_store::Store>| {
+		let month = |core: &crate::session::Core<veritas_actual::Store>| {
 			core.budget_month(NOVEMBER, TODAY).unwrap()
 		};
 		for hold in [0, 20_000] {
