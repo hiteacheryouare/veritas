@@ -1109,15 +1109,69 @@ fn an_overpaid_card_is_still_a_card_and_an_overpaid_loan_is_still_a_loan() {
 		cents(totals["netWorth"].as_str().unwrap())
 	);
 	assert_eq!(balances, cents(totals["netWorth"].as_str().unwrap()));
+	let lines: Vec<&str> = document["conventions"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|line| line.as_str().unwrap())
+		.collect();
 	assert!(
-		document["conventions"]
-			.as_array()
-			.unwrap()
-			.iter()
-			.any(|line| line.as_str().unwrap().starts_with("Credit card:")
-				|| line.as_str().unwrap().contains("Credit")),
-		"the credit card sentence is printed"
+		lines.contains(&"Credit: A debt inside your budget: charges are Expenses when you make them, and paying it from another budget account is moving money, not Debt paydown."),
+		"the credit sentence is printed"
 	);
+	assert!(
+		lines.contains(&"Loan: A debt outside your budget: a payment into it is Debt paydown only under a debt principal category."),
+		"the loan sentence is printed"
+	);
+}
+
+#[test]
+fn a_bill_paying_an_overpaid_card_says_the_payee_is_a_credit_card() {
+	let scratch = Scratch::new("card-bill");
+	let session = seeded(&scratch);
+	let ids = ids(&session);
+	let document = json(&snapshot(&session, ai_snapshot_defaults()));
+	let card = document["accounts"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|account| account["name"] == "Overpaid card")
+		.unwrap()["id"]
+		.as_str()
+		.unwrap()
+		.to_owned();
+	let transfer_payee = session
+		.payees()
+		.unwrap()
+		.into_iter()
+		.find(|payee| payee.transfer_account_id.as_deref() == Some(card.as_str()))
+		.unwrap()
+		.id;
+	session
+		.perform(Command::CreateBill {
+			bill_id: None,
+			bill: BillDraft {
+				name: Some("Card autopay".to_owned()),
+				payee_id: Some(transfer_payee),
+				account_id: Some(ids.account.clone()),
+				amount: BillAmount::Exact { amount: -5_000 },
+				date: BillDate::Once {
+					date: "2026-12-01".to_owned(),
+				},
+				category_id: None,
+				auto_post: false,
+			},
+		})
+		.unwrap();
+	let document = json(&snapshot(&session, ai_snapshot_defaults()));
+	let bill = document["bills"]["upcoming"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|bill| bill["name"] == "Card autopay")
+		.unwrap();
+	assert_eq!(bill["transfersTo"]["id"], card.as_str());
+	assert_eq!(bill["transfersTo"]["type"], "credit");
 }
 
 #[test]

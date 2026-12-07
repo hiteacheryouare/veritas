@@ -30,7 +30,12 @@ struct ShareWithAISheet: View {
 		.padding(Spacing.s5)
 		.frame(width: 620)
 		.task(id: model.options) { await model.refresh() }
-		.onExitCommand { dismiss() }
+		.background {
+			Button("Close", action: { dismiss() })
+				.keyboardShortcut(.cancelAction)
+				.opacity(0)
+				.accessibilityHidden(true)
+		}
 		.containerIdentifier("sheet.shareWithAI")
 	}
 

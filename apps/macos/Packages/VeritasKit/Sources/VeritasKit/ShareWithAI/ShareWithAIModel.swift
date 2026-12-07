@@ -74,6 +74,7 @@ public final class ShareWithAIModel: Identifiable {
 		let mine = generation
 		let options = options
 		isReading = true
+		problem = nil
 		let today = WorkspaceModel.today()
 		let asOf = Self.asOf(AppClock.shared.now)
 		do {

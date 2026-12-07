@@ -216,4 +216,20 @@ struct ShareWithAIModelTests {
 		model.copy(.markdown)
 		#expect(pasteboard.copies.isEmpty)
 	}
+
+	@Test func aNewReadClearsTheOldErrorBeforeItAnswers() async {
+		let model = await model()
+		session.failure = FfiError.Invalid(message: "Choose 1 to 24 months.")
+		await model.refresh()
+		#expect(model.problem != nil)
+
+		session.failure = nil
+		session.holding = true
+		model.hideNotes.toggle()
+		let read = Task { await model.refresh() }
+		while session.waiting == nil { await Task.yield() }
+		#expect(model.problem == nil)
+		session.release()
+		await read.value
+	}
 }
