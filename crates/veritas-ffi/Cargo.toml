@@ -15,6 +15,7 @@ crate-type = ["lib", "staticlib", "cdylib"]
 veritas-domain = { path = "../veritas-domain" }
 veritas-engine = { path = "../veritas-engine" }
 veritas-forecast = { path = "../veritas-forecast" }
+veritas-providers = { path = "../veritas-providers" }
 veritas-reports = { path = "../veritas-reports" }
 veritas-rules = { path = "../veritas-rules" }
 veritas-session = { path = "../veritas-session" }

@@ -83,6 +83,8 @@ public final class RegisterModel {
 	/// Goes up whenever the rows change, so the table reloads.
 	public private(set) var revision = 0
 	public var selection: Set<String> = []
+	/// Whether the core would make a transfer of the two selected rows.
+	public private(set) var canMakeTransfer = false
 	public var isReconciling = false
 
 	@ObservationIgnored private var pages: [Int: [RegisterRow]] = [:]
@@ -246,6 +248,23 @@ public final class RegisterModel {
 		if await workspace.perform(.duplicateTransaction(transactionId: id, newId: copy)) {
 			selection = [copy]
 		}
+	}
+
+	public func refreshMakeTransfer() async {
+		let ids = selection.sorted()
+		guard ids.count == 2, !isReadOnly else {
+			canMakeTransfer = false
+			return
+		}
+		canMakeTransfer = await workspace.report { try await $0.canMakeTransfer(ids) } ?? false
+	}
+
+	@discardableResult
+	public func makeTransfer() async -> Bool {
+		guard canMakeTransfer else { return false }
+		let done = await workspace.perform(.makeTransfer(transactionIds: selection.sorted()))
+		await refreshMakeTransfer()
+		return done
 	}
 
 	public func unlock(_ id: String) async {

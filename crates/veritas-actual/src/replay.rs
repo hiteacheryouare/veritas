@@ -123,6 +123,7 @@ pub fn diff(
 		MigrationApplied(veritas_domain::MigrationAppliedRow) over migration_applied,
 		AccountIdentity(veritas_domain::AccountIdentityRow) over account_identities,
 		CategoryEmoji(veritas_domain::CategoryEmojiRow) over category_emoji,
+		ImportSource(veritas_domain::ImportSourceRow) over import_sources,
 	);
 	for key in &reset {
 		let Some(schedule) = native.schedules.get(key) else {

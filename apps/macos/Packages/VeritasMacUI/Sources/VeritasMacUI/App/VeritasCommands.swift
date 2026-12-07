@@ -6,6 +6,7 @@ struct VeritasCommands: Commands {
 	@FocusedValue(\.workspace) private var model
 	@FocusedValue(\.budgetMonths) private var budgetMonths
 	@FocusedValue(\.goalActions) private var goalActions
+	@FocusedValue(\.registerActions) private var registerActions
 	@FocusedValue(\.tour) private var tour
 	@Environment(\.openWindow) private var openWindow
 
@@ -61,11 +62,23 @@ struct VeritasCommands: Commands {
 			.disabled(model == nil || model?.phase == .working || model?.recents.entries.isEmpty != false)
 			Button("Import from Actual…") { model?.isImportPanelShown = true }
 				.disabled(model == nil || model?.phase == .working)
+			Button("Import Transactions…") { model?.isTransactionFilePickerShown = true }
+				.disabled(model?.importTargetAccount == nil)
 			Button("Export to Actual…") {
 				guard let model else { return }
 				Task { await ExportPanel.run(for: model) }
 			}
 			.disabled(!isOpen || model?.canExport != true)
+			Button("Export as JSON…") {
+				guard let model else { return }
+				Task { await ExportPanel.saveJSON(for: model) }
+			}
+			.disabled(!isOpen)
+			Button("Export as CSV…") {
+				guard let model else { return }
+				Task { await ExportPanel.saveCSV(for: model) }
+			}
+			.disabled(!isOpen)
 			Button("Share with an AI…") { model?.perform(.shareWithAI) }
 				.disabled(!isOpen || pageCovered)
 			Button("Upgrade to Veritas Features…") { model?.showUpgrade() }
@@ -125,6 +138,10 @@ struct VeritasCommands: Commands {
 				Task { tour.replay(await model.tourBudget()) }
 			}
 			.disabled(!isOpen || tour == nil || storyOpen)
+		}
+		CommandMenu("Transactions") {
+			Button("Make Transfer") { registerActions?.makeTransfer?() }
+				.disabled(registerActions?.makeTransfer == nil || pageCovered)
 		}
 		CommandMenu("Goal") {
 			Button("Close Goal…") { goalActions?.close?() }

@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use crate::{
 	AccountGroupId, AccountId, AccountIdentity, AccountKind, BudgetType, CategoryEmoji,
 	CategoryGroupId, CategoryId, CategoryKind, CivilDate, CustomReportId, DashboardPageId, GoalId,
-	GoalStatus, LoanPaymentPartId, Money, PayeeId, RuleId, Scenario, ScenarioId, ScheduleId, TagId,
-	TransactionId, WidgetId, YearMonth,
+	GoalStatus, ImportSource, LoanPaymentPartId, Money, PayeeId, RuleId, Scenario, ScenarioId,
+	ScheduleId, TagId, TransactionId, WidgetId, YearMonth,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -473,6 +473,8 @@ pub struct BudgetData {
 	pub account_identities: BTreeMap<AccountId, AccountIdentity>,
 	/// `veritas_category_emoji`: a category's own emoji, or a deliberate none.
 	pub category_emoji: BTreeMap<CategoryId, CategoryEmoji>,
+	/// `veritas_import_source` (D86): where each imported row came from.
+	pub import_sources: BTreeMap<TransactionId, ImportSource>,
 }
 
 impl BudgetData {
@@ -513,6 +515,7 @@ impl BudgetData {
 			category_templates: BTreeMap::new(),
 			account_identities: BTreeMap::new(),
 			category_emoji: BTreeMap::new(),
+			import_sources: BTreeMap::new(),
 		}
 	}
 

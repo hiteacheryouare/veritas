@@ -8,7 +8,7 @@ use veritas_domain::{
 	BudgetCell, BudgetData, BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup,
 	CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, CategoryTemplates, CivilDate,
 	ConditionsOp, CoreError, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId,
-	FormatPrefs, Goal, GoalId, GoalStatus, IncomeDelta, LoanPart, LoanPaymentPart,
+	FormatPrefs, Goal, GoalId, GoalStatus, ImportSource, IncomeDelta, LoanPart, LoanPaymentPart,
 	LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, Rule, RuleId, RuleStage, Scenario,
 	ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
 	ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag, TagId, Transaction, TransactionId,
@@ -787,6 +787,29 @@ fn load_veritas_tables(
 						emoji: text(at(row, 1)?)?,
 						logo: text(at(row, 2)?)?,
 						image,
+					},
+				);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_import_source")? {
+		each_row(
+			conn,
+			"veritas_import_source",
+			"SELECT transaction_id, provider, account_id, external_id, fingerprint, batch_id FROM veritas_import_source",
+			skipped,
+			|row| {
+				let transaction = TransactionId::new(id(row, 0)?);
+				data.import_sources.insert(
+					transaction,
+					ImportSource {
+						provider: required_text(at(row, 1)?, "a provider is missing")?,
+						account: AccountId::new(id(row, 2)?),
+						external_id: text(at(row, 3)?)?,
+						fingerprint: text(at(row, 4)?)?,
+						batch: required_text(at(row, 5)?, "a batch is missing")?,
 					},
 				);
 				Ok(())

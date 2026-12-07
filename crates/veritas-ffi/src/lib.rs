@@ -14,6 +14,7 @@ mod dashboards;
 mod forecast;
 mod goals;
 mod identity;
+mod imports;
 mod migration;
 mod money;
 mod monte_carlo;
@@ -89,6 +90,11 @@ pub use identity::{
 	AccountIdentityPick, AccountIdentityShown, AccountIdentityView, BankLogoKind, BankLogoView,
 	CategoryEmojiPick, CategoryEmojiSource, CategoryEmojiView, account_monogram,
 	search_bank_logos_by_name, suggested_category_emoji,
+};
+pub use imports::{
+	ExportedFile, ImportChoice, ImportCurrencyMismatch, ImportDateOrder, ImportDuplicateKind,
+	ImportExistingRow, ImportHoldReason, ImportLedgerBalance, ImportPreview, ImportPreviewRow,
+	ImportRequest, ImportRowAction, ImportRowStatus, ImportStatement,
 };
 pub use migration::{
 	AppliedMigration, EnvelopeOffer, GoalOffer, GoalOfferSource, GoalRequest, MigrationConfidence,
