@@ -83,6 +83,8 @@ pub enum EntityKind {
 	AccountIdentity,
 	/// v27. A category's own emoji; `id` is the category's id.
 	CategoryEmoji,
+	/// v45. Where an imported transaction came from; `id` is the transaction's id.
+	ImportSource,
 }
 
 /// One changed row. `id` is the row's id, absent for a month's hold;
@@ -139,6 +141,7 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::MigrationApplied(key) => row(EntityKind::MigrationRecord, key),
 			CoreEntity::AccountIdentity(id) => row(EntityKind::AccountIdentity, id),
 			CoreEntity::CategoryEmoji(id) => row(EntityKind::CategoryEmoji, id),
+			CoreEntity::ImportSource(id) => row(EntityKind::ImportSource, id),
 		}
 	}
 }

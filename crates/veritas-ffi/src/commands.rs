@@ -283,6 +283,12 @@ pub enum Command {
 		transaction_ids: Vec<String>,
 		cleared: bool,
 	},
+	/// v45. Links two existing rows into one transfer (Actual's Make transfer):
+	/// each gets the other account's transfer payee and the other row as its
+	/// transfer, and no amount changes. Refused unless `canMakeTransfer`.
+	MakeTransfer {
+		transaction_ids: Vec<String>,
+	},
 	/// Unlocks a reconciled row, leaving it cleared.
 	UnlockReconciled {
 		transaction_id: String,
@@ -586,6 +592,19 @@ pub enum Command {
 	ApplySuggestions {
 		today: String,
 	},
+	/// v45. Writes the rows of a bank file that `Session.importPreview`
+	/// showed, as the user chose them: `choices` names a row by its index,
+	/// and a row without a choice takes the preview's default. The file is
+	/// read again and checked against the budget as it is now, so a stale
+	/// review is `Invalid`. A file in another currency than the budget needs
+	/// `confirm_currency`. `mark_cleared` marks the added and matched rows
+	/// cleared. Takes a snapshot first, and is one undo step.
+	ImportTransactions {
+		request: crate::ImportRequest,
+		choices: Vec<crate::ImportChoice>,
+		mark_cleared: bool,
+		confirm_currency: bool,
+	},
 }
 
 impl veritas_session::Command for Command {
@@ -607,6 +626,7 @@ impl veritas_session::Command for Command {
 			| Command::ApplySuggestions { .. }
 			| Command::FinishReconcile { .. }
 			| Command::DeleteDashboard { .. } => Some(SnapshotReason::BulkEdit),
+			Command::ImportTransactions { .. } => Some(SnapshotReason::Import),
 			Command::CloseGoal {
 				also_move_later: true,
 				..
@@ -979,7 +999,7 @@ impl veritas_session::Command for Command {
 	}
 }
 
-fn now_ms() -> f64 {
+pub(crate) fn now_ms() -> f64 {
 	std::time::SystemTime::now()
 		.duration_since(std::time::UNIX_EPOCH)
 		.map_or(0.0, |elapsed| elapsed.as_millis() as f64)
@@ -1075,6 +1095,7 @@ impl Command {
 			| Command::AddScenarioEvent { today, .. }
 			| Command::EditScenarioEvent { today, .. }
 			| Command::ApplySuggestions { today } => Some(today),
+			Command::ImportTransactions { request, .. } => Some(&request.today),
 			_ => None,
 		}
 	}
@@ -1084,6 +1105,20 @@ impl Command {
 		let category = |id: &String| CategoryId::new(id.as_str());
 		let group = |id: &String| CategoryGroupId::new(id.as_str());
 		match self {
+			Command::ImportTransactions {
+				request,
+				choices,
+				mark_cleared,
+				confirm_currency,
+			} => {
+				let import = crate::imports::transaction_import(
+					request,
+					choices,
+					*mark_cleared,
+					*confirm_currency,
+				)?;
+				veritas_session::Command::plan(&import, data)
+			}
 			Command::RenameAccount { account_id, name } => rename_account(data, account_id, name),
 			Command::SetCategoryNote { category_id, text } => {
 				let id = live_category(data, category_id)?;
@@ -1246,6 +1281,13 @@ impl Command {
 			}
 			Command::RecordLoanPayment { payment } => {
 				crate::money::record_loan_payment(data, payment, now_ms())
+			}
+			Command::MakeTransfer { transaction_ids } => {
+				let ids: Vec<TransactionId> = transaction_ids
+					.iter()
+					.map(|id| TransactionId::new(id.as_str()))
+					.collect();
+				veritas_session::make_transfer::make_transfer(data, &ids)
 			}
 			Command::UnlockReconciled { transaction_id } => {
 				transactions::unreconcile(data, &TransactionId::new(transaction_id.as_str()))

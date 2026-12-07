@@ -6,6 +6,16 @@ import VeritasKit
 
 /// One account's register (R-ACC-2, design/mockups/register.html): its
 /// balance over time, filters, and every transaction.
+/// The selected register rows' actions, published for the window so the
+/// Transactions menu reaches them. A `nil` action is disabled.
+struct RegisterActions {
+	let makeTransfer: (() -> Void)?
+}
+
+extension FocusedValues {
+	@Entry var registerActions: RegisterActions?
+}
+
 struct AccountRegisterScreen: View {
 	@Bindable var workspace: WorkspaceModel
 	let accountID: String
@@ -144,6 +154,10 @@ struct AccountRegisterScreen: View {
 		.background(.surfaceWindow)
 		.navigationTitle(account?.name ?? "Account")
 		.navigationSubtitle(account.map { register.format.currency($0.total) } ?? "")
+		.focusedSceneValue(
+			\.registerActions,
+			RegisterActions(makeTransfer: register.canMakeTransfer ? { Task { await register.makeTransfer() } } : nil)
+		)
 		.toolbar { toolbar }
 		.sheet(isPresented: $isChoosingPicture) {
 			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: accountID), name: account?.name ?? "")

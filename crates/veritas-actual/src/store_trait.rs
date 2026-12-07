@@ -84,6 +84,11 @@ impl StoreTransaction for Writer<'_> {
 				delta.before.as_ref().and_then(|row| row.value.as_ref()),
 				delta.after.as_ref().and_then(|row| row.value.as_ref()),
 			),
+			Change::ImportSource(delta) => self.put_import_source(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
 			Change::CategoryEmoji(delta) => self.put_category_emoji(
 				&delta.key,
 				delta.before.as_ref().and_then(|row| row.value.as_ref()),

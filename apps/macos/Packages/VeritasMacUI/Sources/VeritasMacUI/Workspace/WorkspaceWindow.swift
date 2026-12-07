@@ -73,6 +73,18 @@ struct WorkspaceWindow: View {
 			Task { await importActualZip(zip) }
 		}
 		.fileDialogMessage("Choose the .zip from Export data in Actual's settings.")
+		.fileImporter(isPresented: Binding(
+			get: { model.isTransactionFilePickerShown && LaunchEnvironment.transactionFileWithoutPanel == nil },
+			set: { model.isTransactionFilePickerShown = $0 }
+		), allowedContentTypes: Self.bankFileTypes) { result in
+			guard case .success(let file) = result else { return }
+			readBankFile(file)
+		}
+		.onChange(of: model.isTransactionFilePickerShown) { _, shown in
+			guard shown, let stub = LaunchEnvironment.transactionFileWithoutPanel else { return }
+			model.isTransactionFilePickerShown = false
+			model.reviewTransactionFile(stub.data, named: stub.name)
+		}
 		.sheet(item: $model.sheet) { sheet in
 			if sheet == .integrityReport {
 				IntegrityReportSheet(report: model.integrityReport) { await model.dismissOldScaleNotice() }
@@ -87,6 +99,9 @@ struct WorkspaceWindow: View {
 			} else {
 				PlaceholderSheet(sheet: sheet)
 			}
+		}
+		.sheet(item: $model.transactionImport) { transactionImport in
+			ImportTransactionsSheet(model: transactionImport)
 		}
 		.sheet(item: $model.upgrade) { upgrade in
 			UpgradeSheet(model: upgrade, format: model.format)
@@ -181,6 +196,18 @@ struct WorkspaceWindow: View {
 			Task { await importActualZip(zip) }
 		} else {
 			model.isImportPanelShown = true
+		}
+	}
+
+	private static let bankFileTypes = ["ofx", "qfx", "qif"].compactMap { UTType(filenameExtension: $0) }
+
+	private func readBankFile(_ file: URL) {
+		let scoped = file.startAccessingSecurityScopedResource()
+		defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+		do {
+			model.reviewTransactionFile(try Data(contentsOf: file), named: file.lastPathComponent)
+		} catch {
+			model.alert = ErrorAlert(title: "Can't read \(file.lastPathComponent)", message: "Check that you can open the file, then try again.")
 		}
 	}
 

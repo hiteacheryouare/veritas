@@ -5,10 +5,10 @@ use crate::{
 	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, BudgetCell,
 	BudgetData, Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta,
 	CivilDate, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, Goal, GoalId,
-	LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, Rule, RuleId,
-	Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SettingKey, Tag,
-	TagId, Transaction, TransactionId, TransactionMeta, Widget, WidgetId, WidgetOverride,
-	YearMonth,
+	ImportSourceRow, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId,
+	Rule, RuleId, Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta,
+	SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, Widget, WidgetId,
+	WidgetOverride, YearMonth,
 };
 
 /// One row a subscriber may need to refetch after a commit.
@@ -43,6 +43,7 @@ pub enum EntityRef {
 	MigrationApplied(String),
 	AccountIdentity(AccountId),
 	CategoryEmoji(CategoryId),
+	ImportSource(TransactionId),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -357,6 +358,7 @@ rows!(
 	GoalRemoval(GoalRemoval),
 	AccountIdentity(AccountIdentityRow),
 	CategoryEmoji(CategoryEmojiRow),
+	ImportSource(ImportSourceRow),
 );
 
 fn put<K: Ord + Clone, V>(map: &mut BTreeMap<K, V>, key: &K, value: Option<V>) {
@@ -1046,5 +1048,36 @@ impl Record for CategoryEmojiRow {
 
 	fn entity(key: &CategoryId) -> EntityRef {
 		EntityRef::CategoryEmoji(key.clone())
+	}
+}
+
+impl Record for ImportSourceRow {
+	type Key = TransactionId;
+
+	fn key(&self) -> TransactionId {
+		self.transaction.clone()
+	}
+
+	fn read(data: &BudgetData, key: &TransactionId) -> Option<Self> {
+		Some(ImportSourceRow {
+			transaction: key.clone(),
+			value: data.import_sources.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &TransactionId, value: Option<Self>) {
+		put(
+			&mut data.import_sources,
+			key,
+			value.and_then(|row| row.value),
+		);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &TransactionId) -> EntityRef {
+		EntityRef::ImportSource(key.clone())
 	}
 }
