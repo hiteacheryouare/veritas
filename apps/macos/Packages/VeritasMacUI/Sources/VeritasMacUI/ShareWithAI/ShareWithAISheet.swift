@@ -6,8 +6,12 @@ import VeritasDesign
 import VeritasKit
 
 struct ShareWithAISheet: View {
-	@Bindable var model: ShareWithAIModel
+	@State private var model: ShareWithAIModel
 	@Environment(\.dismiss) private var dismiss
+
+	init(workspace: WorkspaceModel, pasteboard: any TextPasteboard = SystemPasteboard()) {
+		_model = State(initialValue: ShareWithAIModel(workspace: workspace, pasteboard: pasteboard))
+	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {

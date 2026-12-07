@@ -42,7 +42,7 @@ public final class ShareWithAIModel: Identifiable {
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let pasteboard: any TextPasteboard
 	@ObservationIgnored private var generation = 0
-	@ObservationIgnored private var exportOptions: AiSnapshotOptions?
+	private var exportOptions: AiSnapshotOptions?
 
 	public init(workspace: WorkspaceModel, pasteboard: any TextPasteboard, defaults: AiSnapshotOptions = aiSnapshotDefaults()) {
 		self.workspace = workspace

@@ -75,7 +75,7 @@ struct WorkspaceWindow: View {
 			} else if sheet == .moveMoney {
 				MoveMoneySheet(model: MoveMoneyModel(workspace: model, fromID: model.currentAccountID))
 			} else if sheet == .shareWithAI {
-				ShareWithAISheet(model: ShareWithAIModel(workspace: model, pasteboard: SystemPasteboard()))
+				ShareWithAISheet(workspace: model)
 			} else if sheet == .manageTags {
 				TagManagerSheet(workspace: model)
 			} else {

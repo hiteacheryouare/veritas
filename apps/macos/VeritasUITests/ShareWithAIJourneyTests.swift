@@ -20,7 +20,7 @@ final class ShareWithAIJourneyTests: XCTestCase {
 		let preview = app.descendants(matching: .any)["shareWithAI.preview"]
 		XCTAssertTrue(preview.waitForExistence(timeout: 5))
 		func previewShows(_ text: String) -> XCUIElement {
-			app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+			app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", text, text)).firstMatch
 		}
 		XCTAssertTrue(previewShows("Corner Cafe").waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "share-with-ai")

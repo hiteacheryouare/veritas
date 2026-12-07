@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 import VeritasCore
 @testable import VeritasKit
@@ -57,6 +58,10 @@ final class RecordingPasteboard: TextPasteboard {
 	func copy(_ text: String) { copies.append(text) }
 }
 
+final class Redraw: @unchecked Sendable {
+	var asked = false
+}
+
 @MainActor
 struct ShareWithAIModelTests {
 	let session = SnapshotFakeSession()
@@ -66,6 +71,15 @@ struct ShareWithAIModelTests {
 		let workspace = WorkspaceModel(library: SnapshotFakeLibrary(session: session), format: MoneyFormat())
 		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
 		return ShareWithAIModel(workspace: workspace, pasteboard: pasteboard)
+	}
+
+	@Test func aPreviewDrawnBeforeTheFirstReadIsToldWhenItArrives() async {
+		let model = await model()
+		let redraw = Redraw()
+		withObservationTracking { _ = model.preview } onChange: { redraw.asked = true }
+		await model.refresh()
+		#expect(redraw.asked, "the sheet would spin forever on Building snapshot")
+		#expect(model.preview != nil)
 	}
 
 	@Test func theSheetStartsFromTheCoresDefaults() async {
