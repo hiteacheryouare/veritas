@@ -191,11 +191,11 @@ Amounts in cents. Envelope order: Federal, State, Social Security and Medicare (
 
 **Decision (Ryan, option A of the PR #186 review).** To Budget is Actual's number and is not netted. The gross-paycheck flow offers Assign withholding (TB-12.1 to TB-12.7) and D57 stands (above). TB-12 reads no paycheck plan (TB-12.8).
 
-**Fred's rulings (independent review).** Ceiling at the paycheck's own withholding amount (TB-12.2). Hidden envelopes included and labelled, and Assign never unhides (TB-12.2). The edit re-offer ruling is superseded by TB-12.11 (it fails WH-6b); WH-Q3 asks Ryan.
+**Fred's rulings (independent review).** Ceiling at the paycheck's own withholding amount (TB-12.2). Hidden envelopes included and labelled, and Assign never unhides (TB-12.2). The edit re-offer ruling is superseded by TB-12.11 (it fails WH-6b); Ryan decided WH-Q3 in favour of TB-12.11.
 
 **Open questions.** The defaults above stand until answered.
 
 - **WH-Q1** **Hidden withholding envelopes.** Default: included, labelled "(hidden)" (TB-12.2). The alternative follows TB-2.3 and leaves them out.
 - **WH-Q2** **Ceiling.** Default: capped at the paycheck's own withholding amount. The alternative is TB-3.2 unchanged.
-- **WH-Q3** **Edits.** Default: an edit never re-offers (TB-12.11). The alternative re-offers only the increase in the children, which needs a stored last-assigned version.
+- **WH-Q3** **Edits.** Decided by Ryan (2026-12-07): an edit never re-offers (TB-12.11). Re-offering only the increase was declined, because it needs a stored last-assigned version.
 - **WH-Q4** **The surface.** Default: a confirmation sheet after the save. The alternative is a banner. A design call for Ryan before the code is written.
