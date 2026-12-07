@@ -564,7 +564,7 @@ impl Session {
 		self.core.register_row(&transaction_id)
 	}
 
-	/// v44. Whether `Command::MakeTransfer` accepts these rows: exactly two,
+	/// v45. Whether `Command::MakeTransfer` accepts these rows: exactly two,
 	/// neither already a transfer, in different accounts, amounts that cancel.
 	pub fn can_make_transfer(&self, transaction_ids: Vec<String>) -> Result<bool, FfiError> {
 		self.core.can_make_transfer(&transaction_ids)

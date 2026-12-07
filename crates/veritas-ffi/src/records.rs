@@ -83,7 +83,7 @@ pub enum EntityKind {
 	AccountIdentity,
 	/// v27. A category's own emoji; `id` is the category's id.
 	CategoryEmoji,
-	/// v44. Where an imported transaction came from; `id` is the transaction's id.
+	/// v45. Where an imported transaction came from; `id` is the transaction's id.
 	ImportSource,
 }
 

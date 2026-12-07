@@ -283,7 +283,7 @@ pub enum Command {
 		transaction_ids: Vec<String>,
 		cleared: bool,
 	},
-	/// v44. Links two existing rows into one transfer (Actual's Make transfer):
+	/// v45. Links two existing rows into one transfer (Actual's Make transfer):
 	/// each gets the other account's transfer payee and the other row as its
 	/// transfer, and no amount changes. Refused unless `canMakeTransfer`.
 	MakeTransfer {
@@ -592,7 +592,7 @@ pub enum Command {
 	ApplySuggestions {
 		today: String,
 	},
-	/// v44. Writes the rows of a bank file that `Session.importPreview`
+	/// v45. Writes the rows of a bank file that `Session.importPreview`
 	/// showed, as the user chose them: `choices` names a row by its index,
 	/// and a row without a choice takes the preview's default. The file is
 	/// read again and checked against the budget as it is now, so a stale
