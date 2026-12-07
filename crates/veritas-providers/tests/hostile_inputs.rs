@@ -83,10 +83,7 @@ fn a_flood_of_stray_less_thans_ends_in_one_greater_than_in_linear_time() {
 		"<3 then >",
 		format!("<OFX><MEMO>{}>", "<3 ".repeat(500_000)),
 	);
-	finishes_quickly(
-		"<a then >",
-		format!("<OFX><MEMO>{}>", "<a".repeat(600_000)),
-	);
+	finishes_quickly("<a then >", format!("<OFX><MEMO>{}>", "<a".repeat(600_000)));
 }
 
 #[test]

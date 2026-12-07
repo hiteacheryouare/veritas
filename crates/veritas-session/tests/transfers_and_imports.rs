@@ -153,9 +153,15 @@ fn only_two_unlinked_rows_of_different_accounts_that_cancel_can_be_linked() {
 	assert!(!can_make_transfer(&data, &ids(&["a", "b", "off"])), "three");
 	assert!(!can_make_transfer(&data, &ids(&["a", "a"])), "the same row");
 	assert!(!can_make_transfer(&data, &ids(&["a", "same-account"])));
-	assert!(!can_make_transfer(&data, &ids(&["a", "off"])), "1 cent apart");
+	assert!(
+		!can_make_transfer(&data, &ids(&["a", "off"])),
+		"1 cent apart"
+	);
 	assert!(!can_make_transfer(&data, &ids(&["a", "linked"])));
-	assert!(!can_make_transfer(&data, &ids(&["a", "parent"])), "a split's total");
+	assert!(
+		!can_make_transfer(&data, &ids(&["a", "parent"])),
+		"a split's total"
+	);
 	assert!(!can_make_transfer(&data, &ids(&["a", "missing"])));
 	for refused in [
 		ids(&["a", "same-account"]),
@@ -198,7 +204,10 @@ fn linking_changes_only_payee_transfer_and_category_imp_d4() {
 	assert_eq!(b_after.payee, Some(PayeeId::new("to-chk")));
 	assert_eq!(a_after.transfer, Some(TransactionId::new("b")));
 	assert_eq!(b_after.transfer, Some(TransactionId::new("a")));
-	assert_eq!(a_after.category, None, "two on-budget accounts: no category");
+	assert_eq!(
+		a_after.category, None,
+		"two on-budget accounts: no category"
+	);
 	assert_eq!(b_after.category, None);
 	assert_eq!(
 		Transaction {
@@ -233,7 +242,11 @@ fn between_on_and_off_budget_the_on_budget_row_keeps_its_category() {
 	let planned = make_transfer(&data, &ids(&["b", "a"])).unwrap();
 	put(&mut data, planned);
 	assert_eq!(live(&data, "a").category, Some(CategoryId::new("rent")));
-	assert_eq!(live(&data, "b").category, None, "an off-budget row has none");
+	assert_eq!(
+		live(&data, "b").category,
+		None,
+		"an off-budget row has none"
+	);
 	assert_eq!(live(&data, "a").payee, Some(PayeeId::new("to-sav")));
 }
 
@@ -266,7 +279,10 @@ fn imp_e4_linking_a_budget_to_off_budget_pair_zeroes_net_profit_and_asks_for_rev
 	let planned = make_transfer(&data, &ids(&["a", "b"])).unwrap();
 	put(&mut data, planned);
 	assert_eq!(month_report(&data, "2026-01"), (0, 0));
-	let row = classify(&data).get(&TransactionId::new("a")).cloned().unwrap();
+	let row = classify(&data)
+		.get(&TransactionId::new("a"))
+		.cloned()
+		.unwrap();
 	assert_eq!(row.decision.table_row(), 10, "an uncategorized transfer");
 	assert!(row.flags.needs_review);
 }
@@ -282,7 +298,10 @@ fn imp_e4_linking_two_on_budget_legs_in_two_months_zeroes_both() {
 	put(&mut data, planned);
 	assert_eq!(month_report(&data, "2026-01"), (0, 0));
 	assert_eq!(month_report(&data, "2026-02"), (0, 0));
-	let row = classify(&data).get(&TransactionId::new("out")).cloned().unwrap();
+	let row = classify(&data)
+		.get(&TransactionId::new("out"))
+		.cloned()
+		.unwrap();
 	assert_eq!(row.decision.table_row(), 4, "an on-budget transfer");
 }
 
@@ -348,7 +367,11 @@ fn imp_6_6_attaching_to_a_reconciled_row_stores_only_the_link() {
 	};
 	assert_eq!(link.transaction, TransactionId::new("typed"));
 	put(&mut data, planned);
-	assert_eq!(live(&data, "typed"), typed, "payee, notes, cleared and imported_payee stay");
+	assert_eq!(
+		live(&data, "typed"),
+		typed,
+		"payee, notes, cleared and imported_payee stay"
+	);
 }
 
 #[test]

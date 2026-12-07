@@ -495,9 +495,17 @@ fn losses(
 		format!(
 			"{} marked as {} in the file. {} imported as {}. Select both legs and choose Make transfer to link them.",
 			plural(transfers, "row is", "rows are"),
-			if transfers == 1 { "a transfer" } else { "transfers" },
+			if transfers == 1 {
+				"a transfer"
+			} else {
+				"transfers"
+			},
 			if transfers == 1 { "It's" } else { "They're" },
-			if transfers == 1 { "an ordinary row" } else { "ordinary rows" }
+			if transfers == 1 {
+				"an ordinary row"
+			} else {
+				"ordinary rows"
+			}
 		),
 	);
 	let other_type = count(&|r| r.other_type);
@@ -599,8 +607,13 @@ fn losses(
 		LossKind::OriginalCurrency,
 		currency,
 		format!(
-			"{} carry an original currency. It wasn't converted.",
-			plural(currency, "row", "rows")
+			"{} an original currency. {} converted.",
+			plural(currency, "row carries", "rows carry"),
+			if currency == 1 {
+				"It wasn't"
+			} else {
+				"They weren't"
+			}
 		),
 	);
 	let extra = count(&|r| r.extra_fields);

@@ -26,7 +26,7 @@ The file is UTF-8, pretty-printed, with keys in alphabetical order. Two exports 
 
 | Kind | Format | Example |
 | --- | --- | --- |
-| Amount | Decimal string with two places and an optional leading `-`. Never a JSON number. | `"-12.34"` |
+| Amount | Decimal string with two places and an optional leading `-`. Never a JSON number. Every currency has two places, so in a yen budget stored `-150000` is `"-1500.00"`. The budget's currency is `budget.format.currency_code`. | `"-12.34"` |
 | Id | String. Veritas writes UUIDs. Budgets that came from Actual can carry other text. | `"2cf26d00-3bc3-4cd9-a05c-5d9552dd0e63"` |
 | Date | `YYYY-MM-DD` | `"2026-05-04"` |
 | Month | `YYYY-MM` | `"2026-05"` |
@@ -66,7 +66,7 @@ An import of this file replaces nothing on its own. It builds a new budget and t
 - A missing key, a wrong type, an amount that isn't a two-place decimal string, or two rows with the same id is refused, and the message names the path of the first one.
 - Nothing in the file is run or fetched.
 
-Exporting the imported budget again produces the same bytes.
+Exporting the imported budget again produces the same bytes, for a file Veritas wrote. A hand-edited file that writes `-0.00` or a leading zero (`007.00`) is read as the same value, but its re-export writes `0.00` and `7.00`, so it will not match byte for byte.
 
 ## What the file leaves out
 

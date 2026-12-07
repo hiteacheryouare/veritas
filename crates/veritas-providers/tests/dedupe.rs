@@ -680,7 +680,11 @@ fn a_type_the_plan_doesnt_keep_is_listed_l14() {
 	let mut fee = row(Some("F"), 6, -500, "Fee");
 	fee.other_type = true;
 	let one = run(&data, ProviderId::OFX, vec![interest.clone()]);
-	let two = run(&data, ProviderId::OFX, vec![interest, fee, row(Some("D"), 7, -100, "Plain")]);
+	let two = run(
+		&data,
+		ProviderId::OFX,
+		vec![interest, fee, row(Some("D"), 7, -100, "Plain")],
+	);
 	let line = |review: &Review| {
 		review
 			.losses
