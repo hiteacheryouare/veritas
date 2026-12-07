@@ -323,3 +323,47 @@ fn rows_of_two_accounts_in_one_register_can_be_linked_as_a_transfer() {
 		&[ids[0].clone(), TransactionId::new("coffee")]
 	));
 }
+
+#[test]
+fn a_transfer_moves_on_budget_and_off_budget_and_leaves_all_unchanged() {
+	let before = world();
+	let mut after = world();
+	let open = Flags { cleared: false };
+	let mut out = txn("out", "chk", 6, -7_000, open);
+	out.transfer = Some(TransactionId::new("in"));
+	let mut into = txn("in", "brk", 6, 7_000, open);
+	into.transfer = Some(TransactionId::new("out"));
+	put(&mut after, [Row::Transaction(out), Row::Transaction(into)]);
+	let balance = |data: &BudgetData, scope| sums(data, &scope, &Filter::default()).0;
+	assert_eq!(
+		balance(&after, Scope::OnBudget) - balance(&before, Scope::OnBudget),
+		-7_000
+	);
+	assert_eq!(
+		balance(&after, Scope::OffBudget) - balance(&before, Scope::OffBudget),
+		7_000
+	);
+	assert_eq!(balance(&after, Scope::All), balance(&before, Scope::All));
+}
+
+#[test]
+fn a_search_of_only_spaces_is_no_filter() {
+	let data = world();
+	let spaces = Filter {
+		search: Some("   ".to_owned()),
+		..Filter::default()
+	};
+	assert_eq!(
+		sums(&data, &Scope::All, &spaces),
+		sums(&data, &Scope::All, &Filter::default())
+	);
+	assert_eq!(
+		sums(&data, &Scope::All, &spaces).3,
+		None,
+		"no Filtered balance for whitespace"
+	);
+	assert_eq!(
+		listed(&data, &Scope::All, &spaces, NEWEST),
+		listed(&data, &Scope::All, &Filter::default(), NEWEST)
+	);
+}

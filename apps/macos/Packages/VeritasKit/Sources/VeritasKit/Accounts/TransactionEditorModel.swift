@@ -101,7 +101,7 @@ public final class TransactionEditorModel: Identifiable {
 
 	public func load() async {
 		payees = await workspace.report { try await $0.payees() } ?? []
-		accounts = (await workspace.report { try await $0.accounts() })?.accounts.filter { !$0.closed } ?? []
+		accounts = (await workspace.report { try await $0.accounts() })?.accounts.filter { !$0.closed || $0.id == editing?.accountId } ?? []
 		if isNew, !accounts.contains(where: { $0.id == accountID }) {
 			accountID = accounts.first { !$0.offBudget }?.id ?? accounts.first?.id ?? accountID
 		}

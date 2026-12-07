@@ -104,6 +104,7 @@ impl Command {
 				..
 			} => UndoName::EditTransaction,
 			Command::DeleteTransaction { .. } => UndoName::DeleteTransaction,
+			Command::DeleteTransactions { .. } => UndoName::DeleteTransactions,
 			Command::DuplicateTransaction { .. } => UndoName::DuplicateTransaction,
 			Command::SetCleared { cleared: true, .. } => UndoName::MarkCleared,
 			Command::SetCleared { cleared: false, .. } => UndoName::MarkUncleared,

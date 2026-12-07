@@ -2513,3 +2513,58 @@ fn the_combined_registers_list_and_total_every_matching_account_and_link_a_trans
 	assert_eq!(leg("leg-in").counterpart_id.as_deref(), Some("leg-out"));
 	assert!(!session.can_make_transfer(pair).unwrap());
 }
+
+#[test]
+fn deleting_a_transfer_s_two_legs_and_another_row_is_one_undo_step() {
+	let scratch = Scratch::new("batch-delete");
+	let session = import(&scratch, &small_zip(), "budget");
+	let everyday = new_account(&session, "Joint checking", NewAccountKind::Checking, 0);
+	let brokerage = new_account(&session, "Brokerage", NewAccountKind::Investment, 0);
+	add(&session, entry("leg-out", &everyday, "2026-11-06", -7_000));
+	add(&session, entry("leg-in", &brokerage, "2026-11-06", 7_000));
+	add(&session, entry("bystander", &everyday, "2026-11-07", -300));
+	perform(
+		&session,
+		Command::MakeTransfer {
+			transaction_ids: vec!["leg-out".to_owned(), "leg-in".to_owned()],
+		},
+	);
+	let ids = |session: &Session| {
+		register(session, RegisterScope::All)
+			.into_iter()
+			.map(|row| row.id)
+			.collect::<BTreeSet<_>>()
+	};
+	let before = ids(&session);
+	let three = ["leg-out", "leg-in", "bystander"].map(str::to_owned);
+	assert!(three.iter().all(|id| before.contains(id)));
+
+	let missing = session.perform(Command::DeleteTransactions {
+		transaction_ids: vec!["bystander".to_owned(), "nope".to_owned()],
+	});
+	assert!(missing.is_err(), "an id that was never there is NotFound");
+	assert_eq!(ids(&session), before, "a refused delete writes nothing");
+
+	perform(
+		&session,
+		Command::DeleteTransactions {
+			transaction_ids: three.to_vec(),
+		},
+	);
+	let after = ids(&session);
+	assert!(
+		three.iter().all(|id| !after.contains(id)),
+		"all three are gone"
+	);
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Delete Transactions")
+	);
+
+	session.undo().unwrap();
+	assert_eq!(ids(&session), before, "one undo brings back all three");
+	let restored = register(&session, RegisterScope::All);
+	let leg = |id: &str| restored.iter().find(|row| row.id == id).unwrap();
+	assert_eq!(leg("leg-out").counterpart_id.as_deref(), Some("leg-in"));
+	assert_eq!(leg("leg-in").counterpart_id.as_deref(), Some("leg-out"));
+}

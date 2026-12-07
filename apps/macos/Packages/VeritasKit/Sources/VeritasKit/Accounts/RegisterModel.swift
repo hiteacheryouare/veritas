@@ -139,6 +139,7 @@ public final class RegisterModel {
 		revision += 1
 		await loadTotals()
 		await loadChart()
+		await refreshMakeTransfer()
 	}
 
 	private func loadTotals() async {
@@ -248,10 +249,9 @@ public final class RegisterModel {
 		return "\(payment.accountName): \(lines.joined(separator: ", "))"
 	}
 
+	/// One undo step. The core skips a row that another row's delete already took, such as a transfer's other side.
 	public func delete(_ ids: [String]) async {
-		for id in ids {
-			guard await workspace.perform(.deleteTransaction(transactionId: id)) else { return }
-		}
+		guard !ids.isEmpty, await workspace.perform(.deleteTransactions(transactionIds: ids)) else { return }
 		selection.subtract(ids)
 	}
 

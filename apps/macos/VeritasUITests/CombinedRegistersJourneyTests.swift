@@ -9,46 +9,57 @@ final class CombinedRegistersJourneyTests: XCTestCase {
 	@MainActor
 	func testTwoLegsInDifferentAccountsLinkAsATransferFromAllAccounts() {
 		let app = openAllAccounts()
-		let table = app.tables["register.table"]
-
 		addLeg(app, deposit: false, account: nil)
 		addLeg(app, deposit: true, account: "Brokerage")
 
-		let search = app.textFields["register.search"]
-		search.click()
-		search.typeText("Cash move\r")
-		let count = app.descendants(matching: .any)["register.count"]
-		XCTAssertTrue(waitUntil { self.text(count) == "2 transactions" }, text(count))
+		let checkingLeg = rows(app, account: "Checking", payee: "Cash move").firstMatch
+		let brokerageLeg = rows(app, account: "Brokerage", payee: "Cash move").firstMatch
+		XCTAssertTrue(checkingLeg.waitForExistence(timeout: 5), "the withdrawal landed in Checking")
+		XCTAssertTrue(brokerageLeg.waitForExistence(timeout: 5), "the deposit landed in Brokerage")
+		XCTAssertEqual(rows(app, payee: "Cash move").count, 2)
 
-		let legs = table.staticTexts.matching(identifier: "Cash move")
-		legs.element(boundBy: 0).click()
-		XCTAssertFalse(app.menuBars.menuItems["Make Transfer"].isEnabled, "one row is not a pair")
-		let second = legs.element(boundBy: 1)
-		XCUIElement.perform(withKeyModifiers: .command) { second.click() }
-		XCTAssertTrue(waitUntil { app.menuBars.menuItems["Make Transfer"].isEnabled }, "two legs in different accounts that cancel")
+		let makeTransfer = app.menuBars.menus["Transactions"].menuItems["Make Transfer"]
+		checkingLeg.click()
+		XCTAssertFalse(makeTransfer.isEnabled, "one row is not a pair")
+		XCUIElement.perform(withKeyModifiers: .command) { brokerageLeg.click() }
+		XCTAssertTrue(waitUntil { makeTransfer.isEnabled }, "two legs in different accounts that cancel")
 
-		second.rightClick()
-		app.menuItems["Make Transfer"].click()
-		XCTAssertTrue(table.staticTexts["→ To Brokerage"].waitForExistence(timeout: 5))
-		XCTAssertTrue(table.staticTexts["← From Checking"].exists)
+		app.menuBars.menuBarItems["Transactions"].click()
+		makeTransfer.click()
+		XCTAssertTrue(
+			rows(app, account: "Checking", payee: "→ To Brokerage").firstMatch.waitForExistence(timeout: 5),
+			"the withdrawal now names Brokerage"
+		)
+		XCTAssertTrue(
+			rows(app, account: "Brokerage", payee: "← From Checking").firstMatch.waitForExistence(timeout: 5),
+			"the deposit now names Checking"
+		)
+		XCTAssertEqual(rows(app, payee: "Cash move").count, 0, "Make Transfer rewrites the payees")
+		XCTAssertTrue(waitUntil { !makeTransfer.isEnabled }, "a linked pair isn't offered again")
 		attachScreenshot(of: app, named: "all-accounts-linked")
 	}
 
 	@MainActor
 	func testTheCombinedRegistersShowAnAccountColumnAndTheirOwnAccounts() {
 		let app = openAllAccounts()
-		let table = app.tables["register.table"]
-		XCTAssertTrue(table.staticTexts["Brokerage"].firstMatch.waitForExistence(timeout: 5), "All accounts lists an off-budget account's rows")
+		XCTAssertTrue(rows(app, account: "Checking").firstMatch.waitForExistence(timeout: 5), "All accounts lists an on-budget account's rows")
+		XCTAssertTrue(rows(app, account: "Brokerage").firstMatch.waitForExistence(timeout: 5), "All accounts lists an off-budget account's rows")
 
 		app.sidebar("combined.onBudget").click()
-		XCTAssertTrue(app.descendants(matching: .any)["register.title"].waitForExistence(timeout: 5))
-		XCTAssertTrue(table.staticTexts["Checking"].firstMatch.waitForExistence(timeout: 5))
-		XCTAssertFalse(table.staticTexts["Brokerage"].firstMatch.exists)
+		XCTAssertTrue(waitUntil { self.rows(app, account: "Checking").count > 0 && self.rows(app, account: "Brokerage").count == 0 }, "On budget lists Checking and leaves Brokerage out")
 
 		app.sidebar("combined.offBudget").click()
-		XCTAssertTrue(table.staticTexts["Brokerage"].firstMatch.waitForExistence(timeout: 5))
-		XCTAssertFalse(table.staticTexts["Checking"].firstMatch.exists)
+		XCTAssertTrue(waitUntil { self.rows(app, account: "Brokerage").count > 0 && self.rows(app, account: "Checking").count == 0 }, "Off budget lists Brokerage and leaves Checking out")
 		attachScreenshot(of: app, named: "off-budget-register")
+	}
+
+	/// Register rows read "date, account, payee, ..." in a combined register, so the account and payee are matched in that order.
+	private func rows(_ app: XCUIApplication, account: String? = nil, payee: String? = nil) -> XCUIElementQuery {
+		var needle = ", "
+		if let account { needle += "\(account), " }
+		if let payee { needle += "\(payee), " }
+		return app.tables["register.table"].descendants(matching: .any)
+			.matching(NSPredicate(format: "identifier BEGINSWITH 'register.row.' AND label CONTAINS %@", needle))
 	}
 
 	@MainActor

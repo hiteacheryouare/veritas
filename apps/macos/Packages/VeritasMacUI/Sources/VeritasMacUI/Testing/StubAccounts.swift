@@ -287,9 +287,10 @@ final class StubAccounts: @unchecked Sendable {
 				pairLines(&edited, old: txns[index].lines)
 				if let i = txns.firstIndex(where: { $0.id == id }) { txns[i] = edited }
 			case .deleteTransaction(let id):
-				let doomed = txns.first { $0.id == id }
-				let partners = Set([doomed?.counterpart].compactMap(\.self) + (doomed?.lines.compactMap(\.counterpartId) ?? []))
-				txns.removeAll { $0.id == id || partners.contains($0.id) }
+				_ = try remove(id)
+			case .deleteTransactions(let ids):
+				var gone: Set<String> = []
+				for id in ids where !gone.contains(id) { gone.formUnion(try remove(id)) }
 			case .duplicateTransaction(let id, let newID):
 				guard var copy = txns.first(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "transaction", id: id) }
 				copy.id = newID ?? UUID().uuidString
@@ -388,6 +389,16 @@ final class StubAccounts: @unchecked Sendable {
 
 	private func offBudget(_ account: String?) -> Bool {
 		accounts.first { $0.id == account }?.offBudget == true
+	}
+
+	/// The core's delete: the row, its transfer's other side and its split lines' partners go together,
+	/// and an id that isn't there is NotFound. Returns every id removed.
+	private func remove(_ id: String) throws -> Set<String> {
+		guard let doomed = txns.first(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "transaction", id: id) }
+		let partners = Set([doomed.counterpart].compactMap(\.self) + doomed.lines.compactMap(\.counterpartId))
+		let removed = Set(txns.filter { $0.id == id || partners.contains($0.id) }.map(\.id))
+		txns.removeAll { removed.contains($0.id) }
+		return removed
 	}
 
 	/// The core's transfer hooks, as contract v9 will have them: the other

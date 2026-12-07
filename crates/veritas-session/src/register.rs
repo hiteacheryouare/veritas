@@ -42,8 +42,11 @@ pub struct Filter {
 }
 
 impl Filter {
+	/// A search of only spaces matches everything, so it is no filter.
 	fn is_empty(&self) -> bool {
-		*self == Filter::default()
+		let mut filter = self.clone();
+		filter.search = filter.search.filter(|s| !s.trim().is_empty());
+		filter == Filter::default()
 	}
 
 	/// Nothing but a date range, which keeps the running balance.
