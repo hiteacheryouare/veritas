@@ -37,6 +37,7 @@ pub mod tags;
 pub mod tax;
 pub mod transactions;
 pub mod transfers;
+pub mod typical_deposit;
 mod undo_name;
 pub mod writes;
 
