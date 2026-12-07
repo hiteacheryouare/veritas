@@ -224,7 +224,7 @@ The loan wizard and the budget suggestions (FC-5) therefore treat the debt-princ
 
 ## CLS-10 Paychecks recorded gross, with splits
 
-Decided by Ryan at Gate 0 (FIN-4): paychecks are recorded as gross pay with withholding children, so the deposit is the split parent. To Budget rises by the gross wages when such a paycheck is saved, so the flow offers Assign withholding (to-budget.md TB-12), and the net paycheck plan for the forecast is a typical deposit, never gross (TB-12.8).
+Decided by Ryan at Gate 0 (FIN-4): paychecks are recorded as gross pay with withholding children, so the deposit is the split parent. To Budget rises by the gross wages when such a paycheck is saved, so the flow offers Assign withholding (to-budget.md TB-12), TB-12 reads no paycheck plan (TB-12.8).
 
 | Child | Category kind | Row | Kind | Tax bucket (tax-buckets.md) |
 |---|---|---|---|---|
