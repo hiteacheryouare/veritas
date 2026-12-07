@@ -94,7 +94,18 @@ struct ImportTransactionsModelTests {
 		#expect(model.linkCount == 0)
 		#expect(model.choices.isEmpty)
 		#expect(model.canApply)
+		#expect(model.matchedLeftOutCount == 1)
 		#expect(ImportWords.summary(adding: model.addCount, linking: model.linkCount) == "Adds 2 transactions.")
+		#expect(
+			ImportWords.summary(adding: model.addCount, linking: model.linkCount, matchedLeftOut: model.matchedLeftOutCount)
+				== "Adds 2 transactions. 1 row matches an entry you made and is left out."
+		)
+	}
+
+	@Test func theCountsReadAsRows() {
+		#expect(ImportWords.rows(1) == "1 row")
+		#expect(ImportWords.rows(12) == "12 rows")
+		#expect(ImportWords.matchedLeftOut(3) == "3 rows match entries you made and are left out.")
 	}
 
 	@Test func aChoiceIsSentOnlyWhenItDiffersFromTheDefault() async throws {
@@ -103,7 +114,7 @@ struct ImportTransactionsModelTests {
 		let matched = try #require(model.preview?.rows[1])
 		model.choose(.attach, for: matched)
 		model.toggle(new)
-		#expect(model.choices == [ImportChoice(row: 0, action: .skip), ImportChoice(row: 1, action: .attach)])
+		#expect(model.choices == [ImportChoice(row: 0, action: .skip, existing: nil), ImportChoice(row: 1, action: .attach, existing: "typed")])
 		#expect(model.addCount == 0 && model.linkCount == 1)
 		#expect(ImportWords.summary(adding: 0, linking: 1) == "Links 1 to a transaction you entered.")
 		model.toggle(new)
@@ -132,7 +143,7 @@ struct ImportTransactionsModelTests {
 			return
 		}
 		#expect(request.fileName == "january.ofx" && request.accountId == "checking" && request.today == "2026-02-01")
-		#expect(choices == [ImportChoice(row: 1, action: .attach)])
+		#expect(choices == [ImportChoice(row: 1, action: .attach, existing: "typed")])
 		#expect(!markCleared && !confirmCurrency)
 	}
 

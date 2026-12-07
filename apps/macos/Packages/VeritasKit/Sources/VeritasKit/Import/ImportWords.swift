@@ -26,10 +26,25 @@ public enum ImportWords {
 			: "\(count) rows were imported before and are left out."
 	}
 
-	public static func summary(adding: Int, linking: Int) -> String {
+	public static func rows(_ count: Int) -> String {
+		count == 1 ? "1 row" : "\(count) rows"
+	}
+
+	public static func choiceLabel(for row: String) -> String {
+		"What to do with \(row)"
+	}
+
+	public static func matchedLeftOut(_ count: Int) -> String {
+		count == 1
+			? "1 row matches an entry you made and is left out."
+			: "\(count) rows match entries you made and are left out."
+	}
+
+	public static func summary(adding: Int, linking: Int, matchedLeftOut: Int = 0) -> String {
 		var parts: [String] = []
 		if adding > 0 { parts.append(adding == 1 ? "Adds 1 transaction." : "Adds \(adding) transactions.") }
 		if linking > 0 { parts.append(linking == 1 ? "Links 1 to a transaction you entered." : "Links \(linking) to transactions you entered.") }
+		if matchedLeftOut > 0 { parts.append(Self.matchedLeftOut(matchedLeftOut)) }
 		return parts.isEmpty ? "Nothing is selected." : parts.joined(separator: " ")
 	}
 

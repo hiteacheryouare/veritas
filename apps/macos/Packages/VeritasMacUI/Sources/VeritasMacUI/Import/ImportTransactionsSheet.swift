@@ -104,7 +104,7 @@ struct ImportTransactionsSheet: View {
 			Toggle(ImportWords.markCleared, isOn: $model.markCleared)
 				.accessibilityIdentifier("import.cleared")
 			HStack {
-				Text(ImportWords.summary(adding: model.addCount, linking: model.linkCount))
+				Text(ImportWords.summary(adding: model.addCount, linking: model.linkCount, matchedLeftOut: model.matchedLeftOutCount))
 					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("import.summary")
 				Spacer()
@@ -140,7 +140,7 @@ private struct GroupView: View {
 			HStack {
 				Text(title).font(.text(.body, weight: .semibold))
 				Spacer()
-				Text("\(group.rows.count)").font(.figures(.body)).foregroundStyle(.textSecondary)
+				Text(ImportWords.rows(group.rows.count)).font(.figures(.body)).foregroundStyle(.textSecondary)
 			}
 			GroupedRows {
 				ForEach(Array(group.rows.enumerated()), id: \.element.index) { position, row in
@@ -169,17 +169,19 @@ private struct RowView: View {
 						Text(summary)
 					}
 					.toggleStyle(.checkbox)
+					.accessibilityLabel(spoken)
 				} else {
 					Text(summary)
+						.accessibilityLabel(spoken)
 				}
 				Spacer(minLength: Spacing.s3)
-				Text(row.date).foregroundStyle(.textSecondary)
-				Text(model.format.currency(row.amount)).font(.figures(.body))
+				Text(row.date).foregroundStyle(.textSecondary).accessibilityHidden(true)
+				Text(model.format.currency(row.amount)).font(.figures(.body)).accessibilityHidden(true)
 			}
 			if case .matched(let existing, let others) = row.status {
 				VStack(alignment: .leading, spacing: Spacing.s2) {
 					Text(yours(existing, others: others)).font(.text(.caption)).foregroundStyle(.textSecondary)
-					Picker("", selection: Binding(get: { model.action(for: row) }, set: { model.choose($0, for: row) })) {
+					Picker(ImportWords.choiceLabel(for: summary), selection: Binding(get: { model.action(for: row) }, set: { model.choose($0, for: row) })) {
 						ForEach(row.allowedActions, id: \.self) { Text(label($0)).tag($0) }
 					}
 					.pickerStyle(.segmented)
@@ -203,6 +205,10 @@ private struct RowView: View {
 		let payee = row.payee ?? "No payee"
 		guard let notes = row.notes, !notes.isEmpty else { return payee }
 		return "\(payee), \(notes)"
+	}
+
+	private var spoken: String {
+		"\(summary), \(row.date), \(model.format.currency(row.amount))"
 	}
 
 	private func yours(_ existing: ImportExistingRow, others: UInt32) -> String {

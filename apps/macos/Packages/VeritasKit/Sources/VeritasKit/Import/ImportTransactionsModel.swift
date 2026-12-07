@@ -130,8 +130,21 @@ public final class ImportTransactionsModel: Identifiable {
 		return addCount + linkCount > 0
 	}
 
+	/// Matched rows that stay out of the books, so a false match is never hidden.
+	public var matchedLeftOutCount: Int {
+		preview?.rows.filter { row in
+			if case .matched = row.status { action(for: row) == .skip } else { false }
+		}.count ?? 0
+	}
+
 	public var choices: [ImportChoice] {
-		picked.keys.sorted().compactMap { index in picked[index].map { ImportChoice(row: index, action: $0) } }
+		guard let preview else { return [] }
+		return picked.keys.sorted().compactMap { index -> ImportChoice? in
+			guard let action = picked[index], let row = preview.rows.first(where: { $0.index == index }) else { return nil }
+			var existing: String?
+			if action == .attach, case .matched(let entered, _) = row.status { existing = entered.transactionId }
+			return ImportChoice(row: index, action: action, existing: existing)
+		}
 	}
 
 	/// True when the import was written and the sheet can close.
