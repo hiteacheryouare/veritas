@@ -17,6 +17,7 @@ use std::time::Duration;
 use chrono::{DateTime, TimeDelta, Utc};
 use rusqlite::Connection;
 use support::{TempDir, entries};
+use veritas_actual::Loaded;
 use veritas_domain::{
 	AccountId, BudgetData, Change, CoreError, ReadOnlyReason, Row, Store, StoreTransaction,
 };
@@ -24,13 +25,12 @@ use veritas_session::{
 	Access, Backend, ChangeListener, ChangeSet, Command, Session, SessionOptions, SharedSession,
 	SnapshotReason, acquire,
 };
-use veritas_store::Loaded;
 
-/// veritas-store's real read path, with writes counted instead of saved
+/// veritas-actual's real read path, with writes counted instead of saved
 /// until the store's write path lands. Everything that reaches the file in
 /// these tests (adopt, snapshots, restores) is real.
 struct ReadPath {
-	store: veritas_store::Store,
+	store: veritas_actual::Store,
 	writes: usize,
 }
 
@@ -53,7 +53,7 @@ impl Store for ReadPath {
 thread_local! {
 	/// Makes the store panic on the nth write of this thread's next command.
 	static PANIC_ON_WRITE: Cell<Option<usize>> = const { Cell::new(None) };
-	/// Makes adopt answer as veritas-store does for tables from a newer Veritas.
+	/// Makes adopt answer as veritas-actual does for tables from a newer Veritas.
 	static NEWER_VERITAS_TABLES: Cell<bool> = const { Cell::new(false) };
 	/// Makes a read-only open fail the way it does on a journal a killed
 	/// writer left, until recover_after_crash runs. Counts the recoveries.
@@ -82,13 +82,13 @@ impl StoreTransaction for Counted<'_> {
 }
 
 impl Backend for ReadPath {
-	fn open(db: &Path, access: veritas_store::Access) -> Result<Self, CoreError> {
-		if CRASHED_JOURNAL.get() && matches!(access, veritas_store::Access::ReadOnly(_)) {
+	fn open(db: &Path, access: veritas_actual::Access) -> Result<Self, CoreError> {
+		if CRASHED_JOURNAL.get() && matches!(access, veritas_actual::Access::ReadOnly(_)) {
 			return Err(CoreError::Storage(
 				"attempt to write a readonly database".to_owned(),
 			));
 		}
-		veritas_store::Store::open(db, access).map(|store| ReadPath { store, writes: 0 })
+		veritas_actual::Store::open(db, access).map(|store| ReadPath { store, writes: 0 })
 	}
 
 	fn migration_ids(&self) -> Result<Vec<i64>, CoreError> {
@@ -104,19 +104,19 @@ impl Backend for ReadPath {
 		})
 	}
 
-	fn verify(db: &Path) -> Result<veritas_store::AuditReport, CoreError> {
+	fn verify(db: &Path) -> Result<veritas_actual::AuditReport, CoreError> {
 		let plan = BACKGROUND_CHECKS.lock().unwrap().remove(db);
 		if let Some(plan) = plan {
 			if let Some(gate) = plan.gate {
 				let _ = gate.recv();
 			}
 			if plan.fails {
-				return Ok(veritas_store::AuditReport::from_integrity(vec![
+				return Ok(veritas_actual::AuditReport::from_integrity(vec![
 					"page 7 is never used".to_owned(),
 				]));
 			}
 		}
-		<veritas_store::Store as Backend>::verify(db)
+		<veritas_actual::Store as Backend>::verify(db)
 	}
 
 	fn adopt(&mut self) -> Result<(), CoreError> {
@@ -135,8 +135,8 @@ impl Backend for ReadPath {
 		snapshot: Option<&Path>,
 		metadata: &Path,
 		to: &Path,
-	) -> Result<veritas_interop::ExportOutcome, CoreError> {
-		<veritas_store::Store as Backend>::export_actual_zip(&self.store, snapshot, metadata, to)
+	) -> Result<veritas_actual::ExportOutcome, CoreError> {
+		<veritas_actual::Store as Backend>::export_actual_zip(&self.store, snapshot, metadata, to)
 	}
 
 	fn create(
@@ -144,19 +144,19 @@ impl Backend for ReadPath {
 		budget: &veritas_domain::NewBudget,
 		today: veritas_domain::CivilDate,
 	) -> Result<(), CoreError> {
-		<veritas_store::Store as Backend>::create(dir, budget, today)
+		<veritas_actual::Store as Backend>::create(dir, budget, today)
 	}
 
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError> {
 		CRASHED_JOURNAL.set(false);
 		RECOVERIES.set(RECOVERIES.get() + 1);
-		<veritas_store::Store as Backend>::recover_after_crash(db)
+		<veritas_actual::Store as Backend>::recover_after_crash(db)
 	}
 }
 
 fn build_from_fixture(dir: &Path, name: &str) {
 	let unpacked = dir.join("unpacked");
-	veritas_interop::import_actual_zip(&fixture("small"), &unpacked).unwrap();
+	veritas_actual::import_actual_zip(&fixture("small"), &unpacked).unwrap();
 	for file in ["db.sqlite", "metadata.json"] {
 		std::fs::rename(unpacked.join(file), dir.join(file)).unwrap();
 	}
@@ -228,7 +228,7 @@ impl TestClock {
 fn imported(label: &str) -> (TempDir, PathBuf) {
 	let root = TempDir::new(label);
 	let dir = root.path().join("budget");
-	veritas_interop::import_actual_zip(&fixture("small"), &dir).unwrap();
+	veritas_actual::import_actual_zip(&fixture("small"), &dir).unwrap();
 	(root, dir)
 }
 
@@ -827,7 +827,7 @@ fn edits_through_the_store_backend_survive_closing_and_reopening() {
 	// each land in the file, and a fresh session loads what memory held.
 	let (_root, dir) = imported("session-store-backend");
 	let clock = TestClock::new();
-	let mut session = Session::<veritas_store::Store>::open(&dir, clock.options()).unwrap();
+	let mut session = Session::<veritas_actual::Store>::open(&dir, clock.options()).unwrap();
 	assert_eq!(session.wait_for_open_check(), None);
 	let id = first_account(session.data().unwrap());
 	let original = session.data().unwrap().accounts[&id].name.clone();
@@ -835,16 +835,16 @@ fn edits_through_the_store_backend_survive_closing_and_reopening() {
 	session.perform(&rename("Everyday")).unwrap();
 	let renamed = session.data().unwrap().clone();
 	drop(session);
-	let reopened = Session::<veritas_store::Store>::open(&dir, clock.options()).unwrap();
+	let reopened = Session::<veritas_actual::Store>::open(&dir, clock.options()).unwrap();
 	assert_eq!(reopened.data().unwrap(), &renamed);
 	assert_eq!(reopened.data().unwrap().accounts[&id].name, "Everyday");
 	drop(reopened);
 
-	let mut session = Session::<veritas_store::Store>::open(&dir, clock.options()).unwrap();
+	let mut session = Session::<veritas_actual::Store>::open(&dir, clock.options()).unwrap();
 	session.perform(&rename("Again")).unwrap();
 	session.undo().unwrap();
 	drop(session);
-	let reopened = Session::<veritas_store::Store>::open(&dir, clock.options()).unwrap();
+	let reopened = Session::<veritas_actual::Store>::open(&dir, clock.options()).unwrap();
 	assert_eq!(reopened.data().unwrap().accounts[&id].name, "Everyday");
 	assert_ne!(original, "Everyday");
 }
@@ -861,7 +861,7 @@ fn the_open_audit_finds_broken_references_and_keeps_the_report_for_the_shell() {
 		WHERE id = (SELECT id FROM transactions WHERE tombstone = 0 AND isParent = 0 LIMIT 1);",
 	);
 	let mut session =
-		Session::<veritas_store::Store>::open(&dir, TestClock::new().options()).unwrap();
+		Session::<veritas_actual::Store>::open(&dir, TestClock::new().options()).unwrap();
 	assert!(session.audit_report().is_none());
 
 	assert_eq!(session.wait_for_open_check(), None);
@@ -872,7 +872,7 @@ fn the_open_audit_finds_broken_references_and_keeps_the_report_for_the_shell() {
 	let violation = &report.violations[0];
 	assert_eq!(
 		violation.check,
-		veritas_store::Check::MissingReference("account")
+		veritas_actual::Check::MissingReference("account")
 	);
 	assert_eq!(violation.table, "transactions");
 	assert_eq!(violation.related.as_deref(), Some("no-such-account"));
@@ -901,7 +901,7 @@ fn exporting_snapshots_first_and_writes_a_zip_actual_can_import() {
 	// R-IO-2, R-REL-3
 	let (root, dir) = imported("session-export");
 	let clock = TestClock::new();
-	let mut session = Session::<veritas_store::Store>::open(&dir, clock.options()).unwrap();
+	let mut session = Session::<veritas_actual::Store>::open(&dir, clock.options()).unwrap();
 	session.wait_for_open_check();
 	clock.advance(TimeDelta::minutes(5));
 	session.perform(&rename("Exported")).unwrap();
@@ -919,7 +919,7 @@ fn exporting_snapshots_first_and_writes_a_zip_actual_can_import() {
 	);
 	let again = root.path().join("again");
 	let reimported =
-		Session::<veritas_store::Store>::import_actual_zip(&to, &again, clock.options()).unwrap();
+		Session::<veritas_actual::Store>::import_actual_zip(&to, &again, clock.options()).unwrap();
 	let id = first_account(reimported.data().unwrap());
 	assert_eq!(reimported.data().unwrap().accounts[&id].name, "Exported");
 }
@@ -929,9 +929,9 @@ fn a_read_only_window_can_still_export() {
 	// R-IO-2: exporting reads the file, so a second window may do it, and it
 	// takes no snapshot because it can't write.
 	let (root, dir) = imported("session-export-read-only");
-	let _writer = Session::<veritas_store::Store>::open(&dir, TestClock::new().options()).unwrap();
+	let _writer = Session::<veritas_actual::Store>::open(&dir, TestClock::new().options()).unwrap();
 	let mut reader =
-		Session::<veritas_store::Store>::open(&dir, TestClock::new().options()).unwrap();
+		Session::<veritas_actual::Store>::open(&dir, TestClock::new().options()).unwrap();
 	assert_eq!(reader.read_only(), Some(ReadOnlyReason::OpenElsewhere));
 
 	reader
@@ -946,7 +946,7 @@ fn back_up_now_names_the_file_like_actual_and_reports_failures_without_blocking(
 	// R-REL-4
 	let (root, dir) = imported("session-backup");
 	let clock = TestClock::new();
-	let mut session = Session::<veritas_store::Store>::open(&dir, clock.options()).unwrap();
+	let mut session = Session::<veritas_actual::Store>::open(&dir, clock.options()).unwrap();
 	assert!(matches!(session.back_up_now(), Err(CoreError::Invalid(_))));
 
 	let folder = root.path().join("OneDrive");
@@ -977,8 +977,8 @@ fn the_budget_list_shows_each_imported_budget_most_recently_opened_first() {
 	std::fs::create_dir(&budgets).unwrap();
 	let first = budgets.join("first");
 	let second = budgets.join("second");
-	veritas_interop::import_actual_zip(&fixture("small"), &first).unwrap();
-	veritas_interop::import_actual_zip(&fixture("all-features"), &second).unwrap();
+	veritas_actual::import_actual_zip(&fixture("small"), &first).unwrap();
+	veritas_actual::import_actual_zip(&fixture("all-features"), &second).unwrap();
 	std::fs::create_dir(budgets.join("not-a-budget")).unwrap();
 	std::fs::write(budgets.join("notes.txt"), b"").unwrap();
 
@@ -1097,7 +1097,7 @@ fn a_new_budget_starts_with_its_accounts_in_the_right_groups() {
 		hsa: true,
 		..new_budget("Household")
 	};
-	let mut session = Session::<veritas_store::Store>::create_budget(
+	let mut session = Session::<veritas_actual::Store>::create_budget(
 		&root.path().join("Household"),
 		&budget,
 		TestClock::new().options(),
@@ -1201,7 +1201,7 @@ fn a_cancelled_import_create_or_export_leaves_nothing_behind() {
 	);
 
 	let dir = root.path().join("budget");
-	veritas_interop::import_actual_zip(&fixture("small"), &dir).unwrap();
+	veritas_actual::import_actual_zip(&fixture("small"), &dir).unwrap();
 	let mut session = TestSession::open(&dir, clock.options()).unwrap();
 	let to = root.path().join("out.zip");
 	let exported = session.export_actual_zip_until(&to, &cancel);
@@ -1289,11 +1289,11 @@ fn a_hot_journal_left_by_a_killed_writer_is_rolled_back_when_the_budget_opens() 
 	// R-REL-1: a writer dies mid-transaction with pages already spilled into
 	// the file. Copying the file and its journal while the transaction is open
 	// leaves exactly that. Opening must roll the journal back through
-	// veritas_store::recover_after_crash and load the state from before.
+	// veritas_actual::recover_after_crash and load the state from before.
 	let (root, dir) = imported("session-hot-journal");
 	let before = {
 		let mut first =
-			Session::<veritas_store::Store>::open(&dir, TestClock::new().options()).unwrap();
+			Session::<veritas_actual::Store>::open(&dir, TestClock::new().options()).unwrap();
 		// Its background check reads the file; let it finish before the writer
 		// needs the file to itself.
 		first.wait_for_open_check();
@@ -1319,7 +1319,7 @@ fn a_hot_journal_left_by_a_killed_writer_is_rolled_back_when_the_budget_opens() 
 	drop(writer);
 
 	let mut session =
-		Session::<veritas_store::Store>::open(&crashed, TestClock::new().options()).unwrap();
+		Session::<veritas_actual::Store>::open(&crashed, TestClock::new().options()).unwrap();
 
 	assert_eq!(session.read_only(), None);
 	assert_eq!(session.data().unwrap().accounts, before.accounts);
@@ -1336,9 +1336,9 @@ fn the_cached_envelope_sheet_always_matches_a_fresh_one() {
 	use veritas_engine::EnvelopeSheet;
 	let (_root, dir) = imported("session-sheet-cache");
 	let mut session =
-		Session::<veritas_store::Store>::open(&dir, TestClock::new().options()).unwrap();
+		Session::<veritas_actual::Store>::open(&dir, TestClock::new().options()).unwrap();
 	let today = veritas_domain::CivilDate::new(2026, 11, 15).unwrap();
-	let check = |session: &mut Session<veritas_store::Store>, step: &str| {
+	let check = |session: &mut Session<veritas_actual::Store>, step: &str| {
 		session
 			.with_sheet(today, |data, cached| {
 				let fresh = EnvelopeSheet::compute(data, today)?;

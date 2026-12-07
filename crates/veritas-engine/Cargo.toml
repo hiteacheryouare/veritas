@@ -13,8 +13,7 @@ veritas-domain = { path = "../veritas-domain" }
 criterion.workspace = true
 proptest.workspace = true
 serde_json.workspace = true
-veritas-interop = { path = "../veritas-interop" }
-veritas-store = { path = "../veritas-store" }
+veritas-actual = { path = "../veritas-actual" }
 
 [[bench]]
 name = "sheet"

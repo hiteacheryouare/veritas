@@ -18,7 +18,7 @@ veritas-forecast = { path = "../veritas-forecast" }
 veritas-reports = { path = "../veritas-reports" }
 veritas-rules = { path = "../veritas-rules" }
 veritas-session = { path = "../veritas-session" }
-veritas-store = { path = "../veritas-store" }
+veritas-actual = { path = "../veritas-actual" }
 chrono.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -26,7 +26,6 @@ uniffi.workspace = true
 
 [dev-dependencies]
 rusqlite.workspace = true
-veritas-interop = { path = "../veritas-interop" }
 
 [lints]
 workspace = true

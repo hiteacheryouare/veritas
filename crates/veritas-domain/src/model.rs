@@ -1,4 +1,4 @@
-//! The loaded budget as plain data (PLAN §6.5). veritas-store fills it from
+//! The loaded budget as plain data (PLAN §6.5). veritas-actual fills it from
 //! Actual's tables; every crate above the store reads only these types.
 //! Tombstoned rows are kept, because history and mapping resolution need them.
 

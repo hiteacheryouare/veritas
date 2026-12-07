@@ -847,7 +847,7 @@ fn placement(session: &Session) -> BTreeMap<String, Vec<NetProfitLine>> {
 /// budget as it is on disk.
 fn classified_on_disk(scratch: &Scratch) -> BTreeMap<String, (String, bool)> {
 	let conn = rusqlite::Connection::open(scratch.join("budget").join("db.sqlite")).unwrap();
-	let data = veritas_store::load(&conn).unwrap().data;
+	let data = veritas_actual::load(&conn).unwrap().data;
 	veritas_reports::classify(&data)
 		.rows()
 		.iter()
@@ -1876,7 +1876,8 @@ fn hidden_and_archived_principal_categories_are_offered_back_before_a_new_one() 
 	);
 	let archived_on_disk = |id: &str| {
 		let conn = rusqlite::Connection::open(scratch.join("budget").join("db.sqlite")).unwrap();
-		veritas_store::load(&conn).unwrap().data.category_meta[&veritas_domain::CategoryId::new(id)]
+		veritas_actual::load(&conn).unwrap().data.category_meta
+			[&veritas_domain::CategoryId::new(id)]
 			.archived_on
 	};
 	assert_eq!(

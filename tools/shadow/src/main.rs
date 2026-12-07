@@ -18,13 +18,13 @@ use std::thread::Thread;
 
 use chrono::NaiveDate;
 use serde_json::{Value, json};
-use veritas_ffi::{CancelToken, Session};
-use veritas_interop::{
+use veritas_actual::{Access, Store};
+use veritas_actual::{
 	ExportOutcome, ImportOutcome, canonical_dump_of_actual_tables, export_actual_zip,
 	import_actual_zip,
 };
+use veritas_ffi::{CancelToken, Session};
 use veritas_reports::{CustomReport, QueryRow, report_range, report_rows};
-use veritas_store::{Access, Store};
 
 #[allow(
 	clippy::unwrap_used,

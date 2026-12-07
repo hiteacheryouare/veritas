@@ -174,7 +174,7 @@ mod tests {
 		(state.undo_name.as_deref(), state.redo_name.as_deref())
 	}
 
-	fn live_ids(core: &crate::session::Core<veritas_store::Store>) -> (String, String) {
+	fn live_ids(core: &crate::session::Core<veritas_actual::Store>) -> (String, String) {
 		core.call(|session| {
 			let data = session.data()?;
 			let account = data.accounts.values().find(|account| !account.tombstone);
@@ -231,7 +231,9 @@ mod tests {
 
 	/// A live account, the transfer payee of another live on-budget account,
 	/// and that other account's id.
-	fn transfer_ids(core: &crate::session::Core<veritas_store::Store>) -> (String, String, String) {
+	fn transfer_ids(
+		core: &crate::session::Core<veritas_actual::Store>,
+	) -> (String, String, String) {
 		core.call(|session| {
 			let data = session.data()?;
 			let open: Vec<_> = data

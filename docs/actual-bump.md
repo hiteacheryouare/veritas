@@ -18,13 +18,13 @@ Sort each new migration into one of three kinds:
 |---|---|---|
 | Additive | New table, new nullable column | Usually nothing. Passthrough keeps it (R-IO-5). Add a mapping only if Veritas should model it. |
 | Default or semantic | New column Actual reads with a non-null default, changed budget math | Inserts must write the new default. Port any math change, citing file:line. |
-| Destructive | Dropped, renamed or retyped column, rewritten rows | Update the `veritas-store` mappings and the canonical dump. Stop and ask Ryan if user data is affected. |
+| Destructive | Dropped, renamed or retyped column, rewritten rows | Update the `veritas-actual` mappings and the canonical dump. Stop and ask Ryan if user data is affected. |
 
 Also diff `server/budget/`, `server/transactions/`, `server/rules/`, `server/schedules/` and `shared/arithmetic.ts`. A behavior change there is a parity change, even with no migration.
 
 ## 2. Move the pins
 
-1. **Manifest.** Rename `crates/veritas-interop/manifest/actual-OLDVER.json` to `actual-NEWVER.json`. Update `actualTag`, `actualCommit` (`git -C reference/actual rev-parse NEW^{commit}`) and `apiVersion`, then regenerate `migrations` from the numeric prefixes of `packages/loot-core/migrations/*` (skip `README.md`). Check `additiveOnlyCutoff` against `ADDITIVE_ONLY_CUTOFF` in `packages/loot-core/src/server/migrate/migrations.ts`.
+1. **Manifest.** Rename `crates/veritas-actual/manifest/actual-OLDVER.json` to `actual-NEWVER.json`. Update `actualTag`, `actualCommit` (`git -C reference/actual rev-parse NEW^{commit}`) and `apiVersion`, then regenerate `migrations` from the numeric prefixes of `packages/loot-core/migrations/*` (skip `README.md`). Check `additiveOnlyCutoff` against `ADDITIVE_ONLY_CUTOFF` in `packages/loot-core/src/server/migrate/migrations.ts`.
 2. **Reference.** Delete the checkout, then recreate it: `rm -rf reference/actual && cargo xtask reference`.
 3. **Oracle.** In `tools/actual-oracle/`, run `npm install --save-exact @actual-app/api@NEWVER`. Commit the lockfile. If Actual raised its Node engine floor, update `.nvmrc`.
 4. **Notices.** Bump the pinned version in THIRD_PARTY_NOTICES.md.
@@ -32,10 +32,10 @@ Also diff `server/budget/`, `server/transactions/`, `server/rules/`, `server/sch
 
 ## 3. Update Veritas
 
-1. `veritas-store` mappings and insert defaults, for every default, semantic or destructive change from step 1.
+1. `veritas-actual` mappings and insert defaults, for every default, semantic or destructive change from step 1.
 2. `docs/actual-format.md`: re-verify every claim whose cited file changed, and update its citations.
 3. Ported logic (engine, rules, arithmetic): port the change, and add the new upstream test vectors.
-4. Regenerate the fixtures with `cargo xtask fixtures`, then commit them. Regenerate the new-budget template the same way: rename `crates/veritas-store/template/actual-OLDVER.sqlite` and `TEMPLATE_DB` in `xtask/src/main.rs` and `crates/veritas-store/src/create.rs` to the new version, run `cargo xtask template`, and commit the file.
+4. Regenerate the fixtures with `cargo xtask fixtures`, then commit them. Regenerate the new-budget template the same way: rename `crates/veritas-actual/template/actual-OLDVER.sqlite` and `TEMPLATE_DB` in `xtask/src/main.rs` and `crates/veritas-actual/src/create.rs` to the new version, run `cargo xtask template`, and commit the file.
 
 ## 4. Prove it
 

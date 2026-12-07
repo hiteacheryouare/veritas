@@ -143,7 +143,7 @@ pub fn plan_rows(
 }
 
 fn payees(data: &BudgetData) -> BudgetPayees<'_> {
-	BudgetPayees::new(data, || PayeeId::new(veritas_store::new_id()))
+	BudgetPayees::new(data, || PayeeId::new(veritas_actual::new_id()))
 }
 
 /// Checks the ids a bill points at, then R-BILL-4's own checks.
@@ -196,7 +196,7 @@ pub fn create_bill(
 	check(data, bill, today)?;
 	let name = schedule_name(bill.name.as_deref(), None, data)?;
 	let written = bill.new_rule(id);
-	let rule = RuleId::new(veritas_store::new_id());
+	let rule = RuleId::new(veritas_actual::new_id());
 	Ok(vec![
 		Row::Rule(Rule {
 			id: rule.clone(),

@@ -410,7 +410,7 @@ mod tests {
 
 	/// The first two expense envelopes on the Budget screen, and the first
 	/// on-budget account.
-	fn places(core: &crate::session::Core<veritas_store::Store>) -> (String, String, String) {
+	fn places(core: &crate::session::Core<veritas_actual::Store>) -> (String, String, String) {
 		core.call(|session| {
 			let data = session.data()?;
 			let sheet = EnvelopeSheet::compute(data, crate::budget::civil_date(TODAY)?)?;
@@ -442,7 +442,7 @@ mod tests {
 	}
 
 	fn spend(
-		core: &crate::session::Core<veritas_store::Store>,
+		core: &crate::session::Core<veritas_actual::Store>,
 		id: &str,
 		account: &str,
 		category: &str,
@@ -464,7 +464,7 @@ mod tests {
 			.unwrap();
 	}
 
-	fn read(core: &crate::session::Core<veritas_store::Store>) -> ToBudgetActions {
+	fn read(core: &crate::session::Core<veritas_actual::Store>) -> ToBudgetActions {
 		core.call(|session| {
 			session.with_sheet(crate::budget::civil_date(TODAY)?, |data, sheet| {
 				actions(data, sheet, NOVEMBER)
@@ -473,7 +473,7 @@ mod tests {
 		.unwrap()
 	}
 
-	fn budgeted(core: &crate::session::Core<veritas_store::Store>, category: &str) -> i64 {
+	fn budgeted(core: &crate::session::Core<veritas_actual::Store>, category: &str) -> i64 {
 		core.call(|session| {
 			Ok(session
 				.data()?
@@ -484,7 +484,7 @@ mod tests {
 		.unwrap()
 	}
 
-	fn month_note(core: &crate::session::Core<veritas_store::Store>) -> Option<String> {
+	fn month_note(core: &crate::session::Core<veritas_actual::Store>) -> Option<String> {
 		core.call(|session| {
 			Ok(session
 				.data()?
@@ -566,7 +566,7 @@ mod tests {
 	/// The popover for `month` after Actual 26.12 stored `goal` for `first`
 	/// in November when its automations were saved (TB-8 example 10).
 	fn with_stored_goal(
-		core: &crate::session::Core<veritas_store::Store>,
+		core: &crate::session::Core<veritas_actual::Store>,
 		first: &str,
 		goal: i64,
 		long_goal: bool,

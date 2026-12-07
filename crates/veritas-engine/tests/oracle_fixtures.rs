@@ -1,5 +1,5 @@
 //! R-BUD-1, PLAN §6.4 family 2: every synthetic fixture, loaded through
-//! veritas-store, gives the same sheet as Actual's own engine for every month
+//! veritas-actual, gives the same sheet as Actual's own engine for every month
 //! its API lists, with today pinned to the oracle's clock.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

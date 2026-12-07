@@ -884,7 +884,7 @@ fn settings(
 						.map_or(&[][..], |old| old.conditions.as_slice());
 					Ok(reports::ForecastLineSetting {
 						id: if line.id.is_empty() {
-							veritas_store::new_id()
+							veritas_actual::new_id()
 						} else {
 							line.id.clone()
 						},
@@ -921,7 +921,7 @@ fn settings(
 			// one here, on save only, so reads never mint one.
 			for lump_sum in &mut saved.lump_sums {
 				if lump_sum.id.is_empty() {
-					lump_sum.id = veritas_store::new_id();
+					lump_sum.id = veritas_actual::new_id();
 				}
 			}
 			saved
@@ -1685,7 +1685,7 @@ pub(crate) fn add_widget(
 ) -> Result<Vec<Row>, CoreError> {
 	let row = reports::add_widget(
 		budget,
-		WidgetId::new(veritas_store::new_id()),
+		WidgetId::new(veritas_actual::new_id()),
 		page_id,
 		kind,
 		frame,
@@ -1717,7 +1717,7 @@ pub(crate) fn place_widget(
 pub(crate) fn create_dashboard(budget: &BudgetData, name: &str) -> Result<Vec<Row>, CoreError> {
 	Ok(vec![reports::create_page(
 		budget,
-		DashboardPageId::new(veritas_store::new_id()),
+		DashboardPageId::new(veritas_actual::new_id()),
 		name,
 	)?])
 }
@@ -1760,11 +1760,11 @@ mod tests {
 		CivilDate::new(2026, 11, 13).unwrap()
 	}
 
-	fn data(core: &Core<veritas_store::Store>) -> BudgetData {
+	fn data(core: &Core<veritas_actual::Store>) -> BudgetData {
 		core.call(|session| session.data().cloned()).unwrap()
 	}
 
-	fn pages(core: &Core<veritas_store::Store>) -> Vec<DashboardPage> {
+	fn pages(core: &Core<veritas_actual::Store>) -> Vec<DashboardPage> {
 		core.call(|session| session_dashboards(session, today(), None))
 			.unwrap()
 	}
@@ -1906,7 +1906,7 @@ mod tests {
 		assert!(warm_time.as_millis() <= 100, "warm {warm_time:?}");
 	}
 
-	fn add(core: &Core<veritas_store::Store>, kind: &str, config: WidgetConfig) -> WidgetView {
+	fn add(core: &Core<veritas_actual::Store>, kind: &str, config: WidgetConfig) -> WidgetView {
 		let page = pages(core)[0].id.clone();
 		let change = core
 			.perform(Command::AddWidget {
@@ -1952,7 +1952,7 @@ mod tests {
 			config,
 		})
 		.unwrap();
-		let read = |core: &Core<veritas_store::Store>| {
+		let read = |core: &Core<veritas_actual::Store>| {
 			widget(&pages(core), &id)
 				.config
 				.monte_carlo

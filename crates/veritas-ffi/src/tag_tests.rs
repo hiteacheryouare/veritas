@@ -10,21 +10,21 @@ use crate::{
 	parse_notes,
 };
 
-type Open = (Scratch, Core<veritas_store::Store>);
+type Open = (Scratch, Core<veritas_actual::Store>);
 
-fn data(core: &Core<veritas_store::Store>) -> BudgetData {
+fn data(core: &Core<veritas_actual::Store>) -> BudgetData {
 	core.call(|session| Ok(session.data()?.clone())).unwrap()
 }
 
-fn undo_name(core: &Core<veritas_store::Store>) -> Option<String> {
+fn undo_name(core: &Core<veritas_actual::Store>) -> Option<String> {
 	core.state().unwrap().undo_name
 }
 
-fn redo_name(core: &Core<veritas_store::Store>) -> Option<String> {
+fn redo_name(core: &Core<veritas_actual::Store>) -> Option<String> {
 	core.state().unwrap().redo_name
 }
 
-fn tags(core: &Core<veritas_store::Store>) -> Vec<TagSummary> {
+fn tags(core: &Core<veritas_actual::Store>) -> Vec<TagSummary> {
 	core.call(|session| {
 		Ok(veritas_session::register::tag_summaries(session.data()?)
 			.into_iter()
@@ -39,7 +39,7 @@ fn tags(core: &Core<veritas_store::Store>) -> Vec<TagSummary> {
 	.unwrap()
 }
 
-fn named(core: &Core<veritas_store::Store>, name: &str) -> Option<TagSummary> {
+fn named(core: &Core<veritas_actual::Store>, name: &str) -> Option<TagSummary> {
 	tags(core).into_iter().find(|tag| tag.name == name)
 }
 
@@ -69,7 +69,7 @@ fn rows(scratch: &Scratch, table: &str) -> Vec<Vec<Option<String>>> {
 		.collect()
 }
 
-fn account(core: &Core<veritas_store::Store>) -> String {
+fn account(core: &Core<veritas_actual::Store>) -> String {
 	data(core)
 		.accounts
 		.values()
@@ -94,7 +94,7 @@ fn draft(account: &str, notes: &str) -> TransactionDraft {
 	}
 }
 
-fn set_color(core: &Core<veritas_store::Store>, tag: &str, color: Option<&str>) {
+fn set_color(core: &Core<veritas_actual::Store>, tag: &str, color: Option<&str>) {
 	core.perform(Command::SetTagColor {
 		tag: tag.to_owned(),
 		color: color.map(ToOwned::to_owned),
@@ -412,7 +412,7 @@ mod against_actual {
 		rows
 	}
 
-	fn export(core: &Core<veritas_store::Store>, to: &Path) {
+	fn export(core: &Core<veritas_actual::Store>, to: &Path) {
 		core.export_actual_zip(&to.display().to_string(), &CancelToken::default())
 			.unwrap();
 	}

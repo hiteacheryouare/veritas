@@ -1,9 +1,11 @@
 ---
 import { rollover } from "../../data/maya.ts";
+import { instanceId } from "../../lib/instance.ts";
 import { showCents } from "../../scripts/learn/cents.ts";
 import { simulate } from "../../scripts/learn/rollover.ts";
 import Widget from "./Widget.astro";
 
+const uid = instanceId(Astro.request, "rollover");
 const run = simulate(rollover, rollover.dining.initial, rollover.coverFrom[0].id);
 const [jan, feb, mar] = run.months;
 const short = (id: string) => rollover.envelopes.find((e) => e.id === id)!.label.split(" ")[0];
@@ -50,7 +52,7 @@ const groceriesCarry = feb.after.find((r) => r.id === "groceries")!.carriedIn;
       <fieldset class="cover" data-cover-control hidden>
         <legend>Cover the overspending from</legend>
         {rollover.coverFrom.map((c, i) => (
-          <label><input type="radio" name="rollover-cover" value={c.id} checked={i === 0} data-cover /> {c.label}</label>
+          <label><input type="radio" name={`${uid}-cover`} value={c.id} checked={i === 0} data-cover /> {c.label}</label>
         ))}
       </fieldset>
     </div>

@@ -922,7 +922,7 @@ impl veritas_session::Command for Command {
 				let id = ScheduleId::new(
 					bill_id
 						.clone()
-						.unwrap_or_else(veritas_store::new_id)
+						.unwrap_or_else(veritas_actual::new_id)
 						.as_str(),
 				);
 				bills::create_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())
@@ -969,7 +969,7 @@ impl veritas_session::Command for Command {
 			Command::CreateCustomReport { settings } => {
 				Ok(vec![custom_reports::create_custom_report(
 					data,
-					veritas_domain::CustomReportId::new(veritas_store::new_id()),
+					veritas_domain::CustomReportId::new(veritas_actual::new_id()),
 					settings,
 					sheet.today(),
 				)?])
@@ -1329,7 +1329,7 @@ impl Command {
 			} => {
 				let first_event = match (first_event, today) {
 					(Some(change), Some(today)) => Some((
-						ScenarioEventId::new(veritas_store::new_id()),
+						ScenarioEventId::new(veritas_actual::new_id()),
 						core_change(change)?,
 						civil_date(today)?,
 					)),
@@ -1342,7 +1342,7 @@ impl Command {
 				};
 				scenarios::create_scenario(
 					data,
-					ScenarioId::new(veritas_store::new_id()),
+					ScenarioId::new(veritas_actual::new_id()),
 					name,
 					now_ms() as i64,
 					first_event,
@@ -1361,7 +1361,7 @@ impl Command {
 			} => scenarios::add_scenario_event(
 				data,
 				&ScenarioId::new(scenario_id.as_str()),
-				ScenarioEventId::new(veritas_store::new_id()),
+				ScenarioEventId::new(veritas_actual::new_id()),
 				core_change(change)?,
 				civil_date(today)?,
 			),

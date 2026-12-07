@@ -66,6 +66,19 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		}
 	}
 
+	func forget(_ budget: URL) {
+		lock.withLock {
+			accessing.removeValue(forKey: budget)?.stopAccessingSecurityScopedResource()
+			for name in ["backupFolderBookmarks", "backupSchedules", "collapsedBudgetGroups", "sidebarPins"] {
+				guard var all = defaults.dictionary(forKey: name) else { continue }
+				all[key(budget)] = nil
+				defaults.set(all, forKey: name)
+			}
+			let packets = defaults.dictionary(forKey: "statementPackets") ?? [:]
+			defaults.set(packets.filter { !$0.key.hasPrefix("\(key(budget))|") }, forKey: "statementPackets")
+		}
+	}
+
 	private func packetKey(_ budget: URL, _ year: Int) -> String {
 		"\(key(budget))|\(year)"
 	}
