@@ -5,6 +5,7 @@
 
 mod amount;
 mod csv_export;
+pub mod csv_import;
 mod error;
 mod json;
 mod ofx;
@@ -18,13 +19,16 @@ use std::collections::BTreeSet;
 
 use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError};
 
-pub use amount::{AmountError, MAX_MINOR, parse_amount, parse_amount_strict, parse_exact};
+pub use amount::{
+	AmountError, DecimalMark, MAX_MINOR, parse_amount, parse_amount_strict, parse_csv_amount,
+	parse_csv_parts, parse_exact,
+};
 pub use csv_export::CsvExport;
 pub use error::ImportError;
 pub use json::{EXPORT_VERSION, JsonExport, JsonImport};
 pub use ofx::OfxImport;
 pub use plan::{
-	Correction, CorrectionAction, DateOrder, ImportPlan, LedgerBalance, Loss, LossKind,
+	Correction, CorrectionAction, CsvRowMeta, DateOrder, ImportPlan, LedgerBalance, Loss, LossKind,
 	MAX_REJECTED_SAMPLE, OpenDecision, PlanContent, RejectedRow, StagedAccount, StagedAccountKind,
 	StagedSplit, StagedTransaction, StagedTransactions,
 };
@@ -33,7 +37,9 @@ pub use review::{
 	CurrencyMismatch, DuplicateKind, HoldReason, Review, ReviewContext, ReviewRow, RowAction,
 	RowStatus, fingerprint, match_window_days, normalize_payee, review,
 };
-pub use text::{Decoded, Encoding, MAX_EXPORT_BYTES, MAX_INPUT_BYTES, decode, decode_up_to};
+pub use text::{
+	Decoded, Encoding, MAX_EXPORT_BYTES, MAX_INPUT_BYTES, decode, decode_csv, decode_up_to,
+};
 
 /// Which provider handled a file. Stored in `veritas_import_source.provider`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -44,6 +50,9 @@ impl ProviderId {
 	pub const QIF: ProviderId = ProviderId("qif");
 	pub const VERITAS_JSON: ProviderId = ProviderId("veritas-json");
 	pub const CSV: ProviderId = ProviderId("csv");
+	pub const MINT: ProviderId = ProviderId("mint");
+	pub const MONARCH: ProviderId = ProviderId("monarch");
+	pub const COPILOT: ProviderId = ProviderId("copilot");
 
 	pub fn as_str(self) -> &'static str {
 		self.0

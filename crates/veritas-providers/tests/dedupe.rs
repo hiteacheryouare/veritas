@@ -80,6 +80,7 @@ fn row(id: Option<&str>, d: u32, minor: i64, payee: &str) -> StagedTransaction {
 		extra_fields: false,
 		original_currency: false,
 		correction: None,
+		csv: None,
 	}
 }
 

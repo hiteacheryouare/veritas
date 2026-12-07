@@ -34,6 +34,7 @@ fn row(n: u32, change: impl Fn(&mut StagedTransaction)) -> StagedTransaction {
 		extra_fields: false,
 		original_currency: false,
 		correction: None,
+		csv: None,
 	};
 	change(&mut staged);
 	staged
