@@ -1,4 +1,5 @@
 ---
+import { withBase } from "../lib/url.ts";
 import { Font } from "astro:assets";
 import "../styles/tokens.css";
 import "../styles/base.scss";
@@ -28,7 +29,7 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
     <meta property="og:site_name" content="Veritas" />
     {canonical && <meta property="og:url" content={canonical} />}
     <meta name="twitter:card" content="summary" />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href={withBase("/favicon.svg")} type="image/svg+xml" />
     <Font cssVariable="--font-hanken" preload />
     <script is:inline>
       document.documentElement.classList.add(

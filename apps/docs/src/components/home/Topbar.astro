@@ -1,4 +1,5 @@
 ---
+import { withBase } from "../../lib/url.ts";
 import lockup from "../../../../../design/brand/svg/lockup-horizontal.svg?raw";
 import { inlineSvg } from "../../lib/svg.ts";
 
@@ -6,8 +7,8 @@ const logo = inlineSvg(lockup, { "aria-hidden": "true" }, { coin: "coin", wordma
 ---
 
 <header class="topbar" data-intro>
-  <a class="logo" href="/" aria-label="Veritas" set:html={logo} />
-  <a class="download" href="/#download">Download for Mac</a>
+  <a class="logo" href={withBase("/")} aria-label="Veritas" set:html={logo} />
+  <a class="download" href={withBase("/#download")}>Download for Mac</a>
 </header>
 <div class="intro" aria-hidden="true">
   <span class="scroll-cue">
