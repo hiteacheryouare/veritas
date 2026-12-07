@@ -315,8 +315,9 @@ final class StubAccounts: @unchecked Sendable {
 				txns[b].transfer = first.account
 				txns[b].counterpart = first.id
 				txns[b].payee = "to-\(first.account)"
-				if offBudget(first.account) { txns[a].category = nil }
-				if offBudget(second.account) { txns[b].category = nil }
+				let sameSide = offBudget(first.account) == offBudget(second.account)
+				if sameSide || offBudget(first.account) { txns[a].category = nil }
+				if sameSide || offBudget(second.account) { txns[b].category = nil }
 			case .unlockReconciled(let id):
 				if let index = txns.firstIndex(where: { $0.id == id }) { txns[index].reconciled = false }
 			case .addReconcileAdjustment(let account, let statement):

@@ -30,11 +30,11 @@ struct CombinedRegisterTests {
 		(view as? T).map { [$0] } ?? [] + view.subviews.flatMap { views(of: type, in: $0) }
 	}
 
-	private func leg(_ workspace: WorkspaceModel, account: String, amount: Int64, payee: String) async -> String {
+	private func leg(_ workspace: WorkspaceModel, account: String, amount: Int64, payee: String, category: String? = nil) async -> String {
 		let id = UUID().uuidString.lowercased()
 		let draft = TransactionDraft(
 			id: id, accountId: account, date: "2026-11-09", amount: amount, payeeId: nil, payeeName: payee,
-			categoryId: nil, notes: nil, cleared: false, splits: []
+			categoryId: category, notes: nil, cleared: false, splits: []
 		)
 		#expect(await workspace.perform(.addTransaction(transaction: draft)))
 		return id
@@ -85,6 +85,30 @@ struct CombinedRegisterTests {
 		#expect(rows[out].map(PayeeText.init)?.label == "→ To Brokerage")
 		#expect(rows[into].map(PayeeText.init)?.label == "← From Checking")
 		#expect(!register.canMakeTransfer, "a linked pair isn't offered again")
+	}
+
+	/// IMP-12.2, as the core does it: a category goes when both accounts are on budget or both are off budget, and across the line only the off-budget row loses it.
+	@Test func theStubsMakeTransferClearsCategoriesAsTheCoreDoes() async throws {
+		let cases: [(String, String, [String?])] = [
+			("checking", "savings", [nil, nil]),
+			("checking", "brokerage", ["groceries", nil]),
+			("brokerage", "checking", [nil, "groceries"]),
+			("brokerage", "carloan", [nil, nil])
+		]
+		for (from, into, expected) in cases {
+			let workspace = await workspace()
+			let out = await leg(workspace, account: from, amount: -4_000, payee: "Move", category: "groceries")
+			let received = await leg(workspace, account: into, amount: 4_000, payee: "Move", category: "groceries")
+			let register = RegisterModel(workspace: workspace, scope: .all)
+			await register.load()
+			register.selection = [out, received]
+			await register.refreshMakeTransfer()
+			#expect(await register.makeTransfer(), "\(from) to \(into)")
+			await register.load()
+			let rows = Dictionary(uniqueKeysWithValues: register.loadedRows.map { ($0.id, $0) })
+			#expect(rows[out]?.categoryId == expected[0], "\(from) to \(into): the withdrawal's category")
+			#expect(rows[received]?.categoryId == expected[1], "\(from) to \(into): the deposit's category")
+		}
 	}
 
 	@Test func theStubsHeaderFiguresAddUp() async throws {
