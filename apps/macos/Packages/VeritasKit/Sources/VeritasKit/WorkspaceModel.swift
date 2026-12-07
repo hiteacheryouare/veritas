@@ -58,7 +58,12 @@ public final class WorkspaceModel {
 	public var sheet: WorkspaceSheet?
 	public var alert: ErrorAlert?
 	public var isImportPanelShown = false
-	public var newBudgetSetup: NewBudgetSetup?
+	/// The conversation that sets a budget up. While it exists it covers the whole window.
+	public private(set) var onboarding: OnboardingFlow?
+	/// The budgeting lesson replayed from Help. It holds only the lesson's own sample figures.
+	public private(set) var lessonReplay: PaycheckLesson?
+	/// Onboarding ended before the first assignment, so the Budget screen offers to finish it.
+	public private(set) var isSetupPending = false
 	/// "Upgrade to Veritas features" (MIG-1), offered once after an import
 	/// and opened from the File menu.
 	public var upgrade: UpgradeModel?
@@ -113,6 +118,8 @@ public final class WorkspaceModel {
 	@ObservationIgnored private let maintenanceInterval: Duration
 	@ObservationIgnored private let checkingInterval: Duration
 	@ObservationIgnored private let offersUpgradeAfterImport: Bool
+	@ObservationIgnored private let hints: FirstTimeHints?
+	@ObservationIgnored private let offersBankFile: Bool
 
 	/// The core asks to be maintained every few minutes, and more often while
 	/// its open check runs, because that check can turn the budget read-only.
@@ -123,7 +130,9 @@ public final class WorkspaceModel {
 		format: MoneyFormat = MoneyFormat(locale: .current),
 		maintenanceInterval: Duration = .seconds(300),
 		checkingInterval: Duration = .seconds(2),
-		offersUpgradeAfterImport: Bool = true
+		offersUpgradeAfterImport: Bool = true,
+		hints: FirstTimeHints? = nil,
+		offersBankFile: Bool = false
 	) {
 		self.library = library
 		self.localSettings = localSettings
@@ -132,6 +141,8 @@ public final class WorkspaceModel {
 		self.maintenanceInterval = maintenanceInterval
 		self.checkingInterval = checkingInterval
 		self.offersUpgradeAfterImport = offersUpgradeAfterImport
+		self.hints = hints
+		self.offersBankFile = offersBankFile
 	}
 
 	public var canUndo: Bool {
@@ -276,13 +287,92 @@ public final class WorkspaceModel {
 		upgrade = UpgradeModel(workspace: self, offering: true)
 	}
 
+	/// File, New Budget: the conversation takes over the window.
 	public func startNewBudget() {
-		newBudgetSetup = NewBudgetSetup(library: library)
+		startOnboarding(.newBudget)
 	}
 
-	public func finishNewBudget(_ budget: NewBudget) async {
-		newBudgetSetup = nil
-		await createBudget(budget)
+	/// The first time Veritas opens, with no budget to reopen, the conversation
+	/// replaces the welcome screen. It never comes back by itself once seen.
+	public func startOnboardingIfFirstLaunch() {
+		guard let hints, phase == .empty, onboarding == nil, !hints.hasSeenOnboarding, recents.entries.isEmpty else { return }
+		startOnboarding(.firstLaunch)
+	}
+
+	/// The Budget screen's offer to place the month's money.
+	public func startFinishingSetup() async {
+		guard phase == .open, onboarding == nil else { return }
+		let flow = makeOnboarding(.finishSetup)
+		onboarding = flow
+		await flow.startAtAssignment()
+	}
+
+	/// Help, Replay the budgeting lesson: the sample paycheck again, with no budget involved.
+	public func replayLesson() {
+		guard onboarding == nil, lessonReplay == nil else { return }
+		lessonReplay = PaycheckLesson()
+	}
+
+	public func endLessonReplay() {
+		lessonReplay = nil
+	}
+
+	/// Settings, Advanced: every first-time hint and coach mark comes back.
+	public func resetAllHints() {
+		hints?.resetAll()
+	}
+
+	public var canResetHints: Bool { hints != nil }
+
+	private func startOnboarding(_ entry: OnboardingFlow.Entry) {
+		guard onboarding == nil else { return }
+		let flow = makeOnboarding(entry)
+		onboarding = flow
+		Task { await flow.loadCurrencies() }
+	}
+
+	private func makeOnboarding(_ entry: OnboardingFlow.Entry) -> OnboardingFlow {
+		let flow = OnboardingFlow(entry: entry, workspace: self, library: library, offersBankFile: offersBankFile)
+		flow.finished = { [weak self] outcome in self?.finishOnboarding(outcome) }
+		return flow
+	}
+
+	private func finishOnboarding(_ outcome: OnboardingFlow.Outcome) {
+		onboarding = nil
+		hints?.hasSeenOnboarding = true
+		guard outcome != .dismissed, let directory = overview?.directory else { return }
+		setSetupPending(outcome == .setUpLater, for: directory)
+		go(to: .screen(.budget))
+	}
+
+	private func setSetupPending(_ pending: Bool, for directory: URL) {
+		localSettings.setSetupPending(pending, for: directory)
+		isSetupPending = pending
+	}
+
+	/// The Budget screen found nothing left to assign, so the offer goes away.
+	public func setupFinished() {
+		guard isSetupPending, let directory = overview?.directory else { return }
+		setSetupPending(false, for: directory)
+	}
+
+	public func rememberPaycheck(_ plan: PaycheckPlan?) {
+		guard let directory = overview?.directory else { return }
+		localSettings.setPaycheckPlan(plan, for: directory)
+	}
+
+	/// Sends the open budget to the Trash and closes it, for an import the person turned down.
+	public func discardOpenBudget() async {
+		guard let directory = overview?.directory else { return }
+		await closeBudget()
+		do {
+			try await library.trashBudget(at: directory)
+		} catch {
+			present(error)
+			return
+		}
+		recents.remove(directory)
+		localSettings.forget(directory)
 	}
 
 	/// The same folder is reused if the user retries, so a retry never makes a second budget.
@@ -660,6 +750,7 @@ public final class WorkspaceModel {
 		settings = nil
 		collapsedGroups = []
 		pins = []
+		isSetupPending = false
 		cardTitles = [:]
 		cardTitlesLoaded = false
 		identities = .empty
@@ -817,6 +908,7 @@ public final class WorkspaceModel {
 			apply(overview)
 			collapsedGroups = localSettings.collapsedGroups(for: overview.directory)
 			pins = localSettings.pins(for: overview.directory)
+			isSetupPending = localSettings.isSetupPending(for: overview.directory)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
 			await refreshTags(of: opened)
 			phase = .open
