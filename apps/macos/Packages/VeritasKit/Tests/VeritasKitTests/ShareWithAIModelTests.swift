@@ -1,0 +1,152 @@
+import Foundation
+import Testing
+import VeritasCore
+@testable import VeritasKit
+
+final class SnapshotFakeSession: BudgetSession, @unchecked Sendable {
+	let canExport = true
+	var readOnly: ReadOnlyKind?
+	var asked: [AiSnapshotOptions] = []
+	var export = AiSnapshotExport(json: "{}", markdown: "# Snapshot", transactionsListed: 0, transactionsInRange: 0)
+	var failure: (any Error)?
+
+	func overview() async throws -> BudgetOverview {
+		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
+	}
+	func undo() async throws {}
+	func redo() async throws {}
+	func maintain() async throws {}
+	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
+	func close() async {}
+
+	func aiSnapshot(_ options: AiSnapshotOptions, today: String, asOf: String) async throws -> AiSnapshotExport {
+		asked.append(options)
+		if let failure { throw failure }
+		return export
+	}
+}
+
+final class SnapshotFakeLibrary: BudgetLibrary, @unchecked Sendable {
+	let session: SnapshotFakeSession
+	init(session: SnapshotFakeSession) { self.session = session }
+	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
+	func open(directory: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { session }
+	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
+	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
+}
+
+@MainActor
+final class RecordingPasteboard: TextPasteboard {
+	var copies: [String] = []
+	func copy(_ text: String) { copies.append(text) }
+}
+
+@MainActor
+struct ShareWithAIModelTests {
+	let session = SnapshotFakeSession()
+	let pasteboard = RecordingPasteboard()
+
+	func model() async -> ShareWithAIModel {
+		let workspace = WorkspaceModel(library: SnapshotFakeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		return ShareWithAIModel(workspace: workspace, pasteboard: pasteboard)
+	}
+
+	@Test func theSheetStartsFromTheCoresDefaults() async {
+		let model = await model()
+		let defaults = aiSnapshotDefaults()
+		#expect(model.hideNotes == defaults.hideNotes)
+		#expect(model.hidePayees == defaults.hidePayees)
+		#expect(model.amounts == defaults.amounts)
+		#expect(model.includesTransactions)
+		#expect(model.transactionMonths == defaults.transactionMonths)
+		#expect(model.options == defaults)
+	}
+
+	@Test func theChoicesReachTheCoreAsOptions() async {
+		let model = await model()
+		model.hidePayees = true
+		model.hideNotes = false
+		model.amounts = .roundTo100
+		model.transactionMonths = 12
+		await model.refresh()
+		#expect(session.asked.last == AiSnapshotOptions(hidePayees: true, hideNotes: false, amounts: .roundTo100, transactionMonths: 12))
+	}
+
+	@Test func turningTheTransactionListOffSendsNoRange() async {
+		let model = await model()
+		model.includesTransactions = false
+		await model.refresh()
+		#expect(session.asked.last?.transactionMonths == nil)
+	}
+
+	@Test func copyHandsOverTheCoresTextAsItIs() async {
+		session.export = AiSnapshotExport(json: "{\"a\": 1}", markdown: "# Budget", transactionsListed: 0, transactionsInRange: 0)
+		let model = await model()
+		model.copy(.markdown)
+		#expect(pasteboard.copies.isEmpty, "nothing to copy before the first read")
+		await model.refresh()
+		model.copy(.markdown)
+		model.copy(.json)
+		#expect(pasteboard.copies == ["# Budget", "{\"a\": 1}"])
+		#expect(model.copied == .json)
+	}
+
+	@Test func fileNamesCarryTheBudgetNameAndTheFormat() async {
+		let model = await model()
+		#expect(model.fileName(.markdown).hasPrefix("Household snapshot "))
+		#expect(model.fileName(.markdown).hasSuffix(".md"))
+		#expect(model.fileName(.json).hasSuffix(".json"))
+	}
+
+	@Test func theMarkdownPreviewStopsAtItsLineLimit() async {
+		let long = (1...(ShareWithAIModel.previewLines + 30)).map { "line \($0)" }.joined(separator: "\n")
+		session.export = AiSnapshotExport(json: "{}", markdown: long, transactionsListed: 0, transactionsInRange: 0)
+		let model = await model()
+		await model.refresh()
+		let preview = model.preview
+		#expect(preview?.isCut == true)
+		#expect(preview?.text.split(separator: "\n").count == ShareWithAIModel.previewLines)
+		#expect(model.text(.markdown) == long, "copying still gets all of it")
+
+		session.export = AiSnapshotExport(json: "{}", markdown: "short", transactionsListed: 0, transactionsInRange: 0)
+		await model.refresh()
+		#expect(model.preview?.isCut == false)
+	}
+
+	@Test func aCutTransactionListIsReportedFromTheCoresCounts() async {
+		session.export = AiSnapshotExport(json: "{}", markdown: "x", transactionsListed: 2_000, transactionsInRange: 5_400)
+		let model = await model()
+		#expect(!model.transactionsAreCut)
+		await model.refresh()
+		#expect(model.transactionsAreCut)
+		session.export = AiSnapshotExport(json: "{}", markdown: "x", transactionsListed: 40, transactionsInRange: 40)
+		await model.refresh()
+		#expect(!model.transactionsAreCut)
+	}
+
+	@Test func aRefusedReadShowsTheCoresMessageAndClearsTheOldPreview() async {
+		let model = await model()
+		await model.refresh()
+		#expect(model.export != nil)
+		session.failure = FfiError.Invalid(message: "Choose 1 to 24 months.")
+		await model.refresh()
+		#expect(model.export == nil)
+		#expect(model.problem == "Choose 1 to 24 months.")
+		model.copy(.markdown)
+		#expect(pasteboard.copies.isEmpty)
+	}
+
+	@Test func aNewReadForgetsWhichFormatWasCopied() async {
+		let model = await model()
+		await model.refresh()
+		model.copy(.json)
+		#expect(model.copied == .json)
+		model.hideNotes.toggle()
+		await model.refresh()
+		#expect(model.copied == nil)
+	}
+}
