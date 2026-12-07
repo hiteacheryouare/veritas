@@ -308,7 +308,7 @@ impl ExportProvider for CsvExport {
 			losses: vec![Loss::new(
 				LossKind::Rules,
 				1,
-				"Rules, bills, goals and reports aren't in a CSV export.",
+				"Rules, bills, goals and reports aren't in a CSV export. Category types (savings, debt principal) are only in the JSON export.",
 			)],
 		})
 	}

@@ -262,12 +262,16 @@ fn transaction(row: &Node, account: usize) -> Result<StagedTransaction, &'static
 		AmountError::NotANumber => "its amount isn't a number",
 		AmountError::FractionOfACent => "its amount has a fraction of a cent",
 		AmountError::TooLarge => "its amount is too large",
+		AmountError::Ambiguous => "its amount could be read two ways",
 	})?;
 	let type_mismatch = match row.value("TRNTYPE").map(str::to_ascii_uppercase).as_deref() {
 		Some("DEBIT" | "CHECK") => amount > 0,
 		Some("CREDIT" | "DEP") => amount < 0,
 		_ => false,
 	};
+	let other_type = row
+		.value("TRNTYPE")
+		.is_some_and(|t| !(t.eq_ignore_ascii_case("DEBIT") || t.eq_ignore_ascii_case("CREDIT")));
 	let payee_aggregate = row.child("PAYEE");
 	let name = row
 		.value("NAME")
@@ -300,6 +304,7 @@ fn transaction(row: &Node, account: usize) -> Result<StagedTransaction, &'static
 		splits: Vec::new(),
 		split_mismatch: false,
 		type_mismatch,
+		other_type,
 		extra_fields: row.value("SIC").is_some() || payee_aggregate.is_some(),
 		original_currency: row.child("CURRENCY").is_some() || row.child("ORIGCURRENCY").is_some(),
 		correction,

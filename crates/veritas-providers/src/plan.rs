@@ -64,6 +64,8 @@ pub struct StagedAccount {
 	pub unreadable: usize,
 	/// Pending transactions left out (IMP-5.3, L8).
 	pub pending: usize,
+	/// The name the file gives its own account, when it has one (a QIF `!Account` `N` line).
+	pub declared_name: Option<String>,
 }
 
 impl StagedAccount {
@@ -75,6 +77,7 @@ impl StagedAccount {
 			ledger_balance: None,
 			unreadable: 0,
 			pending: 0,
+			declared_name: None,
 		}
 	}
 }
@@ -125,6 +128,8 @@ pub struct StagedTransaction {
 	pub split_mismatch: bool,
 	/// The type says debit or credit and the sign says the other (IMP-2.2, L2).
 	pub type_mismatch: bool,
+	/// The row's type is something other than debit or credit, and the plan doesn't keep it (L14).
+	pub other_type: bool,
 	/// A merchant code or payee address the plan doesn't keep.
 	pub extra_fields: bool,
 	/// The row names a currency of its own (IMP-8.3, L13).
@@ -138,6 +143,7 @@ pub enum LossKind {
 	TypeDisagreesWithSign,
 	CategoriesNotImported,
 	TransfersAsOrdinary,
+	TransactionTypeNotKept,
 	SameAccountTransfer,
 	SplitMismatch,
 	BeforeStartingBalance,

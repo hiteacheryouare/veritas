@@ -303,14 +303,21 @@ fn preview_of(data: &BudgetData, shown: &Preview) -> Result<ImportPreview, CoreE
 			allowed_actions,
 		});
 	}
+	let mut row_counts = vec![0usize; staged.accounts.len()];
+	for row in &staged.transactions {
+		if let Some(count) = row_counts.get_mut(row.account) {
+			*count += 1;
+		}
+	}
 	let statements = staged
 		.accounts
 		.iter()
+		.zip(&row_counts)
 		.enumerate()
-		.map(|(index, account)| ImportStatement {
+		.map(|(index, (account, count))| ImportStatement {
 			index: u32::try_from(index).unwrap_or(u32::MAX),
 			label: account.label.clone(),
-			rows: u32::try_from(staged.rows_of(index).count()).unwrap_or(u32::MAX),
+			rows: u32::try_from(*count).unwrap_or(u32::MAX),
 		})
 		.collect();
 	Ok(ImportPreview {

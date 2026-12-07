@@ -76,6 +76,7 @@ fn row(id: Option<&str>, d: u32, minor: i64, payee: &str) -> StagedTransaction {
 		splits: Vec::new(),
 		split_mismatch: false,
 		type_mismatch: false,
+		other_type: false,
 		extra_fields: false,
 		original_currency: false,
 		correction: None,
@@ -471,7 +472,7 @@ fn rows_before_the_starting_balance_and_opening_balances_are_held_back_imp_4_3_i
 	);
 	assert_eq!(
 		message(LossKind::TransfersAsOrdinary).unwrap(),
-		"1 row is marked as a transfer in the file. It's imported as ordinary rows until you link them."
+		"1 row is marked as a transfer in the file. It's imported as an ordinary row. Select both legs and choose Make transfer to link them."
 	);
 }
 
@@ -617,4 +618,82 @@ fn a_real_file_reviewed_twice_after_importing_it_adds_nothing() {
 		.filter(|r| matches!(r.status, RowStatus::HeldBack(_)))
 		.count();
 	assert_eq!(held, 1, "the opening balance record");
+}
+
+#[test]
+fn an_opening_balance_is_held_back_under_the_files_own_account_name_imp_3_5() {
+	let mut data = budget();
+	if let Some(account) = data.accounts.get_mut(&AccountId::new("checking")) {
+		account.name = "Everyday".to_owned();
+	}
+	let mut opening = row(None, 12, 500_000, "Opening Balance");
+	opening.transfer_hint = Some("Checking".to_owned());
+	let mut plan = plan_of(vec![opening, row(None, 13, -1000, "Coffee")]);
+	plan.accounts[0].declared_name = Some("Checking".to_owned());
+	let context = ReviewContext {
+		data: &data,
+		target: &AccountId::new("checking"),
+		provider: ProviderId::QIF,
+		today: day(31),
+	};
+	let result = review(&context, &plan, 0);
+	assert_eq!(
+		statuses(&result),
+		vec![
+			RowStatus::HeldBack(HoldReason::TransferToSameAccount),
+			RowStatus::New
+		]
+	);
+	plan.accounts[0].declared_name = None;
+	let result = review(&context, &plan, 0);
+	assert_eq!(
+		statuses(&result)[0],
+		RowStatus::New,
+		"a file with no account name has nothing to compare, so the row stays a plain row"
+	);
+}
+
+#[test]
+fn a_correction_listed_before_its_target_is_not_applied_imp_7_1() {
+	let data = budget();
+	let mut replace = row(Some("B"), 5, -1500, "Fixed");
+	replace.correction = Some(veritas_providers::Correction {
+		target_id: "A".to_owned(),
+		action: CorrectionAction::Replace,
+	});
+	let result = run(
+		&data,
+		ProviderId::OFX,
+		vec![replace, row(Some("A"), 5, -1000, "Original")],
+	);
+	assert_eq!(
+		statuses(&result),
+		vec![RowStatus::CorrectionNotApplied, RowStatus::New]
+	);
+}
+
+#[test]
+fn a_type_the_plan_doesnt_keep_is_listed_l14() {
+	let data = budget();
+	let mut interest = row(Some("I"), 5, 107, "Interest");
+	interest.other_type = true;
+	let mut fee = row(Some("F"), 6, -500, "Fee");
+	fee.other_type = true;
+	let one = run(&data, ProviderId::OFX, vec![interest.clone()]);
+	let two = run(&data, ProviderId::OFX, vec![interest, fee, row(Some("D"), 7, -100, "Plain")]);
+	let line = |review: &Review| {
+		review
+			.losses
+			.iter()
+			.find(|l| l.kind == LossKind::TransactionTypeNotKept)
+			.map(|l| l.message.clone())
+	};
+	assert_eq!(
+		line(&one).unwrap(),
+		"1 row had a transaction type (such as interest, fee or transfer) that was not kept."
+	);
+	assert_eq!(
+		line(&two).unwrap(),
+		"2 rows had a transaction type (such as interest, fee or transfer) that was not kept."
+	);
 }

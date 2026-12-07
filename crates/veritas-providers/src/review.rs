@@ -167,11 +167,22 @@ pub fn review(ctx: &ReviewContext<'_>, plan: &StagedTransactions, account: usize
 		}
 	}
 
-	let target_name = data
+	let own_names: Vec<String> = data
 		.accounts
 		.get(target)
 		.map(|a| normalize_payee(&a.name))
-		.unwrap_or_default();
+		.into_iter()
+		.chain(
+			statement
+				.and_then(|s| s.declared_name.as_deref())
+				.map(normalize_payee),
+		)
+		.filter(|name| !name.is_empty())
+		.collect();
+	let file_ids: HashSet<&str> = rows
+		.iter()
+		.filter_map(|(_, row)| row.external_id.as_deref())
+		.collect();
 	let starting_balance_date = data
 		.transactions
 		.values()
@@ -214,7 +225,7 @@ pub fn review(ctx: &ReviewContext<'_>, plan: &StagedTransactions, account: usize
 		let id = row.external_id.as_deref();
 		let decided = if let Some(correction) = &row.correction {
 			let applied_before = seen_ids.contains(correction.target_id.as_str())
-				|| in_file_ids.contains(correction.target_id.as_str());
+				|| file_ids.contains(correction.target_id.as_str());
 			(correction.action == CorrectionAction::Delete || applied_before)
 				.then_some(RowStatus::CorrectionNotApplied)
 		} else {
@@ -242,7 +253,7 @@ pub fn review(ctx: &ReviewContext<'_>, plan: &StagedTransactions, account: usize
 			if row
 				.transfer_hint
 				.as_deref()
-				.is_some_and(|hint| normalize_payee(hint) == target_name)
+				.is_some_and(|hint| own_names.contains(&normalize_payee(hint)))
 			{
 				Some(RowStatus::HeldBack(HoldReason::TransferToSameAccount))
 			} else if starting_balance_date.is_some_and(|start| row.date < start) {
@@ -322,6 +333,9 @@ fn assign_matches(
 				payee,
 			});
 	}
+	for candidates in by_amount.values_mut() {
+		candidates.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.id.cmp(&b.id)));
+	}
 	struct Pair {
 		position: usize,
 		candidate: usize,
@@ -338,22 +352,26 @@ fn assign_matches(
 			continue;
 		};
 		let payee = normalize_payee(row.payee.as_deref().unwrap_or_default());
-		for (candidate, entered) in candidates.iter().enumerate() {
-			let distance = entered
+		let offset = |entered: &Candidate| {
+			entered
 				.date
 				.naive()
 				.signed_duration_since(row.date.naive())
 				.num_days()
-				.abs();
-			if distance <= MATCH_WINDOW_DAYS {
-				*fits.entry(position).or_insert(0) += 1;
-				pairs.push(Pair {
-					position,
-					candidate,
-					distance,
-					same_payee: !payee.is_empty() && entered.payee == payee,
-				});
+		};
+		let first = candidates.partition_point(|entered| offset(entered) < -MATCH_WINDOW_DAYS);
+		for (candidate, entered) in candidates.iter().enumerate().skip(first) {
+			let distance = offset(entered).abs();
+			if distance > MATCH_WINDOW_DAYS {
+				break;
 			}
+			*fits.entry(position).or_insert(0) += 1;
+			pairs.push(Pair {
+				position,
+				candidate,
+				distance,
+				same_payee: !payee.is_empty() && entered.payee == payee,
+			});
 		}
 	}
 	pairs.sort_by(|a, b| {
@@ -475,13 +493,20 @@ fn losses(
 		LossKind::TransfersAsOrdinary,
 		transfers,
 		format!(
-			"{} marked as a transfer in the file. {} as ordinary rows until you link them.",
+			"{} marked as {} in the file. {} imported as {}. Select both legs and choose Make transfer to link them.",
 			plural(transfers, "row is", "rows are"),
-			if transfers == 1 {
-				"It's imported"
-			} else {
-				"They're imported"
-			}
+			if transfers == 1 { "a transfer" } else { "transfers" },
+			if transfers == 1 { "It's" } else { "They're" },
+			if transfers == 1 { "an ordinary row" } else { "ordinary rows" }
+		),
+	);
+	let other_type = count(&|r| r.other_type);
+	push(
+		LossKind::TransactionTypeNotKept,
+		other_type,
+		format!(
+			"{} a transaction type (such as interest, fee or transfer) that was not kept.",
+			plural(other_type, "row had", "rows had")
 		),
 	);
 	push(

@@ -3,6 +3,8 @@
 //! sections are refused. A line is a one-letter code and a value, and `^` ends
 //! a record.
 
+use std::collections::HashMap;
+
 use veritas_domain::{CivilDate, Money};
 
 use crate::amount::{AmountError, parse_amount};
@@ -78,6 +80,7 @@ struct RawRecord {
 
 struct Scanned {
 	accounts: Vec<StagedAccount>,
+	account_by_label: HashMap<String, usize>,
 	records: Vec<RawRecord>,
 	memorized: usize,
 	unreadable: Vec<RejectedRow>,
@@ -106,6 +109,7 @@ fn type_label(code: &str) -> Option<(StagedAccountKind, &'static str)> {
 fn scan(text: &str) -> Result<Scanned, ImportError> {
 	let mut scanned = Scanned {
 		accounts: Vec::new(),
+		account_by_label: HashMap::new(),
 		records: Vec::new(),
 		memorized: 0,
 		unreadable: Vec::new(),
@@ -284,15 +288,15 @@ fn account_index(scanned: &mut Scanned, name: Option<&str>, kind: StagedAccountK
 		}
 		.to_owned(),
 	};
-	if let Some(found) = scanned
-		.accounts
-		.iter()
-		.position(|account| account.label == label)
-	{
-		return found;
+	if let Some(found) = scanned.account_by_label.get(&label) {
+		return *found;
 	}
-	scanned.accounts.push(StagedAccount::new(label, kind));
-	scanned.accounts.len() - 1
+	let index = scanned.accounts.len();
+	scanned.account_by_label.insert(label.clone(), index);
+	let mut account = StagedAccount::new(label, kind);
+	account.declared_name = name.map(str::to_owned);
+	scanned.accounts.push(account);
+	index
 }
 
 /// QIF dates: `M/D/YY`, `M/D'YY` (the apostrophe means 20YY), `D/M/YYYY`,
@@ -438,6 +442,15 @@ fn resolve(scanned: Scanned, options: &ImportOptions) -> Result<ImportPlan, Impo
 				);
 				continue;
 			}
+			Some(Err(AmountError::Ambiguous)) => {
+				reject(
+					&mut staged,
+					record.account,
+					record.line,
+					"its amount could be read two ways",
+				);
+				continue;
+			}
 			Some(Err(AmountError::TooLarge)) => {
 				reject(
 					&mut staged,
@@ -479,6 +492,7 @@ fn resolve(scanned: Scanned, options: &ImportOptions) -> Result<ImportPlan, Impo
 			splits,
 			split_mismatch,
 			type_mismatch: false,
+			other_type: false,
 			extra_fields: false,
 			original_currency: false,
 			correction: None,
