@@ -29,7 +29,7 @@ struct ChartColorTests {
 		#expect(RegisterRow.full("not a date") == "not a date")
 	}
 
-	@Test func sankeyGroupsTakeTheCategoryPaletteAndCategoriesTheirGroups() {
+	@Test func sankeyGroupsTakeTheChartSeriesAndCategoriesTheirGroups() {
 		let none = ReportLabels(hidden: false, archived: false, deleted: false, closedGoal: false, needsReview: false)
 		func node(_ kind: SankeyNodeKind, _ id: String?, column: UInt8) -> SankeyNode {
 			SankeyNode(key: SankeyNodeKey(kind: kind, id: id), name: id ?? "", value: 100, labels: none, count: 1, column: column)
@@ -54,8 +54,8 @@ struct ChartColorTests {
 
 		#expect(tokens.count == nodes.count)
 		#expect(Array(tokens[2...4]) == Array(SankeyCanvas.groupTokens.prefix(3)), "groups take the palette in order")
-		for skipped in [ColorToken.category2, .category4, .category9] {
-			#expect(!SankeyCanvas.groupTokens.contains(skipped), "\(skipped) belongs to income, debt paydown or the ninth series")
+		for skipped in [ColorToken.chartSeries2, .chartSeries3] {
+			#expect(!SankeyCanvas.groupTokens.contains(skipped), "\(skipped) is too near income's blue or debt paydown's brown")
 		}
 		#expect(tokens[8] == tokens[2], "rent takes housing's color")
 		#expect(tokens[9] == tokens[3] && tokens[10] == tokens[3], "groceries and gas take everyday's color")

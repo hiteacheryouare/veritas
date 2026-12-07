@@ -95,6 +95,16 @@ public extension MotionTransition {
 	/// Content replacing a spinner, or a sheet's step replacing the last.
 	static let fade = MotionTransition("fade", insertion: Side(.fast), removal: Side(.leave))
 
+	/// The Settings backdrop: it darkens in and out on the overlay curve.
+	static let scrim = MotionTransition("scrim", insertion: Side(.overlay), removal: Side(.overlay))
+
+	/// The Settings card rising 8 pt as the backdrop darkens, and settling back out.
+	static let dialog = MotionTransition(
+		"dialog",
+		insertion: Side(.overlay, offset: CGSize(width: 0, height: 8)),
+		removal: Side(.overlay, offset: CGSize(width: 0, height: 8))
+	)
+
 	/// Wrapped: the next card or spread.
 	static let turnForward = MotionTransition(
 		"turnForward",
@@ -109,7 +119,7 @@ public extension MotionTransition {
 		removal: Side(.turn, offset: CGSize(width: 12, height: 0))
 	)
 
-	static let all: [MotionTransition] = [.page, .push, .pop, .reveal, .rise, .fade, .turnForward, .turnBack]
+	static let all: [MotionTransition] = [.page, .push, .pop, .reveal, .rise, .fade, .scrim, .dialog, .turnForward, .turnBack]
 }
 
 // MARK: Running a change

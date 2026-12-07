@@ -4,7 +4,7 @@ Status: draft for the independent Fred's D49 review. Owner: Fred. Builds on debt
 
 ## TB-1 The To Budget card and its popover
 
-- **TB-1.1** The Budget screen shows the month's To Budget figure as a centred hero card. Its label follows Actual's (`ToBudgetAmount.tsx:59`): `To Budget:` when the figure is 0 or more and `Overbudgeted:` when it is negative. The figure is Actual's `to-budget` for the displayed month, unchanged (R-BUD-1).
+- **TB-1.1** The Budget screen shows the month's To Budget figure as a centred hero card. Its label follows Actual's (`ToBudgetAmount.tsx:59`): `To Budget:` when the figure is 0 or more and `Overbudgeted:` when it is negative. The figure is Actual's `to-budget` for the displayed month, unchanged (R-BUD-1). **The $0 state.** When the core's `allAssigned` is true, the card is teal (`color-to-budget-done`) and shows a check and the words "All assigned" in place of the figure; VoiceOver still reads the amount. `allAssigned` is `toBudget == 0 && (budgetedTotal > 0 || forNextMonth > 0)`: $0 because money was assigned or held. An empty month is $0 too, but nothing was assigned in it, so it keeps "To Budget: $0.00" in the normal accent. The shell never derives the flag from an amount.
 - **TB-1.2** Clicking the card opens a popover with these rows, each with a subtitle that says what it would do before it is clicked:
   - **Assign to underfunded** (TB-3)
   - **Fund goals' monthly** (TB-4)
@@ -106,3 +106,34 @@ Month `M` is 2026-11. Envelopes in Budget screen order: Groceries, Gas, Insuranc
 - **TB-10.3** **Implementation note: apply each write before planning the next.** A command that touches several envelopes must apply each write to its working copy of the sheet, and read To Budget, each budgeted amount and the month's notes from that updated copy, before it plans the next write. Planning every write from the sheet as it was at the start has two faults: the clamps never shrink, so the total can exceed To Budget (TB-2.2), and each movement note is built on the month's old notes and overwrites the one before instead of appending (TB-3.2). Examples 1 and 2 catch both: example 1 must append two notes, and example 2 must stop at 10000.
 - **TB-10.4** **Undo.** A budget cell the command created comes back from undo as a 0-budgeted row, because the session's undo retires a created cell and does not delete it. It carries no goal figure: a cell these commands create is written with the budgeted amount only, and the retired form of a created cell clears `goal` and `long_goal` (MIG-7.5). Changed cells and notes return exactly (TB-2.4).
 
+
+## TB-11 The hero's figures and allocation bar
+
+The To Budget card shows the totals Actual shows beside To Budget, and a bar of where the month's money went. Every figure is a core field (TB-10.1's rule); the shell adds, negates and classifies nothing; it only chooses which core stats to show.
+
+**The identity.** `To Budget = (income + from last month) + overspent last month (at most 0) - the expense groups' budgeted - held for next month`. Spending is not in it: a purchase lowers its envelope, not To Budget.
+
+- **TB-11.1** **Stats.** Four, in this order, each its own accessibility element:
+  - **Available funds**, `availableFunds`: Actual's `available-funds`, income plus from last month. A tooltip names the two: "Income {x}, From last month {y}". Always shown.
+  - **Overspent in {previous month}**, `overspentLastMonth`, as it comes (at most 0). Shown only when not 0.
+  - **Budgeted**, `budgetedTotal`: the sum of `budgeted` over every expense group, hidden groups included, as a positive figure. `BudgetMonth.budgeted` is Actual's negated total; the shell never negates it. Always shown.
+  - **Held for next month**, `forNextMonth`. Shown only when above 0.
+
+  "Income" and "Spent" are not headline stats. Income alone does not reconcile with To Budget (income 500000, from last month 100000, budgeted 440000 gives To Budget 160000 with nothing overspent or held, not the 60000 that income minus budgeted suggests), and Spent does not enter To Budget and includes debt paydown and savings envelopes, which are not spending (CLS-9). Both stay where they are: Income in the Available funds tooltip, Spent in each envelope's column. The word is "Budgeted", Actual's and the column header's; "Assign" stays a verb ("Assign to underfunded", "All assigned").
+- **TB-11.2** **Allocation.** `allocation` is an ordered list the core builds from the same sheet: one segment per expense group with `budgeted` above 0 (hidden groups too, labelled "{name} (hidden)"), then "Held for next month" when above 0, then "To Budget" (the hatched stretch) when above 0. When any expense group is below 0, a legend entry "Reduced by" holds the sum of what those groups took out, and when To Budget is below 0 a last entry "Overbudgeted" holds the amount over. Those two entries have no width, and no hatched stretch is drawn when To Budget is below 0. The core builds the "Overbudgeted" entry before it checks for an empty list, so it shows even when nothing is budgeted or held.
+
+  Each segment has its true `amount` and a `weight`. The weights are taken in bar order and cut at `max(0, availableFunds + overspentLastMonth)`, the money there was to budget: the segment that crosses the limit is cut, later ones get 0, and `Reduced by` and `Overbudgeted` are 0. So the bar is never wider than that money, with or without a negative group or an overbudgeted month. The shell draws by `weight`, adds no clipping, and shows no percentage. The legend keeps the true amounts. The list is empty only when To Budget is 0 and there is nothing budgeted, held or left.
+- **TB-11.3** **Where it shows.** Not in a tracking budget (no To Budget, no carry-in, no hold). The card in Dense keeps the stats and drops the bar and legend.
+- **TB-11.4** **Wording.** Legend entries are "{label} {amount}": "Bills $2,500.00", "Old (hidden) $100.00", "Held for next month $400.00", To Budget $1,000.00", "Reduced by $50.00", "Overbudgeted $500.00". No percentages and no caption. VoiceOver reads the bar and legend as one element, "Budget allocation", whose value is the entries in bar order joined by ", ".
+
+**Worked examples (tests).** Amounts in cents.
+
+- **A.** Income 500000, from last month 100000, overspent last month -20000. Groups Bills 250000, Everyday 150000, Fun 30000, Old (hidden) 10000. Held 40000. Available funds 600000, Budgeted 440000, To Budget 600000 - 20000 - 440000 - 40000 = 100000. The segments are 250000, 150000, 30000, 10000, 40000 and 100000, which sum to 580000, the money there was to budget (600000 - 20000).
+- **B.** Income 300000, Bills 250000, Fun 100000. To Budget -50000. Two group segments with weights 250000 and 50000, which sum to 300000, no hatched stretch, and the legend ends "Overbudgeted $500.00". The legend still reads "Fun $1,000.00".
+- **F.** Income 100000, overspent last month -150000, nothing budgeted. To Budget -50000. The only entry is "Overbudgeted $500.00", with weight 0.
+- **G.** Bills 20000 and Refund -5000, 16000 to budget, To Budget 1000. Bills weight 16000, "To Budget" weight 0, and the legend ends "Reduced by $50.00".
+- **C.** Income 300000, budgeted 300000. To Budget 0: no hatched stretch.
+- **D.** Income 0, from last month 80000, nothing budgeted. Available funds 80000; the bar is one hatched stretch of 80000.
+- **E.** Everything 0: no bar.
+
+**Open for Ryan (defaults stand).** Many groups: every group is drawn and the legend wraps; the alternative is for the core to fold the smallest into "Other groups". A group with a negative total draws nothing and adds the "Reduced by" line (Fred's ruling).

@@ -10,6 +10,9 @@ public enum ToBudgetWords {
 		case goals
 	}
 
+	/// What the card says at $0, in place of the figure.
+	public static let allAssigned = "All assigned"
+
 	/// TB-1.1: Actual's label.
 	public static func label(_ state: ToBudgetState) -> String {
 		state == .overbudgeted ? "Overbudgeted:" : "To Budget:"

@@ -7,7 +7,7 @@ public extension ColorToken {
 	static let surfaceRaised = ColorToken(light: RGBA(0xfbfbfc), dark: RGBA(0x2e2e34))
 	static let surfaceField = ColorToken(light: RGBA(0xfdfdfe), dark: RGBA(0x1a1a1e))
 	static let surfacePaper = ColorToken(light: RGBA(0xfcfcfa), dark: RGBA(0xf4f4f1))
-	static let surfaceScrim = ColorToken(light: RGBA(0x1c1e26, alpha: 0.22), dark: RGBA(0x06060c, alpha: 0.45))
+	static let surfaceScrim = ColorToken(light: RGBA(0x000000, alpha: 0.5), dark: RGBA(0x000000, alpha: 0.65))
 	static let surfaceHover = ColorToken(light: RGBA(0x14161e, alpha: 0.04), dark: RGBA(0xf0f0fa, alpha: 0.05))
 	static let surfaceControl = ColorToken(light: RGBA(0xfafafc, alpha: 0.85), dark: RGBA(0x3c3d44, alpha: 0.8))
 	static let edgeWindow = ColorToken(light: RGBA(0x14161e, alpha: 0.12), dark: RGBA(0xf0f0fa, alpha: 0.12))
@@ -19,18 +19,22 @@ public extension ColorToken {
 	static let textSecondary = ColorToken(light: RGBA(0x5d5d66), dark: RGBA(0xb0b0b9))
 	static let textTertiary = ColorToken(light: RGBA(0x5f5f68), dark: RGBA(0xafafb7))
 	static let textPaper = ColorToken(light: RGBA(0x23232a), dark: RGBA(0x23232a))
-	static let accent = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x98acff))
-	static let accentFill = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x98acff))
-	static let accentSoft = ColorToken(light: RGBA(0x23169c, alpha: 0.1), dark: RGBA(0x98acff, alpha: 0.14))
+	static var accent: ColorToken { AccentSelection.shared.choice.ink }
+	static var accentFill: ColorToken { AccentSelection.shared.choice.fill }
+	static var accentSoft: ColorToken { AccentSelection.shared.choice.soft }
 	static let surfaceSelected = ColorToken(light: RGBA(0x14161e, alpha: 0.08), dark: RGBA(0xf0f0fa, alpha: 0.12))
-	static let focusRing = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x98acff))
-	static let textOnAccent = ColorToken(light: RGBA(0xf5f5f7), dark: RGBA(0x1c1c21))
+	static var focusRing: ColorToken { AccentSelection.shared.choice.ink }
+	static let textOnAccent = ColorToken(light: RGBA(0xf5f5f7), dark: RGBA(0xf5f5f7))
 	static let brandSecondary = ColorToken(light: RGBA(0x00688b), dark: RGBA(0x59bbe6))
 	static let brandSecondaryFill = ColorToken(light: RGBA(0x007ea7), dark: RGBA(0x007ea7))
 	static let brand = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x23169c))
 	static let textOnBrand = ColorToken(light: RGBA(0xf5f5f7), dark: RGBA(0xf5f5f7))
 	static let brandDeep = ColorToken(light: RGBA(0x1b107e), dark: RGBA(0x120a4e))
 	static let textOnBrandSecondary = ColorToken(light: RGBA(0xcfcbf2), dark: RGBA(0xcfcbf2))
+	static let toBudgetOver = ColorToken(light: RGBA(0x8e0b20), dark: RGBA(0x8e0b20))
+	static let toBudgetDone = ColorToken(light: RGBA(0x007ea7), dark: RGBA(0x007ea7))
+	static let textOnToBudgetDone = ColorToken(light: RGBA(0xffffff), dark: RGBA(0xffffff))
+	static let shadow = ColorToken(light: RGBA(0x000000, alpha: 0.18), dark: RGBA(0x000000, alpha: 0.4))
 	static let track = ColorToken(light: RGBA(0x14161e, alpha: 0.08), dark: RGBA(0xf0f0fa, alpha: 0.09))
 	static let moneyAvailable = ColorToken(light: RGBA(0x036f46), dark: RGBA(0x56e39f))
 	static let moneyAvailableFill = ColorToken(light: RGBA(0x56e39f), dark: RGBA(0x56e39f))
@@ -48,24 +52,13 @@ public extension ColorToken {
 	static let chartUnallocated = ColorToken(light: RGBA(0x007ea7, alpha: 0.35), dark: RGBA(0x007ea7, alpha: 0.4))
 	static let chartBand = ColorToken(light: RGBA(0x3a3a42, alpha: 0.2), dark: RGBA(0xe2e2e8, alpha: 0.2))
 	static let chartGrid = ColorToken(light: RGBA(0x14161e, alpha: 0.07), dark: RGBA(0xf0f0fa, alpha: 0.07))
-	static let category1 = ColorToken(light: RGBA(0x23169c), dark: RGBA(0x7285db))
-	static let category2 = ColorToken(light: RGBA(0x007ea7), dark: RGBA(0x86d7fd))
-	static let category3 = ColorToken(light: RGBA(0x9c76e3), dark: RGBA(0xaf92eb))
-	static let category4 = ColorToken(light: RGBA(0xb87c58), dark: RGBA(0xe0a17c))
-	static let category5 = ColorToken(light: RGBA(0x6b106c), dark: RGBA(0xb66eb4))
-	static let category6 = ColorToken(light: RGBA(0x03544b), dark: RGBA(0x70b3a8))
-	static let category7 = ColorToken(light: RGBA(0x4e6376), dark: RGBA(0xaac1d6))
-	static let category8 = ColorToken(light: RGBA(0x707102), dark: RGBA(0x909235))
-	static let category9 = ColorToken(light: RGBA(0x544f08), dark: RGBA(0xd2ce8d))
-	static let scenarioBaseline = ColorToken(light: RGBA(0x3a3a42), dark: RGBA(0xe2e2e8))
-	static let scenario1 = ColorToken(light: RGBA(0x2f84dc), dark: RGBA(0x5eaaf5))
-	static let scenario2 = ColorToken(light: RGBA(0x8b5e34), dark: RGBA(0xc99a6b))
-	static let scenario3 = ColorToken(light: RGBA(0x0f8a9a), dark: RGBA(0x4cc0cf))
-}
-
-public extension ColorToken {
-	/// Chart categories (design/tokens.md, Categories): Actual's chart colors 1 to 9, one each.
-	static let categories: [ColorToken] = [.category1, .category2, .category3, .category4, .category5, .category6, .category7, .category8, .category9]
+	static let chartBaseline = ColorToken(light: RGBA(0x3a3a42), dark: RGBA(0xe2e2e8))
+	static let chartSeries1 = ColorToken(light: RGBA(0xb83f6a), dark: RGBA(0xc24973))
+	static let chartSeries2 = ColorToken(light: RGBA(0x15bdfc), dark: RGBA(0x12ace6))
+	static let chartSeries3 = ColorToken(light: RGBA(0xab5803), dark: RGBA(0xb75f0b))
+	static let chartSeries4 = ColorToken(light: RGBA(0x1cc6c2), dark: RGBA(0x02b5b2))
+	static let chartSeries5 = ColorToken(light: RGBA(0x3a6cce), dark: RGBA(0x4376d8))
+	static let chartSeries6 = ColorToken(light: RGBA(0x9dbd37), dark: RGBA(0x8ead20))
 }
 
 public extension ShapeStyle where Self == Color {
@@ -99,6 +92,10 @@ public extension ShapeStyle where Self == Color {
 	static var textOnBrand: Color { Color(ColorToken.textOnBrand) }
 	static var brandDeep: Color { Color(ColorToken.brandDeep) }
 	static var textOnBrandSecondary: Color { Color(ColorToken.textOnBrandSecondary) }
+	static var toBudgetOver: Color { Color(ColorToken.toBudgetOver) }
+	static var toBudgetDone: Color { Color(ColorToken.toBudgetDone) }
+	static var textOnToBudgetDone: Color { Color(ColorToken.textOnToBudgetDone) }
+	static var shadow: Color { Color(ColorToken.shadow) }
 	static var track: Color { Color(ColorToken.track) }
 	static var moneyAvailable: Color { Color(ColorToken.moneyAvailable) }
 	static var moneyAvailableFill: Color { Color(ColorToken.moneyAvailableFill) }
@@ -116,10 +113,13 @@ public extension ShapeStyle where Self == Color {
 	static var chartUnallocated: Color { Color(ColorToken.chartUnallocated) }
 	static var chartBand: Color { Color(ColorToken.chartBand) }
 	static var chartGrid: Color { Color(ColorToken.chartGrid) }
-	static var scenarioBaseline: Color { Color(ColorToken.scenarioBaseline) }
-	static var scenario1: Color { Color(ColorToken.scenario1) }
-	static var scenario2: Color { Color(ColorToken.scenario2) }
-	static var scenario3: Color { Color(ColorToken.scenario3) }
+	static var chartBaseline: Color { Color(ColorToken.chartBaseline) }
+	static var chartSeries1: Color { Color(ColorToken.chartSeries1) }
+	static var chartSeries2: Color { Color(ColorToken.chartSeries2) }
+	static var chartSeries3: Color { Color(ColorToken.chartSeries3) }
+	static var chartSeries4: Color { Color(ColorToken.chartSeries4) }
+	static var chartSeries5: Color { Color(ColorToken.chartSeries5) }
+	static var chartSeries6: Color { Color(ColorToken.chartSeries6) }
 }
 
 extension ColorToken {
@@ -142,11 +142,11 @@ extension ColorToken {
 		"text-secondary": .textSecondary,
 		"text-tertiary": .textTertiary,
 		"text-paper": .textPaper,
-		"accent": .accent,
-		"accent-fill": .accentFill,
-		"accent-soft": .accentSoft,
+		"accent": AccentChoice.default.ink,
+		"accent-fill": AccentChoice.default.fill,
+		"accent-soft": AccentChoice.default.soft,
 		"surface-selected": .surfaceSelected,
-		"focus-ring": .focusRing,
+		"focus-ring": AccentChoice.default.ink,
 		"text-on-accent": .textOnAccent,
 		"brand-secondary": .brandSecondary,
 		"brand-secondary-fill": .brandSecondaryFill,
@@ -154,6 +154,10 @@ extension ColorToken {
 		"text-on-brand": .textOnBrand,
 		"brand-deep": .brandDeep,
 		"text-on-brand-secondary": .textOnBrandSecondary,
+		"to-budget-over": .toBudgetOver,
+		"to-budget-done": .toBudgetDone,
+		"text-on-to-budget-done": .textOnToBudgetDone,
+		"shadow": .shadow,
 		"track": .track,
 		"money-available": .moneyAvailable,
 		"money-available-fill": .moneyAvailableFill,
@@ -171,18 +175,12 @@ extension ColorToken {
 		"chart-unallocated": .chartUnallocated,
 		"chart-band": .chartBand,
 		"chart-grid": .chartGrid,
-		"category-1": .category1,
-		"category-2": .category2,
-		"category-3": .category3,
-		"category-4": .category4,
-		"category-5": .category5,
-		"category-6": .category6,
-		"category-7": .category7,
-		"category-8": .category8,
-		"category-9": .category9,
-		"scenario-baseline": .scenarioBaseline,
-		"scenario-1": .scenario1,
-		"scenario-2": .scenario2,
-		"scenario-3": .scenario3
+		"chart-baseline": .chartBaseline,
+		"chart-series-1": .chartSeries1,
+		"chart-series-2": .chartSeries2,
+		"chart-series-3": .chartSeries3,
+		"chart-series-4": .chartSeries4,
+		"chart-series-5": .chartSeries5,
+		"chart-series-6": .chartSeries6,
 	]
 }

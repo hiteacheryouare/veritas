@@ -17,6 +17,8 @@ struct EnvelopeRowView: View {
 	@State private var removal: BudgetScreenModel.Removal?
 	@State private var isMovingHistory = false
 	@State private var isChoosingEmoji = false
+	@State private var isHoveringBudgeted = false
+	@State private var snaps = 0
 	@State private var goalEditor: TurnIntoGoalModel?
 	@Environment(\.identities) private var identities
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -49,7 +51,7 @@ struct EnvelopeRowView: View {
 			if let field {
 				EditPreview(field: field, format: screen.format)
 			} else if !isIncome {
-				DrainBar(fill: envelope.fill, tone: envelope.tone.design)
+				DrainBar(fill: envelope.fill, tone: envelope.tone.design, snaps: snaps)
 			}
 		} budgeted: {
 			budgeted
@@ -66,6 +68,9 @@ struct EnvelopeRowView: View {
 		}
 		.frame(height: dense ? Size.rowDense : Size.row)
 		.opacity(envelope.hidden ? 0.5 : 1)
+		.onChange(of: screen.barReading(envelope.id)) { old, new in
+			if let old, let new, BarSnap.plays(from: old, to: new) { snaps += 1 }
+		}
 		.background(isSelected || field != nil ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
 		.motion(.fast, value: isSelected)
 		.contentShape(.rect)
@@ -139,10 +144,20 @@ struct EnvelopeRowView: View {
 					.rowFigureChange(envelope.budgeted)
 					.foregroundStyle(envelope.budgeted == 0 ? Color(ColorToken.moneyNeutral) : Color.textPrimary)
 					.frame(maxWidth: .infinity, alignment: .trailing)
+					.background {
+						RoundedRectangle(cornerRadius: Radius.field)
+							.fill(Color.surfaceField)
+							.overlay { RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.edgeControl) }
+							.padding(.horizontal, -6)
+							.padding(.vertical, -3)
+							.opacity(isHoveringBudgeted && !screen.isReadOnly ? 1 : 0)
+					}
 					.contentShape(.rect)
 			}
 			.buttonStyle(.plain)
 			.disabled(screen.isReadOnly)
+			.onHover { isHoveringBudgeted = $0 }
+			.motion(.instant, value: isHoveringBudgeted)
 			.accessibilityLabel("Budgeted \(screen.format.amount(envelope.budgeted))")
 			.accessibilityIdentifier("envelope.\(envelope.id).budgeted")
 		}

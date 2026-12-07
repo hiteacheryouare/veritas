@@ -336,7 +336,7 @@ private struct WidgetCard: View {
 			if let notice = card.notice {
 				Text(notice)
 					.font(.text(.caption))
-					.foregroundStyle(.secondary)
+					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("widget.\(card.id).notice")
 			}
 		}
@@ -1063,8 +1063,8 @@ enum ForecastLineStyle {
 	static func color(_ index: Int) -> Color {
 		switch index % 4 {
 		case 0: .chartMark(.moneyIncomeFill)
-		case 1: CardPalette.mark(0)
-		case 2: CardPalette.mark(3)
+		case 1: .chartSeriesMark(0)
+		case 2: .chartSeriesMark(2)
 		default: .chartMark(.chartExpense)
 		}
 	}
@@ -1461,12 +1461,10 @@ struct SankeyReadoutView: View {
 }
 
 /// The core's chart colours (Actual's `chartQual1` to `chartQual9`), drawn
-/// in Veritas's category palette. Money-state colours never stand in for a category.
+/// in Veritas's chart series. Money-state colours never stand in for a category.
 enum CardPalette {
-	static let tokens = ColorToken.categories
-
 	static func token(_ index: UInt8) -> ColorToken {
-		tokens[Int(index) % tokens.count]
+		ChartPalette.series(Int(index))
 	}
 
 	static func color(_ index: UInt8) -> Color { Color(token(index)) }

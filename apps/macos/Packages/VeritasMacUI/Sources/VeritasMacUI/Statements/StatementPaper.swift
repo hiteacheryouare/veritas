@@ -98,7 +98,7 @@ struct StatementPaper: View {
 		.background {
 			RoundedRectangle(cornerRadius: 4)
 				.fill(.surfacePaper)
-				.shadow(color: .black.opacity(0.14), radius: 14, y: 6)
+				.shadow(color: .shadow, radius: 14, y: 6)
 		}
 		.environment(\.colorScheme, .light)
 		.containerIdentifier("statements.paper")

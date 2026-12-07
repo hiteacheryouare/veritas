@@ -88,7 +88,7 @@ struct MotionFrameStripTests {
 	// MARK: Drawing
 
 	private func image(_ view: some View, settle: TimeInterval = 0.4) throws -> NSImage {
-		let host = NSHostingView(rootView: view.tint(Color.accent).background(.surfaceWindow))
+		let host = NSHostingView(rootView: view.tint(Color.accentFill).background(.surfaceWindow))
 		host.frame.size = Self.size
 		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
 		window.appearance = NSAppearance(named: .aqua)

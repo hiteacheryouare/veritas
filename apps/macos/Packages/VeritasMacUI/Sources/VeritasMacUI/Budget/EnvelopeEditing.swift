@@ -85,7 +85,7 @@ struct DeleteMovingHistorySheet: View {
 			}
 			if let warning = taxWarning {
 				Label(warning, systemImage: "exclamationmark.triangle")
-					.foregroundStyle(.secondary)
+					.foregroundStyle(.textSecondary)
 					.fixedSize(horizontal: false, vertical: true)
 					.accessibilityIdentifier("deleteMoving.taxWarning")
 			}

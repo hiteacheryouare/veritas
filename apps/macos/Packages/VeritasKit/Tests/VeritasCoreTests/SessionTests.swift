@@ -299,13 +299,22 @@ private func importCancellably(zip: String, into directory: String) async throws
 	}
 }
 
+/// The suite runs hundreds of tests at once, so the cooperative pool can be busy
+/// for longer than the import takes and a sleeping task would resume after it ended.
+/// A thread of its own cancels on time either way, and the cancel still goes
+/// through the task's cancellation handler.
+private func cancelFromItsOwnThread(_ task: Task<Session, any Error>, after seconds: TimeInterval) {
+	Thread.detachNewThread {
+		Thread.sleep(forTimeInterval: seconds)
+		task.cancel()
+	}
+}
+
 @Test func cancellingAnImportMidFlightLeavesNothingBehind() async throws {
 	let scratch = try Scratch()
 	let zip = repoRoot.appending(path: "fixtures/synthetic/perf-100k.zip").path
 	let task = Task { try await importCancellably(zip: zip, into: scratch.budget) }
-	try await Task.sleep(for: .milliseconds(20))
-
-	task.cancel()
+	cancelFromItsOwnThread(task, after: 0.02)
 
 	await #expect {
 		_ = try await task.value

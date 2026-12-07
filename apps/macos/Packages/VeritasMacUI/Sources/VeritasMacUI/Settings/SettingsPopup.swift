@@ -2,34 +2,43 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// Settings as a popup over the workspace: an index of groups with a search
-/// box, and a page per group that slides in. Esc or a click outside closes it.
+/// Settings as a dialog over the workspace: sections down the left, the open
+/// section on the right and a search box that replaces it with results. The page
+/// behind blurs and darkens (`WorkspaceView`). Esc, the close button or a click
+/// outside closes it.
 struct SettingsPopup: View {
 	@Bindable var model: WorkspaceModel
 	@Environment(AssistantSettings.self) private var assistant: AssistantSettings?
-	@State private var group: SettingsGroup?
+	@State private var group = SettingsGroup.appearance
 	@State private var query = ""
-	@State private var goingBack = false
 	@State private var pendingTarget: String?
 	@State private var highlight: String?
 	@FocusState private var isSearchFocused: Bool
 	@FocusState private var isCardFocused: Bool
-	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+	init(model: WorkspaceModel, group: SettingsGroup = .appearance) {
+		self.model = model
+		_group = State(initialValue: group)
+	}
 
 	private var groups: [SettingsGroup] {
 		SettingsGroup.allCases.filter { $0 != .assistant || assistant != nil }
 	}
 
+	private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+
 	var body: some View {
 		ZStack {
 			Rectangle()
-				.fill(.thinMaterial)
+				.fill(Color.surfaceScrim)
+				.overlay { if reduceTransparency { Rectangle().fill(Color.surfaceScrim) } }
 				.contentShape(.rect)
 				.onTapGesture(perform: close)
-				.motionTransition(.fade)
+				.motionTransition(.scrim)
 				.accessibilityHidden(true)
 			card
-				.motionTransition(.rise)
+				.motionTransition(.dialog)
 		}
 		.background {
 			Button("Close settings", action: close)
@@ -40,59 +49,70 @@ struct SettingsPopup: View {
 	}
 
 	private var card: some View {
-		VStack(spacing: 0) {
-			header
+		HStack(spacing: 0) {
+			sidebar
 			Divider()
-			ZStack {
-				if let group {
-					page(group)
-						.motionTransition(goingBack ? .pop : .push)
-				} else {
-					index
-						.motionTransition(goingBack ? .pop : .push)
-				}
+			VStack(spacing: 0) {
+				header
+				Divider()
+				pane
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+					.clipped()
 			}
-			.frame(maxWidth: .infinity, maxHeight: .infinity)
-			.clipped()
 		}
-		.frame(width: 580, height: 540)
-		.background(.regularMaterial, in: .rect(cornerRadius: Radius.sheet))
+		.frame(width: 800, height: 540)
+		.background(.surfaceRaised, in: .rect(cornerRadius: Radius.sheet))
+		.clipShape(.rect(cornerRadius: Radius.sheet))
 		.overlay { RoundedRectangle(cornerRadius: Radius.sheet).strokeBorder(Color.edgeGrouped) }
-		.shadow(color: .black.opacity(0.25), radius: 32, y: 12)
+		.shadow(color: .shadow, radius: 32, y: 12)
 		.environment(\.settingsHighlight, highlight)
 		.focusable()
 		.focusEffectDisabled()
 		.focused($isCardFocused)
+		.defaultFocus($isSearchFocused, true)
+		.onAppear { isSearchFocused = true }
 		.accessibilityAddTraits(.isModal)
 		.containerIdentifier("screen.settings")
 	}
 
+	private var sidebar: some View {
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			searchField
+			VStack(alignment: .leading, spacing: 2) {
+				ForEach(groups) { entry in
+					SettingsSidebarRow(group: entry, isSelected: entry == group && !isSearching) { show(entry) }
+				}
+			}
+			Spacer(minLength: 0)
+		}
+		.padding(Spacing.s3)
+		.frame(width: 252)
+		.frame(maxHeight: .infinity)
+		.background(.surfaceWindow)
+	}
+
 	private var header: some View {
 		HStack(spacing: Spacing.s3) {
-			if let group {
-				ZStack {
-					Text("\(group.emoji) \(group.title)")
-						.font(.text(.heading, weight: .semibold))
-					HStack {
-						Button {
-							show(nil)
-						} label: {
-							Label("Settings", systemImage: "chevron.left")
-						}
-						.buttonStyle(.plain)
-						.foregroundStyle(.accent)
-						.accessibilityIdentifier("settings.back")
-						Spacer()
-					}
-				}
-			} else {
-				Text("Settings")
-					.font(.text(.heading, weight: .semibold))
-				searchField
+			Text(isSearching ? "Search results" : group.title)
+				.font(.text(.title, weight: .semibold))
+				.accessibilityAddTraits(.isHeader)
+			Spacer()
+			Button(action: close) {
+				Image(systemName: "xmark")
+					.font(.system(size: 12, weight: .semibold))
+					.foregroundStyle(.textSecondary)
+					.frame(width: 26, height: 26)
+					.background(.surfaceControl, in: .circle)
+					.overlay { Circle().strokeBorder(Color.edgeControl) }
+					.contentShape(.circle)
 			}
+			.buttonStyle(.plain)
+			.help("Close (Esc)")
+			.accessibilityLabel("Close settings")
+			.accessibilityIdentifier("settings.close")
 		}
 		.padding(.horizontal, Spacing.s5)
-		.frame(height: 52)
+		.frame(height: 56)
 	}
 
 	private var searchField: some View {
@@ -120,24 +140,29 @@ struct SettingsPopup: View {
 		.overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.edgeControl) }
 	}
 
-	@ViewBuilder private var index: some View {
-		let results = SettingsCatalog.search(query, groups: groups)
-		ScrollView {
+	@ViewBuilder private var pane: some View {
+		if isSearching {
+			results
+		} else {
+			page(group)
+				.id(group)
+				.motionTransition(.fade)
+		}
+	}
+
+	private var results: some View {
+		let hits = SettingsCatalog.search(query, groups: groups, format: model.format)
+		return ScrollView {
 			VStack(spacing: Spacing.s2) {
-				if query.trimmingCharacters(in: .whitespaces).isEmpty {
-					ForEach(groups) { group in
-						SettingsGroupRow(emoji: group.emoji, title: group.title, detail: group.summary) { show(group) }
-							.accessibilityIdentifier("settings.group.\(group.rawValue)")
-					}
-				} else if results.isEmpty {
+				if hits.isEmpty {
 					Text("No settings match \"\(query)\"")
 						.foregroundStyle(.textSecondary)
 						.frame(maxWidth: .infinity)
 						.padding(.top, Spacing.s6)
 						.accessibilityIdentifier("settings.noResults")
 				} else {
-					ForEach(results) { result in
-						SettingsGroupRow(emoji: result.group.emoji, title: result.title, detail: result.target == nil ? result.group.summary : result.group.title) {
+					ForEach(hits) { result in
+						SettingsResultRow(group: result.group, title: result.title, detail: result.target == nil ? result.group.summary : result.group.title) {
 							show(result.group, target: result.target)
 						}
 						.accessibilityIdentifier("settings.result.\(result.id)")
@@ -146,8 +171,6 @@ struct SettingsPopup: View {
 			}
 			.padding(Spacing.s4)
 		}
-		.defaultFocus($isSearchFocused, true)
-		.onAppear { isSearchFocused = true }
 	}
 
 	private func page(_ group: SettingsGroup) -> some View {
@@ -157,8 +180,7 @@ struct SettingsPopup: View {
 			}
 			.task(id: pendingTarget) {
 				guard let target = pendingTarget else { return }
-				// The page has to finish sliding in before the scroll lands.
-				try? await Task.sleep(for: .seconds(Motion.push.duration(reduceMotion: reduceMotion) * Motion.timeScale))
+				try? await Task.sleep(for: .seconds(Motion.Duration.fast * Motion.timeScale))
 				proxy.scrollTo(target, anchor: .center)
 				highlight = target
 				pendingTarget = nil
@@ -170,14 +192,20 @@ struct SettingsPopup: View {
 
 	@ViewBuilder private func content(for group: SettingsGroup) -> some View {
 		switch group {
+		case .appearance:
+			AppearanceSettingsView()
+		case .budget:
+			BudgetBehaviorSettingsView(model: model)
+		case .layout:
+			LayoutSettingsView(model: model)
+		case .nudges:
+			NudgesSettingsView(model: model)
 		case .backups:
 			if let settings = model.settings {
 				BackupSettingsView(settings: settings)
 			}
 		case .actual:
 			ActualSettingsView(model: model)
-		case .appearance:
-			AppearanceSettingsView()
 		case .assistant:
 			if let assistant {
 				AssistantSettingsView(settings: assistant)
@@ -185,14 +213,12 @@ struct SettingsPopup: View {
 		}
 	}
 
-	/// The direction is set one turn before the page changes, so the page that
-	/// leaves uses it too.
-	private func show(_ next: SettingsGroup?, target: String? = nil) {
-		goingBack = next == nil
+	private func show(_ next: SettingsGroup, target: String? = nil) {
+		query = ""
 		Task { @MainActor in
 			pendingTarget = target
 			group = next
-			if next != nil { isCardFocused = true }
+			isCardFocused = true
 		}
 	}
 
@@ -201,8 +227,40 @@ struct SettingsPopup: View {
 	}
 }
 
-private struct SettingsGroupRow: View {
-	let emoji: String
+private struct SettingsSidebarRow: View {
+	let group: SettingsGroup
+	let isSelected: Bool
+	let action: () -> Void
+	@State private var isHovering = false
+
+	var body: some View {
+		Button(action: action) {
+			HStack(spacing: Spacing.s3) {
+				Image(systemName: group.symbol)
+					.font(.system(size: 13, weight: .medium))
+					.frame(width: 20)
+					.accessibilityHidden(true)
+				Text(group.title)
+					.font(.text(.body, weight: isSelected ? .semibold : .regular))
+					.lineLimit(1)
+				Spacer(minLength: 0)
+			}
+			.foregroundStyle(isSelected ? .textPrimary : .textSecondary)
+			.padding(.horizontal, Spacing.s3)
+			.frame(height: 32)
+			.background(isSelected ? Color.surfaceSelected : isHovering ? Color.surfaceHover : .clear, in: .rect(cornerRadius: Radius.control))
+			.contentShape(.rect(cornerRadius: Radius.control))
+			.motion(.instant, value: isHovering)
+		}
+		.buttonStyle(.plain)
+		.onHover { isHovering = $0 }
+		.accessibilityAddTraits(isSelected ? .isSelected : [])
+		.accessibilityIdentifier("settings.group.\(group.rawValue)")
+	}
+}
+
+private struct SettingsResultRow: View {
+	let group: SettingsGroup
 	let title: String
 	let detail: String
 	let action: () -> Void
@@ -210,8 +268,9 @@ private struct SettingsGroupRow: View {
 	var body: some View {
 		Button(action: action) {
 			HStack(spacing: Spacing.s3) {
-				Text(emoji)
-					.font(.system(size: 22))
+				Image(systemName: group.symbol)
+					.font(.system(size: 15, weight: .medium))
+					.foregroundStyle(.textSecondary)
 					.frame(width: 36, height: 36)
 					.background(.surfaceControl, in: .rect(cornerRadius: Radius.control))
 					.accessibilityHidden(true)
@@ -275,6 +334,11 @@ private struct AppearanceSettingsView: View {
 				.accessibilityIdentifier("settings.appearance")
 			}
 			.settingsTarget("appearance.mode")
+			Divider().padding(.leading, Spacing.s4)
+			LabeledRow("Accent") {
+				AccentPicker()
+			}
+			.settingsTarget("appearance.accent")
 		}
 		.padding(Spacing.s5)
 		.frame(maxWidth: 640, alignment: .leading)

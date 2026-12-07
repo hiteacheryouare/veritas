@@ -21,6 +21,11 @@ public enum Size {
 	public static let ringLarge: CGFloat = 96
 }
 
+/// How far the page behind an overlay blurs.
+public enum Blur {
+	public static let scrim: CGFloat = 8
+}
+
 public enum Radius {
 	public static let window: CGFloat = 24
 	public static let panel: CGFloat = 18

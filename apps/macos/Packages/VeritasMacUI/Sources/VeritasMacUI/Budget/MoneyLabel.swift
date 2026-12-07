@@ -79,7 +79,11 @@ private struct RowFigureChange<Value: Equatable>: ViewModifier {
 struct DrainBar: View {
 	let fill: Double
 	let tone: VeritasDesign.MoneyTone
+	/// Counts up each time the envelope stops being overspent (`BarSnap`), and the bar glows once.
+	var snaps = 0
+	@State private var isGlowing = false
 	@Environment(\.shownMonth) private var shownMonth
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	var body: some View {
 		GeometryReader { proxy in
@@ -109,6 +113,21 @@ struct DrainBar: View {
 		.clipShape(.rect(cornerRadius: Radius.bar))
 		.motion(.fast, value: fill)
 		.still(whenChanging: shownMonth)
+		.overlay {
+			RoundedRectangle(cornerRadius: Radius.bar + 3)
+				.strokeBorder(Color(ColorToken.moneyAvailableFill), lineWidth: 3)
+				.padding(-3)
+				.opacity(isGlowing ? 0.55 : 0)
+				.motion(.sheet, value: isGlowing)
+		}
+		.onChange(of: snaps) {
+			guard !reduceMotion else { return }
+			isGlowing = true
+			Task { @MainActor in
+				try? await Task.sleep(for: .seconds(Motion.Duration.fast * Motion.timeScale))
+				isGlowing = false
+			}
+		}
 		.accessibilityHidden(true)
 	}
 }
