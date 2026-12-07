@@ -10,6 +10,8 @@ use veritas_providers::{
 	StagedTransactions, review,
 };
 
+type Flag = fn(&mut StagedTransaction);
+
 fn day(d: u32) -> CivilDate {
 	CivilDate::new(2026, 1, d).unwrap()
 }
@@ -62,7 +64,7 @@ fn every_review_loss_line_is_in_the_spec_word_for_word() {
 			last_reconciled: None,
 		},
 	);
-	let flags: [(&str, fn(&mut StagedTransaction)); 8] = [
+	let flags: [(&str, Flag); 8] = [
 		("type mismatch", |r| r.type_mismatch = true),
 		("category", |r| r.category_hint = Some("Food".to_owned())),
 		("transfer", |r| r.transfer_hint = Some("Savings".to_owned())),
@@ -79,7 +81,7 @@ fn every_review_loss_line_is_in_the_spec_word_for_word() {
 				"Checking".to_owned(),
 				StagedAccountKind::Bank,
 			)],
-			transactions: (1..=3).map(|n| row(n, &flag)).collect(),
+			transactions: (1..=3).map(|n| row(n, flag)).collect(),
 		};
 		let shown = review(
 			&ReviewContext {

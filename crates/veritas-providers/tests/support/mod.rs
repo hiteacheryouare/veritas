@@ -197,7 +197,7 @@ fn add_goal_scenario_and_meta(
 		Scenario {
 			id: ScenarioId::new("scenario-1"),
 			name: "Raise and a trip".to_owned(),
-			sort_order: 1_794_225_600_001.123_456_7,
+			sort_order: 1_794_225_600_001.123_5,
 			created_at: 1_794_225_600_001,
 			events: changes
 				.into_iter()
