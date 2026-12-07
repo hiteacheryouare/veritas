@@ -57,6 +57,12 @@ fn type_code(account_type: AccountType) -> &'static str {
 	}
 }
 
+/// SNAP-0.5: what the budget read does not say about a category.
+struct CategoryFlags {
+	archived: BTreeSet<String>,
+	closed_goal: BTreeSet<String>,
+}
+
 struct Figs {
 	accounts: Vec<Account>,
 	totals: Totals,
@@ -100,16 +106,27 @@ pub(super) fn build<B: Backend>(
 			.max(YearMonth::new(first_month.year, first_month.month)?);
 		let profit = net_profit_report(data, classification, first, this_month)?;
 		let (missed_bills, bills) = bill_figures(data, today, &types)?;
+		let goal_reads = goal_list(data, sheet, classification)?;
+		let flags = CategoryFlags {
+			archived: data
+				.category_meta
+				.iter()
+				.filter(|(_, meta)| meta.archived_on.is_some())
+				.map(|(id, _)| id.as_str().to_owned())
+				.collect(),
+			closed_goal: goal_reads
+				.goals
+				.iter()
+				.filter(|goal| goal.state == GoalState::Closed)
+				.map(|goal| goal.category_id.clone())
+				.collect(),
+		};
 		Ok(Figs {
 			accounts,
 			totals,
 			types,
-			months: month_figures(&asked)?,
-			goals: goal_list(data, sheet, classification)?
-				.goals
-				.iter()
-				.map(goal_figures)
-				.collect(),
+			months: month_figures(&asked, &flags)?,
+			goals: goal_reads.goals.iter().map(goal_figures).collect(),
 			missed_bills,
 			bills,
 			net_profit: profit
@@ -149,7 +166,8 @@ type AccountFigures = (Vec<Account>, Totals, BTreeMap<String, &'static str>);
 
 /// SNAP-1: balances come from the balance sheet as of `today`. The sheet
 /// gives what a liability owes as a positive number; this is the one place
-/// it is negated.
+/// it is negated. The type comes from the one liability test (ST-9.1,
+/// ST-11.9), not from the side of the sheet the line landed on.
 fn account_figures(
 	data: &BudgetData,
 	classification: &Classification,
@@ -165,12 +183,13 @@ fn account_figures(
 				.accounts
 				.get(&id)
 				.is_some_and(|account| account.off_budget);
-			let account_type = AccountType::of(off_budget, liability);
 			let balance = if liability {
 				minor(line.amount).checked_neg()?
 			} else {
 				minor(line.amount)
 			};
+			let placed = veritas_reports::placement(data, &id, balance).liability;
+			let account_type = AccountType::of(off_budget, placed);
 			types.insert(line.account_id.clone(), type_code(account_type));
 			accounts.push(Account {
 				id: line.account_id.clone(),
@@ -203,7 +222,10 @@ fn kind_word(kind: CategoryKind) -> &'static str {
 
 /// SNAP-2: `budgeted` on the month is the sheet's figure negated once, so it
 /// reads positive like every envelope's.
-fn month_figures(reads: &[crate::BudgetMonth]) -> Result<Vec<BudgetMonth>, CoreError> {
+fn month_figures(
+	reads: &[crate::BudgetMonth],
+	flags: &CategoryFlags,
+) -> Result<Vec<BudgetMonth>, CoreError> {
 	let busy: BTreeSet<&str> = reads
 		.iter()
 		.flat_map(|read| &read.groups)
@@ -226,6 +248,8 @@ fn month_figures(reads: &[crate::BudgetMonth]) -> Result<Vec<BudgetMonth>, CoreE
 						id: envelope.id.clone(),
 						name: name(&envelope.name),
 						hidden: group.hidden || envelope.hidden,
+						archived: flags.archived.contains(&envelope.id),
+						closed_goal: flags.closed_goal.contains(&envelope.id),
 						kind: kind_word(envelope.kind),
 						rollover: envelope.carryover,
 						figures: if group.is_income {

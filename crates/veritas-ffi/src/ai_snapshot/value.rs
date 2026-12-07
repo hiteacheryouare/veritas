@@ -82,6 +82,8 @@ pub(super) struct Envelope {
 	pub id: String,
 	pub name: String,
 	pub hidden: bool,
+	pub archived: bool,
+	pub closed_goal: bool,
 	pub kind: &'static str,
 	pub rollover: bool,
 	pub figures: Figures,

@@ -219,7 +219,14 @@ pub(super) fn render(snapshot: &Snapshot) -> String {
 				}
 			}
 			for envelope in &group.envelopes {
-				let envelope_name = flagged(&envelope.name, &[("hidden", envelope.hidden)]);
+				let envelope_name = flagged(
+					&envelope.name,
+					&[
+						("hidden", envelope.hidden),
+						("archived", envelope.archived),
+						("closed goal", envelope.closed_goal),
+					],
+				);
 				match &envelope.figures {
 					Figures::Expense {
 						budgeted,
@@ -364,6 +371,7 @@ pub(super) fn render(snapshot: &Snapshot) -> String {
 				transaction.kind.unwrap_or_default().to_owned(),
 				transaction.leg.unwrap_or_default().to_owned(),
 				transaction.flags.join(" "),
+				transaction.adjustment.unwrap_or_default().to_owned(),
 				counterpart(&transaction.transfer_to),
 				optional(&transaction.notes),
 			]);
@@ -372,6 +380,7 @@ pub(super) fn render(snapshot: &Snapshot) -> String {
 					String::new(),
 					"split difference".to_owned(),
 					money(difference),
+					String::new(),
 					String::new(),
 					String::new(),
 					String::new(),
@@ -391,6 +400,7 @@ pub(super) fn render(snapshot: &Snapshot) -> String {
 					line.kind.unwrap_or_default().to_owned(),
 					line.leg.unwrap_or_default().to_owned(),
 					line.flags.join(" "),
+					String::new(),
 					counterpart(&line.transfer_to),
 					optional(&line.notes),
 				]);
@@ -407,6 +417,7 @@ pub(super) fn render(snapshot: &Snapshot) -> String {
 				"Kind",
 				"Leg",
 				"Flags",
+				"Adjustment",
 				"Transfer to",
 				"Notes",
 			],

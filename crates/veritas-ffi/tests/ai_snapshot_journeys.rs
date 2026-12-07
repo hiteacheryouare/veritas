@@ -20,8 +20,8 @@ use std::thread::Thread;
 use serde_json::Value;
 use veritas_ffi::{
 	AiSnapshotAmounts, AiSnapshotExport, AiSnapshotOptions, BillAmount, BillDate, BillDraft,
-	CancelToken, Command, EntityKind, MAX_TRANSACTIONS, Session, SplitLineDraft, TransactionDraft,
-	ai_snapshot_defaults,
+	CancelToken, Command, EntityKind, MAX_TRANSACTIONS, NewAccount, NewAccountKind, Session,
+	SplitLineDraft, TransactionDraft, ai_snapshot_defaults,
 };
 
 const TODAY: &str = "2026-11-13";
@@ -235,6 +235,190 @@ fn seed(session: &Session) {
 		.unwrap();
 }
 
+fn created(session: &Session, command: Command, kind: EntityKind) -> String {
+	session
+		.perform(command)
+		.unwrap()
+		.entities
+		.iter()
+		.find(|entity| entity.kind == kind)
+		.and_then(|entity| entity.id.clone())
+		.unwrap()
+}
+
+fn new_account(session: &Session, name: &str, kind: NewAccountKind, owed_or_start: i64) -> String {
+	created(
+		session,
+		Command::CreateAccount {
+			account: NewAccount {
+				name: name.to_owned(),
+				kind,
+				starting_balance: owed_or_start,
+				loan: None,
+			},
+		},
+		EntityKind::Account,
+	)
+}
+
+fn plain_row(session: &Session, account: &str, date: &str, amount: i64) {
+	categorized_row(session, account, date, amount, None);
+}
+
+fn categorized_row(
+	session: &Session,
+	account: &str,
+	date: &str,
+	amount: i64,
+	category: Option<&str>,
+) {
+	session
+		.perform(Command::AddTransaction {
+			transaction: TransactionDraft {
+				id: None,
+				account_id: account.to_owned(),
+				date: date.to_owned(),
+				amount,
+				payee_id: None,
+				payee_name: None,
+				category_id: category.map(str::to_owned),
+				notes: None,
+				cleared: false,
+				splits: Vec::new(),
+			},
+		})
+		.unwrap();
+}
+
+/// `seed`, plus figures with no round number in them anywhere, an overpaid
+/// card and loan (ST-9 G-3), a closed account that still holds money, a
+/// deleted one with rows, and an imported split that does not add up.
+fn seeded(scratch: &Scratch) -> Arc<Session> {
+	let session = import(scratch, "all-features");
+	seed(&session);
+	let ids = ids(&session);
+
+	let goal = created(
+		&session,
+		Command::CreateGoal {
+			name: "Odd goal".to_owned(),
+			target: 123_457,
+			target_date: Some("2027-01-13".to_owned()),
+			icon: None,
+			color: None,
+		},
+		EntityKind::Goal,
+	);
+	let category = session
+		.goals(TODAY.to_owned())
+		.unwrap()
+		.goals
+		.into_iter()
+		.find(|summary| summary.id == goal)
+		.unwrap()
+		.category_id;
+	session
+		.perform(Command::SetBudget {
+			month: month(),
+			category_id: category,
+			amount: 1_234,
+		})
+		.unwrap();
+	session
+		.perform(Command::HoldForNextMonth {
+			month: month(),
+			amount: 4_321,
+		})
+		.unwrap();
+
+	let card = new_account(&session, "Overpaid card", NewAccountKind::CreditCard, 0);
+	plain_row(&session, &card, "2026-11-02", 2_000);
+	let loan = new_account(&session, "Overpaid loan", NewAccountKind::Loan, 100_000);
+	plain_row(&session, &loan, "2026-11-02", 150_000);
+	let invest = new_account(&session, "Odd investments", NewAccountKind::Investment, 0);
+	for (kind, name, amount, destination) in [
+		(
+			veritas_ffi::CategoryKind::DebtPrincipal,
+			"Odd debt",
+			-23_457,
+			&loan,
+		),
+		(
+			veritas_ffi::CategoryKind::Savings,
+			"Odd savings",
+			-11_111,
+			&invest,
+		),
+	] {
+		let category = created(
+			&session,
+			Command::CreateKindCategory {
+				kind,
+				name: name.to_owned(),
+				unhide_group: false,
+			},
+			EntityKind::Category,
+		);
+		let transfer_payee = session
+			.payees()
+			.unwrap()
+			.into_iter()
+			.find(|payee| payee.transfer_account_id.as_deref() == Some(destination.as_str()))
+			.unwrap()
+			.id;
+		for date in ["2026-10-04", "2026-11-04"] {
+			session
+				.perform(Command::AddTransaction {
+					transaction: TransactionDraft {
+						id: None,
+						account_id: ids.account.clone(),
+						date: date.to_owned(),
+						amount,
+						payee_id: Some(transfer_payee.clone()),
+						payee_name: None,
+						category_id: Some(category.clone()),
+						notes: None,
+						cleared: false,
+						splits: Vec::new(),
+					},
+				})
+				.unwrap();
+		}
+	}
+	let closed = new_account(&session, "Old savings", NewAccountKind::Savings, 0);
+	plain_row(&session, &closed, "2026-10-01", 20_000);
+	let deleted = new_account(
+		&session,
+		"Gone brokerage",
+		NewAccountKind::Investment,
+		15_000,
+	);
+	session.close().unwrap();
+
+	let database = rusqlite::Connection::open(scratch.0.join("budget").join("db.sqlite")).unwrap();
+	database
+		.execute_batch(&format!(
+			"UPDATE accounts SET closed = 1 WHERE id = '{closed}';
+			 UPDATE accounts SET tombstone = 1 WHERE id = '{deleted}';
+			 INSERT INTO transactions (id, acct, date, amount, isParent, isChild, cleared, sort_order, tombstone, error)
+			 VALUES ('odd', '{account}', 20261102, -12345, 1, 0, 1, 3, 0, '{{\"type\":\"SplitTransactionError\",\"version\":1,\"difference\":-3333}}');
+			 INSERT INTO transactions (id, acct, date, amount, isParent, isChild, parent_id, category, cleared, sort_order, tombstone)
+			 VALUES ('odd-1', '{account}', 20261102, -9012, 0, 1, 'odd', '{category}', 1, -1, 0);",
+			account = ids.account,
+			category = ids.category,
+		))
+		.unwrap();
+	drop(database);
+
+	let session = block_on(Session::open(
+		scratch.0.join("budget").display().to_string(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	session.budget_month(month(), TODAY.to_owned()).unwrap();
+	session
+}
+
 /// Every `-?digits.dd` in `text` that stands alone.
 fn decimals(text: &str) -> Vec<String> {
 	let chars: Vec<char> = text.chars().collect();
@@ -331,8 +515,7 @@ fn defaults_are_notes_hidden_payees_shown_exact_amounts() {
 #[test]
 fn json_and_markdown_say_the_same_thing() {
 	let scratch = Scratch::new("agree");
-	let session = import(&scratch, "all-features");
-	seed(&session);
+	let session = seeded(&scratch);
 	for options in [
 		ai_snapshot_defaults(),
 		options(true, false, AiSnapshotAmounts::Exact),
@@ -384,8 +567,7 @@ fn json_and_markdown_say_the_same_thing() {
 #[test]
 fn accounts_tie_to_net_worth_and_months_tie_to_to_budget() {
 	let scratch = Scratch::new("ties");
-	let session = import(&scratch, "all-features");
-	seed(&session);
+	let session = seeded(&scratch);
 	let document = json(&snapshot(&session, ai_snapshot_defaults()));
 	let balances: i64 = document["accounts"]
 		.as_array()
@@ -575,8 +757,7 @@ fn bills_run_60_days_inclusive_and_missed_ones_are_one_line_each() {
 #[test]
 fn transfers_and_splits_carry_their_kind_and_leg() {
 	let scratch = Scratch::new("kinds");
-	let session = import(&scratch, "all-features");
-	seed(&session);
+	let session = seeded(&scratch);
 	let mut wide = ai_snapshot_defaults();
 	wide.transaction_months = Some(12);
 	let document = json(&snapshot(&session, wide));
@@ -616,8 +797,7 @@ fn transfers_and_splits_carry_their_kind_and_leg() {
 #[test]
 fn the_unhidden_snapshot_carries_the_worst_case_text_so_the_check_can_see_it() {
 	let scratch = Scratch::new("visible");
-	let session = import(&scratch, "all-features");
-	seed(&session);
+	let session = seeded(&scratch);
 	let export = snapshot(&session, options(false, false, AiSnapshotAmounts::Exact));
 	for word in [
 		"ZXQ-Payee",
@@ -640,8 +820,7 @@ fn the_unhidden_snapshot_carries_the_worst_case_text_so_the_check_can_see_it() {
 #[test]
 fn hiding_payees_and_notes_leaves_no_trace_of_their_text() {
 	let scratch = Scratch::new("hidden");
-	let session = import(&scratch, "all-features");
-	seed(&session);
+	let session = seeded(&scratch);
 	for amounts in [
 		AiSnapshotAmounts::Exact,
 		AiSnapshotAmounts::RoundTo10,
@@ -701,11 +880,48 @@ fn hiding_payees_and_notes_leaves_no_trace_of_their_text() {
 #[test]
 fn rounding_leaves_no_exact_amount_anywhere() {
 	let scratch = Scratch::new("rounded");
-	let session = import(&scratch, "all-features");
-	seed(&session);
+	let session = seeded(&scratch);
 	let exact = snapshot(&session, options(false, true, AiSnapshotAmounts::Exact));
 	let exact_amounts: Vec<String> = decimals(&exact.json);
 	assert!(exact_amounts.len() > 80);
+	let exact_document = json(&exact);
+	let odd = |text: &str| cents(text) % 1_000 != 0;
+	let goal = exact_document["goals"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|goal| goal["name"] == "Odd goal")
+		.unwrap();
+	assert!(odd(goal["available"].as_str().unwrap()), "goal available");
+	assert!(
+		odd(goal["suggestedMonthly"].as_str().unwrap()),
+		"suggested monthly"
+	);
+	assert!(
+		exact_document["months"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|month| odd(month["forNextMonth"].as_str().unwrap())),
+		"for next month"
+	);
+	let months = exact_document["netProfit"].as_array().unwrap();
+
+	for key in ["debtPaydown", "savings"] {
+		assert!(
+			months.iter().any(|month| odd(month[key].as_str().unwrap())),
+			"{key}"
+		);
+	}
+	assert!(odd(goal["target"].as_str().unwrap()), "goal target");
+	assert!(
+		exact_document["transactions"]["rows"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|row| row["splitDifference"].as_str().is_some_and(odd)),
+		"split difference"
+	);
 	for (amounts, unit) in [
 		(AiSnapshotAmounts::RoundTo10, 10),
 		(AiSnapshotAmounts::RoundTo100, 100),
@@ -767,8 +983,7 @@ fn rounding_leaves_no_exact_amount_anywhere() {
 #[test]
 fn leaving_transactions_out_leaves_the_list_out() {
 	let scratch = Scratch::new("none");
-	let session = import(&scratch, "all-features");
-	seed(&session);
+	let session = seeded(&scratch);
 	let mut without = ai_snapshot_defaults();
 	without.transaction_months = None;
 	let export = snapshot(&session, without);
@@ -860,4 +1075,166 @@ fn a_big_budget_lists_at_most_2000_transactions_and_says_so() {
 		"newest first"
 	);
 	assert!(dates.iter().all(|date| *date >= effective));
+}
+
+#[test]
+fn an_overpaid_card_is_still_a_card_and_an_overpaid_loan_is_still_a_loan() {
+	let scratch = Scratch::new("overpaid");
+	let session = seeded(&scratch);
+	let document = json(&snapshot(&session, ai_snapshot_defaults()));
+	let accounts = document["accounts"].as_array().unwrap();
+	let find = |name: &str| {
+		accounts
+			.iter()
+			.find(|account| account["name"] == name)
+			.unwrap()
+	};
+	let card = find("Overpaid card");
+	assert_eq!(card["type"], "credit");
+	assert_eq!(card["balance"], "20.00");
+	let loan = find("Overpaid loan");
+	assert_eq!(loan["type"], "loan");
+	assert_eq!(
+		loan["balance"], "969.14",
+		"owed 1000.00, then 1500.00 and two debt payments came in"
+	);
+
+	let totals = &document["totals"];
+	let balances: i64 = accounts
+		.iter()
+		.map(|account| cents(account["balance"].as_str().unwrap()))
+		.sum();
+	assert_eq!(
+		cents(totals["assets"].as_str().unwrap()) - cents(totals["liabilities"].as_str().unwrap()),
+		cents(totals["netWorth"].as_str().unwrap())
+	);
+	assert_eq!(balances, cents(totals["netWorth"].as_str().unwrap()));
+	assert!(
+		document["conventions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|line| line.as_str().unwrap().starts_with("Credit card:")
+				|| line.as_str().unwrap().contains("Credit")),
+		"the credit card sentence is printed"
+	);
+}
+
+#[test]
+fn a_closed_account_with_money_counts_and_a_deleted_one_counts_but_lists_no_rows() {
+	let scratch = Scratch::new("closed-deleted");
+	let session = seeded(&scratch);
+	let mut wide = ai_snapshot_defaults();
+	wide.transaction_months = Some(12);
+	let export = snapshot(&session, wide);
+	let document = json(&export);
+	let accounts = document["accounts"].as_array().unwrap();
+	let find = |name: &str| {
+		accounts
+			.iter()
+			.find(|account| account["name"] == name)
+			.unwrap()
+	};
+	let closed = find("Old savings");
+	assert_eq!(closed["closed"], true);
+	assert_eq!(closed["balance"], "200.00");
+	let deleted = find("Gone brokerage");
+	assert_eq!(deleted["deleted"], true);
+	assert_eq!(deleted["balance"], "150.00");
+
+	let balances: i64 = accounts
+		.iter()
+		.map(|account| cents(account["balance"].as_str().unwrap()))
+		.sum();
+	assert_eq!(
+		balances,
+		cents(document["totals"]["netWorth"].as_str().unwrap())
+	);
+
+	let rows = document["transactions"]["rows"].as_array().unwrap();
+	assert!(
+		rows.iter()
+			.all(|row| row["account"]["name"] != "Gone brokerage"),
+		"a deleted account's rows are not listed"
+	);
+	assert!(
+		rows.iter()
+			.any(|row| row["account"]["name"] == "Old savings")
+	);
+	assert!(
+		document["conventions"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|line| line
+				.as_str()
+				.unwrap()
+				.starts_with("Accounts marked deleted")),
+		"X-9"
+	);
+}
+
+#[test]
+fn an_archived_category_and_a_closed_goals_category_carry_their_flags() {
+	let scratch = Scratch::new("flags");
+	let session = seeded(&scratch);
+	let ids = ids(&session);
+	let goal = add_goal(&session, "Flag goal", None);
+	let category = session
+		.goals(TODAY.to_owned())
+		.unwrap()
+		.goals
+		.into_iter()
+		.find(|summary| summary.id == goal)
+		.unwrap()
+		.category_id;
+	session
+		.perform(Command::SetBudget {
+			month: month(),
+			category_id: category.clone(),
+			amount: 700,
+		})
+		.unwrap();
+	session
+		.perform(Command::CloseGoal {
+			goal_id: goal,
+			release_to_category_id: None,
+			also_move_later: false,
+		})
+		.unwrap();
+	categorized_row(&session, &ids.account, "2026-11-05", -500, Some(&category));
+	session
+		.perform(Command::ArchiveCategory {
+			category_id: ids.category.clone(),
+		})
+		.unwrap();
+
+	let export = snapshot(&session, ai_snapshot_defaults());
+	let document = json(&export);
+	let envelope = |id: &str| {
+		document["months"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.flat_map(|month| month["groups"].as_array().unwrap())
+			.flat_map(|group| group["envelopes"].as_array().unwrap())
+			.find(|envelope| envelope["id"] == id)
+			.cloned()
+	};
+	let archived = envelope(&ids.category).expect("a busy archived envelope is listed");
+	assert_eq!(archived["archived"], true);
+	assert!(archived.get("closedGoal").is_none());
+	let closed = envelope(&category).expect("a closed goal's envelope with budget is listed");
+	assert_eq!(closed["closedGoal"], true);
+	assert!(closed.get("archived").is_none());
+	assert!(export.markdown.contains("(archived)"));
+	assert!(export.markdown.contains("(closed goal)"));
+	let plain = document["months"][1]["groups"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.flat_map(|group| group["envelopes"].as_array().unwrap())
+		.find(|envelope| envelope.get("archived").is_none() && envelope.get("closedGoal").is_none())
+		.unwrap();
+	assert!(plain["hidden"].is_boolean());
 }

@@ -201,6 +201,12 @@ fn envelope(w: &Writer, envelope: &Envelope) -> Value {
 	map.insert("id".to_owned(), json!(envelope.id));
 	map.insert("name".to_owned(), json!(envelope.name));
 	map.insert("hidden".to_owned(), json!(envelope.hidden));
+	if envelope.archived {
+		map.insert("archived".to_owned(), json!(true));
+	}
+	if envelope.closed_goal {
+		map.insert("closedGoal".to_owned(), json!(true));
+	}
 	map.insert("kind".to_owned(), json!(envelope.kind));
 	map.insert("rollover".to_owned(), json!(envelope.rollover));
 	figures(w, &mut map, &envelope.figures);
