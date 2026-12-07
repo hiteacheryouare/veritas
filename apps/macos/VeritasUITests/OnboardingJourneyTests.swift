@@ -1,78 +1,171 @@
 import XCTest
 
-/// R-IO-0, D53, D56: first launch offers New budget and Import from Actual as
-/// equal choices, and New budget walks its three steps to an open budget.
-final class NewBudgetJourneyTests: XCTestCase {
+/// R-IO-0, D53, D56: the first launch and File, New Budget are one full-window
+/// conversation. It forks on where the person comes from and how much they
+/// know, ends on the Budget screen, and can be replayed from Help.
+final class OnboardingJourneyTests: XCTestCase {
 	override func setUp() {
 		continueAfterFailure = false
 	}
 
 	@MainActor
-	func testFirstLaunchOffersBothWaysInEqually() {
-		let app = XCUIApplication.veritas(stub: "empty")
-		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
-		XCTAssertTrue(app.buttons["importFromActual"].exists)
+	func testFirstLaunchIsTheConversationAndReturnContinuesEveryStep() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES"])
+		let next = app.buttons["onboarding.continue"]
+		XCTAssertTrue(next.waitForExistence(timeout: 10))
+		XCTAssertFalse(app.buttons["newBudget"].exists, "the conversation replaces the welcome screen")
+		attachScreenshot(of: app, named: "onboarding-1-hello")
+
 		app.typeKey(.return, modifierFlags: [])
-		XCTAssertFalse(app.descendants(matching: .any)["newBudget.basics"].waitForExistence(timeout: 1), "neither choice is the default")
-		attachScreenshot(of: app, named: "first-launch")
+		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5), "Return continues")
+		XCTAssertTrue(app.buttons["onboarding.source.actual"].exists)
+		XCTAssertFalse(app.buttons["onboarding.source.bankFile"].exists, "no tile for an importer that isn't built")
+		attachScreenshot(of: app, named: "onboarding-2-source")
+		app.typeKey(.return, modifierFlags: [])
+
+		XCTAssertTrue(app.buttons["onboarding.experience.new"].waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "onboarding-3-experience")
+		app.typeKey(.return, modifierFlags: [])
+
+		XCTAssertTrue(app.descendants(matching: .any)["onboarding.lesson.toBudget"].waitForExistence(timeout: 5), "newcomers get the lesson")
+		for id in ["rent", "groceries", "student-loan", "fun", "vacation"] {
+			let envelope = app.descendants(matching: .any)["onboarding.lesson.envelope.\(id)"]
+			XCTAssertTrue(envelope.waitForExistence(timeout: 5), id)
+			envelope.click()
+		}
+		attachScreenshot(of: app, named: "onboarding-4-lesson-done")
+		next.click()
+
+		XCTAssertTrue(app.textFields["onboarding.name"].waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "onboarding-5-basics")
+		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(app.textFields["onboarding.paycheck"].waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "onboarding-6-income")
+		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(app.buttons["onboarding.retirement"].waitForExistence(timeout: 5))
+		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(app.textFields["onboarding.account.name"].firstMatch.waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "onboarding-7-accounts")
+		next.click()
+		XCTAssertTrue(app.buttons["onboarding.envelope.Rent"].waitForExistence(timeout: 10))
+		attachScreenshot(of: app, named: "onboarding-8-envelopes")
+		next.click()
+
+		XCTAssertTrue(app.descendants(matching: .any)["onboarding.assign.toBudget"].waitForExistence(timeout: 10))
+		attachScreenshot(of: app, named: "onboarding-9-assign")
+		app.buttons["onboarding.later"].click()
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		XCTAssertTrue(app.descendants(matching: .any)["setupBanner"].waitForExistence(timeout: 5), "skipping leaves the offer on the Budget screen")
+		attachScreenshot(of: app, named: "onboarding-10-budget")
 	}
 
 	@MainActor
-	func testANewBudgetWalksEveryStepToAnOpenBudget() {
+	func testAnExperiencedPersonSkipsTheLesson() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES"])
+		XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 10))
+		app.typeKey(.return, modifierFlags: [])
+		app.typeKey(.return, modifierFlags: [])
+		let experienced = app.buttons["onboarding.experience.experienced"]
+		XCTAssertTrue(experienced.waitForExistence(timeout: 5))
+		experienced.click()
+		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(app.textFields["onboarding.name"].waitForExistence(timeout: 5))
+		XCTAssertFalse(app.descendants(matching: .any)["onboarding.lesson.toBudget"].exists)
+	}
+
+	@MainActor
+	func testComingFromActualImportsThenAsksForConfirmation() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES"])
+		XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 10))
+		app.typeKey(.return, modifierFlags: [])
+		let actual = app.buttons["onboarding.source.actual"]
+		XCTAssertTrue(actual.waitForExistence(timeout: 5))
+		actual.click()
+		app.typeKey(.return, modifierFlags: [])
+		let choose = app.buttons["onboarding.import.choose"]
+		XCTAssertTrue(choose.waitForExistence(timeout: 5))
+		XCTAssertFalse(app.buttons["onboarding.continue"].isEnabled, "nothing to confirm before a file is read")
+		choose.click()
+		XCTAssertTrue(app.descendants(matching: .any)["onboarding.found.accounts"].waitForExistence(timeout: 10), "what was found")
+		attachScreenshot(of: app, named: "onboarding-import-found")
+		app.buttons["onboarding.continue"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["onboarding.readyLine"].waitForExistence(timeout: 5))
+		app.buttons["onboarding.continue"].click()
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		XCTAssertFalse(app.descendants(matching: .any)["setupBanner"].exists, "an import has nothing left to set up")
+	}
+
+	@MainActor
+	func testNewBudgetFromTheWelcomeScreenWalksToAnOpenBudget() {
 		let app = XCUIApplication.veritas(stub: "empty")
 		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
+		XCTAssertTrue(app.buttons["importFromActual"].exists)
 		app.buttons["newBudget"].click()
-
-		let name = app.textFields["newBudget.name"]
-		XCTAssertTrue(name.waitForExistence(timeout: 5))
-		name.typeText("Household")
-		attachScreenshot(of: app, named: "new-budget-1-basics")
-		app.buttons["newBudget.continue"].click()
-
-		let accountName = app.textFields["newBudget.account.name"].firstMatch
-		XCTAssertTrue(accountName.waitForExistence(timeout: 5))
-		accountName.click()
-		accountName.typeText("Checking")
-		let balance = app.textFields["newBudget.account.balance"].firstMatch
-		balance.click()
-		balance.typeText("2140.18+")
-		app.buttons["newBudget.continue"].click()
-		XCTAssertTrue(app.staticTexts.element(matching: NSPredicate(format: "value BEGINSWITH %@", "Can't read")).waitForExistence(timeout: 5))
-		attachScreenshot(of: app, named: "new-budget-2-accounts-problem")
-		balance.click()
-		balance.typeKey("a", modifierFlags: .command)
-		balance.typeText("2140.18")
-		let type = app.popUpButtons["newBudget.account.type"].firstMatch
-		XCTAssertEqual(type.value as? String, "Checking")
-		type.click()
-		XCTAssertTrue(app.menuItems["Savings"].waitForExistence(timeout: 5))
-		attachScreenshot(of: app, named: "new-budget-2-type-picker", wholeScreen: true)
-		app.menuItems["Savings"].click()
-		XCTAssertEqual(type.value as? String, "Savings")
-		attachScreenshot(of: app, named: "new-budget-2-accounts")
-		app.buttons["newBudget.continue"].click()
-
-		let retirement = app.checkBoxes["newBudget.retirementPlan"]
-		XCTAssertTrue(retirement.waitForExistence(timeout: 5))
-		retirement.click()
-		attachScreenshot(of: app, named: "new-budget-3-401k-and-hsa")
-		app.buttons["newBudget.continue"].click()
-
-		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		app.createBudgetThroughOnboarding(named: "Household", account: "Everyday", balance: "2140.18")
 		XCTAssertTrue(app.sidebar("account.new-0").exists)
-		XCTAssertTrue(app.staticTexts["Cash"].exists)
 		attachScreenshot(of: app, named: "new-budget-opened")
 	}
 
 	@MainActor
-	func testCancellingSetupReturnsToFirstLaunch() {
+	func testTheBudgetScreenOffersToFinishAndTheOfferGoesAway() {
+		let app = XCUIApplication.veritas(stub: "empty")
+		app.buttons["newBudget"].click()
+		app.createBudgetThroughOnboarding(named: "Household")
+		let banner = app.descendants(matching: .any)["setupBanner"]
+		XCTAssertTrue(banner.waitForExistence(timeout: 5))
+		banner.buttons.firstMatch.click()
+		let toBudget = app.descendants(matching: .any)["onboarding.assign.toBudget"]
+		XCTAssertTrue(toBudget.waitForExistence(timeout: 10), "the offer opens the assignment")
+		XCTAssertFalse(app.buttons["onboarding.back"].exists || app.buttons["onboarding.later"].exists, "there is no earlier step, and no second chance to skip")
+		app.buttons["onboarding.close"].click()
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
+	}
+
+	@MainActor
+	func testClosingEarlyReturnsToTheWelcomeScreen() {
 		let app = XCUIApplication.veritas(stub: "empty")
 		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
 		app.buttons["newBudget"].click()
-		XCTAssertTrue(app.textFields["newBudget.name"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 5))
 		app.typeKey(.escape, modifierFlags: [])
-		XCTAssertTrue(app.textFields["newBudget.name"].waitForDisappearance())
+		XCTAssertTrue(app.buttons["onboarding.continue"].waitForDisappearance())
 		XCTAssertTrue(app.buttons["newBudget"].exists)
+	}
+
+	@MainActor
+	func testHelpReplaysTheLessonWithoutTouchingTheBudget() {
+		let app = XCUIApplication.veritas(stub: "open")
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		app.menuBars.menuBarItems["Help"].click()
+		app.menuItems["Replay the budgeting lesson"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["onboarding.lesson.toBudget"].waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "lesson-replay")
+		app.buttons["onboarding.close"].click()
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
+	}
+
+	@MainActor
+	func testHelpShowsTheTourAgain() {
+		let app = XCUIApplication.veritas(stub: "open")
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		XCTAssertFalse(app.groups["tour.card"].exists)
+		app.menuBars.menuBarItems["Help"].click()
+		app.menuItems["Show the tour again"].click()
+		XCTAssertTrue(app.groups["tour.card"].waitForExistence(timeout: 10))
+	}
+
+	@MainActor
+	func testSettingsAdvancedResetsTheHints() {
+		let app = XCUIApplication.veritas(stub: "open")
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		app.screen("budget").click()
+		app.typeKey(",", modifierFlags: .command)
+		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		app.buttons["settings.group.advanced"].click()
+		let reset = app.buttons["settings.resetHints"]
+		XCTAssertTrue(reset.waitForExistence(timeout: 5))
+		XCTAssertTrue(reset.isEnabled)
+		attachScreenshot(of: app, named: "settings-advanced")
 	}
 }
 
@@ -92,43 +185,70 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
 		app.buttons["newBudget"].click()
 
-		let name = app.textFields["newBudget.name"]
+		let next = app.buttons["onboarding.continue"]
+		XCTAssertTrue(next.waitForExistence(timeout: 10))
+		next.click()
+		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5))
+		next.click()
+		let experienced = app.buttons["onboarding.experience.experienced"]
+		XCTAssertTrue(experienced.waitForExistence(timeout: 5))
+		experienced.click()
+		next.click()
+
+		let name = app.textFields["onboarding.name"]
 		XCTAssertTrue(name.waitForExistence(timeout: 5))
+		name.click()
+		name.typeKey("a", modifierFlags: .command)
 		name.typeText("UI test budget")
-		let currency = app.popUpButtons["newBudget.currency"]
+		let currency = app.popUpButtons["onboarding.currency"]
 		XCTAssertTrue(waitUntil { currency.isEnabled })
 		currency.click()
 		app.menuItems["US Dollar (USD)"].click()
-		XCTAssertEqual(app.popUpButtons["newBudget.numberFormat"].value as? String, "1,000.33")
 		attachScreenshot(of: app, named: "real-core-1-basics")
-		app.buttons["newBudget.continue"].click()
+		next.click()
 
-		let accountName = app.textFields["newBudget.account.name"].firstMatch
+		let paycheck = app.textFields["onboarding.paycheck"]
+		XCTAssertTrue(paycheck.waitForExistence(timeout: 5))
+		paycheck.click()
+		paycheck.typeText("2,000")
+		next.click()
+
+		let retirement = app.buttons["onboarding.retirement"]
+		XCTAssertTrue(retirement.waitForExistence(timeout: 5))
+		retirement.click()
+		next.click()
+
+		let accountName = app.textFields["onboarding.account.name"].firstMatch
 		XCTAssertTrue(accountName.waitForExistence(timeout: 5))
-		accountName.click()
-		accountName.typeText("Checking")
-		let balance = app.textFields["newBudget.account.balance"].firstMatch
+		let balance = app.textFields["onboarding.account.balance"].firstMatch
 		balance.click()
 		balance.typeText("2,000+140.18")
-		app.buttons["newBudget.addAccount"].click()
-		let cardName = app.textFields.matching(identifier: "newBudget.account.name").element(boundBy: 1)
+		app.buttons["onboarding.addAccount"].click()
+		let cardName = app.textFields.matching(identifier: "onboarding.account.name").element(boundBy: 4)
 		cardName.click()
 		cardName.typeText("Visa")
-		let cardType = app.popUpButtons.matching(identifier: "newBudget.account.type").element(boundBy: 1)
+		let cardType = app.popUpButtons.matching(identifier: "onboarding.account.type").element(boundBy: 4)
 		cardType.click()
 		app.menuItems["Credit card"].click()
-		let cardBalance = app.textFields.matching(identifier: "newBudget.account.balance").element(boundBy: 1)
+		let cardBalance = app.textFields.matching(identifier: "onboarding.account.balance").element(boundBy: 4)
 		cardBalance.click()
 		cardBalance.typeText("612.33")
 		attachScreenshot(of: app, named: "real-core-2-accounts")
-		app.buttons["newBudget.continue"].click()
+		next.click()
 
-		let retirement = app.checkBoxes["newBudget.retirementPlan"]
-		XCTAssertTrue(retirement.waitForExistence(timeout: 5))
-		retirement.click()
-		app.buttons["newBudget.continue"].click()
+		XCTAssertTrue(app.buttons["onboarding.envelope.Rent"].waitForExistence(timeout: 15))
+		next.click()
+		let toBudget = app.descendants(matching: .any)["onboarding.assign.toBudget"]
+		XCTAssertTrue(toBudget.waitForExistence(timeout: 15))
+		let rest = app.buttons["onboarding.assign.rest"]
+		XCTAssertTrue(rest.waitForExistence(timeout: 5))
+		rest.click()
+		XCTAssertTrue(waitUntil { self.text(of: toBudget).contains("0.00") }, "the core says To Budget is $0: \(text(of: toBudget))")
+		attachScreenshot(of: app, named: "real-core-3-assigned")
+		next.click()
 
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 15))
+		XCTAssertFalse(app.descendants(matching: .any)["setupBanner"].exists, "assigned, so nothing is left to offer")
 		attachScreenshot(of: app, named: "real-core-3-opened")
 		XCTAssertTrue(app.staticTexts["Cash"].exists)
 		XCTAssertTrue(app.staticTexts["Credit"].exists)
