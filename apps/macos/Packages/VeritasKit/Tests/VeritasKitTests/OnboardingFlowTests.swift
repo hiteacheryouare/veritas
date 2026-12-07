@@ -638,7 +638,16 @@ struct OnboardingFlowTests {
 		let gate = ImportGate()
 		library.importGate = gate
 		let retry = Task { await workspace.retryFailedAction() }
-		while !gate.isWaiting { await Task.yield() }
+		var spins = 0
+		while !gate.isWaiting, spins < 10_000 {
+			await Task.yield()
+			spins += 1
+		}
+		guard gate.isWaiting else {
+			Issue.record("the retry never reached the library")
+			retry.cancel()
+			return
+		}
 		#expect(workspace.phase == .working)
 		#expect(!flow.isWorking)
 		#expect(flow.isBusy)
