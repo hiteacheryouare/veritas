@@ -3,19 +3,15 @@ public enum TourWords {
 	public static func text(_ step: TourStep) -> String {
 		switch step {
 		case .toBudget:
-			"To Budget is the money in your budget accounts that isn't in an envelope yet. Give it to envelopes until it reads zero. If it goes negative, you've given out more than you have."
-		case .budgetCell:
-			"Click a Budgeted amount and type what this envelope gets this month. Return or Tab saves it and moves to the next envelope."
-		case .openAccount:
-			"Every account has a register with all of its transactions. Click an account to open it."
-		case .addTransaction:
-			"Click Add transaction in the toolbar, or press ⌘N on any screen."
-		case .quickEntry:
-			"Start typing a payee you've used before and pick it. The envelope and amount fill in from your last transaction with them."
+			"To Budget is the money you have that isn't in an envelope yet. Assign it until this reads $0."
+		case .month:
+			"Switch months here. The dot marks this month."
+		case .more:
+			"Move budget shifts money between envelopes. Right-click an envelope for its notes, hiding and more."
 		}
 	}
 
-	/// "2 of 5".
+	/// "2 of 3".
 	public static func position(_ number: Int, of count: Int) -> String {
 		"\(number) of \(count)"
 	}

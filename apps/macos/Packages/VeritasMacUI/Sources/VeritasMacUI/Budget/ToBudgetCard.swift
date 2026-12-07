@@ -163,7 +163,7 @@ struct ToBudgetCard: View {
 
 /// The check that comes with "All assigned": it grows from 60% as it fades in,
 /// with no overshoot. With Reduce Motion it is simply there.
-private struct CheckPop: View {
+struct CheckPop: View {
 	let size: CGFloat
 	let symbol: CGFloat
 	let fill: Color

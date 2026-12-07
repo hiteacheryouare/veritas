@@ -3,17 +3,17 @@ import Testing
 import VeritasCore
 import VeritasKit
 
-/// The first-launch tour (D79).
+/// The coach marks that follow onboarding: To Budget, the month stepper, More.
 @MainActor
 struct GuidedTourTests {
-	static let everything = TourBudget(hasToBudget: true, hasBudgetCell: true, accountID: "checking", isReadOnly: false)
+	static let everything = TourBudget(hasToBudget: true, hasMonths: true, hasMore: true)
 
 	private func scratchDefaults() -> (UserDefaults, String) {
 		let suite = "veritas-tour-tests-\(UUID().uuidString)"
 		return (UserDefaults(suiteName: suite)!, suite)
 	}
 
-	@Test func walksTheBudgetGridThenAccountsInOrder() {
+	@Test func walksThreeMarksOnTheBudgetScreen() {
 		let (defaults, suite) = scratchDefaults()
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let tour = GuidedTour(defaults: defaults)
@@ -24,8 +24,8 @@ struct GuidedTourTests {
 			seen.append((step, tour.destination))
 			tour.next()
 		}
-		#expect(seen.map(\.0) == [.toBudget, .budgetCell, .openAccount, .addTransaction, .quickEntry])
-		#expect(seen.map(\.1) == [.screen(.budget), .screen(.budget), .screen(.accounts), .account(id: "checking"), .account(id: "checking")])
+		#expect(seen.map(\.0) == [.toBudget, .month, .more])
+		#expect(seen.map(\.1) == [.screen(.budget), .screen(.budget), .screen(.budget)])
 	}
 
 	@Test func backReturnsAStepAndStopsAtTheFirst() {
@@ -38,10 +38,10 @@ struct GuidedTourTests {
 		#expect(tour.current == .toBudget)
 		tour.next()
 		tour.next()
-		#expect(tour.current == .openAccount)
+		#expect(tour.current == .more)
 		#expect(tour.number == 3)
 		tour.back()
-		#expect(tour.current == .budgetCell)
+		#expect(tour.current == .month)
 		#expect(tour.canGoBack)
 	}
 
@@ -50,7 +50,7 @@ struct GuidedTourTests {
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let tour = GuidedTour(defaults: defaults)
 		tour.offer(Self.everything)
-		for _ in 0 ..< 4 { tour.next() }
+		for _ in 0 ..< 2 { tour.next() }
 		#expect(tour.isLastStep)
 		#expect(TourWords.next(isLastStep: tour.isLastStep) == "Done")
 		tour.next()
@@ -73,7 +73,7 @@ struct GuidedTourTests {
 		#expect(otherWindow.current == nil)
 	}
 
-	@Test func showTourReplaysItFromTheStartAfterItWasSkipped() {
+	@Test func showTheTourAgainReplaysItFromTheStartAfterItWasSkipped() {
 		let (defaults, suite) = scratchDefaults()
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let tour = GuidedTour(defaults: defaults)
@@ -84,7 +84,19 @@ struct GuidedTourTests {
 		#expect(tour.number == 1)
 		tour.next()
 		tour.next()
-		#expect(tour.replay(Self.everything), "Show Tour mid-tour starts over")
+		#expect(tour.replay(Self.everything), "replaying mid-tour starts over")
+		#expect(tour.current == .toBudget)
+	}
+
+	@Test func resettingHintsBringsTheTourBack() {
+		let (defaults, suite) = scratchDefaults()
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let tour = GuidedTour(defaults: defaults)
+		tour.offer(Self.everything)
+		tour.skip()
+		#expect(!tour.offer(Self.everything))
+		FirstTimeHints(defaults: defaults).resetAll()
+		#expect(tour.offer(Self.everything))
 		#expect(tour.current == .toBudget)
 	}
 
@@ -95,7 +107,7 @@ struct GuidedTourTests {
 		tour.offer(Self.everything)
 		tour.next()
 		#expect(!tour.offer(Self.everything))
-		#expect(tour.current == .budgetCell)
+		#expect(tour.current == .month)
 	}
 
 	@Test func closingTheBudgetStopsItWithoutFinishing() {
@@ -109,67 +121,28 @@ struct GuidedTourTests {
 		#expect(tour.offer(Self.everything), "it is offered again when a budget next opens")
 	}
 
-	@Test func openingAnAccountWhileAskedMovesOnToThatAccount() {
-		let (defaults, suite) = scratchDefaults()
-		defer { defaults.removePersistentDomain(forName: suite) }
-		let tour = GuidedTour(defaults: defaults)
-		tour.offer(Self.everything)
-		tour.follow(.account(id: "visa"))
-		#expect(tour.current == .toBudget, "only the open-an-account step follows")
-		tour.next()
-		tour.next()
-		tour.follow(.screen(.bills))
-		#expect(tour.current == .openAccount)
-		tour.follow(.account(id: "visa"))
-		#expect(tour.current == .addTransaction)
-		#expect(tour.destination == .account(id: "visa"))
-	}
-
 	@Test func stepsWithNothingToPointAtAreLeftOut() {
-		let noAccounts = TourBudget(hasToBudget: true, hasBudgetCell: true, accountID: nil, isReadOnly: false)
-		#expect(GuidedTour.steps(for: noAccounts) == [.toBudget, .budgetCell])
-		let noEnvelopes = TourBudget(hasToBudget: true, hasBudgetCell: false, accountID: "checking", isReadOnly: false)
-		#expect(GuidedTour.steps(for: noEnvelopes) == [.toBudget, .openAccount, .addTransaction, .quickEntry])
+		let tracking = TourBudget(hasToBudget: false, hasMonths: true, hasMore: false)
+		#expect(GuidedTour.steps(for: tracking) == [.month])
+		let readOnly = TourBudget(hasToBudget: true, hasMonths: true, hasMore: false)
+		#expect(GuidedTour.steps(for: readOnly) == [.toBudget, .month])
+		let nothing = TourBudget(hasToBudget: false, hasMonths: false, hasMore: false)
+		#expect(GuidedTour.steps(for: nothing).isEmpty)
 	}
 
-	@Test func aReadOnlyBudgetLeavesOutEveryStepThatEdits() {
-		let readOnly = TourBudget(hasToBudget: true, hasBudgetCell: true, accountID: "checking", isReadOnly: true)
-		#expect(GuidedTour.steps(for: readOnly) == [.toBudget, .openAccount])
-		let tracking = TourBudget(hasToBudget: false, hasBudgetCell: true, accountID: "checking", isReadOnly: true)
-		#expect(GuidedTour.steps(for: tracking) == [.openAccount])
-		let nothingToRead = TourBudget(hasToBudget: false, hasBudgetCell: true, accountID: nil, isReadOnly: true)
-		#expect(GuidedTour.steps(for: nothingToRead).isEmpty)
-	}
-
-	@Test func aReadOnlyTourCountsOnlyItsStepsAndEndsAfterOpeningAnAccount() {
+	@Test func aShortTourCountsOnlyItsOwnSteps() {
 		let (defaults, suite) = scratchDefaults()
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let tour = GuidedTour(defaults: defaults)
-		#expect(tour.offer(TourBudget(hasToBudget: true, hasBudgetCell: true, accountID: "checking", isReadOnly: true)))
+		#expect(tour.offer(TourBudget(hasToBudget: true, hasMonths: true, hasMore: false)))
 		#expect(TourWords.position(tour.number ?? 0, of: tour.steps.count) == "1 of 2")
-		tour.next()
-		#expect(tour.current == .openAccount)
-		#expect(tour.isLastStep)
-		tour.follow(.account(id: "visa"))
-		#expect(tour.current == nil)
-		#expect(tour.isFinished)
-	}
-
-	@Test func anEmptyBudgetCountsOnlyItsOwnSteps() {
-		let (defaults, suite) = scratchDefaults()
-		defer { defaults.removePersistentDomain(forName: suite) }
-		let tour = GuidedTour(defaults: defaults)
-		#expect(tour.offer(TourBudget(hasToBudget: true, hasBudgetCell: false, accountID: nil, isReadOnly: false)))
-		#expect(tour.steps == [.toBudget])
-		#expect(tour.isLastStep)
-		#expect(TourWords.position(tour.number ?? 0, of: tour.steps.count) == "1 of 1")
 	}
 
 	@Test func aBudgetWithNothingToPointAtShowsNoTourAndKeepsItForLater() {
 		let (defaults, suite) = scratchDefaults()
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let tour = GuidedTour(defaults: defaults)
-		#expect(!tour.offer(TourBudget(hasToBudget: false, hasBudgetCell: false, accountID: nil, isReadOnly: false)))
+		#expect(!tour.offer(TourBudget(hasToBudget: false, hasMonths: false, hasMore: false)))
 		#expect(tour.current == nil)
 		#expect(!tour.isFinished)
 	}
@@ -177,19 +150,15 @@ struct GuidedTourTests {
 	@Test func readsWhatTheOpenBudgetHas() async {
 		let full = WorkspaceModel(library: TourFakeLibrary(session: TourFakeSession()), format: MoneyFormat())
 		await full.reopen(directory: URL(filePath: "/tmp/budget"))
-		#expect(await full.tourBudget() == TourBudget(hasToBudget: true, hasBudgetCell: true, accountID: "checking", isReadOnly: false))
-
-		let empty = WorkspaceModel(library: TourFakeLibrary(session: TourFakeSession(hasEnvelopes: false, hasAccounts: false)), format: MoneyFormat())
-		await empty.reopen(directory: URL(filePath: "/tmp/budget"))
-		#expect(await empty.tourBudget() == TourBudget(hasToBudget: true, hasBudgetCell: false, accountID: nil, isReadOnly: false))
+		#expect(await full.tourBudget() == TourBudget(hasToBudget: true, hasMonths: true, hasMore: true))
 
 		let tracking = WorkspaceModel(library: TourFakeLibrary(session: TourFakeSession(readOnly: .trackingBudget)), format: MoneyFormat())
 		await tracking.reopen(directory: URL(filePath: "/tmp/budget"))
-		#expect(await tracking.tourBudget() == TourBudget(hasToBudget: false, hasBudgetCell: true, accountID: "checking", isReadOnly: true))
+		#expect(await tracking.tourBudget() == TourBudget(hasToBudget: false, hasMonths: true, hasMore: false))
 
 		let newerActual = WorkspaceModel(library: TourFakeLibrary(session: TourFakeSession(readOnly: .newerActualVersion)), format: MoneyFormat())
 		await newerActual.reopen(directory: URL(filePath: "/tmp/budget"))
-		#expect(GuidedTour.steps(for: await newerActual.tourBudget()) == [.toBudget, .openAccount])
+		#expect(GuidedTour.steps(for: await newerActual.tourBudget()) == [.toBudget, .month])
 	}
 
 	@Test func everyStepSaysSomethingShortWithItsPosition() {
@@ -197,15 +166,14 @@ struct GuidedTourTests {
 			let text = TourWords.text(step)
 			let sentences = text.split(separator: ". ").count
 			#expect((1 ... 3).contains(sentences), "\(step): \(text)")
-			#expect(TourWords.spoken(step, number: 2, of: 5) == "Tour, step 2 of 5. \(text)")
+			#expect(TourWords.spoken(step, number: 2, of: 3) == "Tour, step 2 of 3. \(text)")
 		}
 	}
 
-	/// Fred's wording (docs/finance): To Budget counts budget accounts only and can go negative,
-	/// and in a Budgeted cell Return moves on just as Tab does.
-	@Test func theBudgetStepsSayWhatToBudgetAndTheCellReallyDo() {
-		#expect(TourWords.text(.toBudget) == "To Budget is the money in your budget accounts that isn't in an envelope yet. Give it to envelopes until it reads zero. If it goes negative, you've given out more than you have.")
-		#expect(TourWords.text(.budgetCell) == "Click a Budgeted amount and type what this envelope gets this month. Return or Tab saves it and moves to the next envelope.")
+	@Test func theMarksNameTheThreeThingsOnTheBudgetScreen() {
+		#expect(TourWords.text(.toBudget) == "To Budget is the money you have that isn't in an envelope yet. Assign it until this reads $0.")
+		#expect(TourWords.text(.month) == "Switch months here. The dot marks this month.")
+		#expect(TourWords.text(.more).hasPrefix("Move budget"))
 	}
 }
 
