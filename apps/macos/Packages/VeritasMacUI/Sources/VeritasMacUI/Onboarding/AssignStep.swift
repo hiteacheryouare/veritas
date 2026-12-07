@@ -1,0 +1,149 @@
+import SwiftUI
+import VeritasDesign
+import VeritasKit
+
+/// The first real assignment, against the budget just made. Amounts go through
+/// the core; To Budget is the core's figure, and the celebration waits for it to say $0.
+struct AssignStep: View {
+	let flow: OnboardingFlow
+	let advance: () -> Void
+	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
+
+	var body: some View {
+		if let assign = flow.assign {
+			AssignContent(assign: assign, flow: flow, celebrates: celebrates, advance: advance)
+		} else {
+			ProgressView()
+				.controlSize(.small)
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+		}
+	}
+}
+
+private struct AssignContent: View {
+	let assign: AssignModel
+	let flow: OnboardingFlow
+	let celebrates: Bool
+	let advance: () -> Void
+
+	private var monthName: String {
+		assign.month.date()?.formatted(.dateTime.month(.wide)) ?? ""
+	}
+
+	var body: some View {
+		StepScroll(width: 760) {
+			SaysText(assign.isAllAssigned ? OnboardingWords.Assign.assigned(monthName) : OnboardingWords.Assign.title)
+			SaysLine(assign.isAllAssigned ? OnboardingWords.Assign.nextPaycheck : OnboardingWords.Assign.line)
+			card
+			GroupedRows {
+				ForEach(assign.rows) { row in
+					AssignRow(assign: assign, rowID: row.id)
+					if row.id != assign.rows.last?.id {
+						Divider().padding(.leading, Spacing.s4)
+					}
+				}
+			}
+			HStack(spacing: Spacing.s3) {
+				Button(OnboardingWords.Assign.open, action: advance)
+					.primaryAction()
+					.accessibilityIdentifier("onboarding.continue")
+				if flow.entry != .finishSetup {
+					Button(OnboardingWords.Assign.later) { flow.skipAssignment() }
+						.buttonStyle(.borderless)
+						.accessibilityIdentifier("onboarding.later")
+				}
+			}
+			.padding(.top, Spacing.s2)
+		}
+		.overlay { ConfettiBurstView(trigger: celebrates ? assign.completions : 0, originY: 280) }
+	}
+
+	private var card: some View {
+		let done = assign.isAllAssigned
+		let over = assign.isOver
+		let ink = done ? Color.textOnToBudgetDone : Color.textOnAccent
+		return ZStack {
+			RoundedRectangle(cornerRadius: Radius.panel)
+				.fill(over ? Color.toBudgetOver : done ? Color.toBudgetDone : Color.accentFill)
+			HStack(spacing: Spacing.s4) {
+				VStack(alignment: .leading, spacing: Spacing.s1) {
+					Text(OnboardingWords.Assign.toBudget)
+						.font(.text(.heading, weight: .semibold))
+						.opacity(0.85)
+					if done {
+						HStack(spacing: Spacing.s3) {
+							CheckPop(size: 40, symbol: 22, fill: Color.textOnToBudgetDone, mark: .toBudgetDone)
+							Text(ToBudgetWords.allAssigned)
+								.font(.text(.display, weight: .bold))
+						}
+						.motionTransition(.fade)
+					} else {
+						Text(assign.format.currency(assign.toBudget))
+							.font(.figures(.display, weight: .bold))
+							.valueChange(assign.toBudget)
+							.motionTransition(.fade)
+					}
+				}
+				Spacer(minLength: Spacing.s4)
+				if !done, assign.toBudget > 0, let target = assign.restTarget {
+					Button(OnboardingWords.Assign.fillRest(into: target.name)) {
+						Task { await assign.putRest(into: target.id) }
+					}
+					.buttonStyle(.bordered)
+					.controlSize(.large)
+					.tint(Color.textOnAccent)
+					.accessibilityIdentifier("onboarding.assign.rest")
+				}
+			}
+			.foregroundStyle(ink)
+			.padding(Spacing.s5)
+		}
+		.fixedSize(horizontal: false, vertical: true)
+		.motion(.sheet, value: done)
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel("\(OnboardingWords.Assign.toBudget) \(assign.format.currency(assign.toBudget))")
+		.accessibilityIdentifier("onboarding.assign.toBudget")
+	}
+}
+
+private struct AssignRow: View {
+	let assign: AssignModel
+	let rowID: String
+	@FocusState private var isFocused: Bool
+
+	private var row: AssignModel.Row? { assign.rows.first { $0.id == rowID } }
+
+	var body: some View {
+		if let row {
+			VStack(alignment: .leading, spacing: Spacing.s1) {
+				HStack(spacing: Spacing.s3) {
+					VStack(alignment: .leading, spacing: 0) {
+						Text(row.name)
+							.font(.text(.body))
+						Text(row.groupName)
+							.font(.text(.caption))
+							.foregroundStyle(.textTertiary)
+					}
+					Spacer(minLength: Spacing.s3)
+					TextField("Amount", text: Binding(get: { row.text }, set: { assign.edit(rowID, text: $0) }))
+						.textFieldStyle(.roundedBorder)
+						.font(.figures(.body))
+						.multilineTextAlignment(.trailing)
+						.frame(width: 130)
+						.focused($isFocused)
+						.onSubmit { Task { await assign.commit(rowID) } }
+						.onChange(of: isFocused) { _, focused in
+							if !focused { Task { await assign.commit(rowID) } }
+						}
+						.accessibilityLabel("Assign to \(row.name)")
+						.accessibilityIdentifier("onboarding.assign.\(row.name)")
+				}
+				if let problem = row.problem {
+					ProblemNote(text: problem)
+				}
+			}
+			.padding(.horizontal, Spacing.s4)
+			.padding(.vertical, Spacing.s2)
+		}
+	}
+}

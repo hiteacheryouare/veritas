@@ -16,69 +16,7 @@ struct WorkspaceView: View {
 			SidebarView(model: model)
 				.navigationSplitViewColumnWidth(min: 200, ideal: Size.sidebar, max: 320)
 		} detail: {
-			ZStack {
-				page
-					.id(PageID(directory: model.overview?.directory, destination: model.destination))
-					.motionTransition(model.arrival == .drill ? .push : .page)
-			}
-				.tourOverlay(tour, isOnStepScreen: model.destination == tour.destination)
-				.onChange(of: tour.current) {
-					if let destination = tour.destination {
-						model.go(to: destination)
-					}
-				}
-				.onChange(of: model.destination) { _, destination in
-					tour.follow(destination)
-				}
-				.safeAreaInset(edge: .top, spacing: 0) {
-					VStack(spacing: 0) {
-						if let readOnly = model.readOnly {
-							ReadOnlyBanner(notice: readOnly.notice) { action in
-								switch action {
-								case .showIntegrityReport: model.showIntegrityReport()
-								}
-							}
-							.motionTransition(.reveal)
-						}
-						if let problem = model.settings?.backup.lastProblem {
-							NoticeBanner(symbol: "exclamationmark.triangle", message: "The last backup failed. \(problem)", actionTitle: "Show settings") {
-								model.go(to: .screen(.settings))
-							}
-							.accessibilityIdentifier("backupBanner")
-							.motionTransition(.reveal)
-						}
-						if let problem = model.overview?.scheduleProblem {
-							NoticeBanner(symbol: "calendar.badge.exclamationmark", message: "Bills didn't post today. \(problem)", actionTitle: "Show bills") {
-								model.go(to: .screen(.bills))
-							}
-							.accessibilityIdentifier("scheduleBanner")
-							.motionTransition(.reveal)
-						}
-						if let overview = model.overview, let problem = overview.snapshotProblem {
-							NoticeBanner(symbol: "clock.badge.exclamationmark", message: SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), actionTitle: "Show settings") {
-								model.go(to: .screen(.settings))
-							}
-							.accessibilityIdentifier("snapshotBanner")
-							.motionTransition(.reveal)
-						}
-						FindBar(isShown: $model.isFindShown)
-					}
-					.motion(.settle, value: banners)
-				}
-				.navigationTitle(model.title(of: model.destination))
-				.environment(\.identities, model.identities)
-				.environment(\.tagDirectory, model.tagDirectory)
-				.toolbar { WorkspaceToolbar(model: model, offersAssistant: offersAssistant) }
-				.inspector(isPresented: Binding(get: { offersAssistant && model.isAssistantShown }, set: { model.isAssistantShown = $0 })) {
-					if let assistant {
-						AssistantInspector(workspace: model, settings: assistant)
-							.id(model.overview?.directory)
-							.inspectorColumnWidth(min: 260, ideal: 320, max: 480)
-					}
-				}
-				.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-					assistant?.refresh()
-				}
+			detailColumn
 		}
 		.disabled(model.isPageCovered)
 		.toolbar(model.wrappedStoryYear == nil ? .automatic : .hidden, for: .windowToolbar)
@@ -114,9 +52,91 @@ struct WorkspaceView: View {
 		}
 	}
 
+	private var detailColumn: some View {
+		ZStack {
+			page
+				.id(PageID(directory: model.overview?.directory, destination: model.destination))
+				.motionTransition(model.arrival == .drill ? .push : .page)
+		}
+			.tourOverlay(tour, isOnStepScreen: model.destination == tour.destination)
+			.onChange(of: tour.current) {
+				if let destination = tour.destination {
+					model.go(to: destination)
+				}
+			}
+			.safeAreaInset(edge: .top, spacing: 0) {
+				bannerStack
+					.motion(.settle, value: banners)
+			}
+			.navigationTitle(model.title(of: model.destination))
+			.environment(\.identities, model.identities)
+			.environment(\.tagDirectory, model.tagDirectory)
+			.toolbar { WorkspaceToolbar(model: model, offersAssistant: offersAssistant) }
+			.inspector(isPresented: Binding(get: { offersAssistant && model.isAssistantShown }, set: { model.isAssistantShown = $0 })) {
+				if let assistant {
+					AssistantInspector(workspace: model, settings: assistant)
+						.id(model.overview?.directory)
+						.inspectorColumnWidth(min: 260, ideal: 320, max: 480)
+				}
+			}
+			.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+				assistant?.refresh()
+			}
+	}
+
+	private var isSetupBannerShown: Bool {
+		model.isSetupPending && model.destination == .screen(.budget)
+	}
+
+	@ViewBuilder private var bannerStack: some View {
+		VStack(spacing: 0) {
+			if let readOnly = model.readOnly {
+				ReadOnlyBanner(notice: readOnly.notice) { action in
+					switch action {
+					case .showIntegrityReport: model.showIntegrityReport()
+					}
+				}
+				.motionTransition(.reveal)
+			}
+			if let problem = model.settings?.backup.lastProblem {
+				NoticeBanner(symbol: "exclamationmark.triangle", message: "The last backup failed. \(problem)", actionTitle: "Show settings") {
+					model.go(to: .screen(.settings))
+				}
+				.accessibilityIdentifier("backupBanner")
+				.motionTransition(.reveal)
+			}
+			if let problem = model.overview?.scheduleProblem {
+				NoticeBanner(symbol: "calendar.badge.exclamationmark", message: "Bills didn't post today. \(problem)", actionTitle: "Show bills") {
+					model.go(to: .screen(.bills))
+				}
+				.accessibilityIdentifier("scheduleBanner")
+				.motionTransition(.reveal)
+			}
+			if let overview = model.overview, let problem = overview.snapshotProblem {
+				NoticeBanner(symbol: "clock.badge.exclamationmark", message: SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), actionTitle: "Show settings") {
+					model.go(to: .screen(.settings))
+				}
+				.accessibilityIdentifier("snapshotBanner")
+				.motionTransition(.reveal)
+			}
+			setupBanner
+			FindBar(isShown: $model.isFindShown)
+		}
+	}
+
+	@ViewBuilder private var setupBanner: some View {
+		if model.isSetupPending, model.destination == .screen(.budget) {
+			NoticeBanner(symbol: "tray.and.arrow.down", message: OnboardingWords.Nudge.line, actionTitle: OnboardingWords.Nudge.action) {
+				Task { await model.startFinishingSetup() }
+			}
+			.accessibilityIdentifier("setupBanner")
+			.motionTransition(.reveal)
+		}
+	}
+
 	/// Which banners show, so the page below settles when one comes or goes.
 	private var banners: [Bool] {
-		[model.readOnly != nil, model.settings?.backup.lastProblem != nil, model.overview?.scheduleProblem != nil, model.overview?.snapshotProblem != nil]
+		[model.readOnly != nil, model.settings?.backup.lastProblem != nil, model.overview?.scheduleProblem != nil, model.overview?.snapshotProblem != nil, isSetupBannerShown]
 	}
 
 	/// The screen for the current destination.

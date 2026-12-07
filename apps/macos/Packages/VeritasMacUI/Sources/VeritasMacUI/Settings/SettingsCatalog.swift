@@ -9,6 +9,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 	case backups
 	case actual
 	case assistant
+	case advanced
 
 	var id: String { rawValue }
 
@@ -21,6 +22,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .backups: "externaldrive"
 		case .actual: "arrow.left.arrow.right"
 		case .assistant: "sparkles"
+		case .advanced: "gearshape.2"
 		}
 	}
 
@@ -33,6 +35,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .backups: "Backups"
 		case .actual: "Actual"
 		case .assistant: "AI"
+		case .advanced: "Advanced"
 		}
 	}
 
@@ -45,6 +48,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .actual: "Import from and export to Actual."
 		case .appearance: "Light, dark or match the system, and the accent color."
 		case .assistant: "Let the assistant answer questions about your budget."
+		case .advanced: "Bring back the first-time hints and coach marks."
 		}
 	}
 }
@@ -90,6 +94,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .budget, title: "Show hidden envelopes", keywords: "hide archive reveal visible", target: "budget.hidden"),
 		SettingsEntry(group: .layout, title: "Dense rows", keywords: "compact tight spacing size small smaller row height", target: "layout.dense"),
 		SettingsEntry(group: .nudges, title: "Show tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
+		SettingsEntry(group: .advanced, title: "Reset all hints", keywords: "tour coach marks tips first time show again onboarding", target: "advanced.hints"),
 		SettingsEntry(group: .assistant, title: "Answer questions about your budget", keywords: "assistant chat ai llm model on off enable", target: "assistant.toggle")
 	] }
 

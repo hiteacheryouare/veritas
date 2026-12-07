@@ -66,14 +66,36 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		}
 	}
 
+	func isSetupPending(for budget: URL) -> Bool {
+		(defaults.stringArray(forKey: "setupPendingBudgets") ?? []).contains(key(budget))
+	}
+
+	func setSetupPending(_ pending: Bool, for budget: URL) {
+		var all = Set(defaults.stringArray(forKey: "setupPendingBudgets") ?? [])
+		if pending { all.insert(key(budget)) } else { all.remove(key(budget)) }
+		defaults.set(all.sorted(), forKey: "setupPendingBudgets")
+	}
+
+	func paycheckPlan(for budget: URL) -> PaycheckPlan? {
+		(defaults.dictionary(forKey: "paycheckPlans") as? [String: Data])?[key(budget)]
+			.flatMap { try? JSONDecoder().decode(PaycheckPlan.self, from: $0) }
+	}
+
+	func setPaycheckPlan(_ plan: PaycheckPlan?, for budget: URL) {
+		var all = defaults.dictionary(forKey: "paycheckPlans") as? [String: Data] ?? [:]
+		all[key(budget)] = plan.flatMap { try? JSONEncoder().encode($0) }
+		defaults.set(all, forKey: "paycheckPlans")
+	}
+
 	func forget(_ budget: URL) {
 		lock.withLock {
 			accessing.removeValue(forKey: budget)?.stopAccessingSecurityScopedResource()
-			for name in ["backupFolderBookmarks", "backupSchedules", "collapsedBudgetGroups", "sidebarPins"] {
+			for name in ["backupFolderBookmarks", "backupSchedules", "collapsedBudgetGroups", "sidebarPins", "paycheckPlans"] {
 				guard var all = defaults.dictionary(forKey: name) else { continue }
 				all[key(budget)] = nil
 				defaults.set(all, forKey: name)
 			}
+			setSetupPending(false, for: budget)
 			let packets = defaults.dictionary(forKey: "statementPackets") ?? [:]
 			defaults.set(packets.filter { !$0.key.hasPrefix("\(key(budget))|") }, forKey: "statementPackets")
 		}

@@ -120,11 +120,16 @@ struct VeritasCommands: Commands {
 				.disabled(!isOpen || pageCovered)
 		}
 		CommandGroup(after: .help) {
-			Button("Show Tour") {
+			Button("Replay the budgeting lesson") { model?.replayLesson() }
+				.disabled(model == nil || model?.onboarding != nil || model?.lessonReplay != nil || model?.phase == .working)
+			Button("Show the tour again") {
 				guard let model, let tour else { return }
 				Task { tour.replay(await model.tourBudget()) }
 			}
-			.disabled(!isOpen || tour == nil || storyOpen)
+			.disabled(!isOpen || tour == nil || storyOpen || model?.onboarding != nil)
+			if let article = LearnArticle.zeroSumBudgeting {
+				Link(LearnArticle.linkTitle, destination: article)
+			}
 		}
 		CommandMenu("Goal") {
 			Button("Close Goal…") { goalActions?.close?() }

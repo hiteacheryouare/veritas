@@ -20,6 +20,53 @@ extension XCUIApplication {
 		descendants(matching: .any)["sidebar.\(id)"]
 	}
 
+	/// Walks New Budget's conversation with the quickest answers, to the Budget screen.
+	/// `account` renames the first account row; the rest of the answers are the defaults.
+	func createBudgetThroughOnboarding(named name: String, account: String? = nil, balance: String? = nil, currency: String? = nil, timeout: TimeInterval = 15) {
+		let next = buttons["onboarding.continue"]
+		XCTAssertTrue(next.waitForExistence(timeout: 10), "hello")
+		next.click()
+		let experienced = buttons["onboarding.experience.experienced"]
+		XCTAssertTrue(buttons["onboarding.source.fresh"].waitForExistence(timeout: 5), "source")
+		next.click()
+		XCTAssertTrue(experienced.waitForExistence(timeout: 5), "experience")
+		experienced.click()
+		next.click()
+		let field = textFields["onboarding.name"]
+		XCTAssertTrue(field.waitForExistence(timeout: 5), "basics")
+		field.click()
+		field.typeKey("a", modifierFlags: .command)
+		field.typeText(name)
+		if let currency {
+			let picker = popUpButtons["onboarding.currency"]
+			let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: picker)
+			XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 10), .completed)
+			picker.click()
+			menuItems[currency].click()
+		}
+		next.click()
+		XCTAssertTrue(textFields["onboarding.paycheck"].waitForExistence(timeout: 5), "income")
+		next.click()
+		XCTAssertTrue(buttons["onboarding.retirement"].waitForExistence(timeout: 5), "paycheck savings")
+		next.click()
+		let accountName = textFields["onboarding.account.name"].firstMatch
+		XCTAssertTrue(accountName.waitForExistence(timeout: 5), "accounts")
+		if let account {
+			accountName.click()
+			accountName.typeKey("a", modifierFlags: .command)
+			accountName.typeText(account)
+		}
+		if let balance {
+			let field = textFields["onboarding.account.balance"].firstMatch
+			field.click()
+			field.typeText(balance)
+		}
+		next.click()
+		XCTAssertTrue(buttons["onboarding.later"].waitForExistence(timeout: timeout), "assign")
+		buttons["onboarding.later"].click()
+		XCTAssertTrue(screen("budget").waitForExistence(timeout: timeout), "\(name) opens")
+	}
+
 	/// The toolbar's switcher between pages that share one sidebar item, such as Bills and Rules.
 	func switchPage(to title: String) {
 		let page = descendants(matching: .any)["toolbar.pages"].radioButtons[title]
