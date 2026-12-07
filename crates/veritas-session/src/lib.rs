@@ -19,6 +19,7 @@ pub mod import;
 pub mod kinds;
 pub mod loans;
 mod lock;
+pub mod make_transfer;
 pub mod migration;
 mod overview;
 pub mod payees;

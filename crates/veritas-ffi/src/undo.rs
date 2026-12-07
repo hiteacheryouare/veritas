@@ -107,6 +107,7 @@ impl Command {
 			Command::DuplicateTransaction { .. } => UndoName::DuplicateTransaction,
 			Command::SetCleared { cleared: true, .. } => UndoName::MarkCleared,
 			Command::SetCleared { cleared: false, .. } => UndoName::MarkUncleared,
+			Command::MakeTransfer { .. } => UndoName::MakeTransfer,
 			Command::UnlockReconciled { .. } => UndoName::UnlockTransaction,
 			Command::AddReconcileAdjustment { .. } => UndoName::AddAdjustment,
 			Command::FinishReconcile { .. } => UndoName::FinishReconciling,

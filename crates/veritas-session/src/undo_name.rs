@@ -78,6 +78,7 @@ undo_names! {
 	SetAccountType => "Set Account Type",
 	MoveMoney => "Move Money",
 	ImportTransactions => "Import Transactions",
+	MakeTransfer => "Make Transfer",
 
 	AddTransaction => "Add Transaction",
 	EditTransaction => "Edit Transaction",
@@ -203,6 +204,7 @@ mod tests {
 			"Hold",
 			"Import",
 			"Learn",
+			"Make",
 			"Mark",
 			"Merge",
 			"Move",

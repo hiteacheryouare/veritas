@@ -283,6 +283,12 @@ pub enum Command {
 		transaction_ids: Vec<String>,
 		cleared: bool,
 	},
+	/// v44. Links two existing rows into one transfer (Actual's Make transfer):
+	/// each gets the other account's transfer payee and the other row as its
+	/// transfer, and no amount changes. Refused unless `canMakeTransfer`.
+	MakeTransfer {
+		transaction_ids: Vec<String>,
+	},
 	/// Unlocks a reconciled row, leaving it cleared.
 	UnlockReconciled {
 		transaction_id: String,
@@ -1275,6 +1281,13 @@ impl Command {
 			}
 			Command::RecordLoanPayment { payment } => {
 				crate::money::record_loan_payment(data, payment, now_ms())
+			}
+			Command::MakeTransfer { transaction_ids } => {
+				let ids: Vec<TransactionId> = transaction_ids
+					.iter()
+					.map(|id| TransactionId::new(id.as_str()))
+					.collect();
+				veritas_session::make_transfer::make_transfer(data, &ids)
 			}
 			Command::UnlockReconciled { transaction_id } => {
 				transactions::unreconcile(data, &TransactionId::new(transaction_id.as_str()))

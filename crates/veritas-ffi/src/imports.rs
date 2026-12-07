@@ -90,6 +90,10 @@ pub struct ImportRequest {
 pub struct ImportChoice {
 	pub row: u32,
 	pub action: ImportRowAction,
+	/// For `Attach`: the id of the row you entered that the review showed.
+	/// Apply refuses the choice if the budget now matches a different row.
+	#[uniffi(default = None)]
+	pub existing: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -218,6 +222,7 @@ pub(crate) fn transaction_import(
 			.map(|choice| Choice {
 				row: choice.row as usize,
 				action: choice.action.into(),
+				existing: choice.existing.as_deref().map(TransactionId::new),
 			})
 			.collect(),
 		mark_cleared,
@@ -635,6 +640,7 @@ mod tests {
 		let attach = |row| ImportChoice {
 			row,
 			action: ImportRowAction::Attach,
+			existing: None,
 		};
 		assert!(
 			apply(&core, &request, vec![attach(0)]).is_err(),
@@ -681,15 +687,17 @@ mod tests {
 			]
 		);
 		let index = matched.index;
-		apply(
-			&core,
-			&request,
-			vec![ImportChoice {
-				row: index,
-				action: ImportRowAction::Attach,
-			}],
-		)
-		.unwrap();
+		let attach = |existing: &str| ImportChoice {
+			row: index,
+			action: ImportRowAction::Attach,
+			existing: Some(existing.to_owned()),
+		};
+		assert!(
+			apply(&core, &request, vec![attach("someone-else")]).is_err(),
+			"the row the user saw is pinned, so a different match is refused"
+		);
+		assert_eq!(live_rows(&core, &request.account_id), before);
+		apply(&core, &request, vec![attach("typed")]).unwrap();
 		core.call(|session| {
 			let data = session.data()?;
 			let typed = &data.transactions[&TransactionId::new("typed")];
@@ -727,5 +735,80 @@ mod tests {
 		request.file = fixture("ofx/other-encoding.ofx");
 		let error = core.import_preview(&request, &token()).unwrap_err();
 		assert!(format!("{error:?}").contains("932"), "{error:?}");
+	}
+
+	#[test]
+	fn make_transfer_links_two_rows_in_one_undoable_step() {
+		let (_scratch, core) = imported("small");
+		let accounts: Vec<String> = core
+			.call(|session| {
+				Ok(session
+					.data()?
+					.accounts
+					.values()
+					.filter(|a| !a.tombstone && !a.closed)
+					.map(|a| a.id.to_string())
+					.take(2)
+					.collect())
+			})
+			.unwrap();
+		assert_eq!(accounts.len(), 2, "the fixture has two open accounts");
+		for (id, account, amount) in [("ta", &accounts[0], 12_345), ("tb", &accounts[1], -12_345)] {
+			core.perform(Command::AddTransaction {
+				transaction: crate::TransactionDraft {
+					id: Some(id.to_owned()),
+					account_id: account.clone(),
+					date: "2026-01-06".to_owned(),
+					amount,
+					payee_id: None,
+					payee_name: None,
+					category_id: None,
+					notes: None,
+					cleared: false,
+					splits: Vec::new(),
+				},
+			})
+			.unwrap();
+		}
+		let rows = |core: &Core<veritas_actual::Store>| {
+			core.call(|session| {
+				let data = session.data()?;
+				Ok((
+					data.transactions[&TransactionId::new("ta")].clone(),
+					data.transactions[&TransactionId::new("tb")].clone(),
+				))
+			})
+			.unwrap()
+		};
+		let before = rows(&core);
+		let both = vec!["ta".to_owned(), "tb".to_owned()];
+		assert!(core.can_make_transfer(&both).unwrap());
+		assert!(!core.can_make_transfer(&both[..1]).unwrap());
+
+		assert!(
+			core.perform(Command::MakeTransfer {
+				transaction_ids: both[..1].to_vec()
+			})
+			.is_err()
+		);
+		assert_eq!(rows(&core), before, "a refused link writes nothing");
+
+		core.perform(Command::MakeTransfer {
+			transaction_ids: both.clone(),
+		})
+		.unwrap();
+		let (a, b) = rows(&core);
+		assert_eq!(a.transfer, Some(TransactionId::new("tb")));
+		assert_eq!(b.transfer, Some(TransactionId::new("ta")));
+		assert!(a.payee.is_some() && b.payee.is_some());
+		assert_eq!((a.amount, b.amount), (before.0.amount, before.1.amount));
+		assert!(!core.can_make_transfer(&both).unwrap(), "already linked");
+		assert_eq!(
+			core.state().unwrap().undo_name.as_deref(),
+			Some("Make Transfer")
+		);
+
+		core.undo().unwrap();
+		assert_eq!(rows(&core), before, "one undo restores both rows exactly");
 	}
 }

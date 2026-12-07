@@ -138,10 +138,13 @@ pub fn preview(
 }
 
 /// One row's choice. Rows with none take their status's default.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
 	pub row: usize,
 	pub action: RowAction,
+	/// For `Attach`: the entered row the user saw. A different match now means
+	/// the budget changed under the review.
+	pub existing: Option<TransactionId>,
 }
 
 #[derive(Clone, Debug)]
@@ -192,6 +195,13 @@ impl TransactionImport {
 		for choice in &self.choices {
 			let at = place(choice.row).ok_or_else(|| CoreError::Invalid(CHANGED.to_owned()))?;
 			if !reviewed.rows[at].status.allows(choice.action) {
+				return Err(CoreError::Invalid(CHANGED.to_owned()));
+			}
+			if choice.action == RowAction::Attach
+				&& let (Some(seen), RowStatus::Matched { existing, .. }) =
+					(&choice.existing, &reviewed.rows[at].status)
+				&& seen != existing
+			{
 				return Err(CoreError::Invalid(CHANGED.to_owned()));
 			}
 			actions[at] = choice.action;

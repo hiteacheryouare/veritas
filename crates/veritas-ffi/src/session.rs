@@ -221,6 +221,19 @@ impl<B: Backend> Core<B> {
 		self.call(|session| crate::accounts::register_row(session.data()?, id))
 	}
 
+	pub(crate) fn can_make_transfer(&self, ids: &[String]) -> Result<bool, FfiError> {
+		let ids: Vec<veritas_domain::TransactionId> = ids
+			.iter()
+			.map(|id| veritas_domain::TransactionId::new(id.as_str()))
+			.collect();
+		self.call(|session| {
+			Ok(veritas_session::make_transfer::can_make_transfer(
+				session.data()?,
+				&ids,
+			))
+		})
+	}
+
 	pub(crate) fn payees(&self) -> Result<Vec<PayeeDetail>, FfiError> {
 		self.call(|session| Ok(crate::accounts::payee_list(session.data()?)))
 	}
@@ -549,6 +562,12 @@ impl Session {
 	/// One row as the register shows it, to refresh it after a `Change`.
 	pub fn register_row(&self, transaction_id: String) -> Result<RegisterRow, FfiError> {
 		self.core.register_row(&transaction_id)
+	}
+
+	/// v44. Whether `Command::MakeTransfer` accepts these rows: exactly two,
+	/// neither already a transfer, in different accounts, amounts that cancel.
+	pub fn can_make_transfer(&self, transaction_ids: Vec<String>) -> Result<bool, FfiError> {
+		self.core.can_make_transfer(&transaction_ids)
 	}
 
 	/// Every live payee by name, transfer payees under their account's name.
