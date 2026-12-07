@@ -8,12 +8,17 @@ pub enum AmountError {
 	NotANumber,
 	FractionOfACent,
 	TooLarge,
+	/// One separator, once, with exactly 3 digits after it: `1,234` is a
+	/// thousand or a decimal (IMP-2.3).
+	Ambiguous,
 }
 
 /// An amount from a bank file: an optional sign, digits, and a decimal
 /// separator that may be `.` or `,` with the other kind as thousands
 /// separators (`-1,234.56`, `1.234,56`, `12,5`). More than 2 decimals is
-/// accepted only when the extra digits are zeros.
+/// accepted only when the extra digits are zeros. One separator that appears
+/// once with exactly 3 digits after it (`1,234`) can be read two ways and is
+/// refused as `Ambiguous`.
 pub fn parse_amount(text: &str) -> Result<i64, AmountError> {
 	parse(text, false)
 }
@@ -41,12 +46,12 @@ fn parse(text: &str, strict: bool) -> Result<i64, AmountError> {
 		if text.trim().ends_with('-') {
 			return Err(AmountError::NotANumber);
 		}
-		return parse_lenient(&text.trim().replace(',', "."));
+		return parse_lenient(&text.trim().replace(',', "."), false);
 	}
-	parse_lenient(text)
+	parse_lenient(text, true)
 }
 
-fn parse_lenient(text: &str) -> Result<i64, AmountError> {
+fn parse_lenient(text: &str, refuse_ambiguous: bool) -> Result<i64, AmountError> {
 	let trimmed = text.trim();
 	let (negative, rest) = match trimmed.strip_prefix('-') {
 		Some(rest) => (true, rest),
@@ -82,6 +87,9 @@ fn parse_lenient(text: &str) -> Result<i64, AmountError> {
 		}
 		(Some(dot), None) => {
 			let (head, tail) = rest.split_at(dot);
+			if refuse_ambiguous && could_be_thousands(head, tail.get(1..).unwrap_or_default()) {
+				return Err(AmountError::Ambiguous);
+			}
 			if head.contains('.') {
 				if !grouped(rest, '.') {
 					return Err(AmountError::NotANumber);
@@ -98,6 +106,9 @@ fn parse_lenient(text: &str) -> Result<i64, AmountError> {
 			let (head, tail) = rest.split_at(comma);
 			let after = tail.get(1..).unwrap_or_default();
 			let once = !head.contains(',');
+			if refuse_ambiguous && once && could_be_thousands(head, after) {
+				return Err(AmountError::Ambiguous);
+			}
 			if once && (1..=2).contains(&after.len()) {
 				(head.to_owned(), after.to_owned())
 			} else if grouped(rest, ',') {
@@ -132,6 +143,14 @@ fn parse_lenient(text: &str) -> Result<i64, AmountError> {
 		}
 	}
 	Ok(if negative { -value } else { value })
+}
+
+/// A separator that appears once, after 1 to 3 digits and before exactly 3.
+fn could_be_thousands(head: &str, after: &str) -> bool {
+	(1..=3).contains(&head.len())
+		&& head.bytes().all(|b| b.is_ascii_digit())
+		&& after.len() == 3
+		&& after.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// `1,234,567` is grouped; `1,23,4` and `,123` aren't. The first group has 1
@@ -191,7 +210,6 @@ mod tests {
 			("45.00-", -4500),
 			("$1,234.56", 123456),
 			("-$7.00", -700),
-			("12.340", 1234),
 		] {
 			assert_eq!(parse_amount(text), Ok(cents), "{text:?}");
 		}
@@ -204,7 +222,7 @@ mod tests {
 			("1.234,56", 123456),
 			("12,5", 1250),
 			("12,50", 1250),
-			("1,234", 123400),
+			("1,234,567", 123456700),
 			("1.234.567", 123456700),
 			("1,234,567.89", 123456789),
 		] {
@@ -231,7 +249,10 @@ mod tests {
 		] {
 			assert!(parse_amount(text).is_err(), "{text:?}");
 		}
-		assert_eq!(parse_amount("0.001"), Err(AmountError::FractionOfACent));
+		for text in ["1,234", "1.234", "0,500", "0.500", "12.340", "-999,999"] {
+			assert_eq!(parse_amount(text), Err(AmountError::Ambiguous), "{text:?}");
+		}
+		assert_eq!(parse_amount("0.0011"), Err(AmountError::FractionOfACent));
 		assert_eq!(parse_amount("12.3456"), Err(AmountError::FractionOfACent));
 		assert_eq!(
 			parse_amount("99999999999999999999"),
