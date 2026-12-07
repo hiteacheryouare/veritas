@@ -166,6 +166,7 @@ public final class WorkspaceModel {
 		switch destination {
 		case .screen(let screen): screen.title
 		case .account(let id): overview?.accounts.first { $0.id == id }?.name ?? Screen.accounts.title
+		case .combined(let register): register.title
 		case .goal: Screen.goals.title
 		case .report(let report): reportTitle(report)
 		}
@@ -501,10 +502,25 @@ public final class WorkspaceModel {
 	public var canEditDashboards: Bool { session?.canEditDashboards ?? false }
 	public var canPlanTransfers: Bool { session?.canPlanTransfers ?? false }
 
-	/// Where ⌘N adds a transaction: the account on screen, else the first in the sidebar.
-	public var currentAccountID: String {
+	/// The account a register or Move money last used: one opened, or one a transaction was added to.
+	public private(set) var lastUsedAccountID: String?
+
+	public func noteUsed(account id: String) {
+		if lastUsedAccountID != id { lastUsedAccountID = id }
+	}
+
+	/// The account on screen. `nil` in the combined registers and everywhere else.
+	public var accountOnScreen: String? {
 		if case .account(let id) = destination { return id }
-		return overview?.accounts.first { !$0.isInactive }?.id ?? ""
+		return nil
+	}
+
+	/// Where Move money starts: the account on screen, else the last one used, else the first in the sidebar.
+	public var currentAccountID: String {
+		if let accountOnScreen { return accountOnScreen }
+		let open = overview?.accounts.filter { !$0.isInactive } ?? []
+		if let lastUsedAccountID, open.contains(where: { $0.id == lastUsedAccountID }) { return lastUsedAccountID }
+		return open.first?.id ?? ""
 	}
 
 	/// The open budget's reads for the assistant, with no way to write.
@@ -782,6 +798,7 @@ public final class WorkspaceModel {
 		isSettingsShown = false
 		self.arrival = arrival
 		self.destination = destination == .screen(.insights) ? .screen(.forecast) : destination
+		if case .account(let id) = destination { noteUsed(account: id) }
 		isFindShown = false
 	}
 

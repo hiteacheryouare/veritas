@@ -6,12 +6,21 @@ import VeritasKit
 /// Move money (R-XFER-1, design/mockups/move-money.html). Editing a
 /// transfer opens it too, since either side edits the pair (R-XFER-3).
 struct MoveMoneySheet: View {
-	@Bindable var model: MoveMoneyModel
+	@State private var model: MoveMoneyModel
 	@State private var isConfirmingPurpose = false
 	@Environment(\.dismiss) private var dismiss
 	@Environment(\.identities) private var identities
 
+	init(model: MoveMoneyModel) {
+		_model = State(initialValue: model)
+	}
+
+	init(workspace: WorkspaceModel, fromID: String) {
+		self.init(model: MoveMoneyModel(workspace: workspace, fromID: fromID))
+	}
+
 	var body: some View {
+		@Bindable var model = model
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			Text("Move money")
 				.font(.text(.title, weight: .semibold))

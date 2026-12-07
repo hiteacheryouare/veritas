@@ -65,12 +65,14 @@ public final class TransactionEditorModel: Identifiable {
 	@ObservationIgnored let reader: any AmountReader
 	@ObservationIgnored private var amountTouched = false
 
-	public init(workspace: WorkspaceModel, accountID: String, editing: RegisterRow? = nil, reader: any AmountReader = CoreAmountReader()) {
+	/// `accountID` is `nil` where no one account is on screen: a new row then
+	/// starts on the last account used, or the first on-budget one.
+	public init(workspace: WorkspaceModel, accountID: String?, editing: RegisterRow? = nil, reader: any AmountReader = CoreAmountReader()) {
 		self.workspace = workspace
 		tags = TagCompletionModel(workspace: workspace)
 		self.reader = reader
 		self.editing = editing
-		self.accountID = editing?.accountId ?? accountID
+		self.accountID = editing?.accountId ?? accountID ?? workspace.lastUsedAccountID ?? ""
 		payeeText = editing?.payeeName ?? ""
 		payeeID = editing?.payeeId
 		amount = AmountFieldModel(amount: abs(editing?.amount ?? 0), style: workspace.numberStyle, reader: reader)
@@ -100,6 +102,9 @@ public final class TransactionEditorModel: Identifiable {
 	public func load() async {
 		payees = await workspace.report { try await $0.payees() } ?? []
 		accounts = (await workspace.report { try await $0.accounts() })?.accounts.filter { !$0.closed } ?? []
+		if isNew, !accounts.contains(where: { $0.id == accountID }) {
+			accountID = accounts.first { !$0.offBudget }?.id ?? accounts.first?.id ?? accountID
+		}
 		let month = Month(date: WorkspaceModel.today()) ?? Month(year: 2026, month: 1)
 		envelopes = await workspace.budgetMonth(month)?.groups.filter { !$0.hidden } ?? []
 	}
@@ -238,7 +243,9 @@ public final class TransactionEditorModel: Identifiable {
 			.addTransaction(transaction: draft)
 		}
 		problem = nil
-		return await workspace.perform(command)
+		let done = await workspace.perform(command)
+		if done { workspace.noteUsed(account: accountID) }
+		return done
 	}
 
 	nonisolated static func date(_ text: String) -> Date? {

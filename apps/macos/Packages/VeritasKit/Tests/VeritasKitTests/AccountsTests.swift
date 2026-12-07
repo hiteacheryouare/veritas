@@ -28,6 +28,14 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	func close() async {}
 	func perform(_ command: Command) async throws { commands.append(command) }
 	func accounts() async throws -> AccountList { list }
+	var totals = RegisterTotals(balance: 0, cleared: 0, uncleared: 0, filtered: nil)
+	var totalsAsked: [(scope: RegisterScope, filter: RegisterFilter)] = []
+	var transferAnswer: @Sendable ([String]) async -> Bool = { _ in false }
+	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals {
+		totalsAsked.append((scope, filter))
+		return totals
+	}
+	func canMakeTransfer(_ ids: [String]) async throws -> Bool { await transferAnswer(ids) }
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage {
 		pages.append(offset)
 		return RegisterPage(total: UInt64(rows.count), rows: Array(rows.dropFirst(Int(offset)).prefix(Int(limit))))

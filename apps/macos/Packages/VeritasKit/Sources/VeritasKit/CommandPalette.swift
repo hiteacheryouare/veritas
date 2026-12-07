@@ -52,10 +52,13 @@ public struct PaletteIndex: Sendable {
 		let screens = Screen.allCases.filter { $0 != .insights }.map {
 			PaletteItem(title: $0.title, detail: nil, target: .go(.screen($0)))
 		}
+		let registers = CombinedRegister.allCases.map {
+			PaletteItem(title: $0.title, detail: nil, target: .go(.combined($0)))
+		}
 		let accountItems = accounts.map {
 			PaletteItem(title: $0.name, detail: format.amount($0.balance), target: .go(.account(id: $0.id)))
 		}
-		items = commands + screens + accountItems
+		items = commands + screens + registers + accountItems
 	}
 
 	/// Title prefix first, then the start of any word, then anywhere in the title.

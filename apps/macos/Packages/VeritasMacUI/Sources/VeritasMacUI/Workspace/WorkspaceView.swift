@@ -144,6 +144,9 @@ struct WorkspaceView: View {
 				.id(id)
 		} else if model.destination == .screen(.accounts) {
 			AccountsScreen(workspace: model)
+		} else if case .combined(let kind) = model.destination {
+			CombinedRegisterScreen(workspace: model, kind: kind)
+				.id(kind)
 		} else if case .account(let id) = model.destination {
 			AccountRegisterScreen(workspace: model, accountID: id)
 				.id(id)

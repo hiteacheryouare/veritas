@@ -167,8 +167,8 @@ final class StubAccounts: @unchecked Sendable {
 			var rows = txns.filter { txn in
 				switch scope {
 				case .account(let id): return txn.account == id
-				case .onBudget: return accounts.first { $0.id == txn.account }?.offBudget == false
-				case .offBudget: return accounts.first { $0.id == txn.account }?.offBudget == true
+				case .onBudget: return accounts.first { $0.id == txn.account }.map { !$0.offBudget && !$0.closed } ?? false
+				case .offBudget: return accounts.first { $0.id == txn.account }.map { $0.offBudget && !$0.closed } ?? false
 				case .all: return true
 				}
 			}
@@ -212,6 +212,30 @@ final class StubAccounts: @unchecked Sendable {
 			let showBalance = sort.key == .date && !sort.ascending && search.isEmpty && filter.status == nil && filter.categoryId == nil && filter.tag == nil
 			let page = rows.dropFirst(Int(offset)).prefix(Int(limit)).map { row($0, balance: showBalance ? balances[$0.id] : nil) }
 			return RegisterPage(total: UInt64(rows.count), rows: page)
+		}
+	}
+
+	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) -> RegisterTotals {
+		let rows = register(scope, filter: RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false), sort: RegisterSort(key: .date, ascending: false), offset: 0, limit: 1_000_000)
+		let narrowed = register(scope, filter: filter, sort: RegisterSort(key: .date, ascending: false), offset: 0, limit: 1_000_000)
+		let isFiltered = filter != RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false)
+		func sum(_ rows: [RegisterRow], _ keep: (RegisterRow) -> Bool = { _ in true }) -> Int64 {
+			rows.filter(keep).reduce(0) { $0 + $1.amount }
+		}
+		return RegisterTotals(
+			balance: sum(rows.rows), cleared: sum(rows.rows) { $0.cleared }, uncleared: sum(rows.rows) { !$0.cleared },
+			filtered: isFiltered ? sum(narrowed.rows) : nil
+		)
+	}
+
+	/// IMP-12: two live rows in different accounts whose amounts cancel and that aren't transfers yet.
+	func canMakeTransfer(_ ids: [String]) -> Bool {
+		lock.withLock {
+			guard ids.count == 2, ids[0] != ids[1],
+			      let first = txns.first(where: { $0.id == ids[0] }), let second = txns.first(where: { $0.id == ids[1] })
+			else { return false }
+			return first.transfer == nil && second.transfer == nil && first.account != second.account
+				&& first.amount + second.amount == 0 && first.lines.isEmpty && second.lines.isEmpty
 		}
 	}
 
@@ -277,6 +301,19 @@ final class StubAccounts: @unchecked Sendable {
 				for index in txns.indices where ids.contains(txns[index].id) && !txns[index].reconciled {
 					txns[index].cleared = cleared
 				}
+			case .makeTransfer(let ids):
+				guard ids.count == 2, let a = txns.firstIndex(where: { $0.id == ids[0] }), let b = txns.firstIndex(where: { $0.id == ids[1] }) else {
+					throw FfiError.Invalid(message: "Select two transactions to make a transfer.")
+				}
+				let (first, second) = (txns[a], txns[b])
+				txns[a].transfer = second.account
+				txns[a].counterpart = second.id
+				txns[a].payee = "to-\(second.account)"
+				txns[b].transfer = first.account
+				txns[b].counterpart = first.id
+				txns[b].payee = "to-\(first.account)"
+				if offBudget(first.account) { txns[a].category = nil }
+				if offBudget(second.account) { txns[b].category = nil }
 			case .unlockReconciled(let id):
 				if let index = txns.firstIndex(where: { $0.id == id }) { txns[index].reconciled = false }
 			case .addReconcileAdjustment(let account, let statement):
