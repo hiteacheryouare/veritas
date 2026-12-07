@@ -4,8 +4,9 @@
 
 mod support;
 
+use proptest::prelude::*;
 use support::{load_fixture, with_veritas_rows};
-use veritas_domain::{BudgetData, TransactionId};
+use veritas_domain::{Account, AccountId, BudgetData, TransactionId};
 use veritas_providers::{
 	ExportOptions, ExportProvider, ExportScope, ImportError, ImportInput, ImportOptions,
 	ImportProvider, JsonExport, JsonImport, LossKind, PlanContent,
@@ -183,4 +184,57 @@ fn a_whole_budget_export_refuses_a_narrower_scope() {
 			.export(&data, &narrower, &ExportOptions::default())
 			.is_err()
 	);
+}
+
+fn budget_with_sort_orders(orders: &[f64]) -> BudgetData {
+	let mut data = BudgetData::empty(veritas_domain::BudgetType::Envelope);
+	for (n, order) in orders.iter().enumerate() {
+		let id = AccountId::new(format!("account-{n}"));
+		data.accounts.insert(
+			id.clone(),
+			Account {
+				id,
+				name: format!("Account {n}"),
+				off_budget: false,
+				closed: false,
+				group: None,
+				sort_order: *order,
+				tombstone: false,
+				last_reconciled: None,
+			},
+		);
+	}
+	data
+}
+
+proptest! {
+	#![proptest_config(ProptestConfig::with_cases(256))]
+
+	#[test]
+	fn any_finite_sort_order_comes_back_with_the_same_bits(
+		orders in proptest::collection::vec(any::<f64>().prop_filter("finite", |n| n.is_finite()), 1..40)
+	) {
+		let data = budget_with_sort_orders(&orders);
+		let (back, _) = import(&export(&data, None)).unwrap();
+		for (n, order) in orders.iter().enumerate() {
+			let id = AccountId::new(format!("account-{n}"));
+			prop_assert_eq!(back.accounts[&id].sort_order.to_bits(), order.to_bits());
+		}
+	}
+
+	#[test]
+	fn a_timestamp_shaped_sort_order_comes_back_with_the_same_bits(
+		steps in proptest::collection::vec(0u32..2_000_000, 1..60)
+	) {
+		let orders: Vec<f64> = steps
+			.iter()
+			.map(|k| 1.7e12 + f64::from(*k) * 0.000_123_456_7)
+			.collect();
+		let data = budget_with_sort_orders(&orders);
+		let (back, _) = import(&export(&data, None)).unwrap();
+		for (n, order) in orders.iter().enumerate() {
+			let id = AccountId::new(format!("account-{n}"));
+			prop_assert_eq!(back.accounts[&id].sort_order.to_bits(), order.to_bits());
+		}
+	}
 }

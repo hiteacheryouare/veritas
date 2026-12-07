@@ -2158,7 +2158,14 @@
               "$ref": "#/$defs/id"
             },
             "category": {
-              "$ref": "#/$defs/id"
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "change": {
               "$ref": "#/$defs/incomeDelta"
