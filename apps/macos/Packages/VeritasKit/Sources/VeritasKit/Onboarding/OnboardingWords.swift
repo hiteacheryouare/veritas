@@ -82,7 +82,7 @@ public enum OnboardingWords {
 		public static let title = "How much lands in your account from a typical paycheck?"
 		public static let line = "The deposit your bank shows, after taxes and other deductions."
 		public static let cadence = "How often?"
-		public static let amountLabel = "Paycheck amount"
+		public static let amountLabel = "Take-home pay"
 	}
 
 	public enum PaycheckSavings {

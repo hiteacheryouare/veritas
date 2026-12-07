@@ -23,6 +23,10 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 
 	let name: String
 	let canExport = false
+	var canUndo = false
+	private(set) var undone = 0
+	private(set) var redone = 0
+	var accountRows: [(id: String, name: String)] = [("checking", "Checking"), ("savings-account", "Savings")]
 	private(set) var commands: [Command] = []
 	private var budgets: [String: Int64] = [:]
 	private var groups: [Group] = [
@@ -61,9 +65,14 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func overview() async throws -> BudgetOverview {
-		let checking = SidebarAccount(id: "checking", name: "Checking", balance: 0)
-		let savings = SidebarAccount(id: "savings-account", name: "Savings", balance: 0)
-		return BudgetOverview(name: name, directory: URL(filePath: "/tmp/budgets/\(name)"), readOnly: nil, accountGroups: [SidebarGroup(name: "Cash", accounts: [checking, savings])])
+		let accounts = accountRows.map { SidebarAccount(id: $0.id, name: $0.name, balance: 0) }
+		return BudgetOverview(name: name, directory: URL(filePath: "/tmp/budgets/\(name)"), readOnly: nil, canUndo: canUndo, canRedo: canUndo, accountGroups: [SidebarGroup(name: "Cash", accounts: accounts)])
+	}
+
+	func accounts() async throws -> AccountList {
+		AccountList(accounts: accountRows.map {
+			AccountDetail(id: $0.id, name: $0.name, offBudget: false, closed: false, groupId: nil, cleared: 0, uncleared: 0, total: 0, note: nil, lastReconciled: nil)
+		}, groups: [])
 	}
 
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
@@ -124,8 +133,8 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 			losses: [], warnings: [], dateOrderAssumed: nil, ledgerBalance: nil, currencyMismatch: nil, startingBalanceDate: nil
 		)
 	}
-	func undo() async throws {}
-	func redo() async throws {}
+	func undo() async throws { undone += 1 }
+	func redo() async throws { redone += 1 }
 	func maintain() async throws {}
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
@@ -139,6 +148,7 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	var session = OnboardingSession()
 	var importError: FfiError?
 	var createError: FfiError?
+	var accountRows: [(id: String, name: String)]?
 
 	func newBudgetDirectory() -> URL {
 		URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -157,6 +167,7 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		if let createError { throw createError }
 		created.append(budget)
 		session = OnboardingSession(name: budget.name)
+		if let accountRows { session.accountRows = accountRows }
 		return session
 	}
 

@@ -158,12 +158,12 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	public var canGoBack: Bool {
-		guard !isWorking, let previous = history.last else { return false }
+		guard !isWorking, workspace.phase != .working, let previous = history.last else { return false }
 		return !(hasBudget && Self.makesTheBudget.contains(previous))
 	}
 
 	public var canContinue: Bool {
-		guard !isWorking else { return false }
+		guard !isWorking, workspace.phase != .working else { return false }
 		switch step {
 		case .basics: return setup.hasValidName && setup.canCreate
 		case .importFile: return found != nil
@@ -215,9 +215,6 @@ public final class OnboardingFlow: Identifiable {
 
 	public func goBack() async {
 		guard canGoBack, let previous = history.popLast() else { return }
-		if step == .importFile, found != nil {
-			await discardImport()
-		}
 		problem = nil
 		step = previous
 	}
@@ -243,8 +240,16 @@ public final class OnboardingFlow: Identifiable {
 		isWorking = true
 		defer { isWorking = false }
 		let before = workspace.overview?.directory
-		await workspace.importActualZip(zip)
-		guard let imported = newlyOpenedDirectory(since: before) else { return }
+		let finish: @MainActor () async -> Void = { [weak self] in await self?.finishImport(since: before) }
+		await workspace.importActualZip(zip, then: finish)
+		await finish()
+	}
+
+	/// Takes the budget the import opened as this flow's own. A retry from the error alert arrives here too.
+	private func finishImport(since before: URL?) async {
+		guard step == .importFile, !didImport, let imported = newlyOpenedDirectory(since: before) else { return }
+		isWorking = true
+		defer { isWorking = false }
 		ownedDirectory = imported
 		didImport = true
 		hasBudget = true
@@ -311,9 +316,18 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	/// The first checking account the person kept, which is where a paycheck most likely lands.
-	private func depositAccount() -> String? {
-		guard let name = setup.accounts.first(where: { $0.isOn && !$0.isBlank && $0.type == .checking })?.name.trimmingCharacters(in: .whitespaces) else { return nil }
-		return workspace.overview?.accounts.first { $0.name == name }?.id
+	private func depositAccount() async -> String? {
+		let kept = setup.accounts.filter { $0.isOn && !$0.isBlank }
+		guard let index = kept.firstIndex(where: { $0.type == .checking }) else { return nil }
+		let name = kept[index].name.trimmingCharacters(in: .whitespaces)
+		let rank = kept[..<index].filter { $0.name.trimmingCharacters(in: .whitespaces) == name && Self.isOnBudget($0.type) }.count
+		guard let list = await workspace.report({ try await $0.accounts() }) else { return nil }
+		let created = list.accounts.filter { $0.name == name && !$0.offBudget && !$0.closed }
+		return created.indices.contains(rank) ? created[rank].id : nil
+	}
+
+	private static func isOnBudget(_ type: NewAccountKind) -> Bool {
+		type.group == .cash || type.group == .credit
 	}
 
 	private func createBudget() async {
@@ -322,11 +336,19 @@ public final class OnboardingFlow: Identifiable {
 		guard let budget = await setup.budget() else { return }
 		let amount = await typicalDepositAmount()
 		let before = workspace.overview?.directory
-		await workspace.createBudget(budget)
-		guard let created = newlyOpenedDirectory(since: before) else { return }
+		let finish: @MainActor () async -> Void = { [weak self] in await self?.finishCreating(since: before, depositing: amount) }
+		await workspace.createBudget(budget, then: finish)
+		await finish()
+	}
+
+	/// Takes the budget that was just created as this flow's own and moves on. A retry from the error alert arrives here too.
+	private func finishCreating(since before: URL?, depositing amount: Int64?) async {
+		guard step == .accounts, !hasBudget, let created = newlyOpenedDirectory(since: before) else { return }
+		isWorking = true
+		defer { isWorking = false }
 		ownedDirectory = created
 		hasBudget = true
-		depositAccountID = depositAccount()
+		depositAccountID = await depositAccount()
 		if let amount {
 			_ = await workspace.perform(.setTypicalDeposit(deposit: TypicalDepositInput(amount: amount, cadence: cadence, accountId: depositAccountID)))
 		}

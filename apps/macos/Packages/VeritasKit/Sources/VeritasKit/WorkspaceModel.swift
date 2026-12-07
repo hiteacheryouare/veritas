@@ -93,7 +93,10 @@ public final class WorkspaceModel {
 	public private(set) var wrappedStoryYear: Int32?
 
 	/// A popup, a story, the onboarding or the lesson replay covers the page, so nothing should reach it.
-	public var isPageCovered: Bool { isSettingsShown || wrappedStoryYear != nil || onboarding != nil || lessonReplay != nil }
+	public var isPageCovered: Bool { isSettingsShown || wrappedStoryYear != nil || isOnboardingActive }
+
+	/// The conversation or the lesson replay owns the window, so the budget behind it is not the person's to change.
+	public var isOnboardingActive: Bool { onboarding != nil || lessonReplay != nil }
 	/// Counts up when the page behind a closed popup should take keyboard focus back.
 	public var focusRequest = 0
 	public var isFindShown = false
@@ -235,10 +238,11 @@ public final class WorkspaceModel {
 	}
 
 	/// Holds the zip's sandbox access for each attempt, so a retry can still read it.
-	public func importActualZip(_ zip: URL) async {
+	/// `then` runs after a retry from the error alert, so the caller carries on as it did after the first attempt.
+	public func importActualZip(_ zip: URL, then: (@MainActor () async -> Void)? = nil) async {
 		let library = library
 		let directory = library.newBudgetDirectory()
-		await open(during: .importing) {
+		await open(during: .importing, then: then) {
 			let access = zip.startAccessingSecurityScopedResource()
 			defer { if access { zip.stopAccessingSecurityScopedResource() } }
 			return try await library.importActualZip(zip, into: directory)
@@ -411,10 +415,11 @@ public final class WorkspaceModel {
 	}
 
 	/// The same folder is reused if the user retries, so a retry never makes a second budget.
-	public func createBudget(_ budget: NewBudget) async {
+	/// `then` runs after a retry from the error alert, so the caller carries on as it did after the first attempt.
+	public func createBudget(_ budget: NewBudget, then: (@MainActor () async -> Void)? = nil) async {
 		let library = library
 		let directory = library.newBudgetDirectory()
-		await open(during: .creating) { try await library.createBudget(budget, into: directory) }
+		await open(during: .creating, then: then) { try await library.createBudget(budget, into: directory) }
 	}
 
 	public func exportActualZip(to destination: URL) async {
@@ -708,6 +713,7 @@ public final class WorkspaceModel {
 	}
 
 	public func askToDelete(name: String?, folder: URL) {
+		guard !isOnboardingActive else { return }
 		pendingDeletion = BudgetDeletion(name: name, folder: folder, isOpen: overview.map { RecentBudgets.key($0.directory) } == RecentBudgets.key(folder))
 	}
 
@@ -745,7 +751,7 @@ public final class WorkspaceModel {
 	}
 
 	public func undo() async {
-		guard let session, canUndo else { return }
+		guard let session, canUndo, !isOnboardingActive else { return }
 		do {
 			try await session.undo()
 			stepCount += 1
@@ -757,7 +763,7 @@ public final class WorkspaceModel {
 	}
 
 	public func redo() async {
-		guard let session, canRedo else { return }
+		guard let session, canRedo, !isOnboardingActive else { return }
 		do {
 			try await session.redo()
 			stepCount += 1
@@ -912,6 +918,7 @@ public final class WorkspaceModel {
 
 	private func open(
 		during operation: Operation,
+		then: (@MainActor () async -> Void)? = nil,
 		_ opening: @escaping @MainActor () async throws -> any BudgetSession
 	) async {
 		let previousPhase = phase
@@ -965,7 +972,10 @@ public final class WorkspaceModel {
 			await settings.backUpIfDue()
 		} catch {
 			phase = previousPhase == .open ? .open : .empty
-			present(error, during: operation) { [weak self] in await self?.open(during: operation, opening) }
+			present(error, during: operation) { [weak self] in
+				await self?.open(during: operation, then: then, opening)
+				await then?()
+			}
 		}
 	}
 

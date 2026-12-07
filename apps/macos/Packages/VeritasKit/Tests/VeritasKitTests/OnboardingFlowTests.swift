@@ -553,4 +553,138 @@ struct OnboardingFlowTests {
 		let (_, flow) = try await startBankFlow()
 		#expect(flow.path.suffix(3) == [.envelopes, .bankFile, .assign])
 	}
+
+	// MARK: Behind the conversation
+
+	@Test func undoAndRedoDoNothingWhileTheConversationOrTheLessonReplayIsUp() async throws {
+		let real = OnboardingSession(name: "Real")
+		real.canUndo = true
+		library.session = real
+		await workspace.reopen(directory: URL(filePath: "/tmp/budgets/Real"))
+		workspace.startNewBudget()
+		await workspace.undo()
+		await workspace.redo()
+		#expect(real.undone == 0 && real.redone == 0)
+		workspace.onboarding?.close()
+		workspace.replayLesson()
+		await workspace.undo()
+		await workspace.redo()
+		#expect(real.undone == 0 && real.redone == 0)
+		workspace.endLessonReplay()
+		await workspace.undo()
+		await workspace.redo()
+		#expect(real.undone == 1 && real.redone == 1)
+	}
+
+	@Test func deletingABudgetCantBeStartedWhileTheConversationOrTheLessonReplayIsUp() async throws {
+		_ = await openBudget(named: "Real")
+		let folder = URL(filePath: "/tmp/budgets/Real")
+		workspace.startNewBudget()
+		workspace.askToDelete(name: "Real", folder: folder)
+		#expect(workspace.pendingDeletion == nil)
+		workspace.onboarding?.close()
+		workspace.replayLesson()
+		workspace.askToDelete(name: "Real", folder: folder)
+		#expect(workspace.pendingDeletion == nil)
+		workspace.endLessonReplay()
+		workspace.askToDelete(name: "Real", folder: folder)
+		#expect(workspace.pendingDeletion != nil)
+	}
+
+	// MARK: Try again goes through the flow
+
+	@Test func tryAgainAfterAFailedCreateMakesTheFlowsBudgetOnce() async throws {
+		library.createError = .Storage(message: "disk I/O error")
+		let flow = try await startFlow()
+		await walk(flow, to: .accounts)
+		await flow.advance()
+		#expect(workspace.alert?.offersRetry == true)
+		#expect(flow.step == .accounts)
+		library.createError = nil
+		await workspace.retryFailedAction()
+		#expect(flow.step == .envelopes, "the retry carries the flow on")
+		#expect(flow.ownsOpenBudget)
+		#expect(library.created.count == 1)
+		await flow.advance()
+		#expect(flow.step == .assign)
+		#expect(library.created.count == 1, "Continue doesn't make a second budget")
+	}
+
+	@Test func tryAgainAfterAFailedImportTakesTheImportAsTheFlowsOwn() async throws {
+		library.importError = .Storage(message: "disk I/O error")
+		let flow = try await startFlow()
+		flow.choose(source: .actual)
+		await flow.advance()
+		await flow.advance()
+		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
+		#expect(workspace.alert?.offersRetry == true)
+		#expect(flow.found == nil)
+		library.importError = nil
+		await workspace.retryFailedAction()
+		#expect(flow.found != nil)
+		#expect(flow.ownsOpenBudget)
+		await flow.discardImport()
+		#expect(library.trashed.count == 1, "the flow can turn the retried import down")
+	}
+
+	// MARK: The deposit's account
+
+	@Test func theDepositLandsInTheCheckingAccountTheCoreMadeEvenWhenNamesRepeat() async throws {
+		library.accountRows = [("joint-a", "Joint"), ("joint-b", "Joint")]
+		let flow = try await startFlow()
+		flow.setup.accounts[0].name = "Joint"
+		flow.setup.accounts[0].type = .savings
+		flow.setup.accounts[1].name = "Joint"
+		flow.setup.accounts[1].type = .checking
+		await walk(flow, to: .income)
+		flow.paycheckText = "2,000"
+		await walk(flow, to: .envelopes)
+		#expect(library.session.commands.contains(.setTypicalDeposit(deposit: TypicalDepositInput(amount: 200_000, cadence: flow.cadence, accountId: "joint-b"))))
+	}
+
+	// MARK: Bank file guards
+
+	private func reopenOther(in bank: WorkspaceModel) async -> OnboardingSession {
+		let other = OnboardingSession(name: "Other")
+		library.session = other
+		await bank.reopen(directory: URL(filePath: "/tmp/budgets/Other"))
+		return other
+	}
+
+	@Test func chooseBankFileDoesNothingOnceADifferentBudgetIsOpen() async throws {
+		let (bank, flow) = try await startBankFlow()
+		await walk(flow, to: .bankFile)
+		_ = await reopenOther(in: bank)
+		flow.chooseBankFile()
+		#expect(!bank.isTransactionFilePickerShown)
+		#expect(flow.problem == OnboardingWords.Chrome.budgetChanged)
+	}
+
+	@Test func reviewBankFileDoesNothingOnceADifferentBudgetIsOpen() async throws {
+		let (bank, flow) = try await startBankFlow()
+		await walk(flow, to: .bankFile)
+		_ = await reopenOther(in: bank)
+		flow.reviewBankFile(Data("file".utf8), named: "statement.ofx")
+		#expect(bank.transactionImport == nil)
+		#expect(flow.bankFileResult == nil)
+	}
+
+	@Test func theBankFileStepWontMoveOnOnceADifferentBudgetIsOpen() async throws {
+		let (bank, flow) = try await startBankFlow()
+		await walk(flow, to: .bankFile)
+		_ = await reopenOther(in: bank)
+		await flow.advance()
+		#expect(flow.step == .bankFile)
+		#expect(flow.problem == OnboardingWords.Chrome.budgetChanged)
+	}
+
+	@Test func aCustomEnvelopeIsNeverAddedToADifferentBudget() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .envelopes)
+		let other = await openBudget(named: "Other")
+		flow.customEnvelopeName = "Pets"
+		await flow.addCustomEnvelope()
+		#expect(other.commands.isEmpty)
+		#expect(flow.customEnvelopeName == "Pets")
+	}
 }

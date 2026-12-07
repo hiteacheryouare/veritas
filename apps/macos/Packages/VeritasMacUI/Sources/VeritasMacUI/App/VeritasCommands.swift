@@ -29,7 +29,7 @@ struct VeritasCommands: Commands {
 	}
 
 	private var pageCovered: Bool { model?.isPageCovered == true }
-	private var isOnboarding: Bool { model?.onboarding != nil || model?.lessonReplay != nil }
+	private var isOnboarding: Bool { model?.isOnboardingActive == true }
 	private var storyOpen: Bool { model?.wrappedStoryYear != nil }
 
 	var body: some Commands {
@@ -96,10 +96,10 @@ struct VeritasCommands: Commands {
 		CommandGroup(replacing: .undoRedo) {
 			Button(fieldUndo.undoTitle ?? model?.undoMenuTitle ?? UndoMenuTitle.undo(nil)) { undo(redo: false) }
 				.keyboardShortcut("z")
-				.disabled((fieldUndo.undoTitle == nil && model?.canUndo != true) || storyOpen)
+				.disabled((fieldUndo.undoTitle == nil && (model?.canUndo != true || isOnboarding)) || storyOpen)
 			Button(fieldUndo.redoTitle ?? model?.redoMenuTitle ?? UndoMenuTitle.redo(nil)) { undo(redo: true) }
 				.keyboardShortcut("z", modifiers: [.command, .shift])
-				.disabled((fieldUndo.redoTitle == nil && model?.canRedo != true) || storyOpen)
+				.disabled((fieldUndo.redoTitle == nil && (model?.canRedo != true || isOnboarding)) || storyOpen)
 		}
 		CommandGroup(after: .pasteboard) {
 			Divider()
@@ -135,12 +135,12 @@ struct VeritasCommands: Commands {
 		}
 		CommandGroup(after: .help) {
 			Button("Replay the budgeting lesson") { model?.replayLesson() }
-				.disabled(model == nil || model?.onboarding != nil || model?.lessonReplay != nil || model?.phase == .working)
+				.disabled(model == nil || isOnboarding || model?.phase == .working)
 			Button("Show the tour again") {
 				guard let model, let tour else { return }
 				Task { tour.replay(await model.tourBudget()) }
 			}
-			.disabled(!isOpen || tour == nil || storyOpen || model?.onboarding != nil)
+			.disabled(!isOpen || tour == nil || storyOpen || isOnboarding)
 			if let article = LearnArticle.zeroSumBudgeting {
 				Link(LearnArticle.linkTitle, destination: article)
 			}
