@@ -110,12 +110,38 @@ fn a_flood_of_bare_ampersands_is_linear() {
 	);
 }
 
-#[test]
-fn tens_of_thousands_of_qif_accounts_are_linear() {
-	let blocks: String = (0..60_000)
+fn qif_with_accounts(accounts: usize) -> String {
+	(0..accounts)
 		.map(|n| format!("!Account\nNaccount {n}\nTBank\n^\n!Type:Bank\nD1/1/26\nT-1\n^\n"))
-		.collect();
-	finishes_quickly("60k accounts", blocks);
+		.collect()
+}
+
+fn fastest_qif_parse(text: &str) -> std::time::Duration {
+	let input = ImportInput {
+		bytes: text.as_bytes(),
+		file_name: "x.qif",
+	};
+	(0..3)
+		.map(|_| {
+			let started = std::time::Instant::now();
+			let _ = QifImport.parse(&input, &ImportOptions::default());
+			started.elapsed()
+		})
+		.min()
+		.unwrap()
+}
+
+/// Linear is 4x the time for 4x the input, quadratic is 16x, and 8 splits them
+/// without a limit that depends on how fast the machine is.
+#[test]
+fn qif_parse_time_grows_in_proportion_to_the_number_of_accounts() {
+	let small = fastest_qif_parse(&qif_with_accounts(10_000));
+	let large = fastest_qif_parse(&qif_with_accounts(40_000));
+	let ratio = large.as_secs_f64() / small.as_secs_f64();
+	assert!(
+		ratio < 8.0,
+		"4x the accounts took {ratio:.1}x as long ({small:?} to {large:?})"
+	);
 }
 
 #[test]
