@@ -335,6 +335,39 @@ struct BudgetScreenTests {
 		#expect(screen.sheet?.month == BudgetFakeSession.month, "the October reload that finished last is dropped")
 	}
 
+	/// The glow is for covering an envelope in the month on screen. `month` moves
+	/// before the next sheet arrives, so the reading has to come from the sheet.
+	@Test func movingToAMonthWhereTheEnvelopeIsFineNeverGlowsIt() async throws {
+		session.echoesMonth = true
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		let october = Month(year: 2026, month: 10)
+		let screen = BudgetScreenModel(workspace: workspace, month: october)
+		await screen.load()
+		let before = try #require(screen.barReading("dining"))
+		#expect(before == BarSnap.Reading(month: october, overspent: true))
+		session.diningCovered = true
+		session.slowMonth = BudgetFakeSession.month
+		let move = Task { await screen.nextMonth() }
+		try await Task.sleep(for: .milliseconds(100))
+		let during = try #require(screen.barReading("dining"))
+		#expect(screen.month == BudgetFakeSession.month)
+		#expect(during.month == october, "the old sheet is still the one on screen")
+		await move.value
+		let after = try #require(screen.barReading("dining"))
+		#expect(after == BarSnap.Reading(month: BudgetFakeSession.month, overspent: false))
+		#expect(!BarSnap.plays(from: before, to: during))
+		#expect(!BarSnap.plays(from: during, to: after))
+	}
+
+	@Test func coveringTheEnvelopeInTheMonthOnScreenGlowsIt() async throws {
+		let screen = await openScreen()
+		let before = try #require(screen.barReading("dining"))
+		await screen.assignToUnderfunded()
+		let after = try #require(screen.barReading("dining"))
+		#expect(BarSnap.plays(from: before, to: after))
+	}
+
 	@Test func arrowKeysWalkTheGoalGridThenTheArchive() async {
 		session.goals = (1...6).map { Self.goal("open\($0)", state: .active, available: 0, target: 100) }
 			+ (1...2).map { Self.goal("closed\($0)", state: .closed, available: 0, target: 100) }

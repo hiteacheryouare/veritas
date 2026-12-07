@@ -18,6 +18,17 @@ public struct RGBA: Hashable, Sendable {
 		blue = Double(hex & 0xff) / 255
 		self.alpha = alpha
 	}
+
+	private init(red: Double, green: Double, blue: Double, alpha: Double) {
+		self.red = red
+		self.green = green
+		self.blue = blue
+		self.alpha = alpha
+	}
+
+	public func with(alpha: Double) -> RGBA {
+		RGBA(red: red, green: green, blue: blue, alpha: alpha)
+	}
 }
 
 public struct ColorToken: Hashable, Sendable {
@@ -33,10 +44,7 @@ public struct ColorToken: Hashable, Sendable {
 public extension Color {
 	init(_ token: ColorToken) {
 		#if canImport(AppKit)
-		self.init(nsColor: NSColor(name: nil) { appearance in
-			let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-			return NSColor(isDark ? token.dark : token.light)
-		})
+		self.init(nsColor: token.nsColor)
 		#elseif canImport(UIKit)
 		self.init(uiColor: UIColor { traits in
 			UIColor(traits.userInterfaceStyle == .dark ? token.dark : token.light)
@@ -46,6 +54,16 @@ public extension Color {
 }
 
 #if canImport(AppKit)
+public extension ColorToken {
+	/// For AppKit views, such as the register's table, that can't take a SwiftUI `Color`.
+	var nsColor: NSColor {
+		NSColor(name: nil) { appearance in
+			let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+			return NSColor(isDark ? dark : light)
+		}
+	}
+}
+
 extension NSColor {
 	convenience init(_ rgba: RGBA) {
 		self.init(srgbRed: rgba.red, green: rgba.green, blue: rgba.blue, alpha: rgba.alpha)

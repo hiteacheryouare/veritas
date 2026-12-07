@@ -627,6 +627,10 @@ mod tests {
 				for_next_month: 0,
 				spent: 0,
 				available: 0,
+				available_funds: 0,
+				budgeted_total: 0,
+				all_assigned: false,
+				allocation: Vec::new(),
 				groups: groups
 					.iter()
 					.map(|&group| EnvelopeGroup {

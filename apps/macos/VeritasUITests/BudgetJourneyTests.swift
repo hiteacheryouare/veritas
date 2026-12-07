@@ -21,6 +21,24 @@ final class BudgetJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "month-stepper")
 	}
 
+	/// The pinned day is in November, so the stepper starts on "this month" and Today appears only away from it.
+	/// Not yet run: it needs Ryan's keyboard session.
+	@MainActor
+	func testTheStepperMarksThisMonthAndTodayComesBack() {
+		let app = openBudget()
+		let label = app.staticTexts["budget.monthLabel"]
+		let today = app.buttons["budget.today"]
+		XCTAssertTrue(label.waitForExistence(timeout: 5))
+		XCTAssertEqual(label.label, "November 2026, this month")
+		XCTAssertFalse(today.isHittable)
+		app.buttons["budget.previousMonth"].click()
+		XCTAssertTrue(waitUntil { label.label == "October 2026" }, label.label)
+		attachScreenshot(of: app, named: "month-today")
+		XCTAssertTrue(today.isHittable)
+		today.click()
+		XCTAssertTrue(waitUntil { label.label == "November 2026, this month" }, label.label)
+	}
+
 	@MainActor
 	func testAppendingToABudgetedAmountAndMovingToTheNextEnvelope() {
 		let app = openBudget()
@@ -335,6 +353,39 @@ final class BudgetJourneyTests: XCTestCase {
 		XCTAssertTrue(card.waitForExistence(timeout: 5))
 		XCTAssertEqual(card.label, "To Budget: $2,409.40")
 		XCTAssertTrue((card.value as? String ?? "").isEmpty, "the label carries it, not a separate value")
+	}
+
+	/// Assigning the last dollar turns the card teal and says "All assigned"; the label keeps the amount.
+	/// Not yet run: it needs Ryan's keyboard session.
+	@MainActor
+	func testAssigningEverythingShowsAllAssigned() throws {
+		let app = openBudget()
+		let groceries = app.buttons["envelope.groceries.budgeted"]
+		XCTAssertTrue(groceries.waitForExistence(timeout: 5))
+		XCTAssertFalse(app.staticTexts["budget.allAssigned"].exists)
+		groceries.click()
+		let field = app.textFields["amountField"]
+		XCTAssertTrue(field.waitForExistence(timeout: 5))
+		field.typeKey("a", modifierFlags: .command)
+		field.typeText("2821.40")
+		field.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(app.staticTexts["budget.allAssigned"].waitForExistence(timeout: 5))
+		XCTAssertEqual(app.buttons["budget.toBudget"].label, "All assigned, To Budget: $0.00")
+		attachScreenshot(of: app, named: "budget-all-assigned")
+	}
+
+	/// Beside the figure the card says what the month has and what is budgeted, and the bar splits
+	/// the money among the groups, anything held and what is left (TB-11). Not yet run: it needs Ryan's keyboard session.
+	@MainActor
+	func testTheCardShowsTheHeroStatsAndTheAllocationBar() throws {
+		let app = openBudget()
+		XCTAssertTrue(app.buttons["budget.toBudget"].waitForExistence(timeout: 5))
+		XCTAssertEqual(app.descendants(matching: .any)["budget.stat.availableFunds"].label, "Available funds $5,126.40")
+		XCTAssertEqual(app.descendants(matching: .any)["budget.stat.budgeted"].label, "Budgeted $2,717.00")
+		let bar = app.descendants(matching: .any)["budget.allocation"]
+		XCTAssertEqual(bar.label, "Budget allocation")
+		XCTAssertTrue((bar.value as? String ?? "").contains("To Budget $2,409.40"))
+		attachScreenshot(of: app, named: "budget-hero")
 	}
 
 	@MainActor

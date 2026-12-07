@@ -114,10 +114,16 @@ public extension Motion {
 		public static let rapidRepeat = 0.15
 		/// How long a control a search just opened stays highlighted.
 		public static let highlight = 1.4
+		/// The confetti when To Budget reaches $0, from burst to gone.
+		public static let confetti = 1.5
+		/// The Settings backdrop and card, matching Bootstrap 6's Dialog.
+		public static let overlay = 0.30
 	}
 
 	private static let fade = Curve.timing(.standard, duration: Duration.fast)
 
+	/// A modal overlay: its scrim darkens and the page behind it blurs while the card eases in. Reduce Motion turns it into a short fade.
+	static let overlay = Motion("overlay", .timing(.overlay, duration: Duration.overlay), reduced: fade)
 	/// Hover, press, focus.
 	static let instant = Motion("instant", .timing(.standard, duration: Duration.instant), reduced: nil)
 	/// Selection, drain bars, a figure cross-fading after a commit, spinners.
@@ -144,7 +150,7 @@ public extension Motion {
 	/// The first launch's draw-on clock, the same way.
 	static let launchDrawOn = Motion("launchDrawOn", .linear(duration: Duration.launchDrawOn), reduced: fade)
 
-	static let all: [Motion] = [.instant, .fast, .leave, .sheet, .pageIn, .pageOut, .settle, .morph, .push, .turn, .launch, .launchDrawOn]
+	static let all: [Motion] = [.overlay, .instant, .fast, .leave, .sheet, .pageIn, .pageOut, .settle, .morph, .push, .turn, .launch, .launchDrawOn]
 
 	/// One part of a staged entrance (Wrapped's first view of a spread): a
 	/// `fast` fade that starts `step` staggers in. Steps stop at
@@ -183,11 +189,14 @@ public extension Motion {
 public enum Easing: Hashable, Sendable {
 	case standard
 	case exit
+	/// Bootstrap 6's overlay curve.
+	case overlay
 
 	public var controlPoints: (x1: Double, y1: Double, x2: Double, y2: Double) {
 		switch self {
 		case .standard: (0.2, 0.7, 0.2, 1)
 		case .exit: (0.4, 0, 1, 1)
+		case .overlay: (0.22, 1, 0.36, 1)
 		}
 	}
 }

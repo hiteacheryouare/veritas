@@ -297,7 +297,7 @@ private struct YearBreakdown: View {
 			Text(words.story(year).joined(separator: " "))
 				.fixedSize(horizontal: false, vertical: true)
 			Button(showsWorking ? "Hide the working" : "Show the working", action: toggleWorking)
-				.buttonStyle(.link)
+				.buttonStyle(.accentLink)
 			if showsWorking {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
 					ForEach(Array(words.working(year).enumerated()), id: \.offset) { _, line in

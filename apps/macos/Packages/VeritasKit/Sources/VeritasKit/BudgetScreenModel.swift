@@ -71,6 +71,17 @@ public final class BudgetScreenModel {
 		CivilDate.month(now, calendar: calendar)
 	}
 
+	public func isAwayFromThisMonth(now: Date = AppClock.shared.now, calendar: Calendar = .current) -> Bool {
+		!MonthMarker.isCurrent(month, now: now, calendar: calendar)
+	}
+
+	public func goToThisMonth() async {
+		quickStep = nil
+		cancelConfirmation()
+		month = Self.currentMonth()
+		await load()
+	}
+
 	public var format: MoneyFormat { workspace.format }
 
 	public var isReadOnly: Bool { workspace.readOnly != nil }
@@ -210,6 +221,14 @@ public final class BudgetScreenModel {
 
 	public func envelope(_ id: String) -> EnvelopeRow? {
 		groups.lazy.flatMap(\.envelopes).first { $0.id == id }
+	}
+
+	/// The envelope's overspent state in the month its own sheet is for, which is
+	/// what the screen shows. `month` moves before the new sheet arrives, so it
+	/// can't stand in for the sheet's month.
+	public func barReading(_ id: String) -> BarSnap.Reading? {
+		guard let sheet, let envelope = envelope(id) else { return nil }
+		return BarSnap.Reading(month: sheet.month, overspent: envelope.tone == .overspent)
 	}
 
 	public func group(of id: String) -> EnvelopeGroup? {
@@ -502,7 +521,7 @@ public final class BudgetScreenModel {
 		groups.filter { !$0.isIncome }.flatMap(\.envelopes)
 	}
 
-	static func shift(_ month: Month, by step: Int) -> Month {
+	nonisolated static func shift(_ month: Month, by step: Int) -> Month {
 		let index = Int(month.year) * 12 + Int(month.month) - 1 + step
 		return Month(year: Int32(index / 12), month: UInt32(index % 12 + 1))
 	}

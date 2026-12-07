@@ -25,7 +25,7 @@ struct RegisterTable: NSViewRepresentable {
 		table.intercellSpacing = NSSize(width: 12, height: 0)
 		table.allowsMultipleSelection = true
 		table.gridStyleMask = [.solidHorizontalGridLineMask]
-		table.gridColor = NSColor.separatorColor.withAlphaComponent(0.4)
+		table.gridColor = ColorToken.separator.nsColor
 		table.setAccessibilityIdentifier("register.table")
 		for column in Column.allCases {
 			let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(column.rawValue))
@@ -69,9 +69,12 @@ struct RegisterTable: NSViewRepresentable {
 				Task { @MainActor in table.window?.makeFirstResponder(table) }
 			}
 		}
+		let accent = AccentSelection.shared.choice
+		let accentChanged = coordinator.accent != accent
+		coordinator.accent = accent
 		let tagsChanged = coordinator.tags != notes.tags
 		coordinator.tags = notes.tags
-		if coordinator.revision != model.revision {
+		if coordinator.revision != model.revision || accentChanged {
 			coordinator.revision = model.revision
 			coordinator.reloadAll()
 		} else if tagsChanged {
@@ -123,6 +126,7 @@ struct RegisterTable: NSViewRepresentable {
 		var parent: RegisterTable
 		weak var table: NSTableView?
 		var revision = -1
+		var accent = AccentSelection.shared.choice
 		var tags = TagDirectory.empty
 		var focusRequest: Int?
 		let menu = NSMenu()
@@ -206,6 +210,10 @@ struct RegisterTable: NSViewRepresentable {
 				Task { await self?.model.toggleCleared(row) }
 			}
 			return cell
+		}
+
+		func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+			AccentRowView()
 		}
 
 		func tableViewSelectionDidChange(_ notification: Notification) {
@@ -470,7 +478,7 @@ final class RegisterCell: NSTableCellView {
 		mark.isHidden = true
 		let body = Self.body
 		let figures = Self.figures
-		label.textColor = .labelColor
+		label.textColor = ColorToken.textPrimary.nsColor
 		label.font = body
 		guard let row else {
 			label.stringValue = ""
@@ -480,27 +488,27 @@ final class RegisterCell: NSTableCellView {
 		switch column {
 		case .cleared:
 			button.image = row.reconciled ? Self.reconciled : (row.cleared ? Self.cleared : Self.uncleared)
-			button.contentTintColor = row.cleared ? .controlAccentColor : .tertiaryLabelColor
+			button.contentTintColor = row.cleared ? ColorToken.accent.nsColor : ColorToken.textTertiary.nsColor
 			button.isEnabled = !row.reconciled && !model.isReadOnly
 			button.setAccessibilityIdentifier("register.cleared.\(row.id)")
 		case .date:
 			label.stringValue = row.shortDate(thisYear: model.thisYear)
-			label.textColor = .secondaryLabelColor
+			label.textColor = ColorToken.textSecondary.nsColor
 			label.font = figures
 		case .account:
 			label.stringValue = row.accountName
-			label.textColor = .secondaryLabelColor
+			label.textColor = ColorToken.textSecondary.nsColor
 		case .payee:
 			let payee = PayeeText(row)
 			let text = NSMutableAttributedString()
 			if let direction = payee.direction {
-				text.append(NSAttributedString(string: direction + " ", attributes: [.font: Self.direction, .foregroundColor: NSColor.secondaryLabelColor]))
+				text.append(NSAttributedString(string: direction + " ", attributes: [.font: Self.direction, .foregroundColor: ColorToken.textSecondary.nsColor]))
 			}
-			text.append(NSAttributedString(string: payee.text, attributes: [.font: Self.payee, .foregroundColor: NSColor.labelColor]))
+			text.append(NSAttributedString(string: payee.text, attributes: [.font: Self.payee, .foregroundColor: ColorToken.textPrimary.nsColor]))
 			label.attributedStringValue = text
 		case .envelope:
 			label.stringValue = row.envelopeText
-			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : .secondaryLabelColor
+			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : ColorToken.textSecondary.nsColor
 		case .notes:
 			let text = row.notes ?? ""
 			MainActor.assumeIsolated { label.attributedStringValue = RegisterNotesText.attributed(text, tags: context.tags) }
@@ -516,11 +524,23 @@ final class RegisterCell: NSTableCellView {
 		case .amount:
 			label.stringValue = (row.amount > 0 ? "+" : "") + model.format.amount(row.amount)
 			label.font = Self.amountFont
-			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : .labelColor
+			label.textColor = row.amount > 0 && !row.isTransfer ? Self.income : ColorToken.textPrimary.nsColor
 		case .balance:
 			label.stringValue = row.runningBalance.map { model.format.amount($0) } ?? ""
-			label.textColor = .secondaryLabelColor
+			label.textColor = ColorToken.textSecondary.nsColor
 			label.font = figures
 		}
+	}
+}
+
+/// A selected row in the accent's soft tint, with its text left as it is, instead of the system accent's solid fill.
+final class AccentRowView: NSTableRowView {
+	static var selectionColor: NSColor { ColorToken.accentSoft.nsColor }
+
+	override var interiorBackgroundStyle: NSView.BackgroundStyle { .normal }
+
+	override func drawSelection(in dirtyRect: NSRect) {
+		Self.selectionColor.setFill()
+		bounds.fill()
 	}
 }
