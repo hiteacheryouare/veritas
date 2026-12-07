@@ -18,14 +18,13 @@ final class CombinedRegistersJourneyTests: XCTestCase {
 		XCTAssertTrue(brokerageLeg.waitForExistence(timeout: 5), "the deposit landed in Brokerage")
 		XCTAssertEqual(rows(app, payee: "Cash move").count, 2)
 
-		let makeTransfer = app.menuBars.menus["Transactions"].menuItems["Make Transfer"]
 		checkingLeg.click()
-		XCTAssertFalse(makeTransfer.isEnabled, "one row is not a pair")
+		XCTAssertTrue(makeTransferBecomes(false, in: app), "one row is not a pair")
 		XCUIElement.perform(withKeyModifiers: .command) { brokerageLeg.click() }
-		XCTAssertTrue(waitUntil { makeTransfer.isEnabled }, "two legs in different accounts that cancel")
+		XCTAssertTrue(makeTransferBecomes(true, in: app), "two legs in different accounts that cancel")
 
 		app.menuBars.menuBarItems["Transactions"].click()
-		makeTransfer.click()
+		app.menuBars.menuBarItems["Transactions"].menus.menuItems["Make Transfer"].click()
 		XCTAssertTrue(
 			rows(app, account: "Checking", payee: "→ To Brokerage").firstMatch.waitForExistence(timeout: 5),
 			"the withdrawal now names Brokerage"
@@ -35,22 +34,45 @@ final class CombinedRegistersJourneyTests: XCTestCase {
 			"the deposit now names Checking"
 		)
 		XCTAssertEqual(rows(app, payee: "Cash move").count, 0, "Make Transfer rewrites the payees")
-		XCTAssertTrue(waitUntil { !makeTransfer.isEnabled }, "a linked pair isn't offered again")
+		XCTAssertTrue(makeTransferBecomes(false, in: app), "a linked pair isn't offered again")
 		attachScreenshot(of: app, named: "all-accounts-linked")
 	}
 
 	@MainActor
 	func testTheCombinedRegistersShowAnAccountColumnAndTheirOwnAccounts() {
 		let app = openAllAccounts()
-		XCTAssertTrue(rows(app, account: "Checking").firstMatch.waitForExistence(timeout: 5), "All accounts lists an on-budget account's rows")
-		XCTAssertTrue(rows(app, account: "Brokerage").firstMatch.waitForExistence(timeout: 5), "All accounts lists an off-budget account's rows")
+		// Rows dated today sort first. The stub's own Brokerage row is its 2023 starting balance, past the first page.
+		addLeg(app, deposit: false, account: nil)
+		addLeg(app, deposit: true, account: "Brokerage")
+		let checking = rows(app, account: "Checking", payee: "Cash move")
+		let brokerage = rows(app, account: "Brokerage", payee: "Cash move")
+		XCTAssertTrue(waitUntil { checking.count == 1 && brokerage.count == 1 }, "All accounts lists both accounts' rows")
 
 		app.sidebar("combined.onBudget").click()
-		XCTAssertTrue(waitUntil { self.rows(app, account: "Checking").count > 0 && self.rows(app, account: "Brokerage").count == 0 }, "On budget lists Checking and leaves Brokerage out")
+		XCTAssertTrue(waitUntil { checking.count == 1 && brokerage.count == 0 }, "On budget keeps Checking's row and drops Brokerage's")
 
 		app.sidebar("combined.offBudget").click()
-		XCTAssertTrue(waitUntil { self.rows(app, account: "Brokerage").count > 0 && self.rows(app, account: "Checking").count == 0 }, "Off budget lists Brokerage and leaves Checking out")
+		XCTAssertTrue(waitUntil { checking.count == 0 && brokerage.count == 1 }, "Off budget brings Brokerage's row back and drops Checking's")
 		attachScreenshot(of: app, named: "off-budget-register")
+	}
+
+	/// A closed menu's items report their last validated state, so the menu is opened to read it.
+	private func makeTransferIsEnabled(in app: XCUIApplication) -> Bool {
+		let transactions = app.menuBars.menuBarItems["Transactions"]
+		transactions.click()
+		let item = transactions.menus.menuItems["Make Transfer"]
+		let enabled = item.waitForExistence(timeout: 2) && item.isEnabled
+		app.typeKey(.escape, modifierFlags: [])
+		return enabled
+	}
+
+	private func makeTransferBecomes(_ enabled: Bool, in app: XCUIApplication) -> Bool {
+		let deadline = Date().addingTimeInterval(5)
+		repeat {
+			if makeTransferIsEnabled(in: app) == enabled { return true }
+			Thread.sleep(forTimeInterval: 0.3)
+		} while Date() < deadline
+		return false
 	}
 
 	/// Register rows read "date, account, payee, ..." in a combined register, so the account and payee are matched in that order.
