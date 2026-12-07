@@ -2418,3 +2418,98 @@ fn insights_calls_pin_the_shells_local_date_too() {
 		assert_eq!(starting_date(&account), local, "{pin} pins the local date");
 	}
 }
+
+fn totals(
+	session: &Session,
+	scope: RegisterScope,
+	filter: RegisterFilter,
+) -> veritas_ffi::RegisterTotals {
+	session.register_totals(scope, filter).unwrap()
+}
+
+#[test]
+fn the_combined_registers_list_and_total_every_matching_account_and_link_a_transfer_across_two() {
+	// ST-12 and IMP-12 through the exported API: Swift's All accounts, On
+	// budget and Off budget registers read these scopes, the header reads
+	// `registerTotals`, and Make Transfer takes two rows from two accounts.
+	let scratch = Scratch::new("combined");
+	let session = import(&scratch, &small_zip(), "budget");
+	let everyday = new_account(&session, "Joint checking", NewAccountKind::Checking, 0);
+	let brokerage = new_account(&session, "Brokerage", NewAccountKind::Investment, 0);
+	let old = new_account(&session, "Old card", NewAccountKind::Checking, 0);
+	add(&session, entry("old-row", &old, "2026-11-02", 1_500));
+	perform(
+		&session,
+		Command::CloseAccount {
+			account_id: old.clone(),
+			transfer_to_account_id: Some(everyday.clone()),
+			category_id: None,
+		},
+	);
+
+	let mut out = entry("leg-out", &everyday, "2026-11-06", -7_000);
+	out.cleared = true;
+	add(&session, out);
+	add(&session, entry("leg-in", &brokerage, "2026-11-06", 7_000));
+
+	let none = RegisterFilter::default();
+	let accounts = session.accounts().unwrap().accounts;
+	let sum = |keep: &dyn Fn(&AccountDetail) -> bool| {
+		accounts
+			.iter()
+			.filter(|a| keep(a))
+			.map(|a| a.total)
+			.sum::<i64>()
+	};
+	let on = totals(&session, RegisterScope::OnBudget, none.clone());
+	let off = totals(&session, RegisterScope::OffBudget, none.clone());
+	let all = totals(&session, RegisterScope::All, none.clone());
+	assert_eq!(on.balance, sum(&|a| !a.off_budget && !a.closed));
+	assert_eq!(off.balance, sum(&|a| a.off_budget && !a.closed));
+	assert_eq!(all.balance, sum(&|_| true));
+	assert_eq!(on.cleared + on.uncleared, on.balance);
+	assert_eq!(all.filtered, None);
+
+	let ids = |scope| {
+		register(&session, scope)
+			.into_iter()
+			.map(|row| row.id)
+			.collect::<BTreeSet<_>>()
+	};
+	assert!(ids(RegisterScope::OnBudget).contains("leg-out"));
+	assert!(!ids(RegisterScope::OnBudget).contains("leg-in"));
+	assert!(ids(RegisterScope::OffBudget).contains("leg-in"));
+	assert!(!ids(RegisterScope::OnBudget).contains("old-row"));
+	assert!(ids(RegisterScope::All).is_superset(&BTreeSet::from([
+		"leg-out".to_owned(),
+		"leg-in".to_owned(),
+		"old-row".to_owned()
+	])));
+	let accounts_listed: BTreeSet<_> = register(&session, RegisterScope::All)
+		.into_iter()
+		.map(|row| row.account_name)
+		.collect();
+	assert!(accounts_listed.contains("Joint checking") && accounts_listed.contains("Brokerage"));
+
+	let in_brokerage = RegisterFilter {
+		search: Some("Brokerage".to_owned()),
+		..RegisterFilter::default()
+	};
+	let narrowed = totals(&session, RegisterScope::All, in_brokerage);
+	assert_eq!(narrowed.balance, all.balance);
+	assert_eq!(narrowed.filtered, Some(account(&session, &brokerage).total));
+
+	let pair = vec!["leg-out".to_owned(), "leg-in".to_owned()];
+	assert!(session.can_make_transfer(pair.clone()).unwrap());
+	perform(
+		&session,
+		Command::MakeTransfer {
+			transaction_ids: pair.clone(),
+		},
+	);
+	let linked = register(&session, RegisterScope::All);
+	let leg = |id: &str| linked.iter().find(|row| row.id == id).unwrap();
+	assert_eq!(leg("leg-out").counterpart_id.as_deref(), Some("leg-in"));
+	assert_eq!(leg("leg-in").counterpart_id.as_deref(), Some("leg-out"));
+	assert!(!session.can_make_transfer(pair).unwrap());
+}
