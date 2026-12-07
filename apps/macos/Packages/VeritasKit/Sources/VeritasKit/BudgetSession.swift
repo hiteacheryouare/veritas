@@ -118,6 +118,13 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func maintain() async throws
 	/// The core snapshots, audits and writes the zip. Findings that don't stop the export come back.
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding]
+	/// D86: what importing one statement of a bank file into an account would
+	/// do. Writes nothing; `Command.importTransactions` applies it.
+	func importPreview(_ request: ImportRequest) async throws -> ImportPreview
+	/// The whole budget as a Veritas JSON file, for the shell to save.
+	func exportJson() async throws -> ExportedFile
+	/// The budget as a zip of CSV files and a README, for the shell to save.
+	func exportCsv() async throws -> ExportedFile
 	/// Calls `changed` after every commit, undo, redo or restore, from any thread.
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws
 	func close() async

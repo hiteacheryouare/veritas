@@ -1,0 +1,146 @@
+import Foundation
+import Observation
+import VeritasCore
+
+/// File, "Import Transactions…": one statement of an OFX, QFX or QIF file
+/// into one account. The core reads and reviews the file and decides what each
+/// row is. This model keeps what the user chose and sends it back to be applied.
+@MainActor
+@Observable
+public final class ImportTransactionsModel: Identifiable {
+	public struct Group: Identifiable, Equatable {
+		public enum Kind: Equatable { case new, matched, heldBack }
+		public let kind: Kind
+		public let rows: [ImportPreviewRow]
+		public var id: String {
+			switch kind {
+			case .new: "new"
+			case .matched: "matched"
+			case .heldBack: "heldBack"
+			}
+		}
+	}
+
+	public let fileName: String
+	public let accountName: String
+	public private(set) var preview: ImportPreview?
+	public private(set) var problem: String?
+	public private(set) var isLoading = false
+	public private(set) var isApplying = false
+	/// What the user picked per row index. A row not here takes its default.
+	public private(set) var picked: [UInt32: ImportRowAction] = [:]
+	public var markCleared = true
+	public var confirmedCurrency = false
+	public private(set) var statement: UInt32 = 0
+	public private(set) var dateOrder: ImportDateOrder?
+
+	@ObservationIgnored private let workspace: WorkspaceModel
+	@ObservationIgnored private let file: Data
+	@ObservationIgnored private let accountID: String
+	@ObservationIgnored private let today: String
+
+	public init(workspace: WorkspaceModel, file: Data, fileName: String, accountID: String, accountName: String, today: String = WorkspaceModel.today()) {
+		self.workspace = workspace
+		self.file = file
+		self.fileName = fileName
+		self.accountID = accountID
+		self.accountName = accountName
+		self.today = today
+	}
+
+	public nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
+	public var format: MoneyFormat { workspace.format }
+
+	private var request: ImportRequest {
+		ImportRequest(file: file, fileName: fileName, accountId: accountID, statement: statement, dateOrder: dateOrder, today: today)
+	}
+
+	public func load() async {
+		isLoading = true
+		problem = nil
+		defer { isLoading = false }
+		let request = request
+		do {
+			guard let shown = try await workspace.quietly({ try await $0.importPreview(request) }) else { return }
+			preview = shown
+			picked = [:]
+			if dateOrder == nil { dateOrder = shown.dateOrderAssumed }
+		} catch {
+			preview = nil
+			if case .inline(let message) = ErrorPresentation(error) {
+				problem = message
+			} else {
+				problem = "Veritas couldn't read this file."
+			}
+		}
+	}
+
+	public func chooseStatement(_ index: UInt32) async {
+		guard index != statement else { return }
+		statement = index
+		await load()
+	}
+
+	public func chooseDateOrder(_ order: ImportDateOrder) async {
+		guard order != dateOrder else { return }
+		dateOrder = order
+		await load()
+	}
+
+	public func action(for row: ImportPreviewRow) -> ImportRowAction {
+		picked[row.index] ?? row.defaultAction
+	}
+
+	public func choose(_ action: ImportRowAction, for row: ImportPreviewRow) {
+		guard row.allowedActions.contains(action) else { return }
+		if action == row.defaultAction {
+			picked[row.index] = nil
+		} else {
+			picked[row.index] = action
+		}
+	}
+
+	public func toggle(_ row: ImportPreviewRow) {
+		choose(action(for: row) == .add ? .skip : .add, for: row)
+	}
+
+	public var groups: [Group] {
+		guard let preview else { return [] }
+		func rows(_ keep: (ImportRowStatus) -> Bool) -> [ImportPreviewRow] { preview.rows.filter { keep($0.status) } }
+		let new = rows { if case .new = $0 { true } else { false } }
+		let matched = rows { if case .matched = $0 { true } else { false } }
+		let held = rows { if case .heldBack = $0 { true } else { false } }
+		return [Group(kind: .new, rows: new), Group(kind: .matched, rows: matched), Group(kind: .heldBack, rows: held)]
+			.filter { !$0.rows.isEmpty }
+	}
+
+	public var alreadyImportedCount: Int {
+		preview?.rows.filter { if case .duplicate = $0.status { true } else { false } }.count ?? 0
+	}
+
+	public var addCount: Int { preview?.rows.filter { action(for: $0) == .add }.count ?? 0 }
+	public var linkCount: Int { preview?.rows.filter { action(for: $0) == .attach }.count ?? 0 }
+
+	/// A file in another currency than the budget waits for the user's yes.
+	public var needsCurrencyConfirmation: Bool { preview?.currencyMismatch != nil }
+
+	public var canApply: Bool {
+		guard preview != nil, !isApplying, workspace.readOnly == nil else { return false }
+		if needsCurrencyConfirmation && !confirmedCurrency { return false }
+		return addCount + linkCount > 0
+	}
+
+	public var choices: [ImportChoice] {
+		picked.keys.sorted().compactMap { index in picked[index].map { ImportChoice(row: index, action: $0) } }
+	}
+
+	/// True when the import was written and the sheet can close.
+	public func apply() async -> Bool {
+		guard canApply else { return false }
+		isApplying = true
+		problem = nil
+		defer { isApplying = false }
+		let command = Command.importTransactions(request: request, choices: choices, markCleared: markCleared, confirmCurrency: confirmedCurrency)
+		return await workspace.perform(command, inline: { problem = $0 })
+	}
+}

@@ -20,6 +20,9 @@ extension BudgetSession {
 	func setRetention(_ retention: Retention) async throws {}
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth { throw FfiError.Cancelled }
 	func perform(_ command: Command) async throws {}
+	func importPreview(_ request: ImportRequest) async throws -> ImportPreview { throw FfiError.Cancelled }
+	func exportJson() async throws -> ExportedFile { throw FfiError.Cancelled }
+	func exportCsv() async throws -> ExportedFile { throw FfiError.Cancelled }
 	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] { [] }
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] { [] }
 	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo { throw FfiError.Cancelled }

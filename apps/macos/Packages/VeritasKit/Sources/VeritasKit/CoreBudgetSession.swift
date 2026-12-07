@@ -38,6 +38,21 @@ final class CoreBudgetSession: BudgetSession {
 		)
 	}
 
+	func importPreview(_ request: ImportRequest) async throws -> ImportPreview {
+		let session = session
+		return try await Core.cancellable { try await session.importPreview(request: request, cancel: $0) }
+	}
+
+	func exportJson() async throws -> ExportedFile {
+		let session = session
+		return try await Core.cancellable { try await session.exportJson(cancel: $0) }
+	}
+
+	func exportCsv() async throws -> ExportedFile {
+		let session = session
+		return try await Core.cancellable { try await session.exportCsv(cancel: $0) }
+	}
+
 	func undo() async throws {
 		let session = session
 		_ = try await Core.run { try session.undo() }
