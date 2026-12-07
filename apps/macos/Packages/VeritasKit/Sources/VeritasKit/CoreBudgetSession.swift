@@ -587,6 +587,11 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.run { try session.categoryEmojis() }
 	}
 
+	func aiSnapshot(_ options: AiSnapshotOptions, today: String, asOf: String) async throws -> AiSnapshotExport {
+		let session = session
+		return try await Core.run { try session.aiSnapshot(options: options, today: today, asOf: asOf) }
+	}
+
 	func migrationOfferDue(today: String) async throws -> Bool {
 		let session = session
 		return try await Core.run { try session.migrationOfferDue(today: today) }

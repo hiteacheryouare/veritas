@@ -330,6 +330,17 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		identityStore.categories(budget.categoryNames())
 	}
 
+	func aiSnapshot(_ options: AiSnapshotOptions, today: String, asOf: String) async throws -> AiSnapshotExport {
+		let payee = options.hidePayees ? "Payee 1" : "Corner Cafe"
+		let listed: UInt32 = options.transactionMonths == nil ? 0 : 1
+		return AiSnapshotExport(
+			json: "{\"payee\": \"\(payee)\"}",
+			markdown: "# Snapshot as of \(today)\n\n- \(payee)",
+			transactionsListed: listed,
+			transactionsInRange: listed
+		)
+	}
+
 	func appliedMigrations() async throws -> [AppliedMigration] {
 		upgradeStore.appliedItems()
 	}

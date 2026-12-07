@@ -19,7 +19,7 @@ struct CommandPaletteTests {
 	}
 
 	@Test func aTitlePrefixRanksAboveAWordPrefixAboveAMatchInside() {
-		#expect(index.results(for: "s").map(\.title).prefix(3) == ["Sankey", "Statements", "Settings"])
+		#expect(index.results(for: "s").map(\.title).prefix(3) == ["Share with an AI", "Sankey", "Statements"])
 		#expect(index.results(for: "lo").map(\.title) == ["Car loan"])
 		#expect(index.results(for: "ank").map(\.title) == ["Sankey"])
 	}

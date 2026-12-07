@@ -3,6 +3,7 @@
 mod account_type;
 mod accounts;
 mod advice;
+mod ai_snapshot;
 mod assistant;
 mod bills;
 mod blocking;
@@ -46,6 +47,10 @@ pub use accounts::{
 	AccountDetail, AccountGroupDetail, AccountList, ClearedStatus, PayeeDetail, PayeeMemory,
 	Reconciliation, RegisterFilter, RegisterLine, RegisterPage, RegisterRow, RegisterScope,
 	RegisterSort, RegisterSortKey, SplitLineDraft, TransactionDraft,
+};
+pub use ai_snapshot::{
+	AiSnapshotAmounts, AiSnapshotExport, AiSnapshotOptions, MAX_TRANSACTION_MONTHS,
+	MAX_TRANSACTIONS, ai_snapshot_defaults,
 };
 pub use bills::{
 	BillAmount, BillAmountKind, BillCustomPart, BillDate, BillDetail, BillDraft, BillFrequency,

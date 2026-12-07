@@ -79,6 +79,8 @@ struct VeritasCommands: Commands {
 				Task { await ExportPanel.saveCSV(for: model) }
 			}
 			.disabled(!isOpen)
+			Button("Share with an AI…") { model?.perform(.shareWithAI) }
+				.disabled(!isOpen || pageCovered)
 			Button("Upgrade to Veritas Features…") { model?.showUpgrade() }
 				.disabled(!isOpen || model?.readOnly != nil)
 			Button("Close Budget") {

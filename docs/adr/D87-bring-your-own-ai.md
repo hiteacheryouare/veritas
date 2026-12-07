@@ -35,7 +35,7 @@ Facts checked 2026-12-05:
 
 ### 1. Snapshot export (a)
 
-- The core builds a `Snapshot` (`veritas.snapshot/1`): budget name, `asOf`, the redaction settings used, accounts with balances, the current and previous month's budget (budgeted, spent, available per envelope), goals with progress, bills for the next 60 days, Net Profit for the last 6 months, and optionally transactions for a chosen range (default 3 months, capped at 2,000 rows).
+- The core builds a `Snapshot` (`veritas.snapshot/1`): budget name, `asOf`, the redaction settings used, accounts with balances, the current and previous month's budget (budgeted, activity, available per envelope), goals with progress, bills for the next 60 days, Net Profit for the last 6 months, and optionally transactions for a chosen range (default 3 months, capped at 2,000 rows).
 - The core renders both JSON and Markdown from the same value, so the two never disagree. The app copies to the clipboard or saves with a save panel. Nothing is sent anywhere by Veritas.
 - Redaction options, applied in the core before rendering. Defaults (Ryan): notes hidden, payees shown, exact amounts.
   - **Hide payees:** names become stable pseudonyms within one snapshot ("Payee 12"); ids stay so proposals can refer to them.

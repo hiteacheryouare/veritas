@@ -141,6 +141,7 @@ private struct PaletteRow: View {
 		case .perform(.moveMoney): "arrow.left.arrow.right"
 		case .perform(.newBill): "calendar.badge.plus"
 		case .perform(.manageTags): "tag"
+		case .perform(.shareWithAI): "square.and.arrow.up"
 		}
 	}
 }
