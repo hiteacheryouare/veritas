@@ -6,6 +6,7 @@ struct VeritasCommands: Commands {
 	@FocusedValue(\.workspace) private var model
 	@FocusedValue(\.budgetMonths) private var budgetMonths
 	@FocusedValue(\.goalActions) private var goalActions
+	@FocusedValue(\.registerActions) private var registerActions
 	@FocusedValue(\.tour) private var tour
 	@Environment(\.openWindow) private var openWindow
 
@@ -135,6 +136,10 @@ struct VeritasCommands: Commands {
 				Task { tour.replay(await model.tourBudget()) }
 			}
 			.disabled(!isOpen || tour == nil || storyOpen)
+		}
+		CommandMenu("Transactions") {
+			Button("Make Transfer") { registerActions?.makeTransfer?() }
+				.disabled(registerActions?.makeTransfer == nil || pageCovered)
 		}
 		CommandMenu("Goal") {
 			Button("Close Goal…") { goalActions?.close?() }

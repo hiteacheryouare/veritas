@@ -407,6 +407,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func registerRow(_ id: String) async throws -> RegisterRow {
 		try accountStore.registerRow(id)
 	}
+	func canMakeTransfer(_ ids: [String]) async throws -> Bool { false }
 	/// The Accounts stub's payees, then the Bills stub's own; one they share, such as `to-carloan`, is listed once.
 	func payees() async throws -> [PayeeDetail] {
 		let payees = accountStore.payeeList()

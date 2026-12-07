@@ -284,6 +284,11 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.run { try session.registerRow(transactionId: id) }
 	}
 
+	func canMakeTransfer(_ ids: [String]) async throws -> Bool {
+		let session = session
+		return try await Core.run { try session.canMakeTransfer(transactionIds: ids) }
+	}
+
 	func payees() async throws -> [PayeeDetail] {
 		let session = session
 		return try await Core.run { try session.payees() }
