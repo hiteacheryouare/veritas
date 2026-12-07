@@ -79,6 +79,7 @@ undo_names! {
 	MoveMoney => "Move Money",
 	ImportTransactions => "Import Transactions",
 	MakeTransfer => "Make Transfer",
+	MakeTransfers => "Make Transfers",
 
 	AddTransaction => "Add Transaction",
 	EditTransaction => "Edit Transaction",

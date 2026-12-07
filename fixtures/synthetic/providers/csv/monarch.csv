@@ -1,0 +1,4 @@
+Date,Merchant,Category,Account,Original Statement,Notes,Amount,Tags,Owner,Id
+2026-08-01,Coffee Co,Dining,Everyday Checking,COFFEE CO #12,Latte,-4.50,"Trip, Work Lunch",Sam,m-1
+2026-08-02,Acme,Paycheck,Everyday Checking,ACME PAYROLL,,2500.00,,Sam,m-2
+2026-08-02,Acme,Paycheck,Everyday Checking,ACME PAYROLL,,2500.00,,Sam,m-2
