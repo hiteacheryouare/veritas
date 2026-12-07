@@ -11,13 +11,15 @@ struct ShareWithAISheet: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Share with an AI").font(.text(.title, weight: .semibold))
+			Text("Share with an AI")
+				.font(.text(.title, weight: .semibold))
+				.accessibilityAddTraits(.isHeader)
 			choices
 			preview
 			if let problem = model.problem {
 				ProblemNote(text: problem)
 			}
-			if model.transactionsAreCut, let export = model.export {
+			if model.transactionsAreCut, let export = model.current {
 				Text("\(export.transactionsListed) of \(export.transactionsInRange) transactions listed, newest first.")
 					.font(.text(.caption))
 					.foregroundStyle(.textSecondary)
@@ -28,6 +30,7 @@ struct ShareWithAISheet: View {
 		.padding(Spacing.s5)
 		.frame(width: 620)
 		.task(id: model.options) { await model.refresh() }
+		.onExitCommand { dismiss() }
 		.containerIdentifier("sheet.shareWithAI")
 	}
 
@@ -73,21 +76,24 @@ struct ShareWithAISheet: View {
 			.background(.surfaceField, in: .rect(cornerRadius: 6))
 			.accessibilityIdentifier("shareWithAI.preview")
 		} else if model.problem == nil {
-			ProgressView().frame(maxWidth: .infinity, minHeight: 280)
+			ProgressView("Building snapshot").frame(maxWidth: .infinity, minHeight: 280)
 		}
 	}
 
 	private var buttons: some View {
 		HStack {
-			Button(model.copied == .markdown ? "Copied Markdown" : "Copy Markdown") { model.copy(.markdown) }
+			Button(model.copied == .markdown ? "Copied Markdown" : "Copy Markdown") { copy(.markdown, announcing: "Copied Markdown") }
+				.disabled(model.current == nil)
 				.accessibilityIdentifier("shareWithAI.copyMarkdown")
-			Button(model.copied == .json ? "Copied JSON" : "Copy JSON") { model.copy(.json) }
+			Button(model.copied == .json ? "Copied JSON" : "Copy JSON") { copy(.json, announcing: "Copied JSON") }
+				.disabled(model.current == nil)
 				.accessibilityIdentifier("shareWithAI.copyJSON")
 			Menu("Save…") {
 				Button("Markdown…") { Task { await save(.markdown) } }
 				Button("JSON…") { Task { await save(.json) } }
 			}
 			.fixedSize()
+			.disabled(model.current == nil)
 			.accessibilityIdentifier("shareWithAI.save")
 			Spacer()
 			Button("Done") { dismiss() }
@@ -95,7 +101,11 @@ struct ShareWithAISheet: View {
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("shareWithAI.done")
 		}
-		.disabled(model.export == nil && model.problem == nil)
+	}
+
+	private func copy(_ format: ShareWithAIModel.Format, announcing message: String) {
+		model.copy(format)
+		AccessibilityNotification.Announcement(message).post()
 	}
 
 	private func save(_ format: ShareWithAIModel.Format) async {

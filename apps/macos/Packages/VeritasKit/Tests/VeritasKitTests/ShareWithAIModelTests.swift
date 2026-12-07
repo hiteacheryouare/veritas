@@ -9,6 +9,9 @@ final class SnapshotFakeSession: BudgetSession, @unchecked Sendable {
 	var asked: [AiSnapshotOptions] = []
 	var export = AiSnapshotExport(json: "{}", markdown: "# Snapshot", transactionsListed: 0, transactionsInRange: 0)
 	var failure: (any Error)?
+	/// While true, a read waits here until `release()`, and `markdown` is whatever it was when the read began.
+	var holding = false
+	var waiting: CheckedContinuation<Void, Never>?
 
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
@@ -23,7 +26,17 @@ final class SnapshotFakeSession: BudgetSession, @unchecked Sendable {
 	func aiSnapshot(_ options: AiSnapshotOptions, today: String, asOf: String) async throws -> AiSnapshotExport {
 		asked.append(options)
 		if let failure { throw failure }
-		return export
+		let answer = AiSnapshotExport(json: export.json, markdown: options.hidePayees ? "hidden" : export.markdown, transactionsListed: export.transactionsListed, transactionsInRange: export.transactionsInRange)
+		if holding {
+			await withCheckedContinuation { waiting = $0 }
+		}
+		return answer
+	}
+
+	func release() {
+		holding = false
+		waiting?.resume()
+		waiting = nil
 	}
 }
 
@@ -148,5 +161,59 @@ struct ShareWithAIModelTests {
 		model.hideNotes.toggle()
 		await model.refresh()
 		#expect(model.copied == nil)
+	}
+
+	@Test func copyAndSaveGiveNothingWhileAReadForNewChoicesIsStillRunning() async {
+		session.export = AiSnapshotExport(json: "{\"payee\": \"Corner Cafe\"}", markdown: "- Corner Cafe", transactionsListed: 0, transactionsInRange: 0)
+		let model = await model()
+		await model.refresh()
+		#expect(model.text(.markdown) == "- Corner Cafe")
+
+		session.holding = true
+		model.hidePayees = true
+		let read = Task { await model.refresh() }
+		while session.waiting == nil { await Task.yield() }
+
+		#expect(model.isReading)
+		#expect(model.current == nil, "the text on hand was built with payees shown")
+		#expect(model.text(.markdown) == nil)
+		#expect(model.text(.json) == nil)
+		#expect(model.preview == nil)
+		model.copy(.markdown)
+		model.copy(.json)
+		#expect(pasteboard.copies.isEmpty)
+		#expect(model.copied == nil)
+
+		session.release()
+		await read.value
+		#expect(!model.isReading)
+		model.copy(.markdown)
+		#expect(pasteboard.copies == ["hidden"])
+	}
+
+	@Test func aReadThatAnswersForOldChoicesNeverReplacesTheNewerOne() async {
+		let model = await model()
+		session.holding = true
+		let first = Task { await model.refresh() }
+		while session.waiting == nil { await Task.yield() }
+		let held = session.waiting
+		session.waiting = nil
+		session.holding = false
+		model.hidePayees = true
+		await model.refresh()
+		held?.resume()
+		await first.value
+		#expect(model.text(.markdown) == "hidden")
+		#expect(!model.isReading)
+	}
+
+	@Test func aReadWithNoOpenBudgetLeavesNothingToCopy() async {
+		let workspace = WorkspaceModel(library: SnapshotFakeLibrary(session: session), format: MoneyFormat())
+		let model = ShareWithAIModel(workspace: workspace, pasteboard: pasteboard)
+		await model.refresh()
+		#expect(model.current == nil)
+		#expect(!model.isReading, "the sheet can still be closed")
+		model.copy(.markdown)
+		#expect(pasteboard.copies.isEmpty)
 	}
 }

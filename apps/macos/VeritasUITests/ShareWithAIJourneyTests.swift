@@ -19,18 +19,24 @@ final class ShareWithAIJourneyTests: XCTestCase {
 
 		let preview = app.descendants(matching: .any)["shareWithAI.preview"]
 		XCTAssertTrue(preview.waitForExistence(timeout: 5))
-		XCTAssertTrue(app.staticTexts["- Corner Cafe"].waitForExistence(timeout: 5))
+		func previewShows(_ text: String) -> XCUIElement {
+			app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+		}
+		XCTAssertTrue(previewShows("Corner Cafe").waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "share-with-ai")
 
 		app.checkBoxes["shareWithAI.hidePayees"].click()
-		XCTAssertTrue(app.staticTexts["- Payee 1"].waitForExistence(timeout: 5))
-		XCTAssertFalse(app.staticTexts["- Corner Cafe"].exists)
+		XCTAssertTrue(previewShows("Payee 1").waitForExistence(timeout: 5))
+		XCTAssertFalse(previewShows("Corner Cafe").exists)
 
-		app.buttons["shareWithAI.copyMarkdown"].click()
+		let copy = app.buttons["shareWithAI.copyMarkdown"]
+		XCTAssertTrue(copy.waitForExistence(timeout: 5))
+		XCTAssertTrue(copy.isEnabled)
+		copy.click()
 		XCTAssertTrue(app.buttons["Copied Markdown"].waitForExistence(timeout: 5))
 		XCTAssertEqual(NSPasteboard.general.string(forType: .string), "# Snapshot as of \(XCUIApplication.pinnedToday)\n\n- Payee 1")
 
-		app.buttons["shareWithAI.done"].click()
-		XCTAssertTrue(preview.waitForDisappearance())
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(preview.waitForDisappearance(), "Escape closes the sheet")
 	}
 }
