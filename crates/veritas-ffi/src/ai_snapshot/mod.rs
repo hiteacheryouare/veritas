@@ -33,7 +33,7 @@ pub enum AiSnapshotAmounts {
 	RoundTo100,
 }
 
-/// v45. What a snapshot hides and how much it lists.
+/// v44. What a snapshot hides and how much it lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct AiSnapshotOptions {
 	/// Payee names become "Payee 1", "Payee 2"; ids stay.
@@ -46,7 +46,7 @@ pub struct AiSnapshotOptions {
 	pub transaction_months: Option<u32>,
 }
 
-/// v45. A snapshot written both ways from one value.
+/// v44. A snapshot written both ways from one value.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AiSnapshotExport {
 	pub json: String,
@@ -57,7 +57,7 @@ pub struct AiSnapshotExport {
 	pub transactions_in_range: u32,
 }
 
-/// v45. Ryan's defaults (D87 decision 1): notes hidden, payees shown, exact
+/// v44. Ryan's defaults (D87 decision 1): notes hidden, payees shown, exact
 /// amounts, three months of transactions.
 #[uniffi::export]
 pub fn ai_snapshot_defaults() -> AiSnapshotOptions {
@@ -117,7 +117,7 @@ pub(crate) fn export<B: veritas_session::Backend>(
 
 #[uniffi::export]
 impl Session {
-	/// v45. A redacted snapshot of the budget as of `today` (`YYYY-MM-DD`,
+	/// v44. A redacted snapshot of the budget as of `today` (`YYYY-MM-DD`,
 	/// local) and `as_of` (a UTC time like `2026-12-05T14:02:11Z`), as JSON
 	/// and Markdown. Writes nothing and sends nothing.
 	pub fn ai_snapshot(

@@ -325,7 +325,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func accountIdentities() async throws -> [AccountIdentityView]
 	/// The emoji beside every category's name (R-ACC, v27).
 	func categoryEmojis() async throws -> [CategoryEmojiView]
-	/// D87: a redacted snapshot of the budget as JSON and Markdown (v45). Writes nothing.
+	/// D87: a redacted snapshot of the budget as JSON and Markdown (v44). Writes nothing.
 	func aiSnapshot(_ options: AiSnapshotOptions, today: String, asOf: String) async throws -> AiSnapshotExport
 }
 
