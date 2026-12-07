@@ -13,6 +13,7 @@ veritas-engine = { path = "../veritas-engine" }
 veritas-rules = { path = "../veritas-rules" }
 veritas-reports = { path = "../veritas-reports" }
 veritas-forecast = { path = "../veritas-forecast" }
+veritas-providers = { path = "../veritas-providers" }
 chrono.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true

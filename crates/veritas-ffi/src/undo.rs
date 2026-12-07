@@ -37,6 +37,7 @@ impl Command {
 			| Command::SetCategoryGroupNote { .. }
 			| Command::SetAccountNote { .. } => UndoName::EditNote,
 			Command::ApplySuggestions { .. } => UndoName::ApplySuggestions,
+			Command::ImportTransactions { .. } => UndoName::ImportTransactions,
 
 			Command::CreateCategory { .. } | Command::CreateKindCategory { .. } => {
 				UndoName::AddEnvelope

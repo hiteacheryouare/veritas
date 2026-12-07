@@ -77,6 +77,7 @@ undo_names! {
 	EditLoanDetails => "Edit Loan Details",
 	SetAccountType => "Set Account Type",
 	MoveMoney => "Move Money",
+	ImportTransactions => "Import Transactions",
 
 	AddTransaction => "Add Transaction",
 	EditTransaction => "Edit Transaction",
@@ -200,6 +201,7 @@ mod tests {
 			"Fund",
 			"Hide",
 			"Hold",
+			"Import",
 			"Learn",
 			"Mark",
 			"Merge",

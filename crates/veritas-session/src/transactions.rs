@@ -203,8 +203,31 @@ pub fn add(
 	book: &RuleBook,
 	now_ms: f64,
 ) -> Result<Planned, CoreError> {
+	add_with(data, draft, None, book, now_ms)
+}
+
+/// A row from a bank file (D86). It runs the rules as a typed row does, with
+/// the file's payee text kept as `imported_payee`, which rules can match.
+pub fn add_imported(
+	data: &BudgetData,
+	draft: &Draft,
+	imported_payee: Option<String>,
+	book: &RuleBook,
+	now_ms: f64,
+) -> Result<Planned, CoreError> {
+	add_with(data, draft, imported_payee, book, now_ms)
+}
+
+fn add_with(
+	data: &BudgetData,
+	draft: &Draft,
+	imported_payee: Option<String>,
+	book: &RuleBook,
+	now_ms: f64,
+) -> Result<Planned, CoreError> {
 	check(data, draft)?;
-	let entered = ruled(draft);
+	let mut entered = ruled(draft);
+	entered.imported_payee = imported_payee;
 	let mut payees = BudgetPayees::new(data, || PayeeId::new(veritas_actual::new_id()));
 	let outcome = book.run(&entered, data, &mut payees);
 	let entry = manual_entry(&entered, &outcome, &[]);
@@ -218,9 +241,15 @@ pub fn add(
 			}));
 		}
 	}
-	let with_payees = crate::writes::applied(data, &rows);
+	let with_payees;
+	let base = if rows.is_empty() {
+		data
+	} else {
+		with_payees = crate::writes::applied(data, &rows);
+		&with_payees
+	};
 	let mut planned = write_new(
-		&with_payees,
+		base,
 		draft.id.clone(),
 		&entry.transaction,
 		Some(book),

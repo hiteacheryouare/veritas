@@ -1,0 +1,391 @@
+//! Importing transactions from a bank file into an existing account (D86).
+//! `preview` reads the file and says what an import would do. `TransactionImport`
+//! reads the file again, checks the user's choices against the budget as it
+//! stands, and writes the rows through the normal command path so undo works.
+
+use veritas_domain::{
+	AccountId, BudgetData, Change, CivilDate, CoreError, ImportSource, ImportSourceRow, Money, Row,
+	SplitRole, Transaction, TransactionId,
+};
+use veritas_providers::{
+	ImportInput, ImportOptions, ImportPlan, PlanContent, ProviderId, Review, ReviewContext,
+	RowAction, RowStatus, StagedTransaction, StagedTransactions, provider_for, review,
+};
+use veritas_rules::RuleBook;
+
+use crate::bus::Command;
+use crate::snapshot::SnapshotReason;
+use crate::transactions::{self, Draft, Line};
+use crate::undo_name::UndoName;
+
+pub const OFF_BUDGET_WARNING: &str = "Rows imported into an off-budget account count as changes in its value, not as income or spending.";
+pub const LOAN_WARNING: &str = "This account is a loan. Payments you made from another account already show here as principal. Importing the lender's rows can count a payment twice, and the loan's interest is not recorded in this account.";
+
+#[derive(Clone, Copy, Debug)]
+pub struct Source<'a> {
+	pub bytes: &'a [u8],
+	pub file_name: &'a str,
+}
+
+/// What an import of one statement would do, before anything is written.
+#[derive(Clone, Debug)]
+pub struct Preview {
+	pub plan: ImportPlan,
+	pub review: Review,
+	pub statement: usize,
+	pub warnings: Vec<String>,
+}
+
+impl Preview {
+	pub fn staged(&self) -> Result<&StagedTransactions, CoreError> {
+		staged_of(&self.plan)
+	}
+}
+
+fn staged_of(plan: &ImportPlan) -> Result<&StagedTransactions, CoreError> {
+	match &plan.content {
+		PlanContent::Transactions(staged) => Ok(staged),
+		PlanContent::Budget { .. } => Err(CoreError::Invalid(
+			"This is a Veritas export of a whole budget, not a list of transactions.".to_owned(),
+		)),
+	}
+}
+
+fn parse(source: Source<'_>, options: &ImportOptions) -> Result<ImportPlan, CoreError> {
+	let input = ImportInput {
+		bytes: source.bytes,
+		file_name: source.file_name,
+	};
+	let provider = provider_for(&input).ok_or_else(|| {
+		CoreError::Invalid(
+			"Veritas doesn't recognize this file. It reads OFX, QFX and QIF.".to_owned(),
+		)
+	})?;
+	Ok(provider.parse(&input, options)?)
+}
+
+fn live_target(data: &BudgetData, account: &AccountId) -> Result<(), CoreError> {
+	let found = data
+		.accounts
+		.get(account)
+		.filter(|account| !account.tombstone)
+		.ok_or_else(|| CoreError::NotFound {
+			entity: "account",
+			id: account.to_string(),
+		})?;
+	if found.closed {
+		return Err(CoreError::Invalid(
+			"This account is closed. Reopen it to import into it.".to_owned(),
+		));
+	}
+	Ok(())
+}
+
+fn warnings(data: &BudgetData, account: &AccountId) -> Vec<String> {
+	let Some(found) = data.accounts.get(account) else {
+		return Vec::new();
+	};
+	if !found.off_budget {
+		return Vec::new();
+	}
+	let balance = data
+		.transactions
+		.values()
+		.filter(|row| !row.tombstone && &row.account == account && row.split != SplitRole::Parent)
+		.fold(Money::ZERO, |sum, row| {
+			sum.checked_add(row.amount).unwrap_or(sum)
+		});
+	let loan = veritas_reports::placement(data, account, balance).liability;
+	let mut out = vec![OFF_BUDGET_WARNING.to_owned()];
+	if loan {
+		out.push(LOAN_WARNING.to_owned());
+	}
+	out
+}
+
+pub fn preview(
+	data: &BudgetData,
+	source: Source<'_>,
+	account: &AccountId,
+	statement: usize,
+	options: &ImportOptions,
+	today: CivilDate,
+) -> Result<Preview, CoreError> {
+	live_target(data, account)?;
+	let plan = parse(source, options)?;
+	let staged = staged_of(&plan)?;
+	if statement >= staged.accounts.len() {
+		return Err(CoreError::Invalid(
+			"That statement isn't in the file.".to_owned(),
+		));
+	}
+	let reviewed = review(
+		&ReviewContext {
+			data,
+			target: account,
+			provider: plan.provider,
+			today,
+		},
+		staged,
+		statement,
+	);
+	Ok(Preview {
+		review: reviewed,
+		statement,
+		warnings: warnings(data, account),
+		plan,
+	})
+}
+
+/// One row's choice. Rows with none take their status's default.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Choice {
+	pub row: usize,
+	pub action: RowAction,
+}
+
+#[derive(Clone, Debug)]
+pub struct TransactionImport {
+	pub bytes: Vec<u8>,
+	pub file_name: String,
+	pub account: AccountId,
+	pub statement: usize,
+	pub options: ImportOptions,
+	pub choices: Vec<Choice>,
+	/// Sets `cleared` on every row added or matched (IMP-5.2).
+	pub mark_cleared: bool,
+	/// The user accepted a file currency that differs from the budget's (IMP-8.3).
+	pub confirm_currency: bool,
+	pub today: CivilDate,
+	pub now_ms: f64,
+	/// Names this import in `veritas_import_source.batch`.
+	pub batch: String,
+}
+
+const CHANGED: &str =
+	"The file or your transactions changed since the review. Review the import again.";
+
+fn clean(text: Option<&str>) -> Option<&str> {
+	text.map(str::trim).filter(|text| !text.is_empty())
+}
+
+fn notes_of(row: &StagedTransaction) -> Option<String> {
+	clean(row.memo.as_deref())
+		.map(str::to_owned)
+		.or_else(|| clean(row.check_number.as_deref()).map(|number| format!("Check {number}")))
+}
+
+fn apply_rows(work: &mut BudgetData, rows: &[Row]) {
+	for row in rows {
+		Change::put(work, row.clone()).apply(work);
+	}
+}
+
+impl TransactionImport {
+	fn actions(&self, reviewed: &Review) -> Result<Vec<RowAction>, CoreError> {
+		let mut actions: Vec<RowAction> = reviewed
+			.rows
+			.iter()
+			.map(|row| row.status.default_action())
+			.collect();
+		let place = |index: usize| reviewed.rows.iter().position(|row| row.index == index);
+		for choice in &self.choices {
+			let at = place(choice.row).ok_or_else(|| CoreError::Invalid(CHANGED.to_owned()))?;
+			if !reviewed.rows[at].status.allows(choice.action) {
+				return Err(CoreError::Invalid(CHANGED.to_owned()));
+			}
+			actions[at] = choice.action;
+		}
+		Ok(actions)
+	}
+
+	fn attach(
+		&self,
+		work: &mut BudgetData,
+		existing: &TransactionId,
+		staged: &StagedTransaction,
+		source: ImportSource,
+		rows: &mut Vec<Row>,
+	) -> Result<(), CoreError> {
+		let current = work
+			.transactions
+			.get(existing)
+			.filter(|row| !row.tombstone)
+			.cloned()
+			.ok_or_else(|| CoreError::Invalid(CHANGED.to_owned()))?;
+		if !current.reconciled {
+			let mut edited = current.clone();
+			if edited.payee.is_none()
+				&& let Some(name) = clean(staged.payee.as_deref())
+			{
+				let (made, id) = transactions::payee_named(work, name)?;
+				apply_rows(work, &made);
+				rows.extend(made);
+				edited.payee = Some(id);
+			}
+			if clean(edited.notes.as_deref()).is_none() {
+				edited.notes = notes_of(staged).or(edited.notes);
+			}
+			if let Some(name) = clean(staged.payee.as_deref()) {
+				edited.imported_payee = Some(name.to_owned());
+			}
+			if self.mark_cleared {
+				edited.cleared = true;
+			}
+			if edited != current {
+				let cleared_now = edited.cleared && !current.cleared;
+				let children: Vec<Transaction> = if cleared_now {
+					transactions::children(work, existing)
+						.into_iter()
+						.cloned()
+						.collect()
+				} else {
+					Vec::new()
+				};
+				let row = Row::Transaction(edited);
+				apply_rows(work, std::slice::from_ref(&row));
+				rows.push(row);
+				for line in children {
+					let line = Row::Transaction(Transaction {
+						cleared: true,
+						..line
+					});
+					apply_rows(work, std::slice::from_ref(&line));
+					rows.push(line);
+				}
+			}
+		}
+		rows.push(Row::ImportSource(ImportSourceRow {
+			transaction: existing.clone(),
+			value: Some(source),
+		}));
+		Ok(())
+	}
+
+	fn add(
+		&self,
+		work: &mut BudgetData,
+		book: &RuleBook,
+		staged: &StagedTransaction,
+		source: ImportSource,
+		n: usize,
+		rows: &mut Vec<Row>,
+	) -> Result<(), CoreError> {
+		let name = clean(staged.payee.as_deref());
+		let payee = match name {
+			Some(name) => {
+				let (made, id) = transactions::payee_named(work, name)?;
+				apply_rows(work, &made);
+				rows.extend(made);
+				Some(id)
+			}
+			None => None,
+		};
+		let draft = Draft {
+			id: None,
+			account: self.account.clone(),
+			date: staged.date,
+			amount: staged.amount,
+			payee,
+			category: None,
+			notes: notes_of(staged),
+			cleared: self.mark_cleared,
+			splits: staged
+				.splits
+				.iter()
+				.map(|line| Line {
+					id: None,
+					amount: line.amount,
+					payee: None,
+					category: None,
+					notes: clean(line.memo.as_deref()).map(str::to_owned),
+				})
+				.collect(),
+		};
+		let planned = transactions::add_imported(
+			work,
+			&draft,
+			name.map(str::to_owned),
+			book,
+			self.now_ms + n as f64,
+		)?;
+		apply_rows(work, &planned.rows);
+		rows.extend(planned.rows);
+		let link = Row::ImportSource(ImportSourceRow {
+			transaction: planned.id,
+			value: Some(source),
+		});
+		apply_rows(work, std::slice::from_ref(&link));
+		rows.push(link);
+		Ok(())
+	}
+}
+
+impl Command for TransactionImport {
+	fn plan(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
+		let shown = preview(
+			data,
+			Source {
+				bytes: &self.bytes,
+				file_name: &self.file_name,
+			},
+			&self.account,
+			self.statement,
+			&self.options,
+			self.today,
+		)?;
+		if let Some(mismatch) = &shown.review.currency_mismatch
+			&& !self.confirm_currency
+		{
+			return Err(CoreError::Invalid(format!(
+				"This file is in {} and this budget is in {}. Confirm that the amounts are imported as written, without conversion.",
+				mismatch.file, mismatch.budget
+			)));
+		}
+		let staged = shown.staged()?;
+		let actions = self.actions(&shown.review)?;
+		let provider = shown.plan.provider;
+		let source_of = |row: &StagedTransaction, fingerprint: &str| ImportSource {
+			provider: ProviderId::as_str(provider).to_owned(),
+			account: self.account.clone(),
+			external_id: row.external_id.clone(),
+			fingerprint: Some(fingerprint.to_owned()),
+			batch: self.batch.clone(),
+		};
+
+		let book = RuleBook::new(data);
+		let mut work = data.clone();
+		let mut rows = Vec::new();
+		let mut added = 0usize;
+		for (reviewed, action) in shown.review.rows.iter().zip(&actions) {
+			let Some(row) = staged.transactions.get(reviewed.index) else {
+				return Err(CoreError::Invalid(CHANGED.to_owned()));
+			};
+			let source = source_of(row, &reviewed.fingerprint);
+			match (action, &reviewed.status) {
+				(RowAction::Add, _) => {
+					self.add(&mut work, &book, row, source, added, &mut rows)?;
+					added += 1;
+				}
+				(RowAction::Attach, RowStatus::Matched { existing, .. }) => {
+					self.attach(&mut work, existing, row, source, &mut rows)?;
+				}
+				_ => {}
+			}
+		}
+		if rows.is_empty() {
+			return Err(CoreError::Invalid(
+				"Nothing is selected to import.".to_owned(),
+			));
+		}
+		Ok(rows)
+	}
+
+	fn snapshot_first(&self) -> Option<SnapshotReason> {
+		Some(SnapshotReason::Import)
+	}
+
+	fn undo_name(&self, _: &BudgetData) -> Option<UndoName> {
+		Some(UndoName::ImportTransactions)
+	}
+}

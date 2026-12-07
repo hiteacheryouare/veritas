@@ -15,6 +15,7 @@ pub mod forecast;
 mod fsio;
 pub mod goals;
 pub mod identity;
+pub mod import;
 pub mod kinds;
 pub mod loans;
 mod lock;
