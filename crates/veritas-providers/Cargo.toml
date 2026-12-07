@@ -1,0 +1,21 @@
+[package]
+name = "veritas-providers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+veritas-domain = { path = "../veritas-domain" }
+csv.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+veritas-actual = { path = "../veritas-actual" }
+
+[lints]
+workspace = true

@@ -58,6 +58,9 @@ public final class WorkspaceModel {
 	public var sheet: WorkspaceSheet?
 	public var alert: ErrorAlert?
 	public var isImportPanelShown = false
+	/// File, "Import Transactions…": the open file picker, then the review sheet.
+	public var isTransactionFilePickerShown = false
+	public var transactionImport: ImportTransactionsModel?
 	public var newBudgetSetup: NewBudgetSetup?
 	/// "Upgrade to Veritas features" (MIG-1), offered once after an import
 	/// and opened from the File menu.
@@ -254,6 +257,39 @@ public final class WorkspaceModel {
 		await model.revert(key)
 		if model.question == nil {
 			reverting = nil
+		}
+	}
+
+	/// The account File, "Import Transactions…" imports into: the one on
+	/// screen, when it can take rows.
+	public var importTargetAccount: (id: String, name: String)? {
+		guard phase == .open, readOnly == nil, case .account(let id) = destination,
+		      let account = overview?.accounts.first(where: { $0.id == id }), !account.isInactive
+		else { return nil }
+		return (account.id, account.name)
+	}
+
+	/// Opens the review sheet for a bank file the user chose. The sheet reads it.
+	public func reviewTransactionFile(_ file: Data, named name: String) {
+		guard let target = importTargetAccount else { return }
+		transactionImport = ImportTransactionsModel(workspace: self, file: file, fileName: name, accountID: target.id, accountName: target.name)
+	}
+
+	/// Saves a file the core wrote, then says what it leaves out. A failure is shown here.
+	public func export(_ write: @Sendable (any BudgetSession) async throws -> ExportedFile, to destination: URL) async {
+		guard let session else { return }
+		do {
+			let file = try await write(session)
+			do {
+				try file.bytes.write(to: destination, options: .atomic)
+			} catch {
+				throw FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check you can save files in that folder.")
+			}
+			if !file.losses.isEmpty {
+				alert = ErrorAlert(title: "Saved \(destination.lastPathComponent)", message: file.losses.joined(separator: " "))
+			}
+		} catch {
+			present(error, during: .export)
 		}
 	}
 

@@ -10,6 +10,7 @@ mod date;
 mod error;
 mod identity;
 mod ids;
+mod import_source;
 mod kinds;
 mod model;
 mod money;
@@ -37,6 +38,7 @@ pub use identity::{
 	check_identity_image, monogram,
 };
 pub use ids::*;
+pub use import_source::{ImportSource, ImportSourceRow};
 pub use kinds::{AccountKind, BudgetType, CategoryKind, GoalStatus, TransactionKind};
 pub use model::*;
 pub use money::Money;

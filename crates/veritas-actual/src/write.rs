@@ -8,9 +8,9 @@ use veritas_domain::{
 	Account, AccountGroup, AccountId, AccountIdentity, AccountKind, AccountMeta, BudgetCell,
 	BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup, CategoryId, CategoryKind,
 	CategoryMeta, CivilDate, CoreError, CustomReportRow, DashboardPage, Goal, GoalStatus,
-	IncomeDelta, LoanPaymentPart, MigrationApplied, Money, Payee, PayeeId, Rule, RuleStage,
-	Scenario, ScenarioChange, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole,
-	Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
+	ImportSource, IncomeDelta, LoanPaymentPart, MigrationApplied, Money, Payee, PayeeId, Rule,
+	RuleStage, Scenario, ScenarioChange, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta,
+	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
 
 use crate::connection::storage;
@@ -269,6 +269,16 @@ fn account_identity_columns(row: &AccountIdentity) -> Columns {
 		("emoji", text(row.emoji.as_deref())),
 		("logo", text(row.logo.as_deref())),
 		("image", row.image.clone().map_or(Value::Null, Value::Blob)),
+	]
+}
+
+fn import_source_columns(row: &ImportSource) -> Columns {
+	vec![
+		("provider", owned(&row.provider)),
+		("account_id", owned(row.account.as_str())),
+		("external_id", opt_text(row.external_id.as_deref())),
+		("fingerprint", opt_text(row.fingerprint.as_deref())),
+		("batch_id", owned(&row.batch)),
 	]
 }
 
@@ -1172,6 +1182,22 @@ impl<'conn> Writer<'conn> {
 			before,
 			after,
 			account_identity_columns,
+		)
+	}
+
+	pub fn put_import_source(
+		&mut self,
+		transaction: &TransactionId,
+		before: Option<&ImportSource>,
+		after: Option<&ImportSource>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_import_source",
+			"transaction_id",
+			transaction.as_str(),
+			before,
+			after,
+			import_source_columns,
 		)
 	}
 

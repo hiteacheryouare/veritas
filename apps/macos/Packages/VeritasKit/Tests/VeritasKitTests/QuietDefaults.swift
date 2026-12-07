@@ -20,6 +20,9 @@ extension BudgetSession {
 	func setRetention(_ retention: Retention) async throws {}
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth { throw FfiError.Cancelled }
 	func perform(_ command: Command) async throws {}
+	func importPreview(_ request: ImportRequest) async throws -> ImportPreview { throw FfiError.Cancelled }
+	func exportJson() async throws -> ExportedFile { throw FfiError.Cancelled }
+	func exportCsv() async throws -> ExportedFile { throw FfiError.Cancelled }
 	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] { [] }
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] { [] }
 	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo { throw FfiError.Cancelled }
@@ -62,6 +65,7 @@ extension BudgetSession {
 	func accounts() async throws -> AccountList { AccountList(accounts: [], groups: []) }
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage { RegisterPage(total: 0, rows: []) }
 	func registerRow(_ id: String) async throws -> RegisterRow { throw FfiError.NotFound(entity: "transaction", id: id) }
+	func canMakeTransfer(_ ids: [String]) async throws -> Bool { false }
 	func payees() async throws -> [PayeeDetail] { [] }
 	func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? { nil }
 	func reconciliation(_ accountID: String, statementBalance: Int64) async throws -> Reconciliation { Reconciliation(cleared: 0, difference: statementBalance) }
