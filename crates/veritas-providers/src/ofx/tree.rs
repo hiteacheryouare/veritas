@@ -12,6 +12,7 @@ const MAX_DEPTH: usize = 64;
 pub(crate) struct Node {
 	pub name: String,
 	pub text: String,
+	has_text: bool,
 	pub children: Vec<Node>,
 }
 
@@ -51,7 +52,7 @@ impl Builder {
 	fn top_is_leaf_with_text(&self) -> bool {
 		self.stack
 			.last()
-			.is_some_and(|top| top.children.is_empty() && !top.text.trim().is_empty())
+			.is_some_and(|top| top.children.is_empty() && top.has_text)
 			&& self.stack.len() > 1
 	}
 
@@ -79,6 +80,7 @@ impl Builder {
 
 	fn text(&mut self, text: &str) {
 		if let Some(top) = self.stack.last_mut() {
+			top.has_text |= !text.trim().is_empty();
 			top.text.push_str(text);
 		}
 	}
@@ -136,6 +138,23 @@ pub(crate) fn parse(text: &str) -> Result<Node, ImportError> {
 	builder.finish()
 }
 
+/// The name an opening tag starts with, found without looking past the name,
+/// so a file full of `<` that never closes costs one step per `<`.
+fn tag_name(body: &str) -> Option<&str> {
+	let end = body
+		.find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-')))
+		.unwrap_or(body.len());
+	let name = body.get(..end)?;
+	if !valid_name(name) {
+		return None;
+	}
+	let after = body.get(end..).unwrap_or_default();
+	let ends_here = after.is_empty()
+		|| after.starts_with(|c: char| c.is_whitespace() || c == '>')
+		|| after.starts_with("/>");
+	ends_here.then_some(name)
+}
+
 fn valid_name(name: &str) -> bool {
 	let mut chars = name.chars();
 	chars
@@ -189,28 +208,23 @@ fn scan(input: &str, builder: &mut Builder, xml: bool) -> Result<(), ImportError
 			position += 2 + end + 1;
 		} else {
 			let body = tag.get(1..).unwrap_or_default();
-			let end = tag_end(body, xml).ok_or_else(truncated)?;
-			let inner = body.get(..end).unwrap_or_default();
-			let self_closing = inner.ends_with('/');
-			let inner = inner.strip_suffix('/').unwrap_or(inner);
-			let name_end = inner
-				.find(|c: char| c.is_whitespace())
-				.unwrap_or(inner.len());
-			let name = inner.get(..name_end).unwrap_or_default();
-			if valid_name(name) {
-				builder.open(name)?;
-				if self_closing {
-					builder.close(name)?;
+			let Some(name) = tag_name(body) else {
+				if xml {
+					return Err(ImportError::Malformed(
+						"The file has a tag with no name.".to_owned(),
+					));
 				}
-				position += 1 + end + 1;
-			} else if xml {
-				return Err(ImportError::Malformed(
-					"The file has a tag with no name.".to_owned(),
-				));
-			} else {
 				builder.text("<");
 				position += 1;
+				continue;
+			};
+			let end = tag_end(body, xml).ok_or_else(truncated)?;
+			let self_closing = body.get(..end).is_some_and(|inner| inner.ends_with('/'));
+			builder.open(name)?;
+			if self_closing {
+				builder.close(name)?;
 			}
+			position += 1 + end + 1;
 		}
 	}
 	Ok(())
@@ -245,8 +259,10 @@ fn unescape(text: &str) -> String {
 		out.push_str(rest.get(..at).unwrap_or_default());
 		let after = rest.get(at + 1..).unwrap_or_default();
 		let decoded = after
-			.find(';')
-			.filter(|end| *end <= 10)
+			.as_bytes()
+			.iter()
+			.take(11)
+			.position(|byte| *byte == b';')
 			.and_then(|end| entity(after.get(..end)?).map(|c| (c, end)));
 		match decoded {
 			Some((c, end)) => {

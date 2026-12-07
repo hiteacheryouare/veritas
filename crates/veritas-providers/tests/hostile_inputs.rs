@@ -55,6 +55,72 @@ fn hostile_shapes_return_typed_errors() {
 	}
 }
 
+/// Each shape below took seconds at 40 KB when its parse was quadratic, so
+/// minutes at these sizes. A linear parse takes well under a second even in a
+/// debug build, and the bound leaves room for a slow machine.
+const SLOW_LIMIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+fn finishes_quickly(label: &str, text: String) {
+	assert!(text.len() >= 1_000_000, "{label} is a megabyte or more");
+	let input = ImportInput {
+		bytes: text.as_bytes(),
+		file_name: "x",
+	};
+	let options = ImportOptions::default();
+	let started = std::time::Instant::now();
+	let _ = OfxImport.parse(&input, &options);
+	let _ = QifImport.parse(&input, &options);
+	assert!(
+		started.elapsed() < SLOW_LIMIT,
+		"{label} took {:?}",
+		started.elapsed()
+	);
+}
+
+#[test]
+fn a_flood_of_stray_less_thans_ends_in_one_greater_than_in_linear_time() {
+	finishes_quickly(
+		"<3 then >",
+		format!("<OFX><MEMO>{}>", "<3 ".repeat(500_000)),
+	);
+	finishes_quickly(
+		"<a then >",
+		format!("<OFX><MEMO>{}>", "<a".repeat(600_000)),
+	);
+}
+
+#[test]
+fn a_blank_leaf_followed_by_a_flood_of_stray_closers_is_linear() {
+	finishes_quickly(
+		"stray closers",
+		format!(
+			"<OFX><A>{}</Z>{}</OFX>",
+			" ".repeat(400_000),
+			"</Z>".repeat(200_000)
+		),
+	);
+}
+
+#[test]
+fn a_flood_of_bare_ampersands_is_linear() {
+	finishes_quickly(
+		"bare ampersands",
+		format!("<OFX><MEMO>{}</OFX>", "& ".repeat(1_000_000)),
+	);
+	finishes_quickly(
+		"ampersands with a distant semicolon",
+		format!("<OFX><MEMO>{};</OFX>", "&a".repeat(500_000)),
+	);
+}
+
+#[test]
+fn tens_of_thousands_of_qif_accounts_are_linear() {
+	let blocks: String = (0..60_000)
+		.map(|n| format!("!Account\nNaccount {n}\nTBank\n^\n!Type:Bank\nD1/1/26\nT-1\n^\n"))
+		.collect();
+	finishes_quickly("60k accounts", blocks);
+}
+
 #[test]
 fn every_fixture_truncated_at_every_step_never_panics() {
 	for name in [
