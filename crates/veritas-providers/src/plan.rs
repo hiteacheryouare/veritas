@@ -1,0 +1,202 @@
+//! What a provider hands back before anything is written: the staged rows the
+//! user reviews, what the format can't carry, and what is still open.
+
+use veritas_domain::{BudgetData, CivilDate, Money};
+
+use crate::ProviderId;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ImportPlan {
+	pub provider: ProviderId,
+	pub content: PlanContent,
+	pub losses: Vec<Loss>,
+	/// Decisions the file leaves to the user.
+	pub open: Vec<OpenDecision>,
+	/// A sample of rows that couldn't be read, at most [`MAX_REJECTED_SAMPLE`].
+	pub rejected: Vec<RejectedRow>,
+}
+
+pub const MAX_REJECTED_SAMPLE: usize = 20;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PlanContent {
+	/// A whole-budget import (Veritas JSON): a new budget, with the Actual
+	/// origin the file carried, if any.
+	Budget {
+		data: Box<BudgetData>,
+		actual_origin: Option<Vec<u8>>,
+	},
+	/// A transaction import (OFX, QFX, QIF): rows to add to an existing account.
+	Transactions(StagedTransactions),
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StagedTransactions {
+	pub accounts: Vec<StagedAccount>,
+	/// Every account's rows, in file order. Each names its account by index.
+	pub transactions: Vec<StagedTransaction>,
+}
+
+impl StagedTransactions {
+	pub fn rows_of(&self, account: usize) -> impl Iterator<Item = (usize, &StagedTransaction)> {
+		self.transactions
+			.iter()
+			.enumerate()
+			.filter(move |(_, row)| row.account == account)
+	}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StagedAccountKind {
+	Bank,
+	CreditCard,
+	Other,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StagedAccount {
+	/// How the app names this statement: "Checking …1234".
+	pub label: String,
+	pub kind: StagedAccountKind,
+	pub currency: Option<String>,
+	pub ledger_balance: Option<LedgerBalance>,
+	/// Rows of this statement that couldn't be read (docs/finance/import-export.md L1).
+	pub unreadable: usize,
+	/// Pending transactions left out (IMP-5.3, L8).
+	pub pending: usize,
+}
+
+impl StagedAccount {
+	pub fn new(label: String, kind: StagedAccountKind) -> Self {
+		StagedAccount {
+			label,
+			kind,
+			currency: None,
+			ledger_balance: None,
+			unreadable: 0,
+			pending: 0,
+		}
+	}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LedgerBalance {
+	pub amount: Money,
+	pub as_of: Option<CivilDate>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CorrectionAction {
+	Replace,
+	Delete,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Correction {
+	pub target_id: String,
+	pub action: CorrectionAction,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StagedSplit {
+	pub amount: Money,
+	pub memo: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct StagedTransaction {
+	pub account: usize,
+	/// The source's own id for the row (an OFX `FITID`).
+	pub external_id: Option<String>,
+	pub date: CivilDate,
+	/// From the account's point of view: negative leaves it (IMP-2.1).
+	pub amount: Money,
+	/// The payee text, which is also the row's imported payee (IMP-3.7).
+	pub payee: Option<String>,
+	pub memo: Option<String>,
+	pub check_number: Option<String>,
+	/// A QIF `L` category name. Categories aren't imported (IMP-3.2).
+	pub category_hint: Option<String>,
+	/// A QIF `L[Account]` transfer. It imports as an ordinary row (IMP-3.4).
+	pub transfer_hint: Option<String>,
+	/// Lines that add up to `amount`, from a QIF split (IMP-3.6). Empty otherwise.
+	pub splits: Vec<StagedSplit>,
+	/// A QIF split whose lines didn't add up, imported as one row (L6).
+	pub split_mismatch: bool,
+	/// The type says debit or credit and the sign says the other (IMP-2.2, L2).
+	pub type_mismatch: bool,
+	/// A merchant code or payee address the plan doesn't keep.
+	pub extra_fields: bool,
+	/// The row names a currency of its own (IMP-8.3, L13).
+	pub original_currency: bool,
+	pub correction: Option<Correction>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LossKind {
+	Unreadable,
+	TypeDisagreesWithSign,
+	CategoriesNotImported,
+	TransfersAsOrdinary,
+	SameAccountTransfer,
+	SplitMismatch,
+	BeforeStartingBalance,
+	PendingLeftOut,
+	FutureDated,
+	SharedIds,
+	CorrectionsNotApplied,
+	OtherStatements,
+	OriginalCurrency,
+	RefusedStatements,
+	ExtraFields,
+	MemorizedTransactions,
+	ActualOnlyData,
+	Rules,
+}
+
+/// One thing the format or this import can't carry, in counts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Loss {
+	pub kind: LossKind,
+	pub count: usize,
+	pub message: String,
+}
+
+impl Loss {
+	pub fn new(kind: LossKind, count: usize, message: impl Into<String>) -> Self {
+		Loss {
+			kind,
+			count,
+			message: message.into(),
+		}
+	}
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DateOrder {
+	MonthFirst,
+	DayFirst,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OpenDecision {
+	/// The file's dates read both ways. `assumed` is what the plan used.
+	DateOrder { assumed: DateOrder },
+	/// The file holds more than one account; the user picks which to import.
+	ChooseAccount,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RejectedRow {
+	pub account: usize,
+	pub position: String,
+	pub reason: String,
+}
+
+pub(crate) fn plural(count: usize, one: &str, many: &str) -> String {
+	if count == 1 {
+		format!("1 {one}")
+	} else {
+		format!("{count} {many}")
+	}
+}

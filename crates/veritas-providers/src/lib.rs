@@ -1,0 +1,152 @@
+//! Import and export providers (D86). Providers turn bytes into an
+//! [`ImportPlan`] for the user to review, or a `BudgetData` into a file. They
+//! never touch the filesystem, the network or the session, and nothing here
+//! panics on hostile input (R-REL-7).
+
+mod amount;
+mod csv_export;
+mod error;
+mod json;
+mod ofx;
+mod plan;
+mod qif;
+mod review;
+mod text;
+mod wire;
+
+use std::collections::BTreeSet;
+
+use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError};
+
+pub use amount::{AmountError, MAX_MINOR, parse_amount, parse_amount_strict, parse_exact};
+pub use csv_export::CsvExport;
+pub use error::ImportError;
+pub use json::{EXPORT_VERSION, JsonExport, JsonImport};
+pub use ofx::OfxImport;
+pub use plan::{
+	Correction, CorrectionAction, DateOrder, ImportPlan, LedgerBalance, Loss, LossKind,
+	MAX_REJECTED_SAMPLE, OpenDecision, PlanContent, RejectedRow, StagedAccount, StagedAccountKind,
+	StagedSplit, StagedTransaction, StagedTransactions,
+};
+pub use qif::QifImport;
+pub use review::{
+	CurrencyMismatch, DuplicateKind, HoldReason, Review, ReviewContext, ReviewRow, RowAction,
+	RowStatus, fingerprint, match_window_days, normalize_payee, review,
+};
+pub use text::{Decoded, Encoding, MAX_EXPORT_BYTES, MAX_INPUT_BYTES, decode, decode_up_to};
+
+/// Which provider handled a file. Stored in `veritas_import_source.provider`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ProviderId(pub &'static str);
+
+impl ProviderId {
+	pub const OFX: ProviderId = ProviderId("ofx");
+	pub const QIF: ProviderId = ProviderId("qif");
+	pub const VERITAS_JSON: ProviderId = ProviderId("veritas-json");
+	pub const CSV: ProviderId = ProviderId("csv");
+
+	pub fn as_str(self) -> &'static str {
+		self.0
+	}
+}
+
+/// The bytes of a file the user chose, and its name. A provider reads nothing else.
+#[derive(Clone, Copy, Debug)]
+pub struct ImportInput<'a> {
+	pub bytes: &'a [u8],
+	pub file_name: &'a str,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ImportOptions {
+	/// How to read an ambiguous date such as 03/04/25. `None` lets the
+	/// provider assume one and say so in the plan.
+	pub date_order: Option<DateOrder>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Sniff {
+	Yes,
+	Maybe(String),
+	No,
+}
+
+pub trait ImportProvider {
+	fn id(&self) -> ProviderId;
+	fn sniff(&self, input: &ImportInput<'_>) -> Sniff;
+	fn parse(
+		&self,
+		input: &ImportInput<'_>,
+		options: &ImportOptions,
+	) -> Result<ImportPlan, ImportError>;
+}
+
+/// What an export covers. The default is the whole budget.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ExportScope {
+	pub accounts: Option<BTreeSet<AccountId>>,
+	pub from: Option<CivilDate>,
+	pub to: Option<CivilDate>,
+}
+
+impl ExportScope {
+	pub fn is_whole(&self) -> bool {
+		self.accounts.is_none() && self.from.is_none() && self.to.is_none()
+	}
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExportOptions {
+	/// Veritas JSON carries the budget's Actual origin by default (D86).
+	pub include_actual_origin: bool,
+	/// The Actual origin to carry, when the budget has one.
+	pub actual_origin: Option<Vec<u8>>,
+}
+
+impl Default for ExportOptions {
+	fn default() -> Self {
+		ExportOptions {
+			include_actual_origin: true,
+			actual_origin: None,
+		}
+	}
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExportArtifact {
+	/// A suggested file name.
+	pub file_name: String,
+	pub media_type: &'static str,
+	pub bytes: Vec<u8>,
+	/// What the file leaves out, stated before the user saves it.
+	pub losses: Vec<Loss>,
+}
+
+pub trait ExportProvider {
+	fn id(&self) -> ProviderId;
+	fn export(
+		&self,
+		data: &BudgetData,
+		scope: &ExportScope,
+		options: &ExportOptions,
+	) -> Result<ExportArtifact, CoreError>;
+}
+
+/// The first import provider whose `sniff` says yes, else the first maybe,
+/// among the transaction providers.
+pub fn provider_for(input: &ImportInput<'_>) -> Option<Box<dyn ImportProvider>> {
+	let candidates: [Box<dyn ImportProvider>; 3] = [
+		Box::new(OfxImport),
+		Box::new(QifImport),
+		Box::new(JsonImport),
+	];
+	let mut maybe = None;
+	for provider in candidates {
+		match provider.sniff(input) {
+			Sniff::Yes => return Some(provider),
+			Sniff::Maybe(_) if maybe.is_none() => maybe = Some(provider),
+			Sniff::Maybe(_) | Sniff::No => {}
+		}
+	}
+	maybe
+}

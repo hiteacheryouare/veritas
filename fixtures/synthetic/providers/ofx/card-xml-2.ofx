@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<?OFX OFXHEADER="200" VERSION="220" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>
+<OFX>
+  <CREDITCARDMSGSRSV1>
+    <CCSTMTTRNRS>
+      <TRNUID>2002</TRNUID>
+      <CCSTMTRS>
+        <CURDEF>USD</CURDEF>
+        <CCACCTFROM><ACCTID>4111000011112222</ACCTID></CCACCTFROM>
+        <BANKTRANLIST>
+          <DTSTART>20260201</DTSTART>
+          <DTEND>20260228</DTEND>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20260203000000[0:GMT]</DTPOSTED>
+            <TRNAMT>-45.99</TRNAMT>
+            <FITID>C-0001</FITID>
+            <NAME>Hardware &amp; Garden</NAME>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>PAYMENT</TRNTYPE>
+            <DTPOSTED>20260210</DTPOSTED>
+            <TRNAMT>100.00</TRNAMT>
+            <FITID>C-0002</FITID>
+            <NAME>Payment received</NAME>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20260211</DTPOSTED>
+            <TRNAMT>-4.50</TRNAMT>
+            <FITID>C-0003</FITID>
+            <NAME><![CDATA[Coffee <3]]></NAME>
+          </STMTTRN>
+        </BANKTRANLIST>
+        <LEDGERBAL><BALAMT>-250.49</BALAMT><DTASOF>20260228</DTASOF></LEDGERBAL>
+      </CCSTMTRS>
+    </CCSTMTTRNRS>
+  </CREDITCARDMSGSRSV1>
+</OFX>

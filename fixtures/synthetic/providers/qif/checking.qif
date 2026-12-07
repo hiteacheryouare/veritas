@@ -1,0 +1,59 @@
+!Option:AutoSwitch
+!Account
+NChecking
+TBank
+^
+!Clear:AutoSwitch
+!Account
+NChecking
+TBank
+^
+!Type:Bank
+D1/ 5'26
+T-45.99
+CX
+PCafé du Monde
+MLatte
+LDining:Coffee/Personal
+^
+D1/15/2026
+T2,500.00
+PACME PAYROLL
+LSalary
+^
+D1/20/26
+T-300.00
+N1042
+PLandlord
+L[Savings]
+^
+D1/21/26
+T-75.00
+PSplit store
+LGroceries
+SGroceries
+$-50.00
+EWeekly
+SHousehold
+$-25.00
+^
+D1/22/26
+T-60.00
+PBroken split
+SGroceries
+$-50.00
+^
+D1/2/26
+T500.00
+POpening Balance
+L[Checking]
+^
+D1/3/26
+T-1.234
+PHalf a thing
+^
+!Type:Memorized
+KC
+T-9.99
+PNetflix
+^

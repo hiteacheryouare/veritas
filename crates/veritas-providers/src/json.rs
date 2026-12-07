@@ -1,0 +1,1009 @@
+//! Veritas JSON, `veritas.export/1` (D86): the whole native model, documented
+//! in docs/schemas/export-1.md. Amounts are decimal strings, dates are
+//! `YYYY-MM-DD`, ids are the strings the budget holds, and a file with a
+//! field or version this build doesn't know is refused.
+
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value};
+use veritas_domain::{
+	Account, AccountGroup, AccountIdentity, AccountKind, AccountMeta, BudgetCell, BudgetData,
+	BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup, CategoryKind, CategoryMeta,
+	CategoryTemplates, ConditionsOp, CoreError, CustomReportRow, DashboardPage, Goal, GoalStatus,
+	ImportSource, IncomeDelta, LoanPart, LoanPaymentPart, MigrationApplied, Payee, Rule, RuleStage,
+	Scenario, ScenarioChange, ScenarioEvent, Schedule, ScheduleJsonPaths, ScheduleMeta, SettingKey,
+	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride,
+};
+use veritas_domain::{FormatPrefs, Money};
+
+use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
+use crate::text::{MAX_EXPORT_BYTES, decode_up_to};
+use crate::wire::{
+	Bytes, Get, Put, Wire, bad, base64_encode, check_keys, field, keyed_get, keyed_put, object,
+	text, values_get, values_put, wire_enum, wire_struct,
+};
+use crate::{
+	ExportArtifact, ExportOptions, ExportProvider, ExportScope, ImportError, ImportInput,
+	ImportOptions, ImportProvider, ProviderId, Sniff,
+};
+
+pub const EXPORT_VERSION: u32 = 1;
+const SCHEMA_NAME: &str = "veritas.export";
+
+pub struct JsonExport;
+pub struct JsonImport;
+
+wire_enum!(BudgetType {
+	BudgetType::Envelope => "envelope",
+	BudgetType::Tracking => "tracking",
+});
+wire_enum!(RuleStage {
+	RuleStage::Pre => "pre",
+	RuleStage::Default => "default",
+	RuleStage::Post => "post",
+});
+wire_enum!(ConditionsOp {
+	ConditionsOp::And => "and",
+	ConditionsOp::Or => "or",
+});
+wire_enum!(AccountKind {
+	AccountKind::Asset => "asset",
+	AccountKind::Liability => "liability",
+});
+wire_enum!(CategoryKind {
+	CategoryKind::Income => "income",
+	CategoryKind::Expense => "expense",
+	CategoryKind::DebtPrincipal => "debt_principal",
+	CategoryKind::Savings => "savings",
+});
+wire_enum!(GoalStatus {
+	GoalStatus::Active => "active",
+	GoalStatus::Reached => "reached",
+	GoalStatus::Closed => "closed",
+});
+wire_enum!(LoanPart {
+	LoanPart::Interest => "interest",
+	LoanPart::Escrow => "escrow",
+	LoanPart::Fees => "fees",
+});
+
+impl Wire for SettingKey {
+	fn put(&self) -> Put {
+		Ok(Value::String(self.id().to_owned()))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		SettingKey::parse(text(value, path)?).ok_or_else(|| bad(path, "a setting Veritas knows"))
+	}
+}
+
+wire_struct!(Account {
+	id,
+	name,
+	off_budget,
+	closed,
+	group,
+	sort_order,
+	tombstone,
+	last_reconciled
+});
+wire_struct!(AccountGroup {
+	id,
+	name,
+	sort_order,
+	tombstone
+});
+wire_struct!(CategoryGroup {
+	id,
+	name,
+	is_income,
+	hidden,
+	sort_order,
+	tombstone
+});
+wire_struct!(Category {
+	id,
+	name,
+	group,
+	is_income,
+	hidden,
+	sort_order,
+	tombstone
+});
+wire_struct!(Payee {
+	id,
+	name,
+	transfer_account,
+	favorite,
+	learn_categories,
+	tombstone
+});
+wire_struct!(Transaction {
+	id,
+	account,
+	date,
+	amount,
+	payee,
+	imported_payee,
+	category,
+	notes,
+	cleared,
+	reconciled,
+	split,
+	transfer,
+	schedule,
+	starting_balance,
+	sort_order,
+	tombstone,
+	split_error
+});
+wire_struct!(BudgetCell {
+	month,
+	category,
+	budgeted,
+	carryover,
+	goal,
+	long_goal
+});
+wire_struct!(Rule {
+	id,
+	stage,
+	conditions_op,
+	conditions_json,
+	actions_json,
+	tombstone
+});
+wire_struct!(Schedule {
+	id,
+	name,
+	rule,
+	posts_transaction,
+	completed,
+	next_date,
+	tombstone
+});
+wire_struct!(Tag {
+	id,
+	name,
+	color,
+	description,
+	hidden,
+	tombstone
+});
+wire_struct!(CategoryMeta {
+	kind,
+	tax_bucket,
+	archived_on
+});
+wire_struct!(AccountMeta {
+	kind,
+	loan_rate_bps,
+	loan_payment,
+	loan_payment_day,
+	lender,
+	label
+});
+wire_struct!(TransactionMeta {
+	adjustment,
+	needs_actual
+});
+wire_struct!(LoanPaymentPart {
+	id,
+	payment,
+	line,
+	part,
+	tombstone
+});
+wire_struct!(ScheduleJsonPaths {
+	payee,
+	account,
+	amount,
+	date
+});
+wire_struct!(ScheduleMeta {
+	paused,
+	display_name,
+	icon
+});
+wire_struct!(FormatPrefs {
+	number_format,
+	hide_fraction,
+	currency_code,
+	symbol_position,
+	symbol_space
+});
+wire_struct!(Goal {
+	id,
+	category,
+	target,
+	target_date,
+	icon,
+	color,
+	status,
+	reached_month,
+	closed_month,
+	released_to,
+	released,
+	activity_seen_through,
+	activity_seen_total,
+	close_month_dismissed_available
+});
+wire_struct!(CustomReportRow {
+	id,
+	name,
+	start_date,
+	end_date,
+	date_static,
+	date_range,
+	mode,
+	group_by,
+	balance_type,
+	show_empty,
+	show_offbudget,
+	show_hidden,
+	show_uncategorized,
+	selected_categories,
+	graph_type,
+	conditions,
+	conditions_op,
+	metadata,
+	interval,
+	color_scheme,
+	tombstone,
+	include_current,
+	sort_by,
+	trim_intervals,
+	show_trend_lines
+});
+wire_struct!(DashboardPage {
+	id,
+	name,
+	tombstone,
+	sort_order
+});
+wire_struct!(Widget {
+	id,
+	kind,
+	width,
+	height,
+	x,
+	y,
+	meta,
+	page,
+	tombstone
+});
+wire_struct!(Scenario {
+	id,
+	name,
+	sort_order,
+	created_at,
+	events
+});
+wire_struct!(ScenarioEvent { id, change });
+wire_struct!(WidgetOverride {
+	widget,
+	native_type,
+	native_meta,
+	fingerprint
+});
+wire_struct!(MigrationApplied { key, prior });
+wire_struct!(CategoryTemplates {
+	goal_def,
+	template_settings
+});
+wire_struct!(CategoryEmoji { emoji });
+wire_struct!(ImportSource {
+	provider,
+	account,
+	external_id,
+	fingerprint,
+	batch
+});
+
+/// `{ "role": "none" | "parent" | "child", "parent": id or null }`.
+impl Wire for SplitRole {
+	fn put(&self) -> Put {
+		let (role, parent) = match self {
+			SplitRole::None => ("none", Value::Null),
+			SplitRole::Parent => ("parent", Value::Null),
+			SplitRole::Child { parent } => ("child", parent.put()?),
+		};
+		Ok(object_of([
+			("role", Value::String(role.to_owned())),
+			("parent", parent),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(o, &["role", "parent"], path)?;
+		let role: String = field(o, "role", path)?;
+		let parent: Option<TransactionId> = field(o, "parent", path)?;
+		match (role.as_str(), parent) {
+			("none", None) => Ok(SplitRole::None),
+			("parent", None) => Ok(SplitRole::Parent),
+			("child", Some(parent)) => Ok(SplitRole::Child { parent }),
+			_ => Err(bad(
+				path,
+				"a split role: none, parent, or child with its parent's id",
+			)),
+		}
+	}
+}
+
+impl Wire for AccountIdentity {
+	fn put(&self) -> Put {
+		Ok(object_of([
+			("emoji", self.emoji.put()?),
+			("logo", self.logo.put()?),
+			("image", self.image.clone().map(Bytes).put()?),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(o, &["emoji", "logo", "image"], path)?;
+		let image: Option<Bytes> = field(o, "image", path)?;
+		Ok(AccountIdentity {
+			emoji: field(o, "emoji", path)?,
+			logo: field(o, "logo", path)?,
+			image: image.map(|bytes| bytes.0),
+		})
+	}
+}
+
+impl Wire for Cadence {
+	fn put(&self) -> Put {
+		let (unit, every) = match self {
+			Cadence::EveryMonths(n) => ("months", *n),
+			Cadence::EveryWeeks(n) => ("weeks", *n),
+		};
+		Ok(object_of([
+			("unit", Value::String(unit.to_owned())),
+			("every", every.put()?),
+		]))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(o, &["unit", "every"], path)?;
+		let unit: String = field(o, "unit", path)?;
+		let every: u32 = field(o, "every", path)?;
+		match unit.as_str() {
+			"months" => Ok(Cadence::EveryMonths(every)),
+			"weeks" => Ok(Cadence::EveryWeeks(every)),
+			_ => Err(bad(path, "a cadence in months or weeks")),
+		}
+	}
+}
+
+impl Wire for IncomeDelta {
+	fn put(&self) -> Put {
+		Ok(match self {
+			IncomeDelta::Amount(amount) => object_of([
+				("kind", Value::String("amount".to_owned())),
+				("amount", amount.put()?),
+				("basis_points", Value::Null),
+			]),
+			IncomeDelta::Percent(bp) => object_of([
+				("kind", Value::String("percent".to_owned())),
+				("amount", Value::Null),
+				("basis_points", bp.put()?),
+			]),
+		})
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		check_keys(o, &["kind", "amount", "basis_points"], path)?;
+		let kind: String = field(o, "kind", path)?;
+		let amount: Option<Money> = field(o, "amount", path)?;
+		let bp: Option<i64> = field(o, "basis_points", path)?;
+		match (kind.as_str(), amount, bp) {
+			("amount", Some(amount), None) => Ok(IncomeDelta::Amount(amount)),
+			("percent", None, Some(bp)) => Ok(IncomeDelta::Percent(bp)),
+			_ => Err(bad(path, "an income change by amount or by percent")),
+		}
+	}
+}
+
+fn object_of<const N: usize>(fields: [(&str, Value); N]) -> Value {
+	Value::Object(
+		fields
+			.into_iter()
+			.map(|(key, value)| (key.to_owned(), value))
+			.collect::<Map<_, _>>(),
+	)
+}
+
+impl Wire for ScenarioChange {
+	fn put(&self) -> Put {
+		let kind = |name: &str| Value::String(name.to_owned());
+		Ok(match self {
+			ScenarioChange::OneTime {
+				date,
+				account,
+				category,
+				amount,
+			} => object_of([
+				("kind", kind("one_time")),
+				("date", date.put()?),
+				("account", account.put()?),
+				("category", category.put()?),
+				("amount", amount.put()?),
+			]),
+			ScenarioChange::OneTimeTransfer {
+				date,
+				from,
+				to,
+				amount,
+			} => object_of([
+				("kind", kind("one_time_transfer")),
+				("date", date.put()?),
+				("from", from.put()?),
+				("to", to.put()?),
+				("amount", amount.put()?),
+			]),
+			ScenarioChange::Recurring {
+				start,
+				end_month,
+				cadence,
+				account,
+				category,
+				amount,
+			} => object_of([
+				("kind", kind("recurring")),
+				("start", start.put()?),
+				("end_month", end_month.put()?),
+				("cadence", cadence.put()?),
+				("account", account.put()?),
+				("category", category.put()?),
+				("amount", amount.put()?),
+			]),
+			ScenarioChange::CategoryPercent {
+				category,
+				percent_bp,
+				start_month,
+				end_month,
+			} => object_of([
+				("kind", kind("category_percent")),
+				("category", category.put()?),
+				("percent_bp", percent_bp.put()?),
+				("start_month", start_month.put()?),
+				("end_month", end_month.put()?),
+			]),
+			ScenarioChange::IncomeChange {
+				account,
+				category,
+				change,
+				start_month,
+				end_month,
+			} => object_of([
+				("kind", kind("income_change")),
+				("account", account.put()?),
+				("category", category.put()?),
+				("change", change.put()?),
+				("start_month", start_month.put()?),
+				("end_month", end_month.put()?),
+			]),
+			ScenarioChange::GoalContribution {
+				goal,
+				amount,
+				start_month,
+				end_month,
+			} => object_of([
+				("kind", kind("goal_contribution")),
+				("goal", goal.put()?),
+				("amount", amount.put()?),
+				("start_month", start_month.put()?),
+				("end_month", end_month.put()?),
+			]),
+		})
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let o = object(value, path)?;
+		let kind: String = field(o, "kind", path)?;
+		let known = |names: &[&str]| check_keys(o, names, path);
+		match kind.as_str() {
+			"one_time" => {
+				known(&["kind", "date", "account", "category", "amount"])?;
+				Ok(ScenarioChange::OneTime {
+					date: field(o, "date", path)?,
+					account: field(o, "account", path)?,
+					category: field(o, "category", path)?,
+					amount: field(o, "amount", path)?,
+				})
+			}
+			"one_time_transfer" => {
+				known(&["kind", "date", "from", "to", "amount"])?;
+				Ok(ScenarioChange::OneTimeTransfer {
+					date: field(o, "date", path)?,
+					from: field(o, "from", path)?,
+					to: field(o, "to", path)?,
+					amount: field(o, "amount", path)?,
+				})
+			}
+			"recurring" => {
+				known(&[
+					"kind",
+					"start",
+					"end_month",
+					"cadence",
+					"account",
+					"category",
+					"amount",
+				])?;
+				Ok(ScenarioChange::Recurring {
+					start: field(o, "start", path)?,
+					end_month: field(o, "end_month", path)?,
+					cadence: field(o, "cadence", path)?,
+					account: field(o, "account", path)?,
+					category: field(o, "category", path)?,
+					amount: field(o, "amount", path)?,
+				})
+			}
+			"category_percent" => {
+				known(&["kind", "category", "percent_bp", "start_month", "end_month"])?;
+				Ok(ScenarioChange::CategoryPercent {
+					category: field(o, "category", path)?,
+					percent_bp: field(o, "percent_bp", path)?,
+					start_month: field(o, "start_month", path)?,
+					end_month: field(o, "end_month", path)?,
+				})
+			}
+			"income_change" => {
+				known(&[
+					"kind",
+					"account",
+					"category",
+					"change",
+					"start_month",
+					"end_month",
+				])?;
+				Ok(ScenarioChange::IncomeChange {
+					account: field(o, "account", path)?,
+					category: field(o, "category", path)?,
+					change: field(o, "change", path)?,
+					start_month: field(o, "start_month", path)?,
+					end_month: field(o, "end_month", path)?,
+				})
+			}
+			"goal_contribution" => {
+				known(&["kind", "goal", "amount", "start_month", "end_month"])?;
+				Ok(ScenarioChange::GoalContribution {
+					goal: field(o, "goal", path)?,
+					amount: field(o, "amount", path)?,
+					start_month: field(o, "start_month", path)?,
+					end_month: field(o, "end_month", path)?,
+				})
+			}
+			_ => Err(bad(path, "a scenario change Veritas knows")),
+		}
+	}
+}
+
+/// `(key, value)` rows for the maps whose values don't carry their own key.
+fn pairs_put<K: Wire, V: Wire>(map: &BTreeMap<K, V>, key: &str, value: &str) -> Put {
+	let mut rows = Vec::with_capacity(map.len());
+	for (k, v) in map {
+		rows.push(object_of([(key, k.put()?), (value, v.put()?)]));
+	}
+	Ok(Value::Array(rows))
+}
+
+fn pairs_get<K: Wire + Ord + Clone, V: Wire>(
+	value: &Value,
+	key: &str,
+	value_name: &str,
+	path: &str,
+) -> Get<BTreeMap<K, V>> {
+	let rows = value.as_array().ok_or_else(|| bad(path, "a list"))?;
+	let mut map = BTreeMap::new();
+	for (i, row) in rows.iter().enumerate() {
+		let here = format!("{path}[{i}]");
+		let o = object(row, &here)?;
+		check_keys(o, &[key, value_name], &here)?;
+		let k: K = field(o, key, &here)?;
+		let v: V = field(o, value_name, &here)?;
+		if map.insert(k.clone(), v).is_some() {
+			return Err(ImportError::Malformed(format!(
+				"{here} repeats an earlier row."
+			)));
+		}
+	}
+	Ok(map)
+}
+
+/// Every field of `BudgetData`, written out so a new one can't be left out of
+/// the export without this function failing to compile.
+fn budget_put(data: &BudgetData) -> Put {
+	let BudgetData {
+		budget_type,
+		accounts,
+		account_groups,
+		category_groups,
+		categories,
+		payees,
+		transactions,
+		budget_cells,
+		holds,
+		rules,
+		schedules,
+		tags,
+		notes,
+		category_mapping,
+		payee_mapping,
+		category_meta,
+		account_meta,
+		transaction_meta,
+		loan_payment_parts,
+		tax_tags,
+		settings,
+		schedule_json_paths,
+		schedule_meta,
+		format,
+		goals,
+		custom_reports,
+		dashboard_pages,
+		widgets,
+		scenarios,
+		widget_overrides,
+		migration_applied,
+		account_types,
+		category_templates,
+		account_identities,
+		category_emoji,
+		import_sources,
+	} = data;
+	let mut out = Map::new();
+	let mut add = |key: &str, value: Value| {
+		out.insert(key.to_owned(), value);
+	};
+	add("budget_type", budget_type.put()?);
+	add("accounts", values_put(accounts.values())?);
+	add("account_groups", values_put(account_groups.values())?);
+	add("category_groups", values_put(category_groups.values())?);
+	add("categories", values_put(categories.values())?);
+	add("payees", values_put(payees.values())?);
+	add("transactions", values_put(transactions.values())?);
+	add("budget_cells", values_put(budget_cells.values())?);
+	add("holds", pairs_put(holds, "month", "amount")?);
+	add("rules", values_put(rules.values())?);
+	add("schedules", values_put(schedules.values())?);
+	add("tags", values_put(tags.values())?);
+	add("notes", pairs_put(notes, "id", "text")?);
+	add(
+		"category_mapping",
+		pairs_put(category_mapping, "from", "to")?,
+	);
+	add("payee_mapping", pairs_put(payee_mapping, "from", "to")?);
+	add("category_meta", keyed_put(category_meta, "category")?);
+	add("account_meta", keyed_put(account_meta, "account")?);
+	add(
+		"transaction_meta",
+		keyed_put(transaction_meta, "transaction")?,
+	);
+	add(
+		"loan_payment_parts",
+		values_put(loan_payment_parts.values())?,
+	);
+	add("tax_tags", pairs_put(tax_tags, "tag", "bucket")?);
+	add("settings", pairs_put(settings, "key", "value")?);
+	add(
+		"schedule_json_paths",
+		keyed_put(schedule_json_paths, "schedule")?,
+	);
+	add("schedule_meta", keyed_put(schedule_meta, "schedule")?);
+	add("format", format.put()?);
+	add("goals", values_put(goals.values())?);
+	add("custom_reports", values_put(custom_reports.values())?);
+	add("dashboard_pages", values_put(dashboard_pages.values())?);
+	add("widgets", values_put(widgets.values())?);
+	add("scenarios", values_put(scenarios.values())?);
+	add("widget_overrides", values_put(widget_overrides.values())?);
+	add("migration_applied", values_put(migration_applied.values())?);
+	add(
+		"account_types",
+		pairs_put(account_types, "account", "type")?,
+	);
+	add(
+		"category_templates",
+		keyed_put(category_templates, "category")?,
+	);
+	add(
+		"account_identities",
+		keyed_put(account_identities, "account")?,
+	);
+	add("category_emoji", keyed_put(category_emoji, "category")?);
+	add("import_sources", keyed_put(import_sources, "transaction")?);
+	Ok(Value::Object(out))
+}
+
+const BUDGET_KEYS: &[&str] = &[
+	"budget_type",
+	"accounts",
+	"account_groups",
+	"category_groups",
+	"categories",
+	"payees",
+	"transactions",
+	"budget_cells",
+	"holds",
+	"rules",
+	"schedules",
+	"tags",
+	"notes",
+	"category_mapping",
+	"payee_mapping",
+	"category_meta",
+	"account_meta",
+	"transaction_meta",
+	"loan_payment_parts",
+	"tax_tags",
+	"settings",
+	"schedule_json_paths",
+	"schedule_meta",
+	"format",
+	"goals",
+	"custom_reports",
+	"dashboard_pages",
+	"widgets",
+	"scenarios",
+	"widget_overrides",
+	"migration_applied",
+	"account_types",
+	"category_templates",
+	"account_identities",
+	"category_emoji",
+	"import_sources",
+];
+
+fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
+	let o = object(value, path)?;
+	check_keys(o, BUDGET_KEYS, path)?;
+	let at = |key: &str| -> Get<&Value> {
+		o.get(key)
+			.ok_or_else(|| ImportError::Malformed(format!("{path}.{key} is missing.")))
+	};
+	let here = |key: &str| format!("{path}.{key}");
+	Ok(BudgetData {
+		budget_type: field(o, "budget_type", path)?,
+		accounts: values_get(
+			at("accounts")?,
+			|r: &Account| r.id.clone(),
+			&here("accounts"),
+		)?,
+		account_groups: values_get(
+			at("account_groups")?,
+			|r: &AccountGroup| r.id.clone(),
+			&here("account_groups"),
+		)?,
+		category_groups: values_get(
+			at("category_groups")?,
+			|r: &CategoryGroup| r.id.clone(),
+			&here("category_groups"),
+		)?,
+		categories: values_get(
+			at("categories")?,
+			|r: &Category| r.id.clone(),
+			&here("categories"),
+		)?,
+		payees: values_get(at("payees")?, |r: &Payee| r.id.clone(), &here("payees"))?,
+		transactions: values_get(
+			at("transactions")?,
+			|r: &Transaction| r.id.clone(),
+			&here("transactions"),
+		)?,
+		budget_cells: values_get(
+			at("budget_cells")?,
+			|r: &BudgetCell| (r.month, r.category.clone()),
+			&here("budget_cells"),
+		)?,
+		holds: pairs_get(at("holds")?, "month", "amount", &here("holds"))?,
+		rules: values_get(at("rules")?, |r: &Rule| r.id.clone(), &here("rules"))?,
+		schedules: values_get(
+			at("schedules")?,
+			|r: &Schedule| r.id.clone(),
+			&here("schedules"),
+		)?,
+		tags: values_get(at("tags")?, |r: &Tag| r.id.clone(), &here("tags"))?,
+		notes: pairs_get(at("notes")?, "id", "text", &here("notes"))?,
+		category_mapping: pairs_get(
+			at("category_mapping")?,
+			"from",
+			"to",
+			&here("category_mapping"),
+		)?,
+		payee_mapping: pairs_get(at("payee_mapping")?, "from", "to", &here("payee_mapping"))?,
+		category_meta: keyed_get(at("category_meta")?, "category", &here("category_meta"))?,
+		account_meta: keyed_get(at("account_meta")?, "account", &here("account_meta"))?,
+		transaction_meta: keyed_get(
+			at("transaction_meta")?,
+			"transaction",
+			&here("transaction_meta"),
+		)?,
+		loan_payment_parts: values_get(
+			at("loan_payment_parts")?,
+			|r: &LoanPaymentPart| r.id.clone(),
+			&here("loan_payment_parts"),
+		)?,
+		tax_tags: pairs_get(at("tax_tags")?, "tag", "bucket", &here("tax_tags"))?,
+		settings: pairs_get(at("settings")?, "key", "value", &here("settings"))?,
+		schedule_json_paths: keyed_get(
+			at("schedule_json_paths")?,
+			"schedule",
+			&here("schedule_json_paths"),
+		)?,
+		schedule_meta: keyed_get(at("schedule_meta")?, "schedule", &here("schedule_meta"))?,
+		format: Wire::get(at("format")?, &here("format"))?,
+		goals: values_get(at("goals")?, |r: &Goal| r.id.clone(), &here("goals"))?,
+		custom_reports: values_get(
+			at("custom_reports")?,
+			|r: &CustomReportRow| r.id.clone(),
+			&here("custom_reports"),
+		)?,
+		dashboard_pages: values_get(
+			at("dashboard_pages")?,
+			|r: &DashboardPage| r.id.clone(),
+			&here("dashboard_pages"),
+		)?,
+		widgets: values_get(at("widgets")?, |r: &Widget| r.id.clone(), &here("widgets"))?,
+		scenarios: values_get(
+			at("scenarios")?,
+			|r: &Scenario| r.id.clone(),
+			&here("scenarios"),
+		)?,
+		widget_overrides: values_get(
+			at("widget_overrides")?,
+			|r: &WidgetOverride| r.widget.clone(),
+			&here("widget_overrides"),
+		)?,
+		migration_applied: values_get(
+			at("migration_applied")?,
+			|r: &MigrationApplied| r.key.clone(),
+			&here("migration_applied"),
+		)?,
+		account_types: pairs_get(
+			at("account_types")?,
+			"account",
+			"type",
+			&here("account_types"),
+		)?,
+		category_templates: keyed_get(
+			at("category_templates")?,
+			"category",
+			&here("category_templates"),
+		)?,
+		account_identities: keyed_get(
+			at("account_identities")?,
+			"account",
+			&here("account_identities"),
+		)?,
+		category_emoji: keyed_get(at("category_emoji")?, "category", &here("category_emoji"))?,
+		import_sources: keyed_get(
+			at("import_sources")?,
+			"transaction",
+			&here("import_sources"),
+		)?,
+	})
+}
+
+impl ExportProvider for JsonExport {
+	fn id(&self) -> ProviderId {
+		ProviderId::VERITAS_JSON
+	}
+
+	fn export(
+		&self,
+		data: &BudgetData,
+		scope: &ExportScope,
+		options: &ExportOptions,
+	) -> Result<ExportArtifact, CoreError> {
+		if !scope.is_whole() {
+			return Err(CoreError::Invalid(
+				"A JSON export always covers the whole budget.".to_owned(),
+			));
+		}
+		let origin = options
+			.include_actual_origin
+			.then_some(options.actual_origin.as_deref())
+			.flatten();
+		let document = object_of([
+			(
+				"schema",
+				Value::String(format!("{SCHEMA_NAME}/{EXPORT_VERSION}")),
+			),
+			("budget", budget_put(data)?),
+			(
+				"actual_origin",
+				origin.map_or(Value::Null, |bytes| Value::String(base64_encode(bytes))),
+			),
+		]);
+		let bytes = serde_json::to_vec_pretty(&document)
+			.map_err(|error| CoreError::Internal(format!("JSON export failed: {error}")))?;
+		let mut losses = Vec::new();
+		if origin.is_none() {
+			losses.push(Loss::new(
+				LossKind::ActualOnlyData,
+				1,
+				"Columns and tables only Actual uses (bank-sync fields, sync history, unknown widget and rule types, templates) aren't in this file.",
+			));
+		}
+		Ok(ExportArtifact {
+			file_name: "veritas-export.json".to_owned(),
+			media_type: "application/json",
+			bytes,
+			losses,
+		})
+	}
+}
+
+impl ImportProvider for JsonImport {
+	fn id(&self) -> ProviderId {
+		ProviderId::VERITAS_JSON
+	}
+
+	fn sniff(&self, input: &ImportInput<'_>) -> Sniff {
+		let head: String = input
+			.bytes
+			.iter()
+			.take(1024)
+			.map(|b| char::from(*b))
+			.collect();
+		if head.contains("\"veritas.export/") {
+			Sniff::Yes
+		} else if input.file_name.to_ascii_lowercase().ends_with(".json") {
+			Sniff::Maybe("the file name ends in .json".to_owned())
+		} else {
+			Sniff::No
+		}
+	}
+
+	fn parse(
+		&self,
+		input: &ImportInput<'_>,
+		_options: &ImportOptions,
+	) -> Result<ImportPlan, ImportError> {
+		let decoded = decode_up_to(input.bytes, MAX_EXPORT_BYTES)?;
+		let document: Value = serde_json::from_str(&decoded.text).map_err(|_| {
+			ImportError::Malformed("The file isn't a Veritas JSON export.".to_owned())
+		})?;
+		let o = object(&document, "The file").map_err(|_| ImportError::Unrecognized {
+			expected: "a Veritas JSON export",
+		})?;
+		let schema = o
+			.get("schema")
+			.and_then(Value::as_str)
+			.ok_or(ImportError::Unrecognized {
+				expected: "a Veritas JSON export",
+			})?;
+		let version = schema
+			.strip_prefix(SCHEMA_NAME)
+			.and_then(|rest| rest.strip_prefix('/'))
+			.ok_or(ImportError::Unrecognized {
+				expected: "a Veritas JSON export",
+			})?;
+		if version != EXPORT_VERSION.to_string() {
+			return Err(ImportError::Unsupported(format!(
+				"This export is version {version}. This version of Veritas reads version {EXPORT_VERSION}. Update Veritas and try again."
+			)));
+		}
+		check_keys(o, &["schema", "budget", "actual_origin"], "The file")?;
+		let budget = o
+			.get("budget")
+			.ok_or_else(|| ImportError::Malformed("The file has no budget in it.".to_owned()))?;
+		let data = budget_get(budget, "budget")?;
+		let origin: Option<Bytes> = field(o, "actual_origin", "The file")?;
+		Ok(ImportPlan {
+			provider: ProviderId::VERITAS_JSON,
+			content: PlanContent::Budget {
+				data: Box::new(data),
+				actual_origin: origin.map(|bytes| bytes.0),
+			},
+			losses: Vec::new(),
+			open: Vec::new(),
+			rejected: Vec::new(),
+		})
+	}
+}

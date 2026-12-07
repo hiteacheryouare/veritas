@@ -1,0 +1,2228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://veritas.invalid/schemas/export-1.schema.json",
+  "title": "Veritas export, version 1",
+  "description": "A whole budget as Veritas writes it. See docs/schemas/export-1.md.",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "const": "veritas.export/1"
+    },
+    "budget": {
+      "type": "object",
+      "properties": {
+        "budget_type": {
+          "type": "string",
+          "enum": [
+            "envelope",
+            "tracking"
+          ]
+        },
+        "accounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "off_budget": {
+                "type": "boolean"
+              },
+              "closed": {
+                "type": "boolean"
+              },
+              "group": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sort_order": {
+                "type": "number"
+              },
+              "tombstone": {
+                "type": "boolean"
+              },
+              "last_reconciled": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "off_budget",
+              "closed",
+              "group",
+              "sort_order",
+              "tombstone",
+              "last_reconciled"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "account_groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "sort_order": {
+                "type": "number"
+              },
+              "tombstone": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "sort_order",
+              "tombstone"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "category_groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "is_income": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "sort_order": {
+                "type": "number"
+              },
+              "tombstone": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "is_income",
+              "hidden",
+              "sort_order",
+              "tombstone"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "categories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "group": {
+                "$ref": "#/$defs/id"
+              },
+              "is_income": {
+                "type": "boolean"
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "sort_order": {
+                "type": "number"
+              },
+              "tombstone": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "group",
+              "is_income",
+              "hidden",
+              "sort_order",
+              "tombstone"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "payees": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "transfer_account": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "favorite": {
+                "type": "boolean"
+              },
+              "learn_categories": {
+                "type": "boolean"
+              },
+              "tombstone": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "transfer_account",
+              "favorite",
+              "learn_categories",
+              "tombstone"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "transactions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "account": {
+                "$ref": "#/$defs/id"
+              },
+              "date": {
+                "$ref": "#/$defs/date"
+              },
+              "amount": {
+                "$ref": "#/$defs/money"
+              },
+              "payee": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "imported_payee": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "category": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "notes": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "cleared": {
+                "type": "boolean"
+              },
+              "reconciled": {
+                "type": "boolean"
+              },
+              "split": {
+                "$ref": "#/$defs/splitRole"
+              },
+              "transfer": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "schedule": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "starting_balance": {
+                "type": "boolean"
+              },
+              "sort_order": {
+                "type": "number"
+              },
+              "tombstone": {
+                "type": "boolean"
+              },
+              "split_error": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "account",
+              "date",
+              "amount",
+              "payee",
+              "imported_payee",
+              "category",
+              "notes",
+              "cleared",
+              "reconciled",
+              "split",
+              "transfer",
+              "schedule",
+              "starting_balance",
+              "sort_order",
+              "tombstone",
+              "split_error"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "budget_cells": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "month": {
+                "$ref": "#/$defs/month"
+              },
+              "category": {
+                "$ref": "#/$defs/id"
+              },
+              "budgeted": {
+                "$ref": "#/$defs/money"
+              },
+              "carryover": {
+                "type": "boolean"
+              },
+              "goal": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "long_goal": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "month",
+              "category",
+              "budgeted",
+              "carryover",
+              "goal",
+              "long_goal"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "holds": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "month": {
+                "$ref": "#/$defs/month"
+              },
+              "amount": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "month",
+              "amount"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "stage": {
+                "type": "string",
+                "enum": [
+                  "pre",
+                  "default",
+                  "post"
+                ]
+              },
+              "conditions_op": {
+                "type": "string",
+                "enum": [
+                  "and",
+                  "or"
+                ]
+              },
+              "conditions_json": {
+                "type": "string"
+              },
+              "actions_json": {
+                "type": "string"
+              },
+              "tombstone": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "stage",
+              "conditions_op",
+              "conditions_json",
+              "actions_json",
+              "tombstone"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "schedules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "rule": {
+                "$ref": "#/$defs/id"
+              },
+              "posts_transaction": {
+                "type": "boolean"
+              },
+              "completed": {
+                "type": "boolean"
+              },
+              "next_date": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tombstone": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "rule",
+              "posts_transaction",
+              "completed",
+              "next_date",
+              "tombstone"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "color": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "description": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "hidden": {
+                "type": "boolean"
+              },
+              "tombstone": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "color",
+              "description",
+              "hidden",
+              "tombstone"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "text": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "category_mapping": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "$ref": "#/$defs/id"
+              },
+              "to": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "payee_mapping": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "$ref": "#/$defs/id"
+              },
+              "to": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "category_meta": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "category": {
+                "$ref": "#/$defs/id"
+              },
+              "kind": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "income",
+                      "expense",
+                      "debt_principal",
+                      "savings"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tax_bucket": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "archived_on": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "category",
+              "kind",
+              "tax_bucket",
+              "archived_on"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "account_meta": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "account": {
+                "$ref": "#/$defs/id"
+              },
+              "kind": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "asset",
+                      "liability"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "loan_rate_bps": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "loan_payment": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "loan_payment_day": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "lender": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "label": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "account",
+              "kind",
+              "loan_rate_bps",
+              "loan_payment",
+              "loan_payment_day",
+              "lender",
+              "label"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "transaction_meta": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "transaction": {
+                "$ref": "#/$defs/id"
+              },
+              "adjustment": {
+                "type": "boolean"
+              },
+              "needs_actual": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "transaction",
+              "adjustment",
+              "needs_actual"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "loan_payment_parts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "payment": {
+                "$ref": "#/$defs/id"
+              },
+              "line": {
+                "$ref": "#/$defs/id"
+              },
+              "part": {
+                "type": "string",
+                "enum": [
+                  "interest",
+                  "escrow",
+                  "fees"
+                ]
+              },
+              "tombstone": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "payment",
+              "line",
+              "part",
+              "tombstone"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "tax_tags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "tag": {
+                "type": "string"
+              },
+              "bucket": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "tag",
+              "bucket"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "settings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "schedule_json_paths": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "schedule": {
+                "$ref": "#/$defs/id"
+              },
+              "payee": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "account": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "amount": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "date": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "schedule",
+              "payee",
+              "account",
+              "amount",
+              "date"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "schedule_meta": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "schedule": {
+                "$ref": "#/$defs/id"
+              },
+              "paused": {
+                "type": "boolean"
+              },
+              "display_name": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "icon": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "schedule",
+              "paused",
+              "display_name",
+              "icon"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "format": {
+          "type": "object",
+          "properties": {
+            "number_format": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "hide_fraction": {
+              "type": "boolean"
+            },
+            "currency_code": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "symbol_position": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "symbol_space": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "number_format",
+            "hide_fraction",
+            "currency_code",
+            "symbol_position",
+            "symbol_space"
+          ],
+          "additionalProperties": false
+        },
+        "goals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "category": {
+                "$ref": "#/$defs/id"
+              },
+              "target": {
+                "$ref": "#/$defs/money"
+              },
+              "target_date": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/date"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "icon": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "color": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "reached",
+                  "closed"
+                ]
+              },
+              "reached_month": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/month"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "closed_month": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/month"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "released_to": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "released": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "activity_seen_through": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/month"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "activity_seen_total": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "close_month_dismissed_available": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "category",
+              "target",
+              "target_date",
+              "icon",
+              "color",
+              "status",
+              "reached_month",
+              "closed_month",
+              "released_to",
+              "released",
+              "activity_seen_through",
+              "activity_seen_total",
+              "close_month_dismissed_available"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "custom_reports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "start_date": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "end_date": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "date_static": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "date_range": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "mode": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "group_by": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "balance_type": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "show_empty": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "show_offbudget": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "show_hidden": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "show_uncategorized": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "selected_categories": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "graph_type": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "conditions": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "conditions_op": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "metadata": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "interval": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "color_scheme": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tombstone": {
+                "type": "boolean"
+              },
+              "include_current": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "sort_by": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "trim_intervals": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "show_trend_lines": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "start_date",
+              "end_date",
+              "date_static",
+              "date_range",
+              "mode",
+              "group_by",
+              "balance_type",
+              "show_empty",
+              "show_offbudget",
+              "show_hidden",
+              "show_uncategorized",
+              "selected_categories",
+              "graph_type",
+              "conditions",
+              "conditions_op",
+              "metadata",
+              "interval",
+              "color_scheme",
+              "tombstone",
+              "include_current",
+              "sort_by",
+              "trim_intervals",
+              "show_trend_lines"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "dashboard_pages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tombstone": {
+                "type": "boolean"
+              },
+              "sort_order": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "tombstone",
+              "sort_order"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "widgets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "kind": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "width": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "height": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "x": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "y": {
+                "oneOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "meta": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "page": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tombstone": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "width",
+              "height",
+              "x",
+              "y",
+              "meta",
+              "page",
+              "tombstone"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "scenarios": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "sort_order": {
+                "type": "number"
+              },
+              "created_at": {
+                "type": "integer"
+              },
+              "events": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "change": {
+                      "$ref": "#/$defs/scenarioChange"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "change"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "sort_order",
+              "created_at",
+              "events"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "widget_overrides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "widget": {
+                "$ref": "#/$defs/id"
+              },
+              "native_type": {
+                "type": "string"
+              },
+              "native_meta": {
+                "type": "string"
+              },
+              "fingerprint": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "widget",
+              "native_type",
+              "native_meta",
+              "fingerprint"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "migration_applied": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "key": {
+                "type": "string"
+              },
+              "prior": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "key",
+              "prior"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "account_types": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "account": {
+                "$ref": "#/$defs/id"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "account",
+              "type"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "category_templates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "category": {
+                "$ref": "#/$defs/id"
+              },
+              "goal_def": {
+                "type": "string"
+              },
+              "template_settings": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "category",
+              "goal_def",
+              "template_settings"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "account_identities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "account": {
+                "$ref": "#/$defs/id"
+              },
+              "emoji": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "logo": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "image": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/base64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "account",
+              "emoji",
+              "logo",
+              "image"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "category_emoji": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "category": {
+                "$ref": "#/$defs/id"
+              },
+              "emoji": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "category",
+              "emoji"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "import_sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "transaction": {
+                "$ref": "#/$defs/id"
+              },
+              "provider": {
+                "type": "string"
+              },
+              "account": {
+                "$ref": "#/$defs/id"
+              },
+              "external_id": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "fingerprint": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "batch": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "transaction",
+              "provider",
+              "account",
+              "external_id",
+              "fingerprint",
+              "batch"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "budget_type",
+        "accounts",
+        "account_groups",
+        "category_groups",
+        "categories",
+        "payees",
+        "transactions",
+        "budget_cells",
+        "holds",
+        "rules",
+        "schedules",
+        "tags",
+        "notes",
+        "category_mapping",
+        "payee_mapping",
+        "category_meta",
+        "account_meta",
+        "transaction_meta",
+        "loan_payment_parts",
+        "tax_tags",
+        "settings",
+        "schedule_json_paths",
+        "schedule_meta",
+        "format",
+        "goals",
+        "custom_reports",
+        "dashboard_pages",
+        "widgets",
+        "scenarios",
+        "widget_overrides",
+        "migration_applied",
+        "account_types",
+        "category_templates",
+        "account_identities",
+        "category_emoji",
+        "import_sources"
+      ],
+      "additionalProperties": false
+    },
+    "actual_origin": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/base64"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema",
+    "budget",
+    "actual_origin"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "An id as the budget stores it. Veritas writes UUIDs; Actual budgets can carry other text."
+    },
+    "money": {
+      "type": "string",
+      "pattern": "^-?[0-9]+\\.[0-9]{2}$",
+      "description": "A decimal amount in the budget's currency with two places, such as \"-12.34\"."
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "month": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}$"
+    },
+    "base64": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9+/]*={0,2}$"
+    },
+    "splitRole": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "none",
+            "parent",
+            "child"
+          ]
+        },
+        "parent": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "parent"
+      ],
+      "additionalProperties": false
+    },
+    "cadence": {
+      "type": "object",
+      "properties": {
+        "unit": {
+          "type": "string",
+          "enum": [
+            "months",
+            "weeks"
+          ]
+        },
+        "every": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "unit",
+        "every"
+      ],
+      "additionalProperties": false
+    },
+    "incomeDelta": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "amount"
+            },
+            "amount": {
+              "$ref": "#/$defs/money"
+            },
+            "basis_points": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "kind",
+            "amount",
+            "basis_points"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "percent"
+            },
+            "amount": {
+              "type": "null"
+            },
+            "basis_points": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "amount",
+            "basis_points"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "scenarioChange": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "one_time"
+            },
+            "date": {
+              "$ref": "#/$defs/date"
+            },
+            "account": {
+              "$ref": "#/$defs/id"
+            },
+            "category": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "amount": {
+              "$ref": "#/$defs/money"
+            }
+          },
+          "required": [
+            "kind",
+            "date",
+            "account",
+            "category",
+            "amount"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "one_time_transfer"
+            },
+            "date": {
+              "$ref": "#/$defs/date"
+            },
+            "from": {
+              "$ref": "#/$defs/id"
+            },
+            "to": {
+              "$ref": "#/$defs/id"
+            },
+            "amount": {
+              "$ref": "#/$defs/money"
+            }
+          },
+          "required": [
+            "kind",
+            "date",
+            "from",
+            "to",
+            "amount"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "recurring"
+            },
+            "start": {
+              "$ref": "#/$defs/date"
+            },
+            "end_month": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/month"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cadence": {
+              "$ref": "#/$defs/cadence"
+            },
+            "account": {
+              "$ref": "#/$defs/id"
+            },
+            "category": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "amount": {
+              "$ref": "#/$defs/money"
+            }
+          },
+          "required": [
+            "kind",
+            "start",
+            "end_month",
+            "cadence",
+            "account",
+            "category",
+            "amount"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "category_percent"
+            },
+            "category": {
+              "$ref": "#/$defs/id"
+            },
+            "percent_bp": {
+              "type": "integer"
+            },
+            "start_month": {
+              "$ref": "#/$defs/month"
+            },
+            "end_month": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/month"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "category",
+            "percent_bp",
+            "start_month",
+            "end_month"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "income_change"
+            },
+            "account": {
+              "$ref": "#/$defs/id"
+            },
+            "category": {
+              "$ref": "#/$defs/id"
+            },
+            "change": {
+              "$ref": "#/$defs/incomeDelta"
+            },
+            "start_month": {
+              "$ref": "#/$defs/month"
+            },
+            "end_month": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/month"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "account",
+            "category",
+            "change",
+            "start_month",
+            "end_month"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "goal_contribution"
+            },
+            "goal": {
+              "$ref": "#/$defs/id"
+            },
+            "amount": {
+              "$ref": "#/$defs/money"
+            },
+            "start_month": {
+              "$ref": "#/$defs/month"
+            },
+            "end_month": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/month"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "goal",
+            "amount",
+            "start_month",
+            "end_month"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

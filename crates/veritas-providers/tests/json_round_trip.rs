@@ -1,0 +1,186 @@
+//! D86 section 5: a Veritas JSON export, imported again, is the same budget.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod support;
+
+use support::{load_fixture, with_veritas_rows};
+use veritas_domain::{BudgetData, TransactionId};
+use veritas_providers::{
+	ExportOptions, ExportProvider, ExportScope, ImportError, ImportInput, ImportOptions,
+	ImportProvider, JsonExport, JsonImport, LossKind, PlanContent,
+};
+
+fn export(data: &BudgetData, origin: Option<&[u8]>) -> Vec<u8> {
+	JsonExport
+		.export(
+			data,
+			&ExportScope::default(),
+			&ExportOptions {
+				include_actual_origin: true,
+				actual_origin: origin.map(<[u8]>::to_vec),
+			},
+		)
+		.unwrap()
+		.bytes
+}
+
+fn import(bytes: &[u8]) -> Result<(BudgetData, Option<Vec<u8>>), ImportError> {
+	let plan = JsonImport.parse(
+		&ImportInput {
+			bytes,
+			file_name: "veritas-export.json",
+		},
+		&ImportOptions::default(),
+	)?;
+	match plan.content {
+		PlanContent::Budget {
+			data,
+			actual_origin,
+		} => Ok((*data, actual_origin)),
+		PlanContent::Transactions(_) => panic!("a budget plan was expected"),
+	}
+}
+
+fn assert_round_trips(data: &BudgetData) -> Vec<u8> {
+	let bytes = export(data, None);
+	let (back, origin) = import(&bytes).unwrap();
+	assert!(origin.is_none());
+	assert!(
+		&back == data,
+		"the imported budget differs from the exported one"
+	);
+	assert_eq!(
+		export(&back, None),
+		bytes,
+		"a second export is byte for byte the first"
+	);
+	bytes
+}
+
+#[test]
+fn small_round_trips() {
+	assert_round_trips(&load_fixture("small"));
+}
+
+#[test]
+fn all_features_round_trips_with_veritas_only_rows_added() {
+	assert_round_trips(&with_veritas_rows(load_fixture("all-features")));
+}
+
+#[test]
+fn the_large_fixture_round_trips() {
+	assert_round_trips(&load_fixture("perf-100k"));
+}
+
+#[test]
+fn an_empty_budget_round_trips() {
+	assert_round_trips(&BudgetData::empty(veritas_domain::BudgetType::Envelope));
+	assert_round_trips(&BudgetData::empty(veritas_domain::BudgetType::Tracking));
+}
+
+#[test]
+fn the_actual_origin_comes_back_byte_for_byte_or_not_at_all() {
+	let data = load_fixture("small");
+	let origin: Vec<u8> = (0..=255u8).cycle().take(1000).collect();
+	let bytes = export(&data, Some(&origin));
+	let (back, carried) = import(&bytes).unwrap();
+	assert!(back == data);
+	assert_eq!(carried.as_deref(), Some(&origin[..]));
+
+	let without = JsonExport
+		.export(
+			&data,
+			&ExportScope::default(),
+			&ExportOptions {
+				include_actual_origin: false,
+				actual_origin: Some(origin),
+			},
+		)
+		.unwrap();
+	assert!(import(&without.bytes).unwrap().1.is_none());
+	assert!(
+		without
+			.losses
+			.iter()
+			.any(|loss| loss.kind == LossKind::ActualOnlyData)
+	);
+}
+
+#[test]
+fn amounts_are_decimal_strings_and_ids_are_strings() {
+	let data = load_fixture("small");
+	let text = String::from_utf8(export(&data, None)).unwrap();
+	let document: serde_json::Value = serde_json::from_str(&text).unwrap();
+	assert_eq!(document["schema"], "veritas.export/1");
+	let first = document["budget"]["transactions"]
+		.as_array()
+		.and_then(|rows| rows.first())
+		.expect("the small fixture has transactions");
+	assert!(first["amount"].is_string(), "{first}");
+	assert!(first["id"].is_string());
+	let id: &TransactionId = data.transactions.keys().next().unwrap();
+	assert!(text.contains(id.as_str()));
+}
+
+#[test]
+fn files_that_are_not_this_export_are_refused_plainly() {
+	let data = load_fixture("small");
+	let good = String::from_utf8(export(&data, None)).unwrap();
+
+	let newer = good.replacen("veritas.export/1", "veritas.export/2", 1);
+	match import(newer.as_bytes()) {
+		Err(ImportError::Unsupported(message)) => assert!(message.contains("version 2")),
+		other => panic!("{other:?}"),
+	}
+	let other_schema = good.replacen("veritas.export/1", "other.export/1", 1);
+	assert!(matches!(
+		import(other_schema.as_bytes()),
+		Err(ImportError::Unrecognized { .. })
+	));
+	let extra = good.replacen("\"actual_origin\"", "\"surprise\": 1, \"actual_origin\"", 1);
+	assert!(matches!(
+		import(extra.as_bytes()),
+		Err(ImportError::Malformed(_))
+	));
+	for hostile in [
+		&b""[..],
+		b"[]",
+		b"null",
+		b"{}",
+		b"{\"schema\": 1}",
+		b"{\"schema\": \"veritas.export/1\"}",
+		b"{\"schema\": \"veritas.export/1\", \"budget\": []}",
+		b"not json",
+	] {
+		assert!(
+			import(hostile).is_err(),
+			"{}",
+			String::from_utf8_lossy(hostile)
+		);
+	}
+}
+
+#[test]
+fn a_truncated_export_is_refused_at_every_cut() {
+	let data = load_fixture("small");
+	let bytes = export(&data, None);
+	let step = (bytes.len() / 200).max(1);
+	for cut in (0..bytes.len()).step_by(step) {
+		assert!(import(&bytes[..cut]).is_err(), "cut at {cut}");
+	}
+}
+
+#[test]
+fn a_whole_budget_export_refuses_a_narrower_scope() {
+	let data = BudgetData::empty(veritas_domain::BudgetType::Envelope);
+	let narrower = ExportScope {
+		from: veritas_domain::CivilDate::new(2026, 1, 1).ok(),
+		..ExportScope::default()
+	};
+	assert!(
+		JsonExport
+			.export(&data, &narrower, &ExportOptions::default())
+			.is_err()
+	);
+}
