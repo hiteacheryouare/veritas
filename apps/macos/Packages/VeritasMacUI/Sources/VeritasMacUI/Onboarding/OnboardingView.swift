@@ -91,6 +91,7 @@ struct OnboardingView: View {
 				.buttonStyle(.borderless)
 				.foregroundStyle(onBrand ? Color.textOnBrand : Color.textSecondary)
 				.keyboardShortcut(.cancelAction)
+				.disabled(flow.isBusy)
 				.accessibilityIdentifier("onboarding.close")
 		}
 		.font(.text(.body))

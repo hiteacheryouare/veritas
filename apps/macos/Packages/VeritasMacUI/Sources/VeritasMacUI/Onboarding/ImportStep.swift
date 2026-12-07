@@ -39,7 +39,7 @@ struct ImportStep: View {
 
 	private var dropZone: some View {
 		VStack(spacing: Spacing.s3) {
-			if flow.isWorking {
+			if flow.isBusy {
 				ProgressView()
 					.controlSize(.small)
 				Text(OnboardingWords.Import.working)

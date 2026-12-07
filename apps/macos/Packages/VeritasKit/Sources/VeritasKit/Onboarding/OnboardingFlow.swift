@@ -76,6 +76,9 @@ public final class OnboardingFlow: Identifiable {
 	/// The line the ready screen says about the month that was imported.
 	public private(set) var readyLine: String?
 	public private(set) var isWorking = false
+
+	/// The flow is working, or the workspace is opening a budget for it, such as a retry from the error alert.
+	public var isBusy: Bool { isWorking || workspace.phase == .working }
 	public private(set) var problem: String?
 	/// A budget exists, so the steps that made it can't be walked back through.
 	public private(set) var hasBudget = false
@@ -158,12 +161,12 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	public var canGoBack: Bool {
-		guard !isWorking, workspace.phase != .working, let previous = history.last else { return false }
+		guard !isBusy, let previous = history.last else { return false }
 		return !(hasBudget && Self.makesTheBudget.contains(previous))
 	}
 
 	public var canContinue: Bool {
-		guard !isWorking, workspace.phase != .working else { return false }
+		guard !isBusy else { return false }
 		switch step {
 		case .basics: return setup.hasValidName && setup.canCreate
 		case .importFile: return found != nil
@@ -221,6 +224,7 @@ public final class OnboardingFlow: Identifiable {
 
 	/// Leaving early. With a budget made, the first assignment is left for the Budget screen.
 	public func close() {
+		guard !isBusy else { return }
 		guard hasBudget, entry != .finishSetup else { return finish(.dismissed) }
 		finish(didImport ? .landed : .setUpLater)
 	}
@@ -236,7 +240,7 @@ public final class OnboardingFlow: Identifiable {
 	// MARK: Import
 
 	public func importActualZip(_ zip: URL) async {
-		guard step == .importFile, !isWorking else { return }
+		guard step == .importFile, !isBusy else { return }
 		isWorking = true
 		defer { isWorking = false }
 		let before = workspace.overview?.directory
@@ -260,7 +264,7 @@ public final class OnboardingFlow: Identifiable {
 	/// "Choose a different file": the budget just read is sent to the Trash, not kept beside the next.
 	/// The budget that was open before New Budget started comes back.
 	public func discardImport() async {
-		guard !isWorking, didImport, ownsOpenBudget else { return }
+		guard !isBusy, didImport, ownsOpenBudget else { return }
 		isWorking = true
 		defer { isWorking = false }
 		await workspace.discardOpenBudget()

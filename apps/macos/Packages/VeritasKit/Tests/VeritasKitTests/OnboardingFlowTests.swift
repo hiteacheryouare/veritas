@@ -627,6 +627,31 @@ struct OnboardingFlowTests {
 		#expect(library.trashed.count == 1, "the flow can turn the retried import down")
 	}
 
+	@Test func aSecondImportIsRefusedWhileTheRetryIsStillOpeningTheFirst() async throws {
+		library.importError = .Storage(message: "disk I/O error")
+		let flow = try await startFlow()
+		flow.choose(source: .actual)
+		await flow.advance()
+		await flow.advance()
+		await flow.importActualZip(URL(filePath: "/tmp/first.zip"))
+		library.importError = nil
+		let gate = ImportGate()
+		library.importGate = gate
+		let retry = Task { await workspace.retryFailedAction() }
+		while !gate.isWaiting { await Task.yield() }
+		#expect(workspace.phase == .working)
+		#expect(!flow.isWorking)
+		#expect(flow.isBusy)
+		await flow.importActualZip(URL(filePath: "/tmp/second.zip"))
+		flow.close()
+		gate.open()
+		await retry.value
+		#expect(library.imported == [URL(filePath: "/tmp/first.zip")], "the second zip never opens a budget")
+		#expect(flow.ownsOpenBudget)
+		#expect(flow.found != nil)
+		#expect(workspace.onboarding === flow, "closing mid-open does nothing")
+	}
+
 	// MARK: The deposit's account
 
 	@Test func theDepositLandsInTheCheckingAccountTheCoreMadeEvenWhenNamesRepeat() async throws {

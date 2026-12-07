@@ -147,6 +147,8 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	private(set) var trashed: [URL] = []
 	var session = OnboardingSession()
 	var importError: FfiError?
+	/// Holds the next import until it is opened, so a test can act while the workspace is mid-open.
+	var importGate: ImportGate?
 	var createError: FfiError?
 	var accountRows: [(id: String, name: String)]?
 
@@ -158,6 +160,10 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession {
 		if let importError { throw importError }
+		if let gate = importGate {
+			importGate = nil
+			await gate.wait()
+		}
 		imported.append(zip)
 		session = OnboardingSession(name: "Imported")
 		return session
@@ -176,5 +182,21 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func trashBudget(at folder: URL) async throws {
 		trashed.append(folder)
+	}
+}
+
+@MainActor
+final class ImportGate {
+	private var continuation: CheckedContinuation<Void, Never>?
+
+	func wait() async {
+		await withCheckedContinuation { continuation = $0 }
+	}
+
+	var isWaiting: Bool { continuation != nil }
+
+	func open() {
+		continuation?.resume()
+		continuation = nil
 	}
 }

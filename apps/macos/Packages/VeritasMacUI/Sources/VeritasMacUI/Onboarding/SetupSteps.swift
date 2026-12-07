@@ -157,7 +157,7 @@ struct AccountsStep: View {
 					.primaryAction()
 					.disabled(!flow.canContinue)
 					.accessibilityIdentifier("onboarding.continue")
-				if flow.isWorking {
+				if flow.isBusy {
 					ProgressView().controlSize(.small)
 				}
 			}
@@ -247,7 +247,7 @@ struct EnvelopesStep: View {
 					.primaryAction()
 					.disabled(!flow.canContinue)
 					.accessibilityIdentifier("onboarding.continue")
-				if flow.isWorking {
+				if flow.isBusy {
 					ProgressView().controlSize(.small)
 				}
 			}
