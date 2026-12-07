@@ -1,4 +1,5 @@
 ---
+import { withBase } from "../../lib/url.ts";
 import lockup from "../../../../../design/brand/svg/lockup-horizontal.svg?raw";
 import { inlineSvg } from "../../lib/svg.ts";
 import { sections, type SectionId } from "../../lib/sections.ts";
@@ -12,12 +13,12 @@ const logo = inlineSvg(lockup, { "aria-hidden": "true" });
 ---
 
 <header class="docs-header">
-  <a class="logo" href="/" aria-label="Veritas" set:html={logo} />
+  <a class="logo" href={withBase("/")} aria-label="Veritas" set:html={logo} />
   <nav aria-label="Site">
     {Object.entries(sections).filter(([, s]) => s.inTopNav).map(([id, s]) => (
-      <a href={`/${id}/`} aria-current={id === current ? "true" : undefined}>{s.title}</a>
+      <a href={withBase(`/${id}/`)} aria-current={id === current ? "true" : undefined}>{s.title}</a>
     ))}
-    <a class="get" href="/#download">Download for Mac</a>
+    <a class="get" href={withBase("/#download")}>Download for Mac</a>
   </nav>
 </header>
 

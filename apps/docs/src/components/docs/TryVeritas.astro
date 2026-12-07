@@ -1,6 +1,10 @@
+---
+import { withBase } from "../../lib/url.ts";
+---
+
 <aside class="try" aria-label="About Veritas">
   <slot />
-  <a href="/#download">Download Veritas for Mac</a>
+  <a href={withBase("/#download")}>Download Veritas for Mac</a>
 </aside>
 
 <style>
