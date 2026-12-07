@@ -1,4 +1,5 @@
 ---
+import { withBase } from "../../lib/url.ts";
 import { docsIn, hrefOf } from "../../lib/docs.ts";
 import { sections, sectionIds } from "../../lib/sections.ts";
 
@@ -15,7 +16,7 @@ const groups = await Promise.all(sectionIds.map(async (id) => ({ id, ...sections
     <summary>Articles</summary>
     {groups.map((g) => (
       <div class="group">
-        <a class="section" href={`/${g.id}/`} aria-current={currentHref === `/${g.id}/` ? "page" : undefined}>{g.title}</a>
+        <a class="section" href={withBase(`/${g.id}/`)} aria-current={currentHref === withBase(`/${g.id}/`) ? "page" : undefined}>{g.title}</a>
         <ul>
           {g.docs.map((d) => (
             <li><a href={hrefOf(d)} aria-current={hrefOf(d) === currentHref ? "page" : undefined}>{d.data.title}</a></li>
