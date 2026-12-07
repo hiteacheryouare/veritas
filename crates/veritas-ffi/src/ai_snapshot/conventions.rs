@@ -12,7 +12,7 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-2",
-		"In Net Profit, every line is a positive amount as labelled. A negative Expenses line means refunds were larger than spending.",
+		"In Net Profit, Expenses, Debt paydown, Savings and Unreviewed transfers are shown as positive amounts when money went out. Net Profit and Net cash flow can be negative. A negative Expenses line means refunds were larger than spending. A negative Savings line means more was withdrawn than saved. A negative Debt paydown line means more was borrowed than paid down.",
 	),
 	(
 		"C-3",
@@ -32,7 +32,7 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-7",
-		"Unreviewed transfers is money moved between a budget account and an account outside the budget with no category. Positive means money left. It is not in Net cash flow.",
+		"Unreviewed transfers is money moved between a budget account and an account outside the budget with no category, or a transfer whose other side is missing. Positive means money left, negative means money came in. It is not in Net cash flow.",
 	),
 	(
 		"C-8",
@@ -88,7 +88,7 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 	(
 		"C-21",
-		"Bills are scheduled payments, not spending. A payment to a credit card is moving money. A payment to a loan is interest, escrow and fees plus principal, and principal is not spending.",
+		"Bills are scheduled and not in any figure above until they post. A bill paid to a merchant is spending when it posts. A payment to a credit card is moving money. A payment to a loan is interest, escrow and fees (spending) plus principal (not spending). A scheduled deposit is not income until it posts.",
 	),
 	(
 		"C-22",
@@ -104,7 +104,7 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 ];
 
-pub(super) const ROUNDING: &str = "Amounts are rounded to the nearest {step} {code}, each on its own, so parts may not add up to totals and the formulas above hold only approximately.";
+pub(super) const ROUNDING: &str = "Amounts are rounded to the nearest {step} {code}, each on its own, so parts may not add up to totals and the formulas above hold only approximately. A figure shown as 0 may be a small amount.";
 const PAYEES: &str = "Payee names are replaced by Payee 1, Payee 2 and so on. The same payee has the same number throughout this document.";
 const NOTES: &str = "Notes and memos are left out.";
 const DELETED: &str =

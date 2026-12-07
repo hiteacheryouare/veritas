@@ -47,7 +47,7 @@ The JSON that Share with an AI writes. The Markdown version carries the same fig
 
 `month`, `toBudget`, `budgetIncome`, `fromLastMonth`, `overspentLastMonth`, `budgeted` (positive), `forNextMonth`, `activity`, `available`, `groups`.
 
-A group has `id`, `name`, `hidden`, `isIncome`, `envelopes` and its figures. An envelope has `id`, `name`, `hidden`, `kind` (`expense`, `debt_principal` or `savings`), `rollover` and its figures. Figures are `budgeted`, `activity` and `available`, or only `received` inside an income group.
+A group has `id`, `name`, `hidden`, `isIncome`, `envelopes` and its figures. An envelope has `id`, `name`, `hidden`, `archived` and `closedGoal` (each present only when true), `kind` (`expense`, `debt_principal` or `savings`), `rollover` and its figures. Figures are `budgeted`, `activity` and `available`, or only `received` inside an income group.
 
 ## Goal
 
@@ -72,6 +72,6 @@ A group has `id`, `name`, `hidden`, `isIncome`, `envelopes` and its figures. An 
 | `requestedFrom`, `effectiveFrom`, `to` | `effectiveFrom` is later than `requestedFrom` when the cap cut the range. A cut never leaves a day half in |
 | `partialDay` | Set when one day alone is bigger than the cap and is listed partly |
 
-A row has `id`, `date`, `account`, `amount`, `payee`, `category` (`null` when uncategorised), `kind`, `leg` (`mirror` on the repeated side of a transfer), `flags`, `notes`, `transferTo`, `adjustment`, `splitDifference` and `lines`. A split parent has `lines` and no `kind`. Each line has `amount`, `payee`, `category`, `kind`, `leg`, `flags`, `notes` and `transferTo`.
+A row has `id`, `date`, `account`, `amount`, `payee`, `category` (`null` when uncategorised), `kind`, `leg` (`mirror` on the repeated side of a transfer), `flags`, `notes`, `transferTo`, `adjustment` (the source of a reconciliation or starting-balance row; the Markdown table has an Adjustment column), `splitDifference` and `lines`. A split parent has `lines` and no `kind`. The Markdown table leaves out transaction ids; the JSON carries them. Each line has `amount`, `payee`, `category`, `kind`, `leg`, `flags`, `notes` and `transferTo`.
 
 With payees hidden, every payee name is `Payee N`, numbered by first appearance and shared across rows, split lines and bills. The payee id stays. A transfer keeps its counterpart account's name. With notes hidden, `notes` is absent everywhere.
