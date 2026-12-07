@@ -104,6 +104,10 @@ pub struct WrappedPriorYear {
 	pub total_in: YearChange,
 	pub total_out: YearChange,
 	pub net: YearChange,
+	/// v42: the prior range's net in minor units. `net` is over its absolute
+	/// value, so a net above 0 beats a deficit only when this is above 0.
+	#[uniffi(default = 0)]
+	pub prior_net: i64,
 	/// Set when the budget's first row falls inside last year's range, so
 	/// last year's figures start there: "prior year from {date}".
 	pub from: Option<String>,
@@ -420,6 +424,7 @@ pub(crate) fn wrapped_report(
 			total_in: year_change(wrapped.prior_year.total_in),
 			total_out: year_change(wrapped.prior_year.total_out),
 			net: year_change(wrapped.prior_year.net),
+			prior_net: wrapped.prior_year.prior_net.minor(),
 			from: wrapped.prior_year.from.map(|date| date.to_string()),
 		},
 		shares: WrappedShares {

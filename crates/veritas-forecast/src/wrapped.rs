@@ -78,6 +78,9 @@ pub struct PriorYear {
 	pub total_in: Change,
 	pub total_out: Change,
 	pub net: Change,
+	/// The prior range's net itself. `net` divides by its absolute value, so only
+	/// this says whether "more than last year" is more than a surplus.
+	pub prior_net: Money,
 	/// Set when the budget's first row falls inside the prior range, so the
 	/// prior figures cover only the days from it ("prior year from {date}").
 	pub from: Option<CivilDate>,
@@ -663,6 +666,7 @@ pub fn wrapped(
 			total_in: change(current.total_in, previous.total_in),
 			total_out: change(current.total_out, previous.total_out),
 			net: change(net, previous_net),
+			prior_net: previous_net,
 			from,
 		},
 		month_ends,
