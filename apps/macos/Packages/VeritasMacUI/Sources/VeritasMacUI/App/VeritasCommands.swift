@@ -60,11 +60,23 @@ struct VeritasCommands: Commands {
 			.disabled(model == nil || model?.phase == .working || model?.recents.entries.isEmpty != false)
 			Button("Import from Actual…") { model?.isImportPanelShown = true }
 				.disabled(model == nil || model?.phase == .working)
+			Button("Import Transactions…") { model?.isTransactionFilePickerShown = true }
+				.disabled(model?.importTargetAccount == nil)
 			Button("Export to Actual…") {
 				guard let model else { return }
 				Task { await ExportPanel.run(for: model) }
 			}
 			.disabled(!isOpen || model?.canExport != true)
+			Button("Export as JSON…") {
+				guard let model else { return }
+				Task { await ExportPanel.saveJSON(for: model) }
+			}
+			.disabled(!isOpen)
+			Button("Export as CSV…") {
+				guard let model else { return }
+				Task { await ExportPanel.saveCSV(for: model) }
+			}
+			.disabled(!isOpen)
 			Button("Upgrade to Veritas Features…") { model?.showUpgrade() }
 				.disabled(!isOpen || model?.readOnly != nil)
 			Button("Close Budget") {

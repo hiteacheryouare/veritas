@@ -102,6 +102,15 @@ enum LaunchEnvironment {
 		#endif
 	}
 
+	/// UI tests can't drive an open panel, so the stub hands over a bank file itself.
+	static var transactionFileWithoutPanel: (data: Data, name: String)? {
+		#if DEBUG
+		return StubLaunch.current == nil ? nil : (Data("stub".utf8), StubImports.fileName)
+		#else
+		return nil
+		#endif
+	}
+
 	static var importWithoutPanel: URL? {
 		#if DEBUG
 		return StubLaunch.current == nil ? nil : StubLaunch.zip

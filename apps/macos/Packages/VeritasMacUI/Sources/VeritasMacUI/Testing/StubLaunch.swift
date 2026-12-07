@@ -204,6 +204,16 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
 
+	func importPreview(_ request: ImportRequest) async throws -> ImportPreview { StubImports.preview }
+
+	func exportJson() async throws -> ExportedFile {
+		ExportedFile(fileName: "veritas-export.json", bytes: Data("{}".utf8), losses: [])
+	}
+
+	func exportCsv() async throws -> ExportedFile {
+		ExportedFile(fileName: "veritas-csv.zip", bytes: Data(), losses: [])
+	}
+
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 
 	func close() async {}
@@ -358,6 +368,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		if let readOnly { throw FfiError.ReadOnly(reason: readOnly) }
 		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) { return }
 		switch command {
+		case .importTransactions: break
 		case .applySuggestions(let today):
 			let suggestions = forecastStore.suggestions(today: today)
 			for item in suggestions.items {
