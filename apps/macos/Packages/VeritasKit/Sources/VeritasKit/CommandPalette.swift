@@ -5,6 +5,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 	case moveMoney
 	case newBill
 	case manageTags
+	case shareWithAI
 
 	public var title: String {
 		switch self {
@@ -12,6 +13,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		case .moveMoney: "Move money"
 		case .newBill: "New bill"
 		case .manageTags: "Manage tags"
+		case .shareWithAI: "Share with an AI"
 		}
 	}
 
@@ -21,6 +23,7 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		case .moveMoney: .moveMoney
 		case .newBill: .newBill
 		case .manageTags: .manageTags
+		case .shareWithAI: .shareWithAI
 		}
 	}
 }
