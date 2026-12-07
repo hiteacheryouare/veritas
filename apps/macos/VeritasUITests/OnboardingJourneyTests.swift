@@ -84,7 +84,7 @@ final class OnboardingJourneyTests: XCTestCase {
 		app.typeKey(.return, modifierFlags: [])
 		let choose = app.buttons["onboarding.import.choose"]
 		XCTAssertTrue(choose.waitForExistence(timeout: 5))
-		XCTAssertFalse(app.buttons["onboarding.continue"].isEnabled, "nothing to confirm before a file is read")
+		XCTAssertFalse(app.buttons["onboarding.continue"].exists, "nothing to confirm before a file is read")
 		choose.click()
 		XCTAssertTrue(app.descendants(matching: .any)["onboarding.found.accounts"].waitForExistence(timeout: 10), "what was found")
 		attachScreenshot(of: app, named: "onboarding-import-found")
@@ -104,6 +104,45 @@ final class OnboardingJourneyTests: XCTestCase {
 		app.createBudgetThroughOnboarding(named: "Household", account: "Everyday", balance: "2140.18")
 		XCTAssertTrue(app.sidebar("account.new-0").exists)
 		attachScreenshot(of: app, named: "new-budget-opened")
+	}
+
+	@MainActor
+	func testABankFileImportsIntoTheNewBudgetAndAsksForConfirmation() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES"])
+		let next = app.buttons["onboarding.continue"]
+		XCTAssertTrue(next.waitForExistence(timeout: 10))
+		next.click()
+		let bank = app.buttons["onboarding.source.bankFile"]
+		XCTAssertTrue(bank.waitForExistence(timeout: 5), "the bank file tile")
+		bank.click()
+		next.click()
+		let experienced = app.buttons["onboarding.experience.experienced"]
+		XCTAssertTrue(experienced.waitForExistence(timeout: 5))
+		experienced.click()
+		next.click()
+		XCTAssertTrue(app.textFields["onboarding.name"].waitForExistence(timeout: 5))
+		next.click()
+		XCTAssertTrue(app.textFields["onboarding.paycheck"].waitForExistence(timeout: 5))
+		next.click()
+		XCTAssertTrue(app.buttons["onboarding.retirement"].waitForExistence(timeout: 5))
+		next.click()
+		XCTAssertTrue(app.textFields["onboarding.account.name"].firstMatch.waitForExistence(timeout: 5))
+		next.click()
+		XCTAssertTrue(app.buttons["onboarding.envelope.Rent"].waitForExistence(timeout: 10))
+		next.click()
+
+		let choose = app.buttons["onboarding.bankFile.choose"]
+		XCTAssertTrue(choose.waitForExistence(timeout: 10), "the bank file step follows the envelopes")
+		attachScreenshot(of: app, named: "onboarding-bank-file")
+		choose.click()
+		XCTAssertTrue(app.descendants(matching: .any)["sheet.import"].waitForExistence(timeout: 10), "the review comes before anything is added")
+		app.buttons["import.apply"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["sheet.import"].waitForDisappearance())
+		let result = app.staticTexts["onboarding.bankFile.result"]
+		XCTAssertTrue(result.waitForExistence(timeout: 5), "what was added is said back")
+		attachScreenshot(of: app, named: "onboarding-bank-file-added")
+		next.click()
+		XCTAssertTrue(app.descendants(matching: .any)["onboarding.assign.toBudget"].waitForExistence(timeout: 10))
 	}
 
 	@MainActor
@@ -243,7 +282,7 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		let rest = app.buttons["onboarding.assign.rest"]
 		XCTAssertTrue(rest.waitForExistence(timeout: 5))
 		rest.click()
-		XCTAssertTrue(waitUntil { self.text(of: toBudget).contains("0.00") }, "the core says To Budget is $0: \(text(of: toBudget))")
+		XCTAssertTrue(waitUntil { toBudget.label == "To Budget $0.00" }, "the core says To Budget is $0: \(toBudget.label)")
 		attachScreenshot(of: app, named: "real-core-3-assigned")
 		next.click()
 

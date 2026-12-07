@@ -92,8 +92,8 @@ public final class WorkspaceModel {
 	/// The year whose Wrapped story fills the window, if one is open.
 	public private(set) var wrappedStoryYear: Int32?
 
-	/// A popup or a story covers the page, so nothing should reach it.
-	public var isPageCovered: Bool { isSettingsShown || wrappedStoryYear != nil }
+	/// A popup, a story, the onboarding or the lesson replay covers the page, so nothing should reach it.
+	public var isPageCovered: Bool { isSettingsShown || wrappedStoryYear != nil || onboarding != nil || lessonReplay != nil }
 	/// Counts up when the page behind a closed popup should take keyboard focus back.
 	public var focusRequest = 0
 	public var isFindShown = false
@@ -282,6 +282,10 @@ public final class WorkspaceModel {
 
 	/// Opens the review sheet for a bank file the user chose. The sheet reads it.
 	public func reviewTransactionFile(_ file: Data, named name: String) {
+		if let flow = onboarding {
+			flow.reviewBankFile(file, named: name)
+			return
+		}
 		guard let target = importTargetAccount else { return }
 		transactionImport = ImportTransactionsModel(workspace: self, file: file, fileName: name, accountID: target.id, accountName: target.name)
 	}
@@ -390,11 +394,6 @@ public final class WorkspaceModel {
 	public func setupFinished() {
 		guard isSetupPending, let directory = overview?.directory else { return }
 		setSetupPending(false, for: directory)
-	}
-
-	public func rememberPaycheck(_ plan: PaycheckPlan?) {
-		guard let directory = overview?.directory else { return }
-		localSettings.setPaycheckPlan(plan, for: directory)
 	}
 
 	/// Sends the open budget to the Trash and closes it, for an import the person turned down.

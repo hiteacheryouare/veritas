@@ -13,7 +13,7 @@ struct WorkspaceWindow: View {
 		recents: LaunchEnvironment.recentBudgets,
 		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport,
 		hints: LaunchEnvironment.hints,
-		offersBankFile: false
+		offersBankFile: true
 	)
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
 	@State private var splash = LaunchEnvironment.launchSplash()

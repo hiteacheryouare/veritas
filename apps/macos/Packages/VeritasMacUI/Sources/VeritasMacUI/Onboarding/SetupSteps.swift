@@ -38,6 +38,10 @@ struct BasicsStep: View {
 				.accessibilityIdentifier("onboarding.currency")
 			}
 			.padding(.top, Spacing.s2)
+			if let problem = flow.setup.problem {
+				ProblemNote(text: problem)
+					.accessibilityIdentifier("onboarding.currency.problem")
+			}
 			Button(OnboardingWords.Chrome.continue, action: advance)
 				.primaryAction()
 				.disabled(!flow.canContinue)
@@ -84,8 +88,8 @@ struct IncomeStep: View {
 				.font(.text(.heading, weight: .semibold))
 				.padding(.top, Spacing.s4)
 			WrappingRows {
-				ForEach(PaycheckPlan.Cadence.allCases, id: \.self) { cadence in
-					AnswerChip(title: cadence.title, isSelected: flow.cadence == cadence, identifier: "onboarding.cadence.\(cadence.rawValue)") {
+				ForEach(DepositCadence.allCases, id: \.self) { cadence in
+					AnswerChip(title: cadence.title, isSelected: flow.cadence == cadence, identifier: "onboarding.cadence.\(String(describing: cadence))") {
 						flow.cadence = cadence
 					}
 				}

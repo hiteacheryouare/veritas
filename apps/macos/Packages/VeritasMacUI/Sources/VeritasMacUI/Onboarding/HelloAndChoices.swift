@@ -77,11 +77,11 @@ struct SourceStep: View {
 		}
 	}
 
-	private func line(_ source: OnboardingFlow.Source) -> String {
+	private func line(_ source: OnboardingFlow.Source) -> String? {
 		switch source {
 		case .actual: OnboardingWords.Source.actualLine
 		case .bankFile: OnboardingWords.Source.bankFileLine
-		case .fresh: OnboardingWords.Source.freshLine
+		case .fresh: nil
 		}
 	}
 }
@@ -140,8 +140,32 @@ struct BankFileStep: View {
 	var body: some View {
 		StepScroll {
 			SaysText(OnboardingWords.BankFile.title)
+			SaysLine(OnboardingWords.BankFile.line)
+			if flow.bankFileAccounts.count > 1 {
+				HStack(spacing: Spacing.s3) {
+					Text(OnboardingWords.BankFile.account)
+						.font(.text(.body))
+						.foregroundStyle(.textSecondary)
+					Picker(OnboardingWords.BankFile.account, selection: Binding(
+						get: { flow.bankFileTarget?.id ?? "" },
+						set: { flow.bankFileAccountID = $0 }
+					)) {
+						ForEach(flow.bankFileAccounts, id: \.id) { account in
+							Text(account.name).tag(account.id)
+						}
+					}
+					.labelsHidden()
+					.fixedSize()
+					.accessibilityIdentifier("onboarding.bankFile.account")
+				}
+			}
+			if let result = flow.bankFileResult {
+				Text(result)
+					.font(.text(.heading, weight: .semibold))
+					.accessibilityIdentifier("onboarding.bankFile.result")
+			}
 			HStack(spacing: Spacing.s3) {
-				Button(OnboardingWords.BankFile.choose) { flow.chooseBankFile?() }
+				Button(flow.bankFileResult == nil ? OnboardingWords.BankFile.choose : OnboardingWords.BankFile.chooseAnother) { flow.chooseBankFile() }
 					.controlSize(.large)
 					.accessibilityIdentifier("onboarding.bankFile.choose")
 				Button(OnboardingWords.Chrome.continue, action: advance)

@@ -113,25 +113,25 @@ struct FirstTimeHintsTests {
 }
 
 struct LearnArticleTests {
-	@Test func theArticleHasOneRouteAndNoAddressUntilTheSiteHasADomain() {
-		#expect(LearnArticle.route == "/learn/zero-sum-budgeting/")
-		if let url = LearnArticle.zeroSumBudgeting {
-			#expect(url.path == LearnArticle.route)
-		}
+	@Test func theArticleIsOnTheProjectSiteAtItsOneAddress() throws {
+		let url = try #require(LearnArticle.zeroSumBudgeting)
+		#expect(url.scheme == "https")
+		#expect(url.host == "hiteacheryouare.github.io")
+		#expect(url.absoluteString == "https://hiteacheryouare.github.io/veritas/learn/zero-sum-budgeting/")
 	}
 }
 
 struct OnboardingCopyTests {
 	private static let lines: [String] = [
 		OnboardingWords.Hello.title, OnboardingWords.Hello.line, OnboardingWords.Hello.start,
-		OnboardingWords.Source.title, OnboardingWords.Source.line, OnboardingWords.Source.freshLine,
+		OnboardingWords.Source.title, OnboardingWords.Source.line, OnboardingWords.Source.freshTitle,
 		OnboardingWords.Import.title, OnboardingWords.Import.foundTitle,
 		OnboardingWords.Experience.title, OnboardingWords.Experience.line,
 		OnboardingWords.Lesson.title, OnboardingWords.Lesson.line, OnboardingWords.Lesson.doneTitle, OnboardingWords.Lesson.doneLine,
 		OnboardingWords.Basics.title, OnboardingWords.Income.title, OnboardingWords.Income.line,
 		OnboardingWords.PaycheckSavings.title, OnboardingWords.Accounts.title, OnboardingWords.Accounts.line,
 		OnboardingWords.Envelopes.title, OnboardingWords.Envelopes.line,
-		OnboardingWords.Assign.title, OnboardingWords.Assign.line, OnboardingWords.Assign.nextPaycheck,
+		OnboardingWords.Assign.title, OnboardingWords.Assign.line(zero: "$0.00"), OnboardingWords.Assign.overLine, OnboardingWords.Assign.nextPaycheck, OnboardingWords.Lesson.overspendLine, OnboardingWords.BankFile.line,
 		OnboardingWords.Ready.title, OnboardingWords.Nudge.line
 	]
 
@@ -153,6 +153,20 @@ struct OnboardingCopyTests {
 	@Test func theReadyLineSaysWhenTheMonthIsOverbudgeted() {
 		#expect(OnboardingWords.Ready.line(toBudget: "$120.00", month: "December", isAssigned: false, isOver: true) == "December is overbudgeted by $120.00.")
 		#expect(OnboardingWords.Ready.line(toBudget: "$0.00", month: "December", isAssigned: true) == "December is assigned.")
+	}
+
+	@Test func theAssignLineNamesZeroInTheBudgetsOwnFormat() {
+		#expect(OnboardingWords.Assign.line(zero: "0,00 €") == "Fill the envelopes until To Budget reads 0,00 €.")
+		#expect(!OnboardingWords.Assign.overLine.contains("$"))
+		#expect(!TourWords.text(.toBudget).contains("$"))
+	}
+
+	@Test func laterIncomeLineNamesToBudget() {
+		#expect(OnboardingWords.Assign.nextPaycheck == "Income you add later lands in To Budget. Place it the same way.")
+	}
+
+	@Test func theTwoLessonAnswersPromiseTheSameLesson() {
+		#expect(OnboardingWords.Experience.someLine == OnboardingWords.Experience.newLine)
 	}
 
 	@Test func theWelcomeSaysHowLongItTakes() {

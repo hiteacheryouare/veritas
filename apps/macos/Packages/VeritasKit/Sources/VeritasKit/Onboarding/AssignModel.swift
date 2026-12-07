@@ -25,10 +25,13 @@ public final class AssignModel {
 	public private(set) var completions = 0
 
 	@ObservationIgnored private let workspace: WorkspaceModel
+	@ObservationIgnored private let ownsBudget: @MainActor () -> Bool
 
-	public init(workspace: WorkspaceModel, month: Month = BudgetScreenModel.currentMonth()) {
+	/// `ownsBudget` says whether the open budget is the one onboarding made, so nothing is written into another.
+	public init(workspace: WorkspaceModel, month: Month = BudgetScreenModel.currentMonth(), ownsBudget: @escaping @MainActor () -> Bool = { true }) {
 		self.workspace = workspace
 		self.month = month
+		self.ownsBudget = ownsBudget
 	}
 
 	public var format: MoneyFormat { workspace.format }
@@ -66,9 +69,9 @@ public final class AssignModel {
 		}
 	}
 
-	/// The envelope that takes what is left: the first savings envelope, else the last one.
+	/// The envelope that takes what is left: the first savings envelope, else Miscellaneous, else none.
 	public var restTarget: Row? {
-		rows.first { $0.kind == .savings } ?? rows.last
+		rows.first { $0.kind == .savings } ?? rows.first { $0.name == "Miscellaneous" }
 	}
 
 	public func edit(_ id: Row.ID, text: String) {
@@ -79,7 +82,7 @@ public final class AssignModel {
 
 	/// Saves what was typed for one envelope, when the core can read it.
 	public func commit(_ id: Row.ID) async {
-		guard let index = rows.firstIndex(where: { $0.id == id }) else { return }
+		guard ownsBudget(), let index = rows.firstIndex(where: { $0.id == id }) else { return }
 		let text = rows[index].text
 		let reader = workspace.budgetAmountReader
 		let style = workspace.numberStyle
@@ -101,7 +104,7 @@ public final class AssignModel {
 
 	/// Moves what is left in To Budget into one envelope, through the core.
 	public func putRest(into id: Row.ID) async {
-		guard toBudget > 0 else { return }
+		guard ownsBudget(), toBudget > 0 else { return }
 		if await workspace.perform(.moveBudget(month: month, amount: toBudget, fromCategoryId: nil, toCategoryId: id)) {
 			await load()
 		}

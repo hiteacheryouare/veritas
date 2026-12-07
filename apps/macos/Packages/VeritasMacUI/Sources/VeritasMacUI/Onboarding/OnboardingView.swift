@@ -25,6 +25,12 @@ struct OnboardingView: View {
 					.motionTransition(isGoingBack ? .pop : .push)
 			}
 			.frame(maxWidth: .infinity, maxHeight: .infinity)
+			if let problem = flow.problem {
+				ProblemNote(text: problem)
+					.padding(.horizontal, Spacing.s7)
+					.padding(.bottom, Spacing.s5)
+					.accessibilityIdentifier("onboarding.problem")
+			}
 		}
 		.background {
 			ZStack {
@@ -41,6 +47,27 @@ struct OnboardingView: View {
 		.toolbar(removing: .title)
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.containerIdentifier("onboarding.\(String(describing: flow.step))")
+		.onChange(of: flow.step) { _, step in
+			AccessibilityNotification.Announcement(Self.spokenTitle(step)).post()
+		}
+	}
+
+	private static func spokenTitle(_ step: OnboardingFlow.Step) -> String {
+		switch step {
+		case .hello: OnboardingWords.Hello.title
+		case .source: OnboardingWords.Source.title
+		case .importFile: OnboardingWords.Import.title
+		case .ready: OnboardingWords.Ready.title
+		case .experience: OnboardingWords.Experience.title
+		case .lesson: OnboardingWords.Lesson.title
+		case .basics: OnboardingWords.Basics.title
+		case .income: OnboardingWords.Income.title
+		case .paycheckSavings: OnboardingWords.PaycheckSavings.title
+		case .accounts: OnboardingWords.Accounts.title
+		case .envelopes: OnboardingWords.Envelopes.title
+		case .bankFile: OnboardingWords.BankFile.title
+		case .assign: OnboardingWords.Assign.title
+		}
 	}
 
 	private var topBar: some View {
@@ -92,7 +119,8 @@ struct OnboardingView: View {
 
 	private func advance() {
 		isGoingBack = false
-		Task { await flow.advance() }
+		let shown = flow.step
+		Task { await flow.advance(from: shown) }
 	}
 }
 

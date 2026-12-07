@@ -113,6 +113,17 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func bills(today: String) async throws -> [BillSummary] { [] }
+
+	func importPreview(_ request: ImportRequest) async throws -> ImportPreview {
+		let row = ImportPreviewRow(
+			index: 0, date: "2026-01-05", amount: -4_599, payee: "Fernwood Market", notes: nil, splitLines: 0,
+			status: .new, defaultAction: .add, allowedActions: [.skip, .add]
+		)
+		return ImportPreview(
+			provider: "ofx", statements: [ImportStatement(index: 0, label: "Checking", rows: 1)], statement: 0, rows: [row],
+			losses: [], warnings: [], dateOrderAssumed: nil, ledgerBalance: nil, currencyMismatch: nil, startingBalanceDate: nil
+		)
+	}
 	func undo() async throws {}
 	func redo() async throws {}
 	func maintain() async throws {}
@@ -125,8 +136,9 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	private(set) var created: [NewBudget] = []
 	private(set) var imported: [URL] = []
 	private(set) var trashed: [URL] = []
-	private(set) var session = OnboardingSession()
+	var session = OnboardingSession()
 	var importError: FfiError?
+	var createError: FfiError?
 
 	func newBudgetDirectory() -> URL {
 		URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -142,6 +154,7 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	}
 
 	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession {
+		if let createError { throw createError }
 		created.append(budget)
 		session = OnboardingSession(name: budget.name)
 		return session

@@ -49,7 +49,7 @@ struct ImportStep: View {
 				Text(OnboardingWords.Import.dropTitle)
 					.font(.text(.heading, weight: .semibold))
 				Button(OnboardingWords.Import.choose, action: chooseZip)
-					.controlSize(.large)
+					.primaryAction()
 					.accessibilityIdentifier("onboarding.import.choose")
 			}
 		}

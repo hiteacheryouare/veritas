@@ -62,9 +62,16 @@ extension XCUIApplication {
 			field.typeText(balance)
 		}
 		next.click()
+		XCTAssertTrue(buttons["onboarding.envelope.Rent"].waitForExistence(timeout: timeout), "envelopes")
+		next.click()
 		XCTAssertTrue(buttons["onboarding.later"].waitForExistence(timeout: timeout), "assign")
 		buttons["onboarding.later"].click()
 		XCTAssertTrue(screen("budget").waitForExistence(timeout: timeout), "\(name) opens")
+	}
+
+	/// The words an element reads, whether the system put them in its label or its value.
+	func text(of element: XCUIElement) -> String {
+		[element.label, element.value as? String].compactMap(\.self).joined(separator: " ")
 	}
 
 	/// The toolbar's switcher between pages that share one sidebar item, such as Bills and Rules.

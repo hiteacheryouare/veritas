@@ -19,7 +19,6 @@ public enum OnboardingWords {
 		public static let bankFileTitle = "Bank file"
 		public static let bankFileLine = "QIF or OFX from your bank"
 		public static let freshTitle = "No, I'm starting fresh"
-		public static let freshLine = "We'll set it up together"
 	}
 
 	public enum Import {
@@ -41,9 +40,9 @@ public enum OnboardingWords {
 		public static let experiencedTitle = "Yes, I know how this works"
 		public static let experiencedLine = "Skip the lesson"
 		public static let someTitle = "A little"
-		public static let someLine = "Show me quickly"
+		public static let someLine = "A one-minute lesson"
 		public static let newTitle = "No, this is new to me"
-		public static let newLine = "One minute, hands-on"
+		public static let newLine = "A one-minute lesson"
 	}
 
 	public enum Lesson {
@@ -53,6 +52,7 @@ public enum OnboardingWords {
 		public static let openEnvelopeNote = "Vacation gets what's left. Fill the others first."
 		public static let doneTitle = "That's the whole idea."
 		public static let doneLine = "Each time income arrives, you place it until To Budget is $0. Savings and loan payments get envelopes too. Spending comes out of the envelope you pick."
+		public static let overspendLine = "If you spend more than an envelope holds, the difference comes out of next month's To Budget."
 		public static let skip = "Skip the lesson"
 		public static let next = "Set up my budget"
 		public static let toBudget = "To Budget"
@@ -93,7 +93,14 @@ public enum OnboardingWords {
 
 	public enum BankFile {
 		public static let title = "Bring in your bank file."
+		public static let line = "A QIF or OFX file from your bank. I show you what's in it before anything is added."
+		public static let account = "Add it to"
 		public static let choose = "Choose a file…"
+		public static let chooseAnother = "Choose a different file"
+
+		public static func added(_ count: Int, into account: String) -> String {
+			count == 1 ? "Added 1 transaction to \(account)." : "Added \(count) transactions to \(account)."
+		}
 	}
 
 	public enum Accounts {
@@ -113,11 +120,13 @@ public enum OnboardingWords {
 
 	public enum Assign {
 		public static let title = "Now place your money in envelopes."
-		public static let line = "Fill the envelopes until To Budget reads $0."
+		public static let overLine = "You've assigned more than you have. Lower an envelope until To Budget is back to zero."
+
+		public static func line(zero: String) -> String { "Fill the envelopes until To Budget reads \(zero)." }
 		public static let open = "Open my budget"
 		public static let later = "I'll do this later"
 		public static let toBudget = "To Budget"
-		public static let nextPaycheck = "Each paycheck you record adds to To Budget. Place it the same way."
+		public static let nextPaycheck = "Income you add later lands in To Budget. Place it the same way."
 
 		public static func fillRest(into name: String) -> String { "Put the rest in \(name)" }
 		public static func assigned(_ month: String) -> String { "\(month) is assigned." }
@@ -137,6 +146,7 @@ public enum OnboardingWords {
 		public static let back = "Back"
 		public static let `continue` = "Continue"
 		public static let close = "Close"
+		public static let budgetChanged = "A different budget is open now. Close this and start again from File, New Budget."
 	}
 
 	public enum Nudge {

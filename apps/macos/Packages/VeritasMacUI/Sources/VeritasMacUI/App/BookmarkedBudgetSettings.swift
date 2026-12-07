@@ -76,21 +76,10 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		defaults.set(all.sorted(), forKey: "setupPendingBudgets")
 	}
 
-	func paycheckPlan(for budget: URL) -> PaycheckPlan? {
-		(defaults.dictionary(forKey: "paycheckPlans") as? [String: Data])?[key(budget)]
-			.flatMap { try? JSONDecoder().decode(PaycheckPlan.self, from: $0) }
-	}
-
-	func setPaycheckPlan(_ plan: PaycheckPlan?, for budget: URL) {
-		var all = defaults.dictionary(forKey: "paycheckPlans") as? [String: Data] ?? [:]
-		all[key(budget)] = plan.flatMap { try? JSONEncoder().encode($0) }
-		defaults.set(all, forKey: "paycheckPlans")
-	}
-
 	func forget(_ budget: URL) {
 		lock.withLock {
 			accessing.removeValue(forKey: budget)?.stopAccessingSecurityScopedResource()
-			for name in ["backupFolderBookmarks", "backupSchedules", "collapsedBudgetGroups", "sidebarPins", "paycheckPlans"] {
+			for name in ["backupFolderBookmarks", "backupSchedules", "collapsedBudgetGroups", "sidebarPins"] {
 				guard var all = defaults.dictionary(forKey: name) else { continue }
 				all[key(budget)] = nil
 				defaults.set(all, forKey: name)

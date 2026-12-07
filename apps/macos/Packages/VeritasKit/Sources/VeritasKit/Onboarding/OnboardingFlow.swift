@@ -70,7 +70,7 @@ public final class OnboardingFlow: Identifiable {
 	public var source = Source.fresh
 	public var experience = Experience.new
 	public var paycheckText = ""
-	public var cadence = PaycheckPlan.Cadence.everyTwoWeeks
+	public var cadence = DepositCadence.everyTwoWeeks
 	public private(set) var paycheckProblem: String?
 	public private(set) var found: ImportSummary?
 	/// The line the ready screen says about the month that was imported.
@@ -80,16 +80,25 @@ public final class OnboardingFlow: Identifiable {
 	/// A budget exists, so the steps that made it can't be walked back through.
 	public private(set) var hasBudget = false
 	public var customEnvelopeName = ""
+	/// The bank file's review, once the person has chosen a file for the bank file step.
+	public private(set) var bankImport: ImportTransactionsModel?
+	/// Where the bank file goes. Unset means the account the paycheck lands in, else the first one.
+	public var bankFileAccountID: String?
 
 	/// The sources the first question offers. The bank file joins when the app can import one.
 	public let sources: [Source]
-	/// Called when the person picks a bank file's tile and reaches its step.
-	public var chooseBankFile: (() -> Void)?
 	public var finished: (Outcome) -> Void = { _ in }
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let library: any BudgetLibrary
 	@ObservationIgnored private var history: [Step] = []
+	/// The one budget this flow made or imported. It only trashes, hides envelopes in or assigns into that one.
+	@ObservationIgnored private var ownedDirectory: URL?
+	/// The budget that was open when New Budget started, so turning an import down can bring it back.
+	@ObservationIgnored private var previousDirectory: URL?
+	@ObservationIgnored private var depositAccountID: String?
+	@ObservationIgnored private var didImport = false
+	@ObservationIgnored private var isAdvancing = false
 
 	public init(entry: Entry, workspace: WorkspaceModel, library: any BudgetLibrary, offersBankFile: Bool = false, preferredCurrencyCode: String = Locale.current.currency?.identifier ?? "USD") {
 		self.entry = entry
@@ -99,6 +108,33 @@ public final class OnboardingFlow: Identifiable {
 		sources = offersBankFile ? [.actual, .bankFile, .fresh] : [.actual, .fresh]
 		step = entry == .finishSetup ? .assign : .hello
 		hasBudget = entry == .finishSetup
+		let open = workspace.phase == .open ? workspace.overview?.directory : nil
+		if entry == .finishSetup {
+			ownedDirectory = open
+		} else {
+			previousDirectory = open
+		}
+	}
+
+	/// Whether the budget that is open is the one this flow made or imported.
+	public var ownsOpenBudget: Bool {
+		guard workspace.phase == .open, let owned = ownedDirectory, let open = workspace.overview?.directory else { return false }
+		return owned.standardizedFileURL == open.standardizedFileURL
+	}
+
+	private func requireOwnBudget() -> Bool {
+		guard ownsOpenBudget else {
+			problem = OnboardingWords.Chrome.budgetChanged
+			return false
+		}
+		return true
+	}
+
+	/// The directory of a budget that just opened, or `nil` when the open failed and the old one is still showing.
+	private func newlyOpenedDirectory(since before: URL?) -> URL? {
+		guard workspace.phase == .open, let now = workspace.overview?.directory else { return nil }
+		guard now.standardizedFileURL != before?.standardizedFileURL else { return nil }
+		return now
 	}
 
 	/// The steps this person will see, given what they have answered so far.
@@ -144,8 +180,12 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	/// The person's one action on the current step: Continue, or its last-step equivalent.
-	public func advance() async {
-		guard canContinue else { return }
+	/// `from` is the step the person was looking at. A second Return from that same screen, such as a
+	/// field's submit and the default button together, arrives after the step changed and is dropped.
+	public func advance(from shown: Step? = nil) async {
+		guard canContinue, !isAdvancing, shown == nil || shown == step else { return }
+		isAdvancing = true
+		defer { isAdvancing = false }
 		problem = nil
 		switch step {
 		case .income:
@@ -155,6 +195,9 @@ public final class OnboardingFlow: Identifiable {
 			await createBudget()
 		case .envelopes:
 			await applyPicks()
+		case .bankFile:
+			guard requireOwnBudget() else { return }
+			moveOn()
 		case .assign:
 			finish(assign?.isAllAssigned == true ? .landed : .setUpLater)
 		case .ready:
@@ -181,7 +224,8 @@ public final class OnboardingFlow: Identifiable {
 
 	/// Leaving early. With a budget made, the first assignment is left for the Budget screen.
 	public func close() {
-		finish(hasBudget && entry != .finishSetup ? .setUpLater : .dismissed)
+		guard hasBudget, entry != .finishSetup else { return finish(.dismissed) }
+		finish(didImport ? .landed : .setUpLater)
 	}
 
 	public func choose(source: Source) {
@@ -198,19 +242,31 @@ public final class OnboardingFlow: Identifiable {
 		guard step == .importFile, !isWorking else { return }
 		isWorking = true
 		defer { isWorking = false }
+		let before = workspace.overview?.directory
 		await workspace.importActualZip(zip)
-		guard workspace.phase == .open else { return }
+		guard let imported = newlyOpenedDirectory(since: before) else { return }
+		ownedDirectory = imported
+		didImport = true
 		hasBudget = true
 		found = await summarize()
 		readyLine = await readyLineForImport()
 	}
 
 	/// "Choose a different file": the budget just read is sent to the Trash, not kept beside the next.
+	/// The budget that was open before New Budget started comes back.
 	public func discardImport() async {
+		guard !isWorking, didImport, ownsOpenBudget else { return }
+		isWorking = true
+		defer { isWorking = false }
 		await workspace.discardOpenBudget()
 		hasBudget = false
+		didImport = false
+		ownedDirectory = nil
 		found = nil
 		readyLine = nil
+		if let previousDirectory {
+			await workspace.reopen(directory: previousDirectory)
+		}
 	}
 
 	private func summarize() async -> ImportSummary? {
@@ -247,21 +303,33 @@ public final class OnboardingFlow: Identifiable {
 		}
 	}
 
-	private func paycheckPlan() async -> PaycheckPlan? {
+	/// The net amount that lands in the account per paycheck, in minor units, when one was given.
+	private func typicalDepositAmount() async -> Int64? {
 		let text = paycheckText.trimmingCharacters(in: .whitespaces)
 		guard !text.isEmpty, let amount = try? await library.evaluateAmount(text, style: setup.numberStyle), amount > 0 else { return nil }
-		return PaycheckPlan(amount: amount, cadence: cadence)
+		return amount
+	}
+
+	/// The first checking account the person kept, which is where a paycheck most likely lands.
+	private func depositAccount() -> String? {
+		guard let name = setup.accounts.first(where: { $0.isOn && !$0.isBlank && $0.type == .checking })?.name.trimmingCharacters(in: .whitespaces) else { return nil }
+		return workspace.overview?.accounts.first { $0.name == name }?.id
 	}
 
 	private func createBudget() async {
 		isWorking = true
 		defer { isWorking = false }
 		guard let budget = await setup.budget() else { return }
-		let plan = await paycheckPlan()
+		let amount = await typicalDepositAmount()
+		let before = workspace.overview?.directory
 		await workspace.createBudget(budget)
-		guard workspace.phase == .open else { return }
+		guard let created = newlyOpenedDirectory(since: before) else { return }
+		ownedDirectory = created
 		hasBudget = true
-		workspace.rememberPaycheck(plan)
+		depositAccountID = depositAccount()
+		if let amount {
+			_ = await workspace.perform(.setTypicalDeposit(deposit: TypicalDepositInput(amount: amount, cadence: cadence, accountId: depositAccountID)))
+		}
 		await loadPicks()
 		moveOn()
 	}
@@ -282,11 +350,13 @@ public final class OnboardingFlow: Identifiable {
 
 	/// Hides what was not picked, then opens the assignment on what was.
 	private func applyPicks() async {
+		guard requireOwnBudget() else { return }
 		isWorking = true
 		defer { isWorking = false }
 		for command in picks.commands {
 			guard await workspace.perform(command) else { return }
 		}
+		await loadPicks()
 		await startAssign()
 		moveOn()
 	}
@@ -294,7 +364,7 @@ public final class OnboardingFlow: Identifiable {
 	/// A new envelope joins the picks, in the group that holds Miscellaneous or else the last one.
 	public func addCustomEnvelope() async {
 		let name = customEnvelopeName.trimmingCharacters(in: .whitespaces)
-		guard !name.isEmpty, let group = picks.groups.first(where: { $0.envelopes.contains { $0.name == "Miscellaneous" } }) ?? picks.groups.last else { return }
+		guard !name.isEmpty, requireOwnBudget(), let group = picks.groups.first(where: { $0.envelopes.contains { $0.name == "Miscellaneous" } }) ?? picks.groups.last else { return }
 		guard await workspace.perform(.createCategory(groupId: group.id, name: name)) else { return }
 		customEnvelopeName = ""
 		await loadPicks()
@@ -304,7 +374,8 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	private func startAssign() async {
-		let model = AssignModel(workspace: workspace)
+		guard requireOwnBudget() else { return }
+		let model = AssignModel(workspace: workspace, ownsBudget: { [weak self] in self?.ownsOpenBudget == true })
 		assign = model
 		await model.load()
 	}
@@ -313,6 +384,38 @@ public final class OnboardingFlow: Identifiable {
 	public func startAtAssignment() async {
 		guard entry == .finishSetup else { return }
 		await startAssign()
+	}
+
+	// MARK: Bank file
+
+	/// The accounts a bank file can go into, which are the ones the budget just made.
+	public var bankFileAccounts: [(id: String, name: String)] {
+		(workspace.overview?.accounts ?? []).filter { !$0.isInactive }.map { ($0.id, $0.name) }
+	}
+
+	public var bankFileTarget: (id: String, name: String)? {
+		let accounts = bankFileAccounts
+		return accounts.first { $0.id == bankFileAccountID } ?? accounts.first { $0.id == depositAccountID } ?? accounts.first
+	}
+
+	/// Opens the file picker. The window hands the chosen file back through `reviewBankFile`.
+	public func chooseBankFile() {
+		guard step == .bankFile, requireOwnBudget() else { return }
+		workspace.isTransactionFilePickerShown = true
+	}
+
+	/// Opens the review for the chosen file, into the account the person picked.
+	public func reviewBankFile(_ file: Data, named name: String) {
+		guard step == .bankFile, requireOwnBudget(), let target = bankFileTarget else { return }
+		let model = ImportTransactionsModel(workspace: workspace, file: file, fileName: name, accountID: target.id, accountName: target.name)
+		bankImport = model
+		workspace.transactionImport = model
+	}
+
+	/// What the review wrote, once the person applied it.
+	public var bankFileResult: String? {
+		guard let bankImport, let count = bankImport.appliedCount else { return nil }
+		return OnboardingWords.BankFile.added(count, into: bankImport.accountName)
 	}
 
 	private func moveOn() {

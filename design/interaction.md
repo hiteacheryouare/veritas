@@ -104,7 +104,9 @@ Emoji appear in empty states and success moments, one at the end of short copy: 
 - The lesson is a sample $2,400 paycheck that is dragged, or clicked, into five envelopes until To Budget reads $0. It reads and writes no budget. Help, Replay the budgeting lesson runs it again.
 - The first assignment uses the core for every figure. "I'll do this later" lands on the Budget screen with a banner that reopens just this step.
 - After landing, three coach marks point at To Budget, the month stepper and Move budget. Help, Show the tour again replays them, and Settings, Advanced, Reset all hints brings back every first-time hint.
-- Number format and first day of the week are never asked. The article link ("Read more about zero-sum budgeting") shows only when `LearnArticle.zeroSumBudgeting` has an address.
+- Number format and first day of the week are never asked. "Read more about zero-sum budgeting" opens `LearnArticle.zeroSumBudgeting` in the browser, from the lesson's last screen and from Help.
+- "Bank file" is a source tile. Its step follows the envelopes: pick the account, choose a QIF or OFX file, review what is in it, and Continue. The review is the File, Import Transactions sheet.
+- While the conversation or the lesson replay is up, the File menu's budget actions and Settings are disabled. The conversation only ever changes the budget it made or imported.
 
 ## Motion
 

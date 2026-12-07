@@ -127,7 +127,6 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private var collapsed: [URL: Set<String>] = [:]
 	private var pinned: [URL: [Pin]] = [:]
 	private var pending: Set<URL> = []
-	private var paychecks: [URL: PaycheckPlan] = [:]
 
 	public init() {}
 
@@ -139,14 +138,6 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 		lock.withLock {
 			if isPending { pending.insert(budget) } else { pending.remove(budget) }
 		}
-	}
-
-	public func paycheckPlan(for budget: URL) -> PaycheckPlan? {
-		lock.withLock { paychecks[budget] }
-	}
-
-	public func setPaycheckPlan(_ plan: PaycheckPlan?, for budget: URL) {
-		lock.withLock { paychecks[budget] = plan }
 	}
 
 	public func pins(for budget: URL) -> [Pin] {
@@ -188,7 +179,6 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 			collapsed[budget] = nil
 			pinned[budget] = nil
 			pending.remove(budget)
-			paychecks[budget] = nil
 			packets = packets.filter { !$0.key.hasPrefix("\(budget.path)|") }
 		}
 	}

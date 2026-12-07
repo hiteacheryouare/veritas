@@ -30,6 +30,9 @@ struct LessonView: View {
 		StepScroll(width: 760) {
 			SaysText(lesson.isComplete ? OnboardingWords.Lesson.doneTitle : OnboardingWords.Lesson.title)
 			SaysLine(lesson.isComplete ? OnboardingWords.Lesson.doneLine : OnboardingWords.Lesson.line)
+			if lesson.isComplete {
+				SaysLine(OnboardingWords.Lesson.overspendLine)
+			}
 			paycheckCard
 			LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Spacing.s3)], spacing: Spacing.s3) {
 				ForEach(lesson.envelopes) { envelope in
@@ -57,8 +60,10 @@ struct LessonView: View {
 			guard let placed else { return }
 			if lesson.isComplete {
 				note = nil
+				AccessibilityNotification.Announcement("\(OnboardingWords.Lesson.doneTitle) \(ToBudgetWords.allAssigned)").post()
 			} else {
 				note = OnboardingWords.Lesson.note(placedInto: placed) ?? (lesson.envelopesLeft == 1 ? OnboardingWords.Lesson.oneLeft : nil)
+				AccessibilityNotification.Announcement("\(note ?? "") \(OnboardingWords.Lesson.toBudget) \(format.currency(lesson.toBudget))").post()
 			}
 		}
 	}
@@ -76,7 +81,6 @@ struct LessonView: View {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
 					Text(OnboardingWords.Lesson.toBudget)
 						.font(.text(.heading, weight: .semibold))
-						.opacity(0.85)
 					if done {
 						HStack(spacing: Spacing.s3) {
 							CheckPop(size: 40, symbol: 22, fill: Color.textOnToBudgetDone, mark: .toBudgetDone)

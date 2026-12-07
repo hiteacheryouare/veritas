@@ -79,9 +79,6 @@ public protocol LocalBudgetSettings: Sendable {
 	/// Onboarding ended before the first assignment, so the Budget screen offers to finish it.
 	func isSetupPending(for budget: URL) -> Bool
 	func setSetupPending(_ pending: Bool, for budget: URL)
-	/// What onboarding was told about the paycheck.
-	func paycheckPlan(for budget: URL) -> PaycheckPlan?
-	func setPaycheckPlan(_ plan: PaycheckPlan?, for budget: URL)
 	/// Drops everything kept here for a budget that was deleted.
 	func forget(_ budget: URL)
 }
@@ -89,8 +86,6 @@ public protocol LocalBudgetSettings: Sendable {
 public extension LocalBudgetSettings {
 	func isSetupPending(for budget: URL) -> Bool { false }
 	func setSetupPending(_ pending: Bool, for budget: URL) {}
-	func paycheckPlan(for budget: URL) -> PaycheckPlan? { nil }
-	func setPaycheckPlan(_ plan: PaycheckPlan?, for budget: URL) {}
 }
 
 public extension AuditCheck {

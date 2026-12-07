@@ -30,10 +30,15 @@ private struct AssignContent: View {
 		assign.month.date()?.formatted(.dateTime.month(.wide)) ?? ""
 	}
 
+	private var line: String {
+		if assign.isAllAssigned { return OnboardingWords.Assign.nextPaycheck }
+		return assign.isOver ? OnboardingWords.Assign.overLine : OnboardingWords.Assign.line(zero: assign.format.currency(0))
+	}
+
 	var body: some View {
 		StepScroll(width: 760) {
 			SaysText(assign.isAllAssigned ? OnboardingWords.Assign.assigned(monthName) : OnboardingWords.Assign.title)
-			SaysLine(assign.isAllAssigned ? OnboardingWords.Assign.nextPaycheck : OnboardingWords.Assign.line)
+			SaysLine(line)
 			card
 			GroupedRows {
 				ForEach(assign.rows) { row in
@@ -69,7 +74,6 @@ private struct AssignContent: View {
 				VStack(alignment: .leading, spacing: Spacing.s1) {
 					Text(OnboardingWords.Assign.toBudget)
 						.font(.text(.heading, weight: .semibold))
-						.opacity(0.85)
 					if done {
 						HStack(spacing: Spacing.s3) {
 							CheckPop(size: 40, symbol: 22, fill: Color.textOnToBudgetDone, mark: .toBudgetDone)

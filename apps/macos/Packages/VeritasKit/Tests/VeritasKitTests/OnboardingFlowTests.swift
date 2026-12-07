@@ -162,21 +162,20 @@ struct OnboardingFlowTests {
 		#expect(flow.paycheckProblem == nil)
 	}
 
-	@Test func thePaycheckIsKeptBesideTheBudgetOnceItExists() async throws {
+	@Test func theTypicalDepositIsWrittenToTheBudgetThroughTheCoreOnceItExists() async throws {
 		let flow = try await startFlow()
 		await walk(flow, to: .income)
 		flow.paycheckText = "2,000"
 		flow.cadence = .weekly
 		await walk(flow, to: .envelopes)
-		let directory = try #require(workspace.overview?.directory)
-		#expect(settings.paycheckPlan(for: directory) == PaycheckPlan(amount: 200_000, cadence: .weekly))
+		#expect(library.session.commands.contains(.setTypicalDeposit(deposit: TypicalDepositInput(amount: 200_000, cadence: .weekly, accountId: "checking"))))
 	}
 
-	@Test func aBlankPaycheckKeepsNothing() async throws {
+	@Test func aBlankPaycheckWritesNothing() async throws {
 		let flow = try await startFlow()
 		await walk(flow, to: .envelopes)
-		let directory = try #require(workspace.overview?.directory)
-		#expect(settings.paycheckPlan(for: directory) == nil)
+		let wrote = library.session.commands.contains { if case .setTypicalDeposit = $0 { true } else { false } }
+		#expect(!wrote)
 	}
 
 	// MARK: Back
@@ -358,5 +357,200 @@ struct OnboardingFlowTests {
 		#expect(workspace.lessonReplay == nil)
 		#expect(workspace.phase == .empty)
 		#expect(library.created.isEmpty)
+	}
+
+	// MARK: A budget the flow didn't make
+
+	private func openBudget(named name: String) async -> OnboardingSession {
+		let real = OnboardingSession(name: name)
+		library.session = real
+		await workspace.reopen(directory: URL(filePath: "/tmp/budgets/\(name)"))
+		return real
+	}
+
+	@Test func aFailedImportWithABudgetOpenShowsNothingFoundAndTrashesNothing() async throws {
+		_ = await openBudget(named: "Real")
+		library.importError = .NotAnActualBudget(message: "Not an Actual budget.")
+		let flow = try await startFlow()
+		flow.choose(source: .actual)
+		await flow.advance()
+		await flow.advance()
+		await flow.importActualZip(URL(filePath: "/tmp/other.zip"))
+		#expect(flow.found == nil, "the old budget's counts aren't what was found")
+		await flow.discardImport()
+		#expect(library.trashed.isEmpty)
+		#expect(workspace.phase == .open)
+		#expect(workspace.overview?.name == "Real")
+	}
+
+	@Test func aFailedCreateWithABudgetOpenStaysOnAccountsAndLeavesTheOldBudgetAlone() async throws {
+		let real = await openBudget(named: "Real")
+		library.createError = .Storage(message: "disk I/O error")
+		let flow = try await startFlow()
+		await walk(flow, to: .accounts)
+		await flow.advance()
+		#expect(flow.step == .accounts)
+		#expect(!flow.hasBudget)
+		library.createError = nil
+		await flow.advance()
+		#expect(flow.step == .envelopes, "the retry makes the budget")
+		#expect(real.commands.isEmpty, "nothing was written into the old budget")
+	}
+
+	@Test func aBudgetOpenedMidFlowIsNeverHiddenInOrAssignedInto() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .envelopes)
+		let other = await openBudget(named: "Other")
+		await flow.advance()
+		#expect(flow.step == .envelopes)
+		#expect(flow.problem == OnboardingWords.Chrome.budgetChanged)
+		#expect(other.commands.isEmpty)
+	}
+
+	@Test func assigningIntoABudgetOpenedMidFlowWritesNothing() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .assign)
+		let assign = try #require(flow.assign)
+		let other = await openBudget(named: "Other")
+		assign.edit("rent", text: "100")
+		await assign.commit("rent")
+		await assign.putRest(into: "savings")
+		#expect(other.commands.isEmpty)
+	}
+
+	@Test func theImportCantBeDiscardedWhileADifferentBudgetIsOpen() async throws {
+		let flow = try await startFlow()
+		flow.choose(source: .actual)
+		await flow.advance()
+		await flow.advance()
+		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
+		_ = await openBudget(named: "Other")
+		await flow.discardImport()
+		#expect(library.trashed.isEmpty)
+	}
+
+	@Test func onboardingAndTheLessonReplayCoverThePage() async throws {
+		#expect(!workspace.isPageCovered)
+		workspace.startNewBudget()
+		#expect(workspace.isPageCovered, "File-menu actions are disabled while the conversation is up")
+		workspace.onboarding?.close()
+		#expect(!workspace.isPageCovered)
+		workspace.replayLesson()
+		#expect(workspace.isPageCovered)
+		workspace.endLessonReplay()
+		#expect(!workspace.isPageCovered)
+	}
+
+	@Test func turningAnImportDownReopensTheBudgetThatWasOpen() async throws {
+		_ = await openBudget(named: "Real")
+		let flow = try await startFlow()
+		flow.choose(source: .actual)
+		await flow.advance()
+		await flow.advance()
+		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
+		#expect(workspace.overview?.name == "Imported")
+		library.session = OnboardingSession(name: "Real")
+		await flow.discardImport()
+		#expect(library.trashed.count == 1)
+		#expect(workspace.overview?.name == "Real", "the budget that was open comes back")
+	}
+
+	@Test func closingOnAnImportThatWasReadKeepsItWithoutASetupBanner() async throws {
+		let flow = try await startFlow()
+		flow.choose(source: .actual)
+		await flow.advance()
+		await flow.advance()
+		await flow.importActualZip(URL(filePath: "/tmp/export.zip"))
+		flow.close()
+		#expect(workspace.phase == .open)
+		#expect(!workspace.isSetupPending)
+	}
+
+	// MARK: Picks after Back
+
+	@Test func repickingAnEnvelopeAfterBackUnhidesIt() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .envelopes)
+		await flow.advance()
+		#expect(library.session.hidden("hobbies"))
+		await flow.goBack()
+		#expect(flow.step == .envelopes)
+		flow.picks.toggle("hobbies")
+		await flow.advance()
+		#expect(!library.session.hidden("hobbies"))
+	}
+
+	@Test func theRestGoesToMiscellaneousWhenNoSavingsEnvelopeIsPicked() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .envelopes)
+		flow.picks.toggle("savings")
+		await flow.advance()
+		let assign = try #require(flow.assign)
+		#expect(assign.restTarget?.name == "Miscellaneous")
+		await flow.goBack()
+		flow.picks.toggle("misc")
+		await flow.advance()
+		#expect(flow.assign?.restTarget == nil, "no button rather than Interest and Fees")
+	}
+
+	// MARK: Return
+
+	@Test func pressingReturnTwiceAtOnceMovesOneStep() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .income)
+		let shown = flow.step
+		await flow.advance(from: shown)
+		await flow.advance(from: shown)
+		#expect(flow.step == .paycheckSavings, "a second Return from the same screen is dropped")
+	}
+
+	// MARK: Bank file
+
+	private func startBankFlow() async throws -> (WorkspaceModel, OnboardingFlow) {
+		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true)
+		bank.startNewBudget()
+		let flow = try #require(bank.onboarding)
+		await flow.loadCurrencies()
+		flow.choose(source: .bankFile)
+		return (bank, flow)
+	}
+
+	@Test func theBankFileStepImportsIntoTheAccountThePaycheckLandsIn() async throws {
+		let (bank, flow) = try await startBankFlow()
+		await walk(flow, to: .bankFile)
+		#expect(flow.step == .bankFile)
+		#expect(flow.bankFileTarget?.id == "checking")
+		flow.chooseBankFile()
+		#expect(bank.isTransactionFilePickerShown)
+		flow.bankFileAccountID = "savings-account"
+		bank.reviewTransactionFile(Data("file".utf8), named: "statement.ofx")
+		let review = try #require(bank.transactionImport)
+		#expect(review.accountName == "Savings")
+		await review.load()
+		#expect(await review.apply())
+		#expect(flow.bankFileResult == "Added 1 transaction to Savings.")
+		await flow.advance()
+		#expect(flow.step == .assign)
+	}
+
+	@Test func theBankFileStepCanBeSkippedWithoutAFile() async throws {
+		let (_, flow) = try await startBankFlow()
+		await walk(flow, to: .bankFile)
+		#expect(flow.canContinue)
+		#expect(flow.bankFileResult == nil)
+		await flow.advance()
+		#expect(flow.step == .assign)
+	}
+
+	@Test func aFileChosenOutsideTheBankFileStepIsIgnored() async throws {
+		let (bank, flow) = try await startBankFlow()
+		bank.reviewTransactionFile(Data(), named: "x.ofx")
+		#expect(bank.transactionImport == nil)
+		#expect(flow.bankFileResult == nil)
+	}
+
+	@Test func theBankFileStepFollowsTheEnvelopesAndComesBeforeTheAssignment() async throws {
+		let (_, flow) = try await startBankFlow()
+		#expect(flow.path.suffix(3) == [.envelopes, .bankFile, .assign])
 	}
 }

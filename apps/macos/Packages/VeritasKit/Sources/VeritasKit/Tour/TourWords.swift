@@ -3,7 +3,7 @@ public enum TourWords {
 	public static func text(_ step: TourStep) -> String {
 		switch step {
 		case .toBudget:
-			"To Budget is the money you have that isn't in an envelope yet. Assign it until this reads $0."
+			"To Budget is the money you have that isn't in an envelope yet. Assign it until this reads zero."
 		case .month:
 			"Switch months here. The dot marks this month."
 		case .more:
