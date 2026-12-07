@@ -27,7 +27,8 @@ struct VeritasCommands: Commands {
 		if back { budgetMonths?.previous() } else { budgetMonths?.next() }
 	}
 
-	private var settingsOpen: Bool { model?.isSettingsShown == true }
+	private var pageCovered: Bool { model?.isPageCovered == true }
+	private var storyOpen: Bool { model?.wrappedStoryYear != nil }
 
 	var body: some Commands {
 		CommandGroup(replacing: .appInfo) {
@@ -41,7 +42,7 @@ struct VeritasCommands: Commands {
 		CommandGroup(replacing: .newItem) {
 			Button("Add Transaction…") { model?.perform(.addTransaction) }
 				.keyboardShortcut("n")
-				.disabled(!isOpen || settingsOpen)
+				.disabled(!isOpen || pageCovered)
 			Button("New Window") { openWindow(id: WorkspaceWindow.id) }
 				.keyboardShortcut("n", modifiers: [.command, .option])
 			Divider()
@@ -81,49 +82,49 @@ struct VeritasCommands: Commands {
 		CommandGroup(replacing: .undoRedo) {
 			Button(fieldUndo.undoTitle ?? model?.undoMenuTitle ?? UndoMenuTitle.undo(nil)) { undo(redo: false) }
 				.keyboardShortcut("z")
-				.disabled(fieldUndo.undoTitle == nil && model?.canUndo != true)
+				.disabled((fieldUndo.undoTitle == nil && model?.canUndo != true) || storyOpen)
 			Button(fieldUndo.redoTitle ?? model?.redoMenuTitle ?? UndoMenuTitle.redo(nil)) { undo(redo: true) }
 				.keyboardShortcut("z", modifiers: [.command, .shift])
-				.disabled(fieldUndo.redoTitle == nil && model?.canRedo != true)
+				.disabled((fieldUndo.redoTitle == nil && model?.canRedo != true) || storyOpen)
 		}
 		CommandGroup(after: .pasteboard) {
 			Divider()
 			Button("Find") { model?.isFindShown = true }
 				.keyboardShortcut("f")
-				.disabled(!isOpen || settingsOpen)
+				.disabled(!isOpen || pageCovered)
 		}
 		CommandGroup(before: .toolbar) {
 			Toggle("Dense", isOn: Binding(get: { model?.isDense ?? false }, set: { _ in model?.toggleDense() }))
 				.keyboardShortcut("d")
-				.disabled(model?.canToggleDense != true || settingsOpen)
+				.disabled(model?.canToggleDense != true || pageCovered)
 			Toggle("Show Hidden Envelopes", isOn: Binding(get: { model?.showsHiddenEnvelopes ?? false }, set: { model?.showsHiddenEnvelopes = $0 }))
-				.disabled(model?.canToggleDense != true)
+				.disabled(model?.canToggleDense != true || storyOpen)
 			Divider()
 		}
 		CommandMenu("Go") {
 			ForEach(Screen.sections, id: \.self) { screen in
 				Button(screen.title) { model?.go(to: .screen(screen)) }
 					.keyboardShortcut(KeyEquivalent(Character(String(screen.shortcutNumber ?? 0))))
-					.disabled(!isOpen || settingsOpen)
+					.disabled(!isOpen || pageCovered)
 			}
 			Divider()
 			Button("Previous Month") { step(back: true) }
 				.keyboardShortcut(.leftArrow, modifiers: .command)
-				.disabled(budgetMonths?.canGoBack != true || settingsOpen)
+				.disabled(budgetMonths?.canGoBack != true || pageCovered)
 			Button("Next Month") { step(back: false) }
 				.keyboardShortcut(.rightArrow, modifiers: .command)
-				.disabled(budgetMonths?.canGoForward != true || settingsOpen)
+				.disabled(budgetMonths?.canGoForward != true || pageCovered)
 			Divider()
 			Button("Go to Anything…") { model?.isPaletteShown = true }
 				.keyboardShortcut("k")
-				.disabled(!isOpen || settingsOpen)
+				.disabled(!isOpen || pageCovered)
 		}
 		CommandGroup(after: .help) {
 			Button("Show Tour") {
 				guard let model, let tour else { return }
 				Task { tour.replay(await model.tourBudget()) }
 			}
-			.disabled(!isOpen || tour == nil)
+			.disabled(!isOpen || tour == nil || storyOpen)
 		}
 		CommandMenu("Goal") {
 			Button("Close Goal…") { goalActions?.close?() }

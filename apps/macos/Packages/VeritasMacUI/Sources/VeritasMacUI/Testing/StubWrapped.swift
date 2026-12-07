@@ -85,6 +85,7 @@ enum StubWrapped {
 			7: 8_720_000, 8: 9_200_000, 9: 9_800_000, 10: 10_600_000, 11: 11_183_000
 		])
 		let dates = noSpendDates(run: ("2026-06-03", 9), every: 3, from: "2026-01-02", count: 87, last: last)
+		let evaluated = UInt32(Calendar(identifier: .gregorian).ordinality(of: .day, in: .year, for: CivilDate.date(last, calendar: Calendar(identifier: .gregorian)) ?? .distantPast) ?? 1)
 		return WrappedReport(
 			year: 2026, first: "2026-01-01", last: last, hasData: true,
 			totalIn: 8_421_000, totalOut: 6_140_000, net: 2_281_000, debtPaydown: 520_000, savings: 960_000,
@@ -112,10 +113,10 @@ enum StubWrapped {
 			otherPayees: 1_100_000,
 			biggestMonth: WrappedMonth(month: Month(year: 2026, month: 3), total: 812_000),
 			biggestVsTypical: 4_122,
-			noSpend: WrappedNoSpend(first: "2026-01-01", last: last, days: UInt32(dates.count), evaluatedDays: 324, longest: WrappedStreak(start: "2026-06-03", days: 9), current: isCurrent ? 3 : nil, dates: dates),
+			noSpend: WrappedNoSpend(first: "2026-01-01", last: last, days: UInt32(dates.count), evaluatedDays: evaluated, longest: WrappedStreak(start: "2026-06-03", days: 9), current: isCurrent ? 3 : nil, dates: dates),
 			completedGoalIds: ["vet", "tires"],
 			netWorthStart: 7_200_000, netWorthEnd: 11_183_000, netWorthChange: 3_983_000,
-			priorYear: WrappedPriorYear(totalIn: .basisPoints(value: 750), totalOut: .basisPoints(value: -320), net: .basisPoints(value: 4_100), from: nil),
+			priorYear: WrappedPriorYear(totalIn: .basisPoints(value: 750), totalOut: .basisPoints(value: -320), net: .basisPoints(value: 4_100), priorNet: 1_617_700, from: nil),
 			shares: WrappedShares(
 				outVsIn: 729, net: 271, debtPaydown: 62, savings: 114, biggestMonth: 132, netWorthChange: 553,
 				otherCategories: 219, otherGroups: 219, otherPayees: 224, typicalMonth: 94
@@ -124,7 +125,7 @@ enum StubWrapped {
 				.priorYear(measure: .totalIn, basisPoints: 750),
 				.biggestMonthVsTypical(month: Month(year: 2026, month: 3), basisPoints: 4_122),
 				.topCategoryShare(categoryId: "rent", tenths: 361),
-				.noSpendShare(days: 87, evaluatedDays: 324, tenths: 269)
+				.noSpendShare(days: UInt32(dates.count), evaluatedDays: evaluated, tenths: Int64((Double(dates.count) * 1000 / Double(evaluated)).rounded()))
 			],
 			months: series,
 			budgetName: "Household",

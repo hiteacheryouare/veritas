@@ -2,193 +2,113 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// Wrapped (R-WRAP-1, R-WRAP-2, design/wrapped-editorial.md): the year as an
-/// issue of facing pages, turned with the arrows, Space or the contents.
-/// Hide amounts shows the core's shares in place of every amount. Export
-/// saves this spread, every spread, or the issue as a PDF.
+/// Wrapped under Insights (R-WRAP-1, design/wrapped-story.md): the years on
+/// offer. In December this year's story waits at the top; every month, the
+/// finished years are kept below, each to watch again or save as a PDF.
 struct WrappedScreen: View {
 	let workspace: WorkspaceModel
-	@State private var model: WrappedModel
-	@FocusState private var hasKeyFocus: Bool
-	/// Which way the last turn went, so the next spread comes in from that side.
-	@State private var isGoingBack = false
-	/// Spreads already seen this session show complete; a first view arrives in order.
-	@State private var seen: Set<String> = []
-	@Environment(\.colorScheme) private var colorScheme
+	@State private var archive: WrappedArchiveModel
+	@State private var pdfYear: PDFYear?
 
-	init(workspace: WorkspaceModel, model: WrappedModel? = nil) {
+	init(workspace: WorkspaceModel, archive: WrappedArchiveModel? = nil) {
 		self.workspace = workspace
-		_model = State(initialValue: model ?? WrappedModel(workspace: workspace))
+		_archive = State(initialValue: archive ?? WrappedArchiveModel(workspace: workspace))
 	}
 
-	private var palette: WrappedPalette { .of(colorScheme) }
-
 	var body: some View {
-		GeometryReader { proxy in
-			Group {
-				if let spread = model.spread {
-					if proxy.size.width < WrappedCanvas.narrow {
-						stacked(spread)
-					} else {
-						canvas(spread, in: proxy.size)
+		Group {
+			if !archive.isLoaded {
+				ScreenState(kind: .loading)
+			} else if archive.years.isEmpty {
+				ScreenState(kind: .empty(title: "No past years yet.", message: "This year's Wrapped opens in December."), identifier: "wrapped.empty")
+			} else {
+				ScrollView {
+					VStack(alignment: .leading, spacing: Spacing.s5) {
+						if let year = archive.currentYear {
+							current(year)
+						}
+						if !archive.archived.isEmpty {
+							VStack(alignment: .leading, spacing: Spacing.s2) {
+								Text("Past years")
+									.font(.text(.heading, weight: .semibold))
+									.foregroundStyle(.textPrimary)
+									.accessibilityAddTraits(.isHeader)
+								VStack(spacing: 0) {
+									ForEach(archive.archived, id: \.self) { year in
+										row(year)
+										if year != archive.archived.last { Divider() }
+									}
+								}
+								.background(RoundedRectangle(cornerRadius: Radius.section).fill(.surfaceGrouped))
+								.overlay(RoundedRectangle(cornerRadius: Radius.section).strokeBorder(.edgeGrouped))
+							}
+						}
 					}
-				} else {
-					ScreenState(kind: .loading)
+					.frame(maxWidth: 560, alignment: .leading)
+					.padding(Spacing.s6)
+					.frame(maxWidth: .infinity)
 				}
 			}
-			.frame(width: proxy.size.width, height: proxy.size.height)
 		}
-		.background(palette.window)
-		.background {
-			Button("Contents") { turn(to: model.spreads.firstIndex { $0.pages.contains { $0.kind == .contents } } ?? 0) }
-				.keyboardShortcut("[", modifiers: .command)
-				.opacity(0)
-				.accessibilityHidden(true)
+		.background(.surfaceWindow)
+		.navigationTitle("Wrapped")
+		.task(id: workspace.changeCount) { await archive.load() }
+		.sheet(item: $pdfYear) { pdf in
+			WrappedPDFSheet(workspace: workspace, year: pdf.id)
 		}
-		.environment(\.wrappedOpen) { index in turn(to: index) }
-		.focusable()
-		.focusEffectDisabled()
-		.focused($hasKeyFocus)
-		.restoresKeyFocus($hasKeyFocus)
-		.defaultFocus($hasKeyFocus, true)
-		.onKeyPress(keys: [.leftArrow, .rightArrow, .space, .home, .end]) { press in
-			switch press.key {
-			case .leftArrow: turn(to: model.index - 1)
-			case .rightArrow: turn(to: model.index + 1)
-			case .space: turn(to: model.index + (press.modifiers.contains(.shift) ? -1 : 1))
-			case .home: turn(to: 0)
-			default: turn(to: model.spreads.count - 1)
-			}
-			return .handled
-		}
-		.toolbar { toolbar }
-		.navigationTitle(model.title)
-		.task(id: workspace.changeCount) { await model.load() }
 		.containerIdentifier("screen.wrapped")
 	}
 
-	/// The large stepper under the spread; the spread leaves room for it.
-	private static let stepperHeight: CGFloat = 40
-
-	/// The spread at canvas size, scaled to fit and never above full size.
-	private func canvas(_ spread: WrappedSpread, in size: CGSize) -> some View {
-		let inset: CGFloat = 72
-		let steppers = Self.stepperHeight + Spacing.s2 * 2
-		let scale = min(1, (size.width - inset * 2) / WrappedCanvas.spread.width, (size.height - inset - steppers) / WrappedCanvas.spread.height)
-		return ZStack {
-			WrappedSpreadView(spread: spread, palette: palette, twin: model.issue(redacted: !model.hidesAmounts)?.spreads.first { $0.index == spread.index })
-				.environment(\.wrappedEntrance, !seen.contains(spread.id))
-				.onAppear { seen.insert(spread.id) }
-				.scaleEffect(scale)
-				.frame(width: WrappedCanvas.spread.width * scale, height: WrappedCanvas.spread.height * scale)
-				.compositingGroup()
-				.shadow(color: palette.shadow, radius: 24, y: 10)
-				.motion(.fast, value: model.hidesAmounts)
-				.id(spread.index)
-				.motionTransition(isGoingBack ? .turnBack : .turnForward)
+	private func current(_ year: Int32) -> some View {
+		let theme = WrappedTheme.of(.opening)
+		return VStack(alignment: .leading, spacing: Spacing.s3) {
+			Text(String(year))
+				.font(WrappedType.figure(72))
+				.foregroundStyle(theme.ink)
+			Text("Through \(WrappedWords.day(archive.season.today)).")
+				.font(WrappedType.detail(17))
+				.foregroundStyle(theme.ink.opacity(0.9))
+			HStack(spacing: Spacing.s2) {
+				Button("Watch \(year) Wrapped") { workspace.openWrappedStory(year: year) }
+					.controlSize(.large)
+					.buttonStyle(.borderedProminent)
+					.tint(theme.ink)
+					.foregroundStyle(theme.background)
+					.accessibilityIdentifier("wrapped.watch.\(year)")
+				pdfButton(year)
+					.foregroundStyle(theme.ink)
+			}
+			.padding(.top, Spacing.s2)
 		}
-		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.overlay(alignment: .bottom) {
-			ArrowStepper(
-				model.spread?.title ?? "",
-				previousTitle: "Previous spread", nextTitle: "Next spread",
-				previousID: "wrapped.previous", nextID: "wrapped.next",
-				canGoBack: model.canGoBack, canGoForward: model.canGoForward, scale: .large, keys: ("←", "→"), labelID: "wrapped.spreadLabel", widest: model.spreads.map(\.title).max { $0.count < $1.count },
-				previous: { turn(to: model.index - 1) },
-				next: { turn(to: model.index + 1) }
-			)
-			.padding(.bottom, Spacing.s2)
-		}
+		.padding(Spacing.s5)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.background(RoundedRectangle(cornerRadius: Radius.section).fill(theme.background))
+		.accessibilityElement(children: .contain)
+		.accessibilityIdentifier("wrapped.current")
 	}
 
-	/// A narrow window: the spread's pages one under the other, each a page wide.
-	private func stacked(_ spread: WrappedSpread) -> some View {
-		ScrollView {
-			VStack(spacing: 24) {
-				let twin = model.issue(redacted: !model.hidesAmounts)?.spreads.first { $0.index == spread.index }
-				ForEach(spread.pages) { page in
-					WrappedPageView(page: page, side: .single, palette: palette)
-						.environment(\.wrappedTwin, twin?.pages.first { $0.kind == page.kind })
-						.frame(width: WrappedCanvas.page.width, height: WrappedCanvas.page.height)
-						.background(palette.paper)
-						.compositingGroup()
-						.shadow(color: palette.shadow, radius: 12, y: 6)
-				}
-				HStack {
-					Button("Previous") { turn(to: model.index - 1) }.disabled(!model.canGoBack)
-					Spacer()
-					Button("Next") { turn(to: model.index + 1) }.disabled(!model.canGoForward)
-				}
-				.frame(width: WrappedCanvas.page.width)
-			}
-			.padding(24)
-			.frame(maxWidth: .infinity)
+	private func row(_ year: Int32) -> some View {
+		HStack {
+			Text(String(year))
+				.font(.text(.body, weight: .semibold))
+				.foregroundStyle(.textPrimary)
+			Spacer()
+			Button("Watch") { workspace.openWrappedStory(year: year) }
+				.accessibilityIdentifier("wrapped.watch.\(year)")
+			pdfButton(year)
 		}
-		.id(spread.index)
-		.motionTransition(isGoingBack ? .turnBack : .turnForward)
+		.padding(.horizontal, Spacing.s4)
+		.padding(.vertical, Spacing.s3)
+		.accessibilityElement(children: .contain)
+		.accessibilityIdentifier("wrapped.year.\(year)")
 	}
 
-	private func turn(to index: Int) {
-		guard index != model.index, model.spreads.indices.contains(index) else { return }
-		isGoingBack = index < model.index
-		model.show(index)
+	private func pdfButton(_ year: Int32) -> some View {
+		Button("Save as PDF…") { pdfYear = PDFYear(id: year) }
+			.accessibilityIdentifier("wrapped.pdf.\(year)")
 	}
 
-	@ToolbarContentBuilder private var toolbar: some ToolbarContent {
-		ToolbarItem(placement: .navigation) {
-			Picker("Year", selection: Binding(get: { model.year }, set: { year in Task { await model.choose(year) } })) {
-				ForEach(model.years, id: \.self) { Text(model.yearTitle($0)).tag($0) }
-			}
-			.pickerStyle(.menu)
-			.labelsHidden()
-			.fixedSize()
-			.accessibilityIdentifier("wrapped.yearPicker")
-		}
-		ToolbarItem(placement: .navigation) {
-			Menu {
-				ForEach(model.spreads) { spread in
-					Button(spread.title) { turn(to: spread.index) }
-				}
-			} label: {
-				Label("Contents", systemImage: "list.bullet")
-					.labelStyle(.titleAndIcon)
-			}
-			.disabled(model.spreads.count < 2)
-			.accessibilityIdentifier("wrapped.contents")
-		}
-		ToolbarItem(placement: .primaryAction) {
-			Toggle(isOn: $model.hidesAmounts) {
-				Label("Hide amounts", systemImage: "eye.slash")
-					.labelStyle(.titleAndIcon)
-			}
-			.toggleStyle(.button)
-			.accessibilityIdentifier("wrapped.hideAmounts")
-		}
-		ToolbarItem(placement: .primaryAction) {
-			Menu {
-				Section {
-					exportButton("This Spread as Image…", .spread, redacted: false, id: "wrapped.export.spread")
-					exportButton("All Spreads as Images…", .allSpreads, redacted: false, id: "wrapped.export.all")
-					exportButton("Issue as PDF…", .pdf, redacted: false, id: "wrapped.export.pdf")
-				}
-				Section("Without amounts") {
-					exportButton("This Spread as Image…", .spread, redacted: true, id: "wrapped.export.spread.redacted")
-					exportButton("All Spreads as Images…", .allSpreads, redacted: true, id: "wrapped.export.all.redacted")
-					exportButton("Issue as PDF…", .pdf, redacted: true, id: "wrapped.export.pdf.redacted")
-				}
-			} label: {
-				Label("Export", systemImage: "square.and.arrow.up")
-					.labelStyle(.titleAndIcon)
-			}
-			.disabled(model.report == nil)
-			.accessibilityIdentifier("wrapped.export")
-		}
-	}
-
-	private func exportButton(_ title: String, _ kind: WrappedExport.Kind, redacted: Bool, id: String) -> some View {
-		Button(title) {
-			Task { await WrappedExport.run(kind, model: model, redacted: redacted, paper: colorScheme, workspace: workspace) }
-		}
-		.accessibilityIdentifier(id)
+	private struct PDFYear: Identifiable {
+		let id: Int32
 	}
 }

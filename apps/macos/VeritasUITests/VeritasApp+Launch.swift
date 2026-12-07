@@ -5,9 +5,9 @@ extension XCUIApplication {
 	static let pinnedToday = "2026-11-15"
 
 	/// Launches against the in-app stub instead of the core, with no restored windows.
-	static func veritas(stub: String, _ extra: [String] = []) -> XCUIApplication {
+	static func veritas(stub: String, today: String = pinnedToday, _ extra: [String] = []) -> XCUIApplication {
 		let app = XCUIApplication()
-		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasStub", stub, "-VeritasToday", pinnedToday] + extra
+		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasStub", stub, "-VeritasToday", today] + extra
 		app.launch()
 		return app
 	}
