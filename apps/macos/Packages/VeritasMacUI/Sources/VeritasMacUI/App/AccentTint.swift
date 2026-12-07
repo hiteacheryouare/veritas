@@ -1,0 +1,44 @@
+import AppKit
+import Observation
+import VeritasDesign
+
+/// Carries the chosen accent to the parts SwiftUI's `.tint` doesn't reach: the
+/// selection and caret of every text field. AppKit has no public way to recolor
+/// its own controls app-wide (`NSTintConfiguration` only reaches sidebar rows), so
+/// views Veritas draws in AppKit read the accent tokens themselves, and the
+/// system's alerts and menus keep the system accent.
+@MainActor
+enum AccentTint {
+	private static var didInstall = false
+
+	static var selectionColor: NSColor { ColorToken.accentFill.nsColor.withAlphaComponent(0.4) }
+	static var caretColor: NSColor { ColorToken.accent.nsColor }
+
+	static func install() {
+		guard !didInstall else { return }
+		didInstall = true
+		NotificationCenter.default.addObserver(forName: NSText.didBeginEditingNotification, object: nil, queue: .main) { note in
+			let editor = note.object as? NSTextView
+			MainActor.assumeIsolated { editor.map(style) }
+		}
+		observeChoice()
+	}
+
+	static func style(_ textView: NSTextView) {
+		textView.selectedTextAttributes = [.backgroundColor: selectionColor]
+		textView.insertionPointColor = caretColor
+	}
+
+	private static func observeChoice() {
+		withObservationTracking {
+			_ = AccentSelection.shared.choice
+		} onChange: {
+			Task { @MainActor in
+				for window in NSApp.windows {
+					if let editor = window.fieldEditor(false, for: nil) as? NSTextView { style(editor) }
+				}
+				observeChoice()
+			}
+		}
+	}
+}

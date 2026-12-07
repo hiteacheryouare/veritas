@@ -117,7 +117,7 @@ private struct RuleRow: View {
 			.accessibilityIdentifier("rule.\(rule.id).menu")
 		case .bill(let scheduleId):
 			Button("Open bill") { model.openBill(scheduleId) }
-				.buttonStyle(.link)
+				.buttonStyle(.accentLink)
 				.accessibilityIdentifier("rule.\(rule.id).openBill")
 		case .editInActual(let reasons):
 			Button {

@@ -100,7 +100,7 @@ private struct ContributorTable: View {
 					GridRow(alignment: .firstTextBaseline) {
 						VStack(alignment: .leading, spacing: 2) {
 							Button(CardWords.scheduleName(row.name)) { openBill(row.scheduleId) }
-								.buttonStyle(.link)
+								.buttonStyle(.accentLink)
 								.font(.text(.body, weight: .medium))
 								.accessibilityIdentifier("forecast.contributor.\(row.scheduleId)")
 							if row.isAccountless {
@@ -138,7 +138,7 @@ private struct ContributorTable: View {
 				Button(showsAll ? CardWords.showTopFive : CardWords.showAllContributors) {
 					showsAll.toggle()
 				}
-				.buttonStyle(.link)
+				.buttonStyle(.accentLink)
 				.accessibilityIdentifier("forecast.contributors.showAll")
 			}
 		}

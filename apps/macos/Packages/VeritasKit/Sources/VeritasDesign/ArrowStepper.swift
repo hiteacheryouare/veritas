@@ -81,11 +81,14 @@ public struct StepperLabel: View {
 	let text: String
 	let id: String
 	let widest: String?
+	let marker: String?
 
-	public init(text: String, id: String, widest: String? = nil) {
+	/// With `marker`, a dot sits under the text and VoiceOver reads the marker's text instead.
+	public init(text: String, id: String, widest: String? = nil, marker: String? = nil) {
 		self.text = text
 		self.id = id
 		self.widest = widest
+		self.marker = marker
 	}
 
 	/// With `widest`, the label takes that text's width, so the arrows stay put as it changes.
@@ -94,7 +97,17 @@ public struct StepperLabel: View {
 			if let widest {
 				Text(widest).hidden().accessibilityHidden(true)
 			}
-			Text(text).accessibilityIdentifier(id)
+			Text(text)
+				.accessibilityLabel(marker ?? text)
+				.accessibilityIdentifier(id)
+		}
+		.overlay(alignment: .bottom) {
+			Circle()
+				.fill(Color.accent)
+				.frame(width: 5, height: 5)
+				.offset(y: 9)
+				.opacity(marker == nil ? 0 : 1)
+				.accessibilityHidden(true)
 		}
 	}
 }
@@ -112,12 +125,13 @@ extension ArrowStepper where Middle == StepperLabel {
 		keys: (previous: String, next: String) = ("⌘←", "⌘→"),
 		labelID: String,
 		widest: String? = nil,
+		marker: String? = nil,
 		previous: @escaping () -> Void,
 		next: @escaping () -> Void
 	) {
 		self.init(
 			previousTitle: previousTitle, nextTitle: nextTitle, previousID: previousID, nextID: nextID,
 			canGoBack: canGoBack, canGoForward: canGoForward, scale: scale, keys: keys, previous: previous, next: next
-		) { StepperLabel(text: label, id: labelID, widest: widest) }
+		) { StepperLabel(text: label, id: labelID, widest: widest, marker: marker) }
 	}
 }

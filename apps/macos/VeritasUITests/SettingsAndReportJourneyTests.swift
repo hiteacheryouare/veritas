@@ -87,7 +87,6 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		let app = openSettings(group: "actual")
 		XCTAssertTrue(app.buttons["Import from Actual…"].waitForExistence(timeout: 5))
 		XCTAssertTrue(app.buttons["Export to Actual…"].isEnabled)
-		app.buttons["settings.back"].click()
 		app.buttons["settings.group.appearance"].click()
 		let appearance = app.descendants(matching: .any)["settings.appearance"]
 		XCTAssertTrue(appearance.waitForExistence(timeout: 5))
@@ -97,16 +96,53 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testTheIndexListsGroupsAndAGroupSlidesInAndBack() {
+	func testTheSidebarListsEverySectionAndClickingOneOpensItOnTheRight() {
 		let app = openSettings()
-		for group in ["backups", "actual", "appearance"] {
+		for group in ["appearance", "budget", "layout", "nudges", "backups", "actual"] {
 			XCTAssertTrue(app.buttons["settings.group.\(group)"].exists, group)
 		}
-		attachScreenshot(of: app, named: "settings-index")
+		XCTAssertTrue(app.descendants(matching: .any)["settings.appearance"].exists, "Appearance is open first")
+		attachScreenshot(of: app, named: "settings-appearance")
 		app.buttons["settings.group.backups"].click()
 		XCTAssertTrue(app.buttons["settings.chooseBackupFolder"].waitForExistence(timeout: 5))
-		app.buttons["settings.back"].click()
-		XCTAssertTrue(app.buttons["settings.group.backups"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["settings.group.backups"].exists, "the sidebar stays while a section is open")
+	}
+
+	/// Not yet run: it needs Ryan's keyboard session.
+	@MainActor
+	func testTheBudgetLayoutAndNudgeSectionsHoldTheirControls() {
+		let app = openSettings(group: "budget")
+		let celebrate = app.switches["settings.celebrate"]
+		XCTAssertTrue(celebrate.waitForExistence(timeout: 5))
+		XCTAssertEqual(celebrate.value as? Int, 1, "on by default")
+		celebrate.click()
+		XCTAssertEqual(celebrate.value as? Int, 0)
+		celebrate.click()
+		XCTAssertTrue(app.switches["settings.showHidden"].exists)
+		attachScreenshot(of: app, named: "settings-budget")
+		app.buttons["settings.group.layout"].click()
+		let dense = app.switches["settings.dense"]
+		XCTAssertTrue(dense.waitForExistence(timeout: 5))
+		dense.click()
+		XCTAssertEqual(dense.value as? Int, 1)
+		dense.click()
+		app.buttons["settings.group.nudges"].click()
+		XCTAssertTrue(app.buttons["settings.showTour"].waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "settings-nudges")
+	}
+
+	/// Not yet run: it needs Ryan's keyboard session.
+	@MainActor
+	func testTheAccentSwatchesRecolorTheAppAndTheCloseButtonCloses() {
+		let app = openSettings(group: "appearance")
+		let cerulean = app.buttons["settings.accent.cerulean"]
+		XCTAssertTrue(cerulean.waitForExistence(timeout: 5))
+		cerulean.click()
+		XCTAssertTrue(cerulean.isSelected)
+		attachScreenshot(of: app, named: "settings-accent-cerulean")
+		app.buttons["settings.accent.indigo"].click()
+		app.buttons["settings.close"].click()
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 	}
 
 	@MainActor

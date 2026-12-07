@@ -11,6 +11,8 @@ struct ToBudgetCard: View {
 	let dense: Bool
 	let screen: BudgetScreenModel
 	let moveToCategory: () -> Void
+	/// Called when To Budget reaches $0, for the screen to play its burst.
+	var celebrate: () -> Void = {}
 	@State private var isShowingActions = false
 	@State private var isHovering = false
 
@@ -26,17 +28,54 @@ struct ToBudgetCard: View {
 
 	/// What VoiceOver reads for the card: the figure and, as on screen, what's held.
 	var accessibilityText: String {
-		["\(ToBudgetWords.label(state)) \(screen.format.currency(sheet.toBudget))", heldLine]
+		[sheet.allAssigned ? ToBudgetWords.allAssigned : nil, "\(ToBudgetWords.label(state)) \(screen.format.currency(sheet.toBudget))", heldLine]
 			.compactMap(\.self)
 			.joined(separator: ", ")
 	}
 
+	private var reading: ToBudgetCelebration.Reading {
+		ToBudgetCelebration.Reading(month: sheet.month, allAssigned: sheet.allAssigned)
+	}
+
+	private var hero: ToBudgetHero { ToBudgetHero(sheet: sheet, format: screen.format) }
+
 	var body: some View {
 		VStack(spacing: Spacing.s3) {
+			card
+				.tourAnchor(.toBudget)
+				.onChange(of: reading) { old, new in
+					if ToBudgetCelebration.plays(from: old, to: new) { celebrate() }
+				}
+			if let result = screen.quickResult {
+				ToBudgetResultLine(text: result, screen: screen)
+					.motionTransition(.reveal)
+			}
+		}
+		.frame(maxWidth: .infinity)
+		.motion(.settle, value: screen.quickResult)
+	}
+
+	private var isDone: Bool { sheet.allAssigned }
+
+	private var fill: Color {
+		if state == .overbudgeted { return .toBudgetOver }
+		return isDone ? .toBudgetDone : .accentFill
+	}
+
+	private var ink: Color { isDone ? .textOnToBudgetDone : .textOnAccent }
+
+	/// The card is a button laid under its content, so its label is the one
+	/// sentence VoiceOver reads and the stats and bar stay their own elements.
+	private var card: some View {
+		ZStack {
+			RoundedRectangle(cornerRadius: Radius.panel).fill(fill)
 			Button {
 				isShowingActions = true
 			} label: {
-				card
+				RoundedRectangle(cornerRadius: Radius.panel)
+					.fill(Color.surfaceScrim.opacity(isHovering ? 0.2 : 0))
+					.motion(.instant, value: isHovering)
+					.contentShape(.rect(cornerRadius: Radius.panel))
 			}
 			.buttonStyle(.plain)
 			.onHover { isHovering = $0 }
@@ -49,21 +88,51 @@ struct ToBudgetCard: View {
 			.accessibilityLabel(accessibilityText)
 			.accessibilityHint("Shows ways to assign it")
 			.accessibilityIdentifier("budget.toBudget")
-			.tourAnchor(.toBudget)
-			if let result = screen.quickResult {
-				ToBudgetResultLine(text: result, screen: screen)
-					.motionTransition(.reveal)
-			}
+			content
+				.padding(.vertical, dense ? Spacing.s3 : Spacing.s5)
+				.padding(.horizontal, Spacing.s6)
 		}
-		.frame(maxWidth: .infinity)
-		.motion(.settle, value: screen.quickResult)
+		.frame(minWidth: dense ? 420 : 560, maxWidth: 820)
+		.fixedSize(horizontal: false, vertical: true)
+		.motion(.sheet, value: fill)
 	}
 
-	private var card: some View {
-		VStack(spacing: dense ? Spacing.s1 : Spacing.s2) {
+	private var content: some View {
+		VStack(alignment: .leading, spacing: dense ? Spacing.s2 : Spacing.s4) {
+			HStack(alignment: .bottom, spacing: Spacing.s5) {
+				ZStack(alignment: .leading) {
+					if isDone {
+						allAssigned
+							.motionTransition(.fade)
+					} else {
+						amount
+							.motionTransition(.fade)
+					}
+				}
+				.allowsHitTesting(false)
+				.accessibilityHidden(true)
+				Spacer(minLength: Spacing.s4)
+				HeroStats(stats: hero.stats, ink: ink, dense: dense)
+			}
+			if !dense, !hero.entries.isEmpty {
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					AllocationBar(hero: hero, ink: ink)
+					AllocationLegend(hero: hero, ink: ink)
+				}
+				.allowsHitTesting(false)
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(ToBudgetHero.allocationLabel)
+				.accessibilityValue(hero.spoken)
+				.accessibilityIdentifier("budget.allocation")
+			}
+		}
+	}
+
+	private var amount: some View {
+		VStack(alignment: .leading, spacing: dense ? Spacing.s1 : Spacing.s2) {
 			Text(ToBudgetWords.label(state))
 				.font(.text(dense ? .body : .heading, weight: .semibold))
-				.foregroundStyle(.textSecondary)
+				.foregroundStyle(ink.opacity(0.85))
 			HStack(spacing: Spacing.s2) {
 				Image(systemName: tone.symbol ?? "tray.and.arrow.down")
 					.font(.system(size: dense ? 18 : 30, weight: .semibold))
@@ -73,26 +142,45 @@ struct ToBudgetCard: View {
 					.lineLimit(1)
 					.minimumScaleFactor(0.5)
 			}
-			.foregroundStyle(Color(tone.text))
-			if let heldLine {
-				Text(heldLine)
-					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
-			}
-			Image(systemName: "chevron.down")
-				.font(.system(size: 11, weight: .semibold))
-				.foregroundStyle(.textTertiary)
-				.accessibilityHidden(true)
+			.foregroundStyle(ink)
 		}
-		.padding(.vertical, dense ? Spacing.s3 : Spacing.s5)
-		.padding(.horizontal, Spacing.s6)
-		.frame(minWidth: dense ? 260 : 360)
-		.background(Color.accent.opacity(isHovering ? 0.1 : 0.06), in: .rect(cornerRadius: Radius.section))
-		.overlay {
-			RoundedRectangle(cornerRadius: Radius.section)
-				.strokeBorder(Color.accent.opacity(isHovering ? 0.45 : 0.25), lineWidth: 1)
+	}
+
+	/// The $0 state: a check and two words in place of the figure. A $0 amount
+	/// is still read to VoiceOver by the card's label.
+	private var allAssigned: some View {
+		HStack(spacing: Spacing.s3) {
+			CheckPop(size: dense ? 30 : 48, symbol: dense ? 16 : 26, fill: ink, mark: .toBudgetDone)
+			Text(ToBudgetWords.allAssigned)
+				.font(.text(dense ? .heading : .display, weight: .bold))
+				.foregroundStyle(ink)
+				.lineLimit(1)
+				.minimumScaleFactor(0.5)
+				.accessibilityIdentifier("budget.allAssigned")
 		}
-		.contentShape(.rect(cornerRadius: Radius.section))
+	}
+}
+
+/// The check that comes with "All assigned": it grows from 60% as it fades in,
+/// with no overshoot. With Reduce Motion it is simply there.
+private struct CheckPop: View {
+	let size: CGFloat
+	let symbol: CGFloat
+	let fill: Color
+	let mark: Color
+	@State private var shown = false
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+	var body: some View {
+		Image(systemName: "checkmark")
+			.font(.system(size: symbol, weight: .heavy))
+			.foregroundStyle(mark)
+			.frame(width: size, height: size)
+			.background(fill, in: .circle)
+			.scaleEffect(shown || reduceMotion ? 1 : 0.6)
+			.opacity(shown || reduceMotion ? 1 : 0)
+			.motion(.sheet, value: shown)
+			.onAppear { shown = true }
 	}
 }
 
@@ -108,7 +196,7 @@ private struct ToBudgetResultLine: View {
 				.foregroundStyle(.textSecondary)
 				.accessibilityIdentifier("budget.quickResult")
 			Button("Undo") { Task { await screen.undoQuickAction() } }
-				.buttonStyle(.link)
+				.buttonStyle(.accentLink)
 				.accessibilityIdentifier("budget.quickResult.undo")
 			Button {
 				screen.dismissQuickResult()

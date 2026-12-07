@@ -7,6 +7,12 @@ struct SettingsCatalogTests {
 		#expect(results.first?.target == "appearance.mode")
 	}
 
+	@Test func theAccentIsFoundByItsNameOrAColor() {
+		for query in ["accent", "colour", "cerulean"] {
+			#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == "appearance.accent" }, Comment(rawValue: query))
+		}
+	}
+
 	@Test func everyWordHasToMatch() {
 		#expect(SettingsCatalog.search("daily nonsense", groups: SettingsGroup.allCases).isEmpty)
 	}
@@ -32,7 +38,7 @@ struct SettingsCatalogTests {
 	}
 
 	@Test func everyEntryTargetIsUnique() {
-		let targets = SettingsCatalog.entries.map(\.target)
+		let targets = SettingsCatalog.entries().map(\.target)
 		#expect(Set(targets).count == targets.count)
 	}
 }

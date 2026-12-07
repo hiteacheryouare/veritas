@@ -54,7 +54,9 @@ struct ContrastTests {
 			for (surfaceName, token) in opaqueSurfaces {
 				let surface = token.value(dark: dark)
 				pairs.append(Pair(name: "focus-ring on \(surfaceName), \(mode)", foreground: ColorToken.focusRing.value(dark: dark), background: surface, use: .ui))
-				pairs.append(Pair(name: "accent-fill on \(surfaceName), \(mode)", foreground: ColorToken.accentFill.value(dark: dark), background: surface, use: .ui))
+				if !dark {
+					pairs.append(Pair(name: "accent-fill on \(surfaceName), \(mode)", foreground: ColorToken.accentFill.value(dark: dark), background: surface, use: .ui))
+				}
 			}
 			let sidebar = Self.sidebar(dark: dark)
 			let sidebarSelected = Contrast.over(ColorToken.surfaceSelected.value(dark: dark), sidebar)
@@ -76,6 +78,8 @@ struct ContrastTests {
 				}
 			}
 			pairs.append(Pair(name: "text-on-accent on accent-fill, \(mode)", foreground: ColorToken.textOnAccent.value(dark: dark), background: ColorToken.accentFill.value(dark: dark), use: .text))
+			pairs.append(Pair(name: "text-on-accent on to-budget-over, \(mode)", foreground: ColorToken.textOnAccent.value(dark: dark), background: ColorToken.toBudgetOver.value(dark: dark), use: .text))
+			pairs.append(Pair(name: "text-on-to-budget-done on to-budget-done, \(mode)", foreground: ColorToken.textOnToBudgetDone.value(dark: dark), background: ColorToken.toBudgetDone.value(dark: dark), use: .text))
 			pairs.append(Pair(name: "text-on-brand on brand, \(mode)", foreground: ColorToken.textOnBrand.value(dark: dark), background: ColorToken.brand.value(dark: dark), use: .text))
 		}
 		for dark in [false, true] {
@@ -89,11 +93,6 @@ struct ContrastTests {
 				for alpha in [0.14, 0.24] {
 					let button = Contrast.over(RGBA(0xffffff, alpha: alpha), surface)
 					pairs.append(Pair(name: "text-on-brand on a splash button (\(alpha)) over \(groundName), \(mode)", foreground: ColorToken.textOnBrand.value(dark: dark), background: button, use: .text))
-				}
-			}
-			for category in ColorToken.categories {
-				for surface in ColorToken.chartSurfaces {
-					pairs.append(Pair(name: "\(category) on \(surface), \(mode)", foreground: category.value(dark: dark), background: surface.value(dark: dark), use: .ui))
 				}
 			}
 		}
@@ -135,6 +134,108 @@ struct ContrastTests {
 		#expect(ColorToken.moneyLowFill.chartMark.dark == RGBA(0xf5b700))
 		#expect(ColorToken.moneyAvailableFill.chartMark.light == ColorToken.moneyAvailable.light)
 		#expect(ColorToken.chartExpense.chartEdge == .chartExpense)
+	}
+
+	/// The To Budget card's text at the strengths it is drawn: full strength everywhere, 85% for the
+	/// "To Budget:" caption on the accent and overbudgeted fills, and every strength over the card's
+	/// hover wash, which darkens the fill (the scrim at 20%) so the light ink gains contrast. The all-assigned teal draws full strength only: 85% is 3.79:1 there.
+	static func toBudgetCardPairs() -> [Pair] {
+		var cards: [(String, ColorToken, ColorToken, [Double])] = AccentChoice.allCases.map { ("\($0.title) card", $0.fill, .textOnAccent, [1, 0.85]) }
+		cards.append(("overbudgeted card", .toBudgetOver, .textOnAccent, [1, 0.85]))
+		cards.append(("all-assigned card", .toBudgetDone, .textOnToBudgetDone, [1]))
+		var pairs: [Pair] = []
+		for dark in [false, true] {
+			let mode = dark ? "dark" : "light"
+			for (name, fill, ink, strengths) in cards {
+				let base = fill.value(dark: dark)
+				let wash = ColorToken.surfaceScrim.value(dark: dark)
+				let hovered = Contrast.over(wash.with(alpha: wash.alpha * 0.2), base)
+				for (state, ground) in [("", base), (" hovered", hovered)] {
+					for strength in strengths {
+						let text = Contrast.over(ink.value(dark: dark).with(alpha: strength), ground)
+						pairs.append(Pair(name: "ink at \(strength) on the \(name)\(state), \(mode)", foreground: text, background: ground, use: .text))
+					}
+				}
+			}
+		}
+		return pairs
+	}
+
+	@Test func theToBudgetCardTextMeetsAAAtEveryStrengthItIsDrawn() {
+		for pair in Self.toBudgetCardPairs() {
+			#expect(pair.ratio >= pair.use.rawValue, "\(pair)")
+		}
+	}
+
+	@Test func theAllAssignedTealWouldFailAtTheOldReducedStrengths() {
+		for strength in [0.85, 0.9] {
+			let ink = Contrast.over(ColorToken.textOnToBudgetDone.value(dark: false).with(alpha: strength), ColorToken.toBudgetDone.light)
+			#expect(Contrast.ratio(ink, ColorToken.toBudgetDone.light) < Use.text.rawValue, "\(strength)")
+		}
+	}
+
+	static let seriesNames = ["raspberry", "sky", "copper", "aqua", "cobalt", "lime"]
+
+	/// Chart series and every accent's fill against the surfaces they sit on, at 3:1.
+	static func graphicPairs() -> [Pair] {
+		var pairs: [Pair] = []
+		for dark in [false, true] {
+			let mode = dark ? "dark" : "light"
+			for (index, series) in ChartPalette.series.enumerated() {
+				for (surfaceName, surface) in [("window", ColorToken.surfaceWindow), ("grouped", .surfaceGrouped), ("raised", .surfaceRaised)] {
+					pairs.append(Pair(name: "\(Self.seriesNames[index]) on \(surfaceName), \(mode)", foreground: series.value(dark: dark), background: surface.value(dark: dark), use: .ui))
+				}
+			}
+			for choice in AccentChoice.allCases {
+				for (surfaceName, surface) in Self.opaqueSurfaces {
+					pairs.append(Pair(name: "\(choice.title) accent fill on \(surfaceName), \(mode)", foreground: choice.fill.value(dark: dark), background: surface.value(dark: dark), use: .ui))
+				}
+			}
+		}
+		return pairs
+	}
+
+	/// The pairs that are under 3:1 by decision. Light sky, aqua and lime, and dark copper and
+	/// raspberry on the raised surface, are the approved palette's (design/tokens.md, Chart palette):
+	/// charts name them in legends and tables. A dark accent fill needs no 3:1 against a surface,
+	/// because what sits on it is text at 4.5:1 or better.
+	static let approvedGraphicExceptions: Set<String> = [
+		"Cerulean accent fill on field, dark",
+		"Cerulean accent fill on grouped, dark",
+		"Cerulean accent fill on raised, dark",
+		"Cerulean accent fill on window, dark",
+		"Graphite accent fill on field, dark",
+		"Graphite accent fill on grouped, dark",
+		"Graphite accent fill on raised, dark",
+		"Graphite accent fill on window, dark",
+		"Indigo accent fill on field, dark",
+		"Indigo accent fill on grouped, dark",
+		"Indigo accent fill on raised, dark",
+		"Indigo accent fill on window, dark",
+		"Pine accent fill on field, dark",
+		"Pine accent fill on grouped, dark",
+		"Pine accent fill on raised, dark",
+		"Pine accent fill on window, dark",
+		"aqua on grouped, light",
+		"aqua on raised, light",
+		"aqua on window, light",
+		"lime on grouped, light",
+		"lime on raised, light",
+		"lime on window, light",
+		"sky on grouped, light",
+		"sky on raised, light",
+		"sky on window, light",
+		"copper on raised, dark",
+		"raspberry on raised, dark"
+	]
+
+	@Test func everyChartSeriesAndAccentFillReaches3To1OrIsAnApprovedException() {
+		var below: Set<String> = []
+		for pair in Self.graphicPairs() where pair.ratio < pair.use.rawValue {
+			below.insert(pair.name)
+		}
+		#expect(below.subtracting(Self.approvedGraphicExceptions).isEmpty, "\(below.subtracting(Self.approvedGraphicExceptions).sorted())")
+		#expect(Self.approvedGraphicExceptions.subtracting(below).isEmpty, "an exception that now passes should be removed: \(Self.approvedGraphicExceptions.subtracting(below).sorted())")
 	}
 
 	@Test func theCheckCatchesAPairBelowItsThreshold() {

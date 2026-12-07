@@ -29,7 +29,7 @@ enum RegisterNotesText {
 		for segment in parseNotes(text: notes) {
 			switch segment {
 			case .text(let content):
-				result.append(NSAttributedString(string: oneLine(content), attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor]))
+				result.append(NSAttributedString(string: oneLine(content), attributes: [.font: font, .foregroundColor: ColorToken.textSecondary.nsColor]))
 			case .tag(let name):
 				result.append(TagChipImage.attachment(name: name, color: tags.color(of: name), hidden: tags.isHidden(name), font: font))
 			}
@@ -127,7 +127,7 @@ final class NoteMarkView: NSImageView {
 		super.init(frame: frame)
 		image = NSImage(systemSymbolName: "text.alignleft", accessibilityDescription: "Note")
 		symbolConfiguration = .init(pointSize: 11, weight: .regular)
-		contentTintColor = .tertiaryLabelColor
+		contentTintColor = ColorToken.textTertiary.nsColor
 		addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .inVisibleRect, .activeInKeyWindow], owner: self))
 	}
 

@@ -137,14 +137,7 @@ struct NetWorthForecastChart: View {
 
 enum ForecastColors {
 	/// 0 is the baseline, then the compared what-ifs in order.
-	static func color(_ series: Int) -> Color {
-		switch series {
-		case 0: .scenarioBaseline
-		case 1: .scenario1
-		case 2: .scenario2
-		default: .scenario3
-		}
-	}
+	static func color(_ series: Int) -> Color { .chartScenario(series) }
 }
 
 /// The line a series draws, as a legend swatch: the baseline dashed.
