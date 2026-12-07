@@ -166,7 +166,21 @@ fn w_9b_prior_year_net_from_a_negative_base_year_to_date() {
 	book.spend("Paycheck", "2027-02-10", 10000);
 	let result = wrap(&book, 2027, "2027-03-10");
 	assert_eq!(result.prior_year.net, Change::BasisPoints(15000));
+	assert_eq!(result.prior_year.prior_net, cents(-20000));
 	assert_eq!(result.prior_year.from, None);
+}
+
+#[test]
+fn w_9c_prior_year_net_comes_with_the_prior_nets_own_amount() {
+	let mut book = Book::household();
+	book.spend("Paycheck", "2026-02-01", 100000);
+	book.spend("Groceries", "2026-02-10", -60000);
+	book.spend("Paycheck", "2027-02-01", 150000);
+	book.spend("Groceries", "2027-02-10", -100000);
+	let result = wrap(&book, 2027, "2028-01-10");
+	assert_eq!(result.net, cents(50000));
+	assert_eq!(result.prior_year.net, Change::BasisPoints(2500));
+	assert_eq!(result.prior_year.prior_net, cents(40000));
 }
 
 #[test]
