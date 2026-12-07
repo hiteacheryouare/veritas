@@ -80,16 +80,27 @@ struct WorkspaceView: View {
 					assistant?.refresh()
 				}
 		}
-		.disabled(model.isSettingsShown)
+		.disabled(model.isPageCovered)
+		.toolbar(model.wrappedStoryYear == nil ? .automatic : .hidden, for: .windowToolbar)
 		.environment(\.focusRequest, model.focusRequest)
 		.onChange(of: model.isSettingsShown) { _, shown in
 			// The page is enabled again a turn later; ask for focus then.
 			if !shown { Task { @MainActor in model.focusRequest += 1 } }
 		}
-		.accessibilityHidden(model.isSettingsShown)
+		.accessibilityHidden(model.isPageCovered)
+		.overlay {
+			if let year = model.wrappedStoryYear {
+				WrappedStoryView(workspace: model, year: year)
+					.id(year)
+					.motionTransition(.fade)
+			}
+		}
 		.blur(radius: model.isSettingsShown && !reduceTransparency ? Blur.scrim : 0)
 		.motion(.overlay, value: model.isSettingsShown)
-		.onChange(of: model.overview?.directory) { model.isSettingsShown = false }
+		.onChange(of: model.overview?.directory) {
+			model.isSettingsShown = false
+			model.closeWrappedStory()
+		}
 		.overlay {
 			if model.isSettingsShown {
 				SettingsPopup(model: model)
