@@ -74,6 +74,7 @@ fn affects_classification(entity: &EntityRef) -> bool {
 			| EntityRef::MigrationApplied(_)
 			| EntityRef::AccountIdentity(_)
 			| EntityRef::CategoryEmoji(_)
+			| EntityRef::ImportSource(_)
 	)
 }
 

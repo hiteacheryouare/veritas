@@ -143,3 +143,15 @@ CREATE TABLE IF NOT EXISTS veritas_scenario_event (
 	every_weeks INTEGER CHECK (every_weeks > 0),
 	CHECK (every_months IS NULL OR every_weeks IS NULL)
 );
+
+-- D86 section 3: where each imported transaction came from, so a re-import of
+-- an overlapping file skips it. Actual ignores the table. A row outlives its
+-- transaction's deletion on purpose, so a row the user deleted stays deleted.
+CREATE TABLE IF NOT EXISTS veritas_import_source (
+	transaction_id TEXT PRIMARY KEY,
+	provider TEXT NOT NULL,
+	account_id TEXT NOT NULL,
+	external_id TEXT,
+	fingerprint TEXT,
+	batch_id TEXT NOT NULL
+);

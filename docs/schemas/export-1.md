@@ -1,0 +1,81 @@
+# veritas.export/1
+
+The file File › Export as JSON… writes, and the only file File › Import reads back as a whole budget. It holds everything Veritas models about one budget. The machine-readable form is [`export-1.schema.json`](export-1.schema.json) (JSON Schema, draft 2020-12). `crates/veritas-providers/tests/schema.rs` checks every fixture's export against it.
+
+Decision record: [D86](../adr/D86-import-export-providers.md).
+
+## Envelope
+
+```json
+{
+  "schema": "veritas.export/1",
+  "budget": { "budget_type": "envelope", "accounts": [], "…": [] },
+  "actual_origin": null
+}
+```
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `schema` | `"veritas.export/1"` | Name and major version. |
+| `budget` | object | The budget. Every key listed under Tables is present, even when its list is empty. |
+| `actual_origin` | base64 string or `null` | The Actual zip the budget came from, byte for byte, so a later Actual export can keep what Veritas doesn't model. `null` when the budget has none, or when the export left it out. |
+
+The file is UTF-8, pretty-printed, with keys in alphabetical order. Two exports of the same budget are byte for byte equal.
+
+## Value formats
+
+| Kind | Format | Example |
+| --- | --- | --- |
+| Amount | Decimal string with two places and an optional leading `-`. Never a JSON number. Every currency has two places, so in a yen budget stored `-150000` is `"-1500.00"`. The budget's currency is `budget.format.currency_code`. | `"-12.34"` |
+| Id | String. Veritas writes UUIDs. Budgets that came from Actual can carry other text. | `"2cf26d00-3bc3-4cd9-a05c-5d9552dd0e63"` |
+| Date | `YYYY-MM-DD` | `"2026-05-04"` |
+| Month | `YYYY-MM` | `"2026-05"` |
+| `sort_order` | JSON number. Actual orders rows by a floating point key, and the file keeps it exactly. | `1794225600001.0` |
+| Bytes | Standard base64 with padding. | `"QUJD"` |
+| Other text | UTF-8 string. Rule conditions, rule actions, widget meta and similar are JSON kept as text, exactly as Actual stores it. | |
+
+A column that can be empty is `null` when empty. A key is never left out.
+
+## Tables
+
+Each is a list of rows under `budget`. A deleted row keeps `tombstone: true` so a later Actual export deletes it there too.
+
+| Key | Row |
+| --- | --- |
+| `accounts`, `account_groups` | Accounts and the groups they sit in. |
+| `category_groups`, `categories` | Category groups and categories. |
+| `payees` | Payees. `transfer_account` marks the payee Actual keeps for transfers into an account. |
+| `transactions` | Transactions. `split` is `{ "role": "none" \| "parent" \| "child", "parent": id or null }`. `transfer` is the other leg's id. |
+| `budget_cells` | One envelope in one month. |
+| `holds`, `notes`, `settings`, `tax_tags`, `account_types` | Key and value pairs. |
+| `category_mapping`, `payee_mapping` | `{ "from", "to" }` pairs left by merges. |
+| `rules`, `schedules`, `schedule_json_paths`, `schedule_meta` | Rules, schedules and what Veritas adds to them. |
+| `tags` | Tags. |
+| `category_meta`, `account_meta`, `transaction_meta`, `loan_payment_parts`, `category_templates` | Veritas's own classification of rows Actual already has. |
+| `format` | Number format preferences. An object, not a list. |
+| `goals`, `scenarios`, `custom_reports`, `dashboard_pages`, `widgets`, `widget_overrides`, `migration_applied` | Goals, forecast scenarios, reports and dashboards. |
+| `account_identities`, `category_emoji` | The emoji, bank logo or image (base64 PNG) an account shows, and a category's emoji. |
+| `import_sources` | Where each imported transaction came from: provider, account, the file's own id, the fingerprint, and the import batch. This is what keeps a second import of the same file from adding anything. |
+
+## Reading it back
+
+An import of this file replaces nothing on its own. It builds a new budget and the user decides what to do with it.
+
+- A different `schema` name, or a version other than 1, is refused. The message names the version it found.
+- A key the importer doesn't know is refused, at any depth. A file from a newer Veritas fails loudly instead of losing data quietly.
+- A missing key, a wrong type, an amount that isn't a two-place decimal string, or two rows with the same id is refused, and the message names the path of the first one.
+- Nothing in the file is run or fetched.
+
+Exporting the imported budget again produces the same bytes, for a file Veritas wrote. A hand-edited file that writes `-0.00` or a leading zero (`007.00`) is read as the same value, but its re-export writes `0.00` and `7.00`, so it will not match byte for byte.
+
+## What the file leaves out
+
+| Left out | Why |
+| --- | --- |
+| Columns and tables only Actual uses (bank-sync fields, sync history, unknown widget and rule types) | They live in `actual_origin`. Without it the export says so before it's saved. |
+| Undo history | It describes one session. |
+| Snapshots and backups | They are separate files. |
+
+## Versioning
+
+Adding a key, or a value to an enum, is a new major version, because the importer refuses what it doesn't know.

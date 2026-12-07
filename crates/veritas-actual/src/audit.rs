@@ -501,6 +501,26 @@ fn references(data: &BudgetData, findings: &mut Findings) {
 			exists,
 		);
 	}
+	for (transaction, source) in &data.import_sources {
+		let exists = data.transactions.get(transaction).map(|_| false);
+		reference(
+			findings,
+			"veritas_import_source",
+			transaction.as_str(),
+			"transaction",
+			transaction.as_str(),
+			exists,
+		);
+		let exists = account(source.account.as_str()).map(|_| false);
+		reference(
+			findings,
+			"veritas_import_source",
+			transaction.as_str(),
+			"account",
+			source.account.as_str(),
+			exists,
+		);
+	}
 	for row_category in data.category_emoji.keys() {
 		let exists = category(row_category.as_str()).map(|_| false);
 		reference(

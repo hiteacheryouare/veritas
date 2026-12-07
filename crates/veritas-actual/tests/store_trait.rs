@@ -279,10 +279,11 @@ fn variant(change: &Change) -> &'static str {
 		Change::GoalRemoval(_) => "GoalRemoval",
 		Change::AccountIdentity(_) => "AccountIdentity",
 		Change::CategoryEmoji(_) => "CategoryEmoji",
+		Change::ImportSource(_) => "ImportSource",
 	}
 }
 
-const EVERY_VARIANT: [&str; 33] = [
+const EVERY_VARIANT: [&str; 34] = [
 	"Account",
 	"AccountGroup",
 	"CategoryGroup",
@@ -316,6 +317,7 @@ const EVERY_VARIANT: [&str; 33] = [
 	"GoalRemoval",
 	"AccountIdentity",
 	"CategoryEmoji",
+	"ImportSource",
 ];
 
 /// One event of every kind the schema stores (R-FC-2).
@@ -672,6 +674,16 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				emoji: Some("🛒".to_owned()),
 			}),
 		}),
+		Row::ImportSource(veritas_domain::ImportSourceRow {
+			transaction: transaction.id.clone(),
+			value: Some(veritas_domain::ImportSource {
+				provider: "ofx".to_owned(),
+				account: account.id.clone(),
+				external_id: Some("FIT-1".to_owned()),
+				fingerprint: None,
+				batch: "batch-1".to_owned(),
+			}),
+		}),
 	];
 	let mut seen = std::collections::BTreeSet::new();
 	let mut run = |data: &mut BudgetData, rows: Vec<Row>| {
@@ -876,6 +888,14 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 			}),
 			Row::CategoryEmoji(row) => Row::CategoryEmoji(veritas_domain::CategoryEmojiRow {
 				value: Some(veritas_domain::CategoryEmoji { emoji: None }),
+				..row
+			}),
+			Row::ImportSource(row) => Row::ImportSource(veritas_domain::ImportSourceRow {
+				value: row.value.map(|value| veritas_domain::ImportSource {
+					external_id: None,
+					fingerprint: Some("v1|a|2026-01-05|-450|cafe|0".to_owned()),
+					..value
+				}),
 				..row
 			}),
 		})

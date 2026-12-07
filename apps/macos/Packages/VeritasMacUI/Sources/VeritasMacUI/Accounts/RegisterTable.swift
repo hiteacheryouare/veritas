@@ -219,6 +219,7 @@ struct RegisterTable: NSViewRepresentable {
 		func tableViewSelectionDidChange(_ notification: Notification) {
 			guard let table else { return }
 			model.selection = Set(table.selectedRowIndexes.compactMap { model.row(at: $0)?.id })
+			Task { await model.refreshMakeTransfer() }
 		}
 
 		func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
@@ -261,6 +262,10 @@ struct RegisterTable: NSViewRepresentable {
 			add("Edit…", enabled: editable && rows.count == 1) { [weak self] in self?.parent.open(row) }
 			add("Duplicate", enabled: editable && rows.count == 1) { [weak self] in Task { await self?.model.duplicate(row.id) } }
 			menu.addItem(.separator())
+			if rows.count == 2, model.canMakeTransfer {
+				add("Make Transfer", enabled: editable) { [weak self] in Task { await self?.model.makeTransfer() } }
+				menu.addItem(.separator())
+			}
 			let cleared = rows.allSatisfy(\.cleared)
 			add(cleared ? "Mark Uncleared" : "Mark Cleared", enabled: editable && rows.contains { !$0.reconciled }) { [weak self] in
 				Task { await self?.model.setCleared(rows.filter { !$0.reconciled }.map(\.id), !cleared) }
