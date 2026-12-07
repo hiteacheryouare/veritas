@@ -454,7 +454,11 @@ fn read_only_reason(reason: NotABill) -> BillReadOnlyReason {
 	}
 }
 
-fn summary(data: &BudgetData, id: &ScheduleId, today: CivilDate) -> Result<BillSummary, CoreError> {
+pub(crate) fn summary(
+	data: &BudgetData,
+	id: &ScheduleId,
+	today: CivilDate,
+) -> Result<BillSummary, CoreError> {
 	let schedule = data
 		.schedules
 		.get(id)

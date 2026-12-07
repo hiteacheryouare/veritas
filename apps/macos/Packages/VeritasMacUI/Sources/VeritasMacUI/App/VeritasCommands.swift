@@ -66,6 +66,8 @@ struct VeritasCommands: Commands {
 				Task { await ExportPanel.run(for: model) }
 			}
 			.disabled(!isOpen || model?.canExport != true)
+			Button("Share with an AI…") { model?.perform(.shareWithAI) }
+				.disabled(!isOpen || pageCovered)
 			Button("Upgrade to Veritas Features…") { model?.showUpgrade() }
 				.disabled(!isOpen || model?.readOnly != nil)
 			Button("Close Budget") {

@@ -768,7 +768,7 @@ fn sheet_sections(
 		.collect()
 }
 
-fn balance_sheet(
+pub(crate) fn balance_sheet(
 	budget: &BudgetData,
 	classification: &Classification,
 	as_of: CivilDate,
