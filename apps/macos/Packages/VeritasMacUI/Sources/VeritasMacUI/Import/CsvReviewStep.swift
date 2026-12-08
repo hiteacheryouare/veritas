@@ -1,0 +1,161 @@
+import SwiftUI
+import VeritasCore
+import VeritasDesign
+import VeritasKit
+
+/// The plan before anything is written: what the file adds, what it leaves
+/// out and why, the rows that look like ones the user entered, and whether to
+/// remember the mapping (CSV-6.4).
+struct CsvReviewStep: View {
+	@Bindable var model: CsvImportModel
+
+	private var matched: [CsvPreviewRow] {
+		model.needsChoice.filter { if case .matched = $0.row.status { true } else { false } }
+	}
+
+	private var heldBack: [CsvPreviewRow] {
+		model.needsChoice.filter { if case .heldBack = $0.row.status { true } else { false } }
+	}
+
+	var body: some View {
+		if let preview = model.preview {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				ForEach(preview.warnings, id: \.self) { Text($0).foregroundStyle(.textSecondary) }
+				if model.added + model.linked == 0 && model.needsChoice.isEmpty {
+					Text(ImportWords.nothingNew).foregroundStyle(.textSecondary)
+				}
+				if preview.summary.importedBefore > 0 {
+					Text(ImportWords.alreadyImported(Int(preview.summary.importedBefore))).foregroundStyle(.textSecondary)
+				}
+				rows(CsvWords.needsChoiceHeading, matched, id: "matched", preview: preview)
+				rows(CsvWords.heldBackHeading, heldBack, id: "heldBack", preview: preview)
+				if !preview.losses.isEmpty {
+					VStack(alignment: .leading, spacing: Spacing.s1) {
+						ForEach(preview.losses, id: \.self) { line in
+							Text(line).font(.text(.caption)).foregroundStyle(.textSecondary)
+						}
+					}
+					.fixedSize(horizontal: false, vertical: true)
+					.accessibilityIdentifier("csv.losses")
+				}
+				if let balance = preview.ledgerBalance {
+					Text(CsvWords.balanceOffered(balance, format: model.format)).font(.text(.caption)).foregroundStyle(.textSecondary)
+				}
+				Toggle(ImportWords.markCleared, isOn: $model.markCleared).accessibilityIdentifier("csv.cleared")
+				remember
+			}
+		}
+	}
+
+	@ViewBuilder private func rows(_ title: String, _ rows: [CsvPreviewRow], id: String, preview: CsvImportPreview) -> some View {
+		if !rows.isEmpty {
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				HStack {
+					Text(title).font(.text(.body, weight: .semibold))
+					Spacer()
+					Text(CsvWords.rows(rows.count)).font(.figures(.body)).foregroundStyle(.textSecondary)
+				}
+				GroupedRows {
+					ForEach(Array(rows.enumerated()), id: \.element.row.index) { position, entry in
+						if position > 0 { Divider().padding(.leading, Spacing.s4) }
+						ChoiceRow(model: model, entry: entry, account: accountName(entry, preview))
+					}
+				}
+			}
+			.accessibilityIdentifier("csv.group.\(id)")
+		}
+	}
+
+	private func accountName(_ entry: CsvPreviewRow, _ preview: CsvImportPreview) -> String? {
+		preview.accounts.indices.contains(Int(entry.account)) ? preview.accounts[Int(entry.account)].name : nil
+	}
+
+	@ViewBuilder private var remember: some View {
+		if model.offersRemember {
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				Toggle(CsvWords.remember, isOn: $model.remember).accessibilityIdentifier("csv.remember")
+				if model.remember {
+					TextField(CsvWords.mappingNameLabel, text: $model.mappingName)
+						.textFieldStyle(.roundedBorder)
+						.frame(width: 280)
+						.accessibilityIdentifier("csv.mappingName")
+					if let saved = model.changedSaved {
+						Picker("Save", selection: $model.saveChoice) {
+							Text(CsvWords.saveAsNew).tag(CsvImportModel.SaveChoice.saveAsNew)
+							Text(CsvWords.updateSaved(saved.name)).tag(CsvImportModel.SaveChoice.update(saved.id))
+						}
+						.pickerStyle(.radioGroup)
+						.labelsHidden()
+						.accessibilityIdentifier("csv.saveChoice")
+					}
+				}
+			}
+		}
+	}
+}
+
+private struct ChoiceRow: View {
+	let model: CsvImportModel
+	let entry: CsvPreviewRow
+	let account: String?
+
+	private var row: ImportPreviewRow { entry.row }
+
+	private var isMatch: Bool {
+		if case .matched = row.status { true } else { false }
+	}
+
+	private var summary: String {
+		var parts = [row.payee ?? "No payee"]
+		if let notes = row.notes, !notes.isEmpty { parts.append(notes) }
+		if let account { parts.append(account) }
+		return parts.joined(separator: ", ")
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
+				if isMatch {
+					Text(summary)
+				} else {
+					Toggle(isOn: Binding(get: { model.action(for: row) == .add }, set: { on in model.choose(on ? .add : .skip, for: row) })) {
+						Text(summary)
+					}
+					.toggleStyle(.checkbox)
+				}
+				Spacer(minLength: Spacing.s3)
+				Text(row.date).foregroundStyle(.textSecondary)
+				Text(model.format.currency(row.amount)).font(.figures(.body))
+			}
+			if case .matched(let existing, _) = row.status {
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					Text("Yours: \(existing.date), \(model.format.currency(existing.amount))" + (existing.payee.map { ", \($0)" } ?? ""))
+						.font(.text(.caption)).foregroundStyle(.textSecondary)
+					Picker(ImportWords.choiceLabel(for: summary), selection: Binding(get: { model.action(for: row) }, set: { model.choose($0, for: row) })) {
+						ForEach(row.allowedActions, id: \.self) { Text(label($0)).tag($0) }
+					}
+					.pickerStyle(.segmented)
+					.labelsHidden()
+					.accessibilityIdentifier("csv.choice.\(row.index)")
+				}
+			}
+			if case .heldBack(let reason) = row.status {
+				Text(reason == .openingBalance ? "A transfer to this same account, which is how some files write an opening balance." : "Dated before this account's starting balance.")
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+			}
+		}
+		.font(.text(.body))
+		.padding(.horizontal, Spacing.s4)
+		.padding(.vertical, Spacing.s2)
+		.accessibilityIdentifier("csv.row.\(row.index)")
+	}
+
+	private func label(_ action: ImportRowAction) -> String {
+		switch action {
+		case .attach: ImportWords.link
+		case .add: ImportWords.addAsNew
+		case .skip: ImportWords.leaveOut
+		}
+	}
+}

@@ -148,6 +148,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let forecastStore = StubForecast()
 	private let upgradeStore = StubUpgrade()
 	private let identityStore = StubIdentity()
+	private let csvStore = StubCsv()
 
 	init(readOnly: ReadOnlyKind?, hasFindings: Bool = false, backupFails: Bool = false, hidesDecimals: Bool = false) {
 		self.readOnly = readOnly
@@ -205,6 +206,13 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
 
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview { StubImports.preview }
+
+	func csvMapper(_ request: CsvMapperRequest) async throws -> CsvMapperView { csvStore.mapper(request) }
+	func csvImportPreview(_ request: CsvImportRequest, choices: [ImportChoice]) async throws -> CsvImportPreview { csvStore.preview(request) }
+	func csvTransferPairs(_ request: CsvPairsRequest) async throws -> [CsvTransferPair] { csvStore.pairs(request) }
+	func csvSavedMappings() async throws -> [CsvSavedMapping] { csvStore.savedMappings() }
+	func saveCsvMapping(_ request: CsvSaveMappingRequest) async throws { csvStore.save(request) }
+	func deleteCsvMapping(id: String) async throws { csvStore.delete(id) }
 
 	func exportJson() async throws -> ExportedFile {
 		ExportedFile(fileName: "veritas-export.json", bytes: Data("{}".utf8), losses: [])
@@ -379,7 +387,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		if let readOnly { throw FfiError.ReadOnly(reason: readOnly) }
 		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) { return }
 		switch command {
-		case .importTransactions: break
+		case .importTransactions, .importCsv, .makeTransfers: break
 		case .applySuggestions(let today):
 			let suggestions = forecastStore.suggestions(today: today)
 			for item in suggestions.items {

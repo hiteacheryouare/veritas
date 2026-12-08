@@ -74,6 +74,19 @@ struct WorkspaceWindow: View {
 			model.isTransactionFilePickerShown = false
 			model.reviewTransactionFile(stub.data, named: stub.name)
 		}
+		.fileImporter(isPresented: Binding(
+			get: { model.isAppCsvPickerShown && LaunchEnvironment.appCsvWithoutPanel == nil },
+			set: { model.isAppCsvPickerShown = $0 }
+		), allowedContentTypes: Self.csvFileTypes) { result in
+			guard case .success(let file) = result else { return }
+			readAppCsv(file)
+		}
+		.fileDialogMessage("Choose a CSV from Mint, Monarch, Copilot or any app that exports one.")
+		.onChange(of: model.isAppCsvPickerShown) { _, shown in
+			guard shown, let stub = LaunchEnvironment.appCsvWithoutPanel else { return }
+			model.isAppCsvPickerShown = false
+			model.reviewAppCsv(stub.data, named: stub.name)
+		}
 		.sheet(item: $model.newBudgetSetup) { setup in
 			NewBudgetSheet(setup: setup) { budget in
 				Task { await model.finishNewBudget(budget) }
@@ -96,6 +109,12 @@ struct WorkspaceWindow: View {
 		}
 		.sheet(item: $model.transactionImport) { transactionImport in
 			ImportTransactionsSheet(model: transactionImport)
+		}
+		.sheet(item: $model.csvImport) { csvImport in
+			CsvImportSheet(model: csvImport)
+		}
+		.sheet(item: $model.csvMappings) { csvMappings in
+			CsvMappingsSheet(model: csvMappings)
 		}
 		.sheet(item: $model.upgrade) { upgrade in
 			UpgradeSheet(model: upgrade, format: model.format)
@@ -182,7 +201,18 @@ struct WorkspaceWindow: View {
 		}
 	}
 
-	private static let bankFileTypes = ["ofx", "qfx", "qif"].compactMap { UTType(filenameExtension: $0) }
+	private static let csvFileTypes = CsvWords.fileExtensions.compactMap { UTType(filenameExtension: $0) }
+	private static let bankFileTypes = ["ofx", "qfx", "qif"].compactMap { UTType(filenameExtension: $0) } + csvFileTypes
+
+	private func readAppCsv(_ file: URL) {
+		let scoped = file.startAccessingSecurityScopedResource()
+		defer { if scoped { file.stopAccessingSecurityScopedResource() } }
+		do {
+			model.reviewAppCsv(try Data(contentsOf: file), named: file.lastPathComponent)
+		} catch {
+			model.alert = ErrorAlert(title: "Can't read \(file.lastPathComponent)", message: "Check that you can open the file, then try again.")
+		}
+	}
 
 	private func readBankFile(_ file: URL) {
 		let scoped = file.startAccessingSecurityScopedResource()

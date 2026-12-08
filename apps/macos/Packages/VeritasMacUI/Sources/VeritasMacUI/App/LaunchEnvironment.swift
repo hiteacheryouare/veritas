@@ -111,6 +111,15 @@ enum LaunchEnvironment {
 		#endif
 	}
 
+	/// The same for "Import from Another App…".
+	static var appCsvWithoutPanel: (data: Data, name: String)? {
+		#if DEBUG
+		return StubLaunch.current == nil ? nil : (Data("stub".utf8), StubCsv.fileName)
+		#else
+		return nil
+		#endif
+	}
+
 	static var importWithoutPanel: URL? {
 		#if DEBUG
 		return StubLaunch.current == nil ? nil : StubLaunch.zip
