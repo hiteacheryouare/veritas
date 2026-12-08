@@ -758,25 +758,28 @@ fn review_time(data: &BudgetData, plan: &StagedTransactions) -> std::time::Durat
 	started.elapsed()
 }
 
-/// The same rows are all alike in one amount, or alike within each of eight
-/// amounts. A file row is a candidate for every typed row of its amount, so
-/// when matching is linear both take the same time, and when it is quadratic
-/// the single amount takes 8x as long. 2 separates them. Both take about as
-/// long and are timed in turns, so a busy machine slows them alike. Comparing
-/// two sizes did not hold up on an oversubscribed CPU.
+/// One review of 4,000 alike rows against eight reviews of 500, summed. When
+/// matching is linear in the rows the two cost the same; anything that grows
+/// with the rows per amount or with the whole budget makes the single review
+/// slower. Both are timed in turns, so a busy machine slows them alike.
 #[test]
-fn matching_time_does_not_depend_on_how_many_rows_are_alike_imp_6_4() {
-	let (one_amount, one_plan) = alike_within_each_amount(4_000, 1);
-	let (eight_amounts, eight_plan) = alike_within_each_amount(4_000, 8);
-	let (mut alike, mut spread) = (std::time::Duration::MAX, std::time::Duration::MAX);
+fn matching_time_grows_linearly_with_the_rows_imp_6_4() {
+	let (whole, whole_plan) = alike_within_each_amount(4_000, 1);
+	let pieces: Vec<_> = (0..8).map(|_| alike_within_each_amount(500, 1)).collect();
+	let (mut one, mut eight) = (std::time::Duration::MAX, std::time::Duration::MAX);
 	for _ in 0..15 {
-		alike = alike.min(review_time(&one_amount, &one_plan));
-		spread = spread.min(review_time(&eight_amounts, &eight_plan));
+		one = one.min(review_time(&whole, &whole_plan));
+		eight = eight.min(
+			pieces
+				.iter()
+				.map(|(data, plan)| review_time(data, plan))
+				.sum(),
+		);
 	}
-	let ratio = alike.as_secs_f64() / spread.as_secs_f64();
+	let ratio = one.as_secs_f64() / eight.as_secs_f64();
 	assert!(
 		ratio < 2.0,
-		"rows alike in one amount took {ratio:.1}x as long as in eight ({alike:?} against {spread:?})"
+		"one review of 4,000 rows took {ratio:.1}x as long as eight of 500 ({one:?} against {eight:?})"
 	);
 }
 
