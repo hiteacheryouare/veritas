@@ -690,3 +690,37 @@ fn a_skip_far_past_the_end_is_refused_at_once() {
 		);
 	}
 }
+
+fn one_account_per_row(rows: usize) -> (Vec<u8>, Mapping) {
+	let mut text = "Date,Payee,Amount,Account\n".to_owned();
+	for n in 0..rows {
+		text.push_str(&format!("2026-01-15,Row {n},-1.00,Account {n}\n"));
+	}
+	let mapping = mapping(
+		&[
+			Some(Role::Date),
+			Some(Role::Payee),
+			Some(Role::Amount),
+			Some(Role::Account),
+		],
+		DateFormat::YearMonthDay,
+	);
+	(text.into_bytes(), mapping)
+}
+
+#[test]
+fn analyzing_four_times_the_accounts_takes_about_four_times_as_long() {
+	let time = |rows| {
+		let (bytes, mapping) = one_account_per_row(rows);
+		let started = std::time::Instant::now();
+		let found = analysis(&bytes, &mapping);
+		assert_eq!(found.accounts.len(), rows);
+		started.elapsed()
+	};
+	let small = time(20_000);
+	let large = time(80_000);
+	assert!(
+		large < small * 10 + std::time::Duration::from_millis(100),
+		"20k accounts took {small:?}, 80k took {large:?}"
+	);
+}

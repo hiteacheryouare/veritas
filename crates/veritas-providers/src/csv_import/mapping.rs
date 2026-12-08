@@ -1,6 +1,8 @@
 //! A mapping (CSV-1) and the saved mappings kept in the budget (CSV-6).
 //! Nothing from a row is ever part of either.
 
+use std::collections::HashMap;
+
 use serde_json::{Value, json};
 
 use super::date::DateFormat;
@@ -504,10 +506,23 @@ pub fn matching<'a>(
 	saved: &'a [SavedMapping],
 ) -> Result<Vec<&'a SavedMapping>, crate::ImportError> {
 	let text = decode_text(bytes)?;
+	let mut headers: HashMap<(Delimiter, usize, bool), Option<Vec<String>>> = HashMap::new();
 	Ok(saved
 		.iter()
 		.filter(|mapping| {
-			header_signature(&text, mapping).is_some_and(|signature| signature == mapping.signature)
+			let Some(delimiter) = mapping.mapping.delimiter else {
+				return false;
+			};
+			let signature = headers
+				.entry((
+					delimiter,
+					mapping.mapping.skip_first,
+					mapping.mapping.has_header,
+				))
+				.or_insert_with(|| header_signature(&text, mapping));
+			signature
+				.as_ref()
+				.is_some_and(|signature| *signature == mapping.signature)
 		})
 		.collect())
 }

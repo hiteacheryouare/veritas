@@ -481,6 +481,13 @@ fn saved_mappings_are_listed_updated_and_deleted_outside_undo() {
 		1,
 		"undoing an import never removes a mapping"
 	);
+	assert!(!session.csv_mappings_unreadable().unwrap());
+	session.discard_unreadable_csv_mappings().unwrap();
+	assert_eq!(
+		session.csv_saved_mappings().unwrap().len(),
+		1,
+		"a value that reads fine is not discarded"
+	);
 	session.delete_csv_mapping(saved[0].id.clone()).unwrap();
 	assert!(session.csv_saved_mappings().unwrap().is_empty());
 	assert!(session.delete_csv_mapping("gone".to_owned()).is_err());

@@ -1,7 +1,7 @@
 //! A file read under a mapping: every record becomes a staged row, a refusal
 //! with its reason, or a pending row left out (CSV-3 to CSV-5, CSV-8, CSV-9).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use veritas_domain::{CivilDate, Money};
 
@@ -19,7 +19,7 @@ pub struct Options {
 	pub tag_excluded: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SourceAccount {
 	pub name: String,
 	pub mask: Option<String>,
@@ -392,6 +392,7 @@ pub fn analyze(
 ) -> Result<Analysis, ImportError> {
 	let columns = Columns::of(mapping, file.header.as_deref());
 	let names = file.column_names();
+	let mut account_index: HashMap<SourceAccount, usize> = HashMap::new();
 	let mut analysis = Analysis {
 		unmapped_columns: names
 			.iter()
@@ -441,14 +442,13 @@ pub fn analyze(
 				analysis.tag_changed += draft.changed;
 				analysis.tag_dropped += draft.dropped;
 				draft.row.account = draft.account.map(|source| {
-					analysis
-						.accounts
-						.iter()
-						.position(|known| *known == source)
-						.unwrap_or_else(|| {
-							analysis.accounts.push(source);
-							analysis.accounts.len() - 1
-						})
+					if let Some(at) = account_index.get(&source) {
+						return *at;
+					}
+					let at = analysis.accounts.len();
+					account_index.insert(source.clone(), at);
+					analysis.accounts.push(source);
+					at
 				});
 				analysis.outcomes.push(Outcome::Row(Box::new(draft.row)));
 			}

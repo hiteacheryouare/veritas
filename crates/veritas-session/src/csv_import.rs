@@ -321,7 +321,8 @@ pub fn prepare(
 							.values()
 							.find(|group| {
 								!group.tombstone
-									&& !group.is_income && group.name.trim().to_lowercase() == key
+									&& !group.hidden && !group.is_income
+									&& group.name.trim().to_lowercase() == key
 							})
 							.map(|group| group.id.clone());
 						if let Some(known) = new_groups.get(&key).cloned().or(existing) {
@@ -334,6 +335,20 @@ pub fn prepare(
 						}
 					}
 				};
+				let name_key = name.trim().to_lowercase();
+				let present = work
+					.categories
+					.values()
+					.find(|category| {
+						!category.tombstone
+							&& !category.hidden && category.group == group_id
+							&& category.name.trim().to_lowercase() == name_key
+					})
+					.map(|category| category.id.clone());
+				if let Some(present) = present {
+					category_of.insert(text.clone(), present);
+					continue;
+				}
 				let (rows, id) = crate::categories::create_category(&work, &group_id, name)?;
 				push(&mut work, rows);
 				created_categories += 1;
@@ -407,7 +422,17 @@ pub fn prepare(
 		})
 		.collect();
 
+	let skipped: HashSet<usize> = reviews
+		.iter()
+		.flatten()
+		.flat_map(|reviewed| reviewed.rows.iter())
+		.filter(|row| matches!(row.status, RowStatus::Duplicate(_)))
+		.map(|row| row.index)
+		.collect();
 	let mut losses = plan.losses.clone();
+	if !skipped.is_empty() {
+		recount_file_losses(&mut losses, staged, &skipped, spec.tag_excluded, &money);
+	}
 	let mut push_loss = |line: Loss| {
 		if line.count > 0 {
 			losses.push(line);
@@ -435,8 +460,13 @@ pub fn prepare(
 			.flatten()
 			.flat_map(|reviewed| reviewed.losses.iter())
 			.find(|line| line.kind == kind);
+		let contributing = reviews
+			.iter()
+			.flatten()
+			.filter(|reviewed| reviewed.losses.iter().any(|line| line.kind == kind))
+			.count();
 		if let Some(first) = first {
-			push_loss(if reviews.iter().flatten().count() == 1 {
+			push_loss(if contributing == 1 {
 				first.clone()
 			} else {
 				merged(kind, count, first)
@@ -451,13 +481,27 @@ pub fn prepare(
 	push_loss(loss::account_rows_left_out(left_out));
 	push_loss(loss::accounts_created(created_accounts));
 	push_loss(loss::categories_created(created_categories));
-	let left_off_accounts: BTreeSet<&AccountId> = account_categories
-		.iter()
-		.zip(&targets)
-		.filter(|(counts, _)| counts.left_off > 0)
-		.filter_map(|(_, target)| target.as_ref())
-		.collect();
-	let only_account = match left_off_accounts.iter().collect::<Vec<_>>().as_slice() {
+	let mut left_off_by_account: BTreeMap<&AccountId, usize> = BTreeMap::new();
+	for (at, row) in staged.transactions.iter().enumerate() {
+		let Some(text) = row
+			.csv
+			.as_ref()
+			.and_then(|meta| meta.source_category.as_deref())
+		else {
+			continue;
+		};
+		if skipped.contains(&at)
+			|| !(category_of.contains_key(text) || skipped_creates.contains(text))
+		{
+			continue;
+		}
+		if let Some(target) = targets.get(row.account).and_then(Option::as_ref)
+			&& off_budget(&work, target)
+		{
+			*left_off_by_account.entry(target).or_default() += 1;
+		}
+	}
+	let only_account = match left_off_by_account.keys().collect::<Vec<_>>().as_slice() {
 		[only] => work
 			.accounts
 			.get(**only)
@@ -465,10 +509,7 @@ pub fn prepare(
 		_ => None,
 	};
 	push_loss(loss::categories_left_off(
-		account_categories
-			.iter()
-			.map(|counts| counts.left_off)
-			.sum(),
+		left_off_by_account.values().sum(),
 		only_account,
 	));
 
@@ -499,8 +540,10 @@ pub fn prepare(
 		let entering = staged
 			.transactions
 			.iter()
-			.filter(|row| {
-				row.amount.minor() > 0
+			.enumerate()
+			.filter(|(at, row)| {
+				!skipped.contains(at)
+					&& row.amount.minor() > 0
 					&& row
 						.csv
 						.as_ref()
@@ -540,8 +583,58 @@ pub fn prepare(
 	})
 }
 
+/// CL5, CL6 and CL11 are counted from the file, so a row the review leaves out
+/// as imported before is taken out of them again.
+fn recount_file_losses(
+	losses: &mut Vec<Loss>,
+	staged: &StagedTransactions,
+	skipped: &HashSet<usize>,
+	tag_excluded: bool,
+	money: &dyn Fn(i64) -> String,
+) {
+	let live = |pick: fn(&veritas_providers::CsvRowMeta) -> bool| {
+		staged
+			.transactions
+			.iter()
+			.enumerate()
+			.filter(|(at, _)| !skipped.contains(at))
+			.filter(|(_, row)| row.csv.as_ref().is_some_and(pick))
+			.map(|(_, row)| row.amount.minor())
+			.collect::<Vec<i64>>()
+	};
+	let excluded = live(|meta| meta.excluded);
+	let going_out: i64 = excluded.iter().filter(|amount| **amount < 0).sum();
+	let recurring = live(|meta| meta.recurring).len();
+	let marked = live(|meta| meta.marked_transfer).len();
+	for line in losses.iter_mut() {
+		match line.kind {
+			LossKind::ExcludedMarked => {
+				*line = loss::excluded(
+					excluded.len(),
+					(going_out < 0).then(|| money(-going_out)).as_deref(),
+					tag_excluded,
+				);
+			}
+			LossKind::RecurringMarked => *line = loss::recurring(recurring),
+			LossKind::MarkedTransfers => *line = loss::marked_transfers(marked),
+			_ => {}
+		}
+	}
+	losses.retain(|line| line.count > 0);
+}
+
 fn merged(kind: LossKind, count: usize, sample: &Loss) -> Loss {
 	let message = match kind {
+		LossKind::BeforeStartingBalance => format!(
+			"{} dated before their account's starting balance. The starting balance may already include {}. {} not selected.",
+			if count == 1 {
+				"1 row is".to_owned()
+			} else {
+				format!("{count} rows are")
+			},
+			if count == 1 { "it" } else { "them" },
+			if count == 1 { "It's" } else { "They're" }
+		),
 		LossKind::CategoriesNotImported => loss::categories_not_imported(count).message,
 		LossKind::FutureDated => format!(
 			"{} dated after today.",
@@ -733,6 +826,29 @@ pub fn saved_mappings(data: &BudgetData) -> Result<Vec<SavedMapping>, CoreError>
 	.map_err(|_| invalid("The saved mappings couldn't be read, so they aren't changed."))
 }
 
+/// What the mapper and the list read: a value that can't be read is no
+/// mappings (CSV-6.1), so it never stops an import. Saving and deleting still
+/// refuse to overwrite it.
+pub fn readable_saved_mappings(data: &BudgetData) -> Vec<SavedMapping> {
+	saved_mappings(data).unwrap_or_default()
+}
+
+/// Whether the stored mappings are there and can't be read.
+pub fn saved_mappings_unreadable(data: &BudgetData) -> bool {
+	saved_mappings(data).is_err()
+}
+
+/// The way out of an unreadable value: drop it. A value that reads fine is left alone.
+pub fn discard_unreadable_mappings(data: &BudgetData) -> Result<Vec<Row>, CoreError> {
+	if !saved_mappings_unreadable(data) {
+		return Ok(Vec::new());
+	}
+	Ok(vec![Row::Setting(Setting {
+		key: SettingKey::CsvMappings,
+		value: None,
+	})])
+}
+
 fn setting_rows(data: &BudgetData, mappings: &[SavedMapping]) -> Vec<Row> {
 	let value = write_saved(mappings);
 	if data.settings.get(&SettingKey::CsvMappings) == value.as_ref() {
@@ -827,21 +943,85 @@ fn batch_rows<'a>(data: &'a BudgetData, batch: &str) -> Vec<&'a Transaction> {
 		.collect()
 }
 
-fn partners(row: &Transaction, rows: &[&Transaction]) -> Vec<TransactionId> {
+/// Dates in days from a fixed day, with the sum of the row indexes up to each
+/// place. A window of days then gives how many rows it holds and the sum of
+/// their indexes, so a lone row is found without looking at the others.
+struct DateIndex {
+	days: Vec<i64>,
+	sums: Vec<u128>,
+}
+
+impl DateIndex {
+	fn new(mut entries: Vec<(i64, usize)>) -> Self {
+		entries.sort_unstable();
+		let mut sums = Vec::with_capacity(entries.len() + 1);
+		let mut total = 0u128;
+		sums.push(total);
+		for (_, at) in &entries {
+			total += *at as u128;
+			sums.push(total);
+		}
+		Self {
+			days: entries.into_iter().map(|(day, _)| day).collect(),
+			sums,
+		}
+	}
+
+	fn window(&self, day: i64) -> (usize, u128) {
+		let reach = match_window_days();
+		let low = self.days.partition_point(|at| *at < day - reach);
+		let high = self.days.partition_point(|at| *at <= day + reach);
+		(high - low, self.sums[high] - self.sums[low])
+	}
+}
+
+/// For each row, the one row of another account with the opposite amount
+/// within the window, when there is exactly one. Looks only at rows with the
+/// same amount: it takes about n log n, not n squared (CSV-10.2).
+fn lone_partners(rows: &[&Transaction]) -> Vec<Option<usize>> {
+	let Some(base) = rows.first().map(|row| row.date.naive()) else {
+		return Vec::new();
+	};
+	let day_of = |row: &Transaction| row.date.naive().signed_duration_since(base).num_days();
+	let mut by_amount: HashMap<i64, Vec<(i64, usize)>> = HashMap::new();
+	let mut by_account: BTreeMap<(i64, &AccountId), Vec<(i64, usize)>> = BTreeMap::new();
+	for (at, row) in rows.iter().enumerate() {
+		let amount = row.amount.minor();
+		by_amount.entry(amount).or_default().push((day_of(row), at));
+		by_account
+			.entry((amount, &row.account))
+			.or_default()
+			.push((day_of(row), at));
+	}
+	let by_amount: HashMap<i64, DateIndex> = by_amount
+		.into_iter()
+		.map(|(amount, entries)| (amount, DateIndex::new(entries)))
+		.collect();
+	let by_account: BTreeMap<(i64, &AccountId), DateIndex> = by_account
+		.into_iter()
+		.map(|(key, entries)| (key, DateIndex::new(entries)))
+		.collect();
 	rows.iter()
-		.filter(|other| {
-			other.account != row.account
-				&& row.amount.minor() != 0
-				&& row.amount.minor().checked_add(other.amount.minor()) == Some(0)
-				&& other
-					.date
-					.naive()
-					.signed_duration_since(row.date.naive())
-					.num_days()
-					.abs() <= match_window_days()
+		.map(|row| {
+			let opposite = row.amount.minor().checked_neg()?;
+			if opposite == 0 {
+				return None;
+			}
+			let day = day_of(row);
+			let (all, all_sum) = by_amount.get(&opposite)?.window(day);
+			let (own, own_sum) = by_account
+				.get(&(opposite, &row.account))
+				.map_or((0, 0), |index| index.window(day));
+			(all - own == 1).then(|| (all_sum - own_sum) as usize)
 		})
-		.map(|other| other.id.clone())
 		.collect()
+}
+
+/// The row that left the account comes first and the row that entered comes
+/// second, whatever order their ids are in, so a line can say which way the
+/// money went (CSV-10.2). A pair never has two amounts of the same sign.
+fn out_first<'a>(a: &'a Transaction, b: &'a Transaction) -> (&'a Transaction, &'a Transaction) {
+	if a.amount.minor() < 0 { (a, b) } else { (b, a) }
 }
 
 /// What linking will change about categories, and nothing it will not (CSV-10.4).
@@ -894,17 +1074,12 @@ pub fn transfer_pairs(
 			.map_or("", |payee| payee.name.as_str());
 		marked.contains(&(row.date, row.amount.minor(), normalize_payee(payee)))
 	};
+	let partner = lone_partners(&rows);
 	let mut found: Vec<(&Transaction, &Transaction)> = Vec::new();
-	for row in &rows {
-		let mine = partners(row, &rows);
-		let [other_id] = mine.as_slice() else {
-			continue;
-		};
-		let Some(other) = rows.iter().find(|candidate| &candidate.id == other_id) else {
-			continue;
-		};
-		if partners(other, &rows).as_slice() == [row.id.clone()] && row.id < other.id {
-			found.push((row, other));
+	for (at, other) in partner.iter().enumerate() {
+		let Some(other) = *other else { continue };
+		if at < other && partner[other] == Some(at) {
+			found.push(out_first(rows[at], rows[other]));
 		}
 	}
 	found.sort_by(|a, b| {
@@ -927,4 +1102,112 @@ pub fn transfer_pairs(
 			message: link_message(data, first, second),
 		})
 		.collect()
+}
+
+#[cfg(test)]
+mod tests {
+	use std::time::{Duration, Instant};
+
+	use veritas_domain::{Money, SplitRole};
+
+	use super::*;
+
+	fn row(id: &str, account: usize, day: usize, amount: i64) -> Transaction {
+		Transaction {
+			id: TransactionId::new(id),
+			account: AccountId::new(format!("account-{account}")),
+			date: CivilDate::new(
+				2000 + (day / 336) as i32,
+				1 + ((day / 28) % 12) as u32,
+				1 + (day % 28) as u32,
+			)
+			.unwrap(),
+			amount: Money::from_minor(amount),
+			payee: None,
+			imported_payee: None,
+			category: None,
+			notes: None,
+			cleared: false,
+			reconciled: false,
+			split: SplitRole::None,
+			transfer: None,
+			schedule: None,
+			starting_balance: false,
+			sort_order: 0.0,
+			tombstone: false,
+			split_error: None,
+		}
+	}
+
+	#[test]
+	fn the_row_that_left_is_first_whichever_id_sorts_first() {
+		for (out_id, into_id) in [("a", "z"), ("z", "a")] {
+			let out = row(out_id, 1, 0, -30_000);
+			let into = row(into_id, 2, 1, 30_000);
+			let (first, second) = out_first(&out, &into);
+			assert_eq!((first.id.as_str(), second.id.as_str()), (out_id, into_id));
+			let (first, second) = out_first(&into, &out);
+			assert_eq!((first.id.as_str(), second.id.as_str()), (out_id, into_id));
+		}
+	}
+
+	#[test]
+	fn a_row_pairs_only_with_the_one_row_that_pairs_back() {
+		let rows = [
+			row("a", 1, 0, -500),
+			row("b", 2, 1, 500),
+			row("c", 1, 0, -700),
+			row("d", 2, 1, 700),
+			row("e", 3, 2, 700),
+			row("f", 1, 0, -900),
+			row("g", 1, 1, 900),
+		];
+		let refs: Vec<&Transaction> = rows.iter().collect();
+		let partner = lone_partners(&refs);
+		assert_eq!(partner[0], Some(1));
+		assert_eq!(partner[1], Some(0));
+		assert_eq!(partner[2], None, "-700 has two partners");
+		assert_eq!(partner[3], Some(2), "its partner doesn't pair back");
+		assert_eq!(partner[5], None, "the same account is never a partner");
+		let window = match_window_days();
+		let far = [
+			row("x", 1, 0, -100),
+			row("y", 2, (window + 1) as usize, 100),
+		];
+		let far_refs: Vec<&Transaction> = far.iter().collect();
+		assert_eq!(lone_partners(&far_refs), vec![None, None]);
+	}
+
+	fn time_for(rows: usize) -> Duration {
+		let all: Vec<Transaction> = (0..rows)
+			.map(|at| {
+				let sign = if at % 2 == 0 { -1 } else { 1 };
+				row(
+					&format!("t{at}"),
+					at % 7,
+					at / 40,
+					sign * (1 + (at / 2 % 3_000) as i64),
+				)
+			})
+			.collect();
+		let refs: Vec<&Transaction> = all.iter().collect();
+		(0..3)
+			.map(|_| {
+				let started = Instant::now();
+				let _ = lone_partners(&refs);
+				started.elapsed()
+			})
+			.min()
+			.unwrap()
+	}
+
+	#[test]
+	fn pairing_four_times_the_rows_takes_about_four_times_as_long() {
+		let small = time_for(20_000);
+		let large = time_for(80_000);
+		assert!(
+			large < small * 10 + Duration::from_millis(100),
+			"20k rows took {small:?} and 80k rows took {large:?}, which is not linear"
+		);
+	}
 }

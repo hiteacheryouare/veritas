@@ -10,8 +10,8 @@ use veritas_domain::{
 	AccountId, BudgetData, CategoryGroupId, CategoryId, CoreError, TransactionId,
 };
 use veritas_providers::csv_import::{
-	self as csv, Analysis, DateProof, MapperInput, MapperPreview, Mapping, MappingProblem, Notice,
-	Options, Proposal, SavedMapping,
+	self as csv, Analysis, DateProof, Layout, MapperInput, MapperPreview, Mapping, MappingProblem,
+	Notice, Options, Proposal, SavedMapping,
 };
 use veritas_providers::{DecimalMark, RowStatus};
 use veritas_session::csv_import::{
@@ -102,7 +102,7 @@ impl From<&Mapping> for CsvMapping {
 
 impl From<&CsvMapping> for Mapping {
 	fn from(mapping: &CsvMapping) -> Self {
-		Mapping {
+		let mut out = Mapping {
 			delimiter: mapping.delimiter.map(Into::into),
 			has_header: mapping.has_header,
 			skip_first: mapping.skip_first as usize,
@@ -117,7 +117,9 @@ impl From<&CsvMapping> for Mapping {
 			reverse_signs: mapping.reverse_signs,
 			tag_separator: mapping.tag_separator.into(),
 			preset: mapping.preset.map(Into::into),
-		}
+		};
+		out.reverse_signs &= out.layout() == Layout::Signed;
+		out
 	}
 }
 
@@ -1007,7 +1009,7 @@ impl<B: veritas_session::Backend> Core<B> {
 		}
 		self.call(|session| {
 			let data = session.data()?;
-			let saved = csv_core::saved_mappings(data)?;
+			let saved = csv_core::readable_saved_mappings(data);
 			let options = options_of(&request.today, request.tag_excluded)?;
 			let mut mapping = request.mapping.as_ref().map(Mapping::from);
 			let input = |mapping: Option<Mapping>| MapperInput {
@@ -1104,7 +1106,7 @@ impl<B: veritas_session::Backend> Core<B> {
 	pub(crate) fn csv_saved_mappings(&self) -> Result<Vec<CsvSavedMapping>, FfiError> {
 		self.call(|session| {
 			let data = session.data()?;
-			Ok(csv_core::saved_mappings(data)?
+			Ok(csv_core::readable_saved_mappings(data)
 				.iter()
 				.map(|saved| CsvSavedMapping {
 					id: saved.id.clone(),
@@ -1121,6 +1123,18 @@ impl<B: veritas_session::Backend> Core<B> {
 				})
 				.collect())
 		})
+	}
+
+	pub(crate) fn csv_mappings_unreadable(&self) -> Result<bool, FfiError> {
+		self.call(|session| Ok(csv_core::saved_mappings_unreadable(session.data()?)))
+	}
+
+	pub(crate) fn discard_unreadable_csv_mappings(&self) -> Result<Change, FfiError> {
+		self.call(|session| {
+			let rows = csv_core::discard_unreadable_mappings(session.data()?)?;
+			session.write_outside_undo(rows)
+		})
+		.map(|changes| Change::from(&changes))
 	}
 
 	pub(crate) fn save_csv_mapping(
@@ -1232,6 +1246,19 @@ impl Session {
 	/// v48. The saved mappings, in the order they were saved.
 	pub fn csv_saved_mappings(&self) -> Result<Vec<CsvSavedMapping>, FfiError> {
 		self.core.csv_saved_mappings()
+	}
+
+	/// v48. True when the saved mappings are stored but can't be read, as a
+	/// value from a newer version or a damaged one. They then read as none
+	/// (CSV-6.1) and the Mappings sheet offers to discard them.
+	pub fn csv_mappings_unreadable(&self) -> Result<bool, FfiError> {
+		self.core.csv_mappings_unreadable()
+	}
+
+	/// v48. Drops an unreadable saved-mappings value. Does nothing when the
+	/// value reads fine. A settings write outside the undo stack.
+	pub fn discard_unreadable_csv_mappings(&self) -> Result<Change, FfiError> {
+		self.core.discard_unreadable_csv_mappings()
 	}
 
 	/// v48. Saves a mapping, or updates one. A settings write outside the undo
