@@ -219,7 +219,7 @@ CL9 and CL10 are unused. The ids are stable names, not a sequence: they were res
 
 **Two different sets of rows share an id, and they are counted differently.** L10 counts the rows of an id group whose rows *differ* in date, amount or payee (IMP-6.2): none is skipped by id, each goes to the fingerprint check (CSV-11.1) and lands in *added* or *imported before*, so L10 is information and has no term of its own in the identity. *Identical id repeats* are rows whose id was already seen earlier in the same file and whose content is the same (`DuplicateKind::RepeatedInFile`): the later copies are left out and counted by that term.
 
-The row counts reconcile: `rows in file = added + imported before + identical id repeats + matched and left out + linked + not selected (the L7 group, rows set to Leave out) + not imported (L1, L8, CL14)`. **Linked** is a matched row that the user chose to Link to mine (IMP-6.5). It writes no row, the existing entry keeps its date, amount and category, and it is not in "matched and left out", so the plan summary's matched line counts only rows left out. Money in and money out cover rows that will be added, so a linked row is in neither (CSV-E7). A test asserts this sum.
+The row counts reconcile: `rows in file = added + imported before + identical id repeats + matched and left out + linked + not selected (the L7 group, rows set to Leave out) + not imported (L1, L8, CL14)`. **Linked** is a matched row that the user chose to Link to mine (IMP-6.5). It adds no transaction (linking still records the `import_source` and can fill in payee and notes, IMP-6.5), the existing entry keeps its date, amount and category, and it is not in "matched and left out", so the plan summary's matched line counts only rows left out. Money in and money out cover rows that will be added, so a linked row is in neither (CSV-E7). A test asserts this sum.
 
 ## CSV-13 Worked examples (tests, amounts in cents)
 
@@ -250,7 +250,7 @@ The row counts reconcile: `rows in file = added + imported before + identical id
 
 ## CSV-15 Decisions
 
-**Decided by Ryan (2026-12-07): option A for every row below.** Copilot excluded rows are tagged `#excluded` by default (D1). Name matches are proposals accepted by one click (D2). No In/Out marker layout in Phase 3 (D3). Each created category or account needs a group or type, with one "Create all remaining in a new group named Imported" button (D4). A card file showing the balance owed as positive gets no balance offered (D5). The sign switch is always shown for the single-amount layout (D6). IMP-D1 stays open for OFX and QIF. CSV-D7 is open.
+**Decided by Ryan (2026-12-07): option A for CSV-D1 to CSV-D6.** CSV-D7 is open. Copilot excluded rows are tagged `#excluded` by default (D1). Name matches are proposals accepted by one click (D2). No In/Out marker layout in Phase 3 (D3). Each created category or account needs a group or type, with one "Create all remaining in a new group named Imported" button (D4). A card file showing the balance owed as positive gets no balance offered (D5). The sign switch is always shown for the single-amount layout (D6). IMP-D1 stays open for OFX and QIF. CSV-D7 is open.
 
 | Id | Question | Options | Recommendation |
 |---|---|---|---|
