@@ -87,6 +87,46 @@ struct CombinedRegisterTests {
 		#expect(!register.canMakeTransfer, "a linked pair isn't offered again")
 	}
 
+	/// A UI test clicks an element at its activation point, so each row, and
+	/// each cell in it, has to name a point inside its own row.
+	@Test func everyRegisterElementActivatesInsideItsOwnRowOnceLegsAreAdded() async throws {
+		let workspace = await workspace()
+		let register = RegisterModel(workspace: workspace, scope: .all)
+		await register.load()
+		let (view, window) = host(RegisterTable(model: register, open: { _ in }, delete: { _ in }))
+		defer { window.close() }
+		let table = try #require(Self.views(of: RegisterNSTable.self, in: view).first)
+		let out = await leg(workspace, account: "checking", amount: -4_000, payee: "Cash move")
+		let into = await leg(workspace, account: "brokerage", amount: 4_000, payee: "Cash move")
+		await register.load()
+		let deadline = ContinuousClock.now + .seconds(5)
+		while table.numberOfRows != register.total, ContinuousClock.now < deadline {
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		#expect(table.numberOfRows == register.total, "the table reloaded with both legs")
+
+		func drawnRow(at point: NSPoint) -> Int {
+			table.row(at: table.convert(window.convertPoint(fromScreen: point), from: nil))
+		}
+		let rows = try #require(table.accessibilityRows() as? [RegisterRowElement])
+		let legs = try [out, into].map { try #require(register.index(of: $0)) }
+		for index in Set(legs + Array(0..<4)) {
+			let element = rows[index]
+			let id = try #require(register.loadedRow(at: index)?.id)
+			#expect(element.accessibilityIdentifier() == "register.row.\(id)")
+			#expect(drawnRow(at: element.accessibilityActivationPoint()) == index, "row \(index) is clicked inside itself")
+			for child in element.accessibilityChildren() ?? [] {
+				let cell = try #require(child as? NSAccessibilityElement)
+				#expect(drawnRow(at: cell.accessibilityActivationPoint()) == index, "\(cell.accessibilityRole()?.rawValue ?? "") in row \(index)")
+			}
+		}
+
+		#expect(table.accessibilityArrayAttributeCount(.rows) == register.total)
+		let paged = table.accessibilityArrayAttributeValues(.rows, index: legs[0], maxCount: 2)
+		#expect(paged.map { ($0 as? RegisterRowElement)?.accessibilityIndex() } == [legs[0], legs[0] + 1], "a paged read lists the same rows")
+		#expect(table.accessibilityIndex(ofChild: rows[legs[1]]) == legs[1])
+	}
+
 	/// IMP-12.2, as the core does it: a category goes when both accounts are on budget or both are off budget, and across the line only the off-budget row loses it.
 	@Test func theStubsMakeTransferClearsCategoriesAsTheCoreDoes() async throws {
 		let cases: [(String, String, [String?])] = [
