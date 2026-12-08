@@ -62,6 +62,8 @@ struct VeritasCommands: Commands {
 			.disabled(model == nil || model?.phase == .working || model?.recents.entries.isEmpty != false)
 			Button("Import from Actual…") { model?.isImportPanelShown = true }
 				.disabled(model == nil || model?.phase == .working)
+			Button(YnabWords.menuTitle) { model?.isYnabPickerShown = true }
+				.disabled(model == nil || model?.canImportYnab != true)
 			Button("Import Transactions…") { model?.isTransactionFilePickerShown = true }
 				.disabled(model?.importTargetAccount == nil)
 			Button("Import from Another App…") { model?.isAppCsvPickerShown = true }

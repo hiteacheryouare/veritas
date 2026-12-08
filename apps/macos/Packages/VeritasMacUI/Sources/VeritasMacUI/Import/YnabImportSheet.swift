@@ -1,0 +1,184 @@
+import SwiftUI
+import VeritasCore
+import VeritasDesign
+import VeritasKit
+
+/// File, "Import from YNAB…": one sheet that walks a YNAB export through the
+/// basics, the account types, the categories and the review. Nothing is written
+/// until Create budget, and the result is always a new budget.
+struct YnabImportSheet: View {
+	@Bindable var model: YnabImportModel
+	@Environment(\.dismiss) private var dismiss
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s4) {
+			header
+			ScrollView {
+				VStack(alignment: .leading, spacing: Spacing.s4) {
+					content
+				}
+				.frame(maxWidth: .infinity, alignment: .leading)
+			}
+			.frame(height: 440)
+			footer
+		}
+		.padding(Spacing.s5)
+		.frame(width: 720)
+		.task { await model.load() }
+		.containerIdentifier("sheet.ynabImport")
+	}
+
+	private var title: String {
+		switch model.step {
+		case .basics: YnabWords.basicsHeading
+		case .accounts: YnabWords.accountsHeading
+		case .categories: YnabWords.categoriesHeading
+		case .review: YnabWords.reviewHeading
+		}
+	}
+
+	private var header: some View {
+		VStack(alignment: .leading, spacing: Spacing.s1) {
+			Text(title).font(.text(.title, weight: .semibold))
+				.accessibilityIdentifier("ynab.title")
+			Text(model.fileNames.joined(separator: ", ")).foregroundStyle(.textSecondary)
+		}
+	}
+
+	@ViewBuilder private var content: some View {
+		if let problem = model.problem {
+			ProblemNote(text: problem).accessibilityIdentifier("ynab.problem")
+		}
+		switch model.step {
+		case .basics: YnabBasicsStep(model: model)
+		case .accounts: YnabAccountsStep(model: model)
+		case .categories: YnabCategoriesStep(model: model)
+		case .review: YnabReviewStep(model: model)
+		}
+		if model.isLoading && model.preview == nil {
+			ProgressView().frame(maxWidth: .infinity)
+		}
+	}
+
+	private var footer: some View {
+		HStack {
+			Spacer()
+			if model.step == .basics {
+				Button(YnabWords.cancelButton) { dismiss() }
+					.keyboardShortcut(.cancelAction)
+					.accessibilityIdentifier("ynab.cancel")
+			} else {
+				Button(YnabWords.cancelButton) { dismiss() }
+					.keyboardShortcut(.cancelAction)
+					.accessibilityIdentifier("ynab.cancel")
+				Button(YnabWords.backButton) { model.back() }
+					.accessibilityIdentifier("ynab.back")
+			}
+			if model.step == .review {
+				Button(YnabWords.createButton) { Task { await model.create() } }
+					.buttonStyle(.borderedProminent)
+					.keyboardShortcut(.defaultAction)
+					.disabled(!model.canCreate)
+					.accessibilityIdentifier("ynab.create")
+			} else {
+				Button(YnabWords.continueButton) { model.next() }
+					.buttonStyle(.borderedProminent)
+					.keyboardShortcut(.defaultAction)
+					.disabled(!model.canContinue)
+					.accessibilityIdentifier("ynab.continue")
+			}
+		}
+	}
+}
+
+private struct YnabBasicsStep: View {
+	@Bindable var model: YnabImportModel
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s4) {
+			GroupedRows {
+				LabeledRow(YnabWords.nameLabel) {
+					TextField(YnabWords.nameLabel, text: $model.name)
+						.textFieldStyle(.roundedBorder)
+						.labelsHidden()
+						.frame(width: 260)
+						.accessibilityIdentifier("ynab.name")
+				}
+				Divider().padding(.leading, Spacing.s4)
+				LabeledRow(YnabWords.currencyLabel) {
+					Picker(YnabWords.currencyLabel, selection: Binding(get: { model.currencyCode }, set: model.choose(currency:))) {
+						ForEach(model.currencies) { currency in
+							Text("\(currency.name) (\(currency.code))").tag(currency.code)
+						}
+					}
+					.labelsHidden()
+					.fixedSize()
+					.disabled(model.currencies.isEmpty)
+					.accessibilityIdentifier("ynab.currency")
+				}
+				Divider().padding(.leading, Spacing.s4)
+				LabeledRow(YnabWords.numberFormatLabel) {
+					Picker(YnabWords.numberFormatLabel, selection: Binding(get: { model.numberStyle }, set: model.choose(numberStyle:))) {
+						ForEach(NumberStyle.allCases, id: \.self) { style in
+							Text(style.sample).tag(style)
+						}
+					}
+					.labelsHidden()
+					.fixedSize()
+					.font(.figures(.body))
+					.accessibilityIdentifier("ynab.numberFormat")
+				}
+			}
+			ForEach(Array(model.blockers.enumerated()), id: \.offset) { _, blocker in
+				blockerView(blocker)
+			}
+		}
+	}
+
+	@ViewBuilder private func blockerView(_ blocker: YnabBlocker) -> some View {
+		switch blocker {
+		case .dateOrder:
+			dateOrder
+		case .currency(_, let budget):
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				if let text = YnabWords.blocker(blocker) { Text(text) }
+				Button("Use \(budget) anyway") { model.confirmDifferentCurrency() }
+					.accessibilityIdentifier("ynab.confirmCurrency")
+			}
+			.accessibilityIdentifier("ynab.blocker.currency")
+		case .decimalMark, .nothingReadable:
+			if let text = YnabWords.blocker(blocker) {
+				Text(text).accessibilityIdentifier("ynab.blocker")
+			}
+		case .accountTypes, .income, .names:
+			EmptyView()
+		}
+	}
+
+	@ViewBuilder private var dateOrder: some View {
+		if let preview = model.preview {
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				switch preview.dateProof {
+				case .ambiguous(let formats):
+					Text(YnabWords.useDateOrder).font(.text(.body, weight: .semibold))
+					ForEach(preview.dateSamples, id: \.text) { sample in
+						Text("\(sample.text) is \(sample.readings.map(\.date).joined(separator: " or "))")
+							.font(.text(.caption)).foregroundStyle(.textSecondary)
+					}
+					Picker(YnabWords.useDateOrder, selection: Binding(get: { model.dateOrder }, set: { if let order = $0 { model.choose(dateOrder: order) } })) {
+						Text(YnabWords.chooseDateOrder).tag(CsvDateFormat?.none)
+						ForEach(formats, id: \.self) { format in
+							Text(CsvWords.title(format)).tag(Optional(format))
+						}
+					}
+					.labelsHidden()
+					.frame(width: 320)
+					.accessibilityIdentifier("ynab.dateOrder")
+				case .noneFit, .proven:
+					Text(YnabWords.noDateFits)
+				}
+			}
+			.accessibilityIdentifier("ynab.blocker.dateOrder")
+		}
+	}
+}
