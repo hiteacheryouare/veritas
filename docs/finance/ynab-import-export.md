@@ -1,6 +1,6 @@
 # YNAB import, YNAB-compatible CSV export and OFX export (D86, phases 4 and 5)
 
-Status: **Not built.** Draft for D86 Phases 4 and 5, for the code in `veritas-providers` (provider id `ynab` for import, and export providers for the YNAB-compatible CSV and for OFX). Owner: Fred. Builds on import-export.md (IMP-n, EXP-n), csv-import.md (CSV-n), classification.md (CLS-n), statements.md (ST-n), migration.md (MIG-n), starter-categories.md (SC-n), to-budget.md (TB-n) and `docs/adr/D86-import-export-providers.md` sections 2 and 3. Amounts are integers with 2 implied decimals in every currency (CLS-12.15). Examples use USD and made-up numbers, in cents in the data lines. Nothing here divides, so nothing here rounds. A number that cannot be stored exactly is refused, never rounded. Every decision in YNAB-13 is open for Ryan, and the text states recommendations only.
+Status: **Not built.** Draft for D86 Phases 4 and 5, for the code in `veritas-providers` (provider id `ynab` for import, and export providers for the YNAB-compatible CSV and for OFX). Owner: Fred. Builds on import-export.md (IMP-n, EXP-n), csv-import.md (CSV-n), classification.md (CLS-n), statements.md (ST-n), migration.md (MIG-n), starter-categories.md (SC-n), to-budget.md (TB-n) and `docs/adr/D86-import-export-providers.md` sections 2 and 3. Amounts are integers with 2 implied decimals in every currency (CLS-12.15). Examples use USD and made-up numbers, in cents in the data lines. Nothing here divides, so nothing here rounds. A number that cannot be stored exactly is refused, never rounded. Ryan decided every decision in YNAB-13 on 2026-12-07, and the text specifies his choices.
 
 Prefixes, checked unused in `docs/`: **YNAB-n** (import), **YEX-n** (YNAB-compatible CSV export), **OEX-n** (OFX export), **XPR-n** (what every export shares), **YL-n** (import loss lines), **XL-n** (export loss lines). EXP-1 to EXP-5 already belong to the plain CSV and JSON exports in import-export.md, so the new exports do not reuse that prefix. Sections YNAB-1 to YNAB-12 are the import. XPR-1 to XPR-4, YEX-1, YEX-2 and OEX-1 to OEX-3 are the exports. YNAB-13 holds every decision and YNAB-14 the sources.
 
@@ -505,9 +505,9 @@ Counts, shown before the file is saved, and in the README of the YNAB zip. A lin
 - A test that the SHA-256 in its new home keeps the published vectors of the old one (OEX-1.4).
 - **Code requirements, collected for the exports:** a clock input and the plan figures supplied to the exporters (YEX-D2), since `ExportProvider::export` takes `&BudgetData` only; the export ids; and the SHA-256 move of OEX-1.4 (an existing function moved into a crate providers can use, no new dependency).
 
-## YNAB-13 Decisions for Ryan
+## YNAB-13 Decisions
 
-All of these are open. The text above specifies the recommended option, and no answer is recorded. Each rejected option has its upside in one line, so the choice can be weighed. `YEX-D3` was renamed `XPR-D1` (it rules on the shared transfer-leg text of XPR-1.4, which the OFX export also uses), and the id `YEX-D3` is not reused.
+**Decided by Ryan (2026-12-07): the recommendation in every row below.** YEX-D2 is A if the core can pass in the Budget screen's figures, and B otherwise. Ryan also chose YNAB-7.1's rule that rows in an account typed off budget lose their category, as Actual does. Each rejected option has its upside in one line, so the choice can be weighed. `YEX-D3` was renamed `XPR-D1` (it rules on the shared transfer-leg text of XPR-1.4, which the OFX export also uses), and the id `YEX-D3` is not reused.
 
 | Id | Question | Options | Recommendation |
 |---|---|---|---|
