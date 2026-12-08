@@ -1339,3 +1339,246 @@ fn a_closed_account_and_a_stale_category_are_refused_before_anything_is_written(
 	let error = world.import(FILE_A, &none, "x").unwrap_err();
 	assert!(error.to_string().contains("Choose the account"), "{error}");
 }
+
+fn categorized_two_accounts(
+	world: &World,
+	rows: &[(&str, &str, &str, &str, &str)],
+) -> (String, Spec) {
+	let mut file = "Date,Payee,Amount,Category,Account\n".to_owned();
+	for (day, payee, amount, category, account) in rows {
+		file.push_str(&format!("{day},{payee},{amount},{category},{account}\n"));
+	}
+	let spec = Spec {
+		mapping: bank(
+			&[
+				Some(Role::Date),
+				Some(Role::Payee),
+				Some(Role::Amount),
+				Some(Role::Category),
+				Some(Role::Account),
+			],
+			DateFormat::YearMonthDay,
+		),
+		tag_excluded: true,
+		target: None,
+		accounts: {
+			let mut seen: Vec<&str> = Vec::new();
+			for (_, _, _, _, account) in rows {
+				if !seen.contains(account) {
+					seen.push(account);
+				}
+			}
+			seen.iter()
+				.map(|name| AccountChoice::Existing(world.account(name)))
+				.collect()
+		},
+		categories: Vec::new(),
+	};
+	(file, spec)
+}
+
+fn on_and_off_budget_world() -> (World, CategoryId) {
+	let mut world = open_world(&[
+		("CHK", NewAccountKind::Checking),
+		("SAV", NewAccountKind::Investment),
+	]);
+	let food = world.group("Eating Out");
+	let dining = world.category(&food, "Dining");
+	(world, dining)
+}
+
+const DINING_SPLIT: [(&str, &str, &str, &str, &str); 2] = [
+	("2026-02-03", "Bistro", "-45.00", "Dining", "CHK"),
+	("2026-02-04", "Bistro", "-20.00", "Dining", "SAV"),
+];
+
+#[test]
+fn csv_e8_the_on_budget_row_keeps_its_category_and_counts_as_spending() {
+	let (mut world, dining) = on_and_off_budget_world();
+	let (file, mut spec) = categorized_two_accounts(&world, &DINING_SPLIT);
+	spec.categories = vec![(
+		"Dining".to_owned(),
+		CategoryChoice::Existing(dining.clone()),
+	)];
+	world.import(&file, &spec, "split").unwrap();
+	let chk = world.rows("CHK");
+	assert_eq!(chk[0].category, Some(dining));
+	assert_eq!(chk[0].amount.minor(), -4500);
+	assert_eq!(month_totals(world.data(), "2026-02").0, 4500);
+}
+
+#[test]
+fn csv_e8_the_off_budget_row_has_no_category_and_changes_no_spending() {
+	let (mut world, dining) = on_and_off_budget_world();
+	let (file, mut spec) = categorized_two_accounts(&world, &DINING_SPLIT);
+	spec.categories = vec![("Dining".to_owned(), CategoryChoice::Existing(dining))];
+	world.import(&file, &spec, "split").unwrap();
+	let sav = world.rows("SAV");
+	assert_eq!(sav.len(), 1);
+	assert_eq!(sav[0].category, None);
+	assert_eq!(world.balance("SAV"), -2000);
+	assert_eq!(
+		month_totals(world.data(), "2026-02").0,
+		4500,
+		"the off-budget row adds no spending"
+	);
+}
+
+#[test]
+fn cl17_counts_the_rows_whose_category_was_left_off() {
+	let (world, dining) = on_and_off_budget_world();
+	let (file, mut spec) = categorized_two_accounts(&world, &DINING_SPLIT);
+	spec.categories = vec![(
+		"Dining".to_owned(),
+		CategoryChoice::Existing(dining.clone()),
+	)];
+	let one = "1 row goes into an off-budget account, which doesn't use categories. Its category was left off.";
+	assert!(loss_texts(&world.prepared(&file, &spec)).contains(&one.to_owned()));
+
+	let (file, _) = categorized_two_accounts(
+		&world,
+		&[
+			("2026-02-03", "A", "-45.00", "Dining", "CHK"),
+			("2026-02-04", "B", "-20.00", "Dining", "SAV"),
+			("2026-02-05", "C", "-21.00", "Dining", "SAV"),
+		],
+	);
+	assert!(loss_texts(&world.prepared(&file, &spec)).contains(
+		&"2 rows go into off-budget accounts, which don't use categories. Their categories were left off."
+			.to_owned()
+	));
+
+	spec.categories = Vec::new();
+	assert!(
+		!loss_texts(&world.prepared(&file, &spec))
+			.iter()
+			.any(|text| text.contains("off-budget account")),
+		"no category is mapped, so none is left off"
+	);
+}
+
+#[test]
+fn cl16_counts_only_the_rows_that_keep_their_category() {
+	let (world, dining) = on_and_off_budget_world();
+	let (file, mut spec) = categorized_two_accounts(
+		&world,
+		&[
+			("2026-02-03", "Refund", "10.00", "Dining", "SAV"),
+			("2026-02-04", "Refund", "12.00", "Dining", "SAV"),
+		],
+	);
+	spec.categories = vec![(
+		"Dining".to_owned(),
+		CategoryChoice::Existing(dining.clone()),
+	)];
+	let texts = loss_texts(&world.prepared(&file, &spec));
+	assert!(
+		!texts.iter().any(|text| text.contains("reduce spending")),
+		"rows that lose their category reduce nothing: {texts:#?}"
+	);
+	assert!(
+		texts
+			.iter()
+			.any(|text| text.starts_with("2 rows go into off-budget accounts"))
+	);
+
+	let (file, mut spec) = categorized_two_accounts(
+		&world,
+		&[
+			("2026-02-03", "Refund", "10.00", "Dining", "CHK"),
+			("2026-02-04", "Refund", "12.00", "Dining", "SAV"),
+		],
+	);
+	spec.categories = vec![("Dining".to_owned(), CategoryChoice::Existing(dining))];
+	let texts = loss_texts(&world.prepared(&file, &spec));
+	assert!(texts.contains(
+		&"1 row enters the account and will reduce spending in Dining. Choose an income category if this is income."
+			.to_owned()
+	));
+}
+
+#[test]
+fn the_account_step_counts_what_the_plan_and_the_report_count() {
+	let (world, dining) = on_and_off_budget_world();
+	let (file, mut spec) = categorized_two_accounts(
+		&world,
+		&[
+			("2026-02-03", "A", "-45.00", "Dining", "CHK"),
+			("2026-02-04", "B", "-20.00", "Dining", "SAV"),
+			("2026-02-05", "C", "-21.00", "Dining", "SAV"),
+			("2026-02-06", "D", "-9.00", "Other", "SAV"),
+		],
+	);
+	spec.categories = vec![("Dining".to_owned(), CategoryChoice::Existing(dining))];
+	let prepared = world.prepared(&file, &spec);
+	let lines: Vec<(usize, usize)> = prepared
+		.account_categories
+		.iter()
+		.map(|counts| (counts.categorized, counts.left_off))
+		.collect();
+	assert_eq!(
+		lines,
+		vec![(1, 0), (2, 2)],
+		"'Other' is not mapped, so it isn't counted"
+	);
+	let left_off: usize = prepared.account_categories.iter().map(|c| c.left_off).sum();
+	assert_eq!(left_off, 2);
+	assert!(loss_texts(&prepared).contains(
+		&"2 rows go into off-budget accounts, which don't use categories. Their categories were left off."
+			.to_owned()
+	));
+}
+
+#[test]
+fn the_category_step_splits_its_rows_and_creates_only_categories_an_on_budget_row_will_use() {
+	let (mut world, _) = on_and_off_budget_world();
+	let (file, mut spec) = categorized_two_accounts(
+		&world,
+		&[
+			("2026-02-03", "A", "-4.00", "Tea", "CHK"),
+			("2026-02-04", "B", "-5.00", "Tea", "SAV"),
+			("2026-02-05", "C", "-6.00", "Cake", "SAV"),
+		],
+	);
+	let create = |name: &str| {
+		(
+			name.to_owned(),
+			CategoryChoice::Create {
+				name: name.to_owned(),
+				group: GroupChoice::New("Imported".to_owned()),
+			},
+		)
+	};
+	spec.categories = vec![create("Tea"), create("Cake")];
+	let prepared = world.prepared(&file, &spec);
+	assert_eq!(
+		(
+			prepared.category_rows["Tea"].on_budget,
+			prepared.category_rows["Tea"].off_budget
+		),
+		(1, 1)
+	);
+	assert_eq!(
+		(
+			prepared.category_rows["Cake"].on_budget,
+			prepared.category_rows["Cake"].off_budget
+		),
+		(0, 1)
+	);
+	let texts = loss_texts(&prepared);
+	assert!(
+		texts.contains(&"1 category will be created.".to_owned()),
+		"{texts:#?}"
+	);
+	world.import(&file, &spec, "tea").unwrap();
+	let created = |name: &str| {
+		world
+			.data()
+			.categories
+			.values()
+			.any(|category| !category.tombstone && category.name == name)
+	};
+	assert!(created("Tea"));
+	assert!(!created("Cake"), "no on-budget row would use it");
+	assert!(world.rows("SAV").iter().all(|row| row.category.is_none()));
+}

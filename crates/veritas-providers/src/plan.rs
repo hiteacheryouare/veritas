@@ -160,6 +160,7 @@ pub enum LossKind {
 	Unreadable,
 	TypeDisagreesWithSign,
 	CategoriesNotImported,
+	CategoriesLeftOff,
 	TransfersAsOrdinary,
 	TransactionTypeNotKept,
 	SameAccountTransfer,

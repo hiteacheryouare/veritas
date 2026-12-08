@@ -58,6 +58,24 @@ pub struct Spec {
 	pub categories: Vec<(String, CategoryChoice)>,
 }
 
+/// How many rows carry a source category, by where they go (CSV-7.1.1, CSV-7.4).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CategoryRows {
+	/// Rows going into on-budget accounts, which keep a mapped category.
+	pub on_budget: usize,
+	/// Rows going into off-budget accounts, which have none (CL17).
+	pub off_budget: usize,
+}
+
+/// What the account step shows for one source account (CSV-9.5).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AccountCategories {
+	/// Rows that carry a category the user mapped.
+	pub categorized: usize,
+	/// Of those, rows that go into an off-budget account, so the category is left off.
+	pub left_off: usize,
+}
+
 pub struct Prepared {
 	pub work: BudgetData,
 	pub created: Vec<Row>,
@@ -67,6 +85,10 @@ pub struct Prepared {
 	/// Per staged account: where its rows go, or `None` when left out.
 	pub targets: Vec<Option<AccountId>>,
 	pub category_of: HashMap<String, CategoryId>,
+	/// By the source category's text.
+	pub category_rows: BTreeMap<String, CategoryRows>,
+	/// By source account, as `targets`.
+	pub account_categories: Vec<AccountCategories>,
 	pub reviews: Vec<Option<Review>>,
 	pub losses: Vec<Loss>,
 	pub warnings: Vec<String>,
@@ -180,86 +202,11 @@ pub fn prepare(
 		created.extend(rows);
 	};
 
-	let mut new_groups: BTreeMap<String, CategoryGroupId> = BTreeMap::new();
-	let mut category_of: HashMap<String, CategoryId> = HashMap::new();
-	let mut created_categories = 0usize;
-	let mut created_in_group: Vec<(String, Option<String>)> = Vec::new();
-	let lines = analysis.category_lines();
-	for (text, choice) in &spec.categories {
-		if !lines.iter().any(|line| &line.text == text) {
-			continue;
-		}
-		match choice {
-			CategoryChoice::Uncategorized => {}
-			CategoryChoice::Existing(id) => {
-				live_target_category(&work, id)?;
-				category_of.insert(text.clone(), id.clone());
-			}
-			CategoryChoice::Create { name, group } => {
-				if category_named_for_opening(name) {
-					return Err(invalid("That name is used for opening balances."));
-				}
-				let (group_id, group_name) = match group {
-					GroupChoice::Existing(id) => (id.clone(), None),
-					GroupChoice::New(group_name) => {
-						let key = group_name.trim().to_lowercase();
-						let existing = work
-							.category_groups
-							.values()
-							.find(|group| {
-								!group.tombstone
-									&& !group.is_income && group.name.trim().to_lowercase() == key
-							})
-							.map(|group| group.id.clone());
-						if let Some(known) = new_groups.get(&key).cloned().or(existing) {
-							(known, Some(group_name.trim().to_owned()))
-						} else {
-							let (rows, id) = crate::categories::create_group(&work, group_name)?;
-							push(&mut work, rows);
-							new_groups.insert(key, id.clone());
-							(id, Some(group_name.trim().to_owned()))
-						}
-					}
-				};
-				let (rows, id) = crate::categories::create_category(&work, &group_id, name)?;
-				push(&mut work, rows);
-				created_categories += 1;
-				created_in_group.push((
-					text.clone(),
-					group_name.or_else(|| {
-						work.category_groups
-							.get(&group_id)
-							.map(|group| group.name.clone())
-					}),
-				));
-				category_of.insert(text.clone(), id);
-			}
-		}
-	}
-
-	let assigned = |text: &str| category_of.contains_key(text);
-	let plan = stage::plan(
-		&analysis,
-		provider,
-		file_name,
-		spec.mapping.date_format,
-		spec.tag_excluded,
-		&money,
-		&assigned,
-	);
-	let staged = match &plan.content {
-		veritas_providers::PlanContent::Transactions(staged) => staged.clone(),
-		veritas_providers::PlanContent::Budget { .. } => {
-			return Err(CoreError::Internal("a CSV plan held a budget".to_owned()));
-		}
-	};
-	let staged = &staged;
-
 	let mut targets: Vec<Option<AccountId>> = Vec::new();
 	let mut created_accounts = 0usize;
 	let mut out_warnings: Vec<String> = Vec::new();
 	if analysis.has_accounts {
-		for at in 0..staged.accounts.len() {
+		for at in 0..analysis.accounts.len() {
 			let choice = spec.accounts.get(at).unwrap_or(&AccountChoice::LeaveOut);
 			targets.push(match choice {
 				AccountChoice::LeaveOut => None,
@@ -315,6 +262,129 @@ pub fn prepare(
 			}
 		}
 	}
+
+	let off_budget = |work: &BudgetData, id: &AccountId| {
+		work.accounts
+			.get(id)
+			.is_some_and(|account| account.off_budget)
+	};
+	let target_of = |row: &veritas_providers::csv_import::ParsedRow| {
+		targets
+			.get(row.account.unwrap_or(0))
+			.and_then(Option::as_ref)
+	};
+	let mut category_rows: BTreeMap<String, CategoryRows> = BTreeMap::new();
+	for row in analysis.rows() {
+		if let (Some(text), Some(target)) = (row.category.as_deref(), target_of(row)) {
+			let counts = category_rows.entry(text.to_owned()).or_default();
+			if off_budget(&work, target) {
+				counts.off_budget += 1;
+			} else {
+				counts.on_budget += 1;
+			}
+		}
+	}
+
+	let mut new_groups: BTreeMap<String, CategoryGroupId> = BTreeMap::new();
+	let mut category_of: HashMap<String, CategoryId> = HashMap::new();
+	let mut created_categories = 0usize;
+	let mut created_in_group: Vec<(String, Option<String>)> = Vec::new();
+	let lines = analysis.category_lines();
+	for (text, choice) in &spec.categories {
+		if !lines.iter().any(|line| &line.text == text) {
+			continue;
+		}
+		match choice {
+			CategoryChoice::Uncategorized => {}
+			CategoryChoice::Existing(id) => {
+				live_target_category(&work, id)?;
+				category_of.insert(text.clone(), id.clone());
+			}
+			CategoryChoice::Create { name, group } => {
+				if category_named_for_opening(name) {
+					return Err(invalid("That name is used for opening balances."));
+				}
+				if category_rows
+					.get(text)
+					.is_none_or(|rows| rows.on_budget == 0)
+				{
+					continue;
+				}
+				let (group_id, group_name) = match group {
+					GroupChoice::Existing(id) => (id.clone(), None),
+					GroupChoice::New(group_name) => {
+						let key = group_name.trim().to_lowercase();
+						let existing = work
+							.category_groups
+							.values()
+							.find(|group| {
+								!group.tombstone
+									&& !group.is_income && group.name.trim().to_lowercase() == key
+							})
+							.map(|group| group.id.clone());
+						if let Some(known) = new_groups.get(&key).cloned().or(existing) {
+							(known, Some(group_name.trim().to_owned()))
+						} else {
+							let (rows, id) = crate::categories::create_group(&work, group_name)?;
+							push(&mut work, rows);
+							new_groups.insert(key, id.clone());
+							(id, Some(group_name.trim().to_owned()))
+						}
+					}
+				};
+				let (rows, id) = crate::categories::create_category(&work, &group_id, name)?;
+				push(&mut work, rows);
+				created_categories += 1;
+				created_in_group.push((
+					text.clone(),
+					group_name.or_else(|| {
+						work.category_groups
+							.get(&group_id)
+							.map(|group| group.name.clone())
+					}),
+				));
+				category_of.insert(text.clone(), id);
+			}
+		}
+	}
+
+	let mut account_categories: Vec<AccountCategories> = (0..targets.len().max(1))
+		.map(|_| AccountCategories::default())
+		.collect();
+	for row in analysis.rows() {
+		let carries = row
+			.category
+			.as_deref()
+			.is_some_and(|text| category_of.contains_key(text));
+		if !carries {
+			continue;
+		}
+		let at = row.account.unwrap_or(0);
+		if let Some(counts) = account_categories.get_mut(at) {
+			counts.categorized += 1;
+			if target_of(row).is_some_and(|target| off_budget(&work, target)) {
+				counts.left_off += 1;
+			}
+		}
+	}
+
+	let assigned = |text: &str| category_of.contains_key(text);
+	let plan = stage::plan(
+		&analysis,
+		provider,
+		file_name,
+		spec.mapping.date_format,
+		spec.tag_excluded,
+		&money,
+		&assigned,
+	);
+	let staged = match &plan.content {
+		veritas_providers::PlanContent::Transactions(staged) => staged.clone(),
+		veritas_providers::PlanContent::Budget { .. } => {
+			return Err(CoreError::Internal("a CSV plan held a budget".to_owned()));
+		}
+	};
+	let staged = &staged;
 
 	let reviews: Vec<Option<Review>> = targets
 		.iter()
@@ -379,6 +449,12 @@ pub fn prepare(
 	push_loss(loss::account_rows_left_out(left_out));
 	push_loss(loss::accounts_created(created_accounts));
 	push_loss(loss::categories_created(created_categories));
+	push_loss(loss::categories_left_off(
+		account_categories
+			.iter()
+			.map(|counts| counts.left_off)
+			.sum(),
+	));
 
 	let parent_unused = staged
 		.transactions
@@ -413,7 +489,10 @@ pub fn prepare(
 						.csv
 						.as_ref()
 						.and_then(|meta| meta.source_category.as_ref())
-						== Some(text) && targets.get(row.account).is_some_and(Option::is_some)
+						== Some(text) && targets
+					.get(row.account)
+					.and_then(Option::as_ref)
+					.is_some_and(|target| !off_budget(&work, target))
 			})
 			.count();
 		if expense && entering > 0 {
@@ -437,6 +516,8 @@ pub fn prepare(
 		plan,
 		targets,
 		category_of,
+		category_rows,
+		account_categories,
 		reviews,
 		losses,
 		warnings: out_warnings,
@@ -595,6 +676,7 @@ impl Command for CsvImport {
 							.as_ref()
 							.and_then(|meta| meta.source_category.as_ref())
 							.and_then(|text| prepared.category_of.get(text))
+							.filter(|_| !work.accounts.get(*target).is_some_and(|a| a.off_budget))
 							.cloned();
 						writer.add(
 							&mut work, &book, target, category, staged_row, source, added,

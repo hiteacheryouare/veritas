@@ -613,6 +613,11 @@ pub struct CsvAccountLine {
 	pub money_in: i64,
 	pub money_out: i64,
 	pub proposed: Option<CsvAccountProposal>,
+	/// Rows that carry a category the user mapped in the category step.
+	pub categorized_rows: u32,
+	/// Of those, rows whose category is left off because the account chosen
+	/// for this line is off budget (CL17). Always 0 while it is left out.
+	pub categories_left_off: u32,
 }
 
 /// A one-click proposal in the category step (CSV-7.1.3): "Use {Group} › {Category}".
@@ -632,6 +637,11 @@ pub struct CsvCategoryLine {
 	/// Copilot's parent category: a proposed group name, never taken silently (CSV-7.1.4).
 	pub parent: Option<String>,
 	pub proposed: Option<CsvCategoryProposal>,
+	/// Rows going into on-budget accounts, which keep a mapped category.
+	pub on_budget_rows: u32,
+	/// Rows going into off-budget accounts, which get none (CL17). Rows of an
+	/// account that is left out are in neither count.
+	pub off_budget_rows: u32,
 }
 
 /// CSV-12's plan summary: every row of the file is in exactly one of the terms
@@ -727,7 +737,10 @@ fn preview_of(
 			.account_lines()
 			.into_iter()
 			.zip(&analysis.accounts)
-			.map(|(line, source)| CsvAccountLine {
+			.zip(&prepared.account_categories)
+			.map(|((line, source), categories)| CsvAccountLine {
+				categorized_rows: count(categories.categorized),
+				categories_left_off: count(categories.left_off),
 				label: line.text,
 				name: source.name.clone(),
 				rows: count(line.rows),
@@ -743,6 +756,18 @@ fn preview_of(
 		.category_lines()
 		.into_iter()
 		.map(|line| CsvCategoryLine {
+			on_budget_rows: count(
+				prepared
+					.category_rows
+					.get(&line.text)
+					.map_or(0, |rows| rows.on_budget),
+			),
+			off_budget_rows: count(
+				prepared
+					.category_rows
+					.get(&line.text)
+					.map_or(0, |rows| rows.off_budget),
+			),
 			proposed: category_proposal(data, &line.text),
 			text: line.text,
 			rows: count(line.rows),

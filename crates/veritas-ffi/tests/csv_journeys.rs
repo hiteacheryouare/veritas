@@ -247,6 +247,27 @@ fn a_copilot_export_is_mapped_reviewed_imported_linked_and_undone() {
 		review.losses
 	);
 
+	assert!(
+		review
+			.accounts
+			.iter()
+			.all(|line| line.categories_left_off == 0)
+	);
+	assert!(
+		review
+			.categories
+			.iter()
+			.all(|line| line.off_budget_rows == 0)
+	);
+	assert_eq!(
+		review
+			.categories
+			.iter()
+			.map(|line| line.on_budget_rows)
+			.sum::<u32>(),
+		3,
+		"Fitness once and Food twice, all into on-budget Checking"
+	);
 	let before = total(&session, "Checking");
 	session
 		.perform(Command::ImportCsv {
