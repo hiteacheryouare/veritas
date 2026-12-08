@@ -19,7 +19,7 @@ final class OnboardingJourneyTests: XCTestCase {
 		app.typeKey(.return, modifierFlags: [])
 		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5), "Return continues")
 		XCTAssertTrue(app.buttons["onboarding.source.actual"].exists)
-		XCTAssertFalse(app.buttons["onboarding.source.bankFile"].exists, "no tile for an importer that isn't built")
+		XCTAssertTrue(app.buttons["onboarding.source.bankFile"].exists, "the bank file tile is offered now that bank import is built")
 		attachScreenshot(of: app, named: "onboarding-2-source")
 		app.typeKey(.return, modifierFlags: [])
 
