@@ -138,12 +138,6 @@ pub fn fingerprint(
 	format!("v1|{account}|{date}|{minor}|{}|{n}", normalize_payee(payee))
 }
 
-struct Candidate {
-	date: CivilDate,
-	id: TransactionId,
-	payee: String,
-}
-
 pub fn review(ctx: &ReviewContext<'_>, plan: &StagedTransactions, account: usize) -> Review {
 	let data = ctx.data;
 	let target = ctx.target;
@@ -294,15 +288,82 @@ pub fn review(ctx: &ReviewContext<'_>, plan: &StagedTransactions, account: usize
 	}
 }
 
+/// The typed rows of one amount on one date.
+struct Day {
+	date: CivilDate,
+	entries: Vec<Entered>,
+	/// Every entry, in id order.
+	any: Lane,
+	/// The entries whose payee is not empty, in id order, by normalized payee.
+	by_payee: HashMap<String, Lane>,
+}
+
+struct Entered {
+	id: TransactionId,
+	taken: bool,
+}
+
+/// Entries in id order, with a cursor past the taken ones so that the next
+/// free entry is found in amortized constant time.
+#[derive(Default)]
+struct Lane {
+	members: Vec<usize>,
+	next: usize,
+}
+
+impl Lane {
+	fn first_free(&mut self, entries: &[Entered]) -> Option<usize> {
+		while let Some(&index) = self.members.get(self.next) {
+			if entries.get(index).is_some_and(|entered| !entered.taken) {
+				return Some(index);
+			}
+			self.next += 1;
+		}
+		None
+	}
+}
+
+impl Day {
+	/// The entry this staged row would take on this date: the lowest id with
+	/// the same payee, else the lowest id.
+	fn best_for(&mut self, payee: &str) -> Option<(bool, usize)> {
+		let same = self
+			.by_payee
+			.get_mut(payee)
+			.and_then(|lane| lane.first_free(&self.entries));
+		match same {
+			Some(index) => Some((true, index)),
+			None => self
+				.any
+				.first_free(&self.entries)
+				.map(|index| (false, index)),
+		}
+	}
+}
+
+/// A staged row, and the dates of one amount that are within the window of it.
+struct Window {
+	position: usize,
+	amount: i64,
+	date: CivilDate,
+	payee: String,
+	first: usize,
+	end: usize,
+	fits: usize,
+}
+
 /// IMP-6.3, IMP-6.4: candidates are live rows the user entered with the same
-/// amount within the window, paired one to one, nearest date first.
+/// amount within the window, paired one to one, nearest date first. Pairs are
+/// taken in order of distance, then file order, then same payee, then id, which
+/// is done by day and not by listing every pair, so a file of identical rows
+/// against many identical typed rows stays linear.
 fn assign_matches(
 	data: &BudgetData,
 	target: &AccountId,
 	rows: &[(usize, &StagedTransaction)],
 	statuses: &mut [(usize, String, Option<RowStatus>)],
 ) {
-	let mut by_amount: BTreeMap<i64, Vec<Candidate>> = BTreeMap::new();
+	let mut typed: Vec<(i64, CivilDate, TransactionId, String)> = Vec::new();
 	for row in data.transactions.values() {
 		let adjustment = data
 			.transaction_meta
@@ -324,94 +385,115 @@ fn assign_matches(
 			.and_then(|id| data.payees.get(id))
 			.map(|p| normalize_payee(&p.name))
 			.unwrap_or_default();
-		by_amount
-			.entry(row.amount.minor())
-			.or_default()
-			.push(Candidate {
-				date: row.date,
-				id: row.id.clone(),
-				payee,
+		typed.push((row.amount.minor(), row.date, row.id.clone(), payee));
+	}
+	typed.sort();
+	let mut by_amount: BTreeMap<i64, Vec<Day>> = BTreeMap::new();
+	for (amount, date, id, payee) in typed {
+		let days = by_amount.entry(amount).or_default();
+		if days.last().is_none_or(|day| day.date != date) {
+			days.push(Day {
+				date,
+				entries: Vec::new(),
+				any: Lane::default(),
+				by_payee: HashMap::new(),
 			});
+		}
+		let Some(day) = days.last_mut() else {
+			continue;
+		};
+		let index = day.entries.len();
+		day.entries.push(Entered { id, taken: false });
+		day.any.members.push(index);
+		if !payee.is_empty() {
+			day.by_payee.entry(payee).or_default().members.push(index);
+		}
 	}
-	for candidates in by_amount.values_mut() {
-		candidates.sort_by(|a, b| a.date.cmp(&b.date).then_with(|| a.id.cmp(&b.id)));
-	}
-	struct Pair {
-		position: usize,
-		candidate: usize,
-		distance: i64,
-		same_payee: bool,
-	}
-	let mut pairs: Vec<Pair> = Vec::new();
-	let mut fits: HashMap<usize, usize> = HashMap::new();
+
+	let days_apart =
+		|a: CivilDate, b: CivilDate| a.naive().signed_duration_since(b.naive()).num_days();
+	let mut windows: Vec<Window> = Vec::new();
 	for (position, (_, row)) in rows.iter().enumerate() {
 		if statuses.get(position).is_none_or(|(_, _, s)| s.is_some()) {
 			continue;
 		}
-		let Some(candidates) = by_amount.get(&row.amount.minor()) else {
+		let amount = row.amount.minor();
+		let Some(days) = by_amount.get(&amount) else {
 			continue;
 		};
-		let payee = normalize_payee(row.payee.as_deref().unwrap_or_default());
-		let offset = |entered: &Candidate| {
-			entered
-				.date
-				.naive()
-				.signed_duration_since(row.date.naive())
-				.num_days()
-		};
-		let first = candidates.partition_point(|entered| offset(entered) < -MATCH_WINDOW_DAYS);
-		for (candidate, entered) in candidates.iter().enumerate().skip(first) {
-			let distance = offset(entered).abs();
-			if distance > MATCH_WINDOW_DAYS {
-				break;
-			}
-			*fits.entry(position).or_insert(0) += 1;
-			pairs.push(Pair {
+		let first = days.partition_point(|day| days_apart(day.date, row.date) < -MATCH_WINDOW_DAYS);
+		let end = first
+			+ days
+				.get(first..)
+				.unwrap_or_default()
+				.partition_point(|day| days_apart(day.date, row.date) <= MATCH_WINDOW_DAYS);
+		let fits = days
+			.get(first..end)
+			.unwrap_or_default()
+			.iter()
+			.map(|day| day.entries.len())
+			.sum();
+		if fits > 0 {
+			windows.push(Window {
 				position,
-				candidate,
-				distance,
-				same_payee: !payee.is_empty() && entered.payee == payee,
+				amount,
+				date: row.date,
+				payee: normalize_payee(row.payee.as_deref().unwrap_or_default()),
+				first,
+				end,
+				fits,
 			});
 		}
 	}
-	pairs.sort_by(|a, b| {
-		let id = |p: &Pair| {
-			rows.get(p.position).and_then(|(_, row)| {
-				by_amount
-					.get(&row.amount.minor())
-					.and_then(|c| c.get(p.candidate))
-					.map(|c| c.id.clone())
-			})
-		};
-		a.distance
-			.cmp(&b.distance)
-			.then(a.position.cmp(&b.position))
-			.then(b.same_payee.cmp(&a.same_payee))
-			.then_with(|| id(a).cmp(&id(b)))
-	});
-	let mut taken: HashSet<(i64, usize)> = HashSet::new();
-	let mut done: HashSet<usize> = HashSet::new();
-	for pair in pairs {
-		let Some((_, row)) = rows.get(pair.position) else {
-			continue;
-		};
-		let key = (row.amount.minor(), pair.candidate);
-		if done.contains(&pair.position) || taken.contains(&key) {
-			continue;
-		}
-		let Some(entered) = by_amount
-			.get(&row.amount.minor())
-			.and_then(|c| c.get(pair.candidate))
-		else {
-			continue;
-		};
-		taken.insert(key);
-		done.insert(pair.position);
-		let others = fits.get(&pair.position).copied().unwrap_or(1) - 1;
-		if let Some(slot) = statuses.get_mut(pair.position) {
+
+	for distance in 0..=MATCH_WINDOW_DAYS {
+		for window in &windows {
+			let Some(slot) = statuses.get_mut(window.position) else {
+				continue;
+			};
+			if slot.2.is_some() {
+				continue;
+			}
+			let Some(days) = by_amount.get_mut(&window.amount) else {
+				continue;
+			};
+			let mut best: Option<(usize, usize, bool)> = None;
+			for day_index in window.first..window.end {
+				let Some(day) = days.get_mut(day_index) else {
+					continue;
+				};
+				if days_apart(day.date, window.date).abs() != distance {
+					continue;
+				}
+				let Some((same_payee, entry)) = day.best_for(&window.payee) else {
+					continue;
+				};
+				let better = best.is_none_or(|(held_day, held_entry, held_same)| {
+					let id_of = |day: usize, entry: usize| {
+						days.get(day)
+							.and_then(|d| d.entries.get(entry))
+							.map(|entered| &entered.id)
+					};
+					(!same_payee, id_of(day_index, entry))
+						< (!held_same, id_of(held_day, held_entry))
+				});
+				if better {
+					best = Some((day_index, entry, same_payee));
+				}
+			}
+			let Some((day_index, entry, _)) = best else {
+				continue;
+			};
+			let Some(entered) = days
+				.get_mut(day_index)
+				.and_then(|day| day.entries.get_mut(entry))
+			else {
+				continue;
+			};
+			entered.taken = true;
 			slot.2 = Some(RowStatus::Matched {
 				existing: entered.id.clone(),
-				others,
+				others: window.fits - 1,
 			});
 		}
 	}
