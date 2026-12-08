@@ -14,6 +14,7 @@ mod qif;
 mod review;
 mod text;
 mod wire;
+pub mod ynab;
 
 use std::collections::BTreeSet;
 
@@ -53,6 +54,7 @@ impl ProviderId {
 	pub const MINT: ProviderId = ProviderId("mint");
 	pub const MONARCH: ProviderId = ProviderId("monarch");
 	pub const COPILOT: ProviderId = ProviderId("copilot");
+	pub const YNAB: ProviderId = ProviderId("ynab");
 
 	pub fn as_str(self) -> &'static str {
 		self.0
