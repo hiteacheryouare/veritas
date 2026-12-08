@@ -113,9 +113,11 @@ struct CsvMapperStep: View {
 				if case .ambiguous = mapper.date.proof {
 					Text(CsvWords.dateAmbiguous)
 					ForEach(Array(mapper.date.samples.prefix(3).enumerated()), id: \.offset) { _, sample in
-						Text(([sample.text] + sample.readings.map(CsvWords.sampleDate)).joined(separator: "  ·  "))
-							.font(.text(.caption)).foregroundStyle(.textSecondary)
+						Text(CsvWords.ambiguousSample(sample)).font(.text(.caption)).foregroundStyle(.textSecondary)
 					}
+				} else if case .proven(let format) = mapper.date.proof {
+					Text(CsvWords.provenFormat(format)).font(.text(.caption)).foregroundStyle(.textSecondary)
+						.accessibilityIdentifier("csv.dateProof")
 				} else if case .noneFit = mapper.date.proof {
 					ProblemNote(text: CsvWords.dateNoneFit)
 				}
@@ -140,7 +142,7 @@ struct CsvMapperStep: View {
 				}
 				.fixedSize()
 			}
-			if mapping.roles.contains(.amount) {
+			if mapping.hasSingleAmount {
 				Toggle(CsvWords.reverseSigns, isOn: Binding(
 					get: { mapping.reverseSigns }, set: { value in Task { await model.edit { $0.reverseSigns = value } } }
 				))

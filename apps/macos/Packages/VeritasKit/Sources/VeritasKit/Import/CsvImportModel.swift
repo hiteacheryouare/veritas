@@ -69,6 +69,7 @@ public final class CsvImportModel: Identifiable {
 	public private(set) var isFinished = false
 	public private(set) var isStale = false
 	public private(set) var savedMappings: [CsvSavedMapping] = []
+	private var startedFromSaved: String?
 	public private(set) var names = BudgetNames.empty
 	public private(set) var accountDrafts: [AccountDraft] = []
 	public private(set) var categoryDrafts: [String: CategoryDraft] = [:]
@@ -85,7 +86,6 @@ public final class CsvImportModel: Identifiable {
 	@ObservationIgnored private let file: Data
 	@ObservationIgnored private let today: String
 	@ObservationIgnored private var batch = ""
-	@ObservationIgnored private var startedFromSaved: String?
 	@ObservationIgnored private var refreshTask: Task<Void, Never>?
 	@ObservationIgnored private var generation = 0
 
@@ -154,6 +154,7 @@ public final class CsvImportModel: Identifiable {
 				for other in mapping.roles.indices where mapping.roles[other] == role { mapping.roles[other] = nil }
 			}
 			mapping.roles[column] = role
+			if !mapping.hasSingleAmount { mapping.reverseSigns = false }
 		}
 	}
 
@@ -299,10 +300,11 @@ public final class CsvImportModel: Identifiable {
 	}
 
 	/// D4: one explicit button, never a default. A line named like the opening-balance category stays as it is, because the core refuses that name.
+	/// A line with an exact match stays too: that category exists, so the match is the one-click answer.
 	public func createRemainingInImportedGroup() {
 		guard let preview else { return }
 		for line in preview.categories where categoryDrafts[line.text]?.pick == .uncategorized {
-			guard !CsvWords.isOpeningBalanceName(line.text) else { continue }
+			guard !CsvWords.isOpeningBalanceName(line.text), line.proposed == nil else { continue }
 			categoryDrafts[line.text]?.pick = .create
 			categoryDrafts[line.text]?.name = line.text.trimmingCharacters(in: .whitespaces)
 			categoryDrafts[line.text]?.group = .new
@@ -312,7 +314,9 @@ public final class CsvImportModel: Identifiable {
 	}
 
 	public var hasRemainingCategories: Bool {
-		preview?.categories.contains { categoryDrafts[$0.text]?.pick == .uncategorized && !CsvWords.isOpeningBalanceName($0.text) } == true
+		preview?.categories.contains {
+			categoryDrafts[$0.text]?.pick == .uncategorized && !CsvWords.isOpeningBalanceName($0.text) && $0.proposed == nil
+		} == true
 	}
 
 	/// Groups a new category can go in. An income group makes it an income category, an expense group an expense one (CSV-7.2).
@@ -548,5 +552,12 @@ public final class CsvImportModel: Identifiable {
 
 	private func message(for error: any Error, fallback: String) -> String {
 		if case .inline(let text) = ErrorPresentation(error) { text } else { fallback }
+	}
+}
+
+extension CsvMapping {
+	/// One signed amount column: the only layout "Reverse the signs" applies to (CSV-4.7).
+	public var hasSingleAmount: Bool {
+		roles.contains(.amount) && !roles.contains(.debit) && !roles.contains(.credit) && !roles.contains(.direction)
 	}
 }

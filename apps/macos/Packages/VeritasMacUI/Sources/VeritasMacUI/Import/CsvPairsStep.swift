@@ -10,6 +10,7 @@ struct CsvPairsStep: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
+			Text(CsvWords.possiblePairs(model.pairs.count)).accessibilityIdentifier("csv.pairs.found")
 			Text(CsvWords.pairsIntro).foregroundStyle(.textSecondary)
 			GroupedRows {
 				ForEach(Array(model.pairs.enumerated()), id: \.element.first.transactionId) { position, pair in

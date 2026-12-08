@@ -73,6 +73,16 @@ final class CoreBudgetSession: BudgetSession {
 		_ = try await Core.run { try session.deleteCsvMapping(id: id) }
 	}
 
+	func csvMappingsUnreadable() async throws -> Bool {
+		let session = session
+		return try await Core.run { try session.csvMappingsUnreadable() }
+	}
+
+	func discardUnreadableCsvMappings() async throws {
+		let session = session
+		_ = try await Core.run { try session.discardUnreadableCsvMappings() }
+	}
+
 	func exportJson() async throws -> ExportedFile {
 		let session = session
 		return try await Core.cancellable { try await session.exportJson(cancel: $0) }

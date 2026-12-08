@@ -213,6 +213,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func csvSavedMappings() async throws -> [CsvSavedMapping] { csvStore.savedMappings() }
 	func saveCsvMapping(_ request: CsvSaveMappingRequest) async throws { csvStore.save(request) }
 	func deleteCsvMapping(id: String) async throws { csvStore.delete(id) }
+	func csvMappingsUnreadable() async throws -> Bool { false }
+	func discardUnreadableCsvMappings() async throws {}
 
 	func exportJson() async throws -> ExportedFile {
 		ExportedFile(fileName: "veritas-export.json", bytes: Data("{}".utf8), losses: [])

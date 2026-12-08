@@ -21,12 +21,10 @@ struct CsvReviewStep: View {
 		if let preview = model.preview {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
 				ForEach(preview.warnings, id: \.self) { Text($0).foregroundStyle(.textSecondary) }
-				if model.added + model.linked == 0 && model.needsChoice.isEmpty {
-					Text(ImportWords.nothingNew).foregroundStyle(.textSecondary)
+				VStack(alignment: .leading, spacing: Spacing.s1) {
+					ForEach(CsvWords.planLines(preview.summary, format: model.format), id: \.self) { Text($0) }
 				}
-				if preview.summary.importedBefore > 0 {
-					Text(ImportWords.alreadyImported(Int(preview.summary.importedBefore))).foregroundStyle(.textSecondary)
-				}
+				.accessibilityIdentifier("csv.plan")
 				rows(CsvWords.needsChoiceHeading, matched, id: "matched", preview: preview)
 				rows(CsvWords.heldBackHeading, heldBack, id: "heldBack", preview: preview)
 				if !preview.losses.isEmpty {

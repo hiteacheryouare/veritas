@@ -11,6 +11,7 @@ public final class CsvMappingsModel: Identifiable {
 	public private(set) var mappings: [CsvSavedMapping] = []
 	public private(set) var problem: String?
 	public private(set) var isLoading = false
+	public private(set) var isUnreadable = false
 	public var editing: CsvSavedMapping?
 	public var draftName = ""
 	public var draft: CsvMapping?
@@ -22,17 +23,33 @@ public final class CsvMappingsModel: Identifiable {
 
 	public nonisolated var id: ObjectIdentifier { ObjectIdentifier(self) }
 
+	public var isReadOnly: Bool { workspace.readOnly != nil }
+
 	public func load() async {
 		isLoading = true
 		defer { isLoading = false }
 		do {
 			mappings = try await workspace.quietly { try await $0.csvSavedMappings() } ?? []
+			isUnreadable = try await workspace.quietly { try await $0.csvMappingsUnreadable() } ?? false
 		} catch {
-			problem = CsvWords.unreadable
+			problem = message(for: error, fallback: CsvWords.mappingsNotLoaded)
+		}
+	}
+
+	/// The way out of a stored value the core can't read: drop it.
+	public func discardUnreadable() async {
+		guard isUnreadable, !isReadOnly else { return }
+		do {
+			_ = try await workspace.quietly { try await $0.discardUnreadableCsvMappings() }
+			problem = nil
+			await load()
+		} catch {
+			problem = message(for: error, fallback: CsvWords.mappingNotChanged)
 		}
 	}
 
 	public func startEditing(_ saved: CsvSavedMapping) {
+		guard !isReadOnly else { return }
 		editing = saved
 		draftName = saved.name
 		draft = saved.mapping
@@ -46,7 +63,7 @@ public final class CsvMappingsModel: Identifiable {
 	}
 
 	public var canSave: Bool {
-		guard let editing, let draft else { return false }
+		guard let editing, let draft, !isReadOnly else { return false }
 		let name = draftName.trimmingCharacters(in: .whitespacesAndNewlines)
 		return !name.isEmpty && (name != editing.name || draft != editing.mapping)
 	}
@@ -63,18 +80,22 @@ public final class CsvMappingsModel: Identifiable {
 			cancelEditing()
 			await load()
 		} catch {
-			if case .inline(let message) = ErrorPresentation(error) { problem = message } else { problem = CsvWords.unreadable }
+			problem = message(for: error, fallback: CsvWords.mappingNotChanged)
 		}
 	}
 
 	public func confirmDelete() async {
-		guard let deleting else { return }
+		guard let deleting, !isReadOnly else { return }
 		self.deleting = nil
 		do {
 			_ = try await workspace.quietly { try await $0.deleteCsvMapping(id: deleting.id) }
 			await load()
 		} catch {
-			problem = CsvWords.unreadable
+			problem = message(for: error, fallback: CsvWords.mappingNotChanged)
 		}
+	}
+
+	private func message(for error: any Error, fallback: String) -> String {
+		if case .inline(let text) = ErrorPresentation(error) { text } else { fallback }
 	}
 }

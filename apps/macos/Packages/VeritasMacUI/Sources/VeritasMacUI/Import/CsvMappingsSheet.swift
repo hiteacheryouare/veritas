@@ -15,6 +15,16 @@ struct CsvMappingsSheet: View {
 			ScrollView {
 				VStack(alignment: .leading, spacing: Spacing.s3) {
 					if let problem = model.problem { ProblemNote(text: problem) }
+					if model.isReadOnly { Text(CsvWords.mappingsReadOnly).foregroundStyle(.textSecondary) }
+					if model.isUnreadable {
+						HStack {
+							Text(CsvWords.mappingsUnreadable)
+							Spacer()
+							Button(CsvWords.discardUnreadable) { Task { await model.discardUnreadable() } }
+								.disabled(model.isReadOnly)
+								.accessibilityIdentifier("csvMappings.discard")
+						}
+					}
 					if model.mappings.isEmpty && !model.isLoading {
 						Text(CsvWords.noMappings).foregroundStyle(.textSecondary)
 					}
@@ -54,8 +64,10 @@ struct CsvMappingsSheet: View {
 				Text(saved.name).font(.text(.body, weight: .semibold))
 				Spacer()
 				Button(CsvWords.rename) { model.startEditing(saved) }
+					.disabled(model.isReadOnly)
 					.accessibilityIdentifier("csvMappings.edit.\(saved.name)")
 				Button(CsvWords.delete) { model.deleting = saved }
+					.disabled(model.isReadOnly)
 					.accessibilityIdentifier("csvMappings.delete.\(saved.name)")
 			}
 			Text(([CsvWords.columns(saved.columnCount)] + saved.summary).joined(separator: ", "))
@@ -72,13 +84,20 @@ struct CsvMappingsSheet: View {
 				TextField(CsvWords.mappingNameLabel, text: $model.draftName)
 					.textFieldStyle(.roundedBorder)
 					.accessibilityIdentifier("csvMappings.name")
+				Picker(CsvWords.dateFormatQuestion, selection: Binding(get: { draft.dateFormat }, set: { model.draft?.dateFormat = $0 })) {
+					Text("Not set").tag(CsvDateFormat?.none)
+					ForEach([CsvDateFormat.yearMonthDay, .monthDayYear, .dayMonthYear], id: \.self) { Text(CsvWords.title($0)).tag(Optional($0)) }
+				}
+				.accessibilityIdentifier("csvMappings.dateFormat")
 				Picker(CsvWords.decimalMark, selection: Binding(get: { draft.decimalMark }, set: { model.draft?.decimalMark = $0 })) {
 					ForEach([CsvDecimalMark.automatic, .point, .comma], id: \.self) { Text(CsvWords.title($0)).tag($0) }
 				}
 				Picker(CsvWords.tagSeparator, selection: Binding(get: { draft.tagSeparator }, set: { model.draft?.tagSeparator = $0 })) {
 					ForEach([CsvTagSeparator.comma, .semicolon, .pipe, .space, .whole], id: \.self) { Text(CsvWords.title($0)).tag($0) }
 				}
-				Toggle(CsvWords.reverseSigns, isOn: Binding(get: { draft.reverseSigns }, set: { model.draft?.reverseSigns = $0 }))
+				if draft.hasSingleAmount {
+					Toggle(CsvWords.reverseSigns, isOn: Binding(get: { draft.reverseSigns }, set: { model.draft?.reverseSigns = $0 }))
+				}
 				HStack {
 					Spacer()
 					Button(CsvWords.cancelButton) { model.cancelEditing() }

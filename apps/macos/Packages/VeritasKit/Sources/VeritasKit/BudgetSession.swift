@@ -130,6 +130,9 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func csvSavedMappings() async throws -> [CsvSavedMapping]
 	func saveCsvMapping(_ request: CsvSaveMappingRequest) async throws
 	func deleteCsvMapping(id: String) async throws
+	/// CSV-6.1: the stored mappings are there and can't be read. They read as none, and the Mappings sheet can discard them.
+	func csvMappingsUnreadable() async throws -> Bool
+	func discardUnreadableCsvMappings() async throws
 	/// The whole budget as a Veritas JSON file, for the shell to save.
 	func exportJson() async throws -> ExportedFile
 	/// The budget as a zip of CSV files and a README, for the shell to save.

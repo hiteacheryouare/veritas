@@ -88,6 +88,9 @@ struct CsvImportSheet: View {
 					.disabled(!model.canContinueFromMapper)
 					.accessibilityIdentifier("csv.continue")
 			case .accounts, .categories:
+				Button(CsvWords.cancelButton) { dismiss() }
+					.keyboardShortcut(.cancelAction)
+					.accessibilityIdentifier("csv.cancel")
 				Button(CsvWords.backButton) { model.back() }
 					.accessibilityIdentifier("csv.back")
 				Button(CsvWords.continueButton) { model.next() }

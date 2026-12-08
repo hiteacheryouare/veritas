@@ -13,7 +13,6 @@ struct CsvCategoriesStep: View {
 			if let note = model.preview?.categoriesNote {
 				Text(note).accessibilityIdentifier("csv.categoriesNote")
 			}
-			Text(CsvWords.categoriesIntro).foregroundStyle(.textSecondary)
 			HStack(spacing: Spacing.s3) {
 				Button(CsvWords.acceptExactCategories) { model.acceptExactCategoryMatches() }
 					.disabled(!model.hasCategoryProposals)

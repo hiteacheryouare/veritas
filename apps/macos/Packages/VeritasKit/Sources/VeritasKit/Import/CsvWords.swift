@@ -32,7 +32,7 @@ public enum CsvWords {
 	public static let skipLast = "Lines to skip at the end"
 
 	public static let accountsHeading = "Accounts in this file"
-	public static let accountsIntro = "Choose where each account's rows go. Accounts left as Not imported are left out."
+	public static let accountsIntro = "Choose where each account's rows go."
 	public static let notImported = "Not imported"
 	public static let useExisting = "Use an existing account"
 	public static let createAccount = "Create new account…"
@@ -43,7 +43,6 @@ public enum CsvWords {
 	public static let chooseAccount = "Choose an account"
 
 	public static let categoriesHeading = "Categories in this file"
-	public static let categoriesIntro = "Each one starts as Leave uncategorized."
 	public static let leaveUncategorized = "Leave uncategorized"
 	public static let useExistingCategory = "Use an existing category"
 	public static let createCategory = "Create new category…"
@@ -57,7 +56,6 @@ public enum CsvWords {
 	public static let chooseCategory = "Choose a category"
 
 	public static let reviewHeading = "Review"
-	public static let nothingNew = "Nothing in this file is new."
 	public static let needsChoiceHeading = "Look like transactions you entered"
 	public static let heldBackHeading = "Not selected"
 	public static let remember = "Remember this mapping"
@@ -65,7 +63,7 @@ public enum CsvWords {
 	public static let mappingNameLabel = "Name"
 
 	public static let pairsHeading = "These look like transfers"
-	public static let pairsIntro = "Ticked pairs are linked. Pairs you leave alone stay ordinary rows."
+	public static let pairsIntro = "Ticked pairs are linked."
 	public static let makeSelected = "Make transfers"
 	public static let leaveAsTheyAre = "Leave as they are"
 
@@ -74,12 +72,25 @@ public enum CsvWords {
 	public static let rename = "Rename"
 	public static let delete = "Delete"
 	public static let done = "Done"
+	public static let mappingsNotLoaded = "The saved mappings couldn't be loaded."
+	public static let mappingNotChanged = "The mapping couldn't be changed."
+	public static let mappingsUnreadable = "The saved mappings can't be read, so none are offered."
+	public static let discardUnreadable = "Discard them"
+	public static let mappingsReadOnly = "This budget is read-only, so its mappings can't be changed."
 
 	public static let fileExtensions = ["csv", "tsv", "txt"]
 
 	/// A name the CSV import takes: the shell has no file type to go by, only the name the user chose.
 	public static func isCsvName(_ name: String) -> Bool {
 		fileExtensions.contains(URL(filePath: name).pathExtension.lowercased())
+	}
+
+	/// Some banks name an OFX or QIF download `.txt`, so a text file is a CSV only when it doesn't open like one of those.
+	public static func isCsvFile(_ file: Data, named name: String) -> Bool {
+		guard isCsvName(name) else { return false }
+		guard URL(filePath: name).pathExtension.lowercased() == "txt" else { return true }
+		let start = String(decoding: file.prefix(2048), as: UTF8.self).uppercased()
+		return !["OFXHEADER", "<OFX", "!TYPE:"].contains { start.contains($0) }
 	}
 
 	public static func rows(_ count: Int) -> String { count == 1 ? "1 row" : "\(count) rows" }
@@ -212,7 +223,45 @@ public enum CsvWords {
 
 	public static func refusal(number: UInt32, reason: String) -> String { "Row \(number): \(reason)" }
 
-	public static func sampleDate(_ reading: CsvDateReading) -> String { "\(title(reading.format)): \(reading.date)" }
+	public static func shortTitle(_ format: CsvDateFormat) -> String {
+		switch format {
+		case .yearMonthDay: "Y M D"
+		case .monthDayYear: "M D Y"
+		case .dayMonthYear: "D M Y"
+		}
+	}
+
+	public static func provenFormat(_ format: CsvDateFormat) -> String { "Every date in this file fits \(shortTitle(format)) only." }
+
+	/// "01/02/2026 is 2026-01-02 or 2026-02-01" (CSV-4.2).
+	public static func ambiguousSample(_ sample: CsvDateSample) -> String {
+		let dates = sample.readings.map(\.date)
+		guard let last = dates.last else { return sample.text }
+		let head = dates.dropLast().joined(separator: ", ")
+		return "\(sample.text) is \(head.isEmpty ? last : "\(head) or \(last)")"
+	}
+
+	/// The first block of the review (CSV-12): what the file adds and what it leaves out.
+	public static func planLines(_ summary: CsvSummary, format: MoneyFormat) -> [String] {
+		func counted(_ count: UInt32, _ plural: String, _ singular: String) -> String? {
+			count == 0 ? nil : count == 1 ? "1 \(singular)" : "\(count) \(plural)"
+		}
+		let inFile = summary.rowsInFile == 1 ? "1 row in this file." : "\(summary.rowsInFile) rows in this file."
+		return [
+			inFile,
+			counted(summary.added, "rows will be added.", "row will be added."),
+			counted(summary.importedBefore, "rows were imported before and are left out.", "row was imported before and is left out."),
+			counted(summary.matchedLeftOut, "rows match entries you made and are left out.", "row matches an entry you made and is left out."),
+			moneyTotals(moneyIn: summary.moneyIn, moneyOut: summary.moneyOut, format: format)
+		].compactMap { $0 }
+	}
+
+	/// CL12, after the import.
+	public static func possiblePairs(_ count: Int) -> String {
+		count == 1
+			? "1 possible transfer pair found. Nothing is linked until you choose."
+			: "\(count) possible transfer pairs found. Nothing is linked until you choose."
+	}
 
 	public static func balanceOffered(_ balance: ImportLedgerBalance, format: MoneyFormat) -> String {
 		let amount = format.currency(balance.amount)
@@ -275,5 +324,5 @@ public enum CsvWords {
 	public static func columns(_ count: UInt32) -> String { count == 1 ? "1 column" : "\(count) columns" }
 
 	public static func deleteQuestion(_ name: String) -> String { "Delete \(name)?" }
-	public static let deleteDetail = "Only the saved mapping is removed. Transactions you imported with it stay as they are."
+	public static let deleteDetail = "Only the saved mapping is removed."
 }

@@ -278,7 +278,7 @@ public final class WorkspaceModel {
 	/// A CSV goes to the column mapper instead, into the same account.
 	public func reviewTransactionFile(_ file: Data, named name: String) {
 		guard let target = importTargetAccount else { return }
-		if CsvWords.isCsvName(name) {
+		if CsvWords.isCsvFile(file, named: name) {
 			csvImport = CsvImportModel(workspace: self, file: file, fileName: name, source: .bank(accountID: target.id, accountName: target.name))
 		} else {
 			transactionImport = ImportTransactionsModel(workspace: self, file: file, fileName: name, accountID: target.id, accountName: target.name)

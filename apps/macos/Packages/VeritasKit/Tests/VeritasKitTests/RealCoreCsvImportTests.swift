@@ -50,6 +50,9 @@ struct RealCoreCsvImportTests {
 			await model.continueFromMapper()
 			#expect(model.step == .review)
 			#expect(model.preview?.summary.added == 3)
+			let plan = try CsvWords.planLines(#require(model.preview).summary, format: model.format)
+			#expect(Array(plan.prefix(2)) == ["3 rows in this file.", "3 rows will be added."])
+			#expect(plan.last?.hasPrefix("Money in ") == true, "\(plan)")
 			#expect(model.canApply)
 			#expect(await model.apply(), "\(String(describing: model.problem))")
 			#expect(model.isFinished)
@@ -84,6 +87,23 @@ struct RealCoreCsvImportTests {
 			#expect(again.preview?.summary.importedBefore == 2)
 			#expect(!again.canApply, "nothing is new")
 			#expect(!again.offersRemember, "the saved mapping was used as it is")
+		}
+	}
+
+	@Test func createAllRemainingLeavesALineWithAnExactMatchToItsMatch() async throws {
+		try await RealBudget.with { budget in
+			let model = appModel(budget, ["2026-11-26,Market,-4.00,Groceries,Checking", "2026-11-27,Bakery,-6.00,Cake,Checking"])
+			await map(model, roles: [.date, .payee, .amount, .category, .account])
+			await model.continueFromMapper()
+			model.setAccount(0, pick: .existing(F.checking))
+			await model.settle()
+			model.next()
+			#expect(model.step == .categories)
+			let groceries = try #require(model.preview?.categories.first { $0.text == "Groceries" })
+			#expect(groceries.proposed != nil)
+			model.createRemainingInImportedGroup()
+			#expect(model.categoryDrafts["Groceries"]?.pick == .uncategorized, "the match is the answer for a category that exists")
+			#expect(model.categoryDrafts["Cake"]?.pick == .create)
 		}
 	}
 

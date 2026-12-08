@@ -67,7 +67,7 @@ struct VeritasCommands: Commands {
 			Button("Import from Another App…") { model?.isAppCsvPickerShown = true }
 				.disabled(model?.canImportAppCsv != true)
 			Button("CSV Mappings…") { model?.showCsvMappings() }
-				.disabled(!isOpen)
+				.disabled(!isOpen || model?.readOnly != nil)
 			Button("Export to Actual…") {
 				guard let model else { return }
 				Task { await ExportPanel.run(for: model) }

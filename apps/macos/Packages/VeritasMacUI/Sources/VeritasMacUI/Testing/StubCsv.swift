@@ -58,7 +58,7 @@ final class StubCsv: @unchecked Sendable {
 			},
 			unreadable: 0, refusalSamples: [],
 			moneyIn: Self.rows.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount },
-			moneyOut: Self.rows.filter { $0.amount < 0 }.reduce(0) { $0 + $1.amount },
+			moneyOut: Self.rows.filter { $0.amount < 0 }.reduce(0) { $0 - $1.amount },
 			notices: [], balance: nil, tagSamples: [], chooseDecimalMark: false, ready: problems.isEmpty
 		)
 	}
@@ -84,7 +84,7 @@ final class StubCsv: @unchecked Sendable {
 			return CsvAccountLine(
 				label: Self.accounts[index], name: Self.accounts[index], rows: UInt32(mine.count),
 				moneyIn: mine.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount },
-				moneyOut: mine.filter { $0.amount < 0 }.reduce(0) { $0 + $1.amount },
+				moneyOut: mine.filter { $0.amount < 0 }.reduce(0) { $0 - $1.amount },
 				proposed: index == 0 ? CsvAccountProposal(accountId: "checking", name: "Checking") : nil,
 				categorizedRows: UInt32(categorized), categoriesLeftOff: isOffBudget(choices[index]) ? UInt32(categorized) : 0
 			)
@@ -97,7 +97,7 @@ final class StubCsv: @unchecked Sendable {
 			let off = mine.filter { isOffBudget(choices[$0.account]) }.count
 			categoryLines.append(CsvCategoryLine(
 				text: text, rows: UInt32(mine.count), moneyIn: mine.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount },
-				moneyOut: mine.filter { $0.amount < 0 }.reduce(0) { $0 + $1.amount }, parent: nil,
+				moneyOut: mine.filter { $0.amount < 0 }.reduce(0) { $0 - $1.amount }, parent: nil,
 				proposed: text == "Dining" ? CsvCategoryProposal(categoryId: "dining", categoryName: "Dining", groupName: "Food") : nil,
 				onBudgetRows: UInt32(on), offBudgetRows: UInt32(off)
 			))
@@ -135,7 +135,7 @@ final class StubCsv: @unchecked Sendable {
 				rowsInFile: UInt32(Self.rows.count), added: UInt32(importedRows.count), importedBefore: 0, repeatedIds: 0,
 				matchedLeftOut: 0, linked: 0, notSelected: 0, notImported: UInt32(leftOutRows),
 				moneyIn: importedRows.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount },
-				moneyOut: importedRows.filter { $0.amount < 0 }.reduce(0) { $0 + $1.amount }
+				moneyOut: importedRows.filter { $0.amount < 0 }.reduce(0) { $0 - $1.amount }
 			),
 			losses: losses, warnings: [], accounts: accountLines, categories: categoryLines, rows: [], ledgerBalance: nil,
 			categoriesNote: nil
