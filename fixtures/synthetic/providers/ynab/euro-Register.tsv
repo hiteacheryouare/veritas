@@ -1,0 +1,4 @@
+Account	Flag	Date	Payee	Category Group/Category	Category Group	Category	Memo	Outflow	Inflow	Cleared
+Giro		01.01.2026	Starting Balance	Inflow: Ready to Assign	Inflow	Ready to Assign		0,00 €	1.250,00 €	Reconciled
+Giro		15.01.2026	Arbeitgeber	Inflow: Ready to Assign	Inflow	Ready to Assign	Gehalt	0,00 €	2.800,00 €	Cleared
+Giro	Blue	16.01.2026	Markt	Alltag: Lebensmittel	Alltag	Lebensmittel		64,30 €	0,00 €	Cleared

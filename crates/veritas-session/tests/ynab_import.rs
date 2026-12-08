@@ -1141,3 +1141,63 @@ fn nothing_is_written_with_a_savings_or_debt_kind_a_tag_or_an_import_source() {
 	assert!(data.tags.is_empty());
 	assert!(data.import_sources.is_empty());
 }
+
+fn big_register(rows: usize) -> Vec<NamedFile> {
+	let mut lines = Vec::with_capacity(rows + 1);
+	lines.push(row("CHK", "2020-01-01", "Employer", RTA, "100000.00"));
+	for n in 0..rows {
+		let day = 1 + n % 28;
+		let month = 1 + (n / 28) % 12;
+		let year = 2020 + (n / 336) % 6;
+		let (account, other) = if n % 7 == 0 {
+			("CHK", "SAV")
+		} else {
+			("CHK", "")
+		};
+		if other.is_empty() {
+			lines.push(row(
+				account,
+				&format!("{year}-{month:02}-{day:02}"),
+				&format!("Payee {}", n % 500),
+				&format!("Group {}|Category {}", n % 12, n % 60),
+				"-1.00",
+			));
+		} else {
+			let date = format!("{year}-{month:02}-{day:02}");
+			lines.push(row("CHK", &date, "Transfer : SAV", "", "-2.00"));
+			lines.push(row("SAV", &date, "Transfer : CHK", "", "2.00"));
+		}
+	}
+	vec![register_of(&lines)]
+}
+
+fn timed(rows: usize) -> (std::time::Duration, std::time::Duration) {
+	let files = big_register(rows);
+	let spec = types(&[("CHK", Checking), ("SAV", Savings)]);
+	let mut world = open_world();
+	let started = std::time::Instant::now();
+	let prepared = world.prepared(&files, &spec);
+	let prepare_time = started.elapsed();
+	assert!(prepared.blockers.is_empty(), "{:?}", prepared.blockers);
+	identity(&prepared);
+	let started = std::time::Instant::now();
+	world.import(&files, &spec).unwrap();
+	(prepare_time, started.elapsed())
+}
+
+#[test]
+fn the_import_grows_in_step_with_the_file() {
+	let (prepare_small, import_small) = timed(2_000);
+	let (prepare_large, import_large) = timed(8_000);
+	let limit = std::time::Duration::from_secs(60);
+	assert!(prepare_large < limit && import_large < limit);
+	let slack = std::time::Duration::from_millis(50);
+	assert!(
+		prepare_large < prepare_small * 12 + slack,
+		"4x the rows took {prepare_large:?} against {prepare_small:?}"
+	);
+	assert!(
+		import_large < import_small * 12 + slack,
+		"4x the rows took {import_large:?} against {import_small:?}"
+	);
+}
