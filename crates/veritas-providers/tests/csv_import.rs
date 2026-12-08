@@ -671,3 +671,22 @@ fn a_hundred_thousand_hostile_cells_never_panic() {
 		options: options(),
 	});
 }
+
+#[test]
+fn a_skip_far_past_the_end_is_refused_at_once() {
+	let bytes = csv("bank-utf8.csv");
+	for (skip_first, skip_last) in [(usize::MAX, 0), (0, usize::MAX), (u32::MAX as usize, 7)] {
+		let mapping = Mapping {
+			skip_first,
+			skip_last,
+			..mapping(
+				&[Some(Role::Date), Some(Role::Payee), Some(Role::Amount)],
+				DateFormat::YearMonthDay,
+			)
+		};
+		assert!(
+			csv_import::open(&bytes, &mapping).is_err(),
+			"{skip_first} {skip_last}"
+		);
+	}
+}

@@ -7,7 +7,8 @@ use std::sync::Arc;
 use veritas_domain::{AccountId, BudgetData, CoreError, Transaction, TransactionId};
 use veritas_providers::{
 	CsvExport, DateOrder, DuplicateKind, ExportOptions, ExportProvider, ExportScope, HoldReason,
-	ImportOptions, JsonExport, OpenDecision, ProviderId, RowAction, RowStatus,
+	ImportOptions, JsonExport, OpenDecision, ProviderId, ReviewRow, RowAction, RowStatus,
+	StagedTransactions,
 };
 use veritas_session::import::{self, Choice, Preview, Source, TransactionImport};
 
@@ -275,38 +276,46 @@ fn status_of(data: &BudgetData, status: &RowStatus) -> Option<ImportRowStatus> {
 	})
 }
 
+pub(crate) fn preview_row(
+	data: &BudgetData,
+	staged: &StagedTransactions,
+	reviewed: &ReviewRow,
+) -> Result<Option<ImportPreviewRow>, CoreError> {
+	let staged_row = staged
+		.transactions
+		.get(reviewed.index)
+		.ok_or_else(|| CoreError::Internal("A reviewed row isn't in the file.".to_owned()))?;
+	let Some(status) = status_of(data, &reviewed.status) else {
+		return Ok(None);
+	};
+	let allowed_actions = [RowAction::Skip, RowAction::Add, RowAction::Attach]
+		.into_iter()
+		.filter(|action| reviewed.status.allows(*action))
+		.map(ImportRowAction::from)
+		.collect();
+	Ok(Some(ImportPreviewRow {
+		index: u32::try_from(reviewed.index).unwrap_or(u32::MAX),
+		date: staged_row.date.to_string(),
+		amount: staged_row.amount.minor(),
+		payee: staged_row.payee.clone(),
+		notes: staged_row.memo.clone().or_else(|| {
+			staged_row
+				.check_number
+				.as_ref()
+				.map(|n| format!("Check {n}"))
+		}),
+		split_lines: u32::try_from(staged_row.splits.len()).unwrap_or(u32::MAX),
+		status,
+		default_action: reviewed.status.default_action().into(),
+		allowed_actions,
+	}))
+}
+
 fn preview_of(data: &BudgetData, shown: &Preview) -> Result<ImportPreview, CoreError> {
 	let staged = shown.staged()?;
 	let mut rows = Vec::with_capacity(shown.review.rows.len());
 	for reviewed in &shown.review.rows {
-		let staged_row = staged
-			.transactions
-			.get(reviewed.index)
-			.ok_or_else(|| CoreError::Internal("A reviewed row isn't in the file.".to_owned()))?;
-		let Some(status) = status_of(data, &reviewed.status) else {
-			continue;
-		};
-		let allowed_actions = [RowAction::Skip, RowAction::Add, RowAction::Attach]
-			.into_iter()
-			.filter(|action| reviewed.status.allows(*action))
-			.map(ImportRowAction::from)
-			.collect();
-		rows.push(ImportPreviewRow {
-			index: u32::try_from(reviewed.index).unwrap_or(u32::MAX),
-			date: staged_row.date.to_string(),
-			amount: staged_row.amount.minor(),
-			payee: staged_row.payee.clone(),
-			notes: staged_row.memo.clone().or_else(|| {
-				staged_row
-					.check_number
-					.as_ref()
-					.map(|n| format!("Check {n}"))
-			}),
-			split_lines: u32::try_from(staged_row.splits.len()).unwrap_or(u32::MAX),
-			status,
-			default_action: reviewed.status.default_action().into(),
-			allowed_actions,
-		});
+		rows.extend(preview_row(data, staged, reviewed)?);
 	}
 	let mut row_counts = vec![0usize; staged.accounts.len()];
 	for row in &staged.transactions {

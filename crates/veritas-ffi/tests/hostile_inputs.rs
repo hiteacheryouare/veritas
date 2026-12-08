@@ -22,8 +22,11 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 
 use veritas_ffi::{
-	CancelToken, FfiError, NewAccount, NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle,
-	Session, evaluate_amount, list_budgets, parse_month,
+	CancelToken, Command, CsvCategoryChoice, CsvCategoryEntry, CsvDateFormat, CsvDecimalMark,
+	CsvDelimiter, CsvImportRequest, CsvMapperRequest, CsvMapping, CsvPairsRequest, CsvRole,
+	CsvSaveMappingRequest, CsvTagSeparator, FfiError, ImportChoice, ImportRowAction, NewAccount,
+	NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle, Session, evaluate_amount,
+	list_budgets, parse_month,
 };
 
 /// Actual's `MAX_SAFE_NUMBER` (loot-core/src/shared/util.ts), the largest
@@ -502,5 +505,372 @@ fn a_month_or_a_budgets_folder_from_anywhere_never_reaches_a_bug() {
 	assert_eq!(
 		list_budgets(scratch.path().display().to_string()).unwrap(),
 		[]
+	);
+}
+
+fn csv_mapping(roles: Vec<Option<CsvRole>>) -> CsvMapping {
+	CsvMapping {
+		delimiter: Some(CsvDelimiter::Comma),
+		has_header: true,
+		skip_first: 0,
+		skip_last: 0,
+		roles,
+		date_format: Some(CsvDateFormat::YearMonthDay),
+		decimal_mark: CsvDecimalMark::Automatic,
+		reverse_signs: false,
+		tag_separator: CsvTagSeparator::Comma,
+		preset: None,
+	}
+}
+
+fn bank_roles() -> Vec<Option<CsvRole>> {
+	vec![
+		Some(CsvRole::Date),
+		Some(CsvRole::Payee),
+		Some(CsvRole::Amount),
+	]
+}
+
+fn csv_request(file: &[u8], mapping: CsvMapping, target: Option<String>) -> CsvImportRequest {
+	CsvImportRequest {
+		file: file.to_vec(),
+		file_name: "statement.csv".to_owned(),
+		mapping,
+		tag_excluded: true,
+		target_account_id: target,
+		accounts: Vec::new(),
+		categories: Vec::new(),
+		today: "2026-12-07".to_owned(),
+	}
+}
+
+fn csv_mapper(session: &Session, file: &[u8], mapping: Option<CsvMapping>) -> Result<(), FfiError> {
+	block_on(session.csv_mapper(
+		CsvMapperRequest {
+			file: file.to_vec(),
+			mapping,
+			start_from_saved_id: None,
+			expected_preset: None,
+			target_account_id: None,
+			tag_excluded: true,
+			today: "2026-12-07".to_owned(),
+		},
+		CancelToken::new(),
+	))
+	.map(|_| ())
+}
+
+fn csv_preview(session: &Session, request: &CsvImportRequest) -> Result<(), FfiError> {
+	block_on(session.csv_import_preview(request.clone(), Vec::new(), CancelToken::new()))
+		.map(|_| ())
+}
+
+fn csv_import(
+	session: &Session,
+	request: CsvImportRequest,
+	choices: Vec<ImportChoice>,
+) -> Result<(), FfiError> {
+	session
+		.perform(Command::ImportCsv {
+			request,
+			choices,
+			mark_cleared: false,
+			batch: "hostile".to_owned(),
+		})
+		.map(|_| ())
+}
+
+#[test]
+fn a_hostile_csv_comes_back_as_a_typed_refusal_and_writes_nothing() {
+	let scratch = Scratch::new("csv");
+	let session = create(
+		"Household",
+		scratch.join("Household"),
+		with_accounts(vec![account("Checking", NewAccountKind::Checking, 0)]),
+	)
+	.unwrap();
+	let checking = session
+		.accounts()
+		.unwrap()
+		.accounts
+		.into_iter()
+		.find(|account| account.name == "Checking")
+		.unwrap()
+		.id;
+	let mut wide = String::new();
+	for at in 0..1_001 {
+		wide.push_str(&format!("c{at},"));
+	}
+	wide.push('\n');
+	let files: Vec<(&str, Vec<u8>)> = vec![
+		("an empty file", Vec::new()),
+		("only a newline", b"\n".to_vec()),
+		(
+			"a NUL byte",
+			b"Date,Payee,Amount\n2026-01-01,a\0b,-1.00\n".to_vec(),
+		),
+		("UTF-16", vec![0xFF, 0xFE, b'D', 0, b'a', 0]),
+		("random bytes", vec![0xA5; 4096]),
+		(
+			"an unclosed quote",
+			b"Date,Payee,Amount\n2026-01-01,\"a,-1.00\n".to_vec(),
+		),
+		(
+			"a row of the wrong width",
+			b"Date,Payee,Amount\n2026-01-01,a\n2026-01-02,b,c,d,e\n".to_vec(),
+		),
+		("a header only", b"Date,Payee,Amount\n".to_vec()),
+		("too many columns", wide.into_bytes()),
+		(
+			"formulas",
+			b"Date,Payee,Amount\n2026-01-01,=cmd|' /C calc'!A0,-1.00\n".to_vec(),
+		),
+		(
+			"an amount past the limit",
+			b"Date,Payee,Amount\n2026-01-01,a,99999999999999999999\n".to_vec(),
+		),
+		(
+			"an impossible date",
+			b"Date,Payee,Amount\n2026-02-30,a,-1.00\n".to_vec(),
+		),
+	];
+	for (what, file) in &files {
+		for result in [
+			csv_mapper(&session, file, None),
+			csv_mapper(&session, file, Some(csv_mapping(bank_roles()))),
+			csv_preview(
+				&session,
+				&csv_request(file, csv_mapping(bank_roles()), Some(checking.clone())),
+			),
+			csv_import(
+				&session,
+				csv_request(file, csv_mapping(bank_roles()), Some(checking.clone())),
+				Vec::new(),
+			),
+		] {
+			if let Err(FfiError::Internal { message }) = &result {
+				panic!("{what}: the core hit a bug: {message}");
+			}
+		}
+	}
+	let after: i64 = session
+		.accounts()
+		.unwrap()
+		.accounts
+		.iter()
+		.map(|a| a.total)
+		.sum();
+	assert_eq!(
+		after, -100,
+		"only the formula row was imported, and it is text like any other"
+	);
+}
+
+#[test]
+fn a_hostile_mapping_or_choice_is_refused_before_anything_is_written() {
+	let scratch = Scratch::new("csv-mapping");
+	let session = create(
+		"Household",
+		scratch.join("Household"),
+		with_accounts(vec![account("Checking", NewAccountKind::Checking, 0)]),
+	)
+	.unwrap();
+	let checking = session.accounts().unwrap().accounts[0].id.clone();
+	let file = b"Date,Payee,Amount,Category\n2026-01-01,a,-1.00,Tea\n".to_vec();
+	let mut roles = bank_roles();
+	roles.push(Some(CsvRole::Category));
+	let good = csv_mapping(roles.clone());
+	let request = |mapping: CsvMapping| csv_request(&file, mapping, Some(checking.clone()));
+
+	let mut too_many = roles.clone();
+	too_many.extend(std::iter::repeat_n(Some(CsvRole::Memo), 5_000));
+	let mut twice = roles.clone();
+	twice[3] = Some(CsvRole::Date);
+	let mut huge_skip = good.clone();
+	huge_skip.skip_first = u32::MAX;
+	let mut huge_tail = good.clone();
+	huge_tail.skip_last = u32::MAX;
+	let mut no_delimiter = good.clone();
+	no_delimiter.delimiter = None;
+	let mut no_format = good.clone();
+	no_format.date_format = None;
+	let mut no_amount = good.clone();
+	no_amount.roles[2] = None;
+	let mut preset_only = good.clone();
+	preset_only.roles[3] = Some(CsvRole::Owner);
+	let tea = |choice| CsvCategoryEntry {
+		text: "Tea".to_owned(),
+		choice,
+	};
+	let mut cases: Vec<(&str, CsvImportRequest)> = Vec::new();
+	let mut with = |what, edit: &dyn Fn(&mut CsvImportRequest)| {
+		let mut next = request(good.clone());
+		edit(&mut next);
+		cases.push((what, next));
+	};
+	with("a bad date", &|r| r.today = "tomorrow".to_owned());
+	with("a missing account", &|r| {
+		r.target_account_id = Some("nope".to_owned())
+	});
+	with("no account", &|r| r.target_account_id = None);
+	with("a missing category", &|r| {
+		r.categories = vec![tea(CsvCategoryChoice::Existing {
+			category_id: "nope".to_owned(),
+		})];
+	});
+	with("the opening balance name", &|r| {
+		r.categories = vec![tea(CsvCategoryChoice::Create {
+			name: "Starting Balances".to_owned(),
+			group: veritas_ffi::CsvGroupChoice::New {
+				name: "Imported".to_owned(),
+			},
+		})];
+	});
+	with("an empty new group name", &|r| {
+		r.categories = vec![tea(CsvCategoryChoice::Create {
+			name: "Tea".to_owned(),
+			group: veritas_ffi::CsvGroupChoice::New {
+				name: "  ".to_owned(),
+			},
+		})];
+	});
+	for (what, case) in cases {
+		let result = csv_import(&session, case, Vec::new());
+		assert_typed(what, result);
+	}
+
+	let stale = vec![ImportChoice {
+		row: 9_999,
+		action: ImportRowAction::Add,
+		existing: None,
+	}];
+	assert_typed(
+		"a choice for a row that isn't there",
+		csv_import(&session, request(good.clone()), stale),
+	);
+	assert_typed(
+		"an empty batch",
+		session
+			.perform(Command::ImportCsv {
+				request: request(good.clone()),
+				choices: Vec::new(),
+				mark_cleared: false,
+				batch: "  ".to_owned(),
+			})
+			.map(|_| ()),
+	);
+	assert_eq!(session.accounts().unwrap().accounts[0].total, 0);
+	assert!(session.csv_saved_mappings().unwrap().is_empty());
+
+	for (what, edit) in [
+		(
+			"an empty name",
+			CsvSaveMappingRequest {
+				replace_id: None,
+				name: String::new(),
+				file: Some(file.clone()),
+				mapping: good.clone(),
+				account_id: None,
+			},
+		),
+		(
+			"a name with a line break",
+			CsvSaveMappingRequest {
+				replace_id: None,
+				name: "a\nb".to_owned(),
+				file: Some(file.clone()),
+				mapping: good.clone(),
+				account_id: None,
+			},
+		),
+		(
+			"a name of 101 characters",
+			CsvSaveMappingRequest {
+				replace_id: None,
+				name: "x".repeat(101),
+				file: Some(file.clone()),
+				mapping: good.clone(),
+				account_id: None,
+			},
+		),
+		(
+			"no file and nothing to update",
+			CsvSaveMappingRequest {
+				replace_id: None,
+				name: "ok".to_owned(),
+				file: None,
+				mapping: good.clone(),
+				account_id: None,
+			},
+		),
+		(
+			"an update of a mapping that isn't there",
+			CsvSaveMappingRequest {
+				replace_id: Some("gone".to_owned()),
+				name: "ok".to_owned(),
+				file: Some(file.clone()),
+				mapping: good.clone(),
+				account_id: None,
+			},
+		),
+		(
+			"a file that isn't a CSV",
+			CsvSaveMappingRequest {
+				replace_id: None,
+				name: "ok".to_owned(),
+				file: Some(vec![0xFF, 0xFE, 0]),
+				mapping: good.clone(),
+				account_id: None,
+			},
+		),
+	] {
+		assert_typed(what, session.save_csv_mapping(edit).map(|_| ()));
+	}
+	assert!(
+		session.csv_saved_mappings().unwrap().is_empty(),
+		"a refused save writes nothing"
+	);
+	assert_typed(
+		"deleting nothing",
+		session.delete_csv_mapping("gone".to_owned()).map(|_| ()),
+	);
+
+	for (what, mapping) in [
+		("more roles than columns", csv_mapping(too_many)),
+		("a role on two columns", csv_mapping(twice)),
+		("a skip past the end", huge_skip),
+		("a tail skip past the start", huge_tail),
+		("no delimiter", no_delimiter),
+		("no date format", no_format),
+		("no amount", no_amount),
+		("a preset-only role in the generic mapper", preset_only),
+	] {
+		for result in [
+			csv_mapper(&session, &file, Some(mapping.clone())),
+			csv_preview(&session, &request(mapping.clone())),
+			csv_import(&session, request(mapping), Vec::new()),
+		] {
+			if let Err(FfiError::Internal { message }) = &result {
+				panic!("{what}: the core hit a bug: {message}");
+			}
+		}
+	}
+
+	let pairs = |batch: &str, file: &[u8]| {
+		block_on(session.csv_transfer_pairs(
+			CsvPairsRequest {
+				batch: batch.to_owned(),
+				file: file.to_vec(),
+				mapping: good.clone(),
+				tag_excluded: true,
+				today: "2026-12-07".to_owned(),
+			},
+			CancelToken::new(),
+		))
+	};
+	assert_eq!(pairs("no such batch", &file).unwrap(), []);
+	assert_typed(
+		"a pairs request with a bad file",
+		pairs("x", &[0xFF, 0xFE, 0]).map(|_| ()),
 	);
 }

@@ -605,6 +605,22 @@ pub enum Command {
 		mark_cleared: bool,
 		confirm_currency: bool,
 	},
+	/// v48. Writes a CSV as the review showed it (`Session.csvImportPreview`):
+	/// the rows as chosen, and the categories and accounts the choices create,
+	/// as one command, one Import snapshot and one undo step. The file is read
+	/// again and checked against the budget as it is now, so a stale review is
+	/// `Invalid`. `batch` names this import for `Session.csvTransferPairs`.
+	ImportCsv {
+		request: crate::CsvImportRequest,
+		choices: Vec<crate::ImportChoice>,
+		mark_cleared: bool,
+		batch: String,
+	},
+	/// v48. Links every pair as `makeTransfer` does, or none: a pair that is no
+	/// longer valid refuses the whole set. One undo step, "Make Transfers".
+	MakeTransfers {
+		pairs: Vec<crate::TransferPairIds>,
+	},
 }
 
 impl veritas_session::Command for Command {
@@ -626,7 +642,9 @@ impl veritas_session::Command for Command {
 			| Command::ApplySuggestions { .. }
 			| Command::FinishReconcile { .. }
 			| Command::DeleteDashboard { .. } => Some(SnapshotReason::BulkEdit),
-			Command::ImportTransactions { .. } => Some(SnapshotReason::Import),
+			Command::ImportTransactions { .. } | Command::ImportCsv { .. } => {
+				Some(SnapshotReason::Import)
+			}
 			Command::CloseGoal {
 				also_move_later: true,
 				..
@@ -1096,6 +1114,7 @@ impl Command {
 			| Command::EditScenarioEvent { today, .. }
 			| Command::ApplySuggestions { today } => Some(today),
 			Command::ImportTransactions { request, .. } => Some(&request.today),
+			Command::ImportCsv { request, .. } => Some(&request.today),
 			_ => None,
 		}
 	}
@@ -1119,6 +1138,17 @@ impl Command {
 				)?;
 				veritas_session::Command::plan(&import, data)
 			}
+			Command::ImportCsv {
+				request,
+				choices,
+				mark_cleared,
+				batch,
+			} => {
+				let import =
+					crate::csv_imports::csv_import(request, choices, *mark_cleared, batch)?;
+				veritas_session::Command::plan(&import, data)
+			}
+			Command::MakeTransfers { pairs } => crate::csv_imports::make_transfers(data, pairs),
 			Command::RenameAccount { account_id, name } => rename_account(data, account_id, name),
 			Command::SetCategoryNote { category_id, text } => {
 				let id = live_category(data, category_id)?;

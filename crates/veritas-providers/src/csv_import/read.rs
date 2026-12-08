@@ -123,6 +123,9 @@ pub fn after_lines(text: &str, count: usize) -> &str {
 	let bytes = text.as_bytes();
 	let mut at = 0;
 	for _ in 0..count {
+		if at >= bytes.len() {
+			break;
+		}
 		while let Some(&byte) = bytes.get(at) {
 			at += 1;
 			if byte == b'\n' {
