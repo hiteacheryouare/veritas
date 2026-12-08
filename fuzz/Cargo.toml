@@ -12,6 +12,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4.13"
 veritas-actual = { path = "../crates/veritas-actual" }
+veritas-domain = { path = "../crates/veritas-domain" }
 veritas-providers = { path = "../crates/veritas-providers" }
 
 [[bin]]
@@ -31,6 +32,13 @@ bench = false
 [[bin]]
 name = "import_qif"
 path = "fuzz_targets/import_qif.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "import_csv"
+path = "fuzz_targets/import_csv.rs"
 test = false
 doc = false
 bench = false

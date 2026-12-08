@@ -4,19 +4,18 @@
 //! user chose against the budget, reviews each target account with the same
 //! dedupe as OFX and QIF, and writes everything as one undo step.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, ImportSource,
-	NewAccount, NewAccountKind, Row, Setting, SettingKey, Transaction,
-	TransactionId,
+	NewAccount, NewAccountKind, Row, Setting, SettingKey, Transaction, TransactionId,
 };
 use veritas_providers::csv_import::{
 	self, Analysis, Mapping, Options, SavedMapping, loss, parse_saved, stage, write_saved,
 };
 use veritas_providers::{
 	DuplicateKind, ImportPlan, Loss, LossKind, ProviderId, Review, ReviewContext, RowAction,
-	RowStatus, StagedTransactions, match_window_days, review,
+	RowStatus, StagedTransactions, match_window_days, normalize_payee, review,
 };
 use veritas_rules::RuleBook;
 
@@ -204,8 +203,16 @@ pub fn prepare(
 					GroupChoice::Existing(id) => (id.clone(), None),
 					GroupChoice::New(group_name) => {
 						let key = group_name.trim().to_lowercase();
-						if let Some(known) = new_groups.get(&key) {
-							(known.clone(), Some(group_name.trim().to_owned()))
+						let existing = work
+							.category_groups
+							.values()
+							.find(|group| {
+								!group.tombstone
+									&& !group.is_income && group.name.trim().to_lowercase() == key
+							})
+							.map(|group| group.id.clone());
+						if let Some(known) = new_groups.get(&key).cloned().or(existing) {
+							(known, Some(group_name.trim().to_owned()))
 						} else {
 							let (rows, id) = crate::categories::create_group(&work, group_name)?;
 							push(&mut work, rows);
@@ -686,6 +693,27 @@ pub struct TransferPair {
 	pub first: TransactionId,
 	pub second: TransactionId,
 	pub message: String,
+	/// Both rows carry the file's own transfer marker. It orders the list and
+	/// is supporting text only (CSV-10.2).
+	pub marked: bool,
+}
+
+/// A file row's date, signed amount and normalized payee: how a row the file
+/// marked as a transfer is found again among the rows it became.
+pub type MarkKey = (CivilDate, i64, String);
+
+pub fn marked_rows(analysis: &Analysis) -> BTreeSet<MarkKey> {
+	analysis
+		.rows()
+		.filter(|row| row.marked_transfer)
+		.map(|row| {
+			(
+				row.date,
+				row.amount,
+				normalize_payee(row.payee.as_deref().unwrap_or_default()),
+			)
+		})
+		.collect()
 }
 
 fn batch_rows<'a>(data: &'a BudgetData, batch: &str) -> Vec<&'a Transaction> {
@@ -719,9 +747,22 @@ fn partners(row: &Transaction, rows: &[&Transaction]) -> Vec<TransactionId> {
 }
 
 /// Rows of this import that are each other's only partner, by structure and
-/// never by any text (CSV-10.2). Oldest first.
-pub fn transfer_pairs(data: &BudgetData, batch: &str) -> Vec<TransferPair> {
+/// never by any text (CSV-10.2). Pairs the file marked as transfers come
+/// first, then oldest first.
+pub fn transfer_pairs(
+	data: &BudgetData,
+	batch: &str,
+	marked: &BTreeSet<MarkKey>,
+) -> Vec<TransferPair> {
 	let rows = batch_rows(data, batch);
+	let is_marked = |row: &Transaction| {
+		let payee = row
+			.payee
+			.as_ref()
+			.and_then(|id| data.payees.get(id))
+			.map_or("", |payee| payee.name.as_str());
+		marked.contains(&(row.date, row.amount.minor(), normalize_payee(payee)))
+	};
 	let mut found: Vec<(&Transaction, &Transaction)> = Vec::new();
 	for row in &rows {
 		let mine = partners(row, &rows);
@@ -735,7 +776,17 @@ pub fn transfer_pairs(data: &BudgetData, batch: &str) -> Vec<TransferPair> {
 			found.push((row, other));
 		}
 	}
-	found.sort_by(|a, b| (a.0.date, a.0.amount, &a.0.id).cmp(&(b.0.date, b.0.amount, &b.0.id)));
+	found.sort_by(|a, b| {
+		let key = |pair: &(&Transaction, &Transaction)| {
+			(
+				!(is_marked(pair.0) && is_marked(pair.1)),
+				pair.0.date,
+				pair.0.amount,
+				pair.0.id.clone(),
+			)
+		};
+		key(a).cmp(&key(b))
+	});
 	found
 		.into_iter()
 		.map(|(first, second)| {
@@ -747,6 +798,7 @@ pub fn transfer_pairs(data: &BudgetData, batch: &str) -> Vec<TransferPair> {
 			TransferPair {
 				first: first.id.clone(),
 				second: second.id.clone(),
+				marked: is_marked(first) && is_marked(second),
 				message: if off(first) == off(second) {
 					"Linking clears the category on both rows.".to_owned()
 				} else {

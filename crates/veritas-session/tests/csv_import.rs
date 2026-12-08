@@ -1,0 +1,1341 @@
+//! docs/finance/csv-import.md through a real session: CSV-E6 to E9, E11, E12,
+//! E14 and E15, the row-count identity (CSV-12), a CSV against an OFX of the
+//! same period (CSV-11), saved mappings (CSV-6) and the transfer pairs of
+//! CSV-10.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod support;
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use support::TempDir;
+use veritas_actual::Store;
+use veritas_domain::{
+	AccountId, BudgetData, CategoryGroupId, CategoryId, CategoryKind, CivilDate, CoreError, Money,
+	NewAccount, NewAccountKind, NewBudget, NumberFormat, NumberStyle, Row, Transaction,
+	TransactionId, YearMonth,
+};
+use veritas_providers::csv_import::{
+	self, DateFormat, Delimiter, MapperInput, Mapping, Options, Preset, Role, SavedMapping,
+};
+use veritas_providers::{DecimalMark, RowAction};
+use veritas_reports::{Period, classify, net_profit};
+use veritas_session::csv_import::{
+	AccountChoice, CategoryChoice, CsvImport, GroupChoice, Prepared, Spec, Summary, delete_mapping,
+	marked_rows, prepare, save_mapping, saved_mappings, summary, transfer_pairs,
+};
+use veritas_session::import::{Choice, Source, TransactionImport};
+use veritas_session::make_transfer::make_transfers;
+use veritas_session::{PlannedRows, Session, SessionOptions, UndoName};
+
+type Live = Session<Store>;
+
+const NOW_MS: f64 = 1_800_000_000_000.0;
+
+fn date(text: &str) -> CivilDate {
+	let parts: Vec<u32> = text.split('-').map(|p| p.parse().unwrap()).collect();
+	CivilDate::new(i32::try_from(parts[0]).unwrap(), parts[1], parts[2]).unwrap()
+}
+
+fn today() -> CivilDate {
+	date("2026-12-07")
+}
+
+struct World {
+	_dir: TempDir,
+	path: std::path::PathBuf,
+	session: Live,
+}
+
+fn open_world(accounts: &[(&str, NewAccountKind)]) -> World {
+	let dir = TempDir::new("csv");
+	let path = dir.path().join("Household");
+	let budget = NewBudget {
+		name: "Household".to_owned(),
+		format: NumberFormat {
+			currency: Some("USD".to_owned()),
+			style: NumberStyle::CommaDot,
+			hide_decimals: false,
+			symbol_first: true,
+			symbol_space: false,
+		},
+		retirement_401k: false,
+		hsa: false,
+		accounts: accounts
+			.iter()
+			.map(|(name, kind)| NewAccount {
+				name: (*name).to_owned(),
+				kind: *kind,
+				starting_balance: Money::ZERO,
+				loan: None,
+			})
+			.collect(),
+	};
+	let session = Live::create_budget(&path, &budget, SessionOptions::default()).unwrap();
+	World {
+		_dir: dir,
+		path,
+		session,
+	}
+}
+
+impl World {
+	fn data(&self) -> &BudgetData {
+		self.session.data().unwrap()
+	}
+
+	fn account(&self, name: &str) -> AccountId {
+		self.data()
+			.accounts
+			.values()
+			.find(|account| !account.tombstone && account.name == name)
+			.unwrap_or_else(|| panic!("no account {name}"))
+			.id
+			.clone()
+	}
+
+	fn rows(&self, name: &str) -> Vec<Transaction> {
+		let id = self.account(name);
+		let mut rows: Vec<Transaction> = self
+			.data()
+			.transactions
+			.values()
+			.filter(|row| !row.tombstone && row.account == id)
+			.cloned()
+			.collect();
+		rows.sort_by_key(|row| (row.date, row.amount.minor(), row.id.clone()));
+		rows
+	}
+
+	fn balance(&self, name: &str) -> i64 {
+		self.rows(name).iter().map(|row| row.amount.minor()).sum()
+	}
+
+	fn group(&mut self, name: &str) -> CategoryGroupId {
+		let (rows, id) = veritas_session::categories::create_group(self.data(), name).unwrap();
+		self.write(rows);
+		id
+	}
+
+	fn category(&mut self, group: &CategoryGroupId, name: &str) -> CategoryId {
+		let (rows, id) =
+			veritas_session::categories::create_category(self.data(), group, name).unwrap();
+		self.write(rows);
+		id
+	}
+
+	fn named_category(&self, name: &str) -> CategoryId {
+		self.data()
+			.categories
+			.values()
+			.find(|category| !category.tombstone && category.name == name)
+			.unwrap_or_else(|| panic!("no category {name}"))
+			.id
+			.clone()
+	}
+
+	fn write(&mut self, rows: Vec<Row>) {
+		self.session
+			.perform(&PlannedRows {
+				name: UndoName::ImportTransactions,
+				rows,
+			})
+			.unwrap();
+	}
+
+	fn hand_entered(&mut self, account: &str, day: &str, minor: i64) -> TransactionId {
+		let id = TransactionId::new(format!("hand-{day}-{minor}"));
+		let row = Transaction {
+			id: id.clone(),
+			account: self.account(account),
+			date: date(day),
+			amount: Money::from_minor(minor),
+			payee: None,
+			imported_payee: None,
+			category: None,
+			notes: None,
+			cleared: false,
+			reconciled: false,
+			split: veritas_domain::SplitRole::None,
+			transfer: None,
+			schedule: None,
+			starting_balance: false,
+			sort_order: 0.0,
+			tombstone: false,
+			split_error: None,
+		};
+		self.write(vec![Row::Transaction(row)]);
+		id
+	}
+
+	fn prepared(&self, file: &str, spec: &Spec) -> Prepared {
+		prepare(
+			self.data(),
+			file.as_bytes(),
+			"file.csv",
+			spec,
+			today(),
+			NOW_MS,
+		)
+		.unwrap()
+	}
+
+	fn command(&self, file: &str, spec: &Spec, choices: Vec<Choice>, batch: &str) -> CsvImport {
+		CsvImport {
+			bytes: file.as_bytes().to_vec(),
+			file_name: "file.csv".to_owned(),
+			spec: spec.clone(),
+			choices,
+			mark_cleared: false,
+			today: today(),
+			now_ms: NOW_MS,
+			batch: batch.to_owned(),
+		}
+	}
+
+	fn import(&mut self, file: &str, spec: &Spec, batch: &str) -> Result<(), CoreError> {
+		let command = self.command(file, spec, Vec::new(), batch);
+		self.session.perform(&command).map(|_| ())
+	}
+
+	fn summary(&self, file: &str, spec: &Spec, choices: &[Choice]) -> Summary {
+		summary(&self.prepared(file, spec), choices).unwrap()
+	}
+
+	fn reopen(self) -> World {
+		let World {
+			_dir,
+			path,
+			session,
+		} = self;
+		drop(session);
+		let session = Live::open(&path, SessionOptions::default()).unwrap();
+		World {
+			_dir,
+			path,
+			session,
+		}
+	}
+}
+
+fn bank(roles: &[Option<Role>], format: DateFormat) -> Mapping {
+	Mapping {
+		delimiter: Some(Delimiter::Comma),
+		roles: roles.to_vec(),
+		date_format: Some(format),
+		..Mapping::default()
+	}
+}
+
+fn spec(mapping: Mapping, target: Option<AccountId>) -> Spec {
+	Spec {
+		mapping,
+		tag_excluded: true,
+		target,
+		accounts: Vec::new(),
+		categories: Vec::new(),
+	}
+}
+
+fn date_payee_amount() -> Mapping {
+	bank(
+		&[Some(Role::Date), Some(Role::Payee), Some(Role::Amount)],
+		DateFormat::YearMonthDay,
+	)
+}
+
+fn fixture(name: &str) -> String {
+	let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+		.join("../../fixtures/synthetic/providers/csv")
+		.join(name);
+	String::from_utf8(std::fs::read(path).unwrap()).unwrap()
+}
+
+fn mapper_proposal(file: &str, saved: &[SavedMapping], target: Option<&str>) -> Mapping {
+	csv_import::preview(MapperInput {
+		bytes: file.as_bytes(),
+		mapping: None,
+		saved,
+		expected: None,
+		target_account: target,
+		options: Options {
+			today: today(),
+			tag_excluded: true,
+		},
+	})
+	.unwrap()
+	.mapping
+}
+
+fn loss_texts(prepared: &Prepared) -> Vec<String> {
+	prepared
+		.losses
+		.iter()
+		.map(|loss| loss.message.clone())
+		.collect()
+}
+
+fn month_totals(data: &BudgetData, month: &str) -> (i64, i64) {
+	let classification = classify(data);
+	let report = net_profit(
+		data,
+		&classification,
+		Period::month(YearMonth::parse(month).unwrap()),
+	)
+	.unwrap();
+	(
+		report.expenses.total.minor(),
+		report.net_profit.total.minor(),
+	)
+}
+
+const FILE_A: &str = "Date,Payee,Amount\n2026-01-30,Coffee Co,-4.50\n2026-01-31,COFFEE CO,-4.50\n2026-01-31,Market,-12.00\n";
+const FILE_B: &str = "Date,Payee,Amount\n2026-01-31,Coffee Co,-4.50\n2026-01-31,Coffee Co,-4.50\n2026-01-31,Market,-12.00\n2026-02-02,Payroll,\"2,500.00\"\n";
+
+#[test]
+fn csv_e6_an_overlapping_range_adds_only_the_new_rows() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let spec = spec(date_payee_amount(), Some(chk));
+	world.import(FILE_A, &spec, "a").unwrap();
+	assert_eq!(world.balance("CHK"), -2100);
+
+	let before = world.summary(FILE_B, &spec, &[]);
+	assert_eq!(
+		(before.rows_in_file, before.added, before.imported_before),
+		(4, 2, 2)
+	);
+	assert_eq!(before.terms(), before.rows_in_file);
+
+	world.import(FILE_B, &spec, "b").unwrap();
+	assert_eq!(world.balance("CHK") - -2100, -450 + 250_000);
+
+	let again = world.summary(FILE_B, &spec, &[]);
+	assert_eq!((again.added, again.imported_before), (0, 4));
+	let error = world.import(FILE_B, &spec, "c").unwrap_err();
+	assert!(error.to_string().contains("Nothing is selected"), "{error}");
+}
+
+#[test]
+fn an_import_is_one_undo_step_with_a_snapshot_and_undoing_it_restores_the_budget() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let spec = spec(date_payee_amount(), Some(chk));
+	world.import(FILE_A, &spec, "a").unwrap();
+	assert_eq!(
+		world.session.undo_name(),
+		Some(UndoName::ImportTransactions)
+	);
+	assert!(
+		world
+			.session
+			.snapshots()
+			.unwrap()
+			.iter()
+			.any(|snapshot| snapshot.reason == veritas_session::SnapshotReason::Import)
+	);
+	world.session.undo().unwrap();
+	assert_eq!(world.balance("CHK"), 0);
+	assert!(world.rows("CHK").is_empty());
+}
+
+const APP_FILE: &str = "Date,Payee,Amount,Id,Account\n\
+2026-03-01,Shop,-10.00,a1,Checking\n\
+2026-03-01,Shop,-10.00,a1,Checking\n\
+2026-03-02,Old,-20.00,a2,Checking\n\
+2026-03-03,Elsewhere,-30.00,b1,Savings\n\
+2026-03-04,Broken,abc,b2,Checking\n\
+2026-03-05,Match,-50.00,a3,Checking\n\
+2026-03-09,Chosen away,-5.00,a4,Checking\n\
+2026-03-10,Fresh,-7.00,a5,Checking\n";
+
+fn app_mapping() -> Mapping {
+	bank(
+		&[
+			Some(Role::Date),
+			Some(Role::Payee),
+			Some(Role::Amount),
+			Some(Role::Id),
+			Some(Role::Account),
+		],
+		DateFormat::YearMonthDay,
+	)
+}
+
+#[test]
+fn csv_12_every_row_of_the_file_is_in_exactly_one_term() {
+	let mut world = open_world(&[
+		("Checking", NewAccountKind::Checking),
+		("Savings", NewAccountKind::Savings),
+	]);
+	let chk = world.account("Checking");
+	let mut spec = spec(app_mapping(), None);
+	spec.accounts = vec![AccountChoice::Existing(chk), AccountChoice::LeaveOut];
+	// a2 was imported before, from an earlier file.
+	let earlier = "Date,Payee,Amount,Id,Account\n2026-03-02,Old,-20.00,a2,Checking\n";
+	world.import(earlier, &spec, "earlier").unwrap();
+	world.hand_entered("Checking", "2026-03-06", -5000);
+
+	let chosen_away = Choice {
+		row: 5,
+		action: RowAction::Skip,
+		existing: None,
+	};
+	let prepared = world.prepared(APP_FILE, &spec);
+	let shown = summary(&prepared, std::slice::from_ref(&chosen_away)).unwrap();
+	assert_eq!(shown.rows_in_file, 8);
+	assert_eq!(shown.repeated_ids, 1, "the identical id repeat");
+	assert_eq!(shown.imported_before, 1, "a2");
+	assert_eq!(
+		shown.not_imported, 2,
+		"the Savings row and the broken amount"
+	);
+	assert_eq!(shown.matched_left_out, 1, "the row typed by hand");
+	assert_eq!(shown.not_selected, 1, "the row the user chose to leave out");
+	assert_eq!(shown.added, 2, "a1 and a5");
+	assert_eq!(shown.terms(), shown.rows_in_file);
+	assert_eq!((shown.money_in, shown.money_out), (0, 1700));
+	assert!(loss_texts(&prepared).contains(
+		&"1 row belongs to an account you chose not to import and was left out.".to_owned()
+	));
+}
+
+#[test]
+fn csv_e7_a_hand_entered_row_is_offered_and_attaching_adds_nothing() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let hand = world.hand_entered("CHK", "2026-03-10", -5000);
+	let spec = spec(date_payee_amount(), Some(chk));
+	let file = "Date,Payee,Amount\n2026-03-12,Rent,-50.00\n";
+
+	let default = world.summary(file, &spec, &[]);
+	assert_eq!((default.added, default.matched_left_out), (0, 1));
+
+	let attach = Choice {
+		row: 0,
+		action: RowAction::Attach,
+		existing: Some(hand.clone()),
+	};
+	let shown = world.summary(file, &spec, std::slice::from_ref(&attach));
+	assert_eq!((shown.added, shown.linked), (0, 1));
+	let command = world.command(file, &spec, vec![attach], "attach");
+	world.session.perform(&command).unwrap();
+	assert_eq!(world.rows("CHK").len(), 1, "attaching adds no row");
+	assert!(world.data().import_sources.contains_key(&hand));
+
+	let again = world.summary(file, &spec, &[]);
+	assert_eq!(
+		(again.added, again.matched_left_out, again.imported_before),
+		(0, 0, 1),
+		"a row with an import source is never matched again"
+	);
+}
+
+const DINING: &str = "Date,Payee,Amount,Category\n2026-02-03,A,-45.00,Dining\n2026-02-05,B,-15.00,Dining\n2026-02-07,C,10.00,Dining\n2026-02-09,Boss,2500.00,Paycheck\n";
+
+fn category_mapping() -> Mapping {
+	bank(
+		&[
+			Some(Role::Date),
+			Some(Role::Payee),
+			Some(Role::Amount),
+			Some(Role::Category),
+		],
+		DateFormat::YearMonthDay,
+	)
+}
+
+#[test]
+fn csv_e8_a_category_step_assigns_by_click_and_warns_about_refunds() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let food = world.group("Eating Out");
+	let dining = world.category(&food, "Dining");
+	let income = world
+		.data()
+		.category_groups
+		.values()
+		.find(|group| group.is_income)
+		.unwrap()
+		.id
+		.clone();
+
+	let mut spec = spec(category_mapping(), Some(chk));
+	let lines = csv_import::open(DINING.as_bytes(), &spec.mapping)
+		.map(|file| {
+			csv_import::analyze(
+				&file,
+				&spec.mapping,
+				&Options {
+					today: today(),
+					tag_excluded: true,
+				},
+			)
+			.unwrap()
+			.category_lines()
+		})
+		.unwrap();
+	let line = lines.iter().find(|line| line.text == "Dining").unwrap();
+	assert_eq!((line.rows, line.money_in, line.money_out), (3, 1000, 6000));
+
+	spec.categories = vec![
+		(
+			"Dining".to_owned(),
+			CategoryChoice::Existing(dining.clone()),
+		),
+		(
+			"Paycheck".to_owned(),
+			CategoryChoice::Create {
+				name: "Paycheck".to_owned(),
+				group: GroupChoice::Existing(income),
+			},
+		),
+	];
+	let prepared = world.prepared(DINING, &spec);
+	let texts = loss_texts(&prepared);
+	assert!(texts.contains(
+		&"1 row enters the account and will reduce spending in Dining. Choose an income category if this is income."
+			.to_owned()
+	));
+	assert!(texts.contains(&"1 category will be created.".to_owned()));
+	assert!(
+		!texts
+			.iter()
+			.any(|text| text.contains("reduce spending in Paycheck")),
+		"an income category is not warned about"
+	);
+
+	world.import(DINING, &spec, "dining").unwrap();
+	let rows = world.rows("CHK");
+	let in_dining: i64 = rows
+		.iter()
+		.filter(|row| row.category.as_ref() == Some(&dining))
+		.map(|row| row.amount.minor())
+		.sum();
+	assert_eq!(in_dining, -5000);
+	let paycheck = world.named_category("Paycheck");
+	assert_eq!(world.data().category_kind(&paycheck), CategoryKind::Income);
+	assert!(
+		rows.iter()
+			.any(|row| row.category.as_ref() == Some(&paycheck))
+	);
+
+	world.session.undo().unwrap();
+	assert!(
+		!world
+			.data()
+			.categories
+			.values()
+			.any(|category| !category.tombstone && category.name == "Paycheck"),
+		"undoing the import takes the category it created"
+	);
+}
+
+#[test]
+fn csv_e8_leaving_the_step_alone_imports_uncategorized_and_counts_the_hints() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let spec = spec(category_mapping(), Some(chk));
+	let prepared = world.prepared(DINING, &spec);
+	assert!(
+		loss_texts(&prepared)
+			.contains(&"4 rows had a category in the file that wasn't imported.".to_owned())
+	);
+	world.import(DINING, &spec, "plain").unwrap();
+	assert!(world.rows("CHK").iter().all(|row| row.category.is_none()));
+}
+
+#[test]
+fn csv_e8_a_source_category_changes_nothing_unless_the_user_assigns_it() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let spec = spec(category_mapping(), Some(chk));
+	world.import(DINING, &spec, "plain").unwrap();
+	let classified = classify(world.data());
+	let kinds: Vec<_> = world
+		.rows("CHK")
+		.iter()
+		.map(|row| classified.get(&row.id).unwrap().decision.table_row())
+		.collect();
+
+	let mut renamed = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = renamed.account("CHK");
+	let spec = self::spec(category_mapping(), Some(chk));
+	renamed
+		.import(&DINING.replace("Paycheck", "Wages"), &spec, "plain")
+		.unwrap();
+	let classified = classify(renamed.data());
+	let again: Vec<_> = renamed
+		.rows("CHK")
+		.iter()
+		.map(|row| classified.get(&row.id).unwrap().decision.table_row())
+		.collect();
+	assert_eq!(kinds, again);
+}
+
+#[test]
+fn csv_e9_starting_balances_is_never_a_target_and_never_created() {
+	let world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let opening = world.named_category("Starting Balances");
+	let income = world.data().categories.get(&opening).unwrap().group.clone();
+
+	let mut spec = spec(category_mapping(), Some(chk));
+	spec.categories = vec![(
+		"Dining".to_owned(),
+		CategoryChoice::Existing(opening.clone()),
+	)];
+	let refused = prepare(
+		world.data(),
+		DINING.as_bytes(),
+		"file.csv",
+		&spec,
+		today(),
+		NOW_MS,
+	)
+	.err()
+	.expect("refused");
+	assert!(refused.to_string().contains("can't be chosen"), "{refused}");
+
+	spec.categories = vec![(
+		"Dining".to_owned(),
+		CategoryChoice::Create {
+			name: "starting balances".to_owned(),
+			group: GroupChoice::Existing(income),
+		},
+	)];
+	let refused = prepare(
+		world.data(),
+		DINING.as_bytes(),
+		"file.csv",
+		&spec,
+		today(),
+		NOW_MS,
+	)
+	.err()
+	.expect("refused");
+	assert_eq!(
+		refused.to_string(),
+		"That name is used for opening balances."
+	);
+
+	let mut mapped = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = mapped.account("CHK");
+	let misc = mapped.named_category("Miscellaneous");
+	let file = "Date,Payee,Amount,Category\n2026-02-03,Opening,5000.00,Starting Balances\n";
+	let mut spec = self::spec(category_mapping(), Some(chk));
+	spec.categories = vec![(
+		"Starting Balances".to_owned(),
+		CategoryChoice::Existing(misc.clone()),
+	)];
+	mapped.import(file, &spec, "opening").unwrap();
+	let row = mapped.rows("CHK").remove(0);
+	assert!(
+		!row.starting_balance,
+		"nothing sets the starting-balance flag"
+	);
+	assert_eq!(row.category, Some(misc));
+}
+
+#[test]
+fn d4_a_new_group_named_imported_holds_every_created_category_and_is_reused_next_time() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let file = "Date,Payee,Amount,Category\n2026-02-03,A,-4.00,Tea\n2026-02-04,B,-5.00,Cake\n";
+	let mut spec = spec(category_mapping(), Some(chk));
+	let imported = |name: &str| {
+		(
+			name.to_owned(),
+			CategoryChoice::Create {
+				name: name.to_owned(),
+				group: GroupChoice::New("Imported".to_owned()),
+			},
+		)
+	};
+	spec.categories = vec![imported("Tea"), imported("Cake")];
+	let prepared = world.prepared(file, &spec);
+	assert!(loss_texts(&prepared).contains(&"2 categories will be created.".to_owned()));
+	world.import(file, &spec, "one").unwrap();
+	let groups = |world: &World| {
+		world
+			.data()
+			.category_groups
+			.values()
+			.filter(|group| !group.tombstone && group.name == "Imported")
+			.count()
+	};
+	assert_eq!(groups(&world), 1);
+	let group = world.data().categories[&world.named_category("Tea")]
+		.group
+		.clone();
+	assert_eq!(
+		world.data().categories[&world.named_category("Cake")].group,
+		group
+	);
+	assert_eq!(
+		world.data().category_kind(&world.named_category("Tea")),
+		CategoryKind::Expense,
+		"an ordinary category with its group's default kind"
+	);
+
+	let more = "Date,Payee,Amount,Category\n2026-02-10,C,-6.00,Pie\n";
+	spec.categories = vec![imported("Pie")];
+	world.import(more, &spec, "two").unwrap();
+	assert_eq!(groups(&world), 1, "the next import reuses the group");
+}
+
+const MINT_JOINT: &str = "Date,Description,Original Description,Amount,Transaction Type,Category,Account Name,Labels,Notes\n\
+8/1/2026,Deposit,DEP,100.00,credit,,Joint Savings,,\n\
+8/2/2026,Fee,FEE,25.00,debit,,Joint Savings,,\n";
+
+#[test]
+fn csv_e12_a_created_account_has_no_starting_balance_and_the_import_is_undone_whole() {
+	let mut world = open_world(&[("Checking", NewAccountKind::Checking)]);
+	let mapping = mapper_proposal(MINT_JOINT, &[], None);
+	assert_eq!(mapping.preset, Some(Preset::Mint));
+	let mut spec = spec(
+		Mapping {
+			date_format: Some(DateFormat::MonthDayYear),
+			..mapping
+		},
+		None,
+	);
+	spec.accounts = vec![AccountChoice::Create {
+		name: "Joint Savings".to_owned(),
+		kind: NewAccountKind::Savings,
+	}];
+	let prepared = world.prepared(MINT_JOINT, &spec);
+	assert!(loss_texts(&prepared).contains(
+		&"1 account will be created. Its balance is the sum of the imported rows until you reconcile it."
+			.to_owned()
+	));
+	world.import(MINT_JOINT, &spec, "mint").unwrap();
+	assert_eq!(world.balance("Joint Savings"), 7500);
+	let account = world.account("Joint Savings");
+	assert!(!world.data().accounts[&account].off_budget);
+	assert!(
+		world
+			.rows("Joint Savings")
+			.iter()
+			.all(|row| !row.starting_balance),
+		"the import never writes a balancing row"
+	);
+	world.session.undo().unwrap();
+	assert!(
+		!world
+			.data()
+			.accounts
+			.values()
+			.any(|account| !account.tombstone && account.name == "Joint Savings"),
+		"undoing the import takes the account it created"
+	);
+}
+
+#[test]
+fn an_account_created_by_the_import_refuses_a_name_already_in_use() {
+	let world = open_world(&[("Joint Savings", NewAccountKind::Savings)]);
+	let mapping = mapper_proposal(MINT_JOINT, &[], None);
+	let mut spec = spec(
+		Mapping {
+			date_format: Some(DateFormat::MonthDayYear),
+			..mapping
+		},
+		None,
+	);
+	spec.accounts = vec![AccountChoice::Create {
+		name: "Joint Savings".to_owned(),
+		kind: NewAccountKind::Savings,
+	}];
+	assert!(
+		prepare(
+			world.data(),
+			MINT_JOINT.as_bytes(),
+			"m.csv",
+			&spec,
+			today(),
+			NOW_MS
+		)
+		.is_err()
+	);
+}
+
+fn ofx_row(id: &str, posted: &str, amount: &str, name: &str) -> String {
+	format!(
+		"<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>{posted}<TRNAMT>{amount}<FITID>{id}<NAME>{name}</STMTTRN>\n"
+	)
+}
+
+fn ofx(rows: &str) -> String {
+	format!(
+		"OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nSECURITY:NONE\nENCODING:USASCII\nCHARSET:1252\nCOMPRESSION:NONE\nOLDFILEUID:NONE\nNEWFILEUID:NONE\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD<BANKACCTFROM><BANKID>1<ACCTID>2<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST>\n{rows}</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n"
+	)
+}
+
+fn ofx_import(world: &mut World, file: &str, batch: &str) -> Result<(), CoreError> {
+	let command = TransactionImport {
+		bytes: file.as_bytes().to_vec(),
+		file_name: "bank.ofx".to_owned(),
+		account: world.account("CHK"),
+		statement: 0,
+		options: veritas_providers::ImportOptions::default(),
+		choices: Vec::new(),
+		mark_cleared: false,
+		confirm_currency: false,
+		today: today(),
+		now_ms: NOW_MS,
+		batch: batch.to_owned(),
+	};
+	world.session.perform(&command).map(|_| ())
+}
+
+#[test]
+fn csv_11_a_csv_after_an_ofx_skips_only_rows_with_equal_payee_text() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let bank_file = ofx(&format!(
+		"{}{}",
+		ofx_row("f1", "20260110", "-12.00", "Market"),
+		ofx_row("f2", "20260111", "-30.00", "ACME GAS #44")
+	));
+	ofx_import(&mut world, &bank_file, "ofx").unwrap();
+	assert_eq!(world.rows("CHK").len(), 2);
+
+	let chk = world.account("CHK");
+	let spec = spec(date_payee_amount(), Some(chk));
+	let file = "Date,Payee,Amount\n2026-01-10,MARKET,-12.00\n2026-01-11,Gas,-30.00\n";
+	let shown = world.summary(file, &spec, &[]);
+	assert_eq!(
+		(shown.added, shown.imported_before),
+		(1, 1),
+		"the payee the CSV spells differently is a new row"
+	);
+}
+
+#[test]
+fn csv_11_an_ofx_after_a_csv_adds_the_overlap_again() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let spec = spec(date_payee_amount(), Some(chk));
+	world
+		.import("Date,Payee,Amount\n2026-01-10,Shop,-12.00\n", &spec, "csv")
+		.unwrap();
+	ofx_import(
+		&mut world,
+		&ofx(&ofx_row("f1", "20260110", "-12.00", "Shop")),
+		"ofx",
+	)
+	.unwrap();
+	assert_eq!(world.rows("CHK").len(), 2, "IMP-6.8, now CSV then OFX");
+}
+
+#[test]
+fn the_same_csv_twice_adds_nothing() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let spec = spec(date_payee_amount(), Some(chk));
+	world.import(FILE_A, &spec, "a").unwrap();
+	assert!(world.import(FILE_A, &spec, "again").is_err());
+	assert_eq!(world.rows("CHK").len(), 3);
+}
+
+#[test]
+fn an_import_preview_recognises_a_csv_and_points_at_the_mapper() {
+	let world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	for name in ["statement.csv", "STATEMENT.CSV"] {
+		let error = veritas_session::import::preview(
+			world.data(),
+			Source {
+				bytes: FILE_A.as_bytes(),
+				file_name: name,
+			},
+			&chk,
+			0,
+			&veritas_providers::ImportOptions::default(),
+			today(),
+		)
+		.unwrap_err();
+		assert_eq!(error.to_string(), veritas_session::import::CSV_FILE);
+	}
+	let error = veritas_session::import::preview(
+		world.data(),
+		Source {
+			bytes: b"just notes",
+			file_name: "notes.txt",
+		},
+		&chk,
+		0,
+		&veritas_providers::ImportOptions::default(),
+		today(),
+	)
+	.unwrap_err();
+	assert!(error.to_string().contains("OFX, QFX and QIF"), "{error}");
+}
+
+fn saved(
+	file: &str,
+	id: &str,
+	name: &str,
+	mapping: Mapping,
+	account: Option<&str>,
+) -> SavedMapping {
+	let file = csv_import::open(file.as_bytes(), &mapping).unwrap();
+	SavedMapping::new(
+		id.to_owned(),
+		name.to_owned(),
+		file.signature().unwrap(),
+		mapping,
+		account.map(str::to_owned),
+	)
+}
+
+#[test]
+fn saved_mappings_survive_a_reopen_hold_no_row_value_and_live_outside_undo() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let mapping = Mapping {
+		decimal_mark: DecimalMark::Comma,
+		reverse_signs: true,
+		..date_payee_amount()
+	};
+	let one = saved(
+		FILE_A,
+		"m1",
+		"Everyday",
+		mapping.clone(),
+		Some(chk.as_str()),
+	);
+	let rows = save_mapping(world.data(), None, one.clone()).unwrap();
+	world.session.write_outside_undo(rows).unwrap();
+	let spec = spec(
+		Mapping {
+			decimal_mark: DecimalMark::Automatic,
+			..date_payee_amount()
+		},
+		Some(chk),
+	);
+	world.import(FILE_A, &spec, "a").unwrap();
+	world.session.undo().unwrap();
+
+	let world = world.reopen();
+	let all = saved_mappings(world.data()).unwrap();
+	assert_eq!(
+		all,
+		vec![one.clone()],
+		"an undone import never removes a mapping"
+	);
+	let raw = world
+		.data()
+		.settings
+		.get(&veritas_domain::SettingKey::CsvMappings)
+		.unwrap();
+	for from_a_row in ["Coffee", "COFFEE", "Market", "4.50", "12.00", "2026-01-30"] {
+		assert!(!raw.contains(from_a_row), "{from_a_row} is in {raw}");
+	}
+}
+
+#[test]
+fn saving_updates_by_choice_renames_cleanly_and_deleting_touches_no_row() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let first = saved(FILE_A, "m1", "Everyday", date_payee_amount(), None);
+	world
+		.session
+		.write_outside_undo(save_mapping(world.data(), None, first.clone()).unwrap())
+		.unwrap();
+	let second = saved(FILE_A, "m2", "Savings", date_payee_amount(), Some("sav"));
+	world
+		.session
+		.write_outside_undo(save_mapping(world.data(), None, second).unwrap())
+		.unwrap();
+	assert_eq!(saved_mappings(world.data()).unwrap().len(), 2);
+
+	let changed = SavedMapping {
+		mapping: Mapping {
+			reverse_signs: true,
+			..date_payee_amount()
+		},
+		name: "  Everyday card  ".to_owned(),
+		..first.clone()
+	};
+	world
+		.session
+		.write_outside_undo(save_mapping(world.data(), Some("m1"), changed).unwrap())
+		.unwrap();
+	let all = saved_mappings(world.data()).unwrap();
+	assert_eq!(all.len(), 2, "Update never adds a copy");
+	assert_eq!(all[0].id, "m1");
+	assert_eq!(all[0].name, "Everyday card");
+	assert!(all[0].mapping.reverse_signs);
+
+	assert!(save_mapping(world.data(), Some("missing"), first.clone()).is_err());
+	assert!(
+		save_mapping(
+			world.data(),
+			None,
+			SavedMapping {
+				name: "a\nb".to_owned(),
+				..first
+			}
+		)
+		.is_err()
+	);
+
+	let spec = spec(date_payee_amount(), Some(chk));
+	world.import(FILE_A, &spec, "a").unwrap();
+	let before = world.rows("CHK");
+	world
+		.session
+		.write_outside_undo(delete_mapping(world.data(), "m1").unwrap())
+		.unwrap();
+	assert_eq!(saved_mappings(world.data()).unwrap().len(), 1);
+	assert_eq!(world.rows("CHK"), before);
+	assert!(delete_mapping(world.data(), "m1").is_err());
+}
+
+#[test]
+fn csv_e14_a_saved_mapping_is_proposed_by_header_and_narrowed_by_account() {
+	let everyday = saved(FILE_A, "m1", "Everyday", date_payee_amount(), None);
+	let savings = saved(FILE_A, "m2", "Savings", date_payee_amount(), Some("sav"));
+	let all = vec![everyday, savings];
+	let shown = |file: &str, target: Option<&str>| {
+		csv_import::preview(MapperInput {
+			bytes: file.as_bytes(),
+			mapping: None,
+			saved: &all,
+			expected: None,
+			target_account: target,
+			options: Options {
+				today: today(),
+				tag_excluded: true,
+			},
+		})
+		.unwrap()
+	};
+	let for_sav = shown(FILE_A, Some("sav"));
+	assert_eq!(
+		for_sav.proposal,
+		csv_import::Proposal::Saved {
+			id: "m2".to_owned(),
+			name: "Savings".to_owned()
+		}
+	);
+	let for_chk = shown(FILE_A, Some("chk"));
+	assert_eq!(
+		for_chk.saved_matches.len(),
+		2,
+		"the user picks from the list"
+	);
+	assert!(!matches!(
+		for_chk.proposal,
+		csv_import::Proposal::Saved { .. }
+	));
+
+	let wider = shown(
+		"Date,Payee,Amount,Extra\n2026-01-01,A,-1.00,x\n",
+		Some("sav"),
+	);
+	assert!(
+		wider.saved_matches.is_empty(),
+		"a new last column matches neither"
+	);
+}
+
+fn copilot_world() -> (World, Spec, String) {
+	let world = open_world(&[
+		("Checking", NewAccountKind::Checking),
+		("Visa", NewAccountKind::CreditCard),
+	]);
+	let file = fixture("copilot.csv");
+	let mapping = mapper_proposal(&file, &[], None);
+	assert_eq!(mapping.preset, Some(Preset::Copilot));
+	assert!(
+		mapping.reverse_signs,
+		"the preset turns Reverse the signs on"
+	);
+	let accounts = csv_import::open(file.as_bytes(), &mapping)
+		.and_then(|opened| {
+			csv_import::analyze(
+				&opened,
+				&mapping,
+				&Options {
+					today: today(),
+					tag_excluded: true,
+				},
+			)
+		})
+		.unwrap()
+		.accounts;
+	let spec = Spec {
+		mapping: Mapping {
+			date_format: Some(DateFormat::YearMonthDay),
+			..mapping
+		},
+		tag_excluded: true,
+		target: None,
+		accounts: accounts
+			.iter()
+			.map(|account| AccountChoice::Existing(world.account(&account.name)))
+			.collect(),
+		categories: Vec::new(),
+	};
+	(world, spec, file)
+}
+
+#[test]
+fn csv_e15_excluded_and_recurring_rows_are_counted_and_still_imported() {
+	let (world, spec, file) = copilot_world();
+	let prepared = world.prepared(&file, &spec);
+	let texts = loss_texts(&prepared);
+	assert!(texts.contains(
+		&"3 rows were marked excluded, with $35.00 going out. They're imported with the tag #excluded."
+			.to_owned()
+	), "{texts:#?}");
+	assert!(texts.contains(&"2 rows were marked as recurring. The marker wasn't kept.".to_owned()));
+	assert!(texts.contains(&"1 pending transaction was left out.".to_owned()));
+	assert!(texts.contains(
+		&"2 rows are marked as transfers in the file. They're imported as ordinary rows. After the import you can link obvious pairs with Make transfer."
+			.to_owned()
+	));
+}
+
+#[test]
+fn csv_e11_a_card_payment_across_a_month_end_is_offered_as_a_pair_and_linking_zeroes_both_months() {
+	let (mut world, spec, file) = copilot_world();
+	world.import(&file, &spec, "copilot").unwrap();
+	assert_eq!(world.balance("Checking"), -30_000 - 2_000 - 1_500 + 500);
+	assert_eq!(world.balance("Visa"), 30_000);
+	assert!(
+		world.rows("Checking").iter().any(|row| row
+			.notes
+			.as_deref()
+			.is_some_and(|notes| notes.contains("#excluded"))),
+		"excluded rows carry the tag"
+	);
+
+	let marked = {
+		let mapping = &spec.mapping;
+		let opened = csv_import::open(file.as_bytes(), mapping).unwrap();
+		let analysis = csv_import::analyze(
+			&opened,
+			mapping,
+			&Options {
+				today: today(),
+				tag_excluded: true,
+			},
+		)
+		.unwrap();
+		marked_rows(&analysis)
+	};
+	assert_eq!(marked.len(), 2);
+	let pairs = transfer_pairs(world.data(), "copilot", &marked);
+	assert_eq!(pairs.len(), 1);
+	assert!(pairs[0].marked);
+	assert_eq!(
+		pairs[0].message,
+		"Linking clears the category on both rows."
+	);
+
+	let october = month_totals(world.data(), "2026-10");
+	let november = month_totals(world.data(), "2026-11");
+	assert_eq!(october.0, 30_000, "unlinked, the payment is spending");
+	assert!(november.0 < 30_000);
+
+	let rows = make_transfers(
+		world.data(),
+		&[[pairs[0].first.clone(), pairs[0].second.clone()]],
+	)
+	.unwrap();
+	world
+		.session
+		.perform(&PlannedRows {
+			name: UndoName::MakeTransfers,
+			rows,
+		})
+		.unwrap();
+	assert_eq!(world.balance("Visa"), 30_000, "balances do not move");
+	assert_eq!(month_totals(world.data(), "2026-10"), (0, 0));
+	assert!(
+		transfer_pairs(world.data(), "copilot", &marked).is_empty(),
+		"a linked pair is no longer offered"
+	);
+}
+
+fn two_account_file(rows: &[(&str, &str, &str, &str)]) -> String {
+	let mut text = "Date,Payee,Amount,Account\n".to_owned();
+	for (day, payee, amount, account) in rows {
+		text.push_str(&format!("{day},{payee},{amount},{account}\n"));
+	}
+	text
+}
+
+fn two_account_spec(world: &World, first: &str, second: &str) -> Spec {
+	Spec {
+		mapping: bank(
+			&[
+				Some(Role::Date),
+				Some(Role::Payee),
+				Some(Role::Amount),
+				Some(Role::Account),
+			],
+			DateFormat::YearMonthDay,
+		),
+		tag_excluded: true,
+		target: None,
+		accounts: vec![
+			AccountChoice::Existing(world.account(first)),
+			AccountChoice::Existing(world.account(second)),
+		],
+		categories: Vec::new(),
+	}
+}
+
+#[test]
+fn csv_10_pairs_are_by_structure_only_and_a_row_with_two_partners_is_in_none() {
+	let mut world = open_world(&[
+		("CHK", NewAccountKind::Checking),
+		("SAV", NewAccountKind::Savings),
+	]);
+	let file = two_account_file(&[
+		("2026-03-01", "Move", "-100.00", "CHK"),
+		("2026-03-02", "Whatever", "100.00", "SAV"),
+		("2026-03-10", "Move", "-50.00", "CHK"),
+		("2026-03-11", "Move", "50.00", "SAV"),
+		("2026-03-12", "Move", "50.00", "SAV"),
+		("2026-03-20", "Far", "-70.00", "CHK"),
+		("2026-03-26", "Far", "70.00", "SAV"),
+	]);
+	let spec = two_account_spec(&world, "CHK", "SAV");
+	world.import(&file, &spec, "pairs").unwrap();
+	let pairs = transfer_pairs(world.data(), "pairs", &BTreeSet::new());
+	assert_eq!(
+		pairs.len(),
+		1,
+		"two partners and a gap of 6 days are in no pair"
+	);
+	assert!(!pairs[0].marked);
+	let amounts: BTreeSet<i64> = [pairs[0].first.clone(), pairs[0].second.clone()]
+		.iter()
+		.map(|id| world.data().transactions[id].amount.minor().abs())
+		.collect();
+	assert_eq!(amounts, BTreeSet::from([10_000]));
+	assert!(transfer_pairs(world.data(), "another batch", &BTreeSet::new()).is_empty());
+}
+
+#[test]
+fn csv_10_pairs_the_file_marked_come_first_and_the_marker_never_makes_a_pair() {
+	let mut world = open_world(&[
+		("CHK", NewAccountKind::Checking),
+		("SAV", NewAccountKind::Savings),
+	]);
+	let file = two_account_file(&[
+		("2026-03-01", "Plain", "-100.00", "CHK"),
+		("2026-03-01", "Plain", "100.00", "SAV"),
+		("2026-03-15", "Marked", "-40.00", "CHK"),
+		("2026-03-15", "Marked", "40.00", "SAV"),
+		("2026-03-20", "Alone", "-9.00", "CHK"),
+	]);
+	let spec = two_account_spec(&world, "CHK", "SAV");
+	world.import(&file, &spec, "pairs").unwrap();
+	let marked: BTreeSet<_> = [
+		(date("2026-03-15"), -4000, "marked".to_owned()),
+		(date("2026-03-15"), 4000, "marked".to_owned()),
+		(date("2026-03-20"), -900, "alone".to_owned()),
+	]
+	.into_iter()
+	.collect();
+	let pairs = transfer_pairs(world.data(), "pairs", &marked);
+	assert_eq!(pairs.len(), 2, "a marked row with no partner is not a pair");
+	let first = world.data().transactions[&pairs[0].first]
+		.amount
+		.minor()
+		.abs();
+	assert_eq!(
+		first, 4000,
+		"the marked pair is listed first although it is later"
+	);
+	assert!(pairs[0].marked && !pairs[1].marked);
+}
+
+#[test]
+fn csv_10_linking_all_ticked_pairs_is_one_undo_step_or_nothing() {
+	let mut world = open_world(&[
+		("CHK", NewAccountKind::Checking),
+		("SAV", NewAccountKind::Savings),
+	]);
+	let file = two_account_file(&[
+		("2026-03-01", "A", "-100.00", "CHK"),
+		("2026-03-01", "A", "100.00", "SAV"),
+		("2026-03-15", "B", "-40.00", "CHK"),
+		("2026-03-15", "B", "40.00", "SAV"),
+	]);
+	let spec = two_account_spec(&world, "CHK", "SAV");
+	world.import(&file, &spec, "pairs").unwrap();
+	let pairs = transfer_pairs(world.data(), "pairs", &BTreeSet::new());
+	assert_eq!(pairs.len(), 2);
+	let ids: Vec<[TransactionId; 2]> = pairs
+		.iter()
+		.map(|pair| [pair.first.clone(), pair.second.clone()])
+		.collect();
+
+	let stale = [
+		ids[0].clone(),
+		[ids[1][0].clone(), TransactionId::new("gone")],
+	];
+	assert!(make_transfers(world.data(), &stale).is_err());
+	assert!(make_transfers(world.data(), &[]).is_err());
+	assert!(
+		world.rows("CHK").iter().all(|row| row.transfer.is_none()),
+		"a refused set links none"
+	);
+
+	let rows = make_transfers(world.data(), &ids).unwrap();
+	world
+		.session
+		.perform(&PlannedRows {
+			name: UndoName::MakeTransfers,
+			rows,
+		})
+		.unwrap();
+	assert!(world.rows("CHK").iter().all(|row| row.transfer.is_some()));
+	world.session.undo().unwrap();
+	assert!(world.rows("CHK").iter().all(|row| row.transfer.is_none()));
+}
+
+#[test]
+fn an_on_budget_and_an_off_budget_pair_says_which_row_keeps_its_category() {
+	let mut world = open_world(&[
+		("CHK", NewAccountKind::Checking),
+		("Brokerage", NewAccountKind::Investment),
+	]);
+	let file = two_account_file(&[
+		("2026-10-31", "Out", "-300.00", "CHK"),
+		("2026-11-02", "In", "300.00", "Brokerage"),
+	]);
+	let spec = two_account_spec(&world, "CHK", "Brokerage");
+	world.import(&file, &spec, "mixed").unwrap();
+	let pairs = transfer_pairs(world.data(), "mixed", &BTreeSet::new());
+	assert_eq!(
+		pairs[0].message,
+		"Linking keeps the category on the CHK row and clears it on the other."
+	);
+}
+
+#[test]
+fn a_closed_account_and_a_stale_category_are_refused_before_anything_is_written() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let mut spec = spec(category_mapping(), Some(chk));
+	spec.categories = vec![(
+		"Dining".to_owned(),
+		CategoryChoice::Existing(CategoryId::new("not-there")),
+	)];
+	let before = world.data().transactions.len();
+	assert!(world.import(DINING, &spec, "x").is_err());
+	assert_eq!(world.data().transactions.len(), before);
+
+	let none = self::spec(date_payee_amount(), None);
+	let error = world.import(FILE_A, &none, "x").unwrap_err();
+	assert!(error.to_string().contains("Choose the account"), "{error}");
+}

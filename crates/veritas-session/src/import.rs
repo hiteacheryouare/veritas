@@ -51,15 +51,25 @@ fn staged_of(plan: &ImportPlan) -> Result<&StagedTransactions, CoreError> {
 	}
 }
 
+pub const CSV_FILE: &str =
+	"This is a CSV file. Import it with Import CSV, which maps its columns first.";
+
+fn is_csv_name(name: &str) -> bool {
+	name.rsplit_once('.')
+		.is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("csv"))
+}
+
 fn parse(source: Source<'_>, options: &ImportOptions) -> Result<ImportPlan, CoreError> {
 	let input = ImportInput {
 		bytes: source.bytes,
 		file_name: source.file_name,
 	};
 	let provider = provider_for(&input).ok_or_else(|| {
-		CoreError::Invalid(
-			"Veritas doesn't recognize this file. It reads OFX, QFX and QIF.".to_owned(),
-		)
+		CoreError::Invalid(if is_csv_name(source.file_name) {
+			CSV_FILE.to_owned()
+		} else {
+			"Veritas doesn't recognize this file. It reads OFX, QFX and QIF.".to_owned()
+		})
 	})?;
 	Ok(provider.parse(&input, options)?)
 }
