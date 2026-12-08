@@ -233,19 +233,26 @@ pub fn refunds_reduce_spending(n: usize, category: &str) -> Loss {
 }
 
 /// CL17: a mapped category on a row that goes into an off-budget account.
-pub fn categories_left_off(n: usize) -> Loss {
-	Loss::new(
-		LossKind::CategoriesLeftOff,
-		n,
-		one_or(
-			n,
+/// `account` names it when every such row goes into the same one.
+pub fn categories_left_off(n: usize, account: Option<&str>) -> Loss {
+	let (one, many) = match account {
+		Some(name) => (
+			format!(
+				"1 row goes into {name}, which is off budget and doesn't use categories. Its category was left off."
+			),
+			format!(
+				"{n} rows go into {name}, which is off budget and doesn't use categories. Their categories were left off."
+			),
+		),
+		None => (
 			"1 row goes into an off-budget account, which doesn't use categories. Its category was left off."
 				.to_owned(),
 			format!(
 				"{n} rows go into off-budget accounts, which don't use categories. Their categories were left off."
 			),
 		),
-	)
+	};
+	Loss::new(LossKind::CategoriesLeftOff, n, one_or(n, one, many))
 }
 
 /// IMP-9's L3 in CSV's use of it (CSV-5.4, CSV-7.1.6).

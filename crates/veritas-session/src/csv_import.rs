@@ -451,11 +451,25 @@ pub fn prepare(
 	push_loss(loss::account_rows_left_out(left_out));
 	push_loss(loss::accounts_created(created_accounts));
 	push_loss(loss::categories_created(created_categories));
+	let left_off_accounts: BTreeSet<&AccountId> = account_categories
+		.iter()
+		.zip(&targets)
+		.filter(|(counts, _)| counts.left_off > 0)
+		.filter_map(|(_, target)| target.as_ref())
+		.collect();
+	let only_account = match left_off_accounts.iter().collect::<Vec<_>>().as_slice() {
+		[only] => work
+			.accounts
+			.get(**only)
+			.map(|account| account.name.as_str()),
+		_ => None,
+	};
 	push_loss(loss::categories_left_off(
 		account_categories
 			.iter()
 			.map(|counts| counts.left_off)
 			.sum(),
+		only_account,
 	));
 
 	let parent_unused = staged

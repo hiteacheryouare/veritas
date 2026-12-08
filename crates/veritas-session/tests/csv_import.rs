@@ -1426,7 +1426,7 @@ fn cl17_counts_the_rows_whose_category_was_left_off() {
 		"Dining".to_owned(),
 		CategoryChoice::Existing(dining.clone()),
 	)];
-	let one = "1 row goes into an off-budget account, which doesn't use categories. Its category was left off.";
+	let one = "1 row goes into SAV, which is off budget and doesn't use categories. Its category was left off.";
 	assert!(loss_texts(&world.prepared(&file, &spec)).contains(&one.to_owned()));
 
 	let (file, _) = categorized_two_accounts(
@@ -1438,7 +1438,7 @@ fn cl17_counts_the_rows_whose_category_was_left_off() {
 		],
 	);
 	assert!(loss_texts(&world.prepared(&file, &spec)).contains(
-		&"2 rows go into off-budget accounts, which don't use categories. Their categories were left off."
+		&"2 rows go into SAV, which is off budget and doesn't use categories. Their categories were left off."
 			.to_owned()
 	));
 
@@ -1473,7 +1473,7 @@ fn cl16_counts_only_the_rows_that_keep_their_category() {
 	assert!(
 		texts
 			.iter()
-			.any(|text| text.starts_with("2 rows go into off-budget accounts"))
+			.any(|text| text.starts_with("2 rows go into SAV"))
 	);
 
 	let (file, mut spec) = categorized_two_accounts(
@@ -1518,7 +1518,7 @@ fn the_account_step_counts_what_the_plan_and_the_report_count() {
 	let left_off: usize = prepared.account_categories.iter().map(|c| c.left_off).sum();
 	assert_eq!(left_off, 2);
 	assert!(loss_texts(&prepared).contains(
-		&"2 rows go into off-budget accounts, which don't use categories. Their categories were left off."
+		&"2 rows go into SAV, which is off budget and doesn't use categories. Their categories were left off."
 			.to_owned()
 	));
 }
@@ -1599,7 +1599,7 @@ fn a_created_line_no_on_budget_row_uses_counts_in_cl17_never_in_l3_and_makes_no_
 	let texts = loss_texts(&prepared);
 	assert!(
 		texts.contains(
-			&"2 rows go into off-budget accounts, which don't use categories. Their categories were left off."
+			&"2 rows go into SAV, which is off budget and doesn't use categories. Their categories were left off."
 				.to_owned()
 		),
 		"{texts:#?}"
@@ -1627,6 +1627,62 @@ fn a_created_line_no_on_budget_row_uses_counts_in_cl17_never_in_l3_and_makes_no_
 			.values()
 			.any(|group| !group.tombstone && group.name == "Imported"),
 		"no empty group is created"
+	);
+}
+
+#[test]
+fn csv_14_an_off_budget_row_stores_no_category_cl17_counts_it_and_a_left_uncategorized_row_goes_to_l3()
+ {
+	let (mut world, dining) = on_and_off_budget_world();
+	let (file, mut spec) = categorized_two_accounts(
+		&world,
+		&[
+			("2026-02-04", "Bistro", "-20.00", "Dining", "SAV"),
+			("2026-02-05", "Bakery", "-9.00", "Other", "SAV"),
+		],
+	);
+	spec.categories = vec![("Dining".to_owned(), CategoryChoice::Existing(dining))];
+	let texts = loss_texts(&world.prepared(&file, &spec));
+	assert!(
+		texts.contains(
+			&"1 row goes into SAV, which is off budget and doesn't use categories. Its category was left off."
+				.to_owned()
+		),
+		"{texts:#?}"
+	);
+	assert!(
+		texts.contains(&"1 row had a category in the file that wasn't imported.".to_owned()),
+		"{texts:#?}"
+	);
+	world.import(&file, &spec, "sav").unwrap();
+	let rows = world.rows("SAV");
+	assert_eq!(rows.len(), 2);
+	assert!(rows.iter().all(|row| row.category.is_none()));
+}
+
+#[test]
+fn cl17_names_the_account_only_when_every_row_goes_into_one() {
+	let mut world = open_world(&[
+		("SAV", NewAccountKind::Investment),
+		("Pension", NewAccountKind::Investment),
+	]);
+	let food = world.group("Eating Out");
+	let dining = world.category(&food, "Dining");
+	let (file, mut spec) = categorized_two_accounts(
+		&world,
+		&[
+			("2026-02-04", "A", "-20.00", "Dining", "SAV"),
+			("2026-02-05", "B", "-9.00", "Dining", "Pension"),
+		],
+	);
+	spec.categories = vec![("Dining".to_owned(), CategoryChoice::Existing(dining))];
+	let texts = loss_texts(&world.prepared(&file, &spec));
+	assert!(
+		texts.contains(
+			&"2 rows go into off-budget accounts, which don't use categories. Their categories were left off."
+				.to_owned()
+		),
+		"{texts:#?}"
 	);
 }
 
