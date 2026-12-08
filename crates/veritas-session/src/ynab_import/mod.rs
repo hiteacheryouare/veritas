@@ -1,0 +1,576 @@
+//! Importing a YNAB export as a whole new budget (D86 phase 4,
+//! docs/finance/ynab-import-export.md). The providers crate reads the two
+//! files. `analyze` decides what the records become under the user's choices,
+//! `prepare` words the plan summary and the loss lines, and `YnabImport`
+//! writes everything into a budget that has no accounts or transactions.
+
+mod analyze;
+mod write;
+
+use std::collections::BTreeSet;
+
+use veritas_domain::{
+	BudgetData, BudgetType, CivilDate, CoreError, FormatPrefs, NewAccountKind, NumberFormat,
+	NumberStyle, Row, YearMonth,
+};
+use veritas_providers::csv_import::DateFormat;
+use veritas_providers::ynab::{self, Block, InputFile, Marks, PlanOutcome, loss};
+use veritas_providers::{Loss, LossKind};
+
+use crate::bus::Command;
+use crate::csv_import::money_text;
+
+pub use analyze::{
+	AccountInfo, Analysis, Cat, ClearedState, Counts, Evidence, Finding, FindingKind,
+	IncomeQuestion, PaymentEvidence, PaymentReview, Placement, RowPlan, SourceInfo, cleared_state,
+	flag_color,
+};
+
+pub const INCOME_GROUP: &str = "Income";
+pub const INCOME_CATEGORY: &str = "Income";
+pub const STARTING_BALANCES: &str = "Starting Balances";
+pub const MAX_LISTED_FINDINGS: usize = 20;
+
+/// A category as the files name it: the group text and the category text, trimmed.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Source {
+	pub group: String,
+	pub category: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PaymentChoice {
+	NotImported,
+	Keep,
+}
+
+/// The answer to "Which category holds your income?" (YNAB-5.2).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum IncomeAnswer {
+	#[default]
+	Unanswered,
+	NoneOfThese,
+	Pick(Source),
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Spec {
+	/// Chosen, or `None` to use the order the dates prove (YNAB-3.5).
+	pub date_order: Option<DateFormat>,
+	/// The user accepted a file symbol that differs from the budget's (YNAB-3.1).
+	pub confirm_currency: bool,
+	/// By the account's name in the file. An account with no entry has no type yet.
+	pub account_types: Vec<(String, NewAccountKind)>,
+	pub income: IncomeAnswer,
+	/// Overrides what test T of YNAB-5.4 selects.
+	pub payment: Vec<(Source, PaymentChoice)>,
+	/// Categories the user ticked to hide (YNAB-5.3).
+	pub hidden: Vec<Source>,
+	/// The created Income group's name. `None` is "Income".
+	pub income_group_name: Option<String>,
+	/// The created Income category's name. `None` is "Income".
+	pub income_category_name: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct NamedFile {
+	pub name: String,
+	pub bytes: Vec<u8>,
+}
+
+/// What the budget being built says about numbers and currency.
+#[derive(Clone, Debug)]
+pub struct Basics {
+	pub style: NumberStyle,
+	pub code: Option<String>,
+	pub symbol: Option<String>,
+	pub prefs: FormatPrefs,
+}
+
+fn style_of(value: Option<&str>) -> NumberStyle {
+	[
+		NumberStyle::CommaDot,
+		NumberStyle::DotComma,
+		NumberStyle::SpaceComma,
+		NumberStyle::ApostropheDot,
+		NumberStyle::CommaDotIn,
+	]
+	.into_iter()
+	.find(|style| Some(style.actual_value()) == value)
+	.unwrap_or(NumberStyle::CommaDot)
+}
+
+impl Basics {
+	pub fn from_prefs(prefs: &FormatPrefs) -> Basics {
+		let code = prefs.currency_code.clone().filter(|code| !code.is_empty());
+		let symbol = code
+			.as_deref()
+			.and_then(veritas_domain::currency)
+			.map(|currency| currency.symbol.to_owned())
+			.filter(|symbol| !symbol.is_empty());
+		Basics {
+			style: style_of(prefs.number_format.as_deref()),
+			code,
+			symbol,
+			prefs: prefs.clone(),
+		}
+	}
+
+	pub fn from_format(format: &NumberFormat) -> Basics {
+		Basics::from_prefs(&FormatPrefs {
+			number_format: Some(format.style.actual_value().to_owned()),
+			hide_fraction: format.hides_fraction(),
+			currency_code: format.currency.clone(),
+			symbol_position: format.currency.is_some().then(|| {
+				if format.symbol_first {
+					"before"
+				} else {
+					"after"
+				}
+				.to_owned()
+			}),
+			symbol_space: format
+				.currency
+				.is_some()
+				.then(|| format.symbol_space.to_string()),
+		})
+	}
+
+	fn marks(&self) -> Marks {
+		Marks {
+			style: self.style,
+			symbol: self.symbol.clone(),
+			code: self.code.clone(),
+		}
+	}
+
+	fn money(&self, minor: i64) -> String {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		data.format = self.prefs.clone();
+		money_text(&data, minor)
+	}
+}
+
+/// What stops the import until the user acts (YNAB-3, YNAB-4.2, YNAB-5).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Blocker {
+	/// More than one date order reads every date, or none does.
+	DateOrder,
+	DecimalMark(String),
+	/// The file's currency symbol differs from the budget's.
+	Currency {
+		file: String,
+		budget: String,
+	},
+	/// Accounts with no type yet.
+	AccountTypes {
+		accounts: Vec<String>,
+	},
+	/// "Which category holds your income?" has no answer.
+	Income,
+	/// Two names that Actual would refuse to keep apart, or an empty name.
+	Names {
+		problems: Vec<String>,
+	},
+}
+
+impl Blocker {
+	pub fn message(&self) -> String {
+		match self {
+			Blocker::DateOrder => "Choose the order of the dates in this file.".to_owned(),
+			Blocker::DecimalMark(text) => text.clone(),
+			Blocker::Currency { file, budget } => format!(
+				"This file's amounts use {file} and this budget is in {budget}. Amounts are imported as written, without conversion."
+			),
+			Blocker::AccountTypes { .. } => "Choose a type for every account.".to_owned(),
+			Blocker::Income => "Choose which category holds your income.".to_owned(),
+			Blocker::Names { problems } => problems.join(" "),
+		}
+	}
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GroupPlan {
+	pub name: String,
+	/// Indexes into `Analysis::sources`.
+	pub categories: Vec<usize>,
+}
+
+/// The groups and categories the import creates (YNAB-5.1, YNAB-5.2).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Layout {
+	pub income_group: String,
+	/// `None` when no record in an on-budget account is YNAB's income category.
+	pub income_category: Option<String>,
+	pub picked: Option<usize>,
+	pub groups: Vec<GroupPlan>,
+}
+
+impl Layout {
+	pub fn created_categories(&self) -> usize {
+		self.groups
+			.iter()
+			.map(|group| group.categories.len())
+			.sum::<usize>()
+			+ 1 + usize::from(self.income_category.is_some())
+			+ usize::from(self.picked.is_some())
+	}
+}
+
+fn layout_of(analysis: &Analysis, spec: &Spec) -> Layout {
+	let mut groups: Vec<GroupPlan> = Vec::new();
+	for (at, info) in analysis.sources.iter().enumerate() {
+		if info.placement != Placement::Expense {
+			continue;
+		}
+		match groups
+			.iter_mut()
+			.find(|group| group.name == info.source.group)
+		{
+			Some(group) => group.categories.push(at),
+			None => groups.push(GroupPlan {
+				name: info.source.group.clone(),
+				categories: vec![at],
+			}),
+		}
+	}
+	let name = |edited: &Option<String>, default: &str| {
+		edited
+			.as_deref()
+			.map_or_else(|| default.to_owned(), |text| text.trim().to_owned())
+	};
+	Layout {
+		income_group: name(&spec.income_group_name, INCOME_GROUP),
+		income_category: analysis
+			.rta_matched
+			.then(|| name(&spec.income_category_name, INCOME_CATEGORY)),
+		picked: analysis
+			.sources
+			.iter()
+			.position(|info| info.placement == Placement::Picked),
+		groups,
+	}
+}
+
+fn name_problems(analysis: &Analysis, layout: &Layout) -> Vec<String> {
+	let mut problems = Vec::new();
+	let same = |a: &str, b: &str| a.to_uppercase() == b.to_uppercase();
+	if layout.income_group.is_empty() {
+		problems.push("Name the income group.".to_owned());
+	}
+	if layout.income_category.as_deref() == Some("") {
+		problems.push("Name the income category.".to_owned());
+	}
+	let mut group_names: Vec<&str> = layout.groups.iter().map(|g| g.name.as_str()).collect();
+	group_names.push(layout.income_group.as_str());
+	for (at, a) in group_names.iter().enumerate() {
+		for b in &group_names[at + 1..] {
+			if same(a, b) {
+				problems.push(format!(
+					"The groups {a} and {b} have the same name. Rename one."
+				));
+			}
+		}
+	}
+	for group in &layout.groups {
+		let names: Vec<&str> = group
+			.categories
+			.iter()
+			.map(|at| analysis.sources[*at].source.category.as_str())
+			.collect();
+		for (at, a) in names.iter().enumerate() {
+			for b in &names[at + 1..] {
+				if same(a, b) {
+					problems.push(format!(
+						"{} has two categories named {a} and {b}. Rename one.",
+						group.name
+					));
+				}
+			}
+		}
+	}
+	let mut income_names: Vec<&str> = vec![STARTING_BALANCES];
+	if let Some(name) = layout.income_category.as_deref() {
+		income_names.push(name);
+	}
+	if let Some(at) = layout.picked {
+		income_names.push(analysis.sources[at].source.category.as_str());
+	}
+	for (at, a) in income_names.iter().enumerate() {
+		for b in &income_names[at + 1..] {
+			if same(a, b) {
+				problems.push(format!(
+					"{} has two categories named {a} and {b}. Rename one.",
+					layout.income_group
+				));
+			}
+		}
+	}
+	problems
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Summary {
+	/// `R` of YNAB-8.3.
+	pub register_records: usize,
+	/// `I` of YNAB-8.3.
+	pub imported: usize,
+	/// `F` of YNAB-8.3.
+	pub refused: usize,
+	pub accounts: usize,
+	pub categories: usize,
+	pub money_in: i64,
+	pub money_out: i64,
+}
+
+pub struct Prepared {
+	pub analysis: Analysis,
+	pub layout: Layout,
+	pub blockers: Vec<Blocker>,
+	pub summary: Summary,
+	pub losses: Vec<Loss>,
+	pub findings: Vec<Finding>,
+	pub finding_count: usize,
+	/// The payment categories' Assigned figures, which go to a review list (YNAB-6.5).
+	pub payment_review: Vec<PaymentReview>,
+	pub payment_total: i64,
+	pub payment_text: Option<String>,
+	pub basics: Basics,
+}
+
+fn invalid(text: impl Into<String>) -> CoreError {
+	CoreError::Invalid(text.into())
+}
+
+fn saturating_sum(amounts: impl Iterator<Item = i64>) -> i64 {
+	amounts.fold(0i64, i64::saturating_add)
+}
+
+/// Reads the files under `spec` and says what an import would do. Nothing is written.
+pub fn prepare(
+	files: &[NamedFile],
+	spec: &Spec,
+	basics: &Basics,
+	today: CivilDate,
+) -> Result<Prepared, CoreError> {
+	let inputs: Vec<InputFile<'_>> = files
+		.iter()
+		.map(|file| InputFile {
+			name: &file.name,
+			bytes: &file.bytes,
+		})
+		.collect();
+	let opened = ynab::open(&inputs)?;
+	let read = ynab::read_all(&opened, &basics.marks(), spec.date_order, today)?;
+	let mut blockers: Vec<Blocker> = Vec::new();
+	for block in &read.blocks {
+		blockers.push(match block {
+			Block::DateOrder => Blocker::DateOrder,
+			Block::DecimalMark(text) => Blocker::DecimalMark(text.clone()),
+		});
+	}
+	if let Some(symbol) = read.symbol.as_deref() {
+		let matches_budget =
+			Some(symbol) == basics.symbol.as_deref() || Some(symbol) == basics.code.as_deref();
+		let nothing_to_compare = basics.symbol.is_none() && basics.code.is_none();
+		if !matches_budget && !nothing_to_compare && !spec.confirm_currency {
+			blockers.push(Blocker::Currency {
+				file: symbol.to_owned(),
+				budget: basics
+					.code
+					.clone()
+					.or_else(|| basics.symbol.clone())
+					.unwrap_or_default(),
+			});
+		}
+	}
+	let analysis = analyze::analyze(read, spec, today);
+	let layout = layout_of(&analysis, spec);
+	if !analysis.read.records.is_empty() {
+		let untyped: Vec<String> = analysis
+			.accounts
+			.iter()
+			.filter(|account| account.kind.is_none())
+			.map(|account| account.name.clone())
+			.collect();
+		if !untyped.is_empty() {
+			blockers.push(Blocker::AccountTypes { accounts: untyped });
+		}
+		if !analysis.income.candidates.is_empty() && analysis.income.answered.is_none() {
+			blockers.push(Blocker::Income);
+		}
+		let problems = name_problems(&analysis, &layout);
+		if !problems.is_empty() {
+			blockers.push(Blocker::Names { problems });
+		}
+	}
+
+	let read = &analysis.read;
+	let summary = Summary {
+		register_records: read.register_records,
+		imported: read.records.len(),
+		refused: read.refused.len(),
+		accounts: analysis.accounts.len(),
+		categories: layout.created_categories(),
+		money_in: saturating_sum(read.records.iter().map(|r| r.amount).filter(|a| *a >= 0)),
+		money_out: saturating_sum(
+			read.records
+				.iter()
+				.map(|r| r.amount)
+				.filter(|a| *a < 0)
+				.map(i64::saturating_neg),
+		),
+	};
+
+	let payment_total = saturating_sum(analysis.payment_review.iter().map(|r| r.total));
+	let payment_months: BTreeSet<YearMonth> = analysis
+		.payment_review
+		.iter()
+		.flat_map(|review| review.months.iter())
+		.filter(|(_, amount)| *amount != 0)
+		.map(|(month, _)| *month)
+		.collect();
+	let payment_categories = analysis
+		.sources
+		.iter()
+		.filter(|info| info.placement == Placement::NotImported)
+		.count();
+	let payment_text = (!analysis.payment_review.is_empty()).then(|| {
+		format!(
+			"You assigned {} to card payment categories. Veritas has no such envelope: card purchases already reduce their own categories, and overspending on a card is taken out of next month's To Budget.",
+			basics.money(payment_total)
+		)
+	});
+
+	let mut losses: Vec<Loss> = Vec::new();
+	let mut push = |line: Loss| {
+		if line.count > 0 {
+			losses.push(line);
+		}
+	};
+	push(veritas_providers::csv_import::loss::unreadable(
+		read.refused.len(),
+	));
+	match &read.plan {
+		PlanOutcome::NotChosen => push(loss::no_plan_file()),
+		PlanOutcome::Refused(reason) => push(loss::plan_refused(reason)),
+		PlanOutcome::Read => push(loss::plan_records_unreadable(read.plan_refused)),
+	}
+	push(loss::columns_not_imported(&read.extra_columns));
+	push(loss::no_targets());
+	let plan_read = read.plan == PlanOutcome::Read;
+	if plan_read {
+		push(loss::payment_categories(
+			payment_categories,
+			&basics.money(payment_total),
+			payment_months.len(),
+		));
+	}
+	let counts = &analysis.counts;
+	push(loss::category_cleared(counts.category_cleared));
+	if plan_read {
+		push(loss::overspent(counts.overspent));
+	}
+	push(loss::unpaired_transfers(counts.unpaired));
+	push(loss::split_parts(counts.split_parts));
+	push(loss::flags_unrecognized(counts.flags_unrecognized));
+	push(loss::flags_kept(counts.flags_kept));
+	push(loss::spending_transfers(counts.spending_transfers));
+	push(loss::accounts_open(analysis.accounts.len()));
+	push(loss::no_starting_row(counts.no_starting_row));
+	let visible = analysis
+		.sources
+		.iter()
+		.filter(|info| matches!(info.placement, Placement::Expense | Placement::Picked))
+		.filter(|info| !spec.hidden.contains(&info.source))
+		.count();
+	push(loss::hidden_state(visible));
+	if plan_read {
+		push(loss::not_in_plan(analysis.not_in_plan));
+	}
+	let finding_count = analysis.findings.len();
+	push(loss::figures_differ(finding_count));
+	push(loss::starting_category(counts.starting_category));
+	push(loss::cleared_unrecognized(counts.cleared_unrecognized));
+	push(loss::reconciled(counts.reconciled));
+	let left_off: usize = counts.left_off.values().sum();
+	let only_account = match counts.left_off.keys().collect::<Vec<_>>().as_slice() {
+		[only] => Some(analysis.accounts[**only].name.as_str()),
+		_ => None,
+	};
+	push(loss::categories_left_off(left_off, only_account));
+	push(loss::no_activity(analysis.no_activity.len()));
+	for (source, rows) in &analysis.rows_reducing_spending {
+		push(loss::rows_reduce_spending(
+			*rows,
+			&analysis.sources[*source].source.category,
+		));
+	}
+	for income in &analysis.income_assigned {
+		push(loss::income_assigned(
+			&basics.money(income.total),
+			&income.category,
+			income.months,
+		));
+	}
+	push(Loss::new(
+		LossKind::FutureDated,
+		counts.future,
+		format!(
+			"{} dated after today.",
+			if counts.future == 1 {
+				"1 row is".to_owned()
+			} else {
+				format!("{} rows are", counts.future)
+			}
+		),
+	));
+
+	let findings: Vec<Finding> = analysis
+		.findings
+		.iter()
+		.take(MAX_LISTED_FINDINGS)
+		.cloned()
+		.collect();
+	let payment_review = analysis.payment_review.clone();
+	Ok(Prepared {
+		analysis,
+		layout,
+		blockers,
+		summary,
+		losses,
+		findings,
+		finding_count,
+		payment_review,
+		payment_total,
+		payment_text,
+		basics: basics.clone(),
+	})
+}
+
+impl Prepared {
+	/// The first thing that stops the import from being written, if any.
+	pub fn first_blocker(&self) -> Option<&Blocker> {
+		self.blockers.first()
+	}
+}
+
+/// A whole-budget import into a budget with no accounts or transactions (YNAB-D10).
+#[derive(Clone, Debug)]
+pub struct YnabImport {
+	pub files: Vec<NamedFile>,
+	pub spec: Spec,
+	pub today: CivilDate,
+	pub now_ms: f64,
+}
+
+impl Command for YnabImport {
+	fn plan(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
+		let basics = Basics::from_prefs(&data.format);
+		let prepared = prepare(&self.files, &self.spec, &basics, self.today)?;
+		if let Some(blocker) = prepared.first_blocker() {
+			return Err(invalid(blocker.message()));
+		}
+		write::rows(data, &prepared, &self.spec, self.today, self.now_ms)
+	}
+}

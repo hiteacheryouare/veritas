@@ -1,0 +1,1143 @@
+//! docs/finance/ynab-import-export.md through a real session: the worked
+//! examples YNAB-E1 to E17, the row-count identity (YNAB-8.3), and the
+//! rules of YNAB-9.3 and YNAB-12.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+mod support;
+
+use support::TempDir;
+use veritas_actual::Store;
+use veritas_domain::{
+	BudgetData, CategoryId, CivilDate, CoreError, NewAccountKind, NewBudget, NumberFormat,
+	NumberStyle, Transaction, YearMonth,
+};
+use veritas_providers::{ImportOptions, Loss, LossKind, RowStatus};
+use veritas_reports::{Period, classify, net_profit};
+use veritas_session::import::{Source as OfxSource, preview};
+use veritas_session::ynab_import::{
+	Basics, Blocker, IncomeAnswer, NamedFile, PaymentChoice, Prepared, Source, Spec, YnabImport,
+	prepare,
+};
+use veritas_session::{Session, SessionOptions};
+
+type Live = Session<Store>;
+
+const NOW_MS: f64 = 1_800_000_000_000.0;
+const REGISTER_HEAD: &str =
+	"Account|Flag|Date|Payee|Category Group|Category|Memo|Outflow|Inflow|Cleared";
+const PLAN_HEAD: &str = "Month|Category Group|Category|Assigned|Activity|Available";
+
+fn date(text: &str) -> CivilDate {
+	let parts: Vec<u32> = text.split('-').map(|p| p.parse().unwrap()).collect();
+	CivilDate::new(i32::try_from(parts[0]).unwrap(), parts[1], parts[2]).unwrap()
+}
+
+fn month(text: &str) -> YearMonth {
+	YearMonth::parse(text).unwrap()
+}
+
+fn today() -> CivilDate {
+	date("2026-12-07")
+}
+
+fn csv(head: &str, rows: &[&str]) -> Vec<u8> {
+	std::iter::once(head)
+		.chain(rows.iter().copied())
+		.collect::<Vec<_>>()
+		.join("\n")
+		.replace('|', ",")
+		.into_bytes()
+}
+
+fn register(rows: &[&str]) -> NamedFile {
+	NamedFile {
+		name: "My Budget as of 2026-12-01-Register.csv".to_owned(),
+		bytes: csv(REGISTER_HEAD, rows),
+	}
+}
+
+fn plan(rows: &[&str]) -> NamedFile {
+	NamedFile {
+		name: "My Budget as of 2026-12-01-Plan.csv".to_owned(),
+		bytes: csv(PLAN_HEAD, rows),
+	}
+}
+
+fn types(pairs: &[(&str, NewAccountKind)]) -> Spec {
+	Spec {
+		account_types: pairs
+			.iter()
+			.map(|(name, kind)| ((*name).to_owned(), *kind))
+			.collect(),
+		..Spec::default()
+	}
+}
+
+fn source(group: &str, category: &str) -> Source {
+	Source {
+		group: group.to_owned(),
+		category: category.to_owned(),
+	}
+}
+
+use NewAccountKind::{Checking, CreditCard, Investment, Savings};
+
+fn identity(prepared: &Prepared) {
+	let summary = &prepared.summary;
+	assert_eq!(
+		summary.register_records,
+		summary.imported + summary.refused,
+		"R = I + F"
+	);
+}
+
+fn message(prepared: &Prepared, kind: LossKind) -> String {
+	has(&prepared.losses, kind)
+		.unwrap_or_else(|| panic!("no {kind:?} line in {:?}", prepared.losses))
+		.message
+		.clone()
+}
+
+struct World {
+	_dir: TempDir,
+	session: Live,
+}
+
+fn open_world() -> World {
+	let dir = TempDir::new("ynab");
+	let path = dir.path().join("Household");
+	let budget = NewBudget {
+		name: "Household".to_owned(),
+		format: NumberFormat {
+			currency: Some("USD".to_owned()),
+			style: NumberStyle::CommaDot,
+			hide_decimals: false,
+			symbol_first: true,
+			symbol_space: false,
+		},
+		retirement_401k: false,
+		hsa: false,
+		accounts: Vec::new(),
+	};
+	let session = Live::create_budget(&path, &budget, SessionOptions::default()).unwrap();
+	World { _dir: dir, session }
+}
+
+fn has(losses: &[Loss], kind: LossKind) -> Option<&Loss> {
+	losses.iter().find(|line| line.kind == kind)
+}
+
+fn count(losses: &[Loss], kind: LossKind) -> usize {
+	has(losses, kind).map_or(0, |line| line.count)
+}
+
+impl World {
+	fn data(&self) -> &BudgetData {
+		self.session.data().unwrap()
+	}
+
+	fn prepared(&self, files: &[NamedFile], spec: &Spec) -> Prepared {
+		prepare(
+			files,
+			spec,
+			&Basics::from_prefs(&self.data().format),
+			today(),
+		)
+		.unwrap()
+	}
+
+	fn import(&mut self, files: &[NamedFile], spec: &Spec) -> Result<(), CoreError> {
+		self.session
+			.perform(&YnabImport {
+				files: files.to_vec(),
+				spec: spec.clone(),
+				today: today(),
+				now_ms: NOW_MS,
+			})
+			.map(|_| ())
+	}
+
+	fn account(&self, name: &str) -> veritas_domain::AccountId {
+		self.data()
+			.accounts
+			.values()
+			.find(|account| !account.tombstone && account.name == name)
+			.unwrap_or_else(|| panic!("no account {name}"))
+			.id
+			.clone()
+	}
+
+	fn rows(&self, name: &str) -> Vec<Transaction> {
+		let id = self.account(name);
+		let mut rows: Vec<Transaction> = self
+			.data()
+			.transactions
+			.values()
+			.filter(|row| !row.tombstone && row.account == id)
+			.cloned()
+			.collect();
+		rows.sort_by_key(|row| (row.date, row.amount.minor(), row.id.clone()));
+		rows
+	}
+
+	fn balance(&self, name: &str) -> i64 {
+		self.rows(name).iter().map(|row| row.amount.minor()).sum()
+	}
+
+	fn category(&self, name: &str) -> Option<CategoryId> {
+		self.data()
+			.categories
+			.values()
+			.find(|category| !category.tombstone && category.name == name)
+			.map(|category| category.id.clone())
+	}
+
+	fn named(&self, name: &str) -> CategoryId {
+		self.category(name)
+			.unwrap_or_else(|| panic!("no category {name}"))
+	}
+
+	fn budget_to_assign(&mut self, at: &str) -> i64 {
+		self.session
+			.with_sheet(today(), |_, sheet| {
+				Ok(sheet.month(month(at)).unwrap().summary.to_budget.minor())
+			})
+			.unwrap()
+	}
+
+	fn available(&mut self, name: &str, at: &str) -> i64 {
+		let id = self.named(name);
+		self.session
+			.with_sheet(today(), |_, sheet| {
+				Ok(sheet.category(month(at), &id).unwrap().balance.minor())
+			})
+			.unwrap()
+	}
+
+	fn cells(&self) -> Vec<(YearMonth, String, i64, bool)> {
+		self.data()
+			.budget_cells
+			.values()
+			.map(|cell| {
+				(
+					cell.month,
+					self.data().categories[&cell.category].name.clone(),
+					cell.budgeted.minor(),
+					cell.carryover,
+				)
+			})
+			.collect()
+	}
+}
+
+const E1_REGISTER: [&str; 8] = [
+	"CHK||2026-01-01|Employer|Inflow|Ready to Assign||0.00|3000.00|C",
+	"VISA||2026-01-10|Grocer|Usual|Groceries||450.00|0.00|C",
+	"VISA||2026-01-15|Diner|Usual|Dining||25.00|0.00|C",
+	"CHK||2026-02-01|Employer|Inflow|Ready to Assign||0.00|3000.00|C",
+	"CHK||2026-02-03|Grocer|Usual|Groceries||380.00|0.00|C",
+	"CHK||2026-02-05|Diner|Usual|Dining||10.00|0.00|C",
+	"CHK||2026-02-07|Transfer : VISA|Credit Card Payments|VISA||475.00|0.00|C",
+	"VISA||2026-02-07|Transfer : CHK||||0.00|475.00|C",
+];
+
+const E1_PLAN: [&str; 6] = [
+	"Jan 2026|Usual|Groceries|400.00|-450.00|-50.00",
+	"Jan 2026|Usual|Dining|100.00|-25.00|75.00",
+	"Feb 2026|Usual|Groceries|400.00|-380.00|20.00",
+	"Feb 2026|Usual|Dining|0.00|-10.00|65.00",
+	"Jan 2026|Credit Card Payments|VISA|0.00|425.00|425.00",
+	"Feb 2026|Credit Card Payments|VISA|50.00|-475.00|0.00",
+];
+
+fn e1_files() -> Vec<NamedFile> {
+	vec![register(&E1_REGISTER), plan(&E1_PLAN)]
+}
+
+fn e1_spec() -> Spec {
+	types(&[
+		("CHK", NewAccountKind::Checking),
+		("VISA", NewAccountKind::CreditCard),
+	])
+}
+
+fn sorted_cells(world: &World) -> Vec<(YearMonth, String, i64, bool)> {
+	let mut cells = world.cells();
+	cells.sort();
+	cells
+}
+
+#[test]
+fn ynab_e1_rollover_credit_overspending_and_a_payment_for_two_statements() {
+	let mut world = open_world();
+	let prepared = world.prepared(&e1_files(), &e1_spec());
+	assert!(prepared.blockers.is_empty(), "{:?}", prepared.blockers);
+	assert_eq!(count(&prepared.losses, LossKind::YnabPaymentCategories), 1);
+	assert!(
+		has(&prepared.losses, LossKind::YnabPaymentCategories)
+			.unwrap()
+			.message
+			.starts_with(
+				"1 card payment category wasn't imported. $50.00 was assigned to it in 1 month."
+			)
+	);
+	assert_eq!(count(&prepared.losses, LossKind::YnabCategoryCleared), 1);
+	assert_eq!(count(&prepared.losses, LossKind::YnabOverspent), 1);
+	assert_eq!(prepared.finding_count, 0);
+	world.import(&e1_files(), &e1_spec()).unwrap();
+
+	assert!(world.category("VISA").is_none());
+	let mut expected = vec![
+		(month("2026-01"), "Groceries".to_owned(), 40_000, false),
+		(month("2026-01"), "Dining".to_owned(), 10_000, false),
+		(month("2026-02"), "Groceries".to_owned(), 40_000, false),
+	];
+	expected.sort();
+	assert_eq!(sorted_cells(&world), expected);
+
+	assert_eq!(world.available("Groceries", "2026-01"), -5_000);
+	assert_eq!(world.available("Dining", "2026-01"), 7_500);
+	assert_eq!(world.available("Groceries", "2026-02"), 2_000);
+	assert_eq!(world.available("Dining", "2026-02"), 6_500);
+	assert_eq!(world.budget_to_assign("2026-01"), 250_000);
+	assert_eq!(world.budget_to_assign("2026-02"), 505_000);
+	assert_eq!(world.balance("CHK"), 513_500);
+	assert_eq!(world.balance("VISA"), 0);
+	assert_eq!(
+		505_000 + 2_000 + 6_500,
+		world.balance("CHK") + world.balance("VISA")
+	);
+
+	let chk = world.rows("CHK");
+	let payment = chk
+		.iter()
+		.find(|row| row.amount.minor() == -47_500)
+		.unwrap();
+	assert_eq!(payment.category, None);
+	assert!(payment.transfer.is_some());
+	assert!(
+		world
+			.data()
+			.transactions
+			.values()
+			.all(|row| { !world.data().import_sources.contains_key(&row.id) })
+	);
+}
+
+const RTA: &str = "Inflow|Ready to Assign";
+
+fn start(account: &str, day: &str, group_category: &str, amount: &str) -> String {
+	let (out, inflow) = match amount.strip_prefix('-') {
+		Some(out) => (out, "0.00"),
+		None => ("0.00", amount),
+	};
+	let (group, category) = group_category.split_once('|').unwrap_or(("", ""));
+	format!("{account}||{day}|Starting Balance|{group}|{category}||{out}|{inflow}|C")
+}
+
+fn row(account: &str, day: &str, payee: &str, group_category: &str, amount: &str) -> String {
+	let (out, inflow) = match amount.strip_prefix('-') {
+		Some(out) => (out, "0.00"),
+		None => ("0.00", amount),
+	};
+	let (group, category) = group_category.split_once('|').unwrap_or(("", ""));
+	format!("{account}||{day}|{payee}|{group}|{category}||{out}|{inflow}|")
+}
+
+fn register_of(rows: &[String]) -> NamedFile {
+	let refs: Vec<&str> = rows.iter().map(String::as_str).collect();
+	register(&refs)
+}
+
+fn totals(world: &mut World, at: &str) -> (i64, i64) {
+	let data = world.data().clone();
+	let classification = classify(&data);
+	let report = net_profit(&data, &classification, Period::month(month(at))).unwrap();
+	(report.income.total.minor(), report.expenses.total.minor())
+}
+
+#[test]
+fn ynab_e2_starting_balances() {
+	let mut world = open_world();
+	let files = [
+		register_of(&[
+			start("CHK", "2026-01-01", RTA, "1000.00"),
+			start("VISA", "2026-01-01", "", "-200.00"),
+			start("SAV", "2026-01-01", "", "5000.00"),
+		]),
+		plan(&["Jan 2026|Credit Card Payments|VISA|200.00|0.00|200.00"]),
+	];
+	let mut spec = types(&[("CHK", Checking), ("VISA", CreditCard), ("SAV", Investment)]);
+	spec.payment = vec![(
+		source("Credit Card Payments", "VISA"),
+		PaymentChoice::NotImported,
+	)];
+	let prepared = world.prepared(&files, &spec);
+	assert!(prepared.blockers.is_empty(), "{:?}", prepared.blockers);
+	world.import(&files, &spec).unwrap();
+	for name in ["CHK", "VISA", "SAV"] {
+		assert!(world.rows(name).iter().all(|row| row.starting_balance));
+	}
+	let starting = world.named("Starting Balances");
+	assert_eq!(world.rows("CHK")[0].category, Some(starting.clone()));
+	assert_eq!(world.rows("VISA")[0].category, Some(starting));
+	assert_eq!(world.rows("SAV")[0].category, None);
+	assert_eq!(world.budget_to_assign("2026-01"), 80_000);
+	assert_eq!(totals(&mut world, "2026-01").0, 0);
+	assert!(world.cells().is_empty());
+	assert_eq!(
+		world.balance("CHK") + world.balance("VISA") + world.balance("SAV"),
+		580_000
+	);
+}
+
+#[test]
+fn ynab_e3_a_transfer_between_on_and_off_budget_keeps_the_on_budget_category() {
+	let mut world = open_world();
+	let files = [
+		register_of(&[
+			row(
+				"CHK",
+				"2026-03-01",
+				"Transfer : BRK",
+				"Goals|Long-term",
+				"-500.00",
+			),
+			row("BRK", "2026-03-01", "Transfer : CHK", "", "500.00"),
+		]),
+		plan(&["Mar 2026|Goals|Long-term|500.00|-500.00|0.00"]),
+	];
+	let spec = types(&[("CHK", Checking), ("BRK", Investment)]);
+	let prepared = world.prepared(&files, &spec);
+	assert_eq!(count(&prepared.losses, LossKind::YnabSpendingTransfers), 1);
+	assert!(
+		message(&prepared, LossKind::YnabSpendingTransfers).starts_with(
+			"1 transfer between an on-budget and an off-budget account carries a spending category."
+		)
+	);
+	assert_eq!(count(&prepared.losses, LossKind::YnabCategoryCleared), 0);
+	assert_eq!(prepared.finding_count, 0);
+	world.import(&files, &spec).unwrap();
+	let long_term = world.named("Long-term");
+	let chk = world.rows("CHK");
+	let brk = world.rows("BRK");
+	assert_eq!(chk[0].category, Some(long_term));
+	assert_eq!(brk[0].category, None);
+	assert_eq!(chk[0].transfer.as_ref(), Some(&brk[0].id));
+	assert_eq!(brk[0].transfer.as_ref(), Some(&chk[0].id));
+	assert_eq!(world.balance("CHK") + world.balance("BRK"), 0);
+}
+
+#[test]
+fn ynab_e3_two_on_budget_legs_on_different_dates_are_not_paired() {
+	let mut world = open_world();
+	let files = [register_of(&[
+		row("CHK", "2026-03-04", "Transfer : SAV", "", "-100.00"),
+		row("SAV", "2026-03-05", "Transfer : CHK", "", "100.00"),
+	])];
+	let spec = types(&[("CHK", Checking), ("SAV", Savings)]);
+	let prepared = world.prepared(&files, &spec);
+	assert_eq!(count(&prepared.losses, LossKind::YnabUnpairedTransfers), 2);
+	world.import(&files, &spec).unwrap();
+	for name in ["CHK", "SAV"] {
+		let rows = world.rows(name);
+		assert_eq!(rows[0].transfer, None);
+		assert_eq!(rows[0].category, None);
+	}
+	assert_eq!(totals(&mut world, "2026-03").1, 0);
+}
+
+#[test]
+fn every_transfer_marker_spelling_pairs() {
+	for marker in ["Transfer : ", "Transfer: ", "Payment : ", "Payment: "] {
+		let mut world = open_world();
+		let files = [register_of(&[
+			row("CHK", "2026-03-04", &format!("{marker}SAV"), "", "-100.00"),
+			row("SAV", "2026-03-04", &format!("{marker}CHK"), "", "100.00"),
+		])];
+		let spec = types(&[("CHK", Checking), ("SAV", Savings)]);
+		world.import(&files, &spec).unwrap();
+		let chk = world.rows("CHK");
+		let sav = world.rows("SAV");
+		assert_eq!(chk[0].transfer.as_ref(), Some(&sav[0].id), "{marker}");
+	}
+}
+
+#[test]
+fn ynab_e4_a_split_comes_over_as_separate_rows() {
+	let mut world = open_world();
+	let files = [
+		register(&[
+			"CHK||2026-01-10|Costco|Usual|Groceries|Split (1/2) bulk|70.00|0.00|",
+			"CHK||2026-01-10|Costco|Usual|Household|Split (2/2) |30.00|0.00|",
+		]),
+		plan(&[
+			"Jan 2026|Usual|Groceries|100.00|-70.00|30.00",
+			"Jan 2026|Usual|Household|50.00|-30.00|20.00",
+		]),
+	];
+	let spec = types(&[("CHK", Checking)]);
+	let prepared = world.prepared(&files, &spec);
+	assert_eq!(count(&prepared.losses, LossKind::YnabSplitParts), 2);
+	assert_eq!(prepared.finding_count, 0);
+	world.import(&files, &spec).unwrap();
+	let rows = world.rows("CHK");
+	let notes: Vec<_> = rows.iter().filter_map(|row| row.notes.as_deref()).collect();
+	assert!(notes.contains(&"Split (1/2) bulk") && notes.contains(&"Split (2/2)"));
+	assert_eq!(world.balance("CHK"), -10_000);
+	assert!(
+		rows.iter()
+			.all(|row| row.split == veritas_domain::SplitRole::None)
+	);
+}
+
+#[test]
+fn ynab_e5_memo_flag_and_cleared() {
+	let mut world = open_world();
+	let files = [register(&[
+		"CHK|Red|2026-01-10|A|Usual|Dining|Dinner #trip|10.00|0.00|Reconciled",
+		"CHK|Pink|2026-01-11|B|Usual|Dining|plain|11.00|0.00|C",
+		"CHK||2026-01-12|C|Usual|Dining|odd|12.00|0.00|X",
+		"CHK|Blue|2026-01-13|D|Usual|Dining||13.00|0.00|U",
+	])];
+	let spec = types(&[("CHK", Checking)]);
+	let prepared = world.prepared(&files, &spec);
+	assert_eq!(count(&prepared.losses, LossKind::YnabReconciled), 1);
+	assert_eq!(count(&prepared.losses, LossKind::YnabFlagsUnrecognized), 1);
+	assert_eq!(count(&prepared.losses, LossKind::YnabFlagsKept), 2);
+	assert_eq!(
+		count(&prepared.losses, LossKind::YnabClearedUnrecognized),
+		1
+	);
+	world.import(&files, &spec).unwrap();
+	let rows = world.rows("CHK");
+	let by_amount = |minor: i64| rows.iter().find(|row| row.amount.minor() == minor).unwrap();
+	let first = by_amount(-1_000);
+	assert_eq!(first.notes.as_deref(), Some("Dinner #trip #flag-red"));
+	assert!(first.cleared && first.reconciled);
+	assert_eq!(by_amount(-1_100).notes.as_deref(), Some("plain"));
+	assert!(by_amount(-1_100).cleared && !by_amount(-1_100).reconciled);
+	assert!(!by_amount(-1_200).cleared);
+	assert_eq!(by_amount(-1_300).notes.as_deref(), Some("#flag-blue"));
+	assert!(!by_amount(-1_300).cleared);
+}
+
+#[test]
+fn ynab_e7_a_refund_across_a_month_end() {
+	let mut world = open_world();
+	let files = [
+		register_of(&[
+			row("CHK", "2026-01-01", "Employer", RTA, "1000.00"),
+			row("CHK", "2026-01-28", "Diner", "Usual|Dining", "-100.00"),
+			row("CHK", "2026-02-03", "Diner", "Usual|Dining", "100.00"),
+		]),
+		plan(&[
+			"Jan 2026|Usual|Dining|100.00|-100.00|0.00",
+			"Feb 2026|Usual|Dining|0.00|100.00|100.00",
+		]),
+	];
+	let spec = types(&[("CHK", Checking)]);
+	let prepared = world.prepared(&files, &spec);
+	assert!(prepared.blockers.is_empty());
+	assert_eq!(prepared.finding_count, 0);
+	world.import(&files, &spec).unwrap();
+	assert_eq!(world.available("Dining", "2026-02"), 10_000);
+	assert_eq!(totals(&mut world, "2026-02"), (0, -10_000));
+}
+
+#[test]
+fn ynab_e8_a_category_with_no_history_is_created_and_can_be_hidden() {
+	let files = [
+		register_of(&[row("CHK", "2026-01-01", "Employer", RTA, "1000.00")]),
+		plan(&[
+			"Jan 2026|Usual|Old Gym|0.00|0.00|0.00",
+			"Feb 2026|Usual|Old Gym|0.00|0.00|0.00",
+		]),
+	];
+	let mut spec = types(&[("CHK", Checking)]);
+	let mut world = open_world();
+	let prepared = world.prepared(&files, &spec);
+	assert_eq!(count(&prepared.losses, LossKind::YnabNoActivity), 1);
+	world.import(&files, &spec).unwrap();
+	let id = world.named("Old Gym");
+	assert!(!world.data().categories[&id].hidden);
+
+	let mut other = open_world();
+	spec.hidden = vec![source("Usual", "Old Gym")];
+	other.import(&files, &spec).unwrap();
+	assert!(other.data().categories[&other.named("Old Gym")].hidden);
+}
+
+#[test]
+fn ynab_e9_a_later_bank_file_is_matched_against_the_ynab_row() {
+	let mut world = open_world();
+	let files = e1_files();
+	world.import(&files, &e1_spec()).unwrap();
+	assert!(world.data().import_sources.is_empty());
+	let bank = String::from(
+		"OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nSECURITY:NONE\nENCODING:USASCII\nCHARSET:1252\nCOMPRESSION:NONE\nOLDFILEUID:NONE\nNEWFILEUID:NONE\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD<BANKACCTFROM><BANKID>1<ACCTID>2<ACCTTYPE>CREDITLINE</BANKACCTFROM><BANKTRANLIST>\n<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260111<TRNAMT>-450.00<FITID>f1<NAME>Grocer</STMTTRN>\n</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n",
+	);
+	let shown = preview(
+		world.data(),
+		OfxSource {
+			bytes: bank.as_bytes(),
+			file_name: "bank.ofx",
+		},
+		&world.account("VISA"),
+		0,
+		&ImportOptions::default(),
+		today(),
+	)
+	.unwrap();
+	assert!(
+		shown
+			.review
+			.rows
+			.iter()
+			.any(|row| matches!(row.status, RowStatus::Matched { .. }))
+	);
+}
+
+#[test]
+fn ynab_e11_name_clashes_block() {
+	let world = open_world();
+	let two_cases = [register_of(&[
+		row("CHK", "2026-01-01", "A", "Bills|Rent", "-10.00"),
+		row("CHK", "2026-01-02", "A", "bills|Power", "-10.00"),
+	])];
+	let spec = types(&[("CHK", Checking)]);
+	let blocked = world.prepared(&two_cases, &spec);
+	assert!(
+		blocked
+			.blockers
+			.iter()
+			.any(|b| matches!(b, Blocker::Names { .. }))
+	);
+
+	let clash = [register_of(&[
+		row("CHK", "2026-01-01", "Employer", RTA, "100.00"),
+		row("CHK", "2026-01-02", "Boss", "income|Salary", "-1.00"),
+	])];
+	let blocked = world.prepared(&clash, &spec);
+	assert!(
+		blocked
+			.blockers
+			.iter()
+			.any(|b| matches!(b, Blocker::Names { .. }))
+	);
+
+	let edited = Spec {
+		income_group_name: Some("Earnings".to_owned()),
+		..spec.clone()
+	};
+	let earnings = [register_of(&[
+		row("CHK", "2026-01-01", "Employer", RTA, "100.00"),
+		row("CHK", "2026-01-02", "Boss", "earnings|Salary", "-1.00"),
+	])];
+	assert!(world.prepared(&earnings, &spec).blockers.is_empty());
+	assert!(
+		world
+			.prepared(&earnings, &edited)
+			.blockers
+			.iter()
+			.any(|b| matches!(b, Blocker::Names { .. }))
+	);
+
+	let starting = [register_of(&[row(
+		"CHK",
+		"2026-01-05",
+		"Employer",
+		"Earnings|Starting Balances",
+		"100.00",
+	)])];
+	let picked = Spec {
+		income: IncomeAnswer::Pick(source("Earnings", "Starting Balances")),
+		..spec.clone()
+	};
+	assert!(
+		world
+			.prepared(&starting, &picked)
+			.blockers
+			.iter()
+			.any(|b| matches!(b, Blocker::Names { .. }))
+	);
+
+	let moved = [register_of(&[row(
+		"CHK",
+		"2026-01-05",
+		"Employer",
+		"Income|Salary",
+		"100.00",
+	)])];
+	let picked = Spec {
+		income: IncomeAnswer::Pick(source("Income", "Salary")),
+		..spec
+	};
+	assert!(world.prepared(&moved, &picked).blockers.is_empty());
+}
+
+#[test]
+fn ynab_e11_payment_category_evidence() {
+	let world = open_world();
+	let files = [register_of(&[
+		row("CHK", "2026-01-01", "Employer", RTA, "1000.00"),
+		row("CHK", "2026-01-02", "Shop", "Bills|Visa", "-10.00"),
+		row(
+			"CHK",
+			"2026-02-07",
+			"Transfer : VISA",
+			"Credit Card Payments|VISA",
+			"-47.50",
+		),
+		row(
+			"VISA",
+			"2026-02-07",
+			"Transfer : CHK",
+			"Credit Card Payments|VISA",
+			"47.50",
+		),
+		row(
+			"CHK",
+			"2026-02-08",
+			"Shop",
+			"Credit Card Payments|Platinum",
+			"-1.00",
+		),
+	])];
+	let spec = types(&[("CHK", Checking), ("VISA", CreditCard)]);
+	let prepared = world.prepared(&files, &spec);
+	let evidence = |group: &str, category: &str| {
+		prepared
+			.analysis
+			.sources
+			.iter()
+			.find(|info| info.source.group == group && info.source.category == category)
+			.unwrap()
+	};
+	let visa = evidence("Credit Card Payments", "VISA");
+	assert!(!visa.evidence.structural, "the card's own leg names CHK");
+	assert!(visa.evidence.proposal);
+	assert_eq!(
+		visa.placement,
+		veritas_session::ynab_import::Placement::Expense
+	);
+	let bills_visa = evidence("Bills", "Visa");
+	assert!(bills_visa.evidence.name_only || !bills_visa.evidence.structural);
+	let platinum = evidence("Credit Card Payments", "Platinum");
+	assert!(platinum.evidence.group_text && platinum.evidence.proposal);
+	assert_eq!(
+		platinum.placement,
+		veritas_session::ynab_import::Placement::Expense
+	);
+}
+
+#[test]
+fn ynab_e12_categorized_rows_in_an_off_budget_account() {
+	let mut world = open_world();
+	let files = [
+		register_of(&[
+			row("CHK", "2026-03-02", "Grocer", "Usual|Groceries", "-20.00"),
+			row("TRK", "2026-03-09", "Grocer", "Usual|Groceries", "-30.00"),
+			start("TRK", "2026-03-01", "Misc|Misc", "1000.00"),
+		]),
+		plan(&["Mar 2026|Usual|Groceries|60.00|-50.00|10.00"]),
+	];
+	let spec = types(&[("CHK", Checking), ("TRK", Investment)]);
+	let prepared = world.prepared(&files, &spec);
+	assert_eq!(count(&prepared.losses, LossKind::CategoriesLeftOff), 1);
+	assert!(
+		message(&prepared, LossKind::CategoriesLeftOff)
+			.starts_with("1 row goes into TRK, which is off budget and doesn't use categories.")
+	);
+	assert_eq!(count(&prepared.losses, LossKind::YnabStartingCategory), 1);
+	assert_eq!(prepared.finding_count, 2);
+	assert!(
+		message(&prepared, LossKind::YnabFiguresDiffer)
+			.starts_with("2 month figures don't match YNAB's Activity or Available column.")
+	);
+	let differences: Vec<i64> = prepared
+		.findings
+		.iter()
+		.map(veritas_session::ynab_import::Finding::difference)
+		.collect();
+	assert_eq!(differences, [3_000, 3_000]);
+	world.import(&files, &spec).unwrap();
+	assert_eq!(world.balance("TRK"), 97_000);
+	assert!(world.rows("TRK").iter().all(|row| row.category.is_none()));
+	assert!(world.category("Misc").is_none());
+
+	let typed_on = types(&[("CHK", Checking), ("TRK", Savings)]);
+	let closed = world.prepared(&files, &typed_on);
+	assert_eq!(closed.finding_count, 0);
+}
+
+#[test]
+fn ynab_e13_a_chosen_income_category_moves_into_the_income_group() {
+	let mut world = open_world();
+	let files = [
+		register_of(&[row(
+			"CHK",
+			"2026-01-01",
+			"Employer",
+			"Earnings|Paycheck",
+			"3000.00",
+		)]),
+		plan(&[
+			"Jan 2026|Usual|Groceries|2500.00|0.00|2500.00",
+			"Jan 2026|Earnings|Paycheck|50.00|3000.00|0.00",
+			"Mar 2026|Earnings|Paycheck|-20.00|0.00|0.00",
+		]),
+	];
+	let mut spec = types(&[("CHK", Checking)]);
+	let blocked = world.prepared(&files, &spec);
+	assert!(blocked.blockers.contains(&Blocker::Income));
+	assert!(world.import(&files, &spec).is_err());
+	spec.income = IncomeAnswer::Pick(source("Earnings", "Paycheck"));
+	let prepared = world.prepared(&files, &spec);
+	assert!(prepared.blockers.is_empty(), "{:?}", prepared.blockers);
+	assert_eq!(
+		message(&prepared, LossKind::YnabIncomeAssigned),
+		"$30.00 was assigned to Paycheck, an income category, in 2 months. Income categories have no budget cells, so it wasn't imported."
+	);
+	assert_eq!(prepared.finding_count, 0);
+	world.import(&files, &spec).unwrap();
+	let paycheck = world.named("Paycheck");
+	let category = &world.data().categories[&paycheck];
+	assert!(category.is_income);
+	let group = &world.data().category_groups[&category.group];
+	assert!(group.is_income && group.name == "Income");
+	assert!(world.category("Income").is_none());
+	assert!(
+		world
+			.data()
+			.category_groups
+			.values()
+			.all(|g| g.tombstone || g.name != "Earnings")
+	);
+	assert_eq!(world.cells().len(), 1);
+	assert_eq!(world.budget_to_assign("2026-01"), 50_000);
+}
+
+fn e14_positive(extra: &[String]) -> Vec<NamedFile> {
+	let mut rows = vec![
+		row(
+			"CHK",
+			"2026-01-05",
+			"Employer",
+			"Earnings|Side jobs",
+			"300.00",
+		),
+		row("CHK", "2026-01-06", "Gift", "", "50.00"),
+	];
+	rows.extend(extra.iter().cloned());
+	vec![register_of(&rows)]
+}
+
+#[test]
+fn ynab_e14_a_file_with_no_income_category() {
+	let mut world = open_world();
+	let files = e14_positive(&[]);
+	let spec = types(&[("CHK", Checking)]);
+	let blocked = world.prepared(&files, &spec);
+	assert!(blocked.blockers.contains(&Blocker::Income));
+	assert_eq!(blocked.analysis.income.candidates.len(), 1);
+
+	let none = Spec {
+		income: IncomeAnswer::NoneOfThese,
+		..spec.clone()
+	};
+	let prepared = world.prepared(&files, &none);
+	assert!(
+		message(&prepared, LossKind::YnabRowsReduceSpending)
+			.starts_with("1 row enters an account and will reduce spending in Side jobs.")
+	);
+	world.import(&files, &none).unwrap();
+	assert_eq!(totals(&mut world, "2026-01"), (0, -35_000));
+	assert_eq!(world.balance("CHK"), 35_000);
+
+	let mut picked_world = open_world();
+	let pick = Spec {
+		income: IncomeAnswer::Pick(source("Earnings", "Side jobs")),
+		..spec.clone()
+	};
+	let prepared = picked_world.prepared(&files, &pick);
+	assert!(has(&prepared.losses, LossKind::YnabRowsReduceSpending).is_none());
+	picked_world.import(&files, &pick).unwrap();
+	assert_eq!(totals(&mut picked_world, "2026-01"), (30_000, -5_000));
+
+	let mut gift_world = open_world();
+	let gift = [register_of(&[row(
+		"CHK",
+		"2026-01-06",
+		"Gift",
+		"",
+		"50.00",
+	)])];
+	assert!(gift_world.prepared(&gift, &spec).blockers.is_empty());
+	gift_world.import(&gift, &spec).unwrap();
+	assert_eq!(totals(&mut gift_world, "2026-01").1, -5_000);
+	assert_eq!(gift_world.balance("CHK"), 5_000);
+}
+
+#[test]
+fn ynab_e14_two_listed_categories_one_picked() {
+	let mut world = open_world();
+	let files = [register_of(&[
+		row(
+			"CHK",
+			"2026-01-05",
+			"Employer",
+			"Earnings|Paycheck",
+			"2000.00",
+		),
+		row(
+			"CHK",
+			"2026-01-06",
+			"Client",
+			"Earnings|Side jobs",
+			"300.00",
+		),
+	])];
+	let spec = Spec {
+		income: IncomeAnswer::Pick(source("Earnings", "Paycheck")),
+		..types(&[("CHK", Checking)])
+	};
+	let prepared = world.prepared(&files, &spec);
+	assert!(
+		message(&prepared, LossKind::YnabRowsReduceSpending)
+			.starts_with("1 row enters an account and will reduce spending in Side jobs.")
+	);
+	world.import(&files, &spec).unwrap();
+	assert_eq!(totals(&mut world, "2026-01"), (200_000, -30_000));
+	assert_eq!(world.balance("CHK"), 230_000);
+}
+
+#[test]
+fn ynab_e14_an_off_budget_row_does_not_ask() {
+	let mut world = open_world();
+	let files = [register_of(&[
+		row("CHK", "2026-01-06", "Gift", "", "50.00"),
+		row(
+			"TRK",
+			"2026-01-07",
+			"Client",
+			"Earnings|Side jobs",
+			"300.00",
+		),
+	])];
+	let spec = types(&[("CHK", Checking), ("TRK", Investment)]);
+	let prepared = world.prepared(&files, &spec);
+	assert!(prepared.blockers.is_empty(), "{:?}", prepared.blockers);
+	assert!(has(&prepared.losses, LossKind::YnabRowsReduceSpending).is_none());
+	assert_eq!(count(&prepared.losses, LossKind::CategoriesLeftOff), 1);
+	world.import(&files, &spec).unwrap();
+	assert!(world.category("Side jobs").is_none());
+	assert_eq!(totals(&mut world, "2026-01").1, -5_000);
+	assert_eq!(
+		(world.balance("CHK"), world.balance("TRK")),
+		(5_000, 30_000)
+	);
+
+	let on_budget = types(&[("CHK", Checking), ("TRK", Savings)]);
+	let asked = world.prepared(&files, &on_budget);
+	assert!(asked.blockers.contains(&Blocker::Income));
+}
+
+#[test]
+fn ynab_e15_refused_records_in_both_files() {
+	let mut world = open_world();
+	let files = [
+		register(&[
+			"CHK||2026-01-01|A|Usual|Dining||1.00|0.00|",
+			"",
+			"CHK||2026-01-02|B|Usual|Dining||2.00|0.00|",
+			"CHK||2026-01-03|C|Usual|Dining||3.00|3.00|",
+			"CHK||2026-01-04|D|Usual|Dining||4.00|0.00|",
+		]),
+		plan(&[
+			"Jan 2026|Usual|Dining|abc|-10.00|0.00",
+			"Jan 2026|Usual|Dining|1.00",
+		]),
+	];
+	let spec = types(&[("CHK", Checking)]);
+	let prepared = world.prepared(&files, &spec);
+	assert_eq!(prepared.summary.register_records, 4);
+	assert_eq!(prepared.summary.imported, 3);
+	assert_eq!(prepared.summary.refused, 1);
+	identity(&prepared);
+	assert_eq!(
+		count(&prepared.losses, LossKind::YnabPlanRecordsUnreadable),
+		2
+	);
+	world.import(&files, &spec).unwrap();
+	assert_eq!(world.rows("CHK").len(), 3);
+}
+
+#[test]
+fn ynab_e16_transfer_legs_and_an_unpaired_leg_in_an_off_budget_account() {
+	let mut world = open_world();
+	let files = [register_of(&[
+		row(
+			"CHK",
+			"2026-03-01",
+			"Transfer : SAV",
+			"Usual|Groceries",
+			"-200.00",
+		),
+		row(
+			"SAV",
+			"2026-03-01",
+			"Transfer : CHK",
+			"Usual|Misc",
+			"200.00",
+		),
+		row("SAV", "2026-03-10", "Transfer : CHK", "Usual|Misc", "50.00"),
+	])];
+	let spec = types(&[("CHK", Checking), ("SAV", Investment)]);
+	let prepared = world.prepared(&files, &spec);
+	assert_eq!(count(&prepared.losses, LossKind::YnabCategoryCleared), 1);
+	assert_eq!(count(&prepared.losses, LossKind::CategoriesLeftOff), 1);
+	assert_eq!(count(&prepared.losses, LossKind::YnabUnpairedTransfers), 1);
+	assert_eq!(count(&prepared.losses, LossKind::YnabSpendingTransfers), 1);
+	assert_eq!(prepared.summary.imported, 3);
+	identity(&prepared);
+	world.import(&files, &spec).unwrap();
+	assert_eq!(
+		(world.balance("CHK"), world.balance("SAV")),
+		(-20_000, 25_000)
+	);
+}
+
+#[test]
+fn ynab_e17_a_plan_file_refused_as_a_whole() {
+	let mut world = open_world();
+	let refused = NamedFile {
+		name: "My Budget-Plan.csv".to_owned(),
+		bytes: "Month,Category Group,Category,Assigned,Activity
+Jan 2026,Usual,Dining,1.00,0.00
+"
+		.as_bytes()
+		.to_vec(),
+	};
+	let files = [
+		register_of(&[start("CHK", "2026-01-01", RTA, "500.00")]),
+		refused,
+	];
+	let spec = types(&[("CHK", Checking)]);
+	let prepared = world.prepared(&files, &spec);
+	assert_eq!(
+		message(&prepared, LossKind::YnabPlanRefused),
+		"The plan file was refused: a required column is missing (available). No assigned amounts were imported."
+	);
+	assert!(has(&prepared.losses, LossKind::YnabNoPlanFile).is_none());
+	assert!(has(&prepared.losses, LossKind::YnabPlanRecordsUnreadable).is_none());
+	assert_eq!(prepared.finding_count, 0);
+	assert_eq!(
+		(
+			prepared.summary.register_records,
+			prepared.summary.imported,
+			prepared.summary.refused
+		),
+		(1, 1, 0)
+	);
+	world.import(&files, &spec).unwrap();
+	assert!(world.cells().is_empty());
+	assert_eq!(world.budget_to_assign("2026-01"), 50_000);
+}
+
+#[test]
+fn a_register_alone_says_there_is_no_plan_file() {
+	let world = open_world();
+	let files = [register_of(&[start("CHK", "2026-01-01", RTA, "500.00")])];
+	let prepared = world.prepared(&files, &types(&[("CHK", Checking)]));
+	assert_eq!(count(&prepared.losses, LossKind::YnabNoPlanFile), 1);
+	assert_eq!(prepared.finding_count, 0);
+}
+
+#[test]
+fn accounts_with_no_type_block_the_import() {
+	let mut world = open_world();
+	let files = e1_files();
+	let blocked = world.prepared(&files, &types(&[("CHK", Checking)]));
+	assert!(blocked.blockers.iter().any(|b| matches!(
+		b,
+		Blocker::AccountTypes { accounts } if accounts == &["VISA".to_owned()]
+	)));
+	assert!(world.import(&files, &types(&[("CHK", Checking)])).is_err());
+	assert!(world.data().accounts.values().all(|a| a.tombstone));
+}
+
+#[test]
+fn a_ynab_import_needs_a_budget_with_no_accounts() {
+	let mut world = open_world();
+	let files = e1_files();
+	world.import(&files, &e1_spec()).unwrap();
+	assert!(world.import(&files, &e1_spec()).is_err());
+}
+
+#[test]
+fn a_file_symbol_that_differs_from_the_budgets_needs_confirmation() {
+	let mut world = open_world();
+	let files = [register(&[
+		"CHK||2026-01-01|A|Inflow|Ready to Assign||\u{20ac}0.00|\u{20ac}5.00|",
+	])];
+	let spec = types(&[("CHK", Checking)]);
+	let blocked = world.prepared(&files, &spec);
+	assert!(
+		blocked
+			.blockers
+			.iter()
+			.any(|b| matches!(b, Blocker::Currency { .. }))
+	);
+	let confirmed = Spec {
+		confirm_currency: true,
+		..spec
+	};
+	assert!(world.prepared(&files, &confirmed).blockers.is_empty());
+	world.import(&files, &confirmed).unwrap();
+	assert_eq!(world.balance("CHK"), 500);
+}
+
+#[test]
+fn an_ambiguous_date_order_blocks_until_it_is_chosen() {
+	let mut world = open_world();
+	let files = [register(&[
+		"CHK||02/07/2019|A|Inflow|Ready to Assign||0.00|1.00|",
+		"CHK||11/03/2020|B|Inflow|Ready to Assign||0.00|2.00|",
+	])];
+	let spec = types(&[("CHK", Checking)]);
+	let blocked = world.prepared(&files, &spec);
+	assert!(blocked.blockers.contains(&Blocker::DateOrder));
+	let chosen = Spec {
+		date_order: Some(veritas_providers::csv_import::DateFormat::DayMonthYear),
+		..spec
+	};
+	world.import(&files, &chosen).unwrap();
+	let rows = world.rows("CHK");
+	assert_eq!(rows[0].date, date("2019-07-02"));
+	assert_eq!(rows[1].date, date("2020-03-11"));
+}
+
+#[test]
+fn nothing_is_written_with_a_savings_or_debt_kind_a_tag_or_an_import_source() {
+	let mut world = open_world();
+	world.import(&e1_files(), &e1_spec()).unwrap();
+	let data = world.data();
+	for (id, meta) in &data.category_meta {
+		if data.categories.get(id).is_some_and(|c| !c.tombstone) {
+			assert!(
+				matches!(
+					meta.kind,
+					Some(
+						veritas_domain::CategoryKind::Income
+							| veritas_domain::CategoryKind::Expense
+					)
+				),
+				"{id:?}"
+			);
+		}
+	}
+	assert!(data.tags.is_empty());
+	assert!(data.import_sources.is_empty());
+}
