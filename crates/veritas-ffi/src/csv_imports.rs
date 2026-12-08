@@ -289,6 +289,7 @@ pub struct CsvMapperView {
 	pub refusal_samples: Vec<CsvRefusal>,
 	/// Stored integers for the whole file.
 	pub money_in: i64,
+	/// A positive amount: the money that went out, not a negative one.
 	pub money_out: i64,
 	pub notices: Vec<CsvNotice>,
 	pub balance: Option<CsvBalance>,
@@ -613,9 +614,12 @@ pub struct CsvAccountLine {
 	pub name: String,
 	pub rows: u32,
 	pub money_in: i64,
+	/// A positive amount: the money that went out, not a negative one.
 	pub money_out: i64,
 	pub proposed: Option<CsvAccountProposal>,
-	/// Rows that carry a category the user mapped in the category step.
+	/// Rows that carry a category the user mapped in the category step and will
+	/// be added. While the line is left out, every such row of the file, so the
+	/// count shows what an off-budget type would leave off.
 	pub categorized_rows: u32,
 	/// Of those, rows whose category is left off because the account chosen
 	/// for this line is off budget (CL17). Always 0 while it is left out.
@@ -635,6 +639,7 @@ pub struct CsvCategoryLine {
 	pub text: String,
 	pub rows: u32,
 	pub money_in: i64,
+	/// A positive amount: the money that went out, not a negative one.
 	pub money_out: i64,
 	/// Copilot's parent category: a proposed group name, never taken silently (CSV-7.1.4).
 	pub parent: Option<String>,
@@ -660,6 +665,7 @@ pub struct CsvSummary {
 	pub not_imported: u32,
 	/// Of the rows that will be added.
 	pub money_in: i64,
+	/// A positive amount: the money that went out, not a negative one.
 	pub money_out: i64,
 }
 

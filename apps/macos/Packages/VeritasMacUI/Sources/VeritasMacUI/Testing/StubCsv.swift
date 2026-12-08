@@ -80,7 +80,7 @@ final class StubCsv: @unchecked Sendable {
 
 		let accountLines = Self.accounts.indices.map { index -> CsvAccountLine in
 			let mine = rows(index)
-			let categorized = isImported(choices[index]) ? mine.filter { assigned.contains($0.category) }.count : 0
+			let categorized = mine.filter { assigned.contains($0.category) }.count
 			return CsvAccountLine(
 				label: Self.accounts[index], name: Self.accounts[index], rows: UInt32(mine.count),
 				moneyIn: mine.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount },

@@ -2224,11 +2224,12 @@ fn cl1_cl2_cl7_and_cl8_count_only_the_rows_that_will_be_added() {
 	);
 	let spec = spec(mapping, Some(chk));
 	let head = "Date,Payee,Amount,Tags,Owner,Parent\n";
-	let old = "2026-02-03,A,-1.00,Dinner Out,Ann,Living\n";
-	let new = "2026-02-04,B,-2.00,Dinner Out,Ann,Living\n";
+	let old = "2026-02-03,A,-1.00,\"Dinner Out, a#b\",Ann,Living\n";
+	let new = "2026-02-04,B,-2.00,\"Dinner Out, a#b\",Ann,Living\n";
 	let lines_of = |file: &str, world: &World| loss_texts(&world.prepared(file, &spec));
 	let wanted = [
 		"changed to fit",
+		"couldn't be used and was left out",
 		"owner that wasn't kept",
 		"parent category",
 	];
