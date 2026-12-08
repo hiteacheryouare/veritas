@@ -43,6 +43,7 @@ final class CsvImportJourneyTests: XCTestCase {
 	@MainActor
 	func testEscapeLeavesTheAccountStep() {
 		let app = openCsvSheet()
+		XCTAssertTrue(app.buttons["csv.continue"].waitForEnabled())
 		app.buttons["csv.continue"].click()
 		XCTAssertTrue(element(app, "csv.account.0").waitForExistence(timeout: 5))
 		app.typeKey(.escape, modifierFlags: [])
@@ -52,6 +53,7 @@ final class CsvImportJourneyTests: XCTestCase {
 	@MainActor
 	func testTheAccountStepNeedsAChoiceAndAnAccountTypeWithNoDefault() {
 		let app = openCsvSheet()
+		XCTAssertTrue(app.buttons["csv.continue"].waitForEnabled())
 		app.buttons["csv.continue"].click()
 		XCTAssertTrue(element(app, "csv.account.0").waitForExistence(timeout: 5))
 		XCTAssertFalse(app.buttons["csv.next"].isEnabled, "every account starts as Not imported")
@@ -133,6 +135,7 @@ final class CsvImportJourneyTests: XCTestCase {
 
 	@MainActor
 	private func chooseAccounts(_ app: XCUIApplication) {
+		XCTAssertTrue(app.buttons["csv.continue"].waitForEnabled())
 		app.buttons["csv.continue"].click()
 		XCTAssertTrue(element(app, "csv.account.0").waitForExistence(timeout: 5))
 		element(app, "csv.account.0").click()

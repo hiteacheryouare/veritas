@@ -20,13 +20,10 @@ struct CsvReviewStep: View {
 	var body: some View {
 		if let preview = model.preview {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
-				ForEach(preview.warnings, id: \.self) { Text($0).foregroundStyle(.textSecondary) }
 				VStack(alignment: .leading, spacing: Spacing.s1) {
 					ForEach(CsvWords.planLines(preview.summary, format: model.format), id: \.self) { Text($0) }
 				}
 				.accessibilityIdentifier("csv.plan")
-				rows(CsvWords.needsChoiceHeading, matched, id: "matched", preview: preview)
-				rows(CsvWords.heldBackHeading, heldBack, id: "heldBack", preview: preview)
 				if !preview.losses.isEmpty {
 					VStack(alignment: .leading, spacing: Spacing.s1) {
 						ForEach(preview.losses, id: \.self) { line in
@@ -36,6 +33,9 @@ struct CsvReviewStep: View {
 					.fixedSize(horizontal: false, vertical: true)
 					.accessibilityIdentifier("csv.losses")
 				}
+				ForEach(preview.warnings, id: \.self) { Text($0).foregroundStyle(.textSecondary) }
+				rows(CsvWords.needsChoiceHeading, matched, id: "matched", preview: preview)
+				rows(CsvWords.heldBackHeading, heldBack, id: "heldBack", preview: preview)
 				if let balance = preview.ledgerBalance {
 					Text(CsvWords.balanceOffered(balance, format: model.format)).font(.text(.caption)).foregroundStyle(.textSecondary)
 				}

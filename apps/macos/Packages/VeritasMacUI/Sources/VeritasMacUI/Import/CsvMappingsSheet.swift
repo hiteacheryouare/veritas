@@ -20,7 +20,7 @@ struct CsvMappingsSheet: View {
 						HStack {
 							Text(CsvWords.mappingsUnreadable)
 							Spacer()
-							Button(CsvWords.discardUnreadable) { Task { await model.discardUnreadable() } }
+							Button(CsvWords.discardUnreadable) { model.confirmingDiscard = true }
 								.disabled(model.isReadOnly)
 								.accessibilityIdentifier("csvMappings.discard")
 						}
@@ -54,6 +54,12 @@ struct CsvMappingsSheet: View {
 			Button(CsvWords.cancelButton, role: .cancel) { model.deleting = nil }
 		} message: {
 			Text(CsvWords.deleteDetail)
+		}
+		.confirmationDialog(CsvWords.discardQuestion, isPresented: $model.confirmingDiscard, titleVisibility: .visible) {
+			Button(CsvWords.discardUnreadable, role: .destructive) { Task { await model.discardUnreadable() } }
+			Button(CsvWords.cancelButton, role: .cancel) {}
+		} message: {
+			Text(CsvWords.discardDetail)
 		}
 		.containerIdentifier("sheet.csvMappings")
 	}

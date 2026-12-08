@@ -506,9 +506,10 @@ public final class CsvImportModel: Identifiable {
 		do {
 			_ = try await workspace.quietly { try await $0.saveCsvMapping(request) }
 		} catch {
+			let unreadable = (try? await workspace.quietly { try await $0.csvMappingsUnreadable() }) ?? nil
 			workspace.alert = ErrorAlert(
 				title: CsvWords.mappingNotSavedTitle,
-				message: message(for: error, fallback: CsvWords.mappingNotSaved)
+				message: unreadable == true ? CsvWords.mappingNotSavedUnreadable : message(for: error, fallback: CsvWords.mappingNotSaved)
 			)
 		}
 	}

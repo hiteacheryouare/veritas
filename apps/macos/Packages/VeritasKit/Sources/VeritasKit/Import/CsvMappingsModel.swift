@@ -16,6 +16,7 @@ public final class CsvMappingsModel: Identifiable {
 	public var draftName = ""
 	public var draft: CsvMapping?
 	public var deleting: CsvSavedMapping?
+	public var confirmingDiscard = false
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 

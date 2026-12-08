@@ -73,6 +73,9 @@ public enum CsvWords {
 	public static let delete = "Delete"
 	public static let done = "Done"
 	public static let mappingsNotLoaded = "The saved mappings couldn't be loaded."
+	public static let discardQuestion = "Discard the saved mappings?"
+	public static let discardDetail = "Every saved mapping is removed, including any in the value Veritas can't read. This can't be undone."
+	public static let mappingNotSavedUnreadable = "The saved mappings can't be read. Discard them in File › CSV Mappings…, then save this mapping again."
 	public static let mappingNotChanged = "The mapping couldn't be changed."
 	public static let mappingsUnreadable = "The saved mappings can't be read, so none are offered."
 	public static let discardUnreadable = "Discard them"
@@ -252,7 +255,7 @@ public enum CsvWords {
 			counted(summary.added, "rows will be added.", "row will be added."),
 			counted(summary.importedBefore, "rows were imported before and are left out.", "row was imported before and is left out."),
 			counted(summary.matchedLeftOut, "rows match entries you made and are left out.", "row matches an entry you made and is left out."),
-			moneyTotals(moneyIn: summary.moneyIn, moneyOut: summary.moneyOut, format: format)
+			summary.added == 0 ? nil : moneyTotals(moneyIn: summary.moneyIn, moneyOut: summary.moneyOut, format: format)
 		].compactMap { $0 }
 	}
 
