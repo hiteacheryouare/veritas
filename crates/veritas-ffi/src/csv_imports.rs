@@ -683,6 +683,9 @@ pub struct CsvImportPreview {
 	pub rows: Vec<CsvPreviewRow>,
 	/// For a file with one target account: what pre-fills the reconcile prompt (CSV-4.8).
 	pub ledger_balance: Option<ImportLedgerBalance>,
+	/// Bank CSV only: set when the one target account is off budget and a
+	/// category column is mapped (CSV-7.1.7), so the category step can say so first.
+	pub categories_note: Option<String>,
 }
 
 fn name_key(text: &str) -> String {
@@ -752,7 +755,7 @@ fn preview_of(
 	} else {
 		Vec::new()
 	};
-	let categories = analysis
+	let categories: Vec<CsvCategoryLine> = analysis
 		.category_lines()
 		.into_iter()
 		.map(|line| CsvCategoryLine {
@@ -805,6 +808,22 @@ fn preview_of(
 			}),
 		_ => None,
 	};
+	let categories_note = if analysis.has_accounts || categories.is_empty() {
+		None
+	} else {
+		prepared
+			.targets
+			.first()
+			.and_then(Option::as_ref)
+			.and_then(|id| prepared.work.accounts.get(id))
+			.filter(|account| account.off_budget)
+			.map(|account| {
+				format!(
+					"{} is off budget and doesn't use categories. Any category you choose will be left off.",
+					account.name
+				)
+			})
+	};
 	Ok(CsvImportPreview {
 		provider: prepared.plan.provider.as_str().to_owned(),
 		summary: CsvSummary {
@@ -829,6 +848,7 @@ fn preview_of(
 		categories,
 		rows,
 		ledger_balance,
+		categories_note,
 	})
 }
 
@@ -927,8 +947,8 @@ pub struct CsvTransferPair {
 	pub second: CsvPairRow,
 	/// The amount that left one account and entered the other.
 	pub amount: i64,
-	/// "Linking clears the category on both rows." or the on and off budget sentence.
-	pub message: String,
+	/// What linking changes about categories (CSV-10.4); `None` when it changes none.
+	pub message: Option<String>,
 	/// The file marked both rows as transfers: listed first, as supporting text only.
 	pub marked: bool,
 }

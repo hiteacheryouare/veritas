@@ -4,7 +4,7 @@
 //! user chose against the budget, reviews each target account with the same
 //! dedupe as OFX and QIF, and writes everything as one undo step.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, ImportSource,
@@ -289,6 +289,7 @@ pub fn prepare(
 	let mut category_of: HashMap<String, CategoryId> = HashMap::new();
 	let mut created_categories = 0usize;
 	let mut created_in_group: Vec<(String, Option<String>)> = Vec::new();
+	let mut skipped_creates: HashSet<String> = HashSet::new();
 	let lines = analysis.category_lines();
 	for (text, choice) in &spec.categories {
 		if !lines.iter().any(|line| &line.text == text) {
@@ -308,6 +309,7 @@ pub fn prepare(
 					.get(text)
 					.is_none_or(|rows| rows.on_budget == 0)
 				{
+					skipped_creates.insert(text.clone());
 					continue;
 				}
 				let (group_id, group_name) = match group {
@@ -355,7 +357,7 @@ pub fn prepare(
 		let carries = row
 			.category
 			.as_deref()
-			.is_some_and(|text| category_of.contains_key(text));
+			.is_some_and(|text| category_of.contains_key(text) || skipped_creates.contains(text));
 		if !carries {
 			continue;
 		}
@@ -368,7 +370,7 @@ pub fn prepare(
 		}
 	}
 
-	let assigned = |text: &str| category_of.contains_key(text);
+	let assigned = |text: &str| category_of.contains_key(text) || skipped_creates.contains(text);
 	let plan = stage::plan(
 		&analysis,
 		provider,
@@ -774,7 +776,7 @@ pub fn delete_mapping(data: &BudgetData, id: &str) -> Result<Vec<Row>, CoreError
 pub struct TransferPair {
 	pub first: TransactionId,
 	pub second: TransactionId,
-	pub message: String,
+	pub message: Option<String>,
 	/// Both rows carry the file's own transfer marker. It orders the list and
 	/// is supporting text only (CSV-10.2).
 	pub marked: bool,
@@ -828,6 +830,39 @@ fn partners(row: &Transaction, rows: &[&Transaction]) -> Vec<TransactionId> {
 		.collect()
 }
 
+/// What linking will change about categories, and nothing it will not (CSV-10.4).
+fn link_message(data: &BudgetData, first: &Transaction, second: &Transaction) -> Option<String> {
+	let account_of = |row: &Transaction| data.accounts.get(&row.account);
+	let off = |row: &Transaction| account_of(row).is_some_and(|account| account.off_budget);
+	let name_of = |row: &Transaction| {
+		account_of(row).map_or("on-budget account", |account| account.name.as_str())
+	};
+	match (off(first), off(second)) {
+		(true, true) => None,
+		(false, false) => match (first.category.is_some(), second.category.is_some()) {
+			(true, true) => Some("Linking clears the category on both rows.".to_owned()),
+			(true, false) => Some(format!(
+				"Linking clears the category on the {} row.",
+				name_of(first)
+			)),
+			(false, true) => Some(format!(
+				"Linking clears the category on the {} row.",
+				name_of(second)
+			)),
+			(false, false) => None,
+		},
+		(first_off, _) => {
+			let on_budget = if first_off { second } else { first };
+			on_budget.category.is_some().then(|| {
+				format!(
+					"Linking keeps the category on the {} row.",
+					name_of(on_budget)
+				)
+			})
+		}
+	}
+}
+
 /// Rows of this import that are each other's only partner, by structure and
 /// never by any text (CSV-10.2). Pairs the file marked as transfers come
 /// first, then oldest first.
@@ -871,29 +906,11 @@ pub fn transfer_pairs(
 	});
 	found
 		.into_iter()
-		.map(|(first, second)| {
-			let off = |row: &Transaction| {
-				data.accounts
-					.get(&row.account)
-					.is_some_and(|account| account.off_budget)
-			};
-			TransferPair {
-				first: first.id.clone(),
-				second: second.id.clone(),
-				marked: is_marked(first) && is_marked(second),
-				message: if off(first) == off(second) {
-					"Linking clears the category on both rows.".to_owned()
-				} else {
-					let on_budget = if off(first) { second } else { first };
-					let name = data
-						.accounts
-						.get(&on_budget.account)
-						.map_or("on-budget account", |account| account.name.as_str());
-					format!(
-						"Linking keeps the category on the {name} row and clears it on the other."
-					)
-				},
-			}
+		.map(|(first, second)| TransferPair {
+			first: first.id.clone(),
+			second: second.id.clone(),
+			marked: is_marked(first) && is_marked(second),
+			message: link_message(data, first, second),
 		})
 		.collect()
 }

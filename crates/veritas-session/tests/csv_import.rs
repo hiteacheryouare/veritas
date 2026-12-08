@@ -1132,10 +1132,7 @@ fn csv_e11_a_card_payment_across_a_month_end_is_offered_as_a_pair_and_linking_ze
 	let pairs = transfer_pairs(world.data(), "copilot", &marked);
 	assert_eq!(pairs.len(), 1);
 	assert!(pairs[0].marked);
-	assert_eq!(
-		pairs[0].message,
-		"Linking clears the category on both rows."
-	);
+	assert_eq!(pairs[0].message, None, "neither row has a category");
 
 	let october = month_totals(world.data(), "2026-10");
 	let november = month_totals(world.data(), "2026-11");
@@ -1316,10 +1313,7 @@ fn an_on_budget_and_an_off_budget_pair_says_which_row_keeps_its_category() {
 	let spec = two_account_spec(&world, "CHK", "Brokerage");
 	world.import(&file, &spec, "mixed").unwrap();
 	let pairs = transfer_pairs(world.data(), "mixed", &BTreeSet::new());
-	assert_eq!(
-		pairs[0].message,
-		"Linking keeps the category on the CHK row and clears it on the other."
-	);
+	assert_eq!(pairs[0].message, None, "CHK has no category to keep");
 }
 
 #[test]
@@ -1581,4 +1575,129 @@ fn the_category_step_splits_its_rows_and_creates_only_categories_an_on_budget_ro
 	assert!(created("Tea"));
 	assert!(!created("Cake"), "no on-budget row would use it");
 	assert!(world.rows("SAV").iter().all(|row| row.category.is_none()));
+}
+
+#[test]
+fn a_created_line_no_on_budget_row_uses_counts_in_cl17_never_in_l3_and_makes_no_group() {
+	let (mut world, _) = on_and_off_budget_world();
+	let (file, mut spec) = categorized_two_accounts(
+		&world,
+		&[
+			("2026-02-03", "A", "-4.00", "Cake", "SAV"),
+			("2026-02-04", "B", "-5.00", "Cake", "SAV"),
+			("2026-02-05", "C", "-6.00", "", "CHK"),
+		],
+	);
+	spec.categories = vec![(
+		"Cake".to_owned(),
+		CategoryChoice::Create {
+			name: "Cake".to_owned(),
+			group: GroupChoice::New("Imported".to_owned()),
+		},
+	)];
+	let prepared = world.prepared(&file, &spec);
+	let texts = loss_texts(&prepared);
+	assert!(
+		texts.contains(
+			&"2 rows go into off-budget accounts, which don't use categories. Their categories were left off."
+				.to_owned()
+		),
+		"{texts:#?}"
+	);
+	assert!(
+		!texts.iter().any(|text| text.contains("wasn't imported")),
+		"a row is never in both L3 and CL17: {texts:#?}"
+	);
+	assert!(!texts.iter().any(|text| text.contains("will be created")));
+	let counts: Vec<(usize, usize)> = prepared
+		.account_categories
+		.iter()
+		.map(|counts| (counts.categorized, counts.left_off))
+		.collect();
+	assert_eq!(
+		counts,
+		vec![(2, 2), (0, 0)],
+		"SAV appears first in the file"
+	);
+	world.import(&file, &spec, "cake").unwrap();
+	assert!(
+		!world
+			.data()
+			.category_groups
+			.values()
+			.any(|group| !group.tombstone && group.name == "Imported"),
+		"no empty group is created"
+	);
+}
+
+fn pair_message(
+	accounts: &[(&str, NewAccountKind)],
+	rows: [(&str, &str, &str, &str, &str); 2],
+) -> Option<String> {
+	let mut world = open_world(accounts);
+	let food = world.group("Eating Out");
+	let dining = world.category(&food, "Dining");
+	let (file, mut spec) = categorized_two_accounts(&world, &rows);
+	spec.categories = vec![("Dining".to_owned(), CategoryChoice::Existing(dining))];
+	world.import(&file, &spec, "pair").unwrap();
+	let pairs = transfer_pairs(world.data(), "pair", &BTreeSet::new());
+	assert_eq!(pairs.len(), 1);
+	pairs[0].message.clone()
+}
+
+#[test]
+fn the_link_message_says_only_what_the_click_changes() {
+	use NewAccountKind::{Checking, Investment};
+	let out = |account| ("2026-10-31", "Out", "-3.00", "Dining", account);
+	let into = |account, category| ("2026-11-02", "In", "3.00", category, account);
+
+	let on_on = [("CHK", Checking), ("CHK2", Checking)];
+	assert_eq!(
+		pair_message(&on_on, [out("CHK"), into("CHK2", "Dining")]).as_deref(),
+		Some("Linking clears the category on both rows.")
+	);
+	assert_eq!(
+		pair_message(&on_on, [out("CHK"), into("CHK2", "")]).as_deref(),
+		Some("Linking clears the category on the CHK row.")
+	);
+	assert_eq!(
+		pair_message(
+			&on_on,
+			[
+				("2026-10-31", "Out", "-3.00", "", "CHK"),
+				into("CHK2", "Dining")
+			]
+		)
+		.as_deref(),
+		Some("Linking clears the category on the CHK2 row.")
+	);
+	assert_eq!(
+		pair_message(
+			&on_on,
+			[("2026-10-31", "Out", "-3.00", "", "CHK"), into("CHK2", "")]
+		),
+		None
+	);
+
+	let mixed = [("CHK", Checking), ("Brokerage", Investment)];
+	assert_eq!(
+		pair_message(&mixed, [out("CHK"), into("Brokerage", "Dining")]).as_deref(),
+		Some("Linking keeps the category on the CHK row.")
+	);
+	assert_eq!(
+		pair_message(
+			&mixed,
+			[
+				("2026-10-31", "Out", "-3.00", "", "CHK"),
+				into("Brokerage", "Dining")
+			]
+		),
+		None
+	);
+
+	let off_off = [("Brokerage", Investment), ("Pension", Investment)];
+	assert_eq!(
+		pair_message(&off_off, [out("Brokerage"), into("Pension", "Dining")]),
+		None
+	);
 }

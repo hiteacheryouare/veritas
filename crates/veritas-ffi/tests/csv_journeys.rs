@@ -294,10 +294,7 @@ fn a_copilot_export_is_mapped_reviewed_imported_linked_and_undone() {
 	assert_eq!(pairs.len(), 1);
 	assert!(pairs[0].marked);
 	assert_eq!(pairs[0].amount, 30_000);
-	assert_eq!(
-		pairs[0].message,
-		"Linking clears the category on both rows."
-	);
+	assert_eq!(pairs[0].message, None, "neither row has a category");
 
 	assert!(
 		session
