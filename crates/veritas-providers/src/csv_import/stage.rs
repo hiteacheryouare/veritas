@@ -49,6 +49,8 @@ fn staged_row(
 			recurring: row.recurring,
 			marked_transfer: row.marked_transfer,
 			owner: row.owner,
+			tags_changed: row.tags_changed,
+			tags_dropped: row.tags_dropped,
 		}),
 	}
 }

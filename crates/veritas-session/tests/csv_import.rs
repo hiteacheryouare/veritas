@@ -186,6 +186,10 @@ impl World {
 	}
 
 	fn prepared(&self, file: &str, spec: &Spec) -> Prepared {
+		self.prepared_result(file, spec).unwrap()
+	}
+
+	fn prepared_result(&self, file: &str, spec: &Spec) -> Result<Prepared, CoreError> {
 		prepare(
 			self.data(),
 			file.as_bytes(),
@@ -194,7 +198,6 @@ impl World {
 			today(),
 			NOW_MS,
 		)
-		.unwrap()
 	}
 
 	fn command(&self, file: &str, spec: &Spec, choices: Vec<Choice>, batch: &str) -> CsvImport {
@@ -323,6 +326,7 @@ fn csv_e6_an_overlapping_range_adds_only_the_new_rows() {
 		(4, 2, 2)
 	);
 	assert_eq!(before.terms(), before.rows_in_file);
+	assert_eq!((before.money_in, before.money_out), (250_000, 450));
 
 	world.import(FILE_B, &spec, "b").unwrap();
 	assert_eq!(world.balance("CHK") - -2100, -450 + 250_000);
@@ -2091,5 +2095,166 @@ fn a_file_imported_again_counts_no_skipped_row_in_the_loss_lines() {
 			!after.iter().any(|text| text.contains(marker)),
 			"{marker} counts rows that were skipped as imported before: {after:#?}"
 		);
+	}
+}
+
+type DiningRow = (
+	&'static str,
+	&'static str,
+	&'static str,
+	&'static str,
+	&'static str,
+);
+
+fn dining_file(world: &World, rows: &[DiningRow], dining: &CategoryId) -> (String, Spec) {
+	let (file, mut spec) = categorized_two_accounts(world, rows);
+	spec.categories = vec![(
+		"Dining".to_owned(),
+		CategoryChoice::Existing(dining.clone()),
+	)];
+	(file, spec)
+}
+
+const CL17_ONE_SAV: &str = "1 row goes into SAV, which is off budget and doesn't use categories. Its category was left off.";
+const CL16_ONE: &str = "1 row enters the account and will reduce spending in Dining. Choose an income category if this is income.";
+
+fn counts(prepared: &Prepared) -> Vec<(usize, usize)> {
+	prepared
+		.account_categories
+		.iter()
+		.map(|counts| (counts.categorized, counts.left_off))
+		.collect()
+}
+
+#[test]
+fn cl16_and_cl17_count_only_the_rows_that_will_be_added_after_a_partial_skip() {
+	let (mut world, dining) = on_and_off_budget_world();
+	let first: [DiningRow; 3] = [
+		("2026-02-03", "Bistro", "-45.00", "Dining", "CHK"),
+		("2026-02-04", "Bistro", "-20.00", "Dining", "SAV"),
+		("2026-02-05", "Refund", "5.00", "Dining", "CHK"),
+	];
+	let (file, spec) = dining_file(&world, &first, &dining);
+	let before = world.prepared(&file, &spec);
+	assert!(loss_texts(&before).contains(&CL17_ONE_SAV.to_owned()));
+	assert_eq!(counts(&before), vec![(2, 0), (1, 1)]);
+	world.import(&file, &spec, "one").unwrap();
+
+	let (file, spec) = dining_file(&world, &first, &dining);
+	let again = world.prepared(&file, &spec);
+	let texts = loss_texts(&again);
+	assert!(
+		!texts
+			.iter()
+			.any(|text| text.contains("off budget") || text.contains("reduce spending")),
+		"{texts:#?}"
+	);
+	assert_eq!(counts(&again), vec![(0, 0), (0, 0)]);
+
+	let more: [DiningRow; 5] = [
+		first[0],
+		first[1],
+		first[2],
+		("2026-02-10", "Cafe", "-10.00", "Dining", "SAV"),
+		("2026-02-11", "Deli", "7.00", "Dining", "CHK"),
+	];
+	let (file, spec) = dining_file(&world, &more, &dining);
+	let partial = world.prepared(&file, &spec);
+	let texts = loss_texts(&partial);
+	assert!(texts.contains(&CL17_ONE_SAV.to_owned()), "{texts:#?}");
+	assert!(texts.contains(&CL16_ONE.to_owned()), "{texts:#?}");
+	assert_eq!(counts(&partial), vec![(1, 0), (1, 1)]);
+}
+
+#[test]
+fn a_row_that_matches_a_hand_entry_is_not_counted_in_cl16_or_cl17() {
+	let (mut world, dining) = on_and_off_budget_world();
+	world.hand_entered("SAV", "2026-02-12", -3_000);
+	let rows: [DiningRow; 2] = [
+		("2026-02-12", "Gas", "-30.00", "Dining", "SAV"),
+		("2026-02-13", "Cafe", "-10.00", "Dining", "CHK"),
+	];
+	let (file, spec) = dining_file(&world, &rows, &dining);
+	let prepared = world.prepared(&file, &spec);
+	let texts = loss_texts(&prepared);
+	assert!(
+		!texts.iter().any(|text| text.contains("off budget")),
+		"{texts:#?}"
+	);
+	assert_eq!(counts(&prepared), vec![(0, 0), (1, 0)]);
+}
+
+#[test]
+fn a_hidden_category_with_the_same_name_is_refused_with_its_line_named() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let group = world.group("Imported");
+	let tea = world.category(&group, "Tea");
+	let rows = veritas_session::categories::set_category_hidden(world.data(), &tea, true).unwrap();
+	world.write(rows);
+	let mut spec = spec(category_mapping(), Some(chk));
+	spec.categories = vec![(
+		"Tea".to_owned(),
+		CategoryChoice::Create {
+			name: "Tea".to_owned(),
+			group: GroupChoice::Existing(group),
+		},
+	)];
+	let file = "Date,Payee,Amount,Category\n2026-02-03,A,-4.00,Tea\n";
+	let Err(error) = world.prepared_result(file, &spec) else {
+		panic!("a hidden category holds the name");
+	};
+	assert!(error.to_string().contains("Tea:"), "{error}");
+}
+
+#[test]
+fn cl1_cl2_cl7_and_cl8_count_only_the_rows_that_will_be_added() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	let chk = world.account("CHK");
+	let mapping = bank(
+		&[
+			Some(Role::Date),
+			Some(Role::Payee),
+			Some(Role::Amount),
+			Some(Role::Tags),
+			Some(Role::Owner),
+			Some(Role::ParentCategory),
+		],
+		DateFormat::YearMonthDay,
+	);
+	let spec = spec(mapping, Some(chk));
+	let head = "Date,Payee,Amount,Tags,Owner,Parent\n";
+	let old = "2026-02-03,A,-1.00,Dinner Out,Ann,Living\n";
+	let new = "2026-02-04,B,-2.00,Dinner Out,Ann,Living\n";
+	let lines_of = |file: &str, world: &World| loss_texts(&world.prepared(file, &spec));
+	let wanted = [
+		"changed to fit",
+		"owner that wasn't kept",
+		"parent category",
+	];
+
+	let fresh = lines_of(&format!("{head}{old}"), &world);
+	for part in wanted {
+		assert!(
+			fresh.iter().any(|text| text.contains(part)),
+			"{part}: {fresh:#?}"
+		);
+	}
+	world.import(&format!("{head}{old}"), &spec, "one").unwrap();
+
+	let again = lines_of(&format!("{head}{old}"), &world);
+	for part in wanted {
+		assert!(
+			!again.iter().any(|text| text.contains(part)),
+			"{part}: {again:#?}"
+		);
+	}
+	let partial = lines_of(&format!("{head}{old}{new}"), &world);
+	for part in wanted {
+		let line = partial
+			.iter()
+			.find(|text| text.contains(part))
+			.unwrap_or_else(|| panic!("{part}: {partial:#?}"));
+		assert!(line.starts_with("1 "), "{line}");
 	}
 }

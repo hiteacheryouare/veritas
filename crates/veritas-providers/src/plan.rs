@@ -153,6 +153,8 @@ pub struct CsvRowMeta {
 	pub recurring: bool,
 	pub marked_transfer: bool,
 	pub owner: bool,
+	pub tags_changed: usize,
+	pub tags_dropped: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

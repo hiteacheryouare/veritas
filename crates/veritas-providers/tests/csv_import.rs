@@ -712,10 +712,15 @@ fn one_account_per_row(rows: usize) -> (Vec<u8>, Mapping) {
 fn analyzing_four_times_the_accounts_takes_about_four_times_as_long() {
 	let time = |rows| {
 		let (bytes, mapping) = one_account_per_row(rows);
-		let started = std::time::Instant::now();
-		let found = analysis(&bytes, &mapping);
-		assert_eq!(found.accounts.len(), rows);
-		started.elapsed()
+		(0..3)
+			.map(|_| {
+				let started = std::time::Instant::now();
+				let found = analysis(&bytes, &mapping);
+				assert_eq!(found.accounts.len(), rows);
+				started.elapsed()
+			})
+			.min()
+			.unwrap()
 	};
 	let small = time(20_000);
 	let large = time(80_000);

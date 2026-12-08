@@ -291,8 +291,9 @@ pub fn prepare(
 	let mut created_in_group: Vec<(String, Option<String>)> = Vec::new();
 	let mut skipped_creates: HashSet<String> = HashSet::new();
 	let lines = analysis.category_lines();
+	let line_texts: HashSet<&str> = lines.iter().map(|line| line.text.as_str()).collect();
 	for (text, choice) in &spec.categories {
-		if !lines.iter().any(|line| &line.text == text) {
+		if !line_texts.contains(text.as_str()) {
 			continue;
 		}
 		match choice {
@@ -328,7 +329,8 @@ pub fn prepare(
 						if let Some(known) = new_groups.get(&key).cloned().or(existing) {
 							(known, Some(group_name.trim().to_owned()))
 						} else {
-							let (rows, id) = crate::categories::create_group(&work, group_name)?;
+							let (rows, id) = crate::categories::create_group(&work, group_name)
+								.map_err(|error| named_line(text, error))?;
 							push(&mut work, rows);
 							new_groups.insert(key, id.clone());
 							(id, Some(group_name.trim().to_owned()))
@@ -349,7 +351,8 @@ pub fn prepare(
 					category_of.insert(text.clone(), present);
 					continue;
 				}
-				let (rows, id) = crate::categories::create_category(&work, &group_id, name)?;
+				let (rows, id) = crate::categories::create_category(&work, &group_id, name)
+					.map_err(|error| named_line(text, error))?;
 				push(&mut work, rows);
 				created_categories += 1;
 				created_in_group.push((
@@ -361,26 +364,6 @@ pub fn prepare(
 					}),
 				));
 				category_of.insert(text.clone(), id);
-			}
-		}
-	}
-
-	let mut account_categories: Vec<AccountCategories> = (0..targets.len().max(1))
-		.map(|_| AccountCategories::default())
-		.collect();
-	for row in analysis.rows() {
-		let carries = row
-			.category
-			.as_deref()
-			.is_some_and(|text| category_of.contains_key(text) || skipped_creates.contains(text));
-		if !carries {
-			continue;
-		}
-		let at = row.account.unwrap_or(0);
-		if let Some(counts) = account_categories.get_mut(at) {
-			counts.categorized += 1;
-			if target_of(row).is_some_and(|target| off_budget(&work, target)) {
-				counts.left_off += 1;
 			}
 		}
 	}
@@ -422,17 +405,32 @@ pub fn prepare(
 		})
 		.collect();
 
-	let skipped: HashSet<usize> = reviews
-		.iter()
-		.flatten()
-		.flat_map(|reviewed| reviewed.rows.iter())
-		.filter(|row| matches!(row.status, RowStatus::Duplicate(_)))
-		.map(|row| row.index)
+	let added = rows_added_by_default(&reviews)?;
+	let mut account_categories: Vec<AccountCategories> = (0..targets.len().max(1))
+		.map(|_| AccountCategories::default())
 		.collect();
-	let mut losses = plan.losses.clone();
-	if !skipped.is_empty() {
-		recount_file_losses(&mut losses, staged, &skipped, spec.tag_excluded, &money);
+	for (at, row) in staged.transactions.iter().enumerate() {
+		let carries = row
+			.csv
+			.as_ref()
+			.and_then(|meta| meta.source_category.as_deref())
+			.is_some_and(assigned);
+		if !carries || !added.contains(&at) {
+			continue;
+		}
+		if let Some(counts) = account_categories.get_mut(row.account) {
+			counts.categorized += 1;
+			if targets
+				.get(row.account)
+				.and_then(Option::as_ref)
+				.is_some_and(|target| off_budget(&work, target))
+			{
+				counts.left_off += 1;
+			}
+		}
 	}
+	let mut losses = plan.losses.clone();
+	recount_file_losses(&mut losses, staged, &added, spec.tag_excluded, &money);
 	let mut push_loss = |line: Loss| {
 		if line.count > 0 {
 			losses.push(line);
@@ -490,9 +488,7 @@ pub fn prepare(
 		else {
 			continue;
 		};
-		if skipped.contains(&at)
-			|| !(category_of.contains_key(text) || skipped_creates.contains(text))
-		{
+		if !added.contains(&at) || !assigned(text) {
 			continue;
 		}
 		if let Some(target) = targets.get(row.account).and_then(Option::as_ref)
@@ -516,7 +512,9 @@ pub fn prepare(
 	let parent_unused = staged
 		.transactions
 		.iter()
-		.filter(|row| {
+		.enumerate()
+		.filter(|(at, _)| added.contains(at))
+		.filter(|(_, row)| {
 			let Some(meta) = &row.csv else { return false };
 			let Some(parent) = &meta.parent_category else {
 				return false;
@@ -542,7 +540,7 @@ pub fn prepare(
 			.iter()
 			.enumerate()
 			.filter(|(at, row)| {
-				!skipped.contains(at)
+				added.contains(at)
 					&& row.amount.minor() > 0
 					&& row
 						.csv
@@ -583,12 +581,34 @@ pub fn prepare(
 	})
 }
 
-/// CL5, CL6 and CL11 are counted from the file, so a row the review leaves out
-/// as imported before is taken out of them again.
+/// The rows the review adds when the user changes nothing (IMP-6.4), by their
+/// index in the plan. A row skipped as imported before, left out as a match or
+/// held back is not one of them (CSV-7.4, CSV-12).
+fn rows_added_by_default(reviews: &[Option<Review>]) -> Result<HashSet<usize>, CoreError> {
+	let reviewed: Vec<&Review> = reviews.iter().flatten().collect();
+	let actions = pick_actions(&reviewed, &[])?;
+	Ok(reviewed
+		.iter()
+		.zip(&actions)
+		.flat_map(|(review, actions)| review.rows.iter().zip(actions))
+		.filter(|(_, action)| matches!(action, RowAction::Add))
+		.map(|(row, _)| row.index)
+		.collect())
+}
+
+fn named_line(text: &str, error: CoreError) -> CoreError {
+	match error {
+		CoreError::Invalid(message) => CoreError::Invalid(format!("{text}: {message}")),
+		other => other,
+	}
+}
+
+/// CL1, CL2, CL5, CL6, CL8 and CL11 are counted from the file, so they are
+/// counted again over the rows that will be added.
 fn recount_file_losses(
 	losses: &mut Vec<Loss>,
 	staged: &StagedTransactions,
-	skipped: &HashSet<usize>,
+	added: &HashSet<usize>,
 	tag_excluded: bool,
 	money: &dyn Fn(i64) -> String,
 ) {
@@ -597,7 +617,7 @@ fn recount_file_losses(
 			.transactions
 			.iter()
 			.enumerate()
-			.filter(|(at, _)| !skipped.contains(at))
+			.filter(|(at, _)| added.contains(at))
 			.filter(|(_, row)| row.csv.as_ref().is_some_and(pick))
 			.map(|(_, row)| row.amount.minor())
 			.collect::<Vec<i64>>()
@@ -606,6 +626,19 @@ fn recount_file_losses(
 	let going_out: i64 = excluded.iter().filter(|amount| **amount < 0).sum();
 	let recurring = live(|meta| meta.recurring).len();
 	let marked = live(|meta| meta.marked_transfer).len();
+	let owners = live(|meta| meta.owner).len();
+	let tags = |pick: fn(&veritas_providers::CsvRowMeta) -> usize| -> usize {
+		staged
+			.transactions
+			.iter()
+			.enumerate()
+			.filter(|(at, _)| added.contains(at))
+			.filter_map(|(_, row)| row.csv.as_ref())
+			.map(pick)
+			.sum()
+	};
+	let tags_changed = tags(|meta| meta.tags_changed);
+	let tags_dropped = tags(|meta| meta.tags_dropped);
 	for line in losses.iter_mut() {
 		match line.kind {
 			LossKind::ExcludedMarked => {
@@ -615,6 +648,9 @@ fn recount_file_losses(
 					tag_excluded,
 				);
 			}
+			LossKind::TagsChanged => *line = loss::tags_changed(tags_changed),
+			LossKind::TagsDropped => *line = loss::tags_dropped(tags_dropped),
+			LossKind::OwnerNotKept => *line = loss::owner(owners),
 			LossKind::RecurringMarked => *line = loss::recurring(recurring),
 			LossKind::MarkedTransfers => *line = loss::marked_transfers(marked),
 			_ => {}

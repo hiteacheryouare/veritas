@@ -60,6 +60,9 @@ pub struct ParsedRow {
 	pub recurring: bool,
 	pub marked_transfer: bool,
 	pub owner: bool,
+	/// Tags of this row that were changed or left out to fit Veritas tag names (CL1, CL2).
+	pub tags_changed: usize,
+	pub tags_dropped: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -376,6 +379,8 @@ fn read_record(
 			recurring: !cell(record, columns.recurring).is_empty(),
 			marked_transfer: cell(record, columns.kind).eq_ignore_ascii_case("internal transfer"),
 			owner: !cell(record, columns.owner).is_empty(),
+			tags_changed: parsed_tags.changed,
+			tags_dropped: parsed_tags.dropped,
 		},
 		account,
 		changed: parsed_tags.changed,
