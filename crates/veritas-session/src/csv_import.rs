@@ -415,16 +415,13 @@ pub fn prepare(
 			.as_ref()
 			.and_then(|meta| meta.source_category.as_deref())
 			.is_some_and(assigned);
-		if !carries || !added.contains(&at) {
+		let target = targets.get(row.account).and_then(Option::as_ref);
+		if !carries || (target.is_some() && !added.contains(&at)) {
 			continue;
 		}
 		if let Some(counts) = account_categories.get_mut(row.account) {
 			counts.categorized += 1;
-			if targets
-				.get(row.account)
-				.and_then(Option::as_ref)
-				.is_some_and(|target| off_budget(&work, target))
-			{
+			if target.is_some_and(|target| off_budget(&work, target)) {
 				counts.left_off += 1;
 			}
 		}

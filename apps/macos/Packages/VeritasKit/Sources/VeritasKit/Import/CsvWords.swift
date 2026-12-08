@@ -272,7 +272,7 @@ public enum CsvWords {
 	}
 
 	public static func moneyTotals(moneyIn: Int64, moneyOut: Int64, format: MoneyFormat) -> String {
-		"Money in \(format.currency(moneyIn)), money out \(format.currency(abs(moneyOut)))."
+		"Money in \(format.currency(moneyIn)), money out \(format.currency(moneyOut))."
 	}
 
 	public static func exactMatch(_ name: String) -> String { "Use \(name)" }

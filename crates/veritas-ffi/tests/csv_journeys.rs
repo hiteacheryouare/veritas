@@ -492,3 +492,77 @@ fn saved_mappings_are_listed_updated_and_deleted_outside_undo() {
 	assert!(session.csv_saved_mappings().unwrap().is_empty());
 	assert!(session.delete_csv_mapping("gone".to_owned()).is_err());
 }
+
+#[test]
+fn a_reimport_counts_categories_over_the_rows_to_be_added_and_keeps_each_lines_file_rows() {
+	let scratch = Scratch::new();
+	let session = budget(
+		&scratch,
+		&[
+			("Checking", NewAccountKind::Checking),
+			("Brokerage", NewAccountKind::Investment),
+		],
+	);
+	let first = b"Date,Payee,Amount,Category,Account\n2026-02-03,Bistro,-45.00,Dining,Checking\n2026-02-04,Bistro,-20.00,Dining,Brokerage\n".to_vec();
+	let shown = mapper(&session, &first, None);
+	let mut mapping = shown.mapping.clone();
+	mapping.date_format = Some(CsvDateFormat::YearMonthDay);
+	mapping.roles[3] = Some(CsvRole::Category);
+	mapping.roles[4] = Some(CsvRole::Account);
+	let build = |file: &[u8]| {
+		let mut import = request(file, mapping.clone());
+		import.accounts = ["Checking", "Brokerage"]
+			.iter()
+			.map(|name| CsvAccountChoice::Existing {
+				account_id: account_id(&session, name),
+			})
+			.collect();
+		import.categories = vec![CsvCategoryEntry {
+			text: "Dining".to_owned(),
+			choice: CsvCategoryChoice::Create {
+				name: "Dining".to_owned(),
+				group: CsvGroupChoice::New {
+					name: "Imported".to_owned(),
+				},
+			},
+		}];
+		import
+	};
+	let counts = |file: &[u8]| {
+		let review = preview(&session, &build(file)).unwrap();
+		review
+			.accounts
+			.iter()
+			.map(|line| (line.rows, line.categorized_rows, line.categories_left_off))
+			.collect::<Vec<_>>()
+	};
+	assert_eq!(counts(&first), vec![(1, 1, 0), (1, 1, 1)]);
+	let left_out = {
+		let mut import = build(&first);
+		import.accounts = vec![CsvAccountChoice::LeaveOut, CsvAccountChoice::LeaveOut];
+		preview(&session, &import).unwrap()
+	};
+	assert_eq!(
+		left_out
+			.accounts
+			.iter()
+			.map(|line| (line.categorized_rows, line.categories_left_off))
+			.collect::<Vec<_>>(),
+		vec![(1, 0), (1, 0)],
+		"a line left out still counts the file's categorized rows"
+	);
+
+	session
+		.perform(Command::ImportCsv {
+			request: build(&first),
+			choices: Vec::new(),
+			mark_cleared: false,
+			batch: "batch-reimport".to_owned(),
+		})
+		.unwrap();
+	assert_eq!(counts(&first), vec![(1, 0, 0), (1, 0, 0)]);
+
+	let mut more = first.clone();
+	more.extend_from_slice(b"2026-02-10,Cafe,-10.00,Dining,Brokerage\n");
+	assert_eq!(counts(&more), vec![(1, 0, 0), (2, 1, 1)]);
+}
