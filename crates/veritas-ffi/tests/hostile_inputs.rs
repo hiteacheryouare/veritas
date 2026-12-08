@@ -25,8 +25,8 @@ use veritas_ffi::{
 	CancelToken, Command, CsvCategoryChoice, CsvCategoryEntry, CsvDateFormat, CsvDecimalMark,
 	CsvDelimiter, CsvImportRequest, CsvMapperRequest, CsvMapping, CsvPairsRequest, CsvRole,
 	CsvSaveMappingRequest, CsvTagSeparator, FfiError, ImportChoice, ImportRowAction, NewAccount,
-	NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle, Session, evaluate_amount,
-	list_budgets, parse_month,
+	NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle, Session, YnabFile,
+	YnabIncomeAnswer, YnabRequest, evaluate_amount, list_budgets, parse_month, ynab_preview,
 };
 
 /// Actual's `MAX_SAFE_NUMBER` (loot-core/src/shared/util.ts), the largest
@@ -873,4 +873,140 @@ fn a_hostile_mapping_or_choice_is_refused_before_anything_is_written() {
 		"a pairs request with a bad file",
 		pairs("x", &[0xFF, 0xFE, 0]).map(|_| ()),
 	);
+}
+
+fn ynab_request(files: Vec<YnabFile>) -> YnabRequest {
+	YnabRequest {
+		files,
+		format: usd(),
+		date_order: None,
+		confirm_currency: false,
+		account_types: Vec::new(),
+		income: YnabIncomeAnswer::Unanswered,
+		payment: Vec::new(),
+		hidden: Vec::new(),
+		income_group_name: None,
+		income_category_name: None,
+		today: "2026-12-07".to_owned(),
+	}
+}
+
+fn ynab_file(name: &str, bytes: Vec<u8>) -> YnabFile {
+	YnabFile {
+		name: name.to_owned(),
+		bytes,
+	}
+}
+
+#[test]
+fn a_hostile_ynab_export_comes_back_as_a_typed_refusal_and_makes_no_budget() {
+	let scratch = Scratch::new("ynab");
+	let head = "Account,Flag,Date,Payee,Category Group,Category,Memo,Outflow,Inflow,Cleared\n";
+	let fixtures =
+		Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/providers/ynab");
+	let zip = |name: &str| std::fs::read(fixtures.join(name)).unwrap();
+	let cases: Vec<(&str, Vec<YnabFile>)> = vec![
+		("no files", Vec::new()),
+		(
+			"an empty register",
+			vec![ynab_file("x-Register.csv", Vec::new())],
+		),
+		(
+			"random bytes",
+			vec![ynab_file("x-Register.csv", vec![0xA5; 4096])],
+		),
+		(
+			"UTF-16",
+			vec![ynab_file("x-Register.csv", vec![0xFF, 0xFE, b'A', 0])],
+		),
+		(
+			"a header only",
+			vec![ynab_file("x-Register.csv", head.as_bytes().to_vec())],
+		),
+		(
+			"an unclosed quote",
+			vec![ynab_file(
+				"x-Register.csv",
+				format!("{head}\"CHK,,2026-01-01,a,,,,1.00,0.00,\n").into_bytes(),
+			)],
+		),
+		(
+			"a NUL byte",
+			vec![ynab_file(
+				"x-Register.csv",
+				format!("{head}CHK,,2026-01-01,a\0b,,,,1.00,0.00,\n").into_bytes(),
+			)],
+		),
+		(
+			"an amount past the limit",
+			vec![ynab_file(
+				"x-Register.csv",
+				format!("{head}CHK,,2026-01-01,a,,,,99999999999999999999,0.00,\n").into_bytes(),
+			)],
+		),
+		(
+			"an impossible date",
+			vec![ynab_file(
+				"x-Register.csv",
+				format!("{head}CHK,,2026-02-30,a,,,,1.00,0.00,\n").into_bytes(),
+			)],
+		),
+		(
+			"a fraction of a cent",
+			vec![ynab_file(
+				"x-Register.csv",
+				format!("{head}CHK,,2026-01-01,a,,,,0.001,0.00,\n").into_bytes(),
+			)],
+		),
+		(
+			"a zip with too many entries",
+			vec![ynab_file("x.zip", zip("hostile-too-many.zip"))],
+		),
+		(
+			"a zip with a huge entry",
+			vec![ynab_file("x.zip", zip("hostile-oversized.zip"))],
+		),
+		(
+			"a zip with escaping names",
+			vec![ynab_file("x.zip", zip("hostile-path.zip"))],
+		),
+		(
+			"a hostile register",
+			vec![ynab_file("x-Register.csv", zip("hostile-Register.csv"))],
+		),
+		(
+			"a YNAB 4 register",
+			vec![ynab_file("x-Register.csv", zip("ynab4-Register.csv"))],
+		),
+		(
+			"the same file twice",
+			vec![
+				ynab_file("a-Register.csv", zip("checking-Register.csv")),
+				ynab_file("b-Register.csv", zip("checking-Register.csv")),
+			],
+		),
+	];
+	for (what, files) in cases {
+		let request = ynab_request(files);
+		match block_on(ynab_preview(request.clone(), CancelToken::new())) {
+			Err(FfiError::Internal { message }) => panic!("{what}: the core hit a bug: {message}"),
+			Ok(preview) => assert!(
+				!preview.blockers.is_empty() || preview.summary.imported == 0,
+				"{what}: a preview with nothing wrong and nothing to fix is not hostile"
+			),
+			Err(_) => {}
+		}
+		let directory = scratch.join("Imported");
+		let result = block_on(Session::create_ynab_budget(
+			"Imported".to_owned(),
+			directory.clone(),
+			request,
+			CancelToken::new(),
+		));
+		assert_typed(what, result.map(|_| ()));
+		assert!(
+			!Path::new(&directory).exists(),
+			"{what}: a refused import left a budget behind"
+		);
+	}
 }

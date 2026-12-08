@@ -19,7 +19,7 @@ use veritas_session::ynab_import::{
 	Basics, Blocker, IncomeAnswer, NamedFile, PaymentChoice, Prepared, Source, Spec, YnabImport,
 	prepare,
 };
-use veritas_session::{Session, SessionOptions};
+use veritas_session::{CancelToken, Session, SessionOptions};
 
 type Live = Session<Store>;
 
@@ -104,18 +104,22 @@ struct World {
 	session: Live,
 }
 
+fn usd() -> NumberFormat {
+	NumberFormat {
+		currency: Some("USD".to_owned()),
+		style: NumberStyle::CommaDot,
+		hide_decimals: false,
+		symbol_first: true,
+		symbol_space: false,
+	}
+}
+
 fn open_world() -> World {
 	let dir = TempDir::new("ynab");
 	let path = dir.path().join("Household");
 	let budget = NewBudget {
 		name: "Household".to_owned(),
-		format: NumberFormat {
-			currency: Some("USD".to_owned()),
-			style: NumberStyle::CommaDot,
-			hide_decimals: false,
-			symbol_first: true,
-			symbol_space: false,
-		},
+		format: usd(),
 		retirement_401k: false,
 		hsa: false,
 		accounts: Vec::new(),
@@ -1200,4 +1204,90 @@ fn the_import_grows_in_step_with_the_file() {
 		import_large < import_small * 12 + slack,
 		"4x the rows took {import_large:?} against {import_small:?}"
 	);
+}
+
+fn command(files: Vec<NamedFile>, spec: Spec) -> YnabImport {
+	YnabImport {
+		files,
+		spec,
+		today: today(),
+		now_ms: NOW_MS,
+	}
+}
+
+#[test]
+fn a_new_budget_is_made_from_the_export() {
+	let dir = TempDir::new("ynab-create");
+	let path = dir.path().join("From YNAB");
+	let session = Live::create_ynab_budget_until(
+		&path,
+		"From YNAB",
+		&usd(),
+		&command(e1_files(), e1_spec()),
+		SessionOptions::default(),
+		&CancelToken::default(),
+	)
+	.unwrap();
+	let data = session.data().unwrap();
+	assert_eq!(data.accounts.values().filter(|a| !a.tombstone).count(), 2);
+	assert!(
+		data.categories
+			.values()
+			.any(|c| !c.tombstone && c.name == "Groceries")
+	);
+	assert!(
+		data.categories
+			.values()
+			.all(|c| c.tombstone || c.name != "Rent")
+	);
+}
+
+#[test]
+fn a_refused_export_leaves_no_budget_behind() {
+	let dir = TempDir::new("ynab-refused");
+	let path = dir.path().join("From YNAB");
+	let blocked = Live::create_ynab_budget_until(
+		&path,
+		"From YNAB",
+		&usd(),
+		&command(e1_files(), types(&[("CHK", Checking)])),
+		SessionOptions::default(),
+		&CancelToken::default(),
+	);
+	assert!(blocked.is_err());
+	assert!(!path.exists());
+	assert!(dir.entries().is_empty(), "{:?}", dir.entries());
+
+	let cancel = CancelToken::default();
+	cancel.cancel();
+	let cancelled = Live::create_ynab_budget_until(
+		&path,
+		"From YNAB",
+		&usd(),
+		&command(e1_files(), e1_spec()),
+		SessionOptions::default(),
+		&cancel,
+	);
+	assert!(matches!(cancelled, Err(CoreError::Cancelled)));
+	assert!(!path.exists());
+}
+
+#[test]
+fn legs_one_day_apart_are_offered_as_transfers_after_the_import() {
+	let mut world = open_world();
+	let files = [register_of(&[
+		row("CHK", "2026-03-31", "Transfer : SAV", "", "-100.00"),
+		row("SAV", "2026-04-01", "Transfer : CHK", "", "100.00"),
+		row("CHK", "2026-03-05", "Shop", "", "-5.00"),
+	])];
+	let spec = types(&[("CHK", Checking), ("SAV", Savings)]);
+	world.import(&files, &spec).unwrap();
+	let pairs = veritas_session::ynab_import::transfer_pairs(world.data());
+	assert_eq!(pairs.len(), 1);
+	let chk = world.rows("CHK");
+	let out = chk
+		.iter()
+		.find(|row| row.amount.minor() == -10_000)
+		.unwrap();
+	assert_eq!(pairs[0].first, out.id);
 }

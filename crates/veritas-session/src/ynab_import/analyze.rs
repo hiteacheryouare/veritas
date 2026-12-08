@@ -20,6 +20,10 @@ fn marker_remainder(payee: &str) -> Option<&str> {
 		.map(str::trim)
 }
 
+pub(super) fn has_marker(payee: &str) -> bool {
+	MARKERS.iter().any(|marker| payee.starts_with(marker))
+}
+
 fn mentions_transfer_later(payee: &str) -> bool {
 	["Transfer :", "Transfer:"]
 		.iter()

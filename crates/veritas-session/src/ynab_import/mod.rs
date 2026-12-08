@@ -8,10 +8,11 @@ mod analyze;
 mod write;
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use veritas_domain::{
-	BudgetData, BudgetType, CivilDate, CoreError, FormatPrefs, NewAccountKind, NumberFormat,
-	NumberStyle, Row, YearMonth,
+	BudgetData, BudgetType, CivilDate, CoreError, FormatPrefs, NewAccountKind, NewBudget,
+	NumberFormat, NumberStyle, Row, Transaction, YearMonth,
 };
 use veritas_providers::csv_import::DateFormat;
 use veritas_providers::ynab::{self, Block, InputFile, Marks, PlanOutcome, loss};
@@ -19,6 +20,8 @@ use veritas_providers::{Loss, LossKind};
 
 use crate::bus::Command;
 use crate::csv_import::money_text;
+use crate::undo_name::UndoName;
+use crate::{Backend, CancelToken, Session, SessionOptions};
 
 pub use analyze::{
 	AccountInfo, Analysis, Cat, ClearedState, Counts, Evidence, Finding, FindingKind,
@@ -157,6 +160,8 @@ pub enum Blocker {
 	/// More than one date order reads every date, or none does.
 	DateOrder,
 	DecimalMark(String),
+	/// Every row of the register file was refused, so there is nothing to import.
+	NothingReadable,
 	/// The file's currency symbol differs from the budget's.
 	Currency {
 		file: String,
@@ -179,6 +184,10 @@ impl Blocker {
 		match self {
 			Blocker::DateOrder => "Choose the order of the dates in this file.".to_owned(),
 			Blocker::DecimalMark(text) => text.clone(),
+			Blocker::NothingReadable => {
+				"None of the rows in the register file could be read, so there is nothing to import."
+					.to_owned()
+			}
 			Blocker::Currency { file, budget } => format!(
 				"This file's amounts use {file} and this budget is in {budget}. Amounts are imported as written, without conversion."
 			),
@@ -368,6 +377,9 @@ pub fn prepare(
 			Block::DateOrder => Blocker::DateOrder,
 			Block::DecimalMark(text) => Blocker::DecimalMark(text.clone()),
 		});
+	}
+	if read.blocks.is_empty() && read.records.is_empty() {
+		blockers.push(Blocker::NothingReadable);
 	}
 	if let Some(symbol) = read.symbol.as_deref() {
 		let matches_budget =
@@ -573,4 +585,69 @@ impl Command for YnabImport {
 		}
 		write::rows(data, &prepared, &self.spec, self.today, self.now_ms)
 	}
+
+	fn undo_name(&self, _: &BudgetData) -> Option<UndoName> {
+		Some(UndoName::ImportTransactions)
+	}
+}
+
+impl<B: Backend> Session<B> {
+	/// Makes a new budget in `budget_dir`, which must not exist yet, from a YNAB export (YNAB-D10).
+	/// Everything is checked before the folder is made, and a write that fails takes the folder away again.
+	pub fn create_ynab_budget_until(
+		budget_dir: &Path,
+		name: &str,
+		format: &NumberFormat,
+		import: &YnabImport,
+		options: SessionOptions,
+		cancel: &CancelToken,
+	) -> Result<Self, CoreError> {
+		let prepared = prepare(
+			&import.files,
+			&import.spec,
+			&Basics::from_format(format),
+			import.today,
+		)?;
+		if let Some(blocker) = prepared.first_blocker() {
+			return Err(invalid(blocker.message()));
+		}
+		cancel.check()?;
+		let budget = NewBudget {
+			name: name.to_owned(),
+			format: format.clone(),
+			retirement_401k: false,
+			hsa: false,
+			accounts: Vec::new(),
+		};
+		let mut session = Session::create_budget_until(budget_dir, &budget, options, cancel)?;
+		let written = session
+			.perform(import)
+			.map(|_| ())
+			.and_then(|()| cancel.check());
+		if let Err(error) = written {
+			drop(session);
+			let _ = std::fs::remove_dir_all(budget_dir);
+			return Err(error);
+		}
+		Ok(session)
+	}
+}
+
+/// After the import: rows that came over as a transfer leg with no partner, and are
+/// each other's only partner within the match window, by structure only (YNAB-7.4).
+pub fn transfer_pairs(data: &BudgetData) -> Vec<crate::csv_import::TransferPair> {
+	let rows: Vec<&Transaction> = data
+		.transactions
+		.values()
+		.filter(|row| {
+			crate::transactions::alive(data, row)
+				&& row.transfer.is_none()
+				&& row.split == veritas_domain::SplitRole::None
+				&& row
+					.imported_payee
+					.as_deref()
+					.is_some_and(analyze::has_marker)
+		})
+		.collect();
+	crate::csv_import::pairs_among(data, &rows, &|_| true)
 }

@@ -35,6 +35,7 @@ mod test_support;
 mod to_budget;
 mod undo;
 mod wrapped;
+mod ynab_imports;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -156,6 +157,13 @@ pub use wrapped::{
 	WrappedCategory, WrappedFact, WrappedGroup, WrappedMeasure, WrappedMonth, WrappedMonthEnd,
 	WrappedNoSpend, WrappedPayee, WrappedPriorYear, WrappedReachedGoal, WrappedReport,
 	WrappedShares, WrappedStreak, YearChange,
+};
+pub use ynab_imports::{
+	YnabAccountEvidence, YnabAccountLine, YnabAccountType, YnabBlocker, YnabCategoryLine,
+	YnabCreatedGroup, YnabDateProof, YnabDateReading, YnabDateSample, YnabFile, YnabFinding,
+	YnabFindingKind, YnabIncomeAnswer, YnabIncomeQuestion, YnabMonthAmount, YnabPaymentChoice,
+	YnabPaymentReview, YnabPlacement, YnabPreview, YnabRequest, YnabSource, YnabSummary,
+	ynab_preview,
 };
 
 uniffi::setup_scaffolding!();
