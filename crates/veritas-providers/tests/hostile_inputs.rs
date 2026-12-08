@@ -116,31 +116,37 @@ fn qif_with_accounts(accounts: usize) -> String {
 		.collect()
 }
 
-fn fastest_qif_parse(text: &str) -> std::time::Duration {
+fn qif_parse_time(text: &str) -> std::time::Duration {
 	let input = ImportInput {
 		bytes: text.as_bytes(),
 		file_name: "x.qif",
 	};
-	(0..3)
-		.map(|_| {
-			let started = std::time::Instant::now();
-			let _ = QifImport.parse(&input, &ImportOptions::default());
-			started.elapsed()
-		})
-		.min()
-		.unwrap()
+	let started = std::time::Instant::now();
+	let _ = QifImport.parse(&input, &ImportOptions::default());
+	started.elapsed()
 }
 
-/// Linear is 4x the time for 4x the input, quadratic is 16x, and 8 splits them
-/// without a limit that depends on how fast the machine is.
+/// The same accounts in one file and in sixteen files take the same time when
+/// parsing is linear, and the one file takes 16x as long when it is quadratic,
+/// so 4 separates them. Both take about as long and are timed in turns, so a
+/// busy machine slows them alike. Comparing 4x and 8x sizes did not hold up:
+/// an oversubscribed CPU gave 9.1x against a bound of 8 and 24.3x against 24,
+/// while a quadratic lookup gives 12.9x to 15.6x at 4x.
 #[test]
-fn qif_parse_time_grows_in_proportion_to_the_number_of_accounts() {
-	let small = fastest_qif_parse(&qif_with_accounts(10_000));
-	let large = fastest_qif_parse(&qif_with_accounts(40_000));
-	let ratio = large.as_secs_f64() / small.as_secs_f64();
+fn qif_parse_time_does_not_depend_on_how_the_accounts_are_split_across_files() {
+	const PIECES: usize = 16;
+	const PER_PIECE: usize = 5_000;
+	let whole = qif_with_accounts(PIECES * PER_PIECE);
+	let pieces = vec![qif_with_accounts(PER_PIECE); PIECES];
+	let (mut one_file, mut sixteen_files) = (std::time::Duration::MAX, std::time::Duration::MAX);
+	for _ in 0..5 {
+		one_file = one_file.min(qif_parse_time(&whole));
+		sixteen_files = sixteen_files.min(pieces.iter().map(|piece| qif_parse_time(piece)).sum());
+	}
+	let ratio = one_file.as_secs_f64() / sixteen_files.as_secs_f64();
 	assert!(
-		ratio < 8.0,
-		"4x the accounts took {ratio:.1}x as long ({small:?} to {large:?})"
+		ratio < 4.0,
+		"one file took {ratio:.1}x as long as sixteen ({one_file:?} against {sixteen_files:?})"
 	);
 }
 

@@ -582,7 +582,7 @@ fn a_real_file_reviewed_twice_after_importing_it_adds_nothing() {
 	);
 	assert!(first.losses.iter().any(|l| {
 		l.message
-			.starts_with("1 row has a type that doesn't match the sign")
+			== "1 row has a type that doesn't match the sign of the amount. It's imported with the amount as given."
 	}));
 	for r in &first.rows {
 		let id = staged.transactions[r.index].external_id.clone();
@@ -711,40 +711,72 @@ fn typed_rows_all_alike(count: usize) -> BudgetData {
 	data
 }
 
-fn fastest_review(data: &BudgetData, rows: usize) -> std::time::Duration {
+/// `count` typed rows and `count` file rows, each spread over `groups` amounts.
+/// Within one amount every row is alike, and half the typed rows share the
+/// file's payee, so the same-payee and the any-payee lookups are both used.
+fn alike_within_each_amount(count: usize, groups: usize) -> (BudgetData, StagedTransactions) {
+	let amount = |n: usize| -450 - (n % groups) as i64;
+	let mut data = typed_rows_all_alike(count);
+	for (id, name) in [("p-cafe", "Corner Cafe"), ("p-other", "Other Place")] {
+		data.payees.insert(
+			veritas_domain::PayeeId::new(id),
+			veritas_domain::Payee {
+				id: veritas_domain::PayeeId::new(id),
+				name: name.to_owned(),
+				transfer_account: None,
+				favorite: false,
+				learn_categories: false,
+				tombstone: false,
+			},
+		);
+	}
+	for (n, typed) in data.transactions.values_mut().enumerate() {
+		typed.amount = Money::from_minor(amount(n));
+		typed.payee = Some(veritas_domain::PayeeId::new(if n % 2 == 0 {
+			"p-cafe"
+		} else {
+			"p-other"
+		}));
+	}
 	let plan = plan_of(
-		(0..rows)
-			.map(|_| row(None, 10, -450, "Corner Cafe"))
+		(0..count)
+			.map(|n| row(None, 10, amount(n), "Corner Cafe"))
 			.collect(),
 	);
+	(data, plan)
+}
+
+fn review_time(data: &BudgetData, plan: &StagedTransactions) -> std::time::Duration {
 	let context = ReviewContext {
 		data,
 		target: &AccountId::new("checking"),
 		provider: ProviderId::OFX,
 		today: day(31),
 	};
-	(0..5)
-		.map(|_| {
-			let started = std::time::Instant::now();
-			let _ = review(&context, &plan, 0);
-			started.elapsed()
-		})
-		.min()
-		.unwrap()
+	let started = std::time::Instant::now();
+	let _ = review(&context, plan, 0);
+	started.elapsed()
 }
 
-/// A file of identical rows against a budget of identical typed rows makes
-/// every staged row a candidate for every typed row. Linear is 4x the time for
-/// 4x the rows, quadratic is 16x, and 8 splits them without a limit that
-/// depends on how fast the machine is.
+/// The same rows are all alike in one amount, or alike within each of eight
+/// amounts. A file row is a candidate for every typed row of its amount, so
+/// when matching is linear both take the same time, and when it is quadratic
+/// the single amount takes 8x as long. 2 separates them. Both take about as
+/// long and are timed in turns, so a busy machine slows them alike. Comparing
+/// two sizes did not hold up on an oversubscribed CPU.
 #[test]
-fn matching_time_grows_in_proportion_to_the_rows_when_every_row_is_alike_imp_6_4() {
-	let small = fastest_review(&typed_rows_all_alike(2_000), 2_000);
-	let large = fastest_review(&typed_rows_all_alike(8_000), 8_000);
-	let ratio = large.as_secs_f64() / small.as_secs_f64();
+fn matching_time_does_not_depend_on_how_many_rows_are_alike_imp_6_4() {
+	let (one_amount, one_plan) = alike_within_each_amount(4_000, 1);
+	let (eight_amounts, eight_plan) = alike_within_each_amount(4_000, 8);
+	let (mut alike, mut spread) = (std::time::Duration::MAX, std::time::Duration::MAX);
+	for _ in 0..15 {
+		alike = alike.min(review_time(&one_amount, &one_plan));
+		spread = spread.min(review_time(&eight_amounts, &eight_plan));
+	}
+	let ratio = alike.as_secs_f64() / spread.as_secs_f64();
 	assert!(
-		ratio < 8.0,
-		"4x the rows took {ratio:.1}x as long ({small:?} to {large:?})"
+		ratio < 2.0,
+		"rows alike in one amount took {ratio:.1}x as long as in eight ({alike:?} against {spread:?})"
 	);
 }
 

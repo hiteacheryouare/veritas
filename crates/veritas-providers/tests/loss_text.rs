@@ -9,9 +9,9 @@ use veritas_domain::{
 	TransactionId,
 };
 use veritas_providers::{
-	Correction, CorrectionAction, ImportInput, ImportOptions, ImportProvider, LossKind, OfxImport,
-	PlanContent, ProviderId, QifImport, ReviewContext, StagedAccount, StagedAccountKind,
-	StagedTransaction, StagedTransactions, review,
+	Correction, CorrectionAction, ImportInput, ImportOptions, ImportProvider, LossKind,
+	MAX_REJECTED_SAMPLE, OfxImport, PlanContent, ProviderId, QifImport, RejectedRow, ReviewContext,
+	StagedAccount, StagedAccountKind, StagedTransaction, StagedTransactions, review,
 };
 
 type Flag = fn(&mut StagedTransaction);
@@ -365,4 +365,254 @@ fn l17_investment_and_loan_statements() {
 			&lines_of(&parse(file(investments, loans))),
 		);
 	}
+	for (investments, loans, first, second) in [
+		(1, 1, "1 investment statement was", "1 loan statement was"),
+		(
+			2,
+			3,
+			"2 investment statements were",
+			"3 loan statements were",
+		),
+	] {
+		assert_eq!(
+			lines_of(&parse(file(investments, loans))),
+			[
+				(
+					LossKind::RefusedStatements,
+					investments,
+					format!("{first} left out. {tail}")
+				),
+				(
+					LossKind::RefusedStatements,
+					loans,
+					format!("{second} left out. {tail}")
+				),
+			],
+			"a file with both kinds says each on its own line, investments first"
+		);
+	}
+}
+
+fn assert_forms(kind: LossKind, flag: Flag, forms: [(usize, &str); 2]) {
+	for (n, expected) in forms {
+		let rows = (1..=n as u32).map(|d| row(d, flag)).collect();
+		let actual = reviewed_lines(&checking_budget(), &one_statement(rows));
+		assert_line(kind, n, expected, &actual);
+	}
+}
+
+#[test]
+fn l2_a_type_that_disagrees_with_the_sign() {
+	assert_forms(
+		LossKind::TypeDisagreesWithSign,
+		|r| r.type_mismatch = true,
+		[
+			(
+				1,
+				"1 row has a type that doesn't match the sign of the amount. It's imported with the amount as given.",
+			),
+			(
+				2,
+				"2 rows have a type that doesn't match the sign of the amount. They're imported with the amount as given.",
+			),
+		],
+	);
+}
+
+#[test]
+fn l3_categories_in_the_file() {
+	assert_forms(
+		LossKind::CategoriesNotImported,
+		|r| r.category_hint = Some("Food".to_owned()),
+		[
+			(1, "1 row had a category in the file that wasn't imported."),
+			(2, "2 rows had a category in the file that wasn't imported."),
+		],
+	);
+}
+
+#[test]
+fn l4_transfers_marked_in_the_file() {
+	assert_forms(
+		LossKind::TransfersAsOrdinary,
+		|r| r.transfer_hint = Some("Savings".to_owned()),
+		[
+			(
+				1,
+				"1 row is marked as a transfer in the file. It's imported as an ordinary row. Select both legs and choose Make transfer to link them.",
+			),
+			(
+				2,
+				"2 rows are marked as transfers in the file. They're imported as ordinary rows. Select both legs and choose Make transfer to link them.",
+			),
+		],
+	);
+}
+
+#[test]
+fn l6_split_rows_that_dont_add_up() {
+	assert_forms(
+		LossKind::SplitMismatch,
+		|r| r.split_mismatch = true,
+		[
+			(
+				1,
+				"1 split row didn't add up to its total and is imported as one row.",
+			),
+			(
+				2,
+				"2 split rows didn't add up to their total and are imported as one row.",
+			),
+		],
+	);
+}
+
+#[test]
+fn l9_rows_dated_after_today() {
+	assert_forms(
+		LossKind::FutureDated,
+		|r| r.date = CivilDate::new(2027, 1, 1).unwrap(),
+		[
+			(1, "1 row is dated after today."),
+			(2, "2 rows are dated after today."),
+		],
+	);
+}
+
+#[test]
+fn l13_an_original_currency() {
+	assert_forms(
+		LossKind::OriginalCurrency,
+		|r| r.original_currency = true,
+		[
+			(
+				1,
+				"1 row carries an original currency. It wasn't converted.",
+			),
+			(
+				2,
+				"2 rows carry an original currency. They weren't converted.",
+			),
+		],
+	);
+}
+
+#[test]
+fn l14_a_transaction_type_that_was_not_kept() {
+	assert_forms(
+		LossKind::TransactionTypeNotKept,
+		|r| r.other_type = true,
+		[
+			(
+				1,
+				"1 row had a transaction type (such as interest, fee or transfer) that was not kept.",
+			),
+			(
+				2,
+				"2 rows had a transaction type (such as interest, fee or transfer) that was not kept.",
+			),
+		],
+	);
+}
+
+#[test]
+fn l15_bank_fields_that_are_not_kept() {
+	assert_forms(
+		LossKind::ExtraFields,
+		|r| r.extra_fields = true,
+		[
+			(
+				1,
+				"1 row has bank fields (merchant codes, payee addresses) that Veritas doesn't keep.",
+			),
+			(
+				2,
+				"2 rows have bank fields (merchant codes, payee addresses) that Veritas doesn't keep.",
+			),
+		],
+	);
+}
+
+fn rejected(position: String, reason: &str) -> RejectedRow {
+	RejectedRow {
+		account: 0,
+		position,
+		reason: reason.to_owned(),
+	}
+}
+
+#[test]
+fn l1_names_the_first_rows_it_could_not_read_by_position_and_reason() {
+	let mut text = "!Type:Bank\nD1/5/26\nT-5.00\n^\n".to_owned();
+	for n in 0..MAX_REJECTED_SAMPLE + 5 {
+		text.push_str(if n % 2 == 0 {
+			"T-1.00\n^\n"
+		} else {
+			"D1/6/26\n^\n"
+		});
+	}
+	let plan = QifImport
+		.parse(
+			&ImportInput {
+				bytes: text.as_bytes(),
+				file_name: "x.qif",
+			},
+			&ImportOptions::default(),
+		)
+		.unwrap();
+	let expected: Vec<RejectedRow> = (0..MAX_REJECTED_SAMPLE)
+		.map(|n| {
+			let reason = if n % 2 == 0 {
+				"it has no date"
+			} else {
+				"it has no amount"
+			};
+			rejected(format!("line {}", 5 + 2 * n), reason)
+		})
+		.collect();
+	assert_eq!(
+		plan.rejected,
+		expected,
+		"the first {MAX_REJECTED_SAMPLE} of {}, in file order",
+		MAX_REJECTED_SAMPLE + 5
+	);
+	let PlanContent::Transactions(staged) = &plan.content else {
+		panic!("expected transactions");
+	};
+	assert_line(
+		LossKind::Unreadable,
+		MAX_REJECTED_SAMPLE + 5,
+		"25 rows couldn't be read and left out.",
+		&reviewed_lines(&checking_budget(), staged),
+	);
+}
+
+#[test]
+fn l1_names_an_unreadable_ofx_row_by_its_number_in_the_statement() {
+	let text = "<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD</CURDEF>\
+		<BANKACCTFROM><BANKID>1</BANKID><ACCTID>1234</ACCTID><ACCTTYPE>CHECKING</ACCTTYPE></BANKACCTFROM>\
+		<BANKTRANLIST>\
+		<STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20260105</DTPOSTED><TRNAMT>-5.00</TRNAMT><FITID>1</FITID><NAME>Shop</NAME></STMTTRN>\
+		<STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20260106</DTPOSTED><TRNAMT>abc</TRNAMT><FITID>2</FITID><NAME>Shop</NAME></STMTTRN>\
+		<STMTTRN><TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20260107</DTPOSTED><TRNAMT>-1.234</TRNAMT><FITID>3</FITID><NAME>Shop</NAME></STMTTRN>\
+		</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>";
+	let plan = OfxImport
+		.parse(
+			&ImportInput {
+				bytes: text.as_bytes(),
+				file_name: "x.ofx",
+			},
+			&ImportOptions::default(),
+		)
+		.unwrap();
+	assert_eq!(
+		plan.rejected,
+		[
+			rejected("transaction 2".to_owned(), "its amount isn't a number"),
+			rejected(
+				"transaction 3".to_owned(),
+				"its amount has a fraction of a cent"
+			),
+		]
+	);
 }
