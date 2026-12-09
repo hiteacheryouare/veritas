@@ -57,6 +57,12 @@ Each is a list of rows under `budget`. A deleted row keeps `tombstone: true` so 
 | `account_identities`, `category_emoji` | The emoji, bank logo or image (base64 PNG) an account shows, and a category's emoji. |
 | `import_sources` | Where each imported transaction came from: provider, account, the file's own id, the fingerprint, and the import batch. This is what keeps a second import of the same file from adding anything. |
 
+### Settings
+
+`settings` holds the Veritas settings a budget has set, as `{ "key", "value" }` pairs with the value as text. The known keys are `entity_name`, `migration.offered`, `migration.dismissed`, `amount_scale` and `paycheck.typical_deposit`. The importer refuses a key it doesn't know.
+
+`paycheck.typical_deposit` is the typical deposit: **net take-home pay, the deposit the bank shows, never gross**. Its value is a JSON object kept as text, `{"amount":240000,"cadence":"every_two_weeks","account_id":"…"}`. `amount` is an integer in minor units above 0, `cadence` is `weekly`, `every_two_weeks`, `twice_monthly`, `monthly` or `varies`, and `account_id` is left out when no account was named. Unlike the rest of the file, `amount` here is an integer and not a decimal string, because the value is text Veritas stores as is. A value Veritas can't read is ignored when the budget is opened. The AI snapshot (snapshot-1) never includes it. Only the veritas-providers reader reads it back today; the app has no JSON budget import yet.
+
 ## Reading it back
 
 An import of this file replaces nothing on its own. It builds a new budget and the user decides what to do with it.

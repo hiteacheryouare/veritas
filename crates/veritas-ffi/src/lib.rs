@@ -32,6 +32,7 @@ mod tax_setup;
 #[cfg(test)]
 mod test_support;
 mod to_budget;
+mod typical_deposit;
 mod undo;
 mod wrapped;
 
@@ -142,6 +143,7 @@ pub use to_budget::{
 	HoldPreview, ToBudgetActions, ToBudgetBlock, ToBudgetFill, ToBudgetFillReason, ToBudgetHold,
 	ToBudgetPlanView, ToBudgetSkip, ToBudgetSkipReason, ToBudgetState,
 };
+pub use typical_deposit::{DepositCadence, TypicalDeposit, TypicalDepositInput};
 pub use wrapped::{
 	WrappedCategory, WrappedFact, WrappedGroup, WrappedMeasure, WrappedMonth, WrappedMonthEnd,
 	WrappedNoSpend, WrappedPayee, WrappedPriorYear, WrappedReachedGoal, WrappedReport,

@@ -24,8 +24,9 @@ use std::thread::Thread;
 
 use serde_json::{Value, json};
 use veritas_ffi::{
-	CancelToken, Command, FfiError, Month, Session, TaxBucket, TaxSummary, TaxTagMeaning,
-	TransactionDraft, WrappedFact, WrappedReport,
+	CancelToken, Command, DepositCadence, FfiError, Month, Session, TaxBucket, TaxSummary,
+	TaxTagMeaning, TransactionDraft, TypicalDeposit, TypicalDepositInput, WrappedFact,
+	WrappedReport,
 };
 
 const TODAY: &str = "2026-11-13";
@@ -879,6 +880,76 @@ fn the_entity_name_is_one_undo_step_survives_a_reopen_and_actual_reads_the_file(
 			("migration.offered".to_owned(), "0".to_owned()),
 			("schema_version".to_owned(), "1".to_owned()),
 		]
+	);
+}
+
+#[test]
+fn the_typical_deposit_survives_undo_a_reopen_and_rides_in_the_exported_file() {
+	let scratch = Scratch::new("typical-deposit");
+	let session = import(&scratch);
+	assert_eq!(session.typical_deposit().unwrap(), None);
+
+	let deposit = TypicalDepositInput {
+		amount: 240_000,
+		cadence: DepositCadence::EveryTwoWeeks,
+		account_id: Some(CHECKING.to_owned()),
+	};
+	perform(
+		&session,
+		Command::SetTypicalDeposit {
+			deposit: Some(deposit.clone()),
+		},
+	);
+	let expected = TypicalDeposit {
+		amount: 240_000,
+		cadence: DepositCadence::EveryTwoWeeks,
+		account_id: Some(CHECKING.to_owned()),
+	};
+	assert_eq!(session.typical_deposit().unwrap(), Some(expected.clone()));
+	refused(
+		&session,
+		Command::SetTypicalDeposit {
+			deposit: Some(TypicalDepositInput {
+				amount: 0,
+				..deposit.clone()
+			}),
+		},
+	);
+
+	session.undo().unwrap();
+	assert_eq!(session.typical_deposit().unwrap(), None);
+	session.redo().unwrap();
+
+	let session = reopen(&scratch, session);
+	assert_eq!(session.typical_deposit().unwrap(), Some(expected));
+
+	let Some(oracle) = oracle() else {
+		return;
+	};
+	let zip = scratch.join("deposit.zip");
+	export(&session, &zip);
+	let dump = node(&oracle, &["dump", &zip]);
+	let meta = veritas_rows(&dump, "veritas_meta", "key");
+	assert!(
+		meta.contains(&(
+			"paycheck.typical_deposit".to_owned(),
+			format!(r#"{{"amount":240000,"cadence":"every_two_weeks","account_id":"{CHECKING}"}}"#)
+		)),
+		"{meta:?}"
+	);
+	assert!(
+		!actual_tables(&dump).to_string().contains("typical_deposit"),
+		"no Actual table holds it"
+	);
+
+	perform(&session, Command::SetTypicalDeposit { deposit: None });
+	let cleared = scratch.join("cleared.zip");
+	export(&session, &cleared);
+	let dump = node(&oracle, &["dump", &cleared]);
+	assert!(
+		!veritas_rows(&dump, "veritas_meta", "key")
+			.iter()
+			.any(|(key, _)| key == "paycheck.typical_deposit")
 	);
 }
 

@@ -11,7 +11,9 @@ struct WorkspaceWindow: View {
 		library: LaunchEnvironment.library(),
 		localSettings: LaunchEnvironment.localSettings(),
 		recents: LaunchEnvironment.recentBudgets,
-		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport
+		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport,
+		hints: LaunchEnvironment.hints,
+		offersBankFile: true
 	)
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
 	@State private var splash = LaunchEnvironment.launchSplash()
@@ -28,7 +30,16 @@ struct WorkspaceWindow: View {
 	var body: some View {
 		@Bindable var model = model
 		Group {
-			if model.phase == .open, Self.buildsWorkspace(during: splash?.stage) {
+			if let flow = model.onboarding {
+				OnboardingView(
+					flow: flow,
+					chooseZip: chooseActualZip,
+					isCovered: splash?.isShown == true,
+					lockupMoved: { if splash?.isShown == true { emptyLockup = $0 } }
+				)
+			} else if let lesson = model.lessonReplay {
+				LessonReplayView(lesson: lesson, close: model.endLessonReplay)
+			} else if model.phase == .open, Self.buildsWorkspace(during: splash?.stage) {
 				WorkspaceView(model: model, tour: tour)
 					.environment(\.launchCovers, splash?.isShown == true)
 					.environment(\.sidebarLockupMoved, splash?.isShown == true ? { sidebarLockup = $0 } : nil)
@@ -73,11 +84,6 @@ struct WorkspaceWindow: View {
 			guard shown, let stub = LaunchEnvironment.transactionFileWithoutPanel else { return }
 			model.isTransactionFilePickerShown = false
 			model.reviewTransactionFile(stub.data, named: stub.name)
-		}
-		.sheet(item: $model.newBudgetSetup) { setup in
-			NewBudgetSheet(setup: setup) { budget in
-				Task { await model.finishNewBudget(budget) }
-			}
 		}
 		.sheet(item: $model.sheet) { sheet in
 			if sheet == .integrityReport {
@@ -124,13 +130,23 @@ struct WorkspaceWindow: View {
 			storedBudgetDirectory = directory?.path(percentEncoded: false) ?? ""
 			if directory == nil {
 				tour.stop()
-			} else {
+			} else if model.onboarding == nil {
 				Task { tour.offer(await model.tourBudget()) }
+			}
+		}
+		// The coach marks and the upgrade offer wait for onboarding to end.
+		.onChange(of: model.onboarding?.id) { _, id in
+			guard id == nil, model.phase == .open else { return }
+			Task {
+				tour.offer(await model.tourBudget())
+				if tour.current == nil, model.upgradeOfferPending {
+					await model.presentPendingUpgrade()
+				}
 			}
 		}
 		// Ryan: the tour first, then the upgrade offer once it's finished or skipped.
 		.onChange(of: model.upgradeOfferPending) { _, pending in
-			guard pending else { return }
+			guard pending, model.onboarding == nil else { return }
 			Task {
 				tour.offer(await model.tourBudget())
 				if tour.current == nil {
@@ -149,6 +165,7 @@ struct WorkspaceWindow: View {
 			if await !model.restore(directory: directory), directory != nil {
 				storedBudgetDirectory = ""
 			}
+			model.startOnboardingIfFirstLaunch()
 			// Normally the phase change has released it already; this covers a launch with no budget to open.
 			splash?.openFinished()
 		}
@@ -195,6 +212,10 @@ struct WorkspaceWindow: View {
 	}
 
 	private func importActualZip(_ zip: URL) async {
-		await model.importActualZip(zip)
+		if let flow = model.onboarding {
+			await flow.importActualZip(zip)
+		} else {
+			await model.importActualZip(zip)
+		}
 	}
 }
