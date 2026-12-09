@@ -13,9 +13,9 @@ final class ExportJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		chooseExport("Export as YNAB CSV…", in: app)
 		let dialog = reviewDialog(in: app)
-		XCTAssertTrue(dialog.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Before you save'")).firstMatch.exists)
+		XCTAssertTrue(dialog.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Before you save", "Before you save")).firstMatch.exists)
 		XCTAssertTrue(
-			dialog.staticTexts.matching(NSPredicate(format: "label CONTAINS 'into YNAB by file'")).firstMatch.exists,
+			dialog.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "into YNAB by file", "into YNAB by file")).firstMatch.exists,
 			"the loss line is shown before saving"
 		)
 		attachScreenshot(of: app, named: "ynab-review", wholeScreen: true)
@@ -32,7 +32,7 @@ final class ExportJourneyTests: XCTestCase {
 		chooseExport("Export as OFX…", in: app)
 		let dialog = reviewDialog(in: app)
 		XCTAssertTrue(
-			dialog.staticTexts.matching(NSPredicate(format: "label CONTAINS 'into an OFX file'")).firstMatch.exists,
+			dialog.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "into an OFX file", "into an OFX file")).firstMatch.exists,
 			"the loss line is shown before saving"
 		)
 		attachScreenshot(of: app, named: "ofx-review", wholeScreen: true)
