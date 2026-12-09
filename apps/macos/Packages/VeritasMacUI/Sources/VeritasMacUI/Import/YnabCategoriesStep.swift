@@ -125,18 +125,24 @@ struct YnabCategoriesStep: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			Text(YnabWords.createdHeading).font(.text(.body, weight: .semibold))
 			GroupedRows {
-				ForEach(Array(preview.groups.enumerated()), id: \.offset) { position, group in
-					if position > 0 { Divider().padding(.leading, Spacing.s4) }
-					VStack(alignment: .leading, spacing: Spacing.s1) {
-						Text(group.name).font(.text(.body, weight: .semibold))
-						Text(group.categories.joined(separator: ", ")).font(.text(.caption)).foregroundStyle(.textSecondary)
-					}
-					.padding(.horizontal, Spacing.s4)
-					.padding(.vertical, Spacing.s2)
-					.frame(maxWidth: .infinity, alignment: .leading)
+				createdRow(name: preview.incomeGroup, categories: preview.incomeCategories)
+					.accessibilityIdentifier("ynab.created.income")
+				ForEach(Array(preview.groups.enumerated()), id: \.offset) { _, group in
+					Divider().padding(.leading, Spacing.s4)
+					createdRow(name: group.name, categories: group.categories)
 				}
 			}
 		}
 		.accessibilityIdentifier("ynab.created")
+	}
+
+	private func createdRow(name: String, categories: [String]) -> some View {
+		VStack(alignment: .leading, spacing: Spacing.s1) {
+			Text(name).font(.text(.body, weight: .semibold))
+			Text(categories.joined(separator: ", ")).font(.text(.caption)).foregroundStyle(.textSecondary)
+		}
+		.padding(.horizontal, Spacing.s4)
+		.padding(.vertical, Spacing.s2)
+		.frame(maxWidth: .infinity, alignment: .leading)
 	}
 }

@@ -85,6 +85,7 @@ struct YnabImportSheet: View {
 					.buttonStyle(.borderedProminent)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canContinue)
+					.accessibilityValue(model.isStale || model.isLoading ? "updating" : "ready")
 					.accessibilityIdentifier("ynab.continue")
 			}
 		}

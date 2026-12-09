@@ -147,6 +147,7 @@ impl World {
 			spec,
 			&Basics::from_prefs(&self.data().format),
 			today(),
+			&CancelToken::default(),
 		)
 		.unwrap()
 	}
@@ -158,6 +159,7 @@ impl World {
 				spec: spec.clone(),
 				today: today(),
 				now_ms: NOW_MS,
+				cancel: CancelToken::default(),
 			})
 			.map(|_| ())
 	}
@@ -1215,12 +1217,94 @@ fn the_import_grows_in_step_with_the_file() {
 	);
 }
 
+/// A register with `categories` different categories spread over `groups` groups, and a spec that
+/// hides and keeps every one of them, so the request grows with the categories too.
+fn many_categories(categories: usize, groups: usize) -> (Vec<NamedFile>, Spec) {
+	let lines: Vec<String> = (0..categories)
+		.map(|n| {
+			row(
+				"CHK",
+				"2026-03-02",
+				"Shop",
+				&format!("Group {}|Category {n}", n % groups),
+				"-1.00",
+			)
+		})
+		.collect();
+	let mut spec = types(&[("CHK", Checking)]);
+	for n in 0..categories {
+		let named = source(&format!("Group {}", n % groups), &format!("Category {n}"));
+		spec.hidden.push(named.clone());
+		spec.payment.push((named, PaymentChoice::Keep));
+	}
+	(vec![register_of(&lines)], spec)
+}
+
+fn preview_time(files: &[NamedFile], spec: &Spec) -> std::time::Duration {
+	let started = std::time::Instant::now();
+	let prepared = prepare(
+		files,
+		spec,
+		&Basics::from_format(&usd()),
+		today(),
+		&CancelToken::default(),
+	)
+	.unwrap();
+	let took = started.elapsed();
+	assert!(prepared.blockers.is_empty(), "{:?}", prepared.blockers);
+	took
+}
+
+/// One preview of 8,000 categories against eight previews of 1,000, summed. While the work is linear
+/// in the categories and groups the two cost the same; a loop over every pair of names, or a lookup
+/// that walks a list, makes the single preview slower. Both are timed in turns, so a busy machine slows them alike.
+#[test]
+fn preview_time_grows_linearly_with_the_categories_and_groups() {
+	for groups in [1, 8_000] {
+		let whole = many_categories(8_000, groups.min(8_000));
+		let pieces: Vec<_> = (0..8)
+			.map(|_| many_categories(1_000, groups.min(1_000)))
+			.collect();
+		let (mut one, mut eight) = (std::time::Duration::MAX, std::time::Duration::MAX);
+		for _ in 0..5 {
+			one = one.min(preview_time(&whole.0, &whole.1));
+			eight = eight.min(
+				pieces
+					.iter()
+					.map(|(files, spec)| preview_time(files, spec))
+					.sum(),
+			);
+		}
+		let ratio = one.as_secs_f64() / eight.as_secs_f64();
+		assert!(
+			ratio < 2.0,
+			"one preview of 8,000 categories in {groups} groups took {ratio:.1}x as long as eight of 1,000 ({one:?} against {eight:?})"
+		);
+	}
+}
+
+#[test]
+fn a_cancelled_preview_stops_before_it_reads_the_files() {
+	let (files, spec) = many_categories(50, 5);
+	let cancel = CancelToken::default();
+	cancel.cancel();
+	let outcome = prepare(
+		&files,
+		&spec,
+		&Basics::from_format(&usd()),
+		today(),
+		&cancel,
+	);
+	assert!(matches!(outcome, Err(CoreError::Cancelled)));
+}
+
 fn command(files: Vec<NamedFile>, spec: Spec) -> YnabImport {
 	YnabImport {
 		files,
 		spec,
 		today: today(),
 		now_ms: NOW_MS,
+		cancel: CancelToken::default(),
 	}
 }
 
@@ -1299,6 +1383,51 @@ fn legs_one_day_apart_are_offered_as_transfers_after_the_import() {
 		.find(|row| row.amount.minor() == -10_000)
 		.unwrap();
 	assert_eq!(pairs[0].first, out.id);
+}
+
+#[test]
+fn rows_that_came_from_a_bank_file_are_never_offered_as_transfer_legs() {
+	let mut world = open_world();
+	let files = [register_of(&[
+		row("CHK", "2026-03-31", "Transfer : SAV", "", "-100.00"),
+		row("SAV", "2026-04-01", "Transfer : CHK", "", "100.00"),
+	])];
+	let spec = types(&[("CHK", Checking), ("SAV", Savings)]);
+	world.import(&files, &spec).unwrap();
+	let mut data = world.data().clone();
+	assert_eq!(veritas_session::ynab_import::transfer_pairs(&data).len(), 1);
+	let leg = world.rows("CHK")[0].id.clone();
+	data.import_sources.insert(
+		leg,
+		veritas_domain::ImportSource {
+			provider: "ofx".to_owned(),
+			account: world.account("CHK"),
+			external_id: Some("f1".to_owned()),
+			fingerprint: None,
+			batch: "b1".to_owned(),
+		},
+	);
+	assert!(veritas_session::ynab_import::transfer_pairs(&data).is_empty());
+}
+
+#[test]
+fn a_hidden_income_pick_is_hidden_by_the_group_it_came_from() {
+	let files = [
+		register_of(&[row(
+			"CHK",
+			"2026-01-01",
+			"Employer",
+			"Earnings|Paycheck",
+			"3000.00",
+		)]),
+		plan(&["Jan 2026|Earnings|Paycheck|0.00|3000.00|0.00"]),
+	];
+	let mut spec = types(&[("CHK", Checking)]);
+	spec.income = IncomeAnswer::Pick(source("Earnings", "Paycheck"));
+	spec.hidden = vec![source("Earnings", "Paycheck")];
+	let mut world = open_world();
+	world.import(&files, &spec).unwrap();
+	assert!(world.data().categories[&world.named("Paycheck")].hidden);
 }
 
 #[test]
@@ -1412,6 +1541,7 @@ fn amounts_that_add_past_what_an_integer_holds_are_refused() {
 		&spec,
 		&Basics::from_prefs(&world.data().format),
 		today(),
+		&CancelToken::default(),
 	);
 	match refused {
 		Err(CoreError::Invalid(text)) => {

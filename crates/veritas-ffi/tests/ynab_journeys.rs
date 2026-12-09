@@ -295,3 +295,33 @@ fn a_chosen_off_budget_or_loan_type_carries_the_import_warnings() {
 	);
 	assert!(loan[1].starts_with("This account is a loan."));
 }
+
+#[test]
+fn a_blank_income_group_name_blocks_and_the_income_group_is_listed() {
+	let typed = [
+		("Checking", NewAccountKind::Checking),
+		("Savings", NewAccountKind::Savings),
+	];
+	let preview = block_on(ynab_preview(request(pair(), &typed), CancelToken::new())).unwrap();
+	assert_eq!(preview.income_group, "Income");
+	assert_eq!(
+		preview.income_categories.first().map(String::as_str),
+		Some("Starting Balances")
+	);
+
+	let mut blank = request(pair(), &typed);
+	blank.income_group_name = Some(String::new());
+	let blocked = block_on(ynab_preview(blank, CancelToken::new())).unwrap();
+	assert!(blocked.blockers.iter().any(|blocker| matches!(
+		blocker,
+		YnabBlocker::Names { problems } if problems.iter().any(|text| text == "Name the income group.")
+	)));
+}
+
+#[test]
+fn a_cancelled_preview_answers_cancelled() {
+	let cancel = CancelToken::new();
+	cancel.cancel();
+	let outcome = block_on(ynab_preview(request(pair(), &[]), cancel));
+	assert!(matches!(outcome, Err(FfiError::Cancelled)));
+}

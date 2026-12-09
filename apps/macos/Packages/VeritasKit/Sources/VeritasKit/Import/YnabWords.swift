@@ -81,7 +81,7 @@ public enum YnabWords {
 			lines.append(summary.categories == 1 ? "1 category will be created." : "\(summary.categories) categories will be created.")
 		}
 		if summary.imported > 0 {
-			lines.append("Money in \(format.currency(summary.moneyIn)), money out \(format.currency(abs(summary.moneyOut))).")
+			lines.append("Money in \(format.currency(summary.moneyIn)), money out \(format.currency(summary.moneyOut)).")
 		}
 		return lines
 	}

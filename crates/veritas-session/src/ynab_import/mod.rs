@@ -7,7 +7,8 @@
 mod analyze;
 mod write;
 
-use std::collections::BTreeSet;
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use veritas_domain::{
@@ -216,6 +217,17 @@ pub struct Layout {
 }
 
 impl Layout {
+	/// The names of the categories made in the income group, in order.
+	pub fn income_categories(&self, analysis: &Analysis) -> Vec<String> {
+		std::iter::once(STARTING_BALANCES.to_owned())
+			.chain(self.income_category.clone())
+			.chain(
+				self.picked
+					.map(|at| analysis.sources[at].source.category.clone()),
+			)
+			.collect()
+	}
+
 	pub fn created_categories(&self) -> usize {
 		self.groups
 			.iter()
@@ -228,20 +240,20 @@ impl Layout {
 
 fn layout_of(analysis: &Analysis, spec: &Spec) -> Layout {
 	let mut groups: Vec<GroupPlan> = Vec::new();
+	let mut group_at: HashMap<&str, usize> = HashMap::new();
 	for (at, info) in analysis.sources.iter().enumerate() {
 		if info.placement != Placement::Expense {
 			continue;
 		}
-		match groups
-			.iter_mut()
-			.find(|group| group.name == info.source.group)
-		{
-			Some(group) => group.categories.push(at),
-			None => groups.push(GroupPlan {
+		let next = groups.len();
+		let index = *group_at.entry(info.source.group.as_str()).or_insert(next);
+		if index == next {
+			groups.push(GroupPlan {
 				name: info.source.group.clone(),
-				categories: vec![at],
-			}),
+				categories: Vec::new(),
+			});
 		}
+		groups[index].categories.push(at);
 	}
 	let name = |edited: &Option<String>, default: &str| {
 		edited
@@ -261,60 +273,62 @@ fn layout_of(analysis: &Analysis, spec: &Spec) -> Layout {
 	}
 }
 
+/// Names that differ only in case, found in one pass: each later name is reported against the first one.
+fn case_clashes<'a>(names: impl Iterator<Item = &'a str>, mut found: impl FnMut(&str, &str)) {
+	let mut first: HashMap<String, &str> = HashMap::new();
+	for name in names {
+		match first.entry(name.to_uppercase()) {
+			Entry::Occupied(earlier) => found(earlier.get(), name),
+			Entry::Vacant(slot) => {
+				slot.insert(name);
+			}
+		}
+	}
+}
+
 fn name_problems(analysis: &Analysis, layout: &Layout) -> Vec<String> {
 	let mut problems = Vec::new();
-	let same = |a: &str, b: &str| a.to_uppercase() == b.to_uppercase();
 	if layout.income_group.is_empty() {
 		problems.push("Name the income group.".to_owned());
 	}
 	if layout.income_category.as_deref() == Some("") {
 		problems.push("Name the income category.".to_owned());
 	}
-	let mut group_names: Vec<&str> = layout.groups.iter().map(|g| g.name.as_str()).collect();
-	group_names.push(layout.income_group.as_str());
-	for (at, a) in group_names.iter().enumerate() {
-		for b in &group_names[at + 1..] {
-			if same(a, b) {
-				problems.push(format!(
-					"The groups {a} and {b} have the same name. Rename one."
-				));
-			}
-		}
-	}
+	let group_names = layout
+		.groups
+		.iter()
+		.map(|group| group.name.as_str())
+		.chain(std::iter::once(layout.income_group.as_str()));
+	case_clashes(group_names, |a, b| {
+		problems.push(format!(
+			"The groups {a} and {b} have the same name. Rename one."
+		));
+	});
 	for group in &layout.groups {
-		let names: Vec<&str> = group
+		let names = group
 			.categories
 			.iter()
-			.map(|at| analysis.sources[*at].source.category.as_str())
-			.collect();
-		for (at, a) in names.iter().enumerate() {
-			for b in &names[at + 1..] {
-				if same(a, b) {
-					problems.push(format!(
-						"{} has two categories named {a} and {b}. Rename one.",
-						group.name
-					));
-				}
-			}
-		}
+			.map(|at| analysis.sources[*at].source.category.as_str());
+		case_clashes(names, |a, b| {
+			problems.push(format!(
+				"{} has two categories named {a} and {b}. Rename one.",
+				group.name
+			));
+		});
 	}
-	let mut income_names: Vec<&str> = vec![STARTING_BALANCES];
-	if let Some(name) = layout.income_category.as_deref() {
-		income_names.push(name);
-	}
-	if let Some(at) = layout.picked {
-		income_names.push(analysis.sources[at].source.category.as_str());
-	}
-	for (at, a) in income_names.iter().enumerate() {
-		for b in &income_names[at + 1..] {
-			if same(a, b) {
-				problems.push(format!(
-					"{} has two categories named {a} and {b}. Rename one.",
-					layout.income_group
-				));
-			}
-		}
-	}
+	let income_names = std::iter::once(STARTING_BALANCES)
+		.chain(layout.income_category.as_deref())
+		.chain(
+			layout
+				.picked
+				.map(|at| analysis.sources[at].source.category.as_str()),
+		);
+	case_clashes(income_names, |a, b| {
+		problems.push(format!(
+			"{} has two categories named {a} and {b}. Rename one.",
+			layout.income_group
+		));
+	});
 	problems
 }
 
@@ -361,6 +375,7 @@ pub fn prepare(
 	spec: &Spec,
 	basics: &Basics,
 	today: CivilDate,
+	cancel: &CancelToken,
 ) -> Result<Prepared, CoreError> {
 	let inputs: Vec<InputFile<'_>> = files
 		.iter()
@@ -371,6 +386,7 @@ pub fn prepare(
 		.collect();
 	let opened = ynab::open(&inputs)?;
 	let read = ynab::read_all(&opened, &basics.marks(), spec.date_order, today)?;
+	cancel.check()?;
 	let mut blockers: Vec<Blocker> = Vec::new();
 	for block in &read.blocks {
 		blockers.push(match block {
@@ -396,7 +412,7 @@ pub fn prepare(
 			});
 		}
 	}
-	let analysis = analyze::analyze(read, spec, today);
+	let analysis = analyze::analyze(read, spec, today, cancel)?;
 	if analysis.counts.overflow {
 		return Err(invalid(
 			"The amounts in these files add up to more than Veritas can hold, so they can't be imported.",
@@ -495,11 +511,12 @@ pub fn prepare(
 	push(loss::spending_transfers(counts.spending_transfers));
 	push(loss::accounts_open(analysis.accounts.len()));
 	push(loss::no_starting_row(counts.no_starting_row));
+	let hidden: HashSet<&Source> = spec.hidden.iter().collect();
 	let visible = analysis
 		.sources
 		.iter()
 		.filter(|info| matches!(info.placement, Placement::Expense | Placement::Picked))
-		.filter(|info| !spec.hidden.contains(&info.source))
+		.filter(|info| !hidden.contains(&info.source))
 		.count();
 	push(loss::hidden_state(visible));
 	if plan_read {
@@ -580,12 +597,14 @@ pub struct YnabImport {
 	pub spec: Spec,
 	pub today: CivilDate,
 	pub now_ms: f64,
+	/// Stops the read of the files that `plan` repeats. Never cancelled by default.
+	pub cancel: CancelToken,
 }
 
 impl Command for YnabImport {
 	fn plan(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
 		let basics = Basics::from_prefs(&data.format);
-		let prepared = prepare(&self.files, &self.spec, &basics, self.today)?;
+		let prepared = prepare(&self.files, &self.spec, &basics, self.today, &self.cancel)?;
 		if let Some(blocker) = prepared.first_blocker() {
 			return Err(invalid(blocker.message()));
 		}
@@ -613,6 +632,7 @@ impl<B: Backend> Session<B> {
 			&import.spec,
 			&Basics::from_format(format),
 			import.today,
+			cancel,
 		)?;
 		if let Some(blocker) = prepared.first_blocker() {
 			return Err(invalid(blocker.message()));
@@ -632,15 +652,22 @@ impl<B: Backend> Session<B> {
 			.and_then(|()| cancel.check());
 		if let Err(error) = written {
 			drop(session);
-			let _ = std::fs::remove_dir_all(budget_dir);
-			return Err(error);
+			return Err(match std::fs::remove_dir_all(budget_dir) {
+				Ok(()) => error,
+				Err(left) => CoreError::Io(format!(
+					"The import stopped ({error}), and the unfinished budget at {} couldn't be removed ({left}). Move that folder to the Trash.",
+					budget_dir.display()
+				)),
+			});
 		}
 		Ok(session)
 	}
 }
 
-/// After the import: rows that came over as a transfer leg with no partner, and are
+/// Right after the import: rows that came over as a transfer leg with no partner, and are
 /// each other's only partner within the match window, by structure only (YNAB-7.4).
+/// Rows that came from a bank file (they have an import source) are never offered, so a
+/// later OFX or CSV import's "Payment: Thank you" is not mistaken for a leg.
 pub fn transfer_pairs(data: &BudgetData) -> Vec<crate::csv_import::TransferPair> {
 	let rows: Vec<&Transaction> = data
 		.transactions
@@ -649,6 +676,7 @@ pub fn transfer_pairs(data: &BudgetData) -> Vec<crate::csv_import::TransferPair>
 			crate::transactions::alive(data, row)
 				&& row.transfer.is_none()
 				&& row.split == veritas_domain::SplitRole::None
+				&& !data.import_sources.contains_key(&row.id)
 				&& row
 					.imported_payee
 					.as_deref()

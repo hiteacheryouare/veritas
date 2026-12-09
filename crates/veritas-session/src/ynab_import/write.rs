@@ -97,20 +97,33 @@ fn find_ids(work: &BudgetData, prepared: &Prepared) -> Result<Ids, CoreError> {
 	let layout = &prepared.layout;
 	let sources = &prepared.analysis.sources;
 	let missing = || CoreError::Internal("a created category was not found".to_owned());
+	let mut groups: HashMap<(bool, &str), &veritas_domain::CategoryGroupId> = HashMap::new();
+	for group in work
+		.category_groups
+		.values()
+		.filter(|group| !group.tombstone)
+	{
+		groups.insert((group.is_income, group.name.as_str()), &group.id);
+	}
+	let mut categories: HashMap<(&veritas_domain::CategoryGroupId, &str), &CategoryId> =
+		HashMap::new();
+	for category in work
+		.categories
+		.values()
+		.filter(|category| !category.tombstone)
+	{
+		categories.insert((&category.group, category.name.as_str()), &category.id);
+	}
 	let group_named = |name: &str, is_income: bool| {
-		work.category_groups
-			.values()
-			.find(|group| !group.tombstone && group.is_income == is_income && group.name == name)
-			.map(|group| group.id.clone())
+		groups
+			.get(&(is_income, name))
+			.map(|id| (*id).clone())
 			.ok_or_else(missing)
 	};
 	let category_in = |group: &veritas_domain::CategoryGroupId, name: &str| {
-		work.categories
-			.values()
-			.find(|category| {
-				!category.tombstone && &category.group == group && category.name == name
-			})
-			.map(|category| category.id.clone())
+		categories
+			.get(&(group, name))
+			.map(|id| (*id).clone())
 			.ok_or_else(missing)
 	};
 	let income_group = group_named(&layout.income_group, true)?;
@@ -185,6 +198,25 @@ fn notes_of(memo: &str, flag: &str) -> Option<String> {
 	}
 }
 
+/// The created (group, category) names of every category the user hid, found by the YNAB group and category it came from.
+fn hidden_categories(prepared: &Prepared, spec: &Spec) -> HashSet<(String, String)> {
+	let asked: HashSet<&super::Source> = spec.hidden.iter().collect();
+	let sources = &prepared.analysis.sources;
+	let layout = &prepared.layout;
+	let mut hidden = HashSet::new();
+	let created = layout
+		.groups
+		.iter()
+		.flat_map(|group| group.categories.iter().map(|at| (group.name.as_str(), *at)))
+		.chain(layout.picked.map(|at| (layout.income_group.as_str(), at)));
+	for (group, at) in created {
+		if asked.contains(&sources[at].source) {
+			hidden.insert((group.to_owned(), sources[at].source.category.clone()));
+		}
+	}
+	hidden
+}
+
 pub(super) fn rows(
 	data: &BudgetData,
 	prepared: &Prepared,
@@ -208,11 +240,7 @@ pub(super) fn rows(
 	let income_group = kept_income_group(&work);
 	let groups = starter_groups(&work, prepared, income_group.as_ref());
 	let mut category_rows = plan_starter_categories(&work, &groups)?;
-	let hidden: HashSet<(String, String)> = spec
-		.hidden
-		.iter()
-		.map(|source| (source.group.clone(), source.category.clone()))
-		.collect();
+	let hidden = hidden_categories(prepared, spec);
 	let mut group_names: HashMap<veritas_domain::CategoryGroupId, String> = HashMap::new();
 	for row in &mut category_rows {
 		match row {

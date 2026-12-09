@@ -4,6 +4,7 @@
 //! from them. There is no budget yet, so the preview is a free function and the
 //! import is a `Session` constructor.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -31,7 +32,7 @@ pub struct YnabFile {
 }
 
 /// A category as the files name it.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, uniffi::Record)]
 pub struct YnabSource {
 	pub group: String,
 	pub category: String,
@@ -82,10 +83,10 @@ pub struct YnabRequest {
 	/// Categories the user ticked to hide (YNAB-5.3).
 	#[uniffi(default = [])]
 	pub hidden: Vec<YnabSource>,
-	/// The created income group's name, "Income" when `nil`.
+	/// The created income group's name, "Income" when `nil`. A blank text blocks the import (`names`).
 	#[uniffi(default = None)]
 	pub income_group_name: Option<String>,
-	/// The created income category's name, "Income" when `nil`.
+	/// The created income category's name, "Income" when `nil`. A blank text blocks the import (`names`).
 	#[uniffi(default = None)]
 	pub income_category_name: Option<String>,
 	/// `YYYY-MM-DD`, the shell's local date.
@@ -127,6 +128,7 @@ pub struct YnabSummary {
 	pub accounts: u32,
 	pub categories: u32,
 	pub money_in: i64,
+	/// The size of the money that went out, so never negative.
 	pub money_out: i64,
 	pub first_month: Option<Month>,
 	pub last_month: Option<Month>,
@@ -146,6 +148,7 @@ pub struct YnabAccountLine {
 	pub name: String,
 	pub rows: u32,
 	pub money_in: i64,
+	/// The size of the money that went out, so never negative.
 	pub money_out: i64,
 	/// Rows whose category the account would lose if it were typed off budget (YNAB-4.2).
 	pub rows_losing_category: u32,
@@ -262,6 +265,8 @@ pub struct YnabPreview {
 	pub income_group: String,
 	pub income_category: Option<String>,
 	pub picked_income: Option<YnabSource>,
+	/// The categories made in the income group, in order: Starting Balances, the income category when there is one, and the one the user picked.
+	pub income_categories: Vec<String>,
 	pub groups: Vec<YnabCreatedGroup>,
 	pub date_proof: YnabDateProof,
 	pub date_samples: Vec<YnabDateSample>,
@@ -383,12 +388,13 @@ fn files_of(request: &YnabRequest) -> Vec<NamedFile> {
 		.collect()
 }
 
-fn import_of(request: &YnabRequest) -> Result<YnabImport, CoreError> {
+fn import_of(request: &YnabRequest, cancel: &CoreCancel) -> Result<YnabImport, CoreError> {
 	Ok(YnabImport {
 		files: files_of(request),
 		spec: spec_of(request),
 		today: civil_date(&request.today)?,
 		now_ms: crate::commands::now_ms(),
+		cancel: cancel.clone(),
 	})
 }
 
@@ -451,7 +457,8 @@ fn preview_of(prepared: &Prepared, request: &YnabRequest) -> YnabPreview {
 				.collect(),
 		})
 		.collect();
-	let hidden: Vec<&YnabSource> = request.hidden.iter().collect();
+	let hidden: HashSet<&YnabSource> = request.hidden.iter().collect();
+	let no_activity: HashSet<usize> = analysis.no_activity.iter().copied().collect();
 	let categories = sources
 		.iter()
 		.enumerate()
@@ -469,8 +476,8 @@ fn preview_of(prepared: &Prepared, request: &YnabRequest) -> YnabPreview {
 				payment_structure: info.evidence.structural,
 				payment_proposal: info.evidence.proposal,
 				group_is_payments: info.evidence.group_text,
-				no_activity: analysis.no_activity.contains(&at),
-				hidden: hidden.contains(&&line),
+				no_activity: no_activity.contains(&at),
+				hidden: hidden.contains(&line),
 				source: line,
 			}
 		})
@@ -514,6 +521,7 @@ fn preview_of(prepared: &Prepared, request: &YnabRequest) -> YnabPreview {
 		income_question,
 		income_group: prepared.layout.income_group.clone(),
 		income_category: prepared.layout.income_category.clone(),
+		income_categories: prepared.layout.income_categories(analysis),
 		picked_income: prepared
 			.layout
 			.picked
@@ -615,7 +623,11 @@ fn preview(request: &YnabRequest, cancel: &CoreCancel) -> Result<YnabPreview, Ff
 			&spec_of(request),
 			&basics,
 			civil_date(&request.today)?,
+			cancel,
 		)?;
+		if cancel.is_cancelled() {
+			return Err(CoreError::Cancelled);
+		}
 		Ok(preview_of(&prepared, request))
 	})
 }
@@ -644,7 +656,7 @@ impl Core<veritas_actual::Store> {
 				Path::new(directory),
 				name,
 				&veritas_domain::NumberFormat::from(&request.format),
-				&import_of(request)?,
+				&import_of(request, cancel)?,
 				SessionOptions::default(),
 				cancel,
 			)

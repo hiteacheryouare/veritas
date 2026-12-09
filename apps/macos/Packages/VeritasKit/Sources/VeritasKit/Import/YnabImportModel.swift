@@ -206,6 +206,7 @@ public final class YnabImportModel: Identifiable {
 
 	private func changed() {
 		guard !currencyCode.isEmpty else { return }
+		generation += 1
 		isStale = true
 		problem = nil
 		refreshTask?.cancel()
@@ -223,10 +224,6 @@ public final class YnabImportModel: Identifiable {
 	}
 
 	private var request: YnabRequest {
-		func named(_ text: String) -> String? {
-			let trimmed = text.trimmingCharacters(in: .whitespaces)
-			return trimmed.isEmpty ? nil : trimmed
-		}
 		return YnabRequest(
 			files: files,
 			format: NumberFormat(currency: currencyCode.isEmpty ? nil : currencyCode, style: numberStyle, hideDecimals: false),
@@ -236,8 +233,8 @@ public final class YnabImportModel: Identifiable {
 			income: income,
 			payment: paymentChoices.map { YnabPaymentChoice(source: $0.key, notImported: $0.value) },
 			hidden: hidden.sorted { ($0.group, $0.category) < ($1.group, $1.category) },
-			incomeGroupName: named(incomeGroupName),
-			incomeCategoryName: named(incomeCategoryName),
+			incomeGroupName: incomeGroupName.trimmingCharacters(in: .whitespaces),
+			incomeCategoryName: incomeCategoryName.trimmingCharacters(in: .whitespaces),
 			today: today
 		)
 	}
@@ -263,6 +260,7 @@ public final class YnabImportModel: Identifiable {
 
 	/// Keeps the user's choices through a recount. An income answer for a category the question no longer lists is asked again (YNAB-4.2).
 	private func adopt(_ shown: YnabPreview) {
+		guard !shown.blockers.contains(where: \.readsNothing) else { return }
 		let accounts = Set(shown.accounts.map(\.name))
 		accountKinds = accountKinds.filter { accounts.contains($0.key) }
 		switch income {
@@ -301,6 +299,14 @@ extension YnabBlocker {
 		switch self {
 		case .dateOrder, .decimalMark, .nothingReadable, .currency: true
 		case .accountTypes, .income, .names: false
+		}
+	}
+
+	/// A preview with one of these has read no rows, so it lists no accounts or categories and says nothing about the user's choices.
+	var readsNothing: Bool {
+		switch self {
+		case .dateOrder, .decimalMark, .nothingReadable: true
+		case .currency, .accountTypes, .income, .names: false
 		}
 	}
 

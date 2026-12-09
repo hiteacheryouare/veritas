@@ -1,12 +1,16 @@
 //! What the records of a YNAB export become, given the user's choices
 //! (docs/finance/ynab-import-export.md YNAB-4 to YNAB-8). Nothing here writes.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use veritas_domain::{CivilDate, NewAccountKind, YearMonth};
+use veritas_domain::{CivilDate, CoreError, NewAccountKind, YearMonth};
 use veritas_providers::ynab::{PlanOutcome, Read};
 
 use super::{IncomeAnswer, PaymentChoice, Source, Spec};
+use crate::CancelToken;
+
+/// How many records or categories go by between looks at the cancel token.
+const CANCEL_EVERY: usize = 2048;
 
 const MARKERS: [&str; 4] = ["Transfer : ", "Transfer: ", "Payment : ", "Payment: "];
 const PAYMENT_GROUP: &str = "Credit Card Payments";
@@ -267,7 +271,19 @@ fn month_of(date: CivilDate) -> YearMonth {
 	date.year_month()
 }
 
-pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
+pub fn analyze(
+	read: Read,
+	spec: &Spec,
+	today: CivilDate,
+	cancel: &CancelToken,
+) -> Result<Analysis, CoreError> {
+	let tick = |at: usize| {
+		if at.is_multiple_of(CANCEL_EVERY) {
+			cancel.check()
+		} else {
+			Ok(())
+		}
+	};
 	let records = &read.records;
 	let mut names: Vec<String> = Vec::new();
 	let mut account_index: HashMap<&str, usize> = HashMap::new();
@@ -280,15 +296,14 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 		}
 		account_of.push(at);
 	}
+	let typed: HashMap<&str, NewAccountKind> = spec
+		.account_types
+		.iter()
+		.map(|(account, kind)| (account.as_str(), *kind))
+		.collect();
 	let kinds: Vec<Option<NewAccountKind>> = names
 		.iter()
-		.map(|name| {
-			spec.account_types
-				.iter()
-				.rev()
-				.find(|(account, _)| account == name)
-				.map(|(_, kind)| *kind)
-		})
+		.map(|name| typed.get(name.as_str()).copied())
 		.collect();
 	let off: Vec<Option<bool>> = kinds
 		.iter()
@@ -309,6 +324,7 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 	let mut pair: Vec<Option<usize>> = vec![None; records.len()];
 	let mut by_leg: HashMap<(usize, CivilDate, i64), Vec<usize>> = HashMap::new();
 	for (at, record) in records.iter().enumerate() {
+		tick(at)?;
 		if marker[at].is_some() && record.amount != 0 {
 			by_leg
 				.entry((account_of[at], record.date, record.amount))
@@ -317,6 +333,7 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 		}
 	}
 	for at in 0..records.len() {
+		tick(at)?;
 		let (Some(other), true) = (marker[at], pair[at].is_none()) else {
 			continue;
 		};
@@ -339,6 +356,7 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 	let mut starting = vec![false; records.len()];
 	let mut earliest: HashMap<usize, usize> = HashMap::new();
 	for (at, record) in records.iter().enumerate() {
+		tick(at)?;
 		let is_start = record
 			.payee
 			.as_deref()
@@ -411,6 +429,7 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 		}
 	}
 	for (at, info) in sources.iter_mut().enumerate() {
+		tick(at)?;
 		let name_matches = account_names.contains(info.source.category.as_str());
 		let records_of = carried.get(&at).map_or(&[][..], Vec::as_slice);
 		let structural = name_matches
@@ -426,14 +445,17 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 			proposal: (name_matches && !structural) || (group_text && !name_matches),
 		};
 	}
+	let chosen: HashMap<&Source, PaymentChoice> = spec
+		.payment
+		.iter()
+		.map(|(source, choice)| (source, *choice))
+		.collect();
 	let not_imported: Vec<bool> = sources
 		.iter()
 		.map(|info| {
-			spec.payment
-				.iter()
-				.rev()
-				.find(|(source, _)| *source == info.source)
-				.map_or(info.evidence.structural, |(_, choice)| {
+			chosen
+				.get(&info.source)
+				.map_or(info.evidence.structural, |choice| {
 					*choice == PaymentChoice::NotImported
 				})
 		})
@@ -444,9 +466,11 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 		.enumerate()
 		.any(|(at, record)| record.is_rta() && off[account_of[at]] == Some(false));
 	let mut candidates: Vec<usize> = Vec::new();
+	let mut candidate_set: HashSet<usize> = HashSet::new();
 	let mut candidate_rows: HashMap<usize, usize> = HashMap::new();
 	if !rta_matched {
 		for (at, record) in records.iter().enumerate() {
+			tick(at)?;
 			let Some(source) = record_source[at] else {
 				continue;
 			};
@@ -458,7 +482,7 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 			{
 				continue;
 			}
-			if !candidates.contains(&source) {
+			if candidate_set.insert(source) {
 				candidates.push(source);
 			}
 			*candidate_rows.entry(source).or_default() += 1;
@@ -480,6 +504,7 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 	let picked = answered.flatten();
 
 	for (at, info) in sources.iter_mut().enumerate() {
+		tick(at)?;
 		let every_row_off_budget = info.rows > 0
 			&& carried
 				.get(&at)
@@ -517,6 +542,7 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 	let mut rows: Vec<RowPlan> = Vec::with_capacity(records.len());
 	let mut loses_category: Vec<usize> = vec![0; names.len()];
 	for (at, record) in records.iter().enumerate() {
+		tick(at)?;
 		let account = account_of[at];
 		if record.date > today {
 			counts.future += 1;
@@ -583,7 +609,8 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 	for (at, row) in rows.iter().enumerate() {
 		row_of[row.record] = Some(at);
 	}
-	for row in &rows {
+	for (at, row) in rows.iter().enumerate() {
+		tick(at)?;
 		let Some(other) = row.partner else { continue };
 		if row.record > other {
 			continue;
@@ -637,6 +664,7 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 		})
 		.collect();
 	for (at, record) in records.iter().enumerate() {
+		tick(at)?;
 		let info = &mut accounts[account_of[at]];
 		info.rows += 1;
 		if record.amount >= 0 {
@@ -670,6 +698,7 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 		}
 	}
 	for (at, record) in records.iter().enumerate() {
+		tick(at)?;
 		let Some(payee) = record.payee.as_deref() else {
 			continue;
 		};
@@ -776,7 +805,8 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 	}
 
 	let mut spent: HashMap<(usize, YearMonth), i64> = HashMap::new();
-	for row in &rows {
+	for (at, row) in rows.iter().enumerate() {
+		tick(at)?;
 		if let Cat::Source(source) = row.cat {
 			let slot = spent
 				.entry((source, month_of(records[row.record].date)))
@@ -808,7 +838,8 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 		0
 	};
 
-	Analysis {
+	cancel.check()?;
+	Ok(Analysis {
 		read,
 		accounts,
 		account_of,
@@ -833,7 +864,7 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 		not_in_plan,
 		first_month,
 		last_month,
-	}
+	})
 }
 
 /// YNAB-8.1 and YNAB-8.2, over stored integers. Also counts the overspent

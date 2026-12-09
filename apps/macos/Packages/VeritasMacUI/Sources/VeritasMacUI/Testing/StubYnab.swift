@@ -31,7 +31,7 @@ enum StubYnab {
 			blockers: blockers,
 			summary: YnabSummary(
 				registerRecords: 6, imported: 6, refused: 0, accounts: 2, categories: leavesOutVisa ? 3 : 4,
-				moneyIn: 250_000, moneyOut: -91_450, firstMonth: Month(year: 2026, month: 10), lastMonth: Month(year: 2026, month: 11)
+				moneyIn: 250_000, moneyOut: 91_450, firstMonth: Month(year: 2026, month: 10), lastMonth: Month(year: 2026, month: 11)
 			),
 			losses: [
 				"Targets and category notes aren't in a YNAB export. Set goals now lists envelopes that look like savings goals.",
@@ -39,7 +39,7 @@ enum StubYnab {
 			],
 			accounts: accounts.enumerated().map { index, name in
 				YnabAccountLine(
-					name: name, rows: index == 0 ? 4 : 2, moneyIn: index == 0 ? 250_000 : 0, moneyOut: index == 0 ? -40_000 : -51_450,
+					name: name, rows: index == 0 ? 4 : 2, moneyIn: index == 0 ? 250_000 : 0, moneyOut: index == 0 ? 40_000 : 51_450,
 					rowsLosingCategory: 0, hasStartingRow: false, evidence: index == 1 ? [.creditCard] : [],
 					proposed: index == 1 ? .creditCard : nil, chosen: kinds[name],
 					warnings: []
@@ -59,6 +59,7 @@ enum StubYnab {
 			incomeGroup: incomeGroup,
 			incomeCategory: picked == nil ? "Income" : nil,
 			pickedIncome: picked,
+			incomeCategories: ["Starting Balances"] + (picked == nil ? ["Income"] : ["Paycheck"]),
 			groups: [YnabCreatedGroup(name: "Everyday", categories: ["Groceries", "Dining", "Old envelope"])],
 			dateProof: .proven(format: .yearMonthDay),
 			dateSamples: [],

@@ -17,7 +17,7 @@ struct YnabReviewStep: View {
 				.accessibilityIdentifier("ynab.plan")
 				if !preview.losses.isEmpty {
 					VStack(alignment: .leading, spacing: Spacing.s1) {
-						ForEach(preview.losses, id: \.self) { line in
+						ForEach(Array(preview.losses.enumerated()), id: \.offset) { _, line in
 							Text(line).font(.text(.caption)).foregroundStyle(.textSecondary)
 						}
 					}
@@ -27,7 +27,7 @@ struct YnabReviewStep: View {
 				YnabRefusedRows(model: model)
 				if !model.accountWarnings.isEmpty {
 					VStack(alignment: .leading, spacing: Spacing.s1) {
-						ForEach(model.accountWarnings, id: \.self) { line in
+						ForEach(Array(model.accountWarnings.enumerated()), id: \.offset) { _, line in
 							Text(line).font(.text(.caption)).foregroundStyle(.textSecondary)
 						}
 					}
@@ -38,11 +38,11 @@ struct YnabReviewStep: View {
 					VStack(alignment: .leading, spacing: Spacing.s2) {
 						Text(YnabWords.paymentReviewHeading).font(.text(.body, weight: .semibold))
 						Text(text).foregroundStyle(.textSecondary)
-						ForEach(preview.paymentReview, id: \.category) { review in
+						ForEach(Array(preview.paymentReview.enumerated()), id: \.offset) { _, review in
 							Text("\(review.category): \(model.format.currency(review.total))").font(.text(.caption))
-						ForEach(YnabWords.paymentMonths(review, format: model.format), id: \.self) { line in
-							Text(line).font(.text(.caption)).foregroundStyle(.textSecondary).padding(.leading, Spacing.s3)
-						}
+							ForEach(Array(YnabWords.paymentMonths(review, format: model.format).enumerated()), id: \.offset) { _, line in
+								Text(line).font(.text(.caption)).foregroundStyle(.textSecondary).padding(.leading, Spacing.s3)
+							}
 						}
 					}
 					.accessibilityIdentifier("ynab.paymentReview")
