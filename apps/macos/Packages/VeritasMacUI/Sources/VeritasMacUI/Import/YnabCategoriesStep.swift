@@ -45,6 +45,7 @@ struct YnabCategoriesStep: View {
 			.accessibilityIdentifier("ynab.income")
 			Text(YnabWords.incomeNote).font(.text(.caption)).foregroundStyle(.textSecondary)
 		}
+		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("ynab.incomeQuestion")
 	}
 
