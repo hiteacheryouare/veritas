@@ -582,7 +582,7 @@ fn a_real_file_reviewed_twice_after_importing_it_adds_nothing() {
 	);
 	assert!(first.losses.iter().any(|l| {
 		l.message
-			.starts_with("1 row has a type that doesn't match the sign")
+			== "1 row has a type that doesn't match the sign of the amount. It's imported with the amount as given."
 	}));
 	for r in &first.rows {
 		let id = staged.transactions[r.index].external_id.clone();
@@ -700,4 +700,235 @@ fn a_type_the_plan_doesnt_keep_is_listed_l14() {
 		line(&two).unwrap(),
 		"2 rows had a transaction type (such as interest, fee or transfer) that was not kept."
 	);
+}
+
+fn typed_rows_all_alike(count: usize) -> BudgetData {
+	let mut data = budget();
+	for n in 0..count {
+		let r = entered(&format!("t{n:06}"), 10, -450);
+		data.transactions.insert(r.id.clone(), r);
+	}
+	data
+}
+
+/// `count` typed rows and `count` file rows, each spread over `groups` amounts.
+/// Within one amount every row is alike, and half the typed rows share the
+/// file's payee, so the same-payee and the any-payee lookups are both used.
+fn alike_within_each_amount(count: usize, groups: usize) -> (BudgetData, StagedTransactions) {
+	let amount = |n: usize| -450 - (n % groups) as i64;
+	let mut data = typed_rows_all_alike(count);
+	for (id, name) in [("p-cafe", "Corner Cafe"), ("p-other", "Other Place")] {
+		data.payees.insert(
+			veritas_domain::PayeeId::new(id),
+			veritas_domain::Payee {
+				id: veritas_domain::PayeeId::new(id),
+				name: name.to_owned(),
+				transfer_account: None,
+				favorite: false,
+				learn_categories: false,
+				tombstone: false,
+			},
+		);
+	}
+	for (n, typed) in data.transactions.values_mut().enumerate() {
+		typed.amount = Money::from_minor(amount(n));
+		typed.payee = Some(veritas_domain::PayeeId::new(if n % 2 == 0 {
+			"p-cafe"
+		} else {
+			"p-other"
+		}));
+	}
+	let plan = plan_of(
+		(0..count)
+			.map(|n| row(None, 10, amount(n), "Corner Cafe"))
+			.collect(),
+	);
+	(data, plan)
+}
+
+fn review_time(data: &BudgetData, plan: &StagedTransactions) -> std::time::Duration {
+	let context = ReviewContext {
+		data,
+		target: &AccountId::new("checking"),
+		provider: ProviderId::OFX,
+		today: day(31),
+	};
+	let started = std::time::Instant::now();
+	let _ = review(&context, plan, 0);
+	started.elapsed()
+}
+
+/// One review of 4,000 alike rows against eight reviews of 500, summed. When
+/// matching is linear in the rows the two cost the same; anything that grows
+/// with the rows per amount or with the whole budget makes the single review
+/// slower. Both are timed in turns, so a busy machine slows them alike.
+#[test]
+fn matching_time_grows_linearly_with_the_rows_imp_6_4() {
+	let (whole, whole_plan) = alike_within_each_amount(4_000, 1);
+	let pieces: Vec<_> = (0..8).map(|_| alike_within_each_amount(500, 1)).collect();
+	let (mut one, mut eight) = (std::time::Duration::MAX, std::time::Duration::MAX);
+	for _ in 0..15 {
+		one = one.min(review_time(&whole, &whole_plan));
+		eight = eight.min(
+			pieces
+				.iter()
+				.map(|(data, plan)| review_time(data, plan))
+				.sum(),
+		);
+	}
+	let ratio = one.as_secs_f64() / eight.as_secs_f64();
+	assert!(
+		ratio < 2.0,
+		"one review of 4,000 rows took {ratio:.1}x as long as eight of 500 ({one:?} against {eight:?})"
+	);
+}
+
+#[test]
+fn identical_rows_are_paired_in_id_order_and_the_rest_stay_new_imp_6_4() {
+	let data = typed_rows_all_alike(3);
+	let plan = plan_of((0..5).map(|_| row(None, 10, -450, "Corner Cafe")).collect());
+	let result = review(
+		&ReviewContext {
+			data: &data,
+			target: &AccountId::new("checking"),
+			provider: ProviderId::OFX,
+			today: day(31),
+		},
+		&plan,
+		0,
+	);
+	let found: Vec<(String, usize)> = statuses(&result)
+		.into_iter()
+		.filter_map(|s| match s {
+			RowStatus::Matched { existing, others } => Some((existing.to_string(), others)),
+			_ => None,
+		})
+		.collect();
+	assert_eq!(
+		found,
+		vec![
+			("t000000".to_owned(), 2),
+			("t000001".to_owned(), 2),
+			("t000002".to_owned(), 2)
+		]
+	);
+	assert_eq!(
+		statuses(&result)
+			.iter()
+			.filter(|s| **s == RowStatus::New)
+			.count(),
+		2
+	);
+}
+
+/// IMP-6.4 written the slow, obvious way: every pair, sorted by distance, file
+/// order, same payee, then id, and taken greedily.
+fn reference_matches(
+	typed: &[(String, u32, i64, String)],
+	file: &[(u32, i64, String)],
+) -> Vec<Option<(String, usize)>> {
+	let mut pairs = Vec::new();
+	let mut fits = vec![0_usize; file.len()];
+	for (position, (date, amount, payee)) in file.iter().enumerate() {
+		for (candidate, (_, d, a, p)) in typed.iter().enumerate() {
+			let distance = i64::from(*d).abs_diff(i64::from(*date)) as i64;
+			if a == amount && distance <= 4 {
+				fits[position] += 1;
+				let same_payee = !payee.is_empty() && p == payee;
+				pairs.push((
+					distance,
+					position,
+					!same_payee,
+					typed[candidate].0.clone(),
+					candidate,
+				));
+			}
+		}
+	}
+	pairs.sort();
+	let mut taken = std::collections::HashSet::new();
+	let mut done = std::collections::HashSet::new();
+	let mut out = vec![None; file.len()];
+	for (_, position, _, id, candidate) in pairs {
+		if done.contains(&position) || taken.contains(&candidate) {
+			continue;
+		}
+		taken.insert(candidate);
+		done.insert(position);
+		out[position] = Some((id, fits[position] - 1));
+	}
+	out
+}
+
+#[test]
+fn the_pairing_agrees_with_the_slow_reference_on_crowded_inputs_imp_6_4() {
+	let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+	let mut next = |bound: u64| {
+		seed ^= seed << 13;
+		seed ^= seed >> 7;
+		seed ^= seed << 17;
+		seed % bound
+	};
+	let payees = ["", "Corner Cafe", "Gas", "corner  cafe"];
+	for round in 0..300 {
+		let mut data = budget();
+		let mut typed = Vec::new();
+		for n in 0..next(14) {
+			let id = format!("t{:02}", next(40) * 100 + n);
+			let date = 8 + next(8) as u32;
+			let amount = -100 * (1 + next(2) as i64);
+			let payee = payees[next(4) as usize];
+			let mut r = entered(&id, date, amount);
+			if !payee.is_empty() {
+				let payee_id = veritas_domain::PayeeId::new(format!("p{payee}"));
+				data.payees.insert(
+					payee_id.clone(),
+					veritas_domain::Payee {
+						id: payee_id.clone(),
+						name: payee.to_owned(),
+						transfer_account: None,
+						favorite: false,
+						learn_categories: false,
+						tombstone: false,
+					},
+				);
+				r.payee = Some(payee_id);
+			}
+			if data.transactions.contains_key(&r.id) {
+				continue;
+			}
+			typed.push((id, date, amount, veritas_providers::normalize_payee(payee)));
+			data.transactions.insert(r.id.clone(), r);
+		}
+		let file: Vec<(u32, i64, String)> = (0..next(14))
+			.map(|_| {
+				(
+					8 + next(8) as u32,
+					-100 * (1 + next(2) as i64),
+					payees[next(4) as usize].to_owned(),
+				)
+			})
+			.collect();
+		let result = run(
+			&data,
+			ProviderId::OFX,
+			file.iter().map(|(d, a, p)| row(None, *d, *a, p)).collect(),
+		);
+		let normalized: Vec<(u32, i64, String)> = file
+			.iter()
+			.map(|(d, a, p)| (*d, *a, veritas_providers::normalize_payee(p)))
+			.collect();
+		let expected = reference_matches(&typed, &normalized);
+		let got: Vec<Option<(String, usize)>> = statuses(&result)
+			.into_iter()
+			.map(|s| match s {
+				RowStatus::Matched { existing, others } => Some((existing.to_string(), others)),
+				_ => None,
+			})
+			.collect();
+		assert_eq!(
+			got, expected,
+			"round {round}: typed {typed:?}, file {file:?}"
+		);
+	}
 }
