@@ -367,6 +367,14 @@ mod tests {
 			"2 card payment categories weren't imported. $50.00 was assigned to them in 3 months."
 		);
 		assert_eq!(
+			payment_categories(1, "$0.00", 0).message,
+			"1 card payment category wasn't imported."
+		);
+		assert_eq!(
+			payment_categories(2, "$0.00", 0).message,
+			"2 card payment categories weren't imported."
+		);
+		assert_eq!(
 			overspent(1).message,
 			"1 category month was overspent. Veritas takes overspending out of next month's To Budget, whether it was spent in cash or on a card."
 		);

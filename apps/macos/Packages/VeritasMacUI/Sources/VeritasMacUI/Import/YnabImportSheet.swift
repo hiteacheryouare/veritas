@@ -62,6 +62,10 @@ struct YnabImportSheet: View {
 
 	private var footer: some View {
 		HStack {
+			if model.isStale || model.isLoading {
+				ProgressView().controlSize(.small)
+					.accessibilityIdentifier("ynab.updating")
+			}
 			Spacer()
 			if model.step == .basics {
 				Button(YnabWords.cancelButton) { dismiss() }
@@ -85,7 +89,6 @@ struct YnabImportSheet: View {
 					.buttonStyle(.borderedProminent)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canContinue)
-					.accessibilityValue(model.isStale || model.isLoading ? "updating" : "ready")
 					.accessibilityIdentifier("ynab.continue")
 			}
 		}

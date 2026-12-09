@@ -1255,36 +1255,63 @@ fn preview_time(files: &[NamedFile], spec: &Spec) -> std::time::Duration {
 	took
 }
 
-/// One preview of 8,000 categories against eight previews of 1,000, summed. While the work is linear
-/// in the categories and groups the two cost the same; a loop over every pair of names, or a lookup
-/// that walks a list, makes the single preview slower. Both are timed in turns, so a busy machine slows them alike.
-#[test]
-fn preview_time_grows_linearly_with_the_categories_and_groups() {
-	for groups in [1, 8_000] {
-		let whole = many_categories(8_000, groups.min(8_000));
-		let pieces: Vec<_> = (0..8)
-			.map(|_| many_categories(1_000, groups.min(1_000)))
-			.collect();
-		let (mut one, mut eight) = (std::time::Duration::MAX, std::time::Duration::MAX);
-		for _ in 0..5 {
-			one = one.min(preview_time(&whole.0, &whole.1));
-			eight = eight.min(
-				pieces
-					.iter()
-					.map(|(files, spec)| preview_time(files, spec))
-					.sum(),
-			);
-		}
-		let ratio = one.as_secs_f64() / eight.as_secs_f64();
-		assert!(
-			ratio < 2.0,
-			"one preview of 8,000 categories in {groups} groups took {ratio:.1}x as long as eight of 1,000 ({one:?} against {eight:?})"
+/// One preview of `whole` against eight of `whole / 8`, summed. While the work is linear the two
+/// cost the same; a loop over every pair, or a lookup that walks a list, makes the single preview
+/// slower. Both are timed in turns and the best of five is kept, so a busy machine slows them alike.
+fn linear_in(what: &str, make: impl Fn(usize) -> (Vec<NamedFile>, Spec), whole: usize) {
+	let big = make(whole);
+	let pieces: Vec<_> = (0..8).map(|_| make(whole / 8)).collect();
+	let (mut one, mut eight) = (std::time::Duration::MAX, std::time::Duration::MAX);
+	for _ in 0..5 {
+		one = one.min(preview_time(&big.0, &big.1));
+		eight = eight.min(
+			pieces
+				.iter()
+				.map(|(files, spec)| preview_time(files, spec))
+				.sum(),
 		);
 	}
+	let ratio = one.as_secs_f64() / eight.as_secs_f64();
+	assert!(
+		ratio < 1.5,
+		"one preview of {whole} {what} took {ratio:.1}x as long as eight of {} ({one:?} against {eight:?})",
+		whole / 8
+	);
 }
 
 #[test]
-fn a_cancelled_preview_stops_before_it_reads_the_files() {
+fn preview_time_grows_linearly_with_the_categories_and_groups() {
+	linear_in("categories in one group", |n| many_categories(n, 1), 8_000);
+	linear_in(
+		"categories in as many groups",
+		|n| many_categories(n, n),
+		8_000,
+	);
+}
+
+/// `pairs` transfers of the same amount on the same day between the same two accounts, so every
+/// leg has every other leg as a candidate partner.
+fn alike_transfers(pairs: usize) -> (Vec<NamedFile>, Spec) {
+	let mut lines = Vec::with_capacity(pairs * 2);
+	for _ in 0..pairs {
+		lines.push(row("CHK", "2026-03-02", "Transfer : SAV", "", "-1.00"));
+	}
+	for _ in 0..pairs {
+		lines.push(row("SAV", "2026-03-02", "Transfer : CHK", "", "1.00"));
+	}
+	(
+		vec![register_of(&lines)],
+		types(&[("CHK", Checking), ("SAV", Savings)]),
+	)
+}
+
+#[test]
+fn preview_time_grows_linearly_with_alike_transfer_legs() {
+	linear_in("alike transfer pairs", alike_transfers, 8_000);
+}
+
+#[test]
+fn a_token_cancelled_before_the_call_makes_prepare_answer_cancelled() {
 	let (files, spec) = many_categories(50, 5);
 	let cancel = CancelToken::default();
 	cancel.cancel();
@@ -1296,6 +1323,54 @@ fn a_cancelled_preview_stops_before_it_reads_the_files() {
 		&cancel,
 	);
 	assert!(matches!(outcome, Err(CoreError::Cancelled)));
+}
+
+/// The analysis looks at the token inside its loops, not only between its phases: counting the looks
+/// over 5,000 records shows them, and stopping at any one of them cancels the preview.
+#[test]
+fn a_token_cancelled_in_the_middle_of_the_analysis_stops_it() {
+	let (files, spec) = many_categories(5_000, 50);
+	let basics = Basics::from_format(&usd());
+	let counting = CancelToken::default();
+	prepare(&files, &spec, &basics, today(), &counting).unwrap();
+	let looks = counting.checks_made();
+	assert!(
+		looks >= 30,
+		"only {looks} looks at the token over 5,000 records"
+	);
+	for stop in (0..looks).step_by(3).chain([looks - 1]) {
+		let token = CancelToken::cancelling_after(stop);
+		let outcome = prepare(&files, &spec, &basics, today(), &token);
+		assert!(
+			matches!(outcome, Err(CoreError::Cancelled)),
+			"stopping after {stop} of {looks} looks was not noticed"
+		);
+	}
+}
+
+#[test]
+fn totals_across_accounts_are_checked_too() {
+	let world = open_world();
+	let spec = types(&[("CHK", Checking), ("SAV", Savings)]);
+	let largest = "22517998136852.47";
+	let mut lines: Vec<String> = Vec::new();
+	for _ in 0..4_095 {
+		lines.push(row("CHK", "2026-03-02", "Windfall", "|", largest));
+		lines.push(row("SAV", "2026-03-02", "Windfall", "|", largest));
+	}
+	let refused = prepare(
+		&[register_of(&lines)],
+		&spec,
+		&Basics::from_prefs(&world.data().format),
+		today(),
+		&CancelToken::default(),
+	);
+	match refused {
+		Err(CoreError::Invalid(text)) => {
+			assert!(text.contains("more than Veritas can hold"), "{text}")
+		}
+		other => panic!("{:?}", other.map(|prepared| prepared.summary)),
+	}
 }
 
 fn command(files: Vec<NamedFile>, spec: Spec) -> YnabImport {

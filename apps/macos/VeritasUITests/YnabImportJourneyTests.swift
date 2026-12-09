@@ -39,12 +39,12 @@ final class YnabImportJourneyTests: XCTestCase {
 	func testEveryAccountNeedsATypeAndAcceptSuggestedSetsOnlyTheCreditCard() {
 		let app = openYnabSheet()
 		goToAccounts(app)
-		XCTAssertTrue(app.buttons["ynab.continue"].waitForReady())
+		XCTAssertTrue(element(app, "ynab.updating").waitForDisappearance())
 		XCTAssertFalse(app.buttons["ynab.continue"].isEnabled, "no account has a type yet")
 		XCTAssertTrue(app.buttons["ynab.acceptSuggested"].waitForEnabled())
 		app.buttons["ynab.acceptSuggested"].click()
 		XCTAssertTrue(app.buttons["ynab.acceptSuggested"].waitForDisabled(), "only the card had a proposal")
-		XCTAssertTrue(app.buttons["ynab.continue"].waitForReady())
+		XCTAssertTrue(element(app, "ynab.updating").waitForDisappearance())
 		XCTAssertFalse(app.buttons["ynab.continue"].isEnabled, "Checking still has no type")
 
 		element(app, "ynab.account.0.type").click()
@@ -64,7 +64,7 @@ final class YnabImportJourneyTests: XCTestCase {
 		app.buttons["ynab.continue"].click()
 
 		XCTAssertTrue(element(app, "ynab.incomeQuestion").waitForExistence(timeout: 5))
-		XCTAssertTrue(app.buttons["ynab.continue"].waitForReady())
+		XCTAssertTrue(element(app, "ynab.updating").waitForDisappearance())
 		XCTAssertFalse(app.buttons["ynab.continue"].isEnabled, "the income question has no default")
 		element(app, "ynab.income").click()
 		app.menuItems["Everyday › Paycheck"].click()
@@ -133,12 +133,6 @@ final class YnabImportJourneyTests: XCTestCase {
 }
 
 extension XCUIElement {
-	/// The Continue button says "ready" once the preview on screen answers every change made so far.
-	func waitForReady(timeout: TimeInterval = 5) -> Bool {
-		let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'ready'"), object: self)
-		return XCTWaiter().wait(for: [ready], timeout: timeout) == .completed
-	}
-
 	func waitForDisabled(timeout: TimeInterval = 5) -> Bool {
 		let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND isEnabled == false"), object: self)
 		return XCTWaiter().wait(for: [disabled], timeout: timeout) == .completed

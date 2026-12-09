@@ -10,11 +10,13 @@ private final class HoldingLibrary: BudgetLibrary, @unchecked Sendable {
 	private let lock = NSLock()
 	private var holdNext = false
 	private var held: CheckedContinuation<Void, Never>?
+	private var handedBack = 0
 
 	init(real: CoreBudgetLibrary) { self.real = real }
 
 	func holdNextPreview() { lock.withLock { holdNext = true } }
 	var isHolding: Bool { lock.withLock { held != nil } }
+	var previewsHandedBack: Int { lock.withLock { handedBack } }
 	func release() {
 		let waiting = lock.withLock { () -> CheckedContinuation<Void, Never>? in
 			defer { held = nil }
@@ -32,6 +34,7 @@ private final class HoldingLibrary: BudgetLibrary, @unchecked Sendable {
 		if holding {
 			await withCheckedContinuation { waiting in lock.withLock { held = waiting } }
 		}
+		lock.withLock { handedBack += 1 }
 		return shown
 	}
 
@@ -64,7 +67,8 @@ struct YnabStalePreviewTests {
 			workspace: workspace,
 			library: library,
 			files: [YnabFile(name: "checking-Register.csv", bytes: try Data(contentsOf: url))],
-			today: "2026-12-01"
+			today: "2026-12-01",
+			debounce: .seconds(1)
 		)
 		await model.load()
 		model.choose(currency: "USD")
@@ -76,7 +80,8 @@ struct YnabStalePreviewTests {
 		while !library.isHolding { try await Task.sleep(for: .milliseconds(10)) }
 		model.setKind(.savings, for: "Savings")
 		library.release()
-		try await Task.sleep(for: .milliseconds(60))
+		while library.previewsHandedBack < 1 { try await Task.sleep(for: .milliseconds(5)) }
+		for _ in 0..<50 { await Task.yield() }
 		#expect(model.isStale, "the preview that came back knows nothing of the second change")
 		#expect(!model.canContinue)
 		#expect(model.preview?.accounts.first { $0.name == "Savings" }?.chosen == nil)

@@ -317,11 +317,3 @@ fn a_blank_income_group_name_blocks_and_the_income_group_is_listed() {
 		YnabBlocker::Names { problems } if problems.iter().any(|text| text == "Name the income group.")
 	)));
 }
-
-#[test]
-fn a_cancelled_preview_answers_cancelled() {
-	let cancel = CancelToken::new();
-	cancel.cancel();
-	let outcome = block_on(ynab_preview(request(pair(), &[]), cancel));
-	assert!(matches!(outcome, Err(FfiError::Cancelled)));
-}

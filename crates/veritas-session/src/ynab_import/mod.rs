@@ -365,10 +365,6 @@ fn invalid(text: impl Into<String>) -> CoreError {
 	CoreError::Invalid(text.into())
 }
 
-fn saturating_sum(amounts: impl Iterator<Item = i64>) -> i64 {
-	amounts.fold(0i64, i64::saturating_add)
-}
-
 /// Reads the files under `spec` and says what an import would do. Nothing is written.
 pub fn prepare(
 	files: &[NamedFile],
@@ -445,17 +441,11 @@ pub fn prepare(
 		refused: read.refused.len(),
 		accounts: analysis.accounts.len(),
 		categories: layout.created_categories(),
-		money_in: saturating_sum(read.records.iter().map(|r| r.amount).filter(|a| *a >= 0)),
-		money_out: saturating_sum(
-			read.records
-				.iter()
-				.map(|r| r.amount)
-				.filter(|a| *a < 0)
-				.map(i64::saturating_neg),
-		),
+		money_in: analysis.money_in,
+		money_out: analysis.money_out,
 	};
 
-	let payment_total = saturating_sum(analysis.payment_review.iter().map(|r| r.total));
+	let payment_total = analysis.payment_total;
 	let payment_months: BTreeSet<YearMonth> = analysis
 		.payment_review
 		.iter()

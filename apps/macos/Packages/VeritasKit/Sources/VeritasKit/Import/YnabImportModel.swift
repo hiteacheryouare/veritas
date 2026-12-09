@@ -34,6 +34,7 @@ public final class YnabImportModel: Identifiable {
 	@ObservationIgnored private let library: any BudgetLibrary
 	@ObservationIgnored private let files: [YnabFile]
 	@ObservationIgnored private let today: String
+	@ObservationIgnored private let debounce: Duration
 	@ObservationIgnored private var refreshTask: Task<Void, Never>?
 	@ObservationIgnored private var generation = 0
 
@@ -41,12 +42,14 @@ public final class YnabImportModel: Identifiable {
 		workspace: WorkspaceModel,
 		library: any BudgetLibrary,
 		files: [YnabFile],
-		today: String = WorkspaceModel.today()
+		today: String = WorkspaceModel.today(),
+		debounce: Duration = .milliseconds(200)
 	) {
 		self.workspace = workspace
 		self.library = library
 		self.files = files
 		self.today = today
+		self.debounce = debounce
 		fileNames = files.map(\.name)
 	}
 
@@ -210,8 +213,9 @@ public final class YnabImportModel: Identifiable {
 		isStale = true
 		problem = nil
 		refreshTask?.cancel()
+		let wait = debounce
 		refreshTask = Task { [weak self] in
-			try? await Task.sleep(for: .milliseconds(200))
+			try? await Task.sleep(for: wait)
 			guard !Task.isCancelled else { return }
 			await self?.refreshPreview()
 		}

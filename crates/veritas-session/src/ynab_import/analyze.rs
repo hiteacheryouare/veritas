@@ -211,6 +211,10 @@ pub struct Analysis {
 	pub counts: Counts,
 	pub cells: Vec<Cell>,
 	pub payment_review: Vec<PaymentReview>,
+	/// Money in and out over every imported row, and the payment categories' Assigned, each added with a check.
+	pub money_in: i64,
+	pub money_out: i64,
+	pub payment_total: i64,
 	pub income_assigned: Vec<IncomeAssigned>,
 	pub rows_reducing_spending: Vec<(usize, usize)>,
 	pub findings: Vec<Finding>,
@@ -322,16 +326,19 @@ pub fn analyze(
 		.collect();
 
 	let mut pair: Vec<Option<usize>> = vec![None; records.len()];
-	let mut by_leg: HashMap<(usize, CivilDate, i64), Vec<usize>> = HashMap::new();
+	type LegKey = (usize, usize, CivilDate, i64);
+	let mut by_leg: HashMap<LegKey, Vec<usize>> = HashMap::new();
 	for (at, record) in records.iter().enumerate() {
 		tick(at)?;
-		if marker[at].is_some() && record.amount != 0 {
+		if let (Some(other), true) = (marker[at], record.amount != 0) {
 			by_leg
-				.entry((account_of[at], record.date, record.amount))
+				.entry((account_of[at], other, record.date, record.amount))
 				.or_default()
 				.push(at);
 		}
 	}
+	// Legs are taken in record order, so every leg before a group's cursor is already paired.
+	let mut cursor: HashMap<LegKey, usize> = HashMap::new();
 	for at in 0..records.len() {
 		tick(at)?;
 		let (Some(other), true) = (marker[at], pair[at].is_none()) else {
@@ -341,11 +348,13 @@ pub fn analyze(
 		if record.amount == 0 {
 			continue;
 		}
-		let key = (other, record.date, -record.amount);
+		let key = (other, account_of[at], record.date, -record.amount);
 		let found = by_leg.get(&key).and_then(|legs| {
-			legs.iter().copied().find(|leg| {
-				*leg != at && pair[*leg].is_none() && marker[*leg] == Some(account_of[at])
-			})
+			let next = cursor.entry(key).or_default();
+			while *next < legs.len() && pair[legs[*next]].is_some() {
+				*next += 1;
+			}
+			legs.get(*next).copied()
 		});
 		if let Some(leg) = found {
 			pair[at] = Some(leg);
@@ -663,14 +672,17 @@ pub fn analyze(
 			starting_row: earliest.contains_key(&at),
 		})
 		.collect();
+	let (mut money_in, mut money_out) = (0i64, 0i64);
 	for (at, record) in records.iter().enumerate() {
 		tick(at)?;
 		let info = &mut accounts[account_of[at]];
 		info.rows += 1;
 		if record.amount >= 0 {
 			info.money_in = counts.add(info.money_in, record.amount);
+			money_in = counts.add(money_in, record.amount);
 		} else {
 			info.money_out = counts.add(info.money_out, record.amount.saturating_neg());
+			money_out = counts.add(money_out, record.amount.saturating_neg());
 		}
 	}
 	for info in &sources {
@@ -838,6 +850,9 @@ pub fn analyze(
 		0
 	};
 
+	let payment_total = payment_review
+		.iter()
+		.fold(0i64, |sum, review| counts.add(sum, review.total));
 	cancel.check()?;
 	Ok(Analysis {
 		read,
@@ -857,6 +872,9 @@ pub fn analyze(
 		counts,
 		cells,
 		payment_review,
+		money_in,
+		money_out,
+		payment_total,
 		income_assigned,
 		rows_reducing_spending,
 		findings,
