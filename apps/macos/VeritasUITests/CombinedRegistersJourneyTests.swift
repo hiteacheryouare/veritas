@@ -19,8 +19,11 @@ final class CombinedRegistersJourneyTests: XCTestCase {
 		XCTAssertEqual(rows(app, payee: "Cash move").count, 2)
 
 		clickRow(checkingLeg)
+		XCTAssertTrue(checkingLeg.isSelected, "the click selected the withdrawal")
 		XCTAssertTrue(makeTransferBecomes(false, in: app), "one row is not a pair")
 		XCUIElement.perform(withKeyModifiers: .command) { clickRow(brokerageLeg) }
+		XCTAssertTrue(brokerageLeg.isSelected, "the ⌘-click added the deposit")
+		XCTAssertTrue(checkingLeg.isSelected, "and kept the withdrawal")
 		XCTAssertTrue(makeTransferBecomes(true, in: app), "two legs in different accounts that cancel")
 
 		app.menuBars.menuBarItems["Transactions"].click()
