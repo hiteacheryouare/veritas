@@ -77,7 +77,7 @@ struct WorkspaceWindow: View {
 		.fileImporter(isPresented: Binding(
 			get: { model.isTransactionFilePickerShown && LaunchEnvironment.transactionFileWithoutPanel == nil },
 			set: { model.isTransactionFilePickerShown = $0 }
-		), allowedContentTypes: Self.bankFileTypes) { result in
+		), allowedContentTypes: model.onboarding == nil ? Self.bankFileTypes : Self.statementFileTypes) { result in
 			guard case .success(let file) = result else { return }
 			readBankFile(file)
 		}
@@ -239,7 +239,8 @@ struct WorkspaceWindow: View {
 	}
 
 	private static let csvFileTypes = CsvWords.fileExtensions.compactMap { UTType(filenameExtension: $0) }
-	private static let bankFileTypes = ["ofx", "qfx", "qif"].compactMap { UTType(filenameExtension: $0) } + csvFileTypes
+	private static let statementFileTypes = OnboardingFlow.statementFileExtensions.compactMap { UTType(filenameExtension: $0) }
+	private static let bankFileTypes = statementFileTypes + csvFileTypes
 
 	private static let ynabFileTypes = [UTType.zip] + ["csv", "tsv", "txt"].compactMap { UTType(filenameExtension: $0) }
 

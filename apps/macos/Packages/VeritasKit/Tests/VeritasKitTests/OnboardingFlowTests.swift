@@ -685,6 +685,20 @@ struct OnboardingFlowTests {
 		return other
 	}
 
+	@Test func theBankFileStepOffersStatementsOnly() {
+		#expect(OnboardingFlow.statementFileExtensions == ["ofx", "qfx", "qif"])
+		#expect(OnboardingFlow.statementFileExtensions.allSatisfy { !CsvWords.fileExtensions.contains($0) })
+	}
+
+	@Test func aCsvHandedToTheBankFileStepNeverReachesTheReview() async throws {
+		let (bank, flow) = try await startBankFlow()
+		await walk(flow, to: .bankFile)
+		bank.reviewTransactionFile(Data("Date,Amount\n2026-01-05,-4.50\n".utf8), named: "bank.csv")
+		#expect(bank.transactionImport == nil)
+		#expect(bank.csvImport == nil)
+		#expect(flow.problem == OnboardingWords.BankFile.csvElsewhere)
+	}
+
 	@Test func chooseBankFileDoesNothingOnceADifferentBudgetIsOpen() async throws {
 		let (bank, flow) = try await startBankFlow()
 		await walk(flow, to: .bankFile)

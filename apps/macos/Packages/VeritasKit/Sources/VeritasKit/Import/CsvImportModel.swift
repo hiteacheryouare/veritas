@@ -88,9 +88,11 @@ public final class CsvImportModel: Identifiable {
 	@ObservationIgnored private var batch = ""
 	@ObservationIgnored private var refreshTask: Task<Void, Never>?
 	@ObservationIgnored private var generation = 0
+	@ObservationIgnored private let debounce: Duration
 
-	public init(workspace: WorkspaceModel, file: Data, fileName: String, source: Source, today: String = WorkspaceModel.today()) {
+	public init(workspace: WorkspaceModel, file: Data, fileName: String, source: Source, today: String = WorkspaceModel.today(), debounce: Duration = .milliseconds(200)) {
 		self.workspace = workspace
+		self.debounce = debounce
 		self.file = file
 		self.fileName = fileName
 		self.source = source
@@ -337,8 +339,9 @@ public final class CsvImportModel: Identifiable {
 		isStale = true
 		problem = nil
 		refreshTask?.cancel()
+		let delay = debounce
 		refreshTask = Task { [weak self] in
-			try? await Task.sleep(for: .milliseconds(200))
+			try? await Task.sleep(for: delay)
 			guard !Task.isCancelled else { return }
 			await self?.refreshPreview()
 		}
