@@ -919,6 +919,33 @@ fn zip_entries_carry_no_clock_time() {
 }
 
 #[test]
+fn split_parts_too_large_to_add_are_refused_without_a_panic() {
+	let mut data = example();
+	data.accounts.insert(
+		AccountId::new("elsewhere"),
+		account("elsewhere", "Elsewhere", 99.0),
+	);
+	for (id, minor) in [("c1", i64::MAX), ("c2", 1)] {
+		let child = data.transactions.get_mut(&TransactionId::new(id)).unwrap();
+		child.account = AccountId::new("elsewhere");
+		child.amount = Money::from_minor(minor);
+	}
+	for result in [
+		YnabCsvExport::default().export(&data, &ExportScope::default(), &ExportOptions::default()),
+		OfxExport { now: clock() }.export(
+			&data,
+			&ExportScope::default(),
+			&ExportOptions::default(),
+		),
+	] {
+		assert!(matches!(
+			result,
+			Err(CoreError::Invalid(m)) if m.contains("The split on 2026-01-20 with Costco doesn't add up to its parts.")
+		));
+	}
+}
+
+#[test]
 fn an_account_that_does_not_add_up_is_refused_not_plugged() {
 	let mut data = example();
 	data.transactions
@@ -1172,6 +1199,40 @@ fn hostile_text_is_guarded_quoted_and_read_back() {
 }
 
 #[test]
+fn ids_xml_cannot_carry_become_v_and_their_sha256_oex_e6() {
+	let mut data = empty_budget();
+	data.accounts
+		.insert(AccountId::new("a"), account("a", "A", 0.0));
+	let long = "x".repeat(256);
+	for (n, id) in ["t1", "", long.as_str(), "form\u{c}feed"]
+		.iter()
+		.enumerate()
+	{
+		add(&mut data, row(id, "a", day(1, 1 + n as u32), 100));
+	}
+	let fitids = |data: &BudgetData| -> Vec<String> {
+		let (body, _) = ofx_body(data);
+		parse_ofx_bytes(body.as_bytes())
+			.transactions
+			.iter()
+			.map(|r| r.external_id.clone().unwrap())
+			.collect()
+	};
+	let ids = fitids(&data);
+	assert_eq!(
+		ids,
+		[
+			"t1".to_owned(),
+			"Ve3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".to_owned(),
+			format!("V{}", sha256_hex(long.as_bytes())),
+			format!("V{}", sha256_hex("form\u{c}feed".as_bytes())),
+		]
+	);
+	assert!(ids[1..].iter().all(|id| id.chars().count() == 65));
+	assert_eq!(fitids(&data), ids, "a second export gives the same FITIDs");
+}
+
+#[test]
 fn awkward_transaction_ids_still_make_unique_valid_fitids() {
 	let mut data = empty_budget();
 	data.accounts
@@ -1418,7 +1479,12 @@ fn every_loss_line_reads_right_for_one_and_for_two() {
 			}
 		}
 		let none = with_rows(case.rows, 0);
-		assert!(has_loss(&ynab(&none, &only(&["chk"]), None), case.kind).is_none());
+		if case.in_ynab {
+			assert!(has_loss(&ynab(&none, &only(&["chk"]), None), case.kind).is_none());
+		}
+		if case.in_ofx {
+			assert!(has_loss(&ofx(&none, &only(&["chk"])), case.kind).is_none());
+		}
 	}
 }
 

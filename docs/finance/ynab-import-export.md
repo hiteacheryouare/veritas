@@ -376,7 +376,7 @@ Counts, shown before anything is written. A line with a count of 0 is not shown.
   - **Month** is `Mon YYYY` with English names, the layout YNAB-3.6 reads. The file name ends in `Plan.csv`, so YNAB-2.1 matches it, and its headers fit the plan signature of YNAB-2.4 (the two added columns are listed under YL2).
   - **Records.** One record per category and month where any of the three figures is not zero, for **every category in a non-income group** (`is_income = 0`), whatever its kind (`expense`, `savings` or `debt_principal`, CLS-3). Savings and debt-principal envelopes are in the file.
   - **Figures** are the Budget screen's, taken from the core's budget-month read and passed in, never recomputed by the exporter (CLS-7: one place decides).
-  - **Hidden and archived** categories are included, and their columns say so. Income categories and To Budget are not in it (XL9).
+  - **Hidden and archived** categories are included, and their columns say so. `Hidden` is `true` when the category or its group is hidden. Income categories and To Budget are not in it (XL9).
   - **Text guard.** Group and category names are guarded as YEX-1.6 says, and XL5 counts them there. The apostrophe is the only change to a name.
   - YNAB cannot import it, and the README says so.
 - **YEX-2.2** **README wording** follows EXP-4: it defines columns and does not interpret them. It adds the facts a user needs.

@@ -297,15 +297,16 @@ fn broken_split(
 	data: &BudgetData,
 	rows: &[&veritas_domain::Transaction],
 ) -> Option<(CivilDate, String)> {
-	let mut parts: BTreeMap<&veritas_domain::TransactionId, i64> = BTreeMap::new();
+	let mut parts: BTreeMap<&veritas_domain::TransactionId, Option<i64>> = BTreeMap::new();
 	for child in data.transactions.values().filter(|row| !row.tombstone) {
 		if let SplitRole::Child { parent } = &child.split {
-			*parts.entry(parent).or_default() += child.amount.minor();
+			let sum = parts.entry(parent).or_insert(Some(0));
+			*sum = sum.and_then(|sum| sum.checked_add(child.amount.minor()));
 		}
 	}
 	rows.iter()
 		.filter(|row| row.split == SplitRole::Parent)
-		.find(|row| parts.get(&row.id).copied().unwrap_or(0) != row.amount.minor())
+		.find(|row| parts.get(&row.id).copied().unwrap_or(Some(0)) != Some(row.amount.minor()))
 		.map(|row| {
 			let payee = row
 				.payee
