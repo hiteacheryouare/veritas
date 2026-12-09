@@ -517,6 +517,14 @@ pub enum Command {
 	SetEntityName {
 		name: String,
 	},
+	/// v46. The typical deposit: net take-home pay as the bank shows it,
+	/// never gross, how often it lands and the account it lands in. `nil`
+	/// clears it. An amount of 0 or less is `Invalid`, and so is an account
+	/// that is closed or doesn't exist. A `veritas_meta` row; the `setting`
+	/// entity. Nothing reads it yet.
+	SetTypicalDeposit {
+		deposit: Option<crate::typical_deposit::TypicalDepositInput>,
+	},
 	/// v16. A category's TAX-2 bucket, or `nil` to clear it. Every bucket is
 	/// allowed on every kind of category (`TaxCategoryBucket.oppositeDirection`
 	/// says when its rows count as negative). The `categoryMeta` entity.
@@ -1449,6 +1457,15 @@ impl Command {
 			),
 			Command::SetEntityName { name } => {
 				veritas_session::settings::set_entity_name(data, name)
+			}
+			Command::SetTypicalDeposit { deposit } => {
+				veritas_session::typical_deposit::set_typical_deposit(
+					data,
+					deposit
+						.clone()
+						.map(|deposit| deposit.into_core())
+						.transpose()?,
+				)
 			}
 			Command::SetCategoryTaxBucket {
 				category_id,

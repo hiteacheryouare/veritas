@@ -6,6 +6,8 @@ const projectRoot = fileURLToPath(new URL(".", import.meta.url));
 const brandSvg = fileURLToPath(new URL("../../design/brand/svg", import.meta.url));
 
 export default defineConfig({
+  site: "https://hiteacheryouare.github.io",
+  base: "/veritas",
   integrations: [mdx()],
   trailingSlash: "always",
   fonts: [

@@ -126,8 +126,19 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 	private var packets: [String: StatementPacket] = [:]
 	private var collapsed: [URL: Set<String>] = [:]
 	private var pinned: [URL: [Pin]] = [:]
+	private var pending: Set<URL> = []
 
 	public init() {}
+
+	public func isSetupPending(for budget: URL) -> Bool {
+		lock.withLock { pending.contains(budget) }
+	}
+
+	public func setSetupPending(_ isPending: Bool, for budget: URL) {
+		lock.withLock {
+			if isPending { pending.insert(budget) } else { pending.remove(budget) }
+		}
+	}
 
 	public func pins(for budget: URL) -> [Pin] {
 		lock.withLock { pinned[budget] ?? [] }
@@ -167,6 +178,7 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 			schedules[budget] = nil
 			collapsed[budget] = nil
 			pinned[budget] = nil
+			pending.remove(budget)
 			packets = packets.filter { !$0.key.hasPrefix("\(budget.path)|") }
 		}
 	}

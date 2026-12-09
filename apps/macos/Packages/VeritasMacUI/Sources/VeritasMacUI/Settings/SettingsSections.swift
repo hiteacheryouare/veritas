@@ -78,3 +78,19 @@ struct NudgesSettingsView: View {
 		.settingsPage()
 	}
 }
+
+struct AdvancedSettingsView: View {
+	let model: WorkspaceModel
+
+	var body: some View {
+		GroupedRows {
+			LabeledRow("First-time hints and coach marks") {
+				Button("Reset all hints") { model.resetAllHints() }
+					.disabled(!model.canResetHints)
+					.accessibilityIdentifier("settings.resetHints")
+			}
+			.settingsTarget("advanced.hints")
+		}
+		.settingsPage()
+	}
+}

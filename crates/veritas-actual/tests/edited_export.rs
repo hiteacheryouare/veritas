@@ -15,8 +15,8 @@ use veritas_actual::{Access, Check, Store};
 use veritas_actual::{ExportOutcome, canonical_dump_to_vec, export_actual_zip, import_actual_zip};
 use veritas_domain::{
 	AccountId, AccountKind, AccountMeta, BudgetCell, BudgetData, CategoryId, CategoryKind,
-	CategoryMeta, CivilDate, Goal, GoalId, GoalStatus, Money, PayeeId, SplitRole, Transaction,
-	TransactionId, TransactionMeta, YearMonth,
+	CategoryMeta, CivilDate, Goal, GoalId, GoalStatus, Money, PayeeId, SettingKey, SplitRole,
+	Transaction, TransactionId, TransactionMeta, YearMonth,
 };
 
 struct Picks {
@@ -98,6 +98,8 @@ fn plain(id: &str, account: &AccountId, day: u32, amount: i64) -> Transaction {
 		split_error: None,
 	}
 }
+
+const TYPICAL_DEPOSIT: &str = r#"{"amount":240000,"cadence":"every_two_weeks"}"#;
 
 /// A budget edit, a new transaction, a transfer between two on-budget
 /// accounts and a deletion, plus Veritas-only rows on the same category.
@@ -197,6 +199,9 @@ fn edit_in_veritas(store: &mut Store, data: &BudgetData, picks: &Picks) {
 			}),
 		)
 		.unwrap();
+	writer
+		.put_setting(SettingKey::TypicalDeposit, None, Some(TYPICAL_DEPOSIT))
+		.unwrap();
 	writer.commit().unwrap();
 }
 
@@ -258,6 +263,17 @@ fn edited_export(scratch: &Scratch) -> (PathBuf, Picks, BudgetData) {
 	let data = store.load().unwrap().data;
 	let picks = pick(&data);
 	edit_in_veritas(&mut store, &data, &picks);
+	assert_eq!(
+		store
+			.load()
+			.unwrap()
+			.data
+			.settings
+			.get(&SettingKey::TypicalDeposit)
+			.map(String::as_str),
+		Some(TYPICAL_DEPOSIT),
+		"the setting reads back from the file"
+	);
 	let (_, audit) = store.open_audit().unwrap();
 	assert!(
 		audit.is_clean(),
@@ -372,7 +388,13 @@ fn veritas_rows_survive_actuals_reexport_of_an_edited_budget_r_io_6() {
 	let before = table_sections(&before_dump, "veritas_");
 	let after = table_sections(&after_dump, "veritas_");
 	assert_eq!(before.len(), 15, "{before:#?}");
-	for needle in ["veritas-goal", "\"hsa\"", "veritas-groceries", "\"asset\""] {
+	for needle in [
+		"veritas-goal",
+		"\"hsa\"",
+		"veritas-groceries",
+		"\"asset\"",
+		"paycheck.typical_deposit",
+	] {
 		assert!(
 			before.iter().any(|section| section.contains(needle)),
 			"{needle} isn't in the export"

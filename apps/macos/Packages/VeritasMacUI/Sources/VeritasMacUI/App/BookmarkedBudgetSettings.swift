@@ -66,6 +66,16 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		}
 	}
 
+	func isSetupPending(for budget: URL) -> Bool {
+		(defaults.stringArray(forKey: "setupPendingBudgets") ?? []).contains(key(budget))
+	}
+
+	func setSetupPending(_ pending: Bool, for budget: URL) {
+		var all = Set(defaults.stringArray(forKey: "setupPendingBudgets") ?? [])
+		if pending { all.insert(key(budget)) } else { all.remove(key(budget)) }
+		defaults.set(all.sorted(), forKey: "setupPendingBudgets")
+	}
+
 	func forget(_ budget: URL) {
 		lock.withLock {
 			accessing.removeValue(forKey: budget)?.stopAccessingSecurityScopedResource()
@@ -74,6 +84,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 				all[key(budget)] = nil
 				defaults.set(all, forKey: name)
 			}
+			setSetupPending(false, for: budget)
 			let packets = defaults.dictionary(forKey: "statementPackets") ?? [:]
 			defaults.set(packets.filter { !$0.key.hasPrefix("\(key(budget))|") }, forKey: "statementPackets")
 		}

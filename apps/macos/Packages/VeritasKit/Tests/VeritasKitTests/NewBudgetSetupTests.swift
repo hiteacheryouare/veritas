@@ -31,39 +31,53 @@ struct NewBudgetSetupTests {
 		#expect(setup.currencyCode == "USD")
 	}
 
-	@Test func aNameIsNeededBeforeAccounts() async {
+	@Test func theDefaultsMakeABudgetWithoutAnyAnswer() async throws {
 		let setup = NewBudgetSetup(library: library, preferredCurrencyCode: "USD")
 		await setup.loadCurrencies()
-		#expect(!setup.canContinue)
-		setup.name = "   "
-		#expect(!setup.canContinue)
-		setup.name = "Household"
-		_ = await setup.advance()
-		#expect(setup.step == .accounts)
+		#expect(setup.name == "My Budget")
+		#expect(setup.canCreate)
+		let budget = try #require(await setup.budget())
+		#expect(budget == NewBudget(
+			name: "My Budget",
+			currencyCode: "USD",
+			numberStyle: .commaDot,
+			accounts: [
+				StartingAccount(name: "Checking", type: .checking, balance: 0),
+				StartingAccount(name: "Savings", type: .savings, balance: 0)
+			],
+			hasRetirementPlan: false,
+			hasHealthSavingsAccount: false
+		))
 	}
 
-	@Test func walkingEveryStepProducesTheBudgetToCreate() async throws {
+	@Test func aBlankNameStopsTheBudget() async {
+		let setup = NewBudgetSetup(library: library, preferredCurrencyCode: "USD")
+		await setup.loadCurrencies()
+		setup.name = "   "
+		#expect(!setup.hasValidName)
+		#expect(!setup.canCreate)
+		#expect(await setup.budget() == nil)
+	}
+
+	@Test func theAnswersProduceTheBudgetToCreate() async throws {
 		let setup = NewBudgetSetup(library: library, preferredCurrencyCode: "USD")
 		await setup.loadCurrencies()
 		setup.name = " Household "
-		_ = await setup.advance()
-		setup.accounts[0].name = "Checking"
 		setup.accounts[0].balance = "2,140.18"
 		setup.addAccount()
-		setup.accounts[1].name = "Brokerage"
-		setup.accounts[1].balance = "24310.55"
-		setup.accounts[1].type = .investment
+		setup.accounts[4].name = "Brokerage"
+		setup.accounts[4].balance = "24310.55"
+		setup.accounts[4].type = .investment
 		setup.addAccount()
-		_ = await setup.advance()
-		#expect(setup.step == .paycheckSavings)
 		setup.hasRetirementPlan = true
-		let budget = try #require(await setup.advance())
+		let budget = try #require(await setup.budget())
 		#expect(budget == NewBudget(
 			name: "Household",
 			currencyCode: "USD",
 			numberStyle: .commaDot,
 			accounts: [
 				StartingAccount(name: "Checking", type: .checking, balance: 214_018),
+				StartingAccount(name: "Savings", type: .savings, balance: 0),
 				StartingAccount(name: "Brokerage", type: .investment, balance: 2_431_055)
 			],
 			hasRetirementPlan: true,
@@ -71,54 +85,41 @@ struct NewBudgetSetupTests {
 		))
 	}
 
+	@Test func anUntickedSuggestionIsLeftOutEvenWithABalance() async throws {
+		let setup = NewBudgetSetup(library: library, preferredCurrencyCode: "USD")
+		await setup.loadCurrencies()
+		setup.accounts[1].isOn = false
+		setup.accounts[2].balance = "300"
+		let budget = try #require(await setup.budget())
+		#expect(budget.accounts.map(\.name) == ["Checking"])
+	}
+
 	@Test func anAccountWithABalanceButNoNameIsCaughtOnItsRow() async {
-		let setup = await atAccounts()
-		setup.accounts[0].balance = "100"
-		_ = await setup.advance()
-		#expect(setup.step == .accounts)
-		#expect(setup.accounts[0].problem == "Name this account.")
+		let setup = NewBudgetSetup(library: library, preferredCurrencyCode: "USD")
+		await setup.loadCurrencies()
+		setup.addAccount()
+		setup.accounts[4].balance = "100"
+		#expect(await setup.budget() == nil)
+		#expect(setup.accounts[4].problem == "Name this account.")
 	}
 
 	@Test func aBalanceTheCoreCantReadShowsTheCoresMessageOnItsRow() async {
-		let setup = await atAccounts()
-		setup.accounts[0].name = "Checking"
+		let setup = NewBudgetSetup(library: library, preferredCurrencyCode: "USD")
+		await setup.loadCurrencies()
 		setup.accounts[0].balance = "12..5"
-		_ = await setup.advance()
-		#expect(setup.step == .accounts)
+		#expect(await setup.budget() == nil)
 		#expect(setup.accounts[0].problem == "Can't read 12..5 as an amount.")
 		setup.accounts[0].balance = "12.5"
-		_ = await setup.advance()
-		#expect(setup.step == .paycheckSavings)
+		#expect(await setup.budget() != nil)
 		#expect(setup.accounts[0].problem == nil)
 	}
 
 	@Test func noAccountsIsAllowed() async throws {
-		let setup = await atAccounts()
-		_ = await setup.advance()
-		let budget = try #require(await setup.advance())
-		#expect(budget.accounts.isEmpty)
-	}
-
-	@Test func backReturnsToTheStepBefore() async {
-		let setup = await atAccounts()
-		setup.back()
-		#expect(setup.step == .basics)
-		#expect(setup.name == "Household")
-	}
-
-	@Test func finishingOpensTheNewBudgetInTheWindow() async throws {
-		let model = WorkspaceModel(library: library, format: MoneyFormat())
-		model.startNewBudget()
-		let setup = try #require(model.newBudgetSetup)
+		let setup = NewBudgetSetup(library: library, preferredCurrencyCode: "USD")
 		await setup.loadCurrencies()
-		setup.name = "Household"
-		_ = await setup.advance()
-		_ = await setup.advance()
-		let budget = try #require(await setup.advance())
-		await model.finishNewBudget(budget)
-		#expect(model.newBudgetSetup == nil)
-		#expect(model.phase == .open)
-		#expect(library.created == [budget])
+		for account in setup.accounts { setup.removeAccount(account.id) }
+		let budget = try #require(await setup.budget())
+		#expect(budget.accounts.isEmpty)
 	}
 
 	@Test func aFailedCreateSaysNothingWasSavedAndRetriesIntoTheSameFolder() async throws {
@@ -131,14 +132,6 @@ struct NewBudgetSetupTests {
 		await model.retryFailedAction()
 		#expect(model.phase == .open)
 		#expect(Set(library.createDirectories).count == 1)
-	}
-
-	private func atAccounts() async -> NewBudgetSetup {
-		let setup = NewBudgetSetup(library: library, preferredCurrencyCode: "USD")
-		await setup.loadCurrencies()
-		setup.name = "Household"
-		_ = await setup.advance()
-		return setup
 	}
 }
 

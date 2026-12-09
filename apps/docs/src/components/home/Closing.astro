@@ -1,3 +1,7 @@
+---
+import { withBase } from "../../lib/url.ts";
+---
+
 <section class="yours" aria-labelledby="yours-title">
   <div class="wrap">
     <h2 id="yours-title">The books are yours.</h2>
@@ -9,7 +13,7 @@
   <div class="wrap">
     <h2 id="download-title">Start with this month's paycheck.</h2>
     <div class="cta">
-      <a class="download large" href="/#download">Download for Mac</a>
+      <a class="download large" href={withBase("/#download")}>Download for Mac</a>
       <span class="requirement">macOS 27 or later. Opens budgets exported from Actual Budget.</span>
     </div>
   </div>

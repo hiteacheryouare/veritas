@@ -224,7 +224,7 @@ The loan wizard and the budget suggestions (FC-5) therefore treat the debt-princ
 
 ## CLS-10 Paychecks recorded gross, with splits
 
-Decided by Ryan at Gate 0 (FIN-4): paychecks are recorded as gross pay with withholding children, so the deposit is the split parent.
+Decided by Ryan at Gate 0 (FIN-4): paychecks are recorded as gross pay with withholding children, so the deposit is the split parent. To Budget rises by the gross wages when such a paycheck is saved, so the flow offers Assign withholding (to-budget.md TB-12). TB-12 reads no paycheck plan (TB-12.8).
 
 | Child | Category kind | Row | Kind | Tax bucket (tax-buckets.md) |
 |---|---|---|---|---|
@@ -263,7 +263,7 @@ Check: 400000 - 50000 - 20000 - 30600 - 40000 - 10000 - 15000 = 234400. `income_
 | FIN-1 | Unmarked on->off transfers in existing data: count as expense with a review count and a one-time per-category wizard | Resolved by Ryan (Gate 0, 2026-11-09): yes (CLS-4.2) |
 | FIN-2 | Off-budget purchases booked with an ordinary expense category (rows 8 and 9) are expense, with equity line E2. Alternative: a new excluded kind | Resolved by Ryan (Gate 0, 2026-11-09): default accepted |
 | FIN-3 | Escrow is an expense when paid to the servicer. Alternative: an off-budget escrow asset account | Resolved by Ryan (Gate 0, 2026-11-09): default accepted |
-| FIN-4 | Paychecks recorded gross with splits (CLS-10) | Resolved by Ryan (Gate 0, 2026-11-09) |
+| FIN-4 | Paychecks recorded gross with splits (CLS-10; the Assign withholding offer is to-budget.md TB-12) | Resolved by Ryan (Gate 0, 2026-11-09) |
 | FIN-5 | No-spend days ignore bill-linked rows and loan-payment parts (FC-8) | Resolved by Ryan (Gate 0, 2026-11-09): default accepted |
 | FIN-6 | Budgets that hold amounts saved at the old scale (CLS-12.20): do nothing but show the notice and the audit finding, as Actual does. Alternative: an opt-in one-time "multiply old amounts by 100" fix-up with a per-cell preview | Resolved by Ryan (2026-12-01): notice and audit finding only, no fix-up (CLS-12.20) |
 | FIN-7 | Typed text that is not a clean number or a formula that evaluates, such as `1/0`, `(5` or `5+` (PAR-8): reject it and keep the old value (D37), as Veritas does today. Alternative: match Actual 26.12 in its `fromEdit` fields, where such text falls through to its digits (`1/0` reads 10.00, `(5` reads 5.00) | Resolved by Ryan (2026-12-01): reject all unreadable input, `1/0` and `(5` alike, keep the old value, never fall back to the digits. A deliberate difference from Actual, scoped by PAR-8 |

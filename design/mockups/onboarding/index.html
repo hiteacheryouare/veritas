@@ -1,0 +1,3392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Veritas Redesign</title>
+<style>
+:root {
+	color-scheme: light;
+	--desk-1: #c9d3e2;
+	--desk-2: #e9edf3;
+	--surface-window: #f3f3f6;
+	--surface-sidebar: rgba(236, 238, 243, 0.72);
+	--surface-grouped: #fcfcfd;
+	--surface-raised: #fbfbfc;
+	--surface-field: #ffffff;
+	--surface-hover: rgba(20, 22, 30, 0.04);
+	--surface-control: rgba(255, 255, 255, 0.72);
+	--edge-window: rgba(20, 22, 30, 0.14);
+	--edge-grouped: rgba(20, 22, 30, 0.07);
+	--edge-control: rgba(20, 22, 30, 0.1);
+	--separator: rgba(20, 22, 30, 0.08);
+	--text-primary: #1c1c21;
+	--text-secondary: #5d5d66;
+	--text-tertiary: #6b6b74;
+	--accent: #23169c;
+	--accent-fill: #23169c;
+	--accent-soft: rgba(35, 22, 156, 0.09);
+	--accent-ring: rgba(35, 22, 156, 0.35);
+	--on-accent: #f5f5f7;
+	--brand: #23169c;
+	--brand-deep: #170d6e;
+	--brand-2: #007ea7;
+	--brand-2-text: #00688b;
+	--on-brand: #f5f5f7;
+	--on-brand-dim: rgba(245, 245, 247, 0.72);
+	--track: rgba(20, 22, 30, 0.08);
+	--money-available: #036f46;
+	--money-available-fill: #56e39f;
+	--money-low: #7c5b02;
+	--money-low-fill: #f5b700;
+	--money-over: #c30225;
+	--money-over-fill: #db162f;
+	--money-income: #00688b;
+	--money-neutral: #6b6b74;
+	--chart-in: #007ea7;
+	--chart-in-tint: rgba(0, 126, 167, 0.16);
+	--chart-out: #5f5f6a;
+	--chart-out-tint: rgba(95, 95, 106, 0.16);
+	--chart-grid: rgba(20, 22, 30, 0.07);
+	--chart-axis: rgba(20, 22, 30, 0.22);
+	--series-1: #b83f6a;
+	--series-2: #15bdfc;
+	--series-3: #ab5803;
+	--series-4: #1cc6c2;
+	--series-5: #3a6cce;
+	--series-6: #9dbd37;
+	--tag-slate: #4e6376;
+	--tag-pine: #0f6b5c;
+	--tag-copper: #9a5a2a;
+	--backdrop-bg: rgb(0 0 0 / 50%);
+	--shadow-window: 0 40px 90px rgba(20, 30, 50, 0.3), 0 6px 18px rgba(20, 30, 50, 0.14);
+	--shadow-popover: 0 10px 30px rgba(20, 30, 50, 0.18), 0 0 0 1px rgba(20, 22, 30, 0.08);
+	--shadow-sheet: 0 30px 70px rgba(10, 14, 30, 0.35), 0 0 0 1px rgba(20, 22, 30, 0.08);
+	--font-text: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+	--font-figures: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, sans-serif;
+	--ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+	--ease-exit: cubic-bezier(0.4, 0, 1, 1);
+	--ease-overlay: cubic-bezier(0.22, 1, 0.36, 1);
+	--fast: 150ms;
+	--page: 220ms;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		color-scheme: dark;
+		--desk-1: #141b28;
+		--desk-2: #2b3446;
+		--surface-window: #1e1e22;
+		--surface-sidebar: rgba(44, 45, 52, 0.7);
+		--surface-grouped: #27272c;
+		--surface-raised: #2e2e34;
+		--surface-field: #1a1a1e;
+		--surface-hover: rgba(240, 240, 250, 0.05);
+		--surface-control: rgba(70, 71, 80, 0.6);
+		--edge-window: rgba(240, 240, 250, 0.14);
+		--edge-grouped: rgba(240, 240, 250, 0.06);
+		--edge-control: rgba(240, 240, 250, 0.1);
+		--separator: rgba(240, 240, 250, 0.08);
+		--text-primary: #ececf0;
+		--text-secondary: #b0b0b9;
+		--text-tertiary: #a3a3ac;
+		--accent: #98acff;
+		--accent-fill: #3b2fc0;
+		--accent-soft: rgba(152, 172, 255, 0.14);
+		--accent-ring: rgba(152, 172, 255, 0.45);
+		--on-accent: #f5f5f7;
+		--brand: #2a1db0;
+		--brand-deep: #150c5c;
+		--brand-2: #007ea7;
+		--brand-2-text: #59bbe6;
+		--track: rgba(240, 240, 250, 0.1);
+		--money-available: #56e39f;
+		--money-low: #f5b700;
+		--money-over: #ff908a;
+		--money-income: #59bbe6;
+		--money-neutral: #a3a3ac;
+		--chart-in: #2a9fc9;
+		--chart-in-tint: rgba(42, 159, 201, 0.2);
+		--chart-out: #a5a5ae;
+		--chart-out-tint: rgba(165, 165, 174, 0.16);
+		--chart-grid: rgba(240, 240, 250, 0.07);
+		--chart-axis: rgba(240, 240, 250, 0.22);
+		--series-1: #c24973;
+		--series-2: #12ace6;
+		--series-3: #b75f0b;
+		--series-4: #02b5b2;
+		--series-5: #4376d8;
+		--series-6: #8ead20;
+		--tag-slate: #5d7489;
+		--tag-pine: #1f7f6e;
+		--tag-copper: #a8673a;
+		--backdrop-bg: rgb(0 0 0 / 65%);
+		--shadow-window: 0 40px 90px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.3);
+		--shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(240, 240, 250, 0.1);
+		--shadow-sheet: 0 30px 70px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(240, 240, 250, 0.1);
+	}
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--desk-1: #141b28;
+	--desk-2: #2b3446;
+	--surface-window: #1e1e22;
+	--surface-sidebar: rgba(44, 45, 52, 0.7);
+	--surface-grouped: #27272c;
+	--surface-raised: #2e2e34;
+	--surface-field: #1a1a1e;
+	--surface-hover: rgba(240, 240, 250, 0.05);
+	--surface-control: rgba(70, 71, 80, 0.6);
+	--edge-window: rgba(240, 240, 250, 0.14);
+	--edge-grouped: rgba(240, 240, 250, 0.06);
+	--edge-control: rgba(240, 240, 250, 0.1);
+	--separator: rgba(240, 240, 250, 0.08);
+	--text-primary: #ececf0;
+	--text-secondary: #b0b0b9;
+	--text-tertiary: #a3a3ac;
+	--accent: #98acff;
+	--accent-fill: #3b2fc0;
+	--accent-soft: rgba(152, 172, 255, 0.14);
+	--accent-ring: rgba(152, 172, 255, 0.45);
+	--on-accent: #f5f5f7;
+	--brand: #2a1db0;
+	--brand-deep: #150c5c;
+	--brand-2: #007ea7;
+	--brand-2-text: #59bbe6;
+	--track: rgba(240, 240, 250, 0.1);
+	--money-available: #56e39f;
+	--money-low: #f5b700;
+	--money-over: #ff908a;
+	--money-income: #59bbe6;
+	--money-neutral: #a3a3ac;
+	--chart-in: #2a9fc9;
+	--chart-in-tint: rgba(42, 159, 201, 0.2);
+	--chart-out: #a5a5ae;
+	--chart-out-tint: rgba(165, 165, 174, 0.16);
+	--chart-grid: rgba(240, 240, 250, 0.07);
+	--chart-axis: rgba(240, 240, 250, 0.22);
+	--series-1: #c24973;
+	--series-2: #12ace6;
+	--series-3: #b75f0b;
+	--series-4: #02b5b2;
+	--series-5: #4376d8;
+	--series-6: #8ead20;
+	--tag-slate: #5d7489;
+	--tag-pine: #1f7f6e;
+	--tag-copper: #a8673a;
+	--backdrop-bg: rgb(0 0 0 / 65%);
+	--shadow-window: 0 40px 90px rgba(0, 0, 0, 0.55), 0 6px 18px rgba(0, 0, 0, 0.3);
+	--shadow-popover: 0 10px 30px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(240, 240, 250, 0.1);
+	--shadow-sheet: 0 30px 70px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(240, 240, 250, 0.1);
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+	font-family: var(--font-text);
+	font-size: 13px;
+	line-height: 1.4;
+	color: var(--text-primary);
+	background: radial-gradient(120% 90% at 20% 0%, var(--desk-2), var(--desk-1));
+	background-attachment: fixed;
+	min-height: 100vh;
+	-webkit-font-smoothing: antialiased;
+	overflow-x: hidden;
+}
+
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent-ring); outline-offset: 1px; border-radius: 6px; }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.figure { font-family: var(--font-figures); font-variant-numeric: tabular-nums; }
+
+svg.icon { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- mockup switcher (outside the app) ---------- */
+
+.switcher {
+	position: sticky;
+	top: 0;
+	z-index: 50;
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	align-items: center;
+	justify-content: space-between;
+	padding: 10px 16px;
+	background: color-mix(in srgb, var(--surface-window) 70%, transparent);
+	backdrop-filter: blur(20px) saturate(1.4);
+	-webkit-backdrop-filter: blur(20px) saturate(1.4);
+	border-bottom: 1px solid var(--separator);
+}
+
+.switcher-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.seg {
+	display: inline-flex;
+	padding: 2px;
+	border-radius: 9px;
+	background: var(--track);
+	gap: 2px;
+	flex-wrap: wrap;
+}
+
+.seg button {
+	border: 0;
+	background: transparent;
+	padding: 4px 12px;
+	border-radius: 7px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--text-secondary);
+	transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.seg button[aria-pressed="true"] {
+	background: var(--surface-raised);
+	color: var(--text-primary);
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px var(--edge-control);
+}
+
+.switcher .seg.views button[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); }
+
+.check-toggle { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; color: var(--text-secondary); }
+
+/* ---------- desk + window ---------- */
+
+.desk {
+	padding: 28px 24px 48px;
+	display: flex;
+	justify-content: center;
+}
+
+.window {
+	position: relative;
+	width: min(1240px, 100%);
+	height: min(820px, calc(100vh - 110px));
+	min-height: 620px;
+	display: grid;
+	grid-template-columns: 236px minmax(0, 1fr);
+	background: var(--surface-window);
+	border-radius: 24px;
+	box-shadow: var(--shadow-window), inset 0 0 0 1px var(--edge-window);
+	overflow: clip;
+	isolation: isolate;
+}
+
+/* ---------- sidebar (native skeleton: floating glass) ---------- */
+
+.sidebar {
+	margin: 8px 0 8px 8px;
+	border-radius: 18px;
+	background: var(--surface-sidebar);
+	backdrop-filter: blur(30px) saturate(1.6);
+	-webkit-backdrop-filter: blur(30px) saturate(1.6);
+	box-shadow: inset 0 0 0 1px var(--edge-control), 0 1px 3px rgba(0, 0, 0, 0.06);
+	padding: 14px 10px;
+	display: flex;
+	flex-direction: column;
+	overflow-y: auto;
+	min-width: 0;
+}
+
+.traffic { display: flex; gap: 8px; padding: 2px 6px 16px; }
+.traffic span { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.15); }
+.traffic span:nth-child(2) { background: #febc2e; }
+.traffic span:nth-child(3) { background: #28c840; }
+
+.nav-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+
+.nav-item {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	width: 100%;
+	border: 0;
+	background: transparent;
+	padding: 6px 9px;
+	border-radius: 8px;
+	text-align: left;
+	color: var(--text-primary);
+	font-weight: 500;
+	min-height: 30px;
+}
+
+.nav-item svg.icon { color: var(--accent); }
+.nav-item:hover { background: var(--surface-hover); }
+.nav-item[aria-current="page"] { background: var(--accent-fill); color: var(--on-accent); }
+.nav-item[aria-current="page"] svg.icon { color: var(--on-accent); }
+.nav-item .nav-amount { margin-left: auto; font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+.nav-item[aria-current="page"] .nav-amount { color: var(--on-brand-dim); }
+
+.nav-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--text-tertiary);
+	padding: 16px 9px 4px;
+}
+
+.account-row { font-weight: 400; padding-left: 34px; min-height: 26px; }
+.account-row .nav-amount.neg { color: var(--text-secondary); }
+
+.sidebar-foot { margin-top: auto; padding-top: 12px; }
+
+/* ---------- content + toolbar ---------- */
+
+.content { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+
+.toolbar {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 14px 18px 10px 18px;
+	min-height: 60px;
+}
+
+.toolbar h1 { font-size: 15px; font-weight: 700; margin: 0; letter-spacing: -0.01em; white-space: nowrap; }
+
+.glass-group {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border-radius: 999px;
+	background: var(--surface-control);
+	box-shadow: inset 0 0 0 1px var(--edge-control), 0 1px 3px rgba(0, 0, 0, 0.06);
+	backdrop-filter: blur(16px);
+	-webkit-backdrop-filter: blur(16px);
+}
+
+.icon-button {
+	width: 30px;
+	height: 30px;
+	border-radius: 999px;
+	border: 0;
+	background: transparent;
+	display: grid;
+	place-items: center;
+	color: var(--text-primary);
+	flex: none;
+}
+
+.icon-button:hover { background: var(--surface-hover); }
+.icon-button[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
+
+.toolbar-spacer { flex: 1; }
+
+.sidebar-toggle { display: none; }
+
+/* ---------- month slider ---------- */
+
+.month-slider { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 0 1 auto; }
+
+.month-track { display: flex; gap: 2px; overflow: hidden; min-width: 0; }
+
+.month {
+	position: relative;
+	border: 0;
+	background: transparent;
+	padding: 4px 9px 7px;
+	border-radius: 999px;
+	font-size: 12px;
+	font-weight: 500;
+	color: var(--text-secondary);
+	white-space: nowrap;
+	transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.month:hover { background: var(--surface-hover); color: var(--text-primary); }
+.month small { display: block; font-size: 9.5px; line-height: 1; opacity: 0.8; font-weight: 500; }
+
+.month.is-current { color: var(--text-primary); font-weight: 750; }
+.month.is-current::after {
+	content: "";
+	position: absolute;
+	left: 50%;
+	bottom: 2px;
+	width: 5px;
+	height: 5px;
+	margin-left: -2.5px;
+	border-radius: 50%;
+	background: var(--accent);
+}
+
+.month[aria-selected="true"] { background: var(--accent-fill); color: var(--on-accent); }
+.month[aria-selected="true"].is-current::after { background: var(--on-accent); }
+.month[aria-selected="true"]:not(.is-current) { box-shadow: none; }
+
+.month-today {
+	border: 0;
+	background: transparent;
+	font-size: 12px;
+	font-weight: 600;
+	color: var(--accent);
+	padding: 4px 8px;
+	border-radius: 999px;
+	white-space: nowrap;
+}
+
+.month-today[hidden] { display: none; }
+
+/* ---------- scroll area ---------- */
+
+.scroll { overflow-y: auto; overflow-x: hidden; flex: 1; min-height: 0; padding: 4px 18px 32px; }
+
+.view[hidden] { display: none; }
+
+/* ---------- To Budget hero ---------- */
+
+.hero {
+	position: relative;
+	border-radius: 18px;
+	background: var(--brand);
+	color: var(--on-brand);
+	padding: 20px 22px 18px;
+	overflow: hidden;
+	transition: background 420ms var(--ease);
+}
+
+.hero.is-done { background: var(--brand-2); }
+.hero.is-negative { background: #8e0b20; }
+
+.hero-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+
+.hero-label { font-size: 13px; font-weight: 600; color: var(--on-brand-dim); display: flex; gap: 6px; align-items: center; }
+.hero-label .icon { width: 15px; height: 15px; }
+
+.hero-number {
+	font-family: var(--font-figures);
+	font-size: clamp(40px, 6vw, 60px);
+	font-weight: 700;
+	line-height: 1.02;
+	letter-spacing: -0.02em;
+	display: flex;
+	align-items: baseline;
+	margin-top: 4px;
+}
+
+.hero-done { display: none; align-items: center; gap: 12px; margin-top: 4px; }
+.hero.is-done .hero-done { display: flex; }
+.hero.is-done .hero-number, .hero.is-done .hero-label { display: none; }
+.hero-done strong { font-size: clamp(30px, 4.4vw, 44px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.05; }
+.hero-done .done-check {
+	width: 44px; height: 44px; border-radius: 50%;
+	background: var(--on-brand); color: var(--brand-2);
+	display: grid; place-items: center; flex: none;
+}
+.hero-done .done-check svg { width: 26px; height: 26px; stroke-width: 2.6; }
+.hero-done-sub { font-size: 13px; color: var(--on-brand-dim); }
+
+.hero-side { display: flex; gap: 22px; font-size: 12px; color: var(--on-brand-dim); }
+.hero-side b { display: block; color: var(--on-brand); font-family: var(--font-figures); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.alloc { display: flex; gap: 2px; height: 10px; margin-top: 16px; border-radius: 5px; overflow: hidden; }
+.alloc span { background: rgba(255, 255, 255, 0.8); transition: flex-grow 420ms var(--ease), opacity 420ms var(--ease); min-width: 0; }
+.alloc span:nth-child(2) { background: rgba(255, 255, 255, 0.62); }
+.alloc span:nth-child(3) { background: rgba(255, 255, 255, 0.46); }
+.alloc span:nth-child(4) { background: rgba(255, 255, 255, 0.32); }
+.alloc span.alloc-left {
+	background: repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.22) 0 3px, transparent 3px 7px);
+	box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.55);
+	border-radius: 0 5px 5px 0;
+}
+.alloc-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 11.5px; color: var(--on-brand-dim); }
+.alloc-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; background: rgba(255, 255, 255, 0.8); vertical-align: 0; }
+
+.shine {
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.35) 48%, transparent 66%);
+	transform: translateX(-120%);
+	pointer-events: none;
+}
+.shine.go { animation: shine 900ms var(--ease) forwards; }
+@keyframes shine { to { transform: translateX(120%); } }
+
+/* odometer */
+.odo { display: inline-flex; align-items: baseline; }
+.odo-col { display: inline-block; height: 1.02em; overflow: hidden; position: relative; }
+.odo-strip { display: flex; flex-direction: column; transition: transform 620ms var(--ease); }
+.odo-strip span { height: 1.02em; line-height: 1.02em; text-align: center; }
+.odo-static { display: inline-block; }
+
+/* ---------- budget table ---------- */
+
+.budget-head {
+	display: grid;
+	grid-template-columns: var(--cols);
+	gap: 12px;
+	align-items: end;
+	padding: 18px 14px 6px;
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--text-tertiary);
+}
+
+.budget-list { --cols: minmax(150px, 1.6fr) minmax(60px, 1fr) 92px 84px 116px; }
+.budget-head .num, .row .num { text-align: right; }
+
+.group { margin-top: 10px; }
+
+.group-head {
+	display: grid;
+	grid-template-columns: var(--cols);
+	gap: 12px;
+	align-items: center;
+	padding: 6px 14px;
+	border: 0;
+	background: transparent;
+	width: 100%;
+	text-align: left;
+	border-radius: 10px;
+}
+.group-head:hover { background: var(--surface-hover); }
+
+.group-name { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: var(--accent); }
+.group-name .chev { transition: transform var(--fast) var(--ease); color: var(--text-secondary); width: 14px; height: 14px; }
+.group.is-collapsed .chev { transform: rotate(-90deg); }
+.group-count { font-weight: 500; font-size: 12px; color: var(--text-tertiary); display: none; }
+.group.is-collapsed .group-count { display: inline; }
+.group-total { font-family: var(--font-figures); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text-secondary); text-align: right; }
+
+.group-body {
+	background: var(--surface-grouped);
+	border-radius: 14px;
+	box-shadow: inset 0 0 0 1px var(--edge-grouped);
+	display: grid;
+	grid-template-rows: 1fr;
+	transition: grid-template-rows 320ms var(--ease);
+}
+.group-body > div { overflow: hidden; min-height: 0; }
+.group.is-collapsed .group-body { grid-template-rows: 0fr; box-shadow: none; }
+
+.row {
+	display: grid;
+	grid-template-columns: var(--cols);
+	gap: 12px;
+	align-items: center;
+	min-height: 46px;
+	padding: 6px 8px 6px 14px;
+	position: relative;
+}
+.row + .row { box-shadow: inset 0 1px 0 var(--separator); }
+.row:hover { background: var(--surface-hover); }
+.group-body > div > .row:first-child { border-radius: 14px 14px 0 0; }
+.group-body > div > .row:last-child { border-radius: 0 0 14px 14px; }
+
+.row-name { display: flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap; }
+.row-name .label { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-goal { width: 100%; font-size: 11.5px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
+
+.tag {
+	display: inline-flex;
+	align-items: center;
+	height: 18px;
+	padding: 0 7px;
+	border-radius: 9px;
+	font-size: 11px;
+	font-weight: 600;
+	color: #fbfbfd;
+	background: var(--tag-slate);
+	white-space: nowrap;
+}
+.tag.pine { background: var(--tag-pine); }
+.tag.copper { background: var(--tag-copper); }
+
+.note-dot {
+	border: 0;
+	background: transparent;
+	padding: 2px;
+	color: var(--text-tertiary);
+	display: inline-grid;
+	place-items: center;
+	border-radius: 5px;
+}
+.note-dot:hover, .note-dot:focus-visible { color: var(--accent); background: var(--accent-soft); }
+.note-dot svg { width: 14px; height: 14px; }
+
+.bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; position: relative; }
+.bar i {
+	display: block;
+	height: 100%;
+	border-radius: 3px;
+	background: var(--money-available-fill);
+	width: 0;
+	transition: width var(--fast) var(--ease), background var(--fast) var(--ease);
+}
+.bar.low i { background: var(--money-low-fill); }
+.bar.over { background: repeating-linear-gradient(-45deg, var(--money-over-fill) 0 3px, transparent 3px 6px); opacity: 0.85; }
+.bar.over i { width: 0 !important; }
+.bar.snap { animation: snap 520ms var(--ease); }
+@keyframes snap {
+	0% { box-shadow: 0 0 0 0 rgba(86, 227, 159, 0); }
+	30% { box-shadow: 0 0 0 4px rgba(86, 227, 159, 0.45); transform: scaleY(1.6); }
+	100% { box-shadow: 0 0 0 8px rgba(86, 227, 159, 0); transform: scaleY(1); }
+}
+
+.assign {
+	width: 100%;
+	text-align: right;
+	border: 0;
+	background: transparent;
+	padding: 5px 7px;
+	border-radius: 7px;
+	font-family: var(--font-figures);
+	font-variant-numeric: tabular-nums;
+	font-weight: 500;
+	font-size: 13px;
+	transition: background var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+}
+.assign:hover { background: var(--surface-field); box-shadow: inset 0 0 0 1px var(--edge-control); }
+.assign:focus { outline: none; background: var(--surface-field); box-shadow: inset 0 0 0 2px var(--accent); }
+
+.spent { font-family: var(--font-figures); font-variant-numeric: tabular-nums; color: var(--text-secondary); border: 0; background: transparent; text-align: right; padding: 4px 0; border-radius: 6px; }
+.spent:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+
+.avail { display: flex; align-items: center; justify-content: flex-end; gap: 5px; font-family: var(--font-figures); font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.avail svg { width: 12px; height: 12px; opacity: 0.85; }
+.avail small { font-family: var(--font-text); font-size: 11px; font-weight: 500; }
+.avail.ok { color: var(--money-available); }
+.avail.low { color: var(--money-low); }
+.avail.over { color: var(--money-over); }
+.avail.zero { color: var(--money-neutral); font-weight: 500; }
+
+.bar-cell { display: flex; align-items: center; gap: 8px; }
+.bar-cell .bar { flex: 1; min-width: 24px; }
+
+.row-more {
+	position: absolute;
+	right: 4px;
+	top: 50%;
+	transform: translateY(-50%);
+	opacity: 0;
+	transition: opacity var(--fast) var(--ease);
+}
+.row:hover .row-more, .row:focus-within .row-more, .row-more[aria-expanded="true"] { opacity: 1; }
+.row:hover .avail, .row:focus-within .avail { margin-right: 30px; }
+.avail { transition: margin var(--fast) var(--ease); }
+
+.cover {
+	border: 0;
+	border-radius: 999px;
+	padding: 2px 9px;
+	font-size: 11.5px;
+	font-weight: 600;
+	background: var(--accent-fill);
+	color: var(--on-accent);
+	flex: none;
+}
+
+.ring { width: 16px; height: 16px; flex: none; }
+.ring circle { fill: none; stroke-width: 3; }
+.ring .ring-track { stroke: var(--track); }
+.ring .ring-fill { stroke: var(--brand-2); stroke-linecap: round; transition: stroke-dashoffset 500ms var(--ease); transform: rotate(-90deg); transform-origin: center; }
+.goal-reached { color: var(--brand-2-text); font-weight: 600; display: inline-flex; gap: 4px; align-items: center; }
+.goal-pop { animation: pop 560ms var(--ease); }
+@keyframes pop { 0% { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+
+/* ---------- menus, popovers, tooltips ---------- */
+
+.menu {
+	position: absolute;
+	z-index: 60;
+	min-width: 236px;
+	max-width: min(320px, calc(100vw - 32px));
+	padding: 5px;
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--surface-raised) 88%, transparent);
+	backdrop-filter: blur(24px) saturate(1.5);
+	-webkit-backdrop-filter: blur(24px) saturate(1.5);
+	box-shadow: var(--shadow-popover);
+	font-size: 13px;
+	opacity: 0;
+	transform: scale(0.97) translateY(-2px);
+	transform-origin: top right;
+	transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+	pointer-events: none;
+}
+.menu.open { opacity: 1; transform: none; pointer-events: auto; }
+
+.menu button {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	text-align: left;
+	border: 0;
+	background: transparent;
+	padding: 5px 9px;
+	border-radius: 7px;
+}
+.menu button:hover, .menu button:focus-visible { background: var(--accent-fill); color: var(--on-accent); outline: none; }
+.menu button:hover .kbd, .menu button:focus-visible .kbd { color: var(--on-brand-dim); }
+.menu .kbd { margin-left: auto; color: var(--text-tertiary); font-size: 12px; }
+.menu hr { border: 0; height: 1px; background: var(--separator); margin: 5px 8px; }
+.menu .menu-section { font-size: 11px; font-weight: 600; color: var(--text-tertiary); padding: 4px 9px 2px; display: flex; align-items: center; gap: 6px; }
+.info {
+	display: inline-grid; place-items: center;
+	width: 15px; height: 15px; border-radius: 50%;
+	font-size: 10px; font-weight: 700; font-style: normal;
+	color: var(--text-tertiary); box-shadow: inset 0 0 0 1.2px currentColor;
+	cursor: help; flex: none;
+}
+
+.popover {
+	position: absolute;
+	z-index: 61;
+	max-width: 260px;
+	padding: 10px 12px;
+	border-radius: 12px;
+	background: var(--surface-raised);
+	box-shadow: var(--shadow-popover);
+	font-size: 12.5px;
+	line-height: 1.45;
+	opacity: 0;
+	transform: translateY(4px);
+	transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+	pointer-events: none;
+}
+.popover.open { opacity: 1; transform: none; }
+.popover .tag { margin-right: 4px; }
+.popover-meta { color: var(--text-tertiary); font-size: 11.5px; margin-top: 6px; }
+
+.tip {
+	position: absolute;
+	z-index: 70;
+	max-width: 250px;
+	padding: 7px 10px;
+	border-radius: 9px;
+	background: #2a2a31;
+	color: #f2f2f6;
+	font-size: 12px;
+	line-height: 1.4;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity 100ms var(--ease);
+}
+.tip.open { opacity: 1; }
+.tip b { font-family: var(--font-figures); font-variant-numeric: tabular-nums; }
+
+/* ---------- buttons ---------- */
+
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	border: 0;
+	border-radius: 999px;
+	padding: 7px 16px;
+	font-weight: 600;
+	font-size: 13px;
+	background: var(--surface-control);
+	box-shadow: inset 0 0 0 1px var(--edge-control);
+	color: var(--text-primary);
+	white-space: nowrap;
+}
+.btn:hover { background: var(--surface-hover); }
+.btn.primary { background: var(--accent-fill); color: var(--on-accent); box-shadow: none; }
+.btn.primary:hover { filter: brightness(1.12); }
+.btn.big { padding: 11px 24px; font-size: 15px; }
+.btn.plain { background: transparent; box-shadow: none; color: var(--accent); }
+.btn:disabled { opacity: 0.45; cursor: default; filter: none; }
+
+/* ---------- coach marks ---------- */
+
+.coach-ring {
+	position: absolute;
+	z-index: 80;
+	border-radius: 16px;
+	box-shadow: 0 0 0 3px var(--accent), 0 0 0 9999px rgba(10, 10, 30, 0.38);
+	pointer-events: none;
+	transition: all 320ms var(--ease);
+}
+.coach-card {
+	position: absolute;
+	z-index: 81;
+	width: 280px;
+	padding: 14px 16px;
+	border-radius: 14px;
+	background: var(--surface-raised);
+	box-shadow: var(--shadow-sheet);
+	transition: top 320ms var(--ease), left 320ms var(--ease);
+}
+.coach-card p { margin: 0 0 12px; font-size: 13.5px; line-height: 1.45; }
+.coach-card .coach-foot { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--text-tertiary); }
+
+/* ---------- confetti ---------- */
+
+.confetti { position: absolute; inset: 0; z-index: 90; pointer-events: none; width: 100%; height: 100%; }
+
+/* ---------- toast ---------- */
+
+.toast {
+	position: absolute;
+	left: 50%;
+	bottom: 20px;
+	z-index: 85;
+	transform: translate(-50%, 20px);
+	opacity: 0;
+	padding: 9px 16px;
+	border-radius: 999px;
+	background: #2a2a31;
+	color: #f2f2f6;
+	font-size: 13px;
+	font-weight: 500;
+	transition: opacity 220ms var(--ease), transform 220ms var(--ease);
+	pointer-events: none;
+	white-space: nowrap;
+}
+.toast.open { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- settings (Bootstrap 6 dialog backdrop) ---------- */
+
+.backdrop {
+	position: absolute;
+	inset: 0;
+	z-index: 40;
+	background-color: transparent;
+	backdrop-filter: blur(0);
+	-webkit-backdrop-filter: blur(0);
+	visibility: hidden;
+	transition: background-color 0.3s var(--ease-overlay), backdrop-filter 0.3s var(--ease-overlay), -webkit-backdrop-filter 0.3s var(--ease-overlay), visibility 0s linear 0.3s;
+}
+.backdrop.open {
+	background-color: var(--backdrop-bg);
+	backdrop-filter: blur(8px);
+	-webkit-backdrop-filter: blur(8px);
+	visibility: visible;
+	transition: background-color 0.3s var(--ease-overlay), backdrop-filter 0.3s var(--ease-overlay), -webkit-backdrop-filter 0.3s var(--ease-overlay), visibility 0s;
+}
+
+.settings {
+	position: absolute;
+	z-index: 41;
+	left: 50%;
+	top: 50%;
+	width: min(820px, calc(100% - 32px));
+	height: min(600px, calc(100% - 48px));
+	transform: translate(-50%, -48%) scale(0.98);
+	opacity: 0;
+	visibility: hidden;
+	border-radius: 22px;
+	background: var(--surface-window);
+	box-shadow: var(--shadow-sheet);
+	display: grid;
+	grid-template-columns: 210px minmax(0, 1fr);
+	overflow: hidden;
+	transition: opacity 0.3s var(--ease-overlay), transform 0.3s var(--ease-overlay), visibility 0s linear 0.3s;
+}
+.settings.open { opacity: 1; visibility: visible; transform: translate(-50%, -50%); transition: opacity 0.3s var(--ease-overlay), transform 0.3s var(--ease-overlay), visibility 0s; }
+
+.settings-nav { padding: 16px 10px; background: var(--surface-sidebar); border-right: 1px solid var(--separator); overflow-y: auto; }
+.settings-nav h2 { font-size: 15px; margin: 2px 8px 12px; }
+.settings-search {
+	width: 100%;
+	border: 0;
+	border-radius: 8px;
+	padding: 6px 9px 6px 28px;
+	background: var(--surface-control) no-repeat 8px 50% / 14px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5 14 14'/%3E%3C/svg%3E");
+	box-shadow: inset 0 0 0 1px var(--edge-control);
+	margin-bottom: 10px;
+	font-size: 12.5px;
+}
+.settings-body { overflow-y: auto; padding: 18px 22px 28px; position: relative; }
+.settings-body h3 { font-size: 20px; margin: 0 0 14px; letter-spacing: -0.01em; }
+.settings-body h4 { font-size: 12px; font-weight: 600; color: var(--text-tertiary); margin: 18px 4px 6px; }
+.settings-close { position: absolute; top: 12px; right: 12px; z-index: 2; }
+
+.form-group { background: var(--surface-grouped); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--edge-grouped); }
+.form-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 9px 14px; min-height: 42px; flex-wrap: wrap; }
+.form-row + .form-row { box-shadow: inset 0 1px 0 var(--separator); }
+.form-row label, .form-row .form-label { display: flex; align-items: center; gap: 6px; }
+.form-row .sub { display: block; font-size: 11.5px; color: var(--text-secondary); }
+
+.switch { position: relative; width: 38px; height: 22px; flex: none; }
+.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.switch span { position: absolute; inset: 0; border-radius: 11px; background: var(--track); box-shadow: inset 0 0 0 1px var(--edge-control); transition: background var(--fast) var(--ease); pointer-events: none; }
+.switch span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); transition: transform var(--fast) var(--ease); }
+.switch input:checked + span { background: var(--accent-fill); }
+.switch input:checked + span::after { transform: translateX(16px); }
+.switch input:focus-visible + span { outline: 3px solid var(--accent-ring); }
+
+.popup {
+	appearance: none;
+	border: 0;
+	border-radius: 7px;
+	padding: 4px 26px 4px 10px;
+	background: var(--surface-control) no-repeat right 8px center / 9px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E");
+	box-shadow: inset 0 0 0 1px var(--edge-control), 0 1px 2px rgba(0, 0, 0, 0.05);
+	font-size: 12.5px;
+	max-width: 220px;
+}
+
+.swatches { display: flex; gap: 8px; }
+.swatch { width: 22px; height: 22px; border-radius: 50%; border: 0; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); }
+.swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface-grouped), 0 0 0 4px var(--accent); }
+
+.palette-preview { display: flex; gap: 3px; }
+.palette-preview i { width: 14px; height: 14px; border-radius: 3px; }
+
+.import-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.import-tile { border: 0; text-align: left; padding: 12px; border-radius: 12px; background: var(--surface-grouped); box-shadow: inset 0 0 0 1px var(--edge-grouped); }
+.import-tile:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.import-tile b { display: block; font-size: 13px; }
+.import-tile span { font-size: 11.5px; color: var(--text-secondary); }
+
+.monee { display: flex; gap: 12px; align-items: center; }
+.monee-mark { width: 36px; height: 36px; border-radius: 10px; background: var(--brand); color: var(--on-brand); display: grid; place-items: center; font-weight: 700; flex: none; }
+
+/* ---------- dashboard ---------- */
+
+.dash { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.card {
+	background: var(--surface-raised);
+	border-radius: 16px;
+	box-shadow: inset 0 0 0 1px var(--edge-grouped), 0 1px 2px rgba(0, 0, 0, 0.04);
+	padding: 14px 16px 12px;
+	min-width: 0;
+	position: relative;
+}
+.card.wide { grid-column: 1 / -1; }
+.card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.card h2 { font-size: 15px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+.card .card-figure { font-family: var(--font-figures); font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.card .card-figure small { font-family: var(--font-text); font-size: 12px; font-weight: 500; color: var(--text-secondary); margin-left: 6px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-secondary); margin: 10px 0 2px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.chart { width: 100%; display: block; overflow: visible; }
+.chart text { font-family: var(--font-text); font-size: 11px; fill: var(--text-secondary); }
+.chart .val { font-family: var(--font-figures); fill: var(--text-primary); font-weight: 600; }
+.chart .grid { stroke: var(--chart-grid); }
+.chart .axis { stroke: var(--chart-axis); }
+.hit { fill: transparent; cursor: default; }
+.table-view { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+.table-view th, .table-view td { padding: 4px 6px; text-align: right; border-bottom: 1px solid var(--separator); font-variant-numeric: tabular-nums; }
+.table-view th:first-child, .table-view td:first-child { text-align: left; }
+.table-view th { color: var(--text-tertiary); font-weight: 600; }
+
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 10px; }
+.cal-dow { font-size: 10.5px; color: var(--text-tertiary); text-align: center; padding-bottom: 2px; }
+.cal-day {
+	position: relative;
+	aspect-ratio: 1.25;
+	border-radius: 7px;
+	background: transparent;
+	box-shadow: inset 0 0 0 1px var(--separator);
+	overflow: hidden;
+	display: flex;
+}
+.cal-day.has { box-shadow: none; }
+.cal-day.empty { background: transparent; box-shadow: none; }
+.cal-half { position: relative; flex: 1; }
+.cal-half + .cal-half { margin-left: 2px; }
+.cal-half.in { background: var(--chart-in-tint); }
+.cal-half.out { background: var(--chart-out-tint); }
+.cal-half i { position: absolute; left: 0; right: 0; bottom: 0; }
+.cal-half.in i { background: var(--chart-in); }
+.cal-half.out i { background: var(--chart-out); }
+.cal-num { position: absolute; top: 3px; left: 5px; font-size: 10px; font-family: var(--font-figures); color: var(--text-secondary); z-index: 1; font-weight: 600; }
+.cal-day.today { box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-legend { display: flex; gap: 16px; flex-wrap: wrap; align-items: center; font-size: 12px; color: var(--text-secondary); margin-top: 10px; }
+.cal-key { display: inline-flex; align-items: center; gap: 6px; }
+.cal-key b { width: 14px; height: 14px; border-radius: 3px; display: inline-block; position: relative; overflow: hidden; }
+.cal-key b i { position: absolute; left: 0; right: 0; bottom: 0; height: 55%; }
+
+/* ---------- onboarding ---------- */
+
+.onboarding {
+	position: absolute;
+	inset: 0;
+	z-index: 30;
+	background: var(--surface-window);
+	display: flex;
+	flex-direction: column;
+	overflow: clip;
+}
+.onboarding[hidden] { display: none; }
+
+.ob-top { display: flex; align-items: center; gap: 14px; padding: 16px 20px 0; position: relative; z-index: 2; }
+.ob-progress { flex: 1; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; max-width: 360px; margin: 0 auto; }
+.ob-progress i { display: block; height: 100%; background: var(--accent); border-radius: 2px; width: 0; transition: width 420ms var(--ease); }
+.ob-back { visibility: hidden; }
+.ob-back.show { visibility: visible; }
+.ob-top .traffic { padding: 0; }
+
+.ob-stage { position: relative; flex: 1; min-height: 0; }
+
+.ob-screen {
+	position: absolute;
+	inset: 0;
+	overflow-y: auto;
+	padding: 6vh max(24px, 8%) 40px;
+	display: flex;
+	flex-direction: column;
+	opacity: 0;
+	transform: translateX(40px);
+	pointer-events: none;
+	transition: opacity 260ms var(--ease), transform 360ms var(--ease);
+}
+.ob-screen.active { opacity: 1; transform: none; pointer-events: auto; }
+.ob-screen.leaving { opacity: 0; transform: translateX(-40px); transition: opacity 160ms var(--ease-exit), transform 200ms var(--ease-exit); }
+.ob-screen.from-left { transform: translateX(-40px); }
+.ob-screen.leaving.to-right { transform: translateX(40px); }
+
+.ob-inner { max-width: 640px; width: 100%; }
+
+.ob-says {
+	font-size: clamp(28px, 4.2vw, 42px);
+	font-weight: 700;
+	letter-spacing: -0.025em;
+	line-height: 1.12;
+	margin: 0 0 14px;
+	text-wrap: balance;
+}
+.ob-says + .ob-sub { margin-top: -2px; }
+.ob-sub { font-size: 16px; color: var(--text-secondary); margin: 0 0 26px; max-width: 54ch; line-height: 1.5; }
+.ob-actions { display: flex; gap: 10px; align-items: center; margin-top: 28px; flex-wrap: wrap; }
+.ob-hint { font-size: 12px; color: var(--text-tertiary); margin-left: 6px; }
+
+.ob-hello { background: var(--brand); color: var(--on-brand); justify-content: center; padding-top: 0; padding-bottom: 12vh; }
+.ob-hello .ob-says { font-size: clamp(40px, 7vw, 76px); letter-spacing: -0.035em; }
+.ob-hello .ob-sub { font-size: 19px; }
+.ob-hello.active .stage-in { animation: stage-in 520ms var(--ease) both; }
+.ob-hello.active .stage-in:nth-child(2) { animation-delay: 120ms; }
+.ob-hello.active .stage-in:nth-child(3) { animation-delay: 240ms; }
+.ob-hello.active .stage-in:nth-child(4) { animation-delay: 360ms; }
+@keyframes stage-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.ob-hello .ob-sub { color: var(--on-brand-dim); }
+.ob-hello .btn.primary { background: var(--on-brand); color: var(--brand); }
+.ob-hello .ob-hint { color: var(--on-brand-dim); }
+.onboarding.on-hello { background: var(--brand); }
+.onboarding.on-hello .ob-progress { background: rgba(255, 255, 255, 0.2); }
+.onboarding.on-hello .ob-progress i { background: #fff; }
+
+.logo-mark { width: 64px; height: 64px; margin-bottom: 28px; }
+
+.choice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.choice {
+	text-align: left;
+	border: 0;
+	padding: 14px 16px;
+	border-radius: 14px;
+	background: var(--surface-grouped);
+	box-shadow: inset 0 0 0 1px var(--edge-grouped);
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	transition: box-shadow var(--fast) var(--ease), background var(--fast) var(--ease), transform var(--fast) var(--ease);
+	min-height: 74px;
+}
+.choice:hover { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.choice:active { transform: scale(0.99); }
+.choice b { font-size: 15px; }
+.choice span { font-size: 12.5px; color: var(--text-secondary); }
+.choice[aria-pressed="true"] { background: var(--accent-fill); box-shadow: none; color: var(--on-accent); }
+.choice[aria-pressed="true"] span { color: var(--on-brand-dim); }
+.choice-list { display: flex; flex-direction: column; gap: 8px; max-width: 480px; }
+.choice-list .choice { min-height: 0; flex-direction: row; align-items: center; justify-content: space-between; }
+
+.big-input {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	font-family: var(--font-figures);
+	font-size: clamp(40px, 6vw, 56px);
+	font-weight: 700;
+	border-bottom: 3px solid var(--accent);
+	max-width: 360px;
+	padding-bottom: 4px;
+}
+.big-input input { border: 0; background: transparent; width: 100%; font-size: inherit; font-weight: inherit; font-family: inherit; outline: none; font-variant-numeric: tabular-nums; min-width: 0; }
+
+.chip-cloud { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-group { margin-bottom: 18px; }
+.chip-group h3 { font-size: 13px; font-weight: 600; color: var(--text-secondary); margin: 0 0 8px; }
+.pick {
+	border: 0;
+	border-radius: 999px;
+	padding: 7px 14px 7px 12px;
+	font-weight: 500;
+	background: var(--surface-grouped);
+	box-shadow: inset 0 0 0 1px var(--edge-control);
+	display: inline-flex;
+	gap: 6px;
+	align-items: center;
+	transition: background var(--fast) var(--ease);
+}
+.pick svg { width: 14px; height: 14px; }
+.pick .plus { display: inline; }
+.pick .tick { display: none; }
+.pick[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); box-shadow: none; }
+.pick[aria-pressed="true"] .plus { display: none; }
+.pick[aria-pressed="true"] .tick { display: inline; }
+
+.acct-list { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
+.acct {
+	display: grid;
+	grid-template-columns: 22px 1fr 150px;
+	gap: 12px;
+	align-items: center;
+	padding: 10px 14px;
+	border-radius: 12px;
+	background: var(--surface-grouped);
+	box-shadow: inset 0 0 0 1px var(--edge-grouped);
+}
+.acct input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent-fill); }
+.acct .acct-name b { display: block; font-weight: 600; }
+.acct .acct-name span { font-size: 12px; color: var(--text-secondary); }
+.acct .money-field { display: flex; align-items: center; gap: 2px; border-radius: 8px; background: var(--surface-field); box-shadow: inset 0 0 0 1px var(--edge-control); padding: 5px 9px; font-family: var(--font-figures); }
+.acct .money-field input { border: 0; background: transparent; width: 100%; text-align: right; font-family: inherit; font-variant-numeric: tabular-nums; outline: none; min-width: 0; }
+.acct.off { opacity: 0.55; }
+
+.dropzone {
+	border-radius: 16px;
+	border: 2px dashed var(--edge-control);
+	padding: 28px;
+	text-align: center;
+	color: var(--text-secondary);
+	max-width: 520px;
+	background: var(--surface-grouped);
+}
+.dropzone b { color: var(--text-primary); display: block; font-size: 15px; margin-bottom: 4px; }
+.import-progress { max-width: 520px; margin-top: 18px; }
+.import-progress .bar { height: 8px; border-radius: 4px; }
+.import-progress .bar i { background: var(--accent); border-radius: 4px; transition: width 300ms linear; }
+.import-log { font-size: 13px; color: var(--text-secondary); margin-top: 10px; min-height: 20px; }
+.found { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; max-width: 640px; margin-top: 6px; }
+.found div { padding: 14px; border-radius: 12px; background: var(--surface-grouped); box-shadow: inset 0 0 0 1px var(--edge-grouped); }
+.found b { display: block; font-family: var(--font-figures); font-size: 26px; font-weight: 700; color: var(--accent); }
+
+/* lesson */
+.lesson { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; max-width: 720px; }
+.lesson-paycheck {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+	padding: 16px 18px;
+	border-radius: 16px;
+	background: var(--brand);
+	color: var(--on-brand);
+	position: relative;
+	overflow: hidden;
+	transition: background 420ms var(--ease);
+}
+.lesson-paycheck.is-done { background: var(--brand-2); }
+.lesson-paycheck.is-negative { background: #8e0b20; }
+.lesson-paycheck .done-check { display: none; width: 40px; height: 40px; border-radius: 50%; background: var(--on-brand); color: var(--brand-2); place-items: center; flex: none; }
+.lesson-paycheck .done-check svg { width: 24px; height: 24px; stroke-width: 2.6; }
+.lesson-paycheck.is-done .done-check { display: grid; animation: pop 560ms var(--ease); }
+.lesson-paycheck .hero-number { font-size: clamp(32px, 4.6vw, 44px); margin: 0; }
+.coin {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 8px 14px;
+	border-radius: 999px;
+	background: var(--on-brand);
+	color: var(--brand);
+	font-weight: 700;
+	font-family: var(--font-figures);
+	cursor: grab;
+	touch-action: none;
+	user-select: none;
+	box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+.coin.dragging { cursor: grabbing; position: fixed; z-index: 200; pointer-events: none; transform: scale(1.06) rotate(-2deg); }
+.coin[hidden] { display: none; }
+.lesson-envelopes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.l-env {
+	border: 0;
+	text-align: left;
+	padding: 12px 14px;
+	border-radius: 14px;
+	background: var(--surface-grouped);
+	box-shadow: inset 0 0 0 1px var(--edge-grouped);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	transition: box-shadow var(--fast) var(--ease), transform var(--fast) var(--ease);
+}
+.l-env:hover, .l-env.over-target { box-shadow: inset 0 0 0 2px var(--accent); }
+.l-env.over-target { transform: scale(1.02); }
+.l-env b { font-size: 14px; }
+.l-env .l-amt { font-family: var(--font-figures); font-size: 13px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.l-env.full .l-amt { color: var(--money-available); font-weight: 600; }
+.lesson-note { font-size: 14px; color: var(--text-secondary); min-height: 22px; }
+.learn-link { color: var(--accent); font-weight: 600; text-decoration: none; }
+.learn-link:hover { text-decoration: underline; }
+
+.mini-budget { max-width: 600px; }
+.mini-budget .row { --cols: minmax(0, 1fr) 120px 110px; grid-template-columns: var(--cols); }
+
+/* ---------- wrapped ---------- */
+
+.wrapped {
+	position: absolute;
+	inset: 0;
+	z-index: 35;
+	background: #0f0a3a;
+	color: #f5f5f7;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
+.wrapped[hidden] { display: none; }
+.w-top { display: flex; align-items: center; gap: 12px; padding: 16px 18px 0; position: relative; z-index: 3; }
+.w-bars { flex: 1; display: flex; gap: 4px; }
+.w-bars span { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.28); overflow: hidden; }
+.w-bars span i { display: block; height: 100%; width: 0; background: #fff; }
+.w-bars span.done i { width: 100%; }
+.w-bars span.now i { width: 100%; transition: width 300ms var(--ease); }
+.w-icon { width: 32px; height: 32px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(255, 255, 255, 0.14); color: #fff; }
+.w-icon:hover { background: rgba(255, 255, 255, 0.24); }
+
+.w-stage { flex: 1; position: relative; min-height: 0; }
+.w-card {
+	position: absolute;
+	inset: 0;
+	padding: 5vh max(28px, 9%) 90px;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	opacity: 0;
+	transform: translateX(60px);
+	pointer-events: none;
+	transition: opacity 300ms var(--ease), transform 480ms var(--ease);
+	overflow-y: auto;
+}
+.w-card.active { opacity: 1; transform: none; pointer-events: auto; }
+.w-card.past { transform: translateX(-60px); }
+.w-kicker { font-size: 17px; font-weight: 600; opacity: 0.78; margin: 0 0 10px; }
+.w-big { font-family: var(--font-figures); font-size: clamp(56px, 11vw, 132px); font-weight: 800; letter-spacing: -0.04em; line-height: 0.95; margin: 0; font-variant-numeric: tabular-nums; }
+.w-line { font-size: clamp(22px, 3.2vw, 34px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; margin: 18px 0 0; max-width: 22ch; text-wrap: balance; }
+.w-foot { font-size: 15px; opacity: 0.75; margin-top: 18px; max-width: 46ch; }
+.w-viz { margin-top: 30px; max-width: 640px; }
+.w-strip { display: flex; gap: 3px; height: 54px; }
+.w-strip div { border-radius: 6px; position: relative; flex-grow: 0; transition: flex-grow 900ms var(--ease); flex-basis: 0; min-width: 0; }
+.w-strip-labels { display: flex; gap: 3px; margin-top: 8px; font-size: 12.5px; }
+.w-strip-labels span { flex-basis: 0; opacity: 0.9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; }
+.w-strip-labels b { font-weight: 700; }
+.w-loan { height: 18px; border-radius: 9px; background: rgba(255, 255, 255, 0.18); position: relative; overflow: hidden; }
+.w-loan i { position: absolute; top: 0; bottom: 0; left: 0; background: #56e39f; border-radius: 9px; width: 0; transition: width 1100ms var(--ease); }
+.w-loan-axis { display: flex; justify-content: space-between; font-size: 12.5px; opacity: 0.8; margin-top: 8px; font-family: var(--font-figures); }
+.w-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; max-width: 620px; }
+.w-months div { text-align: center; font-size: 12px; opacity: 0.85; }
+.w-months b { display: block; aspect-ratio: 1; border-radius: 50%; background: #56e39f; margin-bottom: 6px; transform: scale(0); transition: transform 400ms var(--ease); }
+.w-months b.miss { background: transparent; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55); }
+.w-card.active .w-months b { transform: scale(1); }
+.w-share { position: absolute; left: max(28px, 9%); bottom: 28px; display: flex; gap: 10px; }
+.w-share .btn { background: rgba(255, 255, 255, 0.16); color: #fff; box-shadow: none; }
+.w-share .btn:hover { background: rgba(255, 255, 255, 0.26); }
+.w-nav { position: absolute; right: 24px; bottom: 24px; display: flex; gap: 8px; z-index: 3; }
+.w-nav .w-icon { width: 40px; height: 40px; }
+
+.share-sheet {
+	position: absolute;
+	z-index: 41;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -48%) scale(0.98);
+	width: min(420px, calc(100% - 32px));
+	max-height: calc(100% - 32px);
+	overflow-y: auto;
+	padding: 18px;
+	border-radius: 20px;
+	background: var(--surface-window);
+	color: var(--text-primary);
+	box-shadow: var(--shadow-sheet);
+	opacity: 0;
+	visibility: hidden;
+	transition: opacity 0.3s var(--ease-overlay), transform 0.3s var(--ease-overlay), visibility 0s linear 0.3s;
+}
+.share-sheet.open { opacity: 1; visibility: visible; transform: translate(-50%, -50%); transition: opacity 0.3s var(--ease-overlay), transform 0.3s var(--ease-overlay), visibility 0s; }
+.share-sheet h3 { margin: 0 0 12px; font-size: 15px; }
+.share-sheet canvas { width: 100%; border-radius: 14px; display: block; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2); }
+.share-sheet .form-row { padding: 12px 2px 4px; }
+.share-sheet .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+
+/* ---------- reduce motion ---------- */
+
+.reduce-motion *, .reduce-motion *::before, .reduce-motion *::after {
+	transition-duration: 1ms !important;
+	animation-duration: 1ms !important;
+}
+.reduce-motion .backdrop, .reduce-motion .settings, .reduce-motion .share-sheet { transition-duration: 150ms !important; }
+.reduce-motion .ob-screen, .reduce-motion .w-card { transform: none !important; transition: opacity 150ms linear !important; }
+
+@media (prefers-reduced-motion: reduce) {
+	.ob-screen, .w-card { transform: none !important; }
+}
+
+/* ---------- narrow widths ---------- */
+
+@media (max-width: 1000px) {
+	.budget-list { --cols: minmax(130px, 1.6fr) minmax(40px, 0.7fr) 86px 76px 108px; }
+	.hero-side { gap: 14px; }
+}
+
+@media (max-width: 860px) {
+	.window { grid-template-columns: minmax(0, 1fr); }
+	.sidebar {
+		position: absolute;
+		z-index: 20;
+		top: 0;
+		bottom: 0;
+		left: 0;
+		width: 236px;
+		transform: translateX(-110%);
+		transition: transform 260ms var(--ease);
+		box-shadow: var(--shadow-sheet);
+	}
+	.window.sidebar-open .sidebar { transform: none; }
+	.sidebar-toggle { display: grid; }
+	.dash { grid-template-columns: minmax(0, 1fr); }
+	.settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+	.settings-nav { border-right: 0; border-bottom: 1px solid var(--separator); display: flex; gap: 6px; overflow-x: auto; padding: 10px; align-items: center; }
+	.settings-nav h2, .settings-search { display: none; }
+	.settings-nav .nav-list { flex-direction: row; }
+	.settings-nav .nav-item { white-space: nowrap; }
+}
+
+@media (max-width: 680px) {
+	.desk { padding: 12px 8px 24px; }
+	.window { height: calc(100vh - 140px); min-height: 560px; border-radius: 18px; }
+	.budget-list { --cols: minmax(0, 1fr) 84px 104px; }
+	.budget-list .col-bar, .budget-list .col-spent { display: none; }
+	.month { padding: 4px 6px 7px; }
+	.month-track .month.far { display: none; }
+	.toolbar { flex-wrap: wrap; gap: 8px; padding: 12px; }
+	.toolbar h1 { flex: 1; }
+	.month-slider { order: 3; width: 100%; justify-content: center; }
+	.scroll { padding: 4px 10px 24px; }
+	.hero-side { width: 100%; }
+	.acct { grid-template-columns: 22px 1fr; }
+	.acct .money-field { grid-column: 2; }
+	.mini-budget .row { --cols: minmax(0, 1fr) 100px; }
+	.mini-budget .row .avail { display: none; }
+	.w-share { bottom: 80px; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+	<defs>
+		<symbol id="i-budget" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M2 6.5h12M5.5 9.5h2"/></symbol>
+		<symbol id="i-accounts" viewBox="0 0 16 16"><path d="M2 6l6-3.5L14 6M3.5 6.5v5M6.5 6.5v5M9.5 6.5v5M12.5 6.5v5M2 13.5h12"/></symbol>
+		<symbol id="i-bills" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10.5" rx="2"/><path d="M2.5 6.5h11M5.5 1.8v2.4M10.5 1.8v2.4"/></symbol>
+		<symbol id="i-goals" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><circle cx="8" cy="8" r="2.6"/></symbol>
+		<symbol id="i-reports" viewBox="0 0 16 16"><path d="M3 13V8M6.5 13V4M10 13V9.5M13.5 13V6"/></symbol>
+		<symbol id="i-insights" viewBox="0 0 16 16"><path d="M2.5 12.5l3.5-4 3 2.5 4.5-6"/><path d="M10.5 5h3v3"/></symbol>
+		<symbol id="i-pin" viewBox="0 0 16 16"><path d="M9.8 2.5l3.7 3.7-2.2.8-2.4 2.4.3 2.8-1.2 1.2-2.3-2.3L3 13.8M5.7 8.4l-2.3-2.3 1.2-1.2 2.8.3L9.8 2.8"/></symbol>
+		<symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M14.2 8h-1.6M3.4 8H1.8M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1M12.4 12.4l-1.1-1.1M4.7 4.7L3.6 3.6"/></symbol>
+		<symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="0.6"/><circle cx="8" cy="8" r="0.6"/><circle cx="12.5" cy="8" r="0.6"/></symbol>
+		<symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+		<symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></symbol>
+		<symbol id="i-chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
+		<symbol id="i-left" viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5"/></symbol>
+		<symbol id="i-right" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5"/></symbol>
+		<symbol id="i-note" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h6"/></symbol>
+		<symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7"/></symbol>
+		<symbol id="i-check-circle" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M5.5 8.2l1.8 1.8 3.3-3.8"/></symbol>
+		<symbol id="i-low" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.8v5M5.8 7.8L8 10l2.2-2.2"/></symbol>
+		<symbol id="i-over" viewBox="0 0 16 16"><path d="M8 2.5l6 10.5H2z"/><path d="M8 6.5v3M8 11.3v.1"/></symbol>
+		<symbol id="i-tray" viewBox="0 0 16 16"><path d="M2 9.5l1.8-5.5h8.4L14 9.5v3.5H2zM2 9.5h3.5l1 1.5h3l1-1.5H14"/></symbol>
+		<symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></symbol>
+		<symbol id="i-share" viewBox="0 0 16 16"><path d="M8 2v8M5 4.8L8 2l3 2.8M4 7.5H3v6.5h10V7.5h-1"/></symbol>
+		<symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><path d="M6 3v10"/></symbol>
+		<symbol id="i-sparkle" viewBox="0 0 16 16"><path d="M8 2l1.4 4.6L14 8l-4.6 1.4L8 14l-1.4-4.6L2 8l4.6-1.4z"/></symbol>
+		<symbol id="i-arrow-move" viewBox="0 0 16 16"><path d="M2.5 8h10M9.5 5l3 3-3 3"/></symbol>
+		<symbol id="i-eye-off" viewBox="0 0 16 16"><path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z"/><path d="M3 13L13 3"/></symbol>
+		<symbol id="i-tag" viewBox="0 0 16 16"><path d="M2.5 2.5h5.2l6 6-5.2 5.2-6-6z"/><circle cx="5.5" cy="5.5" r="0.8"/></symbol>
+		<symbol id="i-copy" viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5V3.8c0-.4.4-.8.8-.8h6.7"/></symbol>
+		<symbol id="i-list" viewBox="0 0 16 16"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.1M2.5 8h.1M2.5 12h.1"/></symbol>
+		<symbol id="i-calendar-next" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10.5" rx="2"/><path d="M2.5 6.5h11M7 10h4M9.5 8.5L11 10l-1.5 1.5"/></symbol>
+		<symbol id="i-reset" viewBox="0 0 16 16"><path d="M3 8a5 5 0 1 0 1.5-3.5M3 2.5v2.5h2.5"/></symbol>
+		<symbol id="i-wrapped" viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="2"/><path d="M6 6h4M6 9h2.5"/></symbol>
+		<symbol id="i-coin" viewBox="0 0 64 64"><path fill="currentColor" stroke="none" d="M64 32C64 49.67 49.67 64 32 64C14.33 64 0 49.670 0 32C0 14.33 14.33 0 32 0C49.67 0 64 14.33 64 32ZM5 32C5 46.91 17.09 59 32 59C46.91 59 59 46.91 59 32C59 17.09 46.91 5 32 5C17.090 5 5 17.09 5 32ZM56.5 32C56.5 45.53 45.53 56.5 32 56.5C18.47 56.5 7.5 45.53 7.5 32C7.5 18.47 18.47 7.5 32 7.5C45.53 7.5 56.5 18.47 56.5 32ZM9.5 32C9.5 44.43 19.57 54.5 32 54.5C44.43 54.5 54.5 44.43 54.5 32C54.5 19.57 44.43 9.5 32 9.5C19.57 9.5 9.5 19.57 9.5 32ZM33.65 19.12C36.9 19.59 39.2 21.53 40.1 25.05L35.44 26.23C34.99 24.42 34.05 23.8 32 23.8C29.67 23.8 28.2 25.03 28.2 26.7C28.2 27.19 29.49 28.1 33.21 29.82C35.75 31 36.82 31.55 37.98 32.37C39.88 33.71 41 35.28 41 37.3C41 41.36 37.86 44.28 33.65 44.880L33.65 48.2L30.35 48.2L30.35 44.89C26.93 44.45 24.5 42.53 23.54 38.99L28.18 37.73C28.66 39.53 29.73 40.2 32 40.2C34.58 40.2 36.2 38.93 36.2 37.3C36.2 36.81 34.91 35.9 31.19 34.18C28.65 33 27.58 32.45 26.41 31.63C24.52 30.29 23.4 28.72 23.4 26.7C23.4 22.690 26.36 19.76 30.35 19.13L30.35 15.8L33.65 15.8Z"/></symbol>
+	</defs>
+</svg>
+
+<header class="switcher">
+	<div class="switcher-group">
+		<div class="seg views" role="group" aria-label="Mockup screen">
+			<button type="button" data-goto="onboarding">Onboarding</button>
+			<button type="button" data-goto="budget" aria-pressed="true">Budget</button>
+			<button type="button" data-goto="settings">Settings</button>
+			<button type="button" data-goto="dashboard">Dashboard</button>
+			<button type="button" data-goto="wrapped">Wrapped</button>
+		</div>
+	</div>
+	<div class="switcher-group">
+		<div class="seg" role="group" aria-label="Appearance">
+			<button type="button" data-theme-set="auto" aria-pressed="true">Auto</button>
+			<button type="button" data-theme-set="light">Light</button>
+			<button type="button" data-theme-set="dark">Dark</button>
+		</div>
+		<label class="check-toggle"><input type="checkbox" id="reduceMotion"> Reduce Motion</label>
+	</div>
+</header>
+
+<main class="desk">
+	<div class="window" id="win">
+		<aside class="sidebar" aria-label="Sidebar">
+			<div class="traffic" aria-hidden="true"><span></span><span></span><span></span></div>
+			<ul class="nav-list">
+				<li><button class="nav-item" data-nav="budget" aria-current="page"><svg class="icon"><use href="#i-budget"/></svg>Budget</button></li>
+				<li><button class="nav-item" data-nav="accounts"><svg class="icon"><use href="#i-accounts"/></svg>Accounts<span class="nav-amount figure">$9,280</span></button></li>
+				<li><button class="nav-item account-row" data-nav="accounts">Checking<span class="nav-amount figure">3,212.48</span></button></li>
+				<li><button class="nav-item account-row" data-nav="accounts">Savings<span class="nav-amount figure">6,480.00</span></button></li>
+				<li><button class="nav-item account-row" data-nav="accounts">Credit card<span class="nav-amount figure neg">−412.19</span></button></li>
+				<li><button class="nav-item account-row" data-nav="accounts">Student loan<span class="nav-amount figure neg">−21,760.00</span></button></li>
+				<li><button class="nav-item" data-nav="bills"><svg class="icon"><use href="#i-bills"/></svg>Bills<span class="nav-amount">3 this week</span></button></li>
+				<li><button class="nav-item" data-nav="goals"><svg class="icon"><use href="#i-goals"/></svg>Goals</button></li>
+				<li><button class="nav-item" data-nav="dashboard"><svg class="icon"><use href="#i-reports"/></svg>Reports</button></li>
+				<li><button class="nav-item" data-nav="insights"><svg class="icon"><use href="#i-insights"/></svg>Insights</button></li>
+			</ul>
+			<div class="nav-heading">Pinned</div>
+			<ul class="nav-list">
+				<li><button class="nav-item" data-nav="wrapped"><svg class="icon"><use href="#i-wrapped"/></svg>2026 Wrapped</button></li>
+				<li><button class="nav-item" data-nav="goals"><svg class="icon"><use href="#i-pin"/></svg>Lisbon trip</button></li>
+				<li><button class="nav-item" data-nav="dashboard"><svg class="icon"><use href="#i-pin"/></svg>Net Profit</button></li>
+			</ul>
+			<div class="sidebar-foot">
+				<button class="nav-item" data-open-settings><svg class="icon"><use href="#i-gear"/></svg>Settings<span class="nav-amount">⌘,</span></button>
+			</div>
+		</aside>
+
+		<section class="content">
+			<!-- BUDGET -->
+			<div class="view" id="view-budget">
+				<div class="toolbar">
+					<button class="icon-button sidebar-toggle" data-sidebar-toggle aria-label="Show sidebar"><svg class="icon"><use href="#i-sidebar"/></svg></button>
+					<h1 id="budgetTitle">December 2026</h1>
+					<div class="toolbar-spacer"></div>
+					<div class="glass-group month-slider" id="monthSlider" role="group" aria-label="Month">
+						<button class="icon-button" data-month-step="-1" aria-label="Previous month"><svg class="icon"><use href="#i-left"/></svg></button>
+						<div class="month-track" role="listbox" aria-label="Months" id="monthTrack"></div>
+						<button class="icon-button" data-month-step="1" aria-label="Next month"><svg class="icon"><use href="#i-right"/></svg></button>
+						<button class="month-today" id="monthToday" hidden>Today</button>
+					</div>
+					<div class="toolbar-spacer"></div>
+					<div class="glass-group">
+						<button class="icon-button" aria-label="Search" data-tip="Search envelopes and transactions <b>⌘F</b>"><svg class="icon"><use href="#i-search"/></svg></button>
+						<button class="icon-button" aria-label="New transaction" data-tip="New transaction <b>⌘N</b>"><svg class="icon"><use href="#i-plus"/></svg></button>
+						<button class="icon-button" id="monthMore" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg class="icon"><use href="#i-more"/></svg></button>
+					</div>
+				</div>
+				<div class="scroll" id="budgetScroll">
+					<div class="hero" id="hero">
+						<div class="shine" id="heroShine"></div>
+						<div class="hero-top">
+							<div>
+								<div class="hero-label"><svg class="icon"><use href="#i-tray"/></svg><span id="heroLabel">To Budget</span><i class="info" style="color:var(--on-brand-dim)" data-tip="Money you have that isn't in an envelope yet. Assign it until this reads $0.">i</i></div>
+								<div class="hero-number" id="heroNumber" aria-live="polite"></div>
+								<div class="hero-done">
+									<span class="done-check"><svg class="icon"><use href="#i-check"/></svg></span>
+									<div>
+										<strong>All assigned</strong>
+										<div class="hero-done-sub figure" id="heroDoneSub"></div>
+									</div>
+								</div>
+							</div>
+							<div class="hero-side">
+								<div>Income<b id="heroIncome"></b></div>
+								<div>Assigned<b id="heroAssigned"></b></div>
+								<div>Spent<b id="heroSpent"></b></div>
+							</div>
+						</div>
+						<div class="alloc" id="alloc" aria-hidden="true"></div>
+						<div class="alloc-legend" id="allocLegend"></div>
+					</div>
+					<div class="budget-list" id="budgetList">
+						<div class="budget-head">
+							<span>Envelope</span><span class="col-bar"></span><span class="num">Assigned</span><span class="num col-spent">Spent</span><span class="num">Available</span>
+						</div>
+						<div id="groups"></div>
+					</div>
+				</div>
+			</div>
+
+			<!-- DASHBOARD -->
+			<div class="view" id="view-dashboard" hidden>
+				<div class="toolbar">
+					<button class="icon-button sidebar-toggle" data-sidebar-toggle aria-label="Show sidebar"><svg class="icon"><use href="#i-sidebar"/></svg></button>
+					<h1>Dashboard</h1>
+					<div class="toolbar-spacer"></div>
+					<div class="seg" role="group" aria-label="Range">
+						<button type="button" aria-pressed="false">3 months</button>
+						<button type="button" aria-pressed="true">6 months</button>
+						<button type="button" aria-pressed="false">Year</button>
+					</div>
+					<div class="glass-group">
+						<button class="icon-button" aria-label="Add a report card" data-tip="Add a report card"><svg class="icon"><use href="#i-plus"/></svg></button>
+					</div>
+				</div>
+				<div class="scroll">
+					<div class="dash" id="dash"></div>
+				</div>
+			</div>
+
+			<div class="toast" id="toast" role="status"></div>
+		</section>
+
+		<!-- SETTINGS -->
+		<div class="backdrop" id="backdrop"></div>
+		<div class="settings" id="settings" role="dialog" aria-modal="true" aria-label="Settings">
+			<nav class="settings-nav">
+				<h2>Settings</h2>
+				<input class="settings-search" type="search" placeholder="Search settings" aria-label="Search settings" id="settingsSearch">
+				<ul class="nav-list" id="settingsNav"></ul>
+			</nav>
+			<div class="settings-body" id="settingsBody">
+				<button class="icon-button settings-close" data-close-settings aria-label="Close settings"><svg class="icon"><use href="#i-x"/></svg></button>
+				<div id="settingsContent"></div>
+			</div>
+		</div>
+
+		<!-- ONBOARDING -->
+		<div class="onboarding" id="onboarding" hidden>
+			<div class="ob-top">
+				<div class="traffic" aria-hidden="true"><span></span><span></span><span></span></div>
+				<button class="btn plain ob-back" id="obBack"><svg class="icon"><use href="#i-left"/></svg>Back</button>
+				<div class="ob-progress" aria-hidden="true"><i id="obProgress"></i></div>
+				<div style="width:120px"></div>
+			</div>
+			<div class="ob-stage" id="obStage">
+
+				<section class="ob-screen ob-hello" data-step="hello">
+					<div class="ob-inner">
+						<svg class="logo-mark stage-in" style="color:#fff"><use href="#i-coin"/></svg>
+						<h2 class="ob-says stage-in">Hi, I'm Veritas.</h2>
+						<p class="ob-sub stage-in">I'll help you set up a budget. It takes about five minutes.</p>
+						<div class="ob-actions stage-in">
+							<button class="btn primary big" data-ob-next>Let's start</button>
+							<span class="ob-hint">or press Return</span>
+						</div>
+					</div>
+				</section>
+
+				<section class="ob-screen" data-step="source">
+					<div class="ob-inner">
+						<h2 class="ob-says">Are you coming from another app?</h2>
+						<p class="ob-sub">I can bring your accounts, envelopes and history with you.</p>
+						<div class="choice-grid" id="sourceChoices">
+							<button class="choice" data-source="actual"><b>Actual Budget</b><span>A budget file or export .zip</span></button>
+							<button class="choice" data-source="ynab"><b>YNAB</b><span>The CSV export from your plan</span></button>
+							<button class="choice" data-source="bank"><b>Bank files</b><span>OFX, QFX, QIF or CSV from your bank</span></button>
+							<button class="choice" data-source="csv"><b>Monarch, Copilot or Mint</b><span>Their transaction CSV</span></button>
+							<button class="choice" data-source="fresh" aria-pressed="true"><b>No, I'm starting fresh</b><span>We'll set it up together</span></button>
+						</div>
+						<div class="ob-actions"><button class="btn primary big" data-ob-next>Continue</button></div>
+					</div>
+				</section>
+
+				<section class="ob-screen" data-step="import">
+					<div class="ob-inner">
+						<h2 class="ob-says" id="importTitle">Drop your Actual file here.</h2>
+						<p class="ob-sub" id="importSub">I'll read it on this Mac. Nothing is uploaded anywhere.</p>
+						<div class="dropzone" id="dropzone">
+							<b>Drag a file here</b>
+							<span id="importTypes">.zip or a budget folder</span>
+							<div style="margin-top:14px"><button class="btn" id="importChoose">Choose a file…</button></div>
+						</div>
+						<div class="import-progress" id="importProgress" hidden>
+							<div class="bar"><i id="importBar"></i></div>
+							<div class="import-log" id="importLog"></div>
+						</div>
+						<div id="importFound" hidden>
+							<div class="found">
+								<div><b class="figure">4</b>accounts</div>
+								<div><b class="figure" id="foundEnv">23</b>envelopes</div>
+								<div><b class="figure">6</b>bills</div>
+								<div><b class="figure">1,284</b>transactions</div>
+							</div>
+							<div class="ob-actions">
+								<button class="btn primary big" data-ob-next>That looks right</button>
+								<button class="btn big" id="importAgain">Choose a different file</button>
+							</div>
+						</div>
+					</div>
+				</section>
+
+				<section class="ob-screen" data-step="experience">
+					<div class="ob-inner">
+						<h2 class="ob-says">Have you budgeted this way before?</h2>
+						<p class="ob-sub">In Veritas you give the money you have right now a place to go, envelope by envelope, until there's nothing left to place.</p>
+						<div class="choice-list" id="expChoices">
+							<button class="choice" data-exp="yes"><b>Yes, I know how this works</b><span>Skip the lesson</span></button>
+							<button class="choice" data-exp="some"><b>A little</b><span>Show me quickly</span></button>
+							<button class="choice" data-exp="no" aria-pressed="true"><b>No, this is new to me</b><span>One minute, hands-on</span></button>
+						</div>
+						<div class="ob-actions"><button class="btn primary big" data-ob-next>Continue</button></div>
+					</div>
+				</section>
+
+				<section class="ob-screen" data-step="lesson">
+					<div class="ob-inner" style="max-width:760px">
+						<h2 class="ob-says" id="lessonSays">Here's a paycheck. Drag it into the envelopes.</h2>
+						<p class="ob-sub" id="lessonSub">Drop it on an envelope to fill it. Keep going until nothing is left.</p>
+						<div class="lesson">
+							<div class="lesson-paycheck" id="lessonPay">
+								<div class="shine" id="lessonShine"></div>
+								<div>
+									<div class="hero-label">To Budget</div>
+									<div class="hero-number" id="lessonNumber"></div>
+								</div>
+								<span class="done-check"><svg class="icon"><use href="#i-check"/></svg></span><span class="coin" id="coin"><svg class="icon" style="width:16px;height:16px"><use href="#i-coin"/></svg><span id="coinAmt">$2,400</span></span>
+							</div>
+							<div class="lesson-envelopes" id="lessonEnvs"></div>
+							<div class="lesson-note" id="lessonNote">You can also click an envelope.</div>
+						</div>
+						<div class="ob-actions">
+							<button class="btn primary big" data-ob-next id="lessonNext" disabled>Set up my budget</button>
+							<a class="learn-link" href="https://veritas.example/learn/zero-sum" target="_blank" rel="noopener">Learn how this works</a>
+						</div>
+					</div>
+				</section>
+
+				<section class="ob-screen" data-step="income">
+					<div class="ob-inner">
+						<h2 class="ob-says">How much is a typical paycheck?</h2>
+						<p class="ob-sub">After taxes, the amount that lands in your account.</p>
+						<label class="big-input"><span>$</span><input id="payAmount" inputmode="decimal" value="2,425.00" aria-label="Paycheck amount"></label>
+						<h3 style="font-size:15px;margin:28px 0 10px">How often?</h3>
+						<div class="chip-cloud" id="payFreq">
+							<button class="pick" aria-pressed="false">Weekly</button>
+							<button class="pick" aria-pressed="true">Every two weeks</button>
+							<button class="pick" aria-pressed="false">Twice a month</button>
+							<button class="pick" aria-pressed="false">Monthly</button>
+							<button class="pick" aria-pressed="false">It varies</button>
+						</div>
+						<div class="ob-actions"><button class="btn primary big" data-ob-next>Continue</button></div>
+					</div>
+				</section>
+
+				<section class="ob-screen" data-step="accounts">
+					<div class="ob-inner">
+						<h2 class="ob-says" id="acctSays">Which accounts do you use?</h2>
+						<p class="ob-sub">Enter today's balances. I'll budget with what's in checking and savings.</p>
+						<div class="acct-list" id="acctList"></div>
+						<div class="ob-actions"><button class="btn primary big" data-ob-next>Continue</button><button class="btn plain">Add another account</button></div>
+					</div>
+				</section>
+
+				<section class="ob-screen" data-step="envelopes">
+					<div class="ob-inner" style="max-width:720px">
+						<h2 class="ob-says">Pick some envelopes to start with.</h2>
+						<p class="ob-sub">I picked the usual ones. Click to add or remove.</p>
+						<div id="envPicks"></div>
+						<div class="ob-actions"><button class="btn primary big" data-ob-next>Continue</button></div>
+					</div>
+				</section>
+
+				<section class="ob-screen" data-step="assign">
+					<div class="ob-inner" style="max-width:720px">
+						<h2 class="ob-says" id="assignSays">Now place the money in checking.</h2>
+						<p class="ob-sub" id="assignSub">Fill the envelopes until To Budget reads $0. Bills first is a good habit.</p>
+						<div class="lesson-paycheck" id="assignPay" style="margin-bottom:14px">
+							<div class="shine" id="assignShine"></div>
+							<div><div class="hero-label">To Budget</div><div class="hero-number" id="assignNumber"></div></div>
+							<span class="done-check"><svg class="icon"><use href="#i-check"/></svg></span><button class="btn" style="background:rgba(255,255,255,.18);color:#fff;box-shadow:none" id="assignFill">Fill bills and everyday</button>
+						</div>
+						<div class="mini-budget group-body"><div id="assignRows"></div></div>
+						<div class="ob-actions">
+							<button class="btn primary big" data-ob-next id="assignNext">Open my budget</button>
+							<button class="btn plain" data-ob-next>I'll do this later</button>
+						</div>
+					</div>
+				</section>
+
+				<section class="ob-screen" data-step="confirm">
+					<div class="ob-inner">
+						<h2 class="ob-says">Your budget is ready.</h2>
+						<p class="ob-sub" id="confirmSub">I kept your envelopes, goals and notes exactly as they were. December still has $384.40 to assign.</p>
+						<div class="ob-actions"><button class="btn primary big" data-ob-next>Open my budget</button></div>
+					</div>
+				</section>
+
+			</div>
+		</div>
+
+		<!-- WRAPPED -->
+		<div class="wrapped" id="wrapped" hidden>
+			<div class="w-top">
+				<div class="w-bars" id="wBars"></div>
+				<button class="w-icon" id="wClose" aria-label="Close Wrapped"><svg class="icon"><use href="#i-x"/></svg></button>
+			</div>
+			<div class="w-stage" id="wStage"></div>
+			<div class="w-nav">
+				<button class="w-icon" id="wPrev" aria-label="Previous card"><svg class="icon"><use href="#i-left"/></svg></button>
+				<button class="w-icon" id="wNext" aria-label="Next card"><svg class="icon"><use href="#i-right"/></svg></button>
+			</div>
+		</div>
+		<div class="share-sheet" id="shareSheet" role="dialog" aria-modal="true" aria-label="Share card">
+			<h3>Share this card</h3>
+			<canvas id="shareCanvas" width="1080" height="1350"></canvas>
+			<div class="form-row">
+				<label for="shareAmounts">Show amounts</label>
+				<span class="switch"><input type="checkbox" id="shareAmounts"><span></span></span>
+			</div>
+			<div class="sheet-actions">
+				<button class="btn" data-close-share>Cancel</button>
+				<button class="btn primary" id="shareSave">Save image</button>
+			</div>
+		</div>
+
+		<canvas class="confetti" id="confetti"></canvas>
+		<div class="menu" id="menu" role="menu"></div>
+		<div class="popover" id="popover" role="tooltip"></div>
+	</div>
+</main>
+<div class="tip" id="tip" role="tooltip"></div>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const win = $("#win");
+const MINUS = "−";
+
+function money(n, { cents = true, dollar = false } = {}) {
+	const neg = n < -0.0049;
+	const abs = Math.abs(n);
+	const s = abs.toLocaleString("en-US", { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 });
+	return (neg ? MINUS : "") + (dollar ? "$" : "") + s;
+}
+const isZero = (n) => Math.abs(n) < 0.005;
+const icon = (id, cls = "icon") => `<svg class="${cls}"><use href="#${id}"/></svg>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+const store = {
+	get(k, d) { try { const v = localStorage.getItem("veritas-mock." + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+	set(k, v) { try { localStorage.setItem("veritas-mock." + k, JSON.stringify(v)); } catch { /* storage unavailable */ } },
+};
+
+const state = {
+	view: "budget",
+	reduce: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+	celebrate: true,
+	collapsed: store.get("collapsed", {}),
+};
+
+/* ---------------- theme + motion ---------------- */
+
+function setTheme(mode) {
+	if (mode === "auto") document.documentElement.removeAttribute("data-theme");
+	else document.documentElement.setAttribute("data-theme", mode);
+	$$("[data-theme-set]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeSet === mode)));
+	$$("[data-appearance]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.appearance === mode)));
+	store.set("theme", mode);
+	if (state.view === "dashboard") renderDashboard();
+}
+$$("[data-theme-set]").forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.themeSet)));
+
+function setReduce(on) {
+	state.reduce = on;
+	document.documentElement.classList.toggle("reduce-motion", on);
+	$("#reduceMotion").checked = on;
+}
+$("#reduceMotion").addEventListener("change", (e) => setReduce(e.target.checked));
+
+/* ---------------- odometer ---------------- */
+
+function odometer(el, value, { dollar = true } = {}) {
+	const text = money(value, { dollar });
+	const prev = el.dataset.text || "";
+	el.dataset.text = text;
+	if (prev.length !== text.length || !el.firstChild) {
+		el.innerHTML = "";
+		const sr = document.createElement("span");
+		sr.className = "sr";
+		el.appendChild(sr);
+		const wrap = document.createElement("span");
+		wrap.className = "odo";
+		wrap.setAttribute("aria-hidden", "true");
+		for (const ch of text) {
+			if (/\d/.test(ch)) {
+				const col = document.createElement("span");
+				col.className = "odo-col";
+				const strip = document.createElement("span");
+				strip.className = "odo-strip";
+				strip.innerHTML = Array.from({ length: 10 }, (_, i) => `<span>${i}</span>`).join("");
+				strip.style.transform = "translateY(0)";
+				col.appendChild(strip);
+				wrap.appendChild(col);
+			} else {
+				const s = document.createElement("span");
+				s.className = "odo-static";
+				s.textContent = ch;
+				wrap.appendChild(s);
+			}
+		}
+		el.appendChild(wrap);
+		void el.offsetWidth;
+	}
+	const strips = $$(".odo-strip", el);
+	let i = 0;
+	for (const ch of text) {
+		if (/\d/.test(ch)) {
+			strips[i].style.transform = `translateY(${-Number(ch) * 1.02}em)`;
+			i++;
+		}
+	}
+	el.querySelector(".sr").textContent = text;
+}
+
+/* ---------------- tooltips ---------------- */
+
+const tip = $("#tip");
+let tipTimer;
+document.addEventListener("pointerover", (e) => {
+	const t = e.target.closest("[data-tip]");
+	if (!t) return;
+	clearTimeout(tipTimer);
+	tipTimer = setTimeout(() => showTip(t, t.dataset.tip), 380);
+});
+document.addEventListener("pointerout", (e) => {
+	if (e.target.closest("[data-tip]")) { clearTimeout(tipTimer); tip.classList.remove("open"); }
+});
+document.addEventListener("focusin", (e) => {
+	const t = e.target.closest("[data-tip]");
+	if (t && t.matches(":focus-visible")) showTip(t, t.dataset.tip);
+});
+document.addEventListener("focusout", () => tip.classList.remove("open"));
+function showTip(target, html) {
+	tip.innerHTML = html;
+	const r = target.getBoundingClientRect();
+	tip.classList.add("open");
+	const w = tip.offsetWidth;
+	const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+	let top = r.bottom + 8 + window.scrollY;
+	if (r.bottom + tip.offsetHeight + 16 > window.innerHeight) top = r.top - tip.offsetHeight - 8 + window.scrollY;
+	tip.style.left = left + window.scrollX + "px";
+	tip.style.top = top + "px";
+}
+
+function chartTip(e, html) {
+	tip.innerHTML = html;
+	tip.classList.add("open");
+	const w = tip.offsetWidth, h = tip.offsetHeight;
+	let x = e.clientX + 14, y = e.clientY + 14;
+	if (x + w > window.innerWidth - 8) x = e.clientX - w - 14;
+	if (y + h > window.innerHeight - 8) y = e.clientY - h - 14;
+	tip.style.left = x + window.scrollX + "px";
+	tip.style.top = y + window.scrollY + "px";
+}
+const hideTip = () => tip.classList.remove("open");
+
+/* ---------------- menus ---------------- */
+
+const menu = $("#menu");
+let menuOwner = null;
+function openMenu(owner, items) {
+	closeMenu();
+	menuOwner = owner;
+	owner.setAttribute("aria-expanded", "true");
+	menu.innerHTML = items.map((it) => {
+		if (it === "-") return "<hr>";
+		if (it.section) return `<div class="menu-section">${esc(it.section)}${it.tip ? `<i class="info" data-tip="${esc(it.tip)}">i</i>` : ""}</div>`;
+		return `<button role="menuitem" ${it.disabled ? "disabled" : ""}>${it.icon ? icon(it.icon) : '<span style="width:16px"></span>'}<span>${esc(it.label)}</span>${it.kbd ? `<span class="kbd">${esc(it.kbd)}</span>` : ""}</button>`;
+	}).join("");
+	const actions = items.filter((it) => it !== "-" && !it.section);
+	$$("button", menu).forEach((b, i) => b.addEventListener("click", () => { closeMenu(); actions[i].run?.(); }));
+	const wr = win.getBoundingClientRect();
+	const r = owner.getBoundingClientRect();
+	menu.style.left = "0px";
+	menu.style.top = "0px";
+	menu.classList.add("open");
+	const mw = menu.offsetWidth, mh = menu.offsetHeight;
+	let left = r.right - wr.left - mw;
+	left = Math.max(8, Math.min(left, wr.width - mw - 8));
+	let top = r.bottom - wr.top + 6;
+	if (top + mh > wr.height - 8) top = r.top - wr.top - mh - 6;
+	top = Math.max(8, Math.min(top, wr.height - mh - 8));
+	menu.style.left = left + "px";
+	menu.style.top = top + "px";
+	menu.querySelector("button")?.focus({ preventScroll: true });
+}
+function closeMenu() {
+	menu.classList.remove("open");
+	if (menuOwner) { menuOwner.setAttribute("aria-expanded", "false"); menuOwner = null; }
+}
+document.addEventListener("pointerdown", (e) => {
+	if (menu.classList.contains("open") && !menu.contains(e.target) && !e.target.closest("[aria-haspopup]")) closeMenu();
+});
+menu.addEventListener("keydown", (e) => {
+	const btns = $$("button:not([disabled])", menu);
+	const i = btns.indexOf(document.activeElement);
+	if (e.key === "ArrowDown") { e.preventDefault(); btns[(i + 1) % btns.length].focus(); }
+	if (e.key === "ArrowUp") { e.preventDefault(); btns[(i - 1 + btns.length) % btns.length].focus(); }
+});
+
+/* ---------------- toast ---------------- */
+
+let toastTimer;
+function toast(text) {
+	const t = $("#toast");
+	t.textContent = text;
+	t.classList.add("open");
+	clearTimeout(toastTimer);
+	toastTimer = setTimeout(() => t.classList.remove("open"), 2200);
+}
+
+/* ---------------- confetti ---------------- */
+
+const confettiCanvas = $("#confetti");
+function burst(fromEl) {
+	if (state.reduce) return;
+	const c = confettiCanvas;
+	const wr = win.getBoundingClientRect();
+	const dpr = window.devicePixelRatio || 1;
+	c.width = wr.width * dpr;
+	c.height = wr.height * dpr;
+	const ctx = c.getContext("2d");
+	ctx.scale(dpr, dpr);
+	const r = fromEl.getBoundingClientRect();
+	const ox = r.left - wr.left + Math.min(r.width * 0.28, 220);
+	const oy = r.top - wr.top + r.height * 0.45;
+	const colors = ["#56e39f", "#f5b700", "#ffffff", "#15bdfc", "#98acff", "#007ea7"];
+	const parts = Array.from({ length: 150 }, () => {
+		const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.25;
+		const v = 5 + Math.random() * 9;
+		return {
+			x: ox + (Math.random() - 0.5) * 60, y: oy,
+			vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+			w: 5 + Math.random() * 6, h: 3 + Math.random() * 4,
+			rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.35,
+			color: colors[(Math.random() * colors.length) | 0],
+			round: Math.random() < 0.3,
+		};
+	});
+	const start = performance.now();
+	function frame(now) {
+		const t = now - start;
+		ctx.clearRect(0, 0, wr.width, wr.height);
+		for (const p of parts) {
+			p.vy += 0.32;
+			p.vx *= 0.985;
+			p.vy *= 0.985;
+			p.x += p.vx;
+			p.y += p.vy;
+			p.rot += p.vr;
+			ctx.save();
+			ctx.globalAlpha = Math.max(0, 1 - Math.max(0, t - 900) / 600);
+			ctx.translate(p.x, p.y);
+			ctx.rotate(p.rot);
+			ctx.fillStyle = p.color;
+			if (p.round) { ctx.beginPath(); ctx.arc(0, 0, p.h / 1.4, 0, Math.PI * 2); ctx.fill(); }
+			else ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+			ctx.restore();
+		}
+		if (t < 1500) requestAnimationFrame(frame);
+		else ctx.clearRect(0, 0, wr.width, wr.height);
+	}
+	requestAnimationFrame(frame);
+}
+function shine(el) {
+	el.classList.remove("go");
+	void el.offsetWidth;
+	el.classList.add("go");
+}
+
+/* ---------------- budget data ---------------- */
+
+const INCOME = 4850;
+const groups = [
+	{ id: "bills", name: "Bills", items: [
+		{ id: "rent", name: "Rent", assigned: 1650, spent: 1650, target: 1650, tags: [["autopay", ""]] },
+		{ id: "electric", name: "Electric", assigned: 70, spent: 0, target: 70, tags: [["shared", "pine"]], note: "Split with Sam. Send the Venmo request on the 20th." },
+		{ id: "internet", name: "Internet", assigned: 60, spent: 60, target: 60, tags: [["autopay", ""]] },
+		{ id: "phone", name: "Phone", assigned: 45, spent: 45, target: 45, tags: [["autopay", ""]] },
+		{ id: "insurance", name: "Renter's insurance", assigned: 18, spent: 18, target: 18 },
+	] },
+	{ id: "everyday", name: "Everyday", items: [
+		{ id: "groceries", name: "Groceries", assigned: 412.6, spent: 286.14, target: 420, tags: [["shared", "pine"]], note: "Costco every other Saturday, about $140 a trip." },
+		{ id: "dining", name: "Dining out", assigned: 180, spent: 214.75, target: 180 },
+		{ id: "transport", name: "Transportation", assigned: 140, spent: 62.3, target: 140 },
+		{ id: "household", name: "Household", assigned: 60, spent: 51.2, target: 60 },
+	] },
+	{ id: "debt", name: "Debt", items: [
+		{ id: "loan", name: "Student loan payment", assigned: 280, spent: 0, target: 280, tags: [["autopay", ""]], note: "Due on the 15th. About $214 principal and $66 interest." },
+	] },
+	{ id: "goals", name: "Fun and goals", items: [
+		{ id: "fun", name: "Fun Fund", assigned: 150, spent: 47.5, target: 150, note: "Concert tickets go on sale January 9. Keep $90 here." },
+		{ id: "lisbon", name: "Lisbon trip", assigned: 400, spent: 0, carry: 1680, goal: 2400 },
+		{ id: "emergency", name: "Emergency fund", assigned: 500, spent: 0, carry: 3200, target: 500 },
+		{ id: "gifts", name: "Gifts", assigned: 120, spent: 88.4, target: 200, tags: [["december", "copper"]] },
+		{ id: "holiday", name: "Holiday travel", assigned: 380, spent: 0, target: 380, tags: [["december", "copper"]] },
+	] },
+];
+const allItems = () => groups.flatMap((g) => g.items);
+const available = (it) => (it.carry || 0) + it.assigned - it.spent;
+const totalAssigned = () => allItems().reduce((s, it) => s + it.assigned, 0);
+const toBudget = () => Math.round((INCOME - totalAssigned()) * 100) / 100;
+
+const MONTHS = [
+	["Aug", 2026], ["Sep", 2026], ["Oct", 2026], ["Nov", 2026], ["Dec", 2026], ["Jan", 2027], ["Feb", 2027], ["Mar", 2027],
+];
+const MONTH_NAMES = { Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December", Jan: "January", Feb: "February", Mar: "March" };
+const CURRENT = 4;
+let selected = CURRENT;
+
+/* ---------------- month slider ---------------- */
+
+function renderMonths() {
+	const track = $("#monthTrack");
+	track.innerHTML = MONTHS.map(([m, y], i) => {
+		const cls = ["month", i === CURRENT ? "is-current" : "", Math.abs(i - selected) > 2 ? "far" : ""].join(" ");
+		const yr = (i === 0 || m === "Jan") ? `<small>${y}</small>` : "<small>&nbsp;</small>";
+		const label = `${MONTH_NAMES[m]} ${y}${i === CURRENT ? ", this month" : ""}`;
+		return `<button class="${cls}" role="option" aria-selected="${i === selected}" data-month="${i}" aria-label="${label}" ${i === CURRENT ? 'data-tip="This month"' : ""}>${m}${yr}</button>`;
+	}).join("");
+	$$("[data-month]", track).forEach((b) => b.addEventListener("click", () => selectMonth(Number(b.dataset.month))));
+	$("#monthToday").hidden = selected === CURRENT;
+	const [m, y] = MONTHS[selected];
+	$("#budgetTitle").textContent = `${MONTH_NAMES[m]} ${y}`;
+}
+function selectMonth(i) {
+	selected = Math.max(0, Math.min(MONTHS.length - 1, i));
+	renderMonths();
+	renderBudget(false);
+}
+$$("[data-month-step]").forEach((b) => b.addEventListener("click", () => selectMonth(selected + Number(b.dataset.monthStep))));
+$("#monthToday").addEventListener("click", () => selectMonth(CURRENT));
+
+function monthSnapshot() {
+	if (selected === CURRENT) return { items: null, income: INCOME, tb: toBudget(), mode: "current" };
+	if (selected < CURRENT) return { mode: "past", income: allItems().reduce((s, it) => s + viewItem(it, "past").assigned, 0), tb: 0 };
+	return { mode: "future", income: 0, tb: 0 };
+}
+function viewItem(it, mode) {
+	if (mode === "current") return it;
+	if (mode === "past") {
+		const a = it.target || it.assigned;
+		const s = it.goal ? 0 : Math.round(a * (0.72 + ((it.name.length * 7) % 25) / 100) * 100) / 100;
+		return { ...it, assigned: a, spent: Math.min(s, a), carry: it.carry ? it.carry - 400 : 0 };
+	}
+	return { ...it, assigned: 0, spent: 0, carry: available(it) > 0 ? Math.max(0, available(it)) : 0 };
+}
+
+/* ---------------- budget render ---------------- */
+
+let lastTB = null;
+const reachedGoal = new Set(allItems().filter((it) => it.goal && available(it) >= it.goal).map((it) => it.id));
+
+function availCell(av, it) {
+	if (isZero(av)) return `<span class="avail zero">0.00</span>`;
+	if (av < 0) return `<span class="avail over">${icon("i-over")}${money(av)} <small>over</small></span>`;
+	const base = (it.carry || 0) + it.assigned;
+	if (base > 0 && av / base <= 0.2) return `<span class="avail low">${icon("i-low")}${money(av)} <small>low</small></span>`;
+	return `<span class="avail ok">${icon("i-check-circle")}${money(av)} <small>left</small></span>`;
+}
+function barCell(av, it) {
+	const base = (it.carry || 0) + it.assigned;
+	if (av < -0.004) return `<div class="bar over" role="img" aria-label="Overspent"><i></i></div>`;
+	const pct = base > 0 ? Math.max(0, Math.min(1, av / base)) : 0;
+	const low = base > 0 && pct <= 0.2 && pct > 0;
+	return `<div class="bar ${low ? "low" : ""}" role="img" aria-label="${Math.round(pct * 100)}% left"><i style="width:${pct * 100}%"></i></div>`;
+}
+function ring(pct) {
+	const c = 2 * Math.PI * 6;
+	return `<svg class="ring" viewBox="0 0 16 16"><circle class="ring-track" cx="8" cy="8" r="6"/><circle class="ring-fill" cx="8" cy="8" r="6" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - Math.min(1, pct))}"/></svg>`;
+}
+
+function renderBudget(animate = true) {
+	const snap = monthSnapshot();
+	const editable = snap.mode === "current";
+	const host = $("#groups");
+	host.innerHTML = groups.map((g) => {
+		const items = g.items.map((it) => viewItem(it, snap.mode));
+		const ta = items.reduce((s, it) => s + it.assigned, 0);
+		const ts = items.reduce((s, it) => s + it.spent, 0);
+		const tv = items.reduce((s, it) => s + available(it), 0);
+		const collapsed = state.collapsed[g.id];
+		return `<div class="group ${collapsed ? "is-collapsed" : ""}" data-group="${g.id}">
+			<button class="group-head" aria-expanded="${!collapsed}" data-toggle-group="${g.id}">
+				<span class="group-name">${icon("i-chev", "icon chev")}${esc(g.name)} <span class="group-count">${items.length} envelopes</span></span>
+				<span class="col-bar"></span>
+				<span class="group-total">${money(ta)}</span>
+				<span class="group-total col-spent">${money(ts)}</span>
+				<span class="group-total">${money(tv)}</span>
+			</button>
+			<div class="group-body"><div>
+				${items.map((it) => rowHTML(it, editable)).join("")}
+			</div></div>
+		</div>`;
+	}).join("");
+	bindRows();
+	updateHero(snap, animate);
+}
+
+function rowHTML(it, editable) {
+	const av = available(it);
+	const tags = (it.tags || []).map(([t, c]) => `<span class="tag ${c}">#${esc(t)}</span>`).join("");
+	const note = it.note ? `<button class="note-dot" data-note="${it.id}" aria-label="Note">${icon("i-note")}</button>` : "";
+	let goal = "";
+	if (it.goal) {
+		const pct = av / it.goal;
+		goal = pct >= 1
+			? `<span class="row-goal"><span class="goal-reached ${it._justReached ? "goal-pop" : ""}">${icon("i-check-circle")}Goal reached</span> ${money(it.goal, { cents: false, dollar: true })}</span>`
+			: `<span class="row-goal">${ring(pct)}${money(av, { cents: false, dollar: true })} of ${money(it.goal, { cents: false, dollar: true })}, by June</span>`;
+	}
+	const cover = av < -0.004 && editable ? `<button class="cover" data-cover="${it.id}">Cover</button>` : "";
+	return `<div class="row" data-row="${it.id}">
+		<div class="row-name"><span class="label">${esc(it.name)}</span>${note}${tags}${goal}</div>
+		<div class="col-bar bar-cell" data-bar="${it.id}">${barCell(av, it)}${cover}</div>
+		<div class="num"><input class="assign" data-assign="${it.id}" value="${money(it.assigned)}" aria-label="Assigned to ${esc(it.name)}" ${editable ? "" : "disabled"} inputmode="decimal"></div>
+		<div class="num col-spent"><button class="spent" data-tip="Show ${esc(it.name)} transactions">${money(it.spent)}</button></div>
+		<div class="num">${availCell(av, it)}</div>
+		<button class="icon-button row-more" data-row-more="${it.id}" aria-label="More for ${esc(it.name)}" aria-haspopup="menu" aria-expanded="false" style="width:26px;height:26px">${icon("i-more")}</button>
+	</div>`;
+}
+
+function findItem(id) { return allItems().find((it) => it.id === id); }
+
+function parseAmount(v) {
+	const clean = String(v).replace(/[,$\s]/g, "").replace(/−/g, "-");
+	if (!/^[\d+\-*/.()]+$/.test(clean)) return NaN;
+	try { const n = Function(`"use strict";return (${clean})`)(); return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN; } catch { return NaN; }
+}
+
+function setAssigned(it, value) {
+	const before = it.assigned;
+	const beforeAv = available(it);
+	it.assigned = Math.max(0, value);
+	const afterAv = available(it);
+	const target = it.target || 0;
+	const snapIt = (target && before < target && it.assigned >= target) || (beforeAv < 0 && afterAv >= 0);
+	let reached = false;
+	if (it.goal && afterAv >= it.goal && !reachedGoal.has(it.id)) { reachedGoal.add(it.id); it._justReached = true; reached = true; }
+	if (it.goal && afterAv < it.goal) reachedGoal.delete(it.id);
+	renderBudget();
+	it._justReached = false;
+	if (snapIt) {
+		const bar = $(`[data-bar="${it.id}"] .bar`);
+		if (bar) requestAnimationFrame(() => bar.classList.add("snap"));
+	}
+	if (reached) {
+		toast(`${it.name} is fully funded`);
+		const row = $(`[data-row="${it.id}"]`);
+		if (row && !state.reduce) burstSmall(row);
+	}
+}
+
+function burstSmall(el) {
+	const s = document.createElement("div");
+	s.className = "shine go";
+	s.style.borderRadius = "inherit";
+	el.style.overflow = "hidden";
+	el.appendChild(s);
+	setTimeout(() => s.remove(), 1000);
+}
+
+function bindRows() {
+	$$("[data-toggle-group]").forEach((b) => b.addEventListener("click", () => {
+		const id = b.dataset.toggleGroup;
+		state.collapsed[id] = !state.collapsed[id];
+		store.set("collapsed", state.collapsed);
+		const g = b.closest(".group");
+		g.classList.toggle("is-collapsed", state.collapsed[id]);
+		b.setAttribute("aria-expanded", String(!state.collapsed[id]));
+	}));
+	$$("[data-assign]").forEach((inp) => {
+		inp.addEventListener("focus", () => { inp.value = inp.value.replace(/,/g, ""); inp.select(); });
+		const commit = () => {
+			const it = findItem(inp.dataset.assign);
+			const n = parseAmount(inp.value);
+			if (Number.isNaN(n)) { inp.value = money(it.assigned); return; }
+			if (n !== it.assigned) setAssigned(it, n);
+			else inp.value = money(it.assigned);
+		};
+		inp.addEventListener("keydown", (e) => {
+			if (e.key === "Enter") { e.preventDefault(); const id = inp.dataset.assign; commit(); focusNextAssign(id, e.shiftKey ? -1 : 1); }
+			if (e.key === "Escape") { inp.value = money(findItem(inp.dataset.assign).assigned); inp.blur(); }
+		});
+		inp.addEventListener("blur", () => { if (document.body.contains(inp)) commit(); });
+	});
+	$$("[data-cover]").forEach((b) => b.addEventListener("click", () => {
+		const it = findItem(b.dataset.cover);
+		setAssigned(it, it.assigned - available(it));
+		toast(`Covered ${it.name} from To Budget`);
+	}));
+	$$("[data-row-more]").forEach((b) => b.addEventListener("click", () => openRowMenu(b)));
+	$$("[data-note]").forEach((b) => {
+		const show = () => showNote(b);
+		b.addEventListener("pointerenter", show);
+		b.addEventListener("focus", show);
+		b.addEventListener("pointerleave", hideNote);
+		b.addEventListener("blur", hideNote);
+	});
+}
+function focusNextAssign(id, dir) {
+	const ids = allItems().map((it) => it.id);
+	const next = ids[ids.indexOf(id) + dir];
+	if (next) $(`[data-assign="${next}"]`)?.focus();
+}
+
+const popover = $("#popover");
+function showNote(btn) {
+	const it = findItem(btn.dataset.note);
+	popover.innerHTML = `${esc(it.note)}<div class="popover-meta">Edited Dec 2</div>`;
+	const wr = win.getBoundingClientRect();
+	const r = btn.getBoundingClientRect();
+	popover.classList.add("open");
+	const left = Math.min(r.left - wr.left - 12, wr.width - popover.offsetWidth - 12);
+	popover.style.left = Math.max(8, left) + "px";
+	popover.style.top = r.bottom - wr.top + 8 + "px";
+}
+function hideNote() { popover.classList.remove("open"); }
+
+function openRowMenu(btn) {
+	const it = findItem(btn.dataset.rowMore);
+	const tb = toBudget();
+	const items = [];
+	if (available(it) < -0.004 && selected === CURRENT) items.push({ label: `Cover overspending (${money(-available(it), { dollar: true })})`, icon: "i-over", run: () => { setAssigned(it, it.assigned - available(it)); toast(`Covered ${it.name} from To Budget`); } });
+	if (tb > 0.004 && selected === CURRENT) items.push({ label: `Assign what's left (${money(tb, { dollar: true })})`, icon: "i-tray", run: () => setAssigned(it, it.assigned + tb) });
+	items.push(
+		{ label: "Move budget…", icon: "i-arrow-move", kbd: "⌘M", run: () => toast("Move budget opens a sheet") },
+		{ label: it.goal ? "Edit goal…" : "Set a goal…", icon: "i-goals", run: () => toast("Goal sheet") },
+		{ label: it.note ? "Edit note…" : "Add a note…", icon: "i-note", run: () => toast("Note editor") },
+		{ label: "Edit tags…", icon: "i-tag", run: () => toast("Tag editor") },
+		{ label: "Copy last month's amount", icon: "i-copy", run: () => toast("Copied November's amount") },
+		{ label: "Show transactions", icon: "i-list", run: () => toast(`${it.name} transactions`) },
+		{ label: "Hide envelope", icon: "i-eye-off", run: () => toast(`${it.name} is hidden. Show it from More in the toolbar`) },
+		"-",
+		{ section: "Advanced", tip: "Tools most people never need. Each one is explained when you point at it." },
+		{ label: "Carry overspending into next month", run: () => toast("Overspending will carry into January") },
+		{ label: "Assign the average of the last 3 months", run: () => setAssigned(it, Math.round((it.target || it.assigned) * 0.96 * 100) / 100) },
+		{ label: "Archive…", run: () => toast("Archive keeps history in reports") },
+	);
+	openMenu(btn, items);
+}
+
+$("#monthMore").addEventListener("click", (e) => {
+	openMenu(e.currentTarget, [
+		{ label: "Set aside for next month…", icon: "i-calendar-next", run: () => toast("Set aside opens a sheet") },
+		{ label: "Fill from last month", icon: "i-copy", run: () => toast("Filled from November") },
+		{ label: "Clear assigned amounts…", icon: "i-reset", run: clearAssigned },
+		{ label: "Show hidden envelopes", icon: "i-eye-off", run: () => toast("No hidden envelopes") },
+		"-",
+		{ label: "Collapse all groups", run: () => setAllCollapsed(true) },
+		{ label: "Expand all groups", run: () => setAllCollapsed(false) },
+		"-",
+		{ section: "Advanced", tip: "Tools most people never need." },
+		{ label: "Fill every envelope to its target", run: fillTargets },
+		{ label: "Overspending display…", run: () => openSettings("budget") },
+		{ label: "Show the income group", run: () => toast("Income group shown") },
+	]);
+});
+function clearAssigned() {
+	allItems().forEach((it) => { it.assigned = 0; });
+	reachedGoal.clear();
+	renderBudget();
+	toast("Cleared December's assigned amounts");
+}
+function fillTargets() {
+	allItems().forEach((it) => { if (it.target && it.assigned < it.target) it.assigned = it.target; });
+	renderBudget();
+}
+function setAllCollapsed(v) {
+	groups.forEach((g) => { state.collapsed[g.id] = v; });
+	store.set("collapsed", state.collapsed);
+	renderBudget(false);
+}
+
+function updateHero(snap, animate) {
+	const hero = $("#hero");
+	const tb = snap.tb;
+	const items = snap.mode === "current" ? allItems() : allItems().map((it) => viewItem(it, snap.mode));
+	const assigned = items.reduce((s, it) => s + it.assigned, 0);
+	const spent = items.reduce((s, it) => s + it.spent, 0);
+	$("#heroIncome").textContent = money(snap.income, { dollar: true });
+	$("#heroAssigned").textContent = money(assigned, { dollar: true });
+	$("#heroSpent").textContent = money(spent, { dollar: true });
+	$("#heroDoneSub").textContent = `${money(assigned, { dollar: true })} of ${money(snap.income, { dollar: true })}`;
+
+	const done = isZero(tb) && snap.mode !== "future";
+	const wasDone = hero.classList.contains("is-done");
+	hero.classList.toggle("is-done", done);
+	hero.classList.toggle("is-negative", tb < -0.004);
+	$("#heroLabel").textContent = tb < -0.004 ? "Assigned more than you have" : "To Budget";
+	odometer($("#heroNumber"), tb);
+
+	const alloc = $("#alloc");
+	const total = Math.max(snap.income, assigned, 1);
+	const segs = groups.map((g) => {
+		const a = (snap.mode === "current" ? g.items : g.items.map((it) => viewItem(it, snap.mode))).reduce((s, it) => s + it.assigned, 0);
+		return [g.name, a];
+	});
+	if (!alloc.children.length) {
+		alloc.innerHTML = segs.map(() => "<span></span>").join("") + '<span class="alloc-left"></span>';
+	}
+	const spans = $$("span", alloc);
+	segs.forEach(([, a], i) => { spans[i].style.flexGrow = a / total; });
+	spans[segs.length].style.flexGrow = Math.max(0, tb) / total;
+	spans[segs.length].style.minWidth = tb > 0.004 ? "8px" : "0px";
+	spans[segs.length].style.opacity = tb > 0.004 ? 1 : 0;
+	const alphas = [0.8, 0.62, 0.46, 0.32];
+	$("#allocLegend").innerHTML = segs.map(([n, a], i) => `<span><i style="background:rgba(255,255,255,${alphas[i]})"></i>${esc(n)} ${money(a, { cents: false, dollar: true })}</span>`).join("")
+		+ (tb > 0.004 ? `<span><i style="background:transparent;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.7)"></i>Not assigned ${money(tb, { dollar: true })}</span>` : "");
+
+	if (animate && done && !wasDone && lastTB !== null && !isZero(lastTB) && snap.mode === "current") celebrate();
+	if (snap.mode === "current") lastTB = tb;
+}
+
+function celebrate() {
+	if (!state.celebrate) return;
+	const hero = $("#hero");
+	shine($("#heroShine"));
+	$(".done-check", hero).classList.remove("goal-pop");
+	void hero.offsetWidth;
+	$(".done-check", hero).classList.add("goal-pop");
+	burst(hero);
+}
+
+/* ---------------- navigation ---------------- */
+
+function showView(v) {
+	state.view = v;
+	$("#view-budget").hidden = v !== "budget";
+	$("#view-dashboard").hidden = v !== "dashboard";
+	$$(".nav-item[data-nav]").forEach((b) => {
+		const on = (v === "budget" && b.dataset.nav === "budget" && !b.classList.contains("account-row")) || (v === "dashboard" && b.dataset.nav === "dashboard" && b.textContent.trim() === "Reports");
+		if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+	});
+	if (v === "dashboard") renderDashboard();
+}
+
+function goto(mode) {
+	closeMenu();
+	closeSettings(true);
+	closeWrapped(true);
+	$("#onboarding").hidden = true;
+	endCoach();
+	$$("[data-goto]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.goto === mode)));
+	if (mode === "budget") showView("budget");
+	if (mode === "dashboard") showView("dashboard");
+	if (mode === "settings") { showView("budget"); openSettings(); }
+	if (mode === "wrapped") { showView("dashboard"); openWrapped(); }
+	if (mode === "onboarding") startOnboarding();
+}
+$$("[data-goto]").forEach((b) => b.addEventListener("click", () => goto(b.dataset.goto)));
+
+$$(".nav-item[data-nav]").forEach((b) => b.addEventListener("click", () => {
+	win.classList.remove("sidebar-open");
+	const n = b.dataset.nav;
+	if (n === "budget") goto("budget");
+	else if (n === "dashboard") goto("dashboard");
+	else if (n === "wrapped") goto("wrapped");
+	else toast(`${Array.from(b.childNodes).filter((x) => x.nodeType === 3).map((x) => x.textContent).join("").trim()} isn't part of this mockup`);
+}));
+$$("[data-sidebar-toggle]").forEach((b) => b.addEventListener("click", () => win.classList.toggle("sidebar-open")));
+
+document.addEventListener("keydown", (e) => {
+	if (e.key === "," && (e.metaKey || e.ctrlKey)) { e.preventDefault(); openSettings(); }
+	if (e.key === "Escape") {
+		if (menu.classList.contains("open")) { closeMenu(); return; }
+		if ($("#shareSheet").classList.contains("open")) { closeShare(); return; }
+		if (coach.active) { endCoach(); return; }
+		if ($("#settings").classList.contains("open")) { closeSettings(); return; }
+		if (!$("#wrapped").hidden) { closeWrapped(); return; }
+	}
+	if (!$("#wrapped").hidden && !$("#shareSheet").classList.contains("open")) {
+		if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); wStep(1); }
+		if (e.key === "ArrowLeft") { e.preventDefault(); wStep(-1); }
+	}
+	if (!$("#onboarding").hidden && e.key === "Enter" && !e.target.matches("button, a")) {
+		const btn = $(".ob-screen.active [data-ob-next]:not([disabled])");
+		if (btn && !e.target.matches(".ob-screen.active .acct input, #envAdd")) { e.preventDefault(); btn.click(); }
+	}
+});
+
+/* ---------------- coach marks ---------------- */
+
+const coach = { active: false, step: 0, els: [] };
+const COACH = [
+	{ target: "#hero", text: "To Budget is money you have that isn't in an envelope yet. Assign it until this reads $0." },
+	{ target: "#monthSlider", text: "Switch months here. The dot marks this month." },
+	{ target: "#monthMore", text: "Less common tools live in More, like setting money aside for next month. Each envelope has its own More menu too." },
+];
+function startCoach() {
+	coach.active = true;
+	coach.step = 0;
+	const ring = document.createElement("div");
+	ring.className = "coach-ring";
+	const card = document.createElement("div");
+	card.className = "coach-card";
+	card.setAttribute("role", "dialog");
+	win.append(ring, card);
+	coach.els = [ring, card];
+	placeCoach();
+}
+function placeCoach() {
+	const [ring, card] = coach.els;
+	const s = COACH[coach.step];
+	const t = $(s.target);
+	const wr = win.getBoundingClientRect();
+	const r = t.getBoundingClientRect();
+	const pad = 6;
+	Object.assign(ring.style, { left: r.left - wr.left - pad + "px", top: r.top - wr.top - pad + "px", width: r.width + pad * 2 + "px", height: r.height + pad * 2 + "px" });
+	const last = coach.step === COACH.length - 1;
+	card.innerHTML = `<p>${s.text}</p><div class="coach-foot"><span>${coach.step + 1} of ${COACH.length}</span><span style="display:flex;gap:6px">${last ? "" : '<button class="btn plain" data-coach-skip>Skip</button>'}<button class="btn primary" data-coach-next>${last ? "Done" : "Next"}</button></span></div>`;
+	const cw = 280;
+	let left = Math.min(Math.max(12, r.left - wr.left + r.width / 2 - cw / 2), wr.width - cw - 12);
+	let top = r.bottom - wr.top + 16;
+	card.style.left = left + "px";
+	card.style.top = top + "px";
+	if (top + card.offsetHeight > wr.height - 12) card.style.top = Math.max(12, r.top - wr.top - card.offsetHeight - 16) + "px";
+	$("[data-coach-next]", card).addEventListener("click", () => { if (last) endCoach(); else { coach.step++; placeCoach(); } });
+	$("[data-coach-skip]", card)?.addEventListener("click", endCoach);
+	$("[data-coach-next]", card).focus({ preventScroll: true });
+}
+function endCoach() {
+	coach.active = false;
+	coach.els.forEach((e) => e.remove());
+	coach.els = [];
+}
+
+/* ---------------- settings ---------------- */
+
+const sw = (id, on) => `<span class="switch"><input type="checkbox" id="${id}" ${on ? "checked" : ""}><span></span></span>`;
+const popup = (opts, sel = 0, id = "") => `<select class="popup" ${id ? `id="${id}"` : ""}>${opts.map((o, i) => `<option ${i === sel ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+const segc = (opts, sel, attr = "") => `<span class="seg">${opts.map((o, i) => `<button type="button" ${attr ? `${attr}="${o[1]}"` : ""} aria-pressed="${i === sel}">${esc(o[0] ?? o)}</button>`).join("")}</span>`;
+const row = (label, control, { sub = "", tip = "", forId = "" } = {}) => `<div class="form-row" data-search="${esc((label + " " + sub).toLowerCase())}"><span class="form-label">${forId ? `<label for="${forId}">${label}</label>` : label}${tip ? `<i class="info" data-tip="${esc(tip)}">i</i>` : ""}${sub ? `` : ""}</span>${control}${sub ? `<span class="sub" style="width:100%;margin-top:-4px">${sub}</span>` : ""}</div>`;
+const checks = (opts) => `<span style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px">${opts.map(([o, on]) => `<label style="display:inline-flex;gap:5px;align-items:center"><input type="checkbox" ${on ? "checked" : ""}>${esc(o)}</label>`).join("")}</span>`;
+
+const SECTIONS = [
+	{ id: "appearance", name: "Appearance", icon: "i-sparkle", html: () => `
+		<h3>Appearance</h3>
+		<div class="form-group">
+			${row("Appearance", segc([["Auto", "auto"], ["Light", "light"], ["Dark", "dark"]], ["auto", "light", "dark"].indexOf(store.get("theme", "auto")), "data-appearance"))}
+			${row("Accent", `<span class="swatches" id="accentSwatches">
+				<button class="swatch" style="background:#23169c" data-accent="#23169c" aria-label="Indigo" aria-pressed="true"></button>
+				<button class="swatch" style="background:#007ea7" data-accent="#007ea7" aria-label="Cerulean" aria-pressed="false"></button>
+				<button class="swatch" style="background:#0f6b5c" data-accent="#0f6b5c" aria-label="Pine" aria-pressed="false"></button>
+				<button class="swatch" style="background:#4b4b55" data-accent="#4b4b55" aria-label="Graphite" aria-pressed="false"></button></span>`)}
+			${row("Density", segc([["Comfortable", "c"], ["Compact", "d"]], 0))}
+		</div>
+		<h4>Numbers and dates</h4>
+		<div class="form-group">
+			${row("Number format", popup(["1,234.56", "1.234,56", "1 234,56", "1'234.56"]))}
+			${row("Show cents", sw("set-cents", true), { forId: "set-cents" })}
+			${row("First day of the week", popup(["Sunday", "Monday", "Saturday"]))}
+			${row("Budget month starts on", popup(["The 1st", "The 15th", "Payday"]), { tip: "Useful if you're paid mid-month. Reports still use calendar months." })}
+		</div>
+		<h4>Charts</h4>
+		<div class="form-group">
+			${row("Chart colors", `<span style="display:flex;gap:10px;align-items:center"><span class="palette-preview">${[1, 2, 3, 4, 5, 6].map((i) => `<i style="background:var(--series-${i})"></i>`).join("")}</span>${popup(["Standard", "High contrast", "Brand"])}</span>`, { tip: "Standard is checked for red-green and blue-yellow color blindness in light and dark." })}
+		</div>` },
+	{ id: "budget", name: "Budget behavior", icon: "i-budget", html: () => `
+		<h3>Budget behavior</h3>
+		<div class="form-group">
+			${row("Overspending shows as", popup(["Hatched bar and red amount", "Red amount only"]))}
+			${row("When I open Budget, show", popup(["This month", "The last month I viewed"]))}
+			${row("Columns", checks([["Bar", true], ["Assigned", true], ["Spent", true], ["Available", true], ["Goal progress", true]]))}
+			${row("Hide envelopes with nothing in them", sw("set-hidezero", false), { forId: "set-hidezero" })}
+			${row("Celebrate when To Budget reaches $0", sw("set-celebrate", state.celebrate), { forId: "set-celebrate", tip: "Reduce Motion replaces the burst with a short fade." })}
+		</div>
+		<h4>Advanced</h4>
+		<div class="form-group">
+			${row("Carry overspending into next month", sw("set-carry", false), { forId: "set-carry", tip: "Off: overspending comes out of next month's To Budget. On: the envelope starts next month below zero." })}
+			${row("Goal templates", sw("set-templates", false), { forId: "set-templates", tip: "Write a rule such as $400 a month until June in an envelope's notes and fill them with one click." })}
+		</div>` },
+	{ id: "layout", name: "Screens and layout", icon: "i-sidebar", html: () => `
+		<h3>Screens and layout</h3>
+		<div class="form-group">
+			${row("Open Veritas to", popup(["Budget", "Dashboard", "Accounts", "Bills"]))}
+		</div>
+		<h4>Pinned in the sidebar</h4>
+		<div class="form-group">
+			${["2026 Wrapped", "Lisbon trip", "Net Profit"].map((p) => row(p, `<button class="btn" style="padding:3px 10px;font-size:12px">Unpin</button>`)).join("")}
+			${row(`<span style="color:var(--text-secondary)">Pin any account, envelope, goal or report from its More menu.</span>`, "")}
+		</div>
+		<h4>Dashboard</h4>
+		<div class="form-group">
+			${row("Cards", checks([["Spending by group", true], ["Money in and out", true], ["This month by group", true], ["Net worth", true], ["Sankey", false], ["Forecast", false]]))}
+		</div>
+		<h4>Account register</h4>
+		<div class="form-group">
+			${row("Columns", checks([["Date", true], ["Payee", true], ["Envelope", true], ["Notes", true], ["Tags", true], ["Cleared", false], ["Balance", true]]))}
+		</div>` },
+	{ id: "notify", name: "Notifications", icon: "i-bills", html: () => `
+		<h3>Notifications and nudges</h3>
+		<div class="form-group">
+			${row("Bill reminders", `<span style="display:flex;gap:10px;align-items:center">${popup(["1 day before", "3 days before", "On the day"])}${sw("set-bills", true)}</span>`)}
+			${row("Remind me to update hand-entered balances", `<span style="display:flex;gap:10px;align-items:center">${popup(["Every 30 days", "Every 90 days", "Every 6 months"])}${sw("set-stale", true)}</span>`, { tip: "For accounts like a 401(k) or a car, where you type the balance in yourself." })}
+			${row("End-of-month review", sw("set-eom", true), { forId: "set-eom", sub: "On the last day, see what's left in each envelope and choose where it goes." })}
+			${row("Wrapped in December", sw("set-wrapped", true), { forId: "set-wrapped" })}
+		</div>` },
+	{ id: "io", name: "Import and export", icon: "i-share", html: () => `
+		<h3>Import and export</h3>
+		<h4 style="margin-top:0">Import</h4>
+		<div class="import-grid">
+			<button class="import-tile"><b>Actual Budget</b><span>Budget file or .zip</span></button>
+			<button class="import-tile"><b>YNAB</b><span>Plan export</span></button>
+			<button class="import-tile"><b>Bank files</b><span>OFX, QFX, QIF, CSV</span></button>
+			<button class="import-tile"><b>Monarch, Copilot, Mint</b><span>Transaction CSV</span></button>
+		</div>
+		<h4>Export</h4>
+		<div class="form-group">
+			${row("Actual Budget", `<button class="btn">Export .zip…</button>`, { sub: "Opens in Actual with your budget, rules and bills." })}
+			${row("YNAB", `<button class="btn">Export CSV…</button>`)}
+			${row("One account as OFX or QFX", `<span style="display:flex;gap:8px">${popup(["Checking", "Savings", "Credit card", "Student loan"])}<button class="btn">Export…</button></span>`)}
+			${row("Everything as CSV or JSON", `<span style="display:flex;gap:8px">${popup(["CSV", "JSON"])}<button class="btn">Export…</button></span>`)}
+		</div>` },
+	{ id: "ai", name: "AI", icon: "i-sparkle", html: () => `
+		<h3>AI</h3>
+		<div class="form-group">
+			<div class="form-row"><span class="monee"><span class="monee-mark">M</span><span><b>Mo Nee</b><span class="sub">Answers questions about your budget. Runs on this Mac.</span></span></span>${sw("set-monee", false)}</div>
+			${row("Narrate Wrapped", sw("set-narrate", false), { forId: "set-narrate" })}
+		</div>
+		<h4>Bring your own AI</h4>
+		<div class="form-group">
+			${row("Export a snapshot", `<button class="btn">Export…</button>`, { sub: "A file with your budget's numbers to give to any AI app.", tip: "Account numbers and notes are left out unless you include them." })}
+			${row("Import a proposal", `<button class="btn">Choose file…</button>`, { sub: "Review each suggested change before anything is applied." })}
+			${row("Local MCP server", sw("set-mcp", false), { forId: "set-mcp", sub: "Lets AI apps on this Mac read your budget. Port 7425.", tip: "MCP is a standard way for AI apps to talk to other apps. Nothing is reachable from other computers." })}
+		</div>` },
+];
+
+let settingsSection = "appearance";
+function renderSettingsNav() {
+	$("#settingsNav").innerHTML = SECTIONS.map((s) => `<li><button class="nav-item" data-section="${s.id}" ${s.id === settingsSection ? 'aria-current="page"' : ""}>${icon(s.icon)}${esc(s.name)}</button></li>`).join("");
+	$$("[data-section]").forEach((b) => b.addEventListener("click", () => { settingsSection = b.dataset.section; $("#settingsSearch").value = ""; renderSettings(); }));
+}
+function renderSettings() {
+	renderSettingsNav();
+	const q = $("#settingsSearch").value.trim().toLowerCase();
+	const host = $("#settingsContent");
+	if (!q) host.innerHTML = SECTIONS.find((s) => s.id === settingsSection).html();
+	else {
+		const tmp = document.createElement("div");
+		let out = "";
+		for (const s of SECTIONS) {
+			tmp.innerHTML = s.html();
+			const rows = $$(".form-row", tmp).filter((r) => (r.dataset.search || r.textContent.toLowerCase()).includes(q));
+			if (rows.length) out += `<h4>${esc(s.name)}</h4><div class="form-group">${rows.map((r) => r.outerHTML).join("")}</div>`;
+		}
+		host.innerHTML = out || `<p style="color:var(--text-secondary)">No settings match ${esc(q)}.</p>`;
+	}
+	bindSettings();
+}
+function bindSettings() {
+	$$("[data-appearance]").forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.appearance)));
+	$$("#settingsContent .seg").forEach((seg) => $$("button", seg).forEach((b) => b.addEventListener("click", () => $$("button", seg).forEach((x) => x.setAttribute("aria-pressed", String(x === b))))));
+	$$("[data-accent]").forEach((b) => b.addEventListener("click", () => {
+		$$("[data-accent]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+		const c = b.dataset.accent;
+		const r = document.documentElement.style;
+		if (c === "#23169c") { ["--accent", "--accent-fill"].forEach((v) => r.removeProperty(v)); }
+		else { r.setProperty("--accent-fill", c); r.setProperty("--accent", c); }
+	}));
+	$("#set-celebrate")?.addEventListener("change", (e) => { state.celebrate = e.target.checked; });
+}
+$("#settingsSearch").addEventListener("input", renderSettings);
+
+let settingsReturn = null;
+function openSettings(section) {
+	if (section) settingsSection = section;
+	settingsReturn = document.activeElement;
+	renderSettings();
+	$("#backdrop").classList.add("open");
+	$("#settings").classList.add("open");
+	setTimeout(() => $("#settingsSearch").focus({ preventScroll: true }), 50);
+}
+function closeSettings(silent) {
+	if (!$("#settings").classList.contains("open")) return;
+	$("#backdrop").classList.remove("open");
+	$("#settings").classList.remove("open");
+	if (!silent) {
+		settingsReturn?.focus?.();
+		$$("[data-goto]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.goto === state.view)));
+	}
+}
+$$("[data-open-settings]").forEach((b) => b.addEventListener("click", () => openSettings()));
+$$("[data-close-settings]").forEach((b) => b.addEventListener("click", () => closeSettings()));
+$("#backdrop").addEventListener("click", () => { closeSettings(); closeShare(); });
+
+/* ---------------- dashboard ---------------- */
+
+const SERIES = ["Housing", "Food", "Transportation", "Utilities and phone", "Fun", "Shopping"];
+const DMONTHS = ["Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+const SPEND = [
+	[1650, 1650, 1650, 1650, 1650, 1650],
+	[612, 655, 590, 702, 640, 586],
+	[180, 145, 210, 160, 175, 152],
+	[190, 205, 185, 178, 172, 193],
+	[240, 410, 180, 220, 315, 260],
+	[160, 95, 310, 140, 120, 225],
+];
+const NET = [-16900, -16420, -15980, -15610, -15020, -14380, -13900, -13210, -12640, -12180, -11460, -10850];
+const NET_M = ["Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
+const tableMode = {};
+
+function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))); return Math.ceil(v / p) * p; }
+
+function cardShell(id, title, figure, body, { wide = false, legend = "" } = {}) {
+	return `<article class="card ${wide ? "wide" : ""}" data-card="${id}">
+		<div class="card-head"><div><h2>${title}</h2>${figure ? `<div class="card-figure">${figure}</div>` : ""}</div>
+		<button class="icon-button" data-card-more="${id}" aria-label="More for ${title}" aria-haspopup="menu" aria-expanded="false">${icon("i-more")}</button></div>
+		${legend}${body}</article>`;
+}
+
+function stackedBars() {
+	if (tableMode.stack) return table(["Month", ...SERIES], DMONTHS.map((m, i) => [m, ...SPEND.map((s) => money(s[i], { cents: false }))]));
+	const W = 720, H = 230, L = 46, B = 24, T = 8;
+	const totals = DMONTHS.map((_, i) => SPEND.reduce((s, r) => s + r[i], 0));
+	const max = niceMax(Math.max(...totals));
+	const y = (v) => T + (H - T - B) * (1 - v / max);
+	const bw = Math.min(64, (W - L) / DMONTHS.length * 0.52);
+	let out = "";
+	for (let t = 0; t <= 4; t++) {
+		const v = (max / 4) * t;
+		out += `<line class="${t ? "grid" : "axis"}" x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${v ? "$" + (v / 1000).toFixed(1) + "k" : "$0"}</text>`;
+	}
+	DMONTHS.forEach((m, i) => {
+		const cx = L + ((W - L) / DMONTHS.length) * (i + 0.5);
+		let acc = 0;
+		SPEND.forEach((s, k) => {
+			const v = s[i];
+			const y0 = y(acc), y1 = y(acc + v);
+			const top = k === SPEND.length - 1;
+			const h = Math.max(0, y0 - y1 - 2);
+			const r = top ? Math.min(4, h) : 0;
+			const x = cx - bw / 2;
+			const path = r ? `M${x},${y1 + h} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + bw - r} Q${x + bw},${y1} ${x + bw},${y1 + r} V${y1 + h} Z` : `M${x},${y1} h${bw} v${h} h${-bw} Z`;
+			out += `<path d="${path}" fill="var(--series-${k + 1})" data-t="${esc(SERIES[k])}, ${m}|${v}"/>`;
+			acc += v;
+		});
+		out += `<text x="${cx}" y="${H - 6}" text-anchor="middle">${m}</text>`;
+		out += `<rect class="hit" x="${cx - bw / 2 - 8}" y="${T}" width="${bw + 16}" height="${H - T - B}" data-month="${i}"/>`;
+	});
+	return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Spending by group, June to November">${out}</svg>`;
+}
+
+function hbars() {
+	const vals = SERIES.map((s, k) => [s, SPEND[k][5], k]).sort((a, b) => b[1] - a[1]);
+	if (tableMode.hbar) return table(["Group", "November"], vals.map(([s, v]) => [s, money(v, { cents: false })]));
+	const W = 360, rowH = 30, L = 118, R = 56;
+	const max = vals[0][1];
+	let out = "";
+	vals.forEach(([s, v, k], i) => {
+		const y = i * rowH + 6;
+		const w = Math.max(4, (W - L - R) * (v / max));
+		out += `<text x="0" y="${y + 13}">${esc(s)}</text>`;
+		out += `<path d="M${L},${y + 2} h${w - 4} q4,0 4,4 v8 q0,4 -4,4 h${-(w - 4)} Z" fill="var(--series-${k + 1})" data-t="${esc(s)}, November|${v}"/>`;
+		out += `<text class="val" x="${L + w + 6}" y="${y + 14}">${money(v, { cents: false, dollar: true })}</text>`;
+	});
+	return `<svg class="chart" viewBox="0 0 ${W} ${vals.length * rowH + 6}" role="img" aria-label="November spending by group">${out}</svg>`;
+}
+
+function netLine() {
+	if (tableMode.net) return table(["Month", "Net worth"], NET_M.map((m, i) => [m, money(NET[i], { cents: false })]));
+	const W = 720, H = 200, L = 52, B = 24, T = 10, R = 12;
+	const lo = -18000, hi = -8000;
+	const x = (i) => L + (W - L - R) * (i / (NET.length - 1));
+	const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+	let out = "";
+	for (let v = lo; v <= hi; v += 2500) out += `<line class="${v === lo ? "axis" : "grid"}" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${MINUS}$${Math.abs(v / 1000).toFixed(1)}k</text>`;
+	NET_M.forEach((m, i) => { if (i % 2 === 1 || i === NET.length - 1) out += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${m}</text>`; });
+	const d = NET.map((v, i) => `${i ? "L" : "M"}${x(i)},${y(v)}`).join(" ");
+	out += `<path d="${d} L${x(NET.length - 1)},${y(lo)} L${x(0)},${y(lo)} Z" fill="var(--accent)" opacity="0.08"/>`;
+	out += `<path d="${d}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+	out += `<circle cx="${x(NET.length - 1)}" cy="${y(NET[NET.length - 1])}" r="4" fill="var(--accent)" stroke="var(--surface-raised)" stroke-width="2"/>`;
+	out += `<text class="val" x="${x(NET.length - 1) - 8}" y="${y(NET[NET.length - 1]) - 10}" text-anchor="end">${money(NET[NET.length - 1], { cents: false, dollar: true })}</text>`;
+	out += `<line id="netCross" class="axis" x1="0" x2="0" y1="${T}" y2="${H - B}" style="display:none"/><circle id="netDot" r="5" fill="var(--accent)" stroke="var(--surface-raised)" stroke-width="2" style="display:none"/>`;
+	out += `<rect class="hit" id="netHit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/>`;
+	return `<svg class="chart" id="netSvg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Net worth, December 2025 to November 2026">${out}</svg>`;
+}
+
+const CAL = (() => {
+	const days = {};
+	const add = (d, kind, amt, what) => { (days[d] ||= { in: 0, out: 0, items: [] }); days[d][kind] += amt; days[d].items.push([what, kind === "in" ? amt : -amt]); };
+	add(1, "out", 1650, "Rent"); add(1, "out", 18, "Renter's insurance");
+	add(2, "out", 64.12, "Trader Joe's"); add(3, "out", 12.5, "Chipotle"); add(4, "out", 45, "Phone");
+	add(6, "in", 2425, "Paycheck"); add(6, "out", 38.2, "Shell");
+	add(7, "out", 142.88, "Costco"); add(8, "out", 54.3, "Dinner with Priya"); add(9, "out", 60, "Internet");
+	add(11, "out", 23.99, "Target"); add(12, "out", 9.5, "Coffee"); add(13, "out", 71.4, "Concert tickets");
+	add(15, "out", 280, "Student loan"); add(16, "out", 48.6, "Trader Joe's"); add(18, "out", 31.15, "Shell");
+	add(20, "in", 2425, "Paycheck"); add(20, "out", 68.2, "Electric");
+	add(21, "out", 138.4, "Costco"); add(22, "in", 34.1, "Venmo from Sam"); add(22, "out", 86.75, "Birthday dinner");
+	add(24, "out", 15.99, "Streaming"); add(26, "out", 210.5, "Flight home"); add(27, "out", 42.3, "Trader Joe's");
+	add(28, "out", 119.0, "Black Friday"); add(29, "out", 22.4, "Brunch");
+	return days;
+})();
+
+function calendar() {
+	const ins = Object.values(CAL).reduce((s, d) => s + d.in, 0);
+	const outs = Object.values(CAL).reduce((s, d) => s + d.out, 0);
+	if (tableMode.cal) return table(["Day", "In", "Out"], Object.entries(CAL).map(([d, v]) => [`Nov ${d}`, v.in ? money(v.in) : "", v.out ? money(v.out) : ""]));
+	const maxIn = Math.max(...Object.values(CAL).map((d) => d.in / ins));
+	const maxOut = Math.max(...Object.values(CAL).map((d) => d.out / outs));
+	const first = new Date(2026, 10, 1).getDay();
+	let cells = ["S", "M", "T", "W", "T", "F", "S"].map((d) => `<div class="cal-dow">${d}</div>`).join("");
+	for (let i = 0; i < first; i++) cells += `<div class="cal-day empty"></div>`;
+	for (let d = 1; d <= 30; d++) {
+		const v = CAL[d];
+		if (!v) { cells += `<div class="cal-day" data-day="${d}"><span class="cal-num">${d}</span></div>`; continue; }
+		const halves = [];
+		if (v.in) halves.push(`<div class="cal-half in"><i style="height:${Math.max(4, ((v.in / ins) / maxIn) * 72)}%"></i></div>`);
+		if (v.out) halves.push(`<div class="cal-half out"><i style="height:${Math.max(4, ((v.out / outs) / maxOut) * 72)}%"></i></div>`);
+		cells += `<div class="cal-day has" data-day="${d}"><span class="cal-num">${d}</span>${halves.join("")}</div>`;
+	}
+	return `<div class="cal" id="cal">${cells}</div>
+		<div class="cal-legend">
+			<span class="cal-key"><b style="background:var(--chart-in-tint)"><i style="background:var(--chart-in)"></i></b>Money in</span>
+			<span class="cal-key"><b style="background:var(--chart-out-tint)"><i style="background:var(--chart-out)"></i></b>Money out</span>
+			<span>Taller fill, bigger share of the month</span>
+		</div>`;
+}
+
+function table(head, rows) {
+	return `<table class="table-view"><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+}
+
+function renderDashboard() {
+	const avg = SPEND.reduce((s, r) => s + r.reduce((a, b) => a + b, 0), 0) / 6;
+	const legend = `<div class="legend">${SERIES.map((s, k) => `<span><i style="background:var(--series-${k + 1})"></i>${esc(s)}</span>`).join("")}</div>`;
+	const ins = Object.values(CAL).reduce((s, d) => s + d.in, 0);
+	const outs = Object.values(CAL).reduce((s, d) => s + d.out, 0);
+	$("#dash").innerHTML =
+		cardShell("stack", "Spending by group", `${money(avg, { cents: false, dollar: true })}<small>a month on average</small>`, stackedBars(), { wide: true, legend }) +
+		cardShell("cal", "Money in and out, November", `<span style="color:var(--money-income)">+${money(ins, { cents: false, dollar: true })}</span> <span style="color:var(--text-secondary)">${MINUS}${money(outs, { cents: false, dollar: true })}</span>`, calendar()) +
+		cardShell("hbar", "November by group", `${money(SPEND.reduce((s, r) => s + r[5], 0), { cents: false, dollar: true })}<small>spent</small>`, hbars()) +
+		cardShell("net", "Net worth", `${money(NET[NET.length - 1], { cents: false, dollar: true })}<small>up ${money(NET[NET.length - 1] - NET[0], { cents: false, dollar: true })} in a year</small>`, netLine(), { wide: true });
+	bindDashboard();
+}
+
+function bindDashboard() {
+	$$("#dash path[data-t]").forEach((p) => {
+		p.addEventListener("pointermove", (e) => { const [l, v] = p.dataset.t.split("|"); chartTip(e, `${esc(l)}<br><b>${money(Number(v), { dollar: true })}</b>`); });
+		p.addEventListener("pointerleave", hideTip);
+	});
+	$$("#dash rect.hit[data-month]").forEach((r) => {
+		r.addEventListener("pointermove", (e) => {
+			const i = Number(r.dataset.month);
+			const rows = SERIES.map((s, k) => `<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--series-${k + 1});margin-right:6px"></span>${esc(s)} <b style="float:right;margin-left:12px">${money(SPEND[k][i], { cents: false, dollar: true })}</b>`).reverse().join("<br>");
+			chartTip(e, `<b>${DMONTHS[i]} 2026</b><br>${rows}`);
+		});
+		r.addEventListener("pointerleave", hideTip);
+	});
+	const ins = Object.values(CAL).reduce((s, d) => s + d.in, 0);
+	const outs = Object.values(CAL).reduce((s, d) => s + d.out, 0);
+	$$("#cal .cal-day[data-day]").forEach((c) => {
+		c.addEventListener("pointermove", (e) => {
+			const d = Number(c.dataset.day);
+			const v = CAL[d];
+			if (!v) { chartTip(e, `Nov ${d}<br>No transactions`); return; }
+			const lines = v.items.map(([w, a]) => `${esc(w)} <b style="float:right;margin-left:12px">${a > 0 ? "+" : ""}${money(a)}</b>`).join("<br>");
+			const share = [v.in ? `${Math.round((v.in / ins) * 100)}% of money in` : "", v.out ? `${Math.round((v.out / outs) * 100)}% of money out` : ""].filter(Boolean).join(", ");
+			chartTip(e, `<b>Nov ${d}</b><br>${lines}<br><span style="opacity:.75">${share}</span>`);
+		});
+		c.addEventListener("pointerleave", hideTip);
+	});
+	const hit = $("#netHit");
+	if (hit) {
+		const svg = $("#netSvg");
+		hit.addEventListener("pointermove", (e) => {
+			const pt = svg.createSVGPoint();
+			pt.x = e.clientX; pt.y = e.clientY;
+			const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+			const L = 52, W = 720, R = 12;
+			const i = Math.max(0, Math.min(NET.length - 1, Math.round(((p.x - L) / (W - L - R)) * (NET.length - 1))));
+			const x = L + (W - L - R) * (i / (NET.length - 1));
+			const y = 10 + (200 - 10 - 24) * (1 - (NET[i] + 18000) / 10000);
+			const cross = $("#netCross"), dot = $("#netDot");
+			cross.setAttribute("x1", x); cross.setAttribute("x2", x); cross.style.display = "";
+			dot.setAttribute("cx", x); dot.setAttribute("cy", y); dot.style.display = "";
+			chartTip(e, `${NET_M[i]} ${i === 0 ? 2025 : 2026}<br><b>${money(NET[i], { dollar: true })}</b>`);
+		});
+		hit.addEventListener("pointerleave", () => { hideTip(); $("#netCross").style.display = "none"; $("#netDot").style.display = "none"; });
+	}
+	$$("[data-card-more]").forEach((b) => b.addEventListener("click", () => {
+		const id = b.dataset.cardMore;
+		openMenu(b, [
+			{ label: tableMode[id] ? "Show as chart" : "Show as table", icon: "i-list", run: () => { tableMode[id] = !tableMode[id]; renderDashboard(); } },
+			{ label: "Pin to sidebar", icon: "i-pin", run: () => toast("Pinned") },
+			{ label: "Edit report…", icon: "i-reports", run: () => toast("Report editor") },
+			"-",
+			{ label: "Remove from dashboard", run: () => toast("Removed") },
+		]);
+	}));
+}
+
+/* ---------------- wrapped ---------------- */
+
+const W_CARDS = [
+	{ bg: "#23169c", fg: "#f5f5f7", big: 58200, bigFmt: "money", line: "came in this year.", foot: "Two paychecks a month, a $1,140 tax refund and $412 in Venmo from roommates.", viz: "none" },
+	{ bg: "#007ea7", fg: "#f5f5f7", big: 34, bigFmt: "pct", line: "of your spending was rent.", foot: "Food came second at 21%. Fun was 9%, and you never overspent it.", viz: "strip" },
+	{ bg: "#150c5c", fg: "#f5f5f7", big: 6240, bigFmt: "money", line: "off your student loan's principal.", foot: "$21,760 left. At this pace it's gone in March 2030.", viz: "loan" },
+	{ bg: "#56e39f", fg: "#0b2a1c", big: 2400, bigFmt: "money", line: "saved for Lisbon, a month early.", foot: "You reached the goal on September 14 and flew out October 3.", viz: "goal" },
+	{ bg: "#23169c", fg: "#f5f5f7", big: 11, bigFmt: "of12", line: "months ended fully assigned.", foot: "March ended with $48.10 left over. It went into April.", viz: "months" },
+];
+let wIndex = 0;
+let wReturn = "dashboard";
+
+function fmtBig(c, v) {
+	if (c.bigFmt === "money") return "$" + Math.round(v).toLocaleString("en-US");
+	if (c.bigFmt === "pct") return Math.round(v) + "%";
+	if (c.bigFmt === "of12") return `${Math.round(v)} of 12`;
+	return String(v);
+}
+
+function vizHTML(c) {
+	if (c.viz === "strip") {
+		const parts = [["Rent", 34], ["Food", 21], ["Fun", 9], ["Everything else", 36]];
+		const a = [1, 0.74, 0.5, 0.26];
+		return `<div class="w-viz"><div class="w-strip">${parts.map(([, p], i) => `<div data-grow="${p}" style="background:rgba(255,255,255,${a[i]})"></div>`).join("")}</div>
+			<div class="w-strip-labels">${parts.map(([n, p]) => `<span style="flex-grow:${p}">${n} <b class="figure">${p}%</b></span>`).join("")}</div></div>`;
+	}
+	if (c.viz === "loan") return `<div class="w-viz"><div class="w-loan"><i data-w="22.3"></i></div><div class="w-loan-axis"><span>Jan 1: $28,000</span><span>Today: $21,760</span></div></div>`;
+	if (c.viz === "goal") {
+		const vals = [300, 520, 760, 980, 1240, 1480, 1700, 1980, 2400];
+		const m = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep"];
+		const W = 560, H = 150;
+		const x = (i) => 10 + (W - 20) * (i / (vals.length - 1));
+		const y = (v) => H - 22 - (H - 40) * (v / 2400);
+		const d = vals.map((v, i) => `${i ? "L" : "M"}${x(i)},${y(v)}`).join(" ");
+		return `<div class="w-viz"><svg viewBox="0 0 ${W} ${H}" style="width:100%;overflow:visible">
+			<line x1="10" x2="${W - 10}" y1="${y(2400)}" y2="${y(2400)}" stroke="currentColor" stroke-opacity=".35" stroke-dasharray="4 5"/>
+			<path class="w-draw" d="${d}" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" pathLength="1" style="stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 1200ms var(--ease)"/>
+			<circle cx="${x(8)}" cy="${y(2400)}" r="7" fill="currentColor"/>
+			${m.map((mm, i) => `<text x="${x(i)}" y="${H - 2}" text-anchor="middle" fill="currentColor" fill-opacity=".7" font-size="12">${mm}</text>`).join("")}
+		</svg></div>`;
+	}
+	if (c.viz === "months") {
+		const ms = ["J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
+		return `<div class="w-viz"><div class="w-months">${ms.map((m, i) => `<div><b class="${i === 2 ? "miss" : ""}" style="transition-delay:${i * 60}ms"></b>${m}</div>`).join("")}</div></div>`;
+	}
+	return "";
+}
+
+function renderWrapped() {
+	$("#wStage").innerHTML = W_CARDS.map((c, i) => `
+		<section class="w-card" data-w="${i}" style="background:${c.bg};color:${c.fg}" aria-hidden="true">
+			<p class="w-big" data-big="${i}">${fmtBig(c, c.big)}</p>
+			<p class="w-line">${esc(c.line)}</p>
+			<p class="w-foot">${esc(c.foot)}</p>
+			${vizHTML(c)}
+			<div class="w-share"><button class="btn" data-share="${i}" style="${c.fg !== "#f5f5f7" ? "background:rgba(0,0,0,.1);color:" + c.fg : ""}">${icon("i-share")}Share</button></div>
+		</section>`).join("");
+	$("#wBars").innerHTML = W_CARDS.map(() => "<span><i></i></span>").join("");
+	$$("[data-share]").forEach((b) => b.addEventListener("click", () => openShare(Number(b.dataset.share))));
+}
+
+function showWCard(i, dir = 1) {
+	const prev = wIndex;
+	wIndex = Math.max(0, Math.min(W_CARDS.length - 1, i));
+	$$(".w-card").forEach((el, k) => {
+		el.classList.toggle("active", k === wIndex);
+		el.classList.toggle("past", k < wIndex);
+		el.setAttribute("aria-hidden", String(k !== wIndex));
+	});
+	$$("#wBars span").forEach((s, k) => { s.className = k < wIndex ? "done" : k === wIndex ? "now" : ""; });
+	$("#wrapped").style.background = W_CARDS[wIndex].bg;
+	const card = $(`.w-card[data-w="${wIndex}"]`);
+	const c = W_CARDS[wIndex];
+	const bigEl = $(`[data-big="${wIndex}"]`);
+	countUp(bigEl, c);
+	$$("[data-grow]", card).forEach((d) => { d.style.flexGrow = 0; });
+	$$("[data-w]", card).forEach((d) => { if (d.tagName === "I") d.style.width = 0; });
+	const draw = $(".w-draw", card);
+	if (draw) draw.style.strokeDashoffset = 1;
+	requestAnimationFrame(() => requestAnimationFrame(() => {
+		$$("[data-grow]", card).forEach((d) => { d.style.flexGrow = d.dataset.grow; });
+		$$("i[data-w]", card).forEach((d) => { d.style.width = d.dataset.w + "%"; });
+		if (draw) draw.style.strokeDashoffset = 0;
+	}));
+	$("#wPrev").disabled = wIndex === 0;
+	$("#wNext").setAttribute("aria-label", wIndex === W_CARDS.length - 1 ? "Close Wrapped" : "Next card");
+	void prev; void dir;
+}
+function countUp(el, c) {
+	if (state.reduce) { el.textContent = fmtBig(c, c.big); return; }
+	const start = performance.now();
+	const dur = 1100;
+	const tick = (now) => {
+		const t = Math.min(1, (now - start) / dur);
+		const e = 1 - Math.pow(1 - t, 4);
+		el.textContent = fmtBig(c, c.big * e);
+		if (t < 1) requestAnimationFrame(tick);
+	};
+	requestAnimationFrame(tick);
+}
+function wStep(d) {
+	if (d > 0 && wIndex === W_CARDS.length - 1) { closeWrapped(); return; }
+	showWCard(wIndex + d, d);
+}
+function openWrapped() {
+	wReturn = state.view;
+	renderWrapped();
+	$("#wrapped").hidden = false;
+	wIndex = 0;
+	showWCard(0);
+	$("#wNext").focus({ preventScroll: true });
+}
+function closeWrapped(silent) {
+	if ($("#wrapped").hidden) return;
+	$("#wrapped").hidden = true;
+	closeShare();
+	if (!silent) { $$("[data-goto]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.goto === wReturn))); showView(wReturn); }
+}
+$("#wNext").addEventListener("click", () => wStep(1));
+$("#wPrev").addEventListener("click", () => wStep(-1));
+$("#wClose").addEventListener("click", () => closeWrapped());
+$("#wStage").addEventListener("click", (e) => {
+	if (e.target.closest("button")) return;
+	const r = $("#wStage").getBoundingClientRect();
+	wStep(e.clientX - r.left < r.width * 0.3 ? -1 : 1);
+});
+
+let shareIndex = 0;
+function openShare(i) {
+	shareIndex = i;
+	$("#shareAmounts").checked = false;
+	drawShare();
+	$("#backdrop").classList.add("open");
+	$("#backdrop").style.zIndex = 40;
+	$("#shareSheet").classList.add("open");
+	$("#shareSave").focus({ preventScroll: true });
+}
+function closeShare() {
+	if (!$("#shareSheet").classList.contains("open")) return;
+	$("#shareSheet").classList.remove("open");
+	if (!$("#settings").classList.contains("open")) $("#backdrop").classList.remove("open");
+}
+$$("[data-close-share]").forEach((b) => b.addEventListener("click", closeShare));
+$("#shareAmounts").addEventListener("change", drawShare);
+
+function drawShare() {
+	const c = W_CARDS[shareIndex];
+	const show = $("#shareAmounts").checked;
+	const cv = $("#shareCanvas");
+	const ctx = cv.getContext("2d");
+	const W = cv.width, H = cv.height;
+	const redact = (s) => (show ? s : s.replace(/\$[\d,.]+/g, "$•,•••"));
+	ctx.fillStyle = c.bg;
+	ctx.fillRect(0, 0, W, H);
+	ctx.fillStyle = c.fg;
+	const font = (w, s) => `${w} ${s}px -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif`;
+	const rounded = (w, s) => `${w} ${s}px ui-rounded, "SF Pro Rounded", -apple-system, sans-serif`;
+	ctx.globalAlpha = 1;
+	const big = c.bigFmt === "money" ? redact(fmtBig(c, c.big)) : fmtBig(c, c.big);
+	let size = 220;
+	ctx.font = rounded(800, size);
+	while (ctx.measureText(big).width > W - 192 && size > 80) { size -= 10; ctx.font = rounded(800, size); }
+	ctx.fillText(big, 90, 230 + size + 30);
+	ctx.font = font(700, 76);
+	wrapText(ctx, c.line, 96, 230 + size + 150, W - 192, 88);
+	ctx.globalAlpha = 0.75;
+	ctx.font = font(500, 40);
+	wrapText(ctx, redact(c.foot), 96, H - 300, W - 192, 54);
+	ctx.globalAlpha = 0.85;
+	ctx.font = font(700, 40);
+	ctx.fillText("Veritas", 96, H - 96);
+	ctx.globalAlpha = 0.6;
+	ctx.font = font(500, 34);
+	ctx.textAlign = "right";
+	ctx.fillText("2026 Wrapped", W - 96, H - 96);
+	ctx.textAlign = "left";
+	ctx.globalAlpha = 1;
+}
+function wrapText(ctx, text, x, y, maxW, lh) {
+	const words = text.split(" ");
+	let line = "";
+	for (const w of words) {
+		const test = line ? line + " " + w : w;
+		if (ctx.measureText(test).width > maxW && line) { ctx.fillText(line, x, y); line = w; y += lh; }
+		else line = test;
+	}
+	ctx.fillText(line, x, y);
+}
+$("#shareSave").addEventListener("click", () => {
+	$("#shareCanvas").toBlob((blob) => {
+		const a = document.createElement("a");
+		a.href = URL.createObjectURL(blob);
+		a.download = `veritas-wrapped-2026-${shareIndex + 1}.png`;
+		a.click();
+		setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+	});
+});
+
+/* ---------------- onboarding ---------------- */
+
+const ob = { source: "fresh", exp: "no", history: [], step: "hello" };
+
+function obPath() {
+	const p = ["hello", "source"];
+	if (ob.source === "actual" || ob.source === "ynab") return [...p, "import", "confirm"];
+	if (ob.source !== "fresh") p.push("import");
+	p.push("experience");
+	if (ob.exp !== "yes") p.push("lesson");
+	return [...p, "income", "accounts", "envelopes", "assign"];
+}
+
+function startOnboarding() {
+	ob.history = [];
+	ob.step = "hello";
+	$("#onboarding").hidden = false;
+	$$(".ob-screen").forEach((s) => s.classList.remove("active", "leaving", "from-left", "to-right"));
+	resetLesson();
+	setupImport();
+	renderAccounts();
+	renderEnvPicks();
+	showObStep("hello", 1);
+}
+
+function showObStep(step, dir) {
+	const cur = $(".ob-screen.active");
+	const next = $(`.ob-screen[data-step="${step}"]`);
+	if (cur && cur !== next) {
+		cur.classList.remove("active");
+		cur.classList.add("leaving");
+		cur.classList.toggle("to-right", dir < 0);
+		setTimeout(() => cur.classList.remove("leaving", "to-right"), 260);
+	}
+	next.classList.toggle("from-left", dir < 0);
+	void next.offsetWidth;
+	next.classList.remove("from-left");
+	next.classList.add("active");
+	next.scrollTop = 0;
+	ob.step = step;
+	const path = obPath();
+	const idx = path.indexOf(step);
+	$("#obProgress").style.width = `${(idx / (path.length - 1)) * 100}%`;
+	$("#obBack").classList.toggle("show", idx > 0);
+	$("#onboarding").classList.toggle("on-hello", step === "hello");
+	if (step === "assign") setupAssign();
+	if (step === "import") setupImport();
+	if (step === "accounts") renderAccounts();
+	if (step === "confirm") {
+		$("#confirmSub").textContent = `I brought over 4 accounts, 23 envelopes, 6 bills and 1,284 transactions from ${ob.source === "ynab" ? "YNAB" : "Actual"}. December has $384.40 left to assign.`;
+	}
+	setTimeout(() => {
+		const f = $(".ob-screen.active input:not([type=checkbox]), .ob-screen.active [aria-pressed='true'], .ob-screen.active [data-ob-next]:not([disabled])");
+		f?.focus({ preventScroll: true });
+	}, 280);
+}
+
+function obNext() {
+	const path = obPath();
+	const i = path.indexOf(ob.step);
+	if (i === path.length - 1) { finishOnboarding(); return; }
+	ob.history.push(ob.step);
+	showObStep(path[i + 1], 1);
+}
+function obBack() {
+	const prev = ob.history.pop();
+	if (prev) showObStep(prev, -1);
+}
+$$("[data-ob-next]").forEach((b) => b.addEventListener("click", obNext));
+$("#obBack").addEventListener("click", obBack);
+
+function finishOnboarding() {
+	const o = $("#onboarding");
+	o.style.transition = "opacity 300ms var(--ease)";
+	o.style.opacity = "0";
+	$$("[data-goto]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.goto === "budget")));
+	showView("budget");
+	selectMonth(CURRENT);
+	setTimeout(() => {
+		o.hidden = true;
+		o.style.opacity = "";
+		o.style.transition = "";
+		startCoach();
+	}, 320);
+}
+
+function singleChoice(container, attr, onPick) {
+	$$(`[${attr}]`, container).forEach((b) => b.addEventListener("click", () => {
+		$$(`[${attr}]`, container).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+		onPick(b.getAttribute(attr));
+		setTimeout(obNext, state.reduce ? 60 : 220);
+	}));
+}
+singleChoice($("#sourceChoices"), "data-source", (v) => { ob.source = v; });
+singleChoice($("#expChoices"), "data-exp", (v) => { ob.exp = v; });
+$$("#payFreq .pick").forEach((b) => b.addEventListener("click", () => $$("#payFreq .pick").forEach((x) => x.setAttribute("aria-pressed", String(x === b)))));
+
+const IMPORT_COPY = {
+	actual: ["Drop your Actual budget here.", ".zip export or a budget folder", ["4", "accounts"], ["23", "envelopes"], ["6", "bills"], ["1,284", "transactions"]],
+	ynab: ["Drop your YNAB export here.", "The .zip YNAB emails you, or its two CSV files", ["4", "accounts"], ["23", "envelopes"], ["6", "bills"], ["1,284", "transactions"]],
+	bank: ["Drop your bank files here.", "OFX, QFX, QIF or CSV. Several at once is fine.", ["3", "accounts"], ["1,102", "transactions"], ["7", "likely bills"], ["214", "payees"]],
+	csv: ["Drop your transactions CSV here.", "The export from Monarch, Copilot or Mint", ["4", "accounts"], ["1,284", "transactions"], ["19", "categories, kept as envelopes"], ["7", "likely bills"]],
+};
+function setupImport() {
+	const c = IMPORT_COPY[ob.source] || IMPORT_COPY.actual;
+	$("#importTitle").textContent = c[0];
+	$("#importSub").textContent = "";
+	$("#importSub").hidden = true;
+	$("#importTypes").textContent = c[1];
+	$("#dropzone").hidden = false;
+	$("#importProgress").hidden = true;
+	$("#importFound").hidden = true;
+	$(".found", $("#importFound")).innerHTML = c.slice(2).map(([n, l]) => `<div><b class="figure">${n}</b>${l}</div>`).join("");
+}
+function runImport() {
+	$("#dropzone").hidden = true;
+	$("#importProgress").hidden = false;
+	const steps = ["Reading accounts…", "Reading transactions…", "Matching payees…", "Finding bills…"];
+	let i = 0;
+	const bar = $("#importBar");
+	bar.style.width = "0%";
+	const tick = () => {
+		$("#importLog").textContent = steps[i];
+		bar.style.width = `${((i + 1) / steps.length) * 100}%`;
+		i++;
+		if (i < steps.length) setTimeout(tick, state.reduce ? 150 : 420);
+		else setTimeout(() => {
+			$("#importProgress").hidden = true;
+			$("#importFound").hidden = false;
+			$("#importTitle").textContent = "Here's what I found.";
+			$("#importFound [data-ob-next]").focus({ preventScroll: true });
+		}, 380);
+	};
+	tick();
+}
+$("#importChoose").addEventListener("click", runImport);
+$("#importAgain").addEventListener("click", setupImport);
+const dz = $("#dropzone");
+dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.style.borderColor = "var(--accent)"; });
+dz.addEventListener("dragleave", () => { dz.style.borderColor = ""; });
+dz.addEventListener("drop", (e) => { e.preventDefault(); dz.style.borderColor = ""; runImport(); });
+
+/* lesson */
+const LESSON = [
+	{ name: "Rent", need: 1200 },
+	{ name: "Groceries", need: 400 },
+	{ name: "Student loan", need: 280 },
+	{ name: "Fun Fund", need: 150 },
+	{ name: "Vacation", need: null },
+];
+const lesson = { left: 2400, filled: [] };
+function resetLesson() {
+	lesson.left = 2400;
+	lesson.filled = LESSON.map(() => 0);
+	$("#lessonEnvs").innerHTML = LESSON.map((e, i) => `<button class="l-env" data-lenv="${i}"><b>${e.name}</b><span class="bar"><i></i></span><span class="l-amt">${e.need ? `Needs ${money(e.need, { cents: false, dollar: true })}` : "Whatever's left"}</span></button>`).join("");
+	$$("[data-lenv]").forEach((b) => b.addEventListener("click", () => fillLesson(Number(b.dataset.lenv))));
+	$("#lessonPay").classList.remove("is-done");
+	$("#lessonNext").disabled = true;
+	$("#lessonSays").textContent = "Here's a paycheck. Drag it into the envelopes.";
+	$("#lessonSub").textContent = "Drop it on an envelope to fill it. Keep going until nothing is left.";
+	$("#lessonNote").textContent = "You can also click an envelope.";
+	$("#coin").hidden = false;
+	$("#lessonNumber").dataset.text = "";
+	odometer($("#lessonNumber"), 2400);
+	$("#coinAmt").textContent = "$2,400";
+}
+function fillLesson(i) {
+	if (lesson.left <= 0 || lesson.filled[i] > 0) return;
+	const e = LESSON[i];
+	const amt = e.need ? Math.min(e.need, lesson.left) : lesson.left;
+	lesson.filled[i] = amt;
+	lesson.left = Math.round((lesson.left - amt) * 100) / 100;
+	const b = $(`[data-lenv="${i}"]`);
+	b.classList.add("full");
+	$(".bar i", b).style.width = "100%";
+	$(".bar", b).classList.add("snap");
+	$(".l-amt", b).textContent = money(amt, { cents: false, dollar: true });
+	odometer($("#lessonNumber"), lesson.left);
+	$("#coinAmt").textContent = money(lesson.left, { cents: false, dollar: true });
+	const notes = {
+		0: "Rent first. That's $1,200 you won't accidentally spend.",
+		1: "Groceries are covered for the month.",
+		2: "The loan payment is set aside before it's due.",
+		3: "Fun money, with a limit you chose.",
+	};
+	const remaining = LESSON.filter((_, k) => !lesson.filled[k]).length;
+	if (lesson.left <= 0) {
+		$("#coin").hidden = true;
+		$("#lessonPay").classList.add("is-done");
+		$("#lessonSays").textContent = "That's the whole idea.";
+		$("#lessonSub").textContent = "Each time money comes in, you place it until To Budget is $0. When you spend, it comes out of an envelope.";
+		$("#lessonNote").textContent = "";
+		$("#lessonNext").disabled = false;
+		shine($("#lessonShine"));
+		burst($("#lessonPay"));
+		setTimeout(() => $("#lessonNext").focus({ preventScroll: true }), 300);
+	} else {
+		$("#lessonNote").textContent = notes[i] || (remaining === 1 ? "One envelope left." : "");
+	}
+}
+
+(() => {
+	const coin = $("#coin");
+	let ghost = null;
+	let hover = null;
+	coin.addEventListener("pointerdown", (e) => {
+		e.preventDefault();
+		ghost = coin.cloneNode(true);
+		ghost.classList.add("dragging");
+		ghost.removeAttribute("id");
+		document.body.appendChild(ghost);
+		move(e);
+		coin.style.opacity = "0.35";
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", up, { once: true });
+	});
+	function move(e) {
+		if (!ghost) return;
+		ghost.style.left = e.clientX - 40 + "px";
+		ghost.style.top = e.clientY - 20 + "px";
+		const el = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-lenv]");
+		if (hover && hover !== el) hover.classList.remove("over-target");
+		hover = el;
+		if (el && !lesson.filled[Number(el.dataset.lenv)]) el.classList.add("over-target");
+	}
+	function up() {
+		window.removeEventListener("pointermove", move);
+		ghost?.remove();
+		ghost = null;
+		coin.style.opacity = "";
+		if (hover) { hover.classList.remove("over-target"); fillLesson(Number(hover.dataset.lenv)); hover = null; }
+	}
+})();
+
+/* accounts */
+const ACCTS = [
+	["Checking", "Everyday spending", "3,212.48", true],
+	["Savings", "Emergency fund and goals", "6,480.00", true],
+	["Credit card", "Purchases come out of your envelopes", "−412.19", true],
+	["Student loan", "Tracked, not budgeted", "−21,760.00", true],
+	["Cash", "", "0.00", false],
+];
+function renderAccounts() {
+	$("#acctSays").textContent = ob.source === "bank" || ob.source === "csv" ? "Do these balances look right?" : "Which accounts do you use?";
+	$("#acctList").innerHTML = ACCTS.map(([n, s, b, on], i) => `<label class="acct ${on ? "" : "off"}" data-acct="${i}">
+		<input type="checkbox" ${on ? "checked" : ""} aria-label="Use ${n}">
+		<span class="acct-name"><b>${n}</b>${s ? `<span>${s}</span>` : ""}</span>
+		<span class="money-field">$<input value="${b}" aria-label="${n} balance" inputmode="decimal"></span>
+	</label>`).join("");
+	$$("#acctList .acct input[type=checkbox]").forEach((c) => c.addEventListener("change", () => c.closest(".acct").classList.toggle("off", !c.checked)));
+}
+
+/* envelope picks */
+const PICKS = {
+	Bills: [["Rent", 1650, 1], ["Electric", 70, 1], ["Internet", 60, 1], ["Phone", 45, 1], ["Renter's insurance", 18, 0], ["Water", 30, 0]],
+	Everyday: [["Groceries", 420, 1], ["Dining out", 180, 1], ["Transportation", 140, 1], ["Household", 60, 1], ["Pets", 80, 0]],
+	Debt: [["Student loan", 280, 1], ["Credit card payment", 0, 0]],
+	"Fun and goals": [["Fun Fund", 150, 1], ["Vacation", 300, 1], ["Emergency fund", 0, 1], ["Gifts", 100, 0], ["Subscriptions", 25, 0]],
+};
+const picked = new Set(Object.values(PICKS).flat().filter((p) => p[2]).map((p) => p[0]));
+function renderEnvPicks() {
+	$("#envPicks").innerHTML = Object.entries(PICKS).map(([g, items]) => `<div class="chip-group"><h3>${g}</h3><div class="chip-cloud">
+		${items.map(([n]) => `<button class="pick" data-pick="${esc(n)}" aria-pressed="${picked.has(n)}">${icon("i-plus", "icon plus")}${icon("i-check", "icon tick")}${esc(n)}</button>`).join("")}
+		${g === "Fun and goals" ? `<button class="pick" id="envAddBtn">${icon("i-plus", "icon plus")}Add your own</button>` : ""}
+	</div></div>`).join("");
+	$$("[data-pick]").forEach((b) => b.addEventListener("click", () => {
+		const n = b.dataset.pick;
+		if (picked.has(n)) picked.delete(n); else picked.add(n);
+		b.setAttribute("aria-pressed", String(picked.has(n)));
+	}));
+	$("#envAddBtn").addEventListener("click", (e) => {
+		const btn = e.currentTarget;
+		const inp = document.createElement("input");
+		inp.id = "envAdd";
+		inp.className = "pick";
+		inp.placeholder = "Envelope name";
+		inp.style.width = "160px";
+		btn.replaceWith(inp);
+		inp.focus();
+		inp.addEventListener("keydown", (ev) => {
+			if (ev.key === "Enter" && inp.value.trim()) {
+				ev.preventDefault();
+				PICKS["Fun and goals"].push([inp.value.trim(), 0, 1]);
+				picked.add(inp.value.trim());
+				renderEnvPicks();
+				$("#envAddBtn").focus();
+			}
+			if (ev.key === "Escape") renderEnvPicks();
+		});
+	});
+}
+
+/* first assignment */
+const ASSIGN_TOTAL = 3212.48;
+let assignRows = [];
+let assignLast = null;
+function setupAssign() {
+	assignRows = Object.entries(PICKS).flatMap(([g, items]) => items.filter(([n]) => picked.has(n)).map(([n, t]) => ({ g, n, t, v: 0 })));
+	$("#assignRows").innerHTML = assignRows.map((r, i) => `<div class="row">
+		<div class="row-name"><span class="label">${esc(r.n)}</span><span style="font-size:11.5px;color:var(--text-tertiary)">${esc(r.g)}</span></div>
+		<div class="num"><input class="assign" data-a="${i}" value="0.00" inputmode="decimal" aria-label="Assign to ${esc(r.n)}" style="box-shadow:inset 0 0 0 1px var(--edge-control);background:var(--surface-field)"></div>
+		<div class="num" data-aav="${i}"><span class="avail zero">0.00</span></div>
+	</div>`).join("");
+	$$("[data-a]").forEach((inp) => {
+		inp.addEventListener("focus", () => inp.select());
+		const commit = () => {
+			const n = parseAmount(inp.value);
+			const r = assignRows[Number(inp.dataset.a)];
+			r.v = Number.isNaN(n) ? r.v : Math.max(0, n);
+			updateAssign();
+		};
+		inp.addEventListener("change", commit);
+		inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); commit(); const nx = $(`[data-a="${Number(inp.dataset.a) + 1}"]`); nx ? nx.focus() : inp.blur(); } });
+	});
+	assignLast = null;
+	$("#assignPay").classList.remove("is-done");
+	$("#assignNumber").dataset.text = "";
+	$("#assignSays").textContent = "Now place the money in checking.";
+	$("#assignSub").textContent = "Fill the envelopes until To Budget reads $0. Bills first is a good habit.";
+	$("#assignFill").hidden = false;
+	$("#assignFill").textContent = "Fill bills and everyday";
+	$("#assignFill").dataset.stage = "bills";
+	updateAssign();
+}
+function updateAssign() {
+	const used = assignRows.reduce((s, r) => s + r.v, 0);
+	const left = Math.round((ASSIGN_TOTAL - used) * 100) / 100;
+	assignRows.forEach((r, i) => {
+		$(`[data-a="${i}"]`).value = money(r.v);
+		$(`[data-aav="${i}"]`).innerHTML = r.v > 0 ? `<span class="avail ok">${icon("i-check-circle")}${money(r.v)}</span>` : `<span class="avail zero">0.00</span>`;
+	});
+	odometer($("#assignNumber"), left);
+	const done = isZero(left);
+	$("#assignPay").classList.toggle("is-done", done);
+	$("#assignPay").classList.toggle("is-negative", left < -0.004);
+	if (done && assignLast !== null && !isZero(assignLast)) {
+		shine($("#assignShine"));
+		burst($("#assignPay"));
+		$("#assignSays").textContent = "December is assigned.";
+		$("#assignSub").textContent = "Next paycheck, you'll do the same with what comes in.";
+		$("#assignFill").hidden = true;
+		$("#assignNext").focus({ preventScroll: true });
+	}
+	assignLast = left;
+}
+$("#assignFill").addEventListener("click", (e) => {
+	const b = e.currentTarget;
+	if (b.dataset.stage === "bills") {
+		assignRows.forEach((r) => { if (r.g === "Bills" || r.g === "Debt" || r.g === "Everyday") r.v = r.t; });
+		const tgt = assignRows.find((r) => r.n === "Emergency fund") || assignRows[assignRows.length - 1];
+		b.dataset.stage = "rest";
+		b.textContent = `Put the rest in ${tgt.n}`;
+		updateAssign();
+	} else {
+		const used = assignRows.reduce((s, r) => s + r.v, 0);
+		const tgt = assignRows.find((r) => r.n === "Emergency fund") || assignRows[assignRows.length - 1];
+		tgt.v = Math.round((tgt.v + ASSIGN_TOTAL - used) * 100) / 100;
+		updateAssign();
+	}
+});
+
+/* ---------------- init ---------------- */
+
+setTheme(store.get("theme", "auto"));
+setReduce(state.reduce);
+renderMonths();
+renderBudget(false);
+window.addEventListener("resize", () => { if (coach.active) placeCoach(); });
+</script>
+</body>
+</html>
