@@ -38,7 +38,7 @@ final class ExportJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "ofx-review", wholeScreen: true)
 		dialog.buttons["Cancel"].click()
 		XCTAssertTrue(dialog.waitForDisappearance())
-		XCTAssertFalse(app.sheets.firstMatch.exists, "no save panel after Cancel")
+		XCTAssertFalse(app.sheets.firstMatch.waitForExistence(timeout: 3), "no save panel after Cancel")
 	}
 
 	@MainActor

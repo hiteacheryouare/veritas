@@ -294,7 +294,7 @@ fn yex_e1_a_formula_payee_gets_an_apostrophe_and_xl5_counts_it() {
 	assert_eq!(has_loss(&artifact, LossKind::GuardedText), Some(1));
 	assert_eq!(
 		message(&artifact, LossKind::GuardedText),
-		"1 text cell began with = + - @, a tab or a carriage return and got a leading apostrophe."
+		"1 name or note began with = + - @, a tab or a carriage return and got a leading apostrophe."
 	);
 }
 
@@ -570,6 +570,17 @@ fn oex_e2_a_start_date_lists_fewer_rows_and_keeps_the_balance() {
 	assert_eq!(body.matches("<STMTTRN>").count(), 3);
 	assert!(!body.contains("<FITID>t1</FITID>") && !body.contains("<FITID>t2</FITID>"));
 	assert!(body.contains("<LEDGERBAL><BALAMT>3654.01</BALAMT>"));
+	let listed: i64 = body
+		.split("<TRNAMT>")
+		.skip(1)
+		.map(|part| minor(part.split_once("</TRNAMT>").unwrap().0))
+		.sum();
+	assert_eq!(listed, 270_000, "the rows that are listed");
+	assert_eq!(
+		365_401 - listed,
+		95_401,
+		"the balance before them, which no row shows"
+	);
 }
 
 #[test]
@@ -751,7 +762,7 @@ fn without_an_end_date_the_balance_includes_future_rows() {
 		row("future", "a", CivilDate::new(2027, 3, 4).unwrap(), 250),
 	);
 	let (body, _) = ofx_body(&data);
-	assert!(body.contains("<BALAMT>-1.00</BALAMT>") || body.contains("<BALAMT>1.50</BALAMT>"));
+	assert!(body.contains("<BALAMT>1.50</BALAMT>"));
 	assert!(body.contains("<DTEND>20270304120000[0:GMT]</DTEND>"));
 	assert!(body.contains("<DTASOF>20270304120000[0:GMT]</DTASOF>"));
 }
@@ -878,6 +889,35 @@ fn a_second_export_has_the_same_bytes() {
 	);
 }
 
+fn assert_entries_dated_1980(bytes: &[u8]) {
+	let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes.to_vec())).unwrap();
+	assert!(archive.len() > 1);
+	for i in 0..archive.len() {
+		let entry = archive.by_index(i).unwrap();
+		let stamp = entry.last_modified().unwrap();
+		assert_eq!(
+			(
+				stamp.year(),
+				stamp.month(),
+				stamp.day(),
+				stamp.hour(),
+				stamp.minute(),
+				stamp.second()
+			),
+			(1980, 1, 1, 0, 0, 0),
+			"{:?}",
+			entry.name()
+		);
+	}
+}
+
+#[test]
+fn zip_entries_carry_no_clock_time() {
+	let data = example();
+	assert_entries_dated_1980(&ynab(&data, &ExportScope::default(), None).bytes);
+	assert_entries_dated_1980(&ofx(&data, &ExportScope::default()).bytes);
+}
+
 #[test]
 fn an_account_that_does_not_add_up_is_refused_not_plugged() {
 	let mut data = example();
@@ -893,8 +933,66 @@ fn an_account_that_does_not_add_up_is_refused_not_plugged() {
 			&ExportOptions::default(),
 		),
 	] {
-		assert!(matches!(result, Err(CoreError::Invalid(m)) if m.contains("CHK doesn't add up")));
+		assert!(matches!(
+			result,
+			Err(CoreError::Invalid(m)) if m.contains("CHK doesn't add up")
+				&& m.contains("The split on 2026-01-20 with Costco doesn't add up to its parts.")
+				&& m.ends_with("Nothing was exported.")
+		));
 	}
+}
+
+#[test]
+fn a_split_child_that_is_a_transfer_still_closes_in_both_accounts() {
+	let mut data = example();
+	data.transactions
+		.get_mut(&TransactionId::new("c2"))
+		.unwrap()
+		.payee = Some(PayeeId::new("p-to-sav"));
+	let mut leg = with_payee(row("c2-leg", "sav", day(1, 20), 3_000), "p-to-chk");
+	leg.transfer = Some(TransactionId::new("c2"));
+	add(&mut data, leg);
+	let artifact = ynab(&data, &ExportScope::default(), None);
+	let files = unzip(&artifact.bytes);
+	assert_eq!(
+		text(&files, "Accounts/CHK.csv")
+			.lines()
+			.filter(|line| line.contains("Costco"))
+			.collect::<Vec<_>>(),
+		["2026-01-20,Costco,,100.00,"],
+		"the parent is one row with its total, and its children aren't rows"
+	);
+	assert!(text(&files, "Accounts/SAV.csv").contains("2026-01-20,Transfer from CHK,,,30.00\n"));
+	assert_eq!(has_loss(&artifact, LossKind::SplitsAsTotal), Some(1));
+	assert_eq!(
+		has_loss(&artifact, LossKind::TransferLinkLost),
+		Some(3),
+		"the child isn't a row, so only the three transfer rows count"
+	);
+	let files = unzip(&ofx(&data, &ExportScope::default()).bytes);
+	assert!(text(&files, "CHK.ofx").contains("<BALAMT>3654.01</BALAMT>"));
+	assert!(text(&files, "SAV.ofx").contains("<BALAMT>230.00</BALAMT>"));
+}
+
+#[test]
+fn a_negative_opening_balance_is_an_outflow_and_closes() {
+	let mut data = empty_budget();
+	data.accounts
+		.insert(AccountId::new("a"), account("a", "Card", 0.0));
+	payee(&mut data, "p-start", "Starting Balance", None);
+	let mut start = with_payee(row("open", "a", day(1, 1), -50_000), "p-start");
+	start.starting_balance = true;
+	add(&mut data, start);
+	add(&mut data, row("buy", "a", day(1, 3), -1_250));
+	let artifact = ynab(&data, &ExportScope::default(), None);
+	let table = text(&unzip(&artifact.bytes), "Accounts/Card.csv");
+	assert!(table.contains("2026-01-01,Starting Balance,,500.00,\n"));
+	assert_eq!(has_loss(&artifact, LossKind::OpeningRowsOrdinary), Some(1));
+	let (body, _) = ofx_body(&data);
+	assert!(body.contains(
+		"<TRNTYPE>DEBIT</TRNTYPE><DTPOSTED>20260101120000[0:GMT]</DTPOSTED><TRNAMT>-500.00</TRNAMT>"
+	));
+	assert!(body.contains("<BALAMT>-512.50</BALAMT>"));
 }
 
 #[test]
@@ -1151,5 +1249,286 @@ fn doubling_the_rows_does_not_square_the_time() {
 	assert!(
 		large < small * 12 + Duration::from_millis(500),
 		"4x the rows took {large:?} against {small:?}"
+	);
+}
+
+/// Two accounts, a transfer payee and n rows of one kind in the first.
+fn with_rows(kind: &str, n: usize) -> BudgetData {
+	let mut data = empty_budget();
+	data.accounts
+		.insert(AccountId::new("chk"), account("chk", "CHK", 0.0));
+	data.accounts
+		.insert(AccountId::new("sav"), account("sav", "SAV", 1.0));
+	payee(&mut data, "p-to-sav", "", Some("sav"));
+	payee(&mut data, "p-formula", "=SUM(A1)", None);
+	payee(&mut data, "p-long", &"b".repeat(120), None);
+	payee(&mut data, "p-bad", "a\u{c}b", None);
+	for i in 0..n {
+		let id = format!("x{i}");
+		let mut t = row(&id, "chk", day(1, 1 + i as u32), -200);
+		match kind {
+			"split" => {
+				t.split = SplitRole::Parent;
+				let mut child = row(&format!("{id}-c"), "chk", t.date, -200);
+				child.split = SplitRole::Child {
+					parent: t.id.clone(),
+				};
+				add(&mut data, child);
+			}
+			"transfer" => t.payee = Some(PayeeId::new("p-to-sav")),
+			"opening" => t.starting_balance = true,
+			"reconciliation" => {
+				data.transaction_meta.insert(
+					t.id.clone(),
+					TransactionMeta {
+						adjustment: true,
+						..TransactionMeta::default()
+					},
+				);
+			}
+			"valuation" => t.notes = Some("Veritas value update".to_owned()),
+			"formula" => t.payee = Some(PayeeId::new("p-formula")),
+			"long" => t.payee = Some(PayeeId::new("p-long")),
+			"bad" => t.payee = Some(PayeeId::new("p-bad")),
+			other => panic!("{other}"),
+		}
+		add(&mut data, t);
+	}
+	data
+}
+
+#[test]
+fn every_loss_line_reads_right_for_one_and_for_two() {
+	struct Case {
+		id: &'static str,
+		kind: LossKind,
+		rows: &'static str,
+		in_ynab: bool,
+		in_ofx: bool,
+		one: &'static str,
+		two: &'static str,
+	}
+	let cases = [
+		Case {
+			id: "XL2",
+			kind: LossKind::SplitsAsTotal,
+			rows: "split",
+			in_ynab: true,
+			in_ofx: true,
+			one: "1 split transaction is written as one row with its total.",
+			two: "2 split transactions are written as one row with their total.",
+		},
+		Case {
+			id: "XL3",
+			kind: LossKind::TransferLinkLost,
+			rows: "transfer",
+			in_ynab: true,
+			in_ofx: true,
+			one: "1 transfer row is written as an ordinary row, with the other account in the payee. The link is lost.",
+			two: "2 transfer rows are written as ordinary rows, with the other account in the payee. The link between them is lost.",
+		},
+		Case {
+			id: "XL4",
+			kind: LossKind::OpeningRowsOrdinary,
+			rows: "opening",
+			in_ynab: true,
+			in_ofx: true,
+			one: "1 opening-balance row is written as an ordinary row.",
+			two: "2 opening-balance rows are written as ordinary rows.",
+		},
+		Case {
+			id: "XL5",
+			kind: LossKind::GuardedText,
+			rows: "formula",
+			in_ynab: true,
+			in_ofx: false,
+			one: "1 name or note began with = + - @, a tab or a carriage return and got a leading apostrophe.",
+			two: "2 names or notes began with = + - @, a tab or a carriage return and got a leading apostrophe.",
+		},
+		Case {
+			id: "XL6",
+			kind: LossKind::TextShortened,
+			rows: "long",
+			in_ynab: false,
+			in_ofx: true,
+			one: "1 payee name or note was longer than OFX allows. It was shortened.",
+			two: "2 payee names or notes were longer than OFX allows. They were shortened.",
+		},
+		Case {
+			id: "XL7",
+			kind: LossKind::CharactersReplaced,
+			rows: "bad",
+			in_ynab: false,
+			in_ofx: true,
+			one: "1 character that XML can't hold was replaced with a space.",
+			two: "2 characters that XML can't hold were replaced with a space.",
+		},
+		Case {
+			id: "XL10",
+			kind: LossKind::ReconciliationRowsOrdinary,
+			rows: "reconciliation",
+			in_ynab: true,
+			in_ofx: true,
+			one: "1 reconciliation row is written as an ordinary row.",
+			two: "2 reconciliation rows are written as ordinary rows.",
+		},
+		Case {
+			id: "XL11",
+			kind: LossKind::ValuationRowsOrdinary,
+			rows: "valuation",
+			in_ynab: true,
+			in_ofx: true,
+			one: "1 valuation row is written as an ordinary row.",
+			two: "2 valuation rows are written as ordinary rows.",
+		},
+	];
+	for case in cases {
+		for (n, expected) in [(1, case.one), (2, case.two)] {
+			let data = with_rows(case.rows, n);
+			let scope = only(&["chk"]);
+			if case.in_ynab {
+				let artifact = ynab(&data, &scope, None);
+				assert_eq!(
+					message(&artifact, case.kind),
+					expected,
+					"{} YNAB {n}",
+					case.id
+				);
+				assert_eq!(
+					has_loss(&artifact, case.kind),
+					Some(n),
+					"{} YNAB {n}",
+					case.id
+				);
+			}
+			if case.in_ofx {
+				let artifact = ofx(&data, &scope);
+				assert_eq!(
+					message(&artifact, case.kind),
+					expected,
+					"{} OFX {n}",
+					case.id
+				);
+				assert_eq!(
+					has_loss(&artifact, case.kind),
+					Some(n),
+					"{} OFX {n}",
+					case.id
+				);
+			}
+		}
+		let none = with_rows(case.rows, 0);
+		assert!(has_loss(&ynab(&none, &only(&["chk"]), None), case.kind).is_none());
+	}
+}
+
+#[test]
+fn xl5_counts_each_guarded_plan_name_once_however_many_months_it_fills() {
+	let mut data = empty_budget();
+	group(&mut data, "g1", "=Misc", false, 0.0);
+	group(&mut data, "g2", "Fun", false, 1.0);
+	category(&mut data, "a", "Alpha", "g1", false, 0.0);
+	category(&mut data, "b", "Beta", "g1", false, 1.0);
+	category(&mut data, "gym", "-Gym", "g2", false, 0.0);
+	category(&mut data, "same", "-Gym", "g2", false, 1.0);
+	category(&mut data, "unused", "@Quiet", "g2", false, 2.0);
+	let figures: Vec<PlanFigure> = (1..=12)
+		.flat_map(|month| {
+			["a", "b", "gym", "same"].map(|category| PlanFigure {
+				month: YearMonth::new(2026, month).unwrap(),
+				category: CategoryId::new(category),
+				assigned: Money::from_minor(100),
+				activity: Money::ZERO,
+				available: Money::from_minor(100),
+			})
+		})
+		.collect();
+	let artifact = ynab(&data, &ExportScope::default(), Some(figures));
+	assert_eq!(
+		has_loss(&artifact, LossKind::GuardedText),
+		Some(3),
+		"=Misc once, and the two categories named -Gym once each; @Quiet has no record"
+	);
+	assert_eq!(
+		message(&artifact, LossKind::GuardedText),
+		"3 names or notes began with = + - @, a tab or a carriage return and got a leading apostrophe."
+	);
+}
+
+#[test]
+fn a_category_in_a_hidden_group_is_hidden_in_the_plan_file() {
+	let mut data = empty_budget();
+	group(&mut data, "g", "Old", false, 0.0);
+	data.category_groups
+		.get_mut(&CategoryGroupId::new("g"))
+		.unwrap()
+		.hidden = true;
+	category(&mut data, "c", "Gift", "g", false, 0.0);
+	let figures = vec![PlanFigure {
+		month: YearMonth::new(2026, 1).unwrap(),
+		category: CategoryId::new("c"),
+		assigned: Money::from_minor(100),
+		activity: Money::ZERO,
+		available: Money::from_minor(100),
+	}];
+	let files = unzip(&ynab(&data, &ExportScope::default(), Some(figures)).bytes);
+	assert!(text(&files, "Veritas Plan.csv").contains(",1.00,0.00,1.00,true,false\n"));
+}
+
+/// One run of `groups` against eight runs of a eighth of that, each the best of
+/// several, so a cost that grows with groups times categories shows as a ratio.
+fn plan_time(groups: usize, runs: usize) -> Duration {
+	let mut data = empty_budget();
+	let mut figures = Vec::new();
+	let month = YearMonth::new(2026, 1).unwrap();
+	for g in 0..groups {
+		group(
+			&mut data,
+			&format!("g{g}"),
+			&format!("Group {g}"),
+			false,
+			g as f64,
+		);
+		for c in 0..4 {
+			let id = format!("c{g}-{c}");
+			category(
+				&mut data,
+				&id,
+				&format!("Category {c}"),
+				&format!("g{g}"),
+				false,
+				c as f64,
+			);
+			figures.push(PlanFigure {
+				month,
+				category: CategoryId::new(&id),
+				assigned: Money::from_minor(100),
+				activity: Money::ZERO,
+				available: Money::from_minor(100),
+			});
+		}
+	}
+	(0..5)
+		.map(|_| {
+			let started = Instant::now();
+			for _ in 0..runs {
+				let artifact = ynab(&data, &ExportScope::default(), Some(figures.clone()));
+				assert!(artifact.bytes.len() > 100);
+			}
+			started.elapsed()
+		})
+		.min()
+		.unwrap()
+}
+
+#[test]
+fn the_plan_file_grows_linearly_with_groups_times_categories() {
+	let n = 4_000;
+	let whole = plan_time(n, 1);
+	let pieces = plan_time(n / 8, 8);
+	assert!(
+		whole.as_secs_f64() < pieces.as_secs_f64() * 2.0 + 0.05,
+		"{n} groups took {whole:?} against eight runs of {} groups at {pieces:?}",
+		n / 8
 	);
 }

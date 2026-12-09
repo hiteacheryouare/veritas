@@ -890,6 +890,30 @@ mod tests {
 		assert_eq!(rows(&core), before, "one undo restores both rows exactly");
 	}
 
+	/// RFC 4180 records: quoted cells, doubled quotes and line breaks inside quotes.
+	fn csv_records(text: &str) -> Vec<Vec<String>> {
+		let (mut records, mut record, mut cell) = (Vec::new(), Vec::new(), String::new());
+		let (mut quoted, mut chars) = (false, text.chars().peekable());
+		while let Some(c) = chars.next() {
+			match (quoted, c) {
+				(true, '"') if chars.peek() == Some(&'"') => {
+					cell.push('"');
+					chars.next();
+				}
+				(true, '"') => quoted = false,
+				(false, '"') => quoted = true,
+				(false, ',') => record.push(std::mem::take(&mut cell)),
+				(false, '\n') => {
+					record.push(std::mem::take(&mut cell));
+					records.push(std::mem::take(&mut record));
+				}
+				_ => cell.push(c),
+			}
+		}
+		assert!(!quoted, "a quote was left open");
+		records
+	}
+
 	#[test]
 	fn the_ynab_plan_file_carries_the_budget_screens_own_figures() {
 		let (_scratch, core) = imported("all-features");
@@ -911,12 +935,7 @@ mod tests {
 				})
 			})
 			.unwrap();
-		let records: Vec<Vec<&str>> = plan
-			.lines()
-			.skip(1)
-			.filter(|line| !line.contains('"'))
-			.map(|line| line.split(',').collect())
-			.collect();
+		let records: Vec<Vec<String>> = csv_records(&plan).into_iter().skip(1).collect();
 		assert!(!records.is_empty(), "the fixture budgets something");
 		let labels = [
 			"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -932,8 +951,9 @@ mod tests {
 			)
 			.unwrap()
 			.first_month;
-		let mut checked = 0;
+		let (mut checked, mut months, mut carried, mut overspent) = (0, 0, 0, 0);
 		loop {
+			months += 1;
 			let screen = core.budget_month(month, TODAY).unwrap();
 			let label = format!(
 				"{} {:04}",
@@ -948,14 +968,23 @@ mod tests {
 						.find(|r| r[0] == label && r[2] == group.name && r[3] == envelope.name);
 					if figures.iter().all(|f| *f == 0) {
 						assert!(record.is_none(), "{label} {}", envelope.name);
-					} else if let Some(record) = record {
+					} else {
+						let Some(record) = record else {
+							panic!(
+								"{label} {} has {figures:?} and no plan record",
+								envelope.name
+							);
+						};
 						assert_eq!(
-							[minor(record[4]), minor(record[5]), minor(record[6])],
+							[minor(&record[4]), minor(&record[5]), minor(&record[6])],
 							figures,
 							"{label} {}",
 							envelope.name
 						);
 						checked += 1;
+						carried +=
+							i32::from(envelope.available != envelope.budgeted + envelope.spent);
+						overspent += i32::from(envelope.available < 0);
 					}
 				}
 			}
@@ -977,6 +1006,21 @@ mod tests {
 			};
 		}
 		assert!(checked > 0, "at least one envelope was compared");
+		assert!(months > 1, "more than one month was compared");
+		assert!(
+			carried > 0,
+			"an envelope that carries money over was compared"
+		);
+		assert!(overspent > 0, "an overspent envelope was compared");
+	}
+
+	#[test]
+	fn a_malformed_today_is_refused_for_the_ynab_export() {
+		let (_scratch, core) = imported("small");
+		assert!(matches!(
+			core.export_ynab_csv("tomorrow", &token()),
+			Err(FfiError::Invalid { message }) if message == "tomorrow isn't a date."
+		));
 	}
 
 	#[test]

@@ -272,8 +272,16 @@ pub(crate) fn collect(data: &BudgetData, scope: &ExportScope) -> Result<Collecte
 		let found = collected.balance_before.checked_add(collected.net()?)?;
 		if expected != found {
 			return Err(CoreError::Invalid(format!(
-				"{} doesn't add up to its balance: its rows give {found} and its balance is {expected}. Nothing was exported.",
-				account.name
+				"{} doesn't add up to its balance: its rows give {found} and its balance is {expected}.{} Nothing was exported.",
+				account.name,
+				broken_split(data, &mine).map_or_else(String::new, |(date, payee)| format!(
+					" The split on {date}{} doesn't add up to its parts.",
+					if payee.is_empty() {
+						String::new()
+					} else {
+						format!(" with {payee}")
+					}
+				))
 			)));
 		}
 		out.push(collected);
@@ -282,6 +290,30 @@ pub(crate) fn collect(data: &BudgetData, scope: &ExportScope) -> Result<Collecte
 		accounts: out,
 		counts,
 	})
+}
+
+/// The first split whose parts don't sum to its total, as its date and payee.
+fn broken_split(
+	data: &BudgetData,
+	rows: &[&veritas_domain::Transaction],
+) -> Option<(CivilDate, String)> {
+	let mut parts: BTreeMap<&veritas_domain::TransactionId, i64> = BTreeMap::new();
+	for child in data.transactions.values().filter(|row| !row.tombstone) {
+		if let SplitRole::Child { parent } = &child.split {
+			*parts.entry(parent).or_default() += child.amount.minor();
+		}
+	}
+	rows.iter()
+		.filter(|row| row.split == SplitRole::Parent)
+		.find(|row| parts.get(&row.id).copied().unwrap_or(0) != row.amount.minor())
+		.map(|row| {
+			let payee = row
+				.payee
+				.as_ref()
+				.and_then(|id| data.payees.get(data.resolve_payee(id).unwrap_or(id)))
+				.map_or_else(String::new, |payee| payee.name.clone());
+			(row.date, payee)
+		})
 }
 
 /// XPR-1.7: a file name stem for each account, in order.

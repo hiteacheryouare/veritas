@@ -5,7 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 
-use veritas_domain::{BudgetData, CategoryId, CoreError, Money, YearMonth};
+use veritas_domain::{
+	BudgetData, Category, CategoryGroupId, CategoryId, CoreError, Money, YearMonth,
+};
 use zip::write::SimpleFileOptions;
 
 use crate::export_common::{
@@ -106,13 +108,17 @@ fn plan_file(
 			.total_cmp(&b.sort_order)
 			.then_with(|| a.id.cmp(&b.id))
 	});
+	let mut by_group: BTreeMap<&CategoryGroupId, Vec<&Category>> = BTreeMap::new();
+	for category in data
+		.categories
+		.values()
+		.filter(|c| !c.tombstone && !c.is_income)
+	{
+		by_group.entry(&category.group).or_default().push(category);
+	}
 	let mut categories = Vec::new();
 	for group in groups {
-		let mut mine: Vec<_> = data
-			.categories
-			.values()
-			.filter(|c| c.group == group.id && !c.tombstone && !c.is_income)
-			.collect();
+		let mut mine = by_group.remove(&group.id).unwrap_or_default();
 		mine.sort_by(|a, b| {
 			a.sort_order
 				.total_cmp(&b.sort_order)
@@ -120,11 +126,8 @@ fn plan_file(
 		});
 		categories.extend(mine.into_iter().map(|c| (group, c)));
 	}
-	let mut text = |text: &str| {
-		let (text, changed) = guard(text);
-		*guarded += usize::from(changed);
-		text
-	};
+	let mut guarded_groups = BTreeSet::new();
+	let mut guarded_categories = BTreeSet::new();
 	let mut records = Vec::new();
 	for month in months {
 		for (group, category) in &categories {
@@ -141,19 +144,28 @@ fn plan_file(
 				.category_meta
 				.get(&category.id)
 				.is_some_and(|meta| meta.archived_on.is_some());
+			let (group_name, group_guarded) = guard(&group.name);
+			let (category_name, category_guarded) = guard(&category.name);
+			if group_guarded {
+				guarded_groups.insert(&group.id);
+			}
+			if category_guarded {
+				guarded_categories.insert(&category.id);
+			}
 			records.push(vec![
 				month_text(month),
-				text(&format!("{}/{}", group.name, category.name)),
-				text(&group.name),
-				text(&category.name),
+				guard(&format!("{}/{}", group.name, category.name)).0,
+				group_name,
+				category_name,
 				signed_text(figure.assigned),
 				signed_text(figure.activity),
 				signed_text(figure.available),
-				category.hidden.to_string(),
+				(category.hidden || group.hidden).to_string(),
 				archived.to_string(),
 			]);
 		}
 	}
+	*guarded += guarded_groups.len() + guarded_categories.len();
 	write_csv(
 		&[
 			"Month",
@@ -191,7 +203,7 @@ fn readme(input: &ReadmeInput<'_>) -> Result<String, CoreError> {
 		input.currency
 	));
 	out.push_str(
-		"Accounts/{account}.csv\n  Date     The transaction's date.\n  Payee    The payee's name. A transfer is written as \"Transfer to {account}\" or \"Transfer from {account}\".\n  Memo     The transaction's notes.\n  Outflow  Money that left the account, as a positive number.\n  Inflow   Money that entered the account, as a positive number.\nA split is written as one row with its total.\nText that starts with =, +, -, @, a tab or a carriage return is written with a leading apostrophe so a spreadsheet doesn't run it as a formula.\n\n",
+		"Accounts/{account}.csv\n  Date     The transaction's date.\n  Payee    The payee's name. A transfer is written as \"Transfer to {account}\" or \"Transfer from {account}\".\n  Memo     The transaction's notes.\n  Outflow  Money that left the account, as a positive number.\n  Inflow   Money that entered the account, as a positive number.\nA split is written as one row with its total.\nText that starts with =, +, -, @, a tab or a carriage return is written with a leading apostrophe so a spreadsheet doesn't run it as a formula. This covers payees and memos here, and the group and category names in the plan file.\n\n",
 	);
 	if input.with_plan {
 		out.push_str(
@@ -285,10 +297,10 @@ impl ExportProvider for YnabCsvExport {
 				LossKind::GuardedText,
 				guarded,
 				if guarded == 1 {
-					"1 text cell began with = + - @, a tab or a carriage return and got a leading apostrophe.".to_owned()
+					"1 name or note began with = + - @, a tab or a carriage return and got a leading apostrophe.".to_owned()
 				} else {
 					format!(
-						"{guarded} text cells began with = + - @, a tab or a carriage return and got a leading apostrophe."
+						"{guarded} names or notes began with = + - @, a tab or a carriage return and got a leading apostrophe."
 					)
 				},
 			));

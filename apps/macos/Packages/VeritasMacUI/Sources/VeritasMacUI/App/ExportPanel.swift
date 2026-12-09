@@ -48,7 +48,7 @@ enum ExportPanel {
 		panel.canCreateDirectories = true
 		panel.nameFieldStringValue = name
 		panel.prompt = "Export"
-		guard await panel.begin() == .OK, let url = panel.url else { return }
+		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url else { return }
 		model.write(file, to: url)
 	}
 
@@ -58,7 +58,7 @@ enum ExportPanel {
 		panel.canCreateDirectories = true
 		panel.nameFieldStringValue = name
 		panel.prompt = "Export"
-		guard await panel.begin() == .OK, let url = panel.url else { return }
+		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url else { return }
 		await model.export(write, to: url)
 	}
 
@@ -68,7 +68,7 @@ enum ExportPanel {
 		panel.canCreateDirectories = true
 		panel.nameFieldStringValue = "\(model.overview?.name ?? "Budget").zip"
 		panel.prompt = "Export"
-		guard await panel.begin() == .OK, let url = panel.url else { return }
+		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url else { return }
 		await model.exportActualZip(to: url)
 	}
 }

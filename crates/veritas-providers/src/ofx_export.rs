@@ -284,11 +284,12 @@ impl ExportProvider for OfxExport {
 		losses.extend(xl10);
 		losses.extend(xl11);
 
-		if let [(name, bytes)] = files.as_slice() {
+		if files.len() == 1 {
+			let (file_name, bytes) = files.remove(0);
 			return Ok(ExportArtifact {
-				file_name: name.clone(),
+				file_name,
 				media_type: "application/x-ofx",
-				bytes: bytes.clone(),
+				bytes,
 				losses,
 			});
 		}
