@@ -27,6 +27,8 @@ public final class ImportTransactionsModel: Identifiable {
 	public private(set) var problem: String?
 	public private(set) var isLoading = false
 	public private(set) var isApplying = false
+	/// How many rows the import wrote, once it has been applied.
+	public private(set) var appliedCount: Int?
 	/// What the user picked per row index. A row not here takes its default.
 	public private(set) var picked: [UInt32: ImportRowAction] = [:]
 	public var markCleared = true
@@ -154,6 +156,8 @@ public final class ImportTransactionsModel: Identifiable {
 		problem = nil
 		defer { isApplying = false }
 		let command = Command.importTransactions(request: request, choices: choices, markCleared: markCleared, confirmCurrency: confirmedCurrency)
-		return await workspace.perform(command, inline: { problem = $0 })
+		let applied = await workspace.perform(command, inline: { problem = $0 })
+		if applied { appliedCount = addCount + linkCount }
+		return applied
 	}
 }

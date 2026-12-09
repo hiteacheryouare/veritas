@@ -7,13 +7,23 @@ import VeritasKit
 /// design/mockups/quick-entry.html). Choosing a known payee fills its last
 /// envelope and amount when those are still empty (D38).
 struct TransactionSheet: View {
-	@Bindable var model: TransactionEditorModel
+	@State private var model: TransactionEditorModel
 	@State private var isConfirmingPurpose = false
 	@FocusState private var payeeFocused: Bool
 	@Environment(\.dismiss) private var dismiss
 	@Environment(\.identities) private var identities
 
+	init(model: TransactionEditorModel) {
+		_model = State(initialValue: model)
+	}
+
+	/// A new transaction. `accountID` is `nil` where no one account is on screen.
+	init(workspace: WorkspaceModel, accountID: String?) {
+		self.init(model: TransactionEditorModel(workspace: workspace, accountID: accountID))
+	}
+
 	var body: some View {
+		@Bindable var model = model
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			Text(model.isNew ? "Add transaction" : "Edit transaction")
 				.font(.text(.title, weight: .semibold))

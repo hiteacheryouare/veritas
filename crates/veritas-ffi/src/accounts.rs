@@ -35,8 +35,8 @@ pub struct AccountList {
 	pub groups: Vec<AccountGroupDetail>,
 }
 
-/// What the register shows: one account, or every on-budget, off-budget or
-/// open account.
+/// What the register shows: one account, the open on-budget or off-budget
+/// accounts, or every account, closed ones included.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum RegisterScope {
 	Account { account_id: String },
@@ -133,6 +133,17 @@ pub struct RegisterRow {
 pub struct RegisterPage {
 	pub total: u64,
 	pub rows: Vec<RegisterRow>,
+}
+
+/// The register header's figures (v47, ST-12): sums over every row of the
+/// scope, in minor units, whatever the filter. `filtered` is set only while a
+/// filter is active.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RegisterTotals {
+	pub balance: i64,
+	pub cleared: i64,
+	pub uncleared: i64,
+	pub filtered: Option<i64>,
 }
 
 /// A transaction as the register or quick entry edits it. A payee is
@@ -245,23 +256,19 @@ fn date(text: &Option<String>) -> Result<Option<veritas_domain::CivilDate>, Core
 	text.as_deref().map(civil_date).transpose()
 }
 
-pub(crate) fn register_page<S: veritas_session::Backend>(
-	session: &mut veritas_session::Session<S>,
-	scope: &RegisterScope,
-	filter: &RegisterFilter,
-	sort: RegisterSort,
-	offset: u64,
-	limit: u64,
-) -> Result<RegisterPage, CoreError> {
-	let scope = match scope {
+fn core_scope(scope: &RegisterScope) -> Scope {
+	match scope {
 		RegisterScope::Account { account_id } => {
 			Scope::Account(AccountId::new(account_id.as_str()))
 		}
 		RegisterScope::OnBudget => Scope::OnBudget,
 		RegisterScope::OffBudget => Scope::OffBudget,
 		RegisterScope::All => Scope::All,
-	};
-	let filter = Filter {
+	}
+}
+
+fn core_filter(filter: &RegisterFilter) -> Result<Filter, CoreError> {
+	Ok(Filter {
 		search: filter.search.clone(),
 		status: filter.status.map(|status| match status {
 			ClearedStatus::Uncleared => Status::Uncleared,
@@ -274,7 +281,19 @@ pub(crate) fn register_page<S: veritas_session::Backend>(
 		payee: filter.payee_id.as_deref().map(PayeeId::new),
 		uncategorized: filter.uncategorized,
 		tag: filter.tag.clone(),
-	};
+	})
+}
+
+pub(crate) fn register_page<S: veritas_session::Backend>(
+	session: &mut veritas_session::Session<S>,
+	scope: &RegisterScope,
+	filter: &RegisterFilter,
+	sort: RegisterSort,
+	offset: u64,
+	limit: u64,
+) -> Result<RegisterPage, CoreError> {
+	let scope = core_scope(scope);
+	let filter = core_filter(filter)?;
 	let sort = Sort {
 		key: match sort.key {
 			RegisterSortKey::Date => SortKey::Date,
@@ -292,6 +311,20 @@ pub(crate) fn register_page<S: veritas_session::Backend>(
 	Ok(RegisterPage {
 		total: page.total as u64,
 		rows: page.rows.into_iter().map(RegisterRow::from).collect(),
+	})
+}
+
+pub(crate) fn register_totals(
+	data: &BudgetData,
+	scope: &RegisterScope,
+	filter: &RegisterFilter,
+) -> Result<RegisterTotals, CoreError> {
+	let totals = register::totals(data, &core_scope(scope), &core_filter(filter)?)?;
+	Ok(RegisterTotals {
+		balance: totals.balance.minor(),
+		cleared: totals.cleared.minor(),
+		uncleared: totals.uncleared.minor(),
+		filtered: totals.filtered.map(|filtered| filtered.minor()),
 	})
 }
 

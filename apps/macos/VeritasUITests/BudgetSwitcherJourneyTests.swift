@@ -106,26 +106,7 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 
 	@MainActor
 	private func createBudget(named name: String, account: String, in app: XCUIApplication) {
-		let field = app.textFields["newBudget.name"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.click()
-		field.typeText(name)
-		let currency = app.popUpButtons["newBudget.currency"]
-		XCTAssertTrue(waitUntil { currency.isEnabled })
-		currency.click()
-		app.menuItems["US Dollar (USD)"].click()
-		app.buttons["newBudget.continue"].click()
-		let accountName = app.textFields["newBudget.account.name"].firstMatch
-		XCTAssertTrue(accountName.waitForExistence(timeout: 5))
-		accountName.click()
-		accountName.typeText(account)
-		let balance = app.textFields["newBudget.account.balance"].firstMatch
-		balance.click()
-		balance.typeText("100")
-		app.buttons["newBudget.continue"].click()
-		XCTAssertTrue(app.checkBoxes["newBudget.retirementPlan"].waitForExistence(timeout: 5))
-		app.buttons["newBudget.continue"].click()
-		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 15), "\(name) opens")
+		app.createBudgetThroughOnboarding(named: name, account: account, balance: "100")
 	}
 
 	/// A recent budget's item in one menu, by its identifier or, where a menu

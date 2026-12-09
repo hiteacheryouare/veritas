@@ -272,6 +272,14 @@ pub enum Command {
 	DeleteTransaction {
 		transaction_id: String,
 	},
+	/// v47. `DeleteTransaction` for several rows as one undo step, taking a
+	/// snapshot first when there is more than one. A row that an earlier
+	/// row's cascade already removed is skipped, so selecting both legs of a
+	/// transfer is fine. An id that is missing for any other reason is `NotFound`
+	/// and nothing is written.
+	DeleteTransactions {
+		transaction_ids: Vec<String>,
+	},
 	/// A copy dated the same, uncleared, with its own transfer counterpart.
 	/// `new_id` picks the copy's id, as `TransactionDraft.id` does.
 	DuplicateTransaction {
@@ -509,6 +517,14 @@ pub enum Command {
 	SetEntityName {
 		name: String,
 	},
+	/// v46. The typical deposit: net take-home pay as the bank shows it,
+	/// never gross, how often it lands and the account it lands in. `nil`
+	/// clears it. An amount of 0 or less is `Invalid`, and so is an account
+	/// that is closed or doesn't exist. A `veritas_meta` row; the `setting`
+	/// entity. Nothing reads it yet.
+	SetTypicalDeposit {
+		deposit: Option<crate::typical_deposit::TypicalDepositInput>,
+	},
 	/// v16. A category's TAX-2 bucket, or `nil` to clear it. Every bucket is
 	/// allowed on every kind of category (`TaxCategoryBucket.oppositeDirection`
 	/// says when its rows count as negative). The `categoryMeta` entity.
@@ -651,7 +667,12 @@ impl veritas_session::Command for Command {
 			} => Some(SnapshotReason::BulkEdit),
 			Command::SetCleared {
 				transaction_ids, ..
-			} if transaction_ids.len() > 1 => Some(SnapshotReason::BulkEdit),
+			}
+			| Command::DeleteTransactions { transaction_ids }
+				if transaction_ids.len() > 1 =>
+			{
+				Some(SnapshotReason::BulkEdit)
+			}
 			Command::ApplyRule { .. } => Some(SnapshotReason::RuleApply),
 			_ => None,
 		}
@@ -1257,6 +1278,13 @@ impl Command {
 			Command::DeleteTransaction { transaction_id } => {
 				transactions::delete(data, &TransactionId::new(transaction_id.as_str()))
 			}
+			Command::DeleteTransactions { transaction_ids } => {
+				let ids: Vec<TransactionId> = transaction_ids
+					.iter()
+					.map(|id| TransactionId::new(id.as_str()))
+					.collect();
+				transactions::delete_many(data, &ids)
+			}
 			Command::DuplicateTransaction {
 				transaction_id,
 				new_id,
@@ -1459,6 +1487,15 @@ impl Command {
 			),
 			Command::SetEntityName { name } => {
 				veritas_session::settings::set_entity_name(data, name)
+			}
+			Command::SetTypicalDeposit { deposit } => {
+				veritas_session::typical_deposit::set_typical_deposit(
+					data,
+					deposit
+						.clone()
+						.map(|deposit| deposit.into_core())
+						.transpose()?,
+				)
 			}
 			Command::SetCategoryTaxBucket {
 				category_id,

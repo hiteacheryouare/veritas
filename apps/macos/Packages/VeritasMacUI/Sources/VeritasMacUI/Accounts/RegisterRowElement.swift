@@ -41,6 +41,8 @@ final class RegisterRowElement: NSAccessibilityElement, NSAccessibilityRow {
 		return table.screenFrame(table.rect(ofRow: index))
 	}
 
+	override func accessibilityActivationPoint() -> NSPoint { accessibilityFrame().center }
+
 	override func isAccessibilitySelected() -> Bool {
 		table?.selectedRowIndexes.contains(index) ?? false
 	}
@@ -101,6 +103,8 @@ final class RegisterCellElement: NSAccessibilityElement {
 		let column = table.column(withIdentifier: NSUserInterfaceItemIdentifier(column.rawValue))
 		return table.screenFrame(column < 0 ? table.rect(ofRow: index) : table.frameOfCell(atColumn: column, row: index))
 	}
+
+	override func accessibilityActivationPoint() -> NSPoint { accessibilityFrame().center }
 }
 
 /// The cleared toggle, as the first column's button. It reads the row as it
@@ -145,6 +149,8 @@ final class RegisterClearedElement: NSAccessibilityElement {
 		let column = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.cleared.rawValue))
 		return table.screenFrame(column < 0 ? .zero : table.frameOfCell(atColumn: column, row: index))
 	}
+
+	override func accessibilityActivationPoint() -> NSPoint { accessibilityFrame().center }
 
 	override func accessibilityPerformPress() -> Bool {
 		guard isAccessibilityEnabled(), let row else { return false }
@@ -192,4 +198,8 @@ final class RegisterRowList: NSArray {
 	override func isEqual(_ object: Any?) -> Bool {
 		(object as AnyObject?) === self
 	}
+}
+
+private extension NSRect {
+	var center: NSPoint { NSPoint(x: midX, y: midY) }
 }

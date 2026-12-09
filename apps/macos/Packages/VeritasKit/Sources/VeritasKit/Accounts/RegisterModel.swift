@@ -77,6 +77,8 @@ public final class RegisterModel {
 	/// The chart above one account's register, over the date filter or the last 30 days.
 	public private(set) var history: BalanceHistory?
 	public private(set) var tags: [TagSummary] = []
+	/// The header's figures over the whole scope, and the filter's sum while one is set (ST-12).
+	public private(set) var totals: RegisterTotals?
 	public private(set) var total = 0
 	/// False until the first load has finished, so the screen can show it's loading.
 	public private(set) var hasLoaded = false
@@ -107,6 +109,9 @@ public final class RegisterModel {
 		return nil
 	}
 
+	/// More than one account's rows: no running balance and no Reconcile.
+	public var isCombined: Bool { accountID == nil }
+
 	/// The running balance is the account's, so it shows only in date order,
 	/// newest or oldest first (v36, as Actual 26.12), with no filter. Contract
 	/// v9 keeps the running balance under a date range, so only the other
@@ -132,17 +137,26 @@ public final class RegisterModel {
 		loading = []
 		await fetch(page: 0)
 		revision += 1
+		await loadTotals()
 		await loadChart()
+		await refreshMakeTransfer()
+	}
+
+	private func loadTotals() async {
+		let (scope, filter, generation) = (scope, filter, generation)
+		let read = await workspace.report { try await $0.registerTotals(scope, filter: filter) }
+		guard generation == self.generation, let read else { return }
+		totals = read
 	}
 
 	private func loadChart() async {
+		tags = await workspace.report { try await $0.tags() } ?? []
 		guard let accountID, workspace.canPlanTransfers else { return }
 		let today = WorkspaceModel.today()
 		let monthAgo = Calendar.current.date(byAdding: .day, value: -30, to: AppClock.shared.now).map(TransactionEditorModel.civilDate) ?? today
 		let from = filter.from ?? monthAgo
 		let to = filter.to ?? today
 		history = await workspace.report { try await $0.balanceHistory(accountID, from: from, to: to) }
-		tags = await workspace.report { try await $0.tags() } ?? []
 	}
 
 	/// The row, fetching its page if it isn't loaded yet.
@@ -235,10 +249,9 @@ public final class RegisterModel {
 		return "\(payment.accountName): \(lines.joined(separator: ", "))"
 	}
 
+	/// One undo step. The core skips a row that another row's delete already took, such as a transfer's other side.
 	public func delete(_ ids: [String]) async {
-		for id in ids {
-			guard await workspace.perform(.deleteTransaction(transactionId: id)) else { return }
-		}
+		guard !ids.isEmpty, await workspace.perform(.deleteTransactions(transactionIds: ids)) else { return }
 		selection.subtract(ids)
 	}
 
@@ -256,7 +269,9 @@ public final class RegisterModel {
 			canMakeTransfer = false
 			return
 		}
-		canMakeTransfer = await workspace.report { try await $0.canMakeTransfer(ids) } ?? false
+		let answer = await workspace.report { try await $0.canMakeTransfer(ids) } ?? false
+		guard selection.sorted() == ids else { return }
+		canMakeTransfer = answer
 	}
 
 	@discardableResult

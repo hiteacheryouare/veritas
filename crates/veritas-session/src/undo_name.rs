@@ -84,6 +84,7 @@ undo_names! {
 	AddTransaction => "Add Transaction",
 	EditTransaction => "Edit Transaction",
 	DeleteTransaction => "Delete Transaction",
+	DeleteTransactions => "Delete Transactions",
 	DuplicateTransaction => "Duplicate Transaction",
 	MarkCleared => "Mark Cleared",
 	MarkUncleared => "Mark Uncleared",
@@ -126,6 +127,7 @@ undo_names! {
 	ChangeStatementName => "Change Statement Name",
 	ChangeTaxBucket => "Change Tax Bucket",
 	ChangeTaxTag => "Change Tax Tag",
+	ChangeTypicalDeposit => "Change Typical Deposit",
 
 	SetTagColor => "Set Tag Color",
 	CreateTag => "Create Tag",

@@ -6,7 +6,7 @@ mod support;
 
 use proptest::prelude::*;
 use support::{load_fixture, with_veritas_rows};
-use veritas_domain::{Account, AccountId, BudgetData, TransactionId};
+use veritas_domain::{Account, AccountId, BudgetData, SettingKey, TransactionId};
 use veritas_providers::{
 	ExportOptions, ExportProvider, ExportScope, ImportError, ImportInput, ImportOptions,
 	ImportProvider, JsonExport, JsonImport, LossKind, PlanContent,
@@ -67,6 +67,40 @@ fn small_round_trips() {
 #[test]
 fn all_features_round_trips_with_veritas_only_rows_added() {
 	assert_round_trips(&with_veritas_rows(load_fixture("all-features")));
+}
+
+#[test]
+fn the_typical_deposit_setting_is_exported_and_comes_back() {
+	let mut data = load_fixture("small");
+	let value = r#"{"amount":240000,"cadence":"every_two_weeks","account_id":"a\"1"}"#;
+	data.settings
+		.insert(SettingKey::TypicalDeposit, value.to_owned());
+	let bytes = assert_round_trips(&data);
+
+	let text = String::from_utf8(bytes).unwrap();
+	assert!(
+		text.contains("paycheck.typical_deposit"),
+		"the key is named"
+	);
+	let (back, _) = import(text.as_bytes()).unwrap();
+	assert_eq!(
+		back.settings
+			.get(&SettingKey::TypicalDeposit)
+			.map(String::as_str),
+		Some(value)
+	);
+}
+
+#[test]
+fn a_setting_key_this_version_does_not_know_is_still_refused() {
+	let mut data = load_fixture("small");
+	data.settings
+		.insert(SettingKey::TypicalDeposit, "{}".to_owned());
+	let bytes = export(&data, None);
+	let text = String::from_utf8(bytes)
+		.unwrap()
+		.replace("paycheck.typical_deposit", "paycheck.gross_pay");
+	assert!(import(text.as_bytes()).is_err());
 }
 
 #[test]

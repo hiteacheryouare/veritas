@@ -58,6 +58,12 @@ public final class WorkspaceModel {
 	public var sheet: WorkspaceSheet?
 	public var alert: ErrorAlert?
 	public var isImportPanelShown = false
+	/// The conversation that sets a budget up. While it exists it covers the whole window.
+	public private(set) var onboarding: OnboardingFlow?
+	/// The budgeting lesson replayed from Help. It holds only the lesson's own sample figures.
+	public private(set) var lessonReplay: PaycheckLesson?
+	/// Onboarding ended before the first assignment, so the Budget screen offers to finish it.
+	public private(set) var isSetupPending = false
 	/// File, "Import Transactions…": the open file picker, then the review sheet.
 	public var isTransactionFilePickerShown = false
 	public var transactionImport: ImportTransactionsModel?
@@ -66,7 +72,6 @@ public final class WorkspaceModel {
 	public var csvImport: CsvImportModel?
 	/// File, "CSV Mappings…".
 	public var csvMappings: CsvMappingsModel?
-	public var newBudgetSetup: NewBudgetSetup?
 	/// "Upgrade to Veritas features" (MIG-1), offered once after an import
 	/// and opened from the File menu.
 	public var upgrade: UpgradeModel?
@@ -92,8 +97,11 @@ public final class WorkspaceModel {
 	/// The year whose Wrapped story fills the window, if one is open.
 	public private(set) var wrappedStoryYear: Int32?
 
-	/// A popup or a story covers the page, so nothing should reach it.
-	public var isPageCovered: Bool { isSettingsShown || wrappedStoryYear != nil }
+	/// A popup, a story, the onboarding or the lesson replay covers the page, so nothing should reach it.
+	public var isPageCovered: Bool { isSettingsShown || wrappedStoryYear != nil || isOnboardingActive }
+
+	/// The conversation or the lesson replay owns the window, so the budget behind it is not the person's to change.
+	public var isOnboardingActive: Bool { onboarding != nil || lessonReplay != nil }
 	/// Counts up when the page behind a closed popup should take keyboard focus back.
 	public var focusRequest = 0
 	public var isFindShown = false
@@ -121,6 +129,8 @@ public final class WorkspaceModel {
 	@ObservationIgnored private let maintenanceInterval: Duration
 	@ObservationIgnored private let checkingInterval: Duration
 	@ObservationIgnored private let offersUpgradeAfterImport: Bool
+	@ObservationIgnored private let hints: FirstTimeHints?
+	@ObservationIgnored private let offersBankFile: Bool
 
 	/// The core asks to be maintained every few minutes, and more often while
 	/// its open check runs, because that check can turn the budget read-only.
@@ -131,7 +141,9 @@ public final class WorkspaceModel {
 		format: MoneyFormat = MoneyFormat(locale: .current),
 		maintenanceInterval: Duration = .seconds(300),
 		checkingInterval: Duration = .seconds(2),
-		offersUpgradeAfterImport: Bool = true
+		offersUpgradeAfterImport: Bool = true,
+		hints: FirstTimeHints? = nil,
+		offersBankFile: Bool = false
 	) {
 		self.library = library
 		self.localSettings = localSettings
@@ -140,6 +152,8 @@ public final class WorkspaceModel {
 		self.maintenanceInterval = maintenanceInterval
 		self.checkingInterval = checkingInterval
 		self.offersUpgradeAfterImport = offersUpgradeAfterImport
+		self.hints = hints
+		self.offersBankFile = offersBankFile
 	}
 
 	public var canUndo: Bool {
@@ -171,6 +185,7 @@ public final class WorkspaceModel {
 		switch destination {
 		case .screen(let screen): screen.title
 		case .account(let id): overview?.accounts.first { $0.id == id }?.name ?? Screen.accounts.title
+		case .combined(let register): register.title
 		case .goal: Screen.goals.title
 		case .report(let report): reportTitle(report)
 		}
@@ -229,10 +244,11 @@ public final class WorkspaceModel {
 	}
 
 	/// Holds the zip's sandbox access for each attempt, so a retry can still read it.
-	public func importActualZip(_ zip: URL) async {
+	/// `then` runs after a retry from the error alert, so the caller carries on as it did after the first attempt.
+	public func importActualZip(_ zip: URL, then: (@MainActor () async -> Void)? = nil) async {
 		let library = library
 		let directory = library.newBudgetDirectory()
-		await open(during: .importing) {
+		await open(during: .importing, then: then) {
 			let access = zip.startAccessingSecurityScopedResource()
 			defer { if access { zip.stopAccessingSecurityScopedResource() } }
 			return try await library.importActualZip(zip, into: directory)
@@ -277,6 +293,10 @@ public final class WorkspaceModel {
 	/// Opens the review sheet for a bank file the user chose. The sheet reads it.
 	/// A CSV goes to the column mapper instead, into the same account.
 	public func reviewTransactionFile(_ file: Data, named name: String) {
+		if let flow = onboarding {
+			flow.reviewBankFile(file, named: name)
+			return
+		}
 		guard let target = importTargetAccount else { return }
 		if CsvWords.isCsvFile(file, named: name) {
 			csvImport = CsvImportModel(workspace: self, file: file, fileName: name, source: .bank(accountID: target.id, accountName: target.name))
@@ -335,20 +355,95 @@ public final class WorkspaceModel {
 		upgrade = UpgradeModel(workspace: self, offering: true)
 	}
 
+	/// File, New Budget: the conversation takes over the window.
 	public func startNewBudget() {
-		newBudgetSetup = NewBudgetSetup(library: library)
+		startOnboarding(.newBudget)
 	}
 
-	public func finishNewBudget(_ budget: NewBudget) async {
-		newBudgetSetup = nil
-		await createBudget(budget)
+	/// The first time Veritas opens, with no budget to reopen, the conversation
+	/// replaces the welcome screen. It never comes back by itself once seen.
+	public func startOnboardingIfFirstLaunch() {
+		guard let hints, phase == .empty, onboarding == nil, !hints.hasSeenOnboarding, recents.entries.isEmpty else { return }
+		startOnboarding(.firstLaunch)
+	}
+
+	/// The Budget screen's offer to place the month's money.
+	public func startFinishingSetup() async {
+		guard phase == .open, onboarding == nil else { return }
+		let flow = makeOnboarding(.finishSetup)
+		onboarding = flow
+		await flow.startAtAssignment()
+	}
+
+	/// Help, Replay the budgeting lesson: the sample paycheck again, with no budget involved.
+	public func replayLesson() {
+		guard onboarding == nil, lessonReplay == nil else { return }
+		lessonReplay = PaycheckLesson()
+	}
+
+	public func endLessonReplay() {
+		lessonReplay = nil
+	}
+
+	/// Settings, Advanced: every first-time hint and coach mark comes back.
+	public func resetAllHints() {
+		hints?.resetAll()
+	}
+
+	public var canResetHints: Bool { hints != nil }
+
+	private func startOnboarding(_ entry: OnboardingFlow.Entry) {
+		guard onboarding == nil else { return }
+		let flow = makeOnboarding(entry)
+		onboarding = flow
+		Task { await flow.loadCurrencies() }
+	}
+
+	private func makeOnboarding(_ entry: OnboardingFlow.Entry) -> OnboardingFlow {
+		let flow = OnboardingFlow(entry: entry, workspace: self, library: library, offersBankFile: offersBankFile)
+		flow.finished = { [weak self] outcome in self?.finishOnboarding(outcome) }
+		return flow
+	}
+
+	private func finishOnboarding(_ outcome: OnboardingFlow.Outcome) {
+		onboarding = nil
+		hints?.hasSeenOnboarding = true
+		guard outcome != .dismissed, let directory = overview?.directory else { return }
+		setSetupPending(outcome == .setUpLater, for: directory)
+		go(to: .screen(.budget))
+	}
+
+	private func setSetupPending(_ pending: Bool, for directory: URL) {
+		localSettings.setSetupPending(pending, for: directory)
+		isSetupPending = pending
+	}
+
+	/// The Budget screen found nothing left to assign, so the offer goes away.
+	public func setupFinished() {
+		guard isSetupPending, let directory = overview?.directory else { return }
+		setSetupPending(false, for: directory)
+	}
+
+	/// Sends the open budget to the Trash and closes it, for an import the person turned down.
+	public func discardOpenBudget() async {
+		guard let directory = overview?.directory else { return }
+		await closeBudget()
+		do {
+			try await library.trashBudget(at: directory)
+		} catch {
+			present(error)
+			return
+		}
+		recents.remove(directory)
+		localSettings.forget(directory)
 	}
 
 	/// The same folder is reused if the user retries, so a retry never makes a second budget.
-	public func createBudget(_ budget: NewBudget) async {
+	/// `then` runs after a retry from the error alert, so the caller carries on as it did after the first attempt.
+	public func createBudget(_ budget: NewBudget, then: (@MainActor () async -> Void)? = nil) async {
 		let library = library
 		let directory = library.newBudgetDirectory()
-		await open(during: .creating) { try await library.createBudget(budget, into: directory) }
+		await open(during: .creating, then: then) { try await library.createBudget(budget, into: directory) }
 	}
 
 	public func exportActualZip(to destination: URL) async {
@@ -524,10 +619,25 @@ public final class WorkspaceModel {
 	public var canEditDashboards: Bool { session?.canEditDashboards ?? false }
 	public var canPlanTransfers: Bool { session?.canPlanTransfers ?? false }
 
-	/// Where ⌘N adds a transaction: the account on screen, else the first in the sidebar.
-	public var currentAccountID: String {
+	/// The account a register or Move money last used: one opened, or one a transaction was added to.
+	public private(set) var lastUsedAccountID: String?
+
+	public func noteUsed(account id: String) {
+		if lastUsedAccountID != id { lastUsedAccountID = id }
+	}
+
+	/// The account on screen. `nil` in the combined registers and everywhere else.
+	public var accountOnScreen: String? {
 		if case .account(let id) = destination { return id }
-		return overview?.accounts.first { !$0.isInactive }?.id ?? ""
+		return nil
+	}
+
+	/// Where Move money starts: the account on screen, else the last one used, else the first in the sidebar.
+	public var currentAccountID: String {
+		if let accountOnScreen { return accountOnScreen }
+		let open = overview?.accounts.filter { !$0.isInactive } ?? []
+		if let lastUsedAccountID, open.contains(where: { $0.id == lastUsedAccountID }) { return lastUsedAccountID }
+		return open.first?.id ?? ""
 	}
 
 	/// The open budget's reads for the assistant, with no way to write.
@@ -642,6 +752,7 @@ public final class WorkspaceModel {
 	}
 
 	public func askToDelete(name: String?, folder: URL) {
+		guard !isOnboardingActive else { return }
 		pendingDeletion = BudgetDeletion(name: name, folder: folder, isOpen: overview.map { RecentBudgets.key($0.directory) } == RecentBudgets.key(folder))
 	}
 
@@ -679,7 +790,7 @@ public final class WorkspaceModel {
 	}
 
 	public func undo() async {
-		guard let session, canUndo else { return }
+		guard let session, canUndo, !isOnboardingActive else { return }
 		do {
 			try await session.undo()
 			stepCount += 1
@@ -691,7 +802,7 @@ public final class WorkspaceModel {
 	}
 
 	public func redo() async {
-		guard let session, canRedo else { return }
+		guard let session, canRedo, !isOnboardingActive else { return }
 		do {
 			try await session.redo()
 			stepCount += 1
@@ -719,6 +830,7 @@ public final class WorkspaceModel {
 		settings = nil
 		collapsedGroups = []
 		pins = []
+		isSetupPending = false
 		cardTitles = [:]
 		cardTitlesLoaded = false
 		identities = .empty
@@ -805,6 +917,7 @@ public final class WorkspaceModel {
 		isSettingsShown = false
 		self.arrival = arrival
 		self.destination = destination == .screen(.insights) ? .screen(.forecast) : destination
+		if case .account(let id) = destination { noteUsed(account: id) }
 		isFindShown = false
 	}
 
@@ -845,6 +958,7 @@ public final class WorkspaceModel {
 
 	private func open(
 		during operation: Operation,
+		then: (@MainActor () async -> Void)? = nil,
 		_ opening: @escaping @MainActor () async throws -> any BudgetSession
 	) async {
 		let previousPhase = phase
@@ -876,6 +990,7 @@ public final class WorkspaceModel {
 			apply(overview)
 			collapsedGroups = localSettings.collapsedGroups(for: overview.directory)
 			pins = localSettings.pins(for: overview.directory)
+			isSetupPending = localSettings.isSetupPending(for: overview.directory)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
 			await refreshTags(of: opened)
 			phase = .open
@@ -897,7 +1012,10 @@ public final class WorkspaceModel {
 			await settings.backUpIfDue()
 		} catch {
 			phase = previousPhase == .open ? .open : .empty
-			present(error, during: operation) { [weak self] in await self?.open(during: operation, opening) }
+			present(error, during: operation) { [weak self] in
+				await self?.open(during: operation, then: then, opening)
+				await then?()
+			}
 		}
 	}
 

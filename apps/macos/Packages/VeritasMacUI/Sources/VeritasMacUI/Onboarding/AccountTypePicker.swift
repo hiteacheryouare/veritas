@@ -20,6 +20,6 @@ struct AccountTypePicker: View {
 		.labelsHidden()
 		// Sized for the longest type, not the menu's longest section heading.
 		.frame(width: 140)
-		.accessibilityIdentifier("newBudget.account.type")
+		.accessibilityIdentifier("onboarding.account.type")
 	}
 }

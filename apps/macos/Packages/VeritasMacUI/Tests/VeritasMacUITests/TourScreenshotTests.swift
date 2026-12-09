@@ -46,25 +46,25 @@ struct TourScreenshotTests {
 	}
 
 	@Test func theCardSaysItsStepAndPosition() throws {
-		let card = CoachMark(step: .budgetCell, number: 2, count: 5, isLastStep: false, canGoBack: true, back: {}, next: {}, skip: {})
+		let card = CoachMark(step: .month, number: 2, count: 3, isLastStep: false, canGoBack: true, back: {}, next: {}, skip: {})
 		let texts = try DrawnText.texts(in: card, size: CGSize(width: CoachMark.width, height: 140))
 		let drawn = texts.joined(separator: " ")
-		#expect(drawn.contains("Click a Budgeted amount"), "\(texts)")
-		#expect(texts.map { $0.trimmingCharacters(in: .whitespaces) }.contains("2 of 5"), "\(texts)")
+		#expect(drawn.contains("Switch months here"), "\(texts)")
+		#expect(texts.map { $0.trimmingCharacters(in: .whitespaces) }.contains("2 of 3"), "\(texts)")
 		// A borderless button draws no text into the PDF, so Skip is checked in the screenshots and the UI test.
 		#expect(drawn.contains("Back Next"), "\(texts)")
-		let last = CoachMark(step: .quickEntry, number: 5, count: 5, isLastStep: true, canGoBack: true, back: {}, next: {}, skip: {})
+		let last = CoachMark(step: .more, number: 3, count: 3, isLastStep: true, canGoBack: true, back: {}, next: {}, skip: {})
 		#expect(try DrawnText.texts(in: last, size: CGSize(width: CoachMark.width, height: 140)).joined(separator: " ").contains("Done"))
 	}
 
 	@Test func theLongestCardDrawsAllOfItsWords() throws {
-		let card = CoachMark(step: .toBudget, number: 1, count: 5, isLastStep: false, canGoBack: false, back: {}, next: {}, skip: {})
+		let card = CoachMark(step: .more, number: 1, count: 3, isLastStep: false, canGoBack: false, back: {}, next: {}, skip: {})
 		let host = NSHostingView(rootView: card)
 		let height = host.fittingSize.height
 		let texts = try DrawnText.texts(in: card, size: CGSize(width: CoachMark.width, height: height))
 		let drawn = texts.joined(separator: " ")
-		#expect(drawn.contains("If it goes negative, you've given out more than you have."), "the last line isn't clipped: \(texts)")
-		#expect(texts.map { $0.trimmingCharacters(in: .whitespaces) }.contains("1 of 5"), "\(texts)")
+		#expect(drawn.contains("Right-click an envelope for its notes, hiding and more."), "the last line isn't clipped: \(texts)")
+		#expect(texts.map { $0.trimmingCharacters(in: .whitespaces) }.contains("1 of 3"), "\(texts)")
 	}
 
 	@Test func cardsAreRenderedForEveryStepOnTheirOwn() throws {
@@ -86,14 +86,6 @@ struct TourScreenshotTests {
 			let screen = BudgetScreenModel(workspace: workspace)
 			await screen.load()
 			return AnyView(BudgetScreen(workspace: workspace, screen: screen))
-		case .screen(.accounts):
-			let model = AccountsModel(workspace: workspace)
-			await model.load()
-			return AnyView(AccountsScreen(workspace: workspace, model: model))
-		case .account(let id):
-			let register = RegisterModel(workspace: workspace, scope: .account(accountId: id))
-			await register.setFilter { $0.from = "2026-10-10"; $0.to = "2026-11-09" }
-			return AnyView(AccountRegisterScreen(workspace: workspace, accountID: id, register: register))
 		default:
 			Issue.record("the tour never goes to \(destination)")
 			return AnyView(EmptyView())

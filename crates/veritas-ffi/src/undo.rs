@@ -106,6 +106,7 @@ impl Command {
 				..
 			} => UndoName::EditTransaction,
 			Command::DeleteTransaction { .. } => UndoName::DeleteTransaction,
+			Command::DeleteTransactions { .. } => UndoName::DeleteTransactions,
 			Command::DuplicateTransaction { .. } => UndoName::DuplicateTransaction,
 			Command::SetCleared { cleared: true, .. } => UndoName::MarkCleared,
 			Command::SetCleared { cleared: false, .. } => UndoName::MarkUncleared,
@@ -150,6 +151,7 @@ impl Command {
 			Command::DeleteDashboard { .. } => UndoName::DeleteDashboard,
 
 			Command::SetEntityName { .. } => UndoName::ChangeStatementName,
+			Command::SetTypicalDeposit { .. } => UndoName::ChangeTypicalDeposit,
 			Command::SetCategoryTaxBucket { .. } => UndoName::ChangeTaxBucket,
 			Command::SetTaxTag { .. } => UndoName::ChangeTaxTag,
 
@@ -232,6 +234,78 @@ mod tests {
 			names(&core.state().unwrap()),
 			(Some("Rename Account"), Some("Edit Note"))
 		);
+	}
+
+	#[test]
+	fn the_typical_deposit_is_one_named_undo_step_and_undo_unsets_it() {
+		use crate::{DepositCadence, FfiError, TypicalDeposit, TypicalDepositInput};
+
+		let (_scratch, core) = imported("small");
+		let (account, _) = live_ids(&core);
+		assert_eq!(core.typical_deposit().unwrap(), None);
+
+		let input = TypicalDepositInput {
+			amount: 240_000,
+			cadence: DepositCadence::EveryTwoWeeks,
+			account_id: Some(account.clone()),
+		};
+		core.perform(Command::SetTypicalDeposit {
+			deposit: Some(input.clone()),
+		})
+		.unwrap();
+		assert_eq!(
+			core.typical_deposit().unwrap(),
+			Some(TypicalDeposit {
+				amount: 240_000,
+				cadence: DepositCadence::EveryTwoWeeks,
+				account_id: Some(account.clone()),
+			})
+		);
+		assert_eq!(
+			names(&core.state().unwrap()),
+			(Some("Change Typical Deposit"), None)
+		);
+
+		let again = core
+			.perform(Command::SetTypicalDeposit {
+				deposit: Some(input),
+			})
+			.unwrap();
+		assert!(again.entities.is_empty(), "the same value writes nothing");
+
+		for (amount, account_id) in [
+			(0, None),
+			(-5, None),
+			(100, Some("no-such-account".to_owned())),
+		] {
+			let refused = core.perform(Command::SetTypicalDeposit {
+				deposit: Some(TypicalDepositInput {
+					amount,
+					cadence: DepositCadence::Monthly,
+					account_id,
+				}),
+			});
+			assert!(
+				matches!(
+					refused,
+					Err(FfiError::Invalid { .. } | FfiError::NotFound { .. })
+				),
+				"{amount}"
+			);
+		}
+
+		core.undo().unwrap();
+		assert_eq!(core.typical_deposit().unwrap(), None);
+		assert_eq!(
+			names(&core.state().unwrap()),
+			(None, Some("Change Typical Deposit"))
+		);
+		core.redo().unwrap();
+		assert!(core.typical_deposit().unwrap().is_some());
+
+		core.perform(Command::SetTypicalDeposit { deposit: None })
+			.unwrap();
+		assert_eq!(core.typical_deposit().unwrap(), None);
 	}
 
 	/// A live account, the transfer payee of another live on-budget account,

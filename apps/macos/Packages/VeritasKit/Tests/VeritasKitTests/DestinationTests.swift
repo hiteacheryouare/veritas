@@ -5,6 +5,7 @@ struct DestinationTests {
 	@Test func everyDestinationSurvivesSceneStorage() {
 		let destinations = Screen.allCases.map(Destination.screen) + [
 			.account(id: "a1b2"), .account(id: "with:colon"), .goal(id: "g1"),
+			.combined(.all), .combined(.onBudget), .combined(.offBudget),
 			.report(.standard(.cashFlow)), .report(.custom(id: "r:1")), .report(.card(id: "w1"))
 		]
 		for destination in destinations {
@@ -18,6 +19,8 @@ struct DestinationTests {
 		#expect(Destination(rawValue: "account:") == nil)
 		#expect(Destination(rawValue: "dashboard") == nil, "Dashboard is Reports now")
 		#expect(Destination(rawValue: "goal:") == nil)
+		#expect(Destination(rawValue: "combined:") == nil)
+		#expect(Destination(rawValue: "combined:closed") == nil)
 		#expect(Destination(rawValue: "report:") == nil)
 		#expect(Destination(rawValue: "report:standard:nope") == nil)
 		#expect(Destination(rawValue: "report:netProfit") == nil, "Net Profit is a screen, not a report destination")
@@ -36,6 +39,8 @@ struct DestinationTests {
 		#expect(Destination.screen(.sankey).section == .reports)
 		#expect(Destination.screen(.tax).section == .insights)
 		#expect(Destination.account(id: "x").section == .accounts)
+		#expect(Destination.combined(.all).section == .accounts)
+		#expect(!Destination.combined(.onBudget).marksSectionRow, "the combined register has its own sidebar row")
 		#expect(Destination.goal(id: "x").section == .goals)
 		#expect(Destination.report(.custom(id: "x")).section == .reports)
 		#expect(Destination.screen(.settings).section == .settings)
