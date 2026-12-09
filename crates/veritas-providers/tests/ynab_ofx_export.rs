@@ -390,15 +390,16 @@ fn plan_budget() -> (BudgetData, Vec<PlanFigure>) {
 		CategoryId::new("fund"),
 		CategoryMeta {
 			kind: Some(CategoryKind::Savings),
-			..CategoryMeta::default()
+			tax_bucket: None,
+			archived_on: None,
 		},
 	);
 	data.category_meta.insert(
 		CategoryId::new("loan"),
 		CategoryMeta {
 			kind: Some(CategoryKind::DebtPrincipal),
+			tax_bucket: None,
 			archived_on: Some(day(2, 1)),
-			..CategoryMeta::default()
 		},
 	);
 	let january = YearMonth::new(2026, 1).unwrap();
@@ -429,11 +430,9 @@ fn the_plan_file_has_expense_groups_only_with_kinds_hidden_and_archived() {
 		text(&files, "Veritas Plan.csv"),
 		"Month,Category Group/Category,Category Group,Category,Assigned,Activity,Available,Hidden,Archived\n\
 		 Jan 2026,Usual/Groceries,Usual,Groceries,400.00,-70.00,330.00,false,false\n\
-		 Jan 2026,Usual/'=HYPERLINK(\"\"x\"\"),Usual,'=HYPERLINK(\"\"x\"\"),1.00,0.00,1.00,false,false\n\
+		 Jan 2026,\"Usual/=HYPERLINK(\"\"x\"\")\",Usual,\"'=HYPERLINK(\"\"x\"\")\",1.00,0.00,1.00,false,false\n\
 		 Jan 2026,Saving/Rainy Day,Saving,Rainy Day,50.00,0.00,50.00,false,false\n\
 		 Jan 2026,Saving/Car Loan,Saving,Car Loan,200.00,-250.00,-50.00,true,true\n"
-			.replace("Usual/'=HYPERLINK(\"\"x\"\")", "Usual/=HYPERLINK(\"\"x\"\")")
-			.replace("Usual,'=HYPERLINK", "Usual,'=HYPERLINK")
 	);
 	assert_eq!(
 		message(&artifact, LossKind::PlanFileScope),

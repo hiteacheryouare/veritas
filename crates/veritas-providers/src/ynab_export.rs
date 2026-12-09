@@ -232,6 +232,16 @@ fn readme(input: &ReadmeInput<'_>) -> Result<String, CoreError> {
 	Ok(out)
 }
 
+impl YnabCsvExport {
+	/// The bytes of `Veritas Plan.csv`, or `None` when there are no figures.
+	pub fn plan_csv(&self, data: &BudgetData) -> Result<Option<Vec<u8>>, CoreError> {
+		self.plan
+			.as_ref()
+			.map(|figures| plan_file(data, figures, &mut 0))
+			.transpose()
+	}
+}
+
 impl ExportProvider for YnabCsvExport {
 	fn id(&self) -> ProviderId {
 		ProviderId::YNAB_CSV

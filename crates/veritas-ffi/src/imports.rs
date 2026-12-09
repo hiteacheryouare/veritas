@@ -5,9 +5,11 @@
 use std::sync::Arc;
 
 use veritas_domain::{AccountId, BudgetData, CoreError, Transaction, TransactionId};
+use veritas_engine::EnvelopeSheet;
 use veritas_providers::{
 	CsvExport, DateOrder, DuplicateKind, ExportOptions, ExportProvider, ExportScope, HoldReason,
-	ImportOptions, JsonExport, OpenDecision, ProviderId, RowAction, RowStatus,
+	ImportOptions, JsonExport, OfxExport, OpenDecision, PlanFigure, ProviderId, RowAction,
+	RowStatus, UtcInstant, YnabCsvExport,
 };
 use veritas_session::import::{self, Choice, Preview, Source, TransactionImport};
 
@@ -372,6 +374,41 @@ pub struct ExportedFile {
 	pub losses: Vec<String>,
 }
 
+fn exported(provider: &dyn ExportProvider, data: &BudgetData) -> Result<ExportedFile, CoreError> {
+	let artifact = provider.export(data, &ExportScope::default(), &ExportOptions::default())?;
+	Ok(ExportedFile {
+		file_name: artifact.file_name,
+		bytes: artifact.bytes,
+		losses: artifact
+			.losses
+			.into_iter()
+			.map(|loss| loss.message)
+			.collect(),
+	})
+}
+
+/// Every non-income category's figures for every month of the sheet, as the
+/// Budget screen shows them. Nothing is computed here.
+fn plan_figures(data: &BudgetData, sheet: &EnvelopeSheet) -> Vec<PlanFigure> {
+	let mut figures = Vec::new();
+	for &month in sheet.months() {
+		for category in data.categories.values().filter(|c| !c.tombstone) {
+			if let Some(cell) = sheet.category(month, &category.id)
+				&& !cell.is_income
+			{
+				figures.push(PlanFigure {
+					month,
+					category: category.id.clone(),
+					assigned: cell.budgeted,
+					activity: cell.spent,
+					available: cell.balance,
+				});
+			}
+		}
+	}
+	figures
+}
+
 impl<B: veritas_session::Backend> Core<B> {
 	pub(crate) fn import_preview(
 		&self,
@@ -406,22 +443,38 @@ impl<B: veritas_session::Backend> Core<B> {
 		if cancel.is_cancelled() {
 			return Err(FfiError::Cancelled);
 		}
+		self.call(|session| exported(provider, session.data()?))
+	}
+
+	/// YEX-D2, option A: the plan file's figures are the Budget screen's own,
+	/// read from the same envelope sheet `budget_month` reads.
+	pub(crate) fn export_ynab_csv(
+		&self,
+		today: &str,
+		cancel: &veritas_session::CancelToken,
+	) -> Result<ExportedFile, FfiError> {
+		if cancel.is_cancelled() {
+			return Err(FfiError::Cancelled);
+		}
 		self.call(|session| {
-			let artifact = provider.export(
-				session.data()?,
-				&ExportScope::default(),
-				&ExportOptions::default(),
-			)?;
-			Ok(ExportedFile {
-				file_name: artifact.file_name,
-				bytes: artifact.bytes,
-				losses: artifact
-					.losses
-					.into_iter()
-					.map(|loss| loss.message)
-					.collect(),
+			session.with_sheet(civil_date(today)?, |data, sheet| {
+				let provider = YnabCsvExport {
+					plan: Some(plan_figures(data, sheet)),
+				};
+				exported(&provider, data)
 			})
 		})
+	}
+
+	pub(crate) fn export_ofx(
+		&self,
+		now: i64,
+		cancel: &veritas_session::CancelToken,
+	) -> Result<ExportedFile, FfiError> {
+		let provider = OfxExport {
+			now: UtcInstant::from_unix_seconds(now),
+		};
+		self.export_with(&provider, cancel)
 	}
 
 	pub(crate) fn export_json(
@@ -466,6 +519,30 @@ impl Session {
 		let core = self.core.clone();
 		run(&cancel, move |cancel| core.export_csv(cancel)).await
 	}
+
+	/// v50, YEX. A zip of one file per account in the columns YNAB's file
+	/// import reads, `Veritas Plan.csv` with the Budget screen's figures, and a
+	/// README. `today` is the app's local date (`YYYY-MM-DD`), as `budget_month` takes it.
+	pub async fn export_ynab_csv(
+		&self,
+		today: String,
+		cancel: Arc<CancelHandle>,
+	) -> Result<ExportedFile, FfiError> {
+		let core = self.core.clone();
+		run(&cancel, move |cancel| core.export_ynab_csv(&today, cancel)).await
+	}
+
+	/// v50, OEX. OFX 2.2 XML: one `.ofx` for a budget with one account, else a
+	/// zip of them. `now` is the current instant in Unix seconds, UTC; it
+	/// writes `DTSERVER` and bounds a statement with no end date.
+	pub async fn export_ofx(
+		&self,
+		now: i64,
+		cancel: Arc<CancelHandle>,
+	) -> Result<ExportedFile, FfiError> {
+		let core = self.core.clone();
+		run(&cancel, move |cancel| core.export_ofx(now, cancel)).await
+	}
 }
 
 #[cfg(test)]
@@ -473,6 +550,7 @@ mod tests {
 	use veritas_domain::SplitRole;
 
 	use super::*;
+	use crate::Month;
 	use crate::commands::Command;
 	use crate::records::EntityKind;
 	use crate::test_support::imported;
@@ -810,5 +888,159 @@ mod tests {
 
 		core.undo().unwrap();
 		assert_eq!(rows(&core), before, "one undo restores both rows exactly");
+	}
+
+	#[test]
+	fn the_ynab_plan_file_carries_the_budget_screens_own_figures() {
+		let (_scratch, core) = imported("all-features");
+		let file = core.export_ynab_csv(TODAY, &token()).unwrap();
+		assert_eq!(file.file_name, "veritas-ynab.zip");
+		assert!(
+			file.losses
+				.iter()
+				.any(|l| l.contains("YNAB can't import it"))
+		);
+		let plan = core
+			.call(|session| {
+				let today = civil_date(TODAY)?;
+				session.with_sheet(today, |data, sheet| {
+					let provider = YnabCsvExport {
+						plan: Some(plan_figures(data, sheet)),
+					};
+					Ok(String::from_utf8(provider.plan_csv(data)?.unwrap()).unwrap())
+				})
+			})
+			.unwrap();
+		let records: Vec<Vec<&str>> = plan
+			.lines()
+			.skip(1)
+			.filter(|line| !line.contains('"'))
+			.map(|line| line.split(',').collect())
+			.collect();
+		assert!(!records.is_empty(), "the fixture budgets something");
+		let labels = [
+			"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+		];
+		let minor = |text: &str| -> i64 { text.replace('.', "").parse().unwrap() };
+		let mut month = core
+			.budget_month(
+				Month {
+					year: 2026,
+					month: 1,
+				},
+				TODAY,
+			)
+			.unwrap()
+			.first_month;
+		let mut checked = 0;
+		loop {
+			let screen = core.budget_month(month, TODAY).unwrap();
+			let label = format!(
+				"{} {:04}",
+				labels[screen.month.month as usize - 1],
+				screen.month.year
+			);
+			for group in screen.groups.iter().filter(|g| !g.is_income) {
+				for envelope in &group.envelopes {
+					let figures = [envelope.budgeted, envelope.spent, envelope.available];
+					let record = records
+						.iter()
+						.find(|r| r[0] == label && r[2] == group.name && r[3] == envelope.name);
+					if figures.iter().all(|f| *f == 0) {
+						assert!(record.is_none(), "{label} {}", envelope.name);
+					} else if let Some(record) = record {
+						assert_eq!(
+							[minor(record[4]), minor(record[5]), minor(record[6])],
+							figures,
+							"{label} {}",
+							envelope.name
+						);
+						checked += 1;
+					}
+				}
+			}
+			if (screen.month.year, screen.month.month)
+				>= (screen.last_month.year, screen.last_month.month)
+			{
+				break;
+			}
+			month = if screen.month.month == 12 {
+				Month {
+					year: screen.month.year + 1,
+					month: 1,
+				}
+			} else {
+				Month {
+					year: screen.month.year,
+					month: screen.month.month + 1,
+				}
+			};
+		}
+		assert!(checked > 0, "at least one envelope was compared");
+	}
+
+	#[test]
+	fn ofx_export_is_stamped_with_the_instant_it_is_given() {
+		use crate::{NewAccount, NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle};
+		let scratch = crate::test_support::Scratch::new("ofx-export");
+		let options = NewBudgetOptions {
+			retirement_401k: false,
+			hsa: false,
+			accounts: vec![NewAccount {
+				name: "Checking".to_owned(),
+				kind: NewAccountKind::Checking,
+				starting_balance: 250_000,
+				loan: None,
+			}],
+		};
+		let format = NumberFormat {
+			currency: Some("USD".to_owned()),
+			style: NumberStyle::CommaDot,
+			hide_decimals: false,
+			symbol_first: None,
+			symbol_space: None,
+		};
+		let core = Core::<veritas_actual::Store>::create_budget(
+			"Household",
+			&scratch.budget(),
+			&format,
+			&options,
+			&token(),
+		)
+		.unwrap();
+		let file = core.export_ofx(1_769_947_200, &token()).unwrap();
+		assert_eq!(file.file_name, "Checking.ofx");
+		let text = String::from_utf8(file.bytes).unwrap();
+		assert!(text.starts_with("<?xml"));
+		assert!(text.contains("<DTSERVER>20260201120000[0:GMT]</DTSERVER>"));
+		assert!(text.contains("<CURDEF>USD</CURDEF>"));
+		assert!(text.contains("<TRNAMT>2500.00</TRNAMT>"));
+		assert!(text.contains("<BALAMT>2500.00</BALAMT>"));
+		assert!(file.losses.iter().any(|l| l.contains("OFX file")));
+	}
+
+	#[test]
+	fn a_budget_with_no_currency_is_refused_for_ofx_and_not_defaulted() {
+		let (_scratch, core) = imported("small");
+		let error = core.export_ofx(0, &token()).unwrap_err();
+		assert!(matches!(
+			&error,
+			FfiError::Invalid { message } if message == "Choose the budget's currency before exporting to OFX."
+		));
+	}
+
+	#[test]
+	fn a_cancelled_export_writes_nothing_and_says_so() {
+		let (_scratch, core) = imported("small");
+		let cancelled = veritas_session::CancelToken::default();
+		cancelled.cancel();
+		assert!(matches!(
+			core.export_ofx(0, &cancelled),
+			Err(FfiError::Cancelled)
+		));
+		assert!(matches!(
+			core.export_ynab_csv(TODAY, &cancelled),
+			Err(FfiError::Cancelled)
+		));
 	}
 }
