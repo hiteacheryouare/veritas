@@ -1,0 +1,124 @@
+import SwiftUI
+import VeritasCore
+import VeritasDesign
+import VeritasKit
+
+/// All accounts, On budget or Off budget: one register over every matching
+/// account, with an Account column. Rows edit like any register's; Make
+/// Transfer links two of them from different accounts.
+struct CombinedRegisterScreen: View {
+	@Bindable var workspace: WorkspaceModel
+	let kind: CombinedRegister
+	@State private var register: RegisterModel
+	@State private var editing: TransactionEditorModel?
+	@State private var moving: MoveMoneyModel?
+	@State private var deleting: [RegisterRow] = []
+	@State private var deletingPayments: [RegisterRow] = []
+	@State private var search = ""
+
+	init(workspace: WorkspaceModel, kind: CombinedRegister, register: RegisterModel? = nil) {
+		self.workspace = workspace
+		self.kind = kind
+		_register = State(initialValue: register ?? RegisterModel(workspace: workspace, scope: kind.scope))
+	}
+
+	private var isEmpty: Bool { register.hasLoaded && register.total == 0 && register.filter == RegisterModel.unfiltered }
+
+	private func open(_ row: RegisterRow) {
+		if row.transferAccountId != nil, row.lines.isEmpty {
+			moving = MoveMoneyModel(workspace: workspace, fromID: row.accountId, editing: row)
+		} else {
+			editing = TransactionEditorModel(workspace: workspace, accountID: row.accountId, editing: row)
+		}
+	}
+
+	private func add() {
+		editing = TransactionEditorModel(workspace: workspace, accountID: nil)
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: 0) {
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				Text(kind.title)
+					.font(.text(.title, weight: .semibold))
+					.frame(height: 32, alignment: .leading)
+					.accessibilityAddTraits(.isHeader)
+					.accessibilityIdentifier("register.title")
+				Group {
+					if let totals = register.totals {
+						BalanceSummary(
+							balance: totals.balance, cleared: totals.cleared, uncleared: totals.uncleared,
+							filtered: totals.filtered, format: register.format
+						)
+					} else {
+						BalanceSummary.placeholder
+					}
+				}
+				.motion(.fast, value: register.totals == nil)
+				RegisterFilters(register: register, search: $search)
+			}
+			.padding(.horizontal, Spacing.s5)
+			.padding(.top, Spacing.s2)
+			.padding(.bottom, Spacing.s3)
+			RegisterTable(model: register, notes: notesContext, open: open) { rows in
+				Task {
+					deletingPayments = await register.paymentsDeleted(with: rows)
+					deleting = rows
+				}
+			}
+			.overlay {
+				if !register.hasLoaded {
+					ScreenState(kind: .loading)
+				} else if isEmpty {
+					ScreenState(
+						kind: .empty(title: "No transactions", emoji: "📭"),
+						action: ("Add transaction", add),
+						isActionDisabled: register.isReadOnly,
+						identifier: "register.empty"
+					)
+				}
+			}
+		}
+		.background(.surfaceWindow)
+		.navigationTitle(kind.title)
+		.navigationSubtitle(register.totals.map { register.format.currency($0.balance) } ?? "")
+		.focusedSceneValue(
+			\.registerActions,
+			RegisterActions(makeTransfer: register.canMakeTransfer ? { Task { await register.makeTransfer() } } : nil)
+		)
+		.toolbar {
+			ToolbarItemGroup(placement: .primaryAction) {
+				Button {
+					workspace.perform(.moveMoney)
+				} label: {
+					Label("Move money", systemImage: "arrow.left.arrow.right")
+				}
+				.disabled(register.isReadOnly)
+				.accessibilityIdentifier("register.moveMoney")
+				Button(action: add) {
+					Label("Add transaction", systemImage: "plus")
+				}
+				.labelStyle(.titleAndIcon)
+				.disabled(register.isReadOnly)
+				.help("Add transaction (⌘N)")
+				.accessibilityIdentifier("register.add")
+			}
+		}
+		.sheet(item: $editing) { TransactionSheet(model: $0) }
+		.sheet(item: $moving) { MoveMoneySheet(model: $0) }
+		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register)
+		.task(id: workspace.changeCount) { await register.load() }
+		.containerIdentifier("screen.register")
+		.accessibilityLabel(kind.title)
+	}
+
+	private var notesContext: RegisterNotesContext {
+		RegisterNotesContext(
+			tags: workspace.tagDirectory,
+			edit: open,
+			setTagColor: { tag, color in Task { await workspace.setTagColor(tag, color) } },
+			manageTags: { workspace.perform(.manageTags) },
+			isReadOnly: register.isReadOnly
+		)
+	}
+}

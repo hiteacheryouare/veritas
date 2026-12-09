@@ -4,8 +4,6 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// One account's register (R-ACC-2, design/mockups/register.html): its
-/// balance over time, filters, and every transaction.
 /// The selected register rows' actions, published for the window so the
 /// Transactions menu reaches them. A `nil` action is disabled.
 struct RegisterActions {
@@ -16,6 +14,8 @@ extension FocusedValues {
 	@Entry var registerActions: RegisterActions?
 }
 
+/// One account's register (R-ACC-2, design/mockups/register.html): its
+/// balance over time, filters, and every transaction.
 struct AccountRegisterScreen: View {
 	@Bindable var workspace: WorkspaceModel
 	let accountID: String
@@ -111,7 +111,10 @@ struct AccountRegisterScreen: View {
 				// The summary's line is held from the first frame, so the table doesn't drop when the account loads.
 				Group {
 					if let account {
-						BalanceSummary(account: account, format: register.format)
+						BalanceSummary(
+							balance: account.total, cleared: account.cleared, uncleared: account.uncleared,
+							filtered: register.totals?.filtered, format: register.format
+						)
 					} else {
 						BalanceSummary.placeholder
 					}
@@ -164,18 +167,7 @@ struct AccountRegisterScreen: View {
 		}
 		.sheet(item: $editing) { TransactionSheet(model: $0) }
 		.sheet(item: $moving) { MoveMoneySheet(model: $0) }
-		.confirmationDialog(deleting.count == 1 ? "Delete this transaction?" : "Delete \(deleting.count) transactions?", isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })) {
-			Button("Delete", role: .destructive) {
-				let ids = deleting.map(\.id)
-				Task { await register.delete(ids) }
-			}
-		} message: {
-			if !deletingPayments.isEmpty {
-				Text("The whole payment goes too. \(deletingPayments.map(register.describe).joined(separator: ". ")).")
-			} else if deleting.contains(where: \.isTransfer) {
-				Text("A transfer's other side goes too.")
-			}
-		}
+		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register)
 		.task(id: workspace.changeCount) {
 			await accounts.load()
 			await register.load()
@@ -187,7 +179,7 @@ struct AccountRegisterScreen: View {
 }
 
 /// Date range, status and search, as the register mockup lays them out.
-private struct RegisterFilters: View {
+struct RegisterFilters: View {
 	let register: RegisterModel
 	@Binding var search: String
 
@@ -487,16 +479,24 @@ private struct AccountHeader: View {
 	}
 }
 
-/// The account's balance as the register mockup heads it: cleared, uncleared and the total.
-private struct BalanceSummary: View {
-	let account: AccountDetail
+/// A register's balance as the register mockup heads it: the total, cleared and uncleared,
+/// and the filter's own sum while one is set (ST-12).
+struct BalanceSummary: View {
+	let balance: Int64
+	let cleared: Int64
+	let uncleared: Int64
+	let filtered: Int64?
 	let format: MoneyFormat
 
 	var body: some View {
 		HStack(spacing: Spacing.s5) {
-			LabeledFigure(title: "Balance", value: format.currency(account.total))
-			LabeledFigure(title: "Cleared", value: format.amount(account.cleared))
-			LabeledFigure(title: "Uncleared", value: format.amount(account.uncleared))
+			LabeledFigure(title: "Balance", value: format.currency(balance))
+			LabeledFigure(title: "Cleared", value: format.amount(cleared))
+			LabeledFigure(title: "Uncleared", value: format.amount(uncleared))
+			if let filtered {
+				LabeledFigure(title: "Filtered balance", value: format.amount(filtered))
+					.accessibilityIdentifier("register.filteredBalance")
+			}
 		}
 		.font(.text(.body))
 		.accessibilityElement(children: .combine)
@@ -573,7 +573,7 @@ struct ReconcileBar: View {
 	}
 }
 
-private struct LabeledFigure: View {
+struct LabeledFigure: View {
 	let title: String
 	let value: String
 

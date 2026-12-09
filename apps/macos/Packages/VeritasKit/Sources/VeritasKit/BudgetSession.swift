@@ -195,6 +195,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func accounts() async throws -> AccountList
 	/// One page of a register, in the session's order (R-ACC-2, R-PERF-3).
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage
+	/// The register header's Balance, Cleared and Uncleared for a scope, and the filter's sum while one is set (ST-12).
+	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals
 	func registerRow(_ id: String) async throws -> RegisterRow
 	/// Whether Make transfer accepts these rows. The core decides; the app only asks.
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool

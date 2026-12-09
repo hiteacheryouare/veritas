@@ -89,9 +89,9 @@ struct WorkspaceWindow: View {
 			if sheet == .integrityReport {
 				IntegrityReportSheet(report: model.integrityReport) { await model.dismissOldScaleNotice() }
 			} else if sheet == .addTransaction {
-				TransactionSheet(model: TransactionEditorModel(workspace: model, accountID: model.currentAccountID))
+				TransactionSheet(workspace: model, accountID: model.accountOnScreen)
 			} else if sheet == .moveMoney {
-				MoveMoneySheet(model: MoveMoneyModel(workspace: model, fromID: model.currentAccountID))
+				MoveMoneySheet(workspace: model, fromID: model.currentAccountID)
 			} else if sheet == .shareWithAI {
 				ShareWithAISheet(workspace: model)
 			} else if sheet == .manageTags {

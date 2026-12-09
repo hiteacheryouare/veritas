@@ -73,4 +73,32 @@ struct RealCoreMakeTransferTests {
 			#expect(!(await register.makeTransfer()))
 		}
 	}
+
+	@Test func deletingBothLegsOfATransferAndAnotherRowIsOneUndoStep() async throws {
+		try await RealBudget.with { budget in
+			let out = try await add(budget, account: RealCoreAccountsTests.checking, amount: -12_345, payee: "Out of checking")
+			let into = try await add(budget, account: RealCoreAccountsTests.savings, amount: 12_345, payee: "Into savings")
+			let bystander = try await add(budget, account: RealCoreAccountsTests.checking, amount: -500, payee: "Bystander")
+			let register = RegisterModel(workspace: budget.workspace, scope: .all)
+			await register.load()
+			register.selection = [out, into]
+			await register.refreshMakeTransfer()
+			#expect(await register.makeTransfer())
+			await register.load()
+			let ids = [out, into, bystander]
+			#expect(ids.allSatisfy { id in register.loadedRows.contains { $0.id == id } })
+
+			let before = budget.workspace.stepCount
+			register.selection = Set(ids)
+			await register.delete(ids)
+			#expect(budget.workspace.stepCount == before + 1, "one step")
+			await register.load()
+			#expect(ids.allSatisfy { id in !register.loadedRows.contains { $0.id == id } }, "the transfer's other leg went with its row, and nothing stopped early")
+			#expect(register.selection.isEmpty)
+
+			await budget.workspace.undo()
+			await register.load()
+			#expect(ids.allSatisfy { id in register.loadedRows.contains { $0.id == id } }, "one undo brings back all three")
+		}
+	}
 }

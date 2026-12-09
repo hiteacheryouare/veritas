@@ -29,6 +29,13 @@ struct CommandPaletteTests {
 		#expect(index.results(for: "chéck").first?.title == "Checking")
 	}
 
+	@Test func theCombinedRegistersAreReachableByName() throws {
+		let all = try #require(index.results(for: "all acc").first)
+		#expect(all.target == .go(.combined(.all)))
+		#expect(index.results(for: "off bud").first?.target == .go(.combined(.offBudget)))
+		#expect(index.results(for: "on bud").first?.target == .go(.combined(.onBudget)))
+	}
+
 	@Test func accountsGoToTheirRegisterAndShowTheirBalance() throws {
 		let checking = try #require(index.results(for: "check").first)
 		#expect(checking.target == .go(.account(id: "chk")))

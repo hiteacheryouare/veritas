@@ -83,6 +83,7 @@ undo_names! {
 	AddTransaction => "Add Transaction",
 	EditTransaction => "Edit Transaction",
 	DeleteTransaction => "Delete Transaction",
+	DeleteTransactions => "Delete Transactions",
 	DuplicateTransaction => "Duplicate Transaction",
 	MarkCleared => "Mark Cleared",
 	MarkUncleared => "Mark Uncleared",

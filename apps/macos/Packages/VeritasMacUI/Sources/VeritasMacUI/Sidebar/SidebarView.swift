@@ -60,6 +60,10 @@ struct SidebarView: View {
 		List(selection: selection) {
 			SectionRow(screen: .budget, current: listCurrent)
 			SectionRow(screen: .accounts, current: listCurrent)
+			ForEach(CombinedRegister.allCases, id: \.self) { register in
+				CombinedRegisterRow(register: register, isCurrent: listCurrent == .combined(register))
+					.tag(SidebarRow.destination(.combined(register)))
+			}
 			ForEach(model.overview?.accountGroups ?? []) { group in
 				SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: listCurrent, model: model) { id in
 					typing = AccountTypeModel(workspace: model, accountID: id)
@@ -206,6 +210,36 @@ private struct SectionRow: View {
 			.modifier(CurrentRowFill(isCurrent: isCurrent))
 			.tag(SidebarRow.destination(.screen(screen)))
 			.accessibilityIdentifier("sidebar.\(screen.rawValue)")
+	}
+}
+
+/// All accounts, On budget and Off budget, under Accounts.
+private struct CombinedRegisterRow: View {
+	let register: CombinedRegister
+	let isCurrent: Bool
+
+	private var symbol: String {
+		switch register {
+		case .all: "tray.2"
+		case .onBudget: "banknote"
+		case .offBudget: "chart.line.uptrend.xyaxis"
+		}
+	}
+
+	var body: some View {
+		HStack(spacing: Spacing.s2) {
+			Image(systemName: symbol)
+				.frame(width: 18)
+				.foregroundStyle(Color.textSecondary)
+				.accessibilityHidden(true)
+			Text(register.title)
+				.foregroundStyle(isCurrent ? Color.textPrimary : Color.textSecondary)
+		}
+		.fontWeight(isCurrent ? .medium : .regular)
+		.padding(.leading, 26)
+		.modifier(CurrentRowFill(isCurrent: isCurrent))
+		.accessibilityElement(children: .combine)
+		.accessibilityIdentifier("sidebar.combined.\(register.rawValue)")
 	}
 }
 
