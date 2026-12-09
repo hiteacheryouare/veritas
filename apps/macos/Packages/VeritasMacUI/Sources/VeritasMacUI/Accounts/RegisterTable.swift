@@ -368,7 +368,7 @@ final class RegisterNSTable: NSTableView {
 		(child as? RegisterRowElement)?.accessibilityIndex() ?? super.accessibilityIndex(ofChild: child)
 	}
 
-	private static let rowAttributes: [NSAccessibility.Attribute] = [.rows, .visibleRows, .selectedRows, .children]
+	private nonisolated static let rowAttributes: [NSAccessibility.Attribute] = [.rows, .visibleRows, .selectedRows, .children]
 
 	func screenFrame(_ rect: NSRect) -> NSRect {
 		guard let window else { return .zero }
