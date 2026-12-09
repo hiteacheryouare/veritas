@@ -107,6 +107,7 @@ private struct YnabBasicsStep: View {
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow(YnabWords.currencyLabel) {
 					Picker(YnabWords.currencyLabel, selection: Binding(get: { model.currencyCode }, set: model.choose(currency:))) {
+						if model.currencyCode.isEmpty { Text(YnabWords.chooseCurrency).tag("") }
 						ForEach(model.currencies) { currency in
 							Text("\(currency.name) (\(currency.code))").tag(currency.code)
 						}
@@ -132,6 +133,9 @@ private struct YnabBasicsStep: View {
 			ForEach(Array(model.blockers.enumerated()), id: \.offset) { _, blocker in
 				blockerView(blocker)
 			}
+			if model.blockers.contains(.nothingReadable) {
+				YnabRefusedRows(model: model)
+			}
 		}
 	}
 
@@ -139,7 +143,7 @@ private struct YnabBasicsStep: View {
 		switch blocker {
 		case .dateOrder:
 			dateOrder
-		case .currency(_, let budget):
+		case .currency(_, let budget, _):
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				if let text = YnabWords.blocker(blocker) { Text(text) }
 				Button("Use \(budget) anyway") { model.confirmDifferentCurrency() }

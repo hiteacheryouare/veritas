@@ -41,7 +41,8 @@ enum StubYnab {
 				YnabAccountLine(
 					name: name, rows: index == 0 ? 4 : 2, moneyIn: index == 0 ? 250_000 : 0, moneyOut: index == 0 ? -40_000 : -51_450,
 					rowsLosingCategory: 0, hasStartingRow: false, evidence: index == 1 ? [.creditCard] : [],
-					proposed: index == 1 ? .creditCard : nil, chosen: kinds[name]
+					proposed: index == 1 ? .creditCard : nil, chosen: kinds[name],
+					warnings: []
 				)
 			},
 			categories: [
@@ -67,7 +68,8 @@ enum StubYnab {
 			findingCount: 0,
 			paymentReview: [YnabPaymentReview(category: "VISA", months: [YnabMonthAmount(month: Month(year: 2026, month: 11), amount: 51_450)], total: 51_450)],
 			paymentTotal: 51_450,
-			paymentText: "You assigned $514.50 to card payment categories. Veritas has no such envelope."
+			paymentText: "You assigned $514.50 to card payment categories. Veritas has no such envelope.",
+			refused: []
 		)
 	}
 

@@ -397,6 +397,11 @@ pub fn prepare(
 		}
 	}
 	let analysis = analyze::analyze(read, spec, today);
+	if analysis.counts.overflow {
+		return Err(invalid(
+			"The amounts in these files add up to more than Veritas can hold, so they can't be imported.",
+		));
+	}
 	let layout = layout_of(&analysis, spec);
 	if !analysis.read.records.is_empty() {
 		let untyped: Vec<String> = analysis
@@ -503,6 +508,7 @@ pub fn prepare(
 	let finding_count = analysis.findings.len();
 	push(loss::figures_differ(finding_count));
 	push(loss::starting_category(counts.starting_category));
+	push(loss::category_without_group(counts.no_group));
 	push(loss::cleared_unrecognized(counts.cleared_unrecognized));
 	push(loss::reconciled(counts.reconciled));
 	let left_off: usize = counts.left_off.values().sum();
@@ -587,7 +593,7 @@ impl Command for YnabImport {
 	}
 
 	fn undo_name(&self, _: &BudgetData) -> Option<UndoName> {
-		Some(UndoName::ImportTransactions)
+		Some(UndoName::ImportFromYnab)
 	}
 }
 

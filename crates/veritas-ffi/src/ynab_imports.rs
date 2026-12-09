@@ -17,7 +17,7 @@ use veritas_session::{CancelToken as CoreCancel, Session as CoreSession, Session
 use crate::FfiError;
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::civil_date;
-use crate::csv_imports::{CsvDateFormat, CsvTransferPair, pair_row};
+use crate::csv_imports::{CsvDateFormat, CsvRefusal, CsvTransferPair, pair_row};
 use crate::records::{NewAccountKind, NumberFormat};
 use crate::session::{Core, Session};
 use crate::{Month, guard};
@@ -104,6 +104,8 @@ pub enum YnabBlocker {
 	Currency {
 		file: String,
 		budget: String,
+		/// The sentence the user confirms (YNAB-3.1): amounts are imported as written, without conversion.
+		message: String,
 	},
 	AccountTypes {
 		accounts: Vec<String>,
@@ -152,6 +154,8 @@ pub struct YnabAccountLine {
 	/// What "Accept suggested" sets: credit card, and only from evidence (YNAB-4.3).
 	pub proposed: Option<NewAccountKind>,
 	pub chosen: Option<NewAccountKind>,
+	/// IMP-8.4's warnings for the chosen type, in its exact words. Empty until a type is chosen.
+	pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -270,7 +274,11 @@ pub struct YnabPreview {
 	pub payment_review: Vec<YnabPaymentReview>,
 	pub payment_total: i64,
 	pub payment_text: Option<String>,
+	/// The first few register rows that couldn't be read, by row number and reason (IMP-9 L1). `summary.refused` is the total.
+	pub refused: Vec<CsvRefusal>,
 }
+
+const REFUSAL_SAMPLES: usize = 5;
 
 fn count(value: usize) -> u32 {
 	u32::try_from(value).unwrap_or(u32::MAX)
@@ -393,6 +401,7 @@ fn blocker_of(blocker: &Blocker) -> YnabBlocker {
 		Blocker::Currency { file, budget } => YnabBlocker::Currency {
 			file: file.clone(),
 			budget: budget.clone(),
+			message: blocker.message(),
 		},
 		Blocker::AccountTypes { accounts } => YnabBlocker::AccountTypes {
 			accounts: accounts.clone(),
@@ -433,6 +442,13 @@ fn preview_of(prepared: &Prepared, request: &YnabRequest) -> YnabPreview {
 				.contains(&Evidence::CreditCard)
 				.then_some(NewAccountKind::CreditCard),
 			chosen: account.kind.map(ffi_kind),
+			warnings: account
+				.kind
+				.map(veritas_session::import::warnings_for_kind)
+				.unwrap_or_default()
+				.into_iter()
+				.map(str::to_owned)
+				.collect(),
 		})
 		.collect();
 	let hidden: Vec<&YnabSource> = request.hidden.iter().collect();
@@ -575,6 +591,16 @@ fn preview_of(prepared: &Prepared, request: &YnabRequest) -> YnabPreview {
 			.collect(),
 		payment_total: prepared.payment_total,
 		payment_text: prepared.payment_text.clone(),
+		refused: analysis
+			.read
+			.refused
+			.iter()
+			.take(REFUSAL_SAMPLES)
+			.map(|refusal| CsvRefusal {
+				number: count(refusal.number),
+				reason: refusal.reason.clone(),
+			})
+			.collect(),
 	}
 }
 
@@ -657,7 +683,7 @@ impl Session {
 	/// YNAB export, and opens it. Everything is checked before the folder is
 	/// made: a request with a blocker, or a refused file, is `Invalid` and
 	/// leaves nothing behind. The import is one undo step, "Import
-	/// Transactions".
+	/// from YNAB".
 	#[uniffi::constructor]
 	pub async fn create_ynab_budget(
 		name: String,

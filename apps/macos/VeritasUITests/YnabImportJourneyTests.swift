@@ -23,10 +23,12 @@ final class YnabImportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testTheBasicsNameTheBudgetAndCancelLeavesItAlone() {
-		let app = openYnabSheet()
+		let app = openYnabSheet(choosingCurrency: false)
 		XCTAssertTrue(element(app, "ynab.name").exists)
 		XCTAssertTrue(element(app, "ynab.currency").exists)
 		XCTAssertTrue(element(app, "ynab.numberFormat").exists)
+		XCTAssertFalse(app.buttons["ynab.continue"].isEnabled, "the currency is never chosen for the user")
+		chooseUSD(app)
 		XCTAssertTrue(app.buttons["ynab.continue"].waitForEnabled())
 		attachScreenshot(of: app, named: "ynab-basics")
 		app.buttons["ynab.cancel"].click()
@@ -110,12 +112,19 @@ final class YnabImportJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	private func openYnabSheet() -> XCUIApplication {
+	private func chooseUSD(_ app: XCUIApplication) {
+		element(app, "ynab.currency").click()
+		app.menuItems["US Dollar (USD)"].click()
+	}
+
+	@MainActor
+	private func openYnabSheet(choosingCurrency: Bool = true) -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.menuBars.menuBarItems["File"].click()
 		app.menuItems["Import from YNAB…"].click()
 		XCTAssertTrue(element(app, "sheet.ynabImport").waitForExistence(timeout: 5))
+		if choosingCurrency { chooseUSD(app) }
 		return app
 	}
 }

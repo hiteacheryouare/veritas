@@ -290,10 +290,6 @@ fn read_register(
 		};
 		let group = cell_of(record, columns.group).to_owned();
 		let category = cell_of(record, columns.category).to_owned();
-		if !category.is_empty() && group.is_empty() && !is_rta(&group, &category) {
-			refused.push(refuse("it has a category but no category group".to_owned()));
-			continue;
-		}
 		let payee = cell_of(record, columns.payee);
 		records.push(RegisterRecord {
 			number: record.number,
@@ -337,6 +333,10 @@ fn read_plan(
 		let group = cell_of(record, columns.group);
 		let category = cell_of(record, columns.category);
 		if is_rta(group, category) {
+			continue;
+		}
+		if group.is_empty() || category.is_empty() {
+			refused += 1;
 			continue;
 		}
 		let Some(month) = month_of(cell_of(record, columns.month)) else {
@@ -604,13 +604,16 @@ mod tests {
 	}
 
 	#[test]
-	fn a_category_needs_a_group_unless_it_is_the_income_category() {
+	fn a_row_with_a_category_and_no_group_is_read_and_keeps_both_texts() {
 		let text = format!(
 			"{HEAD}CHK,2026-01-05,A,,Rent,,$1.00,$0.00\nCHK,2026-01-06,A,,Inflow: Ready to Assign,,$0.00,$1.00\n"
 		);
 		let read = read_all(&opened(&text, None), &marks(), None, today()).unwrap();
-		assert_eq!(read.refused.len(), 1);
-		assert!(read.records[0].is_rta());
+		assert!(read.refused.is_empty());
+		assert_eq!(read.records.len(), 2);
+		assert!(read.records[0].group.is_empty() && read.records[0].category == "Rent");
+		assert!(!read.records[0].is_rta());
+		assert!(read.records[1].is_rta());
 	}
 
 	#[test]

@@ -14,7 +14,7 @@ use super::{Prepared, STARTING_BALANCES, Spec};
 use crate::import::apply_rows;
 use crate::transactions::{new_payee, transfer_payee};
 
-const SOURCE_SEEDS_MISSING: &str = "A YNAB import needs a new budget with no accounts.";
+const SOURCE_SEEDS_MISSING: &str = "A YNAB import needs a new budget with no accounts, rows, budget amounts, rules, bills or tags.";
 
 fn invalid(text: &str) -> CoreError {
 	CoreError::Invalid(text.to_owned())
@@ -192,9 +192,13 @@ pub(super) fn rows(
 	today: CivilDate,
 	now_ms: f64,
 ) -> Result<Vec<Row>, CoreError> {
-	let live_accounts = data.accounts.values().any(|account| !account.tombstone);
-	let live_rows = data.transactions.values().any(|row| !row.tombstone);
-	if live_accounts || live_rows {
+	let touched = data.accounts.values().any(|account| !account.tombstone)
+		|| data.transactions.values().any(|row| !row.tombstone)
+		|| !data.budget_cells.is_empty()
+		|| data.rules.values().any(|rule| !rule.tombstone)
+		|| data.schedules.values().any(|schedule| !schedule.tombstone)
+		|| data.tags.values().any(|tag| !tag.tombstone);
+	if touched {
 		return Err(invalid(SOURCE_SEEDS_MISSING));
 	}
 	let analysis = &prepared.analysis;

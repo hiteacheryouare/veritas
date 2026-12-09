@@ -18,6 +18,8 @@ public enum YnabWords {
 	public static let filesLabel = "Files"
 	public static let nameLabel = "Name"
 	public static let currencyLabel = "Currency"
+	public static let chooseCurrency = "Choose a currency"
+	public static let refusedHeading = "Rows that can't be read"
 	public static let numberFormatLabel = "Number format"
 
 	public static let accountsIntro = "YNAB's file doesn't say what an account is. Choose a type for each one."
@@ -89,10 +91,15 @@ public enum YnabWords {
 		case .dateOrder, .accountTypes, .income: nil
 		case .decimalMark(let message): message
 		case .nothingReadable: "No row of the register file could be read."
-		case .currency(let file, let budget):
-			"The files use \(file) and the budget uses \(budget)."
+		case .currency(_, _, let message): message
 		case .names(let problems): problems.joined(separator: " ")
 		}
+	}
+
+	public static func refusalLine(_ refusal: CsvRefusal) -> String { "Row \(refusal.number): \(refusal.reason)" }
+
+	public static func moreRefused(shown: Int, total: UInt32) -> String? {
+		total > UInt32(shown) ? "\(total) in all. The first \(shown) are shown." : nil
 	}
 
 	public static func source(_ source: YnabSource) -> String { "\(source.group) › \(source.category)" }
@@ -118,7 +125,11 @@ public enum YnabWords {
 		case .activity: "Activity"
 		case .available: "Available"
 		}
-		return "\(finding.category), \(monthName(finding.month)): \(kind) \(format.currency(finding.veritas)) here, \(format.currency(finding.ynab)) in YNAB."
+		return "\(finding.category), \(monthName(finding.month)): \(kind) \(format.currency(finding.veritas)) here, \(format.currency(finding.ynab)) in YNAB, a difference of \(format.currency(finding.difference))."
+	}
+
+	public static func paymentMonths(_ review: YnabPaymentReview, format: MoneyFormat) -> [String] {
+		review.months.map { "\(monthName($0.month)): \(format.currency($0.amount))" }
 	}
 
 	public static func monthName(_ month: Month) -> String {

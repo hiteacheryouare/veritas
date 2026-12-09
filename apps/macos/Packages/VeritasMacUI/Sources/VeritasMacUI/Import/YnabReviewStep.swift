@@ -24,12 +24,25 @@ struct YnabReviewStep: View {
 					.fixedSize(horizontal: false, vertical: true)
 					.accessibilityIdentifier("ynab.losses")
 				}
+				YnabRefusedRows(model: model)
+				if !model.accountWarnings.isEmpty {
+					VStack(alignment: .leading, spacing: Spacing.s1) {
+						ForEach(model.accountWarnings, id: \.self) { line in
+							Text(line).font(.text(.caption)).foregroundStyle(.textSecondary)
+						}
+					}
+					.fixedSize(horizontal: false, vertical: true)
+					.accessibilityIdentifier("ynab.accountWarnings")
+				}
 				if let text = preview.paymentText {
 					VStack(alignment: .leading, spacing: Spacing.s2) {
 						Text(YnabWords.paymentReviewHeading).font(.text(.body, weight: .semibold))
 						Text(text).foregroundStyle(.textSecondary)
 						ForEach(preview.paymentReview, id: \.category) { review in
 							Text("\(review.category): \(model.format.currency(review.total))").font(.text(.caption))
+						ForEach(YnabWords.paymentMonths(review, format: model.format), id: \.self) { line in
+							Text(line).font(.text(.caption)).foregroundStyle(.textSecondary).padding(.leading, Spacing.s3)
+						}
 						}
 					}
 					.accessibilityIdentifier("ynab.paymentReview")
@@ -47,6 +60,26 @@ struct YnabReviewStep: View {
 					.accessibilityIdentifier("ynab.findings")
 				}
 			}
+		}
+	}
+}
+
+/// IMP-9 L1: the first rows the reader refused, by row number and reason.
+struct YnabRefusedRows: View {
+	let model: YnabImportModel
+
+	var body: some View {
+		if !model.refusedRows.isEmpty {
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				Text(YnabWords.refusedHeading).font(.text(.body, weight: .semibold))
+				ForEach(model.refusedRows, id: \.number) { refusal in
+					Text(YnabWords.refusalLine(refusal)).font(.text(.caption)).foregroundStyle(.textSecondary)
+				}
+				if let more = YnabWords.moreRefused(shown: model.refusedRows.count, total: model.preview?.summary.refused ?? 0) {
+					Text(more).font(.text(.caption)).foregroundStyle(.textSecondary)
+				}
+			}
+			.accessibilityIdentifier("ynab.refused")
 		}
 	}
 }

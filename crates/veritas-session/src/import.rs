@@ -5,7 +5,7 @@
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, Change, CivilDate, CoreError, ImportSource, ImportSourceRow,
-	Money, Row, SplitRole, Transaction, TransactionId,
+	Money, NewAccountKind, Row, SplitRole, Transaction, TransactionId,
 };
 use veritas_providers::{
 	ImportInput, ImportOptions, ImportPlan, PlanContent, ProviderId, Review, ReviewContext,
@@ -89,6 +89,18 @@ pub(crate) fn live_target(data: &BudgetData, account: &AccountId) -> Result<(), 
 		));
 	}
 	Ok(())
+}
+
+/// IMP-8.4 for an account whose type is already chosen, before it exists: an off-budget account, and a loan.
+pub fn warnings_for_kind(kind: NewAccountKind) -> Vec<&'static str> {
+	let mut out = Vec::new();
+	if kind.off_budget() {
+		out.push(OFF_BUDGET_WARNING);
+	}
+	if kind.is_loan() {
+		out.push(LOAN_WARNING);
+	}
+	out
 }
 
 pub(crate) fn warnings(data: &BudgetData, account: &AccountId) -> Vec<String> {

@@ -686,7 +686,7 @@ fn ynab_e11_payment_category_evidence() {
 	let world = open_world();
 	let files = [register_of(&[
 		row("CHK", "2026-01-01", "Employer", RTA, "1000.00"),
-		row("CHK", "2026-01-02", "Shop", "Bills|Visa", "-10.00"),
+		row("CHK", "2026-01-02", "Shop", "Bills|VISA", "-10.00"),
 		row(
 			"CHK",
 			"2026-02-07",
@@ -726,8 +726,17 @@ fn ynab_e11_payment_category_evidence() {
 		visa.placement,
 		veritas_session::ynab_import::Placement::Expense
 	);
-	let bills_visa = evidence("Bills", "Visa");
-	assert!(bills_visa.evidence.name_only || !bills_visa.evidence.structural);
+	let bills_visa = evidence("Bills", "VISA");
+	assert!(
+		bills_visa.evidence.name_only
+			&& bills_visa.evidence.proposal
+			&& !bills_visa.evidence.structural,
+		"the name matches an account but an ordinary row carries it, so T fails: a proposal, not selected"
+	);
+	assert_eq!(
+		bills_visa.placement,
+		veritas_session::ynab_import::Placement::Expense
+	);
 	let platinum = evidence("Credit Card Payments", "Platinum");
 	assert!(platinum.evidence.group_text && platinum.evidence.proposal);
 	assert_eq!(
@@ -1290,4 +1299,338 @@ fn legs_one_day_apart_are_offered_as_transfers_after_the_import() {
 		.find(|row| row.amount.minor() == -10_000)
 		.unwrap();
 	assert_eq!(pairs[0].first, out.id);
+}
+
+#[test]
+fn ynab_e18_a_category_with_no_group() {
+	let mut world = open_world();
+	let files = [register_of(&[
+		start("CHK", "2026-03-01", "|Rent", "500.00"),
+		row("CHK", "2026-03-02", "Landlord", "|Rent", "-1200.00"),
+		row("CHK", "2026-03-03", "Employer", RTA, "3000.00"),
+		row("CHK", "2026-03-04", "Cafe", "Fun|", "-15.00"),
+		row("SAV", "2026-03-05", "Interest", "|Rent", "2.50"),
+	])];
+	let spec = types(&[("CHK", Checking), ("SAV", Investment)]);
+	let prepared = world.prepared(&files, &spec);
+	identity(&prepared);
+	assert!(prepared.blockers.is_empty(), "{:?}", prepared.blockers);
+	assert_eq!(prepared.summary.register_records, 5);
+	assert_eq!(prepared.summary.imported, 5);
+	assert_eq!(prepared.summary.refused, 0);
+	assert_eq!(
+		count(&prepared.losses, LossKind::YnabCategoryWithoutGroup),
+		1
+	);
+	assert_eq!(
+		message(&prepared, LossKind::YnabCategoryWithoutGroup),
+		"1 row had a category but no category group. It's imported with no category."
+	);
+	assert_eq!(count(&prepared.losses, LossKind::YnabStartingCategory), 1);
+	assert_eq!(count(&prepared.losses, LossKind::CategoriesLeftOff), 1);
+	assert_eq!(count(&prepared.losses, LossKind::YnabCategoryCleared), 0);
+	assert_eq!(prepared.summary.money_in, 350_250);
+	assert_eq!(prepared.summary.money_out, 121_500);
+	assert!(
+		prepared.analysis.sources.is_empty(),
+		"no group, no source category"
+	);
+
+	world.import(&files, &spec).unwrap();
+	assert_eq!(world.balance("CHK"), 228_500);
+	assert_eq!(world.balance("SAV"), 250);
+	assert!(world.category("Rent").is_none());
+	assert!(world.category("Fun").is_none());
+	let landlord = world
+		.rows("CHK")
+		.into_iter()
+		.find(|row| row.amount.minor() == -120_000)
+		.unwrap();
+	assert!(landlord.category.is_none());
+	let employer = world
+		.rows("CHK")
+		.into_iter()
+		.find(|row| row.amount.minor() == 300_000)
+		.unwrap();
+	assert_eq!(employer.category, Some(world.named("Income")));
+}
+
+#[test]
+fn a_whitespace_group_counts_as_empty_and_a_lone_ready_to_assign_is_not_income() {
+	let world = open_world();
+	let spec = types(&[("CHK", Checking)]);
+	let files = [register_of(&[
+		row("CHK", "2026-03-02", "Landlord", "  |Rent", "-12.00"),
+		row("CHK", "2026-03-03", "Employer", "|Ready to Assign", "30.00"),
+	])];
+	let prepared = world.prepared(&files, &spec);
+	assert_eq!(
+		count(&prepared.losses, LossKind::YnabCategoryWithoutGroup),
+		2
+	);
+	assert!(!prepared.analysis.rta_matched);
+	assert!(prepared.analysis.sources.is_empty());
+	assert!(prepared.blockers.is_empty(), "{:?}", prepared.blockers);
+}
+
+#[test]
+fn a_plan_record_with_a_category_and_no_group_is_counted_in_yl20() {
+	let world = open_world();
+	let spec = types(&[("CHK", Checking)]);
+	let files = [
+		register_of(&[start("CHK", "2026-03-01", RTA, "100.00")]),
+		plan(&[
+			"Mar 2026||Rent|10.00|0.00|10.00",
+			"Mar 2026|Bills||10.00|0.00|10.00",
+			"Mar 2026|Bills|Power|10.00|0.00|10.00",
+		]),
+	];
+	let prepared = world.prepared(&files, &spec);
+	assert_eq!(
+		count(&prepared.losses, LossKind::YnabPlanRecordsUnreadable),
+		2
+	);
+	assert!(
+		prepared
+			.analysis
+			.sources
+			.iter()
+			.all(|info| info.source.category == "Power")
+	);
+}
+
+#[test]
+fn amounts_that_add_past_what_an_integer_holds_are_refused() {
+	let world = open_world();
+	let spec = types(&[("CHK", Checking)]);
+	let rows: Vec<String> = (0..4_100)
+		.map(|_| row("CHK", "2026-03-02", "Windfall", "|", "22517998136852.47"))
+		.collect();
+	let files = [register_of(&rows)];
+	let refused = prepare(
+		&files,
+		&spec,
+		&Basics::from_prefs(&world.data().format),
+		today(),
+	);
+	match refused {
+		Err(CoreError::Invalid(text)) => {
+			assert!(text.contains("more than Veritas can hold"), "{text}")
+		}
+		other => panic!("{:?}", other.map(|prepared| prepared.summary)),
+	}
+}
+
+#[test]
+fn a_budget_with_amounts_rules_bills_or_tags_is_not_overwritten() {
+	let mut world = open_world();
+	let category = world
+		.data()
+		.categories
+		.values()
+		.find(|category| !category.tombstone)
+		.unwrap()
+		.id
+		.clone();
+	let cell = veritas_domain::BudgetCell {
+		month: month("2026-03"),
+		category,
+		budgeted: veritas_domain::Money::from_minor(1_000),
+		carryover: false,
+		goal: None,
+		long_goal: false,
+	};
+	world
+		.session
+		.perform(&veritas_session::PlannedRows {
+			name: veritas_session::UndoName::SetBudget,
+			rows: vec![veritas_domain::Row::BudgetCell(cell)],
+		})
+		.unwrap();
+	let files = [register_of(&[start("CHK", "2026-03-01", RTA, "100.00")])];
+	let spec = types(&[("CHK", Checking)]);
+	let error = world.import(&files, &spec).unwrap_err();
+	assert!(matches!(error, CoreError::Invalid(_)), "{error:?}");
+	assert!(
+		world
+			.data()
+			.accounts
+			.values()
+			.all(|account| account.tombstone)
+	);
+}
+
+#[test]
+fn the_created_category_count_is_what_the_budget_holds() {
+	let mut world = open_world();
+	let files = e1_files();
+	let spec = e1_spec();
+	let prepared = world.prepared(&files, &spec);
+	world.import(&files, &spec).unwrap();
+	let live = world
+		.data()
+		.categories
+		.values()
+		.filter(|category| !category.tombstone)
+		.count();
+	assert_eq!(prepared.summary.categories, live);
+}
+
+#[test]
+fn undo_returns_the_budget_to_before_the_import_and_redo_restores_the_same_rows() {
+	let mut world = open_world();
+	let live_categories = |world: &World| {
+		let mut names: Vec<String> = world
+			.data()
+			.categories
+			.values()
+			.filter(|category| !category.tombstone)
+			.map(|category| category.name.clone())
+			.collect();
+		names.sort();
+		names
+	};
+	let live_rows = |world: &World| {
+		let mut rows: Vec<(String, i64, Option<String>)> = world
+			.data()
+			.transactions
+			.values()
+			.filter(|row| !row.tombstone)
+			.map(|row| {
+				(
+					row.date.to_string(),
+					row.amount.minor(),
+					row.category
+						.as_ref()
+						.map(|id| world.data().categories[id].name.clone()),
+				)
+			})
+			.collect();
+		rows.sort();
+		rows
+	};
+	let before = (
+		live_categories(&world),
+		world
+			.cells()
+			.into_iter()
+			.filter(|cell| cell.2 != 0)
+			.collect::<Vec<_>>(),
+		live_rows(&world),
+		world
+			.data()
+			.accounts
+			.values()
+			.filter(|a| !a.tombstone)
+			.count(),
+	);
+	world.import(&e1_files(), &e1_spec()).unwrap();
+	assert_eq!(
+		world.session.undo_name(),
+		Some(veritas_session::UndoName::ImportFromYnab)
+	);
+	let after = (
+		live_categories(&world),
+		world
+			.cells()
+			.into_iter()
+			.filter(|cell| cell.2 != 0)
+			.collect::<Vec<_>>(),
+		live_rows(&world),
+		world
+			.data()
+			.accounts
+			.values()
+			.filter(|a| !a.tombstone)
+			.count(),
+	);
+	assert_ne!(before, after);
+
+	world.session.undo().unwrap();
+	let undone = (
+		live_categories(&world),
+		world
+			.cells()
+			.into_iter()
+			.filter(|cell| cell.2 != 0)
+			.collect::<Vec<_>>(),
+		live_rows(&world),
+		world
+			.data()
+			.accounts
+			.values()
+			.filter(|a| !a.tombstone)
+			.count(),
+	);
+	assert_eq!(undone.0, before.0, "categories");
+	assert_eq!(undone.1, before.1, "cells");
+	assert_eq!(undone.2, before.2, "rows");
+	assert_eq!(undone.3, before.3, "accounts");
+
+	world.session.redo().unwrap();
+	let redone = (
+		live_categories(&world),
+		world
+			.cells()
+			.into_iter()
+			.filter(|cell| cell.2 != 0)
+			.collect::<Vec<_>>(),
+		live_rows(&world),
+		world
+			.data()
+			.accounts
+			.values()
+			.filter(|a| !a.tombstone)
+			.count(),
+	);
+	assert_eq!(redone.0, after.0, "categories");
+	assert_eq!(redone.1, after.1, "cells");
+	assert_eq!(redone.2, after.2, "rows");
+	assert_eq!(redone.3, after.3, "accounts");
+}
+
+#[test]
+fn a_write_that_fails_after_the_folder_exists_takes_it_away() {
+	use std::sync::atomic::{AtomicUsize, Ordering};
+	let mut exercised = false;
+	for target in 1..60 {
+		let dir = TempDir::new("ynab-cleanup");
+		let path = dir.path().join("From YNAB");
+		let cancel = CancelToken::default();
+		let calls = std::sync::Arc::new(AtomicUsize::new(0));
+		let existed = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+		let options = SessionOptions {
+			clock: {
+				let (calls, cancel, existed, path) =
+					(calls.clone(), cancel.clone(), existed.clone(), path.clone());
+				std::sync::Arc::new(move || {
+					if calls.fetch_add(1, Ordering::SeqCst) + 1 == target {
+						existed.store(path.exists(), Ordering::SeqCst);
+						cancel.cancel();
+					}
+					chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())
+				})
+			},
+			..SessionOptions::default()
+		};
+		let made = Live::create_ynab_budget_until(
+			&path,
+			"From YNAB",
+			&usd(),
+			&command(e1_files(), e1_spec()),
+			options,
+			&cancel,
+		);
+		if made.is_err() {
+			assert!(
+				!path.exists(),
+				"a failed import left {path:?} behind (target {target})"
+			);
+			exercised |= existed.load(Ordering::SeqCst);
+		}
+		if calls.load(Ordering::SeqCst) < target {
+			break;
+		}
+	}
+	assert!(exercised, "no cancel landed after the folder was made");
 }

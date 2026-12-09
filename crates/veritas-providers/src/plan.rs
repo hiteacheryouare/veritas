@@ -211,6 +211,7 @@ pub enum LossKind {
 	YnabNotInPlan,
 	YnabFiguresDiffer,
 	YnabStartingCategory,
+	YnabCategoryWithoutGroup,
 	YnabClearedUnrecognized,
 	YnabReconciled,
 	YnabNoActivity,

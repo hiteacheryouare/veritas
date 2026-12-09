@@ -136,7 +136,7 @@ pub struct Finding {
 
 impl Finding {
 	pub fn difference(&self) -> i64 {
-		self.veritas - self.ynab
+		self.veritas.saturating_sub(self.ynab)
 	}
 }
 
@@ -156,6 +156,19 @@ pub struct Counts {
 	pub left_off: BTreeMap<usize, usize>,
 	pub no_starting_row: usize,
 	pub overspent: usize,
+	/// YL23: a category cell with no group, imported with no category.
+	pub no_group: usize,
+	/// A running total passed what an `i64` holds. The import is refused, so no figure is shown wrong.
+	pub overflow: bool,
+}
+
+impl Counts {
+	fn add(&mut self, total: i64, amount: i64) -> i64 {
+		total.checked_add(amount).unwrap_or_else(|| {
+			self.overflow = true;
+			total.saturating_add(amount)
+		})
+	}
 }
 
 #[derive(Clone, Debug)]
@@ -375,7 +388,7 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 	}
 	let mut record_source: Vec<Option<usize>> = Vec::with_capacity(records.len());
 	for record in records {
-		let usable = record.has_category() && !record.is_rta();
+		let usable = record.has_category() && !record.group.is_empty() && !record.is_rta();
 		record_source
 			.push(usable.then(|| add_source(&record.group, &record.category, false, &mut sources)));
 	}
@@ -483,6 +496,16 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 	}
 
 	let mut counts = Counts::default();
+	let groupless: Vec<bool> = records
+		.iter()
+		.map(|record| record.has_category() && record.group.is_empty() && !record.is_rta())
+		.collect();
+	let payment_texts: BTreeSet<&str> = sources
+		.iter()
+		.enumerate()
+		.filter(|(at, _)| not_imported[*at])
+		.map(|(_, info)| info.source.category.as_str())
+		.collect();
 	let file_cat = |at: usize| -> Option<Cat> {
 		let record = &records[at];
 		if record.is_rta() {
@@ -502,16 +525,18 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 			counts.split_parts += 1;
 		}
 		let carries = file_cat(at);
-		let payment_dropped = matches!(carries, Some(Cat::Source(s)) if not_imported[s]);
+		let has_file_category = carries.is_some() || groupless[at];
+		let payment_dropped = matches!(carries, Some(Cat::Source(s)) if not_imported[s])
+			|| (groupless[at] && payment_texts.contains(record.category.as_str()));
 		let ordinary_loses =
-			!starting[at] && pair[at].is_none() && !payment_dropped && carries.is_some();
+			!starting[at] && pair[at].is_none() && !payment_dropped && has_file_category;
 		if ordinary_loses {
 			loses_category[account] += 1;
 		}
 		let Some(is_off) = off[account] else { continue };
 		let partner = pair[at];
 		let cat = if starting[at] {
-			if matches!(carries, Some(Cat::Source(_))) {
+			if matches!(carries, Some(Cat::Source(_))) || groupless[at] {
 				counts.starting_category += 1;
 			}
 			if is_off {
@@ -525,19 +550,25 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 		} else if let Some(other) = partner {
 			let other_off = off[account_of[other]].unwrap_or(is_off);
 			if !is_off && other_off {
+				if groupless[at] {
+					counts.no_group += 1;
+				}
 				carries.unwrap_or(Cat::None)
 			} else {
-				if carries.is_some() {
+				if has_file_category {
 					counts.category_cleared += 1;
 				}
 				Cat::None
 			}
 		} else if is_off {
-			if carries.is_some() {
+			if has_file_category {
 				*counts.left_off.entry(account).or_default() += 1;
 			}
 			Cat::None
 		} else {
+			if groupless[at] {
+				counts.no_group += 1;
+			}
 			carries.unwrap_or(Cat::None)
 		};
 		rows.push(RowPlan {
@@ -609,9 +640,9 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 		let info = &mut accounts[account_of[at]];
 		info.rows += 1;
 		if record.amount >= 0 {
-			info.money_in += record.amount;
+			info.money_in = counts.add(info.money_in, record.amount);
 		} else {
-			info.money_out -= record.amount;
+			info.money_out = counts.add(info.money_out, record.amount.saturating_neg());
 		}
 	}
 	for info in &sources {
@@ -677,16 +708,17 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 			let Some(source) = *source else { continue };
 			match sources[source].placement {
 				Placement::NotImported => {
-					*payment
+					let slot = payment
 						.entry(source)
 						.or_default()
 						.entry(plan.month)
-						.or_default() += plan.assigned;
+						.or_default();
+					*slot = counts.add(*slot, plan.assigned);
 				}
 				Placement::Picked => {
 					if plan.assigned != 0 {
 						let entry = income_assigned.entry(source).or_default();
-						entry.0 += plan.assigned;
+						entry.0 = counts.add(entry.0, plan.assigned);
 						entry.1.insert(plan.month);
 					}
 				}
@@ -695,7 +727,9 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 						continue;
 					}
 					match cell_at.get(&(source, plan.month)) {
-						Some(at) => cells[*at].amount += plan.assigned,
+						Some(at) => {
+							cells[*at].amount = counts.add(cells[*at].amount, plan.assigned)
+						}
 						None => {
 							cell_at.insert((source, plan.month), cells.len());
 							cells.push(Cell {
@@ -714,7 +748,9 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 		.into_iter()
 		.map(|(source, months)| PaymentReview {
 			category: sources[source].source.category.clone(),
-			total: months.values().sum(),
+			total: months
+				.values()
+				.fold(0, |total, amount| counts.add(total, *amount)),
 			months: months.into_iter().collect(),
 		})
 		.collect();
@@ -742,9 +778,10 @@ pub fn analyze(read: Read, spec: &Spec, today: CivilDate) -> Analysis {
 	let mut spent: HashMap<(usize, YearMonth), i64> = HashMap::new();
 	for row in &rows {
 		if let Cat::Source(source) = row.cat {
-			*spent
+			let slot = spent
 				.entry((source, month_of(records[row.record].date)))
-				.or_default() += records[row.record].amount;
+				.or_default();
+			*slot = counts.add(*slot, records[row.record].amount);
 		}
 	}
 	let mut findings: Vec<Finding> = Vec::new();
@@ -845,7 +882,8 @@ fn checks(
 				.copied()
 				.unwrap_or(0);
 			let activity = spent.get(&(*source, *month)).copied().unwrap_or(0);
-			let left = plan_budget + activity + previous.max(0);
+			let assigned = counts.add(plan_budget, activity);
+			let left = counts.add(assigned, previous.max(0));
 			if left < 0 {
 				counts.overspent += 1;
 			}

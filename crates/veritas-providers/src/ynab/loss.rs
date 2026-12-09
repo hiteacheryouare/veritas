@@ -38,20 +38,23 @@ pub fn no_targets() -> Loss {
 
 /// YL3. `assigned` is the formatted total.
 pub fn payment_categories(n: usize, assigned: &str, m: usize) -> Loss {
-	let months = months(m);
-	Loss::new(
-		LossKind::YnabPaymentCategories,
-		n,
-		pick(
-			n,
+	let (one, many) = if m == 0 {
+		(
+			"1 card payment category wasn't imported.".to_owned(),
+			format!("{n} card payment categories weren't imported."),
+		)
+	} else {
+		let months = months(m);
+		(
 			format!(
 				"1 card payment category wasn't imported. {assigned} was assigned to it in {months}."
 			),
 			format!(
 				"{n} card payment categories weren't imported. {assigned} was assigned to them in {months}."
 			),
-		),
-	)
+		)
+	};
+	Loss::new(LossKind::YnabPaymentCategories, n, pick(n, one, many))
 }
 
 /// YL4.
@@ -227,6 +230,22 @@ pub fn starting_category(n: usize) -> Loss {
 			n,
 			"1 starting row had a category other than Ready to Assign. The category was replaced: Starting Balances in an on-budget account, none in an off-budget account.".to_owned(),
 			format!("{n} starting rows had a category other than Ready to Assign. The category was replaced: Starting Balances in an on-budget account, none in an off-budget account."),
+		),
+	)
+}
+
+/// YL23.
+pub fn category_without_group(n: usize) -> Loss {
+	Loss::new(
+		LossKind::YnabCategoryWithoutGroup,
+		n,
+		pick(
+			n,
+			"1 row had a category but no category group. It's imported with no category."
+				.to_owned(),
+			format!(
+				"{n} rows had a category but no category group. They're imported with no category."
+			),
 		),
 	)
 }

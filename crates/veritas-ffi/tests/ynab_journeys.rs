@@ -159,14 +159,70 @@ fn the_review_blocks_until_every_account_has_a_type_and_then_imports() {
 		.unwrap();
 	assert_eq!(checking.total, 250_000 + 320_000 - 8_412 - 30_000 - 120_000);
 
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Import from YNAB")
+	);
 	session.undo().unwrap();
-	assert!(
-		session
-			.accounts()
-			.unwrap()
-			.accounts
+	assert!(session.accounts().unwrap().accounts.is_empty());
+	assert_eq!(
+		session.state().unwrap().redo_name.as_deref(),
+		Some("Import from YNAB")
+	);
+	session.redo().unwrap();
+	let restored = session.accounts().unwrap().accounts;
+	assert_eq!(restored.len(), 2);
+	assert_eq!(
+		restored
 			.iter()
-			.all(|account| account.total == 0)
+			.find(|account| account.name == "Checking")
+			.unwrap()
+			.total,
+		checking.total
+	);
+}
+
+#[test]
+fn a_file_with_no_readable_row_names_the_refused_rows_and_why() {
+	let register = "Account,Flag,Date,Payee,Category Group/Category,Category Group,Category,Memo,Outflow,Inflow,Cleared\nCHK,,01/20/2026,A,,,,,abc,,Cleared\nCHK,,01/21/2026,B,,,,,,xyz,Cleared\n";
+	let files = vec![YnabFile {
+		name: "Budget-Register.csv".to_owned(),
+		bytes: register.as_bytes().to_vec(),
+	}];
+	let preview = block_on(ynab_preview(request(files, &[]), CancelToken::new())).unwrap();
+	assert!(preview.blockers.contains(&YnabBlocker::NothingReadable));
+	assert_eq!(preview.summary.refused, 2);
+	let named: Vec<(u32, &str)> = preview
+		.refused
+		.iter()
+		.map(|refusal| (refusal.number, refusal.reason.as_str()))
+		.collect();
+	assert_eq!(
+		named,
+		[
+			(2, "its amount isn't a number"),
+			(3, "its amount isn't a number")
+		]
+	);
+}
+
+#[test]
+fn a_different_currency_comes_with_the_sentence_the_user_confirms() {
+	let register = "Account,Flag,Date,Payee,Category Group/Category,Category Group,Category,Memo,Outflow,Inflow,Cleared\nCHK,,01/20/2026,A,,,,,\u{20ac}5.00,,Cleared\n";
+	let files = vec![YnabFile {
+		name: "Budget-Register.csv".to_owned(),
+		bytes: register.as_bytes().to_vec(),
+	}];
+	let preview = block_on(ynab_preview(request(files, &[]), CancelToken::new())).unwrap();
+	let message = preview.blockers.iter().find_map(|blocker| match blocker {
+		YnabBlocker::Currency { message, .. } => Some(message.as_str()),
+		_ => None,
+	});
+	assert_eq!(
+		message,
+		Some(
+			"This file's amounts use \u{20ac} and this budget is in USD. Amounts are imported as written, without conversion."
+		)
 	);
 }
 
@@ -204,4 +260,38 @@ fn a_cancelled_preview_is_cancelled() {
 		block_on(ynab_preview(request(pair(), &[]), cancel)),
 		Err(FfiError::Cancelled)
 	));
+}
+
+#[test]
+fn a_chosen_off_budget_or_loan_type_carries_the_import_warnings() {
+	let register = "Account,Flag,Date,Payee,Category Group/Category,Category Group,Category,Memo,Outflow,Inflow,Cleared\nHome loan,,01/20/2026,A,,,,,,10.00,Cleared\nChecking,,01/21/2026,B,,,,,5.00,,Cleared\n";
+	let files = vec![YnabFile {
+		name: "Budget-Register.csv".to_owned(),
+		bytes: register.as_bytes().to_vec(),
+	}];
+	let asking = request(
+		files,
+		&[
+			("Home loan", NewAccountKind::Mortgage),
+			("Checking", NewAccountKind::Checking),
+		],
+	);
+	let preview = block_on(ynab_preview(asking, CancelToken::new())).unwrap();
+	let warnings = |name: &str| {
+		preview
+			.accounts
+			.iter()
+			.find(|line| line.name == name)
+			.unwrap()
+			.warnings
+			.clone()
+	};
+	assert!(warnings("Checking").is_empty());
+	let loan = warnings("Home loan");
+	assert_eq!(loan.len(), 2);
+	assert_eq!(
+		loan[0],
+		"Rows imported into an off-budget account count as changes in its value, not as income or spending."
+	);
+	assert!(loan[1].starts_with("This account is a loan."));
 }

@@ -34,7 +34,6 @@ public final class YnabImportModel: Identifiable {
 	@ObservationIgnored private let library: any BudgetLibrary
 	@ObservationIgnored private let files: [YnabFile]
 	@ObservationIgnored private let today: String
-	@ObservationIgnored private let preferredCurrencyCode: String
 	@ObservationIgnored private var refreshTask: Task<Void, Never>?
 	@ObservationIgnored private var generation = 0
 
@@ -42,14 +41,12 @@ public final class YnabImportModel: Identifiable {
 		workspace: WorkspaceModel,
 		library: any BudgetLibrary,
 		files: [YnabFile],
-		today: String = WorkspaceModel.today(),
-		preferredCurrencyCode: String = Locale.current.currency?.identifier ?? "USD"
+		today: String = WorkspaceModel.today()
 	) {
 		self.workspace = workspace
 		self.library = library
 		self.files = files
 		self.today = today
-		self.preferredCurrencyCode = preferredCurrencyCode
 		fileNames = files.map(\.name)
 	}
 
@@ -74,20 +71,15 @@ public final class YnabImportModel: Identifiable {
 			problem = message(for: error)
 			return
 		}
-		let preferred = currencies.first { $0.code == preferredCurrencyCode } ?? currencies.first
-		if let preferred { setCurrency(preferred.code, refresh: false) }
-		await refreshPreview()
 	}
 
-	/// Picking a currency also picks the number style it usually uses. The user can change it after.
-	public func choose(currency code: String) { setCurrency(code, refresh: true) }
-
-	private func setCurrency(_ code: String, refresh: Bool) {
+	/// There is no default: nothing is read until the user picks one (YNAB-3.1). It also picks the number style the currency usually uses, which the user can change after.
+	public func choose(currency code: String) {
 		guard let currency = currencies.first(where: { $0.code == code }) else { return }
 		currencyCode = currency.code
 		numberStyle = currency.numberStyle
 		confirmCurrency = false
-		if refresh { changed() }
+		changed()
 	}
 
 	public func choose(numberStyle style: NumberStyle) {
@@ -121,6 +113,13 @@ public final class YnabImportModel: Identifiable {
 	}
 
 	public var blockers: [YnabBlocker] { preview?.blockers ?? [] }
+
+	public var refusedRows: [CsvRefusal] { preview?.refused ?? [] }
+
+	/// IMP-8.4, one line per warning and account, in the wording the core gives.
+	public var accountWarnings: [String] {
+		(preview?.accounts ?? []).flatMap { line in line.warnings.map { "\(line.name): \($0)" } }
+	}
 
 	public var canContinue: Bool {
 		guard preview != nil, !isStale, !isLoading, !isCreating else { return false }
@@ -206,6 +205,7 @@ public final class YnabImportModel: Identifiable {
 	// MARK: Asking the core
 
 	private func changed() {
+		guard !currencyCode.isEmpty else { return }
 		isStale = true
 		problem = nil
 		refreshTask?.cancel()
@@ -243,7 +243,7 @@ public final class YnabImportModel: Identifiable {
 	}
 
 	private func refreshPreview() async {
-		guard !currencies.isEmpty else { return }
+		guard !currencies.isEmpty, !currencyCode.isEmpty else { return }
 		generation += 1
 		let mine = generation
 		isLoading = true

@@ -21,8 +21,14 @@ struct RealCoreYnabImportTests {
 			workspace = WorkspaceModel(library: library, format: MoneyFormat())
 		}
 
-		func model(_ files: [YnabFile], currency: String = "USD") -> YnabImportModel {
-			YnabImportModel(workspace: workspace, library: library, files: files, today: "2026-12-01", preferredCurrencyCode: currency)
+		func model(_ files: [YnabFile], currency: String? = "USD") async -> YnabImportModel {
+			let model = YnabImportModel(workspace: workspace, library: library, files: files, today: "2026-12-01")
+			await model.load()
+			if let currency {
+				model.choose(currency: currency)
+				await model.settle()
+			}
+			return model
 		}
 
 		func finish() async {
@@ -51,10 +57,8 @@ struct RealCoreYnabImportTests {
 
 	@Test func aBudgetIsNamedTypedReviewedAndCreated() async throws {
 		let harness = Harness()
-		let model = harness.model([try fixture("checking-Register.csv"), try fixture("checking-Plan.csv")])
-		await model.load()
+		let model = await harness.model([try fixture("checking-Register.csv"), try fixture("checking-Plan.csv")])
 		#expect(model.step == .basics)
-		#expect(model.currencyCode == "USD")
 		#expect(model.canContinue, "\(model.blockers)")
 		model.name = "From YNAB"
 		model.next()
@@ -87,15 +91,61 @@ struct RealCoreYnabImportTests {
 		await harness.finish()
 	}
 
+	@Test func noCurrencyIsChosenForTheUserAndNothingIsReadUntilTheyPick() async throws {
+		let harness = Harness()
+		let model = await harness.model([try fixture("checking-Register.csv"), try fixture("checking-Plan.csv")], currency: nil)
+		#expect(model.currencyCode.isEmpty)
+		#expect(model.preview == nil)
+		#expect(!model.canContinue)
+		model.choose(currency: "USD")
+		await model.settle()
+		#expect(model.preview != nil)
+		#expect(model.canContinue)
+		await harness.finish()
+	}
+
+	@Test func aDifferentCurrencyShowsTheSentenceTheUserConfirms() async throws {
+		let harness = Harness()
+		let euros = register(["\"Checking\",\"\",\"01/20/2026\",\"Cafe\",\"\",\"\",\"\",\"\",\"\u{20ac}5.00\",\"\",\"Cleared\""])
+		let model = await harness.model(euros)
+		let message = model.blockers.compactMap { blocker -> String? in
+			if case .currency(_, _, let message) = blocker { message } else { nil }
+		}.first
+		#expect(message == "This file's amounts use \u{20ac} and this budget is in USD. Amounts are imported as written, without conversion.")
+		#expect(model.blockers.compactMap(YnabWords.blocker).contains(message ?? ""))
+		await harness.finish()
+	}
+
+	@Test func anOffBudgetTypeBringsTheImportWarningIntoTheReview() async throws {
+		let harness = Harness()
+		let model = await harness.model([try fixture("checking-Register.csv"), try fixture("checking-Plan.csv")])
+		model.setKind(.checking, for: "Checking")
+		model.setKind(.investment, for: "Savings")
+		await model.settle()
+		#expect(model.accountWarnings == ["Savings: Rows imported into an off-budget account count as changes in its value, not as income or spending."])
+		await harness.finish()
+	}
+
+	@Test func refusedRowsAreNamedByRowAndReason() async throws {
+		let harness = Harness()
+		let bad = register([
+			"\"Checking\",\"\",\"01/20/2026\",\"A\",\"\",\"\",\"\",\"\",\"abc\",\"\",\"Cleared\"",
+			"\"Checking\",\"\",\"01/21/2026\",\"B\",\"\",\"\",\"\",\"\",\"\",\"xyz\",\"Cleared\""
+		])
+		let model = await harness.model(bad)
+		#expect(model.blockers.contains(.nothingReadable))
+		#expect(model.refusedRows.map { YnabWords.refusalLine($0) } == ["Row 2: its amount isn't a number", "Row 3: its amount isn't a number"])
+		await harness.finish()
+	}
+
 	@Test func acceptSuggestedSetsOnlyCreditCardsFromEvidence() async throws {
 		let harness = Harness()
-		let model = harness.model(register([
+		let model = await harness.model(register([
 			"\"Checking\",\"\",\"01/01/2026\",\"Starting Balance\",\"Inflow: Ready to Assign\",\"Inflow\",\"Ready to Assign\",\"\",\"$0.00\",\"$2,500.00\",\"Cleared\"",
 			"\"VISA\",\"\",\"01/17/2026\",\"Cafe\",\"Everyday: Dining\",\"Everyday\",\"Dining\",\"\",\"$20.00\",\"$0.00\",\"Cleared\"",
 			"\"Checking\",\"\",\"01/20/2026\",\"Transfer : VISA\",\"Credit Card Payments: VISA\",\"Credit Card Payments\",\"VISA\",\"\",\"$20.00\",\"$0.00\",\"Cleared\"",
 			"\"VISA\",\"\",\"01/20/2026\",\"Transfer : Checking\",\"\",\"\",\"\",\"\",\"$0.00\",\"$20.00\",\"Cleared\""
 		]))
-		await model.load()
 		model.next()
 		#expect(model.hasSuggestions)
 		model.acceptSuggested()
@@ -118,12 +168,11 @@ struct RealCoreYnabImportTests {
 
 	@Test func theIncomeQuestionBlocksUntilAnsweredAndIsAskedAgainWhenItsListChanges() async throws {
 		let harness = Harness()
-		let model = harness.model(register([
+		let model = await harness.model(register([
 			"\"Checking\",\"\",\"01/01/2026\",\"Starting Balance\",\"\",\"\",\"\",\"\",\"$0.00\",\"$500.00\",\"Cleared\"",
 			"\"Checking\",\"\",\"01/15/2026\",\"Employer\",\"Everyday: Paycheck\",\"Everyday\",\"Paycheck\",\"\",\"$0.00\",\"$3,200.00\",\"Cleared\"",
 			"\"Checking\",\"\",\"01/16/2026\",\"Grocer\",\"Everyday: Groceries\",\"Everyday\",\"Groceries\",\"\",\"$84.12\",\"$0.00\",\"Cleared\""
 		]))
-		await model.load()
 		model.next()
 		model.setKind(.checking, for: "Checking")
 		await model.settle()
@@ -147,8 +196,7 @@ struct RealCoreYnabImportTests {
 
 	@Test func aGroupNamedLikeTheIncomeGroupBlocksUntilOneIsRenamed() async throws {
 		let harness = Harness()
-		let model = harness.model([try fixture("checking-Register.csv"), try fixture("checking-Plan.csv")])
-		await model.load()
+		let model = await harness.model([try fixture("checking-Register.csv"), try fixture("checking-Plan.csv")])
 		model.next()
 		model.setKind(.checking, for: "Checking")
 		model.setKind(.savings, for: "Savings")
@@ -166,8 +214,7 @@ struct RealCoreYnabImportTests {
 
 	@Test func datesThatFitTwoOrdersAskWhichAndTheAnswerUnblocksTheBasics() async throws {
 		let harness = Harness()
-		let model = harness.model([try fixture("dates-ambiguous-Register.csv")])
-		await model.load()
+		let model = await harness.model([try fixture("dates-ambiguous-Register.csv")])
 		#expect(model.blockers.contains(.dateOrder))
 		#expect(!model.canContinue)
 		model.choose(dateOrder: .dayMonthYear)
@@ -179,8 +226,7 @@ struct RealCoreYnabImportTests {
 
 	@Test func aCommaFileWithAPointBudgetIsRefusedUntilTheNumberFormatMatches() async throws {
 		let harness = Harness()
-		let model = harness.model([try fixture("euro-Register.tsv"), try fixture("euro-Plan.tsv")])
-		await model.load()
+		let model = await harness.model([try fixture("euro-Register.tsv"), try fixture("euro-Plan.tsv")])
 		#expect(model.blockers.contains { if case .decimalMark = $0 { true } else { false } }, "\(model.blockers)")
 		#expect(!model.canContinue)
 		model.choose(currency: "EUR")
@@ -192,13 +238,12 @@ struct RealCoreYnabImportTests {
 
 	@Test func transferRowsTheImportCouldNotPairAreOfferedAfterwards() async throws {
 		let harness = Harness()
-		let model = harness.model(register([
+		let model = await harness.model(register([
 			"\"Checking\",\"\",\"01/01/2026\",\"Starting Balance\",\"Inflow: Ready to Assign\",\"Inflow\",\"Ready to Assign\",\"\",\"$0.00\",\"$2,500.00\",\"Cleared\"",
 			"\"Savings\",\"\",\"01/01/2026\",\"Starting Balance\",\"Inflow: Ready to Assign\",\"Inflow\",\"Ready to Assign\",\"\",\"$0.00\",\"$100.00\",\"Cleared\"",
 			"\"Checking\",\"\",\"01/20/2026\",\"Transfer : Savings\",\"\",\"\",\"\",\"\",\"$300.00\",\"$0.00\",\"Cleared\"",
 			"\"Savings\",\"\",\"01/21/2026\",\"Transfer : Checking\",\"\",\"\",\"\",\"\",\"$0.00\",\"$300.00\",\"Cleared\""
 		]))
-		await model.load()
 		model.next()
 		model.setKind(.checking, for: "Checking")
 		model.setKind(.savings, for: "Savings")

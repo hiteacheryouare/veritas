@@ -105,6 +105,17 @@ fn without_sign(text: &str) -> Result<(bool, String), CellError> {
 	if signs > 1 || (signs == 1 && wrapped) {
 		return Err(CellError::NotANumber);
 	}
+	if let Some((at, sign)) = inner.char_indices().find(|(_, c)| is_sign(*c)) {
+		let before = inner
+			.get(..at)
+			.and_then(|head| head.trim_end().chars().next_back());
+		let after = inner
+			.get(at + sign.len_utf8()..)
+			.and_then(|tail| tail.trim_start().chars().next());
+		if before.is_some_and(|c| c.is_ascii_digit()) && after.is_some_and(|c| c.is_ascii_digit()) {
+			return Err(CellError::NotANumber);
+		}
+	}
 	let negative = wrapped || inner.contains(['-', '\u{2212}']);
 	let rest: String = inner.chars().filter(|c| !is_sign(*c)).collect();
 	Ok((negative, rest.trim().to_owned()))
@@ -399,6 +410,11 @@ mod tests {
 		assert_eq!(parse_cell("", &m), Err(CellError::NotANumber));
 		assert_eq!(parse_cell("1.2.3", &m), Err(CellError::NotANumber));
 		assert_eq!(parse_cell("--1", &m), Err(CellError::NotANumber));
+		assert_eq!(parse_cell("1-2", &m), Err(CellError::NotANumber));
+		assert_eq!(parse_cell("12+34", &m), Err(CellError::NotANumber));
+		assert_eq!(parse_cell("1 - 2", &m), Err(CellError::NotANumber));
+		assert_eq!(value("1,234.50-", &m), Some((-123450, None)));
+		assert_eq!(value("-1,234.50", &m), Some((-123450, None)));
 		assert_eq!(parse_cell("(1", &m), Err(CellError::NotANumber));
 		assert_eq!(parse_cell("1.", &m), Err(CellError::NotANumber));
 		assert_eq!(
