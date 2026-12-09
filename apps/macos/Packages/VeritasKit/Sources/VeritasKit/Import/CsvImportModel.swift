@@ -333,6 +333,7 @@ public final class CsvImportModel: Identifiable {
 	public var openAccounts: [AccountDetail] { names.openAccounts }
 
 	private func changed() {
+		generation += 1
 		isStale = true
 		problem = nil
 		refreshTask?.cancel()
