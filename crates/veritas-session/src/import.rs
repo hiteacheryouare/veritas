@@ -52,7 +52,7 @@ fn staged_of(plan: &ImportPlan) -> Result<&StagedTransactions, CoreError> {
 }
 
 pub const CSV_FILE: &str =
-	"This is a CSV file. Import it with Import CSV, which maps its columns first.";
+	"This is a CSV file. Import it with File, Import Transactions…, which maps its columns first.";
 
 fn is_csv_name(name: &str) -> bool {
 	name.rsplit_once('.')

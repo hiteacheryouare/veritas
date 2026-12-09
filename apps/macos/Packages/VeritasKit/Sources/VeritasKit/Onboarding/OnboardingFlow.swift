@@ -424,6 +424,8 @@ public final class OnboardingFlow: Identifiable {
 		return accounts.first { $0.id == bankFileAccountID } ?? accounts.first { $0.id == depositAccountID } ?? accounts.first
 	}
 
+	public static let statementFileExtensions = ["ofx", "qfx", "qif"]
+
 	/// Opens the file picker. The window hands the chosen file back through `reviewBankFile`.
 	public func chooseBankFile() {
 		guard step == .bankFile, requireOwnBudget() else { return }
@@ -433,6 +435,11 @@ public final class OnboardingFlow: Identifiable {
 	/// Opens the review for the chosen file, into the account the person picked.
 	public func reviewBankFile(_ file: Data, named name: String) {
 		guard step == .bankFile, requireOwnBudget(), let target = bankFileTarget else { return }
+		guard !CsvWords.isCsvFile(file, named: name) else {
+			problem = OnboardingWords.BankFile.csvElsewhere
+			return
+		}
+		problem = nil
 		let model = ImportTransactionsModel(workspace: workspace, file: file, fileName: name, accountID: target.id, accountName: target.name)
 		bankImport = model
 		workspace.transactionImport = model
