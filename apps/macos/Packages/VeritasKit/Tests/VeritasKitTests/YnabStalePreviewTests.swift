@@ -79,13 +79,16 @@ struct YnabStalePreviewTests {
 		model.setKind(.checking, for: "Checking")
 		while !library.isHolding { try await Task.sleep(for: .milliseconds(10)) }
 		model.setKind(.savings, for: "Savings")
+		library.holdNextPreview()
+		let handedBack = library.previewsHandedBack
 		library.release()
-		while library.previewsHandedBack < 1 { try await Task.sleep(for: .milliseconds(5)) }
-		for _ in 0..<50 { await Task.yield() }
+		while library.previewsHandedBack == handedBack { try await Task.sleep(for: .milliseconds(5)) }
+		while !library.isHolding { try await Task.sleep(for: .milliseconds(10)) }
 		#expect(model.isStale, "the preview that came back knows nothing of the second change")
 		#expect(!model.canContinue)
 		#expect(model.preview?.accounts.first { $0.name == "Savings" }?.chosen == nil)
 
+		library.release()
 		await model.settle()
 		#expect(!model.isStale)
 		#expect(model.preview?.accounts.first { $0.name == "Savings" }?.chosen == .savings)
