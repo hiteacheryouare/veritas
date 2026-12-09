@@ -2,34 +2,30 @@ import Foundation
 import Observation
 import VeritasCore
 
-/// The tour's stops, in order (D79): the Budget grid, then Accounts and a register.
+/// The tour's stops, in order: three marks on the Budget screen.
 public enum TourStep: String, CaseIterable, Sendable {
 	case toBudget
-	case budgetCell
-	case openAccount
-	case addTransaction
-	case quickEntry
+	case month
+	case more
 }
 
 /// What the open budget has for the tour to point at. A step with nothing
-/// to point at is left out, and so is a step that edits a read-only budget.
+/// to point at is left out.
 public struct TourBudget: Hashable, Sendable {
 	public var hasToBudget: Bool
-	public var hasBudgetCell: Bool
-	/// The register the account steps open.
-	public var accountID: String?
-	public var isReadOnly: Bool
+	public var hasMonths: Bool
+	/// The toolbar's Move budget, which More points at.
+	public var hasMore: Bool
 
-	public init(hasToBudget: Bool, hasBudgetCell: Bool, accountID: String?, isReadOnly: Bool) {
+	public init(hasToBudget: Bool, hasMonths: Bool, hasMore: Bool) {
 		self.hasToBudget = hasToBudget
-		self.hasBudgetCell = hasBudgetCell
-		self.accountID = accountID
-		self.isReadOnly = isReadOnly
+		self.hasMonths = hasMonths
+		self.hasMore = hasMore
 	}
 }
 
-/// The first-launch coach-mark tour: its steps, where it is, and whether it
-/// has been skipped or finished. That last part is an app preference, never
+/// The coach-mark tour that follows onboarding: its steps, where it is, and
+/// whether it has been skipped or finished. That last part is an app preference, never
 /// part of a budget.
 @MainActor
 @Observable
@@ -38,7 +34,6 @@ public final class GuidedTour {
 
 	public private(set) var steps: [TourStep] = []
 	public private(set) var index: Int?
-	public private(set) var accountID: String?
 
 	@ObservationIgnored private let defaults: UserDefaults
 
@@ -51,7 +46,7 @@ public final class GuidedTour {
 
 	public var current: TourStep? { index.map { steps[$0] } }
 
-	/// One-based, for "2 of 5".
+	/// One-based, for "2 of 3".
 	public var number: Int? { index.map { $0 + 1 } }
 
 	public var isLastStep: Bool { index == steps.count - 1 }
@@ -59,21 +54,15 @@ public final class GuidedTour {
 	public var canGoBack: Bool { (index ?? 0) > 0 }
 
 	public var destination: Destination? {
-		switch current {
-		case .toBudget, .budgetCell: .screen(.budget)
-		case .openAccount: .screen(.accounts)
-		case .addTransaction, .quickEntry: accountID.map { .account(id: $0) }
-		case nil: nil
-		}
+		current == nil ? nil : .screen(.budget)
 	}
 
 	public static func steps(for budget: TourBudget) -> [TourStep] {
 		TourStep.allCases.filter { step in
 			switch step {
 			case .toBudget: budget.hasToBudget
-			case .budgetCell: budget.hasBudgetCell && !budget.isReadOnly
-			case .openAccount: budget.accountID != nil
-			case .addTransaction, .quickEntry: budget.accountID != nil && !budget.isReadOnly
+			case .month: budget.hasMonths
+			case .more: budget.hasMore
 			}
 		}
 	}
@@ -85,7 +74,7 @@ public final class GuidedTour {
 		return start(budget)
 	}
 
-	/// Help › Show Tour: from the first step, finished or not.
+	/// Help, Show the tour again: from the first step, finished or not.
 	@discardableResult
 	public func replay(_ budget: TourBudget) -> Bool {
 		start(budget)
@@ -114,16 +103,8 @@ public final class GuidedTour {
 		index = nil
 	}
 
-	/// Opening an account while the tour asks for one moves on, to that account.
-	public func follow(_ destination: Destination) {
-		guard current == .openAccount, case .account(let id) = destination else { return }
-		accountID = id
-		next()
-	}
-
 	private func start(_ budget: TourBudget) -> Bool {
 		steps = Self.steps(for: budget)
-		accountID = budget.accountID
 		index = steps.isEmpty ? nil : 0
 		return index != nil
 	}
@@ -135,18 +116,13 @@ public final class GuidedTour {
 }
 
 extension WorkspaceModel {
-	/// What the tour can point at, from this month's sheet and the sidebar's
-	/// accounts, matching what the Budget and Accounts screens show.
+	/// What the tour can point at, from this month's sheet and the budget's access.
 	public func tourBudget() async -> TourBudget {
 		let sheet = await budgetMonth(BudgetScreenModel.currentMonth())
-		let hasCell = sheet?.groups.contains { group in
-			!group.hidden && !group.isIncome && group.envelopes.contains { !$0.hidden }
-		} ?? false
 		return TourBudget(
 			hasToBudget: sheet != nil && readOnly != .trackingBudget,
-			hasBudgetCell: hasCell,
-			accountID: overview?.accounts.first { !$0.isInactive }?.id,
-			isReadOnly: readOnly != nil
+			hasMonths: sheet != nil,
+			hasMore: sheet != nil && readOnly == nil && readOnly != .trackingBudget
 		)
 	}
 }

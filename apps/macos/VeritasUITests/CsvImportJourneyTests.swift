@@ -13,6 +13,11 @@ final class CsvImportJourneyTests: XCTestCase {
 		app.descendants(matching: .any)[id]
 	}
 
+	/// A SwiftUI `Text` reaches XCUITest as its value on macOS, and a control as its label.
+	private func text(of element: XCUIElement) -> String {
+		element.label.isEmpty ? element.value as? String ?? "" : element.label
+	}
+
 	@MainActor
 	func testTheFileMenuOffersTheCsvEntries() {
 		let app = XCUIApplication.veritas(stub: "open")
@@ -78,7 +83,7 @@ final class CsvImportJourneyTests: XCTestCase {
 		app.buttons["csv.next"].click()
 		XCTAssertTrue(element(app, "csv.createRemaining").waitForExistence(timeout: 5))
 		XCTAssertTrue(
-			element(app, "csv.category.Interest.counts").label.contains("1 off budget"),
+			text(of: element(app, "csv.category.Interest.counts")).contains("1 off budget"),
 			"the line says how many of its rows go into an off-budget account"
 		)
 		app.buttons["csv.createRemaining"].click()
@@ -110,7 +115,7 @@ final class CsvImportJourneyTests: XCTestCase {
 		app.buttons["csv.apply"].click()
 
 		XCTAssertTrue(element(app, "csv.pair.0").waitForExistence(timeout: 5))
-		XCTAssertEqual(element(app, "csv.pairs.found").label, "1 possible transfer pair found. Nothing is linked until you choose.")
+		XCTAssertEqual(text(of: element(app, "csv.pairs.found")), "1 possible transfer pair found. Nothing is linked until you choose.")
 		XCTAssertFalse(app.buttons["csv.pairs.make"].isEnabled, "nothing is ticked for the user")
 		attachScreenshot(of: app, named: "csv-pairs")
 		app.buttons["csv.pair.0.make"].click()

@@ -9,6 +9,8 @@ use veritas_domain::{
 
 use crate::transactions::{alive, children, register_order, transfer_account};
 
+/// Which rows a register lists (ST-12.1). On budget and Off budget are open
+/// accounts only, as Actual's are; All also lists closed accounts' rows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Scope {
 	Account(AccountId),
@@ -40,8 +42,11 @@ pub struct Filter {
 }
 
 impl Filter {
+	/// A search of only spaces matches everything, so it is no filter.
 	fn is_empty(&self) -> bool {
-		*self == Filter::default()
+		let mut filter = self.clone();
+		filter.search = filter.search.filter(|s| !s.trim().is_empty());
+		filter == Filter::default()
 	}
 
 	/// Nothing but a date range, which keeps the running balance.
@@ -141,8 +146,8 @@ fn in_scope(data: &BudgetData, scope: &Scope, row: &Transaction) -> bool {
 	let account = data.accounts.get(&row.account);
 	match scope {
 		Scope::Account(id) => &row.account == id,
-		Scope::OnBudget => account.is_some_and(|a| !a.off_budget && !a.tombstone),
-		Scope::OffBudget => account.is_some_and(|a| a.off_budget && !a.tombstone),
+		Scope::OnBudget => account.is_some_and(|a| !a.off_budget && !a.closed && !a.tombstone),
+		Scope::OffBudget => account.is_some_and(|a| a.off_budget && !a.closed && !a.tombstone),
 		Scope::All => account.is_some_and(|a| !a.tombstone),
 	}
 }
@@ -580,6 +585,43 @@ fn line_index(
 			(parent, children.into_iter().map(|c| c.id.clone()).collect())
 		})
 		.collect()
+}
+
+/// The header's figures (ST-12): sums over the scope's rows, split parents
+/// left out, and over the rows matching the filter when there is one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Totals {
+	pub balance: Money,
+	pub cleared: Money,
+	pub uncleared: Money,
+	/// Set only while a filter is active (ST-12.6).
+	pub filtered: Option<Money>,
+}
+
+pub fn totals(data: &BudgetData, scope: &Scope, filter: &Filter) -> Result<Totals, CoreError> {
+	let mut totals = Totals {
+		balance: Money::ZERO,
+		cleared: Money::ZERO,
+		uncleared: Money::ZERO,
+		filtered: (!filter.is_empty()).then_some(Money::ZERO),
+	};
+	for row in data.transactions.values() {
+		if row.split == SplitRole::Parent || !alive(data, row) || !in_scope(data, scope, row) {
+			continue;
+		}
+		totals.balance = totals.balance.checked_add(row.amount)?;
+		if row.cleared {
+			totals.cleared = totals.cleared.checked_add(row.amount)?;
+		} else {
+			totals.uncleared = totals.uncleared.checked_add(row.amount)?;
+		}
+		if let Some(filtered) = totals.filtered
+			&& matches(data, filter, row, &[])
+		{
+			totals.filtered = Some(filtered.checked_add(row.amount)?);
+		}
+	}
+	Ok(totals)
 }
 
 /// One row, as the register shows it, for refreshing after an edit.

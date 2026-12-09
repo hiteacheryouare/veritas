@@ -9,7 +9,7 @@ use veritas_session::{
 
 use crate::accounts::{
 	AccountList, PayeeDetail, PayeeMemory, Reconciliation, RegisterFilter, RegisterPage,
-	RegisterRow, RegisterScope, RegisterSort,
+	RegisterRow, RegisterScope, RegisterSort, RegisterTotals,
 };
 use crate::blocking::{CancelToken as CancelHandle, run};
 use crate::budget::BudgetMonth;
@@ -215,6 +215,14 @@ impl<B: Backend> Core<B> {
 		self.call(|session| {
 			crate::accounts::register_page(session, scope, filter, sort, offset, limit)
 		})
+	}
+
+	pub(crate) fn register_totals(
+		&self,
+		scope: &RegisterScope,
+		filter: &RegisterFilter,
+	) -> Result<RegisterTotals, FfiError> {
+		self.call(|session| crate::accounts::register_totals(session.data()?, scope, filter))
 	}
 
 	pub(crate) fn register_row(&self, id: &str) -> Result<RegisterRow, FfiError> {
@@ -557,6 +565,16 @@ impl Session {
 		limit: u64,
 	) -> Result<RegisterPage, FfiError> {
 		self.core.register(&scope, &filter, sort, offset, limit)
+	}
+
+	/// The register header's figures for a scope: balance, cleared and
+	/// uncleared over every row in it, and the filter's own sum while one is set.
+	pub fn register_totals(
+		&self,
+		scope: RegisterScope,
+		filter: RegisterFilter,
+	) -> Result<RegisterTotals, FfiError> {
+		self.core.register_totals(&scope, &filter)
 	}
 
 	/// One row as the register shows it, to refresh it after a `Change`.

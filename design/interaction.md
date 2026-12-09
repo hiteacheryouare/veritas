@@ -66,7 +66,7 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 
 - ⌘, or the sidebar's Settings opens a dialog over the page you are on. The page behind darkens and blurs, as in Bootstrap 6's Dialog. Esc, the close button or a click outside closes it. The page behind keeps its place.
 - The popup is modal. The page and toolbar behind it are disabled and hidden from VoiceOver, and ⌘1 to ⌘6, ⌘←/⌘→, ⌘N, ⌘K, ⌘F and ⌘D do nothing until it closes. Going anywhere else (a banner's button, an import that opens another budget) closes it. Esc closes only the popup. When it closes, the page takes keyboard focus back, so ↑ / ↓, Return and digits work without a click.
-- Sections run down the left: Appearance (theme and accent), Budget behavior (celebrate at $0, show hidden envelopes), Screens & layout (dense rows), Notifications & nudges (show the tour), Backups, Actual, and AI when the assistant is available. The open section is on the right.
+- Sections run down the left: Appearance (theme and accent), Budget behavior (celebrate at $0, show hidden envelopes), Screens & layout (dense rows), Notifications & nudges (show the tour), Backups, Actual, AI when the assistant is available, and Advanced (reset all hints). The open section is on the right.
 - The search box matches a catalog of keywords per control ("dark mode", "retention", "location"). Every word has to match. Results replace the open section. A result opens its section, scrolls to the control and highlights it for about a second and a half. A section result opens the section at its top.
 - Clicking a section cross-fades the right side. With Reduce Motion the dialog's own arrival is a fade too.
 
@@ -96,6 +96,18 @@ Every amount field (budgeted, quick entry, Move money, Paid, split amounts) beha
 
 Emoji appear in empty states and success moments, one at the end of short copy: "No bills yet 🧾", "Nothing due in the next 7 days 🎉", "Reached 🎯", "No problems found ✅". They are drawn but never spoken: the text carries the meaning, and VoiceOver reads it without the emoji (`Moment`). They are not used in buttons, labels, errors or data, with one exception: the Settings index shows an emoji as the leading icon of each group row. Category and account emoji are separate and unchanged.
 
+## Onboarding
+
+- The first launch and File, New Budget replace the window's content with one conversation. Veritas speaks in the first person in large type, one question to a screen, with a thin progress line and Back and Close in the top bar. Escape closes it.
+- Every screen opens on a default, so Return always continues. Tiles select and never advance by themselves.
+- Order: hello, "Are you coming from another app?", "Have you budgeted this way before?", the lesson unless the answer was yes, then name, paycheck, 401(k) and HSA, accounts, starter envelopes and the first assignment. An import skips the lesson and setup, shows what it found and asks to confirm.
+- The lesson is a sample $2,400 paycheck that is dragged, or clicked, into five envelopes until To Budget reads $0. It reads and writes no budget. Help, Replay the budgeting lesson runs it again.
+- The first assignment uses the core for every figure. "I'll do this later" lands on the Budget screen with a banner that reopens just this step.
+- After landing, three coach marks point at To Budget, the month stepper and Move budget. Help, Show the tour again replays them, and Settings, Advanced, Reset all hints brings back every first-time hint.
+- Number format and first day of the week are never asked. "Read more about zero-sum budgeting" opens `LearnArticle.zeroSumBudgeting` in the browser, from the lesson's last screen and from Help.
+- "Bank file" is a source tile. Its step follows the envelopes: pick the account, choose a QIF or OFX file, review what is in it, and Continue. The review is the File, Import Transactions sheet.
+- While the conversation or the lesson replay is up, the File menu's budget actions and Settings are disabled. The conversation only ever changes the budget it made or imported.
+
 ## Motion
 
 Tokens are in `tokens.md`; the full system is in `motion.md`.
@@ -111,7 +123,8 @@ Tokens are in `tokens.md`; the full system is in `motion.md`.
 | Month change | `fast` cross-fade of the figures | Drain bars change at once. No sliding. On a budget with more than 20 envelopes, only To Budget cross-fades and the rows change at once. A held ⌘← or ⌘→ changes without animation after the first press |
 | Dashboard drag | `settle` | The card follows the pointer, settles into its slot on release and holds it while the core moves it. Neighbours settle around it |
 | Banners and the find bar | `settle` | The page below settles as one comes or goes |
-| Sheets and popovers | AppKit | New budget's steps cross-fade in place, and the sheet's height is never animated. A loading sheet opens at its final height |
+| Sheets and popovers | AppKit | A loading sheet opens at its final height, and a sheet's height is never animated |
+| Onboarding steps | `settle` | The next step pushes in from the trailing edge and Back pops it from the leading edge. The progress line settles to its new length |
 | Coach mark | `settle` | Moves to its next anchor, or to a target that appears late |
 | Mo Nee question | `sheet` | The new question and answer rise 8 pt as they fade in. The answer grows without animation |
 | Wrapped card change | `turn` | The next card drifts in 12 pt from the side it came from. The reader pages it; nothing advances on its own |

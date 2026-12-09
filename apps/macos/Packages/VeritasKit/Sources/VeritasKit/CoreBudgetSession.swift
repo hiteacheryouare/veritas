@@ -324,6 +324,11 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.run { try session.register(scope: scope, filter: filter, sort: sort, offset: offset, limit: limit) }
 	}
 
+	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals {
+		let session = session
+		return try await Core.run { try session.registerTotals(scope: scope, filter: filter) }
+	}
+
 	func registerRow(_ id: String) async throws -> RegisterRow {
 		let session = session
 		return try await Core.run { try session.registerRow(transactionId: id) }

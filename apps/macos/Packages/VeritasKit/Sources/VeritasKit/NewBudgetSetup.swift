@@ -2,37 +2,49 @@ import Foundation
 import Observation
 import VeritasCore
 
-/// New-budget setup (R-IO-0, D53, D56): a name, currency and number format,
-/// then accounts with starting balances, then the paycheck savings plans.
+/// What onboarding collects to create a budget (R-IO-0, D53, D56): a name, a
+/// currency, the accounts with their starting balances, and the paycheck
+/// savings plans. The number format follows the currency and is never asked.
 @MainActor
 @Observable
 public final class NewBudgetSetup: Identifiable {
-	public enum Step: Int, CaseIterable, Sendable {
-		case basics
-		case accounts
-		case paycheckSavings
-	}
-
 	public struct AccountDraft: Hashable, Identifiable, Sendable {
 		public let id = UUID()
-		public var name = ""
+		public var name: String
 		public var balance = ""
-		public var type = NewAccountKind.checking
+		public var type: NewAccountKind
+		/// An unticked suggestion is left out of the budget.
+		public var isOn: Bool
 		public var problem: String?
 
-		public init() {}
+		public init(name: String = "", type: NewAccountKind = .checking, isOn: Bool = true) {
+			self.name = name
+			self.type = type
+			self.isOn = isOn
+		}
 
 		var isBlank: Bool {
 			name.trimmingCharacters(in: .whitespaces).isEmpty && balance.trimmingCharacters(in: .whitespaces).isEmpty
 		}
+
+		/// What the accounts screen offers before the user changes anything.
+		public static var suggestions: [AccountDraft] {
+			[
+				AccountDraft(name: "Checking", type: .checking),
+				AccountDraft(name: "Savings", type: .savings),
+				AccountDraft(name: "Credit card", type: .creditCard, isOn: false),
+				AccountDraft(name: "Cash", type: .cash, isOn: false)
+			]
+		}
 	}
 
-	public private(set) var step = Step.basics
-	public var name = ""
+	public static let defaultName = "My Budget"
+
+	public var name = NewBudgetSetup.defaultName
 	public private(set) var currencies: [CurrencyOption] = []
 	public private(set) var currencyCode = ""
 	public var numberStyle = NumberStyle.commaDot
-	public var accounts = [AccountDraft()]
+	public var accounts = AccountDraft.suggestions
 	public var hasRetirementPlan = false
 	public var hasHealthSavingsAccount = false
 	public private(set) var isWorking = false
@@ -46,12 +58,12 @@ public final class NewBudgetSetup: Identifiable {
 		self.preferredCurrencyCode = preferredCurrencyCode
 	}
 
-	public var canContinue: Bool {
-		guard !isWorking else { return false }
-		switch step {
-		case .basics: return !name.trimmingCharacters(in: .whitespaces).isEmpty && currencies.contains { $0.code == currencyCode }
-		case .accounts, .paycheckSavings: return true
-		}
+	public var hasValidName: Bool {
+		!name.trimmingCharacters(in: .whitespaces).isEmpty
+	}
+
+	public var canCreate: Bool {
+		!isWorking && hasValidName && currencies.contains { $0.code == currencyCode }
 	}
 
 	public func loadCurrencies() async {
@@ -64,7 +76,7 @@ public final class NewBudgetSetup: Identifiable {
 		}
 	}
 
-	/// Picking a currency also picks the number style it usually uses. The user can change it after.
+	/// Picking a currency also picks the number style it usually uses.
 	public func choose(currency code: String) {
 		guard let currency = currencies.first(where: { $0.code == code }) else { return }
 		currencyCode = currency.code
@@ -79,42 +91,27 @@ public final class NewBudgetSetup: Identifiable {
 		accounts.removeAll { $0.id == id }
 	}
 
-	public func back() {
+	/// The budget to create, or `nil` with each unreadable account's problem set on its row.
+	public func budget() async -> NewBudget? {
+		guard canCreate else { return nil }
 		problem = nil
-		step = Step(rawValue: step.rawValue - 1) ?? .basics
+		guard let accounts = await startingAccounts() else { return nil }
+		return NewBudget(
+			name: name.trimmingCharacters(in: .whitespaces),
+			currencyCode: currencyCode,
+			numberStyle: numberStyle,
+			accounts: accounts,
+			hasRetirementPlan: hasRetirementPlan,
+			hasHealthSavingsAccount: hasHealthSavingsAccount
+		)
 	}
 
-	/// Moves to the next step, or on the last one returns the budget to create.
-	public func advance() async -> NewBudget? {
-		guard canContinue else { return nil }
-		problem = nil
-		switch step {
-		case .basics:
-			step = .accounts
-		case .accounts:
-			if await checkAccounts() { step = .paycheckSavings }
-		case .paycheckSavings:
-			guard let accounts = await startingAccounts() else {
-				step = .accounts
-				return nil
-			}
-			return NewBudget(
-				name: name.trimmingCharacters(in: .whitespaces),
-				currencyCode: currencyCode,
-				numberStyle: numberStyle,
-				accounts: accounts,
-				hasRetirementPlan: hasRetirementPlan,
-				hasHealthSavingsAccount: hasHealthSavingsAccount
-			)
-		}
-		return nil
-	}
-
-	private func checkAccounts() async -> Bool {
+	/// Whether the accounts read cleanly, without making anything.
+	public func checkAccounts() async -> Bool {
 		await startingAccounts() != nil
 	}
 
-	/// The core reads each balance, arithmetic included. Blank rows are dropped.
+	/// The core reads each balance, arithmetic included. Unticked and blank rows are dropped.
 	private func startingAccounts() async -> [StartingAccount]? {
 		isWorking = true
 		defer { isWorking = false }
@@ -123,7 +120,7 @@ public final class NewBudgetSetup: Identifiable {
 		for index in accounts.indices {
 			accounts[index].problem = nil
 			let draft = accounts[index]
-			guard !draft.isBlank else { continue }
+			guard draft.isOn, !draft.isBlank else { continue }
 			let name = draft.name.trimmingCharacters(in: .whitespaces)
 			guard !name.isEmpty else {
 				accounts[index].problem = "Name this account."

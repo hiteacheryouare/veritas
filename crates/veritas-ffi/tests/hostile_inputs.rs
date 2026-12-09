@@ -1010,3 +1010,26 @@ fn a_hostile_ynab_export_comes_back_as_a_typed_refusal_and_makes_no_budget() {
 		);
 	}
 }
+
+#[test]
+fn setup_lists_its_accounts_in_the_order_it_was_given_even_when_names_repeat() {
+	let scratch = Scratch::new("create-order");
+	let session = create(
+		"Household",
+		scratch.join("Household"),
+		with_accounts(vec![
+			account("Joint", NewAccountKind::Savings, 100),
+			account("Joint", NewAccountKind::Checking, 200),
+			account("Joint", NewAccountKind::Cash, 300),
+		]),
+	)
+	.unwrap();
+	let totals: Vec<i64> = session
+		.accounts()
+		.unwrap()
+		.accounts
+		.iter()
+		.map(|a| a.total)
+		.collect();
+	assert_eq!(totals, [100, 200, 300]);
+}

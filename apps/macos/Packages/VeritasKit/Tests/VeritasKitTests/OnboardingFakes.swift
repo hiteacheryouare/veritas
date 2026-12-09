@@ -1,0 +1,202 @@
+import Foundation
+import VeritasCore
+import VeritasKit
+
+/// A new budget as the core makes one: starter envelopes, a month with money in it, and writes that stick.
+final class OnboardingSession: BudgetSession, @unchecked Sendable {
+	static let income: Int64 = 300_000
+	static let month = Month(year: 2026, month: 12)
+
+	private struct Envelope {
+		let id: String
+		let name: String
+		let kind: CategoryKind
+		var hidden = false
+	}
+
+	private struct Group {
+		let id: String
+		let name: String
+		var hidden = false
+		var envelopes: [Envelope]
+	}
+
+	let name: String
+	let canExport = false
+	var canUndo = false
+	private(set) var undone = 0
+	private(set) var redone = 0
+	var accountRows: [(id: String, name: String)] = [("checking", "Checking"), ("savings-account", "Savings")]
+	private(set) var commands: [Command] = []
+	private var budgets: [String: Int64] = [:]
+	private var groups: [Group] = [
+		Group(id: "g-usual", name: "Usual Bills", envelopes: [
+			Envelope(id: "rent", name: "Rent", kind: .expense),
+			Envelope(id: "groceries", name: "Groceries", kind: .expense)
+		]),
+		Group(id: "g-fun", name: "Fun", envelopes: [
+			Envelope(id: "dining", name: "Dining Out", kind: .expense),
+			Envelope(id: "hobbies", name: "Hobbies", kind: .expense),
+			Envelope(id: "misc", name: "Miscellaneous", kind: .expense)
+		]),
+		Group(id: "g-save", name: "Saving", envelopes: [
+			Envelope(id: "savings", name: "Savings", kind: .savings),
+			Envelope(id: "vacation", name: "Vacation Fund", kind: .savings),
+			Envelope(id: "principal", name: "Loan Principal", kind: .debtPrincipal),
+			Envelope(id: "interest", name: "Interest and Fees", kind: .expense)
+		]),
+		Group(id: "g-deductions", name: "Paycheck Deductions", envelopes: [
+			Envelope(id: "tax", name: "Income Tax", kind: .expense)
+		])
+	]
+
+	init(name: String = "My Budget") {
+		self.name = name
+	}
+
+	var toBudget: Int64 { Self.income - budgets.values.reduce(0, +) }
+
+	func hidden(_ id: String) -> Bool {
+		groups.flatMap(\.envelopes).first { $0.id == id }?.hidden ?? false
+	}
+
+	func groupHidden(_ id: String) -> Bool {
+		groups.first { $0.id == id }?.hidden ?? false
+	}
+
+	func overview() async throws -> BudgetOverview {
+		let accounts = accountRows.map { SidebarAccount(id: $0.id, name: $0.name, balance: 0) }
+		return BudgetOverview(name: name, directory: URL(filePath: "/tmp/budgets/\(name)"), readOnly: nil, canUndo: canUndo, canRedo: canUndo, accountGroups: [SidebarGroup(name: "Cash", accounts: accounts)])
+	}
+
+	func accounts() async throws -> AccountList {
+		AccountList(accounts: accountRows.map {
+			AccountDetail(id: $0.id, name: $0.name, offBudget: false, closed: false, groupId: nil, cleared: 0, uncleared: 0, total: 0, note: nil, lastReconciled: nil)
+		}, groups: [])
+	}
+
+	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
+		var sheetGroups = groups.map { group in
+			EnvelopeGroup(id: group.id, name: group.name, isIncome: false, hidden: group.hidden, budgeted: 0, spent: 0, available: 0, envelopes: group.envelopes.map { envelope in
+				var row = EnvelopeRow(id: envelope.id, name: envelope.name, hidden: envelope.hidden, budgeted: budgets[envelope.id] ?? 0, spent: 0, available: 0, carryover: false, tone: .neutral, fill: 0, note: nil)
+				row.kind = envelope.kind
+				return row
+			})
+		}
+		let salary = EnvelopeRow(id: "salary", name: "Salary", hidden: false, budgeted: 0, spent: 0, available: 0, carryover: false, tone: .income, fill: 0, note: nil)
+		sheetGroups.append(EnvelopeGroup(id: "income", name: "Income", isIncome: true, hidden: false, budgeted: 0, spent: 0, available: 0, envelopes: [salary]))
+		var sheet = BudgetMonth(
+			month: month, firstMonth: month, lastMonth: month,
+			toBudget: toBudget, toBudgetTone: .neutral, income: Self.income, fromLastMonth: 0, overspentLastMonth: 0, budgeted: 0, forNextMonth: 0, spent: 0, available: 0,
+			groups: sheetGroups, oldScaleNotice: nil
+		)
+		sheet.allAssigned = toBudget == 0
+		return sheet
+	}
+
+	func perform(_ command: Command) async throws {
+		commands.append(command)
+		switch command {
+		case .setCategoryHidden(let id, let hidden):
+			update(envelope: id) { $0.hidden = hidden }
+		case .setCategoryGroupHidden(let id, let hidden):
+			if let index = groups.firstIndex(where: { $0.id == id }) { groups[index].hidden = hidden }
+		case .setBudget(_, let id, let amount):
+			budgets[id] = amount
+		case .moveBudget(_, let amount, let from, let to):
+			if let from { budgets[from, default: 0] -= amount }
+			if let to { budgets[to, default: 0] += amount }
+		case .createCategory(let groupID, let name):
+			guard let index = groups.firstIndex(where: { $0.id == groupID }) else { return }
+			groups[index].envelopes.append(Envelope(id: "new-\(name)", name: name, kind: .expense))
+		default:
+			break
+		}
+	}
+
+	private func update(envelope id: String, _ change: (inout Envelope) -> Void) {
+		for groupIndex in groups.indices {
+			guard let index = groups[groupIndex].envelopes.firstIndex(where: { $0.id == id }) else { continue }
+			change(&groups[groupIndex].envelopes[index])
+		}
+	}
+
+	func bills(today: String) async throws -> [BillSummary] { [] }
+
+	func importPreview(_ request: ImportRequest) async throws -> ImportPreview {
+		let row = ImportPreviewRow(
+			index: 0, date: "2026-01-05", amount: -4_599, payee: "Fernwood Market", notes: nil, splitLines: 0,
+			status: .new, defaultAction: .add, allowedActions: [.skip, .add]
+		)
+		return ImportPreview(
+			provider: "ofx", statements: [ImportStatement(index: 0, label: "Checking", rows: 1)], statement: 0, rows: [row],
+			losses: [], warnings: [], dateOrderAssumed: nil, ledgerBalance: nil, currencyMismatch: nil, startingBalanceDate: nil
+		)
+	}
+	func undo() async throws { undone += 1 }
+	func redo() async throws { redone += 1 }
+	func maintain() async throws {}
+	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
+	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
+	func close() async {}
+}
+
+final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
+	private(set) var created: [NewBudget] = []
+	private(set) var imported: [URL] = []
+	private(set) var trashed: [URL] = []
+	var session = OnboardingSession()
+	var importError: FfiError?
+	/// Holds the next import until it is opened, so a test can act while the workspace is mid-open.
+	var importGate: ImportGate?
+	var createError: FfiError?
+	var accountRows: [(id: String, name: String)]?
+
+	func newBudgetDirectory() -> URL {
+		URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory)
+	}
+
+	func open(directory: URL) async throws -> any BudgetSession { session }
+
+	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession {
+		if let importError { throw importError }
+		if let gate = importGate {
+			importGate = nil
+			await gate.wait()
+		}
+		imported.append(zip)
+		session = OnboardingSession(name: "Imported")
+		return session
+	}
+
+	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession {
+		if let createError { throw createError }
+		created.append(budget)
+		session = OnboardingSession(name: budget.name)
+		if let accountRows { session.accountRows = accountRows }
+		return session
+	}
+
+	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
+	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
+
+	func trashBudget(at folder: URL) async throws {
+		trashed.append(folder)
+	}
+}
+
+@MainActor
+final class ImportGate {
+	private var continuation: CheckedContinuation<Void, Never>?
+
+	func wait() async {
+		await withCheckedContinuation { continuation = $0 }
+	}
+
+	var isWaiting: Bool { continuation != nil }
+
+	func open() {
+		continuation?.resume()
+		continuation = nil
+	}
+}

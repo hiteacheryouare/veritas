@@ -39,7 +39,7 @@ struct DeleteBudgetMenu: View {
 				deleteButton(name: budget.name, folder: budget.folder)
 			}
 		}
-		.disabled(model.phase == .working || (model.overview == nil && model.recents.entries.isEmpty))
+		.disabled(model.phase == .working || model.isOnboardingActive || (model.overview == nil && model.recents.entries.isEmpty))
 		.accessibilityIdentifier("deleteBudgetMenu")
 	}
 

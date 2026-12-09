@@ -1,0 +1,457 @@
+import Foundation
+import Observation
+import VeritasCore
+
+/// What an import found, for the person to confirm before going on.
+public struct ImportSummary: Hashable, Sendable {
+	public let accounts: Int
+	public let envelopes: Int
+	public let bills: Int
+}
+
+/// The conversation that takes over the window to set a budget up: where the
+/// person is, what they have answered, and what each step does to the budget.
+/// Business rules stay in the core; this holds the order and the answers.
+@MainActor
+@Observable
+public final class OnboardingFlow: Identifiable {
+	public enum Entry: Hashable, Sendable {
+		/// The first time Veritas opens, replacing the welcome screen.
+		case firstLaunch
+		/// File, New Budget.
+		case newBudget
+		/// The Budget screen's offer to place the first month's money.
+		case finishSetup
+	}
+
+	public enum Outcome: Hashable, Sendable {
+		/// Left before there was a budget.
+		case dismissed
+		/// Ended on the Budget screen with the first month assigned, or an import confirmed.
+		case landed
+		/// Ended with a budget but without the first assignment.
+		case setUpLater
+	}
+
+	public enum Step: Hashable, CaseIterable, Sendable {
+		case hello
+		case source
+		case importFile
+		case ready
+		case experience
+		case lesson
+		case basics
+		case income
+		case paycheckSavings
+		case accounts
+		case envelopes
+		case bankFile
+		case assign
+	}
+
+	public enum Source: Hashable, CaseIterable, Sendable {
+		case actual
+		case bankFile
+		case fresh
+	}
+
+	public enum Experience: Hashable, CaseIterable, Sendable {
+		case experienced
+		case some
+		case new
+	}
+
+	public let entry: Entry
+	public let setup: NewBudgetSetup
+	public let lesson = PaycheckLesson()
+	public let picks = EnvelopePicks()
+	public private(set) var assign: AssignModel?
+	public private(set) var step: Step
+	public var source = Source.fresh
+	public var experience = Experience.new
+	public var paycheckText = ""
+	public var cadence = DepositCadence.everyTwoWeeks
+	public private(set) var paycheckProblem: String?
+	public private(set) var found: ImportSummary?
+	/// The line the ready screen says about the month that was imported.
+	public private(set) var readyLine: String?
+	public private(set) var isWorking = false
+
+	/// The flow is working, or the workspace is opening a budget for it, such as a retry from the error alert.
+	public var isBusy: Bool { isWorking || workspace.phase == .working }
+	public private(set) var problem: String?
+	/// A budget exists, so the steps that made it can't be walked back through.
+	public private(set) var hasBudget = false
+	public var customEnvelopeName = ""
+	/// The bank file's review, once the person has chosen a file for the bank file step.
+	public private(set) var bankImport: ImportTransactionsModel?
+	/// Where the bank file goes. Unset means the account the paycheck lands in, else the first one.
+	public var bankFileAccountID: String?
+
+	/// The sources the first question offers. The bank file joins when the app can import one.
+	public let sources: [Source]
+	public var finished: (Outcome) -> Void = { _ in }
+
+	@ObservationIgnored private let workspace: WorkspaceModel
+	@ObservationIgnored private let library: any BudgetLibrary
+	@ObservationIgnored private var history: [Step] = []
+	/// The one budget this flow made or imported. It only trashes, hides envelopes in or assigns into that one.
+	@ObservationIgnored private var ownedDirectory: URL?
+	/// The budget that was open when New Budget started, so turning an import down can bring it back.
+	@ObservationIgnored private var previousDirectory: URL?
+	@ObservationIgnored private var depositAccountID: String?
+	@ObservationIgnored private var didImport = false
+	@ObservationIgnored private var isAdvancing = false
+
+	public init(entry: Entry, workspace: WorkspaceModel, library: any BudgetLibrary, offersBankFile: Bool = false, preferredCurrencyCode: String = Locale.current.currency?.identifier ?? "USD") {
+		self.entry = entry
+		self.workspace = workspace
+		self.library = library
+		setup = NewBudgetSetup(library: library, preferredCurrencyCode: preferredCurrencyCode)
+		sources = offersBankFile ? [.actual, .bankFile, .fresh] : [.actual, .fresh]
+		step = entry == .finishSetup ? .assign : .hello
+		hasBudget = entry == .finishSetup
+		let open = workspace.phase == .open ? workspace.overview?.directory : nil
+		if entry == .finishSetup {
+			ownedDirectory = open
+		} else {
+			previousDirectory = open
+		}
+	}
+
+	/// Whether the budget that is open is the one this flow made or imported.
+	public var ownsOpenBudget: Bool {
+		guard workspace.phase == .open, let owned = ownedDirectory, let open = workspace.overview?.directory else { return false }
+		return owned.standardizedFileURL == open.standardizedFileURL
+	}
+
+	private func requireOwnBudget() -> Bool {
+		guard ownsOpenBudget else {
+			problem = OnboardingWords.Chrome.budgetChanged
+			return false
+		}
+		return true
+	}
+
+	/// The directory of a budget that just opened, or `nil` when the open failed and the old one is still showing.
+	private func newlyOpenedDirectory(since before: URL?) -> URL? {
+		guard workspace.phase == .open, let now = workspace.overview?.directory else { return nil }
+		guard now.standardizedFileURL != before?.standardizedFileURL else { return nil }
+		return now
+	}
+
+	/// The steps this person will see, given what they have answered so far.
+	public var path: [Step] {
+		if entry == .finishSetup { return [.assign] }
+		var path: [Step] = [.hello, .source]
+		if source == .actual { return path + [.importFile, .ready] }
+		path.append(.experience)
+		if experience != .experienced { path.append(.lesson) }
+		path += [.basics, .income, .paycheckSavings, .accounts, .envelopes]
+		if source == .bankFile { path.append(.bankFile) }
+		path.append(.assign)
+		return path
+	}
+
+	/// How far along the path the person is, 0 to 1.
+	public var progress: Double {
+		let path = path
+		guard path.count > 1, let index = path.firstIndex(of: step) else { return 0 }
+		return Double(index) / Double(path.count - 1)
+	}
+
+	public var canGoBack: Bool {
+		guard !isBusy, let previous = history.last else { return false }
+		return !(hasBudget && Self.makesTheBudget.contains(previous))
+	}
+
+	public var canContinue: Bool {
+		guard !isBusy else { return false }
+		switch step {
+		case .basics: return setup.hasValidName && setup.canCreate
+		case .importFile: return found != nil
+		default: return true
+		}
+	}
+
+	public var isLastStep: Bool { path.last == step }
+
+	private static let makesTheBudget: Set<Step> = [.hello, .source, .importFile, .ready, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts]
+
+	public func loadCurrencies() async {
+		await setup.loadCurrencies()
+	}
+
+	/// The person's one action on the current step: Continue, or its last-step equivalent.
+	/// `from` is the step the person was looking at. A second Return from that same screen, such as a
+	/// field's submit and the default button together, arrives after the step changed and is dropped.
+	public func advance(from shown: Step? = nil) async {
+		guard canContinue, !isAdvancing, shown == nil || shown == step else { return }
+		isAdvancing = true
+		defer { isAdvancing = false }
+		problem = nil
+		switch step {
+		case .income:
+			guard await checkPaycheck() else { return }
+			moveOn()
+		case .accounts:
+			await createBudget()
+		case .envelopes:
+			await applyPicks()
+		case .bankFile:
+			guard requireOwnBudget() else { return }
+			moveOn()
+		case .assign:
+			finish(assign?.isAllAssigned == true ? .landed : .setUpLater)
+		case .ready:
+			finish(.landed)
+		default:
+			moveOn()
+		}
+	}
+
+	/// "I'll do this later": ends with the budget made and the first assignment left for the Budget screen.
+	public func skipAssignment() {
+		guard step == .assign else { return }
+		finish(.setUpLater)
+	}
+
+	public func goBack() async {
+		guard canGoBack, let previous = history.popLast() else { return }
+		problem = nil
+		step = previous
+	}
+
+	/// Leaving early. With a budget made, the first assignment is left for the Budget screen.
+	public func close() {
+		guard !isBusy else { return }
+		guard hasBudget, entry != .finishSetup else { return finish(.dismissed) }
+		finish(didImport ? .landed : .setUpLater)
+	}
+
+	public func choose(source: Source) {
+		self.source = source
+	}
+
+	public func choose(experience: Experience) {
+		self.experience = experience
+	}
+
+	// MARK: Import
+
+	public func importActualZip(_ zip: URL) async {
+		guard step == .importFile, !isBusy else { return }
+		isWorking = true
+		defer { isWorking = false }
+		let before = workspace.overview?.directory
+		let finish: @MainActor () async -> Void = { [weak self] in await self?.finishImport(since: before) }
+		await workspace.importActualZip(zip, then: finish)
+		await finish()
+	}
+
+	/// Takes the budget the import opened as this flow's own. A retry from the error alert arrives here too.
+	private func finishImport(since before: URL?) async {
+		guard step == .importFile, !didImport, let imported = newlyOpenedDirectory(since: before) else { return }
+		isWorking = true
+		defer { isWorking = false }
+		ownedDirectory = imported
+		didImport = true
+		hasBudget = true
+		found = await summarize()
+		readyLine = await readyLineForImport()
+	}
+
+	/// "Choose a different file": the budget just read is sent to the Trash, not kept beside the next.
+	/// The budget that was open before New Budget started comes back.
+	public func discardImport() async {
+		guard !isBusy, didImport, ownsOpenBudget else { return }
+		isWorking = true
+		defer { isWorking = false }
+		await workspace.discardOpenBudget()
+		hasBudget = false
+		didImport = false
+		ownedDirectory = nil
+		found = nil
+		readyLine = nil
+		if let previousDirectory {
+			await workspace.reopen(directory: previousDirectory)
+		}
+	}
+
+	private func summarize() async -> ImportSummary? {
+		guard let overview = workspace.overview else { return nil }
+		let today = WorkspaceModel.today()
+		let sheet = await workspace.budgetMonth(BudgetScreenModel.currentMonth())
+		let bills = await workspace.report { try await $0.bills(today: today) }?.count ?? 0
+		return ImportSummary(
+			accounts: overview.accountGroups.reduce(0) { $0 + $1.accounts.count },
+			envelopes: sheet?.groups.filter { !$0.isIncome && !$0.hidden }.reduce(0) { $0 + $1.envelopes.filter { !$0.hidden }.count } ?? 0,
+			bills: bills
+		)
+	}
+
+	private func readyLineForImport() async -> String? {
+		let month = BudgetScreenModel.currentMonth()
+		guard let sheet = await workspace.budgetMonth(month) else { return nil }
+		let name = month.date()?.formatted(.dateTime.month(.wide)) ?? ""
+		return OnboardingWords.Ready.line(toBudget: workspace.format.currency(abs(sheet.toBudget)), month: name, isAssigned: sheet.toBudget == 0, isOver: sheet.toBudget < 0)
+	}
+
+	// MARK: Setup
+
+	private func checkPaycheck() async -> Bool {
+		paycheckProblem = nil
+		let text = paycheckText.trimmingCharacters(in: .whitespaces)
+		guard !text.isEmpty else { return true }
+		do {
+			_ = try await library.evaluateAmount(text, style: setup.numberStyle)
+			return true
+		} catch {
+			paycheckProblem = "Can't read \(text) as an amount."
+			return false
+		}
+	}
+
+	/// The net amount that lands in the account per paycheck, in minor units, when one was given.
+	private func typicalDepositAmount() async -> Int64? {
+		let text = paycheckText.trimmingCharacters(in: .whitespaces)
+		guard !text.isEmpty, let amount = try? await library.evaluateAmount(text, style: setup.numberStyle), amount > 0 else { return nil }
+		return amount
+	}
+
+	/// The first checking account the person kept, which is where a paycheck most likely lands.
+	private func depositAccount() async -> String? {
+		let kept = setup.accounts.filter { $0.isOn && !$0.isBlank }
+		guard let index = kept.firstIndex(where: { $0.type == .checking }) else { return nil }
+		let name = kept[index].name.trimmingCharacters(in: .whitespaces)
+		let rank = kept[..<index].filter { $0.name.trimmingCharacters(in: .whitespaces) == name && Self.isOnBudget($0.type) }.count
+		guard let list = await workspace.report({ try await $0.accounts() }) else { return nil }
+		let created = list.accounts.filter { $0.name == name && !$0.offBudget && !$0.closed }
+		return created.indices.contains(rank) ? created[rank].id : nil
+	}
+
+	private static func isOnBudget(_ type: NewAccountKind) -> Bool {
+		type.group == .cash || type.group == .credit
+	}
+
+	private func createBudget() async {
+		isWorking = true
+		defer { isWorking = false }
+		guard let budget = await setup.budget() else { return }
+		let amount = await typicalDepositAmount()
+		let before = workspace.overview?.directory
+		let finish: @MainActor () async -> Void = { [weak self] in await self?.finishCreating(since: before, depositing: amount) }
+		await workspace.createBudget(budget, then: finish)
+		await finish()
+	}
+
+	/// Takes the budget that was just created as this flow's own and moves on. A retry from the error alert arrives here too.
+	private func finishCreating(since before: URL?, depositing amount: Int64?) async {
+		guard step == .accounts, !hasBudget, let created = newlyOpenedDirectory(since: before) else { return }
+		isWorking = true
+		defer { isWorking = false }
+		ownedDirectory = created
+		hasBudget = true
+		depositAccountID = await depositAccount()
+		if let amount {
+			_ = await workspace.perform(.setTypicalDeposit(deposit: TypicalDepositInput(amount: amount, cadence: cadence, accountId: depositAccountID)))
+		}
+		await loadPicks()
+		moveOn()
+	}
+
+	private func loadPicks() async {
+		guard let sheet = await workspace.budgetMonth(BudgetScreenModel.currentMonth()) else { return }
+		picks.load(from: sheet, keepingChoices: true, alsoPicking: loanEnvelopes)
+	}
+
+	/// A loan's payment writes into Loan Principal and Interest and Fees, so they are picked with the first loan.
+	private var loanEnvelopes: Set<String> {
+		let loans = setup.accounts.filter { $0.isOn && !$0.isBlank && $0.type.group == .loans }
+		guard !loans.isEmpty else { return [] }
+		var names: Set<String> = ["Loan Principal", "Interest and Fees"]
+		if loans.contains(where: { $0.type == .mortgage }) { names.insert("Mortgage Escrow") }
+		return names
+	}
+
+	/// Hides what was not picked, then opens the assignment on what was.
+	private func applyPicks() async {
+		guard requireOwnBudget() else { return }
+		isWorking = true
+		defer { isWorking = false }
+		for command in picks.commands {
+			guard await workspace.perform(command) else { return }
+		}
+		await loadPicks()
+		await startAssign()
+		moveOn()
+	}
+
+	/// A new envelope joins the picks, in the group that holds Miscellaneous or else the last one.
+	public func addCustomEnvelope() async {
+		let name = customEnvelopeName.trimmingCharacters(in: .whitespaces)
+		guard !name.isEmpty, requireOwnBudget(), let group = picks.groups.first(where: { $0.envelopes.contains { $0.name == "Miscellaneous" } }) ?? picks.groups.last else { return }
+		guard await workspace.perform(.createCategory(groupId: group.id, name: name)) else { return }
+		customEnvelopeName = ""
+		await loadPicks()
+		if let created = picks.groups.flatMap(\.envelopes).last(where: { $0.name == name }), !created.isPicked {
+			picks.toggle(created.id)
+		}
+	}
+
+	private func startAssign() async {
+		guard requireOwnBudget() else { return }
+		let model = AssignModel(workspace: workspace, ownsBudget: { [weak self] in self?.ownsOpenBudget == true })
+		assign = model
+		await model.load()
+	}
+
+	/// For the Budget screen's offer: opens straight on the assignment.
+	public func startAtAssignment() async {
+		guard entry == .finishSetup else { return }
+		await startAssign()
+	}
+
+	// MARK: Bank file
+
+	/// The accounts a bank file can go into, which are the ones the budget just made.
+	public var bankFileAccounts: [(id: String, name: String)] {
+		(workspace.overview?.accounts ?? []).filter { !$0.isInactive }.map { ($0.id, $0.name) }
+	}
+
+	public var bankFileTarget: (id: String, name: String)? {
+		let accounts = bankFileAccounts
+		return accounts.first { $0.id == bankFileAccountID } ?? accounts.first { $0.id == depositAccountID } ?? accounts.first
+	}
+
+	/// Opens the file picker. The window hands the chosen file back through `reviewBankFile`.
+	public func chooseBankFile() {
+		guard step == .bankFile, requireOwnBudget() else { return }
+		workspace.isTransactionFilePickerShown = true
+	}
+
+	/// Opens the review for the chosen file, into the account the person picked.
+	public func reviewBankFile(_ file: Data, named name: String) {
+		guard step == .bankFile, requireOwnBudget(), let target = bankFileTarget else { return }
+		let model = ImportTransactionsModel(workspace: workspace, file: file, fileName: name, accountID: target.id, accountName: target.name)
+		bankImport = model
+		workspace.transactionImport = model
+	}
+
+	/// What the review wrote, once the person applied it.
+	public var bankFileResult: String? {
+		guard let bankImport, let count = bankImport.appliedCount else { return nil }
+		return OnboardingWords.BankFile.added(count, into: bankImport.accountName)
+	}
+
+	private func moveOn() {
+		let path = path
+		guard let index = path.firstIndex(of: step), index + 1 < path.count else { return }
+		history.append(step)
+		step = path[index + 1]
+	}
+
+	private func finish(_ outcome: Outcome) {
+		finished(outcome)
+	}
+}

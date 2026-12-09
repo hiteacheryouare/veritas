@@ -1,3 +1,5 @@
+import VeritasCore
+
 /// Every place the sidebar, the Go menu and the command palette can take you.
 public enum Screen: String, CaseIterable, Codable, Sendable {
 	case budget
@@ -69,9 +71,33 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 	}
 }
 
+/// A register over several accounts at once (ST-12).
+public enum CombinedRegister: String, CaseIterable, Hashable, Sendable {
+	case all
+	case onBudget
+	case offBudget
+
+	public var title: String {
+		switch self {
+		case .all: "All accounts"
+		case .onBudget: "On budget"
+		case .offBudget: "Off budget"
+		}
+	}
+
+	public var scope: RegisterScope {
+		switch self {
+		case .all: .all
+		case .onBudget: .onBudget
+		case .offBudget: .offBudget
+		}
+	}
+}
+
 public enum Destination: Hashable, Sendable {
 	case screen(Screen)
 	case account(id: String)
+	case combined(CombinedRegister)
 	case goal(id: String)
 	/// A report opened full size. Net Profit and the Sankey keep their own screens.
 	case report(ReportRef)
@@ -81,7 +107,7 @@ public enum Destination: Hashable, Sendable {
 	public var section: Screen {
 		switch self {
 		case .screen(let screen): screen.section
-		case .account: .accounts
+		case .account, .combined: .accounts
 		case .goal: .goals
 		case .report: .reports
 		}
@@ -90,13 +116,17 @@ public enum Destination: Hashable, Sendable {
 	/// Whether the sidebar's own row for `section` marks this destination.
 	/// An account has a row of its own, so Accounts doesn't.
 	public var marksSectionRow: Bool {
-		if case .account = self { false } else { true }
+		switch self {
+		case .account, .combined: false
+		default: true
+		}
 	}
 }
 
 /// A plain string, so a window can keep its place in scene storage.
 extension Destination: RawRepresentable {
 	private static let accountPrefix = "account:"
+	private static let combinedPrefix = "combined:"
 	private static let goalPrefix = "goal:"
 	private static let reportPrefix = "report:"
 
@@ -105,6 +135,9 @@ extension Destination: RawRepresentable {
 			let id = String(rawValue.dropFirst(Self.accountPrefix.count))
 			guard !id.isEmpty else { return nil }
 			self = .account(id: id)
+		} else if rawValue.hasPrefix(Self.combinedPrefix) {
+			guard let register = CombinedRegister(rawValue: String(rawValue.dropFirst(Self.combinedPrefix.count))) else { return nil }
+			self = .combined(register)
 		} else if rawValue.hasPrefix(Self.goalPrefix) {
 			let id = String(rawValue.dropFirst(Self.goalPrefix.count))
 			guard !id.isEmpty else { return nil }
@@ -123,6 +156,7 @@ extension Destination: RawRepresentable {
 		switch self {
 		case .screen(let screen): screen.rawValue
 		case .account(let id): Self.accountPrefix + id
+		case .combined(let register): Self.combinedPrefix + register.rawValue
 		case .goal(let id): Self.goalPrefix + id
 		case .report(let report): Self.reportPrefix + report.rawValue
 		}

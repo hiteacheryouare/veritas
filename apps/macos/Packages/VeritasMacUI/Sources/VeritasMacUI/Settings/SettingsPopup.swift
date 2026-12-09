@@ -210,6 +210,8 @@ struct SettingsPopup: View {
 			if let assistant {
 				AssistantSettingsView(settings: assistant)
 			}
+		case .advanced:
+			AdvancedSettingsView(model: model)
 		}
 	}
 

@@ -72,6 +72,7 @@ extension BudgetSession {
 	var canEditDashboards: Bool { false }
 	func accounts() async throws -> AccountList { AccountList(accounts: [], groups: []) }
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage { RegisterPage(total: 0, rows: []) }
+	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals { RegisterTotals(balance: 0, cleared: 0, uncleared: 0, filtered: nil) }
 	func registerRow(_ id: String) async throws -> RegisterRow { throw FfiError.NotFound(entity: "transaction", id: id) }
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { false }
 	func payees() async throws -> [PayeeDetail] { [] }
