@@ -79,6 +79,16 @@ struct VeritasCommands: Commands {
 				Task { await ExportPanel.saveCSV(for: model) }
 			}
 			.disabled(!isOpen)
+			Button("Export as YNAB CSV…") {
+				guard let model else { return }
+				Task { await ExportPanel.saveYNAB(for: model) }
+			}
+			.disabled(!isOpen)
+			Button("Export as OFX…") {
+				guard let model else { return }
+				Task { await ExportPanel.saveOFX(for: model) }
+			}
+			.disabled(!isOpen)
 			Button("Share with an AI…") { model?.perform(.shareWithAI) }
 				.disabled(!isOpen || pageCovered)
 			Button("Upgrade to Veritas Features…") { model?.showUpgrade() }
