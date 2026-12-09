@@ -765,6 +765,33 @@ pub fn delete(data: &BudgetData, id: &TransactionId) -> Result<Vec<Row>, CoreErr
 	Ok(rows)
 }
 
+/// `delete` for several rows as one write, as Actual's batch delete does.
+/// A row that an earlier row's cascade already removed (its transfer's
+/// other leg, a payment's split) is skipped rather than reported missing.
+pub fn delete_many(data: &BudgetData, ids: &[TransactionId]) -> Result<Vec<Row>, CoreError> {
+	if ids.is_empty() {
+		return Err(CoreError::Invalid(
+			"Select at least one transaction to delete.".to_owned(),
+		));
+	}
+	let mut gone: BTreeSet<TransactionId> = BTreeSet::new();
+	let mut rows = Vec::new();
+	for id in ids {
+		if gone.contains(id) {
+			continue;
+		}
+		for row in delete(data, id)? {
+			if let Row::Transaction(transaction) = &row
+				&& transaction.tombstone
+			{
+				gone.insert(transaction.id.clone());
+			}
+			rows.push(row);
+		}
+	}
+	Ok(rows)
+}
+
 /// The split a row's transfer counterpart is a line of, if it is one.
 pub fn counterpart_parent(data: &BudgetData, row: &Transaction) -> Option<TransactionId> {
 	let other = data

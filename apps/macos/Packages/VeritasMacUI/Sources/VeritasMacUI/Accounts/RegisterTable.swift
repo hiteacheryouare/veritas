@@ -330,7 +330,7 @@ final class RegisterNSTable: NSTableView {
 	/// instead of asking `accessibilityRows()`.
 	@available(macOS, deprecated: 10.10, message: "AppKit still reads a table's rows here")
 	override func accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
-		guard [.rows, .visibleRows, .selectedRows, .children].contains(attribute) else {
+		guard Self.rowAttributes.contains(attribute) else {
 			return super.accessibilityAttributeValue(attribute)
 		}
 		// AppKit calls this on the main thread; the value only passes back to it.
@@ -345,6 +345,30 @@ final class RegisterNSTable: NSTableView {
 		}
 		return value
 	}
+
+	/// A client that pages a long list reads it here, where AppKit would also
+	/// answer with its own rows.
+	@available(macOS, deprecated: 10.10, message: "AppKit still pages a table's rows here")
+	override func accessibilityArrayAttributeCount(_ attribute: NSAccessibility.Attribute) -> Int {
+		guard Self.rowAttributes.contains(attribute) else { return super.accessibilityArrayAttributeCount(attribute) }
+		return (accessibilityAttributeValue(attribute) as? NSArray)?.count ?? 0
+	}
+
+	@available(macOS, deprecated: 10.10, message: "AppKit still pages a table's rows here")
+	override func accessibilityArrayAttributeValues(_ attribute: NSAccessibility.Attribute, index: Int, maxCount: Int) -> [Any] {
+		guard Self.rowAttributes.contains(attribute) else {
+			return super.accessibilityArrayAttributeValues(attribute, index: index, maxCount: maxCount)
+		}
+		guard let all = accessibilityAttributeValue(attribute) as? NSArray, index >= 0 else { return [] }
+		let count = max(0, min(all.count - index, maxCount))
+		return (index..<(index + count)).map { all.object(at: $0) }
+	}
+
+	override func accessibilityIndex(ofChild child: Any) -> Int {
+		(child as? RegisterRowElement)?.accessibilityIndex() ?? super.accessibilityIndex(ofChild: child)
+	}
+
+	private nonisolated static let rowAttributes: [NSAccessibility.Attribute] = [.rows, .visibleRows, .selectedRows, .children]
 
 	func screenFrame(_ rect: NSRect) -> NSRect {
 		guard let window else { return .zero }

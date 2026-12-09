@@ -33,11 +33,18 @@ enum LaunchEnvironment {
 		if StubLaunch.current != nil || RealCoreLaunch.isOn, let defaults = UserDefaults(suiteName: "veritas-ui-test-tour") {
 			defaults.removePersistentDomain(forName: "veritas-ui-test-tour")
 			defaults.set(!UserDefaults.standard.bool(forKey: "VeritasTour"), forKey: GuidedTour.finishedKey)
+			defaults.set(!UserDefaults.standard.bool(forKey: "VeritasOnboarding"), forKey: FirstTimeHints.onboardingSeenKey)
 			return defaults
 		}
 		#endif
 		return .standard
 	}()
+
+	/// Whether onboarding has run, and the hints Settings can bring back. UI tests
+	/// get onboarding already seen, unless they pass `-VeritasOnboarding YES`.
+	@MainActor static var hints: FirstTimeHints {
+		FirstTimeHints(defaults: tourDefaults)
+	}
 
 	/// The launch logo, for every window that opens. UI tests skip it unless
 	/// they pass `-VeritasLaunchSplash YES`, and then only the first window gets

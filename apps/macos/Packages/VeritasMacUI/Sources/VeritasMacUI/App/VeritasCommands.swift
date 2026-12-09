@@ -29,6 +29,7 @@ struct VeritasCommands: Commands {
 	}
 
 	private var pageCovered: Bool { model?.isPageCovered == true }
+	private var isOnboarding: Bool { model?.isOnboardingActive == true }
 	private var storyOpen: Bool { model?.wrappedStoryYear != nil }
 
 	var body: some Commands {
@@ -38,7 +39,7 @@ struct VeritasCommands: Commands {
 		CommandGroup(replacing: .appSettings) {
 			Button("Settings…") { model?.go(to: .screen(.settings)) }
 				.keyboardShortcut(",")
-				.disabled(!isOpen)
+				.disabled(!isOpen || isOnboarding)
 		}
 		CommandGroup(replacing: .newItem) {
 			Button("Add Transaction…") { model?.perform(.addTransaction) }
@@ -48,10 +49,10 @@ struct VeritasCommands: Commands {
 				.keyboardShortcut("n", modifiers: [.command, .option])
 			Divider()
 			Button("New Budget…") { model?.startNewBudget() }
-				.disabled(model == nil || model?.phase == .working)
+				.disabled(model == nil || model?.phase == .working || pageCovered)
 			Button("Open Budget…") { model?.showOpenPicker() }
 				.keyboardShortcut("o")
-				.disabled(model == nil || model?.phase == .working)
+				.disabled(model == nil || model?.phase == .working || pageCovered)
 			Menu("Open Recent") {
 				if let model {
 					RecentBudgetItems(model: model)
@@ -59,45 +60,45 @@ struct VeritasCommands: Commands {
 					Button("Clear Menu") { model.recents.clear() }
 				}
 			}
-			.disabled(model == nil || model?.phase == .working || model?.recents.entries.isEmpty != false)
+			.disabled(model == nil || model?.phase == .working || pageCovered || model?.recents.entries.isEmpty != false)
 			Button("Import from Actual…") { model?.isImportPanelShown = true }
-				.disabled(model == nil || model?.phase == .working)
+				.disabled(model == nil || model?.phase == .working || pageCovered)
 			Button("Import Transactions…") { model?.isTransactionFilePickerShown = true }
-				.disabled(model?.importTargetAccount == nil)
+				.disabled(model?.importTargetAccount == nil || pageCovered)
 			Button("Export to Actual…") {
 				guard let model else { return }
 				Task { await ExportPanel.run(for: model) }
 			}
-			.disabled(!isOpen || model?.canExport != true)
+			.disabled(!isOpen || model?.canExport != true || pageCovered)
 			Button("Export as JSON…") {
 				guard let model else { return }
 				Task { await ExportPanel.saveJSON(for: model) }
 			}
-			.disabled(!isOpen)
+			.disabled(!isOpen || pageCovered)
 			Button("Export as CSV…") {
 				guard let model else { return }
 				Task { await ExportPanel.saveCSV(for: model) }
 			}
-			.disabled(!isOpen)
+			.disabled(!isOpen || pageCovered)
 			Button("Export as YNAB CSV…") {
 				guard let model else { return }
 				Task { await ExportPanel.saveYNAB(for: model) }
 			}
-			.disabled(!isOpen)
+			.disabled(!isOpen || pageCovered)
 			Button("Export as OFX…") {
 				guard let model else { return }
 				Task { await ExportPanel.saveOFX(for: model) }
 			}
-			.disabled(!isOpen)
+			.disabled(!isOpen || pageCovered)
 			Button("Share with an AI…") { model?.perform(.shareWithAI) }
 				.disabled(!isOpen || pageCovered)
 			Button("Upgrade to Veritas Features…") { model?.showUpgrade() }
-				.disabled(!isOpen || model?.readOnly != nil)
+				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
 			Button("Close Budget") {
 				guard let model else { return }
 				Task { await model.closeBudget() }
 			}
-			.disabled(!isOpen)
+			.disabled(!isOpen || pageCovered)
 			if let model {
 				DeleteBudgetMenu(model: model)
 			}
@@ -105,10 +106,10 @@ struct VeritasCommands: Commands {
 		CommandGroup(replacing: .undoRedo) {
 			Button(fieldUndo.undoTitle ?? model?.undoMenuTitle ?? UndoMenuTitle.undo(nil)) { undo(redo: false) }
 				.keyboardShortcut("z")
-				.disabled((fieldUndo.undoTitle == nil && model?.canUndo != true) || storyOpen)
+				.disabled((fieldUndo.undoTitle == nil && (model?.canUndo != true || isOnboarding)) || storyOpen)
 			Button(fieldUndo.redoTitle ?? model?.redoMenuTitle ?? UndoMenuTitle.redo(nil)) { undo(redo: true) }
 				.keyboardShortcut("z", modifiers: [.command, .shift])
-				.disabled((fieldUndo.redoTitle == nil && model?.canRedo != true) || storyOpen)
+				.disabled((fieldUndo.redoTitle == nil && (model?.canRedo != true || isOnboarding)) || storyOpen)
 		}
 		CommandGroup(after: .pasteboard) {
 			Divider()
@@ -143,11 +144,16 @@ struct VeritasCommands: Commands {
 				.disabled(!isOpen || pageCovered)
 		}
 		CommandGroup(after: .help) {
-			Button("Show Tour") {
+			Button("Replay the budgeting lesson") { model?.replayLesson() }
+				.disabled(model == nil || isOnboarding || model?.phase == .working)
+			Button("Show the tour again") {
 				guard let model, let tour else { return }
 				Task { tour.replay(await model.tourBudget()) }
 			}
-			.disabled(!isOpen || tour == nil || storyOpen)
+			.disabled(!isOpen || tour == nil || storyOpen || isOnboarding)
+			if let article = LearnArticle.zeroSumBudgeting {
+				Link(LearnArticle.linkTitle, destination: article)
+			}
 		}
 		CommandMenu("Transactions") {
 			Button("Make Transfer") { registerActions?.makeTransfer?() }

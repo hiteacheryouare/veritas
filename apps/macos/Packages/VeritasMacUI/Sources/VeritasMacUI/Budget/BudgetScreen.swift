@@ -88,6 +88,20 @@ struct BudgetScreen: View {
 		}
 		.overlay { if screen.sheet == nil { ScreenState(kind: .loading) } }
 		.overlay { ConfettiBurstView(trigger: celebrations) }
+		.overlay(alignment: .topLeading) {
+			// Stands in for the month stepper, which sits in the toolbar out of the overlay's reach.
+			Color.clear
+				.frame(width: 260, height: 1)
+				.tourAnchor(.month, ringed: false)
+				.allowsHitTesting(false)
+		}
+		.overlay(alignment: .topTrailing) {
+			// Stands in for Move budget, the toolbar's last button.
+			Color.clear
+				.frame(width: 140, height: 1)
+				.tourAnchor(.more, ringed: false)
+				.allowsHitTesting(false)
+		}
 		.background(.surfaceWindow)
 		.focusable()
 		.focusEffectDisabled()
@@ -157,6 +171,9 @@ struct BudgetScreen: View {
 		}
 		.task { await screen.open() }
 		.onChange(of: workspace.changeCount) { Task { await screen.load() } }
+		.onChange(of: screen.sheet?.allAssigned == true) { _, assigned in
+			if assigned { workspace.setupFinished() }
+		}
 		// Closing the amount field would leave keyboard focus with the sidebar.
 		// The field takes first responder through AppKit, so SwiftUI may still
 		// think the screen has focus: clear it, then set it on the next turn.

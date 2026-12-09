@@ -70,7 +70,7 @@ final class CurrencyJourneyTests: XCTestCase {
 		return app
 	}
 
-	/// New Budget with no accounts and no paycheck plans.
+	/// New Budget through the conversation, with its default accounts.
 	@MainActor
 	private func createBudget(_ app: XCUIApplication, named name: String, currency: String, first: Bool = false) {
 		if first {
@@ -80,19 +80,7 @@ final class CurrencyJourneyTests: XCTestCase {
 			app.menuBars.menuBarItems["File"].click()
 			app.menuBars.menuItems["New Budget…"].click()
 		}
-		let field = app.textFields["newBudget.name"]
-		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText(name)
-		let picker = app.popUpButtons["newBudget.currency"]
-		XCTAssertTrue(waitUntil { picker.isEnabled })
-		picker.click()
-		app.menuItems[currency].click()
-		for step in ["accounts", "paycheckSavings"] {
-			app.buttons["newBudget.continue"].click()
-			XCTAssertTrue(app.descendants(matching: .any)["newBudget.\(step)"].waitForExistence(timeout: 5), step)
-		}
-		app.buttons["newBudget.continue"].click()
-		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 15))
+		app.createBudgetThroughOnboarding(named: name, currency: currency)
 		XCTAssertTrue(firstBudgetedCell(app).waitForExistence(timeout: 10))
 	}
 

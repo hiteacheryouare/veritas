@@ -145,12 +145,18 @@ struct RealCoreBillsScreenTests {
 		}
 	}
 
+	/// A model whose maintenance never ticks, so the schedule service runs only when the test opens the budget.
+	/// The default tick comes after 2 seconds while the open check is still running, which a loaded run reaches.
+	private func untickingWorkspace(_ library: CoreBudgetLibrary) -> WorkspaceModel {
+		WorkspaceModel(library: library, format: MoneyFormat(), maintenanceInterval: .seconds(3600), checkingInterval: .seconds(3600))
+	}
+
 	@Test func aScheduleRunThatFailsOnOpenShowsItsBannerRightAwayAndTheNextGoodRunClearsIt() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		let library = CoreBudgetLibrary(budgetsDirectory: budgets)
 		let today = WorkspaceModel.today()
-		let setup = WorkspaceModel(library: library, format: MoneyFormat())
+		let setup = untickingWorkspace(library)
 		await setup.importActualZip(RealBudget.fixture("all-features"))
 		let directory = try #require(setup.overview?.directory)
 		let payee = try await BillsOnOpenTests.disk(directory) { session in
@@ -168,7 +174,7 @@ struct RealCoreBillsScreenTests {
 			"CREATE TRIGGER no_posting BEFORE INSERT ON transactions BEGIN SELECT RAISE(ABORT, 'disk refused the write'); END"
 		)
 
-		let workspace = WorkspaceModel(library: library, format: MoneyFormat())
+		let workspace = untickingWorkspace(library)
 		await workspace.reopen(directory: directory)
 		try #require(workspace.phase == .open)
 		#expect(try await BillsOnOpenTests.posts(directory, "storage-today").isEmpty, "the failed run posted nothing")

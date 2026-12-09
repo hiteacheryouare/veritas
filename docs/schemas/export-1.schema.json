@@ -854,7 +854,8 @@
             "type": "object",
             "properties": {
               "key": {
-                "type": "string"
+                "type": "string",
+                "description": "A Veritas setting id: entity_name, migration.offered, migration.dismissed, amount_scale or paycheck.typical_deposit. The importer refuses any other."
               },
               "value": {
                 "type": "string"
