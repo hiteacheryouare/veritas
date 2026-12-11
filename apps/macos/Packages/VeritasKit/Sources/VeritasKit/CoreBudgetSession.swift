@@ -98,6 +98,16 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.cancellable { try await session.exportCsv(cancel: $0) }
 	}
 
+	func exportYnabCsv(today: String) async throws -> ExportedFile {
+		let session = session
+		return try await Core.cancellable { try await session.exportYnabCsv(today: today, cancel: $0) }
+	}
+
+	func exportOfx(now: Int64) async throws -> ExportedFile {
+		let session = session
+		return try await Core.cancellable { try await session.exportOfx(now: now, cancel: $0) }
+	}
+
 	func undo() async throws {
 		let session = session
 		_ = try await Core.run { try session.undo() }

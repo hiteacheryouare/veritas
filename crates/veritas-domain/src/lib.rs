@@ -16,6 +16,7 @@ mod model;
 mod money;
 mod new_budget;
 mod scenario;
+mod sha256;
 mod store;
 mod text;
 
@@ -44,6 +45,7 @@ pub use model::*;
 pub use money::Money;
 pub use new_budget::{LoanTerms, NewAccount, NewAccountKind, NewBudget, NumberFormat, NumberStyle};
 pub use scenario::{Cadence, IncomeDelta, Scenario, ScenarioChange, ScenarioEvent};
+pub use sha256::{sha256, sha256_hex};
 pub use store::{Store, StoreTransaction};
 pub use text::{
 	MAX_EMOJI_BYTES, MAX_SYMBOL_CHARS, is_goal_icon, is_js_whitespace, is_single_emoji,

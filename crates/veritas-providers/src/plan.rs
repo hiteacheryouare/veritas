@@ -179,6 +179,28 @@ pub enum LossKind {
 	MemorizedTransactions,
 	ActualOnlyData,
 	Rules,
+	/// XL1 and XL8: what the format can't carry at all.
+	ExportCannotCarry,
+	/// XL2: a split written as its total.
+	SplitsAsTotal,
+	/// XL3: a transfer written as an ordinary row.
+	TransferLinkLost,
+	/// XL4: an opening-balance row written as an ordinary row.
+	OpeningRowsOrdinary,
+	/// XL5: text that got a leading apostrophe.
+	GuardedText,
+	/// XL6: text cut to OFX's limits.
+	TextShortened,
+	/// XL7: characters XML can't hold.
+	CharactersReplaced,
+	/// XL9: what the plan file covers.
+	PlanFileScope,
+	/// XL10: a reconciliation row written as an ordinary row.
+	ReconciliationRowsOrdinary,
+	/// XL11: a valuation row written as an ordinary row.
+	ValuationRowsOrdinary,
+	/// XL12: what an unlinked transfer row may become in YNAB.
+	TransferInYnab,
 	DateFormatMismatch,
 	ChooseDecimalMark,
 	TagsChanged,

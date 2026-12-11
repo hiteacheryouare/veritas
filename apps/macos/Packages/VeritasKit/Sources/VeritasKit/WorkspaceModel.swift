@@ -359,6 +359,46 @@ public final class WorkspaceModel {
 		}
 	}
 
+	/// Has the core write an export without saving it, so the shell can show
+	/// what the file leaves out before the user picks where it goes (XPR-2).
+	/// A failure is shown here and gives `nil`.
+	public func prepareExport(_ make: @Sendable (any BudgetSession) async throws -> ExportedFile) async -> ExportedFile? {
+		guard let session else { return nil }
+		do {
+			return try await make(session)
+		} catch {
+			present(error, during: .export)
+			return nil
+		}
+	}
+
+	/// D86 phase 5: the YNAB-compatible CSV zip, with the Budget screen's figures in its plan file.
+	public func prepareYnabExport() async -> ExportedFile? {
+		let today = Self.today()
+		return await prepareExport { try await $0.exportYnabCsv(today: today) }
+	}
+
+	/// D86 phase 5: OFX 2.2, stamped with the app clock's instant.
+	public func prepareOfxExport() async -> ExportedFile? {
+		let now = Int64(AppClock.shared.now.timeIntervalSince1970)
+		return await prepareExport { try await $0.exportOfx(now: now) }
+	}
+
+	/// Writes a prepared export where the user chose. A failure is shown here.
+	@discardableResult
+	public func write(_ file: ExportedFile, to destination: URL) -> Bool {
+		do {
+			try file.bytes.write(to: destination, options: .atomic)
+			return true
+		} catch {
+			present(
+				FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check you can save files in that folder."),
+				during: .export
+			)
+			return false
+		}
+	}
+
 	/// File, "Upgrade to Veritas features…", for any budget at any time.
 	public func showUpgrade() {
 		guard phase == .open else { return }

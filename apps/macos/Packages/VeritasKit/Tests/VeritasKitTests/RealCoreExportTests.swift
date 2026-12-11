@@ -1,0 +1,77 @@
+import Foundation
+import Testing
+import VeritasCore
+@testable import VeritasKit
+
+/// D86 phase 5 through the real core: the YNAB-compatible CSV zip and OFX 2.2,
+/// prepared before anything is saved so the shell can show what they leave out (XPR-2).
+@MainActor
+struct RealCoreExportTests {
+	private static let usd = NewBudget(
+		name: "Export",
+		currencyCode: "USD",
+		numberStyle: .commaDot,
+		accounts: [StartingAccount(name: "Checking", type: .checking, balance: 250_000)],
+		hasRetirementPlan: false,
+		hasHealthSavingsAccount: false
+	)
+
+	@Test func theYNABZipHoldsThePlanFileAndTheReadmeAndSaysWhatItLeavesOut() async throws {
+		try await RealBudget.with { budget in
+			let file = try #require(await budget.workspace.prepareYnabExport())
+			#expect(file.fileName == "veritas-ynab.zip")
+			#expect(file.bytes.starts(with: Data("PK".utf8)))
+			for name in ["Veritas Plan.csv", "README.txt", "Accounts/"] {
+				#expect(file.bytes.range(of: Data(name.utf8)) != nil, Comment(rawValue: name))
+			}
+			#expect(file.losses.contains { $0.hasPrefix("Categories, splits, budgets, flags and cleared state can't go into YNAB by file") })
+			#expect(file.losses.contains { $0.contains("YNAB can't import it") })
+			#expect(budget.workspace.alert == nil)
+		}
+	}
+
+	@Test func anOFXFileIsStampedWithTheAppClockAndBalancesToTheAccount() async throws {
+		try await RealBudget.with { budget in
+			await budget.workspace.createBudget(Self.usd)
+			let file = try #require(await budget.workspace.prepareOfxExport())
+			#expect(file.fileName == "Checking.ofx")
+			let text = try #require(String(data: file.bytes, encoding: .utf8))
+			#expect(text.hasPrefix("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"no\"?>\n<?OFX OFXHEADER=\"200\" VERSION=\"220\""))
+			let stamp = try #require(text.firstMatch(of: /<DTSERVER>(\d{14})\[0:GMT\]<\/DTSERVER>/)?.1)
+			let seconds = Int64(AppClock.shared.now.timeIntervalSince1970)
+			var utc = Calendar(identifier: .gregorian)
+			utc.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+			let date = utc.dateComponents([.year, .month, .day], from: Date(timeIntervalSince1970: TimeInterval(seconds)))
+			#expect(stamp.hasPrefix(String(format: "%04d%02d%02d", date.year ?? 0, date.month ?? 0, date.day ?? 0)))
+			#expect(text.contains("<CURDEF>USD</CURDEF>"))
+			#expect(text.contains("<BALAMT>2500.00</BALAMT>"))
+			#expect(file.losses.contains { $0.contains("can't go into an OFX file") })
+		}
+	}
+
+	@Test func aBudgetWithNoCurrencyIsRefusedForOFXAndExplainsWhy() async throws {
+		try await RealBudget.with("small") { budget in
+			let file = await budget.workspace.prepareOfxExport()
+			#expect(file == nil)
+			let shown = [budget.workspace.alert?.title, budget.workspace.alert?.message].compactMap { $0 }.joined(separator: " ")
+			#expect(shown.contains("Choose the budget's currency before exporting to OFX"), Comment(rawValue: shown))
+		}
+	}
+
+	@Test func aPreparedFileIsWrittenWhereTheUserChoseAndAFailureIsShown() async throws {
+		try await RealBudget.with { budget in
+			let file = try #require(await budget.workspace.prepareYnabExport())
+			let folder = URL.temporaryDirectory.appending(path: "veritas-export-\(UUID().uuidString)", directoryHint: .isDirectory)
+			try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+			defer { try? FileManager.default.removeItem(at: folder) }
+			let destination = folder.appending(path: "out.zip")
+			#expect(budget.workspace.write(file, to: destination))
+			#expect(try Data(contentsOf: destination) == file.bytes)
+			#expect(budget.workspace.alert == nil, "the losses were shown before saving, so nothing repeats them")
+
+			let missing = folder.appending(path: "no/such/folder/out.zip")
+			#expect(!budget.workspace.write(file, to: missing))
+			#expect(budget.workspace.alert != nil)
+		}
+	}
+}
