@@ -97,7 +97,7 @@ public enum OnboardingWords {
 		public static let account = "Add it to"
 		public static let choose = "Choose a file…"
 		public static let chooseAnother = "Choose a different file"
-		public static let csvElsewhere = "That's a CSV. Choose a QIF or OFX file here. A CSV imports from File, Import Transactions…"
+		public static let csvElsewhere = "That's a CSV. Choose an OFX, QFX or QIF file here. After setup, import a CSV from File, Import Transactions…"
 
 		public static func added(_ count: Int, into account: String) -> String {
 			count == 1 ? "Added 1 transaction to \(account)." : "Added \(count) transactions to \(account)."

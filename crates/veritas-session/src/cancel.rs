@@ -15,6 +15,7 @@ pub struct CancelToken {
 
 impl CancelToken {
 	/// A token that cancels itself once the work has looked at it `checks` times, so a test can stop work in the middle of a loop.
+	#[doc(hidden)]
 	pub fn cancelling_after(checks: usize) -> Self {
 		Self {
 			cancel_after: Some(checks),
@@ -23,6 +24,7 @@ impl CancelToken {
 	}
 
 	/// How many times the work has looked at this token.
+	#[doc(hidden)]
 	pub fn checks_made(&self) -> usize {
 		self.checks.load(Ordering::SeqCst)
 	}

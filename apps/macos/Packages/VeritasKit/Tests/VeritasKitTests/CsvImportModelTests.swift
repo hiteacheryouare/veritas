@@ -81,7 +81,8 @@ struct CsvImportModelTests {
 		let gate = ImportGate()
 		library.session.holdNextPreview = gate
 		let recount = Task { await model.continueFromMapper() }
-		while !gate.isWaiting { await Task.yield() }
+		for _ in 0..<500 where !gate.isWaiting { try? await Task.sleep(for: .milliseconds(10)) }
+		try #require(gate.isWaiting)
 		model.choose(.skip, for: row)
 		#expect(model.isStale)
 
