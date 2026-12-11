@@ -1598,3 +1598,120 @@ fn the_plan_file_grows_linearly_with_groups_times_categories() {
 		n / 8
 	);
 }
+
+#[test]
+fn the_plan_file_round_trips_through_the_ynab_import() {
+	use veritas_domain::NumberStyle;
+	use veritas_providers::ynab::{InputFile, Marks, PlanOutcome, open, read_all};
+
+	let (data, figures) = plan_budget();
+	let files = unzip(&ynab(&data, &ExportScope::default(), Some(figures)).bytes);
+	let plan = files["Veritas Plan.csv"].clone();
+	let register = b"\"Account\",\"Flag\",\"Date\",\"Payee\",\"Category Group/Category\",\"Category Group\",\"Category\",\"Memo\",\"Outflow\",\"Inflow\",\"Cleared\"\n\
+		\"Checking\",\"\",\"01/16/2026\",\"Grocer\",\"Everyday: Groceries\",\"Everyday\",\"Groceries\",\"\",\"70.00\",\"0.00\",\"Cleared\"\n"
+		.to_vec();
+	let inputs = [
+		InputFile {
+			name: "Register.csv",
+			bytes: &register,
+		},
+		InputFile {
+			name: "Veritas Plan.csv",
+			bytes: &plan,
+		},
+	];
+	let opened = open(&inputs).unwrap();
+	let marks = Marks {
+		style: NumberStyle::CommaDot,
+		symbol: None,
+		code: Some("USD".to_owned()),
+	};
+	let read = read_all(&opened, &marks, None, CivilDate::new(2026, 12, 7).unwrap()).unwrap();
+
+	assert_eq!(read.plan, PlanOutcome::Read);
+	assert_eq!(read.plan_refused, 0);
+	assert!(read.blocks.is_empty());
+	let assigned: i64 = read.plan_records.iter().map(|record| record.assigned).sum();
+	assert_eq!(assigned, 40_000 + 100 + 5_000 + 20_000);
+	assert!(
+		read.plan_records
+			.iter()
+			.any(|record| record.category == "'=HYPERLINK(\"x\")"),
+		"YEX-1.6: the guarded name keeps its apostrophe"
+	);
+}
+
+#[test]
+fn the_account_file_round_trips_through_the_bank_csv_mapper() {
+	use veritas_providers::csv_import::{MapperInput, Options, Role, preview};
+
+	let files = unzip(&ynab(&example(), &only(&["chk"]), None).bytes);
+	let bytes = files["Accounts/CHK.csv"].clone();
+	let options = Options {
+		today: CivilDate::new(2026, 12, 7).unwrap(),
+		tag_excluded: false,
+	};
+	let proposed = preview(MapperInput {
+		bytes: &bytes,
+		mapping: None,
+		saved: &[],
+		expected: None,
+		target_account: Some("CHK"),
+		options,
+	})
+	.unwrap();
+	let mut mapping = proposed.mapping.clone();
+	mapping.roles = vec![
+		Some(Role::Date),
+		Some(Role::Payee),
+		Some(Role::Memo),
+		Some(Role::Debit),
+		Some(Role::Credit),
+	];
+	let mapped = preview(MapperInput {
+		bytes: &bytes,
+		mapping: Some(mapping),
+		saved: &[],
+		expected: None,
+		target_account: Some("CHK"),
+		options,
+	})
+	.unwrap();
+
+	assert!(mapped.problems.is_empty(), "{:?}", mapped.problems);
+	assert!(mapped.refusal_samples.is_empty());
+	assert_eq!((mapped.money_in, mapped.money_out), (400_000, 34_599));
+	let rows: Vec<(CivilDate, i64)> = mapped
+		.sample
+		.iter()
+		.map(|row| (row.date, row.amount))
+		.collect();
+	assert_eq!(
+		rows,
+		vec![
+			(day(1, 1), 100_000),
+			(day(1, 5), -4_599),
+			(day(1, 15), 300_000),
+			(day(1, 20), -10_000),
+			(day(1, 25), -20_000),
+		]
+	);
+}
+
+#[test]
+fn a_fitid_of_exactly_255_characters_is_kept_and_256_is_hashed_oex_2_1() {
+	let mut data = empty_budget();
+	data.accounts
+		.insert(AccountId::new("a"), account("a", "A", 0.0));
+	let kept = "k".repeat(255);
+	let hashed = "h".repeat(256);
+	add(&mut data, row(&kept, "a", day(1, 1), 100));
+	add(&mut data, row(&hashed, "a", day(1, 2), 100));
+	let (body, _) = ofx_body(&data);
+	let ids: Vec<String> = parse_ofx_bytes(body.as_bytes())
+		.transactions
+		.iter()
+		.map(|r| r.external_id.clone().unwrap())
+		.collect();
+	assert_eq!(ids, [kept, format!("V{}", sha256_hex(hashed.as_bytes()))]);
+}
