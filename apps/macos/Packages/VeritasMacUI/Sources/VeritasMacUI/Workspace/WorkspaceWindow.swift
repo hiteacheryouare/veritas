@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import VeritasCore
 import VeritasDesign
 import VeritasKit
 
@@ -98,6 +99,19 @@ struct WorkspaceWindow: View {
 			model.isAppCsvPickerShown = false
 			model.reviewAppCsv(stub.data, named: stub.name)
 		}
+		.fileImporter(isPresented: Binding(
+			get: { model.isYnabPickerShown && LaunchEnvironment.ynabWithoutPanel == nil },
+			set: { model.isYnabPickerShown = $0 }
+		), allowedContentTypes: Self.ynabFileTypes, allowsMultipleSelection: true) { result in
+			guard case .success(let files) = result else { return }
+			readYnabFiles(files)
+		}
+		.fileDialogMessage(YnabWords.pickerMessage)
+		.onChange(of: model.isYnabPickerShown) { _, shown in
+			guard shown, let stub = LaunchEnvironment.ynabWithoutPanel else { return }
+			model.isYnabPickerShown = false
+			model.reviewYnabFiles(stub)
+		}
 		.sheet(item: $model.sheet) { sheet in
 			if sheet == .integrityReport {
 				IntegrityReportSheet(report: model.integrityReport) { await model.dismissOldScaleNotice() }
@@ -118,6 +132,12 @@ struct WorkspaceWindow: View {
 		}
 		.sheet(item: $model.csvImport) { csvImport in
 			CsvImportSheet(model: csvImport)
+		}
+		.sheet(item: $model.ynabImport) { ynabImport in
+			YnabImportSheet(model: ynabImport)
+		}
+		.sheet(item: $model.ynabPairs) { ynabPairs in
+			YnabPairsSheet(model: ynabPairs)
 		}
 		.sheet(item: $model.csvMappings) { csvMappings in
 			CsvMappingsSheet(model: csvMappings)
@@ -221,6 +241,23 @@ struct WorkspaceWindow: View {
 	private static let csvFileTypes = CsvWords.fileExtensions.compactMap { UTType(filenameExtension: $0) }
 	private static let statementFileTypes = OnboardingFlow.statementFileExtensions.compactMap { UTType(filenameExtension: $0) }
 	private static let bankFileTypes = statementFileTypes + csvFileTypes
+
+	private static let ynabFileTypes = [UTType.zip] + ["csv", "tsv", "txt"].compactMap { UTType(filenameExtension: $0) }
+
+	private func readYnabFiles(_ urls: [URL]) {
+		var files: [YnabFile] = []
+		for url in urls {
+			let scoped = url.startAccessingSecurityScopedResource()
+			defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+			do {
+				files.append(YnabFile(name: url.lastPathComponent, bytes: try Data(contentsOf: url)))
+			} catch {
+				model.alert = ErrorAlert(title: "Can't read \(url.lastPathComponent)", message: "Check that you can open the file, then try again.")
+				return
+			}
+		}
+		model.reviewYnabFiles(files)
+	}
 
 	private func readAppCsv(_ file: URL) {
 		let scoped = file.startAccessingSecurityScopedResource()

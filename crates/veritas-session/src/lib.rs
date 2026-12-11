@@ -41,6 +41,7 @@ pub mod transfers;
 pub mod typical_deposit;
 mod undo_name;
 pub mod writes;
+pub mod ynab_import;
 
 pub use backup::write_backup;
 pub use budgets::{BudgetEntry, list_budgets};

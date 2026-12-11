@@ -342,7 +342,7 @@ fn grouped_digits(text: &str, is_mark: &dyn Fn(char) -> bool) -> Result<String, 
 }
 
 /// Cents from whole and fraction digits. Digits past the second place must be zeros.
-fn cents(whole: &str, fraction: &str) -> Result<i64, AmountError> {
+pub(crate) fn cents(whole: &str, fraction: &str) -> Result<i64, AmountError> {
 	if whole.is_empty() && fraction.is_empty() {
 		return Err(AmountError::NotANumber);
 	}

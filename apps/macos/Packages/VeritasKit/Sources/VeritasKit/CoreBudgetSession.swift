@@ -58,6 +58,11 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.cancellable { try await session.csvTransferPairs(request: request, cancel: $0) }
 	}
 
+	func ynabTransferPairs() async throws -> [CsvTransferPair] {
+		let session = session
+		return try await Core.run { try session.ynabTransferPairs() }
+	}
+
 	func csvSavedMappings() async throws -> [CsvSavedMapping] {
 		let session = session
 		return try await Core.run { try session.csvSavedMappings() }

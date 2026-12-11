@@ -103,6 +103,12 @@ struct StubLibrary: BudgetLibrary {
 		return StubSession(readOnly: readOnly, name: budget.name, groups: groups)
 	}
 
+	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview { StubYnab.preview(request) }
+
+	func createYnabBudget(name: String, request: YnabRequest, into directory: URL) async throws -> any BudgetSession {
+		StubSession(readOnly: readOnly, name: name, groups: StubYnab.sidebar(request))
+	}
+
 	func currencies() async throws -> [CurrencyOption] {
 		[
 			CurrencyOption(code: "USD", name: "US Dollar", symbol: "$", numberStyle: .commaDot),

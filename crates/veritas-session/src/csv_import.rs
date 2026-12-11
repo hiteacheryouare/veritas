@@ -1107,7 +1107,16 @@ pub fn transfer_pairs(
 			.map_or("", |payee| payee.name.as_str());
 		marked.contains(&(row.date, row.amount.minor(), normalize_payee(payee)))
 	};
-	let partner = lone_partners(&rows);
+	pairs_among(data, &rows, &is_marked)
+}
+
+/// `transfer_pairs` over any set of rows, with `is_marked` saying which rows carry a transfer marker.
+pub(crate) fn pairs_among(
+	data: &BudgetData,
+	rows: &[&Transaction],
+	is_marked: &dyn Fn(&Transaction) -> bool,
+) -> Vec<TransferPair> {
+	let partner = lone_partners(rows);
 	let mut found: Vec<(&Transaction, &Transaction)> = Vec::new();
 	for (at, other) in partner.iter().enumerate() {
 		let Some(other) = *other else { continue };

@@ -968,7 +968,7 @@ pub struct TransferPairIds {
 	pub second: String,
 }
 
-fn pair_row(data: &BudgetData, id: &TransactionId) -> Result<CsvPairRow, CoreError> {
+pub(crate) fn pair_row(data: &BudgetData, id: &TransactionId) -> Result<CsvPairRow, CoreError> {
 	let row = data
 		.transactions
 		.get(id)

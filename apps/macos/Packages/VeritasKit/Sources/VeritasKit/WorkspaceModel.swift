@@ -72,6 +72,11 @@ public final class WorkspaceModel {
 	public var csvImport: CsvImportModel?
 	/// File, "CSV Mappings…".
 	public var csvMappings: CsvMappingsModel?
+	/// File, "Import from YNAB…": the open file picker, then the YNAB sheet.
+	public var isYnabPickerShown = false
+	public var ynabImport: YnabImportModel?
+	/// The pairs of unlinked rows a YNAB import left in the new budget.
+	public var ynabPairs: YnabPairsModel?
 	/// "Upgrade to Veritas features" (MIG-1), offered once after an import
 	/// and opened from the File menu.
 	public var upgrade: UpgradeModel?
@@ -311,6 +316,24 @@ public final class WorkspaceModel {
 	public func reviewAppCsv(_ file: Data, named name: String, expecting preset: CsvPreset? = nil) {
 		guard canImportAppCsv else { return }
 		csvImport = CsvImportModel(workspace: self, file: file, fileName: name, source: .app(expected: preset))
+	}
+
+	/// File, "Import from YNAB…" makes a new budget, so it works from any window, open or not.
+	public var canImportYnab: Bool { phase != .working }
+
+	public func reviewYnabFiles(_ files: [YnabFile]) {
+		guard canImportYnab, !files.isEmpty else { return }
+		ynabImport = YnabImportModel(workspace: self, library: library, files: files)
+	}
+
+	/// The sheet closes first, as a new budget's does. A failure offers Try again with the same choices.
+	public func createYnabBudget(name: String, request: YnabRequest) async {
+		ynabImport = nil
+		let library = library
+		let directory = library.newBudgetDirectory()
+		guard await open(during: .creating, { try await library.createYnabBudget(name: name, request: request, into: directory) }) else { return }
+		let pairs = (try? await quietly { try await $0.ynabTransferPairs() }) ?? []
+		if !pairs.isEmpty { ynabPairs = YnabPairsModel(workspace: self, pairs: pairs) }
 	}
 
 	public func showCsvMappings() {
@@ -956,11 +979,12 @@ public final class WorkspaceModel {
 		isDense.toggle()
 	}
 
+	@discardableResult
 	private func open(
 		during operation: Operation,
 		then: (@MainActor () async -> Void)? = nil,
 		_ opening: @escaping @MainActor () async throws -> any BudgetSession
-	) async {
+	) async -> Bool {
 		let previousPhase = phase
 		phase = .working
 		wrappedStoryYear = nil
@@ -1010,12 +1034,14 @@ public final class WorkspaceModel {
 			startMaintenance(of: opened)
 			await settings.connectBackupFolder()
 			await settings.backUpIfDue()
+			return true
 		} catch {
 			phase = previousPhase == .open ? .open : .empty
 			present(error, during: operation) { [weak self] in
 				await self?.open(during: operation, then: then, opening)
 				await then?()
 			}
+			return false
 		}
 	}
 

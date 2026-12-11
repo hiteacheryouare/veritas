@@ -456,7 +456,7 @@ pub struct Session {
 }
 
 impl Session {
-	fn wrap(core: Core<veritas_actual::Store>) -> Arc<Session> {
+	pub(crate) fn wrap(core: Core<veritas_actual::Store>) -> Arc<Session> {
 		Arc::new(Session {
 			core: Arc::new(core),
 		})

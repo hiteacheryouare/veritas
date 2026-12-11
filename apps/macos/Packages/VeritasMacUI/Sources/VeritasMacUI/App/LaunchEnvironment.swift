@@ -1,4 +1,5 @@
 import Foundation
+import VeritasCore
 import VeritasDesign
 import VeritasKit
 
@@ -122,6 +123,15 @@ enum LaunchEnvironment {
 	static var appCsvWithoutPanel: (data: Data, name: String)? {
 		#if DEBUG
 		return StubLaunch.current == nil ? nil : (Data("stub".utf8), StubCsv.fileName)
+		#else
+		return nil
+		#endif
+	}
+
+	/// And for "Import from YNAB…".
+	static var ynabWithoutPanel: [YnabFile]? {
+		#if DEBUG
+		return StubLaunch.current == nil ? nil : StubYnab.files
 		#else
 		return nil
 		#endif
