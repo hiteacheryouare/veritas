@@ -54,6 +54,18 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		})
 	}
 
+	public func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview {
+		try await Core.cancellable { try await VeritasCore.ynabPreview(request: request, cancel: $0) }
+	}
+
+	public func createYnabBudget(name: String, request: YnabRequest, into directory: URL) async throws -> any BudgetSession {
+		try makeBudgetsDirectory()
+		let path = directory.path(percentEncoded: false)
+		return CoreBudgetSession(try await Core.cancellable {
+			try await Session.createYnabBudget(name: name, directory: path, request: request, cancel: $0)
+		})
+	}
+
 	/// Actual's own currency list, in its order. "None" has an empty code.
 	public func currencies() async throws -> [CurrencyOption] {
 		try await Core.run { try VeritasCore.currencies() }.map { currency in

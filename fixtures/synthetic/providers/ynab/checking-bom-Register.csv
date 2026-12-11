@@ -1,0 +1,7 @@
+﻿"Account","Flag","Date","Payee","Category Group/Category","Category Group","Category","Memo","Outflow","Inflow","Cleared"
+"Checking","","01/01/2026","Starting Balance","Inflow: Ready to Assign","Inflow","Ready to Assign","","$0.00","$2,500.00","Reconciled"
+"Checking","","01/15/2026","Employer","Inflow: Ready to Assign","Inflow","Ready to Assign","January pay","$0.00","$3,200.00","Cleared"
+"Checking","Red","01/16/2026","Grocer","Everyday: Groceries","Everyday","Groceries","Weekly shop","$84.12","$0.00","Cleared"
+"Checking","","01/20/2026","Transfer : Savings","","","","","$300.00","$0.00","Cleared"
+"Savings","","01/20/2026","Transfer : Checking","","","","","$0.00","$300.00","Cleared"
+"Checking","","02/03/2026","Landlord","Fixed: Rent","Fixed","Rent","February rent","$1,200.00","$0.00","Uncleared"

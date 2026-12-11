@@ -1,0 +1,7 @@
+date,name,amount,status,category,parent category,excluded,tags,type,account,account mask,note,recurring
+2026-10-31,Card payment,300.00,posted,,,false,,internal transfer,Checking,1111,,
+2026-11-02,Card payment,-300.00,posted,,,false,,internal transfer,Visa,4444,,
+2026-11-03,Gym,20.00,posted,Fitness,Health,true,,regular,Checking,1111,,Monthly
+2026-11-04,Groceries,15.00,posted,Food,Living,true,,regular,Checking,1111,,Weekly
+2026-11-05,Refund,-5.00,posted,Food,Living,true,,regular,Checking,1111,,
+2026-11-06,Pending thing,9.00,pending,Food,Living,false,,regular,Checking,1111,,

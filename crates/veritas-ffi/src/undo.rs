@@ -37,7 +37,9 @@ impl Command {
 			| Command::SetCategoryGroupNote { .. }
 			| Command::SetAccountNote { .. } => UndoName::EditNote,
 			Command::ApplySuggestions { .. } => UndoName::ApplySuggestions,
-			Command::ImportTransactions { .. } => UndoName::ImportTransactions,
+			Command::ImportTransactions { .. } | Command::ImportCsv { .. } => {
+				UndoName::ImportTransactions
+			}
 
 			Command::CreateCategory { .. } | Command::CreateKindCategory { .. } => {
 				UndoName::AddEnvelope
@@ -109,6 +111,7 @@ impl Command {
 			Command::SetCleared { cleared: true, .. } => UndoName::MarkCleared,
 			Command::SetCleared { cleared: false, .. } => UndoName::MarkUncleared,
 			Command::MakeTransfer { .. } => UndoName::MakeTransfer,
+			Command::MakeTransfers { .. } => UndoName::MakeTransfers,
 			Command::UnlockReconciled { .. } => UndoName::UnlockTransaction,
 			Command::AddReconcileAdjustment { .. } => UndoName::AddAdjustment,
 			Command::FinishReconcile { .. } => UndoName::FinishReconciling,

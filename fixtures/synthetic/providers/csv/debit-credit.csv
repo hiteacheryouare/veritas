@@ -1,0 +1,6 @@
+Date,Payee,Debit,Credit
+2026-01-02,Market,45.99,
+2026-01-03,Payroll,,1250.00
+2026-01-04,Both,3.00,3.00
+2026-01-05,Neither,,
+2026-01-06,Negative,-3.00,

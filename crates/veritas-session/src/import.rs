@@ -4,8 +4,8 @@
 //! stands, and writes the rows through the normal command path so undo works.
 
 use veritas_domain::{
-	AccountId, BudgetData, Change, CivilDate, CoreError, ImportSource, ImportSourceRow, Money, Row,
-	SplitRole, Transaction, TransactionId,
+	AccountId, BudgetData, CategoryId, Change, CivilDate, CoreError, ImportSource, ImportSourceRow,
+	Money, NewAccountKind, Row, SplitRole, Transaction, TransactionId,
 };
 use veritas_providers::{
 	ImportInput, ImportOptions, ImportPlan, PlanContent, ProviderId, Review, ReviewContext,
@@ -51,20 +51,30 @@ fn staged_of(plan: &ImportPlan) -> Result<&StagedTransactions, CoreError> {
 	}
 }
 
+pub const CSV_FILE: &str =
+	"This is a CSV file. Import it with File, Import Transactions…, which maps its columns first.";
+
+fn is_csv_name(name: &str) -> bool {
+	name.rsplit_once('.')
+		.is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("csv"))
+}
+
 fn parse(source: Source<'_>, options: &ImportOptions) -> Result<ImportPlan, CoreError> {
 	let input = ImportInput {
 		bytes: source.bytes,
 		file_name: source.file_name,
 	};
 	let provider = provider_for(&input).ok_or_else(|| {
-		CoreError::Invalid(
-			"Veritas doesn't recognize this file. It reads OFX, QFX and QIF.".to_owned(),
-		)
+		CoreError::Invalid(if is_csv_name(source.file_name) {
+			CSV_FILE.to_owned()
+		} else {
+			"Veritas doesn't recognize this file. It reads OFX, QFX and QIF.".to_owned()
+		})
 	})?;
 	Ok(provider.parse(&input, options)?)
 }
 
-fn live_target(data: &BudgetData, account: &AccountId) -> Result<(), CoreError> {
+pub(crate) fn live_target(data: &BudgetData, account: &AccountId) -> Result<(), CoreError> {
 	let found = data
 		.accounts
 		.get(account)
@@ -81,7 +91,19 @@ fn live_target(data: &BudgetData, account: &AccountId) -> Result<(), CoreError> 
 	Ok(())
 }
 
-fn warnings(data: &BudgetData, account: &AccountId) -> Vec<String> {
+/// IMP-8.4 for an account whose type is already chosen, before it exists: an off-budget account, and a loan.
+pub fn warnings_for_kind(kind: NewAccountKind) -> Vec<&'static str> {
+	let mut out = Vec::new();
+	if kind.off_budget() {
+		out.push(OFF_BUDGET_WARNING);
+	}
+	if kind.is_loan() {
+		out.push(LOAN_WARNING);
+	}
+	out
+}
+
+pub(crate) fn warnings(data: &BudgetData, account: &AccountId) -> Vec<String> {
 	let Some(found) = data.accounts.get(account) else {
 		return Vec::new();
 	};
@@ -165,7 +187,7 @@ pub struct TransactionImport {
 	pub batch: String,
 }
 
-const CHANGED: &str =
+pub(crate) const CHANGED: &str =
 	"The file or your transactions changed since the review. Review the import again.";
 
 fn clean(text: Option<&str>) -> Option<&str> {
@@ -178,38 +200,65 @@ fn notes_of(row: &StagedTransaction) -> Option<String> {
 		.or_else(|| clean(row.check_number.as_deref()).map(|number| format!("Check {number}")))
 }
 
-fn apply_rows(work: &mut BudgetData, rows: &[Row]) {
+pub(crate) fn apply_rows(work: &mut BudgetData, rows: &[Row]) {
 	for row in rows {
 		Change::put(work, row.clone()).apply(work);
 	}
 }
 
-impl TransactionImport {
-	fn actions(&self, reviewed: &Review) -> Result<Vec<RowAction>, CoreError> {
-		let mut actions: Vec<RowAction> = reviewed
-			.rows
+/// What each row of each review does: its status's default, then the user's choices.
+/// A choice names its row by the index the review gave it.
+pub(crate) fn pick_actions(
+	reviews: &[&Review],
+	choices: &[Choice],
+) -> Result<Vec<Vec<RowAction>>, CoreError> {
+	let mut actions: Vec<Vec<RowAction>> = reviews
+		.iter()
+		.map(|reviewed| {
+			reviewed
+				.rows
+				.iter()
+				.map(|row| row.status.default_action())
+				.collect()
+		})
+		.collect();
+	for choice in choices {
+		let (which, at) = reviews
 			.iter()
-			.map(|row| row.status.default_action())
-			.collect();
-		let place = |index: usize| reviewed.rows.iter().position(|row| row.index == index);
-		for choice in &self.choices {
-			let at = place(choice.row).ok_or_else(|| CoreError::Invalid(CHANGED.to_owned()))?;
-			if !reviewed.rows[at].status.allows(choice.action) {
-				return Err(CoreError::Invalid(CHANGED.to_owned()));
-			}
-			if choice.action == RowAction::Attach
-				&& let (Some(seen), RowStatus::Matched { existing, .. }) =
-					(&choice.existing, &reviewed.rows[at].status)
-				&& seen != existing
-			{
-				return Err(CoreError::Invalid(CHANGED.to_owned()));
-			}
-			actions[at] = choice.action;
+			.enumerate()
+			.find_map(|(which, reviewed)| {
+				reviewed
+					.rows
+					.iter()
+					.position(|row| row.index == choice.row)
+					.map(|at| (which, at))
+			})
+			.ok_or_else(|| CoreError::Invalid(CHANGED.to_owned()))?;
+		let row = &reviews[which].rows[at];
+		if !row.status.allows(choice.action) {
+			return Err(CoreError::Invalid(CHANGED.to_owned()));
 		}
-		Ok(actions)
+		if choice.action == RowAction::Attach
+			&& let (Some(seen), RowStatus::Matched { existing, .. }) =
+				(&choice.existing, &row.status)
+			&& seen != existing
+		{
+			return Err(CoreError::Invalid(CHANGED.to_owned()));
+		}
+		actions[which][at] = choice.action;
 	}
+	Ok(actions)
+}
 
-	fn attach(
+/// Writes one reviewed row, whichever file it came from.
+#[derive(Clone, Copy)]
+pub(crate) struct Writer {
+	pub mark_cleared: bool,
+	pub now_ms: f64,
+}
+
+impl Writer {
+	pub(crate) fn attach(
 		&self,
 		work: &mut BudgetData,
 		existing: &TransactionId,
@@ -272,10 +321,13 @@ impl TransactionImport {
 		Ok(())
 	}
 
-	fn add(
+	#[allow(clippy::too_many_arguments)]
+	pub(crate) fn add(
 		&self,
 		work: &mut BudgetData,
 		book: &RuleBook,
+		account: &AccountId,
+		category: Option<CategoryId>,
 		staged: &StagedTransaction,
 		source: ImportSource,
 		n: usize,
@@ -293,11 +345,11 @@ impl TransactionImport {
 		};
 		let draft = Draft {
 			id: None,
-			account: self.account.clone(),
+			account: account.clone(),
 			date: staged.date,
 			amount: staged.amount,
 			payee,
-			category: None,
+			category,
 			notes: notes_of(staged),
 			cleared: self.mark_cleared,
 			splits: staged
@@ -315,7 +367,11 @@ impl TransactionImport {
 		let planned = transactions::add_imported(
 			work,
 			&draft,
-			name.map(str::to_owned),
+			staged
+				.csv
+				.as_ref()
+				.and_then(|csv| csv.imported_payee.clone())
+				.or_else(|| name.map(str::to_owned)),
 			book,
 			self.now_ms + n as f64,
 		)?;
@@ -353,7 +409,14 @@ impl Command for TransactionImport {
 			)));
 		}
 		let staged = shown.staged()?;
-		let actions = self.actions(&shown.review)?;
+		let actions = pick_actions(&[&shown.review], &self.choices)?
+			.into_iter()
+			.next()
+			.unwrap_or_default();
+		let writer = Writer {
+			mark_cleared: self.mark_cleared,
+			now_ms: self.now_ms,
+		};
 		let provider = shown.plan.provider;
 		let source_of = |row: &StagedTransaction, fingerprint: &str| ImportSource {
 			provider: ProviderId::as_str(provider).to_owned(),
@@ -374,11 +437,20 @@ impl Command for TransactionImport {
 			let source = source_of(row, &reviewed.fingerprint);
 			match (action, &reviewed.status) {
 				(RowAction::Add, _) => {
-					self.add(&mut work, &book, row, source, added, &mut rows)?;
+					writer.add(
+						&mut work,
+						&book,
+						&self.account,
+						None,
+						row,
+						source,
+						added,
+						&mut rows,
+					)?;
 					added += 1;
 				}
 				(RowAction::Attach, RowStatus::Matched { existing, .. }) => {
-					self.attach(&mut work, existing, row, source, &mut rows)?;
+					writer.attach(&mut work, existing, row, source, &mut rows)?;
 				}
 				_ => {}
 			}

@@ -11,6 +11,7 @@ mod bus;
 mod cancel;
 pub mod categories;
 mod classification;
+pub mod csv_import;
 pub mod forecast;
 mod fsio;
 pub mod goals;
@@ -40,6 +41,7 @@ pub mod transfers;
 pub mod typical_deposit;
 mod undo_name;
 pub mod writes;
+pub mod ynab_import;
 
 pub use backup::write_backup;
 pub use budgets::{BudgetEntry, list_budgets};

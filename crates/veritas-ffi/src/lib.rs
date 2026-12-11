@@ -9,6 +9,7 @@ mod bills;
 mod blocking;
 mod budget;
 mod commands;
+mod csv_imports;
 mod custom_reports;
 mod dashboards;
 mod forecast;
@@ -35,6 +36,7 @@ mod to_budget;
 mod typical_deposit;
 mod undo;
 mod wrapped;
+mod ynab_imports;
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -61,6 +63,15 @@ pub use bills::{
 pub use blocking::CancelToken;
 pub use budget::{BudgetMonth, EnvelopeGroup, EnvelopeRow, MoneyTone};
 pub use commands::{Command, EnvelopeChange};
+pub use csv_imports::{
+	CsvAccountChoice, CsvAccountLine, CsvAccountProposal, CsvBalance, CsvCategoryChoice,
+	CsvCategoryEntry, CsvCategoryLine, CsvCategoryProposal, CsvDateFormat, CsvDatePreview,
+	CsvDateProof, CsvDateReading, CsvDateSample, CsvDecimalMark, CsvDelimiter, CsvExpectedMismatch,
+	CsvGroupChoice, CsvImportPreview, CsvImportRequest, CsvMapperRequest, CsvMapperView,
+	CsvMapping, CsvNotice, CsvPairRow, CsvPairsRequest, CsvPreset, CsvPreviewRow, CsvProblem,
+	CsvProposal, CsvRefusal, CsvRole, CsvSampleRow, CsvSaveMappingRequest, CsvSavedMapping,
+	CsvSavedRef, CsvSummary, CsvTagSample, CsvTagSeparator, CsvTransferPair, TransferPairIds,
+};
 pub use custom_reports::{
 	CustomReportBalances, CustomReportCell, CustomReportData, CustomReportGroup,
 	CustomReportInterval, CustomReportItem, CustomReportSettings, CustomReportView,
@@ -148,6 +159,13 @@ pub use wrapped::{
 	WrappedCategory, WrappedFact, WrappedGroup, WrappedMeasure, WrappedMonth, WrappedMonthEnd,
 	WrappedNoSpend, WrappedPayee, WrappedPriorYear, WrappedReachedGoal, WrappedReport,
 	WrappedShares, WrappedStreak, YearChange,
+};
+pub use ynab_imports::{
+	YnabAccountEvidence, YnabAccountLine, YnabAccountType, YnabBlocker, YnabCategoryLine,
+	YnabCreatedGroup, YnabDateProof, YnabDateReading, YnabDateSample, YnabFile, YnabFinding,
+	YnabFindingKind, YnabIncomeAnswer, YnabIncomeQuestion, YnabMonthAmount, YnabPaymentChoice,
+	YnabPaymentReview, YnabPlacement, YnabPreview, YnabRequest, YnabSource, YnabSummary,
+	ynab_preview,
 };
 
 uniffi::setup_scaffolding!();

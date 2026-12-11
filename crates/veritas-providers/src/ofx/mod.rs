@@ -308,5 +308,6 @@ fn transaction(row: &Node, account: usize) -> Result<StagedTransaction, &'static
 		extra_fields: row.value("SIC").is_some() || payee_aggregate.is_some(),
 		original_currency: row.child("CURRENCY").is_some() || row.child("ORIGCURRENCY").is_some(),
 		correction,
+		csv: None,
 	})
 }

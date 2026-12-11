@@ -78,7 +78,9 @@ undo_names! {
 	SetAccountType => "Set Account Type",
 	MoveMoney => "Move Money",
 	ImportTransactions => "Import Transactions",
+	ImportFromYnab => "Import from YNAB",
 	MakeTransfer => "Make Transfer",
+	MakeTransfers => "Make Transfers",
 
 	AddTransaction => "Add Transaction",
 	EditTransaction => "Edit Transaction",
@@ -151,7 +153,7 @@ mod tests {
 
 	use super::UndoName;
 
-	const LOWERCASE_WORDS: &[&str] = &["and", "for", "into", "to"];
+	const LOWERCASE_WORDS: &[&str] = &["and", "for", "from", "into", "to"];
 
 	#[test]
 	fn every_title_is_unique() {

@@ -100,3 +100,22 @@ pub fn make_transfer(data: &BudgetData, ids: &[TransactionId]) -> Result<Vec<Row
 		linked(data, to, from, same_side)?,
 	])
 }
+
+/// Links every pair, or none: a pair that is no longer valid, or a row in two
+/// pairs, refuses them all (CSV-10.3).
+pub fn make_transfers(
+	data: &BudgetData,
+	pairs: &[[TransactionId; 2]],
+) -> Result<Vec<Row>, CoreError> {
+	if pairs.is_empty() {
+		return Err(invalid("Choose at least one pair to link."));
+	}
+	let mut work = data.clone();
+	let mut out = Vec::new();
+	for pair in pairs {
+		let rows = make_transfer(&work, pair)?;
+		crate::import::apply_rows(&mut work, &rows);
+		out.extend(rows);
+	}
+	Ok(out)
+}

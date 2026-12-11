@@ -121,6 +121,20 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// D86: what importing one statement of a bank file into an account would
 	/// do. Writes nothing; `Command.importTransactions` applies it.
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview
+	/// CSV-3: the column mapper's view of a file under a mapping, or the core's proposal when there is none.
+	func csvMapper(_ request: CsvMapperRequest) async throws -> CsvMapperView
+	/// CSV-7 to CSV-9: the plan and the account and category steps, from the file and the choices so far. Writes nothing.
+	func csvImportPreview(_ request: CsvImportRequest, choices: [ImportChoice]) async throws -> CsvImportPreview
+	/// CSV-10: the rows of an applied import that look like the two halves of a transfer.
+	func csvTransferPairs(_ request: CsvPairsRequest) async throws -> [CsvTransferPair]
+	/// The rows a YNAB import left unlinked that look like the two halves of a transfer.
+	func ynabTransferPairs() async throws -> [CsvTransferPair]
+	func csvSavedMappings() async throws -> [CsvSavedMapping]
+	func saveCsvMapping(_ request: CsvSaveMappingRequest) async throws
+	func deleteCsvMapping(id: String) async throws
+	/// CSV-6.1: the stored mappings are there and can't be read. They read as none, and the Mappings sheet can discard them.
+	func csvMappingsUnreadable() async throws -> Bool
+	func discardUnreadableCsvMappings() async throws
 	/// The whole budget as a Veritas JSON file, for the shell to save.
 	func exportJson() async throws -> ExportedFile
 	/// The budget as a zip of CSV files and a README, for the shell to save.
@@ -362,9 +376,21 @@ public protocol BudgetLibrary: Sendable {
 	/// Moves a budget's working copy to the Trash, where it can be put back.
 	/// Nothing outside the budget's own folder is touched.
 	func trashBudget(at folder: URL) async throws
+	/// What a YNAB export would become, under the choices so far. There is no budget yet, so this isn't a session call.
+	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview
+	/// Imports a YNAB export as a new budget in `directory`.
+	func createYnabBudget(name: String, request: YnabRequest, into directory: URL) async throws -> any BudgetSession
 }
 
 public extension BudgetLibrary {
+	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview {
+		throw FfiError.Invalid(message: "This library can't read a YNAB export.")
+	}
+
+	func createYnabBudget(name: String, request: YnabRequest, into directory: URL) async throws -> any BudgetSession {
+		throw FfiError.Invalid(message: "This library can't import a YNAB export.")
+	}
+
 	/// A library that doesn't say how to trash its budgets trashes nothing.
 	func trashBudget(at folder: URL) async throws {
 		throw FfiError.Io(message: "Can't move \(folder.lastPathComponent) to the Trash.")
@@ -372,6 +398,8 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
+	func ynabTransferPairs() async throws -> [CsvTransferPair] { [] }
+
 	/// Test sessions that never show the To Budget popover needn't answer it.
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		throw FfiError.Invalid(message: "This session has no To Budget actions.")
