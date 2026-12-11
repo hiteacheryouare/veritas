@@ -557,7 +557,7 @@ Counts, shown before the file is saved, and in the README of the YNAB zip. A lin
 - A test asserts the XPR-1.6 identity and the OEX-2.4 balance on every example, to the cent.
 - **Round trips.**
   - YEX-E1's account file read by the Phase 3 bank CSV mapper (Outflow as debit, Inflow as credit, ISO dates) gives back the same signed amounts and dates.
-  - `Veritas Plan.csv` read by the YNAB import (YNAB-2) as a loose file, paired with a hand-written synthetic register file in a USD (`CommaDot`) budget, gives back the same Assigned figures. The register file is not YEX's output, because YEX's account files use a different layout. The fixture has no guarded name, because the apostrophe stops the match (YEX-1.6, YEX-E5).
+  - `Veritas Plan.csv` read by the YNAB import (YNAB-2) as a loose file, paired with a hand-written synthetic register file in a USD (`CommaDot`) budget, gives back the same Assigned figures. The register file is not YEX's output, because YEX's account files use a different layout. The fixture's guarded name comes back with its apostrophe, so it stays its own category and would not match the same name in a register file (YEX-1.6, YEX-E5).
   - The OFX file read by the OFX importer gives back the same amounts, dates and `FITID`s. Payee text is not part of the claim, because `NAME` is cut at 32 scalar values (OEX-3.2) and IMP-3.7 reads only `NAME`.
   - A second export of the same budget has identical bytes except `DTSERVER`, when the test fixes the scope's end date. With no end date (OEX-2.4), `DTEND` and `DTASOF` also follow the clock input and are allowed to differ.
 - A test for each XPR-1.1 claim: no network dependency, outputs free of the home directory and machine name, `fixtures/private` never opened.

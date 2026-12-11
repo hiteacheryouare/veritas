@@ -126,7 +126,7 @@ struct YnabCategoriesStep: View {
 			Text(YnabWords.createdHeading).font(.text(.body, weight: .semibold))
 			GroupedRows {
 				createdRow(name: preview.incomeGroup, categories: preview.incomeCategories)
-					.accessibilityIdentifier("ynab.created.income")
+					.containerIdentifier("ynab.created.income")
 				ForEach(Array(preview.groups.enumerated()), id: \.offset) { _, group in
 					Divider().padding(.leading, Spacing.s4)
 					createdRow(name: group.name, categories: group.categories)

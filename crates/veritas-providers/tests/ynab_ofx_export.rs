@@ -1631,13 +1631,38 @@ fn the_plan_file_round_trips_through_the_ynab_import() {
 	assert_eq!(read.plan, PlanOutcome::Read);
 	assert_eq!(read.plan_refused, 0);
 	assert!(read.blocks.is_empty());
-	let assigned: i64 = read.plan_records.iter().map(|record| record.assigned).sum();
-	assert_eq!(assigned, 40_000 + 100 + 5_000 + 20_000);
-	assert!(
-		read.plan_records
-			.iter()
-			.any(|record| record.category == "'=HYPERLINK(\"x\")"),
-		"YEX-1.6: the guarded name keeps its apostrophe"
+	let mut records: Vec<_> = read
+		.plan_records
+		.iter()
+		.map(|r| {
+			(
+				r.month.to_string(),
+				r.group.as_str(),
+				r.category.as_str(),
+				r.assigned,
+				r.activity,
+				r.available,
+			)
+		})
+		.collect();
+	records.sort();
+	let january = "2026-01".to_owned();
+	assert_eq!(
+		records,
+		[
+			(
+				january.clone(),
+				"Saving",
+				"Car Loan",
+				20_000,
+				-25_000,
+				-5_000
+			),
+			(january.clone(), "Saving", "Rainy Day", 5_000, 0, 5_000),
+			(january.clone(), "Usual", "'=HYPERLINK(\"x\")", 100, 0, 100),
+			(january, "Usual", "Groceries", 40_000, -7_000, 33_000),
+		],
+		"each figure lands on its own month, group and category, and the guarded name keeps its apostrophe (YEX-1.6)"
 	);
 }
 
@@ -1699,12 +1724,13 @@ fn the_account_file_round_trips_through_the_bank_csv_mapper() {
 }
 
 #[test]
-fn a_fitid_of_exactly_255_characters_is_kept_and_256_is_hashed_oex_2_1() {
+fn a_fitid_of_exactly_255_characters_is_kept_and_256_is_hashed_counting_characters_not_bytes_oex_2_1()
+ {
 	let mut data = empty_budget();
 	data.accounts
 		.insert(AccountId::new("a"), account("a", "A", 0.0));
-	let kept = "k".repeat(255);
-	let hashed = "h".repeat(256);
+	let kept = "é".repeat(255);
+	let hashed = "é".repeat(256);
 	add(&mut data, row(&kept, "a", day(1, 1), 100));
 	add(&mut data, row(&hashed, "a", day(1, 2), 100));
 	let (body, _) = ofx_body(&data);
