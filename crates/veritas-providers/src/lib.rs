@@ -7,14 +7,17 @@ mod amount;
 mod csv_export;
 pub mod csv_import;
 mod error;
+mod export_common;
 mod json;
 mod ofx;
+mod ofx_export;
 mod plan;
 mod qif;
 mod review;
 mod text;
 mod wire;
 pub mod ynab;
+mod ynab_export;
 
 use std::collections::BTreeSet;
 
@@ -26,8 +29,10 @@ pub use amount::{
 };
 pub use csv_export::CsvExport;
 pub use error::ImportError;
+pub use export_common::UtcInstant;
 pub use json::{EXPORT_VERSION, JsonExport, JsonImport};
 pub use ofx::OfxImport;
+pub use ofx_export::OfxExport;
 pub use plan::{
 	Correction, CorrectionAction, CsvRowMeta, DateOrder, ImportPlan, LedgerBalance, Loss, LossKind,
 	MAX_REJECTED_SAMPLE, OpenDecision, PlanContent, RejectedRow, StagedAccount, StagedAccountKind,
@@ -41,6 +46,7 @@ pub use review::{
 pub use text::{
 	Decoded, Encoding, MAX_EXPORT_BYTES, MAX_INPUT_BYTES, decode, decode_csv, decode_up_to,
 };
+pub use ynab_export::{PlanFigure, YnabCsvExport};
 
 /// Which provider handled a file. Stored in `veritas_import_source.provider`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -55,6 +61,7 @@ impl ProviderId {
 	pub const MONARCH: ProviderId = ProviderId("monarch");
 	pub const COPILOT: ProviderId = ProviderId("copilot");
 	pub const YNAB: ProviderId = ProviderId("ynab");
+	pub const YNAB_CSV: ProviderId = ProviderId("ynab-csv");
 
 	pub fn as_str(self) -> &'static str {
 		self.0
