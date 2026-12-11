@@ -45,8 +45,7 @@ struct YnabCategoriesStep: View {
 			.accessibilityIdentifier("ynab.income")
 			Text(YnabWords.incomeNote).font(.text(.caption)).foregroundStyle(.textSecondary)
 		}
-		.accessibilityElement(children: .contain)
-		.accessibilityIdentifier("ynab.incomeQuestion")
+		.containerIdentifier("ynab.incomeQuestion")
 	}
 
 	private func names(_ preview: YnabPreview) -> some View {
@@ -95,7 +94,7 @@ struct YnabCategoriesStep: View {
 					}
 				}
 			}
-			.accessibilityIdentifier("ynab.payments")
+			.containerIdentifier("ynab.payments")
 		}
 	}
 
@@ -118,7 +117,7 @@ struct YnabCategoriesStep: View {
 					}
 				}
 			}
-			.accessibilityIdentifier("ynab.inactive")
+			.containerIdentifier("ynab.inactive")
 		}
 	}
 
@@ -134,7 +133,7 @@ struct YnabCategoriesStep: View {
 				}
 			}
 		}
-		.accessibilityIdentifier("ynab.created")
+		.containerIdentifier("ynab.created")
 	}
 
 	private func createdRow(name: String, categories: [String]) -> some View {

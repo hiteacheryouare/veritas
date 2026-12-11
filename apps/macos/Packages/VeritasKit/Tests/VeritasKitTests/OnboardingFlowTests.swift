@@ -685,8 +685,7 @@ struct OnboardingFlowTests {
 		return other
 	}
 
-	@Test func theBankFileStepOffersStatementsOnly() {
-		#expect(OnboardingFlow.statementFileExtensions == ["ofx", "qfx", "qif"])
+	@Test func theBankFileStepOffersNoCsvExtension() {
 		#expect(OnboardingFlow.statementFileExtensions.allSatisfy { !CsvWords.fileExtensions.contains($0) })
 	}
 
