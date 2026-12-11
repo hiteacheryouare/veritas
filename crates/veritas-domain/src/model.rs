@@ -173,18 +173,22 @@ pub enum SettingKey {
 	/// gross. A JSON object, `{"amount":240000,"cadence":"every_two_weeks",
 	/// "account_id":"…"}`, amount in minor units. Veritas only.
 	TypicalDeposit,
+	/// CSV-6.1: a JSON array of saved CSV column mappings, keyed by header
+	/// signature. No value from a row is ever stored in it.
+	CsvMappings,
 }
 
 impl SettingKey {
 	/// `amount_scale`'s value on a budget written at 2 implied decimals.
 	pub const ONE_SCALE: &'static str = "2dp";
 
-	pub const ALL: [SettingKey; 5] = [
+	pub const ALL: [SettingKey; 6] = [
 		SettingKey::EntityName,
 		SettingKey::MigrationOffered,
 		SettingKey::MigrationDismissed,
 		SettingKey::AmountScale,
 		SettingKey::TypicalDeposit,
+		SettingKey::CsvMappings,
 	];
 
 	pub fn id(self) -> &'static str {
@@ -194,6 +198,7 @@ impl SettingKey {
 			SettingKey::MigrationDismissed => "migration.dismissed",
 			SettingKey::AmountScale => "amount_scale",
 			SettingKey::TypicalDeposit => "paycheck.typical_deposit",
+			SettingKey::CsvMappings => "import.csv.mappings",
 		}
 	}
 

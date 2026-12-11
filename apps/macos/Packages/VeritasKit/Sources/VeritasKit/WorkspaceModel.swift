@@ -67,6 +67,11 @@ public final class WorkspaceModel {
 	/// File, "Import Transactions…": the open file picker, then the review sheet.
 	public var isTransactionFilePickerShown = false
 	public var transactionImport: ImportTransactionsModel?
+	/// File, "Import from Another App…": the open file picker for a CSV, then the CSV sheet.
+	public var isAppCsvPickerShown = false
+	public var csvImport: CsvImportModel?
+	/// File, "CSV Mappings…".
+	public var csvMappings: CsvMappingsModel?
 	/// "Upgrade to Veritas features" (MIG-1), offered once after an import
 	/// and opened from the File menu.
 	public var upgrade: UpgradeModel?
@@ -286,13 +291,31 @@ public final class WorkspaceModel {
 	}
 
 	/// Opens the review sheet for a bank file the user chose. The sheet reads it.
+	/// A CSV goes to the column mapper instead, into the same account.
 	public func reviewTransactionFile(_ file: Data, named name: String) {
 		if let flow = onboarding {
 			flow.reviewBankFile(file, named: name)
 			return
 		}
 		guard let target = importTargetAccount else { return }
-		transactionImport = ImportTransactionsModel(workspace: self, file: file, fileName: name, accountID: target.id, accountName: target.name)
+		if CsvWords.isCsvFile(file, named: name) {
+			csvImport = CsvImportModel(workspace: self, file: file, fileName: name, source: .bank(accountID: target.id, accountName: target.name))
+		} else {
+			transactionImport = ImportTransactionsModel(workspace: self, file: file, fileName: name, accountID: target.id, accountName: target.name)
+		}
+	}
+
+	/// File, "Import from Another App…": a Mint, Monarch or Copilot file, or any CSV with an account column.
+	public var canImportAppCsv: Bool { phase == .open && readOnly == nil }
+
+	public func reviewAppCsv(_ file: Data, named name: String, expecting preset: CsvPreset? = nil) {
+		guard canImportAppCsv else { return }
+		csvImport = CsvImportModel(workspace: self, file: file, fileName: name, source: .app(expected: preset))
+	}
+
+	public func showCsvMappings() {
+		guard phase == .open else { return }
+		csvMappings = CsvMappingsModel(workspace: self)
 	}
 
 	/// Saves a file the core wrote, then says what it leaves out. A failure is shown here.

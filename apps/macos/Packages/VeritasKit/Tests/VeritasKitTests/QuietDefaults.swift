@@ -21,6 +21,14 @@ extension BudgetSession {
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth { throw FfiError.Cancelled }
 	func perform(_ command: Command) async throws {}
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview { throw FfiError.Cancelled }
+	func csvMapper(_ request: CsvMapperRequest) async throws -> CsvMapperView { throw FfiError.Cancelled }
+	func csvImportPreview(_ request: CsvImportRequest, choices: [ImportChoice]) async throws -> CsvImportPreview { throw FfiError.Cancelled }
+	func csvTransferPairs(_ request: CsvPairsRequest) async throws -> [CsvTransferPair] { [] }
+	func csvSavedMappings() async throws -> [CsvSavedMapping] { [] }
+	func saveCsvMapping(_ request: CsvSaveMappingRequest) async throws {}
+	func deleteCsvMapping(id: String) async throws {}
+	func csvMappingsUnreadable() async throws -> Bool { false }
+	func discardUnreadableCsvMappings() async throws {}
 	func exportJson() async throws -> ExportedFile { throw FfiError.Cancelled }
 	func exportCsv() async throws -> ExportedFile { throw FfiError.Cancelled }
 	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] { [] }

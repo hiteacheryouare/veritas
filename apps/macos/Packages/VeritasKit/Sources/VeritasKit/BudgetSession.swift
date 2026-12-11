@@ -121,6 +121,18 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// D86: what importing one statement of a bank file into an account would
 	/// do. Writes nothing; `Command.importTransactions` applies it.
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview
+	/// CSV-3: the column mapper's view of a file under a mapping, or the core's proposal when there is none.
+	func csvMapper(_ request: CsvMapperRequest) async throws -> CsvMapperView
+	/// CSV-7 to CSV-9: the plan and the account and category steps, from the file and the choices so far. Writes nothing.
+	func csvImportPreview(_ request: CsvImportRequest, choices: [ImportChoice]) async throws -> CsvImportPreview
+	/// CSV-10: the rows of an applied import that look like the two halves of a transfer.
+	func csvTransferPairs(_ request: CsvPairsRequest) async throws -> [CsvTransferPair]
+	func csvSavedMappings() async throws -> [CsvSavedMapping]
+	func saveCsvMapping(_ request: CsvSaveMappingRequest) async throws
+	func deleteCsvMapping(id: String) async throws
+	/// CSV-6.1: the stored mappings are there and can't be read. They read as none, and the Mappings sheet can discard them.
+	func csvMappingsUnreadable() async throws -> Bool
+	func discardUnreadableCsvMappings() async throws
 	/// The whole budget as a Veritas JSON file, for the shell to save.
 	func exportJson() async throws -> ExportedFile
 	/// The budget as a zip of CSV files and a README, for the shell to save.

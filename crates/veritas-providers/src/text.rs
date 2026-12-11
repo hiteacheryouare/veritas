@@ -37,6 +37,22 @@ pub fn decode(bytes: &[u8]) -> Result<Decoded, ImportError> {
 }
 
 pub fn decode_up_to(bytes: &[u8], limit: usize) -> Result<Decoded, ImportError> {
+	decode_with(bytes, limit, true)
+}
+
+/// UTF-8, else Windows-1252, and nothing else (CSV-2.1). A CSV cell can never
+/// change how the file is decoded, so the OFX and XML declarations are not
+/// read, and UTF-16 and UTF-32 are refused in the CSV wording.
+pub fn decode_csv(bytes: &[u8]) -> Result<Decoded, ImportError> {
+	decode_with(bytes, MAX_INPUT_BYTES, false).map_err(|error| match error {
+		ImportError::UnsupportedEncoding(name) => ImportError::Unsupported(format!(
+			"This file is {name}. Save it as CSV UTF-8 and try again."
+		)),
+		other => other,
+	})
+}
+
+fn decode_with(bytes: &[u8], limit: usize, sniff: bool) -> Result<Decoded, ImportError> {
 	if bytes.is_empty() {
 		return Err(ImportError::Empty);
 	}
@@ -59,7 +75,11 @@ pub fn decode_up_to(bytes: &[u8], limit: usize) -> Result<Decoded, ImportError> 
 	if body.contains(&0) {
 		return Err(ImportError::NotText);
 	}
-	let declared = if had_bom { None } else { declared(body)? };
+	let declared = if had_bom || !sniff {
+		None
+	} else {
+		declared(body)?
+	};
 	match declared {
 		Some(Encoding::Windows1252) => Ok(windows_1252(body)),
 		Some(Encoding::Utf8) => utf8(body).ok_or(ImportError::InvalidUtf8),

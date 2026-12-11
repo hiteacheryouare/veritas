@@ -135,6 +135,26 @@ pub struct StagedTransaction {
 	/// The row names a currency of its own (IMP-8.3, L13).
 	pub original_currency: bool,
 	pub correction: Option<Correction>,
+	/// What only a CSV row carries (docs/finance/csv-import.md).
+	pub csv: Option<CsvRowMeta>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CsvRowMeta {
+	/// The record's number in the file, after the skipped lines.
+	pub number: usize,
+	/// The payee text kept as the row's imported payee (CSV-5.1).
+	pub imported_payee: Option<String>,
+	/// The source category's text, for the category step (CSV-7).
+	pub source_category: Option<String>,
+	/// Copilot's parent category (CSV-7.5).
+	pub parent_category: Option<String>,
+	pub excluded: bool,
+	pub recurring: bool,
+	pub marked_transfer: bool,
+	pub owner: bool,
+	pub tags_changed: usize,
+	pub tags_dropped: usize,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,6 +162,7 @@ pub enum LossKind {
 	Unreadable,
 	TypeDisagreesWithSign,
 	CategoriesNotImported,
+	CategoriesLeftOff,
 	TransfersAsOrdinary,
 	TransactionTypeNotKept,
 	SameAccountTransfer,
@@ -158,6 +179,22 @@ pub enum LossKind {
 	MemorizedTransactions,
 	ActualOnlyData,
 	Rules,
+	DateFormatMismatch,
+	ChooseDecimalMark,
+	TagsChanged,
+	TagsDropped,
+	ColumnsNotImported,
+	BalanceDisagrees,
+	ExcludedMarked,
+	RecurringMarked,
+	ParentCategory,
+	OwnerNotKept,
+	MarkedTransfers,
+	PossibleTransferPairs,
+	AccountsCreated,
+	AccountRowsLeftOut,
+	CategoriesCreated,
+	RefundsReduceSpending,
 }
 
 /// One thing the format or this import can't carry, in counts.

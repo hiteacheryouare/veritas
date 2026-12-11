@@ -496,6 +496,7 @@ fn resolve(scanned: Scanned, options: &ImportOptions) -> Result<ImportPlan, Impo
 			extra_fields: false,
 			original_currency: false,
 			correction: None,
+			csv: None,
 		});
 	}
 	let unreadable: usize = staged.accounts.iter().map(|a| a.unreadable).sum();

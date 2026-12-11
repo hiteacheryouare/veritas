@@ -65,6 +65,10 @@ struct VeritasCommands: Commands {
 				.disabled(model == nil || model?.phase == .working || pageCovered)
 			Button("Import Transactions…") { model?.isTransactionFilePickerShown = true }
 				.disabled(model?.importTargetAccount == nil || pageCovered)
+			Button("Import from Another App…") { model?.isAppCsvPickerShown = true }
+				.disabled(model?.canImportAppCsv != true || pageCovered)
+			Button("CSV Mappings…") { model?.showCsvMappings() }
+				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
 			Button("Export to Actual…") {
 				guard let model else { return }
 				Task { await ExportPanel.run(for: model) }

@@ -43,6 +43,46 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.cancellable { try await session.importPreview(request: request, cancel: $0) }
 	}
 
+	func csvMapper(_ request: CsvMapperRequest) async throws -> CsvMapperView {
+		let session = session
+		return try await Core.cancellable { try await session.csvMapper(request: request, cancel: $0) }
+	}
+
+	func csvImportPreview(_ request: CsvImportRequest, choices: [ImportChoice]) async throws -> CsvImportPreview {
+		let session = session
+		return try await Core.cancellable { try await session.csvImportPreview(request: request, choices: choices, cancel: $0) }
+	}
+
+	func csvTransferPairs(_ request: CsvPairsRequest) async throws -> [CsvTransferPair] {
+		let session = session
+		return try await Core.cancellable { try await session.csvTransferPairs(request: request, cancel: $0) }
+	}
+
+	func csvSavedMappings() async throws -> [CsvSavedMapping] {
+		let session = session
+		return try await Core.run { try session.csvSavedMappings() }
+	}
+
+	func saveCsvMapping(_ request: CsvSaveMappingRequest) async throws {
+		let session = session
+		_ = try await Core.run { try session.saveCsvMapping(request: request) }
+	}
+
+	func deleteCsvMapping(id: String) async throws {
+		let session = session
+		_ = try await Core.run { try session.deleteCsvMapping(id: id) }
+	}
+
+	func csvMappingsUnreadable() async throws -> Bool {
+		let session = session
+		return try await Core.run { try session.csvMappingsUnreadable() }
+	}
+
+	func discardUnreadableCsvMappings() async throws {
+		let session = session
+		_ = try await Core.run { try session.discardUnreadableCsvMappings() }
+	}
+
 	func exportJson() async throws -> ExportedFile {
 		let session = session
 		return try await Core.cancellable { try await session.exportJson(cancel: $0) }

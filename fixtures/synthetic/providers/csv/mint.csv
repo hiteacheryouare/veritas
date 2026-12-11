@@ -1,0 +1,6 @@
+Date,Description,Original Description,Amount,Transaction Type,Category,Account Name,Labels,Notes
+8/1/2026,Coffee Co,COFFEE CO #12,4.50,debit,Dining,Everyday Checking,Trip Work Lunch,Latte
+8/2/2026,Payroll,ACME PAYROLL,2500.00,credit,Paycheck,Everyday Checking,,
+8/3/2026,Transfer,TRANSFER TO SAV,100.00,debit,Transfer,Everyday Checking,,
+8/3/2026,Transfer,TRANSFER FROM CHK,100.00,credit,Transfer,Joint Savings,,
+8/4/2026,Refund,REFUND,10.00,refund,Shopping,Everyday Checking,,
