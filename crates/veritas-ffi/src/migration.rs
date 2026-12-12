@@ -420,7 +420,7 @@ impl Session {
 	}
 
 	/// MIG-1.1 (#128): whether the sheet should offer itself now. Only an
-	/// Actual import makes it pending, it stops once shown, and it is due only
+	/// Actual or a YNAB import makes it pending, it stops once shown, and it is due only
 	/// while at least one suggestion is at a shown level. The first offer after
 	/// an import and a later re-arm ask the same question. A read-only budget
 	/// can't record the offer as shown, so it never offers.

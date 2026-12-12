@@ -51,6 +51,7 @@ public final class OnboardingFlow: Identifiable {
 
 	public enum Source: Hashable, CaseIterable, Sendable {
 		case actual
+		case ynab
 		case bankFile
 		case fresh
 	}
@@ -78,7 +79,7 @@ public final class OnboardingFlow: Identifiable {
 	public private(set) var isWorking = false
 
 	/// The flow is working, or the workspace is opening a budget for it, such as a retry from the error alert.
-	public var isBusy: Bool { isWorking || workspace.phase == .working }
+	public var isBusy: Bool { isWorking || workspace.phase == .working || workspace.isImportingBudget }
 	public private(set) var problem: String?
 	/// A budget exists, so the steps that made it can't be walked back through.
 	public private(set) var hasBudget = false
@@ -108,7 +109,7 @@ public final class OnboardingFlow: Identifiable {
 		self.workspace = workspace
 		self.library = library
 		setup = NewBudgetSetup(library: library, preferredCurrencyCode: preferredCurrencyCode)
-		sources = offersBankFile ? [.actual, .bankFile, .fresh] : [.actual, .fresh]
+		sources = offersBankFile ? [.actual, .ynab, .bankFile, .fresh] : [.actual, .ynab, .fresh]
 		step = entry == .finishSetup ? .assign : .hello
 		hasBudget = entry == .finishSetup
 		let open = workspace.phase == .open ? workspace.overview?.directory : nil
@@ -144,7 +145,7 @@ public final class OnboardingFlow: Identifiable {
 	public var path: [Step] {
 		if entry == .finishSetup { return [.assign] }
 		var path: [Step] = [.hello, .source]
-		if source == .actual { return path + [.importFile, .ready] }
+		if source == .actual || source == .ynab { return path + [.importFile, .ready] }
 		path.append(.experience)
 		if experience != .experienced { path.append(.lesson) }
 		path += [.basics, .income, .paycheckSavings, .accounts, .envelopes]
@@ -247,6 +248,33 @@ public final class OnboardingFlow: Identifiable {
 		let finish: @MainActor () async -> Void = { [weak self] in await self?.finishImport(since: before) }
 		await workspace.importActualZip(zip, then: finish)
 		await finish()
+	}
+
+	/// Opens the file picker. The window hands the chosen files back through `reviewYnabFiles`.
+	public func chooseYnabFiles() {
+		guard step == .importFile, source == .ynab, !isBusy, !didImport else { return }
+		workspace.isYnabPickerShown = true
+	}
+
+	public func dropYnabFiles(_ urls: [URL]) {
+		guard let files = workspace.ynabFiles(at: urls) else { return }
+		reviewYnabFiles(files)
+	}
+
+	/// The YNAB sheet asks the questions the basics step would, and makes the budget. Closing it returns to the source question.
+	public func reviewYnabFiles(_ files: [YnabFile]) {
+		guard step == .importFile, source == .ynab, !isBusy, !didImport else { return }
+		let before = workspace.overview?.directory
+		workspace.reviewYnabFiles(
+			files,
+			then: { [weak self] in await self?.finishImport(since: before) },
+			cancelled: { [weak self] in self?.returnToSource() }
+		)
+	}
+
+	private func returnToSource() {
+		guard step == .importFile, !hasBudget, let previous = history.popLast() else { return }
+		step = previous
 	}
 
 	/// Takes the budget the import opened as this flow's own. A retry from the error alert arrives here too.
