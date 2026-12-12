@@ -332,6 +332,9 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount]
 	/// ST-11.2: how Veritas counts one account.
 	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo
+	/// ST-11.6: what moving the account to the other side of the budget would
+	/// change. Writes nothing.
+	func offBudgetFlipPreview(_ accountID: String, today: String) async throws -> OffBudgetFlipPreview
 	/// GOAL-11.2: the Turn into Goal sheet's prefill, or its refusal.
 	func goalOffer(categoryID: String, today: String) async throws -> GoalOffer
 	func turnIntoGoal(_ request: GoalRequest) async throws

@@ -517,6 +517,48 @@ final class StubAccounts: @unchecked Sendable {
 		lock.withLock { UInt64(txns.filter { $0.category == category && $0.transfer != nil }.count) }
 	}
 
+	/// A stand-in for the core's ST-11.6 read, sized from the account's own
+	/// rows: entries become adjustments (or Expenses coming back), a move
+	/// across the line becomes an Unreviewed transfer, and the latest complete
+	/// month's Expenses go with the entries filed there.
+	func flipPreview(_ id: String) throws -> OffBudgetFlipPreview {
+		try lock.withLock {
+			guard let account = accounts.first(where: { $0.id == id }) else { throw FfiError.NotFound(entity: "account", id: id) }
+			let toOff = !account.offBudget
+			let own = txns.filter { $0.account == id }
+			let entries = own.filter { $0.transfer == nil }
+			let moves = own.filter { $0.transfer != nil }
+			func across(_ txn: Txn) -> Bool { accounts.first { $0.id == txn.transfer }?.offBudget == !toOff }
+			let crossing = moves.filter(across)
+			let staying = moves.filter { !across($0) }
+			var changes: [OffBudgetFlipChange] = []
+			func line(_ rows: [Txn], transfer: Bool, _ outcome: FlipOutcome) {
+				guard !rows.isEmpty else { return }
+				changes.append(OffBudgetFlipChange(transfer: transfer, outcome: outcome, rows: UInt32(rows.count), amount: rows.reduce(0) { $0 + abs($1.amount) }))
+			}
+			line(staying, transfer: true, toOff ? .offBudgetTransfers : .budgetTransfers)
+			line(crossing, transfer: true, .unreviewedTransfers)
+			line(entries, transfer: false, toOff ? .adjustments : .expenses)
+			let filed = own.filter { $0.category != nil && $0.category != "paycheck" }
+			let calendar = Calendar.current.civil
+			let month = calendar.date(byAdding: .month, value: -1, to: AppClock.shared.now) ?? AppClock.shared.now
+			let parts = calendar.dateComponents([.year, .month], from: month)
+			let prefix = String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 1)
+			let spent = filed.filter { $0.date.hasPrefix(prefix) && $0.amount < 0 }.reduce(Int64(0)) { $0 - $1.amount }
+			let effects = [
+				OffBudgetFlipEffect(report: .expenses, before: toOff ? spent : 0, after: toOff ? 0 : spent),
+				OffBudgetFlipEffect(report: .netProfit, before: toOff ? -spent : 0, after: toOff ? 0 : -spent)
+			]
+			let rows = entries.count + 2 * moves.count
+			return OffBudgetFlipPreview(
+				accountId: id, accountName: account.name, toOffBudget: toOff, needsConfirm: rows > 0 || !filed.isEmpty,
+				rowsChanged: UInt32(rows), changes: changes, envelopeEntries: UInt32(filed.count),
+				envelopeAmount: filed.reduce(0) { $0 + abs($1.amount) },
+				month: Month(year: Int32(parts.year ?? 0), month: UInt32(parts.month ?? 1)), effects: effects
+			)
+		}
+	}
+
 	func setKind(_ category: String, _ kind: CategoryKind) throws {
 		try lock.withLock {
 			if kinds[category] == .income, kind != .income {

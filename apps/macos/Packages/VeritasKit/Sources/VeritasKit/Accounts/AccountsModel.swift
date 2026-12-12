@@ -10,6 +10,9 @@ public final class AccountsModel {
 	public private(set) var list: AccountList?
 	/// Off-budget accounts the core treats as loans, with their terms (R-DEBT-1).
 	public private(set) var loans: [String: LoanTerms] = [:]
+	/// The confirm ST-11.6 asks for before an account changes side. Nothing is
+	/// written until `confirmFlip()`.
+	public private(set) var flipConfirm: OffBudgetFlipConfirm?
 
 	@ObservationIgnored let workspace: WorkspaceModel
 
@@ -75,7 +78,30 @@ public final class AccountsModel {
 		return siblings.indices.contains(index + step)
 	}
 
-	public func setOffBudget(_ id: String, _ offBudget: Bool) async {
+	/// ST-11.6: moves the account to the other side of the budget. The flip
+	/// reclassifies all of history, so it asks first, and is written at once
+	/// only when nothing would change.
+	public func requestFlip(_ id: String) async {
+		let today = WorkspaceModel.today()
+		guard let preview = await workspace.report({ try await $0.offBudgetFlipPreview(id, today: today) }) else { return }
+		if preview.needsConfirm {
+			flipConfirm = OffBudgetFlipConfirm(preview, format: format)
+		} else {
+			await setOffBudget(id, preview.toOffBudget)
+		}
+	}
+
+	public func confirmFlip() async {
+		guard let flip = flipConfirm else { return }
+		flipConfirm = nil
+		await setOffBudget(flip.accountID, flip.toOffBudget)
+	}
+
+	public func cancelFlip() {
+		flipConfirm = nil
+	}
+
+	private func setOffBudget(_ id: String, _ offBudget: Bool) async {
 		await run(.setAccountOffBudget(accountId: id, offBudget: offBudget))
 	}
 

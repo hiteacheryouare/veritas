@@ -2568,3 +2568,113 @@ fn deleting_a_transfer_s_two_legs_and_another_row_is_one_undo_step() {
 	assert_eq!(leg("leg-out").counterpart_id.as_deref(), Some("leg-in"));
 	assert_eq!(leg("leg-in").counterpart_id.as_deref(), Some("leg-out"));
 }
+
+#[test]
+fn moving_an_account_off_budget_confirms_first_and_one_undo_takes_it_back() {
+	// ST-11.6 (contract v52): the preview is a read, so nothing is written
+	// until the move is sent; the move is one undo step; an account with
+	// nothing to reclassify needs no confirm.
+	use NewAccountKind::{Checking, Investment};
+	use veritas_ffi::{FlipOutcome, FlipReport};
+	let scratch = Scratch::new("flip");
+	let session = import(&scratch, &small_zip(), "budget");
+	let groceries = category(&session, "Groceries");
+	let checking = new_account(&session, "Flip checking", Checking, 0);
+	let brokerage = new_account(&session, "Flip brokerage", Investment, 0);
+	let idle = new_account(&session, "Flip idle", Checking, 0);
+
+	let mut bought = entry("flip-bought", &checking, "2026-10-05", -20_000);
+	bought.payee_name = Some("Market".to_owned());
+	bought.category_id = Some(groceries);
+	add(&session, bought);
+	let mut moved = entry("flip-moved", &checking, "2026-10-10", -30_000);
+	moved.payee_id = Some(transfer_payee(&session, &brokerage));
+	add(&session, moved);
+
+	let before = session.state().unwrap();
+	let preview = session
+		.off_budget_flip_preview(checking.clone(), TODAY.to_owned())
+		.unwrap();
+	assert!(preview.to_off_budget);
+	assert!(preview.needs_confirm);
+	assert_eq!(preview.account_name, "Flip checking");
+	assert_eq!(
+		preview.rows_changed, 3,
+		"the entry, and both legs of the move"
+	);
+	let outcomes: Vec<_> = preview
+		.changes
+		.iter()
+		.map(|c| (c.transfer, c.outcome, c.rows, c.amount))
+		.collect();
+	assert_eq!(
+		outcomes,
+		vec![
+			(true, FlipOutcome::OffBudgetTransfers, 1, 30_000),
+			(false, FlipOutcome::Adjustments, 1, 20_000),
+		]
+	);
+	assert_eq!(
+		(preview.envelope_entries, preview.envelope_amount),
+		(1, 20_000)
+	);
+	assert_eq!(
+		preview.month,
+		Month {
+			year: 2026,
+			month: 10
+		}
+	);
+	// The fixture has October activity of its own, so the figures are read as
+	// how far they move.
+	let moves = |report: FlipReport| {
+		let found = preview.effects.iter().find(|e| e.report == report).unwrap();
+		found.after - found.before
+	};
+	assert_eq!(moves(FlipReport::Expenses), -20_000);
+	assert_eq!(moves(FlipReport::UnreviewedTransfers), -30_000);
+	assert_eq!(moves(FlipReport::Savings), 0);
+	assert!(
+		!account(&session, &checking).off_budget,
+		"a preview writes nothing"
+	);
+	assert_eq!(session.state().unwrap().undo_name, before.undo_name);
+
+	perform(
+		&session,
+		Command::SetAccountOffBudget {
+			account_id: checking.clone(),
+			off_budget: true,
+		},
+	);
+	assert!(account(&session, &checking).off_budget);
+	let back = session
+		.off_budget_flip_preview(checking.clone(), TODAY.to_owned())
+		.unwrap();
+	assert!(!back.to_off_budget);
+	assert_eq!(back.rows_changed, 3);
+
+	session.undo().unwrap();
+	assert!(!account(&session, &checking).off_budget, "one undo step");
+	assert_eq!(session.state().unwrap().undo_name, before.undo_name);
+
+	let none = session
+		.off_budget_flip_preview(idle.clone(), TODAY.to_owned())
+		.unwrap();
+	assert!(!none.needs_confirm);
+	assert_eq!((none.rows_changed, none.envelope_entries), (0, 0));
+	perform(
+		&session,
+		Command::SetAccountOffBudget {
+			account_id: idle.clone(),
+			off_budget: true,
+		},
+	);
+	assert!(account(&session, &idle).off_budget);
+
+	assert!(
+		session
+			.off_budget_flip_preview("no-such-account".to_owned(), TODAY.to_owned())
+			.is_err()
+	);
+}

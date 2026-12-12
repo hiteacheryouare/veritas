@@ -323,6 +323,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		try accountStore.typeInfo(accountID)
 	}
 
+	func offBudgetFlipPreview(_ accountID: String, today: String) async throws -> OffBudgetFlipPreview {
+		try accountStore.flipPreview(accountID)
+	}
+
 	func goalOffer(categoryID: String, today: String) async throws -> GoalOffer {
 		StubUpgrade.goalOffer(name: budget.categoryNames().first { $0.0 == categoryID }?.1 ?? categoryID)
 	}

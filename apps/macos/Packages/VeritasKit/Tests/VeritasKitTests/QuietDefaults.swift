@@ -36,6 +36,7 @@ extension BudgetSession {
 	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] { [] }
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] { [] }
 	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo { throw FfiError.Cancelled }
+	func offBudgetFlipPreview(_ accountID: String, today: String) async throws -> OffBudgetFlipPreview { throw FfiError.Cancelled }
 	func goalOffer(categoryID: String, today: String) async throws -> GoalOffer { throw FfiError.Cancelled }
 	func turnIntoGoal(_ request: GoalRequest) async throws { throw FfiError.Cancelled }
 	func envelopeOffer(goalID: String, today: String) async throws -> EnvelopeOffer { throw FfiError.Cancelled }

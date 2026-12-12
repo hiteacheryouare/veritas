@@ -57,6 +57,7 @@ struct AccountsScreen: View {
 		.sheet(isPresented: $isCreating) { NewAccountSheet(model: model) }
 		.sheet(isPresented: $isManagingPayees) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
 		.sheet(item: $closing) { CloseAccountSheet(model: model, account: $0) }
+		.sheet(item: Binding(get: { model.flipConfirm }, set: { if $0 == nil { model.cancelFlip() } })) { OffBudgetFlipSheet(model: model, confirm: $0) }
 		.sheet(item: $typing, onDismiss: { Task { await model.load() } }) { AccountTypeSheet(model: $0) }
 		.sheet(item: $choosingPicture) { account in
 			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: account.id), name: account.name)
@@ -138,7 +139,7 @@ struct AccountsScreen: View {
 				.disabled(!model.canMove(account.id, by: 1))
 			Divider()
 			Button(account.offBudget ? "Move On Budget" : "Move Off Budget") {
-				Task { await model.setOffBudget(account.id, !account.offBudget) }
+				Task { await model.requestFlip(account.id) }
 			}
 			if let terms = model.loans[account.id] {
 				Button("Loan Details…") { loanTerms = (account, model.loanTermsEditor(terms)) }
@@ -335,6 +336,45 @@ private struct CloseAccountSheet: View {
 			envelopes = await model.envelopes()
 		}
 		.containerIdentifier("sheet.closeAccount")
+	}
+}
+
+/// ST-11.6: what moving an account on or off budget does to history, shown
+/// before anything is written.
+private struct OffBudgetFlipSheet: View {
+	let model: AccountsModel
+	let confirm: OffBudgetFlipConfirm
+	@Environment(\.dismiss) private var dismiss
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s4) {
+			Text(confirm.title).font(.text(.title, weight: .semibold))
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				if let summary = confirm.summary {
+					Text(summary).accessibilityIdentifier("flip.summary")
+					ForEach(confirm.changes, id: \.self) { Text($0).padding(.leading, Spacing.s3) }
+				}
+				if let envelope = confirm.envelopeLine {
+					Text(envelope).accessibilityIdentifier("flip.envelope")
+				}
+				Text(confirm.effectsHeading).accessibilityIdentifier("flip.effects")
+				ForEach(confirm.effects, id: \.self) { Text($0).padding(.leading, Spacing.s3) }
+			}
+			HStack {
+				Spacer()
+				Button("Cancel", role: .cancel) { model.cancelFlip(); dismiss() }
+					.keyboardShortcut(.cancelAction)
+					.accessibilityIdentifier("flip.cancel")
+				Button(confirm.action) {
+					Task { await model.confirmFlip(); dismiss() }
+				}
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("flip.confirm")
+			}
+		}
+		.padding(Spacing.s5)
+		.frame(width: 480)
+		.containerIdentifier("sheet.offBudgetFlip")
 	}
 }
 
