@@ -1,6 +1,6 @@
 # CSV import: bank CSV, the column mapper and the Mint, Monarch and Copilot presets (D86, phase 3)
 
-Status: **Not built.** Draft for D86 Phase 3, for the code in `veritas-providers` (provider ids `csv`, `mint`, `monarch`, `copilot`). Owner: Fred. Builds on import-export.md (IMP-n), classification.md (CLS-n), statements.md (ST-n), migration.md (MIG-n), starter-categories.md (SC-n) and `docs/adr/D86-import-export-providers.md` sections 2 and 3. Amounts are integers with 2 implied decimals in every currency (CLS-12.15). Examples use USD and made-up numbers. Nothing here divides, so nothing here rounds. A number that cannot be stored exactly is refused, never rounded.
+Status: **Built (PR #192).** Draft for D86 Phase 3, for the code in `veritas-providers` (provider ids `csv`, `mint`, `monarch`, `copilot`). Owner: Fred. Builds on import-export.md (IMP-n), classification.md (CLS-n), statements.md (ST-n), migration.md (MIG-n), starter-categories.md (SC-n) and `docs/adr/D86-import-export-providers.md` sections 2 and 3. Amounts are integers with 2 implied decimals in every currency (CLS-12.15). Examples use USD and made-up numbers. Nothing here divides, so nothing here rounds. A number that cannot be stored exactly is refused, never rounded.
 
 Scope: transaction import from a delimited text file into existing accounts (bank CSV, one target account) or into accounts the user maps (app CSVs). Out of scope: YNAB (Phase 4), exports, and an "amount plus In/Out marker column" layout (CSV-D3).
 
