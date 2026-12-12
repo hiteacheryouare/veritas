@@ -8,7 +8,6 @@ import VeritasKit
 /// until Create budget, and the result is always a new budget.
 struct YnabImportSheet: View {
 	@Bindable var model: YnabImportModel
-	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
@@ -67,14 +66,10 @@ struct YnabImportSheet: View {
 					.accessibilityIdentifier("ynab.updating")
 			}
 			Spacer()
-			if model.step == .basics {
-				Button(YnabWords.cancelButton) { dismiss() }
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("ynab.cancel")
-			} else {
-				Button(YnabWords.cancelButton) { dismiss() }
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("ynab.cancel")
+			Button(YnabWords.cancelButton) { model.cancel() }
+				.keyboardShortcut(.cancelAction)
+				.accessibilityIdentifier("ynab.cancel")
+			if model.step != .basics {
 				Button(YnabWords.backButton) { model.back() }
 					.accessibilityIdentifier("ynab.back")
 			}

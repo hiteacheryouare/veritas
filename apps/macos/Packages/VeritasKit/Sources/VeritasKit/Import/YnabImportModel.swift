@@ -35,6 +35,8 @@ public final class YnabImportModel: Identifiable {
 	@ObservationIgnored private let files: [YnabFile]
 	@ObservationIgnored private let today: String
 	@ObservationIgnored private let debounce: Duration
+	@ObservationIgnored private let created: (@MainActor () async -> Void)?
+	@ObservationIgnored private let cancelled: (@MainActor () -> Void)?
 	@ObservationIgnored private var refreshTask: Task<Void, Never>?
 	@ObservationIgnored private var generation = 0
 
@@ -43,13 +45,17 @@ public final class YnabImportModel: Identifiable {
 		library: any BudgetLibrary,
 		files: [YnabFile],
 		today: String = WorkspaceModel.today(),
-		debounce: Duration = .milliseconds(200)
+		debounce: Duration = .milliseconds(200),
+		then created: (@MainActor () async -> Void)? = nil,
+		cancelled: (@MainActor () -> Void)? = nil
 	) {
 		self.workspace = workspace
 		self.library = library
 		self.files = files
 		self.today = today
 		self.debounce = debounce
+		self.created = created
+		self.cancelled = cancelled
 		fileNames = files.map(\.name)
 	}
 
@@ -285,7 +291,14 @@ public final class YnabImportModel: Identifiable {
 		guard canCreate else { return }
 		isCreating = true
 		defer { isCreating = false }
-		await workspace.createYnabBudget(name: name.trimmingCharacters(in: .whitespaces), request: request)
+		await workspace.createYnabBudget(name: name.trimmingCharacters(in: .whitespaces), request: request, then: created)
+	}
+
+	/// Closes the sheet with nothing created.
+	public func cancel() {
+		refreshTask?.cancel()
+		workspace.ynabImport = nil
+		cancelled?()
 	}
 
 	private func message(for error: any Error) -> String {

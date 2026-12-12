@@ -72,6 +72,7 @@ struct SourceStep: View {
 	private func title(_ source: OnboardingFlow.Source) -> String {
 		switch source {
 		case .actual: OnboardingWords.Source.actualTitle
+		case .ynab: OnboardingWords.Source.ynabTitle
 		case .bankFile: OnboardingWords.Source.bankFileTitle
 		case .fresh: OnboardingWords.Source.freshTitle
 		}
@@ -80,6 +81,7 @@ struct SourceStep: View {
 	private func line(_ source: OnboardingFlow.Source) -> String? {
 		switch source {
 		case .actual: OnboardingWords.Source.actualLine
+		case .ynab: OnboardingWords.Source.ynabLine
 		case .bankFile: OnboardingWords.Source.bankFileLine
 		case .fresh: nil
 		}

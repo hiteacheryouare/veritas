@@ -695,7 +695,8 @@ impl Session {
 	/// YNAB export, and opens it. Everything is checked before the folder is
 	/// made: a request with a blocker, or a refused file, is `Invalid` and
 	/// leaves nothing behind. The import is one undo step, "Import
-	/// from YNAB".
+	/// from YNAB". v51: it also writes `migration.offered = 0` outside undo,
+	/// so the upgrade offer is due (MIG-1.1).
 	#[uniffi::constructor]
 	pub async fn create_ynab_budget(
 		name: String,
