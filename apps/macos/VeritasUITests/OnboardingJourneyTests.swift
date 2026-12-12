@@ -103,7 +103,8 @@ final class OnboardingJourneyTests: XCTestCase {
 		app.typeKey(.return, modifierFlags: [])
 		let ynab = app.buttons["onboarding.source.ynab"]
 		XCTAssertTrue(ynab.waitForExistence(timeout: 5), "the YNAB tile")
-		XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "The CSV export from your plan", "The CSV export from your plan")).firstMatch.exists)
+		let line = "The CSV export from your plan"
+		XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", line, line)).firstMatch.exists, "the tile's line")
 		ynab.click()
 		app.typeKey(.return, modifierFlags: [])
 		let choose = app.buttons["onboarding.import.choose"]

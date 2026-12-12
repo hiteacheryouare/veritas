@@ -80,6 +80,9 @@ public final class WorkspaceModel {
 	/// Pairs found while onboarding covers the window. They show once it ends.
 	private var heldYnabPairs: YnabPairsModel?
 	private var isLookingForYnabPairs = false
+	/// A budget is being imported or created, from the first await until the caller has taken it, a retry from the error alert included.
+	/// The budget is already open for part of that time, so `phase` alone doesn't say the window is still busy.
+	public private(set) var isImportingBudget = false
 	/// A YNAB import is still looking for pairs or showing them. The tour and the upgrade offer come after.
 	public var isYnabFollowUpPending: Bool { isLookingForYnabPairs || ynabPairs != nil || heldYnabPairs != nil }
 	/// "Upgrade to Veritas features" (MIG-1), offered once after an import
@@ -258,12 +261,22 @@ public final class WorkspaceModel {
 	public func importActualZip(_ zip: URL, then: (@MainActor () async -> Void)? = nil) async {
 		let library = library
 		let directory = library.newBudgetDirectory()
-		await open(during: .importing, then: then) {
+		isImportingBudget = true
+		await open(during: .importing, then: endingImport(after: then)) { [weak self] in
+			self?.isImportingBudget = true
 			let access = zip.startAccessingSecurityScopedResource()
 			defer { if access { zip.stopAccessingSecurityScopedResource() } }
 			return try await library.importActualZip(zip, into: directory)
 		}
 		await armUpgradeOffer()
+		isImportingBudget = false
+	}
+
+	private func endingImport(after then: (@MainActor () async -> Void)?) -> @MainActor () async -> Void {
+		{ [weak self] in
+			await then?()
+			self?.isImportingBudget = false
+		}
 	}
 
 	/// MIG-1.1 (#128): the core decides whether the offer is due, after an
@@ -324,7 +337,7 @@ public final class WorkspaceModel {
 	}
 
 	/// File, "Import from YNAB…" makes a new budget, so it works from any window, open or not.
-	public var canImportYnab: Bool { phase != .working }
+	public var canImportYnab: Bool { phase != .working && !isImportingBudget }
 
 	/// `then` runs once the budget is created, also after a retry from the error alert. `cancelled` runs when the person closes the sheet.
 	public func reviewYnabFiles(_ files: [YnabFile], then: (@MainActor () async -> Void)? = nil, cancelled: (@MainActor () -> Void)? = nil) {
@@ -354,16 +367,20 @@ public final class WorkspaceModel {
 		let library = library
 		let directory = library.newBudgetDirectory()
 		let before = overview?.directory
+		isImportingBudget = true
 		let finish: @MainActor () async -> Void = { [weak self] in
 			await self?.finishYnabCreate(since: before)
 			await then?()
+			self?.isImportingBudget = false
 		}
 		let opened = await open(during: .creating, then: finish) { [weak self] in
 			self?.isLookingForYnabPairs = true
+			self?.isImportingBudget = true
 			return try await library.createYnabBudget(name: name, request: request, into: directory)
 		}
 		guard opened else {
 			isLookingForYnabPairs = false
+			isImportingBudget = false
 			return
 		}
 		await finish()
@@ -557,7 +574,12 @@ public final class WorkspaceModel {
 	public func createBudget(_ budget: NewBudget, then: (@MainActor () async -> Void)? = nil) async {
 		let library = library
 		let directory = library.newBudgetDirectory()
-		await open(during: .creating, then: then) { try await library.createBudget(budget, into: directory) }
+		isImportingBudget = true
+		await open(during: .creating, then: endingImport(after: then)) { [weak self] in
+			self?.isImportingBudget = true
+			return try await library.createBudget(budget, into: directory)
+		}
+		isImportingBudget = false
 	}
 
 	public func exportActualZip(to destination: URL) async {

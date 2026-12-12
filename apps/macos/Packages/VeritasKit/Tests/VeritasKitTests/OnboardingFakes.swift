@@ -31,6 +31,8 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	/// MIG-1.1: whether the core would say the upgrade offer is due.
 	var offerDue = false
 	var ynabPairs: [CsvTransferPair] = []
+	/// Holds the workspace after the budget is open and before whoever asked for it has taken it.
+	var maintainGate: ImportGate?
 	private var budgets: [String: Int64] = [:]
 	private var groups: [Group] = [
 		Group(id: "g-usual", name: "Usual Bills", envelopes: [
@@ -140,7 +142,12 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	func ynabTransferPairs() async throws -> [CsvTransferPair] { ynabPairs }
 	func undo() async throws { undone += 1 }
 	func redo() async throws { redone += 1 }
-	func maintain() async throws {}
+	func maintain() async throws {
+		if let gate = maintainGate {
+			maintainGate = nil
+			await gate.wait()
+		}
+	}
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
@@ -159,6 +166,8 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	var importError: FfiError?
 	/// Holds the next import until it is opened, so a test can act while the workspace is mid-open.
 	var importGate: ImportGate?
+	/// Handed to the next budget this library opens, so a test can act while it is open but not yet taken.
+	var openedGate: ImportGate?
 	var createError: FfiError?
 	var accountRows: [(id: String, name: String)]?
 
@@ -176,6 +185,8 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		}
 		imported.append(zip)
 		session = OnboardingSession(name: "Imported")
+		session.maintainGate = openedGate
+		openedGate = nil
 		return session
 	}
 
@@ -195,6 +206,8 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		session = OnboardingSession(name: name)
 		session.offerDue = ynabOfferDue
 		session.ynabPairs = ynabPairs
+		session.maintainGate = openedGate
+		openedGate = nil
 		return session
 	}
 

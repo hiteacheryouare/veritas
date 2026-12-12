@@ -756,6 +756,109 @@ struct OnboardingFlowTests {
 		#expect(workspace.onboarding === flow, "closing mid-open does nothing")
 	}
 
+	/// Arms the next opened budget to pause once it is open, and says when it has: the window a second drop used to slip through.
+	private func pauseNextBudgetOnceOpen() -> ImportGate {
+		let gate = ImportGate()
+		library.openedGate = gate
+		return gate
+	}
+
+	private func waitUntilOpenButNotYetTaken(_ gate: ImportGate, by flow: OnboardingFlow) async -> Bool {
+		var waited = 0
+		while !gate.isWaiting, waited < 2_000 {
+			try? await Task.sleep(for: .milliseconds(2))
+			waited += 2
+		}
+		return gate.isWaiting && workspace.phase == .open && flow.found == nil
+	}
+
+	@Test func aSecondYnabDropBetweenOpeningTheBudgetAndTheFlowTakingItMakesNothingMore() async throws {
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		let gate = pauseNextBudgetOnceOpen()
+		let create = Task { try await createFromYnab() }
+		guard await waitUntilOpenButNotYetTaken(gate, by: flow) else {
+			Issue.record("the budget never opened ahead of the flow")
+			create.cancel()
+			gate.open()
+			return
+		}
+		#expect(flow.isBusy)
+		#expect(!workspace.canImportYnab)
+		flow.reviewYnabFiles(Self.ynabFiles)
+		flow.chooseYnabFiles()
+		flow.close()
+		#expect(workspace.ynabImport == nil)
+		#expect(!workspace.isYnabPickerShown)
+		#expect(workspace.onboarding === flow, "closing mid-create does nothing")
+		gate.open()
+		try await create.value
+		#expect(library.createdFromYnab.count == 1)
+		#expect(library.trashed.isEmpty)
+		#expect(flow.ownsOpenBudget)
+		#expect(flow.found != nil)
+		#expect(!flow.isBusy)
+		#expect(workspace.canImportYnab)
+	}
+
+	@Test func aSecondYnabDropDuringTheRetryAfterAFailedCreateMakesNothingMore() async throws {
+		library.ynabError = .Storage(message: "disk I/O error")
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		try await createFromYnab()
+		#expect(workspace.alert?.offersRetry == true)
+		#expect(!flow.isBusy, "a failed create is not in flight")
+		library.ynabError = nil
+		let gate = pauseNextBudgetOnceOpen()
+		let retry = Task { await workspace.retryFailedAction() }
+		guard await waitUntilOpenButNotYetTaken(gate, by: flow) else {
+			Issue.record("the retry never opened the budget ahead of the flow")
+			retry.cancel()
+			gate.open()
+			return
+		}
+		#expect(flow.isBusy)
+		flow.reviewYnabFiles(Self.ynabFiles)
+		flow.close()
+		#expect(workspace.ynabImport == nil)
+		#expect(workspace.onboarding === flow)
+		gate.open()
+		await retry.value
+		#expect(library.createdFromYnab.count == 1)
+		#expect(library.trashed.isEmpty)
+		#expect(flow.ownsOpenBudget)
+		#expect(!flow.isBusy)
+	}
+
+	@Test func aSecondActualZipDuringTheRetryAfterAFailedImportMakesNothingMore() async throws {
+		library.importError = .Storage(message: "disk I/O error")
+		let flow = try await startFlow()
+		flow.choose(source: .actual)
+		await flow.advance()
+		await flow.advance()
+		await flow.importActualZip(URL(filePath: "/tmp/first.zip"))
+		#expect(!flow.isBusy, "a failed import is not in flight")
+		library.importError = nil
+		let gate = pauseNextBudgetOnceOpen()
+		let retry = Task { await workspace.retryFailedAction() }
+		guard await waitUntilOpenButNotYetTaken(gate, by: flow) else {
+			Issue.record("the retry never opened the budget ahead of the flow")
+			retry.cancel()
+			gate.open()
+			return
+		}
+		#expect(flow.isBusy)
+		await flow.importActualZip(URL(filePath: "/tmp/second.zip"))
+		flow.close()
+		#expect(workspace.onboarding === flow)
+		gate.open()
+		await retry.value
+		#expect(library.imported == [URL(filePath: "/tmp/first.zip")])
+		#expect(library.trashed.isEmpty)
+		#expect(flow.ownsOpenBudget)
+		#expect(!flow.isBusy)
+	}
+
 	// MARK: The deposit's account
 
 	@Test func theDepositLandsInTheCheckingAccountTheCoreMadeEvenWhenNamesRepeat() async throws {

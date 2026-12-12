@@ -79,7 +79,7 @@ public final class OnboardingFlow: Identifiable {
 	public private(set) var isWorking = false
 
 	/// The flow is working, or the workspace is opening a budget for it, such as a retry from the error alert.
-	public var isBusy: Bool { isWorking || workspace.phase == .working }
+	public var isBusy: Bool { isWorking || workspace.phase == .working || workspace.isImportingBudget }
 	public private(set) var problem: String?
 	/// A budget exists, so the steps that made it can't be walked back through.
 	public private(set) var hasBudget = false

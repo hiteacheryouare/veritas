@@ -9,8 +9,8 @@ mod support;
 use support::TempDir;
 use veritas_actual::Store;
 use veritas_domain::{
-	BudgetData, CategoryId, CivilDate, CoreError, NewAccountKind, NewBudget, NumberFormat,
-	NumberStyle, SettingKey, Transaction, YearMonth,
+	BudgetData, CategoryId, CategoryKind, CivilDate, CoreError, NewAccountKind, NewBudget,
+	NumberFormat, NumberStyle, SettingKey, Transaction, YearMonth,
 };
 use veritas_providers::{ImportOptions, Loss, LossKind, RowStatus};
 use veritas_reports::{Period, classify, net_profit};
@@ -1970,4 +1970,63 @@ fn a_budget_made_in_veritas_is_never_offered_the_upgrade() {
 	let (due, goals) = goal_suggestions(&mut world.session, date("2026-12-07"));
 	assert!(!goals.is_empty(), "the envelope looks like a goal");
 	assert!(!due, "a budget made in Veritas has no migration.offered");
+}
+
+/// YNAB-5.6 and MIG-5: no kind is written by the import, so a mortgage paid from checking each month
+/// is offered as debt principal afterwards, and that alone makes the offer due.
+#[test]
+fn a_loan_payment_category_is_offered_as_debt_principal_after_a_ynab_import() {
+	let mut rows = vec![
+		start("CHK", "2026-01-01", RTA, "5000.00"),
+		start("MORT", "2026-01-01", "", "-200000.00"),
+	];
+	for day in ["2026-09-05", "2026-10-05", "2026-11-05"] {
+		rows.push(row(
+			"CHK",
+			day,
+			"Transfer : MORT",
+			"Usual|Mortgage Payment",
+			"-1000.00",
+		));
+		rows.push(row("MORT", day, "Transfer : CHK", "", "1000.00"));
+	}
+	let dir = TempDir::new("ynab-offer-debt");
+	let mut session = Live::create_ynab_budget_until(
+		&dir.path().join("From YNAB"),
+		"From YNAB",
+		&usd(),
+		&command(
+			vec![register_of(&rows)],
+			types(&[("CHK", Checking), ("MORT", NewAccountKind::Mortgage)]),
+		),
+		SessionOptions::default(),
+		&CancelToken::default(),
+	)
+	.unwrap();
+	let name_key = |name: &str| name.trim().to_lowercase();
+	let on = date("2026-12-07");
+	let (due, kinds) = session
+		.with_sheet_and_classification(on, |data, sheet, classification| {
+			let inputs = Inputs {
+				data,
+				sheet,
+				classification,
+				today: on,
+				name_key: &name_key,
+			};
+			let due = migration::offer_due(&inputs)?;
+			let kinds: Vec<Suggestion> = migration::suggestions(&inputs)?
+				.into_iter()
+				.filter(|suggestion| suggestion.conversion == Conversion::Kind)
+				.collect();
+			Ok((due, kinds))
+		})
+		.unwrap();
+	assert!(due, "a debt suggestion alone makes the offer due");
+	let [payment] = kinds.as_slice() else {
+		panic!("one kind suggestion: {kinds:?}");
+	};
+	assert_eq!(payment.subject_name, "Mortgage Payment");
+	assert_eq!(payment.proposed.kind, Some(CategoryKind::DebtPrincipal));
+	assert_eq!(payment.confidence, Confidence::PreTicked);
 }
