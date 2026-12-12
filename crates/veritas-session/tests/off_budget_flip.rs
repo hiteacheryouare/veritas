@@ -271,8 +271,13 @@ fn moving_it_back_on_budget_reads_as_the_same_rows_the_other_way() {
 		]
 	);
 	assert_eq!(back.envelope_entries, 4, "they start counting again");
+	assert_eq!(effect(&back, FlipReport::Income), (0, 100_000));
+	assert_eq!(effect(&back, FlipReport::Expenses), (0, 20_000));
 	assert_eq!(effect(&back, FlipReport::NetProfit), (0, 80_000));
+	assert_eq!(effect(&back, FlipReport::DebtPaydown), (0, 0));
 	assert_eq!(effect(&back, FlipReport::Savings), (0, 50_000));
+	assert_eq!(effect(&back, FlipReport::NetCashFlow), (0, 30_000));
+	assert_eq!(effect(&back, FlipReport::UnreviewedTransfers), (0, 30_000));
 }
 
 #[test]
@@ -304,13 +309,21 @@ fn a_categorized_entry_alone_still_needs_the_confirm() {
 	assert_eq!(flip.envelope_entries, 1);
 	assert_eq!(flip.envelope_amount.minor(), 1_234);
 	assert!(flip.needs_confirm());
+	assert_eq!(flip.rows_changed, 1);
+	assert_eq!(
+		flip.changes,
+		vec![change(false, FlipOutcome::Adjustments, 1, 1_234)]
+	);
+	assert_eq!(effect(&flip, FlipReport::Expenses), (1_234, 0));
+	assert_eq!(effect(&flip, FlipReport::NetProfit), (-1_234, 0));
+	assert_eq!(effect(&flip, FlipReport::NetCashFlow), (-1_234, 0));
 }
 
 #[test]
 fn a_flip_never_changes_a_kind_without_a_line_for_it() {
-	// Fred, 2026-12-11: a row whose leg or flags change while its outcome
-	// stays put cannot come from a flip. If one ever does, it is counted in
-	// `n` without a line, and this fails so it is brought back to him.
+	// statements.md ST-11.6: a row whose leg or flags change while its
+	// outcome stays put cannot come from a flip. If one ever does, it is
+	// counted in `n` without a line, and this fails so the spec is revisited.
 	let data = world();
 	for (id, to) in [("chk", true), ("sav", false)] {
 		let flip = preview(&data, id);
@@ -376,6 +389,7 @@ fn a6_moving_the_loan_off_budget_reads_as_the_spec_says() {
 	assert_eq!(effect(&flip, FlipReport::UnreviewedTransfers), (0, 38_550));
 	assert_eq!(effect(&flip, FlipReport::Expenses), (0, 0));
 	assert_eq!(effect(&flip, FlipReport::NetProfit), (0, 0));
+	assert_eq!(effect(&flip, FlipReport::NetCashFlow), (0, 0));
 }
 
 #[test]
@@ -394,4 +408,23 @@ fn a6_with_today_in_september_reads_august() {
 	assert_eq!(effect(&flip, FlipReport::NetProfit), (-9_000, 0));
 	assert_eq!(effect(&flip, FlipReport::NetCashFlow), (-9_000, 0));
 	assert_eq!(effect(&flip, FlipReport::UnreviewedTransfers), (0, 38_550));
+}
+
+#[test]
+fn a_categorized_starting_balance_changes_no_row_but_still_asks() {
+	// Its decision is the same on either side of the budget, so n is 0 and
+	// only the envelope line remains (ST-11.6).
+	let mut data = BudgetData::empty(BudgetType::Envelope);
+	account(&mut data, "chk", "Checking", false);
+	category(&mut data, "pay", "Income", true);
+	let mut start = row("start", "chk", "2026-01-01", 123_400, Some("pay"));
+	start.starting_balance = true;
+	add(&mut data, start);
+	let flip = preview(&data, "chk");
+
+	assert_eq!(flip.rows_changed, 0);
+	assert!(flip.changes.is_empty());
+	assert_eq!(flip.envelope_entries, 1);
+	assert_eq!(flip.envelope_amount.minor(), 123_400);
+	assert!(flip.needs_confirm());
 }

@@ -82,8 +82,7 @@ public final class AccountsModel {
 	/// reclassifies all of history, so it asks first, and is written at once
 	/// only when nothing would change.
 	public func requestFlip(_ id: String) async {
-		let today = WorkspaceModel.today()
-		guard let preview = await workspace.report({ try await $0.offBudgetFlipPreview(id, today: today) }) else { return }
+		guard let preview = await flipPreview(id) else { return }
 		if preview.needsConfirm {
 			flipConfirm = OffBudgetFlipConfirm(preview, format: format)
 		} else {
@@ -91,10 +90,30 @@ public final class AccountsModel {
 		}
 	}
 
+	/// Writes what the sheet showed, if the core still says the same. Undo can
+	/// run while the sheet is open, so the preview is asked again: a changed
+	/// answer replaces the sheet and writes nothing, and a flip the account
+	/// has already had is dropped.
 	public func confirmFlip() async {
-		guard let flip = flipConfirm else { return }
-		flipConfirm = nil
-		await setOffBudget(flip.accountID, flip.toOffBudget)
+		guard let shown = flipConfirm else { return }
+		guard let preview = await flipPreview(shown.accountID) else { return }
+		let current = preview.needsConfirm ? OffBudgetFlipConfirm(preview, format: format) : nil
+		if current == shown {
+			flipConfirm = nil
+			await setOffBudget(shown.accountID, shown.toOffBudget)
+		} else if let current {
+			flipConfirm = current
+		} else {
+			flipConfirm = nil
+			if preview.toOffBudget == shown.toOffBudget {
+				await setOffBudget(shown.accountID, shown.toOffBudget)
+			}
+		}
+	}
+
+	private func flipPreview(_ id: String) async -> OffBudgetFlipPreview? {
+		let today = WorkspaceModel.today()
+		return await workspace.report { try await $0.offBudgetFlipPreview(id, today: today) }
 	}
 
 	public func cancelFlip() {

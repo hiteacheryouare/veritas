@@ -324,6 +324,36 @@ struct OffBudgetFlipTests {
 		#expect(accounts.flipConfirm == nil)
 	}
 
+	@Test func aSheetMadeStaleByUndoIsRefreshedAndNothingIsWritten() async throws {
+		let accounts = await model()
+		await accounts.requestFlip("visa")
+		let stale = try #require(accounts.flipConfirm)
+		session.flip = AccountsFakeSession.flipPreview(rows: 3, entries: 1)
+		await accounts.confirmFlip()
+		let refreshed = try #require(accounts.flipConfirm, "the sheet stays up with the new counts")
+		#expect(refreshed != stale)
+		#expect(refreshed.summary == "3 rows will change how they are counted:")
+		#expect(session.commands.isEmpty)
+		await accounts.confirmFlip()
+		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
+	}
+
+	@Test func aFlipTheAccountHasAlreadyHadIsRefreshedOrDropped() async throws {
+		let accounts = await model()
+		await accounts.requestFlip("visa")
+		var other = AccountsFakeSession.flipPreview()
+		other.toOffBudget = false
+		session.flip = other
+		await accounts.confirmFlip()
+		#expect(try #require(accounts.flipConfirm).action == "Move On Budget", "undo put the account on the other side")
+		#expect(session.commands.isEmpty)
+
+		session.flip = AccountsFakeSession.flipPreview(rows: 0, entries: 0)
+		await accounts.confirmFlip()
+		#expect(accounts.flipConfirm == nil)
+		#expect(session.commands.isEmpty, "nothing to write: the account is already where the sheet said")
+	}
+
 	@Test func cancelWritesNothing() async {
 		let accounts = await model()
 		await accounts.requestFlip("visa")
@@ -361,6 +391,50 @@ struct OffBudgetFlipTests {
 		#expect(confirm.envelopeLine == "1 categorized entry (90.00) in SL stops counting in its envelope")
 		#expect(confirm.effectsHeading == "Net Profit screen, October 2026:")
 		#expect(confirm.effects == ["Unreviewed transfers: 0.00 → 385.50"], "only the figures that move")
+	}
+
+	@Test func theSpecsWorkedExamplesReadAsTheyDo() {
+		func preview(rows: UInt32, changes: [OffBudgetFlipChange], entries: UInt32, amount: Int64, toOff: Bool, effects: [(FlipReport, Int64, Int64)]) -> OffBudgetFlipConfirm {
+			OffBudgetFlipConfirm(OffBudgetFlipPreview(
+				accountId: "chk", accountName: "Checking", toOffBudget: toOff, needsConfirm: true, rowsChanged: rows, changes: changes,
+				envelopeEntries: entries, envelopeAmount: amount, month: Month(year: 2026, month: 10),
+				effects: effects.map { OffBudgetFlipEffect(report: $0.0, before: $0.1, after: $0.2) }
+			), format: MoneyFormat())
+		}
+		let off = preview(
+			rows: 7,
+			changes: [
+				OffBudgetFlipChange(transfer: true, outcome: .offBudgetTransfers, rows: 2, amount: 80_000),
+				OffBudgetFlipChange(transfer: false, outcome: .adjustments, rows: 3, amount: 124_000)
+			],
+			entries: 4, amount: 174_000, toOff: true,
+			effects: [(.income, 100_000, 0), (.expenses, 20_000, 0), (.netProfit, 80_000, 0), (.debtPaydown, 0, 0), (.savings, 50_000, 0), (.netCashFlow, 30_000, 0), (.unreviewedTransfers, 30_000, 0)]
+		)
+		#expect(off.summary == "7 rows will change how they are counted:")
+		#expect(off.changes == ["2 moves between accounts (800.00) become transfers outside the budget", "3 entries (1,240.00) become adjustments"])
+		#expect(off.envelopeLine == "4 categorized entries (1,740.00) in Checking stop counting in their envelopes")
+		#expect(off.effects == [
+			"Income: 1,000.00 → 0.00", "Expenses: 200.00 → 0.00", "Net Profit: 800.00 → 0.00", "Savings: 500.00 → 0.00",
+			"Net cash flow: 300.00 → 0.00", "Unreviewed transfers: 300.00 → 0.00"
+		])
+		let back = preview(
+			rows: 7,
+			changes: [
+				OffBudgetFlipChange(transfer: false, outcome: .income, rows: 1, amount: 100_000),
+				OffBudgetFlipChange(transfer: false, outcome: .expenses, rows: 2, amount: 24_000),
+				OffBudgetFlipChange(transfer: true, outcome: .savings, rows: 1, amount: 50_000),
+				OffBudgetFlipChange(transfer: true, outcome: .unreviewedTransfers, rows: 1, amount: 30_000)
+			],
+			entries: 4, amount: 174_000, toOff: false, effects: []
+		)
+		#expect(back.changes == [
+			"1 entry (1,000.00) becomes Income", "2 entries (240.00) become Expenses",
+			"1 move between accounts (500.00) becomes Savings", "1 move between accounts (300.00) becomes Unreviewed transfers"
+		])
+		#expect(back.envelopeLine == "4 categorized entries (1,740.00) in Checking start counting in their envelopes")
+		let alone = preview(rows: 0, changes: [], entries: 1, amount: 123_400, toOff: true, effects: [])
+		#expect(alone.summary == nil)
+		#expect(alone.envelopeLine == "1 categorized entry (1,234.00) in Checking stops counting in its envelope")
 	}
 
 	@Test func comingBackOnBudgetSaysStartCountingAndNamesTheOtherAction() throws {
