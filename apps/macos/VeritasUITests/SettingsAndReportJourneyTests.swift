@@ -192,6 +192,36 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertNotEqual(field.value as? String, "412.00", "↓ moved the selection off Groceries")
 	}
 
+	/// CLS-12.23: Settings, Currency changes how amounts are shown and nothing stored.
+	@MainActor
+	func testChoosingACurrencyChangesHowAmountsAreShownAsOneNamedStep() {
+		let app = openSettings(group: "budget")
+		let picker = app.popUpButtons["settings.currency"]
+		XCTAssertTrue(picker.waitForExistence(timeout: 5))
+		let groceries = app.buttons["envelope.groceries.budgeted"]
+		picker.click()
+		let euro = app.menuItems["EUR - Euro (€)"]
+		XCTAssertTrue(euro.waitForExistence(timeout: 5))
+		euro.click()
+		XCTAssertTrue(waitUntil { picker.value as? String == "EUR - Euro (€)" }, String(describing: picker.value))
+		attachScreenshot(of: app, named: "settings-currency")
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+		let shown = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "412,00", "412,00")
+		XCTAssertTrue(waitUntil { shown.evaluate(with: groceries) }, groceries.label)
+		app.menuBars.menuBarItems["Edit"].click()
+		XCTAssertTrue(app.menuBars.menuItems["Undo Change Currency"].isEnabled, "one named undo step")
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	@MainActor
+	func testAReadOnlyBudgetCannotChangeItsCurrency() {
+		let app = openSettings(["-VeritasStubReadOnly", "newerActualVersion"], group: "budget")
+		let picker = app.popUpButtons["settings.currency"]
+		XCTAssertTrue(picker.waitForExistence(timeout: 5))
+		XCTAssertFalse(picker.isEnabled)
+	}
+
 	@MainActor
 	func testEscAndAClickOutsideCloseTheSettings() {
 		let app = openSettings()

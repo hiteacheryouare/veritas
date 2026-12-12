@@ -146,7 +146,10 @@ fn format_prefs(conn: &Connection) -> Result<FormatPrefs, CoreError> {
 		let value: Option<String> = row.get(1).map_err(storage)?;
 		match id.as_str() {
 			"numberFormat" => prefs.number_format = value,
-			"hideFraction" => prefs.hide_fraction = value.as_deref() == Some("true"),
+			"hideFraction" => {
+				prefs.hide_fraction = value.as_deref() == Some("true");
+				prefs.hide_fraction_pref = value;
+			}
 			"defaultCurrencyCode" => prefs.currency_code = value,
 			"currencySymbolPosition" => prefs.symbol_position = value.filter(|v| !v.is_empty()),
 			_ => prefs.symbol_space = value.filter(|v| !v.is_empty()),

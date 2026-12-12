@@ -114,6 +114,12 @@ impl StoreTransaction for Writer<'_> {
 				delta.before.as_ref().and_then(|row| row.value.as_deref()),
 				delta.after.as_ref().and_then(|row| row.value.as_deref()),
 			),
+			Change::Format(delta) => match (&delta.before, &delta.after) {
+				(Some(before), Some(after)) => self.put_format(before, after),
+				_ => Err(CoreError::Internal(
+					"the number format is one row that is never created or removed".to_owned(),
+				)),
+			},
 			Change::Goal(delta) => self.put_goal(delta.before.as_ref(), delta.after.as_ref()),
 			Change::CustomReport(delta) => {
 				self.put_custom_report(delta.before.as_ref(), delta.after.as_ref())

@@ -126,6 +126,7 @@ undo_names! {
 	DeleteDashboard => "Delete Dashboard",
 
 	ChangeStatementName => "Change Statement Name",
+	ChangeCurrency => "Change Currency",
 	ChangeTaxBucket => "Change Tax Bucket",
 	ChangeTaxTag => "Change Tax Tag",
 	ChangeTypicalDeposit => "Change Typical Deposit",

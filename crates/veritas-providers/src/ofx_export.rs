@@ -240,7 +240,9 @@ impl ExportProvider for OfxExport {
 		_options: &ExportOptions,
 	) -> Result<ExportArtifact, CoreError> {
 		let currency = valid_currency(data.format.currency_code.as_deref()).ok_or_else(|| {
-			CoreError::Invalid("Choose the budget's currency before exporting to OFX.".to_owned())
+			CoreError::Invalid(
+				"Choose the budget's currency in Settings before exporting to OFX.".to_owned(),
+			)
 		})?;
 		let Collected { accounts, counts } = collect(data, scope)?;
 		if accounts.is_empty() {

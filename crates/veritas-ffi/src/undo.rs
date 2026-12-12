@@ -151,6 +151,7 @@ impl Command {
 			Command::DeleteDashboard { .. } => UndoName::DeleteDashboard,
 
 			Command::SetEntityName { .. } => UndoName::ChangeStatementName,
+			Command::SetCurrency { .. } => UndoName::ChangeCurrency,
 			Command::SetTypicalDeposit { .. } => UndoName::ChangeTypicalDeposit,
 			Command::SetCategoryTaxBucket { .. } => UndoName::ChangeTaxBucket,
 			Command::SetTaxTag { .. } => UndoName::ChangeTaxTag,

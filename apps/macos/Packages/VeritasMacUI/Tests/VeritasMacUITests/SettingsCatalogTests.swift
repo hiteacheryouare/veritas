@@ -13,6 +13,12 @@ struct SettingsCatalogTests {
 		}
 	}
 
+	@Test func theCurrencyIsFoundByItsNameOrAMoneyWord() {
+		for query in ["currency", "euro", "symbol"] {
+			#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == "budget.currency" }, Comment(rawValue: query))
+		}
+	}
+
 	@Test func everyWordHasToMatch() {
 		#expect(SettingsCatalog.search("daily nonsense", groups: SettingsGroup.allCases).isEmpty)
 	}

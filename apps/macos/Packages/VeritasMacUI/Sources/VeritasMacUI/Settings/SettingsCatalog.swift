@@ -41,7 +41,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 
 	var summary: String {
 		switch self {
-		case .budget: "Hidden envelopes and the celebration at $0."
+		case .budget: "Currency, hidden envelopes and the celebration at $0."
 		case .layout: "Dense rows."
 		case .nudges: "Replay the tour."
 		case .backups: "Backup folder, schedule and snapshots."
@@ -90,6 +90,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .actual, title: "Export to Actual", keywords: "save send budget file leave", target: "actual.export"),
 		SettingsEntry(group: .appearance, title: "Appearance", keywords: "theme light dark mode system color night", target: "appearance.mode"),
 		SettingsEntry(group: .appearance, title: "Accent", keywords: "color colour tint theme indigo cerulean pine graphite", target: "appearance.accent"),
+		SettingsEntry(group: .budget, title: "Currency", keywords: "money symbol dollar euro yen pound code format ofx", target: "budget.currency"),
 		SettingsEntry(group: .budget, title: celebrateTitle(format: format), keywords: "confetti animation burst motion zero assigned party", target: "budget.celebrate"),
 		SettingsEntry(group: .budget, title: "Show hidden envelopes", keywords: "hide archive reveal visible", target: "budget.hidden"),
 		SettingsEntry(group: .layout, title: "Dense rows", keywords: "compact tight spacing size small smaller row height", target: "layout.dense"),

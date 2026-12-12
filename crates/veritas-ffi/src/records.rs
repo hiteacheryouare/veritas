@@ -85,6 +85,9 @@ pub enum EntityKind {
 	CategoryEmoji,
 	/// v45. Where an imported transaction came from; `id` is the transaction's id.
 	ImportSource,
+	/// v53. The budget's number-format preferences, currency included: one
+	/// row, with no `id`.
+	Format,
 }
 
 /// One changed row. `id` is the row's id, absent for a month's hold;
@@ -132,6 +135,11 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::LoanPaymentPart(id) => row(EntityKind::LoanPaymentPart, id),
 			CoreEntity::TaxTag(tag) => row(EntityKind::TaxTag, tag),
 			CoreEntity::Setting(key) => row(EntityKind::Setting, &key.id()),
+			CoreEntity::Format => EntityRef {
+				kind: EntityKind::Format,
+				id: None,
+				month: None,
+			},
 			CoreEntity::Goal(id) => row(EntityKind::Goal, id),
 			CoreEntity::CustomReport(id) => row(EntityKind::CustomReport, id),
 			CoreEntity::DashboardPage(id) => row(EntityKind::DashboardPage, id),

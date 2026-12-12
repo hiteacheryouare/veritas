@@ -278,6 +278,7 @@ mod tests {
 			|code: Option<&str>, style: &str, hide: bool, after: bool, space: bool| FormatPrefs {
 				number_format: Some(style.to_owned()),
 				hide_fraction: hide,
+				hide_fraction_pref: Some(hide.to_string()),
 				currency_code: code.map(str::to_owned),
 				symbol_position: Some(if after { "after" } else { "before" }.to_owned()),
 				symbol_space: Some(space.to_string()),

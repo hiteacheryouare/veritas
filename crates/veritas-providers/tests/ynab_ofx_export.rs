@@ -738,7 +738,7 @@ fn oex_e5_zero_rows_missing_currency_and_date_only_round_trip() {
 		.export(&data, &ExportScope::default(), &ExportOptions::default())
 		.unwrap_err();
 	assert!(
-		matches!(&error, CoreError::Invalid(m) if m == "Choose the budget's currency before exporting to OFX.")
+		matches!(&error, CoreError::Invalid(m) if m == "Choose the budget's currency in Settings before exporting to OFX.")
 	);
 }
 

@@ -1118,6 +1118,15 @@ fn edit_every_table(editor: &mut Editor, tag: &str) {
 		category: at.cat2,
 		value: None,
 	}));
+
+	let mut format = editor.data.format.clone();
+	format.currency_code = Some("JPY".to_owned());
+	format.number_format = Some("comma-dot".to_owned());
+	format.hide_fraction = true;
+	format.hide_fraction_pref = Some("true".to_owned());
+	format.symbol_position = Some("before".to_owned());
+	format.symbol_space = Some("false".to_owned());
+	editor.put(Row::Format(format));
 }
 
 #[test]
@@ -1131,7 +1140,7 @@ fn an_edit_in_every_table_replays_to_todays_export() {
 		.map(std::mem::discriminant)
 		.collect();
 	assert!(
-		kinds.len() >= 16,
+		kinds.len() >= 17,
 		"only {} kinds of row changed",
 		kinds.len()
 	);

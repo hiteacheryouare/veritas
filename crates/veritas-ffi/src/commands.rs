@@ -517,6 +517,17 @@ pub enum Command {
 	SetEntityName {
 		name: String,
 	},
+	/// v53. The budget's currency, `code` as `currencies()` lists it, set the
+	/// way Actual's Settings > Currency sets it: `defaultCurrencyCode`, and
+	/// for a non-empty code also the currency's number format, whether
+	/// fractions are hidden and the symbol's side and spacing. The empty code
+	/// is "None" and writes `defaultCurrencyCode` alone. A code that isn't
+	/// listed is `Invalid`; the budget's own code changes nothing. Stored
+	/// amounts never change (CLS-12.15). Actual's own preference rows; the
+	/// `format` entity.
+	SetCurrency {
+		code: String,
+	},
 	/// v46. The typical deposit: net take-home pay as the bank shows it,
 	/// never gross, how often it lands and the account it lands in. `nil`
 	/// clears it. An amount of 0 or less is `Invalid`, and so is an account
@@ -1488,6 +1499,7 @@ impl Command {
 			Command::SetEntityName { name } => {
 				veritas_session::settings::set_entity_name(data, name)
 			}
+			Command::SetCurrency { code } => veritas_session::settings::set_currency(data, code),
 			Command::SetTypicalDeposit { deposit } => {
 				veritas_session::typical_deposit::set_typical_deposit(
 					data,
