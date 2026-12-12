@@ -48,15 +48,15 @@ struct OnboardingView: View {
 		.frame(maxWidth: .infinity, maxHeight: .infinity)
 		.containerIdentifier("onboarding.\(String(describing: flow.step))")
 		.onChange(of: flow.step) { _, step in
-			AccessibilityNotification.Announcement(Self.spokenTitle(step)).post()
+			AccessibilityNotification.Announcement(Self.spokenTitle(step, source: flow.source)).post()
 		}
 	}
 
-	private static func spokenTitle(_ step: OnboardingFlow.Step) -> String {
+	private static func spokenTitle(_ step: OnboardingFlow.Step, source: OnboardingFlow.Source) -> String {
 		switch step {
 		case .hello: OnboardingWords.Hello.title
 		case .source: OnboardingWords.Source.title
-		case .importFile: OnboardingWords.Import.title
+		case .importFile: source == .ynab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title
 		case .ready: OnboardingWords.Ready.title
 		case .experience: OnboardingWords.Experience.title
 		case .lesson: OnboardingWords.Lesson.title

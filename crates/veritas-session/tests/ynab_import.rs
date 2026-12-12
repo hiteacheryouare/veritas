@@ -10,11 +10,12 @@ use support::TempDir;
 use veritas_actual::Store;
 use veritas_domain::{
 	BudgetData, CategoryId, CivilDate, CoreError, NewAccountKind, NewBudget, NumberFormat,
-	NumberStyle, Transaction, YearMonth,
+	NumberStyle, SettingKey, Transaction, YearMonth,
 };
 use veritas_providers::{ImportOptions, Loss, LossKind, RowStatus};
 use veritas_reports::{Period, classify, net_profit};
 use veritas_session::import::{Source as OfxSource, preview};
+use veritas_session::migration::{self, Confidence, Conversion, Inputs, Suggestion};
 use veritas_session::ynab_import::{
 	Basics, Blocker, IncomeAnswer, NamedFile, PaymentChoice, Prepared, Source, Spec, YnabImport,
 	prepare,
@@ -1838,4 +1839,135 @@ fn a_write_that_fails_after_the_folder_exists_takes_it_away() {
 		}
 	}
 	assert!(exercised, "no cancel landed after the folder was made");
+}
+
+const SAVER_REGISTER: [&str; 7] = [
+	"CHK||2026-06-01|Employer|Inflow|Ready to Assign||0.00|3000.00|C",
+	"CHK||2026-06-05|Grocer|Usual|Groceries||300.00|0.00|C",
+	"CHK||2026-07-05|Grocer|Usual|Groceries||300.00|0.00|C",
+	"CHK||2026-08-05|Grocer|Usual|Groceries||300.00|0.00|C",
+	"CHK||2026-09-05|Grocer|Usual|Groceries||300.00|0.00|C",
+	"CHK||2026-10-05|Grocer|Usual|Groceries||300.00|0.00|C",
+	"CHK||2026-11-05|Grocer|Usual|Groceries||300.00|0.00|C",
+];
+
+const SAVER_PLAN: [&str; 12] = [
+	"Jun 2026|Usual|Groceries|300.00|-300.00|0.00",
+	"Jul 2026|Usual|Groceries|300.00|-300.00|0.00",
+	"Aug 2026|Usual|Groceries|300.00|-300.00|0.00",
+	"Sep 2026|Usual|Groceries|300.00|-300.00|0.00",
+	"Oct 2026|Usual|Groceries|300.00|-300.00|0.00",
+	"Nov 2026|Usual|Groceries|300.00|-300.00|0.00",
+	"Jun 2026|Usual|Vacation|100.00|0.00|100.00",
+	"Jul 2026|Usual|Vacation|100.00|0.00|200.00",
+	"Aug 2026|Usual|Vacation|100.00|0.00|300.00",
+	"Sep 2026|Usual|Vacation|100.00|0.00|400.00",
+	"Oct 2026|Usual|Vacation|100.00|0.00|500.00",
+	"Nov 2026|Usual|Vacation|100.00|0.00|600.00",
+];
+
+fn saver_files() -> Vec<NamedFile> {
+	vec![register(&SAVER_REGISTER), plan(&SAVER_PLAN)]
+}
+
+fn saver_spec() -> Spec {
+	types(&[("CHK", Checking)])
+}
+
+fn goal_suggestions(session: &mut Live, on: CivilDate) -> (bool, Vec<Suggestion>) {
+	let name_key = |name: &str| name.trim().to_lowercase();
+	session
+		.with_sheet_and_classification(on, |data, sheet, classification| {
+			let inputs = Inputs {
+				data,
+				sheet,
+				classification,
+				today: on,
+				name_key: &name_key,
+			};
+			let due = migration::offer_due(&inputs)?;
+			let goals = migration::suggestions(&inputs)?
+				.into_iter()
+				.filter(|suggestion| suggestion.conversion == Conversion::Goal)
+				.collect();
+			Ok((due, goals))
+		})
+		.unwrap()
+}
+
+fn offered(session: &Live) -> Option<String> {
+	session
+		.data()
+		.unwrap()
+		.settings
+		.get(&SettingKey::MigrationOffered)
+		.cloned()
+}
+
+/// MIG-1.1 and YNAB-6.6: the import makes the offer due, and a Vacation envelope
+/// that budgets 100.00 a month and is never spent from is shown unticked with no target.
+#[test]
+fn a_ynab_import_makes_the_upgrade_offer_due_with_the_savings_envelope_unticked() {
+	let dir = TempDir::new("ynab-offer");
+	let mut session = Live::create_ynab_budget_until(
+		&dir.path().join("From YNAB"),
+		"From YNAB",
+		&usd(),
+		&command(saver_files(), saver_spec()),
+		SessionOptions::default(),
+		&CancelToken::default(),
+	)
+	.unwrap();
+	assert_eq!(offered(&session).as_deref(), Some("0"));
+	let (due, goals) = goal_suggestions(&mut session, date("2026-12-07"));
+	assert!(due, "the offer is due");
+	let [vacation] = goals.as_slice() else {
+		panic!("only Vacation looks like a goal: {goals:?}");
+	};
+	assert_eq!(vacation.subject_name, "Vacation");
+	assert_eq!(vacation.confidence, Confidence::Shown, "shown, unticked");
+	assert_eq!(vacation.proposed.target, None, "the target is left empty");
+	assert!(
+		vacation
+			.signals
+			.iter()
+			.any(|signal| signal.code == "s2_steady"),
+		"{:?}",
+		vacation.signals
+	);
+}
+
+#[test]
+fn undoing_the_ynab_import_leaves_the_offer_due() {
+	let dir = TempDir::new("ynab-offer-undo");
+	let mut session = Live::create_ynab_budget_until(
+		&dir.path().join("From YNAB"),
+		"From YNAB",
+		&usd(),
+		&command(saver_files(), saver_spec()),
+		SessionOptions::default(),
+		&CancelToken::default(),
+	)
+	.unwrap();
+	session.undo().unwrap();
+	assert!(
+		session
+			.data()
+			.unwrap()
+			.categories
+			.values()
+			.all(|category| category.tombstone || category.name != "Vacation"),
+		"the import is undone"
+	);
+	assert_eq!(offered(&session).as_deref(), Some("0"));
+}
+
+#[test]
+fn a_budget_made_in_veritas_is_never_offered_the_upgrade() {
+	let mut world = open_world();
+	world.import(&saver_files(), &saver_spec()).unwrap();
+	assert_eq!(offered(&world.session), None);
+	let (due, goals) = goal_suggestions(&mut world.session, date("2026-12-07"));
+	assert!(!goals.is_empty(), "the envelope looks like a goal");
+	assert!(!due, "a budget made in Veritas has no migration.offered");
 }
