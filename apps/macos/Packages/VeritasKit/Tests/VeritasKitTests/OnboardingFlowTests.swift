@@ -55,14 +55,21 @@ struct OnboardingFlowTests {
 		#expect(flow.path == [.hello, .source, .importFile, .ready])
 	}
 
+	@Test func importingFromYnabFollowsTheSamePathAsActual() async throws {
+		let flow = try await startFlow()
+		flow.choose(source: .ynab)
+		#expect(flow.path == [.hello, .source, .importFile, .ready])
+		#expect(!flow.path.contains(.basics), "the YNAB sheet's first step asks for the currency and number format")
+	}
+
 	@Test func theBankFileTileAndStepAppearOnlyWhenTheAppCanImportOne() async throws {
 		let plain = try await startFlow()
-		#expect(plain.sources == [.actual, .fresh])
+		#expect(plain.sources == [.actual, .ynab, .fresh])
 		plain.choose(source: .bankFile)
 		#expect(plain.path.contains(.bankFile), "the step is in the path once chosen, but no tile offers it")
 
 		let capable = try await startFlow(offersBankFile: true)
-		#expect(capable.sources == [.actual, .bankFile, .fresh])
+		#expect(capable.sources == [.actual, .ynab, .bankFile, .fresh])
 		capable.choose(source: .bankFile)
 		#expect(capable.path.suffix(2) == [.bankFile, .assign])
 	}
@@ -298,6 +305,94 @@ struct OnboardingFlowTests {
 		#expect(workspace.onboarding == nil)
 		#expect(!workspace.isSetupPending)
 		#expect(workspace.destination == .screen(.budget))
+	}
+
+	private static let ynabFiles = [YnabFile(name: "Budget - Register.csv", bytes: Data("stub".utf8))]
+
+	private func openYnabStep() async throws -> OnboardingFlow {
+		let flow = try await startFlow()
+		flow.choose(source: .ynab)
+		await flow.advance()
+		await flow.advance()
+		#expect(flow.step == .importFile)
+		return flow
+	}
+
+	/// The sheet's own steps, as the person walks them: currency, then Continue to the review.
+	private func createFromYnab() async throws {
+		let model = try #require(workspace.ynabImport)
+		await model.load()
+		model.choose(currency: "USD")
+		await model.settle()
+		model.next()
+		model.next()
+		model.next()
+		await model.create()
+	}
+
+	@Test func choosingYnabFilesRunsTheFilePickerAndOpensTheYnabSheet() async throws {
+		let flow = try await openYnabStep()
+		flow.chooseYnabFiles()
+		#expect(workspace.isYnabPickerShown)
+		flow.reviewYnabFiles(Self.ynabFiles)
+		#expect(workspace.ynabImport != nil)
+		#expect(library.createdFromYnab.isEmpty, "nothing is made until the sheet creates it")
+	}
+
+	@Test func closingTheYnabSheetReturnsToTheSourceQuestionWithNothingMade() async throws {
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		try #require(workspace.ynabImport).cancel()
+		#expect(workspace.ynabImport == nil)
+		#expect(flow.step == .source)
+		#expect(!flow.hasBudget)
+		#expect(workspace.phase == .empty)
+		#expect(library.createdFromYnab.isEmpty)
+		#expect(workspace.onboarding === flow)
+	}
+
+	@Test func creatingFromYnabTakesTheBudgetAsTheFlowsOwnAndLandsOnTheBudgetScreen() async throws {
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		try await createFromYnab()
+		#expect(library.createdFromYnab == [YnabWords.defaultName])
+		#expect(workspace.ynabImport == nil, "the sheet closed")
+		#expect(flow.ownsOpenBudget)
+		#expect(flow.hasBudget)
+		#expect(flow.found?.accounts == 2)
+		#expect(flow.canContinue)
+		await flow.advance()
+		#expect(flow.step == .ready)
+		await flow.advance()
+		#expect(workspace.onboarding == nil)
+		#expect(workspace.destination == .screen(.budget))
+		#expect(!workspace.isSetupPending)
+	}
+
+	@Test func aFailedYnabCreateOffersTryAgainAndTheRetryCarriesTheFlowOn() async throws {
+		library.ynabError = .Storage(message: "disk I/O error")
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		try await createFromYnab()
+		#expect(workspace.alert?.offersRetry == true)
+		#expect(flow.found == nil)
+		#expect(flow.step == .importFile)
+		library.ynabError = nil
+		await workspace.retryFailedAction()
+		#expect(flow.found != nil)
+		#expect(flow.ownsOpenBudget)
+		#expect(library.createdFromYnab.count == 1)
+	}
+
+	@Test func choosingADifferentYnabFileTrashesTheImportAndStaysOnTheFileStep() async throws {
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		try await createFromYnab()
+		await flow.discardImport()
+		#expect(flow.found == nil)
+		#expect(flow.step == .importFile)
+		#expect(library.trashed.count == 1)
+		#expect(workspace.phase == .empty)
 	}
 
 	@Test func choosingADifferentFileSendsTheImportToTheTrash() async throws {

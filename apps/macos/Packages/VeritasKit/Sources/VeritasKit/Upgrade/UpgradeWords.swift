@@ -4,6 +4,9 @@ import VeritasCore
 /// The upgrade sheet's sentences with their figures (MIG-2.4, MIG-5.4,
 /// MIG-5.6).
 public enum UpgradeWords {
+	/// MIG-1.1: the offer after an Actual or a YNAB import, so it names neither.
+	public static let offer = "Veritas can move some of how you've budgeted onto its own features: goals, the Net worth card, debt and savings categories, and bill names."
+
 	/// MIG-4.3: S2b's signal states the figure its test used, with the month
 	/// it is as of. It never says "now", because that figure is not this month's.
 	public static func signalText(_ signal: MigrationSignal, format: MoneyFormat) -> String {
