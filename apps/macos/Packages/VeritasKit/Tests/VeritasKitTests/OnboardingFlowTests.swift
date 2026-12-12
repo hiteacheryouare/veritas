@@ -55,14 +55,21 @@ struct OnboardingFlowTests {
 		#expect(flow.path == [.hello, .source, .importFile, .ready])
 	}
 
+	@Test func importingFromYnabFollowsTheSamePathAsActual() async throws {
+		let flow = try await startFlow()
+		flow.choose(source: .ynab)
+		#expect(flow.path == [.hello, .source, .importFile, .ready])
+		#expect(!flow.path.contains(.basics), "the YNAB sheet's first step asks for the currency and number format")
+	}
+
 	@Test func theBankFileTileAndStepAppearOnlyWhenTheAppCanImportOne() async throws {
 		let plain = try await startFlow()
-		#expect(plain.sources == [.actual, .fresh])
+		#expect(plain.sources == [.actual, .ynab, .fresh])
 		plain.choose(source: .bankFile)
 		#expect(plain.path.contains(.bankFile), "the step is in the path once chosen, but no tile offers it")
 
 		let capable = try await startFlow(offersBankFile: true)
-		#expect(capable.sources == [.actual, .bankFile, .fresh])
+		#expect(capable.sources == [.actual, .ynab, .bankFile, .fresh])
 		capable.choose(source: .bankFile)
 		#expect(capable.path.suffix(2) == [.bankFile, .assign])
 	}
@@ -298,6 +305,94 @@ struct OnboardingFlowTests {
 		#expect(workspace.onboarding == nil)
 		#expect(!workspace.isSetupPending)
 		#expect(workspace.destination == .screen(.budget))
+	}
+
+	private static let ynabFiles = [YnabFile(name: "Budget - Register.csv", bytes: Data("stub".utf8))]
+
+	private func openYnabStep() async throws -> OnboardingFlow {
+		let flow = try await startFlow()
+		flow.choose(source: .ynab)
+		await flow.advance()
+		await flow.advance()
+		#expect(flow.step == .importFile)
+		return flow
+	}
+
+	/// The sheet's own steps, as the person walks them: currency, then Continue to the review.
+	private func createFromYnab() async throws {
+		let model = try #require(workspace.ynabImport)
+		await model.load()
+		model.choose(currency: "USD")
+		await model.settle()
+		model.next()
+		model.next()
+		model.next()
+		await model.create()
+	}
+
+	@Test func choosingYnabFilesRunsTheFilePickerAndOpensTheYnabSheet() async throws {
+		let flow = try await openYnabStep()
+		flow.chooseYnabFiles()
+		#expect(workspace.isYnabPickerShown)
+		flow.reviewYnabFiles(Self.ynabFiles)
+		#expect(workspace.ynabImport != nil)
+		#expect(library.createdFromYnab.isEmpty, "nothing is made until the sheet creates it")
+	}
+
+	@Test func closingTheYnabSheetReturnsToTheSourceQuestionWithNothingMade() async throws {
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		try #require(workspace.ynabImport).cancel()
+		#expect(workspace.ynabImport == nil)
+		#expect(flow.step == .source)
+		#expect(!flow.hasBudget)
+		#expect(workspace.phase == .empty)
+		#expect(library.createdFromYnab.isEmpty)
+		#expect(workspace.onboarding === flow)
+	}
+
+	@Test func creatingFromYnabTakesTheBudgetAsTheFlowsOwnAndLandsOnTheBudgetScreen() async throws {
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		try await createFromYnab()
+		#expect(library.createdFromYnab == [YnabWords.defaultName])
+		#expect(workspace.ynabImport == nil, "the sheet closed")
+		#expect(flow.ownsOpenBudget)
+		#expect(flow.hasBudget)
+		#expect(flow.found?.accounts == 2)
+		#expect(flow.canContinue)
+		await flow.advance()
+		#expect(flow.step == .ready)
+		await flow.advance()
+		#expect(workspace.onboarding == nil)
+		#expect(workspace.destination == .screen(.budget))
+		#expect(!workspace.isSetupPending)
+	}
+
+	@Test func aFailedYnabCreateOffersTryAgainAndTheRetryCarriesTheFlowOn() async throws {
+		library.ynabError = .Storage(message: "disk I/O error")
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		try await createFromYnab()
+		#expect(workspace.alert?.offersRetry == true)
+		#expect(flow.found == nil)
+		#expect(flow.step == .importFile)
+		library.ynabError = nil
+		await workspace.retryFailedAction()
+		#expect(flow.found != nil)
+		#expect(flow.ownsOpenBudget)
+		#expect(library.createdFromYnab.count == 1)
+	}
+
+	@Test func choosingADifferentYnabFileTrashesTheImportAndStaysOnTheFileStep() async throws {
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		try await createFromYnab()
+		await flow.discardImport()
+		#expect(flow.found == nil)
+		#expect(flow.step == .importFile)
+		#expect(library.trashed.count == 1)
+		#expect(workspace.phase == .empty)
 	}
 
 	@Test func choosingADifferentFileSendsTheImportToTheTrash() async throws {
@@ -659,6 +754,109 @@ struct OnboardingFlowTests {
 		#expect(flow.ownsOpenBudget)
 		#expect(flow.found != nil)
 		#expect(workspace.onboarding === flow, "closing mid-open does nothing")
+	}
+
+	/// Arms the next opened budget to pause once it is open, and says when it has: the window a second drop used to slip through.
+	private func pauseNextBudgetOnceOpen() -> ImportGate {
+		let gate = ImportGate()
+		library.openedGate = gate
+		return gate
+	}
+
+	private func waitUntilOpenButNotYetTaken(_ gate: ImportGate, by flow: OnboardingFlow) async -> Bool {
+		var waited = 0
+		while !gate.isWaiting, waited < 2_000 {
+			try? await Task.sleep(for: .milliseconds(2))
+			waited += 2
+		}
+		return gate.isWaiting && workspace.phase == .open && flow.found == nil
+	}
+
+	@Test func aSecondYnabDropBetweenOpeningTheBudgetAndTheFlowTakingItMakesNothingMore() async throws {
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		let gate = pauseNextBudgetOnceOpen()
+		let create = Task { try await createFromYnab() }
+		guard await waitUntilOpenButNotYetTaken(gate, by: flow) else {
+			Issue.record("the budget never opened ahead of the flow")
+			create.cancel()
+			gate.open()
+			return
+		}
+		#expect(flow.isBusy)
+		#expect(!workspace.canImportYnab)
+		flow.reviewYnabFiles(Self.ynabFiles)
+		flow.chooseYnabFiles()
+		flow.close()
+		#expect(workspace.ynabImport == nil)
+		#expect(!workspace.isYnabPickerShown)
+		#expect(workspace.onboarding === flow, "closing mid-create does nothing")
+		gate.open()
+		try await create.value
+		#expect(library.createdFromYnab.count == 1)
+		#expect(library.trashed.isEmpty)
+		#expect(flow.ownsOpenBudget)
+		#expect(flow.found != nil)
+		#expect(!flow.isBusy)
+		#expect(workspace.canImportYnab)
+	}
+
+	@Test func aSecondYnabDropDuringTheRetryAfterAFailedCreateMakesNothingMore() async throws {
+		library.ynabError = .Storage(message: "disk I/O error")
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		try await createFromYnab()
+		#expect(workspace.alert?.offersRetry == true)
+		#expect(!flow.isBusy, "a failed create is not in flight")
+		library.ynabError = nil
+		let gate = pauseNextBudgetOnceOpen()
+		let retry = Task { await workspace.retryFailedAction() }
+		guard await waitUntilOpenButNotYetTaken(gate, by: flow) else {
+			Issue.record("the retry never opened the budget ahead of the flow")
+			retry.cancel()
+			gate.open()
+			return
+		}
+		#expect(flow.isBusy)
+		flow.reviewYnabFiles(Self.ynabFiles)
+		flow.close()
+		#expect(workspace.ynabImport == nil)
+		#expect(workspace.onboarding === flow)
+		gate.open()
+		await retry.value
+		#expect(library.createdFromYnab.count == 1)
+		#expect(library.trashed.isEmpty)
+		#expect(flow.ownsOpenBudget)
+		#expect(!flow.isBusy)
+	}
+
+	@Test func aSecondActualZipDuringTheRetryAfterAFailedImportMakesNothingMore() async throws {
+		library.importError = .Storage(message: "disk I/O error")
+		let flow = try await startFlow()
+		flow.choose(source: .actual)
+		await flow.advance()
+		await flow.advance()
+		await flow.importActualZip(URL(filePath: "/tmp/first.zip"))
+		#expect(!flow.isBusy, "a failed import is not in flight")
+		library.importError = nil
+		let gate = pauseNextBudgetOnceOpen()
+		let retry = Task { await workspace.retryFailedAction() }
+		guard await waitUntilOpenButNotYetTaken(gate, by: flow) else {
+			Issue.record("the retry never opened the budget ahead of the flow")
+			retry.cancel()
+			gate.open()
+			return
+		}
+		#expect(flow.isBusy)
+		await flow.importActualZip(URL(filePath: "/tmp/second.zip"))
+		flow.close()
+		#expect(workspace.onboarding === flow)
+		gate.open()
+		await retry.value
+		#expect(library.imported == [URL(filePath: "/tmp/first.zip")])
+		#expect(library.trashed.isEmpty)
+		#expect(flow.ownsOpenBudget)
+		#expect(!flow.isBusy)
 	}
 
 	// MARK: The deposit's account

@@ -638,9 +638,17 @@ impl<B: Backend> Session<B> {
 			accounts: Vec::new(),
 		};
 		let mut session = Session::create_budget_until(budget_dir, &budget, options, cancel)?;
+		// MIG-1.1: a YNAB import makes the upgrade offer due. A new budget never
+		// carries `migration.offered`, and the write stays outside undo so
+		// undoing the import leaves it.
 		let written = session
 			.perform(import)
 			.map(|_| ())
+			.and_then(|()| {
+				session
+					.write_outside_undo(crate::migration::offer_due_rows())
+					.map(|_| ())
+			})
 			.and_then(|()| cancel.check());
 		if let Err(error) = written {
 			drop(session);

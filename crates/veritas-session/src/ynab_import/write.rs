@@ -240,6 +240,11 @@ pub(super) fn rows(
 	let income_group = kept_income_group(&work);
 	let groups = starter_groups(&work, prepared, income_group.as_ref());
 	let mut category_rows = plan_starter_categories(&work, &groups)?;
+	// YNAB-5.6: an expense category carries no stored kind, so the MIG-5 and CLS-4.2 wizard can still offer it.
+	category_rows.retain(|row| {
+		!matches!(row, Row::CategoryMeta(row)
+			if row.meta.kind == Some(CategoryKind::Expense) && row.meta.tax_bucket.is_none() && row.meta.archived_on.is_none())
+	});
 	let hidden = hidden_categories(prepared, spec);
 	let mut group_names: HashMap<veritas_domain::CategoryGroupId, String> = HashMap::new();
 	for row in &mut category_rows {

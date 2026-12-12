@@ -18,6 +18,10 @@ struct RealCoreAccountsTests {
 		return Dictionary(uniqueKeysWithValues: list.accounts.map { ($0.id, $0) })
 	}
 
+	static func checkingIsOffBudget(_ workspace: WorkspaceModel) async throws -> Bool? {
+		try await accounts(workspace)[checking]?.offBudget
+	}
+
 	static func allRows(_ workspace: WorkspaceModel, _ scope: RegisterScope) async throws -> [RegisterRow] {
 		let filter = RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false)
 		return try #require(await workspace.report {
@@ -498,6 +502,42 @@ struct RealCoreAccountsTests {
 			#expect(defaults.interest == nil, "interest: \(String(describing: defaults.interest))")
 			#expect(defaults.escrow == 4_000, "escrow: \(String(describing: defaults.escrow))")
 			#expect(defaults.interestCategoryId != AllFeatures.household, "escrow's envelope isn't the interest envelope")
+		}
+	}
+
+	@Test func movingCheckingOffBudgetAsksFirstWritesOnConfirmAndOneUndoTakesItBack() async throws {
+		// ST-11.6 against the real core: the preview writes nothing, the
+		// confirm writes the flag, and undo restores it.
+		try await RealBudget.with { budget in
+			let model = AccountsModel(workspace: budget.workspace)
+			await model.load()
+			await model.requestFlip(Self.checking)
+			let confirm = try #require(model.flipConfirm, "checking has history that would be reclassified")
+			#expect(confirm.action == "Move Off Budget")
+			#expect(confirm.summary != nil)
+			let before = try await Self.checkingIsOffBudget(budget.workspace)
+			#expect(before == false, "nothing written yet")
+
+			await model.confirmFlip()
+			let afterConfirm = try await Self.checkingIsOffBudget(budget.workspace)
+			#expect(afterConfirm == true)
+			#expect(model.offBudget.contains { $0.id == Self.checking })
+
+			await budget.workspace.undo()
+			let afterUndo = try await Self.checkingIsOffBudget(budget.workspace)
+			#expect(afterUndo == false)
+		}
+	}
+
+	@Test func cancellingTheConfirmWritesNothingInTheRealCore() async throws {
+		try await RealBudget.with { budget in
+			let model = AccountsModel(workspace: budget.workspace)
+			await model.load()
+			await model.requestFlip(Self.checking)
+			#expect(model.flipConfirm != nil)
+			model.cancelFlip()
+			let afterCancel = try await Self.checkingIsOffBudget(budget.workspace)
+			#expect(afterCancel == false)
 		}
 	}
 

@@ -2,7 +2,7 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// Choosing the Actual export, then what was found in it, to confirm.
+/// Choosing the Actual or YNAB export, then what was found in it, to confirm.
 struct ImportStep: View {
 	let flow: OnboardingFlow
 	let advance: () -> Void
@@ -31,11 +31,13 @@ struct ImportStep: View {
 				}
 				.padding(.top, Spacing.s2)
 			} else {
-				SaysText(OnboardingWords.Import.title)
+				SaysText(isYnab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title)
 				dropZone
 			}
 		}
 	}
+
+	private var isYnab: Bool { flow.source == .ynab }
 
 	private var dropZone: some View {
 		VStack(spacing: Spacing.s3) {
@@ -46,9 +48,10 @@ struct ImportStep: View {
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
 			} else {
-				Text(OnboardingWords.Import.dropTitle)
+				Text(isYnab ? OnboardingWords.Import.ynabDropTitle : OnboardingWords.Import.dropTitle)
 					.font(.text(.heading, weight: .semibold))
-				Button(OnboardingWords.Import.choose, action: chooseZip)
+					.multilineTextAlignment(.center)
+				Button(isYnab ? OnboardingWords.Import.ynabChoose : OnboardingWords.Import.choose, action: isYnab ? flow.chooseYnabFiles : chooseZip)
 					.primaryAction()
 					.accessibilityIdentifier("onboarding.import.choose")
 			}
@@ -62,6 +65,12 @@ struct ImportStep: View {
 		}
 		.motion(.fast, value: isTargeted)
 		.dropDestination(for: URL.self) { urls, _ in
+			if isYnab {
+				let files = urls.filter { ["zip", "csv", "tsv", "txt"].contains($0.pathExtension.lowercased()) }
+				guard !files.isEmpty else { return false }
+				flow.dropYnabFiles(files)
+				return true
+			}
 			guard let zip = urls.first(where: { $0.pathExtension.lowercased() == "zip" }) else { return false }
 			Task { await flow.importActualZip(zip) }
 			return true

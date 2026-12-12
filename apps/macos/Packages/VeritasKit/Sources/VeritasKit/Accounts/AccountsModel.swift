@@ -10,6 +10,9 @@ public final class AccountsModel {
 	public private(set) var list: AccountList?
 	/// Off-budget accounts the core treats as loans, with their terms (R-DEBT-1).
 	public private(set) var loans: [String: LoanTerms] = [:]
+	/// The confirm ST-11.6 asks for before an account changes side. Nothing is
+	/// written until `confirmFlip()`.
+	public private(set) var flipConfirm: OffBudgetFlipConfirm?
 
 	@ObservationIgnored let workspace: WorkspaceModel
 
@@ -75,7 +78,51 @@ public final class AccountsModel {
 		return siblings.indices.contains(index + step)
 	}
 
-	public func setOffBudget(_ id: String, _ offBudget: Bool) async {
+	/// ST-11.6: moves the account to the other side of the budget. The flip
+	/// reclassifies all of history, so it asks first, and is written at once
+	/// only when nothing would change.
+	public func requestFlip(_ id: String) async {
+		guard let preview = await flipPreview(id) else { return }
+		if preview.needsConfirm {
+			flipConfirm = OffBudgetFlipConfirm(preview, format: format)
+		} else {
+			await setOffBudget(id, preview.toOffBudget)
+		}
+	}
+
+	/// Writes what the sheet showed, if the core still says the same. Undo can
+	/// run while the sheet is open, so the preview is asked again. A changed
+	/// answer replaces the sheet and writes nothing, and a flip the account has
+	/// already had is dropped. The sheet is checked again after the wait, so a
+	/// second Confirm or a Cancel during it is not overridden.
+	public func confirmFlip() async {
+		guard let shown = flipConfirm else { return }
+		guard let preview = await flipPreview(shown.accountID), flipConfirm == shown else { return }
+		guard preview.toOffBudget == shown.toOffBudget else {
+			flipConfirm = nil
+			return
+		}
+		if preview.needsConfirm {
+			let current = OffBudgetFlipConfirm(preview, format: format)
+			if current != shown {
+				flipConfirm = current
+				return
+			}
+		}
+		flipConfirm = nil
+		await setOffBudget(shown.accountID, shown.toOffBudget)
+	}
+
+	private func flipPreview(_ id: String) async -> OffBudgetFlipPreview? {
+		let today = WorkspaceModel.today()
+		return await workspace.report { try await $0.offBudgetFlipPreview(id, today: today) }
+	}
+
+	public func cancelFlip() {
+		flipConfirm = nil
+	}
+
+	private func setOffBudget(_ id: String, _ offBudget: Bool) async {
 		await run(.setAccountOffBudget(accountId: id, offBudget: offBudget))
 	}
 

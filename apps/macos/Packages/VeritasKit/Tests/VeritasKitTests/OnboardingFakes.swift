@@ -28,6 +28,11 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 	private(set) var redone = 0
 	var accountRows: [(id: String, name: String)] = [("checking", "Checking"), ("savings-account", "Savings")]
 	private(set) var commands: [Command] = []
+	/// MIG-1.1: whether the core would say the upgrade offer is due.
+	var offerDue = false
+	var ynabPairs: [CsvTransferPair] = []
+	/// Holds the workspace after the budget is open and before whoever asked for it has taken it.
+	var maintainGate: ImportGate?
 	private var budgets: [String: Int64] = [:]
 	private var groups: [Group] = [
 		Group(id: "g-usual", name: "Usual Bills", envelopes: [
@@ -133,9 +138,16 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 			losses: [], warnings: [], dateOrderAssumed: nil, ledgerBalance: nil, currencyMismatch: nil, startingBalanceDate: nil
 		)
 	}
+	func migrationOfferDue(today: String) async throws -> Bool { offerDue }
+	func ynabTransferPairs() async throws -> [CsvTransferPair] { ynabPairs }
 	func undo() async throws { undone += 1 }
 	func redo() async throws { redone += 1 }
-	func maintain() async throws {}
+	func maintain() async throws {
+		if let gate = maintainGate {
+			maintainGate = nil
+			await gate.wait()
+		}
+	}
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
@@ -144,11 +156,18 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	private(set) var created: [NewBudget] = []
 	private(set) var imported: [URL] = []
+	private(set) var createdFromYnab: [String] = []
+	var ynabError: FfiError?
+	/// What the core says about a budget the YNAB import just made.
+	var ynabOfferDue = false
+	var ynabPairs: [CsvTransferPair] = []
 	private(set) var trashed: [URL] = []
 	var session = OnboardingSession()
 	var importError: FfiError?
 	/// Holds the next import until it is opened, so a test can act while the workspace is mid-open.
 	var importGate: ImportGate?
+	/// Handed to the next budget this library opens, so a test can act while it is open but not yet taken.
+	var openedGate: ImportGate?
 	var createError: FfiError?
 	var accountRows: [(id: String, name: String)]?
 
@@ -166,6 +185,8 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		}
 		imported.append(zip)
 		session = OnboardingSession(name: "Imported")
+		session.maintainGate = openedGate
+		openedGate = nil
 		return session
 	}
 
@@ -174,6 +195,19 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		created.append(budget)
 		session = OnboardingSession(name: budget.name)
 		if let accountRows { session.accountRows = accountRows }
+		return session
+	}
+
+	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview { Self.cleanYnabPreview }
+
+	func createYnabBudget(name: String, request: YnabRequest, into directory: URL) async throws -> any BudgetSession {
+		if let ynabError { throw ynabError }
+		createdFromYnab.append(name)
+		session = OnboardingSession(name: name)
+		session.offerDue = ynabOfferDue
+		session.ynabPairs = ynabPairs
+		session.maintainGate = openedGate
+		openedGate = nil
 		return session
 	}
 
@@ -198,5 +232,21 @@ final class ImportGate {
 	func open() {
 		continuation?.resume()
 		continuation = nil
+	}
+}
+
+extension OnboardingLibrary {
+	/// A YNAB export with nothing left to ask, so the sheet walks straight to Create.
+	static var cleanYnabPreview: YnabPreview {
+		YnabPreview(
+			blockers: [],
+			summary: YnabSummary(
+				registerRecords: 6, imported: 6, refused: 0, accounts: 2, categories: 3,
+				moneyIn: 250_000, moneyOut: 91_450, firstMonth: Month(year: 2026, month: 10), lastMonth: Month(year: 2026, month: 11)
+			),
+			losses: [], accounts: [], categories: [], incomeQuestion: nil, incomeGroup: "Income", incomeCategory: "Income", pickedIncome: nil,
+			incomeCategories: ["Starting Balances", "Income"], groups: [], dateProof: .proven(format: .yearMonthDay), dateSamples: [],
+			dateOrderUsed: .yearMonthDay, symbol: "$", findings: [], findingCount: 0, paymentReview: [], paymentTotal: 0, paymentText: "", refused: []
+		)
 	}
 }

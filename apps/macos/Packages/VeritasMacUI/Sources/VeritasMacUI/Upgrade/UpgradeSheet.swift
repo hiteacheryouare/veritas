@@ -37,7 +37,7 @@ struct UpgradeSheet: View {
 
 	private var offer: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Veritas can move some of how you used Actual onto its own features: goals, the Net worth card, debt and savings categories, and bill names.")
+			Text(UpgradeWords.offer)
 				.fixedSize(horizontal: false, vertical: true)
 			HStack {
 				Spacer()

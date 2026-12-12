@@ -110,7 +110,7 @@ struct WorkspaceWindow: View {
 		.onChange(of: model.isYnabPickerShown) { _, shown in
 			guard shown, let stub = LaunchEnvironment.ynabWithoutPanel else { return }
 			model.isYnabPickerShown = false
-			model.reviewYnabFiles(stub)
+			reviewYnab(stub)
 		}
 		.sheet(item: $model.sheet) { sheet in
 			if sheet == .integrityReport {
@@ -169,29 +169,24 @@ struct WorkspaceWindow: View {
 			storedBudgetDirectory = directory?.path(percentEncoded: false) ?? ""
 			if directory == nil {
 				tour.stop()
-			} else if model.onboarding == nil {
+			} else if model.onboarding == nil, !model.isYnabFollowUpPending {
 				Task { tour.offer(await model.tourBudget()) }
 			}
 		}
 		// The coach marks and the upgrade offer wait for onboarding to end.
 		.onChange(of: model.onboarding?.id) { _, id in
-			guard id == nil, model.phase == .open else { return }
-			Task {
-				tour.offer(await model.tourBudget())
-				if tour.current == nil, model.upgradeOfferPending {
-					await model.presentPendingUpgrade()
-				}
-			}
+			guard id == nil else { return }
+			offerTourThenUpgrade()
 		}
 		// Ryan: the tour first, then the upgrade offer once it's finished or skipped.
 		.onChange(of: model.upgradeOfferPending) { _, pending in
-			guard pending, model.onboarding == nil else { return }
-			Task {
-				tour.offer(await model.tourBudget())
-				if tour.current == nil {
-					await model.presentPendingUpgrade()
-				}
-			}
+			guard pending else { return }
+			offerTourThenUpgrade()
+		}
+		// After a YNAB import, both wait for the transfer pairs sheet to close.
+		.onChange(of: model.isYnabFollowUpPending) { _, pending in
+			guard !pending else { return }
+			offerTourThenUpgrade()
 		}
 		.onChange(of: tour.index) { _, index in
 			if index == nil, model.upgradeOfferPending {
@@ -245,18 +240,27 @@ struct WorkspaceWindow: View {
 	private static let ynabFileTypes = [UTType.zip] + ["csv", "tsv", "txt"].compactMap { UTType(filenameExtension: $0) }
 
 	private func readYnabFiles(_ urls: [URL]) {
-		var files: [YnabFile] = []
-		for url in urls {
-			let scoped = url.startAccessingSecurityScopedResource()
-			defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-			do {
-				files.append(YnabFile(name: url.lastPathComponent, bytes: try Data(contentsOf: url)))
-			} catch {
-				model.alert = ErrorAlert(title: "Can't read \(url.lastPathComponent)", message: "Check that you can open the file, then try again.")
-				return
+		guard let files = model.ynabFiles(at: urls) else { return }
+		reviewYnab(files)
+	}
+
+	/// Onboarding's YNAB step takes the files itself, so the new budget becomes the flow's own.
+	private func reviewYnab(_ files: [YnabFile]) {
+		if let flow = model.onboarding {
+			flow.reviewYnabFiles(files)
+		} else {
+			model.reviewYnabFiles(files)
+		}
+	}
+
+	private func offerTourThenUpgrade() {
+		guard model.phase == .open, model.onboarding == nil, !model.isYnabFollowUpPending else { return }
+		Task {
+			tour.offer(await model.tourBudget())
+			if tour.current == nil {
+				await model.presentPendingUpgrade()
 			}
 		}
-		model.reviewYnabFiles(files)
 	}
 
 	private func readAppCsv(_ file: URL) {

@@ -592,6 +592,11 @@ final class CoreBudgetSession: BudgetSession {
 		return try await Core.run { try session.accountType(accountId: accountID, today: today) }
 	}
 
+	func offBudgetFlipPreview(_ accountID: String, today: String) async throws -> OffBudgetFlipPreview {
+		let session = session
+		return try await Core.run { try session.offBudgetFlipPreview(accountId: accountID, today: today) }
+	}
+
 	func goalOffer(categoryID: String, today: String) async throws -> GoalOffer {
 		let session = session
 		return try await Core.run { try session.goalOffer(categoryId: categoryID, today: today) }

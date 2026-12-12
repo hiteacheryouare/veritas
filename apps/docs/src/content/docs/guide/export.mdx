@@ -1,0 +1,50 @@
+---
+title: Export your budget
+description: Save your budget as Veritas JSON, CSV files, a YNAB-compatible zip or OFX, and what each file leaves out.
+section: guide
+order: 4
+updated: 2026-12-11
+---
+
+Open the budget you want to export, then open the File menu. Each export covers the whole budget, and none of them changes it. To move a budget back to Actual, use File, then Export to Actual…. The four exports here are for other tools and spreadsheets.
+
+## Export as JSON…
+
+One file with everything Veritas stores about the budget: accounts, categories, transactions, budget amounts, goals, reports and more. Amounts are written as text with two decimals, such as `"-12.34"`, in every currency. If the budget came from Actual, the file also carries a copy of the original Actual file. The app can't read a JSON file back in.
+
+## Export as CSV…
+
+A .zip with four CSV files and a README that defines every column:
+
+- `transactions.csv`, with every transaction, including those in hidden categories and closed accounts. Amounts have two decimals and the account's own sign: negative leaves the account, positive enters it.
+- `accounts.csv` and `categories.csv`.
+- `budget.csv`, with the amount budgeted for each category in each month.
+
+A transfer is two rows, one in each account. A split is its parent row, marked `is_split_parent`, with the total, plus one row per line, each with `parent_id` set to the parent's id. Add up one or the other, not both.
+
+## Export as YNAB CSV…
+
+A .zip for moving to YNAB:
+
+- `Accounts/`, with one CSV for each account, in the columns Date, Payee, Memo, Outflow and Inflow.
+- `Veritas Plan.csv`, with Assigned, Activity and Available for each category and month, as the Budget screen shows them.
+- `README.txt`, with the row count and net total for each file.
+
+YNAB's file import reads one account's file at a time, and only date, payee, memo and amount, so import each account's file into that account in YNAB. `Veritas Plan.csv` is a reference for your envelopes. YNAB can't import it, and it has expense categories only: income and To Budget aren't in it.
+
+## Export as OFX…
+
+OFX 2.2, with one file for each account. A budget with one account gives a single `.ofx` file named for the account. A budget with more gives a .zip of them.
+
+The amounts are written in the budget's currency, so OFX needs one. If the budget has no currency set, the export is refused and nothing is written, with the message "Choose the budget's currency before exporting to OFX." Veritas never assumes a currency.
+
+## What each export leaves out
+
+The YNAB and OFX exports show you the list before you save. A box titled Before you save lists each line, and you choose Save… or Cancel. Then a save panel asks where to put the file. For JSON and CSV, the save panel comes first, and a message titled Saved lists what the file leaves out afterward.
+
+- **JSON:** columns and tables only Actual uses, for a budget that didn't come from Actual.
+- **CSV:** rules, bills, goals and reports, and category types such as savings and debt principal.
+- **YNAB:** categories, splits, budgets, flags and cleared state. Only date, payee, memo and amount go into the account files.
+- **OFX:** categories, splits, budgets, reconciled and cleared state, and transfer links.
+
+YNAB and OFX also count the rows they had to change. A split is written as one row with its total. A transfer is written as an ordinary row with the other account in the payee, so the link between its two sides is lost, and in YNAB that can turn into spending or income that never happened. Opening-balance, reconciliation and valuation rows are written as ordinary rows. Names that are too long for OFX are shortened.
