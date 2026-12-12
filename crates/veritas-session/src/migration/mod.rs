@@ -250,9 +250,9 @@ pub fn dismissed_keys(data: &BudgetData) -> BTreeSet<String> {
 		.collect()
 }
 
-/// MIG-1.1 (#128): `migration.offered` is `0` once an Actual import makes
-/// the offer due, and `1` once the sheet has shown. No row means the budget
-/// was never imported, so it is never offered.
+/// MIG-1.1 (#128): `migration.offered` is `0` once an Actual or a YNAB import
+/// makes the offer due, and `1` once the sheet has shown. No row means the
+/// budget was never imported, so it is never offered.
 pub fn offer_pending(data: &BudgetData) -> bool {
 	data.settings
 		.get(&SettingKey::MigrationOffered)
@@ -271,7 +271,7 @@ pub fn offer_due(inputs: &Inputs<'_>) -> Result<bool, CoreError> {
 		.any(|suggestion| !suggestion.dismissed))
 }
 
-/// What an Actual import writes, outside undo: the offer is due.
+/// What an Actual or a YNAB import writes, outside undo: the offer is due.
 pub fn offer_due_rows() -> Vec<Row> {
 	vec![Row::Setting(Setting {
 		key: SettingKey::MigrationOffered,

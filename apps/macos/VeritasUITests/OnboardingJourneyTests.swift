@@ -96,6 +96,59 @@ final class OnboardingJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testComingFromYnabRunsTheYnabSheetThenAsksForConfirmation() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES"])
+		let element = { (id: String) in app.descendants(matching: .any)[id] }
+		XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 10))
+		app.typeKey(.return, modifierFlags: [])
+		let ynab = app.buttons["onboarding.source.ynab"]
+		XCTAssertTrue(ynab.waitForExistence(timeout: 5), "the YNAB tile")
+		let line = "The CSV export from your plan"
+		XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", line, line)).firstMatch.exists, "the tile's line")
+		ynab.click()
+		app.typeKey(.return, modifierFlags: [])
+		let choose = app.buttons["onboarding.import.choose"]
+		XCTAssertTrue(choose.waitForExistence(timeout: 5))
+		choose.click()
+		XCTAssertTrue(element("sheet.ynabImport").waitForExistence(timeout: 5), "the existing YNAB sheet opens over onboarding")
+		XCTAssertTrue(element("ynab.currency").exists, "its first step asks for the currency, so onboarding doesn't")
+		app.buttons["ynab.cancel"].click()
+		XCTAssertTrue(element("sheet.ynabImport").waitForDisappearance())
+		XCTAssertTrue(app.buttons["onboarding.source.ynab"].waitForExistence(timeout: 5), "cancelling returns to the source question")
+
+		app.buttons["onboarding.source.ynab"].click()
+		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(app.buttons["onboarding.import.choose"].waitForExistence(timeout: 5))
+		app.buttons["onboarding.import.choose"].click()
+		XCTAssertTrue(element("sheet.ynabImport").waitForExistence(timeout: 5))
+		element("ynab.currency").click()
+		app.menuItems["US Dollar (USD)"].click()
+		XCTAssertTrue(app.buttons["ynab.continue"].waitForEnabled())
+		app.buttons["ynab.continue"].click()
+		XCTAssertTrue(element("ynab.account.0.type").waitForExistence(timeout: 5))
+		app.buttons["ynab.acceptSuggested"].click()
+		element("ynab.account.0.type").click()
+		app.menuItems["Checking"].click()
+		XCTAssertTrue(app.buttons["ynab.continue"].waitForEnabled())
+		app.buttons["ynab.continue"].click()
+		XCTAssertTrue(element("ynab.incomeQuestion").waitForExistence(timeout: 5))
+		element("ynab.income").click()
+		app.menuItems["None of these is income"].click()
+		XCTAssertTrue(app.buttons["ynab.continue"].waitForEnabled())
+		app.buttons["ynab.continue"].click()
+		XCTAssertTrue(app.buttons["ynab.create"].waitForEnabled())
+		app.buttons["ynab.create"].click()
+
+		XCTAssertTrue(element("onboarding.found.accounts").waitForExistence(timeout: 10), "what was found, to confirm")
+		attachScreenshot(of: app, named: "onboarding-ynab-found")
+		app.buttons["onboarding.continue"].click()
+		XCTAssertTrue(element("onboarding.readyLine").waitForExistence(timeout: 5))
+		app.buttons["onboarding.continue"].click()
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		XCTAssertFalse(element("setupBanner").exists, "an import has nothing left to set up")
+	}
+
+	@MainActor
 	func testNewBudgetFromTheWelcomeScreenWalksToAnOpenBudget() {
 		let app = XCUIApplication.veritas(stub: "empty")
 		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
