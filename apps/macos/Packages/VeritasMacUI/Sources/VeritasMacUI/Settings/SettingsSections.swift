@@ -13,11 +13,33 @@ private extension View {
 struct BudgetBehaviorSettingsView: View {
 	@Bindable var model: WorkspaceModel
 	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
+	@State private var currencies: [CurrencyOption] = []
 
 	private var celebrateTitle: String { SettingsCatalog.celebrateTitle(format: model.format) }
 
+	private var currencyCode: String { model.overview?.currencyCode ?? "" }
+
+	private var currencyChoices: [CurrencyOption] {
+		let none = CurrencyOption(code: "", name: "None", symbol: "", numberStyle: .commaDot)
+		let listed = currencies.filter { !$0.code.isEmpty }
+		return [none] + (listed.isEmpty && !currencyCode.isEmpty ? [CurrencyOption(code: currencyCode, name: currencyCode, symbol: "", numberStyle: .commaDot)] : listed)
+	}
+
 	var body: some View {
 		GroupedRows {
+			LabeledRow("Currency") {
+				Picker("Currency", selection: Binding(get: { currencyCode }, set: { code in Task { await model.setCurrency(code) } })) {
+					ForEach(currencyChoices) { currency in
+						Text(currency.menuTitle).tag(currency.code)
+					}
+				}
+				.labelsHidden()
+				.fixedSize()
+				.disabled(model.readOnly != nil)
+				.accessibilityIdentifier("settings.currency")
+			}
+			.settingsTarget("budget.currency")
+			Divider().padding(.leading, Spacing.s4)
 			LabeledRow(celebrateTitle) {
 				Toggle(celebrateTitle, isOn: $celebrates)
 					.toggleStyle(.switch)
@@ -36,6 +58,7 @@ struct BudgetBehaviorSettingsView: View {
 			.settingsTarget("budget.hidden")
 		}
 		.settingsPage()
+		.task { currencies = await model.currencyOptions() }
 	}
 }
 

@@ -392,6 +392,10 @@ pub struct Widget {
 pub struct FormatPrefs {
 	pub number_format: Option<String>,
 	pub hide_fraction: bool,
+	/// The `hideFraction` row's text, or `None` when there is no row, so a
+	/// write puts back exactly what was there. `hide_fraction` is this read as
+	/// Actual reads it: on only for `true`.
+	pub hide_fraction_pref: Option<String>,
 	pub currency_code: Option<String>,
 	pub symbol_position: Option<String>,
 	pub symbol_space: Option<String>,

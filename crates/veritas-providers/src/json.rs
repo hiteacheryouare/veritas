@@ -205,13 +205,41 @@ wire_struct!(ScheduleMeta {
 	display_name,
 	icon
 });
-wire_struct!(FormatPrefs {
-	number_format,
-	hide_fraction,
-	currency_code,
-	symbol_position,
-	symbol_space
-});
+const FORMAT_KEYS: [&str; 5] = [
+	"number_format",
+	"hide_fraction",
+	"currency_code",
+	"symbol_position",
+	"symbol_space",
+];
+
+/// The file holds `hide_fraction` as a flag, so a row that said `false` and no
+/// row read back the same; the file never carries the row's text.
+impl Wire for FormatPrefs {
+	fn put(&self) -> Put {
+		let mut object = Map::new();
+		object.insert("number_format".to_owned(), self.number_format.put()?);
+		object.insert("hide_fraction".to_owned(), self.hide_fraction.put()?);
+		object.insert("currency_code".to_owned(), self.currency_code.put()?);
+		object.insert("symbol_position".to_owned(), self.symbol_position.put()?);
+		object.insert("symbol_space".to_owned(), self.symbol_space.put()?);
+		Ok(Value::Object(object))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		let object = object(value, path)?;
+		check_keys(object, &FORMAT_KEYS, path)?;
+		let hide_fraction: bool = field(object, "hide_fraction", path)?;
+		Ok(FormatPrefs {
+			number_format: field(object, "number_format", path)?,
+			hide_fraction,
+			hide_fraction_pref: hide_fraction.then(|| "true".to_owned()),
+			currency_code: field(object, "currency_code", path)?,
+			symbol_position: field(object, "symbol_position", path)?,
+			symbol_space: field(object, "symbol_space", path)?,
+		})
+	}
+}
 wire_struct!(Goal {
 	id,
 	category,

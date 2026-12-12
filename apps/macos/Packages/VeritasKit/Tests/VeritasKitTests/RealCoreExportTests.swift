@@ -54,7 +54,7 @@ struct RealCoreExportTests {
 			let file = await budget.workspace.prepareOfxExport()
 			#expect(file == nil)
 			let shown = [budget.workspace.alert?.title, budget.workspace.alert?.message].compactMap { $0 }.joined(separator: " ")
-			#expect(shown.contains("Choose the budget's currency before exporting to OFX"), Comment(rawValue: shown))
+			#expect(shown.contains("Choose the budget's currency in Settings before exporting to OFX"), Comment(rawValue: shown))
 		}
 	}
 

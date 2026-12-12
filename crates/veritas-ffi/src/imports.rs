@@ -1077,8 +1077,52 @@ mod tests {
 		let error = core.export_ofx(0, &token()).unwrap_err();
 		assert!(matches!(
 			&error,
-			FfiError::Invalid { message } if message == "Choose the budget's currency before exporting to OFX."
+			FfiError::Invalid { message } if message == "Choose the budget's currency in Settings before exporting to OFX."
 		));
+	}
+
+	#[test]
+	fn choosing_a_currency_in_settings_lets_ofx_export_with_that_curdef() {
+		// OEX-3.1, CLS-12.23
+		use crate::{NewAccount, NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle};
+		let scratch = crate::test_support::Scratch::new("ofx-after-currency");
+		let options = NewBudgetOptions {
+			retirement_401k: false,
+			hsa: false,
+			accounts: vec![NewAccount {
+				name: "Checking".to_owned(),
+				kind: NewAccountKind::Checking,
+				starting_balance: 250_000,
+				loan: None,
+			}],
+		};
+		let format = NumberFormat {
+			currency: None,
+			style: NumberStyle::CommaDot,
+			hide_decimals: false,
+			symbol_first: None,
+			symbol_space: None,
+		};
+		let core = Core::<veritas_actual::Store>::create_budget(
+			"Household",
+			&scratch.budget(),
+			&format,
+			&options,
+			&token(),
+		)
+		.unwrap();
+		assert!(core.export_ofx(1_769_947_200, &token()).is_err());
+		core.perform(crate::Command::SetCurrency {
+			code: "JPY".to_owned(),
+		})
+		.unwrap();
+		let file = core.export_ofx(1_769_947_200, &token()).unwrap();
+		let text = String::from_utf8(file.bytes).unwrap();
+		assert!(text.contains("<CURDEF>JPY</CURDEF>"));
+		assert!(
+			text.contains("<TRNAMT>2500.00</TRNAMT>"),
+			"the stored 250000 is written as 2500.00 in every currency (XPR-1.5)"
+		);
 	}
 
 	#[test]

@@ -141,6 +141,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		SnapshotInfo(id: "open", takenAt: "2026-11-11T14:00:00Z", reason: .open)
 	]
 	private var keep = Retention(hourly: 48, daily: 30, monthly: 12, operationDays: 30)
+	/// What Settings, Currency chose; until then the stub is the US dollar budget it always was.
+	private var chosenCurrency: Currency?
 	/// The names of the steps `perform` took, so UI tests can read the Edit
 	/// menu. Undo and Redo move a name between them and leave the stub's data as it is.
 	private var undoSteps: [String] = []
@@ -183,13 +185,30 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	static let dollar = Currency(code: "USD", name: "US Dollar", symbol: "$", decimalPlaces: 2, numberFormat: .commaDot, symbolFirst: true)
 
 	func overview() async throws -> BudgetOverview {
-		let (undoName, redoName) = lock.withLock { (undoSteps.last, redoSteps.last) }
+		let (undoName, redoName, chosen) = lock.withLock { (undoSteps.last, redoSteps.last, chosenCurrency) }
+		if let chosen {
+			return BudgetOverview(
+				name: name, directory: StubLaunch.budgetDirectory, readOnly: readOnly,
+				canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
+				accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
+				format: MoneyFormat(Self.numberFormat(of: chosen), currency: chosen),
+				currencyCode: chosen.code.isEmpty ? nil : chosen.code
+			)
+		}
 		return BudgetOverview(
 			name: name, directory: StubLaunch.budgetDirectory, readOnly: readOnly,
 			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 			accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,
 			currencyCode: Self.dollar.code
+		)
+	}
+
+	/// The preferences Actual's Settings, Currency writes for a currency.
+	static func numberFormat(of currency: Currency) -> NumberFormat {
+		NumberFormat(
+			currency: currency.code, style: currency.numberFormat, hideDecimals: currency.decimalPlaces == 0,
+			symbolFirst: currency.symbolFirst, symbolSpace: !currency.symbolFirst || currency.symbol == currency.code
 		)
 	}
 
@@ -416,6 +435,12 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) { return }
 		switch command {
 		case .importTransactions, .importCsv, .makeTransfers: break
+		case .setCurrency(let code):
+			let table = try VeritasCore.currencies()
+			guard let currency = table.first(where: { $0.code.caseInsensitiveCompare(code) == .orderedSame }) else {
+				throw FfiError.Invalid(message: "\(code) isn't one of the currencies Veritas lists.")
+			}
+			lock.withLock { chosenCurrency = currency }
 		case .applySuggestions(let today):
 			let suggestions = forecastStore.suggestions(today: today)
 			for item in suggestions.items {

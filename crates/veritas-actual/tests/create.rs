@@ -237,6 +237,7 @@ fn a_new_budget_has_the_starter_set_accounts_and_starting_balances_r_io_0() {
 		FormatPrefs {
 			number_format: Some("comma-dot".to_owned()),
 			hide_fraction: true,
+			hide_fraction_pref: Some("true".to_owned()),
 			currency_code: Some("USD".to_owned()),
 			symbol_position: Some("before".to_owned()),
 			symbol_space: Some("false".to_owned()),
