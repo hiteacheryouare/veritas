@@ -4,7 +4,7 @@ Status: draft for D86 Phase 2, for the code in `veritas-providers`. Owner: Fred.
 
 Built in this PR: IMP-1 to IMP-7, IMP-8.1 to IMP-8.3, the off-budget and loan warnings of IMP-8.4 (shown, not acknowledged), IMP-9, IMP-12 (Make transfer, decided as option A of IMP-D4 by Ryan) and EXP-1 to EXP-5. Not built: IMP-8.4's valued-account warning (needs VAL-1) and IMP-D1 (the reverse-sign switch). IMP-D1 is an open decision for Ryan. IMP-D2 and IMP-D3 are built as specified.
 
-Scope: OFX/QFX and QIF transaction import into one existing account (IMP), and the Veritas JSON and plain CSV exports (EXP). Bank CSV, the column mapper, saved mappings and the app CSVs (Mint, Monarch, Copilot) are specified in csv-import.md (CSV-n, built in PR #192). YNAB import and the YNAB-compatible CSV and OFX exports are specified in ynab-import-export.md (YNAB-n, YEX-n, OEX-n, not built). Investment statements and onboarding are out of scope and need their own sections.
+Scope: OFX/QFX and QIF transaction import into one existing account (IMP), and the Veritas JSON and plain CSV exports (EXP). Bank CSV, the column mapper, saved mappings and the app CSVs (Mint, Monarch, Copilot) are specified in csv-import.md (CSV-n, built in PR #192). YNAB import and the YNAB-compatible CSV and OFX exports are specified in ynab-import-export.md (YNAB-n, YEX-n, OEX-n, built in PRs #200 and #201). Investment statements and onboarding are out of scope and need their own sections.
 
 ## IMP-1 Definitions
 

@@ -36,24 +36,25 @@ Create budget makes the new budget and opens it.
 
 Money in under Ready to Assign is filed under an Income category. If no row uses it and some money-in rows have a category, Veritas asks which category holds your income. Every other category with money coming in stays an expense category, and that money counts as a refund that reduces spending. The review lists those rows per category.
 
-A row whose payee is Starting Balance becomes the account's opening balance, so it is never income. It is filed under Starting Balances in an on-budget account and has no category in an off-budget one. An account with no such row has no opening balance.
+In each account, the earliest row whose payee is Starting Balance becomes the account's opening balance, so it is never income. It is filed under Starting Balances in an on-budget account and has no category in an off-budget one. An account with no such row has no opening balance.
 
-A transfer between an on-budget and an off-budget account that carries a spending category counts money out as spending and money in as a reduction, until you assign category types.
+A transfer between an on-budget and an off-budget account that carries a spending category counts money out as spending and money in as a reduction, until you assign category types, which the upgrade offer suggests.
 
 ## What doesn't come over
 
 - **Targets and category notes.** YNAB doesn't export them. Memos are kept, as each row's notes.
 - **Splits.** Each part comes in as a separate row.
+- **Card payment categories.** The money you assigned to one you left out appears in the review and nowhere else. They start with Leave out ticked.
 - **Closed accounts.** The files don't say which were closed, so every account is open.
 - **Hidden categories.** Every category is visible unless you ticked Hide.
-
-### The upgrade offer
-
-Once the budget is open, Veritas offers to upgrade it if it finds envelopes that look like savings goals. It comes after the transfer pairs sheet and the tour. Choose Show Me to see them. None is ticked and no target is filled in. Choose Not Now to skip it, and open File, then Upgrade to Veritas Features… to get it back.
 
 ## Transfers
 
 When both sides of a transfer are in the files, on the same date with opposite amounts, the import links them. A sheet called These look like transfers offers other likely pairs. Nothing is ticked.
+
+## The upgrade offer
+
+Once the budget is open, Veritas offers to upgrade it if it finds envelopes that look like savings goals, or categories that pay a debt or move money to savings. It comes after the transfer pairs sheet and the tour. Choose Show Me to see what it found. Goals start unticked, with no target filled in. A category that pays a debt can start ticked, for example one that pays a loan account every month. Nothing changes until you apply. Choose Not Now to skip the offer, and open File, then Upgrade to Veritas Features… to get it back.
 
 ## Undo
 
