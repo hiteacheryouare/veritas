@@ -22,6 +22,7 @@ pub mod loans;
 mod lock;
 pub mod make_transfer;
 pub mod migration;
+pub mod off_budget_flip;
 mod overview;
 pub mod payees;
 pub mod register;

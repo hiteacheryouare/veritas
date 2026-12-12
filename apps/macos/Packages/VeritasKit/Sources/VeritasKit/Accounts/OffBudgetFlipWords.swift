@@ -1,0 +1,85 @@
+import Foundation
+import VeritasCore
+
+/// ST-11.6's confirm for moving an account on or off budget, worded from
+/// the core's figures. Every amount is the budget's `MoneyFormat`.
+public struct OffBudgetFlipConfirm: Identifiable, Hashable, Sendable {
+	public let accountID: String
+	public let toOffBudget: Bool
+	public let title: String
+	/// "7 rows will change how they are counted:", absent when only
+	/// categorized entries are affected.
+	public let summary: String?
+	public let changes: [String]
+	public let envelopeLine: String?
+	public let effectsHeading: String
+	public let effects: [String]
+	public let action: String
+
+	public var id: String { accountID }
+
+	public init(_ preview: OffBudgetFlipPreview, format: MoneyFormat) {
+		accountID = preview.accountId
+		toOffBudget = preview.toOffBudget
+		title = "Move \(preview.accountName) \(preview.toOffBudget ? "off" : "on") budget?"
+		action = preview.toOffBudget ? "Move Off Budget" : "Move On Budget"
+		summary = preview.rowsChanged == 0 ? nil : OffBudgetFlipWords.summary(preview.rowsChanged)
+		changes = preview.changes.map { OffBudgetFlipWords.change($0, format: format) }
+		envelopeLine = OffBudgetFlipWords.envelope(preview, format: format)
+		let month = ReportPeriod.monthYear(preview.month)
+		effectsHeading = "Net Profit screen, \(month):"
+		let moved = preview.effects.filter { $0.before != $0.after }
+		effects = moved.isEmpty
+			? ["No figure on the Net Profit screen for \(month) changes."]
+			: moved.map { "\(OffBudgetFlipWords.name($0.report)): \(format.amount($0.before)) → \(format.amount($0.after))" }
+	}
+}
+
+public enum OffBudgetFlipWords {
+	public static func summary(_ rows: UInt32) -> String {
+		rows == 1 ? "1 row will change how it is counted:" : "\(rows) rows will change how they are counted:"
+	}
+
+	/// "3 moves between accounts (1,156.50) become Unreviewed transfers".
+	public static func change(_ change: OffBudgetFlipChange, format: MoneyFormat) -> String {
+		let one = change.rows == 1
+		let noun = change.transfer ? (one ? "move between accounts" : "moves between accounts") : (one ? "entry" : "entries")
+		return "\(change.rows) \(noun) (\(format.amount(change.amount))) \(one ? "becomes" : "become") \(outcome(change.outcome, singular: one))"
+	}
+
+	/// "1 categorized entry (90.00) in SL stops counting in its envelope".
+	public static func envelope(_ preview: OffBudgetFlipPreview, format: MoneyFormat) -> String? {
+		let count = preview.envelopeEntries
+		guard count > 0 else { return nil }
+		let one = count == 1
+		let noun = one ? "categorized entry" : "categorized entries"
+		let verb = preview.toOffBudget ? (one ? "stops" : "stop") : (one ? "starts" : "start")
+		return "\(count) \(noun) (\(format.amount(preview.envelopeAmount))) in \(preview.accountName) \(verb) counting in \(one ? "its envelope" : "their envelopes")"
+	}
+
+	public static func name(_ report: FlipReport) -> String {
+		switch report {
+		case .income: "Income"
+		case .expenses: "Expenses"
+		case .netProfit: "Net Profit"
+		case .debtPaydown: "Debt paydown"
+		case .savings: "Savings"
+		case .netCashFlow: "Net cash flow"
+		case .unreviewedTransfers: "Unreviewed transfers"
+		}
+	}
+
+	static func outcome(_ outcome: FlipOutcome, singular: Bool) -> String {
+		switch outcome {
+		case .income: "Income"
+		case .expenses: "Expenses"
+		case .debtPaydown: "Debt paydown"
+		case .savings: "Savings"
+		case .unreviewedTransfers: "Unreviewed transfers"
+		case .budgetTransfers: singular ? "a transfer between budget accounts" : "transfers between budget accounts"
+		case .offBudgetTransfers: singular ? "a transfer outside the budget" : "transfers outside the budget"
+		case .adjustments: singular ? "an adjustment" : "adjustments"
+		case .startingBalances: singular ? "a starting balance" : "starting balances"
+		}
+	}
+}

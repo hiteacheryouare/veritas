@@ -256,6 +256,40 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testMovingAnAccountOffBudgetConfirmsFirstAndThenMovesIt() {
+		// ST-11.6: nothing is written until the confirm is accepted.
+		let app = openAccounts()
+		let savings = app.descendants(matching: .any)["account.savings"]
+		XCTAssertTrue(savings.waitForExistence(timeout: 5))
+		savings.rightClick()
+		app.menuItems["Move Off Budget"].click()
+		let sheet = app.descendants(matching: .any)["sheet.offBudgetFlip"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		func shows(_ words: String) -> Bool {
+			sheet.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", words, words)).firstMatch.exists
+		}
+		XCTAssertTrue(shows("rows will change how they are counted:"))
+		XCTAssertTrue(shows("become Unreviewed transfers"))
+		XCTAssertTrue(shows("Net Profit screen, "))
+		attachScreenshot(of: app, named: "off-budget-flip-confirm")
+		XCTAssertEqual(sheet.buttons["flip.confirm"].label, "Move Off Budget")
+		sheet.buttons["flip.cancel"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+
+		savings.rightClick()
+		XCTAssertTrue(app.menuItems["Move Off Budget"].waitForExistence(timeout: 5), "cancel wrote nothing")
+		app.menuItems["Move Off Budget"].click()
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		sheet.buttons["flip.confirm"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+
+		savings.rightClick()
+		XCTAssertTrue(app.menuItems["Move On Budget"].waitForExistence(timeout: 5), "the account is off budget now")
+		app.typeKey(.escape, modifierFlags: [])
+		attachScreenshot(of: app, named: "accounts-after-flip")
+	}
+
+	@MainActor
 	func testAnAccountsTypeIsShownAndChangeable() {
 		let app = openAccounts()
 		let loan = app.descendants(matching: .any)["account.carloan"]

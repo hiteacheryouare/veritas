@@ -181,7 +181,7 @@ pub fn net_profit(
 
 /// An on-budget transfer nobody has explained yet: an uncategorized on↔off
 /// transfer, or any transfer whose partner is missing.
-fn is_unreviewed(row: &ClassifiedRow) -> bool {
+pub fn is_unreviewed(row: &ClassifiedRow) -> bool {
 	row.on_budget
 		&& row.kind() == TransactionKind::InternalTransfer
 		&& (row.decision == Decision::UncategorizedTransfer || row.flags.unpaired)
