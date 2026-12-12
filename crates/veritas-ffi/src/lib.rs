@@ -20,6 +20,7 @@ mod migration;
 mod money;
 mod monte_carlo;
 mod names;
+mod off_budget_flip;
 mod period_guard;
 mod periods;
 mod records;
@@ -128,6 +129,9 @@ pub use monte_carlo::{
 	MonteCarloRuleExplanation, MonteCarloRuleSettings, MonteCarloRun, MonteCarloRunSummary,
 	MonteCarloSeries, MonteCarloSeriesColor, MonteCarloSeriesKind, MonteCarloWeights,
 	MonteCarloYear,
+};
+pub use off_budget_flip::{
+	FlipOutcome, FlipReport, OffBudgetFlipChange, OffBudgetFlipEffect, OffBudgetFlipPreview,
 };
 pub use records::{
 	AccountGroup, AccountGroupSummary, AccountSummary, AuditCheck, AuditFinding, BackupInfo,

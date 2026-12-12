@@ -35,7 +35,7 @@ pub use dashboard::{
 pub use filter::TransactionFilter;
 pub use json::Json;
 pub use net_profit::{
-	CategoryLabels, CategoryLine, GroupLine, Line, NetProfit, Section, group_lines,
+	CategoryLabels, CategoryLine, GroupLine, Line, NetProfit, Section, group_lines, is_unreviewed,
 	labels as category_labels, net_profit,
 };
 pub use period::{Period, months};

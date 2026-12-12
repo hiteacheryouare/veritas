@@ -370,7 +370,7 @@ pub fn overridden_reports(data: &BudgetData) -> BTreeSet<veritas_domain::CustomR
 
 /// The last complete month before today's, whose figures the Confirm step
 /// shows (MIG-5.4).
-fn last_complete_month(today: CivilDate) -> Result<YearMonth, CoreError> {
+pub(crate) fn last_complete_month(today: CivilDate) -> Result<YearMonth, CoreError> {
 	today.year_month().offset(-1)
 }
 
