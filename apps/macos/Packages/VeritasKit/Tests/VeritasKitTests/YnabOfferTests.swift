@@ -94,6 +94,44 @@ struct YnabOfferTests {
 		#expect(workspace.upgrade?.step == .offer)
 	}
 
+	@Test func theTransferPairsShowWhenTheImportOnlySucceedsOnTryAgain() async throws {
+		library.ynabPairs = [Self.pair]
+		library.ynabError = .Storage(message: "disk I/O error")
+		await workspace.createYnabBudget(name: "From YNAB", request: Self.request)
+		#expect(workspace.alert?.offersRetry == true)
+		#expect(workspace.ynabPairs == nil)
+		#expect(!workspace.isYnabFollowUpPending)
+		library.ynabError = nil
+		await workspace.retryFailedAction()
+		let model = try #require(workspace.ynabPairs, "the retry shows the sheet as the first attempt would have")
+		#expect(model.pairs.count == 1)
+	}
+
+	@Test func theTransferPairsAreHeldForOnboardingWhenTheImportOnlySucceedsOnTryAgain() async throws {
+		library.ynabPairs = [Self.pair]
+		library.ynabError = .Storage(message: "disk I/O error")
+		workspace.startNewBudget()
+		let flow = try #require(workspace.onboarding)
+		flow.choose(source: .ynab)
+		await flow.advance()
+		await flow.advance()
+		flow.reviewYnabFiles([YnabFile(name: "Budget - Register.csv", bytes: Data("stub".utf8))])
+		let sheet = try #require(workspace.ynabImport)
+		await sheet.load()
+		sheet.choose(currency: "USD")
+		await sheet.settle()
+		sheet.next()
+		sheet.next()
+		sheet.next()
+		await sheet.create()
+		#expect(workspace.alert?.offersRetry == true)
+		library.ynabError = nil
+		await workspace.retryFailedAction()
+		#expect(flow.ownsOpenBudget)
+		#expect(workspace.ynabPairs == nil, "not over onboarding")
+		#expect(workspace.isYnabFollowUpPending, "held until the Budget screen")
+	}
+
 	@Test func aFailedYnabCreateLeavesNothingPendingAndNoOffer() async {
 		library.ynabOfferDue = true
 		library.ynabError = .Storage(message: "disk I/O error")

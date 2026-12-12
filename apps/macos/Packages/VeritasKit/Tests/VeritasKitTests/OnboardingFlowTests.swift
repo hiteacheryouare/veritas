@@ -801,6 +801,37 @@ struct OnboardingFlowTests {
 		#expect(workspace.canImportYnab)
 	}
 
+	@Test func aYnabDropWhileAnImportIsBusyReadsNothingAndShowsNoError() async throws {
+		let flow = try await openYnabStep()
+		flow.reviewYnabFiles(Self.ynabFiles)
+		let gate = pauseNextBudgetOnceOpen()
+		let create = Task { try await createFromYnab() }
+		guard await waitUntilOpenButNotYetTaken(gate, by: flow) else {
+			Issue.record("the budget never opened ahead of the flow")
+			create.cancel()
+			gate.open()
+			return
+		}
+		#expect(flow.isBusy)
+		flow.dropYnabFiles([URL(filePath: "/tmp/veritas-missing-\(UUID().uuidString)/Register.csv")])
+		#expect(workspace.alert == nil, "the file is not read, so its failure is not shown")
+		#expect(workspace.ynabImport == nil)
+		gate.open()
+		try await create.value
+	}
+
+	@Test func aYnabDropReadsTheFilesAndOpensTheSheetWhenNothingIsBusy() async throws {
+		let flow = try await openYnabStep()
+		let folder = URL.temporaryDirectory.appending(path: "veritas-drop-\(UUID().uuidString)", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let register = folder.appending(path: "Register.csv")
+		try Data("stub".utf8).write(to: register)
+		flow.dropYnabFiles([register])
+		#expect(workspace.alert == nil)
+		#expect(workspace.ynabImport != nil)
+	}
+
 	@Test func aSecondYnabDropDuringTheRetryAfterAFailedCreateMakesNothingMore() async throws {
 		library.ynabError = .Storage(message: "disk I/O error")
 		let flow = try await openYnabStep()

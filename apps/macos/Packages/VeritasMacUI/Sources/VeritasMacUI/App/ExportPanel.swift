@@ -6,11 +6,13 @@ import VeritasKit
 @MainActor
 enum ExportPanel {
 	static func saveJSON(for model: WorkspaceModel) async {
-		await save(model, name: "\(model.overview?.name ?? "Budget").json", type: .json) { try await $0.exportJson() }
+		guard let file = await model.prepareJsonExport() else { return }
+		await review(file, suggesting: "\(model.overview?.name ?? "Budget").json", in: model)
 	}
 
 	static func saveCSV(for model: WorkspaceModel) async {
-		await save(model, name: "\(model.overview?.name ?? "Budget") CSV.zip", type: .zip) { try await $0.exportCsv() }
+		guard let file = await model.prepareCsvExport() else { return }
+		await review(file, suggesting: suggestedName(for: file, budget: model.overview?.name, label: "CSV"), in: model)
 	}
 
 	static func saveYNAB(for model: WorkspaceModel) async {
@@ -50,16 +52,6 @@ enum ExportPanel {
 		panel.prompt = "Export"
 		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url else { return }
 		model.write(file, to: url)
-	}
-
-	private static func save(_ model: WorkspaceModel, name: String, type: UTType, _ write: @Sendable (any BudgetSession) async throws -> ExportedFile) async {
-		let panel = NSSavePanel()
-		panel.allowedContentTypes = [type]
-		panel.canCreateDirectories = true
-		panel.nameFieldStringValue = name
-		panel.prompt = "Export"
-		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url else { return }
-		await model.export(write, to: url)
 	}
 
 	static func run(for model: WorkspaceModel) async {

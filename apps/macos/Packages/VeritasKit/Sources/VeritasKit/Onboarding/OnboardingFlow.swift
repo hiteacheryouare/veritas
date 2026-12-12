@@ -252,18 +252,22 @@ public final class OnboardingFlow: Identifiable {
 
 	/// Opens the file picker. The window hands the chosen files back through `reviewYnabFiles`.
 	public func chooseYnabFiles() {
-		guard step == .importFile, source == .ynab, !isBusy, !didImport else { return }
+		guard canTakeYnabFiles else { return }
 		workspace.isYnabPickerShown = true
 	}
 
 	public func dropYnabFiles(_ urls: [URL]) {
-		guard let files = workspace.ynabFiles(at: urls) else { return }
+		guard canTakeYnabFiles, let files = workspace.ynabFiles(at: urls) else { return }
 		reviewYnabFiles(files)
+	}
+
+	private var canTakeYnabFiles: Bool {
+		step == .importFile && source == .ynab && !isBusy && !didImport
 	}
 
 	/// The YNAB sheet asks the questions the basics step would, and makes the budget. Closing it returns to the source question.
 	public func reviewYnabFiles(_ files: [YnabFile]) {
-		guard step == .importFile, source == .ynab, !isBusy, !didImport else { return }
+		guard canTakeYnabFiles else { return }
 		let before = workspace.overview?.directory
 		workspace.reviewYnabFiles(
 			files,
