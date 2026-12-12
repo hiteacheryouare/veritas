@@ -115,6 +115,8 @@ pub fn off_budget_flip_preview(
 		.map(|row| &row.id)
 		.collect();
 
+	// Keyed on `entry`, not `transfer`, so that within one outcome transfers
+	// sort before entries (ST-11.6.2).
 	let mut lines: BTreeMap<(FlipOutcome, bool), (u32, Money)> = BTreeMap::new();
 	for row in changed.iter().filter(|row| row.leg == Leg::Primary) {
 		let partner_counted = row
@@ -125,15 +127,15 @@ pub fn off_budget_flip_preview(
 			continue;
 		}
 		let (rows, amount) = lines
-			.entry((outcome(row), row.transfer_account.is_some()))
+			.entry((outcome(row), row.transfer_account.is_none()))
 			.or_insert((0, Money::ZERO));
 		*rows += 1;
 		*amount = amount.checked_add(row.amount.checked_abs()?)?;
 	}
 	let changes = lines
 		.into_iter()
-		.map(|((outcome, transfer), (rows, amount))| FlipChange {
-			transfer,
+		.map(|((outcome, entry), (rows, amount))| FlipChange {
+			transfer: !entry,
 			outcome,
 			rows,
 			amount,

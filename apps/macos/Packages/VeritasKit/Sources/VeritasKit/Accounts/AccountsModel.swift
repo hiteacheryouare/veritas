@@ -91,24 +91,26 @@ public final class AccountsModel {
 	}
 
 	/// Writes what the sheet showed, if the core still says the same. Undo can
-	/// run while the sheet is open, so the preview is asked again: a changed
-	/// answer replaces the sheet and writes nothing, and a flip the account
-	/// has already had is dropped.
+	/// run while the sheet is open, so the preview is asked again. A changed
+	/// answer replaces the sheet and writes nothing, and a flip the account has
+	/// already had is dropped. The sheet is checked again after the wait, so a
+	/// second Confirm or a Cancel during it is not overridden.
 	public func confirmFlip() async {
 		guard let shown = flipConfirm else { return }
-		guard let preview = await flipPreview(shown.accountID) else { return }
-		let current = preview.needsConfirm ? OffBudgetFlipConfirm(preview, format: format) : nil
-		if current == shown {
+		guard let preview = await flipPreview(shown.accountID), flipConfirm == shown else { return }
+		guard preview.toOffBudget == shown.toOffBudget else {
 			flipConfirm = nil
-			await setOffBudget(shown.accountID, shown.toOffBudget)
-		} else if let current {
-			flipConfirm = current
-		} else {
-			flipConfirm = nil
-			if preview.toOffBudget == shown.toOffBudget {
-				await setOffBudget(shown.accountID, shown.toOffBudget)
+			return
+		}
+		if preview.needsConfirm {
+			let current = OffBudgetFlipConfirm(preview, format: format)
+			if current != shown {
+				flipConfirm = current
+				return
 			}
 		}
+		flipConfirm = nil
+		await setOffBudget(shown.accountID, shown.toOffBudget)
 	}
 
 	private func flipPreview(_ id: String) async -> OffBudgetFlipPreview? {

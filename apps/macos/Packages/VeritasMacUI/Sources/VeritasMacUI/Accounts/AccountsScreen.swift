@@ -366,7 +366,7 @@ private struct OffBudgetFlipSheet: View {
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("flip.cancel")
 				Button(confirm.action) {
-					Task { await model.confirmFlip(); dismiss() }
+					Task { await model.confirmFlip() }
 				}
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("flip.confirm")

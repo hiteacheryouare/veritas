@@ -320,10 +320,9 @@ fn a_categorized_entry_alone_still_needs_the_confirm() {
 }
 
 #[test]
-fn a_flip_never_changes_a_kind_without_a_line_for_it() {
-	// statements.md ST-11.6: a row whose leg or flags change while its
-	// outcome stays put cannot come from a flip. If one ever does, it is
-	// counted in `n` without a line, and this fails so the spec is revisited.
+fn only_the_second_leg_of_a_pair_goes_without_a_line() {
+	// ST-11.6.2: every changed primary leg has a line, so what `n` counts
+	// beyond the lines is the second leg of each of the two pairs.
 	let data = world();
 	for (id, to) in [("chk", true), ("sav", false)] {
 		let flip = preview(&data, id);
@@ -427,4 +426,44 @@ fn a_categorized_starting_balance_changes_no_row_but_still_asks() {
 	assert_eq!(flip.envelope_entries, 1);
 	assert_eq!(flip.envelope_amount.minor(), 123_400);
 	assert!(flip.needs_confirm());
+	for figure in &flip.effects {
+		assert_eq!(
+			figure.before, figure.after,
+			"{:?}: the block reads that no figure changes",
+			figure.report
+		);
+	}
+}
+
+#[test]
+fn lines_that_share_an_outcome_list_transfers_before_entries() {
+	// ST-11.6.2. Checking is off budget with a categorized purchase and a
+	// categorized move to Savings. Moved on budget, the purchase becomes an
+	// expense (row 13) and the move one too (row 8), two lines of one outcome.
+	let mut data = BudgetData::empty(BudgetType::Envelope);
+	account(&mut data, "chk", "Checking", true);
+	account(&mut data, "sav", "Savings", true);
+	category(&mut data, "food", "Bills", false);
+	add(
+		&mut data,
+		row("buy", "chk", "2026-10-05", -2_000, Some("food")),
+	);
+	transfer(
+		&mut data,
+		"move",
+		"chk",
+		"sav",
+		"2026-10-10",
+		5_000,
+		Some("food"),
+	);
+	let flip = preview(&data, "chk");
+
+	assert_eq!(
+		flip.changes,
+		vec![
+			change(true, FlipOutcome::Expenses, 1, 5_000),
+			change(false, FlipOutcome::Expenses, 1, 2_000),
+		]
+	);
 }

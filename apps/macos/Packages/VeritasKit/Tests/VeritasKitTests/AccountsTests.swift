@@ -12,6 +12,8 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	var payeeList: [PayeeDetail] = []
 	var flip = AccountsFakeSession.flipPreview()
 	var flipsAsked: [String] = []
+	/// How many times the preview gives way before it answers, so a test can act while Confirm waits for it.
+	var flipDelay = 0
 	var list = AccountList(accounts: [
 		AccountDetail(id: "checking", name: "Checking", offBudget: false, closed: false, groupId: nil, cleared: 100, uncleared: 0, total: 100, note: nil, lastReconciled: nil),
 		AccountDetail(id: "savings", name: "Savings", offBudget: false, closed: false, groupId: nil, cleared: 0, uncleared: 0, total: 0, note: nil, lastReconciled: nil),
@@ -32,6 +34,7 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	func accounts() async throws -> AccountList { list }
 	func offBudgetFlipPreview(_ accountID: String, today: String) async throws -> OffBudgetFlipPreview {
 		flipsAsked.append(accountID)
+		for _ in 0..<flipDelay { await Task.yield() }
 		return flip
 	}
 
@@ -338,20 +341,47 @@ struct OffBudgetFlipTests {
 		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
 	}
 
-	@Test func aFlipTheAccountHasAlreadyHadIsRefreshedOrDropped() async throws {
+	@Test func aFlipTheAccountHasAlreadyHadIsDropped() async throws {
 		let accounts = await model()
 		await accounts.requestFlip("visa")
 		var other = AccountsFakeSession.flipPreview()
 		other.toOffBudget = false
 		session.flip = other
 		await accounts.confirmFlip()
-		#expect(try #require(accounts.flipConfirm).action == "Move On Budget", "undo put the account on the other side")
+		#expect(accounts.flipConfirm == nil, "undo put the account where the sheet was taking it, and the reverse move is not offered")
 		#expect(session.commands.isEmpty)
+	}
 
+	@Test func aConfirmThatIsNoLongerNeededWritesTheFlip() async throws {
+		let accounts = await model()
+		await accounts.requestFlip("visa")
+		#expect(accounts.flipConfirm != nil)
 		session.flip = AccountsFakeSession.flipPreview(rows: 0, entries: 0)
 		await accounts.confirmFlip()
 		#expect(accounts.flipConfirm == nil)
-		#expect(session.commands.isEmpty, "nothing to write: the account is already where the sheet said")
+		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
+	}
+
+	@Test func twoConfirmsInARowWriteOnce() async {
+		let accounts = await model()
+		await accounts.requestFlip("visa")
+		session.flipDelay = 5
+		async let first: Void = accounts.confirmFlip()
+		async let second: Void = accounts.confirmFlip()
+		_ = await (first, second)
+		#expect(session.commands == [.setAccountOffBudget(accountId: "visa", offBudget: true)])
+	}
+
+	@Test func aCancelWhileConfirmWaitsWritesNothing() async {
+		let accounts = await model()
+		await accounts.requestFlip("visa")
+		session.flipDelay = 5
+		let confirm = Task { await accounts.confirmFlip() }
+		await Task.yield()
+		accounts.cancelFlip()
+		await confirm.value
+		#expect(session.commands.isEmpty)
+		#expect(accounts.flipConfirm == nil)
 	}
 
 	@Test func cancelWritesNothing() async {
@@ -432,9 +462,18 @@ struct OffBudgetFlipTests {
 			"1 move between accounts (500.00) becomes Savings", "1 move between accounts (300.00) becomes Unreviewed transfers"
 		])
 		#expect(back.envelopeLine == "4 categorized entries (1,740.00) in Checking start counting in their envelopes")
-		let alone = preview(rows: 0, changes: [], entries: 1, amount: 123_400, toOff: true, effects: [])
+		let alone = preview(rows: 0, changes: [], entries: 1, amount: 123_400, toOff: true, effects: [(.expenses, 0, 0), (.netProfit, 0, 0)])
 		#expect(alone.summary == nil)
 		#expect(alone.envelopeLine == "1 categorized entry (1,234.00) in Checking stops counting in its envelope")
+		#expect(alone.effects == ["No figure on the Net Profit screen for October 2026 changes."])
+		let single = preview(
+			rows: 1, changes: [OffBudgetFlipChange(transfer: false, outcome: .adjustments, rows: 1, amount: 1_234)],
+			entries: 1, amount: 1_234, toOff: true, effects: [(.expenses, 1_234, 0), (.netProfit, -1_234, 0), (.netCashFlow, -1_234, 0)]
+		)
+		#expect(single.summary == "1 row will change how it is counted:")
+		#expect(single.changes == ["1 entry (12.34) becomes an adjustment"])
+		#expect(single.envelopeLine == "1 categorized entry (12.34) in Checking stops counting in its envelope")
+		#expect(single.effects == ["Expenses: 12.34 → 0.00", "Net Profit: −12.34 → 0.00", "Net cash flow: −12.34 → 0.00"])
 	}
 
 	@Test func comingBackOnBudgetSaysStartCountingAndNamesTheOtherAction() throws {
