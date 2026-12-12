@@ -6,74 +6,44 @@ order: 3
 updated: 2026-12-11
 ---
 
-A bank file adds transactions to one account in a budget you already have. Veritas shows you what it found, and nothing is written until you press Import.
+A bank file adds transactions to one account in a budget you already have. Nothing is written until you press Import.
 
 ## Start from the account
 
-Open the account you want the rows to go into, then choose File, then Import Transactions…. The item is off when no account is on screen, when the account is closed, and when the budget is read-only. Pick an OFX, QFX, QIF, CSV, TSV or TXT file.
-
-The account you opened decides where the rows go. The account number inside the file is ignored.
+Open the account you want the rows to go into, then choose File, then Import Transactions…. The item is off when no account is on screen, the account is closed, or the budget is read-only. Pick an OFX, QFX, QIF, CSV, TSV or TXT file. The account you opened decides where the rows go, whatever account number the file carries.
 
 ## OFX, QFX and QIF
 
-The sheet names the file and the account. Amounts keep the sign the bank wrote.
+Amounts keep the sign the bank wrote. If the file holds several statements, you pick one. If it is in another currency than the budget, you confirm that the amounts are imported as written. Veritas does not convert. A QIF date like `03/04` can mean March 4 or 3 April, so you choose the order.
 
-- **More than one statement.** A Statement menu lets you pick one. The others are not imported, and the sheet says how many were left out.
-- **Dates that read two ways.** A QIF that writes `03/04` could mean March 4 or 3 April. Choose Month first or Day first.
-- **Another currency.** If the file is in a different currency than the budget, you tick Import amounts as written before you can import. Veritas does not convert.
-- **Mark them cleared** is on by default.
-
-Rows come in with no category and not reconciled, and your rules run on them as they do on a row you type. Pending items, categories written in the file and investment or loan statements are not imported.
+Rows come in with no category and not reconciled, and your rules run on them as they do on a row you type. A transfer marked in the file comes in the same way, as an ordinary row. Until you link the two sides with Make transfer, each is counted alone, so a transfer out of an on-budget account counts as spending. Pending items and categories in the file are not imported.
 
 ### Duplicates and rows you already entered
 
 The rows are sorted into groups:
 
-- **New.** Ticked, and they will be added. Untick any you don't want.
-- **Look like transactions you entered.** A row in your account has the same amount and a date within four days. You choose Link to mine, Add as new or Leave out, and it starts on Leave out so a purchase you typed isn't counted twice. Linking keeps your date, amount and category, and fills in a payee or notes you left empty. A reconciled row only gets the link.
+- **New.** Ticked, and they will be added.
+- **Look like transactions you entered.** A row in your account has the same amount and a date within four days. You choose Link to mine, Add as new or Leave out, and it starts on Leave out so a purchase you typed isn't counted twice. Linking keeps your date, amount and category.
 - **Not selected.** Rows dated before the account's starting balance, and a QIF row that transfers to this same account, which is how QIF writes an opening balance. Tick them if you want them.
 
-Rows from an earlier import of the same file are left out, and the sheet says how many. Importing a QIF and then an OFX for the same period adds the overlap again, because they don't share the identifiers that let Veritas recognize a row.
+Rows from an earlier import of the same file are left out. A QIF followed by an OFX for the same period adds the overlap again, because they don't share the identifiers Veritas uses to recognize a row.
 
-Under the list, the sheet counts what it couldn't use. If the file has a balance, it shows that too. The import never adds a row to make your balance agree with it. Edit, then Undo takes back the whole import in one step.
+The sheet lists what it couldn't use. The import never adds a row to make your balance agree with the file's. Edit, then Undo takes back the whole import.
 
 ## CSV files
 
-A CSV has no fixed layout, so it goes through the column mapper, titled Match the columns, instead of the sheet above.
+A CSV has no fixed layout, so it goes through the column mapper, Match the columns. Each column gets a role. You need a Date column, and one Amount column or a Debit and a Credit column. Set how the dates are written, and turn on Reverse the signs of this file if spending shows as positive. Check one purchase and one deposit in the preview before you press Continue.
 
-Each column gets a role from the menu beside it. Columns left at Not imported are skipped. You need a Date column, and either one Amount column or a Debit and a Credit column. Then check:
-
-- **How are the dates written?** If a date reads two ways, Veritas shows examples and you choose.
-- **First line is a header**, if the file has one.
-- **Reverse the signs of this file**, when spending shows as positive in the preview.
-- **More options**, for the decimal mark, tag separator, and lines to skip.
-
-The preview shows the first rows as they will be imported, and money in and money out for the whole file. Look at one purchase and one deposit before you press Continue. A mapping Veritas fills in is only a proposal until then.
+If a column has the Category role, a Categories in this file step follows. Every category starts at Leave uncategorized, and Veritas never picks one from a name on its own. The review then works like the one above.
 
 ### Saved mappings
 
-If a saved mapping has exactly the same headers in the same order as the file, Veritas proposes it. On the review step, Remember this mapping is on. Give it a name and it is saved when the import is applied. If you changed a saved mapping, you choose Update or Save as new. File, then CSV Mappings… lists them, and you can rename, edit or delete one. A mapping holds column roles and settings, never the contents of a row.
+If a saved mapping has exactly the same headers as the file, Veritas proposes it. On the review step, Remember this mapping is on, with a name filled in from the file name. File, then CSV Mappings… lets you rename or delete one. 
 
 ### Mint, Monarch and Copilot
 
-File, then Import from Another App… takes an export from Mint, Monarch or Copilot, or any CSV with an account column. When the headers match, the mapper proposes that app's layout. Mint writes amounts without a sign and a column that says debit or credit. Copilot writes spending as positive, so its layout turns on Reverse the signs. Check the preview.
-
-A file with several accounts adds an Accounts in this file step. Every account starts at Not imported. You pick an existing account or Create new account…, which needs a type you choose. If you gave a column the Category role, a Categories in this file step follows. Every category starts at Leave uncategorized, and Veritas never picks one from a name on its own. An off-budget account has no categories, so any you choose for it are left off.
-
-### Review
-
-The review counts the rows in the file, how many will be added, how many were imported before, how many match entries you made, and money in and out. The groups and the Link to mine, Add as new and Leave out choices work as above.
-
-A CSV with no row identifier is judged by its date, amount and payee. The same file twice adds nothing. If your bank rewrites a description between downloads, or you change the mapping, the rows can look new and come in again.
+File, then Import from Another App… takes an export from Mint, Monarch or Copilot, or any CSV with an account column. When the headers match, the mapper proposes that app's layout. Copilot writes spending as positive, so its layout turns on Reverse the signs. A file with several accounts adds a step where you pick or create each account, and afterward offers to link transfers between them. Nothing is linked until you tick it.
 
 ### What a CSV leaves out
 
-- Columns with no role, listed by name.
-- Category text, when the Category column has no role.
-- Rows it couldn't read, listed by row number and reason.
-- Recurring markers, owners, and the balance column.
-- Pending rows in a Copilot file.
-
-Copilot's excluded rows come in as ordinary rows. Tag rows marked excluded #excluded adds a tag so you can find them.
-
-After a file with several accounts is imported, These look like transfers lists pairs of rows in different accounts with opposite amounts, within four days. Nothing is ticked. Choose Make transfers to link the ticked pairs, or Leave as they are.
+The review lists the columns and rows it couldn't use. A balance column feeds the file's balance line and isn't imported. The same file twice adds nothing, but rewritten descriptions or a changed mapping can make rows look new.
