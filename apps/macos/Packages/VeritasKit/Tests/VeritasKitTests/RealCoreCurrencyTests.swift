@@ -50,7 +50,7 @@ struct RealCoreCurrencyTests {
 	@Test func settingsListsActualsCurrenciesByCodeAndName() async throws {
 		try await RealBudget.with("small") { budget in
 			let options = await budget.workspace.currencyOptions()
-			#expect(options.first { $0.code == "USD" }?.menuTitle == "USD - US Dollar")
+			#expect(options.first { $0.code == "USD" }?.menuTitle == "USD - US Dollar ($)")
 			#expect(options.first { $0.code.isEmpty }?.menuTitle == "None")
 		}
 	}

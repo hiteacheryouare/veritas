@@ -689,6 +689,7 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 		Row::Format(veritas_domain::FormatPrefs {
 			number_format: Some("dot-comma".to_owned()),
 			hide_fraction: true,
+			hide_fraction_pref: Some("true".to_owned()),
 			currency_code: Some("EUR".to_owned()),
 			symbol_position: Some("after".to_owned()),
 			symbol_space: Some("true".to_owned()),
@@ -909,6 +910,7 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 			}),
 			Row::Format(row) => Row::Format(veritas_domain::FormatPrefs {
 				hide_fraction: false,
+				hide_fraction_pref: Some("false".to_owned()),
 				symbol_space: None,
 				..row
 			}),

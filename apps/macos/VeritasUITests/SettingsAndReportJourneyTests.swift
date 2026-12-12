@@ -200,10 +200,10 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(picker.waitForExistence(timeout: 5))
 		let groceries = app.buttons["envelope.groceries.budgeted"]
 		picker.click()
-		let euro = app.menuItems["EUR - Euro"]
+		let euro = app.menuItems["EUR - Euro (€)"]
 		XCTAssertTrue(euro.waitForExistence(timeout: 5))
 		euro.click()
-		XCTAssertTrue(waitUntil { picker.value as? String == "EUR - Euro" }, String(describing: picker.value))
+		XCTAssertTrue(waitUntil { picker.value as? String == "EUR - Euro (€)" }, String(describing: picker.value))
 		attachScreenshot(of: app, named: "settings-currency")
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(app.screen("settings").waitForDisappearance())

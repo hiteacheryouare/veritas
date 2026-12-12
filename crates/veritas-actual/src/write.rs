@@ -1311,14 +1311,12 @@ impl<'conn> Writer<'conn> {
 
 	/// Writes the preferences that differ between `before` and `after`. A
 	/// preference that went from set to unset is deleted, so undo puts the
-	/// absence back. `hideFraction` is read as Actual reads it, on only when
-	/// it is `true`, so off is the absence, not a `false` row.
+	/// absence back.
 	pub fn put_format(
 		&mut self,
 		before: &FormatPrefs,
 		after: &FormatPrefs,
 	) -> Result<(), CoreError> {
-		let hidden = |prefs: &FormatPrefs| prefs.hide_fraction.then(|| "true".to_owned());
 		let pairs = [
 			(
 				"defaultCurrencyCode",
@@ -1326,7 +1324,11 @@ impl<'conn> Writer<'conn> {
 				&after.currency_code,
 			),
 			("numberFormat", &before.number_format, &after.number_format),
-			("hideFraction", &hidden(before), &hidden(after)),
+			(
+				"hideFraction",
+				&before.hide_fraction_pref,
+				&after.hide_fraction_pref,
+			),
 			(
 				"currencySymbolPosition",
 				&before.symbol_position,

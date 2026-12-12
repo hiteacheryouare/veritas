@@ -881,9 +881,10 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	assert_eq!(shown.currency.as_deref(), Some("EUR"));
 	assert_eq!(
 		preference_rows(&scratch).len(),
-		4,
-		"hideFraction stays absent for EUR"
+		5,
+		"Actual writes hideFraction too, as false for EUR"
 	);
+	assert!(preference_rows(&scratch).contains(&("hideFraction".to_owned(), "false".to_owned())));
 	ofx(&session).unwrap();
 	assert_eq!(
 		stored_amounts(&scratch),
@@ -967,6 +968,99 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 		}),
 		Err(FfiError::ReadOnly { .. })
 	));
+}
+
+#[test]
+fn undoing_a_currency_puts_the_hide_fraction_row_back_exactly_as_it_was() {
+	for (seed, choose, other) in [
+		(None, "JPY", "true"),
+		(Some("false"), "JPY", "true"),
+		(Some("true"), "USD", "false"),
+	] {
+		let scratch = Scratch::new("currency-hide");
+		let session = block_on(Session::import_actual_zip(
+			fixture("small"),
+			scratch.budget(),
+			CancelToken::new(),
+		))
+		.unwrap();
+		session.close().unwrap();
+		if let Some(seed) = seed {
+			rusqlite::Connection::open(scratch.0.join("budget").join("db.sqlite"))
+				.unwrap()
+				.execute(
+					"INSERT OR REPLACE INTO preferences (id, value) VALUES ('hideFraction', ?1)",
+					[seed],
+				)
+				.unwrap();
+		}
+		let session = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+		let baseline = preference_rows(&scratch);
+		let hidden = |rows: &[(String, String)]| {
+			rows.iter()
+				.find(|(id, _)| id == "hideFraction")
+				.map(|(_, value)| value.clone())
+		};
+		assert_eq!(hidden(&baseline).as_deref(), seed);
+
+		perform(
+			&session,
+			Command::SetCurrency {
+				code: choose.to_owned(),
+			},
+		);
+		assert_eq!(hidden(&preference_rows(&scratch)).as_deref(), Some(other));
+		session.undo().unwrap();
+		assert_eq!(preference_rows(&scratch), baseline, "seeded {seed:?}");
+		session.redo().unwrap();
+		assert_eq!(hidden(&preference_rows(&scratch)).as_deref(), Some(other));
+	}
+}
+
+#[test]
+fn choosing_the_own_code_again_rewrites_a_customised_format_as_actual_does() {
+	let scratch = Scratch::new("currency-own");
+	let session = block_on(Session::import_actual_zip(
+		fixture("small"),
+		scratch.budget(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	perform(
+		&session,
+		Command::SetCurrency {
+			code: "USD".to_owned(),
+		},
+	);
+	session.close().unwrap();
+	rusqlite::Connection::open(scratch.0.join("budget").join("db.sqlite"))
+		.unwrap()
+		.execute(
+			"UPDATE preferences SET value = 'after' WHERE id = 'currencySymbolPosition'",
+			[],
+		)
+		.unwrap();
+	let session = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	perform(
+		&session,
+		Command::SetCurrency {
+			code: "USD".to_owned(),
+		},
+	);
+	assert!(
+		preference_rows(&scratch)
+			.contains(&("currencySymbolPosition".to_owned(), "before".to_owned()))
+	);
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Change Currency"),
+		"a customised format makes it a change"
+	);
+	session.undo().unwrap();
+	assert!(
+		preference_rows(&scratch)
+			.contains(&("currencySymbolPosition".to_owned(), "after".to_owned()))
+	);
 }
 
 #[test]

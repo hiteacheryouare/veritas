@@ -72,6 +72,7 @@ pub fn set_currency(data: &BudgetData, code: &str) -> Result<Vec<Row>, CoreError
 		format = FormatPrefs {
 			number_format: Some(chosen.number_format.actual_value().to_owned()),
 			hide_fraction: chosen.decimal_places == 0,
+			hide_fraction_pref: Some((chosen.decimal_places == 0).to_string()),
 			currency_code: Some(chosen.code.to_owned()),
 			symbol_position: Some(if symbol_first { "before" } else { "after" }.to_owned()),
 			symbol_space: Some(symbol_space.to_string()),
@@ -122,12 +123,15 @@ mod tests {
 			FormatPrefs {
 				number_format: Some("dot-comma".to_owned()),
 				hide_fraction: false,
+				hide_fraction_pref: Some("false".to_owned()),
 				currency_code: Some("EUR".to_owned()),
 				symbol_position: Some("after".to_owned()),
 				symbol_space: Some("true".to_owned()),
 			}
 		);
-		assert!(chosen(&data, "JPY").hide_fraction);
+		let yen = chosen(&data, "JPY");
+		assert!(yen.hide_fraction);
+		assert_eq!(yen.hide_fraction_pref.as_deref(), Some("true"));
 		assert_eq!(chosen(&data, "CHF").symbol_space.as_deref(), Some("true"));
 	}
 
@@ -138,7 +142,24 @@ mod tests {
 		let none = chosen(&data, "");
 		assert_eq!(none.currency_code.as_deref(), Some(""));
 		assert!(none.hide_fraction, "hideFraction stays, as in Actual");
+		assert_eq!(none.hide_fraction_pref.as_deref(), Some("true"));
 		assert_eq!(none.number_format, data.format.number_format);
+	}
+
+	#[test]
+	fn cls_12_23_the_own_code_is_a_change_when_the_format_was_customised() {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		data.format = chosen(&data, "USD");
+		data.format.symbol_position = Some("after".to_owned());
+		let rewritten = chosen(&data, "USD");
+		assert_eq!(rewritten.symbol_position.as_deref(), Some("before"));
+		data.format.symbol_position = Some("before".to_owned());
+		data.format.hide_fraction_pref = None;
+		assert_eq!(
+			chosen(&data, "USD").hide_fraction_pref.as_deref(),
+			Some("false"),
+			"Actual writes the row even for a 2-place currency"
+		);
 	}
 
 	#[test]

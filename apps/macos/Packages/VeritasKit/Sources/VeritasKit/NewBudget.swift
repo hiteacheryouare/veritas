@@ -25,8 +25,8 @@ public struct CurrencyOption: Hashable, Identifiable, Sendable {
 
 	public var id: String { code }
 
-	/// How Settings names it: `USD - US Dollar`, or `None` for Actual's empty code.
-	public var menuTitle: String { code.isEmpty ? "None" : "\(code) - \(name)" }
+	/// How Settings names it, as Actual's picker does: `USD - US Dollar ($)`, or `None` for the empty code.
+	public var menuTitle: String { code.isEmpty ? "None" : symbol.isEmpty ? "\(code) - \(name)" : "\(code) - \(name) (\(symbol))" }
 
 	public init(code: String, name: String, symbol: String, numberStyle: NumberStyle, decimalPlaces: UInt8 = 2) {
 		self.code = code

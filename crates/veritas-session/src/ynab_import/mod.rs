@@ -124,6 +124,8 @@ impl Basics {
 		Basics::from_prefs(&FormatPrefs {
 			number_format: Some(format.style.actual_value().to_owned()),
 			hide_fraction: format.hides_fraction(),
+			hide_fraction_pref: (format.hides_fraction() || format.currency.is_some())
+				.then(|| format.hides_fraction().to_string()),
 			currency_code: format.currency.clone(),
 			symbol_position: format.currency.is_some().then(|| {
 				if format.symbol_first {
