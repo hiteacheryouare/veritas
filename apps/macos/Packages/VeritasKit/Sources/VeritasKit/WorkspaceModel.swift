@@ -402,24 +402,6 @@ public final class WorkspaceModel {
 		csvMappings = CsvMappingsModel(workspace: self)
 	}
 
-	/// Saves a file the core wrote, then says what it leaves out. A failure is shown here.
-	public func export(_ write: @Sendable (any BudgetSession) async throws -> ExportedFile, to destination: URL) async {
-		guard let session else { return }
-		do {
-			let file = try await write(session)
-			do {
-				try file.bytes.write(to: destination, options: .atomic)
-			} catch {
-				throw FfiError.Io(message: "Can't write \(destination.path(percentEncoded: false)). Check you can save files in that folder.")
-			}
-			if !file.losses.isEmpty {
-				alert = ErrorAlert(title: "Saved \(destination.lastPathComponent)", message: file.losses.joined(separator: " "))
-			}
-		} catch {
-			present(error, during: .export)
-		}
-	}
-
 	/// Has the core write an export without saving it, so the shell can show
 	/// what the file leaves out before the user picks where it goes (XPR-2).
 	/// A failure is shown here and gives `nil`.
@@ -431,6 +413,16 @@ public final class WorkspaceModel {
 			present(error, during: .export)
 			return nil
 		}
+	}
+
+	/// D86: the whole budget as `veritas.export/1`.
+	public func prepareJsonExport() async -> ExportedFile? {
+		await prepareExport { try await $0.exportJson() }
+	}
+
+	/// D86: the CSV files and their README, in a zip.
+	public func prepareCsvExport() async -> ExportedFile? {
+		await prepareExport { try await $0.exportCsv() }
 	}
 
 	/// D86 phase 5: the YNAB-compatible CSV zip, with the Budget screen's figures in its plan file.

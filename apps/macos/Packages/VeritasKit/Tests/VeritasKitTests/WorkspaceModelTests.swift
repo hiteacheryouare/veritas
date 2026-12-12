@@ -48,6 +48,46 @@ struct WorkspaceModelTests {
 		#expect(library.session.exports == 2)
 	}
 
+	@Test func aJsonOrCsvExportIsPreparedWithItsLossesAndNothingIsShownOrWritten() async {
+		let library = FakeLibrary()
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		let json = await model.prepareJsonExport()
+		let csv = await model.prepareCsvExport()
+		#expect(json == library.session.exportedFile)
+		#expect(csv == library.session.exportedFile)
+		#expect(json?.losses == ["Rules are not in the file."], "the shell shows these before the save panel")
+		#expect(library.session.preparedExports == ["json", "csv"])
+		#expect(model.alert == nil, "the losses are the shell's to show, not an alert after the save")
+	}
+
+	@Test func aFailedJsonOrCsvExportIsShownAndGivesNoFile() async {
+		let model = WorkspaceModel(library: FakeLibrary(exportError: .Storage(message: "disk I/O error")), format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		#expect(await model.prepareJsonExport() == nil)
+		#expect(model.alert != nil)
+		model.alert = nil
+		#expect(await model.prepareCsvExport() == nil)
+		#expect(model.alert != nil)
+	}
+
+	@Test func aReadOnlyErrorFromAJsonExportRaisesTheBanner() async {
+		let model = WorkspaceModel(library: FakeLibrary(exportError: .ReadOnly(reason: .openElsewhere)), format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		#expect(await model.prepareJsonExport() == nil)
+		#expect(model.readOnly == .openElsewhere)
+		#expect(model.alert == nil)
+	}
+
+	@Test func withNoBudgetOpenAJsonOrCsvExportGivesNothingAndShowsNothing() async {
+		let library = FakeLibrary()
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		#expect(await model.prepareJsonExport() == nil)
+		#expect(await model.prepareCsvExport() == nil)
+		#expect(model.alert == nil)
+		#expect(library.session.preparedExports.isEmpty)
+	}
+
 	@Test func aFailedAuditOpensTheIntegrityReport() async {
 		let model = WorkspaceModel(library: FakeLibrary(exportError: .AuditFailed(violations: 2)), format: MoneyFormat())
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
@@ -378,6 +418,21 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		exports += 1
 		if let exportError { throw exportError }
 		return []
+	}
+
+	var exportedFile = ExportedFile(fileName: "budget.json", bytes: Data("{}".utf8), losses: ["Rules are not in the file."])
+	private(set) var preparedExports: [String] = []
+
+	func exportJson() async throws -> ExportedFile {
+		preparedExports.append("json")
+		if let exportError { throw exportError }
+		return exportedFile
+	}
+
+	func exportCsv() async throws -> ExportedFile {
+		preparedExports.append("csv")
+		if let exportError { throw exportError }
+		return exportedFile
 	}
 
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {

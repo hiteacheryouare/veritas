@@ -1158,6 +1158,36 @@ fn nothing_is_written_with_a_savings_or_debt_kind_a_tag_or_an_import_source() {
 	assert!(data.import_sources.is_empty());
 }
 
+#[test]
+fn an_income_category_stores_the_income_kind_and_an_expense_category_stores_none() {
+	let mut world = open_world();
+	world.import(&e1_files(), &e1_spec()).unwrap();
+	let data = world.data();
+	let (mut income, mut expense) = (0, 0);
+	for category in data.categories.values().filter(|c| !c.tombstone) {
+		let in_income_group = data
+			.category_groups
+			.get(&category.group)
+			.is_some_and(|group| group.is_income);
+		let stored = data
+			.category_meta
+			.get(&category.id)
+			.and_then(|meta| meta.kind);
+		if in_income_group {
+			assert_eq!(
+				stored,
+				Some(veritas_domain::CategoryKind::Income),
+				"{category:?}"
+			);
+			income += 1;
+		} else {
+			assert_eq!(stored, None, "{category:?}");
+			expense += 1;
+		}
+	}
+	assert!(income > 0 && expense > 0);
+}
+
 fn big_register(rows: usize) -> Vec<NamedFile> {
 	let mut lines = Vec::with_capacity(rows + 1);
 	lines.push(row("CHK", "2020-01-01", "Employer", RTA, "100000.00"));

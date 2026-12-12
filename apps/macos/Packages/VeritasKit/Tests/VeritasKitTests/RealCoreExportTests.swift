@@ -58,6 +58,27 @@ struct RealCoreExportTests {
 		}
 	}
 
+	@Test func theJSONExportIsPreparedWithoutShowingAnythingOrWritingAFile() async throws {
+		try await RealBudget.with { budget in
+			let file = try #require(await budget.workspace.prepareJsonExport())
+			#expect(file.fileName.hasSuffix(".json"), Comment(rawValue: file.fileName))
+			#expect(try JSONSerialization.jsonObject(with: file.bytes) is [String: Any])
+			#expect(budget.workspace.alert == nil, "the losses are shown by the shell before the save panel")
+		}
+	}
+
+	@Test func theCSVExportIsAZipPreparedWithItsReadme() async throws {
+		try await RealBudget.with { budget in
+			let file = try #require(await budget.workspace.prepareCsvExport())
+			#expect(file.fileName.hasSuffix(".zip"), Comment(rawValue: file.fileName))
+			#expect(file.bytes.starts(with: Data("PK".utf8)))
+			for name in ["transactions.csv", "accounts.csv", "categories.csv", "budget.csv"] {
+				#expect(file.bytes.range(of: Data(name.utf8)) != nil, Comment(rawValue: name))
+			}
+			#expect(budget.workspace.alert == nil)
+		}
+	}
+
 	@Test func aPreparedFileIsWrittenWhereTheUserChoseAndAFailureIsShown() async throws {
 		try await RealBudget.with { budget in
 			let file = try #require(await budget.workspace.prepareYnabExport())
