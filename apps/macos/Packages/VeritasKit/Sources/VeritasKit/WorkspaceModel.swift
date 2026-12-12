@@ -751,6 +751,22 @@ public final class WorkspaceModel {
 		}
 	}
 
+	/// What Settings, Currency lists: Actual's currencies, "None" first.
+	public func currencyOptions() async -> [CurrencyOption] {
+		do {
+			return try await library.currencies()
+		} catch {
+			present(error)
+			return []
+		}
+	}
+
+	/// Settings, Currency (CLS-12.23). One undo step; only how amounts are shown changes.
+	@discardableResult
+	public func setCurrency(_ code: String) async -> Bool {
+		await perform(.setCurrency(code: code))
+	}
+
 	/// A command from a sheet that shows the core's `Invalid` message beside
 	/// its own fields. Every other error is shown as `perform` shows it.
 	@discardableResult

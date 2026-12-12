@@ -280,10 +280,11 @@ fn variant(change: &Change) -> &'static str {
 		Change::AccountIdentity(_) => "AccountIdentity",
 		Change::CategoryEmoji(_) => "CategoryEmoji",
 		Change::ImportSource(_) => "ImportSource",
+		Change::Format(_) => "Format",
 	}
 }
 
-const EVERY_VARIANT: [&str; 34] = [
+const EVERY_VARIANT: [&str; 35] = [
 	"Account",
 	"AccountGroup",
 	"CategoryGroup",
@@ -318,6 +319,7 @@ const EVERY_VARIANT: [&str; 34] = [
 	"AccountIdentity",
 	"CategoryEmoji",
 	"ImportSource",
+	"Format",
 ];
 
 /// One event of every kind the schema stores (R-FC-2).
@@ -684,6 +686,13 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				batch: "batch-1".to_owned(),
 			}),
 		}),
+		Row::Format(veritas_domain::FormatPrefs {
+			number_format: Some("dot-comma".to_owned()),
+			hide_fraction: true,
+			currency_code: Some("EUR".to_owned()),
+			symbol_position: Some("after".to_owned()),
+			symbol_space: Some("true".to_owned()),
+		}),
 	];
 	let mut seen = std::collections::BTreeSet::new();
 	let mut run = |data: &mut BudgetData, rows: Vec<Row>| {
@@ -896,6 +905,11 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 					fingerprint: Some("v1|a|2026-01-05|-450|cafe|0".to_owned()),
 					..value
 				}),
+				..row
+			}),
+			Row::Format(row) => Row::Format(veritas_domain::FormatPrefs {
+				hide_fraction: false,
+				symbol_space: None,
 				..row
 			}),
 		})
