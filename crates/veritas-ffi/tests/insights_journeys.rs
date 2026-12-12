@@ -800,6 +800,175 @@ fn a_goal_icon_is_one_undo_step_and_never_reaches_actuals_tables() {
 	assert!(!holds_icon(&before));
 }
 
+fn preference_rows(scratch: &Scratch) -> Vec<(String, String)> {
+	rusqlite::Connection::open(scratch.0.join("budget").join("db.sqlite"))
+		.unwrap()
+		.prepare(
+			"SELECT id, value FROM preferences WHERE id IN ('defaultCurrencyCode', 'numberFormat', \
+			 'hideFraction', 'currencySymbolPosition', 'currencySpaceBetweenAmountAndSymbol') ORDER BY id",
+		)
+		.unwrap()
+		.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+		.unwrap()
+		.collect::<Result<_, _>>()
+		.unwrap()
+}
+
+fn stored_amounts(scratch: &Scratch) -> Vec<i64> {
+	let db = rusqlite::Connection::open(scratch.0.join("budget").join("db.sqlite")).unwrap();
+	let mut amounts: Vec<i64> = db
+		.prepare("SELECT amount FROM transactions ORDER BY id")
+		.unwrap()
+		.query_map([], |row| row.get(0))
+		.unwrap()
+		.collect::<Result<_, _>>()
+		.unwrap();
+	amounts.extend(
+		db.prepare("SELECT amount FROM zero_budgets ORDER BY id")
+			.unwrap()
+			.query_map([], |row| row.get::<_, Option<i64>>(0))
+			.unwrap()
+			.map(|amount| amount.unwrap().unwrap_or_default())
+			.collect::<Vec<_>>(),
+	);
+	amounts
+}
+
+fn ofx(session: &Session) -> Result<(), FfiError> {
+	block_on(session.export_ofx(1_769_947_200, CancelToken::new())).map(|_| ())
+}
+
+#[test]
+fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_undo_step() {
+	let scratch = Scratch::new("currency");
+	let session = block_on(Session::import_actual_zip(
+		fixture("small"),
+		scratch.budget(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	assert_eq!(
+		session.overview().unwrap().number_format.unwrap().currency,
+		None
+	);
+	let baseline = preference_rows(&scratch);
+	assert!(baseline.iter().all(|(id, _)| id != "defaultCurrencyCode"));
+	let amounts = stored_amounts(&scratch);
+	assert!(matches!(
+		ofx(&session),
+		Err(FfiError::Invalid { message }) if message == "Choose the budget's currency in Settings before exporting to OFX."
+	));
+
+	refused(
+		&session,
+		Command::SetCurrency {
+			code: "XXX".to_owned(),
+		},
+	);
+	assert_eq!(
+		preference_rows(&scratch),
+		baseline,
+		"an unknown code writes nothing"
+	);
+
+	perform(
+		&session,
+		Command::SetCurrency {
+			code: "EUR".to_owned(),
+		},
+	);
+	let shown = session.overview().unwrap().number_format.unwrap();
+	assert_eq!(shown.currency.as_deref(), Some("EUR"));
+	assert_eq!(
+		preference_rows(&scratch).len(),
+		4,
+		"hideFraction stays absent for EUR"
+	);
+	ofx(&session).unwrap();
+	assert_eq!(
+		stored_amounts(&scratch),
+		amounts,
+		"no stored integer changes"
+	);
+
+	perform(
+		&session,
+		Command::SetCurrency {
+			code: "JPY".to_owned(),
+		},
+	);
+	assert_eq!(
+		preference_rows(&scratch),
+		[
+			(
+				"currencySpaceBetweenAmountAndSymbol".to_owned(),
+				"false".to_owned()
+			),
+			("currencySymbolPosition".to_owned(), "before".to_owned()),
+			("defaultCurrencyCode".to_owned(), "JPY".to_owned()),
+			("hideFraction".to_owned(), "true".to_owned()),
+			("numberFormat".to_owned(), "comma-dot".to_owned()),
+		]
+	);
+	assert!(
+		session
+			.overview()
+			.unwrap()
+			.number_format
+			.unwrap()
+			.hide_decimals
+	);
+	ofx(&session).unwrap();
+	assert_eq!(stored_amounts(&scratch), amounts);
+
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Change Currency")
+	);
+	session.undo().unwrap();
+	assert_eq!(
+		session
+			.overview()
+			.unwrap()
+			.number_format
+			.unwrap()
+			.currency
+			.as_deref(),
+		Some("EUR")
+	);
+	session.undo().unwrap();
+	assert_eq!(
+		preference_rows(&scratch),
+		baseline,
+		"undo restores the absence"
+	);
+	assert!(matches!(ofx(&session), Err(FfiError::Invalid { .. })));
+	session.redo().unwrap();
+
+	let before = session.state().unwrap().can_undo;
+	perform(
+		&session,
+		Command::SetCurrency {
+			code: "EUR".to_owned(),
+		},
+	);
+	session.undo().unwrap();
+	assert_eq!(
+		preference_rows(&scratch),
+		baseline,
+		"choosing the budget's own code made no undo step, so this undid the first one"
+	);
+	assert!(before);
+
+	let second = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	assert!(matches!(
+		second.perform(Command::SetCurrency {
+			code: "USD".to_owned()
+		}),
+		Err(FfiError::ReadOnly { .. })
+	));
+}
+
 #[test]
 fn the_entity_name_is_one_undo_step_survives_a_reopen_and_actual_reads_the_file() {
 	let scratch = Scratch::new("entity");

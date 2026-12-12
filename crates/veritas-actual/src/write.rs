@@ -3,7 +3,6 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::types::Value;
 use rusqlite::{OptionalExtension, Transaction as SqlTransaction, params_from_iter};
-use veritas_domain::SettingKey;
 use veritas_domain::{
 	Account, AccountGroup, AccountId, AccountIdentity, AccountKind, AccountMeta, BudgetCell,
 	BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup, CategoryId, CategoryKind,
@@ -12,6 +11,7 @@ use veritas_domain::{
 	RuleStage, Scenario, ScenarioChange, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta,
 	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
+use veritas_domain::{FormatPrefs, SettingKey};
 
 use crate::connection::storage;
 use crate::load::{BUDGET_CELL_PICK, NEXT_DATE_PICK};
@@ -1307,6 +1307,51 @@ impl<'conn> Writer<'conn> {
 			)
 			.map(|_| ())
 			.map_err(storage)
+	}
+
+	/// Writes the preferences that differ between `before` and `after`. A
+	/// preference that went from set to unset is deleted, so undo puts the
+	/// absence back. `hideFraction` is read as Actual reads it, on only when
+	/// it is `true`, so off is the absence, not a `false` row.
+	pub fn put_format(
+		&mut self,
+		before: &FormatPrefs,
+		after: &FormatPrefs,
+	) -> Result<(), CoreError> {
+		let hidden = |prefs: &FormatPrefs| prefs.hide_fraction.then(|| "true".to_owned());
+		let pairs = [
+			(
+				"defaultCurrencyCode",
+				&before.currency_code,
+				&after.currency_code,
+			),
+			("numberFormat", &before.number_format, &after.number_format),
+			("hideFraction", &hidden(before), &hidden(after)),
+			(
+				"currencySymbolPosition",
+				&before.symbol_position,
+				&after.symbol_position,
+			),
+			(
+				"currencySpaceBetweenAmountAndSymbol",
+				&before.symbol_space,
+				&after.symbol_space,
+			),
+		];
+		for (id, before, after) in pairs {
+			if before == after {
+				continue;
+			}
+			match after {
+				Some(value) => self.put_preference(id, value)?,
+				None => {
+					self.tx
+						.execute("DELETE FROM preferences WHERE id = ?1", [id])
+						.map_err(storage)?;
+				}
+			}
+		}
+		Ok(())
 	}
 
 	/// A `veritas_tax_tag` row: which tax bucket an Actual tag means.

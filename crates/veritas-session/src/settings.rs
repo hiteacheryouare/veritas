@@ -1,7 +1,7 @@
 //! Veritas settings kept as `veritas_meta` rows: the statements' entity name
 //! (docs/finance/statements.md ST-3).
 
-use veritas_domain::{BudgetData, CoreError, Row, Setting, SettingKey};
+use veritas_domain::{BudgetData, CoreError, FormatPrefs, Row, Setting, SettingKey, currency};
 
 pub const ENTITY_NAME_MAX_CHARS: usize = 100;
 
@@ -52,6 +52,42 @@ pub fn set_entity_name(data: &BudgetData, name: &str) -> Result<Vec<Row>, CoreEr
 	})])
 }
 
+/// The budget's currency, set the way Actual's Settings > Currency sets it:
+/// the code, and with it the currency's number format, whether fractions are
+/// hidden, and the symbol's side and spacing. Only display changes; stored
+/// amounts stay at 2 implied decimals in every currency (CLS-12.15). The
+/// empty code is Actual's "None" and writes `defaultCurrencyCode = ''` alone,
+/// leaving the other four as they were. A code the currency table doesn't
+/// list is `Invalid`, and the code the budget already has changes nothing
+/// (CLS-12.23).
+pub fn set_currency(data: &BudgetData, code: &str) -> Result<Vec<Row>, CoreError> {
+	let chosen = currency(code).ok_or_else(|| {
+		CoreError::Invalid(format!("{code} isn't one of the currencies Veritas lists."))
+	})?;
+	let mut format = data.format.clone();
+	if chosen.code.is_empty() {
+		format.currency_code = Some(String::new());
+	} else {
+		let (symbol_first, symbol_space) = (chosen.symbol_first, chosen.symbol_space());
+		format = FormatPrefs {
+			number_format: Some(chosen.number_format.actual_value().to_owned()),
+			hide_fraction: chosen.decimal_places == 0,
+			currency_code: Some(chosen.code.to_owned()),
+			symbol_position: Some(if symbol_first { "before" } else { "after" }.to_owned()),
+			symbol_space: Some(symbol_space.to_string()),
+		};
+	}
+	let unset = |prefs: &FormatPrefs| prefs.currency_code.clone().unwrap_or_default();
+	let unchanged = FormatPrefs {
+		currency_code: data.format.currency_code.clone(),
+		..format.clone()
+	} == data.format;
+	if unset(&format) == unset(&data.format) && unchanged {
+		return Ok(Vec::new());
+	}
+	Ok(vec![Row::Format(format)])
+}
+
 /// Unicode's mandatory breaks (UAX #14 BK, CR, LF, NL): LF, VT, FF, CR, NEL,
 /// LINE SEPARATOR and PARAGRAPH SEPARATOR.
 fn is_line_break(c: char) -> bool {
@@ -69,6 +105,52 @@ mod tests {
 
 	fn set(name: &str) -> Result<Vec<Row>, CoreError> {
 		set_entity_name(&BudgetData::empty(BudgetType::Envelope), name)
+	}
+
+	fn chosen(data: &BudgetData, code: &str) -> FormatPrefs {
+		match set_currency(data, code).unwrap().as_slice() {
+			[Row::Format(format)] => format.clone(),
+			other => panic!("expected one format row, got {other:?}"),
+		}
+	}
+
+	#[test]
+	fn cls_12_23_a_code_writes_the_pickers_five_preferences() {
+		let data = BudgetData::empty(BudgetType::Envelope);
+		assert_eq!(
+			chosen(&data, "EUR"),
+			FormatPrefs {
+				number_format: Some("dot-comma".to_owned()),
+				hide_fraction: false,
+				currency_code: Some("EUR".to_owned()),
+				symbol_position: Some("after".to_owned()),
+				symbol_space: Some("true".to_owned()),
+			}
+		);
+		assert!(chosen(&data, "JPY").hide_fraction);
+		assert_eq!(chosen(&data, "CHF").symbol_space.as_deref(), Some("true"));
+	}
+
+	#[test]
+	fn cls_12_23_none_writes_the_code_alone() {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		data.format = chosen(&data, "JPY");
+		let none = chosen(&data, "");
+		assert_eq!(none.currency_code.as_deref(), Some(""));
+		assert!(none.hide_fraction, "hideFraction stays, as in Actual");
+		assert_eq!(none.number_format, data.format.number_format);
+	}
+
+	#[test]
+	fn cls_12_23_the_budgets_own_code_and_an_unknown_one() {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		assert_eq!(set_currency(&data, "").unwrap(), Vec::new(), "already none");
+		data.format = chosen(&data, "USD");
+		assert_eq!(set_currency(&data, "usd").unwrap(), Vec::new());
+		assert!(matches!(
+			set_currency(&data, "XXX"),
+			Err(CoreError::Invalid(_))
+		));
 	}
 
 	#[test]

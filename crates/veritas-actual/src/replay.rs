@@ -57,7 +57,6 @@ pub fn diff(
 ) -> Result<Vec<Change>, CoreError> {
 	let unwritable = [
 		("budget type", origin.budget_type == native.budget_type),
-		("number format", origin.format == native.format),
 		(
 			"account types",
 			origin.account_types == native.account_types,
@@ -124,6 +123,13 @@ pub fn diff(
 		AccountIdentity(veritas_domain::AccountIdentityRow) over account_identities,
 		CategoryEmoji(veritas_domain::CategoryEmojiRow) over category_emoji,
 		ImportSource(veritas_domain::ImportSourceRow) over import_sources,
+	);
+	changes_of::<veritas_domain::FormatPrefs>(
+		origin,
+		native,
+		std::iter::once(()),
+		Change::Format,
+		&mut out,
 	);
 	for key in &reset {
 		let Some(schedule) = native.schedules.get(key) else {

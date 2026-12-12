@@ -66,6 +66,7 @@ fn affects_classification(entity: &EntityRef) -> bool {
 			| EntityRef::Tag(_)
 			| EntityRef::TaxTag(_)
 			| EntityRef::Setting(_)
+			| EntityRef::Format
 			| EntityRef::Goal(_)
 			| EntityRef::CustomReport(_)
 			| EntityRef::DashboardPage(_)

@@ -4,11 +4,11 @@ use std::fmt::Debug;
 use crate::{
 	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, BudgetCell,
 	BudgetData, Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta,
-	CivilDate, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, Goal, GoalId,
-	ImportSourceRow, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId,
-	Rule, RuleId, Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta,
-	SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, Widget, WidgetId,
-	WidgetOverride, YearMonth,
+	CivilDate, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal,
+	GoalId, ImportSourceRow, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee,
+	PayeeId, Rule, RuleId, Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths,
+	ScheduleMeta, SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, Widget,
+	WidgetId, WidgetOverride, YearMonth,
 };
 
 /// One row a subscriber may need to refetch after a commit.
@@ -34,6 +34,8 @@ pub enum EntityRef {
 	LoanPaymentPart(LoanPaymentPartId),
 	TaxTag(String),
 	Setting(SettingKey),
+	/// The budget's number-format preferences, as one row.
+	Format,
 	Goal(GoalId),
 	CustomReport(CustomReportId),
 	DashboardPage(DashboardPageId),
@@ -348,6 +350,7 @@ rows!(
 	LoanPaymentPart(LoanPaymentPart),
 	TaxTag(TaxTag),
 	Setting(Setting),
+	Format(FormatPrefs),
 	Goal(Goal),
 	CustomReport(CustomReportRow),
 	DashboardPage(DashboardPage),
@@ -844,6 +847,30 @@ impl Record for Setting {
 
 	fn entity(key: &SettingKey) -> EntityRef {
 		EntityRef::Setting(*key)
+	}
+}
+
+impl Record for FormatPrefs {
+	type Key = ();
+
+	fn key(&self) {}
+
+	fn read(data: &BudgetData, (): &()) -> Option<Self> {
+		Some(data.format.clone())
+	}
+
+	fn write(data: &mut BudgetData, (): &(), value: Option<Self>) {
+		if let Some(format) = value {
+			data.format = format;
+		}
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Kept
+	}
+
+	fn entity((): &()) -> EntityRef {
+		EntityRef::Format
 	}
 }
 
