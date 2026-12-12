@@ -1,0 +1,52 @@
+---
+title: Import a budget from YNAB
+description: Export your plan from YNAB, bring the files into Veritas as a new budget, and what the import can't carry over.
+section: guide
+order: 2
+updated: 2026-12-11
+---
+
+Veritas does not connect to YNAB. You export your plan from YNAB and import the files here. The import always makes a new budget. It is never added to one you already have.
+
+## Export from YNAB
+
+Use YNAB's export of plan data. It writes two files: a register of your transactions and a plan of what you assigned each month. They are CSV files, or TSV files when your currency uses a comma as the decimal mark. YNAB's export has no targets and no category notes. A YNAB 4 export is refused.
+
+## Choose the files
+
+There are two ways in:
+
+- **First launch.** The setup question, Are you coming from another app?, includes YNAB.
+- **Any time.** Choose File, then Import from YNAB…. It works with no budget open.
+
+Pick the register and the plan together, or the .zip that holds both. The register is required. Without the plan, the budget is made with no assigned amounts, and the review says so.
+
+## The import sheet
+
+The sheet has four steps. Nothing is written until you press Create budget.
+
+1. **Name the new budget.** Set the name, the currency and the number format. The currency has no default, and Veritas asks before it reads a single amount. If the dates can be read two ways, you choose the order here. If the files use a different currency symbol than the one you chose, you confirm that the amounts are imported as written. Veritas does not convert.
+2. **What kind of account is each one?** YNAB's file doesn't say what an account is, so you pick a type for each. Accept suggested fills in only the credit cards whose names match a card payment category. An off-budget account has no categories, so each line says how many rows would lose theirs.
+3. **Categories.** If your income isn't filed under Ready to Assign, Veritas asks which category holds it. Card payment categories get a Leave out box, because Veritas has no envelope for a card payment. A card purchase reduces its own category, and a payment is a transfer. Categories with no assigned money and no rows get a Hide box. Nothing is ticked for you. If two names clash, Continue stays off until you rename one.
+4. **Review.** The counts: rows imported, accounts and categories created, money in and out. Then what the import leaves out, rows it couldn't read with their row numbers, and any month where Veritas's Activity or Available differs from YNAB's, with both figures. Veritas works out Available by its own rules, so it can differ.
+
+Create budget makes the new budget and opens it.
+
+## What doesn't come over
+
+- **Targets and notes.** YNAB doesn't export them.
+- **Splits.** Each part comes in as a separate row.
+- **Closed accounts and hidden categories.** The files don't say which they were. Every account is open and every category is visible.
+- **Card payment categories**, if you left them out. The money assigned to them is listed in the review and nowhere else.
+
+After the import, Set goals now lists envelopes that look like savings goals. None is ticked and no target is filled in. You enter a target for each one you want before it goes ahead. Veritas picks the list from how an envelope has been used, never from its name.
+
+## Transfers
+
+YNAB names a transfer in the payee of each side, as `Transfer : ` and the other account. When both sides are in the files, on the same date with opposite amounts, the import links them. A side it can't pair stays an ordinary row.
+
+After the import, a sheet called These look like transfers offers the leftovers it can now match: marked rows in two accounts with opposite amounts, within four days, where each row has only one possible partner. Nothing is ticked. Tick the pairs you want and choose Make transfers, or leave them as two ordinary rows with Leave as they are. Linking can clear a category, and the line under a pair says so before you click.
+
+## Undo
+
+Edit, then Undo Import from YNAB takes the whole import back in one step. The budget stays, as the new budget it was before the import, with no accounts or rows. Redo brings the import back.
