@@ -1294,12 +1294,15 @@ fn timed(label: &str, data: &BudgetData) -> Duration {
 }
 
 #[test]
-fn four_times_the_same_named_accounts_takes_about_four_times_as_long() {
-	let small = timed("small", &big_budget(750, 20));
-	let large = timed("large", &big_budget(3_000, 20));
+fn one_export_of_many_same_named_accounts_costs_about_the_same_as_eight_small_ones() {
+	let one = timed("one", &big_budget(3_000, 2));
+	let mut eight = Duration::ZERO;
+	for _ in 0..8 {
+		eight += timed("part", &big_budget(375, 2));
+	}
 	assert!(
-		large < small * 12 + Duration::from_millis(500),
-		"4x the accounts took {large:?} against {small:?}"
+		one < eight * 2 + Duration::from_millis(50),
+		"3000 same-named accounts took {one:?} against {eight:?} for 8 x 375"
 	);
 }
 
