@@ -2569,3 +2569,117 @@ fn cl1_cl2_cl7_and_cl8_count_only_the_rows_that_will_be_added() {
 		assert!(line.starts_with("1 "), "{line}");
 	}
 }
+
+fn balance_file(cells: &[(&str, &str)]) -> String {
+	let mut out = "Date,Payee,Amount,Balance\n".to_owned();
+	for (at, (amount, balance)) in cells.iter().enumerate() {
+		out.push_str(&format!(
+			"2026-01-{:02},Row {at},{amount},{balance}\n",
+			at + 2
+		));
+	}
+	out
+}
+
+fn balance_spec(target: AccountId) -> Spec {
+	spec(
+		bank(
+			&[
+				Some(Role::Date),
+				Some(Role::Payee),
+				Some(Role::Amount),
+				Some(Role::Balance),
+			],
+			DateFormat::YearMonthDay,
+		),
+		Some(target),
+	)
+}
+
+fn offered(prepared: &Prepared) -> Option<(i64, Option<CivilDate>)> {
+	prepared.reviews[0]
+		.as_ref()
+		.unwrap()
+		.ledger_balance
+		.as_ref()
+		.map(|balance| (balance.amount.minor(), balance.as_of))
+}
+
+const CL4_TEXT: &str = "The balance column doesn't agree";
+
+#[test]
+fn csv_d7_a_positive_balance_is_not_offered_for_a_card_and_cl20_says_why() {
+	let world = open_world(&[
+		("Visa", NewAccountKind::CreditCard),
+		("CHK", NewAccountKind::Checking),
+	]);
+	let file = balance_file(&[("45.99", "45.99"), ("12.00", "57.99"), ("-50.00", "7.99")]);
+
+	let card = world.prepared(&file, &balance_spec(world.account("Visa")));
+	assert_eq!(offered(&card), None);
+	assert!(
+		loss_texts(&card).contains(&"The balance column shows $7.99 as a positive balance on Visa, which owes money, so it isn't offered as the statement balance.".to_owned()),
+		"{:#?}",
+		loss_texts(&card)
+	);
+	assert!(
+		!loss_texts(&card).iter().any(|line| line.contains(CL4_TEXT)),
+		"the pairs agree, so CL4 stays away"
+	);
+
+	let checking = world.prepared(&file, &balance_spec(world.account("CHK")));
+	assert_eq!(offered(&checking), Some((799, Some(date("2026-01-04")))));
+	assert!(
+		!loss_texts(&checking)
+			.iter()
+			.any(|line| line.contains("as a positive balance"))
+	);
+}
+
+#[test]
+fn csv_d7_a_balance_shown_negative_on_a_card_is_offered_as_before() {
+	let world = open_world(&[("Visa", NewAccountKind::CreditCard)]);
+	let file = balance_file(&[
+		("-45.99", "-45.99"),
+		("-12.00", "-57.99"),
+		("50.00", "-7.99"),
+	]);
+	let prepared = world.prepared(&file, &balance_spec(world.account("Visa")));
+	assert_eq!(offered(&prepared), Some((-799, Some(date("2026-01-04")))));
+	assert!(
+		!loss_texts(&prepared)
+			.iter()
+			.any(|line| line.contains("as a positive balance") || line.contains(CL4_TEXT))
+	);
+}
+
+#[test]
+fn csv_d7_a_card_really_in_credit_gets_no_prefill_and_cl20_is_the_accepted_cost() {
+	let world = open_world(&[("Visa", NewAccountKind::CreditCard)]);
+	let file = balance_file(&[("100.00", "100.00"), ("-30.00", "70.00")]);
+	let prepared = world.prepared(&file, &balance_spec(world.account("Visa")));
+	assert_eq!(offered(&prepared), None);
+	assert!(
+		loss_texts(&prepared).contains(&"The balance column shows $70.00 as a positive balance on Visa, which owes money, so it isn't offered as the statement balance.".to_owned()),
+		"{:#?}",
+		loss_texts(&prepared)
+	);
+}
+
+#[test]
+fn csv_d7_disagreeing_pairs_on_a_card_show_cl4_and_not_cl20() {
+	let world = open_world(&[("Visa", NewAccountKind::CreditCard)]);
+	let file = balance_file(&[("45.99", "45.99"), ("12.00", "50.00")]);
+	let prepared = world.prepared(&file, &balance_spec(world.account("Visa")));
+	assert_eq!(offered(&prepared), None);
+	let lines = loss_texts(&prepared);
+	assert!(
+		lines.iter().any(|line| line.contains(CL4_TEXT)),
+		"{lines:#?}"
+	);
+	assert!(
+		!lines
+			.iter()
+			.any(|line| line.contains("as a positive balance"))
+	);
+}

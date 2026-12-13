@@ -14,13 +14,15 @@ use veritas_providers::csv_import::{
 	self, Analysis, Mapping, Options, SavedMapping, loss, parse_saved, stage, write_saved,
 };
 use veritas_providers::{
-	DuplicateKind, ImportPlan, Loss, LossKind, ProviderId, Review, ReviewContext, RowAction,
-	RowStatus, StagedTransactions, match_window_days, normalize_payee, review,
+	DuplicateKind, ImportPlan, Loss, LossKind, PlanContent, ProviderId, Review, ReviewContext,
+	RowAction, RowStatus, StagedTransactions, match_window_days, normalize_payee, review,
 };
 use veritas_rules::RuleBook;
 
 use crate::bus::Command;
-use crate::import::{CHANGED, Choice, Writer, apply_rows, live_target, pick_actions, warnings};
+use crate::import::{
+	CHANGED, Choice, Writer, apply_rows, is_liability, live_target, pick_actions, warnings,
+};
 use crate::snapshot::SnapshotReason;
 use crate::undo_name::UndoName;
 
@@ -369,7 +371,7 @@ pub fn prepare(
 	}
 
 	let assigned = |text: &str| category_of.contains_key(text) || skipped_creates.contains(text);
-	let plan = stage::plan(
+	let mut plan = stage::plan(
 		&analysis,
 		provider,
 		file_name,
@@ -378,6 +380,7 @@ pub fn prepare(
 		&money,
 		&assigned,
 	);
+	withhold_wrong_side_balance(&mut plan, &analysis, &targets, &work, &money);
 	let staged = match &plan.content {
 		veritas_providers::PlanContent::Transactions(staged) => staged.clone(),
 		veritas_providers::PlanContent::Budget { .. } => {
@@ -591,6 +594,59 @@ fn rows_added_by_default(reviews: &[Option<Review>]) -> Result<HashSet<usize>, C
 		.filter(|(_, action)| matches!(action, RowAction::Add))
 		.map(|(row, _)| row.index)
 		.collect())
+}
+
+/// CSV-4.8, CSV-D7: a positive statement balance is not offered for a
+/// liability, which Veritas stores negative.
+fn withhold_wrong_side_balance(
+	plan: &mut ImportPlan,
+	analysis: &Analysis,
+	targets: &[Option<AccountId>],
+	work: &BudgetData,
+	money: &dyn Fn(i64) -> String,
+) {
+	let (false, [Some(target)]) = (analysis.has_accounts, targets) else {
+		return;
+	};
+	let PlanContent::Transactions(staged) = &mut plan.content else {
+		return;
+	};
+	let Some(account) = staged.accounts.first_mut() else {
+		return;
+	};
+	let Some(offered) = account
+		.ledger_balance
+		.as_ref()
+		.map(|balance| balance.amount.minor())
+		.filter(|minor| *minor > 0)
+	else {
+		return;
+	};
+	if !is_liability(work, target) {
+		return;
+	}
+	account.ledger_balance = None;
+	let name = work
+		.accounts
+		.get(target)
+		.map_or("", |account| account.name.as_str());
+	let at = plan
+		.losses
+		.iter()
+		.position(|line| {
+			matches!(
+				line.kind,
+				LossKind::ExcludedMarked
+					| LossKind::RecurringMarked
+					| LossKind::OwnerNotKept
+					| LossKind::MarkedTransfers
+					| LossKind::StartingBalanceRows
+					| LossKind::SplitPartRows
+			)
+		})
+		.unwrap_or(plan.losses.len());
+	plan.losses
+		.insert(at, loss::balance_wrong_side(&money(offered), name));
 }
 
 fn named_line(text: &str, error: CoreError) -> CoreError {

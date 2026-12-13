@@ -103,6 +103,20 @@ pub fn warnings_for_kind(kind: NewAccountKind) -> Vec<&'static str> {
 	out
 }
 
+fn live_balance(data: &BudgetData, account: &AccountId) -> Money {
+	data.transactions
+		.values()
+		.filter(|row| !row.tombstone && &row.account == account && row.split != SplitRole::Parent)
+		.fold(Money::ZERO, |sum, row| {
+			sum.checked_add(row.amount).unwrap_or(sum)
+		})
+}
+
+/// The one liability test (ST-9.1, ST-11.9), on the account's balance now.
+pub(crate) fn is_liability(data: &BudgetData, account: &AccountId) -> bool {
+	veritas_reports::placement(data, account, live_balance(data, account)).liability
+}
+
 pub(crate) fn warnings(data: &BudgetData, account: &AccountId) -> Vec<String> {
 	let Some(found) = data.accounts.get(account) else {
 		return Vec::new();
@@ -110,16 +124,8 @@ pub(crate) fn warnings(data: &BudgetData, account: &AccountId) -> Vec<String> {
 	if !found.off_budget {
 		return Vec::new();
 	}
-	let balance = data
-		.transactions
-		.values()
-		.filter(|row| !row.tombstone && &row.account == account && row.split != SplitRole::Parent)
-		.fold(Money::ZERO, |sum, row| {
-			sum.checked_add(row.amount).unwrap_or(sum)
-		});
-	let loan = veritas_reports::placement(data, account, balance).liability;
 	let mut out = vec![OFF_BUDGET_WARNING.to_owned()];
-	if loan {
+	if is_liability(data, account) {
 		out.push(LOAN_WARNING.to_owned());
 	}
 	out
