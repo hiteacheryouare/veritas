@@ -253,6 +253,7 @@ fn the_fixtures_pass_every_check_and_print_only_counts() {
 		assert!(passed, "{name}:\n{output}");
 		for check in [
 			"round trip:",
+			"native round trip:",
 			"months:",
 			"accounts:",
 			"widgets:",

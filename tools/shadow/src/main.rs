@@ -20,11 +20,13 @@ use chrono::NaiveDate;
 use serde_json::{Value, json};
 use veritas_actual::{Access, Store};
 use veritas_actual::{
-	ExportOutcome, ImportOutcome, canonical_dump_of_actual_tables, export_actual_zip,
-	import_actual_zip,
+	DocumentExport, DocumentImport, ExportOutcome, ImportOutcome, canonical_dump_of_actual_tables,
+	export_actual_zip, export_document_to_actual_zip, import_actual_zip,
+	import_actual_zip_as_document,
 };
 use veritas_ffi::{CancelToken, Session};
 use veritas_reports::{CustomReport, QueryRow, report_range, report_rows};
+use veritas_store::{Checked as Loading, load_document, write_document};
 
 #[allow(
 	clippy::unwrap_used,
@@ -82,12 +84,13 @@ fn shadow(zip: &Path, scratch: &Path) -> Checked<bool> {
 	let oracle = Oracle::new()?;
 	let today = oracle.today.clone();
 	let round_trip = round_trip(&oracle, zip, scratch)?;
+	let native = native_round_trip(&oracle, zip, scratch)?;
 	let (session, exported) = open_in_veritas(zip, scratch, &today)?;
 	let dump = oracle.json(&["dump", &text(&exported)])?;
 	let months = months(&session, &dump, &today)?;
 	let widgets = widgets(&oracle, &session, &exported, &dump, scratch)?;
 	let reports = custom_reports(&oracle, zip, scratch)?;
-	Ok(round_trip && months && widgets && reports)
+	Ok(round_trip && native && months && widgets && reports)
 }
 
 fn text(path: &Path) -> String {
@@ -181,13 +184,23 @@ fn round_trip(oracle: &Oracle, zip: &Path, scratch: &Path) -> Checked<bool> {
 	}
 	drop(store);
 
-	let before = canonical_dump_of_actual_tables(zip).map_err(|_| Stopped(CHECK))?;
-	let after = canonical_dump_of_actual_tables(&exported).map_err(|_| Stopped(CHECK))?;
+	compare_dumps(CHECK, oracle, zip, &exported)
+}
+
+/// The original export against a re-export, by Veritas's dumper and Actual's.
+fn compare_dumps(
+	check: &'static str,
+	oracle: &Oracle,
+	zip: &Path,
+	exported: &Path,
+) -> Checked<bool> {
+	let before = canonical_dump_of_actual_tables(zip).map_err(|_| Stopped(check))?;
+	let after = canonical_dump_of_actual_tables(exported).map_err(|_| Stopped(check))?;
 	let lines = before.split(|&b| b == b'\n').count();
 	let ours = differing_lines(&before, &after);
 
 	let theirs_before = oracle.json(&["dump", &text(zip), "--raw-only"])?;
-	let theirs_after = oracle.json(&["dump", &text(&exported), "--raw-only"])?;
+	let theirs_after = oracle.json(&["dump", &text(exported), "--raw-only"])?;
 	let mut sections = Vec::new();
 	walk(
 		"",
@@ -196,10 +209,60 @@ fn round_trip(oracle: &Oracle, zip: &Path, scratch: &Path) -> Checked<bool> {
 		&mut sections,
 	);
 	say(&format!(
-		"{CHECK}: Veritas's dump {lines} lines, {ours} differ; Actual's dump {} section(s) differ",
+		"{check}: Veritas's dump {lines} lines, {ours} differ; Actual's dump {} section(s) differ",
 		sections.len()
 	));
 	Ok(ours == 0 && sections.is_empty())
+}
+
+/// D85 Phase B: imported into a native document, saved, loaded into a fresh
+/// working copy and exported by replay, the Actual tables are unchanged.
+fn native_round_trip(oracle: &Oracle, zip: &Path, scratch: &Path) -> Checked<bool> {
+	const CHECK: &str = "native round trip";
+	let imported = match import_actual_zip_as_document(zip, &scratch.join("native-import.wc")) {
+		Ok(DocumentImport::Imported(imported)) => imported,
+		Ok(DocumentImport::Refused(report)) => {
+			say(&format!(
+				"{CHECK}: import refused, {} audit finding(s)",
+				report.violations.len()
+			));
+			return Ok(false);
+		}
+		Err(_) => return Err(Stopped(CHECK)),
+	};
+	let document = scratch.join("native.veritas");
+	write_document(&imported.working_copy, &document, "shadow").map_err(|_| Stopped(CHECK))?;
+	let loaded = match load_document(&document, &scratch.join("native-loaded.wc")) {
+		Ok(Loading::Valid(loaded)) => loaded,
+		Ok(Loading::Refused(_)) => {
+			say(&format!("{CHECK}: the saved document was refused on load"));
+			return Ok(false);
+		}
+		Err(_) => return Err(Stopped(CHECK)),
+	};
+	let same = loaded.data == imported.data;
+	if !same {
+		say(&format!(
+			"{CHECK}: the loaded document differs from the import"
+		));
+	}
+	let exported = scratch.join("native.zip");
+	match export_document_to_actual_zip(&loaded.working_copy, &exported) {
+		Ok(DocumentExport::Exported(_)) => {}
+		Ok(DocumentExport::Refused(audit)) => {
+			say(&format!(
+				"{CHECK}: export refused, {} audit finding(s)",
+				audit.violations.len()
+			));
+			return Ok(false);
+		}
+		Ok(DocumentExport::Mismatch { .. }) => {
+			say(&format!("{CHECK}: export refused by its read-back check"));
+			return Ok(false);
+		}
+		Err(_) => return Err(Stopped(CHECK)),
+	}
+	Ok(compare_dumps(CHECK, oracle, zip, &exported)? && same)
 }
 
 fn differing_lines(a: &[u8], b: &[u8]) -> usize {
