@@ -255,7 +255,14 @@ private struct PinnedRows: View {
 			ForEach(items) { item in
 				PinnedRow(item: item, isCurrent: selected == item.pin)
 					.tag(SidebarRow.pinned(item.pin))
-					.contextMenu { PinMenuButton(model: model, pin: item.pin) }
+					.contextMenu {
+						PinMenuButton(model: model, pin: item.pin)
+						Divider()
+						Button("Move Up") { model.movePin(item.pin, by: -1, among: items.map(\.pin)) }
+							.disabled(item.id == items.first?.id)
+						Button("Move Down") { model.movePin(item.pin, by: 1, among: items.map(\.pin)) }
+							.disabled(item.id == items.last?.id)
+					}
 			}
 			.onMove { source, destination in
 				var order = items.map(\.pin)

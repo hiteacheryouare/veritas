@@ -104,6 +104,14 @@ extension WorkspaceModel {
 		savePins()
 	}
 
+	/// "Move Up" and "Move Down": swaps `pin` with its neighbour among the pins shown.
+	public func movePin(_ pin: Pin, by offset: Int, among shown: [Pin]) {
+		var order = shown
+		guard let from = order.firstIndex(of: pin), order.indices.contains(from + offset) else { return }
+		order.swapAt(from, from + offset)
+		reorderPins(order)
+	}
+
 	/// What the Pinned section lists: each pin's current name, in pin order.
 	/// A pin whose report, account or goal can't be found is left out of the
 	/// list, and stays pinned in case it comes back.
