@@ -1,7 +1,7 @@
 //! A file read under a mapping: every record becomes a staged row, a refusal
 //! with its reason, or a pending row left out (CSV-3 to CSV-5, CSV-8, CSV-9).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use veritas_domain::{CivilDate, Money};
 
@@ -477,11 +477,12 @@ pub fn analyze(
 /// YNAB-7.4's marker: a payee `Transfer : X` where X is another account of the
 /// file. Only a count for the review and the pair order, never a link (CSV-9.7).
 fn mark_ynab_transfers(analysis: &mut Analysis) {
-	let names: Vec<String> = analysis
+	let names: Vec<&str> = analysis
 		.accounts
 		.iter()
-		.map(|account| account.name.clone())
+		.map(|account| account.name.as_str())
 		.collect();
+	let known: HashSet<&str> = names.iter().copied().collect();
 	for outcome in &mut analysis.outcomes {
 		let Outcome::Row(row) = outcome else { continue };
 		let own = row.account.and_then(|at| names.get(at));
@@ -492,7 +493,7 @@ fn mark_ynab_transfers(analysis: &mut Analysis) {
 		else {
 			continue;
 		};
-		if own.is_none_or(|own| own != target) && names.iter().any(|name| name == target) {
+		if own.is_none_or(|own| *own != target) && known.contains(target) {
 			row.marked_transfer = true;
 		}
 	}

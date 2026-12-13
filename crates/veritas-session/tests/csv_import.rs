@@ -1184,7 +1184,7 @@ fn csv_9_7_a_ynab_register_counts_its_starting_balance_and_transfer_rows_and_cha
 	let texts = loss_texts(&prepared);
 	assert!(
 		texts.contains(
-			&"1 row has the payee Starting Balance. It's imported as an ordinary row, not as a starting balance, so a category you give it counts in Income or Spending."
+			&"1 row has the payee Starting Balance. It's imported as an ordinary row, not as a starting balance, so it counts in Spending, or in Income under an income category."
 				.to_owned()
 		),
 		"CL18: {texts:#?}"

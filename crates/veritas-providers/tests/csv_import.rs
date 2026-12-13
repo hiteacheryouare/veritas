@@ -887,6 +887,44 @@ fn one_account_per_row(rows: usize) -> (Vec<u8>, Mapping) {
 }
 
 #[test]
+fn marking_ynab_transfers_in_four_times_the_accounts_takes_about_four_times_as_long() {
+	let time = |rows| {
+		let (bytes, mut mapping) = one_account_per_row_with_transfer_payees(rows);
+		mapping.preset = Some(Preset::Ynab);
+		(0..3)
+			.map(|_| {
+				let started = std::time::Instant::now();
+				let found = analysis(&bytes, &mapping);
+				assert_eq!(
+					found.rows().filter(|row| row.marked_transfer).count(),
+					rows - 1
+				);
+				started.elapsed()
+			})
+			.min()
+			.unwrap()
+	};
+	let small = time(20_000);
+	let large = time(80_000);
+	assert!(
+		large < small * 10 + std::time::Duration::from_millis(100),
+		"20k accounts took {small:?}, 80k took {large:?}"
+	);
+}
+
+fn one_account_per_row_with_transfer_payees(rows: usize) -> (Vec<u8>, Mapping) {
+	let (_, mapping) = one_account_per_row(0);
+	let mut text = "Date,Payee,Amount,Account\n".to_owned();
+	for n in 0..rows {
+		text.push_str(&format!(
+			"2026-01-15,Transfer : Account {},-1.00,Account {n}\n",
+			n + 1
+		));
+	}
+	(text.into_bytes(), mapping)
+}
+
+#[test]
 fn analyzing_four_times_the_accounts_takes_about_four_times_as_long() {
 	let time = |rows| {
 		let (bytes, mapping) = one_account_per_row(rows);
