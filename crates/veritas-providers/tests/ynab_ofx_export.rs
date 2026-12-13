@@ -1295,10 +1295,10 @@ fn timed(label: &str, data: &BudgetData) -> Duration {
 
 #[test]
 fn one_export_of_many_same_named_accounts_costs_about_the_same_as_eight_small_ones() {
-	let one = timed("one", &big_budget(3_000, 2));
+	let one = timed("one", &big_budget(3_000, 10));
 	let mut eight = Duration::ZERO;
 	for _ in 0..8 {
-		eight += timed("part", &big_budget(375, 2));
+		eight += timed("part", &big_budget(375, 10));
 	}
 	assert!(
 		one < eight * 2 + Duration::from_millis(50),
