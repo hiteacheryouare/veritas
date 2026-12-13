@@ -74,6 +74,18 @@ extension XCUIApplication {
 		[element.label, element.value as? String].compactMap(\.self).joined(separator: " ")
 	}
 
+	/// A tile under Reports' cards. The tiles are a lazy grid below the fold,
+	/// so a tile is built, and found, only once the page scrolls to it.
+	func reportTile(_ report: String) -> XCUIElement {
+		let tile = buttons["reportTile.\(report)"]
+		let page = screen("dashboard")
+		for _ in 0..<10 where !(tile.exists && tile.isHittable) {
+			page.scroll(byDeltaX: 0, deltaY: -600)
+		}
+		XCTAssertTrue(tile.isHittable, "scrolled to the \(report) tile")
+		return tile
+	}
+
 	/// The toolbar's switcher between pages that share one sidebar item, such as Bills and Rules.
 	func switchPage(to title: String) {
 		let page = descendants(matching: .any)["toolbar.pages"].radioButtons[title]
@@ -86,6 +98,13 @@ extension XCUIElement {
 	func waitForDisappearance(timeout: TimeInterval = 5) -> Bool {
 		let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: self)
 		return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed
+	}
+
+	/// Where a register row or cell sits, to click there. The rows are custom
+	/// accessibility elements, and the system's hit test inside the hosted table
+	/// can answer with AppKit's own row view or button, which `click()` refuses.
+	var registerPoint: XCUICoordinate {
+		coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
 	}
 }
 

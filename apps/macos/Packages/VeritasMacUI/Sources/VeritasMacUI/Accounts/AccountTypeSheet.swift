@@ -29,6 +29,7 @@ struct AccountTypeSheet: View {
 					}
 				}
 				.fixedSize(horizontal: false, vertical: true)
+				.accessibilityElement(children: .combine)
 				.accessibilityIdentifier("accountType.sentence")
 				if !info.movedInto.isEmpty {
 					movedInto(info)

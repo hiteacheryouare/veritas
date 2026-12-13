@@ -63,7 +63,7 @@ final class RulesJourneyTests: XCTestCase {
 		text.click()
 		text.typeKey("a", modifierFlags: .command)
 		text.typeText("AMAZON")
-		sheet.links["ruleEditor.addAction"].click()
+		sheet.buttons["ruleEditor.addAction"].click()
 		XCTAssertTrue(sheet.popUpButtons["ruleEditor.action.2.kind"].waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "edit-rule")
 		sheet.buttons["ruleEditor.action.2.remove"].click()
@@ -136,7 +136,7 @@ final class RulesJourneyTests: XCTestCase {
 	func testABillsRuleOpensItsBill() {
 		let app = openRules()
 		XCTAssertFalse(app.menuButtons["rule.rent-rule.menu"].exists)
-		app.links["rule.rent-rule.openBill"].click()
+		app.buttons["rule.rent-rule.openBill"].click()
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
 	}
 

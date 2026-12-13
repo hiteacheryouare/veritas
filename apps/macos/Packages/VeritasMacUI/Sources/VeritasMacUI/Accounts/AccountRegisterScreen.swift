@@ -282,6 +282,8 @@ struct BalanceGraph: View {
 	/// below zero it is drawn in neutral ink, not the overspent red.
 	var isLiability = false
 	@State private var hovered: String?
+	@State private var hoveredX: CGFloat?
+	@State private var calloutSize = CGSize.zero
 
 	var body: some View {
 		if let history, history.points.count > 1, let first = history.points.first, let last = history.points.last {
@@ -289,18 +291,18 @@ struct BalanceGraph: View {
 				let values = history.points.map { Double($0.balance) / 100 }
 				let domain = Self.domain(values)
 				let baseline = ZeroSplit.baseline(in: domain)
-				Chart(history.points, id: \.date) { point in
-					AreaMark(x: .value("Day", point.date), yStart: .value("Floor", baseline), yEnd: .value("Balance", Double(point.balance) / 100))
-						.foregroundStyle(Self.split(ZeroSplit.areaStop(values, baseline: baseline), above: Self.aboveArea().color, below: Self.belowArea(isLiability: isLiability).color))
-					LineMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100))
-						.foregroundStyle(Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color))
-						.lineStyle(StrokeStyle(lineWidth: 1.5))
-					if let hovered, let point = history.points.first(where: { $0.date == hovered }) {
+				let hoveredPoint = hovered.flatMap { day in history.points.first { $0.date == day } }
+				Chart {
+					ForEach(history.points, id: \.date) { point in
+						AreaMark(x: .value("Day", point.date), yStart: .value("Floor", baseline), yEnd: .value("Balance", Double(point.balance) / 100))
+							.foregroundStyle(Self.split(ZeroSplit.areaStop(values, baseline: baseline), above: Self.aboveArea().color, below: Self.belowArea(isLiability: isLiability).color))
+						LineMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100))
+							.foregroundStyle(Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color))
+							.lineStyle(StrokeStyle(lineWidth: 1.5))
+					}
+					if let point = hoveredPoint {
 						RuleMark(x: .value("Day", point.date))
 							.foregroundStyle(Color.textTertiary)
-							.annotation(position: .top, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
-								callout(point)
-							}
 						PointMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100))
 							.symbolSize(40)
 							.foregroundStyle(Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color))
@@ -313,12 +315,28 @@ struct BalanceGraph: View {
 					Rectangle().fill(.clear).contentShape(.rect)
 						.onContinuousHover { phase in
 							switch phase {
-							case .active(let location): hovered = proxy.value(atX: location.x, as: String.self)
-							case .ended: hovered = nil
+							case .active(let location):
+								hovered = proxy.value(atX: location.x, as: String.self)
+								hoveredX = hovered.flatMap { proxy.position(forX: $0) }
+							case .ended:
+								hovered = nil
 							}
 						}
 				}
 				.accessibilityChartDescriptor(BalanceChartDescriptor(points: history.points, format: format))
+				// Over the chart rather than as a mark's annotation, which accessibility never reads.
+				.overlay {
+					GeometryReader { geometry in
+						if let point = hoveredPoint, let x = hoveredX {
+							callout(point)
+								.fixedSize()
+								.onGeometryChange(for: CGSize.self) { $0.size } action: { calloutSize = $0 }
+								.opacity(calloutSize == .zero ? 0 : 1)
+								.position(Self.calloutCenter(x: x, size: calloutSize, width: geometry.size.width))
+						}
+					}
+					.allowsHitTesting(false)
+				}
 				.padding(.trailing, 140)
 				VStack(alignment: .trailing, spacing: 2) {
 					if let change = history.change {
@@ -359,6 +377,12 @@ struct BalanceGraph: View {
 		.overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.edgeControl) }
 		.accessibilityElement(children: .combine)
 		.accessibilityIdentifier("register.graph.callout")
+	}
+
+	/// Above the plot, centred on the hovered day and kept inside the chart's width.
+	static func calloutCenter(x: CGFloat, size: CGSize, width: CGFloat) -> CGPoint {
+		let half = size.width / 2
+		return CGPoint(x: min(max(x, half), max(width - half, half)), y: -size.height / 2)
 	}
 
 	/// What VoiceOver reads for one day of the audio graph.

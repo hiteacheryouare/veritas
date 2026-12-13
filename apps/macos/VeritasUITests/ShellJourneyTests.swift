@@ -32,7 +32,7 @@ final class ShellJourneyTests: XCTestCase {
 		XCTAssertTrue(registerOpens("Checking", in: app))
 		app.sidebar("reports").click()
 		XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5))
-		app.buttons["reportTile.netProfit"].click()
+		app.reportTile("netProfit").click()
 		XCTAssertTrue(app.screen("netProfit").waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "net-profit")
 		app.sidebar("settings").click()

@@ -25,6 +25,9 @@ final class AccountsJourneyTests: XCTestCase {
 		XCTAssertFalse(callout.exists)
 		graph.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).hover()
 		XCTAssertTrue(callout.waitForExistence(timeout: 5), "hovering the line shows the day and its balance")
+		let shown = text(callout)
+		XCTAssertNotNil(shown.range(of: #"(Oct|Nov) \d{1,2}, 2026"#, options: .regularExpression), "the day: \(shown)")
+		XCTAssertNotNil(shown.range(of: #"\d{1,3}(,\d{3})*\.\d{2}"#, options: .regularExpression), "the balance: \(shown)")
 		attachScreenshot(of: app, named: "register-graph-hover")
 	}
 
@@ -105,7 +108,7 @@ final class AccountsJourneyTests: XCTestCase {
 
 		let row = app.tables["register.table"].staticTexts["Hardware Barn"].firstMatch
 		XCTAssertTrue(row.waitForExistence(timeout: 5))
-		row.doubleClick()
+		row.registerPoint.doubleClick()
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		let field = sheet.textFields["amountField"]
 		XCTAssertEqual(field.value as? String, "100.00")
@@ -120,7 +123,7 @@ final class AccountsJourneyTests: XCTestCase {
 		}
 		XCTAssertTrue(sheet.waitForDisappearance())
 
-		row.doubleClick()
+		row.registerPoint.doubleClick()
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		XCTAssertEqual(sheet.textFields["amountField"].value as? String, "112.34")
 		sheet.buttons["Cancel"].click()
@@ -178,7 +181,7 @@ final class AccountsJourneyTests: XCTestCase {
 		let app = openChecking()
 		let table = app.tables["register.table"]
 		XCTAssertTrue(table.staticTexts["→ To Savings"].waitForExistence(timeout: 5))
-		table.staticTexts["→ To Savings"].firstMatch.doubleClick()
+		table.staticTexts["→ To Savings"].firstMatch.registerPoint.doubleClick()
 		let sheet = app.descendants(matching: .any)["sheet.moveMoney"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		XCTAssertEqual(sheet.buttons["moveMoney.save"].label, "Save")
@@ -191,7 +194,7 @@ final class AccountsJourneyTests: XCTestCase {
 		let table = app.tables["register.table"]
 		let transfer = table.staticTexts["→ To Savings"].firstMatch
 		XCTAssertTrue(transfer.waitForExistence(timeout: 5))
-		transfer.click()
+		transfer.registerPoint.click()
 		app.typeKey(",", modifierFlags: .command)
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
 		app.typeKey(.escape, modifierFlags: [])
@@ -210,10 +213,10 @@ final class AccountsJourneyTests: XCTestCase {
 		let count = app.descendants(matching: .any)["register.count"]
 		XCTAssertTrue(waitUntil { self.text(count) == "1 transaction" }, text(count))
 		let table = app.tables["register.table"]
-		table.staticTexts["Corner Bistro"].firstMatch.rightClick()
+		table.staticTexts["Corner Bistro"].firstMatch.registerPoint.rightClick()
 		app.menuItems["Duplicate"].click()
 		XCTAssertTrue(waitUntil { self.text(count) == "2 transactions" }, text(count))
-		table.staticTexts["Corner Bistro"].firstMatch.rightClick()
+		table.staticTexts["Corner Bistro"].firstMatch.registerPoint.rightClick()
 		app.menuItems["Delete Transaction"].click()
 		app.buttons["Delete"].click()
 		XCTAssertTrue(waitUntil { self.text(count) == "1 transaction" }, text(count))
@@ -302,7 +305,7 @@ final class AccountsJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "account-type-loan")
 		sheet.buttons["accountType.label.student_loan"].click()
 		sheet.buttons["accountType.label.vehicle"].click()
-		XCTAssertTrue(waitUntil { sheet.descendants(matching: .any)["accountType.sentence"].label.contains("An asset outside your budget") })
+		XCTAssertTrue(waitUntil { app.text(of: sheet.descendants(matching: .any)["accountType.sentence"]).contains("An asset outside your budget") })
 		XCTAssertTrue(sheet.staticTexts["accountType.headline"].exists || sheet.descendants(matching: .any)["accountType.headline"].label == "Vehicle")
 		sheet.buttons["accountType.done"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
