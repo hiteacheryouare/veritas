@@ -1,6 +1,6 @@
-//! Export by replay (D85 section 3), test-only until Phase B: rebuild an
-//! Actual file by diffing native state against the imported origin and
-//! applying the difference with the same writer today's working copy uses.
+//! Export by replay (D85 section 3): rebuild an Actual file by diffing native
+//! state against the imported origin and applying the difference with the
+//! same writer the Actual working copy uses.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -13,6 +13,9 @@ use veritas_store::Access;
 use crate::connection::Store;
 use crate::export::{export_metadata, partial_path, write_zip};
 use crate::scratch::ScratchDir;
+
+/// How [`diff`] starts the message for state replay has no write for.
+pub(crate) const UNWRITABLE: &str = "replay can't write a change to the ";
 
 fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
 	CoreError::Io(format!("{}: {error}", path.display()))
@@ -67,9 +70,7 @@ pub fn diff(
 		),
 	];
 	if let Some((name, _)) = unwritable.iter().find(|(_, same)| !same) {
-		return Err(CoreError::Invalid(format!(
-			"replay can't write a change to the {name}"
-		)));
+		return Err(CoreError::Invalid(format!("{UNWRITABLE}{name}")));
 	}
 	let reset: BTreeSet<ScheduleId> = log
 		.iter()
@@ -196,10 +197,30 @@ pub fn diff(
 	Ok(out)
 }
 
+/// Adopts the Actual file at `replayed`, a copy of the origin, and writes
+/// [`diff`] of its state against `native` into it as one transaction.
+pub(crate) fn replay_onto(
+	replayed: &Path,
+	native: &BudgetData,
+	log: &[Change],
+) -> Result<(), CoreError> {
+	let mut store = Store::open(replayed, Access::ReadWrite)?;
+	store.adopt()?;
+	let origin = store.load()?.data;
+	let changes = diff(&origin, native, log)?;
+	let mut writer = store.writer()?;
+	for change in &changes {
+		writer.apply(change)?;
+	}
+	writer.commit()
+}
+
 /// Writes an Actual export of `native` to `to`: the imported `origin_db`,
 /// copied and adopted like a working copy, with [`diff`] applied to it, then
 /// shaped for export exactly as [`crate::export_actual_zip`] shapes a working
-/// copy. `origin_db` is only read.
+/// copy. `origin_db` is only read. Phase A's family 3 compares it with
+/// today's export; native documents export through
+/// [`crate::export_document_to_actual_zip`], which adds the self-check.
 pub fn export_actual_zip_by_replay(
 	origin_db: &Path,
 	native: &BudgetData,
@@ -210,15 +231,7 @@ pub fn export_actual_zip_by_replay(
 	let scratch = ScratchDir::new("replay")?;
 	let replayed = scratch.path().join("origin.sqlite");
 	std::fs::copy(origin_db, &replayed).map_err(|error| io_error(&replayed, &error))?;
-	let mut store = Store::open(&replayed, Access::ReadWrite)?;
-	store.adopt()?;
-	let origin = store.load()?.data;
-	let changes = diff(&origin, native, log)?;
-	let mut writer = store.writer()?;
-	for change in &changes {
-		writer.apply(change)?;
-	}
-	writer.commit()?;
+	replay_onto(&replayed, native, log)?;
 
 	let metadata = export_metadata(metadata_path)?;
 	let db_copy = scratch.path().join("db.sqlite");
