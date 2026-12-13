@@ -185,25 +185,6 @@ struct RegisterAccessibilityTests {
 		#expect(!locked.takesClearedClick(at: Self.center(lockedGlyph.frame)), "a reconciled row's glyph selects the row")
 	}
 
-	/// The press runs a tracking loop that waits for real events, so a test can't drive it. What
-	/// it needs is that the button is the view under the click while it's handed over: AppKit
-	/// forwards a click up to the table when it isn't, and the table would hand it straight back.
-	@Test func theClearedButtonIsTheViewUnderAClickOnlyWhileItIsHandedOne() async throws {
-		let (model, host, window) = await register()
-		defer { window.close() }
-		let table = try #require(Self.table(in: host) as? RegisterNSTable)
-		let cleared = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.cleared.rawValue))
-		let index = try #require((0..<model.loadedRows.count).first { model.loadedRow(at: $0)?.reconciled == false })
-		let cell = try #require(table.view(atColumn: cleared, row: index, makeIfNecessary: true) as? RegisterCell)
-		cell.layoutSubtreeIfNeeded()
-		let glyph = try #require(cell.subviews.first { $0 is RegisterClearedButton } as? RegisterClearedButton)
-		let frame = try #require(window.contentView?.superview)
-		let centre = frame.convert(Self.center(glyph.frame), from: cell)
-		#expect(frame.hitTest(centre) !== glyph, "left alone, a point on the glyph is the table's")
-		glyph.isTakingClick = true
-		#expect(frame.hitTest(centre) === glyph, "handed a click, the glyph is under it")
-	}
-
 	private static func center(_ rect: NSRect) -> NSPoint {
 		NSPoint(x: rect.midX, y: rect.midY)
 	}

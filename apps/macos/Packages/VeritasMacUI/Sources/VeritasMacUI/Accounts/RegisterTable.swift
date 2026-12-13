@@ -402,18 +402,13 @@ final class RegisterNSTable: NSTableView {
 		let point = convert(event.locationInWindow, from: nil)
 		let index = row(at: point)
 		let column = column(at: point)
-		if !isGivingClick, index >= 0, column >= 0, let cell = view(atColumn: column, row: index, makeIfNecessary: false) as? RegisterCell,
+		if index >= 0, column >= 0, let cell = view(atColumn: column, row: index, makeIfNecessary: false) as? RegisterCell,
 		   cell.takesClearedClick(at: cell.convert(point, from: self)) {
-			isGivingClick = true
-			defer { isGivingClick = false }
-			cell.pressClearedToggle(with: event)
+			cell.trackClearedPress()
 			return
 		}
 		super.mouseDown(with: event)
 	}
-
-	/// A click the button hands back up to its table would come straight back down.
-	private var isGivingClick = false
 
 	override func keyDown(with event: NSEvent) {
 		switch event.keyCode {
@@ -450,13 +445,9 @@ final class RegisterLabel: NSTextField {
 
 /// The cleared glyph, which a point never lands on, so the table answers for it.
 /// A control that a point lands on is answered with its own cell, which a
-/// client can't map back to the table. The table hands it a click on its glyph.
+/// client can't map back to the table. The table tracks a press on its glyph.
 final class RegisterClearedButton: NSButton {
-	/// While the table hands over a click, the button is the view under it again,
-	/// or `mouseDown` forwards the click back up to the table.
-	var isTakingClick = false
-
-	override func hitTest(_ point: NSPoint) -> NSView? { isTakingClick ? super.hitTest(point) : nil }
+	override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 final class RegisterCell: NSTableCellView {
@@ -511,11 +502,20 @@ final class RegisterCell: NSTableCellView {
 		column == .cleared && row != nil && button.isEnabled && button.frame.contains(point)
 	}
 
-	/// The button never gets the click through a hit test, so the table gives it the event to track.
-	func pressClearedToggle(with event: NSEvent) {
-		button.isTakingClick = true
-		defer { button.isTakingClick = false }
-		button.mouseDown(with: event)
+	/// The button never gets the click through a hit test, and `NSControl.mouseDown` hands a click
+	/// it isn't under back up to the table, so the press is tracked here: it toggles on release
+	/// over the glyph, and dragging off cancels it.
+	func trackClearedPress() {
+		guard let window else { return }
+		var inside = true
+		button.highlight(true)
+		while let event = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
+			inside = button.bounds.contains(button.convert(event.locationInWindow, from: nil))
+			button.highlight(inside)
+			if event.type == .leftMouseUp { break }
+		}
+		button.highlight(false)
+		if inside { clicked() }
 	}
 
 	/// Right-clicking a tag's chip offers its color; anywhere else the row's own menu.
