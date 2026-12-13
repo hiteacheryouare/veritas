@@ -39,6 +39,22 @@ final class CsvImportJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testAYnabRegisterOffersTheYnabImportInstead() {
+		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubYnabRegister", "YES"])
+		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
+		app.menuBars.menuBarItems["File"].click()
+		app.menuItems["Import from Another App…"].click()
+		XCTAssertTrue(element(app, "sheet.csvImport").waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "This is a YNAB register", "This is a YNAB register")).firstMatch.waitForExistence(timeout: 5))
+		let instead = app.buttons["csv.importFromYnab"]
+		XCTAssertTrue(instead.exists)
+		instead.click()
+		XCTAssertTrue(element(app, "sheet.csvImport").waitForDisappearance(), "the CSV sheet closes")
+		XCTAssertTrue(element(app, "sheet.ynabImport").waitForExistence(timeout: 5), "and the YNAB import opens in its place")
+		attachScreenshot(of: app, named: "csv-ynab-instead")
+	}
+
+	@MainActor
 	func testCancellingTheMapperLeavesTheBudgetAlone() {
 		let app = openCsvSheet()
 		app.buttons["csv.cancel"].click()

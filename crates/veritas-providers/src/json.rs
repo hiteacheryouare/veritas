@@ -213,13 +213,14 @@ const FORMAT_KEYS: [&str; 5] = [
 	"symbol_space",
 ];
 
-/// The file holds `hide_fraction` as a flag, so a row that said `false` and no
-/// row read back the same; the file never carries the row's text.
+/// The file holds the `hideFraction` row's text, `null` for no row, so a stored
+/// `false` comes back as a row and not as no row. Whether the fraction is
+/// hidden is derived from it, on only for `true`, as Actual reads it.
 impl Wire for FormatPrefs {
 	fn put(&self) -> Put {
 		let mut object = Map::new();
 		object.insert("number_format".to_owned(), self.number_format.put()?);
-		object.insert("hide_fraction".to_owned(), self.hide_fraction.put()?);
+		object.insert("hide_fraction".to_owned(), self.hide_fraction_pref.put()?);
 		object.insert("currency_code".to_owned(), self.currency_code.put()?);
 		object.insert("symbol_position".to_owned(), self.symbol_position.put()?);
 		object.insert("symbol_space".to_owned(), self.symbol_space.put()?);
@@ -229,11 +230,11 @@ impl Wire for FormatPrefs {
 	fn get(value: &Value, path: &str) -> Get<Self> {
 		let object = object(value, path)?;
 		check_keys(object, &FORMAT_KEYS, path)?;
-		let hide_fraction: bool = field(object, "hide_fraction", path)?;
+		let hide_fraction_pref: Option<String> = field(object, "hide_fraction", path)?;
 		Ok(FormatPrefs {
 			number_format: field(object, "number_format", path)?,
-			hide_fraction,
-			hide_fraction_pref: hide_fraction.then(|| "true".to_owned()),
+			hide_fraction: hide_fraction_pref.as_deref() == Some("true"),
+			hide_fraction_pref,
 			currency_code: field(object, "currency_code", path)?,
 			symbol_position: field(object, "symbol_position", path)?,
 			symbol_space: field(object, "symbol_space", path)?,

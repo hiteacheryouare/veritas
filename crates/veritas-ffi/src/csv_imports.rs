@@ -50,7 +50,7 @@ mirror!(CsvDelimiter <-> csv::Delimiter { Comma, Semicolon, Tab, Pipe });
 mirror!(CsvDateFormat <-> csv::DateFormat { YearMonthDay, MonthDayYear, DayMonthYear });
 mirror!(CsvDecimalMark <-> DecimalMark { Automatic, Point, Comma });
 mirror!(CsvTagSeparator <-> csv::TagSeparator { Comma, Semicolon, Pipe, Space, Whole });
-mirror!(CsvPreset <-> csv::Preset { Mint, Monarch, Copilot });
+mirror!(CsvPreset <-> csv::Preset { Mint, Monarch, Copilot, Ynab });
 mirror!(
 	/// What a column is. The last eight are the app exports' columns, set by
 	/// their presets and never offered in the generic mapper.
@@ -228,6 +228,9 @@ pub enum CsvNotice {
 	AllOneSign,
 	/// "The balance column suggests the signs of the amounts are reversed."
 	BalanceSuggestsReversed,
+	/// "This is a YNAB register. Import from YNAB keeps starting balances,
+	/// transfers and splits." The shell offers File > Import from YNAB.
+	YnabRegister,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -437,6 +440,7 @@ fn view_of(shown: &MapperPreview) -> CsvMapperView {
 			.map(|notice| match notice {
 				Notice::AllOneSign => CsvNotice::AllOneSign,
 				Notice::BalanceSuggestsReversed => CsvNotice::BalanceSuggestsReversed,
+				Notice::YnabRegister => CsvNotice::YnabRegister,
 			})
 			.collect(),
 		balance: shown.analysis.as_ref().and_then(balance_of),
@@ -679,7 +683,7 @@ pub struct CsvPreviewRow {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CsvImportPreview {
-	/// `csv`, `mint`, `monarch` or `copilot`.
+	/// `csv`, `mint`, `monarch`, `copilot` or `ynab-csv`.
 	pub provider: String,
 	pub summary: CsvSummary,
 	pub losses: Vec<String>,

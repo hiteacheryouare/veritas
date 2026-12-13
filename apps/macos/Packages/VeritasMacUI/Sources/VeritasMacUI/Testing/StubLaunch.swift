@@ -6,7 +6,8 @@ import VeritasKit
 /// UI tests launch the app with `-VeritasStub empty` or `-VeritasStub open`, plus
 /// optionally `-VeritasStubReadOnly <kind>`, `-VeritasStubImportError <kind>`,
 /// `-VeritasStubFindings YES`, `-VeritasStubBackupProblem YES` or
-/// `-VeritasStubHideDecimals YES`. The stub keeps
+/// `-VeritasStubHideDecimals YES`, or `-VeritasStubYnabRegister YES` (the CSV
+/// mapper says the file is a YNAB register). The stub keeps
 /// the UI tests independent of fixtures, file panels and the sandbox.
 /// `-VeritasToday YYYY-MM-DD` pins the app's clock to that day, and only on a stub launch.
 struct StubLaunch {

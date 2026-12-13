@@ -65,6 +65,40 @@ fn small_round_trips() {
 }
 
 #[test]
+fn a_stored_hide_fraction_false_comes_back_as_a_false_row() {
+	let mut data = load_fixture("small");
+	data.format.hide_fraction = false;
+	data.format.hide_fraction_pref = Some("false".to_owned());
+	let bytes = assert_round_trips(&data);
+	assert!(
+		String::from_utf8(bytes)
+			.unwrap()
+			.contains(r#""hide_fraction": "false""#)
+	);
+}
+
+#[test]
+fn a_stored_hide_fraction_true_comes_back_as_a_true_row_that_hides_the_fraction() {
+	let mut data = load_fixture("small");
+	data.format.hide_fraction = true;
+	data.format.hide_fraction_pref = Some("true".to_owned());
+	assert_round_trips(&data);
+}
+
+#[test]
+fn no_hide_fraction_row_stays_no_row() {
+	let mut data = load_fixture("small");
+	data.format.hide_fraction = false;
+	data.format.hide_fraction_pref = None;
+	let bytes = assert_round_trips(&data);
+	assert!(
+		String::from_utf8(bytes)
+			.unwrap()
+			.contains(r#""hide_fraction": null"#)
+	);
+}
+
+#[test]
 fn all_features_round_trips_with_veritas_only_rows_added() {
 	assert_round_trips(&with_veritas_rows(load_fixture("all-features")));
 }

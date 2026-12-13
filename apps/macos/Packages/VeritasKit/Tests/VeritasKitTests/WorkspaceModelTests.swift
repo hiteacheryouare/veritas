@@ -48,7 +48,7 @@ struct WorkspaceModelTests {
 		#expect(library.session.exports == 2)
 	}
 
-	@Test func aJsonOrCsvExportIsPreparedWithItsLossesAndNothingIsShownOrWritten() async {
+	@Test func aJsonOrCsvExportIsPreparedWithItsLossesAndNothingIsShown() async {
 		let library = FakeLibrary()
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
@@ -59,6 +59,43 @@ struct WorkspaceModelTests {
 		#expect(json?.losses == ["Rules are not in the file."], "the shell shows these before the save panel")
 		#expect(library.session.preparedExports == ["json", "csv"])
 		#expect(model.alert == nil, "the losses are the shell's to show, not an alert after the save")
+	}
+
+	@Test func theFollowUpRunsOnlyWhenTheRetriedImportSucceeds() async {
+		let library = FakeLibrary()
+		library.importErrors = [.Storage(message: "disk I/O error"), .Storage(message: "disk I/O error")]
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		var followUps = 0
+		await model.importActualZip(URL(filePath: "/tmp/a.zip")) { followUps += 1 }
+		#expect(model.alert?.offersRetry == true)
+		await model.retryFailedAction()
+		#expect(followUps == 0, "the retry failed, so the caller has nothing to carry on with")
+		#expect(model.alert?.offersRetry == true, "Try again is offered again")
+		#expect(!model.isImportingBudget)
+		await model.retryFailedAction()
+		#expect(followUps == 1)
+		#expect(model.phase == .open)
+	}
+
+	@Test func theYnabNoticeClosesTheCsvSheetAndOpensTheYnabPicker() async throws {
+		let model = WorkspaceModel(library: FakeLibrary(), format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		model.reviewAppCsv(Data("Date,Amount\n".utf8), named: "Register.csv")
+		let sheet = try #require(model.csvImport)
+		sheet.importFromYnabInstead()
+		#expect(model.csvImport == nil)
+		#expect(!model.isYnabPickerShown, "the picker waits for the sheet to be gone")
+		model.csvSheetDismissed()
+		#expect(model.isYnabPickerShown)
+		model.isYnabPickerShown = false
+		model.csvSheetDismissed()
+		#expect(!model.isYnabPickerShown, "a later dismissal of a CSV sheet opens nothing")
+		model.reviewAppCsv(Data("Date,Amount\n".utf8), named: "Register.csv")
+		model.csvImport?.importFromYnabInstead()
+		model.reviewAppCsv(Data("Date,Amount\n".utf8), named: "Another.csv")
+		model.csvSheetDismissed()
+		#expect(!model.isYnabPickerShown, "opening another CSV review withdraws the request")
+		#expect(CsvWords.notice(.ynabRegister) == "This is a YNAB register. Import from YNAB keeps starting balances, transfers and splits.")
 	}
 
 	@Test func aFailedJsonOrCsvExportIsShownAndGivesNoFile() async {

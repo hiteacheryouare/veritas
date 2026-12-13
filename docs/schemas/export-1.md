@@ -52,7 +52,7 @@ Each is a list of rows under `budget`. A deleted row keeps `tombstone: true` so 
 | `rules`, `schedules`, `schedule_json_paths`, `schedule_meta` | Rules, schedules and what Veritas adds to them. |
 | `tags` | Tags. |
 | `category_meta`, `account_meta`, `transaction_meta`, `loan_payment_parts`, `category_templates` | Veritas's own classification of rows Actual already has. |
-| `format` | Number format preferences. An object, not a list. |
+| `format` | Number format preferences. An object, not a list. `hide_fraction` is the text of the `hideFraction` preference row, or `null` when there is no row, so a stored `"false"` stays a row. The fraction is hidden only for `"true"`. |
 | `goals`, `scenarios`, `custom_reports`, `dashboard_pages`, `widgets`, `widget_overrides`, `migration_applied` | Goals, forecast scenarios, reports and dashboards. |
 | `account_identities`, `category_emoji` | The emoji, bank logo or image (base64 PNG) an account shows, and a category's emoji. |
 | `import_sources` | Where each imported transaction came from: provider, account, the file's own id, the fingerprint, and the import batch. This is what keeps a second import of the same file from adding anything. |
@@ -85,3 +85,5 @@ Exporting the imported budget again produces the same bytes, for a file Veritas 
 ## Versioning
 
 Adding a key, or a value to an enum, is a new major version, because the importer refuses what it doesn't know.
+
+Until the first release, `/1` changes in place and older files are not read.

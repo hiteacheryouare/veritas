@@ -600,7 +600,7 @@ fn named_line(text: &str, error: CoreError) -> CoreError {
 	}
 }
 
-/// CL1, CL2, CL5, CL6, CL8 and CL11 are counted from the file, so they are
+/// CL1, CL2, CL5, CL6, CL8, CL11, CL18 and CL19 are counted from the file, so they are
 /// counted again over the rows that will be added.
 fn recount_file_losses(
 	losses: &mut Vec<Loss>,
@@ -623,6 +623,8 @@ fn recount_file_losses(
 	let going_out: i64 = excluded.iter().filter(|amount| **amount < 0).sum();
 	let recurring = live(|meta| meta.recurring).len();
 	let marked = live(|meta| meta.marked_transfer).len();
+	let starting_balances = live(|meta| meta.starting_balance).len();
+	let split_parts = live(|meta| meta.split_part).len();
 	let owners = live(|meta| meta.owner).len();
 	let tags = |pick: fn(&veritas_providers::CsvRowMeta) -> usize| -> usize {
 		staged
@@ -650,6 +652,10 @@ fn recount_file_losses(
 			LossKind::OwnerNotKept => *line = loss::owner(owners),
 			LossKind::RecurringMarked => *line = loss::recurring(recurring),
 			LossKind::MarkedTransfers => *line = loss::marked_transfers(marked),
+			LossKind::StartingBalanceRows => {
+				*line = loss::starting_balance_rows(starting_balances);
+			}
+			LossKind::SplitPartRows => *line = loss::split_part_rows(split_parts),
 			_ => {}
 		}
 	}

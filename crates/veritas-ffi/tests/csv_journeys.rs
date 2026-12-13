@@ -416,6 +416,23 @@ fn the_sign_switch_notice_and_date_ambiguity_come_from_the_core() {
 }
 
 #[test]
+fn a_ynab_register_is_proposed_its_preset_and_the_notice_pointing_at_the_ynab_import() {
+	let scratch = Scratch::new();
+	let session = budget(&scratch, &[("Checking", NewAccountKind::Checking)]);
+	let file = std::fs::read(
+		Path::new(env!("CARGO_MANIFEST_DIR"))
+			.join("../../fixtures/synthetic/providers/ynab/checking-Register.csv"),
+	)
+	.unwrap();
+	let shown = mapper(&session, &file, None);
+	assert_eq!(shown.preset, Some(veritas_ffi::CsvPreset::Ynab));
+	assert!(shown.notices.contains(&CsvNotice::YnabRegister));
+	assert!(shown.ready, "{:?}", shown.problems);
+	let plain = mapper(&session, &fixture("mint.csv"), None);
+	assert!(!plain.notices.contains(&CsvNotice::YnabRegister));
+}
+
+#[test]
 fn saved_mappings_are_listed_updated_and_deleted_outside_undo() {
 	let scratch = Scratch::new();
 	let session = budget(&scratch, &[("Checking", NewAccountKind::Checking)]);

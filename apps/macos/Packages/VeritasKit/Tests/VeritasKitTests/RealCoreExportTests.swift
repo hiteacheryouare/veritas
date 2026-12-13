@@ -72,7 +72,7 @@ struct RealCoreExportTests {
 			let file = try #require(await budget.workspace.prepareCsvExport())
 			#expect(file.fileName.hasSuffix(".zip"), Comment(rawValue: file.fileName))
 			#expect(file.bytes.starts(with: Data("PK".utf8)))
-			for name in ["transactions.csv", "accounts.csv", "categories.csv", "budget.csv"] {
+			for name in ["transactions.csv", "accounts.csv", "categories.csv", "budget.csv", "README.txt"] {
 				#expect(file.bytes.range(of: Data(name.utf8)) != nil, Comment(rawValue: name))
 			}
 			#expect(budget.workspace.alert == nil)

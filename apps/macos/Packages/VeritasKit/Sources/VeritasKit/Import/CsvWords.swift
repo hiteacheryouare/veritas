@@ -115,6 +115,7 @@ public enum CsvWords {
 		case .mint: "Mint"
 		case .monarch: "Monarch"
 		case .copilot: "Copilot"
+		case .ynab: "YNAB"
 		}
 	}
 
@@ -217,6 +218,8 @@ public enum CsvWords {
 			"Every amount in this file is positive (or negative). If the amounts are shown as money spent, turn on Reverse the signs."
 		case .balanceSuggestsReversed:
 			"The balance column suggests the signs of the amounts are reversed."
+		case .ynabRegister:
+			"This is a YNAB register. Import from YNAB keeps starting balances, transfers and splits."
 		}
 	}
 
