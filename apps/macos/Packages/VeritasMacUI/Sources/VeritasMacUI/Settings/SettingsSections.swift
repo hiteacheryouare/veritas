@@ -40,6 +40,52 @@ struct BudgetBehaviorSettingsView: View {
 			}
 			.settingsTarget("budget.currency")
 			Divider().padding(.leading, Spacing.s4)
+			LabeledRow("Number format") {
+				Picker("Number format", selection: Binding(get: { model.numberStyle }, set: { style in Task { await model.setNumberFormat(style) } })) {
+					ForEach(FormatChoices.numberStyles, id: \.self) { style in
+						Text(FormatChoices.numberFormatLabel(style, hidesDecimals: model.format.hidesDecimals)).tag(style)
+					}
+				}
+				.labelsHidden()
+				.fixedSize()
+				.disabled(model.readOnly != nil)
+				.accessibilityIdentifier("settings.numberFormat")
+			}
+			.settingsTarget("budget.numberFormat")
+			Divider().padding(.leading, Spacing.s4)
+			LabeledRow("Hide decimal places") {
+				Toggle("Hide decimal places", isOn: Binding(get: { model.format.hidesDecimals }, set: { hidden in Task { await model.setHideFraction(hidden) } }))
+					.toggleStyle(.switch)
+					.labelsHidden()
+					.disabled(model.readOnly != nil)
+					.accessibilityIdentifier("settings.hideDecimals")
+			}
+			.settingsTarget("budget.hideDecimals")
+			Divider().padding(.leading, Spacing.s4)
+			if !currencyCode.isEmpty {
+				LabeledRow("Symbol position") {
+					Picker("Symbol position", selection: Binding(get: { model.format.symbolFirst }, set: { first in Task { await model.setSymbolFirst(first) } })) {
+						ForEach([true, false], id: \.self) { first in
+							Text(FormatChoices.symbolPositionLabel(symbolFirst: first, symbol: model.format.currencySymbol, space: model.format.symbolSpace)).tag(first)
+						}
+					}
+					.labelsHidden()
+					.fixedSize()
+					.disabled(model.readOnly != nil)
+					.accessibilityIdentifier("settings.symbolPosition")
+				}
+				.settingsTarget("budget.symbolPosition")
+				Divider().padding(.leading, Spacing.s4)
+				LabeledRow("Add space between amount and symbol") {
+					Toggle("Add space between amount and symbol", isOn: Binding(get: { model.format.symbolSpace }, set: { space in Task { await model.setSymbolSpace(space) } }))
+						.toggleStyle(.switch)
+						.labelsHidden()
+						.disabled(model.readOnly != nil)
+						.accessibilityIdentifier("settings.symbolSpace")
+				}
+				.settingsTarget("budget.symbolSpace")
+				Divider().padding(.leading, Spacing.s4)
+			}
 			LabeledRow(celebrateTitle) {
 				Toggle(celebrateTitle, isOn: $celebrates)
 					.toggleStyle(.switch)

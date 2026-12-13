@@ -41,7 +41,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 
 	var summary: String {
 		switch self {
-		case .budget: "Currency, hidden envelopes and the celebration at $0."
+		case .budget: "Currency, number format, hidden envelopes and the celebration at $0."
 		case .layout: "Dense rows."
 		case .nudges: "Replay the tour."
 		case .backups: "Backup folder, schedule and snapshots."
@@ -76,7 +76,8 @@ enum SettingsCatalog {
 		"Celebrate when To Budget reaches \(format.currency(0))"
 	}
 
-	static func entries(format: MoneyFormat = MoneyFormat()) -> [SettingsEntry] { [
+	/// The symbol's two controls only exist while the budget has a currency.
+	static func entries(format: MoneyFormat = MoneyFormat(), hasCurrency: Bool = true) -> [SettingsEntry] { [
 		SettingsEntry(group: .backups, title: "Backup folder", keywords: "location directory path choose where save copy", target: "backups.folder"),
 		SettingsEntry(group: .backups, title: "Backup schedule", keywords: "frequency automatic daily hourly weekly often", target: "backups.schedule"),
 		SettingsEntry(group: .backups, title: "Last backup", keywords: "when date time recent latest", target: "backups.last"),
@@ -91,17 +92,21 @@ enum SettingsCatalog {
 		SettingsEntry(group: .appearance, title: "Appearance", keywords: "theme light dark mode system color night", target: "appearance.mode"),
 		SettingsEntry(group: .appearance, title: "Accent", keywords: "color colour tint theme indigo cerulean pine graphite", target: "appearance.accent"),
 		SettingsEntry(group: .budget, title: "Currency", keywords: "money symbol dollar euro yen pound code format ofx", target: "budget.currency"),
+		SettingsEntry(group: .budget, title: "Number format", keywords: "decimal comma dot period thousands separator grouping digits apostrophe space indian lakh format", target: "budget.numberFormat"),
+		SettingsEntry(group: .budget, title: "Hide decimal places", keywords: "decimal fraction cents round whole numbers format", target: "budget.hideDecimals"),
+		SettingsEntry(group: .budget, title: "Symbol position", keywords: "currency symbol before after left right side sign format", target: "budget.symbolPosition"),
+		SettingsEntry(group: .budget, title: "Add space between amount and symbol", keywords: "currency symbol gap spacing padding format", target: "budget.symbolSpace"),
 		SettingsEntry(group: .budget, title: celebrateTitle(format: format), keywords: "confetti animation burst motion zero assigned party", target: "budget.celebrate"),
 		SettingsEntry(group: .budget, title: "Show hidden envelopes", keywords: "hide archive reveal visible", target: "budget.hidden"),
 		SettingsEntry(group: .layout, title: "Dense rows", keywords: "compact tight spacing size small smaller row height", target: "layout.dense"),
 		SettingsEntry(group: .nudges, title: "Show tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
 		SettingsEntry(group: .advanced, title: "Reset all hints", keywords: "tour coach marks tips first time show again onboarding", target: "advanced.hints"),
 		SettingsEntry(group: .assistant, title: "Answer questions about your budget", keywords: "assistant chat ai llm model on off enable", target: "assistant.toggle")
-	] }
+	].filter { hasCurrency || !($0.target == "budget.symbolPosition" || $0.target == "budget.symbolSpace") } }
 
 	/// Every word of the query has to start a word in an entry's title, keywords or group.
 	/// Groups match on their own name and summary too, and open to their top.
-	static func search(_ query: String, groups: [SettingsGroup], format: MoneyFormat = MoneyFormat()) -> [SettingsResult] {
+	static func search(_ query: String, groups: [SettingsGroup], format: MoneyFormat = MoneyFormat(), hasCurrency: Bool = true) -> [SettingsResult] {
 		let words = fold(query).split(separator: " ").map(String.init)
 		guard !words.isEmpty else { return [] }
 		let shown = Set(groups)
@@ -110,7 +115,7 @@ enum SettingsCatalog {
 			return words.allSatisfy { word in haystack.contains { $0.hasPrefix(word) } }
 		}
 		.map { SettingsResult(group: $0, title: $0.title, target: nil) }
-		let entryHits = entries(format: format).filter { entry in
+		let entryHits = entries(format: format, hasCurrency: hasCurrency).filter { entry in
 			guard shown.contains(entry.group) else { return false }
 			let haystack = fold("\(entry.title) \(entry.keywords) \(entry.group.title)").split(separator: " ")
 			return words.allSatisfy { word in haystack.contains { $0.hasPrefix(word) } }
