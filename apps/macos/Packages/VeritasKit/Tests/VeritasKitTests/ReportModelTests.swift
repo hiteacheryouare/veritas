@@ -631,4 +631,18 @@ struct OwnersEquityLinesTests {
 		#expect(document(nil).notice(format: format) == nil)
 		#expect(document(-50_050).notice(format: .yen) == "The lines above are ¥501 over closing equity. Check the audit.")
 	}
+
+	/// CLS-12.24: with decimals hidden the gap rounds up, on a 2-place currency as on a 0-place one.
+	@Test func theNoticeRoundsUpToAWholeUnitWhenDecimalsAreHidden() {
+		func document(_ unexplained: Int64) -> StatementDocument {
+			StatementDocument(kind: .ownersEquity, entity: "Home", basis: "January 2026", lines: [], unexplained: unexplained)
+		}
+		let hidden = MoneyFormat(hidesDecimals: true)
+		#expect(document(101).notice(format: hidden) == "The lines above are $2 short of closing equity. Check the audit.")
+		#expect(document(-101).notice(format: hidden) == "The lines above are $2 over closing equity. Check the audit.")
+		#expect(document(100).notice(format: hidden) == "The lines above are $1 short of closing equity. Check the audit.")
+		#expect(document(1).notice(format: hidden) == "The lines above are $1 short of closing equity. Check the audit.", "never $0")
+		#expect(document(101).notice(format: MoneyFormat()) == "The lines above are $1.01 short of closing equity. Check the audit.")
+		#expect(document(49).notice(format: .yen) == "The lines above are ¥1 short of closing equity. Check the audit.")
+	}
 }
