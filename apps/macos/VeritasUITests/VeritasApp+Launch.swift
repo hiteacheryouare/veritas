@@ -99,14 +99,6 @@ extension XCUIElement {
 		let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: self)
 		return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed
 	}
-
-	/// Where a register row or cell sits, to click there. The rows are custom
-	/// accessibility elements, and the system's hit test inside the hosted table
-	/// can answer with AppKit's own row view or button, which `click()` refuses.
-	/// Clicks by coordinate because of #196; once that's fixed, tests can go back to `click()`.
-	var registerPoint: XCUICoordinate {
-		coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-	}
 }
 
 extension XCTestCase {

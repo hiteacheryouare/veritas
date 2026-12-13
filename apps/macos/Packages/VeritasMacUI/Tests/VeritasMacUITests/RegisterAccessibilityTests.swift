@@ -122,6 +122,73 @@ struct RegisterAccessibilityTests {
 		#expect(cleared.accessibilityLabel() == status(!row.cleared))
 	}
 
+	/// A plain table answers a point with its own mock cell, which a client can't map back to the table.
+	/// The window is asked, as the system asks, and sits off the screen's origin and scrolled down.
+	@Test func aPointInARowOrACellHitTestsToOurElement() async throws {
+		let (model, host, window) = await register()
+		defer { window.close() }
+		window.setFrameOrigin(NSPoint(x: 333, y: 177))
+		let table = try #require(Self.table(in: host) as? RegisterNSTable)
+		table.scrollRowToVisible(200)
+		host.layoutSubtreeIfNeeded()
+		let deadline = ContinuousClock.now + .seconds(5)
+		while model.loadedRow(at: 200) == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+		host.layoutSubtreeIfNeeded()
+		let rows = try #require(table.accessibilityRows())
+		var clear = table.visibleRect
+		clear.origin.y += table.headerView?.frame.height ?? 0
+		clear.size.height -= table.headerView?.frame.height ?? 0
+		let inView = table.rows(in: clear)
+		let shown = (inView.location..<(inView.location + inView.length)).filter { model.loadedRow(at: $0) != nil && table.rect(ofRow: $0).minY >= clear.minY && table.rect(ofRow: $0).maxY <= clear.maxY }
+		#expect(shown.count > 5 && shown.allSatisfy { $0 > 100 }, "rows scrolled well below the first, clear of the header: \(shown)")
+		for index in shown {
+			let row = try #require(rows[index] as? RegisterRowElement)
+			let cells = try #require(row.accessibilityChildren() as? [NSAccessibilityElement])
+			#expect(cells.count == 2)
+			for (column, tableColumn) in table.tableColumns.enumerated() where !tableColumn.isHidden {
+				let kind = try #require(RegisterTable.Column(rawValue: tableColumn.identifier.rawValue))
+				let expected: AnyObject = switch kind {
+				case .payee: cells[0]
+				case .cleared: cells[1]
+				default: row
+				}
+				let hit = window.accessibilityHitTest(Self.center(table.screenFrame(table.frameOfCell(atColumn: column, row: index)))) as AnyObject?
+				#expect(hit === expected, "the centre of the \(kind) cell in row \(index): \(String(describing: hit))")
+			}
+			let hit = window.accessibilityHitTest(Self.center(row.accessibilityFrame())) as AnyObject?
+			let owner = (hit as? NSAccessibilityElement)?.accessibilityParent() as AnyObject?
+			#expect(hit === row || owner === row, "the centre of row \(index): \(String(describing: hit))")
+		}
+	}
+
+	@Test func onlyAClickOnAnEnabledClearedGlyphIsTakenByItsToggle() async throws {
+		let (model, host, window) = await register()
+		defer { window.close() }
+		let table = try #require(Self.table(in: host))
+		let cleared = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.cleared.rawValue))
+		let editable = try #require((0..<model.loadedRows.count).first { model.loadedRow(at: $0)?.reconciled == false })
+		let reconciled = try #require((0..<model.loadedRows.count).first { model.loadedRow(at: $0)?.reconciled == true })
+		func cell(_ index: Int) throws -> RegisterCell {
+			table.scrollRowToVisible(index)
+			host.layoutSubtreeIfNeeded()
+			let cell = try #require(table.view(atColumn: cleared, row: index, makeIfNecessary: true) as? RegisterCell)
+			cell.layoutSubtreeIfNeeded()
+			return cell
+		}
+		let open = try cell(editable)
+		let glyph = try #require(open.subviews.first { $0 is RegisterClearedButton })
+		#expect(open.takesClearedClick(at: Self.center(glyph.frame)), "the glyph of a row that can change")
+		#expect(!open.takesClearedClick(at: NSPoint(x: 1, y: open.bounds.midY)), "the cell's margin selects the row")
+		#expect(!open.takesClearedClick(at: NSPoint(x: open.bounds.midX, y: 1)))
+		let locked = try cell(reconciled)
+		let lockedGlyph = try #require(locked.subviews.first { $0 is RegisterClearedButton })
+		#expect(!locked.takesClearedClick(at: Self.center(lockedGlyph.frame)), "a reconciled row's glyph selects the row")
+	}
+
+	private static func center(_ rect: NSRect) -> NSPoint {
+		NSPoint(x: rect.midX, y: rect.midY)
+	}
+
 	@Test func theRowListRaisesForAnIndexPastItsEndAndComparesWithoutMakingRows() {
 		var made = 0
 		let list = RegisterRowList(rows: 2, then: ["column"]) { index in made += 1; return "row \(index)" }

@@ -18,10 +18,10 @@ final class CombinedRegistersJourneyTests: XCTestCase {
 		XCTAssertTrue(brokerageLeg.waitForExistence(timeout: 5), "the deposit landed in Brokerage")
 		XCTAssertEqual(rows(app, payee: "Cash move").count, 2)
 
-		clickRow(checkingLeg)
+		checkingLeg.click()
 		XCTAssertTrue(checkingLeg.isSelected, "the click selected the withdrawal")
 		XCTAssertTrue(makeTransferBecomes(false, in: app), "one row is not a pair")
-		XCUIElement.perform(withKeyModifiers: .command) { clickRow(brokerageLeg) }
+		XCUIElement.perform(withKeyModifiers: .command) { brokerageLeg.click() }
 		XCTAssertTrue(brokerageLeg.isSelected, "the ⌘-click added the deposit")
 		XCTAssertTrue(checkingLeg.isSelected, "and kept the withdrawal")
 		XCTAssertTrue(makeTransferBecomes(true, in: app), "two legs in different accounts that cancel")
@@ -114,11 +114,6 @@ final class CombinedRegistersJourneyTests: XCTestCase {
 		}
 		sheet.buttons["transaction.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
-	}
-
-	/// Register rows are custom accessibility elements, and AppKit's hit test at their point answers with a view outside that tree, which `click()` refuses.
-	private func clickRow(_ row: XCUIElement) {
-		row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
 	}
 
 	private func text(_ element: XCUIElement) -> String {

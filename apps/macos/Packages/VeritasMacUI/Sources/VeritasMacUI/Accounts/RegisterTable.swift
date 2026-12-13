@@ -368,11 +368,46 @@ final class RegisterNSTable: NSTableView {
 		(child as? RegisterRowElement)?.accessibilityIndex() ?? super.accessibilityIndex(ofChild: child)
 	}
 
+	/// AppKit would answer with the cell's own text field or button, which sits
+	/// outside the elements this table lists and can't find its parent.
+	override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+		// AppKit calls this on the main thread; the element only passes back to it.
+		nonisolated(unsafe) var hit: Any?
+		MainActor.assumeIsolated {
+			hit = element(atScreenPoint: point) ?? super.accessibilityHitTest(point)
+		}
+		return hit
+	}
+
+	private func element(atScreenPoint point: NSPoint) -> Any? {
+		guard let window, let coordinator else { return nil }
+		let local = convert(window.convertFromScreen(NSRect(origin: point, size: .zero)).origin, from: nil)
+		guard visibleRect.contains(local) else { return nil }
+		let index = row(at: local)
+		guard index >= 0 else { return nil }
+		let element = coordinator.accessibilityRow(index, of: self)
+		let column = column(at: local)
+		guard column >= 0, let kind = RegisterTable.Column(rawValue: tableColumns[column].identifier.rawValue) else { return element }
+		return element.element(in: kind)
+	}
+
 	private nonisolated static let rowAttributes: [NSAccessibility.Attribute] = [.rows, .visibleRows, .selectedRows, .children]
 
 	func screenFrame(_ rect: NSRect) -> NSRect {
 		guard let window else { return .zero }
 		return window.convertToScreen(convert(rect, to: nil))
+	}
+
+	override func mouseDown(with event: NSEvent) {
+		let point = convert(event.locationInWindow, from: nil)
+		let index = row(at: point)
+		let column = column(at: point)
+		if index >= 0, column >= 0, let cell = view(atColumn: column, row: index, makeIfNecessary: false) as? RegisterCell,
+		   cell.takesClearedClick(at: cell.convert(point, from: self)) {
+			cell.trackClearedPress()
+			return
+		}
+		super.mouseDown(with: event)
 	}
 
 	override func keyDown(with event: NSEvent) {
@@ -401,9 +436,23 @@ final class ClosureMenuItem: NSMenuItem {
 	@objc private func fire() { run() }
 }
 
+/// A cell's text, which is never the view a point lands on, so the table answers for it.
+/// The accessibility server (`AXUIElementCopyElementAtPosition`) needs this,
+/// though `NSWindow.accessibilityHitTest` in a unit test resolves without it.
+final class RegisterLabel: NSTextField {
+	override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// The cleared glyph, which a point never lands on, so the table answers for it.
+/// A control that a point lands on is answered with its own cell, which a
+/// client can't map back to the table. The table tracks a press on its glyph.
+final class RegisterClearedButton: NSButton {
+	override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 final class RegisterCell: NSTableCellView {
-	private let label = NSTextField(labelWithString: "")
-	private let button = NSButton()
+	private let label = RegisterLabel(labelWithString: "")
+	private let button = RegisterClearedButton()
 	private var toggle: ((RegisterRow) -> Void)?
 	private var row: RegisterRow?
 	private let column: RegisterTable.Column
@@ -446,6 +495,27 @@ final class RegisterCell: NSTableCellView {
 				label.centerYAnchor.constraint(equalTo: centerYAnchor)
 			])
 		}
+	}
+
+	/// Whether a click lands on an enabled cleared glyph, the only place its button took one.
+	func takesClearedClick(at point: NSPoint) -> Bool {
+		column == .cleared && row != nil && button.isEnabled && button.frame.contains(point)
+	}
+
+	/// The button never gets the click through a hit test, and `NSControl.mouseDown` hands a click
+	/// it isn't under back up to the table, so the press is tracked here: it toggles on release
+	/// over the glyph, and dragging off cancels it.
+	func trackClearedPress() {
+		guard let window else { return }
+		var inside = true
+		button.highlight(true)
+		while let event = window.nextEvent(matching: [.leftMouseUp, .leftMouseDragged]) {
+			inside = button.bounds.contains(button.convert(event.locationInWindow, from: nil))
+			button.highlight(inside)
+			if event.type == .leftMouseUp { break }
+		}
+		button.highlight(false)
+		if inside { clicked() }
 	}
 
 	/// Right-clicking a tag's chip offers its color; anywhere else the row's own menu.
