@@ -568,6 +568,10 @@ final class StubAccounts: @unchecked Sendable {
 		}
 	}
 
+	func kind(of category: String) -> CategoryKind {
+		lock.withLock { kinds[category] ?? .expense }
+	}
+
 	func named(_ id: String, _ name: String, kind: CategoryKind) {
 		lock.withLock {
 			created[id] = name

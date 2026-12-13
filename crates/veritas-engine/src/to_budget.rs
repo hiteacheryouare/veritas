@@ -13,6 +13,7 @@ use crate::budget_edits::{
 	BudgetEditor, BudgetWrites, Destination, Envelope, append_line, month_note_id,
 };
 use crate::goals::suggestion;
+use crate::withholding::Paycheck;
 
 /// Why an envelope gets budget.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,6 +67,24 @@ impl ToBudgetPlan {
 			.collect::<BTreeSet<_>>()
 			.len()
 	}
+}
+
+/// One envelope of a withholding plan (TB-12.10): what the paycheck took
+/// out of it, written as `amount`, and what it wanted covered and couldn't
+/// as `short_by`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WithholdingRow {
+	pub category: CategoryId,
+	pub hidden: bool,
+	pub amount: Money,
+	pub short_by: Money,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WithholdingPlan {
+	/// Budget screen order; only rows with an amount or a shortfall.
+	pub rows: Vec<WithholdingRow>,
+	pub plan: ToBudgetPlan,
 }
 
 /// An envelope the automatic actions may consider, in Budget screen order.
@@ -299,5 +318,44 @@ impl BudgetEditor<'_> {
 			}
 		}
 		Ok(working.finish())
+	}
+
+	/// TB-12.2: TB-3.2's first pass over the paycheck's withholding
+	/// envelopes, hidden ones included and never unhidden, each covered up to
+	/// what the paycheck itself took from it.
+	pub fn assign_withholding(
+		&self,
+		month: YearMonth,
+		paycheck: &Paycheck,
+	) -> Result<WithholdingPlan, CoreError> {
+		let mut working = Working::new(self, month);
+		let mut rows = Vec::new();
+		for candidate in self.candidates() {
+			let Some(withheld) = paycheck.withheld.get(&candidate.category) else {
+				continue;
+			};
+			let balance = self.balance(month, &candidate.category);
+			if balance >= 0 {
+				continue;
+			}
+			let need = balance
+				.checked_neg()
+				.ok_or(CoreError::Overflow)?
+				.min(withheld.minor());
+			let amount = working.fill(&candidate.category, FillReason::Overspent, need)?;
+			if amount > 0 {
+				working.note_cover(&candidate.category, amount)?;
+			}
+			rows.push(WithholdingRow {
+				category: candidate.category,
+				hidden: candidate.hidden,
+				amount: Money::from_minor(amount),
+				short_by: Money::from_minor(need - amount),
+			});
+		}
+		Ok(WithholdingPlan {
+			rows,
+			plan: working.finish(),
+		})
 	}
 }

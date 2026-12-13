@@ -104,7 +104,7 @@ struct CombinedRegisterScreen: View {
 				.accessibilityIdentifier("register.add")
 			}
 		}
-		.sheet(item: $editing) { TransactionSheet(model: $0) }
+		.sheet(item: $editing, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
 		.sheet(item: $moving) { MoveMoneySheet(model: $0) }
 		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register)
 		.task(id: workspace.changeCount) { await register.load() }

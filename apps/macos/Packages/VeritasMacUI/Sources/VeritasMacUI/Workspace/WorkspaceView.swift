@@ -120,6 +120,11 @@ struct WorkspaceView: View {
 				.motionTransition(.reveal)
 			}
 			setupBanner
+			if let result = model.withholdingResult {
+				NoticeBanner(symbol: "checkmark.circle", message: result, actionTitle: "Undo", actionIdentifier: "withholdingUndo", action: { Task { await model.undoWithholding() } }, dismiss: { model.dismissWithholdingResult() })
+					.accessibilityIdentifier("withholdingResult")
+					.motionTransition(.reveal)
+			}
 			FindBar(isShown: $model.isFindShown)
 		}
 	}
@@ -136,7 +141,7 @@ struct WorkspaceView: View {
 
 	/// Which banners show, so the page below settles when one comes or goes.
 	private var banners: [Bool] {
-		[model.readOnly != nil, model.settings?.backup.lastProblem != nil, model.overview?.scheduleProblem != nil, model.overview?.snapshotProblem != nil, isSetupBannerShown]
+		[model.readOnly != nil, model.settings?.backup.lastProblem != nil, model.overview?.scheduleProblem != nil, model.overview?.snapshotProblem != nil, isSetupBannerShown, model.withholdingResult != nil]
 	}
 
 	/// The screen for the current destination.

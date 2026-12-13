@@ -7,7 +7,9 @@ struct NoticeBanner: View {
 	let symbol: String
 	let message: String
 	var actionTitle: String?
+	var actionIdentifier: String?
 	var action: () -> Void = {}
+	var dismiss: (() -> Void)?
 
 	var body: some View {
 		HStack(spacing: Spacing.s2) {
@@ -20,6 +22,16 @@ struct NoticeBanner: View {
 			if let actionTitle {
 				Button(actionTitle, action: action)
 					.controlSize(.small)
+					.accessibilityIdentifier(actionIdentifier ?? "")
+			}
+			if let dismiss {
+				Button(action: dismiss) {
+					Image(systemName: "xmark")
+						.font(.system(size: 10, weight: .semibold))
+				}
+				.buttonStyle(.borderless)
+				.help("Dismiss")
+				.accessibilityLabel("Dismiss")
 			}
 		}
 		.font(.text(.body))

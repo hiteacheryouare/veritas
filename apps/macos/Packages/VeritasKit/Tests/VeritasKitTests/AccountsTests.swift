@@ -30,8 +30,35 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
-	func perform(_ command: Command) async throws { commands.append(command) }
+	@Guarded var withholdingAssigned = false
+	func perform(_ command: Command) async throws {
+		commands.append(command)
+		if case .assignWithholding = command { withholdingAssigned = true }
+	}
 	func accounts() async throws -> AccountList { list }
+	/// The sheet around `assignWithholding`: it writes less than the offer promised, so the result line must come from here.
+	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
+		let assigned = withholdingAssigned
+		let row = { (id: String, budgeted: Int64) in
+			EnvelopeRow(id: id, name: id, hidden: false, budgeted: budgeted, spent: 0, available: budgeted, carryover: false, tone: .neutral, fill: 0, note: nil)
+		}
+		return BudgetMonth(
+			month: month, firstMonth: month, lastMonth: month,
+			toBudget: assigned ? 330_000 : 400_000, toBudgetTone: .income, income: 400_000, fromLastMonth: 0, overspentLastMonth: 0, budgeted: 0, forNextMonth: 0, spent: 0, available: 0,
+			groups: [EnvelopeGroup(id: "g", name: "G", isIncome: false, hidden: false, budgeted: 0, spent: 0, available: 0, envelopes: [
+				row("fed", assigned ? 50_000 : 0), row("state", assigned ? 20_000 : 0), row("fica", 0)
+			])],
+			oldScaleNotice: nil
+		)
+	}
+	@Guarded var withholdingAnswer: WithholdingOffer?
+	@Guarded var withholdingAsked: [String] = []
+	@Guarded var withholdingGate: (@Sendable () async -> Void)?
+	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer? {
+		withholdingAsked.append(transactionID)
+		await withholdingGate?()
+		return withholdingAnswer
+	}
 	func offBudgetFlipPreview(_ accountID: String, today: String) async throws -> OffBudgetFlipPreview {
 		flipsAsked.append(accountID)
 		for _ in 0..<flipDelay { await Task.yield() }

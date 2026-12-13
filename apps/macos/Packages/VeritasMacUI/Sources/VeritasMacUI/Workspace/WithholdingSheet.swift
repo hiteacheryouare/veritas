@@ -1,0 +1,72 @@
+import SwiftUI
+import VeritasCore
+import VeritasDesign
+import VeritasKit
+
+/// The offer after a gross paycheck is added (docs/finance/to-budget.md
+/// TB-12.5): the envelopes it spent from and what Assign would write.
+struct WithholdingSheet: View {
+	let model: WithholdingModel
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s5) {
+			Text(model.title)
+				.font(.text(.title, weight: .semibold))
+				.fixedSize(horizontal: false, vertical: true)
+				.accessibilityIdentifier("withholding.title")
+			ViewThatFits(in: .vertical) {
+				rows
+				ScrollView { rows }
+			}
+			.frame(maxHeight: 320)
+			Text(model.toBudgetAfter)
+				.font(.text(.body))
+				.accessibilityIdentifier("withholding.toBudgetAfter")
+			if let notice = model.notice {
+				Text(notice)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+					.accessibilityIdentifier("withholding.notice")
+			}
+			HStack {
+				Spacer()
+				Button("Not now", role: .cancel) { model.decline() }
+					.keyboardShortcut(.cancelAction)
+					.accessibilityIdentifier("withholding.notNow")
+				Button("Assign") { Task { await model.assign() } }
+					.buttonStyle(.borderedProminent)
+					.keyboardShortcut(.defaultAction)
+					.accessibilityIdentifier("withholding.assign")
+			}
+		}
+		.padding(Spacing.s5)
+		.frame(width: 480)
+		.containerIdentifier("sheet.withholding")
+	}
+
+	private var rows: some View {
+		GroupedRows {
+			ForEach(model.offer.rows, id: \.categoryId) { row in
+				HStack(spacing: Spacing.s3) {
+					Text(WithholdingWords.name(row))
+						.lineLimit(1)
+					Spacer()
+					if let short = WithholdingWords.short(row, format: model.format) {
+						Text(short)
+							.font(.text(.caption))
+							.foregroundStyle(Color.moneyOverspent)
+					}
+					Text(model.format.currency(row.amount))
+						.monospacedDigit()
+				}
+				.padding(.horizontal, Spacing.s4)
+				.frame(minHeight: Size.row)
+				.accessibilityElement(children: .ignore)
+				.accessibilityLabel(WithholdingWords.line(row, format: model.format))
+				.accessibilityIdentifier("withholding.row.\(row.categoryId)")
+				if row.categoryId != model.offer.rows.last?.categoryId { Divider() }
+			}
+		}
+	}
+}

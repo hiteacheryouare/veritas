@@ -165,7 +165,7 @@ struct AccountRegisterScreen: View {
 		.sheet(isPresented: $isChoosingPicture) {
 			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: accountID), name: account?.name ?? "")
 		}
-		.sheet(item: $editing) { TransactionSheet(model: $0) }
+		.sheet(item: $editing, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
 		.sheet(item: $moving) { MoveMoneySheet(model: $0) }
 		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register)
 		.task(id: workspace.changeCount) {

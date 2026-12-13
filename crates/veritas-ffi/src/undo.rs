@@ -32,6 +32,7 @@ impl Command {
 			Command::ResetHold { .. } => UndoName::ResetHold,
 			Command::AssignToUnderfunded { .. } => UndoName::AssignToUnderfunded,
 			Command::FundGoalsMonthly { .. } => UndoName::FundGoals,
+			Command::AssignWithholding { .. } => UndoName::AssignWithholding,
 			Command::SetCarryover { .. } => UndoName::RollOverOverspending,
 			Command::SetCategoryNote { .. }
 			| Command::SetCategoryGroupNote { .. }
@@ -581,6 +582,12 @@ mod tests {
 				"Assign to Underfunded",
 			),
 			(Command::FundGoalsMonthly { month }, "Fund Goals"),
+			(
+				Command::AssignWithholding {
+					transaction_id: "t".to_owned(),
+				},
+				"Assign Withholding",
+			),
 		];
 		for (command, title) in cases {
 			assert_eq!(undo_name(command, Vec::new()).unwrap(), title);
