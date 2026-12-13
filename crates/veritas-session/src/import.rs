@@ -5,7 +5,7 @@
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, Change, CivilDate, CoreError, ImportSource, ImportSourceRow,
-	Money, NewAccountKind, Row, SplitRole, Transaction, TransactionId,
+	NewAccountKind, Row, Transaction, TransactionId,
 };
 use veritas_providers::{
 	ImportInput, ImportOptions, ImportPlan, PlanContent, ProviderId, Review, ReviewContext,
@@ -103,32 +103,33 @@ pub fn warnings_for_kind(kind: NewAccountKind) -> Vec<&'static str> {
 	out
 }
 
-fn live_balance(data: &BudgetData, account: &AccountId) -> Money {
-	data.transactions
-		.values()
-		.filter(|row| !row.tombstone && &row.account == account && row.split != SplitRole::Parent)
-		.fold(Money::ZERO, |sum, row| {
-			sum.checked_add(row.amount).unwrap_or(sum)
-		})
+/// The one liability test (ST-9.1, ST-11.9), on the account's balance as of
+/// `today`, the same as the sidebar's (`loans::balance_on`).
+pub(crate) fn is_liability(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<bool, CoreError> {
+	let balance = crate::loans::balance_on(data, account, today)?;
+	Ok(veritas_reports::placement(data, account, balance).liability)
 }
 
-/// The one liability test (ST-9.1, ST-11.9), on the account's balance now.
-pub(crate) fn is_liability(data: &BudgetData, account: &AccountId) -> bool {
-	veritas_reports::placement(data, account, live_balance(data, account)).liability
-}
-
-pub(crate) fn warnings(data: &BudgetData, account: &AccountId) -> Vec<String> {
+pub(crate) fn warnings(
+	data: &BudgetData,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<Vec<String>, CoreError> {
 	let Some(found) = data.accounts.get(account) else {
-		return Vec::new();
+		return Ok(Vec::new());
 	};
 	if !found.off_budget {
-		return Vec::new();
+		return Ok(Vec::new());
 	}
 	let mut out = vec![OFF_BUDGET_WARNING.to_owned()];
-	if is_liability(data, account) {
+	if is_liability(data, account, today)? {
 		out.push(LOAN_WARNING.to_owned());
 	}
-	out
+	Ok(out)
 }
 
 pub fn preview(
@@ -160,7 +161,7 @@ pub fn preview(
 	Ok(Preview {
 		review: reviewed,
 		statement,
-		warnings: warnings(data, account),
+		warnings: warnings(data, account, today)?,
 		plan,
 	})
 }

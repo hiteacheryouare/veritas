@@ -258,7 +258,7 @@ pub fn prepare(
 		}
 	}
 	for target in seen_targets {
-		for line in warnings(&work, target) {
+		for line in warnings(&work, target, today)? {
 			if !out_warnings.contains(&line) {
 				out_warnings.push(line);
 			}
@@ -380,7 +380,7 @@ pub fn prepare(
 		&money,
 		&assigned,
 	);
-	withhold_wrong_side_balance(&mut plan, &analysis, &targets, &work, &money);
+	withhold_wrong_side_balance(&mut plan, &analysis, &targets, &work, today, &money)?;
 	let staged = match &plan.content {
 		veritas_providers::PlanContent::Transactions(staged) => staged.clone(),
 		veritas_providers::PlanContent::Budget { .. } => {
@@ -603,16 +603,17 @@ fn withhold_wrong_side_balance(
 	analysis: &Analysis,
 	targets: &[Option<AccountId>],
 	work: &BudgetData,
+	today: CivilDate,
 	money: &dyn Fn(i64) -> String,
-) {
+) -> Result<(), CoreError> {
 	let (false, [Some(target)]) = (analysis.has_accounts, targets) else {
-		return;
+		return Ok(());
 	};
 	let PlanContent::Transactions(staged) = &mut plan.content else {
-		return;
+		return Ok(());
 	};
 	let Some(account) = staged.accounts.first_mut() else {
-		return;
+		return Ok(());
 	};
 	let Some(offered) = account
 		.ledger_balance
@@ -620,33 +621,38 @@ fn withhold_wrong_side_balance(
 		.map(|balance| balance.amount.minor())
 		.filter(|minor| *minor > 0)
 	else {
-		return;
+		return Ok(());
 	};
-	if !is_liability(work, target) {
-		return;
+	if !is_liability(work, target, today)? {
+		return Ok(());
 	}
 	account.ledger_balance = None;
 	let name = work
 		.accounts
 		.get(target)
 		.map_or("", |account| account.name.as_str());
-	let at = plan
+	let after_file_lines = plan
 		.losses
 		.iter()
-		.position(|line| {
+		.rposition(|line| {
 			matches!(
 				line.kind,
-				LossKind::ExcludedMarked
-					| LossKind::RecurringMarked
-					| LossKind::OwnerNotKept
-					| LossKind::MarkedTransfers
-					| LossKind::StartingBalanceRows
-					| LossKind::SplitPartRows
+				LossKind::Unreadable
+					| LossKind::DateFormatMismatch
+					| LossKind::ChooseDecimalMark
+					| LossKind::PendingLeftOut
+					| LossKind::TagsChanged
+					| LossKind::TagsDropped
+					| LossKind::ColumnsNotImported
+					| LossKind::BalanceDisagrees
 			)
 		})
-		.unwrap_or(plan.losses.len());
-	plan.losses
-		.insert(at, loss::balance_wrong_side(&money(offered), name));
+		.map_or(0, |at| at + 1);
+	plan.losses.insert(
+		after_file_lines,
+		loss::balance_wrong_side(&money(offered), name),
+	);
+	Ok(())
 }
 
 fn named_line(text: &str, error: CoreError) -> CoreError {
