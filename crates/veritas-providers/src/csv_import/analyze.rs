@@ -7,8 +7,10 @@ use veritas_domain::{CivilDate, Money};
 
 use super::date::{DateFormat, parse_date};
 use super::mapping::{Layout, Mapping, Role};
+use super::preset::Preset;
 use super::read::{CsvFile, Record, width_reason};
 use super::tags::{split_tags, with_tags};
+use super::ynab_register;
 use crate::amount::{AmountError, DecimalMark, parse_csv_parts};
 use crate::{ImportError, LedgerBalance};
 
@@ -59,6 +61,10 @@ pub struct ParsedRow {
 	pub excluded: bool,
 	pub recurring: bool,
 	pub marked_transfer: bool,
+	/// A YNAB register row whose payee is `Starting Balance` (CSV-9.7).
+	pub starting_balance: bool,
+	/// A YNAB register row whose memo says it is part of a split (CSV-9.7).
+	pub split_part: bool,
 	pub owner: bool,
 	/// Tags of this row that were changed or left out to fit Veritas tag names (CL1, CL2).
 	pub tags_changed: usize,
@@ -334,6 +340,7 @@ fn read_record(
 		given
 	};
 
+	let ynab = mapping.preset == Some(Preset::Ynab);
 	let payee_cell = cell(record, columns.payee);
 	let original = cell(record, columns.original);
 	let memo = cell(record, columns.memo);
@@ -377,7 +384,10 @@ fn read_record(
 			balance,
 			excluded,
 			recurring: !cell(record, columns.recurring).is_empty(),
-			marked_transfer: cell(record, columns.kind).eq_ignore_ascii_case("internal transfer"),
+			marked_transfer: cell(record, columns.kind).eq_ignore_ascii_case("internal transfer")
+				|| (ynab && ynab_register::is_transfer(payee_cell)),
+			starting_balance: ynab && ynab_register::is_starting_balance(payee_cell),
+			split_part: ynab && ynab_register::is_split_part(memo),
 			owner: !cell(record, columns.owner).is_empty(),
 			tags_changed: parsed_tags.changed,
 			tags_dropped: parsed_tags.dropped,

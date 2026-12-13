@@ -132,6 +132,17 @@ struct YnabOfferTests {
 		#expect(workspace.isYnabFollowUpPending, "held until the Budget screen")
 	}
 
+	@Test func aFailedYnabRetryLeavesNothingPendingAndTheWindowFree() async {
+		library.ynabError = .Storage(message: "disk I/O error")
+		await workspace.createYnabBudget(name: "From YNAB", request: Self.request)
+		#expect(workspace.alert?.offersRetry == true)
+		await workspace.retryFailedAction()
+		#expect(workspace.alert?.offersRetry == true, "Try again is offered again")
+		#expect(!workspace.isYnabFollowUpPending, "the retry's opener set the flag, and its failure puts it back")
+		#expect(!workspace.isImportingBudget)
+		#expect(workspace.canImportYnab)
+	}
+
 	@Test func aFailedYnabCreateLeavesNothingPendingAndNoOffer() async {
 		library.ynabOfferDue = true
 		library.ynabError = .Storage(message: "disk I/O error")

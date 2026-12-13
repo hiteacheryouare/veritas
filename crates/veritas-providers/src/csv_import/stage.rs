@@ -48,6 +48,8 @@ fn staged_row(
 			excluded: row.excluded,
 			recurring: row.recurring,
 			marked_transfer: row.marked_transfer,
+			starting_balance: row.starting_balance,
+			split_part: row.split_part,
 			owner: row.owner,
 			tags_changed: row.tags_changed,
 			tags_dropped: row.tags_dropped,
@@ -139,6 +141,12 @@ pub fn file_losses(
 	push(loss::owner(analysis.rows().filter(|row| row.owner).count()));
 	push(loss::marked_transfers(
 		analysis.rows().filter(|row| row.marked_transfer).count(),
+	));
+	push(loss::starting_balance_rows(
+		analysis.rows().filter(|row| row.starting_balance).count(),
+	));
+	push(loss::split_part_rows(
+		analysis.rows().filter(|row| row.split_part).count(),
 	));
 	out
 }

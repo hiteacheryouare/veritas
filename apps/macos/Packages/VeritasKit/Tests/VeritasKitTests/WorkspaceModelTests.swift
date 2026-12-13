@@ -77,6 +77,17 @@ struct WorkspaceModelTests {
 		#expect(model.phase == .open)
 	}
 
+	@Test func theYnabNoticeClosesTheCsvSheetAndOpensTheYnabPicker() async throws {
+		let model = WorkspaceModel(library: FakeLibrary(), format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
+		model.reviewAppCsv(Data("Date,Amount\n".utf8), named: "Register.csv")
+		let sheet = try #require(model.csvImport)
+		await sheet.importFromYnabInstead()
+		#expect(model.csvImport == nil)
+		#expect(model.isYnabPickerShown)
+		#expect(CsvWords.notice(.ynabRegister) == "This is a YNAB register. Import from YNAB keeps starting balances, transfers and splits.")
+	}
+
 	@Test func aFailedJsonOrCsvExportIsShownAndGivesNoFile() async {
 		let model = WorkspaceModel(library: FakeLibrary(exportError: .Storage(message: "disk I/O error")), format: MoneyFormat())
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))

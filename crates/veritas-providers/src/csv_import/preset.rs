@@ -1,6 +1,6 @@
 //! Mint, Monarch, Copilot and YNAB presets (CSV-9). Every header, sign and date
 //! format here is unverified against a real export: the tests in
-//! `tests/csv_presets.rs` pin each one and name the source and date.
+//! `tests/csv_import.rs` pin each one and name the source and date.
 
 use super::date::DateFormat;
 use super::mapping::Role;
@@ -67,7 +67,16 @@ impl Preset {
 				"amount",
 			],
 			Preset::Copilot => &["date", "name", "amount", "account", "account mask"],
-			Preset::Ynab => &["account", "date", "payee", "outflow", "inflow"],
+			Preset::Ynab => &[
+				"account",
+				"date",
+				"payee",
+				"category group",
+				"category",
+				"memo",
+				"outflow",
+				"inflow",
+			],
 		}
 	}
 
@@ -239,7 +248,11 @@ mod tests {
 			"inflow",
 			"cleared",
 		]);
-		assert_eq!(detect(&ynab), Some(Preset::Ynab));
+		assert_eq!(
+			detect(&ynab),
+			Some(Preset::Ynab),
+			"YNAB-2.4 register headers, parse-ynab-export sample, unverified, read 2026-12-07"
+		);
 		let ynab_without_combined = sig(&[
 			"account",
 			"date",
@@ -250,7 +263,36 @@ mod tests {
 			"outflow",
 			"inflow",
 		]);
-		assert_eq!(detect(&ynab_without_combined), Some(Preset::Ynab));
+		assert_eq!(
+			detect(&ynab_without_combined),
+			Some(Preset::Ynab),
+			"YNAB-2.4 makes the combined column, flag and cleared optional"
+		);
+		let ynab_4 = sig(&[
+			"account",
+			"flag",
+			"check number",
+			"date",
+			"payee",
+			"category",
+			"master category",
+			"sub category",
+			"memo",
+			"outflow",
+			"inflow",
+			"cleared",
+			"running balance",
+		]);
+		assert_eq!(
+			detect(&ynab_4),
+			None,
+			"YNAB-2.5 refuses a YNAB 4 register by name (beancount.io, unverified)"
+		);
+		assert_eq!(
+			detect(&sig(&["account", "date", "payee", "outflow", "inflow"])),
+			None,
+			"YNAB-2.4 also requires category group, category and memo"
+		);
 		assert_eq!(detect(&sig(&["date", "amount", "description"])), None);
 		let everything: Vec<String> = Preset::ALL
 			.iter()

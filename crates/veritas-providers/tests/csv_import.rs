@@ -569,6 +569,55 @@ fn csv_9_7_a_ynab_register_previews_outflow_as_money_out_and_inflow_as_money_in(
 }
 
 #[test]
+fn csv_9_7_every_ynab_register_fixture_is_ynab_and_the_ynab_4_one_is_not() {
+	let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+		.join("../../fixtures/synthetic/providers/ynab");
+	let mut seen = 0;
+	for entry in std::fs::read_dir(folder).unwrap() {
+		let path = entry.unwrap().path();
+		let name = path.file_name().unwrap().to_string_lossy().into_owned();
+		if !name.contains("Register") || name.starts_with("hostile") {
+			continue;
+		}
+		let shown = preview_of(&std::fs::read(&path).unwrap(), None);
+		let want = (name != "ynab4-Register.csv").then_some(Preset::Ynab);
+		assert_eq!(
+			shown.preset, want,
+			"{name}: YNAB-2.4 and YNAB-2.5 (parse-ynab-export, beancount.io, unverified, read 2026-12-07)"
+		);
+		seen += 1;
+	}
+	assert!(seen >= 10, "{seen} register fixtures");
+}
+
+#[test]
+fn csv_9_7_the_ynab_4_register_gets_the_generic_proposal_and_no_notice() {
+	let file = std::fs::read(
+		std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+			.join("../../fixtures/synthetic/providers/ynab/ynab4-Register.csv"),
+	)
+	.unwrap();
+	let shown = preview_of(&file, None);
+	assert_eq!(shown.preset, None);
+	assert_eq!(shown.proposal, csv_import::Proposal::Generic);
+	assert!(!shown.notices.contains(&Notice::YnabRegister));
+	assert!(shown.mapping.roles.contains(&Some(Role::Debit)));
+	assert!(shown.mapping.roles.contains(&Some(Role::Credit)));
+}
+
+#[test]
+fn csv_9_7_a_ynab_register_says_so_even_before_the_mapper_can_continue() {
+	let unresolved = ynab_register(&[
+		"\"Checking\",\"\",\"15/15/2026\",\"Grocer\",\"\",\"\",\"\",\"\",\"$1.00\",\"$0.00\",\"\"",
+	]);
+	let shown = preview_of(&unresolved, None);
+	assert!(shown.analysis.is_none());
+	assert_eq!(shown.notices, [Notice::YnabRegister]);
+	let mint = preview_of(&csv("mint.csv"), None);
+	assert!(!mint.notices.contains(&Notice::YnabRegister));
+}
+
+#[test]
 fn csv_9_7_a_register_without_the_combined_category_column_is_still_ynab() {
 	let file = b"Account,Date,Payee,Category Group,Category,Memo,Outflow,Inflow\nChecking,2026-01-15,Grocer,Everyday,Groceries,,12.00,0.00\n";
 	let shown = preview_of(file, None);

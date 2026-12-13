@@ -1,5 +1,5 @@
 //! Bank CSV, the column mapper, saved mappings and the Mint, Monarch and
-//! Copilot presets (D86 phase 3, docs/finance/csv-import.md).
+//! Copilot and YNAB register presets (D86 phase 3, docs/finance/csv-import.md).
 
 pub mod analyze;
 pub mod date;
@@ -10,6 +10,7 @@ pub mod preset;
 pub mod read;
 pub mod stage;
 pub mod tags;
+mod ynab_register;
 
 pub use analyze::{
 	Analysis, Balance, Line, Options, Outcome, ParsedRow, Refusal, RefusalKind, SourceAccount,

@@ -85,3 +85,5 @@ Exporting the imported budget again produces the same bytes, for a file Veritas 
 ## Versioning
 
 Adding a key, or a value to an enum, is a new major version, because the importer refuses what it doesn't know.
+
+Until the first release, `/1` changes in place and older files are not read.

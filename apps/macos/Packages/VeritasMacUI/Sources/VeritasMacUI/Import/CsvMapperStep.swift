@@ -42,7 +42,13 @@ struct CsvMapperStep: View {
 			ProblemNote(text: CsvWords.problem(problem))
 		}
 		ForEach(mapper.notices, id: \.self) { notice in
-			Text(CsvWords.notice(notice)).font(.text(.caption)).foregroundStyle(.textSecondary)
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				Text(CsvWords.notice(notice)).font(.text(.caption)).foregroundStyle(.textSecondary)
+				if notice == .ynabRegister {
+					Button(YnabWords.menuTitle) { Task { await model.importFromYnabInstead() } }
+						.accessibilityIdentifier("csv.importFromYnab")
+				}
+			}
 		}
 	}
 

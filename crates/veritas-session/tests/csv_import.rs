@@ -309,6 +309,19 @@ fn month_totals(data: &BudgetData, month: &str) -> (i64, i64) {
 	)
 }
 
+fn income_total(data: &BudgetData, month: &str) -> i64 {
+	let classification = classify(data);
+	net_profit(
+		data,
+		&classification,
+		Period::month(YearMonth::parse(month).unwrap()),
+	)
+	.unwrap()
+	.income
+	.total
+	.minor()
+}
+
 const FILE_A: &str = "Date,Payee,Amount\n2026-01-30,Coffee Co,-4.50\n2026-01-31,COFFEE CO,-4.50\n2026-01-31,Market,-12.00\n";
 const FILE_B: &str = "Date,Payee,Amount\n2026-01-31,Coffee Co,-4.50\n2026-01-31,Coffee Co,-4.50\n2026-01-31,Market,-12.00\n2026-02-02,Payroll,\"2,500.00\"\n";
 
@@ -1117,6 +1130,201 @@ fn csv_e15_excluded_and_recurring_rows_are_counted_and_still_imported() {
 		&"2 rows are marked as transfers in the file. They're imported as ordinary rows. After the import you can link obvious pairs with Make transfer."
 			.to_owned()
 	));
+}
+
+fn ynab_fixture(name: &str) -> String {
+	let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+		.join("../../fixtures/synthetic/providers/ynab")
+		.join(name);
+	String::from_utf8(std::fs::read(path).unwrap()).unwrap()
+}
+
+fn ynab_spec(world: &World, file: &str) -> Spec {
+	let mapping = mapper_proposal(file, &[], None);
+	assert_eq!(mapping.preset, Some(Preset::Ynab));
+	assert!(!mapping.reverse_signs);
+	let accounts = csv_import::open(file.as_bytes(), &mapping)
+		.and_then(|opened| {
+			csv_import::analyze(
+				&opened,
+				&mapping,
+				&Options {
+					today: today(),
+					tag_excluded: true,
+				},
+			)
+		})
+		.unwrap()
+		.accounts;
+	Spec {
+		mapping,
+		tag_excluded: true,
+		target: None,
+		accounts: accounts
+			.iter()
+			.map(|account| AccountChoice::Existing(world.account(&account.name)))
+			.collect(),
+		categories: Vec::new(),
+	}
+}
+
+fn ynab_world() -> World {
+	open_world(&[
+		("Checking", NewAccountKind::Checking),
+		("Savings", NewAccountKind::Savings),
+	])
+}
+
+#[test]
+fn csv_9_7_a_ynab_register_counts_its_starting_balance_and_transfer_rows_and_changes_nothing() {
+	let mut world = ynab_world();
+	let file = ynab_fixture("checking-Register.csv");
+	let spec = ynab_spec(&world, &file);
+	let prepared = world.prepared(&file, &spec);
+	let texts = loss_texts(&prepared);
+	assert!(
+		texts.contains(
+			&"1 row has the payee Starting Balance. It's imported as an ordinary row, not as a starting balance. Filed under an income category, it counts as income."
+				.to_owned()
+		),
+		"CL18: {texts:#?}"
+	);
+	assert!(
+		texts.contains(
+			&"2 rows are marked as transfers in the file. They're imported as ordinary rows. After the import you can link obvious pairs with Make transfer."
+				.to_owned()
+		),
+		"CL11: {texts:#?}"
+	);
+	assert!(
+		texts.contains(
+			&"4 columns weren't imported: Flag, Category Group/Category, Category Group, Cleared."
+				.to_owned()
+		),
+		"CL3: {texts:#?}"
+	);
+	assert!(
+		!texts.iter().any(|text| text.contains("split")),
+		"{texts:#?}"
+	);
+	world.import(&file, &spec, "ynab").unwrap();
+	assert_eq!(
+		income_total(world.data(), "2026-01"),
+		0,
+		"left uncategorized, a Starting Balance row is not income (CSV-7.1)"
+	);
+}
+
+#[test]
+fn csv_9_7_cl18_and_cl11_count_only_the_rows_that_will_be_added() {
+	let mut world = ynab_world();
+	let file = ynab_fixture("checking-Register.csv");
+	let spec = ynab_spec(&world, &file);
+	world.import(&file, &spec, "ynab").unwrap();
+	let again = world.prepared(&file, &spec);
+	let texts = loss_texts(&again);
+	assert!(
+		!texts
+			.iter()
+			.any(|text| text.contains("Starting Balance") || text.contains("marked as transfers")),
+		"imported before, so not counted: {texts:#?}"
+	);
+}
+
+#[test]
+fn csv_9_7_the_split_parts_of_a_ynab_register_are_counted_and_the_sum_closes() {
+	let mut world = ynab_world();
+	let file = ynab_fixture("split-Register.csv");
+	let spec = ynab_spec(&world, &file);
+	let texts = loss_texts(&world.prepared(&file, &spec));
+	assert!(
+		texts.contains(
+			&"2 rows look like parts of split transactions. They're imported as separate rows."
+				.to_owned()
+		),
+		"CL19: {texts:#?}"
+	);
+	world.import(&file, &spec, "ynab").unwrap();
+	assert_eq!(month_totals(world.data(), "2026-01").0, 10_000);
+}
+
+#[test]
+fn csv_9_7_ready_to_assign_is_only_source_text_and_cl16_warns_when_it_is_filed_as_spending() {
+	let file = ynab_fixture("checking-Register.csv");
+
+	let untouched = ynab_world();
+	let texts = loss_texts(&untouched.prepared(&file, &ynab_spec(&untouched, &file)));
+	assert!(
+		!texts.iter().any(|text| text.contains("reduce spending")),
+		"nothing is assigned, so nothing is warned: {texts:#?}"
+	);
+
+	let mut world = ynab_world();
+	let group = world.group("Everyday");
+	let misc = world.category(&group, "Misc");
+	let mut spec = ynab_spec(&world, &file);
+	spec.categories = vec![("Ready to Assign".to_owned(), CategoryChoice::Existing(misc))];
+	let texts = loss_texts(&world.prepared(&file, &spec));
+	assert!(
+		texts.contains(
+			&"2 rows enter the account and will reduce spending in Misc. Choose an income category if this is income."
+				.to_owned()
+		),
+		"the inflows filed under an expense category are a refund: {texts:#?}"
+	);
+	world.import(&file, &spec, "ynab").unwrap();
+	assert_eq!(
+		income_total(world.data(), "2026-01"),
+		0,
+		"Ready to Assign never made income"
+	);
+
+	let mut income = ynab_world();
+	let group = income
+		.data()
+		.category_groups
+		.values()
+		.find(|group| group.is_income)
+		.unwrap()
+		.id
+		.clone();
+	let mut created = ynab_spec(&income, &file);
+	created.categories = vec![(
+		"Ready to Assign".to_owned(),
+		CategoryChoice::Create {
+			name: "Ready to Assign".to_owned(),
+			group: GroupChoice::Existing(group),
+		},
+	)];
+	income.import(&file, &created, "ynab").unwrap();
+	assert_eq!(
+		income_total(income.data(), "2026-01"),
+		570_000,
+		"only the user's own click files it as income, and the Starting Balance row goes with it (CL18)"
+	);
+}
+
+#[test]
+fn csv_9_7_the_ynab_transfers_come_in_unlinked_and_the_pair_step_offers_them() {
+	let mut world = ynab_world();
+	let file = ynab_fixture("checking-Register.csv");
+	let spec = ynab_spec(&world, &file);
+	world.import(&file, &spec, "ynab").unwrap();
+	let pairs = transfer_pairs(world.data(), "ynab", &BTreeSet::new());
+	assert_eq!(pairs.len(), 1, "CSV-10.2: by structure, once");
+	let amounts: BTreeSet<i64> = [pairs[0].first.clone(), pairs[0].second.clone()]
+		.iter()
+		.map(|id| world.data().transactions[id].amount.minor().abs())
+		.collect();
+	assert_eq!(amounts, BTreeSet::from([30_000]));
+	assert!(
+		world
+			.data()
+			.transactions
+			.values()
+			.all(|row| row.transfer.is_none()),
+		"nothing is linked until the user chooses"
+	);
 }
 
 #[test]

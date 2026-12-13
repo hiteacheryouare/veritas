@@ -175,6 +175,38 @@ pub fn marked_transfers(n: usize) -> Loss {
 	)
 }
 
+/// CL18: a YNAB register's `Starting Balance` rows (CSV-9.7).
+pub fn starting_balance_rows(n: usize) -> Loss {
+	Loss::new(
+		LossKind::StartingBalanceRows,
+		n,
+		one_or(
+			n,
+			"1 row has the payee Starting Balance. It's imported as an ordinary row, not as a starting balance. Filed under an income category, it counts as income."
+				.to_owned(),
+			format!(
+				"{n} rows have the payee Starting Balance. They're imported as ordinary rows, not as starting balances. Filed under an income category, they count as income."
+			),
+		),
+	)
+}
+
+/// CL19: a YNAB register's split parts (CSV-9.7), worded as YNAB's YL7.
+pub fn split_part_rows(n: usize) -> Loss {
+	Loss::new(
+		LossKind::SplitPartRows,
+		n,
+		one_or(
+			n,
+			"1 row looks like part of a split transaction. It's imported as a separate row."
+				.to_owned(),
+			format!(
+				"{n} rows look like parts of split transactions. They're imported as separate rows."
+			),
+		),
+	)
+}
+
 pub fn possible_transfer_pairs(n: usize) -> Loss {
 	Loss::new(
 		LossKind::PossibleTransferPairs,

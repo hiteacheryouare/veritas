@@ -262,7 +262,7 @@ public final class WorkspaceModel {
 		let library = library
 		let directory = library.newBudgetDirectory()
 		isImportingBudget = true
-		await open(during: .importing, then: endingImport(after: then)) { [weak self] in
+		await open(during: .importing, then: endingImport(after: then, armingUpgradeOffer: true)) { [weak self] in
 			self?.isImportingBudget = true
 			let access = zip.startAccessingSecurityScopedResource()
 			defer { if access { zip.stopAccessingSecurityScopedResource() } }
@@ -272,8 +272,9 @@ public final class WorkspaceModel {
 		isImportingBudget = false
 	}
 
-	private func endingImport(after then: (@MainActor () async -> Void)?) -> @MainActor () async -> Void {
+	private func endingImport(after then: (@MainActor () async -> Void)?, armingUpgradeOffer: Bool = false) -> @MainActor () async -> Void {
 		{ [weak self] in
+			if armingUpgradeOffer { await self?.armUpgradeOffer() }
 			await then?()
 			self?.isImportingBudget = false
 		}

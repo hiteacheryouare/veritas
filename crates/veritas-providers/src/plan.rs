@@ -152,6 +152,10 @@ pub struct CsvRowMeta {
 	pub excluded: bool,
 	pub recurring: bool,
 	pub marked_transfer: bool,
+	/// A YNAB register row with the payee `Starting Balance` (CSV-9.7, CL18).
+	pub starting_balance: bool,
+	/// A YNAB register row whose memo marks it as a split part (CSV-9.7, CL19).
+	pub split_part: bool,
 	pub owner: bool,
 	pub tags_changed: usize,
 	pub tags_dropped: usize,
@@ -212,6 +216,8 @@ pub enum LossKind {
 	ParentCategory,
 	OwnerNotKept,
 	MarkedTransfers,
+	StartingBalanceRows,
+	SplitPartRows,
 	PossibleTransferPairs,
 	AccountsCreated,
 	AccountRowsLeftOut,
