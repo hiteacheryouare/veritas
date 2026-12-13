@@ -35,7 +35,8 @@ struct WithholdingTests {
 		editor.splits[0].amount.type("4000")
 		editor.splits[1].amount.type("-1656")
 		#expect(await editor.save())
-		guard case .addTransaction(let draft) = session.commands.last else { Issue.record("no add"); return (editor, "") }
+		let added = session.commands.last { if case .addTransaction = $0 { true } else { false } }
+		guard case .addTransaction(let draft) = added else { Issue.record("no add"); return (editor, "") }
 		return (editor, draft.id ?? "")
 	}
 
@@ -112,9 +113,43 @@ struct WithholdingTests {
 		await sheet.assign()
 		#expect(session.commands.filter { $0 == .assignWithholding(transactionId: id) }.count == 1, "TB-12.10: once per offer")
 		#expect(workspace.withholding == nil)
-		#expect(workspace.withholdingResult == "Assigned $1,656.00 to 6 envelopes")
+		#expect(workspace.withholdingResult == "Assigned $700.00 to 2 envelopes", "the figures are what the command wrote, not the offer's")
 		await workspace.undoWithholding()
 		#expect(workspace.withholdingResult == nil)
+	}
+
+	@Test func dismissingTheResultLineRedrawsTheBanner() async {
+		let workspace = await workspace()
+		session.withholdingAnswer = Self.c16()
+		let (editor, _) = await addedPaycheck(workspace)
+		workspace.presentWithholdingOffer()
+		await workspace.withholding?.assign()
+		#expect(workspace.withholdingResult != nil)
+		let changed = Changed()
+		withObservationTracking { _ = workspace.withholdingResult } onChange: { changed.set() }
+		workspace.dismissWithholdingResult()
+		#expect(changed.value)
+		#expect(workspace.withholdingResult == nil)
+	}
+
+	@Test func anOfferWaitsForItsOwnStepAndIsOfferedOnce() async {
+		let workspace = await workspace()
+		session.withholdingAnswer = Self.c16()
+		let (editor, _) = await addedPaycheck(workspace)
+		await workspace.perform(.setBudget(month: Month(year: 2026, month: 11), categoryId: "fed", amount: 1))
+		workspace.presentWithholdingOffer()
+		#expect(workspace.withholding == nil, "another step came first, so this is not the paycheck's moment")
+		workspace.presentWithholdingOffer()
+		#expect(workspace.withholding == nil, "and it does not wait for a later sheet")
+	}
+
+	@Test func anOfferIsDroppedWhenAStepLandsWhileTheCoreIsAsked() async {
+		let workspace = await workspace()
+		session.withholdingAnswer = Self.c16()
+		session.withholdingGate = { await workspace.perform(.setBudget(month: Month(year: 2026, month: 11), categoryId: "fed", amount: 1)) }
+		let (editor, _) = await addedPaycheck(workspace)
+		workspace.presentWithholdingOffer()
+		#expect(workspace.withholding == nil)
 	}
 
 	@Test func theResultLineGoesWhenAnotherStepIsTaken() async throws {
@@ -150,6 +185,13 @@ struct WithholdingTests {
 		one.envelopes = 1
 		one.total = 50_000
 		#expect(WithholdingWords.title(one, format: format) == "Assign $500.00 of withholding to 1 envelope?")
-		#expect(WithholdingWords.result(one, format: format) == "Assigned $500.00 to 1 envelope")
+		#expect(WithholdingWords.result(assigned: 50_000, count: 1, format: format) == "Assigned $500.00 to 1 envelope")
 	}
+}
+
+private final class Changed: @unchecked Sendable {
+	private let lock = NSLock()
+	private var fired = false
+	var value: Bool { lock.withLock { fired } }
+	func set() { lock.withLock { fired = true } }
 }

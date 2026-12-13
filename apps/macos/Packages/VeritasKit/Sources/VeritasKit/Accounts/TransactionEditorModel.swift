@@ -249,7 +249,6 @@ public final class TransactionEditorModel: Identifiable {
 		return done
 	}
 
-
 	nonisolated static func date(_ text: String) -> Date? {
 		CivilDate.date(text)
 	}

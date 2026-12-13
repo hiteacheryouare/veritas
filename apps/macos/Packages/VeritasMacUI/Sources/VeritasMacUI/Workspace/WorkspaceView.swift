@@ -121,7 +121,7 @@ struct WorkspaceView: View {
 			}
 			setupBanner
 			if let result = model.withholdingResult {
-				NoticeBanner(symbol: "checkmark.circle", message: result, actionTitle: "Undo", action: { Task { await model.undoWithholding() } }, dismiss: { model.dismissWithholdingResult() })
+				NoticeBanner(symbol: "checkmark.circle", message: result, actionTitle: "Undo", actionIdentifier: "withholdingUndo", action: { Task { await model.undoWithholding() } }, dismiss: { model.dismissWithholdingResult() })
 					.accessibilityIdentifier("withholdingResult")
 					.motionTransition(.reveal)
 			}

@@ -462,7 +462,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			filed.categoryId = try await envelopeID(envelope)
 			try await apply(transactionID.map { .editTransaction(transactionId: $0, transaction: filed) } ?? .addTransaction(transaction: filed))
 		default:
-			if try !accountStore.perform(command) { try budget.perform(command) }
+			if try !accountStore.perform(command) { try budget.perform(command, kinds: accountStore.kind(of:)) }
 		}
 	}
 

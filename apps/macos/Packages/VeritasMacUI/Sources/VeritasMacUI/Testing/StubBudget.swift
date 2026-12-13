@@ -230,7 +230,7 @@ final class StubBudget: @unchecked Sendable {
 		lock.withLock { groups.flatMap(\.envelopes).map { ($0.id, $0.name) } }
 	}
 
-	func perform(_ command: Command) throws {
+	func perform(_ command: Command, kinds: (String) -> CategoryKind = { _ in .expense }) throws {
 		try lock.withLock {
 			switch command {
 			case .assignToUnderfunded:
@@ -245,7 +245,7 @@ final class StubBudget: @unchecked Sendable {
 				throw FfiError.Invalid(message: "No active goal needs funding.")
 			case .assignWithholding(let id):
 				guard splits[id] != nil else { throw FfiError.NotFound(entity: "transaction", id: id) }
-				guard let plan = withholding(id, kinds: { _ in .expense }) else { throw FfiError.Invalid(message: "nothing to assign") }
+				guard let plan = withholding(id, kinds: kinds) else { throw FfiError.Invalid(message: "nothing to assign") }
 				for (category, amount) in plan.writes where amount > 0 {
 					try update(category) { $0.budgeted += amount }
 				}

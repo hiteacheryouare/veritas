@@ -34,8 +34,8 @@ public enum WithholdingWords {
 	}
 
 	/// TB-12.7's result line: "Assigned $1,656.00 to 6 envelopes".
-	public static func result(_ offer: WithholdingOffer, format: MoneyFormat) -> String {
-		ToBudgetWords.result(assigned: offer.total, count: Int(offer.envelopes), counting: .envelopes, format: format)
+	public static func result(assigned: Int64, count: Int, format: MoneyFormat) -> String {
+		ToBudgetWords.result(assigned: assigned, count: count, counting: .envelopes, format: format)
 	}
 
 	private static func count(_ envelopes: UInt32) -> String {

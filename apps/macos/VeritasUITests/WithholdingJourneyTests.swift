@@ -15,10 +15,10 @@ final class WithholdingJourneyTests: XCTestCase {
 		let offer = app.descendants(matching: .any)["sheet.withholding"]
 		XCTAssertTrue(offer.waitForExistence(timeout: 10), "the offer follows the editor")
 		XCTAssertTrue(sheet.waitForDisappearance(), "the paycheck is saved first and its editor has gone")
-		XCTAssertEqual(app.text(of: offer.staticTexts["withholding.title"]), "Assign $1,656.00 of withholding to 2 envelopes?")
+		XCTAssertEqual(offer.staticTexts["withholding.title"].value as? String, "Assign $1,656.00 of withholding to 2 envelopes?")
 		XCTAssertTrue(offer.descendants(matching: .any)["withholding.row.savingsfund"].exists)
 		XCTAssertTrue(offer.descendants(matching: .any)["withholding.row.investing"].exists)
-		XCTAssertEqual(app.text(of: offer.staticTexts["withholding.toBudgetAfter"]), "To Budget will be $4,753.40")
+		XCTAssertEqual(offer.staticTexts["withholding.toBudgetAfter"].value as? String, "To Budget will be $4,753.40")
 		XCTAssertFalse(offer.staticTexts["withholding.notice"].exists)
 		XCTAssertTrue(offer.buttons["withholding.assign"].exists)
 		XCTAssertTrue(offer.buttons["withholding.notNow"].exists)
@@ -30,8 +30,19 @@ final class WithholdingJourneyTests: XCTestCase {
 		XCTAssertTrue(result.waitForExistence(timeout: 5), "the result line says what was written")
 		attachScreenshot(of: app, named: "withholding-assigned")
 
-		app.buttons["Undo"].firstMatch.click()
+		app.buttons["withholdingUndo"].click()
 		XCTAssertTrue(result.waitForDisappearance())
+	}
+
+	@MainActor
+	func testTheOfferAlsoFollowsAPaycheckAddedFromTheRegisterButton() {
+		let app = openChecking()
+		let sheet = addGrossPaycheck(in: app, opening: { $0.buttons["register.add"].click() })
+		let offer = app.descendants(matching: .any)["sheet.withholding"]
+		XCTAssertTrue(offer.waitForExistence(timeout: 10), "the register's sheet hands over to the offer when it closes")
+		XCTAssertTrue(sheet.waitForDisappearance())
+		offer.buttons["withholding.notNow"].click()
+		XCTAssertTrue(offer.waitForDisappearance())
 	}
 
 	@MainActor
@@ -64,8 +75,8 @@ final class WithholdingJourneyTests: XCTestCase {
 	/// A deposit of $2,344.00 split into $4,000.00 of Paycheck and two
 	/// withholding lines, Savings $1,000.00 and Investments $656.00.
 	@MainActor
-	private func addGrossPaycheck(in app: XCUIApplication) -> XCUIElement {
-		app.typeKey("n", modifierFlags: .command)
+	private func addGrossPaycheck(in app: XCUIApplication, opening: (XCUIApplication) -> Void = { $0.typeKey("n", modifierFlags: .command) }) -> XCUIElement {
+		opening(app)
 		let sheet = app.descendants(matching: .any)["sheet.transaction"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		sheet.textFields["transaction.payee"].typeText("Employer")

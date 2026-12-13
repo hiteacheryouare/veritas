@@ -58,8 +58,8 @@ public final class WorkspaceModel {
 	public var sheet: WorkspaceSheet?
 	/// TB-12: the offer to assign a new gross paycheck's withholding.
 	public var withholding: WithholdingModel?
-	@ObservationIgnored private var pendingWithholding: WithholdingModel?
-	@ObservationIgnored private var withholdingStep: (text: String, step: Int)?
+	@ObservationIgnored private var pendingWithholding: (model: WithholdingModel, step: Int)?
+	private var withholdingStep: (text: String, step: Int)?
 	public var alert: ErrorAlert?
 	public var isImportPanelShown = false
 	/// The conversation that sets a budget up. While it exists it covers the whole window.
@@ -662,21 +662,36 @@ public final class WorkspaceModel {
 	/// After the user adds a split from the register (TB-12.1): asks the core
 	/// whether the paycheck has withholding to assign. The sheet opens when the
 	/// editor that added it has closed: the editor's host calls `presentWithholdingOffer`
-	/// from its sheet's `onDismiss`.
+	/// from its sheet's `onDismiss`. The offer is for the step that saved the
+	/// paycheck, so it goes if another step comes first.
 	public func offerWithholding(forAddedTransaction id: String) async {
-		guard let session, let offer = try? await session.withholdingOffer(transactionID: id, today: Self.today()) else { return }
-		pendingWithholding = WithholdingModel(workspace: self, transactionID: id, offer: offer)
+		pendingWithholding = nil
+		let step = stepCount
+		guard let session, let offer = try? await session.withholdingOffer(transactionID: id, today: Self.today()), step == stepCount else { return }
+		pendingWithholding = (WithholdingModel(workspace: self, transactionID: id, offer: offer), step)
 	}
 
 	public func presentWithholdingOffer() {
-		withholding = pendingWithholding
-		pendingWithholding = nil
+		defer { pendingWithholding = nil }
+		guard let pendingWithholding, pendingWithholding.step == stepCount else { return }
+		withholding = pendingWithholding.model
 	}
 
+	/// The result line counts what the command wrote: the sheet's To Budget and
+	/// each envelope's budgeted amount before and after, as `BudgetScreenModel.quickAction` does.
 	func assignWithholding(_ model: WithholdingModel) async {
 		withholding = nil
+		let month = model.offer.month
+		let before = await budgetMonth(month)
 		guard await perform(.assignWithholding(transactionId: model.transactionID)) else { return }
-		withholdingStep = (WithholdingWords.result(model.offer, format: format), stepCount)
+		let step = stepCount
+		guard let before, let after = await budgetMonth(month) else { return }
+		let budgeted = { (month: BudgetMonth) in
+			Dictionary(month.groups.flatMap(\.envelopes).map { ($0.id, $0.budgeted) }, uniquingKeysWith: { first, _ in first })
+		}
+		let was = budgeted(before)
+		let written = budgeted(after).filter { id, amount in amount != (was[id] ?? 0) }.count
+		withholdingStep = (WithholdingWords.result(assigned: before.toBudget - after.toBudget, count: written, format: format), step)
 	}
 
 	/// TB-12.7's result line, until another step is taken or it is dismissed.

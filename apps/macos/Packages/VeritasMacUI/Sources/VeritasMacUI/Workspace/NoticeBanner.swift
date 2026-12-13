@@ -7,6 +7,7 @@ struct NoticeBanner: View {
 	let symbol: String
 	let message: String
 	var actionTitle: String?
+	var actionIdentifier: String?
 	var action: () -> Void = {}
 	var dismiss: (() -> Void)?
 
@@ -21,6 +22,7 @@ struct NoticeBanner: View {
 			if let actionTitle {
 				Button(actionTitle, action: action)
 					.controlSize(.small)
+					.accessibilityIdentifier(actionIdentifier ?? "")
 			}
 			if let dismiss {
 				Button(action: dismiss) {
