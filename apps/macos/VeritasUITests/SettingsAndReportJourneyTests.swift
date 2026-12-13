@@ -221,6 +221,83 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertFalse(picker.isEnabled)
 	}
 
+	/// CLS-12.24: the number format changes how amounts read on screen, as one named step.
+	@MainActor
+	func testChangingTheNumberFormatRewritesEveryAmountAsOneNamedStep() {
+		let app = openSettings(group: "budget")
+		let picker = app.popUpButtons["settings.numberFormat"]
+		XCTAssertTrue(picker.waitForExistence(timeout: 5))
+		XCTAssertEqual(picker.value as? String, "1,000.33")
+		let groceries = app.buttons["envelope.groceries.budgeted"]
+		picker.click()
+		let dotComma = app.menuItems["1.000,33"]
+		XCTAssertTrue(dotComma.waitForExistence(timeout: 5))
+		dotComma.click()
+		XCTAssertTrue(waitUntil { picker.value as? String == "1.000,33" }, String(describing: picker.value))
+		attachScreenshot(of: app, named: "settings-number-format")
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+		let shown = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "412,00", "412,00")
+		XCTAssertTrue(waitUntil { shown.evaluate(with: groceries) }, groceries.label)
+		app.menuBars.menuBarItems["Edit"].click()
+		XCTAssertTrue(app.menuBars.menuItems["Undo Change Number Format"].isEnabled, "one named undo step")
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	/// CLS-12.24: hiding decimal places drops them from the amounts and from the format picker's examples.
+	@MainActor
+	func testHidingDecimalPlacesDropsTheCentsEverywhere() {
+		let app = openSettings(group: "budget")
+		let toggle = app.checkBoxes["settings.hideDecimals"]
+		XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+		XCTAssertEqual(toggle.value as? Int, 0)
+		toggle.click()
+		XCTAssertTrue(waitUntil { toggle.value as? Int == 1 })
+		XCTAssertEqual(app.popUpButtons["settings.numberFormat"].value as? String, "1,000", "the examples drop the fraction")
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+		let groceries = app.buttons["envelope.groceries.budgeted"]
+		XCTAssertTrue(waitUntil { !groceries.label.contains("412.00") && groceries.label.contains("412") }, groceries.label)
+		app.menuBars.menuBarItems["Edit"].click()
+		XCTAssertTrue(app.menuBars.menuItems["Undo Change Decimal Places"].isEnabled)
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	/// CLS-12.24: the symbol's controls word their examples with the budget's symbol and exist only while it has a currency.
+	@MainActor
+	func testTheSymbolControlsFollowTheBudgetsCurrency() {
+		let app = openSettings(group: "budget")
+		let position = app.popUpButtons["settings.symbolPosition"]
+		let space = app.checkBoxes["settings.symbolSpace"]
+		XCTAssertTrue(position.waitForExistence(timeout: 5))
+		XCTAssertEqual(position.value as? String, "Before amount (e.g. $100)")
+		position.click()
+		let after = app.menuItems["After amount (e.g. 100$)"]
+		XCTAssertTrue(after.waitForExistence(timeout: 5))
+		after.click()
+		XCTAssertTrue(waitUntil { position.value as? String == "After amount (e.g. 100$)" }, String(describing: position.value))
+		space.click()
+		XCTAssertTrue(waitUntil { position.value as? String == "After amount (e.g. 100 $)" }, String(describing: position.value))
+		attachScreenshot(of: app, named: "settings-symbol")
+
+		let currency = app.popUpButtons["settings.currency"]
+		currency.click()
+		app.menuItems["None"].click()
+		XCTAssertTrue(waitUntil { !position.exists && !space.exists }, "no currency, no symbol to place")
+		XCTAssertTrue(app.popUpButtons["settings.numberFormat"].exists)
+		XCTAssertTrue(app.checkBoxes["settings.hideDecimals"].exists)
+	}
+
+	@MainActor
+	func testAReadOnlyBudgetCannotChangeItsNumberFormat() {
+		let app = openSettings(["-VeritasStubReadOnly", "newerActualVersion"], group: "budget")
+		XCTAssertTrue(app.popUpButtons["settings.numberFormat"].waitForExistence(timeout: 5))
+		XCTAssertFalse(app.popUpButtons["settings.numberFormat"].isEnabled)
+		XCTAssertFalse(app.checkBoxes["settings.hideDecimals"].isEnabled)
+		XCTAssertFalse(app.popUpButtons["settings.symbolPosition"].isEnabled)
+		XCTAssertFalse(app.checkBoxes["settings.symbolSpace"].isEnabled)
+	}
+
 	@MainActor
 	func testEscAndAClickOutsideCloseTheSettings() {
 		let app = openSettings()

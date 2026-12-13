@@ -89,7 +89,7 @@ public struct StatementDocument: Hashable, Sendable {
 	/// closing equity, a negative one that they go over it.
 	public func notice(format: MoneyFormat) -> String? {
 		guard let unexplained else { return nil }
-		let amount = format.currencyMagnitude(unexplained)
+		let amount = format.currencyMagnitudeRoundedUp(unexplained)
 		let direction = unexplained > 0 ? "short of" : "over"
 		return "The lines above are \(amount) \(direction) closing equity. Check the audit."
 	}

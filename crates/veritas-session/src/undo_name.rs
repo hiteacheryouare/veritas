@@ -128,6 +128,10 @@ undo_names! {
 
 	ChangeStatementName => "Change Statement Name",
 	ChangeCurrency => "Change Currency",
+	ChangeNumberFormat => "Change Number Format",
+	ChangeDecimalPlaces => "Change Decimal Places",
+	ChangeSymbolPosition => "Change Symbol Position",
+	ChangeSymbolSpacing => "Change Symbol Spacing",
 	ChangeTaxBucket => "Change Tax Bucket",
 	ChangeTaxTag => "Change Tax Tag",
 	ChangeTypicalDeposit => "Change Typical Deposit",

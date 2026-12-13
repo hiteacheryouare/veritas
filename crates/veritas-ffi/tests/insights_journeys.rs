@@ -24,9 +24,9 @@ use std::thread::Thread;
 
 use serde_json::{Value, json};
 use veritas_ffi::{
-	CancelToken, Command, DepositCadence, FfiError, Month, Session, TaxBucket, TaxSummary,
-	TaxTagMeaning, TransactionDraft, TypicalDeposit, TypicalDepositInput, WrappedFact,
-	WrappedReport,
+	CancelToken, Command, DepositCadence, EntityKind, FfiError, Month, NumberStyle, Session,
+	TaxBucket, TaxSummary, TaxTagMeaning, TransactionDraft, TypicalDeposit, TypicalDepositInput,
+	WrappedFact, WrappedReport,
 };
 
 const TODAY: &str = "2026-11-13";
@@ -1061,6 +1061,242 @@ fn choosing_the_own_code_again_rewrites_a_customised_format_as_actual_does() {
 		preference_rows(&scratch)
 			.contains(&("currencySymbolPosition".to_owned(), "after".to_owned()))
 	);
+}
+
+fn pref(scratch: &Scratch, id: &str) -> Option<String> {
+	preference_rows(scratch)
+		.into_iter()
+		.find(|(key, _)| key == id)
+		.map(|(_, value)| value)
+}
+
+#[test]
+fn each_format_control_writes_one_preference_as_one_named_undo_step() {
+	let scratch = Scratch::new("format-controls");
+	let session = block_on(Session::import_actual_zip(
+		fixture("small"),
+		scratch.budget(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	let baseline = preference_rows(&scratch);
+	let amounts = stored_amounts(&scratch);
+	assert!(
+		baseline
+			.iter()
+			.all(|(id, _)| id != "hideFraction" && id != "currencySymbolPosition"),
+		"the import carries none of them: undo has to bring the absence back"
+	);
+
+	let steps: [(Command, &str, &str, &str); 4] = [
+		(
+			Command::SetNumberFormat {
+				style: NumberStyle::DotComma,
+			},
+			"Change Number Format",
+			"numberFormat",
+			"dot-comma",
+		),
+		(
+			Command::SetHideFraction { hidden: true },
+			"Change Decimal Places",
+			"hideFraction",
+			"true",
+		),
+		(
+			Command::SetSymbolPosition {
+				symbol_first: false,
+			},
+			"Change Symbol Position",
+			"currencySymbolPosition",
+			"after",
+		),
+		(
+			Command::SetSymbolSpace { space: true },
+			"Change Symbol Spacing",
+			"currencySpaceBetweenAmountAndSymbol",
+			"true",
+		),
+	];
+	for (command, undo_name, id, value) in steps {
+		let before = preference_rows(&scratch);
+		let change = session.perform(command).unwrap();
+		assert!(
+			change
+				.entities
+				.iter()
+				.any(|entity| entity.kind == EntityKind::Format && entity.id.is_none()),
+			"{id}: the shell re-reads the format"
+		);
+		let after = preference_rows(&scratch);
+		let changed: Vec<_> = after
+			.iter()
+			.filter(|row| !before.contains(row))
+			.cloned()
+			.collect();
+		assert_eq!(changed, [(id.to_owned(), value.to_owned())], "{id} alone");
+		assert_eq!(
+			session.state().unwrap().undo_name.as_deref(),
+			Some(undo_name)
+		);
+		assert_eq!(stored_amounts(&scratch), amounts, "display only");
+	}
+	let shown = session.overview().unwrap().number_format.unwrap();
+	assert_eq!(shown.style, NumberStyle::DotComma);
+	assert!(shown.hide_decimals);
+	assert_eq!(shown.symbol_first, Some(false));
+	assert_eq!(shown.symbol_space, Some(true));
+	assert_eq!(shown.currency, None, "the currency is not one of them");
+
+	for _ in 0..4 {
+		session.undo().unwrap();
+	}
+	assert_eq!(
+		preference_rows(&scratch),
+		baseline,
+		"four undos bring back the absent rows"
+	);
+	for _ in 0..4 {
+		session.redo().unwrap();
+	}
+	assert_eq!(pref(&scratch, "numberFormat").as_deref(), Some("dot-comma"));
+}
+
+#[test]
+fn undoing_a_format_control_puts_back_the_exact_text_it_replaced() {
+	let scratch = Scratch::new("format-undo-text");
+	let session = block_on(Session::import_actual_zip(
+		fixture("small"),
+		scratch.budget(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	perform(
+		&session,
+		Command::SetCurrency {
+			code: "USD".to_owned(),
+		},
+	);
+	let usd = preference_rows(&scratch);
+	assert_eq!(pref(&scratch, "hideFraction").as_deref(), Some("false"));
+
+	perform(&session, Command::SetHideFraction { hidden: true });
+	assert_eq!(pref(&scratch, "hideFraction").as_deref(), Some("true"));
+	perform(&session, Command::SetHideFraction { hidden: false });
+	assert_eq!(pref(&scratch, "hideFraction").as_deref(), Some("false"));
+	session.undo().unwrap();
+	assert_eq!(pref(&scratch, "hideFraction").as_deref(), Some("true"));
+	session.undo().unwrap();
+	assert_eq!(preference_rows(&scratch), usd, "back to the written false");
+}
+
+#[test]
+fn choosing_the_value_already_stored_in_a_format_control_is_no_undo_step() {
+	let scratch = Scratch::new("format-no-change");
+	let session = block_on(Session::import_actual_zip(
+		fixture("small"),
+		scratch.budget(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	perform(
+		&session,
+		Command::SetCurrency {
+			code: "USD".to_owned(),
+		},
+	);
+	let usd = preference_rows(&scratch);
+	for same in [
+		Command::SetNumberFormat {
+			style: NumberStyle::CommaDot,
+		},
+		Command::SetHideFraction { hidden: false },
+		Command::SetSymbolPosition { symbol_first: true },
+		Command::SetSymbolSpace { space: false },
+	] {
+		let change = session.perform(same).unwrap();
+		assert!(change.entities.is_empty(), "nothing changed");
+		assert_eq!(preference_rows(&scratch), usd);
+		assert_eq!(
+			session.state().unwrap().undo_name.as_deref(),
+			Some("Change Currency"),
+			"still the currency's step"
+		);
+	}
+}
+
+#[test]
+fn a_currency_chosen_after_the_format_controls_overwrites_them() {
+	let scratch = Scratch::new("format-then-currency");
+	let session = block_on(Session::import_actual_zip(
+		fixture("small"),
+		scratch.budget(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	perform(
+		&session,
+		Command::SetCurrency {
+			code: "USD".to_owned(),
+		},
+	);
+	let usd = preference_rows(&scratch);
+	perform(
+		&session,
+		Command::SetNumberFormat {
+			style: NumberStyle::ApostropheDot,
+		},
+	);
+	perform(&session, Command::SetHideFraction { hidden: true });
+	perform(
+		&session,
+		Command::SetSymbolPosition {
+			symbol_first: false,
+		},
+	);
+	perform(&session, Command::SetSymbolSpace { space: true });
+	assert_ne!(preference_rows(&scratch), usd);
+	perform(
+		&session,
+		Command::SetCurrency {
+			code: "USD".to_owned(),
+		},
+	);
+	assert_eq!(
+		preference_rows(&scratch),
+		usd,
+		"the same code rewrites all five, as CLS-12.23 says"
+	);
+}
+
+#[test]
+fn the_format_controls_are_refused_on_a_read_only_budget() {
+	let scratch = Scratch::new("format-read-only");
+	let first = block_on(Session::import_actual_zip(
+		fixture("small"),
+		scratch.budget(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	let baseline = preference_rows(&scratch);
+	let second = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
+	for command in [
+		Command::SetNumberFormat {
+			style: NumberStyle::DotComma,
+		},
+		Command::SetHideFraction { hidden: true },
+		Command::SetSymbolPosition {
+			symbol_first: false,
+		},
+		Command::SetSymbolSpace { space: true },
+	] {
+		assert!(matches!(
+			second.perform(command),
+			Err(FfiError::ReadOnly { .. })
+		));
+	}
+	assert_eq!(preference_rows(&scratch), baseline);
+	drop(first);
 }
 
 #[test]

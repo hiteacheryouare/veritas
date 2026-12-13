@@ -22,6 +22,7 @@ public struct MoneyFormat: Hashable, Sendable {
 	public var hidesDecimals: Bool
 
 	static let impliedPlaces = 2
+	private static let impliedUnit = 100
 
 	public init(
 		currencySymbol: String = "$",
@@ -110,6 +111,15 @@ public struct MoneyFormat: Hashable, Sendable {
 	public func wholeCurrency(_ minorUnits: Int64) -> String {
 		let magnitude = Self.rounded(minorUnits.magnitude, from: Self.impliedPlaces, to: 0)
 		return sign(minorUnits, magnitude) + withSymbol(digits(magnitude, places: 0))
+	}
+
+	/// `$34.75` or, with whole units shown, `$35`: the DEBT-2.2 shortfall and the ST-4 notice (CLS-12.3).
+	/// A part of a unit rounds up, so a gap never reads as nothing.
+	public func currencyMagnitudeRoundedUp(_ minorUnits: Int64) -> String {
+		guard shownPlaces == 0 else { return currencyMagnitude(minorUnits) }
+		let magnitude = minorUnits.magnitude
+		let whole = magnitude / UInt64(Self.impliedUnit) + (magnitude % UInt64(Self.impliedUnit) > 0 ? 1 : 0)
+		return withSymbol(digits(whole, places: 0))
 	}
 
 	/// A figure for a chart's axis, in whole units of the currency.

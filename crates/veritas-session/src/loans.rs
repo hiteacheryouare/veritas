@@ -754,6 +754,26 @@ mod tests {
 		assert_eq!(shown(&data, 2_001), 2_100, "0 places: 21 yen, not 20");
 	}
 
+	/// CLS-12.24: a 2-place budget that hides decimals rounds the shortfall up as well.
+	#[test]
+	fn a_shortfall_in_a_dollar_budget_with_decimals_hidden_reads_in_whole_dollars() {
+		let mut data = BudgetData::empty(veritas_domain::BudgetType::Envelope);
+		data.format.currency_code = Some("USD".to_owned());
+		let text = |data: &BudgetData, minor| {
+			currency_text(
+				shortfall_shown(Money::from_minor(minor), data).unwrap(),
+				&data.format,
+			)
+		};
+		assert_eq!(text(&data, 2_001), "$20.01");
+		assert_eq!(text(&data, 1), "$0.01");
+		data.format.hide_fraction = true;
+		data.format.hide_fraction_pref = Some("true".to_owned());
+		assert_eq!(text(&data, 2_001), "$21");
+		assert_eq!(text(&data, 2_000), "$20");
+		assert_eq!(text(&data, 1), "$1", "never $0 for a payment that is short");
+	}
+
 	/// DEBT-2.1 and DEBT-5 L-1, L-4, L-5, L-9.
 	#[test]
 	fn principal_is_what_the_other_parts_leave() {

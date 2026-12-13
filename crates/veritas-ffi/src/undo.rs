@@ -153,6 +153,10 @@ impl Command {
 
 			Command::SetEntityName { .. } => UndoName::ChangeStatementName,
 			Command::SetCurrency { .. } => UndoName::ChangeCurrency,
+			Command::SetNumberFormat { .. } => UndoName::ChangeNumberFormat,
+			Command::SetHideFraction { .. } => UndoName::ChangeDecimalPlaces,
+			Command::SetSymbolPosition { .. } => UndoName::ChangeSymbolPosition,
+			Command::SetSymbolSpace { .. } => UndoName::ChangeSymbolSpacing,
 			Command::SetTypicalDeposit { .. } => UndoName::ChangeTypicalDeposit,
 			Command::SetCategoryTaxBucket { .. } => UndoName::ChangeTaxBucket,
 			Command::SetTaxTag { .. } => UndoName::ChangeTaxTag,

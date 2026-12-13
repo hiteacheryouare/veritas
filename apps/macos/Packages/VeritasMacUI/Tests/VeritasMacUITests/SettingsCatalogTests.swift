@@ -43,6 +43,30 @@ struct SettingsCatalogTests {
 		#expect(SettingsCatalog.search("RÉTENTION", groups: SettingsGroup.allCases).contains { $0.target == "snapshots.hourly" })
 	}
 
+	@Test func theNumberFormatIsFoundByWhatItChanges() {
+		for query in ["decimal", "comma", "thousands", "separator", "format"] {
+			let targets = SettingsCatalog.search(query, groups: SettingsGroup.allCases).map(\.target)
+			#expect(targets.contains("budget.numberFormat"), Comment(rawValue: query))
+		}
+		#expect(SettingsCatalog.search("hide decimal", groups: SettingsGroup.allCases).first?.target == "budget.hideDecimals")
+	}
+
+	@Test func theSymbolControlsAreFoundWhileTheBudgetHasACurrency() {
+		for query in ["symbol", "symbol position", "space symbol"] {
+			let targets = SettingsCatalog.search(query, groups: SettingsGroup.allCases).map(\.target)
+			#expect(targets.contains("budget.symbolPosition") || targets.contains("budget.symbolSpace"), Comment(rawValue: query))
+		}
+		#expect(SettingsCatalog.search("symbol position", groups: SettingsGroup.allCases).contains { $0.target == "budget.symbolPosition" })
+		#expect(SettingsCatalog.search("add space", groups: SettingsGroup.allCases).contains { $0.target == "budget.symbolSpace" })
+	}
+
+	@Test func theSymbolControlsAreNotOfferedWithoutACurrency() {
+		let targets = SettingsCatalog.search("symbol", groups: SettingsGroup.allCases, hasCurrency: false).map(\.target)
+		#expect(!targets.contains("budget.symbolPosition"))
+		#expect(!targets.contains("budget.symbolSpace"))
+		#expect(targets.contains("budget.currency"))
+	}
+
 	@Test func everyEntryTargetIsUnique() {
 		let targets = SettingsCatalog.entries().map(\.target)
 		#expect(Set(targets).count == targets.count)

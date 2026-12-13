@@ -906,6 +906,30 @@ public final class WorkspaceModel {
 		await perform(.setCurrency(code: code))
 	}
 
+	/// Settings, Number format (CLS-12.24). One undo step; only how amounts are shown changes.
+	@discardableResult
+	public func setNumberFormat(_ style: NumberStyle) async -> Bool {
+		await perform(.setNumberFormat(style: style))
+	}
+
+	/// Settings, Hide decimal places (CLS-12.24).
+	@discardableResult
+	public func setHideFraction(_ hidden: Bool) async -> Bool {
+		await perform(.setHideFraction(hidden: hidden))
+	}
+
+	/// Settings, Symbol position (CLS-12.24).
+	@discardableResult
+	public func setSymbolFirst(_ symbolFirst: Bool) async -> Bool {
+		await perform(.setSymbolPosition(symbolFirst: symbolFirst))
+	}
+
+	/// Settings, Add space between amount and symbol (CLS-12.24).
+	@discardableResult
+	public func setSymbolSpace(_ space: Bool) async -> Bool {
+		await perform(.setSymbolSpace(space: space))
+	}
+
 	/// A command from a sheet that shows the core's `Invalid` message beside
 	/// its own fields. Every other error is shown as `perform` shows it.
 	@discardableResult

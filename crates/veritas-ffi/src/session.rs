@@ -2512,6 +2512,59 @@ pub(crate) mod tests {
 			.to_string()
 	}
 
+	/// CLS-12.24: exports and the `#goal` note write 2 decimals, a dot, no
+	/// separators and no symbol, whatever the four format controls hold.
+	#[test]
+	fn the_format_controls_change_no_export_and_no_goal_note() {
+		let (_scratch, core) = imported("goal-create");
+		let token = veritas_session::CancelToken::default();
+		core.perform(Command::SetCurrency {
+			code: "USD".to_owned(),
+		})
+		.unwrap();
+		let exports = |core: &Core<veritas_actual::Store>| {
+			(
+				core.export_csv(&token).unwrap().bytes,
+				core.export_ofx(1_769_947_200, &token).unwrap().bytes,
+				core.export_json(&token).unwrap().bytes,
+			)
+		};
+		let (csv, ofx, json) = exports(&core);
+
+		for command in [
+			Command::SetNumberFormat {
+				style: crate::NumberStyle::DotComma,
+			},
+			Command::SetHideFraction { hidden: true },
+			Command::SetSymbolPosition {
+				symbol_first: false,
+			},
+			Command::SetSymbolSpace { space: true },
+		] {
+			core.perform(command).unwrap();
+		}
+		let (csv_after, ofx_after, json_after) = exports(&core);
+		assert_eq!(csv_after, csv, "a CSV export is byte for byte the same");
+		assert_eq!(ofx_after, ofx, "and so is the OFX file");
+
+		let parse = |bytes: &[u8]| serde_json::from_slice::<serde_json::Value>(bytes).unwrap();
+		let (mut before, mut after) = (parse(&json), parse(&json_after));
+		assert_eq!(
+			after["budget"]["format"]["hide_fraction"], "true",
+			"the JSON file records the preferences themselves"
+		);
+		before["budget"].as_object_mut().unwrap().remove("format");
+		after["budget"].as_object_mut().unwrap().remove("format");
+		assert_eq!(after, before, "and none of its amounts change");
+
+		let id = new_goal(&core, "New laptop", 150_000, Some("2027-04-15"));
+		let goal = goal_of(&core, &id);
+		assert_eq!(
+			data(&core).notes[goal.category_id.as_str()].as_deref(),
+			Some("#goal 1500.00")
+		);
+	}
+
 	#[test]
 	fn a_new_goal_is_an_envelope_in_the_goals_group_with_actuals_long_term_goal() {
 		// R-GOAL-1, DEBT-8 Definitions, D36, G-1.

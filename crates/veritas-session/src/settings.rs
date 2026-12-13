@@ -89,6 +89,64 @@ pub fn set_currency(data: &BudgetData, code: &str) -> Result<Vec<Row>, CoreError
 	Ok(vec![Row::Format(format)])
 }
 
+/// Actual's `numberFormat` values (`loot-core/src/shared/util.ts`).
+const NUMBER_FORMATS: [&str; 5] = [
+	"comma-dot",
+	"dot-comma",
+	"space-comma",
+	"apostrophe-dot",
+	"comma-dot-in",
+];
+
+/// One preference of the format, changed on its own (CLS-12.24). Nothing is
+/// written when the preference already holds exactly that text.
+fn change_format(
+	data: &BudgetData,
+	change: impl FnOnce(&mut FormatPrefs),
+) -> Result<Vec<Row>, CoreError> {
+	let mut format = data.format.clone();
+	change(&mut format);
+	if format == data.format {
+		return Ok(Vec::new());
+	}
+	Ok(vec![Row::Format(format)])
+}
+
+/// `numberFormat`, one of Actual's five values; any other text is `Invalid`.
+pub fn set_number_format(data: &BudgetData, value: &str) -> Result<Vec<Row>, CoreError> {
+	if !NUMBER_FORMATS.contains(&value) {
+		return Err(CoreError::Invalid(format!(
+			"{value} isn't one of the number formats Veritas lists."
+		)));
+	}
+	change_format(data, |format| format.number_format = Some(value.to_owned()))
+}
+
+/// `hideFraction`, written as the text `true` or `false` whichever it is.
+pub fn set_hide_fraction(data: &BudgetData, hidden: bool) -> Result<Vec<Row>, CoreError> {
+	change_format(data, |format| {
+		format.hide_fraction = hidden;
+		format.hide_fraction_pref = Some(hidden.to_string());
+	})
+}
+
+/// `currencySymbolPosition`, `before` or `after`; any other text is `Invalid`.
+pub fn set_symbol_position(data: &BudgetData, value: &str) -> Result<Vec<Row>, CoreError> {
+	if !matches!(value, "before" | "after") {
+		return Err(CoreError::Invalid(format!(
+			"{value} isn't a symbol position. Choose before or after."
+		)));
+	}
+	change_format(data, |format| {
+		format.symbol_position = Some(value.to_owned())
+	})
+}
+
+/// `currencySpaceBetweenAmountAndSymbol`, written as `true` or `false`.
+pub fn set_symbol_space(data: &BudgetData, space: bool) -> Result<Vec<Row>, CoreError> {
+	change_format(data, |format| format.symbol_space = Some(space.to_string()))
+}
+
 /// Unicode's mandatory breaks (UAX #14 BK, CR, LF, NL): LF, VT, FF, CR, NEL,
 /// LINE SEPARATOR and PARAGRAPH SEPARATOR.
 fn is_line_break(c: char) -> bool {
@@ -172,6 +230,251 @@ mod tests {
 			set_currency(&data, "XXX"),
 			Err(CoreError::Invalid(_))
 		));
+	}
+
+	fn written(rows: Result<Vec<Row>, CoreError>) -> FormatPrefs {
+		match rows.unwrap().as_slice() {
+			[Row::Format(format)] => format.clone(),
+			other => panic!("expected one format row, got {other:?}"),
+		}
+	}
+
+	fn usd() -> BudgetData {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		data.format = chosen(&data, "USD");
+		data
+	}
+
+	#[test]
+	fn cls_12_24_each_control_writes_its_own_preference_and_no_other() {
+		let data = usd();
+		let before = data.format.clone();
+
+		let format = written(set_number_format(&data, "dot-comma"));
+		assert_eq!(format.number_format.as_deref(), Some("dot-comma"));
+		assert_eq!(
+			FormatPrefs {
+				number_format: before.number_format.clone(),
+				..format
+			},
+			before
+		);
+
+		let format = written(set_hide_fraction(&data, true));
+		assert!(format.hide_fraction);
+		assert_eq!(format.hide_fraction_pref.as_deref(), Some("true"));
+		assert_eq!(
+			FormatPrefs {
+				hide_fraction: false,
+				hide_fraction_pref: before.hide_fraction_pref.clone(),
+				..format
+			},
+			before
+		);
+
+		let format = written(set_symbol_position(&data, "after"));
+		assert_eq!(format.symbol_position.as_deref(), Some("after"));
+		assert_eq!(
+			FormatPrefs {
+				symbol_position: before.symbol_position.clone(),
+				..format
+			},
+			before
+		);
+
+		let format = written(set_symbol_space(&data, true));
+		assert_eq!(format.symbol_space.as_deref(), Some("true"));
+		assert_eq!(
+			FormatPrefs {
+				symbol_space: before.symbol_space.clone(),
+				..format
+			},
+			before
+		);
+	}
+
+	#[test]
+	fn cls_12_24_the_currency_code_is_never_touched() {
+		let data = usd();
+		for rows in [
+			set_number_format(&data, "space-comma"),
+			set_hide_fraction(&data, true),
+			set_symbol_position(&data, "after"),
+			set_symbol_space(&data, true),
+		] {
+			assert_eq!(written(rows).currency_code.as_deref(), Some("USD"));
+		}
+		let none = BudgetData::empty(BudgetType::Envelope);
+		assert_eq!(written(set_hide_fraction(&none, true)).currency_code, None);
+	}
+
+	#[test]
+	fn cls_12_24_all_five_number_formats_are_accepted_and_nothing_else() {
+		let data = usd();
+		for value in ["dot-comma", "space-comma", "apostrophe-dot", "comma-dot-in"] {
+			assert_eq!(
+				written(set_number_format(&data, value))
+					.number_format
+					.as_deref(),
+				Some(value)
+			);
+		}
+		assert_eq!(
+			set_number_format(&data, "comma-dot").unwrap(),
+			Vec::new(),
+			"USD already stores comma-dot"
+		);
+		for value in ["", "comma-dot ", "COMMA-DOT", "dot comma", "indian"] {
+			assert!(
+				matches!(set_number_format(&data, value), Err(CoreError::Invalid(_))),
+				"{value:?}"
+			);
+		}
+	}
+
+	#[test]
+	fn cls_12_24_only_before_and_after_are_symbol_positions() {
+		let data = usd();
+		assert!(set_symbol_position(&data, "after").is_ok());
+		for value in ["", "Before", "left", "after "] {
+			assert!(
+				matches!(
+					set_symbol_position(&data, value),
+					Err(CoreError::Invalid(_))
+				),
+				"{value:?}"
+			);
+		}
+	}
+
+	#[test]
+	fn cls_12_24_the_value_already_stored_is_no_change() {
+		let mut data = usd();
+		assert_eq!(set_number_format(&data, "comma-dot").unwrap(), Vec::new());
+		assert_eq!(set_hide_fraction(&data, false).unwrap(), Vec::new());
+		assert_eq!(set_symbol_position(&data, "before").unwrap(), Vec::new());
+		assert_eq!(set_symbol_space(&data, false).unwrap(), Vec::new());
+
+		data.format = written(set_symbol_space(&data, true));
+		assert_eq!(set_symbol_space(&data, true).unwrap(), Vec::new());
+		assert_eq!(set_symbol_space(&data, false).unwrap().len(), 1);
+	}
+
+	#[test]
+	fn cls_12_24_an_absent_preference_is_not_the_text_it_reads_as() {
+		let mut data = usd();
+		data.format.hide_fraction_pref = None;
+		data.format.symbol_position = None;
+		data.format.symbol_space = None;
+		data.format.number_format = None;
+		assert_eq!(
+			written(set_hide_fraction(&data, false))
+				.hide_fraction_pref
+				.as_deref(),
+			Some("false")
+		);
+		assert_eq!(
+			written(set_symbol_position(&data, "before"))
+				.symbol_position
+				.as_deref(),
+			Some("before")
+		);
+		assert_eq!(
+			written(set_symbol_space(&data, false))
+				.symbol_space
+				.as_deref(),
+			Some("false")
+		);
+		assert_eq!(
+			written(set_number_format(&data, "comma-dot"))
+				.number_format
+				.as_deref(),
+			Some("comma-dot")
+		);
+	}
+
+	#[test]
+	fn cls_12_24_a_later_currency_choice_overwrites_them() {
+		let mut data = usd();
+		data.format = written(set_number_format(&data, "dot-comma"));
+		data.format = written(set_symbol_position(&data, "after"));
+		data.format = written(set_symbol_space(&data, true));
+		data.format = written(set_hide_fraction(&data, true));
+		assert_eq!(
+			chosen(&data, "USD"),
+			chosen(&BudgetData::empty(BudgetType::Envelope), "USD")
+		);
+	}
+
+	#[test]
+	fn cls_12_24_worked_example() {
+		use veritas_domain::Money;
+		use veritas_engine::currency_text;
+
+		let stored = Money::from_minor(123_456);
+		let mut data = usd();
+		assert_eq!(currency_text(stored, &data.format), "$1,234.56");
+
+		data.format = written(set_number_format(&data, "dot-comma"));
+		assert_eq!(currency_text(stored, &data.format), "$1.234,56");
+
+		data.format = written(set_number_format(&data, "comma-dot"));
+		data.format = written(set_hide_fraction(&data, true));
+		assert_eq!(currency_text(stored, &data.format), "$1,235");
+
+		data.format = written(set_hide_fraction(&data, false));
+		data.format = written(set_symbol_position(&data, "after"));
+		data.format = written(set_symbol_space(&data, true));
+		assert_eq!(currency_text(stored, &data.format), "1,234.56\u{202F}$");
+
+		data.format = written(set_number_format(&data, "dot-comma"));
+		data.format = written(set_hide_fraction(&data, true));
+		assert_eq!(currency_text(stored, &data.format), "1.235\u{202F}$");
+
+		data.format = usd().format;
+		data.format = written(set_hide_fraction(&data, true));
+		let shown = |minor| currency_text(Money::from_minor(minor), &data.format);
+		assert_eq!(shown(123_450), "$1,235", "the tie goes up");
+		assert_eq!(
+			shown(-123_450),
+			"\u{2212}$1,235",
+			"and away from zero below it"
+		);
+		assert_eq!(shown(123_449), "$1,234");
+		assert_eq!(shown(-20), "$0", "no minus on a zero");
+	}
+
+	#[test]
+	fn cls_12_24_a_currency_with_no_places_shows_none_whether_hiding_is_on_or_off() {
+		use veritas_domain::Money;
+		use veritas_engine::currency_text;
+
+		let stored = Money::from_minor(150_050);
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		data.format = chosen(&data, "JPY");
+		assert!(data.format.hide_fraction);
+		assert_eq!(currency_text(stored, &data.format), "\u{a5}1,501");
+		data.format = written(set_hide_fraction(&data, false));
+		assert_eq!(data.format.hide_fraction_pref.as_deref(), Some("false"));
+		assert_eq!(currency_text(stored, &data.format), "\u{a5}1,501");
+	}
+
+	#[test]
+	fn cls_12_24_yen_then_none_keeps_hiding_until_it_is_turned_off() {
+		use veritas_domain::Money;
+		use veritas_engine::currency_text;
+
+		let stored = Money::from_minor(150_050);
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		data.format = chosen(&data, "JPY");
+		data.format = chosen(&data, "");
+		assert_eq!(currency_text(stored, &data.format), "1,501");
+		data.format = written(set_hide_fraction(&data, false));
+		assert_eq!(
+			currency_text(stored, &data.format),
+			"1,500.50",
+			"None has 2 places, as Actual's table says"
+		);
 	}
 
 	#[test]

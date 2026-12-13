@@ -14,7 +14,7 @@ use crate::forecast::{ScenarioChange, core_change};
 
 use crate::accounts::TransactionDraft;
 use crate::bills::BillDraft;
-use crate::records::NewAccount;
+use crate::records::{NewAccount, NumberStyle};
 
 use veritas_engine::EnvelopeSheet;
 
@@ -535,6 +535,26 @@ pub enum Command {
 	/// `format` entity.
 	SetCurrency {
 		code: String,
+	},
+	/// v56. `numberFormat` alone (CLS-12.24); the budget's own style is no
+	/// change. Actual's preference row; the `format` entity.
+	SetNumberFormat {
+		style: NumberStyle,
+	},
+	/// v56. `hideFraction` alone, written as `true` or `false` (CLS-12.24);
+	/// the `format` entity.
+	SetHideFraction {
+		hidden: bool,
+	},
+	/// v56. `currencySymbolPosition` alone: `before` when `symbol_first`, else
+	/// `after` (CLS-12.24); the `format` entity.
+	SetSymbolPosition {
+		symbol_first: bool,
+	},
+	/// v56. `currencySpaceBetweenAmountAndSymbol` alone, written as `true` or
+	/// `false` (CLS-12.24); the `format` entity.
+	SetSymbolSpace {
+		space: bool,
 	},
 	/// v46. The typical deposit: net take-home pay as the bank shows it,
 	/// never gross, how often it lands and the account it lands in. `nil`
@@ -1512,6 +1532,22 @@ impl Command {
 				veritas_session::settings::set_entity_name(data, name)
 			}
 			Command::SetCurrency { code } => veritas_session::settings::set_currency(data, code),
+			Command::SetNumberFormat { style } => veritas_session::settings::set_number_format(
+				data,
+				veritas_domain::NumberStyle::from(*style).actual_value(),
+			),
+			Command::SetHideFraction { hidden } => {
+				veritas_session::settings::set_hide_fraction(data, *hidden)
+			}
+			Command::SetSymbolPosition { symbol_first } => {
+				veritas_session::settings::set_symbol_position(
+					data,
+					if *symbol_first { "before" } else { "after" },
+				)
+			}
+			Command::SetSymbolSpace { space } => {
+				veritas_session::settings::set_symbol_space(data, *space)
+			}
 			Command::SetTypicalDeposit { deposit } => {
 				veritas_session::typical_deposit::set_typical_deposit(
 					data,
