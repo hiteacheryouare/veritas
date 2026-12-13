@@ -402,7 +402,11 @@ final class RegisterNSTable: NSTableView {
 		let point = convert(event.locationInWindow, from: nil)
 		let index = row(at: point)
 		let column = column(at: point)
-		if index >= 0, column >= 0, (view(atColumn: column, row: index, makeIfNecessary: false) as? RegisterCell)?.pressClearedToggle() == true { return }
+		if index >= 0, column >= 0, let cell = view(atColumn: column, row: index, makeIfNecessary: false) as? RegisterCell,
+		   cell.takesClearedClick(at: cell.convert(point, from: self)) {
+			cell.pressClearedToggle(with: event)
+			return
+		}
 		super.mouseDown(with: event)
 	}
 
@@ -433,13 +437,15 @@ final class ClosureMenuItem: NSMenuItem {
 }
 
 /// A cell's text, which is never the view a point lands on, so the table answers for it.
+/// The accessibility server (`AXUIElementCopyElementAtPosition`) needs this,
+/// though `NSWindow.accessibilityHitTest` in a unit test resolves without it.
 final class RegisterLabel: NSTextField {
 	override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
 /// The cleared glyph, which a point never lands on, so the table answers for it.
 /// A control that a point lands on is answered with its own cell, which a
-/// client can't map back to the table. The table presses it on a click.
+/// client can't map back to the table. The table hands it a click on its glyph.
 final class RegisterClearedButton: NSButton {
 	override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
@@ -491,11 +497,14 @@ final class RegisterCell: NSTableCellView {
 		}
 	}
 
-	/// The cleared toggle takes a click anywhere in its cell, as its button did.
-	func pressClearedToggle() -> Bool {
-		guard column == .cleared else { return false }
-		button.performClick(nil)
-		return true
+	/// Whether a click lands on an enabled cleared glyph, the only place its button took one.
+	func takesClearedClick(at point: NSPoint) -> Bool {
+		column == .cleared && row != nil && button.isEnabled && button.frame.contains(point)
+	}
+
+	/// The button never gets the click through a hit test, so the table gives it the event to track.
+	func pressClearedToggle(with event: NSEvent) {
+		button.mouseDown(with: event)
 	}
 
 	/// Right-clicking a tag's chip offers its color; anywhere else the row's own menu.

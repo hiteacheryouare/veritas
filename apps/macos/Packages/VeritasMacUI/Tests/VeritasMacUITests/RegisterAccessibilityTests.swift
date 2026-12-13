@@ -161,6 +161,30 @@ struct RegisterAccessibilityTests {
 		}
 	}
 
+	@Test func onlyAClickOnAnEnabledClearedGlyphIsTakenByItsToggle() async throws {
+		let (model, host, window) = await register()
+		defer { window.close() }
+		let table = try #require(Self.table(in: host))
+		let cleared = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.cleared.rawValue))
+		let editable = try #require((0..<model.loadedRows.count).first { model.loadedRow(at: $0)?.reconciled == false })
+		let reconciled = try #require((0..<model.loadedRows.count).first { model.loadedRow(at: $0)?.reconciled == true })
+		func cell(_ index: Int) throws -> RegisterCell {
+			table.scrollRowToVisible(index)
+			host.layoutSubtreeIfNeeded()
+			let cell = try #require(table.view(atColumn: cleared, row: index, makeIfNecessary: true) as? RegisterCell)
+			cell.layoutSubtreeIfNeeded()
+			return cell
+		}
+		let open = try cell(editable)
+		let glyph = try #require(open.subviews.first { $0 is RegisterClearedButton })
+		#expect(open.takesClearedClick(at: Self.center(glyph.frame)), "the glyph of a row that can change")
+		#expect(!open.takesClearedClick(at: NSPoint(x: 1, y: open.bounds.midY)), "the cell's margin selects the row")
+		#expect(!open.takesClearedClick(at: NSPoint(x: open.bounds.midX, y: 1)))
+		let locked = try cell(reconciled)
+		let lockedGlyph = try #require(locked.subviews.first { $0 is RegisterClearedButton })
+		#expect(!locked.takesClearedClick(at: Self.center(lockedGlyph.frame)), "a reconciled row's glyph selects the row")
+	}
+
 	private static func center(_ rect: NSRect) -> NSPoint {
 		NSPoint(x: rect.midX, y: rect.midY)
 	}
