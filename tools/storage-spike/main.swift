@@ -56,7 +56,12 @@ final class Spike: NSObject, NSApplicationDelegate {
 		output.string = log.joined(separator: "\n")
 		output.scrollToEndOfDocument(nil)
 		let url = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("spike-results.txt")
-		try? log.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+		if !FileManager.default.fileExists(atPath: url.path) { FileManager.default.createFile(atPath: url.path, contents: nil) }
+		if let handle = try? FileHandle(forWritingTo: url) {
+			handle.seekToEndOfFile()
+			handle.write(Data("\(ISO8601DateFormatter().string(from: Date())) \(line)\n".utf8))
+			try? handle.close()
+		}
 	}
 
 	var targets: [Target] {
@@ -73,7 +78,9 @@ final class Spike: NSObject, NSApplicationDelegate {
 		panel.begin { response in
 			guard response == .OK, let url = panel.url else { return }
 			do {
-				self.firstError = (try? replaceDatabase(url, generation: UUID().uuidString)).map { _ in "" } ?? "first save failed"
+				let inPlace = inPlaceWrite(url)
+				do { try replaceDatabase(url, generation: UUID().uuidString); self.firstError = "first save via temp+move ok" } catch { self.firstError = "first save via temp+move FAILED \(describe(error))" }
+				self.say("in-place SQLite write at the destination with this grant: \(inPlace)")
 				let mark = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
 				self.targets.append(Target(label: url.path, bookmark: mark, isFolder: false))
 				self.say("added file target \(url.path) \(self.firstError)")
@@ -157,22 +164,27 @@ final class Spike: NSObject, NSApplicationDelegate {
 		if target.isFolder && !FileManager.default.fileExists(atPath: doc.path) {
 			do { try replaceDatabase(doc, generation: UUID().uuidString) } catch { return lines[0] + "\n create failed: \(describe(error))" }
 		}
-		var landed = 0, failures: [String: Int] = [:], readBack = 0, resolves = 0, sidecars = 0
+		var landed = 0, failures: [String: Int] = [:], readBack = 0, resolves = 0, staleCount = 0, sidecars = 0, journalSeen = 0
 		var mark = target.bookmark
 		let start = Date()
 		for _ in 0..<iterations {
 			let gen = UUID().uuidString
 			do {
+				let preSwap = mark
 				try replaceDatabase(doc, generation: gen)
 				landed += 1
 				if (try? readGeneration(doc)) == gen { readBack += 1 }
+				var s = false
+				if let back = try? URL(resolvingBookmarkData: preSwap, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &s) {
+					let file = target.isFolder ? back.appendingPathComponent("Spike.veritas") : back
+					if file.standardizedFileURL.path == doc.standardizedFileURL.path, (try? readGeneration(file)) == gen { resolves += 1 }
+					if s { staleCount += 1 }
+				}
 				if !target.isFolder {
 					mark = try doc.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
-					var s = false
-					if let back = try? URL(resolvingBookmarkData: mark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &s), back.standardizedFileURL.path == doc.standardizedFileURL.path { resolves += 1 }
-				} else {
-					resolves += 1
 				}
+				let parent = doc.deletingLastPathComponent()
+				if let names = try? FileManager.default.contentsOfDirectory(atPath: parent.path), names.contains(where: { $0.hasPrefix(doc.lastPathComponent + "-") }) { journalSeen += 1 }
 			} catch {
 				failures[describe(error), default: 0] += 1
 			}
@@ -191,12 +203,24 @@ final class Spike: NSObject, NSApplicationDelegate {
 		}
 		do {
 			let versions = NSFileVersion.unresolvedConflictVersionsOfItem(at: doc)
-			lines.append(" NSFileVersion.unresolvedConflictVersionsOfItem: callable, \(versions?.count ?? 0) versions")
+			lines.append(" NSFileVersion.unresolvedConflictVersionsOfItem: \(versions.map { "returned \($0.count) versions" } ?? "returned nil")")
 		}
-		lines.append(" saves landed \(landed)/\(iterations), generation read back \(readBack), bookmark resolves after save \(resolves), lease sidecar write+delete \(target.isFolder ? "\(sidecars)/10" : "n/a (file grant)"), \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
+		lines.append(" sidecar check after each save (directory listing, \(target.isFolder ? "folder grant" : "file grant; may be denied")): a file named \(doc.lastPathComponent)-* seen after \(journalSeen) saves")
+		lines.append(" saves landed \(landed)/\(iterations), generation read back \(readBack), pre-swap bookmark resolves to the new file \(resolves) (stale \(staleCount)), lease sidecar write+delete \(target.isFolder ? "\(sidecars)/10" : "n/a (file grant)"), \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
 		for (error, count) in failures { lines.append(" FAIL x\(count): \(error)") }
 		return lines.joined(separator: "\n")
 	}
+}
+
+func inPlaceWrite(_ url: URL) -> String {
+	var db: OpaquePointer?
+	guard sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil) == SQLITE_OK else {
+		defer { sqlite3_close(db) }
+		return "open failed: \(String(cString: sqlite3_errmsg(db)))"
+	}
+	defer { sqlite3_close(db) }
+	let rc = sqlite3_exec(db, "PRAGMA journal_mode=DELETE; BEGIN IMMEDIATE; CREATE TABLE probe(x) STRICT; COMMIT;", nil, nil, nil)
+	return rc == SQLITE_OK ? "succeeded" : "failed: \(String(cString: sqlite3_errmsg(db))) (code \(rc))"
 }
 
 func replaceDatabase(_ doc: URL, generation: String) throws {
