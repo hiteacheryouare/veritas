@@ -1477,6 +1477,7 @@ dependencies = [
 name = "veritas-store"
 version = "0.1.0"
 dependencies = [
+ "rusqlite",
  "uuid",
  "veritas-domain",
 ]

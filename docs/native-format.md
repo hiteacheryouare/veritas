@@ -1,0 +1,279 @@
+# The Veritas native format
+
+A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 1, which `crates/veritas-store/src/schema/v1.sql` creates.
+
+Open it without changing it:
+
+```sh
+sqlite3 'file:Household.veritas?mode=ro&immutable=1'
+```
+
+## The file
+
+- `PRAGMA application_id` is `0x56455249` ("VERI"). A SQLite file without it isn't a Veritas document.
+- The document is always in rollback-journal mode (`journal_mode=DELETE`), complete and checkpointed. No `-wal`, `-shm` or `-journal` file sits next to it, because Veritas never opens it for writing: it edits a working copy and writes a whole new file for each save, which the app swaps into place.
+- Every table is `STRICT`. Foreign keys exist only between tables that Veritas alone writes (section 2 of D85). In version 1 that is one: `scenario_events.scenario_id` → `scenarios.id`.
+- Booleans are `INTEGER` 0 or 1. Money is `INTEGER` minor units at 2 implied decimals in every currency (D83). Dates are `INTEGER` `YYYYMMDD` and months `INTEGER` `YYYYMM`; a year before 1 or after 9999 is stored as `year * 10000 + month * 100 + day`, read back with floor division. Ids are `TEXT`, kept exactly as Actual stored them for imported rows, usually lowercase UUIDv4.
+- References into tables that round-trip through Actual (accounts, categories, payees, transactions, schedules, rules and the rest) carry no foreign key, even from a Veritas-only table. Actual can hard-delete those rows (Reset sync), and real files hold dangling references that Actual opens fine. Veritas keeps the id as stored and its audit reports the dangling ones.
+
+## Versioning
+
+### `schema_migrations`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `version` | INTEGER, key | A migration the file has, from 1 |
+| `applied_at` | INTEGER | Unix milliseconds |
+
+Migrations are forward-only and compiled into Veritas. A working copy from an older Veritas is migrated when it opens. A document whose highest version is newer than the running Veritas knows opens read-only, and is never written.
+
+## The document record
+
+### `document`
+
+Exactly one row.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | INTEGER, key | Always 1 |
+| `budget_id` | TEXT | A UUIDv4, new for every new budget, import, Save As and Duplicate. A copy made outside Veritas keeps it. |
+| `generation` | TEXT | A UUIDv4 minted by every save. Generations are random, never counted. |
+| `lineage` | TEXT | A JSON array of the last 64 generations this file carried, newest first, `generation` first |
+| `saved_by` | TEXT | The name of the device that last saved it, or NULL before the first save |
+| `saved_at` | INTEGER | When, in Unix milliseconds, or NULL |
+
+A file *descends from* generation `g` when `g` is in its `lineage`. Two files of one budget where neither descends from the other are a conflict. A lineage that doesn't reach back far enough to decide counts as diverged.
+
+### `origin`
+
+The Actual export the budget was imported from, kept read-only so that export can replay native edits onto it and every column, table and rule action Veritas doesn't model survives (D85 section 3).
+
+| Column | Type | Meaning |
+|---|---|---|
+| `sha256` | TEXT, key | Lowercase hex SHA-256 of `bytes` |
+| `file` | TEXT, unique | `db.sqlite` or `metadata.json` |
+| `bytes` | BLOB | The file as it was in the zip |
+
+A budget made in Veritas has only `metadata.json`, and exports onto the Actual template Veritas pins.
+
+### `schedule_date_writes`
+
+Actual stores a schedule's next date as two writes, a local date and, for a reset, a base date. The budget model holds one date, so state alone can't say which write happened. Export replays these in order.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `seq` | INTEGER, key | Order of the writes |
+| `schedule_id` | TEXT | The schedule |
+| `kind` | TEXT | `local` or `reset` |
+| `next_date` | INTEGER | The date written, or NULL |
+
+## The budget
+
+Version 1 mirrors the budget model Veritas's engine reads (`BudgetData` in `crates/veritas-domain/src/model.rs`), one table per collection. Tombstoned rows are kept, as Actual keeps them.
+
+### `budget`
+
+One row: the budget type and Actual's synced number-format preferences.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | INTEGER, key | Always 1 |
+| `budget_type` | TEXT | `envelope` or `tracking` |
+| `number_format` | TEXT | Actual's `numberFormat`, such as `comma-dot` |
+| `hide_fraction` | INTEGER | Whether amounts hide their fraction, as Actual reads `hide_fraction_pref` |
+| `hide_fraction_pref` | TEXT | The stored `hideFraction` text, or NULL when unset |
+| `currency_code` | TEXT | `defaultCurrencyCode` |
+| `symbol_position` | TEXT | `before` or `after`, or another value a newer Actual writes |
+| `symbol_space` | TEXT | `true` or `false` |
+
+### `accounts`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, key | |
+| `name` | TEXT | |
+| `off_budget` | INTEGER | |
+| `closed` | INTEGER | |
+| `group_id` | TEXT | An `account_groups` id, or NULL |
+| `sort_order` | REAL | |
+| `tombstone` | INTEGER | |
+| `last_reconciled` | TEXT | Epoch milliseconds as text, as Actual stores it |
+
+### `account_groups`
+
+`id` (TEXT, key), `name` (TEXT), `sort_order` (REAL), `tombstone` (INTEGER).
+
+### `category_groups`
+
+`id` (TEXT, key), `name`, `is_income`, `hidden`, `sort_order` (REAL), `tombstone`.
+
+### `categories`
+
+`id` (TEXT, key), `name`, `group_id` (a `category_groups` id), `is_income`, `hidden`, `sort_order` (REAL), `tombstone`.
+
+### `payees`
+
+`id` (TEXT, key), `name`, `transfer_account_id` (the account this payee transfers to, or NULL), `favorite`, `learn_categories`, `tombstone`.
+
+### `transactions`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, key | |
+| `account_id` | TEXT | |
+| `date` | INTEGER | `YYYYMMDD` |
+| `amount` | INTEGER | Minor units, negative for money out |
+| `payee_id` | TEXT | |
+| `imported_payee` | TEXT | The bank's payee text |
+| `category_id` | TEXT | |
+| `notes` | TEXT | |
+| `cleared` | INTEGER | |
+| `reconciled` | INTEGER | |
+| `split` | TEXT | `none`, `parent` or `child` |
+| `parent_id` | TEXT | Set exactly when `split` is `child` |
+| `transfer_id` | TEXT | The other leg of a transfer |
+| `schedule_id` | TEXT | |
+| `starting_balance` | INTEGER | |
+| `sort_order` | REAL | |
+| `tombstone` | INTEGER | |
+| `split_error` | TEXT | A split parent's stored error JSON |
+
+### `budget_cells`
+
+One envelope in one month. Key (`month`, `category_id`).
+
+`month` (INTEGER `YYYYMM`), `category_id`, `budgeted` (INTEGER), `carryover`, `goal` (INTEGER or NULL), `long_goal`.
+
+### `holds`
+
+Actual's manual hold for next month. `month` (INTEGER, key), `amount` (INTEGER, or NULL for a row that ignores the automatic hold).
+
+### `rules`
+
+`id` (TEXT, key), `stage` (`pre`, `default` or `post`), `conditions_op` (`and` or `or`), `conditions` and `actions` (Actual's JSON text, byte for byte), `tombstone`.
+
+### `schedules`
+
+`id` (TEXT, key), `name`, `rule_id`, `posts_transaction`, `completed`, `next_date` (INTEGER or NULL), `tombstone`.
+
+### `schedule_json_paths`
+
+Where each schedule condition sits in its rule. `schedule_id` (TEXT, key), and the JSON paths `payee`, `account`, `amount`, `date`.
+
+### `schedule_meta`
+
+How Veritas labels a bill. `schedule_id` (TEXT, key), `paused`, `display_name`, `icon`.
+
+### `tags`
+
+`id` (TEXT, key), `name`, `color`, `description`, `hidden`, `tombstone`.
+
+### `notes`
+
+`id` (TEXT, key: a category or account id, `account-<id>`, `budget-<month>`, …), `note` (TEXT, NULL for a cleared note).
+
+### `category_mapping` and `payee_mapping`
+
+What each id reads as, including self-mappings. `id` (TEXT, key), `target_id` (TEXT).
+
+### `category_meta`
+
+`category_id` (TEXT, key), `kind` (`income`, `expense`, `debt_principal`, `savings` or NULL), `tax_bucket` (TEXT), `archived_on` (INTEGER date).
+
+### `account_meta`
+
+`account_id` (TEXT, key), `kind` (`asset`, `liability` or NULL), `loan_rate_bps` (INTEGER), `loan_payment` (INTEGER), `loan_payment_day` (INTEGER 0 to 255), `lender`, `label`.
+
+### `transaction_meta`
+
+`transaction_id` (TEXT, key), `adjustment`, `needs_actual` (why a row may need a look in Actual).
+
+### `loan_payment_parts`
+
+`id` (TEXT, key), `payment_id` (the split), `line_id` (its expense child), `part` (`interest`, `escrow` or `fees`), `tombstone`.
+
+### `tax_tags`
+
+`tag` (TEXT, key, without `#`), `bucket` (TEXT).
+
+### `settings`
+
+`key` (TEXT, key), `value` (TEXT). The keys Veritas sets: `entity_name`, `migration.offered`, `migration.dismissed`, `amount_scale`, `paycheck.typical_deposit`, `import.csv.mappings`.
+
+### `goals`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, key | |
+| `category_id` | TEXT | |
+| `target` | INTEGER | |
+| `target_date` | INTEGER | |
+| `icon` | TEXT | |
+| `color` | TEXT | |
+| `status` | TEXT | `active`, `reached` or `closed` |
+| `reached_month` | INTEGER | |
+| `closed_month` | INTEGER | |
+| `released_to_category_id` | TEXT | |
+| `released` | INTEGER | |
+| `activity_seen_through` | INTEGER | |
+| `activity_seen_total` | INTEGER | |
+| `close_month_dismissed_available` | INTEGER | |
+
+### `custom_reports`
+
+Actual's saved reports, column for column as Actual stores them: `id` (TEXT, key), `name`, `start_date`, `end_date`, `date_static`, `date_range`, `mode`, `group_by`, `balance_type`, `show_empty`, `show_offbudget`, `show_hidden`, `show_uncategorized`, `selected_categories`, `graph_type`, `conditions`, `conditions_op`, `metadata`, `interval`, `color_scheme`, `tombstone`, `include_current`, `sort_by`, `trim_intervals`, `show_trend_lines`.
+
+### `dashboard_pages`
+
+`id` (TEXT, key), `name`, `tombstone`, `sort_order` (REAL).
+
+### `widgets`
+
+`id` (TEXT, key), `kind` (Actual's widget type, kept as text), `width`, `height`, `x`, `y`, `meta` (JSON text), `page_id`, `tombstone`.
+
+### `scenarios` and `scenario_events`
+
+What-if scenarios. `scenarios`: `id` (TEXT, key), `name`, `sort_order` (REAL), `created_at` (Unix milliseconds).
+
+`scenario_events`, key (`scenario_id`, `position`), in order:
+
+| Column | Type | Meaning |
+|---|---|---|
+| `scenario_id` | TEXT | Foreign key to `scenarios`, deleted with it |
+| `position` | INTEGER | Order within the scenario |
+| `id` | TEXT | |
+| `kind` | TEXT | `one_time`, `recurring`, `category_percent`, `income_change` or `goal_contribution` |
+| `on_date` | INTEGER | A one-time event's date, a recurring event's start |
+| `account_id` | TEXT | |
+| `category_id` | TEXT | |
+| `goal_id` | TEXT | |
+| `amount` | INTEGER | |
+| `percent_bp` | INTEGER | Basis points, for `category_percent` and a percentage `income_change` |
+| `start_month` | INTEGER | |
+| `end_month` | INTEGER | |
+| `every_months` | INTEGER | A recurring event's cadence: exactly one of these two |
+| `every_weeks` | INTEGER | |
+
+### `widget_overrides`
+
+`widget_id` (TEXT, key), `native_type`, `native_meta`, `fingerprint`.
+
+### `migration_applied`
+
+What each upgraded item's Revert restores. `item_key` (TEXT, key), `prior` (JSON text).
+
+### `account_types` and `category_templates`
+
+Actual's own values, read on import and never changed: `account_types` has `account_id` (TEXT, key) and `type`; `category_templates` has `category_id` (TEXT, key), `goal_def` and `template_settings`.
+
+### `account_identities`
+
+`account_id` (TEXT, key), `emoji`, `logo` (a bundled bank logo id), `image` (a PNG of at most 128 by 128 pixels).
+
+### `category_emoji`
+
+`category_id` (TEXT, key), `emoji` (NULL for a deliberate none).
+
+### `import_sources`
+
+Where each imported transaction came from. `transaction_id` (TEXT, key), `provider`, `account_id`, `external_id`, `fingerprint`, `batch_id`.
