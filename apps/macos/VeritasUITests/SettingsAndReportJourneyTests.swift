@@ -108,7 +108,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(app.buttons["settings.group.backups"].exists, "the sidebar stays while a section is open")
 	}
 
-	/// A switch-style toggle reaches XCUITest as a checkbox.
+	/// Settings' switch-style toggles reach XCUITest as checkboxes.
 	@MainActor
 	func testTheBudgetLayoutAndNudgeSectionsHoldTheirControls() {
 		let app = openSettings(group: "budget")

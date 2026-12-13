@@ -331,6 +331,7 @@ struct BalanceGraph: View {
 							callout(point)
 								.fixedSize()
 								.onGeometryChange(for: CGSize.self) { $0.size } action: { calloutSize = $0 }
+								.opacity(calloutSize == .zero ? 0 : 1)
 								.position(Self.calloutCenter(x: x, size: calloutSize, width: geometry.size.width))
 						}
 					}

@@ -24,7 +24,7 @@ struct StatementPacketSheet: View {
 		}
 		.frame(width: 780, height: 540)
 		.task { await model.loadChoices() }
-		.accessibilityIdentifier("statements.packet")
+		.containerIdentifier("statements.packet")
 	}
 
 	private var pageList: some View {

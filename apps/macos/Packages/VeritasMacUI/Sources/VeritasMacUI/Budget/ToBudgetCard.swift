@@ -156,7 +156,6 @@ struct ToBudgetCard: View {
 				.foregroundStyle(ink)
 				.lineLimit(1)
 				.minimumScaleFactor(0.5)
-				.accessibilityIdentifier("budget.allAssigned")
 		}
 	}
 }

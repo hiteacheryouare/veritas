@@ -76,8 +76,13 @@ final class PinsJourneyTests: XCTestCase {
 		let first = app.sidebar("pinned.account.checking")
 		let second = app.sidebar("pinned.account.visa")
 		XCTAssertLessThan(first.frame.minY, second.frame.minY)
-		// The list moves a row between rows; a drop on a row's middle is ambiguous, so it lands in the upper half of the first.
-		second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.5, thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)))
+		// The list drops between rows and settles where the pointer rests, so the drag holds in the upper quarter of the first row.
+		second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+			forDuration: 0.5,
+			thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)),
+			withVelocity: .slow,
+			thenHoldForDuration: 0.5
+		)
 		XCTAssertTrue(waitUntil { app.sidebar("pinned.account.visa").frame.minY < app.sidebar("pinned.account.checking").frame.minY })
 		attachScreenshot(of: app, named: "pins-reordered")
 	}

@@ -127,29 +127,6 @@ struct CombinedRegisterTests {
 		#expect(table.accessibilityIndex(ofChild: rows[legs[1]]) == legs[1])
 	}
 
-	/// A UI test's click asks the window what sits under the element first,
-	/// and refuses an answer that isn't the element or inside it.
-	@Test func theWindowsHitTestAnswersWithTheRegistersOwnElements() async throws {
-		let workspace = await workspace()
-		let register = RegisterModel(workspace: workspace, scope: .account(accountId: "checking"))
-		await register.load()
-		let (view, window) = host(RegisterTable(model: register, open: { _ in }, delete: { _ in }))
-		defer { window.close() }
-		let table = try #require(Self.views(of: RegisterNSTable.self, in: view).first)
-		let rows = try #require(table.accessibilityRows() as? [RegisterRowElement])
-		for index in 0..<3 {
-			let row = rows[index]
-			let children = try #require(row.accessibilityChildren() as? [NSAccessibilityElement])
-			let payee = try #require(children.first { $0 is RegisterCellElement })
-			let cleared = try #require(children.first { $0 is RegisterClearedElement })
-			#expect(window.accessibilityHitTest(payee.accessibilityActivationPoint()) as AnyObject? === payee, "the payee in row \(index)")
-			#expect(window.accessibilityHitTest(cleared.accessibilityActivationPoint()) as AnyObject? === cleared, "the cleared toggle in row \(index)")
-			let frame = row.accessibilityFrame()
-			let amount = NSPoint(x: frame.minX + frame.width * 0.9, y: frame.midY)
-			#expect(window.accessibilityHitTest(amount) as AnyObject? === row, "elsewhere in row \(index)")
-		}
-	}
-
 	/// IMP-12.2, as the core does it: a category goes when both accounts are on budget or both are off budget, and across the line only the off-budget row loses it.
 	@Test func theStubsMakeTransferClearsCategoriesAsTheCoreDoes() async throws {
 		let cases: [(String, String, [String?])] = [

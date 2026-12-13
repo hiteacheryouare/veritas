@@ -131,7 +131,7 @@ struct NoteIndicator: View {
 				isShown = false
 				edit()
 			}
-			.onHover { overMark = $0 }
+			.onContinuousHover { overMark = $0 != .ended }
 		.task(id: wantsPopover) {
 			try? await Task.sleep(for: .milliseconds(wantsPopover ? 350 : 200))
 			guard !Task.isCancelled else { return }
@@ -139,7 +139,7 @@ struct NoteIndicator: View {
 		}
 		.popover(isPresented: $isShown, arrowEdge: .bottom) {
 			NoteContent(note: note)
-				.onHover { overPopover = $0 }
+				.onContinuousHover { overPopover = $0 != .ended }
 		}
 		.accessibilityElement(children: .ignore)
 		.accessibilityAddTraits(.isButton)
