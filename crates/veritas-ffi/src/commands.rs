@@ -75,6 +75,14 @@ pub enum Command {
 	FundGoalsMonthly {
 		month: Month,
 	},
+	/// v57, TB-12: budgets the envelopes a gross-split paycheck spent from,
+	/// each up to what the paycheck took from it, never past the To Budget
+	/// left. Re-planned from the sheet; `NotFound` for a transaction that is
+	/// gone, `Invalid` ("not a gross-split paycheck", "nothing to assign")
+	/// when there is nothing to write. One undo step, "Assign Withholding".
+	AssignWithholding {
+		transaction_id: String,
+	},
 	/// Rolls an overspent balance into next month instead of To Budget, from
 	/// `month` on.
 	SetCarryover {
@@ -707,6 +715,7 @@ impl veritas_session::Command for Command {
 				| Command::ResetHold { .. }
 				| Command::AssignToUnderfunded { .. }
 				| Command::FundGoalsMonthly { .. }
+				| Command::AssignWithholding { .. }
 				| Command::SetCarryover { .. }
 				| Command::ArchiveCategory { .. }
 				| Command::DeleteCategoryMovingHistory { .. }
@@ -832,6 +841,9 @@ impl veritas_session::Command for Command {
 				edit(data, sheet, *month, |editor, month| {
 					crate::to_budget::plan_fund_goals(editor, month, current)?.writes()
 				})
+			}
+			Command::AssignWithholding { transaction_id } => {
+				crate::withholding::assign(data, sheet, transaction_id)
 			}
 			Command::SetCarryover {
 				month,

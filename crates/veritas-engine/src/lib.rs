@@ -7,6 +7,7 @@ pub mod category_kinds;
 mod envelope;
 pub mod goals;
 mod to_budget;
+mod withholding;
 
 pub use amount_field::{
 	AmountEdit, MAX_SAFE_MINOR, Rejection, amount_text, amount_to_minor, budget_edit_text,
@@ -23,4 +24,5 @@ pub use envelope::{
 	BudgetRange, CategoryMonth, EnvelopeSheet, GroupMonth, MonthSheet, MonthSummary, SheetChange,
 	latest_allocated_month,
 };
-pub use to_budget::{Fill, FillReason, Skip, ToBudgetPlan};
+pub use to_budget::{Fill, FillReason, Skip, ToBudgetPlan, WithholdingPlan, WithholdingRow};
+pub use withholding::{Paycheck, gross_split_paycheck};

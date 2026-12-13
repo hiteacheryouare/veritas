@@ -32,6 +32,7 @@ undo_names! {
 	ResetHold => "Reset Hold",
 	AssignToUnderfunded => "Assign to Underfunded",
 	FundGoals => "Fund Goals",
+	AssignWithholding => "Assign Withholding",
 	RollOverOverspending => "Roll Over Overspending",
 	EditNote => "Edit Note",
 	ApplySuggestions => "Apply Suggestions",
