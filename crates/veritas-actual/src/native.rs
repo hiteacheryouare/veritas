@@ -255,6 +255,11 @@ pub fn export_document_to_actual_zip(
 	if let Some(entity) = first_difference(&budget, &read_back.data) {
 		return Ok(DocumentExport::Mismatch { entity });
 	}
+	if read_back.data != budget {
+		return Ok(DocumentExport::Mismatch {
+			entity: "the budget".to_owned(),
+		});
+	}
 	let audit = crate::audit(&read_back);
 
 	let db_copy = scratch.path().join("db.sqlite");

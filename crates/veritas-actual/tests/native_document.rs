@@ -388,12 +388,12 @@ fn a_new_budget_exports_onto_the_template_and_passes_the_self_check() {
 }
 
 #[test]
-fn an_export_that_would_read_back_differently_is_refused_by_name() {
-	let scratch = Scratch::new("native-mismatch");
+fn a_state_replay_cant_write_is_refused_by_name() {
+	let scratch = Scratch::new("native-unwritable");
 	let mut doc = imported(&fixture("small"), &scratch.join("wc"));
 	let account = doc.data.accounts.keys().next().unwrap().clone();
-	// Actual's own account type: replay has no way to write it, so the
-	// self-check must catch it rather than publish a file that loses it.
+	// Actual's own account type: replay has no way to write it, so the export
+	// is refused before anything is read back.
 	drop(doc.working_copy);
 	Connection::open(scratch.join("wc"))
 		.unwrap()
@@ -411,4 +411,148 @@ fn an_export_that_would_read_back_differently_is_refused_by_name() {
 		}
 	);
 	assert!(!out.exists());
+}
+
+fn commit(copy: &mut WorkingCopy, change: Change) {
+	let mut tx = copy.begin().unwrap();
+	tx.apply(&change).unwrap();
+	tx.commit().unwrap();
+}
+
+#[test]
+fn an_export_the_actual_reader_reads_back_differently_is_refused_by_name() {
+	let scratch = Scratch::new("native-read-back");
+	let mut doc = imported(&fixture("small"), &scratch.join("wc"));
+	// Actual's writer skips NULL columns on insert, so the file gets the
+	// columns' SQL defaults (mode 'total', graph_type 'BarGraph', ...) and
+	// reads back as a different report. Only the read-back check sees it.
+	let report = CustomReportRow {
+		id: CustomReportId::new("defaults-report"),
+		name: Some("Defaults".to_owned()),
+		start_date: None,
+		end_date: None,
+		date_static: None,
+		date_range: None,
+		mode: None,
+		group_by: None,
+		balance_type: None,
+		show_empty: None,
+		show_offbudget: None,
+		show_hidden: None,
+		show_uncategorized: None,
+		selected_categories: None,
+		graph_type: None,
+		conditions: None,
+		conditions_op: None,
+		metadata: None,
+		interval: None,
+		color_scheme: None,
+		tombstone: false,
+		include_current: None,
+		sort_by: None,
+		trim_intervals: None,
+		show_trend_lines: None,
+	};
+	commit(
+		&mut doc.working_copy,
+		Change::CustomReport(Delta {
+			key: report.id.clone(),
+			before: None,
+			after: Some(report),
+		}),
+	);
+	let out = scratch.join("out.zip");
+	assert_eq!(
+		export_document_to_actual_zip(&doc.working_copy, &out).unwrap(),
+		DocumentExport::Mismatch {
+			entity: "custom report defaults-report".to_owned()
+		}
+	);
+	assert!(!out.exists());
+}
+
+fn next_date_columns(zip: &Path, schedule: &ScheduleId, scratch: &Scratch) -> (i64, i64) {
+	let dir = scratch.join("read-back");
+	std::fs::create_dir_all(&dir).unwrap();
+	let (db, _) = unpack(zip, &dir);
+	Connection::open(&db)
+		.unwrap()
+		.query_row(
+			"SELECT local_next_date, base_next_date FROM schedules_next_date \
+			 WHERE schedule_id = ?1 AND tombstone = 0",
+			[schedule.as_str()],
+			|row| Ok((row.get(0)?, row.get(1)?)),
+		)
+		.unwrap()
+}
+
+fn a_schedule_with_a_next_date(data: &BudgetData) -> Schedule {
+	data.schedules
+		.values()
+		.find(|schedule| !schedule.tombstone && schedule.next_date.is_some())
+		.unwrap()
+		.clone()
+}
+
+#[test]
+fn a_native_next_date_reset_exports_as_actuals_reset() {
+	let scratch = Scratch::new("native-reset");
+	let mut doc = imported(&fixture("all-features"), &scratch.join("wc"));
+	let schedule = a_schedule_with_a_next_date(&doc.data);
+	let reset_to = CivilDate::new(2031, 7, 4).unwrap();
+	commit(
+		&mut doc.working_copy,
+		Change::NextDateReset(Delta {
+			key: schedule.id.clone(),
+			before: Some(NextDateReset {
+				schedule: schedule.id.clone(),
+				date: schedule.next_date,
+			}),
+			after: Some(NextDateReset {
+				schedule: schedule.id.clone(),
+				date: Some(reset_to),
+			}),
+		}),
+	);
+	let out = scratch.join("out.zip");
+	exported(&doc.working_copy, &out);
+	let (_, base) = next_date_columns(&out, &schedule.id, &scratch);
+	assert_eq!(base, 20310704);
+	assert_eq!(
+		actual_reads(&out, &scratch).schedules[&schedule.id].next_date,
+		Some(reset_to)
+	);
+}
+
+#[test]
+fn a_local_date_then_a_reset_then_a_local_date_export_in_that_order() {
+	let scratch = Scratch::new("native-local-reset-local");
+	let mut doc = imported(&fixture("all-features"), &scratch.join("wc"));
+	let mut memory = doc.data.clone();
+	let schedule = a_schedule_with_a_next_date(&memory);
+	let date = |day| CivilDate::new(2031, 7, day).unwrap();
+	let local = |day| {
+		Row::Schedule(Schedule {
+			next_date: Some(date(day)),
+			..schedule.clone()
+		})
+	};
+	let reset = Row::NextDateReset(NextDateReset {
+		schedule: schedule.id.clone(),
+		date: Some(date(4)),
+	});
+	for row in [local(1), reset, local(9)] {
+		let change = Change::put(&memory, row);
+		commit(&mut doc.working_copy, change.clone());
+		change.apply(&mut memory);
+	}
+	assert_eq!(memory.schedules[&schedule.id].next_date, Some(date(9)));
+	let out = scratch.join("out.zip");
+	exported(&doc.working_copy, &out);
+	assert_eq!(
+		next_date_columns(&out, &schedule.id, &scratch),
+		(20310709, 20310704),
+		"the last local date over the reset's base"
+	);
+	assert_eq!(actual_reads(&out, &scratch), memory);
 }
