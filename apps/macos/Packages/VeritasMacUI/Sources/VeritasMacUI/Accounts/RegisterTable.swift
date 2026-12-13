@@ -368,6 +368,28 @@ final class RegisterNSTable: NSTableView {
 		(child as? RegisterRowElement)?.accessibilityIndex() ?? super.accessibilityIndex(ofChild: child)
 	}
 
+	/// AppKit would answer with the cell's own text field or button, which sits
+	/// outside the elements this table lists and can't find its parent.
+	override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+		// AppKit calls this on the main thread; the element only passes back to it.
+		nonisolated(unsafe) var hit: Any?
+		MainActor.assumeIsolated {
+			hit = element(atScreenPoint: point) ?? super.accessibilityHitTest(point)
+		}
+		return hit
+	}
+
+	private func element(atScreenPoint point: NSPoint) -> Any? {
+		guard let window, let coordinator else { return nil }
+		let local = convert(window.convertFromScreen(NSRect(origin: point, size: .zero)).origin, from: nil)
+		let index = row(at: local)
+		guard index >= 0 else { return nil }
+		let element = coordinator.accessibilityRow(index, of: self)
+		let column = column(at: local)
+		guard column >= 0, let kind = RegisterTable.Column(rawValue: tableColumns[column].identifier.rawValue) else { return element }
+		return element.element(in: kind)
+	}
+
 	private nonisolated static let rowAttributes: [NSAccessibility.Attribute] = [.rows, .visibleRows, .selectedRows, .children]
 
 	func screenFrame(_ rect: NSRect) -> NSRect {

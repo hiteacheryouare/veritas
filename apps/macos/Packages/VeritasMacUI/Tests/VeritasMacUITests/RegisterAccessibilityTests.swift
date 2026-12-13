@@ -122,6 +122,36 @@ struct RegisterAccessibilityTests {
 		#expect(cleared.accessibilityLabel() == status(!row.cleared))
 	}
 
+	/// A plain table answers a point with its own mock cell, which a client can't map back to the table.
+	@Test func aPointInARowOrACellHitTestsToOurElement() async throws {
+		let (_, host, window) = await register()
+		defer { window.close() }
+		let table = try #require(Self.table(in: host) as? RegisterNSTable)
+		let rows = try #require(table.accessibilityRows())
+		let visible = table.rows(in: table.visibleRect)
+		#expect(visible.length > 1, "rows to hit")
+		let date = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.date.rawValue))
+		#expect(date >= 0)
+		for index in visible.location..<(visible.location + min(visible.length, 5)) {
+			let row = try #require(rows[index] as? RegisterRowElement)
+			let cells = try #require(row.accessibilityChildren() as? [NSAccessibilityElement])
+			#expect(cells.count == 2)
+			for cell in cells {
+				let hit = table.accessibilityHitTest(Self.center(cell.accessibilityFrame())) as AnyObject?
+				#expect(hit === cell, "the centre of a row \(index) cell: \(String(describing: hit))")
+			}
+			let inDate = table.accessibilityHitTest(Self.center(table.screenFrame(table.frameOfCell(atColumn: date, row: index)))) as AnyObject?
+			#expect(inDate === row, "a column with no element of its own is the row, row \(index): \(String(describing: inDate))")
+			let hit = table.accessibilityHitTest(Self.center(row.accessibilityFrame())) as AnyObject?
+			let owner = (hit as? NSAccessibilityElement)?.accessibilityParent() as AnyObject?
+			#expect(hit === row || owner === row, "the centre of row \(index): \(String(describing: hit))")
+		}
+	}
+
+	private static func center(_ rect: NSRect) -> NSPoint {
+		NSPoint(x: rect.midX, y: rect.midY)
+	}
+
 	@Test func theRowListRaisesForAnIndexPastItsEndAndComparesWithoutMakingRows() {
 		var made = 0
 		let list = RegisterRowList(rows: 2, then: ["column"]) { index in made += 1; return "row \(index)" }

@@ -73,6 +73,17 @@ final class RegisterRowElement: NSAccessibilityElement, NSAccessibilityRow {
 		children = (row.id, elements)
 		return elements
 	}
+
+	/// What a point in this row's column lands on: the payee or the cleared
+	/// toggle where the column has one, and the row itself everywhere else.
+	func element(in column: RegisterTable.Column) -> Any {
+		let cells = accessibilityChildren() ?? []
+		return switch column {
+		case .payee: cells.first ?? self
+		case .cleared: cells.last ?? self
+		default: self
+		}
+	}
 }
 
 /// A cell's text, framed where the cell draws it.
