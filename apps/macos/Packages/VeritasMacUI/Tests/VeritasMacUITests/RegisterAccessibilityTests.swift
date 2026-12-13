@@ -123,26 +123,39 @@ struct RegisterAccessibilityTests {
 	}
 
 	/// A plain table answers a point with its own mock cell, which a client can't map back to the table.
+	/// The window is asked, as the system asks, and sits off the screen's origin and scrolled down.
 	@Test func aPointInARowOrACellHitTestsToOurElement() async throws {
-		let (_, host, window) = await register()
+		let (model, host, window) = await register()
 		defer { window.close() }
+		window.setFrameOrigin(NSPoint(x: 333, y: 177))
 		let table = try #require(Self.table(in: host) as? RegisterNSTable)
+		table.scrollRowToVisible(200)
+		host.layoutSubtreeIfNeeded()
+		let deadline = ContinuousClock.now + .seconds(5)
+		while model.loadedRow(at: 200) == nil, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+		host.layoutSubtreeIfNeeded()
 		let rows = try #require(table.accessibilityRows())
-		let visible = table.rows(in: table.visibleRect)
-		#expect(visible.length > 1, "rows to hit")
-		let date = table.column(withIdentifier: NSUserInterfaceItemIdentifier(RegisterTable.Column.date.rawValue))
-		#expect(date >= 0)
-		for index in visible.location..<(visible.location + min(visible.length, 5)) {
+		var clear = table.visibleRect
+		clear.origin.y += table.headerView?.frame.height ?? 0
+		clear.size.height -= table.headerView?.frame.height ?? 0
+		let inView = table.rows(in: clear)
+		let shown = (inView.location..<(inView.location + inView.length)).filter { model.loadedRow(at: $0) != nil && table.rect(ofRow: $0).minY >= clear.minY && table.rect(ofRow: $0).maxY <= clear.maxY }
+		#expect(shown.count > 5 && shown.allSatisfy { $0 > 100 }, "rows scrolled well below the first, clear of the header: \(shown)")
+		for index in shown {
 			let row = try #require(rows[index] as? RegisterRowElement)
 			let cells = try #require(row.accessibilityChildren() as? [NSAccessibilityElement])
 			#expect(cells.count == 2)
-			for cell in cells {
-				let hit = table.accessibilityHitTest(Self.center(cell.accessibilityFrame())) as AnyObject?
-				#expect(hit === cell, "the centre of a row \(index) cell: \(String(describing: hit))")
+			for (column, tableColumn) in table.tableColumns.enumerated() where !tableColumn.isHidden {
+				let kind = try #require(RegisterTable.Column(rawValue: tableColumn.identifier.rawValue))
+				let expected: AnyObject = switch kind {
+				case .payee: cells[0]
+				case .cleared: cells[1]
+				default: row
+				}
+				let hit = window.accessibilityHitTest(Self.center(table.screenFrame(table.frameOfCell(atColumn: column, row: index)))) as AnyObject?
+				#expect(hit === expected, "the centre of the \(kind) cell in row \(index): \(String(describing: hit))")
 			}
-			let inDate = table.accessibilityHitTest(Self.center(table.screenFrame(table.frameOfCell(atColumn: date, row: index)))) as AnyObject?
-			#expect(inDate === row, "a column with no element of its own is the row, row \(index): \(String(describing: inDate))")
-			let hit = table.accessibilityHitTest(Self.center(row.accessibilityFrame())) as AnyObject?
+			let hit = window.accessibilityHitTest(Self.center(row.accessibilityFrame())) as AnyObject?
 			let owner = (hit as? NSAccessibilityElement)?.accessibilityParent() as AnyObject?
 			#expect(hit === row || owner === row, "the centre of row \(index): \(String(describing: hit))")
 		}

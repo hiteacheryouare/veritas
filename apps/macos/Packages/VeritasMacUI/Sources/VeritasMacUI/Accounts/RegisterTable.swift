@@ -382,6 +382,7 @@ final class RegisterNSTable: NSTableView {
 	private func element(atScreenPoint point: NSPoint) -> Any? {
 		guard let window, let coordinator else { return nil }
 		let local = convert(window.convertFromScreen(NSRect(origin: point, size: .zero)).origin, from: nil)
+		guard visibleRect.contains(local) else { return nil }
 		let index = row(at: local)
 		guard index >= 0 else { return nil }
 		let element = coordinator.accessibilityRow(index, of: self)
@@ -395,6 +396,14 @@ final class RegisterNSTable: NSTableView {
 	func screenFrame(_ rect: NSRect) -> NSRect {
 		guard let window else { return .zero }
 		return window.convertToScreen(convert(rect, to: nil))
+	}
+
+	override func mouseDown(with event: NSEvent) {
+		let point = convert(event.locationInWindow, from: nil)
+		let index = row(at: point)
+		let column = column(at: point)
+		if index >= 0, column >= 0, (view(atColumn: column, row: index, makeIfNecessary: false) as? RegisterCell)?.pressClearedToggle() == true { return }
+		super.mouseDown(with: event)
 	}
 
 	override func keyDown(with event: NSEvent) {
@@ -423,9 +432,21 @@ final class ClosureMenuItem: NSMenuItem {
 	@objc private func fire() { run() }
 }
 
+/// A cell's text, which is never the view a point lands on, so the table answers for it.
+final class RegisterLabel: NSTextField {
+	override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// The cleared glyph, which a point never lands on, so the table answers for it.
+/// A control that a point lands on is answered with its own cell, which a
+/// client can't map back to the table. The table presses it on a click.
+final class RegisterClearedButton: NSButton {
+	override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
 final class RegisterCell: NSTableCellView {
-	private let label = NSTextField(labelWithString: "")
-	private let button = NSButton()
+	private let label = RegisterLabel(labelWithString: "")
+	private let button = RegisterClearedButton()
 	private var toggle: ((RegisterRow) -> Void)?
 	private var row: RegisterRow?
 	private let column: RegisterTable.Column
@@ -468,6 +489,13 @@ final class RegisterCell: NSTableCellView {
 				label.centerYAnchor.constraint(equalTo: centerYAnchor)
 			])
 		}
+	}
+
+	/// The cleared toggle takes a click anywhere in its cell, as its button did.
+	func pressClearedToggle() -> Bool {
+		guard column == .cleared else { return false }
+		button.performClick(nil)
+		return true
 	}
 
 	/// Right-clicking a tag's chip offers its color; anywhere else the row's own menu.
