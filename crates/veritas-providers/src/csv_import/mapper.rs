@@ -46,6 +46,8 @@ pub enum Notice {
 	AllOneSign,
 	/// CSV-4.8: the balance column says the signs are reversed.
 	BalanceSuggestsReversed,
+	/// CSV-9.7: the file is a YNAB register, which File > Import from YNAB reads whole.
+	YnabRegister,
 }
 
 #[derive(Clone, Debug)]
@@ -215,7 +217,7 @@ pub fn preview(input: MapperInput<'_>) -> Result<MapperPreview, ImportError> {
 	if mapping.date_format.is_none() {
 		mapping.date_format = match (&date.proof, mapping.preset) {
 			(Some(DateProof::Proven(format)), _) => Some(*format),
-			(Some(DateProof::NoneFit), Some(preset)) => preset.date_candidates().first().copied(),
+			(Some(DateProof::NoneFit), Some(preset)) => preset.unfit_date_order(),
 			_ => None,
 		};
 	}
@@ -258,6 +260,9 @@ pub fn preview(input: MapperInput<'_>) -> Result<MapperPreview, ImportError> {
 		tag_samples: tag_samples(&file, &mapping),
 		mapping,
 	};
+	if preset == Some(Preset::Ynab) {
+		preview.notices.push(Notice::YnabRegister);
+	}
 	if let Some(analysis) = analysis {
 		preview.sample = analysis.rows().take(SAMPLE_ROWS).cloned().collect();
 		preview.refusal_samples = analysis

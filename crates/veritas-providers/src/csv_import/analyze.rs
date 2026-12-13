@@ -1,14 +1,16 @@
 //! A file read under a mapping: every record becomes a staged row, a refusal
 //! with its reason, or a pending row left out (CSV-3 to CSV-5, CSV-8, CSV-9).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use veritas_domain::{CivilDate, Money};
 
 use super::date::{DateFormat, parse_date};
 use super::mapping::{Layout, Mapping, Role};
+use super::preset::Preset;
 use super::read::{CsvFile, Record, width_reason};
 use super::tags::{split_tags, with_tags};
+use super::ynab_register;
 use crate::amount::{AmountError, DecimalMark, parse_csv_parts};
 use crate::{ImportError, LedgerBalance};
 
@@ -59,6 +61,10 @@ pub struct ParsedRow {
 	pub excluded: bool,
 	pub recurring: bool,
 	pub marked_transfer: bool,
+	/// A YNAB register row whose payee is `Starting Balance` (CSV-9.7).
+	pub starting_balance: bool,
+	/// A YNAB register row whose memo says it is part of a split (CSV-9.7).
+	pub split_part: bool,
 	pub owner: bool,
 	/// Tags of this row that were changed or left out to fit Veritas tag names (CL1, CL2).
 	pub tags_changed: usize,
@@ -334,6 +340,7 @@ fn read_record(
 		given
 	};
 
+	let ynab = mapping.preset == Some(Preset::Ynab);
 	let payee_cell = cell(record, columns.payee);
 	let original = cell(record, columns.original);
 	let memo = cell(record, columns.memo);
@@ -378,6 +385,8 @@ fn read_record(
 			excluded,
 			recurring: !cell(record, columns.recurring).is_empty(),
 			marked_transfer: cell(record, columns.kind).eq_ignore_ascii_case("internal transfer"),
+			starting_balance: ynab && ynab_register::is_starting_balance(payee_cell),
+			split_part: ynab && ynab_register::is_split_part(memo),
 			owner: !cell(record, columns.owner).is_empty(),
 			tags_changed: parsed_tags.changed,
 			tags_dropped: parsed_tags.dropped,
@@ -459,7 +468,35 @@ pub fn analyze(
 			}
 		}
 	}
+	if mapping.preset == Some(Preset::Ynab) {
+		mark_ynab_transfers(&mut analysis);
+	}
 	Ok(analysis)
+}
+
+/// YNAB-7.4's marker: a payee `Transfer : X` where X is another account of the
+/// file. Only a count for the review and the pair order, never a link (CSV-9.7).
+fn mark_ynab_transfers(analysis: &mut Analysis) {
+	let names: Vec<&str> = analysis
+		.accounts
+		.iter()
+		.map(|account| account.name.as_str())
+		.collect();
+	let known: HashSet<&str> = names.iter().copied().collect();
+	for outcome in &mut analysis.outcomes {
+		let Outcome::Row(row) = outcome else { continue };
+		let own = row.account.and_then(|at| names.get(at));
+		let Some(target) = row
+			.payee
+			.as_deref()
+			.and_then(ynab_register::transfer_target)
+		else {
+			continue;
+		};
+		if own.is_none_or(|own| *own != target) && known.contains(target) {
+			row.marked_transfer = true;
+		}
+	}
 }
 
 impl Analysis {

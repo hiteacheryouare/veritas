@@ -29,6 +29,18 @@ struct UpgradeModelTests {
 		#expect(model.upgrade?.step == .overview, "the File menu opens it at any time")
 	}
 
+	@Test func anImportThatOnlySucceedsOnTryAgainStillArmsTheOffer() async {
+		let library = UpgradeLibrary()
+		library.importErrors = [.Storage(message: "disk I/O error")]
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		await model.importActualZip(URL(filePath: "/tmp/actual.zip"))
+		#expect(model.alert?.offersRetry == true)
+		#expect(!model.upgradeOfferPending)
+		await model.retryFailedAction()
+		#expect(model.phase == .open)
+		#expect(model.upgradeOfferPending, "the retry arms it as the first attempt would have")
+	}
+
 	@Test func anOfferQueuedBeforeTheBudgetTurnsReadOnlyNeverShows() async {
 		// The reviewer: a failed background check during the tour makes the budget read-only.
 		let session = UpgradeSession()
@@ -512,6 +524,7 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 
 private final class UpgradeLibrary: BudgetLibrary, @unchecked Sendable {
 	let session: UpgradeSession
+	var importErrors: [FfiError] = []
 
 	init(session: UpgradeSession = UpgradeSession()) {
 		self.session = session
@@ -520,6 +533,7 @@ private final class UpgradeLibrary: BudgetLibrary, @unchecked Sendable {
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory) }
 	func open(directory: URL) async throws -> any BudgetSession { session }
 	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession {
+		if !importErrors.isEmpty { throw importErrors.removeFirst() }
 		session.imported = true
 		return session
 	}

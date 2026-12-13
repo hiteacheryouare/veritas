@@ -59,7 +59,7 @@ final class StubCsv: @unchecked Sendable {
 			unreadable: 0, refusalSamples: [],
 			moneyIn: Self.rows.filter { $0.amount > 0 }.reduce(0) { $0 + $1.amount },
 			moneyOut: Self.rows.filter { $0.amount < 0 }.reduce(0) { $0 - $1.amount },
-			notices: [], balance: nil, tagSamples: [], chooseDecimalMark: false, ready: problems.isEmpty
+			notices: UserDefaults.standard.bool(forKey: "VeritasStubYnabRegister") ? [.ynabRegister] : [], balance: nil, tagSamples: [], chooseDecimalMark: false, ready: problems.isEmpty
 		)
 	}
 
