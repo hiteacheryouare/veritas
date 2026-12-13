@@ -368,6 +368,22 @@ final class RegisterNSTable: NSTableView {
 		(child as? RegisterRowElement)?.accessibilityIndex() ?? super.accessibilityIndex(ofChild: child)
 	}
 
+	/// What sits under a point, as VoiceOver's mouse tracking and a UI test's
+	/// click ask it. AppKit would answer with its own cell, which no read of
+	/// the rows lists.
+	override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+		// AppKit calls this on the main thread; the element only passes back to it.
+		nonisolated(unsafe) var element: Any?
+		MainActor.assumeIsolated {
+			guard let coordinator, let window else { return }
+			let index = row(at: convert(window.convertPoint(fromScreen: point), from: nil))
+			guard index >= 0 else { return }
+			let row = coordinator.accessibilityRow(index, of: self)
+			element = row.accessibilityChildren()?.first { ($0 as? NSAccessibilityElement)?.accessibilityFrame().contains(point) == true } ?? row
+		}
+		return element ?? super.accessibilityHitTest(point)
+	}
+
 	private nonisolated static let rowAttributes: [NSAccessibility.Attribute] = [.rows, .visibleRows, .selectedRows, .children]
 
 	func screenFrame(_ rect: NSRect) -> NSRect {
@@ -401,9 +417,24 @@ final class ClosureMenuItem: NSMenuItem {
 	@objc private func fire() { run() }
 }
 
+/// The cleared toggle, which hands a point under it to the table, so the
+/// answer is the register's own toggle element rather than this button.
+private final class ClearedButton: NSButton {
+	override func accessibilityHitTest(_ point: NSPoint) -> Any? {
+		// AppKit calls this on the main thread.
+		nonisolated(unsafe) var element: Any?
+		MainActor.assumeIsolated {
+			var view = superview
+			while let next = view, !(next is RegisterNSTable) { view = next.superview }
+			element = view?.accessibilityHitTest(point)
+		}
+		return element ?? super.accessibilityHitTest(point)
+	}
+}
+
 final class RegisterCell: NSTableCellView {
 	private let label = NSTextField(labelWithString: "")
-	private let button = NSButton()
+	private let button = ClearedButton()
 	private var toggle: ((RegisterRow) -> Void)?
 	private var row: RegisterRow?
 	private let column: RegisterTable.Column

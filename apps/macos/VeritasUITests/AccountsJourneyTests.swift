@@ -302,7 +302,7 @@ final class AccountsJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "account-type-loan")
 		sheet.buttons["accountType.label.student_loan"].click()
 		sheet.buttons["accountType.label.vehicle"].click()
-		XCTAssertTrue(waitUntil { sheet.descendants(matching: .any)["accountType.sentence"].label.contains("An asset outside your budget") })
+		XCTAssertTrue(waitUntil { app.text(of: sheet.descendants(matching: .any)["accountType.sentence"]).contains("An asset outside your budget") })
 		XCTAssertTrue(sheet.staticTexts["accountType.headline"].exists || sheet.descendants(matching: .any)["accountType.headline"].label == "Vehicle")
 		sheet.buttons["accountType.done"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())

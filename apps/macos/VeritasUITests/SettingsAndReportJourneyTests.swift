@@ -108,20 +108,20 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(app.buttons["settings.group.backups"].exists, "the sidebar stays while a section is open")
 	}
 
-	/// Not yet run: it needs Ryan's keyboard session.
+	/// A switch-style toggle reaches XCUITest as a checkbox.
 	@MainActor
 	func testTheBudgetLayoutAndNudgeSectionsHoldTheirControls() {
 		let app = openSettings(group: "budget")
-		let celebrate = app.switches["settings.celebrate"]
+		let celebrate = app.checkBoxes["settings.celebrate"]
 		XCTAssertTrue(celebrate.waitForExistence(timeout: 5))
 		XCTAssertEqual(celebrate.value as? Int, 1, "on by default")
 		celebrate.click()
 		XCTAssertEqual(celebrate.value as? Int, 0)
 		celebrate.click()
-		XCTAssertTrue(app.switches["settings.showHidden"].exists)
+		XCTAssertTrue(app.checkBoxes["settings.showHidden"].exists)
 		attachScreenshot(of: app, named: "settings-budget")
 		app.buttons["settings.group.layout"].click()
-		let dense = app.switches["settings.dense"]
+		let dense = app.checkBoxes["settings.dense"]
 		XCTAssertTrue(dense.waitForExistence(timeout: 5))
 		dense.click()
 		XCTAssertEqual(dense.value as? Int, 1)
@@ -131,7 +131,6 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "settings-nudges")
 	}
 
-	/// Not yet run: it needs Ryan's keyboard session.
 	@MainActor
 	func testTheAccentSwatchesRecolorTheAppAndTheCloseButtonCloses() {
 		let app = openSettings(group: "appearance")

@@ -20,7 +20,7 @@ final class ImportJourneyTests: XCTestCase {
 		let app = openImportSheet()
 		XCTAssertTrue(app.descendants(matching: .any)["import.row.0"].exists)
 		XCTAssertTrue(app.descendants(matching: .any)["import.row.2"].exists, "the matched row is listed")
-		XCTAssertTrue(app.staticTexts["Adds 2 transactions."].exists, "a matched row is left out until you link it")
+		XCTAssertEqual(summary(app), "Adds 2 transactions. 1 row matches an entry you made and is left out.", "a matched row is left out until you link it")
 		XCTAssertTrue(app.buttons["import.apply"].isEnabled)
 		attachScreenshot(of: app, named: "import-review")
 	}
@@ -29,10 +29,16 @@ final class ImportJourneyTests: XCTestCase {
 	func testLinkingAMatchedRowChangesTheSummary() {
 		let app = openImportSheet()
 		let choice = app.descendants(matching: .any)["import.choice.2"]
-		choice.click()
-		app.menuItems["Link to mine"].click()
-		XCTAssertTrue(app.staticTexts["Adds 2 transactions. Links 1 to a transaction you entered."].waitForExistence(timeout: 5))
+		XCTAssertTrue(choice.waitForExistence(timeout: 5))
+		choice.radioButtons["Link to mine"].click()
+		let linked = "Adds 2 transactions. Links 1 to a transaction you entered."
+		let shown = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.summary(app) == linked }, object: nil)
+		XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 5), .completed, summary(app))
 		attachScreenshot(of: app, named: "import-linked")
+	}
+
+	private func summary(_ app: XCUIApplication) -> String {
+		app.staticTexts["import.summary"].value as? String ?? ""
 	}
 
 	@MainActor

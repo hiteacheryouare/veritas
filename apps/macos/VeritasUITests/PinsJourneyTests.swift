@@ -30,7 +30,7 @@ final class PinsJourneyTests: XCTestCase {
 		app.sidebar("reports").click()
 		XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5))
 
-		app.buttons["reportTile.sankey"].rightClick()
+		app.reportTile("sankey").rightClick()
 		app.menuItems["Pin to Sidebar"].click()
 		let pinned = app.sidebar("pinned.report.sankey")
 		XCTAssertTrue(pinned.waitForExistence(timeout: 5))
@@ -76,7 +76,8 @@ final class PinsJourneyTests: XCTestCase {
 		let first = app.sidebar("pinned.account.checking")
 		let second = app.sidebar("pinned.account.visa")
 		XCTAssertLessThan(first.frame.minY, second.frame.minY)
-		second.press(forDuration: 0.5, thenDragTo: first)
+		// The list moves a row between rows; a drop on a row's middle is ambiguous, so it lands in the upper half of the first.
+		second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.5, thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)))
 		XCTAssertTrue(waitUntil { app.sidebar("pinned.account.visa").frame.minY < app.sidebar("pinned.account.checking").frame.minY })
 		attachScreenshot(of: app, named: "pins-reordered")
 	}

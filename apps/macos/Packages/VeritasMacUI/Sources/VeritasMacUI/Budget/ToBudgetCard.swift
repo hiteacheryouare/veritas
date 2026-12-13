@@ -121,8 +121,8 @@ struct ToBudgetCard: View {
 				}
 				.allowsHitTesting(false)
 				.accessibilityElement(children: .ignore)
-				.accessibilityLabel(ToBudgetHero.allocationLabel)
-				.accessibilityValue(hero.spoken)
+				// An element with no role exposes no value, so the breakdown is part of the label.
+				.accessibilityLabel("\(ToBudgetHero.allocationLabel), \(hero.spoken)")
 				.accessibilityIdentifier("budget.allocation")
 			}
 		}

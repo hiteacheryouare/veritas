@@ -22,21 +22,22 @@ final class BudgetJourneyTests: XCTestCase {
 	}
 
 	/// The pinned day is in November, so the stepper starts on "this month" and Today appears only away from it.
-	/// Not yet run: it needs Ryan's keyboard session.
+	/// In the toolbar the spoken month arrives as the label's value; every label there reads "Previous month".
 	@MainActor
 	func testTheStepperMarksThisMonthAndTodayComesBack() {
 		let app = openBudget()
 		let label = app.staticTexts["budget.monthLabel"]
 		let today = app.buttons["budget.today"]
 		XCTAssertTrue(label.waitForExistence(timeout: 5))
-		XCTAssertEqual(label.label, "November 2026, this month")
-		XCTAssertFalse(today.isHittable)
+		XCTAssertEqual(monthShown(app), "November 2026, this month")
+		XCTAssertFalse(today.exists && today.isHittable, "Today is offered only away from this month")
 		app.buttons["budget.previousMonth"].click()
-		XCTAssertTrue(waitUntil { label.label == "October 2026" }, label.label)
+		XCTAssertTrue(waitUntil { monthShown(app) == "October 2026" }, monthShown(app))
 		attachScreenshot(of: app, named: "month-today")
+		XCTAssertTrue(today.waitForExistence(timeout: 5))
 		XCTAssertTrue(today.isHittable)
 		today.click()
-		XCTAssertTrue(waitUntil { label.label == "November 2026, this month" }, label.label)
+		XCTAssertTrue(waitUntil { monthShown(app) == "November 2026, this month" }, monthShown(app))
 	}
 
 	@MainActor
@@ -202,6 +203,7 @@ final class BudgetJourneyTests: XCTestCase {
 		text.click()
 		text.typeText("Guitar strings in January")
 		app.buttons["note.save"].click()
+		XCTAssertTrue(text.waitForDisappearance(), "the editor closes before the mark is hovered")
 		let mark = hobbies.descendants(matching: .any)["note.indicator"]
 		XCTAssertTrue(mark.waitForExistence(timeout: 5))
 		XCTAssertEqual(mark.value as? String, "Guitar strings in January")
@@ -345,7 +347,7 @@ final class BudgetJourneyTests: XCTestCase {
 	}
 
 	/// The card is one button whose label is the sentence VoiceOver reads (TB-1.1),
-	/// not the figure and caption it draws. Not yet run: it needs Ryan's keyboard session.
+	/// not the figure and caption it draws.
 	@MainActor
 	func testTheToBudgetButtonSpeaksTheWholeCardAsItsLabel() throws {
 		let app = openBudget()
@@ -356,26 +358,26 @@ final class BudgetJourneyTests: XCTestCase {
 	}
 
 	/// Assigning the last dollar turns the card teal and says "All assigned"; the label keeps the amount.
-	/// Not yet run: it needs Ryan's keyboard session.
+	/// The drawn words are hidden from accessibility, because the card's label already reads them.
 	@MainActor
 	func testAssigningEverythingShowsAllAssigned() throws {
 		let app = openBudget()
 		let groceries = app.buttons["envelope.groceries.budgeted"]
+		let card = app.buttons["budget.toBudget"]
 		XCTAssertTrue(groceries.waitForExistence(timeout: 5))
-		XCTAssertFalse(app.staticTexts["budget.allAssigned"].exists)
+		XCTAssertEqual(card.label, "To Budget: $2,409.40")
 		groceries.click()
 		let field = app.textFields["amountField"]
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
 		field.typeKey("a", modifierFlags: .command)
 		field.typeText("2821.40")
 		field.typeKey(.return, modifierFlags: [])
-		XCTAssertTrue(app.staticTexts["budget.allAssigned"].waitForExistence(timeout: 5))
-		XCTAssertEqual(app.buttons["budget.toBudget"].label, "All assigned, To Budget: $0.00")
+		XCTAssertTrue(waitUntil { card.label == "All assigned, To Budget: $0.00" }, card.label)
 		attachScreenshot(of: app, named: "budget-all-assigned")
 	}
 
 	/// Beside the figure the card says what the month has and what is budgeted, and the bar splits
-	/// the money among the groups, anything held and what is left (TB-11). Not yet run: it needs Ryan's keyboard session.
+	/// the money among the groups, anything held and what is left (TB-11).
 	@MainActor
 	func testTheCardShowsTheHeroStatsAndTheAllocationBar() throws {
 		let app = openBudget()
@@ -383,8 +385,8 @@ final class BudgetJourneyTests: XCTestCase {
 		XCTAssertEqual(app.descendants(matching: .any)["budget.stat.availableFunds"].label, "Available funds $5,126.40")
 		XCTAssertEqual(app.descendants(matching: .any)["budget.stat.budgeted"].label, "Budgeted $2,717.00")
 		let bar = app.descendants(matching: .any)["budget.allocation"]
-		XCTAssertEqual(bar.label, "Budget allocation")
-		XCTAssertTrue((bar.value as? String ?? "").contains("To Budget $2,409.40"))
+		XCTAssertTrue(bar.label.hasPrefix("Budget allocation, "), bar.label)
+		XCTAssertTrue(bar.label.contains("To Budget $2,409.40"), bar.label)
 		attachScreenshot(of: app, named: "budget-hero")
 	}
 

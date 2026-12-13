@@ -149,7 +149,7 @@ private struct GroupView: View {
 				}
 			}
 		}
-		.accessibilityIdentifier("import.group.\(group.id)")
+		.containerIdentifier("import.group.\(group.id)")
 	}
 }
 
@@ -198,7 +198,7 @@ private struct RowView: View {
 		.font(.text(.body))
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)
-		.accessibilityIdentifier("import.row.\(row.index)")
+		.containerIdentifier("import.row.\(row.index)")
 	}
 
 	private var summary: String {

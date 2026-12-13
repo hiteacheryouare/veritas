@@ -61,9 +61,14 @@ struct StatementsScreen: View {
 				}
 			}
 			ToolbarItem(placement: .principal) {
-				SpanPicker(selection: model.kind, choices: StatementKind.allCases, title: \.title, id: "statements.kind", label: "Statement") { kind in
-					Task { await model.show(kind) }
+				// A pop-up rather than segments: beside the Insights switcher, four segments push Export PDF into the toolbar's overflow.
+				Picker("Statement", selection: Binding(get: { model.kind }, set: { kind in Task { await model.show(kind) } })) {
+					ForEach(StatementKind.allCases, id: \.self) { Text($0.title).tag($0) }
 				}
+				.pickerStyle(.menu)
+				.labelsHidden()
+				.fixedSize()
+				.accessibilityIdentifier("statements.kind")
 			}
 			ToolbarItem(placement: .primaryAction) {
 				Menu {

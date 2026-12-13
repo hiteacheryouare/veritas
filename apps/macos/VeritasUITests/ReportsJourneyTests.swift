@@ -288,7 +288,7 @@ final class ReportsJourneyTests: XCTestCase {
 		switch page {
 		case "dashboard": break
 		case "customReports": app.buttons["reports.manage"].click()
-		default: app.buttons["reportTile.\(page)"].click()
+		default: app.reportTile(page).click()
 		}
 		if page != "dashboard" {
 			XCTAssertTrue(app.screen(page).waitForExistence(timeout: 5))

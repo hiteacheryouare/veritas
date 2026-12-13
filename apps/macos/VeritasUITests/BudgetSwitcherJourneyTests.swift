@@ -112,10 +112,11 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 	/// A recent budget's item in one menu, by its identifier or, where a menu
 	/// drops identifiers, by the name it starts with. The sidebar's menu and
 	/// File › Open Recent list the same budgets, and the menu bar's menus are
-	/// always in the tree, so each query names the menu it means.
+	/// always in the tree, so each query names the menu it means. Delete
+	/// Budget's submenu names budgets too, each ending in an ellipsis.
 	@MainActor
 	private func recentBudget(_ name: String, in menu: XCUIElement) -> XCUIElement {
-		menu.menuItems.matching(NSPredicate(format: "identifier == %@ OR title BEGINSWITH %@", "recentBudget.\(name)", name)).element
+		menu.menuItems.matching(NSPredicate(format: "identifier == %@ OR (title BEGINSWITH %@ AND NOT title ENDSWITH %@)", "recentBudget.\(name)", name, "\u{2026}")).element
 	}
 
 	@MainActor

@@ -17,7 +17,7 @@ final class StatementsJourneyTests: XCTestCase {
 			("Owner's equity", "Statement of owner's equity", "statements.line.closing"),
 			("Cash flow", "Cash flow statement", "statements.line.netCashFlow")
 		] {
-			kind(app, segment).click()
+			choose(segment, in: app)
 			XCTAssertTrue(waitUntil { self.text(title) == heading }, "\(segment): \(text(title))")
 			XCTAssertTrue(app.descendants(matching: .any)[line].waitForExistence(timeout: 5), line)
 			XCTAssertTrue(text(app.staticTexts["statements.footnote"]).contains("not been prepared, reviewed or audited by an accountant"), "\(segment) carries the footnote")
@@ -42,7 +42,7 @@ final class StatementsJourneyTests: XCTestCase {
 	@MainActor
 	func testOwnersEquityCoversTheChosenYear() {
 		let app = openStatements()
-		kind(app, "Owner's equity").click()
+		choose("Owner's equity", in: app)
 		let basis = app.staticTexts["statements.basis"]
 		XCTAssertTrue(waitUntil { !self.text(basis).hasPrefix("As of") }, text(basis))
 		app.buttons["statements.period"].click()
@@ -130,8 +130,14 @@ final class StatementsJourneyTests: XCTestCase {
 		return app
 	}
 
-	private func kind(_ app: XCUIApplication, _ title: String) -> XCUIElement {
-		app.descendants(matching: .any)["statements.kind"].radioButtons[title]
+	@MainActor
+	private func choose(_ title: String, in app: XCUIApplication) {
+		let picker = app.popUpButtons["statements.kind"]
+		XCTAssertTrue(picker.waitForExistence(timeout: 5))
+		picker.click()
+		let item = picker.menuItems[title]
+		XCTAssertTrue(item.waitForExistence(timeout: 5))
+		item.click()
 	}
 
 	/// SwiftUI puts a combined element's text in `value` rather than `label`.

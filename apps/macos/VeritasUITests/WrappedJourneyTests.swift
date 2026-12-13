@@ -20,7 +20,7 @@ final class WrappedJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "wrapped-archive-november")
 		app.buttons["wrapped.watch.2025"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.story"].waitForExistence(timeout: 5))
-		XCTAssertTrue(text(app.descendants(matching: .any)["wrapped.figure"]).contains("2025"))
+		XCTAssertTrue(text(app.descendants(matching: .any)["wrapped.headline"]).contains("2025"))
 	}
 
 	@MainActor
@@ -40,7 +40,7 @@ final class WrappedJourneyTests: XCTestCase {
 		XCTAssertFalse(previous.isEnabled, "the opening")
 		app.buttons["wrapped.next"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.ledger"].waitForExistence(timeout: 5))
-		XCTAssertTrue(text(app.descendants(matching: .any)["wrapped.figure"]).contains("$84,210.00"))
+		XCTAssertTrue(text(app.descendants(matching: .any)["wrapped.headline"]).hasPrefix("$84,210.00"))
 		attachScreenshot(of: app, named: "wrapped-ledger")
 		app.typeKey(.rightArrow, modifierFlags: [])
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.moment.category"].waitForExistence(timeout: 5))
@@ -87,10 +87,10 @@ final class WrappedJourneyTests: XCTestCase {
 	func testHideAmountsSwapsAmountsForShares() {
 		let app = openStory()
 		app.buttons["wrapped.next"].click()
-		let figure = app.descendants(matching: .any)["wrapped.figure"]
-		XCTAssertTrue(waitUntil { self.text(figure) == "$84,210.00" })
+		let headline = app.descendants(matching: .any)["wrapped.headline"]
+		XCTAssertTrue(waitUntil { self.text(headline).hasPrefix("$84,210.00") }, text(headline))
 		app.buttons["wrapped.hideAmounts"].click()
-		XCTAssertTrue(waitUntil { self.text(figure) == "72.9%" }, text(figure))
+		XCTAssertTrue(waitUntil { self.text(headline).hasPrefix("72.9%") && !self.text(headline).contains("$") }, text(headline))
 		attachScreenshot(of: app, named: "wrapped-hidden")
 	}
 
@@ -105,8 +105,8 @@ final class WrappedJourneyTests: XCTestCase {
 		let card = app.descendants(matching: .any)["wrapped.share.card"]
 		XCTAssertTrue(card.waitForExistence(timeout: 5))
 		XCTAssertFalse(card.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '$' OR value CONTAINS '$'")).firstMatch.exists, "no amount until the switch is on")
-		let amounts = app.switches["wrapped.share.amounts"]
-		XCTAssertEqual(amounts.value as? String, "0")
+		let amounts = app.checkBoxes["wrapped.share.amounts"]
+		XCTAssertEqual(amounts.value as? Int, 0)
 		attachScreenshot(of: app, named: "wrapped-share-hidden")
 		amounts.click()
 		XCTAssertTrue(waitUntil { card.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '$84,210.00' OR value CONTAINS '$84,210.00'")).firstMatch.exists })
@@ -125,8 +125,8 @@ final class WrappedJourneyTests: XCTestCase {
 		XCTAssertTrue(button.waitForExistence(timeout: 5))
 		button.click()
 		XCTAssertTrue(app.descendants(matching: .any)["wrapped.pdf.sheet"].waitForExistence(timeout: 5))
-		XCTAssertEqual(app.switches["wrapped.pdf.amounts"].value as? String, "0", "amounts start off")
-		XCTAssertEqual(app.switches["wrapped.pdf.names"].value as? String, "1", "names start on")
+		XCTAssertEqual(app.checkBoxes["wrapped.pdf.amounts"].value as? Int, 0, "amounts start off")
+		XCTAssertEqual(app.checkBoxes["wrapped.pdf.names"].value as? Int, 1, "names start on")
 		attachScreenshot(of: app, named: "wrapped-pdf-choice")
 		app.buttons["wrapped.pdf.save"].click()
 		let panel = app.sheets.element(boundBy: 1)
@@ -134,7 +134,7 @@ final class WrappedJourneyTests: XCTestCase {
 		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026.pdf")
 		panel.buttons["Cancel"].click()
 		XCTAssertTrue(panel.waitForDisappearance())
-		app.switches["wrapped.pdf.names"].click()
+		app.checkBoxes["wrapped.pdf.names"].click()
 		app.buttons["wrapped.pdf.save"].click()
 		XCTAssertTrue(panel.waitForExistence(timeout: 10))
 		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026 without names.pdf")
