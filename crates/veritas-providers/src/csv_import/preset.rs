@@ -1,4 +1,4 @@
-//! Mint, Monarch and Copilot presets (CSV-9). Every header, sign and date
+//! Mint, Monarch, Copilot and YNAB presets (CSV-9). Every header, sign and date
 //! format here is unverified against a real export: the tests in
 //! `tests/csv_presets.rs` pin each one and name the source and date.
 
@@ -11,16 +11,18 @@ pub enum Preset {
 	Mint,
 	Monarch,
 	Copilot,
+	Ynab,
 }
 
 impl Preset {
-	pub const ALL: [Preset; 3] = [Preset::Mint, Preset::Monarch, Preset::Copilot];
+	pub const ALL: [Preset; 4] = [Preset::Mint, Preset::Monarch, Preset::Copilot, Preset::Ynab];
 
 	pub fn id(self) -> &'static str {
 		match self {
 			Preset::Mint => "mint",
 			Preset::Monarch => "monarch",
 			Preset::Copilot => "copilot",
+			Preset::Ynab => "ynab",
 		}
 	}
 
@@ -33,6 +35,7 @@ impl Preset {
 			Preset::Mint => "Mint",
 			Preset::Monarch => "Monarch",
 			Preset::Copilot => "Copilot",
+			Preset::Ynab => "YNAB",
 		}
 	}
 
@@ -41,6 +44,7 @@ impl Preset {
 			Preset::Mint => ProviderId::MINT,
 			Preset::Monarch => ProviderId::MONARCH,
 			Preset::Copilot => ProviderId::COPILOT,
+			Preset::Ynab => ProviderId::YNAB_CSV,
 		}
 	}
 
@@ -63,15 +67,26 @@ impl Preset {
 				"amount",
 			],
 			Preset::Copilot => &["date", "name", "amount", "account", "account mask"],
+			Preset::Ynab => &["account", "date", "payee", "outflow", "inflow"],
 		}
 	}
 
-	/// The date orders a file of this app can use (CSV-9.1 to CSV-9.3).
+	/// The date orders a file of this app can use (CSV-9.1 to CSV-9.4).
 	pub fn date_candidates(self) -> &'static [DateFormat] {
 		match self {
 			Preset::Mint => &[DateFormat::MonthDayYear],
 			Preset::Monarch => &[DateFormat::YearMonthDay, DateFormat::MonthDayYear],
 			Preset::Copilot => &[DateFormat::YearMonthDay],
+			Preset::Ynab => &DateFormat::ALL,
+		}
+	}
+
+	/// The order a file is read with when none fits it. YNAB's own format
+	/// follows the user's settings and is never defaulted (CSV-9.4, CSV-4.2).
+	pub fn unfit_date_order(self) -> Option<DateFormat> {
+		match self {
+			Preset::Ynab => None,
+			_ => self.date_candidates().first().copied(),
 		}
 	}
 
@@ -112,6 +127,12 @@ impl Preset {
 			(Preset::Copilot, "account mask") => Role::AccountMask,
 			(Preset::Copilot, "note" | "notes") => Role::Memo,
 			(Preset::Copilot, "recurring") => Role::Recurring,
+			(Preset::Ynab, "payee") => Role::Payee,
+			(Preset::Ynab, "category") => Role::Category,
+			(Preset::Ynab, "memo") => Role::Memo,
+			(Preset::Ynab, "outflow") => Role::Debit,
+			(Preset::Ynab, "inflow") => Role::Credit,
+			(Preset::Ynab, "account") => Role::Account,
 			_ => return None,
 		})
 	}
@@ -205,12 +226,84 @@ mod tests {
 			"account mask",
 		]);
 		assert_eq!(detect(&copilot), Some(Preset::Copilot));
+		let ynab = sig(&[
+			"account",
+			"flag",
+			"date",
+			"payee",
+			"category group/category",
+			"category group",
+			"category",
+			"memo",
+			"outflow",
+			"inflow",
+			"cleared",
+		]);
+		assert_eq!(detect(&ynab), Some(Preset::Ynab));
+		let ynab_without_combined = sig(&[
+			"account",
+			"date",
+			"payee",
+			"category group",
+			"category",
+			"memo",
+			"outflow",
+			"inflow",
+		]);
+		assert_eq!(detect(&ynab_without_combined), Some(Preset::Ynab));
 		assert_eq!(detect(&sig(&["date", "amount", "description"])), None);
 		let everything: Vec<String> = Preset::ALL
 			.iter()
 			.flat_map(|p| p.required().iter().map(|h| h.to_string()))
 			.collect();
 		assert_eq!(detect(&everything), None, "more than one matches");
+	}
+
+	#[test]
+	fn the_ynab_register_maps_the_columns_the_spec_names_and_leaves_flag_and_cleared() {
+		let roles = Preset::Ynab.roles(&sig(&[
+			"account",
+			"flag",
+			"date",
+			"payee",
+			"category group/category",
+			"category group",
+			"category",
+			"memo",
+			"outflow",
+			"inflow",
+			"cleared",
+		]));
+		assert_eq!(
+			roles,
+			vec![
+				Some(Role::Account),
+				None,
+				Some(Role::Date),
+				Some(Role::Payee),
+				None,
+				None,
+				Some(Role::Category),
+				Some(Role::Memo),
+				Some(Role::Debit),
+				Some(Role::Credit),
+				None,
+			]
+		);
+	}
+
+	#[test]
+	fn a_register_with_no_account_column_still_gets_the_generic_proposal() {
+		assert_eq!(
+			generic_proposal(&sig(&["date", "payee", "memo", "outflow", "inflow"])),
+			vec![
+				Some(Role::Date),
+				Some(Role::Payee),
+				Some(Role::Memo),
+				Some(Role::Debit),
+				Some(Role::Credit),
+			]
+		);
 	}
 
 	#[test]

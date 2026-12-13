@@ -509,6 +509,103 @@ fn csv_9_presets_are_detected_and_prefilled() {
 	assert_eq!(wrong.expected_mismatch, Some(Some(Preset::Monarch)));
 }
 
+const YNAB_HEADER: &str = "\"Account\",\"Flag\",\"Date\",\"Payee\",\"Category Group/Category\",\"Category Group\",\"Category\",\"Memo\",\"Outflow\",\"Inflow\",\"Cleared\"";
+
+fn ynab_register(rows: &[&str]) -> Vec<u8> {
+	let mut text = String::from(YNAB_HEADER);
+	for row in rows {
+		text.push('\n');
+		text.push_str(row);
+	}
+	text.push('\n');
+	text.into_bytes()
+}
+
+#[test]
+fn csv_9_7_a_ynab_register_is_proposed_the_ynab_preset() {
+	let file = ynab_register(&[
+		"\"Checking\",\"\",\"01/15/2026\",\"Employer\",\"Inflow: Ready to Assign\",\"Inflow\",\"Ready to Assign\",\"January pay\",\"$0.00\",\"$3,200.00\",\"Cleared\"",
+		"\"Checking\",\"Red\",\"01/16/2026\",\"Grocer\",\"Everyday: Groceries\",\"Everyday\",\"Groceries\",\"Weekly shop\",\"$84.12\",\"$0.00\",\"Cleared\"",
+	]);
+	let shown = preview_of(&file, None);
+	assert_eq!(shown.preset, Some(Preset::Ynab));
+	assert_eq!(shown.proposal, csv_import::Proposal::Preset(Preset::Ynab));
+	assert_eq!(
+		shown.mapping.roles,
+		[
+			Some(Role::Account),
+			None,
+			Some(Role::Date),
+			Some(Role::Payee),
+			None,
+			None,
+			Some(Role::Category),
+			Some(Role::Memo),
+			Some(Role::Debit),
+			Some(Role::Credit),
+			None,
+		]
+	);
+	assert!(!shown.mapping.reverse_signs);
+	assert_eq!(shown.mapping.date_format, Some(DateFormat::MonthDayYear));
+	assert!(shown.problems.is_empty());
+}
+
+#[test]
+fn csv_9_7_a_ynab_register_previews_outflow_as_money_out_and_inflow_as_money_in() {
+	let file = ynab_register(&[
+		"\"Checking\",\"\",\"01/15/2026\",\"Employer\",\"Inflow: Ready to Assign\",\"Inflow\",\"Ready to Assign\",\"January pay\",\"$0.00\",\"$3,200.00\",\"Cleared\"",
+		"\"Checking\",\"Red\",\"01/16/2026\",\"Grocer\",\"Everyday: Groceries\",\"Everyday\",\"Groceries\",\"Weekly shop\",\"$84.12\",\"$0.00\",\"Cleared\"",
+	]);
+	let found = preview_of(&file, None).analysis.unwrap();
+	assert_eq!(amounts(&found), [320000, -8412]);
+	assert_eq!(found.totals(), (320000, 8412));
+	let rows: Vec<_> = found.rows().collect();
+	assert_eq!(rows[0].payee.as_deref(), Some("Employer"));
+	assert_eq!(rows[0].notes.as_deref(), Some("January pay"));
+	assert_eq!(rows[1].category.as_deref(), Some("Groceries"));
+	assert_eq!(found.accounts.len(), 1);
+	assert_eq!(found.accounts[0].name, "Checking");
+}
+
+#[test]
+fn csv_9_7_a_register_without_the_combined_category_column_is_still_ynab() {
+	let file = b"Account,Date,Payee,Category Group,Category,Memo,Outflow,Inflow\nChecking,2026-01-15,Grocer,Everyday,Groceries,,12.00,0.00\n";
+	let shown = preview_of(file, None);
+	assert_eq!(shown.preset, Some(Preset::Ynab));
+	assert_eq!(amounts(&shown.analysis.unwrap()), [-1200]);
+}
+
+#[test]
+fn csv_9_7_a_ynab_file_whose_dates_fit_no_order_waits_for_the_user() {
+	let file = ynab_register(&[
+		"\"Checking\",\"\",\"15/15/2026\",\"Grocer\",\"\",\"\",\"\",\"\",\"$1.00\",\"$0.00\",\"\"",
+	]);
+	let shown = preview_of(&file, None);
+	assert_eq!(shown.preset, Some(Preset::Ynab));
+	assert_eq!(shown.date.proof, Some(DateProof::NoneFit));
+	assert_eq!(shown.mapping.date_format, None);
+	assert!(shown.analysis.is_none(), "the mapper cannot continue");
+}
+
+#[test]
+fn csv_9_7_the_register_header_without_an_account_column_is_proposed_by_header() {
+	let file = b"Date,Payee,Memo,Outflow,Inflow\n2026-01-15,Grocer,Shop,12.00,0.00\n";
+	let shown = preview_of(file, None);
+	assert_eq!(shown.preset, None);
+	assert_eq!(shown.proposal, csv_import::Proposal::Generic);
+	assert_eq!(
+		shown.mapping.roles,
+		[
+			Some(Role::Date),
+			Some(Role::Payee),
+			Some(Role::Memo),
+			Some(Role::Debit),
+			Some(Role::Credit),
+		]
+	);
+}
+
 #[test]
 fn csv_e13_mint_signs() {
 	let shown = preview_of(&csv("mint.csv"), None);

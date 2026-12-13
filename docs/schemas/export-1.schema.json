@@ -982,7 +982,14 @@
               ]
             },
             "hide_fraction": {
-              "type": "boolean"
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "currency_code": {
               "oneOf": [

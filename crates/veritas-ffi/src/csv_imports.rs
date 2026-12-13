@@ -50,7 +50,7 @@ mirror!(CsvDelimiter <-> csv::Delimiter { Comma, Semicolon, Tab, Pipe });
 mirror!(CsvDateFormat <-> csv::DateFormat { YearMonthDay, MonthDayYear, DayMonthYear });
 mirror!(CsvDecimalMark <-> DecimalMark { Automatic, Point, Comma });
 mirror!(CsvTagSeparator <-> csv::TagSeparator { Comma, Semicolon, Pipe, Space, Whole });
-mirror!(CsvPreset <-> csv::Preset { Mint, Monarch, Copilot });
+mirror!(CsvPreset <-> csv::Preset { Mint, Monarch, Copilot, Ynab });
 mirror!(
 	/// What a column is. The last eight are the app exports' columns, set by
 	/// their presets and never offered in the generic mapper.
@@ -679,7 +679,7 @@ pub struct CsvPreviewRow {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CsvImportPreview {
-	/// `csv`, `mint`, `monarch` or `copilot`.
+	/// `csv`, `mint`, `monarch`, `copilot` or `ynab-csv`.
 	pub provider: String,
 	pub summary: CsvSummary,
 	pub losses: Vec<String>,

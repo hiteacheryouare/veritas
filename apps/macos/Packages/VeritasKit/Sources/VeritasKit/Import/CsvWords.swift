@@ -115,6 +115,7 @@ public enum CsvWords {
 		case .mint: "Mint"
 		case .monarch: "Monarch"
 		case .copilot: "Copilot"
+		case .ynab: "YNAB"
 		}
 	}
 

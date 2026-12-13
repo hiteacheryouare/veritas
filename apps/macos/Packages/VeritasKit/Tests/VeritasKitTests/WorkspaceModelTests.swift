@@ -48,7 +48,7 @@ struct WorkspaceModelTests {
 		#expect(library.session.exports == 2)
 	}
 
-	@Test func aJsonOrCsvExportIsPreparedWithItsLossesAndNothingIsShownOrWritten() async {
+	@Test func aJsonOrCsvExportIsPreparedWithItsLossesAndNothingIsShown() async {
 		let library = FakeLibrary()
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
@@ -59,6 +59,22 @@ struct WorkspaceModelTests {
 		#expect(json?.losses == ["Rules are not in the file."], "the shell shows these before the save panel")
 		#expect(library.session.preparedExports == ["json", "csv"])
 		#expect(model.alert == nil, "the losses are the shell's to show, not an alert after the save")
+	}
+
+	@Test func theFollowUpRunsOnlyWhenTheRetriedImportSucceeds() async {
+		let library = FakeLibrary()
+		library.importErrors = [.Storage(message: "disk I/O error"), .Storage(message: "disk I/O error")]
+		let model = WorkspaceModel(library: library, format: MoneyFormat())
+		var followUps = 0
+		await model.importActualZip(URL(filePath: "/tmp/a.zip")) { followUps += 1 }
+		#expect(model.alert?.offersRetry == true)
+		await model.retryFailedAction()
+		#expect(followUps == 0, "the retry failed, so the caller has nothing to carry on with")
+		#expect(model.alert?.offersRetry == true, "Try again is offered again")
+		#expect(!model.isImportingBudget)
+		await model.retryFailedAction()
+		#expect(followUps == 1)
+		#expect(model.phase == .open)
 	}
 
 	@Test func aFailedJsonOrCsvExportIsShownAndGivesNoFile() async {

@@ -215,7 +215,7 @@ pub fn preview(input: MapperInput<'_>) -> Result<MapperPreview, ImportError> {
 	if mapping.date_format.is_none() {
 		mapping.date_format = match (&date.proof, mapping.preset) {
 			(Some(DateProof::Proven(format)), _) => Some(*format),
-			(Some(DateProof::NoneFit), Some(preset)) => preset.date_candidates().first().copied(),
+			(Some(DateProof::NoneFit), Some(preset)) => preset.unfit_date_order(),
 			_ => None,
 		};
 	}

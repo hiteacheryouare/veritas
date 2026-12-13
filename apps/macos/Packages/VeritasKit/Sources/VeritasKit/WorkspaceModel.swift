@@ -1161,8 +1161,13 @@ public final class WorkspaceModel {
 		} catch {
 			phase = previousPhase == .open ? .open : .empty
 			present(error, during: operation) { [weak self] in
-				await self?.open(during: operation, then: then, opening)
-				await then?()
+				guard let self else { return }
+				if await self.open(during: operation, then: then, opening) {
+					await then?()
+				} else {
+					self.isLookingForYnabPairs = false
+					self.isImportingBudget = false
+				}
 			}
 			return false
 		}
