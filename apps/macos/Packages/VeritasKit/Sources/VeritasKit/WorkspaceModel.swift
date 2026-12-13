@@ -56,6 +56,10 @@ public final class WorkspaceModel {
 	public private(set) var stepCount = 0
 	public var destination = Destination.start
 	public var sheet: WorkspaceSheet?
+	/// TB-12: the offer to assign a new gross paycheck's withholding.
+	public var withholding: WithholdingModel?
+	@ObservationIgnored private var pendingWithholding: WithholdingModel?
+	@ObservationIgnored private var withholdingStep: (text: String, step: Int)?
 	public var alert: ErrorAlert?
 	public var isImportPanelShown = false
 	/// The conversation that sets a budget up. While it exists it covers the whole window.
@@ -653,6 +657,42 @@ public final class WorkspaceModel {
 	public func holdPreview(_ month: Month, amount: Int64) async -> HoldPreview? {
 		guard let session else { return nil }
 		return try? await session.holdPreview(month, amount: amount, today: Self.today())
+	}
+
+	/// After the user adds a split from the register (TB-12.1): asks the core
+	/// whether the paycheck has withholding to assign. The sheet opens when the
+	/// editor that added it has closed: the editor's host calls `presentWithholdingOffer`
+	/// from its sheet's `onDismiss`.
+	public func offerWithholding(forAddedTransaction id: String) async {
+		guard let session, let offer = try? await session.withholdingOffer(transactionID: id, today: Self.today()) else { return }
+		pendingWithholding = WithholdingModel(workspace: self, transactionID: id, offer: offer)
+	}
+
+	public func presentWithholdingOffer() {
+		withholding = pendingWithholding
+		pendingWithholding = nil
+	}
+
+	func assignWithholding(_ model: WithholdingModel) async {
+		withholding = nil
+		guard await perform(.assignWithholding(transactionId: model.transactionID)) else { return }
+		withholdingStep = (WithholdingWords.result(model.offer, format: format), stepCount)
+	}
+
+	/// TB-12.7's result line, until another step is taken or it is dismissed.
+	public var withholdingResult: String? {
+		guard let withholdingStep, withholdingStep.step == stepCount else { return nil }
+		return withholdingStep.text
+	}
+
+	public func undoWithholding() async {
+		guard withholdingResult != nil else { return }
+		withholdingStep = nil
+		await undo()
+	}
+
+	public func dismissWithholdingResult() {
+		withholdingStep = nil
 	}
 
 	public func goals() async -> [GoalSummary] {

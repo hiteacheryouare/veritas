@@ -175,6 +175,9 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions
 	/// What Hold would write for `amount`, from the core's TB-5.2 clamp; `nil` when it writes nothing (TB-2.7).
 	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview?
+	/// What assigning the withholding of a paycheck just added would do
+	/// (docs/finance/to-budget.md TB-12.10); `nil` when there is nothing to offer. Writes nothing.
+	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer?
 	/// One user action: one transaction and one undo step.
 	func perform(_ command: Command) async throws
 	/// Every goal, closed ones included, in the core's order.
@@ -414,6 +417,9 @@ public extension BudgetSession {
 	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
 		throw FfiError.Invalid(message: "This session has no To Budget actions.")
 	}
+
+	/// Test sessions that add no gross paychecks have nothing to offer.
+	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer? { nil }
 
 	/// Test sessions that open no Monte Carlo card needn't answer it.
 	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {

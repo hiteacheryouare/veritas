@@ -32,6 +32,12 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	func close() async {}
 	func perform(_ command: Command) async throws { commands.append(command) }
 	func accounts() async throws -> AccountList { list }
+	@Guarded var withholdingAnswer: WithholdingOffer?
+	@Guarded var withholdingAsked: [String] = []
+	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer? {
+		withholdingAsked.append(transactionID)
+		return withholdingAnswer
+	}
 	func offBudgetFlipPreview(_ accountID: String, today: String) async throws -> OffBudgetFlipPreview {
 		flipsAsked.append(accountID)
 		for _ in 0..<flipDelay { await Task.yield() }

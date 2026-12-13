@@ -245,8 +245,10 @@ public final class TransactionEditorModel: Identifiable {
 		problem = nil
 		let done = await workspace.perform(command)
 		if done { workspace.noteUsed(account: accountID) }
+		if done, isNew, !lines.isEmpty, let id = draft.id { await workspace.offerWithholding(forAddedTransaction: id) }
 		return done
 	}
+
 
 	nonisolated static func date(_ text: String) -> Date? {
 		CivilDate.date(text)

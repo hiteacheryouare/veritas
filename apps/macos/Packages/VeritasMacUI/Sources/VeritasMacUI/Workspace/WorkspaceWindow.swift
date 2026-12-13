@@ -112,7 +112,7 @@ struct WorkspaceWindow: View {
 			model.isYnabPickerShown = false
 			reviewYnab(stub)
 		}
-		.sheet(item: $model.sheet) { sheet in
+		.sheet(item: $model.sheet, onDismiss: { model.presentWithholdingOffer() }) { sheet in
 			if sheet == .integrityReport {
 				IntegrityReportSheet(report: model.integrityReport) { await model.dismissOldScaleNotice() }
 			} else if sheet == .addTransaction {
@@ -126,6 +126,9 @@ struct WorkspaceWindow: View {
 			} else {
 				PlaceholderSheet(sheet: sheet)
 			}
+		}
+		.sheet(item: $model.withholding) { withholding in
+			WithholdingSheet(model: withholding)
 		}
 		.sheet(item: $model.transactionImport) { transactionImport in
 			ImportTransactionsSheet(model: transactionImport)

@@ -10,7 +10,7 @@ final class StubBudget: @unchecked Sendable {
 		let id: String
 		var name: String
 		var budgeted: Int64
-		let spent: Int64
+		var spent: Int64
 		let carriedIn: Int64
 		var note: String?
 		var carryover = false
@@ -58,6 +58,8 @@ final class StubBudget: @unchecked Sendable {
 	]
 	private var held: Int64 = 0
 	private var created = 0
+	/// The lines of each split the register added, so TB-12's offer can find a paycheck's withholding.
+	private var splits: [String: [(category: String?, amount: Int64)]] = [:]
 	private var goalList: [GoalSummary] = [
 		StubBudget.goal("laptop", "New laptop", target: 150_000, available: 112_000, date: "2027-03-01", state: .active, monthly: 7_600, pace: .onTrack(etaMonth: Month(year: 2027, month: 3)), icon: "laptopcomputer"),
 		StubBudget.goal("japan", "Japan trip", target: 600_000, available: 231_000, date: "2027-09-01", state: .active, monthly: 33_546, monthsLeft: 11, pace: .behind(neededMonthly: 33_546), icon: "🗾"),
@@ -166,6 +168,64 @@ final class StubBudget: @unchecked Sendable {
 		return fills
 	}
 
+	/// A split the register added: its lines move the envelopes they name, as
+	/// the core's sheet would, and the lines are kept for `withholdingOffer`.
+	func book(_ id: String, lines: [(category: String?, amount: Int64)]) {
+		lock.withLock {
+			splits[id] = lines
+			for line in lines {
+				guard let category = line.category else { continue }
+				try? update(category) { $0.spent += line.amount }
+			}
+		}
+	}
+
+	/// TB-12.10 for the stub: a split with a positive line in an income envelope and a negative one in
+	/// an expense or savings envelope, planned over the withholding envelopes as the core plans it.
+	/// `nil` when it doesn't qualify or the plan totals 0.
+	func withholdingOffer(for id: String, kinds: (String) -> CategoryKind) -> WithholdingOffer? {
+		lock.withLock { withholding(id, kinds: kinds) }?.offer
+	}
+
+	private func withholding(_ id: String, kinds: (String) -> CategoryKind) -> (offer: WithholdingOffer, writes: [(String, Int64)])? {
+		guard let lines = splits[id] else { return nil }
+		let income = Set(groups.filter(\.isIncome).flatMap(\.envelopes).map(\.id))
+		var withheld: [String: Int64] = [:]
+		var earns = false
+		var spends = false
+		for line in lines {
+			guard let category = line.category else { continue }
+			if line.amount > 0, income.contains(category) { earns = true }
+			if line.amount < 0, !income.contains(category) {
+				withheld[category, default: 0] -= line.amount
+				spends = spends || [.expense, .savings].contains(kinds(category))
+			}
+		}
+		guard earns, spends else { return nil }
+		let toBudget = groups.filter(\.isIncome).flatMap(\.envelopes).reduce(0) { $0 + $1.spent }
+			- groups.filter { !$0.isIncome }.flatMap(\.envelopes).reduce(0) { $0 + $1.budgeted } - held
+		var left = max(toBudget, 0)
+		var rows: [WithholdingRow] = []
+		var writes: [(String, Int64)] = []
+		for group in groups where !group.isIncome {
+			for envelope in group.envelopes {
+				guard let took = withheld[envelope.id], available(envelope) < 0 else { continue }
+				let need = min(-available(envelope), took)
+				let amount = min(need, left)
+				left -= amount
+				writes.append((envelope.id, amount))
+				rows.append(WithholdingRow(categoryId: envelope.id, name: envelope.name, hidden: group.hidden || envelope.hidden, amount: amount, shortBy: need - amount))
+			}
+		}
+		let total = rows.reduce(0) { $0 + $1.amount }
+		guard total > 0 else { return nil }
+		let offer = WithholdingOffer(
+			month: Self.month, rows: rows.filter { $0.amount > 0 || $0.shortBy > 0 }, total: total,
+			envelopes: UInt32(rows.filter { $0.amount > 0 }.count), toBudgetAfter: toBudget - total, requiresConfirm: false
+		)
+		return (offer, writes)
+	}
+
 	func categoryNames() -> [(id: String, name: String)] {
 		lock.withLock { groups.flatMap(\.envelopes).map { ($0.id, $0.name) } }
 	}
@@ -183,6 +243,12 @@ final class StubBudget: @unchecked Sendable {
 				}
 			case .fundGoalsMonthly:
 				throw FfiError.Invalid(message: "No active goal needs funding.")
+			case .assignWithholding(let id):
+				guard splits[id] != nil else { throw FfiError.NotFound(entity: "transaction", id: id) }
+				guard let plan = withholding(id, kinds: { _ in .expense }) else { throw FfiError.Invalid(message: "nothing to assign") }
+				for (category, amount) in plan.writes where amount > 0 {
+					try update(category) { $0.budgeted += amount }
+				}
 			case .setBudget(_, let id, let amount):
 				try update(id) { $0.budgeted = amount }
 			case .moveBudget(_, let amount, let from, let to):

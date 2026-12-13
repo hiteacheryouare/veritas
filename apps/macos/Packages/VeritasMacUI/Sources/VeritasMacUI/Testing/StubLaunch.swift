@@ -319,6 +319,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		budget.toBudgetActions(month)
 	}
 
+	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer? {
+		budget.withholdingOffer(for: transactionID, kinds: accountStore.kind(of:))
+	}
+
 	func goals(today: String) async throws -> GoalList {
 		GoalList(goals: budget.goals, oldScaleNotice: nil)
 	}
@@ -448,6 +452,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 				guard let amount = item.amount else { continue }
 				try budget.perform(.setBudget(month: suggestions.month, categoryId: item.categoryId, amount: amount))
 			}
+		case .addTransaction(let draft) where !draft.splits.isEmpty:
+			_ = try accountStore.perform(command)
+			if let id = draft.id { budget.book(id, lines: draft.splits.map { ($0.categoryId, $0.amount) }) }
 		case .saveCustomReport(let settings): try reports.save(settings)
 		case .placeWidget(let id, let x, let y, let width, let height): try dashboardStore.place(id, x: x, y: y, width: width, height: height)
 		case .saveTransactionWithEnvelope(let envelope, let transactionID, let draft):
