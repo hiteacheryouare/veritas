@@ -1,17 +1,19 @@
 //! Every native table's encoding, written and read side by side. Each table
 //! holds one `BudgetData` map, keyed as the map is keyed.
 
+use std::collections::BTreeMap;
+
 use rusqlite::types::FromSql;
 use rusqlite::{Connection, Row, ToSql, params};
 use veritas_domain::{
 	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, BudgetCell,
-	BudgetData, Cadence, Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId,
-	CategoryMeta, CategoryTemplates, CoreError, CustomReportId, CustomReportRow, DashboardPage,
-	DashboardPageId, FormatPrefs, Goal, GoalId, ImportSource, IncomeDelta, LoanPaymentPart,
-	LoanPaymentPartId, MigrationApplied, Payee, PayeeId, Rule, RuleId, Scenario, ScenarioChange,
-	ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths,
-	ScheduleMeta, SettingKey, SplitRole, Tag, TagId, Transaction, TransactionId, TransactionMeta,
-	Widget, WidgetId, WidgetOverride, YearMonth,
+	BudgetData, BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup, CategoryGroupId,
+	CategoryId, CategoryMeta, CategoryTemplates, CoreError, CustomReportId, CustomReportRow,
+	DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId, ImportSource, IncomeDelta,
+	LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, Rule, RuleId,
+	Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
+	ScheduleJsonPaths, ScheduleMeta, SettingKey, SplitRole, Tag, TagId, Transaction, TransactionId,
+	TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 use crate::codec::{self, Decoded};
@@ -124,7 +126,7 @@ fn opt_month(row: &Row<'_>, index: usize) -> Decoded<Option<YearMonth>> {
 		.transpose()
 }
 
-fn opt_money(row: &Row<'_>, index: usize) -> Decoded<Option<veritas_domain::Money>> {
+fn opt_money(row: &Row<'_>, index: usize) -> Decoded<Option<Money>> {
 	Ok(col::<Option<i64>>(row, index)?.map(codec::money_of))
 }
 
@@ -136,7 +138,7 @@ fn month_value(month: Option<YearMonth>) -> Option<i64> {
 	month.map(codec::month)
 }
 
-fn money_value(money: Option<veritas_domain::Money>) -> Option<i64> {
+fn money_value(money: Option<Money>) -> Option<i64> {
 	money.map(codec::money)
 }
 
@@ -172,10 +174,7 @@ pub(crate) const BUDGET: Table = Table {
 	],
 };
 
-pub(crate) fn put_budget_type(
-	conn: &Connection,
-	budget_type: veritas_domain::BudgetType,
-) -> Result<(), CoreError> {
+pub(crate) fn put_budget_type(conn: &Connection, budget_type: BudgetType) -> Result<(), CoreError> {
 	conn.prepare_cached(
 		"INSERT INTO budget (id, budget_type, hide_fraction) VALUES (1, ?1, 0) \
 		 ON CONFLICT (id) DO UPDATE SET budget_type = excluded.budget_type",
@@ -213,12 +212,16 @@ pub(crate) fn put_format(conn: &Connection, format: &FormatPrefs) -> Result<(), 
 	}
 }
 
-fn read_budget_row(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_budget_row(
+	conn: &Connection,
+	budget_type: &mut BudgetType,
+	format: &mut FormatPrefs,
+) -> Result<(), CoreError> {
 	let mut found = false;
 	BUDGET.read(conn, |row| {
 		found = true;
-		data.budget_type = codec::budget_type_of(&col::<String>(row, 1)?)?;
-		data.format = FormatPrefs {
+		*budget_type = codec::budget_type_of(&col::<String>(row, 1)?)?;
+		*format = FormatPrefs {
 			number_format: col(row, 2)?,
 			hide_fraction: flag(row, 3)?,
 			hide_fraction_pref: col(row, 4)?,
@@ -269,7 +272,10 @@ pub(crate) fn put_account(conn: &Connection, row: &Account) -> Result<(), CoreEr
 	)
 }
 
-fn read_accounts(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_accounts(
+	conn: &Connection,
+	accounts: &mut BTreeMap<AccountId, Account>,
+) -> Result<(), CoreError> {
 	ACCOUNTS.read(conn, |row| {
 		let account = Account {
 			id: AccountId::new(col::<String>(row, 0)?),
@@ -281,7 +287,7 @@ fn read_accounts(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreErr
 			tombstone: flag(row, 6)?,
 			last_reconciled: col(row, 7)?,
 		};
-		data.accounts.insert(account.id.clone(), account);
+		accounts.insert(account.id.clone(), account);
 		Ok(())
 	})
 }
@@ -301,7 +307,10 @@ pub(crate) fn put_account_group(conn: &Connection, row: &AccountGroup) -> Result
 	)
 }
 
-fn read_account_groups(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_account_groups(
+	conn: &Connection,
+	account_groups: &mut BTreeMap<AccountGroupId, AccountGroup>,
+) -> Result<(), CoreError> {
 	ACCOUNT_GROUPS.read(conn, |row| {
 		let group = AccountGroup {
 			id: AccountGroupId::new(col::<String>(row, 0)?),
@@ -309,7 +318,7 @@ fn read_account_groups(conn: &Connection, data: &mut BudgetData) -> Result<(), C
 			sort_order: col(row, 2)?,
 			tombstone: flag(row, 3)?,
 		};
-		data.account_groups.insert(group.id.clone(), group);
+		account_groups.insert(group.id.clone(), group);
 		Ok(())
 	})
 }
@@ -336,7 +345,10 @@ pub(crate) fn put_category_group(conn: &Connection, row: &CategoryGroup) -> Resu
 	)
 }
 
-fn read_category_groups(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_category_groups(
+	conn: &Connection,
+	category_groups: &mut BTreeMap<CategoryGroupId, CategoryGroup>,
+) -> Result<(), CoreError> {
 	CATEGORY_GROUPS.read(conn, |row| {
 		let group = CategoryGroup {
 			id: CategoryGroupId::new(col::<String>(row, 0)?),
@@ -346,7 +358,7 @@ fn read_category_groups(conn: &Connection, data: &mut BudgetData) -> Result<(), 
 			sort_order: col(row, 4)?,
 			tombstone: flag(row, 5)?,
 		};
-		data.category_groups.insert(group.id.clone(), group);
+		category_groups.insert(group.id.clone(), group);
 		Ok(())
 	})
 }
@@ -381,7 +393,10 @@ pub(crate) fn put_category(conn: &Connection, row: &Category) -> Result<(), Core
 	)
 }
 
-fn read_categories(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_categories(
+	conn: &Connection,
+	categories: &mut BTreeMap<CategoryId, Category>,
+) -> Result<(), CoreError> {
 	CATEGORIES.read(conn, |row| {
 		let category = Category {
 			id: CategoryId::new(col::<String>(row, 0)?),
@@ -392,7 +407,7 @@ fn read_categories(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreE
 			sort_order: col(row, 5)?,
 			tombstone: flag(row, 6)?,
 		};
-		data.categories.insert(category.id.clone(), category);
+		categories.insert(category.id.clone(), category);
 		Ok(())
 	})
 }
@@ -425,7 +440,7 @@ pub(crate) fn put_payee(conn: &Connection, row: &Payee) -> Result<(), CoreError>
 	)
 }
 
-fn read_payees(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_payees(conn: &Connection, payees: &mut BTreeMap<PayeeId, Payee>) -> Result<(), CoreError> {
 	PAYEES.read(conn, |row| {
 		let payee = Payee {
 			id: PayeeId::new(col::<String>(row, 0)?),
@@ -435,7 +450,7 @@ fn read_payees(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError
 			learn_categories: flag(row, 4)?,
 			tombstone: flag(row, 5)?,
 		};
-		data.payees.insert(payee.id.clone(), payee);
+		payees.insert(payee.id.clone(), payee);
 		Ok(())
 	})
 }
@@ -497,7 +512,10 @@ pub(crate) fn put_transaction(conn: &Connection, row: &Transaction) -> Result<()
 	)
 }
 
-fn read_transactions(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_transactions(
+	conn: &Connection,
+	transactions: &mut BTreeMap<TransactionId, Transaction>,
+) -> Result<(), CoreError> {
 	TRANSACTIONS.read(conn, |row| {
 		let split = match (
 			col::<String>(row, 10)?.as_str(),
@@ -529,8 +547,7 @@ fn read_transactions(conn: &Connection, data: &mut BudgetData) -> Result<(), Cor
 			tombstone: flag(row, 16)?,
 			split_error: col(row, 17)?,
 		};
-		data.transactions
-			.insert(transaction.id.clone(), transaction);
+		transactions.insert(transaction.id.clone(), transaction);
 		Ok(())
 	})
 }
@@ -564,7 +581,10 @@ pub(crate) fn delete_budget_cell(
 	BUDGET_CELLS.delete(conn, params![codec::month(*month), category.as_str()])
 }
 
-fn read_budget_cells(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_budget_cells(
+	conn: &Connection,
+	budget_cells: &mut BTreeMap<(YearMonth, CategoryId), BudgetCell>,
+) -> Result<(), CoreError> {
 	BUDGET_CELLS.read(conn, |row| {
 		let cell = BudgetCell {
 			month: codec::month_of(col(row, 0)?)?,
@@ -574,8 +594,7 @@ fn read_budget_cells(conn: &Connection, data: &mut BudgetData) -> Result<(), Cor
 			goal: opt_money(row, 4)?,
 			long_goal: flag(row, 5)?,
 		};
-		data.budget_cells
-			.insert((cell.month, cell.category.clone()), cell);
+		budget_cells.insert((cell.month, cell.category.clone()), cell);
 		Ok(())
 	})
 }
@@ -591,15 +610,17 @@ pub(crate) const HOLDS: Table = Table {
 pub(crate) fn put_hold(
 	conn: &Connection,
 	month: YearMonth,
-	amount: Option<veritas_domain::Money>,
+	amount: Option<Money>,
 ) -> Result<(), CoreError> {
 	HOLDS.upsert(conn, params![codec::month(month), money_value(amount)])
 }
 
-fn read_holds(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_holds(
+	conn: &Connection,
+	holds: &mut BTreeMap<YearMonth, Option<Money>>,
+) -> Result<(), CoreError> {
 	HOLDS.read(conn, |row| {
-		data.holds
-			.insert(codec::month_of(col(row, 0)?)?, opt_money(row, 1)?);
+		holds.insert(codec::month_of(col(row, 0)?)?, opt_money(row, 1)?);
 		Ok(())
 	})
 }
@@ -632,7 +653,7 @@ pub(crate) fn put_rule(conn: &Connection, row: &Rule) -> Result<(), CoreError> {
 	)
 }
 
-fn read_rules(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_rules(conn: &Connection, rules: &mut BTreeMap<RuleId, Rule>) -> Result<(), CoreError> {
 	RULES.read(conn, |row| {
 		let rule = Rule {
 			id: RuleId::new(col::<String>(row, 0)?),
@@ -642,7 +663,7 @@ fn read_rules(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError>
 			actions_json: col(row, 4)?,
 			tombstone: flag(row, 5)?,
 		};
-		data.rules.insert(rule.id.clone(), rule);
+		rules.insert(rule.id.clone(), rule);
 		Ok(())
 	})
 }
@@ -692,7 +713,10 @@ pub(crate) fn put_schedule_next_date(
 		.map_err(storage)
 }
 
-fn read_schedules(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_schedules(
+	conn: &Connection,
+	schedules: &mut BTreeMap<ScheduleId, Schedule>,
+) -> Result<(), CoreError> {
 	SCHEDULES.read(conn, |row| {
 		let schedule = Schedule {
 			id: ScheduleId::new(col::<String>(row, 0)?),
@@ -703,7 +727,7 @@ fn read_schedules(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreEr
 			next_date: opt_date(row, 5)?,
 			tombstone: flag(row, 6)?,
 		};
-		data.schedules.insert(schedule.id.clone(), schedule);
+		schedules.insert(schedule.id.clone(), schedule);
 		Ok(())
 	})
 }
@@ -796,9 +820,12 @@ pub(crate) fn put_schedule_json_paths(
 	)
 }
 
-fn read_schedule_json_paths(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_schedule_json_paths(
+	conn: &Connection,
+	schedule_json_paths: &mut BTreeMap<ScheduleId, ScheduleJsonPaths>,
+) -> Result<(), CoreError> {
 	SCHEDULE_JSON_PATHS.read(conn, |row| {
-		data.schedule_json_paths.insert(
+		schedule_json_paths.insert(
 			ScheduleId::new(col::<String>(row, 0)?),
 			ScheduleJsonPaths {
 				payee: col(row, 1)?,
@@ -830,9 +857,12 @@ pub(crate) fn put_schedule_meta(
 	)
 }
 
-fn read_schedule_meta(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_schedule_meta(
+	conn: &Connection,
+	schedule_meta: &mut BTreeMap<ScheduleId, ScheduleMeta>,
+) -> Result<(), CoreError> {
 	SCHEDULE_META.read(conn, |row| {
-		data.schedule_meta.insert(
+		schedule_meta.insert(
 			ScheduleId::new(col::<String>(row, 0)?),
 			ScheduleMeta {
 				paused: flag(row, 1)?,
@@ -866,7 +896,7 @@ pub(crate) fn put_tag(conn: &Connection, row: &Tag) -> Result<(), CoreError> {
 	)
 }
 
-fn read_tags(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_tags(conn: &Connection, tags: &mut BTreeMap<TagId, Tag>) -> Result<(), CoreError> {
 	TAGS.read(conn, |row| {
 		let tag = Tag {
 			id: TagId::new(col::<String>(row, 0)?),
@@ -876,7 +906,7 @@ fn read_tags(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> 
 			hidden: flag(row, 4)?,
 			tombstone: flag(row, 5)?,
 		};
-		data.tags.insert(tag.id.clone(), tag);
+		tags.insert(tag.id.clone(), tag);
 		Ok(())
 	})
 }
@@ -893,9 +923,12 @@ pub(crate) fn put_note(conn: &Connection, id: &str, note: Option<&str>) -> Resul
 	NOTES.upsert(conn, params![id, note])
 }
 
-fn read_notes(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_notes(
+	conn: &Connection,
+	notes: &mut BTreeMap<String, Option<String>>,
+) -> Result<(), CoreError> {
 	NOTES.read(conn, |row| {
-		data.notes.insert(col(row, 0)?, col(row, 1)?);
+		notes.insert(col(row, 0)?, col(row, 1)?);
 		Ok(())
 	})
 }
@@ -923,16 +956,20 @@ pub(crate) fn put_mapping(
 	table.upsert(conn, params![from, to])
 }
 
-fn read_mappings(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_mappings(
+	conn: &Connection,
+	category_mapping: &mut BTreeMap<CategoryId, CategoryId>,
+	payee_mapping: &mut BTreeMap<PayeeId, PayeeId>,
+) -> Result<(), CoreError> {
 	CATEGORY_MAPPING.read(conn, |row| {
-		data.category_mapping.insert(
+		category_mapping.insert(
 			CategoryId::new(col::<String>(row, 0)?),
 			CategoryId::new(col::<String>(row, 1)?),
 		);
 		Ok(())
 	})?;
 	PAYEE_MAPPING.read(conn, |row| {
-		data.payee_mapping.insert(
+		payee_mapping.insert(
 			PayeeId::new(col::<String>(row, 0)?),
 			PayeeId::new(col::<String>(row, 1)?),
 		);
@@ -964,9 +1001,12 @@ pub(crate) fn put_category_meta(
 	)
 }
 
-fn read_category_meta(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_category_meta(
+	conn: &Connection,
+	category_meta: &mut BTreeMap<CategoryId, CategoryMeta>,
+) -> Result<(), CoreError> {
 	CATEGORY_META.read(conn, |row| {
-		data.category_meta.insert(
+		category_meta.insert(
 			CategoryId::new(col::<String>(row, 0)?),
 			CategoryMeta {
 				kind: col::<Option<String>>(row, 1)?
@@ -1014,9 +1054,12 @@ pub(crate) fn put_account_meta(
 	)
 }
 
-fn read_account_meta(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_account_meta(
+	conn: &Connection,
+	account_meta: &mut BTreeMap<AccountId, AccountMeta>,
+) -> Result<(), CoreError> {
 	ACCOUNT_META.read(conn, |row| {
-		data.account_meta.insert(
+		account_meta.insert(
 			AccountId::new(col::<String>(row, 0)?),
 			AccountMeta {
 				kind: col::<Option<String>>(row, 1)?
@@ -1052,9 +1095,12 @@ pub(crate) fn put_transaction_meta(
 	)
 }
 
-fn read_transaction_meta(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_transaction_meta(
+	conn: &Connection,
+	transaction_meta: &mut BTreeMap<TransactionId, TransactionMeta>,
+) -> Result<(), CoreError> {
 	TRANSACTION_META.read(conn, |row| {
-		data.transaction_meta.insert(
+		transaction_meta.insert(
 			TransactionId::new(col::<String>(row, 0)?),
 			TransactionMeta {
 				adjustment: flag(row, 1)?,
@@ -1089,7 +1135,10 @@ pub(crate) fn put_loan_payment_part(
 	)
 }
 
-fn read_loan_payment_parts(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_loan_payment_parts(
+	conn: &Connection,
+	loan_payment_parts: &mut BTreeMap<LoanPaymentPartId, LoanPaymentPart>,
+) -> Result<(), CoreError> {
 	LOAN_PAYMENT_PARTS.read(conn, |row| {
 		let part = LoanPaymentPart {
 			id: LoanPaymentPartId::new(col::<String>(row, 0)?),
@@ -1098,7 +1147,7 @@ fn read_loan_payment_parts(conn: &Connection, data: &mut BudgetData) -> Result<(
 			part: codec::loan_part_of(&col::<String>(row, 3)?)?,
 			tombstone: flag(row, 4)?,
 		};
-		data.loan_payment_parts.insert(part.id.clone(), part);
+		loan_payment_parts.insert(part.id.clone(), part);
 		Ok(())
 	})
 }
@@ -1111,9 +1160,12 @@ pub(crate) const TAX_TAGS: Table = Table {
 	columns: &["bucket"],
 };
 
-fn read_tax_tags(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_tax_tags(
+	conn: &Connection,
+	tax_tags: &mut BTreeMap<String, String>,
+) -> Result<(), CoreError> {
 	TAX_TAGS.read(conn, |row| {
-		data.tax_tags.insert(col(row, 0)?, col(row, 1)?);
+		tax_tags.insert(col(row, 0)?, col(row, 1)?);
 		Ok(())
 	})
 }
@@ -1126,11 +1178,14 @@ pub(crate) const SETTINGS: Table = Table {
 	columns: &["value"],
 };
 
-fn read_settings(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_settings(
+	conn: &Connection,
+	settings: &mut BTreeMap<SettingKey, String>,
+) -> Result<(), CoreError> {
 	SETTINGS.read(conn, |row| {
 		let key: String = col(row, 0)?;
 		let key = SettingKey::parse(&key).ok_or_else(|| format!("{key:?} isn't a setting"))?;
-		data.settings.insert(key, col(row, 1)?);
+		settings.insert(key, col(row, 1)?);
 		Ok(())
 	})
 }
@@ -1179,7 +1234,7 @@ pub(crate) fn put_goal(conn: &Connection, row: &Goal) -> Result<(), CoreError> {
 	)
 }
 
-fn read_goals(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_goals(conn: &Connection, goals: &mut BTreeMap<GoalId, Goal>) -> Result<(), CoreError> {
 	GOALS.read(conn, |row| {
 		let goal = Goal {
 			id: GoalId::new(col::<String>(row, 0)?),
@@ -1197,7 +1252,7 @@ fn read_goals(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError>
 			activity_seen_total: opt_money(row, 12)?,
 			close_month_dismissed_available: opt_money(row, 13)?,
 		};
-		data.goals.insert(goal.id.clone(), goal);
+		goals.insert(goal.id.clone(), goal);
 		Ok(())
 	})
 }
@@ -1268,7 +1323,10 @@ pub(crate) fn put_custom_report(conn: &Connection, row: &CustomReportRow) -> Res
 	)
 }
 
-fn read_custom_reports(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_custom_reports(
+	conn: &Connection,
+	custom_reports: &mut BTreeMap<CustomReportId, CustomReportRow>,
+) -> Result<(), CoreError> {
 	CUSTOM_REPORTS.read(conn, |row| {
 		let report = CustomReportRow {
 			id: CustomReportId::new(col::<String>(row, 0)?),
@@ -1297,7 +1355,7 @@ fn read_custom_reports(conn: &Connection, data: &mut BudgetData) -> Result<(), C
 			trim_intervals: col(row, 23)?,
 			show_trend_lines: col(row, 24)?,
 		};
-		data.custom_reports.insert(report.id.clone(), report);
+		custom_reports.insert(report.id.clone(), report);
 		Ok(())
 	})
 }
@@ -1317,7 +1375,10 @@ pub(crate) fn put_dashboard_page(conn: &Connection, row: &DashboardPage) -> Resu
 	)
 }
 
-fn read_dashboard_pages(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_dashboard_pages(
+	conn: &Connection,
+	dashboard_pages: &mut BTreeMap<DashboardPageId, DashboardPage>,
+) -> Result<(), CoreError> {
 	DASHBOARD_PAGES.read(conn, |row| {
 		let page = DashboardPage {
 			id: DashboardPageId::new(col::<String>(row, 0)?),
@@ -1325,7 +1386,7 @@ fn read_dashboard_pages(conn: &Connection, data: &mut BudgetData) -> Result<(), 
 			tombstone: flag(row, 2)?,
 			sort_order: col(row, 3)?,
 		};
-		data.dashboard_pages.insert(page.id.clone(), page);
+		dashboard_pages.insert(page.id.clone(), page);
 		Ok(())
 	})
 }
@@ -1364,7 +1425,10 @@ pub(crate) fn put_widget(conn: &Connection, row: &Widget) -> Result<(), CoreErro
 	)
 }
 
-fn read_widgets(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_widgets(
+	conn: &Connection,
+	widgets: &mut BTreeMap<WidgetId, Widget>,
+) -> Result<(), CoreError> {
 	WIDGETS.read(conn, |row| {
 		let widget = Widget {
 			id: WidgetId::new(col::<String>(row, 0)?),
@@ -1377,7 +1441,7 @@ fn read_widgets(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreErro
 			page: col::<Option<String>>(row, 7)?.map(DashboardPageId::new),
 			tombstone: flag(row, 8)?,
 		};
-		data.widgets.insert(widget.id.clone(), widget);
+		widgets.insert(widget.id.clone(), widget);
 		Ok(())
 	})
 }
@@ -1628,7 +1692,10 @@ fn read_event(row: &Row<'_>) -> Decoded<(ScenarioId, ScenarioEvent)> {
 	Ok((scenario, ScenarioEvent { id, change }))
 }
 
-fn read_scenarios(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_scenarios(
+	conn: &Connection,
+	scenarios: &mut BTreeMap<ScenarioId, Scenario>,
+) -> Result<(), CoreError> {
 	SCENARIOS.read(conn, |row| {
 		let scenario = Scenario {
 			id: ScenarioId::new(col::<String>(row, 0)?),
@@ -1637,10 +1704,10 @@ fn read_scenarios(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreEr
 			created_at: col(row, 3)?,
 			events: Vec::new(),
 		};
-		data.scenarios.insert(scenario.id.clone(), scenario);
+		scenarios.insert(scenario.id.clone(), scenario);
 		Ok(())
 	})?;
-	let scenarios = &mut data.scenarios;
+	let scenarios = &mut *scenarios;
 	SCENARIO_EVENTS.read(conn, |row| {
 		let (scenario, event) = read_event(row)?;
 		scenarios
@@ -1675,7 +1742,10 @@ pub(crate) fn put_widget_override(
 	)
 }
 
-fn read_widget_overrides(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_widget_overrides(
+	conn: &Connection,
+	widget_overrides: &mut BTreeMap<WidgetId, WidgetOverride>,
+) -> Result<(), CoreError> {
 	WIDGET_OVERRIDES.read(conn, |row| {
 		let value = WidgetOverride {
 			widget: WidgetId::new(col::<String>(row, 0)?),
@@ -1683,7 +1753,7 @@ fn read_widget_overrides(conn: &Connection, data: &mut BudgetData) -> Result<(),
 			native_meta: col(row, 2)?,
 			fingerprint: col(row, 3)?,
 		};
-		data.widget_overrides.insert(value.widget.clone(), value);
+		widget_overrides.insert(value.widget.clone(), value);
 		Ok(())
 	})
 }
@@ -1703,13 +1773,16 @@ pub(crate) fn put_migration_applied(
 	MIGRATION_APPLIED.upsert(conn, params![row.key, row.prior])
 }
 
-fn read_migration_applied(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_migration_applied(
+	conn: &Connection,
+	migration_applied: &mut BTreeMap<String, MigrationApplied>,
+) -> Result<(), CoreError> {
 	MIGRATION_APPLIED.read(conn, |row| {
 		let value = MigrationApplied {
 			key: col(row, 0)?,
 			prior: col(row, 1)?,
 		};
-		data.migration_applied.insert(value.key.clone(), value);
+		migration_applied.insert(value.key.clone(), value);
 		Ok(())
 	})
 }
@@ -1728,17 +1801,22 @@ const CATEGORY_TEMPLATES: Table = Table {
 	columns: &["goal_def", "template_settings"],
 };
 
-fn read_account_types(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_account_types(
+	conn: &Connection,
+	account_types: &mut BTreeMap<AccountId, String>,
+) -> Result<(), CoreError> {
 	ACCOUNT_TYPES.read(conn, |row| {
-		data.account_types
-			.insert(AccountId::new(col::<String>(row, 0)?), col(row, 1)?);
+		account_types.insert(AccountId::new(col::<String>(row, 0)?), col(row, 1)?);
 		Ok(())
 	})
 }
 
-fn read_category_templates(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_category_templates(
+	conn: &Connection,
+	category_templates: &mut BTreeMap<CategoryId, CategoryTemplates>,
+) -> Result<(), CoreError> {
 	CATEGORY_TEMPLATES.read(conn, |row| {
-		data.category_templates.insert(
+		category_templates.insert(
 			CategoryId::new(col::<String>(row, 0)?),
 			CategoryTemplates {
 				goal_def: col(row, 1)?,
@@ -1773,9 +1851,12 @@ pub(crate) fn put_account_identity(
 	)
 }
 
-fn read_account_identities(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_account_identities(
+	conn: &Connection,
+	account_identities: &mut BTreeMap<AccountId, AccountIdentity>,
+) -> Result<(), CoreError> {
 	ACCOUNT_IDENTITIES.read(conn, |row| {
-		data.account_identities.insert(
+		account_identities.insert(
 			AccountId::new(col::<String>(row, 0)?),
 			AccountIdentity {
 				emoji: col(row, 1)?,
@@ -1803,9 +1884,12 @@ pub(crate) fn put_category_emoji(
 	CATEGORY_EMOJI.upsert(conn, params![category.as_str(), emoji.emoji])
 }
 
-fn read_category_emoji(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_category_emoji(
+	conn: &Connection,
+	category_emoji: &mut BTreeMap<CategoryId, CategoryEmoji>,
+) -> Result<(), CoreError> {
 	CATEGORY_EMOJI.read(conn, |row| {
-		data.category_emoji.insert(
+		category_emoji.insert(
 			CategoryId::new(col::<String>(row, 0)?),
 			CategoryEmoji {
 				emoji: col(row, 1)?,
@@ -1847,9 +1931,12 @@ pub(crate) fn put_import_source(
 	)
 }
 
-fn read_import_sources(conn: &Connection, data: &mut BudgetData) -> Result<(), CoreError> {
+fn read_import_sources(
+	conn: &Connection,
+	import_sources: &mut BTreeMap<TransactionId, ImportSource>,
+) -> Result<(), CoreError> {
 	IMPORT_SOURCES.read(conn, |row| {
-		data.import_sources.insert(
+		import_sources.insert(
 			TransactionId::new(col::<String>(row, 0)?),
 			ImportSource {
 				provider: col(row, 1)?,
@@ -1868,11 +1955,49 @@ fn read_import_sources(conn: &Connection, data: &mut BudgetData) -> Result<(), C
 /// Writes every map of `data` into empty native tables. The caller holds
 /// the transaction.
 pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), CoreError> {
-	put_budget_type(conn, data.budget_type)?;
-	put_format(conn, &data.format)?;
+	let BudgetData {
+		budget_type,
+		accounts,
+		account_groups,
+		category_groups,
+		categories,
+		payees,
+		transactions,
+		budget_cells,
+		holds,
+		rules,
+		schedules,
+		tags,
+		notes,
+		category_mapping,
+		payee_mapping,
+		category_meta,
+		account_meta,
+		transaction_meta,
+		loan_payment_parts,
+		tax_tags,
+		settings,
+		schedule_json_paths,
+		schedule_meta,
+		format,
+		goals,
+		custom_reports,
+		dashboard_pages,
+		widgets,
+		scenarios,
+		widget_overrides,
+		migration_applied,
+		account_types,
+		category_templates,
+		account_identities,
+		category_emoji,
+		import_sources,
+	} = data;
+	put_budget_type(conn, *budget_type)?;
+	put_format(conn, format)?;
 	macro_rules! each {
 		($($field:ident => $put:expr),* $(,)?) => {$(
-			for (key, value) in &data.$field {
+			for (key, value) in $field {
 				$put(key, value)?;
 			}
 		)*};
@@ -1888,7 +2013,7 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 			same_key("budget cell", key, &(row.month, row.category.clone()))?;
 			put_budget_cell(conn, row)
 		},
-		holds => |month: &YearMonth, amount: &Option<veritas_domain::Money>| put_hold(conn, *month, *amount),
+		holds => |month: &YearMonth, amount: &Option<Money>| put_hold(conn, *month, *amount),
 		rules => |key, row: &Rule| { same_key("rule", key, &row.id)?; put_rule(conn, row) },
 		schedules => |key, row: &Schedule| { same_key("schedule", key, &row.id)?; put_schedule(conn, row) },
 		tags => |key, row: &Tag| { same_key("tag", key, &row.id)?; put_tag(conn, row) },
@@ -1923,47 +2048,85 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 
 /// Reads every table back into a `BudgetData`.
 pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
-	let mut data = BudgetData::empty(veritas_domain::BudgetType::Envelope);
-	read_budget_row(conn, &mut data)?;
-	read_accounts(conn, &mut data)?;
-	read_account_groups(conn, &mut data)?;
-	read_category_groups(conn, &mut data)?;
-	read_categories(conn, &mut data)?;
-	read_payees(conn, &mut data)?;
-	read_transactions(conn, &mut data)?;
-	read_budget_cells(conn, &mut data)?;
-	read_holds(conn, &mut data)?;
-	read_rules(conn, &mut data)?;
-	read_schedules(conn, &mut data)?;
-	read_tags(conn, &mut data)?;
-	read_notes(conn, &mut data)?;
-	read_mappings(conn, &mut data)?;
-	read_category_meta(conn, &mut data)?;
-	read_account_meta(conn, &mut data)?;
-	read_transaction_meta(conn, &mut data)?;
-	read_loan_payment_parts(conn, &mut data)?;
-	read_tax_tags(conn, &mut data)?;
-	read_settings(conn, &mut data)?;
-	read_schedule_json_paths(conn, &mut data)?;
-	read_schedule_meta(conn, &mut data)?;
-	read_goals(conn, &mut data)?;
-	read_custom_reports(conn, &mut data)?;
-	read_dashboard_pages(conn, &mut data)?;
-	read_widgets(conn, &mut data)?;
-	read_scenarios(conn, &mut data)?;
-	read_widget_overrides(conn, &mut data)?;
-	read_migration_applied(conn, &mut data)?;
-	read_account_types(conn, &mut data)?;
-	read_category_templates(conn, &mut data)?;
-	read_account_identities(conn, &mut data)?;
-	read_category_emoji(conn, &mut data)?;
-	read_import_sources(conn, &mut data)?;
+	let mut data = BudgetData::empty(BudgetType::Envelope);
+	let BudgetData {
+		budget_type,
+		accounts,
+		account_groups,
+		category_groups,
+		categories,
+		payees,
+		transactions,
+		budget_cells,
+		holds,
+		rules,
+		schedules,
+		tags,
+		notes,
+		category_mapping,
+		payee_mapping,
+		category_meta,
+		account_meta,
+		transaction_meta,
+		loan_payment_parts,
+		tax_tags,
+		settings,
+		schedule_json_paths,
+		schedule_meta,
+		format,
+		goals,
+		custom_reports,
+		dashboard_pages,
+		widgets,
+		scenarios,
+		widget_overrides,
+		migration_applied,
+		account_types,
+		category_templates,
+		account_identities,
+		category_emoji,
+		import_sources,
+	} = &mut data;
+	read_budget_row(conn, budget_type, format)?;
+	read_accounts(conn, accounts)?;
+	read_account_groups(conn, account_groups)?;
+	read_category_groups(conn, category_groups)?;
+	read_categories(conn, categories)?;
+	read_payees(conn, payees)?;
+	read_transactions(conn, transactions)?;
+	read_budget_cells(conn, budget_cells)?;
+	read_holds(conn, holds)?;
+	read_rules(conn, rules)?;
+	read_schedules(conn, schedules)?;
+	read_tags(conn, tags)?;
+	read_notes(conn, notes)?;
+	read_mappings(conn, category_mapping, payee_mapping)?;
+	read_category_meta(conn, category_meta)?;
+	read_account_meta(conn, account_meta)?;
+	read_transaction_meta(conn, transaction_meta)?;
+	read_loan_payment_parts(conn, loan_payment_parts)?;
+	read_tax_tags(conn, tax_tags)?;
+	read_settings(conn, settings)?;
+	read_schedule_json_paths(conn, schedule_json_paths)?;
+	read_schedule_meta(conn, schedule_meta)?;
+	read_goals(conn, goals)?;
+	read_custom_reports(conn, custom_reports)?;
+	read_dashboard_pages(conn, dashboard_pages)?;
+	read_widgets(conn, widgets)?;
+	read_scenarios(conn, scenarios)?;
+	read_widget_overrides(conn, widget_overrides)?;
+	read_migration_applied(conn, migration_applied)?;
+	read_account_types(conn, account_types)?;
+	read_category_templates(conn, category_templates)?;
+	read_account_identities(conn, account_identities)?;
+	read_category_emoji(conn, category_emoji)?;
+	read_import_sources(conn, import_sources)?;
 	Ok(data)
 }
 
 /// Every table that mirrors a `BudgetData` map, for the docs test.
 #[cfg(test)]
-pub(crate) fn mirrored_tables() -> std::collections::BTreeMap<&'static str, usize> {
+pub(crate) fn mirrored_tables() -> BTreeMap<&'static str, usize> {
 	[
 		&BUDGET,
 		&ACCOUNTS,

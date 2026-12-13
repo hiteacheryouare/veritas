@@ -361,9 +361,6 @@ pub fn write_document(
 	if let crate::Access::ReadOnly(reason) = working_copy.access() {
 		return Err(CoreError::ReadOnly(reason));
 	}
-	if dest.exists() {
-		return Err(CoreError::Io(format!("{} already exists", dest.display())));
-	}
 	let target = dest
 		.to_str()
 		.ok_or_else(|| CoreError::Io(format!("{} isn't a UTF-8 path", dest.display())))?;
@@ -371,11 +368,23 @@ pub fn write_document(
 	let generation = new_id();
 	let mut lineage = vec![generation.clone()];
 	lineage.extend(current.lineage.iter().take(LINEAGE_LEN - 1).cloned());
-	working_copy
-		.connection()
-		.execute("VACUUM INTO ?1", [target])
-		.map_err(storage)?;
+	// Claiming the path first makes everything at `dest` ours, so a failure
+	// below can remove it. VACUUM INTO accepts an existing empty file.
+	std::fs::OpenOptions::new()
+		.write(true)
+		.create_new(true)
+		.open(dest)
+		.map_err(|error| match error.kind() {
+			std::io::ErrorKind::AlreadyExists => {
+				CoreError::Io(format!("{} already exists", dest.display()))
+			}
+			_ => io_error(dest, &error),
+		})?;
 	let written = (|| {
+		working_copy
+			.connection()
+			.execute("VACUUM INTO ?1", [target])
+			.map_err(storage)?;
 		let doc = Connection::open_with_flags(
 			dest,
 			OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -477,4 +486,36 @@ pub fn load_document(path: &Path, working_copy: &Path) -> Result<Checked<Loaded>
 		remove_database(working_copy);
 	}
 	loaded
+}
+
+#[cfg(test)]
+mod tests {
+	#![allow(clippy::unwrap_used)]
+
+	use super::*;
+	use veritas_domain::BudgetType;
+
+	#[test]
+	fn a_save_that_fails_part_way_leaves_nothing_at_dest() {
+		let dir = std::env::temp_dir().join(format!("document-unit-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&dir);
+		std::fs::create_dir_all(&dir).unwrap();
+		let copy = WorkingCopy::create(
+			&dir.join("wc"),
+			&BudgetData::empty(BudgetType::Envelope),
+			&[],
+		)
+		.unwrap();
+		copy.connection().execute_batch("BEGIN").unwrap();
+		let dest = dir.join("Saved.veritas");
+		assert!(matches!(
+			write_document(&copy, &dest, "Mac"),
+			Err(CoreError::Storage(_))
+		));
+		assert!(!dest.exists(), "the claimed path is removed again");
+		copy.connection().execute_batch("ROLLBACK").unwrap();
+		write_document(&copy, &dest, "Mac").unwrap();
+		drop(copy);
+		std::fs::remove_dir_all(&dir).unwrap();
+	}
 }
