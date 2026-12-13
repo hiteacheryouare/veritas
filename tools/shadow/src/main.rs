@@ -187,6 +187,68 @@ fn round_trip(oracle: &Oracle, zip: &Path, scratch: &Path) -> Checked<bool> {
 	compare_dumps(CHECK, oracle, zip, &exported)
 }
 
+/// What kind of entity the export's self-check named, as one of a fixed set
+/// of words: the description itself carries ids, so it's never printed.
+fn entity_kind(entity: &str) -> &'static str {
+	const KINDS: [(&str, &str); 33] = [
+		("the budget", "budget"),
+		("budget type", "budget type"),
+		("account types", "account type"),
+		("category templates", "category template"),
+		("the number format", "number format"),
+		("the mapping of category ", "category mapping"),
+		("the mapping of payee ", "payee mapping"),
+		(
+			"the Veritas details of category ",
+			"category's Veritas details",
+		),
+		(
+			"the Veritas details of account ",
+			"account's Veritas details",
+		),
+		(
+			"the Veritas details of transaction ",
+			"transaction's Veritas details",
+		),
+		("the tax bucket of tag ", "tax tag"),
+		("the Veritas card of widget ", "widget override"),
+		("the icon of account ", "account identity"),
+		("the emoji of category ", "category emoji"),
+		("the import source of transaction ", "import source"),
+		("account group ", "account group"),
+		("account ", "account"),
+		("category group ", "category group"),
+		("category ", "category"),
+		("payee ", "payee"),
+		("transaction ", "transaction"),
+		("rule ", "rule"),
+		("schedule ", "schedule"),
+		("tag ", "tag"),
+		("note ", "note"),
+		("loan payment part ", "loan payment part"),
+		("setting ", "setting"),
+		("goal ", "goal"),
+		("custom report ", "custom report"),
+		("dashboard page ", "dashboard page"),
+		("widget ", "widget"),
+		("scenario ", "scenario"),
+		("upgrade record ", "upgrade record"),
+	];
+	if let Some((_, kind)) = KINDS
+		.iter()
+		.find(|(prefix, _)| entity == prefix.trim_end() || entity.starts_with(prefix))
+	{
+		return kind;
+	}
+	if entity.starts_with("the ") && entity.contains(" budget of category ") {
+		"budget cell"
+	} else if entity.starts_with("the ") && entity.ends_with(" hold") {
+		"hold"
+	} else {
+		"other"
+	}
+}
+
 /// The original export against a re-export, by Veritas's dumper and Actual's.
 fn compare_dumps(
 	check: &'static str,
@@ -256,8 +318,11 @@ fn native_round_trip(oracle: &Oracle, zip: &Path, scratch: &Path) -> Checked<boo
 			));
 			return Ok(false);
 		}
-		Ok(DocumentExport::Mismatch { .. }) => {
-			say(&format!("{CHECK}: export refused by its read-back check"));
+		Ok(DocumentExport::Mismatch { entity }) => {
+			say(&format!(
+				"{CHECK}: export refused by its read-back check, at a {}",
+				entity_kind(&entity)
+			));
 			return Ok(false);
 		}
 		Err(_) => return Err(Stopped(CHECK)),
@@ -665,4 +730,31 @@ fn sorted(rows: &[QueryRow]) -> Vec<String> {
 		.collect();
 	keys.sort();
 	keys
+}
+
+#[cfg(test)]
+mod tests {
+	use super::entity_kind;
+
+	#[test]
+	fn a_mismatch_prints_its_kind_and_never_the_id() {
+		for (entity, kind) in [
+			("the budget", "budget"),
+			("account types", "account type"),
+			("account group secret-1", "account group"),
+			("account secret-1", "account"),
+			("the 2026-10 budget of category secret-1", "budget cell"),
+			("the 2026-10 hold", "hold"),
+			(
+				"the Veritas details of account secret-1",
+				"account's Veritas details",
+			),
+			("custom report secret-1", "custom report"),
+			("setting typicalDeposit", "setting"),
+			("upgrade record secret-1", "upgrade record"),
+			("secret-1", "other"),
+		] {
+			assert_eq!(entity_kind(entity), kind, "{entity}");
+		}
+	}
 }

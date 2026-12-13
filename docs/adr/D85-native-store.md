@@ -76,6 +76,7 @@ A new crate, `veritas-actual`, takes everything that knows Actual's physical nam
 - **Export self-check.** Before the rename, read the produced file back with the Actual reader and compare its `BudgetData` with the native one, derived rows materialized with their exported ids as above, on every modeled entity. Any difference refuses the export and names the entity.
 - **Origins and Actual versions.** An origin keeps the migration set it was imported with. The writer writes only columns present in the target file (`PRAGMA table_info`), and Actual applies its own missing post-cutoff migrations on load (docs/actual-format.md §3.7). A budget born in Veritas exports onto the current template, so it always targets the current pin.
 - **Files from a newer Actual** import read-write when every unknown migration is after Actual's additive-only cutoff, as Actual's own validity rule allows. Their origin keeps the newer migrations, and the writer leaves the columns it doesn't know alone. A file Actual itself would refuse is still refused. This replaces R-IO-7's read-only rule for imports.
+- **Files from an older Actual** are refused with `UpgradeInActualFirst`, the same rule as D82: opening the file in Actual once adds the migrations the reader at the current pin needs. A file whose migration history is out of sync is refused as not an Actual budget, because Actual itself would refuse to open it.
 
 ### 4. Sync folders and other devices
 
