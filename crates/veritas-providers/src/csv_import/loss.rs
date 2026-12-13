@@ -97,6 +97,18 @@ pub fn balance_disagrees(n: usize) -> Loss {
 	)
 }
 
+/// `amount` and `account` are already formatted: the balance column's positive
+/// balance as money, and the liability's name.
+pub fn balance_wrong_side(amount: &str, account: &str) -> Loss {
+	Loss::new(
+		LossKind::BalanceWrongSide,
+		1,
+		format!(
+			"The balance column shows {amount} as a positive balance on {account}, which owes money, so it isn't offered as the statement balance."
+		),
+	)
+}
+
 /// `going_out` is the total of the excluded rows' negative amounts, already
 /// formatted as money, or `None` when none of them goes out.
 pub fn excluded(n: usize, going_out: Option<&str>, tagged: bool) -> Loss {

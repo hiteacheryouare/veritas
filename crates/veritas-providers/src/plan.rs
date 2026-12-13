@@ -211,6 +211,7 @@ pub enum LossKind {
 	TagsDropped,
 	ColumnsNotImported,
 	BalanceDisagrees,
+	BalanceWrongSide,
 	ExcludedMarked,
 	RecurringMarked,
 	ParentCategory,

@@ -13,9 +13,9 @@ use std::path::Path;
 use support::TempDir;
 use veritas_actual::Store;
 use veritas_domain::{
-	AccountId, BudgetData, CategoryGroupId, CategoryId, CategoryKind, CivilDate, CoreError, Money,
-	NewAccount, NewAccountKind, NewBudget, NumberFormat, NumberStyle, Row, Transaction,
-	TransactionId, YearMonth,
+	AccountId, AccountMeta, AccountMetaRow, BudgetData, CategoryGroupId, CategoryId, CategoryKind,
+	CivilDate, CoreError, Money, NewAccount, NewAccountKind, NewBudget, NumberFormat, NumberStyle,
+	Row, Transaction, TransactionId, YearMonth,
 };
 use veritas_providers::csv_import::{
 	self, DateFormat, Delimiter, MapperInput, Mapping, Options, Preset, Role, SavedMapping,
@@ -2568,4 +2568,193 @@ fn cl1_cl2_cl7_and_cl8_count_only_the_rows_that_will_be_added() {
 			.unwrap_or_else(|| panic!("{part}: {partial:#?}"));
 		assert!(line.starts_with("1 "), "{line}");
 	}
+}
+
+fn balance_file(cells: &[(&str, &str)]) -> String {
+	let mut out = "Date,Payee,Amount,Balance\n".to_owned();
+	for (at, (amount, balance)) in cells.iter().enumerate() {
+		out.push_str(&format!(
+			"2026-01-{:02},Row {at},{amount},{balance}\n",
+			at + 2
+		));
+	}
+	out
+}
+
+fn balance_spec(target: AccountId) -> Spec {
+	spec(
+		bank(
+			&[
+				Some(Role::Date),
+				Some(Role::Payee),
+				Some(Role::Amount),
+				Some(Role::Balance),
+			],
+			DateFormat::YearMonthDay,
+		),
+		Some(target),
+	)
+}
+
+fn offered(prepared: &Prepared) -> Option<(i64, Option<CivilDate>)> {
+	prepared.reviews[0]
+		.as_ref()
+		.unwrap()
+		.ledger_balance
+		.as_ref()
+		.map(|balance| (balance.amount.minor(), balance.as_of))
+}
+
+const CL4_TEXT: &str = "The balance column doesn't agree";
+
+#[test]
+fn csv_d7_a_positive_balance_is_not_offered_for_a_card_and_cl20_says_why() {
+	let world = open_world(&[
+		("Visa", NewAccountKind::CreditCard),
+		("CHK", NewAccountKind::Checking),
+	]);
+	let file = balance_file(&[("45.99", "45.99"), ("12.00", "57.99"), ("-50.00", "7.99")]);
+
+	let card = world.prepared(&file, &balance_spec(world.account("Visa")));
+	assert_eq!(offered(&card), None);
+	assert!(
+		loss_texts(&card).contains(&"The balance column shows $7.99 as a positive balance on Visa, which owes money, so it isn't offered as the statement balance.".to_owned()),
+		"{:#?}",
+		loss_texts(&card)
+	);
+	assert!(
+		!loss_texts(&card).iter().any(|line| line.contains(CL4_TEXT)),
+		"the pairs agree, so CL4 stays away"
+	);
+
+	let checking = world.prepared(&file, &balance_spec(world.account("CHK")));
+	assert_eq!(offered(&checking), Some((799, Some(date("2026-01-04")))));
+	assert!(
+		!loss_texts(&checking)
+			.iter()
+			.any(|line| line.contains("as a positive balance"))
+	);
+}
+
+#[test]
+fn csv_d7_a_balance_shown_negative_on_a_card_is_offered_as_before() {
+	let world = open_world(&[("Visa", NewAccountKind::CreditCard)]);
+	let file = balance_file(&[
+		("-45.99", "-45.99"),
+		("-12.00", "-57.99"),
+		("50.00", "-7.99"),
+	]);
+	let prepared = world.prepared(&file, &balance_spec(world.account("Visa")));
+	assert_eq!(offered(&prepared), Some((-799, Some(date("2026-01-04")))));
+	assert!(
+		!loss_texts(&prepared)
+			.iter()
+			.any(|line| line.contains("as a positive balance") || line.contains(CL4_TEXT))
+	);
+}
+
+#[test]
+fn csv_d7_a_card_really_in_credit_gets_no_prefill_and_cl20_is_the_accepted_cost() {
+	let world = open_world(&[("Visa", NewAccountKind::CreditCard)]);
+	let file = balance_file(&[("100.00", "100.00"), ("-30.00", "70.00")]);
+	let prepared = world.prepared(&file, &balance_spec(world.account("Visa")));
+	assert_eq!(offered(&prepared), None);
+	assert!(
+		loss_texts(&prepared).contains(&"The balance column shows $70.00 as a positive balance on Visa, which owes money, so it isn't offered as the statement balance.".to_owned()),
+		"{:#?}",
+		loss_texts(&prepared)
+	);
+}
+
+#[test]
+fn csv_d7_disagreeing_pairs_on_a_card_show_cl4_and_not_cl20() {
+	let world = open_world(&[("Visa", NewAccountKind::CreditCard)]);
+	let file = balance_file(&[("45.99", "45.99"), ("12.00", "50.00")]);
+	let prepared = world.prepared(&file, &balance_spec(world.account("Visa")));
+	assert_eq!(offered(&prepared), None);
+	let lines = loss_texts(&prepared);
+	assert!(
+		lines.iter().any(|line| line.contains(CL4_TEXT)),
+		"{lines:#?}"
+	);
+	assert!(
+		!lines
+			.iter()
+			.any(|line| line.contains("as a positive balance"))
+	);
+}
+
+impl World {
+	fn leave_kind_unset(&mut self, name: &str) {
+		let account = self.account(name);
+		self.write(vec![Row::AccountMeta(AccountMetaRow {
+			account,
+			meta: AccountMeta::default(),
+		})]);
+	}
+}
+
+const D7_FILE: [(&str, &str); 3] = [("45.99", "45.99"), ("12.00", "57.99"), ("-50.00", "7.99")];
+
+fn withheld(prepared: &Prepared) -> bool {
+	offered(prepared).is_none()
+		&& loss_texts(prepared)
+			.iter()
+			.any(|line| line.contains("as a positive balance"))
+}
+
+#[test]
+fn csv_d7_an_overdrawn_account_with_no_kind_is_a_liability_by_its_balance_and_is_withheld() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	world.leave_kind_unset("CHK");
+	world.hand_entered("CHK", "2026-01-01", -50_000);
+	let prepared = world.prepared(&balance_file(&D7_FILE), &balance_spec(world.account("CHK")));
+	assert!(withheld(&prepared), "{:#?}", loss_texts(&prepared));
+}
+
+#[test]
+fn csv_d7_an_empty_account_with_no_kind_is_not_a_liability_so_the_balance_is_offered() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	world.leave_kind_unset("CHK");
+	let prepared = world.prepared(&balance_file(&D7_FILE), &balance_spec(world.account("CHK")));
+	assert_eq!(offered(&prepared), Some((799, Some(date("2026-01-04")))));
+}
+
+#[test]
+fn csv_d7_placement_is_judged_as_of_today_so_a_future_row_does_not_flip_it() {
+	let mut world = open_world(&[("CHK", NewAccountKind::Checking)]);
+	world.leave_kind_unset("CHK");
+	world.hand_entered("CHK", "2026-01-01", 10_000);
+	world.hand_entered("CHK", "2027-01-01", -20_000);
+	let prepared = world.prepared(&balance_file(&D7_FILE), &balance_spec(world.account("CHK")));
+	assert_eq!(offered(&prepared), Some((799, Some(date("2026-01-04")))));
+}
+
+#[test]
+fn csv_d7_the_off_budget_loan_warning_follows_the_balance_as_of_today() {
+	let mut world = open_world(&[("Boat", NewAccountKind::Vehicle)]);
+	world.leave_kind_unset("Boat");
+	world.hand_entered("Boat", "2026-01-01", 10_000);
+	world.hand_entered("Boat", "2027-01-01", -20_000);
+	let file = balance_file(&[("1.00", "1.00")]);
+	let loan = |prepared: &Prepared| {
+		prepared
+			.warnings
+			.iter()
+			.any(|line| line.starts_with("This account is a loan."))
+	};
+	let prepared = world.prepared(&file, &balance_spec(world.account("Boat")));
+	assert!(
+		prepared
+			.warnings
+			.iter()
+			.any(|line| line.starts_with("Rows imported into an off-budget account")),
+		"{:#?}",
+		prepared.warnings
+	);
+	assert!(!loan(&prepared), "a future row must not flip placement");
+
+	world.hand_entered("Boat", "2026-02-01", -30_000);
+	let overdrawn = world.prepared(&file, &balance_spec(world.account("Boat")));
+	assert!(loan(&overdrawn), "{:#?}", overdrawn.warnings);
 }
