@@ -7,18 +7,18 @@ import VeritasCore
 /// for, and a record of every command.
 final class ForecastFakeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
-	var readOnly: ReadOnlyKind?
-	var commands: [Command] = []
-	var asked: [[String]] = []
-	var created: [CreatedScenario] = []
-	var rateTexts: [String] = []
-	var rates: [String: Int64] = ["10": 1_000, "2,5": 250]
-	var scenarioList: [ScenarioSummary] = ["a", "b", "c", "d"].map { ScenarioSummary(id: $0, name: $0.uppercased(), events: []) }
-	var suggestionItems = [
+	@Guarded var readOnly: ReadOnlyKind?
+	@Guarded var commands: [Command] = []
+	@Guarded var asked: [[String]] = []
+	@Guarded var created: [CreatedScenario] = []
+	@Guarded var rateTexts: [String] = []
+	@Guarded var rates: [String: Int64] = ["10": 1_000, "2,5": 250]
+	@Guarded var scenarioList: [ScenarioSummary] = ["a", "b", "c", "d"].map { ScenarioSummary(id: $0, name: $0.uppercased(), events: []) }
+	@Guarded var suggestionItems = [
 		BudgetSuggestion(categoryId: "rent", name: "Rent", amount: 165_000, basis: .bills, reason: "Rent $1,650, scheduled: Rent"),
 		BudgetSuggestion(categoryId: "gifts", name: "Gifts", amount: nil, basis: .noHistory, reason: "Gifts: no history yet, keeping $40")
 	]
-	var invalidAdd: String?
+	@Guarded var invalidAdd: String?
 
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
@@ -276,7 +276,7 @@ struct NewWhatIfTests {
 }
 
 final class Clock: @unchecked Sendable {
-	var day: String
+	@Guarded var day: String
 
 	init(day: String) {
 		self.day = day

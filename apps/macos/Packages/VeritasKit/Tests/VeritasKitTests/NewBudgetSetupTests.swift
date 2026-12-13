@@ -136,9 +136,9 @@ struct NewBudgetSetupTests {
 }
 
 final class SetupLibrary: BudgetLibrary, @unchecked Sendable {
-	var created: [NewBudget] = []
-	var createDirectories: [URL] = []
-	var createErrors: [FfiError] = []
+	@Guarded var created: [NewBudget] = []
+	@Guarded var createDirectories: [URL] = []
+	@Guarded var createErrors: [FfiError] = []
 
 	func newBudgetDirectory() -> URL {
 		URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory)

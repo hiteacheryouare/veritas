@@ -408,23 +408,23 @@ struct RecentBudgetsTests {
 
 /// Opens one session per folder, named after it, and logs opens and closes.
 final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
-	var log: [String] = []
-	var trashed: [URL] = []
-	var opensReadOnly: ReadOnlyKind?
-	var opensWithUndo = false
-	private(set) var sessions: [SwitchingSession] = []
-	var trashFails = false
+	@Guarded var log: [String] = []
+	@Guarded var trashed: [URL] = []
+	@Guarded var opensReadOnly: ReadOnlyKind?
+	@Guarded var opensWithUndo = false
+	@Guarded private(set) var sessions: [SwitchingSession] = []
+	@Guarded var trashFails = false
 
 	func trashBudget(at folder: URL) async throws {
 		if trashFails { throw FfiError.Io(message: "Can't move it to the Trash.") }
 		trashed.append(folder)
 	}
 
-	var missing: Set<URL> = []
+	@Guarded var missing: Set<URL> = []
 	/// Holds the next open until `releaseOpen`, as a slow open would.
-	var holdsOpen = false
-	private(set) var isHoldingOpen = false
-	private var heldOpen: CheckedContinuation<Void, Never>?
+	@Guarded var holdsOpen = false
+	@Guarded private(set) var isHoldingOpen = false
+	@Guarded private var heldOpen: CheckedContinuation<Void, Never>?
 
 	func releaseOpen() {
 		heldOpen?.resume()
@@ -432,9 +432,9 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	}
 
 	/// Holds the next close until `releaseClose`, as a slow close would.
-	var holdsClose = false
-	private(set) var isHoldingClose = false
-	private var heldClose: CheckedContinuation<Void, Never>?
+	@Guarded var holdsClose = false
+	@Guarded private(set) var isHoldingClose = false
+	@Guarded private var heldClose: CheckedContinuation<Void, Never>?
 
 	func closed(_ name: String) async {
 		if holdsClose {
@@ -478,7 +478,7 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 
 	let readOnly: ReadOnlyKind?
 	let canStep: Bool
-	private var changed: (@Sendable () -> Void)?
+	@Guarded private var changed: (@Sendable () -> Void)?
 
 	init(name: String, directory: URL, readOnly: ReadOnlyKind? = nil, canStep: Bool = false, closed: @escaping () async -> Void) {
 		self.name = name

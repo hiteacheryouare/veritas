@@ -6,7 +6,7 @@ import VeritasCore
 final class HeldPreviewSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
 	let readOnly: ReadOnlyKind? = nil
-	var holdNextPreview: ImportGate?
+	@Guarded var holdNextPreview: ImportGate?
 
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])

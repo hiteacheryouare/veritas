@@ -191,7 +191,7 @@ struct AssistantAdviceTests {
 
 /// Stands in for the plug-in and records what the model is sent.
 final class RecordingPlugin: NSObject, AIPluginEntry, @unchecked Sendable {
-	private(set) var conversations: [RecordingConversation] = []
+	@Guarded private(set) var conversations: [RecordingConversation] = []
 	var availability: Int { AIPluginAvailability.available.rawValue }
 
 	func conversation(instructions: String, tools: [[String: Any]], reader: any AIPluginReader) -> any AIPluginConversation {
@@ -203,7 +203,7 @@ final class RecordingPlugin: NSObject, AIPluginEntry, @unchecked Sendable {
 
 final class RecordingConversation: NSObject, AIPluginConversation, @unchecked Sendable {
 	let instructions: String
-	private(set) var questions: [String] = []
+	@Guarded private(set) var questions: [String] = []
 
 	init(instructions: String) {
 		self.instructions = instructions

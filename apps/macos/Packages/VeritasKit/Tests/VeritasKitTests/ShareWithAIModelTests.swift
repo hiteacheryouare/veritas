@@ -6,13 +6,13 @@ import VeritasCore
 
 final class SnapshotFakeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
-	var readOnly: ReadOnlyKind?
-	var asked: [AiSnapshotOptions] = []
-	var export = AiSnapshotExport(json: "{}", markdown: "# Snapshot", transactionsListed: 0, transactionsInRange: 0)
-	var failure: (any Error)?
+	@Guarded var readOnly: ReadOnlyKind?
+	@Guarded var asked: [AiSnapshotOptions] = []
+	@Guarded var export = AiSnapshotExport(json: "{}", markdown: "# Snapshot", transactionsListed: 0, transactionsInRange: 0)
+	@Guarded var failure: (any Error)?
 	/// While true, a read waits here until `release()`, and `markdown` is whatever it was when the read began.
-	var holding = false
-	var waiting: CheckedContinuation<Void, Never>?
+	@Guarded var holding = false
+	@Guarded var waiting: CheckedContinuation<Void, Never>?
 
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
@@ -59,7 +59,7 @@ final class RecordingPasteboard: TextPasteboard {
 }
 
 final class Redraw: @unchecked Sendable {
-	var asked = false
+	@Guarded var asked = false
 }
 
 @MainActor

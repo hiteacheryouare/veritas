@@ -375,28 +375,28 @@ struct LaunchSplashOpenTests {
 private final class FakeSession: BudgetSession, @unchecked Sendable {
 	let exportError: FfiError?
 	let canExport: Bool
-	var readOnly: ReadOnlyKind?
-	var overviewErrors: [FfiError] = []
-	var overviews = 0
-	var undoable = 0
-	var redoable = 0
-	var stepName: String?
-	var checking = false
+	@Guarded var readOnly: ReadOnlyKind?
+	@Guarded var overviewErrors: [FfiError] = []
+	@Guarded var overviews = 0
+	@Guarded var undoable = 0
+	@Guarded var redoable = 0
+	@Guarded var stepName: String?
+	@Guarded var checking = false
 	/// Which maintain() call finishes the open check.
-	var checkFinishesOnMaintain = 1
-	var exports = 0
-	var maintained = 0
-	var closed = false
+	@Guarded var checkFinishesOnMaintain = 1
+	@Guarded var exports = 0
+	@Guarded var maintained = 0
+	@Guarded var closed = false
 	/// Holds the timer's maintain() until the session closes, then fails it as a closed core session does.
-	var holdsTimerMaintain = false
+	@Guarded var holdsTimerMaintain = false
 	/// Holds the open's own maintain(), as a slow schedule run or snapshot would.
-	var holdsFirstMaintain = false
-	private(set) var isHoldingFirstMaintain = false
-	private var firstHeld: CheckedContinuation<Void, Never>?
-	private(set) var isHoldingMaintain = false
-	private(set) var heldMaintainFailed = false
-	private var held: CheckedContinuation<Void, Never>?
-	var changed: (@Sendable () -> Void)?
+	@Guarded var holdsFirstMaintain = false
+	@Guarded private(set) var isHoldingFirstMaintain = false
+	@Guarded private var firstHeld: CheckedContinuation<Void, Never>?
+	@Guarded private(set) var isHoldingMaintain = false
+	@Guarded private(set) var heldMaintainFailed = false
+	@Guarded private var held: CheckedContinuation<Void, Never>?
+	@Guarded var changed: (@Sendable () -> Void)?
 
 	init(readOnly: ReadOnlyKind?, exportError: FfiError?, canExport: Bool) {
 		self.readOnly = readOnly
@@ -457,8 +457,8 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		return []
 	}
 
-	var exportedFile = ExportedFile(fileName: "budget.json", bytes: Data("{}".utf8), losses: ["Rules are not in the file."])
-	private(set) var preparedExports: [String] = []
+	@Guarded var exportedFile = ExportedFile(fileName: "budget.json", bytes: Data("{}".utf8), losses: ["Rules are not in the file."])
+	@Guarded private(set) var preparedExports: [String] = []
 
 	func exportJson() async throws -> ExportedFile {
 		preparedExports.append("json")
@@ -476,7 +476,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		self.changed = changed
 	}
 
-	var whileClosing: (@MainActor () async -> Void)?
+	@Guarded var whileClosing: (@MainActor () async -> Void)?
 
 	func close() async {
 		closed = true
@@ -488,9 +488,9 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 
 private final class FakeLibrary: BudgetLibrary, @unchecked Sendable {
 	let session: FakeSession
-	var importErrors: [FfiError]
-	var importDirectories: [URL] = []
-	var created: [NewBudget] = []
+	@Guarded var importErrors: [FfiError]
+	@Guarded var importDirectories: [URL] = []
+	@Guarded var created: [NewBudget] = []
 
 	init(readOnly: ReadOnlyKind? = nil, importError: FfiError? = nil, exportError: FfiError? = nil, canExport: Bool = true) {
 		session = FakeSession(readOnly: readOnly, exportError: exportError, canExport: canExport)

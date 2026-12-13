@@ -5,10 +5,10 @@ import VeritasCore
 
 final class ImportFakeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
-	var commands: [Command] = []
-	var requests: [ImportRequest] = []
-	var preview: ImportPreview
-	var failure: FfiError?
+	@Guarded var commands: [Command] = []
+	@Guarded var requests: [ImportRequest] = []
+	@Guarded var preview: ImportPreview
+	@Guarded var failure: FfiError?
 
 	init(preview: ImportPreview) { self.preview = preview }
 

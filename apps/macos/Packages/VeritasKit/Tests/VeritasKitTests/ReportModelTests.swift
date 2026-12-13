@@ -139,10 +139,10 @@ enum ReportSamples {
 
 final class ReportFakeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
-	var commands: [Command] = []
-	var asked: [ReportPeriod] = []
-	var report = ReportSamples.twoMonths
-	var dashboard: [DashboardPage] = []
+	@Guarded var commands: [Command] = []
+	@Guarded var asked: [ReportPeriod] = []
+	@Guarded var report = ReportSamples.twoMonths
+	@Guarded var dashboard: [DashboardPage] = []
 
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
@@ -169,8 +169,8 @@ final class ReportFakeSession: BudgetSession, @unchecked Sendable {
 		return report
 	}
 	/// Holds this many of the next reads with what they read, until `releaseOldestDashboards`, as slow loads would.
-	var dashboardReadsToHold = 0
-	private var heldDashboards: [CheckedContinuation<Void, Never>] = []
+	@Guarded var dashboardReadsToHold = 0
+	@Guarded private var heldDashboards: [CheckedContinuation<Void, Never>] = []
 	var heldDashboardReads: Int { heldDashboards.count }
 	func dashboards(today: String) async throws -> [DashboardPage] {
 		let read = dashboard
@@ -183,12 +183,12 @@ final class ReportFakeSession: BudgetSession, @unchecked Sendable {
 	func releaseOldestDashboards() {
 		heldDashboards.removeFirst().resume()
 	}
-	var flows: [CashFlowColumn] = []
+	@Guarded var flows: [CashFlowColumn] = []
 	func cashFlow(first: Month, last: Month) async throws -> [CashFlowColumn] { flows }
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn {
 		ReportSamples.flow(nil, opening: flows.first?.opening ?? 0, closing: flows.last?.closing ?? 0, unreviewed: flows.map(\.unreviewedTransfers.total).reduce(0, +))
 	}
-	var saved: CustomReportView?
+	@Guarded var saved: CustomReportView?
 	func customReports() async throws -> [CustomReportItem] { [CustomReportItem(id: "r", name: "Spending", problem: nil)] }
 	func customReport(_ id: String, today: String) async throws -> CustomReportView {
 		guard let saved else { throw FfiError.NotFound(entity: "custom report", id: id) }
@@ -197,7 +197,7 @@ final class ReportFakeSession: BudgetSession, @unchecked Sendable {
 	func previewCustomReport(_ settings: CustomReportSettings, today: String) async throws -> CustomReportView {
 		CustomReportView(settings: settings, data: nil, problem: "preview")
 	}
-	var edits: [String] = []
+	@Guarded var edits: [String] = []
 	var canEditDashboards: Bool { true }
 	func addWidget(page: String, kind: WidgetKind, x: Int64, y: Int64, width: Int64, height: Int64, config: WidgetConfig) async throws -> String {
 		edits.append("add \(kind.rawValue) on \(page) at \(x),\(y) \(width)x\(height) \(config.content ?? "")")

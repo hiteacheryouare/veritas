@@ -6,17 +6,17 @@ import VeritasCore
 final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
 	let canPlanTransfers = true
-	var calls: [String] = []
-	var commands: [Command] = []
-	var purpose = TransferPurpose.none
-	var toLoan = false
-	var debt = KindTarget.none
-	var savings = KindTarget.none
-	var reclassified: UInt64 = 0
-	var defaults = LoanPaymentDefaults.filled()
-	var payments: [LoanPaymentDraft] = []
-	var rows: [String: RegisterRow] = [:]
-	var list = AccountList(accounts: [
+	@Guarded var calls: [String] = []
+	@Guarded var commands: [Command] = []
+	@Guarded var purpose = TransferPurpose.none
+	@Guarded var toLoan = false
+	@Guarded var debt = KindTarget.none
+	@Guarded var savings = KindTarget.none
+	@Guarded var reclassified: UInt64 = 0
+	@Guarded var defaults = LoanPaymentDefaults.filled()
+	@Guarded var payments: [LoanPaymentDraft] = []
+	@Guarded var rows: [String: RegisterRow] = [:]
+	@Guarded var list = AccountList(accounts: [
 		AccountDetail(id: "checking", name: "Checking", offBudget: false, closed: false, groupId: nil, cleared: 214_018, uncleared: 0, total: 214_018, note: nil, lastReconciled: nil),
 		AccountDetail(id: "savings", name: "Savings", offBudget: false, closed: false, groupId: nil, cleared: 0, uncleared: 0, total: 1_240_000, note: nil, lastReconciled: nil),
 		AccountDetail(id: "brokerage", name: "Brokerage", offBudget: true, closed: false, groupId: nil, cleared: 0, uncleared: 0, total: 3_180_000, note: nil, lastReconciled: nil),
@@ -71,13 +71,13 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 	func kindTarget(_ kind: CategoryKind) async throws -> KindTarget { kind == .savings ? savings : debt }
 	func kindChangePreview(_ categoryID: String, kind: CategoryKind) async throws -> UInt64 { reclassified }
 	func setCategoryKind(_ categoryID: String, kind: CategoryKind) async throws { calls.append("kind \(categoryID) \(kind)") }
-	var historyAsked: [String] = []
+	@Guarded var historyAsked: [String] = []
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory {
 		historyAsked.append("\(accountID) \(from)...\(to)")
 		return BalanceHistory(points: [BalancePoint(date: from, balance: 100_000), BalancePoint(date: to, balance: 201_400)], change: 1.014)
 	}
 	func tags() async throws -> [TagSummary] { [TagSummary(name: "medical", color: "#0f8a9a", hidden: false, count: 14)] }
-	var groupHidden = false
+	@Guarded var groupHidden = false
 	func kindCategoryPlan(_ kind: CategoryKind) async throws -> KindCategoryPlan { KindCategoryPlan(groupName: "Savings and Debt", groupIsHidden: groupHidden) }
 	func createKindCategory(kind: CategoryKind, name: String, unhideGroup: Bool) async throws -> String {
 		calls.append("create \(name) \(kind)\(unhideGroup ? " unhiding" : "")")
@@ -89,8 +89,8 @@ final class TransferFakeSession: BudgetSession, @unchecked Sendable {
 		return LoanPaymentPreview(principal: principal, outstanding: 980_000, estimate: 8_003, rateBps: 980, problem: principal < 0 ? .paymentTooSmall(shortBy: -principal) : nil, principalFunding: 0, principalFundingAsked: 0)
 	}
 	func recordLoanPayment(_ payment: LoanPaymentDraft) async throws { payments.append(payment) }
-	var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
-	var created: [(NewAccount, LoanTerms?)] = []
+	@Guarded var loans: [String: LoanTerms] = ["carloan": LoanTerms(rateBps: 980, payment: 41_200, paymentDay: 12, lender: "Lakeshore Credit Union")]
+	@Guarded var created: [(NewAccount, LoanTerms?)] = []
 	func loanTerms(_ accountID: String) async throws -> LoanTerms? { loans[accountID] }
 	func setLoanTerms(_ accountID: String, _ terms: LoanTerms) async throws { loans[accountID] = terms }
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String {

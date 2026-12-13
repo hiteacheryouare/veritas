@@ -538,19 +538,19 @@ struct BudgetScreenTests {
 final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	static let month = Month(year: 2026, month: 11)
 	let canExport = true
-	var commands: [Command] = []
-	var tagCompletion: TagCompletion?
+	@Guarded var commands: [Command] = []
+	@Guarded var tagCompletion: TagCompletion?
 	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion? { tagCompletion }
-	var hideRent = false
-	var goals: [GoalSummary] = []
-	var history = CategoryHistory(transactions: 0, budgetedMonths: 0, taxBucket: nil)
+	@Guarded var hideRent = false
+	@Guarded var goals: [GoalSummary] = []
+	@Guarded var history = CategoryHistory(transactions: 0, budgetedMonths: 0, taxBucket: nil)
 	/// Answers with the month asked for instead of always November.
-	var echoesMonth = false
-	var slowMonth: Month?
+	@Guarded var echoesMonth = false
+	@Guarded var slowMonth: Month?
 	/// What the To Budget read answers for `requiresConfirm` (TB-2.7).
-	var requiresConfirm = false
-	var holdPreviewAnswer: HoldPreview? = HoldPreview(change: 10_000, heldAfter: 10_000, toBudgetAfter: 21_240)
-	var holdPreviews: [Int64] = []
+	@Guarded var requiresConfirm = false
+	@Guarded var holdPreviewAnswer: HoldPreview? = HoldPreview(change: 10_000, heldAfter: 10_000, toBudgetAfter: 21_240)
+	@Guarded var holdPreviews: [Int64] = []
 
 	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
 		holdPreviews.append(amount)
@@ -570,13 +570,13 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	}
 
 	/// Set by Assign to underfunded: Dining's overspending covered.
-	var diningCovered = false
+	@Guarded var diningCovered = false
 	/// The Budget screen's reads in order: "range" or "month".
-	var reads: [String] = []
+	@Guarded var reads: [String] = []
 
 	/// Holds each goals read with what it read, until `releaseOldestGoals`, as a slow load would.
-	var holdsGoals = false
-	private var heldGoals: [CheckedContinuation<Void, Never>] = []
+	@Guarded var holdsGoals = false
+	@Guarded private var heldGoals: [CheckedContinuation<Void, Never>] = []
 	var heldGoalReads: Int { heldGoals.count }
 
 	func goals(today: String) async throws -> GoalList {
@@ -599,7 +599,7 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
 	}
 
-	var undos = 0
+	@Guarded var undos = 0
 	func undo() async throws { undos += 1 }
 	func redo() async throws {}
 	func maintain() async throws {}
@@ -607,7 +607,7 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
 	func close() async {}
 
-	var performGate: (@Sendable () async -> Void)?
+	@Guarded var performGate: (@Sendable () async -> Void)?
 
 	func perform(_ command: Command) async throws {
 		await performGate?()

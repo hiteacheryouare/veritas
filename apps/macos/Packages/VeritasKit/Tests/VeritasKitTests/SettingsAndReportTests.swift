@@ -163,16 +163,16 @@ struct SettingsAndReportTests {
 
 final class MaintainedSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
-	var backupFolder: URL?
-	var lastBackup: Date?
-	var backupProblem: String?
-	var statusFails = false
-	var backups = 0
-	var findings: [AuditFinding] = []
-	var exportFindings: [AuditFinding] = []
-	var restored: [String] = []
-	var savedRetention: Retention?
-	var snapshotList = [
+	@Guarded var backupFolder: URL?
+	@Guarded var lastBackup: Date?
+	@Guarded var backupProblem: String?
+	@Guarded var statusFails = false
+	@Guarded var backups = 0
+	@Guarded var findings: [AuditFinding] = []
+	@Guarded var exportFindings: [AuditFinding] = []
+	@Guarded var restored: [String] = []
+	@Guarded var savedRetention: Retention?
+	@Guarded var snapshotList = [
 		SnapshotInfo(id: "s2", takenAt: "2026-11-11T10:00:00Z", reason: .hourly),
 		SnapshotInfo(id: "s1", takenAt: "2026-11-11T09:00:00Z", reason: .open)
 	]
@@ -230,8 +230,8 @@ final class MaintainedSession: BudgetSession, @unchecked Sendable {
 
 final class MaintainedLibrary: BudgetLibrary, @unchecked Sendable {
 	let session: MaintainedSession
-	var importError: FfiError?
-	var opened: [URL] = []
+	@Guarded var importError: FfiError?
+	@Guarded var opened: [URL] = []
 
 	init(session: MaintainedSession) {
 		self.session = session

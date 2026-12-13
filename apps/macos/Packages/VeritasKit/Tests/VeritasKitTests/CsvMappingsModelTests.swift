@@ -6,8 +6,8 @@ import VeritasCore
 final class MappingsFakeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
 	let readOnly: ReadOnlyKind?
-	var unreadable = false
-	var discarded = 0
+	@Guarded var unreadable = false
+	@Guarded var discarded = 0
 
 	init(readOnly: ReadOnlyKind? = nil) { self.readOnly = readOnly }
 
