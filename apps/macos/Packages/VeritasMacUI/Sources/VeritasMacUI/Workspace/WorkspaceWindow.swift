@@ -130,7 +130,7 @@ struct WorkspaceWindow: View {
 		.sheet(item: $model.transactionImport) { transactionImport in
 			ImportTransactionsSheet(model: transactionImport)
 		}
-		.sheet(item: $model.csvImport) { csvImport in
+		.sheet(item: $model.csvImport, onDismiss: { model.csvSheetDismissed() }) { csvImport in
 			CsvImportSheet(model: csvImport)
 		}
 		.sheet(item: $model.ynabImport) { ynabImport in

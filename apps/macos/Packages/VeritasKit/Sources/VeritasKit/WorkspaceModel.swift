@@ -74,6 +74,8 @@ public final class WorkspaceModel {
 	public var csvMappings: CsvMappingsModel?
 	/// File, "Import from YNAB…": the open file picker, then the YNAB sheet.
 	public var isYnabPickerShown = false
+	/// The CSV sheet's button asked for File, "Import from YNAB…". The picker opens once the sheet is gone.
+	public private(set) var opensYnabPickerAfterCsv = false
 	public var ynabImport: YnabImportModel?
 	/// The pairs of unlinked rows a YNAB import left in the new budget.
 	public var ynabPairs: YnabPairsModel?
@@ -323,6 +325,7 @@ public final class WorkspaceModel {
 		}
 		guard let target = importTargetAccount else { return }
 		if CsvWords.isCsvFile(file, named: name) {
+			opensYnabPickerAfterCsv = false
 			csvImport = CsvImportModel(workspace: self, file: file, fileName: name, source: .bank(accountID: target.id, accountName: target.name))
 		} else {
 			transactionImport = ImportTransactionsModel(workspace: self, file: file, fileName: name, accountID: target.id, accountName: target.name)
@@ -334,7 +337,22 @@ public final class WorkspaceModel {
 
 	public func reviewAppCsv(_ file: Data, named name: String, expecting preset: CsvPreset? = nil) {
 		guard canImportAppCsv else { return }
+		opensYnabPickerAfterCsv = false
 		csvImport = CsvImportModel(workspace: self, file: file, fileName: name, source: .app(expected: preset))
+	}
+
+	/// CSV-9.7: closes the CSV sheet. The window calls `csvSheetDismissed()` once it is off the screen.
+	func closeCsvSheetForYnabImport() {
+		guard canImportYnab else { return }
+		opensYnabPickerAfterCsv = true
+		csvImport = nil
+	}
+
+	/// Runs after the CSV sheet has gone, so the file panel doesn't race the sheet off the window.
+	public func csvSheetDismissed() {
+		guard opensYnabPickerAfterCsv else { return }
+		opensYnabPickerAfterCsv = false
+		isYnabPickerShown = true
 	}
 
 	/// File, "Import from YNAB…" makes a new budget, so it works from any window, open or not.

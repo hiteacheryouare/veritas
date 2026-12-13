@@ -3,14 +3,15 @@
 
 const TRANSFER_PREFIXES: [&str; 4] = ["Transfer : ", "Transfer: ", "Payment : ", "Payment: "];
 
-/// YNAB-7.4's marker, without the check that the remainder names an account.
-pub fn is_transfer(payee: &str) -> bool {
+/// What follows YNAB-7.4's marker prefix, trimmed. Whether it names another
+/// account is for the caller, who knows the file's accounts.
+pub fn transfer_target(payee: &str) -> Option<&str> {
 	let payee = payee.trim();
-	TRANSFER_PREFIXES.iter().any(|prefix| {
-		payee
-			.strip_prefix(prefix)
-			.is_some_and(|rest| !rest.trim().is_empty())
-	})
+	TRANSFER_PREFIXES
+		.iter()
+		.find_map(|prefix| payee.strip_prefix(prefix))
+		.map(str::trim)
+		.filter(|rest| !rest.is_empty())
 }
 
 /// YNAB-7.2's payee, trimmed and case-insensitive.
@@ -42,14 +43,14 @@ mod tests {
 
 	#[test]
 	fn the_four_transfer_spellings_of_ynab_7_4_are_markers_and_only_at_the_start() {
-		for payee in [
-			"Transfer : Savings",
-			"Transfer: Savings",
-			"Payment : Visa",
-			"Payment: Visa",
-			"  Transfer : Savings ",
+		for (payee, target) in [
+			("Transfer : Savings", "Savings"),
+			("Transfer: Savings", "Savings"),
+			("Payment : Visa", "Visa"),
+			("Payment: Visa", "Visa"),
+			("  Transfer : Savings ", "Savings"),
 		] {
-			assert!(is_transfer(payee), "{payee}");
+			assert_eq!(transfer_target(payee), Some(target), "{payee}");
 		}
 		for payee in [
 			"Wire Transfer : Savings",
@@ -58,7 +59,7 @@ mod tests {
 			"Transfer : ",
 			"Transferred",
 		] {
-			assert!(!is_transfer(payee), "{payee}");
+			assert_eq!(transfer_target(payee), None, "{payee}");
 		}
 	}
 

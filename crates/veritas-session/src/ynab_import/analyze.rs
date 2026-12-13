@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use veritas_domain::{CivilDate, CoreError, NewAccountKind, YearMonth};
+use veritas_providers::csv_import::ynab_register::is_split_part;
 use veritas_providers::ynab::{PlanOutcome, Read};
 
 use super::{IncomeAnswer, PaymentChoice, Source, Spec};
@@ -229,20 +230,6 @@ fn source_key(group: &str, category: &str) -> Source {
 		group: group.to_owned(),
 		category: category.to_owned(),
 	}
-}
-
-fn is_split_part(memo: &str) -> bool {
-	let Some(rest) = memo.strip_prefix("Split (") else {
-		return false;
-	};
-	let Some((counts, after)) = rest.split_once(')') else {
-		return false;
-	};
-	let Some((i, n)) = counts.split_once('/') else {
-		return false;
-	};
-	let digits = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
-	digits(i) && digits(n) && (after.is_empty() || after.starts_with(' '))
 }
 
 pub const FLAG_COLORS: [&str; 6] = ["red", "orange", "yellow", "green", "blue", "purple"];

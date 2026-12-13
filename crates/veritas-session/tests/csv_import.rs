@@ -1184,7 +1184,7 @@ fn csv_9_7_a_ynab_register_counts_its_starting_balance_and_transfer_rows_and_cha
 	let texts = loss_texts(&prepared);
 	assert!(
 		texts.contains(
-			&"1 row has the payee Starting Balance. It's imported as an ordinary row, not as a starting balance. Filed under an income category, it counts as income."
+			&"1 row has the payee Starting Balance. It's imported as an ordinary row, not as a starting balance, so a category you give it counts in Income or Spending."
 				.to_owned()
 		),
 		"CL18: {texts:#?}"
@@ -1213,6 +1213,92 @@ fn csv_9_7_a_ynab_register_counts_its_starting_balance_and_transfer_rows_and_cha
 		0,
 		"left uncategorized, a Starting Balance row is not income (CSV-7.1)"
 	);
+}
+
+#[test]
+fn csv_e16_the_figures_of_the_example_recompute() {
+	let file = ynab_fixture("checking-Register.csv");
+	let january = "2026-01";
+	let february = "2026-02";
+
+	let mut left = ynab_world();
+	let spec = ynab_spec(&left, &file);
+	let texts = loss_texts(&left.prepared(&file, &spec));
+	assert!(
+		texts.contains(
+			&"4 columns weren't imported: Flag, Category Group/Category, Category Group, Cleared."
+				.to_owned()
+		),
+		"CL3 in file order: {texts:#?}"
+	);
+	assert!(
+		texts
+			.iter()
+			.any(|text| text.starts_with("1 row has the payee Starting Balance."))
+	);
+	assert!(
+		texts
+			.iter()
+			.any(|text| text.starts_with("2 rows are marked as transfers"))
+	);
+	assert!(!texts.iter().any(|text| text.contains("split")));
+	left.import(&file, &spec, "left").unwrap();
+	assert_eq!(income_total(left.data(), january), 0);
+	assert_eq!(
+		month_totals(left.data(), january).0,
+		8_412 - 250_000 - 320_000,
+		"uncategorized (CLS-4 row 15): the grocer adds, both inflows reduce, the transfer legs net 0"
+	);
+	assert_eq!(month_totals(left.data(), february).0, 120_000);
+
+	let mut misc = ynab_world();
+	let group = misc.group("Everyday");
+	let category = misc.category(&group, "Misc");
+	let mut under_misc = ynab_spec(&misc, &file);
+	under_misc.categories = vec![(
+		"Ready to Assign".to_owned(),
+		CategoryChoice::Existing(category),
+	)];
+	let texts = loss_texts(&misc.prepared(&file, &under_misc));
+	assert!(texts.contains(
+		&"2 rows enter the account and will reduce spending in Misc. Choose an income category if this is income."
+			.to_owned()
+	));
+	misc.import(&file, &under_misc, "misc").unwrap();
+	assert_eq!(income_total(misc.data(), january), 0);
+
+	let mut income = ynab_world();
+	let group = income
+		.data()
+		.category_groups
+		.values()
+		.find(|group| group.is_income)
+		.unwrap()
+		.id
+		.clone();
+	let mut as_income = ynab_spec(&income, &file);
+	as_income.categories = vec![(
+		"Ready to Assign".to_owned(),
+		CategoryChoice::Create {
+			name: "Ready to Assign".to_owned(),
+			group: GroupChoice::Existing(group),
+		},
+	)];
+	income.import(&file, &as_income, "income").unwrap();
+	assert_eq!(income_total(income.data(), january), 250_000 + 320_000);
+	assert_eq!(month_totals(income.data(), january).0, 8_412);
+
+	let mut split = ynab_world();
+	let file = ynab_fixture("split-Register.csv");
+	let spec = ynab_spec(&split, &file);
+	let texts = loss_texts(&split.prepared(&file, &spec));
+	assert!(
+		texts
+			.iter()
+			.any(|text| text.starts_with("2 rows look like parts of split"))
+	);
+	split.import(&file, &spec, "split").unwrap();
+	assert_eq!(month_totals(split.data(), january).0, 7_000 + 3_000);
 }
 
 #[test]
@@ -1310,8 +1396,24 @@ fn csv_9_7_the_ynab_transfers_come_in_unlinked_and_the_pair_step_offers_them() {
 	let file = ynab_fixture("checking-Register.csv");
 	let spec = ynab_spec(&world, &file);
 	world.import(&file, &spec, "ynab").unwrap();
-	let pairs = transfer_pairs(world.data(), "ynab", &BTreeSet::new());
+	let analysis = csv_import::open(file.as_bytes(), &spec.mapping)
+		.and_then(|opened| {
+			csv_import::analyze(
+				&opened,
+				&spec.mapping,
+				&Options {
+					today: today(),
+					tag_excluded: true,
+				},
+			)
+		})
+		.unwrap();
+	let pairs = transfer_pairs(world.data(), "ynab", &marked_rows(&analysis));
 	assert_eq!(pairs.len(), 1, "CSV-10.2: by structure, once");
+	assert!(
+		pairs[0].marked,
+		"the YNAB marker orders the pair first (CSV-10.2)"
+	);
 	let amounts: BTreeSet<i64> = [pairs[0].first.clone(), pairs[0].second.clone()]
 		.iter()
 		.map(|id| world.data().transactions[id].amount.minor().abs())

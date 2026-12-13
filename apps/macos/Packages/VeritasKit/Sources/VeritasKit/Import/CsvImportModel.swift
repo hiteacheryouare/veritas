@@ -115,12 +115,9 @@ public final class CsvImportModel: Identifiable {
 		if case .app(let expected) = source { expected } else { nil }
 	}
 
-	/// CSV-9.7: the dedicated import reads a YNAB register whole. This sheet closes and File, "Import from YNAB…" opens.
-	public func importFromYnabInstead() async {
-		guard workspace.canImportYnab else { return }
-		workspace.csvImport = nil
-		await Task.yield()
-		workspace.isYnabPickerShown = true
+	/// CSV-9.7: the dedicated import reads a YNAB register whole. This sheet closes, then File, "Import from YNAB…" opens.
+	public func importFromYnabInstead() {
+		workspace.closeCsvSheetForYnabImport()
 	}
 
 	// MARK: Mapper

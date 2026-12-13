@@ -45,7 +45,7 @@ struct CsvMapperStep: View {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				Text(CsvWords.notice(notice)).font(.text(.caption)).foregroundStyle(.textSecondary)
 				if notice == .ynabRegister {
-					Button(YnabWords.menuTitle) { Task { await model.importFromYnabInstead() } }
+					Button(YnabWords.menuTitle) { model.importFromYnabInstead() }
 						.accessibilityIdentifier("csv.importFromYnab")
 				}
 			}

@@ -10,7 +10,7 @@ pub mod preset;
 pub mod read;
 pub mod stage;
 pub mod tags;
-mod ynab_register;
+pub mod ynab_register;
 
 pub use analyze::{
 	Analysis, Balance, Line, Options, Outcome, ParsedRow, Refusal, RefusalKind, SourceAccount,

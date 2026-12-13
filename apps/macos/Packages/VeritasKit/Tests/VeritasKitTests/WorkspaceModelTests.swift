@@ -82,9 +82,19 @@ struct WorkspaceModelTests {
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
 		model.reviewAppCsv(Data("Date,Amount\n".utf8), named: "Register.csv")
 		let sheet = try #require(model.csvImport)
-		await sheet.importFromYnabInstead()
+		sheet.importFromYnabInstead()
 		#expect(model.csvImport == nil)
+		#expect(!model.isYnabPickerShown, "the picker waits for the sheet to be gone")
+		model.csvSheetDismissed()
 		#expect(model.isYnabPickerShown)
+		model.isYnabPickerShown = false
+		model.csvSheetDismissed()
+		#expect(!model.isYnabPickerShown, "a later dismissal of a CSV sheet opens nothing")
+		model.reviewAppCsv(Data("Date,Amount\n".utf8), named: "Register.csv")
+		model.csvImport?.importFromYnabInstead()
+		model.reviewAppCsv(Data("Date,Amount\n".utf8), named: "Another.csv")
+		model.csvSheetDismissed()
+		#expect(!model.isYnabPickerShown, "opening another CSV review withdraws the request")
 		#expect(CsvWords.notice(.ynabRegister) == "This is a YNAB register. Import from YNAB keeps starting balances, transfers and splits.")
 	}
 

@@ -182,10 +182,10 @@ pub fn starting_balance_rows(n: usize) -> Loss {
 		n,
 		one_or(
 			n,
-			"1 row has the payee Starting Balance. It's imported as an ordinary row, not as a starting balance. Filed under an income category, it counts as income."
+			"1 row has the payee Starting Balance. It's imported as an ordinary row, not as a starting balance, so a category you give it counts in Income or Spending."
 				.to_owned(),
 			format!(
-				"{n} rows have the payee Starting Balance. They're imported as ordinary rows, not as starting balances. Filed under an income category, they count as income."
+				"{n} rows have the payee Starting Balance. They're imported as ordinary rows, not as starting balances, so a category you give them counts in Income or Spending."
 			),
 		),
 	)

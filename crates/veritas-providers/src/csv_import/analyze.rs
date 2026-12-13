@@ -384,8 +384,7 @@ fn read_record(
 			balance,
 			excluded,
 			recurring: !cell(record, columns.recurring).is_empty(),
-			marked_transfer: cell(record, columns.kind).eq_ignore_ascii_case("internal transfer")
-				|| (ynab && ynab_register::is_transfer(payee_cell)),
+			marked_transfer: cell(record, columns.kind).eq_ignore_ascii_case("internal transfer"),
 			starting_balance: ynab && ynab_register::is_starting_balance(payee_cell),
 			split_part: ynab && ynab_register::is_split_part(memo),
 			owner: !cell(record, columns.owner).is_empty(),
@@ -469,7 +468,34 @@ pub fn analyze(
 			}
 		}
 	}
+	if mapping.preset == Some(Preset::Ynab) {
+		mark_ynab_transfers(&mut analysis);
+	}
 	Ok(analysis)
+}
+
+/// YNAB-7.4's marker: a payee `Transfer : X` where X is another account of the
+/// file. Only a count for the review and the pair order, never a link (CSV-9.7).
+fn mark_ynab_transfers(analysis: &mut Analysis) {
+	let names: Vec<String> = analysis
+		.accounts
+		.iter()
+		.map(|account| account.name.clone())
+		.collect();
+	for outcome in &mut analysis.outcomes {
+		let Outcome::Row(row) = outcome else { continue };
+		let own = row.account.and_then(|at| names.get(at));
+		let Some(target) = row
+			.payee
+			.as_deref()
+			.and_then(ynab_register::transfer_target)
+		else {
+			continue;
+		};
+		if own.is_none_or(|own| own != target) && names.iter().any(|name| name == target) {
+			row.marked_transfer = true;
+		}
+	}
 }
 
 impl Analysis {

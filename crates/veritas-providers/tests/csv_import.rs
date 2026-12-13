@@ -606,6 +606,38 @@ fn csv_9_7_the_ynab_4_register_gets_the_generic_proposal_and_no_notice() {
 }
 
 #[test]
+fn csv_9_7_a_transfer_marker_counts_only_when_it_names_another_account_of_the_file() {
+	let file = ynab_register(&[
+		"\"Checking\",\"\",\"2026-01-20\",\"Transfer : Savings\",\"\",\"\",\"\",\"\",\"$30.00\",\"$0.00\",\"\"",
+		"\"Savings\",\"\",\"2026-01-20\",\"Transfer : Checking\",\"\",\"\",\"\",\"\",\"$0.00\",\"$30.00\",\"\"",
+		"\"Checking\",\"\",\"2026-01-21\",\"Payment: Rent\",\"\",\"\",\"\",\"\",\"$10.00\",\"$0.00\",\"\"",
+		"\"Checking\",\"\",\"2026-01-22\",\"Transfer : Checking\",\"\",\"\",\"\",\"\",\"$5.00\",\"$0.00\",\"\"",
+	]);
+	let found = preview_of(&file, None).analysis.unwrap();
+	let marked: Vec<_> = found.rows().map(|row| row.marked_transfer).collect();
+	assert_eq!(
+		marked,
+		[true, true, false, false],
+		"YNAB-7.4: the rest of the payee must be another account of the file; Rent is none and Checking is its own"
+	);
+}
+
+#[test]
+fn csv_9_7_a_bank_files_payment_payee_is_never_a_transfer_marker() {
+	let file = b"Date,Payee,Amount\n2026-01-02,Payment: Thank you,-12.00\n2026-01-03,Transfer : Savings,5.00\n";
+	let roles = [Some(Role::Date), Some(Role::Payee), Some(Role::Amount)];
+	let found = analysis(file, &mapping(&roles, DateFormat::YearMonthDay));
+	assert!(found.rows().all(|row| !row.marked_transfer));
+	let lines = csv_import::stage::file_losses(&found, None, true, &|minor| minor.to_string());
+	assert!(
+		lines
+			.iter()
+			.all(|line| line.kind != veritas_providers::LossKind::MarkedTransfers),
+		"no CL11 without the YNAB preset"
+	);
+}
+
+#[test]
 fn csv_9_7_a_ynab_register_says_so_even_before_the_mapper_can_continue() {
 	let unresolved = ynab_register(&[
 		"\"Checking\",\"\",\"15/15/2026\",\"Grocer\",\"\",\"\",\"\",\"\",\"$1.00\",\"$0.00\",\"\"",
