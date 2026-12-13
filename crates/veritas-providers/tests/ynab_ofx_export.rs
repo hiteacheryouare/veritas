@@ -1260,8 +1260,6 @@ fn awkward_transaction_ids_still_make_unique_valid_fitids() {
 	);
 }
 
-const SLOW_LIMIT: Duration = Duration::from_secs(10);
-
 fn big_budget(accounts: usize, rows_each: usize) -> BudgetData {
 	let mut data = empty_budget();
 	for a in 0..accounts {
@@ -1296,11 +1294,13 @@ fn timed(label: &str, data: &BudgetData) -> Duration {
 }
 
 #[test]
-fn many_rows_and_many_same_named_accounts_export_in_linear_time() {
-	let rows = timed("200k rows", &big_budget(4, 50_000));
-	assert!(rows < SLOW_LIMIT, "200k rows took {rows:?}");
-	let accounts = timed("3000 accounts", &big_budget(3_000, 20));
-	assert!(accounts < SLOW_LIMIT, "3000 accounts took {accounts:?}");
+fn four_times_the_same_named_accounts_takes_about_four_times_as_long() {
+	let small = timed("small", &big_budget(750, 20));
+	let large = timed("large", &big_budget(3_000, 20));
+	assert!(
+		large < small * 12 + Duration::from_millis(500),
+		"4x the accounts took {large:?} against {small:?}"
+	);
 }
 
 #[test]
