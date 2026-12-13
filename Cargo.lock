@@ -1458,6 +1458,7 @@ dependencies = [
  "veritas-providers",
  "veritas-reports",
  "veritas-rules",
+ "veritas-store",
 ]
 
 [[package]]
