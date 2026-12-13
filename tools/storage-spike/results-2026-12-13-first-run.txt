@@ -1,0 +1,18 @@
+launched; container home (app container)
+bookmark ~/Library/CloudStorage/OneDrive-Personal/Documents/VeritasSpikeTest.veritas: resolves to ~/Library/CloudStorage/OneDrive-Personal/Documents/VeritasSpikeTest.veritas stale=true access=true generation=BEEDD271-0705-4112-B498-3D1CA21354C5
+bookmark ~/Library/Mobile Documents/com~apple~CloudDocs/VeritasSpikeTest.veritas: resolves to ~/Library/Mobile Documents/com~apple~CloudDocs/VeritasSpikeTest.veritas stale=false access=true generation=75467816-A350-4F98-9AF1-333224B9C8AD
+bookmark ~/VeritasSpikeTest.veritas: resolves to ~/VeritasSpikeTest.veritas stale=false access=true generation=4AD0A68D-04F4-4351-8556-89FA1E75134F
+bookmark ~/Library/CloudStorage/OneDrive-Personal/VeritasStorageSpike: resolves to ~/Library/CloudStorage/OneDrive-Personal/VeritasStorageSpike stale=false access=true generation=1847AD2C-BF14-400D-8615-793127315337
+bookmark ~/Library/Mobile Documents/com~apple~CloudDocs: resolves to ~/Library/Mobile Documents/com~apple~CloudDocs stale=false access=true generation=1B0A5479-9448-4FB3-9402-1BB9684576FA
+read VeritasSpikeTest.veritas in VeritasSpikeTest.veritas: before status=NSURLUbiquitousItemDownloadingStatusCurrent size=77824, startDownloading=ok, coordinated read -> BEEDD271-0705-4112-B498-3D1CA21354C5 in 0.0s 
+read VeritasSpikeTest.veritas in VeritasSpikeTest.veritas: before status=NSURLUbiquitousItemDownloadingStatusNotDownloaded size=77824, startDownloading=ok, coordinated read -> 75467816-A350-4F98-9AF1-333224B9C8AD in 1.0s 
+read VeritasSpikeTest.veritas in VeritasSpikeTest.veritas: before status=n/a size=77824, startDownloading=NSCocoaErrorDomain 512: The file “VeritasSpikeTest.veritas” couldn’t be saved in the folder “(home)”. [under NSFileProviderInternalErrorDomain 0], coordinated read -> 4AD0A68D-04F4-4351-8556-89FA1E75134F in 0.0s 
+read Spike.veritas in VeritasStorageSpike: before status=NSURLUbiquitousItemDownloadingStatusCurrent size=77824, startDownloading=ok, coordinated read -> 1847AD2C-BF14-400D-8615-793127315337 in 0.0s 
+read Spike.veritas in com~apple~CloudDocs: before status=NSURLUbiquitousItemDownloadingStatusNotDownloaded size=77824, startDownloading=ok, coordinated read -> 1B0A5479-9448-4FB3-9402-1BB9684576FA in 0.8s 
+READ DONE
+read VeritasSpikeTest.veritas in VeritasSpikeTest.veritas: before status=n/a size=77824, startDownloading=NSCocoaErrorDomain 512: The file “VeritasSpikeTest.veritas” couldn’t be saved in the folder “Trash”. [under NSFileProviderInternalErrorDomain 0], coordinated read -> BEEDD271-0705-4112-B498-3D1CA21354C5 in 0.0s 
+read VeritasSpikeTest.veritas in VeritasSpikeTest.veritas: before status=NSURLUbiquitousItemDownloadingStatusCurrent size=77824, startDownloading=ok, coordinated read -> 75467816-A350-4F98-9AF1-333224B9C8AD in 0.0s 
+read VeritasSpikeTest.veritas in VeritasSpikeTest.veritas: before status=n/a size=77824, startDownloading=NSCocoaErrorDomain 512: The file “VeritasSpikeTest.veritas” couldn’t be saved in the folder “(home)”. [under NSFileProviderInternalErrorDomain 0], coordinated read -> 4AD0A68D-04F4-4351-8556-89FA1E75134F in 0.0s 
+read Spike.veritas in VeritasStorageSpike: before status=NSURLUbiquitousItemDownloadingStatusCurrent size=77824, startDownloading=ok, coordinated read -> 1847AD2C-BF14-400D-8615-793127315337 in 0.0s 
+read Spike.veritas in com~apple~CloudDocs: before status=NSURLUbiquitousItemDownloadingStatusCurrent size=77824, startDownloading=ok, coordinated read -> 1B0A5479-9448-4FB3-9402-1BB9684576FA in 0.0s 
+READ DONE
