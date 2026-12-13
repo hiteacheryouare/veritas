@@ -14,16 +14,22 @@ private struct HoverTracker: NSViewRepresentable {
 	func makeNSView(context: Context) -> HoverTrackingView {
 		let view = HoverTrackingView()
 		view.action = action
+		view.isActive = context.environment.isEnabled
 		return view
 	}
 
 	func updateNSView(_ view: HoverTrackingView, context: Context) {
 		view.action = action
+		view.isActive = context.environment.isEnabled
 	}
 }
 
 final class HoverTrackingView: NSView {
 	var action: ((Bool) -> Void)?
+	/// False while something covers the page (Settings, Wrapped), which a tracking area can't see.
+	var isActive = true {
+		didSet { if !isActive { set(false) } }
+	}
 	private var isInside = false
 
 	override func updateTrackingAreas() {
@@ -32,11 +38,15 @@ final class HoverTrackingView: NSView {
 		addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInActiveApp], owner: self))
 		// A replaced area sends no exit and a new one no enter, so a view that moved under a still pointer reads where the pointer is.
 		// `visibleRect` isn't clipped to the view inside SwiftUI's hosting views, so both use `bounds`.
-		guard let window else { return }
-		set(bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)))
+		guard let window, pointerIsOverContent(of: window) else { return set(false) }
+		set(isActive && bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil)))
 	}
 
-	override func mouseEntered(with event: NSEvent) { set(true) }
+	override func mouseEntered(with event: NSEvent) {
+		guard let window, window.contentLayoutRect.contains(event.locationInWindow) else { return }
+		set(isActive)
+	}
+
 	override func mouseExited(with event: NSEvent) { set(false) }
 
 	override func viewWillMove(toWindow newWindow: NSWindow?) {
@@ -45,6 +55,11 @@ final class HoverTrackingView: NSView {
 	}
 
 	override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+	private func pointerIsOverContent(of window: NSWindow) -> Bool {
+		NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == window.windowNumber
+			&& window.contentLayoutRect.contains(window.mouseLocationOutsideOfEventStream)
+	}
 
 	private func set(_ inside: Bool) {
 		guard inside != isInside else { return }
