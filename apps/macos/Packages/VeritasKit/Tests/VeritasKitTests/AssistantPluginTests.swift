@@ -156,7 +156,7 @@ struct AssistantPluginTests {
 /// Stands in for VeritasAI.bundle: one conversation that streams two parts,
 /// calls the goals tool, and fails with the reader's message.
 final class FakePlugin: NSObject, AIPluginEntry, @unchecked Sendable {
-	private(set) var conversations: [FakeConversation] = []
+	@Guarded private(set) var conversations: [FakeConversation] = []
 
 	var availability: Int { AIPluginAvailability.available.rawValue }
 
@@ -171,7 +171,7 @@ final class FakeConversation: NSObject, AIPluginConversation, @unchecked Sendabl
 	let instructions: String
 	let tools: [[String: Any]]
 	let reader: any AIPluginReader
-	private(set) var resets = 0
+	@Guarded private(set) var resets = 0
 
 	init(instructions: String, tools: [[String: Any]], reader: any AIPluginReader) {
 		self.instructions = instructions

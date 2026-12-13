@@ -8,10 +8,10 @@ import VeritasCore
 
 final class IdentityFakeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
-	var commands: [Command] = []
-	var identityViews: [AccountIdentityView] = []
-	var emojiViews: [CategoryEmojiView] = []
-	var refuses: String?
+	@Guarded var commands: [Command] = []
+	@Guarded var identityViews: [AccountIdentityView] = []
+	@Guarded var emojiViews: [CategoryEmojiView] = []
+	@Guarded var refuses: String?
 
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])

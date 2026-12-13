@@ -397,27 +397,27 @@ private func suggestion(
 
 private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
-	var offered = false
-	var imported = false
-	var offerMarks = 0
-	var goalsGroupHidden = false
-	var applied: [MigrationSelection] = []
-	var reverts: [String] = []
-	var upgraded: [String] = []
-	var closedGoals: Set<String> = []
-	var previews: [MigrationSelection] = []
-	var previewFails = false
-	var noSuggestions = false
-	var readOnly: ReadOnlyKind?
-	var accountTypeCalls: [[PendingAccountType]] = []
-	var turned: [GoalRequest] = []
-	var turnedBack: [String] = []
-	var offerTarget: Int64? = 300_000
-	var offerRefusal: String?
-	var typeReason = "Nothing marks it as a debt."
+	@Guarded var offered = false
+	@Guarded var imported = false
+	@Guarded var offerMarks = 0
+	@Guarded var goalsGroupHidden = false
+	@Guarded var applied: [MigrationSelection] = []
+	@Guarded var reverts: [String] = []
+	@Guarded var upgraded: [String] = []
+	@Guarded var closedGoals: Set<String> = []
+	@Guarded var previews: [MigrationSelection] = []
+	@Guarded var previewFails = false
+	@Guarded var noSuggestions = false
+	@Guarded var readOnly: ReadOnlyKind?
+	@Guarded var accountTypeCalls: [[PendingAccountType]] = []
+	@Guarded var turned: [GoalRequest] = []
+	@Guarded var turnedBack: [String] = []
+	@Guarded var offerTarget: Int64? = 300_000
+	@Guarded var offerRefusal: String?
+	@Guarded var typeReason = "Nothing marks it as a debt."
 
-	var storedLabel: String?
-	var typeWrites: [Command] = []
+	@Guarded var storedLabel: String?
+	@Guarded var typeWrites: [Command] = []
 
 	static let offBudgetChoices = [
 		AccountLabelChoice(code: "other_asset", title: "Other asset", sentence: "", accountType: .investmentOrOtherAsset, typeTitle: "Investment or other asset"),
@@ -524,7 +524,7 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 
 private final class UpgradeLibrary: BudgetLibrary, @unchecked Sendable {
 	let session: UpgradeSession
-	var importErrors: [FfiError] = []
+	@Guarded var importErrors: [FfiError] = []
 
 	init(session: UpgradeSession = UpgradeSession()) {
 		self.session = session

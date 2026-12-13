@@ -23,18 +23,18 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 
 	let name: String
 	let canExport = false
-	var canUndo = false
-	private(set) var undone = 0
-	private(set) var redone = 0
-	var accountRows: [(id: String, name: String)] = [("checking", "Checking"), ("savings-account", "Savings")]
-	private(set) var commands: [Command] = []
+	@Guarded var canUndo = false
+	@Guarded private(set) var undone = 0
+	@Guarded private(set) var redone = 0
+	@Guarded var accountRows: [(id: String, name: String)] = [("checking", "Checking"), ("savings-account", "Savings")]
+	@Guarded private(set) var commands: [Command] = []
 	/// MIG-1.1: whether the core would say the upgrade offer is due.
-	var offerDue = false
-	var ynabPairs: [CsvTransferPair] = []
+	@Guarded var offerDue = false
+	@Guarded var ynabPairs: [CsvTransferPair] = []
 	/// Holds the workspace after the budget is open and before whoever asked for it has taken it.
-	var maintainGate: ImportGate?
-	private var budgets: [String: Int64] = [:]
-	private var groups: [Group] = [
+	@Guarded var maintainGate: ImportGate?
+	@Guarded private var budgets: [String: Int64] = [:]
+	@Guarded private var groups: [Group] = [
 		Group(id: "g-usual", name: "Usual Bills", envelopes: [
 			Envelope(id: "rent", name: "Rent", kind: .expense),
 			Envelope(id: "groceries", name: "Groceries", kind: .expense)
@@ -154,22 +154,22 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 }
 
 final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
-	private(set) var created: [NewBudget] = []
-	private(set) var imported: [URL] = []
-	private(set) var createdFromYnab: [String] = []
-	var ynabError: FfiError?
+	@Guarded private(set) var created: [NewBudget] = []
+	@Guarded private(set) var imported: [URL] = []
+	@Guarded private(set) var createdFromYnab: [String] = []
+	@Guarded var ynabError: FfiError?
 	/// What the core says about a budget the YNAB import just made.
-	var ynabOfferDue = false
-	var ynabPairs: [CsvTransferPair] = []
-	private(set) var trashed: [URL] = []
-	var session = OnboardingSession()
-	var importError: FfiError?
+	@Guarded var ynabOfferDue = false
+	@Guarded var ynabPairs: [CsvTransferPair] = []
+	@Guarded private(set) var trashed: [URL] = []
+	@Guarded var session = OnboardingSession()
+	@Guarded var importError: FfiError?
 	/// Holds the next import until it is opened, so a test can act while the workspace is mid-open.
-	var importGate: ImportGate?
+	@Guarded var importGate: ImportGate?
 	/// Handed to the next budget this library opens, so a test can act while it is open but not yet taken.
-	var openedGate: ImportGate?
-	var createError: FfiError?
-	var accountRows: [(id: String, name: String)]?
+	@Guarded var openedGate: ImportGate?
+	@Guarded var createError: FfiError?
+	@Guarded var accountRows: [(id: String, name: String)]?
 
 	func newBudgetDirectory() -> URL {
 		URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory)

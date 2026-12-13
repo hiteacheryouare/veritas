@@ -5,16 +5,16 @@ import VeritasCore
 
 final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
-	var commands: [Command] = []
-	var pages: [UInt64] = []
-	var rows: [RegisterRow] = []
-	var memory: PayeeMemory?
-	var payeeList: [PayeeDetail] = []
-	var flip = AccountsFakeSession.flipPreview()
-	var flipsAsked: [String] = []
+	@Guarded var commands: [Command] = []
+	@Guarded var pages: [UInt64] = []
+	@Guarded var rows: [RegisterRow] = []
+	@Guarded var memory: PayeeMemory?
+	@Guarded var payeeList: [PayeeDetail] = []
+	@Guarded var flip = AccountsFakeSession.flipPreview()
+	@Guarded var flipsAsked: [String] = []
 	/// How many times the preview gives way before it answers, so a test can act while Confirm waits for it.
-	var flipDelay = 0
-	var list = AccountList(accounts: [
+	@Guarded var flipDelay = 0
+	@Guarded var list = AccountList(accounts: [
 		AccountDetail(id: "checking", name: "Checking", offBudget: false, closed: false, groupId: nil, cleared: 100, uncleared: 0, total: 100, note: nil, lastReconciled: nil),
 		AccountDetail(id: "savings", name: "Savings", offBudget: false, closed: false, groupId: nil, cleared: 0, uncleared: 0, total: 0, note: nil, lastReconciled: nil),
 		AccountDetail(id: "visa", name: "Visa", offBudget: false, closed: false, groupId: nil, cleared: 0, uncleared: 0, total: 0, note: nil, lastReconciled: nil),
@@ -54,9 +54,9 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 			]
 		)
 	}
-	var totals = RegisterTotals(balance: 0, cleared: 0, uncleared: 0, filtered: nil)
-	var totalsAsked: [(scope: RegisterScope, filter: RegisterFilter)] = []
-	var transferAnswer: @Sendable ([String]) async -> Bool = { _ in false }
+	@Guarded var totals = RegisterTotals(balance: 0, cleared: 0, uncleared: 0, filtered: nil)
+	@Guarded var totalsAsked: [(scope: RegisterScope, filter: RegisterFilter)] = []
+	@Guarded var transferAnswer: @Sendable ([String]) async -> Bool = { _ in false }
 	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals {
 		totalsAsked.append((scope, filter))
 		return totals
