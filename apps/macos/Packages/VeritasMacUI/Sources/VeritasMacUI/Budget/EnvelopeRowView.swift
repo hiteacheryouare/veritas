@@ -155,7 +155,7 @@ struct EnvelopeRowView: View {
 			}
 			.buttonStyle(.plain)
 			.disabled(screen.isReadOnly)
-			.onHover { isHoveringBudgeted = $0 }
+			.trackingHover { isHoveringBudgeted = $0 }
 			.motion(.instant, value: isHoveringBudgeted)
 			.accessibilityLabel("Budgeted \(screen.format.amount(envelope.budgeted))")
 			.accessibilityIdentifier("envelope.\(envelope.id).budgeted")
