@@ -65,7 +65,7 @@ final class PinsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testPinsCanBeReorderedByDragging() {
+	func testPinsCanBeReorderedFromTheirMenu() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		for account in ["checking", "visa"] {
@@ -76,13 +76,11 @@ final class PinsJourneyTests: XCTestCase {
 		let first = app.sidebar("pinned.account.checking")
 		let second = app.sidebar("pinned.account.visa")
 		XCTAssertLessThan(first.frame.minY, second.frame.minY)
-		// The list drops between rows and settles where the pointer rests, so the drag holds in the upper quarter of the first row.
-		second.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
-			forDuration: 0.5,
-			thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)),
-			withVelocity: .slow,
-			thenHoldForDuration: 0.5
-		)
+		first.rightClick()
+		XCTAssertFalse(app.menuItems["Move Up"].isEnabled, "the first pin can't move up")
+		app.typeKey(.escape, modifierFlags: [])
+		second.rightClick()
+		app.menuItems["Move Up"].click()
 		XCTAssertTrue(waitUntil { app.sidebar("pinned.account.visa").frame.minY < app.sidebar("pinned.account.checking").frame.minY })
 		attachScreenshot(of: app, named: "pins-reordered")
 	}

@@ -131,7 +131,7 @@ struct NoteIndicator: View {
 				isShown = false
 				edit()
 			}
-			.onContinuousHover { overMark = $0 != .ended }
+			.trackingHover { overMark = $0 }
 		.task(id: wantsPopover) {
 			try? await Task.sleep(for: .milliseconds(wantsPopover ? 350 : 200))
 			guard !Task.isCancelled else { return }

@@ -39,6 +39,19 @@ struct PinsTests {
 		#expect(model.pins == [.goal(id: "b"), .goal(id: "a"), .goal(id: "gone")])
 	}
 
+	@Test func movingAPinSwapsItWithItsShownNeighbourAndStopsAtTheEnds() async {
+		let model = WorkspaceModel(library: SwitchingLibrary(), recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
+		await model.reopen(directory: URL(filePath: "/tmp/budgets/a", directoryHint: .isDirectory))
+		for pin in [Pin.goal(id: "a"), .goal(id: "gone"), .goal(id: "b"), .goal(id: "c")] { model.togglePin(pin) }
+		let shown: [Pin] = [.goal(id: "a"), .goal(id: "b"), .goal(id: "c")]
+		model.movePin(.goal(id: "b"), by: -1, among: shown)
+		#expect(model.pins == [.goal(id: "b"), .goal(id: "a"), .goal(id: "c"), .goal(id: "gone")])
+		model.movePin(.goal(id: "c"), by: 1, among: [.goal(id: "b"), .goal(id: "a"), .goal(id: "c")])
+		#expect(model.pins == [.goal(id: "b"), .goal(id: "a"), .goal(id: "c"), .goal(id: "gone")], "the last pin can't move down")
+		model.movePin(.goal(id: "b"), by: -1, among: [.goal(id: "b"), .goal(id: "a"), .goal(id: "c")])
+		#expect(model.pins == [.goal(id: "b"), .goal(id: "a"), .goal(id: "c"), .goal(id: "gone")], "the first pin can't move up")
+	}
+
 	@Test func pinsAreKeptPerBudgetAndComeBackWithIt() async {
 		let settings = InMemoryBudgetSettings()
 		let library = SwitchingLibrary()
