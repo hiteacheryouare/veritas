@@ -324,10 +324,7 @@ extension MoveMoneySheet {
 	/// hidden it rounds up to the next whole unit for display (#74), so a
 	/// shortfall never reads as 0. Replaced by the core's message after #72.
 	static func shortText(_ shortBy: Int64, format: MoneyFormat) -> String {
-		let shown = format.hidesDecimals || format.decimalPlaces == 0
-			? format.wholeCurrency((shortBy + 99) / 100 * 100)
-			: format.currency(shortBy)
-		return "This payment is \(shown) less than its interest, escrow and fees."
+		"This payment is \(format.currencyMagnitudeRoundedUp(shortBy)) less than its interest, escrow and fees."
 	}
 }
 

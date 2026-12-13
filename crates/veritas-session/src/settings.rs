@@ -430,6 +430,51 @@ mod tests {
 		data.format = written(set_number_format(&data, "dot-comma"));
 		data.format = written(set_hide_fraction(&data, true));
 		assert_eq!(currency_text(stored, &data.format), "1.235\u{202F}$");
+
+		data.format = usd().format;
+		data.format = written(set_hide_fraction(&data, true));
+		let shown = |minor| currency_text(Money::from_minor(minor), &data.format);
+		assert_eq!(shown(123_450), "$1,235", "the tie goes up");
+		assert_eq!(
+			shown(-123_450),
+			"\u{2212}$1,235",
+			"and away from zero below it"
+		);
+		assert_eq!(shown(123_449), "$1,234");
+		assert_eq!(shown(-20), "$0", "no minus on a zero");
+	}
+
+	#[test]
+	fn cls_12_24_a_currency_with_no_places_shows_none_whether_hiding_is_on_or_off() {
+		use veritas_domain::Money;
+		use veritas_engine::currency_text;
+
+		let stored = Money::from_minor(150_050);
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		data.format = chosen(&data, "JPY");
+		assert!(data.format.hide_fraction);
+		assert_eq!(currency_text(stored, &data.format), "\u{a5}1,501");
+		data.format = written(set_hide_fraction(&data, false));
+		assert_eq!(data.format.hide_fraction_pref.as_deref(), Some("false"));
+		assert_eq!(currency_text(stored, &data.format), "\u{a5}1,501");
+	}
+
+	#[test]
+	fn cls_12_24_yen_then_none_keeps_hiding_until_it_is_turned_off() {
+		use veritas_domain::Money;
+		use veritas_engine::currency_text;
+
+		let stored = Money::from_minor(150_050);
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		data.format = chosen(&data, "JPY");
+		data.format = chosen(&data, "");
+		assert_eq!(currency_text(stored, &data.format), "1,501");
+		data.format = written(set_hide_fraction(&data, false));
+		assert_eq!(
+			currency_text(stored, &data.format),
+			"1,500.50",
+			"None has 2 places, as Actual's table says"
+		);
 	}
 
 	#[test]

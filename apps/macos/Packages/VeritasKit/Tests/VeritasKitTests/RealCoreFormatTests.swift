@@ -40,6 +40,56 @@ struct RealCoreFormatTests {
 		}
 	}
 
+	@Test func hiddenDecimalsRoundHalfAwayFromZeroAndDropAZeroMinus() async throws {
+		try await RealBudget.with("small") { budget in
+			let workspace = budget.workspace
+			#expect(await workspace.setCurrency("USD"))
+			#expect(await workspace.setHideFraction(true))
+			#expect(workspace.format.currency(123_450) == "$1,235", "the tie goes up")
+			#expect(workspace.format.currency(-123_450) == "\u{2212}$1,235", "and away from zero below it")
+			#expect(workspace.format.currency(123_449) == "$1,234")
+			#expect(workspace.format.currency(-20) == "$0", "no minus on a zero")
+		}
+	}
+
+	@Test func aCurrencyWithNoPlacesShowsNoneWhetherHidingIsOnOrOff() async throws {
+		try await RealBudget.with("small") { budget in
+			let workspace = budget.workspace
+			#expect(await workspace.setCurrency("JPY"))
+			#expect(workspace.format.currency(150_050) == "\u{a5}1,501")
+			#expect(await workspace.setHideFraction(false))
+			#expect(workspace.format.currency(150_050) == "\u{a5}1,501", "turning hiding off shows no fraction in yen")
+
+			#expect(await workspace.setCurrency(""))
+			#expect(workspace.format.currency(150_050) == "1,500.50", "None has two places")
+		}
+	}
+
+	@Test func yenThenNoneKeepsHidingUntilItIsTurnedOff() async throws {
+		try await RealBudget.with("small") { budget in
+			let workspace = budget.workspace
+			#expect(await workspace.setCurrency("JPY"))
+			#expect(await workspace.setCurrency(""))
+			#expect(workspace.format.currency(150_050) == "1,501")
+			#expect(await workspace.setHideFraction(false))
+			#expect(workspace.format.currency(150_050) == "1,500.50")
+		}
+	}
+
+	@Test func aCsvExportIsTheSameFileBeforeAndAfterTheControlsChange() async throws {
+		try await RealBudget.with("small") { budget in
+			let workspace = budget.workspace
+			#expect(await workspace.setCurrency("USD"))
+			let before = try #require(await workspace.prepareCsvExport())
+			#expect(await workspace.setNumberFormat(.dotComma))
+			#expect(await workspace.setHideFraction(true))
+			#expect(await workspace.setSymbolFirst(false))
+			#expect(await workspace.setSymbolSpace(true))
+			let after = try #require(await workspace.prepareCsvExport())
+			#expect(after.bytes == before.bytes)
+		}
+	}
+
 	@Test func theValueAlreadyStoredIsNoUndoStep() async throws {
 		try await RealBudget.with("small") { budget in
 			let workspace = budget.workspace

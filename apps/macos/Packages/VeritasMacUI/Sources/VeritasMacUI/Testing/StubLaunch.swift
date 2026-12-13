@@ -128,7 +128,7 @@ struct StubLibrary: BudgetLibrary {
 	}
 }
 
-/// The four preferences the Settings controls change on their own (CLS-12.24). A nil field is whatever the stub's budget already has.
+/// The four preferences the Settings controls change on their own (CLS-12.24). A nil field is whatever the stub's budget already has. Choosing a currency with a code clears them (CLS-12.23); None keeps them.
 private struct StubFormatChoices {
 	var style: NumberStyle?
 	var hideDecimals: Bool?
@@ -161,7 +161,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private var keep = Retention(hourly: 48, daily: 30, monthly: 12, operationDays: 30)
 	/// What Settings, Currency chose; until then the stub is the US dollar budget it always was.
 	private var chosenCurrency: Currency?
-	/// What Settings, Number format and the symbol controls set since; choosing a currency clears them, as CLS-12.23 says.
+	/// What Settings, Number format and the symbol controls set since.
 	private var formatChoices = StubFormatChoices()
 	/// The names of the steps `perform` took, so UI tests can read the Edit
 	/// menu. Undo and Redo move a name between them and leave the stub's data as it is.
@@ -201,6 +201,11 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	let canExport = true
 
+	/// What the budget shows now. None keeps the other four preferences as they were, as the core does (CLS-12.23).
+	private static func shownFormat(chosen: Currency?, choices: StubFormatChoices, hidingDecimals: Bool) -> NumberFormat {
+		choices.applied(to: chosen.map(numberFormat(of:)) ?? defaultFormat(hidingDecimals: hidingDecimals))
+	}
+
 	static let hiddenDecimals = defaultFormat(hidingDecimals: true)
 	static func defaultFormat(hidingDecimals: Bool) -> NumberFormat {
 		NumberFormat(currency: "USD", style: .commaDot, hideDecimals: hidingDecimals, symbolFirst: true, symbolSpace: false)
@@ -211,7 +216,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		let (undoName, redoName, chosen, choices) = lock.withLock { (undoSteps.last, redoSteps.last, chosenCurrency, formatChoices) }
 		if chosen != nil || choices.isSet {
 			let currency = chosen ?? Self.dollar
-			let format = choices.applied(to: chosen.map(Self.numberFormat(of:)) ?? Self.defaultFormat(hidingDecimals: hidesDecimals))
+			let format = Self.shownFormat(chosen: chosen, choices: choices, hidingDecimals: hidesDecimals)
 			return BudgetOverview(
 				name: name, directory: StubLaunch.budgetDirectory, readOnly: readOnly,
 				canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
@@ -467,8 +472,13 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 				throw FfiError.Invalid(message: "\(code) isn't one of the currencies Veritas lists.")
 			}
 			lock.withLock {
+				if currency.code.isEmpty {
+					let kept = Self.shownFormat(chosen: chosenCurrency, choices: formatChoices, hidingDecimals: hidesDecimals)
+					formatChoices = StubFormatChoices(style: kept.style, hideDecimals: kept.hideDecimals, symbolFirst: kept.symbolFirst, symbolSpace: kept.symbolSpace)
+				} else {
+					formatChoices = StubFormatChoices()
+				}
 				chosenCurrency = currency
-				formatChoices = StubFormatChoices()
 			}
 		case .setNumberFormat(let style): lock.withLock { formatChoices.style = style }
 		case .setHideFraction(let hidden): lock.withLock { formatChoices.hideDecimals = hidden }
