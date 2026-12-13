@@ -205,6 +205,25 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testClickingTheClearedToggleFlipsItEachTime() {
+		let app = openChecking()
+		let search = app.textFields["register.search"]
+		search.click()
+		search.typeText("Dinner with Sam\r")
+		let count = app.descendants(matching: .any)["register.count"]
+		XCTAssertTrue(waitUntil { self.text(count) == "1 transaction" }, text(count))
+		let toggle = app.tables["register.table"].buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'register.cleared.'")).firstMatch
+		XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+		let first = toggle.label
+		XCTAssertTrue(["Cleared", "Uncleared"].contains(first), "a row that can change: \(first)")
+		let second = first == "Cleared" ? "Uncleared" : "Cleared"
+		toggle.click()
+		XCTAssertTrue(waitUntil { toggle.label == second }, "the click flipped \(first): \(toggle.label)")
+		toggle.click()
+		XCTAssertTrue(waitUntil { toggle.label == first }, "and the next click flipped it back: \(toggle.label)")
+	}
+
+	@MainActor
 	func testDuplicatingAndDeletingFromTheRowMenu() {
 		let app = openChecking()
 		let search = app.textFields["register.search"]
