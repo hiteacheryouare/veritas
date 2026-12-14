@@ -22,8 +22,8 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 		app.typeKey("o", modifierFlags: .command)
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		let row = sheet.descendants(matching: .any)["openBudget.Household"]
-		XCTAssertTrue(row.waitForExistence(timeout: 5), "the file is in the recent list now")
+		let row = sheet.descendants(matching: .any)["openBudget.Stub"]
+		XCTAssertTrue(row.waitForExistence(timeout: 5), "the file is in the recent list now, under the stub budget's name")
 		attachScreenshot(of: app, named: "open-budget-recent")
 	}
 

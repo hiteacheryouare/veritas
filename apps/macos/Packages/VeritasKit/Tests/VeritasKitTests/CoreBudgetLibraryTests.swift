@@ -86,6 +86,24 @@ struct CoreBudgetLibraryTests {
 	}
 
 	@MainActor
+	@Test func aFileOpenedWithOpenOtherIsInTheRecentList() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let suite = "veritas-open-other-tests"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		defaults.removePersistentDomain(forName: suite)
+		let recents = RecentBudgets(defaults: defaults)
+		let model = WorkspaceModel(library: library, recents: recents, format: MoneyFormat(), panels: ScratchPanels(folder: documents, toOpen: file))
+		await model.openOther()
+		#expect(model.phase == .open)
+		#expect(recents.entries.map(\.name) == ["Household"], "named for the file, as the sheet's row is")
+		#expect(recents.entries.map(\.document) == [file])
+		await model.closeBudget()
+	}
+
+	@MainActor
 	@Test func cancellingTheSavePanelMakesNothing() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: Cancelling())
