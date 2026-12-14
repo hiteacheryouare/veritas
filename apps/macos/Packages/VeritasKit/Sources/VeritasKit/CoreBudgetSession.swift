@@ -231,7 +231,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		if let link = link.value {
 			await link.autosave.flush()
 			let unsaved = await link.autosave.hasUnsaved
-			await link.saver.markClosed(cleanly: !unsaved || link.notice.value?.stopsSaving == true)
+			await link.saver.markClosed(cleanly: !unsaved)
 			await link.saver.release()
 		}
 		let session = session

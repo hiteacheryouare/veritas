@@ -10,6 +10,14 @@ public enum DocumentWords {
 		"\(name).veritas changed on disk, so Veritas stopped saving to it."
 	}
 
+	public static func diverged(_ copy: String, name: String) -> String {
+		"\(copy).veritas has changes saved on another Mac, so Veritas stopped saving to \(name).veritas."
+	}
+
+	public static func notTrashed(_ name: String) -> String {
+		"\(name).veritas can't be found, so it wasn't moved to the Trash."
+	}
+
 	public static func inTrash(_ name: String) -> String {
 		"\(name).veritas is in the Trash, so Veritas stopped saving to it."
 	}

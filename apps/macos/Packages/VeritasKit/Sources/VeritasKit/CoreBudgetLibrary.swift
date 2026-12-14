@@ -48,9 +48,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		case .refused(let reason, let mayBeDownloading):
 			throw DocumentError.refused(mayBeDownloading && downloading ? DocumentWords.notDownloaded(name) : DocumentWords.refused(name, reason: reason))
 		}
-		let plan = DocumentOpening.plan(for: url, header: header, bindings: workingCopies.all()) { binding in
-			try? files.resolve(binding.bookmark).url
-		}
+		let plan = DocumentOpening.plan(for: url, header: header, bindings: workingCopies.all(), resolve: whereIs)
 		switch plan {
 		case .resume(let binding):
 			return try await resume(binding, at: url, landed: nil)
@@ -67,18 +65,23 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			return session
 		case .copy(let original):
 			guard asCopy else { throw DocumentError.copyOf(name: original.name) }
-			let (session, _) = try await load(copy, from: url, header: header)
+			let (session, binding) = try await load(copy, from: url, header: header)
 			guard let saver = session.document?.saver else { return session }
 			do {
 				try await saver.adopt(budgetID: try await session.mintBudgetID())
+				try await firstSave(session)
 			} catch {
 				await session.close()
+				workingCopies.remove(id: binding.id)
 				throw error
 			}
-			try await firstSave(session)
 			return session
-		case .diverged:
-			return try await load(copy, from: url, header: header, stopped: .changedOnDisk).session
+		case .diverged(var bound):
+			if bound.stopped == nil {
+				bound.stopped = .diverged(copy: url.path(percentEncoded: false))
+				try workingCopies.save(bound)
+			}
+			return try await resume(bound, at: whereIs(bound), landed: nil)
 		case .fresh:
 			return try await load(copy, from: url, header: header).session
 		}
@@ -96,8 +99,9 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			} else {
 				await saver.clearPending()
 			}
-			if !binding.closedCleanly, binding.stopped == nil {
-				await session.document?.autosave.saveNow()
+			if !binding.closedCleanly, let autosave = session.document?.autosave {
+				await autosave.carryUnsaved()
+				if binding.stopped == nil { await autosave.saveNow() }
 			}
 			return session
 		} catch {
@@ -106,12 +110,17 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		}
 	}
 
+	/// Where a binding's file is: where its bookmark points, or where it was
+	/// last seen when the bookmark no longer resolves.
+	private func whereIs(_ binding: DocumentBinding) -> URL {
+		(try? files.resolve(binding.bookmark).url) ?? binding.documentURL
+	}
+
 	/// Loads the file into a new working copy of its own.
 	private func load(
 		_ copy: URL,
 		from url: URL,
-		header: DocumentHeader,
-		stopped: DocumentStop? = nil
+		header: DocumentHeader
 	) async throws -> (session: CoreBudgetSession, binding: DocumentBinding) {
 		let name = DocumentNames.name(of: url)
 		let bookmark = try bookmark(for: url)
@@ -133,8 +142,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			documentPath: url.path(percentEncoded: false),
 			lastGeneration: header.generation,
 			lineage: header.lineage,
-			closedCleanly: true,
-			stopped: stopped
+			closedCleanly: true
 		)
 		do {
 			try workingCopies.save(binding)
@@ -219,6 +227,9 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		let id = workingCopies.newID()
 		let folder = workingCopies.folder(for: id)
 		let session = CoreBudgetSession(try await build(folder.path(percentEncoded: false)))
+		if (try? await session.isReadOnly()) == true {
+			return try await writeOnce(session, id: id, to: document)
+		}
 		do {
 			let header = try await session.documentHeader()
 			let binding = DocumentBinding(id: id, budgetID: header.budgetId, bookmark: Data(), documentPath: document.path(percentEncoded: false))
@@ -231,6 +242,26 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			throw error
 		}
 		return session
+	}
+
+	/// A budget that opens read-only, such as a tracking budget, is never
+	/// edited, but its file still has to exist: it's written once, then
+	/// opened like any other file.
+	private func writeOnce(_ session: CoreBudgetSession, id: String, to document: URL) async throws -> CoreBudgetSession {
+		do {
+			let directory = try files.replacementDirectory(for: document)
+			defer { files.remove(directory) }
+			let temp = directory.appending(path: document.lastPathComponent)
+			_ = try await session.writeDocument(to: temp, device: device)
+			try files.replace(document, with: temp) { _ in }
+		} catch {
+			await session.close()
+			workingCopies.remove(id: id)
+			throw DocumentError.io("Veritas couldn't save \(DocumentNames.name(of: document)). \(DocumentSaver.problem(error))")
+		}
+		await session.close()
+		workingCopies.remove(id: id)
+		return try await open(document, asCopy: false)
 	}
 
 	private func firstSave(_ session: CoreBudgetSession) async throws {
@@ -256,20 +287,21 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		try await Core.run { try VeritasCore.evaluateAmount(text: text, style: style) }
 	}
 
-	/// The file goes to the Trash, where it can be put back; this Mac's
-	/// working copy of it, its lock and its snapshots are removed.
+	/// The file goes to the Trash, where it can be put back; only then are
+	/// this Mac's working copy of it, its lock and its snapshots removed.
+	/// A file that can't be found, as on a drive that isn't connected, keeps
+	/// everything.
 	public func trashBudget(document: URL) async throws {
-		let bound = workingCopies.all().filter { binding in
-			DocumentOpening.sameFile((try? files.resolve(binding.bookmark).url) ?? binding.documentURL, document)
-		}
+		let bound = workingCopies.all().filter { DocumentOpening.sameFile(whereIs($0), document) }
 		let held = bound.compactMap { try? files.resolve($0.bookmark).url }.filter { files.startAccessing($0) }
 		defer { held.forEach(files.stopAccessing) }
-		if files.exists(document) {
-			do {
-				try files.trash(document)
-			} catch {
-				throw DocumentError.io("Can't move \(document.lastPathComponent) to the Trash. \(error.localizedDescription)")
-			}
+		guard files.exists(document) else {
+			throw DocumentError.io(DocumentWords.notTrashed(DocumentNames.name(of: document)))
+		}
+		do {
+			try files.trash(document)
+		} catch {
+			throw DocumentError.io("Can't move \(document.lastPathComponent) to the Trash. \(error.localizedDescription)")
 		}
 		for binding in bound {
 			workingCopies.remove(id: binding.id)

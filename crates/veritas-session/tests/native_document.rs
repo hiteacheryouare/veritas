@@ -238,6 +238,36 @@ fn a_read_only_window_never_writes_a_document() {
 }
 
 #[test]
+fn a_tracking_budget_still_writes_its_document_and_it_loads_back_read_only() {
+	let root = TempDir::new("native-tracking");
+	drop(imported(&root, "wc"));
+	rusqlite::Connection::open(root.path().join("wc/db.sqlite"))
+		.unwrap()
+		.execute_batch("UPDATE budget SET budget_type = 'tracking' WHERE id = 1")
+		.unwrap();
+	let session = NativeSession::open(&root.path().join("wc"), SessionOptions::default()).unwrap();
+	assert_eq!(session.read_only(), Some(ReadOnlyReason::TrackingBudget));
+	let document = root.path().join("Household.veritas");
+	let written = session.write_document(&document, "Test Mac").unwrap();
+	assert_eq!(on_disk(&document), written);
+	drop(session);
+
+	let loaded = NativeSession::load_document_until(
+		&document,
+		&root.path().join("loaded"),
+		"Household",
+		SessionOptions::default(),
+		&CancelToken::default(),
+	)
+	.unwrap();
+	assert_eq!(loaded.read_only(), Some(ReadOnlyReason::TrackingBudget));
+	assert_eq!(
+		loaded.document_header().unwrap().generation,
+		written.generation
+	);
+}
+
+#[test]
 fn a_new_budget_is_a_native_working_copy_named_for_the_budget() {
 	let root = TempDir::new("native-create");
 	let budget = veritas_domain::NewBudget {

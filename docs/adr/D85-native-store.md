@@ -183,3 +183,15 @@ Money-safety rules for the move: an Actual zip backup is written before the firs
 2. **New budgets and imports:** ask where to save at once, with a save panel defaulting to Documents and named after the budget.
 3. **Delete…:** moves the file to the Trash and removes this Mac's working copy, binding, lock and snapshots. The confirmation says the file goes to the Trash.
 4. **The old layout:** no "Made by an earlier Veritas" listing. Veritas stops listing or creating budgets in the old container budgets folder and never modifies or deletes anything in it.
+
+## Part 2a stand-ins
+
+Part 2a ships these in place of behaviour part 2b or 2c settles. Each is replaced by the part named.
+
+1. **A conflict at save** (replaced by 2b's conflict flow): saving stops, the window says "{name}.veritas changed on disk, so Veritas stopped saving to it.", and nothing is written to the file again. The stop is kept in the binding, so a relaunch says it again. 2a offers no way out of it.
+2. **Opening a file of a known budget at another path that holds saves this Mac never saw** (replaced by 2b's conflict flow against the bookmarked file): Veritas opens this Mac's working copy of the bookmarked file, with saving to it stopped, and says "{copy}.veritas has changes saved on another Mac, so Veritas stopped saving to {name}.veritas." No second binding is made. The stop is kept in the binding.
+3. **Commits the document lacks** (replaced by 2b's leases): the binding's `closedCleanly` flag. It is false from the moment a window opens the working copy for writing until it closes with every commit in the file, including when saving stopped. A binding left unclean is saved first on the next open when saving can resume, and is never reloaded over.
+4. **Opening a file from Finder or the Dock while a budget is open** (a UX choice, not in the ADR before 2a): the front window closes its budget, saving it first, and opens the file.
+5. **Recent files:** kept under a new key, so recents from before 2a are dropped (pre-alpha, no upgrade path).
+6. **A read-only import** (a tracking budget, or one whose check fails): the file is written once to the place chosen, then opened read-only like any other file.
+7. **Delete… on a file that can't be found** (orphan cleanup is 2c's Settings › Storage): nothing is removed, and Veritas says "{name}.veritas can't be found, so it wasn't moved to the Trash."

@@ -71,12 +71,19 @@ public struct SystemDocumentFiles: DocumentFiles {
 		FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
 	}
 
+	/// The trash for `url`'s volume first: `~/.Trash` at home, `.Trashes`
+	/// on other volumes. Then by name, for a trash the system won't report.
 	public func isInTrash(_ url: URL) -> Bool {
+		let file = url.standardizedFileURL.resolvingSymlinksInPath()
+		if let trash = try? FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: file, create: false) {
+			let folder = trash.standardizedFileURL.resolvingSymlinksInPath().pathComponents
+			if file.pathComponents.starts(with: folder), file.pathComponents.count > folder.count { return true }
+		}
 		var relation = FileManager.URLRelationship.other
-		if (try? FileManager.default.getRelationship(&relation, of: .trashDirectory, in: .allDomainsMask, toItemAt: url)) != nil, relation == .contains {
+		if (try? FileManager.default.getRelationship(&relation, of: .trashDirectory, in: .allDomainsMask, toItemAt: file)) != nil, relation == .contains {
 			return true
 		}
-		return url.standardizedFileURL.pathComponents.contains(".Trash")
+		return !Set(file.pathComponents).isDisjoint(with: [".Trash", ".Trashes"])
 	}
 
 	public func requestDownload(_ url: URL) -> Bool {

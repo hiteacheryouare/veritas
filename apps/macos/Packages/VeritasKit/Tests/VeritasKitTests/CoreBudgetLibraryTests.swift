@@ -421,6 +421,210 @@ struct CoreBudgetLibraryTests {
 		#expect(try Data(contentsOf: file) == newer)
 	}
 
+	private var root: URL {
+		scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory)
+	}
+
+	private var otherMac: CoreBudgetLibrary {
+		CoreBudgetLibrary(workingCopies: scratch.appending(path: "OtherMac", directoryHint: .isDirectory), device: "Other Mac")
+	}
+
+	private func accounts(_ session: any BudgetSession) async throws -> [String] {
+		try await session.overview().accounts.map(\.name)
+	}
+
+	@Test func twoSavesAskedForAtOnceAreOneSave() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let files = FaultyFiles()
+		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac")
+		let session = try #require(try await library.createBudget(Self.household, saveAs: file) as? CoreBudgetSession)
+		files.beforeSwap = { Thread.sleep(forTimeInterval: 0.3) }
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+		async let first = session.saveDocument()
+		async let second = session.saveDocument()
+		let outcomes = await [first, second]
+		#expect(outcomes.allSatisfy { outcome in
+			guard let outcome else { return true }
+			if case .saved = outcome { return true }
+			return false
+		}, "\(outcomes)")
+		#expect(files.swaps == 2, "the create's save and one more: the second waited for it and found nothing new")
+		#expect(try await session.overview().documentNotice == nil)
+		await session.close()
+		let reopened = try await library.open(document: file)
+		#expect(try await reopened.overview().documentNotice == nil, "no stop was kept for the next launch")
+		#expect(try await accounts(reopened).contains("Rainy day"))
+		await reopened.close()
+	}
+
+	@Test func theSaverRunsOneSaveAtATime() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let files = FaultyFiles()
+		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac")
+		let session = try #require(try await library.createBudget(Self.household, saveAs: file) as? CoreBudgetSession)
+		let saver = try #require(session.document?.saver)
+		files.beforeSwap = { Thread.sleep(forTimeInterval: 0.2) }
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+		async let first = saver.save()
+		async let second = saver.save()
+		let outcomes = await [first, second]
+		#expect(outcomes.allSatisfy { if case .saved = $0 { true } else { false } }, "\(outcomes)")
+		#expect(files.swaps == 3)
+		#expect(await saver.binding.stopped == nil)
+		await session.close()
+		let reopened = try await library.open(document: file)
+		#expect(try await reopened.overview().documentNotice == nil)
+		await reopened.close()
+	}
+
+	@Test func closingDuringATimedSaveWaitsForItThenSavesWhatCameAfter() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let files = FaultyFiles()
+		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac")
+		let session = try #require(try await library.createBudget(Self.household, saveAs: file) as? CoreBudgetSession)
+		files.beforeWrite = { Thread.sleep(forTimeInterval: 0.6) }
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+		for _ in 0..<100 where files.writes < 2 {
+			try await Task.sleep(for: .milliseconds(50))
+		}
+		try #require(files.writes == 2, "the timed save started")
+		_ = try await session.createAccount(NewAccount(name: "Holiday", kind: .checking, startingBalance: 0), loan: nil)
+		await session.close()
+		#expect(files.swaps == 3, "the timed save, then one for the commit that came during it")
+		let binding = try #require(library.workingCopies.all().first)
+		#expect(binding.stopped == nil)
+		#expect(binding.closedCleanly)
+		let elsewhere = try await otherMac.open(document: file)
+		#expect(try await accounts(elsewhere).contains("Rainy day"))
+		#expect(try await accounts(elsewhere).contains("Holiday"))
+		await elsewhere.close()
+	}
+
+	@Test func aReadOnlyImportStillSavesItsFile() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let zip = try ActualDatabase.edited(smallZip, in: scratch, "INSERT INTO preferences (id, value) VALUES ('budgetType', 'tracking') ON CONFLICT (id) DO UPDATE SET value = excluded.value")
+		let file = document("Small")
+		let session = try await library.importActualZip(zip, saveAs: file)
+		let overview = try await session.overview()
+		#expect(overview.readOnly == .trackingBudget, "\(String(describing: overview.readOnly))")
+		#expect(overview.document == file)
+		let saved = try header(of: file)
+		#expect(bindings.map(\.lastGeneration) == [saved.generation], "one working copy, bound to the file")
+		await session.close()
+		let reopened = try await library.open(document: file)
+		#expect(try await reopened.overview().readOnly == .trackingBudget)
+		await reopened.close()
+		#expect(try header(of: file) == saved, "never written again")
+	}
+
+	@Test func editsMadeWhileTheFileWasInTheTrashAreSavedOnceItsBack() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let files = FaultyFiles()
+		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac")
+		let session = try #require(try await library.createBudget(Self.household, saveAs: file) as? CoreBudgetSession)
+		files.inTrash = true
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+		#expect(await session.saveDocument() == .stopped(.inTrash(name: "Household")))
+		await session.close()
+		#expect(library.workingCopies.all().first?.closedCleanly == false, "the file lacks a commit")
+
+		files.inTrash = false
+		let reopened = try await library.open(document: file)
+		#expect(try await reopened.overview().documentNotice == nil)
+		await reopened.close()
+		let elsewhere = try await otherMac.open(document: file)
+		#expect(try await accounts(elsewhere).contains("Rainy day"), "opening again saved it first")
+		await elsewhere.close()
+	}
+
+	@Test func aFileThatMovedOnIsNeverReloadedOverUnsavedEdits() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let files = FaultyFiles()
+		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac")
+		let session = try #require(try await library.createBudget(Self.household, saveAs: file) as? CoreBudgetSession)
+		files.inTrash = true
+		_ = try await session.createAccount(NewAccount(name: "From this Mac", kind: .checking, startingBalance: 0), loan: nil)
+		_ = await session.saveDocument()
+		await session.close()
+		files.inTrash = false
+
+		let other = try await otherMac.open(document: file)
+		_ = try await other.createAccount(NewAccount(name: "From the other Mac", kind: .checking, startingBalance: 0), loan: nil)
+		await other.close()
+		let theirs = try Data(contentsOf: file)
+
+		let reopened = try await library.open(document: file)
+		#expect(try await accounts(reopened).contains("From this Mac"), "the working copy kept the edit")
+		#expect(try await reopened.overview().documentNotice == .changedOnDisk(name: "Household"))
+		await reopened.close()
+		#expect(try Data(contentsOf: file) == theirs)
+	}
+
+	@Test func deletingAFileThatCantBeFoundKeepsItsWorkingCopy() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let files = FaultyFiles(trash: scratch.appending(path: "Trash", directoryHint: .isDirectory))
+		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		try FileManager.default.removeItem(at: file)
+		await #expect(throws: DocumentError.io("Household.veritas can't be found, so it wasn't moved to the Trash.")) {
+			try await library.trashBudget(document: file)
+		}
+		#expect(library.workingCopies.all().count == 1)
+		#expect(files.trashed.isEmpty)
+	}
+
+	@Test func aCopyWhoseFirstSaveFailsLeavesNothingOpen() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let original = document("Household")
+		let files = FaultyFiles()
+		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac")
+		await (try await library.createBudget(Self.household, saveAs: original)).close()
+		let copy = document("Household copy")
+		try FileManager.default.copyItem(at: original, to: copy)
+		files.beforeSwap = { throw Killed() }
+		await #expect(throws: DocumentError.self) {
+			_ = try await library.openCopy(document: copy)
+		}
+		#expect(library.workingCopies.all().count == 1, "only the original's working copy")
+		files.beforeSwap = nil
+		let separate = try await library.openCopy(document: copy)
+		#expect(try await separate.overview().readOnly == nil)
+		await separate.close()
+	}
+
+	@Test func aFileHoldingAnotherMacsSavesOpensThisMacsBudgetWithSavingStopped() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let original = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: original)).close()
+		let copy = document("Household 2")
+		try FileManager.default.copyItem(at: original, to: copy)
+		let other = try await otherMac.open(document: copy)
+		_ = try await other.createAccount(NewAccount(name: "From the other Mac", kind: .checking, startingBalance: 0), loan: nil)
+		await other.close()
+		let before = try Data(contentsOf: original)
+
+		let opened = try await library.open(document: copy)
+		let overview = try await opened.overview()
+		#expect(overview.document == original, "the bookmarked file's budget, not a second one")
+		#expect(overview.documentNotice == .diverged(copy: "Household 2", name: "Household"))
+		#expect(overview.documentNotice?.message == "Household 2.veritas has changes saved on another Mac, so Veritas stopped saving to Household.veritas.")
+		#expect(!overview.accounts.map(\.name).contains("From the other Mac"))
+		_ = try await opened.createAccount(NewAccount(name: "From this Mac", kind: .checking, startingBalance: 0), loan: nil)
+		await opened.close()
+		#expect(bindings.count == 1)
+		#expect(try Data(contentsOf: original) == before)
+
+		let again = try await library.open(document: original)
+		#expect(try await again.overview().documentNotice == .diverged(copy: "Household 2", name: "Household"))
+		await again.close()
+	}
+
 	@Test func currenciesComeFromActualsTable() async throws {
 		let currencies = try await library.currencies()
 		#expect(currencies.first?.code == "")
@@ -455,6 +659,8 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	private let trashFolder: URL?
 	private var _beforeSwap: (() throws -> Void)?
 	private var _afterSwap: (() throws -> Void)?
+	private var _beforeWrite: (() -> Void)?
+	private var _writes = 0
 	private var _faultsLeft = Int.max
 	private var _swaps = 0
 	private var _trashed: [URL] = []
@@ -473,6 +679,12 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		get { lock.withLock { _afterSwap } }
 		set { lock.withLock { _afterSwap = newValue } }
 	}
+	/// Runs as a save starts, before the working copy is written.
+	var beforeWrite: (() -> Void)? {
+		get { lock.withLock { _beforeWrite } }
+		set { lock.withLock { _beforeWrite = newValue } }
+	}
+	var writes: Int { lock.withLock { _writes } }
 	var faultsLeft: Int {
 		get { lock.withLock { _faultsLeft } }
 		set { lock.withLock { _faultsLeft = newValue } }
@@ -503,7 +715,11 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	func requestDownload(_ url: URL) -> Bool { downloading }
 	func copyForReading(_ url: URL, to copy: URL) throws { try system.copyForReading(url, to: copy) }
 	func readHeader(at url: URL) throws -> DocumentCheck { try system.readHeader(at: url) }
-	func replacementDirectory(for url: URL) throws -> URL { try system.replacementDirectory(for: url) }
+	func replacementDirectory(for url: URL) throws -> URL {
+		lock.withLock { _writes += 1 }
+		beforeWrite?()
+		return try system.replacementDirectory(for: url)
+	}
 	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck { try system.uncoordinatedHeader(at: url) }
 	func remove(_ url: URL) { system.remove(url) }
 

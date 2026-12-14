@@ -1023,6 +1023,13 @@ impl<B: Backend> Session<B> {
 		}
 	}
 
+	pub(crate) fn ensure_holds_lock(&self) -> Result<(), CoreError> {
+		match self.lock {
+			Some(_) => Ok(()),
+			None => Err(CoreError::ReadOnly(ReadOnlyReason::OpenElsewhere)),
+		}
+	}
+
 	fn find_snapshot(&self, id: &str) -> Result<Snapshot, CoreError> {
 		self.snapshots()?
 			.into_iter()

@@ -4,9 +4,12 @@ import Foundation
 
 /// Why Veritas stopped saving to a document. Kept in the binding, so the
 /// window says so again after a relaunch and nothing is ever written over it.
-public enum DocumentStop: String, Codable, Hashable, Sendable {
+public enum DocumentStop: Codable, Hashable, Sendable {
 	/// The file on disk holds saves this working copy never saw (D85 section 1).
 	case changedOnDisk
+	/// Another file of this budget, at `copy`, holds saves this Mac never
+	/// saw. A stand-in until part 2b offers the choice.
+	case diverged(copy: String)
 }
 
 /// One working copy on this Mac, bound to one `.veritas` file (D85 section 1).

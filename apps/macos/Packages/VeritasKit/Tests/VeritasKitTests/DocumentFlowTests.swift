@@ -152,6 +152,30 @@ struct BindingStoreTests {
 	}
 }
 
+struct SystemTrashTests {
+	let files = SystemDocumentFiles()
+
+	@Test func aFileMovedToTheTrashIsSeenThere() throws {
+		let folder = URL.temporaryDirectory.appending(path: "veritas-trash-\(UUID().uuidString)", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let file = folder.appending(path: "Household \(UUID().uuidString).veritas")
+		FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: Data("budget".utf8))
+		#expect(!files.isInTrash(file))
+		var trashed: NSURL?
+		try FileManager.default.trashItem(at: file, resultingItemURL: &trashed)
+		let inTrash = try #require(trashed as URL?)
+		defer { try? FileManager.default.removeItem(at: inTrash) }
+		#expect(files.isInTrash(inTrash))
+	}
+
+	@Test func anotherVolumesTrashIsSeenByName() {
+		#expect(files.isInTrash(URL(filePath: "/Volumes/Backup/.Trashes/501/Household.veritas")))
+		#expect(files.isInTrash(URL(filePath: "/Volumes/Backup/Users/me/.Trash/Household.veritas")))
+		#expect(!files.isInTrash(URL(filePath: "/Volumes/Backup/Budgets/Household.veritas")))
+	}
+}
+
 struct DocumentNamesTests {
 	@Test func aSavePanelSuggestsTheBudgetsName() {
 		#expect(DocumentNames.suggestedFileName(for: "Household") == "Household.veritas")

@@ -155,6 +155,18 @@ final class RealBudget {
 }
 
 enum ActualDatabase {
+	/// `zip` with `sql` run on the Actual file inside it, written under `scratch`.
+	static func edited(_ zip: URL, in scratch: URL, _ sql: String) throws -> URL {
+		let folder = scratch.appending(path: "edited-\(UUID().uuidString)", directoryHint: .isDirectory)
+		let files = folder.appending(path: "files", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+		try unzip(zip, into: files)
+		try execute(files.appending(path: "db.sqlite"), sql)
+		let edited = folder.appending(path: zip.lastPathComponent)
+		try self.zip(files, into: edited)
+		return edited
+	}
+
 	static func unzip(_ zip: URL, into folder: URL) throws {
 		let unzip = Process()
 		unzip.executableURL = URL(filePath: "/usr/bin/unzip")

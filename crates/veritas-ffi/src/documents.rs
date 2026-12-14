@@ -189,8 +189,9 @@ impl Session {
 	/// must not exist (a file in the document's replacement directory),
 	/// under a new generation, with `device` as `savedBy`. Nothing in the
 	/// working copy changes: once the file is swapped into place, call
-	/// `recordSaved` with the header this returns. A budget this window
-	/// can't write is `ReadOnly`.
+	/// `recordSaved` with the header this returns. A window without the
+	/// writer lock is `ReadOnly`; a budget the lock holder opened read-only
+	/// still writes, so an imported tracking budget gets its file.
 	pub fn write_document(&self, to: String, device: String) -> Result<DocumentHeader, FfiError> {
 		self.core.write_document(&to, &device)
 	}

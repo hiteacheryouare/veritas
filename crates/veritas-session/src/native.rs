@@ -178,9 +178,11 @@ impl Session<WorkingCopy> {
 	/// Writes the committed budget as a complete document at `dest`, which
 	/// must not exist, under a new generation. Nothing in the working copy
 	/// changes until the shell has swapped `dest` into place and calls
-	/// `record_saved`. A budget this session can't write isn't saved.
+	/// `record_saved`. Only the window holding the writer lock writes, but
+	/// a budget it opened read-only, such as a tracking budget, still writes:
+	/// its new file has to exist (D85 section 1).
 	pub fn write_document(&self, dest: &Path, device: &str) -> Result<DocumentHeader, CoreError> {
-		self.ensure_writer()?;
+		self.ensure_holds_lock()?;
 		veritas_store::write_document(self.backend()?, dest, device)
 	}
 

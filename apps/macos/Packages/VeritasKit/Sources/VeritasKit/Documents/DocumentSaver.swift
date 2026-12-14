@@ -12,12 +12,14 @@ public protocol DocumentWorkingCopy: AnyObject, Sendable {
 /// What the window says about the document while it's open.
 public enum DocumentNotice: Hashable, Sendable {
 	case changedOnDisk(name: String)
+	case diverged(copy: String, name: String)
 	case inTrash(name: String)
 	case saveFailed(name: String, problem: String)
 
 	public var message: String {
 		switch self {
 		case .changedOnDisk(let name): DocumentWords.changedOnDisk(name)
+		case .diverged(let copy, let name): DocumentWords.diverged(copy, name: name)
 		case .inTrash(let name): DocumentWords.inTrash(name)
 		case .saveFailed(let name, let problem): DocumentWords.saveFailed(name, problem: problem)
 		}
@@ -38,8 +40,8 @@ public enum SaveOutcome: Hashable, Sendable {
 /// One document's saves (D85 section 1): write the working copy into a temp
 /// directory on the document's volume, record the new generation as pending,
 /// then inside one coordinated write check the file still carries the
-/// generation last saved or loaded and swap the new file in. Saves are
-/// serialized by the actor and run off the main thread.
+/// generation last saved or loaded and swap the new file in. Saves run one
+/// at a time, off the main thread.
 public actor DocumentSaver {
 	public private(set) var binding: DocumentBinding
 	public private(set) var notice: DocumentNotice?
@@ -50,6 +52,10 @@ public actor DocumentSaver {
 	private let retryDelay: Duration
 	/// The URL this window holds security-scoped access to.
 	private var accessed: URL?
+	/// The actor is reentrant: without this, a save asked for while another
+	/// waits on the core would write from the same generation and take the
+	/// first one's swap for a change from elsewhere.
+	private var latest: Task<SaveOutcome, Never>?
 
 	public init(
 		binding: DocumentBinding,
@@ -65,9 +71,7 @@ public actor DocumentSaver {
 		self.copy = copy
 		self.device = device
 		self.retryDelay = retryDelay
-		if binding.stopped == .changedOnDisk {
-			notice = .changedOnDisk(name: binding.name)
-		}
+		notice = binding.stopped.map { Self.notice(for: $0, name: binding.name) }
 	}
 
 	public var documentURL: URL { binding.documentURL }
@@ -100,8 +104,9 @@ public actor DocumentSaver {
 		accessed = nil
 	}
 
-	/// The working copy has every commit in the file, or nothing will ever
-	/// be written to it again: either way a relaunch has nothing to save first.
+	/// Clean only when the file holds every commit, even when saving stopped:
+	/// a binding left unclean is never reloaded over, and is saved first
+	/// once saving can resume.
 	public func markClosed(cleanly: Bool) {
 		binding.closedCleanly = cleanly
 		try? store.save(binding)
@@ -135,7 +140,21 @@ public actor DocumentSaver {
 		try store.save(binding)
 	}
 
+	static func notice(for stop: DocumentStop, name: String) -> DocumentNotice {
+		switch stop {
+		case .changedOnDisk: .changedOnDisk(name: name)
+		case .diverged(let copy): .diverged(copy: DocumentNames.name(of: URL(filePath: copy)), name: name)
+		}
+	}
+
 	public func save() async -> SaveOutcome {
+		let previous = latest
+		let next = Task { _ = await previous?.value; return await saveAlone() }
+		latest = next
+		return await next.value
+	}
+
+	private func saveAlone() async -> SaveOutcome {
 		if let notice, notice.stopsSaving { return .stopped(notice) }
 		let url = locate()
 		if files.isInTrash(url) {
@@ -185,7 +204,7 @@ public actor DocumentSaver {
 			binding.pendingGeneration = nil
 			binding.stopped = .changedOnDisk
 			try? store.save(binding)
-			let stop = DocumentNotice.changedOnDisk(name: DocumentNames.name(of: url))
+			let stop = Self.notice(for: .changedOnDisk, name: DocumentNames.name(of: url))
 			notice = stop
 			return .stopped(stop)
 		} catch where Self.isPermissionError(error) {

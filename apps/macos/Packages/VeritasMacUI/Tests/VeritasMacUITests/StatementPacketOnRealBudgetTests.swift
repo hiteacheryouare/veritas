@@ -200,7 +200,7 @@ struct StatementPacketOnRealBudgetTests {
 			let files = try #require(FileManager.default.enumerator(at: scratch, includingPropertiesForKeys: [.isRegularFileKey]))
 				.compactMap { $0 as? URL }
 				.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
-			#expect(files.contains { $0.lastPathComponent == "db.sqlite" })
+			#expect(files.contains { $0.lastPathComponent == "db.sqlite" && $0.pathComponents.dropLast(2).last == "WorkingCopies" }, "the scan covered the working copy")
 			#expect(files.contains { $0.pathExtension == "veritas" })
 			for file in files {
 				let bytes = try Data(contentsOf: file)

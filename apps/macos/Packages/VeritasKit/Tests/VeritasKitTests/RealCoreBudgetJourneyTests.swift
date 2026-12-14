@@ -445,10 +445,15 @@ struct RealCoreBudgetJourneyTests {
 			#expect(!(await screen.holdForNextMonth(100)))
 			#expect(!(await budget.workspace.perform(.setBudget(month: F.october, categoryId: F.groceries, amount: 1))))
 			let document = try budget.document
+			#expect(FileManager.default.fileExists(atPath: document.path(percentEncoded: false)), "read-only still saves the new file once")
 			#expect(try await budget.sqlite(rows) == reflect)
 			#expect(try await budget.sqlite(zeroRows) == zero)
 			await budget.workspace.closeBudget()
 			await budget.workspace.reopen(document: document)
+			#expect(budget.workspace.alert == nil)
+			#expect(budget.workspace.phase == .open)
+			#expect(budget.workspace.overview.map { DocumentOpening.sameFile($0.document, document) } == true, "\(String(describing: budget.workspace.overview?.document)) vs \(document)")
+			#expect(budget.workspace.readOnly == .trackingBudget)
 		}
 	}
 

@@ -43,6 +43,8 @@ public actor Autosave {
 	private let clock = ContinuousClock()
 	private var schedule = SaveSchedule()
 	private var timer: Task<Void, Never>?
+	/// The save running now. Only one runs at a time.
+	private var running: Task<SaveOutcome, Never>?
 	private let reported: @Sendable (SaveOutcome, DocumentNotice?) -> Void
 	/// Counted on the thread that committed, so a flush right after a commit
 	/// never misses it.
@@ -67,6 +69,12 @@ public actor Autosave {
 		reschedule()
 	}
 
+	/// The working copy holds commits from before this window that the file
+	/// lacks, as a crash or a stopped save leaves it.
+	public func carryUnsaved() {
+		schedule.committed(at: clock.now)
+	}
+
 	private func catchUp() {
 		let counted = commits.value
 		guard counted > commitsSeen else { return }
@@ -74,26 +82,45 @@ public actor Autosave {
 		committed()
 	}
 
-	/// Saves now if anything is unsaved, waiting for a save already running.
+	/// Waits for a save already running, then saves again if anything is
+	/// still unsaved: on close, quit and before an export.
 	@discardableResult
 	public func flush() async -> SaveOutcome? {
 		catchUp()
 		timer?.cancel()
 		timer = nil
-		guard schedule.hasUnsaved else { return nil }
-		return await saveNow()
+		var outcome = await running?.value
+		catchUp()
+		timer?.cancel()
+		timer = nil
+		if schedule.hasUnsaved {
+			outcome = await saveNow()
+		}
+		return outcome
 	}
 
-	/// Saves now whatever the schedule says, as the first save after a crash does.
+	/// Saves now whatever the schedule says, as the first save after a crash
+	/// does, once any save already running is done.
 	@discardableResult
 	public func saveNow() async -> SaveOutcome {
+		while let running {
+			_ = await running.value
+		}
+		let save = Task { await saveAlone() }
+		running = save
+		return await save.value
+	}
+
+	private func saveAlone() async -> SaveOutcome {
 		let started = clock.now
 		let outcome = await saver.save()
+		let notice = await saver.notice
+		running = nil
 		if case .saved = outcome {
 			schedule.saved(startedAt: started)
 			reschedule()
 		}
-		reported(outcome, await saver.notice)
+		reported(outcome, notice)
 		return outcome
 	}
 
@@ -111,9 +138,11 @@ public actor Autosave {
 		}
 	}
 
+	/// A save already running reschedules once it lands, so the timer never
+	/// starts a second one beside it.
 	private func fire() async {
 		timer = nil
-		guard schedule.hasUnsaved else { return }
+		guard schedule.hasUnsaved, running == nil else { return }
 		await saveNow()
 	}
 }
