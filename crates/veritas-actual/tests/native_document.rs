@@ -556,3 +556,164 @@ fn a_local_date_then_a_reset_then_a_local_date_export_in_that_order() {
 	);
 	assert_eq!(actual_reads(&out, &scratch), memory);
 }
+
+fn computed_section(dump: &[u8]) -> String {
+	let text = String::from_utf8(dump.to_vec()).unwrap();
+	let start = text
+		.find("\t\"computed\": ")
+		.expect("a full dump has computed values");
+	let end = text.find("\n\t\"format\": ").unwrap();
+	text[start..end].to_owned()
+}
+
+/// Family 3 of contracts/canonical-dump.md, through a native document: Actual
+/// imports the export, computes the original's budget from it, and its own
+/// re-export changes nothing but the CRDT clock.
+fn assert_actual_accepts_the_native_export(name: &str) {
+	let scratch = Scratch::new(&format!("native-acceptance-{name}"));
+	let (out, _) = through_a_document(&fixture(name), &scratch);
+	let Some(original) = common::oracle(&["dump".as_ref(), fixture(name).as_os_str()]) else {
+		return;
+	};
+	let ours = common::oracle(&["dump".as_ref(), out.as_os_str()]).unwrap();
+	assert_eq!(
+		computed_section(&ours),
+		computed_section(&original),
+		"{name}: Actual computes a different budget from the native export"
+	);
+
+	let reexported = common::actual_reexport(&out, &scratch).unwrap();
+	let before = String::from_utf8(canonical_dump_to_vec(&out).unwrap()).unwrap();
+	let after = String::from_utf8(canonical_dump_to_vec(&reexported).unwrap()).unwrap();
+	let (before, after): (Vec<&str>, Vec<&str>) =
+		(before.lines().collect(), after.lines().collect());
+	assert_eq!(before.len(), after.len(), "{name}");
+	let differing: Vec<(&str, &str)> = before
+		.iter()
+		.zip(&after)
+		.filter(|(a, b)| a != b)
+		.map(|(a, b)| (*a, *b))
+		.collect();
+	assert_eq!(differing.len(), 1, "{name}: {differing:#?}");
+	assert!(differing[0].0.contains("\"clock\":"), "{differing:?}");
+}
+
+#[test]
+fn actual_accepts_the_small_native_export_r_io_2() {
+	assert_actual_accepts_the_native_export("small");
+}
+
+#[test]
+fn actual_accepts_the_all_features_native_export_r_io_2() {
+	assert_actual_accepts_the_native_export("all-features");
+}
+
+#[test]
+fn actual_accepts_the_perf_100k_native_export_r_io_2() {
+	assert_actual_accepts_the_native_export("perf-100k");
+}
+
+fn sql_row_id(conn: &Connection, sql: &str) -> String {
+	conn.query_row(sql, [], |row| row.get(0)).unwrap()
+}
+
+#[test]
+fn unmodeled_data_survives_edits_to_the_rows_that_carry_it_r_io_5() {
+	let scratch = Scratch::new("native-unknown-edited");
+	let (db_path, metadata) = unpack(&fixture("all-features"), &scratch.0);
+	let conn = Connection::open(&db_path).unwrap();
+	conn.execute_batch(
+		"CREATE TABLE future_feature (id TEXT PRIMARY KEY, payload BLOB);
+		 INSERT INTO future_feature VALUES ('f1', X'cafe');
+		 ALTER TABLE transactions ADD COLUMN future_flag INTEGER DEFAULT 7;
+		 UPDATE transactions SET future_flag = 42;",
+	)
+	.unwrap();
+	let transaction = sql_row_id(
+		&conn,
+		"SELECT id FROM transactions WHERE tombstone = 0 AND isParent = 0 AND isChild = 0 \
+		 AND transferred_id IS NULL AND schedule IS NULL AND category IS NOT NULL \
+		 AND starting_balance_flag = 0 ORDER BY id LIMIT 1",
+	);
+	let widget = sql_row_id(
+		&conn,
+		"SELECT id FROM dashboard WHERE type = 'future-widget-card'",
+	);
+	let rule = sql_row_id(
+		&conn,
+		"SELECT id FROM rules WHERE actions LIKE '%\"template\"%' AND tombstone = 0",
+	);
+	drop(conn);
+	let source = scratch.join("future.zip");
+	pack(&db_path, &metadata, &source);
+
+	let mut doc = imported(&source, &scratch.join("wc"));
+	let data = doc.data.clone();
+	let edited_transaction = Transaction {
+		amount: Money::from_minor(-12_345),
+		notes: Some("edited in Veritas".to_owned()),
+		..data.transactions[&TransactionId::new(&transaction)].clone()
+	};
+	let edited_widget = Widget {
+		x: Some(0),
+		y: Some(99),
+		..data.widgets[&WidgetId::new(&widget)].clone()
+	};
+	let original_rule = data.rules[&RuleId::new(&rule)].clone();
+	let (stage, stage_sql) = if original_rule.stage == RuleStage::Pre {
+		(RuleStage::Post, "'post'")
+	} else {
+		(RuleStage::Pre, "'pre'")
+	};
+	let edited_rule = Rule {
+		stage,
+		..original_rule
+	};
+	for row in [
+		Row::Transaction(edited_transaction),
+		Row::Widget(edited_widget),
+		Row::Rule(edited_rule),
+	] {
+		commit(&mut doc.working_copy, Change::put(&data, row));
+	}
+
+	let document = scratch.join("Edited.veritas");
+	write_document(&doc.working_copy, &document, "Mac").unwrap();
+	let loaded = match load_document(&document, &scratch.join("loaded-wc")).unwrap() {
+		Checked::Valid(loaded) => loaded,
+		Checked::Refused(refusal) => panic!("{refusal}"),
+	};
+	let out = scratch.join("out.zip");
+	exported(&loaded.working_copy, &out);
+
+	// The same three edits made directly in the source file: the export must
+	// equal it in every table, unknown ones and unknown columns included.
+	Connection::open(&db_path)
+		.unwrap()
+		.execute_batch(&format!(
+			"UPDATE transactions SET amount = -12345, notes = 'edited in Veritas' WHERE id = '{transaction}';
+			 UPDATE dashboard SET x = 0, y = 99 WHERE id = '{widget}';
+			 UPDATE rules SET stage = {stage_sql} WHERE id = '{rule}';"
+		))
+		.unwrap();
+	let expected = scratch.join("expected.zip");
+	pack(&db_path, &metadata, &expected);
+	assert_same_dump(
+		&canonical_dump_of_actual_tables(&out).unwrap(),
+		&canonical_dump_of_actual_tables(&expected).unwrap(),
+		"edited rows that carry unmodeled data",
+	);
+
+	let dir = scratch.join("check");
+	std::fs::create_dir(&dir).unwrap();
+	let (db, _) = unpack(&out, &dir);
+	let flag: i64 = Connection::open(db)
+		.unwrap()
+		.query_row(
+			"SELECT future_flag FROM transactions WHERE id = ?1",
+			[&transaction],
+			|row| row.get(0),
+		)
+		.unwrap();
+	assert_eq!(flag, 42, "the edited transaction lost its unknown column");
+}

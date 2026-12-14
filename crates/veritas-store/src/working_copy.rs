@@ -309,3 +309,50 @@ impl StoreTransaction for NativeTransaction<'_> {
 		self.tx.rollback().map_err(storage)
 	}
 }
+
+#[cfg(test)]
+mod tests {
+	#![allow(clippy::unwrap_used)]
+
+	use super::*;
+	use veritas_domain::BudgetType;
+
+	fn pragma(copy: &WorkingCopy, name: &str) -> String {
+		copy.connection()
+			.query_row(&format!("PRAGMA {name}"), [], |row| {
+				row.get::<_, rusqlite::types::Value>(0)
+			})
+			.map(|value| match value {
+				rusqlite::types::Value::Integer(n) => n.to_string(),
+				rusqlite::types::Value::Text(text) => text,
+				other => format!("{other:?}"),
+			})
+			.unwrap()
+	}
+
+	fn assert_durable(copy: &WorkingCopy) {
+		assert_eq!(pragma(copy, "journal_mode"), "wal");
+		assert_eq!(pragma(copy, "synchronous"), "2");
+		assert_eq!(pragma(copy, "fullfsync"), "1");
+		assert_eq!(pragma(copy, "checkpoint_fullfsync"), "1");
+		assert_eq!(pragma(copy, "foreign_keys"), "1");
+	}
+
+	/// R-REL-1's power-loss half: a commit only counts once it is on the
+	/// platter, so every writable connection flushes the drive cache.
+	#[test]
+	fn a_writable_working_copy_flushes_the_drive_cache_on_every_commit_and_checkpoint() {
+		let dir = std::env::temp_dir().join(format!("working-copy-unit-{}", std::process::id()));
+		let _ = std::fs::remove_dir_all(&dir);
+		std::fs::create_dir_all(&dir).unwrap();
+		let path = dir.join("wc");
+		let created =
+			WorkingCopy::create(&path, &BudgetData::empty(BudgetType::Envelope), &[]).unwrap();
+		assert_durable(&created);
+		drop(created);
+		let reopened = WorkingCopy::open(&path).unwrap();
+		assert_durable(&reopened);
+		drop(reopened);
+		std::fs::remove_dir_all(&dir).unwrap();
+	}
+}
