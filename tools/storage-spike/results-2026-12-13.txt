@@ -1,0 +1,46 @@
+2026-12-13T22:51:31Z launched; container home (app container)
+2026-12-13T22:51:56Z launched; container home (app container)
+2026-12-13T22:54:48Z launched; container home (app container)
+2026-12-13T22:55:08Z in-place SQLite write at the destination with this grant: failed: unable to open database file (code 14)
+2026-12-13T22:55:08Z added file target ~/Library/CloudStorage/OneDrive-Personal/Documents/VeritasSpikeTest.veritas first save via temp+move ok
+2026-12-13T22:55:22Z in-place SQLite write at the destination with this grant: failed: unable to open database file (code 14)
+2026-12-13T22:55:22Z added file target ~/Library/Mobile Documents/com~apple~CloudDocs/VeritasSpikeTest.veritas first save via temp+move ok
+2026-12-13T22:55:35Z in-place SQLite write at the destination with this grant: failed: unable to open database file (code 14)
+2026-12-13T22:55:35Z added file target ~/VeritasSpikeTest.veritas first save via temp+move ok
+2026-12-13T22:55:48Z added folder target ~/Library/CloudStorage/OneDrive-Personal/VeritasStorageSpike
+2026-12-13T22:56:03Z added folder target ~/Library/Mobile Documents/com~apple~CloudDocs
+2026-12-13T23:04:11Z == file grant: ~/Library/CloudStorage/OneDrive-Personal/Documents/VeritasSpikeTest.veritas (access=true)
+ NSFileVersion.unresolvedConflictVersionsOfItem: returned 0 versions
+ sidecar check after each save (directory listing, file grant; may be denied): a file named VeritasSpikeTest.veritas-* seen after 0 saves
+ saves landed 1000/1000, generation read back 1000, pre-swap bookmark resolves to the new file 1000 (stale 1000), lease sidecar write+delete n/a (file grant), 477.7s
+2026-12-13T23:04:50Z == file grant: ~/Library/Mobile Documents/com~apple~CloudDocs/VeritasSpikeTest.veritas (access=true)
+ NSFileVersion.unresolvedConflictVersionsOfItem: returned 0 versions
+ sidecar check after each save (directory listing, file grant; may be denied): a file named VeritasSpikeTest.veritas-* seen after 0 saves
+ saves landed 1000/1000, generation read back 1000, pre-swap bookmark resolves to the new file 1000 (stale 1000), lease sidecar write+delete n/a (file grant), 38.9s
+2026-12-13T23:05:22Z == file grant: ~/VeritasSpikeTest.veritas (access=true)
+ NSFileVersion.unresolvedConflictVersionsOfItem: returned 0 versions
+ sidecar check after each save (directory listing, file grant; may be denied): a file named VeritasSpikeTest.veritas-* seen after 0 saves
+ saves landed 1000/1000, generation read back 1000, pre-swap bookmark resolves to the new file 1000 (stale 1000), lease sidecar write+delete n/a (file grant), 32.3s
+2026-12-13T23:05:56Z == folder grant: ~/Library/CloudStorage/OneDrive-Personal/VeritasStorageSpike/Spike.veritas (access=true)
+ siblings: ["Spike.veritas"]
+ NSFileVersion.unresolvedConflictVersionsOfItem: returned 0 versions
+ sidecar check after each save (directory listing, folder grant): a file named Spike.veritas-* seen after 0 saves
+ saves landed 1000/1000, generation read back 1000, pre-swap bookmark resolves to the new file 1000 (stale 0), lease sidecar write+delete 10/10, 34.1s
+2026-12-13T23:06:25Z == folder grant: ~/Library/Mobile Documents/com~apple~CloudDocs/Spike.veritas (access=true)
+ siblings: ["Spike.veritas"]
+ NSFileVersion.unresolvedConflictVersionsOfItem: returned 0 versions
+ sidecar check after each save (directory listing, folder grant): a file named Spike.veritas-* seen after 0 saves
+ saves landed 1000/1000, generation read back 1000, pre-swap bookmark resolves to the new file 1000 (stale 0), lease sidecar write+delete 10/10, 29.1s
+2026-12-13T23:06:25Z ALL DONE
+2026-12-13T23:06:35Z launched; container home (app container)
+2026-12-13T23:06:35Z bookmark ~/Library/CloudStorage/OneDrive-Personal/Documents/VeritasSpikeTest.veritas: resolves to ~/Library/CloudStorage/OneDrive-Personal/Documents/VeritasSpikeTest.veritas stale=true access=true generation=BE22135E-75B8-4DE6-A048-62AA518138F7
+2026-12-13T23:06:35Z bookmark ~/Library/Mobile Documents/com~apple~CloudDocs/VeritasSpikeTest.veritas: resolves to ~/Library/Mobile Documents/com~apple~CloudDocs/VeritasSpikeTest.veritas stale=false access=true generation=0D73A444-69CF-4C0F-BDF7-5723A84B1751
+2026-12-13T23:06:35Z bookmark ~/VeritasSpikeTest.veritas: resolves to ~/VeritasSpikeTest.veritas stale=false access=true generation=63967C15-DA5D-44B3-B65F-97947A3F1D66
+2026-12-13T23:06:35Z bookmark ~/Library/CloudStorage/OneDrive-Personal/VeritasStorageSpike: resolves to ~/Library/CloudStorage/OneDrive-Personal/VeritasStorageSpike stale=false access=true generation=45A02642-EEEA-4648-BABB-0AC898A8961A
+2026-12-13T23:06:35Z bookmark ~/Library/Mobile Documents/com~apple~CloudDocs: resolves to ~/Library/Mobile Documents/com~apple~CloudDocs stale=false access=true generation=E21029F8-73EE-4031-8C5C-E43CB15BAB9F
+2026-12-13T23:06:46Z read VeritasSpikeTest.veritas in VeritasSpikeTest.veritas: before status=NSURLUbiquitousItemDownloadingStatusCurrent size=77824, startDownloading=ok, coordinated read -> BE22135E-75B8-4DE6-A048-62AA518138F7 in 0.0s 
+2026-12-13T23:06:47Z read VeritasSpikeTest.veritas in VeritasSpikeTest.veritas: before status=NSURLUbiquitousItemDownloadingStatusNotDownloaded size=77824, startDownloading=ok, coordinated read -> 0D73A444-69CF-4C0F-BDF7-5723A84B1751 in 0.4s 
+2026-12-13T23:06:47Z read VeritasSpikeTest.veritas in VeritasSpikeTest.veritas: before status=n/a size=77824, startDownloading=NSCocoaErrorDomain 512: The file “VeritasSpikeTest.veritas” couldn’t be saved in the folder “(home)”. [under NSFileProviderInternalErrorDomain 0], coordinated read -> 63967C15-DA5D-44B3-B65F-97947A3F1D66 in 0.0s 
+2026-12-13T23:06:47Z read Spike.veritas in VeritasStorageSpike: before status=NSURLUbiquitousItemDownloadingStatusCurrent size=77824, startDownloading=ok, coordinated read -> 45A02642-EEEA-4648-BABB-0AC898A8961A in 0.0s 
+2026-12-13T23:06:47Z read Spike.veritas in com~apple~CloudDocs: before status=NSURLUbiquitousItemDownloadingStatusNotDownloaded size=77824, startDownloading=ok, coordinated read -> E21029F8-73EE-4031-8C5C-E43CB15BAB9F in 0.4s 
+2026-12-13T23:06:47Z READ DONE
