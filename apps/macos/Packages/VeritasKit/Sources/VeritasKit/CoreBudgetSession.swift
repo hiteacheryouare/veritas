@@ -36,8 +36,12 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	}
 
 	func isReadOnly() async throws -> Bool {
+		try await readOnlyKind() != nil
+	}
+
+	func readOnlyKind() async throws -> ReadOnlyKind? {
 		let session = session
-		return try await Core.run { try session.state().readOnly != nil }
+		return try await Core.run { try session.state().readOnly }
 	}
 
 	func writeDocument(to url: URL, device: String) async throws -> DocumentHeader {

@@ -14,6 +14,10 @@ public enum DocumentWords {
 		"\(copy).veritas has changes saved on another Mac, so Veritas stopped saving to \(name).veritas."
 	}
 
+	public static func damagedImport(_ name: String) -> String {
+		"Veritas can't save \(name) because the imported budget failed its integrity check. Nothing was saved."
+	}
+
 	public static func notTrashed(_ name: String) -> String {
 		"\(name).veritas can't be found, so it wasn't moved to the Trash."
 	}

@@ -86,7 +86,7 @@ public actor DocumentSaver {
 				binding.bookmark = fresh
 			}
 			binding.documentPath = resolved.url.path(percentEncoded: false)
-			try? store.save(binding)
+			try? persist()
 		}
 		hold(resolved.url)
 		return resolved.url
@@ -109,14 +109,14 @@ public actor DocumentSaver {
 	/// once saving can resume.
 	public func markClosed(cleanly: Bool) {
 		binding.closedCleanly = cleanly
-		try? store.save(binding)
+		try? persist()
 	}
 
 	/// The window has the working copy open for writing: until it closes
 	/// cleanly, a relaunch saves it first.
 	public func markOpen() throws {
 		binding.closedCleanly = false
-		try store.save(binding)
+		try persist()
 	}
 
 	/// The file on disk carried the pending generation: this Mac's own save
@@ -124,19 +124,32 @@ public actor DocumentSaver {
 	public func adoptLanded(_ header: DocumentHeader) async throws {
 		try await copy.recordSaved(header)
 		settle(header)
-		try store.save(binding)
+		try persist()
 	}
 
 	/// A save that never landed: the file doesn't carry its generation.
 	public func clearPending() {
 		guard binding.pendingGeneration != nil else { return }
 		binding.pendingGeneration = nil
-		try? store.save(binding)
+		try? persist()
 	}
 
 	/// For a copy that became a separate budget: the next save writes it.
 	public func adopt(budgetID: String) throws {
 		binding.budgetID = budgetID
+		try persist()
+	}
+
+	/// A stop another window kept in the binding wins over this window's
+	/// copy of it, so no save of this window ever clears it.
+	private func adoptStoredStop() {
+		guard binding.stopped == nil, let stop = store.binding(id: binding.id)?.stopped else { return }
+		binding.stopped = stop
+		notice = Self.notice(for: stop, name: binding.name)
+	}
+
+	private func persist() throws {
+		adoptStoredStop()
 		try store.save(binding)
 	}
 
@@ -155,6 +168,7 @@ public actor DocumentSaver {
 	}
 
 	private func saveAlone() async -> SaveOutcome {
+		adoptStoredStop()
 		if let notice, notice.stopsSaving { return .stopped(notice) }
 		let url = locate()
 		if files.isInTrash(url) {
@@ -191,7 +205,7 @@ public actor DocumentSaver {
 		let temp = directory.appending(path: url.lastPathComponent)
 		let header = try await copy.writeDocument(to: temp, device: device)
 		binding.pendingGeneration = header.generation
-		try store.save(binding)
+		try persist()
 		let expected = binding.lastGeneration
 		do {
 			try files.replace(url, with: temp) { writable in
@@ -203,7 +217,7 @@ public actor DocumentSaver {
 		} catch is ChangedOnDisk {
 			binding.pendingGeneration = nil
 			binding.stopped = .changedOnDisk
-			try? store.save(binding)
+			try? persist()
 			let stop = Self.notice(for: .changedOnDisk, name: DocumentNames.name(of: url))
 			notice = stop
 			return .stopped(stop)
@@ -213,7 +227,7 @@ public actor DocumentSaver {
 				return try await landed(header, at: url)
 			}
 			binding.pendingGeneration = nil
-			try? store.save(binding)
+			try? persist()
 			guard retrying else { throw error }
 			try? await Task.sleep(for: retryDelay)
 			return try await attempt(at: url, retrying: false)
@@ -228,7 +242,7 @@ public actor DocumentSaver {
 			binding.bookmark = fresh
 		}
 		binding.documentPath = url.path(percentEncoded: false)
-		try store.save(binding)
+		try persist()
 		return .saved(generation: header.generation)
 	}
 

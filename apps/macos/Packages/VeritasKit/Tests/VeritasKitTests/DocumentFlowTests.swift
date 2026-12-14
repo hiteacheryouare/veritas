@@ -155,11 +155,22 @@ struct BindingStoreTests {
 struct SystemTrashTests {
 	let files = SystemDocumentFiles()
 
+	static let prefix = "veritas-trash-test-"
+
+	/// Files an earlier run trashed and, crashing, never removed.
+	private static func removeLeftovers() throws {
+		let trash = try FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+		for name in (try? FileManager.default.contentsOfDirectory(atPath: trash.path(percentEncoded: false))) ?? [] where name.hasPrefix(prefix) {
+			try? FileManager.default.removeItem(at: trash.appending(path: name))
+		}
+	}
+
 	@Test func aFileMovedToTheTrashIsSeenThere() throws {
+		try Self.removeLeftovers()
 		let folder = URL.temporaryDirectory.appending(path: "veritas-trash-\(UUID().uuidString)", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		defer { try? FileManager.default.removeItem(at: folder) }
-		let file = folder.appending(path: "Household \(UUID().uuidString).veritas")
+		let file = folder.appending(path: "\(Self.prefix)\(UUID().uuidString).veritas")
 		FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: Data("budget".utf8))
 		#expect(!files.isInTrash(file))
 		var trashed: NSURL?

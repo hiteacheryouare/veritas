@@ -222,13 +222,20 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 
 	/// Builds a new budget's working copy, then saves it to `document` at
 	/// once. A budget whose first save fails is taken away again.
-	private func makeNew(at document: URL, _ build: (String) async throws -> Session) async throws -> CoreBudgetSession {
+	func makeNew(at document: URL, _ build: (String) async throws -> Session) async throws -> CoreBudgetSession {
 		try workingCopies.makeRoot()
 		let id = workingCopies.newID()
 		let folder = workingCopies.folder(for: id)
 		let session = CoreBudgetSession(try await build(folder.path(percentEncoded: false)))
-		if (try? await session.isReadOnly()) == true {
+		switch try? await session.readOnlyKind() {
+		case .auditFailed?:
+			await session.close()
+			workingCopies.remove(id: id)
+			throw DocumentError.refused(DocumentWords.damagedImport(DocumentNames.name(of: document)))
+		case .some:
 			return try await writeOnce(session, id: id, to: document)
+		case nil:
+			break
 		}
 		do {
 			let header = try await session.documentHeader()
@@ -246,7 +253,8 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 
 	/// A budget that opens read-only, such as a tracking budget, is never
 	/// edited, but its file still has to exist: it's written once, then
-	/// opened like any other file.
+	/// opened like any other file. One whose check found damage isn't: the
+	/// document would carry the damage, and opening it would refuse it.
 	private func writeOnce(_ session: CoreBudgetSession, id: String, to document: URL) async throws -> CoreBudgetSession {
 		do {
 			let directory = try files.replacementDirectory(for: document)

@@ -2332,9 +2332,7 @@ fn saved_filters_select_the_same_rows_as_actual_on_a_budget_both_apps_edited() {
 	export(&session, &zip);
 	session.close().unwrap();
 
-	let budget = veritas_actual::load(&rusqlite::Connection::open(dir.join("db.sqlite")).unwrap())
-		.unwrap()
-		.data;
+	let budget = working_copy_data(&dir);
 	let base = veritas_reports::CustomReport::from_row(
 		&budget.custom_reports[&veritas_domain::CustomReportId::new(SPENDING_REPORT)],
 	)
@@ -2677,4 +2675,16 @@ fn forecast_lines_edited_in_veritas_are_what_actual_reads_back() {
 		panic!("the card draws its lines and no panel");
 	};
 	assert_eq!(drawn.len(), 4);
+}
+
+/// The budget as Veritas computes on it: the native working copy, not an
+/// Actual file.
+fn working_copy_data(dir: &std::path::Path) -> veritas_domain::BudgetData {
+	veritas_store::WorkingCopy::open_read_only(
+		&dir.join("db.sqlite"),
+		veritas_domain::ReadOnlyReason::OpenElsewhere,
+	)
+	.unwrap()
+	.load()
+	.unwrap()
 }

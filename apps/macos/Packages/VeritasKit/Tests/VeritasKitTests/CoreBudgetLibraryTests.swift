@@ -487,14 +487,84 @@ struct CoreBudgetLibraryTests {
 		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
 		async let first = saver.save()
 		async let second = saver.save()
-		let outcomes = await [first, second]
-		#expect(outcomes.allSatisfy { if case .saved = $0 { true } else { false } }, "\(outcomes)")
-		#expect(files.swaps == 3)
+		let generations = await [first, second].compactMap { outcome -> String? in
+			guard case .saved(let generation) = outcome else { return nil }
+			return generation
+		}
+		#expect(generations.count == 2, "both saved: the second waited for the first instead of taking its swap for a change elsewhere")
+		#expect(Set(generations).count == 2)
+		let lineage = try header(of: file).lineage
+		#expect(generations.allSatisfy(lineage.contains), "each extends the one before; a timed save may follow them")
 		#expect(await saver.binding.stopped == nil)
 		await session.close()
 		let reopened = try await library.open(document: file)
 		#expect(try await reopened.overview().documentNotice == nil)
 		await reopened.close()
+	}
+
+	@Test func aBindingReopenedWhileItsFileCantBeSavedStaysUnclean() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let files = FaultyFiles()
+		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac")
+		let session = try await library.createBudget(Self.household, saveAs: file)
+		files.beforeSwap = { throw Killed() }
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
+		await session.close()
+		#expect(library.workingCopies.all().first?.closedCleanly == false)
+
+		let reopened = try await library.open(document: file)
+		await reopened.close()
+		#expect(library.workingCopies.all().first?.closedCleanly == false, "its save-first failed, so the file still lacks the commit")
+
+		files.beforeSwap = nil
+		await (try await library.open(document: file)).close()
+		let elsewhere = try await otherMac.open(document: file)
+		#expect(try await accounts(elsewhere).contains("Rainy day"))
+		await elsewhere.close()
+	}
+
+	@Test func aStopAnotherWindowKeptInTheBindingWinsOverThisWindowsSaves() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let original = document("Household")
+		let open = try #require(try await library.createBudget(Self.household, saveAs: original) as? CoreBudgetSession)
+		let copy = document("Household 2")
+		try FileManager.default.copyItem(at: original, to: copy)
+		let other = try await otherMac.open(document: copy)
+		_ = try await other.createAccount(NewAccount(name: "From the other Mac", kind: .checking, startingBalance: 0), loan: nil)
+		await other.close()
+		let before = try Data(contentsOf: original)
+
+		let second = try await library.open(document: copy)
+		#expect(try await second.overview().readOnly == .openElsewhere)
+		await second.close()
+
+		_ = try await open.createAccount(NewAccount(name: "From this Mac", kind: .checking, startingBalance: 0), loan: nil)
+		#expect(await open.saveDocument() == .stopped(.diverged(copy: "Household 2", name: "Household")))
+		await open.close()
+		#expect(try Data(contentsOf: original) == before)
+		#expect(bindings.map(\.stopped) == [.diverged(copy: copy.path(percentEncoded: false))], "the first window never cleared it")
+	}
+
+	@Test func anImportWhoseCheckFindsDamageIsRefusedAndLeavesNothing() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Small")
+		let zip = smallZip.path(percentEncoded: false)
+		await #expect(throws: DocumentError.refused("Veritas can't save Small because the imported budget failed its integrity check. Nothing was saved.")) {
+			_ = try await library.makeNew(at: file) { folder in
+				let imported = try await Session.importActualZip(zip: zip, intoDirectory: folder, cancel: CancelToken())
+				try imported.close()
+				try ActualDatabase.executeNative(URL(filePath: folder, directoryHint: .isDirectory), """
+					UPDATE accounts SET last_reconciled = NULL;
+					PRAGMA writable_schema = ON;
+					UPDATE sqlite_schema SET sql = replace(sql, 'last_reconciled TEXT', 'last_reconciled TEXT NOT NULL') WHERE name = 'accounts';
+					PRAGMA writable_schema = OFF;
+					""")
+				return try await Session.open(directory: folder, cancel: CancelToken())
+			}
+		}
+		#expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+		#expect(bindings.isEmpty)
 	}
 
 	@Test func closingDuringATimedSaveWaitsForItThenSavesWhatCameAfter() async throws {
