@@ -20,8 +20,8 @@ extension View {
 			.accessibilityIdentifier("deleteBudget.confirm")
 		} message: { deletion in
 			Text(deletion.isOpen
-				? "Veritas closes it, then moves its working copy to the Trash."
-				: "Its working copy in Veritas moves to the Trash.")
+				? "Veritas closes it, then moves \(deletion.document.lastPathComponent) to the Trash."
+				: "\(deletion.document.lastPathComponent) moves to the Trash.")
 		}
 	}
 }
@@ -33,19 +33,19 @@ struct DeleteBudgetMenu: View {
 	var body: some View {
 		Menu("Delete Budget") {
 			if let overview = model.overview {
-				deleteButton(name: overview.name, folder: overview.directory)
+				deleteButton(name: overview.name, document: overview.document)
 			}
-			ForEach(model.recents.entries(besides: model.overview?.directory)) { budget in
-				deleteButton(name: budget.name, folder: budget.folder)
+			ForEach(model.recents.entries(besides: model.overview?.document)) { budget in
+				deleteButton(name: budget.name, document: budget.document)
 			}
 		}
 		.disabled(model.phase == .working || model.isOnboardingActive || (model.overview == nil && model.recents.entries.isEmpty))
 		.accessibilityIdentifier("deleteBudgetMenu")
 	}
 
-	private func deleteButton(name: String?, folder: URL) -> some View {
+	private func deleteButton(name: String?, document: URL) -> some View {
 		Button("\(name ?? RecentBudgetItems.untitled)…") {
-			model.askToDelete(name: name, folder: folder)
+			model.askToDelete(name: name, document: document)
 		}
 		.accessibilityIdentifier("deleteBudget.\(name ?? RecentBudgetItems.untitled)")
 	}

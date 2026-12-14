@@ -9,7 +9,7 @@ final class HeldPreviewSession: BudgetSession, @unchecked Sendable {
 	@Guarded var holdNextPreview: ImportGate?
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
+		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
 	}
 	func undo() async throws {}
 	func redo() async throws {}
@@ -57,9 +57,9 @@ final class HeldPreviewSession: BudgetSession, @unchecked Sendable {
 final class HeldPreviewLibrary: BudgetLibrary, @unchecked Sendable {
 	let session = HeldPreviewSession()
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
-	func open(directory: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { session }
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { session }
+	func open(document: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
@@ -69,7 +69,7 @@ struct CsvImportModelTests {
 	@Test func aPreviewThatLandsAfterANewerChangeStaysStale() async throws {
 		let library = HeldPreviewLibrary()
 		let workspace = WorkspaceModel(library: library, format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = CsvImportModel(
 			workspace: workspace, file: Data("Date,Description,Amount\n".utf8), fileName: "bank.csv",
 			source: .bank(accountID: "checking", accountName: "Checking"), today: "2026-12-01", debounce: .seconds(60)

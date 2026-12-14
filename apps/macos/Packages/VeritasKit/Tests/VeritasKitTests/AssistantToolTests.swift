@@ -135,12 +135,13 @@ struct AssistantToolTests {
 	@Test func taxSummaryHasTheTaxScreensBuckets() async throws {
 		try await RealBudget.with { budget in
 			let directory = try budget.directory
+			let document = try budget.document
 			await budget.workspace.closeBudget()
-			try ActualDatabase.execute(directory.appending(path: "db.sqlite"), """
-				INSERT INTO veritas_category_meta (category_id, tax_bucket) VALUES ('\(AllFeatures.interest)', 'interest_income'), ('\(AllFeatures.gifts)', 'charitable')
+			try ActualDatabase.executeNative(directory, """
+				INSERT INTO category_meta (category_id, tax_bucket) VALUES ('\(AllFeatures.interest)', 'interest_income'), ('\(AllFeatures.gifts)', 'charitable')
 					ON CONFLICT (category_id) DO UPDATE SET tax_bucket = excluded.tax_bucket;
 				""")
-			await budget.workspace.reopen(directory: directory)
+			await budget.workspace.reopen(document: document)
 			try #require(budget.workspace.phase == .open)
 			let model = TaxSummaryModel(workspace: budget.workspace, thisYear: 2026)
 			await model.load()

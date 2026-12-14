@@ -5,12 +5,23 @@ import VeritasCore
 /// A budget the user asked to delete.
 public struct BudgetDeletion: Hashable, Identifiable, Sendable {
 	public let name: String?
-	public let folder: URL
+	public let document: URL
 	/// This window has it open, so deleting it closes it first.
 	public let isOpen: Bool
 
-	public var id: URL { folder }
+	public var id: URL { document }
 	public var title: String { name.map { "\"\($0)\"" } ?? "This budget" }
+}
+
+/// A file that turned out to be a Finder copy or restored backup of a budget
+/// this Mac has, waiting on the person's word to become a separate budget.
+public struct PendingCopy: Hashable, Identifiable, Sendable {
+	public let document: URL
+	/// The budget it's a copy of.
+	public let original: String
+
+	public var id: URL { document }
+	public var message: String { DocumentWords.copyPrompt(original) }
 }
 
 /// One window: the budget it has open, where it is, and what it's showing on top.
@@ -42,8 +53,9 @@ public final class WorkspaceModel {
 	/// Goes up whenever the card titles may have changed, so the sidebar names
 	/// its pinned cards again.
 	public internal(set) var cardTitlesRevision = 0
-	public private(set) var budgetList: [BudgetListingItem]?
 	public var isOpenPickerShown = false
+	/// A copy waiting on the person's word before it opens.
+	public var pendingCopy: PendingCopy?
 	/// The budget a Delete is waiting on the user's word for.
 	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
@@ -138,12 +150,13 @@ public final class WorkspaceModel {
 	}
 
 	@ObservationIgnored private let library: any BudgetLibrary
+	@ObservationIgnored private let panels: any DocumentPanels
 	@ObservationIgnored private let localSettings: any LocalBudgetSettings
 	@ObservationIgnored private let fallbackFormat: MoneyFormat
 	@ObservationIgnored private var session: (any BudgetSession)?
 	@ObservationIgnored private var retry: (@MainActor () async -> Void)?
 	@ObservationIgnored private var maintenance: Task<Void, Never>?
-	/// The folder this window holds in `recents`, while it opens or has it open.
+	/// The file this window holds in `recents`, while it opens or has it open.
 	@ObservationIgnored private var held: URL?
 	@ObservationIgnored private let maintenanceInterval: Duration
 	@ObservationIgnored private let checkingInterval: Duration
@@ -162,9 +175,11 @@ public final class WorkspaceModel {
 		checkingInterval: Duration = .seconds(2),
 		offersUpgradeAfterImport: Bool = true,
 		hints: FirstTimeHints? = nil,
-		offersBankFile: Bool = false
+		offersBankFile: Bool = false,
+		panels: (any DocumentPanels)? = nil
 	) {
 		self.library = library
+		self.panels = panels ?? ScratchPanels()
 		self.localSettings = localSettings
 		self.recents = recents ?? RecentBudgets(defaults: nil, locate: { _ in .here })
 		fallbackFormat = format
@@ -219,23 +234,29 @@ public final class WorkspaceModel {
 		}
 	}
 
-	/// The folder is held from before the first `await`, so a window opening at
-	/// the same time, such as an empty one at launch, doesn't pick it too.
-	public func reopen(directory: URL) async {
+	/// The file is held from before the first `await`, so a window opening at
+	/// the same time, such as an empty one at launch, doesn't pick it too. A
+	/// recent file opens with the access its bookmark grants.
+	public func reopen(document: URL) async {
 		let library = library
-		recents.hold(directory)
-		await open(during: .open) { try await library.open(directory: directory) }
+		let recents = recents
+		recents.hold(document)
+		await open(during: .open, copying: document) {
+			try await recents.withAccess(to: document) { url in try await library.open(document: url) }
+		}
 		await armUpgradeOffer()
-		recents.release(directory)
+		recents.release(document)
 	}
 
-	/// What a new window does first: reopens the budget it was showing, else the
-	/// one used last. `false` when it ends up with none open.
+	/// What a new window does first: saves what a crash left unsaved, then
+	/// reopens the budget it was showing, else the one used last. `false`
+	/// when it ends up with none open.
 	@discardableResult
-	public func restore(directory: URL?) async -> Bool {
+	public func restore(document: URL?) async -> Bool {
 		defer { hasRestored = true }
-		if let directory {
-			await reopen(directory: directory)
+		await library.recoverUnsavedWork()
+		if let document {
+			await reopen(document: document)
 		} else {
 			await reopenMostRecent()
 		}
@@ -246,33 +267,66 @@ public final class WorkspaceModel {
 	/// closing the window and coming back from the Dock or a relaunch finds it.
 	public func reopenMostRecent() async {
 		guard phase == .empty, let budget = recents.budgetToReopen else { return }
-		await reopen(directory: budget.folder)
+		await reopen(document: budget.document)
+	}
+
+	/// A `.veritas` file from Finder, the Dock or Open Other…: this window
+	/// closes its own budget first, as switching does.
+	public func openDocument(_ document: URL) async {
+		guard phase != .working, !isOnboardingActive else { return }
+		if overview.map({ RecentBudgets.key($0.document) }) == RecentBudgets.key(document) { return }
+		if phase == .open { await closeBudget() }
+		await reopen(document: document)
+	}
+
+	/// Open Budget's "Open Other…": a `.veritas` file anywhere.
+	public func openOther() async {
+		guard let document = await panels.documentToOpen() else { return }
+		isOpenPickerShown = false
+		await openDocument(document)
+	}
+
+	/// The person agreed: the copy opens as a separate budget with an id of its own.
+	public func openAsCopy(_ copy: PendingCopy) async {
+		pendingCopy = nil
+		guard phase != .working else { return }
+		let library = library
+		if phase == .open { await closeBudget() }
+		recents.hold(copy.document)
+		await open(during: .open) { try await library.openCopy(document: copy.document) }
+		recents.release(copy.document)
 	}
 
 	func savePins() {
-		guard let directory = overview?.directory else { return }
-		localSettings.setPins(pins, for: directory)
+		guard let document = overview?.document else { return }
+		localSettings.setPins(pins, for: document)
 	}
 
-	/// Swaps the folder this window holds in `recents` for `folder`.
-	private func hold(_ folder: URL?) {
-		if let held, let folder, RecentBudgets.key(held) == RecentBudgets.key(folder) { return }
+	/// Swaps the file this window holds in `recents` for `document`.
+	private func hold(_ document: URL?) {
+		if let held, let document, RecentBudgets.key(held) == RecentBudgets.key(document) { return }
 		if let held { recents.release(held) }
-		held = folder
-		if let folder { recents.hold(folder) }
+		held = document
+		if let document { recents.hold(document) }
+	}
+
+	/// Where a new budget goes: the person picks at once, before anything is
+	/// made (D85 Phase B, 2026-12-13). `nil` when they cancel.
+	private func saveLocation(for name: String) async -> URL? {
+		await panels.saveLocation(suggesting: DocumentNames.suggestedFileName(for: name))
 	}
 
 	/// Holds the zip's sandbox access for each attempt, so a retry can still read it.
 	/// `then` runs after a retry from the error alert, so the caller carries on as it did after the first attempt.
 	public func importActualZip(_ zip: URL, then: (@MainActor () async -> Void)? = nil) async {
 		let library = library
-		let directory = library.newBudgetDirectory()
+		guard let document = await saveLocation(for: zip.deletingPathExtension().lastPathComponent) else { return }
 		isImportingBudget = true
 		await open(during: .importing, then: endingImport(after: then, armingUpgradeOffer: true)) { [weak self] in
 			self?.isImportingBudget = true
 			let access = zip.startAccessingSecurityScopedResource()
 			defer { if access { zip.stopAccessingSecurityScopedResource() } }
-			return try await library.importActualZip(zip, into: directory)
+			return try await library.importActualZip(zip, saveAs: document)
 		}
 		await armUpgradeOffer()
 		isImportingBudget = false
@@ -386,10 +440,10 @@ public final class WorkspaceModel {
 
 	/// The sheet closes first, as a new budget's does. A failure offers Try again with the same choices.
 	public func createYnabBudget(name: String, request: YnabRequest, then: (@MainActor () async -> Void)? = nil) async {
+		guard let document = await saveLocation(for: name) else { return }
 		ynabImport = nil
 		let library = library
-		let directory = library.newBudgetDirectory()
-		let before = overview?.directory
+		let before = overview?.document
 		isImportingBudget = true
 		let finish: @MainActor () async -> Void = { [weak self] in
 			await self?.finishYnabCreate(since: before)
@@ -399,7 +453,7 @@ public final class WorkspaceModel {
 		let opened = await open(during: .creating, then: finish) { [weak self] in
 			self?.isLookingForYnabPairs = true
 			self?.isImportingBudget = true
-			return try await library.createYnabBudget(name: name, request: request, into: directory)
+			return try await library.createYnabBudget(name: name, request: request, saveAs: document)
 		}
 		guard opened else {
 			isLookingForYnabPairs = false
@@ -412,7 +466,7 @@ public final class WorkspaceModel {
 	/// MIG-1.1: the import made the offer due. The transfer pairs come first (YNAB-7.4), held back while onboarding covers the window.
 	private func finishYnabCreate(since before: URL?) async {
 		defer { isLookingForYnabPairs = false }
-		guard phase == .open, let directory = overview?.directory, directory.standardizedFileURL != before?.standardizedFileURL else { return }
+		guard phase == .open, let document = overview?.document, document.standardizedFileURL != before?.standardizedFileURL else { return }
 		await armUpgradeOffer()
 		let pairs = (try? await quietly { try await $0.ynabTransferPairs() }) ?? []
 		guard !pairs.isEmpty else { return }
@@ -547,11 +601,11 @@ public final class WorkspaceModel {
 	private func finishOnboarding(_ outcome: OnboardingFlow.Outcome) {
 		onboarding = nil
 		hints?.hasSeenOnboarding = true
-		guard outcome != .dismissed, let directory = overview?.directory else {
+		guard outcome != .dismissed, let document = overview?.document else {
 			heldYnabPairs = nil
 			return
 		}
-		setSetupPending(outcome == .setUpLater, for: directory)
+		setSetupPending(outcome == .setUpLater, for: document)
 		go(to: .screen(.budget))
 		if let held = heldYnabPairs {
 			heldYnabPairs = nil
@@ -559,40 +613,40 @@ public final class WorkspaceModel {
 		}
 	}
 
-	private func setSetupPending(_ pending: Bool, for directory: URL) {
-		localSettings.setSetupPending(pending, for: directory)
+	private func setSetupPending(_ pending: Bool, for document: URL) {
+		localSettings.setSetupPending(pending, for: document)
 		isSetupPending = pending
 	}
 
 	/// The Budget screen found nothing left to assign, so the offer goes away.
 	public func setupFinished() {
-		guard isSetupPending, let directory = overview?.directory else { return }
-		setSetupPending(false, for: directory)
+		guard isSetupPending, let document = overview?.document else { return }
+		setSetupPending(false, for: document)
 	}
 
 	/// Sends the open budget to the Trash and closes it, for an import the person turned down.
 	public func discardOpenBudget() async {
-		guard let directory = overview?.directory else { return }
+		guard let document = overview?.document else { return }
 		await closeBudget()
 		do {
-			try await library.trashBudget(at: directory)
+			try await library.trashBudget(document: document)
 		} catch {
 			present(error)
 			return
 		}
-		recents.remove(directory)
-		localSettings.forget(directory)
+		recents.remove(document)
+		localSettings.forget(document)
 	}
 
-	/// The same folder is reused if the user retries, so a retry never makes a second budget.
+	/// A retry saves to the same file, so it never makes a second budget.
 	/// `then` runs after a retry from the error alert, so the caller carries on as it did after the first attempt.
 	public func createBudget(_ budget: NewBudget, then: (@MainActor () async -> Void)? = nil) async {
 		let library = library
-		let directory = library.newBudgetDirectory()
+		guard let document = await saveLocation(for: budget.name) else { return }
 		isImportingBudget = true
 		await open(during: .creating, then: endingImport(after: then)) { [weak self] in
 			self?.isImportingBudget = true
-			return try await library.createBudget(budget, into: directory)
+			return try await library.createBudget(budget, saveAs: document)
 		}
 		isImportingBudget = false
 	}
@@ -866,12 +920,12 @@ public final class WorkspaceModel {
 
 	/// The packet laid out for a statement year in this budget, kept on this Mac.
 	public func statementPacket(year: Int) -> StatementPacket? {
-		overview.flatMap { localSettings.statementPacket(for: $0.directory, year: year) }
+		overview.flatMap { localSettings.statementPacket(for: $0.document, year: year) }
 	}
 
 	public func saveStatementPacket(_ packet: StatementPacket, year: Int) {
 		guard let overview else { return }
-		localSettings.setStatementPacket(packet, for: overview.directory, year: year)
+		localSettings.setStatementPacket(packet, for: overview.document, year: year)
 	}
 
 	/// Runs one command. Errors are shown here; `false` means nothing changed.
@@ -965,46 +1019,40 @@ public final class WorkspaceModel {
 		return calendar.civil.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
 	}
 
+	/// The recent files, each looked for again, so one moved or deleted
+	/// shows as missing or drops off.
 	public func showOpenPicker() {
-		budgetList = nil
+		recents.forgetMissing()
 		isOpenPickerShown = true
-		Task {
-			do {
-				budgetList = try await library.listBudgets()
-			} catch {
-				isOpenPickerShown = false
-				present(error, during: .open)
-			}
-		}
 	}
 
-	public func openListedBudget(_ budget: BudgetListingItem) async {
+	public func openListedBudget(_ budget: RecentBudgets.Entry) async {
 		isOpenPickerShown = false
-		await reopen(directory: budget.folder)
+		await openDocument(budget.document)
 	}
 
 	/// Closes this window's budget as Close Budget does, so its lock and
 	/// snapshots settle, then opens the chosen one.
 	public func switchTo(_ budget: RecentBudgets.Entry) async {
 		guard phase != .working else { return }
-		if overview.map({ RecentBudgets.key($0.directory) }) == budget.id { return }
+		if overview.map({ RecentBudgets.key($0.document) }) == budget.id { return }
 		await closeBudget()
-		await reopen(directory: budget.folder)
+		await reopen(document: budget.document)
 		if phase != .open { recents.forgetMissing() }
 	}
 
-	public func askToDelete(name: String?, folder: URL) {
+	public func askToDelete(name: String?, document: URL) {
 		guard !isOnboardingActive else { return }
-		pendingDeletion = BudgetDeletion(name: name, folder: folder, isOpen: overview.map { RecentBudgets.key($0.directory) } == RecentBudgets.key(folder))
+		pendingDeletion = BudgetDeletion(name: name, document: document, isOpen: overview.map { RecentBudgets.key($0.document) } == RecentBudgets.key(document))
 	}
 
-	/// Moves the budget's working copy to the Trash, closing it first when this
+	/// Moves the budget's file to the Trash, closing it first when this
 	/// window has it open. A budget another window or process holds is left alone,
 	/// and this window keeps it open too.
 	public func confirmDeletion(_ deletion: BudgetDeletion) async {
 		pendingDeletion = nil
 		guard phase != .working else { return }
-		let otherHolders = recents.holderCount(deletion.folder) - (deletion.isOpen ? 1 : 0)
+		let otherHolders = recents.holderCount(deletion.document) - (deletion.isOpen ? 1 : 0)
 		guard !(deletion.isOpen && readOnly == .openElsewhere) else {
 			present(FfiError.Io(message: "\(deletion.title) is open in another copy of Veritas. Close it there first."))
 			return
@@ -1015,20 +1063,19 @@ public final class WorkspaceModel {
 		}
 		if deletion.isOpen {
 			await closeBudget()
-			guard !recents.isHeld(deletion.folder) else {
+			guard !recents.isHeld(deletion.document) else {
 				present(FfiError.Io(message: "\(deletion.title) is open in another window. Close it there first."))
 				return
 			}
 		}
 		do {
-			try await library.trashBudget(at: deletion.folder)
+			try await recents.withAccess(to: deletion.document) { url in try await library.trashBudget(document: url) }
 		} catch {
 			present(error)
 			return
 		}
-		recents.remove(deletion.folder)
-		localSettings.forget(deletion.folder)
-		budgetList?.removeAll { RecentBudgets.key($0.folder) == RecentBudgets.key(deletion.folder) }
+		recents.remove(deletion.document)
+		localSettings.forget(deletion.document)
 	}
 
 	public func undo() async {
@@ -1189,8 +1236,8 @@ public final class WorkspaceModel {
 
 	public func setCollapsedGroups(_ groups: Set<String>) {
 		collapsedGroups = groups
-		if let directory = overview?.directory {
-			localSettings.setCollapsedGroups(groups, for: directory)
+		if let document = overview?.document {
+			localSettings.setCollapsedGroups(groups, for: document)
 		}
 	}
 
@@ -1199,9 +1246,12 @@ public final class WorkspaceModel {
 		isDense.toggle()
 	}
 
+	/// `copying` is the file being opened: one that turns out to be a copy
+	/// of a budget this Mac has asks first instead of failing.
 	@discardableResult
 	private func open(
 		during operation: Operation,
+		copying document: URL? = nil,
 		then: (@MainActor () async -> Void)? = nil,
 		_ opening: @escaping @MainActor () async throws -> any BudgetSession
 	) async -> Bool {
@@ -1233,15 +1283,15 @@ public final class WorkspaceModel {
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
-			collapsedGroups = localSettings.collapsedGroups(for: overview.directory)
-			pins = localSettings.pins(for: overview.directory)
-			isSetupPending = localSettings.isSetupPending(for: overview.directory)
+			collapsedGroups = localSettings.collapsedGroups(for: overview.document)
+			pins = localSettings.pins(for: overview.document)
+			isSetupPending = localSettings.isSetupPending(for: overview.document)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
 			await refreshTags(of: opened)
 			phase = .open
-			hold(overview.directory)
-			recents.opened(name: overview.name, folder: overview.directory)
-			let settings = BudgetSettingsModel(session: opened, local: localSettings, budget: overview.directory) { [weak self] error in
+			hold(overview.document)
+			recents.opened(name: overview.name, document: overview.document)
+			let settings = BudgetSettingsModel(session: opened, local: localSettings, budget: overview.document) { [weak self] error in
 				self?.present(error)
 			}
 			self.settings = settings
@@ -1258,9 +1308,13 @@ public final class WorkspaceModel {
 			return true
 		} catch {
 			phase = previousPhase == .open ? .open : .empty
+			if let document, case DocumentError.copyOf(let original) = error {
+				pendingCopy = PendingCopy(document: document, original: original)
+				return false
+			}
 			present(error, during: operation) { [weak self] in
 				guard let self else { return }
-				if await self.open(during: operation, then: then, opening) {
+				if await self.open(during: operation, copying: document, then: then, opening) {
 					await then?()
 				} else {
 					self.isLookingForYnabPairs = false
@@ -1305,7 +1359,7 @@ public final class WorkspaceModel {
 	private func apply(_ overview: BudgetOverview) {
 		if self.overview != overview { self.overview = overview }
 		if readOnly != overview.readOnly { readOnly = overview.readOnly }
-		recents.renamed(overview.name, folder: overview.directory)
+		recents.renamed(overview.name, document: overview.document)
 		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }) {
 			destination = .screen(.accounts)
 		}

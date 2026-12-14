@@ -16,15 +16,16 @@ struct RealCoreTaxTests {
 	/// tagged `#medical`, and a Dining out row `#medical #education`.
 	private func tagged(_ budget: RealBudget) async throws {
 		let directory = try budget.directory
+		let document = try budget.document
 		await budget.workspace.closeBudget()
-		try ActualDatabase.execute(directory.appending(path: "db.sqlite"), """
-			INSERT INTO veritas_category_meta (category_id, tax_bucket) VALUES ('\(AllFeatures.interest)', 'interest_income'), ('\(AllFeatures.gifts)', 'charitable')
+		try ActualDatabase.executeNative(directory, """
+			INSERT INTO category_meta (category_id, tax_bucket) VALUES ('\(AllFeatures.interest)', 'interest_income'), ('\(AllFeatures.gifts)', 'charitable')
 				ON CONFLICT (category_id) DO UPDATE SET tax_bucket = excluded.tax_bucket;
-			INSERT OR REPLACE INTO veritas_tax_tag (tag, bucket) VALUES ('medical', 'medical'), ('education', 'education');
+			INSERT OR REPLACE INTO tax_tags (tag, bucket) VALUES ('medical', 'medical'), ('education', 'education');
 			UPDATE transactions SET notes = 'Pharmacy #medical' WHERE id = '\(Self.pharmacy)';
 			UPDATE transactions SET notes = 'Lunch #medical #education' WHERE id = '\(Self.conflicted)';
 			""")
-		await budget.workspace.reopen(directory: directory)
+		await budget.workspace.reopen(document: document)
 		try #require(budget.workspace.phase == .open)
 	}
 

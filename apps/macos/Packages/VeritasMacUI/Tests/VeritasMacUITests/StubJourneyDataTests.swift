@@ -51,7 +51,7 @@ struct StubJourneyDataTests {
 	@MainActor
 	@Test func movingAWidgetDownOnTheStubDashboardMovesIt() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = DashboardModel(workspace: workspace)
 		await model.load()
 		#expect(model.canPlace)
@@ -65,7 +65,7 @@ struct StubJourneyDataTests {
 	@MainActor
 	@Test func movingADashboardReordersTheStubsPages() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = DashboardModel(workspace: workspace)
 		await model.load()
 		#expect(model.sheets.map(\.id) == ["main", "deep"])

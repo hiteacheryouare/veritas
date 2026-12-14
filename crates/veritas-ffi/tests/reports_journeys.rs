@@ -467,12 +467,10 @@ fn with_a_goal_open_every_edit_still_reaches_the_reports() {
 /// The budget as it is on disk, loaded by the store with no session.
 fn on_disk(scratch: &Scratch) -> BudgetData {
 	let db = Path::new(&scratch.budget()).join(veritas_session::DB_FILE);
-	let store = veritas_actual::Store::open(
-		&db,
-		veritas_actual::Access::ReadOnly(ReadOnlyReason::OpenElsewhere),
-	)
-	.unwrap();
-	store.load().unwrap().data
+	veritas_store::WorkingCopy::open_read_only(&db, ReadOnlyReason::OpenElsewhere)
+		.unwrap()
+		.load()
+		.unwrap()
 }
 
 fn date(text: &str) -> CivilDate {

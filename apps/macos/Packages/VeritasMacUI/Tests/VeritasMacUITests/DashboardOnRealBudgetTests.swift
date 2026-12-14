@@ -1,5 +1,4 @@
 import AppKit
-import SQLite3
 import SwiftUI
 import Testing
 import VeritasCore
@@ -84,20 +83,10 @@ struct DashboardOnRealBudgetTests {
 	private func withBudget(inserting sql: String, _ body: (WorkspaceModel) async throws -> Void) async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
-		let fixture = URL(filePath: #filePath)
-			.deletingLastPathComponent()
-			.appending(path: "../../../../../../fixtures/synthetic/all-features.zip")
-			.standardizedFileURL
-		let workspace = WorkspaceModel(library: CoreBudgetLibrary(budgetsDirectory: budgets), format: MoneyFormat())
-		await workspace.importActualZip(fixture)
-		let directory = try #require(workspace.overview?.directory)
-		await workspace.closeBudget()
-		var db: OpaquePointer?
-		defer { sqlite3_close(db) }
-		try #require(sqlite3_open(directory.appending(path: "db.sqlite").path(percentEncoded: false), &db) == SQLITE_OK)
-		sqlite3_busy_timeout(db, 5_000)
-		try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK, "\(String(cString: sqlite3_errmsg(db)))")
-		await workspace.reopen(directory: directory)
+		let (library, panels) = RealBudgets.library(in: budgets)
+		let workspace = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
+		let edited = try RealBudgets.actualZip(RealBudgets.fixture("all-features"), editedWith: sql, in: budgets)
+		await workspace.importActualZip(edited)
 		try #require(workspace.phase == .open)
 		do {
 			try await body(workspace)

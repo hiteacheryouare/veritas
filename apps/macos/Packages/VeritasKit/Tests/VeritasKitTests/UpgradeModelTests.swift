@@ -20,7 +20,7 @@ struct UpgradeModelTests {
 		#expect(!model.upgradeOfferPending)
 
 		model.upgrade = nil
-		await model.reopen(directory: URL(filePath: "/tmp/budget"))
+		await model.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(model.upgrade == nil, "it never opens by itself again")
 		await model.importActualZip(URL(filePath: "/tmp/actual.zip"))
 		#expect(!model.upgradeOfferPending, "not even after another import of the same file")
@@ -59,7 +59,7 @@ struct UpgradeModelTests {
 	@Test func anAccountTypeChosenInTheWizardIsPendingUntilApplyAndComesBackOffWhenRestored() async throws {
 		let session = UpgradeSession()
 		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = UpgradeModel(workspace: workspace, offering: false)
 		await model.load()
 		let row = try #require(model.accountRows.first)
@@ -88,7 +88,7 @@ struct UpgradeModelTests {
 		let session = UpgradeSession()
 		session.storedLabel = "mortgage"
 		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = AccountTypeModel(workspace: workspace, accountID: "mortgage")
 		await model.load()
 		let info = try #require(model.info)
@@ -113,7 +113,7 @@ struct UpgradeModelTests {
 	@Test func aBudgetWithNoOpenAccountHasNoAccountsStep() async {
 		let session = UpgradeSession()
 		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = UpgradeModel(workspace: workspace, offering: false)
 		session.noSuggestions = true
 		await model.load()
@@ -124,7 +124,7 @@ struct UpgradeModelTests {
 	@Test func turnIntoGoalIsPrefilledAndWritesOnlyWhenTheCoreDoesNotRefuse() async throws {
 		let session = UpgradeSession()
 		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = TurnIntoGoalModel(workspace: workspace, categoryID: "vacation")
 		await model.load()
 		#expect(model.hasDate)
@@ -146,7 +146,7 @@ struct UpgradeModelTests {
 		let session = UpgradeSession()
 		session.offerTarget = nil
 		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = TurnIntoGoalModel(workspace: workspace, categoryID: "vacation")
 		await model.load()
 		#expect(!model.canCreate, "GOAL-11.2: no target yet")
@@ -163,7 +163,7 @@ struct UpgradeModelTests {
 	@Test func turnIntoEnvelopeConfirmsThroughTheCore() async {
 		let session = UpgradeSession()
 		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = TurnIntoEnvelopeModel(workspace: workspace, goalID: "goal-1")
 		await model.load()
 		#expect(model.offer?.groupName == "Fun")
@@ -177,7 +177,7 @@ struct UpgradeModelTests {
 		let session = UpgradeSession()
 		session.readOnly = .trackingBudget
 		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = UpgradeModel(workspace: workspace, offering: false)
 		await model.load()
 		model.selectSuggested()
@@ -188,7 +188,7 @@ struct UpgradeModelTests {
 		#expect(session.applied.isEmpty, "nothing reaches the core")
 
 		session.readOnly = nil
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let writable = UpgradeModel(workspace: workspace, offering: false)
 		await writable.load()
 		writable.selectSuggested()
@@ -209,7 +209,7 @@ struct UpgradeModelTests {
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
 		#expect(model.upgradeOfferPending)
 		session.offered = true
-		await model.reopen(directory: URL(filePath: "/tmp/b"))
+		await model.reopen(document: URL(filePath: "/tmp/b"))
 		#expect(!model.upgradeOfferPending, "opening another budget drops it too")
 	}
 
@@ -217,7 +217,7 @@ struct UpgradeModelTests {
 		let session = UpgradeSession()
 		session.imported = true
 		let model = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
-		await model.reopen(directory: URL(filePath: "/tmp/budget"))
+		await model.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(model.upgradeOfferPending, "quit mid-tour: imported, never shown, something to suggest")
 
 		let empty = UpgradeSession()
@@ -230,7 +230,7 @@ struct UpgradeModelTests {
 		let fresh = WorkspaceModel(library: UpgradeLibrary(session: created), format: MoneyFormat())
 		await fresh.createBudget(NewBudget(name: "Fresh", currencyCode: "USD", numberStyle: .commaDot, accounts: [], hasRetirementPlan: false, hasHealthSavingsAccount: false))
 		#expect(!fresh.upgradeOfferPending, "a budget made in Veritas is never offered")
-		await fresh.reopen(directory: URL(filePath: "/tmp/budget"))
+		await fresh.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(!fresh.upgradeOfferPending)
 		#expect(created.offerMarks == 0)
 	}
@@ -315,7 +315,7 @@ struct UpgradeModelTests {
 		session.upgraded = ["kind:carloan", "bill:netflix"]
 		let library = UpgradeLibrary(session: session)
 		let workspace = WorkspaceModel(library: library, format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(workspace.isUpgraded("kind:carloan"))
 		#expect(!workspace.isUpgraded("goal:vacation"))
 		await workspace.revertUpgrade("kind:carloan")
@@ -338,7 +338,7 @@ struct UpgradeModelTests {
 		session.upgraded = ["goal:vacation"]
 		session.closedGoals = ["goal:vacation"]
 		let workspace = WorkspaceModel(library: UpgradeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(!workspace.isUpgraded("goal:vacation"), "MIG-4.7: a closed goal offers no Revert")
 	}
 
@@ -362,7 +362,7 @@ struct UpgradeModelTests {
 	private func openUpgrade(_ session: UpgradeSession = UpgradeSession()) async -> (UpgradeModel, UpgradeSession) {
 		let library = UpgradeLibrary(session: session)
 		let workspace = WorkspaceModel(library: library, format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = UpgradeModel(workspace: workspace, offering: false, today: "2026-11-22")
 		await model.load()
 		return (model, session)
@@ -458,7 +458,7 @@ private final class UpgradeSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
+		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
 	}
 
 	func undo() async throws {}
@@ -531,13 +531,13 @@ private final class UpgradeLibrary: BudgetLibrary, @unchecked Sendable {
 	}
 
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory) }
-	func open(directory: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession {
+	func open(document: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
 		if !importErrors.isEmpty { throw importErrors.removeFirst() }
 		session.imported = true
 		return session
 	}
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }

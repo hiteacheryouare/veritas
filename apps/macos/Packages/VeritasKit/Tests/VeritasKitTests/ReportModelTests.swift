@@ -145,7 +145,7 @@ final class ReportFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var dashboard: [DashboardPage] = []
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
+		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
 	}
 	func undo() async throws {}
 	func redo() async throws {}
@@ -224,9 +224,9 @@ final class ReportFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	}
 
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
-	func open(directory: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { session }
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { session }
+	func open(document: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
@@ -237,7 +237,7 @@ struct NetProfitModelTests {
 
 	func open() async -> NetProfitModel {
 		let workspace = WorkspaceModel(library: ReportFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = NetProfitModel(workspace: workspace, thisMonth: Month(year: 2026, month: 11))
 		await model.load()
 		return model
@@ -370,7 +370,7 @@ struct DashboardModelTests {
 			DashboardWidget(id: "w", kind: "net-worth-card", x: 0, y: 2, width: 6, height: 3, minWidth: 3, minHeight: 2, config: .named("Net worth"), view: .markdown(text: "", align: nil))
 		])]
 		let workspace = WorkspaceModel(library: ReportFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = DashboardModel(workspace: workspace)
 		await model.load()
 		let widget = try #require(model.sheet?.cards.first)
@@ -390,7 +390,7 @@ struct DashboardModelTests {
 			DashboardWidget(id: "w", kind: "net-worth-card", x: 0, y: 0, width: 6, height: 3, minWidth: 3, minHeight: 2, config: .named("Net worth"), view: .markdown(text: "", align: nil))
 		])]
 		let workspace = WorkspaceModel(library: ReportFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = DashboardModel(workspace: workspace)
 		session.dashboardReadsToHold = 2
 		let older = Task { await model.load() }
@@ -413,7 +413,7 @@ struct DashboardModelTests {
 			DashboardWidget(id: "w", kind: "net-worth-card", x: 0, y: 0, width: 6, height: 2, minWidth: 3, minHeight: 2, config: .named("Net worth"), view: .markdown(text: "", align: nil))
 		])]
 		let workspace = WorkspaceModel(library: ReportFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = DashboardModel(workspace: workspace)
 		await model.load()
 		guard let widget = model.sheet?.cards.first else { Issue.record("no widget"); return }
@@ -433,7 +433,7 @@ struct StandardReportTests {
 
 	func open(_ kind: StandardReport) async -> StandardReportModel {
 		let workspace = WorkspaceModel(library: ReportFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = StandardReportModel(workspace: workspace, kind: kind, thisMonth: Month(year: 2026, month: 11))
 		await model.load()
 		return model
@@ -475,7 +475,7 @@ struct StandardReportTests {
 	@Test func editingACustomReportPreviewsThenSavesItsSettings() async {
 		session.saved = CustomReportView(settings: ReportSamples.settings, data: nil, problem: nil)
 		let workspace = WorkspaceModel(library: ReportFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = CustomReportsModel(workspace: workspace, thisMonth: Month(year: 2026, month: 11))
 		await model.load()
 		await model.show(.custom(id: "r"))
@@ -497,7 +497,7 @@ struct CustomReportRangeTests {
 		let session = ReportFakeSession()
 		session.saved = CustomReportView(settings: ReportSamples.settings, data: nil, problem: nil)
 		let workspace = WorkspaceModel(library: ReportFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = CustomReportsModel(workspace: workspace, thisMonth: Month(year: 2026, month: 11))
 		await model.show(.custom(id: "r"))
 		await model.edit()
@@ -524,7 +524,7 @@ struct DashboardEditingTests {
 			DashboardWidget(id: "s", kind: "sankey-card", x: 0, y: 2, width: 8, height: 3, minWidth: 3, minHeight: 3, config: .named(nil), view: DashboardModelTests.netWorth(WidgetRange(start: "2026-06", end: "2026-11", mode: "sliding-window")))
 		])]
 		let workspace = WorkspaceModel(library: ReportFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = DashboardModel(workspace: workspace)
 		await model.load()
 		return model
@@ -580,7 +580,7 @@ struct DashboardEditingTests {
 
 	@Test func aNewReportIsCreatedOnlyOnSave() async {
 		let workspace = WorkspaceModel(library: ReportFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = CustomReportsModel(workspace: workspace, thisMonth: Month(year: 2026, month: 11))
 		await model.startNew()
 		#expect(model.isCreating)

@@ -21,7 +21,7 @@ struct WithholdingTests {
 
 	func workspace() async -> WorkspaceModel {
 		let workspace = WorkspaceModel(library: AccountsFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		return workspace
 	}
 

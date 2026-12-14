@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use chrono::{DateTime, TimeDelta, Utc};
+use veritas_actual::ExportOutcome;
 use veritas_actual::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
-use veritas_actual::{ExportOutcome, ImportOutcome, Manifest, import_actual_zip};
 use veritas_domain::{
 	BudgetData, BudgetType, CivilDate, CoreError, NewBudget, ReadOnlyReason, Row, Setting,
 	SettingKey, Store,
@@ -12,6 +12,7 @@ use veritas_domain::{
 
 use veritas_engine::{EnvelopeSheet, MAX_SAFE_MINOR};
 use veritas_reports::Classification;
+use veritas_store::DocumentHeader;
 
 use crate::background::{OpenCheck, Pending};
 use crate::backup::write_backup;
@@ -45,7 +46,9 @@ pub trait Backend: Store + Sized {
 	/// session opens every budget that way first, and reopens it `ReadWrite`
 	/// only once it knows the budget may be written.
 	fn open(db: &Path, access: StoreAccess) -> Result<Self, CoreError>;
-	fn migration_ids(&self) -> Result<Vec<i64>, CoreError>;
+	/// Why the file itself can't be written, read from a read-only open: an
+	/// Actual file from a newer Actual, or a native one from a newer Veritas.
+	fn read_only_reason(&self) -> Result<Option<ReadOnlyReason>, CoreError>;
 	/// What `PRAGMA quick_check` reports, fast enough to run while opening.
 	/// Empty means the file looks sound.
 	fn quick_problems(&self) -> Result<Vec<String>, CoreError>;
@@ -71,9 +74,22 @@ pub trait Backend: Store + Sized {
 	/// which exists and is empty. The session builds in a hidden folder and
 	/// renames it into place, so this needn't be atomic itself.
 	fn create(dir: &Path, budget: &NewBudget, today: CivilDate) -> Result<(), CoreError>;
+	/// Builds a budget from an Actual export in `dir`, which doesn't exist
+	/// yet, the same way. The zip is only read. A copy SQLite finds damaged
+	/// is `AuditFailed`.
+	fn import_actual_zip(zip: &Path, dir: &Path) -> Result<(), CoreError>;
 	/// Replays what a killed writer left in the journal, without switching the
 	/// file's journal mode. Only called while holding the writer lock.
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError>;
+	/// The native working copy's `document` row, which a restore from a
+	/// snapshot must not take back. An Actual file has none.
+	fn document_header(&self) -> Result<Option<DocumentHeader>, CoreError> {
+		Ok(None)
+	}
+	/// Puts that row back after a restore.
+	fn keep_document_row(&mut self, _kept: &DocumentHeader) -> Result<(), CoreError> {
+		Ok(())
+	}
 }
 
 /// How the last backup went. Backup failures are reported here and never
@@ -268,17 +284,9 @@ impl<B: Backend> Session<B> {
 		options: SessionOptions,
 		cancel: &CancelToken,
 	) -> Result<Self, CoreError> {
-		build_aside(
-			budget_dir,
-			"importing",
-			cancel,
-			|inner| match import_actual_zip(zip, inner)? {
-				ImportOutcome::Imported(_) => Ok(()),
-				ImportOutcome::Refused(report) => Err(CoreError::AuditFailed {
-					violations: report.violations.len(),
-				}),
-			},
-		)?;
+		build_aside(budget_dir, "importing", cancel, |inner| {
+			B::import_actual_zip(zip, inner)
+		})?;
 		let mut session = Session::open_unchecked(budget_dir, options)?;
 		// R-REL-3: the budget as it arrived from Actual, before any edit. The
 		// open check starts after it, so the open snapshot is always newer and
@@ -881,6 +889,7 @@ impl<B: Backend> Session<B> {
 		self.ensure_writer()?;
 		let snapshot = self.find_snapshot(snapshot_id)?;
 		self.settle_open_check(true);
+		let document = self.bus()?.store().document_header()?;
 		let listeners = self.close_bus();
 		let restored = match &self.lock {
 			Some(lock) => restore_snapshot(
@@ -895,6 +904,9 @@ impl<B: Backend> Session<B> {
 		let reopened = self.reopen(listeners);
 		let safety = restored?;
 		reopened?;
+		if let Some(document) = document {
+			self.bus_mut()?.store_mut().keep_document_row(&document)?;
+		}
 		self.write_schedule_run(None);
 		if safety.is_some() {
 			self.last_snapshot = Some(self.now());
@@ -993,7 +1005,15 @@ impl<B: Backend> Session<B> {
 		changed
 	}
 
-	fn ensure_writer(&self) -> Result<(), CoreError> {
+	pub(crate) fn backend(&self) -> Result<&B, CoreError> {
+		self.bus().map(CommandBus::store)
+	}
+
+	pub(crate) fn backend_mut(&mut self) -> Result<&mut B, CoreError> {
+		self.bus_mut().map(CommandBus::store_mut)
+	}
+
+	pub(crate) fn ensure_writer(&self) -> Result<(), CoreError> {
 		let reason = self
 			.read_only()
 			.or(self.lock.is_none().then_some(ReadOnlyReason::OpenElsewhere));
@@ -1096,10 +1116,7 @@ fn open_bus<B: Backend>(
 /// and budget type, with the reason the budget must stay read-only, if any.
 fn inspect<B: Backend>(db: &Path) -> Result<(B, Loaded, Option<ReadOnlyReason>), CoreError> {
 	let reader = B::open(db, StoreAccess::ReadOnly(ReadOnlyReason::OpenElsewhere))?;
-	let mut reason = match Manifest::supported()?.check(&reader.migration_ids()?)? {
-		veritas_actual::Access::ReadWrite => None,
-		veritas_actual::Access::ReadOnly(reason) => Some(reason),
-	};
+	let mut reason = reader.read_only_reason()?;
 	// The quick check reads every page and the load every row, so the quick
 	// check runs on a reader of its own alongside the load.
 	let (quick_problems, loaded) = std::thread::scope(|scope| {
@@ -1206,7 +1223,7 @@ fn backup_file_name(budget_name: Option<&str>, at: DateTime<Utc>) -> String {
 /// from their folder's name) inside a hidden sibling, then renames it into
 /// place unless cancelled. `build` gets that folder's path, not yet created.
 /// On any failure the hidden sibling is removed.
-fn build_aside(
+pub(crate) fn build_aside(
 	budget_dir: &Path,
 	doing: &str,
 	cancel: &CancelToken,

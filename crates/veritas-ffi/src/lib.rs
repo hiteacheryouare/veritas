@@ -12,6 +12,7 @@ mod commands;
 mod csv_imports;
 mod custom_reports;
 mod dashboards;
+mod documents;
 mod forecast;
 mod goals;
 mod identity;
@@ -92,6 +93,7 @@ pub use dashboards::{
 	SpendingCardDay, SpendingCardMode, WidgetConfig, WidgetRange, WidgetTimeFrame, WidgetView,
 	monte_carlo_lump_sum_warning,
 };
+pub use documents::{DocumentCheck, DocumentHeader, read_document_header};
 pub use forecast::{
 	BudgetSuggestion, FlowCertainty, Forecast, ForecastAccount, ForecastBandMethod,
 	ForecastBaseline, ForecastCategory, ForecastFlow, ForecastFlowKind, ForecastHorizon,
@@ -136,9 +138,9 @@ pub use off_budget_flip::{
 };
 pub use records::{
 	AccountGroup, AccountGroupSummary, AccountSummary, AuditCheck, AuditFinding, BackupInfo,
-	BudgetListing, CategoryHistory, Change, Currency, EntityKind, EntityRef, NewAccount,
-	NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle, Overview, Retention, SessionState,
-	SnapshotInfo, SnapshotKind,
+	CategoryHistory, Change, Currency, EntityKind, EntityRef, NewAccount, NewAccountKind,
+	NewBudgetOptions, NumberFormat, NumberStyle, Overview, Retention, SessionState, SnapshotInfo,
+	SnapshotKind,
 };
 pub use reports::{
 	BalanceSheet, CashFlowColumn, DrillCategory, NetProfitColumn, NetProfitLine, NetProfitReport,
@@ -266,15 +268,6 @@ pub struct Month {
 #[uniffi::export]
 pub fn core_version() -> Result<String, FfiError> {
 	guard(|| Ok(env!("CARGO_PKG_VERSION").to_owned()))
-}
-
-/// Every budget folder in `budgets_dir`, most recently opened first.
-#[uniffi::export]
-pub fn list_budgets(budgets_dir: String) -> Result<Vec<BudgetListing>, FfiError> {
-	guard(|| {
-		veritas_session::list_budgets(std::path::Path::new(&budgets_dir))
-			.map(|budgets| budgets.iter().map(BudgetListing::from).collect())
-	})
 }
 
 /// Actual's currencies, in its order, for setup's currency picker.

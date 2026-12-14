@@ -136,27 +136,25 @@ struct SettingsAndReportTests {
 		#expect(model.phase == .empty)
 	}
 
-	@Test func theOpenPickerListsBudgetsAndOpensOne() async throws {
+	@Test func theOpenPickerListsRecentBudgetsAndOpensOne() async throws {
 		let session = MaintainedSession()
 		let library = MaintainedLibrary(session: session)
-		let model = WorkspaceModel(library: library, localSettings: local, format: MoneyFormat())
+		let recents = RecentBudgets(defaults: nil, locate: { _ in .here }, bookmarks: .none)
+		recents.opened(name: "Household", document: URL(filePath: "/tmp/Household.veritas"))
+		let model = WorkspaceModel(library: library, localSettings: local, recents: recents, format: MoneyFormat())
 		model.showOpenPicker()
-		var turns = 0
-		while model.budgetList == nil, turns < 100 {
-			await Task.yield()
-			turns += 1
-		}
-		let first = try #require(model.budgetList?.first)
+		#expect(model.isOpenPickerShown)
+		let first = try #require(model.recents.entries.first)
 		#expect(first.name == "Household")
 		await model.openListedBudget(first)
 		#expect(!model.isOpenPickerShown)
 		#expect(model.phase == .open)
-		#expect(library.opened == [first.folder])
+		#expect(library.opened == [first.document])
 	}
 
 	private func opened(_ session: MaintainedSession) async -> WorkspaceModel {
 		let model = WorkspaceModel(library: MaintainedLibrary(session: session), localSettings: local, format: MoneyFormat())
-		await model.reopen(directory: budget)
+		await model.reopen(document: budget)
 		return model
 	}
 }
@@ -178,7 +176,7 @@ final class MaintainedSession: BudgetSession, @unchecked Sendable {
 	]
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget", directoryHint: .isDirectory), readOnly: nil, accountGroups: [])
+		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget", directoryHint: .isDirectory), readOnly: nil, accountGroups: [])
 	}
 
 	func undo() async throws {}
@@ -237,25 +235,17 @@ final class MaintainedLibrary: BudgetLibrary, @unchecked Sendable {
 		self.session = session
 	}
 
-	func listBudgets() async throws -> [BudgetListingItem] {
-		[BudgetListingItem(id: "b1", name: "Household", folder: URL(filePath: "/tmp/budgets/b1", directoryHint: .isDirectory), lastOpened: .now)]
-	}
-
-	func newBudgetDirectory() -> URL {
-		URL(filePath: "/tmp/budgets/new", directoryHint: .isDirectory)
-	}
-
-	func open(directory: URL) async throws -> any BudgetSession {
-		opened.append(directory)
+	func open(document: URL) async throws -> any BudgetSession {
+		opened.append(document)
 		return session
 	}
 
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession {
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
 		if let importError { throw importError }
 		return session
 	}
 
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession {
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
 		session
 	}
 

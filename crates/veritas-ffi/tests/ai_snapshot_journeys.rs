@@ -400,10 +400,10 @@ fn seeded(scratch: &Scratch) -> Arc<Session> {
 		.execute_batch(&format!(
 			"UPDATE accounts SET closed = 1 WHERE id = '{closed}';
 			 UPDATE accounts SET tombstone = 1 WHERE id = '{deleted}';
-			 INSERT INTO transactions (id, acct, date, amount, isParent, isChild, cleared, sort_order, tombstone, error)
-			 VALUES ('odd', '{account}', 20261102, -12345, 1, 0, 1, 3, 0, '{{\"type\":\"SplitTransactionError\",\"version\":1,\"difference\":-3333}}');
-			 INSERT INTO transactions (id, acct, date, amount, isParent, isChild, parent_id, category, cleared, sort_order, tombstone)
-			 VALUES ('odd-1', '{account}', 20261102, -9012, 0, 1, 'odd', '{category}', 1, -1, 0);",
+			 INSERT INTO transactions (id, account_id, date, amount, split, reconciled, starting_balance, cleared, sort_order, tombstone, split_error)
+			 VALUES ('odd', '{account}', 20261102, -12345, 'parent', 0, 0, 1, 3, 0, '{{\"type\":\"SplitTransactionError\",\"version\":1,\"difference\":-3333}}');
+			 INSERT INTO transactions (id, account_id, date, amount, split, parent_id, category_id, reconciled, starting_balance, cleared, sort_order, tombstone)
+			 VALUES ('odd-1', '{account}', 20261102, -9012, 'child', 'odd', '{category}', 0, 0, 1, -1, 0);",
 			account = ids.account,
 			category = ids.category,
 		))

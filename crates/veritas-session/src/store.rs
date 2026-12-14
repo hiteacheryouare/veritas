@@ -1,8 +1,7 @@
 use std::path::Path;
 
-use veritas_actual::ExportOutcome;
-use veritas_actual::{Access, AuditReport, Loaded, Store};
-use veritas_domain::{CivilDate, CoreError};
+use veritas_actual::{Access, AuditReport, ExportOutcome, ImportOutcome, Loaded, Manifest, Store};
+use veritas_domain::{CivilDate, CoreError, ReadOnlyReason};
 
 use veritas_domain::NewBudget;
 
@@ -15,8 +14,13 @@ impl Backend for Store {
 		Store::open(db, access)
 	}
 
-	fn migration_ids(&self) -> Result<Vec<i64>, CoreError> {
-		Store::migration_ids(self)
+	fn read_only_reason(&self) -> Result<Option<ReadOnlyReason>, CoreError> {
+		Ok(
+			match Manifest::supported()?.check(&Store::migration_ids(self)?)? {
+				Access::ReadWrite => None,
+				Access::ReadOnly(reason) => Some(reason),
+			},
+		)
 	}
 
 	fn quick_problems(&self) -> Result<Vec<String>, CoreError> {
@@ -57,6 +61,15 @@ impl Backend for Store {
 
 	fn create(dir: &Path, budget: &NewBudget, today: CivilDate) -> Result<(), CoreError> {
 		veritas_actual::create_budget(dir, budget, today).map(|_| ())
+	}
+
+	fn import_actual_zip(zip: &Path, dir: &Path) -> Result<(), CoreError> {
+		match veritas_actual::import_actual_zip(zip, dir)? {
+			ImportOutcome::Imported(_) => Ok(()),
+			ImportOutcome::Refused(report) => Err(CoreError::AuditFailed {
+				violations: report.violations.len(),
+			}),
+		}
 	}
 
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError> {

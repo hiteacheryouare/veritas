@@ -9,7 +9,7 @@ import VeritasKit
 struct StatementPacketPDFTests {
 	private func statements() async throws -> (StatementsModel, [StatementDocument]) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = StatementsModel(workspace: workspace, today: "2026-11-09")
 		await model.show(.incomeStatement)
 		await model.choose(.quarter)
@@ -68,7 +68,7 @@ struct StatementPacketPDFTests {
 	@Test func aChartPageDrawsTheCardUnderItsTitle() async throws {
 		let (model, documents) = try await statements()
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let packetModel = StatementPacketModel(workspace: workspace, year: 2026, first: "2026-07-01", last: "2026-09-30", periodTitle: "Q3 2026")
 		await packetModel.loadChoices()
 		let sankey = try #require(packetModel.choices.first { $0.chart == .sankey })
@@ -87,7 +87,7 @@ struct StatementPacketPDFTests {
 
 	@Test func aChartPageForADeletedCardIsMarkedMissing() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = StatementPacketModel(workspace: workspace, year: 2026, first: "2026-07-01", last: "2026-09-30", periodTitle: "Q3 2026")
 		model.add(chart: .dashboardCard(id: "gone", title: "Old card"))
 		let page = try #require(model.packet.pages.last)
@@ -100,7 +100,7 @@ struct StatementPacketPDFTests {
 
 	@Test func theSavedPacketComesBackForTheSameBudgetAndYear() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let first = StatementPacketModel(workspace: workspace, year: 2026, first: "2026-01-01", last: "2026-12-31", periodTitle: "2026")
 		first.addPreface()
 		first.packet.setNote("Kept.", for: .incomeStatement)

@@ -1,0 +1,145 @@
+import Foundation
+import VeritasCore
+
+public struct ResolvedBookmark: Hashable, Sendable {
+	public let url: URL
+	public let isStale: Bool
+
+	public init(url: URL, isStale: Bool) {
+		self.url = url
+		self.isStale = isStale
+	}
+}
+
+/// Everything the document flow does to files outside the container, behind
+/// one seam so the save path can be tested against a file system that
+/// misbehaves on cue.
+public protocol DocumentFiles: Sendable {
+	func resolve(_ bookmark: Data) throws -> ResolvedBookmark
+	func bookmark(for url: URL) throws -> Data
+	/// Held for as long as a window has the document open.
+	func startAccessing(_ url: URL) -> Bool
+	func stopAccessing(_ url: URL)
+	func exists(_ url: URL) -> Bool
+	func isInTrash(_ url: URL) -> Bool
+	/// Asks a sync provider to download a placeholder. Only for an item
+	/// `isUbiquitousItem` says is one: elsewhere the call fails (D85 section 4).
+	/// True when the item is a sync provider's and isn't fully downloaded.
+	func requestDownload(_ url: URL) -> Bool
+	/// Copies the file to `copy` inside one coordinated read, so a sync
+	/// provider's write can't land half way through.
+	func copyForReading(_ url: URL, to copy: URL) throws
+	/// The `document` row as the core reads it, opened `mode=ro&immutable=1`,
+	/// inside a coordinated read.
+	func readHeader(at url: URL) throws -> DocumentCheck
+	/// A fresh system temp directory on `url`'s volume.
+	func replacementDirectory(for url: URL) throws -> URL
+	/// Inside one coordinated write with `.forReplacing`: runs `check` on the
+	/// URL the coordinator gives, then swaps `temp` in with `replaceItemAt`,
+	/// or moves it there when nothing is there yet.
+	func replace(_ url: URL, with temp: URL, check: (URL) throws -> Void) throws
+	/// The header of a file the caller already coordinates, read directly.
+	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck
+	func remove(_ url: URL)
+	func trash(_ url: URL) throws
+}
+
+/// NSFileCoordinator, FileManager and security-scoped bookmarks, as the
+/// storage spike proved them (tools/storage-spike, D85 section 4).
+public struct SystemDocumentFiles: DocumentFiles {
+	public init() {}
+
+	public func resolve(_ bookmark: Data) throws -> ResolvedBookmark {
+		var stale = false
+		let url = try URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale)
+		return ResolvedBookmark(url: url, isStale: stale)
+	}
+
+	public func bookmark(for url: URL) throws -> Data {
+		try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+	}
+
+	public func startAccessing(_ url: URL) -> Bool {
+		url.startAccessingSecurityScopedResource()
+	}
+
+	public func stopAccessing(_ url: URL) {
+		url.stopAccessingSecurityScopedResource()
+	}
+
+	public func exists(_ url: URL) -> Bool {
+		FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
+	}
+
+	public func isInTrash(_ url: URL) -> Bool {
+		var relation = FileManager.URLRelationship.other
+		if (try? FileManager.default.getRelationship(&relation, of: .trashDirectory, in: .allDomainsMask, toItemAt: url)) != nil, relation == .contains {
+			return true
+		}
+		return url.standardizedFileURL.pathComponents.contains(".Trash")
+	}
+
+	public func requestDownload(_ url: URL) -> Bool {
+		let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey])
+		guard values?.isUbiquitousItem == true else { return false }
+		try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+		return values?.ubiquitousItemDownloadingStatus != .current
+	}
+
+	public func copyForReading(_ url: URL, to copy: URL) throws {
+		var coordinationError: NSError?
+		var inner: (any Error)?
+		NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
+			do {
+				try FileManager.default.copyItem(at: readable, to: copy)
+			} catch {
+				inner = error
+			}
+		}
+		if let error = coordinationError ?? inner { throw error }
+	}
+
+	public func readHeader(at url: URL) throws -> DocumentCheck {
+		var coordinationError: NSError?
+		var result: Result<DocumentCheck, any Error> = .failure(DocumentError.io("Can't read \(url.lastPathComponent)."))
+		NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: url, options: [], error: &coordinationError) { readable in
+			result = Result { try uncoordinatedHeader(at: readable) }
+		}
+		if let coordinationError { throw coordinationError }
+		return try result.get()
+	}
+
+	public func uncoordinatedHeader(at url: URL) throws -> DocumentCheck {
+		try readDocumentHeader(path: url.path(percentEncoded: false))
+	}
+
+	public func replacementDirectory(for url: URL) throws -> URL {
+		try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
+	}
+
+	public func replace(_ url: URL, with temp: URL, check: (URL) throws -> Void) throws {
+		var coordinationError: NSError?
+		var inner: (any Error)?
+		NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { writable in
+			do {
+				try check(writable)
+				if FileManager.default.fileExists(atPath: writable.path(percentEncoded: false)) {
+					_ = try FileManager.default.replaceItemAt(writable, withItemAt: temp, backupItemName: nil, options: [])
+				} else {
+					try FileManager.default.moveItem(at: temp, to: writable)
+				}
+			} catch {
+				inner = error
+			}
+		}
+		if let error = coordinationError ?? inner { throw error }
+	}
+
+	public func remove(_ url: URL) {
+		try? FileManager.default.removeItem(at: url)
+	}
+
+	public func trash(_ url: URL) throws {
+		try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+	}
+}

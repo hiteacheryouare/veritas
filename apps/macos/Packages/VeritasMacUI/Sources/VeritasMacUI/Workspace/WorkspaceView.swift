@@ -35,7 +35,7 @@ struct WorkspaceView: View {
 		}
 		.blur(radius: model.isSettingsShown && !reduceTransparency ? Blur.scrim : 0)
 		.motion(.overlay, value: model.isSettingsShown)
-		.onChange(of: model.overview?.directory) {
+		.onChange(of: model.overview?.document) {
 			model.isSettingsShown = false
 			model.closeWrappedStory()
 		}
@@ -55,7 +55,7 @@ struct WorkspaceView: View {
 	private var detailColumn: some View {
 		ZStack {
 			page
-				.id(PageID(directory: model.overview?.directory, destination: model.destination))
+				.id(PageID(directory: model.overview?.document, destination: model.destination))
 				.motionTransition(model.arrival == .drill ? .push : .page)
 		}
 			.tourOverlay(tour, isOnStepScreen: model.destination == tour.destination)
@@ -75,7 +75,7 @@ struct WorkspaceView: View {
 			.inspector(isPresented: Binding(get: { offersAssistant && model.isAssistantShown }, set: { model.isAssistantShown = $0 })) {
 				if let assistant {
 					AssistantInspector(workspace: model, settings: assistant)
-						.id(model.overview?.directory)
+						.id(model.overview?.document)
 						.inspectorColumnWidth(min: 260, ideal: 320, max: 480)
 				}
 			}
@@ -97,6 +97,11 @@ struct WorkspaceView: View {
 					}
 				}
 				.motionTransition(.reveal)
+			}
+			if let notice = model.overview?.documentNotice {
+				NoticeBanner(symbol: notice.stopsSaving ? "exclamationmark.octagon" : "exclamationmark.triangle", message: notice.message)
+					.accessibilityIdentifier("documentBanner")
+					.motionTransition(.reveal)
 			}
 			if let problem = model.settings?.backup.lastProblem {
 				NoticeBanner(symbol: "exclamationmark.triangle", message: "The last backup failed. \(problem)", actionTitle: "Show settings") {

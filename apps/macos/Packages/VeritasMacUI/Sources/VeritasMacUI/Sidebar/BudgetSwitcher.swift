@@ -53,7 +53,7 @@ struct RecentBudgetItems: View {
 	let model: WorkspaceModel
 
 	var body: some View {
-		ForEach(model.recents.entries(besides: model.overview?.directory)) { budget in
+		ForEach(model.recents.entries(besides: model.overview?.document)) { budget in
 			let isAvailable = model.recents.isAvailable(budget)
 			Button {
 				Task { await model.switchTo(budget) }

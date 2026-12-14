@@ -52,6 +52,14 @@ pub enum Refusal {
 	Unreadable(String),
 }
 
+impl Refusal {
+	/// What a placeholder or a file still downloading looks like: empty, not
+	/// yet a database, or shorter than its header says.
+	pub fn may_be_downloading(&self) -> bool {
+		matches!(self, Refusal::NotSqlite | Refusal::Truncated { .. })
+	}
+}
+
 impl fmt::Display for Refusal {
 	fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
 		match self {

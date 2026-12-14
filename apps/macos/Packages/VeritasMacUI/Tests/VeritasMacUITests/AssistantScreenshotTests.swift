@@ -50,7 +50,7 @@ struct AssistantScreenshotTests {
 
 	@Test func panel() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let (settings, defaults, suite) = self.settings(.available, on: true)
 		defer { defaults.removePersistentDomain(forName: suite) }
 		func makePanel() -> AssistantPanelModel {

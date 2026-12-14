@@ -199,7 +199,7 @@ mod tests {
 
 	struct World {
 		_scratch: Scratch,
-		core: Core<veritas_actual::Store>,
+		core: Core<crate::session::NativeStore>,
 		account: String,
 		salary: String,
 		other: String,
@@ -228,7 +228,7 @@ mod tests {
 				symbol_first: None,
 				symbol_space: None,
 			};
-			let core = Core::<veritas_actual::Store>::create_budget(
+			let core = Core::<crate::session::NativeStore>::create_budget(
 				"Pay",
 				&scratch.budget(),
 				&format,

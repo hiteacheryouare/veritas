@@ -214,7 +214,8 @@ struct AssistantEvaluationTests {
 		await ask([nothingOverCase()])
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-eval-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
-		let yen = WorkspaceModel(library: CoreBudgetLibrary(budgetsDirectory: budgets), format: MoneyFormat())
+		let (library, panels) = RealBudget.library(in: budgets)
+		let yen = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
 		await ask(try await yenCases(yen))
 		await yen.closeBudget()
 

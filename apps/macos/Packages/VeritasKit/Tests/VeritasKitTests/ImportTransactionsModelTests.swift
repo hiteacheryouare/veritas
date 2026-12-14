@@ -13,7 +13,7 @@ final class ImportFakeSession: BudgetSession, @unchecked Sendable {
 	init(preview: ImportPreview) { self.preview = preview }
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
+		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
 	}
 	func undo() async throws {}
 	func redo() async throws {}
@@ -36,9 +36,9 @@ final class ImportFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	let session: ImportFakeSession
 	init(session: ImportFakeSession) { self.session = session }
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
-	func open(directory: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { session }
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { session }
+	func open(document: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
@@ -71,7 +71,7 @@ struct ImportTransactionsModelTests {
 	func model(_ shown: ImportPreview) async -> (ImportTransactionsModel, ImportFakeSession, WorkspaceModel) {
 		let session = ImportFakeSession(preview: shown)
 		let workspace = WorkspaceModel(library: ImportFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = ImportTransactionsModel(
 			workspace: workspace, file: Data("file".utf8), fileName: "january.ofx", accountID: "checking", accountName: "Checking", today: "2026-02-01"
 		)
@@ -170,7 +170,7 @@ struct ImportTransactionsModelTests {
 		let session = ImportFakeSession(preview: preview([]))
 		session.failure = .Invalid(message: "The file uses the 932 text encoding, which Veritas can't read. Save it as UTF-8 or Windows-1252 and try again.")
 		let workspace = WorkspaceModel(library: ImportFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = ImportTransactionsModel(workspace: workspace, file: Data(), fileName: "x.ofx", accountID: "checking", accountName: "Checking")
 		await model.load()
 		#expect(model.preview == nil)

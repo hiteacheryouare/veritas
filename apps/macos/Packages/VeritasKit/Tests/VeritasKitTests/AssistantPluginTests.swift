@@ -67,14 +67,14 @@ struct AssistantPluginTests {
 			guard settings.availability == .available else { return }
 			#expect(settings.isOn)
 			try await RealBudget.with { budget in
-				let before = try budget.transactionRows()
+				let before = try await budget.transactionRows()
 				let context = AssistantContext(queries: try #require(budget.workspace.readOnlyQueries), format: budget.workspace.format, today: "2026-11-17")
 				var answer = ""
 				for try await partial in settings.makeAnswerer(context).answer("What was my Net Profit in October 2026?") {
 					answer = partial
 				}
 				#expect(!answer.isEmpty, "the model answered through the plug-in")
-				#expect(try budget.transactionRows() == before, "and changed nothing")
+				#expect(try await budget.transactionRows() == before, "and changed nothing")
 			}
 		}
 	}

@@ -97,9 +97,9 @@ public final class OnboardingFlow: Identifiable {
 	@ObservationIgnored private let library: any BudgetLibrary
 	@ObservationIgnored private var history: [Step] = []
 	/// The one budget this flow made or imported. It only trashes, hides envelopes in or assigns into that one.
-	@ObservationIgnored private var ownedDirectory: URL?
+	@ObservationIgnored private var ownedDocument: URL?
 	/// The budget that was open when New Budget started, so turning an import down can bring it back.
-	@ObservationIgnored private var previousDirectory: URL?
+	@ObservationIgnored private var previousDocument: URL?
 	@ObservationIgnored private var depositAccountID: String?
 	@ObservationIgnored private var didImport = false
 	@ObservationIgnored private var isAdvancing = false
@@ -112,17 +112,17 @@ public final class OnboardingFlow: Identifiable {
 		sources = offersBankFile ? [.actual, .ynab, .bankFile, .fresh] : [.actual, .ynab, .fresh]
 		step = entry == .finishSetup ? .assign : .hello
 		hasBudget = entry == .finishSetup
-		let open = workspace.phase == .open ? workspace.overview?.directory : nil
+		let open = workspace.phase == .open ? workspace.overview?.document : nil
 		if entry == .finishSetup {
-			ownedDirectory = open
+			ownedDocument = open
 		} else {
-			previousDirectory = open
+			previousDocument = open
 		}
 	}
 
 	/// Whether the budget that is open is the one this flow made or imported.
 	public var ownsOpenBudget: Bool {
-		guard workspace.phase == .open, let owned = ownedDirectory, let open = workspace.overview?.directory else { return false }
+		guard workspace.phase == .open, let owned = ownedDocument, let open = workspace.overview?.document else { return false }
 		return owned.standardizedFileURL == open.standardizedFileURL
 	}
 
@@ -134,9 +134,9 @@ public final class OnboardingFlow: Identifiable {
 		return true
 	}
 
-	/// The directory of a budget that just opened, or `nil` when the open failed and the old one is still showing.
-	private func newlyOpenedDirectory(since before: URL?) -> URL? {
-		guard workspace.phase == .open, let now = workspace.overview?.directory else { return nil }
+	/// The file of a budget that just opened, or `nil` when the open failed and the old one is still showing.
+	private func newlyOpenedDocument(since before: URL?) -> URL? {
+		guard workspace.phase == .open, let now = workspace.overview?.document else { return nil }
 		guard now.standardizedFileURL != before?.standardizedFileURL else { return nil }
 		return now
 	}
@@ -244,7 +244,7 @@ public final class OnboardingFlow: Identifiable {
 		guard step == .importFile, !isBusy else { return }
 		isWorking = true
 		defer { isWorking = false }
-		let before = workspace.overview?.directory
+		let before = workspace.overview?.document
 		let finish: @MainActor () async -> Void = { [weak self] in await self?.finishImport(since: before) }
 		await workspace.importActualZip(zip, then: finish)
 		await finish()
@@ -268,7 +268,7 @@ public final class OnboardingFlow: Identifiable {
 	/// The YNAB sheet asks the questions the basics step would, and makes the budget. Closing it returns to the source question.
 	public func reviewYnabFiles(_ files: [YnabFile]) {
 		guard canTakeYnabFiles else { return }
-		let before = workspace.overview?.directory
+		let before = workspace.overview?.document
 		workspace.reviewYnabFiles(
 			files,
 			then: { [weak self] in await self?.finishImport(since: before) },
@@ -283,10 +283,10 @@ public final class OnboardingFlow: Identifiable {
 
 	/// Takes the budget the import opened as this flow's own. A retry from the error alert arrives here too.
 	private func finishImport(since before: URL?) async {
-		guard step == .importFile, !didImport, let imported = newlyOpenedDirectory(since: before) else { return }
+		guard step == .importFile, !didImport, let imported = newlyOpenedDocument(since: before) else { return }
 		isWorking = true
 		defer { isWorking = false }
-		ownedDirectory = imported
+		ownedDocument = imported
 		didImport = true
 		hasBudget = true
 		found = await summarize()
@@ -302,11 +302,11 @@ public final class OnboardingFlow: Identifiable {
 		await workspace.discardOpenBudget()
 		hasBudget = false
 		didImport = false
-		ownedDirectory = nil
+		ownedDocument = nil
 		found = nil
 		readyLine = nil
-		if let previousDirectory {
-			await workspace.reopen(directory: previousDirectory)
+		if let previousDocument {
+			await workspace.reopen(document: previousDocument)
 		}
 	}
 
@@ -371,7 +371,7 @@ public final class OnboardingFlow: Identifiable {
 		defer { isWorking = false }
 		guard let budget = await setup.budget() else { return }
 		let amount = await typicalDepositAmount()
-		let before = workspace.overview?.directory
+		let before = workspace.overview?.document
 		let finish: @MainActor () async -> Void = { [weak self] in await self?.finishCreating(since: before, depositing: amount) }
 		await workspace.createBudget(budget, then: finish)
 		await finish()
@@ -379,10 +379,10 @@ public final class OnboardingFlow: Identifiable {
 
 	/// Takes the budget that was just created as this flow's own and moves on. A retry from the error alert arrives here too.
 	private func finishCreating(since before: URL?, depositing amount: Int64?) async {
-		guard step == .accounts, !hasBudget, let created = newlyOpenedDirectory(since: before) else { return }
+		guard step == .accounts, !hasBudget, let created = newlyOpenedDocument(since: before) else { return }
 		isWorking = true
 		defer { isWorking = false }
-		ownedDirectory = created
+		ownedDocument = created
 		hasBudget = true
 		depositAccountID = await depositAccount()
 		if let amount {

@@ -2049,9 +2049,9 @@ fn restoring_a_snapshot_lets_the_service_run_again_without_posting_anything_twic
 }
 
 #[test]
-fn an_older_budget_opened_read_only_shows_its_goals_and_bills_and_stays_as_it_was() {
-	// 46e3016: a read-only open can't add the D72 goal columns or the
-	// schedule labels table, so it reads them as empty and changes nothing.
+fn a_tracking_budget_opened_read_only_shows_its_goals_and_bills_and_stays_as_it_was() {
+	// 46e3016: a read-only open shows the goals and bills it holds, runs no
+	// maintenance and changes nothing.
 	let scratch = Scratch::new("old-read-only");
 	let session = import(&scratch, &small_zip(), "old");
 	see(&session, "2026-11-02");
@@ -2087,33 +2087,30 @@ fn an_older_budget_opened_read_only_shows_its_goals_and_bills_and_stays_as_it_wa
 	session.close().unwrap();
 
 	let db = sqlite(&scratch, "old");
-	db.execute_batch(
-		"ALTER TABLE veritas_goal DROP COLUMN activity_seen_through;
-		 ALTER TABLE veritas_goal DROP COLUMN activity_seen_total;
-		 ALTER TABLE veritas_goal DROP COLUMN close_month_dismissed_available;
-		 DROP TABLE veritas_schedule_meta;
-		 INSERT OR REPLACE INTO preferences (id, value) VALUES ('budgetType', 'tracking');",
-	)
-	.unwrap();
+	db.execute_batch("UPDATE budget SET budget_type = 'tracking';")
+		.unwrap();
 	let fingerprint = |db: &rusqlite::Connection| -> Vec<String> {
 		let mut rows: Vec<String> = db
 			.prepare(
-				"SELECT name || ':' || sql FROM sqlite_master WHERE name LIKE 'veritas_%' ORDER BY name",
+				"SELECT name || ':' || sql FROM sqlite_master WHERE type = 'table' ORDER BY name",
 			)
 			.unwrap()
 			.query_map([], |row| row.get(0))
 			.unwrap()
 			.map(Result::unwrap)
 			.collect();
-		rows.extend(
-			db.prepare(
-				"SELECT quote(id) || quote(status) || quote(closed_month) FROM veritas_goal ORDER BY id",
-			)
-			.unwrap()
-			.query_map([], |row| row.get::<_, String>(0))
-			.unwrap()
-			.map(Result::unwrap),
-		);
+		for query in [
+			"SELECT quote(id) || quote(status) || quote(closed_month) FROM goals ORDER BY id",
+			"SELECT quote(schedule_id) || quote(paused) FROM schedule_meta ORDER BY schedule_id",
+		] {
+			rows.extend(
+				db.prepare(query)
+					.unwrap()
+					.query_map([], |row| row.get::<_, String>(0))
+					.unwrap()
+					.map(Result::unwrap),
+			);
+		}
 		rows
 	};
 	let before = fingerprint(&db);
@@ -2132,10 +2129,10 @@ fn an_older_budget_opened_read_only_shows_its_goals_and_bills_and_stays_as_it_wa
 	assert!(!bike.new_activity);
 	let bills = session.bills("2026-11-02".to_owned()).unwrap();
 	assert_eq!(bills.len(), 5);
-	assert_ne!(
+	assert_eq!(
 		bills.iter().find(|b| b.id == "gym").unwrap().state,
-		BillState::Active,
-		"without its label the paused bill still reads as not active"
+		BillState::Paused,
+		"the paused bill still reads as paused"
 	);
 	session.upcoming(30, "2026-11-02".to_owned()).unwrap();
 	session.rules().unwrap();

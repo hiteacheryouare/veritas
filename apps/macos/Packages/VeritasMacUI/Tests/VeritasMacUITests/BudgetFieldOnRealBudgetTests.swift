@@ -90,7 +90,8 @@ struct BudgetFieldOnRealBudgetTests {
 			.deletingLastPathComponent()
 			.appending(path: "../../../../../../fixtures/synthetic/all-features.zip")
 			.standardizedFileURL
-		let workspace = WorkspaceModel(library: CoreBudgetLibrary(budgetsDirectory: budgets), format: MoneyFormat())
+		let (library, panels) = RealBudgets.library(in: budgets)
+		let workspace = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
 		await workspace.importActualZip(fixture)
 		do {
 			try #require(workspace.phase == .open)

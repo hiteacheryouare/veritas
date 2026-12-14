@@ -11,6 +11,8 @@
 //! summary card code; the header name and tax mappings against a reopen, undo
 //! and Actual reading the exported file.
 
+#[path = "support/actual_file.rs"]
+mod actual_file;
 #[path = "support/children.rs"]
 mod children;
 
@@ -800,9 +802,10 @@ fn a_goal_icon_is_one_undo_step_and_never_reaches_actuals_tables() {
 	assert!(!holds_icon(&before));
 }
 
-fn preference_rows(scratch: &Scratch) -> Vec<(String, String)> {
-	rusqlite::Connection::open(scratch.0.join("budget").join("db.sqlite"))
-		.unwrap()
+fn preference_rows(scratch: &Scratch, session: &Session) -> Vec<(String, String)> {
+	let zip = scratch.join("preferences.zip");
+	export(session, &zip);
+	actual_file::open(Path::new(&zip))
 		.prepare(
 			"SELECT id, value FROM preferences WHERE id IN ('defaultCurrencyCode', 'numberFormat', \
 			 'hideFraction', 'currencySymbolPosition', 'currencySpaceBetweenAmountAndSymbol') ORDER BY id",
@@ -824,12 +827,11 @@ fn stored_amounts(scratch: &Scratch) -> Vec<i64> {
 		.collect::<Result<_, _>>()
 		.unwrap();
 	amounts.extend(
-		db.prepare("SELECT amount FROM zero_budgets ORDER BY id")
+		db.prepare("SELECT budgeted FROM budget_cells ORDER BY month, category_id")
 			.unwrap()
-			.query_map([], |row| row.get::<_, Option<i64>>(0))
+			.query_map([], |row| row.get::<_, i64>(0))
 			.unwrap()
-			.map(|amount| amount.unwrap().unwrap_or_default())
-			.collect::<Vec<_>>(),
+			.map(Result::unwrap),
 	);
 	amounts
 }
@@ -851,7 +853,7 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 		session.overview().unwrap().number_format.unwrap().currency,
 		None
 	);
-	let baseline = preference_rows(&scratch);
+	let baseline = preference_rows(&scratch, &session);
 	assert!(baseline.iter().all(|(id, _)| id != "defaultCurrencyCode"));
 	let amounts = stored_amounts(&scratch);
 	assert!(matches!(
@@ -866,7 +868,7 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 		},
 	);
 	assert_eq!(
-		preference_rows(&scratch),
+		preference_rows(&scratch, &session),
 		baseline,
 		"an unknown code writes nothing"
 	);
@@ -880,11 +882,14 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	let shown = session.overview().unwrap().number_format.unwrap();
 	assert_eq!(shown.currency.as_deref(), Some("EUR"));
 	assert_eq!(
-		preference_rows(&scratch).len(),
+		preference_rows(&scratch, &session).len(),
 		5,
 		"Actual writes hideFraction too, as false for EUR"
 	);
-	assert!(preference_rows(&scratch).contains(&("hideFraction".to_owned(), "false".to_owned())));
+	assert!(
+		preference_rows(&scratch, &session)
+			.contains(&("hideFraction".to_owned(), "false".to_owned()))
+	);
 	ofx(&session).unwrap();
 	assert_eq!(
 		stored_amounts(&scratch),
@@ -899,7 +904,7 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 		},
 	);
 	assert_eq!(
-		preference_rows(&scratch),
+		preference_rows(&scratch, &session),
 		[
 			(
 				"currencySpaceBetweenAmountAndSymbol".to_owned(),
@@ -939,7 +944,7 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	);
 	session.undo().unwrap();
 	assert_eq!(
-		preference_rows(&scratch),
+		preference_rows(&scratch, &session),
 		baseline,
 		"undo restores the absence"
 	);
@@ -955,7 +960,7 @@ fn a_currency_chosen_in_settings_unblocks_ofx_changes_only_display_and_is_one_un
 	);
 	session.undo().unwrap();
 	assert_eq!(
-		preference_rows(&scratch),
+		preference_rows(&scratch, &session),
 		baseline,
 		"choosing the budget's own code made no undo step, so this undid the first one"
 	);
@@ -989,13 +994,13 @@ fn undoing_a_currency_puts_the_hide_fraction_row_back_exactly_as_it_was() {
 			rusqlite::Connection::open(scratch.0.join("budget").join("db.sqlite"))
 				.unwrap()
 				.execute(
-					"INSERT OR REPLACE INTO preferences (id, value) VALUES ('hideFraction', ?1)",
+					"UPDATE budget SET hide_fraction_pref = ?1, hide_fraction = (?1 = 'true')",
 					[seed],
 				)
 				.unwrap();
 		}
 		let session = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
-		let baseline = preference_rows(&scratch);
+		let baseline = preference_rows(&scratch, &session);
 		let hidden = |rows: &[(String, String)]| {
 			rows.iter()
 				.find(|(id, _)| id == "hideFraction")
@@ -1009,11 +1014,21 @@ fn undoing_a_currency_puts_the_hide_fraction_row_back_exactly_as_it_was() {
 				code: choose.to_owned(),
 			},
 		);
-		assert_eq!(hidden(&preference_rows(&scratch)).as_deref(), Some(other));
+		assert_eq!(
+			hidden(&preference_rows(&scratch, &session)).as_deref(),
+			Some(other)
+		);
 		session.undo().unwrap();
-		assert_eq!(preference_rows(&scratch), baseline, "seeded {seed:?}");
+		assert_eq!(
+			preference_rows(&scratch, &session),
+			baseline,
+			"seeded {seed:?}"
+		);
 		session.redo().unwrap();
-		assert_eq!(hidden(&preference_rows(&scratch)).as_deref(), Some(other));
+		assert_eq!(
+			hidden(&preference_rows(&scratch, &session)).as_deref(),
+			Some(other)
+		);
 	}
 }
 
@@ -1035,10 +1050,7 @@ fn choosing_the_own_code_again_rewrites_a_customised_format_as_actual_does() {
 	session.close().unwrap();
 	rusqlite::Connection::open(scratch.0.join("budget").join("db.sqlite"))
 		.unwrap()
-		.execute(
-			"UPDATE preferences SET value = 'after' WHERE id = 'currencySymbolPosition'",
-			[],
-		)
+		.execute("UPDATE budget SET symbol_position = 'after'", [])
 		.unwrap();
 	let session = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
 	perform(
@@ -1048,7 +1060,7 @@ fn choosing_the_own_code_again_rewrites_a_customised_format_as_actual_does() {
 		},
 	);
 	assert!(
-		preference_rows(&scratch)
+		preference_rows(&scratch, &session)
 			.contains(&("currencySymbolPosition".to_owned(), "before".to_owned()))
 	);
 	assert_eq!(
@@ -1058,13 +1070,13 @@ fn choosing_the_own_code_again_rewrites_a_customised_format_as_actual_does() {
 	);
 	session.undo().unwrap();
 	assert!(
-		preference_rows(&scratch)
+		preference_rows(&scratch, &session)
 			.contains(&("currencySymbolPosition".to_owned(), "after".to_owned()))
 	);
 }
 
-fn pref(scratch: &Scratch, id: &str) -> Option<String> {
-	preference_rows(scratch)
+fn pref(scratch: &Scratch, session: &Session, id: &str) -> Option<String> {
+	preference_rows(scratch, session)
 		.into_iter()
 		.find(|(key, _)| key == id)
 		.map(|(_, value)| value)
@@ -1079,7 +1091,7 @@ fn each_format_control_writes_one_preference_as_one_named_undo_step() {
 		CancelToken::new(),
 	))
 	.unwrap();
-	let baseline = preference_rows(&scratch);
+	let baseline = preference_rows(&scratch, &session);
 	let amounts = stored_amounts(&scratch);
 	assert!(
 		baseline
@@ -1119,7 +1131,7 @@ fn each_format_control_writes_one_preference_as_one_named_undo_step() {
 		),
 	];
 	for (command, undo_name, id, value) in steps {
-		let before = preference_rows(&scratch);
+		let before = preference_rows(&scratch, &session);
 		let change = session.perform(command).unwrap();
 		assert!(
 			change
@@ -1128,7 +1140,7 @@ fn each_format_control_writes_one_preference_as_one_named_undo_step() {
 				.any(|entity| entity.kind == EntityKind::Format && entity.id.is_none()),
 			"{id}: the shell re-reads the format"
 		);
-		let after = preference_rows(&scratch);
+		let after = preference_rows(&scratch, &session);
 		let changed: Vec<_> = after
 			.iter()
 			.filter(|row| !before.contains(row))
@@ -1152,14 +1164,17 @@ fn each_format_control_writes_one_preference_as_one_named_undo_step() {
 		session.undo().unwrap();
 	}
 	assert_eq!(
-		preference_rows(&scratch),
+		preference_rows(&scratch, &session),
 		baseline,
 		"four undos bring back the absent rows"
 	);
 	for _ in 0..4 {
 		session.redo().unwrap();
 	}
-	assert_eq!(pref(&scratch, "numberFormat").as_deref(), Some("dot-comma"));
+	assert_eq!(
+		pref(&scratch, &session, "numberFormat").as_deref(),
+		Some("dot-comma")
+	);
 }
 
 #[test]
@@ -1177,17 +1192,33 @@ fn undoing_a_format_control_puts_back_the_exact_text_it_replaced() {
 			code: "USD".to_owned(),
 		},
 	);
-	let usd = preference_rows(&scratch);
-	assert_eq!(pref(&scratch, "hideFraction").as_deref(), Some("false"));
+	let usd = preference_rows(&scratch, &session);
+	assert_eq!(
+		pref(&scratch, &session, "hideFraction").as_deref(),
+		Some("false")
+	);
 
 	perform(&session, Command::SetHideFraction { hidden: true });
-	assert_eq!(pref(&scratch, "hideFraction").as_deref(), Some("true"));
+	assert_eq!(
+		pref(&scratch, &session, "hideFraction").as_deref(),
+		Some("true")
+	);
 	perform(&session, Command::SetHideFraction { hidden: false });
-	assert_eq!(pref(&scratch, "hideFraction").as_deref(), Some("false"));
+	assert_eq!(
+		pref(&scratch, &session, "hideFraction").as_deref(),
+		Some("false")
+	);
 	session.undo().unwrap();
-	assert_eq!(pref(&scratch, "hideFraction").as_deref(), Some("true"));
+	assert_eq!(
+		pref(&scratch, &session, "hideFraction").as_deref(),
+		Some("true")
+	);
 	session.undo().unwrap();
-	assert_eq!(preference_rows(&scratch), usd, "back to the written false");
+	assert_eq!(
+		preference_rows(&scratch, &session),
+		usd,
+		"back to the written false"
+	);
 }
 
 #[test]
@@ -1205,7 +1236,7 @@ fn choosing_the_value_already_stored_in_a_format_control_is_no_undo_step() {
 			code: "USD".to_owned(),
 		},
 	);
-	let usd = preference_rows(&scratch);
+	let usd = preference_rows(&scratch, &session);
 	for same in [
 		Command::SetNumberFormat {
 			style: NumberStyle::CommaDot,
@@ -1216,7 +1247,7 @@ fn choosing_the_value_already_stored_in_a_format_control_is_no_undo_step() {
 	] {
 		let change = session.perform(same).unwrap();
 		assert!(change.entities.is_empty(), "nothing changed");
-		assert_eq!(preference_rows(&scratch), usd);
+		assert_eq!(preference_rows(&scratch, &session), usd);
 		assert_eq!(
 			session.state().unwrap().undo_name.as_deref(),
 			Some("Change Currency"),
@@ -1240,7 +1271,7 @@ fn a_currency_chosen_after_the_format_controls_overwrites_them() {
 			code: "USD".to_owned(),
 		},
 	);
-	let usd = preference_rows(&scratch);
+	let usd = preference_rows(&scratch, &session);
 	perform(
 		&session,
 		Command::SetNumberFormat {
@@ -1255,7 +1286,7 @@ fn a_currency_chosen_after_the_format_controls_overwrites_them() {
 		},
 	);
 	perform(&session, Command::SetSymbolSpace { space: true });
-	assert_ne!(preference_rows(&scratch), usd);
+	assert_ne!(preference_rows(&scratch, &session), usd);
 	perform(
 		&session,
 		Command::SetCurrency {
@@ -1263,7 +1294,7 @@ fn a_currency_chosen_after_the_format_controls_overwrites_them() {
 		},
 	);
 	assert_eq!(
-		preference_rows(&scratch),
+		preference_rows(&scratch, &session),
 		usd,
 		"the same code rewrites all five, as CLS-12.23 says"
 	);
@@ -1278,7 +1309,7 @@ fn the_format_controls_are_refused_on_a_read_only_budget() {
 		CancelToken::new(),
 	))
 	.unwrap();
-	let baseline = preference_rows(&scratch);
+	let baseline = preference_rows(&scratch, &first);
 	let second = block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap();
 	for command in [
 		Command::SetNumberFormat {
@@ -1295,7 +1326,7 @@ fn the_format_controls_are_refused_on_a_read_only_budget() {
 			Err(FfiError::ReadOnly { .. })
 		));
 	}
-	assert_eq!(preference_rows(&scratch), baseline);
+	assert_eq!(preference_rows(&scratch, &first), baseline);
 	drop(first);
 }
 

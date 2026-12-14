@@ -34,7 +34,7 @@ pub use export::{ExportOutcome, export_actual_zip, export_actual_zip_from_snapsh
 pub use import::{ImportOutcome, ImportedBudget, import_actual_zip, open_budget};
 pub use load::{LoadReport, Loaded, SkippedRow, load};
 pub use manifest::Manifest;
-pub use metadata::{last_schedule_run, set_last_schedule_run};
+pub use metadata::{last_schedule_run, set_budget_name, set_last_schedule_run};
 pub use native::{
 	DocumentExport, DocumentImport, ImportedDocument, create_budget_document,
 	export_document_to_actual_zip, import_actual_zip_as_document,

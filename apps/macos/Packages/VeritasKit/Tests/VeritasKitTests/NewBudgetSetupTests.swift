@@ -144,16 +144,16 @@ final class SetupLibrary: BudgetLibrary, @unchecked Sendable {
 		URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory)
 	}
 
-	func open(directory: URL) async throws -> any BudgetSession {
-		throw FfiError.NotFound(entity: "budget", id: directory.lastPathComponent)
+	func open(document: URL) async throws -> any BudgetSession {
+		throw FfiError.NotFound(entity: "budget", id: document.lastPathComponent)
 	}
 
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession {
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
 		throw FfiError.NotAnActualBudget(message: "Not used here.")
 	}
 
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession {
-		createDirectories.append(directory)
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
+		createDirectories.append(document)
 		if !createErrors.isEmpty { throw createErrors.removeFirst() }
 		created.append(budget)
 		return SetupSession(name: budget.name)
@@ -177,7 +177,7 @@ private final class SetupSession: BudgetSession {
 	}
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: name, directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
+		BudgetOverview(name: name, document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
 	}
 
 	func undo() async throws {}

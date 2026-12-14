@@ -71,7 +71,7 @@ final class OnboardingSession: BudgetSession, @unchecked Sendable {
 
 	func overview() async throws -> BudgetOverview {
 		let accounts = accountRows.map { SidebarAccount(id: $0.id, name: $0.name, balance: 0) }
-		return BudgetOverview(name: name, directory: URL(filePath: "/tmp/budgets/\(name)"), readOnly: nil, canUndo: canUndo, canRedo: canUndo, accountGroups: [SidebarGroup(name: "Cash", accounts: accounts)])
+		return BudgetOverview(name: name, document: URL(filePath: "/tmp/budgets/\(name)"), readOnly: nil, canUndo: canUndo, canRedo: canUndo, accountGroups: [SidebarGroup(name: "Cash", accounts: accounts)])
 	}
 
 	func accounts() async throws -> AccountList {
@@ -175,9 +175,9 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory)
 	}
 
-	func open(directory: URL) async throws -> any BudgetSession { session }
+	func open(document: URL) async throws -> any BudgetSession { session }
 
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession {
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
 		if let importError { throw importError }
 		if let gate = importGate {
 			importGate = nil
@@ -190,7 +190,7 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 		return session
 	}
 
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession {
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
 		if let createError { throw createError }
 		created.append(budget)
 		session = OnboardingSession(name: budget.name)
@@ -200,7 +200,7 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview { Self.cleanYnabPreview }
 
-	func createYnabBudget(name: String, request: YnabRequest, into directory: URL) async throws -> any BudgetSession {
+	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession {
 		if let ynabError { throw ynabError }
 		createdFromYnab.append(name)
 		session = OnboardingSession(name: name)
@@ -214,8 +214,8 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 
-	func trashBudget(at folder: URL) async throws {
-		trashed.append(folder)
+	func trashBudget(document: URL) async throws {
+		trashed.append(document)
 	}
 }
 

@@ -13,7 +13,7 @@ import VeritasKit
 struct TaxPDFTests {
 	private func document() async throws -> TaxDocument {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = TaxSummaryModel(workspace: workspace, thisYear: 2026)
 		await model.load()
 		return try #require(model.document)

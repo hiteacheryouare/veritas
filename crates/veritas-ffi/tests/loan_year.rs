@@ -843,11 +843,20 @@ fn placement(session: &Session) -> BTreeMap<String, Vec<NetProfitLine>> {
 	placed
 }
 
+fn on_disk(scratch: &Scratch) -> veritas_domain::BudgetData {
+	veritas_store::WorkingCopy::open_read_only(
+		&scratch.join("budget").join("db.sqlite"),
+		veritas_domain::ReadOnlyReason::OpenElsewhere,
+	)
+	.unwrap()
+	.load()
+	.unwrap()
+}
+
 /// Each primary-leg row's kind and misfiled flag, classified from the
 /// budget as it is on disk.
 fn classified_on_disk(scratch: &Scratch) -> BTreeMap<String, (String, bool)> {
-	let conn = rusqlite::Connection::open(scratch.join("budget").join("db.sqlite")).unwrap();
-	let data = veritas_actual::load(&conn).unwrap().data;
+	let data = on_disk(scratch);
 	veritas_reports::classify(&data)
 		.rows()
 		.iter()
@@ -1875,10 +1884,7 @@ fn hidden_and_archived_principal_categories_are_offered_back_before_a_new_one() 
 		}
 	);
 	let archived_on_disk = |id: &str| {
-		let conn = rusqlite::Connection::open(scratch.join("budget").join("db.sqlite")).unwrap();
-		veritas_actual::load(&conn).unwrap().data.category_meta
-			[&veritas_domain::CategoryId::new(id)]
-			.archived_on
+		on_disk(&scratch).category_meta[&veritas_domain::CategoryId::new(id)].archived_on
 	};
 	assert_eq!(
 		archived_on_disk(&old_car),

@@ -9,18 +9,12 @@ import VeritasCore
 struct CurrencyEdgeTests {
 	typealias F = AllFeatures
 
-	/// Closes the fixture, sets Actual's preferences in its file, and reopens it.
+	/// Sets Actual's preferences in an Actual file of the fixture and imports it again.
 	private func reopen(_ budget: RealBudget, with preferences: [String: String]) async throws {
-		let directory = try budget.directory
-		await budget.workspace.closeBudget()
-		for (id, value) in preferences {
-			try ActualDatabase.execute(
-				directory.appending(path: "db.sqlite"),
-				"INSERT OR REPLACE INTO preferences (id, value) VALUES ('\(id)', '\(value)')"
-			)
-		}
-		await budget.workspace.reopen(directory: directory)
-		try #require(budget.workspace.phase == .open)
+		let sql = preferences.map { id, value in
+			"INSERT OR REPLACE INTO preferences (id, value) VALUES ('\(id)', '\(value)')"
+		}.joined(separator: ";\n")
+		try await budget.reimport(editedWith: sql)
 	}
 
 	@Test func aBudgetThatHidesDecimalsShowsWholeAmountsButKeepsTheCentsItStores() async throws {
@@ -111,7 +105,7 @@ struct CurrencyEdgeTests {
 		// R-REL-5 is per session: switching budgets starts a new history.
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
-			let dollars = try budget.directory
+			let dollars = try budget.document
 			let screen = BudgetScreenModel(workspace: workspace, month: F.october)
 			await screen.load()
 			screen.beginEditing(F.groceries)
@@ -120,7 +114,7 @@ struct CurrencyEdgeTests {
 			#expect(workspace.canUndo)
 
 			await workspace.createBudget(CurrencySwitchTests.yen)
-			let yen = try budget.directory
+			let yen = try budget.document
 			#expect(!workspace.canUndo, "the yen budget has no history yet")
 			await workspace.undo()
 			let yenScreen = BudgetScreenModel(workspace: workspace)
@@ -131,12 +125,12 @@ struct CurrencyEdgeTests {
 			await yenScreen.commitEditing()
 			#expect(workspace.canUndo)
 
-			await workspace.reopen(directory: dollars)
+			await workspace.reopen(document: dollars)
 			#expect(!workspace.canUndo, "the dollar budget's undo history ended with its session")
 			await workspace.undo()
 			#expect(try await budget.monthFromDisk(F.october).row(F.groceries).budgeted == 20_000)
 
-			await workspace.reopen(directory: yen)
+			await workspace.reopen(document: yen)
 			let again = BudgetScreenModel(workspace: workspace)
 			await again.load()
 			#expect(try #require(again.sheet).row(envelope.id).budgeted == 500_000)

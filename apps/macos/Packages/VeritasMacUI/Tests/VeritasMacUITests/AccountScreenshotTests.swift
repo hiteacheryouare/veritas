@@ -16,7 +16,7 @@ struct AccountScreenshotTests {
 
 	private func workspace() async -> WorkspaceModel {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		return workspace
 	}
 

@@ -7,8 +7,8 @@ use veritas_domain::{
 };
 use veritas_domain::{EntityRef as CoreEntity, ReadOnlyReason, YearMonth};
 use veritas_session::{
-	AccountGroupKind, BackupResult, BudgetEntry, ChangeSet, Overview as CoreOverview,
-	OverviewGroup, RetentionPolicy, Snapshot, SnapshotReason,
+	AccountGroupKind, BackupResult, ChangeSet, Overview as CoreOverview, OverviewGroup,
+	RetentionPolicy, Snapshot, SnapshotReason,
 };
 
 use crate::{Month, ReadOnlyKind};
@@ -485,26 +485,6 @@ impl From<&CoreOverview> for Overview {
 				.iter()
 				.map(AccountGroupSummary::from)
 				.collect(),
-		}
-	}
-}
-
-/// One budget folder for the open-a-budget screen.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
-pub struct BudgetListing {
-	pub id: String,
-	pub name: Option<String>,
-	pub folder: String,
-	pub last_opened: Option<String>,
-}
-
-impl From<&BudgetEntry> for BudgetListing {
-	fn from(entry: &BudgetEntry) -> Self {
-		BudgetListing {
-			id: entry.id.clone(),
-			name: entry.name.clone(),
-			folder: entry.folder.display().to_string(),
-			last_opened: entry.last_opened.map(utc),
 		}
 	}
 }

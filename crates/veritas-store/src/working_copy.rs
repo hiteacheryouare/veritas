@@ -171,8 +171,50 @@ impl WorkingCopy {
 		})
 	}
 
+	/// Opens a working copy without writing anything to it, not even the
+	/// journal mode or a migration. A copy from a newer Veritas reports
+	/// `NewerVeritasSchema`; any other is `reason`, the caller's own.
+	pub fn open_read_only(path: &Path, reason: ReadOnlyReason) -> Result<WorkingCopy, CoreError> {
+		let conn = Connection::open_with_flags(
+			path,
+			OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+		)
+		.map_err(storage)?;
+		conn.busy_timeout(BUSY_TIMEOUT).map_err(storage)?;
+		if schema::application_id(&conn)? != schema::APPLICATION_ID {
+			return Err(CoreError::Storage(format!(
+				"{} isn't a Veritas working copy",
+				path.display()
+			)));
+		}
+		let reason = match schema::version(&conn)? {
+			Some(version) if version > LATEST_SCHEMA => ReadOnlyReason::NewerVeritasSchema,
+			_ => reason,
+		};
+		Ok(WorkingCopy {
+			conn,
+			access: Access::ReadOnly(reason),
+			path: path.to_path_buf(),
+		})
+	}
+
 	pub fn access(&self) -> Access {
 		self.access
+	}
+
+	/// `PRAGMA quick_check`, fast enough to run while opening. Empty means
+	/// the file looks sound.
+	pub fn quick_check(&self) -> Result<Vec<String>, CoreError> {
+		let mut statement = self.conn.prepare("PRAGMA quick_check").map_err(storage)?;
+		let rows = statement
+			.query_map([], |row| row.get::<_, String>(0))
+			.map_err(storage)?;
+		let problems: Vec<String> = rows.collect::<Result<_, _>>().map_err(storage)?;
+		Ok(if problems == ["ok"] {
+			Vec::new()
+		} else {
+			problems
+		})
 	}
 
 	pub fn path(&self) -> &Path {
@@ -253,6 +295,27 @@ impl WorkingCopy {
 					lineage_json(&saved.lineage),
 					saved.saved_by,
 					saved.saved_at
+				],
+			)
+			.map(|_| ())
+			.map_err(storage)
+	}
+
+	/// Puts back the `document` row a restore from a snapshot replaced: the
+	/// file's identity and the saves it has seen belong to the binding, not
+	/// to the budget's contents, so a restored budget still saves onto the
+	/// generation the document has on disk.
+	pub fn keep_document_row(&mut self, kept: &DocumentHeader) -> Result<(), CoreError> {
+		self.ensure_writable()?;
+		self.conn
+			.execute(
+				"UPDATE document SET budget_id = ?1, generation = ?2, lineage = ?3, saved_by = ?4, saved_at = ?5 WHERE id = 1",
+				params![
+					kept.budget_id,
+					kept.generation,
+					lineage_json(&kept.lineage),
+					kept.saved_by,
+					kept.saved_at
 				],
 			)
 			.map(|_| ())

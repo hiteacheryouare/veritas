@@ -25,9 +25,10 @@ struct WrappedRedactionWorstCaseTests {
 	@Test func aBudgetThatHidesDecimalsShowsNoAmountOnARedactedPage() async throws {
 		try await RealBudget.with { budget in
 			let directory = try budget.directory
+			let document = try budget.document
 			await budget.workspace.closeBudget()
-			try ActualDatabase.execute(directory.appending(path: "db.sqlite"), "INSERT OR REPLACE INTO preferences (id, value) VALUES ('hideFraction', 'true')")
-			await budget.workspace.reopen(directory: directory)
+			try ActualDatabase.executeNative(directory, "UPDATE budget SET hide_fraction = 1, hide_fraction_pref = 'true'")
+			await budget.workspace.reopen(document: document)
 			try #require(budget.workspace.phase == .open)
 			let format = budget.workspace.format
 			try #require(format.hidesDecimals)

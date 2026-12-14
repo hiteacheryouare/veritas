@@ -61,8 +61,8 @@ struct RealCoreForecastTests {
 
 	@Test func aWhatIfMovesNetWorthFromItsMonthOnNeverTheBandAndTouchesNoRealData() async throws {
 		try await RealBudget.with { budget in
-			let transactions = try budget.transactionRows()
-			let cells = try budget.sqlite("SELECT * FROM zero_budgets ORDER BY id")
+			let transactions = try await budget.transactionRows()
+			let cells = try await budget.sqlite("SELECT * FROM zero_budgets ORDER BY id")
 			let whatIfs = await whatIfs(budget)
 			let id = try await addTrip(whatIfs)
 			#expect(budget.workspace.comparedScenarios == [id], "a new what-if joins the compare")
@@ -82,10 +82,10 @@ struct RealCoreForecastTests {
 				#expect(moved.bandLow.map { $0 - moved.netWorth } == base.bandLow.map { $0 - base.netWorth })
 			}
 
-			#expect(try budget.transactionRows() == transactions)
-			#expect(try budget.sqlite("SELECT * FROM zero_budgets ORDER BY id") == cells)
-			#expect(try budget.sqlite("SELECT COUNT(*) FROM veritas_scenario") == [["1"]])
-			#expect(try budget.sqlite("SELECT COUNT(*) FROM veritas_scenario_event") == [["1"]])
+			#expect(try await budget.transactionRows() == transactions)
+			#expect(try await budget.sqlite("SELECT * FROM zero_budgets ORDER BY id") == cells)
+			#expect(try await budget.sqlite("SELECT COUNT(*) FROM veritas_scenario") == [["1"]])
+			#expect(try await budget.sqlite("SELECT COUNT(*) FROM veritas_scenario_event") == [["1"]])
 		}
 	}
 
@@ -139,7 +139,7 @@ struct RealCoreForecastTests {
 			#expect(await past.save(.oneTime(date: "2026-10-01", accountId: AllFeatures.checking, categoryId: nil, amount: -100)) == nil)
 			#expect(past.problem?.isEmpty == false)
 			#expect(model.scenarios.map(\.name) == ["Vacation"], "a refused event makes no what-if")
-			#expect(try budget.sqlite("SELECT COUNT(*) FROM veritas_scenario") == [["1"]])
+			#expect(try await budget.sqlite("SELECT COUNT(*) FROM veritas_scenario") == [["1"]])
 		}
 	}
 

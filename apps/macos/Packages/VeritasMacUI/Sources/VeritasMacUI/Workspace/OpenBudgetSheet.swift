@@ -2,72 +2,74 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// Budgets in the app's budgets folder, most recently opened first.
+/// Budget files opened on this Mac, most recently opened first, and Open
+/// Other… for any other `.veritas` file.
 struct OpenBudgetSheet: View {
-	let budgets: [BudgetListingItem]?
-	let open: (BudgetListingItem) -> Void
-	let delete: (BudgetListingItem) -> Void
+	let recents: RecentBudgets
+	let open: (RecentBudgets.Entry) -> Void
+	let openOther: () -> Void
+	let delete: (RecentBudgets.Entry) -> Void
 	@Environment(\.dismiss) private var dismiss
-	@State private var selection: BudgetListingItem.ID?
+	@State private var selection: RecentBudgets.Entry.ID?
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			Text("Open budget")
 				.font(.text(.title, weight: .semibold))
-			if let budgets {
-				if budgets.isEmpty {
-					Moment("No budgets yet", emoji: "📂")
-						.foregroundStyle(.textSecondary)
-				} else {
-					List(budgets, selection: $selection) { budget in
-						HStack {
-							Text(budget.name ?? RecentBudgetItems.untitled)
-							Spacer()
-							if let opened = budget.lastOpened {
-								Text(When.text(opened))
-									.font(.figures(.body))
-									.foregroundStyle(.textSecondary)
-							}
-						}
-						.accessibilityElement(children: .combine)
-						.accessibilityIdentifier("openBudget.\(budget.id)")
-					}
-					.scrollContentBackground(.hidden)
-					.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-					.frame(height: 220)
-					.contextMenu(forSelectionType: BudgetListingItem.ID.self) { ids in
-						if let budget = chosen(ids.first) {
-							Button("Delete…", role: .destructive) { delete(budget) }
-						}
-					} primaryAction: { ids in
-						chosen(ids.first).map(open)
-					}
-				}
+			if recents.entries.isEmpty {
+				Moment("No recent budgets", emoji: "📂")
+					.foregroundStyle(.textSecondary)
 			} else {
-				ProgressView().controlSize(.small)
+				List(recents.entries, selection: $selection) { budget in
+					HStack {
+						Text(budget.name ?? RecentBudgetItems.untitled)
+						Spacer()
+						Text(recents.isAvailable(budget) ? budget.place : "Missing")
+							.foregroundStyle(.textSecondary)
+					}
+					.opacity(recents.isAvailable(budget) ? 1 : 0.5)
+					.accessibilityElement(children: .combine)
+					.accessibilityIdentifier("openBudget.\(budget.name ?? RecentBudgetItems.untitled)")
+				}
+				.scrollContentBackground(.hidden)
+				.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
+				.frame(height: 220)
+				.contextMenu(forSelectionType: RecentBudgets.Entry.ID.self) { ids in
+					if let budget = chosen(ids.first) {
+						Button("Delete…", role: .destructive) { delete(budget) }
+					}
+				} primaryAction: { ids in
+					openable(ids.first).map(open)
+				}
 			}
 			HStack {
-				Button("Delete…", role: .destructive) { chosen(selection).map(delete) }
-					.disabled(chosen(selection) == nil)
+				Button("Delete…", role: .destructive) { openable(selection).map(delete) }
+					.disabled(openable(selection) == nil)
 					.accessibilityIdentifier("openBudget.delete")
+				Button("Open Other…", action: openOther)
+					.accessibilityIdentifier("openBudget.openOther")
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
 					.keyboardShortcut(.cancelAction)
-				Button("Open") { chosen(selection).map(open) }
+				Button("Open") { openable(selection).map(open) }
 					.buttonStyle(.borderedProminent)
 					.keyboardShortcut(.defaultAction)
-					.disabled(chosen(selection) == nil)
+					.disabled(openable(selection) == nil)
 					.accessibilityIdentifier("openBudget.open")
 			}
 		}
 		.padding(Spacing.s5)
 		.frame(width: 480)
-		.onAppear { selection = budgets?.first?.id }
-		.onChange(of: budgets) { selection = budgets?.first?.id }
+		.onAppear { selection = recents.entries.first(where: recents.isAvailable)?.id }
 		.containerIdentifier("sheet.openBudget")
 	}
 
-	private func chosen(_ id: BudgetListingItem.ID?) -> BudgetListingItem? {
-		budgets?.first { $0.id == id }
+	private func chosen(_ id: RecentBudgets.Entry.ID?) -> RecentBudgets.Entry? {
+		recents.entries.first { $0.id == id }
+	}
+
+	/// A file that's missing can't be opened or deleted from here.
+	private func openable(_ id: RecentBudgets.Entry.ID?) -> RecentBudgets.Entry? {
+		chosen(id).flatMap { recents.isAvailable($0) ? $0 : nil }
 	}
 }

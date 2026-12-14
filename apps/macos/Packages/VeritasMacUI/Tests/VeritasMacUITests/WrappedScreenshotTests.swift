@@ -21,7 +21,7 @@ struct WrappedScreenshotTests {
 
 	private func model(year: Int32 = 2026, today: String = today) async -> (WorkspaceModel, WrappedModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = WrappedModel(workspace: workspace, year: year, today: today)
 		await model.load()
 		return (workspace, model)
@@ -44,7 +44,7 @@ struct WrappedScreenshotTests {
 
 	@Test func theArchiveListsTheStubYearsByTheSeason() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let december = WrappedArchiveModel(workspace: workspace, today: "2026-12-05")
 		await december.load()
 		#expect(december.years == [2026, 2025])
@@ -141,7 +141,7 @@ struct WrappedScreenshotTests {
 
 	@Test func theArchivePage() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		for (name, today) in [("archive-december", "2026-12-05"), ("archive-november", "2026-11-15")] {
 			let archive = WrappedArchiveModel(workspace: workspace, today: today)
 			await archive.load()

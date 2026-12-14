@@ -1,6 +1,5 @@
 import AppKit
 import PDFKit
-import SQLite3
 import Testing
 import VeritasCore
 import VeritasKit
@@ -170,7 +169,7 @@ struct StatementPacketOnRealBudgetTests {
 		defer { defaults.removePersistentDomain(forName: suite) }
 		let marker = "packet-note-\(UUID().uuidString)"
 		try await withBudget(inserting: Self.spendingCard, settings: BookmarkedBudgetSettings(defaults: defaults)) { workspace in
-			let directory = try #require(workspace.overview?.directory)
+			let directory = try #require(workspace.overview?.document)
 			let model = StatementsModel(workspace: workspace, today: Self.today)
 			await model.show(.incomeStatement)
 			await model.setCustom(first: Month(year: 2025, month: 12), last: Month(year: 2026, month: 2))
@@ -197,9 +196,13 @@ struct StatementPacketOnRealBudgetTests {
 			await workspace.closeBudget()
 			let saved = try #require(BookmarkedBudgetSettings(defaults: defaults).statementPacket(for: directory, year: 2026), "kept after the budget closes")
 			#expect(saved == packetModel.packet, "the chart pages and notes survive the saved form")
-			let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+			let scratch = directory.deletingLastPathComponent().deletingLastPathComponent()
+			let files = try #require(FileManager.default.enumerator(at: scratch, includingPropertiesForKeys: [.isRegularFileKey]))
+				.compactMap { $0 as? URL }
+				.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
 			#expect(files.contains { $0.lastPathComponent == "db.sqlite" })
-			for file in files where !file.hasDirectoryPath {
+			#expect(files.contains { $0.pathExtension == "veritas" })
+			for file in files {
 				let bytes = try Data(contentsOf: file)
 				#expect(bytes.range(of: Data(marker.utf8)) == nil, "\(file.lastPathComponent) holds no packet text")
 			}
@@ -215,22 +218,10 @@ struct StatementPacketOnRealBudgetTests {
 	private func withBudget(inserting sql: String, settings: LocalBudgetSettings = InMemoryBudgetSettings(), _ body: (WorkspaceModel) async throws -> Void) async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
-		let fixture = URL(filePath: #filePath)
-			.deletingLastPathComponent()
-			.appending(path: "../../../../../../fixtures/synthetic/all-features.zip")
-			.standardizedFileURL
-		let workspace = WorkspaceModel(library: CoreBudgetLibrary(budgetsDirectory: budgets), localSettings: settings, format: MoneyFormat())
-		await workspace.importActualZip(fixture)
-		let directory = try #require(workspace.overview?.directory)
-		await workspace.closeBudget()
-		var db: OpaquePointer?
-		defer { sqlite3_close(db) }
-		try #require(sqlite3_open(directory.appending(path: "db.sqlite").path(percentEncoded: false), &db) == SQLITE_OK)
-		sqlite3_busy_timeout(db, 5_000)
-		try #require(sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK, "\(String(cString: sqlite3_errmsg(db)))")
-		sqlite3_close(db)
-		db = nil
-		await workspace.reopen(directory: directory)
+		let (library, panels) = RealBudgets.library(in: budgets)
+		let workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), panels: panels)
+		let edited = try RealBudgets.actualZip(RealBudgets.fixture("all-features"), editedWith: sql, in: budgets)
+		await workspace.importActualZip(edited)
 		try #require(workspace.phase == .open)
 		do {
 			try await body(workspace)

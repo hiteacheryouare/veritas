@@ -140,9 +140,6 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 	try session.setBackupFolder(folder: folder.path)
 	let file = try session.backUpNow()
 	#expect(try session.state().lastBackup?.file == file)
-
-	let listed = try listBudgets(budgetsDir: scratch.url.path)
-	#expect(listed.map(\.name) == [overview.budgetName])
 }
 
 @Test func creatingABudgetStartsItWithItsAccounts() async throws {

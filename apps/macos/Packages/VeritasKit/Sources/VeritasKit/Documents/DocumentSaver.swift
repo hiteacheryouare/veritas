@@ -1,0 +1,234 @@
+import Foundation
+import VeritasCore
+
+/// What the saver needs from an open working copy.
+public protocol DocumentWorkingCopy: AnyObject, Sendable {
+	/// A complete document at `url`, which must not exist, under a new generation.
+	func writeDocument(to url: URL, device: String) async throws -> DocumentHeader
+	/// The save landed: the next one starts from its generation.
+	func recordSaved(_ header: DocumentHeader) async throws
+}
+
+/// What the window says about the document while it's open.
+public enum DocumentNotice: Hashable, Sendable {
+	case changedOnDisk(name: String)
+	case inTrash(name: String)
+	case saveFailed(name: String, problem: String)
+
+	public var message: String {
+		switch self {
+		case .changedOnDisk(let name): DocumentWords.changedOnDisk(name)
+		case .inTrash(let name): DocumentWords.inTrash(name)
+		case .saveFailed(let name, let problem): DocumentWords.saveFailed(name, problem: problem)
+		}
+	}
+
+	/// Saving is over for this window: nothing is written to the file again.
+	public var stopsSaving: Bool {
+		if case .saveFailed = self { false } else { true }
+	}
+}
+
+public enum SaveOutcome: Hashable, Sendable {
+	case saved(generation: String)
+	case stopped(DocumentNotice)
+	case failed(String)
+}
+
+/// One document's saves (D85 section 1): write the working copy into a temp
+/// directory on the document's volume, record the new generation as pending,
+/// then inside one coordinated write check the file still carries the
+/// generation last saved or loaded and swap the new file in. Saves are
+/// serialized by the actor and run off the main thread.
+public actor DocumentSaver {
+	public private(set) var binding: DocumentBinding
+	public private(set) var notice: DocumentNotice?
+	private let store: BindingStore
+	private let files: any DocumentFiles
+	private let copy: any DocumentWorkingCopy
+	private let device: String
+	private let retryDelay: Duration
+	/// The URL this window holds security-scoped access to.
+	private var accessed: URL?
+
+	public init(
+		binding: DocumentBinding,
+		store: BindingStore,
+		files: any DocumentFiles,
+		copy: any DocumentWorkingCopy,
+		device: String = DeviceName.current,
+		retryDelay: Duration = .seconds(1)
+	) {
+		self.binding = binding
+		self.store = store
+		self.files = files
+		self.copy = copy
+		self.device = device
+		self.retryDelay = retryDelay
+		if binding.stopped == .changedOnDisk {
+			notice = .changedOnDisk(name: binding.name)
+		}
+	}
+
+	public var documentURL: URL { binding.documentURL }
+
+	/// Where the bookmark says the document is now. A stale bookmark, or one
+	/// that followed a rename, is made again at once.
+	public func locate() -> URL {
+		guard let resolved = try? files.resolve(binding.bookmark) else { return binding.documentURL }
+		let moved = resolved.url.standardizedFileURL.path(percentEncoded: false) != binding.documentURL.standardizedFileURL.path(percentEncoded: false)
+		if resolved.isStale || moved {
+			if let fresh = try? files.bookmark(for: resolved.url) {
+				binding.bookmark = fresh
+			}
+			binding.documentPath = resolved.url.path(percentEncoded: false)
+			try? store.save(binding)
+		}
+		hold(resolved.url)
+		return resolved.url
+	}
+
+	private func hold(_ url: URL) {
+		guard accessed?.standardizedFileURL != url.standardizedFileURL else { return }
+		if let accessed { files.stopAccessing(accessed) }
+		accessed = files.startAccessing(url) ? url : nil
+	}
+
+	/// Gives the file up: called once the window closes.
+	public func release() {
+		if let accessed { files.stopAccessing(accessed) }
+		accessed = nil
+	}
+
+	/// The working copy has every commit in the file, or nothing will ever
+	/// be written to it again: either way a relaunch has nothing to save first.
+	public func markClosed(cleanly: Bool) {
+		binding.closedCleanly = cleanly
+		try? store.save(binding)
+	}
+
+	/// The window has the working copy open for writing: until it closes
+	/// cleanly, a relaunch saves it first.
+	public func markOpen() throws {
+		binding.closedCleanly = false
+		try store.save(binding)
+	}
+
+	/// The file on disk carried the pending generation: this Mac's own save
+	/// landed before it could be recorded.
+	public func adoptLanded(_ header: DocumentHeader) async throws {
+		try await copy.recordSaved(header)
+		settle(header)
+		try store.save(binding)
+	}
+
+	/// A save that never landed: the file doesn't carry its generation.
+	public func clearPending() {
+		guard binding.pendingGeneration != nil else { return }
+		binding.pendingGeneration = nil
+		try? store.save(binding)
+	}
+
+	/// For a copy that became a separate budget: the next save writes it.
+	public func adopt(budgetID: String) throws {
+		binding.budgetID = budgetID
+		try store.save(binding)
+	}
+
+	public func save() async -> SaveOutcome {
+		if let notice, notice.stopsSaving { return .stopped(notice) }
+		let url = locate()
+		if files.isInTrash(url) {
+			let stop = DocumentNotice.inTrash(name: DocumentNames.name(of: url))
+			notice = stop
+			return .stopped(stop)
+		}
+		do {
+			try await adoptOwnLandedSave(at: url)
+			let outcome = try await attempt(at: url, retrying: true)
+			if case .saved = outcome { notice = nil }
+			return outcome
+		} catch {
+			let problem = Self.problem(error)
+			notice = .saveFailed(name: DocumentNames.name(of: url), problem: problem)
+			return .failed(problem)
+		}
+	}
+
+	/// A swap that landed but was never recorded is this Mac's own save, not a change from elsewhere.
+	private func adoptOwnLandedSave(at url: URL) async throws {
+		guard let pending = binding.pendingGeneration,
+			case .valid(let onDisk)? = try? files.readHeader(at: url),
+			onDisk.generation == pending
+		else { return }
+		try await adoptLanded(onDisk)
+	}
+
+	private struct ChangedOnDisk: Error {}
+
+	private func attempt(at url: URL, retrying: Bool) async throws -> SaveOutcome {
+		let directory = try files.replacementDirectory(for: url)
+		defer { files.remove(directory) }
+		let temp = directory.appending(path: url.lastPathComponent)
+		let header = try await copy.writeDocument(to: temp, device: device)
+		binding.pendingGeneration = header.generation
+		try store.save(binding)
+		let expected = binding.lastGeneration
+		do {
+			try files.replace(url, with: temp) { writable in
+				guard let expected else { return }
+				guard case .valid(let onDisk) = try files.uncoordinatedHeader(at: writable), onDisk.generation == expected else {
+					throw ChangedOnDisk()
+				}
+			}
+		} catch is ChangedOnDisk {
+			binding.pendingGeneration = nil
+			binding.stopped = .changedOnDisk
+			try? store.save(binding)
+			let stop = DocumentNotice.changedOnDisk(name: DocumentNames.name(of: url))
+			notice = stop
+			return .stopped(stop)
+		} catch where Self.isPermissionError(error) {
+			// Apple's DTS: a sporadic 513 from cleanup after the swap already landed.
+			if case .valid(let onDisk)? = try? files.readHeader(at: url), onDisk.generation == header.generation {
+				return try await landed(header, at: url)
+			}
+			binding.pendingGeneration = nil
+			try? store.save(binding)
+			guard retrying else { throw error }
+			try? await Task.sleep(for: retryDelay)
+			return try await attempt(at: url, retrying: false)
+		}
+		return try await landed(header, at: url)
+	}
+
+	private func landed(_ header: DocumentHeader, at url: URL) async throws -> SaveOutcome {
+		try await copy.recordSaved(header)
+		settle(header)
+		if let fresh = try? files.bookmark(for: url) {
+			binding.bookmark = fresh
+		}
+		binding.documentPath = url.path(percentEncoded: false)
+		try store.save(binding)
+		return .saved(generation: header.generation)
+	}
+
+	private func settle(_ header: DocumentHeader) {
+		binding.budgetID = header.budgetId
+		binding.lastGeneration = header.generation
+		binding.lineage = header.lineage
+		binding.pendingGeneration = nil
+	}
+
+	static func isPermissionError(_ error: any Error) -> Bool {
+		let error = error as NSError
+		if error.domain == NSCocoaErrorDomain, error.code == NSFileWriteNoPermissionError { return true }
+		return (error.userInfo[NSUnderlyingErrorKey] as? NSError).map(isPermissionError) ?? false
+	}
+
+	static func problem(_ error: any Error) -> String {
+		if let error = error as? DocumentError { return error.message }
+		if let error = error as? FfiError { return ErrorPresentation.coreMessage(error) }
+		return (error as NSError).localizedDescription
+	}
+}

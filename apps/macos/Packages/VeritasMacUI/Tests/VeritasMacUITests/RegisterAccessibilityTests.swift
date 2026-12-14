@@ -12,7 +12,7 @@ import VeritasKit
 struct RegisterAccessibilityTests {
 	private func register() async -> (RegisterModel, NSView, NSWindow) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = RegisterModel(workspace: workspace, scope: .account(accountId: "checking"))
 		await model.load()
 		let host = NSHostingView(rootView: RegisterTable(model: model, open: { _ in }, delete: { _ in }).frame(width: 1100, height: 700))

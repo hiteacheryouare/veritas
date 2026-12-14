@@ -107,7 +107,7 @@ struct RealCoreGoalJourneyTests {
 			let bigger = try #require(goals.open.first { $0.name == "Bigger laptop" })
 			#expect(bigger.suggestedMonthly == nil, "no target date, no suggestion")
 
-			let transactions = try budget.transactionRows()
+			let transactions = try await budget.transactionRows()
 			await screen.load()
 			let groceries = try #require(screen.sheet).row(F.groceries)
 			let preview = try #require(await goals.preview(close: laptop, releaseTo: F.groceries))
@@ -128,7 +128,7 @@ struct RealCoreGoalJourneyTests {
 			#expect(try after.row(laptop.categoryId).budgeted == 150_000 - 2_000)
 			#expect(try after.row(F.groceries).budgeted == groceries.budgeted + 2_000)
 			#expect(try after.row(F.groceries).available == preview.destinationAvailableAfter)
-			#expect(try budget.transactionRows() == transactions, "GOAL-1: closing never touches a transaction")
+			#expect(try await budget.transactionRows() == transactions, "GOAL-1: closing never touches a transaction")
 
 			await goals.reopen(laptop)
 			laptop = try #require(goals.open.first { $0.id == laptop.id })

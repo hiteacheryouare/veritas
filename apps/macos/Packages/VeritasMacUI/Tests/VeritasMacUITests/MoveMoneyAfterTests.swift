@@ -11,7 +11,7 @@ import VeritasKit
 struct MoveMoneyAfterTests {
 	@Test func typingAnAmountShowsTheBalanceAfterTheMove() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = MoveMoneyModel(workspace: workspace, fromID: "checking")
 		let sheet = try await HostedSheet(model: model)
 		model.toID = "brokerage"

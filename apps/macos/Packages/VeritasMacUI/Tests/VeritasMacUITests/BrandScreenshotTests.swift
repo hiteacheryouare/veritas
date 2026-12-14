@@ -89,7 +89,7 @@ struct BrandScreenshotTests {
 	}
 
 	@Test func theGraphReadsTheCoresPlacement() {
-		let overview = BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [
+		let overview = BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [
 			SidebarGroup(name: "Cash", accounts: [SidebarAccount(id: "checking", name: "Checking", balance: -2_000)]),
 			SidebarGroup(name: "Loans", accounts: [SidebarAccount(id: "mortgage", name: "Mortgage", balance: -980_000)], isLiability: true)
 		])

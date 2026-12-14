@@ -154,12 +154,12 @@ struct BudgetScreenTests {
 	@Test func foldedGroupsAreRememberedAcrossLaunchesAndStartOpen() async {
 		let local = InMemoryBudgetSettings()
 		let first = WorkspaceModel(library: BudgetFakeLibrary(session: session), localSettings: local, format: MoneyFormat())
-		await first.reopen(directory: URL(filePath: "/tmp/budget"))
+		await first.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(first.collapsedGroups.isEmpty)
 		first.setCollapsedGroups(["housing"])
 
 		let relaunched = WorkspaceModel(library: BudgetFakeLibrary(session: session), localSettings: local, format: MoneyFormat())
-		await relaunched.reopen(directory: URL(filePath: "/tmp/budget"))
+		await relaunched.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(relaunched.collapsedGroups == ["housing"])
 	}
 
@@ -180,7 +180,7 @@ struct BudgetScreenTests {
 
 	@Test func par_1_openingTheScreenRefreshesTheMonthsBeforeReadingTheSheet() async {
 		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let screen = BudgetScreenModel(workspace: workspace, month: BudgetFakeSession.month)
 		await screen.open()
 		#expect(session.reads == ["range", "month"])
@@ -288,7 +288,7 @@ struct BudgetScreenTests {
 			Self.goal("vet", state: .closed, available: 0, target: 120_000)
 		]
 		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()
 		#expect(goals.open.map(\.id) == ["laptop", "tires"])
@@ -303,7 +303,7 @@ struct BudgetScreenTests {
 		session.goals = [Self.goal("laptop", state: .active, available: 400, target: 1_000)]
 		session.holdsGoals = true
 		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let goals = GoalsScreenModel(workspace: workspace)
 		let older = Task { await goals.load() }
 		while session.heldGoalReads < 1 { await Task.yield() }
@@ -322,7 +322,7 @@ struct BudgetScreenTests {
 	@Test func aSlowReloadNeverTakesTheScreenBackAMonth() async {
 		session.echoesMonth = true
 		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let october = Month(year: 2026, month: 10)
 		let screen = BudgetScreenModel(workspace: workspace, month: october)
 		await screen.load()
@@ -340,7 +340,7 @@ struct BudgetScreenTests {
 	@Test func movingToAMonthWhereTheEnvelopeIsFineNeverGlowsIt() async throws {
 		session.echoesMonth = true
 		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let october = Month(year: 2026, month: 10)
 		let screen = BudgetScreenModel(workspace: workspace, month: october)
 		await screen.load()
@@ -372,7 +372,7 @@ struct BudgetScreenTests {
 		session.goals = (1...6).map { Self.goal("open\($0)", state: .active, available: 0, target: 100) }
 			+ (1...2).map { Self.goal("closed\($0)", state: .closed, available: 0, target: 100) }
 		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()
 		var visited: [String?] = []
@@ -528,7 +528,7 @@ struct BudgetScreenTests {
 
 	private func openScreen() async -> BudgetScreenModel {
 		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let screen = BudgetScreenModel(workspace: workspace, month: BudgetFakeSession.month)
 		await screen.load()
 		return screen
@@ -596,7 +596,7 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
+		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
 	}
 
 	@Guarded var undos = 0
@@ -656,9 +656,9 @@ final class BudgetFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	}
 
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
-	func open(directory: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { session }
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { session }
+	func open(document: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
