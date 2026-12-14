@@ -21,6 +21,7 @@ serde_json.workspace = true
 [dev-dependencies]
 criterion.workspace = true
 proptest.workspace = true
+veritas-store = { path = "../veritas-store" }
 
 [[bench]]
 name = "open_import_export"

@@ -1,13 +1,15 @@
 #![allow(
 	clippy::unwrap_used,
 	clippy::expect_used,
+	clippy::panic,
 	reason = "a benchmark fails by panicking"
 )]
 
 //! R-PERF-1 (core portion: open a 100k-transaction budget until it takes
 //! commands), R-PERF-2 (core portion: a budget cell edit, committed, then the
 //! month as the Budget screen reads it) and R-PERF-5 (import and export of the
-//! same budget as an Actual zip), on fixtures/synthetic/perf-100k. Measure on an idle machine:
+//! same budget as an Actual zip), and D85's save of the same budget as a
+//! native document, on fixtures/synthetic/perf-100k. Measure on an idle machine:
 //! `cargo bench -p veritas-session`.
 
 use std::path::{Path, PathBuf};
@@ -176,7 +178,31 @@ fn benches(c: &mut Criterion) {
 				.unwrap()
 		});
 	});
+
+	let native = match veritas_actual::import_actual_zip_as_document(
+		&fixture(),
+		&root.join("native.veritas-wc"),
+	)
+	.unwrap()
+	{
+		veritas_actual::DocumentImport::Imported(imported) => imported.working_copy,
+		veritas_actual::DocumentImport::Refused(audit) => panic!("import refused: {audit:?}"),
+	};
+	group.bench_function("D85 save a native document", |b| {
+		b.iter_custom(|iters| {
+			let mut total = Duration::ZERO;
+			for _ in 0..iters {
+				let to = root.join("saved.veritas");
+				let started = Instant::now();
+				veritas_store::write_document(&native, &to, "bench").unwrap();
+				total += started.elapsed();
+				std::fs::remove_file(&to).unwrap();
+			}
+			total
+		});
+	});
 	group.finish();
+	drop(native);
 	drop(session);
 	std::fs::remove_dir_all(&root).unwrap();
 }

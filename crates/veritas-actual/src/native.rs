@@ -1,0 +1,314 @@
+//! Actual as an adapter to the native store (D85 section 3): an Actual zip
+//! imported into a native working copy, a native budget exported to an
+//! Actual zip by replay with a self-check, and a new budget made natively.
+
+use std::path::Path;
+
+use veritas_domain::{
+	BudgetData, Change, CivilDate, CoreError, Delta, EntityRef, NewBudget, NextDateReset,
+};
+use veritas_store::{Access, DateWriteKind, OriginFile, ScheduleDateWrite, WorkingCopy, new_id};
+
+use crate::archive::BudgetArchive;
+use crate::canonical::json;
+use crate::export::{export_metadata, partial_path, write_zip};
+use crate::manifest::Manifest;
+use crate::scratch::ScratchDir;
+use crate::{AuditReport, LoadReport, Loaded};
+
+fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
+	CoreError::Io(format!("{}: {error}", path.display()))
+}
+
+/// An Actual zip, now a native working copy under a new budget id.
+pub struct ImportedDocument {
+	pub working_copy: WorkingCopy,
+	pub data: BudgetData,
+	/// What the invariant audit found. Never damage: that refuses the import.
+	pub audit: AuditReport,
+	/// Rows the Actual reader couldn't represent. They stay in the origin,
+	/// untouched, so an export writes them back.
+	pub report: LoadReport,
+}
+
+pub enum DocumentImport {
+	Imported(Box<ImportedDocument>),
+	/// SQLite found the zip's database damaged. Nothing was kept.
+	Refused(AuditReport),
+}
+
+/// Imports an Actual export into a new native working copy at
+/// `working_copy`, which must not exist: the zip is unpacked under Actual's
+/// own limits (R-IO-1), its files are stored as the origin, and what
+/// today's reader reads from it, `veritas_*` tables included, is written
+/// through the native store. Every import mints a new budget id, so the same
+/// zip imported twice gives two budgets. A file from a newer Actual imports
+/// read-write when every migration Veritas doesn't know is after Actual's
+/// additive-only cutoff (D85 section 3). The zip is only read; nothing is
+/// left at `working_copy` unless the import succeeds.
+pub fn import_actual_zip_as_document(
+	zip_path: &Path,
+	working_copy: &Path,
+) -> Result<DocumentImport, CoreError> {
+	let mut archive = BudgetArchive::open(zip_path)?;
+	let metadata = archive.metadata_bytes()?;
+	json::parse(&String::from_utf8_lossy(&metadata))
+		.map_err(|reason| CoreError::NotAnActualBudget(reason.to_owned()))?;
+	let scratch = ScratchDir::new("import")?;
+	let db_path = scratch.path().join("db.sqlite");
+	archive.extract_db(&db_path)?;
+
+	let conn = crate::open_read_only(&db_path)?;
+	// The file is a fresh copy in a private folder, so anything SQLite can't
+	// read in it is damage it found, not a failure of this Mac.
+	let problems = match crate::integrity_check(&conn) {
+		Err(CoreError::Storage(reason)) => vec![reason],
+		checked => checked?,
+	};
+	if !problems.is_empty() {
+		return Ok(DocumentImport::Refused(AuditReport::from_integrity(
+			problems,
+		)));
+	}
+	match Manifest::supported()?.check(&crate::migration_ids(&conn)?)? {
+		Access::ReadWrite
+		| Access::ReadOnly(veritas_domain::ReadOnlyReason::NewerActualVersion) => {}
+		Access::ReadOnly(reason) => return Err(CoreError::ReadOnly(reason)),
+	}
+	let loaded = crate::load(&conn)?;
+	drop(conn);
+	let audit = crate::audit(&loaded);
+	let db = std::fs::read(&db_path).map_err(|error| io_error(&db_path, &error))?;
+	let copy = WorkingCopy::create(
+		working_copy,
+		&loaded.data,
+		&[(OriginFile::Db, &db), (OriginFile::Metadata, &metadata)],
+	)?;
+	Ok(DocumentImport::Imported(Box::new(ImportedDocument {
+		working_copy: copy,
+		data: loaded.data,
+		audit,
+		report: loaded.report,
+	})))
+}
+
+/// Makes a new budget as a native working copy at `working_copy`: the same
+/// starter categories and accounts as [`crate::create_budget`], with no
+/// origin database, so it exports onto the pinned template.
+pub fn create_budget_document(
+	working_copy: &Path,
+	budget: &NewBudget,
+	today: CivilDate,
+) -> Result<(WorkingCopy, BudgetData), CoreError> {
+	let scratch = ScratchDir::new("create")?;
+	let dir = scratch.path().join(new_id());
+	std::fs::create_dir(&dir).map_err(|error| io_error(&dir, &error))?;
+	let made = crate::create_budget(&dir, budget, today)?;
+	let data = crate::load(&crate::open_read_only(&made.db_path)?)?.data;
+	let metadata = std::fs::read(&made.metadata_path)
+		.map_err(|error| io_error(&made.metadata_path, &error))?;
+	let copy = WorkingCopy::create(working_copy, &data, &[(OriginFile::Metadata, &metadata)])?;
+	Ok((copy, data))
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum DocumentExport {
+	/// The zip is at the requested path. The produced file passed the self-check
+	/// and its audit found no damage; anything else the audit found is here.
+	Exported(AuditReport),
+	/// SQLite found the produced file damaged. Nothing was written.
+	Refused(AuditReport),
+	/// The produced file reads back differently from the budget, here. Nothing
+	/// was written.
+	Mismatch { entity: String },
+}
+
+/// The budget as it exports: every row derived from native state written as
+/// the transaction it exports to, with its exported id. Phase B has none yet;
+/// D88's valuation adjustments are the first.
+fn materialized(data: BudgetData) -> BudgetData {
+	data
+}
+
+/// The working copy's schedule date writes as the change log replay reads.
+fn date_log(native: &BudgetData, writes: &[ScheduleDateWrite]) -> Vec<Change> {
+	writes
+		.iter()
+		.filter_map(|write| match write.kind {
+			DateWriteKind::Reset => Some(Change::NextDateReset(Delta {
+				key: write.schedule.clone(),
+				before: None,
+				after: Some(NextDateReset {
+					schedule: write.schedule.clone(),
+					date: write.next_date,
+				}),
+			})),
+			DateWriteKind::Local => native.schedules.get(&write.schedule).map(|schedule| {
+				let mut row = schedule.clone();
+				row.next_date = write.next_date;
+				Change::Schedule(Delta {
+					key: write.schedule.clone(),
+					before: None,
+					after: Some(row),
+				})
+			}),
+		})
+		.collect()
+}
+
+fn describe(entity: &EntityRef) -> String {
+	match entity {
+		EntityRef::Account(id) => format!("account {id}"),
+		EntityRef::AccountGroup(id) => format!("account group {id}"),
+		EntityRef::CategoryGroup(id) => format!("category group {id}"),
+		EntityRef::Category(id) => format!("category {id}"),
+		EntityRef::Payee(id) => format!("payee {id}"),
+		EntityRef::Transaction(id) => format!("transaction {id}"),
+		EntityRef::BudgetCell(month, category) => {
+			format!("the {month} budget of category {category}")
+		}
+		EntityRef::Hold(month) => format!("the {month} hold"),
+		EntityRef::Rule(id) => format!("rule {id}"),
+		EntityRef::Schedule(id) => format!("schedule {id}"),
+		EntityRef::Tag(id) => format!("tag {id}"),
+		EntityRef::Note(id) => format!("note {id}"),
+		EntityRef::CategoryMapping(id) => format!("the mapping of category {id}"),
+		EntityRef::PayeeMapping(id) => format!("the mapping of payee {id}"),
+		EntityRef::CategoryMeta(id) => format!("the Veritas details of category {id}"),
+		EntityRef::AccountMeta(id) => format!("the Veritas details of account {id}"),
+		EntityRef::TransactionMeta(id) => format!("the Veritas details of transaction {id}"),
+		EntityRef::LoanPaymentPart(id) => format!("loan payment part {id}"),
+		EntityRef::TaxTag(tag) => format!("the tax bucket of tag {tag}"),
+		EntityRef::Setting(key) => format!("setting {}", key.id()),
+		EntityRef::Format => "the number format".to_owned(),
+		EntityRef::Goal(id) => format!("goal {id}"),
+		EntityRef::CustomReport(id) => format!("custom report {id}"),
+		EntityRef::DashboardPage(id) => format!("dashboard page {id}"),
+		EntityRef::Widget(id) => format!("widget {id}"),
+		EntityRef::Scenario(id) => format!("scenario {id}"),
+		EntityRef::WidgetOverride(id) => format!("the Veritas card of widget {id}"),
+		EntityRef::MigrationApplied(key) => format!("upgrade record {key}"),
+		EntityRef::AccountIdentity(id) => format!("the icon of account {id}"),
+		EntityRef::CategoryEmoji(id) => format!("the emoji of category {id}"),
+		EntityRef::ImportSource(id) => format!("the import source of transaction {id}"),
+	}
+}
+
+/// The first entity where what the export file reads back as differs from
+/// the budget, or `None` when they agree on every modeled entity.
+fn first_difference(budget: &BudgetData, read_back: &BudgetData) -> Option<String> {
+	match crate::replay::diff(read_back, budget, &[]) {
+		Ok(changes) => changes.first().map(|change| describe(&change.entity())),
+		Err(CoreError::Invalid(reason)) => Some(
+			reason
+				.strip_prefix(crate::replay::UNWRITABLE)
+				.unwrap_or(&reason)
+				.to_owned(),
+		),
+		Err(_) => Some("the budget".to_owned()),
+	}
+}
+
+/// Writes an Actual export of the working copy's budget to `to` (D85 section
+/// 3): its origin, or the pinned template for a budget made in Veritas,
+/// with the native state replayed onto it. Before anything is published the
+/// produced file is read back with the Actual reader and compared on every
+/// modeled entity, then integrity-checked and audited; a difference or
+/// damage refuses the export and `to` is left as it was. The zip is written
+/// beside `to` and renamed into place, so `to` is the old file or the whole
+/// new one.
+pub fn export_document_to_actual_zip(
+	working_copy: &WorkingCopy,
+	to: &Path,
+) -> Result<DocumentExport, CoreError> {
+	let budget = materialized(working_copy.load()?);
+	let log = date_log(&budget, &working_copy.schedule_date_writes()?);
+	let origin_db = working_copy.origin(OriginFile::Db)?;
+	let metadata = working_copy.origin(OriginFile::Metadata)?.ok_or_else(|| {
+		CoreError::Internal("the budget has no Actual metadata.json to export".to_owned())
+	})?;
+
+	let scratch = ScratchDir::new("export")?;
+	let replayed = scratch.path().join("origin.sqlite");
+	let origin_db = origin_db.as_deref().unwrap_or(crate::TEMPLATE_DB);
+	std::fs::write(&replayed, origin_db).map_err(|error| io_error(&replayed, &error))?;
+	let metadata_path = scratch.path().join("metadata.json");
+	std::fs::write(&metadata_path, &metadata).map_err(|error| io_error(&metadata_path, &error))?;
+	match crate::replay::replay_onto(&replayed, &budget, &log) {
+		Err(CoreError::Invalid(reason)) if reason.starts_with(crate::replay::UNWRITABLE) => {
+			return Ok(DocumentExport::Mismatch {
+				entity: reason[crate::replay::UNWRITABLE.len()..].to_owned(),
+			});
+		}
+		replayed => replayed?,
+	}
+
+	let conn = crate::open_read_only(&replayed)?;
+	let problems = crate::integrity_check(&conn)?;
+	if !problems.is_empty() {
+		return Ok(DocumentExport::Refused(AuditReport::from_integrity(
+			problems,
+		)));
+	}
+	let read_back: Loaded = crate::load(&conn)?;
+	drop(conn);
+	if let Some(entity) = first_difference(&budget, &read_back.data) {
+		return Ok(DocumentExport::Mismatch { entity });
+	}
+	if read_back.data != budget {
+		return Ok(DocumentExport::Mismatch {
+			entity: "the budget".to_owned(),
+		});
+	}
+	let audit = crate::audit(&read_back);
+
+	let db_copy = scratch.path().join("db.sqlite");
+	crate::export_copy(&replayed, None, &db_copy)?;
+	let partial = partial_path(to)?;
+	let written = export_metadata(&metadata_path)
+		.and_then(|metadata| write_zip(&partial, &db_copy, &metadata))
+		.and_then(|()| std::fs::rename(&partial, to).map_err(|error| io_error(to, &error)));
+	if written.is_err() {
+		let _ = std::fs::remove_file(&partial);
+	}
+	written.map(|()| DocumentExport::Exported(audit))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use veritas_domain::{AccountId, BudgetType, ScheduleId};
+
+	#[test]
+	fn the_self_check_names_the_entity_that_differs() {
+		let mut budget = BudgetData::empty(BudgetType::Envelope);
+		let read_back = budget.clone();
+		assert_eq!(first_difference(&budget, &read_back), None);
+		budget
+			.notes
+			.insert("account-a".to_owned(), Some("x".to_owned()));
+		assert_eq!(
+			first_difference(&budget, &read_back).as_deref(),
+			Some("note account-a")
+		);
+		let mut typed = read_back.clone();
+		typed
+			.account_types
+			.insert(AccountId::new("a"), "savings".to_owned());
+		assert_eq!(
+			first_difference(&typed, &read_back).as_deref(),
+			Some("account types")
+		);
+	}
+
+	#[test]
+	fn a_local_write_for_a_schedule_the_budget_lacks_is_dropped() {
+		let budget = BudgetData::empty(BudgetType::Envelope);
+		let writes = [ScheduleDateWrite {
+			schedule: ScheduleId::new("gone"),
+			kind: DateWriteKind::Local,
+			next_date: None,
+		}];
+		assert!(date_log(&budget, &writes).is_empty());
+	}
+}

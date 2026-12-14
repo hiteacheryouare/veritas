@@ -80,6 +80,7 @@ Measured on an M3 Pro at `b12a8c2`, release build, perf-100k (100k transactions)
 | R-PERF-3 | Register scrolls at 120 Hz with no hitches | GitHub runner: the next page while scrolling (47,479 rows) takes 0.12 ms. | **partial.** The core fetch fits in a frame on the runner. Scrolling smoothness in the table is unmeasured; Ryan to check with Instruments. |
 | R-PERF-4 | Typical report ≤ 100 ms; year-long Sankey or forecast ≤ 500 ms | GitHub runner, 2026-11-25 at #105's 1490baa, timed once the open check has finished. Right after classifying the whole budget again (a category rename): net profit for 12 months 59 ms, net worth 51, cash flow 80, balance sheet 52, owner's equity 49, tax summary 44, the default dashboard 50, a year's Sankey 142. Right after a transaction edit, which updates the classification in place: 13, 10, 12, 12, 10, 11, 49 and 96 ms. A full classification takes about 48 ms there (one month's net profit after a rename), against 7 ms after a transaction edit. The every-card page takes 180–185 ms, warm or right after a transaction edit, and each card's marginal cost is at most 48 ms. With nothing cached, the reports take 36–48 ms and the Sankey 72 ms. | **proven** on the runner under the Architect's reading of PLAN line 245 (2026-11-21) and ruling on the gate (2026-11-25): each report ≤ 100 ms both right after classifying again and right after a transaction edit, each card and the default dashboard ≤ 100 ms, the every-card page ≤ 500 ms. Before #105, reports after an edit took 46–123 ms there, as every edit classified the whole budget again. |
 | R-PERF-5 | Import or export of a 100k zip ≤ 3 s | GitHub runner: import 0.79 s, export 0.66 s. | **proven** on the runner. Export was 3.15 s there before the speed-up (dbe2d16). |
+| D85 save | Saving a 100k native document ≤ 1 s (D85 risk 5: `VACUUM INTO` a temp file, `journal_mode=DELETE`, fsync, new generation) | Local release build, 2026-12-13, D85 Phase B part 1: median 234 ms (`open_import_export` bench, "D85 save a native document"). | **pending** the runner's first `perf` job with this bench. The budget is half the 2-second save debounce, so a save always finishes well before the next one is due. |
 
 **The CI gate.** CI's `perf` job runs `cargo xtask perf` on an Apple Silicon runner, in a release build. Every check runs, and then every budget that was exceeded is listed together.
 - **R-PERF-4:** the job runs the release R-PERF-4 tests (`reports_perf.rs`, `dashboard_perf.rs`). `reports_perf` times each report on both of the app's paths, and each must meet its budget on both (the Architect's ruling of 2026-11-25):
@@ -89,12 +90,13 @@ Measured on an M3 Pro at `b12a8c2`, release build, perf-100k (100k transactions)
   Two ratio checks prove the in-place update happens: one month's net profit after a transaction edit, and after a budget edit, must each cost under a third of one after classifying again. `dashboard_perf` times the dashboards warm and each card's marginal cost, and prints the every-card page right after a transaction edit without asserting it (180 ms on the runner, against its 500 ms budget). Both follow PLAN line 245 ("Typical report ≤ 100 ms; year-long Sankey or forecast ≤ 500 ms"), as the Architect read it on 2026-11-21:
   - each report, each card's marginal cost, and the default dashboard: ≤ 100 ms;
   - the page with every native card, year-long Sankey and forecast cards among them: ≤ 500 ms.
-- **R-PERF-1, 2, 3 and 5:** the criterion benches run, and the gate reads each median from criterion's `estimates.json`. A bench takes 10 to 100 samples after a warm-up, so one slow sample on a shared runner doesn't move the median.
+- **R-PERF-1, 2, 3 and 5, and the D85 save:** the criterion benches run, and the gate reads each median from criterion's `estimates.json`. A bench takes 10 to 100 samples after a warm-up, so one slow sample on a shared runner doesn't move the median.
 - **What's gated:**
   - open until editable ≤ 400 ms;
   - a budget cell edit, a recompute and an envelope set to its average ≤ 16 ms;
   - a register page while scrolling ≤ 8.33 ms (one 120 Hz frame);
-  - import and export ≤ 3 s.
+  - import and export ≤ 3 s;
+  - saving a native document ≤ 1 s.
 
 Reports measured with nothing cached are printed against 100 ms and 500 ms, but they don't gate.
 

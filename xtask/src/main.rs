@@ -516,7 +516,7 @@ struct Budget {
 /// One frame at 120 Hz (R-PERF-3).
 const FRAME_MS: f64 = 1000.0 / 120.0;
 
-const BUDGETS: [Budget; 8] = [
+const BUDGETS: [Budget; 9] = [
 	Budget {
 		id: "R-PERF-1",
 		prefix: "perf-100k/R-PERF-1 open until editable",
@@ -556,6 +556,11 @@ const BUDGETS: [Budget; 8] = [
 		id: "R-PERF-5",
 		prefix: "perf-100k/R-PERF-5 export an Actual zip",
 		most_ms: 3000.0,
+	},
+	Budget {
+		id: "D85",
+		prefix: "perf-100k/D85 save a native document",
+		most_ms: 1000.0,
 	},
 ];
 

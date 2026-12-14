@@ -11,8 +11,8 @@ mod import;
 mod load;
 mod manifest;
 mod metadata;
+mod native;
 mod new_budget;
-#[cfg(feature = "replay")]
 pub mod replay;
 mod schema;
 mod scratch;
@@ -35,6 +35,10 @@ pub use import::{ImportOutcome, ImportedBudget, import_actual_zip, open_budget};
 pub use load::{LoadReport, Loaded, SkippedRow, load};
 pub use manifest::Manifest;
 pub use metadata::{last_schedule_run, set_last_schedule_run};
+pub use native::{
+	DocumentExport, DocumentImport, ImportedDocument, create_budget_document,
+	export_document_to_actual_zip, import_actual_zip_as_document,
+};
 pub use new_budget::create_budget;
 pub use schema::VERITAS_SCHEMA_VERSION;
 pub use starter::{StarterCategory, StarterGroup, veritas_starter_set};

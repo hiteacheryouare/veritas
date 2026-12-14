@@ -20,11 +20,13 @@ use chrono::NaiveDate;
 use serde_json::{Value, json};
 use veritas_actual::{Access, Store};
 use veritas_actual::{
-	ExportOutcome, ImportOutcome, canonical_dump_of_actual_tables, export_actual_zip,
-	import_actual_zip,
+	DocumentExport, DocumentImport, ExportOutcome, ImportOutcome, canonical_dump_of_actual_tables,
+	export_actual_zip, export_document_to_actual_zip, import_actual_zip,
+	import_actual_zip_as_document,
 };
 use veritas_ffi::{CancelToken, Session};
 use veritas_reports::{CustomReport, QueryRow, report_range, report_rows};
+use veritas_store::{Checked as Loading, load_document, write_document};
 
 #[allow(
 	clippy::unwrap_used,
@@ -82,12 +84,13 @@ fn shadow(zip: &Path, scratch: &Path) -> Checked<bool> {
 	let oracle = Oracle::new()?;
 	let today = oracle.today.clone();
 	let round_trip = round_trip(&oracle, zip, scratch)?;
+	let native = native_round_trip(&oracle, zip, scratch)?;
 	let (session, exported) = open_in_veritas(zip, scratch, &today)?;
 	let dump = oracle.json(&["dump", &text(&exported)])?;
 	let months = months(&session, &dump, &today)?;
 	let widgets = widgets(&oracle, &session, &exported, &dump, scratch)?;
 	let reports = custom_reports(&oracle, zip, scratch)?;
-	Ok(round_trip && months && widgets && reports)
+	Ok(round_trip && native && months && widgets && reports)
 }
 
 fn text(path: &Path) -> String {
@@ -181,13 +184,85 @@ fn round_trip(oracle: &Oracle, zip: &Path, scratch: &Path) -> Checked<bool> {
 	}
 	drop(store);
 
-	let before = canonical_dump_of_actual_tables(zip).map_err(|_| Stopped(CHECK))?;
-	let after = canonical_dump_of_actual_tables(&exported).map_err(|_| Stopped(CHECK))?;
+	compare_dumps(CHECK, oracle, zip, &exported)
+}
+
+/// What kind of entity the export's self-check named, as one of a fixed set
+/// of words: the description itself carries ids, so it's never printed.
+fn entity_kind(entity: &str) -> &'static str {
+	const KINDS: [(&str, &str); 33] = [
+		("the budget", "budget"),
+		("budget type", "budget type"),
+		("account types", "account type"),
+		("category templates", "category template"),
+		("the number format", "number format"),
+		("the mapping of category ", "category mapping"),
+		("the mapping of payee ", "payee mapping"),
+		(
+			"the Veritas details of category ",
+			"category's Veritas details",
+		),
+		(
+			"the Veritas details of account ",
+			"account's Veritas details",
+		),
+		(
+			"the Veritas details of transaction ",
+			"transaction's Veritas details",
+		),
+		("the tax bucket of tag ", "tax tag"),
+		("the Veritas card of widget ", "widget override"),
+		("the icon of account ", "account identity"),
+		("the emoji of category ", "category emoji"),
+		("the import source of transaction ", "import source"),
+		("account group ", "account group"),
+		("account ", "account"),
+		("category group ", "category group"),
+		("category ", "category"),
+		("payee ", "payee"),
+		("transaction ", "transaction"),
+		("rule ", "rule"),
+		("schedule ", "schedule"),
+		("tag ", "tag"),
+		("note ", "note"),
+		("loan payment part ", "loan payment part"),
+		("setting ", "setting"),
+		("goal ", "goal"),
+		("custom report ", "custom report"),
+		("dashboard page ", "dashboard page"),
+		("widget ", "widget"),
+		("scenario ", "scenario"),
+		("upgrade record ", "upgrade record"),
+	];
+	if let Some((_, kind)) = KINDS
+		.iter()
+		.find(|(prefix, _)| entity == prefix.trim_end() || entity.starts_with(prefix))
+	{
+		return kind;
+	}
+	if entity.starts_with("the ") && entity.contains(" budget of category ") {
+		"budget cell"
+	} else if entity.starts_with("the ") && entity.ends_with(" hold") {
+		"hold"
+	} else {
+		"other"
+	}
+}
+
+/// The original export against a re-export, by Veritas's dumper and Actual's.
+fn compare_dumps(
+	check: &'static str,
+	oracle: &Oracle,
+	zip: &Path,
+	exported: &Path,
+) -> Checked<bool> {
+	let before = canonical_dump_of_actual_tables(zip).map_err(|_| Stopped(check))?;
+	let after = canonical_dump_of_actual_tables(exported).map_err(|_| Stopped(check))?;
 	let lines = before.split(|&b| b == b'\n').count();
 	let ours = differing_lines(&before, &after);
 
 	let theirs_before = oracle.json(&["dump", &text(zip), "--raw-only"])?;
-	let theirs_after = oracle.json(&["dump", &text(&exported), "--raw-only"])?;
+	let theirs_after = oracle.json(&["dump", &text(exported), "--raw-only"])?;
 	let mut sections = Vec::new();
 	walk(
 		"",
@@ -196,10 +271,63 @@ fn round_trip(oracle: &Oracle, zip: &Path, scratch: &Path) -> Checked<bool> {
 		&mut sections,
 	);
 	say(&format!(
-		"{CHECK}: Veritas's dump {lines} lines, {ours} differ; Actual's dump {} section(s) differ",
+		"{check}: Veritas's dump {lines} lines, {ours} differ; Actual's dump {} section(s) differ",
 		sections.len()
 	));
 	Ok(ours == 0 && sections.is_empty())
+}
+
+/// D85 Phase B: imported into a native document, saved, loaded into a fresh
+/// working copy and exported by replay, the Actual tables are unchanged.
+fn native_round_trip(oracle: &Oracle, zip: &Path, scratch: &Path) -> Checked<bool> {
+	const CHECK: &str = "native round trip";
+	let imported = match import_actual_zip_as_document(zip, &scratch.join("native-import.wc")) {
+		Ok(DocumentImport::Imported(imported)) => imported,
+		Ok(DocumentImport::Refused(report)) => {
+			say(&format!(
+				"{CHECK}: import refused, {} audit finding(s)",
+				report.violations.len()
+			));
+			return Ok(false);
+		}
+		Err(_) => return Err(Stopped(CHECK)),
+	};
+	let document = scratch.join("native.veritas");
+	write_document(&imported.working_copy, &document, "shadow").map_err(|_| Stopped(CHECK))?;
+	let loaded = match load_document(&document, &scratch.join("native-loaded.wc")) {
+		Ok(Loading::Valid(loaded)) => loaded,
+		Ok(Loading::Refused(_)) => {
+			say(&format!("{CHECK}: the saved document was refused on load"));
+			return Ok(false);
+		}
+		Err(_) => return Err(Stopped(CHECK)),
+	};
+	let same = loaded.data == imported.data;
+	if !same {
+		say(&format!(
+			"{CHECK}: the loaded document differs from the import"
+		));
+	}
+	let exported = scratch.join("native.zip");
+	match export_document_to_actual_zip(&loaded.working_copy, &exported) {
+		Ok(DocumentExport::Exported(_)) => {}
+		Ok(DocumentExport::Refused(audit)) => {
+			say(&format!(
+				"{CHECK}: export refused, {} audit finding(s)",
+				audit.violations.len()
+			));
+			return Ok(false);
+		}
+		Ok(DocumentExport::Mismatch { entity }) => {
+			say(&format!(
+				"{CHECK}: export refused by its read-back check, at a {}",
+				entity_kind(&entity)
+			));
+			return Ok(false);
+		}
+		Err(_) => return Err(Stopped(CHECK)),
+	}
+	Ok(compare_dumps(CHECK, oracle, zip, &exported)? && same)
 }
 
 fn differing_lines(a: &[u8], b: &[u8]) -> usize {
@@ -602,4 +730,31 @@ fn sorted(rows: &[QueryRow]) -> Vec<String> {
 		.collect();
 	keys.sort();
 	keys
+}
+
+#[cfg(test)]
+mod tests {
+	use super::entity_kind;
+
+	#[test]
+	fn a_mismatch_prints_its_kind_and_never_the_id() {
+		for (entity, kind) in [
+			("the budget", "budget"),
+			("account types", "account type"),
+			("account group secret-1", "account group"),
+			("account secret-1", "account"),
+			("the 2026-10 budget of category secret-1", "budget cell"),
+			("the 2026-10 hold", "hold"),
+			(
+				"the Veritas details of account secret-1",
+				"account's Veritas details",
+			),
+			("custom report secret-1", "custom report"),
+			("setting typicalDeposit", "setting"),
+			("upgrade record secret-1", "upgrade record"),
+			("secret-1", "other"),
+		] {
+			assert_eq!(entity_kind(entity), kind, "{entity}");
+		}
+	}
 }
