@@ -10,7 +10,7 @@ import VeritasKit
 struct StatementSetPDFTests {
 	@Test func theSetHasEachStatementWithItsHeaderAndNumberedPages() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = StatementsModel(workspace: workspace, today: "2026-11-09")
 		await model.show(.incomeStatement)
 		await model.choose(.quarter)

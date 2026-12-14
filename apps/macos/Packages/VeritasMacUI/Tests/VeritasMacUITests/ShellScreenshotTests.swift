@@ -26,7 +26,7 @@ struct ShellScreenshotTests {
 	@Test func failedBackup() async throws {
 		let library = StubLibrary(readOnly: nil, importError: nil, hasFindings: false, backupFails: true)
 		let model = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await model.reopen(directory: StubLaunch.budgetDirectory)
+		await model.reopen(document: StubLaunch.budgetDocument)
 		let settings = try #require(model.settings)
 		await settings.chooseBackupFolder(StubLaunch.backupFolder)
 		await settings.backUpNow()
@@ -46,21 +46,23 @@ struct ShellScreenshotTests {
 
 	@Test func sidebarWithTheBudgetSwitcher() async throws {
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
-		recents.opened(name: "Side business", folder: URL(filePath: "/budgets/9F3A61C2", directoryHint: .isDirectory))
+		recents.opened(name: "Side business", document: URL(filePath: "/budgets/Side business.veritas"))
 		let model = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), recents: recents, format: MoneyFormat())
-		await model.reopen(directory: StubLaunch.budgetDirectory)
-		#expect(recents.entries(besides: model.overview?.directory).map(\.name) == ["Side business"])
+		await model.reopen(document: StubLaunch.budgetDocument)
+		#expect(recents.entries(besides: model.overview?.document).map(\.name) == ["Side business"])
 		try render(SidebarView(model: model).frame(width: 252, height: 640), named: "sidebar-budget-switcher")
 	}
 
 	@Test func openBudget() async throws {
-		let budgets = try await StubLibrary(readOnly: nil, importError: nil).listBudgets()
-		try render(OpenBudgetSheet(budgets: budgets, open: { _ in }, delete: { _ in }), named: "open-budget")
+		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
+		recents.opened(name: "Side business", document: URL(filePath: "/budgets/Side business.veritas"))
+		recents.opened(name: "Household", document: URL(filePath: "/budgets/Household.veritas"))
+		try render(OpenBudgetSheet(recents: recents, open: { _ in }, openOther: {}, delete: { _ in }), named: "open-budget")
 	}
 
 	private func openStub() async -> WorkspaceModel {
 		let model = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await model.reopen(directory: StubLaunch.budgetDirectory)
+		await model.reopen(document: StubLaunch.budgetDocument)
 		return model
 	}
 
@@ -163,7 +165,7 @@ struct BudgetScreenshotTests {
 
 	private func openGoals() async -> (WorkspaceModel, GoalsScreenModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()
 		return (workspace, goals)
@@ -171,7 +173,7 @@ struct BudgetScreenshotTests {
 
 	private func openBudget() async -> (WorkspaceModel, BudgetScreenModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
 		return (workspace, screen)
 	}

@@ -3,7 +3,8 @@ import XCTest
 /// Switching budgets as Actual does: the budget's name at the top of the
 /// sidebar lists recent budgets, as does File › Open Recent, and choosing one
 /// closes this budget and opens that one in the same window. Against the real
-/// core, so each switch goes through the writer lock.
+/// core, so each switch goes through the writer lock and each budget is a
+/// `.veritas` file in the test panels' scratch folder.
 final class BudgetSwitcherJourneyTests: XCTestCase {
 	override func setUp() {
 		continueAfterFailure = false
@@ -94,6 +95,7 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 		let confirm = app.buttons["deleteBudget.confirm"]
 		XCTAssertTrue(confirm.waitForExistence(timeout: 5))
 		XCTAssertTrue(app.staticTexts["Delete \u{201C}Household\u{201D}?"].exists || app.staticTexts["Delete \"Household\"?"].exists, "the dialog names the budget")
+		XCTAssertTrue(app.staticTexts["Household.veritas moves to the Trash."].exists, "the file goes to the Trash")
 		attachScreenshot(of: app, named: "delete-budget-dialog", wholeScreen: true)
 		confirm.click()
 		XCTAssertTrue(confirm.waitForDisappearance())

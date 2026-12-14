@@ -38,16 +38,14 @@ private final class HoldingLibrary: BudgetLibrary, @unchecked Sendable {
 		return shown
 	}
 
-	func newBudgetDirectory() -> URL { real.newBudgetDirectory() }
-	func listBudgets() async throws -> [BudgetListingItem] { try await real.listBudgets() }
-	func open(directory: URL) async throws -> any BudgetSession { try await real.open(directory: directory) }
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { try await real.importActualZip(zip, into: directory) }
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { try await real.createBudget(budget, into: directory) }
+	func open(document: URL) async throws -> any BudgetSession { try await real.open(document: document) }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { try await real.importActualZip(zip, saveAs: document) }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { try await real.createBudget(budget, saveAs: document) }
 	func currencies() async throws -> [CurrencyOption] { try await real.currencies() }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try await real.evaluateAmount(text, style: style) }
-	func trashBudget(at folder: URL) async throws { try await real.trashBudget(at: folder) }
-	func createYnabBudget(name: String, request: YnabRequest, into directory: URL) async throws -> any BudgetSession {
-		try await real.createYnabBudget(name: name, request: request, into: directory)
+	func trashBudget(document: URL) async throws { try await real.trashBudget(document: document) }
+	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession {
+		try await real.createYnabBudget(name: name, request: request, saveAs: document)
 	}
 }
 
@@ -57,8 +55,9 @@ struct YnabStalePreviewTests {
 	@Test(.timeLimit(.minutes(1))) func aPreviewThatReturnsAfterANewerChangeDoesNotMakeTheSheetFresh() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-ynab-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
-		let library = HoldingLibrary(real: CoreBudgetLibrary(budgetsDirectory: budgets))
-		let workspace = WorkspaceModel(library: library, format: MoneyFormat())
+		let (real, panels) = RealBudget.library(in: budgets)
+		let library = HoldingLibrary(real: real)
+		let workspace = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
 		let url = URL(filePath: #filePath)
 			.deletingLastPathComponent()
 			.appending(path: "../../../../../../fixtures/synthetic/providers/ynab/checking-Register.csv")
@@ -98,8 +97,8 @@ struct YnabStalePreviewTests {
 	@Test func aBlockedPreviewKeepsTheAccountTypesTheUserChose() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-ynab-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
-		let library = CoreBudgetLibrary(budgetsDirectory: budgets)
-		let workspace = WorkspaceModel(library: library, format: MoneyFormat())
+		let (library, panels) = RealBudget.library(in: budgets)
+		let workspace = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
 		let url = URL(filePath: #filePath)
 			.deletingLastPathComponent()
 			.appending(path: "../../../../../../fixtures/synthetic/providers/ynab/checking-Register.csv")

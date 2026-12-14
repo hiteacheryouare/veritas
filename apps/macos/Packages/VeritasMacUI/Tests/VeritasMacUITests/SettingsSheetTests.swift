@@ -18,7 +18,7 @@ struct SettingsSheetScreenshotTests {
 
 	private func openBudget() async -> (WorkspaceModel, BudgetScreenModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		workspace.isSettingsShown = true
 		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
 		await screen.load()

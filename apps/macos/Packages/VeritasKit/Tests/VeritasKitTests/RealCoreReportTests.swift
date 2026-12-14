@@ -107,9 +107,9 @@ struct RealCoreReportTests {
 				return
 			}
 
-			let directory = try budget.directory
+			let document = try budget.document
 			await budget.workspace.closeBudget()
-			await budget.workspace.reopen(directory: directory)
+			await budget.workspace.reopen(document: document)
 			let again = CustomReportsModel(workspace: budget.workspace, thisMonth: Self.october)
 			await again.load()
 			#expect(again.items.contains { $0.id == newID && $0.name == "Big payees" })
@@ -129,8 +129,8 @@ struct RealCoreReportTests {
 		// create, rename and delete a page, through the screen's model.
 		try await RealBudget.with { budget in
 			let untouched = "SELECT id, type, x, y, width, height, meta, dashboard_page_id FROM dashboard WHERE tombstone = 0 AND id NOT IN ('\(Self.futureWidget)') ORDER BY id"
-			let before = try budget.sqlite(untouched)
-			let unknownMeta = try budget.sqlite("SELECT meta FROM dashboard WHERE id = '\(Self.futureWidget)'")
+			let before = try await budget.sqlite(untouched)
+			let unknownMeta = try await budget.sqlite("SELECT meta FROM dashboard WHERE id = '\(Self.futureWidget)'")
 			let model = DashboardModel(workspace: budget.workspace)
 			await model.load()
 			#expect(model.sheets.map(\.name) == ["Main", "Deep dive"])
@@ -183,7 +183,7 @@ struct RealCoreReportTests {
 				#expect(card.x >= 0 && card.x + card.width <= DashboardModel.columns, "inside the grid: \(card.x)+\(card.width)")
 				#expect(card.width >= minimum.width && card.height >= minimum.height, "never under its minimum: \(card.width)x\(card.height)")
 			}
-			let stored = try budget.sqlite("SELECT x, y, width, height FROM dashboard WHERE id = '\(added.id)'")
+			let stored = try await budget.sqlite("SELECT x, y, width, height FROM dashboard WHERE id = '\(added.id)'")
 			#expect(stored == [["\(card.x)", "\(card.y)", "\(card.width)", "\(card.height)"]], "the frame the screen shows is the stored one")
 
 			let markdown = try #require(model.sheet?.cards.first { $0.kind == .markdown && $0.config.content == notes.content })
@@ -206,23 +206,23 @@ struct RealCoreReportTests {
 			await model.moveDashboard(by: -1)
 			#expect(model.sheets.map(\.name) == ["Main", "Travel", "Deep dive"])
 			#expect(model.sheet?.name == "Travel", "the moved page stays open")
-			let sortOrders = try budget.sqlite("SELECT CAST(sort_order AS INTEGER) FROM dashboard_pages WHERE tombstone = 0 ORDER BY sort_order").map { $0[0] }
+			let sortOrders = try await budget.sqlite("SELECT CAST(sort_order AS INTEGER) FROM dashboard_pages WHERE tombstone = 0 ORDER BY sort_order").map { $0[0] }
 			#expect(sortOrders == ["16384", "32768", "49152"], "every page renumbered as Actual's dashboard-move does")
 			await model.createDashboard(named: "Scratch")
 			await model.deleteDashboard()
 			#expect(model.sheets.map(\.name) == ["Main", "Travel", "Deep dive"])
 			let edited = model.sheets
 
-			let directory = try budget.directory
+			let document = try budget.document
 			await budget.workspace.closeBudget()
-			await budget.workspace.reopen(directory: directory)
+			await budget.workspace.reopen(document: document)
 			let again = DashboardModel(workspace: budget.workspace)
 			await again.load()
 			#expect(again.sheets == edited, "every edit came back after a reopen")
 			let future = try #require(again.sheets.flatMap(\.cards).first { $0.id == Self.futureWidget })
 			#expect((future.x, future.y, future.width, future.height) == (4, 6, 5, 3))
-			#expect(try budget.sqlite("SELECT meta FROM dashboard WHERE id = '\(Self.futureWidget)'") == unknownMeta, "an unknown widget's settings are never touched")
-			#expect(try budget.sqlite(untouched).filter { row in before.contains { $0[0] == row[0] } } == before, "every other widget is byte-identical")
+			#expect(try await budget.sqlite("SELECT meta FROM dashboard WHERE id = '\(Self.futureWidget)'") == unknownMeta, "an unknown widget's settings are never touched")
+			#expect(try await budget.sqlite(untouched).filter { row in before.contains { $0[0] == row[0] } } == before, "every other widget is byte-identical")
 		}
 	}
 
@@ -426,7 +426,7 @@ struct RealCoreReportTests {
 			let off = try #require(model.sheet?.cards.first { $0.id == added.id })
 			#expect(off.config.showBalance == false)
 			#expect(off.content == added.content, "it hides only the line")
-			let meta = try #require(try budget.sqlite("SELECT meta FROM dashboard WHERE id = '\(added.id)'").first?.first)
+			let meta = try #require(try await budget.sqlite("SELECT meta FROM dashboard WHERE id = '\(added.id)'").first?.first)
 			#expect(meta.contains("\"showBalance\":false"), "\(meta)")
 
 			let again = DashboardModel(workspace: budget.workspace)

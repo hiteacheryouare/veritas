@@ -46,7 +46,7 @@ struct RealCoreBudgetJourneyTests {
 		try await RealBudget.with { budget in
 			let screen = await budget.screen(F.october)
 			let before = try #require(screen.sheet)
-			let transactions = try budget.transactionRows()
+			let transactions = try await budget.transactionRows()
 
 			let amount = AmountFieldModel(amount: 0, style: screen.numberStyle, reader: screen.reader)
 			amount.type("20+5")
@@ -69,7 +69,7 @@ struct RealCoreBudgetJourneyTests {
 			#expect(try after.row(F.emergencyFund).budgeted == before.row(F.emergencyFund).budgeted - 10_000)
 			#expect(after.toBudget == before.toBudget + 5_000)
 
-			#expect(try budget.transactionRows() == transactions)
+			#expect(try await budget.transactionRows() == transactions)
 			#expect(try await budget.monthFromDisk(F.october) == after)
 		}
 	}
@@ -337,13 +337,13 @@ struct RealCoreBudgetJourneyTests {
 			let screen = await budget.screen(F.october)
 			let original = try #require(try screen.sheet?.row(F.groceries).note)
 			#expect(original == "Includes household basics.\n#template 140")
-			let otherNotes = try budget.sqlite("SELECT id, note FROM notes WHERE id NOT LIKE 'budget-%' AND id <> '\(F.groceries)' ORDER BY id")
+			let otherNotes = try await budget.sqlite("SELECT id, note FROM notes WHERE id NOT LIKE 'budget-%' AND id <> '\(F.groceries)' ORDER BY id")
 
 			let edited = original.replacing("household basics.", with: "household basics and paper towels.")
 			await screen.setNote(F.groceries, edited)
 			#expect(try screen.sheet?.row(F.groceries).note == edited)
-			#expect(try budget.sqlite("SELECT note FROM notes WHERE id = '\(F.groceries)'") == [[edited]])
-			#expect(try budget.sqlite("SELECT id, note FROM notes WHERE id NOT LIKE 'budget-%' AND id <> '\(F.groceries)' ORDER BY id") == otherNotes)
+			#expect(try await budget.sqlite("SELECT note FROM notes WHERE id = '\(F.groceries)'") == [[edited]])
+			#expect(try await budget.sqlite("SELECT id, note FROM notes WHERE id NOT LIKE 'budget-%' AND id <> '\(F.groceries)' ORDER BY id") == otherNotes)
 
 			_ = await screen.moveBudget(amount: 1_000, from: F.funMoney, to: F.vacation)
 			#expect(try screen.sheet?.row(F.vacation).note == "#template 200 up to 1500", "Veritas never runs or rewrites a template")
@@ -358,9 +358,9 @@ struct RealCoreBudgetJourneyTests {
 		try await RealBudget.with { budget in
 			let screen = await budget.screen(F.october)
 			let before = try #require(screen.sheet)
-			let transactions = try budget.transactionRows()
-			let live = try budget.sqlite("SELECT count(*) FROM transactions WHERE category = '\(F.funMoney)' AND tombstone = 0")
-			let budgeted = try budget.sqlite("SELECT count(*) FROM zero_budgets WHERE category = '\(F.funMoney)' AND amount <> 0")
+			let transactions = try await budget.transactionRows()
+			let live = try await budget.sqlite("SELECT count(*) FROM transactions WHERE category = '\(F.funMoney)' AND tombstone = 0")
+			let budgeted = try await budget.sqlite("SELECT count(*) FROM zero_budgets WHERE category = '\(F.funMoney)' AND amount <> 0")
 
 			let removal = await screen.removal(for: F.funMoney)
 			#expect(removal == .archive(transactions: UInt64(live[0][0])!, budgetedMonths: UInt64(budgeted[0][0])!, taxBucket: nil))
@@ -373,8 +373,8 @@ struct RealCoreBudgetJourneyTests {
 			#expect(try after.row(F.funMoney).hidden)
 			#expect(after.toBudget == before.toBudget)
 			#expect(try after.row(F.funMoney).available == before.row(F.funMoney).available)
-			#expect(try budget.transactionRows() == transactions)
-			#expect(try budget.sqlite("SELECT hidden, tombstone FROM categories WHERE id = '\(F.funMoney)'") == [["1", "0"]])
+			#expect(try await budget.transactionRows() == transactions)
+			#expect(try await budget.sqlite("SELECT hidden, tombstone FROM categories WHERE id = '\(F.funMoney)'") == [["1", "0"]])
 
 			await screen.setHidden(F.funMoney, false)
 			#expect(screen.sheet == before, "showing it again ends the archive")
@@ -395,7 +395,7 @@ struct RealCoreBudgetJourneyTests {
 			#expect(await screen.removal(for: pets.id) == .delete)
 			await screen.delete(pets.id)
 			#expect(screen.envelope(pets.id) == nil)
-			#expect(try budget.sqlite("SELECT tombstone FROM categories WHERE id = '\(pets.id)'") == [["1"]])
+			#expect(try await budget.sqlite("SELECT tombstone FROM categories WHERE id = '\(pets.id)'") == [["1"]])
 
 			await screen.delete(F.funMoney)
 			#expect(budget.workspace.alert != nil, "the core refuses to delete an envelope with history")
@@ -410,7 +410,7 @@ struct RealCoreBudgetJourneyTests {
 			let screen = await budget.screen(month)
 			budget.workspace.showsHiddenEnvelopes = true
 			let before = try #require(screen.sheet)
-			let transactionIDs = try budget.sqlite("SELECT id, amount, date FROM transactions WHERE tombstone = 0 ORDER BY id")
+			let transactionIDs = try await budget.sqlite("SELECT id, amount, date FROM transactions WHERE tombstone = 0 ORDER BY id")
 			#expect(try before.row(F.oldHobby).budgeted == 2_500)
 			#expect(try before.row(F.oldHobby).spent == -2_500)
 
@@ -420,7 +420,7 @@ struct RealCoreBudgetJourneyTests {
 			#expect(try after.row(F.household).budgeted == before.row(F.household).budgeted + 2_500)
 			#expect(try after.row(F.household).spent == before.row(F.household).spent - 2_500)
 			#expect(after.toBudget == before.toBudget)
-			#expect(try budget.sqlite("SELECT id, amount, date FROM transactions WHERE tombstone = 0 ORDER BY id") == transactionIDs, "rows keep their ids, amounts and dates")
+			#expect(try await budget.sqlite("SELECT id, amount, date FROM transactions WHERE tombstone = 0 ORDER BY id") == transactionIDs, "rows keep their ids, amounts and dates")
 			#expect(try await budget.monthFromDisk(month) == after)
 		}
 	}
@@ -428,16 +428,12 @@ struct RealCoreBudgetJourneyTests {
 	@Test func aTrackingBudgetOpensReadOnlyAndKeepsItsBudgetRows() async throws {
 		// R-BUD-2
 		try await RealBudget.with { budget in
-			let directory = try budget.directory
-			await budget.workspace.closeBudget()
-			let database = directory.appending(path: "db.sqlite")
-			try ActualDatabase.execute(database, "UPDATE preferences SET value = 'tracking' WHERE id = 'budgetType'")
+			try await budget.reimport(editedWith: "UPDATE preferences SET value = 'tracking' WHERE id = 'budgetType'")
 			let rows = "SELECT * FROM reflect_budgets ORDER BY id"
 			let zeroRows = "SELECT * FROM zero_budgets ORDER BY id"
-			let reflect = try ActualDatabase.rows(database, rows)
-			let zero = try ActualDatabase.rows(database, zeroRows)
+			let reflect = try await budget.sqlite(rows)
+			let zero = try await budget.sqlite(zeroRows)
 
-			await budget.workspace.reopen(directory: directory)
 			#expect(budget.workspace.phase == .open)
 			#expect(budget.workspace.readOnly == .trackingBudget)
 			let screen = await budget.screen(F.october)
@@ -448,11 +444,16 @@ struct RealCoreBudgetJourneyTests {
 			#expect(screen.editing == nil, "a read-only budget opens no amount field")
 			#expect(!(await screen.holdForNextMonth(100)))
 			#expect(!(await budget.workspace.perform(.setBudget(month: F.october, categoryId: F.groceries, amount: 1))))
+			let document = try budget.document
+			#expect(FileManager.default.fileExists(atPath: document.path(percentEncoded: false)), "read-only still saves the new file once")
+			#expect(try await budget.sqlite(rows) == reflect)
+			#expect(try await budget.sqlite(zeroRows) == zero)
 			await budget.workspace.closeBudget()
-
-			#expect(try ActualDatabase.rows(database, rows) == reflect)
-			#expect(try ActualDatabase.rows(database, zeroRows) == zero)
-			await budget.workspace.reopen(directory: directory)
+			await budget.workspace.reopen(document: document)
+			#expect(budget.workspace.alert == nil)
+			#expect(budget.workspace.phase == .open)
+			#expect(budget.workspace.overview.map { DocumentOpening.sameFile($0.document, document) } == true, "\(String(describing: budget.workspace.overview?.document)) vs \(document)")
+			#expect(budget.workspace.readOnly == .trackingBudget)
 		}
 	}
 

@@ -1760,11 +1760,11 @@ mod tests {
 		CivilDate::new(2026, 11, 13).unwrap()
 	}
 
-	fn data(core: &Core<veritas_actual::Store>) -> BudgetData {
+	fn data(core: &Core<crate::session::NativeStore>) -> BudgetData {
 		core.call(|session| session.data().cloned()).unwrap()
 	}
 
-	fn pages(core: &Core<veritas_actual::Store>) -> Vec<DashboardPage> {
+	fn pages(core: &Core<crate::session::NativeStore>) -> Vec<DashboardPage> {
 		core.call(|session| session_dashboards(session, today(), None))
 			.unwrap()
 	}
@@ -1906,7 +1906,11 @@ mod tests {
 		assert!(warm_time.as_millis() <= 100, "warm {warm_time:?}");
 	}
 
-	fn add(core: &Core<veritas_actual::Store>, kind: &str, config: WidgetConfig) -> WidgetView {
+	fn add(
+		core: &Core<crate::session::NativeStore>,
+		kind: &str,
+		config: WidgetConfig,
+	) -> WidgetView {
 		let page = pages(core)[0].id.clone();
 		let change = core
 			.perform(Command::AddWidget {
@@ -1952,7 +1956,7 @@ mod tests {
 			config,
 		})
 		.unwrap();
-		let read = |core: &Core<veritas_actual::Store>| {
+		let read = |core: &Core<crate::session::NativeStore>| {
 			widget(&pages(core), &id)
 				.config
 				.monte_carlo

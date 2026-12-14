@@ -1,0 +1,209 @@
+import Foundation
+import Testing
+import VeritasCore
+@testable import VeritasKit
+
+struct SaveScheduleTests {
+	let start = ContinuousClock.now
+
+	@Test func aSaveIsDueTwoSecondsAfterTheLastCommit() {
+		var schedule = SaveSchedule()
+		#expect(schedule.due == nil)
+		schedule.committed(at: start)
+		#expect(schedule.due == start + .seconds(2))
+		schedule.committed(at: start + .seconds(1))
+		#expect(schedule.due == start + .seconds(3), "a later commit pushes it back")
+	}
+
+	@Test func steadyEditingStillSavesWithin30Seconds() {
+		var schedule = SaveSchedule()
+		for second in 0..<40 {
+			schedule.committed(at: start + .seconds(second))
+		}
+		#expect(schedule.due == start + .seconds(30))
+	}
+
+	@Test func commitsDuringASaveStayUnsavedAndTheir30SecondsStartThen() {
+		var schedule = SaveSchedule()
+		schedule.committed(at: start)
+		let saveStarted = start + .seconds(2)
+		schedule.committed(at: start + .seconds(3))
+		schedule.saved(startedAt: saveStarted)
+		#expect(schedule.hasUnsaved)
+		#expect(schedule.due == start + .seconds(5))
+		for second in 4..<60 {
+			schedule.committed(at: start + .seconds(second))
+		}
+		#expect(schedule.due == saveStarted + .seconds(30))
+	}
+
+	@Test func aSaveThatCoversEveryCommitClearsTheSchedule() {
+		var schedule = SaveSchedule()
+		schedule.committed(at: start)
+		schedule.saved(startedAt: start + .seconds(2))
+		#expect(!schedule.hasUnsaved)
+		#expect(schedule.due == nil)
+	}
+}
+
+struct DocumentOpeningTests {
+	static let here = URL(filePath: "/Users/me/Documents/Household.veritas")
+	static let elsewhere = URL(filePath: "/Users/me/Desktop/Household copy.veritas")
+
+	static func header(_ generation: String, lineage: [String], budget: String = "budget-1") -> DocumentHeader {
+		DocumentHeader(budgetId: budget, generation: generation, lineage: [generation] + lineage, savedBy: "Mac", savedAt: nil, schemaVersion: 1)
+	}
+
+	static func binding(
+		at url: URL = here,
+		last: String? = "g2",
+		pending: String? = nil,
+		lineage: [String] = ["g2", "g1"],
+		clean: Bool = true,
+		stopped: DocumentStop? = nil
+	) -> DocumentBinding {
+		DocumentBinding(
+			id: UUID().uuidString, budgetID: "budget-1", bookmark: Data(url.path.utf8), documentPath: url.path,
+			lastGeneration: last, pendingGeneration: pending, lineage: lineage, closedCleanly: clean, stopped: stopped
+		)
+	}
+
+	func plan(_ url: URL, _ header: DocumentHeader, _ bindings: [DocumentBinding]) -> OpenPlan {
+		DocumentOpening.plan(for: url, header: header, bindings: bindings) { URL(filePath: String(decoding: $0.bookmark, as: UTF8.self)) }
+	}
+
+	@Test func theFileTheWorkingCopyLastSawResumes() {
+		let binding = Self.binding()
+		#expect(plan(Self.here, Self.header("g2", lineage: ["g1"]), [binding]) == .resume(binding))
+	}
+
+	@Test func aFileCarryingThePendingSaveIsThisMacsOwnSave() {
+		let binding = Self.binding(pending: "g3", clean: false)
+		#expect(plan(Self.here, Self.header("g3", lineage: ["g2", "g1"]), [binding]) == .resumeLanded(binding))
+	}
+
+	@Test func aFileThatMovedOnFromACleanWorkingCopyReloads() {
+		let binding = Self.binding()
+		#expect(plan(Self.here, Self.header("g9", lineage: ["g2", "g1"]), [binding]) == .reload(replacing: binding))
+	}
+
+	@Test func aFileThatMovedOnWhileTheWorkingCopyHadUnsavedWorkIsAConflict() {
+		let unsaved = Self.binding(clean: false)
+		#expect(plan(Self.here, Self.header("g9", lineage: ["g2", "g1"]), [unsaved]) == .conflict(unsaved))
+		let diverged = Self.binding()
+		#expect(plan(Self.here, Self.header("g9", lineage: ["x1"]), [diverged]) == .conflict(diverged), "it holds nothing this Mac saved")
+		let stopped = Self.binding(stopped: .changedOnDisk)
+		#expect(plan(Self.here, Self.header("g9", lineage: ["g2"]), [stopped]) == .conflict(stopped), "a stopped working copy never reloads over itself")
+	}
+
+	@Test func aCopyHoldingNothingNewAsksToBecomeASeparateBudget() {
+		let original = Self.binding()
+		#expect(plan(Self.elsewhere, Self.header("g2", lineage: ["g1"]), [original]) == .copy(of: original))
+		#expect(plan(Self.elsewhere, Self.header("g1", lineage: []), [original]) == .copy(of: original), "an older backup")
+	}
+
+	@Test func aCopyHoldingSavesThisMacNeverSawIsStopped() {
+		let original = Self.binding()
+		#expect(plan(Self.elsewhere, Self.header("g9", lineage: ["g2"]), [original]) == .diverged(from: original))
+	}
+
+	@Test func anUnknownBudgetIsFresh() {
+		#expect(plan(Self.here, Self.header("g1", lineage: [], budget: "other"), [Self.binding(at: Self.elsewhere)]) == .fresh)
+		#expect(plan(Self.here, Self.header("g1", lineage: []), []) == .fresh)
+	}
+
+	@Test func aNewBudgetsFirstSaveHasNoGenerationToCheck() {
+		let new = Self.binding(last: nil, lineage: [])
+		#expect(plan(Self.here, Self.header("g1", lineage: [], budget: "other"), [new]) == .fresh)
+	}
+
+	@Test func theSameFileBySymlinkOrDotsIsTheSameFile() {
+		#expect(DocumentOpening.sameFile(URL(filePath: "/Users/me/Documents/../Documents/Household.veritas"), Self.here))
+		#expect(!DocumentOpening.sameFile(Self.elsewhere, Self.here))
+	}
+}
+
+struct BindingStoreTests {
+	@Test func aBindingIsWrittenWholeAndReadBack() throws {
+		let root = URL.temporaryDirectory.appending(path: "veritas-bindings-\(UUID().uuidString)", directoryHint: .isDirectory)
+		defer { try? FileManager.default.removeItem(at: root) }
+		let store = BindingStore(root: root)
+		let id = store.newID()
+		try FileManager.default.createDirectory(at: store.folder(for: id), withIntermediateDirectories: true)
+		var binding = DocumentBinding(id: id, budgetID: "b", bookmark: Data([1, 2]), documentPath: "/tmp/Household.veritas")
+		try store.save(binding)
+		binding.pendingGeneration = "g1"
+		try store.save(binding)
+		#expect(store.binding(id: id) == binding)
+		#expect(store.all() == [binding])
+		let leftovers = try FileManager.default.contentsOfDirectory(atPath: store.folder(for: id).path(percentEncoded: false))
+		#expect(leftovers == [BindingStore.fileName], "no partial file is left beside it")
+		store.remove(id: id)
+		#expect(store.all().isEmpty)
+	}
+
+	@Test func aFolderWithoutABindingIsLeftOutAndLeftAlone() throws {
+		let root = URL.temporaryDirectory.appending(path: "veritas-bindings-\(UUID().uuidString)", directoryHint: .isDirectory)
+		defer { try? FileManager.default.removeItem(at: root) }
+		let stray = root.appending(path: "half-built", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: stray, withIntermediateDirectories: true)
+		#expect(BindingStore(root: root).all().isEmpty)
+		#expect(FileManager.default.fileExists(atPath: stray.path(percentEncoded: false)))
+	}
+}
+
+struct SystemTrashTests {
+	let files = SystemDocumentFiles()
+
+	static let prefix = "veritas-trash-test-"
+
+	/// Files an earlier run trashed and, crashing, never removed.
+	private static func removeLeftovers() throws {
+		let trash = try FileManager.default.url(for: .trashDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+		for name in (try? FileManager.default.contentsOfDirectory(atPath: trash.path(percentEncoded: false))) ?? [] where name.hasPrefix(prefix) {
+			try? FileManager.default.removeItem(at: trash.appending(path: name))
+		}
+	}
+
+	@Test func aFileMovedToTheTrashIsSeenThere() throws {
+		try Self.removeLeftovers()
+		let folder = URL.temporaryDirectory.appending(path: "veritas-trash-\(UUID().uuidString)", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: folder) }
+		let file = folder.appending(path: "\(Self.prefix)\(UUID().uuidString).veritas")
+		FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: Data("budget".utf8))
+		#expect(!files.isInTrash(file))
+		var trashed: NSURL?
+		try FileManager.default.trashItem(at: file, resultingItemURL: &trashed)
+		let inTrash = try #require(trashed as URL?)
+		defer { try? FileManager.default.removeItem(at: inTrash) }
+		#expect(files.isInTrash(inTrash))
+	}
+
+	@Test func anotherVolumesTrashIsSeenByName() {
+		#expect(files.isInTrash(URL(filePath: "/Volumes/Backup/.Trashes/501/Household.veritas")))
+		#expect(files.isInTrash(URL(filePath: "/Volumes/Backup/Users/me/.Trash/Household.veritas")))
+		#expect(!files.isInTrash(URL(filePath: "/Volumes/Backup/Budgets/Household.veritas")))
+	}
+}
+
+struct DocumentNamesTests {
+	@Test func aSavePanelSuggestsTheBudgetsName() {
+		#expect(DocumentNames.suggestedFileName(for: "Household") == "Household.veritas")
+		#expect(DocumentNames.suggestedFileName(for: "Rent/Utilities: 2026") == "Rent-Utilities- 2026.veritas")
+		#expect(DocumentNames.suggestedFileName(for: "  ") == "Budget.veritas")
+		#expect(DocumentNames.suggestedFileName(for: ".hidden") == "hidden.veritas")
+	}
+
+	@Test func aBudgetGoesByItsFileName() {
+		#expect(DocumentNames.name(of: URL(filePath: "/x/Our money.veritas")) == "Our money")
+		#expect(DocumentNames.name(of: URL(filePath: "/x/notes.txt")) == "notes.txt")
+	}
+
+	@Test func theWordsArePlain() {
+		#expect(DocumentWords.notDownloaded("Household") == "Household hasn't finished downloading.")
+		#expect(DocumentNotice.inTrash(name: "Household").message == "Household.veritas is in the Trash, so Veritas stopped saving to it.")
+		#expect(DocumentNotice.saveFailed(name: "Household", problem: "The disk is full.").stopsSaving == false)
+		#expect(ErrorPresentation(DocumentError.refused("Veritas can't open Notes because it's a database, but not one Veritas made.")) == .alert(ErrorAlert(title: "Can't open this budget", message: "Veritas can't open Notes because it's a database, but not one Veritas made.")))
+	}
+}

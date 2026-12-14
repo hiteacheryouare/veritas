@@ -495,7 +495,7 @@ struct RealCoreAccountsTests {
 			move.feesCategoryID = AllFeatures.funMoney
 			await move.refreshPreview()
 			#expect(await move.save())
-			#expect(try budget.sqlite("SELECT count(*) FROM transactions WHERE category = ''") == [["0"]], "the empty interest category v10 is sent is never written")
+			#expect(try await budget.sqlite("SELECT count(*) FROM transactions WHERE category = ''") == [["0"]], "the empty interest category v10 is sent is never written")
 			let defaults = try #require(await workspace.report { try await $0.loanPaymentDefaults(Self.carLoan, today: WorkspaceModel.today()) })
 			// v13 (L-5c): parts come from the recorded lines, never by position, and no interest line pre-fills none.
 			#expect(defaults.total == 29_500, "the last payment less its fees: \(String(describing: defaults.total))")
@@ -544,9 +544,10 @@ struct RealCoreAccountsTests {
 	@Test func aReadOnlyBudgetOffersNoWrites() async throws {
 		try await RealBudget.with { budget in
 			let directory = try budget.directory
+			let document = try budget.document
 			await budget.workspace.closeBudget()
-			try ActualDatabase.execute(directory.appending(path: "db.sqlite"), "INSERT OR REPLACE INTO preferences (id, value) VALUES ('budgetType', 'tracking')")
-			await budget.workspace.reopen(directory: directory)
+			try ActualDatabase.executeNative(directory, "UPDATE budget SET budget_type = 'tracking'")
+			await budget.workspace.reopen(document: document)
 			let register = RegisterModel(workspace: budget.workspace, scope: .account(accountId: Self.checking))
 			await register.load()
 			#expect(register.isReadOnly)

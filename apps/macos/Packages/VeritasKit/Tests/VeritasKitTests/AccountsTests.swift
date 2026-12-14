@@ -22,7 +22,7 @@ final class AccountsFakeSession: BudgetSession, @unchecked Sendable {
 	], groups: [])
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
+		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
 	}
 	func undo() async throws {}
 	func redo() async throws {}
@@ -113,9 +113,9 @@ final class AccountsFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	let session: AccountsFakeSession
 	init(session: AccountsFakeSession) { self.session = session }
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
-	func open(directory: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { session }
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { session }
+	func open(document: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
@@ -126,7 +126,7 @@ struct AccountsTests {
 
 	func workspace() async -> WorkspaceModel {
 		let workspace = WorkspaceModel(library: AccountsFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		return workspace
 	}
 
@@ -318,7 +318,7 @@ struct SplitStartTests {
 	@Test func splittingStartsWithTheWholeAmountOnTheFirstLine() async {
 		let session = AccountsFakeSession()
 		let workspace = WorkspaceModel(library: AccountsFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let editor = TransactionEditorModel(workspace: workspace, accountID: "checking", reader: FakeAmounts.reader)
 		editor.typeAmount("412.00")
 		editor.categoryID = "principal"
@@ -335,7 +335,7 @@ struct OffBudgetFlipTests {
 
 	func model() async -> AccountsModel {
 		let workspace = WorkspaceModel(library: AccountsFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = AccountsModel(workspace: workspace)
 		await model.load()
 		return model

@@ -26,7 +26,7 @@ use veritas_ffi::{
 	CsvDelimiter, CsvImportRequest, CsvMapperRequest, CsvMapping, CsvPairsRequest, CsvRole,
 	CsvSaveMappingRequest, CsvTagSeparator, FfiError, ImportChoice, ImportRowAction, NewAccount,
 	NewAccountKind, NewBudgetOptions, NumberFormat, NumberStyle, Session, YnabFile,
-	YnabIncomeAnswer, YnabRequest, evaluate_amount, list_budgets, parse_month, ynab_preview,
+	YnabIncomeAnswer, YnabRequest, evaluate_amount, parse_month, ynab_preview,
 };
 
 /// Actual's `MAX_SAFE_NUMBER` (loot-core/src/shared/util.ts), the largest
@@ -479,7 +479,7 @@ fn whatever_is_typed_in_an_amount_field_comes_back_as_an_amount_or_a_typed_refus
 }
 
 #[test]
-fn a_month_or_a_budgets_folder_from_anywhere_never_reaches_a_bug() {
+fn a_month_from_anywhere_never_reaches_a_bug() {
 	let mut typist = Typist(0x9E37_79B9_7F4A_7C15);
 	const KEYS: &[&str] = &[
 		"2", "0", "7", "1", "9", "-", "--", " ", "１", "+", "13", "00",
@@ -490,22 +490,6 @@ fn a_month_or_a_budgets_folder_from_anywhere_never_reaches_a_bug() {
 			panic!("{text:?}: {message}");
 		}
 	}
-
-	let scratch = Scratch::new("list");
-	let junk = scratch.path().join("Junk");
-	std::fs::create_dir(&junk).unwrap();
-	std::fs::write(junk.join("db.sqlite"), b"not sqlite").unwrap();
-	std::fs::write(junk.join("metadata.json"), [0xFF, 0xFE, 0x00]).unwrap();
-	std::fs::write(scratch.path().join("loose.txt"), "x").unwrap();
-	assert_typed(
-		"a file as the budgets folder",
-		list_budgets(scratch.join("loose.txt")),
-	);
-	assert_eq!(list_budgets(scratch.join("missing")).unwrap(), []);
-	assert_eq!(
-		list_budgets(scratch.path().display().to_string()).unwrap(),
-		[]
-	);
 }
 
 fn csv_mapping(roles: Vec<Option<CsvRole>>) -> CsvMapping {

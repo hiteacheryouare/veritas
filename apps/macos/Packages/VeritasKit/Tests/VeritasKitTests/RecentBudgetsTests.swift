@@ -5,24 +5,24 @@ import VeritasCore
 
 @MainActor
 struct RecentBudgetsTests {
-	nonisolated static func folder(_ name: String) -> URL {
-		URL(filePath: "/tmp/budgets/\(name)", directoryHint: .isDirectory)
+	nonisolated static func document(_ name: String) -> URL {
+		URL(filePath: "/tmp/budgets/\(name).veritas")
 	}
 
 	@Test func theMostRecentComesFirstAndEachBudgetOnce() {
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
-		recents.opened(name: "Household", folder: Self.folder("a"))
-		recents.opened(name: "Business", folder: Self.folder("b"))
-		recents.opened(name: "Household", folder: URL(filePath: "/tmp/budgets/a"))
-		#expect(recents.entries.map(\.name) == ["Household", "Business"], "the same folder, with or without its slash, is one budget")
-		#expect(recents.entries(besides: Self.folder("a")).map(\.name) == ["Business"], "the menus leave out the open budget")
-		#expect(recents.entries.first?.place == "budgets/a")
+		recents.opened(name: "Household", document: Self.document("a"))
+		recents.opened(name: "Business", document: Self.document("b"))
+		recents.opened(name: "Household", document: URL(filePath: "/tmp/budgets/../budgets/a.veritas"))
+		#expect(recents.entries.map(\.name) == ["Household", "Business"], "the same file, however its path is spelled, is one budget")
+		#expect(recents.entries(besides: Self.document("a")).map(\.name) == ["Business"], "the menus leave out the open budget")
+		#expect(recents.entries.first?.place == "budgets", "the folder the file is in")
 	}
 
 	@Test func itKeepsTheTenMostRecent() {
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
 		for index in 1...12 {
-			recents.opened(name: "Budget \(index)", folder: Self.folder("\(index)"))
+			recents.opened(name: "Budget \(index)", document: Self.document("\(index)"))
 		}
 		#expect(recents.entries.count == RecentBudgets.limit)
 		#expect(recents.entries.first?.name == "Budget 12")
@@ -31,29 +31,29 @@ struct RecentBudgetsTests {
 
 	@Test func aRenamedBudgetKeepsItsPlace() {
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
-		recents.opened(name: "Household", folder: Self.folder("a"))
-		recents.opened(name: "Business", folder: Self.folder("b"))
-		recents.renamed("Home", folder: Self.folder("a"))
-		recents.renamed("Never opened", folder: Self.folder("c"))
+		recents.opened(name: "Household", document: Self.document("a"))
+		recents.opened(name: "Business", document: Self.document("b"))
+		recents.renamed("Home", document: Self.document("a"))
+		recents.renamed("Never opened", document: Self.document("c"))
 		#expect(recents.entries.map(\.name) == ["Business", "Home"])
 	}
 
 	@Test func aFolderThatsGoneIsDropped() {
 		var gone: Set<URL> = []
 		let recents = RecentBudgets(defaults: nil, locate: { gone.contains($0) ? .gone : .here })
-		recents.opened(name: "Household", folder: Self.folder("a"))
-		recents.opened(name: "Business", folder: Self.folder("b"))
-		gone.insert(Self.folder("a"))
+		recents.opened(name: "Household", document: Self.document("a"))
+		recents.opened(name: "Business", document: Self.document("b"))
+		gone.insert(Self.document("a"))
 		recents.forgetMissing()
 		#expect(recents.entries.map(\.name) == ["Business"])
 	}
 
 	@Test func aBudgetOnADisconnectedDriveStaysButIsUnavailable() {
-		let places: [URL: RecentBudgets.Location] = [Self.folder("drive"): .unmounted, Self.folder("deleted"): .gone]
+		let places: [URL: RecentBudgets.Location] = [Self.document("drive"): .unmounted, Self.document("deleted"): .gone]
 		let recents = RecentBudgets(defaults: nil, locate: { places[$0] ?? .here })
-		recents.opened(name: "Deleted", folder: Self.folder("deleted"))
-		recents.opened(name: "On the drive", folder: Self.folder("drive"))
-		recents.opened(name: "Household", folder: Self.folder("a"))
+		recents.opened(name: "Deleted", document: Self.document("deleted"))
+		recents.opened(name: "On the drive", document: Self.document("drive"))
+		recents.opened(name: "Household", document: Self.document("a"))
 		recents.forgetMissing()
 		#expect(recents.entries.map(\.name) == ["Household", "On the drive"], "a deleted folder goes; an unplugged drive's budget stays")
 		#expect(recents.entries.map(recents.isAvailable) == [true, false])
@@ -71,12 +71,12 @@ struct RecentBudgetsTests {
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		defaults.removePersistentDomain(forName: suite)
-		RecentBudgets(defaults: defaults, locate: { _ in .here }).opened(name: "Household", folder: Self.folder("a"))
+		RecentBudgets(defaults: defaults, locate: { _ in .here }).opened(name: "Household", document: Self.document("a"))
 		let later = RecentBudgets(defaults: defaults, locate: { _ in .here })
 		#expect(later.entries.map(\.name) == ["Household"])
 		let afterADelete = RecentBudgets(defaults: defaults, locate: { _ in .gone })
 		#expect(afterADelete.entries.isEmpty, "a folder gone since last launch is dropped on the next")
-		later.opened(name: "Household", folder: Self.folder("a"))
+		later.opened(name: "Household", document: Self.document("a"))
 		later.clear()
 		#expect(RecentBudgets(defaults: defaults, locate: { _ in .here }).entries.isEmpty)
 	}
@@ -84,11 +84,11 @@ struct RecentBudgetsTests {
 	@Test func aWindowWithNothingToRestoreReopensTheLastBudgetUnlessItsOpenElsewhere() {
 		var unplugged = false
 		let recents = RecentBudgets(defaults: nil, locate: { _ in unplugged ? .unmounted : .here })
-		recents.opened(name: "Business", folder: Self.folder("b"))
-		recents.opened(name: "Household", folder: Self.folder("a"))
-		recents.hold(Self.folder("a"))
+		recents.opened(name: "Business", document: Self.document("b"))
+		recents.opened(name: "Household", document: Self.document("a"))
+		recents.hold(Self.document("a"))
 		#expect(recents.budgetToReopen == nil, "another window has it open")
-		recents.release(Self.folder("a"))
+		recents.release(Self.document("a"))
 		#expect(recents.budgetToReopen?.name == "Household", "the most recent, not the next one down")
 		unplugged = true
 		#expect(recents.budgetToReopen == nil, "its drive isn't connected")
@@ -98,7 +98,7 @@ struct RecentBudgetsTests {
 		let library = SwitchingLibrary()
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
 		let first = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
-		await first.reopen(directory: Self.folder("a"))
+		await first.reopen(document: Self.document("a"))
 		let alongside = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
 		await alongside.reopenMostRecent()
 		#expect(alongside.phase == .empty, "a second window doesn't open the same budget")
@@ -111,7 +111,7 @@ struct RecentBudgetsTests {
 	@Test func twoWindowsOpeningAtOnceDontBothPickTheLastBudget() async {
 		let library = SwitchingLibrary()
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
-		recents.opened(name: "a", folder: Self.folder("a"))
+		recents.opened(name: "a", document: Self.document("a"))
 		library.holdsOpen = true
 		let first = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
 		let second = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
@@ -128,11 +128,11 @@ struct RecentBudgetsTests {
 	@Test func aWindowRestoringABudgetHoldsItAgainstAnEmptyWindowAtLaunch() async {
 		let library = SwitchingLibrary()
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
-		recents.opened(name: "a", folder: Self.folder("a"))
+		recents.opened(name: "a", document: Self.document("a"))
 		library.holdsOpen = true
 		let restoring = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
 		let empty = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
-		let opening = Task { await restoring.reopen(directory: Self.folder("a")) }
+		let opening = Task { await restoring.reopen(document: Self.document("a")) }
 		while !library.isHoldingOpen { await Task.yield() }
 		await empty.reopenMostRecent()
 		#expect(empty.phase == .empty, "the restoring window holds it, though it hasn't finished opening")
@@ -147,20 +147,20 @@ struct RecentBudgetsTests {
 
 	@Test func aRestoreThatFailsLeavesTheBudgetFree() async {
 		let library = SwitchingLibrary()
-		library.missing.insert(Self.folder("a"))
+		library.missing.insert(Self.document("a"))
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
-		recents.opened(name: "a", folder: Self.folder("a"))
+		recents.opened(name: "a", document: Self.document("a"))
 		let restoring = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
-		await restoring.reopen(directory: Self.folder("a"))
+		await restoring.reopen(document: Self.document("a"))
 		#expect(restoring.phase == .empty)
 		#expect(recents.budgetToReopen?.name == "a")
 	}
 
 	@Test func aBudgetThatFailsToReopenIsntLeftHeld() async {
 		let library = SwitchingLibrary()
-		library.missing.insert(Self.folder("a"))
+		library.missing.insert(Self.document("a"))
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
-		recents.opened(name: "a", folder: Self.folder("a"))
+		recents.opened(name: "a", document: Self.document("a"))
 		let window = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
 		await window.reopenMostRecent()
 		#expect(window.phase == .empty)
@@ -172,8 +172,8 @@ struct RecentBudgetsTests {
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
 		let first = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
 		let second = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
-		await first.reopen(directory: Self.folder("a"))
-		await second.reopen(directory: Self.folder("a"))
+		await first.reopen(document: Self.document("a"))
+		await second.reopen(document: Self.document("a"))
 		await first.closeBudget()
 		#expect(recents.budgetToReopen == nil, "the second window still has it open")
 		await second.closeBudget()
@@ -183,8 +183,8 @@ struct RecentBudgetsTests {
 	@Test func drawingTheMenusNeverLooksAtTheDisk() {
 		var looks = 0
 		let recents = RecentBudgets(defaults: nil, locate: { _ in looks += 1; return .here })
-		recents.opened(name: "Household", folder: Self.folder("a"))
-		recents.opened(name: "Business", folder: Self.folder("b"))
+		recents.opened(name: "Household", document: Self.document("a"))
+		recents.opened(name: "Business", document: Self.document("b"))
 		let afterOpening = looks
 		for _ in 0..<20 {
 			_ = recents.entries.map(recents.isAvailable)
@@ -195,12 +195,12 @@ struct RecentBudgetsTests {
 	@Test func switchingClosesTheOpenBudgetBeforeOpeningTheNext() async throws {
 		let library = SwitchingLibrary()
 		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
-		await model.reopen(directory: Self.folder("a"))
-		await model.reopen(directory: Self.folder("b"))
+		await model.reopen(document: Self.document("a"))
+		await model.reopen(document: Self.document("b"))
 		#expect(model.recents.entries.map(\.name) == ["b", "a"])
 		library.log = []
 
-		let offered = model.recents.entries(besides: model.overview?.directory)
+		let offered = model.recents.entries(besides: model.overview?.document)
 		let household = try #require(offered.first)
 		await model.switchTo(household)
 		#expect(library.log == ["close b", "open a"], "the lock and snapshots settle before the next budget opens")
@@ -208,22 +208,22 @@ struct RecentBudgetsTests {
 		#expect(model.recents.entries.map(\.name) == ["a", "b"])
 
 		library.log = []
-		await model.switchTo(RecentBudgets.Entry(name: "a", folder: Self.folder("a")))
+		await model.switchTo(RecentBudgets.Entry(name: "a", document: Self.document("a")))
 		#expect(library.log.isEmpty, "choosing the open budget does nothing")
 	}
 
 	@Test func aSecondSwitchWaitsForTheFirstToFinishClosing() async throws {
 		let library = SwitchingLibrary()
 		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
-		await model.reopen(directory: Self.folder("c"))
-		await model.reopen(directory: Self.folder("a"))
-		await model.reopen(directory: Self.folder("b"))
+		await model.reopen(document: Self.document("c"))
+		await model.reopen(document: Self.document("a"))
+		await model.reopen(document: Self.document("b"))
 		library.log = []
 		library.holdsClose = true
-		let first = Task { await model.switchTo(RecentBudgets.Entry(name: "a", folder: Self.folder("a"))) }
+		let first = Task { await model.switchTo(RecentBudgets.Entry(name: "a", document: Self.document("a"))) }
 		while !library.isHoldingClose { await Task.yield() }
 		#expect(model.phase == .working, "the menus are off while the budget closes")
-		await model.switchTo(RecentBudgets.Entry(name: "c", folder: Self.folder("c")))
+		await model.switchTo(RecentBudgets.Entry(name: "c", document: Self.document("c")))
 		library.releaseClose()
 		await first.value
 		#expect(library.log == ["close b", "open a"], "the second switch never started")
@@ -235,11 +235,11 @@ struct RecentBudgetsTests {
 		let library = SwitchingLibrary()
 		var gone: Set<URL> = []
 		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { gone.contains($0) ? .gone : .here }), format: MoneyFormat())
-		await model.reopen(directory: Self.folder("a"))
-		await model.reopen(directory: Self.folder("b"))
-		gone.insert(Self.folder("a"))
-		library.missing.insert(Self.folder("a"))
-		await model.switchTo(RecentBudgets.Entry(name: "a", folder: Self.folder("a")))
+		await model.reopen(document: Self.document("a"))
+		await model.reopen(document: Self.document("b"))
+		gone.insert(Self.document("a"))
+		library.missing.insert(Self.document("a"))
+		await model.switchTo(RecentBudgets.Entry(name: "a", document: Self.document("a")))
 		#expect(model.phase == .empty)
 		#expect(model.alert != nil)
 		#expect(model.recents.entries.map(\.name) == ["b"])
@@ -248,11 +248,11 @@ struct RecentBudgetsTests {
 	@Test func aWindowIsntSettledUntilItKnowsWhetherThereIsABudgetToReopen() async {
 		let library = SwitchingLibrary()
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
-		recents.opened(name: "a", folder: Self.folder("a"))
+		recents.opened(name: "a", document: Self.document("a"))
 		library.holdsOpen = true
 		let model = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
 		#expect(!model.hasRestored, "the window shows no empty state before this")
-		let restoring = Task { await model.restore(directory: nil) }
+		let restoring = Task { await model.restore(document: nil) }
 		while !library.isHoldingOpen { await Task.yield() }
 		#expect(!model.hasRestored)
 		library.releaseOpen()
@@ -260,20 +260,20 @@ struct RecentBudgetsTests {
 		#expect(model.hasRestored)
 
 		let nothing = WorkspaceModel(library: SwitchingLibrary(), recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
-		#expect(await nothing.restore(directory: nil) == false)
+		#expect(await nothing.restore(document: nil) == false)
 		#expect(nothing.hasRestored, "with nothing to reopen, the empty state is the answer")
 	}
 
 	@Test func deletingTheOpenBudgetClosesItThenTrashesItsFolder() async {
 		let library = SwitchingLibrary()
 		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
-		await model.reopen(directory: Self.folder("a"))
-		model.askToDelete(name: "a", folder: Self.folder("a"))
+		await model.reopen(document: Self.document("a"))
+		model.askToDelete(name: "a", document: Self.document("a"))
 		#expect(model.pendingDeletion?.isOpen == true)
 		#expect(model.pendingDeletion?.title == "\"a\"")
 		await model.confirmDeletion(model.pendingDeletion!)
 		#expect(library.log == ["open a", "close a"])
-		#expect(library.trashed == [Self.folder("a")])
+		#expect(library.trashed == [Self.document("a")])
 		#expect(model.phase == .empty)
 		#expect(model.pendingDeletion == nil)
 		#expect(model.recents.entries.isEmpty)
@@ -282,12 +282,12 @@ struct RecentBudgetsTests {
 	@Test func deletingAnotherBudgetLeavesTheOpenOneAlone() async {
 		let library = SwitchingLibrary()
 		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
-		await model.reopen(directory: Self.folder("a"))
-		await model.reopen(directory: Self.folder("b"))
-		model.askToDelete(name: "a", folder: Self.folder("a"))
+		await model.reopen(document: Self.document("a"))
+		await model.reopen(document: Self.document("b"))
+		model.askToDelete(name: "a", document: Self.document("a"))
 		#expect(model.pendingDeletion?.isOpen == false)
 		await model.confirmDeletion(model.pendingDeletion!)
-		#expect(library.trashed == [Self.folder("a")])
+		#expect(library.trashed == [Self.document("a")])
 		#expect(model.overview?.name == "b")
 		#expect(model.recents.entries.map(\.name) == ["b"])
 	}
@@ -298,7 +298,7 @@ struct RecentBudgetsTests {
 		packet.addPreface()
 		let backups = URL(filePath: "/tmp/backups", directoryHint: .isDirectory)
 		for name in ["a", "b"] {
-			let folder = Self.folder(name)
+			let folder = Self.document(name)
 			for year in [2025, 2026] { settings.setStatementPacket(packet, for: folder, year: year) }
 			try settings.rememberBackupFolder(backups, for: folder)
 			settings.setBackupSchedule(.daily, for: folder)
@@ -306,19 +306,19 @@ struct RecentBudgetsTests {
 			settings.setPins([.goal(id: "g")], for: folder)
 		}
 		let model = WorkspaceModel(library: SwitchingLibrary(), localSettings: settings, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
-		model.askToDelete(name: "a", folder: Self.folder("a"))
+		model.askToDelete(name: "a", document: Self.document("a"))
 		await model.confirmDeletion(model.pendingDeletion!)
-		#expect(settings.statementPacket(for: Self.folder("a"), year: 2025) == nil)
-		#expect(settings.statementPacket(for: Self.folder("a"), year: 2026) == nil)
-		#expect(settings.backupFolder(for: Self.folder("a")) == nil)
-		#expect(settings.backupSchedule(for: Self.folder("a")) == .off)
-		#expect(settings.collapsedGroups(for: Self.folder("a")).isEmpty)
-		#expect(settings.pins(for: Self.folder("a")).isEmpty)
-		#expect(settings.statementPacket(for: Self.folder("b"), year: 2026) == packet)
-		#expect(settings.backupFolder(for: Self.folder("b")) == backups)
-		#expect(settings.backupSchedule(for: Self.folder("b")) == .daily)
-		#expect(settings.collapsedGroups(for: Self.folder("b")) == ["housing"])
-		#expect(settings.pins(for: Self.folder("b")).count == 1)
+		#expect(settings.statementPacket(for: Self.document("a"), year: 2025) == nil)
+		#expect(settings.statementPacket(for: Self.document("a"), year: 2026) == nil)
+		#expect(settings.backupFolder(for: Self.document("a")) == nil)
+		#expect(settings.backupSchedule(for: Self.document("a")) == .off)
+		#expect(settings.collapsedGroups(for: Self.document("a")).isEmpty)
+		#expect(settings.pins(for: Self.document("a")).isEmpty)
+		#expect(settings.statementPacket(for: Self.document("b"), year: 2026) == packet)
+		#expect(settings.backupFolder(for: Self.document("b")) == backups)
+		#expect(settings.backupSchedule(for: Self.document("b")) == .daily)
+		#expect(settings.collapsedGroups(for: Self.document("b")) == ["housing"])
+		#expect(settings.pins(for: Self.document("b")).count == 1)
 	}
 
 	@Test func aBudgetOpenInAnotherWindowIsntDeleted() async {
@@ -326,8 +326,8 @@ struct RecentBudgetsTests {
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
 		let other = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
 		let model = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
-		await other.reopen(directory: Self.folder("a"))
-		model.askToDelete(name: "a", folder: Self.folder("a"))
+		await other.reopen(document: Self.document("a"))
+		model.askToDelete(name: "a", document: Self.document("a"))
 		await model.confirmDeletion(model.pendingDeletion!)
 		#expect(library.trashed.isEmpty)
 		#expect(model.alert != nil)
@@ -339,9 +339,9 @@ struct RecentBudgetsTests {
 		let recents = RecentBudgets(defaults: nil, locate: { _ in .here })
 		let first = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
 		let second = WorkspaceModel(library: library, recents: recents, format: MoneyFormat())
-		await first.reopen(directory: Self.folder("a"))
-		await second.reopen(directory: Self.folder("a"))
-		second.askToDelete(name: "a", folder: Self.folder("a"))
+		await first.reopen(document: Self.document("a"))
+		await second.reopen(document: Self.document("a"))
+		second.askToDelete(name: "a", document: Self.document("a"))
 		#expect(second.pendingDeletion?.isOpen == true)
 		await second.confirmDeletion(second.pendingDeletion!)
 		#expect(library.trashed.isEmpty)
@@ -355,9 +355,9 @@ struct RecentBudgetsTests {
 		let library = SwitchingLibrary()
 		library.opensReadOnly = .openElsewhere
 		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
-		await model.reopen(directory: Self.folder("a"))
+		await model.reopen(document: Self.document("a"))
 		#expect(model.readOnly == .openElsewhere)
-		model.askToDelete(name: "a", folder: Self.folder("a"))
+		model.askToDelete(name: "a", document: Self.document("a"))
 		await model.confirmDeletion(model.pendingDeletion!)
 		#expect(library.trashed.isEmpty)
 		#expect(model.alert != nil)
@@ -368,45 +368,46 @@ struct RecentBudgetsTests {
 		let library = SwitchingLibrary()
 		library.trashFails = true
 		let model = WorkspaceModel(library: library, recents: RecentBudgets(defaults: nil, locate: { _ in .here }), format: MoneyFormat())
-		await model.reopen(directory: Self.folder("a"))
-		await model.reopen(directory: Self.folder("b"))
-		model.askToDelete(name: "a", folder: Self.folder("a"))
+		await model.reopen(document: Self.document("a"))
+		await model.reopen(document: Self.document("b"))
+		model.askToDelete(name: "a", document: Self.document("a"))
 		await model.confirmDeletion(model.pendingDeletion!)
 		#expect(model.alert != nil)
 		#expect(model.recents.entries.map(\.name).contains("a"))
 	}
 
-	@Test func theCoreLibraryTrashesOnlyFoldersInsideItsBudgetsDirectory() async {
-		let library = CoreBudgetLibrary(budgetsDirectory: URL(filePath: "/tmp/veritas-budgets-test", directoryHint: .isDirectory))
-		let outside = [
-			"/tmp/veritas-budgets-test",
-			"/tmp/elsewhere/budget",
-			"/tmp/veritas-budgets-test/../elsewhere",
-			"/tmp/veritas-budgets-test-other/budget",
-			"/tmp/veritas-budgets-test/budget/deeper",
-		]
-		for path in outside {
-			await #expect(throws: FfiError.self) {
-				try await library.trashBudget(at: URL(filePath: path, directoryHint: .isDirectory))
-			}
-		}
+	@Test func aRecentFileIsLookedForWhereItsBookmarkPointsWithItsAccess() async {
+		let moved = URL(filePath: "/tmp/elsewhere/Household.veritas")
+		let accessing = Locked<[URL]>([])
+		let bookmarks = RecentBookmarks(
+			make: { Data($0.path.utf8) },
+			resolve: { _ in moved },
+			startAccessing: { url in accessing.update { $0.append(url) }; return true },
+			stopAccessing: { url in accessing.update { $0.removeAll { $0 == url } } }
+		)
+		var seenWithAccess: [URL] = []
+		let recents = RecentBudgets(defaults: nil, locate: { url in
+			seenWithAccess.append(url)
+			return url == moved && accessing.value.contains(url) ? .here : .gone
+		}, bookmarks: bookmarks)
+		recents.opened(name: "Household", document: Self.document("Household"))
+		recents.forgetMissing()
+		#expect(recents.entries.map(\.name) == ["Household"], "the bookmark followed the file")
+		#expect(seenWithAccess.allSatisfy { $0 == moved })
+		let opened = await recents.withAccess(to: Self.document("Household")) { url in (url, accessing.value) }
+		#expect(opened.0 == moved)
+		#expect(opened.1 == [moved], "opened with the access the bookmark grants")
+		#expect(accessing.value.isEmpty, "and given back after")
 	}
 
-	@Test func theCoreLibraryTrashesABudgetFolderInsideItsBudgetsDirectory() async throws {
-		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-trash-\(UUID().uuidString)", directoryHint: .isDirectory)
-		let budget = root.appending(path: "budget-\(UUID().uuidString)", directoryHint: .isDirectory)
-		try FileManager.default.createDirectory(at: budget, withIntermediateDirectories: true)
-		defer {
-			try? FileManager.default.removeItem(at: root)
-			try? FileManager.default.removeItem(at: URL.homeDirectory.appending(path: ".Trash/\(budget.lastPathComponent)", directoryHint: .isDirectory))
-		}
-		try await CoreBudgetLibrary(budgetsDirectory: root).trashBudget(at: budget)
-		#expect(!FileManager.default.fileExists(atPath: budget.path(percentEncoded: false)))
-		#expect(FileManager.default.fileExists(atPath: root.path(percentEncoded: false)), "only the budget's folder went")
+	@Test func aFileNotInTheListOpensAsItIs() async {
+		let recents = RecentBudgets(defaults: nil, locate: { _ in .here }, bookmarks: .none)
+		let file = Self.document("From Finder")
+		#expect(await recents.withAccess(to: file) { $0 } == file)
 	}
 }
 
-/// Opens one session per folder, named after it, and logs opens and closes.
+/// Opens one session per file, named after it, and logs opens and closes.
 final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded var log: [String] = []
 	@Guarded var trashed: [URL] = []
@@ -415,9 +416,9 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded private(set) var sessions: [SwitchingSession] = []
 	@Guarded var trashFails = false
 
-	func trashBudget(at folder: URL) async throws {
+	func trashBudget(document: URL) async throws {
 		if trashFails { throw FfiError.Io(message: "Can't move it to the Trash.") }
-		trashed.append(folder)
+		trashed.append(document)
 	}
 
 	@Guarded var missing: Set<URL> = []
@@ -449,23 +450,21 @@ final class SwitchingLibrary: BudgetLibrary, @unchecked Sendable {
 		heldClose = nil
 	}
 
-	func newBudgetDirectory() -> URL { RecentBudgetsTests.folder("new") }
-
-	func open(directory: URL) async throws -> any BudgetSession {
-		if missing.contains(directory) { throw FfiError.Io(message: "\(directory.path) doesn't hold a budget") }
+	func open(document: URL) async throws -> any BudgetSession {
+		if missing.contains(document) { throw FfiError.Io(message: "\(document.path) doesn't hold a budget") }
 		if holdsOpen {
 			holdsOpen = false
 			await withCheckedContinuation { heldOpen = $0; isHoldingOpen = true }
 		}
-		let name = directory.lastPathComponent
+		let name = DocumentNames.name(of: document)
 		log.append("open \(name)")
-		let session = SwitchingSession(name: name, directory: directory, readOnly: opensReadOnly, canStep: opensWithUndo) { [weak self] in await self?.closed(name) }
+		let session = SwitchingSession(name: name, directory: document, readOnly: opensReadOnly, canStep: opensWithUndo) { [weak self] in await self?.closed(name) }
 		sessions.append(session)
 		return session
 	}
 
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { try await open(directory: directory) }
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { try await open(directory: directory) }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { try await open(document: document) }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { try await open(document: document) }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
@@ -489,7 +488,7 @@ final class SwitchingSession: BudgetSession, @unchecked Sendable {
 	}
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: name, directory: directory, readOnly: readOnly, canUndo: canStep, canRedo: canStep, accountGroups: [])
+		BudgetOverview(name: name, document: directory, readOnly: readOnly, canUndo: canStep, canRedo: canStep, accountGroups: [])
 	}
 
 	func undo() async throws {}

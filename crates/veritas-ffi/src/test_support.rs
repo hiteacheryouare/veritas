@@ -24,6 +24,10 @@ impl Scratch {
 		Scratch(path)
 	}
 
+	pub(crate) fn root(&self) -> &Path {
+		&self.0
+	}
+
 	pub(crate) fn budget(&self) -> String {
 		self.0.join("budget").display().to_string()
 	}
@@ -36,13 +40,13 @@ impl Drop for Scratch {
 }
 
 /// A fresh copy of `fixtures/synthetic/{fixture}.zip`, open.
-pub(crate) fn imported(fixture: &str) -> (Scratch, Core<veritas_actual::Store>) {
+pub(crate) fn imported(fixture: &str) -> (Scratch, Core<crate::session::NativeStore>) {
 	let scratch = Scratch::new(fixture);
 	let zip = Path::new(env!("CARGO_MANIFEST_DIR"))
 		.join(format!("../../fixtures/synthetic/{fixture}.zip"))
 		.display()
 		.to_string();
-	let core = Core::<veritas_actual::Store>::import_actual_zip(
+	let core = Core::<crate::session::NativeStore>::import_actual_zip(
 		&zip,
 		&scratch.budget(),
 		&CancelToken::default(),
@@ -87,11 +91,66 @@ pub(crate) fn while_no_child_starts<T>(work: impl FnOnce() -> T) -> T {
 
 /// Closes `core` and opens its budget again, as the only writer.
 pub(crate) fn reopened(
-	core: Core<veritas_actual::Store>,
+	core: Core<crate::session::NativeStore>,
 	scratch: &Scratch,
-) -> Core<veritas_actual::Store> {
+) -> Core<crate::session::NativeStore> {
 	while_no_child_starts(|| {
 		drop(core);
-		Core::<veritas_actual::Store>::open(&scratch.budget(), &CancelToken::default()).unwrap()
+		Core::<crate::session::NativeStore>::open(&scratch.budget(), &CancelToken::default())
+			.unwrap()
+	})
+}
+
+fn unpacked(zip: &Path, folder: &Path) -> PathBuf {
+	let _ = std::fs::remove_dir_all(folder);
+	match veritas_actual::import_actual_zip(zip, folder).unwrap() {
+		veritas_actual::ImportOutcome::Imported(budget) => budget.db_path,
+		veritas_actual::ImportOutcome::Refused(report) => {
+			panic!("the export didn't unpack as an Actual budget: {report:?}")
+		}
+	}
+}
+
+/// The Actual file `core`'s budget exports to, unpacked into the scratch
+/// folder and open for reading. The budget's own `db.sqlite` is native.
+pub(crate) fn exported_actual_db(
+	scratch: &Path,
+	core: &Core<crate::session::NativeStore>,
+) -> rusqlite::Connection {
+	let zip = scratch.join("actual-view.zip");
+	core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
+		.unwrap();
+	rusqlite::Connection::open(unpacked(&zip, &scratch.join("actual-view"))).unwrap()
+}
+
+/// Closes `core` and brings its budget back in through an Actual zip with
+/// `sql` run on it, so the rows arrive as an older Actual file holds them.
+pub(crate) fn reimported_with(
+	scratch: &Path,
+	core: &Core<crate::session::NativeStore>,
+	sql: &str,
+) -> Core<crate::session::NativeStore> {
+	let zip = scratch.join("reimport.zip");
+	let folder = scratch.join("reimport");
+	let budget = scratch.join("budget");
+	core.export_actual_zip(&zip.display().to_string(), &CancelToken::default())
+		.unwrap();
+	core.close().unwrap();
+	let db = unpacked(&zip, &folder);
+	rusqlite::Connection::open(&db)
+		.unwrap()
+		.execute_batch(sql)
+		.unwrap();
+	let store = veritas_actual::open_budget(&db).unwrap();
+	veritas_actual::export_actual_zip(&store, &folder.join("metadata.json"), &zip).unwrap();
+	drop(store);
+	std::fs::remove_dir_all(&budget).unwrap();
+	while_no_child_starts(|| {
+		Core::<crate::session::NativeStore>::import_actual_zip(
+			&zip.display().to_string(),
+			&budget.display().to_string(),
+			&CancelToken::default(),
+		)
+		.unwrap()
 	})
 }

@@ -16,7 +16,7 @@ struct RulesScreenshotTests {
 
 	private func model() async -> (WorkspaceModel, RulesModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = RulesModel(workspace: workspace)
 		await model.load()
 		return (workspace, model)

@@ -149,15 +149,15 @@ struct GuidedTourTests {
 
 	@Test func readsWhatTheOpenBudgetHas() async {
 		let full = WorkspaceModel(library: TourFakeLibrary(session: TourFakeSession()), format: MoneyFormat())
-		await full.reopen(directory: URL(filePath: "/tmp/budget"))
+		await full.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(await full.tourBudget() == TourBudget(hasToBudget: true, hasMonths: true, hasMore: true))
 
 		let tracking = WorkspaceModel(library: TourFakeLibrary(session: TourFakeSession(readOnly: .trackingBudget)), format: MoneyFormat())
-		await tracking.reopen(directory: URL(filePath: "/tmp/budget"))
+		await tracking.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(await tracking.tourBudget() == TourBudget(hasToBudget: false, hasMonths: true, hasMore: false))
 
 		let newerActual = WorkspaceModel(library: TourFakeLibrary(session: TourFakeSession(readOnly: .newerActualVersion)), format: MoneyFormat())
-		await newerActual.reopen(directory: URL(filePath: "/tmp/budget"))
+		await newerActual.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(GuidedTour.steps(for: await newerActual.tourBudget()) == [.toBudget, .month])
 	}
 
@@ -196,7 +196,7 @@ final class TourFakeSession: BudgetSession, @unchecked Sendable {
 			SidebarAccount(id: "checking", name: "Checking", balance: 0)
 		]
 		return BudgetOverview(
-			name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: readOnly,
+			name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: readOnly,
 			accountGroups: hasAccounts ? [SidebarGroup(name: "Cash", accounts: accounts)] : []
 		)
 	}
@@ -231,9 +231,9 @@ final class TourFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	}
 
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
-	func open(directory: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { session }
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { session }
+	func open(document: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }

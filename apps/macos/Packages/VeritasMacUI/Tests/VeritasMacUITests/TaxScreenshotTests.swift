@@ -16,7 +16,7 @@ struct TaxScreenshotTests {
 
 	private func model() async -> (WorkspaceModel, TaxSummaryModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = TaxSummaryModel(workspace: workspace, thisYear: 2026)
 		await model.load()
 		return (workspace, model)

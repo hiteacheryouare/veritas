@@ -2,16 +2,24 @@
 import Foundation
 import VeritasKit
 
-/// `-VeritasRealCore YES` runs the real core in a scratch budgets folder inside
-/// the app's temporary directory, emptied at each such launch, so UI tests can
-/// create real budgets without touching the user's own.
+/// `-VeritasRealCore YES` runs the real core with its working copies and its
+/// `.veritas` files in scratch folders inside the app's temporary directory,
+/// emptied at each such launch, so UI tests can create real budgets without
+/// touching the user's own. `-VeritasKeepDocuments YES` keeps the last run's,
+/// for a journey that relaunches.
 enum RealCoreLaunch {
 	static let isOn = UserDefaults.standard.bool(forKey: "VeritasRealCore")
+	static let keepsDocuments = UserDefaults.standard.bool(forKey: "VeritasKeepDocuments")
 
-	static let budgetsDirectory: URL = {
-		let folder = FileManager.default.temporaryDirectory.appending(path: "ui-test-budgets", directoryHint: .isDirectory)
-		try? FileManager.default.removeItem(at: folder)
+	static let workingCopiesDirectory = scratch("ui-test-working-copies")
+	static let documentsDirectory = scratch("ui-test-documents")
+
+	private static func scratch(_ name: String) -> URL {
+		let folder = FileManager.default.temporaryDirectory.appending(path: name, directoryHint: .isDirectory)
+		if !keepsDocuments {
+			try? FileManager.default.removeItem(at: folder)
+		}
 		return folder
-	}()
+	}
 }
 #endif

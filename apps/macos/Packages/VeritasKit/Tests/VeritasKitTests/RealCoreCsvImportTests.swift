@@ -33,14 +33,14 @@ struct RealCoreCsvImportTests {
 		await model.edit { $0.dateFormat = .yearMonthDay }
 	}
 
-	private func amounts(_ budget: RealBudget, account: String, from date: Int = 20_261_126) throws -> [Int] {
-		try budget.sqlite("SELECT amount FROM transactions WHERE acct = '\(account)' AND date >= \(date) AND tombstone = 0 ORDER BY date, amount")
+	private func amounts(_ budget: RealBudget, account: String, from date: Int = 20_261_126) async throws -> [Int] {
+		try await budget.sqlite("SELECT amount FROM transactions WHERE acct = '\(account)' AND date >= \(date) AND tombstone = 0 ORDER BY date, amount")
 			.compactMap { Int($0[0]) }
 	}
 
 	@Test func aBankCsvIsMappedReviewedAndImportedIntoTheAccountOnScreen() async throws {
 		try await RealBudget.with { budget in
-			let existing = try amounts(budget, account: F.checking)
+			let existing = try await amounts(budget, account: F.checking)
 			let model = bankModel(budget, [
 				"2026-11-26,Corner Cafe,-45.50", "2026-11-27,Fernwood Market,-12.00", "2026-11-28,Payroll,2500.00"
 			])
@@ -56,7 +56,7 @@ struct RealCoreCsvImportTests {
 			#expect(model.canApply)
 			#expect(await model.apply(), "\(String(describing: model.problem))")
 			#expect(model.isFinished)
-			var stored = try amounts(budget, account: F.checking)
+			var stored = try await amounts(budget, account: F.checking)
 			for amount in existing { if let at = stored.firstIndex(of: amount) { stored.remove(at: at) } }
 			#expect(stored.sorted() == [-4_550, -1_200, 250_000].sorted())
 		}
@@ -161,12 +161,12 @@ struct RealCoreCsvImportTests {
 			#expect(model.step == .review)
 			#expect(await model.apply(), "\(String(describing: model.problem))")
 
-			let groups = try budget.sqlite("SELECT name FROM category_groups WHERE tombstone = 0").map { $0[0] }
+			let groups = try await budget.sqlite("SELECT name FROM category_groups WHERE tombstone = 0").map { $0[0] }
 			#expect(groups.filter { $0 == CsvWords.importedGroup }.count == 1)
-			let names = try budget.sqlite("SELECT name FROM categories WHERE tombstone = 0").map { $0[0] }
+			let names = try await budget.sqlite("SELECT name FROM categories WHERE tombstone = 0").map { $0[0] }
 			#expect(names.contains("Tea"))
 			#expect(!names.contains("Cake"), "no on-budget row would use it")
-			let brokerageRows = try budget.sqlite(
+			let brokerageRows = try await budget.sqlite(
 				"SELECT t.category, t.amount FROM transactions t JOIN accounts a ON a.id = t.acct WHERE a.name = 'Joint Brokerage' AND t.tombstone = 0"
 			)
 			#expect(brokerageRows.count == 2)
@@ -200,7 +200,7 @@ struct RealCoreCsvImportTests {
 			model.togglePair(pair)
 			await model.makeSelectedTransfers()
 			#expect(model.isFinished)
-			let linked = try budget.sqlite("SELECT count(*) FROM transactions WHERE transferred_id IS NOT NULL AND date >= 20261126 AND tombstone = 0")
+			let linked = try await budget.sqlite("SELECT count(*) FROM transactions WHERE transferred_id IS NOT NULL AND date >= 20261126 AND tombstone = 0")
 			#expect(linked.first?.first == "2")
 		}
 	}
@@ -212,7 +212,7 @@ struct RealCoreCsvImportTests {
 			model.mappingName = "Everyday"
 			await model.continueFromMapper()
 			#expect(await model.apply())
-			let before = try budget.transactionRows()
+			let before = try await budget.transactionRows()
 
 			let mappings = CsvMappingsModel(workspace: budget.workspace)
 			await mappings.load()
@@ -232,7 +232,7 @@ struct RealCoreCsvImportTests {
 			mappings.deleting = renamed
 			await mappings.confirmDelete()
 			#expect(mappings.mappings.isEmpty)
-			let after = try budget.transactionRows()
+			let after = try await budget.transactionRows()
 			#expect(after == before)
 		}
 	}

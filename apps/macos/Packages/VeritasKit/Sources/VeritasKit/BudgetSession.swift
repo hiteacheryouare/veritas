@@ -34,8 +34,11 @@ public struct SidebarGroup: Hashable, Identifiable, Sendable {
 /// What the window frame needs from an open budget. Screens fetch their own models.
 public struct BudgetOverview: Hashable, Sendable {
 	public let name: String?
-	public let directory: URL
+	/// The budget's `.veritas` file.
+	public let document: URL
 	public let readOnly: ReadOnlyKind?
+	/// What the window says about the file: saving stopped, or the last save failed.
+	public let documentNotice: DocumentNotice?
 	public let canUndo: Bool
 	public let canRedo: Bool
 	/// What Undo and Redo will do, "Set Budget" for "Undo Set Budget" (contract v28).
@@ -62,8 +65,9 @@ public struct BudgetOverview: Hashable, Sendable {
 
 	public init(
 		name: String?,
-		directory: URL,
+		document: URL,
 		readOnly: ReadOnlyKind?,
+		documentNotice: DocumentNotice? = nil,
 		canUndo: Bool = false,
 		canRedo: Bool = false,
 		undoName: String? = nil,
@@ -78,8 +82,9 @@ public struct BudgetOverview: Hashable, Sendable {
 		snapshotProblemIsImport: Bool = false
 	) {
 		self.name = name
-		self.directory = directory
+		self.document = document
 		self.readOnly = readOnly
+		self.documentNotice = documentNotice
 		self.canUndo = canUndo
 		self.canRedo = canRedo
 		self.undoName = undoName
@@ -367,25 +372,29 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func aiSnapshot(_ options: AiSnapshotOptions, today: String, asOf: String) async throws -> AiSnapshotExport
 }
 
-/// The budgets in the app's budgets folder: new ones, Actual imports and reopened ones.
+/// Budgets as `.veritas` files (D85): new ones, imports, and files opened
+/// from Finder, the open panel or the recent list.
 public protocol BudgetLibrary: Sendable {
-	/// A folder for one new budget. A retried import or create reuses it, so it never makes a second copy.
-	func newBudgetDirectory() -> URL
-	/// Most recently opened first.
-	func listBudgets() async throws -> [BudgetListingItem]
-	func open(directory: URL) async throws -> any BudgetSession
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession
+	/// Throws `DocumentError.copyOf` for a Finder copy or restored backup of a
+	/// budget this Mac has: `openCopy` opens it once the person agrees.
+	func open(document: URL) async throws -> any BudgetSession
+	/// Opens a copy as a separate budget with an id of its own.
+	func openCopy(document: URL) async throws -> any BudgetSession
+	/// Each of these saves the new budget to `document` before returning.
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession
 	func currencies() async throws -> [CurrencyOption]
 	/// Reads an amount the way every amount field does, arithmetic included.
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64
-	/// Moves a budget's working copy to the Trash, where it can be put back.
-	/// Nothing outside the budget's own folder is touched.
-	func trashBudget(at folder: URL) async throws
+	/// Moves the file to the Trash, where it can be put back, and removes this
+	/// Mac's working copy of it.
+	func trashBudget(document: URL) async throws
 	/// What a YNAB export would become, under the choices so far. There is no budget yet, so this isn't a session call.
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview
-	/// Imports a YNAB export as a new budget in `directory`.
-	func createYnabBudget(name: String, request: YnabRequest, into directory: URL) async throws -> any BudgetSession
+	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession
+	/// Saves every working copy a crash left with unsaved commits, before
+	/// any window opens one.
+	func recoverUnsavedWork() async
 }
 
 public extension BudgetLibrary {
@@ -393,14 +402,20 @@ public extension BudgetLibrary {
 		throw FfiError.Invalid(message: "This library can't read a YNAB export.")
 	}
 
-	func createYnabBudget(name: String, request: YnabRequest, into directory: URL) async throws -> any BudgetSession {
+	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession {
 		throw FfiError.Invalid(message: "This library can't import a YNAB export.")
 	}
 
 	/// A library that doesn't say how to trash its budgets trashes nothing.
-	func trashBudget(at folder: URL) async throws {
-		throw FfiError.Io(message: "Can't move \(folder.lastPathComponent) to the Trash.")
+	func trashBudget(document: URL) async throws {
+		throw FfiError.Io(message: "Can't move \(document.lastPathComponent) to the Trash.")
 	}
+
+	func openCopy(document: URL) async throws -> any BudgetSession {
+		try await open(document: document)
+	}
+
+	func recoverUnsavedWork() async {}
 }
 
 public extension BudgetSession {

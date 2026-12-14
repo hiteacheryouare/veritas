@@ -17,7 +17,7 @@ struct UpgradeScreenshotTests {
 
 	private func loaded(offering: Bool = false) async -> (WorkspaceModel, UpgradeModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = UpgradeModel(workspace: workspace, offering: offering, today: "2026-11-22")
 		await model.load()
 		return (workspace, model)

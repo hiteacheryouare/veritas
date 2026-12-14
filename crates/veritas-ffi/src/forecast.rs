@@ -1023,7 +1023,7 @@ mod tests {
 	use crate::records::EntityKind;
 	use crate::test_support::{Scratch, imported, reopened};
 
-	type Store = veritas_actual::Store;
+	type Store = crate::session::NativeStore;
 
 	const TODAY: &str = "2026-11-18";
 
@@ -1068,7 +1068,7 @@ mod tests {
 	}
 
 	fn without_scenarios(mut dump: BTreeMap<String, Vec<String>>) -> BTreeMap<String, Vec<String>> {
-		dump.retain(|table, _| !table.starts_with("veritas_scenario"));
+		dump.retain(|table, _| !table.starts_with("scenario"));
 		dump
 	}
 
@@ -1163,7 +1163,7 @@ mod tests {
 
 	#[test]
 	fn r_fc_2_what_ifs_write_only_scenario_tables_one_undo_step_each() {
-		// PLAN §10: adding a scenario changes only veritas_scenario* tables
+		// PLAN §10: adding a scenario changes only scenario* tables
 		// (verified by dump diff), and each command is one undo step.
 		let (scratch, core) = imported("all-features");
 		let (account, category) = expense_and_account(&core);
@@ -1198,8 +1198,8 @@ mod tests {
 			without_scenarios(edited.clone()),
 			without_scenarios(original.clone())
 		);
-		assert_eq!(edited["veritas_scenario"].len(), 1);
-		assert_eq!(edited["veritas_scenario_event"].len(), 2);
+		assert_eq!(edited["scenarios"].len(), 1);
+		assert_eq!(edited["scenario_events"].len(), 2);
 
 		let listed = core.scenarios(TODAY).unwrap();
 		assert_eq!(listed.len(), 1);

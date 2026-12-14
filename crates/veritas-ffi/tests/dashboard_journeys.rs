@@ -772,11 +772,7 @@ fn a_dashboard_rework_reads_back_in_actual_as_veritas_wrote_it() {
 		}
 	}
 
-	let budget = veritas_actual::load(
-		&rusqlite::Connection::open(scratch.join("veritas").join("db.sqlite")).unwrap(),
-	)
-	.unwrap()
-	.data;
+	let budget = working_copy_data(&scratch.join("veritas"));
 	let today = chrono::NaiveDate::parse_from_str(TODAY, "%Y-%m-%d").unwrap();
 	let mut requests = Vec::new();
 	let mut expected = Vec::new();
@@ -933,4 +929,16 @@ fn an_unsaved_report_previews_what_saving_it_shows_and_previewing_writes_nothing
 		filtered.data,
 		"the id of a report whose save was undone previews as a new report"
 	);
+}
+
+/// The budget as Veritas computes on it: the native working copy, not an
+/// Actual file.
+fn working_copy_data(dir: &std::path::Path) -> veritas_domain::BudgetData {
+	veritas_store::WorkingCopy::open_read_only(
+		&dir.join("db.sqlite"),
+		veritas_domain::ReadOnlyReason::OpenElsewhere,
+	)
+	.unwrap()
+	.load()
+	.unwrap()
 }

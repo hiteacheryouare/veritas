@@ -19,7 +19,7 @@ struct StatementsScreenshotTests {
 
 	private func model(_ kind: StatementKind) async -> (WorkspaceModel, StatementsModel) {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let model = StatementsModel(workspace: workspace, today: Self.today)
 		await model.show(kind)
 		if !kind.isDated {

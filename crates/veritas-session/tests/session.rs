@@ -91,8 +91,8 @@ impl Backend for ReadPath {
 		veritas_actual::Store::open(db, access).map(|store| ReadPath { store, writes: 0 })
 	}
 
-	fn migration_ids(&self) -> Result<Vec<i64>, CoreError> {
-		self.store.migration_ids()
+	fn read_only_reason(&self) -> Result<Option<ReadOnlyReason>, CoreError> {
+		<veritas_actual::Store as Backend>::read_only_reason(&self.store)
 	}
 
 	fn quick_problems(&self) -> Result<Vec<String>, CoreError> {
@@ -147,25 +147,15 @@ impl Backend for ReadPath {
 		<veritas_actual::Store as Backend>::create(dir, budget, today)
 	}
 
+	fn import_actual_zip(zip: &Path, dir: &Path) -> Result<(), CoreError> {
+		<veritas_actual::Store as Backend>::import_actual_zip(zip, dir)
+	}
+
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError> {
 		CRASHED_JOURNAL.set(false);
 		RECOVERIES.set(RECOVERIES.get() + 1);
 		<veritas_actual::Store as Backend>::recover_after_crash(db)
 	}
-}
-
-fn build_from_fixture(dir: &Path, name: &str) {
-	let unpacked = dir.join("unpacked");
-	veritas_actual::import_actual_zip(&fixture("small"), &unpacked).unwrap();
-	for file in ["db.sqlite", "metadata.json"] {
-		std::fs::rename(unpacked.join(file), dir.join(file)).unwrap();
-	}
-	std::fs::remove_dir_all(&unpacked).unwrap();
-	let metadata = dir.join("metadata.json");
-	let mut json: serde_json::Value =
-		serde_json::from_str(&std::fs::read_to_string(&metadata).unwrap()).unwrap();
-	json["budgetName"] = serde_json::Value::String(name.to_owned());
-	std::fs::write(&metadata, json.to_string()).unwrap();
 }
 
 /// How the background check of one database should behave: wait for the
@@ -971,38 +961,6 @@ fn back_up_now_names_the_file_like_actual_and_reports_failures_without_blocking(
 }
 
 #[test]
-fn the_budget_list_shows_each_imported_budget_most_recently_opened_first() {
-	let root = TempDir::new("session-list");
-	let budgets = root.path().join("budgets");
-	std::fs::create_dir(&budgets).unwrap();
-	let first = budgets.join("first");
-	let second = budgets.join("second");
-	veritas_actual::import_actual_zip(&fixture("small"), &first).unwrap();
-	veritas_actual::import_actual_zip(&fixture("all-features"), &second).unwrap();
-	std::fs::create_dir(budgets.join("not-a-budget")).unwrap();
-	std::fs::write(budgets.join("notes.txt"), b"").unwrap();
-
-	drop(TestSession::open(&first, TestClock::new().options()).unwrap());
-	std::thread::sleep(Duration::from_millis(20));
-	drop(TestSession::open(&second, TestClock::new().options()).unwrap());
-
-	let listed = veritas_session::list_budgets(&budgets).unwrap();
-	let folders: Vec<_> = listed.iter().map(|budget| budget.folder.clone()).collect();
-	assert_eq!(folders, [second.clone(), first.clone()]);
-	assert!(
-		listed
-			.iter()
-			.all(|budget| budget.name.is_some() && budget.last_opened.is_some())
-	);
-	assert!(listed.iter().all(|budget| !budget.id.is_empty()));
-	assert!(
-		veritas_session::list_budgets(&root.path().join("missing"))
-			.unwrap()
-			.is_empty()
-	);
-}
-
-#[test]
 fn the_overview_names_the_budget_and_groups_every_live_account() {
 	// docs/finance/statements.md ST-9
 	let (_root, dir) = imported("session-overview");
@@ -1146,22 +1104,6 @@ fn a_new_budget_starts_with_its_accounts_in_the_right_groups() {
 	let metadata = std::fs::read_to_string(root.path().join("Household/metadata.json")).unwrap();
 	assert!(!metadata.contains(".creating"), "{metadata}");
 	assert_eq!(entries(root.path()), ["Household"]);
-}
-
-#[test]
-fn the_budget_list_skips_a_budget_still_being_built() {
-	let root = TempDir::new("session-list-staging");
-	build_from_fixture(
-		&std::fs::create_dir(root.path().join(".Household.creating-1-0"))
-			.map(|()| root.path().join(".Household.creating-1-0"))
-			.unwrap(),
-		"Household",
-	);
-	assert!(
-		veritas_session::list_budgets(root.path())
-			.unwrap()
-			.is_empty()
-	);
 }
 
 #[test]

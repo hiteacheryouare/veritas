@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use rusqlite::{Connection, OpenFlags};
 use veritas_domain::BudgetData;
 
 use crate::session::{Core, Session};
@@ -10,21 +9,21 @@ use crate::{
 	parse_notes,
 };
 
-type Open = (Scratch, Core<veritas_actual::Store>);
+type Open = (Scratch, Core<crate::session::NativeStore>);
 
-fn data(core: &Core<veritas_actual::Store>) -> BudgetData {
+fn data(core: &Core<crate::session::NativeStore>) -> BudgetData {
 	core.call(|session| Ok(session.data()?.clone())).unwrap()
 }
 
-fn undo_name(core: &Core<veritas_actual::Store>) -> Option<String> {
+fn undo_name(core: &Core<crate::session::NativeStore>) -> Option<String> {
 	core.state().unwrap().undo_name
 }
 
-fn redo_name(core: &Core<veritas_actual::Store>) -> Option<String> {
+fn redo_name(core: &Core<crate::session::NativeStore>) -> Option<String> {
 	core.state().unwrap().redo_name
 }
 
-fn tags(core: &Core<veritas_actual::Store>) -> Vec<TagSummary> {
+fn tags(core: &Core<crate::session::NativeStore>) -> Vec<TagSummary> {
 	core.call(|session| {
 		Ok(veritas_session::register::tag_summaries(session.data()?)
 			.into_iter()
@@ -39,13 +38,16 @@ fn tags(core: &Core<veritas_actual::Store>) -> Vec<TagSummary> {
 	.unwrap()
 }
 
-fn named(core: &Core<veritas_actual::Store>, name: &str) -> Option<TagSummary> {
+fn named(core: &Core<crate::session::NativeStore>, name: &str) -> Option<TagSummary> {
 	tags(core).into_iter().find(|tag| tag.name == name)
 }
 
-fn rows(scratch: &Scratch, table: &str) -> Vec<Vec<Option<String>>> {
-	let db = std::path::Path::new(&scratch.budget()).join("db.sqlite");
-	let conn = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+fn rows(
+	scratch: &Scratch,
+	core: &Core<crate::session::NativeStore>,
+	table: &str,
+) -> Vec<Vec<Option<String>>> {
+	let conn = crate::test_support::exported_actual_db(scratch.root(), core);
 	let mut statement = conn
 		.prepare(&format!("SELECT * FROM {table} ORDER BY id"))
 		.unwrap();
@@ -69,7 +71,7 @@ fn rows(scratch: &Scratch, table: &str) -> Vec<Vec<Option<String>>> {
 		.collect()
 }
 
-fn account(core: &Core<veritas_actual::Store>) -> String {
+fn account(core: &Core<crate::session::NativeStore>) -> String {
 	data(core)
 		.accounts
 		.values()
@@ -94,7 +96,7 @@ fn draft(account: &str, notes: &str) -> TransactionDraft {
 	}
 }
 
-fn set_color(core: &Core<veritas_actual::Store>, tag: &str, color: Option<&str>) {
+fn set_color(core: &Core<crate::session::NativeStore>, tag: &str, color: Option<&str>) {
 	core.perform(Command::SetTagColor {
 		tag: tag.to_owned(),
 		color: color.map(ToOwned::to_owned),
@@ -105,7 +107,7 @@ fn set_color(core: &Core<veritas_actual::Store>, tag: &str, color: Option<&str>)
 #[test]
 fn saving_a_transaction_with_a_tag_in_its_notes_writes_no_tags_row() {
 	let (scratch, core): Open = imported("small");
-	let before = rows(&scratch, "tags");
+	let before = rows(&scratch, &core, "tags");
 	let account = account(&core);
 
 	let change = core
@@ -120,7 +122,7 @@ fn saving_a_transaction_with_a_tag_in_its_notes_writes_no_tags_row() {
 			.all(|entity| entity.kind != EntityKind::Tag),
 		"{change:?}"
 	);
-	assert_eq!(rows(&scratch, "tags"), before);
+	assert_eq!(rows(&scratch, &core, "tags"), before);
 	let id = change
 		.entities
 		.iter()
@@ -133,7 +135,7 @@ fn saving_a_transaction_with_a_tag_in_its_notes_writes_no_tags_row() {
 		transaction: draft(&account, "lunch #edited-tag"),
 	})
 	.unwrap();
-	assert_eq!(rows(&scratch, "tags"), before);
+	assert_eq!(rows(&scratch, &core, "tags"), before);
 
 	let listed = named(&core, "edited-tag").unwrap();
 	assert_eq!(
@@ -150,7 +152,7 @@ fn a_tag_color_is_set_cleared_and_undone_as_one_step() {
 		transaction: draft(&account, "trip #holiday"),
 	})
 	.unwrap();
-	let before = rows(&scratch, "tags");
+	let before = rows(&scratch, &core, "tags");
 
 	set_color(&core, "holiday", Some("#AA00ff"));
 	assert_eq!(
@@ -158,7 +160,7 @@ fn a_tag_color_is_set_cleared_and_undone_as_one_step() {
 		Some("#AA00ff")
 	);
 	assert_eq!(undo_name(&core).as_deref(), Some("Set Tag Color"));
-	let after = rows(&scratch, "tags");
+	let after = rows(&scratch, &core, "tags");
 	assert_eq!(after.len(), before.len() + 1);
 	let row = after
 		.iter()
@@ -186,7 +188,7 @@ fn a_tag_color_is_set_cleared_and_undone_as_one_step() {
 	assert_eq!(redo_name(&core).as_deref(), Some("Set Tag Color"));
 	core.undo().unwrap();
 	assert_eq!(named(&core, "holiday").unwrap().color, None);
-	let created = rows(&scratch, "tags")
+	let created = rows(&scratch, &core, "tags")
 		.into_iter()
 		.find(|row| row[1].as_deref() == Some("holiday"))
 		.unwrap();
@@ -238,7 +240,7 @@ fn deleting_hiding_and_reviving_a_tag_are_named_undo_steps_that_never_hard_delet
 	})
 	.unwrap();
 	assert_eq!(undo_name(&core).as_deref(), Some("Delete Tag"));
-	let tombstoned = rows(&scratch, "tags")
+	let tombstoned = rows(&scratch, &core, "tags")
 		.into_iter()
 		.find(|row| row[1].as_deref() == Some("kept"))
 		.unwrap();
@@ -261,7 +263,7 @@ fn deleting_hiding_and_reviving_a_tag_are_named_undo_steps_that_never_hard_delet
 	);
 
 	set_color(&core, "kept", Some("#445566"));
-	let revived: Vec<_> = rows(&scratch, "tags")
+	let revived: Vec<_> = rows(&scratch, &core, "tags")
 		.into_iter()
 		.filter(|row| row[1].as_deref() == Some("kept"))
 		.collect();
@@ -271,7 +273,7 @@ fn deleting_hiding_and_reviving_a_tag_are_named_undo_steps_that_never_hard_delet
 	assert_eq!(revived[0][4].as_deref(), Some("0"));
 
 	core.undo().unwrap();
-	let again = rows(&scratch, "tags")
+	let again = rows(&scratch, &core, "tags")
 		.into_iter()
 		.find(|row| row[1].as_deref() == Some("kept"))
 		.unwrap();
@@ -412,7 +414,7 @@ mod against_actual {
 		rows
 	}
 
-	fn export(core: &Core<veritas_actual::Store>, to: &Path) {
+	fn export(core: &Core<crate::session::NativeStore>, to: &Path) {
 		core.export_actual_zip(&to.display().to_string(), &CancelToken::default())
 			.unwrap();
 	}

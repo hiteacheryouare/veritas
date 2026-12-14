@@ -62,7 +62,7 @@ struct RealCoreWrappedTests {
 			let workspace = budget.workspace
 			workspace.openWrappedStory(year: 2025)
 			#expect(workspace.wrappedStoryYear == 2025)
-			await workspace.reopen(directory: try budget.directory)
+			await workspace.reopen(document: try budget.document)
 			#expect(workspace.wrappedStoryYear == nil, "opening a budget starts on its own page")
 			workspace.openWrappedStory(year: 2025)
 			await workspace.closeBudget()

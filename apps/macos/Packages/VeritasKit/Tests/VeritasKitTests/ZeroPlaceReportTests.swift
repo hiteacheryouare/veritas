@@ -9,7 +9,8 @@ struct ZeroPlaceReportTests {
 	@Test func everyCardFigureReadsAtItsTrueAmountInAYenBudget() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
-		let workspace = WorkspaceModel(library: CoreBudgetLibrary(budgetsDirectory: budgets), format: MoneyFormat())
+		let (library, panels) = RealBudget.library(in: budgets)
+		let workspace = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
 		let yen = NewBudget(
 			name: "Yen", currencyCode: "JPY", numberStyle: .commaDot,
 			accounts: [StartingAccount(name: "Wallet", type: .cash, balance: 10_000_000)],

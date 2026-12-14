@@ -1,7 +1,7 @@
-//! `lastScheduleRun` in a budget's metadata.json, read and written the way
-//! Actual's `savePrefs` does: the rest of the file is kept as it is, a new
-//! key goes last, and clearing the key leaves it out, as `JSON.stringify`
-//! drops `undefined` (`lc/server/prefs.ts:64-78`).
+//! `lastScheduleRun` and `budgetName` in a budget's metadata.json, read and
+//! written the way Actual's `savePrefs` does: the rest of the file is kept as
+//! it is, a new key goes last, and clearing a key leaves it out, as
+//! `JSON.stringify` drops `undefined` (`lc/server/prefs.ts:64-78`).
 
 use std::io::Write;
 use std::path::Path;
@@ -11,6 +11,7 @@ use veritas_domain::{CivilDate, CoreError};
 use crate::canonical::json::{self, Str, Value};
 
 const LAST_SCHEDULE_RUN: &str = "lastScheduleRun";
+const BUDGET_NAME: &str = "budgetName";
 
 fn io_error(path: &Path, error: &std::io::Error) -> CoreError {
 	CoreError::Io(format!("{}: {error}", path.display()))
@@ -45,16 +46,24 @@ pub fn last_schedule_run(path: &Path) -> Result<Option<String>, CoreError> {
 /// Sets `lastScheduleRun` to `day`, or removes it with `None`. The file is
 /// replaced atomically, so a crash leaves the old one or the new one.
 pub fn set_last_schedule_run(path: &Path, day: Option<CivilDate>) -> Result<(), CoreError> {
+	set_text(
+		path,
+		LAST_SCHEDULE_RUN,
+		day.map(|day| day.to_string()).as_deref(),
+	)
+}
+
+/// Sets `budgetName`, the name Actual's budget list shows, the same way.
+pub fn set_budget_name(path: &Path, name: &str) -> Result<(), CoreError> {
+	set_text(path, BUDGET_NAME, Some(name))
+}
+
+fn set_text(path: &Path, name: &str, text: Option<&str>) -> Result<(), CoreError> {
 	let mut entries = read(path)?;
-	let at = entries
-		.iter()
-		.position(|(key, _)| key.eq_ascii(LAST_SCHEDULE_RUN));
-	match (at, day) {
-		(Some(at), Some(day)) => entries[at].1 = Value::String(Str::from(day.to_string().as_str())),
-		(None, Some(day)) => entries.push((
-			Str::from(LAST_SCHEDULE_RUN),
-			Value::String(Str::from(day.to_string().as_str())),
-		)),
+	let at = entries.iter().position(|(key, _)| key.eq_ascii(name));
+	match (at, text) {
+		(Some(at), Some(text)) => entries[at].1 = Value::String(Str::from(text)),
+		(None, Some(text)) => entries.push((Str::from(name), Value::String(Str::from(text)))),
 		(Some(at), None) => {
 			entries.remove(at);
 		}

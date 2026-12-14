@@ -9,6 +9,8 @@
 //! the way Swift drives it, over whole sessions, with Actual's own reading of
 //! the export as the verdict wherever the oracle is installed.
 
+#[path = "support/actual_file.rs"]
+mod actual_file;
 #[path = "support/children.rs"]
 mod children;
 
@@ -246,9 +248,15 @@ fn sqlite(scratch: &Scratch, name: &str) -> rusqlite::Connection {
 	rusqlite::Connection::open(scratch.join(name).join("db.sqlite")).unwrap()
 }
 
-/// Puts rows into a closed budget as an older Actual file would hold them.
-fn inject(scratch: &Scratch, name: &str, sql: &str) {
-	sqlite(scratch, name).execute_batch(sql).unwrap();
+/// Closes `session` and brings its budget back in through an Actual zip that
+/// holds the rows `sql` adds, as an older Actual file would hold them.
+fn reimported_with(scratch: &Scratch, session: &Session, name: &str, sql: &str) -> Arc<Session> {
+	let zip = scratch.join(&format!("{name}-injected.zip"));
+	export(session, &zip);
+	session.close().unwrap();
+	actual_file::rewrite(&zip, sql);
+	std::fs::remove_dir_all(scratch.join(name)).unwrap();
+	children::while_no_child_starts(|| import(scratch, &zip, name))
 }
 
 fn oracle() -> Option<PathBuf> {
@@ -1088,9 +1096,11 @@ const SPLIT_ERROR: &str = r#"{"type":"SplitTransactionError","version":1,"differ
 
 fn stored_error(scratch: &Scratch, name: &str, id: &str) -> Option<String> {
 	sqlite(scratch, name)
-		.query_row("SELECT error FROM transactions WHERE id = ?1", [id], |r| {
-			r.get(0)
-		})
+		.query_row(
+			"SELECT split_error FROM transactions WHERE id = ?1",
+			[id],
+			|r| r.get(0),
+		)
 		.unwrap()
 }
 
@@ -1104,9 +1114,9 @@ fn rebalancing_an_imported_unbalanced_split_clears_the_error_actual_shows() {
 	let session = import(&scratch, &small_zip(), "budget");
 	let everyday = new_account(&session, "Joint checking", NewAccountKind::Checking, 0);
 	let groceries = category(&session, "Groceries");
-	session.close().unwrap();
-	inject(
+	let session = reimported_with(
 		&scratch,
+		&session,
 		"budget",
 		&format!(
 			"INSERT INTO transactions (id, acct, date, amount, isParent, isChild, cleared, sort_order, tombstone, error)
@@ -1115,7 +1125,6 @@ fn rebalancing_an_imported_unbalanced_split_clears_the_error_actual_shows() {
 			 VALUES ('odd-1', '{everyday}', 20261101, -2500, 0, 1, 'odd', '{groceries}', 1, -1, 0);"
 		),
 	);
-	let session = reopen(&scratch, "budget");
 	assert_eq!(
 		session
 			.register_row("odd".to_owned())
@@ -1151,9 +1160,13 @@ fn rebalancing_an_imported_unbalanced_split_clears_the_error_actual_shows() {
 	let zip = scratch.join("fixed.zip");
 	export(&session, &zip);
 	session.close().unwrap();
+	let flagged: Option<String> = actual_file::open(&zip)
+		.query_row("SELECT error FROM transactions WHERE id = 'odd'", [], |r| {
+			r.get(0)
+		})
+		.unwrap();
 	assert_eq!(
-		stored_error(&scratch, "budget", "odd"),
-		None,
+		flagged, None,
 		"the split adds up now, so Actual must not flag it"
 	);
 	let Some(oracle) = oracle() else {
@@ -1173,9 +1186,9 @@ fn an_imported_split_with_a_deleted_line_keeps_that_line_deleted() {
 	let everyday = new_account(&session, "Joint checking", NewAccountKind::Checking, 10_000);
 	let groceries = category(&session, "Groceries");
 	let utilities = category(&session, "Utilities");
-	session.close().unwrap();
-	inject(
+	let session = reimported_with(
 		&scratch,
+		&session,
 		"budget",
 		&format!(
 			"INSERT INTO transactions (id, acct, date, amount, isParent, isChild, cleared, sort_order, tombstone)
@@ -1186,7 +1199,6 @@ fn an_imported_split_with_a_deleted_line_keeps_that_line_deleted() {
 			        ('bill-gone', '{everyday}', 20261104, -700, 0, 1, 'bill', '{utilities}', 0, -3, 1);"
 		),
 	);
-	let session = reopen(&scratch, "budget");
 	let shown = session.register_row("bill".to_owned()).unwrap();
 	assert_eq!(
 		shown
@@ -1249,7 +1261,7 @@ fn an_imported_split_with_a_deleted_line_keeps_that_line_deleted() {
 	let zip = scratch.join("bill.zip");
 	export(&session, &zip);
 	session.close().unwrap();
-	let gone: (i64, Option<String>) = sqlite(&scratch, "budget")
+	let gone: (i64, Option<String>) = actual_file::open(&zip)
 		.query_row(
 			"SELECT tombstone, parent_id FROM transactions WHERE id = 'bill-gone'",
 			[],
@@ -1795,9 +1807,9 @@ fn imported_oddities_load_close_and_duplicate_as_actual_handles_them() {
 	let everyday = new_account(&session, "Joint checking", NewAccountKind::Checking, 0);
 	let stale = new_account(&session, "Old wallet", NewAccountKind::Cash, 0);
 	let groceries = category(&session, "Groceries");
-	session.close().unwrap();
-	inject(
+	let session = reimported_with(
 		&scratch,
+		&session,
 		"budget",
 		&format!(
 			"UPDATE accounts SET last_reconciled = 1700000000000.0 WHERE id = '{everyday}';
@@ -1811,7 +1823,6 @@ fn imported_oddities_load_close_and_duplicate_as_actual_handles_them() {
 			 VALUES ('gone-1', '{stale}', 20261101, -700, 0, 1, 'gone', 1, -1, 0);"
 		),
 	);
-	let session = reopen(&scratch, "budget");
 	assert_eq!(
 		account(&session, &everyday).last_reconciled.as_deref(),
 		Some("1700000000000.0"),
@@ -1847,14 +1858,10 @@ fn imported_oddities_load_close_and_duplicate_as_actual_handles_them() {
 	assert_eq!((copy.amount, copy.split_difference), (-3_000, Some(-500)));
 	assert_eq!(copy.lines.len(), 1);
 	assert!(!copy.cleared);
-	let stored: String = sqlite(&scratch, "budget")
-		.query_row(
-			"SELECT error FROM transactions WHERE id = 'odd-again'",
-			[],
-			|row| row.get(0),
-		)
-		.unwrap();
-	assert_eq!(stored, SPLIT_ERROR);
+	assert_eq!(
+		stored_error(&scratch, "budget", "odd-again").as_deref(),
+		Some(SPLIT_ERROR)
+	);
 }
 
 #[test]

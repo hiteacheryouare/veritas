@@ -1,21 +1,6 @@
 import Foundation
 import VeritasCore
 
-/// One budget folder, for the Open Budget picker.
-public struct BudgetListingItem: Hashable, Identifiable, Sendable {
-	public let id: String
-	public let name: String?
-	public let folder: URL
-	public let lastOpened: Date?
-
-	public init(id: String, name: String?, folder: URL, lastOpened: Date?) {
-		self.id = id
-		self.name = name
-		self.folder = folder
-		self.lastOpened = lastOpened
-	}
-}
-
 public struct BackupStatus: Hashable, Sendable {
 	public let folder: URL?
 	public let lastAt: Date?

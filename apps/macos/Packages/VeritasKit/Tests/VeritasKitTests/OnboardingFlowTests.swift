@@ -236,7 +236,7 @@ struct OnboardingFlowTests {
 		#expect(workspace.onboarding == nil)
 		#expect(workspace.isSetupPending)
 		#expect(workspace.destination == .screen(.budget))
-		let directory = try #require(workspace.overview?.directory)
+		let directory = try #require(workspace.overview?.document)
 		#expect(settings.isSetupPending(for: directory))
 	}
 
@@ -459,7 +459,7 @@ struct OnboardingFlowTests {
 	private func openBudget(named name: String) async -> OnboardingSession {
 		let real = OnboardingSession(name: name)
 		library.session = real
-		await workspace.reopen(directory: URL(filePath: "/tmp/budgets/\(name)"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budgets/\(name)"))
 		return real
 	}
 
@@ -655,7 +655,7 @@ struct OnboardingFlowTests {
 		let real = OnboardingSession(name: "Real")
 		real.canUndo = true
 		library.session = real
-		await workspace.reopen(directory: URL(filePath: "/tmp/budgets/Real"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budgets/Real.veritas"))
 		workspace.startNewBudget()
 		await workspace.undo()
 		await workspace.redo()
@@ -673,16 +673,16 @@ struct OnboardingFlowTests {
 
 	@Test func deletingABudgetCantBeStartedWhileTheConversationOrTheLessonReplayIsUp() async throws {
 		_ = await openBudget(named: "Real")
-		let folder = URL(filePath: "/tmp/budgets/Real")
+		let document = URL(filePath: "/tmp/budgets/Real.veritas")
 		workspace.startNewBudget()
-		workspace.askToDelete(name: "Real", folder: folder)
+		workspace.askToDelete(name: "Real", document: document)
 		#expect(workspace.pendingDeletion == nil)
 		workspace.onboarding?.close()
 		workspace.replayLesson()
-		workspace.askToDelete(name: "Real", folder: folder)
+		workspace.askToDelete(name: "Real", document: document)
 		#expect(workspace.pendingDeletion == nil)
 		workspace.endLessonReplay()
-		workspace.askToDelete(name: "Real", folder: folder)
+		workspace.askToDelete(name: "Real", document: document)
 		#expect(workspace.pendingDeletion != nil)
 	}
 
@@ -910,7 +910,7 @@ struct OnboardingFlowTests {
 	private func reopenOther(in bank: WorkspaceModel) async -> OnboardingSession {
 		let other = OnboardingSession(name: "Other")
 		library.session = other
-		await bank.reopen(directory: URL(filePath: "/tmp/budgets/Other"))
+		await bank.reopen(document: URL(filePath: "/tmp/budgets/Other"))
 		return other
 	}
 

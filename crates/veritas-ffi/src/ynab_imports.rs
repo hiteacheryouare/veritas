@@ -644,7 +644,7 @@ pub async fn ynab_preview(
 	run(&cancel, move |cancel| preview(&request, cancel)).await
 }
 
-impl Core<veritas_actual::Store> {
+impl Core<crate::session::NativeStore> {
 	pub(crate) fn create_ynab_budget(
 		name: &str,
 		directory: &str,

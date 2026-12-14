@@ -14,14 +14,17 @@ struct WorkspaceWindow: View {
 		recents: LaunchEnvironment.recentBudgets,
 		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport,
 		hints: LaunchEnvironment.hints,
-		offersBankFile: true
+		offersBankFile: true,
+		panels: LaunchEnvironment.panels
 	)
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
 	@State private var splash = LaunchEnvironment.launchSplash()
 	@State private var emptyLockup: CGRect?
 	@State private var sidebarLockup: CGRect?
 	@SceneStorage("destination") private var storedDestination = Destination.start
-	@SceneStorage("budgetDirectory") private var storedBudgetDirectory = ""
+	@SceneStorage("budgetDocument") private var storedBudgetDocument = ""
+	/// A file Finder or the Dock asked to open before this window had restored.
+	@State private var launchDocument: URL?
 
 	private var tagColorSetter: ((String, String?) -> Void)? {
 		guard model.readOnly == nil else { return nil }
@@ -156,21 +159,42 @@ struct WorkspaceWindow: View {
 			}
 		}
 		.sheet(isPresented: $model.isOpenPickerShown) {
-			OpenBudgetSheet(budgets: model.budgetList) { budget in
+			OpenBudgetSheet(recents: model.recents) { budget in
 				Task { await model.openListedBudget(budget) }
+			} openOther: {
+				Task { await model.openOther() }
 			} delete: { budget in
-				model.askToDelete(name: budget.name, folder: budget.folder)
+				model.askToDelete(name: budget.name, document: budget.document)
 			}
 			.confirmsBudgetDeletion(model)
+		}
+		.confirmationDialog(
+			model.pendingCopy?.message ?? "",
+			isPresented: Binding(get: { model.pendingCopy != nil }, set: { if !$0 { model.pendingCopy = nil } }),
+			titleVisibility: .visible,
+			presenting: model.pendingCopy
+		) { copy in
+			Button(DocumentWords.copyAccept) {
+				Task { await model.openAsCopy(copy) }
+			}
+			.accessibilityIdentifier("copyPrompt.accept")
+		}
+		.onOpenURL { url in
+			guard url.isFileURL, url.pathExtension == DocumentNames.fileExtension else { return }
+			if model.hasRestored {
+				Task { await model.openDocument(url) }
+			} else {
+				launchDocument = url
+			}
 		}
 		.confirmsBudgetDeletion(model, isActive: !model.isOpenPickerShown)
 		.errorAlert(model: model)
 		.onChange(of: model.destination) { _, destination in
 			storedDestination = destination
 		}
-		.onChange(of: model.overview?.directory) { _, directory in
-			storedBudgetDirectory = directory?.path(percentEncoded: false) ?? ""
-			if directory == nil {
+		.onChange(of: model.overview?.document) { _, document in
+			storedBudgetDocument = document?.path(percentEncoded: false) ?? ""
+			if document == nil {
 				tour.stop()
 			} else if model.onboarding == nil, !model.isYnabFollowUpPending {
 				Task { tour.offer(await model.tourBudget()) }
@@ -197,10 +221,16 @@ struct WorkspaceWindow: View {
 			}
 		}
 		.task {
+			OpenWorkspaces.shared.add(model)
 			model.go(to: storedDestination)
-			let directory = LaunchEnvironment.budgetToOpenOnLaunch ?? restoredBudgetDirectory
-			if await !model.restore(directory: directory), directory != nil {
-				storedBudgetDirectory = ""
+			let document = LaunchEnvironment.budgetToOpenOnLaunch ?? launchDocument ?? restoredBudgetDocument
+			launchDocument = nil
+			if await !model.restore(document: document), document != nil {
+				storedBudgetDocument = ""
+			}
+			if let opened = launchDocument {
+				launchDocument = nil
+				await model.openDocument(opened)
 			}
 			model.startOnboardingIfFirstLaunch()
 			// Normally the phase change has released it already; this covers a launch with no budget to open.
@@ -224,8 +254,8 @@ struct WorkspaceWindow: View {
 		model.phase == .open ? sidebarLockup.map { .sidebar($0) } : emptyLockup.map { .emptyState($0) }
 	}
 
-	private var restoredBudgetDirectory: URL? {
-		storedBudgetDirectory.isEmpty ? nil : URL(filePath: storedBudgetDirectory, directoryHint: .isDirectory)
+	private var restoredBudgetDocument: URL? {
+		storedBudgetDocument.isEmpty ? nil : URL(filePath: storedBudgetDocument)
 	}
 
 	private func chooseActualZip() {

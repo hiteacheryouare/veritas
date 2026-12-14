@@ -1099,14 +1099,17 @@ mod tests {
 	}
 
 	fn read<T>(
-		core: &Core<veritas_actual::Store>,
+		core: &Core<crate::session::NativeStore>,
 		read: impl FnOnce(&BudgetData, &Classification) -> Result<T, CoreError>,
 	) -> T {
 		core.report(&veritas_session::CancelToken::default(), read)
 			.unwrap()
 	}
 
-	fn drilled(core: &Core<veritas_actual::Store>, drill: ReportDrill) -> Vec<ReportTransaction> {
+	fn drilled(
+		core: &Core<crate::session::NativeStore>,
+		drill: ReportDrill,
+	) -> Vec<ReportTransaction> {
 		read(core, |budget, classification| {
 			let rows = drill_rows(budget, classification, &drill)?;
 			Ok(report_transactions(budget, classification, &rows))

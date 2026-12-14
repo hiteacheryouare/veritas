@@ -167,12 +167,13 @@ struct RealCoreRulesTests {
 
 	private func reconcileHardwareRefund(_ budget: RealBudget) async throws {
 		let directory = try budget.directory
+		let document = try budget.document
 		await budget.workspace.closeBudget()
-		try ActualDatabase.execute(
-			directory.appending(path: "db.sqlite"),
+		try ActualDatabase.executeNative(
+			directory,
 			"UPDATE transactions SET reconciled = 1, cleared = 1 WHERE id = '\(Self.hardwareRefund)'"
 		)
-		await budget.workspace.reopen(directory: directory)
+		await budget.workspace.reopen(document: document)
 		try #require(budget.workspace.phase == .open)
 	}
 

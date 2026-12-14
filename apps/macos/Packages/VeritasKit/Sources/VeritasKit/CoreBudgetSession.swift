@@ -1,12 +1,72 @@
 import Foundation
 import VeritasCore
 
-final class CoreBudgetSession: BudgetSession {
+final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	private let session: Session
 	private let listener = ChangeRelay()
+	private let link = Locked<DocumentLink?>(nil)
+	/// The `.veritas` file, whether or not this session may save to it.
+	let documentURL = Locked<URL?>(nil)
 
 	init(_ session: Session) {
 		self.session = session
+	}
+
+	/// Binds this session to its `.veritas` file: every commit from here on
+	/// is saved to it on the autosave schedule.
+	func attach(_ saver: DocumentSaver, clock: SaveClock = .system) async throws {
+		let notices = Locked<DocumentNotice?>(await saver.notice)
+		let listener = listener
+		let autosave = Autosave(saver: saver, clock: clock) { _, notice in
+			notices.set(notice)
+			listener.refresh()
+		}
+		let relay = ChangeRelay()
+		relay.set { autosave.noteCommit() }
+		let session = session
+		_ = try await Core.run { try session.subscribe(listener: relay) }
+		link.set(DocumentLink(saver: saver, autosave: autosave, notice: notices))
+	}
+
+	var document: DocumentLink? { link.value }
+
+	func documentHeader() async throws -> DocumentHeader {
+		let session = session
+		return try await Core.run { try session.documentHeader() }
+	}
+
+	func isReadOnly() async throws -> Bool {
+		try await readOnlyKind() != nil
+	}
+
+	func readOnlyKind() async throws -> ReadOnlyKind? {
+		let session = session
+		return try await Core.run { try session.state().readOnly }
+	}
+
+	func writeDocument(to url: URL, device: String) async throws -> DocumentHeader {
+		let session = session
+		let path = url.path(percentEncoded: false)
+		return try await Core.run { try session.writeDocument(to: path, device: device) }
+	}
+
+	func recordSaved(_ header: DocumentHeader) async throws {
+		let session = session
+		_ = try await Core.run { try session.recordSaved(header: header) }
+	}
+
+	func setBudgetName(_ name: String) async throws {
+		let session = session
+		_ = try await Core.run { try session.setBudgetName(name: name) }
+	}
+
+	func mintBudgetID() async throws -> String {
+		let session = session
+		return try await Core.run { try session.mintBudgetId() }
+	}
+
+	func saveDocument() async -> SaveOutcome? {
+		await link.value?.autosave.flush()
 	}
 
 	let canExport = true
@@ -15,10 +75,13 @@ final class CoreBudgetSession: BudgetSession {
 		let session = session
 		let (state, overview, currencies) = try await Core.run { (try session.state(), try session.overview(), try VeritasCore.currencies()) }
 		let currency = overview.numberFormat?.currency.flatMap { code in currencies.first { $0.code == code } }
+		let link = link.value
+		let document = await link?.saver.documentURL ?? documentURL.value
 		return BudgetOverview(
 			name: overview.budgetName,
-			directory: URL(filePath: state.directory, directoryHint: .isDirectory),
+			document: document ?? URL(filePath: state.directory, directoryHint: .isDirectory),
 			readOnly: state.readOnly,
+			documentNotice: link?.notice.value,
 			canUndo: state.canUndo,
 			canRedo: state.canRedo,
 			undoName: state.undoName,
@@ -127,6 +190,7 @@ final class CoreBudgetSession: BudgetSession {
 	/// In the sandbox the core writes only in the app's own folders (contract v2), so
 	/// the zip is made in the temporary directory, then moved onto the file the user chose.
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] {
+		await link.value?.autosave.flush()
 		let files = FileManager.default
 		let staging = files.temporaryDirectory.appending(path: "export-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? files.removeItem(at: staging) }
@@ -168,6 +232,12 @@ final class CoreBudgetSession: BudgetSession {
 	}
 
 	func close() async {
+		if let link = link.value {
+			await link.autosave.flush()
+			let unsaved = await link.autosave.hasUnsaved
+			await link.saver.markClosed(cleanly: !unsaved)
+			await link.saver.release()
+		}
 		let session = session
 		_ = try? await Core.run { try session.close() }
 	}
@@ -689,7 +759,7 @@ final class CoreBudgetSession: BudgetSession {
 }
 
 /// The core calls this on whichever thread made the call that changed something.
-private final class ChangeRelay: ChangeListener, @unchecked Sendable {
+final class ChangeRelay: ChangeListener, @unchecked Sendable {
 	private let lock = NSLock()
 	private var handler: (@Sendable () -> Void)?
 
@@ -698,6 +768,43 @@ private final class ChangeRelay: ChangeListener, @unchecked Sendable {
 	}
 
 	func changed(change: Change) {
+		refresh()
+	}
+
+	/// The window reads the overview again: a save's outcome changes the notice.
+	func refresh() {
 		lock.withLock { handler }?()
+	}
+}
+
+/// A session's `.veritas` file, its saves and what the window says about them.
+final class DocumentLink: Sendable {
+	let saver: DocumentSaver
+	let autosave: Autosave
+	let notice: Locked<DocumentNotice?>
+
+	init(saver: DocumentSaver, autosave: Autosave, notice: Locked<DocumentNotice?>) {
+		self.saver = saver
+		self.autosave = autosave
+		self.notice = notice
+	}
+}
+
+final class Locked<Value: Sendable>: @unchecked Sendable {
+	private let lock = NSLock()
+	private var stored: Value
+
+	init(_ value: Value) {
+		stored = value
+	}
+
+	var value: Value { lock.withLock { stored } }
+
+	func set(_ value: Value) {
+		lock.withLock { stored = value }
+	}
+
+	func update(_ change: (inout Value) -> Void) {
+		lock.withLock { change(&stored) }
 	}
 }

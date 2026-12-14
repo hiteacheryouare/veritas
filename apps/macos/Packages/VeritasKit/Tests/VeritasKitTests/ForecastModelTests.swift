@@ -21,7 +21,7 @@ final class ForecastFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var invalidAdd: String?
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
+		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
 	}
 	func undo() async throws {}
 	func redo() async throws {}
@@ -81,9 +81,9 @@ final class ForecastFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	}
 
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
-	func open(directory: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { session }
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { session }
+	func open(document: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
@@ -121,7 +121,7 @@ struct ForecastModelTests {
 
 	func open() async -> ForecastModel {
 		let workspace = WorkspaceModel(library: ForecastFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let model = ForecastModel(workspace: workspace, today: { "2026-11-19" })
 		await model.load()
 		return model
@@ -200,7 +200,7 @@ struct ForecastModelTests {
 		let other = ForecastFakeSession()
 		other.readOnly = .openElsewhere
 		let workspace = WorkspaceModel(library: ForecastFakeLibrary(session: other), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let readOnly = ForecastModel(workspace: workspace, today: { "2026-11-19" })
 		await readOnly.load()
 		#expect(!readOnly.canApplySuggestions)
@@ -214,7 +214,7 @@ struct NewWhatIfTests {
 
 	func open() async -> WhatIfsModel {
 		let workspace = WorkspaceModel(library: ForecastFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		return WhatIfsModel(workspace: workspace, today: { "2026-11-19" })
 	}
 
@@ -255,7 +255,7 @@ struct NewWhatIfTests {
 
 	@Test func todayIsReadWhenItIsUsed() async throws {
 		let workspace = WorkspaceModel(library: ForecastFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let clock = Clock(day: "2026-11-30")
 		let model = WhatIfsModel(workspace: workspace, today: { clock.day })
 		#expect(model.thisMonth == Month(year: 2026, month: 11))

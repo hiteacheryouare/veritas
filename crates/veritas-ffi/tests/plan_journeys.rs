@@ -1028,9 +1028,10 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 }
 
 #[test]
-fn a_newer_actual_file_opened_through_the_api_refuses_every_edit_and_is_never_written() {
-	// PLAN §10 (Interop), R-IO-7: the app sees why it is read-only, and no
-	// command, undo or close writes a byte.
+fn a_newer_veritas_file_opened_through_the_api_refuses_every_edit_and_is_never_written() {
+	// PLAN §10 (Interop), R-IO-7: a working copy saved by a newer Veritas
+	// opens read-only; the app sees why, and no command, undo or close writes
+	// a byte.
 	const TODAY: &str = "2026-11-13";
 	let scratch = Scratch::new("newer");
 	let session = block_on(Session::import_actual_zip(
@@ -1043,7 +1044,7 @@ fn a_newer_actual_file_opened_through_the_api_refuses_every_edit_and_is_never_wr
 	let db = Path::new(&scratch.budget()).join("db.sqlite");
 	rusqlite::Connection::open(&db)
 		.unwrap()
-		.execute_batch("INSERT INTO __migrations__ (id) VALUES (1795000000000);")
+		.execute_batch("INSERT INTO schema_migrations (version, applied_at) VALUES (9999, 0);")
 		.unwrap();
 	let before = std::fs::read(&db).unwrap();
 
@@ -1052,7 +1053,7 @@ fn a_newer_actual_file_opened_through_the_api_refuses_every_edit_and_is_never_wr
 	});
 	assert_eq!(
 		session.state().unwrap().read_only,
-		Some(ReadOnlyKind::NewerActualVersion)
+		Some(ReadOnlyKind::NewerVeritasSchema)
 	);
 	let shown = session
 		.budget_month(month(TODAY), TODAY.to_owned())
@@ -1088,7 +1089,7 @@ fn a_newer_actual_file_opened_through_the_api_refuses_every_edit_and_is_never_wr
 			matches!(
 				result,
 				Err(FfiError::ReadOnly {
-					reason: ReadOnlyKind::NewerActualVersion
+					reason: ReadOnlyKind::NewerVeritasSchema
 				})
 			),
 			"{result:?}"
@@ -1099,7 +1100,7 @@ fn a_newer_actual_file_opened_through_the_api_refuses_every_edit_and_is_never_wr
 	assert_eq!(
 		std::fs::read(&db).unwrap(),
 		before,
-		"the file is byte for byte as Actual left it"
+		"the file is byte for byte as it was"
 	);
 	let wal = Path::new(&scratch.budget()).join("db.sqlite-wal");
 	assert!(

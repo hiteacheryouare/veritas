@@ -80,7 +80,7 @@ struct SidebarView: View {
 		.listStyle(.sidebar)
 		.sheet(item: $typing) { AccountTypeSheet(model: $0) }
 		.background(NoSystemHighlight())
-		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, cardTitles: model.cardTitlesRevision, directory: model.overview?.directory)) {
+		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, cardTitles: model.cardTitlesRevision, directory: model.overview?.document)) {
 			let items = await model.pinnedItems()
 			if items != pinned { pinned = items }
 		}

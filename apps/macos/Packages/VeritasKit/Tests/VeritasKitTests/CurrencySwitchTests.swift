@@ -14,7 +14,7 @@ struct CurrencySwitchTests {
 	@Test func switchingToAZeroPlaceBudgetTypesWholeYenStoredInHundredthsAndBackTypesCents() async throws {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
-			let dollars = try budget.directory
+			let dollars = try budget.document
 			#expect(workspace.format.decimalPlaces == 2)
 			// The Budget screen keeps its model in @State, so one made before
 			// the switch must not keep the old budget's places.
@@ -42,7 +42,7 @@ struct CurrencySwitchTests {
 			#expect(screen.editing?.text == "5,000", "the field opens on the row's own figure")
 			screen.cancelEditing()
 
-			await workspace.reopen(directory: dollars)
+			await workspace.reopen(document: dollars)
 			#expect(workspace.format.decimalPlaces == 2)
 			await goals.load()
 			#expect(goals.oldScaleNotice == nil)

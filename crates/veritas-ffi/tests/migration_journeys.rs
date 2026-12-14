@@ -428,7 +428,7 @@ fn mig_7_5_undo_clears_a_created_cells_goal_and_restores_an_existing_one() {
 	assert!(!created.is_empty(), "the goal wrote cells of its own");
 	for row in created {
 		assert_eq!(row["goal"], Value::Null, "{row}");
-		assert_eq!(row["long_goal"], 0, "{row}");
+		assert!(row["long_goal"].is_null() || row["long_goal"] == 0, "{row}");
 		assert_eq!(row["amount"], 0, "{row}");
 	}
 	for (key, row) in &before["zero_budgets"] {
@@ -558,7 +558,7 @@ fn mig_1_1_a_read_only_budget_never_offers_since_it_cannot_record_the_offer() {
 	session.close().unwrap();
 	rusqlite::Connection::open(Path::new(&scratch.budget()).join("db.sqlite"))
 		.unwrap()
-		.execute_batch("INSERT INTO __migrations__ (id) VALUES (1795000000000);")
+		.execute_batch("INSERT INTO schema_migrations (version, applied_at) VALUES (9999, 0);")
 		.unwrap();
 	let session = children::while_no_child_starts(|| {
 		block_on(Session::open(scratch.budget(), CancelToken::new())).unwrap()

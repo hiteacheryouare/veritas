@@ -12,7 +12,7 @@ final class MappingsFakeSession: BudgetSession, @unchecked Sendable {
 	init(readOnly: ReadOnlyKind? = nil) { self.readOnly = readOnly }
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: "Household", directory: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
+		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
 	}
 	func undo() async throws {}
 	func redo() async throws {}
@@ -33,9 +33,9 @@ final class MappingsFakeLibrary: BudgetLibrary, @unchecked Sendable {
 	let session: MappingsFakeSession
 	init(session: MappingsFakeSession) { self.session = session }
 	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
-	func open(directory: URL) async throws -> any BudgetSession { session }
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession { session }
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession { session }
+	func open(document: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }
@@ -44,7 +44,7 @@ final class MappingsFakeLibrary: BudgetLibrary, @unchecked Sendable {
 struct CsvMappingsModelTests {
 	private func model(_ session: MappingsFakeSession) async -> CsvMappingsModel {
 		let workspace = WorkspaceModel(library: MappingsFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		return CsvMappingsModel(workspace: workspace)
 	}
 

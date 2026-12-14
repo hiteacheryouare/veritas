@@ -114,19 +114,20 @@ struct RealCoreBillsScreenTests {
 			await model.load()
 			let water = try await create(model, "Water", amount: .exact(amount: 4_200), start: model.today)
 			let directory = try budget.directory
-			let rule = try #require(try budget.sqlite("SELECT rule FROM schedules WHERE id = '\(water.id)'").first?.first)
+			let document = try budget.document
+			let rule = try #require(try await budget.sqlite("SELECT rule FROM schedules WHERE id = '\(water.id)'").first?.first)
 			await budget.workspace.closeBudget()
 			// Actual's schedule editor lets the amount condition be deleted
 			// (shared/schedules.ts getScheduledAmount guards for it); the bill
 			// editor has no shape for a bill without an amount.
-			try ActualDatabase.execute(
-				directory.appending(path: "db.sqlite"),
+			try ActualDatabase.executeNative(
+				directory,
 				"""
 				UPDATE rules SET conditions = (SELECT json_group_array(json(value)) FROM json_each(rules.conditions) \
 				WHERE json_extract(value, '$.field') != 'amount') WHERE id = '\(rule)'
 				"""
 			)
-			await budget.workspace.reopen(directory: directory)
+			await budget.workspace.reopen(document: document)
 			try #require(budget.workspace.phase == .open)
 			let reopened = BillsModel(workspace: budget.workspace)
 			await reopened.load()
@@ -147,18 +148,19 @@ struct RealCoreBillsScreenTests {
 
 	/// A model whose maintenance never ticks, so the schedule service runs only when the test opens the budget.
 	/// The default tick comes after 2 seconds while the open check is still running, which a loaded run reaches.
-	private func untickingWorkspace(_ library: CoreBudgetLibrary) -> WorkspaceModel {
-		WorkspaceModel(library: library, format: MoneyFormat(), maintenanceInterval: .seconds(3600), checkingInterval: .seconds(3600))
+	private func untickingWorkspace(_ library: CoreBudgetLibrary, _ panels: ScratchPanels) -> WorkspaceModel {
+		WorkspaceModel(library: library, format: MoneyFormat(), maintenanceInterval: .seconds(3600), checkingInterval: .seconds(3600), panels: panels)
 	}
 
 	@Test func aScheduleRunThatFailsOnOpenShowsItsBannerRightAwayAndTheNextGoodRunClearsIt() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
-		let library = CoreBudgetLibrary(budgetsDirectory: budgets)
+		let (library, panels) = RealBudget.library(in: budgets)
 		let today = WorkspaceModel.today()
-		let setup = untickingWorkspace(library)
+		let setup = untickingWorkspace(library, panels)
 		await setup.importActualZip(RealBudget.fixture("all-features"))
-		let directory = try #require(setup.overview?.directory)
+		let document = try #require(setup.overview?.document)
+		let directory = try RealBudget.workingCopy(of: document, in: library)
 		let payee = try await BillsOnOpenTests.disk(directory) { session in
 			try #require(try session.payees().first { $0.transferAccountId == nil }).id
 		}
@@ -168,14 +170,13 @@ struct RealCoreBillsScreenTests {
 		)
 		#expect(await setup.perform(.createBill(billId: "storage-today", bill: due)), "\(String(describing: setup.alert))")
 		await setup.closeBudget()
-		let database = directory.appending(path: "db.sqlite")
-		try ActualDatabase.execute(
-			database,
+		try ActualDatabase.executeNative(
+			directory,
 			"CREATE TRIGGER no_posting BEFORE INSERT ON transactions BEGIN SELECT RAISE(ABORT, 'disk refused the write'); END"
 		)
 
-		let workspace = untickingWorkspace(library)
-		await workspace.reopen(directory: directory)
+		let workspace = untickingWorkspace(library, panels)
+		await workspace.reopen(document: document)
 		try #require(workspace.phase == .open)
 		#expect(try await BillsOnOpenTests.posts(directory, "storage-today").isEmpty, "the failed run posted nothing")
 		#expect(
@@ -187,12 +188,12 @@ struct RealCoreBillsScreenTests {
 		#expect(workspace.alert == nil, "a failed run is a banner, not an alert: \(String(describing: workspace.alert))")
 		await workspace.closeBudget()
 
-		try ActualDatabase.execute(database, "DROP TRIGGER no_posting")
+		try ActualDatabase.executeNative(directory, "DROP TRIGGER no_posting")
 		let ticking = WorkspaceModel(
 			library: library, format: MoneyFormat(),
-			maintenanceInterval: .milliseconds(20), checkingInterval: .milliseconds(20)
+			maintenanceInterval: .milliseconds(20), checkingInterval: .milliseconds(20), panels: panels
 		)
-		await ticking.reopen(directory: directory)
+		await ticking.reopen(document: document)
 		try #require(ticking.phase == .open)
 		for _ in 0..<200 where ticking.overview?.scheduleProblem != nil {
 			try await Task.sleep(for: .milliseconds(10))
@@ -205,13 +206,14 @@ struct RealCoreBillsScreenTests {
 	@Test func applyingWithoutTheReconciledRowLeavesItUntouchedAndANotesChangeIsNotFlagged() async throws {
 		try await RealBudget.with { budget in
 			let directory = try budget.directory
+			let document = try budget.document
 			let refund = RealCoreRulesTests.hardwareRefund
 			await budget.workspace.closeBudget()
-			try ActualDatabase.execute(
-				directory.appending(path: "db.sqlite"),
+			try ActualDatabase.executeNative(
+				directory,
 				"UPDATE transactions SET reconciled = 1, cleared = 1 WHERE id = '\(refund)'"
 			)
-			await budget.workspace.reopen(directory: directory)
+			await budget.workspace.reopen(document: document)
 			try #require(budget.workspace.phase == .open)
 			let before = try await budget.fromDisk { try $0.registerRow(transactionId: refund) }
 

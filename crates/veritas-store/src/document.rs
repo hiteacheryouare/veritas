@@ -8,7 +8,7 @@ use std::io::Read;
 use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags};
-use veritas_domain::{BudgetData, CoreError};
+use veritas_domain::{BudgetData, CoreError, ReadOnlyReason};
 
 use crate::schema::{self, APPLICATION_ID};
 use crate::working_copy::{WorkingCopy, remove_database};
@@ -50,6 +50,14 @@ pub enum Refusal {
 	BadDocumentRow(String),
 	/// The tables don't read back as a budget.
 	Unreadable(String),
+}
+
+impl Refusal {
+	/// What a placeholder or a file still downloading looks like: empty, not
+	/// yet a database, or shorter than its header says.
+	pub fn may_be_downloading(&self) -> bool {
+		matches!(self, Refusal::NotSqlite | Refusal::Truncated { .. })
+	}
 }
 
 impl fmt::Display for Refusal {
@@ -352,14 +360,16 @@ pub fn read_document_header(path: &Path) -> Result<Checked<DocumentHeader>, Core
 /// exist, as a complete document: `VACUUM INTO`, rollback-journal mode, a new
 /// generation at the head of the lineage, then fsync. The working copy isn't
 /// changed; once the shell has swapped `dest` into place it calls
-/// [`WorkingCopy::record_saved`] with the header returned here.
+/// [`WorkingCopy::record_saved`] with the header returned here. Writing only
+/// reads the working copy, so a read-only one writes too, except one from a
+/// newer Veritas, whose tables this version can't vouch for.
 pub fn write_document(
 	working_copy: &WorkingCopy,
 	dest: &Path,
 	device: &str,
 ) -> Result<DocumentHeader, CoreError> {
-	if let crate::Access::ReadOnly(reason) = working_copy.access() {
-		return Err(CoreError::ReadOnly(reason));
+	if let crate::Access::ReadOnly(ReadOnlyReason::NewerVeritasSchema) = working_copy.access() {
+		return Err(CoreError::ReadOnly(ReadOnlyReason::NewerVeritasSchema));
 	}
 	let target = dest
 		.to_str()

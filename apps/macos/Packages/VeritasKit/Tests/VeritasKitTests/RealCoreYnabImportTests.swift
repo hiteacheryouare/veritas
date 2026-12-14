@@ -17,8 +17,9 @@ struct RealCoreYnabImportTests {
 		let library: CoreBudgetLibrary
 
 		init() {
-			library = CoreBudgetLibrary(budgetsDirectory: budgets)
-			workspace = WorkspaceModel(library: library, format: MoneyFormat())
+			let (library, panels) = RealBudget.library(in: budgets)
+			self.library = library
+			workspace = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
 		}
 
 		func model(_ files: [YnabFile], currency: String? = "USD") async -> YnabImportModel {
@@ -36,8 +37,8 @@ struct RealCoreYnabImportTests {
 			try? FileManager.default.removeItem(at: budgets)
 		}
 
-		func sqlite(_ sql: String) throws -> [[String]] {
-			try ActualDatabase.rows(#require(workspace.overview?.directory).appending(path: "db.sqlite"), sql)
+		func sqlite(_ sql: String) async throws -> [[String]] {
+			try await RealBudget.sqlite(of: workspace, scratch: budgets, sql)
 		}
 	}
 
@@ -84,9 +85,9 @@ struct RealCoreYnabImportTests {
 		#expect(harness.workspace.phase == .open, "\(String(describing: harness.workspace.alert))")
 		#expect(harness.workspace.overview?.name == "From YNAB")
 		#expect(harness.workspace.ynabImport == nil)
-		let count = try harness.sqlite("SELECT COUNT(*) FROM transactions WHERE tombstone = 0")
+		let count = try await harness.sqlite("SELECT COUNT(*) FROM transactions WHERE tombstone = 0")
 		#expect(count.first?.first == "6")
-		let accounts = try harness.sqlite("SELECT name FROM accounts WHERE tombstone = 0 ORDER BY sort_order")
+		let accounts = try await harness.sqlite("SELECT name FROM accounts WHERE tombstone = 0 ORDER BY sort_order")
 		#expect(accounts.map(\.first) == ["Checking", "Savings"])
 		await harness.finish()
 	}
@@ -268,7 +269,7 @@ struct RealCoreYnabImportTests {
 		pairs.toggle(pairs.pairs[0])
 		await pairs.makeSelected()
 		#expect(pairs.isFinished, "\(String(describing: pairs.problem))")
-		let linked = try harness.sqlite("SELECT COUNT(*) FROM transactions WHERE transferred_id IS NOT NULL AND tombstone = 0")
+		let linked = try await harness.sqlite("SELECT COUNT(*) FROM transactions WHERE transferred_id IS NOT NULL AND tombstone = 0")
 		#expect(linked.first?.first == "2")
 		await harness.finish()
 	}

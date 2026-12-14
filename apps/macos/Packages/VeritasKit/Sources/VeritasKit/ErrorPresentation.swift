@@ -36,6 +36,14 @@ public enum ErrorPresentation: Hashable, Sendable {
 	case alert(ErrorAlert)
 
 	public init(_ error: any Error, during operation: Operation = .change) {
+		if let error = error as? DocumentError {
+			switch error {
+			case .refused(let message): self = .alert(ErrorAlert(title: DocumentWords.refusedTitle, message: message))
+			case .io(let message): self = .alert(ErrorAlert(title: "Couldn't use a file or folder", message: message))
+			case .copyOf: self = .alert(ErrorAlert(title: error.message))
+			}
+			return
+		}
 		guard let error = error as? FfiError else {
 			self = .alert(Self.bug(details: String(describing: error)))
 			return
@@ -71,6 +79,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 
 	/// The core's own words for an error, for a place that shows it beside the edit.
 	public static func coreMessage(_ error: any Error) -> String {
+		if let error = error as? DocumentError { return error.message }
 		guard let error = error as? FfiError else { return String(describing: error) }
 		switch error {
 		case .NotFound(let entity, let id): return "\(entity) \"\(id)\" doesn't exist."

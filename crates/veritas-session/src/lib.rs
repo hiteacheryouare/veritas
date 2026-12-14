@@ -6,7 +6,6 @@ pub mod amount_scale;
 mod background;
 mod backup;
 pub mod bills;
-mod budgets;
 mod bus;
 mod cancel;
 pub mod categories;
@@ -22,6 +21,7 @@ pub mod loans;
 mod lock;
 pub mod make_transfer;
 pub mod migration;
+pub mod native;
 pub mod off_budget_flip;
 mod overview;
 pub mod payees;
@@ -45,7 +45,6 @@ pub mod writes;
 pub mod ynab_import;
 
 pub use backup::write_backup;
-pub use budgets::{BudgetEntry, list_budgets};
 pub use bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, PlannedRows, Subscription,
 	Undo,

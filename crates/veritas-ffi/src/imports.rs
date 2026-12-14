@@ -578,7 +578,7 @@ mod tests {
 		veritas_session::CancelToken::default()
 	}
 
-	fn request(core: &Core<veritas_actual::Store>, relative: &str) -> ImportRequest {
+	fn request(core: &Core<crate::session::NativeStore>, relative: &str) -> ImportRequest {
 		let account = core
 			.call(|session| {
 				Ok(session
@@ -601,7 +601,7 @@ mod tests {
 	}
 
 	fn apply(
-		core: &Core<veritas_actual::Store>,
+		core: &Core<crate::session::NativeStore>,
 		request: &ImportRequest,
 		choices: Vec<ImportChoice>,
 	) -> Result<crate::Change, FfiError> {
@@ -613,7 +613,7 @@ mod tests {
 		})
 	}
 
-	fn live_rows(core: &Core<veritas_actual::Store>, account: &str) -> usize {
+	fn live_rows(core: &Core<crate::session::NativeStore>, account: &str) -> usize {
 		core.call(|session| {
 			Ok(session
 				.data()?
@@ -856,7 +856,7 @@ mod tests {
 			})
 			.unwrap();
 		}
-		let rows = |core: &Core<veritas_actual::Store>| {
+		let rows = |core: &Core<crate::session::NativeStore>| {
 			core.call(|session| {
 				let data = session.data()?;
 				Ok((
@@ -1052,7 +1052,7 @@ mod tests {
 			symbol_first: None,
 			symbol_space: None,
 		};
-		let core = Core::<veritas_actual::Store>::create_budget(
+		let core = Core::<crate::session::NativeStore>::create_budget(
 			"Household",
 			&scratch.budget(),
 			&format,
@@ -1103,7 +1103,7 @@ mod tests {
 			symbol_first: None,
 			symbol_space: None,
 		};
-		let core = Core::<veritas_actual::Store>::create_budget(
+		let core = Core::<crate::session::NativeStore>::create_budget(
 			"Household",
 			&scratch.budget(),
 			&format,

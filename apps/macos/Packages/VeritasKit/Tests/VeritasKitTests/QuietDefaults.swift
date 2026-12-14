@@ -130,10 +130,6 @@ extension BudgetSession {
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 { 0 }
 }
 
-extension BudgetLibrary {
-	func listBudgets() async throws -> [BudgetListingItem] { [] }
-}
-
 extension LoanPaymentDefaults {
 	static func filled(
 		fromAccountId: String? = nil, total: Int64? = nil, interest: Int64? = nil, escrow: Int64? = nil,

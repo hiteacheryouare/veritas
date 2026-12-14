@@ -10,7 +10,7 @@ struct TagCompletionTests {
 	private func model(_ completion: TagCompletion?) async -> TagCompletionModel {
 		session.tagCompletion = completion
 		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
-		await workspace.reopen(directory: URL(filePath: "/tmp/budget"))
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		return TagCompletionModel(workspace: workspace)
 	}
 

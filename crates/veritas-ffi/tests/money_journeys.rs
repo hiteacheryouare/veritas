@@ -1166,7 +1166,7 @@ fn the_next_payment_prefills_only_the_parts_the_wizard_recorded() {
 	let parts = |scratch: &Scratch| -> Vec<(String, i64)> {
 		let conn = rusqlite::Connection::open(scratch.join("budget").join("db.sqlite")).unwrap();
 		let mut statement = conn
-			.prepare("SELECT part, tombstone FROM veritas_loan_payment_part WHERE payment = 'b' ORDER BY tombstone, part")
+			.prepare("SELECT part, tombstone FROM loan_payment_parts WHERE payment_id = 'b' ORDER BY tombstone, part")
 			.unwrap();
 		statement
 			.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))

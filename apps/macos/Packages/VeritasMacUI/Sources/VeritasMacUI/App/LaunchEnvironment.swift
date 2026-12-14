@@ -12,7 +12,7 @@ enum LaunchEnvironment {
 			return stub.library
 		}
 		if RealCoreLaunch.isOn {
-			return CoreBudgetLibrary(budgetsDirectory: RealCoreLaunch.budgetsDirectory)
+			return CoreBudgetLibrary(workingCopies: RealCoreLaunch.workingCopiesDirectory)
 		}
 		#endif
 		return CoreBudgetLibrary()
@@ -82,16 +82,36 @@ enum LaunchEnvironment {
 		return true
 	}
 
-	/// The budgets every window's menus offer. UI tests start with none.
+	/// The budgets every window's menus offer. UI tests start with none,
+	/// unless they pass `-VeritasKeepDocuments YES` to relaunch onto the last
+	/// run's. The stub's files don't exist, so it never looks for them.
 	@MainActor static let recentBudgets: RecentBudgets = {
 		#if DEBUG
 		if StubLaunch.current != nil || RealCoreLaunch.isOn, let defaults = UserDefaults(suiteName: "veritas-ui-test-recents") {
-			defaults.removePersistentDomain(forName: "veritas-ui-test-recents")
+			if !RealCoreLaunch.keepsDocuments {
+				defaults.removePersistentDomain(forName: "veritas-ui-test-recents")
+			}
+			if StubLaunch.current != nil {
+				return RecentBudgets(defaults: defaults, locate: { _ in .here }, bookmarks: .none)
+			}
 			return RecentBudgets(defaults: defaults)
 		}
 		#endif
 		return RecentBudgets(defaults: .standard)
 	}()
+
+	/// UI tests can't drive a save or open panel, so new budgets go into a
+	/// scratch folder, and Open Other… opens `-VeritasOpenOther <file name>`
+	/// from it.
+	@MainActor static var panels: any DocumentPanels {
+		#if DEBUG
+		if StubLaunch.current != nil || RealCoreLaunch.isOn {
+			let folder = RealCoreLaunch.documentsDirectory
+			return ScratchPanels(folder: folder, toOpen: UserDefaults.standard.string(forKey: "VeritasOpenOther").map { folder.appending(path: $0) })
+		}
+		#endif
+		return SystemPanels()
+	}
 
 	/// UI tests can't drive a folder panel, so the stub picks its folder itself.
 	static var backupFolderWithoutPanel: URL? {
@@ -104,7 +124,7 @@ enum LaunchEnvironment {
 
 	static var budgetToOpenOnLaunch: URL? {
 		#if DEBUG
-		return StubLaunch.current?.opensBudgetOnLaunch == true ? StubLaunch.budgetDirectory : nil
+		return StubLaunch.current?.opensBudgetOnLaunch == true ? StubLaunch.budgetDocument : nil
 		#else
 		return nil
 		#endif

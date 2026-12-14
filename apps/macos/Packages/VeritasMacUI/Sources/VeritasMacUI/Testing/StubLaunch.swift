@@ -11,7 +11,7 @@ import VeritasKit
 /// the UI tests independent of fixtures, file panels and the sandbox.
 /// `-VeritasToday YYYY-MM-DD` pins the app's clock to that day, and only on a stub launch.
 struct StubLaunch {
-	static let budgetDirectory = URL(filePath: "/stub/budget", directoryHint: .isDirectory)
+	static let budgetDocument = URL(filePath: "/stub/Household.veritas")
 	static let zip = URL(filePath: "/stub/Budget.zip")
 	static let backupFolder = URL(filePath: "/stub/Backups", directoryHint: .isDirectory)
 
@@ -71,29 +71,18 @@ struct StubLibrary: BudgetLibrary {
 	var backupFails = false
 	var hidesDecimals = false
 
-	func listBudgets() async throws -> [BudgetListingItem] {
-		[
-			BudgetListingItem(id: "household", name: "Household", folder: StubLaunch.budgetDirectory, lastOpened: Date(timeIntervalSince1970: 1_794_384_000)),
-			BudgetListingItem(id: "untitled", name: nil, folder: StubLaunch.budgetDirectory, lastOpened: nil)
-		]
-	}
+	func trashBudget(document: URL) async throws {}
 
-	func newBudgetDirectory() -> URL {
-		StubLaunch.budgetDirectory
-	}
-
-	func trashBudget(at folder: URL) async throws {}
-
-	func open(directory: URL) async throws -> any BudgetSession {
+	func open(document: URL) async throws -> any BudgetSession {
 		StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
 	}
 
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession {
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
 		if let importError { throw importError }
 		return StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
 	}
 
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession {
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
 		let accounts = budget.accounts.enumerated().map { index, account in
 			(account.type.group, SidebarAccount(id: "new-\(index)", name: account.name, balance: account.isOwedBalance))
 		}
@@ -106,7 +95,7 @@ struct StubLibrary: BudgetLibrary {
 
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview { StubYnab.preview(request) }
 
-	func createYnabBudget(name: String, request: YnabRequest, into directory: URL) async throws -> any BudgetSession {
+	func createYnabBudget(name: String, request: YnabRequest, saveAs document: URL) async throws -> any BudgetSession {
 		StubSession(readOnly: readOnly, name: name, groups: StubYnab.sidebar(request))
 	}
 
@@ -218,7 +207,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			let currency = chosen ?? Self.dollar
 			let format = Self.shownFormat(chosen: chosen, choices: choices, hidingDecimals: hidesDecimals)
 			return BudgetOverview(
-				name: name, directory: StubLaunch.budgetDirectory, readOnly: readOnly,
+				name: name, document: StubLaunch.budgetDocument, readOnly: readOnly,
 				canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 				accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 				format: MoneyFormat(format, currency: currency),
@@ -227,7 +216,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			)
 		}
 		return BudgetOverview(
-			name: name, directory: StubLaunch.budgetDirectory, readOnly: readOnly,
+			name: name, document: StubLaunch.budgetDocument, readOnly: readOnly,
 			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 			accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,

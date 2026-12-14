@@ -147,7 +147,7 @@ struct WorkspaceModelTests {
 	@Test func aRestoredAccountThatNoLongerExistsFallsBackToAccounts() async {
 		let model = WorkspaceModel(library: FakeLibrary(), format: MoneyFormat())
 		model.destination = .account(id: "gone")
-		await model.reopen(directory: URL(filePath: "/tmp/budget"))
+		await model.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(model.destination == .screen(.accounts))
 	}
 
@@ -185,7 +185,7 @@ struct WorkspaceModelTests {
 		let library = FakeLibrary()
 		library.session.overviewErrors = [.Storage(message: "disk I/O error")]
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
-		await model.reopen(directory: URL(filePath: "/tmp/budget"))
+		await model.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(model.phase == .empty)
 		#expect(library.session.closed)
 		#expect(model.alert?.title == "Couldn't open this budget")
@@ -319,7 +319,7 @@ struct WorkspaceModelTests {
 		try #require(library.session.heldMaintainFailed)
 		try await Task.sleep(for: .milliseconds(20))
 		#expect(model.alert == nil, "a failure from a session the workspace no longer holds isn't the user's: \(String(describing: model.alert))")
-		await model.reopen(directory: URL(filePath: "/tmp/budget"))
+		await model.reopen(document: URL(filePath: "/tmp/budget"))
 		#expect(model.alert == nil)
 		await model.closeBudget()
 	}
@@ -345,7 +345,7 @@ struct LaunchSplashOpenTests {
 		let model = WorkspaceModel(library: library, format: MoneyFormat())
 		let splash = LaunchSplash(defaults: defaults, reduceMotion: false)
 		splash.animationFinished()
-		let reopening = Task { await model.reopen(directory: URL(filePath: "/tmp/budget")) }
+		let reopening = Task { await model.reopen(document: URL(filePath: "/tmp/budget")) }
 		var turns = 0
 		while !library.session.isHoldingFirstMaintain, turns < 10_000 {
 			await Task.yield()
@@ -409,7 +409,7 @@ private final class FakeSession: BudgetSession, @unchecked Sendable {
 		if !overviewErrors.isEmpty { throw overviewErrors.removeFirst() }
 		return BudgetOverview(
 			name: "Household",
-			directory: URL(filePath: "/tmp/budget"),
+			document: URL(filePath: "/tmp/budget.veritas"),
 			readOnly: readOnly,
 			canUndo: undoable > 0,
 			canRedo: redoable > 0,
@@ -501,17 +501,17 @@ private final class FakeLibrary: BudgetLibrary, @unchecked Sendable {
 		URL(filePath: "/tmp/budgets/\(UUID().uuidString)", directoryHint: .isDirectory)
 	}
 
-	func open(directory: URL) async throws -> any BudgetSession {
+	func open(document: URL) async throws -> any BudgetSession {
 		session
 	}
 
-	func importActualZip(_ zip: URL, into directory: URL) async throws -> any BudgetSession {
-		importDirectories.append(directory)
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
+		importDirectories.append(document)
 		if !importErrors.isEmpty { throw importErrors.removeFirst() }
 		return session
 	}
 
-	func createBudget(_ budget: NewBudget, into directory: URL) async throws -> any BudgetSession {
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession {
 		created.append(budget)
 		return session
 	}

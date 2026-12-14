@@ -8,16 +8,23 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testOpenBudgetListsBudgetsAndOpensOne() {
-		let app = XCUIApplication.veritas(stub: "empty")
+	func testOpenBudgetOpensAFileWithOpenOther() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOpenOther", "Household.veritas"])
 		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
 		app.typeKey("o", modifierFlags: .command)
-		let row = app.descendants(matching: .any)["openBudget.household"]
-		XCTAssertTrue(row.waitForExistence(timeout: 5))
-		XCTAssertTrue(app.staticTexts["Untitled budget"].exists)
+		let sheet = app.descendants(matching: .any)["sheet.openBudget"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		XCTAssertTrue(sheet.staticTexts["No recent budgets"].exists)
+		XCTAssertFalse(sheet.buttons["openBudget.open"].isEnabled)
 		attachScreenshot(of: app, named: "open-budget")
-		app.buttons["openBudget.open"].click()
+		sheet.buttons["openBudget.openOther"].click()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+
+		app.typeKey("o", modifierFlags: .command)
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		let row = sheet.descendants(matching: .any)["openBudget.Stub"]
+		XCTAssertTrue(row.waitForExistence(timeout: 5), "the file is in the recent list now, under the stub budget's name")
+		attachScreenshot(of: app, named: "open-budget-recent")
 	}
 
 	@MainActor

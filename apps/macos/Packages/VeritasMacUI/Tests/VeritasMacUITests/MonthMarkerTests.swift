@@ -18,7 +18,7 @@ struct MonthMarkerScreenshotTests {
 
 	private func screen(at month: Month) async -> BudgetScreenModel {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		await workspace.reopen(directory: StubLaunch.budgetDirectory)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let screen = BudgetScreenModel(workspace: workspace, month: month)
 		await screen.load()
 		return screen

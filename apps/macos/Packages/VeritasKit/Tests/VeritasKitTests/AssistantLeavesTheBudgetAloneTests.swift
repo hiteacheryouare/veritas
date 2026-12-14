@@ -8,11 +8,11 @@ import VeritasCore
 /// history and the window exactly as they were.
 @MainActor
 struct AssistantLeavesTheBudgetAloneTests {
-	private func fingerprint(_ budget: RealBudget) throws -> [String: [[String]]] {
-		let tables = try budget.sqlite("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map { $0[0] }
+	private func fingerprint(_ budget: RealBudget) async throws -> [String: [[String]]] {
+		let tables = try await budget.sqlite("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").map { $0[0] }
 		var rows: [String: [[String]]] = [:]
 		for table in tables {
-			rows[table] = try budget.sqlite("SELECT * FROM \"\(table)\"").sorted { $0.lexicographicallyPrecedes($1) }
+			rows[table] = try await budget.sqlite("SELECT * FROM \"\(table)\"").sorted { $0.lexicographicallyPrecedes($1) }
 		}
 		return rows
 	}
@@ -21,7 +21,7 @@ struct AssistantLeavesTheBudgetAloneTests {
 		try await RealBudget.with { budget in
 			let workspace = budget.workspace
 			let context = AssistantContext(queries: try #require(workspace.readOnlyQueries), format: workspace.format, today: WorkspaceModel.today())
-			let before = try fingerprint(budget)
+			let before = try await fingerprint(budget)
 			let couldUndo = workspace.canUndo
 			#expect(before.count > 20, "the whole file, Actual's tables and Veritas's")
 
@@ -56,7 +56,7 @@ struct AssistantLeavesTheBudgetAloneTests {
 
 			#expect(workspace.canUndo == couldUndo, "nothing joined the undo history")
 			#expect(workspace.alert == nil)
-			let after = try fingerprint(budget)
+			let after = try await fingerprint(budget)
 			for table in Set(before.keys).union(after.keys).sorted() {
 				#expect(before[table] == after[table], "\(table) changed")
 			}
