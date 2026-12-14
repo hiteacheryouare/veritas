@@ -16,10 +16,17 @@ public final class ScratchPanels: DocumentPanels {
 	public let folder: URL
 	public var toOpen: URL?
 	public private(set) var asked: [String] = []
+	/// A folder of its own, made for it, goes when it does.
+	private let ownsFolder: Bool
 
-	public init(folder: URL = FileManager.default.temporaryDirectory.appending(path: "veritas-documents-\(UUID().uuidString)", directoryHint: .isDirectory), toOpen: URL? = nil) {
-		self.folder = folder
+	public init(folder: URL? = nil, toOpen: URL? = nil) {
+		self.folder = folder ?? FileManager.default.temporaryDirectory.appending(path: "veritas-documents-\(UUID().uuidString)", directoryHint: .isDirectory)
 		self.toOpen = toOpen
+		ownsFolder = folder == nil
+	}
+
+	deinit {
+		if ownsFolder { try? FileManager.default.removeItem(at: folder) }
 	}
 
 	public func saveLocation(suggesting fileName: String) async -> URL? {

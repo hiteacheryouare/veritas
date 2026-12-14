@@ -14,10 +14,10 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	/// Binds this session to its `.veritas` file: every commit from here on
 	/// is saved to it on the autosave schedule.
-	func attach(_ saver: DocumentSaver) async throws {
+	func attach(_ saver: DocumentSaver, clock: SaveClock = .system) async throws {
 		let notices = Locked<DocumentNotice?>(await saver.notice)
 		let listener = listener
-		let autosave = Autosave(saver: saver) { _, notice in
+		let autosave = Autosave(saver: saver, clock: clock) { _, notice in
 			notices.set(notice)
 			listener.refresh()
 		}

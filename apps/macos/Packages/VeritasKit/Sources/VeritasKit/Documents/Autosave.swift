@@ -36,11 +36,24 @@ public struct SaveSchedule: Hashable, Sendable {
 	}
 }
 
+/// What autosave's timer reads and waits on. Tests pass one they move by hand.
+public struct SaveClock: Sendable {
+	public let now: @Sendable () -> ContinuousClock.Instant
+	public let sleep: @Sendable (ContinuousClock.Instant) async throws -> Void
+
+	public init(now: @escaping @Sendable () -> ContinuousClock.Instant, sleep: @escaping @Sendable (ContinuousClock.Instant) async throws -> Void) {
+		self.now = now
+		self.sleep = sleep
+	}
+
+	public static let system = SaveClock(now: { ContinuousClock.now }, sleep: { try await Task.sleep(until: $0, clock: .continuous) })
+}
+
 /// Runs a document's saves on the schedule, off the main thread: after
 /// commits, and at once on close, quit and before an export.
 public actor Autosave {
 	private let saver: DocumentSaver
-	private let clock = ContinuousClock()
+	private let clock: SaveClock
 	private var schedule = SaveSchedule()
 	private var timer: Task<Void, Never>?
 	/// The save running now. Only one runs at a time.
@@ -51,8 +64,9 @@ public actor Autosave {
 	private let commits = Locked(0)
 	private var commitsSeen = 0
 
-	public init(saver: DocumentSaver, reported: @escaping @Sendable (SaveOutcome, DocumentNotice?) -> Void = { _, _ in }) {
+	public init(saver: DocumentSaver, clock: SaveClock = .system, reported: @escaping @Sendable (SaveOutcome, DocumentNotice?) -> Void = { _, _ in }) {
 		self.saver = saver
+		self.clock = clock
 		self.reported = reported
 	}
 
@@ -65,14 +79,14 @@ public actor Autosave {
 	}
 
 	public func committed() {
-		schedule.committed(at: clock.now)
+		schedule.committed(at: clock.now())
 		reschedule()
 	}
 
 	/// The working copy holds commits from before this window that the file
 	/// lacks, as a crash or a stopped save leaves it.
 	public func carryUnsaved() {
-		schedule.committed(at: clock.now)
+		schedule.committed(at: clock.now())
 	}
 
 	private func catchUp() {
@@ -112,7 +126,7 @@ public actor Autosave {
 	}
 
 	private func saveAlone() async -> SaveOutcome {
-		let started = clock.now
+		let started = clock.now()
 		let outcome = await saver.save()
 		let notice = await saver.notice
 		running = nil
@@ -132,7 +146,7 @@ public actor Autosave {
 		}
 		let clock = clock
 		timer = Task { [weak self] in
-			try? await Task.sleep(until: due, clock: clock)
+			try? await clock.sleep(due)
 			guard !Task.isCancelled else { return }
 			await self?.fire()
 		}

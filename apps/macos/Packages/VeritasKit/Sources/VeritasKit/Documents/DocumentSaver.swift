@@ -153,6 +153,12 @@ public actor DocumentSaver {
 		try store.save(binding)
 	}
 
+	private func stopped(by stop: DocumentStop) -> SaveOutcome {
+		let stopped = Self.notice(for: stop, name: binding.name)
+		notice = stopped
+		return .stopped(stopped)
+	}
+
 	static func notice(for stop: DocumentStop, name: String) -> DocumentNotice {
 		switch stop {
 		case .changedOnDisk: .changedOnDisk(name: name)
@@ -169,6 +175,7 @@ public actor DocumentSaver {
 
 	private func saveAlone() async -> SaveOutcome {
 		adoptStoredStop()
+		if let stop = binding.stopped { return stopped(by: stop) }
 		if let notice, notice.stopsSaving { return .stopped(notice) }
 		let url = locate()
 		if files.isInTrash(url) {
@@ -179,7 +186,7 @@ public actor DocumentSaver {
 		do {
 			try await adoptOwnLandedSave(at: url)
 			let outcome = try await attempt(at: url, retrying: true)
-			if case .saved = outcome { notice = nil }
+			if case .saved = outcome, binding.stopped == nil { notice = nil }
 			return outcome
 		} catch {
 			let problem = Self.problem(error)
@@ -206,6 +213,11 @@ public actor DocumentSaver {
 		let header = try await copy.writeDocument(to: temp, device: device)
 		binding.pendingGeneration = header.generation
 		try persist()
+		if let stop = binding.stopped {
+			binding.pendingGeneration = nil
+			try persist()
+			return stopped(by: stop)
+		}
 		let expected = binding.lastGeneration
 		do {
 			try files.replace(url, with: temp) { writable in

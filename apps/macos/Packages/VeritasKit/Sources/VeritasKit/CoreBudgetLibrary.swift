@@ -8,15 +8,18 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	public let workingCopies: BindingStore
 	public let files: any DocumentFiles
 	private let device: String
+	private let clock: SaveClock
 
 	public init(
 		workingCopies: URL = URL.applicationSupportDirectory.appending(path: "Veritas/WorkingCopies", directoryHint: .isDirectory),
 		files: any DocumentFiles = SystemDocumentFiles(),
-		device: String = DeviceName.current
+		device: String = DeviceName.current,
+		clock: SaveClock = .system
 	) {
 		self.workingCopies = BindingStore(root: workingCopies)
 		self.files = files
 		self.device = device
+		self.clock = clock
 	}
 
 	public func open(document: URL) async throws -> any BudgetSession {
@@ -55,8 +58,10 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		case .resumeLanded(let binding):
 			return try await resume(binding, at: url, landed: header)
 		case .conflict(var binding):
+			// Kept only by the window that opens for writing: a read-only
+			// window may have read the file just before the writer's save
+			// landed, and the writer's own check is the one that counts.
 			binding.stopped = .changedOnDisk
-			try workingCopies.save(binding)
 			return try await resume(binding, at: url, landed: nil)
 		case .reload(let replaced):
 			let (session, binding) = try await load(copy, from: url, header: header)
@@ -165,7 +170,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		session.documentURL.set(await saver.locate())
 		try await saver.markOpen()
 		try await session.setBudgetName(DocumentNames.name(of: await saver.documentURL))
-		try await session.attach(saver)
+		try await session.attach(saver, clock: clock)
 		return saver
 	}
 

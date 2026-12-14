@@ -9,12 +9,14 @@ struct RealCoreDocumentTests {
 	let scratch: URL
 	let documents: URL
 	let library: CoreBudgetLibrary
+	/// No timed save happens unless a test moves this clock.
+	let clock = ManualSaveClock()
 
 	init() throws {
 		scratch = URL.temporaryDirectory.appending(path: "veritas-documents-\(UUID().uuidString)", directoryHint: .isDirectory)
 		documents = scratch.appending(path: "Documents", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
-		library = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory), device: "Test Mac")
+		library = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory), device: "Test Mac", clock: clock.save)
 	}
 
 	private var root: URL {
@@ -46,7 +48,7 @@ struct RealCoreDocumentTests {
 
 	/// Another Mac, with working copies of its own.
 	private func mac(_ name: String) -> CoreBudgetLibrary {
-		CoreBudgetLibrary(workingCopies: scratch.appending(path: name, directoryHint: .isDirectory), device: name)
+		CoreBudgetLibrary(workingCopies: scratch.appending(path: name, directoryHint: .isDirectory), device: name, clock: clock.save)
 	}
 
 	private func header(of url: URL) throws -> DocumentHeader {
@@ -81,19 +83,22 @@ struct RealCoreDocumentTests {
 		let session = try core(try await library.createBudget(Self.household, saveAs: file))
 		let copies = scratch.appending(path: "Copies", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
-		let copier = Task.detached { CopyLog.copying(file, into: copies, until: { Task.isCancelled }) }
+		let copier = Copier(file, into: copies)
+		copier.start()
 
 		for envelope in 0..<24 {
 			try await add("Envelope \(envelope)", to: session)
-			let outcome = await session.saveDocument()
-			guard case .saved? = outcome else {
-				Issue.record("save \(envelope): \(String(describing: outcome))")
-				break
+			switch await session.saveDocument() {
+			case .saved?, nil: continue
+			case let outcome?:
+				Issue.record("save \(envelope): \(outcome)")
 			}
+			break
 		}
 		await session.close()
-		copier.cancel()
-		let log = await copier.value
+		let log = try await copier.stop()
+		let saved = try await accounts(in: file, on: mac("Final Check")).filter { $0.hasPrefix("Envelope ") }
+		#expect(saved == Set((0..<24).map { "Envelope \($0)" }), "the file holds every envelope once the window closes")
 
 		#expect(log.problems.isEmpty, "\(log.problems.prefix(5))")
 		#expect(log.kept.count > 1, "the copies caught the file at \(log.kept.count) generation(s) in \(log.taken) copies")
@@ -112,7 +117,7 @@ struct RealCoreDocumentTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
 		let files = FaultyFiles()
-		let crashing = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac")
+		let crashing = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac", clock: clock.save)
 		let session = try await crashing.createBudget(Self.household, saveAs: file)
 		files.afterSwap = { throw SimulatedCrash() }
 		try await add("Rainy day", to: session)
@@ -140,7 +145,7 @@ struct RealCoreDocumentTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
 		let files = FaultyFiles()
-		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac")
+		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac", clock: clock.save)
 		let session = try core(try await library.createBudget(Self.household, saveAs: file))
 		let synced = scratch.appending(path: "Synced", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: synced, withIntermediateDirectories: true)
@@ -168,7 +173,7 @@ struct RealCoreDocumentTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
 		let files = FaultyFiles()
-		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac")
+		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac", clock: clock.save)
 		let session = try core(try await library.createBudget(Self.household, saveAs: file))
 		let before = try Data(contentsOf: file)
 		files.beforeSwap = { throw Self.permissionError }
@@ -245,7 +250,7 @@ struct RealCoreDocumentTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
 		let files = FaultyFiles()
-		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac")
+		let library = CoreBudgetLibrary(workingCopies: root, files: files, device: "Test Mac", clock: clock.save)
 		let first = try core(try await library.createBudget(Self.household, saveAs: file))
 		files.beforeSwap = { throw SimulatedCrash() }
 		try await add("Rainy day", to: first)
@@ -322,6 +327,31 @@ struct RealCoreDocumentTests {
 }
 
 private struct SimulatedCrash: Error {}
+
+/// Takes the copies on a thread of its own, so a loop of file copies never
+/// holds one of the few threads Swift's tasks share.
+private final class Copier: Thread, @unchecked Sendable {
+	private let file: URL
+	private let folder: URL
+	private let log = Locked<CopyLog?>(nil)
+
+	init(_ file: URL, into folder: URL) {
+		self.file = file
+		self.folder = folder
+	}
+
+	override func main() {
+		log.set(CopyLog.copying(file, into: folder, until: { self.isCancelled }))
+	}
+
+	func stop() async throws -> CopyLog {
+		cancel()
+		while log.value == nil {
+			try await Task.sleep(for: .milliseconds(10))
+		}
+		return try #require(log.value)
+	}
+}
 
 /// Copies of one document taken back to back, as a sync client or a backup
 /// might take them. Each copy is kept only if it's the first of its generation.
