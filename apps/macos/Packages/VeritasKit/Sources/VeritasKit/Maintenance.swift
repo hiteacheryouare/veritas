@@ -17,40 +17,31 @@ public struct BackupStatus: Hashable, Sendable {
 	public static let none = BackupStatus(folder: nil, lastAt: nil, lastFile: nil, lastProblem: nil)
 }
 
-/// How often the app writes a backup zip. The app schedules it; the core never does (R-REL-4).
+/// Whether the app writes a backup of each budget the first time it opens or
+/// saves it on a day (R-REL-4). The app decides when; the core never does.
 public enum BackupSchedule: String, CaseIterable, Hashable, Sendable {
 	case off
 	case daily
-	case weekly
 
 	public var title: String {
 		switch self {
 		case .off: "Off"
 		case .daily: "Daily"
-		case .weekly: "Weekly"
 		}
-	}
-
-	public func isDue(lastBackup: Date?, now: Date) -> Bool {
-		let interval: TimeInterval
-		switch self {
-		case .off: return false
-		case .daily: interval = 24 * 60 * 60
-		case .weekly: interval = 7 * 24 * 60 * 60
-		}
-		guard let lastBackup else { return true }
-		return now.timeIntervalSince(lastBackup) >= interval
 	}
 }
 
-/// Per-budget settings the Mac keeps rather than the budget file: the backup
-/// folder's security-scoped bookmark, the schedule and which groups are folded.
+/// What the Mac keeps rather than the budget file. The backup folder and
+/// schedule are the Mac's, one for every budget, each budget getting a
+/// subfolder; the rest is per budget: which groups are folded, the pins.
 public protocol LocalBudgetSettings: Sendable {
-	/// Resolves the saved folder and starts its sandbox access, or `nil`.
-	func backupFolder(for budget: URL) -> URL?
-	func rememberBackupFolder(_ folder: URL?, for budget: URL) throws
-	func backupSchedule(for budget: URL) -> BackupSchedule
-	func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL)
+	/// Resolves the saved folder (a security-scoped, app-scope bookmark) and
+	/// starts its sandbox access, or `nil`.
+	func backupFolder() -> URL?
+	func rememberBackupFolder(_ folder: URL?) throws
+	/// Daily, until it's turned off.
+	func backupSchedule() -> BackupSchedule
+	func setBackupSchedule(_ schedule: BackupSchedule)
 	/// The statement packet's layout and text for a statement year, kept here and not in the budget file.
 	func statementPacket(for budget: URL, year: Int) -> StatementPacket?
 	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int)

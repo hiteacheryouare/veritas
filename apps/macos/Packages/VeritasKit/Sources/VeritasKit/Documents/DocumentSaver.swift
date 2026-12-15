@@ -263,6 +263,15 @@ public actor DocumentSaver {
 		binding.lastGeneration = header.generation
 		binding.lineage = header.lineage
 		binding.pendingGeneration = nil
+		binding.lastSavedAt = CoreTime.date(header.savedAt) ?? binding.lastSavedAt
+	}
+
+	/// A daily backup wrote a `.veritas` copy under this generation. The
+	/// Mac remembers the last 64, so a backup restored beside its budget
+	/// opens as a copy, never as a conflict.
+	public func rememberBackup(generation: String) {
+		binding.backupGenerations = Array(([generation] + (binding.backupGenerations ?? [])).prefix(64))
+		try? persist()
 	}
 
 	static func isPermissionError(_ error: any Error) -> Bool {

@@ -37,6 +37,12 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// crash is saved first on the next open.
 	public var closedCleanly: Bool
 	public var stopped: DocumentStop?
+	/// The generations of the `.veritas` copies this Mac's daily backups
+	/// wrote, newest first. A backup restored beside its budget carries one
+	/// of them, so it opens as a copy and not as another Mac's work.
+	public var backupGenerations: [String]?
+	/// When this Mac last saved the file, for Settings › Storage.
+	public var lastSavedAt: Date?
 
 	public init(
 		id: String,
@@ -47,7 +53,9 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 		pendingGeneration: String? = nil,
 		lineage: [String] = [],
 		closedCleanly: Bool = false,
-		stopped: DocumentStop? = nil
+		stopped: DocumentStop? = nil,
+		backupGenerations: [String]? = nil,
+		lastSavedAt: Date? = nil
 	) {
 		self.id = id
 		self.budgetID = budgetID
@@ -58,6 +66,8 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 		self.lineage = lineage
 		self.closedCleanly = closedCleanly
 		self.stopped = stopped
+		self.backupGenerations = backupGenerations
+		self.lastSavedAt = lastSavedAt
 	}
 
 	public var documentURL: URL { URL(filePath: documentPath) }
@@ -67,7 +77,7 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 
 	/// Whether the file whose lineage this is has carried `generation`.
 	public func hasSeen(_ generation: String) -> Bool {
-		lineage.contains(generation)
+		lineage.contains(generation) || backupGenerations?.contains(generation) == true
 	}
 }
 
@@ -147,6 +157,17 @@ public struct BindingStore: Sendable {
 	/// The working copy, its lock, its snapshots and the binding go together.
 	public func remove(id: String) {
 		try? FileManager.default.removeItem(at: folder(for: id))
+	}
+
+	/// Whether a window of this app or another process holds the working
+	/// copy's writer lock (a BSD `flock`, as the core takes it).
+	public func isOpen(id: String) -> Bool {
+		let descriptor = open(folder(for: id).appending(path: "veritas.lock").path(percentEncoded: false), O_RDWR)
+		guard descriptor >= 0 else { return false }
+		defer { close(descriptor) }
+		guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { return true }
+		flock(descriptor, LOCK_UN)
+		return false
 	}
 }
 

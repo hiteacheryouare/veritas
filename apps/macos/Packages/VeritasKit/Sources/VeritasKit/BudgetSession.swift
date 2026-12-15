@@ -158,8 +158,14 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func backupStatus() async throws -> BackupStatus
 	/// Swift holds the folder's sandbox access; the core only writes into it.
 	func setBackupFolder(_ folder: URL?) async throws
-	/// Writes today's backup zip. A failure also lands in `backupStatus().lastProblem`.
-	func backUpNow() async throws
+	/// Writes the Actual zip and a copy of the `.veritas` file into the
+	/// backup folder, then prunes (D85 section 5). `today` is the local date.
+	/// A failure also lands in `backupStatus().lastProblem`.
+	func backUpNow(today: String) async throws
+	/// `backUpNow` when today's copy isn't there yet. False: nothing was due.
+	func backUpIfDue(today: String) async throws -> Bool
+	/// Calls `saved` after every save that lands in the `.veritas` file, from any thread.
+	func observeSaves(_ saved: @escaping @Sendable () -> Void) async
 	/// `nil` while the background check still runs.
 	func integrityFindings() async throws -> [AuditFinding]?
 	/// Newest first.
@@ -395,9 +401,21 @@ public protocol BudgetLibrary: Sendable {
 	/// Saves every working copy a crash left with unsaved commits, before
 	/// any window opens one.
 	func recoverUnsavedWork() async
+	/// The working copies this Mac holds, one per bound file, for Settings › Storage.
+	func storedBudgets() async -> [StoredBudget]
+	/// Deletes a working copy, its binding, lock and snapshots. The `.veritas`
+	/// file is never touched. A working copy a window has open is refused.
+	func removeFromThisMac(id: String) async throws
 }
 
 public extension BudgetLibrary {
+	/// A library with no working copies of its own lists none.
+	func storedBudgets() async -> [StoredBudget] { [] }
+
+	func removeFromThisMac(id: String) async throws {
+		throw FfiError.Io(message: "This library can't remove working copies.")
+	}
+
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview {
 		throw FfiError.Invalid(message: "This library can't read a YNAB export.")
 	}
@@ -419,6 +437,8 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
+	func observeSaves(_ saved: @escaping @Sendable () -> Void) async {}
+
 	func ynabTransferPairs() async throws -> [CsvTransferPair] { [] }
 
 	/// Test sessions that never show the To Budget popover needn't answer it.

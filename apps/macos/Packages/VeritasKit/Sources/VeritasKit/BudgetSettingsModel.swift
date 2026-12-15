@@ -12,23 +12,42 @@ public final class BudgetSettingsModel {
 	public private(set) var retention: Retention?
 	public private(set) var isBackingUp = false
 	public private(set) var isRestoring = false
+	/// The backup status has been read at least once, so "no folder" is
+	/// known and not just not loaded yet.
+	public private(set) var hasLoadedBackup = false
 
 	@ObservationIgnored private let session: any BudgetSession
 	@ObservationIgnored private let local: any LocalBudgetSettings
-	@ObservationIgnored private let budget: URL
 	@ObservationIgnored private let report: (any Error) -> Void
+	@ObservationIgnored private(set) var daily: DailyBackup!
 
-	init(session: any BudgetSession, local: any LocalBudgetSettings, budget: URL, report: @escaping (any Error) -> Void) {
+	init(
+		session: any BudgetSession,
+		local: any LocalBudgetSettings,
+		today: @escaping @Sendable () -> String = { WorkspaceModel.today() },
+		report: @escaping (any Error) -> Void
+	) {
 		self.session = session
 		self.local = local
-		self.budget = budget
 		self.report = report
-		schedule = local.backupSchedule(for: budget)
+		schedule = local.backupSchedule()
+		daily = DailyBackup(today: today) { [weak self] day in
+			await self?.backUpIfDue(on: day) ?? false
+		}
+	}
+
+	/// Backups are on and there's nowhere to put them yet, as when the
+	/// onboarding step was skipped.
+	public var needsBackupFolder: Bool {
+		hasLoadedBackup && backup.folder == nil && schedule == .daily
 	}
 
 	/// The core forgets the folder between opens, so the app hands it over each time.
 	func connectBackupFolder() async {
-		guard let folder = local.backupFolder(for: budget) else { return }
+		guard let folder = local.backupFolder() else {
+			await refreshBackup()
+			return
+		}
 		do {
 			try await session.setBackupFolder(folder)
 		} catch {
@@ -49,40 +68,55 @@ public final class BudgetSettingsModel {
 
 	public func chooseBackupFolder(_ folder: URL?) async {
 		do {
-			try local.rememberBackupFolder(folder, for: budget)
-			try await session.setBackupFolder(folder.flatMap { _ in local.backupFolder(for: budget) })
+			try local.rememberBackupFolder(folder)
+			try await session.setBackupFolder(folder.flatMap { _ in local.backupFolder() })
 		} catch {
 			report(error)
 		}
 		await refreshBackup()
+		daily.noteOpenOrSave()
 	}
 
 	public func setSchedule(_ schedule: BackupSchedule) {
 		self.schedule = schedule
-		local.setBackupSchedule(schedule, for: budget)
+		local.setBackupSchedule(schedule)
+		daily.noteOpenOrSave()
 	}
 
 	/// The problem the core recorded if the backup failed, so a manual backup can announce it.
 	@discardableResult
-	public func backUpNow() async -> String? {
+	public func backUpNow(today: String = WorkspaceModel.today()) async -> String? {
 		guard backup.folder != nil, !isBackingUp else { return nil }
 		isBackingUp = true
 		defer { isBackingUp = false }
 		// A failed backup never blocks editing; the core records why in the status.
-		let failed: Bool
-		do {
-			try await session.backUpNow()
-			failed = false
-		} catch {
-			failed = true
-		}
-		guard await refreshBackup(), failed else { return nil }
+		try? await session.backUpNow(today: today)
+		guard await refreshBackup() else { return nil }
 		return backup.lastProblem
 	}
 
-	func backUpIfDue(now: Date = .now) async {
-		guard backup.folder != nil, schedule.isDue(lastBackup: backup.lastAt, now: now) else { return }
-		await backUpNow()
+	/// Backs up on the first open or save of each day (R-REL-4): called when
+	/// the budget opens, and again after each save the session reports.
+	func startDailyBackups() async {
+		await session.observeSaves { [daily] in daily?.noteOpenOrSave() }
+		daily.noteOpenOrSave()
+	}
+
+	/// True once `day` needs nothing more: the backup ran, or was already
+	/// there. False leaves the day open for the next open or save.
+	private func backUpIfDue(on day: String) async -> Bool {
+		guard backup.folder != nil, schedule == .daily, !isBackingUp else { return false }
+		isBackingUp = true
+		defer { isBackingUp = false }
+		let settled: Bool
+		do {
+			_ = try await session.backUpIfDue(today: day)
+			settled = true
+		} catch {
+			settled = false
+		}
+		await refreshBackup()
+		return settled
 	}
 
 	public func restoreSnapshot(id: String) async {
@@ -110,6 +144,7 @@ public final class BudgetSettingsModel {
 	func refreshBackup() async -> Bool {
 		do {
 			backup = try await session.backupStatus()
+			hasLoadedBackup = true
 			return true
 		} catch {
 			report(error)
@@ -121,8 +156,8 @@ public final class BudgetSettingsModel {
 /// Keeps local settings in memory, for tests and previews.
 public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	private let lock = NSLock()
-	private var folders: [URL: URL] = [:]
-	private var schedules: [URL: BackupSchedule] = [:]
+	private var folder: URL?
+	private var schedule = BackupSchedule.daily
 	private var packets: [String: StatementPacket] = [:]
 	private var collapsed: [URL: Set<String>] = [:]
 	private var pinned: [URL: [Pin]] = [:]
@@ -148,20 +183,20 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 		lock.withLock { pinned[budget] = pins }
 	}
 
-	public func backupFolder(for budget: URL) -> URL? {
-		lock.withLock { folders[budget] }
+	public func backupFolder() -> URL? {
+		lock.withLock { folder }
 	}
 
-	public func rememberBackupFolder(_ folder: URL?, for budget: URL) throws {
-		lock.withLock { folders[budget] = folder }
+	public func rememberBackupFolder(_ folder: URL?) throws {
+		lock.withLock { self.folder = folder }
 	}
 
-	public func backupSchedule(for budget: URL) -> BackupSchedule {
-		lock.withLock { schedules[budget] ?? .off }
+	public func backupSchedule() -> BackupSchedule {
+		lock.withLock { schedule }
 	}
 
-	public func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL) {
-		lock.withLock { schedules[budget] = schedule }
+	public func setBackupSchedule(_ schedule: BackupSchedule) {
+		lock.withLock { self.schedule = schedule }
 	}
 
 	public func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
@@ -174,8 +209,6 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 
 	public func forget(_ budget: URL) {
 		lock.withLock {
-			folders[budget] = nil
-			schedules[budget] = nil
 			collapsed[budget] = nil
 			pinned[budget] = nil
 			pending.remove(budget)

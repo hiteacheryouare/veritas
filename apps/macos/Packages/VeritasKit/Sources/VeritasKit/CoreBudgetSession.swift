@@ -5,6 +5,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	private let session: Session
 	private let listener = ChangeRelay()
 	private let link = Locked<DocumentLink?>(nil)
+	private let saves = Locked<(@Sendable () -> Void)?>(nil)
 	/// The `.veritas` file, whether or not this session may save to it.
 	let documentURL = Locked<URL?>(nil)
 
@@ -17,9 +18,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func attach(_ saver: DocumentSaver, clock: SaveClock = .system) async throws {
 		let notices = Locked<DocumentNotice?>(await saver.notice)
 		let listener = listener
-		let autosave = Autosave(saver: saver, clock: clock) { _, notice in
+		let saves = saves
+		let autosave = Autosave(saver: saver, clock: clock) { outcome, notice in
 			notices.set(notice)
 			listener.refresh()
+			if case .saved = outcome { saves.value?() }
 		}
 		let relay = ChangeRelay()
 		relay.set { autosave.noteCommit() }
@@ -259,9 +262,28 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		try await Core.run { try session.setBackupFolder(folder: path) }
 	}
 
-	func backUpNow() async throws {
+	func backUpNow(today: String) async throws {
 		let session = session
-		_ = try await Core.run { try session.backUpNow() }
+		let info = try await Core.run { try session.backUpNow(today: today, device: DeviceName.current) }
+		await remember(info)
+	}
+
+	func backUpIfDue(today: String) async throws -> Bool {
+		let session = session
+		guard let info = try await Core.run({ try session.backUpIfDue(today: today, device: DeviceName.current) }) else { return false }
+		await remember(info)
+		return true
+	}
+
+	func observeSaves(_ saved: @escaping @Sendable () -> Void) async {
+		saves.set(saved)
+	}
+
+	/// The copy a backup wrote carries a generation this Mac never saved, so
+	/// the binding keeps it: restored beside its budget, it's a copy.
+	private func remember(_ info: BackupInfo) async {
+		guard let generation = info.documentGeneration else { return }
+		await link.value?.saver.rememberBackup(generation: generation)
 	}
 
 	func integrityFindings() async throws -> [AuditFinding]? {

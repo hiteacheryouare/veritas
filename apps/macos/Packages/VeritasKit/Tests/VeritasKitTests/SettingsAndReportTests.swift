@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import VeritasCore
-import VeritasKit
+@testable import VeritasKit
 
 /// R-REL-3, R-REL-4, R-REL-2: backups, snapshots, the integrity report and the budget list.
 @MainActor
@@ -11,38 +11,39 @@ struct SettingsAndReportTests {
 
 	@Test func theSavedBackupFolderIsHandedToTheCoreOnOpen() async throws {
 		let session = MaintainedSession()
-		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"), for: budget)
+		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"))
 		let model = await opened(session)
 		#expect(session.backupFolder?.path(percentEncoded: false) == "/Volumes/OneDrive/Backups")
 		#expect(model.settings?.backup.folder != nil)
 	}
 
-	@Test func aDueScheduleBacksUpOnOpenAndAnUnduOneDoesnt() async throws {
+	@Test func openingABudgetBacksUpOnceAndAnotherOpenTheSameDayDoesnt() async throws {
+		// R-REL-4
 		let session = MaintainedSession()
-		try local.rememberBackupFolder(URL(filePath: "/backups"), for: budget)
-		local.setBackupSchedule(.daily, for: budget)
-		_ = await opened(session)
+		try local.rememberBackupFolder(URL(filePath: "/backups"))
+		let model = await opened(session)
+		await model.settings?.daily.fire()?.value
 		#expect(session.backups == 1)
 
-		let recent = MaintainedSession()
-		recent.lastBackup = .now.addingTimeInterval(-60 * 60)
-		_ = await opened(recent)
-		#expect(recent.backups == 0)
+		let again = await opened(session)
+		await again.settings?.daily.fire()?.value
+		#expect(session.backups == 1, "today's backup is already there")
 	}
 
-	@Test func schedulesFollowTheirInterval() {
-		let now = Date(timeIntervalSince1970: 1_000_000_000)
-		#expect(!BackupSchedule.off.isDue(lastBackup: nil, now: now))
-		#expect(BackupSchedule.daily.isDue(lastBackup: nil, now: now))
-		#expect(!BackupSchedule.daily.isDue(lastBackup: now.addingTimeInterval(-23 * 3600), now: now))
-		#expect(BackupSchedule.daily.isDue(lastBackup: now.addingTimeInterval(-24 * 3600), now: now))
-		#expect(!BackupSchedule.weekly.isDue(lastBackup: now.addingTimeInterval(-6 * 86400), now: now))
+	@Test func backupsAreOnUntilTurnedOff() async throws {
+		let session = MaintainedSession()
+		try local.rememberBackupFolder(URL(filePath: "/backups"))
+		local.setBackupSchedule(.off)
+		let model = await opened(session)
+		await model.settings?.daily.fire()?.value
+		#expect(session.backups == 0)
+		#expect(InMemoryBudgetSettings().backupSchedule() == .daily)
 	}
 
 	@Test func aFailedBackupShowsTheCoresProblemAndNeverAlerts() async throws {
 		let session = MaintainedSession()
 		session.backupProblem = "Can't write to /Volumes/OneDrive/Backups. Check that the folder exists."
-		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"), for: budget)
+		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"))
 		let model = await opened(session)
 		await model.settings?.backUpNow()
 		#expect(model.settings?.backup.lastProblem == session.backupProblem)
@@ -52,7 +53,7 @@ struct SettingsAndReportTests {
 	@Test func aManualBackupReturnsTheProblemItShows() async throws {
 		let session = MaintainedSession()
 		session.backupProblem = "Can't write to /Volumes/OneDrive/Backups. Check that the folder exists."
-		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"), for: budget)
+		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"))
 		let model = await opened(session)
 		let problem = await model.settings?.backUpNow()
 		#expect(problem == session.backupProblem)
@@ -60,7 +61,7 @@ struct SettingsAndReportTests {
 
 	@Test func aBackupThatWorksReturnsNoProblem() async throws {
 		let session = MaintainedSession()
-		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"), for: budget)
+		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"))
 		let model = await opened(session)
 		let problem = await model.settings?.backUpNow()
 		#expect(problem == nil)
@@ -68,7 +69,7 @@ struct SettingsAndReportTests {
 
 	@Test func aProblemIsntAnnouncedWhenTheStatusCantBeRead() async throws {
 		let session = MaintainedSession()
-		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"), for: budget)
+		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"))
 		let model = await opened(session)
 		session.backupProblem = "Can't write to /Volumes/OneDrive/Backups. Check that the folder exists."
 		session.statusFails = true
@@ -198,10 +199,24 @@ final class MaintainedSession: BudgetSession, @unchecked Sendable {
 		backupFolder = folder
 	}
 
-	func backUpNow() async throws {
+	@Guarded var backedUpDays: Set<String> = []
+	@Guarded var saved: (@Sendable () -> Void)?
+
+	func backUpNow(today: String) async throws {
 		backups += 1
+		backedUpDays.insert(today)
 		if backupProblem != nil { throw FakeFailure() }
 		lastBackup = .now
+	}
+
+	func backUpIfDue(today: String) async throws -> Bool {
+		guard !backedUpDays.contains(today) else { return false }
+		try await backUpNow(today: today)
+		return true
+	}
+
+	func observeSaves(_ saved: @escaping @Sendable () -> Void) async {
+		self.saved = saved
 	}
 
 	func integrityFindings() async throws -> [AuditFinding]? {

@@ -1291,7 +1291,7 @@ public final class WorkspaceModel {
 			phase = .open
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
-			let settings = BudgetSettingsModel(session: opened, local: localSettings, budget: overview.document) { [weak self] error in
+			let settings = BudgetSettingsModel(session: opened, local: localSettings) { [weak self] error in
 				self?.present(error)
 			}
 			self.settings = settings
@@ -1304,7 +1304,7 @@ public final class WorkspaceModel {
 			await refresh()
 			startMaintenance(of: opened)
 			await settings.connectBackupFolder()
-			await settings.backUpIfDue()
+			await settings.startDailyBackups()
 			return true
 		} catch {
 			phase = previousPhase == .open ? .open : .empty
@@ -1325,6 +1325,14 @@ public final class WorkspaceModel {
 		}
 	}
 
+	/// Whether this Mac has a backup folder, as onboarding asks before it offers the step.
+	public var hasBackupFolder: Bool { localSettings.backupFolder() != nil }
+
+	/// Sets the Mac's backup folder through the open budget.
+	public func chooseBackupFolder(_ folder: URL) async {
+		await settings?.chooseBackupFolder(folder)
+	}
+
 	private func startMaintenance(of session: any BudgetSession) {
 		maintenance?.cancel()
 		maintenance = Task { [weak self] in
@@ -1337,7 +1345,6 @@ public final class WorkspaceModel {
 					try await session.maintain()
 					guard !Task.isCancelled, self.session === session else { return }
 					await self.refresh()
-					await self.settings?.backUpIfDue()
 				} catch {
 					// Closing or reopening can cut a call short; that failure belongs to a session that's gone.
 					guard !Task.isCancelled, self.session === session else { return }

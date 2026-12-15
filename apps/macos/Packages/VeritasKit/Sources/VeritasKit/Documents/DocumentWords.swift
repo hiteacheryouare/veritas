@@ -46,5 +46,7 @@ public enum DocumentWords {
 		"Veritas couldn't save \(name). \(problem)"
 	}
 
+	public static let stillOpen = "This budget is open in a window. Close it first."
+
 	public static let refusedTitle = "Can't open this budget"
 }
