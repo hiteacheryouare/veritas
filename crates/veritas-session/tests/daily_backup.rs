@@ -266,6 +266,25 @@ fn a_failed_self_check_writes_no_zip_but_still_writes_the_document_copy() {
 		!session.backup_is_due(day("2026-12-14")).unwrap(),
 		"the document copy counts as today's backup, so a bad export isn't retried on every save"
 	);
+
+	let folder = backups.join("Household");
+	let months: Vec<String> = (1..=14)
+		.map(|n| {
+			format!(
+				"{}-{:02}-01-Household.zip",
+				2025 + (n - 1) / 12,
+				(n - 1) % 12 + 1
+			)
+		})
+		.collect();
+	for file in &months {
+		std::fs::write(folder.join(file), b"an old zip").unwrap();
+	}
+	back_up(&mut session, "2026-12-15");
+	assert!(
+		months.iter().all(|file| folder.join(file).is_file()),
+		"a run that wrote no zip prunes no zips, even ones the tiers would drop"
+	);
 }
 
 #[test]

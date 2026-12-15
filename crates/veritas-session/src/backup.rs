@@ -666,6 +666,40 @@ mod tests {
 	}
 
 	#[test]
+	fn pruning_never_deletes_another_budgets_files_or_links() {
+		// R-REL-4
+		let folder = scratch("prune-others");
+		for file in names(
+			every_day("2025-01-01", "2026-12-14"),
+			"Home",
+			BackupKind::Actual,
+		) {
+			fs::write(folder.join(file), b"zip").unwrap();
+		}
+		fs::write(folder.join("2020-01-01-My Home.zip"), b"another").unwrap();
+		fs::write(folder.join("2020-01-01-Home Office.zip"), b"another").unwrap();
+		fs::write(folder.join("precious.zip"), b"mine").unwrap();
+		#[cfg(unix)]
+		std::os::unix::fs::symlink(
+			folder.join("precious.zip"),
+			folder.join("2020-01-01-Home.zip"),
+		)
+		.unwrap();
+
+		prune_backups(&folder, "Home", &[BackupKind::Actual]);
+
+		assert!(folder.join("2020-01-01-My Home.zip").is_file());
+		assert!(folder.join("2020-01-01-Home Office.zip").is_file());
+		assert!(folder.join("precious.zip").is_file());
+		#[cfg(unix)]
+		assert!(
+			fs::symlink_metadata(folder.join("2020-01-01-Home.zip")).is_ok(),
+			"a link wearing the pattern's name isn't a backup"
+		);
+		let _ = fs::remove_dir_all(&folder);
+	}
+
+	#[test]
 	fn two_budgets_with_one_name_get_two_folders() {
 		let root = scratch("folders");
 		let first = budget_folder(&root, "Home", "aaaaaaaa-1111", true)
