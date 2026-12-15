@@ -45,6 +45,7 @@ struct SettingsAndReportTests {
 		session.backupProblem = "Can't write to /Volumes/OneDrive/Backups. Check that the folder exists."
 		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"))
 		let model = await opened(session)
+		await model.settings?.daily.fire()?.value
 		await model.settings?.backUpNow()
 		#expect(model.settings?.backup.lastProblem == session.backupProblem)
 		#expect(model.alert == nil)
@@ -55,6 +56,7 @@ struct SettingsAndReportTests {
 		session.backupProblem = "Can't write to /Volumes/OneDrive/Backups. Check that the folder exists."
 		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"))
 		let model = await opened(session)
+		await model.settings?.daily.fire()?.value
 		let problem = await model.settings?.backUpNow()
 		#expect(problem == session.backupProblem)
 	}
@@ -63,6 +65,7 @@ struct SettingsAndReportTests {
 		let session = MaintainedSession()
 		try local.rememberBackupFolder(URL(filePath: "/Volumes/OneDrive/Backups"))
 		let model = await opened(session)
+		await model.settings?.daily.fire()?.value
 		let problem = await model.settings?.backUpNow()
 		#expect(problem == nil)
 	}
