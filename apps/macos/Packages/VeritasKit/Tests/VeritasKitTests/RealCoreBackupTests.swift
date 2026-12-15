@@ -76,6 +76,94 @@ struct RealCoreBackupTests {
 		#expect(library.workingCopies.all().count == 2)
 	}
 
+	private static func days(from first: String, count: Int) -> [String] {
+		var utc = Calendar(identifier: .gregorian)
+		utc.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+		let parts = first.split(separator: "-").compactMap { Int($0) }
+		let start = utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))!
+		return (0..<count).map { offset in
+			let day = utc.dateComponents([.year, .month, .day], from: utc.date(byAdding: .day, value: offset, to: start)!)
+			return String(format: "%04d-%02d-%02d", day.year!, day.month!, day.day!)
+		}
+	}
+
+	@Test func aMonthlyBackupKeptFromMoreThanSixtyFourRunsAgoStillOpensAsACopy() async throws {
+		// R-REL-4: the tiers keep the newest backup of each of 12 months, so
+		// restoring January's in April is a copy of the budget like any other
+		// backup. Taken for another Mac's saves, it would stop saving to the budget.
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let original = document("Household")
+		let session = try await library.createBudget(Self.household, saveAs: original)
+		try await session.setBackupFolder(backups)
+		for day in Self.days(from: "2026-01-31", count: 66) {
+			try await session.backUpNow(today: day)
+		}
+		let january = backups.appending(path: "Household/2026-01-31-Household.veritas")
+		#expect(FileManager.default.fileExists(atPath: january.path(percentEncoded: false)), "the newest of January is kept")
+		await session.close()
+
+		let restored = documents.appending(path: "Household from January.veritas")
+		try FileManager.default.copyItem(at: january, to: restored)
+		do {
+			let opened = try await library.open(document: restored)
+			let notice = try await opened.overview().documentNotice
+			await opened.close()
+			Issue.record("January's backup opened as saves from another Mac: \(String(describing: notice))")
+		} catch DocumentError.copyOf(let name) {
+			#expect(name == "Household")
+		}
+
+		let reopened = try await library.open(document: original)
+		#expect(try await reopened.overview().documentNotice == nil, "the budget still saves")
+		await reopened.close()
+	}
+
+	@Test func twoWindowsOpeningTwoBudgetsOnOneDayEachBackUpIntoTheirOwnFolder() async throws {
+		// R-REL-4: the backup folder is the Mac's, shared by every window.
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let holiday = NewBudget(
+			name: "Holiday Fund", currencyCode: "USD", numberStyle: .commaDot,
+			accounts: [StartingAccount(name: "Savings", type: .savings, balance: 50_000)],
+			hasRetirementPlan: false, hasHealthSavingsAccount: false
+		)
+		let sessions = [
+			try await library.createBudget(Self.household, saveAs: document("Household")),
+			try await library.createBudget(holiday, saveAs: document("Holiday Fund")),
+		]
+		let local = InMemoryBudgetSettings()
+		try local.rememberBackupFolder(backups)
+		var windows: [BudgetSettingsModel] = []
+		for session in sessions {
+			let settings = await BudgetSettingsModel(session: session, local: local, today: { "2026-12-14" }) { _ in }
+			await settings.connectBackupFolder()
+			windows.append(settings)
+		}
+
+		async let first: Void = windows[0].startDailyBackups()
+		async let second: Void = windows[1].startDailyBackups()
+		_ = await (first, second)
+		for settings in windows {
+			await settings.daily.fire()?.value
+		}
+
+		#expect(names(in: backups) == ["Holiday Fund", "Household"])
+		for name in ["Household", "Holiday Fund"] {
+			let folder = backups.appending(path: name, directoryHint: .isDirectory)
+			#expect(names(in: folder) == [".veritas-budget-id", "2026-12-14-\(name).veritas", "2026-12-14-\(name).zip"], "\(name)")
+		}
+		for session in sessions {
+			#expect(try await session.backupStatus().lastProblem == nil)
+			await session.close()
+		}
+		for name in ["Household", "Holiday Fund"] {
+			let restored = documents.appending(path: "\(name) (restored).veritas")
+			try FileManager.default.copyItem(at: backups.appending(path: "\(name)/2026-12-14-\(name).veritas"), to: restored)
+			await #expect(throws: DocumentError.copyOf(name: name)) {
+				_ = try await library.open(document: restored)
+			}
+		}
+	}
+
 	@Test func aSaveStartsTheDailyBackupThroughTheRealSessionOnceADay() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let session = try await library.createBudget(Self.household, saveAs: document("Household"))

@@ -103,4 +103,33 @@ struct DailyBackupTests {
 		await daily.fire()?.value
 		#expect(await runs.days == ["2026-12-14", "2026-12-15"])
 	}
+
+	@Test func theDayIsTheLocalCalendarDayThroughDaylightSavingAndLateEvenings() async throws {
+		// New York: 2026-03-08 is 23 hours long, 2026-11-01 is 25, and 8pm on
+		// 2026-12-14 is already 2026-12-15 in UTC.
+		var calendar = Calendar(identifier: .gregorian)
+		calendar.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+		let newYork = calendar
+		let now = Locked(Date.distantPast)
+		let runs = Runs()
+		let daily = DailyBackup(today: { WorkspaceModel.today(now.value, calendar: newYork) }) { await runs.run($0) }
+		func at(_ iso: String) async {
+			now.set(ISO8601DateFormatter().date(from: iso)!)
+			await daily.fire()?.value
+		}
+
+		await at("2026-03-07T23:59:00-05:00")
+		await at("2026-03-08T01:59:00-05:00")
+		await at("2026-03-08T03:00:00-04:00")
+		await at("2026-03-08T23:59:00-04:00")
+		await at("2026-11-01T00:30:00-04:00")
+		await at("2026-11-01T01:30:00-04:00")
+		await at("2026-11-01T01:30:00-05:00")
+		await at("2026-11-01T23:59:00-05:00")
+		await at("2026-11-02T00:00:30-05:00")
+		await at("2026-12-14T20:00:00-05:00")
+		await at("2026-12-14T23:59:59-05:00")
+
+		#expect(await runs.days == ["2026-03-07", "2026-03-08", "2026-11-01", "2026-11-02", "2026-12-14"])
+	}
 }
