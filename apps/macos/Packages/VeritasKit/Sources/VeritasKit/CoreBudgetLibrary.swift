@@ -348,7 +348,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// else: the `.veritas` file is where it was, and the old container
 	/// budgets folder is never looked at.
 	public func removeFromThisMac(id: String) async throws {
-		guard workingCopies.binding(id: id) != nil else { return }
+		guard !id.contains("/"), workingCopies.binding(id: id) != nil else { return }
 		guard !workingCopies.isOpen(id: id) else {
 			throw DocumentError.io(DocumentWords.stillOpen)
 		}
