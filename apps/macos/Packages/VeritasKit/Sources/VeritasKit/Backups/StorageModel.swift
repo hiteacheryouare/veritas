@@ -14,8 +14,10 @@ public struct StoredBudget: Hashable, Identifiable, Sendable {
 	public let bytes: Int64
 	/// A window has the working copy open.
 	public let isOpen: Bool
+	/// The working copy holds commits the file doesn't, so removing it would lose them.
+	public let hasUnsavedWork: Bool
 
-	public init(id: String, name: String, documentPath: String, fileExists: Bool, lastSaved: Date?, bytes: Int64, isOpen: Bool) {
+	public init(id: String, name: String, documentPath: String, fileExists: Bool, lastSaved: Date?, bytes: Int64, isOpen: Bool, hasUnsavedWork: Bool = false) {
 		self.id = id
 		self.name = name
 		self.documentPath = documentPath
@@ -23,6 +25,7 @@ public struct StoredBudget: Hashable, Identifiable, Sendable {
 		self.lastSaved = lastSaved
 		self.bytes = bytes
 		self.isOpen = isOpen
+		self.hasUnsavedWork = hasUnsavedWork
 	}
 
 	public var documentURL: URL { URL(filePath: documentPath) }
@@ -49,9 +52,24 @@ public final class StorageModel {
 		hasLoaded = true
 	}
 
-	/// The file is still where it was, so the person is asked first.
+	/// Why this copy can't be removed now, in words, or `nil`.
+	public func removalBlock(_ budget: StoredBudget) -> String? {
+		if budget.isOpen { return DocumentWords.stillOpen }
+		if budget.hasUnsavedWork, budget.fileExists { return DocumentWords.unsavedWork(budget.name) }
+		return nil
+	}
+
+	/// The file is still where it was, or the copy holds changes the file
+	/// lacks, so the person is asked first.
 	public func needsConfirmation(_ budget: StoredBudget) -> Bool {
-		budget.fileExists
+		budget.fileExists || budget.hasUnsavedWork
+	}
+
+	/// What the confirmation says.
+	public func confirmationMessage(_ budget: StoredBudget) -> String {
+		budget.hasUnsavedWork
+			? BackupWords.Storage.removeUnsavedMessage(budget.name)
+			: BackupWords.Storage.removeMessage(budget.name)
 	}
 
 	public func remove(_ budget: StoredBudget) async {

@@ -8,9 +8,16 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	private let saves = Locked<(@Sendable () -> Void)?>(nil)
 	/// The `.veritas` file, whether or not this session may save to it.
 	let documentURL = Locked<URL?>(nil)
+	/// The working copy this session has open, so a read-only window counts
+	/// as open too and can record its backups in the binding.
+	private let workingCopy = Locked<(store: BindingStore, id: String)?>(nil)
 
-	init(_ session: Session) {
+	init(_ session: Session, workingCopy: (store: BindingStore, id: String)? = nil) {
 		self.session = session
+		if let workingCopy {
+			workingCopy.store.enter(id: workingCopy.id)
+			self.workingCopy.set(workingCopy)
+		}
 	}
 
 	/// Binds this session to its `.veritas` file: every commit from here on
@@ -243,6 +250,10 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		}
 		let session = session
 		_ = try? await Core.run { try session.close() }
+		if let open = workingCopy.value {
+			workingCopy.set(nil)
+			open.store.leave(id: open.id)
+		}
 	}
 
 	func backupStatus() async throws -> BackupStatus {
@@ -265,14 +276,16 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func backUpNow(today: String) async throws {
 		let session = session
 		let info = try await Core.run { try session.backUpNow(today: today, device: DeviceName.current) }
-		await remember(info)
+		await remember(info, on: today)
 	}
 
-	func backUpIfDue(today: String) async throws -> Bool {
+	func backUpIfDue(today: String, weekly: Bool) async throws -> BackupOutcome {
 		let session = session
-		guard let info = try await Core.run({ try session.backUpIfDue(today: today, device: DeviceName.current) }) else { return false }
-		await remember(info)
-		return true
+		guard let info = try await Core.run({ try session.backUpIfDue(today: today, device: DeviceName.current, weekly: weekly) }) else {
+			return .notDue
+		}
+		await remember(info, on: today)
+		return info.document == nil ? .wroteNothing : .backedUp
 	}
 
 	func observeSaves(_ saved: @escaping @Sendable () -> Void) async {
@@ -280,10 +293,16 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	}
 
 	/// The copy a backup wrote carries a generation this Mac never saved, so
-	/// the binding keeps it: restored beside its budget, it's a copy.
-	private func remember(_ info: BackupInfo) async {
-		guard let generation = info.documentGeneration else { return }
-		await link.value?.saver.rememberBackup(generation: generation)
+	/// the binding keeps it: restored beside its budget, it's a copy. A
+	/// read-only window has no saver, so it writes the binding itself.
+	private func remember(_ info: BackupInfo, on day: String) async {
+		guard let generation = info.documentGeneration, let document = info.document else { return }
+		let folder = URL(filePath: document).deletingLastPathComponent().path(percentEncoded: false)
+		if let saver = link.value?.saver {
+			await saver.rememberBackup(generation: generation, day: day, folder: folder, pruned: info.prunedDocumentDays)
+		} else if let open = workingCopy.value {
+			open.store.rememberBackup(id: open.id, generation: generation, day: day, folder: folder, pruned: info.prunedDocumentDays)
+		}
 	}
 
 	func integrityFindings() async throws -> [AuditFinding]? {

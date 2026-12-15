@@ -33,11 +33,11 @@ struct SettingsAndReportTests {
 	@Test func backupsAreOnUntilTurnedOff() async throws {
 		let session = MaintainedSession()
 		try local.rememberBackupFolder(URL(filePath: "/backups"))
-		local.setBackupSchedule(.off)
+		local.setBackupSchedule(.off, for: budget)
 		let model = await opened(session)
 		await model.settings?.daily.fire()?.value
 		#expect(session.backups == 0)
-		#expect(InMemoryBudgetSettings().backupSchedule() == .daily)
+		#expect(InMemoryBudgetSettings().backupSchedule(for: budget) == .daily)
 	}
 
 	@Test func aFailedBackupShowsTheCoresProblemAndNeverAlerts() async throws {
@@ -204,6 +204,8 @@ final class MaintainedSession: BudgetSession, @unchecked Sendable {
 
 	@Guarded var backedUpDays: Set<String> = []
 	@Guarded var saved: (@Sendable () -> Void)?
+	@Guarded var wroteNothing = false
+	@Guarded private(set) var weeklyAsked: [Bool] = []
 
 	func backUpNow(today: String) async throws {
 		backups += 1
@@ -212,10 +214,15 @@ final class MaintainedSession: BudgetSession, @unchecked Sendable {
 		lastBackup = .now
 	}
 
-	func backUpIfDue(today: String) async throws -> Bool {
-		guard !backedUpDays.contains(today) else { return false }
+	func backUpIfDue(today: String, weekly: Bool) async throws -> BackupOutcome {
+		weeklyAsked.append(weekly)
+		guard !backedUpDays.contains(today) else { return .notDue }
+		if wroteNothing {
+			backups += 1
+			return .wroteNothing
+		}
 		try await backUpNow(today: today)
-		return true
+		return .backedUp
 	}
 
 	func observeSaves(_ saved: @escaping @Sendable () -> Void) async {

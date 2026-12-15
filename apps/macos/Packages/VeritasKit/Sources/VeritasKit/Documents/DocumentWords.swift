@@ -48,5 +48,9 @@ public enum DocumentWords {
 
 	public static let stillOpen = "This budget is open in a window. Close it first."
 
+	public static func unsavedWork(_ name: String) -> String {
+		"This Mac's copy has changes that aren't in \(name).veritas yet. Open it to deal with them first."
+	}
+
 	public static let refusedTitle = "Can't open this budget"
 }

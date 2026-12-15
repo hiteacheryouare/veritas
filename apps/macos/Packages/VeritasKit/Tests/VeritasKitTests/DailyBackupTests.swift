@@ -13,20 +13,20 @@ struct DailyBackupTests {
 
 	private actor Runs {
 		private(set) var days: [String] = []
-		private var answers: [Bool]
+		private var answers: [DailyOutcome]
 		private var gate: CheckedContinuation<Void, Never>?
 		private var hold = false
 
-		init(answers: [Bool] = []) { self.answers = answers }
+		init(answers: [DailyOutcome] = []) { self.answers = answers }
 
 		func holdNextRun() { hold = true }
 
-		func run(_ day: String) async -> Bool {
+		func run(_ day: String) async -> DailyOutcome {
 			days.append(day)
 			if hold {
 				await withCheckedContinuation { gate = $0 }
 			}
-			return answers.isEmpty ? true : answers.removeFirst()
+			return answers.isEmpty ? .settled : answers.removeFirst()
 		}
 
 		func release() {
@@ -64,7 +64,7 @@ struct DailyBackupTests {
 	@Test func aDayThatWasntSettledIsTriedAgainAtTheNextTrigger() async {
 		// A folder that isn't connected yet, or none chosen: the day stays open.
 		let day = Day()
-		let runs = Runs(answers: [false, false, true])
+		let runs = Runs(answers: [.notAttempted, .notAttempted, .settled])
 		let daily = backup(day, runs)
 		await daily.fire()?.value
 		await daily.fire()?.value
@@ -131,5 +131,46 @@ struct DailyBackupTests {
 		await at("2026-12-14T23:59:59-05:00")
 
 		#expect(await runs.days == ["2026-03-07", "2026-03-08", "2026-11-01", "2026-11-02", "2026-12-14"])
+	}
+
+	@Test func aRunThatWroteNothingIsntRetriedForThirtyMinutesAtEverySave() async {
+		let day = Day()
+		let runs = Runs(answers: [.failed, .failed, .settled])
+		let clock = Locked(Date(timeIntervalSince1970: 1_800_000_000))
+		let daily = DailyBackup(today: { day.value }, now: { clock.value }) { await runs.run($0) }
+		await daily.fire()?.value
+		clock.set(clock.value.addingTimeInterval(29 * 60))
+		await daily.fire()?.value
+		await daily.fire()?.value
+		#expect(await runs.days.count == 1, "saves in the half hour after a failure start nothing")
+
+		clock.set(clock.value.addingTimeInterval(2 * 60))
+		await daily.fire()?.value
+		#expect(await runs.days.count == 2, "the next open or save after thirty minutes tries again")
+		await daily.fire()?.value
+		#expect(await runs.days.count == 2, "and the half hour starts over from that failure")
+
+		clock.set(clock.value.addingTimeInterval(31 * 60))
+		await daily.fire()?.value
+		await daily.fire()?.value
+		#expect(await runs.days.count == 3, "a run that works settles the day")
+	}
+
+	@Test func aNewFolderOrScheduleRunsEvenWhenTodayWasSettledOrFailed() async {
+		let day = Day()
+		let runs = Runs(answers: [.settled, .failed, .settled])
+		let daily = backup(day, runs)
+		daily.scope.set("/one|daily")
+		await daily.fire()?.value
+		await daily.fire()?.value
+		#expect(await runs.days.count == 1)
+
+		daily.scope.set("/two|daily")
+		await daily.fire()?.value
+		#expect(await runs.days.count == 2, "the folder changed partway through the day")
+
+		daily.scope.set("/two|weekly")
+		await daily.fire()?.value
+		#expect(await runs.days.count == 3, "so did the schedule, and it isn't held back by the other folder's failure")
 	}
 }

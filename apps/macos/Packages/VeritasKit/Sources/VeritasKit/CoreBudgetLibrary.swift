@@ -96,7 +96,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// commits is saved before anything else happens.
 	private func resume(_ binding: DocumentBinding, at url: URL, landed: DocumentHeader?) async throws -> CoreBudgetSession {
 		let path = workingCopies.folder(for: binding.id).path(percentEncoded: false)
-		let session = CoreBudgetSession(try await Core.cancellable { try await Session.open(directory: path, cancel: $0) })
+		let session = CoreBudgetSession(try await Core.cancellable { try await Session.open(directory: path, cancel: $0) }, workingCopy: (workingCopies, binding.id))
 		do {
 			guard let saver = try await bind(session, to: binding, at: url) else { return session }
 			if let landed {
@@ -139,7 +139,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		} catch FfiError.Invalid(let reason) {
 			throw DocumentError.refused(DocumentWords.refused(name, reason: reason))
 		}
-		let session = CoreBudgetSession(core)
+		let session = CoreBudgetSession(core, workingCopy: (workingCopies, id))
 		let binding = DocumentBinding(
 			id: id,
 			budgetID: header.budgetId,
@@ -231,7 +231,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		try workingCopies.makeRoot()
 		let id = workingCopies.newID()
 		let folder = workingCopies.folder(for: id)
-		let session = CoreBudgetSession(try await build(folder.path(percentEncoded: false)))
+		let session = CoreBudgetSession(try await build(folder.path(percentEncoded: false)), workingCopy: (workingCopies, id))
 		switch try? await session.readOnlyKind() {
 		case .auditFailed?:
 			await session.close()
@@ -337,7 +337,8 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 					fileExists: exists,
 					lastSaved: binding.lastSavedAt ?? Self.modified(folder.appending(path: "db.sqlite")),
 					bytes: Self.size(of: folder),
-					isOpen: library.workingCopies.isOpen(id: binding.id)
+					isOpen: library.workingCopies.isOpen(id: binding.id),
+					hasUnsavedWork: binding.hasUnsavedWork
 				)
 			}
 			.sorted { ($0.name.lowercased(), $0.id) < ($1.name.lowercased(), $1.id) }
@@ -348,9 +349,13 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// else: the `.veritas` file is where it was, and the old container
 	/// budgets folder is never looked at.
 	public func removeFromThisMac(id: String) async throws {
-		guard !id.contains("/"), workingCopies.binding(id: id) != nil else { return }
+		guard !id.contains("/"), let binding = workingCopies.binding(id: id) else { return }
 		guard !workingCopies.isOpen(id: id) else {
 			throw DocumentError.io(DocumentWords.stillOpen)
+		}
+		let (url, exists) = state(of: binding)
+		if binding.hasUnsavedWork, exists {
+			throw DocumentError.io(DocumentWords.unsavedWork(DocumentNames.name(of: url)))
 		}
 		workingCopies.remove(id: id)
 	}
@@ -373,7 +378,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileSizeKey]
 		guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys) else { return 0 }
 		var total: Int64 = 0
-		for case let file as URL in files {
+		for case let file as URL in files where file.pathExtension != "partial" {
 			let values = try? file.resourceValues(forKeys: Set(keys))
 			total += Int64(values?.totalFileAllocatedSize ?? values?.fileSize ?? 0)
 		}

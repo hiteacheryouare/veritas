@@ -150,7 +150,18 @@ public actor DocumentSaver {
 
 	private func persist() throws {
 		adoptStoredStop()
+		adoptStoredBackups()
 		try store.save(binding)
+	}
+
+	/// A read-only window of the same working copy records its backups in the
+	/// binding without going through this saver, so they're kept, not written over.
+	private func adoptStoredBackups() {
+		guard let stored = store.binding(id: binding.id)?.backups else { return }
+		let known = Set((binding.backups ?? []).map { "\($0.folder)|\($0.day)" })
+		let others = stored.filter { !known.contains("\($0.folder)|\($0.day)") }
+		guard !others.isEmpty else { return }
+		binding.backups = Array(((binding.backups ?? []) + others).sorted { ($0.day, $0.folder) > ($1.day, $1.folder) }.prefix(DocumentBinding.backupMemory))
 	}
 
 	private func stopped(by stop: DocumentStop) -> SaveOutcome {
@@ -266,11 +277,11 @@ public actor DocumentSaver {
 		binding.lastSavedAt = CoreTime.date(header.savedAt) ?? binding.lastSavedAt
 	}
 
-	/// A daily backup wrote a `.veritas` copy under this generation. The
-	/// Mac remembers the last 64, so a backup restored beside its budget
-	/// opens as a copy, never as a conflict.
-	public func rememberBackup(generation: String) {
-		binding.backupGenerations = Array(([generation] + (binding.backupGenerations ?? [])).prefix(64))
+	/// A backup wrote a `.veritas` copy under this generation. The Mac
+	/// remembers it for as long as the copy is in its folder, so a backup
+	/// restored beside its budget opens as a copy, never as a conflict.
+	public func rememberBackup(generation: String, day: String, folder: String, pruned: [String]) {
+		binding.rememberBackup(generation: generation, day: day, folder: folder, pruned: pruned)
 		try? persist()
 	}
 

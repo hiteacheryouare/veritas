@@ -112,6 +112,15 @@ public extension BudgetOverview {
 }
 
 /// One open budget. Every call throws `FfiError`.
+/// What `backUpIfDue` found.
+public enum BackupOutcome: Sendable, Equatable {
+	case notDue
+	/// The `.veritas` copy was written. The zip may still have failed; the reason is in `backupStatus().lastProblem`.
+	case backedUp
+	/// The run wrote neither file.
+	case wroteNothing
+}
+
 public protocol BudgetSession: AnyObject, Sendable {
 	/// False until the core can export, so Export to Actual stays disabled.
 	var canExport: Bool { get }
@@ -162,8 +171,10 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// backup folder, then prunes (D85 section 5). `today` is the local date.
 	/// A failure also lands in `backupStatus().lastProblem`.
 	func backUpNow(today: String) async throws
-	/// `backUpNow` when today's copy isn't there yet. False: nothing was due.
-	func backUpIfDue(today: String) async throws -> Bool
+	/// `backUpNow` when the budget's folder has no copy yet for today, or for
+	/// today's ISO week when `weekly`. Throws when the folder can't be reached
+	/// or the run can't start.
+	func backUpIfDue(today: String, weekly: Bool) async throws -> BackupOutcome
 	/// Calls `saved` after every save that lands in the `.veritas` file, from any thread.
 	func observeSaves(_ saved: @escaping @Sendable () -> Void) async
 	/// `nil` while the background check still runs.

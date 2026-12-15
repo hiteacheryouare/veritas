@@ -1291,7 +1291,7 @@ public final class WorkspaceModel {
 			phase = .open
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
-			let settings = BudgetSettingsModel(session: opened, local: localSettings) { [weak self] error in
+			let settings = BudgetSettingsModel(session: opened, local: localSettings, budget: overview.document) { [weak self] error in
 				self?.present(error)
 			}
 			self.settings = settings
@@ -1325,18 +1325,18 @@ public final class WorkspaceModel {
 		}
 	}
 
-	/// Whether this Mac has a backup folder, as onboarding asks before it offers the step.
-	public var hasBackupFolder: Bool { localSettings.backupFolder() != nil }
+	/// Whether this Mac has a default backup folder, as onboarding asks before it offers the step.
+	public var hasBackupFolder: Bool { localSettings.hasChosenBackupFolder() }
 
 	/// The list behind Settings › Storage.
 	public func makeStorageModel() -> StorageModel {
 		StorageModel(library: library)
 	}
 
-	/// Sets the Mac's backup folder. A budget that is open hands it to the core now; one opened later gets it then.
+	/// Sets the Mac's default backup folder. A budget that is open hands it to the core now; one opened later gets it then.
 	public func chooseBackupFolder(_ folder: URL) async {
 		if let settings {
-			await settings.chooseBackupFolder(folder)
+			await settings.chooseDefaultBackupFolder(folder)
 		} else {
 			try? localSettings.rememberBackupFolder(folder)
 		}

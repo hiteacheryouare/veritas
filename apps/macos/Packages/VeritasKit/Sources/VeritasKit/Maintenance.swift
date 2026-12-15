@@ -17,31 +17,55 @@ public struct BackupStatus: Hashable, Sendable {
 	public static let none = BackupStatus(folder: nil, lastAt: nil, lastFile: nil, lastProblem: nil)
 }
 
-/// Whether the app writes a backup of each budget the first time it opens or
-/// saves it on a day (R-REL-4). The app decides when; the core never does.
+/// How often the app writes a backup of a budget (R-REL-4): on its first
+/// open or save each day, or each ISO week. The app decides when; the core
+/// never does. Retention is the same whichever it is.
 public enum BackupSchedule: String, CaseIterable, Hashable, Sendable {
 	case off
 	case daily
+	case weekly
 
 	public var title: String {
 		switch self {
 		case .off: "Off"
 		case .daily: "Daily"
+		case .weekly: "Weekly"
 		}
 	}
 }
 
-/// What the Mac keeps rather than the budget file. The backup folder and
-/// schedule are the Mac's, one for every budget, each budget getting a
-/// subfolder; the rest is per budget: which groups are folded, the pins.
+/// Where a budget's backups would go right now.
+public enum BackupFolderState: Equatable, Sendable {
+	/// Neither the budget nor the Mac has a folder.
+	case none
+	/// A folder was chosen but can't be reached, as when its drive is unplugged.
+	case unavailable
+	case folder(URL)
+
+	public var url: URL? {
+		if case .folder(let url) = self { url } else { nil }
+	}
+}
+
+/// What the Mac keeps rather than the budget file. The backup folder
+/// chosen in onboarding is the default for every budget, and a budget can
+/// have its own; each budget also has its own schedule. Each budget gets a
+/// subfolder in whichever folder is used. The rest is per budget too: which
+/// groups are folded, the pins.
 public protocol LocalBudgetSettings: Sendable {
-	/// Resolves the saved folder (a security-scoped, app-scope bookmark) and
-	/// starts its sandbox access, or `nil`.
+	/// The Mac's default backup folder: resolves the saved (security-scoped,
+	/// app-scope) bookmark and starts its sandbox access, or `nil`.
 	func backupFolder() -> URL?
 	func rememberBackupFolder(_ folder: URL?) throws
-	/// Daily, until it's turned off.
-	func backupSchedule() -> BackupSchedule
-	func setBackupSchedule(_ schedule: BackupSchedule)
+	/// Whether a default folder was chosen, even if it can't be reached now.
+	func hasChosenBackupFolder() -> Bool
+	/// A folder this budget uses instead of the default, resolved the same way.
+	func ownBackupFolder(for budget: URL) -> URL?
+	func rememberBackupFolder(_ folder: URL?, for budget: URL) throws
+	func hasChosenOwnBackupFolder(for budget: URL) -> Bool
+	/// Daily, until it's turned off or made weekly.
+	func backupSchedule(for budget: URL) -> BackupSchedule
+	func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL)
 	/// The statement packet's layout and text for a statement year, kept here and not in the budget file.
 	func statementPacket(for budget: URL, year: Int) -> StatementPacket?
 	func setStatementPacket(_ packet: StatementPacket?, for budget: URL, year: Int)
@@ -106,5 +130,16 @@ enum CoreTime {
 	static func date(_ text: String?) -> Date? {
 		guard let text else { return nil }
 		return try? Date(text, strategy: .iso8601)
+	}
+}
+
+public extension LocalBudgetSettings {
+	/// The budget's own folder if it has one, otherwise the Mac's default.
+	func backupFolderState(for budget: URL) -> BackupFolderState {
+		if hasChosenOwnBackupFolder(for: budget) {
+			return ownBackupFolder(for: budget).map(BackupFolderState.folder) ?? .unavailable
+		}
+		guard hasChosenBackupFolder() else { return .none }
+		return backupFolder().map(BackupFolderState.folder) ?? .unavailable
 	}
 }

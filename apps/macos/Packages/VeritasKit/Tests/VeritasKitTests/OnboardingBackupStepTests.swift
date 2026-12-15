@@ -63,7 +63,7 @@ struct OnboardingBackupStepTests {
 		#expect(flow.step == .assign)
 		#expect(flow.backupFolder == nil)
 		#expect(settings.backupFolder() == nil)
-		#expect(settings.backupSchedule() == .daily, "on by default, so the banner asks until a folder is set")
+		#expect(settings.backupSchedule(for: URL(filePath: "/tmp/budget")) == .daily, "on by default, so the banner asks until a folder is set")
 	}
 
 	@Test func theStepIsntOfferedAgainOnceItWasAnswered() async throws {

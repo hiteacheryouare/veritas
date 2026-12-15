@@ -7,7 +7,11 @@ import VeritasCore
 @Observable
 public final class BudgetSettingsModel {
 	public private(set) var backup = BackupStatus.none
-	public private(set) var schedule = BackupSchedule.off
+	public private(set) var schedule = BackupSchedule.daily
+	/// Where this budget's backups go: its own folder, else the Mac's default.
+	public private(set) var folderState = BackupFolderState.none
+	/// The budget has a folder of its own, not the Mac's default.
+	public private(set) var hasOwnFolder = false
 	public private(set) var snapshots: [SnapshotInfo] = []
 	public private(set) var retention: Retention?
 	public private(set) var isBackingUp = false
@@ -18,38 +22,51 @@ public final class BudgetSettingsModel {
 
 	@ObservationIgnored private let session: any BudgetSession
 	@ObservationIgnored private let local: any LocalBudgetSettings
+	@ObservationIgnored private let budget: URL
 	@ObservationIgnored private let report: (any Error) -> Void
 	@ObservationIgnored private(set) var daily: DailyBackup!
 
 	init(
 		session: any BudgetSession,
 		local: any LocalBudgetSettings,
+		budget: URL,
 		today: @escaping @Sendable () -> String = { WorkspaceModel.today() },
+		now: @escaping @Sendable () -> Date = { Date() },
 		report: @escaping (any Error) -> Void
 	) {
 		self.session = session
 		self.local = local
+		self.budget = budget
 		self.report = report
-		schedule = local.backupSchedule()
-		daily = DailyBackup(today: today) { [weak self] day in
-			await self?.backUpIfDue(on: day) ?? false
+		schedule = local.backupSchedule(for: budget)
+		daily = DailyBackup(today: today, now: now) { [weak self] day in
+			await self?.backUpIfDue(on: day) ?? .notAttempted
 		}
+		refreshFolderState()
 	}
 
-	/// Backups are on and there's nowhere to put them yet, as when the
-	/// onboarding step was skipped.
+	/// Backups are on and this budget has nowhere to put them: neither a
+	/// folder of its own nor the Mac's default, as when onboarding's step was skipped.
 	public var needsBackupFolder: Bool {
-		hasLoadedBackup && backup.folder == nil && schedule == .daily
+		hasLoadedBackup && folderState == .none && schedule != .off
+	}
+
+	/// Backups are on and the folder that was chosen can't be reached, such as an unplugged drive.
+	public var folderIsUnavailable: Bool {
+		hasLoadedBackup && folderState == .unavailable && schedule != .off
+	}
+
+	private func refreshFolderState() {
+		folderState = local.backupFolderState(for: budget)
+		hasOwnFolder = local.hasChosenOwnBackupFolder(for: budget)
+		daily?.scope.set("\(folderState.url?.path(percentEncoded: false) ?? "")|\(schedule.rawValue)")
 	}
 
 	/// The core forgets the folder between opens, so the app hands it over each time.
 	func connectBackupFolder() async {
-		guard let folder = local.backupFolder() else {
-			await refreshBackup()
-			return
-		}
+		refreshFolderState()
 		do {
-			try await session.setBackupFolder(folder)
+			try await session.setBackupFolder(folderState.url)
 		} catch {
 			report(error)
 		}
@@ -66,20 +83,35 @@ public final class BudgetSettingsModel {
 		}
 	}
 
+	/// This budget's own folder. `nil` goes back to the Mac's default.
 	public func chooseBackupFolder(_ folder: URL?) async {
 		do {
-			try local.rememberBackupFolder(folder)
-			try await session.setBackupFolder(folder.flatMap { _ in local.backupFolder() })
+			try local.rememberBackupFolder(folder, for: budget)
 		} catch {
 			report(error)
 		}
-		await refreshBackup()
+		await folderChanged()
+	}
+
+	/// The Mac's default folder, for every budget without a folder of its own.
+	public func chooseDefaultBackupFolder(_ folder: URL) async {
+		do {
+			try local.rememberBackupFolder(folder)
+		} catch {
+			report(error)
+		}
+		await folderChanged()
+	}
+
+	private func folderChanged() async {
+		await connectBackupFolder()
 		daily.noteOpenOrSave()
 	}
 
 	public func setSchedule(_ schedule: BackupSchedule) {
 		self.schedule = schedule
-		local.setBackupSchedule(schedule)
+		local.setBackupSchedule(schedule, for: budget)
+		refreshFolderState()
 		daily.noteOpenOrSave()
 	}
 
@@ -102,21 +134,27 @@ public final class BudgetSettingsModel {
 		daily.noteOpenOrSave()
 	}
 
-	/// True once `day` needs nothing more: the backup ran, or was already
-	/// there. False leaves the day open for the next open or save.
-	private func backUpIfDue(on day: String) async -> Bool {
-		guard backup.folder != nil, schedule == .daily, !isBackingUp else { return false }
+	/// A scheduled run for `day`. The folder is looked up again each time, so
+	/// a drive that was plugged back in, or a folder changed since, is used at once.
+	private func backUpIfDue(on day: String) async -> DailyOutcome {
+		refreshFolderState()
+		guard schedule != .off, let folder = folderState.url, !isBackingUp else { return .notAttempted }
 		isBackingUp = true
 		defer { isBackingUp = false }
-		let settled: Bool
+		if backup.folder != folder {
+			try? await session.setBackupFolder(folder)
+		}
+		let outcome: DailyOutcome
 		do {
-			_ = try await session.backUpIfDue(today: day)
-			settled = true
+			switch try await session.backUpIfDue(today: day, weekly: schedule == .weekly) {
+			case .notDue, .backedUp: outcome = .settled
+			case .wroteNothing: outcome = .failed
+			}
 		} catch {
-			settled = false
+			outcome = .failed
 		}
 		await refreshBackup()
-		return settled
+		return outcome
 	}
 
 	public func restoreSnapshot(id: String) async {
@@ -157,7 +195,9 @@ public final class BudgetSettingsModel {
 public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	private let lock = NSLock()
 	private var folder: URL?
-	private var schedule = BackupSchedule.daily
+	private var unreachable = false
+	private var ownFolders: [URL: URL] = [:]
+	private var schedules: [URL: BackupSchedule] = [:]
 	private var packets: [String: StatementPacket] = [:]
 	private var collapsed: [URL: Set<String>] = [:]
 	private var pinned: [URL: [Pin]] = [:]
@@ -183,20 +223,42 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 		lock.withLock { pinned[budget] = pins }
 	}
 
+	/// Makes every chosen folder unreachable, as an unplugged drive does:
+	/// they stay chosen, but none resolves.
+	public func setFoldersReachable(_ reachable: Bool) {
+		lock.withLock { unreachable = !reachable }
+	}
+
 	public func backupFolder() -> URL? {
-		lock.withLock { folder }
+		lock.withLock { unreachable ? nil : folder }
 	}
 
 	public func rememberBackupFolder(_ folder: URL?) throws {
 		lock.withLock { self.folder = folder }
 	}
 
-	public func backupSchedule() -> BackupSchedule {
-		lock.withLock { schedule }
+	public func hasChosenBackupFolder() -> Bool {
+		lock.withLock { folder != nil }
 	}
 
-	public func setBackupSchedule(_ schedule: BackupSchedule) {
-		lock.withLock { self.schedule = schedule }
+	public func ownBackupFolder(for budget: URL) -> URL? {
+		lock.withLock { unreachable ? nil : ownFolders[budget] }
+	}
+
+	public func rememberBackupFolder(_ folder: URL?, for budget: URL) throws {
+		lock.withLock { ownFolders[budget] = folder }
+	}
+
+	public func hasChosenOwnBackupFolder(for budget: URL) -> Bool {
+		lock.withLock { ownFolders[budget] != nil }
+	}
+
+	public func backupSchedule(for budget: URL) -> BackupSchedule {
+		lock.withLock { schedules[budget] ?? .daily }
+	}
+
+	public func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL) {
+		lock.withLock { schedules[budget] = schedule }
 	}
 
 	public func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
@@ -212,6 +274,8 @@ public final class InMemoryBudgetSettings: LocalBudgetSettings, @unchecked Senda
 			collapsed[budget] = nil
 			pinned[budget] = nil
 			pending.remove(budget)
+			ownFolders[budget] = nil
+			schedules[budget] = nil
 			packets = packets.filter { !$0.key.hasPrefix("\(budget.path)|") }
 		}
 	}

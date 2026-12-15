@@ -133,8 +133,8 @@ struct RealCoreBackupTests {
 		let local = InMemoryBudgetSettings()
 		try local.rememberBackupFolder(backups)
 		var windows: [BudgetSettingsModel] = []
-		for session in sessions {
-			let settings = await BudgetSettingsModel(session: session, local: local, today: { "2026-12-14" }) { _ in }
+		for (session, name) in zip(sessions, ["Household", "Holiday Fund"]) {
+			let settings = await BudgetSettingsModel(session: session, local: local, budget: document(name), today: { "2026-12-14" }) { _ in }
 			await settings.connectBackupFolder()
 			windows.append(settings)
 		}
@@ -170,7 +170,7 @@ struct RealCoreBackupTests {
 		let local = InMemoryBudgetSettings()
 		try local.rememberBackupFolder(backups)
 		let day = Locked("2026-12-14")
-		let settings = await BudgetSettingsModel(session: session, local: local, today: { day.value }) { _ in }
+		let settings = await BudgetSettingsModel(session: session, local: local, budget: document("Household"), today: { day.value }) { _ in }
 		await settings.connectBackupFolder()
 		await settings.startDailyBackups()
 		await settings.daily.fire()?.value
@@ -266,6 +266,104 @@ struct RealCoreBackupTests {
 
 		#expect(await library.storedBudgets().count == 1)
 		await session.close()
+	}
+
+	/// A working copy a window left without every commit in the file.
+	private func leaveUnsaved(_ id: String, stopped: DocumentStop? = nil) throws {
+		var binding = try #require(library.workingCopies.binding(id: id))
+		binding.closedCleanly = false
+		binding.stopped = stopped
+		try library.workingCopies.save(binding)
+	}
+
+	@Test func aWorkingCopyWithChangesTheFileLacksIsntRemovedWhileTheFileIsThere() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let session = try await library.createBudget(Self.household, saveAs: document("Household"))
+		await session.close()
+		let id = try #require(await library.storedBudgets().first).id
+		try leaveUnsaved(id)
+
+		let listed = try #require(await library.storedBudgets().first)
+		#expect(listed.hasUnsavedWork)
+		await #expect(throws: DocumentError.io(DocumentWords.unsavedWork("Household"))) {
+			try await library.removeFromThisMac(id: id)
+		}
+		#expect(library.workingCopies.binding(id: id) != nil, "nothing was deleted")
+
+		try leaveUnsaved(id, stopped: .changedOnDisk)
+		await #expect(throws: DocumentError.io(DocumentWords.unsavedWork("Household"))) {
+			try await library.removeFromThisMac(id: id)
+		}
+	}
+
+	@MainActor
+	@Test func aCopyWithChangesTheMissingFileLacksCanBeRemovedOnlyAfterTheStrongerConfirmation() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let session = try await library.createBudget(Self.household, saveAs: document("Household"))
+		await session.close()
+		let id = try #require(await library.storedBudgets().first).id
+		try leaveUnsaved(id)
+		try FileManager.default.removeItem(at: document("Household"))
+
+		let listed = try #require(await library.storedBudgets().first)
+		let storage = StorageModel(library: library)
+
+		#expect(listed.hasUnsavedWork && !listed.fileExists)
+		#expect(storage.removalBlock(listed) == nil)
+		#expect(storage.needsConfirmation(listed), "it asks even though the file can't be found")
+		#expect(storage.confirmationMessage(listed) == BackupWords.Storage.removeUnsavedMessage("Household"))
+		#expect(BackupWords.Storage.removeUnsavedMessage("Household").contains("deletes those changes"))
+		try await library.removeFromThisMac(id: id)
+		#expect(await library.storedBudgets().isEmpty)
+	}
+
+	@Test func aReadOnlyWindowKeepsAWorkingCopyFromBeingRemovedAfterTheWriterCloses() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let writer = try await library.createBudget(Self.household, saveAs: file)
+		let reader = try await library.open(document: file)
+		#expect(try await reader.overview().readOnly != nil, "the second window can't write")
+		await writer.close()
+		let id = try #require(await library.storedBudgets().first).id
+
+		#expect(await library.storedBudgets().first?.isOpen == true)
+		await #expect(throws: DocumentError.io(DocumentWords.stillOpen)) {
+			try await library.removeFromThisMac(id: id)
+		}
+
+		await reader.close()
+		#expect(await library.storedBudgets().first?.isOpen == false)
+		try await library.removeFromThisMac(id: id)
+	}
+
+	@Test func aBackupFromAReadOnlyWindowIsRememberedSoItRestoresAsACopy() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let writer = try await library.createBudget(Self.household, saveAs: file)
+		let reader = try await library.open(document: file)
+		try await reader.setBackupFolder(backups)
+		try await reader.backUpNow(today: "2026-12-14")
+		await reader.close()
+		await writer.close()
+
+		let restored = documents.appending(path: "Household (restored).veritas")
+		try FileManager.default.copyItem(at: backups.appending(path: "Household/2026-12-14-Household.veritas"), to: restored)
+
+		await #expect(throws: DocumentError.copyOf(name: "Household")) {
+			_ = try await library.open(document: restored)
+		}
+	}
+
+	@Test func theSizeInStorageLeavesOutHalfWrittenBackupFiles() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let session = try await library.createBudget(Self.household, saveAs: document("Household"))
+		await session.close()
+		let before = try #require(await library.storedBudgets().first)
+		let folder = library.workingCopies.folder(for: before.id)
+
+		try Data(count: 5_000_000).write(to: folder.appending(path: ".backup.veritas.4242-0.partial"))
+
+		#expect(try #require(await library.storedBudgets().first).bytes == before.bytes)
 	}
 
 	@Test func theOldContainerBudgetsFolderIsNeverLookedAt() async throws {

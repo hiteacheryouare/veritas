@@ -15,10 +15,13 @@ struct BackupSettingsModelTests {
 	private let local = InMemoryBudgetSettings()
 	private let day = Day()
 	private let session = MaintainedSession()
+	private let budget = URL(filePath: "/tmp/budget", directoryHint: .isDirectory)
+	private let clock = Locked(Date(timeIntervalSince1970: 1_800_000_000))
 
 	private func model() -> BudgetSettingsModel {
 		let day = day
-		return BudgetSettingsModel(session: session, local: local, today: { day.value }) { _ in }
+		let clock = clock
+		return BudgetSettingsModel(session: session, local: local, budget: budget, today: { day.value }, now: { clock.value }) { _ in }
 	}
 
 	/// The save-triggered run starts on its own task, so a test waits for the count it expects.
@@ -80,7 +83,7 @@ struct BackupSettingsModelTests {
 
 	@Test func turningBackupsOffStopsTheDailyRun() async throws {
 		try local.rememberBackupFolder(URL(filePath: "/backups"))
-		local.setBackupSchedule(.off)
+		local.setBackupSchedule(.off, for: budget)
 		let settings = model()
 		await settings.connectBackupFolder()
 		await settings.startDailyBackups()
@@ -97,6 +100,91 @@ struct BackupSettingsModelTests {
 		await settings.startDailyBackups()
 		await settings.daily.fire()?.value
 		await settings.backUpNow(today: "2026-12-14")
+		#expect(session.backups == 2)
+	}
+
+	@Test func aBudgetsOwnFolderBeatsTheDefaultAndClearingItGoesBack() async throws {
+		try local.rememberBackupFolder(URL(filePath: "/default"))
+		let settings = model()
+		await settings.connectBackupFolder()
+		#expect(settings.folderState == .folder(URL(filePath: "/default")))
+		#expect(!settings.hasOwnFolder)
+
+		await settings.chooseBackupFolder(URL(filePath: "/mine"))
+		#expect(settings.folderState == .folder(URL(filePath: "/mine")))
+		#expect(settings.hasOwnFolder)
+		#expect(session.backupFolder?.path(percentEncoded: false) == "/mine", "the core backs up into it")
+
+		await settings.chooseBackupFolder(nil)
+		#expect(settings.folderState == .folder(URL(filePath: "/default")))
+		#expect(!settings.hasOwnFolder)
+	}
+
+	@Test func theDefaultFolderServesEveryBudgetWithoutOne() async throws {
+		let settings = model()
+		await settings.connectBackupFolder()
+		#expect(settings.needsBackupFolder)
+
+		await settings.chooseDefaultBackupFolder(URL(filePath: "/default"))
+
+		#expect(!settings.needsBackupFolder)
+		let other = URL(filePath: "/tmp/other", directoryHint: .isDirectory)
+		#expect(local.backupFolderState(for: other) == .folder(URL(filePath: "/default")))
+	}
+
+	@Test func aFolderThatCantBeReachedSaysSoAndIsntTheChooseAFolderBanner() async throws {
+		try local.rememberBackupFolder(URL(filePath: "/Volumes/Drive/Backups"))
+		local.setFoldersReachable(false)
+		let settings = model()
+		await settings.connectBackupFolder()
+
+		#expect(settings.folderIsUnavailable)
+		#expect(!settings.needsBackupFolder)
+
+		local.setFoldersReachable(true)
+		await settings.connectBackupFolder()
+		#expect(!settings.folderIsUnavailable)
+	}
+
+	@Test func aDriveBackAfterLaunchIsUsedAtTheNextTrigger() async throws {
+		try local.rememberBackupFolder(URL(filePath: "/Volumes/Drive/Backups"))
+		local.setFoldersReachable(false)
+		let settings = model()
+		await settings.connectBackupFolder()
+		await settings.startDailyBackups()
+		await settings.daily.fire()?.value
+		#expect(session.backups == 0)
+
+		local.setFoldersReachable(true)
+		await settings.daily.fire()?.value
+		#expect(session.backups == 1)
+		#expect(session.backupFolder?.path(percentEncoded: false) == "/Volumes/Drive/Backups")
+	}
+
+	@Test func aWeeklyScheduleAsksTheCoreForTheWeek() async throws {
+		try local.rememberBackupFolder(URL(filePath: "/backups"))
+		let settings = model()
+		settings.setSchedule(.weekly)
+		await settings.connectBackupFolder()
+		await settings.daily.fire()?.value
+		#expect(session.weeklyAsked == [true])
+		#expect(local.backupSchedule(for: budget) == .weekly)
+	}
+
+	@Test func aRunThatWroteNothingIsntRepeatedAtEverySaveButIsRetriedAfterHalfAnHour() async throws {
+		try local.rememberBackupFolder(URL(filePath: "/backups"))
+		session.wroteNothing = true
+		let settings = model()
+		await settings.connectBackupFolder()
+		await settings.startDailyBackups()
+		await settings.daily.fire()?.value
+		await settings.daily.fire()?.value
+		await settings.daily.fire()?.value
+		#expect(session.backups == 1)
+
+		clock.set(clock.value.addingTimeInterval(31 * 60))
+		session.wroteNothing = false
+		await settings.daily.fire()?.value
 		#expect(session.backups == 2)
 	}
 }
