@@ -957,7 +957,23 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		guard let servedCopy else { return try system.copyForReading(url, to: copy) }
 		try servedCopy.write(to: copy)
 	}
-	func readHeader(at url: URL) throws -> DocumentCheck { try system.readHeader(at: url) }
+	private var _beforeHeader: ((URL) -> Void)?
+	private var _refusesTrash = false
+	/// Runs before a coordinated header read.
+	var beforeHeader: ((URL) -> Void)? {
+		get { lock.withLock { _beforeHeader } }
+		set { lock.withLock { _beforeHeader = newValue } }
+	}
+	/// Moving a file to the Trash fails, as it does without permission.
+	var refusesTrash: Bool {
+		get { lock.withLock { _refusesTrash } }
+		set { lock.withLock { _refusesTrash = newValue } }
+	}
+
+	func readHeader(at url: URL) throws -> DocumentCheck {
+		beforeHeader?(url)
+		return try system.readHeader(at: url)
+	}
 	func replacementDirectory(for url: URL) throws -> URL {
 		lock.withLock { _writes += 1 }
 		beforeWrite?()
@@ -979,6 +995,7 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	}
 
 	func trash(_ url: URL) throws {
+		if refusesTrash { throw CocoaError(.fileWriteNoPermission) }
 		guard let trashFolder else { return try system.trash(url) }
 		try FileManager.default.createDirectory(at: trashFolder, withIntermediateDirectories: true)
 		try FileManager.default.moveItem(at: url, to: trashFolder.appending(path: url.lastPathComponent))

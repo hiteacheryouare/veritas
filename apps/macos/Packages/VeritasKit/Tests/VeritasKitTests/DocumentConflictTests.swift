@@ -125,12 +125,16 @@ struct DocumentConflictTests {
 	/// The file's bytes as the other Mac saves them from `start`, without
 	/// ever seeing what this Mac saved since.
 	private func otherMacsSave(from start: Data) async throws -> Data {
+		try await save(from: start, on: otherMac, adding: "From the other Mac")
+	}
+
+	private func save(from start: Data, on mac: CoreBudgetLibrary, adding account: String) async throws -> Data {
 		let elsewhere = scratch.appending(path: "Elsewhere", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
 		let file = elsewhere.appending(path: "Household.veritas")
 		try start.write(to: file)
-		let other = try await otherMac.open(document: file)
-		try await add("From the other Mac", to: other)
+		let other = try await mac.open(document: file)
+		try await add(account, to: other)
 		await other.close()
 		defer { try? FileManager.default.removeItem(at: elsewhere) }
 		return try Data(contentsOf: file)
@@ -1115,6 +1119,252 @@ struct DocumentConflictTests {
 		let next = try await library.open(document: file)
 		#expect(try await next.overview().readOnly == nil, "nothing is left to ask about")
 		await next.close()
+	}
+	// MARK: #228's first review
+
+	/// The budget saved apart on both Macs, with the other Mac's save in the
+	/// file: the next open stops, with nothing unsaved.
+	private func editedApartWithTheirsInTheFile() async throws -> (file: URL, theirs: Data) {
+		let file = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let theirs = try await otherMacsSave(from: try Data(contentsOf: file))
+		let mine = try await library.open(document: file)
+		try await add("From this Mac", to: mine)
+		await mine.close()
+		try theirs.write(to: file)
+		return (file, theirs)
+	}
+
+	@Test func aSaveThatFailsAfterKeepingThisMacsVersionIsTriedAgainAndNeverMarkedClean() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (file, theirs) = try await editedApartWithTheirsInTheFile()
+		let session = try await library.open(document: file)
+		let swaps = Locked(0)
+		files.beforeSwap = {
+			swaps.update { $0 += 1 }
+			if swaps.value > 1 { throw CocoaError(.fileWriteOutOfSpace) }
+		}
+		_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: document("Theirs"))
+		#expect(try Data(contentsOf: file) == theirs, "the save after the choice failed")
+		await session.close()
+		#expect(bindings.map(\.closedCleanly) == [false], "the file lacks this Mac's version")
+
+		files.beforeSwap = nil
+		let reopened = try await library.open(document: file)
+		await reopened.close()
+		#expect(try await accounts(in: file).contains("From this Mac"), "saved first on the next open")
+		#expect(try await accounts(in: document("Theirs")).contains("From the other Mac"))
+	}
+
+	@Test func keepingThisMacsVersionOverTheBookmarkedFileSavesOverItAndSavingGoesOn() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (file, _) = try await editedApartWithTheirsInTheFile()
+		let session = try await library.open(document: file)
+		#expect(bindings.map(\.stopped) == [.changedOnDisk])
+
+		_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: document("Theirs"))
+		#expect(bindings.map(\.stopped) == [nil])
+		let kept = try await accounts(in: file)
+		#expect(kept.contains("From this Mac") && !kept.contains("From the other Mac"), "saved over the file at once")
+		#expect(try await accounts(in: document("Theirs")).contains("From the other Mac"))
+		try await add("Holiday", to: session)
+		guard case .saved = await saved(session) else {
+			Issue.record("saving goes on")
+			return
+		}
+		await session.close()
+	}
+
+	@Test func aSetAsideLocationThatIsEitherVersionsFileIsRefusedHoweverItIsSpelled() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let original = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: original)).close()
+		let copy = try await otherMacsCopy(of: original, named: "Household 2")
+		let session = try await library.open(document: copy)
+		let mine = try Data(contentsOf: original)
+		let theirs = try Data(contentsOf: copy)
+
+		for place in [copy, documents.appending(path: "household 2.veritas"), original, documents.appending(path: "HOUSEHOLD.veritas")] {
+			for side in [ConflictSide.thisMac, .other] {
+				await #expect(throws: DocumentError.io(DocumentWords.setAsideOverAVersion(place.lastPathComponent)), "\(place.lastPathComponent)") {
+					_ = try await library.resolveConflict(in: session, keeping: side, setAsideAt: place)
+				}
+			}
+		}
+		#expect(try Data(contentsOf: original) == mine)
+		#expect(try Data(contentsOf: copy) == theirs)
+		#expect(bindings.first?.stopped != nil)
+		await session.close()
+	}
+
+	@Test func aStopWhoseOtherVersionWasDeletedIsLiftedByKeepingThisMacs() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let original = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: original)).close()
+		let copy = try await otherMacsCopy(of: original, named: "Household 2")
+		let session = try await library.open(document: copy)
+		try FileManager.default.removeItem(at: copy)
+
+		await #expect(throws: DocumentError.io(DocumentWords.otherVersionGone)) {
+			_ = try await library.resolveConflict(in: session, keeping: .other, setAsideAt: nil)
+		}
+		_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: nil)
+		#expect(bindings.map(\.stopped) == [nil])
+		#expect(try await session.overview().conflict == nil)
+		try await add("Holiday", to: session)
+		guard case .saved = await saved(session) else {
+			Issue.record("saving goes on")
+			return
+		}
+		await session.close()
+		#expect(try FileManager.default.contentsOfDirectory(atPath: documents.path(percentEncoded: false)).filter { $0.hasSuffix(".veritas") } == ["Household.veritas"], "nothing set aside")
+	}
+
+	@Test func aStopWhoseICloudVersionWasResolvedElsewhereIsLiftedByKeepingThisMacs() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let version = scratch.appending(path: "Household version.veritas")
+		try (try await otherMacsSave(from: try Data(contentsOf: file))).write(to: version)
+		files.cloudVersions = [version]
+		let session = try await library.open(document: file)
+		#expect(bindings.map(\.stopped) == [.cloudConflict])
+
+		files.cloudVersions = []
+		_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: nil)
+		#expect(bindings.map(\.stopped) == [nil])
+		await session.close()
+	}
+
+	@Test func onlyTheICloudVersionSetAsideIsMarkedResolved() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let start = try Data(contentsOf: file)
+		let first = scratch.appending(path: "First version.veritas")
+		let second = scratch.appending(path: "Second version.veritas")
+		try (try await otherMacsSave(from: start)).write(to: first)
+		let third = Self.mac("Third Mac", in: scratch, files: FaultyFiles(), watching: ManualFolderWatching(), clock: clock, leaseClock: leaseClock)
+		try (try await save(from: start, on: third, adding: "From the third Mac")).write(to: second)
+		files.cloudVersions = [first, second]
+
+		let session = try await library.open(document: file)
+		_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: document("First"))
+		#expect(files.cloudVersions == [second])
+		await session.close()
+
+		let again = try await library.open(document: file)
+		#expect(bindings.map(\.stopped) == [.cloudConflict], "the version not handled yet")
+		#expect(try await again.overview().conflict?.other.device == "Third Mac")
+		await again.close()
+	}
+
+	@Test func whenTheSaveAfterAChoiceStopsAgainTheCardsShowTheNewVersion() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (file, theirs) = try await editedApartWithTheirsInTheFile()
+		let third = Self.mac("Third Mac", in: scratch, files: FaultyFiles(), watching: ManualFolderWatching(), clock: clock, leaseClock: leaseClock)
+		let thirdSave = try await save(from: theirs, on: third, adding: "From the third Mac")
+		let session = try await library.open(document: file)
+		#expect(try await session.overview().conflict?.other.device == "Other Mac")
+
+		let swaps = Locked(0)
+		files.afterSwap = {
+			swaps.update { $0 += 1 }
+			if swaps.value == 1 { try thirdSave.write(to: file) }
+		}
+		_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: document("Theirs"))
+		files.afterSwap = nil
+		let overview = try await session.overview()
+		#expect(overview.documentNotice == .changedOnDisk(name: "Household"))
+		#expect(overview.conflict?.other.device == "Third Mac", "the version the next choice acts on")
+		#expect(try Data(contentsOf: file) == thirdSave)
+		await session.close()
+	}
+
+	@Test func aCopyLeftBehindAfterTheChoiceIsNeverAskedAboutAgain() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let copy = try await otherMacsCopy(of: file, named: "Household (Other Mac's conflicted copy)")
+		let session = try await library.open(document: file)
+		files.refusesTrash = true
+
+		let resolution = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: nil)
+		#expect(resolution.warning == DocumentWords.notTrashedAfterChoice(copy.lastPathComponent, setAside: Self.setAside))
+		watching.send(.changed(copy))
+		watching.send(.changed(document("Household (not kept, Dec 14)")))
+		try await watch(session).idle()
+		#expect(bindings.map(\.stopped) == [nil])
+		try await add("Holiday", to: session)
+		guard case .saved = await saved(session) else {
+			Issue.record("the copy just set aside never stops saving again")
+			return
+		}
+		await session.close()
+	}
+
+	@Test func thisMacsOwnSaveLandingWhileTheWatchLooksNeverStopsIt() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let session = try await library.open(document: file)
+		try await add("Rainy day", to: session)
+		let started = Locked(false)
+		let save = Locked<Task<SaveOutcome?, Never>?>(nil)
+		files.beforeHeader = { url in
+			guard DocumentOpening.sameFile(url, file), !started.value else { return }
+			started.set(true)
+			let landed = DispatchSemaphore(value: 0)
+			self.files.afterSwap = { landed.signal() }
+			save.set(Task { await self.saved(session) })
+			_ = landed.wait(timeout: .now() + 10)
+		}
+
+		watching.send(.changed(file))
+		try await watch(session).idle()
+		files.beforeHeader = nil
+		files.afterSwap = nil
+		let outcome = await save.value?.value
+		#expect(started.value)
+		guard case .saved? = outcome else {
+			Issue.record("this Mac's save lands")
+			return
+		}
+		#expect(bindings.map(\.stopped) == [nil], "its own save is no change from elsewhere")
+		await session.close()
+	}
+
+	@Test func folderGrantsMadeInOneWindowSurviveAnotherWindowsChange() throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = scratch.appending(path: "Grants.json")
+		let first = FolderGrants(file: file)
+		let second = FolderGrants(file: file)
+		let granted = scratch.appending(path: "Granted", directoryHint: .isDirectory)
+		let declined = scratch.appending(path: "Declined", directoryHint: .isDirectory)
+		_ = second.state(of: granted)
+
+		try first.grant(granted, bookmark: Data("bookmark".utf8))
+		second.decline(declined)
+		#expect(second.state(of: granted) == .watching)
+		#expect(first.state(of: declined) == .declined)
+		let relaunched = FolderGrants(file: file)
+		#expect(relaunched.state(of: granted) == .watching && relaunched.state(of: declined) == .declined)
+	}
+
+	@Test func aMacWithTheSameNameIsStillAnotherMac() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let root = scratch.appending(path: "Twin", directoryHint: .isDirectory)
+		let twin = CoreBudgetLibrary(
+			workingCopies: root.appending(path: "WorkingCopies", directoryHint: .isDirectory), files: otherFiles, device: "Test Mac",
+			clock: clock.save, grants: FolderGrants(file: root.appending(path: "FolderGrants.json")), watching: otherWatching,
+			leaseClock: leaseClock.lease
+		)
+		try await twin.grantFolder(documents, for: file)
+		let session = try await library.open(document: file)
+		await #expect(throws: DocumentError.leasedElsewhere(device: "Test Mac", since: leaseClock.now)) {
+			_ = try await twin.open(document: file)
+		}
+		await session.close()
+		await (try await twin.open(document: file)).close()
 	}
 }
 
