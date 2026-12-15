@@ -215,6 +215,7 @@ struct DocumentConflictTests {
 	}
 
 	@Test func aLeaseIsStaleTenMinutesAfterItsLastHeartbeat() {
+		defer { try? FileManager.default.removeItem(at: scratch) }
 		let beat = Date(timeIntervalSince1970: 1_797_249_600)
 		let lease = Lease(device: "Other Mac", budgetID: "b", since: beat, heartbeat: beat)
 		#expect(!lease.isStale(at: beat.addingTimeInterval(599)))
@@ -410,6 +411,7 @@ struct DocumentConflictTests {
 	}
 
 	@Test func theSyncServiceIsToldFromWhereTheFileIs() {
+		defer { try? FileManager.default.removeItem(at: scratch) }
 		let home = "/Users/someone"
 		#expect(SyncService.name(of: URL(filePath: "\(home)/Library/Mobile Documents/com~apple~CloudDocs/Household.veritas"), ubiquitous: true) == "iCloud Drive")
 		#expect(SyncService.name(of: URL(filePath: "\(home)/Library/CloudStorage/GoogleDrive-someone@example.com/My Drive/Household.veritas"), ubiquitous: false) == "Google Drive")
@@ -639,6 +641,7 @@ struct DocumentConflictTests {
 	}
 
 	@Test func theChoiceIsTheOnlyCodeThatClearsAStop() throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
 		let sources = URL(filePath: #filePath)
 			.deletingLastPathComponent()
 			.appending(path: "../../Sources/VeritasKit")
