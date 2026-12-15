@@ -210,9 +210,14 @@ Part 2a shipped these in place of behaviour part 2b or 2c settles. Part 2b repla
 4. **Open read-only on a leased file** loads a temporary working copy that is removed when the window closes, and never touches the lease.
 5. **The rename notice** shows only when the sync service can be told from the path (iCloud Drive, a File Provider folder under CloudStorage, Dropbox). Editing continues on the renamed file either way.
 
-## Part 2b, after the first review (for Ryan to confirm)
+## Part 2b, after the reviews (confirmed by Ryan 2026-12-14)
+
+Ryan confirmed 1 and 4. The rest follow from the design.
 
 1. **The other version is gone** (the conflicted copy was deleted, or iCloud's version was resolved on another Mac): Keep This Mac lifts the stop with nothing to set aside. Keeping the other version is refused.
 2. **A set-aside place the person picks** in the save panel can't be either version's file, compared as the same file on disk.
 3. **A rename when a new file already sits at the old path** (seen on APFS): the bookmark resolves to the new file, not the renamed one, so the rename notice doesn't show. It's the bookmarked-file conflict, and the renamed file stays in the folder as a duplicate after the choice. Nothing is lost either way.
-4. **The lease names its Mac by an id** made once and kept beside the working copies, so two Macs with the same name don't take each other's lease for their own. The computer name is only for "Open on {device} since {time}".
+4. **The lease names its Mac by an id**, a random one made once and kept beside the working copies, so two Macs with the same name don't take each other's lease for their own. The computer name is only for "Open on {device} since {time}". Migration Assistant copies the id to a new Mac, and then the two take each other's lease for their own. That's accepted: the lease is advisory, and the generation check on every save still stops a save over the other Mac's.
+5. **An other version that can't be read** (a damaged or half-synced copy) counts as gone: Keep This Mac lifts the stop with nothing set aside, and the file stays where it is, untouched. Once it reads, the scan finds it again if it holds saves this Mac never saw.
+6. **The budget's own file deleted while it's open:** while its folder exists, the next save writes this Mac's version where the file was. When the folder is gone too, the window says so and Save As… asks where the budget goes; right after Keep This Mac the save panel opens at once. Cancelling leaves the work in this Mac's working copy, marked unsaved.
+7. **Closing a window** refuses new commands first and waits for those under way. Then the closing save runs, the binding is marked clean or not, and only then does the core let the writer lock go, so only the lock holder ever writes the binding.
