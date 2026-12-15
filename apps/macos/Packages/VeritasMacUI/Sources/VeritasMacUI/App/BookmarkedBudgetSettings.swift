@@ -1,51 +1,99 @@
 import Foundation
 import VeritasKit
 
-/// Keeps the Mac's backup folder as a security-scoped bookmark, so the
-/// sandboxed app can write to it again after a relaunch (R-REL-4).
+/// Keeps the Mac's default backup folder, and any folder a budget has of its
+/// own, as security-scoped bookmarks, so the sandboxed app can write to them
+/// again after a relaunch (R-REL-4).
 final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	private let defaults: UserDefaults
 	private let lock = NSLock()
-	private var accessing: URL?
+	private var accessing: [String: URL] = [:]
 
-	private static let folderKey = "backupFolderBookmark"
-	private static let scheduleKey = "backupSchedule"
+	private static let defaultFolderKey = "backupFolderBookmark"
+	private static let ownFoldersKey = "backupFolderBookmarks"
+	private static let schedulesKey = "backupSchedules"
+	private static let defaultSlot = ""
 
 	init(defaults: UserDefaults = .standard) {
 		self.defaults = defaults
 	}
 
+	func hasChosenBackupFolder() -> Bool {
+		defaults.data(forKey: Self.defaultFolderKey) != nil
+	}
+
 	func backupFolder() -> URL? {
-		lock.withLock {
-			if let folder = accessing { return folder }
-			guard let bookmark = defaults.data(forKey: Self.folderKey) else { return nil }
-			var isStale = false
-			guard let folder = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &isStale),
-				folder.startAccessingSecurityScopedResource()
-			else { return nil }
-			if isStale, let fresh = try? folder.bookmarkData(options: .withSecurityScope) {
-				defaults.set(fresh, forKey: Self.folderKey)
-			}
-			accessing = folder
-			return folder
+		resolve(slot: Self.defaultSlot, bookmark: defaults.data(forKey: Self.defaultFolderKey)) { [defaults] fresh in
+			defaults.set(fresh, forKey: Self.defaultFolderKey)
 		}
 	}
 
 	func rememberBackupFolder(_ folder: URL?) throws {
 		let bookmark = try folder?.bookmarkData(options: .withSecurityScope)
 		lock.withLock {
-			accessing?.stopAccessingSecurityScopedResource()
-			accessing = nil
-			defaults.set(bookmark, forKey: Self.folderKey)
+			stopAccessing(Self.defaultSlot)
+			defaults.set(bookmark, forKey: Self.defaultFolderKey)
 		}
 	}
 
-	func backupSchedule() -> BackupSchedule {
-		defaults.string(forKey: Self.scheduleKey).flatMap(BackupSchedule.init(rawValue:)) ?? .daily
+	func hasChosenOwnBackupFolder(for budget: URL) -> Bool {
+		ownBookmarks[key(budget)] != nil
 	}
 
-	func setBackupSchedule(_ schedule: BackupSchedule) {
-		defaults.set(schedule.rawValue, forKey: Self.scheduleKey)
+	func ownBackupFolder(for budget: URL) -> URL? {
+		let name = key(budget)
+		return resolve(slot: name, bookmark: ownBookmarks[name]) { [self] fresh in
+			var all = ownBookmarks
+			all[name] = fresh
+			ownBookmarks = all
+		}
+	}
+
+	func rememberBackupFolder(_ folder: URL?, for budget: URL) throws {
+		let bookmark = try folder?.bookmarkData(options: .withSecurityScope)
+		lock.withLock {
+			stopAccessing(key(budget))
+			var all = ownBookmarks
+			all[key(budget)] = bookmark
+			ownBookmarks = all
+		}
+	}
+
+	func backupSchedule(for budget: URL) -> BackupSchedule {
+		let raw = (defaults.dictionary(forKey: Self.schedulesKey) as? [String: String])?[key(budget)]
+		return raw.flatMap(BackupSchedule.init(rawValue:)) ?? .daily
+	}
+
+	func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL) {
+		var all = defaults.dictionary(forKey: Self.schedulesKey) as? [String: String] ?? [:]
+		all[key(budget)] = schedule.rawValue
+		defaults.set(all, forKey: Self.schedulesKey)
+	}
+
+	/// Resolves a bookmark and holds its sandbox access until it's replaced.
+	private func resolve(slot: String, bookmark: Data?, refresh: (Data) -> Void) -> URL? {
+		lock.withLock {
+			if let folder = accessing[slot] { return folder }
+			guard let bookmark else { return nil }
+			var isStale = false
+			guard let folder = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &isStale),
+				folder.startAccessingSecurityScopedResource()
+			else { return nil }
+			if isStale, let fresh = try? folder.bookmarkData(options: .withSecurityScope) {
+				refresh(fresh)
+			}
+			accessing[slot] = folder
+			return folder
+		}
+	}
+
+	private func stopAccessing(_ slot: String) {
+		accessing.removeValue(forKey: slot)?.stopAccessingSecurityScopedResource()
+	}
+
+	private var ownBookmarks: [String: Data] {
+		get { defaults.dictionary(forKey: Self.ownFoldersKey) as? [String: Data] ?? [:] }
+		set { defaults.set(newValue, forKey: Self.ownFoldersKey) }
 	}
 
 	func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
@@ -75,7 +123,8 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 
 	func forget(_ budget: URL) {
 		lock.withLock {
-			for name in ["collapsedBudgetGroups", "sidebarPins"] {
+			stopAccessing(key(budget))
+			for name in ["collapsedBudgetGroups", "sidebarPins", Self.ownFoldersKey, Self.schedulesKey] {
 				guard var all = defaults.dictionary(forKey: name) else { continue }
 				all[key(budget)] = nil
 				defaults.set(all, forKey: name)

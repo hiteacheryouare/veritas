@@ -83,7 +83,8 @@ enum SettingsCatalog {
 	/// The symbol's two controls only exist while the budget has a currency.
 	static func entries(format: MoneyFormat = MoneyFormat(), hasCurrency: Bool = true) -> [SettingsEntry] { [
 		SettingsEntry(group: .backups, title: "Backup folder", keywords: "location directory path choose where save copy", target: "backups.folder"),
-		SettingsEntry(group: .backups, title: "Backup schedule", keywords: "frequency automatic daily off often", target: "backups.schedule"),
+		SettingsEntry(group: .backups, title: "Default backup folder", keywords: "location directory path choose where every budget all", target: "backups.defaultFolder"),
+		SettingsEntry(group: .backups, title: "Backup schedule", keywords: "frequency automatic daily weekly off often", target: "backups.schedule"),
 		SettingsEntry(group: .backups, title: "Last backup", keywords: "when date time recent latest", target: "backups.last"),
 		SettingsEntry(group: .backups, title: "Back up now", keywords: "run manual save copy export", target: "backups.now"),
 		SettingsEntry(group: .backups, title: "Hourly snapshots", keywords: "retention keep history how many", target: "snapshots.hourly"),

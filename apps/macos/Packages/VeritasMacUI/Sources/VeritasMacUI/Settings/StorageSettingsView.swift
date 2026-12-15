@@ -22,7 +22,7 @@ struct StorageSettingsView: View {
 						.frame(maxWidth: .infinity, minHeight: Size.row)
 				}
 				ForEach(storage.budgets) { budget in
-					StoredBudgetRow(budget: budget, remove: { removing = $0 }, reveal: Self.reveal)
+					StoredBudgetRow(budget: budget, block: storage.removalBlock(budget), remove: remove, reveal: Self.reveal)
 					if budget.id != storage.budgets.last?.id {
 						Divider().padding(.leading, Spacing.s4)
 					}
@@ -46,7 +46,15 @@ struct StorageSettingsView: View {
 			Button(BackupWords.Storage.removeConfirm, role: .destructive) { Task { await storage.remove(budget) } }
 			Button("Cancel", role: .cancel) {}
 		} message: { budget in
-			Text(BackupWords.Storage.removeMessage(budget.name))
+			Text(storage.confirmationMessage(budget))
+		}
+	}
+
+	private func remove(_ budget: StoredBudget) {
+		if storage.needsConfirmation(budget) {
+			removing = budget
+		} else {
+			Task { await storage.remove(budget) }
 		}
 	}
 
@@ -60,6 +68,7 @@ struct StorageSettingsView: View {
 
 private struct StoredBudgetRow: View {
 	let budget: StoredBudget
+	let block: String?
 	let remove: (StoredBudget) -> Void
 	let reveal: (StoredBudget) -> Void
 
@@ -77,6 +86,12 @@ private struct StoredBudgetRow: View {
 					.font(.figures(.body))
 					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("settings.storage.detail.\(budget.id)")
+				if let block {
+					Text(block)
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityIdentifier("settings.storage.block.\(budget.id)")
+				}
 			}
 			Spacer(minLength: Spacing.s3)
 			if budget.fileExists {
@@ -84,15 +99,10 @@ private struct StoredBudgetRow: View {
 					.controlSize(.small)
 					.accessibilityIdentifier("settings.storage.show.\(budget.id)")
 			}
-			if budget.isOpen {
-				Text(BackupWords.Storage.open)
-					.foregroundStyle(.textSecondary)
-					.accessibilityIdentifier("settings.storage.open.\(budget.id)")
-			} else {
-				Button(BackupWords.Storage.remove) { remove(budget) }
-					.controlSize(.small)
-					.accessibilityIdentifier("settings.storage.remove.\(budget.id)")
-			}
+			Button(BackupWords.Storage.remove) { remove(budget) }
+				.controlSize(.small)
+				.disabled(block != nil)
+				.accessibilityIdentifier("settings.storage.remove.\(budget.id)")
 		}
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s3)

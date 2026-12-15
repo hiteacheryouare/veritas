@@ -64,12 +64,15 @@ struct StubLaunch {
 	}
 }
 
-/// The working copies Settings › Storage lists: one whose file is there, one whose drive isn't.
+/// The working copies Settings › Storage lists: clean ones whose file is there or isn't, ones holding changes the file lacks, and one a window has open.
 final class StubStorage: @unchecked Sendable {
 	private let lock = NSLock()
 	private var list = [
 		StoredBudget(id: "stub-cabin", name: "Cabin", documentPath: "/stub/Cabin.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_790_000_000), bytes: 2_400_000, isOpen: false),
-		StoredBudget(id: "stub-archive", name: "Archive", documentPath: "/Volumes/Backup Drive/Archive.veritas", fileExists: false, lastSaved: Date(timeIntervalSince1970: 1_780_000_000), bytes: 18_000_000, isOpen: false)
+		StoredBudget(id: "stub-archive", name: "Archive", documentPath: "/Volumes/Backup Drive/Archive.veritas", fileExists: false, lastSaved: Date(timeIntervalSince1970: 1_780_000_000), bytes: 18_000_000, isOpen: false),
+		StoredBudget(id: "stub-boat", name: "Boat", documentPath: "/Volumes/Backup Drive/Boat.veritas", fileExists: false, lastSaved: Date(timeIntervalSince1970: 1_785_000_000), bytes: 3_100_000, isOpen: false, hasUnsavedWork: true),
+		StoredBudget(id: "stub-lake", name: "Lake", documentPath: "/stub/Lake.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_786_000_000), bytes: 1_200_000, isOpen: false, hasUnsavedWork: true),
+		StoredBudget(id: "stub-garden", name: "Garden", documentPath: "/stub/Garden.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_787_000_000), bytes: 900_000, isOpen: true)
 	]
 
 	var budgets: [StoredBudget] { lock.withLock { list } }
@@ -330,7 +333,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		if fails { throw FfiError.Storage(message: "Can't write to /stub/Backups. Check that the folder exists.") }
 	}
 
-	func backUpIfDue(today: String) async throws -> Bool { false }
+	func backUpIfDue(today: String, weekly: Bool) async throws -> BackupOutcome { .notDue }
 
 	func integrityFindings() async throws -> [AuditFinding]? {
 		hasFindings ? [AuditFinding(check: .unpairedTransfer, detail: nil, table: "transactions", id: "t1", related: nil)] : []

@@ -61,16 +61,45 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testTheScheduleIsDailyUntilItIsTurnedOff() {
+	func testTheScheduleIsDailyUntilItIsChangedToWeeklyOrOff() {
 		let app = openSettings(group: "backups")
 		let schedule = app.popUpButtons["settings.backupSchedule"]
 		XCTAssertTrue(schedule.waitForExistence(timeout: 5))
 		XCTAssertEqual(schedule.value as? String, "Daily")
 		schedule.click()
+		XCTAssertTrue(app.menuItems["Weekly"].exists)
 		XCTAssertTrue(app.menuItems["Off"].exists)
-		XCTAssertFalse(app.menuItems["Weekly"].exists, "daily or off, nothing between")
+		app.menuItems["Weekly"].click()
+		XCTAssertTrue(waitUntil { (schedule.value as? String) == "Weekly" })
+		schedule.click()
 		app.menuItems["Off"].click()
 		XCTAssertTrue(waitUntil { (schedule.value as? String) == "Off" })
+	}
+
+	@MainActor
+	func testABudgetUsesTheDefaultFolderUntilItGetsItsOwn() {
+		let app = openSettings(group: "backups")
+		let folder = app.staticTexts["settings.backupFolder"]
+		XCTAssertTrue(folder.waitForExistence(timeout: 5))
+		XCTAssertEqual(app.text(of: folder), "/stub/Backups")
+		XCTAssertEqual(app.text(of: app.staticTexts["settings.defaultBackupFolder"]), "/stub/Backups")
+		XCTAssertFalse(app.buttons["settings.useDefaultBackupFolder"].exists, "it already uses the default")
+		app.buttons["settings.chooseBackupFolder"].click()
+		let useDefault = app.buttons["settings.useDefaultBackupFolder"]
+		XCTAssertTrue(useDefault.waitForExistence(timeout: 5), "now it has a folder of its own")
+		useDefault.click()
+		XCTAssertTrue(useDefault.waitForDisappearance())
+	}
+
+	@MainActor
+	func testChoosingTheDefaultFolderSetsItForABudgetWithoutOne() {
+		let app = openSettings(["-VeritasStubNoBackupFolder", "YES"], group: "backups")
+		let folder = app.staticTexts["settings.backupFolder"]
+		XCTAssertTrue(folder.waitForExistence(timeout: 5))
+		XCTAssertEqual(app.text(of: folder), "None")
+		app.buttons["settings.chooseDefaultBackupFolder"].click()
+		XCTAssertTrue(waitUntil { app.text(of: folder) == "/stub/Backups" })
+		XCTAssertTrue(app.buttons["settings.backUpNow"].isEnabled)
 	}
 
 	@MainActor
@@ -107,6 +136,41 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		app.buttons["settings.storage.remove.stub-archive"].click()
 		XCTAssertTrue(archive.waitForDisappearance())
 		XCTAssertFalse(app.buttons["Remove"].exists)
+	}
+
+	@MainActor
+	func testACopyHoldingUnsavedChangesCannotBeRemovedWhileItsFileIsThere() {
+		let app = openSettings(group: "storage")
+		let lake = app.descendants(matching: .any)["settings.storage.row.stub-lake"]
+		XCTAssertTrue(lake.waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["settings.storage.block.stub-lake"].exists, "it says why")
+		XCTAssertFalse(app.buttons["settings.storage.remove.stub-lake"].isEnabled)
+		attachScreenshot(of: app, named: "settings-storage-blocked")
+	}
+
+	@MainActor
+	func testACopyHoldingUnsavedChangesWhoseFileIsGoneAsksAndSaysTheyAreDeleted() {
+		let app = openSettings(group: "storage")
+		let boat = app.descendants(matching: .any)["settings.storage.row.stub-boat"]
+		XCTAssertTrue(boat.waitForExistence(timeout: 5))
+		app.buttons["settings.storage.remove.stub-boat"].click()
+		let confirm = app.buttons["Remove"]
+		XCTAssertTrue(confirm.waitForExistence(timeout: 5), "unsaved changes are worth a question")
+		XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "deletes those changes for good", "deletes those changes for good")).firstMatch.exists)
+		attachScreenshot(of: app, named: "settings-storage-remove-unsaved")
+		app.buttons["Cancel"].click()
+		XCTAssertTrue(boat.exists)
+		app.buttons["settings.storage.remove.stub-boat"].click()
+		confirm.click()
+		XCTAssertTrue(boat.waitForDisappearance())
+	}
+
+	@MainActor
+	func testACopyAWindowHasOpenCannotBeRemoved() {
+		let app = openSettings(group: "storage")
+		XCTAssertTrue(app.descendants(matching: .any)["settings.storage.row.stub-garden"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["settings.storage.block.stub-garden"].exists)
+		XCTAssertFalse(app.buttons["settings.storage.remove.stub-garden"].isEnabled)
 	}
 
 	@MainActor

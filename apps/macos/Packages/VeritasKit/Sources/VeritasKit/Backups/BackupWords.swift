@@ -16,7 +16,6 @@ public enum BackupWords {
 		public static let showInFinder = "Show in Finder"
 		public static let remove = "Remove from this Mac"
 		public static let removeConfirm = "Remove"
-		public static let open = "Open"
 
 		public static func removeTitle(_ name: String) -> String {
 			"Remove \(name) from this Mac?"

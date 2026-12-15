@@ -12,6 +12,8 @@ public final class BudgetSettingsModel {
 	public private(set) var folderState = BackupFolderState.none
 	/// The budget has a folder of its own, not the Mac's default.
 	public private(set) var hasOwnFolder = false
+	/// The Mac's default folder, which every budget without one of its own uses.
+	public private(set) var defaultFolder: URL?
 	public private(set) var snapshots: [SnapshotInfo] = []
 	public private(set) var retention: Retention?
 	public private(set) var isBackingUp = false
@@ -51,6 +53,15 @@ public final class BudgetSettingsModel {
 		hasLoadedBackup && folderState == .none && schedule != .off
 	}
 
+	/// Where choosing a folder from the banner goes: the budget's own folder if it has one, else the default.
+	public func chooseFolderFromBanner(_ folder: URL) async {
+		if hasOwnFolder {
+			await chooseBackupFolder(folder)
+		} else {
+			await chooseDefaultBackupFolder(folder)
+		}
+	}
+
 	/// Backups are on and the folder that was chosen can't be reached, such as an unplugged drive.
 	public var folderIsUnavailable: Bool {
 		hasLoadedBackup && folderState == .unavailable && schedule != .off
@@ -59,6 +70,7 @@ public final class BudgetSettingsModel {
 	private func refreshFolderState() {
 		folderState = local.backupFolderState(for: budget)
 		hasOwnFolder = local.hasChosenOwnBackupFolder(for: budget)
+		defaultFolder = local.backupFolder()
 		daily?.scope.set("\(folderState.url?.path(percentEncoded: false) ?? "")|\(schedule.rawValue)")
 	}
 
