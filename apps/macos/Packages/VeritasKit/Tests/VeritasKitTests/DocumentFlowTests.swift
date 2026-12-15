@@ -152,6 +152,30 @@ struct BindingStoreTests {
 	}
 }
 
+struct BackupMemoryTests {
+	@Test func aBackupTheRunPrunedIsForgottenWhileTheOnesItKeptAreStillSeen() {
+		var binding = DocumentBinding(id: "w", budgetID: "b", bookmark: Data([1]), documentPath: "/tmp/Home.veritas")
+		binding.rememberBackup(generation: "g1", day: "2026-12-01", folder: "/backups/Home", pruned: [])
+		binding.rememberBackup(generation: "g2", day: "2026-12-02", folder: "/backups/Home", pruned: [])
+		binding.rememberBackup(generation: "other", day: "2026-12-01", folder: "/elsewhere/Home", pruned: [])
+
+		binding.rememberBackup(generation: "g3", day: "2026-12-03", folder: "/backups/Home", pruned: ["2026-12-01"])
+
+		#expect(!binding.hasSeen("g1"), "its file is gone")
+		#expect(binding.hasSeen("g2"))
+		#expect(binding.hasSeen("g3"))
+		#expect(binding.hasSeen("other"), "another folder's copy isn't the run's to forget")
+	}
+
+	@Test func aSecondRunTheSameDayInTheSameFolderReplacesThatDaysGeneration() {
+		var binding = DocumentBinding(id: "w", budgetID: "b", bookmark: Data([1]), documentPath: "/tmp/Home.veritas")
+		binding.rememberBackup(generation: "first", day: "2026-12-01", folder: "/backups/Home", pruned: [])
+		binding.rememberBackup(generation: "second", day: "2026-12-01", folder: "/backups/Home", pruned: [])
+		#expect(!binding.hasSeen("first"))
+		#expect(binding.hasSeen("second"))
+	}
+}
+
 struct SystemTrashTests {
 	let files = SystemDocumentFiles()
 
