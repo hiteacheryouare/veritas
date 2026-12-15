@@ -7,6 +7,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 	case layout
 	case nudges
 	case backups
+	case storage
 	case actual
 	case assistant
 	case advanced
@@ -20,6 +21,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .layout: "rectangle.3.group"
 		case .nudges: "bell"
 		case .backups: "externaldrive"
+		case .storage: "internaldrive"
 		case .actual: "arrow.left.arrow.right"
 		case .assistant: "sparkles"
 		case .advanced: "gearshape.2"
@@ -33,6 +35,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .layout: "Screens & layout"
 		case .nudges: "Notifications & nudges"
 		case .backups: "Backups"
+		case .storage: "Storage"
 		case .actual: "Actual"
 		case .assistant: "AI"
 		case .advanced: "Advanced"
@@ -45,6 +48,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .layout: "Dense rows."
 		case .nudges: "Replay the tour."
 		case .backups: "Backup folder, schedule and snapshots."
+		case .storage: "The budget copies this Mac keeps, and removing them."
 		case .actual: "Import from and export to Actual."
 		case .appearance: "Light, dark or match the system, and the accent color."
 		case .assistant: "Let the assistant answer questions about your budget."
@@ -79,7 +83,7 @@ enum SettingsCatalog {
 	/// The symbol's two controls only exist while the budget has a currency.
 	static func entries(format: MoneyFormat = MoneyFormat(), hasCurrency: Bool = true) -> [SettingsEntry] { [
 		SettingsEntry(group: .backups, title: "Backup folder", keywords: "location directory path choose where save copy", target: "backups.folder"),
-		SettingsEntry(group: .backups, title: "Backup schedule", keywords: "frequency automatic daily hourly weekly often", target: "backups.schedule"),
+		SettingsEntry(group: .backups, title: "Backup schedule", keywords: "frequency automatic daily off often", target: "backups.schedule"),
 		SettingsEntry(group: .backups, title: "Last backup", keywords: "when date time recent latest", target: "backups.last"),
 		SettingsEntry(group: .backups, title: "Back up now", keywords: "run manual save copy export", target: "backups.now"),
 		SettingsEntry(group: .backups, title: "Hourly snapshots", keywords: "retention keep history how many", target: "snapshots.hourly"),
@@ -87,6 +91,7 @@ enum SettingsCatalog {
 		SettingsEntry(group: .backups, title: "Monthly snapshots", keywords: "retention keep history how many", target: "snapshots.monthly"),
 		SettingsEntry(group: .backups, title: "Days to keep snapshots taken before changes", keywords: "retention operation undo history delete prune", target: "snapshots.operationDays"),
 		SettingsEntry(group: .backups, title: "Restore a snapshot", keywords: "roll back undo revert previous version recover", target: "snapshots.list"),
+		SettingsEntry(group: .storage, title: "Working copies on this Mac", keywords: "budgets files disk space size delete remove finder location path", target: "storage.list"),
 		SettingsEntry(group: .actual, title: "Import from Actual", keywords: "open load bring migrate budget file", target: "actual.import"),
 		SettingsEntry(group: .actual, title: "Export to Actual", keywords: "save send budget file leave", target: "actual.export"),
 		SettingsEntry(group: .appearance, title: "Appearance", keywords: "theme light dark mode system color night", target: "appearance.mode"),

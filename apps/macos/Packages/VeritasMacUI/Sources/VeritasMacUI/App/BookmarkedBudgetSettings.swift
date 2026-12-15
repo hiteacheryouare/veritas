@@ -1,54 +1,51 @@
 import Foundation
 import VeritasKit
 
-/// Keeps each budget's backup folder as a security-scoped bookmark, so the
+/// Keeps the Mac's backup folder as a security-scoped bookmark, so the
 /// sandboxed app can write to it again after a relaunch (R-REL-4).
 final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	private let defaults: UserDefaults
 	private let lock = NSLock()
-	private var accessing: [URL: URL] = [:]
+	private var accessing: URL?
+
+	private static let folderKey = "backupFolderBookmark"
+	private static let scheduleKey = "backupSchedule"
 
 	init(defaults: UserDefaults = .standard) {
 		self.defaults = defaults
 	}
 
-	func backupFolder(for budget: URL) -> URL? {
+	func backupFolder() -> URL? {
 		lock.withLock {
-			if let folder = accessing[budget] { return folder }
-			guard let bookmark = bookmarks[key(budget)] else { return nil }
+			if let folder = accessing { return folder }
+			guard let bookmark = defaults.data(forKey: Self.folderKey) else { return nil }
 			var isStale = false
 			guard let folder = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &isStale),
 				folder.startAccessingSecurityScopedResource()
 			else { return nil }
 			if isStale, let fresh = try? folder.bookmarkData(options: .withSecurityScope) {
-				var all = bookmarks
-				all[key(budget)] = fresh
-				bookmarks = all
+				defaults.set(fresh, forKey: Self.folderKey)
 			}
-			accessing[budget] = folder
+			accessing = folder
 			return folder
 		}
 	}
 
-	func rememberBackupFolder(_ folder: URL?, for budget: URL) throws {
+	func rememberBackupFolder(_ folder: URL?) throws {
 		let bookmark = try folder?.bookmarkData(options: .withSecurityScope)
 		lock.withLock {
-			accessing.removeValue(forKey: budget)?.stopAccessingSecurityScopedResource()
-			var all = bookmarks
-			all[key(budget)] = bookmark
-			bookmarks = all
+			accessing?.stopAccessingSecurityScopedResource()
+			accessing = nil
+			defaults.set(bookmark, forKey: Self.folderKey)
 		}
 	}
 
-	func backupSchedule(for budget: URL) -> BackupSchedule {
-		let raw = (defaults.dictionary(forKey: "backupSchedules") as? [String: String])?[key(budget)]
-		return raw.flatMap(BackupSchedule.init(rawValue:)) ?? .off
+	func backupSchedule() -> BackupSchedule {
+		defaults.string(forKey: Self.scheduleKey).flatMap(BackupSchedule.init(rawValue:)) ?? .daily
 	}
 
-	func setBackupSchedule(_ schedule: BackupSchedule, for budget: URL) {
-		var all = defaults.dictionary(forKey: "backupSchedules") as? [String: String] ?? [:]
-		all[key(budget)] = schedule.rawValue
-		defaults.set(all, forKey: "backupSchedules")
+	func setBackupSchedule(_ schedule: BackupSchedule) {
+		defaults.set(schedule.rawValue, forKey: Self.scheduleKey)
 	}
 
 	func statementPacket(for budget: URL, year: Int) -> StatementPacket? {
@@ -78,8 +75,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 
 	func forget(_ budget: URL) {
 		lock.withLock {
-			accessing.removeValue(forKey: budget)?.stopAccessingSecurityScopedResource()
-			for name in ["backupFolderBookmarks", "backupSchedules", "collapsedBudgetGroups", "sidebarPins"] {
+			for name in ["collapsedBudgetGroups", "sidebarPins"] {
 				guard var all = defaults.dictionary(forKey: name) else { continue }
 				all[key(budget)] = nil
 				defaults.set(all, forKey: name)
@@ -114,11 +110,6 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 		var all = defaults.dictionary(forKey: "sidebarPins") as? [String: Data] ?? [:]
 		all[key(budget)] = pins.isEmpty ? nil : try? JSONEncoder().encode(pins)
 		defaults.set(all, forKey: "sidebarPins")
-	}
-
-	private var bookmarks: [String: Data] {
-		get { defaults.dictionary(forKey: "backupFolderBookmarks") as? [String: Data] ?? [:] }
-		set { defaults.set(newValue, forKey: "backupFolderBookmarks") }
 	}
 
 	private func key(_ budget: URL) -> String {

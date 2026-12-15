@@ -204,6 +204,8 @@ struct SettingsPopup: View {
 			if let settings = model.settings {
 				BackupSettingsView(settings: settings)
 			}
+		case .storage:
+			StorageSettingsView(model: model)
 		case .actual:
 			ActualSettingsView(model: model)
 		case .assistant:

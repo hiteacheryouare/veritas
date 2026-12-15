@@ -1328,9 +1328,18 @@ public final class WorkspaceModel {
 	/// Whether this Mac has a backup folder, as onboarding asks before it offers the step.
 	public var hasBackupFolder: Bool { localSettings.backupFolder() != nil }
 
-	/// Sets the Mac's backup folder through the open budget.
+	/// The list behind Settings › Storage.
+	public func makeStorageModel() -> StorageModel {
+		StorageModel(library: library)
+	}
+
+	/// Sets the Mac's backup folder. A budget that is open hands it to the core now; one opened later gets it then.
 	public func chooseBackupFolder(_ folder: URL) async {
-		await settings?.chooseBackupFolder(folder)
+		if let settings {
+			await settings.chooseBackupFolder(folder)
+		} else {
+			try? localSettings.rememberBackupFolder(folder)
+		}
 	}
 
 	private func startMaintenance(of session: any BudgetSession) {

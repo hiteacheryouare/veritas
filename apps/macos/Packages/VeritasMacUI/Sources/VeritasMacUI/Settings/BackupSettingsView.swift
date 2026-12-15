@@ -97,17 +97,8 @@ struct BackupSettingsView: View {
 	}
 
 	private func chooseFolder() {
-		if let folder = LaunchEnvironment.backupFolderWithoutPanel {
-			Task { await settings.chooseBackupFolder(folder) }
-			return
-		}
-		let panel = NSOpenPanel()
-		panel.canChooseDirectories = true
-		panel.canChooseFiles = false
-		panel.canCreateDirectories = true
-		panel.prompt = "Choose"
 		Task {
-			guard await panel.begin() == .OK, let folder = panel.url else { return }
+			guard let folder = await BackupFolderPicker.choose() else { return }
 			await settings.chooseBackupFolder(folder)
 		}
 	}

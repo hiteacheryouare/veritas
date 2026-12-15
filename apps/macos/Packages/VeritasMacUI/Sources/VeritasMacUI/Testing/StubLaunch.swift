@@ -64,12 +64,32 @@ struct StubLaunch {
 	}
 }
 
+/// The working copies Settings › Storage lists: one whose file is there, one whose drive isn't.
+final class StubStorage: @unchecked Sendable {
+	private let lock = NSLock()
+	private var list = [
+		StoredBudget(id: "stub-cabin", name: "Cabin", documentPath: "/stub/Cabin.veritas", fileExists: true, lastSaved: Date(timeIntervalSince1970: 1_790_000_000), bytes: 2_400_000, isOpen: false),
+		StoredBudget(id: "stub-archive", name: "Archive", documentPath: "/Volumes/Backup Drive/Archive.veritas", fileExists: false, lastSaved: Date(timeIntervalSince1970: 1_780_000_000), bytes: 18_000_000, isOpen: false)
+	]
+
+	var budgets: [StoredBudget] { lock.withLock { list } }
+
+	func remove(_ id: String) {
+		lock.withLock { list.removeAll { $0.id == id } }
+	}
+}
+
 struct StubLibrary: BudgetLibrary {
 	let readOnly: ReadOnlyKind?
 	let importError: FfiError?
 	var hasFindings = false
 	var backupFails = false
 	var hidesDecimals = false
+	let storage = StubStorage()
+
+	func storedBudgets() async -> [StoredBudget] { storage.budgets }
+
+	func removeFromThisMac(id: String) async throws { storage.remove(id) }
 
 	func trashBudget(document: URL) async throws {}
 
@@ -297,7 +317,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		lock.withLock { backup = BackupStatus(folder: folder, lastAt: backup.lastAt, lastFile: backup.lastFile, lastProblem: backup.lastProblem) }
 	}
 
-	func backUpNow() async throws {
+	func backUpNow(today: String) async throws {
 		let fails = backupFails
 		lock.withLock {
 			backup = BackupStatus(
@@ -309,6 +329,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		}
 		if fails { throw FfiError.Storage(message: "Can't write to /stub/Backups. Check that the folder exists.") }
 	}
+
+	func backUpIfDue(today: String) async throws -> Bool { false }
 
 	func integrityFindings() async throws -> [AuditFinding]? {
 		hasFindings ? [AuditFinding(check: .unpairedTransfer, detail: nil, table: "transactions", id: "t1", related: nil)] : []
