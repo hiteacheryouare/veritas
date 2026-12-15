@@ -29,7 +29,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testChoosingABackupFolderAndBackingUpNow() {
-		let app = openSettings(group: "backups")
+		let app = openSettings(["-VeritasStubNoBackupFolder", "YES"], group: "backups")
 		let lastBackup = app.staticTexts["settings.lastBackup"]
 		XCTAssertTrue(lastBackup.waitForExistence(timeout: 5))
 		XCTAssertEqual(lastBackup.value as? String, "Never")
@@ -58,6 +58,66 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 		XCTAssertTrue(banner.exists)
 		banner.buttons["Show settings"].click()
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+	}
+
+	@MainActor
+	func testTheScheduleIsDailyUntilItIsTurnedOff() {
+		let app = openSettings(group: "backups")
+		let schedule = app.popUpButtons["settings.backupSchedule"]
+		XCTAssertTrue(schedule.waitForExistence(timeout: 5))
+		XCTAssertEqual(schedule.value as? String, "Daily")
+		schedule.click()
+		XCTAssertTrue(app.menuItems["Off"].exists)
+		XCTAssertFalse(app.menuItems["Weekly"].exists, "daily or off, nothing between")
+		app.menuItems["Off"].click()
+		XCTAssertTrue(waitUntil { (schedule.value as? String) == "Off" })
+	}
+
+	@MainActor
+	func testStorageListsTheWorkingCopiesAndRemovesOne() {
+		let app = openSettings(group: "storage")
+		let cabin = app.descendants(matching: .any)["settings.storage.row.stub-cabin"]
+		XCTAssertTrue(cabin.waitForExistence(timeout: 5))
+		XCTAssertEqual(app.text(of: app.staticTexts["settings.storage.path.stub-cabin"]), "/stub/Cabin.veritas")
+		XCTAssertTrue(app.staticTexts["settings.storage.detail.stub-cabin"].exists, "last saved and size")
+		XCTAssertTrue(app.buttons["settings.storage.show.stub-cabin"].exists, "the file is there, so Finder can show it")
+		attachScreenshot(of: app, named: "settings-storage")
+
+		app.buttons["settings.storage.remove.stub-cabin"].click()
+		let confirm = app.buttons["Remove"]
+		XCTAssertTrue(confirm.waitForExistence(timeout: 5), "the file is still there, so it asks first")
+		XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "stays where it is", "stays where it is")).firstMatch.exists)
+		attachScreenshot(of: app, named: "settings-storage-remove")
+		app.buttons["Cancel"].click()
+		XCTAssertTrue(cabin.exists, "cancelling keeps the copy")
+
+		app.buttons["settings.storage.remove.stub-cabin"].click()
+		confirm.click()
+		XCTAssertTrue(cabin.waitForDisappearance())
+		XCTAssertTrue(app.descendants(matching: .any)["settings.storage.row.stub-archive"].exists, "the other copy is untouched")
+	}
+
+	@MainActor
+	func testACopyWhoseFileIsGoneIsRemovedWithoutAsking() {
+		let app = openSettings(group: "storage")
+		let archive = app.descendants(matching: .any)["settings.storage.row.stub-archive"]
+		XCTAssertTrue(archive.waitForExistence(timeout: 5))
+		XCTAssertEqual(app.text(of: app.staticTexts["settings.storage.path.stub-archive"]), "Can't be found")
+		XCTAssertFalse(app.buttons["settings.storage.show.stub-archive"].exists, "nothing to show")
+		app.buttons["settings.storage.remove.stub-archive"].click()
+		XCTAssertTrue(archive.waitForDisappearance())
+		XCTAssertFalse(app.buttons["Remove"].exists)
+	}
+
+	@MainActor
+	func testAMacWithoutABackupFolderKeepsAskingUntilOneIsChosen() {
+		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubNoBackupFolder", "YES"])
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		let banner = app.descendants(matching: .any)["backupFolderBanner"]
+		XCTAssertTrue(banner.waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "backup-folder-banner")
+		app.buttons["backupFolderBannerAction"].click()
+		XCTAssertTrue(banner.waitForDisappearance(), "a folder is set, so the banner goes")
 	}
 
 	@MainActor
@@ -105,7 +165,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	@MainActor
 	func testTheSidebarListsEverySectionAndClickingOneOpensItOnTheRight() {
 		let app = openSettings()
-		for group in ["appearance", "budget", "layout", "nudges", "backups", "actual"] {
+		for group in ["appearance", "budget", "layout", "nudges", "backups", "storage", "actual"] {
 			XCTAssertTrue(app.buttons["settings.group.\(group)"].exists, group)
 		}
 		XCTAssertTrue(app.descendants(matching: .any)["settings.appearance"].exists, "Appearance is open first")

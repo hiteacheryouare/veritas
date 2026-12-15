@@ -13,11 +13,15 @@ enum RealCoreLaunch {
 
 	static let workingCopiesDirectory = scratch("ui-test-working-copies")
 	static let documentsDirectory = scratch("ui-test-documents")
+	static let backupsDirectory = scratch("ui-test-backups", creating: true)
 
-	private static func scratch(_ name: String) -> URL {
+	private static func scratch(_ name: String, creating: Bool = false) -> URL {
 		let folder = FileManager.default.temporaryDirectory.appending(path: name, directoryHint: .isDirectory)
 		if !keepsDocuments {
 			try? FileManager.default.removeItem(at: folder)
+		}
+		if creating {
+			try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		}
 		return folder
 	}
