@@ -174,7 +174,7 @@ struct DocumentConflictTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
 		let since = leaseClock.now.addingTimeInterval(-3_600)
-		let theirs = Lease(device: "Other Mac", budgetID: try header(of: file).budgetId, since: since, heartbeat: leaseClock.now.addingTimeInterval(-30))
+		let theirs = Lease(device: "Other Mac", deviceID: "other-mac", budgetID: try header(of: file).budgetId, since: since, heartbeat: leaseClock.now.addingTimeInterval(-30))
 		try Lease.encoder.encode(theirs).write(to: Lease.url(for: file))
 
 		await #expect(throws: DocumentError.leasedElsewhere(device: "Other Mac", since: since)) {
@@ -205,7 +205,7 @@ struct DocumentConflictTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
 		let gone = leaseClock.now.addingTimeInterval(-Lease.staleAfter)
-		let stale = Lease(device: "Other Mac", budgetID: try header(of: file).budgetId, since: gone, heartbeat: gone)
+		let stale = Lease(device: "Other Mac", deviceID: "other-mac", budgetID: try header(of: file).budgetId, since: gone, heartbeat: gone)
 		try Lease.encoder.encode(stale).write(to: Lease.url(for: file))
 
 		let session = try await library.open(document: file)
@@ -217,7 +217,7 @@ struct DocumentConflictTests {
 	@Test func aLeaseIsStaleTenMinutesAfterItsLastHeartbeat() {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let beat = Date(timeIntervalSince1970: 1_797_249_600)
-		let lease = Lease(device: "Other Mac", budgetID: "b", since: beat, heartbeat: beat)
+		let lease = Lease(device: "Other Mac", deviceID: "other-mac", budgetID: "b", since: beat, heartbeat: beat)
 		#expect(!lease.isStale(at: beat.addingTimeInterval(599)))
 		#expect(lease.isStale(at: beat.addingTimeInterval(600)))
 	}
@@ -226,11 +226,11 @@ struct DocumentConflictTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Household")
 		let now = leaseClock.now
-		let mine = Lease(device: "Test Mac", budgetID: "b", since: now, heartbeat: now)
+		let mine = Lease(device: "Test Mac", deviceID: "test-mac", budgetID: "b", since: now, heartbeat: now)
 		try Lease.encoder.encode(mine).write(to: Lease.url(for: file))
-		#expect(Lease.blocking(at: file, budgetID: "b", device: "Test Mac", now: now, files: files) == nil, "a lease this Mac left behind")
-		#expect(Lease.blocking(at: file, budgetID: "b", device: "Other Mac", now: now, files: files) == mine)
-		#expect(Lease.blocking(at: file, budgetID: "another budget", device: "Other Mac", now: now, files: files) == nil)
+		#expect(Lease.blocking(at: file, budgetID: "b", deviceID: "test-mac", now: now, files: files) == nil, "a lease this Mac left behind")
+		#expect(Lease.blocking(at: file, budgetID: "b", deviceID: "other-mac", now: now, files: files) == mine)
+		#expect(Lease.blocking(at: file, budgetID: "another budget", deviceID: "other-mac", now: now, files: files) == nil)
 		#expect(FileManager.default.fileExists(atPath: Lease.url(for: file).path(percentEncoded: false)), "only a stale lease is removed")
 	}
 
@@ -1080,7 +1080,7 @@ struct DocumentConflictTests {
 		await (try await library.createBudget(Self.household, saveAs: file)).close()
 		try await library.grantFolder(documents, for: file)
 		let now = leaseClock.now
-		let theirs = Lease(device: "Other Mac", budgetID: try header(of: file).budgetId, since: now, heartbeat: now)
+		let theirs = Lease(device: "Other Mac", deviceID: "other-mac", budgetID: try header(of: file).budgetId, since: now, heartbeat: now)
 		try Lease.encoder.encode(theirs).write(to: Lease.url(for: file))
 
 		func workingFolders() throws -> [URL] {
@@ -1102,7 +1102,7 @@ struct DocumentConflictTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
 		let beat = leaseClock.now.addingTimeInterval(-(Lease.staleAfter - 1))
-		let dead = Lease(device: "Other Mac", budgetID: try header(of: file).budgetId, since: beat, heartbeat: beat)
+		let dead = Lease(device: "Other Mac", deviceID: "other-mac", budgetID: try header(of: file).budgetId, since: beat, heartbeat: beat)
 		try Lease.encoder.encode(dead).write(to: Lease.url(for: file))
 		await #expect(throws: DocumentError.leasedElsewhere(device: "Other Mac", since: beat)) {
 			_ = try await library.open(document: file)

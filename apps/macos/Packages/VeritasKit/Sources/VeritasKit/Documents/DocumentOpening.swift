@@ -58,6 +58,17 @@ public enum DocumentOpening {
 		key(first) == key(second)
 	}
 
+	/// The same file on disk, whatever the path's spelling: a different case
+	/// on a case-insensitive volume, or a hard link. Paths when either is missing.
+	public static func sameItem(_ first: URL, _ second: URL) -> Bool {
+		if sameFile(first, second) { return true }
+		let key = URLResourceKey.fileResourceIdentifierKey
+		guard let one = try? first.resourceValues(forKeys: [key]).fileResourceIdentifier,
+			let other = try? second.resourceValues(forKeys: [key]).fileResourceIdentifier
+		else { return false }
+		return one.isEqual(other)
+	}
+
 	static func key(_ url: URL) -> String {
 		url.standardizedFileURL.resolvingSymlinksInPath().path(percentEncoded: false)
 	}

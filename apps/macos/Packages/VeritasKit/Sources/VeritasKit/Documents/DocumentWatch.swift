@@ -23,6 +23,7 @@ actor DocumentWatch {
 	private let watching: any FolderWatching
 	private let clock: LeaseClock
 	private let device: String
+	private let deviceID: String
 	private let found: @Sendable (WatchFinding) -> Void
 	private var folder: URL?
 	private var accessing = false
@@ -40,6 +41,7 @@ actor DocumentWatch {
 		watching: any FolderWatching,
 		clock: LeaseClock,
 		device: String,
+		deviceID: String,
 		found: @escaping @Sendable (WatchFinding) -> Void
 	) {
 		self.saver = saver
@@ -48,6 +50,7 @@ actor DocumentWatch {
 		self.watching = watching
 		self.clock = clock
 		self.device = device
+		self.deviceID = deviceID
 		self.found = found
 	}
 
@@ -116,9 +119,11 @@ actor DocumentWatch {
 	/// working copy has nothing unsaved and the file descends from the
 	/// generation it last saw. Anything else is a conflict.
 	func checkBookmarked(_ here: URL) async {
+		guard await saver.binding.stopped == nil, case .valid(let onDisk)? = try? files.readHeader(at: here) else { return }
+		// Read after the header: the coordinated read waits behind this Mac's
+		// own save, which records its generation as pending before the swap.
 		let binding = await saver.binding
 		guard binding.stopped == nil, let last = binding.lastGeneration,
-			case .valid(let onDisk)? = try? files.readHeader(at: here),
 			onDisk.generation != last, onDisk.generation != binding.pendingGeneration
 		else { return }
 		if onDisk.lineage.contains(last), !(await autosave.holdsUnsavedWork()) {
@@ -159,7 +164,7 @@ actor DocumentWatch {
 		if let leaseURL, !DocumentOpening.sameFile(leaseURL, url) { removeLease() }
 		// Whole seconds, as the file keeps them, so this window knows its own lease when it reads it back.
 		let now = Date(timeIntervalSince1970: clock.now().timeIntervalSince1970.rounded(.down))
-		var lease = lease ?? Lease(device: device, budgetID: budgetID, since: now, heartbeat: now)
+		var lease = lease ?? Lease(device: device, deviceID: deviceID, budgetID: budgetID, since: now, heartbeat: now)
 		lease.heartbeat = now
 		lease.budgetID = budgetID
 		guard let data = try? Lease.encoder.encode(lease), (try? files.write(data, to: url)) != nil else { return }
@@ -172,7 +177,7 @@ actor DocumentWatch {
 	private func removeLease() {
 		guard let leaseURL, let lease else { return }
 		if let data = files.contents(of: leaseURL), let found = try? Lease.decoder.decode(Lease.self, from: data),
-			found.device == lease.device, found.since == lease.since {
+			found.deviceID == lease.deviceID, found.since == lease.since {
 			files.remove(leaseURL)
 		}
 		self.leaseURL = nil

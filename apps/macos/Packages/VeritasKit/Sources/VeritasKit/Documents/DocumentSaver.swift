@@ -200,14 +200,17 @@ public actor DocumentSaver {
 	}
 
 	/// The person kept this Mac's version: the one place a stop is lifted
-	/// (D85 section 4, Ryan 2026-12-14). `setAside` is the other version as
-	/// it was set aside, when it was the bookmarked file itself, so the next
-	/// save replaces exactly that and stops again if it changed since.
-	public func keepThisMacsVersion(setAside: DocumentHeader?) throws {
+	/// (D85 section 4, Ryan 2026-12-14). `other` is the version set aside,
+	/// `nil` when it was gone. When it was the bookmarked file itself, the
+	/// next save replaces exactly that and stops again if it changed since.
+	public func keepThisMacsVersion(settingAside other: DocumentHeader?, fromTheFile: Bool) throws {
 		guard binding.stopped != nil else { return }
 		var lifted = binding
 		lifted.stopped = nil
-		if let setAside { lifted.lastGeneration = setAside.generation }
+		if let other {
+			if fromTheFile { lifted.lastGeneration = other.generation }
+			lifted.setAside = Array(((lifted.setAside ?? []) + [other.generation]).suffix(16))
+		}
 		// Straight to the store: persist() would adopt the stored stop back.
 		try store.save(lifted)
 		binding = lifted

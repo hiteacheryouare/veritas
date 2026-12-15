@@ -63,6 +63,7 @@ public actor Autosave {
 	/// never misses it.
 	private let commits = Locked(0)
 	private var commitsSeen = 0
+	private var finished = false
 
 	public init(saver: DocumentSaver, clock: SaveClock = .system, reported: @escaping @Sendable (SaveOutcome, DocumentNotice?) -> Void = { _, _ in }) {
 		self.saver = saver
@@ -145,9 +146,24 @@ public actor Autosave {
 		return outcome
 	}
 
+	/// Called once the core has closed, so no commit can come after it:
+	/// whether the file lacks anything the working copy holds. Nothing is
+	/// scheduled again.
+	public func closeOut() -> Bool {
+		finished = true
+		let counted = commits.value
+		if counted > commitsSeen {
+			commitsSeen = counted
+			schedule.committed(at: clock.now())
+		}
+		timer?.cancel()
+		timer = nil
+		return schedule.hasUnsaved || running != nil
+	}
+
 	private func reschedule() {
 		timer?.cancel()
-		guard let due = schedule.due else {
+		guard !finished, let due = schedule.due else {
 			timer = nil
 			return
 		}

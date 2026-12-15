@@ -128,7 +128,7 @@ struct ConflictReader {
 	func conflictedCopy(in folder: URL, besides here: URL, of binding: DocumentBinding) -> URL? {
 		files.documents(in: folder).first { file in
 			guard !DocumentOpening.sameFile(file, here), case .valid(let header)? = try? files.readHeader(at: file) else { return false }
-			return header.budgetId == binding.budgetID && !binding.hasSeen(header.generation)
+			return header.budgetId == binding.budgetID && !binding.hasSeen(header.generation) && !binding.wasSetAside(header.generation)
 		}
 	}
 
@@ -136,7 +136,7 @@ struct ConflictReader {
 	func cloudVersion(of here: URL, binding: DocumentBinding) -> URL? {
 		files.unresolvedConflictVersions(of: here).first { version in
 			guard case .valid(let header)? = try? files.readHeader(at: version) else { return false }
-			return !binding.hasSeen(header.generation)
+			return !binding.hasSeen(header.generation) && !binding.wasSetAside(header.generation)
 		}
 	}
 }

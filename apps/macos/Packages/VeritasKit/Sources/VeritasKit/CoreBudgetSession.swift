@@ -30,7 +30,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		_ = try await Core.run { try session.subscribe(listener: relay) }
 		let reload = Locked(false)
 		let watch = DocumentWatch(
-			saver: saver, autosave: autosave, files: folders.files, watching: folders.watching, clock: folders.leaseClock, device: folders.device
+			saver: saver, autosave: autosave, files: folders.files, watching: folders.watching, clock: folders.leaseClock, device: folders.device,
+			deviceID: folders.deviceID
 		) { [weak self] finding in
 			if finding == .reload { reload.set(true) }
 			Task {
@@ -47,17 +48,19 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		await link.watch.start(folder: folder)
 	}
 
-	/// The notice and the conflict cards, read again from the saver. A stop
-	/// builds the cards once, since they read the other version's file.
+	/// The notice and the conflict cards, read again from the saver. The
+	/// cards read the other version's file, so they are built once per stop,
+	/// and again when a choice was made and the save after it stopped too.
 	func refreshDocumentState() async {
 		guard let link = link.value else { return }
 		link.notice.set(await link.saver.notice)
-		guard await link.saver.isStopped else {
+		guard let stop = await link.saver.binding.stopped else {
 			link.conflict.set(nil)
 			return
 		}
-		guard link.conflict.value == nil else { return }
+		guard link.conflict.value == nil || link.conflictStop.value != stop else { return }
 		link.conflict.set(await conflict(of: link))
+		link.conflictStop.set(stop)
 	}
 
 	/// iCloud's own conflict versions are asked about with or without the
@@ -329,15 +332,20 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	}
 
 	func close() async {
-		if let link = link.value {
-			await link.autosave.flush()
-			let unsaved = await link.autosave.hasUnsaved
-			await link.saver.markClosed(cleanly: !unsaved)
+		let link = link.value
+		if let link {
 			await link.watch.stop()
-			await link.saver.release()
+			await link.autosave.flush()
 		}
 		let session = session
 		_ = try? await Core.run { try session.close() }
+		if let link {
+			// Read only now: an edit can still commit while the closing save
+			// runs, and the file lacks it.
+			let unsaved = await link.autosave.closeOut()
+			await link.saver.markClosed(cleanly: !unsaved)
+			await link.saver.release()
+		}
 		if let scratch { try? FileManager.default.removeItem(at: scratch) }
 	}
 
@@ -884,6 +892,8 @@ final class DocumentLink: Sendable {
 	let watch: DocumentWatch
 	let folders: DocumentFolders
 	let conflict = Locked<DocumentConflict?>(nil)
+	/// The stop the cards were built for.
+	let conflictStop = Locked<DocumentStop?>(nil)
 	/// The file moved on and the working copy had nothing unsaved.
 	let reload: Locked<Bool>
 
@@ -906,6 +916,7 @@ struct DocumentFolders: Sendable {
 	let watching: any FolderWatching
 	let leaseClock: LeaseClock
 	let device: String
+	let deviceID: String
 	let grants: FolderGrants
 
 	/// The document's folder as its grant resolves, `nil` without one.

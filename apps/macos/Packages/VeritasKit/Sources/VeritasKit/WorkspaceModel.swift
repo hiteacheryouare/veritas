@@ -350,7 +350,8 @@ public final class WorkspaceModel {
 	public func keep(_ side: ConflictSide) async {
 		guard let session, let conflict, !isResolvingConflict else { return }
 		var destination: URL?
-		if !conflict.watchesFolder {
+		// A version that's gone has nothing to set aside.
+		if !conflict.watchesFolder, conflict.other.isReadable {
 			guard let chosen = await panels.setAsideLocation(suggesting: conflict.setAsideName, in: conflict.folder) else { return }
 			destination = chosen
 		}

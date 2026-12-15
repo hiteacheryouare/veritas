@@ -44,6 +44,9 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// crash is saved first on the next open.
 	public var closedCleanly: Bool
 	public var stopped: DocumentStop?
+	/// Generations of the other version this Mac set aside when it kept its
+	/// own, so a copy left behind is never asked about again.
+	public var setAside: [String]?
 
 	public init(
 		id: String,
@@ -75,6 +78,10 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// Whether the file whose lineage this is has carried `generation`.
 	public func hasSeen(_ generation: String) -> Bool {
 		lineage.contains(generation)
+	}
+
+	public func wasSetAside(_ generation: String) -> Bool {
+		setAside?.contains(generation) == true
 	}
 }
 

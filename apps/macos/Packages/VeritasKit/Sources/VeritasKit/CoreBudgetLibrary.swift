@@ -10,6 +10,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// The folders Veritas may watch for copies made on other Macs.
 	public let grants: FolderGrants
 	private let device: String
+	private let deviceID: String
 	private let clock: SaveClock
 	private let watching: any FolderWatching
 	private let leaseClock: LeaseClock
@@ -22,11 +23,13 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		clock: SaveClock = .system,
 		grants: FolderGrants? = nil,
 		watching: any FolderWatching = SystemFolderWatching(),
-		leaseClock: LeaseClock = .system
+		leaseClock: LeaseClock = .system,
+		deviceID: String? = nil
 	) {
 		self.workingCopies = BindingStore(root: workingCopies)
 		self.files = files
 		self.device = device
+		self.deviceID = deviceID ?? DeviceID.stored(in: workingCopies.deletingLastPathComponent())
 		self.clock = clock
 		self.grants = grants ?? FolderGrants(file: workingCopies.deletingLastPathComponent().appending(path: "FolderGrants.json"))
 		self.watching = watching
@@ -34,7 +37,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	}
 
 	private var folders: DocumentFolders {
-		DocumentFolders(files: files, watching: watching, leaseClock: leaseClock, device: device, grants: grants)
+		DocumentFolders(files: files, watching: watching, leaseClock: leaseClock, device: device, deviceID: deviceID, grants: grants)
 	}
 
 	public func open(document: URL) async throws -> any BudgetSession {
@@ -77,7 +80,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		guard let folder = grants.resolve(url.deletingLastPathComponent(), files: files) else { return nil }
 		let accessing = files.startAccessing(folder)
 		defer { if accessing { files.stopAccessing(folder) } }
-		return Lease.blocking(at: url, budgetID: budgetID, device: device, now: leaseClock.now(), files: files)
+		return Lease.blocking(at: url, budgetID: budgetID, deviceID: deviceID, now: leaseClock.now(), files: files)
 	}
 
 	private func open(_ url: URL, mode: OpenMode) async throws -> CoreBudgetSession {
@@ -458,10 +461,18 @@ extension CoreBudgetLibrary {
 	/// keeping the other loads it into a new working copy that takes this
 	/// one's snapshots.
 	public func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt chosen: URL?) async throws -> ConflictResolution {
-		guard let core = session as? CoreBudgetSession, let link = core.document, await link.saver.isStopped,
-			let source = await core.conflictSource(of: link)
+		guard let core = session as? CoreBudgetSession, let link = core.document, await link.saver.isStopped
 		else { throw DocumentError.io("There's no conflict to resolve.") }
 		let here = await link.saver.locate()
+		guard let source = await core.conflictSource(of: link), files.exists(source.url) else {
+			// Deleted, or resolved on another Mac: there's nothing left to set aside.
+			guard side == .thisMac else { throw DocumentError.io(DocumentWords.otherVersionGone) }
+			try await keepThisMacs(in: core, link: link, settingAside: nil, fromTheFile: false)
+			return ConflictResolution(session: core)
+		}
+		if let chosen, [here, source.url].contains(where: { DocumentOpening.sameItem($0, chosen) }) {
+			throw DocumentError.io(DocumentWords.setAsideOverAVersion(chosen.lastPathComponent))
+		}
 		let folder = here.deletingLastPathComponent()
 		let granted = grants.resolve(folder, files: files)
 		guard let destination = chosen ?? granted.map({ _ in folder.appending(path: folders.setAsideName(for: DocumentNames.name(of: here), in: folder)) }) else {
@@ -473,7 +484,7 @@ extension CoreBudgetLibrary {
 		defer { staging.remove() }
 
 		let notKept: URL
-		var setAsideFrom: DocumentHeader?
+		var other: DocumentHeader?
 		switch side {
 		case .thisMac:
 			notKept = staging.url.appending(path: "other.\(DocumentNames.fileExtension)")
@@ -481,7 +492,7 @@ extension CoreBudgetLibrary {
 			guard case .valid(let header) = try files.uncoordinatedHeader(at: notKept) else {
 				throw DocumentError.refused(DocumentWords.refused(source.url.lastPathComponent, reason: "it can't be read"))
 			}
-			setAsideFrom = header
+			other = header
 		case .other:
 			notKept = staging.url.appending(path: "this-mac.\(DocumentNames.fileExtension)")
 			_ = try await core.writeDocument(to: notKept, device: device)
@@ -493,16 +504,15 @@ extension CoreBudgetLibrary {
 			var warning: String?
 			switch source {
 			case .bookmarked:
-				try await link.saver.keepThisMacsVersion(setAside: setAsideFrom)
-			case .file(let other):
-				try await link.saver.keepThisMacsVersion(setAside: nil)
-				warning = trashIfUnchanged(other, since: setAsideFrom?.generation, setAside: destination)
-			case .cloudVersion:
-				files.markConflictVersionsResolved(of: here)
-				try await link.saver.keepThisMacsVersion(setAside: nil)
+				try await keepThisMacs(in: core, link: link, settingAside: other, fromTheFile: true)
+			case .file(let file):
+				// Gone before the stop lifts, so a scan in between still sees the stop.
+				warning = trashIfUnchanged(file, since: other?.generation, setAside: destination)
+				try await keepThisMacs(in: core, link: link, settingAside: other, fromTheFile: false)
+			case .cloudVersion(let version):
+				files.markConflictVersionResolved(version, of: here)
+				try await keepThisMacs(in: core, link: link, settingAside: other, fromTheFile: false)
 			}
-			await link.autosave.saveNow()
-			await core.refreshDocumentState()
 			return ConflictResolution(session: core, warning: warning)
 		case .other:
 			let binding = await link.saver.binding
@@ -511,20 +521,31 @@ extension CoreBudgetLibrary {
 			switch source {
 			case .bookmarked(let url):
 				kept = url
-			case .file(let other):
-				kept = other
+			case .file(let file):
+				kept = file
 				if case .valid(let onDisk)? = try? files.readHeader(at: here), binding.hasSeen(onDisk.generation) {
 					warning = trashIfUnchanged(here, since: onDisk.generation, setAside: destination)
 				}
 			case .cloudVersion(let version):
 				kept = here
 				try swapIn(version, at: here, expecting: binding)
-				files.markConflictVersionsResolved(of: here)
+				files.markConflictVersionResolved(version, of: here)
 			}
 			await core.close()
 			let reopened = try await adopt(kept, replacing: binding)
 			return ConflictResolution(session: reopened, warning: warning)
 		}
+	}
+
+	/// Lifts the stop and saves this Mac's version at once. The working copy
+	/// counts as unsaved until a save lands, so a failed save is tried again
+	/// on close, and a close that can't save leaves the binding unclean.
+	private func keepThisMacs(in core: CoreBudgetSession, link: DocumentLink, settingAside other: DocumentHeader?, fromTheFile: Bool) async throws {
+		try await link.saver.keepThisMacsVersion(settingAside: other, fromTheFile: fromTheFile)
+		link.conflict.set(nil)
+		await link.autosave.carryUnsaved()
+		await link.autosave.saveNow()
+		await core.refreshDocumentState()
 	}
 
 	/// The version not kept, under a new budget id, at `destination`. A name
@@ -546,9 +567,14 @@ extension CoreBudgetLibrary {
 	/// only while it still holds that version: a save from elsewhere since
 	/// keeps it, and the scan finds it again.
 	private func trashIfUnchanged(_ file: URL, since generation: String?, setAside: URL) -> String? {
-		guard case .valid(let onDisk)? = try? files.readHeader(at: file), onDisk.generation == generation else { return nil }
 		do {
-			try files.trash(file)
+			try files.trash(file) { writable in
+				guard case .valid(let onDisk) = try files.uncoordinatedHeader(at: writable), onDisk.generation == generation else {
+					throw ChangedSince()
+				}
+			}
+			return nil
+		} catch is ChangedSince {
 			return nil
 		} catch {
 			return DocumentWords.notTrashedAfterChoice(file.lastPathComponent, setAside: setAside.lastPathComponent)
@@ -585,6 +611,8 @@ extension CoreBudgetLibrary {
 		return session
 	}
 }
+
+private struct ChangedSince: Error {}
 
 /// The crash sweep runs once per launch, whichever window asks first, and
 /// every other window waits for it before opening anything.

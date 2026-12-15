@@ -96,6 +96,12 @@ public enum DocumentWords {
 		return count == 1 ? "1 transaction" : "\(count.formatted()) transactions"
 	}
 
+	public static let otherVersionGone = "The other version is gone, so only this Mac's can be kept."
+
+	public static func setAsideOverAVersion(_ file: String) -> String {
+		"\(file) holds one of the two versions. Choose another name for the version you don't keep."
+	}
+
 	public static func notTrashedAfterChoice(_ file: String, setAside: String) -> String {
 		"Veritas saved the other version as \(setAside), but couldn't move \(file) to the Trash. Move it there yourself."
 	}

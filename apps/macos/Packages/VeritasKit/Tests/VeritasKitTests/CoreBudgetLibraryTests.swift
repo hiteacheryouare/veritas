@@ -973,6 +973,11 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		try fault(afterSwap)
 	}
 
+	func trash(_ url: URL, check: (URL) throws -> Void) throws {
+		try check(url)
+		try trash(url)
+	}
+
 	func trash(_ url: URL) throws {
 		guard let trashFolder else { return try system.trash(url) }
 		try FileManager.default.createDirectory(at: trashFolder, withIntermediateDirectories: true)
@@ -992,9 +997,9 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	func documents(in folder: URL) -> [URL] { system.documents(in: folder) }
 	func isUbiquitous(_ url: URL) -> Bool { !cloudVersions.isEmpty || system.isUbiquitous(url) }
 	func unresolvedConflictVersions(of url: URL) -> [URL] { cloudVersions }
-	func markConflictVersionsResolved(of url: URL) {
+	func markConflictVersionResolved(_ version: URL, of url: URL) {
 		lock.withLock {
-			_cloudVersions = []
+			_cloudVersions.removeAll { DocumentOpening.sameFile($0, version) }
 			_resolvedCloudVersions += 1
 		}
 	}
