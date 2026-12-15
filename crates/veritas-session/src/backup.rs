@@ -2,12 +2,12 @@ use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use veritas_actual::DocumentExport;
 use veritas_domain::{CoreError, ReadOnlyReason};
 use veritas_store::WorkingCopy;
 
-use crate::fsio::{io_error, reserve_partial, sweep_stale_partials, sync_dir};
+use crate::fsio::{io_error, is_stale, reserve_partial, sweep_stale_partials, sync_dir};
 use crate::retention::{Tier, newest_of_each_period};
 
 /// Which backups a budget's folder keeps (D85 decisions, 2026-12-14): the
@@ -214,17 +214,93 @@ pub fn write_backup_with(
 	Ok(target)
 }
 
-fn read_marker(folder: &Path) -> Option<String> {
-	fs::read_to_string(folder.join(ID_MARKER))
-		.ok()
-		.map(|text| text.trim().to_owned())
+/// Who a backup folder belongs to: the budget's id, and the name its files
+/// carry now, so a renamed budget's folder and files can follow the rename.
+struct Marker {
+	id: String,
+	name: String,
 }
 
-/// The folder inside `root` that holds this budget's backups: named after
-/// the budget, or after the budget and the start of its id when another
-/// budget with the same name already has that folder. `create` makes it (and
-/// marks it as this budget's) when it doesn't exist; without it, `None`
-/// means the budget has no folder yet.
+impl Marker {
+	fn read(folder: &Path) -> Option<Marker> {
+		let path = folder.join(ID_MARKER);
+		if !fs::symlink_metadata(&path).ok()?.is_file() {
+			return None;
+		}
+		let text = fs::read_to_string(path).ok()?;
+		let mut lines = text.lines();
+		let id = lines.next()?.trim().to_owned();
+		let name = lines.next()?.to_owned();
+		(!id.is_empty()).then_some(Marker { id, name })
+	}
+
+	fn text(&self) -> String {
+		format!("{}\n{}\n", self.id, self.name)
+	}
+
+	fn create_new(&self, folder: &Path) -> Result<(), CoreError> {
+		let marker = folder.join(ID_MARKER);
+		File::options()
+			.write(true)
+			.create_new(true)
+			.open(&marker)
+			.and_then(|mut file| {
+				file.write_all(self.text().as_bytes())
+					.and_then(|()| file.sync_all())
+			})
+			.map_err(io_error("write", &marker))
+	}
+
+	fn replace(&self, folder: &Path) -> Result<(), CoreError> {
+		let marker = folder.join(ID_MARKER);
+		let (partial, file) = reserve_partial(folder, "veritas-budget-id")?;
+		drop(file);
+		let written = fs::write(&partial, self.text())
+			.and_then(|()| fs::rename(&partial, &marker))
+			.map_err(io_error("write", &marker));
+		if written.is_err() {
+			let _ = fs::remove_file(&partial);
+		}
+		written
+	}
+}
+
+/// A folder, not a link to one: Veritas never follows a link out of the
+/// backup folder.
+fn is_real_folder(path: &Path) -> bool {
+	fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
+}
+
+/// The folder in `root` that this budget's marker is in, whatever it's
+/// called now.
+fn marked_folder(root: &Path, budget_id: &str) -> Result<Option<(PathBuf, Marker)>, CoreError> {
+	let mut found = Vec::new();
+	for entry in fs::read_dir(root).map_err(io_error("read", root))? {
+		let path = entry.map_err(io_error("read", root))?.path();
+		if !is_real_folder(&path) {
+			continue;
+		}
+		if let Some(marker) = Marker::read(&path).filter(|marker| marker.id == budget_id) {
+			found.push((path, marker));
+		}
+	}
+	found.sort_by(|a, b| a.0.cmp(&b.0));
+	Ok(found.into_iter().next())
+}
+
+/// `name`, then `name 2`, `name 3`…
+fn folder_candidates(name: &str) -> impl Iterator<Item = String> + '_ {
+	std::iter::once(name.to_owned()).chain((2..).map(move |n| format!("{name} {n}")))
+}
+
+/// The folder inside `root` that holds this budget's backups: the one marked
+/// with the budget's id, wherever it is and whatever it's called. Veritas
+/// only ever uses a folder it made itself: a folder or link that's already
+/// there, such as one of the user's own, is stepped around by taking the next
+/// free name (`Home 2`), because Actual names its exports the way backups
+/// are named and pruning would otherwise delete them. `create` makes the
+/// folder, and renames a marked one whose budget has been renamed; without
+/// it, `None` means the budget has no folder yet.
 pub fn budget_folder(
 	root: &Path,
 	name: &str,
@@ -232,60 +308,153 @@ pub fn budget_folder(
 	create: bool,
 ) -> Result<Option<PathBuf>, CoreError> {
 	check_folder(root)?;
-	let short: String = budget_id.chars().take(8).collect();
-	let candidates = [
-		name.to_owned(),
-		format!("{name} ({short})"),
-		format!("{name} ({budget_id})"),
-	];
-	for candidate in candidates {
+	if let Some((folder, marker)) = marked_folder(root, budget_id)? {
+		if create && marker.name != name {
+			return follow_rename(root, folder, &marker, name).map(Some);
+		}
+		return Ok(Some(folder));
+	}
+	if !create {
+		return Ok(None);
+	}
+	for candidate in folder_candidates(name) {
 		let folder = root.join(&candidate);
-		match fs::metadata(&folder) {
-			Ok(metadata) if metadata.is_dir() => match read_marker(&folder) {
-				Some(owner) if owner != budget_id => continue,
-				Some(_) => return Ok(Some(folder)),
-				None if create => {
-					write_marker(&folder, budget_id)?;
-					return Ok(Some(folder));
+		match fs::create_dir(&folder) {
+			Ok(()) => {
+				let marker = Marker {
+					id: budget_id.to_owned(),
+					name: name.to_owned(),
+				};
+				if let Err(error) = marker.create_new(&folder) {
+					let _ = fs::remove_dir(&folder);
+					return Err(error);
 				}
-				None => return Ok(Some(folder)),
-			},
-			Ok(_) => continue,
-			Err(error) if error.kind() == ErrorKind::NotFound => {
-				if !create {
-					return Ok(None);
-				}
-				fs::create_dir(&folder).map_err(io_error("create", &folder))?;
-				write_marker(&folder, budget_id)?;
 				return Ok(Some(folder));
 			}
-			Err(error) => return Err(io_error("open", &folder)(error)),
+			Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+			Err(error) => return Err(io_error("create", &folder)(error)),
 		}
 	}
-	Err(CoreError::Io(format!(
-		"every backup folder name for {name} in {} is taken",
-		root.display()
-	)))
+	unreachable!("folder_candidates never ends")
 }
 
-fn write_marker(folder: &Path, budget_id: &str) -> Result<(), CoreError> {
-	let marker = folder.join(ID_MARKER);
-	fs::write(&marker, budget_id).map_err(io_error("write", &marker))
+/// The budget was renamed: its folder takes the new name (or the next free
+/// one), and its files in it do too, so pruning still sees its history.
+fn follow_rename(
+	root: &Path,
+	folder: PathBuf,
+	marker: &Marker,
+	name: &str,
+) -> Result<PathBuf, CoreError> {
+	let mut target = folder.clone();
+	for candidate in folder_candidates(name) {
+		let path = root.join(candidate);
+		if path == folder {
+			break;
+		}
+		if fs::symlink_metadata(&path).is_err() {
+			fs::rename(&folder, &path).map_err(io_error("rename", &folder))?;
+			target = path;
+			break;
+		}
+	}
+	for entry in fs::read_dir(&target).map_err(io_error("read", &target))? {
+		let file = entry.map_err(io_error("read", &target))?.file_name();
+		let file = file.to_string_lossy();
+		let Some((day, kind)) = parse_backup_file_name(&file, &marker.name) else {
+			continue;
+		};
+		let renamed = target.join(backup_file_name(name, day, kind));
+		if fs::symlink_metadata(&renamed).is_err() {
+			let _ = fs::rename(target.join(file.as_ref()), renamed);
+		}
+	}
+	Marker {
+		id: marker.id.clone(),
+		name: name.to_owned(),
+	}
+	.replace(&target)?;
+	Ok(target)
 }
 
-/// Whether the budget's folder already holds the `.veritas` copy for `day`,
-/// the file every run writes.
+/// How often a backup is due: once a day, or once in each ISO week.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cadence {
+	Daily,
+	Weekly,
+}
+
+/// What it takes to ask whether a backup is due, read out of the session so
+/// the question, which reads the backup folder, is asked without it.
+#[derive(Clone, Debug)]
+pub struct BackupProbe {
+	pub root: PathBuf,
+	pub name: String,
+	pub budget_id: String,
+}
+
+impl BackupProbe {
+	/// Whether the budget's folder lacks a `.veritas` copy for `day` (or, for
+	/// a weekly cadence, for `day`'s ISO week), the file every run writes.
+	pub fn is_due(&self, day: NaiveDate, cadence: Cadence) -> Result<bool, CoreError> {
+		has_backup(&self.root, &self.name, &self.budget_id, day, cadence).map(|exists| !exists)
+	}
+}
+
+/// Whether the budget's folder already holds the `.veritas` copy a run on
+/// `day` would make.
 pub fn has_backup(
 	root: &Path,
 	name: &str,
 	budget_id: &str,
 	day: NaiveDate,
+	cadence: Cadence,
 ) -> Result<bool, CoreError> {
-	let Some(folder) = budget_folder(root, name, budget_id, false)? else {
+	check_folder(root)?;
+	let Some((folder, _)) = marked_folder(root, budget_id)? else {
 		return Ok(false);
 	};
-	let file = backup_file_name(name, day, BackupKind::Document);
-	Ok(folder.join(file).is_file())
+	if cadence == Cadence::Daily {
+		let file = backup_file_name(name, day, BackupKind::Document);
+		return Ok(folder.join(file).is_file());
+	}
+	let week = day.iso_week();
+	Ok(fs::read_dir(&folder)
+		.map_err(io_error("read", &folder))?
+		.flatten()
+		.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+		.filter_map(|entry| parse_backup_file_name(&entry.file_name().to_string_lossy(), name))
+		.any(|(found, kind)| kind == BackupKind::Document && found.iso_week() == week))
+}
+
+/// Deletes hidden temp files that a crashed run left for this budget's own
+/// backup names, whatever the day. Ones younger than an hour may still be
+/// filling and stay.
+fn sweep_backup_partials(folder: &Path, name: &str) {
+	let Ok(entries) = fs::read_dir(folder) else {
+		return;
+	};
+	for entry in entries.flatten() {
+		let file_name = entry.file_name();
+		let file_name = file_name.to_string_lossy();
+		let Some(rest) = file_name
+			.strip_prefix('.')
+			.and_then(|rest| rest.strip_suffix(".partial"))
+		else {
+			continue;
+		};
+		let Some((backup, tail)) = rest.rsplit_once('.') else {
+			continue;
+		};
+		let counter = tail.split_once('-').is_some_and(|(pid, n)| {
+			!pid.is_empty()
+				&& !n.is_empty()
+				&& pid.bytes().chain(n.bytes()).all(|b| b.is_ascii_digit())
+		});
+		if counter && parse_backup_file_name(backup, name).is_some() && is_stale(&entry) {
+			let _ = fs::remove_file(entry.path());
+		}
+	}
 }
 
 /// What one backup run needs once the committed budget has been copied out
@@ -315,6 +484,9 @@ pub struct BackupResult {
 	/// The generation the copy carries, for the shell to remember it as
 	/// one this Mac made.
 	pub document_generation: Option<String>,
+	/// The days of the `.veritas` copies this run's pruning deleted, so the
+	/// shell can forget the generations they held.
+	pub pruned_document_days: Vec<NaiveDate>,
 	/// What went wrong, in words for Ryan: the first thing that failed.
 	pub problem: Option<String>,
 }
@@ -326,6 +498,7 @@ impl BackupResult {
 			actual: None,
 			document: None,
 			document_generation: None,
+			pruned_document_days: Vec::new(),
 			problem: Some(problem.to_string()),
 		}
 	}
@@ -371,6 +544,7 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 		actual: None,
 		document: None,
 		document_generation: None,
+		pruned_document_days: Vec::new(),
 		problem: None,
 	};
 	let mut written = Vec::new();
@@ -402,7 +576,13 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 		}
 	}
 
-	prune_backups(&folder, &plan.name, &written);
+	result.pruned_document_days = prune_backups(&folder, &plan.name, &written)
+		.iter()
+		.filter_map(|file| parse_backup_file_name(file, &plan.name))
+		.filter(|(_, kind)| *kind == BackupKind::Document)
+		.map(|(day, _)| day)
+		.collect();
+	sweep_backup_partials(&folder, &plan.name);
 	result
 }
 
@@ -617,6 +797,17 @@ mod tests {
 		}
 	}
 
+	fn age(path: &Path) {
+		fs::File::options()
+			.write(true)
+			.open(path)
+			.unwrap()
+			.set_modified(
+				std::time::SystemTime::now() - std::time::Duration::from_secs(2 * 60 * 60),
+			)
+			.unwrap();
+	}
+
 	fn scratch(label: &str) -> PathBuf {
 		static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 		let path = std::env::temp_dir().join(format!(
@@ -714,7 +905,7 @@ mod tests {
 
 		assert_eq!(first, root.join("Home"));
 		assert_eq!(again, first);
-		assert_eq!(second, root.join("Home (bbbbbbbb)"));
+		assert_eq!(second, root.join("Home 2"));
 		assert_eq!(
 			budget_folder(&root, "Home", "bbbbbbbb-2222", false).unwrap(),
 			Some(second)
@@ -727,22 +918,67 @@ mod tests {
 	}
 
 	#[test]
-	fn a_folder_the_user_made_is_adopted_only_when_asked_to_create() {
+	fn a_folder_the_user_made_is_never_claimed_or_pruned() {
+		// R-REL-4: Actual names its own exports like backups, so a folder of
+		// them that happens to be named after the budget must be left alone.
 		let root = scratch("adopt");
-		fs::create_dir(root.join("Home")).unwrap();
-		fs::write(root.join("Home").join("mine.txt"), b"x").unwrap();
+		let theirs = root.join("Home");
+		fs::create_dir(&theirs).unwrap();
+		for day in every_day("2026-02-01", "2026-02-28") {
+			fs::write(
+				theirs.join(backup_file_name("Home", day, BackupKind::Actual)),
+				b"mine",
+			)
+			.unwrap();
+		}
 
 		assert_eq!(
 			budget_folder(&root, "Home", "aaaaaaaa-1111", false).unwrap(),
-			Some(root.join("Home"))
+			None
 		);
-		assert!(!root.join("Home").join(ID_MARKER).exists());
-		budget_folder(&root, "Home", "aaaaaaaa-1111", true).unwrap();
-		assert_eq!(
-			read_marker(&root.join("Home")).as_deref(),
-			Some("aaaaaaaa-1111")
-		);
+		let folder = budget_folder(&root, "Home", "aaaaaaaa-1111", true)
+			.unwrap()
+			.unwrap();
+		assert_eq!(folder, root.join("Home 2"));
+		assert!(!theirs.join(ID_MARKER).exists());
+		prune_backups(&folder, "Home", &BackupKind::ALL);
+		assert_eq!(fs::read_dir(&theirs).unwrap().count(), 28);
 		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[cfg(unix)]
+	#[test]
+	fn a_link_to_a_folder_is_never_followed() {
+		let root = scratch("link");
+		let outside = scratch("link-outside");
+		for day in every_day("2026-02-01", "2026-02-28") {
+			fs::write(
+				outside.join(backup_file_name("Home", day, BackupKind::Actual)),
+				b"mine",
+			)
+			.unwrap();
+		}
+		std::os::unix::fs::symlink(&outside, root.join("Home")).unwrap();
+		Marker {
+			id: "aaaaaaaa-1111".to_owned(),
+			name: "Home".to_owned(),
+		}
+		.create_new(&outside)
+		.unwrap();
+
+		let folder = budget_folder(&root, "Home", "aaaaaaaa-1111", true)
+			.unwrap()
+			.unwrap();
+
+		assert_eq!(
+			folder,
+			root.join("Home 2"),
+			"the link, marked or not, isn't used"
+		);
+		assert!(folder.is_dir());
+		assert_eq!(fs::read_dir(&outside).unwrap().count(), 29);
+		let _ = fs::remove_dir_all(&root);
+		let _ = fs::remove_dir_all(&outside);
 	}
 
 	#[test]
@@ -752,9 +988,103 @@ mod tests {
 		let folder = budget_folder(&root, "Home", "aaaaaaaa-1111", true)
 			.unwrap()
 			.unwrap();
-		assert_eq!(folder, root.join("Home (aaaaaaaa)"));
+		assert_eq!(folder, root.join("Home 2"));
 		assert_eq!(fs::read(root.join("Home")).unwrap(), b"a file");
 		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_renamed_budgets_folder_and_files_follow_it_and_stay_prunable() {
+		// R-REL-4
+		let root = scratch("rename");
+		let id = "aaaaaaaa-1111";
+		let old = budget_folder(&root, "Home", id, true).unwrap().unwrap();
+		for day in every_day("2026-01-01", "2026-12-14") {
+			fs::write(
+				old.join(backup_file_name("Home", day, BackupKind::Actual)),
+				b"z",
+			)
+			.unwrap();
+		}
+		fs::create_dir(root.join("Family")).unwrap();
+
+		let renamed = budget_folder(&root, "Family", id, true).unwrap().unwrap();
+
+		assert_eq!(renamed, root.join("Family 2"), "Family is somebody else's");
+		assert!(!old.exists());
+		assert_eq!(Marker::read(&renamed).unwrap().name, "Family");
+		assert!(renamed.join("2026-12-14-Family.zip").is_file());
+		assert!(!renamed.join("2026-12-14-Home.zip").exists());
+		let removed = prune_backups(&renamed, "Family", &[BackupKind::Actual]);
+		assert_eq!(
+			removed.len(),
+			348 - 20,
+			"its history is pruned under the new name"
+		);
+		assert_eq!(
+			budget_folder(&root, "Family", id, false).unwrap(),
+			Some(renamed)
+		);
+		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_weekly_backup_is_due_until_the_iso_week_has_one() {
+		// R-REL-4
+		let root = scratch("weekly");
+		let id = "aaaaaaaa-1111";
+		let folder = budget_folder(&root, "Home", id, true).unwrap().unwrap();
+		let probe = BackupProbe {
+			root: root.clone(),
+			name: "Home".to_owned(),
+			budget_id: id.to_owned(),
+		};
+		assert!(probe.is_due(day("2026-12-14"), Cadence::Weekly).unwrap());
+		fs::write(folder.join("2026-12-14-Home.veritas"), b"d").unwrap();
+
+		assert!(
+			!probe.is_due(day("2026-12-20"), Cadence::Weekly).unwrap(),
+			"Sunday, same week"
+		);
+		assert!(
+			probe.is_due(day("2026-12-21"), Cadence::Weekly).unwrap(),
+			"the next Monday"
+		);
+		assert!(probe.is_due(day("2026-12-20"), Cadence::Daily).unwrap());
+		assert!(!probe.is_due(day("2026-12-14"), Cadence::Daily).unwrap());
+		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_stale_partial_for_this_budget_is_swept_whatever_its_day() {
+		// R-REL-4
+		let folder = scratch("sweep");
+		let stale = [
+			".2026-01-03-Home.zip.4242-0.partial",
+			".2025-07-09-Home.veritas.4242-7.partial",
+		];
+		let kept = [
+			".2026-01-03-Home Office.zip.4242-1.partial",
+			".2026-01-03-Home.zip.4242-2.partial",
+			"2026-01-03-Home.zip.4242-3.partial",
+			".mine.partial",
+		];
+		for file in stale.iter().chain(&kept) {
+			fs::write(folder.join(file), b"x").unwrap();
+		}
+		for file in stale.iter().chain(&kept[3..]) {
+			age(&folder.join(file));
+		}
+
+		sweep_backup_partials(&folder, "Home");
+
+		for file in stale {
+			assert!(!folder.join(file).exists(), "{file}");
+		}
+		for file in kept {
+			assert!(folder.join(file).exists(), "{file}");
+		}
+		let _ = fs::remove_dir_all(&folder);
 	}
 
 	#[test]

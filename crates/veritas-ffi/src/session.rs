@@ -3,8 +3,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use veritas_domain::{CoreError, NewBudget};
 use veritas_session::{
-	Backend, CancelToken, ChangeSet, Session as CoreSession, SessionOptions, SharedSession,
-	SnapshotReason, run_backup,
+	Backend, Cadence, CancelToken, ChangeSet, Session as CoreSession, SessionOptions,
+	SharedSession, SnapshotReason, run_backup,
 };
 
 use crate::accounts::{
@@ -327,27 +327,40 @@ impl<B: Backend> Core<B> {
 		})
 	}
 
-	/// One backup run (D85 section 5). The session is held only to read the
-	/// plan out and to record the result; the export runs between, so edits
-	/// never wait on it. `only_if_due` skips the run when today's `.veritas`
-	/// copy is already in the budget's folder.
+	/// One backup run (D85 section 5). The session is held only to read what
+	/// the due check needs, to copy the budget out, and to record the result:
+	/// the due check reads the backup folder and the export writes it, and
+	/// both run between, so edits never wait on a slow folder. `only_if_due`
+	/// skips the run when the budget's folder already has its `.veritas`
+	/// copy for `today`, or for `today`'s ISO week when it's `Weekly`.
 	pub(crate) fn back_up(
 		&self,
 		today: &str,
 		device: &str,
-		only_if_due: bool,
+		only_if_due: Option<Cadence>,
 	) -> Result<Option<BackupInfo>, FfiError> {
 		let day = crate::budget::civil_date(today)?.naive();
-		if only_if_due {
-			let due = self.call(|session| match session.backup_is_due(day) {
-				Ok(due) => Ok(Ok(due)),
+		if let Some(cadence) = only_if_due {
+			let probe = self.call(|session| match session.backup_probe() {
+				Ok(probe) => Ok(Ok(probe)),
 				Err(problem) => {
 					session.record_backup_failure(&problem);
 					Ok(Err(problem))
 				}
 			})?;
-			if !due.map_err(FfiError::from)? {
+			let Some(probe) = probe.map_err(FfiError::from)? else {
 				return Ok(None);
+			};
+			match probe.is_due(day, cadence) {
+				Ok(true) => {}
+				Ok(false) => return Ok(None),
+				Err(problem) => {
+					self.call(|session| {
+						session.record_backup_failure(&problem);
+						Ok(())
+					})?;
+					return Err(FfiError::from(problem));
+				}
 			}
 		}
 		let started = self.call(|session| match session.start_backup(day, device) {
@@ -718,21 +731,31 @@ impl Session {
 	/// `state().last_backup`.
 	pub fn back_up_now(&self, today: String, device: String) -> Result<BackupInfo, FfiError> {
 		self.core
-			.back_up(&today, &device, false)?
+			.back_up(&today, &device, None)?
 			.ok_or_else(|| FfiError::Internal {
 				message: "a forced backup was skipped".to_owned(),
 			})
 	}
 
-	/// v59. `back_up_now`, but only when a backup folder is set and today's
-	/// `.veritas` copy isn't in the budget's folder yet. `nil` means nothing
-	/// was due. Never run it on the main thread.
+	/// v59. `back_up_now`, but only when a backup folder is set and the
+	/// budget's folder has no `.veritas` copy yet for `today`, or for
+	/// `today`'s ISO week (Monday to Sunday) when `weekly`. `nil` means
+	/// nothing was due. Throws when the backup folder can't be reached, or
+	/// the run can't start (see `back_up_now`); a run that starts and fails
+	/// returns a `BackupInfo` with `problem`. The folder is read without
+	/// holding the budget, but never run it on the main thread.
 	pub fn back_up_if_due(
 		&self,
 		today: String,
 		device: String,
+		weekly: bool,
 	) -> Result<Option<BackupInfo>, FfiError> {
-		self.core.back_up(&today, &device, true)
+		let cadence = if weekly {
+			Cadence::Weekly
+		} else {
+			Cadence::Daily
+		};
+		self.core.back_up(&today, &device, Some(cadence))
 	}
 
 	pub fn perform(&self, command: Command) -> Result<Change, FfiError> {
@@ -1276,7 +1299,7 @@ pub(crate) mod tests {
 			.unwrap();
 		assert!(zip.is_file());
 
-		let back_up = |core: &Arc<Core<NativeStore>>| core.back_up("2026-12-14", "Test Mac", false);
+		let back_up = |core: &Arc<Core<NativeStore>>| core.back_up("2026-12-14", "Test Mac", None);
 		assert!(matches!(back_up(&core), Err(FfiError::Invalid { .. })));
 		let folder = scratch.0.join("Backups");
 		std::fs::create_dir(&folder).unwrap();
@@ -1292,15 +1315,26 @@ pub(crate) mod tests {
 		assert!(last.document.unwrap().ends_with(".veritas"));
 		assert!(last.document_generation.is_some());
 		assert!(
-			core.back_up("2026-12-14", "Test Mac", true)
+			core.back_up("2026-12-14", "Test Mac", Some(Cadence::Daily))
 				.unwrap()
 				.is_none(),
 			"today's copy is there, so nothing is due"
 		);
 
+		let weekly = |day: &str| core.back_up(day, "Test Mac", Some(Cadence::Weekly));
+		assert!(
+			weekly("2026-12-18").unwrap().is_none(),
+			"Monday's copy is this ISO week's"
+		);
+		assert!(
+			weekly("2026-12-21").unwrap().is_some(),
+			"the next Monday starts a new week"
+		);
+
 		std::fs::remove_dir_all(&folder).unwrap();
 		assert!(
-			core.back_up("2026-12-15", "Test Mac", true).is_err(),
+			core.back_up("2026-12-15", "Test Mac", Some(Cadence::Daily))
+				.is_err(),
 			"an unplugged drive is a failure, not a quiet skip"
 		);
 		assert!(core.state().unwrap().last_backup.unwrap().problem.is_some());

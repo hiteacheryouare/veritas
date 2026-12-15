@@ -72,6 +72,18 @@ pub(crate) fn reserve_partial(dir: &Path, name: &str) -> Result<(PathBuf, File),
 	}
 }
 
+/// Whether the file is old enough that no writer can still be filling it.
+pub(crate) fn is_stale(entry: &fs::DirEntry) -> bool {
+	entry
+		.metadata()
+		.and_then(|metadata| metadata.modified())
+		.is_ok_and(|modified| {
+			SystemTime::now()
+				.duration_since(modified)
+				.is_ok_and(|age| age >= STALE_AFTER)
+		})
+}
+
 /// Deletes temp files for `name` that a crashed writer left in `dir`. Ones
 /// another writer may still be filling are left alone.
 pub(crate) fn sweep_stale_partials(dir: &Path, name: Option<&str>) {

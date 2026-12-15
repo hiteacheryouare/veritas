@@ -18,7 +18,7 @@ use rusqlite::Connection;
 use support::{TempDir, entries};
 use veritas_domain::{BudgetData, Row};
 use veritas_session::native::{DocumentCheck, read_document_header};
-use veritas_session::{Session, SessionOptions, run_backup};
+use veritas_session::{Cadence, Session, SessionOptions, run_backup};
 use veritas_store::WorkingCopy;
 
 type NativeSession = Session<WorkingCopy>;
@@ -296,8 +296,10 @@ fn old_backups_are_pruned_after_a_run_and_other_files_never_are() {
 		mut session,
 		name: _,
 	} = setup("daily-prune");
-	let folder = backups.join("Household");
-	std::fs::create_dir(&folder).unwrap();
+	let id = session.document_header().unwrap().budget_id;
+	let folder = veritas_session::budget_folder(&backups, "Household", &id, true)
+		.unwrap()
+		.unwrap();
 	let mut stale = Vec::new();
 	for offset in 0..60u32 {
 		let date = day("2026-10-01") + chrono::Days::new(u64::from(offset));
@@ -397,6 +399,15 @@ fn kept_days(folder: &Path, name: &str, extension: &str) -> Vec<String> {
 		})
 		.filter_map(|file| file.strip_suffix(&suffix).map(str::to_owned))
 		.collect()
+}
+
+fn marker_id(folder: &Path) -> String {
+	std::fs::read_to_string(folder.join(".veritas-budget-id"))
+		.unwrap()
+		.lines()
+		.next()
+		.unwrap()
+		.to_owned()
 }
 
 fn hidden_leftovers(dir: &Path) -> Vec<String> {
@@ -555,9 +566,7 @@ fn a_backup_folder_shared_with_the_users_files_and_look_alike_budgets_keeps_them
 		let folder = folders
 			.iter()
 			.map(|entry| backups.join(entry))
-			.find(|folder| {
-				std::fs::read_to_string(folder.join(".veritas-budget-id")).unwrap() == id
-			})
+			.find(|folder| marker_id(&folder) == id)
 			.unwrap_or_else(|| panic!("{name} has no folder"));
 		for extension in ["zip", "veritas"] {
 			assert_eq!(
@@ -694,11 +703,7 @@ fn two_windows_first_backing_up_two_budgets_with_one_name_at_once_keep_them_apar
 				"attempt {attempt}: {}",
 				copy.display()
 			);
-			assert_eq!(
-				std::fs::read_to_string(copy.parent().unwrap().join(".veritas-budget-id")).unwrap(),
-				*id,
-				"attempt {attempt}"
-			);
+			assert_eq!(marker_id(copy.parent().unwrap()), *id, "attempt {attempt}");
 		}
 		assert_eq!(
 			entries(&shared).len(),
@@ -933,5 +938,64 @@ fn a_backup_cut_short_leaves_no_temporary_files_once_a_later_run_is_done() {
 		[hidden_leftovers(&folder), hidden_leftovers(&working)],
 		[Vec::<String>::new(), Vec::new()],
 		"left in the backup folder and in the working copy's folder"
+	);
+}
+
+#[test]
+fn asking_whether_a_backup_is_due_reads_the_session_and_leaves_the_folder_to_the_caller() {
+	// R-REL-4: the folder may be a stalled network volume, so the session is
+	// held only to read the probe, and the folder is read afterwards.
+	let Setup {
+		root: _root,
+		backups,
+		mut session,
+		name: _,
+	} = setup("daily-probe");
+	session.set_backup_folder(Some(backups.join("not there")));
+
+	let probe = session.backup_probe().unwrap().unwrap();
+
+	assert_eq!(probe.name, "Household");
+	assert!(probe.is_due(day("2026-12-14"), Cadence::Daily).is_err());
+	session.set_backup_folder(None);
+	assert!(session.backup_probe().unwrap().is_none());
+}
+
+#[test]
+fn a_renamed_budget_keeps_one_folder_and_its_history_under_the_new_name() {
+	// R-REL-4
+	let Setup {
+		root: _root,
+		backups,
+		mut session,
+		name: _,
+	} = setup("daily-rename");
+	for today in every_day("2026-11-01", "2026-12-10") {
+		let today = today.format("%Y-%m-%d").to_string();
+		assert_eq!(back_up(&mut session, &today).problem, None);
+	}
+	let before = entries(&backups);
+	assert_eq!(before, ["Household"]);
+
+	session.set_budget_name("Family").unwrap();
+	let result = back_up(&mut session, "2026-12-11");
+
+	assert_eq!(result.problem, None);
+	assert_eq!(
+		entries(&backups),
+		["Family"],
+		"the folder was renamed, not copied"
+	);
+	let kept = kept_days(&backups.join("Family"), "Family", "zip");
+	assert_eq!(kept.last().map(String::as_str), Some("2026-12-11"));
+	assert!(kept.len() > 1, "the old files came along: {kept:?}");
+	assert!(
+		!hidden_leftovers(&backups.join("Family"))
+			.iter()
+			.any(|f| f.contains("Household"))
+	);
+	assert!(
+		!session.backup_is_due(day("2026-12-11")).unwrap(),
+		"due is asked of the renamed folder"
 	);
 }

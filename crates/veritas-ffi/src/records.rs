@@ -223,6 +223,10 @@ pub struct BackupInfo {
 	/// backup restored next to its budget is a copy, not a conflict.
 	#[uniffi(default = None)]
 	pub document_generation: Option<String>,
+	/// v59. The days (`YYYY-MM-DD`) of the `.veritas` copies this run's
+	/// pruning deleted. The shell forgets the generations they held.
+	#[uniffi(default = [])]
+	pub pruned_document_days: Vec<String>,
 }
 
 impl From<&BackupResult> for BackupInfo {
@@ -234,6 +238,11 @@ impl From<&BackupResult> for BackupInfo {
 			problem: result.problem.clone(),
 			document: result.document.as_ref().map(path),
 			document_generation: result.document_generation.clone(),
+			pruned_document_days: result
+				.pruned_document_days
+				.iter()
+				.map(|day| day.format("%Y-%m-%d").to_string())
+				.collect(),
 		}
 	}
 }

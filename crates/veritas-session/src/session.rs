@@ -15,13 +15,15 @@ use veritas_reports::Classification;
 use veritas_store::DocumentHeader;
 
 use crate::background::{OpenCheck, Pending};
-use crate::backup::{BackupPlan, BackupResult, clean_name, has_backup};
+use crate::backup::{BackupPlan, BackupProbe, BackupResult, Cadence, clean_name};
 use crate::bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription, Undo,
 };
 use crate::cancel::CancelToken;
 use crate::classification::ClassificationCache;
-use crate::fsio::{io_error, reserve_partial, sweep_stale_folders, sync_dir, sync_folder};
+use crate::fsio::{
+	io_error, reserve_partial, sweep_stale_folders, sweep_stale_partials, sync_dir, sync_folder,
+};
 use crate::lock::{Access, WriterLock, acquire};
 use crate::overview::{Overview, account_groups};
 use crate::retention::RetentionPolicy;
@@ -834,14 +836,27 @@ impl<B: Backend> Session<B> {
 		self.last_backup.as_ref()
 	}
 
+	/// What the shell needs to ask whether a run is due, without holding this
+	/// session while it reads the backup folder; `None` while no folder is set.
+	pub fn backup_probe(&self) -> Result<Option<BackupProbe>, CoreError> {
+		let Some(root) = &self.backup_folder else {
+			return Ok(None);
+		};
+		let (name, budget_id) = self.backup_identity()?;
+		Ok(Some(BackupProbe {
+			root: root.clone(),
+			name,
+			budget_id,
+		}))
+	}
+
 	/// Whether a daily run is due on `day`, the shell's local date: a backup
 	/// folder is set and its `.veritas` copy for `day` doesn't exist yet.
 	pub fn backup_is_due(&self, day: NaiveDate) -> Result<bool, CoreError> {
-		let Some(root) = &self.backup_folder else {
-			return Ok(false);
-		};
-		let (name, id) = self.backup_identity()?;
-		has_backup(root, &name, &id, day).map(|exists| !exists)
+		match self.backup_probe()? {
+			Some(probe) => probe.is_due(day, Cadence::Daily),
+			None => Ok(false),
+		}
 	}
 
 	fn backup_identity(&self) -> Result<(String, String), CoreError> {
@@ -868,6 +883,7 @@ impl<B: Backend> Session<B> {
 			.clone()
 			.ok_or_else(|| CoreError::Invalid("Choose a folder for backups first.".to_owned()))?;
 		let (name, budget_id) = self.backup_identity()?;
+		sweep_stale_partials(&self.dir, Some("backup.veritas"));
 		let (copy, reserved) = reserve_partial(&self.dir, "backup.veritas")?;
 		drop(reserved);
 		let _ = std::fs::remove_file(&copy);
