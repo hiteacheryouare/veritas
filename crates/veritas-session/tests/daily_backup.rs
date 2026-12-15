@@ -380,3 +380,558 @@ fn two_budgets_with_one_name_keep_to_their_own_folders() {
 	assert!(!other.backup_is_due(day("2026-12-14")).unwrap());
 	assert!(!session.backup_is_due(day("2026-12-14")).unwrap());
 }
+
+fn every_day(from: &str, to: &str) -> Vec<NaiveDate> {
+	day(from)
+		.iter_days()
+		.take_while(|current| *current <= day(to))
+		.collect()
+}
+
+fn kept_days(folder: &Path, name: &str, extension: &str) -> Vec<String> {
+	let suffix = format!("-{name}.{extension}");
+	entries(folder)
+		.into_iter()
+		.filter(|file| {
+			std::fs::symlink_metadata(folder.join(file)).is_ok_and(|metadata| metadata.is_file())
+		})
+		.filter_map(|file| file.strip_suffix(&suffix).map(str::to_owned))
+		.collect()
+}
+
+fn hidden_leftovers(dir: &Path) -> Vec<String> {
+	entries(dir)
+		.into_iter()
+		.filter(|file| file.ends_with(".partial"))
+		.collect()
+}
+
+#[test]
+fn a_year_of_daily_runs_keeps_exactly_the_tiered_backups_across_iso_week_53() {
+	// R-REL-4: opened every day from 2026-01-15 to 2027-01-03, except a
+	// holiday from 2026-12-20 to 2026-12-27. 2026 has an ISO week 53 that
+	// runs from Monday 2026-12-28 to Sunday 2027-01-03.
+	let Setup {
+		root: _root,
+		backups,
+		mut session,
+		name: _,
+	} = setup("daily-year");
+	let holiday = day("2026-12-20")..=day("2026-12-27");
+	let folder = backups.join("Household");
+	for (run, today) in every_day("2026-01-15", "2027-01-03")
+		.into_iter()
+		.filter(|today| !holiday.contains(today))
+		.enumerate()
+	{
+		if run % 30 == 0 {
+			rename_first_account(
+				&mut session,
+				if run % 60 == 0 { "Checking" } else { "Joint" },
+			);
+		}
+		let today = today.format("%Y-%m-%d").to_string();
+		let result = back_up(&mut session, &today);
+		assert_eq!(result.problem, None, "{today}");
+		let zips = kept_days(&folder, "Household", "zip");
+		assert_eq!(zips.last(), Some(&today));
+		assert!(zips.len() <= 23, "{today}: {} zips kept", zips.len());
+	}
+
+	let expected = [
+		"2026-02-28",
+		"2026-03-31",
+		"2026-04-30",
+		"2026-05-31",
+		"2026-06-30",
+		"2026-07-31",
+		"2026-08-31",
+		"2026-09-30",
+		"2026-10-31",
+		"2026-11-30",
+		// the newest of the weeks before the holiday week, which has none
+		"2026-12-06",
+		"2026-12-13",
+		"2026-12-19",
+		// the last seven days, all in week 53, which is one week across New Year
+		"2026-12-28",
+		"2026-12-29",
+		"2026-12-30",
+		"2026-12-31",
+		"2027-01-01",
+		"2027-01-02",
+		"2027-01-03",
+	];
+	assert_eq!(kept_days(&folder, "Household", "zip"), expected);
+	assert_eq!(kept_days(&folder, "Household", "veritas"), expected);
+	assert_eq!(entries(&folder).len(), 2 * expected.len() + 1);
+}
+
+#[test]
+fn a_backup_folder_shared_with_the_users_files_and_look_alike_budgets_keeps_them_all() {
+	// R-REL-4: the folder Ryan picks already holds his own Actual exports,
+	// which Actual names `YYYY-MM-DD-<budget>.zip` too. Three budgets back up
+	// into it: "Home", "home" (one name to a case-insensitive disk) and
+	// "Home Office".
+	let Setup {
+		root,
+		backups,
+		session: home,
+		name: _,
+	} = setup("daily-shared");
+	let mut budgets = vec![home];
+	for (label, name) in [("lower", "home"), ("office", "Home Office")] {
+		let mut other = NativeSession::import_actual_zip(
+			&fixture(),
+			&root.path().join(label),
+			SessionOptions::default(),
+		)
+		.unwrap();
+		other.set_budget_name(name).unwrap();
+		other.set_backup_folder(Some(backups.clone()));
+		budgets.push(other);
+	}
+	budgets[0].set_budget_name("Home").unwrap();
+	let mine = [
+		(
+			"2025-06-01-Home.zip",
+			b"exported from Actual by hand".as_slice(),
+		),
+		("Home notes.txt", b"which account is which"),
+		("Taxes/2025-01-01-Home.zip", b"kept for the IRS"),
+		("Home/2026-11-02-Home copy.zip", b"a copy I made"),
+		("Home/Home.zip", b"no date"),
+		(
+			"Home/2026-10-02-Home.veritas/inside.txt",
+			b"a folder named like a backup",
+		),
+	];
+	std::fs::create_dir_all(backups.join("Taxes")).unwrap();
+	std::fs::create_dir_all(backups.join("Home/2026-10-02-Home.veritas")).unwrap();
+	for (path, bytes) in mine {
+		std::fs::write(backups.join(path), bytes).unwrap();
+	}
+	std::os::unix::fs::symlink(
+		backups.join("Home notes.txt"),
+		backups.join("Home/2026-10-01-Home.zip"),
+	)
+	.unwrap();
+
+	for today in every_day("2026-11-01", "2026-12-10") {
+		let today = today.format("%Y-%m-%d").to_string();
+		for budget in &mut budgets {
+			let result = back_up(budget, &today);
+			assert_eq!(result.problem, None, "{today}");
+		}
+	}
+
+	for (path, bytes) in mine {
+		assert_eq!(std::fs::read(backups.join(path)).unwrap(), bytes, "{path}");
+	}
+	assert_eq!(
+		std::fs::read_link(backups.join("Home/2026-10-01-Home.zip")).unwrap(),
+		backups.join("Home notes.txt")
+	);
+	let expected = [
+		"2026-11-22",
+		"2026-11-29",
+		"2026-11-30",
+		"2026-12-04",
+		"2026-12-05",
+		"2026-12-06",
+		"2026-12-07",
+		"2026-12-08",
+		"2026-12-09",
+		"2026-12-10",
+	];
+	let folders: Vec<String> = entries(&backups)
+		.into_iter()
+		.filter(|entry| backups.join(entry).join(".veritas-budget-id").is_file())
+		.collect();
+	assert_eq!(folders.len(), 3, "{folders:?}");
+	for budget in &budgets {
+		let id = budget.document_header().unwrap().budget_id;
+		let name = budget.budget_name().unwrap().unwrap();
+		let folder = folders
+			.iter()
+			.map(|entry| backups.join(entry))
+			.find(|folder| {
+				std::fs::read_to_string(folder.join(".veritas-budget-id")).unwrap() == id
+			})
+			.unwrap_or_else(|| panic!("{name} has no folder"));
+		for extension in ["zip", "veritas"] {
+			assert_eq!(
+				kept_days(&folder, &name, extension),
+				expected,
+				"{name} {extension} in {}",
+				folder.display()
+			);
+		}
+		let DocumentCheck::Valid(copy) =
+			read_document_header(&folder.join(format!("2026-12-10-{name}.veritas"))).unwrap()
+		else {
+			panic!("{name}'s copy isn't a document");
+		};
+		assert_eq!(
+			copy.budget_id, id,
+			"{name}'s folder holds another budget's copy"
+		);
+	}
+}
+
+#[test]
+fn a_read_only_backup_folder_is_reported_leaves_the_old_backups_and_never_stops_editing() {
+	// R-REL-4: a drive mounted read-only, or a folder whose permissions changed.
+	use std::os::unix::fs::PermissionsExt;
+	let Setup {
+		root: _root,
+		backups,
+		mut session,
+		name: _,
+	} = setup("daily-read-only");
+	let read_only = |path: &Path, yes: bool| {
+		std::fs::set_permissions(
+			path,
+			std::fs::Permissions::from_mode(if yes { 0o555 } else { 0o755 }),
+		)
+		.unwrap();
+	};
+
+	read_only(&backups, true);
+	let refused = back_up(&mut session, "2026-12-14");
+	read_only(&backups, false);
+	assert!(refused.problem.is_some());
+	assert!(!refused.wrote_anything());
+	assert!(entries(&backups).is_empty());
+	assert!(session.backup_is_due(day("2026-12-14")).unwrap());
+	rename_first_account(&mut session, "Edited after the failed backup");
+
+	assert_eq!(back_up(&mut session, "2026-12-15").problem, None);
+	let folder = backups.join("Household");
+	let before = entries(&folder);
+	let zip = std::fs::read(folder.join("2026-12-15-Household.zip")).unwrap();
+
+	read_only(&folder, true);
+	let refused = back_up(&mut session, "2026-12-16");
+	read_only(&folder, false);
+	assert!(refused.problem.is_some());
+	assert_eq!(refused.actual, None);
+	assert_eq!(refused.document, None);
+	assert_eq!(
+		entries(&folder),
+		before,
+		"nothing new and nothing half written"
+	);
+	assert_eq!(
+		std::fs::read(folder.join("2026-12-15-Household.zip")).unwrap(),
+		zip
+	);
+	assert_eq!(
+		session.last_backup().unwrap().problem,
+		refused.problem,
+		"the failure is what the banner shows"
+	);
+	rename_first_account(&mut session, "Edited after the second failed backup");
+	assert!(session.backup_is_due(day("2026-12-16")).unwrap());
+
+	assert_eq!(back_up(&mut session, "2026-12-16").problem, None);
+	assert!(folder.join("2026-12-16-Household.veritas").is_file());
+}
+
+#[test]
+fn two_windows_first_backing_up_two_budgets_with_one_name_at_once_keep_them_apart() {
+	// R-REL-4: the same Actual zip imported twice is two budgets with one
+	// name. Opened in two windows on the first day, both runs look for the
+	// budget's folder at the same moment.
+	let Setup {
+		root,
+		backups,
+		mut session,
+		name: _,
+	} = setup("daily-race");
+	let mut other = NativeSession::import_actual_zip(
+		&fixture(),
+		&root.path().join("other"),
+		SessionOptions::default(),
+	)
+	.unwrap();
+	other.set_budget_name("Household").unwrap();
+	let ids = [
+		session.document_header().unwrap().budget_id,
+		other.document_header().unwrap().budget_id,
+	];
+	for attempt in 0..30 {
+		let shared = backups.join(format!("attempt {attempt}"));
+		std::fs::create_dir(&shared).unwrap();
+		session.set_backup_folder(Some(shared.clone()));
+		other.set_backup_folder(Some(shared.clone()));
+		let plans = [
+			session.start_backup(day("2026-12-14"), "Test Mac").unwrap(),
+			other.start_backup(day("2026-12-14"), "Test Mac").unwrap(),
+		];
+		let start = std::sync::Arc::new(std::sync::Barrier::new(2));
+		let runs: Vec<_> = plans
+			.into_iter()
+			.map(|plan| {
+				let start = std::sync::Arc::clone(&start);
+				std::thread::spawn(move || {
+					start.wait();
+					run_backup(plan)
+				})
+			})
+			.collect();
+		let results: Vec<_> = runs.into_iter().map(|run| run.join().unwrap()).collect();
+
+		for (result, id) in results.iter().zip(&ids) {
+			assert_eq!(result.problem, None, "attempt {attempt}");
+			let copy = result.document.as_ref().unwrap();
+			let DocumentCheck::Valid(header) = read_document_header(copy).unwrap() else {
+				panic!("attempt {attempt}: not a document");
+			};
+			assert_eq!(
+				&header.budget_id,
+				id,
+				"attempt {attempt}: {}",
+				copy.display()
+			);
+			assert_eq!(
+				std::fs::read_to_string(copy.parent().unwrap().join(".veritas-budget-id")).unwrap(),
+				*id,
+				"attempt {attempt}"
+			);
+		}
+		assert_eq!(
+			entries(&shared).len(),
+			2,
+			"attempt {attempt}: {:?}",
+			entries(&shared)
+		);
+	}
+}
+
+const KILL_DIR: &str = "VERITAS_BACKUP_KILL_DIR";
+const KILL_FIRST_DAY: &str = "VERITAS_BACKUP_KILL_FIRST_DAY";
+
+fn say(line: &str) {
+	use std::io::Write;
+	println!("\nbackup-{line}");
+	std::io::stdout().flush().unwrap();
+}
+
+#[test]
+#[ignore = "helper process, spawned and killed by the backup kill tests"]
+fn back_up_a_day_at_a_time_until_killed() {
+	let Some(dir) = std::env::var_os(KILL_DIR) else {
+		return;
+	};
+	let dir = PathBuf::from(dir);
+	let mut session = NativeSession::open(&dir.join("budget"), SessionOptions::default()).unwrap();
+	session.set_backup_folder(Some(dir.join("Backups")));
+	let mut today = day(&std::env::var(KILL_FIRST_DAY).unwrap());
+	say("ready");
+	loop {
+		let result = back_up(&mut session, &today.format("%Y-%m-%d").to_string());
+		assert_eq!(result.problem, None);
+		say(&format!("done {today}"));
+		today = today.succ_opt().unwrap();
+	}
+}
+
+/// Starts the helper on `first_day`, kills it `delay` after it is ready, and
+/// returns the days whose runs it finished.
+fn back_up_and_kill(
+	dir: &Path,
+	first_day: NaiveDate,
+	delay: std::time::Duration,
+) -> Vec<NaiveDate> {
+	use std::io::BufRead;
+	let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+		.args([
+			"--exact",
+			"back_up_a_day_at_a_time_until_killed",
+			"--ignored",
+			"--nocapture",
+			"--test-threads=1",
+		])
+		.env(KILL_DIR, dir)
+		.env(KILL_FIRST_DAY, first_day.format("%Y-%m-%d").to_string())
+		.stdin(std::process::Stdio::null())
+		.stdout(std::process::Stdio::piped())
+		.stderr(std::process::Stdio::null())
+		.spawn()
+		.unwrap();
+	let stdout = child.stdout.take().unwrap();
+	let (ready, started) = std::sync::mpsc::channel();
+	let reader = std::thread::spawn(move || {
+		let mut done = Vec::new();
+		for line in std::io::BufReader::new(stdout)
+			.lines()
+			.map_while(Result::ok)
+		{
+			if line == "backup-ready" {
+				let _ = ready.send(());
+			} else if let Some(finished) = line.strip_prefix("backup-done ") {
+				done.push(day(finished));
+			}
+		}
+		done
+	});
+	if started
+		.recv_timeout(std::time::Duration::from_secs(60))
+		.is_err()
+	{
+		let _ = child.kill();
+		panic!("the backing-up process never opened the budget");
+	}
+	std::thread::sleep(delay);
+	child.kill().unwrap();
+	child.wait().unwrap();
+	reader.join().unwrap()
+}
+
+/// The same kill moments on every run.
+struct Moments(u64);
+
+impl Moments {
+	fn next_delay(&mut self) -> std::time::Duration {
+		self.0 ^= self.0 << 13;
+		self.0 ^= self.0 >> 7;
+		self.0 ^= self.0 << 17;
+		std::time::Duration::from_micros(self.0 % 400_000)
+	}
+}
+
+/// Checks every file in the budget's backup folder that wears Veritas's
+/// naming: a `.veritas` copy loads whole, a zip ends in its central directory.
+fn assert_every_named_backup_is_whole(folder: &Path, scratch: &Path, kill: usize) {
+	for file in entries(folder) {
+		let Some((_, kind)) = veritas_session::parse_backup_file_name(&file, "Household") else {
+			continue;
+		};
+		let path = folder.join(&file);
+		match kind {
+			veritas_session::BackupKind::Document => {
+				let loaded = scratch.join(format!("check-{kill}-{file}"));
+				match veritas_store::load_document(&path, &loaded).unwrap() {
+					veritas_store::Checked::Valid(_) => {}
+					veritas_store::Checked::Refused(refusal) => {
+						panic!("kill {kill}: {file} counts as a backup but is refused: {refusal}")
+					}
+				}
+				let _ = std::fs::remove_file(&loaded);
+			}
+			veritas_session::BackupKind::Actual => {
+				let bytes = std::fs::read(&path).unwrap();
+				let tail = &bytes[bytes.len().saturating_sub(64 * 1024)..];
+				assert!(
+					tail.windows(4).any(|window| window == b"PK\x05\x06"),
+					"kill {kill}: {file} counts as a backup but is cut short ({} bytes)",
+					bytes.len()
+				);
+			}
+		}
+	}
+}
+
+fn kills() -> usize {
+	std::env::var("VERITAS_CRASH_KILLS")
+		.ok()
+		.and_then(|kills| kills.parse().ok())
+		.unwrap_or(12)
+}
+
+#[test]
+fn a_backup_killed_at_any_moment_never_leaves_a_half_file_that_counts_as_a_backup() {
+	// R-REL-4: Veritas is quit, crashes or loses power while the day's run
+	// writes. Whatever wears a backup's name afterwards is a whole backup,
+	// and the budget opens and backs up again.
+	let Setup {
+		root,
+		backups,
+		session,
+		name: _,
+	} = setup("daily-kill");
+	drop(session);
+	let scratch = root.path().join("checks");
+	std::fs::create_dir(&scratch).unwrap();
+	let folder = backups.join("Household");
+	let mut moments = Moments(0x2c_2026_1214);
+	let mut first_day = day("2026-01-01");
+	let mut finished = 0;
+	for kill in 0..kills() {
+		let done = back_up_and_kill(root.path(), first_day, moments.next_delay());
+		finished += done.len();
+		first_day = done
+			.last()
+			.map_or(first_day, |last| last.succ_opt().unwrap())
+			.succ_opt()
+			.unwrap();
+		assert_every_named_backup_is_whole(&folder, &scratch, kill);
+	}
+	assert!(finished > 0, "no run finished before a kill");
+
+	let mut session =
+		NativeSession::open(&root.path().join("budget"), SessionOptions::default()).unwrap();
+	session.set_backup_folder(Some(backups.clone()));
+	assert!(session.backup_is_due(first_day).unwrap());
+	let result = back_up(&mut session, &first_day.format("%Y-%m-%d").to_string());
+	assert_eq!(result.problem, None);
+	assert_every_named_backup_is_whole(&folder, &scratch, usize::MAX);
+}
+
+#[test]
+fn a_backup_cut_short_leaves_no_temporary_files_once_a_later_run_is_done() {
+	// R-REL-4: a run killed mid-write leaves its temporary files: a hidden
+	// partial in the backup folder (which syncs to OneDrive) and a whole copy
+	// of the budget in the working copy's folder. Like a snapshot's, they're
+	// left for an hour in case a writer is still filling them, and a later
+	// run clears them.
+	let Setup {
+		root,
+		backups,
+		session,
+		name: _,
+	} = setup("daily-leftovers");
+	drop(session);
+	let working = root.path().join("budget");
+	let folder = backups.join("Household");
+	let mut moments = Moments(0x1eff_0e75);
+	let mut first_day = day("2026-01-01");
+	let (mut cut_short_in_working, mut cut_short_in_folder) = (false, false);
+	for _ in 0..40 {
+		let done = back_up_and_kill(root.path(), first_day, moments.next_delay());
+		first_day = done
+			.last()
+			.map_or(first_day, |last| last.succ_opt().unwrap())
+			.succ_opt()
+			.unwrap();
+		cut_short_in_working |= !hidden_leftovers(&working).is_empty();
+		cut_short_in_folder |= folder.is_dir() && !hidden_leftovers(&folder).is_empty();
+		if cut_short_in_working && cut_short_in_folder {
+			break;
+		}
+	}
+	assert!(
+		cut_short_in_working && cut_short_in_folder,
+		"no kill landed mid-write in both places"
+	);
+	for dir in [&working, &folder] {
+		for file in hidden_leftovers(dir) {
+			support::age_file(&dir.join(file), std::time::Duration::from_secs(2 * 60 * 60));
+		}
+	}
+
+	let mut session = NativeSession::open(&working, SessionOptions::default()).unwrap();
+	session.set_backup_folder(Some(backups.clone()));
+	let later = first_day.checked_add_days(chrono::Days::new(3)).unwrap();
+	assert_eq!(
+		back_up(&mut session, &later.format("%Y-%m-%d").to_string()).problem,
+		None
+	);
+
+	assert_eq!(
+		[hidden_leftovers(&folder), hidden_leftovers(&working)],
+		[Vec::<String>::new(), Vec::new()],
+		"left in the backup folder and in the working copy's folder"
+	);
+}
