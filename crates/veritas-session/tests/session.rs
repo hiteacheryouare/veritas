@@ -932,35 +932,6 @@ fn a_read_only_window_can_still_export() {
 }
 
 #[test]
-fn back_up_now_names_the_file_like_actual_and_reports_failures_without_blocking() {
-	// R-REL-4
-	let (root, dir) = imported("session-backup");
-	let clock = TestClock::new();
-	let mut session = Session::<veritas_actual::Store>::open(&dir, clock.options()).unwrap();
-	assert!(matches!(session.back_up_now(), Err(CoreError::Invalid(_))));
-
-	let folder = root.path().join("OneDrive");
-	std::fs::create_dir(&folder).unwrap();
-	session.set_backup_folder(Some(folder.clone()));
-	let written = session.back_up_now().unwrap();
-
-	let name = session.budget_name().unwrap().unwrap();
-	assert_eq!(written, folder.join(format!("2026-11-10-{name}.zip")));
-	assert_eq!(entries(&folder), [format!("2026-11-10-{name}.zip")]);
-	assert_eq!(session.last_backup().unwrap().outcome, Ok(written.clone()));
-	assert!(
-		entries(&dir)
-			.iter()
-			.all(|entry| !entry.ends_with(".partial"))
-	);
-
-	std::fs::remove_dir_all(&folder).unwrap();
-	assert!(matches!(session.back_up_now(), Err(CoreError::Io(_))));
-	assert!(session.last_backup().unwrap().outcome.is_err());
-	session.perform(&rename("Still editable")).unwrap();
-}
-
-#[test]
 fn the_overview_names_the_budget_and_groups_every_live_account() {
 	// docs/finance/statements.md ST-9
 	let (_root, dir) = imported("session-overview");

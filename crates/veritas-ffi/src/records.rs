@@ -206,24 +206,34 @@ pub(crate) fn utc(at: DateTime<Utc>) -> String {
 }
 
 /// How the last backup went. A failure never blocks editing; the shell
-/// shows `problem` and offers to choose another folder.
+/// shows `problem` and offers to choose another folder. A run writes two
+/// files, and one can fail while the other lands: a zip that fails the
+/// export's self-check isn't written, and the `.veritas` copy still is.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct BackupInfo {
 	pub at: String,
+	/// The Actual zip, when it was written.
 	pub file: Option<String>,
+	/// The first thing that failed, in words for Ryan.
 	pub problem: Option<String>,
+	/// v59. The copy of the `.veritas` file, when it was written.
+	#[uniffi(default = None)]
+	pub document: Option<String>,
+	/// v59. The generation that copy carries. The shell remembers it, so a
+	/// backup restored next to its budget is a copy, not a conflict.
+	#[uniffi(default = None)]
+	pub document_generation: Option<String>,
 }
 
 impl From<&BackupResult> for BackupInfo {
 	fn from(result: &BackupResult) -> Self {
-		let (file, problem) = match &result.outcome {
-			Ok(file) => (Some(file.display().to_string()), None),
-			Err(problem) => (None, Some(problem.clone())),
-		};
+		let path = |path: &std::path::PathBuf| path.display().to_string();
 		BackupInfo {
 			at: utc(result.at),
-			file,
-			problem,
+			file: result.actual.as_ref().map(path),
+			problem: result.problem.clone(),
+			document: result.document.as_ref().map(path),
+			document_generation: result.document_generation.clone(),
 		}
 	}
 }

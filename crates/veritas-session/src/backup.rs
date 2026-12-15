@@ -2,39 +2,210 @@ use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 
-use veritas_domain::CoreError;
+use chrono::{DateTime, NaiveDate, Utc};
+use veritas_actual::DocumentExport;
+use veritas_domain::{CoreError, ReadOnlyReason};
+use veritas_store::WorkingCopy;
 
 use crate::fsio::{io_error, reserve_partial, sweep_stale_partials, sync_dir};
+use crate::retention::{Tier, newest_of_each_period};
 
-/// Writes an exported budget into `folder` so that `file_name` is either the
-/// previous complete file or the new complete file, never a partial one. A
-/// failure leaves nothing behind and is reported, so editing can carry on.
-pub fn write_backup(folder: &Path, file_name: &str, bytes: &[u8]) -> Result<PathBuf, CoreError> {
+/// Which backups a budget's folder keeps (D85 decisions, 2026-12-14): the
+/// newest of each of the last 7 days, 4 weeks and 12 months that have one,
+/// the same rule snapshots follow.
+const BACKUP_TIERS: [(Tier, usize); 3] = [(Tier::Day, 7), (Tier::Week, 4), (Tier::Month, 12)];
+
+/// Names the budget's id, so a second budget with the same name gets a folder
+/// of its own. Hidden, and never matched by the pruning pattern.
+const ID_MARKER: &str = ".veritas-budget-id";
+
+/// The two files a run writes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BackupKind {
+	/// The Actual zip.
+	Actual,
+	/// A copy of the `.veritas` file.
+	Document,
+}
+
+impl BackupKind {
+	pub const ALL: [BackupKind; 2] = [BackupKind::Actual, BackupKind::Document];
+
+	fn extension(self) -> &'static str {
+		match self {
+			BackupKind::Actual => "zip",
+			BackupKind::Document => "veritas",
+		}
+	}
+}
+
+/// The budget's name as it goes into folder and file names: characters a
+/// file name can't hold become dashes, as Actual's export name does
+/// (desktop-client/src/components/settings/Export.tsx:41).
+pub fn clean_name(budget_name: Option<&str>) -> String {
+	let cleaned: String = budget_name
+		.unwrap_or_default()
+		.chars()
+		.map(|c| {
+			if matches!(c, '/' | '\\' | ':') || c.is_control() {
+				'-'
+			} else {
+				c
+			}
+		})
+		.collect();
+	let cleaned = cleaned.trim().trim_start_matches('.');
+	if cleaned.is_empty() {
+		"Budget".to_owned()
+	} else {
+		cleaned.to_owned()
+	}
+}
+
+/// `YYYY-MM-DD-<name>.zip` or `.veritas`.
+pub fn backup_file_name(name: &str, day: NaiveDate, kind: BackupKind) -> String {
+	format!("{}-{name}.{}", day.format("%Y-%m-%d"), kind.extension())
+}
+
+/// The day and kind of a file Veritas wrote for the budget `name`, and
+/// nothing else: a date, a dash, exactly that name and one of the two
+/// extensions. Everything else in a backup folder is the user's.
+pub fn parse_backup_file_name(file_name: &str, name: &str) -> Option<(NaiveDate, BackupKind)> {
+	let date = file_name.get(..10)?;
+	let rest = file_name.get(10..)?.strip_prefix('-')?;
+	let stem = rest.strip_prefix(name)?;
+	let kind = BackupKind::ALL
+		.into_iter()
+		.find(|kind| stem.strip_prefix('.') == Some(kind.extension()))?;
+	let well_formed = date.len() == 10
+		&& date.bytes().enumerate().all(|(i, b)| {
+			if matches!(i, 4 | 7) {
+				b == b'-'
+			} else {
+				b.is_ascii_digit()
+			}
+		});
+	if !well_formed {
+		return None;
+	}
+	NaiveDate::parse_from_str(date, "%Y-%m-%d")
+		.ok()
+		.map(|day| (day, kind))
+}
+
+fn midnight(day: NaiveDate) -> DateTime<Utc> {
+	day.and_time(chrono::NaiveTime::MIN).and_utc()
+}
+
+/// The files of one kind that a prune should delete, from `files`, the names
+/// in the budget's folder. Names that aren't Veritas's own are never
+/// returned.
+pub fn expired_backups(files: &[String], name: &str) -> Vec<String> {
+	let mut doomed = Vec::new();
+	for kind in BackupKind::ALL {
+		let mut ours: Vec<(NaiveDate, &String)> = files
+			.iter()
+			.filter_map(|file| match parse_backup_file_name(file, name) {
+				Some((day, found)) if found == kind => Some((day, file)),
+				_ => None,
+			})
+			.collect();
+		ours.sort_by(|a, b| b.cmp(a));
+		let moments: Vec<DateTime<Utc>> = ours.iter().map(|(day, _)| midnight(*day)).collect();
+		let keep = newest_of_each_period(&moments, &BACKUP_TIERS);
+		doomed.extend(
+			ours.iter()
+				.enumerate()
+				.filter(|(index, _)| !keep.contains(index))
+				.map(|(_, (_, file))| (*file).clone()),
+		);
+	}
+	doomed
+}
+
+/// Deletes the backups of `kinds` in `folder` that the tiers no longer keep,
+/// returning their names. Only files matching Veritas's own pattern for
+/// `name` are ever removed.
+pub fn prune_backups(folder: &Path, name: &str, kinds: &[BackupKind]) -> Vec<String> {
+	let files: Vec<String> = fs::read_dir(folder)
+		.into_iter()
+		.flatten()
+		.flatten()
+		.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+		.map(|entry| entry.file_name().to_string_lossy().into_owned())
+		.filter(|file| {
+			parse_backup_file_name(file, name).is_some_and(|(_, kind)| kinds.contains(&kind))
+		})
+		.collect();
+	let mut removed = Vec::new();
+	for file in expired_backups(&files, name) {
+		if fs::remove_file(folder.join(&file)).is_ok() {
+			removed.push(file);
+		}
+	}
+	removed
+}
+
+fn check_folder(folder: &Path) -> Result<(), CoreError> {
+	match fs::metadata(folder) {
+		Ok(metadata) if metadata.is_dir() => Ok(()),
+		Ok(_) => Err(CoreError::Io(format!(
+			"the backup location {} isn't a folder. Choose a folder for backups",
+			folder.display()
+		))),
+		Err(error) if error.kind() == ErrorKind::NotFound => Err(CoreError::Io(format!(
+			"the backup folder {} isn't available. Check that it's connected, or choose another folder",
+			folder.display()
+		))),
+		Err(error) => Err(io_error("open the backup folder", folder)(error)),
+	}
+}
+
+fn check_file_name(file_name: &str) -> Result<(), CoreError> {
 	if file_name.is_empty() || file_name.starts_with('.') || file_name.contains(['/', '\\']) {
 		return Err(CoreError::Invalid(format!(
 			"{file_name:?} can't be used as a backup file name"
 		)));
 	}
-	match fs::metadata(folder) {
-		Ok(metadata) if metadata.is_dir() => {}
-		Ok(_) => {
-			return Err(CoreError::Io(format!(
-				"the backup location {} isn't a folder. Choose a folder for backups",
-				folder.display()
-			)));
-		}
-		Err(error) if error.kind() == ErrorKind::NotFound => {
-			return Err(CoreError::Io(format!(
-				"the backup folder {} isn't available. Check that it's connected, or choose another folder",
-				folder.display()
-			)));
-		}
-		Err(error) => return Err(io_error("open the backup folder", folder)(error)),
-	}
+	Ok(())
+}
 
+/// Writes an exported budget into `folder` so that `file_name` is either the
+/// previous complete file or the new complete file, never a partial one. A
+/// failure leaves nothing behind and is reported, so editing can carry on.
+pub fn write_backup(folder: &Path, file_name: &str, bytes: &[u8]) -> Result<PathBuf, CoreError> {
+	write_backup_with(folder, file_name, |partial| {
+		let mut file = File::create(partial).map_err(io_error("write", partial))?;
+		file.write_all(bytes)
+			.and_then(|()| file.sync_all())
+			.map_err(io_error("write", partial))
+	})
+}
+
+/// [`write_backup`] for a file `fill` makes: it gets the path of a fresh,
+/// empty file beside the target, writes the whole backup there (by
+/// replacing it if it likes), and the file is flushed and renamed into
+/// place.
+pub fn write_backup_with(
+	folder: &Path,
+	file_name: &str,
+	fill: impl FnOnce(&Path) -> Result<(), CoreError>,
+) -> Result<PathBuf, CoreError> {
+	check_file_name(file_name)?;
+	check_folder(folder)?;
 	let target = folder.join(file_name);
 	let (partial, file) = reserve_partial(folder, file_name)?;
-	if let Err(error) = write_then_rename(file, &partial, &target, bytes) {
+	drop(file);
+	let written = fill(&partial)
+		.and_then(|()| {
+			File::open(&partial)
+				.and_then(|file| file.sync_all())
+				.map_err(io_error("flush", &partial))
+		})
+		.and_then(|()| {
+			fs::rename(&partial, &target).map_err(io_error("save the backup as", &target))
+		});
+	if let Err(error) = written {
 		let _ = fs::remove_file(&partial);
 		return Err(error);
 	}
@@ -43,15 +214,559 @@ pub fn write_backup(folder: &Path, file_name: &str, bytes: &[u8]) -> Result<Path
 	Ok(target)
 }
 
-fn write_then_rename(
-	mut file: File,
-	partial: &Path,
-	target: &Path,
-	bytes: &[u8],
-) -> Result<(), CoreError> {
-	file.write_all(bytes)
-		.and_then(|()| file.sync_all())
-		.map_err(io_error("write", partial))?;
-	drop(file);
-	fs::rename(partial, target).map_err(io_error("save the backup as", target))
+fn read_marker(folder: &Path) -> Option<String> {
+	fs::read_to_string(folder.join(ID_MARKER))
+		.ok()
+		.map(|text| text.trim().to_owned())
+}
+
+/// The folder inside `root` that holds this budget's backups: named after
+/// the budget, or after the budget and the start of its id when another
+/// budget with the same name already has that folder. `create` makes it (and
+/// marks it as this budget's) when it doesn't exist; without it, `None`
+/// means the budget has no folder yet.
+pub fn budget_folder(
+	root: &Path,
+	name: &str,
+	budget_id: &str,
+	create: bool,
+) -> Result<Option<PathBuf>, CoreError> {
+	check_folder(root)?;
+	let short: String = budget_id.chars().take(8).collect();
+	let candidates = [
+		name.to_owned(),
+		format!("{name} ({short})"),
+		format!("{name} ({budget_id})"),
+	];
+	for candidate in candidates {
+		let folder = root.join(&candidate);
+		match fs::metadata(&folder) {
+			Ok(metadata) if metadata.is_dir() => match read_marker(&folder) {
+				Some(owner) if owner != budget_id => continue,
+				Some(_) => return Ok(Some(folder)),
+				None if create => {
+					write_marker(&folder, budget_id)?;
+					return Ok(Some(folder));
+				}
+				None => return Ok(Some(folder)),
+			},
+			Ok(_) => continue,
+			Err(error) if error.kind() == ErrorKind::NotFound => {
+				if !create {
+					return Ok(None);
+				}
+				fs::create_dir(&folder).map_err(io_error("create", &folder))?;
+				write_marker(&folder, budget_id)?;
+				return Ok(Some(folder));
+			}
+			Err(error) => return Err(io_error("open", &folder)(error)),
+		}
+	}
+	Err(CoreError::Io(format!(
+		"every backup folder name for {name} in {} is taken",
+		root.display()
+	)))
+}
+
+fn write_marker(folder: &Path, budget_id: &str) -> Result<(), CoreError> {
+	let marker = folder.join(ID_MARKER);
+	fs::write(&marker, budget_id).map_err(io_error("write", &marker))
+}
+
+/// Whether the budget's folder already holds the `.veritas` copy for `day`,
+/// the file every run writes.
+pub fn has_backup(
+	root: &Path,
+	name: &str,
+	budget_id: &str,
+	day: NaiveDate,
+) -> Result<bool, CoreError> {
+	let Some(folder) = budget_folder(root, name, budget_id, false)? else {
+		return Ok(false);
+	};
+	let file = backup_file_name(name, day, BackupKind::Document);
+	Ok(folder.join(file).is_file())
+}
+
+/// What one backup run needs once the committed budget has been copied out
+/// of the session: nothing here touches the session, so the run can go on
+/// while the budget is edited.
+#[derive(Debug)]
+pub struct BackupPlan {
+	pub at: DateTime<Utc>,
+	pub root: PathBuf,
+	pub name: String,
+	pub budget_id: String,
+	pub day: NaiveDate,
+	/// A complete `.veritas` file in the container, under a new generation.
+	pub copy: PathBuf,
+	pub generation: String,
+}
+
+/// How a backup went. A failure is reported here and never blocks editing
+/// (R-REL-4).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BackupResult {
+	pub at: DateTime<Utc>,
+	/// The Actual zip, when it was written.
+	pub actual: Option<PathBuf>,
+	/// The copy of the `.veritas` file, when it was written.
+	pub document: Option<PathBuf>,
+	/// The generation the copy carries, for the shell to remember it as
+	/// one this Mac made.
+	pub document_generation: Option<String>,
+	/// What went wrong, in words for Ryan: the first thing that failed.
+	pub problem: Option<String>,
+}
+
+impl BackupResult {
+	pub fn failed(at: DateTime<Utc>, problem: &CoreError) -> Self {
+		BackupResult {
+			at,
+			actual: None,
+			document: None,
+			document_generation: None,
+			problem: Some(problem.to_string()),
+		}
+	}
+
+	pub fn wrote_anything(&self) -> bool {
+		self.actual.is_some() || self.document.is_some()
+	}
+}
+
+fn actual_zip(copy: &Path, to: &Path) -> Result<(), CoreError> {
+	let working_copy = WorkingCopy::open_read_only(copy, ReadOnlyReason::OpenElsewhere)?;
+	match veritas_actual::export_document_to_actual_zip(&working_copy, to)? {
+		DocumentExport::Exported(_) => Ok(()),
+		DocumentExport::Refused(report) => Err(CoreError::AuditFailed {
+			violations: report.violations.len(),
+		}),
+		DocumentExport::Mismatch { entity } => Err(CoreError::Invalid(format!(
+			"The export read back differently from the budget at {entity}, so nothing was written."
+		))),
+	}
+}
+
+/// Writes the plan's two files into the budget's folder, each beside its
+/// name and renamed into place, then prunes what the tiers no longer keep.
+/// A zip that fails its self-check isn't written, and the `.veritas` copy
+/// still is. The container copy is removed when the run is over.
+pub fn run_backup(plan: BackupPlan) -> BackupResult {
+	let result = write_both(&plan);
+	let _ = fs::remove_file(&plan.copy);
+	result
+}
+
+fn write_both(plan: &BackupPlan) -> BackupResult {
+	let folder = match budget_folder(&plan.root, &plan.name, &plan.budget_id, true) {
+		Ok(Some(folder)) => folder,
+		Ok(None) => {
+			return BackupResult::failed(plan.at, &CoreError::Io("no backup folder".into()));
+		}
+		Err(error) => return BackupResult::failed(plan.at, &error),
+	};
+	let mut result = BackupResult {
+		at: plan.at,
+		actual: None,
+		document: None,
+		document_generation: None,
+		problem: None,
+	};
+	let mut written = Vec::new();
+
+	let document_name = backup_file_name(&plan.name, plan.day, BackupKind::Document);
+	match write_backup_with(&folder, &document_name, |partial| {
+		fs::copy(&plan.copy, partial)
+			.map(drop)
+			.map_err(io_error("copy the budget to", partial))
+	}) {
+		Ok(path) => {
+			result.document = Some(path);
+			result.document_generation = Some(plan.generation.clone());
+			written.push(BackupKind::Document);
+		}
+		Err(error) => result.problem = Some(error.to_string()),
+	}
+
+	let actual_name = backup_file_name(&plan.name, plan.day, BackupKind::Actual);
+	match write_backup_with(&folder, &actual_name, |partial| {
+		actual_zip(&plan.copy, partial)
+	}) {
+		Ok(path) => {
+			result.actual = Some(path);
+			written.push(BackupKind::Actual);
+		}
+		Err(error) => {
+			result.problem.get_or_insert_with(|| error.to_string());
+		}
+	}
+
+	prune_backups(&folder, &plan.name, &written);
+	result
+}
+
+#[cfg(test)]
+mod tests {
+	#![allow(clippy::unwrap_used, reason = "unit tests fail by panicking")]
+
+	use std::collections::BTreeSet;
+
+	use chrono::Days;
+
+	use super::*;
+
+	fn day(text: &str) -> NaiveDate {
+		NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+	}
+
+	fn names(
+		days: impl IntoIterator<Item = NaiveDate>,
+		name: &str,
+		kind: BackupKind,
+	) -> Vec<String> {
+		days.into_iter()
+			.map(|day| backup_file_name(name, day, kind))
+			.collect()
+	}
+
+	fn every_day(from: &str, to: &str) -> Vec<NaiveDate> {
+		let mut days = Vec::new();
+		let mut current = day(from);
+		while current <= day(to) {
+			days.push(current);
+			current = current.checked_add_days(Days::new(1)).unwrap();
+		}
+		days
+	}
+
+	#[test]
+	fn the_pattern_is_a_date_the_budget_name_and_one_of_two_extensions() {
+		// R-REL-4
+		let name = "Household";
+		assert_eq!(
+			parse_backup_file_name("2026-12-14-Household.zip", name),
+			Some((day("2026-12-14"), BackupKind::Actual))
+		);
+		assert_eq!(
+			parse_backup_file_name("2026-12-14-Household.veritas", name),
+			Some((day("2026-12-14"), BackupKind::Document))
+		);
+		for foreign in [
+			"notes.txt",
+			"2026-12-14-Household.zip.partial",
+			"2026-12-14-Household.zip.bak",
+			"2026-12-14-Household copy.zip",
+			"2026-12-14-Other.zip",
+			"2026-12-14-Household",
+			"2026-13-40-Household.zip",
+			"2026-12-14Household.zip",
+			"26-12-14-Household.zip",
+			"2026-1-14-Household.zip",
+			"Household.veritas",
+			".veritas-budget-id",
+			".2026-12-14-Household.zip.1-0.partial",
+			"",
+			"é",
+		] {
+			assert_eq!(parse_backup_file_name(foreign, name), None, "{foreign}");
+		}
+	}
+
+	#[test]
+	fn a_name_with_dots_and_dashes_is_matched_whole() {
+		assert_eq!(
+			parse_backup_file_name("2026-12-14-House.v2-final.zip", "House.v2-final"),
+			Some((day("2026-12-14"), BackupKind::Actual))
+		);
+		assert_eq!(
+			parse_backup_file_name("2026-12-14-House.v2-final.zip", "House"),
+			None
+		);
+	}
+
+	#[test]
+	fn the_tiers_keep_seven_days_four_weeks_and_twelve_months() {
+		// R-REL-4: 2026-12-14 is a Monday.
+		let files = names(
+			every_day("2026-01-01", "2026-12-14"),
+			"Home",
+			BackupKind::Actual,
+		);
+
+		let doomed: BTreeSet<String> = expired_backups(&files, "Home").into_iter().collect();
+		let kept: BTreeSet<String> = files
+			.iter()
+			.filter(|file| !doomed.contains(*file))
+			.cloned()
+			.collect();
+
+		let expected: BTreeSet<String> = names(
+			[
+				// the last seven days
+				"2026-12-14",
+				"2026-12-13",
+				"2026-12-12",
+				"2026-12-11",
+				"2026-12-10",
+				"2026-12-09",
+				"2026-12-08",
+				// the newest of each of the last four weeks (Dec 6 and Nov 29 are new)
+				"2026-12-06",
+				"2026-11-29",
+				// the newest of each of the last twelve months
+				"2026-11-30",
+				"2026-10-31",
+				"2026-09-30",
+				"2026-08-31",
+				"2026-07-31",
+				"2026-06-30",
+				"2026-05-31",
+				"2026-04-30",
+				"2026-03-31",
+				"2026-02-28",
+				"2026-01-31",
+			]
+			.map(day),
+			"Home",
+			BackupKind::Actual,
+		)
+		.into_iter()
+		.collect();
+		assert_eq!(kept, expected);
+	}
+
+	#[test]
+	fn a_budget_left_closed_for_weeks_keeps_its_history() {
+		// Periods count the ones that have a backup, not calendar days.
+		let files = names(
+			["2026-10-01", "2026-10-02", "2026-06-15"].map(day),
+			"Home",
+			BackupKind::Document,
+		);
+		assert_eq!(expired_backups(&files, "Home"), Vec::<String>::new());
+	}
+
+	#[test]
+	fn a_second_backup_on_a_day_loses_to_the_newer_name_only_within_its_period() {
+		let files = names(
+			[
+				"2026-12-14",
+				"2026-12-13",
+				"2026-12-12",
+				"2026-12-11",
+				"2026-12-10",
+				"2026-12-09",
+				"2026-12-08",
+				"2026-12-07",
+				"2026-12-06",
+			]
+			.map(day),
+			"Home",
+			BackupKind::Actual,
+		);
+		// Dec 7 is a Monday: the week of Dec 7 keeps Dec 13, the week of Nov 30 keeps Dec 6.
+		// Dec 7 is outside the seven days and isn't the newest of its week or month.
+		assert_eq!(
+			expired_backups(&files, "Home"),
+			names(["2026-12-07"].map(day), "Home", BackupKind::Actual)
+		);
+	}
+
+	#[test]
+	fn zips_and_veritas_copies_are_kept_separately() {
+		// A day whose zip failed its self-check has only the copy.
+		let mut files = names(
+			every_day("2026-11-01", "2026-12-14"),
+			"Home",
+			BackupKind::Document,
+		);
+		files.extend(names(["2026-12-14"].map(day), "Home", BackupKind::Actual));
+		let doomed = expired_backups(&files, "Home");
+		assert!(!doomed.contains(&"2026-12-14-Home.zip".to_owned()));
+		assert!(doomed.iter().all(|file| file.ends_with(".veritas")));
+		assert!(!doomed.is_empty());
+	}
+
+	#[test]
+	fn nothing_but_veritass_own_pattern_is_ever_chosen_for_deletion() {
+		// R-REL-4
+		let mut files = names(
+			every_day("2026-01-01", "2026-12-14"),
+			"Home",
+			BackupKind::Actual,
+		);
+		let foreign = [
+			"my taxes 2025.zip",
+			"2026-01-01-Home.zip.bak",
+			"2026-01-01-Homework.zip",
+			"2026-01-01-home.zip",
+			"2026-01-01-Other.veritas",
+			"README.txt",
+			".veritas-budget-id",
+			"2025-01-01.zip",
+		];
+		files.extend(foreign.iter().map(ToString::to_string));
+		let doomed = expired_backups(&files, "Home");
+		assert!(!doomed.is_empty());
+		for file in &doomed {
+			assert!(parse_backup_file_name(file, "Home").is_some(), "{file}");
+		}
+		for file in foreign {
+			assert!(!doomed.contains(&file.to_owned()), "{file}");
+		}
+	}
+
+	fn scratch(label: &str) -> PathBuf {
+		static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+		let path = std::env::temp_dir().join(format!(
+			"veritas-backup-unit-{label}-{}-{}",
+			std::process::id(),
+			NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+		));
+		let _ = fs::remove_dir_all(&path);
+		fs::create_dir_all(&path).unwrap();
+		path
+	}
+
+	#[test]
+	fn pruning_removes_expired_files_and_leaves_everything_else_alone() {
+		// R-REL-4
+		let folder = scratch("prune");
+		for file in names(
+			every_day("2026-01-01", "2026-12-14"),
+			"Home",
+			BackupKind::Actual,
+		) {
+			fs::write(folder.join(file), b"zip").unwrap();
+		}
+		fs::write(folder.join("2026-01-01-Home.veritas"), b"doc").unwrap();
+		fs::write(folder.join("keep me.txt"), b"mine").unwrap();
+		fs::write(folder.join("2026-01-02-Home.zip.bak"), b"mine").unwrap();
+		fs::write(folder.join(ID_MARKER), b"id").unwrap();
+		fs::create_dir(folder.join("2026-01-03-Home.zip.d")).unwrap();
+		// A folder that happens to wear the pattern's name is not a backup.
+		fs::create_dir(folder.join("2025-06-01-Home.zip")).unwrap();
+
+		let removed = prune_backups(&folder, "Home", &[BackupKind::Actual]);
+
+		assert_eq!(removed.len(), 348 - 20);
+		assert!(
+			folder.join("2026-01-01-Home.veritas").is_file(),
+			"not a kind this run wrote"
+		);
+		assert!(folder.join("keep me.txt").is_file());
+		assert!(folder.join("2026-01-02-Home.zip.bak").is_file());
+		assert!(folder.join(ID_MARKER).is_file());
+		assert!(folder.join("2026-01-03-Home.zip.d").is_dir());
+		assert!(folder.join("2025-06-01-Home.zip").is_dir());
+		assert!(folder.join("2026-12-14-Home.zip").is_file());
+		assert!(folder.join("2026-01-31-Home.zip").is_file());
+		let _ = fs::remove_dir_all(&folder);
+	}
+
+	#[test]
+	fn two_budgets_with_one_name_get_two_folders() {
+		let root = scratch("folders");
+		let first = budget_folder(&root, "Home", "aaaaaaaa-1111", true)
+			.unwrap()
+			.unwrap();
+		let again = budget_folder(&root, "Home", "aaaaaaaa-1111", true)
+			.unwrap()
+			.unwrap();
+		let second = budget_folder(&root, "Home", "bbbbbbbb-2222", true)
+			.unwrap()
+			.unwrap();
+
+		assert_eq!(first, root.join("Home"));
+		assert_eq!(again, first);
+		assert_eq!(second, root.join("Home (bbbbbbbb)"));
+		assert_eq!(
+			budget_folder(&root, "Home", "bbbbbbbb-2222", false).unwrap(),
+			Some(second)
+		);
+		assert_eq!(
+			budget_folder(&root, "Home", "cccccccc-3333", false).unwrap(),
+			None
+		);
+		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_folder_the_user_made_is_adopted_only_when_asked_to_create() {
+		let root = scratch("adopt");
+		fs::create_dir(root.join("Home")).unwrap();
+		fs::write(root.join("Home").join("mine.txt"), b"x").unwrap();
+
+		assert_eq!(
+			budget_folder(&root, "Home", "aaaaaaaa-1111", false).unwrap(),
+			Some(root.join("Home"))
+		);
+		assert!(!root.join("Home").join(ID_MARKER).exists());
+		budget_folder(&root, "Home", "aaaaaaaa-1111", true).unwrap();
+		assert_eq!(
+			read_marker(&root.join("Home")).as_deref(),
+			Some("aaaaaaaa-1111")
+		);
+		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_file_where_the_folder_should_be_is_stepped_around() {
+		let root = scratch("file");
+		fs::write(root.join("Home"), b"a file").unwrap();
+		let folder = budget_folder(&root, "Home", "aaaaaaaa-1111", true)
+			.unwrap()
+			.unwrap();
+		assert_eq!(folder, root.join("Home (aaaaaaaa)"));
+		assert_eq!(fs::read(root.join("Home")).unwrap(), b"a file");
+		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_missing_backup_folder_is_never_created() {
+		let root = scratch("gone");
+		let gone = root.join("Backups");
+		assert!(budget_folder(&gone, "Home", "id", true).is_err());
+		assert!(!gone.exists());
+		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_file_that_fails_halfway_leaves_neither_the_target_nor_a_partial() {
+		// R-REL-4
+		let folder = scratch("atomic");
+		fs::write(
+			folder.join("2026-12-14-Home.zip"),
+			b"yesterday's whole file",
+		)
+		.unwrap();
+
+		let result = write_backup_with(&folder, "2026-12-14-Home.zip", |partial| {
+			fs::write(partial, b"half a fi").unwrap();
+			Err(CoreError::Io("the disk filled up".to_owned()))
+		});
+
+		assert!(result.is_err());
+		assert_eq!(
+			fs::read(folder.join("2026-12-14-Home.zip")).unwrap(),
+			b"yesterday's whole file"
+		);
+		let mut left: Vec<String> = fs::read_dir(&folder)
+			.unwrap()
+			.map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+			.collect();
+		left.sort();
+		assert_eq!(left, ["2026-12-14-Home.zip"]);
+		let _ = fs::remove_dir_all(&folder);
+	}
+
+	#[test]
+	fn clean_names_keep_what_a_file_name_can_hold() {
+		assert_eq!(clean_name(Some("Ryan's budget")), "Ryan's budget");
+		assert_eq!(clean_name(Some("a/b:c\\d")), "a-b-c-d");
+		assert_eq!(clean_name(Some("..hidden")), "hidden");
+		assert_eq!(clean_name(Some("  ")), "Budget");
+		assert_eq!(clean_name(None), "Budget");
+	}
 }

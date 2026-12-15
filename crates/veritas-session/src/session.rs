@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use veritas_actual::ExportOutcome;
 use veritas_actual::{Access as StoreAccess, AuditReport, LoadReport, Loaded};
 use veritas_domain::{
@@ -15,7 +15,7 @@ use veritas_reports::Classification;
 use veritas_store::DocumentHeader;
 
 use crate::background::{OpenCheck, Pending};
-use crate::backup::write_backup;
+use crate::backup::{BackupPlan, BackupResult, clean_name, has_backup};
 use crate::bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription, Undo,
 };
@@ -90,15 +90,16 @@ pub trait Backend: Store + Sized {
 	fn keep_document_row(&mut self, _kept: &DocumentHeader) -> Result<(), CoreError> {
 		Ok(())
 	}
-}
-
-/// How the last backup went. Backup failures are reported here and never
-/// block editing (R-REL-4).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BackupResult {
-	pub at: DateTime<Utc>,
-	/// The backup file, or what went wrong, in words for Ryan.
-	pub outcome: Result<PathBuf, String>,
+	/// Writes the committed budget as a complete document at `dest`, which
+	/// must not exist, for a backup. Reads only: the working copy's own
+	/// generation is untouched. An Actual file has no document.
+	fn write_document_copy(
+		&self,
+		_dest: &Path,
+		_device: &str,
+	) -> Result<Option<DocumentHeader>, CoreError> {
+		Ok(None)
+	}
 }
 
 pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
@@ -833,49 +834,71 @@ impl<B: Backend> Session<B> {
 		self.last_backup.as_ref()
 	}
 
-	/// Writes today's backup into the backup folder as `YYYY-MM-DD-<budget
-	/// name>.zip`, the name Actual gives its own exports, replacing an
-	/// earlier one from the same day whole. The result is also kept for
-	/// `last_backup`.
-	pub fn back_up_now(&mut self) -> Result<PathBuf, CoreError> {
-		let folder = self
+	/// Whether a daily run is due on `day`, the shell's local date: a backup
+	/// folder is set and its `.veritas` copy for `day` doesn't exist yet.
+	pub fn backup_is_due(&self, day: NaiveDate) -> Result<bool, CoreError> {
+		let Some(root) = &self.backup_folder else {
+			return Ok(false);
+		};
+		let (name, id) = self.backup_identity()?;
+		has_backup(root, &name, &id, day).map(|exists| !exists)
+	}
+
+	fn backup_identity(&self) -> Result<(String, String), CoreError> {
+		let name = clean_name(self.budget_name()?.as_deref());
+		let id = match self.bus()?.store().document_header()? {
+			Some(header) => header.budget_id,
+			None => self
+				.dir
+				.file_name()
+				.map_or_else(String::new, |n| n.to_string_lossy().into_owned()),
+		};
+		Ok((name, id))
+	}
+
+	/// The part of a backup that needs the session: a complete copy of the
+	/// committed budget, written into the working copy's own folder under a
+	/// new generation. The rest of the run, `run_backup`, works from that
+	/// copy and leaves the session free, so editing never waits on an
+	/// export. `device` is the `savedBy` the copy carries, and `day` the
+	/// shell's local date the files are named by.
+	pub fn start_backup(&mut self, day: NaiveDate, device: &str) -> Result<BackupPlan, CoreError> {
+		let root = self
 			.backup_folder
 			.clone()
 			.ok_or_else(|| CoreError::Invalid("Choose a folder for backups first.".to_owned()))?;
-		let at = self.now();
-		let result = self.write_backup_into(&folder, at);
-		self.last_backup = Some(BackupResult {
-			at,
-			outcome: result
-				.as_ref()
-				.map(Clone::clone)
-				.map_err(ToString::to_string),
-		});
-		result
+		let (name, budget_id) = self.backup_identity()?;
+		let (copy, reserved) = reserve_partial(&self.dir, "backup.veritas")?;
+		drop(reserved);
+		let _ = std::fs::remove_file(&copy);
+		let header = match self.bus()?.store().write_document_copy(&copy, device) {
+			Ok(Some(header)) => header,
+			Ok(None) => {
+				return Err(CoreError::Invalid(
+					"This budget has no document to back up.".to_owned(),
+				));
+			}
+			Err(error) => return Err(error),
+		};
+		Ok(BackupPlan {
+			at: self.now(),
+			root,
+			name,
+			budget_id,
+			day,
+			copy,
+			generation: header.generation,
+		})
 	}
 
-	fn write_backup_into(
-		&mut self,
-		folder: &Path,
-		at: DateTime<Utc>,
-	) -> Result<PathBuf, CoreError> {
-		let name = backup_file_name(self.budget_name()?.as_deref(), at);
-		let (scratch, reserved) = reserve_partial(&self.dir, "backup.zip")?;
-		drop(reserved);
-		let metadata = self.dir.join(METADATA_FILE);
-		let bytes = self
-			.bus()
-			.and_then(|bus| bus.store().export_actual_zip(None, &metadata, &scratch))
-			.and_then(|outcome| match outcome {
-				ExportOutcome::Exported(_) => {
-					std::fs::read(&scratch).map_err(io_error("read", &scratch))
-				}
-				ExportOutcome::Refused(report) => Err(CoreError::AuditFailed {
-					violations: report.violations.len(),
-				}),
-			});
-		let _ = std::fs::remove_file(&scratch);
-		write_backup(folder, &name, &bytes?)
+	/// Keeps how the last run went, for `last_backup`.
+	pub fn record_backup(&mut self, result: BackupResult) {
+		self.last_backup = Some(result);
+	}
+
+	/// A run that couldn't start, such as a budget with no document to copy.
+	pub fn record_backup_failure(&mut self, problem: &CoreError) {
+		self.last_backup = Some(BackupResult::failed(self.now(), problem));
 	}
 
 	/// Puts the budget back to a snapshot, named by its file name, and reloads
@@ -1200,30 +1223,6 @@ pub(crate) fn budget_name(dir: &Path) -> Result<Option<String>, CoreError> {
 		.get("budgetName")
 		.and_then(serde_json::Value::as_str)
 		.map(str::to_owned))
-}
-
-/// Actual names an export `yyyy-MM-dd-<budgetName>.zip`
-/// (desktop-client/src/components/settings/Export.tsx:41). Characters a file
-/// name can't hold become dashes.
-fn backup_file_name(budget_name: Option<&str>, at: DateTime<Utc>) -> String {
-	let cleaned: String = budget_name
-		.unwrap_or_default()
-		.chars()
-		.map(|c| {
-			if matches!(c, '/' | '\\' | ':') || c.is_control() {
-				'-'
-			} else {
-				c
-			}
-		})
-		.collect();
-	let cleaned = cleaned.trim().trim_start_matches('.');
-	let name = if cleaned.is_empty() {
-		"Budget"
-	} else {
-		cleaned
-	};
-	format!("{}-{name}.zip", at.format("%Y-%m-%d"))
 }
 
 /// Builds a budget in a folder named like `budget_dir` (budgets take their id
