@@ -7,14 +7,17 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	private let link = Locked<DocumentLink?>(nil)
 	/// The `.veritas` file, whether or not this session may save to it.
 	let documentURL = Locked<URL?>(nil)
+	/// A working copy made only to look at a file, removed once it closes.
+	private let scratch: URL?
 
-	init(_ session: Session) {
+	init(_ session: Session, scratch: URL? = nil) {
 		self.session = session
+		self.scratch = scratch
 	}
 
 	/// Binds this session to its `.veritas` file: every commit from here on
 	/// is saved to it on the autosave schedule.
-	func attach(_ saver: DocumentSaver, clock: SaveClock = .system) async throws {
+	func attach(_ saver: DocumentSaver, clock: SaveClock = .system, folders: DocumentFolders) async throws {
 		let notices = Locked<DocumentNotice?>(await saver.notice)
 		let listener = listener
 		let autosave = Autosave(saver: saver, clock: clock) { _, notice in
@@ -25,7 +28,98 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		relay.set { autosave.noteCommit() }
 		let session = session
 		_ = try await Core.run { try session.subscribe(listener: relay) }
-		link.set(DocumentLink(saver: saver, autosave: autosave, notice: notices))
+		let reload = Locked(false)
+		let watch = DocumentWatch(
+			saver: saver, autosave: autosave, files: folders.files, watching: folders.watching, clock: folders.leaseClock, device: folders.device
+		) { [weak self] finding in
+			if finding == .reload { reload.set(true) }
+			Task {
+				await self?.refreshDocumentState()
+				listener.refresh()
+			}
+		}
+		link.set(DocumentLink(saver: saver, autosave: autosave, notice: notices, watch: watch, folders: folders, reload: reload))
+	}
+
+	/// Starts the lease and the folder watch, when Veritas has the folder grant.
+	func startWatchingFolder() async {
+		guard let link = link.value, let folder = link.folders.grantedFolder(await link.saver.documentURL) else { return }
+		await link.watch.start(folder: folder)
+	}
+
+	/// The notice and the conflict cards, read again from the saver. A stop
+	/// builds the cards once, since they read the other version's file.
+	func refreshDocumentState() async {
+		guard let link = link.value else { return }
+		link.notice.set(await link.saver.notice)
+		guard await link.saver.isStopped else {
+			link.conflict.set(nil)
+			return
+		}
+		guard link.conflict.value == nil else { return }
+		link.conflict.set(await conflict(of: link))
+	}
+
+	/// iCloud's own conflict versions are asked about with or without the
+	/// folder grant (D85 section 4), but only count as an extra signal.
+	func checkCloudVersions() async {
+		guard let link = link.value, !(await link.saver.isStopped) else { return }
+		let binding = await link.saver.binding
+		let here = await link.saver.documentURL
+		guard ConflictReader(files: link.folders.files).cloudVersion(of: here, binding: binding) != nil else { return }
+		await link.saver.keep(.cloudConflict)
+	}
+
+	/// Where the other version is, for the stop the saver keeps.
+	func conflictSource(of link: DocumentLink) async -> ConflictSource? {
+		let files = link.folders.files
+		let here = await link.saver.locate()
+		switch await link.saver.binding.stopped {
+		case .changedOnDisk?:
+			return .bookmarked(here)
+		case .diverged(let copy, let bookmark)?:
+			return .file(bookmark.flatMap { try? files.resolve($0).url } ?? URL(filePath: copy))
+		case .cloudConflict?:
+			let binding = await link.saver.binding
+			return ConflictReader(files: files).cloudVersion(of: here, binding: binding).map(ConflictSource.cloudVersion)
+		case nil:
+			return nil
+		}
+	}
+
+	private func conflict(of link: DocumentLink) async -> DocumentConflict? {
+		let here = await link.saver.locate()
+		let name = DocumentNames.name(of: here)
+		let other: ConflictVersion
+		if let source = await conflictSource(of: link), let read = ConflictReader(files: link.folders.files).read(source) {
+			other = ConflictVersion(
+				side: .other, device: read.header.savedBy ?? "Another Mac", fileName: source.url.lastPathComponent,
+				savedAt: CoreTime.date(read.header.savedAt), transactions: read.transactions
+			)
+		} else {
+			let copy = await link.saver.binding.stopped?.copyPath.map { URL(filePath: $0).lastPathComponent }
+			other = ConflictVersion(side: .other, device: "Another Mac", fileName: copy ?? here.lastPathComponent, savedAt: nil, transactions: nil)
+		}
+		let header = try? await documentHeader()
+		let count = try? await transactionCount()
+		let thisMac = ConflictVersion(
+			side: .thisMac, device: link.folders.device, fileName: nil, savedAt: CoreTime.date(header?.savedAt), transactions: count
+		)
+		let folder = here.deletingLastPathComponent()
+		return DocumentConflict(
+			name: name, thisMac: thisMac, other: other, folder: folder,
+			setAsideName: link.folders.setAsideName(for: name, in: folder),
+			watchesFolder: link.folders.grantedFolder(here) != nil
+		)
+	}
+
+	func transactionCount() async throws -> UInt64 {
+		let session = session
+		return try await Core.run { try session.transactionCount() }
+	}
+
+	func renamed(to name: String) async throws {
+		try await setBudgetName(name)
 	}
 
 	var document: DocumentLink? { link.value }
@@ -75,6 +169,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		let session = session
 		let (state, overview, currencies) = try await Core.run { (try session.state(), try session.overview(), try VeritasCore.currencies()) }
 		let currency = overview.numberFormat?.currency.flatMap { code in currencies.first { $0.code == code } }
+		await refreshDocumentState()
 		let link = link.value
 		let document = await link?.saver.documentURL ?? documentURL.value
 		return BudgetOverview(
@@ -82,6 +177,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			document: document ?? URL(filePath: state.directory, directoryHint: .isDirectory),
 			readOnly: state.readOnly,
 			documentNotice: link?.notice.value,
+			conflict: link?.conflict.value,
+			reloadNeeded: link?.reload.value ?? false,
 			canUndo: state.canUndo,
 			canRedo: state.canRedo,
 			undoName: state.undoName,
@@ -236,10 +333,12 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			await link.autosave.flush()
 			let unsaved = await link.autosave.hasUnsaved
 			await link.saver.markClosed(cleanly: !unsaved)
+			await link.watch.stop()
 			await link.saver.release()
 		}
 		let session = session
 		_ = try? await Core.run { try session.close() }
+		if let scratch { try? FileManager.default.removeItem(at: scratch) }
 	}
 
 	func backupStatus() async throws -> BackupStatus {
@@ -782,11 +881,46 @@ final class DocumentLink: Sendable {
 	let saver: DocumentSaver
 	let autosave: Autosave
 	let notice: Locked<DocumentNotice?>
+	let watch: DocumentWatch
+	let folders: DocumentFolders
+	let conflict = Locked<DocumentConflict?>(nil)
+	/// The file moved on and the working copy had nothing unsaved.
+	let reload: Locked<Bool>
 
-	init(saver: DocumentSaver, autosave: Autosave, notice: Locked<DocumentNotice?>) {
+	init(
+		saver: DocumentSaver, autosave: Autosave, notice: Locked<DocumentNotice?>, watch: DocumentWatch,
+		folders: DocumentFolders, reload: Locked<Bool>
+	) {
 		self.saver = saver
 		self.autosave = autosave
 		self.notice = notice
+		self.watch = watch
+		self.folders = folders
+		self.reload = reload
+	}
+}
+
+/// What a document's watch and conflict cards need from the library.
+struct DocumentFolders: Sendable {
+	let files: any DocumentFiles
+	let watching: any FolderWatching
+	let leaseClock: LeaseClock
+	let device: String
+	let grants: FolderGrants
+
+	/// The document's folder as its grant resolves, `nil` without one.
+	func grantedFolder(_ document: URL) -> URL? {
+		grants.resolve(document.deletingLastPathComponent(), files: files)
+	}
+
+	/// The first `{name} (not kept, {Mon d})` name free in `folder`.
+	func setAsideName(for name: String, in folder: URL, on date: Date? = nil) -> String {
+		let day = date ?? leaseClock.now()
+		var attempt = 1
+		while files.exists(folder.appending(path: DocumentWords.setAsideName(name, on: day, attempt: attempt))) {
+			attempt += 1
+		}
+		return DocumentWords.setAsideName(name, on: day, attempt: attempt)
 	}
 }
 

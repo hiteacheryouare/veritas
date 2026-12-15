@@ -8,8 +8,15 @@ public enum DocumentStop: Codable, Hashable, Sendable {
 	/// The file on disk holds saves this working copy never saw (D85 section 1).
 	case changedOnDisk
 	/// Another file of this budget, at `copy`, holds saves this Mac never
-	/// saw. A stand-in until part 2b offers the choice.
-	case diverged(copy: String)
+	/// saw. `bookmark` keeps access to it across a relaunch.
+	case diverged(copy: String, bookmark: Data? = nil)
+	/// iCloud kept another version of the file it couldn't reconcile.
+	case cloudConflict
+
+	/// The other file, for a stop that names one.
+	public var copyPath: String? {
+		if case .diverged(let copy, _) = self { copy } else { nil }
+	}
 }
 
 /// One working copy on this Mac, bound to one `.veritas` file (D85 section 1).
@@ -177,11 +184,18 @@ public enum DocumentError: Error, Equatable, Sendable {
 	/// The file is a Finder copy or restored backup of a budget this Mac
 	/// already has. Opening it again with `asCopy` makes it a separate budget.
 	case copyOf(name: String)
+	/// Another Mac's lease says it has the file open. Opening again with
+	/// `.readOnly` or `.anyway` goes ahead.
+	case leasedElsewhere(device: String, since: Date)
+	/// The folder picked for watching isn't the one holding `name`.
+	case folderMismatch(name: String)
 
 	public var message: String {
 		switch self {
 		case .io(let message), .refused(let message): message
 		case .copyOf(let name): DocumentWords.copyPrompt(name)
+		case .leasedElsewhere(let device, let since): DocumentWords.leasePrompt(device: device, since: since)
+		case .folderMismatch(let name): DocumentWords.folderMismatch(name)
 		}
 	}
 }

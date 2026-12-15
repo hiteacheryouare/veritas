@@ -7,27 +7,36 @@ public protocol DocumentWorkingCopy: AnyObject, Sendable {
 	func writeDocument(to url: URL, device: String) async throws -> DocumentHeader
 	/// The save landed: the next one starts from its generation.
 	func recordSaved(_ header: DocumentHeader) async throws
+	/// The file was renamed: the budget goes by its new name.
+	func renamed(to name: String) async throws
 }
 
 /// What the window says about the document while it's open.
 public enum DocumentNotice: Hashable, Sendable {
 	case changedOnDisk(name: String)
 	case diverged(copy: String, name: String)
+	case cloudConflict(name: String)
 	case inTrash(name: String)
 	case saveFailed(name: String, problem: String)
+	case renamed(old: String, new: String, service: String)
 
 	public var message: String {
 		switch self {
 		case .changedOnDisk(let name): DocumentWords.changedOnDisk(name)
 		case .diverged(let copy, let name): DocumentWords.diverged(copy, name: name)
+		case .cloudConflict(let name): DocumentWords.cloudConflict(name)
 		case .inTrash(let name): DocumentWords.inTrash(name)
 		case .saveFailed(let name, let problem): DocumentWords.saveFailed(name, problem: problem)
+		case .renamed(let old, let new, let service): DocumentWords.renamed(old, to: new, by: service)
 		}
 	}
 
 	/// Saving is over for this window: nothing is written to the file again.
 	public var stopsSaving: Bool {
-		if case .saveFailed = self { false } else { true }
+		switch self {
+		case .saveFailed, .renamed: false
+		default: true
+		}
 	}
 }
 
@@ -44,7 +53,15 @@ public enum SaveOutcome: Hashable, Sendable {
 /// at a time, off the main thread.
 public actor DocumentSaver {
 	public private(set) var binding: DocumentBinding
-	public private(set) var notice: DocumentNotice?
+	/// A stop, a failed save or the Trash: what the window says first.
+	private var problem: DocumentNotice?
+	/// A rename by a sync service, said until the window closes.
+	private var renamedNotice: DocumentNotice?
+	/// Where the file was before a rename `settleRename` hasn't handled yet.
+	private var renamedFrom: URL?
+	/// Runs once a rename is settled, so the folder is looked at again.
+	private var onRename: (@Sendable () -> Void)?
+	public var notice: DocumentNotice? { problem ?? renamedNotice }
 	private let store: BindingStore
 	private let files: any DocumentFiles
 	private let copy: any DocumentWorkingCopy
@@ -71,7 +88,7 @@ public actor DocumentSaver {
 		self.copy = copy
 		self.device = device
 		self.retryDelay = retryDelay
-		notice = binding.stopped.map { Self.notice(for: $0, name: binding.name) }
+		problem = binding.stopped.map { Self.notice(for: $0, name: binding.name) }
 	}
 
 	public var documentURL: URL { binding.documentURL }
@@ -81,6 +98,9 @@ public actor DocumentSaver {
 	public func locate() -> URL {
 		guard let resolved = try? files.resolve(binding.bookmark) else { return binding.documentURL }
 		let moved = resolved.url.standardizedFileURL.path(percentEncoded: false) != binding.documentURL.standardizedFileURL.path(percentEncoded: false)
+		if moved, renamedFrom == nil {
+			renamedFrom = binding.documentURL
+		}
 		if resolved.isStale || moved {
 			if let fresh = try? files.bookmark(for: resolved.url) {
 				binding.bookmark = fresh
@@ -145,7 +165,7 @@ public actor DocumentSaver {
 	private func adoptStoredStop() {
 		guard binding.stopped == nil, let stop = store.binding(id: binding.id)?.stopped else { return }
 		binding.stopped = stop
-		notice = Self.notice(for: stop, name: binding.name)
+		problem = Self.notice(for: stop, name: binding.name)
 	}
 
 	private func persist() throws {
@@ -155,15 +175,63 @@ public actor DocumentSaver {
 
 	private func stopped(by stop: DocumentStop) -> SaveOutcome {
 		let stopped = Self.notice(for: stop, name: binding.name)
-		notice = stopped
+		problem = stopped
 		return .stopped(stopped)
 	}
 
 	static func notice(for stop: DocumentStop, name: String) -> DocumentNotice {
 		switch stop {
 		case .changedOnDisk: .changedOnDisk(name: name)
-		case .diverged(let copy): .diverged(copy: DocumentNames.name(of: URL(filePath: copy)), name: name)
+		case .diverged(let copy, _): .diverged(copy: DocumentNames.name(of: URL(filePath: copy)), name: name)
+		case .cloudConflict: .cloudConflict(name: name)
 		}
+	}
+
+	public var isStopped: Bool { binding.stopped != nil }
+
+	/// The writer found the conflict itself, through its folder watch or a
+	/// look at iCloud's versions. Only the window holding the working copy
+	/// has a saver, so only the writer keeps a stop this way.
+	public func keep(_ stop: DocumentStop) {
+		guard binding.stopped == nil else { return }
+		binding.stopped = stop
+		problem = Self.notice(for: stop, name: binding.name)
+		try? persist()
+	}
+
+	/// The person kept this Mac's version: the one place a stop is lifted
+	/// (D85 section 4, Ryan 2026-12-14). `setAside` is the other version as
+	/// it was set aside, when it was the bookmarked file itself, so the next
+	/// save replaces exactly that and stops again if it changed since.
+	public func keepThisMacsVersion(setAside: DocumentHeader?) throws {
+		guard binding.stopped != nil else { return }
+		var lifted = binding
+		lifted.stopped = nil
+		if let setAside { lifted.lastGeneration = setAside.generation }
+		// Straight to the store: persist() would adopt the stored stop back.
+		try store.save(lifted)
+		binding = lifted
+		problem = nil
+	}
+
+	public func whenRenamed(_ action: @escaping @Sendable () -> Void) {
+		onRename = action
+	}
+
+	/// Says so when the bookmark followed the file to a new name a sync
+	/// service gave it, and gives the budget the new name. True when the
+	/// file was renamed since the last call.
+	@discardableResult
+	public func settleRename() async -> Bool {
+		guard let from = renamedFrom else { return false }
+		renamedFrom = nil
+		let to = binding.documentURL
+		try? await copy.renamed(to: DocumentNames.name(of: to))
+		if let service = SyncService.name(of: to, ubiquitous: files.isUbiquitous(to)) {
+			renamedNotice = .renamed(old: from.lastPathComponent, new: to.lastPathComponent, service: service)
+		}
+		onRename?()
+		return true
 	}
 
 	public func save() async -> SaveOutcome {
@@ -178,19 +246,20 @@ public actor DocumentSaver {
 		if let stop = binding.stopped { return stopped(by: stop) }
 		if let notice, notice.stopsSaving { return .stopped(notice) }
 		let url = locate()
+		await settleRename()
 		if files.isInTrash(url) {
 			let stop = DocumentNotice.inTrash(name: DocumentNames.name(of: url))
-			notice = stop
+			problem = stop
 			return .stopped(stop)
 		}
 		do {
 			try await adoptOwnLandedSave(at: url)
 			let outcome = try await attempt(at: url, retrying: true)
-			if case .saved = outcome, binding.stopped == nil { notice = nil }
+			if case .saved = outcome, binding.stopped == nil { problem = nil }
 			return outcome
 		} catch {
 			let problem = Self.problem(error)
-			notice = .saveFailed(name: DocumentNames.name(of: url), problem: problem)
+			self.problem = .saveFailed(name: DocumentNames.name(of: url), problem: problem)
 			return .failed(problem)
 		}
 	}
@@ -231,7 +300,7 @@ public actor DocumentSaver {
 			binding.stopped = .changedOnDisk
 			try? persist()
 			let stop = Self.notice(for: .changedOnDisk, name: DocumentNames.name(of: url))
-			notice = stop
+			problem = stop
 			return .stopped(stop)
 		} catch where Self.isPermissionError(error) {
 			// Apple's DTS: a sporadic 513 from cleanup after the swap already landed.

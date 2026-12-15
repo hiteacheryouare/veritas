@@ -40,7 +40,7 @@ public enum ErrorPresentation: Hashable, Sendable {
 			switch error {
 			case .refused(let message): self = .alert(ErrorAlert(title: DocumentWords.refusedTitle, message: message))
 			case .io(let message): self = .alert(ErrorAlert(title: "Couldn't use a file or folder", message: message))
-			case .copyOf: self = .alert(ErrorAlert(title: error.message))
+			case .copyOf, .leasedElsewhere, .folderMismatch: self = .alert(ErrorAlert(title: error.message))
 			}
 			return
 		}

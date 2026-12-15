@@ -24,6 +24,29 @@ public struct PendingCopy: Hashable, Identifiable, Sendable {
 	public var message: String { DocumentWords.copyPrompt(original) }
 }
 
+/// A file another Mac's lease says is open there, waiting on the person's
+/// word: look only, or edit anyway (D85 section 4).
+public struct PendingLease: Hashable, Identifiable, Sendable {
+	public let document: URL
+	public let device: String
+	public let since: Date
+
+	public var id: URL { document }
+	public var message: String { DocumentWords.leasePrompt(device: device, since: since) }
+}
+
+/// "Let Veritas watch this folder for copies made on your other Macs?"
+public struct FolderQuestion: Hashable, Identifiable, Sendable {
+	public let document: URL
+	/// The last folder picked wasn't the document's.
+	public let mismatch: Bool
+
+	public var id: URL { document }
+	public var folder: URL { document.deletingLastPathComponent() }
+	public var title: String { DocumentWords.folderQuestion }
+	public var message: String? { mismatch ? DocumentWords.folderMismatch(document.lastPathComponent) : nil }
+}
+
 /// One window: the budget it has open, where it is, and what it's showing on top.
 @MainActor
 @Observable
@@ -56,6 +79,10 @@ public final class WorkspaceModel {
 	public var isOpenPickerShown = false
 	/// A copy waiting on the person's word before it opens.
 	public var pendingCopy: PendingCopy?
+	public var pendingLease: PendingLease?
+	public var folderQuestion: FolderQuestion?
+	/// A conflict choice is being carried out.
+	public private(set) var isResolvingConflict = false
 	/// The budget a Delete is waiting on the user's word for.
 	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
@@ -295,6 +322,119 @@ public final class WorkspaceModel {
 		recents.hold(copy.document)
 		await open(during: .open) { try await library.openCopy(document: copy.document) }
 		recents.release(copy.document)
+	}
+
+	/// The person chose how to open a file another Mac has open.
+	public func openLeased(_ lease: PendingLease, mode: OpenMode) async {
+		pendingLease = nil
+		guard phase != .working else { return }
+		let library = library
+		let recents = recents
+		if phase == .open { await closeBudget() }
+		recents.hold(lease.document)
+		await open(during: .open, copying: lease.document) {
+			try await recents.withAccess(to: lease.document) { url in try await library.open(document: url, mode: mode) }
+		}
+		recents.release(lease.document)
+	}
+
+	/// The conflict the window shows over the budget: only a window that can
+	/// save may choose.
+	public var conflict: DocumentConflict? {
+		readOnly == nil ? overview?.conflict : nil
+	}
+
+	/// The person kept one version. Without the folder grant a save panel
+	/// asks where the other one goes; cancelling it changes nothing.
+	public func keep(_ side: ConflictSide) async {
+		guard let session, let conflict, !isResolvingConflict else { return }
+		var destination: URL?
+		if !conflict.watchesFolder {
+			guard let chosen = await panels.setAsideLocation(suggesting: conflict.setAsideName, in: conflict.folder) else { return }
+			destination = chosen
+		}
+		isResolvingConflict = true
+		defer { isResolvingConflict = false }
+		let resolution: ConflictResolution
+		do {
+			resolution = try await library.resolveConflict(in: session, keeping: side, setAsideAt: destination)
+		} catch {
+			present(error)
+			if side == .other { await settleAfterClosedSession(session) }
+			return
+		}
+		if resolution.session !== session {
+			// The library closed this session already.
+			self.session = nil
+			await open(during: .open) { resolution.session }
+		} else {
+			await refresh()
+		}
+		if let warning = resolution.warning {
+			present(FfiError.Io(message: warning))
+		}
+	}
+
+	/// Keeping the other version closes this window's session before the
+	/// kept file opens; if that open failed, the window has no budget left.
+	private func settleAfterClosedSession(_ closed: any BudgetSession) async {
+		guard self.session === closed, (try? await closed.overview()) == nil else { return }
+		self.session = nil
+		await closeBudget()
+	}
+
+	/// The file moved on from elsewhere and this window had nothing unsaved:
+	/// it loads the file again where it was.
+	public func reloadChangedDocument() async {
+		guard phase == .open, let document = overview?.document else { return }
+		let shown = destination
+		await closeBudget()
+		await reopen(document: document)
+		if phase == .open { go(to: shown) }
+	}
+
+	/// Asked the first time a budget opens or is saved in a folder Veritas
+	/// has no grant for, never again once the person says no.
+	func askAboutFolderIfNeeded() {
+		guard phase == .open, readOnly == nil, !isOnboardingActive, folderQuestion == nil, let document = overview?.document else { return }
+		if library.folderWatchState(for: document) == .unasked {
+			folderQuestion = FolderQuestion(document: document, mismatch: false)
+		}
+	}
+
+	/// File, "Watch Folder for Copies…": the way back after Don't Allow.
+	public var canWatchFolder: Bool {
+		guard phase == .open, readOnly == nil, let document = overview?.document else { return false }
+		return [.unasked, .declined].contains(library.folderWatchState(for: document))
+	}
+
+	public func askToWatchFolder() {
+		guard canWatchFolder, let document = overview?.document else { return }
+		folderQuestion = FolderQuestion(document: document, mismatch: false)
+	}
+
+	/// Allow: an open panel already on the folder. A different folder is
+	/// refused and the question comes back; cancelling leaves it for next time.
+	public func allowFolder(_ question: FolderQuestion) async {
+		folderQuestion = nil
+		guard let picked = await panels.folderToWatch(startingAt: question.folder) else { return }
+		do {
+			try await library.grantFolder(picked, for: question.document)
+		} catch DocumentError.folderMismatch {
+			folderQuestion = FolderQuestion(document: question.document, mismatch: true)
+			return
+		} catch {
+			present(error)
+			return
+		}
+		guard let session, overview.map({ RecentBudgets.key($0.document) }) == RecentBudgets.key(question.document) else { return }
+		await session.startWatchingFolder()
+		await refresh()
+	}
+
+	public func declineFolder(_ question: FolderQuestion) {
+		folderQuestion = nil
+		library.declineFolder(for: question.document)
 	}
 
 	func savePins() {
@@ -607,6 +747,7 @@ public final class WorkspaceModel {
 		}
 		setSetupPending(outcome == .setUpLater, for: document)
 		go(to: .screen(.budget))
+		askAboutFolderIfNeeded()
 		if let held = heldYnabPairs {
 			heldYnabPairs = nil
 			ynabPairs = held
@@ -1305,11 +1446,16 @@ public final class WorkspaceModel {
 			startMaintenance(of: opened)
 			await settings.connectBackupFolder()
 			await settings.backUpIfDue()
+			askAboutFolderIfNeeded()
 			return true
 		} catch {
 			phase = previousPhase == .open ? .open : .empty
 			if let document, case DocumentError.copyOf(let original) = error {
 				pendingCopy = PendingCopy(document: document, original: original)
+				return false
+			}
+			if let document, case DocumentError.leasedElsewhere(let device, let since) = error {
+				pendingLease = PendingLease(document: document, device: device, since: since)
 				return false
 			}
 			present(error, during: operation) { [weak self] in
@@ -1358,6 +1504,9 @@ public final class WorkspaceModel {
 
 	private func apply(_ overview: BudgetOverview) {
 		if self.overview != overview { self.overview = overview }
+		if overview.reloadNeeded, phase == .open {
+			Task { await reloadChangedDocument() }
+		}
 		if readOnly != overview.readOnly { readOnly = overview.readOnly }
 		recents.renamed(overview.name, document: overview.document)
 		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }) {

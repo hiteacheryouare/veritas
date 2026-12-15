@@ -72,6 +72,13 @@ public actor Autosave {
 
 	public var hasUnsaved: Bool { schedule.hasUnsaved }
 
+	/// Whether the working copy may hold anything the file lacks: a commit
+	/// not yet counted, one not yet saved, or a save under way.
+	public func holdsUnsavedWork() -> Bool {
+		catchUp()
+		return schedule.hasUnsaved || running != nil
+	}
+
 	/// Called from the core's change listener, on whichever thread committed.
 	public nonisolated func noteCommit() {
 		commits.update { $0 += 1 }

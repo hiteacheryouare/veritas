@@ -24,6 +24,8 @@ public extension ReadOnlyKind {
 			ReadOnlyNotice(message: "This is a tracking budget, so it's read-only. Veritas edits envelope budgets only.", action: nil)
 		case .openElsewhere:
 			ReadOnlyNotice(message: "This budget is open in another window, so it's read-only here. Close it there to edit it.", action: nil)
+		case .openOnAnotherMac:
+			ReadOnlyNotice(message: "This budget is open on another Mac, so it's read-only here.", action: nil)
 		case .auditFailed:
 			ReadOnlyNotice(message: "The integrity check found problems in this budget, so it's read-only.", action: .showIntegrityReport)
 		case .newerVeritasSchema:
