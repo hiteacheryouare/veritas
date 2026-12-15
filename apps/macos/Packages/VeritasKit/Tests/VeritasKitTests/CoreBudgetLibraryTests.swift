@@ -998,6 +998,15 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 			_resolvedCloudVersions += 1
 		}
 	}
-	func contents(of url: URL) -> Data? { system.contents(of: url) }
+	private var _beforeReading: ((URL) -> Void)?
+	/// Runs before a small file, such as a lease, is read.
+	var beforeReading: ((URL) -> Void)? {
+		get { lock.withLock { _beforeReading } }
+		set { lock.withLock { _beforeReading = newValue } }
+	}
+	func contents(of url: URL) -> Data? {
+		beforeReading?(url)
+		return system.contents(of: url)
+	}
 	func write(_ data: Data, to url: URL) throws { try system.write(data, to: url) }
 }
