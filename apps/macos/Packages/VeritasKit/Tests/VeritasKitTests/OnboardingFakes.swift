@@ -163,6 +163,9 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 	@Guarded var ynabPairs: [CsvTransferPair] = []
 	@Guarded private(set) var trashed: [URL] = []
 	@Guarded var session = OnboardingSession()
+	@Guarded var stored: [StoredBudget] = []
+	@Guarded var removalError: FfiError?
+	@Guarded private(set) var removed: [String] = []
 	@Guarded var importError: FfiError?
 	/// Holds the next import until it is opened, so a test can act while the workspace is mid-open.
 	@Guarded var importGate: ImportGate?
@@ -213,6 +216,14 @@ final class OnboardingLibrary: BudgetLibrary, @unchecked Sendable {
 
 	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
 	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
+
+	func storedBudgets() async -> [StoredBudget] { stored }
+
+	func removeFromThisMac(id: String) async throws {
+		if let removalError { throw removalError }
+		removed.append(id)
+		stored.removeAll { $0.id == id }
+	}
 
 	func trashBudget(document: URL) async throws {
 		trashed.append(document)
