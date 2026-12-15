@@ -82,6 +82,8 @@ public enum DocumentWords {
 		"The version you don't keep is saved as \(setAside)."
 	}
 
+	public static let conflictDetailAsking = "Veritas asks where to save the version you don't keep."
+
 	public static let keepThisOne = "Keep This One"
 	public static let thisMac = "This Mac"
 

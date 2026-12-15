@@ -797,9 +797,15 @@ final class ManualLeaseClock: @unchecked Sendable {
 		woken.forEach { $0.resume() }
 	}
 
-	/// Waits until `count` sleeps have begun since the clock was made.
+	/// Waits until `count` sleeps have begun since the clock was made, or
+	/// records an issue after ten seconds of real time.
 	func waitForSleeps(_ count: Int) async {
+		let deadline = ContinuousClock.now + .seconds(10)
 		while lock.withLock({ started }) < count {
+			guard ContinuousClock.now < deadline else {
+				Issue.record("waited for \(count) sleeps, saw \(lock.withLock { started })")
+				return
+			}
 			await Task.yield()
 		}
 	}
