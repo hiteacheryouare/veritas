@@ -566,7 +566,7 @@ fn a_backup_folder_shared_with_the_users_files_and_look_alike_budgets_keeps_them
 		let folder = folders
 			.iter()
 			.map(|entry| backups.join(entry))
-			.find(|folder| marker_id(&folder) == id)
+			.find(|folder| marker_id(folder) == id)
 			.unwrap_or_else(|| panic!("{name} has no folder"));
 		for extension in ["zip", "veritas"] {
 			assert_eq!(

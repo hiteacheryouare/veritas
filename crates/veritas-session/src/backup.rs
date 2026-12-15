@@ -288,9 +288,9 @@ fn marked_folder(root: &Path, budget_id: &str) -> Result<Option<(PathBuf, Marker
 	Ok(found.into_iter().next())
 }
 
-/// `name`, then `name 2`, `name 3`…
+/// `name`, then `name 2`, `name 3`… up to 999.
 fn folder_candidates(name: &str) -> impl Iterator<Item = String> + '_ {
-	std::iter::once(name.to_owned()).chain((2..).map(move |n| format!("{name} {n}")))
+	std::iter::once(name.to_owned()).chain((2..=999).map(move |n| format!("{name} {n}")))
 }
 
 /// The folder inside `root` that holds this budget's backups: the one marked
@@ -335,7 +335,10 @@ pub fn budget_folder(
 			Err(error) => return Err(io_error("create", &folder)(error)),
 		}
 	}
-	unreachable!("folder_candidates never ends")
+	Err(io_error("create", &root.join(name))(std::io::Error::new(
+		ErrorKind::AlreadyExists,
+		"every folder name is taken",
+	)))
 }
 
 /// The budget was renamed: its folder takes the new name (or the next free
