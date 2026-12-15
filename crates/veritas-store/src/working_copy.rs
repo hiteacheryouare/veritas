@@ -247,6 +247,12 @@ impl WorkingCopy {
 		})
 	}
 
+	/// Live transactions, a split counted once, as the conflict cards count
+	/// them for a file.
+	pub fn transaction_count(&self) -> Result<u64, CoreError> {
+		crate::document::count_transactions(&self.conn)
+	}
+
 	/// One origin file, checked against the SHA-256 it is filed under.
 	pub fn origin(&self, file: OriginFile) -> Result<Option<Vec<u8>>, CoreError> {
 		let found: Option<(String, Vec<u8>)> = self

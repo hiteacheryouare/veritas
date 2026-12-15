@@ -107,6 +107,10 @@ pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 pub struct SessionOptions {
 	pub retention: RetentionPolicy,
 	pub clock: Clock,
+	/// A reason the person chose to open the budget read-only. The session
+	/// takes no writer lock, takes no snapshot and refuses every write with
+	/// this reason, unless the file has a stronger one of its own.
+	pub forced_read_only: Option<ReadOnlyReason>,
 	/// Runs before each wait for a closing writer's lock. Lets a test
 	/// release the lock exactly between attempts.
 	#[doc(hidden)]
@@ -118,6 +122,7 @@ impl Default for SessionOptions {
 		SessionOptions {
 			retention: RetentionPolicy::default(),
 			clock: Arc::new(|| DateTime::<Utc>::from(SystemTime::now())),
+			forced_read_only: None,
 			before_lock_retry: None,
 		}
 	}
@@ -178,9 +183,17 @@ impl<B: Backend> Session<B> {
 				dir.display()
 			)));
 		}
-		let lock = acquire_with_retry(dir, options.before_lock_retry.as_deref())?;
-		let (bus, load_report) =
-			open_bus(&db, lock.as_ref(), Listeners::default()).map_err(|(error, _)| error)?;
+		let lock = match options.forced_read_only {
+			Some(_) => None,
+			None => acquire_with_retry(dir, options.before_lock_retry.as_deref())?,
+		};
+		let (bus, load_report) = open_bus(
+			&db,
+			lock.as_ref(),
+			options.forced_read_only,
+			Listeners::default(),
+		)
+		.map_err(|(error, _)| error)?;
 		let today = CivilDate::from((options.clock)().date_naive());
 		Ok(Session {
 			dir: dir.to_path_buf(),
@@ -899,7 +912,7 @@ impl<B: Backend> Session<B> {
 				&self.snapshots,
 				(self.options.clock)(),
 			),
-			None => Err(CoreError::ReadOnly(ReadOnlyReason::OpenElsewhere)),
+			None => Err(CoreError::ReadOnly(self.no_lock_reason())),
 		};
 		let reopened = self.reopen(listeners);
 		let safety = restored?;
@@ -984,7 +997,12 @@ impl<B: Backend> Session<B> {
 		self.sheet.reset();
 		self.register = None;
 		self.classification.clear();
-		match open_bus(&self.db, self.lock.as_ref(), listeners) {
+		match open_bus(
+			&self.db,
+			self.lock.as_ref(),
+			self.options.forced_read_only,
+			listeners,
+		) {
 			Ok((bus, report)) => {
 				self.state = State::Open(Box::new(bus));
 				self.load_report = report;
@@ -1016,7 +1034,7 @@ impl<B: Backend> Session<B> {
 	pub(crate) fn ensure_writer(&self) -> Result<(), CoreError> {
 		let reason = self
 			.read_only()
-			.or(self.lock.is_none().then_some(ReadOnlyReason::OpenElsewhere));
+			.or(self.lock.is_none().then_some(self.no_lock_reason()));
 		match reason {
 			Some(reason) => Err(CoreError::ReadOnly(reason)),
 			None => Ok(()),
@@ -1026,8 +1044,14 @@ impl<B: Backend> Session<B> {
 	pub(crate) fn ensure_holds_lock(&self) -> Result<(), CoreError> {
 		match self.lock {
 			Some(_) => Ok(()),
-			None => Err(CoreError::ReadOnly(ReadOnlyReason::OpenElsewhere)),
+			None => Err(CoreError::ReadOnly(self.no_lock_reason())),
 		}
+	}
+
+	fn no_lock_reason(&self) -> ReadOnlyReason {
+		self.options
+			.forced_read_only
+			.unwrap_or(ReadOnlyReason::OpenElsewhere)
 	}
 
 	fn find_snapshot(&self, id: &str) -> Result<Snapshot, CoreError> {
@@ -1053,7 +1077,7 @@ fn rank(reason: Option<ReadOnlyReason>) -> u8 {
 		Some(ReadOnlyReason::AuditFailed) => 1,
 		Some(ReadOnlyReason::NewerVeritasSchema) => 2,
 		Some(ReadOnlyReason::TrackingBudget) => 3,
-		Some(ReadOnlyReason::OpenElsewhere) => 4,
+		Some(ReadOnlyReason::OpenElsewhere | ReadOnlyReason::OpenOnAnotherMac) => 4,
 		None => 5,
 	}
 }
@@ -1102,13 +1126,15 @@ fn acquire_with_retry(
 fn open_bus<B: Backend>(
 	db: &Path,
 	lock: Option<&WriterLock>,
+	forced: Option<ReadOnlyReason>,
 	listeners: Listeners,
 ) -> Result<(CommandBus<B>, LoadReport), (CoreError, Listeners)> {
-	match open_backend::<B>(db, lock.is_some()) {
+	let without_lock = forced.unwrap_or(ReadOnlyReason::OpenElsewhere);
+	match open_backend::<B>(db, lock.is_some(), without_lock) {
 		Ok((backend, loaded, reason)) => {
 			let permit = match (reason, lock) {
 				(None, Some(lock)) => Permit::Write(lock),
-				(reason, _) => Permit::ReadOnly(reason.unwrap_or(ReadOnlyReason::OpenElsewhere)),
+				(reason, _) => Permit::ReadOnly(reason.unwrap_or(without_lock)),
 			};
 			Ok((
 				CommandBus::with_listeners(loaded.data, backend, permit, listeners),
@@ -1158,6 +1184,7 @@ fn inspect<B: Backend>(db: &Path) -> Result<(B, Loaded, Option<ReadOnlyReason>),
 fn open_backend<B: Backend>(
 	db: &Path,
 	writable: bool,
+	without_lock: ReadOnlyReason,
 ) -> Result<(B, Loaded, Option<ReadOnlyReason>), CoreError> {
 	let (reader, loaded, reason) = match inspect::<B>(db) {
 		// A process killed mid-write can leave a WAL that only a read-write
@@ -1170,7 +1197,7 @@ fn open_backend<B: Backend>(
 		inspected => inspected?,
 	};
 	if reason.is_some() || !writable {
-		let reason = reason.unwrap_or(ReadOnlyReason::OpenElsewhere);
+		let reason = reason.unwrap_or(without_lock);
 		return Ok((reader, loaded, Some(reason)));
 	}
 	drop(reader);

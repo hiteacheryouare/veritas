@@ -36,7 +36,7 @@ Exactly one row.
 | Column | Type | Meaning |
 |---|---|---|
 | `id` | INTEGER, key | Always 1 |
-| `budget_id` | TEXT | A UUIDv4, new for every new budget, import, Save As and Duplicate. A copy made outside Veritas keeps it. |
+| `budget_id` | TEXT | A UUIDv4, new for every new budget, import, Save As, Duplicate and version set aside from a conflict. A copy made outside Veritas keeps it. |
 | `generation` | TEXT | A UUIDv4 minted by every save. Generations are random, never counted. |
 | `lineage` | TEXT | A JSON array of the last 64 generations this file carried, newest first, `generation` first |
 | `saved_by` | TEXT | The name of the device that last saved it, or NULL before the first save |

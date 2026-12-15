@@ -19,6 +19,7 @@ impl From<ReadOnlyReason> for ReadOnlyKind {
 			ReadOnlyReason::NewerActualVersion => ReadOnlyKind::NewerActualVersion,
 			ReadOnlyReason::TrackingBudget => ReadOnlyKind::TrackingBudget,
 			ReadOnlyReason::OpenElsewhere => ReadOnlyKind::OpenElsewhere,
+			ReadOnlyReason::OpenOnAnotherMac => ReadOnlyKind::OpenOnAnotherMac,
 			ReadOnlyReason::AuditFailed => ReadOnlyKind::AuditFailed,
 			ReadOnlyReason::NewerVeritasSchema => ReadOnlyKind::NewerVeritasSchema,
 		}

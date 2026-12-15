@@ -1,4 +1,4 @@
-//! v58, D85 Phase B part 2a: the calls the shell's document flow makes. The
+//! v58, D85 Phase B part 2a (v59 adds the conflict calls): the calls the shell's document flow makes. The
 //! core writes a whole document to a temp path; the shell swaps it into
 //! place inside a coordinated write, then tells the core the save landed.
 
@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use chrono::{DateTime, NaiveDateTime, Utc};
-use veritas_domain::CoreError;
+use veritas_domain::{CoreError, ReadOnlyReason};
 use veritas_session::native::DocumentCheck as CoreCheck;
 use veritas_session::{CancelToken, Session as CoreSession, SessionOptions};
 
@@ -109,6 +109,32 @@ pub fn read_document_header(path: String) -> Result<DocumentCheck, FfiError> {
 	})
 }
 
+/// v59. The live transactions in the `.veritas` file at `path`, a split
+/// counted once, for the conflict cards. Opened `mode=ro&immutable=1` with
+/// the header check only. A file that fails it is `Invalid` with the reason.
+#[uniffi::export]
+pub fn document_transaction_count(path: String) -> Result<u64, FfiError> {
+	guard(|| veritas_session::native::document_transaction_count(Path::new(&path)))
+}
+
+/// v59. Writes the `.veritas` file at `from` to `to`, which must not exist,
+/// as a separate budget: a new budget id and generation, a lineage that
+/// starts with the new generation and continues with `from`'s, `device` as
+/// `savedBy`. `from` gets `Session.loadDocument`'s checks and is only read;
+/// a file that fails them is `Invalid` with the reason, and nothing is left
+/// at `to`.
+#[uniffi::export]
+pub fn set_aside_document(
+	from: String,
+	to: String,
+	device: String,
+) -> Result<DocumentHeader, FfiError> {
+	guard(|| {
+		veritas_session::native::set_aside_document(Path::new(&from), Path::new(&to), &device)
+			.map(Into::into)
+	})
+}
+
 impl Core<NativeStore> {
 	pub(crate) fn load_document(
 		path: &str,
@@ -126,6 +152,31 @@ impl Core<NativeStore> {
 			)
 		})
 		.map(Core::new)
+	}
+
+	pub(crate) fn load_document_read_only(
+		path: &str,
+		into_directory: &str,
+		name: &str,
+		cancel: &CancelToken,
+	) -> Result<Self, FfiError> {
+		guard(|| {
+			CoreSession::load_document_until(
+				Path::new(path),
+				Path::new(into_directory),
+				name,
+				SessionOptions {
+					forced_read_only: Some(ReadOnlyReason::OpenOnAnotherMac),
+					..SessionOptions::default()
+				},
+				cancel,
+			)
+		})
+		.map(Core::new)
+	}
+
+	pub(crate) fn transaction_count(&self) -> Result<u64, FfiError> {
+		self.call(|session| session.transaction_count())
 	}
 
 	pub(crate) fn document_header(&self) -> Result<DocumentHeader, FfiError> {
@@ -177,6 +228,32 @@ impl Session {
 		})
 		.await
 		.map(Session::wrap)
+	}
+
+	/// v59. `loadDocument` for a version the person chose to look at while it
+	/// is open on another Mac: the same checks and load, but the session is
+	/// read-only from the start, `state().readOnly` `openOnAnotherMac`. Every
+	/// command and `writeDocument` is refused with `ReadOnly(openOnAnotherMac)`,
+	/// no open snapshot is taken and no writer lock is held. A reason the
+	/// file already has (newer Veritas, failed audit, tracking budget) wins.
+	#[uniffi::constructor]
+	pub async fn load_document_read_only(
+		path: String,
+		into_directory: String,
+		name: String,
+		cancel: Arc<CancelHandle>,
+	) -> Result<Arc<Session>, FfiError> {
+		run(&cancel, move |cancel| {
+			Core::load_document_read_only(&path, &into_directory, &name, cancel)
+		})
+		.await
+		.map(Session::wrap)
+	}
+
+	/// v59. The live transactions in the working copy, a split counted once:
+	/// the same count `documentTransactionCount` gives for a file.
+	pub fn transaction_count(&self) -> Result<u64, FfiError> {
+		self.core.transaction_count()
 	}
 
 	/// v58. The working copy's `document` row: the budget id and the
