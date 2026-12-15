@@ -338,8 +338,17 @@ impl<B: Backend> Core<B> {
 		only_if_due: bool,
 	) -> Result<Option<BackupInfo>, FfiError> {
 		let day = crate::budget::civil_date(today)?.naive();
-		if only_if_due && !self.call(|session| session.backup_is_due(day))? {
-			return Ok(None);
+		if only_if_due {
+			let due = self.call(|session| match session.backup_is_due(day) {
+				Ok(due) => Ok(Ok(due)),
+				Err(problem) => {
+					session.record_backup_failure(&problem);
+					Ok(Err(problem))
+				}
+			})?;
+			if !due.map_err(FfiError::from)? {
+				return Ok(None);
+			}
 		}
 		let started = self.call(|session| match session.start_backup(day, device) {
 			Ok(plan) => Ok(Ok(plan)),
@@ -1288,6 +1297,13 @@ pub(crate) mod tests {
 				.is_none(),
 			"today's copy is there, so nothing is due"
 		);
+
+		std::fs::remove_dir_all(&folder).unwrap();
+		assert!(
+			core.back_up("2026-12-15", "Test Mac", true).is_err(),
+			"an unplugged drive is a failure, not a quiet skip"
+		);
+		assert!(core.state().unwrap().last_backup.unwrap().problem.is_some());
 	}
 
 	/// Runs Actual's own API on a zip (tools/actual-oracle `dump`) with its
