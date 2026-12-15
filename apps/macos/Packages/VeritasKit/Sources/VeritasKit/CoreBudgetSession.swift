@@ -9,8 +9,10 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	let documentURL = Locked<URL?>(nil)
 	/// A working copy made only to look at a file, removed once it closes.
 	private let scratch: URL?
-	/// Tests only: runs as the window closes, after the closing save.
-	let beforeCoreCloses = Locked<(@Sendable () async -> Void)?>(nil)
+	/// Refuses commands once the window starts closing.
+	private let gate = CommandGate()
+	/// Tests only: runs as the window closes, once the core let its lock go.
+	let afterCoreCloses = Locked<(@Sendable () async -> Void)?>(nil)
 
 	init(_ session: Session, scratch: URL? = nil) {
 		self.session = session
@@ -70,7 +72,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		guard let link = link.value, !(await link.saver.isStopped) else { return }
 		let binding = await link.saver.binding
 		let here = await link.saver.documentURL
-		guard ConflictReader(files: link.folders.files).cloudVersion(of: here, binding: binding) != nil else { return }
+		let reader = ConflictReader(files: link.folders.files)
+		guard await Blocking.run({ reader.cloudVersion(of: here, binding: binding) }) != nil else { return }
 		await link.saver.keep(.cloudConflict)
 	}
 
@@ -85,7 +88,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			return .file(bookmark.flatMap { try? files.resolve($0).url } ?? URL(filePath: copy))
 		case .cloudConflict?:
 			let binding = await link.saver.binding
-			return ConflictReader(files: files).cloudVersion(of: here, binding: binding).map(ConflictSource.cloudVersion)
+			let reader = ConflictReader(files: files)
+			return await Blocking.run { reader.cloudVersion(of: here, binding: binding) }.map(ConflictSource.cloudVersion)
 		case nil:
 			return nil
 		}
@@ -95,7 +99,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		let here = await link.saver.locate()
 		let name = DocumentNames.name(of: here)
 		let other: ConflictVersion
-		if let source = await conflictSource(of: link), let read = ConflictReader(files: link.folders.files).read(source) {
+		let reader = ConflictReader(files: link.folders.files)
+		if let source = await conflictSource(of: link), let read = await Blocking.run({ reader.read(source) }) {
 			other = ConflictVersion(
 				side: .other, device: read.header.savedBy ?? "Another Mac", fileName: source.url.lastPathComponent,
 				savedAt: CoreTime.date(read.header.savedAt), transactions: read.transactions
@@ -171,7 +176,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func overview() async throws -> BudgetOverview {
 		let session = session
-		let (state, overview, currencies) = try await Core.run { (try session.state(), try session.overview(), try VeritasCore.currencies()) }
+		let (state, overview, currencies) = try await gated { (try session.state(), try session.overview(), try VeritasCore.currencies()) }
 		let currency = overview.numberFormat?.currency.flatMap { code in currencies.first { $0.code == code } }
 		await refreshDocumentState()
 		let link = link.value
@@ -204,88 +209,88 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func importPreview(_ request: ImportRequest) async throws -> ImportPreview {
 		let session = session
-		return try await Core.cancellable { try await session.importPreview(request: request, cancel: $0) }
+		return try await gatedCancellable { try await session.importPreview(request: request, cancel: $0) }
 	}
 
 	func csvMapper(_ request: CsvMapperRequest) async throws -> CsvMapperView {
 		let session = session
-		return try await Core.cancellable { try await session.csvMapper(request: request, cancel: $0) }
+		return try await gatedCancellable { try await session.csvMapper(request: request, cancel: $0) }
 	}
 
 	func csvImportPreview(_ request: CsvImportRequest, choices: [ImportChoice]) async throws -> CsvImportPreview {
 		let session = session
-		return try await Core.cancellable { try await session.csvImportPreview(request: request, choices: choices, cancel: $0) }
+		return try await gatedCancellable { try await session.csvImportPreview(request: request, choices: choices, cancel: $0) }
 	}
 
 	func csvTransferPairs(_ request: CsvPairsRequest) async throws -> [CsvTransferPair] {
 		let session = session
-		return try await Core.cancellable { try await session.csvTransferPairs(request: request, cancel: $0) }
+		return try await gatedCancellable { try await session.csvTransferPairs(request: request, cancel: $0) }
 	}
 
 	func ynabTransferPairs() async throws -> [CsvTransferPair] {
 		let session = session
-		return try await Core.run { try session.ynabTransferPairs() }
+		return try await gated { try session.ynabTransferPairs() }
 	}
 
 	func csvSavedMappings() async throws -> [CsvSavedMapping] {
 		let session = session
-		return try await Core.run { try session.csvSavedMappings() }
+		return try await gated { try session.csvSavedMappings() }
 	}
 
 	func saveCsvMapping(_ request: CsvSaveMappingRequest) async throws {
 		let session = session
-		_ = try await Core.run { try session.saveCsvMapping(request: request) }
+		_ = try await gated { try session.saveCsvMapping(request: request) }
 	}
 
 	func deleteCsvMapping(id: String) async throws {
 		let session = session
-		_ = try await Core.run { try session.deleteCsvMapping(id: id) }
+		_ = try await gated { try session.deleteCsvMapping(id: id) }
 	}
 
 	func csvMappingsUnreadable() async throws -> Bool {
 		let session = session
-		return try await Core.run { try session.csvMappingsUnreadable() }
+		return try await gated { try session.csvMappingsUnreadable() }
 	}
 
 	func discardUnreadableCsvMappings() async throws {
 		let session = session
-		_ = try await Core.run { try session.discardUnreadableCsvMappings() }
+		_ = try await gated { try session.discardUnreadableCsvMappings() }
 	}
 
 	func exportJson() async throws -> ExportedFile {
 		let session = session
-		return try await Core.cancellable { try await session.exportJson(cancel: $0) }
+		return try await gatedCancellable { try await session.exportJson(cancel: $0) }
 	}
 
 	func exportCsv() async throws -> ExportedFile {
 		let session = session
-		return try await Core.cancellable { try await session.exportCsv(cancel: $0) }
+		return try await gatedCancellable { try await session.exportCsv(cancel: $0) }
 	}
 
 	func exportYnabCsv(today: String) async throws -> ExportedFile {
 		let session = session
-		return try await Core.cancellable { try await session.exportYnabCsv(today: today, cancel: $0) }
+		return try await gatedCancellable { try await session.exportYnabCsv(today: today, cancel: $0) }
 	}
 
 	func exportOfx(now: Int64) async throws -> ExportedFile {
 		let session = session
-		return try await Core.cancellable { try await session.exportOfx(now: now, cancel: $0) }
+		return try await gatedCancellable { try await session.exportOfx(now: now, cancel: $0) }
 	}
 
 	func undo() async throws {
 		let session = session
-		_ = try await Core.run { try session.undo() }
+		_ = try await gated { try session.undo() }
 	}
 
 	func redo() async throws {
 		let session = session
-		_ = try await Core.run { try session.redo() }
+		_ = try await gated { try session.redo() }
 	}
 
 	func maintain() async throws {
 		let session = session
 		let today = WorkspaceModel.today()
-		_ = try await Core.run { try session.maintain(today: today) }
+		_ = try await gated { try session.maintain(today: today) }
 	}
 
 	/// In the sandbox the core writes only in the app's own folders (contract v2), so
@@ -302,7 +307,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			throw FfiError.Io(message: "Can't prepare the export in \(staging.path(percentEncoded: false)). Check the disk has space.")
 		}
 		let session = session
-		let findings = try await Core.cancellable { try await session.exportActualZip(to: staged.path(percentEncoded: false), cancel: $0) }
+		let findings = try await gatedCancellable { try await session.exportActualZip(to: staged.path(percentEncoded: false), cancel: $0) }
 		do {
 			try Self.place(staged, at: destination)
 		} catch {
@@ -329,31 +334,42 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		listener.set(changed)
 		let session = session
 		let listener = listener
-		_ = try await Core.run { try session.subscribe(listener: listener) }
+		_ = try await gated { try session.subscribe(listener: listener) }
 	}
 
+	/// No command runs once closing starts, so the binding is final before
+	/// the core lets the writer lock go: only the lock holder writes it.
 	func close() async {
+		await gate.close()
 		let link = link.value
 		if let link {
 			await link.watch.stop()
 			await link.autosave.flush()
-		}
-		let session = session
-		await beforeCoreCloses.value?()
-		_ = try? await Core.run { try session.close() }
-		if let link {
-			// Read only now: an edit can still commit while the closing save
-			// runs, and the file lacks it.
 			let unsaved = await link.autosave.closeOut()
 			await link.saver.markClosed(cleanly: !unsaved)
-			await link.saver.release()
 		}
+		let session = session
+		_ = try? await Core.run { try session.close() }
+		await afterCoreCloses.value?()
+		await link?.saver.release()
 		if let scratch { try? FileManager.default.removeItem(at: scratch) }
+	}
+
+	private func gated<T: Sendable>(_ call: @escaping @Sendable () throws -> T) async throws -> T {
+		try gate.enter()
+		defer { gate.leave() }
+		return try await Core.run(call)
+	}
+
+	private func gatedCancellable<T>(_ work: (CancelToken) async throws -> T) async throws -> T {
+		try gate.enter()
+		defer { gate.leave() }
+		return try await Core.cancellable(work)
 	}
 
 	func backupStatus() async throws -> BackupStatus {
 		let session = session
-		let state = try await Core.run { try session.state() }
+		let state = try await gated { try session.state() }
 		return BackupStatus(
 			folder: state.backupFolder.map { URL(filePath: $0, directoryHint: .isDirectory) },
 			lastAt: CoreTime.date(state.lastBackup?.at),
@@ -365,187 +381,187 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func setBackupFolder(_ folder: URL?) async throws {
 		let session = session
 		let path = folder?.path(percentEncoded: false)
-		try await Core.run { try session.setBackupFolder(folder: path) }
+		try await gated { try session.setBackupFolder(folder: path) }
 	}
 
 	func backUpNow() async throws {
 		let session = session
-		_ = try await Core.run { try session.backUpNow() }
+		_ = try await gated { try session.backUpNow() }
 	}
 
 	func integrityFindings() async throws -> [AuditFinding]? {
 		let session = session
-		return try await Core.run { try session.auditReport() }
+		return try await gated { try session.auditReport() }
 	}
 
 	func snapshots() async throws -> [SnapshotInfo] {
 		let session = session
-		return try await Core.run { try session.snapshots() }
+		return try await gated { try session.snapshots() }
 	}
 
 	func restoreSnapshot(id: String) async throws {
 		let session = session
-		_ = try await Core.run { try session.restoreSnapshot(id: id) }
+		_ = try await gated { try session.restoreSnapshot(id: id) }
 	}
 
 	func retention() async throws -> Retention {
 		let session = session
-		return try await Core.run { try session.retention() }
+		return try await gated { try session.retention() }
 	}
 
 	func refreshBudgetRange(today: String) async throws {
 		let session = session
-		try await Core.run { try session.refreshBudgetRange(today: today) }
+		try await gated { try session.refreshBudgetRange(today: today) }
 	}
 
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
 		let session = session
-		return try await Core.run { try session.budgetMonth(month: month, today: today) }
+		return try await gated { try session.budgetMonth(month: month, today: today) }
 	}
 
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		let session = session
-		return try await Core.run { try session.toBudgetActions(month: month, today: today) }
+		return try await gated { try session.toBudgetActions(month: month, today: today) }
 	}
 
 	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
 		let session = session
-		return try await Core.run { try session.holdPreview(month: month, amount: amount, today: today) }
+		return try await gated { try session.holdPreview(month: month, amount: amount, today: today) }
 	}
 
 	func withholdingOffer(transactionID: String, today: String) async throws -> WithholdingOffer? {
 		let session = session
-		return try await Core.run { try session.withholdingOffer(transactionId: transactionID, today: today) }
+		return try await gated { try session.withholdingOffer(transactionId: transactionID, today: today) }
 	}
 
 	func goals(today: String) async throws -> GoalList {
 		let session = session
-		return try await Core.run { try session.goals(today: today) }
+		return try await gated { try session.goals(today: today) }
 	}
 
 	func goalClosePreview(_ goalID: String, releaseTo: String?, today: String) async throws -> GoalClosePreview {
 		let session = session
-		return try await Core.run { try session.goalClosePreview(goalId: goalID, releaseToCategoryId: releaseTo, today: today) }
+		return try await gated { try session.goalClosePreview(goalId: goalID, releaseToCategoryId: releaseTo, today: today) }
 	}
 
 	func categoryHistory(_ categoryID: String) async throws -> CategoryHistory {
 		let session = session
-		return try await Core.run { try session.categoryHistory(categoryId: categoryID) }
+		return try await gated { try session.categoryHistory(categoryId: categoryID) }
 	}
 
 	func netProfit(first: Month, last: Month) async throws -> NetProfitReport {
 		let session = session
-		return try await Core.cancellable { try await session.netProfit(first: first, last: last, cancel: $0) }
+		return try await gatedCancellable { try await session.netProfit(first: first, last: last, cancel: $0) }
 	}
 
 	func netWorth(first: Month, last: Month) async throws -> [NetWorthMonth] {
 		let session = session
-		return try await Core.cancellable { try await session.netWorth(first: first, last: last, cancel: $0) }
+		return try await gatedCancellable { try await session.netWorth(first: first, last: last, cancel: $0) }
 	}
 
 	func cashFlow(first: Month, last: Month) async throws -> [CashFlowColumn] {
 		let session = session
-		return try await Core.cancellable { try await session.cashFlow(first: first, last: last, cancel: $0) }
+		return try await gatedCancellable { try await session.cashFlow(first: first, last: last, cancel: $0) }
 	}
 
 	func budgetHabits(today: String) async throws -> BudgetHabits {
 		let session = session
-		return try await Core.run { try session.budgetHabits(today: today) }
+		return try await gated { try session.budgetHabits(today: today) }
 	}
 
 	func adviceFigures(today: String) async throws -> AdviceFigures {
 		let session = session
-		return try await Core.run { try session.adviceFigures(today: today) }
+		return try await gated { try session.adviceFigures(today: today) }
 	}
 
 	func periodGuard(question: String) async throws -> PeriodGuard {
 		let session = session
-		return try await Core.run { try session.periodGuard(question: question) }
+		return try await gated { try session.periodGuard(question: question) }
 	}
 
 	func spendingByCategory(first: String, last: String) async throws -> CategoryBreakdown {
 		let session = session
-		return try await Core.cancellable { try await session.spendingByCategory(first: first, last: last, cancel: $0) }
+		return try await gatedCancellable { try await session.spendingByCategory(first: first, last: last, cancel: $0) }
 	}
 
 	func netProfitPeriod(first: String, last: String) async throws -> NetProfitPeriod {
 		let session = session
-		return try await Core.cancellable { try await session.netProfitPeriod(first: first, last: last, cancel: $0) }
+		return try await gatedCancellable { try await session.netProfitPeriod(first: first, last: last, cancel: $0) }
 	}
 
 	func cashFlowStatement(first: String, last: String) async throws -> CashFlowColumn {
 		let session = session
-		return try await Core.cancellable { try await session.cashFlowStatement(first: first, last: last, cancel: $0) }
+		return try await gatedCancellable { try await session.cashFlowStatement(first: first, last: last, cancel: $0) }
 	}
 
 	func sankey(first: String, last: String) async throws -> SankeyReport {
 		let session = session
-		return try await Core.cancellable { try await session.sankey(first: first, last: last, cancel: $0) }
+		return try await gatedCancellable { try await session.sankey(first: first, last: last, cancel: $0) }
 	}
 
 	func reportTransactions(_ drill: ReportDrill) async throws -> [ReportTransaction] {
 		let session = session
-		return try await Core.cancellable { try await session.reportTransactions(drill: drill, cancel: $0) }
+		return try await gatedCancellable { try await session.reportTransactions(drill: drill, cancel: $0) }
 	}
 
 	func customReports() async throws -> [CustomReportItem] {
 		let session = session
-		return try await Core.run { try session.customReports() }
+		return try await gated { try session.customReports() }
 	}
 
 	func customReport(_ id: String, today: String) async throws -> CustomReportView {
 		let session = session
-		return try await Core.cancellable { try await session.customReport(id: id, today: today, cancel: $0) }
+		return try await gatedCancellable { try await session.customReport(id: id, today: today, cancel: $0) }
 	}
 
 	func previewCustomReport(_ settings: CustomReportSettings, today: String) async throws -> CustomReportView {
 		let session = session
-		return try await Core.cancellable { try await session.previewCustomReport(settings: settings, today: today, cancel: $0) }
+		return try await gatedCancellable { try await session.previewCustomReport(settings: settings, today: today, cancel: $0) }
 	}
 
 	func dashboards(today: String) async throws -> [DashboardPage] {
 		let session = session
-		return try await Core.cancellable { try await session.dashboards(today: today, cancel: $0) }
+		return try await gatedCancellable { try await session.dashboards(today: today, cancel: $0) }
 	}
 
 	func accounts() async throws -> AccountList {
 		let session = session
-		return try await Core.run { try session.accounts() }
+		return try await gated { try session.accounts() }
 	}
 
 	func register(_ scope: RegisterScope, filter: RegisterFilter, sort: RegisterSort, offset: UInt64, limit: UInt64) async throws -> RegisterPage {
 		let session = session
-		return try await Core.run { try session.register(scope: scope, filter: filter, sort: sort, offset: offset, limit: limit) }
+		return try await gated { try session.register(scope: scope, filter: filter, sort: sort, offset: offset, limit: limit) }
 	}
 
 	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals {
 		let session = session
-		return try await Core.run { try session.registerTotals(scope: scope, filter: filter) }
+		return try await gated { try session.registerTotals(scope: scope, filter: filter) }
 	}
 
 	func registerRow(_ id: String) async throws -> RegisterRow {
 		let session = session
-		return try await Core.run { try session.registerRow(transactionId: id) }
+		return try await gated { try session.registerRow(transactionId: id) }
 	}
 
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool {
 		let session = session
-		return try await Core.run { try session.canMakeTransfer(transactionIds: ids) }
+		return try await gated { try session.canMakeTransfer(transactionIds: ids) }
 	}
 
 	func payees() async throws -> [PayeeDetail] {
 		let session = session
-		return try await Core.run { try session.payees() }
+		return try await gated { try session.payees() }
 	}
 
 	func payeeMemory(_ payeeID: String) async throws -> PayeeMemory? {
 		let session = session
-		return try await Core.run { try session.payeeMemory(payeeId: payeeID) }
+		return try await gated { try session.payeeMemory(payeeId: payeeID) }
 	}
 
 	func reconciliation(_ accountID: String, statementBalance: Int64) async throws -> Reconciliation {
 		let session = session
-		return try await Core.run { try session.reconciliation(accountId: accountID, statementBalance: statementBalance) }
+		return try await gated { try session.reconciliation(accountId: accountID, statementBalance: statementBalance) }
 	}
 
 	/// Contract v9: Move money, category kinds and loans.
@@ -553,22 +569,22 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func transferPreview(from: String, to: String, amount: Int64) async throws -> TransferPreview {
 		let session = session
-		return try await Core.run { try session.transferPreview(fromAccountId: from, toAccountId: to, amount: amount) }
+		return try await gated { try session.transferPreview(fromAccountId: from, toAccountId: to, amount: amount) }
 	}
 
 	func kindTarget(_ kind: CategoryKind) async throws -> KindTarget {
 		let session = session
-		return try await Core.run { try session.kindTarget(kind: kind) }
+		return try await gated { try session.kindTarget(kind: kind) }
 	}
 
 	func kindCategoryPlan(_ kind: CategoryKind) async throws -> KindCategoryPlan {
 		let session = session
-		return try await Core.run { try session.kindCategoryPlan(kind: kind) }
+		return try await gated { try session.kindCategoryPlan(kind: kind) }
 	}
 
 	func kindChangePreview(_ categoryID: String, kind: CategoryKind) async throws -> UInt64 {
 		let session = session
-		return try await Core.run { try session.kindChangePreview(categoryId: categoryID, kind: kind) }
+		return try await gated { try session.kindChangePreview(categoryId: categoryID, kind: kind) }
 	}
 
 	func setCategoryKind(_ categoryID: String, kind: CategoryKind) async throws {
@@ -581,7 +597,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func loanTerms(_ accountID: String) async throws -> LoanTerms? {
 		let session = session
-		return try await Core.run { try session.loanTerms(accountId: accountID) }
+		return try await gated { try session.loanTerms(accountId: accountID) }
 	}
 
 	func setLoanTerms(_ accountID: String, _ terms: LoanTerms) async throws {
@@ -590,12 +606,12 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func loanPaymentDefaults(_ loanAccountID: String, today: String) async throws -> LoanPaymentDefaults {
 		let session = session
-		return try await Core.run { try session.loanPaymentDefaults(loanAccountId: loanAccountID, today: today) }
+		return try await gated { try session.loanPaymentDefaults(loanAccountId: loanAccountID, today: today) }
 	}
 
 	func loanPaymentPreview(_ loanAccountID: String, date: String, total: Int64, interest: Int64, escrow: Int64, fees: Int64) async throws -> LoanPaymentPreview {
 		let session = session
-		return try await Core.run {
+		return try await gated {
 			try session.loanPaymentPreview(loanAccountId: loanAccountID, date: date, total: total, interest: interest, escrow: escrow, fees: fees)
 		}
 	}
@@ -605,22 +621,22 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	}
 
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64 {
-		try await Core.run { try VeritasCore.evaluateRate(text: text, style: style) }
+		try await gated { try VeritasCore.evaluateRate(text: text, style: style) }
 	}
 
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory {
 		let session = session
-		return try await Core.run { try session.balanceHistory(accountId: accountID, from: from, to: to) }
+		return try await gated { try session.balanceHistory(accountId: accountID, from: from, to: to) }
 	}
 
 	func tags() async throws -> [TagSummary] {
 		let session = session
-		return try await Core.run { try session.tags() }
+		return try await gated { try session.tags() }
 	}
 
 	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion? {
 		let session = session
-		return try await Core.run { try session.suggestTags(text: text, cursor: cursor) }
+		return try await gated { try session.suggestTags(text: text, cursor: cursor) }
 	}
 
 	func createAccount(_ account: NewAccount, loan: LoanTerms?) async throws -> String {
@@ -644,15 +660,15 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func setWidgetConfig(_ id: String, _ config: WidgetConfig) async throws { try await perform(.setWidgetConfig(widgetId: id, config: config)) }
 	func monteCarloRun(_ widgetID: String, percentile: Double) async throws -> MonteCarloRun {
 		let session = session
-		return try await Core.cancellable { try await session.monteCarloRun(widgetId: widgetID, percentile: percentile, cancel: $0) }
+		return try await gatedCancellable { try await session.monteCarloRun(widgetId: widgetID, percentile: percentile, cancel: $0) }
 	}
 	func monteCarloRunAt(_ widgetID: String, simulationIndex: UInt32) async throws -> MonteCarloRun {
 		let session = session
-		return try await Core.cancellable { try await session.monteCarloRunAt(widgetId: widgetID, simulationIndex: simulationIndex, cancel: $0) }
+		return try await gatedCancellable { try await session.monteCarloRunAt(widgetId: widgetID, simulationIndex: simulationIndex, cancel: $0) }
 	}
 	func monteCarloReport(_ widgetID: String) async throws -> MonteCarloReport {
 		let session = session
-		return try await Core.cancellable { try await session.monteCarloReport(widgetId: widgetID, cancel: $0) }
+		return try await gatedCancellable { try await session.monteCarloReport(widgetId: widgetID, cancel: $0) }
 	}
 	func createDashboard(named name: String) async throws -> String { try await created(.dashboardPage, by: .createDashboard(name: name)) }
 	func renameDashboard(_ id: String, to name: String) async throws { try await perform(.renameDashboard(pageId: id, name: name)) }
@@ -674,77 +690,77 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func bills(today: String) async throws -> [BillSummary] {
 		let session = session
-		return try await Core.run { try session.bills(today: today) }
+		return try await gated { try session.bills(today: today) }
 	}
 
 	func bill(_ id: String, today: String) async throws -> BillDetail {
 		let session = session
-		return try await Core.run { try session.bill(billId: id, today: today) }
+		return try await gated { try session.bill(billId: id, today: today) }
 	}
 
 	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] {
 		let session = session
-		return try await Core.run { try session.upcoming(days: days, today: today) }
+		return try await gated { try session.upcoming(days: days, today: today) }
 	}
 
 	func rules() async throws -> [RuleSentence] {
 		let session = session
-		return try await Core.run { try session.rules() }
+		return try await gated { try session.rules() }
 	}
 
 	func rulePreview(_ source: RuleSource) async throws -> [RuleMatch] {
 		let session = session
-		return try await Core.cancellable { try await session.rulePreview(source: source, cancel: $0) }
+		return try await gatedCancellable { try await session.rulePreview(source: source, cancel: $0) }
 	}
 
 	func statementEntity() async throws -> StatementEntity {
 		let session = session
-		return try await Core.run { try session.statementEntity() }
+		return try await gated { try session.statementEntity() }
 	}
 
 	func incomeStatement(first: String, last: String) async throws -> IncomeStatement {
 		let session = session
-		return try await Core.cancellable { try await session.incomeStatement(first: first, last: last, cancel: $0) }
+		return try await gatedCancellable { try await session.incomeStatement(first: first, last: last, cancel: $0) }
 	}
 
 	func wrapped(year: Int32, today: String) async throws -> WrappedReport {
 		let session = session
-		return try await Core.cancellable { try await session.wrapped(year: year, today: today, cancel: $0) }
+		return try await gatedCancellable { try await session.wrapped(year: year, today: today, cancel: $0) }
 	}
 
 	func wrappedYears(today: String) async throws -> [Int32] {
 		let session = session
-		return try await Core.cancellable { try await session.wrappedYears(today: today, cancel: $0) }
+		return try await gatedCancellable { try await session.wrappedYears(today: today, cancel: $0) }
 	}
 
 	func balanceSheet(asOf: String) async throws -> BalanceSheet {
 		let session = session
-		return try await Core.cancellable { try await session.balanceSheet(asOf: asOf, cancel: $0) }
+		return try await gatedCancellable { try await session.balanceSheet(asOf: asOf, cancel: $0) }
 	}
 
 	func ownersEquity(first: String, last: String) async throws -> OwnersEquity {
 		let session = session
-		return try await Core.cancellable { try await session.ownersEquity(first: first, last: last, cancel: $0) }
+		return try await gatedCancellable { try await session.ownersEquity(first: first, last: last, cancel: $0) }
 	}
 
 	func taxSummary(year: Int32) async throws -> TaxSummary {
 		let session = session
-		return try await Core.cancellable { try await session.taxSummary(year: year, cancel: $0) }
+		return try await gatedCancellable { try await session.taxSummary(year: year, cancel: $0) }
 	}
 
 	func forecast(today: String, scenarioIDs: [String]) async throws -> Forecast {
 		let session = session
-		return try await Core.cancellable { try await session.forecast(today: today, scenarioIds: scenarioIDs, cancel: $0) }
+		return try await gatedCancellable { try await session.forecast(today: today, scenarioIds: scenarioIDs, cancel: $0) }
 	}
 
 	func budgetSuggestions(today: String) async throws -> SuggestionList {
 		let session = session
-		return try await Core.cancellable { try await session.budgetSuggestions(today: today, cancel: $0) }
+		return try await gatedCancellable { try await session.budgetSuggestions(today: today, cancel: $0) }
 	}
 
 	func scenarios(today: String) async throws -> [ScenarioSummary] {
 		let session = session
-		return try await Core.run { try session.scenarios(today: today) }
+		return try await gated { try session.scenarios(today: today) }
 	}
 
 	func createScenario(named name: String, firstEvent: ScenarioChange?, today: String) async throws -> String {
@@ -754,7 +770,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	/// Runs a command that makes one row and returns that row's id.
 	private func created(_ kind: EntityKind, by command: Command) async throws -> String {
 		let session = session
-		let change = try await Core.run { try session.perform(command: command) }
+		let change = try await gated { try session.perform(command: command) }
 		guard let id = change.entities.first(where: { $0.kind == kind })?.id else {
 			throw FfiError.Invalid(message: "The core saved it but didn't name it. Reopen the budget to see it.")
 		}
@@ -763,107 +779,107 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func perform(_ command: Command) async throws {
 		let session = session
-		_ = try await Core.run { try session.perform(command: command) }
+		_ = try await gated { try session.perform(command: command) }
 	}
 
 	func migrationAccounts(today: String, pending: [PendingAccountType]) async throws -> [MigrationAccount] {
 		let session = session
-		return try await Core.run { try session.migrationAccounts(today: today, pending: pending) }
+		return try await gated { try session.migrationAccounts(today: today, pending: pending) }
 	}
 
 	func accountType(_ accountID: String, today: String) async throws -> AccountTypeInfo {
 		let session = session
-		return try await Core.run { try session.accountType(accountId: accountID, today: today) }
+		return try await gated { try session.accountType(accountId: accountID, today: today) }
 	}
 
 	func offBudgetFlipPreview(_ accountID: String, today: String) async throws -> OffBudgetFlipPreview {
 		let session = session
-		return try await Core.run { try session.offBudgetFlipPreview(accountId: accountID, today: today) }
+		return try await gated { try session.offBudgetFlipPreview(accountId: accountID, today: today) }
 	}
 
 	func goalOffer(categoryID: String, today: String) async throws -> GoalOffer {
 		let session = session
-		return try await Core.run { try session.goalOffer(categoryId: categoryID, today: today) }
+		return try await gated { try session.goalOffer(categoryId: categoryID, today: today) }
 	}
 
 	func turnIntoGoal(_ request: GoalRequest) async throws {
 		let session = session
-		_ = try await Core.run { try session.turnIntoGoal(request: request) }
+		_ = try await gated { try session.turnIntoGoal(request: request) }
 	}
 
 	func envelopeOffer(goalID: String, today: String) async throws -> EnvelopeOffer {
 		let session = session
-		return try await Core.run { try session.envelopeOffer(goalId: goalID, today: today) }
+		return try await gated { try session.envelopeOffer(goalId: goalID, today: today) }
 	}
 
 	func turnIntoEnvelope(goalID: String, groupID: String?, today: String) async throws -> MigrationRevert {
 		let session = session
-		return try await Core.run { try session.turnIntoEnvelope(goalId: goalID, groupId: groupID, today: today) }
+		return try await gated { try session.turnIntoEnvelope(goalId: goalID, groupId: groupID, today: today) }
 	}
 
 	func migrationSuggestions(today: String, accountTypes: [PendingAccountType]) async throws -> [MigrationSuggestion] {
 		let session = session
-		return try await Core.run { try session.migrationSuggestions(today: today, accountTypes: accountTypes) }
+		return try await gated { try session.migrationSuggestions(today: today, accountTypes: accountTypes) }
 	}
 
 	func migrationPreview(_ selection: MigrationSelection, today: String) async throws -> [MigrationSuggestion] {
 		let session = session
-		return try await Core.run { try session.migrationPreview(selection: selection, today: today) }
+		return try await gated { try session.migrationPreview(selection: selection, today: today) }
 	}
 
 	func applyMigration(_ selection: MigrationSelection, today: String) async throws {
 		let session = session
-		_ = try await Core.run { try session.applyMigration(selection: selection, today: today) }
+		_ = try await gated { try session.applyMigration(selection: selection, today: today) }
 	}
 
 	func revertMigration(key: String, groupID: String?, confirmed: Bool, today: String) async throws -> MigrationRevert {
 		let session = session
-		return try await Core.run { try session.revertMigration(key: key, groupId: groupID, confirmed: confirmed, today: today) }
+		return try await gated { try session.revertMigration(key: key, groupId: groupID, confirmed: confirmed, today: today) }
 	}
 
 	func appliedMigrations() async throws -> [AppliedMigration] {
 		let session = session
-		return try await Core.run { try session.appliedMigrations() }
+		return try await gated { try session.appliedMigrations() }
 	}
 
 	func accountIdentities() async throws -> [AccountIdentityView] {
 		let session = session
-		return try await Core.run { try session.accountIdentities() }
+		return try await gated { try session.accountIdentities() }
 	}
 
 	func categoryEmojis() async throws -> [CategoryEmojiView] {
 		let session = session
-		return try await Core.run { try session.categoryEmojis() }
+		return try await gated { try session.categoryEmojis() }
 	}
 
 	func aiSnapshot(_ options: AiSnapshotOptions, today: String, asOf: String) async throws -> AiSnapshotExport {
 		let session = session
-		return try await Core.run { try session.aiSnapshot(options: options, today: today, asOf: asOf) }
+		return try await gated { try session.aiSnapshot(options: options, today: today, asOf: asOf) }
 	}
 
 	func migrationOfferDue(today: String) async throws -> Bool {
 		let session = session
-		return try await Core.run { try session.migrationOfferDue(today: today) }
+		return try await gated { try session.migrationOfferDue(today: today) }
 	}
 
 	func markMigrationOffered() async throws {
 		let session = session
-		_ = try await Core.run { try session.markMigrationOffered() }
+		_ = try await gated { try session.markMigrationOffered() }
 	}
 
 	func setMigrationDismissed(_ key: String, dismissed: Bool) async throws {
 		let session = session
-		_ = try await Core.run { try session.setMigrationDismissed(key: key, dismissed: dismissed) }
+		_ = try await gated { try session.setMigrationDismissed(key: key, dismissed: dismissed) }
 	}
 
 	func dismissOldScaleNotice() async throws {
 		let session = session
-		_ = try await Core.run { try session.dismissOldScaleNotice() }
+		_ = try await gated { try session.dismissOldScaleNotice() }
 	}
 
 	func setRetention(_ retention: Retention) async throws {
 		let session = session
-		try await Core.run { try session.setRetention(retention: retention) }
+		try await gated { try session.setRetention(retention: retention) }
 	}
 }
 
@@ -932,6 +948,43 @@ struct DocumentFolders: Sendable {
 			attempt += 1
 		}
 		return DocumentWords.setAsideName(name, on: day, attempt: attempt)
+	}
+}
+
+/// Counts the commands under way and, once closed, refuses new ones.
+final class CommandGate: @unchecked Sendable {
+	private let lock = NSLock()
+	private var closed = false
+	private var running = 0
+	private var drained: [CheckedContinuation<Void, Never>] = []
+
+	func enter() throws {
+		try lock.withLock {
+			guard !closed else { throw FfiError.Invalid(message: "this budget is closed. Open it again to keep working") }
+			running += 1
+		}
+	}
+
+	func leave() {
+		let ready = lock.withLock {
+			running -= 1
+			guard closed, running == 0 else { return [CheckedContinuation<Void, Never>]() }
+			defer { drained = [] }
+			return drained
+		}
+		ready.forEach { $0.resume() }
+	}
+
+	/// Returns once every command already under way is done.
+	func close() async {
+		await withCheckedContinuation { continuation in
+			let idle = lock.withLock {
+				closed = true
+				if running > 0 { drained.append(continuation) }
+				return running == 0
+			}
+			if idle { continuation.resume() }
+		}
 	}
 }
 

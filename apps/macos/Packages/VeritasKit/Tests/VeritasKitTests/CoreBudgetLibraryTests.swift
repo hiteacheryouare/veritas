@@ -883,6 +883,7 @@ private final class Cancelling: DocumentPanels {
 	func documentToOpen() async -> URL? { nil }
 	func setAsideLocation(suggesting fileName: String, in folder: URL) async -> URL? { nil }
 	func folderToWatch(startingAt folder: URL) async -> URL? { nil }
+	func saveElsewhere(suggesting fileName: String) async -> URL? { nil }
 }
 
 /// The system's files, with faults on cue around the swap.
@@ -958,11 +959,17 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		try servedCopy.write(to: copy)
 	}
 	private var _beforeHeader: ((URL) -> Void)?
+	private var _afterHeader: ((URL) -> Void)?
 	private var _refusesTrash = false
 	/// Runs before a coordinated header read.
 	var beforeHeader: ((URL) -> Void)? {
 		get { lock.withLock { _beforeHeader } }
 		set { lock.withLock { _beforeHeader = newValue } }
+	}
+	/// Runs once a coordinated header read has read the file, before it returns.
+	var afterHeader: ((URL) -> Void)? {
+		get { lock.withLock { _afterHeader } }
+		set { lock.withLock { _afterHeader = newValue } }
 	}
 	/// Moving a file to the Trash fails, as it does without permission.
 	var refusesTrash: Bool {
@@ -972,7 +979,9 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 
 	func readHeader(at url: URL) throws -> DocumentCheck {
 		beforeHeader?(url)
-		return try system.readHeader(at: url)
+		let check = try system.readHeader(at: url)
+		afterHeader?(url)
+		return check
 	}
 	func replacementDirectory(for url: URL) throws -> URL {
 		lock.withLock { _writes += 1 }

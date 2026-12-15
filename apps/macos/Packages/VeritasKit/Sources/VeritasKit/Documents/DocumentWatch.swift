@@ -123,8 +123,10 @@ actor DocumentWatch {
 		// Read after the header: the coordinated read waits behind this Mac's
 		// own save, which records its generation as pending before the swap.
 		let binding = await saver.binding
+		// An older generation of this file is never a change from elsewhere:
+		// it's what the header read before this Mac's own save swapped in.
 		guard binding.stopped == nil, let last = binding.lastGeneration,
-			onDisk.generation != last, onDisk.generation != binding.pendingGeneration
+			onDisk.generation != last, onDisk.generation != binding.pendingGeneration, !binding.hasSeen(onDisk.generation)
 		else { return }
 		if onDisk.lineage.contains(last), !(await autosave.holdsUnsavedWork()) {
 			found(.reload)
@@ -142,10 +144,10 @@ actor DocumentWatch {
 		guard binding.stopped == nil else { return }
 		let here = await saver.locate()
 		let reader = ConflictReader(files: files)
-		if let copy = reader.conflictedCopy(in: folder, besides: here, of: binding) {
+		if let copy = await Blocking.run({ reader.conflictedCopy(in: folder, besides: here, of: binding) }) {
 			await saver.keep(.diverged(copy: copy.path(percentEncoded: false), bookmark: try? files.bookmark(for: copy)))
 			found(.conflict)
-		} else if reader.cloudVersion(of: here, binding: binding) != nil {
+		} else if await Blocking.run({ reader.cloudVersion(of: here, binding: binding) }) != nil {
 			await saver.keep(.cloudConflict)
 			found(.conflict)
 		}

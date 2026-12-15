@@ -146,9 +146,9 @@ public actor Autosave {
 		return outcome
 	}
 
-	/// Called once the core has closed, so no commit can come after it:
-	/// whether the file lacks anything the working copy holds. Nothing is
-	/// scheduled again.
+	/// Called once the window refuses commands, so no commit can come after
+	/// it: whether the file lacks anything the working copy holds. Nothing
+	/// is saved or scheduled again.
 	public func closeOut() -> Bool {
 		finished = true
 		let counted = commits.value
@@ -179,7 +179,7 @@ public actor Autosave {
 	/// starts a second one beside it.
 	private func fire() async {
 		timer = nil
-		guard schedule.hasUnsaved, running == nil else { return }
+		guard !finished, schedule.hasUnsaved, running == nil else { return }
 		await saveNow()
 	}
 }

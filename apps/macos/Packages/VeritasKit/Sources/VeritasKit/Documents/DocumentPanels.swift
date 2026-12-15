@@ -12,6 +12,8 @@ public protocol DocumentPanels: AnyObject {
 	func setAsideLocation(suggesting fileName: String, in folder: URL) async -> URL?
 	/// The folder to watch: an open panel already on `folder`.
 	func folderToWatch(startingAt folder: URL) async -> URL?
+	/// Where an open budget goes now that its file and folder are gone.
+	func saveElsewhere(suggesting fileName: String) async -> URL?
 }
 
 /// Answers without asking: new budgets go into `folder`, under the suggested
@@ -63,5 +65,18 @@ public final class ScratchPanels: DocumentPanels {
 
 	public func folderToWatch(startingAt folder: URL) async -> URL? {
 		foldersToWatch.isEmpty ? folder : foldersToWatch.removeFirst()
+	}
+
+	/// For a budget whose file and folder are gone: cancel, or answer with
+	/// this file instead of the next free name in `folder`.
+	public var declinesSaveElsewhere = false
+	public var savesElsewhereAt: URL?
+	public private(set) var saveElsewhereAsked: [String] = []
+
+	public func saveElsewhere(suggesting fileName: String) async -> URL? {
+		saveElsewhereAsked.append(fileName)
+		if declinesSaveElsewhere { return nil }
+		if let savesElsewhereAt { return savesElsewhereAt }
+		return await saveLocation(suggesting: fileName)
 	}
 }

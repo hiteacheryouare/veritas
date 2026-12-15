@@ -420,6 +420,8 @@ public protocol BudgetLibrary: Sendable {
 	/// saving again; keeping the other closes `session` and returns one on
 	/// the kept file.
 	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution
+	/// The budget's file and its folder are gone: saves go to `url` now.
+	func saveElsewhere(_ session: any BudgetSession, at url: URL) async throws
 }
 
 public enum OpenMode: Hashable, Sendable {
@@ -472,6 +474,10 @@ public extension BudgetLibrary {
 
 	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution {
 		throw FfiError.Invalid(message: "This library has no conflicts to resolve.")
+	}
+
+	func saveElsewhere(_ session: any BudgetSession, at url: URL) async throws {
+		throw FfiError.Invalid(message: "This library can't save budgets elsewhere.")
 	}
 
 	func recoverUnsavedWork() async {}

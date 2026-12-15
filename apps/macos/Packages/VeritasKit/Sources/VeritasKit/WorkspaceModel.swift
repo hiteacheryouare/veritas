@@ -374,6 +374,26 @@ public final class WorkspaceModel {
 		}
 		if let warning = resolution.warning {
 			present(FfiError.Io(message: warning))
+		} else if case .missing? = overview?.documentNotice {
+			await saveElsewhere()
+		}
+	}
+
+	/// The budget's file and its folder are gone: a save panel asks where
+	/// it goes now. Cancelling leaves the work in this Mac's working copy.
+	public func saveElsewhere() async {
+		guard let session, case .missing(let name)? = overview?.documentNotice,
+			let url = await panels.saveElsewhere(suggesting: DocumentNames.suggestedFileName(for: name))
+		else { return }
+		do {
+			try await library.saveElsewhere(session, at: url)
+		} catch {
+			present(error)
+		}
+		await refresh()
+		if let overview, overview.documentNotice == nil {
+			hold(overview.document)
+			recents.opened(name: overview.name, document: overview.document)
 		}
 	}
 

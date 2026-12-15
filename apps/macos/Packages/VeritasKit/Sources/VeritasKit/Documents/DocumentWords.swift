@@ -48,6 +48,12 @@ public enum DocumentWords {
 		"Veritas can't find \(name).veritas. It may have been moved or deleted."
 	}
 
+	public static func missingWhileOpen(_ name: String) -> String {
+		"\(name).veritas and its folder are gone, so Veritas can't save it there."
+	}
+
+	public static let saveElsewhere = "Save As…"
+
 	public static func saveFailed(_ name: String, problem: String) -> String {
 		"Veritas couldn't save \(name). \(problem)"
 	}
@@ -97,6 +103,10 @@ public enum DocumentWords {
 	}
 
 	public static let otherVersionGone = "The other version is gone, so only this Mac's can be kept."
+
+	public static func otherVersionUnreadable(_ file: String) -> String {
+		"\(file) can't be read, so only this Mac's version can be kept."
+	}
 
 	public static func setAsideOverAVersion(_ file: String) -> String {
 		"\(file) holds one of the two versions. Choose another name for the version you don't keep."

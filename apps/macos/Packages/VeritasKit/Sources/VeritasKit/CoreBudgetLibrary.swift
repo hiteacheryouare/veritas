@@ -466,38 +466,40 @@ extension CoreBudgetLibrary {
 		let here = await link.saver.locate()
 		guard let source = await core.conflictSource(of: link), files.exists(source.url) else {
 			// Deleted, or resolved on another Mac: there's nothing left to set aside.
-			guard side == .thisMac else { throw DocumentError.io(DocumentWords.otherVersionGone) }
-			try await keepThisMacs(in: core, link: link, settingAside: nil, fromTheFile: false)
-			return ConflictResolution(session: core)
+			return try await keepWithNothingSetAside(side, in: core, link: link, refusal: DocumentWords.otherVersionGone)
 		}
 		if let chosen, [here, source.url].contains(where: { DocumentOpening.sameItem($0, chosen) }) {
 			throw DocumentError.io(DocumentWords.setAsideOverAVersion(chosen.lastPathComponent))
 		}
+		let library = self
+		let files = files
 		let folder = here.deletingLastPathComponent()
 		let granted = grants.resolve(folder, files: files)
-		guard let destination = chosen ?? granted.map({ _ in folder.appending(path: folders.setAsideName(for: DocumentNames.name(of: here), in: folder)) }) else {
-			throw DocumentError.io("Choose where to save the version you don't keep.")
-		}
 		let held = [granted, source.url].compactMap(\.self).filter(files.startAccessing)
 		defer { held.forEach(files.stopAccessing) }
 		let staging = try Staging()
 		defer { staging.remove() }
-
-		let notKept: URL
-		var other: DocumentHeader?
-		switch side {
-		case .thisMac:
-			notKept = staging.url.appending(path: "other.\(DocumentNames.fileExtension)")
-			try files.copyForReading(source.url, to: notKept)
-			guard case .valid(let header) = try files.uncoordinatedHeader(at: notKept) else {
+		let theirs = staging.url.appending(path: "other.\(DocumentNames.fileExtension)")
+		guard let other = try await Blocking.run({ try library.readOther(source, into: theirs) }) else {
+			guard case .file = source else {
 				throw DocumentError.refused(DocumentWords.refused(source.url.lastPathComponent, reason: "it can't be read"))
 			}
-			other = header
+			// Left where it is, untouched: nothing in it can be lost.
+			return try await keepWithNothingSetAside(side, in: core, link: link, refusal: DocumentWords.otherVersionUnreadable(source.url.lastPathComponent))
+		}
+		guard let destination = chosen ?? granted.map({ _ in folder.appending(path: folders.setAsideName(for: DocumentNames.name(of: here), in: folder)) }) else {
+			throw DocumentError.io("Choose where to save the version you don't keep.")
+		}
+
+		let notKept: URL
+		switch side {
+		case .thisMac:
+			notKept = theirs
 		case .other:
 			notKept = staging.url.appending(path: "this-mac.\(DocumentNames.fileExtension)")
 			_ = try await core.writeDocument(to: notKept, device: device)
 		}
-		try setAside(notKept, at: destination, replacing: chosen != nil)
+		try await Blocking.run { try library.setAside(notKept, at: destination, replacing: chosen != nil) }
 
 		switch side {
 		case .thisMac:
@@ -507,10 +509,10 @@ extension CoreBudgetLibrary {
 				try await keepThisMacs(in: core, link: link, settingAside: other, fromTheFile: true)
 			case .file(let file):
 				// Gone before the stop lifts, so a scan in between still sees the stop.
-				warning = trashIfUnchanged(file, since: other?.generation, setAside: destination)
+				warning = await Blocking.run { library.trashIfUnchanged(file, since: other.generation, setAside: destination) }
 				try await keepThisMacs(in: core, link: link, settingAside: other, fromTheFile: false)
 			case .cloudVersion(let version):
-				files.markConflictVersionResolved(version, of: here)
+				await Blocking.run { files.markConflictVersionResolved(version, of: here) }
 				try await keepThisMacs(in: core, link: link, settingAside: other, fromTheFile: false)
 			}
 			return ConflictResolution(session: core, warning: warning)
@@ -523,18 +525,47 @@ extension CoreBudgetLibrary {
 				kept = url
 			case .file(let file):
 				kept = file
-				if case .valid(let onDisk)? = try? files.readHeader(at: here), binding.hasSeen(onDisk.generation) {
-					warning = trashIfUnchanged(here, since: onDisk.generation, setAside: destination)
+				warning = await Blocking.run {
+					guard case .valid(let onDisk)? = try? files.readHeader(at: here), binding.hasSeen(onDisk.generation) else { return nil }
+					return library.trashIfUnchanged(here, since: onDisk.generation, setAside: destination)
 				}
 			case .cloudVersion(let version):
 				kept = here
-				try swapIn(version, at: here, expecting: binding)
-				files.markConflictVersionResolved(version, of: here)
+				try await Blocking.run {
+					try library.swapIn(version, at: here, expecting: binding)
+					files.markConflictVersionResolved(version, of: here)
+				}
 			}
 			await core.close()
 			let reopened = try await adopt(kept, replacing: binding)
 			return ConflictResolution(session: reopened, warning: warning)
 		}
+	}
+
+	/// The other version can't be set aside, as it's gone or can't be read:
+	/// only this Mac's can be kept.
+	private func keepWithNothingSetAside(_ side: ConflictSide, in core: CoreBudgetSession, link: DocumentLink, refusal: String) async throws -> ConflictResolution {
+		guard side == .thisMac else { throw DocumentError.io(refusal) }
+		try await keepThisMacs(in: core, link: link, settingAside: nil, fromTheFile: false)
+		return ConflictResolution(session: core)
+	}
+
+	/// The other version copied to `copy`, where no sync write can change
+	/// it, and its header: `nil` when it can't be read.
+	private func readOther(_ source: ConflictSource, into copy: URL) throws -> DocumentHeader? {
+		try files.copyForReading(source.url, to: copy)
+		guard case .valid(let header)? = try? files.uncoordinatedHeader(at: copy) else { return nil }
+		return header
+	}
+
+	public func saveElsewhere(_ session: any BudgetSession, at url: URL) async throws {
+		guard let core = session as? CoreBudgetSession, let link = core.document else { throw DocumentError.io("There's no budget to save.") }
+		await link.saver.move(to: url)
+		await link.autosave.carryUnsaved()
+		let outcome = await link.autosave.saveNow()
+		await core.refreshDocumentState()
+		if case .failed(let problem) = outcome { throw DocumentError.io(problem) }
+		core.documentURL.set(url)
 	}
 
 	/// Lifts the stop and saves this Mac's version at once. The working copy
@@ -646,10 +677,31 @@ private struct Staging {
 	}
 }
 
+/// Work that blocks its thread, such as SQLite or a coordinated file read,
+/// runs on a GCD thread: Swift's cooperative pool has one thread per core,
+/// and blocking them stalls every task in the app.
+enum Blocking {
+	static func run<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+		try await withCheckedThrowingContinuation { continuation in
+			DispatchQueue.global(qos: .userInitiated).async {
+				continuation.resume(with: Result(catching: work))
+			}
+		}
+	}
+
+	static func run<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+		await withCheckedContinuation { continuation in
+			DispatchQueue.global(qos: .userInitiated).async {
+				continuation.resume(returning: work())
+			}
+		}
+	}
+}
+
 enum Core {
 	/// Synchronous core calls block while SQLite works, so they run off the main actor.
 	static func run<T: Sendable>(_ call: @escaping @Sendable () throws -> T) async throws -> T {
-		try await self.call { try await Task.detached(priority: .userInitiated, operation: call).value }
+		try await self.call { try await Blocking.run(call) }
 	}
 
 	/// Long core work gets its own token; cancelling the Swift task cancels it,

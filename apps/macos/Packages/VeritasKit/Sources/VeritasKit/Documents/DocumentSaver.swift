@@ -19,6 +19,8 @@ public enum DocumentNotice: Hashable, Sendable {
 	case inTrash(name: String)
 	case saveFailed(name: String, problem: String)
 	case renamed(old: String, new: String, service: String)
+	/// The file and its folder are gone: the person chooses where it goes.
+	case missing(name: String)
 
 	public var message: String {
 		switch self {
@@ -28,13 +30,14 @@ public enum DocumentNotice: Hashable, Sendable {
 		case .inTrash(let name): DocumentWords.inTrash(name)
 		case .saveFailed(let name, let problem): DocumentWords.saveFailed(name, problem: problem)
 		case .renamed(let old, let new, let service): DocumentWords.renamed(old, to: new, by: service)
+		case .missing(let name): DocumentWords.missingWhileOpen(name)
 		}
 	}
 
 	/// Saving is over for this window: nothing is written to the file again.
 	public var stopsSaving: Bool {
 		switch self {
-		case .saveFailed, .renamed: false
+		case .saveFailed, .renamed, .missing: false
 		default: true
 		}
 	}
@@ -69,6 +72,9 @@ public actor DocumentSaver {
 	private let retryDelay: Duration
 	/// The URL this window holds security-scoped access to.
 	private var accessed: URL?
+	/// Where the person chose to save a budget whose file and folder are
+	/// gone, until a save lands there.
+	private var movedTo: URL?
 	/// The actor is reentrant: without this, a save asked for while another
 	/// waits on the core would write from the same generation and take the
 	/// first one's swap for a change from elsewhere.
@@ -96,6 +102,10 @@ public actor DocumentSaver {
 	/// Where the bookmark says the document is now. A stale bookmark, or one
 	/// that followed a rename, is made again at once.
 	public func locate() -> URL {
+		if let movedTo {
+			hold(movedTo)
+			return movedTo
+		}
 		guard let resolved = try? files.resolve(binding.bookmark) else { return binding.documentURL }
 		let moved = resolved.url.standardizedFileURL.path(percentEncoded: false) != binding.documentURL.standardizedFileURL.path(percentEncoded: false)
 		if moved, renamedFrom == nil {
@@ -217,6 +227,14 @@ public actor DocumentSaver {
 		problem = nil
 	}
 
+	/// The file and its folder are gone, and the person chose `url` in a
+	/// save panel: the next save writes there, over anything there, as the
+	/// panel asked.
+	public func move(to url: URL) {
+		movedTo = url
+		problem = nil
+	}
+
 	public func whenRenamed(_ action: @escaping @Sendable () -> Void) {
 		onRename = action
 	}
@@ -261,8 +279,13 @@ public actor DocumentSaver {
 			if case .saved = outcome, binding.stopped == nil { problem = nil }
 			return outcome
 		} catch {
+			let name = DocumentNames.name(of: url)
+			if !files.exists(url) {
+				self.problem = .missing(name: name)
+				return .failed(DocumentWords.missingWhileOpen(name))
+			}
 			let problem = Self.problem(error)
-			self.problem = .saveFailed(name: DocumentNames.name(of: url), problem: problem)
+			self.problem = .saveFailed(name: name, problem: problem)
 			return .failed(problem)
 		}
 	}
@@ -290,10 +313,11 @@ public actor DocumentSaver {
 			try persist()
 			return stopped(by: stop)
 		}
-		let expected = binding.lastGeneration
+		let expected = movedTo == nil ? binding.lastGeneration : nil
 		do {
 			try files.replace(url, with: temp) { writable in
-				guard let expected else { return }
+				// A file deleted outright is written again where it was.
+				guard let expected, files.exists(writable) else { return }
 				guard case .valid(let onDisk) = try files.uncoordinatedHeader(at: writable), onDisk.generation == expected else {
 					throw ChangedOnDisk()
 				}
@@ -326,6 +350,7 @@ public actor DocumentSaver {
 			binding.bookmark = fresh
 		}
 		binding.documentPath = url.path(percentEncoded: false)
+		movedTo = nil
 		try persist()
 		return .saved(generation: header.generation)
 	}

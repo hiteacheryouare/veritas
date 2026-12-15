@@ -32,6 +32,18 @@ final class SystemPanels: DocumentPanels {
 		return panel.url
 	}
 
+	func saveElsewhere(suggesting fileName: String) async -> URL? {
+		let panel = NSSavePanel()
+		panel.title = "Save Budget"
+		panel.prompt = "Save"
+		panel.nameFieldStringValue = fileName
+		panel.allowedContentTypes = [.veritasBudget]
+		panel.canCreateDirectories = true
+		panel.directoryURL = Self.documents
+		guard await panel.beginOnKeyWindow() == .OK else { return nil }
+		return panel.url
+	}
+
 	func setAsideLocation(suggesting fileName: String, in folder: URL) async -> URL? {
 		let panel = NSSavePanel()
 		panel.title = "Save the Version You Don't Keep"
