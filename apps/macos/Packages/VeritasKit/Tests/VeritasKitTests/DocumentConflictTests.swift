@@ -388,6 +388,27 @@ struct DocumentConflictTests {
 		await reopened.close()
 	}
 
+	@Test func anEditThatCommitsJustBeforeTheCoreClosesIsNeverReloadedOver() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let session = try await library.open(document: file)
+		try await add("Before closing", to: session)
+		let core = try #require(session as? CoreBudgetSession)
+		core.beforeCoreCloses.set {
+			try? await self.add("Committed as the core closed", to: session)
+		}
+		await session.close()
+		#expect(bindings.map(\.closedCleanly) == [false])
+
+		let other = try await otherMac.open(document: file)
+		try await add("From the other Mac", to: other)
+		await other.close()
+		let reopened = try await library.open(document: file)
+		let names = try await accounts(reopened)
+		#expect(names.contains("Committed as the core closed"), "this Mac's edit is still in its budget")
+		await reopened.close()
+	}
+
 	@Test func aFileThatMovedOnWhileWorkIsUnsavedIsAConflict() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
@@ -1183,8 +1204,10 @@ struct DocumentConflictTests {
 		let session = try await library.open(document: copy)
 		let mine = try Data(contentsOf: original)
 		let theirs = try Data(contentsOf: copy)
+		let linked = documents.appending(path: "Household linked.veritas")
+		try FileManager.default.linkItem(at: original, to: linked)
 
-		for place in [copy, documents.appending(path: "household 2.veritas"), original, documents.appending(path: "HOUSEHOLD.veritas")] {
+		for place in [copy, documents.appending(path: "household 2.veritas"), original, documents.appending(path: "HOUSEHOLD.veritas"), linked] {
 			for side in [ConflictSide.thisMac, .other] {
 				await #expect(throws: DocumentError.io(DocumentWords.setAsideOverAVersion(place.lastPathComponent)), "\(place.lastPathComponent)") {
 					_ = try await library.resolveConflict(in: session, keeping: side, setAsideAt: place)

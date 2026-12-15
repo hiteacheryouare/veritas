@@ -9,6 +9,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	let documentURL = Locked<URL?>(nil)
 	/// A working copy made only to look at a file, removed once it closes.
 	private let scratch: URL?
+	/// Tests only: runs as the window closes, after the closing save.
+	let beforeCoreCloses = Locked<(@Sendable () async -> Void)?>(nil)
 
 	init(_ session: Session, scratch: URL? = nil) {
 		self.session = session
@@ -49,18 +51,17 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	}
 
 	/// The notice and the conflict cards, read again from the saver. The
-	/// cards read the other version's file, so they are built once per stop,
-	/// and again when a choice was made and the save after it stopped too.
+	/// cards read the other version's file, so they are built once per stop:
+	/// a stop is never replaced, only lifted, and the lift clears them.
 	func refreshDocumentState() async {
 		guard let link = link.value else { return }
 		link.notice.set(await link.saver.notice)
-		guard let stop = await link.saver.binding.stopped else {
+		guard await link.saver.isStopped else {
 			link.conflict.set(nil)
 			return
 		}
-		guard link.conflict.value == nil || link.conflictStop.value != stop else { return }
+		guard link.conflict.value == nil else { return }
 		link.conflict.set(await conflict(of: link))
-		link.conflictStop.set(stop)
 	}
 
 	/// iCloud's own conflict versions are asked about with or without the
@@ -338,6 +339,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			await link.autosave.flush()
 		}
 		let session = session
+		await beforeCoreCloses.value?()
 		_ = try? await Core.run { try session.close() }
 		if let link {
 			// Read only now: an edit can still commit while the closing save
@@ -892,8 +894,6 @@ final class DocumentLink: Sendable {
 	let watch: DocumentWatch
 	let folders: DocumentFolders
 	let conflict = Locked<DocumentConflict?>(nil)
-	/// The stop the cards were built for.
-	let conflictStop = Locked<DocumentStop?>(nil)
 	/// The file moved on and the working copy had nothing unsaved.
 	let reload: Locked<Bool>
 
