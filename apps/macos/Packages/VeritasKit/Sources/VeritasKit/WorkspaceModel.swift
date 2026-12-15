@@ -81,6 +81,7 @@ public final class WorkspaceModel {
 	public var pendingCopy: PendingCopy?
 	public var pendingLease: PendingLease?
 	public var folderQuestion: FolderQuestion?
+	@ObservationIgnored private var reloading: Task<Void, Never>?
 	/// A conflict choice is being carried out.
 	public private(set) var isResolvingConflict = false
 	/// The budget a Delete is waiting on the user's word for.
@@ -180,7 +181,7 @@ public final class WorkspaceModel {
 	@ObservationIgnored private let panels: any DocumentPanels
 	@ObservationIgnored private let localSettings: any LocalBudgetSettings
 	@ObservationIgnored private let fallbackFormat: MoneyFormat
-	@ObservationIgnored private var session: (any BudgetSession)?
+	@ObservationIgnored private(set) var session: (any BudgetSession)?
 	@ObservationIgnored private var retry: (@MainActor () async -> Void)?
 	@ObservationIgnored private var maintenance: Task<Void, Never>?
 	/// The file this window holds in `recents`, while it opens or has it open.
@@ -384,8 +385,22 @@ public final class WorkspaceModel {
 	}
 
 	/// The file moved on from elsewhere and this window had nothing unsaved:
-	/// it loads the file again where it was.
+	/// it loads the file again where it was, once however many refreshes
+	/// see the change.
 	public func reloadChangedDocument() async {
+		guard reloading == nil else { return }
+		let reload = Task { await reloadNow() }
+		reloading = reload
+		await reload.value
+		reloading = nil
+	}
+
+	/// Waits out a reload already under way.
+	func reloadSettled() async {
+		await reloading?.value
+	}
+
+	private func reloadNow() async {
 		guard phase == .open, let document = overview?.document else { return }
 		let shown = destination
 		await closeBudget()
@@ -1274,9 +1289,15 @@ public final class WorkspaceModel {
 	}
 
 	public func refresh() async {
-		guard let session else { return }
+		// The reload refreshes once it has the new session.
+		guard reloading == nil, let session else { return }
 		do {
-			apply(try await session.overview())
+			let overview = try await session.overview()
+			if overview.reloadNeeded {
+				await reloadChangedDocument()
+				return
+			}
+			apply(overview)
 			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
 			if upgraded != upgradedKeys { upgradedKeys = upgraded }
 			let shown = try await Self.identities(of: session)
@@ -1504,9 +1525,6 @@ public final class WorkspaceModel {
 
 	private func apply(_ overview: BudgetOverview) {
 		if self.overview != overview { self.overview = overview }
-		if overview.reloadNeeded, phase == .open {
-			Task { await reloadChangedDocument() }
-		}
 		if readOnly != overview.readOnly { readOnly = overview.readOnly }
 		recents.renamed(overview.name, document: overview.document)
 		if case .account(let id) = destination, !overview.accounts.contains(where: { $0.id == id }) {

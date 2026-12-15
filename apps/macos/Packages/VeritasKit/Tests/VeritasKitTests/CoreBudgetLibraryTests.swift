@@ -553,7 +553,7 @@ struct CoreBudgetLibraryTests {
 		#expect(await open.saveDocument() == .stopped(.diverged(copy: "Household 2", name: "Household")))
 		await open.close()
 		#expect(try Data(contentsOf: original) == before)
-		#expect(bindings.map(\.stopped) == [.diverged(copy: copy.path(percentEncoded: false))], "the first window never cleared it")
+		#expect(bindings.map(\.stopped?.copyPath) == [copy.path(percentEncoded: false)], "the first window never cleared it")
 	}
 
 	@Test func anImportWhoseCheckFindsDamageIsRefusedAndLeavesNothing() async throws {
@@ -827,7 +827,7 @@ struct CoreBudgetLibraryTests {
 
 		await (try await library.open(document: copy)).close()
 		await open.close()
-		#expect(bindings.map(\.stopped) == [.diverged(copy: copy.path(percentEncoded: false))])
+		#expect(bindings.map(\.stopped?.copyPath) == [copy.path(percentEncoded: false)])
 	}
 
 	@Test func currenciesComeFromActualsTable() async throws {
@@ -881,6 +881,8 @@ final class ManualSaveClock: Sendable {
 private final class Cancelling: DocumentPanels {
 	func saveLocation(suggesting fileName: String) async -> URL? { nil }
 	func documentToOpen() async -> URL? { nil }
+	func setAsideLocation(suggesting fileName: String, in folder: URL) async -> URL? { nil }
+	func folderToWatch(startingAt folder: URL) async -> URL? { nil }
 }
 
 /// The system's files, with faults on cue around the swap.
@@ -977,4 +979,25 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		try FileManager.default.moveItem(at: url, to: trashFolder.appending(path: url.lastPathComponent))
 		lock.withLock { _trashed.append(url) }
 	}
+
+	private var _cloudVersions: [URL] = []
+	private var _resolvedCloudVersions = 0
+	/// iCloud's unresolved conflict versions of the open document, as the system would list them.
+	var cloudVersions: [URL] {
+		get { lock.withLock { _cloudVersions } }
+		set { lock.withLock { _cloudVersions = newValue } }
+	}
+	var resolvedCloudVersions: Int { lock.withLock { _resolvedCloudVersions } }
+
+	func documents(in folder: URL) -> [URL] { system.documents(in: folder) }
+	func isUbiquitous(_ url: URL) -> Bool { !cloudVersions.isEmpty || system.isUbiquitous(url) }
+	func unresolvedConflictVersions(of url: URL) -> [URL] { cloudVersions }
+	func markConflictVersionsResolved(of url: URL) {
+		lock.withLock {
+			_cloudVersions = []
+			_resolvedCloudVersions += 1
+		}
+	}
+	func contents(of url: URL) -> Data? { system.contents(of: url) }
+	func write(_ data: Data, to url: URL) throws { try system.write(data, to: url) }
 }

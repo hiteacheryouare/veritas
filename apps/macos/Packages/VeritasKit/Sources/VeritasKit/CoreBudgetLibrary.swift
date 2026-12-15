@@ -121,6 +121,9 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			workingCopies.remove(id: replaced.id)
 			return session
 		case .copy(let original):
+			if mode != .asCopy, header.generation == original.lastGeneration, let bound = movedOnWithout(original) {
+				return try await resume(original, at: bound, landed: nil, conflict: true)
+			}
 			guard mode == .asCopy else { throw DocumentError.copyOf(name: original.name) }
 			let (session, binding) = try await load(copy, from: url, header: header)
 			guard let saver = session.document?.saver else { return session }
@@ -184,6 +187,18 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			await session.close()
 			throw error
 		}
+	}
+
+	/// The binding's own file when it holds saves that don't descend from
+	/// the working copy's: a sync service kept the other Mac's version under
+	/// the name and renamed this Mac's, so the copy is this Mac's latest and
+	/// the two are in conflict (D85 section 6, family 6).
+	private func movedOnWithout(_ binding: DocumentBinding) -> URL? {
+		let bound = whereIs(binding)
+		guard let last = binding.lastGeneration, case .valid(let onDisk)? = try? files.readHeader(at: bound),
+			onDisk.generation != binding.pendingGeneration, !onDisk.lineage.contains(last)
+		else { return nil }
+		return bound
 	}
 
 	/// Where a binding's file is: where its bookmark points, or where it was
