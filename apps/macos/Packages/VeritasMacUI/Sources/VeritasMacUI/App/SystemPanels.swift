@@ -32,6 +32,32 @@ final class SystemPanels: DocumentPanels {
 		return panel.url
 	}
 
+	func setAsideLocation(suggesting fileName: String, in folder: URL) async -> URL? {
+		let panel = NSSavePanel()
+		panel.title = "Save the Version You Don't Keep"
+		panel.prompt = "Save"
+		panel.nameFieldStringValue = fileName
+		panel.allowedContentTypes = [.veritasBudget]
+		panel.canCreateDirectories = true
+		panel.directoryURL = folder
+		guard await panel.beginOnKeyWindow() == .OK else { return nil }
+		return panel.url
+	}
+
+	/// Already on the document's folder, so Allow is one click.
+	func folderToWatch(startingAt folder: URL) async -> URL? {
+		let panel = NSOpenPanel()
+		panel.title = "Watch Folder"
+		panel.prompt = DocumentWords.folderAllow
+		panel.canChooseFiles = false
+		panel.canChooseDirectories = true
+		panel.canCreateDirectories = false
+		panel.allowsMultipleSelection = false
+		panel.directoryURL = folder
+		guard await panel.beginOnKeyWindow() == .OK else { return nil }
+		return panel.url
+	}
+
 	/// The person's own Documents folder. In the sandbox, `URL.documentsDirectory`
 	/// is the container's.
 	private static var documents: URL? {

@@ -168,6 +168,7 @@ struct WorkspaceWindow: View {
 			}
 			.confirmsBudgetDeletion(model)
 		}
+		.asksAboutDocuments(model)
 		.confirmationDialog(
 			model.pendingCopy?.message ?? "",
 			isPresented: Binding(get: { model.pendingCopy != nil }, set: { if !$0 { model.pendingCopy = nil } }),

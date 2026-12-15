@@ -102,12 +102,17 @@ enum LaunchEnvironment {
 
 	/// UI tests can't drive a save or open panel, so new budgets go into a
 	/// scratch folder, and Open Other… opens `-VeritasOpenOther <file name>`
-	/// from it.
+	/// from it. The folder panel picks the folder it was asked about, after
+	/// another one first with `-VeritasStubWrongFolder YES`.
 	@MainActor static var panels: any DocumentPanels {
 		#if DEBUG
 		if StubLaunch.current != nil || RealCoreLaunch.isOn {
 			let folder = RealCoreLaunch.documentsDirectory
-			return ScratchPanels(folder: folder, toOpen: UserDefaults.standard.string(forKey: "VeritasOpenOther").map { folder.appending(path: $0) })
+			let panels = ScratchPanels(folder: folder, toOpen: UserDefaults.standard.string(forKey: "VeritasOpenOther").map { folder.appending(path: $0) })
+			if UserDefaults.standard.bool(forKey: "VeritasStubWrongFolder") {
+				panels.foldersToWatch = [URL(filePath: "/stub/Elsewhere", directoryHint: .isDirectory)]
+			}
+			return panels
 		}
 		#endif
 		return SystemPanels()
