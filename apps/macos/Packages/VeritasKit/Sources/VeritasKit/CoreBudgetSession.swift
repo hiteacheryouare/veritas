@@ -181,13 +181,18 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		await refreshDocumentState()
 		let link = link.value
 		let document = await link?.saver.documentURL ?? documentURL.value
+		// An edit since the watch looked is saved, and stops, rather than reloaded over.
+		var reloadNeeded = false
+		if let link, link.reload.value, link.conflict.value == nil {
+			reloadNeeded = await !link.autosave.holdsUnsavedWork()
+		}
 		return BudgetOverview(
 			name: overview.budgetName,
 			document: document ?? URL(filePath: state.directory, directoryHint: .isDirectory),
 			readOnly: state.readOnly,
 			documentNotice: link?.notice.value,
 			conflict: link?.conflict.value,
-			reloadNeeded: link?.reload.value ?? false,
+			reloadNeeded: reloadNeeded,
 			canUndo: state.canUndo,
 			canRedo: state.canRedo,
 			undoName: state.undoName,

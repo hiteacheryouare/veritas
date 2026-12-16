@@ -82,6 +82,9 @@ public final class WorkspaceModel {
 	public var pendingLease: PendingLease?
 	public var folderQuestion: FolderQuestion?
 	@ObservationIgnored private var reloading: Task<Void, Never>?
+	/// Whether the window shows a sheet or popover of a screen's own, which
+	/// this model can't see. The window answers it.
+	@ObservationIgnored public var isEditingElsewhere: @MainActor () -> Bool = { false }
 	/// A conflict choice is being carried out.
 	public private(set) var isResolvingConflict = false
 	/// The budget a Delete is waiting on the user's word for.
@@ -409,11 +412,27 @@ public final class WorkspaceModel {
 	/// it loads the file again where it was, once however many refreshes
 	/// see the change.
 	public func reloadChangedDocument() async {
-		guard reloading == nil else { return }
+		guard reloading == nil, !holdsReload else { return }
 		let reload = Task { await reloadNow() }
 		reloading = reload
 		await reload.value
 		reloading = nil
+	}
+
+	/// A reload closes the budget, and with it whatever the person is typing
+	/// in a sheet or popover, so it waits for them to close.
+	var holdsReload: Bool {
+		sheet != nil || withholding != nil || transactionImport != nil || csvImport != nil || csvMappings != nil
+			|| ynabImport != nil || ynabPairs != nil || upgrade != nil || reverting != nil || isPaletteShown
+			|| isEditingElsewhere()
+	}
+
+	/// A sheet or popover closed: a reload held for it runs now. An edit
+	/// made in it meanwhile stopped the save instead, and the conflict
+	/// shows rather than a reload.
+	public func editingEnded() async {
+		guard !holdsReload else { return }
+		await refresh()
 	}
 
 	/// Waits out a reload already under way.

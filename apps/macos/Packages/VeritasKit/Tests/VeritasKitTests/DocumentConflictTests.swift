@@ -1670,6 +1670,63 @@ struct DocumentConflictTests {
 		await model.closeBudget()
 	}
 
+	@MainActor
+	@Test func anEditCommittedFromASheetWhileTheReloadWaitsStopsAndShowsTheConflict() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		let session = try #require(model.session)
+		model.sheet = .addTransaction
+		let other = try await otherMac.open(document: file)
+		try await add("From the other Mac", to: other)
+		await other.close()
+		let theirs = try Data(contentsOf: file)
+		watching.send(.changed(file))
+		try await watch(session).idle()
+		await model.refresh()
+		await model.reloadSettled()
+		#expect(model.sheet == .addTransaction, "the reload waits")
+
+		try await add("Typed in the sheet", to: session)
+		model.sheet = nil
+		await model.editingEnded()
+		await model.reloadSettled()
+		#expect(model.session === session, "no reload over the edit")
+		_ = await saved(session)
+		await model.refresh()
+		#expect(model.conflict != nil, "the save after the edit met the other Mac's and stopped")
+		#expect(try await accounts(session).contains("Typed in the sheet"))
+		#expect(try Data(contentsOf: file) == theirs, "the other Mac's save is untouched")
+		await model.closeBudget()
+		#expect(bindings.map(\.closedCleanly) == [false], "the edit waits in this Mac's working copy for the choice")
+	}
+
+	@MainActor
+	@Test func aReloadHeldForASheetRunsOnceItClosesWithNothingTyped() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		let session = try #require(model.session)
+		model.sheet = .addTransaction
+		let other = try await otherMac.open(document: file)
+		try await add("From the other Mac", to: other)
+		await other.close()
+		watching.send(.changed(file))
+		try await watch(session).idle()
+		await model.refresh()
+		await model.reloadSettled()
+
+		model.sheet = nil
+		await model.editingEnded()
+		await model.reloadSettled()
+		let reloaded = try #require(model.session)
+		#expect(reloaded !== session)
+		#expect(try await accounts(reloaded).contains("From the other Mac"))
+		await model.closeBudget()
+	}
+
 	/// This Mac's library as it is after quitting and launching again.
 	private func relaunched() -> CoreBudgetLibrary {
 		Self.mac("Test Mac", in: scratch, files: files, watching: watching, clock: clock, leaseClock: leaseClock)
