@@ -99,6 +99,7 @@ public final class WorkspaceModel {
 	public private(set) var stepCount = 0
 	public var destination = Destination.start
 	public var sheet: WorkspaceSheet?
+	public private(set) var folderWatchState = FolderWatchState.unavailable
 	/// TB-12: the offer to assign a new gross paycheck's withholding.
 	public var withholding: WithholdingModel?
 	@ObservationIgnored private var pendingWithholding: (model: WithholdingModel, step: Int)?
@@ -451,16 +452,23 @@ public final class WorkspaceModel {
 	/// Asked the first time a budget opens or is saved in a folder Veritas
 	/// has no grant for, never again once the person says no.
 	func askAboutFolderIfNeeded() {
+		readFolderWatchState()
 		guard phase == .open, readOnly == nil, !isOnboardingActive, folderQuestion == nil, let document = overview?.document else { return }
-		if library.folderWatchState(for: document) == .unasked {
+		if folderWatchState == .unasked {
 			folderQuestion = FolderQuestion(document: document, mismatch: false)
 		}
 	}
 
+	/// The library keeps the grant, which nothing observes, so the window
+	/// reads it again wherever it can change and the menu follows.
+	private func readFolderWatchState() {
+		folderWatchState = overview.map { library.folderWatchState(for: $0.document) } ?? .unavailable
+	}
+
 	/// File, "Watch Folder for Copies…": the way back after Don't Allow.
 	public var canWatchFolder: Bool {
-		guard phase == .open, readOnly == nil, let document = overview?.document else { return false }
-		return [.unasked, .declined].contains(library.folderWatchState(for: document))
+		guard phase == .open, readOnly == nil, overview != nil else { return false }
+		return [.unasked, .declined].contains(folderWatchState)
 	}
 
 	public func askToWatchFolder() {
@@ -482,6 +490,7 @@ public final class WorkspaceModel {
 			present(error)
 			return
 		}
+		readFolderWatchState()
 		guard let session, overview.map({ RecentBudgets.key($0.document) }) == RecentBudgets.key(question.document) else { return }
 		await session.startWatchingFolder()
 		await refresh()
@@ -490,6 +499,7 @@ public final class WorkspaceModel {
 	public func declineFolder(_ question: FolderQuestion) {
 		folderQuestion = nil
 		library.declineFolder(for: question.document)
+		readFolderWatchState()
 	}
 
 	func savePins() {

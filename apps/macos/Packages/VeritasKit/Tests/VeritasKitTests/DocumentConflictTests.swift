@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 import VeritasCore
 @testable import VeritasKit
@@ -582,9 +583,12 @@ struct DocumentConflictTests {
 		#expect(model.folderQuestion == nil, "not asked again")
 		#expect(model.canWatchFolder)
 		model.askToWatchFolder()
+		let menuRedrawn = Locked(false)
+		withObservationTracking { _ = model.canWatchFolder } onChange: { menuRedrawn.set(true) }
 		await model.allowFolder(try #require(model.folderQuestion))
 		#expect(library.folderWatchState(for: file) == .watching)
 		#expect(!model.canWatchFolder)
+		#expect(menuRedrawn.value, "the menu item hears that the folder is watched now")
 		await model.closeBudget()
 	}
 
