@@ -88,8 +88,6 @@ pub(crate) fn guard(text: &str) -> (String, bool) {
 	}
 }
 
-const VALUATION_NOTE: &str = "Veritas value update";
-
 #[derive(Clone, Debug)]
 pub(crate) struct ExportRow {
 	pub id: String,
@@ -245,7 +243,7 @@ pub(crate) fn collect(data: &BudgetData, scope: &ExportScope) -> Result<Collecte
 				.is_some_and(|meta| meta.adjustment)
 			{
 				counts.reconciliations += 1;
-			} else if notes == VALUATION_NOTE {
+			} else if data.value_updates.contains_key(&row.id) {
 				counts.valuations += 1;
 			}
 			rows.push(ExportRow {
