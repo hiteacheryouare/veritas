@@ -19,6 +19,35 @@ pub struct Entry {
 	pub rows: u32,
 }
 
+/// Now as a UTC time like `2026-12-05T14:02:11Z`.
+pub fn now() -> String {
+	let seconds = std::time::SystemTime::now()
+		.duration_since(std::time::UNIX_EPOCH)
+		.map_or(0, |since| since.as_secs());
+	utc(seconds)
+}
+
+fn utc(seconds: u64) -> String {
+	let days = i64::try_from(seconds / 86_400).unwrap_or(0);
+	let rest = seconds % 86_400;
+	// Howard Hinnant's days-from-civil, inverted.
+	let z = days + 719_468;
+	let era = z.div_euclid(146_097);
+	let doe = z.rem_euclid(146_097);
+	let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+	let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+	let mp = (5 * doy + 2) / 153;
+	let day = doy - (153 * mp + 2) / 5 + 1;
+	let month = if mp < 10 { mp + 3 } else { mp - 9 };
+	let year = yoe + era * 400 + i64::from(month <= 2);
+	format!(
+		"{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+		rest / 3_600,
+		rest % 3_600 / 60,
+		rest % 60
+	)
+}
+
 fn is_tool(text: &str) -> bool {
 	(1..=64).contains(&text.len())
 		&& text
@@ -68,6 +97,14 @@ pub fn read(folder: &Path, limit: usize) -> Result<Vec<Entry>, ViewError> {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn utc_times_read_like_the_log_expects() {
+		assert_eq!(utc(0), "1970-01-01T00:00:00Z");
+		assert_eq!(utc(951_782_400), "2000-02-29T00:00:00Z");
+		assert_eq!(utc(1_796_479_331), "2026-12-05T14:02:11Z");
+		assert_eq!(now().len(), 20);
+	}
 
 	#[test]
 	fn the_log_keeps_names_and_counts_and_nothing_else() {

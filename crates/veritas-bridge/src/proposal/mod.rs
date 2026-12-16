@@ -319,7 +319,7 @@ pub fn parse_json(json: &str) -> Result<Proposal, Refusal> {
 }
 
 /// `YYYY-MM-DD`, exactly.
-pub(crate) fn civil_date(text: &str) -> Option<CivilDate> {
+pub fn civil_date(text: &str) -> Option<CivilDate> {
 	let bytes = text.as_bytes();
 	let shaped = bytes.len() == 10
 		&& bytes[4] == b'-'
@@ -338,7 +338,7 @@ pub(crate) fn civil_date(text: &str) -> Option<CivilDate> {
 }
 
 /// `YYYY-MM`, exactly.
-pub(crate) fn year_month(text: &str) -> Option<YearMonth> {
+pub fn year_month(text: &str) -> Option<YearMonth> {
 	let bytes = text.as_bytes();
 	let shaped = bytes.len() == 7
 		&& bytes[4] == b'-'

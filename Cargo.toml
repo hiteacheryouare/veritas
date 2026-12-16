@@ -11,6 +11,7 @@ members = [
 	"crates/veritas-session",
 	"crates/veritas-ffi",
 	"crates/veritas-bridge",
+	"crates/veritas-mcp",
 	"tools/shadow",
 	"xtask",
 ]
