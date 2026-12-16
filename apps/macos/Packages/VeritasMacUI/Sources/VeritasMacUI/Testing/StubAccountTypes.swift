@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import VeritasCore
 
@@ -86,3 +87,4 @@ extension StubAccounts {
 		}
 	}
 }
+#endif
