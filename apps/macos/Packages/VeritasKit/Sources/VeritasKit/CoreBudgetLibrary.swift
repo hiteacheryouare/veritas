@@ -128,10 +128,8 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 				return try await resume(original, at: bound, landed: nil, conflict: true)
 			}
 			guard mode == .asCopy else { throw DocumentError.copyOf(name: original.name) }
-			let (session, binding) = try await load(copy, from: url, header: header)
-			guard let saver = session.document?.saver else { return session }
+			let (session, binding) = try await load(copy, from: url, header: header, asNewBudget: true)
 			do {
-				try await saver.adopt(budgetID: try await session.mintBudgetID())
 				try await firstSave(session)
 			} catch {
 				await session.close()
@@ -142,7 +140,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		case .diverged(var bound):
 			if bound.stopped == nil {
 				let stop = DocumentStop.diverged(copy: url.path(percentEncoded: false), bookmark: try? files.bookmark(for: url))
-				bound = try workingCopies.exclusively {
+				bound = try workingCopies.exclusively(id: bound.id) {
 					var stored = workingCopies.binding(id: bound.id) ?? bound
 					stored.stopped = stored.stopped ?? stop
 					try workingCopies.save(stored)
@@ -215,11 +213,14 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		(try? files.resolve(binding.bookmark).url) ?? binding.documentURL
 	}
 
-	/// Loads the file into a new working copy of its own.
+	/// Loads the file into a new working copy of its own. `asNewBudget`: a
+	/// copy that becomes a separate budget gets its id before the folder
+	/// watch starts, or the scan would take the original for its conflict.
 	private func load(
 		_ copy: URL,
 		from url: URL,
-		header: DocumentHeader
+		header: DocumentHeader,
+		asNewBudget: Bool = false
 	) async throws -> (session: CoreBudgetSession, binding: DocumentBinding) {
 		let name = DocumentNames.name(of: url)
 		let bookmark = try bookmark(for: url)
@@ -234,9 +235,19 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			throw DocumentError.refused(DocumentWords.refused(name, reason: reason))
 		}
 		let session = CoreBudgetSession(core, workingCopy: (workingCopies, id))
+		var budgetID = header.budgetId
+		do {
+			if asNewBudget, !(try await session.isReadOnly()) {
+				budgetID = try await session.mintBudgetID()
+			}
+		} catch {
+			await session.close()
+			workingCopies.remove(id: id)
+			throw error
+		}
 		let binding = DocumentBinding(
 			id: id,
-			budgetID: header.budgetId,
+			budgetID: budgetID,
 			bookmark: bookmark,
 			documentPath: url.path(percentEncoded: false),
 			lastGeneration: header.generation,

@@ -239,7 +239,7 @@ public struct BindingStore: Sendable {
 	/// Remembers a backup in the binding, for a window that has no saver,
 	/// such as a read-only one.
 	func rememberBackup(id: String, generation: String, day: String, folder: String, pruned: [String]) {
-		exclusively {
+		exclusively(id: id) {
 			guard var binding = binding(id: id) else { return }
 			Self.beforeRecordingBackup.value?(root)
 			binding.rememberBackup(generation: generation, day: day, folder: folder, pruned: pruned)
@@ -251,14 +251,20 @@ public struct BindingStore: Sendable {
 	/// record a backup, before it writes the binding back.
 	static let beforeRecordingBackup = Locked<(@Sendable (URL) -> Void)?>(nil)
 
-	/// Every read-then-write of a binding in this app runs under one lock, so
-	/// a read-only window recording a backup never writes back a stop the
-	/// saver has since lifted, or misses one it has since kept.
-	func exclusively<T>(_ body: () throws -> T) rethrows -> T {
-		try Self.writing.withLock(body)
+	/// Every read-then-write of a binding in this app runs under its working
+	/// copy's lock, so a read-only window recording a backup never writes
+	/// back a stop the saver has since lifted, or misses one it has since kept.
+	func exclusively<T>(id: String, _ body: () throws -> T) rethrows -> T {
+		let key = folder(for: id).standardizedFileURL.path(percentEncoded: false)
+		var lock: NSLock?
+		Self.writing.update { locks in
+			lock = locks[key] ?? NSLock()
+			locks[key] = lock
+		}
+		return try lock!.withLock(body)
 	}
 
-	private static let writing = NSLock()
+	private static let writing = Locked<[String: NSLock]>([:])
 
 	private func holdsWriterLock(id: String) -> Bool {
 		let descriptor = open(folder(for: id).appending(path: "veritas.lock").path(percentEncoded: false), O_RDWR)

@@ -133,8 +133,14 @@ public final class BudgetSettingsModel {
 		guard backup.folder != nil, !isBackingUp else { return nil }
 		isBackingUp = true
 		defer { isBackingUp = false }
-		// A failed backup never blocks editing; the core records why in the status.
-		try? await session.backUpNow(today: today)
+		do {
+			try await session.backUpNow(today: today)
+		} catch let refused as DocumentError {
+			report(refused)
+			return nil
+		} catch {
+			// A failed backup never blocks editing; the core records why in the status.
+		}
 		guard await refreshBackup() else { return nil }
 		return backup.lastProblem
 	}

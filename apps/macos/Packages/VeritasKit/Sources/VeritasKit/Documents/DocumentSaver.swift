@@ -184,13 +184,13 @@ public actor DocumentSaver {
 	}
 
 	private func persist() throws {
-		try store.exclusively {
+		try store.exclusively(id: binding.id) {
 			adoptStoredStop()
 			try save(binding)
 		}
 	}
 
-	/// Callers hold `store.exclusively`.
+	/// Callers hold `store.exclusively(id:)`.
 	private func save(_ binding: DocumentBinding) throws {
 		var binding = binding
 		adoptStoredBackups(into: &binding)
@@ -253,7 +253,7 @@ public actor DocumentSaver {
 			lifted.setAside = Array(((lifted.setAside ?? []) + [other.generation]).suffix(16))
 		}
 		// Not persist(): it would adopt the stored stop back.
-		try store.exclusively { try save(lifted) }
+		try store.exclusively(id: lifted.id) { try save(lifted) }
 		problem = nil
 	}
 

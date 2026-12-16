@@ -355,6 +355,29 @@ struct DocumentConflictTests {
 		await session.close()
 	}
 
+	@MainActor
+	@Test func backUpNowInAWindowLookingAtAnotherMacsOpenFileSaysWhyNot() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let theirs = Lease(
+			device: "Other Mac", deviceID: "other-mac", budgetID: try header(of: file).budgetId,
+			since: leaseClock.now.addingTimeInterval(-3_600), heartbeat: leaseClock.now.addingTimeInterval(-30)
+		)
+		try Lease.encoder.encode(theirs).write(to: Lease.url(for: file))
+		let looking = try await library.open(document: file, mode: .readOnly)
+		try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+		try await looking.setBackupFolder(backups)
+		let reported = Locked<[DocumentError]>([])
+		let settings = BudgetSettingsModel(session: looking, local: InMemoryBudgetSettings(), budget: file) { error in
+			reported.set(reported.value + [error as? DocumentError].compactMap { $0 })
+		}
+		#expect(await settings.refreshBackup())
+
+		_ = await settings.backUpNow(today: "2026-12-14")
+		#expect(reported.value == [.io(DocumentWords.backupWhileOpenElsewhere)], "the person hears why nothing was backed up")
+		await looking.close()
+	}
+
 	@Test func aWindowLookingAtAnotherMacsOpenFileWritesNoBackup() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
