@@ -375,6 +375,210 @@ struct DocumentConflictTests {
 		await looking.close()
 	}
 
+	// MARK: Conflicts and backups together, in real journeys
+
+	@Test func aDailyBackupDuringAConflictRestoresAsACopyOnceThisMacsVersionIsKept() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		_ = try await otherMacsCopy(of: file, named: "Household (Other Mac's conflicted copy)")
+		let session = try await library.open(document: file)
+		#expect(try await session.overview().conflict != nil)
+		try await add("Typed during the conflict", to: session)
+		try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+		try await session.setBackupFolder(backups)
+		#expect(try await session.backUpIfDue(today: "2026-12-14", weekly: false) == .backedUp)
+		let backedUp = try header(of: backupCopy(on: "2026-12-14")).generation
+		#expect(bindings.first?.backups?.map(\.generation) == [backedUp])
+
+		_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: nil)
+		#expect(bindings.map(\.stopped) == [nil])
+		#expect(bindings.first?.backups?.map(\.generation) == [backedUp], "keeping this Mac's version keeps the backup's mark")
+		try await add("After the choice", to: session)
+		guard case .saved = await saved(session) else {
+			Issue.record("the budget saves once this Mac's version is kept")
+			return
+		}
+		await session.close()
+
+		let restored = document("Household (restored)")
+		try FileManager.default.copyItem(at: backupCopy(on: "2026-12-14"), to: restored)
+		await #expect(throws: DocumentError.copyOf(name: "Household")) {
+			_ = try await library.open(document: restored)
+		}
+		let copy = try await library.openCopy(document: restored)
+		let inTheBackup = try await accounts(copy)
+		#expect(inTheBackup.contains("Typed during the conflict") && !inTheBackup.contains("After the choice"))
+		await copy.close()
+
+		let budget = try await library.open(document: file)
+		#expect(try await budget.overview().conflict == nil)
+		try await add("After the restore", to: budget)
+		guard case .saved = await saved(budget) else {
+			Issue.record("the budget keeps saving after its backup was restored as a copy")
+			return
+		}
+		await budget.close()
+		let inTheFile = try await accounts(in: file)
+		#expect(["Typed during the conflict", "After the choice", "After the restore"].allSatisfy(inTheFile.contains))
+	}
+
+	@Test func aBackupRestoredBesideItsBudgetInAWatchedFolderOpensAsACopyAndSavesThere() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let session = try await library.open(document: file)
+		try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+		try await session.setBackupFolder(backups)
+		#expect(try await session.backUpIfDue(today: "2026-12-14", weekly: false) == .backedUp)
+		try await add("After the backup", to: session)
+		_ = await saved(session)
+		await session.close()
+
+		let restored = document("Household (restored)")
+		try FileManager.default.copyItem(at: backupCopy(on: "2026-12-14"), to: restored)
+		let copy = try await library.openCopy(document: restored)
+		#expect(try await copy.overview().documentNotice == nil)
+		try await add("In the copy", to: copy)
+		guard case .saved = await saved(copy) else {
+			Issue.record("the copy saves to the restored file")
+			return
+		}
+		await copy.close()
+		#expect(try header(of: restored).budgetId != header(of: file).budgetId, "the copy is a budget of its own")
+
+		let budget = try await library.open(document: file)
+		#expect(try await budget.overview().conflict == nil)
+		try await add("After the restore", to: budget)
+		guard case .saved = await saved(budget) else {
+			Issue.record("the budget keeps saving beside its restored copy")
+			return
+		}
+		await budget.close()
+	}
+
+	@Test func anOlderCopyBesideTheBudgetInAWatchedFolderOpensAsACopy() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let older = document("Household copy")
+		try FileManager.default.copyItem(at: file, to: older)
+		let session = try await library.open(document: file)
+		try await add("After the copy was made", to: session)
+		_ = await saved(session)
+		await session.close()
+
+		let copy = try await library.openCopy(document: older)
+		#expect(try await copy.overview().documentNotice == nil)
+		#expect(try await !accounts(copy).contains("After the copy was made"))
+		await copy.close()
+	}
+
+	@Test(.timeLimit(.minutes(1)))
+	func aReadOnlyWindowRecordingABackupAsTheWriterKeepsItsVersionNeverPutsTheStopBack() async throws {
+		defer {
+			BindingStore.beforeRecordingBackup.set(nil)
+			try? FileManager.default.removeItem(at: scratch)
+		}
+		let file = try await householdInGrantedFolder()
+		_ = try await otherMacsCopy(of: file, named: "Household (Other Mac's conflicted copy)")
+		let session = try await library.open(document: file)
+		#expect(try await session.overview().conflict != nil)
+		#expect(bindings.first?.stopped != nil)
+		let reader = try await library.open(document: file)
+		#expect(try await reader.overview().readOnly != nil)
+		try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+		try await reader.setBackupFolder(backups)
+
+		let library = library
+		let root = library.workingCopies.root
+		let choice = Locked<Task<Void, any Error>?>(nil)
+		BindingStore.beforeRecordingBackup.set { store in
+			guard store == root, choice.value == nil else { return }
+			let chosen = DispatchSemaphore(value: 0)
+			choice.set(Task {
+				defer { chosen.signal() }
+				_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: nil)
+			})
+			// The choice can't land between this window's read and write; without
+			// the shared lock it finishes well inside this bound.
+			_ = chosen.wait(timeout: .now() + 3)
+		}
+		try await reader.backUpNow(today: "2026-12-14")
+		BindingStore.beforeRecordingBackup.set(nil)
+		try await #require(choice.value).value
+
+		#expect(bindings.map(\.stopped) == [nil], "the choice lifted the stop and the read-only window didn't write it back")
+		let backedUp = try header(of: backupCopy(on: "2026-12-14")).generation
+		#expect(bindings.first?.backups?.map(\.generation) == [backedUp], "the read-only window's backup is remembered")
+		try await add("After the choice", to: session)
+		guard case .saved = await saved(session) else {
+			Issue.record("the writer keeps saving after the choice")
+			return
+		}
+		#expect(try await session.overview().conflict == nil)
+		await reader.close()
+		await session.close()
+	}
+
+	@Test func aBackupCopyBesideTheBudgetIsNoConflictAtOpenAndNeverStandsInForAnotherMacsCopy() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let session = try await library.open(document: file)
+		try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+		try await session.setBackupFolder(backups)
+		#expect(try await session.backUpIfDue(today: "2026-12-14", weekly: false) == .backedUp)
+		try await add("After the backup", to: session)
+		guard case .saved = await saved(session) else {
+			Issue.record("the file moves on past the backup")
+			return
+		}
+		await session.close()
+
+		try FileManager.default.copyItem(at: backupCopy(on: "2026-12-14"), to: document("2026-12-14-Household"))
+		let reopened = try await library.open(document: file)
+		#expect(try await reopened.overview().conflict == nil)
+		#expect(bindings.map(\.stopped) == [nil])
+		try await add("Holiday", to: reopened)
+		guard case .saved = await saved(reopened) else {
+			Issue.record("a backup copy beside the budget never stops its saves")
+			return
+		}
+		await reopened.close()
+
+		_ = try await otherMacsCopy(of: file, named: "Household (Other Mac's conflicted copy)")
+		let again = try await library.open(document: file)
+		let conflict = try #require(try await again.overview().conflict)
+		#expect(conflict.other.fileName == "Household (Other Mac's conflicted copy).veritas", "the other Mac's copy, not the backup")
+		await again.close()
+	}
+
+	@MainActor
+	@Test func removingThisMacsCopyOfABudgetWithAConflictOpenIsRefused() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		_ = try await otherMacsCopy(of: file, named: "Household (Other Mac's conflicted copy)")
+		let session = try await library.open(document: file)
+		#expect(try await session.overview().conflict != nil)
+		try await add("Typed during the conflict", to: session)
+		let id = try #require(bindings.first).id
+		await #expect(throws: DocumentError.io(DocumentWords.stillOpen)) {
+			try await library.removeFromThisMac(id: id)
+		}
+		await session.close()
+
+		let storage = StorageModel(library: library)
+		await storage.load()
+		let stored = try #require(storage.budgets.first)
+		#expect(stored.hasUnsavedWork && stored.fileExists && !stored.isOpen)
+		#expect(storage.removalBlock(stored) == DocumentWords.unsavedWork("Household"))
+		await storage.remove(stored)
+		#expect(storage.problem == DocumentWords.unsavedWork("Household"))
+		#expect(storage.budgets.map(\.id) == [id], "the working copy is still there")
+
+		let reopened = try await library.open(document: file)
+		#expect(try await reopened.overview().conflict != nil, "the choice is still waiting")
+		#expect(try await accounts(reopened).contains("Typed during the conflict"))
+		await reopened.close()
+	}
+
 	// MARK: Reload on external change
 
 	@MainActor

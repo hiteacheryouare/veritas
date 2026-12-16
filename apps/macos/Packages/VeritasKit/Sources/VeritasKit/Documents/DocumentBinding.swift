@@ -241,10 +241,15 @@ public struct BindingStore: Sendable {
 	func rememberBackup(id: String, generation: String, day: String, folder: String, pruned: [String]) {
 		exclusively {
 			guard var binding = binding(id: id) else { return }
+			Self.beforeRecordingBackup.value?(root)
 			binding.rememberBackup(generation: generation, day: day, folder: folder, pruned: pruned)
 			try? save(binding)
 		}
 	}
+
+	/// Tests only: runs once a read-only window has read the binding to
+	/// record a backup, before it writes the binding back.
+	static let beforeRecordingBackup = Locked<(@Sendable (URL) -> Void)?>(nil)
 
 	/// Every read-then-write of a binding in this app runs under one lock, so
 	/// a read-only window recording a backup never writes back a stop the
