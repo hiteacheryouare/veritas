@@ -221,15 +221,8 @@ struct WorkspaceWindow: View {
 				Task { await model.presentPendingUpgrade() }
 			}
 		}
-		.onReceive(NotificationCenter.default.publisher(for: NSWindow.didEndSheetNotification)) { _ in
-			Task { await model.editingEnded() }
-		}
-		.onReceive(NotificationCenter.default.publisher(for: NSPopover.didCloseNotification)) { _ in
-			Task { await model.editingEnded() }
-		}
+		.reloadsWaitForEditors(model)
 		.task {
-			let editors = OpenEditors.shared
-			model.isEditingElsewhere = { editors.isEditing }
 			OpenWorkspaces.shared.add(model)
 			model.go(to: storedDestination)
 			let document = LaunchEnvironment.budgetToOpenOnLaunch ?? launchDocument ?? restoredBudgetDocument
