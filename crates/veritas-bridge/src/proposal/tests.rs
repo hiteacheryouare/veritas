@@ -649,7 +649,8 @@ fn slots_round_trip_as_text() {
 
 #[test]
 fn the_skill_file_is_the_prompt_with_frontmatter() {
-	let skill = include_str!("../../../../docs/ai/skills/veritas-proposal/SKILL.md");
+	let skill =
+		include_str!("../../../../docs/ai/skills/veritas-proposal/SKILL.md").replace("\r\n", "\n");
 	let body = skill
 		.strip_prefix("---\n")
 		.and_then(|rest| rest.split_once("\n---\n\n"))
@@ -659,12 +660,13 @@ fn the_skill_file_is_the_prompt_with_frontmatter() {
 			body
 		})
 		.expect("SKILL.md starts with name and description frontmatter");
-	assert_eq!(body, INSTRUCTIONS);
+	assert_eq!(body, instructions());
 }
 
 #[test]
 fn every_example_in_the_prompt_reads() {
-	let examples: Vec<&str> = INSTRUCTIONS
+	let text = instructions();
+	let examples: Vec<&str> = text
 		.split("```json\n")
 		.skip(1)
 		.map(|part| part.split("\n```").next().unwrap())
@@ -673,10 +675,17 @@ fn every_example_in_the_prompt_reads() {
 	for example in &examples[1..] {
 		let change: Value = serde_json::from_str(&example.replace('…', "x")).unwrap();
 		let read = parse_json(&proposal(json!([change]))).unwrap();
-		assert!(read.changes[0].body.is_ok(), "{example}: {:?}", read.changes[0].body);
+		assert!(
+			read.changes[0].body.is_ok(),
+			"{example}: {:?}",
+			read.changes[0].body
+		);
 	}
 	let whole = examples[0]
-		.replace("<from the snapshot>\", \"asOf\": \"<from the snapshot>", &format!("{BUDGET}\", \"asOf\": \"2026-12-05T14:02:11Z"))
+		.replace(
+			"<from the snapshot>\", \"asOf\": \"<from the snapshot>",
+			&format!("{BUDGET}\", \"asOf\": \"2026-12-05T14:02:11Z"),
+		)
 		.replace("<id>", "x");
 	assert!(parse_json(&whole).unwrap().changes[0].body.is_ok());
 }
@@ -686,5 +695,5 @@ fn the_prompt_carries_the_rounded_expect_line_word_for_word() {
 	let spec = include_str!("../../../../docs/finance/proposals.md");
 	let line = "If the snapshot says its amounts are rounded or shown as percentages, leave out every expect field that holds an amount. Keep the others.";
 	assert!(spec.contains(line));
-	assert!(INSTRUCTIONS.contains(line));
+	assert!(instructions().contains(line));
 }

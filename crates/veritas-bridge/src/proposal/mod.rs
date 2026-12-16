@@ -29,9 +29,14 @@ pub const REASON_CHARS: usize = 280;
 pub const CHANGE_ID_CHARS: usize = 64;
 pub const RULE_PARTS: usize = 10;
 
+const INSTRUCTIONS: &str = include_str!("../../../../docs/ai/veritas-proposal.md");
+
 /// The prompt that tells an AI how to answer in this format: what "Copy
-/// instructions" copies and the skill file repeats.
-pub const INSTRUCTIONS: &str = include_str!("../../../../docs/ai/veritas-proposal.md");
+/// instructions" copies and the skill file repeats. A checkout may have
+/// turned its line ends into CRLF; the text handed out never has them.
+pub fn instructions() -> String {
+	INSTRUCTIONS.replace("\r\n", "\n")
+}
 
 /// Why a whole proposal can't be read. A problem with one change never
 /// refuses the proposal; it marks that change.

@@ -1,11 +1,10 @@
 use std::fmt::Write;
 
-use veritas_domain::Money;
+use veritas_domain::{CoreError, Money};
 
-use super::AiSnapshotAmounts;
 use super::conventions;
-use super::text::amount as amount_text;
-use super::value::{Bill, Counterpart, FORMAT, Figures, Snapshot, VERSION};
+use super::text::Shown;
+use super::value::{Bill, Counterpart, FORMAT, Figures, Snapshot, Transactions, VERSION};
 
 fn cell(text: &str) -> String {
 	text.replace('\\', "\\\\").replace('|', "\\|")
@@ -60,10 +59,34 @@ fn kind_words(kind: &str) -> String {
 }
 
 fn counterpart(counterpart: &Option<Counterpart>) -> String {
-	counterpart
-		.as_ref()
-		.map(|other| cell(&other.name))
-		.unwrap_or_default()
+	match counterpart {
+		Some(other) if other.left_out => "left out".to_owned(),
+		Some(other) => cell(&other.name),
+		None => String::new(),
+	}
+}
+
+/// SNAP-7.10: which way money went, for a row whose amount is not shown.
+fn direction(money: Money) -> String {
+	if money.is_negative() {
+		"out"
+	} else if money.minor() > 0 {
+		"in"
+	} else {
+		""
+	}
+	.to_owned()
+}
+
+/// A figure as its amount, or as its share of `base` with a `%`, or "n/a"
+/// when the base is at or below 0 (SNAP-7.9).
+fn figure(shown: Shown, money: Money, base: Money) -> Result<String, CoreError> {
+	let text = shown.of(money, base)?;
+	Ok(match text {
+		Some(text) if shown.percent() => format!("{text}%"),
+		Some(text) => text,
+		None => "n/a".to_owned(),
+	})
 }
 
 fn state_words(state: &str) -> &str {
@@ -84,12 +107,9 @@ fn month_label(month: &str, partial: bool) -> String {
 	}
 }
 
-fn bill_rows<'a>(
-	bills: &'a [Bill],
-	money: &'a impl Fn(Money) -> String,
-) -> impl Iterator<Item = Vec<String>> + 'a {
+fn bill_rows(bills: &[Bill], shown: Shown) -> impl Iterator<Item = Vec<String>> + '_ {
 	bills.iter().map(move |bill| {
-		vec![
+		let mut cells = vec![
 			bill.date.clone(),
 			bill.missed_count
 				.map(|count| count.to_string())
@@ -97,7 +117,14 @@ fn bill_rows<'a>(
 			optional(&bill.name),
 			optional(&bill.payee),
 			optional(&bill.account),
-			bill.amount.map_or_else(|| "null".to_owned(), money),
+		];
+		if !shown.percent() {
+			cells.push(
+				bill.amount
+					.map_or_else(|| "null".to_owned(), |money| shown.amount(money)),
+			);
+		}
+		cells.extend([
 			bill.amount_kind.unwrap_or_default().to_owned(),
 			bill.direction.to_owned(),
 			if bill.auto_post { "yes" } else { "no" }.to_owned(),
@@ -107,33 +134,33 @@ fn bill_rows<'a>(
 				.and_then(|other| other.kind)
 				.unwrap_or_default()
 				.to_owned(),
-		]
+		]);
+		cells
 	})
 }
 
-const BILL_HEADERS: [&str; 11] = [
-	"Date",
-	"Missed",
-	"Bill",
-	"Payee",
-	"Account",
-	"Amount",
-	"Amount kind",
-	"Direction",
-	"Auto-post",
-	"Pays into",
-	"Type",
-];
+fn bill_headers(shown: Shown) -> Vec<&'static str> {
+	let mut headers = vec!["Date", "Missed", "Bill", "Payee", "Account"];
+	if !shown.percent() {
+		headers.push("Amount");
+	}
+	headers.extend(["Amount kind", "Direction", "Auto-post", "Pays into", "Type"]);
+	headers
+}
 
-pub(super) fn render(snapshot: &Snapshot) -> String {
-	let amounts: AiSnapshotAmounts = snapshot.redaction.amounts;
-	let money = |amount: Money| amount_text(amount, amounts);
+pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
+	let shown = Shown(snapshot.redaction.amounts);
+	let percent = shown.percent();
+	let totals = &snapshot.totals;
 	let mut out = String::new();
 	let name = snapshot
 		.budget_name
 		.as_deref()
 		.map_or_else(|| "Budget".to_owned(), cell);
 	let _ = writeln!(out, "# {name}: Veritas snapshot\n");
+	if let Some(id) = &snapshot.budget_id {
+		let _ = write!(out, "Budget id {id}. ");
+	}
 	let _ = write!(
 		out,
 		"As of {}. Date {}.",
@@ -150,43 +177,56 @@ pub(super) fn render(snapshot: &Snapshot) -> String {
 	out.push('\n');
 
 	let _ = writeln!(out, "## Accounts\n");
+	let mut accounts = Vec::new();
+	for account in &snapshot.accounts {
+		let base = if account.balance.is_negative() {
+			totals.liabilities
+		} else {
+			totals.assets
+		};
+		accounts.push(vec![
+			flagged(
+				&account.name,
+				&[("closed", account.closed), ("deleted", account.deleted)],
+			),
+			account.id.clone(),
+			account.kind.to_owned(),
+			account.label.unwrap_or_default().to_owned(),
+			figure(shown, account.balance, base)?,
+		]);
+	}
 	table(
 		&mut out,
 		&["Account", "Id", "Type", "Label", "Balance"],
-		snapshot.accounts.iter().map(|account| {
-			vec![
-				flagged(
-					&account.name,
-					&[("closed", account.closed), ("deleted", account.deleted)],
-				),
-				account.id.clone(),
-				account.kind.to_owned(),
-				account.label.unwrap_or_default().to_owned(),
-				money(account.balance),
-			]
-		}),
+		accounts,
 	);
+	if !percent {
+		let _ = write!(out, "Assets {}. ", shown.amount(totals.assets));
+	}
 	let _ = writeln!(
 		out,
-		"Assets {}. Liabilities {}. Net worth {}.\n",
-		money(snapshot.totals.assets),
-		money(snapshot.totals.liabilities),
-		money(snapshot.totals.net_worth),
+		"Liabilities {}. Net worth {}.\n",
+		figure(shown, totals.liabilities, totals.assets)?,
+		figure(shown, totals.net_worth, totals.assets)?,
 	);
 
 	for month in &snapshot.months {
+		let base = month.budget_income;
+		let of = |money: Money| figure(shown, money, base);
 		let _ = writeln!(out, "## Budget {}\n", month.month);
+		let _ = write!(out, "To Budget {}.", of(month.to_budget)?);
+		if !percent {
+			let _ = write!(out, " Budget income {}.", shown.amount(base));
+		}
 		let _ = writeln!(
 			out,
-			"To Budget {}. Budget income {}. From last month {}. Overspent last month {}. Budgeted {}. Held for next month {}. Activity {}. Available {}.\n",
-			money(month.to_budget),
-			money(month.budget_income),
-			money(month.from_last_month),
-			money(month.overspent_last_month),
-			money(month.budgeted),
-			money(month.for_next_month),
-			money(month.activity),
-			money(month.available),
+			" From last month {}. Overspent last month {}. Budgeted {}. Held for next month {}. Activity {}. Available {}.\n",
+			of(month.from_last_month)?,
+			of(month.overspent_last_month)?,
+			of(month.budgeted)?,
+			of(month.for_next_month)?,
+			of(month.activity)?,
+			of(month.available)?,
 		);
 		let mut expense = Vec::new();
 		let mut income = Vec::new();
@@ -204,9 +244,9 @@ pub(super) fn render(snapshot: &Snapshot) -> String {
 						String::new(),
 						String::new(),
 						String::new(),
-						money(*budgeted),
-						money(*activity),
-						money(*available),
+						of(*budgeted)?,
+						of(*activity)?,
+						of(*available)?,
 					]);
 				}
 				Figures::Income { received } => {
@@ -214,7 +254,7 @@ pub(super) fn render(snapshot: &Snapshot) -> String {
 						group_name.clone(),
 						"(group total)".to_owned(),
 						String::new(),
-						money(*received),
+						of(*received)?,
 					]);
 				}
 			}
@@ -238,15 +278,15 @@ pub(super) fn render(snapshot: &Snapshot) -> String {
 						envelope.id.clone(),
 						kind_words(envelope.kind),
 						if envelope.rollover { "on" } else { "off" }.to_owned(),
-						money(*budgeted),
-						money(*activity),
-						money(*available),
+						of(*budgeted)?,
+						of(*activity)?,
+						of(*available)?,
 					]),
 					Figures::Income { received } => income.push(vec![
 						group_name.clone(),
 						envelope_name,
 						envelope.id.clone(),
-						money(*received),
+						of(*received)?,
 					]),
 				}
 			}
@@ -270,9 +310,20 @@ pub(super) fn render(snapshot: &Snapshot) -> String {
 	}
 
 	let _ = writeln!(out, "## Goals\n");
-	table(
-		&mut out,
-		&[
+	let goal_headers: Vec<&str> = if percent {
+		vec![
+			"Goal",
+			"Id",
+			"State",
+			"Target date",
+			"Progress %",
+			"Months left",
+			"Pace",
+			"Reached",
+			"Closed",
+		]
+	} else {
+		vec![
 			"Goal",
 			"Id",
 			"State",
@@ -285,144 +336,185 @@ pub(super) fn render(snapshot: &Snapshot) -> String {
 			"Pace",
 			"Reached",
 			"Closed",
-		],
+		]
+	};
+	table(
+		&mut out,
+		&goal_headers,
 		snapshot.goals.iter().map(|goal| {
-			vec![
+			let money = |amount: Option<Money>| amount.map(|money| shown.amount(money));
+			let mut cells = vec![
 				cell(&goal.name),
 				goal.id.clone(),
 				state_words(goal.state).to_owned(),
-				money(goal.target),
-				goal.target_date.clone().unwrap_or_default(),
-				goal.available.map(money).unwrap_or_default(),
+			];
+			if !percent {
+				cells.push(shown.amount(goal.target));
+			}
+			cells.push(goal.target_date.clone().unwrap_or_default());
+			if !percent {
+				cells.push(money(goal.available).unwrap_or_default());
+			}
+			cells.push(
 				goal.progress_percent
 					.map(|percent| percent.to_string())
 					.unwrap_or_default(),
-				goal.suggested_monthly.map(money).unwrap_or_default(),
+			);
+			if !percent {
+				cells.push(money(goal.suggested_monthly).unwrap_or_default());
+			}
+			cells.extend([
 				goal.months_left
 					.map(|months| months.to_string())
 					.unwrap_or_default(),
 				goal.pace.unwrap_or_default().to_owned(),
 				goal.reached_month.clone().unwrap_or_default(),
 				goal.closed_month.clone().unwrap_or_default(),
-			]
+			]);
+			cells
 		}),
 	);
 
 	let _ = writeln!(out, "## Missed (dated before today, not paid)\n");
 	table(
 		&mut out,
-		&BILL_HEADERS,
-		bill_rows(&snapshot.missed_bills, &money),
+		&bill_headers(shown),
+		bill_rows(&snapshot.missed_bills, shown),
 	);
 	let _ = writeln!(out, "## Bills, next 60 days\n");
-	table(&mut out, &BILL_HEADERS, bill_rows(&snapshot.bills, &money));
-
-	let _ = writeln!(out, "## Net Profit, last 6 months\n");
 	table(
 		&mut out,
-		&[
-			"Month",
-			"Income",
-			"Expenses",
-			"Net Profit",
-			"Debt paydown (not spending)",
-			"Savings (not spending)",
-			"Net cash flow",
-			"Unreviewed transfers (not in Net cash flow)",
-		],
-		snapshot.net_profit.iter().map(|month| {
-			vec![
-				month_label(&month.month, month.partial),
-				money(month.income),
-				money(month.expenses),
-				money(month.net_profit),
-				money(month.debt_paydown),
-				money(month.savings),
-				money(month.net_cash_flow),
-				money(month.unreviewed),
-			]
-		}),
+		&bill_headers(shown),
+		bill_rows(&snapshot.bills, shown),
 	);
 
-	if let Some(transactions) = &snapshot.transactions {
-		let _ = writeln!(
-			out,
-			"## Transactions {} to {}\n",
-			transactions.effective_from, transactions.to
-		);
-		let _ = write!(
-			out,
-			"{} of {} transactions in the range, newest first.",
-			transactions.rows.len(),
-			transactions.total_matching
-		);
-		if let Some(day) = &transactions.partial_day {
-			let _ = write!(out, " {day} is only partly listed.");
-		}
-		out.push_str("\n\n");
-		let mut rows = Vec::new();
-		for transaction in &transactions.rows {
-			rows.push(vec![
-				transaction.date.clone(),
-				cell(&transaction.account),
-				money(transaction.amount),
-				optional(&transaction.payee),
-				optional(&transaction.category),
-				transaction.kind.unwrap_or_default().to_owned(),
-				transaction.leg.unwrap_or_default().to_owned(),
-				transaction.flags.join(" "),
-				transaction.adjustment.unwrap_or_default().to_owned(),
-				counterpart(&transaction.transfer_to),
-				optional(&transaction.notes),
-			]);
-			if let Some(difference) = transaction.split_difference {
-				rows.push(vec![
-					String::new(),
-					"split difference".to_owned(),
-					money(difference),
-					String::new(),
-					String::new(),
-					String::new(),
-					String::new(),
-					String::new(),
-					String::new(),
-					String::new(),
-					String::new(),
-				]);
-			}
-			for line in &transaction.lines {
-				rows.push(vec![
-					String::new(),
-					"split line".to_owned(),
-					money(line.amount),
-					optional(&line.payee),
-					optional(&line.category),
-					line.kind.unwrap_or_default().to_owned(),
-					line.leg.unwrap_or_default().to_owned(),
-					line.flags.join(" "),
-					String::new(),
-					counterpart(&line.transfer_to),
-					optional(&line.notes),
-				]);
-			}
-		}
-		table(
-			&mut out,
-			&[
-				"Date",
-				"Account",
-				"Amount",
-				"Payee",
-				"Category",
-				"Kind",
-				"Leg",
-				"Flags",
-				"Adjustment",
-				"Transfer to",
-				"Notes",
-			],
-			rows,
-		);
+	let _ = writeln!(out, "## Net Profit, last 6 months\n");
+	let mut profit_headers = vec!["Month"];
+	if !percent {
+		profit_headers.push("Income");
 	}
-	out
+	profit_headers.extend([
+		"Expenses",
+		"Net Profit",
+		"Debt paydown (not spending)",
+		"Savings (not spending)",
+		"Net cash flow",
+		"Unreviewed transfers (not in Net cash flow)",
+	]);
+	let mut profit = Vec::new();
+	for month in &snapshot.net_profit {
+		let base = month.income;
+		let mut cells = vec![month_label(&month.month, month.partial)];
+		if !percent {
+			cells.push(shown.amount(base));
+		}
+		for money in [
+			month.expenses,
+			month.net_profit,
+			month.debt_paydown,
+			month.savings,
+			month.net_cash_flow,
+			month.unreviewed,
+		] {
+			cells.push(figure(shown, money, base)?);
+		}
+		profit.push(cells);
+	}
+	table(&mut out, &profit_headers, profit);
+
+	if let Some(transactions) = &snapshot.transactions {
+		transaction_table(&mut out, transactions, shown);
+	}
+	if snapshot.append_instructions {
+		let _ = write!(out, "---\n\n{}", veritas_bridge::proposal::instructions());
+	}
+	Ok(out)
+}
+
+fn transaction_table(out: &mut String, transactions: &Transactions, shown: Shown) {
+	let money = |amount: Money| {
+		if shown.percent() {
+			direction(amount)
+		} else {
+			shown.amount(amount)
+		}
+	};
+	let _ = writeln!(
+		out,
+		"## Transactions {} to {}\n",
+		transactions.effective_from, transactions.to
+	);
+	let _ = write!(
+		out,
+		"{} of {} transactions in the range, newest first.",
+		transactions.rows.len(),
+		transactions.total_matching
+	);
+	if let Some(day) = &transactions.partial_day {
+		let _ = write!(out, " {day} is only partly listed.");
+	}
+	out.push_str("\n\n");
+	let mut rows = Vec::new();
+	for transaction in &transactions.rows {
+		rows.push(vec![
+			transaction.date.clone(),
+			transaction.id.clone(),
+			cell(&transaction.account),
+			money(transaction.amount),
+			optional(&transaction.payee),
+			optional(&transaction.category),
+			transaction.kind.unwrap_or_default().to_owned(),
+			transaction.leg.unwrap_or_default().to_owned(),
+			transaction.flags.join(" "),
+			transaction.adjustment.unwrap_or_default().to_owned(),
+			counterpart(&transaction.transfer_to),
+			optional(&transaction.notes),
+		]);
+		if let Some(difference) = transaction.split_difference
+			&& !shown.percent()
+		{
+			let mut cells = vec![String::new(); 12];
+			cells[2] = "split difference".to_owned();
+			cells[3] = money(difference);
+			rows.push(cells);
+		}
+		for line in &transaction.lines {
+			rows.push(vec![
+				String::new(),
+				String::new(),
+				"split line".to_owned(),
+				money(line.amount),
+				optional(&line.payee),
+				optional(&line.category),
+				line.kind.unwrap_or_default().to_owned(),
+				line.leg.unwrap_or_default().to_owned(),
+				line.flags.join(" "),
+				String::new(),
+				counterpart(&line.transfer_to),
+				optional(&line.notes),
+			]);
+		}
+	}
+	table(
+		out,
+		&[
+			"Date",
+			"Id",
+			"Account",
+			if shown.percent() {
+				"Direction"
+			} else {
+				"Amount"
+			},
+			"Payee",
+			"Category",
+			"Kind",
+			"Leg",
+			"Flags",
+			"Adjustment",
+			"Transfer to",
+			"Notes",
+		],
+		rows,
+	);
 }

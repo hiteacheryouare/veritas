@@ -37,6 +37,11 @@ pub trait Command {
 		None
 	}
 
+	/// `snapshot_first` for a command whose answer depends on the budget.
+	fn snapshot_first_in(&self, _data: &BudgetData) -> Option<SnapshotReason> {
+		self.snapshot_first()
+	}
+
 	/// Saving, ending or resuming an auto-post bill clears `metadata.json`'s
 	/// `lastScheduleRun` once it commits, outside undo, so the schedule
 	/// service runs again today (`allowAutoPostingToRunAgainToday`).

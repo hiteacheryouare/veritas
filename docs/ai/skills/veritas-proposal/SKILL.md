@@ -106,6 +106,8 @@ Actions set `category` (a category reference), `payee` (a payee reference) or `n
 
 If the snapshot says its amounts are rounded or shown as percentages, leave out every expect field that holds an amount. Keep the others.
 
+A snapshot shown as percentages has no amounts at all. Every amount in your proposal must then come from what the person tells you, and your `reason` says so.
+
 ## Keep in mind
 
 - Nothing you write is applied until the person approves that change.

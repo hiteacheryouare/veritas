@@ -7,6 +7,7 @@ The JSON that Share with an AI writes. The Markdown version carries the same fig
 `veritas.export/1` is not on `dev` yet. The snapshot follows its conventions, and the two should be reconciled when it lands.
 
 - An amount is a JSON string holding a decimal number: the stored integer divided by 100, two decimals, ASCII `-` for negative, no symbol and no thousands separator (`"-1234.56"`). With rounding on, it is an integer string with no decimal point (`"-1230"`).
+- With percentages only, no amount is written. A figure that has a base (SNAP-7.10) is written as its share under the amount key plus `Share` (`balanceShare`, `budgetedShare`): a string with one decimal and no `%` (`"-8.2"`, `"0.0"`). A share whose base is at or below 0 is absent.
 - An id is the entity's UUID as a string.
 - A date is `YYYY-MM-DD`. A month is `YYYY-MM`.
 - Keys are camelCase and written in alphabetical order. An absent value is an absent key, never `0` (SNAP-0.6). `null` is used only where a field is always present and can be empty, and each use is named below.
@@ -22,6 +23,7 @@ The JSON that Share with an AI writes. The Markdown version carries the same fig
 | Key | Type | Notes |
 |---|---|---|
 | `format`, `version` | string, number | `veritas.snapshot`, `1` |
+| `budgetId` | string | The budget's id, which a Veritas Proposal copies into `basedOn` |
 | `budgetName` | string | Absent when the budget has none |
 | `asOf` | string | Timestamp for people. Decides nothing |
 | `asOfDate` | date | The one date every read was given |
@@ -37,7 +39,9 @@ The JSON that Share with an AI writes. The Markdown version carries the same fig
 | `netProfit` | NetProfitMonth[] | Up to six complete months, then the current one |
 | `transactions` | Transactions | Absent when the list is left out |
 
-`redaction`: `hidePayees` (bool), `hideNotes` (bool), `rounding` (`"exact"` or `"nearest"`) and, when `rounding` is `nearest`, `unit` (`10` or `100`).
+`redaction`: `hidePayees` (bool), `hideNotes` (bool), `rounding` (`"exact"`, `"nearest"` or `"percent"`), when `rounding` is `nearest`, `unit` (`10` or `100`), and `leftOut`: `accounts` and `categories` (how many the user left out, never which) and `transactions` (true when the list is left out).
+
+With percentages only, these keys are dropped: `totals.assets`, each month's `budgetIncome`, each Net Profit month's `income`, a goal's `target`, `available` and `suggestedMonthly`, a bill's `amount`, and a transaction's or line's `amount` and `splitDifference`. A transaction and a line carry `direction` (`out` or `in`, absent when the amount is 0) instead.
 
 ## Account
 
@@ -55,7 +59,7 @@ A group has `id`, `name`, `hidden`, `isIncome`, `envelopes` and its figures. An 
 
 ## Bill
 
-`billId`, `name` (dropped when payees are hidden), `payee`, `date`, `status` (`missed`, `due`, `upcoming`), `missedCount` (missed bills only, one line per bill), `amount` (`null` when it varies), `amountKind`, `direction` (`in` or `out`), `account`, `autoPost`, `transfersTo`.
+`billId`, `name` (dropped when payees are hidden), `payee`, `date`, `status` (`missed`, `due`, `upcoming`), `missedCount` (missed bills only, one line per bill), `amount` (`null` when it varies), `amountKind`, `direction` (`in` or `out`), `account`, `autoPost`, `transfersTo`. When the account paid into is left out, `transfersTo` is `{"leftOut": true, "type": "<type>"}` and `payee` is absent.
 
 ## NetProfitMonth
 
@@ -72,6 +76,8 @@ A group has `id`, `name`, `hidden`, `isIncome`, `envelopes` and its figures. An 
 | `requestedFrom`, `effectiveFrom`, `to` | `effectiveFrom` is later than `requestedFrom` when the cap cut the range. A cut never leaves a day half in |
 | `partialDay` | Set when one day alone is bigger than the cap and is listed partly |
 
-A row has `id`, `date`, `account`, `amount`, `payee`, `category` (`null` when uncategorised), `kind`, `leg` (`mirror` on the repeated side of a transfer), `flags`, `notes`, `transferTo`, `adjustment` (the source of a reconciliation or starting-balance row; the Markdown table has an Adjustment column), `splitDifference` and `lines`. A split parent has `lines` and no `kind`. The Markdown table leaves out transaction ids; the JSON carries them. Each line has `amount`, `payee`, `category`, `kind`, `leg`, `flags`, `notes` and `transferTo`.
+A row has `id`, `date`, `account`, `amount`, `payee`, `category` (`null` when uncategorised), `kind`, `leg` (`mirror` on the repeated side of a transfer), `flags`, `notes`, `transferTo`, `adjustment` (the source of a reconciliation or starting-balance row; the Markdown table has an Adjustment column), `splitDifference` and `lines`. A split parent has `lines` and no `kind`. The Markdown table has an Id column, so an AI reading only the Markdown can name a transaction in a proposal. Each line has `amount`, `payee`, `category`, `kind`, `leg`, `flags`, `notes` and `transferTo`.
+
+A transfer whose other account is left out has `transferTo` `{"leftOut": true}` and no `payee`. Rows in a left-out account or category are not listed, and `totalMatching` counts only what is left.
 
 With payees hidden, every payee name is `Payee N`, numbered by first appearance and shared across rows, split lines and bills. The payee id stays. A transfer keeps its counterpart account's name. With notes hidden, `notes` is absent everywhere.

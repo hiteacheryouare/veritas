@@ -16,6 +16,7 @@ pub(super) fn apply(snapshot: &mut Snapshot) -> Result<(), CoreError> {
 		hide_payees,
 		hide_notes,
 		amounts,
+		..
 	} = snapshot.redaction;
 	if hide_notes {
 		hide_all_notes(snapshot);
@@ -24,7 +25,7 @@ pub(super) fn apply(snapshot: &mut Snapshot) -> Result<(), CoreError> {
 		pseudonymize_payees(snapshot);
 	}
 	match amounts {
-		AiSnapshotAmounts::Exact => Ok(()),
+		AiSnapshotAmounts::Exact | AiSnapshotAmounts::Percent => Ok(()),
 		AiSnapshotAmounts::RoundTo10 => round_amounts(snapshot, TEN),
 		AiSnapshotAmounts::RoundTo100 => round_amounts(snapshot, HUNDRED),
 	}

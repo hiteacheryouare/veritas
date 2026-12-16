@@ -24,6 +24,7 @@ mod names;
 mod off_budget_flip;
 mod period_guard;
 mod periods;
+mod proposals;
 mod records;
 mod reports;
 mod rules;
@@ -139,6 +140,7 @@ pub use monte_carlo::{
 pub use off_budget_flip::{
 	FlipOutcome, FlipReport, OffBudgetFlipChange, OffBudgetFlipEffect, OffBudgetFlipPreview,
 };
+pub use proposals::proposal_instructions;
 pub use records::{
 	AccountGroup, AccountGroupSummary, AccountSummary, AuditCheck, AuditFinding, BackupInfo,
 	CategoryHistory, Change, Currency, EntityKind, EntityRef, NewAccount, NewAccountKind,

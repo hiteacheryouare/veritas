@@ -461,7 +461,7 @@ impl<B: Backend> Session<B> {
 		// A read-only budget refuses before planning, so the banner's reason
 		// wins over whatever the plan would have said.
 		self.bus_mut()?.ensure_writable()?;
-		if let Some(reason) = command.snapshot_first() {
+		if let Some(reason) = command.snapshot_first_in(self.data()?) {
 			self.snapshot(reason)?;
 		}
 		let clears_schedule_run = command.clears_schedule_run(self.data()?, self.today);
@@ -1062,6 +1062,15 @@ impl<B: Backend> Session<B> {
 		changed
 	}
 
+	/// The budget's own id: a native working copy keeps it in its
+	/// `document` row, an Actual file in its metadata.
+	pub fn budget_id(&self) -> Result<Option<String>, CoreError> {
+		match self.backend()?.document_header()? {
+			Some(header) => Ok(Some(header.budget_id)),
+			None => metadata_text(&self.dir, "id"),
+		}
+	}
+
 	pub(crate) fn backend(&self) -> Result<&B, CoreError> {
 		self.bus().map(CommandBus::store)
 	}
@@ -1253,6 +1262,10 @@ fn open_backend<B: Backend>(
 }
 
 pub(crate) fn budget_name(dir: &Path) -> Result<Option<String>, CoreError> {
+	metadata_text(dir, "budgetName")
+}
+
+fn metadata_text(dir: &Path, key: &str) -> Result<Option<String>, CoreError> {
 	let path = dir.join(METADATA_FILE);
 	let text = match std::fs::read_to_string(&path) {
 		Ok(text) => text,
@@ -1263,7 +1276,7 @@ pub(crate) fn budget_name(dir: &Path) -> Result<Option<String>, CoreError> {
 		CoreError::NotAnActualBudget("its metadata.json isn't valid JSON".to_owned())
 	})?;
 	Ok(metadata
-		.get("budgetName")
+		.get(key)
 		.and_then(serde_json::Value::as_str)
 		.map(str::to_owned))
 }
