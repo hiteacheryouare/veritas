@@ -2,11 +2,12 @@ use std::collections::BTreeMap;
 use std::fmt::Debug;
 
 use crate::{
-	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, BudgetCell,
-	BudgetData, Category, CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta,
-	CivilDate, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal,
-	GoalId, ImportSourceRow, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee,
-	PayeeId, Rule, RuleId, Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths,
+	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, AiDecisionRow,
+	AiProposalDecision, AiProposalRow, BudgetCell, BudgetData, Category, CategoryEmoji,
+	CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CivilDate, CustomReportId,
+	CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId, ImportSourceRow,
+	LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, ProposalChangeKey,
+	ProposalId, Rule, RuleId, Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths,
 	ScheduleMeta, SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, Widget,
 	WidgetId, WidgetOverride, YearMonth,
 };
@@ -46,6 +47,8 @@ pub enum EntityRef {
 	AccountIdentity(AccountId),
 	CategoryEmoji(CategoryId),
 	ImportSource(TransactionId),
+	AiProposal(ProposalId),
+	AiDecision(ProposalChangeKey),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -362,6 +365,8 @@ rows!(
 	AccountIdentity(AccountIdentityRow),
 	CategoryEmoji(CategoryEmojiRow),
 	ImportSource(ImportSourceRow),
+	AiProposal(AiProposalRow),
+	AiDecision(AiDecisionRow),
 );
 
 fn put<K: Ord + Clone, V>(map: &mut BTreeMap<K, V>, key: &K, value: Option<V>) {
@@ -1106,5 +1111,126 @@ impl Record for ImportSourceRow {
 
 	fn entity(key: &TransactionId) -> EntityRef {
 		EntityRef::ImportSource(key.clone())
+	}
+}
+
+impl Record for AiProposalRow {
+	type Key = ProposalId;
+
+	fn key(&self) -> ProposalId {
+		self.id.clone()
+	}
+
+	fn read(data: &BudgetData, key: &ProposalId) -> Option<Self> {
+		Some(AiProposalRow {
+			id: key.clone(),
+			value: data.ai_proposals.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &ProposalId, value: Option<Self>) {
+		put(&mut data.ai_proposals, key, value.and_then(|row| row.value));
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &ProposalId) -> EntityRef {
+		EntityRef::AiProposal(key.clone())
+	}
+}
+
+impl Record for AiDecisionRow {
+	type Key = ProposalChangeKey;
+
+	fn key(&self) -> ProposalChangeKey {
+		self.key.clone()
+	}
+
+	fn read(data: &BudgetData, key: &ProposalChangeKey) -> Option<Self> {
+		Some(AiDecisionRow {
+			key: key.clone(),
+			value: data.ai_decisions.get(key).map(|row| row.decision),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &ProposalChangeKey, value: Option<Self>) {
+		let decision = value
+			.and_then(|row| row.value)
+			.map(|decision| AiProposalDecision {
+				key: key.clone(),
+				decision,
+			});
+		put(&mut data.ai_decisions, key, decision);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &ProposalChangeKey) -> EntityRef {
+		EntityRef::AiDecision(key.clone())
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::{AiProposal, BudgetType, ProposalDecision, ProposalSource};
+
+	fn proposal() -> AiProposal {
+		AiProposal {
+			id: ProposalId::new("p1"),
+			source: ProposalSource::Paste,
+			received_at: 1_700_000_000_000,
+			text: "{}".to_owned(),
+		}
+	}
+
+	fn key() -> ProposalChangeKey {
+		ProposalChangeKey {
+			proposal: ProposalId::new("p1"),
+			change: "c1".to_owned(),
+		}
+	}
+
+	#[test]
+	fn undoing_an_inserted_decision_removes_it() {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		let change = Change::put(
+			&data,
+			Row::AiDecision(AiDecisionRow {
+				key: key(),
+				value: Some(ProposalDecision::Approved),
+			}),
+		);
+		change.apply(&mut data);
+		assert_eq!(
+			data.ai_decisions[&key()].decision,
+			ProposalDecision::Approved
+		);
+		let undo = change.undo(&data).unwrap();
+		undo.apply(&mut data);
+		assert!(data.ai_decisions.is_empty());
+		assert_eq!(change.entity(), EntityRef::AiDecision(key()));
+	}
+
+	#[test]
+	fn undoing_a_removed_proposal_restores_it() {
+		let mut data = BudgetData::empty(BudgetType::Envelope);
+		data.ai_proposals.insert(proposal().id, proposal());
+		let change = Change::put(
+			&data,
+			Row::AiProposal(AiProposalRow {
+				id: proposal().id,
+				value: None,
+			}),
+		);
+		change.apply(&mut data);
+		assert!(data.ai_proposals.is_empty());
+		let undo = change.undo(&data).unwrap();
+		undo.apply(&mut data);
+		assert_eq!(data.ai_proposals[&proposal().id], proposal());
 	}
 }

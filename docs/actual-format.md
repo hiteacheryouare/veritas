@@ -727,6 +727,8 @@ Veritas keeps what Actual can't express in its own tables in the same `db.sqlite
 | `veritas_account_identity` | an account's emoji, bundled bank logo id or uploaded PNG (R-ACC) |
 | `veritas_category_emoji` | a category's own emoji, or a deliberate none (R-ACC) |
 | `veritas_import_source` | `(transaction_id, provider, account_id, external_id, fingerprint, batch_id)`: where each imported transaction came from (D86 section 3), so a re-import skips it. `external_id` is the bank's id (an OFX `FITID`), `fingerprint` is for rows from sources without ids. A row is kept when its transaction is deleted, so a deleted row doesn't come back with the next file. Written in the same SQLite transaction and undo step as the import |
+| `veritas_ai_proposal` | `(id, source, received_at, text)`: a proposal in the AI inbox (D87 section 2), kept exactly as received. `source` is `paste`, `file` or `bridge`, `received_at` is Unix milliseconds, `text` is the proposal's JSON and at most 256 KiB. Removing a proposal removes its decision rows in the same command and undo step. Actual ignores the table |
+| `veritas_ai_proposal_decision` | `(proposal_id, change_id, decision)`: the person's decision on one change in a proposal, `approved` or `rejected`. A change with no row is pending. Actual ignores the table |
 | `veritas_account_meta` | an account's kind, loan terms and label (ST-2, R-DEBT-1, ST-11.10). `label` is a nullable code added to older files with `ALTER TABLE … ADD COLUMN`, and a code Veritas does not know is kept as written |
 | `veritas_goal` | goals (DEBT-8) |
 | `veritas_transaction_meta` | reconcile adjustments and "may need Actual" notes (CLS-5, D64) |

@@ -2,7 +2,7 @@
 //! an upsert of the row's whole value, or a delete when no row remains.
 
 use rusqlite::{Connection, params};
-use veritas_domain::{Change, CoreError, Delta, Record};
+use veritas_domain::{AiProposalDecision, Change, CoreError, Delta, Record};
 
 use crate::rows::{self, DateWriteKind, ScheduleDateWrite, same_key};
 
@@ -261,6 +261,29 @@ pub(crate) fn apply(conn: &Connection, change: &Change) -> Result<(), CoreError>
 			{
 				Some(source) => rows::put_import_source(conn, &delta.key, source),
 				None => delete_by_id(conn, &rows::IMPORT_SOURCES, delta.key.as_str()),
+			}
+		}
+		Change::AiProposal(delta) => {
+			match kept("AI proposal", delta, |row| row.id.clone())?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(proposal) => rows::put_ai_proposal(conn, proposal),
+				None => delete_by_id(conn, &rows::AI_PROPOSALS, delta.key.as_str()),
+			}
+		}
+		Change::AiDecision(delta) => {
+			match kept("AI proposal decision", delta, |row| row.key.clone())?
+				.and_then(|row| row.value)
+			{
+				Some(decision) => rows::put_ai_decision(
+					conn,
+					&AiProposalDecision {
+						key: delta.key.clone(),
+						decision,
+					},
+				),
+				None => rows::AI_PROPOSAL_DECISIONS
+					.delete(conn, params![delta.key.proposal.as_str(), delta.key.change]),
 			}
 		}
 	}

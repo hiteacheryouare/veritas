@@ -86,6 +86,8 @@ pub enum EntityKind {
 	CategoryEmoji,
 	/// v45. Where an imported transaction came from; `id` is the transaction's id.
 	ImportSource,
+	/// An AI proposal or the decision on one of its changes; `id` is the proposal's id.
+	AiProposal,
 	/// v53. The budget's number-format preferences, currency included: one
 	/// row, with no `id`.
 	Format,
@@ -151,6 +153,8 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::AccountIdentity(id) => row(EntityKind::AccountIdentity, id),
 			CoreEntity::CategoryEmoji(id) => row(EntityKind::CategoryEmoji, id),
 			CoreEntity::ImportSource(id) => row(EntityKind::ImportSource, id),
+			CoreEntity::AiProposal(id) => row(EntityKind::AiProposal, id),
+			CoreEntity::AiDecision(key) => row(EntityKind::AiProposal, &key.proposal),
 		}
 	}
 }

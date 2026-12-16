@@ -1,6 +1,6 @@
 # The Veritas native format
 
-A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 1, which `crates/veritas-store/src/schema/v1.sql` creates.
+A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema versions 1 and 2, which `crates/veritas-store/src/schema/v1.sql` and `v2.sql` create.
 
 Open it without changing it:
 
@@ -277,3 +277,11 @@ Actual's own values, read on import and never changed: `account_types` has `acco
 ### `import_sources`
 
 Where each imported transaction came from. `transaction_id` (TEXT, key), `provider`, `account_id`, `external_id`, `fingerprint`, `batch_id`.
+
+### `ai_proposals`
+
+Added in version 2. The AI proposals in the inbox (D87), each kept exactly as received. `id` (TEXT, key), `source` (`paste`, `file` or `bridge`: how it arrived), `received_at` (INTEGER, Unix milliseconds), `text` (the proposal's JSON, at most 256 KiB). Removing a proposal removes its rows in `ai_proposal_decisions` in the same command.
+
+### `ai_proposal_decisions`
+
+Added in version 2. The person's decision on each change inside a proposal. `proposal_id` (TEXT, key), `change_id` (TEXT, key: the change's own id within the proposal), `decision` (`approved` or `rejected`). A change with no row here is pending.

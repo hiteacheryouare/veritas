@@ -244,6 +244,36 @@ fn edits(data: &BudgetData) -> Vec<Row> {
 				batch: "b2".to_owned(),
 			}),
 		}),
+		Row::AiProposal(AiProposalRow {
+			id: ProposalId::new("proposal-2"),
+			value: Some(AiProposal {
+				id: ProposalId::new("proposal-2"),
+				source: ProposalSource::Paste,
+				received_at: 1_760_000_100_000,
+				text: "{}".to_owned(),
+			}),
+		}),
+		Row::AiDecision(AiDecisionRow {
+			key: ProposalChangeKey {
+				proposal: ProposalId::new("proposal-2"),
+				change: "c9".to_owned(),
+			},
+			value: Some(ProposalDecision::Rejected),
+		}),
+		Row::AiDecision(AiDecisionRow {
+			key: ProposalChangeKey {
+				proposal: ProposalId::new("proposal-1"),
+				change: "c1".to_owned(),
+			},
+			value: None,
+		}),
+		Row::AiDecision(AiDecisionRow {
+			key: ProposalChangeKey {
+				proposal: ProposalId::new("proposal-1"),
+				change: "c2".to_owned(),
+			},
+			value: Some(ProposalDecision::Approved),
+		}),
 		Row::GoalRemoval(GoalRemoval {
 			id: GoalId::new("goal-1"),
 			goal: None,
