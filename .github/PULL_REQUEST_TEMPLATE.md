@@ -19,13 +19,12 @@ Claims: none
 
 ## Merge bar
 
-Sign off in a PR comment with `merge-bar: <reviewer|cowboy|fred|architect> <approve|reject> <head sha> [R-IDs]`.
+Sign off in a PR comment with `merge-bar: <reviewer|cowboy|fred> <approve|reject> <head sha> [R-IDs]`.
 
 - [ ] CI green, including oracle differential tests
-- [ ] Code reviewer approved
+- [ ] Code reviewer approved (on `contract`, also checked the contract and every consumer)
 - [ ] Coverage cowboy added or verified tests for every claimed R-ID
 - [ ] Fred approved (`finance` label)
-- [ ] Architect approved (`contract` label, unless `architect-authored`)
 
 ## Notes for the reviewer
 
