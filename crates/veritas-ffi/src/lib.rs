@@ -7,6 +7,7 @@ mod ai_snapshot;
 mod assistant;
 mod bills;
 mod blocking;
+mod bridge;
 mod budget;
 mod commands;
 mod csv_imports;
@@ -65,6 +66,10 @@ pub use bills::{
 	BillSummary, BillWeekday, BillWeekend, UpcomingBill, preview_bill_dates,
 };
 pub use blocking::CancelToken;
+pub use bridge::{
+	BridgeAccessEntry, BridgePresence, bridge_access, bridge_config_snippet, hold_bridge_presence,
+	remove_bridge_folder,
+};
 pub use budget::{BudgetMonth, EnvelopeGroup, EnvelopeRow, MoneyTone};
 pub use commands::{Command, EnvelopeChange};
 pub use csv_imports::{

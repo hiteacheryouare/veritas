@@ -12,6 +12,8 @@ mod tests;
 
 use veritas_domain::{CivilDate, CoreError, ProposalChangeKey, ProposalId};
 
+pub(crate) use inbox::pending_from_bridge;
+
 use crate::budget::civil_date;
 use crate::records::Change;
 use crate::rules::RuleDraft;

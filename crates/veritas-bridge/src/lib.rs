@@ -2,6 +2,8 @@
 //! format, the bridge's read model and folder, and the text rules both sides
 //! apply.
 
+pub mod access;
 pub mod names;
 pub mod proposal;
 pub mod text;
+pub mod view;

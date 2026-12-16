@@ -140,6 +140,7 @@ fn checked(
 	text: &str,
 	source: Source,
 	received_at: i64,
+	wanted_id: Option<&str>,
 ) -> Result<(AiProposal, Proposal), CoreError> {
 	let parsed = proposal::read(text).map_err(|refusal| CoreError::Invalid(refusal.message()))?;
 	if budget_id.is_some_and(|id| id != parsed.based_on.budget_id) {
@@ -161,9 +162,14 @@ fn checked(
 			"{MAX_PENDING_FROM_BRIDGE} proposals from other AI apps are already waiting. Review or remove some first."
 		)));
 	}
+	let id = wanted_id
+		.filter(|id| veritas_bridge::view::is_budget_id(id))
+		.map(ProposalId::new)
+		.filter(|id| !data.ai_proposals.contains_key(id))
+		.unwrap_or_else(|| ProposalId::new(veritas_actual::new_id()));
 	Ok((
 		AiProposal {
-			id: ProposalId::new(veritas_actual::new_id()),
+			id,
 			source,
 			received_at,
 			text: parsed.json.clone(),
@@ -194,6 +200,7 @@ pub(super) fn import<B: Backend>(
 		text,
 		stored_source,
 		received_at,
+		None,
 	)?;
 	let id = stored.id.to_string();
 	let changed = session.perform(&PlannedRows {
@@ -213,10 +220,13 @@ pub(super) fn import<B: Backend>(
 
 /// One file's text from the bridge, checked from scratch. What passes is
 /// written outside undo: it arrived on its own and is no step of the user's.
+/// The helper names the file after the id `propose` gave the AI, so the
+/// proposal keeps it when that id is free.
 pub(crate) fn ingest_bridge_text<B: Backend>(
 	session: &mut CoreSession<B>,
 	text: &str,
 	received_at: i64,
+	wanted_id: Option<&str>,
 ) -> Result<veritas_session::ChangeSet, CoreError> {
 	let budget_id = session.budget_id()?;
 	let (stored, _) = checked(
@@ -225,6 +235,7 @@ pub(crate) fn ingest_bridge_text<B: Backend>(
 		text,
 		Source::Bridge,
 		received_at,
+		wanted_id,
 	)?;
 	session.write_outside_undo(vec![Row::AiProposal(AiProposalRow {
 		id: stored.id.clone(),
@@ -280,8 +291,13 @@ pub(super) fn ingest_folder<B: Backend>(
 		} else {
 			match std::fs::read(&file) {
 				Ok(bytes) => match String::from_utf8(bytes) {
-					Ok(text) => ingest_bridge_text(session, &text, received_at)
-						.map_err(|error| error.to_string()),
+					Ok(text) => ingest_bridge_text(
+						session,
+						&text,
+						received_at,
+						file.file_stem().and_then(|stem| stem.to_str()),
+					)
+					.map_err(|error| error.to_string()),
 					Err(_) => Err("This file isn't text.".to_owned()),
 				},
 				Err(error) => Err(format!("Veritas couldn't read this file: {error}")),
