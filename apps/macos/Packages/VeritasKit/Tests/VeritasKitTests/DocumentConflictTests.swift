@@ -381,6 +381,7 @@ struct DocumentConflictTests {
 	}
 
 	@Test func closingWaitsForACommandAlreadyUnderWay() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
 		let gate = CommandGate()
 		try gate.enter()
 		let closed = Locked(false)
