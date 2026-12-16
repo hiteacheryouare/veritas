@@ -42,6 +42,19 @@ public protocol DocumentFiles: Sendable {
 	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck
 	func remove(_ url: URL)
 	func trash(_ url: URL) throws
+	/// Moves `url` to the Trash inside one coordinated write, after `check`
+	/// passes on it there, so a sync write can't land between the two.
+	func trash(_ url: URL, check: (URL) throws -> Void) throws
+	/// The `.veritas` files in `folder` that are on this Mac in full. A sync
+	/// provider's placeholder is left out: reading it would wait for a download.
+	func documents(in folder: URL) -> [URL]
+	func isUbiquitous(_ url: URL) -> Bool
+	/// iCloud's other versions of a file it couldn't reconcile. Without the
+	/// iCloud entitlement this may always be empty (D85 section 4, spike).
+	func unresolvedConflictVersions(of url: URL) -> [URL]
+	func markConflictVersionResolved(_ version: URL, of url: URL)
+	func contents(of url: URL) -> Data?
+	func write(_ data: Data, to url: URL) throws
 }
 
 /// NSFileCoordinator, FileManager and security-scoped bookmarks, as the
@@ -148,5 +161,53 @@ public struct SystemDocumentFiles: DocumentFiles {
 
 	public func trash(_ url: URL) throws {
 		try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+	}
+
+	public func trash(_ url: URL, check: (URL) throws -> Void) throws {
+		var coordinationError: NSError?
+		var inner: (any Error)?
+		NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forDeleting, error: &coordinationError) { writable in
+			do {
+				try check(writable)
+				try FileManager.default.trashItem(at: writable, resultingItemURL: nil)
+			} catch {
+				inner = error
+			}
+		}
+		if let error = coordinationError ?? inner { throw error }
+	}
+
+	public func documents(in folder: URL) -> [URL] {
+		let keys: [URLResourceKey] = [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey, .isRegularFileKey]
+		let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
+		return items.filter { item in
+			guard item.pathExtension == DocumentNames.fileExtension, let values = try? item.resourceValues(forKeys: Set(keys)) else { return false }
+			guard values.isRegularFile == true else { return false }
+			return values.isUbiquitousItem != true || values.ubiquitousItemDownloadingStatus == .current
+		}
+	}
+
+	public func isUbiquitous(_ url: URL) -> Bool {
+		(try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+	}
+
+	public func unresolvedConflictVersions(of url: URL) -> [URL] {
+		guard isUbiquitous(url) else { return [] }
+		return (NSFileVersion.unresolvedConflictVersionsOfItem(at: url) ?? []).map(\.url)
+	}
+
+	public func markConflictVersionResolved(_ version: URL, of url: URL) {
+		guard isUbiquitous(url) else { return }
+		for kept in NSFileVersion.unresolvedConflictVersionsOfItem(at: url) ?? [] where DocumentOpening.sameFile(kept.url, version) {
+			kept.isResolved = true
+		}
+	}
+
+	public func contents(of url: URL) -> Data? {
+		try? Data(contentsOf: url)
+	}
+
+	public func write(_ data: Data, to url: URL) throws {
+		try data.write(to: url, options: .atomic)
 	}
 }

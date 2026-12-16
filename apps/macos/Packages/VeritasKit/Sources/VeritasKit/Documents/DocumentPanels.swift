@@ -7,6 +7,13 @@ public protocol DocumentPanels: AnyObject {
 	/// `nil` when the person cancels.
 	func saveLocation(suggesting fileName: String) async -> URL?
 	func documentToOpen() async -> URL?
+	/// Where the version not kept goes when Veritas can't write in the
+	/// folder itself: a save panel starting in `folder`, named `fileName`.
+	func setAsideLocation(suggesting fileName: String, in folder: URL) async -> URL?
+	/// The folder to watch: an open panel already on `folder`.
+	func folderToWatch(startingAt folder: URL) async -> URL?
+	/// Where an open budget goes now that its file and folder are gone.
+	func saveElsewhere(suggesting fileName: String) async -> URL?
 }
 
 /// Answers without asking: new budgets go into `folder`, under the suggested
@@ -44,5 +51,32 @@ public final class ScratchPanels: DocumentPanels {
 
 	public func documentToOpen() async -> URL? {
 		toOpen
+	}
+
+	/// Folders to answer with, one per question, first to last; the folder
+	/// asked about once they run out.
+	public var foldersToWatch: [URL] = []
+	public private(set) var setAsideAsked: [String] = []
+
+	public func setAsideLocation(suggesting fileName: String, in folder: URL) async -> URL? {
+		setAsideAsked.append(fileName)
+		return folder.appending(path: fileName)
+	}
+
+	public func folderToWatch(startingAt folder: URL) async -> URL? {
+		foldersToWatch.isEmpty ? folder : foldersToWatch.removeFirst()
+	}
+
+	/// For a budget whose file and folder are gone: cancel, or answer with
+	/// this file instead of the next free name in `folder`.
+	public var declinesSaveElsewhere = false
+	public var savesElsewhereAt: URL?
+	public private(set) var saveElsewhereAsked: [String] = []
+
+	public func saveElsewhere(suggesting fileName: String) async -> URL? {
+		saveElsewhereAsked.append(fileName)
+		if declinesSaveElsewhere { return nil }
+		if let savesElsewhereAt { return savesElsewhereAt }
+		return await saveLocation(suggesting: fileName)
 	}
 }

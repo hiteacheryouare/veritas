@@ -136,6 +136,10 @@ final class StubAccounts: @unchecked Sendable {
 		lock.withLock { AccountList(accounts: accounts.filter { !$0.closed } + accounts.filter(\.closed), groups: []) }
 	}
 
+	func receive(_ account: AccountDetail) {
+		lock.withLock { accounts.append(account) }
+	}
+
 	func sidebar() -> [SidebarGroup] {
 		lock.withLock {
 			let open = accounts.filter { !$0.closed }

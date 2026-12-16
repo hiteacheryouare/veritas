@@ -8,8 +8,15 @@ public enum DocumentStop: Codable, Hashable, Sendable {
 	/// The file on disk holds saves this working copy never saw (D85 section 1).
 	case changedOnDisk
 	/// Another file of this budget, at `copy`, holds saves this Mac never
-	/// saw. A stand-in until part 2b offers the choice.
-	case diverged(copy: String)
+	/// saw. `bookmark` keeps access to it across a relaunch.
+	case diverged(copy: String, bookmark: Data? = nil)
+	/// iCloud kept another version of the file it couldn't reconcile.
+	case cloudConflict
+
+	/// The other file, for a stop that names one.
+	public var copyPath: String? {
+		if case .diverged(let copy, _) = self { copy } else { nil }
+	}
 }
 
 /// One working copy on this Mac, bound to one `.veritas` file (D85 section 1).
@@ -37,6 +44,9 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// crash is saved first on the next open.
 	public var closedCleanly: Bool
 	public var stopped: DocumentStop?
+	/// Generations of the other version this Mac set aside when it kept its
+	/// own, so a copy left behind is never asked about again.
+	public var setAside: [String]?
 	/// The `.veritas` copies this Mac's backups wrote and that are still in
 	/// their folders, newest first. A backup restored beside its budget
 	/// carries one of their generations, so it opens as a copy and not as
@@ -83,6 +93,10 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// Whether the file whose lineage this is has carried `generation`.
 	public func hasSeen(_ generation: String) -> Bool {
 		lineage.contains(generation) || backups?.contains { $0.generation == generation } == true
+	}
+
+	public func wasSetAside(_ generation: String) -> Bool {
+		setAside?.contains(generation) == true
 	}
 
 	/// A backup wrote a copy under `generation` on `day` into `folder`. It
@@ -225,10 +239,32 @@ public struct BindingStore: Sendable {
 	/// Remembers a backup in the binding, for a window that has no saver,
 	/// such as a read-only one.
 	func rememberBackup(id: String, generation: String, day: String, folder: String, pruned: [String]) {
-		guard var binding = binding(id: id) else { return }
-		binding.rememberBackup(generation: generation, day: day, folder: folder, pruned: pruned)
-		try? save(binding)
+		exclusively(id: id) {
+			guard var binding = binding(id: id) else { return }
+			Self.beforeRecordingBackup.value?(root)
+			binding.rememberBackup(generation: generation, day: day, folder: folder, pruned: pruned)
+			try? save(binding)
+		}
 	}
+
+	/// Tests only: runs once a read-only window has read the binding to
+	/// record a backup, before it writes the binding back.
+	static let beforeRecordingBackup = Locked<(@Sendable (URL) -> Void)?>(nil)
+
+	/// Every read-then-write of a binding in this app runs under its working
+	/// copy's lock, so a read-only window recording a backup never writes
+	/// back a stop the saver has since lifted, or misses one it has since kept.
+	func exclusively<T>(id: String, _ body: () throws -> T) rethrows -> T {
+		let key = folder(for: id).standardizedFileURL.path(percentEncoded: false)
+		var lock: NSLock?
+		Self.writing.update { locks in
+			lock = locks[key] ?? NSLock()
+			locks[key] = lock
+		}
+		return try lock!.withLock(body)
+	}
+
+	private static let writing = Locked<[String: NSLock]>([:])
 
 	private func holdsWriterLock(id: String) -> Bool {
 		let descriptor = open(folder(for: id).appending(path: "veritas.lock").path(percentEncoded: false), O_RDWR)
@@ -267,11 +303,18 @@ public enum DocumentError: Error, Equatable, Sendable {
 	/// The file is a Finder copy or restored backup of a budget this Mac
 	/// already has. Opening it again with `asCopy` makes it a separate budget.
 	case copyOf(name: String)
+	/// Another Mac's lease says it has the file open. Opening again with
+	/// `.readOnly` or `.anyway` goes ahead.
+	case leasedElsewhere(device: String, since: Date)
+	/// The folder picked for watching isn't the one holding `name`.
+	case folderMismatch(name: String)
 
 	public var message: String {
 		switch self {
 		case .io(let message), .refused(let message): message
 		case .copyOf(let name): DocumentWords.copyPrompt(name)
+		case .leasedElsewhere(let device, let since): DocumentWords.leasePrompt(device: device, since: since)
+		case .folderMismatch(let name): DocumentWords.folderMismatch(name)
 		}
 	}
 }

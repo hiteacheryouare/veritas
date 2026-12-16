@@ -15,7 +15,9 @@ use std::path::{Path, PathBuf};
 
 use support::TempDir;
 use veritas_domain::{BudgetData, CoreError, ReadOnlyReason, Row};
-use veritas_session::native::{DocumentCheck, read_document_header};
+use veritas_session::native::{
+	DocumentCheck, document_transaction_count, read_document_header, set_aside_document,
+};
 use veritas_session::{CancelToken, Session, SessionOptions, SnapshotReason};
 use veritas_store::{DocumentHeader, WorkingCopy};
 
@@ -317,4 +319,214 @@ fn export_replays_the_working_copy_onto_its_origin() {
 			.values()
 			.any(|account| account.name == "Exported Checking")
 	);
+}
+
+fn load_read_only(document: &Path, into: &Path) -> Result<NativeSession, CoreError> {
+	NativeSession::load_document_until(
+		document,
+		into,
+		"Household",
+		SessionOptions {
+			forced_read_only: Some(ReadOnlyReason::OpenOnAnotherMac),
+			..SessionOptions::default()
+		},
+		&CancelToken::default(),
+	)
+}
+
+/// A saved document whose transactions are a plain one, a split with two
+/// children and a deleted plain one: two live transactions, counted once each.
+fn document_with_known_transactions(root: &TempDir) -> PathBuf {
+	let mut session = imported(root, "source-wc");
+	let document = root.path().join("Counted.veritas");
+	save(&mut session, &document);
+	drop(session);
+	let conn = rusqlite::Connection::open(&document).unwrap();
+	let account: String = conn
+		.query_row("SELECT id FROM accounts LIMIT 1", [], |row| row.get(0))
+		.unwrap();
+	conn.execute_batch("DELETE FROM transactions").unwrap();
+	for (id, split, parent, tombstone) in [
+		("plain", "none", None, 0),
+		("parent", "parent", None, 0),
+		("child-1", "child", Some("parent"), 0),
+		("child-2", "child", Some("parent"), 0),
+		("deleted", "none", None, 1),
+	] {
+		conn.execute(
+			"INSERT INTO transactions (id, account_id, date, amount, cleared, reconciled, split, parent_id, \
+			 starting_balance, sort_order, tombstone) VALUES (?1, ?2, 20260101, -500, 0, 0, ?3, ?4, 0, 1.0, ?5)",
+			rusqlite::params![id, account, split, parent, tombstone],
+		)
+		.unwrap();
+	}
+	conn.close().unwrap();
+	document
+}
+
+#[test]
+fn a_document_opened_read_only_on_purpose_refuses_every_write_and_leaves_no_trace() {
+	let root = TempDir::new("native-forced-read-only");
+	let mut source = imported(&root, "source-wc");
+	let document = root.path().join("Household.veritas");
+	save(&mut source, &document);
+	drop(source);
+
+	let mut session = load_read_only(&document, &root.path().join("viewing")).unwrap();
+	assert_eq!(session.read_only(), Some(ReadOnlyReason::OpenOnAnotherMac));
+	let name = first_account_name(&session);
+	assert!(matches!(
+		session.perform(&|data: &BudgetData| {
+			let mut account = data.accounts.values().next().unwrap().clone();
+			account.name = "Nope".to_owned();
+			Ok(vec![Row::Account(account)])
+		}),
+		Err(CoreError::ReadOnly(ReadOnlyReason::OpenOnAnotherMac))
+	));
+	assert_eq!(first_account_name(&session), name);
+	assert!(matches!(
+		session.write_document(&root.path().join("Out.veritas"), "Test Mac"),
+		Err(CoreError::ReadOnly(ReadOnlyReason::OpenOnAnotherMac))
+	));
+	assert!(!root.path().join("Out.veritas").exists());
+
+	session.wait_for_open_check();
+	assert!(session.snapshots().unwrap().is_empty());
+	assert!(
+		!root.path().join("viewing/veritas.lock").exists(),
+		"a read-only look takes no writer lock"
+	);
+}
+
+#[test]
+fn a_stronger_reason_in_the_file_wins_over_the_chosen_read_only() {
+	let root = TempDir::new("native-forced-stronger");
+	let mut source = imported(&root, "source-wc");
+	let document = root.path().join("Household.veritas");
+	save(&mut source, &document);
+	drop(source);
+	rusqlite::Connection::open(&document)
+		.unwrap()
+		.execute_batch("UPDATE budget SET budget_type = 'tracking' WHERE id = 1")
+		.unwrap();
+
+	let session = load_read_only(&document, &root.path().join("viewing")).unwrap();
+	assert_eq!(session.read_only(), Some(ReadOnlyReason::TrackingBudget));
+}
+
+#[test]
+fn a_transaction_count_is_live_transactions_with_a_split_counted_once() {
+	let root = TempDir::new("native-count");
+	let document = document_with_known_transactions(&root);
+	assert_eq!(document_transaction_count(&document).unwrap(), 2);
+	let session = NativeSession::load_document_until(
+		&document,
+		&root.path().join("counted-wc"),
+		"Household",
+		SessionOptions::default(),
+		&CancelToken::default(),
+	)
+	.unwrap();
+	assert_eq!(session.transaction_count().unwrap(), 2);
+}
+
+#[test]
+fn counting_a_file_that_isnt_a_document_is_invalid() {
+	let root = TempDir::new("native-count-refused");
+	let empty = root.path().join("Empty.veritas");
+	std::fs::write(&empty, b"").unwrap();
+	assert!(matches!(
+		document_transaction_count(&empty),
+		Err(CoreError::Invalid(_))
+	));
+	assert_eq!(root.path().read_dir().unwrap().count(), 1);
+}
+
+#[test]
+fn a_version_set_aside_is_a_separate_budget_that_descends_from_nothing_shared() {
+	let root = TempDir::new("native-set-aside");
+	let mut source = imported(&root, "source-wc");
+	rename(&mut source, "Set Aside Checking");
+	let document = root.path().join("Household.veritas");
+	let saved = save(&mut source, &document);
+	drop(source);
+	let before = std::fs::read(&document).unwrap();
+
+	let aside = root.path().join("Household (set aside).veritas");
+	let header = set_aside_document(&document, &aside, "Other Mac").unwrap();
+	assert_ne!(header.budget_id, saved.budget_id);
+	assert_ne!(header.generation, saved.generation);
+	assert_eq!(header.lineage[0], header.generation);
+	assert_eq!(header.lineage[1..], saved.lineage[..]);
+	assert_eq!(header.saved_by.as_deref(), Some("Other Mac"));
+	assert!(header.saved_at.is_some());
+	assert_eq!(on_disk(&aside), header);
+	assert_eq!(std::fs::read(&document).unwrap(), before);
+	assert_eq!(
+		root.path().read_dir().unwrap().count(),
+		3,
+		"only the two documents and the working copy: no -wal, -shm or -journal"
+	);
+
+	let loaded = NativeSession::load_document_until(
+		&aside,
+		&root.path().join("aside-wc"),
+		"Household (set aside)",
+		SessionOptions::default(),
+		&CancelToken::default(),
+	)
+	.unwrap();
+	assert_eq!(first_account_name(&loaded), "Set Aside Checking");
+	assert_eq!(loaded.document_header().unwrap(), header);
+}
+
+#[test]
+fn a_lineage_set_aside_stays_at_64_generations() {
+	let root = TempDir::new("native-set-aside-long");
+	let mut source = imported(&root, "source-wc");
+	let document = root.path().join("Household.veritas");
+	for _ in 0..70 {
+		save(&mut source, &document);
+	}
+	drop(source);
+	let header = set_aside_document(&document, &root.path().join("Aside.veritas"), "Mac").unwrap();
+	assert_eq!(header.lineage.len(), 64);
+	assert_eq!(header.lineage[1], on_disk(&document).generation);
+}
+
+#[test]
+fn setting_aside_never_overwrites_and_never_adopts_a_bad_file() {
+	let root = TempDir::new("native-set-aside-refused");
+	let mut source = imported(&root, "source-wc");
+	let document = root.path().join("Household.veritas");
+	save(&mut source, &document);
+	drop(source);
+
+	let taken = root.path().join("Taken.veritas");
+	std::fs::write(&taken, b"mine").unwrap();
+	assert!(matches!(
+		set_aside_document(&document, &taken, "Mac"),
+		Err(CoreError::Io(message)) if message.contains("already exists")
+	));
+	assert_eq!(std::fs::read(&taken).unwrap(), b"mine");
+
+	let empty = root.path().join("Empty.veritas");
+	std::fs::write(&empty, b"").unwrap();
+	let aside = root.path().join("Aside.veritas");
+	assert!(matches!(
+		set_aside_document(&empty, &aside, "Mac"),
+		Err(CoreError::Invalid(_))
+	));
+	assert!(!aside.exists());
+
+	let mut damaged = std::fs::read(&document).unwrap();
+	let middle = damaged.len() / 2;
+	damaged[middle..middle + 4096].fill(0xA5);
+	let damaged_file = root.path().join("Damaged.veritas");
+	std::fs::write(&damaged_file, damaged).unwrap();
+	assert!(matches!(
+		set_aside_document(&damaged_file, &aside, "Mac"),
+		Err(CoreError::Invalid(_))
+	));
+	assert!(!aside.exists());
 }

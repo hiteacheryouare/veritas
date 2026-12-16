@@ -22,7 +22,10 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 
 use serde_json::Value;
-use veritas_ffi::{CancelToken, Command, DocumentHeader, NewAccount, NewAccountKind, Session};
+use veritas_ffi::{
+	CancelToken, Command, DocumentHeader, FfiError, NewAccount, NewAccountKind, ReadOnlyKind,
+	Session, document_transaction_count, set_aside_document,
+};
 
 struct Unpark(Thread);
 
@@ -221,4 +224,112 @@ fn a_copy_that_became_a_separate_budget_exports_a_zip_actual_imports() {
 	};
 	let names = live_account_names(&actual_reads(&oracle, &exported));
 	assert!(names.iter().any(|n| n == "Only in the copy"), "{names:?}");
+}
+
+fn saved_household(scratch: &Scratch) -> (PathBuf, DocumentHeader) {
+	let zip = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/small.zip");
+	let document = scratch.join("Household.veritas");
+	let session = block_on(Session::import_actual_zip(
+		text(&zip),
+		text(&scratch.join("source")),
+		CancelToken::new(),
+	))
+	.unwrap();
+	let header = save(&session, &document, "First Mac");
+	session.close().unwrap();
+	(document, header)
+}
+
+#[test]
+fn a_version_looked_at_while_open_on_another_mac_cannot_be_changed() {
+	let scratch = Scratch::new("look");
+	let (document, _) = saved_household(&scratch);
+
+	let looking = block_on(Session::load_document_read_only(
+		text(&document),
+		text(&scratch.join("looking")),
+		"Household".to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	assert_eq!(
+		looking.state().unwrap().read_only,
+		Some(ReadOnlyKind::OpenOnAnotherMac)
+	);
+	let refused = looking.perform(Command::CreateAccount {
+		account: NewAccount {
+			name: "Nope".to_owned(),
+			kind: NewAccountKind::Checking,
+			starting_balance: 0,
+			loan: None,
+		},
+	});
+	assert!(matches!(
+		refused,
+		Err(FfiError::ReadOnly {
+			reason: ReadOnlyKind::OpenOnAnotherMac
+		})
+	));
+	let elsewhere = scratch.join("Elsewhere.veritas");
+	assert!(matches!(
+		looking.write_document(text(&elsewhere), "First Mac".to_owned()),
+		Err(FfiError::ReadOnly {
+			reason: ReadOnlyKind::OpenOnAnotherMac
+		})
+	));
+	assert!(!elsewhere.exists());
+	assert!(looking.snapshots().unwrap().is_empty());
+	looking.close().unwrap();
+}
+
+#[test]
+fn the_conflict_cards_count_transactions_the_same_from_the_file_and_the_session() {
+	let scratch = Scratch::new("count");
+	let (document, _) = saved_household(&scratch);
+	let from_file = document_transaction_count(text(&document)).unwrap();
+	assert!(from_file > 0);
+	let session = load(&document, &scratch.join("counted"));
+	assert_eq!(session.transaction_count().unwrap(), from_file);
+
+	let empty = scratch.join("Empty.veritas");
+	std::fs::write(&empty, b"").unwrap();
+	assert!(matches!(
+		document_transaction_count(text(&empty)),
+		Err(FfiError::Invalid { .. })
+	));
+}
+
+#[test]
+fn a_version_set_aside_is_a_separate_budget_beside_the_original() {
+	let scratch = Scratch::new("aside");
+	let (document, saved) = saved_household(&scratch);
+	let before = std::fs::read(&document).unwrap();
+	let aside = scratch.join("Household (other Mac).veritas");
+
+	let header =
+		set_aside_document(text(&document), text(&aside), "Second Mac".to_owned()).unwrap();
+	assert_ne!(header.budget_id, saved.budget_id);
+	assert_eq!(header.lineage[0], header.generation);
+	assert_eq!(header.lineage[1], saved.generation);
+	assert_eq!(header.saved_by.as_deref(), Some("Second Mac"));
+	assert_eq!(std::fs::read(&document).unwrap(), before);
+	let loaded = load(&aside, &scratch.join("aside-wc"));
+	assert_eq!(loaded.document_header().unwrap(), header);
+	assert_eq!(
+		loaded.transaction_count().unwrap(),
+		document_transaction_count(text(&document)).unwrap()
+	);
+
+	assert!(matches!(
+		set_aside_document(text(&document), text(&aside), "Second Mac".to_owned()),
+		Err(FfiError::Io { .. })
+	));
+	let empty = scratch.join("Empty.veritas");
+	std::fs::write(&empty, b"").unwrap();
+	let nowhere = scratch.join("Nowhere.veritas");
+	assert!(matches!(
+		set_aside_document(text(&empty), text(&nowhere), "Second Mac".to_owned()),
+		Err(FfiError::Invalid { .. })
+	));
+	assert!(!nowhere.exists());
 }

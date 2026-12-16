@@ -371,13 +371,45 @@ pub fn write_document(
 	if let crate::Access::ReadOnly(ReadOnlyReason::NewerVeritasSchema) = working_copy.access() {
 		return Err(CoreError::ReadOnly(ReadOnlyReason::NewerVeritasSchema));
 	}
+	let current = working_copy.header()?;
+	let (generation, lineage) = next_generation(&current.lineage);
+	let header = DocumentHeader {
+		budget_id: current.budget_id,
+		generation,
+		lineage,
+		saved_by: Some(device.to_owned()),
+		saved_at: Some(now_ms()),
+		schema_version: current.schema_version,
+	};
+	finish_document(dest, header, |target| {
+		working_copy
+			.connection()
+			.execute("VACUUM INTO ?1", [target])
+			.map_err(storage)
+			.map(drop)
+	})
+}
+
+/// A new generation and the lineage it heads: itself, then `previous`,
+/// truncated to [`LINEAGE_LEN`].
+fn next_generation(previous: &[String]) -> (String, Vec<String>) {
+	let generation = new_id();
+	let mut lineage = vec![generation.clone()];
+	lineage.extend(previous.iter().take(LINEAGE_LEN - 1).cloned());
+	(generation, lineage)
+}
+
+/// Claims `dest`, has `copy` fill it, then makes it a finished document
+/// carrying `header`: rollback-journal mode, full sync, the `document` row
+/// updated, fsync. `dest` is removed again on any failure.
+fn finish_document(
+	dest: &Path,
+	header: DocumentHeader,
+	copy: impl FnOnce(&str) -> Result<(), CoreError>,
+) -> Result<DocumentHeader, CoreError> {
 	let target = dest
 		.to_str()
 		.ok_or_else(|| CoreError::Io(format!("{} isn't a UTF-8 path", dest.display())))?;
-	let current = working_copy.header()?;
-	let generation = new_id();
-	let mut lineage = vec![generation.clone()];
-	lineage.extend(current.lineage.iter().take(LINEAGE_LEN - 1).cloned());
 	// Claiming the path first makes everything at `dest` ours, so a failure
 	// below can remove it. VACUUM INTO accepts an existing empty file.
 	std::fs::OpenOptions::new()
@@ -391,10 +423,7 @@ pub fn write_document(
 			_ => io_error(dest, &error),
 		})?;
 	let written = (|| {
-		working_copy
-			.connection()
-			.execute("VACUUM INTO ?1", [target])
-			.map_err(storage)?;
+		copy(target)?;
 		let doc = Connection::open_with_flags(
 			dest,
 			OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
@@ -412,18 +441,11 @@ pub fn write_document(
 		}
 		doc.execute_batch("PRAGMA synchronous = FULL")
 			.map_err(storage)?;
-		let header = DocumentHeader {
-			budget_id: current.budget_id.clone(),
-			generation,
-			lineage,
-			saved_by: Some(device.to_owned()),
-			saved_at: Some(now_ms()),
-			schema_version: current.schema_version,
-		};
 		let changed = doc
 			.execute(
-				"UPDATE document SET generation = ?1, lineage = ?2, saved_by = ?3, saved_at = ?4 WHERE id = 1",
+				"UPDATE document SET budget_id = ?1, generation = ?2, lineage = ?3, saved_by = ?4, saved_at = ?5 WHERE id = 1",
 				rusqlite::params![
+					header.budget_id,
 					header.generation,
 					lineage_json(&header.lineage),
 					header.saved_by,
@@ -455,6 +477,61 @@ pub fn write_document(
 		remove_database(dest);
 	}
 	written
+}
+
+/// Writes the document at `source` to `dest`, which must not exist, as a
+/// separate budget: a new budget id and generation, a lineage that starts
+/// there and then continues with `source`'s, `device` as `saved_by`. The
+/// source gets the checks [`load_document`] makes and is only read. A file
+/// that fails them is refused as [`Refusal`] says and leaves nothing at
+/// `dest`.
+pub fn set_aside_document(
+	source: &Path,
+	dest: &Path,
+	device: &str,
+) -> Result<Checked<DocumentHeader>, CoreError> {
+	let (conn, current) = match checked_header(source, true)? {
+		Checked::Valid(found) => found,
+		Checked::Refused(refusal) => return Ok(Checked::Refused(refusal)),
+	};
+	let (generation, lineage) = next_generation(&current.lineage);
+	let header = DocumentHeader {
+		budget_id: new_id(),
+		generation,
+		lineage,
+		saved_by: Some(device.to_owned()),
+		saved_at: Some(now_ms()),
+		schema_version: current.schema_version,
+	};
+	finish_document(dest, header, |target| {
+		conn.execute("VACUUM INTO ?1", [target])
+			.map_err(storage)
+			.map(drop)
+	})
+	.map(Checked::Valid)
+}
+
+/// What the conflict cards show of a document: live transactions, a split
+/// counted once. Tombstoned rows and split children aren't counted.
+pub(crate) fn count_transactions(conn: &Connection) -> Result<u64, CoreError> {
+	let count: i64 = conn
+		.query_row(
+			"SELECT COUNT(*) FROM transactions WHERE tombstone = 0 AND split != 'child'",
+			[],
+			|row| row.get(0),
+		)
+		.map_err(storage)?;
+	Ok(u64::try_from(count).unwrap_or_default())
+}
+
+/// [`count_transactions`] for the document at `path`, which gets the header
+/// check only and is opened `mode=ro&immutable=1`.
+pub fn document_transaction_count(path: &Path) -> Result<Checked<u64>, CoreError> {
+	let (conn, _) = match checked_header(path, false)? {
+		Checked::Valid(found) => found,
+		Checked::Refused(refusal) => return Ok(Checked::Refused(refusal)),
+	};
+	damage_as_refusal(count_transactions(&conn))
 }
 
 /// Checks the document at `path` (header bytes, integrity, foreign keys, the

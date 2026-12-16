@@ -39,6 +39,12 @@ public struct BudgetOverview: Hashable, Sendable {
 	public let readOnly: ReadOnlyKind?
 	/// What the window says about the file: saving stopped, or the last save failed.
 	public let documentNotice: DocumentNotice?
+	/// Two versions of the file where neither holds the other: the window
+	/// asks which to keep before anything else.
+	public let conflict: DocumentConflict?
+	/// The file moved on from elsewhere and nothing here was unsaved: the
+	/// window loads it again.
+	public let reloadNeeded: Bool
 	public let canUndo: Bool
 	public let canRedo: Bool
 	/// What Undo and Redo will do, "Set Budget" for "Undo Set Budget" (contract v28).
@@ -68,6 +74,8 @@ public struct BudgetOverview: Hashable, Sendable {
 		document: URL,
 		readOnly: ReadOnlyKind?,
 		documentNotice: DocumentNotice? = nil,
+		conflict: DocumentConflict? = nil,
+		reloadNeeded: Bool = false,
 		canUndo: Bool = false,
 		canRedo: Bool = false,
 		undoName: String? = nil,
@@ -85,6 +93,8 @@ public struct BudgetOverview: Hashable, Sendable {
 		self.document = document
 		self.readOnly = readOnly
 		self.documentNotice = documentNotice
+		self.conflict = conflict
+		self.reloadNeeded = reloadNeeded
 		self.canUndo = canUndo
 		self.canRedo = canRedo
 		self.undoName = undoName
@@ -124,6 +134,8 @@ public enum BackupOutcome: Sendable, Equatable {
 public protocol BudgetSession: AnyObject, Sendable {
 	/// False until the core can export, so Export to Actual stays disabled.
 	var canExport: Bool { get }
+	/// The folder was just granted: the lease and the folder watch start.
+	func startWatchingFolder() async
 
 	func overview() async throws -> BudgetOverview
 	func undo() async throws
@@ -412,11 +424,46 @@ public protocol BudgetLibrary: Sendable {
 	/// Saves every working copy a crash left with unsaved commits, before
 	/// any window opens one.
 	func recoverUnsavedWork() async
+	/// Throws `DocumentError.leasedElsewhere` when another Mac's lease says
+	/// it has the file open; `.readOnly` and `.anyway` answer it.
+	func open(document: URL, mode: OpenMode) async throws -> any BudgetSession
+	func folderWatchState(for document: URL) -> FolderWatchState
+	/// Throws `DocumentError.folderMismatch` when `folder` doesn't hold `document`.
+	func grantFolder(_ folder: URL, for document: URL) async throws
+	func declineFolder(for document: URL)
+	/// The person kept one version of a conflict. The other is written to
+	/// `setAsideAt`, or to the next free set-aside name in the folder when
+	/// `nil`, as a separate budget. Keeping this Mac's returns `session`,
+	/// saving again; keeping the other closes `session` and returns one on
+	/// the kept file.
+	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution
+	/// The budget's file and its folder are gone: saves go to `url` now.
+	func saveElsewhere(_ session: any BudgetSession, at url: URL) async throws
 	/// The working copies this Mac holds, one per bound file, for Settings › Storage.
 	func storedBudgets() async -> [StoredBudget]
 	/// Deletes a working copy, its binding, lock and snapshots. The `.veritas`
 	/// file is never touched. A working copy a window has open is refused.
 	func removeFromThisMac(id: String) async throws
+}
+
+public enum OpenMode: Hashable, Sendable {
+	case normal
+	case asCopy
+	/// Another Mac has it open: look without changing anything.
+	case readOnly
+	/// Another Mac has it open: edit anyway.
+	case anyway
+}
+
+public struct ConflictResolution: Sendable {
+	public let session: any BudgetSession
+	/// Something the person should hear about after the choice went through.
+	public let warning: String?
+
+	public init(session: any BudgetSession, warning: String? = nil) {
+		self.session = session
+		self.warning = warning
+	}
 }
 
 public extension BudgetLibrary {
@@ -444,10 +491,30 @@ public extension BudgetLibrary {
 		try await open(document: document)
 	}
 
+	func open(document: URL, mode: OpenMode) async throws -> any BudgetSession {
+		mode == .asCopy ? try await openCopy(document: document) : try await open(document: document)
+	}
+
+	func folderWatchState(for document: URL) -> FolderWatchState { .unavailable }
+
+	func grantFolder(_ folder: URL, for document: URL) async throws {}
+
+	func declineFolder(for document: URL) {}
+
+	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution {
+		throw FfiError.Invalid(message: "This library has no conflicts to resolve.")
+	}
+
+	func saveElsewhere(_ session: any BudgetSession, at url: URL) async throws {
+		throw FfiError.Invalid(message: "This library can't save budgets elsewhere.")
+	}
+
 	func recoverUnsavedWork() async {}
 }
 
 public extension BudgetSession {
+	func startWatchingFolder() async {}
+
 	func observeSaves(_ saved: @escaping @Sendable () -> Void) async {}
 
 	func ynabTransferPairs() async throws -> [CsvTransferPair] { [] }

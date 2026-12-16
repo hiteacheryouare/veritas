@@ -93,7 +93,10 @@ pub use dashboards::{
 	SpendingCardDay, SpendingCardMode, WidgetConfig, WidgetRange, WidgetTimeFrame, WidgetView,
 	monte_carlo_lump_sum_warning,
 };
-pub use documents::{DocumentCheck, DocumentHeader, read_document_header};
+pub use documents::{
+	DocumentCheck, DocumentHeader, document_transaction_count, read_document_header,
+	set_aside_document,
+};
 pub use forecast::{
 	BudgetSuggestion, FlowCertainty, Forecast, ForecastAccount, ForecastBandMethod,
 	ForecastBaseline, ForecastCategory, ForecastFlow, ForecastFlowKind, ForecastHorizon,
@@ -210,6 +213,7 @@ pub enum ReadOnlyKind {
 	NewerActualVersion,
 	TrackingBudget,
 	OpenElsewhere,
+	OpenOnAnotherMac,
 	AuditFailed,
 	NewerVeritasSchema,
 }

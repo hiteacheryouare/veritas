@@ -100,6 +100,9 @@ struct VeritasCommands: Commands {
 				.disabled(!isOpen || pageCovered)
 			Button("Upgrade to Veritas Features…") { model?.showUpgrade() }
 				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
+			Button(DocumentWords.watchFolderMenu) { model?.askToWatchFolder() }
+				.disabled(model?.canWatchFolder != true || pageCovered)
+				.accessibilityIdentifier("menu.watchFolder")
 			Button("Close Budget") {
 				guard let model else { return }
 				Task { await model.closeBudget() }

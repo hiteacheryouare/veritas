@@ -99,7 +99,7 @@ struct WorkspaceView: View {
 				.motionTransition(.reveal)
 			}
 			if let notice = model.overview?.documentNotice {
-				NoticeBanner(symbol: notice.stopsSaving ? "exclamationmark.octagon" : "exclamationmark.triangle", message: notice.message)
+				documentBanner(notice)
 					.accessibilityIdentifier("documentBanner")
 					.motionTransition(.reveal)
 			}
@@ -145,6 +145,17 @@ struct WorkspaceView: View {
 					.motionTransition(.reveal)
 			}
 			FindBar(isShown: $model.isFindShown)
+		}
+	}
+
+	@ViewBuilder private func documentBanner(_ notice: DocumentNotice) -> some View {
+		let symbol = notice.stopsSaving ? "exclamationmark.octagon" : "exclamationmark.triangle"
+		if case .missing = notice {
+			NoticeBanner(symbol: symbol, message: notice.message, actionTitle: DocumentWords.saveElsewhere, actionIdentifier: "saveElsewhere") {
+				Task { await model.saveElsewhere() }
+			}
+		} else {
+			NoticeBanner(symbol: symbol, message: notice.message)
 		}
 	}
 

@@ -153,6 +153,32 @@ pub fn read_document_header(path: &Path) -> Result<DocumentCheck, CoreError> {
 	})
 }
 
+/// The live transactions in the `.veritas` file at `path`, a split counted
+/// once, for the conflict cards. The file is opened `mode=ro&immutable=1` and
+/// gets the header check only; a refused file is `Invalid`.
+pub fn document_transaction_count(path: &Path) -> Result<u64, CoreError> {
+	match veritas_store::document_transaction_count(path)? {
+		Checked::Valid(count) => Ok(count),
+		Checked::Refused(refusal) => Err(CoreError::Invalid(refusal.to_string())),
+	}
+}
+
+/// Writes the document at `from` to `to`, which must not exist, as a
+/// separate budget: a new budget id and generation, and a lineage that
+/// starts there and continues with `from`'s. `from` gets `load_document`'s
+/// checks and is only read; a refused file is `Invalid` and leaves nothing
+/// at `to`.
+pub fn set_aside_document(
+	from: &Path,
+	to: &Path,
+	device: &str,
+) -> Result<DocumentHeader, CoreError> {
+	match veritas_store::set_aside_document(from, to, device)? {
+		Checked::Valid(header) => Ok(header),
+		Checked::Refused(refusal) => Err(CoreError::Invalid(refusal.to_string())),
+	}
+}
+
 impl Session<WorkingCopy> {
 	/// Checks the document at `document` (header bytes, integrity, foreign
 	/// keys, the `document` row) and loads it into a new working copy in
@@ -181,6 +207,11 @@ impl Session<WorkingCopy> {
 	/// and lineage it last saved or loaded.
 	pub fn document_header(&self) -> Result<DocumentHeader, CoreError> {
 		self.backend()?.header()
+	}
+
+	/// The live transactions in the working copy, a split counted once.
+	pub fn transaction_count(&self) -> Result<u64, CoreError> {
+		self.backend()?.transaction_count()
 	}
 
 	/// Writes the committed budget as a complete document at `dest`, which

@@ -7,7 +7,12 @@ import VeritasKit
 /// optionally `-VeritasStubReadOnly <kind>`, `-VeritasStubImportError <kind>`,
 /// `-VeritasStubFindings YES`, `-VeritasStubBackupProblem YES` or
 /// `-VeritasStubHideDecimals YES`, or `-VeritasStubYnabRegister YES` (the CSV
-/// mapper says the file is a YNAB register). The stub keeps
+/// mapper says the file is a YNAB register). `-VeritasStubConflict YES` opens
+/// the budget with the conflict sheet up, `-VeritasStubLease <device>` has
+/// another Mac's lease on it, and `-VeritasStubFolderGrant YES` asks about
+/// watching its folder (`-VeritasStubWrongFolder YES` picks another folder
+/// first). `-VeritasStubOtherMacSaves YES` lets the test save the budget
+/// from another Mac (`StubOtherMac`). The stub keeps
 /// the UI tests independent of fixtures, file panels and the sandbox.
 /// `-VeritasToday YYYY-MM-DD` pins the app's clock to that day, and only on a stub launch.
 struct StubLaunch {
@@ -36,7 +41,11 @@ struct StubLaunch {
 			importError: defaults.string(forKey: "VeritasStubImportError").flatMap(Self.error),
 			hasFindings: defaults.bool(forKey: "VeritasStubFindings"),
 			backupFails: defaults.bool(forKey: "VeritasStubBackupProblem"),
-			hidesDecimals: defaults.bool(forKey: "VeritasStubHideDecimals")
+			hidesDecimals: defaults.bool(forKey: "VeritasStubHideDecimals"),
+			hasConflict: defaults.bool(forKey: "VeritasStubConflict"),
+			leasedBy: defaults.string(forKey: "VeritasStubLease"),
+			folders: defaults.bool(forKey: "VeritasStubFolderGrant") ? StubFolders() : nil,
+			otherMac: defaults.bool(forKey: "VeritasStubOtherMacSaves") ? StubOtherMac() : nil
 		)
 	}
 
@@ -88,6 +97,12 @@ struct StubLibrary: BudgetLibrary {
 	var hasFindings = false
 	var backupFails = false
 	var hidesDecimals = false
+	var hasConflict = false
+	var leasedBy: String?
+	var folders: StubFolders?
+	var otherMac: StubOtherMac?
+
+	static let leaseSince = Date().addingTimeInterval(-3_600)
 	let storage = StubStorage()
 
 	func storedBudgets() async -> [StoredBudget] { storage.budgets }
@@ -97,7 +112,45 @@ struct StubLibrary: BudgetLibrary {
 	func trashBudget(document: URL) async throws {}
 
 	func open(document: URL) async throws -> any BudgetSession {
-		StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
+		if let leasedBy { throw DocumentError.leasedElsewhere(device: leasedBy, since: Self.leaseSince) }
+		return session()
+	}
+
+	func open(document: URL, mode: OpenMode) async throws -> any BudgetSession {
+		switch mode {
+		case .normal: try await open(document: document)
+		case .readOnly: StubSession(readOnly: .openOnAnotherMac)
+		case .anyway, .asCopy: session()
+		}
+	}
+
+	private func session() -> StubSession {
+		let session = StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
+		if hasConflict { session.raiseConflict() }
+		if let otherMac {
+			session.otherMac = otherMac
+			if otherMac.hasSaved { session.receiveOtherMacsSave() }
+		}
+		return session
+	}
+
+	func folderWatchState(for document: URL) -> FolderWatchState {
+		folders?.state ?? .unavailable
+	}
+
+	func grantFolder(_ folder: URL, for document: URL) async throws {
+		guard FolderGrants.holds(folder, document) else { throw DocumentError.folderMismatch(name: document.lastPathComponent) }
+		folders?.state = .watching
+	}
+
+	func declineFolder(for document: URL) {
+		folders?.state = .declined
+	}
+
+	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution {
+		guard let stub = session as? StubSession else { throw FfiError.Invalid(message: "Not the stub's budget.") }
+		stub.keep(side)
+		return ConflictResolution(session: stub)
 	}
 
 	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession {
@@ -140,6 +193,17 @@ struct StubLibrary: BudgetLibrary {
 	}
 }
 
+/// Whether the stub's folder is watched, across the windows of one launch.
+final class StubFolders: @unchecked Sendable {
+	private let lock = NSLock()
+	private var stored = FolderWatchState.unasked
+
+	var state: FolderWatchState {
+		get { lock.withLock { stored } }
+		set { lock.withLock { stored = newValue } }
+	}
+}
+
 /// The four preferences the Settings controls change on their own (CLS-12.24). A nil field is whatever the stub's budget already has. Choosing a currency with a code clears them (CLS-12.23); None keeps them.
 private struct StubFormatChoices {
 	var style: NumberStyle?
@@ -179,6 +243,11 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	/// menu. Undo and Redo move a name between them and leave the stub's data as it is.
 	private var undoSteps: [String] = []
 	private var redoSteps: [String] = []
+	private var conflict: DocumentConflict?
+	/// Which version the conflict sheet kept, so UI tests can read it back.
+	private(set) var kept: ConflictSide?
+	var otherMac: StubOtherMac?
+	private var hasOtherMacsSave = false
 	private let budget = StubBudget()
 	private let reports = StubReports()
 	private let accountStore = StubAccounts()
@@ -224,13 +293,47 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 	static let dollar = Currency(code: "USD", name: "US Dollar", symbol: "$", decimalPlaces: 2, numberFormat: .commaDot, symbolFirst: true)
 
+	func raiseConflict() {
+		let folder = StubLaunch.budgetDocument.deletingLastPathComponent()
+		let conflict = DocumentConflict(
+			name: "Household",
+			thisMac: ConflictVersion(side: .thisMac, device: "Studio", fileName: nil, savedAt: Date().addingTimeInterval(-600), transactions: 412),
+			other: ConflictVersion(
+				side: .other, device: "MacBook Air", fileName: "Household (MacBook Air's conflicted copy).veritas",
+				savedAt: Date().addingTimeInterval(-1_800), transactions: 409
+			),
+			folder: folder, setAsideName: "Household (not kept, Dec 14).veritas", watchesFolder: true
+		)
+		lock.withLock { self.conflict = conflict }
+	}
+
+	func receiveOtherMacsSave() {
+		accountStore.receive(StubOtherMac.account)
+		lock.withLock { hasOtherMacsSave = true }
+	}
+
+	private func reloadNeeded() -> Bool {
+		guard let otherMac, otherMac.hasSaved, !lock.withLock({ hasOtherMacsSave }) else { return false }
+		otherMac.askedForReload()
+		return true
+	}
+
+	func keep(_ side: ConflictSide) {
+		lock.withLock {
+			conflict = nil
+			kept = side
+		}
+	}
+
 	func overview() async throws -> BudgetOverview {
 		let (undoName, redoName, chosen, choices) = lock.withLock { (undoSteps.last, redoSteps.last, chosenCurrency, formatChoices) }
+		let conflict = lock.withLock { conflict }
+		let reloadNeeded = reloadNeeded()
 		if chosen != nil || choices.isSet {
 			let currency = chosen ?? Self.dollar
 			let format = Self.shownFormat(chosen: chosen, choices: choices, hidingDecimals: hidesDecimals)
 			return BudgetOverview(
-				name: name, document: StubLaunch.budgetDocument, readOnly: readOnly,
+				name: name, document: StubLaunch.budgetDocument, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
 				canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 				accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 				format: MoneyFormat(format, currency: currency),
@@ -239,7 +342,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			)
 		}
 		return BudgetOverview(
-			name: name, document: StubLaunch.budgetDocument, readOnly: readOnly,
+			name: name, document: StubLaunch.budgetDocument, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
 			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 			accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,
@@ -308,7 +411,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		)
 	}
 
-	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
+	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {
+		otherMac?.observe(changed)
+	}
 
 	func close() async {}
 

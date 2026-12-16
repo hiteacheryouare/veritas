@@ -15,8 +15,9 @@ use rusqlite::ErrorCode;
 use veritas_domain::{CoreError, ReadOnlyReason};
 
 pub use document::{
-	Checked, DocumentHeader, LINEAGE_LEN, Loaded, Refusal, Relation, descends_from, load_document,
-	read_document_header, relation, write_document,
+	Checked, DocumentHeader, LINEAGE_LEN, Loaded, Refusal, Relation, descends_from,
+	document_transaction_count, load_document, read_document_header, relation, set_aside_document,
+	write_document,
 };
 pub use rows::{DateWriteKind, ScheduleDateWrite};
 pub use schema::{APPLICATION_ID, LATEST_SCHEMA};

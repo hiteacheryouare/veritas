@@ -553,7 +553,7 @@ struct CoreBudgetLibraryTests {
 		#expect(await open.saveDocument() == .stopped(.diverged(copy: "Household 2", name: "Household")))
 		await open.close()
 		#expect(try Data(contentsOf: original) == before)
-		#expect(bindings.map(\.stopped) == [.diverged(copy: copy.path(percentEncoded: false))], "the first window never cleared it")
+		#expect(bindings.map(\.stopped?.copyPath) == [copy.path(percentEncoded: false)], "the first window never cleared it")
 	}
 
 	@Test func anImportWhoseCheckFindsDamageIsRefusedAndLeavesNothing() async throws {
@@ -827,7 +827,7 @@ struct CoreBudgetLibraryTests {
 
 		await (try await library.open(document: copy)).close()
 		await open.close()
-		#expect(bindings.map(\.stopped) == [.diverged(copy: copy.path(percentEncoded: false))])
+		#expect(bindings.map(\.stopped?.copyPath) == [copy.path(percentEncoded: false)])
 	}
 
 	@Test func currenciesComeFromActualsTable() async throws {
@@ -881,6 +881,9 @@ final class ManualSaveClock: Sendable {
 private final class Cancelling: DocumentPanels {
 	func saveLocation(suggesting fileName: String) async -> URL? { nil }
 	func documentToOpen() async -> URL? { nil }
+	func setAsideLocation(suggesting fileName: String, in folder: URL) async -> URL? { nil }
+	func folderToWatch(startingAt folder: URL) async -> URL? { nil }
+	func saveElsewhere(suggesting fileName: String) async -> URL? { nil }
 }
 
 /// The system's files, with faults on cue around the swap.
@@ -955,7 +958,44 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		guard let servedCopy else { return try system.copyForReading(url, to: copy) }
 		try servedCopy.write(to: copy)
 	}
-	func readHeader(at url: URL) throws -> DocumentCheck { try system.readHeader(at: url) }
+	private var _beforeHeader: ((URL) -> Void)?
+	private var _afterHeader: ((URL) -> Void)?
+	private var _headerAsOf: (file: URL, bytes: Data)?
+	private var _refusesTrash = false
+	/// Runs before a coordinated header read.
+	var beforeHeader: ((URL) -> Void)? {
+		get { lock.withLock { _beforeHeader } }
+		set { lock.withLock { _beforeHeader = newValue } }
+	}
+	/// Runs once a coordinated header read has read the file, before it returns.
+	var afterHeader: ((URL) -> Void)? {
+		get { lock.withLock { _afterHeader } }
+		set { lock.withLock { _afterHeader = newValue } }
+	}
+	/// A header read of `file` reads `bytes` instead: the file as it was
+	/// before a save that has since landed.
+	var headerAsOf: (file: URL, bytes: Data)? {
+		get { lock.withLock { _headerAsOf } }
+		set { lock.withLock { _headerAsOf = newValue } }
+	}
+	/// Moving a file to the Trash fails, as it does without permission.
+	var refusesTrash: Bool {
+		get { lock.withLock { _refusesTrash } }
+		set { lock.withLock { _refusesTrash = newValue } }
+	}
+
+	func readHeader(at url: URL) throws -> DocumentCheck {
+		beforeHeader?(url)
+		if let stale = headerAsOf, DocumentOpening.sameFile(url, stale.file) {
+			let earlier = URL.temporaryDirectory.appending(path: "header-\(UUID().uuidString).veritas")
+			defer { try? FileManager.default.removeItem(at: earlier) }
+			try stale.bytes.write(to: earlier)
+			return try system.readHeader(at: earlier)
+		}
+		let check = try system.readHeader(at: url)
+		afterHeader?(url)
+		return check
+	}
 	func replacementDirectory(for url: URL) throws -> URL {
 		lock.withLock { _writes += 1 }
 		beforeWrite?()
@@ -971,10 +1011,46 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		try fault(afterSwap)
 	}
 
+	func trash(_ url: URL, check: (URL) throws -> Void) throws {
+		try check(url)
+		try trash(url)
+	}
+
 	func trash(_ url: URL) throws {
+		if refusesTrash { throw CocoaError(.fileWriteNoPermission) }
 		guard let trashFolder else { return try system.trash(url) }
 		try FileManager.default.createDirectory(at: trashFolder, withIntermediateDirectories: true)
 		try FileManager.default.moveItem(at: url, to: trashFolder.appending(path: url.lastPathComponent))
 		lock.withLock { _trashed.append(url) }
 	}
+
+	private var _cloudVersions: [URL] = []
+	private var _resolvedCloudVersions = 0
+	/// iCloud's unresolved conflict versions of the open document, as the system would list them.
+	var cloudVersions: [URL] {
+		get { lock.withLock { _cloudVersions } }
+		set { lock.withLock { _cloudVersions = newValue } }
+	}
+	var resolvedCloudVersions: Int { lock.withLock { _resolvedCloudVersions } }
+
+	func documents(in folder: URL) -> [URL] { system.documents(in: folder) }
+	func isUbiquitous(_ url: URL) -> Bool { !cloudVersions.isEmpty || system.isUbiquitous(url) }
+	func unresolvedConflictVersions(of url: URL) -> [URL] { cloudVersions }
+	func markConflictVersionResolved(_ version: URL, of url: URL) {
+		lock.withLock {
+			_cloudVersions.removeAll { DocumentOpening.sameFile($0, version) }
+			_resolvedCloudVersions += 1
+		}
+	}
+	private var _beforeReading: ((URL) -> Void)?
+	/// Runs before a small file, such as a lease, is read.
+	var beforeReading: ((URL) -> Void)? {
+		get { lock.withLock { _beforeReading } }
+		set { lock.withLock { _beforeReading = newValue } }
+	}
+	func contents(of url: URL) -> Data? {
+		beforeReading?(url)
+		return system.contents(of: url)
+	}
+	func write(_ data: Data, to url: URL) throws { try system.write(data, to: url) }
 }

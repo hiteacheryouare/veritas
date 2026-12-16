@@ -43,6 +43,9 @@ pub enum ReadOnlyReason {
 	NewerActualVersion,
 	TrackingBudget,
 	OpenElsewhere,
+	/// Chosen by the person: a document opened to look at while another Mac
+	/// has it open.
+	OpenOnAnotherMac,
 	AuditFailed,
 	NewerVeritasSchema,
 }
@@ -57,6 +60,7 @@ impl std::fmt::Display for ReadOnlyReason {
 				"it's a tracking budget, and Veritas edits envelope budgets only"
 			}
 			ReadOnlyReason::OpenElsewhere => "it's open in another Veritas window",
+			ReadOnlyReason::OpenOnAnotherMac => "it's open on another Mac",
 			ReadOnlyReason::AuditFailed => "its integrity audit found problems",
 			ReadOnlyReason::NewerVeritasSchema => "it was saved by a newer version of Veritas",
 		})

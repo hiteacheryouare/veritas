@@ -1,3 +1,5 @@
+import Foundation
+
 /// What the window says about a budget's `.veritas` file.
 public enum DocumentWords {
 	public static func copyPrompt(_ name: String) -> String {
@@ -12,6 +14,10 @@ public enum DocumentWords {
 
 	public static func diverged(_ copy: String, name: String) -> String {
 		"\(copy).veritas has changes saved on another Mac, so Veritas stopped saving to \(name).veritas."
+	}
+
+	public static func cloudConflict(_ name: String) -> String {
+		"iCloud kept another version of \(name).veritas, so Veritas stopped saving to it."
 	}
 
 	public static func damagedImport(_ name: String) -> String {
@@ -42,15 +48,101 @@ public enum DocumentWords {
 		"Veritas can't find \(name).veritas. It may have been moved or deleted."
 	}
 
+	public static func missingWhileOpen(_ name: String) -> String {
+		"\(name).veritas and its folder are gone, so Veritas can't save it there."
+	}
+
+	public static let saveElsewhere = "Save As…"
+
 	public static func saveFailed(_ name: String, problem: String) -> String {
 		"Veritas couldn't save \(name). \(problem)"
 	}
 
 	public static let stillOpen = "This budget is open in a window. Close it first."
 
+	public static let backupWhileOpenElsewhere = "Another Mac has this budget open. Back it up from that Mac."
+
 	public static func unsavedWork(_ name: String) -> String {
 		"This Mac's copy has changes that aren't in \(name).veritas yet. Open it to deal with them first."
 	}
 
 	public static let refusedTitle = "Can't open this budget"
+
+	public static let folderQuestion = "Let Veritas watch this folder for copies made on your other Macs?"
+	public static let folderAllow = "Allow"
+	public static let folderDecline = "Don't Allow"
+	public static let watchFolderMenu = "Watch Folder for Copies…"
+
+	public static func folderMismatch(_ name: String) -> String {
+		"That folder doesn't contain \(name)."
+	}
+
+	public static func leasePrompt(device: String, since: Date, now: Date = Date()) -> String {
+		"Open on \(device) since \(moment(since, now: now))"
+	}
+
+	public static let openReadOnly = "Open Read-Only"
+	public static let openAnyway = "Open Anyway"
+
+	public static func renamed(_ old: String, to new: String, by service: String) -> String {
+		"\(old) was renamed to \(new) by \(service), probably because of a conflict."
+	}
+
+	public static func conflictTitle(_ name: String) -> String {
+		"Choose which version of \(name) to keep"
+	}
+
+	public static func conflictDetail(setAside: String) -> String {
+		"The version you don't keep is saved as \(setAside)."
+	}
+
+	public static let conflictDetailAsking = "Veritas asks where to save the version you don't keep."
+
+	public static let keepThisOne = "Keep This One"
+	public static let thisMac = "This Mac"
+
+	public static func saved(_ date: Date?, now: Date = Date()) -> String {
+		date.map { "Saved \(moment($0, now: now))" } ?? "Not saved yet"
+	}
+
+	public static func transactions(_ count: UInt64?) -> String {
+		guard let count else { return "Can't be read" }
+		return count == 1 ? "1 transaction" : "\(count.formatted()) transactions"
+	}
+
+	public static let otherVersionGone = "The other version is gone, so only this Mac's can be kept."
+
+	public static func otherVersionUnreadable(_ file: String) -> String {
+		"\(file) can't be read, so only this Mac's version can be kept."
+	}
+
+	public static func setAsideOverAVersion(_ file: String) -> String {
+		"\(file) holds one of the two versions. Choose another name for the version you don't keep."
+	}
+
+	public static func notTrashedAfterChoice(_ file: String, setAside: String) -> String {
+		"Veritas saved the other version as \(setAside), but couldn't move \(file) to the Trash. Move it there yourself."
+	}
+
+	/// A time today, else the day and time.
+	static func moment(_ date: Date, now: Date) -> String {
+		Calendar.current.isDate(date, inSameDayAs: now)
+			? date.formatted(date: .omitted, time: .shortened)
+			: date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+	}
+
+	/// Ryan, 2026-12-14: `{name} (not kept, {Mon d}).veritas`, then " 2", " 3"
+	/// when that name is taken.
+	public static func setAsideName(_ name: String, on date: Date, attempt: Int = 1) -> String {
+		let day = setAsideDay.string(from: date)
+		let suffix = attempt > 1 ? " \(attempt)" : ""
+		return "\(name) (not kept, \(day))\(suffix).\(DocumentNames.fileExtension)"
+	}
+
+	private static let setAsideDay: DateFormatter = {
+		let formatter = DateFormatter()
+		formatter.locale = Locale(identifier: "en_US_POSIX")
+		formatter.dateFormat = "MMM d"
+		return formatter
+	}()
 }
