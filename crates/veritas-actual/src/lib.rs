@@ -18,6 +18,7 @@ mod schema;
 mod scratch;
 mod starter;
 mod store_trait;
+mod valuations;
 mod write;
 
 pub use audit::{AuditReport, Check, Violation, audit};
@@ -42,5 +43,6 @@ pub use native::{
 pub use new_budget::create_budget;
 pub use schema::VERITAS_SCHEMA_VERSION;
 pub use starter::{StarterCategory, StarterGroup, veritas_starter_set};
+pub use valuations::recognize_valuations;
 pub use veritas_store::{Access, new_id};
 pub use write::Writer;

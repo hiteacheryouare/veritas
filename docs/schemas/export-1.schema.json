@@ -749,6 +749,15 @@
                     "type": "null"
                   }
                 ]
+              },
+              "valuation_cadence": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "monthly",
+                  "quarterly",
+                  "yearly"
+                ]
               }
             },
             "required": [
@@ -1829,6 +1838,77 @@
               "external_id",
               "fingerprint",
               "batch"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "asset_valuations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "account": {
+                "$ref": "#/$defs/id"
+              },
+              "date": {
+                "$ref": "#/$defs/date"
+              },
+              "value": {
+                "$ref": "#/$defs/money"
+              },
+              "source": {
+                "type": "string",
+                "enum": [
+                  "manual",
+                  "statement",
+                  "import"
+                ]
+              },
+              "note": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "needs_review": {
+                "type": "boolean"
+              },
+              "previous_value": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/money"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "release": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "created_at": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "account",
+              "date",
+              "value",
+              "source",
+              "note",
+              "needs_review",
+              "previous_value",
+              "release",
+              "created_at"
             ],
             "additionalProperties": false
           }

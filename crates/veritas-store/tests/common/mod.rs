@@ -277,6 +277,7 @@ pub fn every_map() -> BudgetData {
 			loan_payment_day: Some(255),
 			lender: Some("Bank".to_owned()),
 			label: Some("future-code".to_owned()),
+			..Default::default()
 		},
 	);
 	data.transaction_meta.insert(

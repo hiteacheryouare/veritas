@@ -9,10 +9,19 @@ pub const APPLICATION_ID: i32 = 0x5645_5249;
 
 /// Forward-only migrations, compiled in. A file's `schema_migrations` lists
 /// the versions it has; a version above [`LATEST_SCHEMA`] means a newer
-/// Veritas wrote it, and the file opens read-only.
-const MIGRATIONS: [(i64, &str); 1] = [(1, include_str!("schema/v1.sql"))];
+/// Veritas wrote it, and the file opens read-only. Version 1 mirrors the
+/// budget model (D85 Phase B); 2 to 6 give Veritas's own concepts their own
+/// tables (Phase C).
+pub(crate) const MIGRATIONS: [(i64, &str); 6] = [
+	(1, include_str!("schema/v1.sql")),
+	(2, include_str!("schema/v2.sql")),
+	(3, include_str!("schema/v3.sql")),
+	(4, include_str!("schema/v4.sql")),
+	(5, include_str!("schema/v5.sql")),
+	(6, include_str!("schema/v6.sql")),
+];
 
-pub const LATEST_SCHEMA: i64 = 1;
+pub const LATEST_SCHEMA: i64 = 6;
 
 const MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
 	version INTEGER NOT NULL PRIMARY KEY,

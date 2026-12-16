@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use veritas_domain::{BudgetData, Money, SplitRole, Transaction, TransactionId};
+use veritas_domain::{
+	BudgetData, Money, SplitRole, Transaction, TransactionId, ValuationSource, applies_to,
+};
 
 use crate::load::Loaded;
 
@@ -39,6 +41,19 @@ pub enum Check {
 	/// A tax bucket id that isn't one of the known buckets, written by
 	/// something other than this build. `related` names the id.
 	UnknownTaxBucket,
+	/// VAL-11.4: an Actual import set the value from the file's balance, which
+	/// differed from Veritas's or is below 0. `related` names the account.
+	ValueNeedsReview,
+	/// VAL-11.6: a valuation on an account that can't be valued (missing, on
+	/// budget, or a liability) is kept and not applied.
+	ValuationNotApplied,
+	/// VAL-11.3: the account's kind is unset and its balance is below 0, so
+	/// its valuations are kept and not applied: "Set the account type first."
+	ValuationNeedsAccountType,
+	/// VAL-11.9: the side table was missing and the value came from the row.
+	ValueUpdateRecovered,
+	/// VAL-11.5: a row with the value-update note that is no valuation's row.
+	UnrecognizedValueUpdate,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -144,10 +159,55 @@ pub fn audit(loaded: &Loaded) -> AuditReport {
 			.map(|(from, to)| (from.as_str(), to.as_str())),
 		&mut findings,
 	);
+	valuations(data, &mut findings);
 	let mut violations = findings.0;
 	violations.sort();
 	violations.dedup();
 	AuditReport { violations }
+}
+
+fn valuations(data: &BudgetData, findings: &mut Findings) {
+	for valuation in data.asset_valuations.values() {
+		let id = valuation.id.as_str();
+		let account = Some(valuation.account.as_str());
+		let table = "asset_valuations";
+		if valuation.needs_review {
+			findings.push(Check::ValueNeedsReview, table, id, account);
+		}
+		if valuation.source == ValuationSource::Import {
+			findings.push(Check::ValueUpdateRecovered, table, id, account);
+		}
+		if applies_to(data, &valuation.account) {
+			continue;
+		}
+		let needs_type = data
+			.accounts
+			.get(&valuation.account)
+			.is_some_and(|row| row.off_budget)
+			&& data
+				.account_meta
+				.get(&valuation.account)
+				.is_none_or(|meta| {
+					meta.kind.is_none()
+						&& meta.loan_rate_bps.is_none()
+						&& meta.loan_payment.is_none()
+						&& meta.lender.is_none()
+				});
+		let check = if needs_type {
+			Check::ValuationNeedsAccountType
+		} else {
+			Check::ValuationNotApplied
+		};
+		findings.push(check, table, id, account);
+	}
+	for row in crate::valuations::unrecognized_marker_rows(data) {
+		findings.push(
+			Check::UnrecognizedValueUpdate,
+			"transactions",
+			row.as_str(),
+			None,
+		);
+	}
 }
 
 /// The known tax buckets. `none` is only a tag override, never a category bucket.

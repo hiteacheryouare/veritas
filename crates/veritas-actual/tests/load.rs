@@ -213,7 +213,7 @@ fn adopting_adds_the_veritas_tables_and_leaves_migrations_alone() {
 			&raw,
 			"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name LIKE 'veritas\\_%' ESCAPE '\\'"
 		),
-		15
+		16
 	);
 	assert_eq!(
 		count(
@@ -269,7 +269,7 @@ fn veritas_metadata_loads_when_present() {
 		.unwrap();
 	raw.execute_batch(&format!(
 		"INSERT INTO veritas_category_meta VALUES ('{category}', 'savings', 'hsa', 20270115);
-		 INSERT INTO veritas_account_meta VALUES ('{account}', 'liability', 649, 31250, 15, 'Credit union', 'mortgage');
+		 INSERT INTO veritas_account_meta VALUES ('{account}', 'liability', 649, 31250, 15, 'Credit union', 'mortgage', NULL);
 		 INSERT INTO veritas_category_meta VALUES ('kindless', NULL, NULL, NULL);
 		 INSERT INTO veritas_tax_tag VALUES ('medical', 'medical'), ('gift', 'none');
 		 INSERT INTO veritas_transaction_meta VALUES ('t-adjust', 1, 'a rule ran a template'), ('t-plain', 0, NULL);

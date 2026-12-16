@@ -10,7 +10,7 @@ use serde_json::{Map, Number, Value};
 use veritas_domain::{
 	AccountGroupId, AccountId, CategoryGroupId, CategoryId, CivilDate, CoreError, CustomReportId,
 	DashboardPageId, GoalId, LoanPaymentPartId, Money, PayeeId, RuleId, ScenarioEventId,
-	ScenarioId, ScheduleId, TagId, TransactionId, WidgetId, YearMonth,
+	ScenarioId, ScheduleId, TagId, TransactionId, ValuationId, WidgetId, YearMonth,
 };
 
 use crate::ImportError;
@@ -196,6 +196,7 @@ wire_id!(
 	ScheduleId,
 	TagId,
 	TransactionId,
+	ValuationId,
 	WidgetId
 );
 

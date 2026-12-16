@@ -280,11 +280,12 @@ fn variant(change: &Change) -> &'static str {
 		Change::AccountIdentity(_) => "AccountIdentity",
 		Change::CategoryEmoji(_) => "CategoryEmoji",
 		Change::ImportSource(_) => "ImportSource",
+		Change::AssetValuation(_) => "AssetValuation",
 		Change::Format(_) => "Format",
 	}
 }
 
-const EVERY_VARIANT: [&str; 35] = [
+const EVERY_VARIANT: [&str; 36] = [
 	"Account",
 	"AccountGroup",
 	"CategoryGroup",
@@ -319,6 +320,7 @@ const EVERY_VARIANT: [&str; 35] = [
 	"AccountIdentity",
 	"CategoryEmoji",
 	"ImportSource",
+	"AssetValuation",
 	"Format",
 ];
 
@@ -686,6 +688,21 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				batch: "batch-1".to_owned(),
 			}),
 		}),
+		Row::AssetValuation(veritas_domain::AssetValuationRow {
+			id: veritas_domain::ValuationId::new("v-value"),
+			value: Some(veritas_domain::AssetValuation {
+				id: veritas_domain::ValuationId::new("v-value"),
+				account: account.id.clone(),
+				date: CivilDate::new(2026, 3, 31).unwrap(),
+				value: Money::from_minor(1_250_000),
+				source: veritas_domain::ValuationSource::Statement,
+				note: Some("Q1 statement".to_owned()),
+				needs_review: false,
+				previous_value: None,
+				release: 0,
+				created_at: 1_767_000_000_000,
+			}),
+		}),
 		Row::Format(veritas_domain::FormatPrefs {
 			number_format: Some("dot-comma".to_owned()),
 			hide_fraction: true,
@@ -904,6 +921,16 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				value: row.value.map(|value| veritas_domain::ImportSource {
 					external_id: None,
 					fingerprint: Some("v1|a|2026-01-05|-450|cafe|0".to_owned()),
+					..value
+				}),
+				..row
+			}),
+			Row::AssetValuation(row) => Row::AssetValuation(veritas_domain::AssetValuationRow {
+				value: row.value.map(|value| veritas_domain::AssetValuation {
+					value: Money::from_minor(1_300_000),
+					needs_review: true,
+					previous_value: Some(Money::from_minor(1_250_000)),
+					release: 1,
 					..value
 				}),
 				..row

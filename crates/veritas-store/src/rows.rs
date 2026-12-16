@@ -6,14 +6,15 @@ use std::collections::BTreeMap;
 use rusqlite::types::FromSql;
 use rusqlite::{Connection, Row, ToSql, params};
 use veritas_domain::{
-	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, BudgetCell,
-	BudgetData, BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup, CategoryGroupId,
-	CategoryId, CategoryMeta, CategoryTemplates, CoreError, CustomReportId, CustomReportRow,
-	DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId, ImportSource, IncomeDelta,
-	LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, Rule, RuleId,
-	Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
-	ScheduleJsonPaths, ScheduleMeta, SettingKey, SplitRole, Tag, TagId, Transaction, TransactionId,
-	TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
+	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, AssetValuation,
+	BudgetCell, BudgetData, BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup,
+	CategoryGroupId, CategoryId, CategoryMeta, CategoryTemplates, CoreError, CustomReportId,
+	CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId, ImportSource,
+	IncomeDelta, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, Rule,
+	RuleId, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule,
+	ScheduleId, ScheduleJsonPaths, ScheduleMeta, SettingKey, SplitRole, Tag, TagId, Transaction,
+	TransactionId, TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget,
+	WidgetId, WidgetOverride, YearMonth,
 };
 
 use crate::codec::{self, Decoded};
@@ -841,7 +842,7 @@ fn read_schedule_json_paths(
 // ---- schedule_meta ----
 
 pub(crate) const SCHEDULE_META: Table = Table {
-	name: "schedule_meta",
+	name: "bills",
 	key: &["schedule_id"],
 	columns: &["paused", "display_name", "icon"],
 };
@@ -1022,56 +1023,87 @@ fn read_category_meta(
 
 // ---- account_meta ----
 
-pub(crate) const ACCOUNT_META: Table = Table {
-	name: "account_meta",
+pub(crate) const ACCOUNT_TREATMENT: Table = Table {
+	name: "account_treatment",
 	key: &["account_id"],
-	columns: &[
-		"kind",
-		"loan_rate_bps",
-		"loan_payment",
-		"loan_payment_day",
-		"lender",
-		"label",
-	],
+	columns: &["kind", "label", "valuation_cadence"],
 };
 
+pub(crate) const LOAN_TERMS: Table = Table {
+	name: "loan_terms",
+	key: &["account_id"],
+	columns: &["rate_bps", "payment", "payment_day", "lender"],
+};
+
+/// One `AccountMeta` is a treatment row, and a loan terms row when it has
+/// any loan field.
 pub(crate) fn put_account_meta(
 	conn: &Connection,
 	account: &AccountId,
 	meta: &AccountMeta,
 ) -> Result<(), CoreError> {
-	ACCOUNT_META.upsert(
+	ACCOUNT_TREATMENT.upsert(
 		conn,
 		params![
 			account.as_str(),
 			meta.kind.map(codec::account_kind),
-			meta.loan_rate_bps,
-			money_value(meta.loan_payment),
-			meta.loan_payment_day,
-			meta.lender,
 			meta.label,
+			meta.valuation_cadence.stored(),
 		],
-	)
+	)?;
+	let has_loan = meta.loan_rate_bps.is_some()
+		|| meta.loan_payment.is_some()
+		|| meta.loan_payment_day.is_some()
+		|| meta.lender.is_some();
+	if has_loan {
+		LOAN_TERMS.upsert(
+			conn,
+			params![
+				account.as_str(),
+				meta.loan_rate_bps,
+				money_value(meta.loan_payment),
+				meta.loan_payment_day,
+				meta.lender,
+			],
+		)
+	} else {
+		LOAN_TERMS.delete(conn, params![account.as_str()])
+	}
+}
+
+pub(crate) fn delete_account_meta(conn: &Connection, account: &AccountId) -> Result<(), CoreError> {
+	ACCOUNT_TREATMENT.delete(conn, params![account.as_str()])?;
+	LOAN_TERMS.delete(conn, params![account.as_str()])
 }
 
 fn read_account_meta(
 	conn: &Connection,
 	account_meta: &mut BTreeMap<AccountId, AccountMeta>,
 ) -> Result<(), CoreError> {
-	ACCOUNT_META.read(conn, |row| {
+	ACCOUNT_TREATMENT.read(conn, |row| {
+		let cadence: String = col(row, 3)?;
 		account_meta.insert(
 			AccountId::new(col::<String>(row, 0)?),
 			AccountMeta {
 				kind: col::<Option<String>>(row, 1)?
 					.map(|kind| codec::account_kind_of(&kind))
 					.transpose()?,
-				loan_rate_bps: col(row, 2)?,
-				loan_payment: opt_money(row, 3)?,
-				loan_payment_day: col(row, 4)?,
-				lender: col(row, 5)?,
-				label: col(row, 6)?,
+				label: col(row, 2)?,
+				valuation_cadence: ValuationCadence::from_stored(&cadence)
+					.ok_or_else(|| format!("unknown cadence {cadence}"))?,
+				..AccountMeta::default()
 			},
 		);
+		Ok(())
+	})?;
+	LOAN_TERMS.read(conn, |row| {
+		let meta = account_meta
+			.entry(AccountId::new(col::<String>(row, 0)?))
+			.or_default();
+		meta.loan_rate_bps = col(row, 1)?;
+		meta.loan_payment = opt_money(row, 2)?;
+		meta.loan_payment_day = col(row, 3)?;
+		meta.lender = col(row, 4)?;
 		Ok(())
 	})
 }
@@ -1790,7 +1822,7 @@ fn read_migration_applied(
 // ---- account_types and category_templates (Actual's, read only) ----
 
 const ACCOUNT_TYPES: Table = Table {
-	name: "account_types",
+	name: "actual_account_types",
 	key: &["account_id"],
 	columns: &["type"],
 };
@@ -1950,6 +1982,69 @@ fn read_import_sources(
 	})
 }
 
+// ---- asset_valuations ----
+
+pub(crate) const ASSET_VALUATIONS: Table = Table {
+	name: "asset_valuations",
+	key: &["id"],
+	columns: &[
+		"account_id",
+		"date",
+		"value",
+		"source",
+		"note",
+		"needs_review",
+		"previous_value",
+		"release",
+		"created_at",
+	],
+};
+
+pub(crate) fn put_asset_valuation(
+	conn: &Connection,
+	row: &AssetValuation,
+) -> Result<(), CoreError> {
+	ASSET_VALUATIONS.upsert(
+		conn,
+		params![
+			row.id.as_str(),
+			row.account.as_str(),
+			codec::date(row.date),
+			codec::money(row.value),
+			row.source.stored(),
+			row.note,
+			row.needs_review,
+			money_value(row.previous_value),
+			row.release,
+			row.created_at,
+		],
+	)
+}
+
+fn read_asset_valuations(
+	conn: &Connection,
+	valuations: &mut BTreeMap<ValuationId, AssetValuation>,
+) -> Result<(), CoreError> {
+	ASSET_VALUATIONS.read(conn, |row| {
+		let source: String = col(row, 4)?;
+		let valuation = AssetValuation {
+			id: ValuationId::new(col::<String>(row, 0)?),
+			account: AccountId::new(col::<String>(row, 1)?),
+			date: codec::date_of(col(row, 2)?)?,
+			value: codec::money_of(col(row, 3)?),
+			source: ValuationSource::from_stored(&source)
+				.ok_or_else(|| format!("unknown source {source}"))?,
+			note: col(row, 5)?,
+			needs_review: flag(row, 6)?,
+			previous_value: opt_money(row, 7)?,
+			release: col(row, 8)?,
+			created_at: col(row, 9)?,
+		};
+		valuations.insert(valuation.id.clone(), valuation);
+		Ok(())
+	})
+}
+
 // ---- the whole budget ----
 
 /// Writes every map of `data` into empty native tables. The caller holds
@@ -1992,6 +2087,8 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		account_identities,
 		category_emoji,
 		import_sources,
+		asset_valuations,
+		value_updates,
 	} = data;
 	put_budget_type(conn, *budget_type)?;
 	put_format(conn, format)?;
@@ -2008,7 +2105,10 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		category_groups => |key, row: &CategoryGroup| { same_key("category group", key, &row.id)?; put_category_group(conn, row) },
 		categories => |key, row: &Category| { same_key("category", key, &row.id)?; put_category(conn, row) },
 		payees => |key, row: &Payee| { same_key("payee", key, &row.id)?; put_payee(conn, row) },
-		transactions => |key, row: &Transaction| { same_key("transaction", key, &row.id)?; put_transaction(conn, row) },
+		transactions => |key, row: &Transaction| {
+			same_key("transaction", key, &row.id)?;
+			if value_updates.contains_key(key) { Ok(()) } else { put_transaction(conn, row) }
+		},
 		budget_cells => |key: &(YearMonth, CategoryId), row: &BudgetCell| {
 			same_key("budget cell", key, &(row.month, row.category.clone()))?;
 			put_budget_cell(conn, row)
@@ -2042,6 +2142,7 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		account_identities => |key, identity| put_account_identity(conn, key, identity),
 		category_emoji => |key, emoji| put_category_emoji(conn, key, emoji),
 		import_sources => |key, source| put_import_source(conn, key, source),
+		asset_valuations => |key, row: &AssetValuation| { same_key("asset valuation", key, &row.id)?; put_asset_valuation(conn, row) },
 	);
 	Ok(())
 }
@@ -2086,6 +2187,8 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 		account_identities,
 		category_emoji,
 		import_sources,
+		asset_valuations,
+		value_updates: _,
 	} = &mut data;
 	read_budget_row(conn, budget_type, format)?;
 	read_accounts(conn, accounts)?;
@@ -2121,6 +2224,7 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 	read_account_identities(conn, account_identities)?;
 	read_category_emoji(conn, category_emoji)?;
 	read_import_sources(conn, import_sources)?;
+	read_asset_valuations(conn, asset_valuations)?;
 	Ok(data)
 }
 
@@ -2146,7 +2250,8 @@ pub(crate) fn mirrored_tables() -> BTreeMap<&'static str, usize> {
 		&CATEGORY_MAPPING,
 		&PAYEE_MAPPING,
 		&CATEGORY_META,
-		&ACCOUNT_META,
+		&ACCOUNT_TREATMENT,
+		&LOAN_TERMS,
 		&TRANSACTION_META,
 		&LOAN_PAYMENT_PARTS,
 		&TAX_TAGS,
@@ -2164,6 +2269,7 @@ pub(crate) fn mirrored_tables() -> BTreeMap<&'static str, usize> {
 		&ACCOUNT_IDENTITIES,
 		&CATEGORY_EMOJI,
 		&IMPORT_SOURCES,
+		&ASSET_VALUATIONS,
 	]
 	.into_iter()
 	.map(|table| (table.name, table.key.len() + table.columns.len()))

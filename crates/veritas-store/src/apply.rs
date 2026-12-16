@@ -171,7 +171,7 @@ pub(crate) fn apply(conn: &Connection, change: &Change) -> Result<(), CoreError>
 		Change::AccountMeta(delta) => {
 			match kept("account meta", delta, |row| row.account.clone())? {
 				Some(row) => rows::put_account_meta(conn, &delta.key, &row.meta),
-				None => delete_by_id(conn, &rows::ACCOUNT_META, delta.key.as_str()),
+				None => rows::delete_account_meta(conn, &delta.key),
 			}
 		}
 		Change::TransactionMeta(delta) => {
@@ -253,6 +253,17 @@ pub(crate) fn apply(conn: &Connection, change: &Change) -> Result<(), CoreError>
 			{
 				Some(emoji) => rows::put_category_emoji(conn, &delta.key, emoji),
 				None => delete_by_id(conn, &rows::CATEGORY_EMOJI, delta.key.as_str()),
+			}
+		}
+		Change::AssetValuation(delta) => {
+			match kept("asset valuation", delta, |row| row.id.clone())?
+				.and_then(|row| row.value.as_ref())
+			{
+				Some(valuation) => {
+					same_key("asset valuation", &delta.key, &valuation.id)?;
+					rows::put_asset_valuation(conn, valuation)
+				}
+				None => delete_by_id(conn, &rows::ASSET_VALUATIONS, delta.key.as_str()),
 			}
 		}
 		Change::ImportSource(delta) => {

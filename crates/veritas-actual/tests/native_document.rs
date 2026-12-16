@@ -19,8 +19,12 @@ use veritas_actual::{
 use veritas_domain::*;
 use veritas_store::{Access, Checked, OriginFile, WorkingCopy, load_document, write_document};
 
+fn today() -> CivilDate {
+	CivilDate::new(2026, 12, 16).unwrap()
+}
+
 fn imported(zip: &Path, working_copy: &Path) -> ImportedDocument {
-	match import_actual_zip_as_document(zip, working_copy).unwrap() {
+	match import_actual_zip_as_document(zip, working_copy, today()).unwrap() {
 		DocumentImport::Imported(imported) => *imported,
 		DocumentImport::Refused(audit) => panic!("import refused: {audit:?}"),
 	}
@@ -250,7 +254,7 @@ fn a_file_actual_itself_would_refuse_isnt_imported_and_leaves_nothing() {
 	] {
 		let (scratch, zip) = with_db(sql, label);
 		assert!(
-			import_actual_zip_as_document(&zip, &scratch.join("wc")).is_err(),
+			import_actual_zip_as_document(&zip, &scratch.join("wc"), today()).is_err(),
 			"{label}"
 		);
 		assert!(!scratch.join("wc").exists(), "{label}");
@@ -269,7 +273,7 @@ fn a_damaged_database_is_refused_and_leaves_nothing_d51() {
 	std::fs::write(&db_path, bytes).unwrap();
 	let zip = scratch.join("damaged.zip");
 	pack(&db_path, &metadata, &zip);
-	match import_actual_zip_as_document(&zip, &scratch.join("wc")) {
+	match import_actual_zip_as_document(&zip, &scratch.join("wc"), today()) {
 		Ok(DocumentImport::Refused(audit)) => assert!(audit.is_corrupt()),
 		Ok(DocumentImport::Imported(_)) => panic!("a damaged file was imported"),
 		Err(error) => panic!("expected a refusal, got {error}"),
@@ -398,7 +402,7 @@ fn a_state_replay_cant_write_is_refused_by_name() {
 	Connection::open(scratch.join("wc"))
 		.unwrap()
 		.execute(
-			"INSERT INTO account_types (account_id, type) VALUES (?1, 'savings')",
+			"INSERT INTO actual_account_types (account_id, type) VALUES (?1, 'savings')",
 			[account.as_str()],
 		)
 		.unwrap();

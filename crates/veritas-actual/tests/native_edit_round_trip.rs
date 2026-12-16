@@ -360,13 +360,16 @@ fn one_case(document: &Path, candidates: &Candidates, edits: &[Edit]) {
 #[test]
 fn random_edits_survive_a_native_document_and_match_actuals_own_r_io_2() {
 	let scratch = Scratch::new("native-edits");
-	let base: ImportedDocument =
-		match import_actual_zip_as_document(&fixture("all-features"), &scratch.join("import-wc"))
-			.unwrap()
-		{
-			DocumentImport::Imported(imported) => *imported,
-			DocumentImport::Refused(audit) => panic!("import refused: {audit:?}"),
-		};
+	let base: ImportedDocument = match import_actual_zip_as_document(
+		&fixture("all-features"),
+		&scratch.join("import-wc"),
+		day(0),
+	)
+	.unwrap()
+	{
+		DocumentImport::Imported(imported) => *imported,
+		DocumentImport::Refused(audit) => panic!("import refused: {audit:?}"),
+	};
 	let document = scratch.join("Household.veritas");
 	write_document(&base.working_copy, &document, "Mac").unwrap();
 	let candidates = Candidates::of(&base.data);

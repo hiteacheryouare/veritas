@@ -281,17 +281,19 @@ fn compare_dumps(
 /// working copy and exported by replay, the Actual tables are unchanged.
 fn native_round_trip(oracle: &Oracle, zip: &Path, scratch: &Path) -> Checked<bool> {
 	const CHECK: &str = "native round trip";
-	let imported = match import_actual_zip_as_document(zip, &scratch.join("native-import.wc")) {
-		Ok(DocumentImport::Imported(imported)) => imported,
-		Ok(DocumentImport::Refused(report)) => {
-			say(&format!(
-				"{CHECK}: import refused, {} audit finding(s)",
-				report.violations.len()
-			));
-			return Ok(false);
-		}
-		Err(_) => return Err(Stopped(CHECK)),
-	};
+	let today = NaiveDate::parse_from_str(&oracle.today, "%Y-%m-%d").map_err(|_| Stopped(CHECK))?;
+	let imported =
+		match import_actual_zip_as_document(zip, &scratch.join("native-import.wc"), today.into()) {
+			Ok(DocumentImport::Imported(imported)) => imported,
+			Ok(DocumentImport::Refused(report)) => {
+				say(&format!(
+					"{CHECK}: import refused, {} audit finding(s)",
+					report.violations.len()
+				));
+				return Ok(false);
+			}
+			Err(_) => return Err(Stopped(CHECK)),
+		};
 	let document = scratch.join("native.veritas");
 	write_document(&imported.working_copy, &document, "shadow").map_err(|_| Stopped(CHECK))?;
 	let loaded = match load_document(&document, &scratch.join("native-loaded.wc")) {

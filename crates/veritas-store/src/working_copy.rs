@@ -171,9 +171,26 @@ impl WorkingCopy {
 		})
 	}
 
+	/// Whether [`WorkingCopy::open`] would migrate the copy at `path` to
+	/// [`LATEST_SCHEMA`]: it is a working copy from an earlier Veritas. Reads
+	/// only.
+	pub fn needs_migration(path: &Path) -> Result<bool, CoreError> {
+		let peek = Connection::open_with_flags(
+			path,
+			OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+		)
+		.map_err(storage)?;
+		if schema::application_id(&peek)? != schema::APPLICATION_ID {
+			return Ok(false);
+		}
+		Ok(schema::version(&peek)?.is_some_and(|version| version < LATEST_SCHEMA))
+	}
+
 	/// Opens a working copy without writing anything to it, not even the
 	/// journal mode or a migration. A copy from a newer Veritas reports
-	/// `NewerVeritasSchema`; any other is `reason`, the caller's own.
+	/// `NewerVeritasSchema`; any other is `reason`, the caller's own. A copy
+	/// from an earlier Veritas can't be read without migrating, so it is
+	/// refused until it is opened for writing once.
 	pub fn open_read_only(path: &Path, reason: ReadOnlyReason) -> Result<WorkingCopy, CoreError> {
 		let conn = Connection::open_with_flags(
 			path,
@@ -189,6 +206,12 @@ impl WorkingCopy {
 		}
 		let reason = match schema::version(&conn)? {
 			Some(version) if version > LATEST_SCHEMA => ReadOnlyReason::NewerVeritasSchema,
+			Some(version) if version < LATEST_SCHEMA => {
+				return Err(CoreError::Storage(format!(
+					"{} was made by an earlier Veritas. Open it for editing once to bring it up to date",
+					path.display()
+				)));
+			}
 			_ => reason,
 		};
 		Ok(WorkingCopy {

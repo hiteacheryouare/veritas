@@ -816,6 +816,7 @@ fn edit_every_table(editor: &mut Editor, tag: &str) {
 		loan_payment_day: Some(5),
 		lender: Some("Bank".to_owned()),
 		label: Some("mortgage".to_owned()),
+		..Default::default()
 	};
 	editor.put(Row::AccountMeta(AccountMetaRow {
 		account: at.a.clone(),

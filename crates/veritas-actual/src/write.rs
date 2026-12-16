@@ -11,7 +11,7 @@ use veritas_domain::{
 	RuleStage, Scenario, ScenarioChange, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta,
 	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
-use veritas_domain::{FormatPrefs, SettingKey};
+use veritas_domain::{AssetValuation, FormatPrefs, SettingKey, ValuationCadence, ValuationId};
 
 use crate::connection::storage;
 use crate::load::{BUDGET_CELL_PICK, NEXT_DATE_PICK};
@@ -245,6 +245,31 @@ fn account_meta_columns(row: &AccountMeta) -> Columns {
 		),
 		("lender", text(row.lender.as_deref())),
 		("label", text(row.label.as_deref())),
+		(
+			"valuation_cadence",
+			text(match row.valuation_cadence {
+				ValuationCadence::Off => None,
+				cadence => Some(cadence.stored()),
+			}),
+		),
+	]
+}
+
+fn asset_valuation_columns(row: &AssetValuation) -> Columns {
+	vec![
+		("account_id", owned(row.account.as_str())),
+		("date", date(Some(row.date))),
+		("value", money(Some(row.value))),
+		("source", owned(row.source.stored())),
+		("note", text(row.note.as_deref())),
+		("needs_review", flag(row.needs_review)),
+		("previous_value", money(row.previous_value)),
+		("release", Value::Integer(i64::from(row.release))),
+		(
+			"exported_id",
+			owned(veritas_domain::exported_id(&row.id, row.release).as_str()),
+		),
+		("created_at", Value::Integer(row.created_at)),
 	]
 }
 
@@ -1230,6 +1255,22 @@ impl<'conn> Writer<'conn> {
 			before,
 			after,
 			account_meta_columns,
+		)
+	}
+
+	pub fn put_asset_valuation(
+		&mut self,
+		valuation: &ValuationId,
+		before: Option<&AssetValuation>,
+		after: Option<&AssetValuation>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_asset_valuation",
+			"id",
+			valuation.as_str(),
+			before,
+			after,
+			asset_valuation_columns,
 		)
 	}
 

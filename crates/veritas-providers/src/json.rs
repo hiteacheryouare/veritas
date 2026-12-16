@@ -14,7 +14,7 @@ use veritas_domain::{
 	Scenario, ScenarioChange, ScenarioEvent, Schedule, ScheduleJsonPaths, ScheduleMeta, SettingKey,
 	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride,
 };
-use veritas_domain::{FormatPrefs, Money};
+use veritas_domain::{AssetValuation, FormatPrefs, Money, ValuationCadence, ValuationSource};
 
 use crate::plan::{ImportPlan, Loss, LossKind, PlanContent};
 use crate::text::{MAX_EXPORT_BYTES, decode_up_to};
@@ -55,6 +55,30 @@ wire_enum!(CategoryKind {
 	CategoryKind::Expense => "expense",
 	CategoryKind::DebtPrincipal => "debt_principal",
 	CategoryKind::Savings => "savings",
+});
+/// A file from before valuations has no cadence, which is `off`.
+impl Wire for ValuationCadence {
+	fn put(&self) -> Put {
+		Ok(Value::String(self.stored().to_owned()))
+	}
+
+	fn get(value: &Value, path: &str) -> Get<Self> {
+		ValuationCadence::from_stored(text(value, path)?).ok_or_else(|| {
+			bad(
+				path,
+				"one of \"off\", \"monthly\", \"quarterly\", \"yearly\"",
+			)
+		})
+	}
+
+	fn absent() -> Option<Self> {
+		Some(ValuationCadence::Off)
+	}
+}
+wire_enum!(ValuationSource {
+	ValuationSource::Manual => "manual",
+	ValuationSource::Statement => "statement",
+	ValuationSource::Import => "import",
 });
 wire_enum!(GoalStatus {
 	GoalStatus::Active => "active",
@@ -181,7 +205,20 @@ wire_struct!(AccountMeta {
 	loan_payment,
 	loan_payment_day,
 	lender,
-	label
+	label,
+	valuation_cadence
+});
+wire_struct!(AssetValuation {
+	id,
+	account,
+	date,
+	value,
+	source,
+	note,
+	needs_review,
+	previous_value,
+	release,
+	created_at
 });
 wire_struct!(TransactionMeta {
 	adjustment,
@@ -684,6 +721,8 @@ fn budget_put(data: &BudgetData) -> Put {
 		account_identities,
 		category_emoji,
 		import_sources,
+		asset_valuations,
+		value_updates,
 	} = data;
 	let mut out = Map::new();
 	let mut add = |key: &str, value: Value| {
@@ -695,7 +734,14 @@ fn budget_put(data: &BudgetData) -> Put {
 	add("category_groups", values_put(category_groups.values())?);
 	add("categories", values_put(categories.values())?);
 	add("payees", values_put(payees.values())?);
-	add("transactions", values_put(transactions.values())?);
+	add(
+		"transactions",
+		values_put(
+			transactions
+				.values()
+				.filter(|row| !value_updates.contains_key(&row.id)),
+		)?,
+	);
 	add("budget_cells", values_put(budget_cells.values())?);
 	add("holds", pairs_put(holds, "month", "amount")?);
 	add("rules", values_put(rules.values())?);
@@ -746,6 +792,7 @@ fn budget_put(data: &BudgetData) -> Put {
 	);
 	add("category_emoji", keyed_put(category_emoji, "category")?);
 	add("import_sources", keyed_put(import_sources, "transaction")?);
+	add("asset_valuations", values_put(asset_valuations.values())?);
 	Ok(Value::Object(out))
 }
 
@@ -786,6 +833,7 @@ const BUDGET_KEYS: &[&str] = &[
 	"account_identities",
 	"category_emoji",
 	"import_sources",
+	"asset_valuations",
 ];
 
 fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
@@ -915,6 +963,15 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			"transaction",
 			&here("import_sources"),
 		)?,
+		asset_valuations: match o.get("asset_valuations") {
+			Some(rows) => values_get(
+				rows,
+				|r: &AssetValuation| r.id.clone(),
+				&here("asset_valuations"),
+			)?,
+			None => BTreeMap::new(),
+		},
+		value_updates: BTreeMap::new(),
 	})
 }
 

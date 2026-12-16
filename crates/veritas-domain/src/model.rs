@@ -8,7 +8,7 @@ use crate::{
 	AccountGroupId, AccountId, AccountIdentity, AccountKind, BudgetType, CategoryEmoji,
 	CategoryGroupId, CategoryId, CategoryKind, CivilDate, CustomReportId, DashboardPageId, GoalId,
 	GoalStatus, ImportSource, LoanPaymentPartId, Money, PayeeId, RuleId, Scenario, ScenarioId,
-	ScheduleId, TagId, TransactionId, WidgetId, YearMonth,
+	ScheduleId, TagId, TransactionId, ValuationId, WidgetId, YearMonth,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -223,6 +223,8 @@ pub struct AccountMeta {
 	pub lender: Option<String>,
 	/// ST-11.10.2: the raw code, kept as written so an unknown one survives a rewrite.
 	pub label: Option<String>,
+	/// VAL-12.1: how often its value is due for an update.
+	pub valuation_cadence: crate::ValuationCadence,
 }
 
 /// A `schedules_json_paths` row: JSON paths such as `$[2]` into the rule's
@@ -490,6 +492,12 @@ pub struct BudgetData {
 	pub category_emoji: BTreeMap<CategoryId, CategoryEmoji>,
 	/// `veritas_import_source` (D86): where each imported row came from.
 	pub import_sources: BTreeMap<TransactionId, ImportSource>,
+	/// D88: the values stated for assets (docs/finance/valuations.md).
+	pub asset_valuations: BTreeMap<ValuationId, crate::AssetValuation>,
+	/// The rows of `transactions` derived from valuations (VAL-3), by the
+	/// valuation each comes from. Empty in the native store's form, which
+	/// holds no derived row; filled once they are materialized.
+	pub value_updates: BTreeMap<TransactionId, ValuationId>,
 }
 
 impl BudgetData {
@@ -531,6 +539,8 @@ impl BudgetData {
 			account_identities: BTreeMap::new(),
 			category_emoji: BTreeMap::new(),
 			import_sources: BTreeMap::new(),
+			asset_valuations: BTreeMap::new(),
+			value_updates: BTreeMap::new(),
 		}
 	}
 

@@ -14,6 +14,7 @@ use veritas_domain::{
 	ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag, TagId, Transaction, TransactionId,
 	TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
 };
+use veritas_domain::{AssetValuation, ValuationCadence, ValuationId, ValuationSource};
 
 use crate::cells::{
 	Cell, date, date_from_int, db_month, flag, integer, is_zero, json_text, money, required_text,
@@ -33,6 +34,9 @@ pub struct SkippedRow {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LoadReport {
 	pub skipped: Vec<SkippedRow>,
+	/// Whether the file has `veritas_asset_valuation`. Without it, value
+	/// updates are recovered from their rows on import (VAL-11.3).
+	pub valuation_table: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -511,11 +515,14 @@ fn load_tables(conn: &Connection) -> Result<Loaded, CoreError> {
 	)?;
 
 	load_reports(conn, &mut data, &mut skipped)?;
-	load_veritas_tables(conn, &mut data, &mut skipped)?;
+	let valuation_table = load_veritas_tables(conn, &mut data, &mut skipped)?;
 
 	Ok(Loaded {
 		data,
-		report: LoadReport { skipped },
+		report: LoadReport {
+			skipped,
+			valuation_table,
+		},
 	})
 }
 
@@ -710,11 +717,12 @@ fn category_kind(text: &str) -> Cell<CategoryKind> {
 	}
 }
 
+/// Returns whether the file has `veritas_asset_valuation`.
 fn load_veritas_tables(
 	conn: &Connection,
 	data: &mut BudgetData,
 	skipped: &mut Vec<SkippedRow>,
-) -> Result<(), CoreError> {
+) -> Result<bool, CoreError> {
 	if table_exists(conn, "veritas_category_meta")? {
 		each_row(
 			conn,
@@ -737,11 +745,14 @@ fn load_veritas_tables(
 	}
 
 	if table_exists(conn, "veritas_account_meta")? {
+		let cadence = column_or_null(conn, "veritas_account_meta", "valuation_cadence")?;
 		each_row(
 			conn,
 			"veritas_account_meta",
-			"SELECT account_id, kind, loan_rate_bps, loan_payment, loan_payment_day, lender, label \
-			 FROM veritas_account_meta",
+			&format!(
+				"SELECT account_id, kind, loan_rate_bps, loan_payment, loan_payment_day, lender, label, {cadence} \
+				 FROM veritas_account_meta"
+			),
 			skipped,
 			|row| {
 				let account = AccountId::new(id(row, 0)?);
@@ -764,8 +775,50 @@ fn load_veritas_tables(
 						.transpose()?,
 					lender: text(at(row, 5)?)?,
 					label: text(at(row, 6)?)?,
+					valuation_cadence: match text(at(row, 7)?)?.as_deref() {
+						None => ValuationCadence::Off,
+						Some(stored) => {
+							ValuationCadence::from_stored(stored).ok_or("unknown value cadence")?
+						}
+					},
 				};
 				data.account_meta.insert(account, meta);
+				Ok(())
+			},
+		)?;
+	}
+
+	let valuation_table = table_exists(conn, "veritas_asset_valuation")?;
+	if valuation_table {
+		each_row(
+			conn,
+			"veritas_asset_valuation",
+			"SELECT id, account_id, date, value, source, note, needs_review, previous_value, release, created_at \
+			 FROM veritas_asset_valuation",
+			skipped,
+			|row| {
+				let valuation = AssetValuation {
+					id: ValuationId::new(id(row, 0)?),
+					account: AccountId::new(id(row, 1)?),
+					date: date(at(row, 2)?)?.ok_or("a date is missing")?,
+					value: money(at(row, 3)?)?.ok_or("a value is missing")?,
+					source: ValuationSource::from_stored(&required_text(
+						at(row, 4)?,
+						"a source is missing",
+					)?)
+					.ok_or("unknown value source")?,
+					note: text(at(row, 5)?)?,
+					needs_review: flag(at(row, 6)?),
+					previous_value: money(at(row, 7)?)?,
+					release: integer(at(row, 8)?)?
+						.map(u32::try_from)
+						.transpose()
+						.map_err(|_| "the release isn't a count")?
+						.unwrap_or(0),
+					created_at: integer(at(row, 9)?)?.ok_or("a creation time is missing")?,
+				};
+				data.asset_valuations
+					.insert(valuation.id.clone(), valuation);
 				Ok(())
 			},
 		)?;
@@ -1019,7 +1072,8 @@ fn load_veritas_tables(
 			},
 		)?;
 	}
-	load_scenarios(conn, data, skipped)
+	load_scenarios(conn, data, skipped)?;
+	Ok(valuation_table)
 }
 
 /// D50: scenarios and their events. An event row that doesn't describe one

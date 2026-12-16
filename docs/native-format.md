@@ -1,6 +1,6 @@
 # The Veritas native format
 
-A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 1, which `crates/veritas-store/src/schema/v1.sql` creates.
+A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 6: `crates/veritas-store/src/schema/v1.sql` creates a file and `v2.sql` to `v6.sql` bring it up to date.
 
 Open it without changing it:
 
@@ -25,7 +25,16 @@ sqlite3 'file:Household.veritas?mode=ro&immutable=1'
 | `version` | INTEGER, key | A migration the file has, from 1 |
 | `applied_at` | INTEGER | Unix milliseconds |
 
-Migrations are forward-only and compiled into Veritas. A working copy from an older Veritas is migrated when it opens. A document whose highest version is newer than the running Veritas knows opens read-only, and is never written.
+Migrations are forward-only and compiled into Veritas. Opening an older document for editing first takes a snapshot of it (reason `version_change`), then migrates it. Opening one read-only is refused until it has been opened for editing once. A document whose highest version is newer than the running Veritas knows opens read-only, and is never written.
+
+| Version | What it does |
+|---|---|
+| 1 | Creates the file |
+| 2 | Splits `account_meta` into `account_treatment` and `loan_terms` (its `loan_rate_bps`, `loan_payment`, `loan_payment_day` and `lender` become `rate_bps`, `payment`, `payment_day` and `lender`), adds the value cadence, and renames `account_types` to `actual_account_types` |
+| 3 | One goal per category, and a target above zero |
+| 4 | No two tags share a name, as in Actual |
+| 5 | Renames `schedule_meta` to `bills` |
+| 6 | Adds `asset_valuations` |
 
 ## The document record
 
@@ -160,13 +169,13 @@ Actual's manual hold for next month. `month` (INTEGER, key), `amount` (INTEGER, 
 
 Where each schedule condition sits in its rule. `schedule_id` (TEXT, key), and the JSON paths `payee`, `account`, `amount`, `date`.
 
-### `schedule_meta`
+### `bills`
 
 How Veritas labels a bill. `schedule_id` (TEXT, key), `paused`, `display_name`, `icon`.
 
 ### `tags`
 
-`id` (TEXT, key), `name`, `color`, `description`, `hidden`, `tombstone`.
+`id` (TEXT, key), `name` (unique, deleted tags included), `color`, `description`, `hidden`, `tombstone`.
 
 ### `notes`
 
@@ -180,9 +189,30 @@ What each id reads as, including self-mappings. `id` (TEXT, key), `target_id` (T
 
 `category_id` (TEXT, key), `kind` (`income`, `expense`, `debt_principal`, `savings` or NULL), `tax_bucket` (TEXT), `archived_on` (INTEGER date).
 
-### `account_meta`
+### `account_treatment`
 
-`account_id` (TEXT, key), `kind` (`asset`, `liability` or NULL), `loan_rate_bps` (INTEGER), `loan_payment` (INTEGER), `loan_payment_day` (INTEGER 0 to 255), `lender`, `label`.
+How Veritas treats an account. `account_id` (TEXT, key), `kind` (`asset`, `liability` or NULL), `label` (ST-11.10.1), `valuation_cadence` (`off`, `monthly`, `quarterly` or `yearly`; VAL-12.1).
+
+### `loan_terms`
+
+A loan's terms, one row per account that has any. `account_id` (TEXT, key), `rate_bps` (INTEGER), `payment` (INTEGER), `payment_day` (INTEGER 0 to 255), `lender`.
+
+### `asset_valuations`
+
+The values a person states for an asset (D88, `docs/finance/valuations.md`). The adjustment row each one implies is derived when the document opens and is stored in no table: `transactions` never holds it.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `id` | TEXT, key | |
+| `account_id` | TEXT | |
+| `date` | INTEGER | The value holds at the end of this day. One per account and date |
+| `value` | INTEGER | |
+| `source` | TEXT | `manual`, `statement` or `import` |
+| `note` | TEXT | |
+| `needs_review` | INTEGER | An Actual import replaced the value (VAL-11.4) |
+| `previous_value` | INTEGER | The value before that import |
+| `release` | INTEGER | How many times its exported row id was released (VAL-11.5) |
+| `created_at` | INTEGER | Unix milliseconds; the exported row's sort order |
 
 ### `transaction_meta`
 
@@ -201,6 +231,8 @@ What each id reads as, including self-mappings. `id` (TEXT, key), `target_id` (T
 `key` (TEXT, key), `value` (TEXT). The keys Veritas sets: `entity_name`, `migration.offered`, `migration.dismissed`, `amount_scale`, `paycheck.typical_deposit`, `import.csv.mappings`.
 
 ### `goals`
+
+One goal per category; the target is above zero.
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -262,9 +294,9 @@ What-if scenarios. `scenarios`: `id` (TEXT, key), `name`, `sort_order` (REAL), `
 
 What each upgraded item's Revert restores. `item_key` (TEXT, key), `prior` (JSON text).
 
-### `account_types` and `category_templates`
+### `actual_account_types` and `category_templates`
 
-Actual's own values, read on import and never changed: `account_types` has `account_id` (TEXT, key) and `type`; `category_templates` has `category_id` (TEXT, key), `goal_def` and `template_settings`.
+Actual's own values, read on import and never changed: `actual_account_types` has `account_id` (TEXT, key) and `type`; `category_templates` has `category_id` (TEXT, key), `goal_def` and `template_settings`.
 
 ### `account_identities`
 

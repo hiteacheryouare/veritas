@@ -58,7 +58,10 @@ mod tests {
 	#[test]
 	fn the_format_doc_names_every_table_and_column() {
 		let doc = include_str!("../../../docs/native-format.md");
-		let schema = include_str!("schema/v1.sql");
+		let schema: String = crate::schema::MIGRATIONS
+			.iter()
+			.map(|(_, sql)| *sql)
+			.collect();
 		for (table, _) in crate::rows::mirrored_tables() {
 			assert!(
 				doc.contains(&format!("`{table}`")),
