@@ -11,7 +11,8 @@ import VeritasKit
 /// the budget with the conflict sheet up, `-VeritasStubLease <device>` has
 /// another Mac's lease on it, and `-VeritasStubFolderGrant YES` asks about
 /// watching its folder (`-VeritasStubWrongFolder YES` picks another folder
-/// first). The stub keeps
+/// first). `-VeritasStubOtherMacSaves YES` lets the test save the budget
+/// from another Mac (`StubOtherMac`). The stub keeps
 /// the UI tests independent of fixtures, file panels and the sandbox.
 /// `-VeritasToday YYYY-MM-DD` pins the app's clock to that day, and only on a stub launch.
 struct StubLaunch {
@@ -43,7 +44,8 @@ struct StubLaunch {
 			hidesDecimals: defaults.bool(forKey: "VeritasStubHideDecimals"),
 			hasConflict: defaults.bool(forKey: "VeritasStubConflict"),
 			leasedBy: defaults.string(forKey: "VeritasStubLease"),
-			folders: defaults.bool(forKey: "VeritasStubFolderGrant") ? StubFolders() : nil
+			folders: defaults.bool(forKey: "VeritasStubFolderGrant") ? StubFolders() : nil,
+			otherMac: defaults.bool(forKey: "VeritasStubOtherMacSaves") ? StubOtherMac() : nil
 		)
 	}
 
@@ -80,6 +82,7 @@ struct StubLibrary: BudgetLibrary {
 	var hasConflict = false
 	var leasedBy: String?
 	var folders: StubFolders?
+	var otherMac: StubOtherMac?
 
 	static let leaseSince = Date().addingTimeInterval(-3_600)
 
@@ -101,6 +104,10 @@ struct StubLibrary: BudgetLibrary {
 	private func session() -> StubSession {
 		let session = StubSession(readOnly: readOnly, hasFindings: hasFindings, backupFails: backupFails, hidesDecimals: hidesDecimals)
 		if hasConflict { session.raiseConflict() }
+		if let otherMac {
+			session.otherMac = otherMac
+			if otherMac.hasSaved { session.receiveOtherMacsSave() }
+		}
 		return session
 	}
 
@@ -216,6 +223,8 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private var conflict: DocumentConflict?
 	/// Which version the conflict sheet kept, so UI tests can read it back.
 	private(set) var kept: ConflictSide?
+	var otherMac: StubOtherMac?
+	private var hasOtherMacsSave = false
 	private let budget = StubBudget()
 	private let reports = StubReports()
 	private let accountStore = StubAccounts()
@@ -275,6 +284,17 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		lock.withLock { self.conflict = conflict }
 	}
 
+	func receiveOtherMacsSave() {
+		accountStore.receive(StubOtherMac.account)
+		lock.withLock { hasOtherMacsSave = true }
+	}
+
+	private func reloadNeeded() -> Bool {
+		guard let otherMac, otherMac.hasSaved, !lock.withLock({ hasOtherMacsSave }) else { return false }
+		otherMac.askedForReload()
+		return true
+	}
+
 	func keep(_ side: ConflictSide) {
 		lock.withLock {
 			conflict = nil
@@ -285,11 +305,12 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func overview() async throws -> BudgetOverview {
 		let (undoName, redoName, chosen, choices) = lock.withLock { (undoSteps.last, redoSteps.last, chosenCurrency, formatChoices) }
 		let conflict = lock.withLock { conflict }
+		let reloadNeeded = reloadNeeded()
 		if chosen != nil || choices.isSet {
 			let currency = chosen ?? Self.dollar
 			let format = Self.shownFormat(chosen: chosen, choices: choices, hidingDecimals: hidesDecimals)
 			return BudgetOverview(
-				name: name, document: StubLaunch.budgetDocument, readOnly: readOnly, conflict: conflict,
+				name: name, document: StubLaunch.budgetDocument, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
 				canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 				accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 				format: MoneyFormat(format, currency: currency),
@@ -298,7 +319,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			)
 		}
 		return BudgetOverview(
-			name: name, document: StubLaunch.budgetDocument, readOnly: readOnly, conflict: conflict,
+			name: name, document: StubLaunch.budgetDocument, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
 			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 			accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,
@@ -367,7 +388,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		)
 	}
 
-	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {}
+	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {
+		otherMac?.observe(changed)
+	}
 
 	func close() async {}
 
