@@ -1150,20 +1150,31 @@ fn a_backup_is_a_file_actual_opens_and_a_removed_folder_never_blocks_editing() {
 	session
 		.set_backup_folder(Some(folder.display().to_string()))
 		.unwrap();
-	let backup = PathBuf::from(session.back_up_now().unwrap());
-	assert_eq!(backup.parent(), Some(folder.as_path()));
+	let info = session
+		.back_up_now("2026-12-14".to_owned(), "Test Mac".to_owned())
+		.unwrap();
+	let backup = PathBuf::from(info.file.unwrap());
+	assert_eq!(backup.parent().unwrap().parent(), Some(folder.as_path()));
 	assert_eq!(
 		std::fs::read_dir(&folder).unwrap().count(),
 		1,
-		"no temporary file is left beside the backup"
+		"one folder for the budget"
+	);
+	assert_eq!(
+		std::fs::read_dir(backup.parent().unwrap()).unwrap().count(),
+		3,
+		"the zip, the document copy and the folder's marker, and no temporary file"
 	);
 
 	std::fs::remove_dir_all(&folder).unwrap();
-	let failed = session.back_up_now();
+	let failed = session
+		.back_up_now("2026-12-14".to_owned(), "Test Mac".to_owned())
+		.unwrap();
 	assert!(
-		matches!(failed, Err(FfiError::Io { .. } | FfiError::Storage { .. })),
+		failed.file.is_none() && failed.document.is_none(),
 		"{failed:?}"
 	);
+	assert!(failed.problem.unwrap().contains("isn't available"));
 	add(
 		&session,
 		draft(
@@ -1205,7 +1216,10 @@ fn a_backup_is_a_file_actual_opens_and_a_removed_folder_never_blocks_editing() {
 	reopened
 		.set_backup_folder(Some(folder.display().to_string()))
 		.unwrap();
-	std::fs::copy(reopened.back_up_now().unwrap(), &first).unwrap();
+	let info = reopened
+		.back_up_now("2026-12-14".to_owned(), "Test Mac".to_owned())
+		.unwrap();
+	std::fs::copy(info.file.unwrap(), &first).unwrap();
 	let dump = actual_reads(&oracle, &first, today);
 	assert_actual_shows_what_veritas_showed(&reopened, &dump, today);
 }

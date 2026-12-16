@@ -122,6 +122,15 @@ public extension BudgetOverview {
 }
 
 /// One open budget. Every call throws `FfiError`.
+/// What `backUpIfDue` found.
+public enum BackupOutcome: Sendable, Equatable {
+	case notDue
+	/// The `.veritas` copy was written. The zip may still have failed; the reason is in `backupStatus().lastProblem`.
+	case backedUp
+	/// The run wrote neither file.
+	case wroteNothing
+}
+
 public protocol BudgetSession: AnyObject, Sendable {
 	/// False until the core can export, so Export to Actual stays disabled.
 	var canExport: Bool { get }
@@ -170,8 +179,16 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func backupStatus() async throws -> BackupStatus
 	/// Swift holds the folder's sandbox access; the core only writes into it.
 	func setBackupFolder(_ folder: URL?) async throws
-	/// Writes today's backup zip. A failure also lands in `backupStatus().lastProblem`.
-	func backUpNow() async throws
+	/// Writes the Actual zip and a copy of the `.veritas` file into the
+	/// backup folder, then prunes (D85 section 5). `today` is the local date.
+	/// A failure also lands in `backupStatus().lastProblem`.
+	func backUpNow(today: String) async throws
+	/// `backUpNow` when the budget's folder has no copy yet for today, or for
+	/// today's ISO week when `weekly`. Throws when the folder can't be reached
+	/// or the run can't start.
+	func backUpIfDue(today: String, weekly: Bool) async throws -> BackupOutcome
+	/// Calls `saved` after every save that lands in the `.veritas` file, from any thread.
+	func observeSaves(_ saved: @escaping @Sendable () -> Void) async
 	/// `nil` while the background check still runs.
 	func integrityFindings() async throws -> [AuditFinding]?
 	/// Newest first.
@@ -422,6 +439,11 @@ public protocol BudgetLibrary: Sendable {
 	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution
 	/// The budget's file and its folder are gone: saves go to `url` now.
 	func saveElsewhere(_ session: any BudgetSession, at url: URL) async throws
+	/// The working copies this Mac holds, one per bound file, for Settings › Storage.
+	func storedBudgets() async -> [StoredBudget]
+	/// Deletes a working copy, its binding, lock and snapshots. The `.veritas`
+	/// file is never touched. A working copy a window has open is refused.
+	func removeFromThisMac(id: String) async throws
 }
 
 public enum OpenMode: Hashable, Sendable {
@@ -445,6 +467,13 @@ public struct ConflictResolution: Sendable {
 }
 
 public extension BudgetLibrary {
+	/// A library with no working copies of its own lists none.
+	func storedBudgets() async -> [StoredBudget] { [] }
+
+	func removeFromThisMac(id: String) async throws {
+		throw FfiError.Io(message: "This library can't remove working copies.")
+	}
+
 	func ynabPreview(_ request: YnabRequest) async throws -> YnabPreview {
 		throw FfiError.Invalid(message: "This library can't read a YNAB export.")
 	}
@@ -485,6 +514,8 @@ public extension BudgetLibrary {
 
 public extension BudgetSession {
 	func startWatchingFolder() async {}
+
+	func observeSaves(_ saved: @escaping @Sendable () -> Void) async {}
 
 	func ynabTransferPairs() async throws -> [CsvTransferPair] { [] }
 

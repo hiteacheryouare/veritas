@@ -112,6 +112,14 @@ impl Backend for WorkingCopy {
 	fn keep_document_row(&mut self, kept: &DocumentHeader) -> Result<(), CoreError> {
 		WorkingCopy::keep_document_row(self, kept)
 	}
+
+	fn write_document_copy(
+		&self,
+		dest: &Path,
+		device: &str,
+	) -> Result<Option<DocumentHeader>, CoreError> {
+		veritas_store::write_document(self, dest, device).map(Some)
+	}
 }
 
 /// The binding folder's metadata.json: the origin's, which holds Actual's

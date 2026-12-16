@@ -66,7 +66,7 @@ struct CoreBudgetLibraryTests {
 	@MainActor
 	@Test func anImportedBudgetIsThereTheNextTimeTheAppOpens() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
-		let suite = "veritas-relaunch-tests"
+		let suite = "veritas-relaunch-tests-\(UUID().uuidString)"
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		defaults.removePersistentDomain(forName: suite)
@@ -960,6 +960,7 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	}
 	private var _beforeHeader: ((URL) -> Void)?
 	private var _afterHeader: ((URL) -> Void)?
+	private var _headerAsOf: (file: URL, bytes: Data)?
 	private var _refusesTrash = false
 	/// Runs before a coordinated header read.
 	var beforeHeader: ((URL) -> Void)? {
@@ -971,6 +972,12 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		get { lock.withLock { _afterHeader } }
 		set { lock.withLock { _afterHeader = newValue } }
 	}
+	/// A header read of `file` reads `bytes` instead: the file as it was
+	/// before a save that has since landed.
+	var headerAsOf: (file: URL, bytes: Data)? {
+		get { lock.withLock { _headerAsOf } }
+		set { lock.withLock { _headerAsOf = newValue } }
+	}
 	/// Moving a file to the Trash fails, as it does without permission.
 	var refusesTrash: Bool {
 		get { lock.withLock { _refusesTrash } }
@@ -979,6 +986,12 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 
 	func readHeader(at url: URL) throws -> DocumentCheck {
 		beforeHeader?(url)
+		if let stale = headerAsOf, DocumentOpening.sameFile(url, stale.file) {
+			let earlier = URL.temporaryDirectory.appending(path: "header-\(UUID().uuidString).veritas")
+			defer { try? FileManager.default.removeItem(at: earlier) }
+			try stale.bytes.write(to: earlier)
+			return try system.readHeader(at: earlier)
+		}
 		let check = try system.readHeader(at: url)
 		afterHeader?(url)
 		return check

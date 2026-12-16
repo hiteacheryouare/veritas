@@ -18,12 +18,12 @@ From here on, **Veritas is the source of truth.** Don't enter anything in Actual
 
 ## 2. Turn on backups
 
-Backups belong to each budget, so set them up with the imported budget open.
+The backup folder is the Mac's, one for every budget. Onboarding asks for it; if you skipped that, a banner asks until you choose one.
 
 1. Open Settings → Backups.
-2. Choose your OneDrive folder for the Actual `.zip` backup (R-REL-4).
-3. Set the backup schedule to **Daily**. It starts as Off.
-4. Click **Back up now** and check that the `.zip` appears in the folder.
+2. Choose your OneDrive folder for the Actual `.zip` backup (R-REL-4). Each budget gets its own subfolder.
+3. Leave the backup schedule on **Daily**. It runs the first time you open or save a budget each day.
+4. Click **Back up now** and check that the `.zip` and the `.veritas` copy appear in the budget's subfolder.
 5. Leave snapshot retention at the default (48 hourly, 30 daily, 12 monthly) unless you want more (R-REL-3).
 
 ## 3. Two weeks side by side

@@ -77,7 +77,7 @@ extension XCUIApplication {
 
 	/// The words an element reads, whether the system put them in its label or its value.
 	func text(of element: XCUIElement) -> String {
-		[element.label, element.value as? String].compactMap(\.self).joined(separator: " ")
+		[element.label, element.value as? String].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " ")
 	}
 
 	/// A tile under Reports' cards. The tiles are a lazy grid below the fold,

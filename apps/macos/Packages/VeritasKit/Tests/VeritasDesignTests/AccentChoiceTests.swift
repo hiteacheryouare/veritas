@@ -57,9 +57,9 @@ struct AccentChoiceTests {
 	}
 
 	@Test func theChoiceIsKeptAsAnAppPreference() throws {
-		let suite = try #require(UserDefaults(suiteName: "veritas-accent-test"))
-		suite.removePersistentDomain(forName: "veritas-accent-test")
-		defer { suite.removePersistentDomain(forName: "veritas-accent-test") }
+		let name = "veritas-accent-test-\(UUID().uuidString)"
+		let suite = try #require(UserDefaults(suiteName: name))
+		defer { suite.removePersistentDomain(forName: name) }
 		let selection = AccentSelection(defaults: suite)
 		#expect(selection.choice == .indigo)
 		selection.choice = .pine
@@ -70,9 +70,9 @@ struct AccentChoiceTests {
 	}
 
 	@Test func aViewReadingTheChoiceIsToldWhenItChanges() throws {
-		let suite = try #require(UserDefaults(suiteName: "veritas-accent-observe-test"))
-		suite.removePersistentDomain(forName: "veritas-accent-observe-test")
-		defer { suite.removePersistentDomain(forName: "veritas-accent-observe-test") }
+		let name = "veritas-accent-observe-test-\(UUID().uuidString)"
+		let suite = try #require(UserDefaults(suiteName: name))
+		defer { suite.removePersistentDomain(forName: name) }
 		let selection = AccentSelection(defaults: suite)
 		let changed = Changed()
 		withObservationTracking { _ = selection.choice } onChange: { changed.fire() }

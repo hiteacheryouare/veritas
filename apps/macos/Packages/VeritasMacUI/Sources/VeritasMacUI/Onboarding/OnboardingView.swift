@@ -57,6 +57,7 @@ struct OnboardingView: View {
 		case .hello: OnboardingWords.Hello.title
 		case .source: OnboardingWords.Source.title
 		case .importFile: source == .ynab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title
+		case .backups: OnboardingWords.Backups.title
 		case .ready: OnboardingWords.Ready.title
 		case .experience: OnboardingWords.Experience.title
 		case .lesson: OnboardingWords.Lesson.title
@@ -105,6 +106,7 @@ struct OnboardingView: View {
 		case .hello: HelloStep(flow: flow, advance: advance, isCovered: isCovered, lockupMoved: lockupMoved)
 		case .source: SourceStep(flow: flow, advance: advance)
 		case .importFile: ImportStep(flow: flow, advance: advance, chooseZip: chooseZip)
+		case .backups: BackupsStep(flow: flow, advance: advance)
 		case .ready: ReadyStep(flow: flow, advance: advance)
 		case .experience: ExperienceStep(flow: flow, advance: advance)
 		case .lesson: LessonStep(flow: flow, advance: advance)

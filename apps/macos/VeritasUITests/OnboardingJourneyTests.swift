@@ -401,4 +401,66 @@ final class RealCoreNewBudgetTests: XCTestCase {
 	private func text(of element: XCUIElement) -> String {
 		[element.label, element.value as? String].compactMap(\.self).joined(separator: " ")
 	}
+
+	/// Walks the fresh path to the backups step with the quickest answers.
+	@MainActor
+	private func walkToBackups(_ app: XCUIApplication) {
+		let next = app.buttons["onboarding.continue"]
+		XCTAssertTrue(next.waitForExistence(timeout: 10), "hello")
+		next.click()
+		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5), "source")
+		next.click()
+		let experienced = app.buttons["onboarding.experience.experienced"]
+		XCTAssertTrue(experienced.waitForExistence(timeout: 5), "experience")
+		experienced.click()
+		next.click()
+		XCTAssertTrue(app.textFields["onboarding.name"].waitForExistence(timeout: 5), "basics")
+		next.click()
+		XCTAssertTrue(app.textFields["onboarding.paycheck"].waitForExistence(timeout: 5), "income")
+		next.click()
+		XCTAssertTrue(app.buttons["onboarding.retirement"].waitForExistence(timeout: 5), "paycheck savings")
+		next.click()
+		XCTAssertTrue(app.textFields["onboarding.account.name"].firstMatch.waitForExistence(timeout: 5), "accounts")
+		next.click()
+		XCTAssertTrue(app.buttons["onboarding.envelope.Rent"].waitForExistence(timeout: 15), "envelopes")
+		next.click()
+	}
+
+	@MainActor
+	func testChoosingABackupFolderComesBeforeTheLastStepAndSkipsItAfterwards() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES", "-VeritasStubNoBackupFolder", "YES"])
+		walkToBackups(app)
+		let choose = app.buttons["onboarding.backups.choose"]
+		XCTAssertTrue(choose.waitForExistence(timeout: 10), "backups")
+		XCTAssertTrue(app.buttons["onboarding.backups.skip"].exists)
+		XCTAssertFalse(app.buttons["onboarding.continue"].exists, "nothing to continue with until a folder is chosen or the step is skipped")
+		attachScreenshot(of: app, named: "onboarding-backups")
+		choose.click()
+		let chosen = app.staticTexts["onboarding.backups.chosen"]
+		XCTAssertTrue(chosen.waitForExistence(timeout: 5))
+		XCTAssertTrue(app.text(of: chosen).contains("/stub/Backups"))
+		attachScreenshot(of: app, named: "onboarding-backups-chosen")
+		app.buttons["onboarding.continue"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["onboarding.assign.toBudget"].waitForExistence(timeout: 10))
+		app.buttons["onboarding.later"].click()
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		XCTAssertFalse(app.descendants(matching: .any)["backupFolderBanner"].exists, "a folder was chosen")
+	}
+
+	@MainActor
+	func testSkippingTheBackupStepLeavesABannerThatAsksAgain() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES", "-VeritasStubNoBackupFolder", "YES"])
+		walkToBackups(app)
+		let skip = app.buttons["onboarding.backups.skip"]
+		XCTAssertTrue(skip.waitForExistence(timeout: 10))
+		skip.click()
+		XCTAssertTrue(app.descendants(matching: .any)["onboarding.assign.toBudget"].waitForExistence(timeout: 10), "skipping moves on")
+		app.buttons["onboarding.later"].click()
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		let banner = app.descendants(matching: .any)["backupFolderBanner"]
+		XCTAssertTrue(banner.waitForExistence(timeout: 5), "no folder, so the window keeps asking")
+		attachScreenshot(of: app, named: "onboarding-backups-skipped-banner")
+		app.buttons["backupFolderBannerAction"].click()
+		XCTAssertTrue(banner.waitForDisappearance())
+	}
 }

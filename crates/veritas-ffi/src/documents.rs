@@ -1,4 +1,4 @@
-//! v58, D85 Phase B part 2a (v59 adds the conflict calls): the calls the shell's document flow makes. The
+//! v58, D85 Phase B part 2a (v60 adds the conflict calls): the calls the shell's document flow makes. The
 //! core writes a whole document to a temp path; the shell swaps it into
 //! place inside a coordinated write, then tells the core the save landed.
 
@@ -109,7 +109,7 @@ pub fn read_document_header(path: String) -> Result<DocumentCheck, FfiError> {
 	})
 }
 
-/// v59. The live transactions in the `.veritas` file at `path`, a split
+/// v60. The live transactions in the `.veritas` file at `path`, a split
 /// counted once, for the conflict cards. Opened `mode=ro&immutable=1` with
 /// the header check only. A file that fails it is `Invalid` with the reason.
 #[uniffi::export]
@@ -117,7 +117,7 @@ pub fn document_transaction_count(path: String) -> Result<u64, FfiError> {
 	guard(|| veritas_session::native::document_transaction_count(Path::new(&path)))
 }
 
-/// v59. Writes the `.veritas` file at `from` to `to`, which must not exist,
+/// v60. Writes the `.veritas` file at `from` to `to`, which must not exist,
 /// as a separate budget: a new budget id and generation, a lineage that
 /// starts with the new generation and continues with `from`'s, `device` as
 /// `savedBy`. `from` gets `Session.loadDocument`'s checks and is only read;
@@ -230,7 +230,7 @@ impl Session {
 		.map(Session::wrap)
 	}
 
-	/// v59. `loadDocument` for a version the person chose to look at while it
+	/// v60. `loadDocument` for a version the person chose to look at while it
 	/// is open on another Mac: the same checks and load, but the session is
 	/// read-only from the start, `state().readOnly` `openOnAnotherMac`. Every
 	/// command and `writeDocument` is refused with `ReadOnly(openOnAnotherMac)`,
@@ -250,7 +250,7 @@ impl Session {
 		.map(Session::wrap)
 	}
 
-	/// v59. The live transactions in the working copy, a split counted once:
+	/// v60. The live transactions in the working copy, a split counted once:
 	/// the same count `documentTransactionCount` gives for a file.
 	pub fn transaction_count(&self) -> Result<u64, FfiError> {
 		self.core.transaction_count()

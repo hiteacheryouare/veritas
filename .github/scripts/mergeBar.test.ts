@@ -63,25 +63,19 @@ test('strangers on the public repo cannot sign off', () => {
 	assert.deepEqual(signoffs, []);
 });
 
-test('finance and contract labels require Fred and the Architect', () => {
-	const docsOnly = pr({ body: 'Claims: none', labels: ['finance', 'contract'] });
+test('the finance label requires Fred', () => {
+	const docsOnly = pr({ body: 'Claims: none', labels: ['finance'] });
 	const reviewed = trustedSignoffs([by('merge-bar: reviewer approve 3f2a9c1')]);
-	assert.equal(evaluate(docsOnly, reviewed).description, 'Needs fred, architect on 3f2a9c1');
+	assert.equal(evaluate(docsOnly, reviewed).description, 'Needs fred on 3f2a9c1');
 
-	const all = trustedSignoffs([
-		by('merge-bar: reviewer approve 3f2a9c1'),
-		by('merge-bar: fred approve 3f2a9c1'),
-		by('merge-bar: architect approve 3f2a9c1')
-	]);
-	assert.equal(evaluate(docsOnly, all).state, 'success');
+	const both = trustedSignoffs([by('merge-bar: reviewer approve 3f2a9c1'), by('merge-bar: fred approve 3f2a9c1')]);
+	assert.equal(evaluate(docsOnly, both).state, 'success');
 });
 
-test('a contract PR the Architect wrote needs only the reviewer (D42)', () => {
-	const reviewed = trustedSignoffs([by('merge-bar: reviewer approve 3f2a9c1')]);
-	const ownContract = pr({ body: 'Claims: none', labels: ['contract', 'architect-authored'] });
-	assert.equal(evaluate(ownContract, reviewed).state, 'success');
-	assert.equal(evaluate(ownContract, []).description, 'Needs reviewer on 3f2a9c1');
-	assert.equal(evaluate({ ...ownContract, labels: ['contract'] }, reviewed).description, 'Needs architect on 3f2a9c1');
+test('a contract PR needs only the reviewer, who checks the contract', () => {
+	const contract = pr({ body: 'Claims: none', labels: ['contract'] });
+	assert.equal(evaluate(contract, trustedSignoffs([by('merge-bar: reviewer approve 3f2a9c1')])).state, 'success');
+	assert.equal(evaluate(contract, []).description, 'Needs reviewer on 3f2a9c1');
 });
 
 test('a PR with no claims needs no cowboy', () => {

@@ -300,6 +300,81 @@ struct DocumentConflictTests {
 		await session.close()
 	}
 
+	// MARK: With the daily backup (part 2c)
+
+	private var backups: URL { scratch.appending(path: "Backups", directoryHint: .isDirectory) }
+
+	private func backupCopy(on day: String) -> URL {
+		backups.appending(path: "Household/\(day)-Household.veritas")
+	}
+
+	@Test func aBackupCopyRestoredBesideTheBudgetIsNoConflictForTheFolderScan() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let session = try await library.open(document: file)
+		try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+		try await session.setBackupFolder(backups)
+		try await session.backUpNow(today: "2026-12-14")
+		try await add("After the backup", to: session)
+		guard case .saved = await saved(session) else {
+			Issue.record("the file moves on past the backup")
+			return
+		}
+
+		let restored = document("Household (restored)")
+		try FileManager.default.copyItem(at: backupCopy(on: "2026-12-14"), to: restored)
+		watching.send(.changed(restored))
+		try await watch(session).idle()
+		try await add("Holiday", to: session)
+		guard case .saved = await saved(session) else {
+			Issue.record("a restored backup holds nothing this Mac never saw")
+			return
+		}
+		#expect(try await session.overview().conflict == nil)
+		await session.close()
+	}
+
+	@Test func keepingThisMacsVersionKeepsTheBackupsAReadOnlyWindowRememberedMeanwhile() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		_ = try await otherMacsCopy(of: file, named: "Household (Other Mac's conflicted copy)")
+		let session = try await library.open(document: file)
+		#expect(try await session.overview().conflict != nil)
+		let reader = try await library.open(document: file)
+		#expect(try await reader.overview().readOnly != nil)
+		try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+		try await reader.setBackupFolder(backups)
+		try await reader.backUpNow(today: "2026-12-14")
+		let remembered = try header(of: backupCopy(on: "2026-12-14")).generation
+		#expect(bindings.first?.backups?.map(\.generation) == [remembered])
+
+		_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: nil)
+		#expect(bindings.map(\.stopped) == [nil])
+		#expect(bindings.first?.backups?.map(\.generation) == [remembered], "the choice keeps what the other window remembered")
+		await reader.close()
+		await session.close()
+	}
+
+	@Test func aWindowLookingAtAnotherMacsOpenFileWritesNoBackup() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let theirs = Lease(
+			device: "Other Mac", deviceID: "other-mac", budgetID: try header(of: file).budgetId,
+			since: leaseClock.now.addingTimeInterval(-3_600), heartbeat: leaseClock.now.addingTimeInterval(-30)
+		)
+		try Lease.encoder.encode(theirs).write(to: Lease.url(for: file))
+		let looking = try await library.open(document: file, mode: .readOnly)
+		try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+		try await looking.setBackupFolder(backups)
+
+		#expect(try await looking.backUpIfDue(today: "2026-12-14", weekly: false) == .notDue)
+		await #expect(throws: DocumentError.io(DocumentWords.backupWhileOpenElsewhere)) {
+			try await looking.backUpNow(today: "2026-12-14")
+		}
+		#expect(!FileManager.default.fileExists(atPath: backups.appending(path: "Household").path(percentEncoded: false)))
+		await looking.close()
+	}
+
 	// MARK: Reload on external change
 
 	@MainActor
@@ -1361,57 +1436,44 @@ struct DocumentConflictTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
 		let session = try await library.open(document: file)
+		let beforeTheSave = try Data(contentsOf: file)
 		try await add("Rainy day", to: session)
-		let outcome = Locked<SaveOutcome??>(nil)
-		files.afterHeader = { url in
-			guard DocumentOpening.sameFile(url, file), outcome.value == nil else { return }
-			outcome.set(.some(nil))
-			let landed = DispatchSemaphore(value: 0)
-			Task {
-				outcome.set(await self.saved(session))
-				landed.signal()
-			}
-			_ = landed.wait(timeout: .now() + 10)
-		}
-
-		watching.send(.changed(file))
-		try await watch(session).idle()
-		files.afterHeader = nil
-		guard case .saved?? = outcome.value else {
-			Issue.record("this Mac's save lands while the watch holds the older header")
+		guard case .saved = await saved(session) else {
+			Issue.record("this Mac's save lands")
 			return
 		}
+
+		files.headerAsOf = (file, beforeTheSave)
+		watching.send(.changed(file))
+		try await watch(session).idle()
+		files.headerAsOf = nil
 		#expect(bindings.map(\.stopped) == [nil], "an older generation of its own file is no change from elsewhere")
+		#expect(try await session.overview().reloadNeeded == false)
 		await session.close()
 	}
 
-	@Test func thisMacsOwnSaveLandingWhileTheWatchLooksNeverStopsIt() async throws {
+	@Test func thisMacsOwnSaveSwappedInButNotYetRecordedNeverStopsIt() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
 		let session = try await library.open(document: file)
 		try await add("Rainy day", to: session)
-		let started = Locked(false)
-		let save = Locked<Task<SaveOutcome?, Never>?>(nil)
-		files.beforeHeader = { url in
-			guard DocumentOpening.sameFile(url, file), !started.value else { return }
-			started.set(true)
-			let landed = DispatchSemaphore(value: 0)
-			self.files.afterSwap = { landed.signal() }
-			save.set(Task { await self.saved(session) })
-			_ = landed.wait(timeout: .now() + 10)
+		files.afterSwap = { throw CocoaError(.fileWriteUnknown) }
+		guard case .failed = await saved(session) else {
+			Issue.record("the save stops after its swap, before it's recorded")
+			return
 		}
+		files.afterSwap = nil
+		let pending = try #require(bindings.first?.pendingGeneration)
+		#expect(try header(of: file).generation == pending)
 
 		watching.send(.changed(file))
 		try await watch(session).idle()
-		files.beforeHeader = nil
-		files.afterSwap = nil
-		let outcome = await save.value?.value
-		#expect(started.value)
-		guard case .saved? = outcome else {
-			Issue.record("this Mac's save lands")
+		#expect(bindings.map(\.stopped) == [nil], "its own save is no change from elsewhere")
+		#expect(try await session.overview().reloadNeeded == false)
+		guard case .saved = await saved(session) else {
+			Issue.record("the next save adopts the one that landed")
 			return
 		}
-		#expect(bindings.map(\.stopped) == [nil], "its own save is no change from elsewhere")
 		await session.close()
 	}
 
