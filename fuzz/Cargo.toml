@@ -12,6 +12,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4.13"
 veritas-actual = { path = "../crates/veritas-actual" }
+veritas-bridge = { path = "../crates/veritas-bridge" }
 veritas-domain = { path = "../crates/veritas-domain" }
 veritas-providers = { path = "../crates/veritas-providers" }
 
@@ -53,6 +54,13 @@ bench = false
 [[bin]]
 name = "import_json"
 path = "fuzz_targets/import_json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "proposal"
+path = "fuzz_targets/proposal.rs"
 test = false
 doc = false
 bench = false

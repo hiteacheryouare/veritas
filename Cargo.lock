@@ -1353,6 +1353,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "veritas-bridge"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "uuid",
+ "veritas-domain",
+ "veritas-providers",
+]
+
+[[package]]
 name = "veritas-domain"
 version = "0.1.0"
 dependencies = [
@@ -1381,6 +1394,7 @@ dependencies = [
  "thiserror",
  "uniffi",
  "veritas-actual",
+ "veritas-bridge",
  "veritas-domain",
  "veritas-engine",
  "veritas-forecast",
