@@ -589,8 +589,9 @@ impl<B: Backend> Session<B> {
 	/// A settings write that is not an undo step (MIG-1.8): only the upgrade
 	/// sheet's `migration.offered` and `migration.dismissed`, and the
 	/// old-scale notice's dismissal, which stamps `amount_scale` (CLS-12.20),
-	/// and the saved CSV mappings (CSV-6.4), so nothing undo or redo
-	/// could put back is ever written here.
+	/// the saved CSV mappings (CSV-6.4), and a proposal another AI app left
+	/// in the inbox folder (D87 section 3), which arrives on its own and is
+	/// no step of the user's.
 	pub fn write_outside_undo(&mut self, rows: Vec<Row>) -> Result<ChangeSet, CoreError> {
 		let allowed = |row: &Row| {
 			matches!(
@@ -601,12 +602,12 @@ impl<B: Backend> Session<B> {
 						| SettingKey::AmountScale
 						| SettingKey::CsvMappings,
 					..
-				})
+				}) | Row::AiProposal(veritas_domain::AiProposalRow { value: Some(_), .. })
 			)
 		};
 		if !rows.iter().all(allowed) {
 			return Err(CoreError::Invalid(
-				"Only the upgrade sheet's offer and dismissals, the scale notice's dismissal and saved CSV mappings are written outside undo."
+				"Only the upgrade sheet's offer and dismissals, the scale notice's dismissal, saved CSV mappings and proposals from other AI apps are written outside undo."
 					.to_owned(),
 			));
 		}
@@ -667,6 +668,56 @@ impl<B: Backend> Session<B> {
 			return Err(closed());
 		};
 		read(bus.data(), self.classification.get(bus.data()))
+	}
+
+	/// What `read` returns on the budget as it is and on a copy of it with
+	/// `command` applied, both as of `today` and over the same months. The
+	/// copy is dropped before this returns: nothing is written and no undo
+	/// step is made. A command that refuses on the copy gives its own error
+	/// as the second value.
+	pub fn on_a_copy<C: Command + ?Sized, T>(
+		&mut self,
+		command: &C,
+		today: CivilDate,
+		read: impl Fn(&BudgetData, &EnvelopeSheet, &Classification) -> Result<T, CoreError>,
+	) -> Result<(T, Result<T, CoreError>), CoreError> {
+		self.today = today;
+		let State::Open(bus) = &self.state else {
+			return Err(closed());
+		};
+		let data = bus.data();
+		let sheet = self.sheet.get(data, today)?;
+		let classification = self.classification.get(data);
+		let before = read(data, sheet, classification)?;
+		let planned = if command.reads_sheet() {
+			command.plan_with_sheet(data, sheet)
+		} else {
+			command.plan(data)
+		};
+		let after = planned.and_then(|rows| {
+			let copy = crate::writes::applied(data, &rows);
+			let range = sheet
+				.range()
+				.union(veritas_engine::BudgetRange::of(&copy, today)?);
+			let copy_sheet = EnvelopeSheet::compute_over(&copy, today, range)?;
+			let only_transactions = rows.iter().all(|row| matches!(row, Row::Transaction(_)));
+			let copy_classification = if only_transactions {
+				let mut kept = classification.clone();
+				let written = rows
+					.iter()
+					.filter_map(|row| match row {
+						Row::Transaction(transaction) => Some(transaction.id.clone()),
+						_ => None,
+					})
+					.collect();
+				kept.reclassify(&copy, &written);
+				kept
+			} else {
+				veritas_reports::classify(&copy)
+			};
+			read(&copy, &copy_sheet, &copy_classification)
+		});
+		Ok((before, after))
 	}
 
 	/// `with_sheet` and `with_classification` together, for a screen that

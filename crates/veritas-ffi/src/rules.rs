@@ -743,7 +743,10 @@ fn with_source<T>(
 	}
 }
 
-fn preview(budget: &BudgetData, source: &RuleSource) -> Result<Vec<RuleMatch>, CoreError> {
+pub(crate) fn preview(
+	budget: &BudgetData,
+	source: &RuleSource,
+) -> Result<Vec<RuleMatch>, CoreError> {
 	let matches = with_source(source, |source| session_rules::preview(budget, source))?;
 	Ok(matches
 		.into_iter()

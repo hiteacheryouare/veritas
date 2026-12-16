@@ -140,7 +140,12 @@ pub use monte_carlo::{
 pub use off_budget_flip::{
 	FlipOutcome, FlipReport, OffBudgetFlipChange, OffBudgetFlipEffect, OffBudgetFlipPreview,
 };
-pub use proposals::proposal_instructions;
+pub use proposals::{
+	BridgeIngest, ProposalApproval, ProposalCard, ProposalCardStatus, ProposalChangeState,
+	ProposalChoice, ProposalDetail, ProposalFigure, ProposalImported, ProposalPick,
+	ProposalRefKind, ProposalSource, ProposalSummary, ProposalToBudget, ProposalTransaction,
+	ProposalUnresolved, ProposalValue, proposal_instructions,
+};
 pub use records::{
 	AccountGroup, AccountGroupSummary, AccountSummary, AuditCheck, AuditFinding, BackupInfo,
 	CategoryHistory, Change, Currency, EntityKind, EntityRef, NewAccount, NewAccountKind,
