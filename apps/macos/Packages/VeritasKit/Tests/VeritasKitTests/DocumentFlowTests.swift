@@ -167,6 +167,17 @@ struct BackupMemoryTests {
 		#expect(binding.hasSeen("other"), "another folder's copy isn't the run's to forget")
 	}
 
+	@Test func marksFromBeforeARenameMoveToTheRenamedFolderInsteadOfPilingUp() {
+		var binding = DocumentBinding(id: "w", budgetID: "b", bookmark: Data([1]), documentPath: "/tmp/Home.veritas")
+		binding.rememberBackup(generation: "g1", day: "2026-12-01", folder: "/backups/Home", pruned: [])
+		binding.rememberBackup(generation: "g2", day: "2026-12-02", folder: "/backups/Home", pruned: [])
+
+		binding.rememberBackup(generation: "g3", day: "2026-12-03", folder: "/backups/House", pruned: ["2026-12-01"])
+
+		#expect(Set(binding.backups?.map(\.folder) ?? []) == ["/backups/House"])
+		#expect(binding.backups?.map(\.day).sorted() == ["2026-12-02", "2026-12-03"])
+	}
+
 	@Test func aSecondRunTheSameDayInTheSameFolderReplacesThatDaysGeneration() {
 		var binding = DocumentBinding(id: "w", budgetID: "b", bookmark: Data([1]), documentPath: "/tmp/Home.veritas")
 		binding.rememberBackup(generation: "first", day: "2026-12-01", folder: "/backups/Home", pruned: [])
