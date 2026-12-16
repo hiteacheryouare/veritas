@@ -56,6 +56,10 @@ public actor DocumentSaver {
 	/// waits on the core would write from the same generation and take the
 	/// first one's swap for a change from elsewhere.
 	private var latest: Task<SaveOutcome, Never>?
+	/// The backup marks this saver last read from or wrote to the binding on
+	/// disk, so a mark that has left the disk was forgotten by someone and one
+	/// that isn't here yet was added by someone.
+	private var storedBackups: Set<String>
 
 	public init(
 		binding: DocumentBinding,
@@ -71,6 +75,7 @@ public actor DocumentSaver {
 		self.copy = copy
 		self.device = device
 		self.retryDelay = retryDelay
+		storedBackups = Set((binding.backups ?? []).map(\.key))
 		notice = binding.stopped.map { Self.notice(for: $0, name: binding.name) }
 	}
 
@@ -152,16 +157,22 @@ public actor DocumentSaver {
 		adoptStoredStop()
 		adoptStoredBackups()
 		try store.save(binding)
+		storedBackups = Set((binding.backups ?? []).map(\.key))
 	}
 
 	/// A read-only window of the same working copy records its backups in the
-	/// binding without going through this saver, so they're kept, not written over.
+	/// binding without going through this saver, so what it added is kept and
+	/// what it forgot stays forgotten. A mark this saver forgot is on disk
+	/// until the save that follows, and isn't taken back.
 	private func adoptStoredBackups() {
 		guard let stored = store.binding(id: binding.id)?.backups else { return }
-		let known = Set((binding.backups ?? []).map { "\($0.folder)|\($0.day)" })
-		let others = stored.filter { !known.contains("\($0.folder)|\($0.day)") }
-		guard !others.isEmpty else { return }
-		binding.backups = Array(((binding.backups ?? []) + others).sorted { ($0.day, $0.folder) > ($1.day, $1.folder) }.prefix(DocumentBinding.backupMemory))
+		let storedKeys = Set(stored.map(\.key))
+		let known = Set((binding.backups ?? []).map(\.key))
+		let added = stored.filter { !storedBackups.contains($0.key) && !known.contains($0.key) }
+		let forgotten = storedBackups.subtracting(storedKeys)
+		guard !added.isEmpty || !forgotten.isEmpty else { return }
+		let kept = (binding.backups ?? []).filter { !forgotten.contains($0.key) }
+		binding.backups = Array((kept + added).sorted { ($0.day, $0.folder) > ($1.day, $1.folder) }.prefix(DocumentBinding.backupMemory))
 	}
 
 	private func stopped(by stop: DocumentStop) -> SaveOutcome {

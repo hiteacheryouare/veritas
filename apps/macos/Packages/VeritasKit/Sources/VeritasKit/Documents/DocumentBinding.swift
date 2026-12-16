@@ -89,8 +89,18 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// replaces that day's copy in that folder, and the copies the run's
 	/// pruning deleted are forgotten, so the memory follows what the tiers
 	/// keep (a monthly backup stays for a year or more) and not a count of runs.
+	/// A folder beside `folder` is that budget's folder from before a rename,
+	/// whose files were renamed into this one, so its marks move here.
 	public mutating func rememberBackup(generation: String, day: String, folder: String, pruned: [String]) {
-		var marks = (backups ?? []).filter { mark in
+		let root = URL(filePath: folder).deletingLastPathComponent().path(percentEncoded: false)
+		var marks = (backups ?? []).map { mark in
+			var mark = mark
+			if mark.folder != folder, URL(filePath: mark.folder).deletingLastPathComponent().path(percentEncoded: false) == root {
+				mark.folder = folder
+			}
+			return mark
+		}
+		marks = marks.filter { mark in
 			!(mark.folder == folder && (mark.day == day || pruned.contains(mark.day)))
 		}
 		marks.append(BackupMark(day: day, folder: folder, generation: generation))
@@ -108,6 +118,8 @@ public struct BackupMark: Codable, Hashable, Sendable {
 	public var day: String
 	public var folder: String
 	public var generation: String
+
+	var key: String { "\(folder)|\(day)|\(generation)" }
 
 	public init(day: String, folder: String, generation: String) {
 		self.day = day
