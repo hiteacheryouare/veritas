@@ -21,7 +21,11 @@ enum LaunchEnvironment {
 	static func localSettings() -> any LocalBudgetSettings {
 		#if DEBUG
 		if StubLaunch.current != nil || RealCoreLaunch.isOn {
-			return InMemoryBudgetSettings()
+			let settings = InMemoryBudgetSettings()
+			if !UserDefaults.standard.bool(forKey: "VeritasStubNoBackupFolder") {
+				try? settings.rememberBackupFolder(RealCoreLaunch.isOn ? RealCoreLaunch.backupsDirectory : StubLaunch.backupFolder)
+			}
+			return settings
 		}
 		#endif
 		return BookmarkedBudgetSettings()

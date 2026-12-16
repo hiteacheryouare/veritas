@@ -1304,7 +1304,7 @@ public final class WorkspaceModel {
 			await refresh()
 			startMaintenance(of: opened)
 			await settings.connectBackupFolder()
-			await settings.backUpIfDue()
+			await settings.startDailyBackups()
 			return true
 		} catch {
 			phase = previousPhase == .open ? .open : .empty
@@ -1325,6 +1325,23 @@ public final class WorkspaceModel {
 		}
 	}
 
+	/// Whether this Mac has a default backup folder, as onboarding asks before it offers the step.
+	public var hasBackupFolder: Bool { localSettings.hasChosenBackupFolder() }
+
+	/// The list behind Settings › Storage.
+	public func makeStorageModel() -> StorageModel {
+		StorageModel(library: library)
+	}
+
+	/// Sets the Mac's default backup folder. A budget that is open hands it to the core now; one opened later gets it then.
+	public func chooseBackupFolder(_ folder: URL) async {
+		if let settings {
+			await settings.chooseDefaultBackupFolder(folder)
+		} else {
+			try? localSettings.rememberBackupFolder(folder)
+		}
+	}
+
 	private func startMaintenance(of session: any BudgetSession) {
 		maintenance?.cancel()
 		maintenance = Task { [weak self] in
@@ -1337,7 +1354,6 @@ public final class WorkspaceModel {
 					try await session.maintain()
 					guard !Task.isCancelled, self.session === session else { return }
 					await self.refresh()
-					await self.settings?.backUpIfDue()
 				} catch {
 					// Closing or reopening can cut a call short; that failure belongs to a session that's gone.
 					guard !Task.isCancelled, self.session === session else { return }

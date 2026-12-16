@@ -12,7 +12,8 @@ extension BudgetSession {
 	func periodGuard(question: String) async throws -> PeriodGuard { .clear }
 	func backupStatus() async throws -> BackupStatus { .none }
 	func setBackupFolder(_ folder: URL?) async throws {}
-	func backUpNow() async throws {}
+	func backUpNow(today: String) async throws {}
+	func backUpIfDue(today: String, weekly: Bool) async throws -> BackupOutcome { .notDue }
 	func integrityFindings() async throws -> [AuditFinding]? { [] }
 	func snapshots() async throws -> [SnapshotInfo] { [] }
 	func restoreSnapshot(id: String) async throws {}

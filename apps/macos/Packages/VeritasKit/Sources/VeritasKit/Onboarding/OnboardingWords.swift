@@ -109,6 +109,18 @@ public enum OnboardingWords {
 		}
 	}
 
+	public enum Backups {
+		public static let title = "Where should backups go?"
+		public static let line = "The first time you open or save a budget each day, I copy it to a folder you choose."
+		public static let suggestion = "~/Documents/Veritas Backups"
+		public static let choose = "Choose folder…"
+		public static let skip = "Skip for now"
+		public static let panelPrompt = "Use as Backup Folder"
+		public static let panelMessage = "Choose where Veritas keeps backups. Veritas Backups in Documents is a good place."
+
+		public static func chosen(_ path: String) -> String { "Backups go to \(path)." }
+	}
+
 	public enum Accounts {
 		public static let title = "Which accounts do you use?"
 		public static let line = "Enter today's balances."

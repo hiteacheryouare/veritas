@@ -71,4 +71,10 @@ struct SettingsCatalogTests {
 		let targets = SettingsCatalog.entries().map(\.target)
 		#expect(Set(targets).count == targets.count)
 	}
+
+	@Test func workingCopiesAreFoundByStorageAndByRemoving() {
+		for query in ["storage", "remove", "disk space"] {
+			#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == "storage.list" || $0.group == .storage }, Comment(rawValue: query))
+		}
+	}
 }

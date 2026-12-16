@@ -46,6 +46,8 @@ public final class OnboardingFlow: Identifiable {
 		case accounts
 		case envelopes
 		case bankFile
+		/// Where backups go. Skipping it leaves a banner asking until a folder is set.
+		case backups
 		case assign
 	}
 
@@ -92,6 +94,10 @@ public final class OnboardingFlow: Identifiable {
 	/// The sources the first question offers. The bank file joins when the app can import one.
 	public let sources: [Source]
 	public var finished: (Outcome) -> Void = { _ in }
+	/// The folder chosen on the backups step. Nothing until the person picks one.
+	public private(set) var backupFolder: URL?
+	/// Whether this flow asks for a backup folder: the Mac has none yet.
+	public let asksForBackupFolder: Bool
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let library: any BudgetLibrary
@@ -110,6 +116,7 @@ public final class OnboardingFlow: Identifiable {
 		self.library = library
 		setup = NewBudgetSetup(library: library, preferredCurrencyCode: preferredCurrencyCode)
 		sources = offersBankFile ? [.actual, .ynab, .bankFile, .fresh] : [.actual, .ynab, .fresh]
+		asksForBackupFolder = entry != .finishSetup && !workspace.hasBackupFolder
 		step = entry == .finishSetup ? .assign : .hello
 		hasBudget = entry == .finishSetup
 		let open = workspace.phase == .open ? workspace.overview?.document : nil
@@ -145,11 +152,13 @@ public final class OnboardingFlow: Identifiable {
 	public var path: [Step] {
 		if entry == .finishSetup { return [.assign] }
 		var path: [Step] = [.hello, .source]
-		if source == .actual || source == .ynab { return path + [.importFile, .ready] }
+		let backups: [Step] = asksForBackupFolder ? [.backups] : []
+		if source == .actual || source == .ynab { return path + [.importFile] + backups + [.ready] }
 		path.append(.experience)
 		if experience != .experienced { path.append(.lesson) }
 		path += [.basics, .income, .paycheckSavings, .accounts, .envelopes]
 		if source == .bankFile { path.append(.bankFile) }
+		path += backups
 		path.append(.assign)
 		return path
 	}
@@ -209,6 +218,21 @@ public final class OnboardingFlow: Identifiable {
 		default:
 			moveOn()
 		}
+	}
+
+	/// The person picked a folder for backups. It becomes the Mac's backup folder at once.
+	public func chooseBackupFolder(_ folder: URL) async {
+		guard step == .backups, !isBusy else { return }
+		isWorking = true
+		defer { isWorking = false }
+		await workspace.chooseBackupFolder(folder)
+		backupFolder = folder
+	}
+
+	/// "Skip for now": the budget is made without a backup folder.
+	public func skipBackupFolder() {
+		guard step == .backups, !isBusy else { return }
+		moveOn()
 	}
 
 	/// "I'll do this later": ends with the budget made and the first assignment left for the Budget screen.

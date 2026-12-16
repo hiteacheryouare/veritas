@@ -14,7 +14,6 @@ struct BookmarkedBudgetSettingsTests {
 		var packet = StatementPacket.standard()
 		packet.addPreface()
 		for budget in [gone, kept] {
-			settings.setBackupSchedule(.weekly, for: budget)
 			settings.setCollapsedGroups(["housing"], for: budget)
 			settings.setPins([.goal(id: "g")], for: budget)
 			settings.setStatementPacket(packet, for: budget, year: 2026)
@@ -22,13 +21,64 @@ struct BookmarkedBudgetSettingsTests {
 
 		settings.forget(gone)
 
-		#expect(settings.backupSchedule(for: gone) == .off)
 		#expect(settings.collapsedGroups(for: gone).isEmpty)
 		#expect(settings.pins(for: gone).isEmpty)
 		#expect(settings.statementPacket(for: gone, year: 2026) == nil)
-		#expect(settings.backupSchedule(for: kept) == .weekly)
 		#expect(settings.collapsedGroups(for: kept) == ["housing"])
 		#expect(settings.pins(for: kept) == [.goal(id: "g")])
 		#expect(settings.statementPacket(for: kept, year: 2026) == packet)
+	}
+
+	@Test func eachBudgetHasItsOwnScheduleThatStartsDailyAndSurvivesRelaunch() throws {
+		let suite = "veritas-settings-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		let home = URL(filePath: "/tmp/budgets/home", directoryHint: .isDirectory)
+		let cabin = URL(filePath: "/tmp/budgets/cabin", directoryHint: .isDirectory)
+		#expect(settings.backupSchedule(for: home) == .daily)
+
+		settings.setBackupSchedule(.off, for: home)
+		settings.setBackupSchedule(.weekly, for: cabin)
+
+		let relaunched = BookmarkedBudgetSettings(defaults: defaults)
+		#expect(relaunched.backupSchedule(for: home) == .off)
+		#expect(relaunched.backupSchedule(for: cabin) == .weekly)
+	}
+
+	@Test func forgettingABudgetDropsItsScheduleAndItsOwnFolderButNotTheDefault() throws {
+		let suite = "veritas-settings-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
+		let shared = root.appending(path: "shared", directoryHint: .isDirectory)
+		let own = root.appending(path: "own", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+		try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: root) }
+		let budget = URL(filePath: "/tmp/budgets/home", directoryHint: .isDirectory)
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		try settings.rememberBackupFolder(shared)
+		try settings.rememberBackupFolder(own, for: budget)
+		settings.setBackupSchedule(.weekly, for: budget)
+		#expect(settings.hasChosenOwnBackupFolder(for: budget))
+
+		settings.forget(budget)
+
+		#expect(!settings.hasChosenOwnBackupFolder(for: budget))
+		#expect(settings.backupSchedule(for: budget) == .daily)
+		#expect(settings.hasChosenBackupFolder())
+		#expect(settings.backupFolder()?.standardizedFileURL.path == shared.standardizedFileURL.path)
+	}
+
+	@Test func noFolderIsKnownUntilOneIsChosen() throws {
+		let suite = "veritas-settings-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+
+		#expect(settings.backupFolder() == nil)
+		#expect(!settings.hasChosenBackupFolder())
+		#expect(settings.ownBackupFolder(for: URL(filePath: "/tmp/budgets/any", directoryHint: .isDirectory)) == nil)
 	}
 }

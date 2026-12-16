@@ -138,8 +138,10 @@ private final class Recorder: ChangeListener, @unchecked Sendable {
 	let folder = scratch.url.appending(path: "Backups")
 	try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 	try session.setBackupFolder(folder: folder.path)
-	let file = try session.backUpNow()
-	#expect(try session.state().lastBackup?.file == file)
+	let info = try session.backUpNow(today: "2026-12-14", device: "Test Mac")
+	#expect(try session.state().lastBackup == info)
+	#expect(info.problem == nil)
+	#expect(info.document?.hasSuffix(".veritas") == true)
 }
 
 @Test func creatingABudgetStartsItWithItsAccounts() async throws {

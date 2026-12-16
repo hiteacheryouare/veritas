@@ -4,7 +4,7 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// Backups to a folder you choose (R-REL-4) and local snapshots (R-REL-3).
+/// Backups to the folders you choose (R-REL-4) and local snapshots (R-REL-3).
 struct BackupSettingsView: View {
 	let settings: BudgetSettingsModel
 	@State private var restoring: SnapshotInfo?
@@ -14,7 +14,7 @@ struct BackupSettingsView: View {
 			backups
 			HStack {
 				Button("Back up now", action: backUpNow)
-					.disabled(settings.backup.folder == nil || settings.isBackingUp)
+					.disabled(settings.folderState.url == nil || settings.isBackingUp)
 					.accessibilityIdentifier("settings.backUpNow")
 				if settings.isBackingUp {
 					ProgressView().controlSize(.small)
@@ -50,16 +50,33 @@ struct BackupSettingsView: View {
 		GroupedRows {
 			LabeledRow("Folder") {
 				HStack(spacing: Spacing.s2) {
-					Text(settings.backup.folder.map(\.displayPath) ?? "None")
+					Text(folderText)
 						.foregroundStyle(.textSecondary)
 						.lineLimit(1)
 						.truncationMode(.middle)
 						.accessibilityIdentifier("settings.backupFolder")
-					Button("Choose…", action: chooseFolder)
+					Button("Choose…", action: chooseOwnFolder)
 						.accessibilityIdentifier("settings.chooseBackupFolder")
+					if settings.hasOwnFolder {
+						Button("Use default") { Task { await settings.chooseBackupFolder(nil) } }
+							.accessibilityIdentifier("settings.useDefaultBackupFolder")
+					}
 				}
 			}
 			.settingsTarget("backups.folder")
+			Divider().padding(.leading, Spacing.s4)
+			LabeledRow("Default folder") {
+				HStack(spacing: Spacing.s2) {
+					Text(settings.defaultFolder.map(\.displayPath) ?? "None")
+						.foregroundStyle(.textSecondary)
+						.lineLimit(1)
+						.truncationMode(.middle)
+						.accessibilityIdentifier("settings.defaultBackupFolder")
+					Button("Choose…", action: chooseDefaultFolder)
+						.accessibilityIdentifier("settings.chooseDefaultBackupFolder")
+				}
+			}
+			.settingsTarget("backups.defaultFolder")
 			Divider().padding(.leading, Spacing.s4)
 			LabeledRow("Schedule") {
 				Picker("Schedule", selection: Binding(get: { settings.schedule }, set: settings.setSchedule)) {
@@ -89,6 +106,14 @@ struct BackupSettingsView: View {
 		}
 	}
 
+	private var folderText: String {
+		switch settings.folderState {
+		case .folder(let folder): folder.displayPath
+		case .unavailable: "Not available"
+		case .none: "None"
+		}
+	}
+
 	private func backUpNow() {
 		Task {
 			guard let problem = await settings.backUpNow() else { return }
@@ -96,19 +121,17 @@ struct BackupSettingsView: View {
 		}
 	}
 
-	private func chooseFolder() {
-		if let folder = LaunchEnvironment.backupFolderWithoutPanel {
-			Task { await settings.chooseBackupFolder(folder) }
-			return
-		}
-		let panel = NSOpenPanel()
-		panel.canChooseDirectories = true
-		panel.canChooseFiles = false
-		panel.canCreateDirectories = true
-		panel.prompt = "Choose"
+	private func chooseOwnFolder() {
 		Task {
-			guard await panel.begin() == .OK, let folder = panel.url else { return }
+			guard let folder = await BackupFolderPicker.choose() else { return }
 			await settings.chooseBackupFolder(folder)
+		}
+	}
+
+	private func chooseDefaultFolder() {
+		Task {
+			guard let folder = await BackupFolderPicker.choose() else { return }
+			await settings.chooseDefaultBackupFolder(folder)
 		}
 	}
 }

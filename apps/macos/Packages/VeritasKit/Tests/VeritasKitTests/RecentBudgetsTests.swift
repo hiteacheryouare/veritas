@@ -296,12 +296,9 @@ struct RecentBudgetsTests {
 		let settings = InMemoryBudgetSettings()
 		var packet = StatementPacket.standard()
 		packet.addPreface()
-		let backups = URL(filePath: "/tmp/backups", directoryHint: .isDirectory)
 		for name in ["a", "b"] {
 			let folder = Self.document(name)
 			for year in [2025, 2026] { settings.setStatementPacket(packet, for: folder, year: year) }
-			try settings.rememberBackupFolder(backups, for: folder)
-			settings.setBackupSchedule(.daily, for: folder)
 			settings.setCollapsedGroups(["housing"], for: folder)
 			settings.setPins([.goal(id: "g")], for: folder)
 		}
@@ -310,13 +307,9 @@ struct RecentBudgetsTests {
 		await model.confirmDeletion(model.pendingDeletion!)
 		#expect(settings.statementPacket(for: Self.document("a"), year: 2025) == nil)
 		#expect(settings.statementPacket(for: Self.document("a"), year: 2026) == nil)
-		#expect(settings.backupFolder(for: Self.document("a")) == nil)
-		#expect(settings.backupSchedule(for: Self.document("a")) == .off)
 		#expect(settings.collapsedGroups(for: Self.document("a")).isEmpty)
 		#expect(settings.pins(for: Self.document("a")).isEmpty)
 		#expect(settings.statementPacket(for: Self.document("b"), year: 2026) == packet)
-		#expect(settings.backupFolder(for: Self.document("b")) == backups)
-		#expect(settings.backupSchedule(for: Self.document("b")) == .daily)
 		#expect(settings.collapsedGroups(for: Self.document("b")) == ["housing"])
 		#expect(settings.pins(for: Self.document("b")).count == 1)
 	}

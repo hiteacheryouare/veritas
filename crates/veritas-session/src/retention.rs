@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::path::Path;
 
 use chrono::{DateTime, Datelike, TimeDelta, Timelike, Utc};
 
@@ -31,9 +30,10 @@ impl Default for RetentionPolicy {
 }
 
 #[derive(Clone, Copy)]
-enum Tier {
+pub(crate) enum Tier {
 	Hour,
 	Day,
+	Week,
 	Month,
 }
 
@@ -41,8 +41,39 @@ fn period(tier: Tier, at: DateTime<Utc>) -> (i32, u32, u32, u32) {
 	match tier {
 		Tier::Hour => (at.year(), at.month(), at.day(), at.hour()),
 		Tier::Day => (at.year(), at.month(), at.day(), 0),
+		Tier::Week => {
+			let week = at.iso_week();
+			(week.year(), week.week(), 0, 0)
+		}
 		Tier::Month => (at.year(), at.month(), 0, 0),
 	}
+}
+
+/// Which of `moments` (newest first) survive `tiers`: for each tier, the
+/// newest moment of each of its most recent periods that has one. Returns
+/// indexes into `moments`.
+pub(crate) fn newest_of_each_period(
+	moments: &[DateTime<Utc>],
+	tiers: &[(Tier, usize)],
+) -> BTreeSet<usize> {
+	let mut keep = BTreeSet::new();
+	for &(tier, limit) in tiers {
+		let mut periods = 0;
+		let mut current = None;
+		for (index, &moment) in moments.iter().enumerate() {
+			let this = period(tier, moment);
+			if current == Some(this) {
+				continue;
+			}
+			if periods == limit {
+				break;
+			}
+			periods += 1;
+			current = Some(this);
+			keep.insert(index);
+		}
+	}
+	keep
 }
 
 /// The snapshots a prune at `now` should delete, newest first. The newest
@@ -55,48 +86,38 @@ pub fn expired(
 	let mut newest_first: Vec<&Snapshot> = snapshots.iter().collect();
 	newest_first.sort_by(|a, b| (b.taken_at, &b.path).cmp(&(a.taken_at, &a.path)));
 
-	let mut keep: BTreeSet<&Path> = BTreeSet::new();
-	if let Some(newest) = newest_first.first() {
-		keep.insert(&newest.path);
+	let mut keep: BTreeSet<usize> = BTreeSet::new();
+	if !newest_first.is_empty() {
+		keep.insert(0);
 	}
 	let window = TimeDelta::days(policy.operation_days);
-	for snapshot in &newest_first {
+	for (index, snapshot) in newest_first.iter().enumerate() {
 		if !snapshot.reason.is_routine() && now - snapshot.taken_at < window {
-			keep.insert(&snapshot.path);
+			keep.insert(index);
 		}
 	}
-	for (tier, limit) in [
-		(Tier::Hour, policy.hourly),
-		(Tier::Day, policy.daily),
-		(Tier::Month, policy.monthly),
-	] {
-		let mut periods = 0;
-		let mut current = None;
-		for snapshot in &newest_first {
-			let this = period(tier, snapshot.taken_at);
-			if current == Some(this) {
-				continue;
-			}
-			if periods == limit {
-				break;
-			}
-			periods += 1;
-			current = Some(this);
-			keep.insert(&snapshot.path);
-		}
-	}
+	let moments: Vec<DateTime<Utc>> = newest_first.iter().map(|s| s.taken_at).collect();
+	keep.extend(newest_of_each_period(
+		&moments,
+		&[
+			(Tier::Hour, policy.hourly),
+			(Tier::Day, policy.daily),
+			(Tier::Month, policy.monthly),
+		],
+	));
 
 	newest_first
 		.into_iter()
-		.filter(|snapshot| !keep.contains(snapshot.path.as_path()))
-		.cloned()
+		.enumerate()
+		.filter(|(index, _)| !keep.contains(index))
+		.map(|(_, snapshot)| snapshot.clone())
 		.collect()
 }
 
 #[cfg(test)]
 mod tests {
 	use std::collections::BTreeMap;
-	use std::path::PathBuf;
+	use std::path::{Path, PathBuf};
 
 	use chrono::TimeZone;
 	use proptest::prelude::*;

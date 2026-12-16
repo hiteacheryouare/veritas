@@ -104,10 +104,24 @@ struct WorkspaceView: View {
 					.motionTransition(.reveal)
 			}
 			if let problem = model.settings?.backup.lastProblem {
-				NoticeBanner(symbol: "exclamationmark.triangle", message: "The last backup failed. \(problem)", actionTitle: "Show settings") {
+				NoticeBanner(symbol: "exclamationmark.triangle", message: BackupWords.lastBackupFailed(problem), actionTitle: "Show settings") {
 					model.go(to: .screen(.settings))
 				}
 				.accessibilityIdentifier("backupBanner")
+				.motionTransition(.reveal)
+			}
+			if model.settings?.needsBackupFolder == true {
+				NoticeBanner(symbol: "externaldrive.badge.exclamationmark", message: BackupWords.folderBanner, actionTitle: BackupWords.folderBannerAction, actionIdentifier: "backupFolderBannerAction") {
+					chooseBackupFolder()
+				}
+				.accessibilityIdentifier("backupFolderBanner")
+				.motionTransition(.reveal)
+			}
+			if model.settings?.folderIsUnavailable == true {
+				NoticeBanner(symbol: "externaldrive.badge.xmark", message: BackupWords.folderUnavailable, actionTitle: BackupWords.folderBannerAction, actionIdentifier: "backupFolderUnavailableAction") {
+					chooseBackupFolder()
+				}
+				.accessibilityIdentifier("backupFolderUnavailableBanner")
 				.motionTransition(.reveal)
 			}
 			if let problem = model.overview?.scheduleProblem {
@@ -134,6 +148,13 @@ struct WorkspaceView: View {
 		}
 	}
 
+	private func chooseBackupFolder() {
+		Task {
+			guard let folder = await BackupFolderPicker.choose() else { return }
+			await model.settings?.chooseFolderFromBanner(folder)
+		}
+	}
+
 	@ViewBuilder private var setupBanner: some View {
 		if model.isSetupPending, model.destination == .screen(.budget) {
 			NoticeBanner(symbol: "tray.and.arrow.down", message: OnboardingWords.Nudge.line, actionTitle: OnboardingWords.Nudge.action) {
@@ -146,7 +167,7 @@ struct WorkspaceView: View {
 
 	/// Which banners show, so the page below settles when one comes or goes.
 	private var banners: [Bool] {
-		[model.readOnly != nil, model.settings?.backup.lastProblem != nil, model.overview?.scheduleProblem != nil, model.overview?.snapshotProblem != nil, isSetupBannerShown, model.withholdingResult != nil]
+		[model.readOnly != nil, model.settings?.backup.lastProblem != nil, model.settings?.needsBackupFolder == true, model.settings?.folderIsUnavailable == true, model.overview?.scheduleProblem != nil, model.overview?.snapshotProblem != nil, isSetupBannerShown, model.withholdingResult != nil]
 	}
 
 	/// The screen for the current destination.

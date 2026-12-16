@@ -96,7 +96,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 	/// commits is saved before anything else happens.
 	private func resume(_ binding: DocumentBinding, at url: URL, landed: DocumentHeader?) async throws -> CoreBudgetSession {
 		let path = workingCopies.folder(for: binding.id).path(percentEncoded: false)
-		let session = CoreBudgetSession(try await Core.cancellable { try await Session.open(directory: path, cancel: $0) })
+		let session = CoreBudgetSession(try await Core.cancellable { try await Session.open(directory: path, cancel: $0) }, workingCopy: (workingCopies, binding.id))
 		do {
 			guard let saver = try await bind(session, to: binding, at: url) else { return session }
 			if let landed {
@@ -139,7 +139,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		} catch FfiError.Invalid(let reason) {
 			throw DocumentError.refused(DocumentWords.refused(name, reason: reason))
 		}
-		let session = CoreBudgetSession(core)
+		let session = CoreBudgetSession(core, workingCopy: (workingCopies, id))
 		let binding = DocumentBinding(
 			id: id,
 			budgetID: header.budgetId,
@@ -231,7 +231,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		try workingCopies.makeRoot()
 		let id = workingCopies.newID()
 		let folder = workingCopies.folder(for: id)
-		let session = CoreBudgetSession(try await build(folder.path(percentEncoded: false)))
+		let session = CoreBudgetSession(try await build(folder.path(percentEncoded: false)), workingCopy: (workingCopies, id))
 		switch try? await session.readOnlyKind() {
 		case .auditFailed?:
 			await session.close()
@@ -319,6 +319,70 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		for binding in bound {
 			workingCopies.remove(id: binding.id)
 		}
+	}
+
+	/// This Mac's working copies, for Settings › Storage. A bound file that
+	/// can't be found is listed too: that is how a working copy left behind
+	/// by Delete… on a drive that wasn't connected gets cleaned up.
+	public func storedBudgets() async -> [StoredBudget] {
+		let library = self
+		return await Task.detached(priority: .userInitiated) {
+			library.workingCopies.all().map { binding in
+				let (url, exists) = library.state(of: binding)
+				let folder = library.workingCopies.folder(for: binding.id)
+				return StoredBudget(
+					id: binding.id,
+					name: DocumentNames.name(of: url),
+					documentPath: url.path(percentEncoded: false),
+					fileExists: exists,
+					lastSaved: binding.lastSavedAt ?? Self.modified(folder.appending(path: "db.sqlite")),
+					bytes: Self.size(of: folder),
+					isOpen: library.workingCopies.isOpen(id: binding.id),
+					hasUnsavedWork: binding.hasUnsavedWork
+				)
+			}
+			.sorted { ($0.name.lowercased(), $0.id) < ($1.name.lowercased(), $1.id) }
+		}.value
+	}
+
+	/// Deletes the working copy, binding, lock and snapshots, and nothing
+	/// else: the `.veritas` file is where it was, and the old container
+	/// budgets folder is never looked at.
+	public func removeFromThisMac(id: String) async throws {
+		guard !id.contains("/"), let binding = workingCopies.binding(id: id) else { return }
+		guard !workingCopies.isOpen(id: id) else {
+			throw DocumentError.io(DocumentWords.stillOpen)
+		}
+		let (url, exists) = state(of: binding)
+		if binding.hasUnsavedWork, exists {
+			throw DocumentError.io(DocumentWords.unsavedWork(DocumentNames.name(of: url)))
+		}
+		workingCopies.remove(id: id)
+	}
+
+	/// Where the binding's file is, and whether it's there. The bookmark's
+	/// scope is held while asking, since the sandbox answers "no" about a file it hasn't granted.
+	private func state(of binding: DocumentBinding) -> (url: URL, exists: Bool) {
+		let resolved = try? files.resolve(binding.bookmark)
+		let url = resolved?.url ?? binding.documentURL
+		let accessing = resolved != nil && files.startAccessing(url)
+		defer { if accessing { files.stopAccessing(url) } }
+		return (url, files.exists(url))
+	}
+
+	private static func modified(_ url: URL) -> Date? {
+		(try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false)))?[.modificationDate] as? Date
+	}
+
+	private static func size(of folder: URL) -> Int64 {
+		let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileSizeKey]
+		guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys) else { return 0 }
+		var total: Int64 = 0
+		for case let file as URL in files where file.pathExtension != "partial" {
+			let values = try? file.resourceValues(forKeys: Set(keys))
+			total += Int64(values?.totalFileAllocatedSize ?? values?.fileSize ?? 0)
+		}
+		return total
 	}
 
 	/// Opens and closes every working copy a crash left with unsaved

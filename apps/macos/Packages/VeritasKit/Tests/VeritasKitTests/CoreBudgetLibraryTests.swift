@@ -66,7 +66,7 @@ struct CoreBudgetLibraryTests {
 	@MainActor
 	@Test func anImportedBudgetIsThereTheNextTimeTheAppOpens() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
-		let suite = "veritas-relaunch-tests"
+		let suite = "veritas-relaunch-tests-\(UUID().uuidString)"
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defer { defaults.removePersistentDomain(forName: suite) }
 		defaults.removePersistentDomain(forName: suite)

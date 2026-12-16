@@ -13,6 +13,7 @@ struct OnboardingFlowTests {
 
 	init() {
 		defaults = UserDefaults(suiteName: suite)!
+		try? settings.rememberBackupFolder(URL(filePath: "/backups"))
 		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults))
 	}
 

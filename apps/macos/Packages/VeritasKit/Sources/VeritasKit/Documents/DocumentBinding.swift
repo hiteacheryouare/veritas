@@ -37,6 +37,13 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 	/// crash is saved first on the next open.
 	public var closedCleanly: Bool
 	public var stopped: DocumentStop?
+	/// The `.veritas` copies this Mac's backups wrote and that are still in
+	/// their folders, newest first. A backup restored beside its budget
+	/// carries one of their generations, so it opens as a copy and not as
+	/// another Mac's work.
+	public var backups: [BackupMark]?
+	/// When this Mac last saved the file, for Settings › Storage.
+	public var lastSavedAt: Date?
 
 	public init(
 		id: String,
@@ -47,7 +54,9 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 		pendingGeneration: String? = nil,
 		lineage: [String] = [],
 		closedCleanly: Bool = false,
-		stopped: DocumentStop? = nil
+		stopped: DocumentStop? = nil,
+		backups: [BackupMark]? = nil,
+		lastSavedAt: Date? = nil
 	) {
 		self.id = id
 		self.budgetID = budgetID
@@ -58,16 +67,64 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 		self.lineage = lineage
 		self.closedCleanly = closedCleanly
 		self.stopped = stopped
+		self.backups = backups
+		self.lastSavedAt = lastSavedAt
 	}
 
 	public var documentURL: URL { URL(filePath: documentPath) }
+
+	/// The working copy may hold commits the file lacks: it wasn't closed with
+	/// every commit saved, or saving to the file was stopped.
+	public var hasUnsavedWork: Bool { !closedCleanly || stopped != nil }
 
 	/// The file name without `.veritas`, which is the budget's name.
 	public var name: String { DocumentNames.name(of: documentURL) }
 
 	/// Whether the file whose lineage this is has carried `generation`.
 	public func hasSeen(_ generation: String) -> Bool {
-		lineage.contains(generation)
+		lineage.contains(generation) || backups?.contains { $0.generation == generation } == true
+	}
+
+	/// A backup wrote a copy under `generation` on `day` into `folder`. It
+	/// replaces that day's copy in that folder, and the copies the run's
+	/// pruning deleted are forgotten, so the memory follows what the tiers
+	/// keep (a monthly backup stays for a year or more) and not a count of runs.
+	/// A folder beside `folder` is that budget's folder from before a rename,
+	/// whose files were renamed into this one, so its marks move here.
+	public mutating func rememberBackup(generation: String, day: String, folder: String, pruned: [String]) {
+		let root = URL(filePath: folder).deletingLastPathComponent().path(percentEncoded: false)
+		var marks = (backups ?? []).map { mark in
+			var mark = mark
+			if mark.folder != folder, URL(filePath: mark.folder).deletingLastPathComponent().path(percentEncoded: false) == root {
+				mark.folder = folder
+			}
+			return mark
+		}
+		marks = marks.filter { mark in
+			!(mark.folder == folder && (mark.day == day || pruned.contains(mark.day)))
+		}
+		marks.append(BackupMark(day: day, folder: folder, generation: generation))
+		marks.sort { ($0.day, $0.folder) > ($1.day, $1.folder) }
+		backups = Array(marks.prefix(Self.backupMemory))
+	}
+
+	/// Far more than the tiers keep at once for any one folder (7 days, 4
+	/// weeks and 12 months), so a folder that was changed still has its old copies remembered.
+	static let backupMemory = 200
+}
+
+/// One `.veritas` backup copy: when it was made, where, and the generation it carries.
+public struct BackupMark: Codable, Hashable, Sendable {
+	public var day: String
+	public var folder: String
+	public var generation: String
+
+	var key: String { "\(folder)|\(day)|\(generation)" }
+
+	public init(day: String, folder: String, generation: String) {
+		self.day = day
+		self.folder = folder
+		self.generation = generation
 	}
 }
 
@@ -148,6 +205,39 @@ public struct BindingStore: Sendable {
 	public func remove(id: String) {
 		try? FileManager.default.removeItem(at: folder(for: id))
 	}
+
+	/// Whether a window of this app has the working copy open, for writing or
+	/// read-only, or another process holds its writer lock (a BSD `flock`,
+	/// as the core takes it).
+	public func isOpen(id: String) -> Bool {
+		OpenWorkingCopies.isOpen(folder(for: id)) || holdsWriterLock(id: id)
+	}
+
+	/// A window opened the working copy.
+	func enter(id: String) {
+		OpenWorkingCopies.enter(folder(for: id))
+	}
+
+	func leave(id: String) {
+		OpenWorkingCopies.leave(folder(for: id))
+	}
+
+	/// Remembers a backup in the binding, for a window that has no saver,
+	/// such as a read-only one.
+	func rememberBackup(id: String, generation: String, day: String, folder: String, pruned: [String]) {
+		guard var binding = binding(id: id) else { return }
+		binding.rememberBackup(generation: generation, day: day, folder: folder, pruned: pruned)
+		try? save(binding)
+	}
+
+	private func holdsWriterLock(id: String) -> Bool {
+		let descriptor = open(folder(for: id).appending(path: "veritas.lock").path(percentEncoded: false), O_RDWR)
+		guard descriptor >= 0 else { return false }
+		defer { close(descriptor) }
+		guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else { return true }
+		flock(descriptor, LOCK_UN)
+		return false
+	}
 }
 
 public enum DocumentNames {
@@ -191,5 +281,28 @@ public enum DocumentError: Error, Equatable, Sendable {
 public enum DeviceName {
 	public static var current: String {
 		(SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? "Mac"
+	}
+}
+
+/// The windows of this process that have a working copy open. A read-only
+/// window holds no lock, so the writer lock alone can't say a copy is in use.
+enum OpenWorkingCopies {
+	private static let lock = NSLock()
+	nonisolated(unsafe) private static var counts: [String: Int] = [:]
+
+	static func enter(_ folder: URL) {
+		lock.withLock { counts[folder.standardizedFileURL.path, default: 0] += 1 }
+	}
+
+	static func leave(_ folder: URL) {
+		lock.withLock {
+			let key = folder.standardizedFileURL.path
+			guard let count = counts[key] else { return }
+			counts[key] = count > 1 ? count - 1 : nil
+		}
+	}
+
+	static func isOpen(_ folder: URL) -> Bool {
+		lock.withLock { counts[folder.standardizedFileURL.path] != nil }
 	}
 }
