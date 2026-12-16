@@ -147,8 +147,12 @@ impl Backend for ReadPath {
 		<veritas_actual::Store as Backend>::create(dir, budget, today)
 	}
 
-	fn import_actual_zip(zip: &Path, dir: &Path) -> Result<(), CoreError> {
-		<veritas_actual::Store as Backend>::import_actual_zip(zip, dir)
+	fn import_actual_zip(
+		zip: &Path,
+		dir: &Path,
+		today: veritas_domain::CivilDate,
+	) -> Result<(), CoreError> {
+		<veritas_actual::Store as Backend>::import_actual_zip(zip, dir, today)
 	}
 
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError> {

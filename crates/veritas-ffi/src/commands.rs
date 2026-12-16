@@ -358,6 +358,54 @@ pub enum Command {
 		account_id: String,
 		label: String,
 	},
+	/// v61, VAL-2 and VAL-12.4: states the asset's value at the end of
+	/// `date`. A value already on that date is replaced, keeping its history
+	/// entry. The first value on an account whose kind is unset sets it to
+	/// Asset in the same step. `Invalid` with VAL-2's text for a budget
+	/// account, a closed one, one that can't be valued, a future date, a
+	/// value below 0 or a date before the account's first entry.
+	SetAssetValue {
+		account_id: String,
+		date: String,
+		value: i64,
+		note: Option<String>,
+		today: String,
+	},
+	/// v61, VAL-2.7: changes a value's date, amount or note as one edit.
+	/// Moving it onto another value's date replaces that one.
+	EditAssetValue {
+		value_id: String,
+		date: String,
+		value: i64,
+		note: Option<String>,
+		today: String,
+	},
+	/// v61, VAL-3.4: deleting the opening value keeps its amount as a real
+	/// starting balance when anything else depends on it
+	/// (`assetValueDeletePreview` says so first).
+	DeleteAssetValue {
+		value_id: String,
+	},
+	/// v61, VAL-12.1.
+	SetAssetValueCadence {
+		account_id: String,
+		cadence: crate::valuations::ValueCadence,
+	},
+	/// v61, VAL-12.4: one value today per account, as one undo step. Leave
+	/// skipped and blank rows out.
+	UpdateAssetValues {
+		values: Vec<crate::valuations::AccountValue>,
+		today: String,
+	},
+	/// v61, VAL-2.6: the closing value, then the close, as one undo step.
+	/// `closeAccount` refuses a valued account whose balance isn't 0 with
+	/// "Enter its value on the closing date (0 if gone)."; this is the way.
+	CloseValuedAccount {
+		account_id: String,
+		date: String,
+		value: i64,
+		today: String,
+	},
 	/// v9. R-DEBT-1: replaces the terms; a `nil` field clears it.
 	SetLoanTerms {
 		account_id: String,
@@ -1380,6 +1428,57 @@ impl Command {
 			Command::SetLoanTerms { account_id, terms } => {
 				crate::money::set_loan_terms(data, account_id, terms)
 			}
+			Command::SetAssetValue {
+				account_id,
+				date,
+				value,
+				note,
+				today,
+			} => crate::valuations::set_value(
+				data,
+				account_id,
+				date,
+				*value,
+				note.as_deref(),
+				today,
+				now_ms() as i64,
+			),
+			Command::EditAssetValue {
+				value_id,
+				date,
+				value,
+				note,
+				today,
+			} => crate::valuations::edit_value(data, value_id, date, *value, note.as_deref(), today),
+			Command::DeleteAssetValue { value_id } => veritas_session::valuations::delete_value(
+				data,
+				&veritas_domain::ValuationId::new(value_id.as_str()),
+				now_ms() as i64,
+			),
+			Command::SetAssetValueCadence {
+				account_id,
+				cadence,
+			} => veritas_session::valuations::set_cadence(
+				data,
+				&AccountId::new(account_id.as_str()),
+				(*cadence).into(),
+			),
+			Command::UpdateAssetValues { values, today } => {
+				crate::valuations::update_all(data, values, today, now_ms() as i64)
+			}
+			Command::CloseValuedAccount {
+				account_id,
+				date,
+				value,
+				today,
+			} => crate::valuations::close_with_value(
+				data,
+				account_id,
+				date,
+				*value,
+				today,
+				now_ms() as i64,
+			),
 			Command::RecordLoanPayment { payment } => {
 				crate::money::record_loan_payment(data, payment, now_ms())
 			}

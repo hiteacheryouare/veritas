@@ -236,7 +236,7 @@ fn a_failed_self_check_writes_no_zip_but_still_writes_the_document_copy() {
 		.query_row("SELECT id FROM accounts LIMIT 1", [], |row| row.get(0))
 		.unwrap();
 	conn.execute(
-		"INSERT INTO account_types (account_id, type) VALUES (?1, 'savings')",
+		"INSERT INTO actual_account_types (account_id, type) VALUES (?1, 'savings')",
 		[account],
 	)
 	.unwrap();

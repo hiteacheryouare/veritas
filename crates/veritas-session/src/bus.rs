@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use veritas_domain::{
 	BudgetData, Change, CivilDate, CoreError, EntityRef, ReadOnlyReason, Row, Store,
-	StoreTransaction,
+	StoreTransaction, TransactionId, ValueUpdates,
 };
 
 use crate::lock::WriterLock;
@@ -101,6 +101,15 @@ impl ChangeSet {
 			entities: changes.iter().map(Change::entity).collect(),
 			everything: false,
 		}
+	}
+
+	/// A commit's changes, plus the derived value-update rows (VAL-3) it
+	/// added, removed or moved, which views refetch like any row.
+	fn of_commit(commit: &Commit) -> Self {
+		let mut set = ChangeSet::of(&commit.changes);
+		set.entities
+			.extend(commit.derived.iter().cloned().map(EntityRef::Transaction));
+		set
 	}
 
 	pub fn everything() -> Self {
@@ -229,6 +238,8 @@ impl<S: Store> CommandBus<S> {
 		&self.listeners
 	}
 
+	/// The budget with its derived value-update rows materialized (VAL-3),
+	/// which every read sees and no command may write.
 	pub fn data(&self) -> &BudgetData {
 		&self.data
 	}
@@ -296,7 +307,7 @@ impl<S: Store> CommandBus<S> {
 		follow: impl FnOnce(&BudgetData, &ChangeSet) -> Result<Vec<Row>, CoreError>,
 	) -> Result<ChangeSet, CoreError> {
 		self.ensure_writable()?;
-		let changes = transact_then(
+		let commit = transact_then(
 			&mut self.data,
 			&mut self.store,
 			rows.into_iter().map(Intent::Put),
@@ -305,12 +316,15 @@ impl<S: Store> CommandBus<S> {
 				Ok(follow_rows.into_iter().map(Intent::Put).collect())
 			},
 		)?;
-		if changes.is_empty() {
+		if commit.changes.is_empty() {
 			return Ok(ChangeSet::default());
 		}
-		let changed = ChangeSet::of(&changes);
+		let changed = ChangeSet::of_commit(&commit);
 		if let Undo::Step(name) = undo {
-			self.undo.push(Step { name, changes });
+			self.undo.push(Step {
+				name,
+				changes: commit.changes,
+			});
 			self.redo.clear();
 		}
 		self.notify(&changed);
@@ -322,12 +336,12 @@ impl<S: Store> CommandBus<S> {
 	/// as they are.
 	pub fn perform_rows_outside_undo(&mut self, rows: Vec<Row>) -> Result<ChangeSet, CoreError> {
 		self.ensure_writable()?;
-		let changes = transact(
+		let commit = transact(
 			&mut self.data,
 			&mut self.store,
 			rows.into_iter().map(Intent::Put),
 		)?;
-		let changed = ChangeSet::of(&changes);
+		let changed = ChangeSet::of_commit(&commit);
 		self.notify(&changed);
 		Ok(changed)
 	}
@@ -342,8 +356,8 @@ impl<S: Store> CommandBus<S> {
 			&mut self.store,
 			step.changes.iter().rev().map(Intent::Undo),
 		) {
-			Ok(changes) => {
-				let changed = ChangeSet::of(&changes);
+			Ok(commit) => {
+				let changed = ChangeSet::of_commit(&commit);
 				self.redo.push(step);
 				self.notify(&changed);
 				Ok(changed)
@@ -365,8 +379,8 @@ impl<S: Store> CommandBus<S> {
 			&mut self.store,
 			step.changes.iter().map(Intent::Redo),
 		) {
-			Ok(changes) => {
-				let changed = ChangeSet::of(&changes);
+			Ok(commit) => {
+				let changed = ChangeSet::of_commit(&commit);
 				self.undo.push(step);
 				self.notify(&changed);
 				Ok(changed)
@@ -398,22 +412,36 @@ impl<S: Store> CommandBus<S> {
 	}
 }
 
+/// What one commit wrote, and the derived rows it moved in memory.
+struct Commit {
+	changes: Vec<Change>,
+	derived: Vec<TransactionId>,
+}
+
+/// VAL-3.9: a value-update row is derived from its valuation, never typed.
+pub const VALUE_UPDATE_IS_DERIVED: &str =
+	"This row is a value update. Change the account's value instead.";
+
 /// Each change is built against memory as it stands, written to storage, then
 /// applied to memory. Any failure puts memory back exactly as it was.
 fn transact<'a, S: Store>(
 	data: &mut BudgetData,
 	store: &mut S,
 	intents: impl IntoIterator<Item = Intent<'a>>,
-) -> Result<Vec<Change>, CoreError> {
+) -> Result<Commit, CoreError> {
 	transact_then(data, store, intents, |_, _| Ok(Vec::new()))
 }
 
+/// After the writes, the derived value-update rows are worked out from the
+/// result; a budget they can't be derived for (a sum that overflows) is
+/// refused before anything commits. Only after the commit does memory take
+/// the new derived rows, which storage never holds.
 fn transact_then<'a, S: Store>(
 	data: &mut BudgetData,
 	store: &mut S,
 	intents: impl IntoIterator<Item = Intent<'a>>,
 	follow: impl FnOnce(&BudgetData, &[Change]) -> Result<Vec<Intent<'a>>, CoreError>,
-) -> Result<Vec<Change>, CoreError> {
+) -> Result<Commit, CoreError> {
 	let mut transaction = store.begin()?;
 	let mut applied: Vec<Change> = Vec::new();
 	let mut write = |data: &mut BudgetData,
@@ -427,6 +455,11 @@ fn transact_then<'a, S: Store>(
 			if change.is_noop() {
 				continue;
 			}
+			if let EntityRef::Transaction(id) = change.entity()
+				&& data.value_updates.contains_key(&id)
+			{
+				return Err(CoreError::Invalid(VALUE_UPDATE_IS_DERIVED.to_owned()));
+			}
 			transaction.apply(&change)?;
 			change.apply(data);
 			applied.push(change);
@@ -435,18 +468,30 @@ fn transact_then<'a, S: Store>(
 	};
 	let written = write(data, &mut applied, intents.into_iter().collect())
 		.and_then(|()| follow(data, &applied))
-		.and_then(|more| write(data, &mut applied, more));
-	if let Err(error) = written {
-		revert(data, &applied);
-		// The write already failed; that error is the one worth reporting.
-		let _ = transaction.rollback();
-		return Err(error);
-	}
+		.and_then(|more| write(data, &mut applied, more))
+		.and_then(|()| ValueUpdates::plan(data));
+	let updates = match written {
+		Ok(updates) => updates,
+		Err(error) => {
+			revert(data, &applied);
+			// The write already failed; that error is the one worth reporting.
+			let _ = transaction.rollback();
+			return Err(error);
+		}
+	};
 	if let Err(error) = transaction.commit() {
 		revert(data, &applied);
 		return Err(error);
 	}
-	Ok(applied)
+	let derived = if applied.is_empty() {
+		Vec::new()
+	} else {
+		updates.apply(data)
+	};
+	Ok(Commit {
+		changes: applied,
+		derived,
+	})
 }
 
 fn revert(data: &mut BudgetData, applied: &[Change]) {

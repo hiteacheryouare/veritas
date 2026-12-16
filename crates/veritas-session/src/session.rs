@@ -51,6 +51,11 @@ pub trait Backend: Store + Sized {
 	/// Why the file itself can't be written, read from a read-only open: an
 	/// Actual file from a newer Actual, or a native one from a newer Veritas.
 	fn read_only_reason(&self) -> Result<Option<ReadOnlyReason>, CoreError>;
+	/// Whether opening the file for writing would migrate its schema, which
+	/// the session snapshots first (D85 Phase C). An Actual file never does.
+	fn needs_migration(_db: &Path) -> Result<bool, CoreError> {
+		Ok(false)
+	}
 	/// What `PRAGMA quick_check` reports, fast enough to run while opening.
 	/// Empty means the file looks sound.
 	fn quick_problems(&self) -> Result<Vec<String>, CoreError>;
@@ -79,7 +84,7 @@ pub trait Backend: Store + Sized {
 	/// Builds a budget from an Actual export in `dir`, which doesn't exist
 	/// yet, the same way. The zip is only read. A copy SQLite finds damaged
 	/// is `AuditFailed`.
-	fn import_actual_zip(zip: &Path, dir: &Path) -> Result<(), CoreError>;
+	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate) -> Result<(), CoreError>;
 	/// Replays what a killed writer left in the journal, without switching the
 	/// file's journal mode. Only called while holding the writer lock.
 	fn recover_after_crash(db: &Path) -> Result<(), CoreError>;
@@ -300,8 +305,9 @@ impl<B: Backend> Session<B> {
 		options: SessionOptions,
 		cancel: &CancelToken,
 	) -> Result<Self, CoreError> {
+		let today = CivilDate::from((options.clock)().date_naive());
 		build_aside(budget_dir, "importing", cancel, |inner| {
-			B::import_actual_zip(zip, inner)
+			B::import_actual_zip(zip, inner, today)
 		})?;
 		let mut session = Session::open_unchecked(budget_dir, options)?;
 		// R-REL-3: the budget as it arrived from Actual, before any edit. The
@@ -1175,8 +1181,12 @@ fn open_bus<B: Backend>(
 				(None, Some(lock)) => Permit::Write(lock),
 				(reason, _) => Permit::ReadOnly(reason.unwrap_or(without_lock)),
 			};
+			let data = match veritas_domain::materialize(loaded.data) {
+				Ok(data) => data,
+				Err(error) => return Err((error, listeners)),
+			};
 			Ok((
-				CommandBus::with_listeners(loaded.data, backend, permit, listeners),
+				CommandBus::with_listeners(data, backend, permit, listeners),
 				loaded.report,
 			))
 		}
@@ -1225,6 +1235,9 @@ fn open_backend<B: Backend>(
 	writable: bool,
 	without_lock: ReadOnlyReason,
 ) -> Result<(B, Loaded, Option<ReadOnlyReason>), CoreError> {
+	if writable && B::needs_migration(db)? {
+		migrate_after_snapshot::<B>(db)?;
+	}
 	let (reader, loaded, reason) = match inspect::<B>(db) {
 		// A process killed mid-write can leave a WAL that only a read-write
 		// connection may recover. The writer lock means no other writer is
@@ -1250,6 +1263,21 @@ fn open_backend<B: Backend>(
 		}
 		Err(error) => Err(error),
 	}
+}
+
+/// D85 Phase C: a working copy from an earlier Veritas is copied into its
+/// snapshots before its schema moves forward, so the restore list holds the
+/// budget as it was. A snapshot that fails stops the open: nothing is
+/// migrated without one.
+fn migrate_after_snapshot<B: Backend>(db: &Path) -> Result<(), CoreError> {
+	let snapshots = db
+		.parent()
+		.map(|dir| dir.join(SNAPSHOTS_DIR))
+		.ok_or_else(|| CoreError::Internal("the working copy has no folder".to_owned()))?;
+	let now = DateTime::<Utc>::from(SystemTime::now());
+	take_snapshot(db, &snapshots, SnapshotReason::VersionChange, now)?;
+	drop(B::open(db, StoreAccess::ReadWrite)?);
+	Ok(())
 }
 
 pub(crate) fn budget_name(dir: &Path) -> Result<Option<String>, CoreError> {

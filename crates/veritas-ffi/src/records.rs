@@ -89,6 +89,8 @@ pub enum EntityKind {
 	/// v53. The budget's number-format preferences, currency included: one
 	/// row, with no `id`.
 	Format,
+	/// v61. A value stated for an asset (D88); `id` is the valuation's id.
+	AssetValuation,
 }
 
 /// One changed row. `id` is the row's id, absent for a month's hold;
@@ -148,6 +150,7 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::Scenario(id) => row(EntityKind::Scenario, id),
 			CoreEntity::WidgetOverride(id) => row(EntityKind::WidgetOverride, id),
 			CoreEntity::MigrationApplied(key) => row(EntityKind::MigrationRecord, key),
+			CoreEntity::AssetValuation(id) => row(EntityKind::AssetValuation, id),
 			CoreEntity::AccountIdentity(id) => row(EntityKind::AccountIdentity, id),
 			CoreEntity::CategoryEmoji(id) => row(EntityKind::CategoryEmoji, id),
 			CoreEntity::ImportSource(id) => row(EntityKind::ImportSource, id),
@@ -543,6 +546,17 @@ pub enum AuditCheck {
 	/// holds the counts. Never makes the budget read-only, and goes once
 	/// `dismissOldScaleNotice` stamps the budget.
 	OldScaleAmounts,
+	/// v61, VAL-11.4: an Actual import set this value from the file's
+	/// balance. `id` is the valuation, `related` its account.
+	ValueNeedsReview,
+	/// v61, VAL-11.6: a value on an account that can't be valued.
+	ValuationNotApplied,
+	/// v61, VAL-11.3: "Set the account type first."
+	ValuationNeedsAccountType,
+	/// v61, VAL-11.9: a value recovered from its row.
+	ValueUpdateRecovered,
+	/// v61, VAL-11.5: a row with the value-update note that no value owns.
+	UnrecognizedValueUpdate,
 }
 
 impl AuditFinding {
@@ -581,6 +595,11 @@ impl From<&Violation> for AuditFinding {
 			Check::MappingCycle => (AuditCheck::MappingCycle, None),
 			Check::DuplicateBudgetCell => (AuditCheck::DuplicateBudgetCell, None),
 			Check::UnknownTaxBucket => (AuditCheck::UnknownTaxBucket, None),
+			Check::ValueNeedsReview => (AuditCheck::ValueNeedsReview, None),
+			Check::ValuationNotApplied => (AuditCheck::ValuationNotApplied, None),
+			Check::ValuationNeedsAccountType => (AuditCheck::ValuationNeedsAccountType, None),
+			Check::ValueUpdateRecovered => (AuditCheck::ValueUpdateRecovered, None),
+			Check::UnrecognizedValueUpdate => (AuditCheck::UnrecognizedValueUpdate, None),
 		};
 		AuditFinding {
 			check,

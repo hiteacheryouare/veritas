@@ -127,6 +127,12 @@ pub struct RegisterRow {
 	/// show the "estimate" marker until the user edits or clears it.
 	#[uniffi(default = false)]
 	pub is_unconfirmed_estimate: bool,
+	/// v61, VAL-3.9: derived from a stated value. Label it "Value update",
+	/// keep it read-only, and open its value (`assetValueId`) to edit it.
+	#[uniffi(default = false)]
+	pub value_update: bool,
+	#[uniffi(default = None)]
+	pub asset_value_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -378,6 +384,8 @@ impl From<register::RegisterRow> for RegisterRow {
 			needs_actual: row.needs_actual,
 			running_balance: row.running_balance.map(Money::minor),
 			is_unconfirmed_estimate: row.is_unconfirmed_estimate,
+			value_update: row.value_update.is_some(),
+			asset_value_id: row.value_update.map(|id| id.to_string()),
 		}
 	}
 }

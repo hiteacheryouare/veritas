@@ -25,6 +25,10 @@ impl Backend for WorkingCopy {
 		}
 	}
 
+	fn needs_migration(db: &Path) -> Result<bool, CoreError> {
+		WorkingCopy::needs_migration(db)
+	}
+
 	fn read_only_reason(&self) -> Result<Option<ReadOnlyReason>, CoreError> {
 		Ok(match self.access() {
 			StoreAccess::ReadOnly(ReadOnlyReason::NewerVeritasSchema) => {
@@ -90,9 +94,9 @@ impl Backend for WorkingCopy {
 		write_metadata(&copy, dir, None)
 	}
 
-	fn import_actual_zip(zip: &Path, dir: &Path) -> Result<(), CoreError> {
+	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate) -> Result<(), CoreError> {
 		std::fs::create_dir(dir).map_err(io_error("create", dir))?;
-		match veritas_actual::import_actual_zip_as_document(zip, &dir.join(DB_FILE))? {
+		match veritas_actual::import_actual_zip_as_document(zip, &dir.join(DB_FILE), today)? {
 			DocumentImport::Imported(imported) => write_metadata(&imported.working_copy, dir, None),
 			DocumentImport::Refused(report) => Err(CoreError::AuditFailed {
 				violations: report.violations.len(),

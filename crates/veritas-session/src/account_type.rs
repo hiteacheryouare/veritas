@@ -173,6 +173,8 @@ pub struct AccountTypeView {
 	pub has_loan_details: bool,
 	/// Actual's own `accounts.type` text, shown as a plain fact (MIG-11.1).
 	pub actual_type: Option<String>,
+	/// VAL-2.8: it has values, so only asset labels are offered.
+	pub valued: bool,
 }
 
 /// ST-11.8's figures, positive magnitudes over the last 12 months.
@@ -244,6 +246,7 @@ pub fn views(
 			rule: placed.rule,
 			has_loan_details: has_loan_details(data, &account.id),
 			actual_type: data.account_types.get(&account.id).cloned(),
+			valued: crate::valuations::has_valuations(data, &account.id),
 		});
 	}
 	Ok(out)
@@ -274,6 +277,11 @@ pub fn set_account_label(
 	if label.off_budget() != account.off_budget {
 		return Err(CoreError::Invalid(
 			"That type is for the other side of the budget. Move the account first.".to_owned(),
+		));
+	}
+	if label.kind() == AccountKind::Liability && crate::valuations::has_valuations(data, id) {
+		return Err(CoreError::Invalid(
+			crate::valuations::NO_LOAN_LABEL.to_owned(),
 		));
 	}
 	let current = data.account_meta.get(id).cloned().unwrap_or_default();

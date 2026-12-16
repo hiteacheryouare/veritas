@@ -106,6 +106,11 @@ public extension AuditCheck {
 		case .duplicateBudgetCell: "Budget amount stored twice"
 		case .unknownTaxBucket: "Unknown tax bucket"
 		case .oldScaleAmounts: "Amounts saved at an older scale"
+		case .valueNeedsReview: "Value set from the file"
+		case .valuationNotApplied: "Value on an account that can't be valued"
+		case .valuationNeedsAccountType: "Set the account type first"
+		case .valueUpdateRecovered: "Value update recovered from a row"
+		case .unrecognizedValueUpdate: "Row marked as a value update"
 		}
 	}
 }

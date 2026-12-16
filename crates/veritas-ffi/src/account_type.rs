@@ -140,6 +140,7 @@ pub(crate) fn info(view: &AccountTypeView, moved: core::MovedInto) -> AccountTyp
 		actual_type: view.actual_type.clone(),
 		choices: core::offered_labels(view.off_budget)
 			.into_iter()
+			.filter(|label| !view.valued || label.kind() == veritas_domain::AccountKind::Asset)
 			.map(|label| {
 				let account_type = core::AccountType::of_label(label);
 				AccountLabelChoice {

@@ -182,6 +182,7 @@ fn benches(c: &mut Criterion) {
 	let native = match veritas_actual::import_actual_zip_as_document(
 		&fixture(),
 		&root.join("native.veritas-wc"),
+		CivilDate::new(2026, 11, 15).unwrap(),
 	)
 	.unwrap()
 	{
