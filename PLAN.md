@@ -21,7 +21,7 @@ The run is **done** when Phase 3's shadow run passes and Ryan has been asked for
 
 | Role | Who | Does | Never |
 |---|---|---|---|
-| **Architect** | A code writer assigned to Phase 0 and to contract changes afterward | Scaffolding, contracts, ADRs, the "Actual bump" playbook; reviews every `contract`-labeled PR | Implements workstream features itself after Phase 0 |
+| **Architect** | A code writer assigned to Phase 0 and to contract changes afterward | Scaffolding, contracts, ADRs, the "Actual bump" playbook; drafts contract changes; the code reviewer checks every `contract`-labeled PR (Ryan, 2026-12-15) | Implements workstream features itself after Phase 0 |
 | **Code writers** | One per active workstream | Implement their workstream's brief on branch `ws/<id>` in their own worktree; open PRs; write unit tests alongside code | Merge their own PRs; edit outside their ownership |
 | **Code reviewers** | Reviewer pool | Review every PR against this plan, `AGENTS.md`, and the requirement IDs it claims; check Actual citations (`reference/actual/` file:line) for format and math changes | Approve a PR whose CI is red or whose claimed R-IDs lack tests |
 | **Coverage cowboys** | Test-writer pool | For each PR: write or verify tests that prove the claimed behavior in realistic use (journeys, differential tests against the oracle, crash and fuzz harnesses). They own WS-QA in Phase 3 | Write tests that only check mocks or framework behavior |
@@ -48,7 +48,7 @@ The run is **done** when Phase 3's shadow run passes and Ryan has been asked for
 
 **Fred's specs** are written in Phase 0 (P0.8) and land in `docs/finance/`: `classification.md`, `statements.md`, `tax-buckets.md`, `debt.md`, `forecasting.md` and `starter-categories.md`. Every implementation in those areas cites the spec section it implements.
 
-**Labels:** `finance` (Fred), `contract` (Architect), `file-format` (reviewer must verify against the oracle). Every GitHub PR, issue and comment starts with Ryan's AI-agent note (Appendix C).
+**Labels:** `finance` (Fred), `contract` (reviewer checks the contract and every consumer), `file-format` (reviewer must verify against the oracle). Every GitHub PR, issue and comment starts with Ryan's AI-agent note (Appendix C).
 
 ---
 
@@ -427,7 +427,7 @@ Fixtures:
 - the `veritas_*` schema v1
 - the error taxonomy
 
-Changing a contract takes a PR labeled `contract`, reviewed by the Architect workstream, that updates every consumer.
+Changing a contract takes a PR labeled `contract` that updates every consumer; the code reviewer checks the contract and each consumer.
 
 ---
 
@@ -820,7 +820,7 @@ No third-party Swift packages are planned. Anything not on this list needs Ryan'
 - Comments only for genuinely non-obvious code. No prose walls.
 - CSS (design mockups): no BEM.
 - Ported Actual logic gets an entry in THIRD_PARTY_NOTICES.md.
-- Merge bar: CI green + code reviewer approval + coverage-cowboy tests for every claimed R-ID. PRs labeled `finance` also need Fred. `contract` PRs need the Architect.
+- Merge bar: CI green + code reviewer approval + coverage-cowboy tests for every claimed R-ID. PRs labeled `finance` also need Fred. On `contract` PRs the reviewer also checks the contract and its consumers; no separate Architect sign-off (Ryan, 2026-12-15).
 - Unsure about money semantics (what counts as spending, income, debt, equity, tax)? Ask Fred before writing code, and cite docs/finance/ in the PR.
 - fixtures/private/ is Ryan's real money. Never commit it, upload it, or quote it in PRs, issues or logs.
 - At a 🚦 gate: notify Ryan, pause only work that depends on the gate, continue the rest.
