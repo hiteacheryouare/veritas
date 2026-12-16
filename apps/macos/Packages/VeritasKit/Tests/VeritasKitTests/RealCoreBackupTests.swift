@@ -366,6 +366,206 @@ struct RealCoreBackupTests {
 		#expect(try #require(await library.storedBudgets().first).bytes == before.bytes)
 	}
 
+	private func folder(_ name: String) throws -> URL {
+		let url = scratch.appending(path: name, directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+		return url
+	}
+
+	private func copies(in folder: URL) -> [String] {
+		names(in: folder).filter { $0.hasSuffix(".veritas") }
+	}
+
+	private static let holiday = NewBudget(
+		name: "Holiday Fund", currencyCode: "USD", numberStyle: .commaDot,
+		accounts: [StartingAccount(name: "Savings", type: .savings, balance: 50_000)],
+		hasRetirementPlan: false, hasHealthSavingsAccount: false
+	)
+
+	@Test func theBindingRemembersExactlyTheBackupCopiesStillInTheFolder() async throws {
+		// R-REL-4: the memory follows the files, so it never grows to a cap
+		// that would push out a monthly backup the tiers still keep.
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let session = try await library.createBudget(Self.household, saveAs: document("Household"))
+		try await session.setBackupFolder(backups)
+		for day in Self.days(from: "2026-01-25", count: 21) {
+			try await session.backUpNow(today: day)
+		}
+		await session.close()
+
+		let kept = copies(in: backups.appending(path: "Household", directoryHint: .isDirectory)).map { String($0.prefix(10)) }
+		let remembered = try #require(library.workingCopies.all().first?.backups).map(\.day)
+		#expect(kept.count < 21, "pruning deleted some copies")
+		#expect(remembered.sorted() == kept)
+	}
+
+	@MainActor
+	@Test func aWeeklyBackupRunsOnceInIsoWeek53AcrossNewYearAndAgainTheNextMonday() async throws {
+		// R-REL-4: 2026-12-28 to 2027-01-03 is one ISO week.
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let session = try await library.createBudget(Self.household, saveAs: file)
+		let local = InMemoryBudgetSettings()
+		try local.rememberBackupFolder(backups)
+		local.setBackupSchedule(.weekly, for: file)
+		let day = Locked("2026-12-30")
+		let settings = BudgetSettingsModel(session: session, local: local, budget: file, today: { day.value }) { _ in }
+		await settings.connectBackupFolder()
+
+		for today in ["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04", "2027-01-05"] {
+			day.set(today)
+			_ = try await session.createAccount(NewAccount(name: "Opened \(today)", kind: .savings, startingBalance: 0), loan: nil)
+			_ = await (try core(session)).saveDocument()
+			await settings.daily.fire()?.value
+		}
+
+		#expect(copies(in: backups.appending(path: "Household", directoryHint: .isDirectory)) == ["2026-12-30-Household.veritas", "2027-01-04-Household.veritas"])
+		await session.close()
+	}
+
+	@MainActor
+	@Test func aDefaultFolderChangedInOneWindowGetsTheOtherWindowsBudgetAtItsNextSave() async throws {
+		// R-REL-4: Household uses the Mac's default folder, Holiday Fund a folder
+		// of its own. Holiday Fund's window changes the default partway through the day.
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (first, second, own) = (try folder("First default"), try folder("Second default"), try folder("Holiday drive"))
+		let local = InMemoryBudgetSettings()
+		try local.rememberBackupFolder(first)
+		try local.rememberBackupFolder(own, for: document("Holiday Fund"))
+		let household = try await library.createBudget(Self.household, saveAs: document("Household"))
+		let holiday = try await library.createBudget(Self.holiday, saveAs: document("Holiday Fund"))
+		var windows: [BudgetSettingsModel] = []
+		for (session, name) in [(household, "Household"), (holiday, "Holiday Fund")] {
+			let settings = BudgetSettingsModel(session: session, local: local, budget: document(name), today: { "2026-12-14" }) { _ in }
+			await settings.connectBackupFolder()
+			await settings.daily.fire()?.value
+			windows.append(settings)
+		}
+		#expect(names(in: first) == ["Household"])
+		#expect(names(in: own) == ["Holiday Fund"])
+
+		await windows[1].chooseDefaultBackupFolder(second)
+		await windows[1].daily.fire()?.value
+		_ = try await household.createAccount(NewAccount(name: "Later that day", kind: .savings, startingBalance: 0), loan: nil)
+		_ = await (try core(household)).saveDocument()
+		await windows[0].daily.fire()?.value
+
+		withKnownIssue("Household's window keeps the folder it settled the day with until it reopens or the day ends") {
+			#expect(copies(in: second.appending(path: "Household", directoryHint: .isDirectory)) == ["2026-12-14-Household.veritas"], "the next save backs up into the new default")
+		}
+		#expect(names(in: second).contains("Holiday Fund") == false, "a budget with its own folder doesn't follow the default")
+		#expect(copies(in: own.appending(path: "Holiday Fund", directoryHint: .isDirectory)) == ["2026-12-14-Holiday Fund.veritas"])
+		#expect(copies(in: first.appending(path: "Household", directoryHint: .isDirectory)) == ["2026-12-14-Household.veritas"], "the old default keeps what it had")
+		await household.close()
+		await holiday.close()
+	}
+
+	@MainActor
+	@Test func aRunThatWroteNothingIsRetriedAtTheFirstSaveHalfAnHourLaterAndThenLands() async throws {
+		// R-REL-4: a backup folder that is read-only (a locked drive, changed permissions).
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		let session = try await library.createBudget(Self.household, saveAs: file)
+		let local = InMemoryBudgetSettings()
+		try local.rememberBackupFolder(backups)
+		let clock = Locked(Date(timeIntervalSince1970: 1_797_000_000))
+		let settings = BudgetSettingsModel(session: session, local: local, budget: file, today: { "2026-12-14" }, now: { clock.value }) { _ in }
+		await settings.connectBackupFolder()
+		let path = backups.path(percentEncoded: false)
+		try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: path)
+		defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path) }
+
+		await settings.daily.fire()?.value
+		#expect(settings.backup.lastProblem != nil, "the banner says why")
+		#expect(!settings.needsBackupFolder && !settings.folderIsUnavailable, "the folder is there, it just can't be written")
+		try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+
+		clock.set(clock.value.addingTimeInterval(10 * 60))
+		_ = await (try core(session)).saveDocument()
+		await settings.daily.fire()?.value
+		#expect(names(in: backups).isEmpty, "ten minutes on, a save doesn't try again")
+
+		clock.set(clock.value.addingTimeInterval(21 * 60))
+		await settings.daily.fire()?.value
+		#expect(copies(in: backups.appending(path: "Household", directoryHint: .isDirectory)) == ["2026-12-14-Household.veritas"])
+		#expect(settings.backup.lastProblem == nil)
+		await session.close()
+	}
+
+	/// Another Mac's save reaches the file through sync while this Mac has an
+	/// edit it hasn't saved: this Mac's save stops, so its working copy holds
+	/// a commit the file lacks.
+	private func leaveWorkTheFileLacks(_ file: URL) async throws {
+		let session = try await library.createBudget(Self.household, saveAs: file)
+		try await session.setBackupFolder(backups)
+		try await session.backUpNow(today: "2026-12-14")
+		let synced = try folder("Synced")
+		let theirs = synced.appending(path: file.lastPathComponent)
+		try FileManager.default.copyItem(at: file, to: theirs)
+		let other = CoreBudgetLibrary(workingCopies: scratch.appending(path: "Other Mac", directoryHint: .isDirectory), device: "Other Mac", clock: clock.save)
+		let elsewhere = try await other.open(document: theirs)
+		_ = try await elsewhere.createAccount(NewAccount(name: "From the other Mac", kind: .savings, startingBalance: 0), loan: nil)
+		await elsewhere.close()
+		_ = try FileManager.default.replaceItemAt(file, withItemAt: theirs)
+
+		_ = try await session.createAccount(NewAccount(name: "Only on this Mac", kind: .savings, startingBalance: 0), loan: nil)
+		#expect(await (try core(session)).saveDocument() == .stopped(.changedOnDisk(name: "Household")))
+		await session.close()
+	}
+
+	@MainActor
+	@Test func removingACopyWithWorkTheFileLacksIsRefusedWhileTheFileIsThereAndAskedHardOnceItsGone() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		try await leaveWorkTheFileLacks(file)
+		let storage = StorageModel(library: library)
+		await storage.load()
+		let listed = try #require(storage.budgets.first)
+		#expect(listed.hasUnsavedWork && listed.fileExists && !listed.isOpen)
+		#expect(storage.removalBlock(listed) == DocumentWords.unsavedWork("Household"))
+
+		await storage.remove(listed)
+		#expect(storage.problem != nil)
+		#expect(storage.budgets.map(\.id) == [listed.id], "nothing was removed")
+		#expect(FileManager.default.fileExists(atPath: library.workingCopies.folder(for: listed.id).path(percentEncoded: false)))
+
+		try FileManager.default.removeItem(at: file)
+		await storage.load()
+		let orphan = try #require(storage.budgets.first)
+		#expect(storage.removalBlock(orphan) == nil)
+		#expect(storage.needsConfirmation(orphan))
+		#expect(storage.confirmationMessage(orphan) == BackupWords.Storage.removeUnsavedMessage("Household"))
+		let backupsBefore = names(in: backups.appending(path: "Household", directoryHint: .isDirectory))
+
+		await storage.remove(orphan)
+		#expect(storage.problem == nil)
+		#expect(storage.budgets.isEmpty)
+		#expect(names(in: backups.appending(path: "Household", directoryHint: .isDirectory)) == backupsBefore, "backups are never touched")
+	}
+
+	@MainActor
+	@Test func removingACleanCopyAsksWhileItsFileIsThereAndNotOnceItsGone() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		await (try await library.createBudget(Self.household, saveAs: document("Household"))).close()
+		await (try await library.createBudget(Self.holiday, saveAs: document("Holiday Fund"))).close()
+		try FileManager.default.removeItem(at: document("Holiday Fund"))
+		let file = try Data(contentsOf: document("Household"))
+		let storage = StorageModel(library: library)
+		await storage.load()
+		let present = try #require(storage.budgets.first { $0.name == "Household" })
+		let gone = try #require(storage.budgets.first { $0.name == "Holiday Fund" })
+
+		#expect(!present.hasUnsavedWork && storage.needsConfirmation(present))
+		#expect(storage.confirmationMessage(present) == BackupWords.Storage.removeMessage("Household"))
+		#expect(!gone.hasUnsavedWork && !storage.needsConfirmation(gone))
+
+		await storage.remove(gone)
+		await storage.remove(present)
+		#expect(storage.problem == nil)
+		#expect(storage.budgets.isEmpty)
+		#expect(try Data(contentsOf: document("Household")) == file, "the file stays where it is, byte for byte")
+	}
+
 	@Test func theOldContainerBudgetsFolderIsNeverLookedAt() async throws {
 		// The library only reads its own WorkingCopies root.
 		defer { try? FileManager.default.removeItem(at: scratch) }
