@@ -395,6 +395,7 @@ public final class WorkspaceModel {
 			present(error)
 		}
 		await refresh()
+		readFolderWatchState()
 		if let overview, overview.documentNotice == nil {
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)

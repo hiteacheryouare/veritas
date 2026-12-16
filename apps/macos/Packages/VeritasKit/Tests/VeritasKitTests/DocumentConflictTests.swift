@@ -575,20 +575,21 @@ struct DocumentConflictTests {
 		await (try await library.createBudget(Self.household, saveAs: file)).close()
 		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
 		await model.openDocument(file)
-		model.declineFolder(try #require(model.folderQuestion))
+		let question = try #require(model.folderQuestion)
+		let menuRedrawn = Locked(false)
+		withObservationTracking { _ = model.canWatchFolder } onChange: { menuRedrawn.set(true) }
+		model.declineFolder(question)
 		#expect(library.folderWatchState(for: file) == .declined)
+		#expect(menuRedrawn.value, "the menu item rereads the folder without waiting for a refresh")
 		await model.closeBudget()
 
 		await model.openDocument(file)
 		#expect(model.folderQuestion == nil, "not asked again")
 		#expect(model.canWatchFolder)
 		model.askToWatchFolder()
-		let menuRedrawn = Locked(false)
-		withObservationTracking { _ = model.canWatchFolder } onChange: { menuRedrawn.set(true) }
 		await model.allowFolder(try #require(model.folderQuestion))
 		#expect(library.folderWatchState(for: file) == .watching)
 		#expect(!model.canWatchFolder)
-		#expect(menuRedrawn.value, "the menu item hears that the folder is watched now")
 		await model.closeBudget()
 	}
 
@@ -1595,8 +1596,10 @@ struct DocumentConflictTests {
 		await (try await library.createBudget(Self.household, saveAs: moved)).close()
 		panels.declinesSaveElsewhere = false
 		panels.savesElsewhereAt = moved
+		library.declineFolder(for: moved)
 		await model.saveElsewhere()
 		#expect(model.overview?.documentNotice == nil)
+		#expect(model.folderWatchState == .declined, "the menu item reads the folder the budget is in now")
 		#expect(model.alert == nil)
 		try await add("Holiday", to: try #require(model.session))
 		await model.closeBudget()

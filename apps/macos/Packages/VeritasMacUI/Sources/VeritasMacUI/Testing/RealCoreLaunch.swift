@@ -11,7 +11,9 @@ enum RealCoreLaunch {
 	static let isOn = UserDefaults.standard.bool(forKey: "VeritasRealCore")
 	static let keepsDocuments = UserDefaults.standard.bool(forKey: "VeritasKeepDocuments")
 
-	static let workingCopiesDirectory = scratch("ui-test-working-copies")
+	/// Nested so the library's folder grants and device ID, kept beside the
+	/// working copies, are emptied with them.
+	static let workingCopiesDirectory = scratch("ui-test-library").appending(path: "WorkingCopies", directoryHint: .isDirectory)
 	static let documentsDirectory = scratch("ui-test-documents")
 
 	private static func scratch(_ name: String) -> URL {
