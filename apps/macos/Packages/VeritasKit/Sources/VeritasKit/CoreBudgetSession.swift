@@ -181,6 +181,9 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		await refreshDocumentState()
 		let link = link.value
 		let document = await link?.saver.documentURL ?? documentURL.value
+		// A conflict replaces a reload held for a sheet: once it's resolved,
+		// the file is this Mac's version and nothing is left to reload.
+		if let link, link.conflict.value != nil { link.reload.set(false) }
 		// An edit since the watch looked is saved, and stops, rather than reloaded over.
 		var reloadNeeded = false
 		if let link, link.reload.value, link.conflict.value == nil {

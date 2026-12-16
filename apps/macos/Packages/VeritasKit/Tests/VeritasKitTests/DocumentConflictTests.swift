@@ -1704,7 +1704,7 @@ struct DocumentConflictTests {
 	}
 
 	@MainActor
-	@Test func aReloadHeldForASheetRunsOnceItClosesWithNothingTyped() async throws {
+	@Test func keepingThisMacsVersionAfterAHeldReloadClosesTheConflictSheet() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
 		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
@@ -1718,6 +1718,44 @@ struct DocumentConflictTests {
 		try await watch(session).idle()
 		await model.refresh()
 		await model.reloadSettled()
+		try await add("Typed in the sheet", to: session)
+		model.sheet = nil
+		await model.editingEnded()
+		_ = await saved(session)
+		await model.refresh()
+		#expect(model.conflict != nil)
+
+		// The conflict sheet is itself a sheet on the window.
+		model.isEditingElsewhere = { model.conflict != nil }
+		await model.keep(.thisMac)
+		#expect(model.alert == nil)
+		#expect(model.conflict == nil, "the choice closes the conflict sheet")
+		model.isEditingElsewhere = { false }
+		await model.refresh()
+		await model.reloadSettled()
+		#expect(model.session === session, "no second reload over this Mac's version")
+		let names = try await accounts(session)
+		#expect(names.contains("Typed in the sheet") && !names.contains("From the other Mac"))
+		await model.closeBudget()
+	}
+
+	@MainActor
+	@Test func aReloadHeldForASheetRunsOnceItClosesWithNothingTyped() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		let session = try #require(model.session)
+		model.sheet = .addTransaction
+		let other = try await otherMac.open(document: file)
+		try await add("From the other Mac", to: other)
+		await other.close()
+		watching.send(.changed(file))
+		try await watch(session).idle()
+		#expect(model.overview?.reloadNeeded == false)
+		await model.refresh()
+		await model.reloadSettled()
+		#expect(model.overview?.reloadNeeded == true, "a held reload still leaves the window current")
 
 		model.sheet = nil
 		await model.editingEnded()

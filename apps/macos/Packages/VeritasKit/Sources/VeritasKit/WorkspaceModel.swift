@@ -1333,7 +1333,8 @@ public final class WorkspaceModel {
 		guard reloading == nil, let session else { return }
 		do {
 			let overview = try await session.overview()
-			if overview.reloadNeeded {
+			// A reload held for a sheet still leaves the window current.
+			if overview.reloadNeeded, !holdsReload {
 				await reloadChangedDocument()
 				return
 			}
