@@ -1646,6 +1646,206 @@ struct DocumentConflictTests {
 		#expect(try Data(contentsOf: copy) == damaged)
 		await model.closeBudget()
 	}
+
+	// MARK: Fix round 2, in real journeys
+
+	@MainActor
+	@Test func aReloadFromAnotherMacsSaveNeverClosesASheetThePersonIsTypingIn() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: ScratchPanels(folder: documents))
+		await model.openDocument(file)
+		let session = try #require(model.session)
+		model.sheet = .addTransaction
+		let other = try await otherMac.open(document: file)
+		try await add("From the other Mac", to: other)
+		await other.close()
+
+		watching.send(.changed(file))
+		try await watch(session).idle()
+		await model.refresh()
+		await model.reloadSettled()
+		#expect(model.phase == .open)
+		#expect(model.sheet == .addTransaction, "closing the sheet is how Add says it's done, so the half-typed transaction would look added")
+		await model.closeBudget()
+	}
+
+	/// This Mac's library as it is after quitting and launching again.
+	private func relaunched() -> CoreBudgetLibrary {
+		Self.mac("Test Mac", in: scratch, files: files, watching: watching, clock: clock, leaseClock: leaseClock)
+	}
+
+	@Test func aBudgetFileRewrittenAfterItWasDeletedMidConflictOpensCleanAfterRelaunch() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let theirs = try await otherMacsSave(from: try Data(contentsOf: file))
+		let mine = try await library.open(document: file)
+		try await add("From this Mac", to: mine)
+		await mine.close()
+		try theirs.write(to: file)
+		let session = try await library.open(document: file)
+		try FileManager.default.removeItem(at: file)
+		_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: nil)
+		try await add("Holiday", to: session)
+		await session.close()
+
+		let again = relaunched()
+		await again.recoverUnsavedWork()
+		let reopened = try await again.open(document: file)
+		let overview = try await reopened.overview()
+		#expect(overview.conflict == nil && overview.documentNotice == nil)
+		#expect(Set(overview.accounts.map(\.name)).isSuperset(of: ["From this Mac", "Holiday"]))
+		await reopened.close()
+		#expect(bindings.count == 1 && bindings.allSatisfy { $0.closedCleanly && $0.stopped == nil })
+	}
+
+	@MainActor
+	@Test func aBudgetSavedElsewhereAfterItsFolderWentOpensThereAfterRelaunch() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let trip = documents.appending(path: "Trip", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: trip, withIntermediateDirectories: true)
+		let file = trip.appending(path: "Household.veritas")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let theirs = try await otherMacsSave(from: try Data(contentsOf: file))
+		let mine = try await library.open(document: file)
+		try await add("From this Mac", to: mine)
+		await mine.close()
+		try theirs.write(to: file)
+		let panels = ScratchPanels(folder: documents)
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
+		await model.openDocument(file)
+		try FileManager.default.removeItem(at: trip)
+		let chosen = document("Household, moved")
+		panels.savesElsewhereAt = chosen
+		await model.keep(.thisMac)
+		#expect(model.overview?.documentNotice == nil)
+		try await add("Holiday", to: try #require(model.session))
+		await model.closeBudget()
+
+		let again = relaunched()
+		await again.recoverUnsavedWork()
+		let reopened = try await again.open(document: chosen)
+		let overview = try await reopened.overview()
+		#expect(overview.conflict == nil && overview.documentNotice == nil)
+		#expect(Set(overview.accounts.map(\.name)).isSuperset(of: ["From this Mac", "Holiday"]))
+		await reopened.close()
+		#expect(!FileManager.default.fileExists(atPath: trip.path(percentEncoded: false)), "the gone folder isn't made again")
+	}
+
+	@MainActor
+	@Test func decliningToSaveElsewhereKeepsTheWorkForTheNextOpen() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let trip = documents.appending(path: "Trip", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: trip, withIntermediateDirectories: true)
+		let file = trip.appending(path: "Household.veritas")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let theirs = try await otherMacsSave(from: try Data(contentsOf: file))
+		let mine = try await library.open(document: file)
+		try await add("From this Mac", to: mine)
+		await mine.close()
+		try theirs.write(to: file)
+		let panels = ScratchPanels(folder: documents)
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
+		await model.openDocument(file)
+		try FileManager.default.removeItem(at: trip)
+		panels.declinesSaveElsewhere = true
+		await model.keep(.thisMac)
+		await model.closeBudget()
+		#expect(bindings.map(\.closedCleanly) == [false], "the working copy still holds work no file has")
+	}
+
+	/// A conflict between this Mac's working copy and "Household 2", edited
+	/// on the other Mac and then damaged by `damage`.
+	private func conflictWithDamagedCopy(_ damage: (Data) -> Data) async throws -> (session: any BudgetSession, copy: URL, damaged: Data) {
+		let original = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: original)).close()
+		let copy = try await otherMacsCopy(of: original, named: "Household 2")
+		let session = try await library.open(document: copy)
+		#expect(bindings.first?.stopped != nil)
+		let damaged = damage(try Data(contentsOf: copy))
+		try damaged.write(to: copy)
+		return (session, copy, damaged)
+	}
+
+	@Test func aZeroByteCopyIsLeftAloneAndOnlyThisMacsVersionCanBeKept() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (session, copy, damaged) = try await conflictWithDamagedCopy { _ in Data() }
+		await #expect(throws: (any Error).self) {
+			_ = try await library.resolveConflict(in: session, keeping: .other, setAsideAt: nil)
+		}
+		_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: nil)
+		#expect(bindings.map(\.stopped) == [nil])
+		#expect(try Data(contentsOf: copy) == damaged && files.trashed.isEmpty)
+		try await add("Holiday", to: session)
+		guard case .saved = await saved(session) else {
+			Issue.record("saving goes on")
+			return
+		}
+		await session.close()
+	}
+
+	@Test func aCopyCutShortPastItsFirstPagesIsLeftAloneAndOnlyThisMacsVersionCanBeKept() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (session, copy, damaged) = try await conflictWithDamagedCopy { $0.prefix($0.count / 2) }
+		await #expect(throws: (any Error).self) {
+			_ = try await library.resolveConflict(in: session, keeping: .other, setAsideAt: nil)
+		}
+		_ = try await library.resolveConflict(in: session, keeping: .thisMac, setAsideAt: nil)
+		#expect(bindings.map(\.stopped) == [nil], "a half-synced copy never leaves the budget unable to save")
+		#expect(try Data(contentsOf: copy) == damaged && files.trashed.isEmpty)
+		try await add("Holiday", to: session)
+		guard case .saved = await saved(session) else {
+			Issue.record("saving goes on")
+			return
+		}
+		await session.close()
+	}
+
+	@Test(.timeLimit(.minutes(3)))
+	func manyWindowsEditingSavingAndClosingAtOnceKeepEveryAcceptedEditAndNoRefusedOne() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let budgets = (0..<8).map { document("Budget \($0)") }
+		for file in budgets {
+			await (try await library.createBudget(Self.household, saveAs: file)).close()
+		}
+		let accepted = Locked<[String: Set<String>]>([:])
+		for round in 0..<3 {
+			try await withThrowingTaskGroup(of: Void.self) { group in
+				for (index, file) in budgets.enumerated() {
+					group.addTask {
+						let session = try await self.library.open(document: file)
+						let editing = Task {
+							for edit in 0..<30 {
+								let name = "Budget \(index) round \(round) edit \(edit)"
+								do {
+									try await self.add(name, to: session)
+								} catch {
+									return
+								}
+								accepted.update { $0[file.lastPathComponent, default: []].insert(name) }
+								if edit % 4 == 3 { _ = await self.saved(session) }
+							}
+						}
+						let looking = try await self.library.open(document: file)
+						_ = try await looking.overview()
+						while (accepted.value[file.lastPathComponent]?.filter { $0.contains("round \(round) ") }.count ?? 0) < 3 {
+							await Task.yield()
+						}
+						await session.close()
+						await looking.close()
+						await editing.value
+					}
+				}
+				try await group.waitForAll()
+			}
+		}
+		for file in budgets {
+			let onDisk = Set(try await accounts(in: file)).subtracting(["Checking"])
+			#expect(onDisk == accepted.value[file.lastPathComponent] ?? [], "\(file.lastPathComponent): every accepted edit, and nothing refused")
+		}
+		#expect(bindings.count == budgets.count && bindings.allSatisfy(\.closedCleanly))
+	}
 }
 
 /// Folder events by hand, in place of an `NSFilePresenter`.
