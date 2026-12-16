@@ -418,67 +418,6 @@ fn hidden_leftovers(dir: &Path) -> Vec<String> {
 }
 
 #[test]
-fn a_year_of_daily_runs_keeps_exactly_the_tiered_backups_across_iso_week_53() {
-	// R-REL-4: opened every day from 2026-01-15 to 2027-01-03, except a
-	// holiday from 2026-12-20 to 2026-12-27. 2026 has an ISO week 53 that
-	// runs from Monday 2026-12-28 to Sunday 2027-01-03.
-	let Setup {
-		root: _root,
-		backups,
-		mut session,
-		name: _,
-	} = setup("daily-year");
-	let holiday = day("2026-12-20")..=day("2026-12-27");
-	let folder = backups.join("Household");
-	for (run, today) in every_day("2026-01-15", "2027-01-03")
-		.into_iter()
-		.filter(|today| !holiday.contains(today))
-		.enumerate()
-	{
-		if run % 30 == 0 {
-			rename_first_account(
-				&mut session,
-				if run % 60 == 0 { "Checking" } else { "Joint" },
-			);
-		}
-		let today = today.format("%Y-%m-%d").to_string();
-		let result = back_up(&mut session, &today);
-		assert_eq!(result.problem, None, "{today}");
-		let zips = kept_days(&folder, "Household", "zip");
-		assert_eq!(zips.last(), Some(&today));
-		assert!(zips.len() <= 23, "{today}: {} zips kept", zips.len());
-	}
-
-	let expected = [
-		"2026-02-28",
-		"2026-03-31",
-		"2026-04-30",
-		"2026-05-31",
-		"2026-06-30",
-		"2026-07-31",
-		"2026-08-31",
-		"2026-09-30",
-		"2026-10-31",
-		"2026-11-30",
-		// the newest of the weeks before the holiday week, which has none
-		"2026-12-06",
-		"2026-12-13",
-		"2026-12-19",
-		// the last seven days, all in week 53, which is one week across New Year
-		"2026-12-28",
-		"2026-12-29",
-		"2026-12-30",
-		"2026-12-31",
-		"2027-01-01",
-		"2027-01-02",
-		"2027-01-03",
-	];
-	assert_eq!(kept_days(&folder, "Household", "zip"), expected);
-	assert_eq!(kept_days(&folder, "Household", "veritas"), expected);
-	assert_eq!(entries(&folder).len(), 2 * expected.len() + 1);
-}
-
-#[test]
 fn a_backup_folder_shared_with_the_users_files_and_look_alike_budgets_keeps_them_all() {
 	// R-REL-4: the folder Ryan picks already holds his own Actual exports,
 	// which Actual names `YYYY-MM-DD-<budget>.zip` too. Three budgets back up
@@ -998,4 +937,258 @@ fn a_renamed_budget_keeps_one_folder_and_its_history_under_the_new_name() {
 		!session.backup_is_due(day("2026-12-11")).unwrap(),
 		"due is asked of the renamed folder"
 	);
+}
+
+#[test]
+fn a_budget_renamed_midyear_keeps_one_history_and_steps_around_the_users_folder_and_link() {
+	// R-REL-4: backed up every day from 2026-01-15 to 2027-01-03 except a
+	// holiday from 2026-12-20 to 2026-12-27, renamed in June, then renamed
+	// again to a name the user already has a folder of, and a link, called.
+	// 2026 has an ISO week 53, from 2026-12-28 to 2027-01-03.
+	let Setup {
+		root,
+		backups,
+		mut session,
+		name: _,
+	} = setup("daily-rename-year");
+	let holiday = day("2026-12-20")..=day("2026-12-27");
+	for today in every_day("2026-01-15", "2027-01-03")
+		.into_iter()
+		.filter(|today| !holiday.contains(today))
+	{
+		if today == day("2026-06-15") {
+			session.set_budget_name("Family").unwrap();
+		}
+		let today = today.format("%Y-%m-%d").to_string();
+		assert_eq!(back_up(&mut session, &today).problem, None, "{today}");
+		let name = session.budget_name().unwrap().unwrap();
+		let folder = backups.join(&name);
+		let zips = kept_days(&folder, &name, "zip");
+		assert_eq!(zips.last(), Some(&today));
+		assert!(zips.len() <= 23, "{today}: {} zips kept", zips.len());
+	}
+	assert_eq!(entries(&backups), ["Family"]);
+	let family = backups.join("Family");
+	let year = [
+		"2026-02-28",
+		"2026-03-31",
+		"2026-04-30",
+		"2026-05-31",
+		"2026-06-30",
+		"2026-07-31",
+		"2026-08-31",
+		"2026-09-30",
+		"2026-10-31",
+		"2026-11-30",
+		// the newest of the weeks before the holiday week, which has none
+		"2026-12-06",
+		"2026-12-13",
+		"2026-12-19",
+		// the last seven days, all in week 53, which is one week across New Year
+		"2026-12-28",
+		"2026-12-29",
+		"2026-12-30",
+		"2026-12-31",
+		"2027-01-01",
+		"2027-01-02",
+		"2027-01-03",
+	];
+	for extension in ["zip", "veritas"] {
+		assert_eq!(kept_days(&family, "Family", extension), year, "{extension}");
+	}
+	assert!(
+		entries(&family)
+			.iter()
+			.all(|file| !file.contains("Household")),
+		"{:?}",
+		entries(&family)
+	);
+
+	let mine = backups.join("Budget 2027");
+	std::fs::create_dir(&mine).unwrap();
+	std::fs::write(mine.join("2027-01-01-Budget 2027.zip"), b"exported by hand").unwrap();
+	let elsewhere = root.path().join("Elsewhere");
+	std::fs::create_dir(&elsewhere).unwrap();
+	std::os::unix::fs::symlink(&elsewhere, backups.join("Budget 2027 2")).unwrap();
+	session.set_budget_name("Budget 2027").unwrap();
+	assert_eq!(back_up(&mut session, "2027-01-04").problem, None);
+
+	assert_eq!(entries(&mine), ["2027-01-01-Budget 2027.zip"]);
+	assert!(
+		entries(&elsewhere).is_empty(),
+		"nothing went through the link"
+	);
+	assert_eq!(
+		entries(&backups),
+		["Budget 2027", "Budget 2027 2", "Budget 2027 3"]
+	);
+	let moved = backups.join("Budget 2027 3");
+	assert_eq!(
+		marker_id(&moved),
+		session.document_header().unwrap().budget_id
+	);
+	let after = [
+		"2026-02-28",
+		"2026-03-31",
+		"2026-04-30",
+		"2026-05-31",
+		"2026-06-30",
+		"2026-07-31",
+		"2026-08-31",
+		"2026-09-30",
+		"2026-10-31",
+		"2026-11-30",
+		"2026-12-13",
+		"2026-12-19",
+		"2026-12-29",
+		"2026-12-30",
+		"2026-12-31",
+		"2027-01-01",
+		"2027-01-02",
+		"2027-01-03",
+		"2027-01-04",
+	];
+	for extension in ["zip", "veritas"] {
+		assert_eq!(
+			kept_days(&moved, "Budget 2027", extension),
+			after,
+			"{extension}"
+		);
+	}
+	assert!(!session.backup_is_due(day("2027-01-04")).unwrap());
+}
+
+#[test]
+fn weekly_backups_run_once_per_iso_week_through_week_53_and_keep_the_tiers() {
+	// R-REL-4: opened every day from 2026-11-01 to 2027-02-15 except a holiday
+	// from 2026-12-21 to 2026-12-30. Week 53 (2026-12-28 to 2027-01-03) is
+	// first opened on Thursday 2026-12-31.
+	let Setup {
+		root: _root,
+		backups,
+		mut session,
+		name: _,
+	} = setup("weekly");
+	let holiday = day("2026-12-21")..=day("2026-12-30");
+	let mut ran = Vec::new();
+	for today in every_day("2026-11-01", "2027-02-15")
+		.into_iter()
+		.filter(|today| !holiday.contains(today))
+	{
+		let probe = session.backup_probe().unwrap().unwrap();
+		if probe.is_due(today, Cadence::Weekly).unwrap() {
+			let today = today.format("%Y-%m-%d").to_string();
+			assert_eq!(back_up(&mut session, &today).problem, None, "{today}");
+			ran.push(today);
+		}
+	}
+
+	assert_eq!(
+		ran,
+		[
+			"2026-11-01",
+			"2026-11-02",
+			"2026-11-09",
+			"2026-11-16",
+			"2026-11-23",
+			"2026-11-30",
+			"2026-12-07",
+			"2026-12-14",
+			"2026-12-31",
+			"2027-01-04",
+			"2027-01-11",
+			"2027-01-18",
+			"2027-01-25",
+			"2027-02-01",
+			"2027-02-08",
+			"2027-02-15",
+		]
+	);
+	let expected = [
+		"2026-11-30",
+		"2026-12-31",
+		"2027-01-04",
+		"2027-01-11",
+		"2027-01-18",
+		"2027-01-25",
+		"2027-02-01",
+		"2027-02-08",
+		"2027-02-15",
+	];
+	for extension in ["zip", "veritas"] {
+		assert_eq!(
+			kept_days(&backups.join("Household"), "Household", extension),
+			expected
+		);
+	}
+}
+
+#[test]
+fn a_budgets_own_folder_inside_another_budgets_folder_or_on_the_default_prunes_only_its_own() {
+	// R-REL-4: Household uses the default folder. A second "Household" is
+	// given Household's backup folder as its own, and Holiday Fund is given
+	// the default folder itself.
+	let Setup {
+		root,
+		backups,
+		session: household,
+		name: _,
+	} = setup("own-folders");
+	let mut budgets = vec![(household, backups.clone())];
+	for (label, name, folder) in [
+		("twin", "Household", backups.join("Household")),
+		("holiday", "Holiday Fund", backups.clone()),
+	] {
+		let mut other = NativeSession::import_actual_zip(
+			&fixture(),
+			&root.path().join(label),
+			SessionOptions::default(),
+		)
+		.unwrap();
+		other.set_budget_name(name).unwrap();
+		budgets.push((other, folder));
+	}
+	for today in every_day("2026-11-01", "2026-12-10") {
+		let today = today.format("%Y-%m-%d").to_string();
+		for (budget, folder) in &mut budgets {
+			budget.set_backup_folder(Some(folder.clone()));
+			assert_eq!(back_up(budget, &today).problem, None, "{today}");
+		}
+	}
+
+	let expected = [
+		"2026-11-22",
+		"2026-11-29",
+		"2026-11-30",
+		"2026-12-04",
+		"2026-12-05",
+		"2026-12-06",
+		"2026-12-07",
+		"2026-12-08",
+		"2026-12-09",
+		"2026-12-10",
+	];
+	assert_eq!(entries(&backups), ["Holiday Fund", "Household"]);
+	let household = backups.join("Household");
+	let twin = household.join("Household");
+	for (folder, name, budget) in [
+		(&household, "Household", 0),
+		(&twin, "Household", 1),
+		(&backups.join("Holiday Fund"), "Holiday Fund", 2),
+	] {
+		assert_eq!(
+			marker_id(folder),
+			budgets[budget].0.document_header().unwrap().budget_id,
+			"{}",
+			folder.display()
+		);
+		for extension in ["zip", "veritas"] {
+			assert_eq!(
+				kept_days(folder, name, extension),
+				expected,
+				"{} {extension}",
+				folder.display()
+			);
+		}
+	}
 }
