@@ -37,13 +37,20 @@ final class DocumentConflictJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
 	}
 
+	/// A confirmation dialog's buttons don't carry their accessibility
+	/// identifiers on macOS, so they're found by their titles.
+	@MainActor
+	private func leaseButton(_ app: XCUIApplication, _ title: String) -> XCUIElement {
+		app.sheets.buttons[title]
+	}
+
 	@MainActor
 	func testAnotherMacsLeaseAsksFirstAndReadOnlyIsTheDefault() {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubLease", "MacBook Air"])
-		let readOnly = app.buttons["lease.readOnly"]
+		let readOnly = leaseButton(app, "Open Read-Only")
 		XCTAssertTrue(readOnly.waitForExistence(timeout: 10))
-		XCTAssertTrue(app.staticTexts.element(matching: NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Open on MacBook Air since", "Open on MacBook Air since")).exists)
-		XCTAssertTrue(app.buttons["lease.anyway"].exists)
+		XCTAssertTrue(app.sheets.staticTexts.element(matching: NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Open on MacBook Air since", "Open on MacBook Air since")).exists)
+		XCTAssertTrue(leaseButton(app, "Open Anyway").exists)
 		attachScreenshot(of: app, named: "lease-prompt")
 
 		app.typeKey(.return, modifierFlags: [])
@@ -55,7 +62,7 @@ final class DocumentConflictJourneyTests: XCTestCase {
 	@MainActor
 	func testOpenAnywayOpensTheBudgetToEdit() {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubLease", "MacBook Air"])
-		let anyway = app.buttons["lease.anyway"]
+		let anyway = leaseButton(app, "Open Anyway")
 		XCTAssertTrue(anyway.waitForExistence(timeout: 10))
 		anyway.click()
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
