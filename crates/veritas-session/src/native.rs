@@ -54,7 +54,10 @@ impl Backend for WorkingCopy {
 		}
 		Ok(veritas_actual::audit(&Loaded {
 			data: copy.load()?,
-			report: LoadReport::default(),
+			report: LoadReport {
+				valuation_table: true,
+				..LoadReport::default()
+			},
 		}))
 	}
 

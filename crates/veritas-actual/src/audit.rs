@@ -159,14 +159,14 @@ pub fn audit(loaded: &Loaded) -> AuditReport {
 			.map(|(from, to)| (from.as_str(), to.as_str())),
 		&mut findings,
 	);
-	valuations(data, &mut findings);
+	valuations(data, loaded.report.valuation_table, &mut findings);
 	let mut violations = findings.0;
 	violations.sort();
 	violations.dedup();
 	AuditReport { violations }
 }
 
-fn valuations(data: &BudgetData, findings: &mut Findings) {
+fn valuations(data: &BudgetData, side_table: bool, findings: &mut Findings) {
 	for valuation in data.asset_valuations.values() {
 		let id = valuation.id.as_str();
 		let account = Some(valuation.account.as_str());
@@ -174,7 +174,7 @@ fn valuations(data: &BudgetData, findings: &mut Findings) {
 		if valuation.needs_review {
 			findings.push(Check::ValueNeedsReview, table, id, account);
 		}
-		if valuation.source == ValuationSource::Import {
+		if !side_table && valuation.source == ValuationSource::Import {
 			findings.push(Check::ValueUpdateRecovered, table, id, account);
 		}
 		if applies_to(data, &valuation.account) {

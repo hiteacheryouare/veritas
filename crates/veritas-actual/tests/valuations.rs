@@ -508,6 +508,19 @@ fn a_file_without_the_side_table_recovers_values_from_rows_vt18() {
 	);
 	let found = checks(&back.audit);
 	assert!(found.contains(&(Check::ValueUpdateRecovered, Some(V1.to_owned()))));
+	let saved_since = veritas_actual::audit(&veritas_actual::Loaded {
+		data: back.data.clone(),
+		report: veritas_actual::LoadReport {
+			valuation_table: true,
+			..veritas_actual::LoadReport::default()
+		},
+	});
+	assert!(
+		!checks(&saved_since)
+			.iter()
+			.any(|(check, _)| *check == Check::ValueUpdateRecovered),
+		"listed once, for the file that lacked the side table, not for as long as the source is import"
+	);
 	assert!(found.contains(&(
 		Check::UnrecognizedValueUpdate,
 		Some("0a1b2c3d-0000-4000-8000-0000000000bb".to_owned())
