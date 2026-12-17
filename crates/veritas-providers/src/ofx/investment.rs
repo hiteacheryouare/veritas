@@ -100,10 +100,12 @@ pub fn budget_currency_check(
 		None => Err(ImportError::Unsupported(format!(
 			"This statement doesn't say its currency. The budget is in {budget}. Nothing was imported."
 		))),
-		Some(code) if !code.eq_ignore_ascii_case(&budget) => Err(ImportError::Unsupported(format!(
-			"This statement is in {}. The budget is in {budget}. Nothing was imported.",
-			code.to_ascii_uppercase()
-		))),
+		Some(code) if !code.eq_ignore_ascii_case(&budget) => {
+			Err(ImportError::Unsupported(format!(
+				"This statement is in {}. The budget is in {budget}. Nothing was imported.",
+				code.to_ascii_uppercase()
+			)))
+		}
 		Some(_) => Ok(()),
 	}
 }
@@ -220,7 +222,11 @@ pub(super) fn investment_statement(
 		..StagedValue::default()
 	};
 	let entries = list
-		.map(|list| list.children.iter().filter(|child| !child.children.is_empty()))
+		.map(|list| {
+			list.children
+				.iter()
+				.filter(|child| !child.children.is_empty())
+		})
 		.into_iter()
 		.flatten();
 	let mut number = 0;
@@ -284,9 +290,7 @@ impl Exact {
 		if digits.matches(['.', ',']).count() > 1 {
 			return Err(unreadable());
 		}
-		let (whole, fraction) = digits
-			.split_once(['.', ','])
-			.unwrap_or((digits, ""));
+		let (whole, fraction) = digits.split_once(['.', ',']).unwrap_or((digits, ""));
 		if whole.is_empty() && fraction.is_empty()
 			|| !whole
 				.chars()
@@ -476,7 +480,8 @@ mod tests {
 			position("1000.00", "LONG", None),
 			position("300.00", "SHORT", None)
 		);
-		let found = investment_value(raw(Some("USD"), &positions, "").as_bytes(), Some("USD")).unwrap();
+		let found =
+			investment_value(raw(Some("USD"), &positions, "").as_bytes(), Some("USD")).unwrap();
 		assert_eq!(found.value, Money::from_minor(70_000));
 		assert_eq!(found.shorts, 1);
 		let given = position("-300.00", "SHORT", None);
@@ -567,7 +572,11 @@ mod tests {
 				stack.extend(node.children.iter());
 			}
 		}
-		let amounts: Vec<i64> = staged.transactions.iter().map(|row| row.amount.minor()).collect();
+		let amounts: Vec<i64> = staged
+			.transactions
+			.iter()
+			.map(|row| row.amount.minor())
+			.collect();
 		assert_eq!(amounts, vec![50_000, -20_000]);
 		let account = &staged.accounts[0];
 		assert_eq!(account.kind, StagedAccountKind::Investment);

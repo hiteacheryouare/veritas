@@ -109,20 +109,17 @@ struct Refused {
 
 impl Refused {
 	fn losses(&self) -> Vec<Loss> {
-		let mut losses = Vec::new();
-		for (count, one, many) in [(self.loan, "loan statement was", "loan statements were")] {
-			if count > 0 {
-				losses.push(Loss::new(
-					LossKind::RefusedStatements,
-					count,
-					format!(
-						"{} left out. Veritas imports bank, credit-card and investment statements only.",
-						plural(count, one, many)
-					),
-				));
-			}
+		if self.loan == 0 {
+			return Vec::new();
 		}
-		losses
+		vec![Loss::new(
+			LossKind::RefusedStatements,
+			self.loan,
+			format!(
+				"{} left out. Veritas imports bank, credit-card and investment statements only.",
+				plural(self.loan, "loan statement was", "loan statements were")
+			),
+		)]
 	}
 }
 

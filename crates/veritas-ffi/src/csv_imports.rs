@@ -167,7 +167,9 @@ pub enum CsvProblem {
 	NoAmount,
 	AmountAndDebitCredit,
 	DebitWithoutCredit,
-	RoleUsedTwice { role: CsvRole },
+	RoleUsedTwice {
+		role: CsvRole,
+	},
 	NoDateFormat,
 	NoAccount,
 	DirectionWithoutAmount,

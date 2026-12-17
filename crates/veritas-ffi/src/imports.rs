@@ -4,7 +4,9 @@
 
 use std::sync::Arc;
 
-use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, Money, Transaction, TransactionId};
+use veritas_domain::{
+	AccountId, BudgetData, CivilDate, CoreError, Money, Transaction, TransactionId,
+};
 use veritas_engine::EnvelopeSheet;
 use veritas_providers::{
 	CsvExport, DateOrder, DuplicateKind, ExportOptions, ExportProvider, ExportScope, HoldReason,
@@ -239,7 +241,9 @@ pub(crate) fn statement_value_of(review: &StatementReview) -> ImportStatementVal
 	}
 }
 
-pub(crate) fn value_of(value: Option<&ImportValue>) -> Result<Option<(CivilDate, Money)>, CoreError> {
+pub(crate) fn value_of(
+	value: Option<&ImportValue>,
+) -> Result<Option<(CivilDate, Money)>, CoreError> {
 	value
 		.map(|value| Ok((civil_date(&value.date)?, Money::from_minor(value.value))))
 		.transpose()

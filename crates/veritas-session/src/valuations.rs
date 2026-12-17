@@ -571,7 +571,11 @@ pub fn below_zero_after(
 	data: &BudgetData,
 	transaction: &TransactionId,
 ) -> Result<Vec<BelowZero>, CoreError> {
-	let Some(row) = data.transactions.get(transaction).filter(|row| !row.tombstone) else {
+	let Some(row) = data
+		.transactions
+		.get(transaction)
+		.filter(|row| !row.tombstone)
+	else {
 		return Ok(Vec::new());
 	};
 	let partner = row

@@ -1144,28 +1144,14 @@ fn the_equity_drilldown_lists_value_updates_by_name() {
 		CancelToken::new(),
 	))
 	.unwrap();
-	let shown: Vec<(String, Option<String>, Option<String>, i64, bool)> = rows
-		.into_iter()
-		.map(|row| {
-			(
-				row.account_id,
-				row.payee,
-				row.notes,
-				row.amount,
-				row.value_update,
-			)
-		})
-		.collect();
-	let update = |amount| {
-		(
-			brokerage.clone(),
-			Some("Value update".to_owned()),
-			None,
-			amount,
-			true,
-		)
-	};
-	assert_eq!(shown, vec![update(30_000), update(-10_000)]);
+	assert_eq!(rows.len(), 2);
+	for (row, amount) in rows.iter().zip([30_000, -10_000]) {
+		assert_eq!(row.account_id, brokerage);
+		assert_eq!(row.payee.as_deref(), Some("Value update"));
+		assert_eq!(row.notes, None);
+		assert_eq!(row.amount, amount);
+		assert!(row.value_update);
+	}
 }
 
 fn balance(session: &Session, account: &str) -> i64 {

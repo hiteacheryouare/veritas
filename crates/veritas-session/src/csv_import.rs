@@ -24,9 +24,9 @@ use crate::import::{
 	CHANGED, Choice, Writer, apply_rows, is_liability, live_target, pick_actions, staged_review,
 	warnings,
 };
-use crate::valuations::{StatementReview, set_statement_value};
 use crate::snapshot::SnapshotReason;
 use crate::undo_name::UndoName;
+use crate::valuations::{StatementReview, set_statement_value};
 
 const OPENING_BALANCES: &str = "Starting Balances";
 
@@ -571,7 +571,7 @@ pub fn prepare(
 
 	let value = match targets.first() {
 		Some(Some(target)) if analysis.value.is_some() => {
-			staged_review(&work, &staged, 0, target, today)?
+			staged_review(&work, staged, 0, target, today)?
 		}
 		_ => None,
 	};

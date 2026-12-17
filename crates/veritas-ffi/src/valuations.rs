@@ -296,7 +296,9 @@ fn short_line(shorts: usize) -> Option<String> {
 	match shorts {
 		0 => None,
 		1 => Some("1 short position is subtracted from the value.".to_owned()),
-		n => Some(format!("{n} short positions are subtracted from the value.")),
+		n => Some(format!(
+			"{n} short positions are subtracted from the value."
+		)),
 	}
 }
 
@@ -349,17 +351,22 @@ impl Session {
 	/// leaves below 0, source account first. Each gets the prompt "This
 	/// leaves {account} below 0. Enter its value after this transfer? (0 if
 	/// it is gone.)" with Update value… (dated `date`) and Continue.
-	pub fn value_below_zero(&self, transaction_id: String) -> Result<Vec<ValueBelowZero>, FfiError> {
+	pub fn value_below_zero(
+		&self,
+		transaction_id: String,
+	) -> Result<Vec<ValueBelowZero>, FfiError> {
 		self.core.call(|session| {
 			let data = session.data()?;
-			Ok(core::below_zero_after(data, &TransactionId::new(transaction_id.as_str()))?
-				.into_iter()
-				.map(|found| ValueBelowZero {
-					account_id: found.account.to_string(),
-					date: found.date.to_string(),
-					message: found.message,
-				})
-				.collect())
+			Ok(
+				core::below_zero_after(data, &TransactionId::new(transaction_id.as_str()))?
+					.into_iter()
+					.map(|found| ValueBelowZero {
+						account_id: found.account.to_string(),
+						date: found.date.to_string(),
+						message: found.message,
+					})
+					.collect(),
+			)
 		})
 	}
 

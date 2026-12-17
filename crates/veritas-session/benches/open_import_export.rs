@@ -195,7 +195,10 @@ fn benches(c: &mut Criterion) {
 			Ok(data
 				.accounts
 				.values()
-				.filter(|account| ["Valued brokerage", "Valued retirement", "Valued house"].contains(&account.name.as_str()))
+				.filter(|account| {
+					["Valued brokerage", "Valued retirement", "Valued house"]
+						.contains(&account.name.as_str())
+				})
 				.map(|account| account.id.clone())
 				.collect())
 		})
@@ -221,23 +224,20 @@ fn benches(c: &mut Criterion) {
 				.unwrap();
 		}
 	}
-	group.bench_function(
-		"R-PERF-2 budget cell edit with valued accounts",
-		|b| {
-			b.iter(|| {
-				amount += 100;
-				session
-					.perform(&SetBudget {
-						category: category.clone(),
-						amount: Money::from_minor(amount),
-					})
-					.unwrap();
-				session
-					.with_sheet(today, |_, sheet| Ok(sheet.month(today.year_month())))
-					.unwrap()
-			});
-		},
-	);
+	group.bench_function("R-PERF-2 budget cell edit with valued accounts", |b| {
+		b.iter(|| {
+			amount += 100;
+			session
+				.perform(&SetBudget {
+					category: category.clone(),
+					amount: Money::from_minor(amount),
+				})
+				.unwrap();
+			session
+				.with_sheet(today, |_, sheet| Ok(sheet.month(today.year_month())))
+				.unwrap()
+		});
+	});
 
 	let native = match veritas_actual::import_actual_zip_as_document(
 		&fixture(),
@@ -308,7 +308,8 @@ impl Command for CreateValued {
 			starting_balance: Money::from_minor(9_000_000),
 			loan: None,
 		};
-		veritas_session::accounts::create_account(data, &new, self.opened, 0.0).map(|(rows, _)| rows)
+		veritas_session::accounts::create_account(data, &new, self.opened, 0.0)
+			.map(|(rows, _)| rows)
 	}
 }
 
