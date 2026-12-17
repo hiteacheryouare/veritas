@@ -1,0 +1,592 @@
+#![allow(
+	clippy::unwrap_used,
+	clippy::expect_used,
+	clippy::panic,
+	reason = "integration tests fail by panicking"
+)]
+
+//! docs/finance/valuations.md through the exported API, the way Swift drives
+//! it: VAL-15's Master BRK (dated 2098 so the session's own clock is always
+//! earlier), the update sheet's figures and lines, the refusals, closing,
+//! the balance sheet caption, the cadence badge and Wrapped.
+
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::pin::pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll, Wake, Waker};
+use std::thread::Thread;
+
+use veritas_ffi::{
+	AccountValue, CancelToken, Change, Command, EntityKind, FfiError, NewAccount, NewAccountKind,
+	Session, TransactionDraft, ValueCadence,
+};
+
+const TODAY: &str = "2098-06-30";
+
+struct Unpark(Thread);
+
+impl Wake for Unpark {
+	fn wake(self: Arc<Self>) {
+		self.0.unpark();
+	}
+}
+
+fn block_on<F: Future>(future: F) -> F::Output {
+	let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
+	let mut context = Context::from_waker(&waker);
+	let mut future = pin!(future);
+	loop {
+		if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+			return output;
+		}
+		std::thread::park();
+	}
+}
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+	fn new(label: &str) -> Self {
+		static NEXT: AtomicUsize = AtomicUsize::new(0);
+		let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+			"ffi-valuations-{label}-{}-{}",
+			std::process::id(),
+			NEXT.fetch_add(1, Ordering::Relaxed)
+		));
+		let _ = std::fs::remove_dir_all(&path);
+		std::fs::create_dir_all(&path).unwrap();
+		Scratch(path)
+	}
+}
+
+impl Drop for Scratch {
+	fn drop(&mut self) {
+		let _ = std::fs::remove_dir_all(&self.0);
+	}
+}
+
+fn perform(session: &Session, command: Command) -> Change {
+	session.perform(command).unwrap()
+}
+
+fn refused(session: &Session, command: Command) -> String {
+	match session.perform(command) {
+		Err(FfiError::Invalid { message }) => message,
+		other => panic!("expected a refusal, got {other:?}"),
+	}
+}
+
+fn created(change: &Change, kind: EntityKind) -> String {
+	change
+		.entities
+		.iter()
+		.find(|e| e.kind == kind && e.id.is_some())
+		.and_then(|e| e.id.clone())
+		.unwrap()
+}
+
+fn new_account(session: &Session, name: &str, kind: NewAccountKind) -> String {
+	let change = perform(
+		session,
+		Command::CreateAccount {
+			account: NewAccount {
+				name: name.to_owned(),
+				kind,
+				starting_balance: 0,
+				loan: None,
+			},
+		},
+	);
+	created(&change, EntityKind::Account)
+}
+
+fn add(session: &Session, account: &str, date: &str, amount: i64, payee: Option<String>) -> String {
+	let change = perform(
+		session,
+		Command::AddTransaction {
+			transaction: TransactionDraft {
+				id: None,
+				account_id: account.to_owned(),
+				date: date.to_owned(),
+				amount,
+				payee_id: payee,
+				payee_name: None,
+				category_id: None,
+				notes: None,
+				cleared: true,
+				splits: Vec::new(),
+			},
+		},
+	);
+	created(&change, EntityKind::Transaction)
+}
+
+fn set_value(session: &Session, account: &str, date: &str, value: i64) -> Change {
+	perform(
+		session,
+		Command::SetAssetValue {
+			account_id: account.to_owned(),
+			date: date.to_owned(),
+			value,
+			note: None,
+			today: TODAY.to_owned(),
+		},
+	)
+}
+
+fn changes(session: &Session, account: &str) -> Vec<(String, i64, i64, bool)> {
+	session
+		.asset_values(account.to_owned())
+		.unwrap()
+		.into_iter()
+		.map(|value| (value.date, value.value, value.change, value.opening))
+		.collect()
+}
+
+fn value_id(session: &Session, account: &str, date: &str) -> String {
+	session
+		.asset_values(account.to_owned())
+		.unwrap()
+		.into_iter()
+		.find(|value| value.date == date)
+		.unwrap()
+		.id
+}
+
+struct Master {
+	_scratch: Scratch,
+	session: Arc<Session>,
+	checking: String,
+	brokerage: String,
+}
+
+/// BRK opens at 1000000 on 2097-12-31, takes 20000 from checking on
+/// 2098-01-12, and is valued 1050000 on 2098-01-31 and 1000000 on
+/// 2098-02-28 after 40000 went back to checking on 2098-02-15.
+fn master(label: &str) -> Master {
+	let scratch = Scratch::new(label);
+	let zip = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/small.zip");
+	let session = block_on(Session::import_actual_zip(
+		zip.display().to_string(),
+		scratch.0.join("budget").display().to_string(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	let checking = new_account(&session, "Everyday", NewAccountKind::Checking);
+	let brokerage = new_account(&session, "Brokerage", NewAccountKind::Investment);
+	let to_checking = session
+		.payees()
+		.unwrap()
+		.into_iter()
+		.find(|payee| payee.transfer_account_id.as_deref() == Some(checking.as_str()))
+		.unwrap()
+		.id;
+	add(&session, &brokerage, "2097-12-31", 1_000_000, None);
+	add(
+		&session,
+		&brokerage,
+		"2098-01-12",
+		20_000,
+		Some(to_checking.clone()),
+	);
+	set_value(&session, &brokerage, "2098-01-31", 1_050_000);
+	add(
+		&session,
+		&brokerage,
+		"2098-02-15",
+		-40_000,
+		Some(to_checking),
+	);
+	set_value(&session, &brokerage, "2098-02-28", 1_000_000);
+	Master {
+		_scratch: scratch,
+		session,
+		checking,
+		brokerage,
+	}
+}
+
+/// VT-1 and VT-3: the Master's adjustments, then V-3's edit and V-4's
+/// delete change only the two adjacent adjustments.
+#[test]
+fn the_master_example_and_its_edit_and_delete_vt1_vt3() {
+	let Master {
+		session, brokerage, ..
+	} = master("master");
+	assert_eq!(
+		changes(&session, &brokerage),
+		[
+			("2098-01-31".to_owned(), 1_050_000, 30_000, false),
+			("2098-02-28".to_owned(), 1_000_000, -10_000, false),
+		]
+	);
+	let v1 = value_id(&session, &brokerage, "2098-01-31");
+	perform(
+		&session,
+		Command::EditAssetValue {
+			value_id: v1.clone(),
+			date: "2098-01-31".to_owned(),
+			value: 1_040_000,
+			note: None,
+			today: TODAY.to_owned(),
+		},
+	);
+	assert_eq!(
+		changes(&session, &brokerage),
+		[
+			("2098-01-31".to_owned(), 1_040_000, 20_000, false),
+			("2098-02-28".to_owned(), 1_000_000, 0, false),
+		]
+	);
+	session.undo().unwrap();
+	perform(&session, Command::DeleteAssetValue { value_id: v1 });
+	assert_eq!(
+		changes(&session, &brokerage),
+		[("2098-02-28".to_owned(), 1_000_000, 20_000, false)]
+	);
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Delete Value")
+	);
+}
+
+/// VT-35 and VAL-8.3: the update sheet's figures, and VAL-2.7's lines.
+#[test]
+fn the_preview_shows_the_pieces_and_the_effect_line_vt35() {
+	let Master {
+		session, brokerage, ..
+	} = master("preview");
+	let v1 = value_id(&session, &brokerage, "2098-01-31");
+	let preview = session
+		.asset_value_preview(
+			brokerage.clone(),
+			"2098-01-31".to_owned(),
+			1_040_000,
+			Some(v1.clone()),
+			TODAY.to_owned(),
+		)
+		.unwrap();
+	assert_eq!(
+		(
+			preview.balance_before,
+			preview.value,
+			preview.change,
+			preview.moved,
+			preview.other
+		),
+		(1_020_000, 1_040_000, 20_000, 20_000, 1_000_000)
+	);
+	assert_eq!(
+		preview.effect.as_deref(),
+		Some("This moves 100.00 of change in value from January 2098 to February 2098.")
+	);
+	let deleting = session
+		.asset_value_delete_preview(v1, TODAY.to_owned())
+		.unwrap();
+	assert_eq!(deleting.prompt, None);
+	assert_eq!(
+		deleting.effect.as_deref(),
+		Some("This moves 300.00 of change in value from January 2098 to February 2098.")
+	);
+	let v2 = value_id(&session, &brokerage, "2098-02-28");
+	assert_eq!(
+		session
+			.asset_value_delete_preview(v2, TODAY.to_owned())
+			.unwrap()
+			.effect
+			.as_deref(),
+		Some("This removes 100.00 of change in value from February 2098.")
+	);
+	let replacing = session
+		.asset_value_preview(
+			brokerage,
+			"2098-02-28".to_owned(),
+			990_000,
+			None,
+			TODAY.to_owned(),
+		)
+		.unwrap();
+	assert_eq!(replacing.replaces, Some(1_000_000));
+}
+
+/// VT-27: a same-date value replaces the first in one undo step, and one
+/// undo puts the first back.
+#[test]
+fn a_same_date_value_replaces_and_undoes_in_one_step_vt27() {
+	let Master {
+		session, brokerage, ..
+	} = master("replace");
+	set_value(&session, &brokerage, "2098-02-28", 990_000);
+	assert_eq!(session.asset_values(brokerage.clone()).unwrap().len(), 2);
+	assert_eq!(
+		changes(&session, &brokerage)[1],
+		("2098-02-28".to_owned(), 990_000, -20_000, false)
+	);
+	session.undo().unwrap();
+	assert_eq!(
+		changes(&session, &brokerage)[1],
+		("2098-02-28".to_owned(), 1_000_000, -10_000, false)
+	);
+}
+
+/// VT-8 and V-12: each refusal with its own text, and nothing written.
+#[test]
+fn values_are_refused_with_the_spec_text_vt8() {
+	let Master {
+		session,
+		checking,
+		brokerage,
+		..
+	} = master("refusals");
+	let value = |account: &str, date: &str, value: i64| Command::SetAssetValue {
+		account_id: account.to_owned(),
+		date: date.to_owned(),
+		value,
+		note: None,
+		today: TODAY.to_owned(),
+	};
+	assert_eq!(
+		refused(&session, value(&brokerage, "2098-07-01", 1)),
+		"A value can't be dated in the future."
+	);
+	assert_eq!(
+		refused(&session, value(&brokerage, "2098-03-01", -1)),
+		"A value can't be below 0."
+	);
+	assert_eq!(
+		refused(&session, value(&brokerage, "2097-12-30", 1)),
+		"This account has no entries before Dec 31, 2097."
+	);
+	assert_eq!(
+		refused(&session, value(&checking, "2098-03-01", 1)),
+		"Budget accounts take their balance from transactions. Use Reconcile."
+	);
+	assert_eq!(session.asset_values(brokerage).unwrap().len(), 2);
+}
+
+/// VT-26 and VT-36: a valued account can't move on budget or take a loan
+/// label, nothing is written, and only the asset labels are offered.
+#[test]
+fn a_valued_account_keeps_off_budget_and_an_asset_label_vt26_vt36() {
+	let Master {
+		session, brokerage, ..
+	} = master("labels");
+	let before = session.state().unwrap().undo_name;
+	assert_eq!(
+		refused(
+			&session,
+			Command::SetAccountOffBudget {
+				account_id: brokerage.clone(),
+				off_budget: false,
+			}
+		),
+		"This account has a value history. Remove it first or keep the account off budget."
+	);
+	assert_eq!(
+		refused(
+			&session,
+			Command::SetAccountType {
+				account_id: brokerage.clone(),
+				label: "mortgage".to_owned(),
+			}
+		),
+		"This account has a value history. Remove it first."
+	);
+	assert_eq!(session.state().unwrap().undo_name, before);
+	let offered: Vec<String> = session
+		.account_type(brokerage, TODAY.to_owned())
+		.unwrap()
+		.choices
+		.into_iter()
+		.map(|choice| choice.code)
+		.collect();
+	assert_eq!(
+		offered,
+		["brokerage", "retirement", "house", "vehicle", "other_asset"]
+	);
+}
+
+/// VT-33 and V-13: a valued account with a balance closes only with its
+/// closing value, in one step, and keeps the value as its balance.
+#[test]
+fn closing_a_valued_account_asks_for_its_value_vt33() {
+	let Master {
+		session, brokerage, ..
+	} = master("closing");
+	assert_eq!(
+		refused(
+			&session,
+			Command::CloseAccount {
+				account_id: brokerage.clone(),
+				transfer_to_account_id: None,
+				category_id: None,
+			}
+		),
+		"Enter its value on the closing date (0 if gone)."
+	);
+	let close = |date: &str, value: i64| Command::CloseValuedAccount {
+		account_id: brokerage.clone(),
+		date: date.to_owned(),
+		value,
+		today: TODAY.to_owned(),
+	};
+	assert_eq!(
+		refused(&session, close("2098-02-20", 1)),
+		"The closing value can't be dated before Feb 28, 2098, the latest value on this account."
+	);
+	perform(&session, close("2098-03-10", 990_000));
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Close Account")
+	);
+	let status = session
+		.asset_value_status(brokerage.clone(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(status.latest_value, Some(990_000));
+	assert!(!status.overdue, "a closed account is never overdue");
+	session.undo().unwrap();
+	assert_eq!(session.asset_values(brokerage).unwrap().len(), 2);
+}
+
+/// VAL-3.9: the register marks value updates, and a write to one is refused.
+#[test]
+fn a_value_update_row_is_read_only_in_the_register() {
+	let Master {
+		session, brokerage, ..
+	} = master("register");
+	let v1 = value_id(&session, &brokerage, "2098-01-31");
+	let row = session.register_row(v1.clone()).unwrap();
+	assert!(row.value_update);
+	assert_eq!(row.asset_value_id.as_deref(), Some(v1.as_str()));
+	assert_eq!(
+		refused(
+			&session,
+			Command::DeleteTransactions {
+				transaction_ids: vec![v1],
+			}
+		),
+		"This row is a value update. Change the account's value instead."
+	);
+}
+
+/// VT-11 and VAL-5.3: the caption is the latest value on or before the date.
+#[test]
+fn the_balance_sheet_caption_names_the_latest_value_vt11() {
+	let Master {
+		session, brokerage, ..
+	} = master("caption");
+	let caption = |as_of: &str| {
+		block_on(session.balance_sheet(as_of.to_owned(), CancelToken::new()))
+			.unwrap()
+			.assets
+			.into_iter()
+			.flat_map(|section| section.accounts)
+			.find(|line| line.account_id == brokerage)
+			.and_then(|line| line.updated_caption)
+	};
+	assert_eq!(caption("2098-01-20"), None);
+	assert_eq!(caption("2098-02-15").as_deref(), Some("Updated Jan 31"));
+	assert_eq!(
+		caption("2099-01-05").as_deref(),
+		Some("Updated Feb 28, 2098")
+	);
+}
+
+/// VT-14, VT-30 and VAL-12.4: monthly from Feb 28 is due Mar 28; the badge,
+/// the update-all sheet, the footnote and the forecast line.
+#[test]
+fn an_overdue_value_is_badged_and_updated_from_one_sheet_vt14_vt30() {
+	let Master {
+		session, brokerage, ..
+	} = master("cadence");
+	let status = session
+		.asset_value_status(brokerage.clone(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(status.cadence, ValueCadence::Monthly);
+	assert_eq!(status.due_date.as_deref(), Some("2098-03-28"));
+	assert_eq!(status.badge.as_deref(), Some("Last updated Feb 28"));
+	let on_due_day = session
+		.asset_value_status(brokerage.clone(), "2098-03-28".to_owned())
+		.unwrap();
+	assert!(!on_due_day.overdue);
+	let notes = session.asset_value_notes(TODAY.to_owned()).unwrap();
+	assert_eq!(
+		notes.net_worth_footnote.as_deref(),
+		Some("1 asset value is past its update date.")
+	);
+	assert_eq!(
+		notes.forecast_note.as_deref(),
+		Some(
+			"Asset values are held at their last update. No change in value is assumed. 1 is past its update date."
+		)
+	);
+	let overdue = session.overdue_asset_values(TODAY.to_owned()).unwrap();
+	assert_eq!(overdue.len(), 1);
+	perform(
+		&session,
+		Command::UpdateAssetValues {
+			values: vec![AccountValue {
+				account_id: brokerage.clone(),
+				value: 1_010_000,
+			}],
+			today: TODAY.to_owned(),
+		},
+	);
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Update Values")
+	);
+	assert!(
+		session
+			.overdue_asset_values(TODAY.to_owned())
+			.unwrap()
+			.is_empty()
+	);
+	perform(
+		&session,
+		Command::SetAssetValueCadence {
+			account_id: brokerage.clone(),
+			cadence: ValueCadence::Off,
+		},
+	);
+	assert!(
+		!session
+			.asset_value_status(brokerage, "2099-12-31".to_owned())
+			.unwrap()
+			.overdue
+	);
+}
+
+/// VT-22 and VAL-13.1: Wrapped carries E5 and the count of values past
+/// their update date at the end of the period.
+#[test]
+fn wrapped_carries_changes_in_asset_value_vt22() {
+	let Master { session, .. } = master("wrapped");
+	let wrapped = block_on(session.wrapped(2098, TODAY.to_owned(), CancelToken::new())).unwrap();
+	assert_eq!(wrapped.changes_in_asset_value, 20_000);
+	assert_eq!(wrapped.assets_past_update_at_end, 1);
+}
+
+/// VAL-9.3: no change figure for a valued account.
+#[test]
+fn a_valued_account_has_no_change_figure() {
+	let Master {
+		session,
+		brokerage,
+		checking,
+		..
+	} = master("change-figure");
+	let history = session
+		.balance_history(brokerage, "2098-01-01".to_owned(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(history.change, None);
+	assert!(
+		history
+			.points
+			.iter()
+			.any(|point| point.date == "2098-01-31" && point.balance == 1_050_000)
+	);
+	let _ = checking;
+}

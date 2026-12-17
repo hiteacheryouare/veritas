@@ -405,16 +405,24 @@ pub fn dematerialize(mut data: BudgetData) -> BudgetData {
 	data
 }
 
-/// VAL-12.1's anchor: the later of the latest valuation's date and the
-/// latest starting-balance row's date.
-pub fn anchor(data: &BudgetData, account: &AccountId) -> Option<CivilDate> {
+/// VAL-12.1's anchor on `on`: the later of the latest valuation's date and
+/// the latest starting-balance row's date, counting only those dated on or
+/// before `on`.
+pub fn anchor(data: &BudgetData, account: &AccountId, on: CivilDate) -> Option<CivilDate> {
 	let valued = valuations_of(data, account)
-		.last()
-		.map(|valuation| valuation.date);
+		.into_iter()
+		.filter(|valuation| valuation.date <= on)
+		.map(|valuation| valuation.date)
+		.next_back();
 	let started = data
 		.transactions
 		.values()
-		.filter(|row| &row.account == account && row.starting_balance && is_real_row(data, row))
+		.filter(|row| {
+			&row.account == account
+				&& row.starting_balance
+				&& row.date <= on
+				&& is_real_row(data, row)
+		})
 		.map(|row| row.date)
 		.max();
 	valued.max(started)
@@ -494,12 +502,14 @@ pub fn is_overdue(
 		return Ok(false);
 	}
 	if valuations_of(data, account)
-		.last()
+		.into_iter()
+		.rfind(|valuation| valuation.date <= today)
 		.is_some_and(|latest| latest.value == Money::ZERO)
 	{
 		return Ok(false);
 	}
-	let Some(due) = anchor(data, account).and_then(|anchor| due_date(anchor, cadence)) else {
+	let Some(due) = anchor(data, account, today).and_then(|anchor| due_date(anchor, cadence))
+	else {
 		return Ok(false);
 	};
 	Ok(today > due)

@@ -241,6 +241,7 @@ mod tests {
 			"Turn",
 			"Unfavorite",
 			"Unlock",
+			"Update",
 			"Upgrade",
 		];
 		for name in UndoName::ALL {

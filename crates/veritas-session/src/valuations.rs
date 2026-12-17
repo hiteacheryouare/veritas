@@ -501,11 +501,17 @@ pub fn effect_line(
 		return Ok(None);
 	}
 	Ok(match deltas.as_slice() {
-		[(month, delta)] if delta.is_negative() => Some(format!(
-			"This removes {} of change in value from {}.",
-			money_text(after, delta.checked_abs()?.minor()),
-			month_text(*month)
-		)),
+		[(month, delta)]
+			if now
+				.get(&(*month, false))
+				.is_none_or(|left| *left == Money::ZERO) =>
+		{
+			Some(format!(
+				"This removes {} of change in value from {}.",
+				money_text(after, delta.checked_abs()?.minor()),
+				month_text(*month)
+			))
+		}
 		[(first, a), (second, b)] if a.checked_add(*b)? == Money::ZERO => {
 			let (from, to) = if a.is_negative() {
 				(first, second)
@@ -672,7 +678,7 @@ pub fn status(
 		.get(account)
 		.map(|meta| meta.valuation_cadence)
 		.unwrap_or_default();
-	let anchor = veritas_domain::anchor(data, account);
+	let anchor = veritas_domain::anchor(data, account, today);
 	let overdue = veritas_domain::is_overdue(data, account, today)?;
 	Ok(ValueStatus {
 		account: account.clone(),

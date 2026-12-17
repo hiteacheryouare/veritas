@@ -18,6 +18,9 @@ pub struct SheetLine {
 	pub amount: Money,
 	pub closed: bool,
 	pub deleted: bool,
+	/// VAL-5.3: the date of the latest stated value on or before the sheet's
+	/// date, for an account whose values apply.
+	pub updated: Option<CivilDate>,
 }
 
 /// ST-9.2's four headings. The balance sheet heads its sections with these
@@ -86,9 +89,9 @@ pub fn balance_sheet(
 		.collect();
 	Ok(BalanceSheet {
 		as_of,
-		assets: sections(budget, &shown, Side::Asset)?,
+		assets: sections(budget, &shown, Side::Asset, as_of)?,
 		total_assets,
-		liabilities: sections(budget, &shown, Side::Liability)?,
+		liabilities: sections(budget, &shown, Side::Liability, as_of)?,
 		total_liabilities,
 		net_worth: total_assets.checked_sub(total_liabilities)?,
 	})
@@ -98,6 +101,7 @@ fn sections(
 	budget: &BudgetData,
 	balances: &[&AccountBalance],
 	side: Side,
+	as_of: CivilDate,
 ) -> Result<Vec<AccountGroupSection>, CoreError> {
 	let by_type = budget.account_groups.values().all(|group| group.tombstone);
 	let mut groups: BTreeMap<(Option<TypeHeading>, Option<AccountGroupId>), Vec<SheetLine>> =
@@ -117,6 +121,15 @@ fn sections(
 			amount,
 			closed: line.closed,
 			deleted: line.deleted,
+			updated: veritas_domain::applies_to(budget, &line.account)
+				.then(|| {
+					veritas_domain::valuations_of(budget, &line.account)
+						.into_iter()
+						.filter(|valuation| valuation.date <= as_of)
+						.map(|valuation| valuation.date)
+						.next_back()
+				})
+				.flatten(),
 		});
 	}
 	let mut sections = groups

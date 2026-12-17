@@ -557,6 +557,7 @@ impl Session {
 	}
 
 	/// v9. End-of-day balances over `from...to` (`YYYY-MM-DD`, inclusive).
+	/// v61: `change` is `nil` for an account with values (VAL-9.3).
 	pub fn balance_history(
 		&self,
 		account_id: String,
@@ -564,12 +565,10 @@ impl Session {
 		to: String,
 	) -> Result<BalanceHistory, FfiError> {
 		self.core.call(|session| {
-			let history = register::balance_history(
-				session.data()?,
-				&AccountId::new(account_id.as_str()),
-				date(&from)?,
-				date(&to)?,
-			)?;
+			let data = session.data()?;
+			let account = AccountId::new(account_id.as_str());
+			let history = register::balance_history(data, &account, date(&from)?, date(&to)?)?;
+			let valued = veritas_session::valuations::has_valuations(data, &account);
 			Ok(BalanceHistory {
 				points: history
 					.points
@@ -579,7 +578,7 @@ impl Session {
 						balance: point.balance.minor(),
 					})
 					.collect(),
-				change: history.change,
+				change: history.change.filter(|_| !valued),
 			})
 		})
 	}

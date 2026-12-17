@@ -255,6 +255,15 @@ pub struct WrappedReport {
 	/// v24, N4: by month, then goal id. Its length is the goals completed.
 	#[uniffi(default = [])]
 	pub reached_goals: Vec<WrappedReachedGoal>,
+	/// v61, VAL-13.1: the net-worth breakdown's "Changes in asset value"
+	/// (ST-4 line E5). An amount, so redacted mode never shows it, and no
+	/// share is given for it.
+	#[uniffi(default = 0)]
+	pub changes_in_asset_value: i64,
+	/// v61, VAL-13.1: "{n} asset values were past their update date at year
+	/// end." is written only from this.
+	#[uniffi(default = 0)]
+	pub assets_past_update_at_end: u32,
 }
 
 fn year_change(change: Change) -> YearChange {
@@ -474,6 +483,9 @@ pub(crate) fn wrapped_report(
 				month: goal.month.into(),
 			})
 			.collect(),
+		changes_in_asset_value: wrapped.changes_in_asset_value.minor(),
+		assets_past_update_at_end: u32::try_from(wrapped.assets_past_update_at_end)
+			.unwrap_or(u32::MAX),
 	})
 }
 

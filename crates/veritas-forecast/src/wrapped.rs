@@ -149,6 +149,11 @@ pub struct Wrapped {
 	pub typical_month: Option<Money>,
 	/// N4: in ascending order of month, then goal id. Its length is `goals_completed`.
 	pub reached_goals: Vec<ReachedGoal>,
+	/// VAL-13.1: the period's ST-4 line E5, "Changes in asset value".
+	pub changes_in_asset_value: Money,
+	/// VAL-13.1: valued accounts with a cadence that were past their update
+	/// date on the period's last day, under today's cadence settings.
+	pub assets_past_update_at_end: usize,
 }
 
 /// R-WRAP-2: shares in tenths of a percent, never an amount. `None` is
@@ -674,7 +679,29 @@ pub fn wrapped(
 		highest_month_end,
 		typical_month: typical_month.map(Money::from_minor),
 		reached_goals,
+		changes_in_asset_value: veritas_reports::owners_equity(budget, classification, period)?
+			.revaluations
+			.total,
+		assets_past_update_at_end: past_update_at(budget, period.last())?,
 	})
+}
+
+fn past_update_at(budget: &BudgetData, day: CivilDate) -> Result<usize, CoreError> {
+	let mut count = 0;
+	for account in budget
+		.accounts
+		.values()
+		.filter(|account| !account.tombstone)
+	{
+		let valued = budget
+			.asset_valuations
+			.values()
+			.any(|valuation| valuation.account == account.id && valuation.date <= day);
+		if valued && veritas_domain::is_overdue(budget, &account.id, day)? {
+			count += 1;
+		}
+	}
+	Ok(count)
 }
 
 /// N1: net worth at the end of each month of the monthly series, the final

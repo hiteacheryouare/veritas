@@ -252,6 +252,11 @@ pub struct SheetAccount {
 	pub amount: i64,
 	pub closed: bool,
 	pub deleted: bool,
+	/// v61, VAL-5.3: "Updated {date}" under a valued account's line, on
+	/// screen and in the PDF. `nil` when it has no value on or before the
+	/// sheet's date.
+	#[uniffi(default = None)]
+	pub updated_caption: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -730,6 +735,7 @@ pub(crate) fn report_transactions(
 fn sheet_sections(
 	budget: &BudgetData,
 	sections: &[reports::AccountGroupSection],
+	as_of: CivilDate,
 ) -> Vec<SheetSection> {
 	let group_name = |id: &AccountGroupId| {
 		budget
@@ -761,6 +767,14 @@ fn sheet_sections(
 					amount: line.amount.minor(),
 					closed: line.closed,
 					deleted: line.deleted,
+					updated_caption: line.updated.map(|date| {
+						let format = if date.year_month().year() == as_of.year_month().year() {
+							"%b %-d"
+						} else {
+							"%b %-d, %Y"
+						};
+						format!("Updated {}", date.naive().format(format))
+					}),
 				})
 				.collect(),
 			total: section.total.minor(),
@@ -776,9 +790,9 @@ pub(crate) fn balance_sheet(
 	let sheet = reports::balance_sheet(budget, classification, as_of)?;
 	Ok(BalanceSheet {
 		as_of: sheet.as_of.to_string(),
-		assets: sheet_sections(budget, &sheet.assets),
+		assets: sheet_sections(budget, &sheet.assets, as_of),
 		total_assets: sheet.total_assets.minor(),
-		liabilities: sheet_sections(budget, &sheet.liabilities),
+		liabilities: sheet_sections(budget, &sheet.liabilities, as_of),
 		total_liabilities: sheet.total_liabilities.minor(),
 		net_worth: sheet.net_worth.minor(),
 	})
