@@ -9,7 +9,7 @@ final class ShellJourneyTests: XCTestCase {
 	@MainActor
 	func testFirstLaunchShowsTheEmptyStateWithImportFromActual() {
 		let app = XCUIApplication.veritas(stub: "empty")
-		XCTAssertTrue(app.staticTexts["No budget open"].waitForExistence(timeout: 10))
+		XCTAssertTrue(app.screen("importFrom").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.buttons["importFromActual"].isEnabled)
 		XCTAssertFalse(app.sidebar("budget").exists)
 		attachScreenshot(of: app, named: "empty-state")
@@ -113,14 +113,22 @@ final class ShellJourneyTests: XCTestCase {
 		XCTAssertFalse(more.exists)
 	}
 
-	/// Dense lives in the toolbar's More menu; this opens it, reads the item and closes it.
+	/// Dense lives in the toolbar's More menu. A menu item's checkmark isn't
+	/// readable from XCUITest, so this checks the item is there, then reads the
+	/// same switch in Settings, Budget screen.
 	@MainActor
-	private func denseValue(in app: XCUIApplication) -> String {
+	private func denseValue(in app: XCUIApplication) -> Int? {
 		app.menuButtons["toolbar.more"].click()
-		let item = app.menuItems["toolbar.dense"]
-		XCTAssertTrue(item.waitForExistence(timeout: 5))
-		let value = String(describing: item.value)
+		XCTAssertTrue(app.menuItems["toolbar.dense"].waitForExistence(timeout: 5), "Dense rows is in the More menu")
 		app.typeKey(.escape, modifierFlags: [])
+		app.typeKey(",", modifierFlags: .command)
+		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		app.buttons["settings.group.budget"].click()
+		let dense = app.checkBoxes["settings.dense"]
+		XCTAssertTrue(dense.waitForExistence(timeout: 5))
+		let value = dense.value as? Int
+		app.buttons["settings.close"].click()
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
 		return value
 	}
 

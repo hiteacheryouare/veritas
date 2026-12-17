@@ -11,7 +11,7 @@ final class AppPolishJourneyTests: XCTestCase {
 	func testWithNoBudgetOpenTheImportFromScreenOffersAFreshBudgetAndEveryImporter() {
 		let app = XCUIApplication.veritas(stub: "empty")
 		XCTAssertTrue(app.screen("importFrom").waitForExistence(timeout: 10))
-		XCTAssertTrue(app.staticTexts["importFrom.title"].exists)
+		XCTAssertTrue(app.descendants(matching: .any)["importFrom.title"].exists)
 		for tile in ["newBudget", "importFromActual", "importFromYnab", "importAppCsv", "openVeritasBudget"] {
 			XCTAssertTrue(app.buttons[tile].exists, tile)
 		}
@@ -40,12 +40,20 @@ final class AppPolishJourneyTests: XCTestCase {
 		let insights = app.checkBoxes["settings.sidebar.insights.shown"]
 		XCTAssertTrue(insights.waitForExistence(timeout: 5))
 		insights.click()
-		XCTAssertFalse(app.sidebar("insights").exists, "a hidden section leaves the sidebar")
 		app.buttons["settings.sidebar.goals.up"].click()
 		XCTAssertTrue(app.popUpButtons["settings.startScreen"].exists)
 		attachScreenshot(of: app, named: "settings-sidebar")
+		app.buttons["settings.close"].click()
+		XCTAssertTrue(app.screen("settings").waitForDisappearance())
+		XCTAssertTrue(app.sidebar("budget").exists)
+		XCTAssertFalse(app.sidebar("insights").exists, "a hidden section leaves the sidebar")
+		app.typeKey(",", modifierFlags: .command)
+		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		app.buttons["settings.group.sidebar"].click()
+		XCTAssertTrue(insights.waitForExistence(timeout: 5))
 		insights.click()
-		XCTAssertTrue(app.sidebar("insights").waitForExistence(timeout: 5))
+		app.buttons["settings.close"].click()
+		XCTAssertTrue(app.sidebar("insights").waitForExistence(timeout: 5), "shown again")
 	}
 
 	@MainActor
@@ -115,9 +123,12 @@ final class AppPolishJourneyTests: XCTestCase {
 		let item = app.menuItems["toolbar.showHidden"]
 		XCTAssertTrue(item.waitForExistence(timeout: 5))
 		item.click()
-		app.menuButtons["toolbar.more"].click()
-		XCTAssertEqual(app.menuItems["toolbar.showHidden"].value as? Int, 1)
-		app.typeKey(.escape, modifierFlags: [])
+		app.typeKey(",", modifierFlags: .command)
+		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		app.buttons["settings.group.budget"].click()
+		let setting = app.checkBoxes["settings.showHidden"]
+		XCTAssertTrue(setting.waitForExistence(timeout: 5))
+		XCTAssertEqual(setting.value as? Int, 1, "the More menu item and the setting are the same switch")
 	}
 
 	@MainActor
