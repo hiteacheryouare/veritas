@@ -179,6 +179,66 @@ fn benches(c: &mut Criterion) {
 		});
 	});
 
+	// R-PERF-2 with valued accounts: every commit re-derives the value
+	// updates over all 100k rows (D88, VAL-3.2) before it lands.
+	let opened = CivilDate::new(2025, 1, 1).unwrap();
+	for name in ["Valued brokerage", "Valued retirement", "Valued house"] {
+		session
+			.perform(&CreateValued {
+				name: name.to_owned(),
+				opened,
+			})
+			.unwrap();
+	}
+	let valued: Vec<veritas_domain::AccountId> = session
+		.with_sheet(today, |data, _| {
+			Ok(data
+				.accounts
+				.values()
+				.filter(|account| ["Valued brokerage", "Valued retirement", "Valued house"].contains(&account.name.as_str()))
+				.map(|account| account.id.clone())
+				.collect())
+		})
+		.unwrap();
+	for (place, account) in valued.iter().enumerate() {
+		for month in 0..22u32 {
+			let (year, month) = (2025 + i32::try_from(month / 12).unwrap(), month % 12 + 1);
+			let end = CivilDate::new(year, month, 1)
+				.unwrap()
+				.naive()
+				.checked_add_months(chrono::Months::new(1))
+				.and_then(|next| next.pred_opt())
+				.map(CivilDate::from)
+				.unwrap();
+			session
+				.perform(&Value(veritas_session::valuations::ValueEntry {
+					account: account.clone(),
+					date: end,
+					value: Money::from_minor(10_000_000 + i64::from(month) * 1_000 + place as i64),
+					note: None,
+					source: veritas_domain::ValuationSource::Manual,
+				}))
+				.unwrap();
+		}
+	}
+	group.bench_function(
+		"R-PERF-2 budget cell edit with valued accounts",
+		|b| {
+			b.iter(|| {
+				amount += 100;
+				session
+					.perform(&SetBudget {
+						category: category.clone(),
+						amount: Money::from_minor(amount),
+					})
+					.unwrap();
+				session
+					.with_sheet(today, |_, sheet| Ok(sheet.month(today.year_month())))
+					.unwrap()
+			});
+		},
+	);
+
 	let native = match veritas_actual::import_actual_zip_as_document(
 		&fixture(),
 		&root.join("native.veritas-wc"),
@@ -231,6 +291,33 @@ impl Command for SetBudget {
 		let editor = BudgetEditor::new(data, sheet);
 		let writes = editor.set_budget(sheet.today().year_month(), &self.category, self.amount)?;
 		Ok(veritas_session::writes::rows(data, &writes))
+	}
+}
+
+/// An off-budget investment account opened with a balance, as Add Account makes it.
+struct CreateValued {
+	name: String,
+	opened: CivilDate,
+}
+
+impl Command for CreateValued {
+	fn plan(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
+		let new = veritas_domain::NewAccount {
+			name: self.name.clone(),
+			kind: veritas_domain::NewAccountKind::Investment,
+			starting_balance: Money::from_minor(9_000_000),
+			loan: None,
+		};
+		veritas_session::accounts::create_account(data, &new, self.opened, 0.0).map(|(rows, _)| rows)
+	}
+}
+
+/// What the app's SetAssetValue command plans.
+struct Value(veritas_session::valuations::ValueEntry);
+
+impl Command for Value {
+	fn plan(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
+		veritas_session::valuations::set_value(data, &self.0, CivilDate::new(2026, 11, 15)?, 0)
 	}
 }
 

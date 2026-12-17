@@ -469,7 +469,13 @@ fn transact_then<'a, S: Store>(
 	let written = write(data, &mut applied, intents.into_iter().collect())
 		.and_then(|()| follow(data, &applied))
 		.and_then(|more| write(data, &mut applied, more))
-		.and_then(|()| ValueUpdates::plan(data));
+		.and_then(|()| {
+			if moves_values(&applied) {
+				ValueUpdates::plan(data).map(Some)
+			} else {
+				Ok(None)
+			}
+		});
 	let updates = match written {
 		Ok(updates) => updates,
 		Err(error) => {
@@ -483,14 +489,30 @@ fn transact_then<'a, S: Store>(
 		revert(data, &applied);
 		return Err(error);
 	}
-	let derived = if applied.is_empty() {
-		Vec::new()
-	} else {
-		updates.apply(data)
+	let derived = match updates {
+		Some(updates) if !applied.is_empty() => updates.apply(data),
+		_ => Vec::new(),
 	};
 	Ok(Commit {
 		changes: applied,
 		derived,
+	})
+}
+
+/// Whether a commit can change any value update (VAL-3.1): they are worked
+/// out from transactions, values, and an account's budget placement, kind
+/// and transfer payees, so a budget cell, a goal or a setting never moves one.
+fn moves_values(applied: &[Change]) -> bool {
+	applied.iter().any(|change| {
+		matches!(
+			change,
+			Change::Transaction(_)
+				| Change::AssetValuation(_)
+				| Change::Account(_)
+				| Change::AccountMeta(_)
+				| Change::Payee(_)
+				| Change::PayeeMapping(_)
+		)
 	})
 }
 
