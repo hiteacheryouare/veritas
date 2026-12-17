@@ -199,6 +199,8 @@ struct WorkspaceView: View {
 			TaxScreen(workspace: model)
 		} else if model.destination == .screen(.wrapped) {
 			WrappedScreen(workspace: model)
+		} else if model.destination == .screen(.proposals) {
+			ProposalsScreen(workspace: model)
 		} else if model.destination == .screen(.goals) {
 			GoalsScreen(workspace: model)
 		} else if case .goal(let id) = model.destination {

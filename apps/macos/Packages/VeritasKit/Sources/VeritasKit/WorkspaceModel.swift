@@ -91,6 +91,10 @@ public final class WorkspaceModel {
 	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
 	public let recents: RecentBudgets
+	/// Changes in proposals still waiting for a decision, for the sidebar's count.
+	public private(set) var pendingProposalChanges = 0
+	/// The open budget's bridge for other AI apps; `nil` while no budget is open.
+	public private(set) var bridge: BridgeModel?
 	/// Goes up after every change the core announces, so open screens refetch.
 	public private(set) var changeCount = 0
 	/// Goes up with each step this window adds to or takes off the undo
@@ -195,6 +199,8 @@ public final class WorkspaceModel {
 	@ObservationIgnored private let offersUpgradeAfterImport: Bool
 	@ObservationIgnored private let hints: FirstTimeHints?
 	@ObservationIgnored private let offersBankFile: Bool
+	@ObservationIgnored private let bridgeRoot: URL?
+	@ObservationIgnored private let bridgeDefaults: UserDefaults
 
 	/// The core asks to be maintained every few minutes, and more often while
 	/// its open check runs, because that check can turn the budget read-only.
@@ -208,7 +214,9 @@ public final class WorkspaceModel {
 		offersUpgradeAfterImport: Bool = true,
 		hints: FirstTimeHints? = nil,
 		offersBankFile: Bool = false,
-		panels: (any DocumentPanels)? = nil
+		panels: (any DocumentPanels)? = nil,
+		bridgeRoot: URL? = BridgeModel.appGroupRoot,
+		bridgeDefaults: UserDefaults = .standard
 	) {
 		self.library = library
 		self.panels = panels ?? ScratchPanels()
@@ -220,6 +228,8 @@ public final class WorkspaceModel {
 		self.offersUpgradeAfterImport = offersUpgradeAfterImport
 		self.hints = hints
 		self.offersBankFile = offersBankFile
+		self.bridgeRoot = bridgeRoot
+		self.bridgeDefaults = bridgeDefaults
 	}
 
 	public var canUndo: Bool {
@@ -506,6 +516,16 @@ public final class WorkspaceModel {
 	func savePins() {
 		guard let document = overview?.document else { return }
 		localSettings.setPins(pins, for: document)
+	}
+
+	private func startBridge(for session: any BudgetSession) {
+		let bridge = BridgeModel(session: session, root: bridgeRoot, defaults: bridgeDefaults)
+		bridge.onIngested = { [weak self] in
+			self?.changeCount += 1
+			await self?.refresh()
+		}
+		self.bridge = bridge
+		Task { await bridge.start() }
 	}
 
 	/// Swaps the file this window holds in `recents` for `document`.
@@ -1297,6 +1317,33 @@ public final class WorkspaceModel {
 		}
 	}
 
+	/// A write whose refusal the caller shows itself, as `perform(_:inline:)` does.
+	/// `wrote` says whether the answer means the budget changed.
+	@discardableResult
+	public func change<T: Sendable>(
+		inline: (String) -> Void,
+		wrote: (T) -> Bool = { _ in true },
+		_ write: @Sendable (any BudgetSession) async throws -> T
+	) async -> T? {
+		guard let session else { return nil }
+		do {
+			let result = try await write(session)
+			if wrote(result) {
+				changeCount += 1
+				stepCount += 1
+			}
+			await refresh()
+			return result
+		} catch {
+			if case .inline(let message) = ErrorPresentation(error) {
+				inline(message)
+			} else {
+				present(error)
+			}
+			return nil
+		}
+	}
+
 	public func redo() async {
 		guard let session, canRedo, !isOnboardingActive else { return }
 		do {
@@ -1314,6 +1361,9 @@ public final class WorkspaceModel {
 		phase = .working
 		wrappedStoryYear = nil
 		hold(nil)
+		bridge?.stop()
+		bridge = nil
+		pendingProposalChanges = 0
 		maintenance?.cancel()
 		maintenance = nil
 		upgradeOfferPending = false
@@ -1350,6 +1400,7 @@ public final class WorkspaceModel {
 				return
 			}
 			apply(overview)
+			pendingProposalChanges = Int((try? await session.proposalPendingChanges()) ?? 0)
 			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
 			if upgraded != upgradedKeys { upgradedKeys = upgraded }
 			let shown = try await Self.identities(of: session)
@@ -1483,6 +1534,7 @@ public final class WorkspaceModel {
 				try await opened.observeChanges { [weak self] in
 					Task { @MainActor in
 						self?.changeCount += 1
+						self?.bridge?.noteChange()
 						self?.invalidateCardTitles()
 						await self?.refresh()
 					}
@@ -1494,6 +1546,7 @@ public final class WorkspaceModel {
 			if let session, session !== opened {
 				await session.close()
 			}
+			bridge?.stop()
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
@@ -1509,6 +1562,7 @@ public final class WorkspaceModel {
 				self?.present(error)
 			}
 			self.settings = settings
+			startBridge(for: opened)
 			do {
 				try await opened.maintain()
 			} catch {

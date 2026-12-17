@@ -914,6 +914,58 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.aiSnapshot(options: options, today: today, asOf: asOf) }
 	}
 
+	func budgetId() async throws -> String? {
+		let session = session
+		return try await gated { try session.budgetId() }
+	}
+
+	func writeBridgeView(folder: URL, options: AiSnapshotOptions, today: String, asOf: String) async throws {
+		let session = session
+		try await gated { try session.writeBridgeView(folder: folder.path(percentEncoded: false), options: options, today: today, asOf: asOf) }
+	}
+
+	func ingestBridgeInbox(inbox: URL, refused: URL) async throws -> BridgeIngest {
+		let session = session
+		return try await gated { try session.ingestBridgeInbox(inboxFolder: inbox.path(percentEncoded: false), refusedFolder: refused.path(percentEncoded: false)) }
+	}
+
+	func importProposal(text: String, source: ProposalSource) async throws -> ProposalImported {
+		let session = session
+		return try await gated { try session.importProposal(text: text, source: source) }
+	}
+
+	func proposals() async throws -> [ProposalSummary] {
+		let session = session
+		return try await gated { try session.proposals() }
+	}
+
+	func proposalPendingChanges() async throws -> UInt32 {
+		let session = session
+		return try await gated { try session.proposalPendingChanges() }
+	}
+
+	func proposal(id: String, today: String, picks: [ProposalPick]) async throws -> ProposalDetail {
+		let session = session
+		return try await gated { try session.proposal(proposalId: id, today: today, picks: picks) }
+	}
+
+	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval {
+		let session = session
+		return try await gated {
+			try session.approveProposalChange(proposalId: proposalId, changeId: changeId, picks: picks, fingerprint: fingerprint, applyAnyway: applyAnyway, today: today)
+		}
+	}
+
+	func rejectProposalChange(proposalId: String, changeId: String) async throws {
+		let session = session
+		_ = try await gated { try session.rejectProposalChange(proposalId: proposalId, changeId: changeId) }
+	}
+
+	func removeProposal(id: String) async throws {
+		let session = session
+		_ = try await gated { try session.removeProposal(proposalId: id) }
+	}
+
 	func migrationOfferDue(today: String) async throws -> Bool {
 		let session = session
 		return try await gated { try session.migrationOfferDue(today: today) }

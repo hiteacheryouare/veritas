@@ -16,6 +16,8 @@ enum RealCoreLaunch {
 	static let workingCopiesDirectory = scratch("ui-test-library").appending(path: "WorkingCopies", directoryHint: .isDirectory)
 	static let documentsDirectory = scratch("ui-test-documents")
 	static let backupsDirectory = scratch("ui-test-backups", creating: true)
+	/// Named `bridge` because the core only removes a folder inside one of that name.
+	static let bridgeDirectory = scratch("ui-test-bridge").appending(path: "bridge", directoryHint: .isDirectory)
 
 	private static func scratch(_ name: String, creating: Bool = false) -> URL {
 		let folder = FileManager.default.temporaryDirectory.appending(path: name, directoryHint: .isDirectory)

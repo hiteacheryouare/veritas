@@ -71,6 +71,7 @@ struct SidebarView: View {
 			}
 			SectionRow(screen: .bills, current: listCurrent)
 			SectionRow(screen: .goals, current: listCurrent)
+			SectionRow(screen: .proposals, current: listCurrent, badge: model.pendingProposalChanges)
 			SectionRow(screen: .reports, current: listCurrent)
 			SectionRow(screen: .insights, current: listCurrent)
 			if !pinned.isEmpty {
@@ -195,6 +196,7 @@ struct NoSystemHighlight: NSViewRepresentable {
 private struct SectionRow: View {
 	let screen: Screen
 	let current: Destination?
+	var badge = 0
 
 	/// The row marks its own screen and the pages that belong to it, such as
 	/// Net Profit under Reports. An account is marked in the account list.
@@ -208,6 +210,7 @@ private struct SectionRow: View {
 			.foregroundStyle(Color.textPrimary)
 			.fontWeight(isCurrent ? .medium : .regular)
 			.modifier(CurrentRowFill(isCurrent: isCurrent))
+			.badge(badge)
 			.tag(SidebarRow.destination(.screen(screen)))
 			.accessibilityIdentifier("sidebar.\(screen.rawValue)")
 	}

@@ -51,7 +51,7 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		case .storage: "The budget copies this Mac keeps, and removing them."
 		case .actual: "Import from and export to Actual."
 		case .appearance: "Light, dark or match the system, and the accent color."
-		case .assistant: "Let the assistant answer questions about your budget."
+		case .assistant: "Let the assistant answer questions about your budget, and let other AI apps read it."
 		case .advanced: "Bring back the first-time hints and coach marks."
 		}
 	}
@@ -107,7 +107,8 @@ enum SettingsCatalog {
 		SettingsEntry(group: .layout, title: "Dense rows", keywords: "compact tight spacing size small smaller row height", target: "layout.dense"),
 		SettingsEntry(group: .nudges, title: "Show tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
 		SettingsEntry(group: .advanced, title: "Reset all hints", keywords: "tour coach marks tips first time show again onboarding", target: "advanced.hints"),
-		SettingsEntry(group: .assistant, title: "Answer questions about your budget", keywords: "assistant chat ai llm model on off enable", target: "assistant.toggle")
+		SettingsEntry(group: .assistant, title: "Answer questions about your budget", keywords: "assistant chat ai llm model on off enable", target: "assistant.toggle"),
+		SettingsEntry(group: .assistant, title: "Let AI apps on this Mac read this budget", keywords: "other ai apps claude chatgpt mcp bridge share access connect read", target: "assistant.bridge")
 	].filter { hasCurrency || !($0.target == "budget.symbolPosition" || $0.target == "budget.symbolSpace") } }
 
 	/// Every word of the query has to start a word in an entry's title, keywords or group.

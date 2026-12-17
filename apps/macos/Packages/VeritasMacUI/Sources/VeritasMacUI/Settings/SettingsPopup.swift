@@ -23,7 +23,7 @@ struct SettingsPopup: View {
 	}
 
 	private var groups: [SettingsGroup] {
-		SettingsGroup.allCases.filter { $0 != .assistant || assistant != nil }
+		SettingsGroup.allCases
 	}
 
 	private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -152,6 +152,7 @@ struct SettingsPopup: View {
 
 	private var results: some View {
 		let hits = SettingsCatalog.search(query, groups: groups, format: model.format, hasCurrency: model.overview?.currencyCode != nil)
+			.filter { assistant != nil || $0.target != "assistant.toggle" }
 		return ScrollView {
 			VStack(spacing: Spacing.s2) {
 				if hits.isEmpty {
@@ -209,8 +210,11 @@ struct SettingsPopup: View {
 		case .actual:
 			ActualSettingsView(model: model)
 		case .assistant:
-			if let assistant {
-				AssistantSettingsView(settings: assistant)
+			VStack(spacing: 0) {
+				if let assistant {
+					AssistantSettingsView(settings: assistant)
+				}
+				OtherAIAppsSettingsView(model: model)
 			}
 		case .advanced:
 			AdvancedSettingsView(model: model)
