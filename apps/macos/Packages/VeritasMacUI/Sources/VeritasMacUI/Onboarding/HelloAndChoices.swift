@@ -168,6 +168,7 @@ struct BankFileStep: View {
 			}
 			HStack(spacing: Spacing.s3) {
 				Button(flow.bankFileResult == nil ? OnboardingWords.BankFile.choose : OnboardingWords.BankFile.chooseAnother) { flow.chooseBankFile() }
+					.buttonStyle(.secondary)
 					.controlSize(.large)
 					.accessibilityIdentifier("onboarding.bankFile.choose")
 				Button(OnboardingWords.Chrome.continue, action: advance)

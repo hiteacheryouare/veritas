@@ -38,12 +38,13 @@ struct RuleApplySheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { model.applying = nil }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("applyRule.cancel")
 				Button("Apply to \(count)") {
 					Task { await model.apply() }
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(count == 0 || model.isReadOnly)
 				.accessibilityIdentifier("applyRule.apply")

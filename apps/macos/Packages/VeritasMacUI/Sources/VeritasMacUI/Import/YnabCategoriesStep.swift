@@ -52,7 +52,7 @@ struct YnabCategoriesStep: View {
 		GroupedRows {
 			LabeledRow(YnabWords.incomeGroupLabel) {
 				TextField(YnabWords.incomeGroupLabel, text: Binding(get: { model.incomeGroupName }, set: model.setIncomeGroupName))
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.labelsHidden()
 					.frame(width: 260)
 					.accessibilityIdentifier("ynab.incomeGroup")
@@ -61,7 +61,7 @@ struct YnabCategoriesStep: View {
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow(YnabWords.incomeCategoryLabel) {
 					TextField(YnabWords.incomeCategoryLabel, text: Binding(get: { model.incomeCategoryName }, set: model.setIncomeCategoryName))
-						.textFieldStyle(.roundedBorder)
+						.veritasField()
 						.labelsHidden()
 						.frame(width: 260)
 						.accessibilityIdentifier("ynab.incomeCategory")

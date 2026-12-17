@@ -36,11 +36,13 @@ struct WrappedShareSheet: View {
 			HStack {
 				Spacer()
 				Button("Done") { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("wrapped.share.done")
 				Button("Save Image…") {
 					Task { await WrappedExport.savePNG(card: card, workspace: workspace) }
 				}
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("wrapped.share.save")
 			}

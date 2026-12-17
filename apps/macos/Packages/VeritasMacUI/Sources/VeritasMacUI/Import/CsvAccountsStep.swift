@@ -14,6 +14,7 @@ struct CsvAccountsStep: View {
 				Text(CsvWords.accountsIntro).foregroundStyle(.textSecondary)
 				Spacer(minLength: Spacing.s3)
 				Button(CsvWords.acceptExactAccounts) { model.acceptExactAccountMatches() }
+					.buttonStyle(.secondary)
 					.disabled(!model.hasAccountProposals)
 					.accessibilityIdentifier("csv.acceptAccounts")
 			}
@@ -68,8 +69,7 @@ private struct AccountLineView: View {
 			if draft.pick == .create { create }
 		}
 		.padding(Spacing.s4)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-		.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+		.cardSurface()
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("csv.account.line.\(index)")
 	}
@@ -78,7 +78,7 @@ private struct AccountLineView: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack(spacing: Spacing.s3) {
 				TextField(CsvWords.accountName, text: Binding(get: { draft.name }, set: { model.setAccountName(index, $0) }))
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.frame(width: 240)
 					.accessibilityIdentifier("csv.account.\(index).name")
 				Picker(CsvWords.accountType, selection: Binding(get: { draft.kind }, set: { model.setAccountKind(index, $0) })) {

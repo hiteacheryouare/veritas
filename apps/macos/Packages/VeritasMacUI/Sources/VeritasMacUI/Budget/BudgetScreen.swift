@@ -15,6 +15,8 @@ struct BudgetScreen: View {
 	@State private var showsBar = true
 	@State private var celebrations = 0
 	@AppStorage(ToBudgetCelebration.storageKey) private var celebratesZero = true
+	@AppStorage(BudgetPreferences.showsSpentKey, store: AppPreferences.store) private var showsSpent = true
+	@AppStorage(BudgetPreferences.showsBarsKey, store: AppPreferences.store) private var showsBars = true
 	@FocusState private var hasKeyFocus: Bool
 
 	init(workspace: WorkspaceModel, screen: BudgetScreenModel? = nil) {
@@ -39,6 +41,7 @@ struct BudgetScreen: View {
 								}, celebrate: {
 									if celebratesZero { celebrations += 1 }
 								})
+								Explainer("To Budget is money no envelope holds yet. Give it to envelopes until the card reads All assigned. If it's negative, you've given out more than you have.")
 							}
 							if !workspace.isDense, !screen.goals.isEmpty {
 								HStack(spacing: Spacing.s4) {
@@ -58,6 +61,8 @@ struct BudgetScreen: View {
 							groups(sheet)
 						}
 					} else {
+						Explainer("Each envelope holds money for one kind of spending. Budgeted is what you put in this month, Spent is what went out, and Available is what's left, including what carried over from last month.")
+							.padding(.bottom, Spacing.s3)
 						EnvelopeColumns(dense: false)
 						groups(sheet)
 					}
@@ -66,6 +71,7 @@ struct BudgetScreen: View {
 					} label: {
 						Label("New group", systemImage: "plus")
 					}
+					.buttonStyle(.ghost)
 					.disabled(screen.isReadOnly)
 					.padding(.top, Spacing.s3)
 					.popover(isPresented: $isAddingGroup, arrowEdge: .bottom) {
@@ -84,7 +90,8 @@ struct BudgetScreen: View {
 			.environment(\.largeBudgetMonth, Self.isLarge(screen.groups) ? screen.sheet?.month : nil)
 			.stillOnRapidRepeat(of: screen.sheet?.month)
 			.onGeometryChange(for: Bool.self) { $0.size.width - 2 * Spacing.s5 >= EnvelopeLayout.widthWithBar } action: { showsBar = $0 }
-			.environment(\.showsDrainBar, showsBar)
+			.environment(\.showsDrainBar, showsBar && showsBars)
+			.environment(\.showsSpentColumn, showsSpent)
 		}
 		.overlay { if screen.sheet == nil { ScreenState(kind: .loading) } }
 		.overlay { ConfettiBurstView(trigger: celebrations) }
@@ -147,8 +154,7 @@ struct BudgetScreen: View {
 					Label("Add transaction", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
-				.buttonStyle(.borderedProminent)
-				.tint(.accentFill)
+				.buttonStyle(.primary)
 				.disabled(screen.isReadOnly)
 				.help("Add transaction (⌘N)")
 				.accessibilityIdentifier("budget.addTransaction")
@@ -275,6 +281,7 @@ struct EnvelopeGrid<Name: View, Bar: View, Budgeted: View, Spent: View, Availabl
 	@ViewBuilder let available: Available
 
 	@Environment(\.showsDrainBar) private var showsBar
+	@Environment(\.showsSpentColumn) private var showsSpent
 
 	var body: some View {
 		HStack(spacing: Spacing.s4) {
@@ -285,7 +292,9 @@ struct EnvelopeGrid<Name: View, Bar: View, Budgeted: View, Spent: View, Availabl
 				bar.frame(minWidth: 100, maxWidth: 160)
 			}
 			budgeted.frame(width: 110, alignment: .trailing)
-			spent.frame(width: 110, alignment: .trailing)
+			if showsSpent {
+				spent.frame(width: 110, alignment: .trailing)
+			}
 			available.frame(width: 150, alignment: .trailing)
 		}
 		.padding(.horizontal, Spacing.s4)
@@ -301,6 +310,8 @@ enum EnvelopeLayout {
 extension EnvironmentValues {
 	/// False when the Budget table is too narrow for the drain bar and a readable name.
 	@Entry var showsDrainBar = true
+	/// Settings › Budget screen › Show the Spent column.
+	@Entry var showsSpentColumn = true
 }
 
 /// The core's one-time notice about amounts saved at an older scale (CLS-12.20).

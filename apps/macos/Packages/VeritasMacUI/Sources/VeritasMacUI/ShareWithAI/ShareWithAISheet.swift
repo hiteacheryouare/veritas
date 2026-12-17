@@ -18,6 +18,7 @@ struct ShareWithAISheet: View {
 			Text("Share with an AI")
 				.font(.text(.title, weight: .semibold))
 				.accessibilityAddTraits(.isHeader)
+			Explainer("This is plain text you paste into an AI yourself. Nothing is sent from here.")
 			choices
 			preview
 			if let problem = model.problem {
@@ -62,8 +63,8 @@ struct ShareWithAISheet: View {
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.padding(Spacing.s3)
 			}
-			.frame(height: 220)
-			.background(.surfaceField, in: .rect(cornerRadius: 6))
+			.frame(height: 280)
+			.background(.surfaceField, in: .rect(cornerRadius: Radius.field))
 			.accessibilityIdentifier("shareWithAI.preview")
 		} else if model.problem == nil {
 			ProgressView("Building snapshot").frame(maxWidth: .infinity, minHeight: 220)
@@ -73,21 +74,22 @@ struct ShareWithAISheet: View {
 	private var buttons: some View {
 		HStack {
 			Button(model.copied == .markdown ? "Copied Markdown" : "Copy Markdown") { copy(.markdown, announcing: "Copied Markdown") }
+				.buttonStyle(.secondary)
 				.disabled(model.current == nil)
 				.accessibilityIdentifier("shareWithAI.copyMarkdown")
-			Button(model.copied == .json ? "Copied JSON" : "Copy JSON") { copy(.json, announcing: "Copied JSON") }
-				.disabled(model.current == nil)
-				.accessibilityIdentifier("shareWithAI.copyJSON")
-			Menu("Save…") {
-				Button("Markdown…") { Task { await save(.markdown) } }
-				Button("JSON…") { Task { await save(.json) } }
+			MoreMenu(identifier: "shareWithAI.more") {
+				Button(model.copied == .json ? "Copied JSON" : "Copy JSON") { copy(.json, announcing: "Copied JSON") }
+					.accessibilityIdentifier("shareWithAI.copyJSON")
+				Divider()
+				Button("Save as Markdown…") { Task { await save(.markdown) } }
+					.accessibilityIdentifier("shareWithAI.saveMarkdown")
+				Button("Save as JSON…") { Task { await save(.json) } }
+					.accessibilityIdentifier("shareWithAI.saveJSON")
 			}
-			.fixedSize()
 			.disabled(model.current == nil)
-			.accessibilityIdentifier("shareWithAI.save")
 			Spacer()
 			Button("Done") { dismiss() }
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("shareWithAI.done")
 		}

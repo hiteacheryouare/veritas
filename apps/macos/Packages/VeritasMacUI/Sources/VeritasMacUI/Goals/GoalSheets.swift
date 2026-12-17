@@ -14,6 +14,7 @@ struct NewGoalSheet: View {
 	@State private var icon: String?
 	@State private var color = Color(ColorToken.moneyIncomeFill)
 	@State private var usesColor = false
+	@State private var showsMore = false
 	@FocusState private var isNameFocused: Bool
 	@Environment(\.dismiss) private var dismiss
 
@@ -31,7 +32,7 @@ struct NewGoalSheet: View {
 			GroupedRows {
 				LabeledRow("Name") {
 					TextField("Name", text: $name)
-						.textFieldStyle(.roundedBorder)
+						.veritasField()
 						.labelsHidden()
 						.frame(width: 240)
 						.focused($isNameFocused)
@@ -53,24 +54,27 @@ struct NewGoalSheet: View {
 							.disabled(!hasDate)
 					}
 				}
-				Divider().padding(.leading, Spacing.s4)
-				LabeledRow("Icon") {
-					Picker("Icon", selection: $icon) {
-						Text("None").tag(String?.none)
-						ForEach(Self.icons, id: \.self) { symbol in
-							Image(systemName: symbol).tag(String?.some(symbol))
+			}
+			MoreOptions(identifier: "newGoal.more", isExpanded: $showsMore) {
+				GroupedRows {
+					LabeledRow("Icon") {
+						Picker("Icon", selection: $icon) {
+							Text("None").tag(String?.none)
+							ForEach(Self.icons, id: \.self) { symbol in
+								Image(systemName: symbol).tag(String?.some(symbol))
+							}
 						}
+						.labelsHidden()
+						.fixedSize()
 					}
-					.labelsHidden()
-					.fixedSize()
-				}
-				Divider().padding(.leading, Spacing.s4)
-				LabeledRow("Color") {
-					HStack {
-						Toggle("Color", isOn: $usesColor).labelsHidden()
-						ColorPicker("Color", selection: $color, supportsOpacity: false)
-							.labelsHidden()
-							.disabled(!usesColor)
+					Divider().padding(.leading, Spacing.s4)
+					LabeledRow("Color") {
+						HStack {
+							Toggle("Color", isOn: $usesColor).labelsHidden()
+							ColorPicker("Color", selection: $color, supportsOpacity: false)
+								.labelsHidden()
+								.disabled(!usesColor)
+						}
 					}
 				}
 			}
@@ -80,9 +84,10 @@ struct NewGoalSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Create goal", action: create)
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
 					.accessibilityIdentifier("newGoal.create")
@@ -188,13 +193,14 @@ struct CloseGoalSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Close goal") {
 					Task {
 						if await goals.close(goal, releaseTo: destination, alsoMoveLater: alsoMoveLater) { dismiss() }
 					}
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("closeGoal.close")
 			}
@@ -259,9 +265,10 @@ struct RetargetGoalSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Save target", action: save)
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 			}
 		}

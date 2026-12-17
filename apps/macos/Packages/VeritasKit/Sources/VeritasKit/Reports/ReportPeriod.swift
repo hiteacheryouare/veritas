@@ -126,16 +126,16 @@ public enum MonthSpan: String, CaseIterable, Hashable, Sendable {
 	public var title: String {
 		switch self {
 		case .sixMonths: "6 months"
-		case .year: "Year"
+		case .year: DatePreferences.fiscalYearStart == 1 ? "Year" : "Fiscal year"
 		case .custom: "Custom"
 		}
 	}
 
-	/// Six months or the calendar year ending at `anchor`. Custom keeps `current`.
-	public func period(endingIn anchor: Month, current: ReportPeriod) -> ReportPeriod {
+	/// Six months, or the year (calendar or fiscal, from Settings) holding `anchor`. Custom keeps `current`.
+	public func period(endingIn anchor: Month, current: ReportPeriod, fiscalStart: Int = DatePreferences.fiscalYearStart) -> ReportPeriod {
 		switch self {
 		case .sixMonths: ReportPeriod(first: anchor.adding(months: -5), last: anchor)
-		case .year: ReportPeriod(first: Month(year: anchor.year, month: 1), last: Month(year: anchor.year, month: 12))
+		case .year: DatePreferences.fiscalYear(containing: anchor, startMonth: fiscalStart)
 		case .custom: current
 		}
 	}
@@ -152,25 +152,31 @@ public enum SankeySpan: String, CaseIterable, Hashable, Sendable {
 		switch self {
 		case .month: "Month"
 		case .quarter: "Quarter"
-		case .year: "Year"
+		case .year: DatePreferences.fiscalYearStart == 1 ? "Year" : "Fiscal year"
 		case .custom: "Custom"
 		}
 	}
 
-	public func period(containing month: Month, current: ReportPeriod) -> ReportPeriod {
-		let quarter = Month(year: month.year, month: (month.month - 1) / 3 * 3 + 1)
+	/// Quarters and years follow the fiscal year's first month from Settings (January by default).
+	public func period(containing month: Month, current: ReportPeriod, fiscalStart: Int = DatePreferences.fiscalYearStart) -> ReportPeriod {
+		let year = DatePreferences.fiscalYear(containing: month, startMonth: fiscalStart)
+		let quarter = year.first.adding(months: year.first.months(through: month) / 3 * 3)
 		return switch self {
 		case .month: ReportPeriod(first: month, last: month)
 		case .quarter: ReportPeriod(first: quarter, last: quarter.adding(months: 2))
-		case .year: ReportPeriod(first: Month(year: month.year, month: 1), last: Month(year: month.year, month: 12))
+		case .year: year
 		case .custom: current
 		}
 	}
 
-	public func title(of period: ReportPeriod) -> String {
-		switch self {
-		case .quarter: "Q\((period.first.month - 1) / 3 + 1) \(period.first.year)"
-		case .year: "\(period.first.year)"
+	/// "Q2 2026" and "2026" on a calendar year; "Q1 FY 2027" and "FY 2027" on a
+	/// fiscal year, named for the year it ends in.
+	public func title(of period: ReportPeriod, fiscalStart: Int = DatePreferences.fiscalYearStart) -> String {
+		let year = DatePreferences.fiscalYear(containing: period.first, startMonth: fiscalStart)
+		let name = fiscalStart == 1 ? "\(year.last.year)" : "FY \(year.last.year)"
+		return switch self {
+		case .quarter: "Q\(year.first.months(through: period.first) / 3 + 1) \(name)"
+		case .year: name
 		case .month, .custom: period.title
 		}
 	}

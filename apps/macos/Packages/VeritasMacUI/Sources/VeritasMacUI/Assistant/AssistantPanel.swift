@@ -58,7 +58,7 @@ struct AssistantPanel: View {
 				Label("New Conversation", systemImage: "square.and.pencil")
 					.labelStyle(.iconOnly)
 			}
-			.buttonStyle(.borderless)
+			.buttonStyle(.icon)
 			.disabled(model.exchanges.isEmpty)
 			.help("New Conversation")
 			.accessibilityIdentifier("assistant.new")
@@ -101,14 +101,10 @@ struct AssistantPanel: View {
 	private var composer: some View {
 		HStack(alignment: .bottom, spacing: Spacing.s2) {
 			TextField("Ask about this budget", text: $model.draft, axis: .vertical)
-				.textFieldStyle(.plain)
 				.lineLimit(1...5)
+				.veritasField()
 				.focused($isFieldFocused)
 				.onSubmit(model.ask)
-				.padding(.horizontal, Spacing.s3)
-				.padding(.vertical, Spacing.s2 - 2)
-				.background(.surfaceField, in: RoundedRectangle(cornerRadius: Radius.section, style: .continuous))
-				.overlay(RoundedRectangle(cornerRadius: Radius.section, style: .continuous).strokeBorder(Color.separator))
 				.accessibilityIdentifier("assistant.question")
 			if model.isAnswering {
 				ComposerButton(title: "Stop Answer", systemImage: "stop.fill", isEnabled: true, action: model.stop)
@@ -150,8 +146,7 @@ struct AssistantEmptyState: View {
 							.padding(.horizontal, Spacing.s3)
 							.padding(.vertical, Spacing.s2)
 							.frame(maxWidth: .infinity)
-							.background(.surfaceRaised, in: RoundedRectangle(cornerRadius: Radius.section, style: .continuous))
-							.overlay(RoundedRectangle(cornerRadius: Radius.section, style: .continuous).strokeBorder(Color.separator))
+							.cardSurface()
 							.contentShape(RoundedRectangle(cornerRadius: Radius.section, style: .continuous))
 					}
 					.buttonStyle(.plain)

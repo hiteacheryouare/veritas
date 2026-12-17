@@ -26,10 +26,10 @@ struct ForecastScreen: View {
 				if let forecast = model.forecast {
 					VStack(alignment: .leading, spacing: Spacing.s4) {
 						ForecastHero(model: model, forecast: forecast)
+						Explainer("The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band is an 80% range, from how much your income and spending varied in past months. Bills and loan payments with fixed amounts add no uncertainty.")
 						NetWorthForecastChart(model: model, forecast: forecast)
 							.padding(Spacing.s4)
-							.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-							.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+							.cardSurface()
 					}
 					CompareSection(model: model) { isAddingWhatIf = true }
 					AccountsSection(model: model, forecast: forecast)
@@ -62,9 +62,7 @@ struct ForecastScreen: View {
 				Picker("Horizon", selection: $model.horizon) {
 					ForEach(ForecastModel.horizons, id: \.self) { Text("\($0) months").tag($0) }
 				}
-				.pickerStyle(.segmented)
-				.labelsHidden()
-				.fixedSize()
+				.segmentedChoice()
 				.accessibilityIdentifier("forecast.horizon")
 			}
 		}
@@ -131,7 +129,7 @@ private struct MethodInfo: View {
 			Image(systemName: "info.circle")
 				.foregroundStyle(.textTertiary)
 		}
-		.buttonStyle(.borderless)
+		.buttonStyle(.icon)
 		.accessibilityLabel("How the range is made")
 		.accessibilityIdentifier("forecast.method")
 		.popover(isPresented: $isShown, arrowEdge: .bottom) {
@@ -155,10 +153,12 @@ private struct CompareSection: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack(alignment: .firstTextBaseline) {
 				SectionTitle("Compare at \(model.horizon) months")
+				WhatsThis("What-if", "A what-if changes one thing, like a purchase or a raise, and shows what it does to the line.")
 				Spacer()
 				Button(action: addWhatIf) {
 					Label("Add what-if", systemImage: "plus")
 				}
+				.buttonStyle(.secondary)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("forecast.addWhatIf")
 			}
@@ -174,6 +174,7 @@ private struct CompareSection: View {
 						Text(scenario.name).foregroundStyle(.textSecondary)
 						Spacer()
 						Button("Compare") { model.setCompared(scenario.id, true) }
+							.buttonStyle(.secondary)
 							.controlSize(.small)
 							.disabled(!model.canCompareMore)
 							.help(model.canCompareMore ? "" : "Up to \(ForecastModel.maxCompared) what-ifs at once")
@@ -229,8 +230,11 @@ private struct CompareRow: View {
 			.accessibilityElement(children: .combine)
 			.accessibilityIdentifier("forecast.compare.\(projection.scenarioId ?? "baseline")")
 			if let id = projection.scenarioId {
-				Button("Remove") { model.setCompared(id, false) }
+				Button { model.setCompared(id, false) } label: { Image(systemName: "xmark") }
+					.buttonStyle(.icon)
 					.controlSize(.small)
+					.help("Remove from the compare")
+					.accessibilityLabel("Remove from the compare")
 					.accessibilityIdentifier("forecast.compare.remove.\(id)")
 			}
 		}
@@ -244,6 +248,7 @@ private struct CompareRow: View {
 private struct AccountsSection: View {
 	let model: ForecastModel
 	let forecast: Forecast
+	@State private var isExpanded = false
 
 	/// Each compared what-if's accounts at the horizon, with its series for the swatch.
 	private var whatIfs: [(series: Int, name: String, accounts: [ForecastAccount])] {
@@ -254,8 +259,7 @@ private struct AccountsSection: View {
 
 	var body: some View {
 		if let point = model.selected {
-			VStack(alignment: .leading, spacing: Spacing.s2) {
-				SectionTitle("Accounts")
+			MoreOptions("Accounts", identifier: "forecast.accountsDisclosure", isExpanded: $isExpanded) {
 				Grid(alignment: .trailing, horizontalSpacing: Spacing.s5, verticalSpacing: 0) {
 					GridRow {
 						Text("").gridColumnAlignment(.leading)
@@ -294,9 +298,9 @@ private struct AccountsSection: View {
 				}
 				.padding(.horizontal, Spacing.s4)
 				.padding(.vertical, Spacing.s1)
-				.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-				.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+				.cardSurface()
 				.containerIdentifier("forecast.accounts")
+				.padding(.top, Spacing.s2)
 			}
 		}
 	}
@@ -372,6 +376,7 @@ private struct SuggestionsSection: View {
 						}
 					}
 				}
+				.buttonStyle(.secondary)
 				.disabled(!model.canApplySuggestions)
 				.accessibilityIdentifier("forecast.applySuggestions")
 			}

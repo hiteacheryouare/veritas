@@ -28,7 +28,20 @@ struct ProposalsScreen: View {
 			if !hasLoaded {
 				ScreenState(kind: .loading)
 			} else if model.summaries.isEmpty {
-				ScreenState(kind: .empty(title: "No proposals", message: ProposalWords.emptyState), identifier: "proposals.empty")
+				EmptyState("No proposals", emoji: "📬", symbol: "tray", message: ProposalWords.emptyState) {
+					HStack(spacing: Spacing.s2) {
+						Button("Paste Proposal") { Task { await model.paste() } }
+							.buttonStyle(.primary)
+							.controlSize(.large)
+							.accessibilityIdentifier("proposals.empty.paste")
+						Button("Open Proposal…") { Task { await openFile() } }
+							.buttonStyle(.secondary)
+							.controlSize(.large)
+							.accessibilityIdentifier("proposals.empty.open")
+					}
+					.disabled(workspace.readOnly != nil)
+				}
+				.accessibilityIdentifier("proposals.empty")
 			}
 		}
 		.toolbar {
@@ -153,10 +166,8 @@ private struct ProposalCardView: View {
 			status
 			footer
 		}
-		.padding(Spacing.s4)
 		.frame(maxWidth: .infinity, alignment: .leading)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-		.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+		.card()
 		.containerIdentifier("proposal.card.\(card.changeId)")
 	}
 
@@ -249,10 +260,11 @@ private struct ProposalCardView: View {
 		} else {
 			HStack {
 				Button(model.approveTitle(card)) { Task { await model.approve(card) } }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.disabled(!model.canApprove(card))
 					.accessibilityIdentifier("proposal.approve.\(card.changeId)")
 				Button("Reject") { Task { await model.reject(card) } }
+					.buttonStyle(.secondary)
 					.accessibilityIdentifier("proposal.reject.\(card.changeId)")
 			}
 		}

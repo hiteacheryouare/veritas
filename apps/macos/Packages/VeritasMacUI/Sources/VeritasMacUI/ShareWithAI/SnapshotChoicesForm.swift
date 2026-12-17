@@ -11,6 +11,7 @@ struct SnapshotChoicesForm: View {
 	@Binding var choices: SnapshotChoices
 	let names: BudgetNames
 	let identifierPrefix: String
+	@State private var showsMore = false
 
 	private var accounts: [LeaveOutItem] {
 		names.accounts.map { LeaveOutItem(id: $0.id, name: $0.name) }
@@ -26,20 +27,6 @@ struct SnapshotChoicesForm: View {
 				.accessibilityIdentifier("\(identifierPrefix).hidePayees")
 			Toggle("Hide notes", isOn: $choices.hideNotes)
 				.accessibilityIdentifier("\(identifierPrefix).hideNotes")
-			Picker("Amounts", selection: $choices.amounts) {
-				Text("Exact").tag(AiSnapshotAmounts.exact)
-				Text("Nearest 10").tag(AiSnapshotAmounts.roundTo10)
-				Text("Nearest 100").tag(AiSnapshotAmounts.roundTo100)
-				Text("Percentages only").tag(AiSnapshotAmounts.percent)
-			}
-			.accessibilityIdentifier("\(identifierPrefix).amounts")
-			if choices.amounts == .percent {
-				Text(Self.percentNote)
-					.font(.text(.caption))
-					.foregroundStyle(.textSecondary)
-					.fixedSize(horizontal: false, vertical: true)
-					.accessibilityIdentifier("\(identifierPrefix).percentNote")
-			}
 			HStack {
 				Toggle("Transactions", isOn: $choices.includesTransactions)
 					.accessibilityIdentifier("\(identifierPrefix).transactions")
@@ -54,15 +41,37 @@ struct SnapshotChoicesForm: View {
 				.disabled(!choices.includesTransactions)
 				.accessibilityIdentifier("\(identifierPrefix).range")
 			}
-			HStack {
-				LeaveOutPicker(title: "Leave out accounts", items: accounts, selection: $choices.leftOutAccountIds)
-					.accessibilityIdentifier("\(identifierPrefix).leaveOutAccounts")
-				LeaveOutPicker(title: "Leave out categories", items: categories, selection: $choices.leftOutCategoryIds)
-					.accessibilityIdentifier("\(identifierPrefix).leaveOutCategories")
+			MoreOptions(identifier: "\(identifierPrefix).options", isExpanded: $showsMore) {
+				Picker("Amounts", selection: $choices.amounts) {
+					Text("Exact").tag(AiSnapshotAmounts.exact)
+					Text("Nearest 10").tag(AiSnapshotAmounts.roundTo10)
+					Text("Nearest 100").tag(AiSnapshotAmounts.roundTo100)
+					Text("Percentages only").tag(AiSnapshotAmounts.percent)
+				}
+				.fixedSize()
+				.accessibilityIdentifier("\(identifierPrefix).amounts")
+				if choices.amounts == .percent {
+					Text(Self.percentNote)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityIdentifier("\(identifierPrefix).percentNote")
+				}
+				HStack {
+					LeaveOutPicker(title: "Leave out accounts", items: accounts, selection: $choices.leftOutAccountIds)
+						.accessibilityIdentifier("\(identifierPrefix).leaveOutAccounts")
+					LeaveOutPicker(title: "Leave out categories", items: categories, selection: $choices.leftOutCategoryIds)
+						.accessibilityIdentifier("\(identifierPrefix).leaveOutCategories")
+				}
+				Text(Self.leftOutNote)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
 			}
-			Text(Self.leftOutNote)
-				.font(.text(.caption))
-				.foregroundStyle(.textSecondary)
+		}
+		.onAppear {
+			if choices.amounts != .exact || !choices.leftOutAccountIds.isEmpty || !choices.leftOutCategoryIds.isEmpty {
+				showsMore = true
+			}
 		}
 	}
 }
@@ -84,6 +93,7 @@ private struct LeaveOutPicker: View {
 
 	var body: some View {
 		Button(summary) { isShown = true }
+			.buttonStyle(.secondary)
 			.disabled(items.isEmpty)
 			.popover(isPresented: $isShown, arrowEdge: .bottom) {
 				ScrollView {

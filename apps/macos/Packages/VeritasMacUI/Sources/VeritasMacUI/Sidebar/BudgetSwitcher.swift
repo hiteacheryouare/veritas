@@ -13,7 +13,15 @@ struct BudgetSwitcher: View {
 			Divider()
 			Button("Open…") { model.showOpenPicker() }
 			Button("New Budget…") { model.startNewBudget() }
-			Button("Import from Actual…") { model.isImportPanelShown = true }
+			Menu("Import") {
+				Button("From Actual…") { model.isImportPanelShown = true }
+				Button("From YNAB…") { model.isYnabPickerShown = true }
+					.disabled(!model.canImportYnab)
+				Button("Bank File…") { model.isTransactionFilePickerShown = true }
+					.disabled(model.importTargetAccount == nil)
+				Button("CSV From Another App…") { model.isAppCsvPickerShown = true }
+					.disabled(!model.canImportAppCsv)
+			}
 			Divider()
 			DeleteBudgetMenu(model: model)
 		} label: {

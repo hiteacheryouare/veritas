@@ -69,6 +69,14 @@ public final class NetProfitModel {
 		await load()
 	}
 
+	/// ST-13.1: Settings changed the fiscal year, so a Year range moves to the
+	/// one that holds its first month, and its title follows.
+	public func fiscalYearChanged() async {
+		guard span == .year else { return }
+		period = span.period(endingIn: period.first, current: period)
+		await load()
+	}
+
 	public func setCustom(first: Month, last: Month) async {
 		span = .custom
 		period = ReportPeriod(first: first, last: min(last, thisMonth.adding(months: 12)))

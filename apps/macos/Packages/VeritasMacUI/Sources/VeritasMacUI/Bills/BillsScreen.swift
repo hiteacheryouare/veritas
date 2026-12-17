@@ -12,6 +12,7 @@ struct BillsScreen: View {
 	@State private var showsTimeline: Bool
 	@State private var paying: String?
 	@State private var selection: String?
+	@AppStorage(BudgetPreferences.billsShowDetailsKey, store: AppPreferences.store) private var showsDetails = false
 	@FocusState private var hasKeyFocus: Bool
 
 	init(workspace: WorkspaceModel, model: BillsModel? = nil, showsTimeline: Bool = false, paying: String? = nil) {
@@ -62,14 +63,18 @@ struct BillsScreen: View {
 					Text("List").tag(false)
 					Text("Timeline").tag(true)
 				}
-				.pickerStyle(.segmented)
-				.fixedSize()
+				.segmentedChoice()
 				.accessibilityIdentifier("bills.view")
+				MoreMenu(identifier: "bills.more") {
+					Toggle("Show accounts and posting", isOn: $showsDetails)
+						.accessibilityIdentifier("bills.showDetails")
+				}
 				Button {
 					model.startNew()
 				} label: {
 					Label("New bill", systemImage: "plus")
 				}
+				.buttonStyle(.primary)
 				.labelStyle(.titleAndIcon)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("bills.new")
@@ -88,6 +93,7 @@ struct BillsScreen: View {
 	private var upcoming: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			SectionTitle("Upcoming")
+			Explainer("A bill is anything that repeats or is due on a date. Mark it paid and the transaction is added for you.")
 			if model.tray.isEmpty {
 				Moment("Nothing due in the next 7 days", emoji: "🎉")
 					.font(.text(.body))

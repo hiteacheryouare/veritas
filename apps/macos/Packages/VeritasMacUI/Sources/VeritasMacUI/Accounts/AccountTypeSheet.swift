@@ -25,7 +25,7 @@ struct AccountTypeSheet: View {
 						Text(line).foregroundStyle(.textSecondary)
 					}
 					if let actual = info.actualType {
-						Text("Actual's account type: \(actual)").foregroundStyle(.textSecondary)
+						Text("Imported type: \(actual)").foregroundStyle(.textSecondary)
 					}
 				}
 				.fixedSize(horizontal: false, vertical: true)
@@ -43,7 +43,7 @@ struct AccountTypeSheet: View {
 			HStack {
 				Spacer()
 				Button("Done") { dismiss() }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.accessibilityIdentifier("accountType.done")
 			}

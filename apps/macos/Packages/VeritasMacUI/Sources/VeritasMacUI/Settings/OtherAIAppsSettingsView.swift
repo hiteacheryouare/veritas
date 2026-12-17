@@ -47,6 +47,8 @@ struct OtherAIAppsSettingsView: View {
 				}
 				if bridge.isOn {
 					SnapshotChoicesForm(choices: $bridge.choices, names: names, identifierPrefix: "settings.bridge")
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.card()
 					setup
 					accessLog
 				}
@@ -90,6 +92,7 @@ struct OtherAIAppsSettingsView: View {
 							SystemPasteboard().copy(snippet)
 							didCopy = true
 						}
+						.buttonStyle(.secondary)
 						.accessibilityIdentifier("settings.bridge.copy")
 						Spacer()
 					}
@@ -97,6 +100,8 @@ struct OtherAIAppsSettingsView: View {
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 				}
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.card()
 			}
 		}
 

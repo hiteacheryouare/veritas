@@ -79,7 +79,7 @@ struct GoalIconSheet: View {
 			}
 			HStack(spacing: Spacing.s2) {
 				TextField("Emoji", text: $emoji)
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.frame(width: 90)
 					.focused($isEmojiFocused)
 					.onChange(of: emoji) { problem = nil }
@@ -88,6 +88,7 @@ struct GoalIconSheet: View {
 					isEmojiFocused = true
 					NSApp.orderFrontCharacterPalette(nil)
 				}
+				.buttonStyle(.secondary)
 				.accessibilityIdentifier("goalIcon.palette")
 				Spacer()
 				Button("No icon") {
@@ -95,6 +96,7 @@ struct GoalIconSheet: View {
 					emoji = ""
 					problem = nil
 				}
+				.buttonStyle(.ghost)
 				.disabled(choice.isEmpty)
 				.accessibilityIdentifier("goalIcon.none")
 			}
@@ -105,9 +107,10 @@ struct GoalIconSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Save icon", action: save)
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(goals.isReadOnly)
 					.accessibilityIdentifier("goalIcon.save")

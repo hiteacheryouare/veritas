@@ -33,9 +33,36 @@ public enum BillWords {
 		}
 	}
 
+	/// The banner a budget opens with when bills are due within `days`.
+	/// BL-1: distinct unpaid bills, earliest first, with no amounts.
+	public static func reminder(_ occurrences: [UpcomingBill], today: String, days: Int) -> String? {
+		let bills = reminderBills(occurrences)
+		guard let first = bills.first else { return nil }
+		let when = first.status == .missed ? "was due \(day(first.date, today: today))" : "is due \(day(first.date, today: today))"
+		let clause = "\(reminderName(first)) \(when)"
+		guard bills.count > 1 else { return clause + "." }
+		let others = bills.count - 1
+		let end = CivilDate.date(today).flatMap { Calendar.current.civil.date(byAdding: .day, value: days, to: $0) }
+			.map { day(CivilDate.text($0), today: today) } ?? today
+		return "\(clause), and \(others) other \(others == 1 ? "bill is" : "bills are") due by \(end)."
+	}
+
+	/// Income, paid and completed rows go; each bill keeps its earliest occurrence.
+	static func reminderBills(_ occurrences: [UpcomingBill]) -> [UpcomingBill] {
+		let unpaid = occurrences
+			.filter { !$0.isIncome && $0.status != .paid && $0.status != .completed }
+			.sorted { ($0.date, reminderName($0), $0.billId) < ($1.date, reminderName($1), $1.billId) }
+		var seen = Set<String>()
+		return unpaid.filter { seen.insert($0.billId).inserted }
+	}
+
+	static func reminderName(_ bill: UpcomingBill) -> String {
+		bill.name ?? bill.payeeName ?? "Bill"
+	}
+
 	/// "Jan 31, 2026".
 	static func long(_ date: String) -> String {
-		CivilDate.date(date)?.formatted(.dateTime.month(.abbreviated).day().year()) ?? date
+		DatePreferences.text(civil: date)
 	}
 
 	/// "Nov 12" for `2026-11-12`, and "Feb 29, 2028" for a date in a later
@@ -49,9 +76,9 @@ public enum BillWords {
 		let calendar = Calendar.current.civil
 		let yearAway = calendar.date(byAdding: .month, value: 12, to: now) ?? now
 		if calendar.component(.year, from: value) > calendar.component(.year, from: now) || value > yearAway {
-			return value.formatted(.dateTime.month(.abbreviated).day().year())
+			return DatePreferences.text(civil: date)
 		}
-		return ReportPeriod.interval(date)
+		return DatePreferences.format == .system ? ReportPeriod.interval(date) : DatePreferences.text(civil: date, withYear: false)
 	}
 
 	static func repeating(_ rule: BillRepeat) -> String {
@@ -155,7 +182,7 @@ public enum BillWords {
 
 	/// Beside the editor's title when the bill matches or sets more than the
 	/// editor shows (`BillSummary.customRule`). Saving keeps those parts.
-	public static let customParts = "Has settings only Actual shows"
+	public static let customParts = "Has settings kept for export"
 
 	/// The editor's line under Auto-post for an estimated amount. Nil for an exact one.
 	public static func estimate(_ kind: BillAmountKind) -> String? {

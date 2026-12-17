@@ -100,9 +100,8 @@ struct PinnedTable: View {
 		}
 		.background(alignment: .top) { rules }
 		.padding(.vertical, Spacing.s1)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
+		.cardSurface()
 		.clipShape(.rect(cornerRadius: Radius.section))
-		.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
 	}
 
 	private func heading(_ text: String, alignment: Alignment) -> some View {
@@ -203,6 +202,7 @@ struct MonthRangePicker: View {
 					apply(first, last)
 					dismiss()
 				}
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("range.apply")
 			}
@@ -231,8 +231,7 @@ struct DrilldownSheet: View {
 			Group {
 				if let rows = model.transactions {
 					if rows.isEmpty {
-						Text("No transactions")
-							.foregroundStyle(.textSecondary)
+						EmptyState("No transactions", symbol: "tray", message: "Nothing was recorded for this number in this range.") {}
 							.frame(maxWidth: .infinity, minHeight: Self.tableHeight)
 					} else {
 						Table(rows) {
@@ -266,6 +265,7 @@ struct DrilldownSheet: View {
 				}
 				Spacer()
 				Button("Done") { dismiss() }
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 			}
 		}
@@ -276,8 +276,7 @@ struct DrilldownSheet: View {
 	}
 
 	static func date(_ text: String) -> String {
-		guard let date = CivilDate.date(text) else { return text }
-		return date.formatted(.dateTime.month(.abbreviated).day().year())
+		DatePreferences.text(civil: text)
 	}
 }
 

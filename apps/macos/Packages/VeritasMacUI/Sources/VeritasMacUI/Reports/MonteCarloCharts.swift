@@ -327,8 +327,10 @@ struct RunsList: View {
 				}
 				.fixedSize()
 				Button("Previous") { model.turnPage(by: -1) }
+					.buttonStyle(.secondary)
 					.disabled(model.currentPage == 0)
 				Button("Next") { model.turnPage(by: 1) }
+					.buttonStyle(.secondary)
 					.disabled(model.currentPage >= model.pageCount - 1)
 			}
 		}

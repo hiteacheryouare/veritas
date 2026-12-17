@@ -39,6 +39,25 @@ struct AccentChoiceTests {
 		}
 	}
 
+	/// Secondary, ghost and destructive buttons put their ink on their own tint
+	/// (8% on a ghost's hover, 12% otherwise), on every surface a button sits on.
+	@Test func tintedButtonsStayReadableInEveryAccent() {
+		let strengths = [0.08, 0.12]
+		for dark in [false, true] {
+			var inks = AccentChoice.allCases.map { ("\($0) secondary", $0.ink.value(dark: dark)) }
+			inks.append(("destructive", ColorToken.danger.value(dark: dark)))
+			for (name, ink) in inks {
+				for (surfaceName, token) in ContrastTests.opaqueSurfaces {
+					for strength in strengths {
+						let ground = Contrast.over(ink.with(alpha: strength), token.value(dark: dark))
+						let ratio = Contrast.ratio(ink, ground)
+						#expect(ratio >= 4.5, "\(name) on \(surfaceName) at \(strength), \(dark ? "dark" : "light"): \(ratio)")
+					}
+				}
+			}
+		}
+	}
+
 	/// The parts of a text field that follow the accent: the selection (the fill at 40%
 	/// over the field, under the text) and the caret and focus ring, which are marks of their own.
 	@Test func selectionCaretAndFocusRingStayLegibleInEveryAccent() {

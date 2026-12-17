@@ -70,12 +70,12 @@ private struct ReportList: View {
 				ForEach(StandardReport.allCases, id: \.self) { kind in
 					row(kind.title, .standard(kind), id: "reports.standard.\(kind.rawValue)")
 				}
-				heading("Saved in Actual").padding(.top, Spacing.s4)
+				heading("Saved reports").padding(.top, Spacing.s4)
 				ForEach(model.listed) { item in
 					row(item.name, .custom(id: item.id), id: "reports.custom.\(item.id)")
 				}
 				if model.listed.isEmpty {
-					Text("No custom reports").foregroundStyle(.textSecondary).padding(.horizontal, Spacing.s3)
+					Text("No saved reports").foregroundStyle(.textSecondary).padding(.horizontal, Spacing.s3)
 				}
 				if model.hasHiddenReports {
 					Toggle("Show hidden reports", isOn: $model.showsHiddenReports)
@@ -398,6 +398,7 @@ struct CustomReportEditor: View {
 	@State private var draft: ReportDraft
 	@State private var fixedFirst: Month
 	@State private var fixedLast: Month
+	@State private var showsMore = false
 
 	init(model: CustomReportsModel, draft: ReportDraft) {
 		self.model = model
@@ -407,89 +408,152 @@ struct CustomReportEditor: View {
 	}
 
 	var body: some View {
-		Form {
-			Section {
-				TextField("Name", text: $draft.settings.name)
-					.accessibilityIdentifier("customReport.name")
-				Picker("Show", selection: $draft.settings.totalMode) {
-					Text("Totals").tag(true)
-					Text("Over time").tag(false)
-				}
-				.accessibilityIdentifier("customReport.mode")
-				Picker("Group by", selection: $draft.settings.groupBy) {
-					ForEach([ReportGrouping.category, .group, .payee, .account, .interval], id: \.self) { Text($0.title).tag($0) }
-				}
-				.accessibilityIdentifier("customReport.groupBy")
-				Picker("Balance", selection: $draft.settings.balanceType) {
-					ForEach([ReportBalanceKind.payment, .deposit, .net, .netPayment, .netDeposit], id: \.self) { Text($0.title).tag($0) }
-				}
-				.accessibilityIdentifier("customReport.balance")
-				Picker("Interval", selection: $draft.settings.interval) {
-					ForEach([ReportIntervalUnit.daily, .weekly, .monthly, .quarterly, .yearly], id: \.self) { Text($0.title).tag($0) }
-				}
-				Picker("Sort", selection: $draft.settings.sortBy) {
-					ForEach([ReportSortOrder.descending, .ascending, .name, .budget], id: \.self) { Text($0.title).tag($0) }
-				}
-				Picker("Graph", selection: Binding(get: { ReportGraph(draft.settings.graphType) }, set: { draft.settings.graphType = $0.rawValue })) {
-					ForEach(ReportGraph.allCases.filter { draft.settings.totalMode ? $0.drawsTotals : true }, id: \.self) { Text($0.title).tag($0) }
-				}
-				.accessibilityIdentifier("customReport.graph")
-			}
-			Section("Dates") {
-				Picker("Range", selection: Binding(get: { draft.settings.dateStatic ? "" : (draft.settings.dateRange ?? "") }, set: { name in
-					if name.isEmpty {
-						model.setFixedRange(first: fixedFirst, last: fixedLast)
-					} else {
-						model.setLiveRange(name)
+		ScrollView {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				GroupedRows {
+					LabeledRow("Name") {
+						TextField("Name", text: $draft.settings.name)
+							.veritasField()
+							.labelsHidden()
+							.frame(width: 170)
+							.accessibilityIdentifier("customReport.name")
 					}
-					draft = model.draft ?? draft
-				})) {
-					ForEach(ReportDateRanges.names, id: \.self) { Text($0).tag($0) }
-					Text("Fixed dates").tag("")
+					rowDivider
+					LabeledRow("Show") {
+						Picker("Show", selection: $draft.settings.totalMode) {
+							Text("Totals").tag(true)
+							Text("Over time").tag(false)
+						}
+						.segmentedChoice()
+						.accessibilityIdentifier("customReport.mode")
+					}
+					rowDivider
+					LabeledRow("Group by") {
+						Picker("Group by", selection: $draft.settings.groupBy) {
+							ForEach([ReportGrouping.category, .group, .payee, .account, .interval], id: \.self) { Text($0.title).tag($0) }
+						}
+						.labelsHidden()
+						.fixedSize()
+						.accessibilityIdentifier("customReport.groupBy")
+					}
+					rowDivider
+					LabeledRow("Balance") {
+						Picker("Balance", selection: $draft.settings.balanceType) {
+							ForEach([ReportBalanceKind.payment, .deposit, .net, .netPayment, .netDeposit], id: \.self) { Text($0.title).tag($0) }
+						}
+						.labelsHidden()
+						.fixedSize()
+						.accessibilityIdentifier("customReport.balance")
+					}
+					rowDivider
+					LabeledRow("Graph") {
+						Picker("Graph", selection: Binding(get: { ReportGraph(draft.settings.graphType) }, set: { draft.settings.graphType = $0.rawValue })) {
+							ForEach(ReportGraph.allCases.filter { draft.settings.totalMode ? $0.drawsTotals : true }, id: \.self) { Text($0.title).tag($0) }
+						}
+						.labelsHidden()
+						.fixedSize()
+						.accessibilityIdentifier("customReport.graph")
+					}
 				}
-				.accessibilityIdentifier("customReport.range")
-				if draft.settings.dateStatic {
-					MonthRow(title: "From", month: $fixedFirst) { applyFixed() }
-					MonthRow(title: "To", month: $fixedLast) { applyFixed() }
+				SectionHeader("Dates")
+				GroupedRows {
+					LabeledRow("Range") {
+						Picker("Range", selection: Binding(get: { draft.settings.dateStatic ? "" : (draft.settings.dateRange ?? "") }, set: { name in
+							if name.isEmpty {
+								model.setFixedRange(first: fixedFirst, last: fixedLast)
+							} else {
+								model.setLiveRange(name)
+							}
+							draft = model.draft ?? draft
+						})) {
+							ForEach(ReportDateRanges.names, id: \.self) { Text($0).tag($0) }
+							Text("Fixed dates").tag("")
+						}
+						.labelsHidden()
+						.fixedSize()
+						.accessibilityIdentifier("customReport.range")
+					}
+					if draft.settings.dateStatic {
+						rowDivider
+						MonthRow(title: "From", month: $fixedFirst) { applyFixed() }
+						rowDivider
+						MonthRow(title: "To", month: $fixedLast) { applyFixed() }
+					}
 				}
-			}
-			Section("Options") {
-				Toggle("Show empty rows", isOn: $draft.settings.showEmpty)
-				Toggle("Show off-budget accounts", isOn: $draft.settings.showOffBudget)
-				Toggle("Show hidden categories", isOn: $draft.settings.showHidden)
-				Toggle("Show uncategorized", isOn: $draft.settings.showUncategorized)
-				Toggle("Include the current interval", isOn: $draft.settings.includeCurrent)
-				Toggle("Trim empty intervals", isOn: $draft.settings.trimIntervals)
-			}
-			Section("Filters") {
-				if model.canEditFilters {
-					ConditionsEditor(conditions: $draft.conditions, matchAny: $draft.conditionsOr, names: model.names, style: model.numberStyle)
-				} else if draft.settings.conditions.count > 0 {
-					Text(draft.settings.conditions.count == 1 ? "1 filter" : "\(draft.settings.conditions.count) filters")
-						.foregroundStyle(.textSecondary)
-				} else {
-					Text("No filters").foregroundStyle(.textSecondary)
+				MoreOptions(identifier: "customReport.more", isExpanded: $showsMore) {
+					GroupedRows {
+						LabeledRow("Interval") {
+							Picker("Interval", selection: $draft.settings.interval) {
+								ForEach([ReportIntervalUnit.daily, .weekly, .monthly, .quarterly, .yearly], id: \.self) { Text($0.title).tag($0) }
+							}
+							.labelsHidden()
+							.fixedSize()
+						}
+						rowDivider
+						LabeledRow("Sort") {
+							Picker("Sort", selection: $draft.settings.sortBy) {
+								ForEach([ReportSortOrder.descending, .ascending, .name, .budget], id: \.self) { Text($0.title).tag($0) }
+							}
+							.labelsHidden()
+							.fixedSize()
+						}
+						rowDivider
+						toggleRow("Show empty rows", $draft.settings.showEmpty)
+						rowDivider
+						toggleRow("Show off-budget accounts", $draft.settings.showOffBudget)
+						rowDivider
+						toggleRow("Show hidden categories", $draft.settings.showHidden)
+						rowDivider
+						toggleRow("Show uncategorized", $draft.settings.showUncategorized)
+						rowDivider
+						toggleRow("Include the current interval", $draft.settings.includeCurrent)
+						rowDivider
+						toggleRow("Trim empty intervals", $draft.settings.trimIntervals)
+					}
 				}
-			}
-			Section {
+				SectionHeader("Filters")
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					if model.canEditFilters {
+						ConditionsEditor(conditions: $draft.conditions, matchAny: $draft.conditionsOr, names: model.names, style: model.numberStyle)
+					} else if draft.settings.conditions.count > 0 {
+						Text(draft.settings.conditions.count == 1 ? "1 filter" : "\(draft.settings.conditions.count) filters")
+							.foregroundStyle(.textSecondary)
+					} else {
+						Text("No filters").foregroundStyle(.textSecondary)
+					}
+				}
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.card()
 				HStack {
 					Button("Cancel", role: .cancel) { model.cancelEditing() }
+						.buttonStyle(.secondary)
 						.keyboardShortcut(.cancelAction)
 					Spacer()
 					Button(model.isCreating ? "Create report" : "Save report") { Task { await model.save() } }
+						.buttonStyle(.primary)
 						.keyboardShortcut(.defaultAction)
 						.disabled(draft.settings.name.trimmingCharacters(in: .whitespaces).isEmpty)
 						.accessibilityIdentifier("customReport.save")
 				}
 			}
+			.padding(Spacing.s4)
 		}
-		.formStyle(.grouped)
 		.onChange(of: draft) {
 			guard model.draft != nil else { return }
 			model.draft = draft
 			Task { await model.refreshPreview() }
 		}
 		.containerIdentifier("customReport.editor")
+	}
+
+	private var rowDivider: some View {
+		Divider().overlay(Color.separator).padding(.leading, Spacing.s4)
+	}
+
+	private func toggleRow(_ title: String, _ isOn: Binding<Bool>) -> some View {
+		LabeledRow(title) {
+			Toggle(title, isOn: isOn).labelsHidden()
+		}
 	}
 
 	private func applyFixed() {
@@ -510,9 +574,13 @@ private struct MonthRow: View {
 	}
 
 	var body: some View {
-		Picker(title, selection: $month) {
-			ForEach(choices, id: \.self) { Text(ReportPeriod.monthYear($0)).tag($0) }
+		LabeledRow(title) {
+			Picker(title, selection: $month) {
+				ForEach(choices, id: \.self) { Text(ReportPeriod.monthYear($0)).tag($0) }
+			}
+			.labelsHidden()
+			.fixedSize()
+			.onChange(of: month) { changed() }
 		}
-		.onChange(of: month) { changed() }
 	}
 }

@@ -163,7 +163,7 @@ struct WorkspaceModelTests {
 	}
 
 	@Test func denseOnlyTogglesOnBudget() async {
-		let model = WorkspaceModel(library: FakeLibrary(), format: MoneyFormat())
+		let model = WorkspaceModel(library: FakeLibrary(), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await model.importActualZip(URL(filePath: "/tmp/a.zip"))
 		model.toggleDense()
 		#expect(model.isDense)

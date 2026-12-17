@@ -55,8 +55,7 @@ struct CardDetail: View {
 						}
 					}
 					.padding(Spacing.s5)
-					.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-					.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+					.cardSurface()
 					.morph(card.id, in: morphSpace)
 					.padding(.top, Spacing.s2)
 					.padding(.horizontal, Spacing.s5)

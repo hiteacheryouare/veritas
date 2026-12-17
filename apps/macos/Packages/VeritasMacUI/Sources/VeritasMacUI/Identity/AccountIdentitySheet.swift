@@ -42,10 +42,12 @@ struct AccountIdentitySheet: View {
 			}
 			HStack {
 				Button("Use initials") { Task { if await model.useInitials() { dismiss() } } }
+					.buttonStyle(.ghost)
 					.disabled(model.isReadOnly || !model.hasChoice)
 					.accessibilityIdentifier("identity.initials")
 				Spacer()
 				Button("Close", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("identity.close")
 			}
@@ -78,12 +80,12 @@ struct AccountIdentitySheet: View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			HStack {
 				TextField("Emoji", text: $model.emojiText)
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.frame(width: 120)
 					.onSubmit(applyEmoji)
 					.accessibilityIdentifier("identity.emoji.field")
 				Button("Use emoji", action: applyEmoji)
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.secondary)
 					.disabled(model.isReadOnly || model.emojiText.trimmingCharacters(in: .whitespaces).isEmpty)
 					.accessibilityIdentifier("identity.emoji.apply")
 			}
@@ -113,7 +115,7 @@ struct AccountIdentitySheet: View {
 	private var logos: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			TextField("Search banks", text: $model.query)
-				.textFieldStyle(.roundedBorder)
+				.veritasField()
 				.accessibilityIdentifier("identity.logo.search")
 			ScrollView {
 				if model.logos.isEmpty {
@@ -142,6 +144,7 @@ struct AccountIdentitySheet: View {
 				.font(.text(.body))
 				.foregroundStyle(.textSecondary)
 			Button("Choose image\u{2026}") { isChoosingImage = true }
+				.buttonStyle(.secondary)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("identity.image.choose")
 		}
@@ -197,12 +200,12 @@ struct CategoryEmojiSheet: View {
 			}
 			HStack {
 				TextField("Emoji", text: $model.emojiText)
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.frame(width: 120)
 					.onSubmit(apply)
 					.accessibilityIdentifier("categoryEmoji.field")
 				Button("Use emoji", action: apply)
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.secondary)
 					.disabled(model.isReadOnly || model.emojiText.trimmingCharacters(in: .whitespaces).isEmpty)
 					.accessibilityIdentifier("categoryEmoji.apply")
 			}
@@ -213,13 +216,16 @@ struct CategoryEmojiSheet: View {
 			HStack {
 				Group {
 					Button("Suggested") { Task { if await model.useSuggestion() { dismiss() } } }
+						.buttonStyle(.secondary)
 						.accessibilityIdentifier("categoryEmoji.suggested")
 					Button("No emoji") { Task { if await model.clear() { dismiss() } } }
+						.buttonStyle(.ghost)
 						.accessibilityIdentifier("categoryEmoji.none")
 				}
 				.disabled(model.isReadOnly)
 				Spacer()
 				Button("Close", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("categoryEmoji.close")
 			}

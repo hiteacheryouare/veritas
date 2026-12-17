@@ -27,13 +27,19 @@ struct WorkspaceWindow: View {
 	@SceneStorage("budgetDocument") private var storedBudgetDocument = ""
 	/// A file Finder or the Dock asked to open before this window had restored.
 	@State private var launchDocument: URL?
+	@AppStorage(ExperienceLevel.storageKey, store: AppPreferences.store) private var experience = ExperienceLevel.default
 
 	private var tagColorSetter: ((String, String?) -> Void)? {
 		guard model.readOnly == nil else { return nil }
 		return { tag, color in Task { await model.setTagColor(tag, color) } }
 	}
 
+	/// Set outside every sheet and popover the window presents, so they get it too.
 	var body: some View {
+		window.environment(\.experienceLevel, experience)
+	}
+
+	@ViewBuilder private var window: some View {
 		@Bindable var model = model
 		Group {
 			if let flow = model.onboarding {
@@ -54,8 +60,8 @@ struct WorkspaceWindow: View {
 			} else {
 				EmptyStateView(
 					isWorking: model.phase == .working,
-					newBudget: model.startNewBudget,
-					importActualZip: chooseActualZip,
+					sources: BudgetSource.allCases.filter { $0 != .bankFile || model.offersBankFileImport },
+					choose: start,
 					isCovered: splash?.isShown == true,
 					lockupMoved: { if splash?.isShown == true { emptyLockup = $0 } }
 				)
@@ -260,6 +266,17 @@ struct WorkspaceWindow: View {
 
 	private var restoredBudgetDocument: URL? {
 		storedBudgetDocument.isEmpty ? nil : URL(filePath: storedBudgetDocument)
+	}
+
+	private func start(_ source: BudgetSource) {
+		switch source {
+		case .fresh: model.startNewBudget()
+		case .actual: chooseActualZip()
+		case .ynab: model.isYnabPickerShown = true
+		case .bankFile: model.startNewBudget(from: .bankFile)
+		case .appCsv: model.isAppCsvPickerShown = true
+		case .veritas: model.showOpenPicker()
+		}
 	}
 
 	private func chooseActualZip() {

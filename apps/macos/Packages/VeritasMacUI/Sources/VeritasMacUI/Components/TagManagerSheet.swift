@@ -15,9 +15,7 @@ struct TagManagerSheet: View {
 			Text("Tags")
 				.font(.text(.title, weight: .semibold))
 			if tags.isEmpty {
-				Text("No tags yet")
-					.foregroundStyle(Color.textSecondary)
-					.frame(maxWidth: .infinity, minHeight: 80)
+				EmptyState("No tags yet", symbol: "number", message: "Type # and a word in a note to tag it. Tags show here.")
 			} else {
 				ScrollView {
 					VStack(spacing: 0) {
@@ -32,6 +30,7 @@ struct TagManagerSheet: View {
 			HStack {
 				Spacer()
 				Button("Done") { dismiss() }
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 			}
 		}
@@ -62,12 +61,15 @@ struct TagManagerSheet: View {
 			Button(tag.hidden ? "Show" : "Hide") {
 				Task { await workspace.setTagHidden(tag.name, !tag.hidden) }
 			}
+			.buttonStyle(.secondary)
+			.controlSize(.small)
 			.accessibilityIdentifier("tag.hide.\(tag.name)")
 			Button(role: .destructive) {
 				Task { await workspace.deleteTag(tag.name) }
 			} label: {
 				Image(systemName: "trash")
 			}
+			.buttonStyle(.icon)
 			.help("Delete tag")
 			.accessibilityLabel("Delete #\(tag.name)")
 		}

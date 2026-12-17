@@ -62,9 +62,9 @@ public final class BudgetScreenModel {
 		await workspace.revertUpgrade("kind:\(categoryID)")
 	}
 
-	public init(workspace: WorkspaceModel, month: Month = BudgetScreenModel.currentMonth()) {
+	public init(workspace: WorkspaceModel, month: Month? = nil) {
 		self.workspace = workspace
-		self.month = month
+		self.month = month ?? BudgetPreferences.openingMonth(current: Self.currentMonth())
 	}
 
 	public static func currentMonth(_ now: Date = AppClock.shared.now, calendar: Calendar = .current) -> Month {
@@ -181,7 +181,12 @@ public final class BudgetScreenModel {
 		toBudgetActions = actions
 		toBudgetActionsFailed = actions == nil
 		month = loaded.month
+		BudgetPreferences.rememberViewed(loaded.month)
 		goals = openGoals
+		if workspace.foldsGroupsOnNextLoad {
+			workspace.foldsGroupsOnNextLoad = false
+			workspace.setCollapsedGroups(Set(loaded.groups.map(\.id)))
+		}
 		if let selection, !envelopeIDs.contains(selection) {
 			self.selection = nil
 		}

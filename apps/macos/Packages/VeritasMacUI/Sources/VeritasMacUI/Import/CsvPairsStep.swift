@@ -38,6 +38,7 @@ private struct PairRow: View {
 				Spacer(minLength: Spacing.s3)
 				Text(CsvWords.pairDates(pair)).foregroundStyle(.textSecondary)
 				Button("Make transfer") { Task { await model.makeTransfer(pair) } }
+					.buttonStyle(.secondary)
 					.accessibilityIdentifier("csv.pair.\(index).make")
 			}
 			if let message = pair.message {

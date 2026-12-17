@@ -6,7 +6,7 @@ import VeritasDesign
 struct ScreenState: View {
 	enum Kind {
 		case loading
-		case empty(title: String, message: String? = nil, emoji: String? = nil)
+		case empty(title: String, message: String? = nil, emoji: String? = nil, symbol: String = "tray")
 	}
 
 	let kind: Kind
@@ -16,7 +16,7 @@ struct ScreenState: View {
 	@State private var isLoadingShown = false
 
 	var body: some View {
-		VStack(spacing: Spacing.s3) {
+		Group {
 			switch kind {
 			case .loading:
 				// A load that finishes inside the ready gate never flashes a spinner.
@@ -29,23 +29,15 @@ struct ScreenState: View {
 					}
 					.accessibilityLabel("Loading")
 					.accessibilityHidden(!isLoadingShown)
-			case .empty(let title, let message, let emoji):
-				Moment(title, emoji: emoji)
-					.font(.text(.heading, weight: .semibold))
-					.foregroundStyle(.textPrimary)
-				if let message {
-					Text(message)
-						.font(.text(.body))
-						.foregroundStyle(.textSecondary)
-						.multilineTextAlignment(.center)
-						.frame(maxWidth: 360)
-				}
-				if let action {
-					Button(action.title, action: action.run)
-						.controlSize(.large)
-						.disabled(isActionDisabled)
-						.padding(.top, Spacing.s1)
-						.accessibilityIdentifier("\(identifier).action")
+			case .empty(let title, let message, let emoji, let symbol):
+				EmptyState(title, emoji: emoji, symbol: symbol, message: message) {
+					if let action {
+						Button(action.title, action: action.run)
+							.buttonStyle(.primary)
+							.controlSize(.large)
+							.disabled(isActionDisabled)
+							.accessibilityIdentifier("\(identifier).action")
+					}
 				}
 			}
 		}
