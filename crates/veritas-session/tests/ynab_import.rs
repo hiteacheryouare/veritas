@@ -6,6 +6,8 @@
 
 mod support;
 
+use std::time::Duration;
+
 use support::TempDir;
 use veritas_actual::Store;
 use veritas_domain::{
@@ -1217,7 +1219,7 @@ fn big_register(rows: usize) -> Vec<NamedFile> {
 	vec![register_of(&lines)]
 }
 
-fn timed(rows: usize) -> (std::time::Duration, std::time::Duration) {
+fn timed(rows: usize) -> (Duration, Duration) {
 	let files = big_register(rows);
 	let spec = types(&[("CHK", Checking), ("SAV", Savings)]);
 	let mut world = open_world();
@@ -1231,13 +1233,23 @@ fn timed(rows: usize) -> (std::time::Duration, std::time::Duration) {
 	(prepare_time, started.elapsed())
 }
 
+/// The small and large runs take turns and the best of three is kept for each, so a burst of load
+/// on a busy machine slows one try rather than deciding the ratio.
 #[test]
 fn the_import_grows_in_step_with_the_file() {
-	let (prepare_small, import_small) = timed(2_000);
-	let (prepare_large, import_large) = timed(8_000);
-	let limit = std::time::Duration::from_secs(60);
+	let best = |a: (Duration, Duration), b: (Duration, Duration)| (a.0.min(b.0), a.1.min(b.1));
+	let (mut small, mut large) = (
+		(Duration::MAX, Duration::MAX),
+		(Duration::MAX, Duration::MAX),
+	);
+	for _ in 0..3 {
+		small = best(small, timed(2_000));
+		large = best(large, timed(8_000));
+	}
+	let ((prepare_small, import_small), (prepare_large, import_large)) = (small, large);
+	let limit = Duration::from_secs(60);
 	assert!(prepare_large < limit && import_large < limit);
-	let slack = std::time::Duration::from_millis(50);
+	let slack = Duration::from_millis(50);
 	assert!(
 		prepare_large < prepare_small * 12 + slack,
 		"4x the rows took {prepare_large:?} against {prepare_small:?}"
@@ -1271,7 +1283,7 @@ fn many_categories(categories: usize, groups: usize) -> (Vec<NamedFile>, Spec) {
 	(vec![register_of(&lines)], spec)
 }
 
-fn preview_time(files: &[NamedFile], spec: &Spec) -> std::time::Duration {
+fn preview_time(files: &[NamedFile], spec: &Spec) -> Duration {
 	let started = std::time::Instant::now();
 	let prepared = prepare(
 		files,
@@ -1292,7 +1304,7 @@ fn preview_time(files: &[NamedFile], spec: &Spec) -> std::time::Duration {
 fn linear_in(what: &str, make: impl Fn(usize) -> (Vec<NamedFile>, Spec), whole: usize) {
 	let big = make(whole);
 	let pieces: Vec<_> = (0..8).map(|_| make(whole / 8)).collect();
-	let (mut one, mut eight) = (std::time::Duration::MAX, std::time::Duration::MAX);
+	let (mut one, mut eight) = (Duration::MAX, Duration::MAX);
 	for _ in 0..5 {
 		one = one.min(preview_time(&big.0, &big.1));
 		eight = eight.min(
