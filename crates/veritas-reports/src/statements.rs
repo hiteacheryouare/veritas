@@ -97,6 +97,24 @@ pub fn balance_sheet(
 	})
 }
 
+/// VAL-5.3: the date of the account's latest stated value on or before
+/// `as_of`, for an account whose values apply. The balance sheet's caption
+/// and the snapshot's `valueUpdatedOn` (SNAP-1.3) both read it.
+pub fn value_updated_on(
+	budget: &BudgetData,
+	account: &AccountId,
+	as_of: CivilDate,
+) -> Option<CivilDate> {
+	if !veritas_domain::applies_to(budget, account) {
+		return None;
+	}
+	veritas_domain::valuations_of(budget, account)
+		.into_iter()
+		.filter(|valuation| valuation.date <= as_of)
+		.map(|valuation| valuation.date)
+		.next_back()
+}
+
 fn sections(
 	budget: &BudgetData,
 	balances: &[&AccountBalance],
@@ -121,15 +139,7 @@ fn sections(
 			amount,
 			closed: line.closed,
 			deleted: line.deleted,
-			updated: veritas_domain::applies_to(budget, &line.account)
-				.then(|| {
-					veritas_domain::valuations_of(budget, &line.account)
-						.into_iter()
-						.filter(|valuation| valuation.date <= as_of)
-						.map(|valuation| valuation.date)
-						.next_back()
-				})
-				.flatten(),
+			updated: value_updated_on(budget, &line.account, as_of),
 		});
 	}
 	let mut sections = groups
