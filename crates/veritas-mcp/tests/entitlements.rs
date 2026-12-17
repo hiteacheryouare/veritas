@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-const GROUP: &str = "group.app.veritas";
+const GROUP: &str = "app.veritas";
 
 fn keys(file: &str) -> Vec<String> {
 	let text = std::fs::read_to_string(
@@ -67,4 +67,8 @@ fn the_helper_has_its_own_sandbox_and_the_group_only() {
 	assert_eq!(groups("veritas-mcp.entitlements"), [GROUP]);
 	let location = include_str!("../src/location.rs");
 	assert!(location.contains(&format!("\"{GROUP}\"")));
+	let app = include_str!(
+		"../../../apps/macos/Packages/VeritasKit/Sources/VeritasKit/Bridge/BridgeModel.swift"
+	);
+	assert!(app.contains(&format!("appGroup = \"{GROUP}\"")));
 }

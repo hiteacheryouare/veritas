@@ -1,8 +1,12 @@
 #!/bin/sh
-# D87 real-machine check: build Release Veritas.app, put a stub budget's read
-# model in the App Group container, and speak MCP to the bundled, sandboxed
-# veritas-mcp over stdio the way an AI app does. Touches no AI app's config
-# and no budget of the owner's. Removes the stub afterwards.
+# D87 real-machine check: build Release Veritas.app, start the bundled,
+# sandboxed veritas-mcp the way an AI app does (unsandboxed parent, stdio),
+# and speak MCP to it in both protocol eras over a stub budget. Touches no AI
+# app's config and no budget of the owner's. Removes the stub afterwards.
+#
+# The stub lives in the helper's own container, passed with --root: macOS
+# lets only the app (after the person allows it once) write into the App
+# Group container, so a script can't put a read model there.
 #
 #   tools/bridge-check/check.sh [--skip-build]
 
@@ -11,9 +15,10 @@ set -eu
 root=$(cd "$(dirname "$0")/../.." && pwd)
 app="$root/target/xcode/Build/Products/Release/Veritas.app"
 helper="$app/Contents/MacOS/veritas-mcp"
-group="$HOME/Library/Group Containers/group.app.veritas"
+container="$HOME/Library/Containers/app.veritas.Veritas.mcp/Data"
+stub_root="$container/tmp/bridge-check-$$"
 stub_id="bridge-check-$$"
-stub="$group/bridge/$stub_id"
+stub="$stub_root/bridge/$stub_id"
 
 if [ "${1:-}" != "--skip-build" ]; then
 	(cd "$root" && cargo xtask bindings && cargo xtask app-release)
@@ -24,18 +29,22 @@ codesign --verify --strict --verbose=1 "$app"
 codesign --display --verbose=1 "$helper" 2>&1 | grep -E '^(Identifier|Signature|CodeDirectory)'
 codesign --display --entitlements - --xml "$helper" 2>/dev/null | plutil -p -
 
-made_group=no
-[ -d "$group" ] || made_group=yes
-cleanup() {
-	rm -rf "$stub"
-	rmdir "$group/bridge" 2>/dev/null || true
-	if [ "$made_group" = yes ]; then rmdir "$group" 2>/dev/null || true; fi
-}
-trap cleanup EXIT
+echo "== launch from the bundle"
+set +e
+message=$("$helper" --budget "$stub_id" 2>&1 </dev/null)
+status=$?
+set -e
+echo "exit $status: $message"
+if [ "$status" -ne 1 ] || [ ! -d "$container" ]; then
+	echo "The sandboxed helper didn't start (exit $status). See ~/Library/Logs/DiagnosticReports/veritas-mcp-*.ips" >&2
+	exit 1
+fi
+
+trap 'rm -rf "$stub_root"' EXIT
 
 mkdir -p "$stub"
 snapshot=$(cat "$root/tools/bridge-check/stub-snapshot.json" | sed "s/STUB_ID/$stub_id/")
-sqlite3 "$stub/ai-view.sqlite" <<SQL
+sqlite3 "$stub/ai-view.sqlite" >/dev/null <<SQL
 PRAGMA journal_mode = DELETE;
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE snapshot (json TEXT NOT NULL);
@@ -50,4 +59,4 @@ INSERT INTO snapshot VALUES ('$(printf '%s' "$snapshot" | sed "s/'/''/g")');
 SQL
 
 echo "== helper over stdio"
-python3 -I "$root/tools/bridge-check/drive.py" "$helper" "$stub_id"
+python3 -I "$root/tools/bridge-check/drive.py" "$helper" "$stub_id" "$stub_root"

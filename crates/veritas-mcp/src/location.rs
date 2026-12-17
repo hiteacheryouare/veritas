@@ -8,7 +8,7 @@ use veritas_bridge::view::{self, Reader};
 /// The App Group the app and the helper share. Without a Team ID macOS asks
 /// the person before either can use it (D87 Decision 2). With one, this
 /// becomes `<TEAMID>.app.veritas` here and in both entitlements files.
-pub const GROUP_ID: &str = "group.app.veritas";
+pub const GROUP_ID: &str = "app.veritas";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Args {
@@ -104,7 +104,7 @@ mod tests {
 
 	#[test]
 	fn the_group_folder_is_found_from_inside_and_outside_the_sandbox() {
-		let expected = PathBuf::from("/Users/you/Library/Group Containers/group.app.veritas");
+		let expected = PathBuf::from("/Users/you/Library/Group Containers/app.veritas");
 		assert_eq!(group_root("/Users/you"), expected);
 		assert_eq!(
 			group_root("/Users/you/Library/Containers/app.veritas.Veritas.mcp/Data"),

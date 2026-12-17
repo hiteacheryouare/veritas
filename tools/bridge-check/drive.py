@@ -4,7 +4,7 @@ import json
 import subprocess
 import sys
 
-helper, budget = sys.argv[1], sys.argv[2]
+helper, budget, root = sys.argv[1], sys.argv[2], sys.argv[3]
 META = {
     "io.modelcontextprotocol/protocolVersion": "2026-07-28",
     "io.modelcontextprotocol/clientInfo": {"name": "bridge-check", "version": "1"},
@@ -14,7 +14,7 @@ META = {
 
 def session(modern):
     process = subprocess.Popen(
-        [helper, "--budget", budget],
+        [helper, "--budget", budget, "--root", root],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
