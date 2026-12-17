@@ -30,7 +30,7 @@ final class ProposalsJourneyTests: XCTestCase {
 		approve.click()
 
 		XCTAssertTrue(app.staticTexts["proposal.state.c1"].waitForExistence(timeout: 5))
-		XCTAssertEqual(app.staticTexts["proposal.state.c1"].label, "Approved")
+		XCTAssertEqual(app.text(of: app.staticTexts["proposal.state.c1"]), "Approved")
 		XCTAssertFalse(approve.exists)
 		XCTAssertTrue(app.buttons["proposal.approve.c2"].exists, "the other change still waits")
 	}
@@ -49,7 +49,7 @@ final class ProposalsJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "proposals-stale")
 		apply.click()
 		XCTAssertTrue(app.staticTexts["proposal.state.c1"].waitForExistence(timeout: 5))
-		XCTAssertEqual(app.staticTexts["proposal.state.c1"].label, "Approved")
+		XCTAssertEqual(app.text(of: app.staticTexts["proposal.state.c1"]), "Approved")
 	}
 
 	@MainActor
@@ -61,7 +61,7 @@ final class ProposalsJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
 		app.buttons["settings.group.assistant"].click()
 
-		let toggle = app.switches["settings.bridge"]
+		let toggle = app.checkBoxes["settings.bridge"]
 		XCTAssertTrue(toggle.waitForExistence(timeout: 5))
 		XCTAssertFalse(app.descendants(matching: .any)["settings.bridge.snippet"].exists, "off by default")
 		toggle.click()
