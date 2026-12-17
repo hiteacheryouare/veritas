@@ -197,7 +197,7 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 						account_id: account.id.clone(),
 					},
 					RegisterFilter::default(),
-					sort.clone(),
+					sort,
 					0,
 					1,
 				)

@@ -1588,28 +1588,27 @@ fn a_rules_session_previews_exactly_what_actual_finds_and_applies_what_actual_ap
 	assert_eq!(access(&weekly), None, "a deleted rule leaves the list");
 	// A template is edited as its text since v64; Veritas still doesn't run it.
 	assert_eq!(access("actual-template"), Some(RuleAccess::Editable));
-	for actual_only in ["actual-repeating"] {
-		assert!(
-			matches!(access(actual_only), Some(RuleAccess::EditInActual { .. })),
-			"{actual_only}: {:?}",
-			access(actual_only)
-		);
-		assert!(matches!(
-			session.perform(Command::EditRule {
-				rule_id: actual_only.to_owned(),
-				draft: draft(
-					RuleConditionsOp::And,
-					vec![condition(
-						RuleField::Notes,
-						RuleConditionOp::Contains,
-						words("x")
-					)],
-					vec![set(RuleField::Cleared, RuleValue::Bool { value: true })],
-				),
-			}),
-			Err(FfiError::Invalid { .. })
-		));
-	}
+	let actual_only = "actual-repeating";
+	assert!(
+		matches!(access(actual_only), Some(RuleAccess::EditInActual { .. })),
+		"{actual_only}: {:?}",
+		access(actual_only)
+	);
+	assert!(matches!(
+		session.perform(Command::EditRule {
+			rule_id: actual_only.to_owned(),
+			draft: draft(
+				RuleConditionsOp::And,
+				vec![condition(
+					RuleField::Notes,
+					RuleConditionOp::Contains,
+					words("x")
+				)],
+				vec![set(RuleField::Cleared, RuleValue::Bool { value: true })],
+			),
+		}),
+		Err(FfiError::Invalid { .. })
+	));
 	let template = listed.iter().find(|r| r.id == "actual-template").unwrap();
 	assert!(
 		!template.runs_in_veritas,
