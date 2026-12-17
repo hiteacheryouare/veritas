@@ -823,12 +823,15 @@ impl<B: Backend> Session<B> {
 
 	/// The shell's first screen: the budget's name and its accounts in the
 	/// sidebar groups (docs/finance/statements.md ST-9), balances as of today.
-	pub fn overview(&self) -> Result<Overview, CoreError> {
+	pub fn overview(&mut self) -> Result<Overview, CoreError> {
 		let today = CivilDate::from(self.now().date_naive());
-		Ok(Overview {
-			budget_name: self.budget_name()?,
-			number_format: Some(number_format(&self.data()?.format)),
-			groups: account_groups(self.data()?, today)?,
+		let budget_name = self.budget_name()?;
+		self.with_classification(|data, classification| {
+			Ok(Overview {
+				budget_name,
+				number_format: Some(number_format(&data.format)),
+				groups: account_groups(data, classification, today)?,
+			})
 		})
 	}
 

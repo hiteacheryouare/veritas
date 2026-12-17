@@ -920,9 +920,8 @@ pub fn overdue(data: &BudgetData, today: CivilDate) -> Result<Vec<ValueStatus>, 
 	});
 	let mut found = Vec::new();
 	for account in accounts {
-		let status = status(data, &account.id, today)?;
-		if status.overdue {
-			found.push(status);
+		if veritas_domain::is_overdue(data, &account.id, today)? {
+			found.push(status(data, &account.id, today)?);
 		}
 	}
 	Ok(found)

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, Money};
-use veritas_reports::{account_balances, classify};
+use veritas_reports::{Classification, account_balances};
 
 use veritas_domain::NumberFormat;
 
@@ -49,9 +49,9 @@ pub struct OverviewGroup {
 /// with accounts in the budget's own order.
 pub fn account_groups(
 	data: &BudgetData,
+	classification: &Classification,
 	today: CivilDate,
 ) -> Result<Vec<OverviewGroup>, CoreError> {
-	let classification = classify(data);
 	let with_rows: BTreeSet<&AccountId> = classification
 		.rows()
 		.iter()
@@ -71,7 +71,7 @@ pub fn account_groups(
 	})
 	.collect();
 
-	for line in account_balances(data, &classification, today)? {
+	for line in account_balances(data, classification, today)? {
 		let Some(account) = data.accounts.get(&line.account) else {
 			continue;
 		};
@@ -117,6 +117,8 @@ mod tests {
 		Account, AccountKind, AccountMeta, BudgetType, CategoryId, SplitRole, Transaction,
 		TransactionId,
 	};
+
+	use veritas_reports::classify;
 
 	use super::*;
 
@@ -226,7 +228,8 @@ mod tests {
 			},
 			case("G-10", false, None, 0),
 		];
-		let groups = account_groups(&budget(&cases), today()).unwrap();
+		let data = budget(&cases);
+		let groups = account_groups(&data, &classify(&data), today()).unwrap();
 		let names = |kind: AccountGroupKind| -> Vec<&str> {
 			groups
 				.iter()
@@ -272,7 +275,7 @@ mod tests {
 		for account in data.accounts.values_mut() {
 			account.tombstone = true;
 		}
-		let groups = account_groups(&data, today()).unwrap();
+		let groups = account_groups(&data, &classify(&data), today()).unwrap();
 		let cash = &groups[0].accounts;
 		assert_eq!(cash.len(), 1);
 		assert_eq!(cash[0].name, "kept");

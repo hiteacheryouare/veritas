@@ -117,7 +117,7 @@ pub struct PayeeSummary {
 
 /// Every live payee, transfer payees included, by name.
 pub fn payees(data: &BudgetData) -> Vec<PayeeSummary> {
-	let mut counts: std::collections::BTreeMap<&PayeeId, usize> = Default::default();
+	let mut counts: std::collections::HashMap<&PayeeId, usize> = Default::default();
 	for row in data.transactions.values().filter(|row| alive(data, row)) {
 		if let Some(payee) = &row.payee {
 			*counts
