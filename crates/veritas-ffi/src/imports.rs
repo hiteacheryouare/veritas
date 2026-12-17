@@ -214,6 +214,8 @@ pub struct ImportStatementValue {
 	pub unchanged: bool,
 	/// "Money moved in the file {amount}, recorded {amount}."
 	pub moved_line: Option<String>,
+	/// CSV-4.12: how many position values were summed, for "the sum of {n} rows".
+	pub summed_rows: Option<u32>,
 }
 
 /// v61. The statement value as the user left it in the review.
@@ -231,6 +233,9 @@ pub(crate) fn statement_value_of(review: &StatementReview) -> ImportStatementVal
 		replaces_line: review.replaces_line.clone(),
 		unchanged: review.unchanged,
 		moved_line: review.moved_line.clone(),
+		summed_rows: review
+			.summed_rows
+			.map(|rows| u32::try_from(rows).unwrap_or(u32::MAX)),
 	}
 }
 

@@ -248,6 +248,8 @@ pub struct StatementReview {
 	pub unchanged: bool,
 	/// VAL-10.5's "Money moved in the file {amount}, recorded {amount}."
 	pub moved_line: Option<String>,
+	/// CSV-4.12: how many position values were summed.
+	pub summed_rows: Option<usize>,
 }
 
 /// VAL-10.1 to VAL-10.5 for `account`. `legs` are every cash leg the file
@@ -289,6 +291,7 @@ pub fn statement_review(
 		replaces_line,
 		unchanged,
 		moved_line: moved_line(data, account, (start, end.or(date)), legs)?,
+		summed_rows: None,
 	})
 }
 

@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use veritas_domain::{
-	AccountId, BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, ImportSource,
+	AccountId, BudgetData, CategoryGroupId, CategoryId, CivilDate, CoreError, ImportSource, Money,
 	NewAccount, NewAccountKind, Row, Setting, SettingKey, Transaction, TransactionId,
 };
 use veritas_providers::csv_import::{
@@ -21,8 +21,10 @@ use veritas_rules::RuleBook;
 
 use crate::bus::Command;
 use crate::import::{
-	CHANGED, Choice, Writer, apply_rows, is_liability, live_target, pick_actions, warnings,
+	CHANGED, Choice, Writer, apply_rows, is_liability, live_target, pick_actions, staged_review,
+	warnings,
 };
+use crate::valuations::{StatementReview, set_statement_value};
 use crate::snapshot::SnapshotReason;
 use crate::undo_name::UndoName;
 
@@ -94,6 +96,8 @@ pub struct Prepared {
 	pub reviews: Vec<Option<Review>>,
 	pub losses: Vec<Loss>,
 	pub warnings: Vec<String>,
+	/// What a value column says the target account is worth (CSV-4.12).
+	pub value: Option<StatementReview>,
 }
 
 fn invalid(text: &str) -> CoreError {
@@ -565,7 +569,14 @@ pub fn prepare(
 		push_loss(loss::refunds_reduce_spending(entering, &name));
 	}
 
+	let value = match targets.first() {
+		Some(Some(target)) if analysis.value.is_some() => {
+			staged_review(&work, &staged, 0, target, today)?
+		}
+		_ => None,
+	};
 	Ok(Prepared {
+		value,
 		staged: staged.clone(),
 		work,
 		created,
@@ -833,6 +844,8 @@ pub struct CsvImport {
 	pub today: CivilDate,
 	pub now_ms: f64,
 	pub batch: String,
+	/// The value column's value as the user left it in the review (CSV-4.12).
+	pub value: Option<(CivilDate, Money)>,
 }
 
 impl Command for CsvImport {
@@ -900,6 +913,20 @@ impl Command for CsvImport {
 					_ => {}
 				}
 			}
+		}
+		if let Some((on, value)) = self.value {
+			let target = match (&prepared.value, prepared.targets.first()) {
+				(Some(_), Some(Some(target))) => target,
+				_ => return Err(invalid(CHANGED)),
+			};
+			rows.extend(set_statement_value(
+				&work,
+				target,
+				on,
+				value,
+				self.today,
+				self.now_ms as i64,
+			)?);
 		}
 		if rows.len() == created_len {
 			return Err(invalid("Nothing is selected to import."));

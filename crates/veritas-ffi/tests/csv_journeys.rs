@@ -275,6 +275,7 @@ fn a_copilot_export_is_mapped_reviewed_imported_linked_and_undone() {
 			choices: Vec::new(),
 			mark_cleared: false,
 			batch: "batch-1".to_owned(),
+			value: None,
 		})
 		.unwrap();
 	assert_ne!(total(&session, "Checking"), before);
@@ -362,6 +363,7 @@ fn the_category_step_creates_categories_in_one_group_and_one_undo_removes_them()
 			choices: Vec::new(),
 			mark_cleared: false,
 			batch: "batch-2".to_owned(),
+			value: None,
 		})
 		.unwrap();
 	let page = session
@@ -490,6 +492,7 @@ fn saved_mappings_are_listed_updated_and_deleted_outside_undo() {
 			choices: Vec::new(),
 			mark_cleared: false,
 			batch: "batch-3".to_owned(),
+			value: None,
 		})
 		.unwrap();
 	session.undo().unwrap();
@@ -575,6 +578,7 @@ fn a_reimport_counts_categories_over_the_rows_to_be_added_and_keeps_each_lines_f
 			choices: Vec::new(),
 			mark_cleared: false,
 			batch: "batch-reimport".to_owned(),
+			value: None,
 		})
 		.unwrap();
 	assert_eq!(counts(&first), vec![(1, 0, 0), (1, 0, 0)]);

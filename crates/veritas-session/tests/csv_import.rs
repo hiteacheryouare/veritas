@@ -210,6 +210,7 @@ impl World {
 			today: today(),
 			now_ms: NOW_MS,
 			batch: batch.to_owned(),
+			value: None,
 		}
 	}
 

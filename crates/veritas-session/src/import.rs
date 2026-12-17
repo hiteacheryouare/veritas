@@ -206,7 +206,12 @@ pub(crate) fn staged_review(
 		&legs,
 		today,
 	)
-	.map(Some)
+	.map(|review| {
+		Some(StatementReview {
+			summed_rows: value.summed_rows,
+			..review
+		})
+	})
 }
 
 /// One row's choice. Rows with none take their status's default.

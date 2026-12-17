@@ -12,7 +12,7 @@ use super::read::{CsvFile, Record, width_reason};
 use super::tags::{split_tags, with_tags};
 use super::ynab_register;
 use crate::amount::{AmountError, DecimalMark, parse_csv_parts};
-use crate::{ImportError, LedgerBalance};
+use crate::{ImportError, LedgerBalance, StagedValue};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Options {
@@ -126,6 +126,8 @@ pub struct Analysis {
 	pub unmapped_columns: Vec<String>,
 	/// A category column is mapped, so the category step applies (CSV-5.4).
 	pub category_step: bool,
+	/// What a value column says the account is worth (CSV-4.12).
+	pub value: Option<StagedValue>,
 }
 
 struct Columns {
@@ -431,9 +433,15 @@ pub fn analyze(
 		reverse_signs: mapping.reverse_signs,
 		has_balance_column: columns.balance.is_some(),
 		has_accounts: columns.account.is_some(),
+		value: stated_value(file, mapping, &columns, options)?,
 	};
 	let mut absolute: i128 = 0;
-	for record in &file.records {
+	let records = if mapping.has_amount() {
+		file.records.as_slice()
+	} else {
+		&[]
+	};
+	for record in records {
 		if let Some(found) = record.wrong_width {
 			analysis.outcomes.push(refuse(
 				record,
@@ -472,6 +480,87 @@ pub fn analyze(
 		mark_ynab_transfers(&mut analysis);
 	}
 	Ok(analysis)
+}
+
+/// CSV-4.12: the account's value from its value column, on the latest date
+/// the column has a value for, or over the whole file when there is no date
+/// column. An account value must read the same on every such row; position
+/// values are summed.
+fn stated_value(
+	file: &CsvFile,
+	mapping: &Mapping,
+	columns: &Columns,
+	options: &Options,
+) -> Result<Option<StagedValue>, ImportError> {
+	let Some((at, positions)) = mapping.value_column() else {
+		return Ok(None);
+	};
+	let mut cells: Vec<(Option<CivilDate>, usize, &str)> = Vec::new();
+	for record in &file.records {
+		if record.wrong_width.is_some()
+			|| cell(record, columns.status).eq_ignore_ascii_case("pending")
+		{
+			continue;
+		}
+		let text = cell(record, Some(at));
+		if text.is_empty() {
+			continue;
+		}
+		let date = match (columns.date, mapping.date_format) {
+			(Some(_), Some(format)) => {
+				match parse_date(cell(record, columns.date), format, options.today) {
+					Some(date) => Some(date),
+					None => continue,
+				}
+			}
+			_ => None,
+		};
+		cells.push((date, record.number, text));
+	}
+	let latest = cells.iter().filter_map(|(date, ..)| *date).max();
+	let chosen: Vec<(usize, &str)> = cells
+		.iter()
+		.filter(|(date, ..)| *date == latest)
+		.map(|(_, number, text)| (*number, *text))
+		.collect();
+	if chosen.is_empty() {
+		return Err(ImportError::Malformed(
+			"The value column has no value in it.".to_owned(),
+		));
+	}
+	let mut amounts = Vec::with_capacity(chosen.len());
+	for (number, text) in &chosen {
+		let (negative, magnitude) = parse_csv_parts(text, mapping.decimal_mark).map_err(|_| {
+			ImportError::Malformed(format!(
+				"The value column has a cell that isn't an amount on row {number}."
+			))
+		})?;
+		amounts.push(if negative { -magnitude } else { magnitude });
+	}
+	let value = if positions {
+		amounts
+			.iter()
+			.try_fold(0i64, |sum, amount| sum.checked_add(*amount))
+			.ok_or_else(|| ImportError::Malformed(TOO_BIG.to_owned()))?
+	} else {
+		let first = amounts[0];
+		if amounts.iter().any(|amount| *amount != first) {
+			return Err(ImportError::Malformed(match latest {
+				Some(date) => format!(
+					"The value column has different values on {}.",
+					date.naive().format("%b %-d, %Y")
+				),
+				None => "The value column has different values.".to_owned(),
+			}));
+		}
+		first
+	};
+	Ok(Some(StagedValue {
+		date: latest,
+		value: Some(Money::from_minor(value)),
+		summed_rows: positions.then_some(amounts.len()),
+		..StagedValue::default()
+	}))
 }
 
 /// YNAB-7.4's marker: a payee `Transfer : X` where X is another account of the

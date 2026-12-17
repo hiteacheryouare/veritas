@@ -731,6 +731,8 @@ pub enum Command {
 		choices: Vec<crate::ImportChoice>,
 		mark_cleared: bool,
 		batch: String,
+		/// v61. The value column's value as the review left it (CSV-4.12).
+		value: Option<crate::ImportValue>,
 	},
 	/// v48. Links every pair as `makeTransfer` does, or none: a pair that is no
 	/// longer valid refuses the whole set. One undo step, "Make Transfers".
@@ -1270,9 +1272,15 @@ impl Command {
 				choices,
 				mark_cleared,
 				batch,
+				value,
 			} => {
-				let import =
-					crate::csv_imports::csv_import(request, choices, *mark_cleared, batch)?;
+				let import = crate::csv_imports::csv_import(
+					request,
+					choices,
+					*mark_cleared,
+					batch,
+					value.as_ref(),
+				)?;
 				veritas_session::Command::plan(&import, data)
 			}
 			Command::MakeTransfers { pairs } => crate::csv_imports::make_transfers(data, pairs),

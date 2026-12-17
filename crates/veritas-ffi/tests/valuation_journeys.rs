@@ -858,6 +858,109 @@ fn a_statement_import_into_a_budget_account_is_refused() {
 	}
 }
 
+fn csv_request(account: &str, file: &str, roles: Vec<Option<veritas_ffi::CsvRole>>) -> veritas_ffi::CsvImportRequest {
+	veritas_ffi::CsvImportRequest {
+		file: file.as_bytes().to_vec(),
+		file_name: "holdings.csv".to_owned(),
+		mapping: veritas_ffi::CsvMapping {
+			delimiter: Some(veritas_ffi::CsvDelimiter::Comma),
+			has_header: true,
+			skip_first: 0,
+			skip_last: 0,
+			roles,
+			date_format: Some(veritas_ffi::CsvDateFormat::YearMonthDay),
+			decimal_mark: veritas_ffi::CsvDecimalMark::Point,
+			reverse_signs: false,
+			tag_separator: veritas_ffi::CsvTagSeparator::Comma,
+			preset: None,
+		},
+		tag_excluded: false,
+		target_account_id: Some(account.to_owned()),
+		accounts: Vec::new(),
+		categories: Vec::new(),
+		today: TODAY.to_owned(),
+	}
+}
+
+fn csv_preview(
+	session: &Session,
+	request: &veritas_ffi::CsvImportRequest,
+) -> Result<veritas_ffi::CsvImportPreview, FfiError> {
+	block_on(session.csv_import_preview(request.clone(), Vec::new(), CancelToken::new()))
+}
+
+/// CSV-4.12: a brokerage CSV sets the value through the D86 mapper. A
+/// holdings file sums its positions on the latest date and needs no amount
+/// column; an account value column must agree on that date.
+#[test]
+fn a_csv_value_column_sets_the_value_with_the_rows() {
+	use veritas_ffi::CsvRole::{AccountValue, Amount, Date, Payee, PositionValue};
+	let Master {
+		_scratch,
+		session,
+		brokerage,
+		..
+	} = master("csv-value");
+	let holdings = "Date,Symbol,Value\n2098-03-31,AAA,6000.00\n2098-03-31,BBB,5000.50\n2098-02-28,AAA,1.00\n";
+	let request = csv_request(&brokerage, holdings, vec![Some(Date), None, Some(PositionValue)]);
+	let preview = csv_preview(&session, &request).unwrap();
+	assert_eq!(
+		preview.summary.rows_in_file, 0,
+		"no amount column stages no rows"
+	);
+	let value = preview.statement_value.unwrap();
+	assert_eq!(
+		(value.date.as_deref(), value.value, value.summed_rows),
+		(Some("2098-03-31"), Some(1_100_050), Some(2))
+	);
+	perform(
+		&session,
+		Command::ImportCsv {
+			request,
+			choices: Vec::new(),
+			mark_cleared: false,
+			batch: "holdings".to_owned(),
+			value: Some(veritas_ffi::ImportValue {
+				date: "2098-03-31".to_owned(),
+				value: 1_100_050,
+			}),
+		},
+	);
+	let stated = session
+		.asset_values(brokerage.clone())
+		.unwrap()
+		.into_iter()
+		.find(|value| value.date == "2098-03-31")
+		.unwrap();
+	assert_eq!(
+		(stated.value, stated.source),
+		(1_100_050, veritas_ffi::ValueSource::Statement)
+	);
+
+	let history = "Date,Description,Amount,Account value\n2098-04-10,Deposit,250.00,11250.00\n2098-04-30,Fee,-1.00,11300.00\n2098-04-30,Dividend,3.00,11300.00\n";
+	let request = csv_request(
+		&brokerage,
+		history,
+		vec![Some(Date), Some(Payee), Some(Amount), Some(AccountValue)],
+	);
+	let preview = csv_preview(&session, &request).unwrap();
+	assert_eq!(preview.summary.rows_in_file, 3);
+	let value = preview.statement_value.unwrap();
+	assert_eq!(
+		(value.date.as_deref(), value.value, value.summed_rows),
+		(Some("2098-04-30"), Some(1_130_000), None)
+	);
+
+	let disagreeing = "Date,Account value\n2098-04-30,11300.00\n2098-04-30,11000.00\n";
+	let request = csv_request(&brokerage, disagreeing, vec![Some(Date), Some(AccountValue)]);
+	match csv_preview(&session, &request) {
+		Err(FfiError::Invalid { message }) => {
+			assert_eq!(message, "The value column has different values on Apr 30, 2098.");
+		}
+		other => panic!("expected a refusal, got {other:?}"),
+	}
+}
+
 fn balance(session: &Session, account: &str) -> i64 {
 	session
 		.accounts()
