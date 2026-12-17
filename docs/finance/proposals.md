@@ -98,11 +98,11 @@ Figures are before then after, for month `M` unless said.
 
 ## PROP-6 Worked examples (cents, made up)
 
-Scenario: `today` 2027-02-14 so `C` is 2027-02. February: Fun money budgeted 20000, activity -8000, available 12000. Dining budgeted 15000, activity -18820, available -3820 (carry 0). `toBudget` 27000, `budgetIncome` 500000.
+Scenario: `today` 2027-02-14 so `C` is 2027-02. The budget's currency is USD, so card text writes amounts as `$30.00` (PROP-2.3). February: Fun money budgeted 20000, activity -8000, available 12000. Dining budgeted 15000, activity -18820, available -3820 (carry 0). `toBudget` 27000, `budgetIncome` 500000.
 
 - **E-1 Cover overspending, category to category.** `budget.move` 2027-02, Fun money to Dining, `amount` "38.20". After: Fun budgeted 16180, available 8180; Dining budgeted 18820, available 0. To Budget 27000 before and after: `No effect on To Budget.` Measure 3820: 100 * 3820 = 382000 against 5 * 500000 = 2500000: not large. Expect `fromAvailable` "120.00" matches 12000.
 - **E-2 From To Budget.** Move 5000 from To Budget to Dining. Dining budgeted 15000 to 20000, available -3820 to 1180. To Budget 27000 to 22000, effect -5000. Measure 5000: 500000 < 2500000, not large.
-- **E-3 Overbudgeting.** Move 30000 from To Budget to Dining. To Budget 27000 to -3000. Card warns `Leaves To Budget overbudgeted by 30.00 in February 2027.` Large: 100 * 30000 = 3000000 >= 2500000.
+- **E-3 Overbudgeting.** Move 30000 from To Budget to Dining. To Budget 27000 to -3000. Card warns `Leaves To Budget overbudgeted by $30.00 in February 2027.` Large: 100 * 30000 = 3000000 >= 2500000.
 - **E-4 To To Budget.** Move 2000 from Fun money to To Budget. Fun budgeted 20000 to 18000, available 12000 to 10000. To Budget 27000 to 29000, effect +2000.
 - **E-5 budget.set.** Groceries budgeted 40000, activity -41000, carry-in 3000, so available 2000. Set to 45000: available 7000. To Budget 27000 to 22000, effect -5000. Set to 38000 instead: available 0, To Budget 29000, effect +2000.
 - **E-6 Large boundary.** `budgetIncome` 500000: a measure of 25000 is large (2500000 >= 2500000), a measure of 24999 is not (2499900 < 2500000).
@@ -114,7 +114,7 @@ Scenario: `today` 2027-02-14 so `C` is 2027-02. February: Fun money budgeted 200
 - **E-12 No income this month.** `budgetIncome` 0 on 2027-02-01: a move of 100 is large, reason `This month has no budget income to compare with.`
 - **E-13 A goal update.** Target 150000 to 180000, `available` 30000: `progressPercent` 20 before, and after whatever integer the core's goals read returns for 30000 of 180000 (the card never computes it, DEBT-8). `No effect on To Budget. A goal does not assign money.` Measure 30000 against `budgetIncome` 500000 of `C`: large.
 
-- **E-14 Both months go negative.** `today` 2027-02-14, `M` 2027-01. January To Budget 3000, February To Budget 27000 (January's 3000 carries into it). `budget.move` 30000 from To Budget to Dining in January. January To Budget 3000 to -27000, effect -30000. February To Budget 27000 to -3000, effect -30000 (it carries, PROP-2.6). Warnings, in this order: `Leaves To Budget overbudgeted by 270.00 in January 2027.` then `Leaves To Budget overbudgeted by 30.00 in February 2027.` Both figures are the reads' (PROP-0), the card derives neither from the other.
+- **E-14 Both months go negative.** `today` 2027-02-14, `M` 2027-01. January To Budget 3000, February To Budget 27000 (January's 3000 carries into it). `budget.move` 30000 from To Budget to Dining in January. January To Budget 3000 to -27000, effect -30000. February To Budget 27000 to -3000, effect -30000 (it carries, PROP-2.6). Warnings, in this order: `Leaves To Budget overbudgeted by $270.00 in January 2027.` then `Leaves To Budget overbudgeted by $30.00 in February 2027.` Both figures are the reads' (PROP-0), the card derives neither from the other.
 - **E-15 Income category.** `budget.set` on Salary (income group), amount "5000.00": refused, `Income categories have no budget to set.`, approve disabled.
 - **E-16 expect on a To Budget end.** `budget.move` from To Budget to Dining with `expect` `{ "fromAvailable": "270.00" }`: refused, `fromAvailable can't be checked when the money comes from To Budget. Use toBudget.` The same move with `expect` `{ "toBudget": "270.00" }` and To Budget 27000 is accepted. A move from Fun money to To Budget with `expect` `{ "toAvailable": "0.00" }`: refused, `toAvailable can't be checked when the money goes to To Budget. Use toBudget.`
 
