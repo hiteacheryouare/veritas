@@ -4,11 +4,44 @@ import VeritasCore
 /// Where the app's own preferences live: the standard defaults, or a
 /// throwaway suite that UI test launches swap in so they never touch real ones.
 public enum AppPreferences {
-	nonisolated(unsafe) public static var store: UserDefaults = .standard
+	nonisolated(unsafe) public static var store: UserDefaults = defaultStore()
 
 	/// The key prefixes these preferences use, so a test launch can seed them from its arguments.
-	public static let keyPrefixes = ["sidebar.", "budget.", "dates.", "nudges.", ExperienceLevel.storageKey]
+	public static let keyPrefixes = ["sidebar.", "budget.", "dates.", "nudges.", "bills.", ExperienceLevel.storageKey]
+
+	private static func defaultStore() -> UserDefaults {
+		#if DEBUG
+		// A unit test process starts from a cleared suite of its own, so one run's choices never reach the next.
+		let testSuite = "veritas-unit-test-prefs"
+		if ["swiftpm-testing-helper", "xctest"].contains(ProcessInfo.processInfo.processName), let defaults = UserDefaults(suiteName: testSuite) {
+			defaults.removePersistentDomain(forName: testSuite)
+			return defaults
+		}
+		#endif
+		return .standard
+	}
 }
+
+#if DEBUG
+/// Preferences kept in memory only, for tests that change a setting without
+/// reaching any other test or the next run.
+public final class InMemoryDefaults: UserDefaults, @unchecked Sendable {
+	private var values: [String: Any] = [:]
+
+	public init() {
+		super.init(suiteName: nil)!
+	}
+
+	override public func object(forKey key: String) -> Any? { values[key] }
+	override public func set(_ value: Any?, forKey key: String) { values[key] = value }
+	override public func set(_ value: Bool, forKey key: String) { values[key] = value }
+	override public func set(_ value: Int, forKey key: String) { values[key] = value }
+	override public func removeObject(forKey key: String) { values[key] = nil }
+	override public func bool(forKey key: String) -> Bool { values[key] as? Bool ?? false }
+	override public func integer(forKey key: String) -> Int { values[key] as? Int ?? 0 }
+	override public func string(forKey key: String) -> String? { values[key] as? String }
+}
+#endif
 
 /// How much plain-English help the app shows. Onboarding's "Have you budgeted
 /// this way before?" sets it; Settings, Celebrations & nudges changes it later.
@@ -72,7 +105,11 @@ public struct SidebarLayout: Equatable, Sendable {
 
 	public init(order: [Screen] = Screen.sections, hidden: Set<Screen> = [], startScreen: Screen = .budget) {
 		self.order = Self.normalized(order)
-		self.hidden = hidden.intersection(Screen.sections)
+		var hidden = hidden.intersection(Screen.sections)
+		if hidden.count == Screen.sections.count, let first = self.order.first {
+			hidden.remove(first)
+		}
+		self.hidden = hidden
 		self.startScreen = Screen.sections.contains(startScreen) ? startScreen : .budget
 	}
 
@@ -142,6 +179,8 @@ public enum BudgetPreferences {
 	public static let showsBarsKey = "budget.showsBars"
 	public static let denseKey = "budget.dense"
 	public static let groupsStartCollapsedKey = "budget.groupsStartCollapsed"
+	public static let showsHiddenKey = "budget.showsHidden"
+	public static let billsShowDetailsKey = "bills.showDetails"
 
 	public enum DefaultMonth: String, CaseIterable, Sendable, Identifiable {
 		case current
@@ -201,11 +240,14 @@ public enum DatePreferences {
 		}
 
 		/// A date as text. `withYear` false drops the year where the format allows.
-		public func text(year: Int, month: Int, day: Int, withYear: Bool) -> String {
+		/// The parts are the core's Gregorian civil date. "Like the system" writes
+		/// it in `calendar`, so a Buddhist or Japanese calendar shows its own year.
+		public func text(year: Int, month: Int, day: Int, withYear: Bool, calendar: Calendar = .current) -> String {
 			switch self {
 			case .system:
-				let date = Calendar.current.date(from: DateComponents(year: year, month: month, day: day)) ?? .now
-				return withYear ? date.formatted(.dateTime.month(.abbreviated).day().year()) : date.formatted(.dateTime.month(.abbreviated).day())
+				let date = calendar.civil.date(from: DateComponents(year: year, month: month, day: day)) ?? .now
+				let style = Date.FormatStyle(locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone)
+				return withYear ? date.formatted(style.month(.abbreviated).day().year()) : date.formatted(style.month(.abbreviated).day())
 			case .monthDayYear:
 				return withYear ? String(format: "%02d/%02d/%04d", month, day, year) : String(format: "%02d/%02d", month, day)
 			case .dayMonthYear:
@@ -216,8 +258,8 @@ public enum DatePreferences {
 		}
 
 		public func text(_ date: Date, withYear: Bool, calendar: Calendar = .current) -> String {
-			let parts = calendar.dateComponents([.year, .month, .day], from: date)
-			return text(year: parts.year ?? 0, month: parts.month ?? 1, day: parts.day ?? 1, withYear: withYear)
+			let parts = calendar.civil.dateComponents([.year, .month, .day], from: date)
+			return text(year: parts.year ?? 0, month: parts.month ?? 1, day: parts.day ?? 1, withYear: withYear, calendar: calendar)
 		}
 	}
 
@@ -266,10 +308,10 @@ public enum DatePreferences {
 	}
 
 	/// A `YYYY-MM-DD` civil date in the chosen format.
-	public static func text(civil: String, withYear: Bool = true) -> String {
+	public static func text(civil: String, withYear: Bool = true, calendar: Calendar = .current) -> String {
 		let parts = civil.split(separator: "-").compactMap { Int($0) }
 		guard parts.count == 3 else { return civil }
-		return format.text(year: parts[0], month: parts[1], day: parts[2], withYear: withYear)
+		return format.text(year: parts[0], month: parts[1], day: parts[2], withYear: withYear, calendar: calendar)
 	}
 
 	/// The fiscal year that holds `month`, starting in `startMonth`.

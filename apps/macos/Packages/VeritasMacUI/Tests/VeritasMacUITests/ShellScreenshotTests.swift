@@ -121,7 +121,7 @@ struct BudgetScreenshotTests {
 	@Test func dense() async throws {
 		let (workspace, screen) = await openBudget()
 		await screen.load()
-		workspace.isDense = true
+		workspace.setDense(true)
 		try render(BudgetScreen(workspace: workspace, screen: screen).frame(width: 1000, height: 640), named: "budget-dense")
 	}
 
@@ -172,7 +172,7 @@ struct BudgetScreenshotTests {
 	}
 
 	private func openBudget() async -> (WorkspaceModel, BudgetScreenModel) {
-		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
 		return (workspace, screen)

@@ -73,6 +73,21 @@ struct AppPreferencesTests {
 		#expect(DatePreferences.Format.monthDayYear.text(year: 2026, month: 3, day: 4, withYear: false) == "03/04")
 	}
 
+	@Test func likeTheSystemWritesTheCoresDateInABuddhistOrJapaneseCalendar() {
+		func calendar(_ identifier: Calendar.Identifier) -> Calendar {
+			var calendar = Calendar(identifier: identifier)
+			calendar.locale = Locale(identifier: "en_US")
+			calendar.timeZone = TimeZone(identifier: "America/New_York") ?? .current
+			return calendar
+		}
+		let buddhist = DatePreferences.Format.system.text(year: 2026, month: 12, day: 16, withYear: true, calendar: calendar(.buddhist))
+		#expect(buddhist.contains("2569") && buddhist.contains("16"), "\(buddhist)")
+		let japanese = DatePreferences.Format.system.text(year: 2026, month: 12, day: 16, withYear: true, calendar: calendar(.japanese))
+		#expect(!japanese.contains("2026") && japanese.contains("16"), "Reiwa 8, not Reiwa 2026: \(japanese)")
+		let date = calendar(.buddhist).civil.date(from: DateComponents(year: 2026, month: 12, day: 16)) ?? .now
+		#expect(DatePreferences.Format.yearMonthDay.text(date, withYear: true, calendar: calendar(.japanese)) == "2026-12-16", "the parts are read in the civil calendar")
+	}
+
 	@Test func theWeekStartsWhereTheSettingSays() {
 		#expect(DatePreferences.WeekStart.monday.firstWeekday(system: 1) == 2)
 		#expect(DatePreferences.WeekStart.saturday.firstWeekday(system: 1) == 7)

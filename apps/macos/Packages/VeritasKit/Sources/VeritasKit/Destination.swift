@@ -103,7 +103,11 @@ public enum Destination: Hashable, Sendable {
 	case report(ReportRef)
 
 	/// Where a new window, or a budget opened after Close Budget, lands: Settings, Sidebar, Start on.
-	public static var start: Destination { .screen(SidebarLayout.stored().startScreen) }
+	/// Insights has no screen of its own yet, so it opens Forecast, as the sidebar does.
+	public static var start: Destination {
+		let screen = SidebarLayout.stored().startScreen
+		return .screen(screen == .insights ? .forecast : screen)
+	}
 
 	public var section: Screen {
 		switch self {

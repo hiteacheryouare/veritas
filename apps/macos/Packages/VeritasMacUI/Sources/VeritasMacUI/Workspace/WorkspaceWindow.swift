@@ -32,7 +32,12 @@ struct WorkspaceWindow: View {
 		return { tag, color in Task { await model.setTagColor(tag, color) } }
 	}
 
+	/// Set outside every sheet and popover the window presents, so they get it too.
 	var body: some View {
+		window.environment(\.experienceLevel, experience)
+	}
+
+	@ViewBuilder private var window: some View {
 		@Bindable var model = model
 		Group {
 			if let flow = model.onboarding {
@@ -68,7 +73,6 @@ struct WorkspaceWindow: View {
 		.frame(minWidth: 900, minHeight: 560)
 		.background(.surfaceWindow)
 		.tint(Color.accentFill)
-		.environment(\.experienceLevel, experience)
 		.environment(\.identities, model.identities)
 		.environment(\.tagDirectory, model.tagDirectory)
 		.environment(\.setTagColor, tagColorSetter)

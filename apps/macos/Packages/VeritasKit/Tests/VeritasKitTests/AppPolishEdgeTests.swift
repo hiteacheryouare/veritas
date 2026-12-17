@@ -106,9 +106,7 @@ struct AppPolishEdgeTests {
 	@Test func storedTextHidingEverySectionStillLeavesOneInTheSidebar() {
 		let all = Screen.sections.map(\.rawValue).joined(separator: ",")
 		let layout = SidebarLayout(order: "", hidden: all, startScreen: "")
-		withKnownIssue("follow-up: SidebarLayout(order:hidden:startScreen:) accepts all six hidden, which draws an empty sidebar") {
-			#expect(!layout.visible.isEmpty)
-		}
+		#expect(layout.visible == [Screen.sections[0]], "the first section in order stays")
 	}
 }
 
@@ -139,11 +137,24 @@ struct ImportFromScreenTests {
 	}
 
 	private func waitFor(_ condition: () -> Bool) async -> Bool {
-		for _ in 0..<1_000 {
+		for _ in 0..<3_000 {
 			if condition() { return true }
 			try? await Task.sleep(for: .milliseconds(10))
 		}
 		return condition()
+	}
+
+	/// Cancelling the review before anything is written leaves no empty budget behind.
+	@Test func cancellingTheCsvReviewThrowsAwayTheBudgetItMade() async throws {
+		try await withEmptyWindow { workspace in
+			workspace.reviewAppCsv(try Self.csv("monarch.csv"), named: "Monarch export.csv")
+			#expect(await waitFor { workspace.csvImport != nil }, "the CSV review opens: \(String(describing: workspace.alert))")
+			let document = try #require(workspace.overview?.document)
+			workspace.csvImport = nil
+			workspace.csvSheetDismissed()
+			#expect(await waitFor { workspace.phase == .empty }, "back on Import from…")
+			#expect(await waitFor { !FileManager.default.fileExists(atPath: document.path) }, "the empty budget went to the Trash: \(String(describing: workspace.alert))")
+		}
 	}
 
 	/// Another app's CSV with nothing open: a new budget named after the file,

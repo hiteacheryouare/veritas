@@ -86,6 +86,8 @@ public final class CsvImportModel: Identifiable {
 	@ObservationIgnored private let file: Data
 	@ObservationIgnored private let today: String
 	@ObservationIgnored private var batch = ""
+	/// The import was written to the budget, even if the pairs step was left open.
+	public private(set) var wroteImport = false
 	@ObservationIgnored private var refreshTask: Task<Void, Never>?
 	@ObservationIgnored private var generation = 0
 	@ObservationIgnored private let debounce: Duration
@@ -499,6 +501,7 @@ public final class CsvImportModel: Identifiable {
 		batch = "csv-\(UUID().uuidString)"
 		let command = Command.importCsv(request: request, choices: importChoices, markCleared: markCleared, batch: batch)
 		guard await workspace.perform(command, inline: { problem = $0 }) else { return false }
+		wroteImport = true
 		await rememberMapping()
 		await loadPairs(request)
 		if pairs.isEmpty { isFinished = true } else { step = .pairs }
