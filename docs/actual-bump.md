@@ -45,4 +45,4 @@ Also diff `server/budget/`, `server/transactions/`, `server/rules/`, `server/sch
 
 ## 5. Ship
 
-Open the PR with the migration classification table from step 1 in the description. It needs the standard merge bar plus the Architect (`contract`). Until that PR merges, a budget exported from the new Actual opens read-only in Veritas, by design.
+Open the PR with the migration classification table from step 1 in the description. It needs the standard merge bar. The `contract` label asks the reviewer to check the contract and every consumer of it (D90). Until that PR merges, a budget exported from the new Actual opens read-only in Veritas, by design.
