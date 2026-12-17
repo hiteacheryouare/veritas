@@ -401,7 +401,7 @@ struct ImportExportSettingsView: View {
 				}
 			}
 			VStack(alignment: .leading, spacing: Spacing.s2) {
-				SectionHeader("Export", subtitle: "A copy of this budget in another format. The budget itself doesn't change.")
+				SectionHeader("Export", subtitle: "A copy of this budget in another format.")
 				GroupedRows {
 					row("Actual", detail: "A .zip that Actual's Import can open.", action: "Export…", id: "settings.export.actual", target: "importExport.exportActual", enabled: model.canExport) {
 						Task { await ExportPanel.run(for: model) }

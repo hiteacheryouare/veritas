@@ -41,7 +41,7 @@ struct WhatIfsScreen: View {
 		}
 		.overlay {
 			if model.scenarios.isEmpty {
-				EmptyState("No what-ifs yet 🔮", symbol: "wand.and.stars", message: "A what-if changes one thing, like a purchase or a raise, and shows what it does to your forecast.") {
+				EmptyState("No what-ifs yet", emoji: "🔮", symbol: "wand.and.stars", message: "A what-if changes one thing, like a purchase or a raise, and shows what it does to your forecast.") {
 					Button("New what-if") { isCreating = true }
 						.buttonStyle(.primary)
 						.disabled(model.isReadOnly)
@@ -106,7 +106,7 @@ private struct ScenarioSection: View {
 					.toggleStyle(.checkbox)
 					.disabled(!model.isCompared(scenario.id) && !model.canCompareMore)
 					.accessibilityIdentifier("whatIfs.compare.\(scenario.id)")
-				MoreMenu("Actions", identifier: "whatIfs.actions.\(scenario.id)") {
+				MoreMenu("Actions for \(scenario.name)", identifier: "whatIfs.actions.\(scenario.id)") {
 					Button("Rename…", action: rename)
 					Button("Delete…", role: .destructive, action: delete)
 				}
@@ -166,7 +166,7 @@ private struct EventRow: View {
 				.controlSize(.small)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("whatIfs.event.edit.\(event.id)")
-			MoreMenu("Event actions", identifier: "whatIfs.event.more.\(event.id)") {
+			MoreMenu("Actions for \(model.words.sentence(event.change))", identifier: "whatIfs.event.more.\(event.id)") {
 				Button("Remove", role: .destructive) { Task { _ = await model.remove(event.id, from: scenario.id) } }
 					.accessibilityIdentifier("whatIfs.event.remove.\(event.id)")
 			}

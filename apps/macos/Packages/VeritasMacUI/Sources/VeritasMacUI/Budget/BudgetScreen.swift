@@ -41,7 +41,7 @@ struct BudgetScreen: View {
 								}, celebrate: {
 									if celebratesZero { celebrations += 1 }
 								})
-								Explainer("To Budget is money no envelope holds yet. Give it to envelopes until the card reads All assigned.")
+								Explainer("To Budget is money no envelope holds yet. Give it to envelopes until the card reads All assigned. If it's negative, you've given out more than you have.")
 							}
 							if !workspace.isDense, !screen.goals.isEmpty {
 								HStack(spacing: Spacing.s4) {
@@ -61,7 +61,7 @@ struct BudgetScreen: View {
 							groups(sheet)
 						}
 					} else {
-						Explainer("Each envelope holds money for one kind of spending. Budgeted is what you put in this month, Spent is what went out, and Available is what's left, including last month's balance.")
+						Explainer("Each envelope holds money for one kind of spending. Budgeted is what you put in this month, Spent is what went out, and Available is what's left, including what carried over from last month.")
 							.padding(.bottom, Spacing.s3)
 						EnvelopeColumns(dense: false)
 						groups(sheet)

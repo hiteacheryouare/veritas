@@ -43,7 +43,7 @@ Toolbars keep the system's toolbar buttons, except the screen's primary action, 
 
 ## Empty states
 
-`EmptyState("No bills yet", symbol: "calendar", message: "Bills you add show here with their next due date.") { Button(…).buttonStyle(.primary) }`: the symbol in a soft accent circle that settles from 85% as the words fade in (`sheet`), a heading-size title, one line that says what fills the screen, and at most two actions. One emoji may end the title (`interaction.md`, Emoji).
+`EmptyState("No bills yet", emoji: "🧾", symbol: "calendar", message: "Bills you add show here with their next due date.") { Button(…).buttonStyle(.primary) }`: the symbol in a soft accent circle that settles from 85% as the words fade in (`sheet`), a heading-size title, one line that says what fills the screen, and at most two actions. One emoji may end the title: pass it as `emoji:`, never inside the title, so it's drawn and not spoken (`interaction.md`, Emoji).
 
 ## More menus
 

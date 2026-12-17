@@ -35,7 +35,10 @@ struct LumpSumsEditor: View {
 		}
 		.buttonStyle(.secondary)
 		.accessibilityIdentifier("widgetConfig.lumpSums.add")
-		Explainer("Taken at an age, on top of that year's spending. The amount is what you receive after tax, in today's money. A withdrawal rule and the minimum spending never change it, and one the pots can't fund fails the plan.")
+		Text("Taken at an age, on top of that year's spending. The amount is what you receive after tax, in today's money. A withdrawal rule and the minimum spending never change it, and one the pots can't fund fails the plan.")
+			.font(.text(.caption))
+			.foregroundStyle(.textSecondary)
+			.fixedSize(horizontal: false, vertical: true)
 	}
 
 	private func binding(at index: Int) -> Binding<MonteCarloLumpSum> {

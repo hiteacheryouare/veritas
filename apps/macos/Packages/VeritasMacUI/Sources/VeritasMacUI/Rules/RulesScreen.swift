@@ -93,6 +93,12 @@ private struct RuleRow: View {
 		return nil
 	}
 
+	/// Names the rule by its first condition, so each row's menu reads differently to VoiceOver.
+	private var menuLabel: String {
+		guard let first = rule.conditions.first else { return "Rule actions" }
+		return "Actions for the rule where \(RuleWords.condition(first, names: model.names, format: model.format, schedule: schedule))"
+	}
+
 	var body: some View {
 		HStack(alignment: .top, spacing: Spacing.s4) {
 			RuleSentenceText(rule: rule, names: model.names, format: model.format, schedule: schedule)
@@ -122,7 +128,7 @@ private struct RuleRow: View {
 	@ViewBuilder private var trailing: some View {
 		switch rule.access {
 		case .editable:
-			MoreMenu("Rule actions", identifier: "rule.\(rule.id).menu") {
+			MoreMenu(menuLabel, identifier: "rule.\(rule.id).menu") {
 				editableMenu
 			}
 			.labelStyle(.iconOnly)
@@ -141,7 +147,7 @@ private struct RuleRow: View {
 			.foregroundStyle(.moneyLow)
 			.accessibilityIdentifier("rule.\(rule.id).editInActual")
 			.popover(isPresented: $showsReasons, arrowEdge: .bottom) {
-				Text("Veritas can't edit this rule because it has \(ListFormatter.localizedString(byJoining: reasons)). It stays in the budget.")
+				Text("Veritas can't edit this rule because it has \(ListFormatter.localizedString(byJoining: reasons)).")
 					.font(.text(.body))
 					.fixedSize(horizontal: false, vertical: true)
 					.frame(width: 260, alignment: .leading)

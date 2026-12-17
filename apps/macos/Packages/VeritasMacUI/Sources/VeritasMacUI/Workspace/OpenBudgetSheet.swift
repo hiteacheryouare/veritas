@@ -50,8 +50,7 @@ struct OpenBudgetSheet: View {
 						.disabled(openable(selection) == nil)
 						.accessibilityIdentifier("openBudget.delete")
 				}
-				.menuStyle(.button)
-				.buttonStyle(.icon)
+				.fixedSize()
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
 					.buttonStyle(.secondary)

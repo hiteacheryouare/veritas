@@ -109,10 +109,6 @@ struct SplashContent: View {
 						.foregroundStyle(.textOnBrand)
 						.accessibilityAddTraits(.isHeader)
 						.accessibilityIdentifier("importFrom.title")
-					Text("Start fresh, or bring your history with you.")
-						.font(.text(.body))
-						.foregroundStyle(.textOnBrandSecondary)
-						.multilineTextAlignment(.center)
 				}
 				LazyVGrid(columns: columns, spacing: Spacing.s3) {
 					ForEach(sources) { source in
@@ -136,7 +132,7 @@ struct SplashContent: View {
 			.motion(.sheet, value: isCovered)
 		}
 		.padding(Spacing.s6)
-		.accessibilityIdentifier("screen.importFrom")
+		.containerIdentifier("screen.importFrom")
 	}
 }
 

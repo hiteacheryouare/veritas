@@ -30,7 +30,7 @@ struct ScreenState: View {
 					.accessibilityLabel("Loading")
 					.accessibilityHidden(!isLoadingShown)
 			case .empty(let title, let message, let emoji, let symbol):
-				EmptyState(emoji.map { "\(title) \($0)" } ?? title, symbol: symbol, message: message) {
+				EmptyState(title, emoji: emoji, symbol: symbol, message: message) {
 					if let action {
 						Button(action.title, action: action.run)
 							.buttonStyle(.primary)

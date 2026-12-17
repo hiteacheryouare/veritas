@@ -95,7 +95,7 @@ struct WrappedScreen: View {
 			Button("Watch") { workspace.openWrappedStory(year: year) }
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("wrapped.watch.\(year)")
-			MoreMenu(identifier: "wrapped.more.\(year)") {
+			MoreMenu("More for \(String(year))", identifier: "wrapped.more.\(year)") {
 				pdfButton(year)
 			}
 		}

@@ -65,7 +65,7 @@ struct GoalsScreen: View {
 			if !goals.hasLoaded {
 				ScreenState(kind: .loading)
 			} else if goals.open.isEmpty, goals.archive.isEmpty {
-				EmptyState("No goals yet 🎯", symbol: "target", message: "A goal is money you set aside toward a target, like a trip or a new laptop. Its ring fills as you save.") {
+				EmptyState("No goals yet", emoji: "🎯", symbol: "target", message: "A goal is money you set aside toward a target, like a trip or a new laptop. Its ring fills as you save.") {
 					Button("New goal") { isCreating = true }
 						.buttonStyle(.primary)
 						.controlSize(.large)

@@ -26,7 +26,7 @@ struct ForecastScreen: View {
 				if let forecast = model.forecast {
 					VStack(alignment: .leading, spacing: Spacing.s4) {
 						ForecastHero(model: model, forecast: forecast)
-						Explainer("The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band is the range past months suggest, based on your usual spending only.")
+						Explainer("The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band is an 80% range, from how much your income and spending varied in past months. Bills and loan payments with fixed amounts add no uncertainty.")
 						NetWorthForecastChart(model: model, forecast: forecast)
 							.padding(Spacing.s4)
 							.cardSurface()
@@ -259,7 +259,7 @@ private struct AccountsSection: View {
 
 	var body: some View {
 		if let point = model.selected {
-			DisclosureGroup(isExpanded: $isExpanded) {
+			MoreOptions("Accounts", identifier: "forecast.accountsDisclosure", isExpanded: $isExpanded) {
 				Grid(alignment: .trailing, horizontalSpacing: Spacing.s5, verticalSpacing: 0) {
 					GridRow {
 						Text("").gridColumnAlignment(.leading)
@@ -301,10 +301,7 @@ private struct AccountsSection: View {
 				.cardSurface()
 				.containerIdentifier("forecast.accounts")
 				.padding(.top, Spacing.s2)
-			} label: {
-				SectionTitle("Accounts")
 			}
-			.accessibilityIdentifier("forecast.accountsDisclosure")
 		}
 	}
 }

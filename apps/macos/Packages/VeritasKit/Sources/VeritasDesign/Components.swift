@@ -165,12 +165,15 @@ public extension View {
 public struct EmptyState<Actions: View>: View {
 	let symbol: String
 	let title: String
+	let emoji: String?
 	let message: String?
 	let actions: Actions
 	@State private var hasAppeared = false
 
-	public init(_ title: String, symbol: String, message: String? = nil, @ViewBuilder actions: () -> Actions) {
+	/// `emoji` is drawn after the title and never spoken (design/interaction.md, Emoji).
+	public init(_ title: String, emoji: String? = nil, symbol: String, message: String? = nil, @ViewBuilder actions: () -> Actions) {
 		self.title = title
+		self.emoji = emoji
 		self.symbol = symbol
 		self.message = message
 		self.actions = actions()
@@ -185,10 +188,11 @@ public struct EmptyState<Actions: View>: View {
 				.background(Color.accentSoft, in: .circle)
 				.scaleEffect(hasAppeared ? 1 : 0.85)
 				.accessibilityHidden(true)
-			Text(title)
+			Text(emoji.map { "\(title) \($0)" } ?? title)
 				.font(.text(.heading, weight: .semibold))
 				.foregroundStyle(.textPrimary)
 				.multilineTextAlignment(.center)
+				.accessibilityLabel(title)
 			if let message {
 				Text(message)
 					.font(.text(.body))
