@@ -446,9 +446,6 @@ fn a_stale_card_confirmed_after_the_budget_moved_again_applies_nothing() {
 }
 
 #[test]
-#[ignore = "BUG: an expect.fromAvailable or expect.toAvailable on a To Budget end is dropped \
-            without a word (PROP-4.1 says it isn't allowed), so the card is Ready with no \
-            stale line and no 'Amounts not checked' note"]
 fn an_expect_given_for_the_to_budget_end_of_a_move_is_never_silently_skipped() {
 	let scratch = Scratch::new("expect-to-budget-end");
 	let session = import(&scratch);

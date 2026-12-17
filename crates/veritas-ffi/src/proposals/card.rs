@@ -32,7 +32,7 @@ pub(super) const NO_EFFECT_RULE: &str =
 	"No effect on To Budget now. A rule only acts on transactions that come in later.";
 pub(super) const NO_GOAL_BEFORE: &str = "No goal on this category.";
 pub(super) const OVERSPENT: &str = "Leaves {name} overspent by {amount}.";
-pub(super) const OVERBUDGETED: &str = "Leaves To Budget overbudgeted by {amount}.";
+pub(super) const OVERBUDGETED: &str = "Leaves To Budget overbudgeted by {amount} in {month}.";
 pub(super) const STALE: &str = "Changed since the AI looked: it saw {x}, now {y}.";
 pub(super) const UNCHECKED: &str = "Amounts not checked against what the AI saw.";
 pub(super) const LARGE_SHARE: &str = "At least 5% of this month's budget income.";
@@ -504,9 +504,12 @@ pub(super) fn build<B: Backend>(
 				before: a.to_budget,
 				after: b.to_budget,
 			});
-			let warning = OVERBUDGETED.replace("{amount}", &money_text(data, -b.to_budget));
-			if b.to_budget < 0 && a.to_budget >= 0 && !card.warnings.contains(&warning) {
-				card.warnings.push(warning);
+			if b.to_budget < 0 && (a.to_budget >= 0 || b.to_budget < a.to_budget) {
+				card.warnings.push(
+					OVERBUDGETED
+						.replace("{amount}", &money_text(data, -b.to_budget))
+						.replace("{month}", &crate::periods::month_year(*shown_month)),
+				);
 			}
 		}
 		let cross_envelope = matches!(

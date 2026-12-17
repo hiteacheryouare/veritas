@@ -114,6 +114,14 @@ impl FromStr for Slot {
 	}
 }
 
+/// PROP-3.7.
+pub const INCOME_SET: &str = "Income categories have no budget to set.";
+/// PROP-4.1.1.
+pub const FROM_TO_BUDGET_EXPECT: &str =
+	"fromAvailable can't be checked when the money comes from To Budget. Use toBudget.";
+pub const TO_TO_BUDGET_EXPECT: &str =
+	"toAvailable can't be checked when the money goes to To Budget. Use toBudget.";
+
 /// What a reference names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -433,19 +441,27 @@ pub fn resolve(
 			category,
 			amount,
 			..
-		} => resolver
-			.reference(Slot::Category, Kind::Category, category)
-			.map(|category_id| ResolvedOp::BudgetSet {
+		} => match resolver.reference(Slot::Category, Kind::Category, category) {
+			Some(category_id)
+				if vocabulary
+					.categories
+					.iter()
+					.any(|entry| entry.id == category_id && entry.is_income) =>
+			{
+				return Check::Invalid(INCOME_SET.to_owned());
+			}
+			found => found.map(|category_id| ResolvedOp::BudgetSet {
 				month: *month,
 				category_id,
 				amount: amount.cents,
 			}),
+		},
 		Op::BudgetMove {
 			month,
 			from,
 			to,
 			amount,
-			..
+			expect,
 		} => {
 			let from = resolver.endpoint(Slot::From, from);
 			let to = resolver.endpoint(Slot::To, to);
@@ -454,6 +470,12 @@ pub fn resolve(
 					return Check::Invalid(
 						"This moves money from an envelope to itself.".to_owned(),
 					);
+				}
+				(Some(None), Some(_)) if expect.from_available.is_some() => {
+					return Check::Invalid(FROM_TO_BUDGET_EXPECT.to_owned());
+				}
+				(Some(_), Some(None)) if expect.to_available.is_some() => {
+					return Check::Invalid(TO_TO_BUDGET_EXPECT.to_owned());
 				}
 				(Some(from), Some(to)) => Some(ResolvedOp::BudgetMove {
 					month: *month,

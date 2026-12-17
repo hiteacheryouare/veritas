@@ -46,7 +46,7 @@ Rules for every change:
 
 ## The changes you can suggest
 
-`budget.set`: set what is budgeted in an envelope for a month.
+`budget.set`: set what is budgeted in an envelope for a month. Income categories have no budget to set.
 
 ```json
 { "id": "c1", "op": "budget.set", "month": "2026-12", "category": { "categoryId": "…", "name": "Groceries" }, "amount": "500.00", "expect": { "budgeted": "450.00", "available": "12.30" }, "reason": "…" }
@@ -90,12 +90,19 @@ Actions set `category` (a category reference), `payee` (a payee reference) or `n
 { "id": "c6", "op": "transaction.categorize", "transaction": { "transactionId": "…" }, "category": { "categoryId": "…", "name": "Coffee" }, "expect": { "categoryId": null, "amount": "-4.50" }, "reason": "…" }
 ```
 
+## How the money moves
+
+- `budget.set` changes To Budget by the opposite of the change in what is budgeted: raising Groceries from 450.00 to 500.00 lowers To Budget by 50.00. Check the month's To Budget in the snapshot before raising anything.
+- `budget.move` between two envelopes does not change To Budget. A move from To Budget lowers it by the amount, and a move to To Budget raises it.
+- Don't propose a move that leaves an envelope overspent or To Budget below zero unless the person asked for it, and say so in `reason`.
+- Transfers between the person's own accounts, credit card payments and loan principal are not spending. Don't categorize them as spending.
+
 ## What you saw: `expect`
 
 `expect` records the figures you based a change on, so Veritas can warn the person if they changed since you looked. Every `expect` field is optional. Use only the ones shown above for each kind of change.
 
 - `budget.set`: `budgeted`, `available`, the envelope's figures for that month.
-- `budget.move`: `fromAvailable`, `toAvailable` (leave out the one for a To Budget end) and `toBudget`, the month's To Budget.
+- `budget.move`: `fromAvailable`, `toAvailable` and `toBudget`, the month's To Budget. Leave out `fromAvailable` when the money comes from To Budget, and `toAvailable` when it goes to To Budget: Veritas refuses a change that has one.
 - `goal.update`: `target`, and `targetDate` (`null` if the goal had none).
 - `transaction.categorize`: `categoryId` (`null` if it had none) and `amount`.
 

@@ -697,3 +697,60 @@ fn the_prompt_carries_the_rounded_expect_line_word_for_word() {
 	assert!(spec.contains(line));
 	assert!(instructions().contains(line));
 }
+
+fn refused_with(change: Value, vocabulary: &Vocabulary) -> String {
+	match resolve(&op(change), vocabulary, &[], &()) {
+		Check::Invalid(message) => message,
+		other => panic!("expected a refusal, got {other:?}"),
+	}
+}
+
+#[test]
+fn an_expect_on_a_to_budget_end_is_refused_not_skipped() {
+	let spec = include_str!("../../../../docs/finance/proposals.md");
+	for message in [FROM_TO_BUDGET_EXPECT, TO_TO_BUDGET_EXPECT] {
+		assert!(spec.contains(&format!("`{message}`")), "{message}");
+	}
+	let vocabulary = vocabulary();
+	assert_eq!(
+		refused_with(
+			json!({ "id": "m", "op": "budget.move", "month": "2026-12", "from": { "toBudget": true }, "to": { "categoryId": "fun" }, "amount": "10.00", "expect": { "fromAvailable": "50.00" }, "reason": "r" }),
+			&vocabulary
+		),
+		FROM_TO_BUDGET_EXPECT
+	);
+	assert_eq!(
+		refused_with(
+			json!({ "id": "m", "op": "budget.move", "month": "2026-12", "from": { "categoryId": "fun" }, "to": { "toBudget": true }, "amount": "10.00", "expect": { "toAvailable": "50.00" }, "reason": "r" }),
+			&vocabulary
+		),
+		TO_TO_BUDGET_EXPECT
+	);
+	let accepted = op(
+		json!({ "id": "m", "op": "budget.move", "month": "2026-12", "from": { "toBudget": true }, "to": { "categoryId": "fun" }, "amount": "10.00", "expect": { "toBudget": "50.00", "toAvailable": "120.00" }, "reason": "r" }),
+	);
+	assert!(matches!(
+		resolve(&accepted, &vocabulary, &[], &()),
+		Check::Ready { .. }
+	));
+}
+
+#[test]
+fn setting_an_income_category_is_refused() {
+	let spec = include_str!("../../../../docs/finance/proposals.md");
+	assert!(spec.contains(&format!("`{INCOME_SET}`")));
+	let mut vocabulary = vocabulary();
+	vocabulary.categories.push(CategoryEntry {
+		id: "salary".into(),
+		name: "Salary".into(),
+		group_name: "Income".into(),
+		is_income: true,
+	});
+	assert_eq!(
+		refused_with(
+			json!({ "id": "s", "op": "budget.set", "month": "2026-12", "category": { "name": "Salary" }, "amount": "100.00", "reason": "r" }),
+			&vocabulary
+		),
+		INCOME_SET
+	);
+}
