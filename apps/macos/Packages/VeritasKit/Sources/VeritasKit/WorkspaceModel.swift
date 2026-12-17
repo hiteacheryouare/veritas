@@ -563,6 +563,7 @@ public final class WorkspaceModel {
 			self?.changeCount += 1
 			await self?.refresh()
 		}
+		bridge.onReadOnly = { [weak self] kind in self?.readOnly = kind }
 		self.bridge = bridge
 		Task { await bridge.start() }
 	}
@@ -1276,14 +1277,32 @@ public final class WorkspaceModel {
 		default: nil
 		}
 		guard let saved, let session else { return }
-		valuesBelowZero = (try? await session.valueBelowZero(saved)) ?? []
+		do {
+			valuesBelowZero = try await session.valueBelowZero(saved)
+		} catch {
+			if case .inline(let message) = ErrorPresentation(error) {
+				alert = ErrorAlert(title: Self.valueCheckFailed, message: message)
+			} else {
+				present(error)
+			}
+		}
 	}
 
+	static let valueCheckFailed = "Couldn't check the account's value"
+
 	/// An import from a review sheet. VAL-8.4's prompts are worked out from the
-	/// import before it is written and shown once it is.
+	/// import before it is written and shown once it is. The check plans the
+	/// same import, so when it fails, the import would too, and nothing is written.
 	@discardableResult
 	public func performImport(_ command: Command, inline: (String) -> Void) async -> Bool {
-		let prompts = (try? await session?.valueBelowZeroForImport(command)) ?? []
+		guard let session else { return false }
+		let prompts: [ValueBelowZero]
+		do {
+			prompts = try await session.valueBelowZeroForImport(command)
+		} catch {
+			show(error, inline: inline)
+			return false
+		}
 		guard await perform(command, inline: inline) else { return false }
 		valuesBelowZero = prompts
 		return true
@@ -1357,12 +1376,16 @@ public final class WorkspaceModel {
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
-			if case .inline(let message) = ErrorPresentation(error) {
-				inline(message)
-			} else {
-				present(error)
-			}
+			show(error, inline: inline)
 			return false
+		}
+	}
+
+	private func show(_ error: any Error, inline: (String) -> Void) {
+		if case .inline(let message) = ErrorPresentation(error) {
+			inline(message)
+		} else {
+			present(error)
 		}
 	}
 

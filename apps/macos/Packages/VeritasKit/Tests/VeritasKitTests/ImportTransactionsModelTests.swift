@@ -11,6 +11,7 @@ final class ImportFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var failure: FfiError?
 	@Guarded var importPrompts: [ValueBelowZero] = []
 	@Guarded var promptChecks: [Command] = []
+	@Guarded var promptFailure: FfiError?
 
 	init(preview: ImportPreview) { self.preview = preview }
 
@@ -34,6 +35,7 @@ final class ImportFakeSession: BudgetSession, @unchecked Sendable {
 	}
 	func valueBelowZeroForImport(_ command: Command) async throws -> [ValueBelowZero] {
 		promptChecks.append(command)
+		if let promptFailure { throw promptFailure }
 		return importPrompts
 	}
 }
@@ -257,6 +259,20 @@ struct ImportTransactionsModelTests {
 		#expect(session.promptChecks.count == 2)
 		workspace.dismissValueBelowZero()
 		#expect(workspace.valuesBelowZero.isEmpty)
+	}
+
+	@Test func aFailedValueCheckIsShownAndNothingIsImported() async {
+		let (model, session, workspace) = await model(preview([row(0, .new)]))
+		session.promptFailure = .Invalid(message: "That amount is too large.")
+		#expect(!(await model.apply()))
+		#expect(model.problem == "That amount is too large.")
+		#expect(session.commands.isEmpty)
+		#expect(workspace.valuesBelowZero.isEmpty)
+
+		session.promptFailure = .Storage(message: "disk")
+		#expect(!(await model.apply()))
+		#expect(session.commands.isEmpty)
+		#expect(workspace.alert != nil, "a failure that isn't the sheet's own is an alert")
 	}
 
 	@Test func aFileInAnotherCurrencyWaitsForTheUsersYes() async {

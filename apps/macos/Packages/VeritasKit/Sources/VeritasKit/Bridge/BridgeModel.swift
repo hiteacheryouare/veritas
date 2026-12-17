@@ -31,6 +31,9 @@ public final class BridgeModel {
 
 	/// Called after inbox files were taken in, so the window reads the budget again.
 	@ObservationIgnored public var onIngested: (@MainActor () async -> Void)?
+	/// Called when the core refuses the inbox because the budget turned read-only
+	/// before the window heard, so the window can say so.
+	@ObservationIgnored public var onReadOnly: (@MainActor (ReadOnlyKind) -> Void)?
 
 	@ObservationIgnored private let session: any BudgetSession
 	@ObservationIgnored private let root: URL?
@@ -49,6 +52,9 @@ public final class BridgeModel {
 	@ObservationIgnored private var isLoadingChoices = false
 	@ObservationIgnored private var isWriting = false
 	@ObservationIgnored private var changedWhileWriting = false
+	/// `becameReadOnly` is waiting for work in flight while it still holds the lock.
+	@ObservationIgnored private var isLettingGo = false
+	@ObservationIgnored private var coreSaysReadOnly = false
 
 	public init(
 		session: any BudgetSession,
@@ -120,43 +126,61 @@ public final class BridgeModel {
 		}
 	}
 
+	/// Works whether or not this window is sharing, read-only included, unless
+	/// another window holds the budget: that window turns it off.
 	public func turnOff() async {
-		guard let budgetId, let folder, isOn, isEngaged else { return }
+		guard let budgetId, let folder, isOn else { return }
+		let path = folder.path(percentEncoded: false)
+		if presence == nil {
+			guard let held = try? holdBridgePresence(folder: path) else {
+				problem = Self.sharedElsewhereProblem
+				return
+			}
+			presence = held
+		}
 		isOn = false
 		defaults.set(false, forKey: Self.onKey(budgetId))
 		access = []
 		problem = nil
 		stopWork()
-		inFlightWrite?.cancel()
-		inFlightIngest?.cancel()
-		_ = await inFlightWrite?.result
-		_ = await inFlightIngest?.result
-		presence = nil
+		await finishWorkInFlight()
+		defer { presence = nil }
 		do {
-			try removeBridgeFolder(folder: folder.path(percentEncoded: false))
+			try removeBridgeFolder(folder: path)
 		} catch {
 			problem = ErrorPresentation.coreMessage(error)
 		}
 	}
 
 	/// The window became read-only while it shared the budget: stop writing the
-	/// view and taking in proposals, and let go of the budget so another window
-	/// can share it. The setting stays on, so it starts again once the window
-	/// can change the budget.
+	/// view and taking in proposals, take the view away, and let go of the
+	/// budget so another window can share it. The setting stays on, so it starts
+	/// again once the window can change the budget, including while this waits.
 	public func becameReadOnly() async {
 		guard isOn, isEngaged else { return }
+		isLettingGo = true
+		defer { isLettingGo = false }
 		stopWork()
-		inFlightWrite?.cancel()
-		inFlightIngest?.cancel()
-		_ = await inFlightWrite?.result
-		_ = await inFlightIngest?.result
+		await finishWorkInFlight()
+		guard isOn, let folder else { return }
+		if canWrite {
+			await engage()
+			return
+		}
+		do {
+			try removeBridgeView(folder: folder.path(percentEncoded: false))
+			problem = Self.readOnlyProblem
+		} catch {
+			problem = ErrorPresentation.coreMessage(error)
+		}
 		presence = nil
-		problem = Self.readOnlyProblem
 	}
 
-	/// The window can change the budget again.
+	/// The window can change the budget again. While `becameReadOnly` is still
+	/// waiting, it sees this and shares again itself, keeping the lock it holds.
 	public func becameWritable() async {
-		guard isOn, !isEngaged else { return }
+		coreSaysReadOnly = false
+		guard isOn, !isEngaged, !isLettingGo else { return }
 		await engage()
 	}
 
@@ -188,7 +212,7 @@ public final class BridgeModel {
 
 	public func writeView() async {
 		scheduledWrite = nil
-		if isOn, isEngaged, !isWritable() {
+		if isOn, isEngaged, !canWrite {
 			await becameReadOnly()
 			return
 		}
@@ -225,7 +249,7 @@ public final class BridgeModel {
 	}
 
 	public func takeInInbox() async {
-		if isOn, isEngaged, !isWritable() {
+		if isOn, isEngaged, !canWrite {
 			await becameReadOnly()
 			return
 		}
@@ -244,23 +268,39 @@ public final class BridgeModel {
 			await onIngested?()
 			await writeView()
 		case .failure(let error):
-			problem = ErrorPresentation.coreMessage(error)
+			if case .readOnly(let kind) = ErrorPresentation(error) {
+				coreSaysReadOnly = true
+				onReadOnly?(kind)
+				await becameReadOnly()
+			} else {
+				problem = ErrorPresentation.coreMessage(error)
+			}
 		}
 	}
 
-	private var isActive: Bool { isOn && isEngaged && isWritable() }
+	private var canWrite: Bool { isWritable() && !coreSaysReadOnly }
+	private var isActive: Bool { isOn && isEngaged && canWrite }
+
+	private func finishWorkInFlight() async {
+		inFlightWrite?.cancel()
+		inFlightIngest?.cancel()
+		_ = await inFlightWrite?.result
+		_ = await inFlightIngest?.result
+	}
 
 	private func engage() async {
-		guard let folder, let inbox, let refused else { return }
-		guard isWritable() else {
+		guard !isEngaged, let folder, let inbox, let refused else { return }
+		guard canWrite else {
 			problem = Self.readOnlyProblem
 			return
 		}
-		do {
-			presence = try holdBridgePresence(folder: folder.path(percentEncoded: false))
-		} catch {
-			problem = Self.sharedElsewhereProblem
-			return
+		if presence == nil {
+			do {
+				presence = try holdBridgePresence(folder: folder.path(percentEncoded: false))
+			} catch {
+				problem = Self.sharedElsewhereProblem
+				return
+			}
 		}
 		do {
 			let manager = FileManager.default
