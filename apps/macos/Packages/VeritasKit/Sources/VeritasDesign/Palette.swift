@@ -35,6 +35,8 @@ public extension ColorToken {
 	static let toBudgetDone = ColorToken(light: RGBA(0x007ea7), dark: RGBA(0x007ea7))
 	static let textOnToBudgetDone = ColorToken(light: RGBA(0xffffff), dark: RGBA(0xffffff))
 	static let shadow = ColorToken(light: RGBA(0x000000, alpha: 0.18), dark: RGBA(0x000000, alpha: 0.4))
+	static let shadowSoft = ColorToken(light: RGBA(0x000000, alpha: 0.06), dark: RGBA(0x000000, alpha: 0.28))
+	static let danger = ColorToken(light: RGBA(0xc30225), dark: RGBA(0xff908a))
 	static let track = ColorToken(light: RGBA(0x14161e, alpha: 0.08), dark: RGBA(0xf0f0fa, alpha: 0.09))
 	static let moneyAvailable = ColorToken(light: RGBA(0x036f46), dark: RGBA(0x56e39f))
 	static let moneyAvailableFill = ColorToken(light: RGBA(0x56e39f), dark: RGBA(0x56e39f))
@@ -96,6 +98,8 @@ public extension ShapeStyle where Self == Color {
 	static var toBudgetDone: Color { Color(ColorToken.toBudgetDone) }
 	static var textOnToBudgetDone: Color { Color(ColorToken.textOnToBudgetDone) }
 	static var shadow: Color { Color(ColorToken.shadow) }
+	static var shadowSoft: Color { Color(ColorToken.shadowSoft) }
+	static var danger: Color { Color(ColorToken.danger) }
 	static var track: Color { Color(ColorToken.track) }
 	static var moneyAvailable: Color { Color(ColorToken.moneyAvailable) }
 	static var moneyAvailableFill: Color { Color(ColorToken.moneyAvailableFill) }
@@ -158,6 +162,8 @@ extension ColorToken {
 		"to-budget-done": .toBudgetDone,
 		"text-on-to-budget-done": .textOnToBudgetDone,
 		"shadow": .shadow,
+		"shadow-soft": .shadowSoft,
+		"danger": .danger,
 		"track": .track,
 		"money-available": .moneyAvailable,
 		"money-available-fill": .moneyAvailableFill,

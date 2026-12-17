@@ -791,6 +791,11 @@ public final class WorkspaceModel {
 
 	public var canResetHints: Bool { hints != nil }
 
+	/// Onboarding's experience answer decides how much help the screens show.
+	public func rememberExperience(_ level: ExperienceLevel) {
+		hints?.experienceLevel = level
+	}
+
 	private func startOnboarding(_ entry: OnboardingFlow.Entry) {
 		guard onboarding == nil else { return }
 		let flow = makeOnboarding(entry)

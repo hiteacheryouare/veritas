@@ -215,6 +215,9 @@ public final class OnboardingFlow: Identifiable {
 			finish(assign?.isAllAssigned == true ? .landed : .setUpLater)
 		case .ready:
 			finish(.landed)
+		case .experience:
+			workspace.rememberExperience(ExperienceLevel(experience))
+			moveOn()
 		default:
 			moveOn()
 		}
@@ -260,6 +263,7 @@ public final class OnboardingFlow: Identifiable {
 
 	public func choose(experience: Experience) {
 		self.experience = experience
+		workspace.rememberExperience(ExperienceLevel(experience))
 	}
 
 	// MARK: Import

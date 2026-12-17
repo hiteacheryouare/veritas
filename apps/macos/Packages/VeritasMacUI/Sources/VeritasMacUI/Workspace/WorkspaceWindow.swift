@@ -25,6 +25,7 @@ struct WorkspaceWindow: View {
 	@SceneStorage("budgetDocument") private var storedBudgetDocument = ""
 	/// A file Finder or the Dock asked to open before this window had restored.
 	@State private var launchDocument: URL?
+	@AppStorage(ExperienceLevel.storageKey, store: AppPreferences.store) private var experience = ExperienceLevel.default
 
 	private var tagColorSetter: ((String, String?) -> Void)? {
 		guard model.readOnly == nil else { return nil }
@@ -67,6 +68,7 @@ struct WorkspaceWindow: View {
 		.frame(minWidth: 900, minHeight: 560)
 		.background(.surfaceWindow)
 		.tint(Color.accentFill)
+		.environment(\.experienceLevel, experience)
 		.environment(\.identities, model.identities)
 		.environment(\.tagDirectory, model.tagDirectory)
 		.environment(\.setTagColor, tagColorSetter)
