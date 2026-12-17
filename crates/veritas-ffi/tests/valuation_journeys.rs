@@ -699,3 +699,128 @@ fn a_statement_in_another_currency_or_below_zero_is_refused() {
 		other => panic!("expected a refusal, got {other:?}"),
 	}
 }
+
+fn balance(session: &Session, account: &str) -> i64 {
+	session
+		.accounts()
+		.unwrap()
+		.accounts
+		.into_iter()
+		.find(|row| row.id == account)
+		.unwrap()
+		.total
+}
+
+/// An account from the Actual file, which nothing has typed (a new account
+/// always gets its kind), moved off budget. `index` picks among them.
+fn kind_unset(session: &Session, index: usize) -> String {
+	let account = session
+		.accounts()
+		.unwrap()
+		.accounts
+		.into_iter()
+		.filter(|row| !row.closed && !["Everyday", "Brokerage"].contains(&row.name.as_str()))
+		.nth(index)
+		.unwrap()
+		.id;
+	perform(
+		session,
+		Command::SetAccountOffBudget {
+			account_id: account.clone(),
+			off_budget: true,
+		},
+	);
+	account
+}
+
+/// VT-32: the first value on a kind-unset account sets kind Asset in the
+/// same step, and one undo reverts both; one with a negative balance is refused.
+#[test]
+fn a_first_value_on_a_kind_unset_account_is_one_step_vt32() {
+	let Master { session, .. } = master("kind-unset");
+	let account = kind_unset(&session, 0);
+	let held = balance(&session, &account);
+	add(&session, &account, "2098-01-05", held.abs() + 50_000, None);
+	let worth = balance(&session, &account);
+	let before = session
+		.account_type(account.clone(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(before.label, None, "nothing typed it");
+	assert!(
+		session
+			.asset_value_status(account.clone(), TODAY.to_owned())
+			.unwrap()
+			.eligible
+	);
+	set_value(&session, &account, "2098-03-31", worth + 10_000);
+	assert_eq!(
+		changes(&session, &account),
+		[("2098-03-31".to_owned(), worth + 10_000, 10_000, false)]
+	);
+	session.undo().unwrap();
+	assert!(changes(&session, &account).is_empty());
+	assert_eq!(
+		session
+			.account_type(account.clone(), TODAY.to_owned())
+			.unwrap(),
+		before,
+		"one undo reverts the value and the kind together"
+	);
+
+	let owed = kind_unset(&session, 1);
+	let held = balance(&session, &owed);
+	add(&session, &owed, "2098-01-05", -(held.abs() + 50_000), None);
+	assert_eq!(
+		refused(
+			&session,
+			Command::SetAssetValue {
+				account_id: owed.clone(),
+				date: "2098-03-31".to_owned(),
+				value: 0,
+				note: None,
+				today: TODAY.to_owned(),
+			}
+		),
+		"Set the account type first."
+	);
+	assert!(changes(&session, &owed).is_empty());
+}
+
+/// VT-34 and V-14: deleting the opening value keeps it as a real starting
+/// balance when anything else is on the account, so no later change moves.
+#[test]
+fn deleting_the_opening_value_keeps_a_starting_balance_vt34() {
+	let Master { session, .. } = master("opening");
+	let house = new_account(&session, "House", NewAccountKind::Property);
+	set_value(&session, &house, "2098-01-10", 30_000_000);
+	assert_eq!(
+		changes(&session, &house),
+		[("2098-01-10".to_owned(), 30_000_000, 30_000_000, true)]
+	);
+	add(&session, &house, "2098-02-01", 500_000, None);
+	set_value(&session, &house, "2098-03-31", 31_000_000);
+	let later = changes(&session, &house)[1].clone();
+	let opening = value_id(&session, &house, "2098-01-10");
+	assert_eq!(
+		session
+			.asset_value_delete_preview(opening.clone(), TODAY.to_owned())
+			.unwrap()
+			.prompt
+			.as_deref(),
+		Some(
+			"Deleting the opening value keeps it as the account's starting balance of 300,000.00."
+		)
+	);
+	let held = balance(&session, &house);
+	perform(&session, Command::DeleteAssetValue { value_id: opening });
+	assert_eq!(
+		balance(&session, &house),
+		held,
+		"the balance on and after D1 is unchanged"
+	);
+	assert_eq!(
+		changes(&session, &house),
+		[later],
+		"no later change in value moves"
+	);
+}

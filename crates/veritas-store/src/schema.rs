@@ -80,3 +80,108 @@ pub(crate) fn migrate(conn: &mut Connection, now_ms: i64) -> Result<(), CoreErro
 		.map_err(storage)?;
 	tx.commit().map_err(storage)
 }
+
+#[cfg(test)]
+mod tests {
+	#![allow(clippy::unwrap_used, reason = "tests fail by panicking")]
+
+	use super::*;
+
+	fn v1_file() -> Connection {
+		let conn = Connection::open_in_memory().unwrap();
+		conn.execute_batch(MIGRATIONS_TABLE).unwrap();
+		conn.execute_batch(MIGRATIONS[0].1).unwrap();
+		conn.execute("INSERT INTO schema_migrations VALUES (1, 0)", [])
+			.unwrap();
+		conn.execute_batch(
+			"INSERT INTO account_meta VALUES ('house', 'asset', NULL, NULL, NULL, NULL, 'house');
+			INSERT INTO account_meta VALUES ('car-loan', 'liability', 980, 41200, 12, 'Lakeshore', 'auto_loan');
+			INSERT INTO account_types VALUES ('car-loan', 'debt');
+			INSERT INTO goals VALUES ('g', 'cat', 500000, 20270601, 'house', 'teal', 'active', NULL, NULL, NULL, NULL, NULL, NULL, NULL);
+			INSERT INTO tags VALUES ('t', 'medical', '#0F8A9A', NULL, 1, 0);
+			INSERT INTO schedule_meta VALUES ('s', 1, 'Rent', 'house');",
+		)
+		.unwrap();
+		conn
+	}
+
+	fn rows(conn: &Connection, sql: &str) -> Vec<String> {
+		let mut statement = conn.prepare(sql).unwrap();
+		statement
+			.query_map([], |row| {
+				let count = row.as_ref().column_count();
+				Ok((0..count)
+					.map(|index| match row.get_ref(index).unwrap() {
+						rusqlite::types::ValueRef::Null => "null".to_owned(),
+						rusqlite::types::ValueRef::Integer(value) => value.to_string(),
+						rusqlite::types::ValueRef::Text(text) => {
+							String::from_utf8_lossy(text).into_owned()
+						}
+						other => format!("{other:?}"),
+					})
+					.collect::<Vec<_>>()
+					.join("|"))
+			})
+			.unwrap()
+			.map(Result::unwrap)
+			.collect()
+	}
+
+	#[test]
+	fn a_version_1_file_moves_every_veritas_concept_into_its_own_table() {
+		let mut conn = v1_file();
+		migrate(&mut conn, 7).unwrap();
+		assert_eq!(version(&conn).unwrap(), Some(LATEST_SCHEMA));
+		assert_eq!(
+			rows(
+				&conn,
+				"SELECT account_id, kind, label, valuation_cadence FROM account_treatment ORDER BY account_id"
+			),
+			["car-loan|liability|auto_loan|off", "house|asset|house|off"],
+			"existing accounts start with no cadence (VAL-12.3)"
+		);
+		assert_eq!(
+			rows(&conn, "SELECT * FROM loan_terms"),
+			["car-loan|980|41200|12|Lakeshore"],
+			"only an account with terms has a row"
+		);
+		assert_eq!(
+			rows(&conn, "SELECT * FROM actual_account_types"),
+			["car-loan|debt"]
+		);
+		assert_eq!(
+			rows(&conn, "SELECT id, target, status FROM goals"),
+			["g|500000|active"]
+		);
+		assert_eq!(
+			rows(&conn, "SELECT name, color, hidden FROM tags"),
+			["medical|#0F8A9A|1"]
+		);
+		assert_eq!(
+			rows(&conn, "SELECT schedule_id, paused, display_name FROM bills"),
+			["s|1|Rent"]
+		);
+		assert_eq!(rows(&conn, "SELECT count(*) FROM asset_valuations"), ["0"]);
+		assert_eq!(
+			rows(
+				&conn,
+				"SELECT version, applied_at FROM schema_migrations WHERE version > 1"
+			),
+			["2|7", "3|7", "4|7", "5|7", "6|7"]
+		);
+	}
+
+	#[test]
+	fn migrating_twice_changes_nothing_and_a_newer_file_is_never_migrated() {
+		let mut conn = v1_file();
+		migrate(&mut conn, 7).unwrap();
+		migrate(&mut conn, 8).unwrap();
+		assert_eq!(rows(&conn, "SELECT count(*) FROM schema_migrations"), ["6"]);
+		conn.execute("INSERT INTO schema_migrations VALUES (99, 9)", [])
+			.unwrap();
+		assert!(matches!(
+			migrate(&mut conn, 10),
+			Err(CoreError::Internal(_))
+		));
+	}
+}

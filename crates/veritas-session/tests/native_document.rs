@@ -530,3 +530,52 @@ fn setting_aside_never_overwrites_and_never_adopts_a_bad_file() {
 	));
 	assert!(!aside.exists());
 }
+
+/// Turns a current working copy back into one an earlier Veritas (schema 5) wrote.
+fn as_schema_5(db: &Path) {
+	let conn = rusqlite::Connection::open(db).unwrap();
+	conn.execute_batch(
+		"DROP TABLE asset_valuations; DELETE FROM schema_migrations WHERE version = 6;",
+	)
+	.unwrap();
+}
+
+#[test]
+fn an_older_working_copy_is_snapshotted_before_its_schema_moves_forward() {
+	// D85 Phase C: the restore list holds the budget as the earlier Veritas left it.
+	let root = TempDir::new("native-migrate");
+	let dir = root.path().join("budget");
+	let name = {
+		let session = imported(&root, "budget");
+		first_account_name(&session)
+	};
+	let db = dir.join(veritas_session::DB_FILE);
+	as_schema_5(&db);
+	assert!(WorkingCopy::needs_migration(&db).unwrap());
+	assert!(
+		WorkingCopy::open_read_only(&db, ReadOnlyReason::OpenElsewhere).is_err(),
+		"a read-only open of an older schema is refused"
+	);
+
+	let session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
+	assert_eq!(
+		first_account_name(&session),
+		name,
+		"the budget is the same after the move"
+	);
+	assert!(!WorkingCopy::needs_migration(&db).unwrap());
+	let taken: Vec<_> = session
+		.snapshots()
+		.unwrap()
+		.into_iter()
+		.filter(|snapshot| snapshot.reason == SnapshotReason::VersionChange)
+		.collect();
+	assert_eq!(taken.len(), 1, "one snapshot, taken before the migration");
+	let held = rusqlite::Connection::open(&taken[0].path).unwrap();
+	let version: i64 = held
+		.query_row("SELECT max(version) FROM schema_migrations", [], |row| {
+			row.get(0)
+		})
+		.unwrap();
+	assert_eq!(version, 5, "the snapshot is the file as it was");
+}
