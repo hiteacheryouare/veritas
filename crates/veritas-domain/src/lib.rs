@@ -58,8 +58,8 @@ pub use text::{
 	is_symbol_name,
 };
 pub use valuation::{
-	AssetValuation, DerivedRow, RealRow, VALUE_UPDATE_NOTE, ValuationCadence, ValuationSource,
-	ValueUpdates, anchor, applies_to, balance_on, dematerialize, derive, derive_rows,
-	derived_transaction, due_date, eligible, exported_id, is_overdue, materialize, real_rows,
-	valuations_of,
+	AssetValuation, DerivedRow, RealRow, VALUE_UPDATE_IS_DERIVED, VALUE_UPDATE_NOTE,
+	ValuationCadence, ValuationSource, ValueUpdates, anchor, applies_to, balance_on, dematerialize,
+	derive, derive_rows, derived_transaction, due_date, eligible, exported_id, is_overdue,
+	materialize, real_rows, valuations_of,
 };

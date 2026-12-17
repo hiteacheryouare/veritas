@@ -377,35 +377,47 @@ pub(super) fn ingest_folder<B: Backend>(
 	let mut refused_count = 0;
 	let mut changed = veritas_session::ChangeSet::default();
 	for file in files {
-		let meta = std::fs::symlink_metadata(&file).map_err(io)?;
-		let outcome = if !meta.is_file() {
-			Err(SetAside::NotAFile)
-		} else if meta.len() > MAX_BYTES as u64 {
-			Err(SetAside::TooLarge)
-		} else {
-			match read_inbox_file(&file) {
-				Ok(bytes) => match String::from_utf8(bytes) {
-					Ok(text) => ingest_bridge_text(
-						session,
-						&text,
-						received_at,
-						file.file_stem().and_then(|stem| stem.to_str()),
-					)?,
-					Err(_) => Err(SetAside::NotText),
-				},
-				Err(reason) => Err(reason),
-			}
+		let mut take = || -> Result<Result<veritas_session::ChangeSet, SetAside>, CoreError> {
+			let meta = std::fs::symlink_metadata(&file).map_err(io)?;
+			Ok(if !meta.is_file() {
+				Err(SetAside::NotAFile)
+			} else if meta.len() > MAX_BYTES as u64 {
+				Err(SetAside::TooLarge)
+			} else {
+				match read_inbox_file(&file) {
+					Ok(bytes) => match String::from_utf8(bytes) {
+						Ok(text) => ingest_bridge_text(
+							session,
+							&text,
+							received_at,
+							file.file_stem().and_then(|stem| stem.to_str()),
+						)?,
+						Err(_) => Err(SetAside::NotText),
+					},
+					Err(reason) => Err(reason),
+				}
+			})
 		};
-		match outcome {
+		let handled = take().and_then(|outcome| match outcome {
 			Ok(written) => {
 				std::fs::remove_file(&file).map_err(io)?;
 				changed.entities.extend(written.entities);
 				taken += 1;
+				Ok(())
 			}
 			Err(reason) => {
 				refuse(&file, refused, reason)?;
 				refused_count += 1;
+				Ok(())
 			}
+		});
+		// Files already handled are reported, so the app shows them; the
+		// failing file stays in the inbox and the next pass reports its error.
+		if let Err(error) = handled {
+			if taken + refused_count == 0 {
+				return Err(error);
+			}
+			break;
 		}
 	}
 	if refused_count > 0 {

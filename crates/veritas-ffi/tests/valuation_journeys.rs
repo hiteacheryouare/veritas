@@ -614,7 +614,8 @@ fn a_statement_sets_the_value_and_the_same_file_twice_changes_nothing() {
 		.unwrap();
 	assert_eq!(read.date.as_deref(), Some("2098-03-31"));
 	assert_eq!(
-		read.value, 1_075_001,
+		read.value,
+		Some(1_075_001),
 		"summed exactly, rounded once; margin isn't cash"
 	);
 	assert_eq!((read.replaces_line, read.unchanged), (None, false));
@@ -623,7 +624,7 @@ fn a_statement_sets_the_value_and_the_same_file_twice_changes_nothing() {
 		Command::SetStatementValue {
 			account_id: brokerage.clone(),
 			date: read.date.clone().unwrap(),
-			value: read.value,
+			value: read.value.unwrap(),
 			today: TODAY.to_owned(),
 		},
 	);
@@ -673,9 +674,10 @@ fn a_statement_sets_the_value_and_the_same_file_twice_changes_nothing() {
 	);
 }
 
-/// VAL-10.2 and VAL-2.5: another currency and a value below 0 are refused.
+/// VAL-10.2: another currency is refused. VAL-10.1: a value below 0 is not
+/// recorded, and the file isn't refused.
 #[test]
-fn a_statement_in_another_currency_or_below_zero_is_refused() {
+fn a_statement_in_another_currency_is_refused_and_one_below_zero_has_no_value() {
 	let Master {
 		session, brokerage, ..
 	} = master("statement-refused");
@@ -694,10 +696,16 @@ fn a_statement_in_another_currency_or_below_zero_is_refused() {
 		other => panic!("expected a refusal, got {other:?}"),
 	}
 	let short = investment_statement("20980331", &["300.00", "-500.00"], "0", "USD");
-	match session.asset_statement_value(brokerage, short, TODAY.to_owned()) {
-		Err(FfiError::Invalid { message }) => assert_eq!(message, "A value can't be below 0."),
-		other => panic!("expected a refusal, got {other:?}"),
-	}
+	let read = session
+		.asset_statement_value(brokerage, short, TODAY.to_owned())
+		.unwrap();
+	assert_eq!(read.value, None);
+	assert_eq!(
+		read.below_zero_line.as_deref(),
+		Some(
+			"This statement's value is -$200.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+		)
+	);
 }
 
 fn statement_with_cash(legs: &str) -> Vec<u8> {
@@ -2214,7 +2222,11 @@ fn a_deposit_before_a_stated_value_does_not_hide_an_overdraw_after_it() {
 		..
 	} = master("deposit-then-overdraw");
 	let expected = vec![(brokerage.clone(), "2098-03-05".to_owned())];
-	let only_withdrawal = import_command(&brokerage, bank_ofx(&[("W1", "20980305", "-10500.00")]), None);
+	let only_withdrawal = import_command(
+		&brokerage,
+		bank_ofx(&[("W1", "20980305", "-10500.00")]),
+		None,
+	);
 	assert_eq!(prompt_days(&session, &only_withdrawal), expected);
 	for deposit in ["6000.00", "10499.99", "10500.00", "12000.00"] {
 		let both = import_command(
@@ -2227,7 +2239,10 @@ fn a_deposit_before_a_stated_value_does_not_hide_an_overdraw_after_it() {
 
 	let both = import_command(
 		&brokerage,
-		bank_ofx(&[("D1", "20980210", "12000.00"), ("W1", "20980305", "-10500.00")]),
+		bank_ofx(&[
+			("D1", "20980210", "12000.00"),
+			("W1", "20980305", "-10500.00"),
+		]),
 		None,
 	);
 	perform(&session, both);
@@ -2237,8 +2252,15 @@ fn a_deposit_before_a_stated_value_does_not_hide_an_overdraw_after_it() {
 		.into_iter()
 		.map(|value| (value.date, value.value))
 		.collect();
-	assert!(values.contains(&("2098-02-28".to_owned(), 1_000_000)), "{values:?}");
-	assert_eq!(balance(&session, &brokerage), -50_000, "BRK really is below 0");
+	assert!(
+		values.contains(&("2098-02-28".to_owned(), 1_000_000)),
+		"{values:?}"
+	);
+	assert_eq!(
+		balance(&session, &brokerage),
+		-50_000,
+		"BRK really is below 0"
+	);
 }
 
 /// VT-39: one CSV with an account column overdraws two valued accounts. The
@@ -2258,14 +2280,23 @@ fn one_csv_overdrawing_two_valued_accounts_prompts_by_date_then_name() {
 	}
 	let accounts = session.accounts().unwrap().accounts;
 	let command_for = |file: &str| {
-		let mut request = csv_request(&house, file, vec![Some(Date), Some(Payee), Some(Amount), Some(Account)]);
+		let mut request = csv_request(
+			&house,
+			file,
+			vec![Some(Date), Some(Payee), Some(Amount), Some(Account)],
+		);
 		request.target_account_id = None;
 		request.accounts = csv_preview(&session, &request)
 			.unwrap()
 			.accounts
 			.iter()
 			.map(|line| veritas_ffi::CsvAccountChoice::Existing {
-				account_id: accounts.iter().find(|a| a.name == line.name).unwrap().id.clone(),
+				account_id: accounts
+					.iter()
+					.find(|a| a.name == line.name)
+					.unwrap()
+					.id
+					.clone(),
 			})
 			.collect();
 		Command::ImportCsv {
@@ -2284,17 +2315,26 @@ fn one_csv_overdrawing_two_valued_accounts_prompts_by_date_then_name() {
 
 	assert_eq!(
 		prompt_days(&session, &sales("2098-03-10", "2098-03-05")),
-		vec![(art.clone(), "2098-03-05".to_owned()), (house.clone(), "2098-03-10".to_owned())]
+		vec![
+			(art.clone(), "2098-03-05".to_owned()),
+			(house.clone(), "2098-03-10".to_owned())
+		]
 	);
 	assert_eq!(
 		prompt_days(&session, &sales("2098-03-03", "2098-03-09")),
-		vec![(house.clone(), "2098-03-03".to_owned()), (art.clone(), "2098-03-09".to_owned())],
+		vec![
+			(house.clone(), "2098-03-03".to_owned()),
+			(art.clone(), "2098-03-09".to_owned())
+		],
 		"date comes before name"
 	);
 	let same_day = sales("2098-03-07", "2098-03-07");
 	assert_eq!(
 		prompt_days(&session, &same_day),
-		vec![(art.clone(), "2098-03-07".to_owned()), (house.clone(), "2098-03-07".to_owned())],
+		vec![
+			(art.clone(), "2098-03-07".to_owned()),
+			(house.clone(), "2098-03-07".to_owned())
+		],
 		"same day: by name, case-insensitively"
 	);
 	perform(&session, same_day);
@@ -2344,7 +2384,10 @@ fn a_reimported_statement_is_already_imported_until_its_value_is_changed() {
 	let before = balance(&session, &brokerage);
 	let values = session.asset_values(brokerage.clone()).unwrap();
 	let undo_name = session.state().unwrap().undo_name;
-	assert_eq!(refused(&session, import()), "Nothing is selected to import.");
+	assert_eq!(
+		refused(&session, import()),
+		"Nothing is selected to import."
+	);
 	assert_eq!(balance(&session, &brokerage), before, "nothing doubled");
 	assert_eq!(session.asset_values(brokerage.clone()).unwrap(), values);
 	assert_eq!(session.state().unwrap().undo_name, undo_name);

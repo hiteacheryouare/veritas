@@ -423,9 +423,7 @@ struct Commit {
 	derived: Vec<TransactionId>,
 }
 
-/// VAL-3.9: a value-update row is derived from its valuation, never typed.
-pub const VALUE_UPDATE_IS_DERIVED: &str =
-	"This row is a value update. Change the account's value instead.";
+pub use veritas_domain::VALUE_UPDATE_IS_DERIVED;
 
 /// VAL-3.9's refusal for a write to `id`, when it is a derived value-update
 /// row. The bus and the proposal card (PROP-3.9) both ask this.

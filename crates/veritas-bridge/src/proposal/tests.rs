@@ -403,6 +403,7 @@ fn vocabulary() -> Vocabulary {
 				id: "t1".into(),
 				amount: -450,
 				category_id: None,
+				takes_no_category: None,
 			},
 		)]
 		.into_iter()

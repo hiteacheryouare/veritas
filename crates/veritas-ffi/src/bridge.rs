@@ -213,26 +213,47 @@ pub fn bridge_access(folder: String, limit: u32) -> Result<Vec<BridgeAccessEntry
 #[uniffi::export]
 pub fn remove_bridge_folder(folder: String) -> Result<(), FfiError> {
 	crate::guard(|| {
-		let path = Path::new(&folder);
-		let named = path
-			.file_name()
-			.and_then(|name| name.to_str())
-			.is_some_and(view::is_budget_id);
-		let parent = path
-			.parent()
-			.and_then(|parent| parent.file_name())
-			.is_some_and(|name| name == "bridge");
-		if !named || !parent {
-			return Err(CoreError::Invalid(
-				"That isn't a budget's bridge folder.".to_owned(),
-			));
-		}
+		let path = budget_folder(&folder)?;
 		match std::fs::remove_dir_all(path) {
 			Ok(()) => Ok(()),
 			Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
 			Err(error) => Err(io(error)),
 		}
 	})
+}
+
+/// v65. A window that turns read-only: deletes the read model only, so the
+/// helper answers that sharing is off while the inbox and the access log
+/// stay. Refuses a path that isn't `…/bridge/<budget id>`.
+#[uniffi::export]
+pub fn remove_bridge_view(folder: String) -> Result<(), FfiError> {
+	crate::guard(|| {
+		let path = budget_folder(&folder)?.join(view::VIEW_FILE);
+		match std::fs::remove_file(path) {
+			Ok(()) => Ok(()),
+			Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+			Err(error) => Err(io(error)),
+		}
+	})
+}
+
+fn budget_folder(folder: &str) -> Result<&Path, CoreError> {
+	let path = Path::new(folder);
+	let named = path
+		.file_name()
+		.and_then(|name| name.to_str())
+		.is_some_and(view::is_budget_id);
+	let parent = path
+		.parent()
+		.and_then(|parent| parent.file_name())
+		.is_some_and(|name| name == "bridge");
+	if named && parent {
+		Ok(path)
+	} else {
+		Err(CoreError::Invalid(
+			"That isn't a budget's bridge folder.".to_owned(),
+		))
+	}
 }
 
 /// v62. The config an AI app needs to start the helper for one budget:

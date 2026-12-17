@@ -22,6 +22,7 @@ use veritas_bridge::view::{Filter, Reader};
 use veritas_ffi::{
 	AiSnapshotAmounts, AiSnapshotOptions, CancelToken, Month, Session, ai_snapshot_defaults,
 	bridge_access, bridge_config_snippet, hold_bridge_presence, remove_bridge_folder,
+	remove_bridge_view,
 };
 
 const TODAY: &str = "2026-11-13";
@@ -289,6 +290,24 @@ fn presence_access_log_snippet_and_turning_off() {
 	);
 	assert_eq!(server["args"], json!(["--budget", id]));
 	assert!(bridge_config_snippet("x".to_owned(), "../etc".to_owned()).is_err());
+
+	let view = folder.join(veritas_bridge::view::VIEW_FILE);
+	std::fs::create_dir_all(folder.join("inbox")).unwrap();
+	std::fs::write(&view, "read model").unwrap();
+	assert!(remove_bridge_view(scratch.0.join("bridge").display().to_string()).is_err());
+	remove_bridge_view(folder.display().to_string()).unwrap();
+	assert!(!view.exists(), "the helper has nothing to read");
+	assert!(
+		folder.join("inbox").exists(),
+		"proposals still waiting stay"
+	);
+	assert_eq!(
+		bridge_access(folder.display().to_string(), 10)
+			.unwrap()
+			.len(),
+		1
+	);
+	remove_bridge_view(folder.display().to_string()).unwrap();
 
 	assert!(remove_bridge_folder(scratch.0.display().to_string()).is_err());
 	assert!(remove_bridge_folder(scratch.0.join("bridge").display().to_string()).is_err());
@@ -577,6 +596,7 @@ fn a_read_only_session_leaves_the_inbox_alone() {
 	))
 	.unwrap();
 	std::fs::write(inbox.join("waiting.json"), proposal_text(&id, "Trip")).unwrap();
+	std::fs::write(inbox.join("broken.json"), "not a proposal").unwrap();
 
 	let refused = folder.join("refused");
 	let error = second
@@ -584,10 +604,46 @@ fn a_read_only_session_leaves_the_inbox_alone() {
 		.unwrap_err();
 	assert!(error.to_string().contains("read-only"), "{error}");
 	assert!(inbox.join("waiting.json").exists());
+	assert!(
+		inbox.join("broken.json").exists(),
+		"no file is read or set aside before the read-only check"
+	);
 	assert!(!refused.exists() || std::fs::read_dir(&refused).unwrap().next().is_none());
 
 	let ingest = writable
 		.ingest_bridge_inbox(inbox.display().to_string(), refused.display().to_string())
 		.unwrap();
+	assert_eq!((ingest.taken, ingest.refused), (1, 1));
+}
+
+/// A pass that hits an error partway still reports the files it took before
+/// it, so the app shows them. The file it stopped at stays in the inbox and
+/// the next pass reports the error.
+#[test]
+fn an_ingest_that_stops_partway_reports_the_files_it_took() {
+	let scratch = Scratch::new("partway-inbox");
+	let session = import(&scratch);
+	let id = budget_id(&session);
+	let folder = scratch.0.join("bridge").join(&id);
+	let inbox = folder.join("inbox");
+	std::fs::create_dir_all(&inbox).unwrap();
+	let refused = folder.join("refused");
+	std::fs::write(&refused, "a file where the refused folder goes").unwrap();
+	std::fs::write(inbox.join("a-trip.json"), proposal_text(&id, "Trip")).unwrap();
+	std::fs::write(inbox.join("b-broken.json"), "not a proposal").unwrap();
+
+	let ingest = session
+		.ingest_bridge_inbox(inbox.display().to_string(), refused.display().to_string())
+		.unwrap();
 	assert_eq!((ingest.taken, ingest.refused), (1, 0));
+	assert!(!ingest.change.entities.is_empty());
+	assert!(!inbox.join("a-trip.json").exists());
+	assert!(inbox.join("b-broken.json").exists());
+
+	assert!(
+		session
+			.ingest_bridge_inbox(inbox.display().to_string(), refused.display().to_string())
+			.is_err()
+	);
+	assert!(inbox.join("b-broken.json").exists());
 }

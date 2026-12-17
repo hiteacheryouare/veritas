@@ -586,8 +586,14 @@ fn an_imported_deposit_before_a_value_does_not_hide_an_overdraw_after_it() {
 	let deposit = Row::Transaction(row("d", "sav", "2026-01-10", 150_000));
 	let expected = vec![(AccountId::new("sav"), date("2026-03-12"))];
 
-	assert_eq!(prompt_days(&data, std::slice::from_ref(&withdrawal)), expected);
-	assert_eq!(prompt_days(&data, &[deposit.clone(), withdrawal.clone()]), expected);
+	assert_eq!(
+		prompt_days(&data, std::slice::from_ref(&withdrawal)),
+		expected
+	);
+	assert_eq!(
+		prompt_days(&data, &[deposit.clone(), withdrawal.clone()]),
+		expected
+	);
 
 	let mut after = data.clone();
 	put(&mut after, vec![deposit, withdrawal]);
@@ -607,7 +613,10 @@ fn an_imported_deposit_before_a_value_does_not_hide_an_overdraw_after_it() {
 fn an_imported_withdrawal_before_a_value_raises_no_prompt_after_it() {
 	let data = valued_savings();
 	let mut spent = data.clone();
-	put(&mut spent, vec![Row::Transaction(row("s", "sav", "2026-02-03", -150_000))]);
+	put(
+		&mut spent,
+		vec![Row::Transaction(row("s", "sav", "2026-02-03", -150_000))],
+	);
 	let spent = veritas_domain::materialize(spent).unwrap();
 	let planned = [
 		Row::Transaction(row("early", "sav", "2026-01-20", -50_000)),

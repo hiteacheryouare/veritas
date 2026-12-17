@@ -11,9 +11,9 @@ mod wire;
 pub use amount::{Amount, parse as parse_amount};
 pub use resolve::{
 	AccountEntry, CategoryEntry, Check, FROM_TO_BUDGET_EXPECT, GoalEntry, INCOME_MOVE, INCOME_SET,
-	Kind, MonthFigures, PayeeEntry, Pick, Resolution, ResolvedAction, ResolvedCondition,
-	ResolvedOp, ResolvedRuleValue, Slot, Stale, TO_TO_BUDGET_EXPECT, TransactionEntry, Unresolved,
-	Vocabulary, resolve,
+	Kind, MonthFigures, OUTSIDE_BUDGET, PayeeEntry, Pick, Resolution, ResolvedAction,
+	ResolvedCondition, ResolvedOp, ResolvedRuleValue, SPLIT_PARENT, Slot, Stale,
+	TO_TO_BUDGET_EXPECT, TransactionEntry, Unresolved, Vocabulary, category_refusal, resolve,
 };
 
 use veritas_domain::{CivilDate, YearMonth};
