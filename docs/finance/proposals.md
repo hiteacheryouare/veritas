@@ -1,6 +1,6 @@
 # Proposal inbox (D87 Decision 2, `veritas.proposal/1`)
 
-Status: decided for the finance rules, 2026-12-16. Items marked "decided for Ryan to confirm" are Fred's most conservative reading and wait for Ryan (PROP-8). Owner: Fred. Builds on to-budget.md (TB-n), snapshot.md (SNAP-n), classification.md (CLS-n), debt.md (DEBT-8) and actual-format.md section 5.6 and 5.8. The proposal's shape, limits, validation and the MCP bridge are in D87 and are not repeated here. This file rules on what each card shows, which month's To Budget is "the effect", how `expect` is checked and when a change is called large. Amounts are stored integers with 2 implied decimals in every currency, called cents here (CLS-12.15). Examples are made up and written in cents.
+Status: decided. Ryan decided PROP-8 items 1 to 4 on 2026-12-17. Revised 2026-12-17: PROP-3.8 (a move into or out of an income category is refused), PROP-3.9 (a categorize aimed at a value-update row, or at a row in an account outside the budget, is refused on the card), the order of problems in PROP-4.1.1, and examples E-17 to E-20. The ruling in PROP-8 item 5 is Fred's, for Ryan to confirm. Owner: Fred. Builds on to-budget.md (TB-n), snapshot.md (SNAP-n), classification.md (CLS-n), debt.md (DEBT-8) and actual-format.md section 5.6 and 5.8. The proposal's shape, limits, validation and the MCP bridge are in D87 and are not repeated here. This file rules on what each card shows, which month's To Budget is "the effect", how `expect` is checked and when a change is called large. Amounts are stored integers with 2 implied decimals in every currency, called cents here (CLS-12.15). Examples are made up and written in cents.
 
 ## PROP-0 Definitions
 
@@ -51,11 +51,28 @@ Figures are before then after, for month `M` unless said.
   `Income categories have no budget to set.`
 
   It is decided from the category's group before the command runs, and it comes before any `expect` check.
+- **PROP-3.8 `budget.move` into or out of an income category is refused.** The same reason as PROP-3.7: an income category has no budget, so there is nothing to move into or out of it. The refusal applies when either end of the move is an income category, including a move from or to To Budget. It is a per-change problem like PROP-2.4 (the card shows the message, no figures, approve is disabled, reject works). The message is exactly:
+
+  `Income categories have no budget to move.`
+
+  It is decided from the category's group before the command runs, and it comes before any `expect` check (PROP-4.1.1 gives the order).
 - **PROP-3.5 `transaction.categorize`.**
   - A split parent is refused (`Categorize the lines, not the total.`, CLS-4 row 1). A line is addressed by its own id.
   - Categorizing into an income category raises `M`'s To Budget by the amount, because `total-income` feeds it. Categorizing an expense envelope changes activity and available, and reaches To Budget only through `overspentLastMonth` of the next month when the envelope's leftover goes negative without rollover (actual-format 5.6). Both appear because the card reads the sheets.
-  - A transaction in an off-budget account may show no change in any figure. The card then prints the figures as read and the To Budget line. It does not explain, and the `kind` line still shows.
-  - Uncategorizing (`categoryId` null) shows the old category only.
+  - A row that takes no category is refused on the card, not approved with no effect (PROP-3.9).
+  - Uncategorizing (`categoryId` null) shows the old category only, and is refused for the same rows as categorizing (PROP-3.9).
+- **PROP-3.9 A categorize aimed at a row that takes no category is refused.** Two kinds of row take no category, and a `transaction.categorize` aimed at either one, whatever its `categoryId` (a category or `null`), is a per-change problem like PROP-2.4: the card shows the message, no figures, approve is disabled and reject works.
+  - **A value-update row** (a row VAL-3.9 derives from a valuation, `valueUpdate` in the snapshot, SNAP-6.4). The message is exactly the bus's own (`VALUE_UPDATE_IS_DERIVED`):
+
+    `This row is a value update. Change the account's value instead.`
+
+  - **Any other row in an account outside the budget**, including a mirror leg. Actual gives rows in such an account no category and clears one on every update (`reference/actual/packages/loot-core/src/server/transactions/index.ts:92`, `:119`, `actual-format` section 4.2), so the write changes nothing, and Veritas keeps that result (compatibility is the spec). What Veritas decides is the label: a card that is Ready, then recorded as Approved while nothing was written, tells the user a change happened that did not. The message is exactly:
+
+    `This row is in an account outside the budget. Its rows take no category.`
+
+  - **Order of problems for a `transaction.categorize`:** unknown reference (a left-out id is unknown, SNAP-0.8.5), then the split parent, then the value-update row, then the account outside the budget. A value-update row is always in an account outside the budget, so it gets its own, more specific message first. The first problem found is the only one shown. These refusals come before any `expect` check, and a refused card shows no figures, so no "Changed since the AI looked" line appears on it.
+  - **The side of an on to off transfer that is in a budget account** is in a budget account and is categorized as before (CLS-1: the on-budget row carries the category and the kind). Only the off-budget side, the mirror, is refused.
+  - **At the click.** PROP-2.5's recompute at the click runs this same check, so a card that was Ready when opened and whose row has since become a value update, or whose account has since gone off budget, applies nothing and refreshes into the refusal.
 - **PROP-3.6 What a card does not show.** Net Profit, other months' envelopes, and the effect on later months beyond PROP-2.6. The `kind` line is how a reader sees that a categorization changes how Net Profit counts the row.
 
 ## PROP-4 `expect`
@@ -77,7 +94,7 @@ Figures are before then after, for month `M` unless said.
 
   `toAvailable can't be checked when the money goes to To Budget. Use toBudget.`
 
-  When both ends are To Budget the move is refused by its own rule before this one. A change that carries both a refused `expect` key and another problem shows the first problem in this order: unknown reference, PROP-3.7, this rule.
+  When both ends are To Budget the move is refused by its own rule before this one. A change that carries both a refused `expect` key and another problem shows the first problem in this order: unknown reference, PROP-3.7 (for `budget.set`) or PROP-3.8 (for `budget.move`), this rule. For `transaction.categorize` the order is in PROP-3.9.
 - **PROP-4.2 Comparison.** Amounts compare as integers in cents, exactly, after parsing. Ids compare exactly. There is no tolerance. A figure that cannot be read now (the category is gone) is a mismatch.
 - **PROP-4.3 When.** At review (when the card is built) and again at apply (PROP-2.5). A mismatch marks the change `Changed since the AI looked: it saw {x}, now {y}.` with the exact figures on the card, and the button reads `Apply anyway` and needs a second click. After another change of the same proposal has been applied, a mismatch on a figure it moved is expected and is shown the same way.
 - **PROP-4.4 Rounded or percentage snapshots. Ruling: the AI omits amount-valued `expect` fields, and the importer compares exactly.** When the snapshot's `redaction.rounding` is `nearest` or `percent`, the AI saw an approximation of every amount, so an amount `expect` can never equal the exact figure and would raise a false "changed" on every change. Comparing after rounding the current figure the same way is refused: the importer does not know the unit (a proposal does not say what the AI saw, and a pasted value like `1200` is ambiguous between 10 and 100), the check would pass real changes (11950 and 12040 both round to 12000 at step 1000, and a change of 90 is missed), and a green check the figures do not support is worse than no check. The prompt says, verbatim:
@@ -118,19 +135,25 @@ Scenario: `today` 2027-02-14 so `C` is 2027-02. The budget's currency is USD, so
 - **E-15 Income category.** `budget.set` on Salary (income group), amount "5000.00": refused, `Income categories have no budget to set.`, approve disabled.
 - **E-16 expect on a To Budget end.** `budget.move` from To Budget to Dining with `expect` `{ "fromAvailable": "270.00" }`: refused, `fromAvailable can't be checked when the money comes from To Budget. Use toBudget.` The same move with `expect` `{ "toBudget": "270.00" }` and To Budget 27000 is accepted. A move from Fun money to To Budget with `expect` `{ "toAvailable": "0.00" }`: refused, `toAvailable can't be checked when the money goes to To Budget. Use toBudget.`
 
+- **E-17 Move into an income category.** `budget.move` 2027-02, Fun money to Salary (income group), `amount` "50.00": refused, `Income categories have no budget to move.`, approve disabled, reject works, no figures. A move from To Budget to Salary with `expect` `{ "fromAvailable": "270.00" }` is refused with the same message, not with the PROP-4.1.1 message: PROP-3.8 comes first. A move from Salary to Dining is refused the same way.
+- **E-18 Categorize a value-update row.** BRK is an off-budget asset valued 1050000 on 2027-01-31 with a derived row of +30000 on that date (VAL-15, Master). `transaction.categorize` on that row to Dining: refused, `This row is a value update. Change the account's value instead.` The same change with `categoryId` `null` is refused with the same message. Approve is disabled, reject works.
+- **E-19 Categorize a row in an account outside the budget.** A hand-typed row of +5000 in BRK on 2027-02-03, no category. `transaction.categorize` to Salary: refused, `This row is in an account outside the budget. Its rows take no category.` Nothing is written and no decision is recorded as Approved. The same change with `categoryId` `null` is refused the same way. The mirror leg of a CHK to BRK transfer is refused the same way, and the CHK leg of that transfer can be categorized (CLS-4 rows 7 to 9).
+- **E-20 Order.** A split parent in BRK is refused with `Categorize the lines, not the total.` (the split parent comes before the account test). A value-update row is refused with the value-update message, never with the outside-the-budget one.
+
 ## PROP-7 What the code owes
 
 - Schema and Rust types for the `expect` keys of PROP-4.1, and `{ "toBudget": true }` for a move end (PROP-3.3).
 - The fixed strings of PROP-2 to PROP-5, pinned by tests, one per id.
 - The prompt line of PROP-4.4 in `docs/ai/veritas-proposal.md` and the skill file.
 - A bridge that treats a left-out id or name as unknown (SNAP-0.8.5).
-- The refusals of PROP-3.7 and PROP-4.1.1, pinned by tests, and the month-naming warning of PROP-3.4 with E-14.
+- The refusals of PROP-3.7, PROP-3.8, PROP-3.9 and PROP-4.1.1, pinned by tests (E-15 to E-20), and the month-naming warning of PROP-3.4 with E-14. The card's planner makes the PROP-3.9 check that the bus makes at Approve, from one function, so the two cannot differ.
 
-## PROP-8 For Ryan to confirm
+## PROP-8 Decisions
 
-All four are the most conservative reading the specs support.
+Items 1 to 4 were the most conservative reading the specs support. Ryan decided each of them on 2026-12-17, as written.
 
-1. **Large threshold (PROP-5.2):** 5% of the month's budget income, and every change when there is no income base. A UX call by nature. Tell me a different number and nothing else changes.
-2. **Warnings do not block (PROP-3.4):** a move that leaves an envelope overspent or To Budget negative is shown and allowed. The alternative is to refuse it.
-3. **Amount `expect` is omitted, never rounded (PROP-4.4).**
-4. **A card is recomputed at the click and a changed figure needs a second click (PROP-2.5).** This adds a click only when something moved under the user.
+1. **Decided 2026-12-17 (Ryan). Large threshold (PROP-5.2):** 5% of the month's budget income, and every change when there is no income base. A UX call by nature. Tell me a different number and nothing else changes.
+2. **Decided 2026-12-17 (Ryan). Warnings do not block (PROP-3.4):** a move that leaves an envelope overspent or To Budget negative is shown and allowed. The alternative is to refuse it.
+3. **Decided 2026-12-17 (Ryan). Amount `expect` is omitted, never rounded (PROP-4.4).**
+4. **Decided 2026-12-17 (Ryan). A card is recomputed at the click and a changed figure needs a second click (PROP-2.5).** This adds a click only when something moved under the user.
+5. **Ruled 2026-12-17 (Fred, for Ryan to confirm). A categorize aimed at a row in an account outside the budget is refused on the card (PROP-3.9).** The alternative was to keep approving it with no effect, with the card printing the figures as read. That is honest only if the card says nothing happens, and a card that says nothing while a decision is recorded as Approved misleads. The result is unchanged either way: Actual clears the category and so does Veritas.
