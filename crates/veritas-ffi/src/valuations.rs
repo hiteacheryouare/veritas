@@ -7,9 +7,9 @@ use veritas_domain::{
 };
 use veritas_session::valuations as core;
 
-use crate::FfiError;
 use crate::budget::{civil_date, money};
 use crate::session::Session;
+use crate::{Command, FfiError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ValueSource {
@@ -311,6 +311,14 @@ pub struct ValueBelowZero {
 	pub message: String,
 }
 
+fn below_zero(found: core::BelowZero) -> ValueBelowZero {
+	ValueBelowZero {
+		account_id: found.account.to_string(),
+		date: found.date.to_string(),
+		message: found.message,
+	}
+}
+
 #[uniffi::export]
 impl Session {
 	/// v63, VAL-10.1 to VAL-10.3: reads an OFX investment statement's value
@@ -328,6 +336,9 @@ impl Session {
 			let data = session.data()?;
 			let found =
 				veritas_providers::investment_value(&file, data.format.currency_code.as_deref())?;
+			if found.value.is_negative() {
+				return Err(CoreError::Invalid(core::BELOW_ZERO.to_owned()));
+			}
 			let review = core::statement_review(
 				data,
 				&AccountId::new(account_id.as_str()),
@@ -360,13 +371,27 @@ impl Session {
 			Ok(
 				core::below_zero_after(data, &TransactionId::new(transaction_id.as_str()))?
 					.into_iter()
-					.map(|found| ValueBelowZero {
-						account_id: found.account.to_string(),
-						date: found.date.to_string(),
-						message: found.message,
-					})
+					.map(below_zero)
 					.collect(),
 			)
+		})
+	}
+
+	/// v65, VAL-8.4 after an import: the valued accounts `command`
+	/// (`importTransactions` or `importCsv`) would leave below 0, in date
+	/// order. Writes nothing. Call it just before performing the import and
+	/// show the prompts once the import is applied.
+	pub fn value_below_zero_for_import(
+		&self,
+		command: Command,
+	) -> Result<Vec<ValueBelowZero>, FfiError> {
+		self.core.call(|session| {
+			let data = session.data()?;
+			let rows = command.import_rows(data)?;
+			Ok(core::below_zero_after_import(data, &rows)?
+				.into_iter()
+				.map(below_zero)
+				.collect())
 		})
 	}
 

@@ -592,6 +592,20 @@ pub fn prepare(
 	})
 }
 
+impl Prepared {
+	/// `None` while any row has no target account to compare against.
+	pub fn already_imported(&self) -> Option<&'static str> {
+		let reviews: Option<Vec<&Review>> = self.reviews.iter().map(Option::as_ref).collect();
+		crate::import::already_imported(
+			reviews?
+				.into_iter()
+				.flat_map(|review| &review.rows)
+				.map(|row| &row.status),
+			self.value.as_ref(),
+		)
+	}
+}
+
 /// The rows the review adds when the user changes nothing (IMP-6.4), by their
 /// index in the plan. A row skipped as imported before, left out as a match or
 /// held back is not one of them (CSV-7.4, CSV-12).

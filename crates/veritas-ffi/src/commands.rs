@@ -1239,6 +1239,16 @@ fn date(text: &Option<String>) -> Result<Option<CivilDate>, CoreError> {
 }
 
 impl Command {
+	/// The rows an import command would write, planned on `data`.
+	pub(crate) fn import_rows(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
+		match self {
+			Command::ImportTransactions { .. } | Command::ImportCsv { .. } => self.plan_plain(data),
+			_ => Err(CoreError::Invalid(
+				"Only an import is checked this way.".to_owned(),
+			)),
+		}
+	}
+
 	/// The shell's local date a command carries. `Core::perform` pins the
 	/// session's date to it before planning, as every call carrying `today`
 	/// does (v15), so the sheet the plan reads is that day's too.
