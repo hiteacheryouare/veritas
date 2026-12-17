@@ -117,6 +117,7 @@ impl Budget {
 		let session = import(&scratch);
 		let id = session.budget_id().unwrap().unwrap();
 		let folder = scratch.0.join("bridge").join(&id);
+		std::fs::create_dir_all(&folder).unwrap();
 		let budget = Budget {
 			scratch,
 			session,
@@ -729,6 +730,7 @@ fn a_running_helper_serves_again_once_the_bridge_is_turned_back_on() {
 		!budget.folder.exists(),
 		"propose doesn't make the folder again"
 	);
+	std::fs::create_dir_all(&budget.folder).unwrap();
 	budget.write(ai_snapshot_defaults());
 	assert_eq!(helper.answer("accounts", json!({}))["asOf"], AS_OF);
 }

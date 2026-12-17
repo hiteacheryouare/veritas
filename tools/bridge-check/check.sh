@@ -54,7 +54,8 @@ CREATE TABLE proposal_status (id TEXT PRIMARY KEY, source TEXT NOT NULL, title T
 	state TEXT NOT NULL, received_at TEXT NOT NULL, reason TEXT, changes TEXT NOT NULL);
 PRAGMA user_version = 1;
 INSERT INTO meta VALUES ('format', 'veritas.ai-view'), ('version', '1'),
-	('budgetId', '$stub_id'), ('asOf', '2026-12-16T12:00:00Z'), ('pendingFromBridge', '0');
+	('budgetId', '$stub_id'), ('asOf', '2026-12-16T12:00:00Z'), ('pendingFromBridge', '0'),
+	('notices', '{"base":["Amounts are in USD."],"leftOutRows":null,"payees":null,"notes":null,"bills":"Missed means dated before today and not paid.","cut":null,"oldScale":null}');
 INSERT INTO snapshot VALUES ('$(printf '%s' "$snapshot" | sed "s/'/''/g")');
 SQL
 

@@ -9,9 +9,11 @@ use std::sync::Arc;
 use serde_json::Value;
 use veritas_bridge::view::{self, REFUSED, StatusRow, View, ViewRow};
 use veritas_domain::{BudgetData, CoreError, ProposalDecision, ProposalSource};
+use veritas_engine::EnvelopeSheet;
+use veritas_reports::Classification;
 
 use crate::FfiError;
-use crate::ai_snapshot::{AiSnapshotOptions, MAX_TRANSACTIONS, export};
+use crate::ai_snapshot::{AiSnapshotOptions, MAX_TRANSACTIONS, export_for_bridge};
 use crate::budget::civil_date;
 use crate::session::Session;
 
@@ -51,7 +53,13 @@ fn view_row(row: &Value) -> ViewRow {
 	}
 }
 
-fn statuses(data: &BudgetData) -> Vec<StatusRow> {
+/// A pending change whose `expect` no longer matches the budget is `stale`,
+/// so the AI can tell its proposal was written against older figures.
+fn statuses(
+	data: &BudgetData,
+	sheet: &EnvelopeSheet,
+	classification: &Classification,
+) -> Vec<StatusRow> {
 	let mut list = Vec::new();
 	for (id, stored) in &data.ai_proposals {
 		if stored.source != ProposalSource::Bridge {
@@ -59,6 +67,16 @@ fn statuses(data: &BudgetData) -> Vec<StatusRow> {
 		}
 		let Ok(parsed) = veritas_bridge::proposal::parse_json(&stored.text) else {
 			continue;
+		};
+		let words = crate::proposals::vocabulary(data, sheet, classification, &parsed).ok();
+		let is_stale = |change: &veritas_bridge::proposal::Change| {
+			let (Some(words), Ok(op)) = (&words, &change.body) else {
+				return false;
+			};
+			matches!(
+				veritas_bridge::proposal::resolve(op, words, &[], &()),
+				veritas_bridge::proposal::Check::Ready { stale, .. } if !stale.is_empty()
+			)
 		};
 		let states: Vec<(&str, &str)> = parsed
 			.changes
@@ -71,12 +89,16 @@ fn statuses(data: &BudgetData) -> Vec<StatusRow> {
 				let state = match data.ai_decisions.get(&key).map(|row| row.decision) {
 					Some(ProposalDecision::Approved) => "approved",
 					Some(ProposalDecision::Rejected) => "rejected",
+					None if is_stale(change) => "stale",
 					None => "pending",
 				};
 				(change.id.as_str(), state)
 			})
 			.collect();
-		let state = if states.iter().any(|(_, state)| *state == "pending") {
+		let state = if states
+			.iter()
+			.any(|(_, state)| matches!(*state, "pending" | "stale"))
+		{
 			"pending"
 		} else if states.iter().any(|(_, state)| *state == "approved") {
 			"approved"
@@ -262,8 +284,9 @@ impl Session {
 				));
 			}
 			let today = civil_date(&today)?;
-			let built = export(session, &options, today, &as_of, MAX_TRANSACTIONS)?;
-			let mut snapshot: Value = serde_json::from_str(&built.json)
+			let (json, notices) =
+				export_for_bridge(session, &options, today, &as_of, MAX_TRANSACTIONS)?;
+			let mut snapshot: Value = serde_json::from_str(&json)
 				.map_err(|error| CoreError::Internal(error.to_string()))?;
 			let rows = snapshot
 				.get_mut("transactions")
@@ -272,8 +295,11 @@ impl Session {
 				.and_then(|rows| rows.as_array().cloned())
 				.unwrap_or_default();
 			let folder = Path::new(&folder);
+			let mut status = session
+				.with_sheet_and_classification(today, |data, sheet, classification| {
+					Ok(statuses(data, sheet, classification))
+				})?;
 			let data = session.data()?;
-			let mut status = statuses(data);
 			status.extend(refused(folder));
 			let view = View {
 				budget_id,
@@ -283,6 +309,7 @@ impl Session {
 				statuses: status,
 				pending_from_bridge: u32::try_from(crate::proposals::pending_from_bridge(data))
 					.unwrap_or(u32::MAX),
+				notices: notices.to_string(),
 			};
 			view::write(folder, &view).map_err(|error| CoreError::Io(error.0))
 		})

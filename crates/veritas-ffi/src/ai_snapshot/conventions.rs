@@ -214,3 +214,70 @@ pub(super) fn lines(snapshot: &Snapshot) -> Vec<String> {
 	}
 	lines
 }
+
+/// SNAP-0.10: the settings-dependent lines a bridge answer carries, by the
+/// part of an answer each belongs to. The helper puts `base` (and `oldScale`)
+/// on every figure answer and the rest where SNAP-0.10.1 and 0.10.2 say.
+pub(crate) fn bridge_notices(snapshot: &Snapshot) -> serde_json::Value {
+	let redaction = &snapshot.redaction;
+	let percent = redaction.percent();
+	let mut base = vec![if percent {
+		fill(PERCENT_C1, snapshot)
+	} else {
+		ALWAYS
+			.iter()
+			.find(|(id, _)| *id == "C-1")
+			.map(|(_, line)| fill(line, snapshot))
+			.unwrap_or_default()
+	}];
+	match redaction.amounts {
+		AiSnapshotAmounts::Exact => {}
+		AiSnapshotAmounts::RoundTo10 => {
+			base.push(fill(&ROUNDING.replace("{step}", "10"), snapshot))
+		}
+		AiSnapshotAmounts::RoundTo100 => {
+			base.push(fill(&ROUNDING.replace("{step}", "100"), snapshot))
+		}
+		AiSnapshotAmounts::Percent => {
+			base.push(PERCENT.to_owned());
+			base.push(BASES.to_owned());
+		}
+	}
+	if redaction.leaves_out() {
+		base.push(LEFT_OUT.replace(
+			"{list}",
+			&left_out_list(redaction.left_out_accounts, redaction.left_out_categories),
+		));
+	}
+	let bills = if percent {
+		PERCENT_C22.to_owned()
+	} else {
+		ALWAYS
+			.iter()
+			.find(|(id, _)| *id == "C-22")
+			.map(|(_, line)| fill(line, snapshot))
+			.unwrap_or_default()
+	};
+	let cut = snapshot
+		.transactions
+		.as_ref()
+		.filter(|transactions| transactions.is_cut())
+		.map(|transactions| {
+			format!(
+				"Transactions: showing {} of {} in the range, newest first, from {} to {}. Earlier rows are not listed.",
+				transactions.rows.len(),
+				transactions.total_matching,
+				transactions.effective_from,
+				transactions.to,
+			)
+		});
+	serde_json::json!({
+		"base": base,
+		"leftOutRows": redaction.leaves_out().then_some(LEFT_OUT_ROWS),
+		"payees": redaction.hide_payees.then_some(PAYEES),
+		"notes": redaction.hide_notes.then_some(NOTES),
+		"bills": bills,
+		"cut": cut,
+		"oldScale": snapshot.old_scale_notice,
+	})
+}

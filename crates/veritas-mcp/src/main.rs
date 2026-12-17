@@ -32,7 +32,11 @@ fn main() -> ExitCode {
 	};
 	let helper = server::Helper { folder, budget_id };
 	let served = runtime.block_on(async move {
-		let running = helper.serve(rmcp::transport::stdio()).await?;
+		let running = match helper.serve(rmcp::transport::stdio()).await {
+			Ok(running) => running,
+			Err(rmcp::service::ServerInitializeError::ConnectionClosed(_)) => return Ok(()),
+			Err(error) => return Err(error.into()),
+		};
 		running.waiting().await?;
 		Ok::<(), Box<dyn std::error::Error>>(())
 	});

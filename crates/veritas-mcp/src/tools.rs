@@ -13,6 +13,14 @@ use crate::propose;
 pub const CLOSED_NOTE: &str = "Veritas is closed, so this may be out of date.";
 const TEXT_CHARS: usize = 100;
 const DEFAULT_ROWS: usize = 50;
+const FIGURES: [&str; 6] = [
+	"budget_month",
+	"accounts",
+	"goals",
+	"bills",
+	"net_profit",
+	"transactions",
+];
 
 pub struct Tool {
 	pub name: &'static str,
@@ -98,7 +106,7 @@ pub fn list() -> Vec<Tool> {
 		},
 		Tool {
 			name: "proposal_status",
-			description: "Whether each proposal sent from here is waiting, approved, rejected or refused, change by change.",
+			description: "Whether each proposal sent from here is sent (not yet in Veritas), pending, approved, rejected or refused, change by change. A pending change is stale when the budget no longer matches its expect.",
 			read_only: true,
 			input: json!({
 				"type": "object",
@@ -181,6 +189,38 @@ fn is_date(text: &str) -> bool {
 
 fn section(snapshot: &Value, key: &str) -> Value {
 	snapshot.get(key).cloned().unwrap_or(Value::Null)
+}
+
+/// SNAP-0.10: what a figure answer must say about how its figures were
+/// redacted. The core writes the lines; this picks the ones that apply.
+fn notices(reader: &Reader, tool: &str) -> Value {
+	let stored: Value = reader
+		.meta("notices")
+		.ok()
+		.flatten()
+		.and_then(|text| serde_json::from_str(&text).ok())
+		.unwrap_or(Value::Null);
+	let mut lines: Vec<Value> = stored["base"].as_array().cloned().unwrap_or_default();
+	let mut add = |key: &str| {
+		if let Some(line) = stored[key].as_str() {
+			lines.push(json!(line));
+		}
+	};
+	if tool == "transactions" {
+		add("leftOutRows");
+	}
+	if matches!(tool, "transactions" | "bills") {
+		add("payees");
+	}
+	if tool == "transactions" {
+		add("notes");
+		add("cut");
+	}
+	if tool == "bills" {
+		add("bills");
+	}
+	add("oldScale");
+	Value::Array(lines)
 }
 
 /// Runs one tool. `Err` is a message for the AI, returned as a tool error.
@@ -336,6 +376,10 @@ pub fn call(
 		}
 		_ => return Err(format!("There is no \"{name}\" tool.")),
 	};
+	if FIGURES.contains(&name) {
+		body.insert("redaction".to_owned(), section(&snapshot()?, "redaction"));
+		body.insert("notices".to_owned(), notices(&reader, name));
+	}
 	Ok(Answer {
 		value: envelope(&reader, folder, body),
 		rows,

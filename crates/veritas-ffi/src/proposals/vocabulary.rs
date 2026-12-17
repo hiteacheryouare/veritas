@@ -14,7 +14,7 @@ use crate::goals::{GoalState, goal_list};
 /// What a proposal's references resolve against: the budget's live
 /// categories, goals, accounts and payees, the transactions it names, and
 /// the envelope figures of the months it names.
-pub(super) fn vocabulary(
+pub(crate) fn vocabulary(
 	data: &BudgetData,
 	sheet: &EnvelopeSheet,
 	classification: &Classification,

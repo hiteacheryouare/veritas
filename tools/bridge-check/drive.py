@@ -58,10 +58,23 @@ def session(modern):
         raise SystemExit(f"budget_month failed: {month['content'][0]['text']}")
     answer = month["structuredContent"]
     print(f"[{era}] budget_month {answer['month']['month']}: toBudget {answer['month']['toBudget']}, asOf {answer['asOf']}, note: {answer.get('note')}")
+    if answer.get("notices") != ["Amounts are in USD."] or answer.get("redaction", {}).get("rounding") != "exact":
+        raise SystemExit(f"budget_month carries no redaction notices: {answer}")
+    print(f"[{era}] notices: {answer['notices']}")
     process.stdin.close()
-    process.wait(timeout=5)
+    code = process.wait(timeout=5)
+    if code != 0:
+        raise SystemExit(f"helper exited {code} when stdin closed")
+
+
+def closes_before_the_handshake():
+    process = subprocess.run([helper, "--budget", budget, "--root", root], stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+    if process.returncode != 0:
+        raise SystemExit(f"helper exited {process.returncode} when stdin closed early: {process.stderr.decode().strip()}")
+    print("closed before the handshake: exit 0")
 
 
 session(modern=False)
 session(modern=True)
+closes_before_the_handshake()
 print("OK")

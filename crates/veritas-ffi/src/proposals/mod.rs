@@ -6,6 +6,7 @@ mod card;
 mod commands;
 mod inbox;
 mod vocabulary;
+pub(crate) use vocabulary::vocabulary;
 
 #[cfg(test)]
 mod tests;

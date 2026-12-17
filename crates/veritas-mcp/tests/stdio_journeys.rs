@@ -121,6 +121,7 @@ impl Budget {
 		let session = import(&scratch);
 		let id = session.budget_id().unwrap().unwrap();
 		let folder = scratch.0.join("bridge").join(&id);
+		std::fs::create_dir_all(&folder).unwrap();
 		let budget = Budget {
 			scratch,
 			session,
@@ -550,6 +551,45 @@ fn a_proposal_goes_through_the_inbox_and_its_state_comes_back() {
 }
 
 #[test]
+fn a_change_written_against_older_figures_reads_stale_in_its_status() {
+	let budget = Budget::new("stale-status");
+	let mut helper = budget.helper();
+	Helper::modern()(&mut helper);
+	let month = helper.answer("budget_month", json!({}));
+	let envelope = month["month"]["groups"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.filter(|group| group["isIncome"] == false)
+		.flat_map(|group| group["envelopes"].as_array().unwrap().clone())
+		.next()
+		.unwrap();
+	let sent = helper.answer(
+		"propose",
+		json!({ "proposal": proposal(&budget.id, json!([
+			{ "id": "s1", "op": "budget.set", "month": "2026-11", "category": { "categoryId": envelope["id"] }, "amount": "10.00", "expect": { "budgeted": "98765.43" }, "reason": "r" },
+			{ "id": "g1", "op": "goal.create", "name": "Trip", "target": "100.00", "reason": "r" }
+		])) }),
+	);
+	let id = sent["proposalId"].as_str().unwrap().to_owned();
+	assert_eq!(sent["changes"][0]["check"], "stale");
+	budget.ingest();
+	let status = helper.answer("proposal_status", json!({ "proposalId": id }));
+	let changes = &status["proposals"][0]["changes"];
+	assert_eq!(status["proposals"][0]["state"], "pending");
+	assert_eq!(
+		changes[0],
+		json!({ "id": "s1", "state": "stale" }),
+		"{status}"
+	);
+	assert_eq!(
+		changes[1],
+		json!({ "id": "g1", "state": "pending" }),
+		"{status}"
+	);
+}
+
+#[test]
 fn hostile_and_misdirected_proposals_are_refused_before_the_inbox() {
 	let budget = Budget::new("hostile");
 	let mut helper = budget.helper();
@@ -620,6 +660,27 @@ fn hostile_and_misdirected_proposals_are_refused_before_the_inbox() {
 		"20 proposals from other AI apps are already waiting. Ask the person to review or remove some in Veritas first."
 	);
 	assert_eq!(files(), 20);
+}
+
+#[test]
+fn an_app_that_closes_before_the_handshake_leaves_a_clean_exit() {
+	let budget = Budget::new("closed-early");
+	let output = Command::new(HELPER)
+		.args([
+			"--budget",
+			&budget.id,
+			"--root",
+			&budget.scratch.0.display().to_string(),
+		])
+		.stdin(Stdio::null())
+		.output()
+		.unwrap();
+	assert!(
+		output.status.success(),
+		"{:?}: {}",
+		output.status,
+		String::from_utf8_lossy(&output.stderr)
+	);
 }
 
 #[test]
@@ -757,4 +818,208 @@ fn payee_text_reaches_the_ai_capped_and_stripped() {
 		0,
 		"hidden notes can't be searched either"
 	);
+}
+
+const FIGURE_TOOLS: [&str; 6] = [
+	"budget_month",
+	"accounts",
+	"goals",
+	"bills",
+	"net_profit",
+	"transactions",
+];
+
+/// Every figure answer's notices, checked to be lines of the snapshot's own
+/// conventions block (SNAP-0.10.1: one source, not a copy).
+fn notices_by_tool(helper: &mut Helper) -> Vec<(String, Value, Vec<String>)> {
+	let resource = helper.result("resources/read", json!({ "uri": "veritas://snapshot" }));
+	let snapshot: Value =
+		serde_json::from_str(resource["contents"][0]["text"].as_str().unwrap()).unwrap();
+	let block: Vec<&str> = snapshot["conventions"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|line| line.as_str().unwrap())
+		.collect();
+	FIGURE_TOOLS
+		.iter()
+		.map(|tool| {
+			let answer = helper.answer(tool, json!({}));
+			assert_eq!(answer["redaction"], snapshot["redaction"], "{tool}");
+			let notices: Vec<String> = answer["notices"]
+				.as_array()
+				.unwrap_or_else(|| panic!("{tool} has no notices: {answer}"))
+				.iter()
+				.map(|line| line.as_str().unwrap().to_owned())
+				.collect();
+			for line in &notices {
+				assert!(
+					block.contains(&line.as_str()),
+					"{tool}: {line:?} is not a conventions line"
+				);
+			}
+			((*tool).to_owned(), answer["redaction"].clone(), notices)
+		})
+		.collect()
+}
+
+fn starts(line: &str, prefix: &str) -> bool {
+	line.starts_with(prefix)
+}
+
+#[test]
+fn rounded_figures_say_so_in_every_answer() {
+	let budget = Budget::with(
+		"rounded",
+		AiSnapshotOptions {
+			amounts: veritas_ffi::AiSnapshotAmounts::RoundTo10,
+			hide_notes: false,
+			..ai_snapshot_defaults()
+		},
+	);
+	let mut helper = budget.helper();
+	Helper::modern()(&mut helper);
+	for (tool, redaction, notices) in notices_by_tool(&mut helper) {
+		assert_eq!(redaction["rounding"], "nearest", "{tool}");
+		assert_eq!(redaction["unit"], 10, "{tool}");
+		let skip_bills = if tool == "bills" { 3 } else { 2 };
+		assert!(notices.len() >= 2, "{tool}: {notices:?}");
+		assert!(
+			starts(&notices[0], "Amounts are in "),
+			"{tool}: {notices:?}"
+		);
+		assert!(
+			starts(&notices[1], "Amounts are rounded to the nearest 10 "),
+			"{tool}: {notices:?}"
+		);
+		if tool == "bills" {
+			assert!(
+				notices[2].contains("Missed means"),
+				"bills carries C-22: {notices:?}"
+			);
+		}
+		assert!(
+			notices[skip_bills..]
+				.iter()
+				.all(|line| starts(line, "Transactions: showing")),
+			"{tool}: only the cut may follow: {notices:?}"
+		);
+	}
+}
+
+#[test]
+fn percentages_only_say_so_and_never_claim_amounts() {
+	let budget = Budget::with(
+		"percent-notices",
+		AiSnapshotOptions {
+			amounts: veritas_ffi::AiSnapshotAmounts::Percent,
+			hide_notes: false,
+			..ai_snapshot_defaults()
+		},
+	);
+	let mut helper = budget.helper();
+	Helper::modern()(&mut helper);
+	for (tool, redaction, notices) in notices_by_tool(&mut helper) {
+		assert_eq!(redaction["rounding"], "percent", "{tool}");
+		assert!(
+			starts(&notices[0], "Figures are percents"),
+			"{tool}: {notices:?}"
+		);
+		assert!(
+			starts(&notices[1], "Amounts are not shown."),
+			"{tool}: {notices:?}"
+		);
+		assert!(starts(&notices[2], "Bases:"), "{tool}: {notices:?}");
+		assert!(
+			!notices
+				.iter()
+				.any(|line| starts(line, "Amounts are in ") || line.contains("rounded to")),
+			"{tool}: {notices:?}"
+		);
+		if tool == "bills" {
+			assert_eq!(
+				notices[3],
+				"Missed means dated before today and not paid. Due means dated today. Upcoming means dated after today."
+			);
+		}
+	}
+}
+
+#[test]
+fn left_out_items_are_named_where_totals_include_them() {
+	let budget = Budget::new("left-out");
+	let mut helper = budget.helper();
+	Helper::modern()(&mut helper);
+	let accounts: Vec<String> = helper.answer("accounts", json!({}))["accounts"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.take(2)
+		.map(|account| account["id"].as_str().unwrap().to_owned())
+		.collect();
+	let month = helper.answer("budget_month", json!({}));
+	let categories: Vec<String> = month["month"]["groups"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.filter(|group| group["isIncome"] == false)
+		.flat_map(|group| group["envelopes"].as_array().unwrap().clone())
+		.take(3)
+		.map(|envelope| envelope["id"].as_str().unwrap().to_owned())
+		.collect();
+	assert_eq!((accounts.len(), categories.len()), (2, 3));
+	drop(helper);
+	budget.write(AiSnapshotOptions {
+		hide_notes: false,
+		left_out_account_ids: accounts,
+		left_out_category_ids: categories,
+		..ai_snapshot_defaults()
+	});
+	let mut helper = budget.helper();
+	Helper::modern()(&mut helper);
+	let left_out = "Left out by the user: 2 accounts and 3 categories. Totals and group figures still include them, so the items shown may not add up to them.";
+	let rows_line = "Transactions in a left-out account or category are not listed. A transfer to a left-out account shows no account name.";
+	for (tool, redaction, notices) in notices_by_tool(&mut helper) {
+		assert_eq!(redaction["leftOut"]["accounts"], 2, "{tool}");
+		assert_eq!(redaction["leftOut"]["categories"], 3, "{tool}");
+		assert!(
+			starts(&notices[0], "Amounts are in "),
+			"{tool}: {notices:?}"
+		);
+		assert_eq!(notices[1], left_out, "{tool}");
+		assert_eq!(
+			notices.iter().any(|line| line == rows_line),
+			tool == "transactions",
+			"X-12 only where the rows are: {tool} {notices:?}"
+		);
+	}
+}
+
+#[test]
+fn no_settings_leave_only_the_currency_line() {
+	let budget = Budget::with(
+		"plain",
+		AiSnapshotOptions {
+			hide_notes: false,
+			..ai_snapshot_defaults()
+		},
+	);
+	let mut helper = budget.helper();
+	Helper::modern()(&mut helper);
+	for (tool, _, notices) in notices_by_tool(&mut helper) {
+		match tool.as_str() {
+			"bills" => assert_eq!(notices.len(), 2, "C-1 and C-22: {notices:?}"),
+			"transactions" => assert!(
+				notices[1..]
+					.iter()
+					.all(|line| starts(line, "Transactions: showing")),
+				"{notices:?}"
+			),
+			_ => assert_eq!(notices.len(), 1, "{tool}: {notices:?}"),
+		}
+		assert!(
+			starts(&notices[0], "Amounts are in "),
+			"{tool}: {notices:?}"
+		);
+	}
 }

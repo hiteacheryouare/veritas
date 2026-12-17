@@ -93,6 +93,7 @@ fn budget_id(session: &Session) -> String {
 }
 
 fn write(session: &Session, folder: &Path, options: AiSnapshotOptions) -> Reader {
+	std::fs::create_dir_all(folder).unwrap();
 	session
 		.write_bridge_view(
 			folder.display().to_string(),
@@ -194,6 +195,7 @@ fn proposals_from_the_helper_report_their_state_and_refused_files_say_why() {
 		"changes": [{ "id": "g1", "op": "goal.create", "name": "Trip", "target": "100.00", "reason": "r" }]
 	}))
 	.unwrap();
+	std::fs::create_dir_all(&folder).unwrap();
 	veritas_bridge::view::drop_in_inbox(&folder, "helper-given-id", &proposal).unwrap();
 	veritas_bridge::view::drop_in_inbox(&folder, "bad-one", "{\"format\": 3}").unwrap();
 	let ingest = session
@@ -293,4 +295,95 @@ fn presence_access_log_snippet_and_turning_off() {
 	remove_bridge_folder(folder.display().to_string()).unwrap();
 	assert!(!folder.exists());
 	assert!(scratch.0.join("budget").exists(), "nothing else goes");
+}
+
+#[test]
+fn links_pipes_and_huge_files_in_the_inbox_are_set_aside_unread() {
+	let scratch = Scratch::new("hostile-inbox");
+	let session = import(&scratch);
+	let id = budget_id(&session);
+	let folder = scratch.0.join("bridge").join(&id);
+	let inbox = folder.join("inbox");
+	std::fs::create_dir_all(&inbox).unwrap();
+	let outside = scratch.0.join("outside.json");
+	let proposal = serde_json::to_string(&json!({
+		"format": "veritas.proposal",
+		"version": 1,
+		"basedOn": { "budgetId": id, "asOf": "2026-11-13T14:02:11Z" },
+		"title": "Linked",
+		"changes": [{ "id": "g1", "op": "goal.create", "name": "Trip", "target": "100.00", "reason": "r" }]
+	}))
+	.unwrap();
+	std::fs::write(&outside, &proposal).unwrap();
+	std::os::unix::fs::symlink(&outside, inbox.join("link.json")).unwrap();
+	let fifo = inbox.join("pipe.json");
+	assert!(
+		std::process::Command::new("mkfifo")
+			.arg(&fifo)
+			.status()
+			.unwrap()
+			.success()
+	);
+	std::fs::write(
+		inbox.join("huge.json"),
+		" ".repeat(veritas_bridge::proposal::MAX_BYTES + 1),
+	)
+	.unwrap();
+	let ingest = session
+		.ingest_bridge_inbox(
+			inbox.display().to_string(),
+			folder.join("refused").display().to_string(),
+		)
+		.unwrap();
+	assert_eq!((ingest.taken, ingest.refused), (0, 3));
+	assert!(session.proposals().unwrap().is_empty());
+	assert_eq!(std::fs::read_to_string(&outside).unwrap(), proposal);
+	let reason = |name: &str| {
+		std::fs::read_to_string(folder.join("refused").join(format!("{name}.reason"))).unwrap()
+	};
+	assert_eq!(reason("link.json").trim(), "This isn't a plain file.");
+	assert_eq!(reason("pipe.json").trim(), "This isn't a plain file.");
+	assert!(
+		reason("huge.json").contains("KB"),
+		"{}",
+		reason("huge.json")
+	);
+}
+
+#[test]
+fn the_refused_folder_keeps_only_the_newest_fifty() {
+	let scratch = Scratch::new("prune");
+	let session = import(&scratch);
+	let folder = scratch.0.join("bridge").join(budget_id(&session));
+	std::fs::create_dir_all(&folder).unwrap();
+	let ingest = |count: usize, prefix: &str| {
+		for n in 0..count {
+			veritas_bridge::view::drop_in_inbox(&folder, &format!("{prefix}-{n:03}"), "{}")
+				.unwrap();
+		}
+		session
+			.ingest_bridge_inbox(
+				folder.join("inbox").display().to_string(),
+				folder.join("refused").display().to_string(),
+			)
+			.unwrap()
+	};
+	assert_eq!(ingest(30, "old").refused, 30);
+	std::thread::sleep(std::time::Duration::from_millis(20));
+	assert_eq!(ingest(40, "new").refused, 40);
+	let names: Vec<String> = std::fs::read_dir(folder.join("refused"))
+		.unwrap()
+		.map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+		.collect();
+	let files: Vec<&String> = names
+		.iter()
+		.filter(|name| !name.ends_with(".reason"))
+		.collect();
+	assert_eq!(files.len(), 50);
+	assert_eq!(names.len(), 100, "each kept file keeps its reason");
+	assert_eq!(
+		files.iter().filter(|name| name.starts_with("new-")).count(),
+		40,
+		"the newest are the ones kept"
+	);
 }

@@ -7,6 +7,7 @@
 use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::{Connection, OpenFlags, params};
 
@@ -84,6 +85,8 @@ pub struct View {
 	pub rows: Vec<ViewRow>,
 	pub statuses: Vec<StatusRow>,
 	pub pending_from_bridge: u32,
+	/// SNAP-0.10's notices as JSON, which the helper adds to its answers.
+	pub notices: String,
 }
 
 const SCHEMA: &str = "
@@ -115,14 +118,44 @@ fn sync_dir(dir: &Path) -> Result<(), ViewError> {
 	Ok(())
 }
 
+/// Each write gets its own temp file, so two writers never share one.
+fn temp_name() -> String {
+	static NEXT: AtomicU64 = AtomicU64::new(0);
+	format!(
+		".{VIEW_FILE}.{}.{}.tmp",
+		std::process::id(),
+		NEXT.fetch_add(1, Ordering::Relaxed)
+	)
+}
+
+/// The bridge folder exists only while the bridge is on (taking presence
+/// makes it), so a write never makes it again after it was turned off.
+fn bridge_is_on(folder: &Path) -> Result<(), ViewError> {
+	if folder.is_dir() {
+		Ok(())
+	} else {
+		Err(ViewError("The bridge for this budget is off.".to_owned()))
+	}
+}
+
 /// Writes a new version of the read model into `folder` and renames it over
 /// the old one.
 pub fn write(folder: &Path, view: &View) -> Result<(), ViewError> {
-	std::fs::create_dir_all(folder)?;
-	let temp = folder.join(format!(".{VIEW_FILE}.{}.tmp", std::process::id()));
-	let _ = std::fs::remove_file(&temp);
+	bridge_is_on(folder)?;
+	let temp = folder.join(temp_name());
+	let written = write_temp(&temp, view).and_then(|()| {
+		std::fs::rename(&temp, folder.join(VIEW_FILE))?;
+		sync_dir(folder)
+	});
+	if written.is_err() {
+		let _ = std::fs::remove_file(&temp);
+	}
+	written
+}
+
+fn write_temp(temp: &Path, view: &View) -> Result<(), ViewError> {
 	{
-		let mut db = Connection::open(&temp)?;
+		let mut db = Connection::open(temp)?;
 		db.execute_batch(SCHEMA)?;
 		db.pragma_update(None, "user_version", VERSION)?;
 		let tx = db.transaction()?;
@@ -132,6 +165,7 @@ pub fn write(folder: &Path, view: &View) -> Result<(), ViewError> {
 			("budgetId", view.budget_id.clone()),
 			("asOf", view.as_of.clone()),
 			("pendingFromBridge", view.pending_from_bridge.to_string()),
+			("notices", view.notices.clone()),
 		] {
 			tx.execute(
 				"INSERT INTO meta (key, value) VALUES (?1, ?2)",
@@ -176,9 +210,8 @@ pub fn write(folder: &Path, view: &View) -> Result<(), ViewError> {
 		tx.commit()?;
 		db.close().map_err(|(_, error)| ViewError::from(error))?;
 	}
-	File::open(&temp)?.sync_all()?;
-	std::fs::rename(&temp, folder.join(VIEW_FILE))?;
-	sync_dir(folder)
+	File::open(temp)?.sync_all()?;
+	Ok(())
 }
 
 /// Filters for the `transactions` tool. Dates are `YYYY-MM-DD`, inclusive.
@@ -333,8 +366,9 @@ impl Reader {
 /// The helper's half of the inbox: the proposal's JSON, written by temp file
 /// and rename so the app never reads half a file.
 pub fn drop_in_inbox(folder: &Path, id: &str, json: &str) -> Result<PathBuf, ViewError> {
+	bridge_is_on(folder)?;
 	let inbox = folder.join(INBOX);
-	std::fs::create_dir_all(&inbox)?;
+	make_inside(&inbox)?;
 	let temp = inbox.join(format!(".{id}.json.tmp"));
 	let target = inbox.join(format!("{id}.json"));
 	{
@@ -345,6 +379,19 @@ pub fn drop_in_inbox(folder: &Path, id: &str, json: &str) -> Result<PathBuf, Vie
 	std::fs::rename(&temp, &target)?;
 	sync_dir(&inbox)?;
 	Ok(target)
+}
+
+/// Makes `inbox/` or `refused/` inside a bridge folder that exists, and
+/// never the bridge folder itself.
+pub fn make_inside(dir: &Path) -> Result<(), ViewError> {
+	match std::fs::create_dir(dir) {
+		Ok(()) => Ok(()),
+		Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+		Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+			Err(ViewError("The bridge for this budget is off.".to_owned()))
+		}
+		Err(error) => Err(error.into()),
+	}
 }
 
 /// A budget id as the bridge accepts it, so it is safe as a folder name.
@@ -365,7 +412,59 @@ mod tests {
 			std::process::id()
 		));
 		let _ = std::fs::remove_dir_all(&path);
+		std::fs::create_dir_all(&path).unwrap();
 		path
+	}
+
+	fn small_view(as_of: &str) -> View {
+		View {
+			budget_id: "b-1".to_owned(),
+			as_of: as_of.to_owned(),
+			snapshot: "{}".to_owned(),
+			rows: (0..200)
+				.map(|n| row(&format!("t{n}"), "2026-12-01", "a1", "c1", "x"))
+				.collect(),
+			statuses: Vec::new(),
+			pending_from_bridge: 0,
+			notices: "{}".to_owned(),
+		}
+	}
+
+	#[test]
+	fn a_bridge_turned_off_is_never_made_again_by_a_write_or_a_proposal() {
+		let folder = scratch("off");
+		std::fs::remove_dir_all(&folder).unwrap();
+		assert!(write(&folder, &small_view("a")).is_err());
+		assert!(drop_in_inbox(&folder, "p1", "{}").is_err());
+		assert!(!folder.exists());
+	}
+
+	#[test]
+	fn two_writers_at_once_never_share_a_temp_file() {
+		let folder = scratch("parallel");
+		std::thread::scope(|scope| {
+			for writer in 0..4 {
+				let folder = &folder;
+				scope.spawn(move || {
+					for n in 0..15 {
+						write(folder, &small_view(&format!("{writer}-{n}"))).unwrap();
+					}
+				});
+			}
+			scope.spawn(|| {
+				for _ in 0..60 {
+					if let Ok(reader) = Reader::open(&folder) {
+						assert_eq!(reader.all_transactions().unwrap().len(), 200);
+					}
+				}
+			});
+		});
+		let left: Vec<_> = std::fs::read_dir(&folder)
+			.unwrap()
+			.flatten()
+			.map(|entry| entry.file_name())
+			.collect();
+		assert_eq!(left, [std::ffi::OsString::from(VIEW_FILE)]);
 	}
 
 	fn row(id: &str, date: &str, account: &str, category: &str, search: &str) -> ViewRow {
@@ -401,6 +500,7 @@ mod tests {
 				changes: "[]".to_owned(),
 			}],
 			pending_from_bridge: 1,
+			notices: "{}".to_owned(),
 		};
 		write(&folder, &view).unwrap();
 		write(&folder, &view).unwrap();

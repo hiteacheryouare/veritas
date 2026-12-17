@@ -90,13 +90,13 @@ fn as_of(text: &str) -> Result<(), CoreError> {
 		})
 }
 
-pub(crate) fn export<B: veritas_session::Backend>(
+fn redacted<B: veritas_session::Backend>(
 	session: &mut veritas_session::Session<B>,
 	options: &AiSnapshotOptions,
 	today: veritas_domain::CivilDate,
 	as_of_text: &str,
 	cap: usize,
-) -> Result<AiSnapshotExport, CoreError> {
+) -> Result<value::Snapshot, CoreError> {
 	as_of(as_of_text)?;
 	if let Some(months) = options.transaction_months
 		&& !(1..=MAX_TRANSACTION_MONTHS).contains(&months)
@@ -107,6 +107,32 @@ pub(crate) fn export<B: veritas_session::Backend>(
 	}
 	let mut snapshot = build::build(session, options, today, as_of_text, cap)?;
 	redact::apply(&mut snapshot)?;
+	Ok(snapshot)
+}
+
+/// The bridge's copy: the snapshot JSON and its SNAP-0.10 notices.
+pub(crate) fn export_for_bridge<B: veritas_session::Backend>(
+	session: &mut veritas_session::Session<B>,
+	options: &AiSnapshotOptions,
+	today: veritas_domain::CivilDate,
+	as_of_text: &str,
+	cap: usize,
+) -> Result<(String, serde_json::Value), CoreError> {
+	let snapshot = redacted(session, options, today, as_of_text, cap)?;
+	Ok((
+		json::render(&snapshot)?,
+		conventions::bridge_notices(&snapshot),
+	))
+}
+
+pub(crate) fn export<B: veritas_session::Backend>(
+	session: &mut veritas_session::Session<B>,
+	options: &AiSnapshotOptions,
+	today: veritas_domain::CivilDate,
+	as_of_text: &str,
+	cap: usize,
+) -> Result<AiSnapshotExport, CoreError> {
+	let snapshot = redacted(session, options, today, as_of_text, cap)?;
 	let json = json::render(&snapshot)?;
 	let listed = snapshot
 		.transactions

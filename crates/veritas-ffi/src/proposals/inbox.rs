@@ -243,9 +243,12 @@ pub(crate) fn ingest_bridge_text<B: Backend>(
 	})])
 }
 
+/// How many refused files `refused/` keeps, newest first.
+pub(crate) const KEEP_REFUSED: usize = 50;
+
 fn refuse(file: &Path, refused: &Path, reason: &str) -> Result<(), CoreError> {
 	let io = |error: std::io::Error| CoreError::Internal(format!("the inbox folder: {error}"));
-	std::fs::create_dir_all(refused).map_err(io)?;
+	veritas_bridge::view::make_inside(refused).map_err(|error| CoreError::Io(error.0))?;
 	let Some(name) = file.file_name() else {
 		return Ok(());
 	};
@@ -254,6 +257,61 @@ fn refuse(file: &Path, refused: &Path, reason: &str) -> Result<(), CoreError> {
 	let mut reason_name = name.to_os_string();
 	reason_name.push(".reason");
 	std::fs::write(refused.join(reason_name), format!("{reason}\n")).map_err(io)
+}
+
+fn prune_refused(refused: &Path) {
+	let Ok(entries) = std::fs::read_dir(refused) else {
+		return;
+	};
+	let mut files: Vec<(std::time::SystemTime, std::path::PathBuf)> = entries
+		.filter_map(Result::ok)
+		.map(|entry| entry.path())
+		.filter(|path| path.extension().is_none_or(|ext| ext != "reason"))
+		.map(|path| {
+			let modified = std::fs::symlink_metadata(&path)
+				.and_then(|meta| meta.modified())
+				.unwrap_or(std::time::UNIX_EPOCH);
+			(modified, path)
+		})
+		.collect();
+	files.sort_by(|a, b| b.cmp(a));
+	for (_, path) in files.into_iter().skip(KEEP_REFUSED) {
+		let mut reason = path.clone().into_os_string();
+		reason.push(".reason");
+		let _ = std::fs::remove_file(&path);
+		let _ = std::fs::remove_file(reason);
+	}
+}
+
+#[cfg(target_os = "macos")]
+const NO_FOLLOW_NO_WAIT: i32 = 0x0100 | 0x0004;
+#[cfg(target_os = "linux")]
+const NO_FOLLOW_NO_WAIT: i32 = 0o400_000 | 0o4_000;
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+const NO_FOLLOW_NO_WAIT: i32 = 0;
+
+/// Reads an inbox file without following a link or waiting on a pipe, and
+/// never more than one byte past the size limit.
+fn read_inbox_file(file: &Path) -> Result<Vec<u8>, String> {
+	use std::io::Read;
+	use std::os::unix::fs::OpenOptionsExt;
+	let opened = std::fs::OpenOptions::new()
+		.read(true)
+		.custom_flags(NO_FOLLOW_NO_WAIT)
+		.open(file)
+		.map_err(|_| "This isn't a plain file.".to_owned())?;
+	if !opened.metadata().is_ok_and(|meta| meta.is_file()) {
+		return Err("This isn't a plain file.".to_owned());
+	}
+	let mut bytes = Vec::new();
+	opened
+		.take(MAX_BYTES as u64 + 1)
+		.read_to_end(&mut bytes)
+		.map_err(|error| format!("Veritas couldn't read this file: {error}"))?;
+	if bytes.len() > MAX_BYTES {
+		return Err(proposal::Refusal::TooLarge.message());
+	}
+	Ok(bytes)
 }
 
 pub(super) fn ingest_folder<B: Backend>(
@@ -289,7 +347,7 @@ pub(super) fn ingest_folder<B: Backend>(
 		} else if meta.len() > MAX_BYTES as u64 {
 			Err(proposal::Refusal::TooLarge.message())
 		} else {
-			match std::fs::read(&file) {
+			match read_inbox_file(&file) {
 				Ok(bytes) => match String::from_utf8(bytes) {
 					Ok(text) => ingest_bridge_text(
 						session,
@@ -300,7 +358,7 @@ pub(super) fn ingest_folder<B: Backend>(
 					.map_err(|error| error.to_string()),
 					Err(_) => Err("This file isn't text.".to_owned()),
 				},
-				Err(error) => Err(format!("Veritas couldn't read this file: {error}")),
+				Err(reason) => Err(reason),
 			}
 		};
 		match outcome {
@@ -314,6 +372,9 @@ pub(super) fn ingest_folder<B: Backend>(
 				refused_count += 1;
 			}
 		}
+	}
+	if refused_count > 0 {
+		prune_refused(refused);
 	}
 	Ok(super::BridgeIngest {
 		taken,
