@@ -50,12 +50,15 @@ public struct StatementLine: Identifiable, Hashable, Sendable {
 	/// Headings have none.
 	public let amount: Int64?
 	public let style: Style
+	/// A muted line under the title: a valued account's "Updated {date}" (VAL-5.3).
+	public let caption: String?
 
-	public init(id: String, title: String, amount: Int64? = nil, style: Style) {
+	public init(id: String, title: String, amount: Int64? = nil, style: Style, caption: String? = nil) {
 		self.id = id
 		self.title = title
 		self.amount = amount
 		self.style = style
+		self.caption = caption
 	}
 }
 
@@ -329,7 +332,7 @@ public final class StatementsModel {
 				let name = section.groupName ?? ungrouped
 				lines.append(StatementLine(id: "\(id).group.\(group)", title: name, style: .group))
 				for account in section.accounts {
-					lines.append(StatementLine(id: "account.\(account.accountId)", title: accountTitle(account), amount: account.amount, style: .line))
+					lines.append(StatementLine(id: "account.\(account.accountId)", title: accountTitle(account), amount: account.amount, style: .line, caption: account.updatedCaption))
 				}
 				if section.accounts.count > 1 {
 					lines.append(StatementLine(id: "\(id).subtotal.\(group)", title: "Total \(lowercasedFirstWord(name))", amount: section.total, style: .subtotal))

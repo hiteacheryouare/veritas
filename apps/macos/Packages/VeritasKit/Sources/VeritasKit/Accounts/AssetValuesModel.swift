@@ -1,0 +1,292 @@
+import Foundation
+import Observation
+import VeritasCore
+
+public extension ValueCadence {
+	static let choices: [ValueCadence] = [.off, .monthly, .quarterly, .yearly]
+
+	var title: String {
+		switch self {
+		case .off: "Off"
+		case .monthly: "Monthly"
+		case .quarterly: "Quarterly"
+		case .yearly: "Yearly"
+		}
+	}
+}
+
+public extension ValueSource {
+	var title: String {
+		switch self {
+		case .manual: "Entered"
+		case .statement: "Statement"
+		case .import: "From the file"
+		}
+	}
+}
+
+public extension MoneyFormat {
+	/// VAL-12.4: "+$300.00" and "-$100.00". Zero has no sign.
+	func signedCurrency(_ minorUnits: Int64) -> String {
+		minorUnits > 0 ? "+" + currency(minorUnits) : currency(minorUnits)
+	}
+}
+
+/// A valued account's stated values, its cadence and its badge (VAL-6, VAL-12).
+@MainActor
+@Observable
+public final class AssetValuesModel {
+	public let accountID: String
+	public private(set) var status: AssetValueStatus?
+	public private(set) var values: [AssetValue] = []
+	public private(set) var problem: String?
+
+	@ObservationIgnored private let workspace: WorkspaceModel
+	@ObservationIgnored private let today: () -> String
+
+	public init(workspace: WorkspaceModel, accountID: String, today: @escaping () -> String = { WorkspaceModel.today() }) {
+		self.workspace = workspace
+		self.accountID = accountID
+		self.today = today
+	}
+
+	public var format: MoneyFormat { workspace.format }
+	public var isReadOnly: Bool { workspace.readOnly != nil }
+	/// Update value is offered only where VAL-2.1 allows a value.
+	public var canUpdate: Bool { status?.eligible == true && !isReadOnly }
+	public var hasValues: Bool { !values.isEmpty }
+	/// The stated values' dates, for the balance graph's markers (VAL-6.2).
+	public var markedDates: Set<String> { Set(values.map(\.date)) }
+
+	public func load() async {
+		let id = accountID
+		let today = today()
+		guard let found = await workspace.report({ try await $0.assetValueStatus(id, today: today) }) else { return }
+		status = found
+		values = await workspace.report { try await $0.assetValues(id) } ?? []
+	}
+
+	public func editor(_ value: AssetValue? = nil) -> AssetValueEditorModel {
+		AssetValueEditorModel(workspace: workspace, accountID: accountID, accountName: status?.accountName ?? "", editing: value, today: today())
+	}
+
+	public func setCadence(_ cadence: ValueCadence) async {
+		guard status?.cadence != cadence else { return }
+		problem = nil
+		if await workspace.perform(.setAssetValueCadence(accountId: accountID, cadence: cadence), inline: { problem = $0 }) {
+			await load()
+		}
+	}
+
+	/// VAL-3.4's prompt and VAL-2.7's line, read before Delete is confirmed.
+	public func deletion(_ value: AssetValue) async -> AssetValueDelete? {
+		let today = today()
+		return await workspace.report { try await $0.assetValueDeletePreview(value.id, today: today) }
+	}
+
+	@discardableResult
+	public func delete(_ value: AssetValue) async -> Bool {
+		problem = nil
+		let done = await workspace.perform(.deleteAssetValue(valueId: value.id), inline: { problem = $0 })
+		if done { await load() }
+		return done
+	}
+}
+
+/// The "Update value: {account}" sheet (VAL-12.4), for a new value or an edit
+/// of one. The figures and the effect line come from the core (VAL-8.3, VAL-2.7).
+@MainActor
+@Observable
+public final class AssetValueEditorModel: Identifiable {
+	public let id = UUID()
+	public let accountID: String
+	public let accountName: String
+	public let editing: AssetValue?
+	public var date: Date {
+		didSet { schedulePreview() }
+	}
+	public let amount: AmountFieldModel
+	public var note: String
+	public private(set) var preview: AssetValuePreview?
+	public private(set) var problem: String?
+
+	@ObservationIgnored private let workspace: WorkspaceModel
+	@ObservationIgnored private let today: String
+	@ObservationIgnored private var previewTask: Task<Void, Never>?
+
+	public init(workspace: WorkspaceModel, accountID: String, accountName: String, editing: AssetValue?, today: String, reader: any AmountReader = CoreAmountReader()) {
+		self.workspace = workspace
+		self.accountID = accountID
+		self.accountName = accountName
+		self.editing = editing
+		self.today = today
+		date = editing.flatMap { CivilDate.date($0.date) } ?? CivilDate.date(today) ?? AppClock.shared.now
+		amount = AmountFieldModel(amount: editing?.value ?? 0, style: workspace.numberStyle, reader: reader)
+		if editing == nil { amount.type("") }
+		note = editing?.note ?? ""
+	}
+
+	public var title: String { "Update value: \(accountName)" }
+	public var format: MoneyFormat { workspace.format }
+	public var dateText: String { CivilDate.text(date) }
+	public var latestDate: Date { CivilDate.date(today) ?? AppClock.shared.now }
+
+	/// Called as the amount is typed, so the lines follow the field.
+	public func amountChanged() { schedulePreview() }
+
+	private func schedulePreview() {
+		previewTask?.cancel()
+		previewTask = Task { [weak self] in
+			try? await Task.sleep(for: .milliseconds(150))
+			guard !Task.isCancelled else { return }
+			await self?.refreshPreview()
+		}
+	}
+
+	public func refreshPreview() async {
+		guard let value = await amount.peek() else {
+			preview = nil
+			return
+		}
+		let request = (accountID, dateText, value, editing?.id, today)
+		do {
+			preview = try await workspace.quietly {
+				try await $0.assetValuePreview(request.0, date: request.1, value: request.2, editing: request.3, today: request.4)
+			}
+			problem = nil
+		} catch {
+			preview = nil
+			if case .inline(let message) = ErrorPresentation(error) { problem = message }
+		}
+	}
+
+	@discardableResult
+	public func save() async -> Bool {
+		guard let value = await amount.commit() else {
+			problem = amount.problem
+			return false
+		}
+		problem = nil
+		let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+		let note = trimmed.isEmpty ? nil : trimmed
+		let command: Command = if let editing {
+			.editAssetValue(valueId: editing.id, date: dateText, value: value, note: note, today: today)
+		} else {
+			.setAssetValue(accountId: accountID, date: dateText, value: value, note: note, today: today)
+		}
+		return await workspace.perform(command, inline: { problem = $0 })
+	}
+}
+
+/// "Update values": one row per account past its update date (VAL-12.4).
+/// A blank or skipped row is not saved; the rest are one undo step.
+@MainActor
+@Observable
+public final class UpdateAllValuesModel: Identifiable {
+	@MainActor
+	@Observable
+	public final class Row: Identifiable {
+		public let status: AssetValueStatus
+		public let field: AmountFieldModel
+		public var skipped = false
+
+		init(status: AssetValueStatus, style: NumberStyle, reader: any AmountReader) {
+			self.status = status
+			field = AmountFieldModel(amount: 0, style: style, reader: reader)
+			field.type("")
+		}
+
+		public nonisolated var id: String { status.accountId }
+		public var isBlank: Bool { field.text.trimmingCharacters(in: .whitespaces).isEmpty }
+	}
+
+	public let id = UUID()
+	public private(set) var rows: [Row] = []
+	public private(set) var hasLoaded = false
+	public private(set) var problem: String?
+
+	@ObservationIgnored private let workspace: WorkspaceModel
+	@ObservationIgnored private let today: String
+	@ObservationIgnored private let reader: any AmountReader
+
+	public init(workspace: WorkspaceModel, today: String = WorkspaceModel.today(), reader: any AmountReader = CoreAmountReader()) {
+		self.workspace = workspace
+		self.today = today
+		self.reader = reader
+	}
+
+	public var format: MoneyFormat { workspace.format }
+
+	public func load() async {
+		let today = today
+		let found = await workspace.report { try await $0.overdueAssetValues(today: today) } ?? []
+		let style = workspace.numberStyle
+		rows = found.map { Row(status: $0, style: style, reader: reader) }
+		hasLoaded = true
+	}
+
+	/// "{value} on {date}", the row's last stated value.
+	public func lastLine(_ row: Row) -> String? {
+		guard let value = row.status.latestValue, let date = row.status.latestDate else { return nil }
+		return "\(format.currency(value)) on \(RegisterDates.full(date))"
+	}
+
+	@discardableResult
+	public func save() async -> Bool {
+		var values: [AccountValue] = []
+		for row in rows where !row.skipped && !row.isBlank {
+			guard let value = await row.field.commit() else {
+				problem = "\(row.status.accountName): \(row.field.problem ?? "Can't read the amount.")"
+				return false
+			}
+			values.append(AccountValue(accountId: row.status.accountId, value: value))
+		}
+		problem = nil
+		guard !values.isEmpty else { return true }
+		return await workspace.perform(.updateAssetValues(values: values, today: today), inline: { problem = $0 })
+	}
+}
+
+/// Which off-budget accounts take a value and which are past their update
+/// date, for the Accounts screen's badges, menus and "Update all values…".
+@MainActor
+@Observable
+public final class ValuedAccountsModel {
+	public private(set) var statuses: [String: AssetValueStatus] = [:]
+	public private(set) var overdue: [AssetValueStatus] = []
+
+	@ObservationIgnored private let workspace: WorkspaceModel
+	@ObservationIgnored private let today: () -> String
+
+	public init(workspace: WorkspaceModel, today: @escaping () -> String = { WorkspaceModel.today() }) {
+		self.workspace = workspace
+		self.today = today
+	}
+
+	public func load(_ accountIDs: [String]) async {
+		let today = today()
+		let loaded = await workspace.report { session in
+			var found: [String: AssetValueStatus] = [:]
+			for id in accountIDs {
+				found[id] = try await session.assetValueStatus(id, today: today)
+			}
+			return (found, try await session.overdueAssetValues(today: today))
+		}
+		guard let loaded else { return }
+		(statuses, overdue) = loaded
+	}
+
+	public func canUpdate(_ accountID: String) -> Bool {
+		statuses[accountID]?.eligible == true && workspace.readOnly == nil
+	}
+
+	public func badge(_ accountID: String) -> String? { statuses[accountID]?.badge }
+}
+
+/// The register's date words, shared by Kit models that write a date into a line.
+public enum RegisterDates {
+	public static func full(_ date: String) -> String {
+		guard let value = CivilDate.date(date) else { return date }
+		return value.formatted(.dateTime.month(.abbreviated).day().year())
+	}
+}

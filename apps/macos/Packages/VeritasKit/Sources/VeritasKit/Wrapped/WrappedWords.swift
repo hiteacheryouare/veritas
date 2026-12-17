@@ -4,6 +4,15 @@ import VeritasCore
 /// Percentages, counts and dates as Wrapped writes them.
 public enum WrappedWords {
 	public static let notApplicable = "n/a"
+
+	/// VAL-13.1, written only from the report's `assetsPastUpdateAtEnd`.
+	public static func pastUpdate(_ count: UInt32) -> String? {
+		switch count {
+		case 0: nil
+		case 1: "1 asset value was past its update date at year end."
+		default: "\(count) asset values were past their update date at year end."
+		}
+	}
 	static let minus = "\u{2212}"
 
 	/// Tenths of a percent: 430 is "43.0%", -3 is "−0.3%".

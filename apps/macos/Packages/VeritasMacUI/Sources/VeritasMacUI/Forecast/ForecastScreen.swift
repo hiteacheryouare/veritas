@@ -109,11 +109,16 @@ private struct ForecastHero: View {
 					}
 					.accessibilityElement(children: .combine)
 					.accessibilityIdentifier("forecast.band")
-					MethodInfo(notes: ForecastWords.method(forecast.bandMethod) + (forecast.history.isEmpty ? [] : [ForecastWords.historyNote]))
+					MethodInfo(notes: ForecastWords.method(forecast.bandMethod, valuedAccounts: model.assetValueNote != nil) + (forecast.history.isEmpty ? [] : [ForecastWords.historyNote]))
 				}
 			}
 			ForEach([forecast.notForecastNote, forecast.assetPurchaseNote].compactMap { $0 }, id: \.self) { note in
 				Text(note).foregroundStyle(.textSecondary)
+			}
+			if let note = model.assetValueNote {
+				Text(note)
+					.foregroundStyle(.textSecondary)
+					.accessibilityIdentifier("forecast.assetValues")
 			}
 		}
 	}

@@ -16,10 +16,14 @@ struct AccountsScreen: View {
 	@State private var choosingPicture: AccountDetail?
 	@State private var loanTerms: (account: AccountDetail, model: LoanTermsModel)?
 	@State private var typing: AccountTypeModel?
+	@State private var valued: ValuedAccountsModel
+	@State private var valueEditor: AssetValueEditorModel?
+	@State private var updatingAll: UpdateAllValuesModel?
 
 	init(workspace: WorkspaceModel, model: AccountsModel? = nil) {
 		self.workspace = workspace
 		_model = State(initialValue: model ?? AccountsModel(workspace: workspace))
+		_valued = State(initialValue: ValuedAccountsModel(workspace: workspace))
 	}
 
 	var body: some View {
@@ -38,6 +42,14 @@ struct AccountsScreen: View {
 		.background(.surfaceWindow)
 		.toolbar {
 			ToolbarItemGroup(placement: .primaryAction) {
+				if !valued.overdue.isEmpty, !model.isReadOnly {
+					Button {
+						updatingAll = UpdateAllValuesModel(workspace: workspace)
+					} label: {
+						Label("Update all values…", systemImage: "pencil.and.list.clipboard")
+					}
+					.accessibilityIdentifier("accounts.updateAllValues")
+				}
 				Button {
 					isManagingPayees = true
 				} label: {
@@ -56,7 +68,11 @@ struct AccountsScreen: View {
 		}
 		.sheet(isPresented: $isCreating) { NewAccountSheet(model: model) }
 		.sheet(isPresented: $isManagingPayees) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
-		.sheet(item: $closing) { CloseAccountSheet(model: model, account: $0) }
+		.sheet(item: $closing) { account in
+			CloseAccountSheet(model: model, account: account, values: AssetValuesModel(workspace: workspace, accountID: account.id))
+		}
+		.sheet(item: $valueEditor) { UpdateValueSheet(model: $0, delete: nil) }
+		.sheet(item: $updatingAll) { UpdateAllValuesSheet(model: $0) }
 		.sheet(item: Binding(get: { model.flipConfirm }, set: { if $0 == nil { model.cancelFlip() } })) { OffBudgetFlipSheet(model: model, confirm: $0) }
 		.sheet(item: $typing, onDismiss: { Task { await model.load() } }) { AccountTypeSheet(model: $0) }
 		.sheet(item: $choosingPicture) { account in
@@ -76,7 +92,10 @@ struct AccountsScreen: View {
 		.popover(item: $noting) { account in
 			NotePrompt(text: account.note ?? "") { text in await model.setNote(account.id, text) }
 		}
-		.task(id: workspace.changeCount) { await model.load() }
+		.task(id: workspace.changeCount) {
+			await model.load()
+			await valued.load(model.offBudget.map(\.id))
+		}
 		.containerIdentifier("screen.accounts")
 	}
 
@@ -98,6 +117,7 @@ struct AccountsScreen: View {
 						Divider().padding(.leading, Spacing.s4)
 						AccountRow(
 							account: account, format: model.format, shown: workspace.identities.shown(forAccount: account.id, name: account.name),
+							badge: valued.badge(account.id),
 							editNote: { if !model.isReadOnly { noting = account } }
 						) {
 							workspace.go(to: .account(id: account.id), arrival: .drill)
@@ -144,6 +164,11 @@ struct AccountsScreen: View {
 			if let terms = model.loans[account.id] {
 				Button("Loan Details…") { loanTerms = (account, model.loanTermsEditor(terms)) }
 			}
+			if valued.canUpdate(account.id) {
+				Button("Update Value…") {
+					valueEditor = AssetValueEditorModel(workspace: workspace, accountID: account.id, accountName: account.name, editing: nil, today: WorkspaceModel.today())
+				}
+			}
 			Button("Close Account…") { closing = account }
 		} else {
 			Button("Reopen Account") { Task { await model.reopen(account.id) } }
@@ -155,6 +180,7 @@ private struct AccountRow: View {
 	let account: AccountDetail
 	let format: MoneyFormat
 	let shown: AccountIdentityShown
+	let badge: String?
 	let editNote: () -> Void
 	let open: () -> Void
 
@@ -170,6 +196,9 @@ private struct AccountRow: View {
 				if let note = account.note {
 					NoteIndicator(note: note, edit: editNote)
 				}
+				if let badge {
+					ValueBadge(text: badge)
+				}
 				Spacer()
 				figure(account.cleared, weight: .regular)
 				figure(account.uncleared, weight: .regular)
@@ -182,7 +211,7 @@ private struct AccountRow: View {
 		.buttonStyle(.plain)
 		.foregroundStyle(account.closed ? Color.textSecondary : Color.textPrimary)
 		.accessibilityElement(children: .ignore)
-		.accessibilityLabel("\(account.name), balance \(format.amount(account.total)), cleared \(format.amount(account.cleared)), uncleared \(format.amount(account.uncleared))\(account.note.map { ", note: " + $0 } ?? "")")
+		.accessibilityLabel("\(account.name), balance \(format.amount(account.total)), cleared \(format.amount(account.cleared)), uncleared \(format.amount(account.uncleared))\(badge.map { ", " + $0 } ?? "")\(account.note.map { ", note: " + $0 } ?? "")")
 		.accessibilityAddTraits(.isButton)
 		.accessibilityIdentifier("account.\(account.id)")
 	}
@@ -294,7 +323,14 @@ private struct NewAccountSheet: View {
 private struct CloseAccountSheet: View {
 	let model: AccountsModel
 	let account: AccountDetail
+	let values: AssetValuesModel
 	@State private var destination: String?
+	@State private var closingDate = CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now
+	@State private var closingValue = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader())
+	@State private var problem: String?
+
+	/// VAL-2.6: a valued account with a balance closes on a stated value instead of a transfer.
+	private var needsValue: Bool { values.hasValues && account.total != 0 }
 	@State private var category: String?
 	@State private var envelopes: [EnvelopeGroup] = []
 	@Environment(\.dismiss) private var dismiss
@@ -303,7 +339,27 @@ private struct CloseAccountSheet: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			Text("Close \(account.name)?").font(.text(.title, weight: .semibold))
-			if account.total != 0 {
+			if needsValue {
+				Text("Enter its value on the closing date (0 if gone).")
+				GroupedRows {
+					LabeledRow("Date") {
+						DatePicker("Date", selection: $closingDate, in: ...(CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now), displayedComponents: .date)
+							.labelsHidden()
+							.accessibilityIdentifier("closeAccount.valueDate")
+					}
+					Divider()
+					LabeledRow("Value") {
+						AmountTextField(field: closingValue, takesFocus: true) { _ in }
+							.frame(width: 140)
+							.accessibilityIdentifier("closeAccount.value")
+					}
+				}
+				if let problem {
+					Text(problem)
+						.foregroundStyle(Color.moneyOverspent)
+						.accessibilityIdentifier("closeAccount.problem")
+				}
+			} else if account.total != 0 {
 				Text("\(model.format.currency(account.total)) is in it. Move it to")
 				Picker("Move it to", selection: $destination) {
 					Text("Choose an account").tag(String?.none)
@@ -324,15 +380,26 @@ private struct CloseAccountSheet: View {
 				Button("Cancel", role: .cancel) { dismiss() }
 					.keyboardShortcut(.cancelAction)
 				Button("Close Account", role: .destructive) {
-					Task { if await model.close(account.id, transferTo: destination, category: category) { dismiss() } }
+					Task {
+						if needsValue {
+							guard let value = await closingValue.commit() else {
+								problem = closingValue.problem
+								return
+							}
+							if await model.closeValued(account.id, date: CivilDate.text(closingDate), value: value, inline: { problem = $0 }) { dismiss() }
+						} else if await model.close(account.id, transferTo: destination, category: category) {
+							dismiss()
+						}
+					}
 				}
-				.disabled(account.total != 0 && destination == nil)
+				.disabled(!needsValue && account.total != 0 && destination == nil)
 				.accessibilityIdentifier("closeAccount.close")
 			}
 		}
 		.padding(Spacing.s5)
 		.frame(width: 440)
 		.task {
+			await values.load()
 			envelopes = await model.envelopes()
 		}
 		.containerIdentifier("sheet.closeAccount")

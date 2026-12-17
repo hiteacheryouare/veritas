@@ -142,6 +142,15 @@ public final class AccountsModel {
 		await run(.closeAccount(accountId: id, transferToAccountId: transferTo, categoryId: category))
 	}
 
+	/// VAL-2.6: a valued account with a balance closes on a stated value,
+	/// written in the close's undo step. The core's refusal shows inline.
+	@discardableResult
+	public func closeValued(_ id: String, date: String, value: Int64, inline: (String) -> Void) async -> Bool {
+		let done = await workspace.perform(.closeValuedAccount(accountId: id, date: date, value: value, today: WorkspaceModel.today()), inline: inline)
+		if done { await load() }
+		return done
+	}
+
 	/// This month's spending envelopes, for a close that takes money off budget.
 	public func envelopes() async -> [EnvelopeGroup] {
 		let month = Month(date: WorkspaceModel.today()) ?? Month(year: 2026, month: 1)

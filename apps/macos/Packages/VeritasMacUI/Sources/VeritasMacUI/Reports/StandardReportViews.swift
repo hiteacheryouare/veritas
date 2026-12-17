@@ -29,6 +29,12 @@ struct StandardReportView: View {
 					.frame(height: 220)
 				}
 				RowsTable(headings: model.headings, rows: model.netWorthRows, format: model.format, id: "standard.netWorth")
+				if let footnote = model.pastUpdateFootnote {
+					Text(footnote)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.accessibilityIdentifier("standard.netWorth.pastUpdate")
+				}
 			case .cashFlow:
 				RowsTable(headings: model.cashFlowHeadings, rows: model.cashFlowRows, format: model.format, id: "standard.cashFlow")
 			case .spendingByCategory:

@@ -118,7 +118,9 @@ public struct ForecastWords: Sendable {
 
 	/// FC-4's method detail and FC-3's non-cash assumption, shown on request
 	/// beside the band label rather than as a caption.
-	public static func method(_ band: ForecastBandMethod) -> [String] {
+	/// With a valued account, VAL-7.2's line under the projection is the
+	/// non-cash note, so FC-3's own line is left out (`valuedAccounts`).
+	public static func method(_ band: ForecastBandMethod, valuedAccounts: Bool = false) -> [String] {
 		let range: [String] = switch band {
 		case .residuals: [
 			"The range comes from how far past months' forecasts missed, from the 10th to the 90th percentile.",
@@ -134,10 +136,8 @@ public struct ForecastWords: Sendable {
 			"It covers category baselines only. Bills and income schedules count at their expected amount, About and Between amounts included.",
 			"Yearly costs such as gifts or insurance can fall outside it unless a yearly bill makes them known."
 		]
-		return range + covers + [
-			"Revaluations, adjustments and starting balances are taken as zero.",
-			"No market return or inflation is assumed unless a what-if adds it."
-		]
+		let nonCash = valuedAccounts ? [] : ["Revaluations, adjustments and starting balances are taken as zero."]
+		return range + covers + nonCash + ["No market return or inflation is assumed unless a what-if adds it."]
 	}
 
 	/// FC-3: the chart's past is the net worth report's, and that includes

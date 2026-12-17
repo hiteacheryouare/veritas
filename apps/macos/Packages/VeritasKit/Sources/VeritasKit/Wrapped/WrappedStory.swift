@@ -444,6 +444,12 @@ private struct WrappedStoryWriter {
 		} else {
 			moment = WrappedMoment(kind: .netWorth, figure: (change > 0 ? "+" : "") + money(change))
 			moment.detail = "From \(money(report.netWorthStart)) at the start of \(report.year) to \(money(report.netWorthEnd)) on \(WrappedWords.day(report.last))."
+			if report.changesInAssetValue != 0 {
+				moment.detail? += " Changes in asset value: \(report.changesInAssetValue > 0 ? "+" : "")\(money(report.changesInAssetValue))."
+			}
+		}
+		if let pastUpdate = WrappedWords.pastUpdate(report.assetsPastUpdateAtEnd) {
+			moment.detail = [moment.detail, pastUpdate].compactMap(\.self).joined(separator: " ")
 		}
 		moment.line = change > 0 ? "Net worth went up." : change < 0 ? "Net worth went down." : "Net worth held steady."
 		let points: [WrappedMoment.Point]

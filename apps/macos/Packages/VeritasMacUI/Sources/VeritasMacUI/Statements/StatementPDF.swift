@@ -226,7 +226,11 @@ enum StatementPDF {
 	}
 
 	static func height(_ line: StatementLine, after previous: StatementLine.Style?) -> CGFloat {
-		PaperMetrics.spaceAbove(line.style, after: previous) + lineHeight(rowFont(line.style)) + PaperMetrics.rowPadding * 2
+		PaperMetrics.spaceAbove(line.style, after: previous) + lineHeight(rowFont(line.style)) + PaperMetrics.rowPadding * 2 + captionHeight(line)
+	}
+
+	private static func captionHeight(_ line: StatementLine) -> CGFloat {
+		line.caption == nil ? 0 : lineHeight(font(PaperMetrics.captionSize))
 	}
 
 	private static func drawHeader(_ document: StatementDocument) -> CGFloat {
@@ -254,6 +258,11 @@ enum StatementPDF {
 			let text = NSAttributedString(string: format.statement(amount), attributes: [.font: rowFont, .foregroundColor: ink])
 			text.draw(at: CGPoint(x: right - text.size().width, y: textTop))
 		}
+		if let caption = line.caption {
+			let captionFont = font(PaperMetrics.captionSize)
+			NSAttributedString(string: caption, attributes: [.font: captionFont, .foregroundColor: secondary])
+				.draw(with: CGRect(x: left + PaperMetrics.indent(line.style, hasGroups: hasGroups), y: textTop + lineHeight(titleFont), width: titleWidth, height: lineHeight(captionFont)), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+		}
 		switch line.style {
 		case .subtotal:
 			rule(from: amountLeft, to: right, y: rowTop + 0.5, width: 1, color: ink.withAlphaComponent(PaperMetrics.ruleOpacity))
@@ -266,7 +275,7 @@ enum StatementPDF {
 		default:
 			break
 		}
-		return rowTop + lineHeight(rowFont) + PaperMetrics.rowPadding * 2
+		return rowTop + lineHeight(rowFont) + PaperMetrics.rowPadding * 2 + captionHeight(line)
 	}
 
 	private static func noticeText(_ notice: String) -> NSAttributedString {

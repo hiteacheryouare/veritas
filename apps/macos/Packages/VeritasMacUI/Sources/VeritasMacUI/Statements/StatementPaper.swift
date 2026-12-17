@@ -24,6 +24,7 @@ enum PaperMetrics {
 	static let grandSize: CGFloat = 15
 	static let pageNumberSize: CGFloat = 10
 	static let footnoteSize: CGFloat = 9.5
+	static let captionSize: CGFloat = 10.5
 
 	static let secondaryOpacity = 0.74
 	static let ruleOpacity = 0.5
@@ -126,10 +127,18 @@ struct StatementPaper: View {
 	private func row(_ line: StatementLine, after previous: StatementLine.Style?, hasGroups: Bool) -> some View {
 		let font = Self.font(PaperMetrics.size(line.style), PaperMetrics.isBold(line.style) ? .bold : .regular)
 		return HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
-			Text(line.title)
-				.font(line.style == .group ? font.italic() : font)
-				.padding(.leading, PaperMetrics.indent(line.style, hasGroups: hasGroups))
-				.frame(maxWidth: .infinity, alignment: .leading)
+			VStack(alignment: .leading, spacing: 0) {
+				Text(line.title)
+					.font(line.style == .group ? font.italic() : font)
+				if let caption = line.caption {
+					Text(caption)
+						.font(Self.font(PaperMetrics.captionSize))
+						.foregroundStyle(ink.opacity(PaperMetrics.secondaryOpacity))
+						.accessibilityIdentifier("statements.caption.\(line.id)")
+				}
+			}
+			.padding(.leading, PaperMetrics.indent(line.style, hasGroups: hasGroups))
+			.frame(maxWidth: .infinity, alignment: .leading)
 			Text(line.amount.map { format.statement($0) } ?? "")
 				.font(font.monospacedDigit())
 				.lineLimit(1)
