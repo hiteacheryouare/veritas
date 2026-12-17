@@ -51,6 +51,7 @@ struct StandardReportView: View {
 				RowsTable(headings: model.headings + [model.rangeHeading], rows: model.incomeVsExpenseRows, format: model.format, id: "standard.incomeVsExpense")
 			}
 		}
+		.onFiscalYearChange { await model.fiscalYearChanged() }
 		.containerIdentifier("report.\(model.kind.rawValue)")
 	}
 

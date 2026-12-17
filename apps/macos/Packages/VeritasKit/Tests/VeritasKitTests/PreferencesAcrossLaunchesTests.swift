@@ -175,7 +175,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			let reminder = try XCTUnwrap(budget.workspace.billReminder, "a budget with bills due opens with the banner")
 			let session = try XCTUnwrap(budget.workspace.session)
 			let due = try await session.upcoming(days: 3, today: today).filter { !$0.isIncome }
-			XCTAssertEqual(reminder, BillWords.reminder(due))
+			XCTAssertEqual(reminder, BillWords.reminder(due, today: today, days: 3))
 			XCTAssertTrue(due.contains { $0.billId == soon.id }, "a bill two days out is within three days")
 			XCTAssertTrue(due.contains { $0.status == .missed }, "missed bills still count")
 			XCTAssertTrue(reminder.contains("was due"), "the oldest, a missed bill, leads: \(reminder)")
@@ -189,7 +189,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			await budget.workspace.reopen(document: document)
 			let week = try await XCTUnwrap(budget.workspace.session).upcoming(days: 7, today: today).filter { !$0.isIncome }
 			XCTAssertTrue(week.contains { $0.billId == far.id })
-			XCTAssertEqual(budget.workspace.billReminder, BillWords.reminder(week), "seven days takes in the bill six days out")
+			XCTAssertEqual(budget.workspace.billReminder, BillWords.reminder(week, today: today, days: 7), "seven days takes in the bill six days out")
 		}
 	}
 
@@ -211,7 +211,7 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			let reopened = try XCTUnwrap(budget.workspace.session)
 			let due = try await reopened.upcoming(days: 1, today: WorkspaceModel.today()).filter { !$0.isIncome }
 			XCTAssertTrue(due.contains { $0.name == "Due tomorrow" })
-			XCTAssertEqual(budget.workspace.billReminder, BillWords.reminder(due), "on again, for one day ahead")
+			XCTAssertEqual(budget.workspace.billReminder, BillWords.reminder(due, today: WorkspaceModel.today(), days: 1), "on again, for one day ahead")
 		}
 	}
 
@@ -246,6 +246,39 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			XCTAssertEqual(sankey.title, "Q4 FY 2026")
 			XCTAssertEqual(sankey.period, ReportPeriod(first: Month(year: 2026, month: 4), last: Month(year: 2026, month: 6)))
 			XCTAssertNotNil(sankey.report)
+		}
+	}
+
+	/// ST-13.1: changing the fiscal year while a Year or Quarter is open moves
+	/// it to the one holding its first month, so the title never mislabels it.
+	@MainActor
+	func testChangingTheFiscalYearReSnapsTheOpenYearAndQuarter() async throws {
+		try await withPreferences([:]) { budget in
+			let statements = StatementsModel(workspace: budget.workspace, today: "2026-11-16")
+			await statements.show(.incomeStatement)
+			await statements.choose(.year)
+			XCTAssertEqual(statements.periodLabel, "2026")
+			let sankey = SankeyModel(workspace: budget.workspace, thisMonth: F.november)
+			await sankey.choose(.quarter)
+			XCTAssertEqual(sankey.title, "Q4 2026")
+			let netProfit = NetProfitModel(workspace: budget.workspace, thisMonth: F.november)
+			await netProfit.choose(.year)
+
+			AppPreferences.store.set(7, forKey: DatePreferences.fiscalYearStartKey)
+			await statements.fiscalYearChanged()
+			await sankey.fiscalYearChanged()
+			await netProfit.fiscalYearChanged()
+			XCTAssertEqual(statements.period, ReportPeriod(first: Month(year: 2025, month: 7), last: Month(year: 2026, month: 6)), "January 2026 is in FY 2026")
+			XCTAssertEqual(statements.periodLabel, "FY 2026")
+			XCTAssertEqual(statements.incomeStatement?.first, "2025-07-01")
+			XCTAssertEqual(sankey.period, ReportPeriod(first: Month(year: 2026, month: 10), last: Month(year: 2026, month: 12)))
+			XCTAssertEqual(sankey.title, "Q2 FY 2027", "October to December is the second quarter of a July year")
+			XCTAssertEqual(netProfit.period, ReportPeriod(first: Month(year: 2025, month: 7), last: Month(year: 2026, month: 6)))
+
+			AppPreferences.store.set(2, forKey: DatePreferences.fiscalYearStartKey)
+			await sankey.fiscalYearChanged()
+			XCTAssertEqual(sankey.period, ReportPeriod(first: Month(year: 2026, month: 8), last: Month(year: 2026, month: 10)), "a February year's quarter holding October")
+			XCTAssertEqual(sankey.title, "Q3 FY 2027")
 		}
 	}
 

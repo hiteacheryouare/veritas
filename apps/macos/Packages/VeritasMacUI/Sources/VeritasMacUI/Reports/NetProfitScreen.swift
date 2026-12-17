@@ -81,6 +81,7 @@ struct NetProfitScreen: View {
 		}
 		.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }
+		.onFiscalYearChange { await model.fiscalYearChanged() }
 		.containerIdentifier("screen.netProfit")
 	}
 }

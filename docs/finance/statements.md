@@ -482,3 +482,19 @@ Settings › Dates & numbers › "Fiscal year starts in" stores a month, 1 to 12
 - When the start isn't January, the range control reads "Fiscal year" and a period is titled by its end year: "FY 2026", "Q1 FY 2027". A January start keeps "Year", "2026" and "Q2 2026".
 - Statements follow it for period reports (income and expense, cash flow, Sankey). The balance sheet is a point in time and is unaffected.
 - Tax stays on the calendar year. This is organizing, not tax advice.
+
+### ST-13.1 After the setting changes, Wrapped, and the other reports (Fred, 2026-12-17)
+
+- **Changed while reports are open.** An open report whose range is a Year or a Quarter re-snaps to the fiscal year, or fiscal quarter, that holds its anchor month, and its title is recomputed. The anchor month does not move. "Last 12 months", custom ranges and single-month ranges are unchanged.
+- **Same classification.** Net Profit and the standard reports follow the setting exactly as Statements do, and they use the same range. No report decides its own year.
+- **Wrapped stays on the calendar year.** Wrapped is a story about a calendar year and its December ritual. The setting does not move it.
+- **Each month in exactly one year.** Every month belongs to one fiscal year, so a year's figures never overlap the next year's, and the years add up to the calendar total.
+
+#### ST-13 Worked example (July start, cents)
+
+Income of 100000 in June 2025 and 100000 in July 2025, nothing else.
+
+- June 2025: the latest start month at or before June is July 2024, so the range is July 2024 to June 2025, titled "FY 2025". Income 100000.
+- July 2025: the range is July 2025 to June 2026, titled "FY 2026". Income 100000.
+- Sum of the two fiscal years: 100000 + 100000 = 200000. Calendar 2025 (January start) for the same data: 200000. The totals match, and each row landed in exactly one year.
+- Changing the setting from July to January while "FY 2026" is open with anchor July 2025: the report becomes "2025", which holds both rows, income 200000.

@@ -102,6 +102,7 @@ struct StatementsScreen: View {
 			}
 		}
 		.task(id: workspace.changeCount) { await model.load() }
+		.onFiscalYearChange { await model.fiscalYearChanged() }
 		.containerIdentifier("screen.statements")
 	}
 }
