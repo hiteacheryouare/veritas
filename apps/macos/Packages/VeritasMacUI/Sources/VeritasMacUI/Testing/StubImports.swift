@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import VeritasCore
 
@@ -38,3 +39,4 @@ enum StubImports {
 		)
 	}
 }
+#endif

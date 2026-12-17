@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import VeritasCore
 
@@ -118,3 +119,4 @@ final class StubUpgrade: @unchecked Sendable {
 		}
 	}
 }
+#endif
