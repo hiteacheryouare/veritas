@@ -11,6 +11,7 @@ commands:
 	template           regenerate the new-budget template db in veritas-actual with the oracle
 	bindings           build the core and generate its Swift bindings into VeritasKit
 	app                build the macOS app into target/xcode
+	app-release        build the macOS app in the Release configuration into target/xcode
 	app-test           run the macOS app's UI tests
 	ai-eval            ask the on-device model the AI answers evaluation (needs Apple Intelligence)
 	ci                 run every check CI runs, plus the app build
@@ -29,8 +30,9 @@ fn main() -> ExitCode {
 		Some("fixtures") => fixtures(),
 		Some("bindings") => bindings(),
 		Some("template") => template(),
-		Some("app") => xcodebuild("build"),
-		Some("app-test") => xcodebuild("test"),
+		Some("app") => xcodebuild("build", "Debug"),
+		Some("app-release") => xcodebuild("build", "Release"),
+		Some("app-test") => xcodebuild("test", "Debug"),
 		Some("ai-eval") => ai_eval(),
 		Some("ci") => ci(),
 		Some("perf") => perf(),
@@ -339,7 +341,7 @@ fn newest_change(path: &Path) -> Option<std::time::SystemTime> {
 		.max()
 }
 
-fn xcodebuild(action: &str) -> Result {
+fn xcodebuild(action: &str, configuration: &str) -> Result {
 	let root = root();
 	if bindings_are_stale(&root) {
 		bindings()?;
@@ -354,6 +356,8 @@ fn xcodebuild(action: &str) -> Result {
 			XCODE_PROJECT,
 			"-scheme",
 			"Veritas",
+			"-configuration",
+			configuration,
 			"-destination",
 			"platform=macOS",
 			"-derivedDataPath",
@@ -364,7 +368,10 @@ fn xcodebuild(action: &str) -> Result {
 	if action == "build" {
 		eprintln!(
 			"Veritas.app is in {}",
-			derived_data.join("Build/Products/Debug").display()
+			derived_data
+				.join("Build/Products")
+				.join(configuration)
+				.display()
 		);
 	}
 	Ok(())
@@ -410,7 +417,8 @@ fn ci() -> Result {
 	bindings()?;
 	run(&root.join(VERITAS_KIT), "swift", &["test", "--quiet"])?;
 	run(&root.join(VERITAS_MAC_UI), "swift", &["test", "--quiet"])?;
-	xcodebuild("build")?;
+	xcodebuild("build", "Debug")?;
+	xcodebuild("build", "Release")?;
 	if oracle_dir().join("node_modules").exists() {
 		run(&oracle_dir(), "npm", &["test", "--silent"])?;
 	} else {

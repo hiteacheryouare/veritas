@@ -213,7 +213,7 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 
 ### D42. Who signs off a contract PR the Architect wrote?
 - **Options:** an independent architect agent / Ryan / the code reviewer alone
-- **Decision:** The code reviewer alone. Those PRs carry the `architect-authored` label, and the merge-bar check then doesn't require an Architect sign-off.
+- **Decision:** The code reviewer alone. Those PRs carry the `architect-authored` label, and the merge-bar check then doesn't require an Architect sign-off. Superseded by D90.
 - **Date:** 2026-11-09
 
 ### D43. Gate 1
@@ -243,7 +243,7 @@ Every decision behind Veritas, so no question gets asked twice. D1–D24 are PLA
 
 ### D48. Does D42 cover a contract PR the Architect files from another workstream's commit?
 - **Options:** the Architect signs it / treat it as architect-authored
-- **Decision:** Treat it as architect-authored. The Architect opening or cherry-picking a contract PR counts as authoring it, so the auto-mode classifier's self-approval block applies, and the independent reviewer clears it (D42). First used on PR #21.
+- **Decision:** Treat it as architect-authored. The Architect opening or cherry-picking a contract PR counts as authoring it, so the auto-mode classifier's self-approval block applies, and the independent reviewer clears it (D42). First used on PR #21. Superseded by D90.
 - **Date:** 2026-11-10
 
 ### D49. Who gives the finance sign-off on a spec PR Fred wrote?
@@ -454,3 +454,10 @@ Ryan, 2026-12-05: Veritas becomes a general-purpose budgeting app with its own i
 - **Options:** keep hand-typed adjustment rows / valuations with a fixed adjustment / valuations as the record with a derived adjustment; in Actual, a side table, balance-adjustment rows, or both
 - **Decision:** Update value, update cadence and statement import as Ryan picked, with the derived adjustment, steps between valuations, zero growth in forecasts, and both rows and a side table in Actual exports. The equity line reads "Changes in asset value". Valuation uses ST-11.10's House, Vehicle and Other asset labels, already in setup. Fred's rules are in `docs/finance/valuations.md`. See [D88-asset-valuations.md](D88-asset-valuations.md).
 - **Date:** 2026-12-05
+
+## Process
+
+### D90. Do contract PRs still need an Architect sign-off?
+- **Options:** keep the Architect line on `contract` PRs / the reviewer checks the contract and its consumers
+- **Decision:** The reviewer checks it. The merge bar no longer requires an `architect` line on any PR (PR #230), so the `architect-authored` label and D42/D48 have nothing left to decide. Work lands in milestone chunks: the Coverage Cowboy tests first, then one fix round, then the reviewer and the cowboy confirm the same head. Only real bugs and data-safety gaps block a merge; other findings go to the next chunk. Fred still signs `finance` PRs.
+- **Date:** 2026-12-16
