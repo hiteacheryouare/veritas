@@ -434,6 +434,10 @@ struct RuleValueEditor: View {
 			}
 		case .nothing:
 			EmptyView()
+		case .template(let template):
+			ActualRunsField(label: "Template", text: Binding(get: { template }, set: { value = .template(template: $0) }))
+		case .formula(let formula):
+			ActualRunsField(label: "Formula", text: Binding(get: { formula }, set: { value = .formula(formula: $0) }))
 		case .raw(let json):
 			Text(json)
 				.font(.text(.caption))
@@ -457,6 +461,27 @@ struct RuleValueEditor: View {
 
 	static func date(_ day: String) -> Date? {
 		CivilDate.date(day)
+	}
+}
+
+/// Fred's BL-3: a template or formula is edited as text, and Veritas never
+/// shows what it would produce.
+private struct ActualRunsField: View {
+	let label: String
+	@Binding var text: String
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s1) {
+			TextField(label, text: $text, axis: .vertical)
+				.font(.system(.body, design: .monospaced))
+				.veritasField()
+				.labelsHidden()
+				.lineLimit(1...4)
+				.accessibilityIdentifier("rule.actualRuns")
+			Text("Veritas does not run this. Actual does.")
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+		}
 	}
 }
 

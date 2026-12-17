@@ -115,7 +115,7 @@ private struct FilterValueEditor: View {
 			}
 			.labelsHidden()
 			.fixedSize()
-		case .amountRange, .dateRange, .percent, .nothing, .raw:
+		case .amountRange, .dateRange, .percent, .nothing, .raw, .template, .formula:
 			EmptyView()
 		}
 	}
