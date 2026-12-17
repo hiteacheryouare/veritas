@@ -1,3 +1,4 @@
+#if DEBUG
 import Foundation
 import VeritasCore
 
@@ -165,3 +166,4 @@ final class StubCsv: @unchecked Sendable {
 
 	func delete(_ id: String) { lock.withLock { saved.removeAll { $0.id == id } } }
 }
+#endif

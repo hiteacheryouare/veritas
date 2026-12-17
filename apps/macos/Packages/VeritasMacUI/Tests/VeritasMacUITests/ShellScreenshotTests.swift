@@ -86,7 +86,7 @@ struct ShellScreenshotTests {
 struct SettingsSectionTests {
 	@Test func onlyTheGroupsThatWorkAreShown() {
 		// D69: Tags comes back when it works. AI shows when the app provides its setting.
-		#expect(SettingsGroup.allCases.map(\.title) == ["Appearance", "Budget behavior", "Screens & layout", "Notifications & nudges", "Backups", "Storage", "Actual", "AI", "Advanced"])
+		#expect(SettingsGroup.allCases.map(\.title) == ["Appearance", "Sidebar", "Budget screen", "Dates & numbers", "Celebrations & nudges", "Backups", "Storage", "Import & Export", "AI"])
 	}
 }
 
@@ -121,7 +121,7 @@ struct BudgetScreenshotTests {
 	@Test func dense() async throws {
 		let (workspace, screen) = await openBudget()
 		await screen.load()
-		workspace.isDense = true
+		workspace.setDense(true)
 		try render(BudgetScreen(workspace: workspace, screen: screen).frame(width: 1000, height: 640), named: "budget-dense")
 	}
 
@@ -172,7 +172,7 @@ struct BudgetScreenshotTests {
 	}
 
 	private func openBudget() async -> (WorkspaceModel, BudgetScreenModel) {
-		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
 		return (workspace, screen)

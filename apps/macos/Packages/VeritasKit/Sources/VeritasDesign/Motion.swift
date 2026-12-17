@@ -138,6 +138,9 @@ public extension Motion {
 	static let pageOut = Motion("pageOut", .timing(.exit, duration: Duration.pageExit), reduced: .timing(.exit, duration: Duration.instant))
 	/// Layout moves: reorder, drop, collapse, a coach mark moving.
 	static let settle = Motion("settle", .spring(duration: 0.32, bounce: 0), reduced: nil)
+
+	/// A button going down under the pointer and coming back up. With Reduce Motion it changes at once.
+	static let press = Motion("press", .spring(duration: 0.2, bounce: 0), reduced: nil)
 	/// A card growing into its page, and back.
 	static let morph = Motion("morph", .spring(duration: 0.40, bounce: 0), reduced: fade)
 	/// A row's page pushing in.
@@ -150,7 +153,7 @@ public extension Motion {
 	/// The first launch's draw-on clock, the same way.
 	static let launchDrawOn = Motion("launchDrawOn", .linear(duration: Duration.launchDrawOn), reduced: fade)
 
-	static let all: [Motion] = [.overlay, .instant, .fast, .leave, .sheet, .pageIn, .pageOut, .settle, .morph, .push, .turn, .launch, .launchDrawOn]
+	static let all: [Motion] = [.overlay, .instant, .fast, .leave, .sheet, .pageIn, .pageOut, .settle, .press, .morph, .push, .turn, .launch, .launchDrawOn]
 
 	/// One part of a staged entrance (Wrapped's first view of a spread): a
 	/// `fast` fade that starts `step` staggers in. Steps stop at

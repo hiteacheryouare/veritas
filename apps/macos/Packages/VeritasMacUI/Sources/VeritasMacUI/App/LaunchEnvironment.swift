@@ -31,6 +31,21 @@ enum LaunchEnvironment {
 		return BookmarkedBudgetSettings()
 	}
 
+	/// The app's own preferences (`AppPreferences`). UI test launches get a fresh
+	/// suite, seeded from any of those keys passed as launch arguments, so a test
+	/// that changes a setting never changes the Mac's real one.
+	@MainActor static func preparePreferences() {
+		#if DEBUG
+		guard StubLaunch.current != nil || RealCoreLaunch.isOn, let defaults = UserDefaults(suiteName: "veritas-ui-test-prefs") else { return }
+		defaults.removePersistentDomain(forName: "veritas-ui-test-prefs")
+		let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
+		for (key, value) in arguments where AppPreferences.keyPrefixes.contains(where: key.hasPrefix) {
+			defaults.set(value, forKey: key)
+		}
+		AppPreferences.store = defaults
+		#endif
+	}
+
 	/// Where the tour remembers it was skipped or finished. UI tests get a
 	/// fresh store with the tour already seen, unless they pass `-VeritasTour YES`.
 	@MainActor static let tourDefaults: UserDefaults = {

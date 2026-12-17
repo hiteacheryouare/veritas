@@ -24,6 +24,7 @@ struct FindBar: View {
 				}
 				.accessibilityIdentifier("findBar.field")
 			Button("Close") { isShown = false }
+				.buttonStyle(.ghost)
 				.controlSize(.small)
 		}
 		.font(.text(.body))

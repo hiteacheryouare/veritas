@@ -39,7 +39,7 @@ final class RealBudget {
 	static func with(_ fixture: String = "all-features", _ body: (RealBudget) async throws -> Void) async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		let (library, panels) = Self.library(in: budgets)
-		let workspace = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels)
+		let workspace = WorkspaceModel(library: library, format: MoneyFormat(), panels: panels, preferences: InMemoryDefaults())
 		let budget = RealBudget(budgets: budgets, workspace: workspace, library: library)
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		await workspace.importActualZip(Self.fixture(fixture))

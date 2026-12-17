@@ -116,7 +116,7 @@ final class BillsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testAReadOnlyBillShowsItsNextDateAndEditInActualInItsMenu() {
+	func testAReadOnlyBillShowsItsNextDateAndHasNoEditItem() {
 		let app = openBills()
 		let insurance = element(app, "bill.insurance")
 		XCTAssertTrue(insurance.waitForExistence(timeout: 5))
@@ -126,7 +126,7 @@ final class BillsJourneyTests: XCTestCase {
 		XCTAssertFalse(element(app, "sheet.billEditor").waitForExistence(timeout: 2), "a bill Veritas can't show doesn't open the editor")
 		insurance.rightClick()
 		XCTAssertNil(contextItem(app, "Edit…"))
-		XCTAssertEqual(contextItem(app, "Edit in Actual")?.isEnabled, false, "the menu says where to edit it")
+		XCTAssertNil(contextItem(app, "Edit in Actual"), "the read-only badge already explains it")
 		app.typeKey(.escape, modifierFlags: [])
 	}
 

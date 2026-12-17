@@ -13,6 +13,7 @@ struct PlaceholderSheet: View {
 			HStack {
 				Spacer()
 				Button(sheet == .integrityReport ? "Close" : "Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 			}
 		}

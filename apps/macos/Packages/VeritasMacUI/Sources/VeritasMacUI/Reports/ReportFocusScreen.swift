@@ -140,8 +140,7 @@ struct ReportTiles: View {
 							.frame(maxWidth: .infinity, alignment: .leading)
 							.padding(.horizontal, Spacing.s4)
 							.frame(height: 56)
-							.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-							.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+							.cardSurface()
 							.contentShape(.rect(cornerRadius: Radius.section))
 					}
 					.buttonStyle(.plain)

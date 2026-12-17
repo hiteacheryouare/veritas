@@ -31,10 +31,11 @@ struct YnabPairsSheet: View {
 			HStack {
 				Spacer()
 				Button(YnabWords.leaveAsTheyAre) { model.finish() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("ynab.pairs.leave")
 				Button(YnabWords.makeSelected) { Task { await model.makeSelected() } }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canMake)
 					.accessibilityIdentifier("ynab.pairs.make")
@@ -59,6 +60,7 @@ struct YnabPairsSheet: View {
 				Spacer(minLength: Spacing.s3)
 				Text(CsvWords.pairDates(pair)).foregroundStyle(.textSecondary)
 				Button("Make transfer") { Task { await model.makeOne(pair) } }
+					.buttonStyle(.secondary)
 					.accessibilityIdentifier("ynab.pair.\(index).make")
 			}
 			if let message = pair.message {

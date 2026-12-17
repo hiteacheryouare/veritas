@@ -185,6 +185,14 @@ public final class StatementsModel {
 		await load()
 	}
 
+	/// ST-13.1: Settings changed the fiscal year, so a Year or Quarter range
+	/// moves to the one that holds its first month, and its title follows.
+	public func fiscalYearChanged() async {
+		guard span == .year || span == .quarter else { return }
+		period = span.period(containing: period.first, current: period)
+		await load()
+	}
+
 	public func setCustom(first: Month, last: Month) async {
 		span = .custom
 		period = ReportPeriod(first: first, last: last)

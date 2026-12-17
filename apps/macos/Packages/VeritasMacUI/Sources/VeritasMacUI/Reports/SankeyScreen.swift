@@ -28,8 +28,7 @@ struct SankeyScreen: View {
 					.frame(height: 600)
 					.padding(.vertical, Spacing.s2)
 					.padding(.horizontal, Spacing.s4)
-					.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-					.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+					.cardSurface()
 				}
 			}
 			.padding(.top, Spacing.s2)
@@ -81,6 +80,7 @@ struct SankeyScreen: View {
 		}
 		.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }
+		.onFiscalYearChange { await model.fiscalYearChanged() }
 		.containerIdentifier("screen.sankey")
 	}
 }

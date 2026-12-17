@@ -80,41 +80,47 @@ struct CsvImportSheet: View {
 			switch model.step {
 			case .mapper:
 				Button(CsvWords.cancelButton) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("csv.cancel")
 				Button(CsvWords.continueButton) { Task { await model.continueFromMapper() } }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canContinueFromMapper)
 					.accessibilityIdentifier("csv.continue")
 			case .accounts, .categories:
 				Button(CsvWords.cancelButton) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("csv.cancel")
 				Button(CsvWords.backButton) { model.back() }
+					.buttonStyle(.secondary)
 					.accessibilityIdentifier("csv.back")
 				Button(CsvWords.continueButton) { model.next() }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canGoNext)
 					.accessibilityIdentifier("csv.next")
 			case .review:
 				Button(CsvWords.backButton) { model.back() }
+					.buttonStyle(.secondary)
 					.accessibilityIdentifier("csv.back")
 				Button(CsvWords.cancelButton) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("csv.cancel")
 				Button(CsvWords.importButton(adding: model.added)) { Task { await model.apply() } }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canApply)
 					.accessibilityIdentifier("csv.apply")
 			case .pairs:
 				Button(CsvWords.leaveAsTheyAre) { model.finish() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("csv.pairs.leave")
 				Button(CsvWords.makeSelected) { Task { await model.makeSelectedTransfers() } }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canMakeTransfers)
 					.accessibilityIdentifier("csv.pairs.make")

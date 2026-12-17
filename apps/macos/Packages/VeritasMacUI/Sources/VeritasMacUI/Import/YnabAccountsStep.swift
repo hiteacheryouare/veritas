@@ -14,6 +14,7 @@ struct YnabAccountsStep: View {
 				Text(YnabWords.accountsIntro).foregroundStyle(.textSecondary)
 				Spacer(minLength: Spacing.s3)
 				Button(YnabWords.acceptSuggested) { model.acceptSuggested() }
+					.buttonStyle(.secondary)
 					.disabled(!model.hasSuggestions)
 					.accessibilityIdentifier("ynab.acceptSuggested")
 			}
@@ -63,8 +64,7 @@ private struct AccountLine: View {
 			.accessibilityIdentifier("ynab.account.\(index).type")
 		}
 		.padding(Spacing.s4)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-		.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+		.cardSurface()
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("ynab.account.line.\(index)")
 	}

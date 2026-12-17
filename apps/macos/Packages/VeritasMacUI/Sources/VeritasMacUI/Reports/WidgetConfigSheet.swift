@@ -15,6 +15,7 @@ struct WidgetConfigSheet: View {
 	/// View-only identities for the forecast lines, since a line added here
 	/// has no id until the core gives it one on save.
 	@State private var lineRows: RowIdentities
+	@State private var showsMore = false
 	@Environment(\.dismiss) private var dismiss
 
 	init(card: DashboardCard, reports: [CustomReportItem], names: BudgetNames, style: NumberStyle, save: @escaping (WidgetConfig) -> Void) {
@@ -37,94 +38,146 @@ struct WidgetConfigSheet: View {
 			Text(card.title.map { "Configure \($0)" } ?? "Configure \(kind.title.lowercased())")
 				.font(.text(.title, weight: .semibold))
 				.padding([.horizontal, .top], Spacing.s5)
-			Form {
-				Section {
-					TextField("Name", text: Binding(get: { config.name ?? "" }, set: { config.name = $0.isEmpty ? nil : $0 }), prompt: Text(kind.title))
-						.accessibilityIdentifier("widgetConfig.name")
-					if !kind.modes.isEmpty {
-						Picker("Show", selection: Binding(get: { config.mode ?? kind.modes[0].id }, set: { config.mode = $0 })) {
-							ForEach(kind.modes, id: \.id) { Text($0.title).tag($0.id) }
+			ScrollView {
+				VStack(alignment: .leading, spacing: Spacing.s4) {
+					ConfigSection {
+						LabeledRow("Name") {
+							TextField("Name", text: Binding(get: { config.name ?? "" }, set: { config.name = $0.isEmpty ? nil : $0 }), prompt: Text(kind.title))
+								.veritasField()
+								.labelsHidden()
+								.frame(width: 240)
+								.accessibilityIdentifier("widgetConfig.name")
+						}
+						if !kind.modes.isEmpty {
+							ConfigDivider()
+							LabeledRow("Show") {
+								Picker("Show", selection: Binding(get: { config.mode ?? kind.modes[0].id }, set: { config.mode = $0 })) {
+									ForEach(kind.modes, id: \.id) { Text($0.title).tag($0.id) }
+								}
+								.labelsHidden()
+								.fixedSize()
+							}
+						}
+						if kind == .summary {
+							ConfigDivider()
+							LabeledRow("Figure") {
+								Picker("Figure", selection: $config.summaryKind) {
+									ForEach(SummaryKind.allCases, id: \.self) { Text($0.title).tag($0) }
+								}
+								.labelsHidden()
+								.fixedSize()
+								.accessibilityIdentifier("widgetConfig.summary")
+							}
+						}
+						if kind == .formula {
+							ConfigDivider()
+							LabeledRow("Formula") {
+								TextField("Formula", text: Binding(get: { config.formula ?? "" }, set: { config.formula = $0 }), prompt: Text("=1-(SPENT/INCOME)"))
+									.veritasField()
+									.labelsHidden()
+									.font(.mono(.body))
+									.frame(width: 240)
+							}
+						}
+						if kind == .budgetAnalysis {
+							ConfigDivider()
+							LabeledRow("Show balance") {
+								Toggle("Show balance", isOn: Binding(get: { config.showBalance ?? true }, set: { config.showBalance = $0 }))
+									.labelsHidden()
+									.accessibilityIdentifier("widgetConfig.showBalance")
+							}
+						}
+						if kind == .customReport {
+							ConfigDivider()
+							LabeledRow("Report") {
+								Picker("Report", selection: Binding(get: { config.reportId ?? "" }, set: { config.reportId = $0 })) {
+									ForEach(reports) { Text($0.name).tag($0.id) }
+								}
+								.labelsHidden()
+								.fixedSize()
+							}
 						}
 					}
-					if kind == .summary {
-						Picker("Figure", selection: $config.summaryKind) {
-							ForEach(SummaryKind.allCases, id: \.self) { Text($0.title).tag($0) }
-						}
-						.accessibilityIdentifier("widgetConfig.summary")
+					if kind == .monteCarlo, let settings = config.monteCarlo {
+						LumpSumsEditor(settings: Binding(get: { config.monteCarlo ?? settings }, set: { config.monteCarlo = $0 }), style: style)
 					}
-					if kind == .formula {
-						TextField("Formula", text: Binding(get: { config.formula ?? "" }, set: { config.formula = $0 }), prompt: Text("=1-(SPENT/INCOME)"))
-							.font(.mono(.body))
-					}
-					if kind == .budgetAnalysis {
-						Toggle("Show balance", isOn: Binding(get: { config.showBalance ?? true }, set: { config.showBalance = $0 }))
-							.accessibilityIdentifier("widgetConfig.showBalance")
-					}
-					if kind == .customReport {
-						Picker("Report", selection: Binding(get: { config.reportId ?? "" }, set: { config.reportId = $0 })) {
-							ForEach(reports) { Text($0.name).tag($0.id) }
-						}
-					}
-				}
-				if kind == .monteCarlo, let settings = config.monteCarlo {
-					LumpSumsEditor(settings: Binding(get: { config.monteCarlo ?? settings }, set: { config.monteCarlo = $0 }), style: style)
-				}
-				if kind == .markdown {
-					Section("Text") {
+					if kind == .markdown {
+						SectionHeader("Text")
 						TextEditor(text: Binding(get: { config.content ?? "" }, set: { config.content = $0 }))
 							.font(.mono(.body))
 							.frame(minHeight: 140)
+							.card()
 							.accessibilityIdentifier("widgetConfig.text")
-						Picker("Align", selection: Binding(get: { config.textAlign ?? "left" }, set: { config.textAlign = $0 })) {
-							Text("Left").tag("left")
-							Text("Center").tag("center")
-							Text("Right").tag("right")
-						}
-						.pickerStyle(.segmented)
-					}
-				}
-				if kind.hasTimeFrame {
-					Section("Range") {
-						Picker("Range", selection: Binding(get: { config.timeFrame?.frameMode ?? .slidingWindow }, set: setMode)) {
-							ForEach(TimeFrameMode.allCases, id: \.self) { Text($0.title).tag($0) }
-						}
-						.accessibilityIdentifier("widgetConfig.range")
-						switch config.timeFrame?.frameMode ?? .slidingWindow {
-						case .slidingWindow:
-							Stepper(months == 1 ? "1 month" : "\(months) months", value: $months, in: 1...60)
-								.onChange(of: months) { setMode(.slidingWindow) }
-						case .fixed, .full:
-							MonthChoice(title: "From", month: Binding(get: { config.timeFrame?.startMonth ?? thisMonth }, set: { config.timeFrame?.start = String($0.firstDay.prefix(7)) }), thisMonth: thisMonth)
-							if config.timeFrame?.frameMode == .fixed {
-								MonthChoice(title: "To", month: Binding(get: { config.timeFrame?.endMonth ?? thisMonth }, set: { config.timeFrame?.end = String($0.firstDay.prefix(7)) }), thisMonth: thisMonth)
+						ConfigSection {
+							LabeledRow("Align") {
+								Picker("Align", selection: Binding(get: { config.textAlign ?? "left" }, set: { config.textAlign = $0 })) {
+									Text("Left").tag("left")
+									Text("Center").tag("center")
+									Text("Right").tag("right")
+								}
+								.segmentedChoice()
 							}
-						default:
-							EmptyView()
 						}
 					}
-				}
-				if comparesLines {
-					linesSection
-				} else if kind.hasFilters {
-					Section("Filters") {
-						ConditionsEditor(conditions: $config.conditions, matchAny: $config.conditionsOr, names: names, style: style)
+					if kind.hasTimeFrame {
+						ConfigSection("Range") {
+							LabeledRow("Range") {
+								Picker("Range", selection: Binding(get: { config.timeFrame?.frameMode ?? .slidingWindow }, set: setMode)) {
+									ForEach(TimeFrameMode.allCases, id: \.self) { Text($0.title).tag($0) }
+								}
+								.labelsHidden()
+								.fixedSize()
+								.accessibilityIdentifier("widgetConfig.range")
+							}
+							switch config.timeFrame?.frameMode ?? .slidingWindow {
+							case .slidingWindow:
+								ConfigDivider()
+								LabeledRow("Length") {
+									Stepper(value: $months, in: 1...60) { Text(months == 1 ? "1 month" : "\(months) months") }
+										.onChange(of: months) { setMode(.slidingWindow) }
+								}
+							case .fixed, .full:
+								ConfigDivider()
+								MonthChoice(title: "From", month: Binding(get: { config.timeFrame?.startMonth ?? thisMonth }, set: { config.timeFrame?.start = String($0.firstDay.prefix(7)) }), thisMonth: thisMonth)
+								if config.timeFrame?.frameMode == .fixed {
+									ConfigDivider()
+									MonthChoice(title: "To", month: Binding(get: { config.timeFrame?.endMonth ?? thisMonth }, set: { config.timeFrame?.end = String($0.firstDay.prefix(7)) }), thisMonth: thisMonth)
+								}
+							default:
+								EmptyView()
+							}
+						}
+					}
+					if comparesLines {
+						linesSection
+					} else if kind.hasFilters {
+						SectionHeader("Filters")
+						VStack(alignment: .leading, spacing: Spacing.s2) {
+							ConditionsEditor(conditions: $config.conditions, matchAny: $config.conditionsOr, names: names, style: style)
+						}
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.card()
 						if canCompareLines {
-							Button(CardWords.compareLines, action: compareLines)
-								.accessibilityIdentifier("widgetConfig.compareLines")
+							MoreOptions(identifier: "widgetConfig.more", isExpanded: $showsMore) {
+								Button(CardWords.compareLines, action: compareLines)
+									.buttonStyle(.secondary)
+									.accessibilityIdentifier("widgetConfig.compareLines")
+							}
 						}
 					}
 				}
+				.padding(Spacing.s5)
 			}
-			.formStyle(.grouped)
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Save") {
 					save(config)
 					dismiss()
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("widgetConfig.save")
 			}
@@ -134,7 +187,7 @@ struct WidgetConfigSheet: View {
 		.containerIdentifier("sheet.widgetConfig")
 	}
 
-	/// Actual has lines on the schedules source only; the tracking source
+	/// Lines are on the schedules source only; the tracking source
 	/// keeps its own settings whatever `series` holds.
 	private var canCompareLines: Bool {
 		guard kind == .balanceForecast else { return false }
@@ -176,7 +229,8 @@ struct WidgetConfigSheet: View {
 	/// `ForecastSeriesEditor.tsx`: a name, filters and their operator per
 	/// line. Saved accounts show read only and can only be cleared.
 	private var linesSection: some View {
-		Section(CardWords.linesSection) {
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			SectionHeader(CardWords.linesSection)
 			ForEach(Array(lines.indices), id: \.self) { index in
 				let shown = lines[index]
 				VStack(alignment: .leading, spacing: Spacing.s2) {
@@ -188,15 +242,16 @@ struct WidgetConfigSheet: View {
 							CardWords.line(index + 1),
 							text: Binding(get: { shown.name }, set: { line(index).wrappedValue.name = String($0.prefix(80)) })
 						)
+						.veritasField()
 						.labelsHidden()
 						.accessibilityLabel("\(CardWords.line(index + 1)) name")
 						Button(CardWords.removeLine) {
 							config.forecastLines?.remove(at: index)
 							lineRows.remove(at: index)
 						}
-							.buttonStyle(.borderless)
-							.disabled(lines.count == 1)
-							.accessibilityLabel("Remove \(CardWords.line(index + 1).lowercased())")
+						.buttonStyle(.ghost)
+						.disabled(lines.count == 1)
+						.accessibilityLabel("Remove \(CardWords.line(index + 1).lowercased())")
 					}
 					if shown.accounts != nil {
 						HStack(spacing: Spacing.s2) {
@@ -206,7 +261,7 @@ struct WidgetConfigSheet: View {
 								line(index).wrappedValue.accounts = nil
 								line(index).wrappedValue.accountNames = []
 							}
-							.buttonStyle(.borderless)
+							.buttonStyle(.ghost)
 						}
 					}
 					if shown.conditions.isEmpty {
@@ -215,6 +270,8 @@ struct WidgetConfigSheet: View {
 					}
 					ConditionsEditor(conditions: line(index).conditions, matchAny: line(index).conditionsOr, names: names, style: style)
 				}
+				.frame(maxWidth: .infinity, alignment: .leading)
+				.card()
 				.accessibilityElement(children: .contain)
 				.accessibilityIdentifier("widgetConfig.line.\(index)")
 				.id(lineRows.id(at: index))
@@ -226,6 +283,7 @@ struct WidgetConfigSheet: View {
 					)
 					lineRows.append()
 				}
+				.buttonStyle(.secondary)
 				.disabled(lines.count >= Int(config.forecastMaxLines))
 				.accessibilityIdentifier("widgetConfig.addLine")
 				.onChange(of: lines.count) { lineRows.match(count: lines.count) }
@@ -250,10 +308,38 @@ private struct MonthChoice: View {
 	let thisMonth: Month
 
 	var body: some View {
-		Picker(title, selection: $month) {
-			ForEach(ReportPeriod(first: Month(year: thisMonth.year - 10, month: 1), last: thisMonth).months.reversed(), id: \.self) {
-				Text(ReportPeriod.monthYear($0)).tag($0)
+		LabeledRow(title) {
+			Picker(title, selection: $month) {
+				ForEach(ReportPeriod(first: Month(year: thisMonth.year - 10, month: 1), last: thisMonth).months.reversed(), id: \.self) {
+					Text(ReportPeriod.monthYear($0)).tag($0)
+				}
 			}
+			.labelsHidden()
+			.fixedSize()
 		}
+	}
+}
+
+/// A titled card of rows for the sheets that edit a card's settings.
+struct ConfigSection<Content: View>: View {
+	let title: String?
+	@ViewBuilder let content: Content
+
+	init(_ title: String? = nil, @ViewBuilder content: () -> Content) {
+		self.title = title
+		self.content = content()
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			if let title { SectionHeader(title) }
+			GroupedRows { content }
+		}
+	}
+}
+
+struct ConfigDivider: View {
+	var body: some View {
+		Divider().overlay(Color.separator).padding(.leading, Spacing.s4)
 	}
 }

@@ -24,8 +24,8 @@ struct SettingsCatalogTests {
 	}
 
 	@Test func aGroupNameOpensTheGroup() {
-		let results = SettingsCatalog.search("actual", groups: SettingsGroup.allCases)
-		#expect(results.first == SettingsResult(group: .actual, title: "Actual", target: nil))
+		let results = SettingsCatalog.search("import export", groups: SettingsGroup.allCases)
+		#expect(results.first == SettingsResult(group: .importExport, title: "Import & Export", target: nil))
 	}
 
 	@Test func wordsMatchAtTheirStartSoAIDoesNotFindDaily() {
@@ -75,6 +75,30 @@ struct SettingsCatalogTests {
 	@Test func workingCopiesAreFoundByStorageAndByRemoving() {
 		for query in ["storage", "remove", "disk space"] {
 			#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == "storage.list" || $0.group == .storage }, Comment(rawValue: query))
+		}
+	}
+
+	@Test func everyImporterAndExporterIsFoundUnderImportAndExport() {
+		let cases: [(String, String)] = [
+			("actual", "importExport.actual"), ("ynab", "importExport.ynab"), ("ofx", "importExport.bankFile"),
+			("qif", "importExport.bankFile"), ("mint", "importExport.appCsv"), ("export json", "importExport.exportJson"),
+			("export ofx", "importExport.exportOfx")
+		]
+		for (query, target) in cases {
+			let hit = SettingsCatalog.search(query, groups: SettingsGroup.allCases).first { $0.target == target }
+			#expect(hit?.group == .importExport, Comment(rawValue: query))
+		}
+	}
+
+	@Test func eachNewAreaIsFoundByWhatPeopleCallIt() {
+		let cases: [(String, String)] = [
+			("reorder", "sidebar.sections"), ("start screen", "sidebar.startScreen"), ("last viewed", "budget.defaultMonth"),
+			("spent column", "budget.showsSpent"), ("collapse", "budget.groupsCollapsed"), ("monday", "dates.weekStart"),
+			("iso", "dates.format"), ("fiscal", "dates.fiscalYear"), ("confetti", "budget.celebrate"),
+			("bill reminder", "nudges.bills"), ("beginner", "nudges.experience")
+		]
+		for (query, target) in cases {
+			#expect(SettingsCatalog.search(query, groups: SettingsGroup.allCases).contains { $0.target == target }, Comment(rawValue: query))
 		}
 	}
 }

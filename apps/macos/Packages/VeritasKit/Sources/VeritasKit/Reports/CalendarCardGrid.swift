@@ -18,31 +18,33 @@ public struct CalendarCell: Equatable, Identifiable, Sendable {
 }
 
 /// The calendar card's month as Actual draws it (`CalendarGraph.tsx`): whole
-/// weeks as the core pads them, the weekday initials over them, each day's
-/// bars sized from the core's percentages.
+/// weeks starting on the chosen first weekday, the weekday initials over them,
+/// each day's bars sized from the core's percentages.
 public struct CalendarCardGrid: Equatable, Sendable {
 	public let weekdays: [String]
 	public let cells: [CalendarCell]
 	public var rows: Int { cells.count / 7 }
 
-	public init(month: CalendarCardMonth, format: MoneyFormat, calendar: Calendar = .current) {
+	public init(month: CalendarCardMonth, format: MoneyFormat, calendar: Calendar = .current, firstWeekday: Int? = nil) {
 		let civil = calendar.civil
 		let initials = calendar.veryShortStandaloneWeekdaySymbols
-		let firstWeekday = month.days.first.flatMap { CivilDate.date($0.date, calendar: calendar) }
-			.map { civil.component(.weekday, from: $0) - 1 } ?? 0
-		weekdays = (0..<7).map { initials[(firstWeekday + $0) % 7] }
-		cells = month.days.map { day in
-			let inMonth = day.date >= month.start && day.date <= month.end
+		let start = (firstWeekday ?? DatePreferences.weekStart.firstWeekday(system: calendar.firstWeekday)) - 1
+		weekdays = (0..<7).map { initials[(start + $0) % 7] }
+		let days = month.days.filter { $0.date >= month.start && $0.date <= month.end }
+		let lead = days.first.flatMap { CivilDate.date($0.date, calendar: calendar) }
+			.map { (civil.component(.weekday, from: $0) - 1 - start + 7) % 7 } ?? 0
+		let trail = (7 - (lead + days.count) % 7) % 7
+		let inMonth = days.map { day in
 			let date = CivilDate.date(day.date, calendar: calendar)
-			let hasIncome = inMonth && day.incomeSize > 0
-			let hasExpense = inMonth && day.expenseSize > 0
+			let hasIncome = day.incomeSize > 0
+			let hasExpense = day.expenseSize > 0
 			let style = Date.FormatStyle(locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone)
 			let spoken = date?.formatted(style.month(.wide).day().year()) ?? day.date
 			let short = date?.formatted(style.month(.abbreviated).day()) ?? day.date
 			return CalendarCell(
 				id: day.date,
 				day: Int(day.date.suffix(2)) ?? 1,
-				isInMonth: inMonth,
+				isInMonth: true,
 				hasIncome: hasIncome,
 				hasExpense: hasExpense,
 				incomeFill: hasIncome ? Self.fill(day.incomeSize) : 0,
@@ -56,6 +58,11 @@ public struct CalendarCardGrid: Equatable, Sendable {
 					: nil
 			)
 		}
+		cells = (0..<lead).map { Self.blank("lead.\($0)") } + inMonth + (0..<trail).map { Self.blank("trail.\($0)") }
+	}
+
+	private static func blank(_ id: String) -> CalendarCell {
+		CalendarCell(id: id, day: 0, isInMonth: false, hasIncome: false, hasExpense: false, incomeFill: 0, expenseFill: 0, accessibilityLabel: "", accessibilityValue: "", help: nil)
 	}
 
 	/// Actual rounds the bar up to a whole percent, so any money shows.

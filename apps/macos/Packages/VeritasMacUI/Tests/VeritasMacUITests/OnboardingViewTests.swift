@@ -15,8 +15,8 @@ struct OnboardingViewTests {
 		#expect(text.contains("about five minutes"), "\(text)")
 	}
 
-	@Test func theAdvancedGroupHoldsTheHintReset() {
-		let entries = SettingsCatalog.entries().filter { $0.group == .advanced }
-		#expect(entries.map(\.title) == ["Reset all hints"])
+	@Test func celebrationsAndNudgesHoldsTheHintReset() {
+		let entries = SettingsCatalog.entries().filter { $0.group == .nudges }
+		#expect(entries.map(\.title).contains("Reset all hints"))
 	}
 }

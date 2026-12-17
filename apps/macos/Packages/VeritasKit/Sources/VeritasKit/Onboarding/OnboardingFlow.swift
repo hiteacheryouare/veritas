@@ -215,6 +215,9 @@ public final class OnboardingFlow: Identifiable {
 			finish(assign?.isAllAssigned == true ? .landed : .setUpLater)
 		case .ready:
 			finish(.landed)
+		case .experience:
+			workspace.rememberExperience(ExperienceLevel(experience))
+			moveOn()
 		default:
 			moveOn()
 		}
@@ -258,8 +261,19 @@ public final class OnboardingFlow: Identifiable {
 		self.source = source
 	}
 
+	/// The "Import from…" screen already asked where the budget comes from, so
+	/// the conversation starts after that question. Back still reaches it.
+	public func begin(from source: Source) {
+		guard step == .hello, sources.contains(source) else { return }
+		self.source = source
+		history = [.hello]
+		step = .source
+		moveOn()
+	}
+
 	public func choose(experience: Experience) {
 		self.experience = experience
+		workspace.rememberExperience(ExperienceLevel(experience))
 	}
 
 	// MARK: Import

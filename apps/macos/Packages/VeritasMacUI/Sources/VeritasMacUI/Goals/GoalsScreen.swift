@@ -32,6 +32,9 @@ struct GoalsScreen: View {
 				if let notice = goals.oldScaleNotice {
 					OldScaleNotice(text: notice) { await workspace.dismissOldScaleNotice() }
 				}
+				if !goals.open.isEmpty {
+					Explainer("A goal is money you're saving toward a target. The ring shows how close you are.")
+				}
 				LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s4, alignment: .top), count: Self.columns), spacing: Spacing.s4) {
 					ForEach(goals.open) { goal in
 						LargeGoalCard(goal: goal, format: goals.format, isSelected: goals.selection == goal.id) { closing = goal }
@@ -62,7 +65,14 @@ struct GoalsScreen: View {
 			if !goals.hasLoaded {
 				ScreenState(kind: .loading)
 			} else if goals.open.isEmpty, goals.archive.isEmpty {
-				ScreenState(kind: .empty(title: "No goals", emoji: "🎯"), action: ("New goal", { isCreating = true }), isActionDisabled: workspace.readOnly != nil, identifier: "goals.empty")
+				EmptyState("No goals yet", emoji: "🎯", symbol: "target", message: "A goal is money you set aside toward a target, like a trip or a new laptop. Its ring fills as you save.") {
+					Button("New goal") { isCreating = true }
+						.buttonStyle(.primary)
+						.controlSize(.large)
+						.disabled(workspace.readOnly != nil)
+						.accessibilityIdentifier("goals.empty.action")
+				}
+				.accessibilityIdentifier("goals.empty")
 			}
 		}
 		.background(.surfaceWindow)
@@ -88,6 +98,7 @@ struct GoalsScreen: View {
 				} label: {
 					Label("New goal", systemImage: "plus")
 				}
+				.buttonStyle(.primary)
 				.labelStyle(.titleAndIcon)
 				.disabled(goals.isReadOnly)
 				.accessibilityIdentifier("goals.new")
@@ -235,6 +246,7 @@ private struct LargeGoalCard: View {
 				Button(action: close) {
 					Label("Close goal", systemImage: "archivebox")
 				}
+				.buttonStyle(.secondary)
 				.controlSize(.small)
 				.padding(.top, Spacing.s3)
 				.accessibilityIdentifier("goal.\(goal.id).close")
@@ -242,8 +254,10 @@ private struct LargeGoalCard: View {
 		}
 		.padding(Spacing.s4)
 		.frame(maxWidth: .infinity, alignment: .leading)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-		.overlay(RoundedRectangle(cornerRadius: Radius.section).strokeBorder(isSelected ? Color.focusRing : Color.edgeGrouped, lineWidth: isSelected ? 2 : 1))
+		.cardSurface()
+		.overlay {
+			RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.focusRing, lineWidth: 2).opacity(isSelected ? 1 : 0)
+		}
 		.motion(.fast, value: isSelected)
 		.contentShape(.rect)
 		.accessibilityElement(children: .contain)

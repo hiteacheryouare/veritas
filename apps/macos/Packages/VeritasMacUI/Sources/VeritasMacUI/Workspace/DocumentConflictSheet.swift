@@ -47,13 +47,14 @@ struct DocumentConflictSheet: View {
 				.monospacedDigit()
 			Spacer(minLength: Spacing.s2)
 			Button(DocumentWords.keepThisOne) { keep(version.side) }
+				.buttonStyle(.primary)
 				.disabled(isResolving || !version.isReadable)
 				.accessibilityIdentifier(version.side == .thisMac ? "conflict.keep.thisMac" : "conflict.keep.other")
 		}
 		.font(.text(.body))
 		.padding(Spacing.s4)
 		.frame(maxWidth: .infinity, minHeight: 160, alignment: .topLeading)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
+		.cardSurface()
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier(version.side == .thisMac ? "conflict.card.thisMac" : "conflict.card.other")
 	}

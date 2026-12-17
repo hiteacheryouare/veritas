@@ -23,16 +23,17 @@ struct NamePrompt: View {
 			Text(title)
 				.font(.text(.heading, weight: .semibold))
 			TextField("Name", text: $name)
-				.textFieldStyle(.roundedBorder)
+				.veritasField()
 				.frame(width: 240)
 				.onSubmit(save)
 				.accessibilityIdentifier("namePrompt.name")
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button(action, action: save)
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
 					.accessibilityIdentifier("namePrompt.save")
@@ -95,6 +96,7 @@ struct DeleteMovingHistorySheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Delete and move history", role: .destructive) {
 					guard let destination else { return }

@@ -26,11 +26,12 @@ struct TurnIntoGoalSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Turn into Goal") {
 					Task { if await model.create() { dismiss() } }
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(!model.canCreate)
 				.accessibilityIdentifier("turnIntoGoal.create")
@@ -95,7 +96,7 @@ struct TurnIntoGoalSheet: View {
 					.accessibilityIdentifier("turnIntoGoal.showGoalsGroup")
 			}
 			if !offer.targetInActual {
-				Toggle("Also show this target in Actual", isOn: $model.writesNoteInActual)
+				Toggle("Keep this target in exports", isOn: $model.writesNoteInActual)
 					.toggleStyle(.checkbox)
 					.accessibilityIdentifier("turnIntoGoal.noteInActual")
 			}
@@ -136,11 +137,12 @@ struct TurnIntoEnvelopeSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Turn into Envelope") {
 					Task { if await model.confirm() { dismiss() } }
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(!model.canConfirm)
 				.accessibilityIdentifier("turnIntoEnvelope.confirm")

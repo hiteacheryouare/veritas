@@ -29,10 +29,17 @@ struct CalendarCardGridTests {
 		return CalendarCardMonth(start: "2026-02-01", end: "2026-02-28", days: days, totalIncome: 400_000, totalExpense: 750_000)
 	}
 
-	@Test func theWeekStartsWhereTheCoreStartsIt() {
-		let grid = CalendarCardGrid(month: february, format: MoneyFormat(), calendar: calendar)
-		#expect(grid.weekdays == ["S", "M", "T", "W", "T", "F", "S"])
-		#expect(grid.rows == 4)
+	@Test func theWeekStartsOnTheChosenDay() {
+		let sunday = CalendarCardGrid(month: february, format: MoneyFormat(), calendar: calendar, firstWeekday: 1)
+		#expect(sunday.weekdays == ["S", "M", "T", "W", "T", "F", "S"])
+		#expect(sunday.rows == 4)
+		#expect(sunday.cells.first?.day == 1)
+		let monday = CalendarCardGrid(month: february, format: MoneyFormat(), calendar: calendar, firstWeekday: 2)
+		#expect(monday.weekdays == ["M", "T", "W", "T", "F", "S", "S"])
+		#expect(monday.rows == 5)
+		#expect(monday.cells.prefix(6).allSatisfy { !$0.isInMonth }, "Sunday the 1st sits last in the first week")
+		#expect(monday.cells[6].day == 1)
+		#expect(monday.cells.last { $0.isInMonth }?.day == 28)
 	}
 
 	@Test func aDayWithBothSidesSplitsTheCellAndFillsEachByItsShare() throws {
@@ -45,7 +52,7 @@ struct CalendarCardGridTests {
 		#expect(!expenseOnly.hasIncome && expenseOnly.hasExpense)
 		#expect(expenseOnly.expenseFill == 0.02, "ceil, as Actual rounds the bar up")
 		let whole = CalendarCardMonth(start: "2026-02-01", end: "2026-02-28", days: [day("2026-02-05", income: 9, incomeSize: 100)], totalIncome: 9, totalExpense: 0)
-		#expect(CalendarCardGrid(month: whole, format: MoneyFormat(), calendar: calendar).cells[0].incomeFill == 1, "the only income day fills to the top")
+		#expect(CalendarCardGrid(month: whole, format: MoneyFormat(), calendar: calendar).cells.first { $0.isInMonth }?.incomeFill == 1, "the only income day fills to the top")
 		let quiet = try #require(cells.first { $0.day == 10 })
 		#expect(!quiet.hasIncome && !quiet.hasExpense && quiet.incomeFill == 0 && quiet.help == nil)
 	}
@@ -54,9 +61,10 @@ struct CalendarCardGridTests {
 		let days = [day("2026-01-31", income: 100, incomeSize: 100)] + (1...28).map { day(String(format: "2026-02-%02d", $0)) }
 			+ [day("2026-03-01", expense: 100, expenseSize: 100)]
 		let month = CalendarCardMonth(start: "2026-02-01", end: "2026-02-28", days: days, totalIncome: 0, totalExpense: 0)
-		let cells = CalendarCardGrid(month: month, format: MoneyFormat(), calendar: calendar).cells
+		let cells = CalendarCardGrid(month: month, format: MoneyFormat(), calendar: calendar, firstWeekday: 7).cells
 		#expect(cells.filter { !$0.isInMonth }.allSatisfy { !$0.hasIncome && !$0.hasExpense && $0.incomeFill == 0 && $0.expenseFill == 0 })
 		#expect(cells.first?.isInMonth == false)
+		#expect(cells.count % 7 == 0)
 	}
 
 	@Test func eachDayExposesItsDateAndTotalsToVoiceOver() throws {

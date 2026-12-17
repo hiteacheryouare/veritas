@@ -247,17 +247,17 @@ final class OnboardingJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testSettingsAdvancedResetsTheHints() {
+	func testCelebrationsAndNudgesResetsTheHints() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.screen("budget").click()
 		app.typeKey(",", modifierFlags: .command)
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
-		app.buttons["settings.group.advanced"].click()
+		app.buttons["settings.group.nudges"].click()
 		let reset = app.buttons["settings.resetHints"]
 		XCTAssertTrue(reset.waitForExistence(timeout: 5))
 		XCTAssertTrue(reset.isEnabled)
-		attachScreenshot(of: app, named: "settings-advanced")
+		attachScreenshot(of: app, named: "settings-hints")
 	}
 }
 

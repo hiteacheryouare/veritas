@@ -21,6 +21,7 @@ struct NoticeBanner: View {
 				.frame(maxWidth: .infinity, alignment: .leading)
 			if let actionTitle {
 				Button(actionTitle, action: action)
+					.buttonStyle(.secondary)
 					.controlSize(.small)
 					.accessibilityIdentifier(actionIdentifier ?? "")
 			}
@@ -29,7 +30,8 @@ struct NoticeBanner: View {
 					Image(systemName: "xmark")
 						.font(.system(size: 10, weight: .semibold))
 				}
-				.buttonStyle(.borderless)
+				.buttonStyle(.icon)
+				.controlSize(.small)
 				.help("Dismiss")
 				.accessibilityLabel("Dismiss")
 			}

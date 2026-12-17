@@ -21,6 +21,7 @@ struct CsvMappingsSheet: View {
 							Text(CsvWords.mappingsUnreadable)
 							Spacer()
 							Button(CsvWords.discardUnreadable) { model.confirmingDiscard = true }
+								.buttonStyle(.destructive)
 								.disabled(model.isReadOnly)
 								.accessibilityIdentifier("csvMappings.discard")
 						}
@@ -38,6 +39,7 @@ struct CsvMappingsSheet: View {
 			HStack {
 				Spacer()
 				Button(CsvWords.done) { dismiss() }
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.accessibilityIdentifier("csvMappings.done")
 			}
@@ -70,9 +72,11 @@ struct CsvMappingsSheet: View {
 				Text(saved.name).font(.text(.body, weight: .semibold))
 				Spacer()
 				Button(CsvWords.rename) { model.startEditing(saved) }
+					.buttonStyle(.ghost)
 					.disabled(model.isReadOnly)
 					.accessibilityIdentifier("csvMappings.edit.\(saved.name)")
 				Button(CsvWords.delete) { model.deleting = saved }
+					.buttonStyle(.destructive)
 					.disabled(model.isReadOnly)
 					.accessibilityIdentifier("csvMappings.delete.\(saved.name)")
 			}
@@ -80,15 +84,14 @@ struct CsvMappingsSheet: View {
 				.font(.text(.caption)).foregroundStyle(.textSecondary)
 		}
 		.padding(Spacing.s4)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-		.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+		.cardSurface()
 	}
 
 	@ViewBuilder private func editor(_ saved: CsvSavedMapping) -> some View {
 		if let draft = model.draft {
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				TextField(CsvWords.mappingNameLabel, text: $model.draftName)
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.accessibilityIdentifier("csvMappings.name")
 				Picker(CsvWords.dateFormatQuestion, selection: Binding(get: { draft.dateFormat }, set: { model.draft?.dateFormat = $0 })) {
 					Text("Not set").tag(CsvDateFormat?.none)
@@ -107,15 +110,15 @@ struct CsvMappingsSheet: View {
 				HStack {
 					Spacer()
 					Button(CsvWords.cancelButton) { model.cancelEditing() }
+						.buttonStyle(.secondary)
 					Button("Save") { Task { await model.save() } }
-						.buttonStyle(.borderedProminent)
+						.buttonStyle(.primary)
 						.disabled(!model.canSave)
 						.accessibilityIdentifier("csvMappings.save")
 				}
 			}
 			.padding(Spacing.s4)
-			.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-			.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+			.cardSurface()
 		}
 	}
 }
