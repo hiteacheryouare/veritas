@@ -1,0 +1,352 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "https://veritas.app/schemas/proposal-1.schema.json",
+	"title": "veritas.proposal version 1",
+	"description": "Changes an outside AI suggests to a Veritas budget (D87 section 2). Veritas checks more than this schema says: amounts above Actual's largest, a move of 0 or less, a goal target of 0 or less, a rule's isBetween bounds in the wrong order, two changes with one id, and references to things that don't exist. A change whose op this schema doesn't list is shown as unsupported, not refused.",
+	"type": "object",
+	"required": ["format", "version", "basedOn", "title", "changes"],
+	"additionalProperties": false,
+	"properties": {
+		"format": { "const": "veritas.proposal" },
+		"version": { "const": 1 },
+		"basedOn": {
+			"type": "object",
+			"required": ["budgetId", "asOf"],
+			"additionalProperties": false,
+			"properties": {
+				"budgetId": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,64}$" },
+				"asOf": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" }
+			}
+		},
+		"title": { "type": "string" },
+		"changes": {
+			"type": "array",
+			"minItems": 1,
+			"maxItems": 100,
+			"items": {
+				"oneOf": [
+					{ "$ref": "#/$defs/budgetSet" },
+					{ "$ref": "#/$defs/budgetMove" },
+					{ "$ref": "#/$defs/goalCreate" },
+					{ "$ref": "#/$defs/goalUpdate" },
+					{ "$ref": "#/$defs/ruleCreate" },
+					{ "$ref": "#/$defs/transactionCategorize" }
+				]
+			}
+		}
+	},
+	"$defs": {
+		"changeId": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,64}$" },
+		"amount": {
+			"description": "A decimal string: an optional minus, digits, and up to 2 decimals. Never a JSON number.",
+			"type": "string",
+			"pattern": "^-?[0-9]{1,16}(\\.[0-9]{1,2})?$"
+		},
+		"month": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}$" },
+		"date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+		"categoryRef": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"categoryId": { "type": "string", "minLength": 1 },
+				"name": { "type": "string", "minLength": 1 }
+			},
+			"anyOf": [{ "required": ["categoryId"] }, { "required": ["name"] }]
+		},
+		"goalRef": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"goalId": { "type": "string", "minLength": 1 },
+				"name": { "type": "string", "minLength": 1 }
+			},
+			"anyOf": [{ "required": ["goalId"] }, { "required": ["name"] }]
+		},
+		"payeeRef": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"payeeId": { "type": "string", "minLength": 1 },
+				"name": { "type": "string", "minLength": 1 }
+			},
+			"anyOf": [{ "required": ["payeeId"] }, { "required": ["name"] }]
+		},
+		"accountRef": {
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"accountId": { "type": "string", "minLength": 1 },
+				"name": { "type": "string", "minLength": 1 }
+			},
+			"anyOf": [{ "required": ["accountId"] }, { "required": ["name"] }]
+		},
+		"transactionRef": {
+			"type": "object",
+			"required": ["transactionId"],
+			"additionalProperties": false,
+			"properties": {
+				"transactionId": { "type": "string", "minLength": 1 },
+				"name": { "type": "string" }
+			}
+		},
+		"endpoint": {
+			"oneOf": [
+				{
+					"type": "object",
+					"required": ["toBudget"],
+					"additionalProperties": false,
+					"properties": { "toBudget": { "const": true } }
+				},
+				{ "$ref": "#/$defs/categoryRef" }
+			]
+		},
+		"budgetSet": {
+			"type": "object",
+			"required": ["id", "op", "month", "category", "amount", "reason"],
+			"additionalProperties": false,
+			"properties": {
+				"id": { "$ref": "#/$defs/changeId" },
+				"op": { "const": "budget.set" },
+				"month": { "$ref": "#/$defs/month" },
+				"category": { "$ref": "#/$defs/categoryRef" },
+				"amount": { "$ref": "#/$defs/amount" },
+				"expect": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"budgeted": { "$ref": "#/$defs/amount" },
+						"available": { "$ref": "#/$defs/amount" }
+					}
+				},
+				"reason": { "type": "string" }
+			}
+		},
+		"budgetMove": {
+			"type": "object",
+			"required": ["id", "op", "month", "from", "to", "amount", "reason"],
+			"additionalProperties": false,
+			"properties": {
+				"id": { "$ref": "#/$defs/changeId" },
+				"op": { "const": "budget.move" },
+				"month": { "$ref": "#/$defs/month" },
+				"from": { "$ref": "#/$defs/endpoint" },
+				"to": { "$ref": "#/$defs/endpoint" },
+				"amount": { "$ref": "#/$defs/amount" },
+				"expect": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"fromAvailable": { "$ref": "#/$defs/amount" },
+						"toAvailable": { "$ref": "#/$defs/amount" },
+						"toBudget": { "$ref": "#/$defs/amount" }
+					}
+				},
+				"reason": { "type": "string" }
+			}
+		},
+		"goalCreate": {
+			"type": "object",
+			"required": ["id", "op", "name", "target", "reason"],
+			"additionalProperties": false,
+			"properties": {
+				"id": { "$ref": "#/$defs/changeId" },
+				"op": { "const": "goal.create" },
+				"name": { "type": "string", "minLength": 1 },
+				"target": { "$ref": "#/$defs/amount" },
+				"targetDate": { "$ref": "#/$defs/date" },
+				"reason": { "type": "string" }
+			}
+		},
+		"goalUpdate": {
+			"type": "object",
+			"required": ["id", "op", "goal", "reason"],
+			"additionalProperties": false,
+			"properties": {
+				"id": { "$ref": "#/$defs/changeId" },
+				"op": { "const": "goal.update" },
+				"goal": { "$ref": "#/$defs/goalRef" },
+				"target": { "$ref": "#/$defs/amount" },
+				"targetDate": {
+					"description": "null clears the target date.",
+					"type": ["string", "null"],
+					"pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+				},
+				"expect": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"target": { "$ref": "#/$defs/amount" },
+						"targetDate": {
+							"description": "null: the goal had no target date.",
+							"type": ["string", "null"],
+							"pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+						}
+					}
+				},
+				"reason": { "type": "string" }
+			},
+			"anyOf": [{ "required": ["target"] }, { "required": ["targetDate"] }]
+		},
+		"ruleCreate": {
+			"type": "object",
+			"required": ["id", "op", "conditions", "actions", "reason"],
+			"additionalProperties": false,
+			"properties": {
+				"id": { "$ref": "#/$defs/changeId" },
+				"op": { "const": "rule.create" },
+				"match": { "enum": ["all", "any"] },
+				"conditions": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 10,
+					"items": { "$ref": "#/$defs/ruleCondition" }
+				},
+				"actions": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 10,
+					"items": { "$ref": "#/$defs/ruleAction" }
+				},
+				"reason": { "type": "string" }
+			}
+		},
+		"ruleCondition": {
+			"oneOf": [
+				{
+					"type": "object",
+					"required": ["field", "op", "value"],
+					"additionalProperties": false,
+					"properties": {
+						"field": { "const": "payee" },
+						"op": { "enum": ["is", "isNot"] },
+						"value": { "$ref": "#/$defs/payeeRef" }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["field", "op", "value"],
+					"additionalProperties": false,
+					"properties": {
+						"field": { "const": "payee" },
+						"op": { "const": "oneOf" },
+						"value": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "$ref": "#/$defs/payeeRef" } }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["field", "op", "value"],
+					"additionalProperties": false,
+					"properties": {
+						"field": { "const": "account" },
+						"op": { "enum": ["is", "isNot"] },
+						"value": { "$ref": "#/$defs/accountRef" }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["field", "op", "value"],
+					"additionalProperties": false,
+					"properties": {
+						"field": { "const": "importedPayee" },
+						"op": { "enum": ["is", "contains", "doesNotContain"] },
+						"value": { "type": "string", "minLength": 1 }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["field", "op", "value"],
+					"additionalProperties": false,
+					"properties": {
+						"field": { "const": "importedPayee" },
+						"op": { "const": "oneOf" },
+						"value": { "type": "array", "minItems": 1, "maxItems": 50, "items": { "type": "string", "minLength": 1 } }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["field", "op", "value"],
+					"additionalProperties": false,
+					"properties": {
+						"field": { "const": "notes" },
+						"op": { "enum": ["is", "contains", "doesNotContain"] },
+						"value": { "type": "string", "minLength": 1 }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["field", "op", "value"],
+					"additionalProperties": false,
+					"properties": {
+						"field": { "const": "amount" },
+						"op": { "enum": ["is", "gt", "gte", "lt", "lte"] },
+						"value": { "$ref": "#/$defs/amount" }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["field", "op", "value"],
+					"additionalProperties": false,
+					"properties": {
+						"field": { "const": "amount" },
+						"op": { "const": "isBetween" },
+						"value": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "$ref": "#/$defs/amount" } }
+					}
+				}
+			]
+		},
+		"ruleAction": {
+			"oneOf": [
+				{
+					"type": "object",
+					"required": ["field", "value"],
+					"additionalProperties": false,
+					"properties": {
+						"field": { "const": "category" },
+						"value": { "$ref": "#/$defs/categoryRef" }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["field", "value"],
+					"additionalProperties": false,
+					"properties": {
+						"field": { "const": "payee" },
+						"value": { "$ref": "#/$defs/payeeRef" }
+					}
+				},
+				{
+					"type": "object",
+					"required": ["field", "value"],
+					"additionalProperties": false,
+					"properties": {
+						"field": { "const": "notes" },
+						"value": { "type": "string", "minLength": 1 }
+					}
+				}
+			]
+		},
+		"transactionCategorize": {
+			"type": "object",
+			"required": ["id", "op", "transaction", "category", "reason"],
+			"additionalProperties": false,
+			"properties": {
+				"id": { "$ref": "#/$defs/changeId" },
+				"op": { "const": "transaction.categorize" },
+				"transaction": { "$ref": "#/$defs/transactionRef" },
+				"category": { "$ref": "#/$defs/categoryRef" },
+				"expect": {
+					"type": "object",
+					"additionalProperties": false,
+					"properties": {
+						"categoryId": {
+							"description": "null: the transaction was uncategorized.",
+							"type": ["string", "null"]
+						},
+						"amount": { "$ref": "#/$defs/amount" }
+					}
+				},
+				"reason": { "type": "string" }
+			}
+		}
+	}
+}

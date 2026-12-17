@@ -1,0 +1,185 @@
+{
+	"format": "veritas.proposal",
+	"version": 1,
+	"basedOn": {
+		"budgetId": "4b9c3f1e-0000-4000-8000-000000000001",
+		"asOf": "2026-12-05T14:02:11Z"
+	},
+	"title": "Every op and every optional field",
+	"changes": [
+		{
+			"id": "c1",
+			"op": "budget.set",
+			"month": "2026-12",
+			"category": {
+				"categoryId": "cat-groceries",
+				"name": "Groceries"
+			},
+			"amount": "500.00",
+			"expect": {
+				"budgeted": "450.00",
+				"available": "12.30"
+			},
+			"reason": "Groceries ran 480 to 510 the last three months."
+		},
+		{
+			"id": "c2",
+			"op": "budget.move",
+			"month": "2026-12",
+			"from": {
+				"categoryId": "cat-fun",
+				"name": "Fun money"
+			},
+			"to": {
+				"categoryId": "cat-dining",
+				"name": "Dining out"
+			},
+			"amount": "40.00",
+			"expect": {
+				"fromAvailable": "120.00",
+				"toAvailable": "-38.20",
+				"toBudget": "0.00"
+			},
+			"reason": "Dining is 38.20 over; Fun money has 120.00 left."
+		},
+		{
+			"id": "c3",
+			"op": "budget.move",
+			"month": "2026-12",
+			"from": {
+				"toBudget": true
+			},
+			"to": {
+				"name": "Gifts"
+			},
+			"amount": "25",
+			"reason": "To Budget has 25 left."
+		},
+		{
+			"id": "c4",
+			"op": "goal.create",
+			"name": "Summer trip",
+			"target": "1800.00",
+			"targetDate": "2027-06-30",
+			"reason": "You mentioned a trip in June."
+		},
+		{
+			"id": "c5",
+			"op": "goal.update",
+			"goal": {
+				"goalId": "goal-car",
+				"name": "New car"
+			},
+			"target": "9000.00",
+			"targetDate": null,
+			"expect": {
+				"target": "8000.00",
+				"targetDate": "2027-12-31"
+			},
+			"reason": "Prices went up."
+		},
+		{
+			"id": "c6",
+			"op": "rule.create",
+			"match": "any",
+			"conditions": [
+				{
+					"field": "payee",
+					"op": "is",
+					"value": {
+						"payeeId": "payee-cafe",
+						"name": "Corner Cafe"
+					}
+				},
+				{
+					"field": "payee",
+					"op": "oneOf",
+					"value": [
+						{
+							"payeeId": "payee-a"
+						},
+						{
+							"name": "Bean Bar"
+						}
+					]
+				},
+				{
+					"field": "account",
+					"op": "isNot",
+					"value": {
+						"accountId": "acct-visa",
+						"name": "Visa"
+					}
+				},
+				{
+					"field": "importedPayee",
+					"op": "contains",
+					"value": "STARBUCKS"
+				},
+				{
+					"field": "importedPayee",
+					"op": "oneOf",
+					"value": [
+						"SBUX",
+						"STARBUCKS"
+					]
+				},
+				{
+					"field": "notes",
+					"op": "doesNotContain",
+					"value": "work"
+				},
+				{
+					"field": "amount",
+					"op": "lte",
+					"value": "-1.00"
+				},
+				{
+					"field": "amount",
+					"op": "isBetween",
+					"value": [
+						"-20.00",
+						"-1.00"
+					]
+				}
+			],
+			"actions": [
+				{
+					"field": "category",
+					"value": {
+						"categoryId": "cat-coffee",
+						"name": "Coffee"
+					}
+				},
+				{
+					"field": "payee",
+					"value": {
+						"name": "Corner Cafe"
+					}
+				},
+				{
+					"field": "notes",
+					"value": "Coffee"
+				}
+			],
+			"reason": "These all look like coffee."
+		},
+		{
+			"id": "c7",
+			"op": "transaction.categorize",
+			"transaction": {
+				"transactionId": "txn-1",
+				"name": "Corner Cafe, 2026-12-03"
+			},
+			"category": {
+				"categoryId": "cat-coffee",
+				"name": "Coffee"
+			},
+			"expect": {
+				"categoryId": null,
+				"amount": "-4.50"
+			},
+			"reason": "A cafe purchase."
+		}
+	]
+}

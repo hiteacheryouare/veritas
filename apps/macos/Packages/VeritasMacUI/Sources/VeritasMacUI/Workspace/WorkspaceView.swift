@@ -139,6 +139,14 @@ struct WorkspaceView: View {
 				.motionTransition(.reveal)
 			}
 			setupBanner
+			if let reminder = model.billReminder {
+				NoticeBanner(symbol: "calendar.badge.clock", message: reminder, actionTitle: "Show bills", actionIdentifier: "billReminder.show", action: {
+					model.go(to: .screen(.bills))
+					model.dismissBillReminder()
+				}, dismiss: { model.dismissBillReminder() })
+				.accessibilityIdentifier("billReminder")
+				.motionTransition(.reveal)
+			}
 			if let result = model.withholdingResult {
 				NoticeBanner(symbol: "checkmark.circle", message: result, actionTitle: "Undo", actionIdentifier: "withholdingUndo", action: { Task { await model.undoWithholding() } }, dismiss: { model.dismissWithholdingResult() })
 					.accessibilityIdentifier("withholdingResult")
@@ -199,6 +207,8 @@ struct WorkspaceView: View {
 			TaxScreen(workspace: model)
 		} else if model.destination == .screen(.wrapped) {
 			WrappedScreen(workspace: model)
+		} else if model.destination == .screen(.proposals) {
+			ProposalsScreen(workspace: model)
 		} else if model.destination == .screen(.goals) {
 			GoalsScreen(workspace: model)
 		} else if case .goal(let id) = model.destination {

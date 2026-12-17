@@ -214,10 +214,10 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	}
 
 	@MainActor
-	func testTheActualAndAppearanceSections() {
-		let app = openSettings(group: "actual")
-		XCTAssertTrue(app.buttons["Import from Actual…"].waitForExistence(timeout: 5))
-		XCTAssertTrue(app.buttons["Export to Actual…"].isEnabled)
+	func testTheImportExportAndAppearanceSections() {
+		let app = openSettings(group: "importExport")
+		XCTAssertTrue(app.buttons["settings.import.actual"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["settings.export.actual"].isEnabled)
 		app.buttons["settings.group.appearance"].click()
 		let appearance = app.descendants(matching: .any)["settings.appearance"]
 		XCTAssertTrue(appearance.waitForExistence(timeout: 5))
@@ -229,7 +229,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	@MainActor
 	func testTheSidebarListsEverySectionAndClickingOneOpensItOnTheRight() {
 		let app = openSettings()
-		for group in ["appearance", "budget", "layout", "nudges", "backups", "storage", "actual"] {
+		for group in ["appearance", "sidebar", "budget", "dates", "nudges", "backups", "storage", "importExport"] {
 			XCTAssertTrue(app.buttons["settings.group.\(group)"].exists, group)
 		}
 		XCTAssertTrue(app.descendants(matching: .any)["settings.appearance"].exists, "Appearance is open first")
@@ -241,24 +241,23 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	/// Settings' switch-style toggles reach XCUITest as checkboxes.
 	@MainActor
-	func testTheBudgetLayoutAndNudgeSectionsHoldTheirControls() {
+	func testTheBudgetScreenAndNudgeSectionsHoldTheirControls() {
 		let app = openSettings(group: "budget")
+		XCTAssertTrue(app.checkBoxes["settings.showHidden"].waitForExistence(timeout: 5))
+		let dense = app.checkBoxes["settings.dense"]
+		XCTAssertTrue(dense.exists)
+		dense.click()
+		XCTAssertEqual(dense.value as? Int, 1)
+		dense.click()
+		attachScreenshot(of: app, named: "settings-budget")
+		app.buttons["settings.group.nudges"].click()
 		let celebrate = app.checkBoxes["settings.celebrate"]
 		XCTAssertTrue(celebrate.waitForExistence(timeout: 5))
 		XCTAssertEqual(celebrate.value as? Int, 1, "on by default")
 		celebrate.click()
 		XCTAssertEqual(celebrate.value as? Int, 0)
 		celebrate.click()
-		XCTAssertTrue(app.checkBoxes["settings.showHidden"].exists)
-		attachScreenshot(of: app, named: "settings-budget")
-		app.buttons["settings.group.layout"].click()
-		let dense = app.checkBoxes["settings.dense"]
-		XCTAssertTrue(dense.waitForExistence(timeout: 5))
-		dense.click()
-		XCTAssertEqual(dense.value as? Int, 1)
-		dense.click()
-		app.buttons["settings.group.nudges"].click()
-		XCTAssertTrue(app.buttons["settings.showTour"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["settings.showTour"].exists)
 		attachScreenshot(of: app, named: "settings-nudges")
 	}
 
@@ -325,7 +324,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	/// CLS-12.23: Settings, Currency changes how amounts are shown and nothing stored.
 	@MainActor
 	func testChoosingACurrencyChangesHowAmountsAreShownAsOneNamedStep() {
-		let app = openSettings(group: "budget")
+		let app = openSettings(group: "dates")
 		let picker = app.popUpButtons["settings.currency"]
 		XCTAssertTrue(picker.waitForExistence(timeout: 5))
 		let groceries = app.buttons["envelope.groceries.budgeted"]
@@ -346,7 +345,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testAReadOnlyBudgetCannotChangeItsCurrency() {
-		let app = openSettings(["-VeritasStubReadOnly", "newerActualVersion"], group: "budget")
+		let app = openSettings(["-VeritasStubReadOnly", "newerActualVersion"], group: "dates")
 		let picker = app.popUpButtons["settings.currency"]
 		XCTAssertTrue(picker.waitForExistence(timeout: 5))
 		XCTAssertFalse(picker.isEnabled)
@@ -355,7 +354,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	/// CLS-12.24: the number format changes how amounts read on screen, as one named step.
 	@MainActor
 	func testChangingTheNumberFormatRewritesEveryAmountAsOneNamedStep() {
-		let app = openSettings(group: "budget")
+		let app = openSettings(group: "dates")
 		let picker = app.popUpButtons["settings.numberFormat"]
 		XCTAssertTrue(picker.waitForExistence(timeout: 5))
 		XCTAssertEqual(picker.value as? String, "1,000.33")
@@ -378,7 +377,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	/// CLS-12.24: hiding decimal places drops them from the amounts and from the format picker's examples.
 	@MainActor
 	func testHidingDecimalPlacesDropsTheCentsEverywhere() {
-		let app = openSettings(group: "budget")
+		let app = openSettings(group: "dates")
 		let toggle = app.checkBoxes["settings.hideDecimals"]
 		XCTAssertTrue(toggle.waitForExistence(timeout: 5))
 		XCTAssertEqual(toggle.value as? Int, 0)
@@ -397,7 +396,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 	/// CLS-12.24: the symbol's controls word their examples with the budget's symbol and exist only while it has a currency.
 	@MainActor
 	func testTheSymbolControlsFollowTheBudgetsCurrency() {
-		let app = openSettings(group: "budget")
+		let app = openSettings(group: "dates")
 		let position = app.popUpButtons["settings.symbolPosition"]
 		let space = app.checkBoxes["settings.symbolSpace"]
 		XCTAssertTrue(position.waitForExistence(timeout: 5))
@@ -421,7 +420,7 @@ final class SettingsAndReportJourneyTests: XCTestCase {
 
 	@MainActor
 	func testAReadOnlyBudgetCannotChangeItsNumberFormat() {
-		let app = openSettings(["-VeritasStubReadOnly", "newerActualVersion"], group: "budget")
+		let app = openSettings(["-VeritasStubReadOnly", "newerActualVersion"], group: "dates")
 		XCTAssertTrue(app.popUpButtons["settings.numberFormat"].waitForExistence(timeout: 5))
 		XCTAssertFalse(app.popUpButtons["settings.numberFormat"].isEnabled)
 		XCTAssertFalse(app.checkBoxes["settings.hideDecimals"].isEnabled)

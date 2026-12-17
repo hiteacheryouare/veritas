@@ -1,15 +1,23 @@
--- Migration 4 (D85 Phase C): tags, with their colors and hidden state. A tag
--- is found by its exact name, so no two rows share one, deleted rows included.
+-- Migration 4 (D85 Phase C): goals. One goal per category and a target above
+-- zero, as Veritas has always required, now held by the table itself.
 
-CREATE TABLE tags_v4 (
+CREATE TABLE goals_v3 (
 	id TEXT NOT NULL PRIMARY KEY,
-	name TEXT NOT NULL UNIQUE,
+	category_id TEXT NOT NULL UNIQUE,
+	target INTEGER NOT NULL CHECK (target > 0),
+	target_date INTEGER,
+	icon TEXT,
 	color TEXT,
-	description TEXT,
-	hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)),
-	tombstone INTEGER NOT NULL CHECK (tombstone IN (0, 1))
+	status TEXT NOT NULL CHECK (status IN ('active', 'reached', 'closed')),
+	reached_month INTEGER,
+	closed_month INTEGER,
+	released_to_category_id TEXT,
+	released INTEGER,
+	activity_seen_through INTEGER,
+	activity_seen_total INTEGER,
+	close_month_dismissed_available INTEGER
 ) STRICT;
 
-INSERT INTO tags_v4 SELECT * FROM tags;
-DROP TABLE tags;
-ALTER TABLE tags_v4 RENAME TO tags;
+INSERT INTO goals_v3 SELECT * FROM goals;
+DROP TABLE goals;
+ALTER TABLE goals_v3 RENAME TO goals;

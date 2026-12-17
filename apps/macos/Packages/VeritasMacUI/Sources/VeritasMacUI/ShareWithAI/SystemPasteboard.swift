@@ -7,4 +7,8 @@ struct SystemPasteboard: TextPasteboard {
 		pasteboard.clearContents()
 		pasteboard.setString(text, forType: .string)
 	}
+
+	func text() -> String? {
+		NSPasteboard.general.string(forType: .string)
+	}
 }

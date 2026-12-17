@@ -86,10 +86,12 @@ pub enum EntityKind {
 	CategoryEmoji,
 	/// v45. Where an imported transaction came from; `id` is the transaction's id.
 	ImportSource,
+	/// An AI proposal or the decision on one of its changes; `id` is the proposal's id.
+	AiProposal,
 	/// v53. The budget's number-format preferences, currency included: one
 	/// row, with no `id`.
 	Format,
-	/// v61. A value stated for an asset (D88); `id` is the valuation's id.
+	/// v63. A value stated for an asset (D88); `id` is the valuation's id.
 	AssetValuation,
 }
 
@@ -154,6 +156,8 @@ impl From<&CoreEntity> for EntityRef {
 			CoreEntity::AccountIdentity(id) => row(EntityKind::AccountIdentity, id),
 			CoreEntity::CategoryEmoji(id) => row(EntityKind::CategoryEmoji, id),
 			CoreEntity::ImportSource(id) => row(EntityKind::ImportSource, id),
+			CoreEntity::AiProposal(id) => row(EntityKind::AiProposal, id),
+			CoreEntity::AiDecision(key) => row(EntityKind::AiProposal, &key.proposal),
 		}
 	}
 }
@@ -546,16 +550,16 @@ pub enum AuditCheck {
 	/// holds the counts. Never makes the budget read-only, and goes once
 	/// `dismissOldScaleNotice` stamps the budget.
 	OldScaleAmounts,
-	/// v61, VAL-11.4: an Actual import set this value from the file's
+	/// v63, VAL-11.4: an Actual import set this value from the file's
 	/// balance. `id` is the valuation, `related` its account.
 	ValueNeedsReview,
-	/// v61, VAL-11.6: a value on an account that can't be valued.
+	/// v63, VAL-11.6: a value on an account that can't be valued.
 	ValuationNotApplied,
-	/// v61, VAL-11.3: "Set the account type first."
+	/// v63, VAL-11.3: "Set the account type first."
 	ValuationNeedsAccountType,
-	/// v61, VAL-11.9: a value recovered from its row.
+	/// v63, VAL-11.9: a value recovered from its row.
 	ValueUpdateRecovered,
-	/// v61, VAL-11.5: a row with the value-update note that no value owns.
+	/// v63, VAL-11.5: a row with the value-update note that no value owns.
 	UnrecognizedValueUpdate,
 }
 

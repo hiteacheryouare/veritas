@@ -531,11 +531,11 @@ fn setting_aside_never_overwrites_and_never_adopts_a_bad_file() {
 	assert!(!aside.exists());
 }
 
-/// Turns a current working copy back into one an earlier Veritas (schema 5) wrote.
-fn as_schema_5(db: &Path) {
+/// Turns a current working copy back into one an earlier Veritas (schema 6) wrote.
+fn as_schema_6(db: &Path) {
 	let conn = rusqlite::Connection::open(db).unwrap();
 	conn.execute_batch(
-		"DROP TABLE asset_valuations; DELETE FROM schema_migrations WHERE version = 6;",
+		"DROP TABLE asset_valuations; DELETE FROM schema_migrations WHERE version = 7;",
 	)
 	.unwrap();
 }
@@ -550,7 +550,7 @@ fn an_older_working_copy_is_snapshotted_before_its_schema_moves_forward() {
 		first_account_name(&session)
 	};
 	let db = dir.join(veritas_session::DB_FILE);
-	as_schema_5(&db);
+	as_schema_6(&db);
 	assert!(WorkingCopy::needs_migration(&db).unwrap());
 	assert!(
 		WorkingCopy::open_read_only(&db, ReadOnlyReason::OpenElsewhere).is_err(),
@@ -577,5 +577,5 @@ fn an_older_working_copy_is_snapshotted_before_its_schema_moves_forward() {
 			row.get(0)
 		})
 		.unwrap();
-	assert_eq!(version, 5, "the snapshot is the file as it was");
+	assert_eq!(version, 6, "the snapshot is the file as it was");
 }

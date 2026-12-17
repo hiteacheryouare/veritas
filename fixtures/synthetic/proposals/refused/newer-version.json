@@ -1,0 +1,11 @@
+{
+	"format": "veritas.proposal",
+	"version": 2,
+	"basedOn": {
+		"budgetId": "4b9c3f1e-0000-4000-8000-000000000001",
+		"asOf": "2026-12-05T14:02:11Z"
+	},
+	"title": "t",
+	"changes": [],
+	"newField": true
+}

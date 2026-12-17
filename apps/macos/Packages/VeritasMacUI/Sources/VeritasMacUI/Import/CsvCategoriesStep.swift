@@ -15,9 +15,11 @@ struct CsvCategoriesStep: View {
 			}
 			HStack(spacing: Spacing.s3) {
 				Button(CsvWords.acceptExactCategories) { model.acceptExactCategoryMatches() }
+					.buttonStyle(.secondary)
 					.disabled(!model.hasCategoryProposals)
 					.accessibilityIdentifier("csv.acceptCategories")
 				Button(CsvWords.createRemaining) { model.createRemainingInImportedGroup() }
+					.buttonStyle(.secondary)
 					.disabled(!model.hasRemainingCategories)
 					.accessibilityIdentifier("csv.createRemaining")
 				Spacer()
@@ -74,8 +76,7 @@ private struct CategoryLineView: View {
 			if draft.pick == .create { create }
 		}
 		.padding(Spacing.s4)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-		.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+		.cardSurface()
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("csv.category.line.\(line.text)")
 	}
@@ -84,7 +85,7 @@ private struct CategoryLineView: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack(spacing: Spacing.s3) {
 				TextField(CsvWords.categoryName, text: Binding(get: { draft.name }, set: { model.setCategoryName(line.text, $0) }))
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.frame(width: 220)
 					.accessibilityIdentifier("csv.category.\(line.text).name")
 				Picker(CsvWords.categoryGroup, selection: Binding(get: { draft.group }, set: { model.setCategoryGroup(line.text, $0) })) {
@@ -101,11 +102,12 @@ private struct CategoryLineView: View {
 			if draft.group == .new {
 				HStack(spacing: Spacing.s3) {
 					TextField(CsvWords.newGroupName, text: Binding(get: { draft.newGroupName }, set: { model.setNewGroupName(line.text, $0) }))
-						.textFieldStyle(.roundedBorder)
+						.veritasField()
 						.frame(width: 220)
 						.accessibilityIdentifier("csv.category.\(line.text).newGroup")
 					if let parent = line.parent, parent != draft.newGroupName {
 						Button("Use \(parent)") { model.setNewGroupName(line.text, parent) }
+							.buttonStyle(.ghost)
 					}
 				}
 			}

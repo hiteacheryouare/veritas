@@ -55,6 +55,7 @@ struct UpcomingRow: View {
 					.frame(width: 190, alignment: .trailing)
 					HStack(spacing: Spacing.s2) {
 						Button(BillWords.paid(isIncome: item.isIncome), action: openPay)
+							.buttonStyle(.secondary)
 							.controlSize(.small)
 							.accessibilityIdentifier("upcoming.\(item.billId).paid")
 						actions
@@ -99,7 +100,7 @@ struct UpcomingRow: View {
 	}
 
 	private var actions: some View {
-		Menu {
+		MoreMenu("More for \(name)", identifier: "upcoming.\(item.billId).more") {
 			Button("Skip") { Task { await model.skip(item.billId) } }
 			if item.date != model.today {
 				Button(BillWords.postFor(item.date)) { Task { await model.postNow(item.billId, datedToday: false) } }
@@ -108,14 +109,9 @@ struct UpcomingRow: View {
 			Divider()
 			Button("Pause") { Task { await model.pause(item.billId) } }
 			Button("End") { Task { await model.end(item.billId) } }
-		} label: {
-			Image(systemName: "ellipsis")
 		}
-		.menuStyle(.borderlessButton)
-		.menuIndicator(.hidden)
+		.labelStyle(.iconOnly)
 		.fixedSize()
-		.accessibilityLabel("More for \(name)")
-		.accessibilityIdentifier("upcoming.\(item.billId).more")
 	}
 }
 
@@ -160,10 +156,11 @@ private struct PayForm: View {
 			}
 			.frame(width: 120, height: Size.controlSmall)
 			Button(BillWords.markPaid(isIncome: item.isIncome), action: markPaid)
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.controlSize(.small)
 				.accessibilityIdentifier("upcoming.\(item.billId).markPaid")
 			Button("Cancel", action: close)
+				.buttonStyle(.secondary)
 				.controlSize(.small)
 				.accessibilityIdentifier("upcoming.\(item.billId).cancelPay")
 		}

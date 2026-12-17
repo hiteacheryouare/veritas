@@ -20,7 +20,8 @@ struct WrappedScreen: View {
 			if !archive.isLoaded {
 				ScreenState(kind: .loading)
 			} else if archive.years.isEmpty {
-				ScreenState(kind: .empty(title: "No past years yet.", message: "This year's Wrapped opens in December."), identifier: "wrapped.empty")
+				EmptyState("No past years yet", symbol: "sparkles", message: "This year's Wrapped opens in December. Finished years stay here to watch again.")
+					.containerIdentifier("wrapped.empty")
 			} else {
 				ScrollView {
 					VStack(alignment: .leading, spacing: Spacing.s5) {
@@ -39,8 +40,7 @@ struct WrappedScreen: View {
 										if year != archive.archived.last { Divider() }
 									}
 								}
-								.background(RoundedRectangle(cornerRadius: Radius.section).fill(.surfaceGrouped))
-								.overlay(RoundedRectangle(cornerRadius: Radius.section).strokeBorder(.edgeGrouped))
+								.cardSurface()
 							}
 						}
 					}
@@ -71,12 +71,11 @@ struct WrappedScreen: View {
 			HStack(spacing: Spacing.s2) {
 				Button("Watch \(year) Wrapped") { workspace.openWrappedStory(year: year) }
 					.controlSize(.large)
-					.buttonStyle(.borderedProminent)
-					.tint(theme.ink)
-					.foregroundStyle(theme.background)
+					.buttonStyle(WrappedActionStyle(theme: theme, isProminent: true))
 					.accessibilityIdentifier("wrapped.watch.\(year)")
 				pdfButton(year)
-					.foregroundStyle(theme.ink)
+					.controlSize(.large)
+					.buttonStyle(WrappedActionStyle(theme: theme, isProminent: false))
 			}
 			.padding(.top, Spacing.s2)
 		}
@@ -94,8 +93,11 @@ struct WrappedScreen: View {
 				.foregroundStyle(.textPrimary)
 			Spacer()
 			Button("Watch") { workspace.openWrappedStory(year: year) }
+				.buttonStyle(.secondary)
 				.accessibilityIdentifier("wrapped.watch.\(year)")
-			pdfButton(year)
+			MoreMenu("More for \(String(year))", identifier: "wrapped.more.\(year)") {
+				pdfButton(year)
+			}
 		}
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s3)

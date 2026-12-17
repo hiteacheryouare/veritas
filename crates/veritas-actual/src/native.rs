@@ -193,6 +193,13 @@ fn describe(entity: &EntityRef) -> String {
 		EntityRef::CategoryEmoji(id) => format!("the emoji of category {id}"),
 		EntityRef::ImportSource(id) => format!("the import source of transaction {id}"),
 		EntityRef::AssetValuation(id) => format!("asset value {id}"),
+		EntityRef::AiProposal(id) => format!("AI proposal {id}"),
+		EntityRef::AiDecision(key) => {
+			format!(
+				"the decision on change {} of AI proposal {}",
+				key.change, key.proposal
+			)
+		}
 	}
 }
 

@@ -163,6 +163,25 @@ struct WrappedStoryView: View {
 
 }
 
+/// A pill on a moment's surface: ink filled with the surface's color on top,
+/// or ink on a faint tint of itself.
+struct WrappedActionStyle: ButtonStyle {
+	let theme: WrappedTheme
+	let isProminent: Bool
+	@Environment(\.isEnabled) private var isEnabled
+
+	func makeBody(configuration: Configuration) -> some View {
+		configuration.label
+			.font(.text(.body, weight: .semibold))
+			.foregroundStyle(isProminent ? theme.background : theme.ink)
+			.padding(.horizontal, Spacing.s4)
+			.frame(minHeight: 36)
+			.background(Capsule().fill(isProminent ? theme.ink : theme.ink.opacity(0.16)))
+			.opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
+			.contentShape(Capsule())
+	}
+}
+
 /// A round control on a moment's surface: ink on a faint tint of itself.
 struct WrappedIconStyle: ButtonStyle {
 	let theme: WrappedTheme

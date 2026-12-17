@@ -54,6 +54,7 @@ struct StatementPacketSheet: View {
 				addMenu
 				Spacer()
 				Button("Reset order") { model.resetLayout() }
+					.buttonStyle(.ghost)
 					.accessibilityIdentifier("statements.packet.reset")
 			}
 			.padding(Spacing.s2)
@@ -117,7 +118,7 @@ struct StatementPacketSheet: View {
 					markdownEditor(text(of: id), label: "Preface text")
 				case .custom:
 					TextField("Title", text: title(of: id))
-						.textFieldStyle(.roundedBorder)
+						.veritasField()
 						.font(.text(.heading, weight: .semibold))
 						.accessibilityIdentifier("statements.packet.title")
 					markdownEditor(text(of: id), label: "Page text")
@@ -136,6 +137,7 @@ struct StatementPacketSheet: View {
 				HStack {
 					Spacer()
 					Button("Remove page", role: .destructive) { model.remove(id) }
+						.buttonStyle(.destructive)
 						.accessibilityIdentifier("statements.packet.remove")
 				}
 			}
@@ -152,8 +154,8 @@ struct StatementPacketSheet: View {
 			.font(.text(.body))
 			.scrollContentBackground(.hidden)
 			.padding(Spacing.s2)
-			.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.control))
-			.overlay { RoundedRectangle(cornerRadius: Radius.control).strokeBorder(Color.edgeControl) }
+			.background(Color.surfaceField, in: .rect(cornerRadius: Radius.field))
+			.overlay { RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.edgeControl) }
 			.accessibilityLabel(label)
 			.accessibilityIdentifier("statements.packet.text")
 	}
@@ -183,10 +185,11 @@ struct StatementPacketSheet: View {
 		HStack {
 			Spacer()
 			Button("Done") { dismiss() }
+				.buttonStyle(.secondary)
 				.keyboardShortcut(.cancelAction)
 				.accessibilityIdentifier("statements.packet.done")
 			Button("Export PDF…") { export() }
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("statements.packet.export")
 		}

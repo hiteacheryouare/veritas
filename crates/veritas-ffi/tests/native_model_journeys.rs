@@ -521,12 +521,14 @@ fn save(session: &Session, document: &Path) {
 	session.record_saved(header).unwrap();
 }
 
-/// Turns a saved document into the file schema 1 wrote: every Phase C table
-/// put back as it was.
+/// Turns a saved document into the file schema 1 wrote: no inbox, and every
+/// Phase C table put back as it was.
 fn rewind_to_version_1(document: &Path) {
 	let conn = rusqlite::Connection::open(document).unwrap();
 	conn.execute_batch(
 		"BEGIN;
+		DROP TABLE ai_proposal_decisions;
+		DROP TABLE ai_proposals;
 		DROP TABLE asset_valuations;
 		ALTER TABLE bills RENAME TO schedule_meta;
 		CREATE TABLE tags_v1 (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, color TEXT, description TEXT, hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)), tombstone INTEGER NOT NULL CHECK (tombstone IN (0, 1))) STRICT;
@@ -654,13 +656,13 @@ fn loading_an_older_document_moves_it_forward_with_its_goals_tags_and_loans() {
 	save(&session, &document);
 	assert_eq!(
 		schema_version(&document),
-		6,
-		"the next save writes schema 6"
+		7,
+		"the next save writes schema 7"
 	);
 	session.close().unwrap();
 }
 
-/// docs/native-format.md and contracts/ffi.md v61: "Opening an older
+/// docs/native-format.md and contracts/ffi.md v63: "Opening an older
 /// document for editing first takes a snapshot of it (reason
 /// `version_change`), then migrates it." The shell opens a document it
 /// isn't bound to with `loadDocument`, so that path snapshots the document
@@ -742,7 +744,7 @@ fn a_read_only_load_of_an_older_document_writes_nothing_to_it() {
 	}
 }
 
-/// Values live in the document as the record (schema 6): saved on one Mac
+/// Values live in the document as the record (schema 7): saved on one Mac
 /// and loaded on another, every value, change and balance comes back.
 #[test]
 fn values_saved_in_a_document_load_on_another_mac_with_the_same_balances() {
@@ -795,7 +797,7 @@ fn values_saved_in_a_document_load_on_another_mac_with_the_same_balances() {
 	let document = scratch.join("Household.veritas");
 	save(&session, &document);
 	session.close().unwrap();
-	assert_eq!(schema_version(&document), 6);
+	assert_eq!(schema_version(&document), 7);
 
 	let other = block_on(Session::load_document(
 		text(&document),

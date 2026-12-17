@@ -91,6 +91,10 @@ public final class WorkspaceModel {
 	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
 	public let recents: RecentBudgets
+	/// Changes in proposals still waiting for a decision, for the sidebar's count.
+	public private(set) var pendingProposalChanges = 0
+	/// The open budget's bridge for other AI apps; `nil` while no budget is open.
+	public private(set) var bridge: BridgeModel?
 	/// Goes up after every change the core announces, so open screens refetch.
 	public private(set) var changeCount = 0
 	/// Goes up with each step this window adds to or takes off the undo
@@ -128,6 +132,9 @@ public final class WorkspaceModel {
 	public var isYnabPickerShown = false
 	/// The CSV sheet's button asked for File, "Import from YNAB…". The picker opens once the sheet is gone.
 	public private(set) var opensYnabPickerAfterCsv = false
+	/// The empty budget Import from… made for another app's CSV, and that import.
+	/// Cancelling before anything is written moves the budget to the Trash.
+	private var budgetMadeForCsv: (document: URL, review: CsvImportModel)?
 	public var ynabImport: YnabImportModel?
 	/// The pairs of unlinked rows a YNAB import left in the new budget.
 	public var ynabPairs: YnabPairsModel?
@@ -173,10 +180,23 @@ public final class WorkspaceModel {
 	public var focusRequest = 0
 	public var isFindShown = false
 	public var isAssistantShown = false
-	public var isDense = false
-	public var showsHiddenEnvelopes = false
+	/// Settings, Budget screen, Dense rows, and ⌘D. An app preference, so it lasts across launches.
+	public private(set) var isDense: Bool
+	/// Settings, Budget screen, Show hidden envelopes. Kept across launches like Dense rows.
+	public var showsHiddenEnvelopes: Bool {
+		didSet { preferences.set(showsHiddenEnvelopes, forKey: BudgetPreferences.showsHiddenKey) }
+	}
+	/// Where this window's app preferences are read and kept: `AppPreferences.store` unless a test passes its own.
+	let preferences: UserDefaults
 	/// The groups folded shut on the Budget screen, remembered per budget on this Mac.
 	public private(set) var collapsedGroups: Set<String> = []
+	/// Bills due soon, read once when a budget opens (Settings › Celebrations & nudges).
+	public private(set) var billReminder: String?
+	/// Set when a budget opens with "Groups start collapsed" on; the Budget
+	/// screen's first load folds every group and clears it.
+	public var foldsGroupsOnNextLoad = false
+	/// A reload from elsewhere reopens the budget the person already has open, so groups stay as they left them.
+	private var isReloadingFromElsewhere = false
 	/// The what-ifs Forecast compares against the baseline, in the order
 	/// chosen, kept here so the What-ifs page and Forecast share them.
 	public var comparedScenarios: [String] = []
@@ -199,6 +219,8 @@ public final class WorkspaceModel {
 	@ObservationIgnored private let offersUpgradeAfterImport: Bool
 	@ObservationIgnored private let hints: FirstTimeHints?
 	@ObservationIgnored private let offersBankFile: Bool
+	@ObservationIgnored private let bridgeRoot: URL?
+	@ObservationIgnored private let bridgeDefaults: UserDefaults
 
 	/// The core asks to be maintained every few minutes, and more often while
 	/// its open check runs, because that check can turn the budget read-only.
@@ -212,8 +234,14 @@ public final class WorkspaceModel {
 		offersUpgradeAfterImport: Bool = true,
 		hints: FirstTimeHints? = nil,
 		offersBankFile: Bool = false,
-		panels: (any DocumentPanels)? = nil
+		panels: (any DocumentPanels)? = nil,
+		bridgeRoot: URL? = BridgeModel.appGroupRoot,
+		bridgeDefaults: UserDefaults = .standard,
+		preferences: UserDefaults = AppPreferences.store
 	) {
+		self.preferences = preferences
+		isDense = BudgetPreferences.bool(BudgetPreferences.denseKey, defaults: preferences, default: false)
+		showsHiddenEnvelopes = BudgetPreferences.bool(BudgetPreferences.showsHiddenKey, defaults: preferences, default: false)
 		self.library = library
 		self.panels = panels ?? ScratchPanels()
 		self.localSettings = localSettings
@@ -224,6 +252,8 @@ public final class WorkspaceModel {
 		self.offersUpgradeAfterImport = offersUpgradeAfterImport
 		self.hints = hints
 		self.offersBankFile = offersBankFile
+		self.bridgeRoot = bridgeRoot
+		self.bridgeDefaults = bridgeDefaults
 	}
 
 	public var canUndo: Bool {
@@ -449,6 +479,8 @@ public final class WorkspaceModel {
 	private func reloadNow() async {
 		guard phase == .open, let document = overview?.document else { return }
 		let shown = destination
+		isReloadingFromElsewhere = true
+		defer { isReloadingFromElsewhere = false }
 		await closeBudget()
 		await reopen(document: document)
 		if phase == .open { go(to: shown) }
@@ -510,6 +542,16 @@ public final class WorkspaceModel {
 	func savePins() {
 		guard let document = overview?.document else { return }
 		localSettings.setPins(pins, for: document)
+	}
+
+	private func startBridge(for session: any BudgetSession) {
+		let bridge = BridgeModel(session: session, root: bridgeRoot, defaults: bridgeDefaults, isWritable: { [weak self] in self.map { $0.readOnly == nil } ?? false })
+		bridge.onIngested = { [weak self] in
+			self?.changeCount += 1
+			await self?.refresh()
+		}
+		self.bridge = bridge
+		Task { await bridge.start() }
 	}
 
 	/// Swaps the file this window holds in `recents` for `document`.
@@ -603,10 +645,46 @@ public final class WorkspaceModel {
 	/// File, "Import from Another App…": a Mint, Monarch or Copilot file, or any CSV with an account column.
 	public var canImportAppCsv: Bool { phase == .open && readOnly == nil }
 
+	/// The "Import from…" screen offers the CSV with no budget open, too.
+	public var canStartBudgetFromAppCsv: Bool { phase == .empty && !isImportingBudget && onboarding == nil }
+
+	/// With no budget open, the file first gets a new, empty budget named after it.
 	public func reviewAppCsv(_ file: Data, named name: String, expecting preset: CsvPreset? = nil) {
-		guard canImportAppCsv else { return }
+		guard canImportAppCsv else {
+			if canStartBudgetFromAppCsv {
+				Task { await startBudget(fromAppCsv: file, named: name, expecting: preset) }
+			}
+			return
+		}
 		opensYnabPickerAfterCsv = false
 		csvImport = CsvImportModel(workspace: self, file: file, fileName: name, source: .app(expected: preset))
+	}
+
+	/// The CSV import makes the file's accounts and categories, so the budget it
+	/// goes into starts with none: just a name, and the Mac's currency.
+	func startBudget(fromAppCsv file: Data, named fileName: String, expecting preset: CsvPreset?) async {
+		let stem = (fileName as NSString).deletingPathExtension.trimmingCharacters(in: .whitespaces)
+		let currencies = (try? await library.currencies()) ?? []
+		let preferred = Locale.current.currency?.identifier ?? "USD"
+		let currency = currencies.first { $0.code == preferred } ?? currencies.first
+		let budget = NewBudget(
+			name: stem.isEmpty ? NewBudgetSetup.defaultName : stem,
+			currencyCode: currency?.code ?? "",
+			numberStyle: currency?.numberStyle ?? .commaDot,
+			accounts: [],
+			hasRetirementPlan: false,
+			hasHealthSavingsAccount: false
+		)
+		let before = overview?.document
+		let review: @MainActor () async -> Void = { [weak self] in
+			guard let self, self.phase == .open, self.csvImport == nil,
+			      let opened = self.overview?.document, opened.standardizedFileURL != before?.standardizedFileURL
+			else { return }
+			self.reviewAppCsv(file, named: fileName, expecting: preset)
+			if let review = self.csvImport { self.budgetMadeForCsv = (opened, review) }
+		}
+		await createBudget(budget, then: review)
+		await review()
 	}
 
 	/// CSV-9.7: closes the CSV sheet. The window calls `csvSheetDismissed()` once it is off the screen.
@@ -618,6 +696,12 @@ public final class WorkspaceModel {
 
 	/// Runs after the CSV sheet has gone, so the file panel doesn't race the sheet off the window.
 	public func csvSheetDismissed() {
+		if let made = budgetMadeForCsv {
+			budgetMadeForCsv = nil
+			if !made.review.wroteImport, overview?.document == made.document {
+				Task { await confirmDeletion(BudgetDeletion(name: overview?.name, document: made.document, isOpen: true)) }
+			}
+		}
 		guard opensYnabPickerAfterCsv else { return }
 		opensYnabPickerAfterCsv = false
 		isYnabPickerShown = true
@@ -763,6 +847,15 @@ public final class WorkspaceModel {
 		startOnboarding(.newBudget)
 	}
 
+	/// The "Import from…" screen's bank file: a new budget set up in the
+	/// conversation, which ends by reading the file into its account.
+	public func startNewBudget(from source: OnboardingFlow.Source) {
+		startOnboarding(.newBudget)
+		onboarding?.begin(from: source)
+	}
+
+	public var offersBankFileImport: Bool { offersBankFile }
+
 	/// The first time Veritas opens, with no budget to reopen, the conversation
 	/// replaces the welcome screen. It never comes back by itself once seen.
 	public func startOnboardingIfFirstLaunch() {
@@ -794,6 +887,11 @@ public final class WorkspaceModel {
 	}
 
 	public var canResetHints: Bool { hints != nil }
+
+	/// Onboarding's experience answer decides how much help the screens show.
+	public func rememberExperience(_ level: ExperienceLevel) {
+		hints?.experienceLevel = level
+	}
 
 	private func startOnboarding(_ entry: OnboardingFlow.Entry) {
 		guard onboarding == nil else { return }
@@ -1329,6 +1427,33 @@ public final class WorkspaceModel {
 		}
 	}
 
+	/// A write whose refusal the caller shows itself, as `perform(_:inline:)` does.
+	/// `wrote` says whether the answer means the budget changed.
+	@discardableResult
+	public func change<T: Sendable>(
+		inline: (String) -> Void,
+		wrote: (T) -> Bool = { _ in true },
+		_ write: @Sendable (any BudgetSession) async throws -> T
+	) async -> T? {
+		guard let session else { return nil }
+		do {
+			let result = try await write(session)
+			if wrote(result) {
+				changeCount += 1
+				stepCount += 1
+			}
+			await refresh()
+			return result
+		} catch {
+			if case .inline(let message) = ErrorPresentation(error) {
+				inline(message)
+			} else {
+				present(error)
+			}
+			return nil
+		}
+	}
+
 	public func redo() async {
 		guard let session, canRedo, !isOnboardingActive else { return }
 		do {
@@ -1344,8 +1469,12 @@ public final class WorkspaceModel {
 	/// Working until the session has closed, so nothing opens or switches meanwhile.
 	public func closeBudget() async {
 		phase = .working
+		billReminder = nil
 		wrappedStoryYear = nil
 		hold(nil)
+		bridge?.stop()
+		bridge = nil
+		pendingProposalChanges = 0
 		maintenance?.cancel()
 		maintenance = nil
 		upgradeOfferPending = false
@@ -1382,6 +1511,7 @@ public final class WorkspaceModel {
 				return
 			}
 			apply(overview)
+			pendingProposalChanges = Int((try? await session.proposalPendingChanges()) ?? 0)
 			let upgraded = Set(try await session.appliedMigrations().filter { !$0.closed }.map(\.key))
 			if upgraded != upgradedKeys { upgradedKeys = upgraded }
 			let shown = try await Self.identities(of: session)
@@ -1480,6 +1610,20 @@ public final class WorkspaceModel {
 		}
 	}
 
+	func remindAboutBills(in session: any BudgetSession, defaults: UserDefaults? = nil) async {
+		let defaults = defaults ?? preferences
+		billReminder = nil
+		guard NudgePreferences.remindsAboutBills(defaults: defaults) else { return }
+		let days = NudgePreferences.billReminderDays(defaults: defaults)
+		let today = Self.today()
+		let due = (try? await session.upcoming(days: UInt32(days), today: today)) ?? []
+		billReminder = BillWords.reminder(due, today: today, days: days)
+	}
+
+	public func dismissBillReminder() {
+		billReminder = nil
+	}
+
 	public func setCollapsedGroups(_ groups: Set<String>) {
 		collapsedGroups = groups
 		if let document = overview?.document {
@@ -1489,7 +1633,12 @@ public final class WorkspaceModel {
 
 	public func toggleDense() {
 		guard canToggleDense else { return }
-		isDense.toggle()
+		setDense(!isDense)
+	}
+
+	public func setDense(_ dense: Bool) {
+		isDense = dense
+		preferences.set(dense, forKey: BudgetPreferences.denseKey)
 	}
 
 	/// `copying` is the file being opened: one that turns out to be a copy
@@ -1515,6 +1664,7 @@ public final class WorkspaceModel {
 				try await opened.observeChanges { [weak self] in
 					Task { @MainActor in
 						self?.changeCount += 1
+						self?.bridge?.noteChange()
 						self?.invalidateCardTitles()
 						await self?.refresh()
 					}
@@ -1526,14 +1676,17 @@ public final class WorkspaceModel {
 			if let session, session !== opened {
 				await session.close()
 			}
+			bridge?.stop()
 			session = opened
 			canExport = opened.canExport
 			apply(overview)
 			collapsedGroups = localSettings.collapsedGroups(for: overview.document)
+			foldsGroupsOnNextLoad = !isReloadingFromElsewhere && BudgetPreferences.bool(BudgetPreferences.groupsStartCollapsedKey, defaults: preferences, default: false)
 			pins = localSettings.pins(for: overview.document)
 			isSetupPending = localSettings.isSetupPending(for: overview.document)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
 			await refreshTags(of: opened)
+			billReminder = nil
 			phase = .open
 			hold(overview.document)
 			recents.opened(name: overview.name, document: overview.document)
@@ -1541,6 +1694,7 @@ public final class WorkspaceModel {
 				self?.present(error)
 			}
 			self.settings = settings
+			startBridge(for: opened)
 			do {
 				try await opened.maintain()
 			} catch {
@@ -1548,6 +1702,7 @@ public final class WorkspaceModel {
 			}
 			// maintain() may have changed state(): a failed schedule run or snapshot shows its banner now.
 			await refresh()
+			await remindAboutBills(in: opened)
 			startMaintenance(of: opened)
 			await settings.connectBackupFolder()
 			await settings.startDailyBackups()

@@ -31,11 +31,13 @@ struct WrappedPDFSheet: View {
 			HStack {
 				Spacer()
 				Button("Done") { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("wrapped.pdf.done")
 				Button("Save PDF…") {
 					Task { await WrappedExport.savePDF(model: model, choice: choice, workspace: workspace) }
 				}
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(model.report == nil)
 				.accessibilityIdentifier("wrapped.pdf.save")

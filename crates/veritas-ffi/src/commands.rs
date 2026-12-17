@@ -358,7 +358,7 @@ pub enum Command {
 		account_id: String,
 		label: String,
 	},
-	/// v61, VAL-2 and VAL-12.4: states the asset's value at the end of
+	/// v63, VAL-2 and VAL-12.4: states the asset's value at the end of
 	/// `date`. A value already on that date is replaced, keeping its history
 	/// entry. The first value on an account whose kind is unset sets it to
 	/// Asset in the same step. `Invalid` with VAL-2's text for a budget
@@ -371,7 +371,7 @@ pub enum Command {
 		note: Option<String>,
 		today: String,
 	},
-	/// v61, VAL-10.3: a statement's value (source `statement`), after its
+	/// v63, VAL-10.3: a statement's value (source `statement`), after its
 	/// review. It replaces a value on the same date; the same value from a
 	/// statement on that date again changes nothing. Refused as
 	/// `setAssetValue` is.
@@ -381,7 +381,7 @@ pub enum Command {
 		value: i64,
 		today: String,
 	},
-	/// v61, VAL-2.7: changes a value's date, amount or note as one edit.
+	/// v63, VAL-2.7: changes a value's date, amount or note as one edit.
 	/// Moving it onto another value's date replaces that one.
 	EditAssetValue {
 		value_id: String,
@@ -390,24 +390,24 @@ pub enum Command {
 		note: Option<String>,
 		today: String,
 	},
-	/// v61, VAL-3.4: deleting the opening value keeps its amount as a real
+	/// v63, VAL-3.4: deleting the opening value keeps its amount as a real
 	/// starting balance when anything else depends on it
 	/// (`assetValueDeletePreview` says so first).
 	DeleteAssetValue {
 		value_id: String,
 	},
-	/// v61, VAL-12.1.
+	/// v63, VAL-12.1.
 	SetAssetValueCadence {
 		account_id: String,
 		cadence: crate::valuations::ValueCadence,
 	},
-	/// v61, VAL-12.4: one value today per account, as one undo step. Leave
+	/// v63, VAL-12.4: one value today per account, as one undo step. Leave
 	/// skipped and blank rows out.
 	UpdateAssetValues {
 		values: Vec<crate::valuations::AccountValue>,
 		today: String,
 	},
-	/// v61, VAL-2.6: the closing value, then the close, as one undo step.
+	/// v63, VAL-2.6: the closing value, then the close, as one undo step.
 	/// `closeAccount` refuses a valued account whose balance isn't 0 with
 	/// "Enter its value on the closing date (0 if gone)."; this is the way.
 	CloseValuedAccount {
@@ -717,7 +717,7 @@ pub enum Command {
 		choices: Vec<crate::ImportChoice>,
 		mark_cleared: bool,
 		confirm_currency: bool,
-		/// v61. The statement's value as the review left it (VAL-10.1),
+		/// v63. The statement's value as the review left it (VAL-10.1),
 		/// written in the same step as the rows.
 		value: Option<crate::ImportValue>,
 	},
@@ -731,7 +731,7 @@ pub enum Command {
 		choices: Vec<crate::ImportChoice>,
 		mark_cleared: bool,
 		batch: String,
-		/// v61. The value column's value as the review left it (CSV-4.12).
+		/// v63. The value column's value as the review left it (CSV-4.12).
 		value: Option<crate::ImportValue>,
 	},
 	/// v48. Links every pair as `makeTransfer` does, or none: a pair that is no

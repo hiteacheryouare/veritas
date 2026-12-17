@@ -222,7 +222,7 @@ pub enum ReportDrill {
 		last: String,
 		node: SankeyNodeKey,
 	},
-	/// v61, VAL-5.4 and ST-1.6: one line of the owner's equity statement.
+	/// v63, VAL-5.4 and ST-1.6: one line of the owner's equity statement.
 	OwnersEquity {
 		first: String,
 		last: String,
@@ -260,7 +260,7 @@ pub struct ReportTransaction {
 	/// the drill-down can draw "To X" or "From X" by the sign of `amount`.
 	#[uniffi(default = None)]
 	pub transfer_account_id: Option<String>,
-	/// v61, VAL-5.4: derived from a stated value; `payee` reads "Value update".
+	/// v63, VAL-5.4: derived from a stated value; `payee` reads "Value update".
 	#[uniffi(default = false)]
 	pub value_update: bool,
 }
@@ -273,7 +273,7 @@ pub struct SheetAccount {
 	pub amount: i64,
 	pub closed: bool,
 	pub deleted: bool,
-	/// v61, VAL-5.3: "Updated {date}" under a valued account's line, on
+	/// v63, VAL-5.3: "Updated {date}" under a valued account's line, on
 	/// screen and in the PDF. `nil` when it has no value on or before the
 	/// sheet's date.
 	#[uniffi(default = None)]

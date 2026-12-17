@@ -154,6 +154,11 @@ undo_names! {
 	EditEvent => "Edit Event",
 	RemoveEvent => "Remove Event",
 
+	ImportProposal => "Import Proposal",
+	ApproveChange => "Approve Change",
+	RejectChange => "Reject Change",
+	RemoveProposal => "Remove Proposal",
+
 	UpgradeToVeritasFeatures => "Upgrade to Veritas Features",
 	RevertUpgrade => "Revert Upgrade",
 }
@@ -200,6 +205,7 @@ mod tests {
 		const VERBS: &[&str] = &[
 			"Add",
 			"Apply",
+			"Approve",
 			"Archive",
 			"Assign",
 			"Change",
@@ -226,6 +232,7 @@ mod tests {
 			"Pause",
 			"Post",
 			"Record",
+			"Reject",
 			"Remove",
 			"Rename",
 			"Reopen",

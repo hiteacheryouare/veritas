@@ -112,12 +112,13 @@ struct ImportTransactionsSheet: View {
 					.accessibilityIdentifier("import.summary")
 				Spacer()
 				Button("Cancel") { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("import.cancel")
 				Button(ImportWords.importButton(adding: model.addCount, linking: model.linkCount)) {
 					Task { if await model.apply() { dismiss() } }
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(!model.canApply)
 				.accessibilityIdentifier("import.apply")
@@ -187,8 +188,7 @@ private struct RowView: View {
 					Picker(ImportWords.choiceLabel(for: summary), selection: Binding(get: { model.action(for: row) }, set: { model.choose($0, for: row) })) {
 						ForEach(row.allowedActions, id: \.self) { Text(label($0)).tag($0) }
 					}
-					.pickerStyle(.segmented)
-					.labelsHidden()
+					.segmentedChoice()
 					.accessibilityIdentifier("import.choice.\(row.index)")
 				}
 			}

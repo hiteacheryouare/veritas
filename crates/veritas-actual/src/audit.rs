@@ -581,6 +581,17 @@ fn references(data: &BudgetData, findings: &mut Findings) {
 			exists,
 		);
 	}
+	for key in data.ai_decisions.keys() {
+		let exists = data.ai_proposals.get(&key.proposal).map(|_| false);
+		reference(
+			findings,
+			"veritas_ai_proposal_decision",
+			&format!("{}/{}", key.proposal, key.change),
+			"proposal",
+			key.proposal.as_str(),
+			exists,
+		);
+	}
 	for row_category in data.category_emoji.keys() {
 		let exists = category(row_category.as_str()).map(|_| false);
 		reference(

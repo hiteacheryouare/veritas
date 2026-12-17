@@ -3,8 +3,7 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// The Monte Carlo card's one-off withdrawals, one section each, as Actual's
-/// editor lists them (`MonteCarloLumpSums.tsx`).
+/// The Monte Carlo card's one-off withdrawals, one section each.
 struct LumpSumsEditor: View {
 	@Binding var settings: MonteCarloSettings
 	let style: NumberStyle
@@ -20,7 +19,7 @@ struct LumpSumsEditor: View {
 
 	var body: some View {
 		ForEach(Array(settings.lumpSums.indices), id: \.self) { index in
-			Section(CardWords.lumpSumName(settings.lumpSums[index], index: index)) {
+			ConfigSection(CardWords.lumpSumName(settings.lumpSums[index], index: index)) {
 				LumpSumRows(lumpSum: binding(at: index), index: index, settings: settings, style: style) {
 					settings.lumpSums.remove(at: index)
 					rows.remove(at: index)
@@ -28,20 +27,18 @@ struct LumpSumsEditor: View {
 			}
 			.id(rows.id(at: index))
 		}
-		Section {
-			Button("Add one-off withdrawal", systemImage: "plus") {
-				settings.lumpSums.append(settings.newLumpSum)
-				rows.append()
-			}
-			.accessibilityIdentifier("widgetConfig.lumpSums.add")
-		} header: {
-			Text("One-off withdrawals")
-				.onChange(of: settings.lumpSums.count) { rows.match(count: settings.lumpSums.count) }
-		} footer: {
-			Text("Taken at an age, on top of that year's spending. The amount is what you receive after tax, in today's money. A withdrawal rule and the minimum spending never change it, and one the pots can't fund fails the plan.")
-				.font(.text(.caption))
-				.foregroundStyle(.textSecondary)
+		SectionHeader("One-off withdrawals")
+			.onChange(of: settings.lumpSums.count) { rows.match(count: settings.lumpSums.count) }
+		Button("Add one-off withdrawal", systemImage: "plus") {
+			settings.lumpSums.append(settings.newLumpSum)
+			rows.append()
 		}
+		.buttonStyle(.secondary)
+		.accessibilityIdentifier("widgetConfig.lumpSums.add")
+		Text("Taken at an age, on top of that year's spending. The amount is what you receive after tax, in today's money. A withdrawal rule and the minimum spending never change it, and one the pots can't fund fails the plan.")
+			.font(.text(.caption))
+			.foregroundStyle(.textSecondary)
+			.fixedSize(horizontal: false, vertical: true)
 	}
 
 	private func binding(at index: Int) -> Binding<MonteCarloLumpSum> {
@@ -65,29 +62,56 @@ private struct LumpSumRows: View {
 		settings.currentAge...max(settings.currentAge, settings.lastAge)
 	}
 
+	@State private var showsMore = false
+
 	var body: some View {
-		TextField("Name", text: $lumpSum.name, prompt: Text(CardWords.lumpSumName(lumpSum, index: index)))
-			.accessibilityIdentifier("widgetConfig.lumpSum.name")
-		Stepper(value: Binding(get: { lumpSum.age }, set: { lumpSum.age = $0.rounded() }), in: ages, step: 1) {
-			LabeledContent("Age", value: CardWords.number(lumpSum.age))
+		LabeledRow("Name") {
+			TextField("Name", text: $lumpSum.name, prompt: Text(CardWords.lumpSumName(lumpSum, index: index)))
+				.veritasField()
+				.labelsHidden()
+				.frame(width: 200)
+				.accessibilityIdentifier("widgetConfig.lumpSum.name")
 		}
-		.accessibilityIdentifier("widgetConfig.lumpSum.age")
-		LabeledContent("Amount after tax") {
+		ConfigDivider()
+		LabeledRow("Age") {
+			Stepper(value: Binding(get: { lumpSum.age }, set: { lumpSum.age = $0.rounded() }), in: ages, step: 1) {
+				Text(CardWords.number(lumpSum.age))
+			}
+			.accessibilityIdentifier("widgetConfig.lumpSum.age")
+		}
+		ConfigDivider()
+		LabeledRow("Amount after tax") {
 			CoreAmountField(amount: lumpSum.amount, style: style) { lumpSum.amount = $0 }
 		}
-		Picker("Taken from", selection: $lumpSum.sourcePotId) {
-			Text(CardWords.followWithdrawalOrder).tag(String?.none)
-			ForEach(settings.sourceChoices, id: \.id) { choice in
-				Text(choice.label).tag(String?.some(choice.id))
+		ConfigDivider()
+		MoreOptions(identifier: "widgetConfig.lumpSum.more.\(index)", isExpanded: $showsMore) {
+			VStack(spacing: 0) {
+				LabeledRow("Taken from") {
+					Picker("Taken from", selection: $lumpSum.sourcePotId) {
+						Text(CardWords.followWithdrawalOrder).tag(String?.none)
+						ForEach(settings.sourceChoices, id: \.id) { choice in
+							Text(choice.label).tag(String?.some(choice.id))
+						}
+					}
+					.labelsHidden()
+					.fixedSize()
+					.accessibilityIdentifier("widgetConfig.lumpSum.source")
+				}
+				ConfigDivider()
+				if settings.usesTaxBands {
+					PercentField(title: "Taxable portion", value: $lumpSum.taxableFraction, limit: 1)
+				} else {
+					PercentField(title: "Tax", value: $lumpSum.taxRate, limit: settings.maxTaxRate)
+				}
+				ConfigDivider()
+				LabeledRow("Adjust by inflation") {
+					Toggle("Adjust by inflation", isOn: $lumpSum.adjustsWithInflation)
+						.labelsHidden()
+				}
 			}
 		}
-		.accessibilityIdentifier("widgetConfig.lumpSum.source")
-		if settings.usesTaxBands {
-			PercentField(title: "Taxable portion", value: $lumpSum.taxableFraction, limit: 1)
-		} else {
-			PercentField(title: "Tax", value: $lumpSum.taxRate, limit: settings.maxTaxRate)
-		}
-		Toggle("Adjust by inflation", isOn: $lumpSum.adjustsWithInflation)
+		.padding(.horizontal, Spacing.s4)
+		.padding(.vertical, Spacing.s2)
 		if let warning = settings.warning(for: lumpSum) {
 			Label {
 				Text(warning)
@@ -97,8 +121,12 @@ private struct LumpSumRows: View {
 			}
 			.font(.text(.caption))
 			.foregroundStyle(.moneyLow)
+			.padding(.horizontal, Spacing.s4)
+			.padding(.vertical, Spacing.s2)
 		}
 		Button("Remove", systemImage: "trash", role: .destructive, action: remove)
+			.buttonStyle(.destructive)
+			.padding(Spacing.s3)
 			.accessibilityIdentifier("widgetConfig.lumpSum.remove")
 	}
 }
@@ -110,8 +138,9 @@ private struct PercentField: View {
 	let limit: Double
 
 	var body: some View {
-		LabeledContent(title) {
+		LabeledRow(title) {
 			TextField(title, value: Binding(get: { value }, set: { value = min(limit, max(0, $0)) }), format: .percent.precision(.fractionLength(0...2)))
+				.veritasField()
 				.labelsHidden()
 				.multilineTextAlignment(.trailing)
 				.frame(width: 90)

@@ -1,0 +1,27 @@
+[package]
+name = "veritas-mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# D87 section 3: the stdio MCP helper bundled at
+# Veritas.app/Contents/MacOS/veritas-mcp. It reads the app's ai-view.sqlite
+# and drops proposals in the bridge inbox; it never applies anything. rmcp is
+# approved for this binary only: no other crate may depend on it.
+
+[dependencies]
+veritas-bridge = { path = "../veritas-bridge" }
+veritas-domain = { path = "../veritas-domain" }
+rmcp = { version = "~3.12.1", default-features = false, features = ["server", "macros", "transport-io"] }
+serde_json.workspace = true
+uuid.workspace = true
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "io-std"] }
+
+
+[dev-dependencies]
+veritas-ffi = { path = "../veritas-ffi" }
+
+[lints]
+workspace = true

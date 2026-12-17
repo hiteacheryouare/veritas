@@ -5,13 +5,14 @@ use rusqlite::{Connection, OptionalExtension, Row};
 use veritas_domain::SettingKey;
 use veritas_domain::{
 	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountKind, AccountMeta,
-	BudgetCell, BudgetData, BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup,
-	CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, CategoryTemplates, CivilDate,
-	ConditionsOp, CoreError, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId,
-	FormatPrefs, Goal, GoalId, GoalStatus, ImportSource, IncomeDelta, LoanPart, LoanPaymentPart,
-	LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, Rule, RuleId, RuleStage, Scenario,
-	ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
-	ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag, TagId, Transaction, TransactionId,
+	AiProposal, AiProposalDecision, BudgetCell, BudgetData, BudgetType, Cadence, Category,
+	CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryKind, CategoryMeta,
+	CategoryTemplates, CivilDate, ConditionsOp, CoreError, CustomReportId, CustomReportRow,
+	DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId, GoalStatus, ImportSource,
+	IncomeDelta, LoanPart, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee,
+	PayeeId, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource, Rule, RuleId,
+	RuleStage, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule,
+	ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag, TagId, Transaction, TransactionId,
 	TransactionMeta, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 use veritas_domain::{AssetValuation, ValuationCadence, ValuationId, ValuationSource};
@@ -866,6 +867,54 @@ fn load_veritas_tables(
 						external_id: text(at(row, 3)?)?,
 						fingerprint: text(at(row, 4)?)?,
 						batch: required_text(at(row, 5)?, "a batch is missing")?,
+					},
+				);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_ai_proposal")? {
+		each_row(
+			conn,
+			"veritas_ai_proposal",
+			"SELECT id, source, received_at, text FROM veritas_ai_proposal",
+			skipped,
+			|row| {
+				let proposal = ProposalId::new(id(row, 0)?);
+				let source = required_text(at(row, 1)?, "a source is missing")?;
+				data.ai_proposals.insert(
+					proposal.clone(),
+					AiProposal {
+						id: proposal,
+						source: ProposalSource::from_id(&source).ok_or("a source isn't known")?,
+						received_at: integer(at(row, 2)?)?.ok_or("a receive time is missing")?,
+						text: required_text(at(row, 3)?, "the proposal text is missing")?,
+					},
+				);
+				Ok(())
+			},
+		)?;
+	}
+
+	if table_exists(conn, "veritas_ai_proposal_decision")? {
+		each_row(
+			conn,
+			"veritas_ai_proposal_decision",
+			"SELECT proposal_id, change_id, decision FROM veritas_ai_proposal_decision",
+			skipped,
+			|row| {
+				let key = ProposalChangeKey {
+					proposal: ProposalId::new(id(row, 0)?),
+					change: required_text(at(row, 1)?, "a change id is missing")?,
+				};
+				let decision = required_text(at(row, 2)?, "a decision is missing")?;
+				data.ai_decisions.insert(
+					key.clone(),
+					AiProposalDecision {
+						key,
+						decision: ProposalDecision::from_id(&decision)
+							.ok_or("a decision isn't known")?,
 					},
 				);
 				Ok(())

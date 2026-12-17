@@ -7,7 +7,7 @@
 
 //! D85 Phase C: a working copy an earlier Veritas wrote (schema 1) holding
 //! goals, tag colors, bill names and odd account treatments, opened by this
-//! Veritas. The schema moves to 6 with nothing lost, a `version_change`
+//! Veritas. The schema moves to 7 with nothing lost, a `version_change`
 //! snapshot of the old file comes first and can be restored, a second open
 //! changes nothing, a read-only open writes nothing, and a process killed
 //! at any moment of the move leaves the old file and its snapshot whole.
@@ -23,9 +23,10 @@ use std::time::{Duration, Instant};
 use rusqlite::Connection;
 use support::TempDir;
 use veritas_domain::{
-	AccountId, AccountKind, AccountMeta, AccountMetaRow, BudgetData, CategoryId, CivilDate, Goal,
-	GoalId, GoalStatus, Money, ReadOnlyReason, Row, ScheduleMeta, ScheduleMetaRow, Tag, TagId,
-	YearMonth,
+	AccountId, AccountKind, AccountMeta, AccountMetaRow, AiDecisionRow, AiProposal, AiProposalRow,
+	BudgetData, CategoryId, CivilDate, Goal, GoalId, GoalStatus, Money, ProposalChangeKey,
+	ProposalDecision, ProposalId, ProposalSource, ReadOnlyReason, Row, ScheduleMeta,
+	ScheduleMetaRow, Tag, TagId, YearMonth,
 };
 use veritas_session::{
 	DB_FILE, SNAPSHOTS_DIR, Session, SessionOptions, SnapshotReason, list_snapshots,
@@ -174,11 +175,45 @@ fn household(data: &BudgetData) -> Vec<Row> {
 /// the file schema 1 wrote: every Phase C table is put back as it was.
 /// Returns the budget as this Veritas loaded it before the rewind.
 fn version_1_household(dir: &Path) -> BudgetData {
+	older_household(dir, 1)
+}
+
+/// The inbox schema 2 added (D87): one proposal with one decision.
+fn inbox() -> Vec<Row> {
+	let proposal = ProposalId::new("proposal-1");
+	vec![
+		Row::AiProposal(AiProposalRow {
+			id: proposal.clone(),
+			value: Some(AiProposal {
+				id: proposal.clone(),
+				source: ProposalSource::Paste,
+				received_at: 1_765_000_000_000,
+				text: r#"{"changes":[{"id":"c1"}]}"#.to_owned(),
+			}),
+		}),
+		Row::AiDecision(AiDecisionRow {
+			key: ProposalChangeKey {
+				proposal,
+				change: "c1".to_owned(),
+			},
+			value: Some(ProposalDecision::Approved),
+		}),
+	]
+}
+
+/// The household as the Veritas that wrote schema `version` (1 or 2) left it.
+fn older_household(dir: &Path, version: i64) -> BudgetData {
 	let mut session =
 		NativeSession::import_actual_zip(&fixture("all-features"), dir, SessionOptions::default())
 			.unwrap();
 	session
-		.perform(&|data: &BudgetData| Ok(household(data)))
+		.perform(&|data: &BudgetData| {
+			let mut rows = household(data);
+			if version >= 2 {
+				rows.extend(inbox());
+			}
+			Ok(rows)
+		})
 		.unwrap();
 	let schedules = session.data().unwrap().schedule_meta.len();
 	assert!(schedules > 0, "the fixture has a schedule to name");
@@ -200,15 +235,23 @@ fn version_1_household(dir: &Path) -> BudgetData {
 		Some("investment")
 	);
 	drop(session);
-	rewind_to_version_1(&db);
+	rewind(&db, version);
 	before
 }
 
-fn rewind_to_version_1(db: &Path) {
+/// Puts every Phase C table back as it was before migration 3, and drops the
+/// inbox too when `version` is 1.
+fn rewind(db: &Path, version: i64) {
+	let inbox = if version < 2 {
+		"DROP TABLE ai_proposal_decisions; DROP TABLE ai_proposals;"
+	} else {
+		""
+	};
 	let conn = Connection::open(db).unwrap();
-	conn.execute_batch(
+	conn.execute_batch(&format!(
 		"PRAGMA wal_checkpoint(TRUNCATE);
 		BEGIN;
+		{inbox}
 		DROP TABLE asset_valuations;
 		ALTER TABLE bills RENAME TO schedule_meta;
 		CREATE TABLE tags_v1 (
@@ -256,9 +299,9 @@ fn rewind_to_version_1(db: &Path) {
 		DROP TABLE account_treatment;
 		DROP TABLE loan_terms;
 		ALTER TABLE actual_account_types RENAME TO account_types;
-		DELETE FROM schema_migrations WHERE version > 1;
-		COMMIT;",
-	)
+		DELETE FROM schema_migrations WHERE version > {version};
+		COMMIT;"
+	))
 	.unwrap();
 }
 
@@ -284,7 +327,7 @@ fn digest(path: &Path) -> Vec<u8> {
 }
 
 #[test]
-fn a_version_1_household_moves_to_version_6_with_nothing_lost() {
+fn a_version_1_household_moves_to_version_7_with_nothing_lost() {
 	let root = TempDir::new("migrate-household");
 	let dir = root.path().join("budget");
 	let before = version_1_household(&dir);
@@ -295,7 +338,7 @@ fn a_version_1_household_moves_to_version_6_with_nothing_lost() {
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();
 	assert_eq!(session.read_only(), None);
-	assert_eq!(schema_version(&db), 6);
+	assert_eq!(schema_version(&db), 7);
 	let after = session.data().unwrap().clone();
 	assert_eq!(after.goals, before.goals, "goals");
 	assert_eq!(after.tags, before.tags, "tags, deleted ones included");
@@ -333,6 +376,46 @@ fn a_version_1_household_moves_to_version_6_with_nothing_lost() {
 	assert_ne!(digest(&db), old_file);
 }
 
+/// A budget saved by the Veritas that added the inbox (schema 2) moves
+/// through migrations 3 to 7 with its proposals and decisions intact.
+#[test]
+fn a_version_2_budget_keeps_its_inbox_through_the_phase_c_migrations() {
+	let root = TempDir::new("migrate-inbox");
+	let dir = root.path().join("budget");
+	let before = older_household(&dir, 2);
+	let db = dir.join(DB_FILE);
+	assert_eq!(schema_version(&db), 2);
+	let rows = |query: &str| -> Vec<String> {
+		let conn = Connection::open(&db).unwrap();
+		let mut statement = conn.prepare(query).unwrap();
+		statement
+			.query_map([], |row| row.get(0))
+			.unwrap()
+			.map(Result::unwrap)
+			.collect()
+	};
+	let proposals = "SELECT id || '|' || source || '|' || received_at || '|' || text FROM ai_proposals";
+	let decisions = "SELECT proposal_id || '|' || change_id || '|' || decision FROM ai_proposal_decisions";
+	let held = (rows(proposals), rows(decisions));
+	assert_eq!(held.1, ["proposal-1|c1|approved"]);
+
+	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
+	session.wait_for_open_check();
+	assert_eq!(session.read_only(), None);
+	assert_eq!(schema_version(&db), 7);
+	let after = session.data().unwrap().clone();
+	assert_eq!(after.ai_proposals.len(), 1);
+	assert_eq!(after.ai_proposals, before.ai_proposals, "the proposal as received");
+	assert_eq!(after.ai_decisions, before.ai_decisions, "its decision");
+	assert!(after == before, "the whole budget is the same after the move");
+	drop(session);
+	assert_eq!((rows(proposals), rows(decisions)), held);
+
+	let taken = version_changes(&dir);
+	assert_eq!(taken.len(), 1);
+	assert_eq!(schema_version(&taken[0].path), 2, "the snapshot is the schema 2 file");
+}
+
 #[test]
 fn opening_again_changes_nothing_and_the_version_change_snapshot_restores() {
 	let root = TempDir::new("migrate-again");
@@ -355,7 +438,7 @@ fn opening_again_changes_nothing_and_the_version_change_snapshot_restores() {
 			.collect()
 	};
 	let first = migrations();
-	assert_eq!(first, [1, 2, 3, 4, 5, 6]);
+	assert_eq!(first, [1, 2, 3, 4, 5, 6, 7]);
 
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.wait_for_open_check();
@@ -380,7 +463,7 @@ fn opening_again_changes_nothing_and_the_version_change_snapshot_restores() {
 		})
 		.unwrap();
 	session.restore(&name).unwrap();
-	assert_eq!(schema_version(&db), 6);
+	assert_eq!(schema_version(&db), 7);
 	assert!(
 		session.data().unwrap() == &before,
 		"the restored budget is the one before the move"
@@ -543,12 +626,12 @@ fn a_process_killed_while_moving_the_schema_leaves_the_old_file_and_its_snapshot
 					"kill {kill}: a schema 1 file is all schema 1"
 				);
 			}
-			6 => {
+			7 => {
 				moved += 1;
 				assert_eq!(
 					(tables("account_meta"), tables("asset_valuations")),
 					(0, 1),
-					"kill {kill}: a schema 6 file is all schema 6"
+					"kill {kill}: a schema 7 file is all schema 7"
 				);
 				assert_eq!(
 					version_changes(&dir).len(),
@@ -574,7 +657,7 @@ fn a_process_killed_while_moving_the_schema_leaves_the_old_file_and_its_snapshot
 			session.data().unwrap() == &before,
 			"kill {kill}: the budget reopens as it was"
 		);
-		assert_eq!(schema_version(&db), 6);
+		assert_eq!(schema_version(&db), 7);
 		drop(session);
 		std::fs::remove_dir_all(&dir).unwrap();
 	}

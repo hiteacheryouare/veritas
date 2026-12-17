@@ -43,7 +43,7 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 		XCTAssertTrue(app.staticTexts["Upgrade this budget in Actual first"].waitForExistence(timeout: 5))
 		XCTAssertTrue(app.staticTexts["Open this budget in Actual 26.12.0 or newer, then export it again."].exists)
 		app.buttons["Close"].click()
-		XCTAssertTrue(app.staticTexts["No budget open"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.screen("importFrom").waitForExistence(timeout: 5), "back on the Import from… screen")
 	}
 
 	@MainActor
@@ -52,7 +52,7 @@ final class ReadOnlyAndErrorTests: XCTestCase {
 		XCTAssertTrue(app.buttons["importFromActual"].waitForExistence(timeout: 10))
 		app.buttons["importFromActual"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["sheet.integrityReport"].waitForExistence(timeout: 5))
-		XCTAssertTrue(app.staticTexts["No budget open"].exists)
+		XCTAssertTrue(app.screen("importFrom").exists, "no budget opened")
 	}
 
 	@MainActor

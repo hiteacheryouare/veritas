@@ -7,6 +7,7 @@ import VeritasKit
 /// rows as they will be imported. A pre-filled mapping is a proposal until Continue.
 struct CsvMapperStep: View {
 	@Bindable var model: CsvImportModel
+	@State private var showsMore = false
 
 	var body: some View {
 		if let mapper = model.mapper, let mapping = model.mapping {
@@ -69,8 +70,7 @@ struct CsvMapperStep: View {
 				Text("Choose").tag(CsvDelimiter?.none)
 				ForEach([CsvDelimiter.comma, .semicolon, .tab, .pipe], id: \.self) { Text(CsvWords.title($0)).tag(Optional($0)) }
 			}
-			.pickerStyle(.segmented)
-			.labelsHidden()
+			.segmentedChoice()
 			.accessibilityIdentifier("csv.delimiter")
 			ForEach(Array(mapper.rawLines.prefix(4).enumerated()), id: \.offset) { _, line in
 				Text(line).font(.system(.caption, design: .monospaced)).foregroundStyle(.textSecondary).lineLimit(1)
@@ -154,12 +154,12 @@ struct CsvMapperStep: View {
 				))
 				.accessibilityIdentifier("csv.reverseSigns")
 			}
-			if model.hasExcludedColumn {
-				Toggle(CsvWords.tagExcluded, isOn: Binding(get: { model.tagExcluded }, set: { value in Task { await model.toggleTagExcluded(value) } }))
-					.accessibilityIdentifier("csv.tagExcluded")
-			}
-			DisclosureGroup("More options") {
+			MoreOptions(identifier: "csv.more", isExpanded: $showsMore) {
 				VStack(alignment: .leading, spacing: Spacing.s3) {
+					if model.hasExcludedColumn {
+						Toggle(CsvWords.tagExcluded, isOn: Binding(get: { model.tagExcluded }, set: { value in Task { await model.toggleTagExcluded(value) } }))
+							.accessibilityIdentifier("csv.tagExcluded")
+					}
 					Picker(CsvWords.decimalMark, selection: Binding(
 						get: { mapping.decimalMark }, set: { value in Task { await model.edit { $0.decimalMark = value } } }
 					)) {
@@ -183,7 +183,6 @@ struct CsvMapperStep: View {
 						in: 0...50
 					)
 				}
-				.padding(.top, Spacing.s2)
 			}
 		}
 	}

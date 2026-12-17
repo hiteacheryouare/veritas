@@ -8,6 +8,7 @@ extension Screen {
 		case .bills: "calendar"
 		case .rules: "list.bullet.indent"
 		case .goals: "target"
+		case .proposals: "tray"
 		case .reports, .netProfit, .sankey, .customReports: "chart.bar"
 		case .insights, .forecast, .whatIfs, .wrapped, .statements, .tax: "chart.line.uptrend.xyaxis"
 		case .settings: "slider.horizontal.3"

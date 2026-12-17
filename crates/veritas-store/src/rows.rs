@@ -6,15 +6,15 @@ use std::collections::BTreeMap;
 use rusqlite::types::FromSql;
 use rusqlite::{Connection, Row, ToSql, params};
 use veritas_domain::{
-	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, AssetValuation,
-	BudgetCell, BudgetData, BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup,
-	CategoryGroupId, CategoryId, CategoryMeta, CategoryTemplates, CoreError, CustomReportId,
-	CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId, ImportSource,
-	IncomeDelta, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, Rule,
-	RuleId, Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule,
-	ScheduleId, ScheduleJsonPaths, ScheduleMeta, SettingKey, SplitRole, Tag, TagId, Transaction,
-	TransactionId, TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget,
-	WidgetId, WidgetOverride, YearMonth,
+	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, AiProposal, AssetValuation,
+	AiProposalDecision, BudgetCell, BudgetData, BudgetType, Cadence, Category, CategoryEmoji,
+	CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CategoryTemplates, CoreError,
+	CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId,
+	ImportSource, IncomeDelta, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee,
+	PayeeId, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource, Rule, RuleId,
+	Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
+	ScheduleJsonPaths, ScheduleMeta, SettingKey, SplitRole, Tag, TagId, Transaction, TransactionId,
+	TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 use crate::codec::{self, Decoded};
@@ -2021,6 +2021,26 @@ pub(crate) fn put_asset_valuation(
 	)
 }
 
+// ---- ai_proposals ----
+
+pub(crate) const AI_PROPOSALS: Table = Table {
+	name: "ai_proposals",
+	key: &["id"],
+	columns: &["source", "received_at", "text"],
+};
+
+pub(crate) fn put_ai_proposal(conn: &Connection, proposal: &AiProposal) -> Result<(), CoreError> {
+	AI_PROPOSALS.upsert(
+		conn,
+		params![
+			proposal.id.as_str(),
+			proposal.source.id(),
+			proposal.received_at,
+			proposal.text,
+		],
+	)
+}
+
 fn read_asset_valuations(
 	conn: &Connection,
 	valuations: &mut BTreeMap<ValuationId, AssetValuation>,
@@ -2041,6 +2061,71 @@ fn read_asset_valuations(
 			created_at: col(row, 9)?,
 		};
 		valuations.insert(valuation.id.clone(), valuation);
+		Ok(())
+	})
+}
+
+fn read_ai_proposals(
+	conn: &Connection,
+	ai_proposals: &mut BTreeMap<ProposalId, AiProposal>,
+) -> Result<(), CoreError> {
+	AI_PROPOSALS.read(conn, |row| {
+		let id = ProposalId::new(col::<String>(row, 0)?);
+		let source: String = col(row, 1)?;
+		ai_proposals.insert(
+			id.clone(),
+			AiProposal {
+				id,
+				source: ProposalSource::from_id(&source)
+					.ok_or_else(|| format!("{source:?} isn\'t a proposal source"))?,
+				received_at: col(row, 2)?,
+				text: col(row, 3)?,
+			},
+		);
+		Ok(())
+	})
+}
+
+// ---- ai_proposal_decisions ----
+
+pub(crate) const AI_PROPOSAL_DECISIONS: Table = Table {
+	name: "ai_proposal_decisions",
+	key: &["proposal_id", "change_id"],
+	columns: &["decision"],
+};
+
+pub(crate) fn put_ai_decision(
+	conn: &Connection,
+	decision: &AiProposalDecision,
+) -> Result<(), CoreError> {
+	AI_PROPOSAL_DECISIONS.upsert(
+		conn,
+		params![
+			decision.key.proposal.as_str(),
+			decision.key.change,
+			decision.decision.id(),
+		],
+	)
+}
+
+fn read_ai_decisions(
+	conn: &Connection,
+	ai_decisions: &mut BTreeMap<ProposalChangeKey, AiProposalDecision>,
+) -> Result<(), CoreError> {
+	AI_PROPOSAL_DECISIONS.read(conn, |row| {
+		let key = ProposalChangeKey {
+			proposal: ProposalId::new(col::<String>(row, 0)?),
+			change: col(row, 1)?,
+		};
+		let decision: String = col(row, 2)?;
+		ai_decisions.insert(
+			key.clone(),
+			AiProposalDecision {
+				key,
+				decision: ProposalDecision::from_id(&decision)
+					.ok_or_else(|| format!("{decision:?} isn\'t a proposal decision"))?,
+			},
+		);
 		Ok(())
 	})
 }
@@ -2089,6 +2174,8 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		import_sources,
 		asset_valuations,
 		value_updates,
+		ai_proposals,
+		ai_decisions,
 	} = data;
 	put_budget_type(conn, *budget_type)?;
 	put_format(conn, format)?;
@@ -2143,6 +2230,8 @@ pub(crate) fn write_budget(conn: &Connection, data: &BudgetData) -> Result<(), C
 		category_emoji => |key, emoji| put_category_emoji(conn, key, emoji),
 		import_sources => |key, source| put_import_source(conn, key, source),
 		asset_valuations => |key, row: &AssetValuation| { same_key("asset valuation", key, &row.id)?; put_asset_valuation(conn, row) },
+		ai_proposals => |key, row: &AiProposal| { same_key("AI proposal", key, &row.id)?; put_ai_proposal(conn, row) },
+		ai_decisions => |key, row: &AiProposalDecision| { same_key("AI proposal decision", key, &row.key)?; put_ai_decision(conn, row) },
 	);
 	Ok(())
 }
@@ -2189,6 +2278,8 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 		import_sources,
 		asset_valuations,
 		value_updates: _,
+		ai_proposals,
+		ai_decisions,
 	} = &mut data;
 	read_budget_row(conn, budget_type, format)?;
 	read_accounts(conn, accounts)?;
@@ -2225,6 +2316,8 @@ pub(crate) fn read_budget(conn: &Connection) -> Result<BudgetData, CoreError> {
 	read_category_emoji(conn, category_emoji)?;
 	read_import_sources(conn, import_sources)?;
 	read_asset_valuations(conn, asset_valuations)?;
+	read_ai_proposals(conn, ai_proposals)?;
+	read_ai_decisions(conn, ai_decisions)?;
 	Ok(data)
 }
 
@@ -2270,6 +2363,8 @@ pub(crate) fn mirrored_tables() -> BTreeMap<&'static str, usize> {
 		&CATEGORY_EMOJI,
 		&IMPORT_SOURCES,
 		&ASSET_VALUATIONS,
+		&AI_PROPOSALS,
+		&AI_PROPOSAL_DECISIONS,
 	]
 	.into_iter()
 	.map(|table| (table.name, table.key.len() + table.columns.len()))

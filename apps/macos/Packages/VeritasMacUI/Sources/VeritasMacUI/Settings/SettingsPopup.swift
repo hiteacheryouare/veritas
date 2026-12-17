@@ -23,7 +23,7 @@ struct SettingsPopup: View {
 	}
 
 	private var groups: [SettingsGroup] {
-		SettingsGroup.allCases.filter { $0 != .assistant || assistant != nil }
+		SettingsGroup.allCases
 	}
 
 	private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -152,6 +152,7 @@ struct SettingsPopup: View {
 
 	private var results: some View {
 		let hits = SettingsCatalog.search(query, groups: groups, format: model.format, hasCurrency: model.overview?.currencyCode != nil)
+			.filter { assistant != nil || $0.target != "assistant.toggle" }
 		return ScrollView {
 			VStack(spacing: Spacing.s2) {
 				if hits.isEmpty {
@@ -194,10 +195,12 @@ struct SettingsPopup: View {
 		switch group {
 		case .appearance:
 			AppearanceSettingsView()
+		case .sidebar:
+			SidebarSettingsView()
 		case .budget:
-			BudgetBehaviorSettingsView(model: model)
-		case .layout:
-			LayoutSettingsView(model: model)
+			BudgetScreenSettingsView(model: model)
+		case .dates:
+			DatesAndNumbersSettingsView(model: model)
 		case .nudges:
 			NudgesSettingsView(model: model)
 		case .backups:
@@ -206,14 +209,15 @@ struct SettingsPopup: View {
 			}
 		case .storage:
 			StorageSettingsView(model: model)
-		case .actual:
-			ActualSettingsView(model: model)
+		case .importExport:
+			ImportExportSettingsView(model: model)
 		case .assistant:
-			if let assistant {
-				AssistantSettingsView(settings: assistant)
+			VStack(spacing: 0) {
+				if let assistant {
+					AssistantSettingsView(settings: assistant)
+				}
+				OtherAIAppsSettingsView(model: model)
 			}
-		case .advanced:
-			AdvancedSettingsView(model: model)
 		}
 	}
 
@@ -296,28 +300,6 @@ private struct SettingsResultRow: View {
 			.contentShape(.rect)
 		}
 		.buttonStyle(.plain)
-	}
-}
-
-private struct ActualSettingsView: View {
-	let model: WorkspaceModel
-
-	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
-			HStack(spacing: Spacing.s3) {
-				Button("Import from Actual…") { model.isImportPanelShown = true }
-					.settingsTarget("actual.import")
-				Button("Export to Actual…") {
-					Task { await ExportPanel.run(for: model) }
-				}
-				.disabled(!model.canExport)
-				.settingsTarget("actual.export")
-			}
-			.controlSize(.large)
-		}
-		.padding(Spacing.s5)
-		.frame(maxWidth: 640, alignment: .leading)
-		.frame(maxWidth: .infinity, alignment: .leading)
 	}
 }
 

@@ -527,6 +527,24 @@ pub fn every_map() -> BudgetData {
 			batch: "batch-1".to_owned(),
 		},
 	);
+	let proposal = AiProposal {
+		id: ProposalId::new("proposal-1"),
+		source: ProposalSource::File,
+		received_at: 1_760_000_000_000,
+		text: r#"{"changes":[{"id":"c1"},{"id":"c2"}]}"#.to_owned(),
+	};
+	for (change, decision) in [
+		("c1", ProposalDecision::Approved),
+		("c2", ProposalDecision::Rejected),
+	] {
+		let key = ProposalChangeKey {
+			proposal: proposal.id.clone(),
+			change: change.to_owned(),
+		};
+		data.ai_decisions
+			.insert(key.clone(), AiProposalDecision { key, decision });
+	}
+	data.ai_proposals.insert(proposal.id.clone(), proposal);
 	data
 }
 

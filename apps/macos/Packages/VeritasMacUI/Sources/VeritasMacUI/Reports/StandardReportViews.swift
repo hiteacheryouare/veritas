@@ -57,6 +57,7 @@ struct StandardReportView: View {
 				RowsTable(headings: model.headings + [model.rangeHeading], rows: model.incomeVsExpenseRows, format: model.format, id: "standard.incomeVsExpense")
 			}
 		}
+		.onFiscalYearChange { await model.fiscalYearChanged() }
 		.containerIdentifier("report.\(model.kind.rawValue)")
 	}
 
@@ -93,18 +94,6 @@ struct Hero: View {
 		Text(caption)
 			.font(.text(.heading, weight: .semibold))
 			.foregroundStyle(.textSecondary)
-	}
-}
-
-struct Card<Content: View>: View {
-	@ViewBuilder let content: Content
-
-	var body: some View {
-		content
-			.padding(Spacing.s4)
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-			.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
 	}
 }
 

@@ -1,0 +1,24 @@
+{
+	"format": "veritas.proposal",
+	"version": 1,
+	"basedOn": {
+		"budgetId": "4b9c3f1e-0000-4000-8000-000000000001",
+		"asOf": "2026-12-05T14:02:11Z"
+	},
+	"title": "Cover December dining",
+	"changes": [
+		{
+			"id": "c3",
+			"op": "budget.move",
+			"month": "2026-12",
+			"from": {
+				"toBudget": false
+			},
+			"to": {
+				"name": "Gifts"
+			},
+			"amount": "25",
+			"reason": "To Budget has 25 left."
+		}
+	]
+}

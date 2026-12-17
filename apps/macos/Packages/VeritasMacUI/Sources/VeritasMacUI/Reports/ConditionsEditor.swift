@@ -17,7 +17,7 @@ struct ConditionsEditor: View {
 				Text("All filters").tag(false)
 				Text("Any filter").tag(true)
 			}
-			.pickerStyle(.segmented)
+			.segmentedChoice()
 			.accessibilityIdentifier("filters.match")
 		}
 		ForEach(Array(conditions.indices), id: \.self) { index in
@@ -52,7 +52,7 @@ struct ConditionsEditor: View {
 				HStack(spacing: Spacing.s2) {
 					Text(FilterWords.stored(condition))
 						.foregroundStyle(.textSecondary)
-						.help("Change this filter in Actual.")
+						.help("This filter can't be changed here.")
 					Spacer(minLength: 0)
 					removeButton(index)
 				}
@@ -63,7 +63,7 @@ struct ConditionsEditor: View {
 		} label: {
 			Label("Add filter", systemImage: "plus")
 		}
-		.buttonStyle(.borderless)
+		.buttonStyle(.ghost)
 		.accessibilityIdentifier("filters.add")
 	}
 
@@ -78,7 +78,7 @@ struct ConditionsEditor: View {
 		} label: {
 			Image(systemName: "minus.circle")
 		}
-		.buttonStyle(.borderless)
+		.buttonStyle(.icon)
 		.accessibilityLabel("Remove filter")
 	}
 }
@@ -295,7 +295,7 @@ private struct TextList: View {
 			texts.removeAll { $0 == text }
 		} adder: {
 			TextField("Add", text: $typed)
-				.textFieldStyle(.roundedBorder)
+				.veritasField()
 				.labelsHidden()
 				.frame(width: 110)
 				.onSubmit {
@@ -324,7 +324,7 @@ private struct FlowTokens<Adder: View>: View {
 						Image(systemName: "xmark").imageScale(.small).foregroundStyle(.textSecondary)
 					}
 				}
-				.buttonStyle(.bordered)
+				.buttonStyle(.secondary)
 				.controlSize(.small)
 				.fixedSize()
 				.accessibilityLabel("Remove \(item.name)")

@@ -197,13 +197,13 @@ pub struct ImportPreview {
 	pub currency_mismatch: Option<ImportCurrencyMismatch>,
 	/// `YYYY-MM-DD`, when the account has a starting balance.
 	pub starting_balance_date: Option<String>,
-	/// v61. What an investment statement says the account is worth (VAL-10).
+	/// v63. What an investment statement says the account is worth (VAL-10).
 	/// Shown as an editable field; send it back as `ImportValue`.
 	#[uniffi(default = None)]
 	pub statement_value: Option<ImportStatementValue>,
 }
 
-/// v61, VAL-10.1 to VAL-10.5.
+/// v63, VAL-10.1 to VAL-10.5.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ImportStatementValue {
 	/// `YYYY-MM-DD`. `None` when the file has no date: the user types one.
@@ -220,7 +220,7 @@ pub struct ImportStatementValue {
 	pub summed_rows: Option<u32>,
 }
 
-/// v61. The statement value as the user left it in the review.
+/// v63. The statement value as the user left it in the review.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ImportValue {
 	/// `YYYY-MM-DD`.

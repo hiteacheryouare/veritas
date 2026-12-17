@@ -54,7 +54,7 @@ private struct AssignContent: View {
 					.accessibilityIdentifier("onboarding.continue")
 				if flow.entry != .finishSetup {
 					Button(OnboardingWords.Assign.later) { flow.skipAssignment() }
-						.buttonStyle(.borderless)
+						.buttonStyle(.ghost)
 						.accessibilityIdentifier("onboarding.later")
 				}
 			}
@@ -93,9 +93,11 @@ private struct AssignContent: View {
 					Button(OnboardingWords.Assign.fillRest(into: target.name)) {
 						Task { await assign.putRest(into: target.id) }
 					}
-					.buttonStyle(.bordered)
-					.controlSize(.large)
-					.tint(Color.textOnAccent)
+					.buttonStyle(.plain)
+					.font(.text(.heading, weight: .medium))
+					.padding(.horizontal, Spacing.s4)
+					.frame(height: Size.control + 4)
+					.background(Color.textOnAccent.opacity(0.2), in: .rect(cornerRadius: Radius.control))
 					.accessibilityIdentifier("onboarding.assign.rest")
 				}
 			}
@@ -130,7 +132,7 @@ private struct AssignRow: View {
 					}
 					Spacer(minLength: Spacing.s3)
 					TextField("Amount", text: Binding(get: { row.text }, set: { assign.edit(rowID, text: $0) }))
-						.textFieldStyle(.roundedBorder)
+						.veritasField()
 						.font(.figures(.body))
 						.multilineTextAlignment(.trailing)
 						.frame(width: 130)

@@ -3,8 +3,7 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// The rest of Actual's Monte Carlo report page under the fan chart
-/// (`MonteCarlo.tsx`): one run's cashflow or pot balances, the runs list and
+/// The rest of the Monte Carlo report page under the fan chart: one run's cashflow or pot balances, the runs list and
 /// the year-by-year drill-in it opens, and the depletion histogram.
 struct MonteCarloReportSection: View {
 	@Bindable var workspace: WorkspaceModel
@@ -41,6 +40,9 @@ struct MonteCarloReportSection: View {
 				}
 				switch model.view {
 				case .chart:
+					if model.fanView == .all {
+						Explainer("Each run is one possible future, built from your savings, spending and market returns. The shading shows where most runs end up, and the line is the middle one.")
+					}
 					if let report = model.report {
 						if case .line(let view) = model.fanView {
 							caption(MonteCarloReportWords.lineCaption(view, simulationCount: report.simulationCount))
@@ -87,9 +89,7 @@ struct MonteCarloReportSection: View {
 		Picker("View", selection: $model.view) {
 			ForEach(MonteCarloReportModel.View.allCases, id: \.self) { Text($0.title).tag($0) }
 		}
-		.pickerStyle(.segmented)
-		.labelsHidden()
-		.fixedSize()
+		.segmentedChoice()
 		.accessibilityIdentifier("cardDetail.monteCarlo.view")
 	}
 
@@ -136,6 +136,7 @@ private struct RunDrillIn: View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			HStack(spacing: Spacing.s3) {
 				Button(MonteCarloReportWords.backToRuns) { model.closeRun() }
+					.buttonStyle(.secondary)
 					.accessibilityIdentifier("cardDetail.monteCarlo.back")
 				Text(words.header)
 					.font(.text(.body, weight: .semibold))
@@ -149,13 +150,12 @@ private struct RunDrillIn: View {
 						expanded = all
 					}
 				}
-				.buttonStyle(.borderless)
+				.buttonStyle(.ghost)
 			}
 			Picker("Chart", selection: $model.detailChart) {
 				ForEach(MonteCarloReportModel.Chart.allCases, id: \.self) { Text($0.title).tag($0) }
 			}
-			.pickerStyle(.segmented)
-			.fixedSize()
+			.segmentedChoice()
 			switch model.detailChart {
 			case .cashflow: CashflowChart(run: run, format: model.format)
 			case .pots: PotBalancesChart(run: run, format: model.format)
@@ -246,7 +246,7 @@ private struct YearRow: View {
 				Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
 					.imageScale(.small)
 			}
-			.buttonStyle(.borderless)
+			.buttonStyle(.icon)
 			.frame(width: Column.chevron)
 			.accessibilityLabel(isExpanded ? "Hide this year's breakdown" : "Show this year's breakdown")
 			Text(CardWords.number(words.age(year)))

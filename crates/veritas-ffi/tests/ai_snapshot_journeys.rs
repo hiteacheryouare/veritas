@@ -95,6 +95,7 @@ fn options(hide_payees: bool, hide_notes: bool, amounts: AiSnapshotAmounts) -> A
 		hide_notes,
 		amounts,
 		transaction_months: Some(3),
+		..ai_snapshot_defaults()
 	}
 }
 
@@ -520,7 +521,7 @@ fn json_and_markdown_say_the_same_thing() {
 		ai_snapshot_defaults(),
 		options(true, false, AiSnapshotAmounts::Exact),
 	] {
-		let export = snapshot(&session, options);
+		let export = snapshot(&session, options.clone());
 		let document = json(&export);
 		let mut from_json = Vec::new();
 		strings(&document, &mut from_json);
@@ -1001,13 +1002,13 @@ fn bad_options_are_refused_and_nothing_is_written() {
 	far.transaction_months = Some(0);
 	assert!(
 		session
-			.ai_snapshot(far, TODAY.to_owned(), AS_OF.to_owned())
+			.ai_snapshot(far.clone(), TODAY.to_owned(), AS_OF.to_owned())
 			.is_err()
 	);
 	far.transaction_months = Some(25);
 	assert!(
 		session
-			.ai_snapshot(far, TODAY.to_owned(), AS_OF.to_owned())
+			.ai_snapshot(far.clone(), TODAY.to_owned(), AS_OF.to_owned())
 			.is_err()
 	);
 	assert!(
@@ -1291,4 +1292,485 @@ fn an_archived_category_and_a_closed_goals_category_carry_their_flags() {
 		.find(|envelope| envelope.get("archived").is_none() && envelope.get("closedGoal").is_none())
 		.unwrap();
 	assert!(plain["hidden"].is_boolean());
+}
+
+/// Every key that holds an amount in an exact snapshot (docs/schemas/snapshot-1.md).
+const AMOUNT_KEYS: [&str; 23] = [
+	"balance",
+	"assets",
+	"liabilities",
+	"netWorth",
+	"toBudget",
+	"budgetIncome",
+	"fromLastMonth",
+	"overspentLastMonth",
+	"budgeted",
+	"forNextMonth",
+	"activity",
+	"available",
+	"received",
+	"target",
+	"suggestedMonthly",
+	"amount",
+	"income",
+	"expenses",
+	"netProfit",
+	"debtPaydown",
+	"savings",
+	"netCashFlow",
+	"unreviewed",
+];
+
+fn keys<'a>(value: &'a Value, path: &str, out: &mut Vec<(String, &'a Value)>) {
+	match value {
+		Value::Array(items) => items
+			.iter()
+			.enumerate()
+			.for_each(|(at, item)| keys(item, &format!("{path}[{at}]"), out)),
+		Value::Object(map) => {
+			for (key, item) in map {
+				let here = format!("{path}.{key}");
+				out.push((here.clone(), item));
+				keys(item, &here, out);
+			}
+		}
+		_ => {}
+	}
+}
+
+fn percent_options() -> AiSnapshotOptions {
+	AiSnapshotOptions {
+		amounts: AiSnapshotAmounts::Percent,
+		hide_notes: false,
+		..ai_snapshot_defaults()
+	}
+}
+
+fn share_of(figure: &str, base: &str) -> String {
+	let (n, d) = (i128::from(cents(figure)), i128::from(cents(base)));
+	let tenths = (2000 * n.abs() + d) / (2 * d);
+	let sign = if n < 0 && tenths > 0 { "-" } else { "" };
+	format!("{sign}{}.{}", tenths / 10, tenths % 10)
+}
+
+#[test]
+fn percentages_only_shows_no_amount_and_no_base_anywhere() {
+	let scratch = Scratch::new("percent");
+	let session = seeded(&scratch);
+	let exact = json(&snapshot(&session, ai_snapshot_defaults()));
+	let export = snapshot(&session, percent_options());
+	let document = json(&export);
+
+	let mut found = Vec::new();
+	keys(&document, "", &mut found);
+	for (path, _) in found
+		.iter()
+		.filter(|(path, _)| path.matches('.').count() > 1)
+	{
+		let key = path.rsplit('.').next().unwrap();
+		assert!(
+			!AMOUNT_KEYS.contains(&key),
+			"{path} would print as an amount"
+		);
+	}
+	let mut texts = Vec::new();
+	strings(&document, &mut texts);
+	for text in texts {
+		assert!(decimals(text).is_empty(), "an amount in the JSON: {text}");
+	}
+	assert_eq!(
+		decimals(&export.markdown),
+		Vec::<String>::new(),
+		"amounts in the Markdown"
+	);
+	for word in [
+		"| Month | Income |",
+		"| State | Target |",
+		"| Account | Amount |",
+		"\nAssets ",
+	] {
+		assert!(!export.markdown.contains(word), "{word} in the Markdown");
+	}
+	assert!(
+		export
+			.markdown
+			.lines()
+			.filter(|line| line.starts_with("To Budget "))
+			.all(|line| !line.contains("Budget income")),
+		"the base of the month's shares is printed"
+	);
+
+	assert_eq!(document["redaction"]["rounding"], "percent");
+	assert!(document["redaction"].get("unit").is_none());
+	let conventions: Vec<&str> = document["conventions"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|line| line.as_str().unwrap())
+		.collect();
+	assert!(conventions[0].starts_with("Figures are percents, not amounts in"));
+	assert!(
+		conventions
+			.iter()
+			.any(|line| line.starts_with("Amounts are not shown."))
+	);
+	assert!(conventions.iter().any(|line| line.starts_with("Bases: ")));
+	assert!(
+		!conventions
+			.iter()
+			.any(|line| line.starts_with("Amounts are in"))
+	);
+	assert!(
+		!conventions
+			.iter()
+			.any(|line| line.contains("rounded to the nearest"))
+	);
+	assert!(
+		!conventions
+			.iter()
+			.any(|line| line.contains("An amount of null varies"))
+	);
+
+	let totals = &exact["totals"];
+	let assets = totals["assets"].as_str().unwrap();
+	assert!(document["totals"].get("assets").is_none());
+	assert_eq!(
+		document["totals"]["netWorthShare"].as_str().unwrap(),
+		share_of(totals["netWorth"].as_str().unwrap(), assets)
+	);
+	for (exact, shown) in exact["accounts"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.zip(document["accounts"].as_array().unwrap())
+	{
+		let balance = exact["balance"].as_str().unwrap();
+		let base = if balance.starts_with('-') {
+			totals["liabilities"].as_str().unwrap()
+		} else {
+			assets
+		};
+		assert_eq!(
+			shown["balanceShare"].as_str().unwrap(),
+			share_of(balance, base),
+			"{}",
+			shown["name"]
+		);
+		assert!(
+			export
+				.markdown
+				.contains(&format!("{}%", share_of(balance, base)))
+		);
+	}
+	for (exact, shown) in exact["months"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.zip(document["months"].as_array().unwrap())
+	{
+		let income = exact["budgetIncome"].as_str().unwrap();
+		for key in ["toBudget", "budgeted", "available"] {
+			let share = shown.get(format!("{key}Share")).and_then(Value::as_str);
+			if cents(income) > 0 {
+				assert_eq!(
+					share.unwrap(),
+					share_of(exact[key].as_str().unwrap(), income)
+				);
+			} else {
+				assert!(share.is_none(), "a month with no income has no shares");
+			}
+		}
+	}
+	for goal in document["goals"].as_array().unwrap() {
+		assert!(goal.get("progressPercent").is_some() || goal["state"] == "closed");
+	}
+	let rows = document["transactions"]["rows"].as_array().unwrap();
+	let exact_rows = exact["transactions"]["rows"].as_array().unwrap();
+	assert_eq!(rows.len(), exact_rows.len());
+	for (row, exact_row) in rows.iter().zip(exact_rows) {
+		let amount = cents(exact_row["amount"].as_str().unwrap());
+		let want = match amount.signum() {
+			-1 => Some("out"),
+			1 => Some("in"),
+			_ => None,
+		};
+		assert_eq!(row.get("direction").and_then(Value::as_str), want);
+		assert_eq!(row["kind"], exact_row["kind"]);
+	}
+}
+
+fn account_named(document: &Value, name: &str) -> String {
+	document["accounts"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|account| account["name"] == name)
+		.unwrap()["id"]
+		.as_str()
+		.unwrap()
+		.to_owned()
+}
+
+fn conventions(document: &Value) -> Vec<String> {
+	document["conventions"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|line| line.as_str().unwrap().to_owned())
+		.collect()
+}
+
+#[test]
+fn a_left_out_account_goes_with_its_rows_and_name_and_totals_stay_whole() {
+	let scratch = Scratch::new("leave-account");
+	let session = seeded(&scratch);
+	let ids = ids(&session);
+	let exact = json(&snapshot(&session, ai_snapshot_defaults()));
+	let loan = account_named(&exact, "Overpaid loan");
+	let transfer_payee = session
+		.payees()
+		.unwrap()
+		.into_iter()
+		.find(|payee| payee.transfer_account_id.as_deref() == Some(loan.as_str()))
+		.unwrap()
+		.id;
+	session
+		.perform(Command::CreateBill {
+			bill_id: None,
+			bill: BillDraft {
+				name: Some("Loan payment".to_owned()),
+				payee_id: Some(transfer_payee),
+				account_id: Some(ids.account.clone()),
+				amount: BillAmount::Exact { amount: -5_000 },
+				date: BillDate::Once {
+					date: "2026-12-01".to_owned(),
+				},
+				category_id: None,
+				auto_post: false,
+			},
+		})
+		.unwrap();
+	let exact = json(&snapshot(&session, ai_snapshot_defaults()));
+	let export = snapshot(
+		&session,
+		AiSnapshotOptions {
+			left_out_account_ids: vec![loan.clone()],
+			..ai_snapshot_defaults()
+		},
+	);
+	let document = json(&export);
+
+	for text in [&export.json, &export.markdown] {
+		assert!(!text.contains(&loan), "the left-out id leaked");
+		assert!(!text.contains("Overpaid loan"), "the left-out name leaked");
+	}
+	assert_eq!(document["totals"], exact["totals"]);
+	assert_eq!(
+		document["accounts"].as_array().unwrap().len() + 1,
+		exact["accounts"].as_array().unwrap().len()
+	);
+	assert_eq!(
+		document["redaction"]["leftOut"],
+		serde_json::json!({ "accounts": 1, "categories": 0, "transactions": false })
+	);
+
+	let rows = document["transactions"]["rows"].as_array().unwrap();
+	let to_loan: Vec<&Value> = rows
+		.iter()
+		.filter(|row| {
+			row.get("transferTo")
+				.is_some_and(|to| to["leftOut"] == true)
+		})
+		.collect();
+	assert_eq!(to_loan.len(), 2, "both payments into the loan stay");
+	for row in to_loan {
+		assert_eq!(row["transferTo"], serde_json::json!({ "leftOut": true }));
+		assert!(row.get("payee").is_none());
+		assert_eq!(row["kind"], "debt_principal");
+		assert_eq!(row["amount"], "-234.57");
+	}
+	let in_loan = exact["transactions"]["rows"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.filter(|row| row["account"]["id"] == loan.as_str())
+		.count();
+	assert_eq!(
+		in_loan, 4,
+		"its starting balance, its own row and the two mirror legs"
+	);
+	assert_eq!(
+		document["transactions"]["totalMatching"],
+		exact["transactions"]["totalMatching"].as_u64().unwrap() - in_loan as u64,
+		"the count says nothing about what went"
+	);
+
+	let bill = document["bills"]["upcoming"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|bill| bill["name"] == "Loan payment")
+		.unwrap();
+	assert_eq!(
+		bill["transfersTo"],
+		serde_json::json!({ "leftOut": true, "type": "loan" })
+	);
+	assert!(bill.get("payee").is_none());
+
+	let lines = conventions(&document);
+	assert!(lines.contains(
+		&"Left out by the user: 1 account. Totals and group figures still include them, so the items shown may not add up to them.".to_owned()
+	));
+	assert!(lines.contains(
+		&"Transactions in a left-out account or category are not listed. A transfer to a left-out account shows no account name.".to_owned()
+	));
+	assert!(export.markdown.contains("| left out |"));
+}
+
+#[test]
+fn a_left_out_category_goes_with_its_envelopes_goal_and_rows() {
+	let scratch = Scratch::new("leave-category");
+	let session = seeded(&scratch);
+	let ids = ids(&session);
+	let exact = json(&snapshot(&session, ai_snapshot_defaults()));
+	let goal = exact["goals"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|goal| goal["name"] == "Odd goal")
+		.unwrap()
+		.clone();
+	let goal_category = goal["categoryId"].as_str().unwrap().to_owned();
+	let export = snapshot(
+		&session,
+		AiSnapshotOptions {
+			left_out_category_ids: vec![ids.category.clone(), goal_category.clone()],
+			..ai_snapshot_defaults()
+		},
+	);
+	let document = json(&export);
+
+	for text in [&export.json, &export.markdown] {
+		assert!(!text.contains(&ids.category));
+		assert!(!text.contains(&goal_category));
+		assert!(!text.contains(goal["id"].as_str().unwrap()));
+		assert!(!text.contains("Odd goal"));
+		assert!(!text.contains("Too Old Payee"));
+	}
+	for key in ["toBudget", "budgeted", "available", "activity"] {
+		assert_eq!(document["months"][1][key], exact["months"][1][key], "{key}");
+	}
+	assert_eq!(document["netProfit"], exact["netProfit"]);
+	let in_category = |row: &Value| {
+		row["category"]["id"] == ids.category.as_str()
+			|| row
+				.get("lines")
+				.and_then(Value::as_array)
+				.is_some_and(|lines| {
+					lines
+						.iter()
+						.any(|line| line["category"]["id"] == ids.category.as_str())
+				})
+	};
+	let removed = exact["transactions"]["rows"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.filter(|row| in_category(row))
+		.count();
+	assert!(removed >= 3, "the seeded rows and the split are in it");
+	assert_eq!(
+		document["transactions"]["totalMatching"].as_u64().unwrap(),
+		exact["transactions"]["totalMatching"].as_u64().unwrap() - removed as u64
+	);
+	assert_eq!(
+		document["transactions"]["included"],
+		document["transactions"]["totalMatching"]
+	);
+	assert!(conventions(&document).iter().any(|line| {
+		line.starts_with("Left out by the user: 2 categories. Totals and group figures")
+	}));
+}
+
+#[test]
+fn a_group_whose_envelopes_are_all_left_out_goes_too() {
+	let scratch = Scratch::new("leave-group");
+	let session = seeded(&scratch);
+	let exact = json(&snapshot(&session, ai_snapshot_defaults()));
+	let group = exact["months"][1]["groups"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|group| {
+			group["isIncome"] == false && !group["envelopes"].as_array().unwrap().is_empty()
+		})
+		.unwrap()
+		.clone();
+	let envelopes: Vec<String> = group["envelopes"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|envelope| envelope["id"].as_str().unwrap().to_owned())
+		.collect();
+	let export = snapshot(
+		&session,
+		AiSnapshotOptions {
+			left_out_category_ids: envelopes.clone(),
+			transaction_months: None,
+			..ai_snapshot_defaults()
+		},
+	);
+	let document = json(&export);
+	for text in [&export.json, &export.markdown] {
+		assert!(
+			!text.contains(group["id"].as_str().unwrap()),
+			"the group stayed"
+		);
+	}
+	assert_eq!(document["redaction"]["leftOut"]["transactions"], true);
+	assert!(
+		!conventions(&document)
+			.iter()
+			.any(|line| line.starts_with("Transactions in a left-out")),
+		"X-12 needs a transaction list"
+	);
+}
+
+#[test]
+fn the_snapshot_names_its_budget_and_lists_transaction_ids_in_markdown() {
+	let scratch = Scratch::new("budget-id");
+	let session = seeded(&scratch);
+	let export = snapshot(&session, ai_snapshot_defaults());
+	let document = json(&export);
+	let budget = session.document_header().unwrap().budget_id;
+	assert_eq!(document["budgetId"], budget.as_str());
+	assert!(
+		export
+			.markdown
+			.contains(&format!("Budget id {budget}. As of"))
+	);
+	for row in document["transactions"]["rows"].as_array().unwrap() {
+		let id = row["id"].as_str().unwrap();
+		assert!(export.markdown.contains(&format!("| {id} |")), "{id}");
+	}
+}
+
+#[test]
+fn the_proposal_instructions_ride_along_only_when_asked() {
+	let scratch = Scratch::new("instructions");
+	let session = import(&scratch, "small");
+	let plain = snapshot(&session, ai_snapshot_defaults());
+	let with = snapshot(
+		&session,
+		AiSnapshotOptions {
+			append_instructions: true,
+			..ai_snapshot_defaults()
+		},
+	);
+	let instructions = veritas_ffi::proposal_instructions();
+	assert!(instructions.starts_with("# Suggesting changes to a Veritas budget"));
+	assert!(!plain.markdown.contains("# Suggesting changes"));
+	assert!(with.markdown.starts_with(&plain.markdown));
+	assert!(with.markdown.ends_with(&instructions));
+	assert_eq!(with.json, plain.json, "the JSON never carries the prompt");
 }

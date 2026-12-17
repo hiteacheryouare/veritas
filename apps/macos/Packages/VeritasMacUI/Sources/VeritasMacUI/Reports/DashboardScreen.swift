@@ -88,9 +88,7 @@ struct DashboardScreen: View {
 				Group {
 					if let sheet = model.sheet {
 						if sheet.cards.isEmpty {
-							VStack(spacing: Spacing.s3) {
-								Text("No widgets on \(sheet.name)")
-									.foregroundStyle(.textSecondary)
+							EmptyState("Nothing on \(sheet.name) yet", symbol: "square.grid.2x2", message: "Add cards for spending, net worth or a forecast, then arrange them.") {
 								if model.canEdit { addMenu.fixedSize() }
 							}
 							.frame(maxWidth: .infinity, minHeight: 240)
@@ -99,8 +97,7 @@ struct DashboardScreen: View {
 							DashboardGrid(sheet: sheet, model: model, openedID: openedID, morphSpace: morphSpace, open: { open($0) }, configure: { configuring = $0 }, remove: { removing = $0 })
 						}
 					} else if !model.sheets.isEmpty || !model.canEdit {
-						Text("No dashboards")
-							.foregroundStyle(.textSecondary)
+						EmptyState("No dashboards", symbol: "rectangle.3.group", message: "Dashboards you add show here.") {}
 							.frame(maxWidth: .infinity, minHeight: 240)
 					}
 				}
@@ -118,21 +115,32 @@ struct DashboardScreen: View {
 			if opened == nil {
 				ToolbarItem(placement: .navigation) { pageMenu }
 				ToolbarItemGroup(placement: .primaryAction) {
-					Button {
-						workspace.go(to: .screen(.customReports), arrival: .drill)
-					} label: {
-						Label("Custom reports", systemImage: "list.bullet")
-					}
-					.labelStyle(.titleAndIcon)
-					.accessibilityIdentifier("reports.manage")
 					if model.canEdit { addMenu }
-					Toggle(isOn: $model.isEditing) {
-						Label(model.isEditing ? "Done" : "Edit layout", systemImage: model.isEditing ? "checkmark" : "rectangle.3.group")
+					if model.isEditing {
+						Toggle(isOn: $model.isEditing) {
+							Label("Done", systemImage: "checkmark")
+						}
+						.toggleStyle(.button)
+						.labelStyle(.titleAndIcon)
+						.accessibilityIdentifier("dashboard.edit")
 					}
-					.toggleStyle(.button)
-					.labelStyle(.titleAndIcon)
-					.disabled(!model.canPlace || model.sheet == nil)
-					.accessibilityIdentifier("dashboard.edit")
+					MoreMenu(identifier: "dashboard.more") {
+						Button {
+							workspace.go(to: .screen(.customReports), arrival: .drill)
+						} label: {
+							Label("Custom reports", systemImage: "list.bullet")
+						}
+						.accessibilityIdentifier("reports.manage")
+						if !model.isEditing {
+							Button {
+								model.isEditing = true
+							} label: {
+								Label("Edit layout", systemImage: "rectangle.3.group")
+							}
+							.disabled(!model.canPlace || model.sheet == nil)
+							.accessibilityIdentifier("dashboard.edit")
+						}
+					}
 				}
 			}
 		}
@@ -436,7 +444,7 @@ private struct WidgetCard: View {
 					.accessibilityIdentifier("widget.\(card.id).remove")
 			}
 		}
-		.buttonStyle(.borderless)
+		.buttonStyle(.icon)
 		.padding(6)
 		.background(.surfaceRaised, in: .rect(cornerRadius: Radius.control))
 		.padding(Spacing.s2)
@@ -451,7 +459,7 @@ private struct WidgetCard: View {
 		}
 		PinMenuButton(model: model.workspace, pin: .report(.pinned(card: card)))
 		if card.upgraded, !model.isReadOnly {
-			Button("Show Actual's Report Again") { Task { await model.revertUpgrade(card) } }
+			Button("Show the Imported Report Again") { Task { await model.revertUpgrade(card) } }
 		}
 		if model.canPlace {
 			Menu("Move") {
@@ -1613,7 +1621,7 @@ private struct InfoButton: View {
 			Image(systemName: "info.circle")
 				.foregroundStyle(.textTertiary)
 		}
-		.buttonStyle(.borderless)
+		.buttonStyle(.icon)
 		.accessibilityLabel("About this card")
 		.popover(isPresented: $isShown, arrowEdge: .bottom) {
 			Text(caption)

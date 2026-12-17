@@ -127,7 +127,7 @@ pub struct RegisterRow {
 	/// show the "estimate" marker until the user edits or clears it.
 	#[uniffi(default = false)]
 	pub is_unconfirmed_estimate: bool,
-	/// v61, VAL-3.9: derived from a stated value. Label it "Value update",
+	/// v63, VAL-3.9: derived from a stated value. Label it "Value update",
 	/// keep it read-only, and open its value (`assetValueId`) to edit it.
 	#[uniffi(default = false)]
 	pub value_update: bool,

@@ -97,7 +97,7 @@ public struct ForecastWords: Sendable {
 
 	/// "Mar 10, 2027".
 	public static func shortDay(_ text: String) -> String {
-		CivilDate.date(text)?.formatted(.dateTime.month(.abbreviated).day().year()) ?? text
+		DatePreferences.text(civil: text)
 	}
 
 	// MARK: Forecast lists

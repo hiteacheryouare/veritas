@@ -18,6 +18,7 @@ struct ShareWithAISheet: View {
 			Text("Share with an AI")
 				.font(.text(.title, weight: .semibold))
 				.accessibilityAddTraits(.isHeader)
+			Explainer("This is plain text you paste into an AI yourself. Nothing is sent from here.")
 			choices
 			preview
 			if let problem = model.problem {
@@ -33,6 +34,7 @@ struct ShareWithAISheet: View {
 		}
 		.padding(Spacing.s5)
 		.frame(width: 620)
+		.task { await model.loadNames() }
 		.task(id: model.options) { await model.refresh() }
 		.background {
 			Button("Close", action: { dismiss() })
@@ -45,30 +47,10 @@ struct ShareWithAISheet: View {
 
 	private var choices: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Toggle("Hide payee names", isOn: $model.hidePayees)
-				.accessibilityIdentifier("shareWithAI.hidePayees")
-			Toggle("Hide notes", isOn: $model.hideNotes)
-				.accessibilityIdentifier("shareWithAI.hideNotes")
-			Picker("Amounts", selection: $model.amounts) {
-				Text("Exact").tag(AiSnapshotAmounts.exact)
-				Text("Nearest 10").tag(AiSnapshotAmounts.roundTo10)
-				Text("Nearest 100").tag(AiSnapshotAmounts.roundTo100)
-			}
-			.accessibilityIdentifier("shareWithAI.amounts")
-			HStack {
-				Toggle("Transactions", isOn: $model.includesTransactions)
-					.accessibilityIdentifier("shareWithAI.transactions")
-				Picker("Range", selection: $model.transactionMonths) {
-					Text("This month").tag(UInt32(1))
-					Text("Last 3 months").tag(UInt32(3))
-					Text("Last 6 months").tag(UInt32(6))
-					Text("Last 12 months").tag(UInt32(12))
-				}
-				.labelsHidden()
-				.fixedSize()
-				.disabled(!model.includesTransactions)
-				.accessibilityIdentifier("shareWithAI.range")
-			}
+			SnapshotChoicesForm(choices: $model.choices, names: model.names, identifierPrefix: "shareWithAI")
+			Toggle("Add proposal instructions", isOn: $model.appendInstructions)
+				.help("Adds to the Markdown only.")
+				.accessibilityIdentifier("shareWithAI.instructions")
 		}
 	}
 
@@ -82,31 +64,32 @@ struct ShareWithAISheet: View {
 					.padding(Spacing.s3)
 			}
 			.frame(height: 280)
-			.background(.surfaceField, in: .rect(cornerRadius: 6))
+			.background(.surfaceField, in: .rect(cornerRadius: Radius.field))
 			.accessibilityIdentifier("shareWithAI.preview")
 		} else if model.problem == nil {
-			ProgressView("Building snapshot").frame(maxWidth: .infinity, minHeight: 280)
+			ProgressView("Building snapshot").frame(maxWidth: .infinity, minHeight: 220)
 		}
 	}
 
 	private var buttons: some View {
 		HStack {
 			Button(model.copied == .markdown ? "Copied Markdown" : "Copy Markdown") { copy(.markdown, announcing: "Copied Markdown") }
+				.buttonStyle(.secondary)
 				.disabled(model.current == nil)
 				.accessibilityIdentifier("shareWithAI.copyMarkdown")
-			Button(model.copied == .json ? "Copied JSON" : "Copy JSON") { copy(.json, announcing: "Copied JSON") }
-				.disabled(model.current == nil)
-				.accessibilityIdentifier("shareWithAI.copyJSON")
-			Menu("Save…") {
-				Button("Markdown…") { Task { await save(.markdown) } }
-				Button("JSON…") { Task { await save(.json) } }
+			MoreMenu(identifier: "shareWithAI.more") {
+				Button(model.copied == .json ? "Copied JSON" : "Copy JSON") { copy(.json, announcing: "Copied JSON") }
+					.accessibilityIdentifier("shareWithAI.copyJSON")
+				Divider()
+				Button("Save as Markdown…") { Task { await save(.markdown) } }
+					.accessibilityIdentifier("shareWithAI.saveMarkdown")
+				Button("Save as JSON…") { Task { await save(.json) } }
+					.accessibilityIdentifier("shareWithAI.saveJSON")
 			}
-			.fixedSize()
 			.disabled(model.current == nil)
-			.accessibilityIdentifier("shareWithAI.save")
 			Spacer()
 			Button("Done") { dismiss() }
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("shareWithAI.done")
 		}

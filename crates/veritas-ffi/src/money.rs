@@ -557,7 +557,7 @@ impl Session {
 	}
 
 	/// v9. End-of-day balances over `from...to` (`YYYY-MM-DD`, inclusive).
-	/// v61: `change` is `nil` for an account with values (VAL-9.3).
+	/// v63: `change` is `nil` for an account with values (VAL-9.3).
 	pub fn balance_history(
 		&self,
 		account_id: String,

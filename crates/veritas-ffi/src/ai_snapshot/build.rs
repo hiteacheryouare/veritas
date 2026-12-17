@@ -57,6 +57,33 @@ fn type_code(account_type: AccountType) -> &'static str {
 	}
 }
 
+/// SNAP-0.8: what the user chose to leave out, by id.
+pub(super) struct LeftOut {
+	accounts: BTreeSet<String>,
+	categories: BTreeSet<String>,
+}
+
+impl LeftOut {
+	fn new(options: &AiSnapshotOptions) -> Self {
+		Self {
+			accounts: options.left_out_account_ids.iter().cloned().collect(),
+			categories: options.left_out_category_ids.iter().cloned().collect(),
+		}
+	}
+
+	fn is_empty(&self) -> bool {
+		self.accounts.is_empty() && self.categories.is_empty()
+	}
+
+	fn account(&self, id: &str) -> bool {
+		self.accounts.contains(id)
+	}
+
+	fn category(&self, id: Option<&str>) -> bool {
+		id.is_some_and(|id| self.categories.contains(id))
+	}
+}
+
 /// SNAP-0.5: what the budget read does not say about a category.
 struct CategoryFlags {
 	archived: BTreeSet<String>,
@@ -81,11 +108,13 @@ pub(super) fn build<B: Backend>(
 	as_of: &str,
 	cap: usize,
 ) -> Result<Snapshot, CoreError> {
+	let left_out = LeftOut::new(options);
+	let budget_id = session.budget_id()?;
 	let budget_name = session.budget_name()?.map(|text| name(&text));
 	let currency = session.data()?.format.currency_code.clone();
 	let old_scale_notice = veritas_session::amount_scale::old_scale_notice(session.data()?);
 	let figs = session.with_sheet_and_classification(today, |data, sheet, classification| {
-		let (accounts, totals, types) = account_figures(data, classification, today)?;
+		let (accounts, totals, types) = account_figures(data, classification, today, &left_out)?;
 		let this_month = today.year_month();
 		let mut asked = Vec::new();
 		for month in [this_month.offset(-1)?, this_month] {
@@ -105,7 +134,7 @@ pub(super) fn build<B: Backend>(
 			.offset(-NET_PROFIT_MONTHS)?
 			.max(YearMonth::new(first_month.year, first_month.month)?);
 		let profit = net_profit_report(data, classification, first, this_month)?;
-		let (missed_bills, bills) = bill_figures(data, today, &types)?;
+		let (missed_bills, bills) = bill_figures(data, today, &types, &left_out)?;
 		let goal_reads = goal_list(data, sheet, classification)?;
 		let flags = CategoryFlags {
 			archived: data
@@ -125,8 +154,13 @@ pub(super) fn build<B: Backend>(
 			accounts,
 			totals,
 			types,
-			months: month_figures(&asked, &flags)?,
-			goals: goal_reads.goals.iter().map(goal_figures).collect(),
+			months: month_figures(&asked, &flags, &left_out)?,
+			goals: goal_reads
+				.goals
+				.iter()
+				.filter(|goal| !left_out.category(Some(&goal.category_id)))
+				.map(goal_figures)
+				.collect(),
 			missed_bills,
 			bills,
 			net_profit: profit
@@ -137,10 +171,18 @@ pub(super) fn build<B: Backend>(
 		})
 	})?;
 	let transactions = match options.transaction_months {
-		Some(months) => Some(transactions(session, months, today, cap, &figs.types)?),
+		Some(months) => Some(transactions(
+			session,
+			months,
+			today,
+			cap,
+			&figs.types,
+			&left_out,
+		)?),
 		None => None,
 	};
 	Ok(Snapshot {
+		budget_id,
 		budget_name,
 		as_of: as_of.to_owned(),
 		as_of_date: today.to_string(),
@@ -150,6 +192,8 @@ pub(super) fn build<B: Backend>(
 			hide_payees: options.hide_payees,
 			hide_notes: options.hide_notes,
 			amounts: options.amounts,
+			left_out_accounts: left_out.accounts.len(),
+			left_out_categories: left_out.categories.len(),
 		},
 		accounts: figs.accounts,
 		totals: figs.totals,
@@ -159,6 +203,7 @@ pub(super) fn build<B: Backend>(
 		bills: figs.bills,
 		net_profit: figs.net_profit,
 		transactions,
+		append_instructions: options.append_instructions,
 	})
 }
 
@@ -172,6 +217,7 @@ fn account_figures(
 	data: &BudgetData,
 	classification: &Classification,
 	today: CivilDate,
+	left_out: &LeftOut,
 ) -> Result<AccountFigures, CoreError> {
 	let sheet = balance_sheet(data, classification, today)?;
 	let mut accounts = Vec::new();
@@ -191,6 +237,9 @@ fn account_figures(
 			let placed = veritas_reports::placement(data, &id, balance).liability;
 			let account_type = AccountType::of(off_budget, placed);
 			types.insert(line.account_id.clone(), type_code(account_type));
+			if left_out.account(&line.account_id) {
+				continue;
+			}
 			accounts.push(Account {
 				id: line.account_id.clone(),
 				name: name(&line.name),
@@ -225,6 +274,7 @@ fn kind_word(kind: CategoryKind) -> &'static str {
 fn month_figures(
 	reads: &[crate::BudgetMonth],
 	flags: &CategoryFlags,
+	left_out: &LeftOut,
 ) -> Result<Vec<BudgetMonth>, CoreError> {
 	let busy: BTreeSet<&str> = reads
 		.iter()
@@ -238,12 +288,23 @@ fn month_figures(
 		.map(|read| {
 			let mut groups = Vec::new();
 			for group in &read.groups {
-				let envelopes: Vec<Envelope> = group
+				let listed: Vec<&crate::EnvelopeRow> = group
 					.envelopes
 					.iter()
 					.filter(|envelope| {
 						!(group.hidden || envelope.hidden) || busy.contains(envelope.id.as_str())
 					})
+					.collect();
+				if !listed.is_empty()
+					&& listed
+						.iter()
+						.all(|envelope| left_out.category(Some(&envelope.id)))
+				{
+					continue;
+				}
+				let envelopes: Vec<Envelope> = listed
+					.into_iter()
+					.filter(|envelope| !left_out.category(Some(&envelope.id)))
 					.map(|envelope| Envelope {
 						id: envelope.id.clone(),
 						name: name(&envelope.name),
@@ -359,7 +420,16 @@ fn counterpart(
 	data: &BudgetData,
 	id: &AccountId,
 	types: &BTreeMap<String, &'static str>,
+	left_out: &LeftOut,
 ) -> Counterpart {
+	if left_out.account(id.as_str()) {
+		return Counterpart {
+			id: String::new(),
+			name: String::new(),
+			kind: types.get(id.as_str()).copied(),
+			left_out: true,
+		};
+	}
 	Counterpart {
 		id: id.to_string(),
 		name: data
@@ -368,6 +438,17 @@ fn counterpart(
 			.map(|account| name(&account.name))
 			.unwrap_or_default(),
 		kind: types.get(id.as_str()).copied(),
+		left_out: false,
+	}
+}
+
+/// SNAP-0.8.1: the payee of a transfer is the other account's name, so it
+/// goes with a left-out counterpart.
+fn unless_left_out<T>(value: Option<T>, other: Option<&Counterpart>) -> Option<T> {
+	if other.is_some_and(|other| other.left_out) {
+		None
+	} else {
+		value
 	}
 }
 
@@ -377,11 +458,19 @@ fn bill_figures(
 	data: &BudgetData,
 	today: CivilDate,
 	types: &BTreeMap<String, &'static str>,
+	left_out: &LeftOut,
 ) -> Result<(Vec<Bill>, Vec<Bill>), CoreError> {
 	let mut payees: BTreeMap<String, Option<String>> = BTreeMap::new();
 	let mut missed: Vec<Bill> = Vec::new();
 	let mut dated = Vec::new();
 	for occurrence in upcoming(data, BILL_DAYS, today)? {
+		if occurrence
+			.account_id
+			.as_deref()
+			.is_some_and(|id| left_out.account(id))
+		{
+			continue;
+		}
 		if !payees.contains_key(&occurrence.bill_id) {
 			let id = veritas_domain::ScheduleId::new(occurrence.bill_id.as_str());
 			payees.insert(
@@ -394,13 +483,13 @@ fn bill_figures(
 			.as_deref()
 			.and_then(|id| data.payees.get(&PayeeId::new(id)))
 			.and_then(|payee| payee.transfer_account.as_ref())
-			.map(|account| counterpart(data, account, types));
+			.map(|account| counterpart(data, account, types, left_out));
 		let is_missed = occurrence.status == BillStatus::Missed;
 		let bill = Bill {
 			id: occurrence.bill_id.clone(),
 			name: occurrence.name.as_deref().and_then(|text| some(name(text))),
-			payee_id,
-			payee: payee_name(&occurrence.payee_name),
+			payee_id: unless_left_out(payee_id, transfers_to.as_ref()),
+			payee: unless_left_out(payee_name(&occurrence.payee_name), transfers_to.as_ref()),
 			date: occurrence.date,
 			status: match occurrence.status {
 				BillStatus::Missed => "missed",
@@ -507,13 +596,26 @@ fn classed(row: Option<&ClassifiedRow>) -> Classed {
 	}
 }
 
+/// SNAP-0.8.1 and SNAP-0.8.2: a row in a left-out account goes, and so does
+/// one in a left-out category. A split goes whole when any line is left out.
+fn left_out_row(row: &register::RegisterRow, left_out: &LeftOut) -> bool {
+	left_out.account(row.account.as_str())
+		|| left_out.category(row.category.as_ref().map(|id| id.as_str()))
+		|| row
+			.lines
+			.iter()
+			.any(|line| left_out.category(line.category.as_ref().map(|id| id.as_str())))
+}
+
 /// SNAP-6.3: the newest `cap` rows win, and a cut never leaves a day half in.
+/// Leave-outs come first, so the counts never show how many went (SNAP-0.8.3).
 fn transactions<B: Backend>(
 	session: &mut CoreSession<B>,
 	months: u32,
 	today: CivilDate,
 	cap: usize,
 	types: &BTreeMap<String, &'static str>,
+	left_out: &LeftOut,
 ) -> Result<Transactions, CoreError> {
 	let back = i32::try_from(months.saturating_sub(1)).map_err(|_| CoreError::Overflow)?;
 	let first = today.year_month().offset(-back)?.first_day();
@@ -522,14 +624,20 @@ fn transactions<B: Backend>(
 		to: Some(today),
 		..Filter::default()
 	};
-	let page = session.register_page(&Scope::All, &filter, Sort::DEFAULT, 0, cap + 1)?;
+	let mut page = session.register_page(&Scope::All, &filter, Sort::DEFAULT, 0, cap + 1)?;
+	if !left_out.is_empty() {
+		page = session.register_page(&Scope::All, &filter, Sort::DEFAULT, 0, page.total)?;
+		page.rows.retain(|row| !left_out_row(row, left_out));
+		page.total = page.rows.len();
+		page.rows.truncate(cap + 1);
+	}
 	let total_matching = page.total;
 	let (rows, effective_from, partial_day) =
 		cut_to_whole_days(page.rows, cap, first, |row| row.date)?;
 	let listed = session.with_classification(|data, classification| {
 		Ok(rows
 			.iter()
-			.map(|row| list_row(data, classification, row, types))
+			.map(|row| list_row(data, classification, row, types, left_out))
 			.collect::<Vec<_>>())
 	})?;
 	Ok(Transactions {
@@ -581,6 +689,7 @@ fn list_row(
 	classification: &Classification,
 	row: &register::RegisterRow,
 	types: &BTreeMap<String, &'static str>,
+	left_out: &LeftOut,
 ) -> Row {
 	let split = !row.lines.is_empty();
 	let own = if split {
@@ -588,14 +697,21 @@ fn list_row(
 	} else {
 		classed(classification.get(&row.id))
 	};
+	let transfer_to = row
+		.transfer_account
+		.as_ref()
+		.map(|account| counterpart(data, account, types, left_out));
 	Row {
 		id: row.id.to_string(),
 		date: row.date.to_string(),
 		account_id: row.account.to_string(),
 		account: name(&row.account_name),
 		amount: row.amount,
-		payee_id: row.payee.as_ref().map(ToString::to_string),
-		payee: payee_name(&row.payee_name),
+		payee_id: unless_left_out(
+			row.payee.as_ref().map(ToString::to_string),
+			transfer_to.as_ref(),
+		),
+		payee: unless_left_out(payee_name(&row.payee_name), transfer_to.as_ref()),
 		category_id: row.category.as_ref().map(ToString::to_string),
 		category: row
 			.category_name
@@ -608,10 +724,7 @@ fn list_row(
 			.notes
 			.as_deref()
 			.and_then(|text| some(clean(text, NOTE_CHARS))),
-		transfer_to: row
-			.transfer_account
-			.as_ref()
-			.map(|account| counterpart(data, account, types)),
+		transfer_to,
 		adjustment: own.adjustment,
 		split_difference: row.split_difference,
 		lines: row
@@ -619,10 +732,17 @@ fn list_row(
 			.iter()
 			.map(|line| {
 				let own = classed(classification.get(&line.id));
+				let transfer_to = line
+					.transfer_account
+					.as_ref()
+					.map(|account| counterpart(data, account, types, left_out));
 				Line {
 					amount: line.amount,
-					payee_id: line.payee.as_ref().map(ToString::to_string),
-					payee: payee_name(&line.payee_name),
+					payee_id: unless_left_out(
+						line.payee.as_ref().map(ToString::to_string),
+						transfer_to.as_ref(),
+					),
+					payee: unless_left_out(payee_name(&line.payee_name), transfer_to.as_ref()),
 					category_id: line.category.as_ref().map(ToString::to_string),
 					category: line
 						.category_name
@@ -635,10 +755,7 @@ fn list_row(
 						.notes
 						.as_deref()
 						.and_then(|text| some(clean(text, NOTE_CHARS))),
-					transfer_to: line
-						.transfer_account
-						.as_ref()
-						.map(|account| counterpart(data, account, types)),
+					transfer_to,
 				}
 			})
 			.collect(),

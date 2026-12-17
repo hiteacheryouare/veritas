@@ -53,6 +53,17 @@ final class RulesJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testTheStagePickerSitsBehindMoreOptions() {
+		let app = openRules()
+		app.buttons["rules.new"].click()
+		let sheet = app.descendants(matching: .any)["sheet.ruleEditor"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		XCTAssertFalse(sheet.radioGroups["ruleEditor.stage"].exists, "the stage starts tucked away")
+		sheet.buttons["ruleEditor.more"].click()
+		XCTAssertTrue(sheet.radioGroups["ruleEditor.stage"].waitForExistence(timeout: 5))
+	}
+
+	@MainActor
 	func testEditingARule() {
 		let app = openRules()
 		openMenu(app, rule: "amazon", item: "Edit…")

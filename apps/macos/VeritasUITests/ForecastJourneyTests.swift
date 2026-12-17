@@ -59,6 +59,7 @@ final class ForecastJourneyTests: XCTestCase {
 		XCTAssertTrue(whatIf.waitForText("Vacation"), whatIf.debugText)
 		XCTAssertTrue(whatIf.waitForText("$30,000"), "the $2,000 lowers net worth at 12 months: \(whatIf.debugText)")
 		XCTAssertTrue(whatIf.waitForText("\u{2212}$2,000"), "v18: the core's difference from the baseline: \(whatIf.debugText)")
+		element(app, "forecast.accountsDisclosure").firstMatch.click()
 		let accounts = element(app, "forecast.accounts")
 		XCTAssertTrue(accounts.staticTexts["Vacation"].waitForExistence(timeout: 5), "the what-if gets a column in Accounts")
 		XCTAssertTrue(accounts.staticTexts["\u{2212}$2,000"].exists, "Checking carries the difference")

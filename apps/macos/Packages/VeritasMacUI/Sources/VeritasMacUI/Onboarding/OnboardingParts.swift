@@ -172,9 +172,8 @@ extension View {
 	/// The step's primary button: Continue, or what it is called there.
 	func primaryAction() -> some View {
 		self
-			.buttonStyle(.borderedProminent)
+			.buttonStyle(.primary)
 			.controlSize(.large)
-			.tint(.accentFill)
 			.keyboardShortcut(.defaultAction)
 	}
 }

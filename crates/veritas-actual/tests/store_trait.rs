@@ -281,11 +281,13 @@ fn variant(change: &Change) -> &'static str {
 		Change::CategoryEmoji(_) => "CategoryEmoji",
 		Change::ImportSource(_) => "ImportSource",
 		Change::AssetValuation(_) => "AssetValuation",
+		Change::AiProposal(_) => "AiProposal",
+		Change::AiDecision(_) => "AiDecision",
 		Change::Format(_) => "Format",
 	}
 }
 
-const EVERY_VARIANT: [&str; 36] = [
+const EVERY_VARIANT: [&str; 38] = [
 	"Account",
 	"AccountGroup",
 	"CategoryGroup",
@@ -321,6 +323,8 @@ const EVERY_VARIANT: [&str; 36] = [
 	"CategoryEmoji",
 	"ImportSource",
 	"AssetValuation",
+	"AiProposal",
+	"AiDecision",
 	"Format",
 ];
 
@@ -703,6 +707,22 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 				created_at: 1_767_000_000_000,
 			}),
 		}),
+		Row::AiProposal(veritas_domain::AiProposalRow {
+			id: veritas_domain::ProposalId::new("proposal-1"),
+			value: Some(veritas_domain::AiProposal {
+				id: veritas_domain::ProposalId::new("proposal-1"),
+				source: veritas_domain::ProposalSource::Paste,
+				received_at: 1_760_000_000_000,
+				text: "{}".to_owned(),
+			}),
+		}),
+		Row::AiDecision(veritas_domain::AiDecisionRow {
+			key: veritas_domain::ProposalChangeKey {
+				proposal: veritas_domain::ProposalId::new("proposal-1"),
+				change: "c1".to_owned(),
+			},
+			value: Some(veritas_domain::ProposalDecision::Approved),
+		}),
 		Row::Format(veritas_domain::FormatPrefs {
 			number_format: Some("dot-comma".to_owned()),
 			hide_fraction: true,
@@ -933,6 +953,17 @@ fn every_change_variant_is_created_then_edited_and_reloads_as_memory() {
 					release: 1,
 					..value
 				}),
+				..row
+			}),
+			Row::AiProposal(row) => Row::AiProposal(veritas_domain::AiProposalRow {
+				value: row.value.map(|value| veritas_domain::AiProposal {
+					text: r#"{"changes":[]}"#.to_owned(),
+					..value
+				}),
+				..row
+			}),
+			Row::AiDecision(row) => Row::AiDecision(veritas_domain::AiDecisionRow {
+				value: Some(veritas_domain::ProposalDecision::Rejected),
 				..row
 			}),
 			Row::Format(row) => Row::Format(veritas_domain::FormatPrefs {

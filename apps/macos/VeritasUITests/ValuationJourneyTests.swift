@@ -113,7 +113,8 @@ final class ValuationJourneyTests: XCTestCase {
 	func testMovingMoreThanTheValueOutAsksForTheValueAfterIt() {
 		// VAL-8.4: Brokerage was last stated at 34,685.00.
 		let app = openBrokerage()
-		app.buttons["register.moveMoney"].click()
+		app.menuButtons["register.more"].click()
+		app.menuItems["Move money"].click()
 		let sheet = app.descendants(matching: .any)["sheet.moveMoney"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		sheet.popUpButtons["moveMoney.to"].click()

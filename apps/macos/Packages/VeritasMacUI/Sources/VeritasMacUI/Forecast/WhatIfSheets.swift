@@ -14,101 +14,116 @@ private struct EventFields: View {
 	let budgetAmount: AmountFieldModel
 	let cancel: () -> Void
 
+	@State private var showsMore = false
+
 	var body: some View {
-		GroupedRows {
-			LabeledRow("Kind") {
-				Picker("Kind", selection: $draft.kind) {
-					ForEach(ScenarioDraft.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
-				}
-				.labelsHidden()
-				.fixedSize()
-				.accessibilityIdentifier("whatIf.kind")
-			}
-			switch draft.kind {
-			case .oneTime:
-				divider
-				LabeledRow("Date") { datePicker }
-				accountRow
-				categoryRow(model.expenseCategories + model.incomeCategories, optional: true)
-				directionRow(down: "Money out", up: "Money in")
-				amountRow(registerAmount)
-			case .recurring:
-				divider
-				LabeledRow("Starts") { datePicker }
-				divider
-				LabeledRow("Repeats") {
-					HStack(spacing: Spacing.s2) {
-						Text("Every")
-						TextField("Count", value: $draft.cadenceCount, format: .number)
-							.textFieldStyle(.roundedBorder)
-							.frame(width: 44)
-							.multilineTextAlignment(.trailing)
-							.accessibilityIdentifier("whatIf.cadenceCount")
-						Picker("Unit", selection: $draft.cadenceUnit) {
-							Text(draft.cadenceCount == 1 ? "month" : "months").tag(ScenarioDraft.CadenceUnit.months)
-							Text(draft.cadenceCount == 1 ? "week" : "weeks").tag(ScenarioDraft.CadenceUnit.weeks)
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			GroupedRows {
+				Divided {
+					LabeledRow("Kind") {
+						Picker("Kind", selection: $draft.kind) {
+							ForEach(ScenarioDraft.Kind.allCases, id: \.self) { Text($0.title).tag($0) }
 						}
 						.labelsHidden()
 						.fixedSize()
+						.accessibilityIdentifier("whatIf.kind")
+					}
+					switch draft.kind {
+					case .oneTime:
+						LabeledRow("Date") { datePicker }
+						accountRow
+						directionRow(down: "Money out", up: "Money in")
+						amountRow(registerAmount)
+					case .recurring:
+						LabeledRow("Starts") { datePicker }
+						repeatsRow
+						accountRow
+						directionRow(down: "Money out", up: "Money in")
+						amountRow(registerAmount)
+					case .categoryPercent:
+						categoryRow(model.expenseCategories, optional: false)
+						directionRow(down: "Decrease", up: "Increase")
+						percentRow
+						startRow
+					case .incomeChange:
+						incomeRow
+						accountRow
+						byRow
+						directionRow(down: "Decrease", up: "Increase")
+						if draft.incomeByPercent { percentRow } else { amountRow(registerAmount, caption: "a month") }
+						startRow
+					case .goalContribution:
+						goalRow
+						amountRow(budgetAmount, caption: "a month")
+						startRow
 					}
 				}
-				endRow
-				accountRow
-				categoryRow(model.expenseCategories + model.incomeCategories, optional: true)
-				directionRow(down: "Money out", up: "Money in")
-				amountRow(registerAmount)
-			case .categoryPercent:
-				categoryRow(model.expenseCategories, optional: false)
-				directionRow(down: "Decrease", up: "Increase")
-				percentRow
-				startRow
-				endRow
-			case .incomeChange:
-				divider
-				LabeledRow("Income") {
-					Picker("Income", selection: $draft.categoryID) {
-						Text("All income").tag(String?.none)
-						categoryOptions(model.incomeCategories)
+			}
+			MoreOptions(identifier: "whatIf.more", isExpanded: $showsMore) {
+				GroupedRows {
+					Divided {
+						if draft.kind == .oneTime || draft.kind == .recurring {
+							categoryRow(model.expenseCategories + model.incomeCategories, optional: true)
+						}
+						if draft.kind != .oneTime { endRow }
 					}
-					.labelsHidden()
-					.fixedSize()
-					.accessibilityIdentifier("whatIf.income")
 				}
-				accountRow
-				divider
-				LabeledRow("By") {
-					Picker("By", selection: $draft.incomeByPercent) {
-						Text("Amount").tag(false)
-						Text("Percent").tag(true)
-					}
-					.pickerStyle(.segmented)
-					.labelsHidden()
-					.fixedSize()
+			}
+		}
+		.onAppear { showsMore = draft.endMonth != nil || (draft.categoryID != nil && (draft.kind == .oneTime || draft.kind == .recurring)) }
+	}
+
+	private var repeatsRow: some View {
+		LabeledRow("Repeats") {
+			HStack(spacing: Spacing.s2) {
+				Text("Every")
+				TextField("Count", value: $draft.cadenceCount, format: .number)
+					.veritasField()
+					.frame(width: 44)
+					.multilineTextAlignment(.trailing)
+					.accessibilityIdentifier("whatIf.cadenceCount")
+				Picker("Unit", selection: $draft.cadenceUnit) {
+					Text(draft.cadenceCount == 1 ? "month" : "months").tag(ScenarioDraft.CadenceUnit.months)
+					Text(draft.cadenceCount == 1 ? "week" : "weeks").tag(ScenarioDraft.CadenceUnit.weeks)
 				}
-				directionRow(down: "Decrease", up: "Increase")
-				if draft.incomeByPercent { percentRow } else { amountRow(registerAmount, caption: "a month") }
-				startRow
-				endRow
-			case .goalContribution:
-				divider
-				LabeledRow("Goal") {
-					Picker("Goal", selection: $draft.goalID) {
-						Text("Choose").tag(String?.none)
-						ForEach(model.activeGoals, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
-					}
-					.labelsHidden()
-					.fixedSize()
-					.accessibilityIdentifier("whatIf.goal")
-				}
-				amountRow(budgetAmount, caption: "a month")
-				startRow
-				endRow
+				.labelsHidden()
+				.fixedSize()
 			}
 		}
 	}
 
-	private var divider: some View {
-		Divider().padding(.leading, Spacing.s4)
+	private var incomeRow: some View {
+		LabeledRow("Income") {
+			Picker("Income", selection: $draft.categoryID) {
+				Text("All income").tag(String?.none)
+				categoryOptions(model.incomeCategories)
+			}
+			.labelsHidden()
+			.fixedSize()
+			.accessibilityIdentifier("whatIf.income")
+		}
+	}
+
+	private var byRow: some View {
+		LabeledRow("By") {
+			Picker("By", selection: $draft.incomeByPercent) {
+				Text("Amount").tag(false)
+				Text("Percent").tag(true)
+			}
+			.segmentedChoice()
+		}
+	}
+
+	private var goalRow: some View {
+		LabeledRow("Goal") {
+			Picker("Goal", selection: $draft.goalID) {
+				Text("Choose").tag(String?.none)
+				ForEach(model.activeGoals, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+			}
+			.labelsHidden()
+			.fixedSize()
+			.accessibilityIdentifier("whatIf.goal")
+		}
 	}
 
 	private var datePicker: some View {
@@ -123,7 +138,6 @@ private struct EventFields: View {
 	}
 
 	@ViewBuilder private var accountRow: some View {
-		divider
 		LabeledRow("Account") {
 			Picker("Account", selection: $draft.accountID) {
 				Text("Choose").tag(String?.none)
@@ -138,7 +152,6 @@ private struct EventFields: View {
 	}
 
 	@ViewBuilder private func categoryRow(_ groups: [EnvelopeGroup], optional: Bool) -> some View {
-		divider
 		LabeledRow("Category") {
 			Picker("Category", selection: $draft.categoryID) {
 				Text(optional ? "None" : "Choose").tag(String?.none)
@@ -159,21 +172,17 @@ private struct EventFields: View {
 	}
 
 	@ViewBuilder private func directionRow(down: String, up: String) -> some View {
-		divider
 		LabeledRow("Direction") {
 			Picker("Direction", selection: $draft.direction) {
 				Text(down).tag(ScenarioDraft.Direction.down)
 				Text(up).tag(ScenarioDraft.Direction.up)
 			}
-			.pickerStyle(.segmented)
-			.labelsHidden()
-			.fixedSize()
+			.segmentedChoice()
 			.accessibilityIdentifier("whatIf.direction")
 		}
 	}
 
 	@ViewBuilder private func amountRow(_ field: AmountFieldModel, caption: String? = nil) -> some View {
-		divider
 		LabeledRow("Amount") {
 			HStack(spacing: Spacing.s2) {
 				AmountTextField(field: field, takesFocus: false) { exit in
@@ -188,11 +197,10 @@ private struct EventFields: View {
 	}
 
 	@ViewBuilder private var percentRow: some View {
-		divider
 		LabeledRow("Percent") {
 			HStack(spacing: Spacing.s2) {
 				TextField("10", text: $draft.percentText)
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.multilineTextAlignment(.trailing)
 					.frame(width: 80)
 					.accessibilityIdentifier("whatIf.percent")
@@ -202,7 +210,6 @@ private struct EventFields: View {
 	}
 
 	@ViewBuilder private var startRow: some View {
-		divider
 		LabeledRow("From") {
 			Picker("From", selection: $draft.startMonth) {
 				ForEach(model.months, id: \.self) { Text(ReportPeriod.monthYear($0)).tag($0) }
@@ -214,7 +221,6 @@ private struct EventFields: View {
 	}
 
 	@ViewBuilder private var endRow: some View {
-		divider
 		LabeledRow("Through") {
 			Picker("Through", selection: $draft.endMonth) {
 				Text("No end").tag(Month?.none)
@@ -298,9 +304,10 @@ struct EventSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button(editing.event == nil ? "Add event" : "Save", action: save)
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.accessibilityIdentifier("whatIf.save")
 			}
@@ -352,7 +359,7 @@ struct NewWhatIfSheet: View {
 			GroupedRows {
 				LabeledRow("Name") {
 					TextField("Name", text: $newWhatIf.name)
-						.textFieldStyle(.roundedBorder)
+						.veritasField()
 						.labelsHidden()
 						.frame(width: 260)
 						.focused($isNameFocused)
@@ -366,9 +373,10 @@ struct NewWhatIfSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Add what-if", action: save)
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(newWhatIf.trimmedName.isEmpty)
 					.accessibilityIdentifier("whatIf.create")
@@ -412,7 +420,7 @@ struct RenameWhatIfSheet: View {
 			Text("Rename \(scenario.name)")
 				.font(.text(.title, weight: .semibold))
 			TextField("Name", text: $name)
-				.textFieldStyle(.roundedBorder)
+				.veritasField()
 				.accessibilityIdentifier("whatIf.rename.name")
 			if let problem {
 				ProblemNote(text: problem)
@@ -420,6 +428,7 @@ struct RenameWhatIfSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Rename") {
 					Task {
@@ -427,7 +436,7 @@ struct RenameWhatIfSheet: View {
 						if await model.rename(scenario.id, to: name.trimmingCharacters(in: .whitespaces), inline: { problem = $0 }) { dismiss() }
 					}
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
 				.accessibilityIdentifier("whatIf.rename.save")
@@ -436,5 +445,18 @@ struct RenameWhatIfSheet: View {
 		.padding(Spacing.s5)
 		.frame(width: 400)
 		.containerIdentifier("sheet.renameWhatIf")
+	}
+}
+
+private struct Divided<Content: View>: View {
+	@ViewBuilder let content: Content
+
+	var body: some View {
+		Group(subviews: content) { subviews in
+			ForEach(subviews.indices, id: \.self) { index in
+				if index > 0 { Divider().overlay(Color.separator).padding(.leading, Spacing.s4) }
+				subviews[index]
+			}
+		}
 	}
 }

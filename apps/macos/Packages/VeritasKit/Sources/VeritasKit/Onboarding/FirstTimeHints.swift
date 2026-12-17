@@ -19,7 +19,13 @@ public struct FirstTimeHints {
 		nonmutating set { defaults.set(newValue, forKey: Self.onboardingSeenKey) }
 	}
 
-	/// Settings, Advanced: brings every hint and coach mark back.
+	/// The onboarding answer, as how much help the screens show.
+	public var experienceLevel: ExperienceLevel {
+		get { ExperienceLevel.stored() }
+		nonmutating set { AppPreferences.store.set(newValue.rawValue, forKey: ExperienceLevel.storageKey) }
+	}
+
+	/// Settings, Celebrations & nudges: brings every hint and coach mark back.
 	public func resetAll() {
 		for key in Self.hintKeys {
 			defaults.removeObject(forKey: key)

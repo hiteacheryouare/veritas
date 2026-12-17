@@ -176,3 +176,20 @@ CREATE TABLE IF NOT EXISTS veritas_asset_valuation (
 	exported_id TEXT NOT NULL,
 	created_at INTEGER NOT NULL
 );
+
+-- D87 section 2: the AI proposal inbox. Each proposal is kept as received, and
+-- a decision row's absence means the change is still pending. Actual ignores
+-- both tables.
+CREATE TABLE IF NOT EXISTS veritas_ai_proposal (
+	id TEXT PRIMARY KEY,
+	source TEXT NOT NULL,
+	received_at INTEGER NOT NULL,
+	text TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS veritas_ai_proposal_decision (
+	proposal_id TEXT NOT NULL,
+	change_id TEXT NOT NULL,
+	decision TEXT NOT NULL,
+	PRIMARY KEY (proposal_id, change_id)
+);

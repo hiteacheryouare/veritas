@@ -30,6 +30,9 @@ struct AccountsScreen: View {
 		ScrollView {
 			VStack(alignment: .leading, spacing: Spacing.s5) {
 				section("On budget", model.onBudget)
+				if !model.onBudget.isEmpty {
+					Explainer("On budget accounts hold the money your envelopes spend from. Off budget accounts, like a mortgage or investments, are tracked but kept out of your envelopes.")
+				}
 				section("Off budget", model.offBudget)
 				section("Closed", model.closed)
 			}
@@ -38,7 +41,19 @@ struct AccountsScreen: View {
 			.padding(.bottom, Spacing.s6)
 			.frame(maxWidth: .infinity, alignment: .leading)
 		}
-		.overlay { if model.list == nil { ScreenState(kind: .loading) } }
+		.overlay {
+			if model.list == nil {
+				ScreenState(kind: .loading)
+			} else if model.onBudget.isEmpty, model.offBudget.isEmpty, model.closed.isEmpty {
+				EmptyState("Your accounts start here", symbol: "building.columns", message: "Add a checking account, a card or a loan to see its balance and register.") {
+					Button("New account") { isCreating = true }
+						.buttonStyle(.primary)
+						.disabled(model.isReadOnly)
+						.accessibilityIdentifier("accounts.empty.action")
+				}
+				.accessibilityIdentifier("accounts.empty")
+			}
+		}
 		.background(.surfaceWindow)
 		.toolbar {
 			ToolbarItemGroup(placement: .primaryAction) {
@@ -48,20 +63,25 @@ struct AccountsScreen: View {
 					} label: {
 						Label("Update all values…", systemImage: "pencil.and.list.clipboard")
 					}
+					.labelStyle(.titleAndIcon)
+					.buttonStyle(.secondary)
 					.accessibilityIdentifier("accounts.updateAllValues")
 				}
-				Button {
-					isManagingPayees = true
-				} label: {
-					Label("Payees", systemImage: "person.2")
+				MoreMenu(identifier: "accounts.more") {
+					Button {
+						isManagingPayees = true
+					} label: {
+						Label("Payees", systemImage: "person.2")
+					}
+					.accessibilityIdentifier("accounts.payees")
 				}
-				.accessibilityIdentifier("accounts.payees")
 				Button {
 					isCreating = true
 				} label: {
 					Label("New account", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
+				.buttonStyle(.primary)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("accounts.new")
 			}
@@ -239,7 +259,9 @@ struct NotePrompt: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 				Button("Save") { Task { if await save(text) { dismiss() } } }
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 			}
 		}
@@ -293,6 +315,7 @@ private struct NewAccountSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Add Account") {
 					Task {
@@ -305,7 +328,7 @@ private struct NewAccountSheet: View {
 						if await model.create(name: name.trimmingCharacters(in: .whitespaces), kind: kind, startingBalance: amount, loan: terms) { dismiss() }
 					}
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
 				.accessibilityIdentifier("newAccount.add")
@@ -378,6 +401,7 @@ private struct CloseAccountSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Close Account", role: .destructive) {
 					Task {
@@ -392,6 +416,7 @@ private struct CloseAccountSheet: View {
 						}
 					}
 				}
+				.buttonStyle(.destructive)
 				.disabled(!needsValue && account.total != 0 && destination == nil)
 				.accessibilityIdentifier("closeAccount.close")
 			}
@@ -430,11 +455,13 @@ private struct OffBudgetFlipSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { model.cancelFlip(); dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("flip.cancel")
 				Button(confirm.action) {
 					Task { await model.confirmFlip() }
 				}
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("flip.confirm")
 			}
@@ -458,7 +485,7 @@ struct PayeesSheet: View {
 				Text("Payees").font(.text(.title, weight: .semibold))
 				Spacer()
 				TextField("Search", text: $model.search, prompt: Text("Search"))
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.frame(width: 200)
 			}
 			Table(model.shown, selection: $model.selection) {
@@ -496,10 +523,12 @@ struct PayeesSheet: View {
 			HStack {
 				if model.mergeable.count > 1 {
 					Button("Merge \(model.mergeable.count) Payees…") { merging = true }
+						.buttonStyle(.secondary)
 						.accessibilityIdentifier("payees.merge")
 				}
 				Spacer()
 				Button("Done") { dismiss() }
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 			}
 		}

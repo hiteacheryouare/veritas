@@ -79,7 +79,7 @@ struct OnboardingView: View {
 			} label: {
 				Label("Back", systemImage: "chevron.left")
 			}
-			.buttonStyle(.borderless)
+			.buttonStyle(.plain)
 			.foregroundStyle(onBrand ? Color.textOnBrand : Color.textSecondary)
 			.opacity(flow.canGoBack ? 1 : 0)
 			.disabled(!flow.canGoBack)
@@ -89,7 +89,7 @@ struct OnboardingView: View {
 				.frame(maxWidth: 360)
 				.frame(maxWidth: .infinity)
 			Button(OnboardingWords.Chrome.close, action: flow.close)
-				.buttonStyle(.borderless)
+				.buttonStyle(.plain)
 				.foregroundStyle(onBrand ? Color.textOnBrand : Color.textSecondary)
 				.keyboardShortcut(.cancelAction)
 				.disabled(flow.isBusy)

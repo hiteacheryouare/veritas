@@ -67,21 +67,23 @@ struct YnabImportSheet: View {
 			}
 			Spacer()
 			Button(YnabWords.cancelButton) { model.cancel() }
+				.buttonStyle(.secondary)
 				.keyboardShortcut(.cancelAction)
 				.accessibilityIdentifier("ynab.cancel")
 			if model.step != .basics {
 				Button(YnabWords.backButton) { model.back() }
+					.buttonStyle(.secondary)
 					.accessibilityIdentifier("ynab.back")
 			}
 			if model.step == .review {
 				Button(YnabWords.createButton) { Task { await model.create() } }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canCreate)
 					.accessibilityIdentifier("ynab.create")
 			} else {
 				Button(YnabWords.continueButton) { model.next() }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(!model.canContinue)
 					.accessibilityIdentifier("ynab.continue")
@@ -92,13 +94,18 @@ struct YnabImportSheet: View {
 
 private struct YnabBasicsStep: View {
 	@Bindable var model: YnabImportModel
+	@State private var showsMore = false
+
+	private var asksNumberFormat: Bool {
+		model.blockers.contains { if case .decimalMark = $0 { true } else { false } }
+	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			GroupedRows {
 				LabeledRow(YnabWords.nameLabel) {
 					TextField(YnabWords.nameLabel, text: $model.name)
-						.textFieldStyle(.roundedBorder)
+						.veritasField()
 						.labelsHidden()
 						.frame(width: 260)
 						.accessibilityIdentifier("ynab.name")
@@ -116,17 +123,20 @@ private struct YnabBasicsStep: View {
 					.disabled(model.currencies.isEmpty)
 					.accessibilityIdentifier("ynab.currency")
 				}
-				Divider().padding(.leading, Spacing.s4)
-				LabeledRow(YnabWords.numberFormatLabel) {
-					Picker(YnabWords.numberFormatLabel, selection: Binding(get: { model.numberStyle }, set: model.choose(numberStyle:))) {
-						ForEach(NumberStyle.allCases, id: \.self) { style in
-							Text(style.sample).tag(style)
+			}
+			MoreOptions(identifier: "ynab.more", isExpanded: Binding(get: { showsMore || asksNumberFormat }, set: { showsMore = $0 })) {
+				GroupedRows {
+					LabeledRow(YnabWords.numberFormatLabel) {
+						Picker(YnabWords.numberFormatLabel, selection: Binding(get: { model.numberStyle }, set: model.choose(numberStyle:))) {
+							ForEach(NumberStyle.allCases, id: \.self) { style in
+								Text(style.sample).tag(style)
+							}
 						}
+						.labelsHidden()
+						.fixedSize()
+						.font(.figures(.body))
+						.accessibilityIdentifier("ynab.numberFormat")
 					}
-					.labelsHidden()
-					.fixedSize()
-					.font(.figures(.body))
-					.accessibilityIdentifier("ynab.numberFormat")
 				}
 			}
 			ForEach(Array(model.blockers.enumerated()), id: \.offset) { _, blocker in
@@ -146,6 +156,7 @@ private struct YnabBasicsStep: View {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
 				if let text = YnabWords.blocker(blocker) { Text(text) }
 				Button("Use \(budget) anyway") { model.confirmDifferentCurrency() }
+					.buttonStyle(.secondary)
 					.accessibilityIdentifier("ynab.confirmCurrency")
 			}
 			.accessibilityIdentifier("ynab.blocker.currency")

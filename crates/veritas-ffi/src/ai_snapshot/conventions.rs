@@ -104,6 +104,12 @@ pub(super) const ALWAYS: [(&str, &str); 24] = [
 	),
 ];
 
+pub(super) const PERCENT_C1: &str = "Figures are percents, not amounts in {code}. In accounts and budget activity a negative percent is money out or owed and a positive percent is money in. A transaction or bill shows only out or in.";
+pub(super) const PERCENT_C22: &str = "Missed means dated before today and not paid. Due means dated today. Upcoming means dated after today.";
+pub(super) const PERCENT: &str = "Amounts are not shown. Each figure is a percent of a base, to one decimal, each on its own, so percents may not add up to 100 and the formulas above hold only approximately. A figure shown as 0.0 may be a small amount. A percent has the sign of its figure. A percent shown as n/a, or left out, has a base of zero or less.";
+pub(super) const BASES: &str = "Bases: an account balance is a percent of total assets when positive and of total liabilities when negative. Liabilities and Net worth are a percent of total assets. Each budget month is a percent of that month's Budget income. Each Net Profit column is a percent of that column's Income. Goals show progress only. Bills show no amounts. A transaction shows only whether money went out or came in.";
+pub(super) const LEFT_OUT: &str = "Left out by the user: {list}. Totals and group figures still include them, so the items shown may not add up to them.";
+pub(super) const LEFT_OUT_ROWS: &str = "Transactions in a left-out account or category are not listed. A transfer to a left-out account shows no account name.";
 pub(super) const ROUNDING: &str = "Amounts are rounded to the nearest {step} {code}, each on its own, so parts may not add up to totals and the formulas above hold only approximately. A figure shown as 0 may be a small amount.";
 const PAYEES: &str = "Payee names are replaced by Payee 1, Payee 2 and so on. The same payee has the same number throughout this document.";
 const NOTES: &str = "Notes and memos are left out.";
@@ -122,24 +128,58 @@ pub(super) fn fill(line: &str, snapshot: &Snapshot) -> String {
 		.replace("{asOf}", &snapshot.as_of)
 }
 
+/// X-4's `{list}`, from the counts alone (SNAP-0.8.4).
+pub(super) fn left_out_list(accounts: usize, categories: usize) -> String {
+	let part = |count: usize, one: &str, many: &str| match count {
+		0 => None,
+		1 => Some(format!("1 {one}")),
+		_ => Some(format!("{count} {many}")),
+	};
+	[
+		part(accounts, "account", "accounts"),
+		part(categories, "category", "categories"),
+	]
+	.into_iter()
+	.flatten()
+	.collect::<Vec<_>>()
+	.join(" and ")
+}
+
 pub(super) fn lines(snapshot: &Snapshot) -> Vec<String> {
+	let redaction = &snapshot.redaction;
+	let percent = redaction.percent();
 	let mut lines: Vec<String> = ALWAYS
 		.iter()
-		.map(|(_, line)| fill(line, snapshot))
+		.map(|(id, line)| match *id {
+			"C-1" if percent => fill(PERCENT_C1, snapshot),
+			"C-22" if percent => PERCENT_C22.to_owned(),
+			_ => fill(line, snapshot),
+		})
 		.collect();
-	let step = match snapshot.redaction.amounts {
-		AiSnapshotAmounts::Exact => None,
-		AiSnapshotAmounts::RoundTo10 => Some("10"),
-		AiSnapshotAmounts::RoundTo100 => Some("100"),
-	};
-	if let Some(step) = step {
-		lines.push(fill(&ROUNDING.replace("{step}", step), snapshot));
+	match redaction.amounts {
+		AiSnapshotAmounts::Exact => {}
+		AiSnapshotAmounts::RoundTo10 => {
+			lines.push(fill(&ROUNDING.replace("{step}", "10"), snapshot));
+		}
+		AiSnapshotAmounts::RoundTo100 => {
+			lines.push(fill(&ROUNDING.replace("{step}", "100"), snapshot));
+		}
+		AiSnapshotAmounts::Percent => {
+			lines.push(PERCENT.to_owned());
+			lines.push(BASES.to_owned());
+		}
 	}
-	if snapshot.redaction.hide_payees {
+	if redaction.hide_payees {
 		lines.push(PAYEES.to_owned());
 	}
-	if snapshot.redaction.hide_notes {
+	if redaction.hide_notes {
 		lines.push(NOTES.to_owned());
+	}
+	if redaction.leaves_out() {
+		lines.push(LEFT_OUT.replace(
+			"{list}",
+			&left_out_list(redaction.left_out_accounts, redaction.left_out_categories),
+		));
 	}
 	if let Some(transactions) = &snapshot.transactions
 		&& transactions.is_cut()
@@ -151,6 +191,9 @@ pub(super) fn lines(snapshot: &Snapshot) -> Vec<String> {
 			transactions.effective_from,
 			transactions.to,
 		));
+	}
+	if snapshot.transactions.is_some() && redaction.leaves_out() {
+		lines.push(LEFT_OUT_ROWS.to_owned());
 	}
 	if let Some(notice) = &snapshot.old_scale_notice {
 		lines.push(notice.clone());
@@ -170,4 +213,71 @@ pub(super) fn lines(snapshot: &Snapshot) -> Vec<String> {
 		lines.push(DELETED.to_owned());
 	}
 	lines
+}
+
+/// SNAP-0.10: the settings-dependent lines a bridge answer carries, by the
+/// part of an answer each belongs to. The helper puts `base` (and `oldScale`)
+/// on every figure answer and the rest where SNAP-0.10.1 and 0.10.2 say.
+pub(crate) fn bridge_notices(snapshot: &Snapshot) -> serde_json::Value {
+	let redaction = &snapshot.redaction;
+	let percent = redaction.percent();
+	let mut base = vec![if percent {
+		fill(PERCENT_C1, snapshot)
+	} else {
+		ALWAYS
+			.iter()
+			.find(|(id, _)| *id == "C-1")
+			.map(|(_, line)| fill(line, snapshot))
+			.unwrap_or_default()
+	}];
+	match redaction.amounts {
+		AiSnapshotAmounts::Exact => {}
+		AiSnapshotAmounts::RoundTo10 => {
+			base.push(fill(&ROUNDING.replace("{step}", "10"), snapshot))
+		}
+		AiSnapshotAmounts::RoundTo100 => {
+			base.push(fill(&ROUNDING.replace("{step}", "100"), snapshot))
+		}
+		AiSnapshotAmounts::Percent => {
+			base.push(PERCENT.to_owned());
+			base.push(BASES.to_owned());
+		}
+	}
+	if redaction.leaves_out() {
+		base.push(LEFT_OUT.replace(
+			"{list}",
+			&left_out_list(redaction.left_out_accounts, redaction.left_out_categories),
+		));
+	}
+	let bills = if percent {
+		PERCENT_C22.to_owned()
+	} else {
+		ALWAYS
+			.iter()
+			.find(|(id, _)| *id == "C-22")
+			.map(|(_, line)| fill(line, snapshot))
+			.unwrap_or_default()
+	};
+	let cut = snapshot
+		.transactions
+		.as_ref()
+		.filter(|transactions| transactions.is_cut())
+		.map(|transactions| {
+			format!(
+				"Transactions: showing {} of {} in the range, newest first, from {} to {}. Earlier rows are not listed.",
+				transactions.rows.len(),
+				transactions.total_matching,
+				transactions.effective_from,
+				transactions.to,
+			)
+		});
+	serde_json::json!({
+		"base": base,
+		"leftOutRows": redaction.leaves_out().then_some(LEFT_OUT_ROWS),
+		"payees": redaction.hide_payees.then_some(PAYEES),
+		"notes": redaction.hide_notes.then_some(NOTES),
+		"bills": bills,
+		"cut": cut,
+		"oldScale": snapshot.old_scale_notice,
+	})
 }

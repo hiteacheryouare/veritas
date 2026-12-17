@@ -97,6 +97,8 @@ pub fn diff(
 		import_sources,
 		asset_valuations,
 		value_updates: _,
+		ai_proposals,
+		ai_decisions,
 	} = native;
 	let unwritable = [
 		("budget type", origin.budget_type == *budget_type),
@@ -162,6 +164,8 @@ pub fn diff(
 		CategoryEmoji(veritas_domain::CategoryEmojiRow) over category_emoji,
 		ImportSource(veritas_domain::ImportSourceRow) over import_sources,
 		AssetValuation(veritas_domain::AssetValuationRow) over asset_valuations,
+		AiProposal(veritas_domain::AiProposalRow) over ai_proposals,
+		AiDecision(veritas_domain::AiDecisionRow) over ai_decisions,
 	);
 	changes_of::<veritas_domain::FormatPrefs>(
 		origin,

@@ -472,3 +472,29 @@ Examples (made up). CHK is on budget and open: salary +100000 cleared, coffee -2
 - **ST-12-H Closing.** While OLD is open, On budget Balance is 33000 (31500 + 1500). Closing OLD takes its +1500 out of On budget, which reads 31500, and leaves it in All accounts, which stays -24067000, and in OLD's own register.
 - **ST-12-I A transfer between scopes.** CHK (on budget) sends 7000 to BRK (off budget): CHK has a -7000 row and BRK has a +7000 row, linked as a transfer. On budget Balance moves by -7000 and Off budget Balance by +7000. All accounts Balance does not move, because its two rows cancel as plain sums. Nothing nets the pair by hand or leaves one leg out: each scope sums its own rows, and a transfer is no different from any other row.
 - **ST-12-J A closed account stays reachable.** With OLD closed (+1500 cleared), the sidebar offers no Closed accounts combined register. OLD is listed in its group, flagged closed, and its own register shows Balance 1500, Cleared 1500, Uncleared 0. All accounts includes it: On budget 31500 + Off budget -24100000 + OLD 1500 = -24067000.
+
+## ST-13 Fiscal year (Fred, 2026-12-16)
+
+Settings › Dates & numbers › "Fiscal year starts in" stores a month, 1 to 12. January means the calendar year.
+
+- A Year range is the 12 months that start at the latest start month at or before the anchor month. With a July start, March 2026 falls in July 2025 to June 2026.
+- Quarters count from the start month. With a July start, Q1 is July to September.
+- When the start isn't January, the range control reads "Fiscal year" and a period is titled by its end year: "FY 2026", "Q1 FY 2027". A January start keeps "Year", "2026" and "Q2 2026".
+- Statements follow it for period reports (income and expense, cash flow, Sankey). The balance sheet is a point in time and is unaffected.
+- Tax stays on the calendar year. This is organizing, not tax advice.
+
+### ST-13.1 After the setting changes, Wrapped, and the other reports (Fred, 2026-12-17)
+
+- **Changed while reports are open.** An open report whose range is a Year or a Quarter re-snaps to the fiscal year, or fiscal quarter, that holds its anchor month, and its title is recomputed. The anchor month does not move. "Last 12 months", custom ranges and single-month ranges are unchanged.
+- **Same classification.** Net Profit and the standard reports follow the setting exactly as Statements do, and they use the same range. No report decides its own year.
+- **Wrapped stays on the calendar year.** Wrapped is a story about a calendar year and its December ritual. The setting does not move it.
+- **Each month in exactly one year.** Every month belongs to one fiscal year, so a year's figures never overlap the next year's, and the years add up to the calendar total.
+
+#### ST-13 Worked example (July start, cents)
+
+Income of 100000 in June 2025 and 100000 in July 2025, nothing else.
+
+- June 2025: the latest start month at or before June is July 2024, so the range is July 2024 to June 2025, titled "FY 2025". Income 100000.
+- July 2025: the range is July 2025 to June 2026, titled "FY 2026". Income 100000.
+- Sum of the two fiscal years: 100000 + 100000 = 200000. Calendar 2025 (January start) for the same data: 200000. The totals match, and each row landed in exactly one year.
+- Changing the setting from July to January while "FY 2026" is open with anchor July 2025: the report becomes "2025", which holds both rows, income 200000.

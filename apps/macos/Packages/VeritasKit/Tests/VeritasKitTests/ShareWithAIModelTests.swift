@@ -55,7 +55,9 @@ final class SnapshotFakeLibrary: BudgetLibrary, @unchecked Sendable {
 @MainActor
 final class RecordingPasteboard: TextPasteboard {
 	var copies: [String] = []
+	var contents: String?
 	func copy(_ text: String) { copies.append(text) }
+	func text() -> String? { contents }
 }
 
 final class Redraw: @unchecked Sendable {
@@ -100,7 +102,12 @@ struct ShareWithAIModelTests {
 		model.amounts = .roundTo100
 		model.transactionMonths = 12
 		await model.refresh()
-		#expect(session.asked.last == AiSnapshotOptions(hidePayees: true, hideNotes: false, amounts: .roundTo100, transactionMonths: 12))
+		var expected = aiSnapshotDefaults()
+		expected.hidePayees = true
+		expected.hideNotes = false
+		expected.amounts = .roundTo100
+		expected.transactionMonths = 12
+		#expect(session.asked.last == expected)
 	}
 
 	@Test func turningTheTransactionListOffSendsNoRange() async {
@@ -245,5 +252,43 @@ struct ShareWithAIModelTests {
 		#expect(model.problem == nil)
 		session.release()
 		await read.value
+	}
+
+	@Test func leavingOutAccountsAndCategoriesReachesTheCoreAsIds() async {
+		let model = await model()
+		model.choices.setLeftOut(account: "checking", true)
+		model.choices.setLeftOut(category: "rent", true)
+		model.choices.setLeftOut(category: "fun", true)
+		model.choices.setLeftOut(category: "rent", false)
+		await model.refresh()
+		#expect(session.asked.last?.leftOutAccountIds == ["checking"])
+		#expect(session.asked.last?.leftOutCategoryIds == ["fun"])
+	}
+
+	@Test func percentagesAreAnAmountsChoiceTheCoreSees() async {
+		let model = await model()
+		model.amounts = .percent
+		await model.refresh()
+		#expect(session.asked.last?.amounts == .percent)
+		#expect(model.choices.amounts == .percent)
+	}
+
+	@Test func theInstructionsToggleReachesTheOptionsAndStartsOff() async {
+		let model = await model()
+		#expect(!model.appendInstructions)
+		#expect(!model.options.appendInstructions)
+		model.appendInstructions = true
+		await model.refresh()
+		#expect(session.asked.last?.appendInstructions == true)
+	}
+
+	@Test func textBuiltBeforeALeaveOutIsNeverHandedOut() async {
+		let model = await model()
+		await model.refresh()
+		#expect(model.current != nil)
+		model.leftOutAccountIds = ["checking"]
+		#expect(model.current == nil, "the text on hand still has that account's rows")
+		model.copy(.markdown)
+		#expect(pasteboard.copies.isEmpty)
 	}
 }

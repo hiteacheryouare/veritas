@@ -7,6 +7,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 	case bills
 	case rules
 	case goals
+	case proposals
 	case reports
 	case netProfit
 	case sankey
@@ -28,6 +29,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 		case .bills: "Bills"
 		case .rules: "Rules"
 		case .goals: "Goals"
+		case .proposals: "Proposals"
 		case .reports: "Reports"
 		case .netProfit: "Net Profit"
 		case .sankey: "Sankey"
@@ -102,7 +104,12 @@ public enum Destination: Hashable, Sendable {
 	/// A report opened full size. Net Profit and the Sankey keep their own screens.
 	case report(ReportRef)
 
-	public static let start = Destination.screen(.budget)
+	/// Where a new window, or a budget opened after Close Budget, lands: Settings, Sidebar, Start on.
+	/// Insights has no screen of its own yet, so it opens Forecast, as the sidebar does.
+	public static var start: Destination {
+		let screen = SidebarLayout.stored().startScreen
+		return .screen(screen == .insights ? .forecast : screen)
+	}
 
 	public var section: Screen {
 		switch self {

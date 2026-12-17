@@ -44,9 +44,10 @@ struct MoveBudgetSheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Move budget", action: move)
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(sameEnvelope != nil)
 					.accessibilityIdentifier("moveBudget.move")
@@ -112,7 +113,7 @@ struct CoverPopover: View {
 						if await screen.coverOverspending(envelope.id, from: from) { dismiss() }
 					}
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("cover.cover")
 			}
@@ -156,11 +157,12 @@ struct HoldPopover: View {
 			HStack {
 				Spacer()
 				Button("Back") { screen.cancelConfirmation() }
+					.buttonStyle(.secondary)
 					.accessibilityIdentifier("toBudget.confirm.back")
 				Button("Hold") {
 					Task { if await screen.confirmHold() { dismiss() } }
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("toBudget.confirm")
 			}
@@ -183,7 +185,7 @@ struct HoldPopover: View {
 			HStack {
 				Spacer()
 				Button("Hold", action: hold)
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 			}
 		}
@@ -246,6 +248,7 @@ struct NoteEditor: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Save note") {
 					Task {
@@ -253,7 +256,7 @@ struct NoteEditor: View {
 						dismiss()
 					}
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.accessibilityIdentifier("note.save")
 			}
 		}

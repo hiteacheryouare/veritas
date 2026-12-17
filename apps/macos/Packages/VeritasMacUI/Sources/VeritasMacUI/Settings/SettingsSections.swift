@@ -10,12 +10,12 @@ private extension View {
 	}
 }
 
-struct BudgetBehaviorSettingsView: View {
+struct DatesAndNumbersSettingsView: View {
 	@Bindable var model: WorkspaceModel
-	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
 	@State private var currencies: [CurrencyOption] = []
-
-	private var celebrateTitle: String { SettingsCatalog.celebrateTitle(format: model.format) }
+	@AppStorage(DatePreferences.formatKey, store: AppPreferences.store) private var dateFormat = DatePreferences.Format.system
+	@AppStorage(DatePreferences.weekStartKey, store: AppPreferences.store) private var weekStart = DatePreferences.WeekStart.system
+	@AppStorage(DatePreferences.fiscalYearStartKey, store: AppPreferences.store) private var fiscalYearStart = 1
 
 	private var currencyCode: String { model.overview?.currencyCode ?? "" }
 
@@ -86,14 +86,186 @@ struct BudgetBehaviorSettingsView: View {
 				.settingsTarget("budget.symbolSpace")
 				Divider().padding(.leading, Spacing.s4)
 			}
-			LabeledRow(celebrateTitle) {
-				Toggle(celebrateTitle, isOn: $celebrates)
+			LabeledRow("Date format") {
+				Picker("Date format", selection: $dateFormat) {
+					ForEach(DatePreferences.Format.allCases) { Text($0.title).tag($0) }
+				}
+				.labelsHidden()
+				.fixedSize()
+				.accessibilityIdentifier("settings.dateFormat")
+			}
+			.settingsTarget("dates.format")
+			Divider().padding(.leading, Spacing.s4)
+			LabeledRow("First day of the week") {
+				Picker("First day of the week", selection: $weekStart) {
+					ForEach(DatePreferences.WeekStart.allCases) { Text($0.title).tag($0) }
+				}
+				.labelsHidden()
+				.fixedSize()
+				.help("Calendars, such as the dashboard's calendar card and Wrapped's, start their weeks on this day.")
+				.accessibilityIdentifier("settings.weekStart")
+			}
+			.settingsTarget("dates.weekStart")
+			Divider().padding(.leading, Spacing.s4)
+			LabeledRow("Fiscal year starts in") {
+				Picker("Fiscal year starts in", selection: $fiscalYearStart) {
+					ForEach(1...12, id: \.self) { Text(DatePreferences.monthName($0)).tag($0) }
+				}
+				.labelsHidden()
+				.fixedSize()
+				.help("Reports' Year and Quarter ranges follow it. Tax stays on the calendar year.")
+				.accessibilityIdentifier("settings.fiscalYear")
+			}
+			.settingsTarget("dates.fiscalYear")
+		}
+		.settingsPage()
+		.task { currencies = await model.currencyOptions() }
+	}
+}
+
+struct SidebarSettingsView: View {
+	@AppStorage(SidebarLayout.orderKey, store: AppPreferences.store) private var order = ""
+	@AppStorage(SidebarLayout.hiddenKey, store: AppPreferences.store) private var hidden = ""
+	@AppStorage(SidebarLayout.startScreenKey, store: AppPreferences.store) private var startScreen = ""
+
+	private var layout: SidebarLayout { SidebarLayout(order: order, hidden: hidden, startScreen: startScreen) }
+
+	private func change(_ edit: (inout SidebarLayout) -> Void) {
+		var next = layout
+		edit(&next)
+		order = next.order.map(\.rawValue).joined(separator: ",")
+		hidden = Screen.sections.filter(next.hidden.contains).map(\.rawValue).joined(separator: ",")
+		startScreen = next.startScreen.rawValue
+	}
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s5) {
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				SectionHeader("Sections", subtitle: "Hidden sections stay in the Go menu and Go to Anything (⌘K).")
+				GroupedRows {
+					ForEach(Array(layout.order.enumerated()), id: \.element) { index, screen in
+						if index > 0 { Divider().padding(.leading, Spacing.s4) }
+						SidebarSectionRow(
+							screen: screen,
+							isShown: !layout.isHidden(screen),
+							canHide: layout.visible.count > 1 || layout.isHidden(screen),
+							canMoveUp: layout.canMove(screen, by: -1),
+							canMoveDown: layout.canMove(screen, by: 1),
+							setShown: { shown in change { $0.setHidden(screen, !shown) } },
+							move: { offset in Motion.perform(.settle) { change { $0.move(screen, by: offset) } } }
+						)
+					}
+				}
+				.settingsTarget("sidebar.sections")
+			}
+			GroupedRows {
+				LabeledRow("Start on") {
+					Picker("Start on", selection: Binding(get: { layout.startScreen }, set: { screen in change { $0.startScreen = screen } })) {
+						ForEach(layout.order, id: \.self) { Text($0.title).tag($0) }
+					}
+					.labelsHidden()
+					.fixedSize()
+					.help("The screen a new window, or a budget you open, starts on.")
+					.accessibilityIdentifier("settings.startScreen")
+				}
+				.settingsTarget("sidebar.startScreen")
+			}
+		}
+		.settingsPage()
+	}
+}
+
+private struct SidebarSectionRow: View {
+	let screen: Screen
+	let isShown: Bool
+	let canHide: Bool
+	let canMoveUp: Bool
+	let canMoveDown: Bool
+	let setShown: (Bool) -> Void
+	let move: (Int) -> Void
+
+	var body: some View {
+		HStack(spacing: Spacing.s3) {
+			Toggle(isOn: Binding(get: { isShown }, set: setShown)) {
+				Label(screen.title, systemImage: screen.symbol)
+					.labelStyle(SidebarIconLabelStyle())
+			}
+			.toggleStyle(.checkbox)
+			.disabled(isShown && !canHide)
+			.help(isShown && !canHide ? "The sidebar keeps at least one section." : isShown ? "Hide \(screen.title) from the sidebar" : "Show \(screen.title) in the sidebar")
+			.accessibilityIdentifier("settings.sidebar.\(screen.rawValue).shown")
+			Spacer(minLength: Spacing.s3)
+			Button { move(-1) } label: { Image(systemName: "chevron.up") }
+				.buttonStyle(.icon)
+				.disabled(!canMoveUp)
+				.help("Move \(screen.title) up")
+				.accessibilityLabel("Move \(screen.title) up")
+				.accessibilityIdentifier("settings.sidebar.\(screen.rawValue).up")
+			Button { move(1) } label: { Image(systemName: "chevron.down") }
+				.buttonStyle(.icon)
+				.disabled(!canMoveDown)
+				.help("Move \(screen.title) down")
+				.accessibilityLabel("Move \(screen.title) down")
+				.accessibilityIdentifier("settings.sidebar.\(screen.rawValue).down")
+		}
+		.padding(.horizontal, Spacing.s4)
+		.frame(minHeight: Size.row)
+	}
+}
+
+struct BudgetScreenSettingsView: View {
+	@Bindable var model: WorkspaceModel
+	@AppStorage(BudgetPreferences.defaultMonthKey, store: AppPreferences.store) private var defaultMonth = BudgetPreferences.DefaultMonth.current
+	@AppStorage(BudgetPreferences.showsSpentKey, store: AppPreferences.store) private var showsSpent = true
+	@AppStorage(BudgetPreferences.showsBarsKey, store: AppPreferences.store) private var showsBars = true
+	@AppStorage(BudgetPreferences.groupsStartCollapsedKey, store: AppPreferences.store) private var groupsStartCollapsed = false
+
+	var body: some View {
+		GroupedRows {
+			LabeledRow("Open on") {
+				Picker("Open on", selection: $defaultMonth) {
+					ForEach(BudgetPreferences.DefaultMonth.allCases) { Text($0.title).tag($0) }
+				}
+				.labelsHidden()
+				.fixedSize()
+				.accessibilityIdentifier("settings.defaultMonth")
+			}
+			.settingsTarget("budget.defaultMonth")
+			Divider().padding(.leading, Spacing.s4)
+			LabeledRow("Show the Spent column") {
+				Toggle("Show the Spent column", isOn: $showsSpent)
 					.toggleStyle(.switch)
 					.labelsHidden()
-					.help("With Reduce Motion on, the card changes and nothing else moves.")
-					.accessibilityIdentifier("settings.celebrate")
+					.accessibilityIdentifier("settings.showsSpent")
 			}
-			.settingsTarget("budget.celebrate")
+			.settingsTarget("budget.showsSpent")
+			Divider().padding(.leading, Spacing.s4)
+			LabeledRow("Show progress bars") {
+				Toggle("Show progress bars", isOn: $showsBars)
+					.toggleStyle(.switch)
+					.labelsHidden()
+					.help("The bar beside each envelope that shows how much is left.")
+					.accessibilityIdentifier("settings.showsBars")
+			}
+			.settingsTarget("budget.showsBars")
+			Divider().padding(.leading, Spacing.s4)
+			LabeledRow("Dense rows") {
+				Toggle("Dense rows", isOn: Binding(get: { model.isDense }, set: { model.setDense($0) }))
+					.toggleStyle(.switch)
+					.labelsHidden()
+					.help("Fit more envelopes on the Budget screen (⌘D).")
+					.accessibilityIdentifier("settings.dense")
+			}
+			.settingsTarget("layout.dense")
+			Divider().padding(.leading, Spacing.s4)
+			LabeledRow("Start with groups collapsed") {
+				Toggle("Start with groups collapsed", isOn: $groupsStartCollapsed)
+					.toggleStyle(.switch)
+					.labelsHidden()
+					.help("Each time a budget opens, its groups start folded so only their totals show.")
+					.accessibilityIdentifier("settings.groupsCollapsed")
+			}
+			.settingsTarget("budget.groupsCollapsed")
 			Divider().padding(.leading, Spacing.s4)
 			LabeledRow("Show hidden envelopes") {
 				Toggle("Show hidden envelopes", isOn: $model.showsHiddenEnvelopes)
@@ -104,62 +276,177 @@ struct BudgetBehaviorSettingsView: View {
 			.settingsTarget("budget.hidden")
 		}
 		.settingsPage()
-		.task { currencies = await model.currencyOptions() }
-	}
-}
-
-struct LayoutSettingsView: View {
-	let model: WorkspaceModel
-
-	var body: some View {
-		GroupedRows {
-			LabeledRow("Dense rows") {
-				Toggle("Dense rows", isOn: Binding(get: { model.isDense }, set: { _ in model.toggleDense() }))
-					.toggleStyle(.switch)
-					.labelsHidden()
-					.disabled(!model.canToggleDense)
-					.help(model.canToggleDense ? "Fit more envelopes on the Budget screen." : "Dense rows apply to the Budget screen.")
-					.accessibilityIdentifier("settings.dense")
-			}
-			.settingsTarget("layout.dense")
-		}
-		.settingsPage()
 	}
 }
 
 struct NudgesSettingsView: View {
 	let model: WorkspaceModel
 	@FocusedValue(\.tour) private var tour
+	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
+	@AppStorage(NudgePreferences.billRemindersKey, store: AppPreferences.store) private var remindsAboutBills = true
+	@AppStorage(NudgePreferences.billReminderDaysKey, store: AppPreferences.store) private var billReminderDays = 3
+	@AppStorage(ExperienceLevel.storageKey, store: AppPreferences.store) private var experience = ExperienceLevel.default
+
+	private var celebrateTitle: String { SettingsCatalog.celebrateTitle(format: model.format) }
 
 	var body: some View {
-		GroupedRows {
-			LabeledRow("Tour of the Budget screen") {
-				Button("Show tour") {
-					guard let tour else { return }
-					model.isSettingsShown = false
-					Task { tour.replay(await model.tourBudget()) }
+		VStack(alignment: .leading, spacing: Spacing.s5) {
+			GroupedRows {
+				LabeledRow(celebrateTitle) {
+					Toggle(celebrateTitle, isOn: $celebrates)
+						.toggleStyle(.switch)
+						.labelsHidden()
+						.help("Confetti over the To Budget card. With Reduce Motion on, the card changes and nothing else moves.")
+						.accessibilityIdentifier("settings.celebrate")
 				}
-				.disabled(tour == nil || model.phase != .open)
-				.accessibilityIdentifier("settings.showTour")
+				.settingsTarget("budget.celebrate")
+				Divider().padding(.leading, Spacing.s4)
+				LabeledRow("Remind me about bills") {
+					HStack(spacing: Spacing.s2) {
+						if remindsAboutBills {
+							Picker("Days ahead", selection: $billReminderDays) {
+								ForEach(NudgePreferences.billReminderDayChoices, id: \.self) { days in
+									Text(days == 1 ? "Due tomorrow" : "Due in \(days) days").tag(days)
+								}
+							}
+							.labelsHidden()
+							.fixedSize()
+							.accessibilityIdentifier("settings.billReminderDays")
+						}
+						Toggle("Remind me about bills", isOn: $remindsAboutBills)
+							.toggleStyle(.switch)
+							.labelsHidden()
+							.help("When a budget opens, a banner lists the bills due soon.")
+							.accessibilityIdentifier("settings.billReminders")
+					}
+				}
+				.settingsTarget("nudges.bills")
 			}
-			.settingsTarget("nudges.tour")
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				GroupedRows {
+					LabeledRow("Explanations and hints") {
+						Picker("Explanations and hints", selection: $experience) {
+							ForEach(ExperienceLevel.allCases) { Text($0.title).tag($0) }
+						}
+						.labelsHidden()
+						.fixedSize()
+						.accessibilityIdentifier("settings.experience")
+					}
+					.settingsTarget("nudges.experience")
+				}
+				Text(experience.detail)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+					.padding(.horizontal, Spacing.s4)
+					.accessibilityIdentifier("settings.experience.detail")
+			}
+			GroupedRows {
+				LabeledRow("Tour of the Budget screen") {
+					Button("Show tour") {
+						guard let tour else { return }
+						model.isSettingsShown = false
+						Task { tour.replay(await model.tourBudget()) }
+					}
+					.buttonStyle(.secondary)
+					.disabled(tour == nil || model.phase != .open)
+					.accessibilityIdentifier("settings.showTour")
+				}
+				.settingsTarget("nudges.tour")
+				Divider().padding(.leading, Spacing.s4)
+				LabeledRow("First-time hints and coach marks") {
+					Button("Reset all hints") { model.resetAllHints() }
+						.buttonStyle(.secondary)
+						.disabled(!model.canResetHints)
+						.accessibilityIdentifier("settings.resetHints")
+				}
+				.settingsTarget("advanced.hints")
+			}
 		}
 		.settingsPage()
 	}
 }
 
-struct AdvancedSettingsView: View {
+struct ImportExportSettingsView: View {
 	let model: WorkspaceModel
 
+	private func importing(_ start: () -> Void) {
+		model.isSettingsShown = false
+		start()
+	}
+
 	var body: some View {
-		GroupedRows {
-			LabeledRow("First-time hints and coach marks") {
-				Button("Reset all hints") { model.resetAllHints() }
-					.disabled(!model.canResetHints)
-					.accessibilityIdentifier("settings.resetHints")
+		VStack(alignment: .leading, spacing: Spacing.s5) {
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				SectionHeader("Import", subtitle: "Actual and YNAB come in as a new budget. Bank files and CSVs add transactions to this one.")
+				GroupedRows {
+					row("Actual", detail: "The .zip from Export data in Actual's settings.", action: "Choose File…", id: "settings.import.actual", target: "importExport.actual", enabled: model.phase != .working) {
+						importing { model.isImportPanelShown = true }
+					}
+					Divider().padding(.leading, Spacing.s4)
+					row("YNAB", detail: "The plan and register files from YNAB's export.", action: "Choose Files…", id: "settings.import.ynab", target: "importExport.ynab", enabled: model.canImportYnab) {
+						importing { model.isYnabPickerShown = true }
+					}
+					Divider().padding(.leading, Spacing.s4)
+					row("Bank file", detail: model.importTargetAccount.map { "An OFX, QIF or CSV file, into \($0.name)." } ?? "An OFX, QIF or CSV file. Open the account it belongs to first.", action: "Choose File…", id: "settings.import.bankFile", target: "importExport.bankFile", enabled: model.importTargetAccount != nil) {
+						importing { model.isTransactionFilePickerShown = true }
+					}
+					Divider().padding(.leading, Spacing.s4)
+					row("Another app's CSV", detail: "Mint, Monarch, Copilot, or any CSV with an account column.", action: "Choose File…", id: "settings.import.appCsv", target: "importExport.appCsv", enabled: model.canImportAppCsv) {
+						importing { model.isAppCsvPickerShown = true }
+					}
+					Divider().padding(.leading, Spacing.s4)
+					row("CSV mappings", detail: "The column layouts saved from earlier CSV imports.", action: "Edit…", id: "settings.import.mappings", target: "importExport.mappings", enabled: model.phase == .open && model.readOnly == nil) {
+						importing { model.showCsvMappings() }
+					}
+				}
 			}
-			.settingsTarget("advanced.hints")
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				SectionHeader("Export", subtitle: "A copy of this budget in another format.")
+				GroupedRows {
+					row("Actual", detail: "A .zip that Actual's Import can open.", action: "Export…", id: "settings.export.actual", target: "importExport.exportActual", enabled: model.canExport) {
+						Task { await ExportPanel.run(for: model) }
+					}
+					Divider().padding(.leading, Spacing.s4)
+					row("YNAB CSV", detail: "Plan and register files in YNAB's layout.", action: "Export…", id: "settings.export.ynab", target: "importExport.exportYnab", enabled: model.phase == .open) {
+						Task { await ExportPanel.saveYNAB(for: model) }
+					}
+					Divider().padding(.leading, Spacing.s4)
+					row("OFX", detail: "Every account's transactions, for apps that read bank files.", action: "Export…", id: "settings.export.ofx", target: "importExport.exportOfx", enabled: model.phase == .open) {
+						Task { await ExportPanel.saveOFX(for: model) }
+					}
+					Divider().padding(.leading, Spacing.s4)
+					row("CSV", detail: "A .zip of spreadsheets, one per table, with a README.", action: "Export…", id: "settings.export.csv", target: "importExport.exportCsv", enabled: model.phase == .open) {
+						Task { await ExportPanel.saveCSV(for: model) }
+					}
+					Divider().padding(.leading, Spacing.s4)
+					row("JSON", detail: "The whole budget as one file, for scripts and other tools.", action: "Export…", id: "settings.export.json", target: "importExport.exportJson", enabled: model.phase == .open) {
+						Task { await ExportPanel.saveJSON(for: model) }
+					}
+				}
+			}
 		}
 		.settingsPage()
+	}
+
+	private func row(_ title: String, detail: String, action: String, id: String, target: String, enabled: Bool, perform: @escaping () -> Void) -> some View {
+		HStack(spacing: Spacing.s4) {
+			VStack(alignment: .leading, spacing: 2) {
+				Text(title).font(.text(.body, weight: .medium))
+				Text(detail)
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+					.fixedSize(horizontal: false, vertical: true)
+			}
+			Spacer(minLength: Spacing.s3)
+			Button(action, action: perform)
+				.buttonStyle(.secondary)
+				.disabled(!enabled)
+				.accessibilityLabel("\(action.replacing("…", with: "")) \(title)")
+				.accessibilityIdentifier(id)
+		}
+		.padding(.horizontal, Spacing.s4)
+		.padding(.vertical, Spacing.s2)
+		.frame(minHeight: Size.row)
+		.settingsTarget(target)
 	}
 }

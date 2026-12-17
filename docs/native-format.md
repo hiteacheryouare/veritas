@@ -1,6 +1,6 @@
 # The Veritas native format
 
-A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 6: `crates/veritas-store/src/schema/v1.sql` creates a file and `v2.sql` to `v6.sql` bring it up to date.
+A Veritas budget is one file, `<name>.veritas` (D85). It is a plain SQLite 3 database: any SQLite tool opens it read-only, and nothing in it needs Veritas to read. This page documents schema version 7: `crates/veritas-store/src/schema/v1.sql` creates a file and `v2.sql` to `v7.sql` bring it up to date.
 
 Open it without changing it:
 
@@ -30,11 +30,12 @@ Migrations are forward-only and compiled into Veritas. Opening an older document
 | Version | What it does |
 |---|---|
 | 1 | Creates the file |
-| 2 | Splits `account_meta` into `account_treatment` and `loan_terms` (its `loan_rate_bps`, `loan_payment`, `loan_payment_day` and `lender` become `rate_bps`, `payment`, `payment_day` and `lender`), adds the value cadence, and renames `account_types` to `actual_account_types` |
-| 3 | One goal per category, and a target above zero |
-| 4 | No two tags share a name, as in Actual |
-| 5 | Renames `schedule_meta` to `bills` |
-| 6 | Adds `asset_valuations` |
+| 2 | Adds `ai_proposals` and `ai_proposal_decisions` (D87) |
+| 3 | Splits `account_meta` into `account_treatment` and `loan_terms` (its `loan_rate_bps`, `loan_payment`, `loan_payment_day` and `lender` become `rate_bps`, `payment`, `payment_day` and `lender`), adds the value cadence, and renames `account_types` to `actual_account_types` |
+| 4 | One goal per category, and a target above zero |
+| 5 | No two tags share a name, as in Actual |
+| 6 | Renames `schedule_meta` to `bills` |
+| 7 | Adds `asset_valuations` |
 
 ## The document record
 
@@ -309,3 +310,11 @@ Actual's own values, read on import and never changed: `actual_account_types` ha
 ### `import_sources`
 
 Where each imported transaction came from. `transaction_id` (TEXT, key), `provider`, `account_id`, `external_id`, `fingerprint`, `batch_id`.
+
+### `ai_proposals`
+
+Added in version 2. The AI proposals in the inbox (D87), each kept exactly as received. `id` (TEXT, key), `source` (`paste`, `file` or `bridge`: how it arrived), `received_at` (INTEGER, Unix milliseconds), `text` (the proposal's JSON, at most 256 KiB). Removing a proposal removes its rows in `ai_proposal_decisions` in the same command.
+
+### `ai_proposal_decisions`
+
+Added in version 2. The person's decision on each change inside a proposal. `proposal_id` (TEXT, key), `change_id` (TEXT, key: the change's own id within the proposal), `decision` (`approved` or `rejected`). A change with no row here is pending.

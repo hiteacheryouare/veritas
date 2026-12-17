@@ -1,4 +1,4 @@
-//! v61, docs/finance/valuations.md (D88): the values stated for an asset,
+//! v63, docs/finance/valuations.md (D88): the values stated for an asset,
 //! the update sheet's figures, and the cadence and its badge.
 
 use veritas_domain::{
@@ -276,7 +276,7 @@ pub(crate) fn close_with_value(
 	)
 }
 
-/// v61, VAL-10: what an investment statement says the account is worth,
+/// v63, VAL-10: what an investment statement says the account is worth,
 /// for the update sheet's editable "Value on {date}".
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct AssetStatementValue {
@@ -302,7 +302,7 @@ fn short_line(shorts: usize) -> Option<String> {
 	}
 }
 
-/// v61, VAL-8.4.
+/// v63, VAL-8.4.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ValueBelowZero {
 	pub account_id: String,
@@ -313,7 +313,7 @@ pub struct ValueBelowZero {
 
 #[uniffi::export]
 impl Session {
-	/// v61, VAL-10.1 to VAL-10.3: reads an OFX investment statement's value
+	/// v63, VAL-10.1 to VAL-10.3: reads an OFX investment statement's value
 	/// (positions plus available cash, rounded once to cents) for
 	/// `accountId`. Writes nothing. `Invalid` for a file that isn't one, a
 	/// statement in another currency, or a value below 0. Save it with
@@ -347,7 +347,7 @@ impl Session {
 		})
 	}
 
-	/// v61, VAL-8.4: after a row is added or edited, the valued accounts it
+	/// v63, VAL-8.4: after a row is added or edited, the valued accounts it
 	/// leaves below 0, source account first. Each gets the prompt "This
 	/// leaves {account} below 0. Enter its value after this transfer? (0 if
 	/// it is gone.)" with Update value… (dated `date`) and Continue.
@@ -370,7 +370,7 @@ impl Session {
 		})
 	}
 
-	/// v61, VAL-6.2: the account's stated values, oldest first.
+	/// v63, VAL-6.2: the account's stated values, oldest first.
 	pub fn asset_values(&self, account_id: String) -> Result<Vec<AssetValue>, FfiError> {
 		self.core.call(|session| {
 			let data = session.data()?;
@@ -381,7 +381,7 @@ impl Session {
 		})
 	}
 
-	/// v61, VAL-12: whether the account takes a value, its cadence and its
+	/// v63, VAL-12: whether the account takes a value, its cadence and its
 	/// badge. `today` is the local date, `YYYY-MM-DD`.
 	pub fn asset_value_status(
 		&self,
@@ -395,7 +395,7 @@ impl Session {
 		})
 	}
 
-	/// v61, VAL-12.4: the accounts past their update date, in sidebar order.
+	/// v63, VAL-12.4: the accounts past their update date, in sidebar order.
 	/// "Update all values…" shows when this isn't empty.
 	pub fn overdue_asset_values(&self, today: String) -> Result<Vec<AssetValueStatus>, FfiError> {
 		self.core.call(|session| {
@@ -407,7 +407,7 @@ impl Session {
 		})
 	}
 
-	/// v61, VAL-8.3 and VAL-2.7: what saving `value` on `date` would do, as an
+	/// v63, VAL-8.3 and VAL-2.7: what saving `value` on `date` would do, as an
 	/// edit of `editingValueId` when given. Writes nothing. Refuses as the
 	/// save would.
 	pub fn asset_value_preview(
@@ -442,7 +442,7 @@ impl Session {
 		})
 	}
 
-	/// v61, VAL-3.4 and VAL-2.7: what deleting a value would do.
+	/// v63, VAL-3.4 and VAL-2.7: what deleting a value would do.
 	pub fn asset_value_delete_preview(
 		&self,
 		value_id: String,
@@ -458,7 +458,7 @@ impl Session {
 		})
 	}
 
-	/// v61, VAL-5.7 and VAL-7.2.
+	/// v63, VAL-5.7 and VAL-7.2.
 	pub fn asset_value_notes(&self, today: String) -> Result<AssetValueNotes, FfiError> {
 		self.core.call(|session| {
 			let data = session.data()?;

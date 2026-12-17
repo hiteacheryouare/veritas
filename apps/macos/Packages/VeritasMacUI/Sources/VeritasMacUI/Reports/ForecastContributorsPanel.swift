@@ -41,8 +41,7 @@ struct ForecastContributorsPanel: View {
 			}
 		}
 		.padding(Spacing.s4)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-		.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+		.cardSurface()
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("forecast.contributors")
 	}

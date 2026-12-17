@@ -7,7 +7,10 @@ public struct VeritasScenes: Scene {
 	@State private var assistant = AssistantSettings()
 
 	public init() {
-		MainActor.assumeIsolated { AccentTint.install() }
+		MainActor.assumeIsolated {
+			LaunchEnvironment.preparePreferences()
+			AccentTint.install()
+		}
 	}
 
 	public var body: some Scene {

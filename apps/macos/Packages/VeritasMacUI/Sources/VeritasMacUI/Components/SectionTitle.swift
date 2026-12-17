@@ -9,9 +9,7 @@ struct SectionTitle: View {
 	}
 
 	var body: some View {
-		Text(text)
-			.font(.text(.heading, weight: .semibold))
+		SectionHeader(text)
 			.padding(.leading, Spacing.s1)
-			.accessibilityAddTraits(.isHeader)
 	}
 }

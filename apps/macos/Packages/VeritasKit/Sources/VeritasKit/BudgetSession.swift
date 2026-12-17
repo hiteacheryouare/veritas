@@ -414,6 +414,24 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func categoryEmojis() async throws -> [CategoryEmojiView]
 	/// D87: a redacted snapshot of the budget as JSON and Markdown (v44). Writes nothing.
 	func aiSnapshot(_ options: AiSnapshotOptions, today: String, asOf: String) async throws -> AiSnapshotExport
+	/// The id that names the budget's bridge folder; `nil` until the budget is saved.
+	func budgetId() async throws -> String?
+	/// Writes the read model an AI app's helper serves into the budget's bridge folder. Not an undo step.
+	func writeBridgeView(folder: URL, options: AiSnapshotOptions, today: String, asOf: String) async throws
+	/// Takes in the proposals other AI apps left in the inbox folder; refused files move to `refused`.
+	func ingestBridgeInbox(inbox: URL, refused: URL) async throws -> BridgeIngest
+	/// One undo step, "Import Proposal".
+	func importProposal(text: String, source: ProposalSource) async throws -> ProposalImported
+	/// Newest first.
+	func proposals() async throws -> [ProposalSummary]
+	func proposalPendingChanges() async throws -> UInt32
+	func proposal(id: String, today: String, picks: [ProposalPick]) async throws -> ProposalDetail
+	/// One undo step, "Approve Change", unless the card changed or needs the person's word first.
+	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval
+	/// One undo step, "Reject Change".
+	func rejectProposalChange(proposalId: String, changeId: String) async throws
+	/// One undo step, "Remove Proposal".
+	func removeProposal(id: String) async throws
 }
 
 /// Budgets as `.veritas` files (D85): new ones, imports, and files opened
@@ -595,5 +613,39 @@ public extension BudgetSession {
 
 	func assetStatementValue(_ accountID: String, file: Data, today: String) async throws -> AssetStatementValue {
 		throw FfiError.Invalid(message: "This session reads no statements.")
+	}
+
+	func budgetId() async throws -> String? { nil }
+
+	func writeBridgeView(folder: URL, options: AiSnapshotOptions, today: String, asOf: String) async throws {
+		throw FfiError.Invalid(message: "This session has no bridge.")
+	}
+
+	func ingestBridgeInbox(inbox: URL, refused: URL) async throws -> BridgeIngest {
+		throw FfiError.Invalid(message: "This session has no bridge.")
+	}
+
+	func importProposal(text: String, source: ProposalSource) async throws -> ProposalImported {
+		throw FfiError.Invalid(message: "This session takes no proposals.")
+	}
+
+	func proposals() async throws -> [ProposalSummary] { [] }
+
+	func proposalPendingChanges() async throws -> UInt32 { 0 }
+
+	func proposal(id: String, today: String, picks: [ProposalPick]) async throws -> ProposalDetail {
+		throw FfiError.Invalid(message: "This session takes no proposals.")
+	}
+
+	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval {
+		throw FfiError.Invalid(message: "This session takes no proposals.")
+	}
+
+	func rejectProposalChange(proposalId: String, changeId: String) async throws {
+		throw FfiError.Invalid(message: "This session takes no proposals.")
+	}
+
+	func removeProposal(id: String) async throws {
+		throw FfiError.Invalid(message: "This session takes no proposals.")
 	}
 }

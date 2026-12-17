@@ -42,6 +42,8 @@
 	--color-to-budget-done: #007ea7;
 	--color-text-on-to-budget-done: #ffffff;
 	--color-shadow: rgba(0, 0, 0, 0.18);
+	--color-shadow-soft: rgba(0, 0, 0, 0.06);
+	--color-danger: #c30225;
 
 	--color-track: rgba(20, 22, 30, 0.08);
 
@@ -119,6 +121,8 @@
 	--color-to-budget-done: #007ea7;
 	--color-text-on-to-budget-done: #ffffff;
 	--color-shadow: rgba(0, 0, 0, 0.4);
+	--color-shadow-soft: rgba(0, 0, 0, 0.28);
+	--color-danger: #ff908a;
 
 	--color-track: rgba(240, 240, 250, 0.09);
 
@@ -219,6 +223,7 @@
 	--spring-morph: 400ms;
 	--spring-push: 320ms;
 	--spring-turn: 480ms;
+	--spring-press: 200ms;
 	--easing-standard: cubic-bezier(0.2, 0.7, 0.2, 1);
 	--easing-exit: cubic-bezier(0.4, 0, 1, 1);
 	--easing-overlay: cubic-bezier(0.22, 1, 0.36, 1);
@@ -240,5 +245,6 @@
 		--spring-morph: 150ms;
 		--spring-push: 150ms;
 		--spring-turn: 150ms;
+		--spring-press: 0ms;
 	}
 }

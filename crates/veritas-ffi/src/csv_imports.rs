@@ -173,9 +173,9 @@ pub enum CsvProblem {
 	NoDateFormat,
 	NoAccount,
 	DirectionWithoutAmount,
-	/// v61. Both value roles are set; a file has one value column.
+	/// v63. Both value roles are set; a file has one value column.
 	TwoValueColumns,
-	/// v61. A value column with an account column: an app export has no one value.
+	/// v63. A value column with an account column: an app export has no one value.
 	ValueWithAccounts,
 }
 
@@ -708,7 +708,7 @@ pub struct CsvImportPreview {
 	/// Bank CSV only: set when the one target account is off budget and a
 	/// category column is mapped (CSV-7.1.7), so the category step can say so first.
 	pub categories_note: Option<String>,
-	/// v61. What a value column says the account is worth (CSV-4.12). Send it
+	/// v63. What a value column says the account is worth (CSV-4.12). Send it
 	/// back as `ImportValue`.
 	#[uniffi(default = None)]
 	pub statement_value: Option<crate::ImportStatementValue>,
