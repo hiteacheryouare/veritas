@@ -13,6 +13,7 @@ struct BillEditor: View {
 	@State private var amountKind: BillAmountKind
 	@State private var low: AmountFieldModel
 	@State private var high: AmountFieldModel
+	@State private var showsMore: Bool
 	@FocusState private var isNameFocused: Bool
 
 	static let weekdays: [BillWeekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
@@ -24,6 +25,9 @@ struct BillEditor: View {
 		_amountKind = State(initialValue: amount.kind)
 		_low = State(initialValue: AmountFieldModel(amount: amount.low, style: model.numberStyle, reader: model.reader))
 		_high = State(initialValue: AmountFieldModel(amount: amount.high, style: model.numberStyle, reader: model.reader))
+		let rule = editing.rule
+		let hasAdvanced = rule.map { !$0.patterns.isEmpty || $0.weekend != nil || $0.end != .never } ?? false
+		_showsMore = State(initialValue: hasAdvanced)
 	}
 
 	private var title: String {
@@ -80,15 +84,17 @@ struct BillEditor: View {
 							model.cancelEditing()
 						}
 					}
+					.buttonStyle(.secondary)
 					.help("Puts back the name and icon this bill had in Veritas before the upgrade.")
 					.accessibilityIdentifier("billEditor.revertUpgrade")
 				}
 				Spacer()
 				Button("Cancel", role: .cancel) { model.cancelEditing() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("billEditor.cancel")
 				Button(editing.isNew ? "Create" : "Save", action: save)
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(model.isReadOnly)
 					.accessibilityIdentifier("billEditor.save")
@@ -106,7 +112,7 @@ struct BillEditor: View {
 		GroupedRows {
 			LabeledRow("Name") {
 				TextField("Name", text: Binding(get: { editing.draft.name ?? "" }, set: { editing.draft.name = $0 }))
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.labelsHidden()
 					.frame(width: 260)
 					.focused($isNameFocused)
@@ -118,9 +124,7 @@ struct BillEditor: View {
 					Text("Bill").tag(false)
 					Text("Income").tag(true)
 				}
-				.pickerStyle(.segmented)
-				.labelsHidden()
-				.fixedSize()
+				.segmentedChoice()
 				.accessibilityIdentifier("billEditor.type")
 			}
 			divider
@@ -202,9 +206,7 @@ struct BillEditor: View {
 					Text("Auto-post").tag(true)
 					Text("Confirm first").tag(false)
 				}
-				.pickerStyle(.segmented)
-				.labelsHidden()
-				.fixedSize()
+				.segmentedChoice()
 				.accessibilityIdentifier("billEditor.posting")
 			}
 			if editing.draft.autoPost, let estimate = BillWords.estimate(amountKind) {
@@ -235,6 +237,36 @@ struct BillEditor: View {
 	// MARK: Schedule
 
 	private var schedule: some View {
+		VStack(alignment: .leading, spacing: Spacing.s4) {
+			scheduleRows
+			if let rule = editing.rule {
+				MoreOptions("More schedule options", identifier: "billEditor.more", isExpanded: $showsMore) {
+					GroupedRows {
+						if rule.frequency == .monthly {
+							patterns(rule)
+							divider
+						}
+						LabeledRow("Weekends") {
+							Picker("Weekends", selection: Binding(get: { rule.weekend }, set: { editing.rule?.weekend = $0 })) {
+								Text("Keep the date").tag(BillWeekend?.none)
+								Text("Friday before").tag(BillWeekend?.some(.fridayBefore))
+								Text("Monday after").tag(BillWeekend?.some(.mondayAfter))
+							}
+							.labelsHidden()
+							.fixedSize()
+							.accessibilityIdentifier("billEditor.weekend")
+						}
+						divider
+						LabeledRow("Ends") {
+							ends(rule)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private var scheduleRows: some View {
 		GroupedRows {
 			LabeledRow("Schedule") {
 				HStack(spacing: Spacing.s3) {
@@ -245,9 +277,7 @@ struct BillEditor: View {
 						Text("Once").tag(false)
 						Text("Repeats").tag(true)
 					}
-					.pickerStyle(.segmented)
-					.labelsHidden()
-					.fixedSize()
+					.segmentedChoice()
 					.accessibilityIdentifier("billEditor.repeats")
 				}
 			}
@@ -270,25 +300,6 @@ struct BillEditor: View {
 						.accessibilityIdentifier("billEditor.frequency")
 					}
 				}
-				if rule.frequency == .monthly {
-					divider
-					patterns(rule)
-				}
-				divider
-				LabeledRow("Weekends") {
-					Picker("Weekends", selection: Binding(get: { rule.weekend }, set: { editing.rule?.weekend = $0 })) {
-						Text("Keep the date").tag(BillWeekend?.none)
-						Text("Friday before").tag(BillWeekend?.some(.fridayBefore))
-						Text("Monday after").tag(BillWeekend?.some(.mondayAfter))
-					}
-					.labelsHidden()
-					.fixedSize()
-					.accessibilityIdentifier("billEditor.weekend")
-				}
-				divider
-				LabeledRow("Ends") {
-					ends(rule)
-				}
 			}
 		}
 	}
@@ -308,6 +319,7 @@ struct BillEditor: View {
 				} label: {
 					Label("Add a day", systemImage: "plus")
 				}
+				.buttonStyle(.secondary)
 				.controlSize(.small)
 				.accessibilityIdentifier("billEditor.addPattern")
 			}
@@ -388,7 +400,7 @@ struct BillEditor: View {
 	private func countField(_ value: Binding<UInt32>, identifier: String) -> some View {
 		HStack(spacing: 2) {
 			TextField("Count", value: value, format: .number)
-				.textFieldStyle(.roundedBorder)
+				.veritasField()
 				.multilineTextAlignment(.trailing)
 				.labelsHidden()
 				.frame(width: 48)
@@ -473,7 +485,7 @@ private struct PatternRow: View {
 			Button(action: remove) {
 				Image(systemName: "minus.circle")
 			}
-			.buttonStyle(.borderless)
+			.buttonStyle(.icon)
 			.accessibilityLabel("Remove")
 		}
 	}

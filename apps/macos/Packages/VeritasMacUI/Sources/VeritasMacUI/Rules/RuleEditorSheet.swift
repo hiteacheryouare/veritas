@@ -9,6 +9,7 @@ import VeritasKit
 struct RuleEditorSheet: View {
 	@Bindable var model: RulesModel
 	@State private var amounts = AmountSlots()
+	@State private var showsMore = false
 
 	private var editing: RuleEditing {
 		model.editing ?? RuleEditing(id: nil, draft: RuleDraft(stage: .default, conditionsOp: .and, conditions: [], actions: []))
@@ -21,15 +22,6 @@ struct RuleEditorSheet: View {
 			HStack {
 				Text(editing.isNew ? "New rule" : "Edit rule")
 					.font(.text(.title, weight: .semibold))
-				Spacer()
-				Picker("Stage", selection: draft(\.stage)) {
-					ForEach(RulesScreen.stages, id: \.self) { stage in
-						Text(RuleWords.stage(stage)).tag(stage)
-					}
-				}
-				.pickerStyle(.segmented)
-				.fixedSize()
-				.accessibilityIdentifier("ruleEditor.stage")
 			}
 			ScrollView {
 				VStack(alignment: .leading, spacing: Spacing.s4) {
@@ -37,6 +29,9 @@ struct RuleEditorSheet: View {
 					actions
 					ForEach(editing.splitLines, id: \.self) { line in
 						splitLine(line)
+					}
+					MoreOptions(identifier: "ruleEditor.more", isExpanded: $showsMore) {
+						advanced
 					}
 				}
 				.padding(.bottom, Spacing.s1)
@@ -49,14 +44,16 @@ struct RuleEditorSheet: View {
 			}
 			HStack {
 				Button("Apply to existing…", action: preview)
+					.buttonStyle(.secondary)
 					.disabled(model.isPreviewing)
 					.accessibilityIdentifier("ruleEditor.applyToExisting")
 				Spacer()
 				Button("Cancel", role: .cancel) { model.cancelEditing() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("ruleEditor.cancel")
 				Button("Save", action: save)
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.accessibilityIdentifier("ruleEditor.save")
 			}
@@ -153,12 +150,6 @@ struct RuleEditorSheet: View {
 					Label("Action", systemImage: "plus")
 				}
 				.accessibilityIdentifier("ruleEditor.addAction")
-				Button {
-					change { $0.addSplitLine() }
-				} label: {
-					Label("Split", systemImage: "plus")
-				}
-				.accessibilityIdentifier("ruleEditor.addSplit")
 			}
 			.buttonStyle(.accentLink)
 		}
@@ -192,6 +183,36 @@ struct RuleEditorSheet: View {
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s1)
 		.frame(minHeight: Size.row)
+	}
+
+	// MARK: Advanced
+
+	private var advanced: some View {
+		GroupedRows {
+			LabeledRow("Stage") {
+				HStack(spacing: Spacing.s2) {
+					WhatsThis("Stage", "Rules run in three stages, one after another: Pre, Default, then Post.")
+					Picker("Stage", selection: draft(\.stage)) {
+						ForEach(RulesScreen.stages, id: \.self) { stage in
+							Text(RuleWords.stage(stage)).tag(stage)
+						}
+					}
+					.segmentedChoice()
+					.accessibilityIdentifier("ruleEditor.stage")
+				}
+			}
+			Divider().padding(.leading, Spacing.s4)
+			LabeledRow("Split across categories") {
+				Button {
+					change { $0.addSplitLine() }
+				} label: {
+					Label("Add a split", systemImage: "plus")
+				}
+				.buttonStyle(.secondary)
+				.controlSize(.small)
+				.accessibilityIdentifier("ruleEditor.addSplit")
+			}
+		}
 	}
 
 	// MARK: Split lines
@@ -253,8 +274,7 @@ struct RuleEditorSheet: View {
 			Image(systemName: "minus.circle")
 				.accessibilityLabel("Remove")
 		}
-		.buttonStyle(.borderless)
-		.foregroundStyle(.textSecondary)
+		.buttonStyle(.icon)
 		.accessibilityIdentifier(identifier)
 	}
 
@@ -364,7 +384,7 @@ struct RuleValueEditor: View {
 			IdList(ids: Binding(get: { ids }, set: { value = .ids(ids: $0) }), field: field, names: model.names)
 		case .text(let text):
 			TextField("Text", text: Binding(get: { text }, set: { value = .text(text: $0) }))
-				.textFieldStyle(.roundedBorder)
+				.veritasField()
 				.labelsHidden()
 		case .texts(let texts):
 			TextList(texts: Binding(get: { texts }, set: { value = .texts(texts: $0) }))
@@ -406,7 +426,7 @@ struct RuleValueEditor: View {
 		case .percent(let percent):
 			HStack(spacing: Spacing.s1) {
 				TextField("Percent", value: Binding(get: { percent }, set: { value = .percent(percent: $0) }), format: .number)
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.labelsHidden()
 					.multilineTextAlignment(.trailing)
 					.frame(width: 70)
@@ -531,7 +551,7 @@ private struct TextList: View {
 			texts.removeAll { $0 == text }
 		} adder: {
 			TextField("Add", text: $typed)
-				.textFieldStyle(.roundedBorder)
+				.veritasField()
 				.labelsHidden()
 				.frame(width: 110)
 				.onSubmit {
@@ -560,7 +580,7 @@ private struct FlowTokens<Adder: View>: View {
 						Image(systemName: "xmark").imageScale(.small).foregroundStyle(.textSecondary)
 					}
 				}
-				.buttonStyle(.bordered)
+				.buttonStyle(.secondary)
 				.controlSize(.small)
 				.fixedSize()
 				.accessibilityLabel("Remove \(item.name)")

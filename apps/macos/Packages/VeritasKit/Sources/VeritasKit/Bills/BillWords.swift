@@ -155,7 +155,7 @@ public enum BillWords {
 
 	/// Beside the editor's title when the bill matches or sets more than the
 	/// editor shows (`BillSummary.customRule`). Saving keeps those parts.
-	public static let customParts = "Has settings only Actual shows"
+	public static let customParts = "Has settings kept for export"
 
 	/// The editor's line under Auto-post for an estimated amount. Nil for an exact one.
 	public static func estimate(_ kind: BillAmountKind) -> String? {

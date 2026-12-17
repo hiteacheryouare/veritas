@@ -28,6 +28,17 @@ final class GoalsAndEnvelopesJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testNewGoalIconAndColorSitBehindMoreOptions() {
+		let app = openGoals()
+		app.buttons["goals.new"].click()
+		let sheet = app.descendants(matching: .any)["sheet.newGoal"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		XCTAssertFalse(sheet.popUpButtons["Icon"].exists, "the icon picker starts tucked away")
+		sheet.buttons["newGoal.more"].click()
+		XCTAssertTrue(sheet.popUpButtons["Icon"].waitForExistence(timeout: 5))
+	}
+
+	@MainActor
 	func testChoosingAGoalIconShowsTheCoresRefusalInline() {
 		// R-GOAL-1, v18: a symbol from the grid or one emoji, and nothing else.
 		let app = openGoals()

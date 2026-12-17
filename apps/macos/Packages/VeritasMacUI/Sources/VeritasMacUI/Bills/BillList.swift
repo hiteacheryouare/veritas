@@ -20,7 +20,10 @@ struct BillList: View {
 		static let last: CGFloat = 110
 	}
 
+	@AppStorage("billsShowDetails") private var showsDetails = false
+
 	private var isStopped: Bool { bills.contains { $0.state != .active } }
+	private var showsPosting: Bool { showsDetails || isStopped }
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
@@ -28,15 +31,19 @@ struct BillList: View {
 				SectionTitle(title)
 			}
 			if bills.isEmpty {
-				Moment("No bills yet", emoji: "🧾")
-					.font(.text(.body))
-					.foregroundStyle(.textSecondary)
-					.padding(.leading, Spacing.s1)
+				EmptyState("No bills yet 🧾", symbol: "calendar", message: "Rent, subscriptions, a paycheck: add what repeats and it shows here with its next due date.") {
+					Button("New bill") { model.startNew() }
+						.buttonStyle(.primary)
+						.controlSize(.large)
+						.disabled(model.isReadOnly)
+						.accessibilityIdentifier("bills.empty.action")
+				}
+				.accessibilityIdentifier("bills.empty")
 			} else {
 				header
 				GroupedRows {
 					ForEach(bills, id: \.id) { bill in
-						BillRow(bill: bill, model: model)
+						BillRow(bill: bill, model: model, showsDetails: showsDetails)
 						if bill.id != bills.last?.id {
 							Divider().padding(.leading, Spacing.s4)
 						}
@@ -51,8 +58,12 @@ struct BillList: View {
 			Text("Bill").frame(minWidth: Column.name, maxWidth: .infinity, alignment: .leading)
 			Text("Amount").billColumn(Column.amount, alignment: .trailing)
 			Text("When").billColumn(Column.when, alignment: .leading)
-			Text("From → To").billColumn(Column.route, alignment: .leading)
-			Text(isStopped ? "State" : "Posting").billColumn(Column.posting, alignment: .leading)
+			if showsDetails {
+				Text("From → To").billColumn(Column.route, alignment: .leading)
+			}
+			if showsPosting {
+				Text(isStopped ? "State" : "Posting").billColumn(Column.posting, alignment: .leading)
+			}
 			Text(isStopped ? "" : "Next").frame(width: Column.last, alignment: .trailing)
 		}
 		.font(.text(.caption))
@@ -65,6 +76,7 @@ struct BillList: View {
 private struct BillRow: View {
 	let bill: BillSummary
 	let model: BillsModel
+	let showsDetails: Bool
 
 	/// MIG-6.2: the Veritas display name first, then Actual's, then the payee.
 	private var name: String { bill.displayName ?? bill.name ?? bill.payeeName ?? "Unnamed bill" }
@@ -105,12 +117,16 @@ private struct BillRow: View {
 					.foregroundStyle(.textSecondary)
 					.lineLimit(1)
 					.billColumn(BillList.Column.when, alignment: .leading)
-				Text(model.route(bill))
-					.foregroundStyle(.textSecondary)
-					.lineLimit(1)
-					.billColumn(BillList.Column.route, alignment: .leading)
-				postingLabel
-					.billColumn(BillList.Column.posting, alignment: .leading)
+				if showsDetails {
+					Text(model.route(bill))
+						.foregroundStyle(.textSecondary)
+						.lineLimit(1)
+						.billColumn(BillList.Column.route, alignment: .leading)
+				}
+				if showsDetails || !isActive {
+					postingLabel
+						.billColumn(BillList.Column.posting, alignment: .leading)
+				}
 				Group {
 					if isActive {
 						Text(bill.nextDate.map(BillWords.day) ?? "")
@@ -119,6 +135,7 @@ private struct BillRow: View {
 							.lineLimit(1)
 					} else {
 						Button("Resume") { Task { await model.resume(bill.id) } }
+							.buttonStyle(.secondary)
 							.controlSize(.small)
 							.disabled(model.isReadOnly)
 							.accessibilityIdentifier("bill.\(bill.id).resume")
@@ -163,9 +180,6 @@ private struct BillRow: View {
 	@ViewBuilder private var menu: some View {
 		if canEdit {
 			Button("Edit…") { Task { await model.edit(bill) } }
-		} else if bill.draft == nil {
-			Button("Edit in Actual") {}
-				.disabled(true)
 		}
 		if isActive {
 			Button("Pause") { Task { await model.pause(bill.id) } }
