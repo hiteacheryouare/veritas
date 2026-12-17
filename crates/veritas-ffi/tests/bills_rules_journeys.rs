@@ -4050,20 +4050,42 @@ fn a_template_and_a_bills_extra_settings_are_edited_here_and_actual_runs_the_edi
 		)],
 		actions: vec![set(RuleField::Notes, words("monthly rent"))],
 	};
-	let own_payee = veritas_ffi::BillExtras {
-		conditions: vec![condition(RuleField::Payee, RuleConditionOp::Is, id(ACME))],
-		actions: Vec::new(),
-	};
-	assert!(matches!(
-		session.perform(Command::EditBill {
+	// bills.md BL-2 rules 2 and 5: each of the bill's own fields has one place.
+	for (refused, message) in [
+		(
+			veritas_ffi::BillExtras {
+				conditions: vec![condition(RuleField::Payee, RuleConditionOp::Is, id(ACME))],
+				actions: Vec::new(),
+			},
+			"Set the bill's payee, account, amount and date with the bill's own fields.",
+		),
+		(
+			veritas_ffi::BillExtras {
+				conditions: Vec::new(),
+				actions: vec![set(RuleField::Category, id(UTILITIES))],
+			},
+			"Set the bill's category with the bill's own field.",
+		),
+		(
+			veritas_ffi::BillExtras {
+				conditions: Vec::new(),
+				actions: vec![set(RuleField::Amount, RuleValue::Amount { amount: -2_000 })],
+			},
+			"Set the bill's amount with the bill's own field.",
+		),
+	] {
+		let refusal = session.perform(Command::EditBill {
 			bill_id: "rent".to_owned(),
 			bill: BillDraft {
-				extras: Some(own_payee),
+				extras: Some(refused),
 				..rent.draft.clone().unwrap()
 			},
-		}),
-		Err(FfiError::Invalid { .. })
-	));
+		});
+		assert!(
+			matches!(&refusal, Err(FfiError::Invalid { message: got }) if got == message),
+			"{refusal:?}"
+		);
+	}
 	perform(
 		&session,
 		Command::EditBill {

@@ -1177,8 +1177,9 @@ fn check_formula(text: &str) -> Result<(), CoreError> {
 
 /// Which stored conditions and actions of a bill's rule are extras, as
 /// `read_bill` tells them apart: conditions outside the four
-/// `extractScheduleConds` slots, and actions besides `link-schedule` and the
-/// first plain `set category`.
+/// `extractScheduleConds` slots, and actions besides `link-schedule`, the
+/// first plain `set category` and the plain `set amount`s that
+/// `Bill::edit_rule` keeps equal to the bill's amount (bills.md BL-2 rule 5).
 fn extra_positions(conditions: &[Json], actions: &[Json]) -> (Vec<usize>, Vec<usize>) {
 	let slots = crate::bill::schedule_slots(conditions);
 	let taken = [slots.payee, slots.account, slots.amount, slots.date];
@@ -1188,12 +1189,18 @@ fn extra_positions(conditions: &[Json], actions: &[Json]) -> (Vec<usize>, Vec<us
 	let mut category_seen = false;
 	let mut extra_actions = Vec::new();
 	for (index, action) in actions.iter().enumerate() {
-		let plain_category = action["op"] == "set"
-			&& action["field"] == "category"
-			&& action.get("options").is_none_or(|o| !js::truthy(Some(o)));
-		if action["op"] == "link-schedule" {
+		let plain = |field: &str| {
+			action["op"] == "set"
+				&& action["field"] == field
+				&& action.get("options").is_none_or(|o| !js::truthy(Some(o)))
+		};
+		let kept_equal_to_amount = action["op"] == "set"
+			&& action["field"] == "amount"
+			&& !js::truthy(action.pointer("/options/template"))
+			&& !js::truthy(action.pointer("/options/formula"));
+		if action["op"] == "link-schedule" || kept_equal_to_amount {
 			continue;
-		} else if plain_category && !category_seen {
+		} else if plain("category") && !category_seen {
 			category_seen = true;
 		} else {
 			extra_actions.push(index);
@@ -1255,7 +1262,10 @@ pub fn with_bill_extras(
 	if !current.editable {
 		return Err(unreadable());
 	}
-	for condition in conditions {
+	for condition in conditions
+		.iter()
+		.filter(|condition| !current.conditions.contains(condition))
+	{
 		let slot = match condition.field {
 			Field::Payee | Field::Account => condition.op == Op::Is,
 			Field::Amount => {
@@ -1271,13 +1281,19 @@ pub fn with_bill_extras(
 			);
 		}
 	}
-	for action in actions {
-		if action.split == 0
-			&& action.op == ActionOp::Set
-			&& action.field == Some(Field::Category)
-			&& matches!(action.value, Value::Id(_))
-		{
-			return invalid("Set the bill's category with the bill's own field.");
+	for action in actions
+		.iter()
+		.filter(|action| action.split == 0 && action.op == ActionOp::Set)
+		.filter(|action| !current.actions.contains(action))
+	{
+		match (action.field, &action.value) {
+			(Some(Field::Category), Value::Id(_)) => {
+				return invalid("Set the bill's category with the bill's own field.");
+			}
+			(Some(Field::Amount), Value::Amount(_)) => {
+				return invalid("Set the bill's amount with the bill's own field.");
+			}
+			_ => {}
 		}
 	}
 	split_shape(actions)?;

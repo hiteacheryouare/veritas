@@ -50,3 +50,39 @@ Veritas does not change what a bill is or when it recurs. Those follow Actual's 
 ### Product question for Ryan
 
 When a schedule has no name, the banner needs a fallback. Options: the payee's name, or the word "Bill". The banner uses the payee's name, then "Bill" (decided 2026-12-17).
+
+## BL-2 Extra settings on a bill's rule (Fred, 2026-12-17)
+
+### Definitions
+
+- **Own settings.** The conditions and actions Actual's `extractScheduleConds` reads as the bill itself: payee is, account is, amount is / isapprox / isbetween, date is / isapprox, the link-schedule action, and one plain "set category". The bill editor's own fields write these and nothing else does.
+- **Extra settings.** Every other condition and action on the bill's rule, such as "imported payee contains", "notes contains", "amount is greater than", "set notes to".
+
+### Rules
+
+1. **Editable.** The bill editor adds, edits and removes extra conditions and actions, with the same validation as the rules editor. The rule's conditions operator (and / or) is left as stored.
+2. **An extra may not restate an own slot.** Refused: payee is, account is, amount is / isapprox / isbetween (without inflow or outflow), date is / isapprox, and a plain "set category" on the transaction. The category message is "Set the bill's category with the bill's own field." Each own slot has one place to be edited, so the rule can never hold two answers (one classification, in one place).
+3. **Extra amount conditions are allowed.** An extra amount condition (greater than, at least, less than, at most, or inflow / outflow is) only narrows which transactions Actual links to the bill. The bill's scheduled amount, its forecasts (FC-2) and its reminders (BL-1) always come from the bill's own amount, never from an extra condition. Veritas does not refuse it, because the rule is Actual's and the result is Actual's.
+4. **Warn when it can never match.** If the extra amount condition and the bill's own amount (exact for "is", the range for "about" and "between") share no value, or an inflow / outflow condition disagrees with the sign of the bill's own amount, the editor shows a warning and still saves: "No payment can match both the bill's amount and this condition, so Actual will not link payments to this bill." The test uses integer cents only.
+5. **An extra "set amount" is refused.** Actual keeps a plain "set amount" equal to the bill's scheduled amount (`updateActions`), so a second one would conflict with the bill's own amount. Message: "Set the bill's amount with the bill's own field." A "set amount" already on a rule from Actual is left untouched (rule 6).
+6. **What cannot be edited.** A part the editor cannot build, such as a repeating-date condition or split lines it cannot represent, is kept exactly as stored, never dropped or rewritten, and the row says: "Has settings Veritas can't edit. Kept in the export."
+
+### Worked examples (cents)
+
+1. Bill amount is -150000 (is). Extra condition "amount is greater than -2000": the values -150000 and anything above -2000 never meet. Warning, saved.
+2. Bill amount about -150000 with a 10% band, so -165000 to -135000. Extra "amount is less than -140000": -165000 to -140001 overlap. No warning.
+3. Bill amount is -150000. Extra "outflow is" with no amount: the sign agrees. No warning. Extra "inflow is": the sign disagrees. Warning.
+4. Extra "payee is Landlord" on a bill that has its own payee: refused.
+5. Extra "set category Rent" on the transaction: refused with the category message. Extra "set notes to rent": saved.
+6. A rule from Actual holds "set amount -150000" alongside the bill's amount -150000: shown as it is, kept on save, and the editor offers no way to add another.
+
+## BL-3 Rules with templates or formulas (Fred, 2026-12-17)
+
+An action whose `options.template` (Handlebars) or `options.formula` (HyperFormula) holds text is editable as text. Veritas does not run it: the rule's row reads "Veritas doesn't run this rule", and Actual runs it.
+
+1. **Text only.** Veritas stores the typed text exactly as typed. It does not trim inside it, reformat it or convert any number in it. It rejects only empty text. Separately from money, a template is also refused when Actual would fail to load it, because Actual then drops the whole rule (`docs/actual-format.md`, R-RULE-3 row; D1, 2026-12-17).
+2. **No result is ever shown.** Veritas shows no preview, sample amount, "would set" figure or total for a template or formula, on any screen, in any summary or in the assistant (AI-1.5). Any amount on screen is a stored amount.
+3. **The whole rule is skipped.** When Veritas applies rules to transactions itself, a rule with a template or formula action is skipped entirely, never run for its other actions only. A half-applied rule would leave a transaction that neither Veritas nor Actual would have produced.
+4. **A formula that sets an amount or a split amount** is the same text edit. Veritas does not check that split amounts add up to the parent amount. The usual split reconciliation applies to the transactions once Actual has written them, and a split that does not add up is reported as it always is.
+5. **No creating.** Veritas edits existing templates and formulas and does not offer to create new ones (decided 2026-12-17).
+6. **The risk, in plain words.** Editing a formula can change the amount Actual writes on every future matching transaction, and Veritas cannot show what that amount will be. The editor says so beside the field: "Veritas does not run this. Actual does."
