@@ -2,7 +2,7 @@
 //! the update sheet's figures, and the cadence and its badge.
 
 use veritas_domain::{
-	AccountId, AssetValuation, BudgetData, CoreError, ValuationCadence, ValuationId,
+	AccountId, AssetValuation, BudgetData, CoreError, TransactionId, ValuationCadence, ValuationId,
 	ValuationSource,
 };
 use veritas_session::valuations as core;
@@ -300,6 +300,15 @@ fn short_line(shorts: usize) -> Option<String> {
 	}
 }
 
+/// v61, VAL-8.4.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ValueBelowZero {
+	pub account_id: String,
+	/// `YYYY-MM-DD`: the row's date, for the Update value sheet.
+	pub date: String,
+	pub message: String,
+}
+
 #[uniffi::export]
 impl Session {
 	/// v61, VAL-10.1 to VAL-10.3: reads an OFX investment statement's value
@@ -333,6 +342,24 @@ impl Session {
 				unchanged: review.unchanged,
 				short_line: short_line(found.shorts),
 			})
+		})
+	}
+
+	/// v61, VAL-8.4: after a row is added or edited, the valued accounts it
+	/// leaves below 0, source account first. Each gets the prompt "This
+	/// leaves {account} below 0. Enter its value after this transfer? (0 if
+	/// it is gone.)" with Update value… (dated `date`) and Continue.
+	pub fn value_below_zero(&self, transaction_id: String) -> Result<Vec<ValueBelowZero>, FfiError> {
+		self.core.call(|session| {
+			let data = session.data()?;
+			Ok(core::below_zero_after(data, &TransactionId::new(transaction_id.as_str()))?
+				.into_iter()
+				.map(|found| ValueBelowZero {
+					account_id: found.account.to_string(),
+					date: found.date.to_string(),
+					message: found.message,
+				})
+				.collect())
 		})
 	}
 

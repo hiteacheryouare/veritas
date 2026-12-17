@@ -515,6 +515,95 @@ pub fn needs_closing_value(data: &BudgetData, account: &AccountId) -> Result<boo
 	Ok(balance != Money::ZERO)
 }
 
+/// VAL-8.4's prompt for one valued account a saved row leaves below 0.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BelowZero {
+	pub account: AccountId,
+	/// The row's date, which the Update value sheet opens on.
+	pub date: CivilDate,
+	pub message: String,
+}
+
+/// The lowest end-of-day balance of `account` from `from` up to, not
+/// including, its next valuation date, leaving out the row `without`.
+fn lowest_until_next_value(
+	data: &BudgetData,
+	account: &AccountId,
+	from: CivilDate,
+	without: Option<&TransactionId>,
+) -> Result<Money, CoreError> {
+	let next = valuations_of(data, account)
+		.into_iter()
+		.map(|valuation| valuation.date)
+		.find(|date| *date > from);
+	let mut rows: Vec<(CivilDate, Money)> = data
+		.transactions
+		.values()
+		.filter(|row| &row.account == account)
+		.filter(|row| data.value_updates.contains_key(&row.id) || is_real(data, row))
+		.filter(|row| {
+			without.is_none_or(|id| {
+				&row.id != id && !matches!(&row.split, SplitRole::Child { parent } if parent == id)
+			})
+		})
+		.filter(|row| next.is_none_or(|next| row.date < next))
+		.map(|row| (row.date, row.amount))
+		.collect();
+	rows.sort_by_key(|(date, _)| *date);
+	let mut balance = Money::ZERO;
+	let mut lowest: Option<Money> = None;
+	for (at, (date, amount)) in rows.iter().enumerate() {
+		balance = balance.checked_add(*amount)?;
+		let ends_day = rows.get(at + 1).is_none_or(|(later, _)| later != date);
+		if ends_day && *date >= from {
+			lowest = Some(lowest.map_or(balance, |low| low.min(balance)));
+		}
+	}
+	Ok(lowest.unwrap_or(balance))
+}
+
+/// VAL-8.4: after `transaction` is added or edited, each valued account it
+/// touches (either leg) whose lowest balance from the row's date to its next
+/// value is below 0 and lower than without the row. Source account first.
+pub fn below_zero_after(
+	data: &BudgetData,
+	transaction: &TransactionId,
+) -> Result<Vec<BelowZero>, CoreError> {
+	let Some(row) = data.transactions.get(transaction).filter(|row| !row.tombstone) else {
+		return Ok(Vec::new());
+	};
+	let partner = row
+		.transfer
+		.as_ref()
+		.and_then(|id| data.transactions.get(id))
+		.filter(|other| !other.tombstone);
+	let mut legs: Vec<&Transaction> = std::iter::once(row).chain(partner).collect();
+	legs.sort_by_key(|leg| !leg.amount.is_negative());
+	let mut out = Vec::new();
+	for leg in legs {
+		let account = &leg.account;
+		if !has_valuations(data, account) || !veritas_domain::applies_to(data, account) {
+			continue;
+		}
+		let with = lowest_until_next_value(data, account, leg.date, None)?;
+		let without = lowest_until_next_value(data, account, leg.date, Some(&leg.id))?;
+		if with.is_negative() && with < without {
+			let name = data
+				.accounts
+				.get(account)
+				.map_or(String::new(), |found| found.name.clone());
+			out.push(BelowZero {
+				account: account.clone(),
+				date: leg.date,
+				message: format!(
+					"This leaves {name} below 0. Enter its value after this transfer? (0 if it is gone.)"
+				),
+			});
+		}
+	}
+	Ok(out)
+}
+
 /// VAL-12.4's "Update all values" sheet: one value today per account, each
 /// planned over the budget the earlier ones leave.
 pub fn update_all(

@@ -168,7 +168,7 @@ pub use to_budget::{
 pub use typical_deposit::{DepositCadence, TypicalDeposit, TypicalDepositInput};
 pub use valuations::{
 	AccountValue, AssetValue, AssetValueDelete, AssetValueNotes, AssetValuePreview,
-	AssetValueStatus, ValueCadence, ValueSource,
+	AssetValueStatus, AssetStatementValue, ValueBelowZero, ValueCadence, ValueSource,
 };
 pub use withholding::{WithholdingOffer, WithholdingRow};
 pub use wrapped::{

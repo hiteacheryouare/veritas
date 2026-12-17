@@ -1006,6 +1006,75 @@ fn a_valued_account_reconciles_without_locking_its_value_updates() {
 	);
 }
 
+fn transfer_payee(session: &Session, account: &str) -> String {
+	session
+		.payees()
+		.unwrap()
+		.into_iter()
+		.find(|payee| payee.transfer_account_id.as_deref() == Some(account))
+		.unwrap()
+		.id
+}
+
+/// VT-24 (V-6 and V-7) and VAL-8.4: a sale and a value on the same date.
+/// A sale above the last value leaves the car below 0 and asks for its
+/// value; a value of 0 that day corrects it. A sale-price value on the
+/// sale date is the wrong entry the spec warns about.
+#[test]
+fn a_sale_and_a_value_on_the_same_day_vt24() {
+	let Master {
+		_scratch,
+		session,
+		checking,
+		..
+	} = master("sale");
+	let to_checking = transfer_payee(&session, &checking);
+	let car = new_account(&session, "Car", NewAccountKind::Vehicle);
+	add(&session, &car, "2097-01-20", 50_000, Some(to_checking.clone()));
+	set_value(&session, &car, "2097-12-31", 42_000);
+	let sale = add(&session, &car, "2098-02-10", -40_000, Some(to_checking.clone()));
+	assert!(
+		session.value_below_zero(sale).unwrap().is_empty(),
+		"V-6: 2,000 is left, so nothing asks"
+	);
+	set_value(&session, &car, "2098-02-10", 0);
+	assert_eq!(
+		changes(&session, &car)
+			.into_iter()
+			.map(|(date, _, change, _)| (date, change))
+			.collect::<Vec<_>>(),
+		[
+			("2097-12-31".to_owned(), -8_000),
+			("2098-02-10".to_owned(), -2_000)
+		]
+	);
+	set_value(&session, &car, "2098-02-10", 40_000);
+	assert_eq!(
+		changes(&session, &car)[1].2,
+		38_000,
+		"a sale-price value on the sale date is A = 38,000"
+	);
+	assert_eq!(balance(&session, &car), 40_000, "and CAR ends the day at 40,000");
+
+	let second = new_account(&session, "Second car", NewAccountKind::Vehicle);
+	add(&session, &second, "2097-01-20", 50_000, Some(to_checking.clone()));
+	set_value(&session, &second, "2097-12-31", 42_000);
+	let from_checking = add(&session, &checking, "2098-02-10", 45_000, Some(transfer_payee(&session, &second)));
+	let prompts = session.value_below_zero(from_checking).unwrap();
+	assert_eq!(prompts.len(), 1, "only the valued leg asks");
+	assert_eq!(
+		(prompts[0].account_id.as_str(), prompts[0].date.as_str()),
+		(second.as_str(), "2098-02-10")
+	);
+	assert_eq!(
+		prompts[0].message,
+		"This leaves Second car below 0. Enter its value after this transfer? (0 if it is gone.)"
+	);
+	assert_eq!(balance(&session, &second), -3_000, "V-7 before an update");
+	set_value(&session, &second, "2098-02-10", 0);
+	assert_eq!(changes(&session, &second)[1].2, 3_000, "V-7: A = +3,000");
+}
+
 fn balance(session: &Session, account: &str) -> i64 {
 	session
 		.accounts()
