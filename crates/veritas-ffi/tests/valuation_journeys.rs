@@ -961,6 +961,51 @@ fn a_csv_value_column_sets_the_value_with_the_rows() {
 	}
 }
 
+/// VAL-12.6: reconcile on a valued account counts derived rows in the
+/// cleared balance, finishes without locking them, and offers no adjustment.
+#[test]
+fn a_valued_account_reconciles_without_locking_its_value_updates() {
+	let Master {
+		_scratch,
+		session,
+		brokerage,
+		..
+	} = master("reconcile");
+	let cleared = session
+		.reconciliation(brokerage.clone(), 0)
+		.unwrap()
+		.cleared;
+	assert_eq!(
+		cleared, 1_000_000,
+		"the derived rows bring the cleared balance to the value"
+	);
+	perform(
+		&session,
+		Command::FinishReconcile {
+			account_id: brokerage.clone(),
+			statement_balance: cleared,
+		},
+	);
+	assert_eq!(
+		refused(
+			&session,
+			Command::AddReconcileAdjustment {
+				account_id: brokerage.clone(),
+				statement_balance: cleared + 100,
+			},
+		),
+		"This account's balance is its value. Fix a difference with Update value."
+	);
+	assert_eq!(
+		changes(&session, &brokerage)
+			.into_iter()
+			.map(|(_, _, change, _)| change)
+			.collect::<Vec<_>>(),
+		vec![30_000, -10_000],
+		"the value updates are still derived from the values"
+	);
+}
+
 fn balance(session: &Session, account: &str) -> i64 {
 	session
 		.accounts()
@@ -1017,6 +1062,11 @@ fn a_first_value_on_a_kind_unset_account_is_one_step_vt32() {
 	assert_eq!(
 		changes(&session, &account),
 		[("2098-03-31".to_owned(), worth + 10_000, 10_000, false)]
+	);
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Set Account Type"),
+		"VAL-2.1 points at the Set account type step"
 	);
 	session.undo().unwrap();
 	assert!(changes(&session, &account).is_empty());

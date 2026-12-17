@@ -781,6 +781,16 @@ impl veritas_session::Command for Command {
 	}
 
 	fn undo_name(&self, data: &BudgetData) -> Option<veritas_session::UndoName> {
+		if let Command::SetAssetValue { account_id, .. }
+		| Command::SetStatementValue { account_id, .. } = self
+			&& data
+				.account_meta
+				.get(&AccountId::new(account_id.as_str()))
+				.and_then(|meta| meta.kind)
+				.is_none()
+		{
+			return Some(veritas_session::UndoName::SetAccountType);
+		}
 		Some(self.undo_kind(|payee_id| {
 			data.payees
 				.get(&PayeeId::new(payee_id))
