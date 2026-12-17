@@ -63,7 +63,13 @@ public final class WorkspaceModel {
 	/// offer yet, so it shouldn't show the screen for having none.
 	public private(set) var hasRestored = false
 	public private(set) var overview: BudgetOverview?
-	public private(set) var readOnly: ReadOnlyKind?
+	public private(set) var readOnly: ReadOnlyKind? {
+		didSet {
+			guard (oldValue == nil) != (readOnly == nil), let bridge else { return }
+			let writable = readOnly == nil
+			Task { writable ? await bridge.becameWritable() : await bridge.becameReadOnly() }
+		}
+	}
 	public private(set) var canExport = false
 	public private(set) var settings: BudgetSettingsModel?
 	public private(set) var integrityReport: IntegrityReport?
@@ -93,6 +99,13 @@ public final class WorkspaceModel {
 	public let recents: RecentBudgets
 	/// Changes in proposals still waiting for a decision, for the sidebar's count.
 	public private(set) var pendingProposalChanges = 0
+	/// The read-only banner. It also says so when the budget is shared with AI apps.
+	public var readOnlyNotice: ReadOnlyNotice? {
+		guard let notice = readOnly?.notice else { return nil }
+		guard bridge?.isOn == true else { return notice }
+		return ReadOnlyNotice(message: "\(notice.message) \(BridgeModel.readOnlyProblem)", action: notice.action)
+	}
+
 	/// The open budget's bridge for other AI apps; `nil` while no budget is open.
 	public private(set) var bridge: BridgeModel?
 	/// Goes up after every change the core announces, so open screens refetch.

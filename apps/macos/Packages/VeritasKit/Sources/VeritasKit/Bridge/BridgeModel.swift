@@ -139,6 +139,27 @@ public final class BridgeModel {
 		}
 	}
 
+	/// The window became read-only while it shared the budget: stop writing the
+	/// view and taking in proposals, and let go of the budget so another window
+	/// can share it. The setting stays on, so it starts again once the window
+	/// can change the budget.
+	public func becameReadOnly() async {
+		guard isOn, isEngaged else { return }
+		stopWork()
+		inFlightWrite?.cancel()
+		inFlightIngest?.cancel()
+		_ = await inFlightWrite?.result
+		_ = await inFlightIngest?.result
+		presence = nil
+		problem = Self.readOnlyProblem
+	}
+
+	/// The window can change the budget again.
+	public func becameWritable() async {
+		guard isOn, !isEngaged else { return }
+		await engage()
+	}
+
 	/// The window closes or another budget opens: nothing stays held, and the folder stays as it is.
 	public func stop() {
 		stopWork()
@@ -167,6 +188,10 @@ public final class BridgeModel {
 
 	public func writeView() async {
 		scheduledWrite = nil
+		if isOn, isEngaged, !isWritable() {
+			await becameReadOnly()
+			return
+		}
 		guard isActive, let folder else { return }
 		guard !isWriting else {
 			changedWhileWriting = true
@@ -200,6 +225,10 @@ public final class BridgeModel {
 	}
 
 	public func takeInInbox() async {
+		if isOn, isEngaged, !isWritable() {
+			await becameReadOnly()
+			return
+		}
 		guard isActive, let inbox, let refused, hasWaitingFiles(in: inbox) else { return }
 		let ingest = Task { [session] in
 			try await session.ingestBridgeInbox(inbox: inbox, refused: refused)

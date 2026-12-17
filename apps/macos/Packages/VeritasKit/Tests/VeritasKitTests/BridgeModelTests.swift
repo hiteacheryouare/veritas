@@ -163,6 +163,55 @@ struct BridgeModelTests {
 		#expect(session.writes.isEmpty)
 	}
 
+	@Test func aWindowThatBecomesReadOnlyStopsLetsGoAndStartsAgainLater() async throws {
+		var writable = true
+		let model = model(isWritable: { writable })
+		await model.start()
+		await model.turnOn()
+		defer { model.stop() }
+		#expect(model.isEngaged)
+		let written = session.writes.count
+
+		writable = false
+		await model.becameReadOnly()
+		#expect(model.isOn, "the setting stays on")
+		#expect(!model.isEngaged)
+		#expect(model.problem == "AI apps can't use this budget while it is read-only.")
+		let waiting = try leaveProposal(named: "one.json")
+		model.noteChange()
+		try? await Task.sleep(for: .milliseconds(300))
+		#expect(session.writes.count == written)
+		#expect(session.ingests == 0)
+		#expect(FileManager.default.fileExists(atPath: waiting.path(percentEncoded: false)), "the proposal waits")
+		do {
+			let free = try holdBridgePresence(folder: folder.path(percentEncoded: false))
+			_ = free
+		}
+
+		writable = true
+		await model.becameWritable()
+		#expect(model.isEngaged)
+		#expect(model.problem == nil)
+		await settle { !FileManager.default.fileExists(atPath: waiting.path(percentEncoded: false)) }
+		#expect(!FileManager.default.fileExists(atPath: waiting.path(percentEncoded: false)), "taken in once the window can change the budget")
+	}
+
+	@Test func theInboxWatchNoticesAWindowThatBecameReadOnly() async throws {
+		var writable = true
+		let model = model(isWritable: { writable })
+		await model.start()
+		await model.turnOn()
+		defer { model.stop() }
+		writable = false
+		_ = try leaveProposal(named: "one.json")
+		await settle { !model.isEngaged }
+		#expect(!model.isEngaged)
+		#expect(model.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(session.ingests == 0)
+		let free = try holdBridgePresence(folder: folder.path(percentEncoded: false))
+		_ = free
+	}
+
 	@Test func aReadOnlyWindowCannotTurnItOn() async throws {
 		let model = model(isWritable: { false })
 		await model.start()
@@ -313,6 +362,45 @@ struct BridgeInASecondWindowTests {
 		#expect(session.writes.isEmpty)
 		#expect(session.ingests == 0)
 		#expect(FileManager.default.fileExists(atPath: inbox.appending(path: "one.json").path(percentEncoded: false)))
+		await workspace.closeBudget()
+	}
+
+	@Test func aWindowThatTurnsReadOnlyStopsTheBridgeAndSaysSo() async throws {
+		defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+		defaults.set(true, forKey: BridgeModel.onKey("budget-1"))
+		let folder = root.appending(path: "budget-1", directoryHint: .isDirectory)
+		let inbox = folder.appending(path: "inbox", directoryHint: .isDirectory)
+		let session = BridgeFakeSession()
+		let workspace = WorkspaceModel(library: SharedBudgetLibrary(session: session), format: MoneyFormat(), bridgeRoot: root, bridgeDefaults: defaults)
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		let bridge = try #require(workspace.bridge)
+		for _ in 0..<100 where !bridge.isEngaged { try? await Task.sleep(for: .milliseconds(10)) }
+		#expect(bridge.isEngaged)
+
+		session.readOnly = .openElsewhere
+		await workspace.refresh()
+		#expect(workspace.readOnly == .openElsewhere)
+		for _ in 0..<100 where bridge.isEngaged { try? await Task.sleep(for: .milliseconds(10)) }
+		#expect(!bridge.isEngaged)
+		#expect(bridge.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(
+			workspace.readOnlyNotice?.message
+				== "This budget is open in another window, so it's read-only here. Close it there to edit it. AI apps can't use this budget while it is read-only."
+		)
+		do {
+			let free = try holdBridgePresence(folder: folder.path(percentEncoded: false))
+			_ = free
+		}
+		try Data("{}".utf8).write(to: inbox.appending(path: "one.json"))
+		try? await Task.sleep(for: .milliseconds(300))
+		#expect(session.ingests == 0)
+
+		session.readOnly = nil
+		await workspace.refresh()
+		for _ in 0..<200 where session.ingests == 0 { try? await Task.sleep(for: .milliseconds(10)) }
+		#expect(bridge.isEngaged)
+		#expect(session.ingests > 0)
+		#expect(workspace.readOnlyNotice == nil)
 		await workspace.closeBudget()
 	}
 }
