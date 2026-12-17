@@ -394,8 +394,10 @@ fn a_version_2_budget_keeps_its_inbox_through_the_phase_c_migrations() {
 			.map(Result::unwrap)
 			.collect()
 	};
-	let proposals = "SELECT id || '|' || source || '|' || received_at || '|' || text FROM ai_proposals";
-	let decisions = "SELECT proposal_id || '|' || change_id || '|' || decision FROM ai_proposal_decisions";
+	let proposals =
+		"SELECT id || '|' || source || '|' || received_at || '|' || text FROM ai_proposals";
+	let decisions =
+		"SELECT proposal_id || '|' || change_id || '|' || decision FROM ai_proposal_decisions";
 	let held = (rows(proposals), rows(decisions));
 	assert_eq!(held.1, ["proposal-1|c1|approved"]);
 
@@ -405,15 +407,25 @@ fn a_version_2_budget_keeps_its_inbox_through_the_phase_c_migrations() {
 	assert_eq!(schema_version(&db), 7);
 	let after = session.data().unwrap().clone();
 	assert_eq!(after.ai_proposals.len(), 1);
-	assert_eq!(after.ai_proposals, before.ai_proposals, "the proposal as received");
+	assert_eq!(
+		after.ai_proposals, before.ai_proposals,
+		"the proposal as received"
+	);
 	assert_eq!(after.ai_decisions, before.ai_decisions, "its decision");
-	assert!(after == before, "the whole budget is the same after the move");
+	assert!(
+		after == before,
+		"the whole budget is the same after the move"
+	);
 	drop(session);
 	assert_eq!((rows(proposals), rows(decisions)), held);
 
 	let taken = version_changes(&dir);
 	assert_eq!(taken.len(), 1);
-	assert_eq!(schema_version(&taken[0].path), 2, "the snapshot is the schema 2 file");
+	assert_eq!(
+		schema_version(&taken[0].path),
+		2,
+		"the snapshot is the schema 2 file"
+	);
 }
 
 #[test]

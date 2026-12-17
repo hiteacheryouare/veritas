@@ -19,8 +19,8 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 
 use veritas_ffi::{
-	AccountValue, CancelToken, Change, Command, EntityKind, FfiError, Month, NewAccount,
-	NewAccountKind, Session, TransactionDraft, ValueCadence,
+	AccountValue, CancelToken, CategoryKind, Change, Command, EntityKind, FfiError,
+	LoanPaymentDraft, Month, NewAccount, NewAccountKind, Session, TransactionDraft, ValueCadence,
 };
 
 const TODAY: &str = "2098-06-30";
@@ -1185,6 +1185,83 @@ fn kind_unset(session: &Session, index: usize) -> String {
 		},
 	);
 	account
+}
+
+/// VAL-8.4: a duplicated row asks as a typed row does. A loan payment never
+/// asks: it must come from an on-budget account, and a loan is never valued.
+#[test]
+fn a_duplicate_that_leaves_a_value_below_zero_asks_and_a_loan_payment_never_can() {
+	let Master {
+		_scratch,
+		session,
+		checking,
+		..
+	} = master("below-zero-paths");
+	let to_checking = transfer_payee(&session, &checking);
+	let car = new_account(&session, "Car", NewAccountKind::Vehicle);
+	add(
+		&session,
+		&car,
+		"2097-01-20",
+		50_000,
+		Some(to_checking.clone()),
+	);
+	set_value(&session, &car, "2097-12-31", 42_000);
+	let sale = add(&session, &car, "2098-02-10", -30_000, Some(to_checking));
+	assert!(session.value_below_zero(sale.clone()).unwrap().is_empty());
+
+	let copy = "5d0c7b3a-2f4e-4a61-9c8b-7e1f0a3d6b25".to_owned();
+	perform(
+		&session,
+		Command::DuplicateTransaction {
+			transaction_id: sale,
+			new_id: Some(copy.clone()),
+		},
+	);
+	let prompts = session.value_below_zero(copy).unwrap();
+	assert_eq!(prompts.len(), 1);
+	assert_eq!(
+		(prompts[0].account_id.as_str(), prompts[0].date.as_str()),
+		(car.as_str(), "2098-02-10")
+	);
+	session.undo().unwrap();
+
+	let loan = new_account(&session, "Car loan", NewAccountKind::AutoLoan);
+	let principal = created(
+		&perform(
+			&session,
+			Command::CreateKindCategory {
+				kind: CategoryKind::DebtPrincipal,
+				name: "Car loan principal".to_owned(),
+				unhide_group: false,
+			},
+		),
+		EntityKind::Category,
+	);
+	let message = refused(
+		&session,
+		Command::RecordLoanPayment {
+			payment: LoanPaymentDraft {
+				id: Some("8a4e2d1f-6b3c-4e7a-b9d0-2c5f1e8a7b43".to_owned()),
+				from_account_id: car.clone(),
+				loan_account_id: loan,
+				date: "2098-02-20".to_owned(),
+				total: 15_000,
+				interest: 0,
+				escrow: 0,
+				fees: 0,
+				principal_category_id: principal,
+				interest_category_id: None,
+				escrow_category_id: None,
+				fees_category_id: None,
+				notes: None,
+				cleared: true,
+				fund_principal: false,
+			},
+		},
+	);
+	assert_eq!(message, "Pay the loan from an on-budget account.");
+	assert_eq!(balance(&session, &car), 12_000, "nothing was written");
 }
 
 /// VT-32: the first value on a kind-unset account sets kind Asset in the

@@ -8,8 +8,8 @@ use crate::{
 	CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId, ImportSourceRow,
 	LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, ProposalChangeKey,
 	ProposalId, Rule, RuleId, Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths,
-	ScheduleMeta, SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, ValuationId, Widget,
-	WidgetId, WidgetOverride, YearMonth,
+	ScheduleMeta, SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, ValuationId,
+	Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 /// One row a subscriber may need to refetch after a commit.

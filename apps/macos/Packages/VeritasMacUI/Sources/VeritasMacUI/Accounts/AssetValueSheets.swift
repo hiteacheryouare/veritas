@@ -56,24 +56,25 @@ struct UpdateValueSheet: View {
 				pieces(preview)
 			}
 			if let problem = model.problem {
-				Text(problem)
-					.foregroundStyle(Color.moneyOverspent)
-					.accessibilityIdentifier("updateValue.problem")
+				ProblemNote(text: problem).accessibilityIdentifier("updateValue.problem")
 			}
 			HStack {
 				if let delete {
 					Button("Delete Value…", role: .destructive) { delete() }
+						.buttonStyle(.destructive)
 						.accessibilityIdentifier("updateValue.delete")
 				} else {
 					Button("From Statement…") { Task { await chooseStatement() } }
+						.buttonStyle(.secondary)
 						.help("Read the value from an OFX or QFX investment statement")
 						.accessibilityIdentifier("updateValue.fromStatement")
 				}
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Save") { save() }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.accessibilityIdentifier("updateValue.save")
 			}
@@ -181,11 +182,12 @@ struct ValueHistorySheet: View {
 				.frame(maxHeight: 360)
 			}
 			if let problem = model.problem {
-				Text(problem).foregroundStyle(Color.moneyOverspent)
+				ProblemNote(text: problem)
 			}
 			HStack {
 				Spacer()
 				Button("Done") { dismiss() }
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 			}
 		}
@@ -282,16 +284,15 @@ struct UpdateAllValuesSheet: View {
 				}
 			}
 			if let problem = model.problem {
-				Text(problem)
-					.foregroundStyle(Color.moneyOverspent)
-					.accessibilityIdentifier("updateValues.problem")
+				ProblemNote(text: problem).accessibilityIdentifier("updateValues.problem")
 			}
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Save") { Task { if await model.save() { dismiss() } } }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.accessibilityIdentifier("updateValues.save")
 			}

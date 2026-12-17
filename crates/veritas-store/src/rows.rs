@@ -6,15 +6,16 @@ use std::collections::BTreeMap;
 use rusqlite::types::FromSql;
 use rusqlite::{Connection, Row, ToSql, params};
 use veritas_domain::{
-	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, AiProposal, AssetValuation,
-	AiProposalDecision, BudgetCell, BudgetData, BudgetType, Cadence, Category, CategoryEmoji,
-	CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CategoryTemplates, CoreError,
-	CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId,
-	ImportSource, IncomeDelta, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee,
-	PayeeId, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource, Rule, RuleId,
+	Account, AccountGroup, AccountGroupId, AccountId, AccountIdentity, AccountMeta, AiProposal,
+	AiProposalDecision, AssetValuation, BudgetCell, BudgetData, BudgetType, Cadence, Category,
+	CategoryEmoji, CategoryGroup, CategoryGroupId, CategoryId, CategoryMeta, CategoryTemplates,
+	CoreError, CustomReportId, CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal,
+	GoalId, ImportSource, IncomeDelta, LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money,
+	Payee, PayeeId, ProposalChangeKey, ProposalDecision, ProposalId, ProposalSource, Rule, RuleId,
 	Scenario, ScenarioChange, ScenarioEvent, ScenarioEventId, ScenarioId, Schedule, ScheduleId,
 	ScheduleJsonPaths, ScheduleMeta, SettingKey, SplitRole, Tag, TagId, Transaction, TransactionId,
-	TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget, WidgetId, WidgetOverride, YearMonth,
+	TransactionMeta, ValuationCadence, ValuationId, ValuationSource, Widget, WidgetId,
+	WidgetOverride, YearMonth,
 };
 
 use crate::codec::{self, Decoded};

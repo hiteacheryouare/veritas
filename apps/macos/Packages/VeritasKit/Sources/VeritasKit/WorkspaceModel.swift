@@ -1259,6 +1259,7 @@ public final class WorkspaceModel {
 		case .addTransaction(let draft): draft.id
 		case .editTransaction(let id, _): id
 		case .saveTransactionWithEnvelope(_, let id, let draft): id ?? draft.id
+		case .duplicateTransaction(_, let copy): copy
 		default: nil
 		}
 		guard let saved, let session else { return }

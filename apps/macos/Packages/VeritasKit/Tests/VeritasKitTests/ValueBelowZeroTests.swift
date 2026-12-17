@@ -73,6 +73,13 @@ struct ValueBelowZeroTests {
 		#expect(workspace.valuesBelowZero.count == 2)
 	}
 
+	@Test func aDuplicateAsksAboutTheCopy() async {
+		let (workspace, session) = await workspace([car])
+		#expect(await workspace.perform(.duplicateTransaction(transactionId: "sale", newId: "sale-copy")))
+		#expect(session.asked == ["sale-copy"])
+		#expect(workspace.valuesBelowZero == [car])
+	}
+
 	@Test func otherCommandsAskNothing() async {
 		let (workspace, session) = await workspace([car])
 		#expect(await workspace.perform(.deleteTransaction(transactionId: "sale")))
