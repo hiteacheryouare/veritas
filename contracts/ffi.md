@@ -6,7 +6,7 @@
 
 <!-- v61 begin (D85 Phase C, D88: native model and asset valuations) -->
 - **v61:** The Veritas-shaped native model (D85 Phase C) and asset valuations (D88, `docs/finance/valuations.md`). Built on v60. Additive: every new record field has a default, and `schema_version` stays.
-  - **Native schema 6.** A `.veritas` document now carries schema version 6 (`docs/native-format.md`). Opening an older one for editing takes a `versionChange` snapshot and then migrates it. A read-only open of an older document is refused until it has been opened for editing once.
+  - **Native schema 6.** A `.veritas` document now carries schema version 6 (`docs/native-format.md`). Opening an older one for editing takes a `versionChange` snapshot and then migrates it. `loadDocumentReadOnly` on an older document migrates only its private working copy, takes no snapshot, and writes nothing to the document. A read-only `Session.open` of an older working copy is refused until it has been opened for editing once.
   - **Commands, each one undo step.**
     - `setAssetValue(accountId, date, value, note, today)` ("Update Value") states the value at the end of `date`. A value already on that date is replaced and keeps its id. The first value on a kind-unset account also sets its kind to Asset. Refusals use VAL-2's text, word for word: "Budget accounts take their balance from transactions. Use Reconcile.", "This account is closed.", "Set the account type first.", "A value can't be dated in the future.", "A value can't be below 0." and "This account has no entries before {date}.".
     - `editAssetValue(valueId, date, value, note, today)` ("Edit Value") changes date, value and note as one edit. Moving a value onto another value's date replaces that one.
@@ -32,6 +32,17 @@
     - `RegisterRow.valueUpdate` and `assetValueId` (VAL-3.9): label the row "Value update", keep it read-only, and open the value to edit it.
     - `SheetAccount.updatedCaption` (VAL-5.3): "Updated {date}", printed in the PDF too.
     - `WrappedReport.changesInAssetValue` (E5, never in redacted mode) and `assetsPastUpdateAtEnd` (VAL-13.1).
+    - `AssetStatementValue.shortLine` (VAL-10.8): "{n} short positions are subtracted from the value.", or nil.
+    - `ReportTransaction.valueUpdate` (VAL-5.4): a derived row, whose payee reads "Value update" and whose notes are nil.
+  - **Statement imports with cash (VAL-10.5) and value columns (CSV-4.12).**
+    - An OFX or QFX investment statement is no longer refused by `importPreview`. Into a valued account it stages its boundary cash legs (DEP, XFER, DIRECTDEP, DIRECTDEBIT, CHECK, PAYMENT, ATM, POS, CASH, REPEATPMT, CREDIT, DEBIT) through IMP-6 like a bank statement, and `ImportPreview.statementValue` carries the value. Into a budget account it is refused with VAL-2's budget-account text. New loss lines: entries inside the account, transfers of securities, short positions.
+    - `ImportStatementValue { date, value, replacesLine, unchanged, movedLine, summedRows }`. `value` is nil when the file states none; the review then asks for one. `replacesLine` is VAL-10.3's "Value on {date} changes from {old} to {new}.", `unchanged` is true when that value is already there, `movedLine` is "Money moved in the file {a}, recorded {b}." or nil when both are 0, and `summedRows` is the count for ", the sum of {n} rows.".
+    - `CsvImportPreview.statementValue`, the same record, for a CSV mapped with `CsvRole.accountValue` or `CsvRole.positionValue`. New `CsvProblem.twoValueColumns` and `valueWithAccounts`. A value role is offered only for a valued target; with one, the date and amount roles are optional.
+    - `Command.importTransactions` and `Command.importCsv` gain `value: ImportValue?` (`ImportValue { date, value }`), the value as the review left it. It is saved with source `statement` in the same undo step as the rows ("Import Transactions"). Send nil to import rows only.
+  - **VAL-8.4 below-zero prompt.** `valueBelowZero(transactionId) -> [ValueBelowZero]` after a row is added or edited (not deleted or imported). Each `ValueBelowZero { accountId, date, message }` is one prompt, source account first: `message` is "This leaves {account} below 0. Enter its value after this transfer? (0 if it is gone.)". Buttons "Update value…" (the update sheet dated `date`) and "Continue".
+  - **Owner's equity drill-down (VAL-5.4).** `ReportDrill.ownersEquity(first, last, line: EquityLine)`, with `EquityLine` one of `netIncome`, `capitalizedTransfers`, `startingBalances`, `reconciliationAdjustments`, `revaluations`, `unpairedTransfers`, `inTransit`.
+  - **Reconcile (VAL-12.6).** On a valued account derived rows count in the cleared balance and are not locked by Finish. `Command.addReconcileAdjustment` is refused: "This account's balance is its value. Fix a difference with Update value."
+  - **Undo names.** `setAssetValue` and `setStatementValue` read "Set Account Type" when they set a kind-unset account's kind.
     - `balanceHistory(...).change` is `nil` for an account with values (VAL-9.3).
     - `EntityKind.assetValuation`.
     - `AuditCheck.valueNeedsReview`, `valuationNotApplied`, `valuationNeedsAccountType`, `valueUpdateRecovered` and `unrecognizedValueUpdate` (VAL-11.3 to 11.6, 11.9).
