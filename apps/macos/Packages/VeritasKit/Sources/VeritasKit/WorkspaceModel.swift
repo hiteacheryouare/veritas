@@ -1266,6 +1266,16 @@ public final class WorkspaceModel {
 		valuesBelowZero = (try? await session.valueBelowZero(saved)) ?? []
 	}
 
+	/// An import from a review sheet. VAL-8.4's prompts are worked out from the
+	/// import before it is written and shown once it is.
+	@discardableResult
+	public func performImport(_ command: Command, inline: (String) -> Void) async -> Bool {
+		let prompts = (try? await session?.valueBelowZeroForImport(command)) ?? []
+		guard await perform(command, inline: inline) else { return false }
+		valuesBelowZero = prompts
+		return true
+	}
+
 	/// "Continue": the next account's prompt, if any.
 	public func dismissValueBelowZero() {
 		if !valuesBelowZero.isEmpty { valuesBelowZero.removeFirst() }
