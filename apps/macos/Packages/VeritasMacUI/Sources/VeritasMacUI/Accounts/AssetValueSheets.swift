@@ -49,6 +49,9 @@ struct UpdateValueSheet: View {
 					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("updateValue.statement")
 			}
+			if let line = model.statement?.shortLine {
+				Text(line).foregroundStyle(.textSecondary)
+			}
 			if let preview = model.preview {
 				pieces(preview)
 			}

@@ -63,6 +63,8 @@ public final class CsvImportModel: Identifiable {
 	public private(set) var mapper: CsvMapperView?
 	public private(set) var mapping: CsvMapping?
 	public private(set) var preview: CsvImportPreview?
+	/// A value column's value, editable before anything is saved (CSV-4.12).
+	public private(set) var value: StatementValueField?
 	public private(set) var problem: String?
 	public private(set) var isLoading = false
 	public private(set) var isApplying = false
@@ -111,6 +113,14 @@ public final class CsvImportModel: Identifiable {
 		if case .bank(let id, _) = source { id } else { nil }
 	}
 
+	/// The file goes into an account whose balance is its value, so the value roles are offered (CSV-4.12).
+	public private(set) var targetIsValued = false
+
+	public var roles: [CsvRole] {
+		let offersValue = targetIsValued || mapping?.roles.contains { $0.map(CsvWords.valueRoles.contains) ?? false } == true
+		return offersValue ? CsvWords.roles + CsvWords.valueRoles : CsvWords.roles
+	}
+
 	private var expectedPreset: CsvPreset? {
 		if case .app(let expected) = source { expected } else { nil }
 	}
@@ -124,6 +134,10 @@ public final class CsvImportModel: Identifiable {
 
 	public func load() async {
 		names = await workspace.budgetNames()
+		if let target = targetAccountID {
+			let today = today
+			targetIsValued = (try? await workspace.quietly { try await $0.assetValueStatus(target, today: today) })??.eligible ?? false
+		}
 		savedMappings = (try? await workspace.quietly { try await $0.csvSavedMappings() }) ?? []
 		await refreshMapper(mapping: nil, startFromSaved: nil)
 		if case .saved(let id, _)? = mapper?.proposal { startedFromSaved = id }
@@ -416,6 +430,9 @@ public final class CsvImportModel: Identifiable {
 		do {
 			guard let shown = try await workspace.quietly({ try await $0.csvImportPreview(request, choices: choices) }) else { return false }
 			guard mine == generation else { return false }
+			if shown.statementValue != preview?.statementValue {
+				value = shown.statementValue.map { StatementValueField(review: $0, style: workspace.numberStyle, today: today) }
+			}
 			preview = shown
 			adopt(shown)
 			isStale = false
@@ -470,7 +487,7 @@ public final class CsvImportModel: Identifiable {
 
 	public var canApply: Bool {
 		guard step == .review, preview != nil, !isApplying, !isStale, workspace.readOnly == nil else { return false }
-		return added + linked > 0
+		return added + linked > 0 || value != nil
 	}
 
 	// MARK: Remembering the mapping (CSV-6.4)
@@ -496,8 +513,20 @@ public final class CsvImportModel: Identifiable {
 		isApplying = true
 		problem = nil
 		defer { isApplying = false }
+		var stated: ImportValue?
+		switch await value?.outcome() ?? .none {
+		case .none: break
+		case .value(let found): stated = found
+		case .problem(let message):
+			problem = message
+			return false
+		}
+		guard stated != nil || added + linked > 0 else {
+			problem = "Enter the account's value, or choose rows to import."
+			return false
+		}
 		batch = "csv-\(UUID().uuidString)"
-		let command = Command.importCsv(request: request, choices: importChoices, markCleared: markCleared, batch: batch)
+		let command = Command.importCsv(request: request, choices: importChoices, markCleared: markCleared, batch: batch, value: stated)
 		guard await workspace.perform(command, inline: { problem = $0 }) else { return false }
 		await rememberMapping()
 		await loadPairs(request)

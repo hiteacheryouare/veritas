@@ -35,6 +35,8 @@ public final class ImportTransactionsModel: Identifiable {
 	public var confirmedCurrency = false
 	public private(set) var statement: UInt32 = 0
 	public private(set) var dateOrder: ImportDateOrder?
+	/// An investment statement's value, editable before anything is saved (VAL-10.1).
+	public private(set) var value: StatementValueField?
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let file: Data
@@ -66,9 +68,11 @@ public final class ImportTransactionsModel: Identifiable {
 			guard let shown = try await workspace.quietly({ try await $0.importPreview(request) }) else { return }
 			preview = shown
 			picked = [:]
+			value = shown.statementValue.map { StatementValueField(review: $0, style: workspace.numberStyle, today: today) }
 			if dateOrder == nil { dateOrder = shown.dateOrderAssumed }
 		} catch {
 			preview = nil
+			value = nil
 			if case .inline(let message) = ErrorPresentation(error) {
 				problem = message
 			} else {
@@ -129,7 +133,7 @@ public final class ImportTransactionsModel: Identifiable {
 	public var canApply: Bool {
 		guard preview != nil, !isApplying, workspace.readOnly == nil else { return false }
 		if needsCurrencyConfirmation && !confirmedCurrency { return false }
-		return addCount + linkCount > 0
+		return addCount + linkCount > 0 || value != nil
 	}
 
 	/// Matched rows that stay out of the books, so a false match is never hidden.
@@ -155,7 +159,19 @@ public final class ImportTransactionsModel: Identifiable {
 		isApplying = true
 		problem = nil
 		defer { isApplying = false }
-		let command = Command.importTransactions(request: request, choices: choices, markCleared: markCleared, confirmCurrency: confirmedCurrency)
+		var stated: ImportValue?
+		switch await value?.outcome() ?? .none {
+		case .none: break
+		case .value(let found): stated = found
+		case .problem(let message):
+			problem = message
+			return false
+		}
+		guard stated != nil || addCount + linkCount > 0 else {
+			problem = "Enter the account's value, or choose rows to import."
+			return false
+		}
+		let command = Command.importTransactions(request: request, choices: choices, markCleared: markCleared, confirmCurrency: confirmedCurrency, value: stated)
 		let applied = await workspace.perform(command, inline: { problem = $0 })
 		if applied { appliedCount = addCount + linkCount }
 		return applied

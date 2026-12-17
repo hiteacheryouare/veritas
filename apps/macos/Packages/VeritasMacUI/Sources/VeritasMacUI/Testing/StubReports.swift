@@ -230,6 +230,9 @@ final class StubReports: @unchecked Sendable {
 			transfer = Self.transfer(key.kind)
 			let node = sankey(first: from, last: to).nodes.first { $0.key == key }
 			(first, last, total, count, category) = (from, to, node?.value ?? 0, node?.count ?? 0, key.kind == .category ? key.id : nil)
+		case .ownersEquity(let from, let to, _):
+			transfer = nil
+			(first, last, total, count, category) = (from, to, 0, 0, nil)
 		}
 		guard count > 0 else { return [] }
 		let start = Month(date: first) ?? Month(year: 2026, month: 10)

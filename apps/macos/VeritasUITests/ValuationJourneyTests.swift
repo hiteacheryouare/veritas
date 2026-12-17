@@ -86,6 +86,59 @@ final class ValuationJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testAStatementImportShowsItsCashLegsAndValueAndSavesBoth() {
+		// VAL-10.5: the stub's statement has two cash legs and a value on Oct 31.
+		let app = openBrokerage()
+		app.menuBars.menuBarItems["File"].click()
+		app.menuItems["Import Transactions…"].click()
+		let sheet = app.descendants(matching: .any)["sheet.import"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		XCTAssertTrue(sheet.staticTexts["Value on Oct 31, 2026"].waitForExistence(timeout: 5))
+		XCTAssertTrue(sheet.staticTexts["Money moved in the file 300.00, recorded 0.00."].exists)
+		XCTAssertTrue(sheet.staticTexts["3 entries inside the account were not imported."].exists)
+		XCTAssertTrue(sheet.descendants(matching: .any)["import.row.0"].exists)
+		XCTAssertTrue(sheet.descendants(matching: .any)["import.row.1"].exists)
+		let amount = sheet.textFields["import.value.amount"]
+		amount.click()
+		amount.typeKey("a", modifierFlags: .command)
+		amount.typeText("35600")
+		attachScreenshot(of: app, named: "statement-import-review")
+		app.buttons["import.apply"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+		let values = app.descendants(matching: .any)["register.values"]
+		XCTAssertTrue(values.staticTexts["Updated Oct 31"].waitForExistence(timeout: 5), "the reviewed value is saved with the rows")
+	}
+
+	@MainActor
+	func testMovingMoreThanTheValueOutAsksForTheValueAfterIt() {
+		// VAL-8.4: Brokerage was last stated at 34,685.00.
+		let app = openBrokerage()
+		app.buttons["register.moveMoney"].click()
+		let sheet = app.descendants(matching: .any)["sheet.moveMoney"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		sheet.popUpButtons["moveMoney.to"].click()
+		app.menuItems.matching(NSPredicate(format: "title BEGINSWITH 'Checking'")).firstMatch.click()
+		let amount = sheet.textFields["moveMoney.amount"]
+		amount.click()
+		amount.typeKey("a", modifierFlags: .command)
+		amount.typeText("40000\t")
+		XCTAssertTrue(waitUntil(timeout: 15) { sheet.buttons["moveMoney.save"].isEnabled })
+		sheet.buttons["moveMoney.save"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+
+		let prompt = app.dialogs.firstMatch
+		XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+		XCTAssertTrue(prompt.staticTexts["This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"].exists)
+		XCTAssertTrue(prompt.buttons["Continue"].exists)
+		attachScreenshot(of: app, named: "value-below-zero")
+		prompt.buttons["Update value…"].click()
+		let update = app.descendants(matching: .any)["sheet.updateValue"]
+		XCTAssertTrue(update.waitForExistence(timeout: 5))
+		XCTAssertTrue(update.staticTexts["Update value: Brokerage"].exists)
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	@MainActor
 	private func openBrokerage() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))

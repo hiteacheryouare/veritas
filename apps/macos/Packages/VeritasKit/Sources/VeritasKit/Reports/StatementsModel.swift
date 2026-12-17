@@ -385,6 +385,25 @@ public final class StatementsModel {
 			+ [StatementLine(id: "netIncome", title: "Net income", amount: statement.netIncome.total, style: .grand)]
 	}
 
+	/// VAL-5.4 and ST-1.6: an owner's equity line lists its rows. Opening and
+	/// closing equity are balances, so they don't drill.
+	public func drilldown(_ line: StatementLine) -> DrilldownModel? {
+		guard kind == .ownersEquity, let equityLine = Self.equityLines[line.id] else { return nil }
+		let drill = ReportDrill.ownersEquity(first: period.first.firstDay, last: period.last.lastDay, line: equityLine)
+		return DrilldownModel(workspace: workspace, title: line.title, drill: drill)
+	}
+
+	/// The ids of the lines `drilldown` opens.
+	public var drillableLines: Set<String> {
+		kind == .ownersEquity ? Set(Self.equityLines.keys) : []
+	}
+
+	private nonisolated static let equityLines: [String: EquityLine] = [
+		"netIncome": .netIncome, "capitalizedTransfers": .capitalizedTransfers, "startingBalances": .startingBalances,
+		"reconciliationAdjustments": .reconciliationAdjustments, "revaluations": .revaluations,
+		"unpairedTransfers": .unpairedTransfers, "inTransit": .inTransit
+	]
+
 	/// ST-4: opening equity, the seven reconciling lines and closing equity.
 	/// Net income and the capitalized transfers line always show; the other
 	/// five only when they aren't zero. Closing equity is the core's, so when

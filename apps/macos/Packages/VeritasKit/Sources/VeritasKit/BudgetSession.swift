@@ -298,6 +298,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func assetValueStatus(_ accountID: String, today: String) async throws -> AssetValueStatus
 	/// VAL-12.4: the accounts past their update date. Writes nothing.
 	func overdueAssetValues(today: String) async throws -> [AssetValueStatus]
+	/// VAL-8.4: the valued accounts a saved row leaves below 0, one prompt each, source first.
+	func valueBelowZero(_ transactionID: String) async throws -> [ValueBelowZero]
 	/// VAL-8.3 and VAL-2.7: what saving a value would do. Refuses as saving would.
 	func assetValuePreview(_ accountID: String, date: String, value: Int64, editing: String?, today: String) async throws -> AssetValuePreview
 	func assetValueDeletePreview(_ valueID: String, today: String) async throws -> AssetValueDelete
@@ -576,6 +578,8 @@ public extension BudgetSession {
 	}
 
 	func overdueAssetValues(today: String) async throws -> [AssetValueStatus] { [] }
+
+	func valueBelowZero(_ transactionID: String) async throws -> [ValueBelowZero] { [] }
 
 	func assetValuePreview(_ accountID: String, date: String, value: Int64, editing: String?, today: String) async throws -> AssetValuePreview {
 		throw FfiError.Invalid(message: "This session has no asset values.")

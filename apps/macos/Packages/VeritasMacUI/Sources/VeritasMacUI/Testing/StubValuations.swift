@@ -42,6 +42,15 @@ final class StubValuations: @unchecked Sendable {
 		)
 	}
 
+	/// VAL-8.4 in the stub: money out of a valued account beyond its latest value on that date.
+	func belowZero(_ account: String, date: String, amount: Int64) -> ValueBelowZero? {
+		guard Self.eligible.contains(account), amount < 0 else { return nil }
+		let latest = history(account).last { $0.date <= date }?.value ?? 0
+		guard latest + amount < 0 else { return nil }
+		let name = names(account) ?? account
+		return ValueBelowZero(accountId: account, date: date, message: "This leaves \(name) below 0. Enter its value after this transfer? (0 if it is gone.)")
+	}
+
 	func overdue(today: String) -> [AssetValueStatus] {
 		Self.eligible.sorted().map { status($0, today: today) }.filter(\.overdue)
 	}

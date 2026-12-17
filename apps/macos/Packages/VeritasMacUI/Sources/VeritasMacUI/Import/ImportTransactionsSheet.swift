@@ -45,10 +45,13 @@ struct ImportTransactionsSheet: View {
 						.accessibilityIdentifier("import.currency")
 				}
 			}
+			if let value = model.value {
+				StatementValueRows(field: value)
+			}
 			ForEach(model.groups) { group in
 				GroupView(model: model, group: group)
 			}
-			if model.groups.isEmpty && model.problem == nil {
+			if model.groups.isEmpty && model.problem == nil && model.value == nil {
 				Text(ImportWords.nothingNew).foregroundStyle(.textSecondary)
 			}
 			if model.alreadyImportedCount > 0 {

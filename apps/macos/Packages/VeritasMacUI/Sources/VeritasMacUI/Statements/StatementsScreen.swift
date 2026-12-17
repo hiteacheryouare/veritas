@@ -10,6 +10,7 @@ struct StatementsScreen: View {
 	@State private var model: StatementsModel
 	@State private var isChoosingPeriod = false
 	@State private var packet: StatementPacketModel?
+	@State private var drilldown: DrilldownModel?
 	@FocusState private var hasKeyFocus: Bool
 
 	init(workspace: WorkspaceModel, model: StatementsModel? = nil) {
@@ -21,7 +22,9 @@ struct StatementsScreen: View {
 		ScrollView([.vertical, .horizontal]) {
 			Group {
 				if let document = model.document {
-					StatementPaper(document: document, format: model.format)
+					StatementPaper(document: document, format: model.format, drillable: model.drillableLines) { line in
+						drilldown = model.drilldown(line)
+					}
 				} else {
 					ScreenState(kind: .loading).frame(minHeight: 200)
 				}
@@ -33,6 +36,7 @@ struct StatementsScreen: View {
 			.containerRelativeFrame(.horizontal) { width, _ in max(width, PaperMetrics.width + 2 * Spacing.s5) }
 		}
 		.background(.surfaceWindow)
+		.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)

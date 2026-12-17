@@ -64,6 +64,9 @@ enum PaperMetrics {
 struct StatementPaper: View {
 	let document: StatementDocument
 	let format: MoneyFormat
+	/// On screen, these lines open their rows. Printing leaves them empty.
+	var drillable: Set<String> = []
+	var open: (StatementLine) -> Void = { _ in }
 
 	private var ink: Color { .textPaper }
 
@@ -73,7 +76,14 @@ struct StatementPaper: View {
 			header
 				.padding(.bottom, PaperMetrics.headerGap)
 			ForEach(Array(document.lines.enumerated()), id: \.element.id) { index, line in
-				row(line, after: index > 0 ? document.lines[index - 1].style : nil, hasGroups: hasGroups)
+				let shown = row(line, after: index > 0 ? document.lines[index - 1].style : nil, hasGroups: hasGroups)
+				if drillable.contains(line.id) {
+					Button { open(line) } label: { shown.contentShape(Rectangle()) }
+						.buttonStyle(.plain)
+						.accessibilityIdentifier("statements.line.\(line.id)")
+				} else {
+					shown
+				}
 			}
 			if let notice = document.notice(format: format) {
 				Text(notice)

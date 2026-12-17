@@ -105,6 +105,10 @@ public final class WorkspaceModel {
 	@ObservationIgnored private var pendingWithholding: (model: WithholdingModel, step: Int)?
 	private var withholdingStep: (text: String, step: Int)?
 	public var alert: ErrorAlert?
+	/// VAL-8.4: the valued accounts the last saved row left below 0, asked about one at a time.
+	public private(set) var valuesBelowZero: [ValueBelowZero] = []
+	/// The update sheet a VAL-8.4 prompt opened.
+	public var belowZeroEditor: AssetValueEditorModel?
 	public var isImportPanelShown = false
 	/// The conversation that sets a budget up. While it exists it covers the whole window.
 	public private(set) var onboarding: OnboardingFlow?
@@ -1144,11 +1148,38 @@ public final class WorkspaceModel {
 			changeCount += 1
 			stepCount += 1
 			await refresh()
+			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
 			present(error) { [weak self] in await self?.perform(command) }
 			return false
 		}
+	}
+
+	private func askAboutValuesBelowZero(after command: Command) async {
+		let saved: String? = switch command {
+		case .addTransaction(let draft): draft.id
+		case .editTransaction(let id, _): id
+		case .saveTransactionWithEnvelope(_, let id, let draft): id ?? draft.id
+		default: nil
+		}
+		guard let saved, let session else { return }
+		valuesBelowZero = (try? await session.valueBelowZero(saved)) ?? []
+	}
+
+	/// "Continue": the next account's prompt, if any.
+	public func dismissValueBelowZero() {
+		if !valuesBelowZero.isEmpty { valuesBelowZero.removeFirst() }
+	}
+
+	/// "Update value…": the update sheet for the prompt's account, dated the row's date.
+	/// The alert has already taken the prompt off the queue.
+	public func updateValue(after prompt: ValueBelowZero) async {
+		let today = Self.today()
+		let name = (try? await session?.assetValueStatus(prompt.accountId, today: today))?.accountName ?? ""
+		let editor = AssetValueEditorModel(workspace: self, accountID: prompt.accountId, accountName: name, editing: nil, today: today)
+		if let day = CivilDate.date(prompt.date) { editor.date = day }
+		belowZeroEditor = editor
 	}
 
 	/// What Settings, Currency lists: Actual's currencies, "None" first.
@@ -1201,6 +1232,7 @@ public final class WorkspaceModel {
 			changeCount += 1
 			stepCount += 1
 			await refresh()
+			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
 			if case .inline(let message) = ErrorPresentation(error) {
