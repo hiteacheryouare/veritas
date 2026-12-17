@@ -440,24 +440,28 @@ fn sweep_backup_partials(folder: &Path, name: &str) {
 	for entry in entries.flatten() {
 		let file_name = entry.file_name();
 		let file_name = file_name.to_string_lossy();
-		let Some(rest) = file_name
-			.strip_prefix('.')
-			.and_then(|rest| rest.strip_suffix(".partial"))
-		else {
-			continue;
-		};
-		let Some((backup, tail)) = rest.rsplit_once('.') else {
-			continue;
-		};
-		let counter = tail.split_once('-').is_some_and(|(pid, n)| {
-			!pid.is_empty()
-				&& !n.is_empty()
-				&& pid.bytes().chain(n.bytes()).all(|b| b.is_ascii_digit())
-		});
-		if counter && parse_backup_file_name(backup, name).is_some() && is_stale(&entry) {
+		let backup = partial_of(&file_name).map(|inner| partial_of(inner).unwrap_or(inner));
+		if backup.is_some_and(|backup| parse_backup_file_name(backup, name).is_some())
+			&& is_stale(&entry)
+		{
 			let _ = fs::remove_file(entry.path());
 		}
 	}
+}
+
+/// The name a hidden temp file is being written for: `.{name}.{pid}-{n}.partial`
+/// from the backup writer, or `.{name}.{pid}-{nanos}-{n}.partial` from the
+/// Actual export, which writes beside the writer's own temp file. A run
+/// killed during the zip leaves the export's, wrapped around the writer's.
+fn partial_of(file_name: &str) -> Option<&str> {
+	let rest = file_name.strip_prefix('.')?.strip_suffix(".partial")?;
+	let (inner, tail) = rest.rsplit_once('.')?;
+	let parts: Vec<&str> = tail.split('-').collect();
+	let numbered = (2..=3).contains(&parts.len())
+		&& parts
+			.iter()
+			.all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
+	numbered.then_some(inner)
 }
 
 /// What one backup run needs once the committed budget has been copied out
@@ -1065,12 +1069,15 @@ mod tests {
 		let stale = [
 			".2026-01-03-Home.zip.4242-0.partial",
 			".2025-07-09-Home.veritas.4242-7.partial",
+			"..2026-01-04-Home.zip.22192-6.partial.22192-1797491637311438000-1.partial",
 		];
 		let kept = [
 			".2026-01-03-Home Office.zip.4242-1.partial",
 			".2026-01-03-Home.zip.4242-2.partial",
 			"2026-01-03-Home.zip.4242-3.partial",
 			".mine.partial",
+			"..2026-01-04-Home Office.zip.22192-6.partial.22192-1797491637311438000-1.partial",
+			".2026-01-03-Home.zip.42x-1.partial",
 		];
 		for file in stale.iter().chain(&kept) {
 			fs::write(folder.join(file), b"x").unwrap();
