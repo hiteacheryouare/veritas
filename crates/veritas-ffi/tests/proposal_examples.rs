@@ -1,0 +1,775 @@
+#![allow(
+	clippy::unwrap_used,
+	clippy::expect_used,
+	clippy::panic,
+	reason = "integration tests fail by panicking"
+)]
+
+use std::cell::Cell;
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::pin::pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Context, Poll, Wake, Waker};
+use std::thread::Thread;
+
+use serde_json::{Value, json};
+use veritas_ffi::{
+	BudgetMonth, CancelToken, Command, EntityKind, EnvelopeRow, Month, NewAccount, NewAccountKind,
+	NewBudgetOptions, NumberFormat, NumberStyle, ProposalApproval, ProposalCard,
+	ProposalCardStatus, ProposalSource, ProposalToBudget, ProposalValue, Session, TransactionDraft,
+};
+
+const TODAY: &str = "2027-02-14";
+const NO_EFFECT: &str = "No effect on To Budget.";
+const PAST_MONTH: &str = "This changes a past month.";
+const LATER_MONTHS: &str = "Later months start from this month's result.";
+const LARGE_SHARE: &str = "At least 5% of this month's budget income.";
+const LARGE_KIND: &str = "Changes how this transaction counts.";
+const UNCHECKED: &str = "Amounts not checked against what the AI saw.";
+const NO_EFFECT_GOAL: &str = "No effect on To Budget. A goal does not assign money.";
+const NO_INCOME_BUDGET: &str = "Income categories have no budget to set.";
+const FROM_TO_BUDGET_CHECK: &str =
+	"fromAvailable can't be checked when the money comes from To Budget. Use toBudget.";
+const TO_TO_BUDGET_CHECK: &str =
+	"toAvailable can't be checked when the money goes to To Budget. Use toBudget.";
+
+fn ym(year: i32, month: u32) -> Month {
+	Month { year, month }
+}
+
+struct Unpark(Thread);
+
+impl Wake for Unpark {
+	fn wake(self: Arc<Self>) {
+		self.0.unpark();
+	}
+}
+
+fn block_on<F: Future>(future: F) -> F::Output {
+	let waker = Waker::from(Arc::new(Unpark(std::thread::current())));
+	let mut context = Context::from_waker(&waker);
+	let mut future = pin!(future);
+	loop {
+		if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
+			return output;
+		}
+		std::thread::park();
+	}
+}
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+	fn new(label: &str) -> Self {
+		static NEXT: AtomicUsize = AtomicUsize::new(0);
+		let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
+			"ffi-proposal-examples-{label}-{}-{}",
+			std::process::id(),
+			NEXT.fetch_add(1, Ordering::Relaxed)
+		));
+		let _ = std::fs::remove_dir_all(&path);
+		std::fs::create_dir_all(&path).unwrap();
+		Scratch(path)
+	}
+}
+
+impl Drop for Scratch {
+	fn drop(&mut self) {
+		let _ = std::fs::remove_dir_all(&self.0);
+	}
+}
+
+struct Fixture {
+	session: Arc<Session>,
+	checking: String,
+	rows: Cell<u32>,
+	_scratch: Scratch,
+}
+
+impl Fixture {
+	fn new() -> Self {
+		let scratch = Scratch::new("budget");
+		let session = block_on(Session::create_budget(
+			"Examples".to_owned(),
+			scratch.0.join("budget").display().to_string(),
+			NumberFormat {
+				currency: Some("USD".to_owned()),
+				style: NumberStyle::CommaDot,
+				hide_decimals: false,
+				symbol_first: None,
+				symbol_space: None,
+			},
+			NewBudgetOptions {
+				retirement_401k: false,
+				hsa: false,
+				accounts: vec![NewAccount {
+					name: "CHK".to_owned(),
+					kind: NewAccountKind::Checking,
+					starting_balance: 0,
+					loan: None,
+				}],
+			},
+			CancelToken::new(),
+		))
+		.unwrap();
+		let checking = session.accounts().unwrap().accounts[0].id.clone();
+		let fixture = Fixture {
+			session,
+			checking,
+			rows: Cell::new(0),
+			_scratch: scratch,
+		};
+		for (from, to) in [
+			("Dining Out", "Dining"),
+			("Entertainment", "Fun money"),
+			("Wages", "Salary"),
+		] {
+			let category_id = fixture.category(from);
+			fixture.perform(Command::RenameCategory {
+				category_id,
+				name: to.to_owned(),
+			});
+		}
+		// A new budget's months follow the real clock; an early row keeps 2027-01 and
+		// 2027-02 in range whatever day the test runs.
+		fixture.row("2026-06-05", 0, None);
+		fixture
+	}
+
+	fn perform(&self, command: Command) {
+		self.session.perform(command).unwrap();
+	}
+
+	fn month(&self, month: Month) -> BudgetMonth {
+		self.session.budget_month(month, TODAY.to_owned()).unwrap()
+	}
+
+	fn envelope(&self, month: Month, name: &str) -> EnvelopeRow {
+		self.month(month)
+			.groups
+			.into_iter()
+			.flat_map(|group| group.envelopes)
+			.find(|envelope| envelope.name == name)
+			.unwrap()
+	}
+
+	fn category(&self, name: &str) -> String {
+		self.envelope(ym(2027, 2), name).id
+	}
+
+	fn figures(&self, month: Month, name: &str) -> (i64, i64, i64) {
+		let envelope = self.envelope(month, name);
+		(envelope.budgeted, envelope.spent, envelope.available)
+	}
+
+	fn budget(&self, month: Month, category: &str, amount: i64) {
+		self.perform(Command::SetBudget {
+			month,
+			category_id: self.category(category),
+			amount,
+		});
+	}
+
+	fn carryover(&self, month: Month, category: &str) {
+		self.perform(Command::SetCarryover {
+			month,
+			category_id: self.category(category),
+			carryover: true,
+		});
+	}
+
+	fn row(&self, date: &str, amount: i64, category: Option<&str>) -> String {
+		self.rows.set(self.rows.get() + 1);
+		self.session
+			.perform(Command::AddTransaction {
+				transaction: TransactionDraft {
+					id: None,
+					account_id: self.checking.clone(),
+					date: date.to_owned(),
+					amount,
+					payee_id: None,
+					payee_name: Some(format!("Payee {}", self.rows.get())),
+					category_id: category.map(|name| self.category(name)),
+					notes: None,
+					cleared: false,
+					splits: Vec::new(),
+				},
+			})
+			.unwrap()
+			.entities
+			.iter()
+			.find(|entity| entity.kind == EntityKind::Transaction)
+			.and_then(|entity| entity.id.clone())
+			.unwrap()
+	}
+
+	fn category_ref(&self, name: &str) -> Value {
+		json!({ "categoryId": self.category(name), "name": name })
+	}
+
+	fn import(&self, changes: Value) -> String {
+		let text = serde_json::to_string_pretty(&json!({
+			"format": "veritas.proposal",
+			"version": 1,
+			"basedOn": {
+				"budgetId": self.session.document_header().unwrap().budget_id,
+				"asOf": "2027-02-14T09:00:00Z",
+			},
+			"title": "Worked example",
+			"changes": changes,
+		}))
+		.unwrap();
+		self.session
+			.import_proposal(text, ProposalSource::Paste)
+			.unwrap()
+			.proposal_id
+	}
+
+	fn card(&self, proposal: &str) -> ProposalCard {
+		self.session
+			.proposal(proposal.to_owned(), TODAY.to_owned(), Vec::new())
+			.unwrap()
+			.cards
+			.remove(0)
+	}
+
+	fn approve(&self, proposal: &str, card: &ProposalCard) {
+		let ProposalApproval::Applied { .. } = self
+			.session
+			.approve_proposal_change(
+				proposal.to_owned(),
+				card.change_id.clone(),
+				Vec::new(),
+				card.fingerprint.clone(),
+				false,
+				TODAY.to_owned(),
+			)
+			.unwrap()
+		else {
+			panic!("the card applies on one click");
+		};
+	}
+
+	fn february(january_left: i64) -> Self {
+		let fixture = Fixture::new();
+		let (january, february) = (ym(2027, 1), ym(2027, 2));
+		fixture.row("2027-01-05", 3_000 + january_left, Some("Salary"));
+		fixture.budget(january, "Groceries", 3_000);
+		fixture.row("2027-02-01", 500_000, Some("Salary"));
+		fixture.budget(february, "Rent", 398_000 + january_left);
+		fixture.budget(february, "Fun money", 20_000);
+		fixture.budget(february, "Dining", 15_000);
+		fixture.budget(february, "Groceries", 40_000);
+		fixture.row("2027-02-03", -8_000, Some("Fun money"));
+		fixture.row("2027-02-04", -18_820, Some("Dining"));
+		fixture.row("2027-02-05", -41_000, Some("Groceries"));
+		assert_eq!(fixture.month(january).to_budget, january_left);
+		assert_eq!(fixture.month(february).to_budget, 27_000);
+		assert_eq!(fixture.month(february).income, 500_000);
+		assert_eq!(
+			fixture.figures(february, "Fun money"),
+			(20_000, -8_000, 12_000)
+		);
+		assert_eq!(
+			fixture.figures(february, "Dining"),
+			(15_000, -18_820, -3_820)
+		);
+		assert_eq!(
+			fixture.figures(february, "Groceries"),
+			(40_000, -41_000, 2_000)
+		);
+		fixture
+	}
+
+	fn dining_across_january_and_february(rollover: bool) -> (Self, String) {
+		let fixture = Fixture::new();
+		let (january, february) = (ym(2027, 1), ym(2027, 2));
+		fixture.row("2027-01-02", 500_000, Some("Salary"));
+		fixture.budget(january, "Rent", 481_000);
+		fixture.budget(january, "Dining", 10_000);
+		fixture.row("2027-01-10", -8_000, Some("Dining"));
+		if rollover {
+			fixture.carryover(january, "Dining");
+		}
+		fixture.row("2027-02-01", 500_000, Some("Salary"));
+		fixture.budget(february, "Rent", 467_000);
+		fixture.budget(february, "Dining", 15_000);
+		fixture.row("2027-02-05", -5_000, Some("Dining"));
+		let uncategorized = fixture.row("2027-01-20", -6_000, None);
+		assert_eq!(fixture.month(january).to_budget, 9_000);
+		assert_eq!(fixture.month(february).to_budget, 27_000);
+		assert_eq!(fixture.figures(january, "Dining"), (10_000, -8_000, 2_000));
+		assert_eq!(
+			fixture.figures(february, "Dining"),
+			(15_000, -5_000, 12_000)
+		);
+		(fixture, uncategorized)
+	}
+
+	fn cards(&self, proposal: &str) -> Vec<ProposalCard> {
+		self.session
+			.proposal(proposal.to_owned(), TODAY.to_owned(), Vec::new())
+			.unwrap()
+			.cards
+	}
+
+	fn move_money(
+		&self,
+		from: &Value,
+		to: &Value,
+		amount: &str,
+		month: &str,
+		expect: Value,
+	) -> String {
+		self.import(json!([{
+			"id": "m1", "op": "budget.move", "month": month,
+			"from": from, "to": to, "amount": amount,
+			"expect": expect, "reason": "Example."
+		}]))
+	}
+
+	fn categorize(&self, transaction: &str, category: &str, amount: &str) -> String {
+		self.import(json!([{
+			"id": "t1", "op": "transaction.categorize",
+			"transaction": { "transactionId": transaction },
+			"category": self.category_ref(category),
+			"expect": { "categoryId": null, "amount": amount },
+			"reason": "Example."
+		}]))
+	}
+}
+
+fn amount_of(value: &ProposalValue) -> i64 {
+	match value {
+		ProposalValue::Amount { amount } => *amount,
+		other => panic!("not an amount: {other:?}"),
+	}
+}
+
+fn text_of(value: &ProposalValue) -> &str {
+	match value {
+		ProposalValue::Text { text } => text,
+		other => panic!("not text: {other:?}"),
+	}
+}
+
+fn pair(card: &ProposalCard, subject: &str, label: &str) -> (i64, i64) {
+	let figure = card
+		.figures
+		.iter()
+		.find(|figure| figure.subject == subject && figure.label == label)
+		.unwrap_or_else(|| panic!("no {label} figure for {subject:?} on {:?}", card.figures));
+	(amount_of(&figure.before), amount_of(&figure.after))
+}
+
+fn kind_pair(card: &ProposalCard) -> (&str, &str) {
+	let figure = card
+		.figures
+		.iter()
+		.find(|figure| figure.label == "Kind")
+		.unwrap();
+	(text_of(&figure.before), text_of(&figure.after))
+}
+
+fn assert_notes(card: &ProposalCard, expected: &[&str]) {
+	let mut shown = card.notes.clone();
+	shown.sort();
+	let mut wanted: Vec<String> = expected.iter().map(|note| (*note).to_owned()).collect();
+	wanted.sort();
+	assert_eq!(shown, wanted);
+}
+
+fn to_budget(month: Month, before: i64, after: i64) -> ProposalToBudget {
+	ProposalToBudget {
+		month,
+		before,
+		after,
+	}
+}
+
+#[test]
+fn e7_categorizing_a_january_row_without_rollover_moves_february_to_budget_by_the_overspend() {
+	let (fixture, uncategorized) = Fixture::dining_across_january_and_february(false);
+	let id = fixture.categorize(&uncategorized, "Dining", "-60.00");
+	let card = fixture.card(&id);
+
+	assert_eq!(card.status, ProposalCardStatus::Ready);
+	assert!(card.approvable);
+	assert!(card.stale.is_empty());
+	assert_eq!(card.month, Some(ym(2027, 1)));
+	assert_eq!(pair(&card, "Dining", "Activity"), (-8_000, -14_000));
+	assert_eq!(pair(&card, "Dining", "Available"), (2_000, -4_000));
+	assert_eq!(
+		card.to_budget,
+		vec![
+			to_budget(ym(2027, 1), 9_000, 9_000),
+			to_budget(ym(2027, 2), 27_000, 23_000)
+		]
+	);
+	assert_notes(&card, &[PAST_MONTH, LATER_MONTHS]);
+	assert_eq!(
+		card.warnings,
+		vec!["Leaves Dining overspent by $40.00.".to_owned()]
+	);
+
+	fixture.approve(&id, &card);
+	assert_eq!(
+		fixture.figures(ym(2027, 1), "Dining"),
+		(10_000, -14_000, -4_000)
+	);
+	assert_eq!(fixture.month(ym(2027, 1)).to_budget, 9_000);
+	assert_eq!(fixture.month(ym(2027, 2)).to_budget, 23_000);
+	assert_eq!(fixture.month(ym(2027, 2)).overspent_last_month, -4_000);
+	assert_eq!(
+		fixture.figures(ym(2027, 2), "Dining"),
+		(15_000, -5_000, 10_000)
+	);
+}
+
+#[test]
+fn e8_the_same_row_with_rollover_on_leaves_to_budget_alone_in_both_months() {
+	let (fixture, uncategorized) = Fixture::dining_across_january_and_february(true);
+	let id = fixture.categorize(&uncategorized, "Dining", "-60.00");
+	let card = fixture.card(&id);
+
+	assert_eq!(card.status, ProposalCardStatus::Ready);
+	assert!(card.approvable);
+	assert_eq!(pair(&card, "Dining", "Activity"), (-8_000, -14_000));
+	assert_eq!(pair(&card, "Dining", "Available"), (2_000, -4_000));
+	assert!(card.to_budget.is_empty());
+	assert_notes(&card, &[NO_EFFECT, PAST_MONTH, LATER_MONTHS]);
+	assert_eq!(
+		card.warnings,
+		vec!["Leaves Dining overspent by $40.00.".to_owned()]
+	);
+
+	fixture.approve(&id, &card);
+	assert_eq!(fixture.month(ym(2027, 1)).to_budget, 9_000);
+	assert_eq!(fixture.month(ym(2027, 2)).to_budget, 27_000);
+	assert_eq!(fixture.month(ym(2027, 2)).overspent_last_month, 0);
+	assert_eq!(
+		fixture.figures(ym(2027, 2), "Dining"),
+		(15_000, -5_000, 6_000)
+	);
+}
+
+#[test]
+fn e9_categorizing_a_deposit_to_salary_raises_to_budget_and_is_large_for_both_reasons() {
+	let fixture = Fixture::february(0);
+	let deposit = fixture.row("2027-02-10", 300_000, None);
+	let id = fixture.categorize(&deposit, "Salary", "3000.00");
+	let card = fixture.card(&id);
+
+	assert_eq!(card.status, ProposalCardStatus::Ready);
+	assert!(card.approvable);
+	assert_eq!(kind_pair(&card), ("expense", "income"));
+	assert_eq!(
+		card.to_budget,
+		vec![to_budget(ym(2027, 2), 27_000, 327_000)]
+	);
+	assert_notes(&card, &[LATER_MONTHS]);
+	assert!(card.warnings.is_empty());
+	assert_eq!(card.large.len(), 2);
+	assert!(card.large.contains(&LARGE_SHARE.to_owned()));
+	assert!(card.large.contains(&LARGE_KIND.to_owned()));
+
+	fixture.approve(&id, &card);
+	assert_eq!(fixture.month(ym(2027, 2)).to_budget, 327_000);
+}
+
+fn refused(card: &ProposalCard) -> &str {
+	let ProposalCardStatus::Refused { message } = &card.status else {
+		panic!("expected a refusal, got {:?}", card.status);
+	};
+	message
+}
+
+const TO_BUDGET: fn() -> Value = || json!({ "toBudget": true });
+
+#[test]
+fn e1_covering_dining_from_fun_money_moves_no_to_budget_and_is_not_large() {
+	let fixture = Fixture::february(0);
+	let (fun, dining) = (
+		fixture.category_ref("Fun money"),
+		fixture.category_ref("Dining"),
+	);
+	let id = fixture.move_money(
+		&fun,
+		&dining,
+		"38.20",
+		"2027-02",
+		json!({ "fromAvailable": "120.00" }),
+	);
+	let card = fixture.card(&id);
+
+	assert_eq!(card.status, ProposalCardStatus::Ready);
+	assert!(card.approvable);
+	assert!(card.stale.is_empty());
+	assert_eq!(pair(&card, "Fun money", "Budgeted"), (20_000, 16_180));
+	assert_eq!(pair(&card, "Fun money", "Available"), (12_000, 8_180));
+	assert_eq!(pair(&card, "Dining", "Budgeted"), (15_000, 18_820));
+	assert_eq!(pair(&card, "Dining", "Available"), (-3_820, 0));
+	assert!(card.to_budget.is_empty());
+	assert_notes(&card, &[NO_EFFECT, LATER_MONTHS]);
+	assert!(card.warnings.is_empty());
+	assert!(card.large.is_empty());
+
+	fixture.approve(&id, &card);
+	assert_eq!(fixture.figures(ym(2027, 2), "Dining"), (18_820, -18_820, 0));
+	assert_eq!(fixture.month(ym(2027, 2)).to_budget, 27_000);
+}
+
+#[test]
+fn e2_moving_from_to_budget_into_dining_lowers_to_budget_by_the_amount() {
+	let fixture = Fixture::february(0);
+	let dining = fixture.category_ref("Dining");
+	let id = fixture.move_money(&TO_BUDGET(), &dining, "50.00", "2027-02", json!({}));
+	let card = fixture.card(&id);
+
+	assert_eq!(card.status, ProposalCardStatus::Ready);
+	assert!(card.approvable);
+	assert_eq!(pair(&card, "Dining", "Budgeted"), (15_000, 20_000));
+	assert_eq!(pair(&card, "Dining", "Available"), (-3_820, 1_180));
+	assert_eq!(card.to_budget, vec![to_budget(ym(2027, 2), 27_000, 22_000)]);
+	assert_notes(&card, &[LATER_MONTHS, UNCHECKED]);
+	assert!(card.warnings.is_empty());
+	assert!(card.large.is_empty());
+
+	fixture.approve(&id, &card);
+	assert_eq!(fixture.month(ym(2027, 2)).to_budget, 22_000);
+}
+
+#[test]
+fn e3_overbudgeting_from_to_budget_warns_for_february_and_is_large() {
+	let fixture = Fixture::february(0);
+	let dining = fixture.category_ref("Dining");
+	let id = fixture.move_money(&TO_BUDGET(), &dining, "300.00", "2027-02", json!({}));
+	let card = fixture.card(&id);
+
+	assert_eq!(card.status, ProposalCardStatus::Ready);
+	assert!(card.approvable);
+	assert_eq!(card.to_budget, vec![to_budget(ym(2027, 2), 27_000, -3_000)]);
+	assert_eq!(
+		card.warnings,
+		vec!["Leaves To Budget overbudgeted by $30.00 in February 2027.".to_owned()]
+	);
+	assert_eq!(card.large, vec![LARGE_SHARE.to_owned()]);
+}
+
+#[test]
+fn e4_moving_fun_money_to_to_budget_raises_to_budget_by_the_amount() {
+	let fixture = Fixture::february(0);
+	let fun = fixture.category_ref("Fun money");
+	let id = fixture.move_money(&fun, &TO_BUDGET(), "20.00", "2027-02", json!({}));
+	let card = fixture.card(&id);
+
+	assert_eq!(card.status, ProposalCardStatus::Ready);
+	assert!(card.approvable);
+	assert_eq!(pair(&card, "Fun money", "Budgeted"), (20_000, 18_000));
+	assert_eq!(pair(&card, "Fun money", "Available"), (12_000, 10_000));
+	assert_eq!(card.to_budget, vec![to_budget(ym(2027, 2), 27_000, 29_000)]);
+	assert!(card.warnings.is_empty());
+	assert!(card.large.is_empty());
+
+	fixture.approve(&id, &card);
+	assert_eq!(fixture.month(ym(2027, 2)).to_budget, 29_000);
+}
+
+#[test]
+fn e5_budget_set_replaces_the_cell_and_to_budget_follows_the_change_in_budgeted() {
+	let fixture = Fixture::february(0);
+	let groceries = fixture.category_ref("Groceries");
+	let id = fixture.import(json!([
+		{
+			"id": "up", "op": "budget.set", "month": "2027-02",
+			"category": groceries, "amount": "450.00", "reason": "Example."
+		},
+		{
+			"id": "down", "op": "budget.set", "month": "2027-02",
+			"category": groceries, "amount": "380.00", "reason": "Example."
+		}
+	]));
+	let cards = fixture.cards(&id);
+	let (up, down) = (&cards[0], &cards[1]);
+
+	assert_eq!(up.status, ProposalCardStatus::Ready);
+	assert_eq!(pair(up, "Groceries", "Budgeted"), (40_000, 45_000));
+	assert_eq!(pair(up, "Groceries", "Available"), (2_000, 7_000));
+	assert_eq!(up.to_budget, vec![to_budget(ym(2027, 2), 27_000, 22_000)]);
+	assert_notes(up, &[LATER_MONTHS, UNCHECKED]);
+	assert!(up.warnings.is_empty());
+
+	assert_eq!(down.status, ProposalCardStatus::Ready);
+	assert_eq!(pair(down, "Groceries", "Budgeted"), (40_000, 38_000));
+	assert_eq!(pair(down, "Groceries", "Available"), (2_000, 0));
+	assert_eq!(down.to_budget, vec![to_budget(ym(2027, 2), 27_000, 29_000)]);
+	assert!(down.warnings.is_empty());
+
+	fixture.approve(&id, up);
+	assert_eq!(
+		fixture.figures(ym(2027, 2), "Groceries"),
+		(45_000, -41_000, 7_000)
+	);
+	assert_eq!(fixture.month(ym(2027, 2)).to_budget, 22_000);
+}
+
+#[test]
+fn e13_a_goal_update_shows_the_goal_reads_and_no_to_budget_effect() {
+	let fixture = Fixture::february(0);
+	fixture.budget(ym(2027, 2), "Rent", 368_000);
+	fixture.perform(Command::CreateGoal {
+		name: "New car".to_owned(),
+		target: 150_000,
+		target_date: None,
+		icon: None,
+		color: None,
+	});
+	fixture.budget(ym(2027, 2), "New car", 30_000);
+	assert_eq!(fixture.month(ym(2027, 2)).to_budget, 27_000);
+	let goal = fixture
+		.session
+		.goals(TODAY.to_owned())
+		.unwrap()
+		.goals
+		.into_iter()
+		.find(|goal| goal.name == "New car")
+		.unwrap();
+	assert_eq!(
+		(goal.target, goal.available, goal.progress_percent),
+		(150_000, 30_000, 20)
+	);
+	let id = fixture.import(json!([{
+		"id": "g1", "op": "goal.update",
+		"goal": { "goalId": goal.id, "name": "New car" },
+		"target": "1800.00",
+		"expect": { "target": "1500.00", "targetDate": null },
+		"reason": "Example."
+	}]));
+	let card = fixture.card(&id);
+
+	assert_eq!(card.status, ProposalCardStatus::Ready);
+	assert!(card.approvable);
+	assert!(card.stale.is_empty());
+	assert_eq!(pair(&card, "New car", "Target"), (150_000, 180_000));
+	let progress = card
+		.figures
+		.iter()
+		.find(|figure| figure.label == "Progress")
+		.unwrap();
+	assert_eq!(text_of(&progress.before), "20%");
+	assert!(card.to_budget.is_empty());
+	assert_notes(&card, &[NO_EFFECT_GOAL]);
+	assert_eq!(card.large, vec![LARGE_SHARE.to_owned()]);
+
+	fixture.approve(&id, &card);
+	let updated = fixture
+		.session
+		.goals(TODAY.to_owned())
+		.unwrap()
+		.goals
+		.into_iter()
+		.find(|goal| goal.name == "New car")
+		.unwrap();
+	assert_eq!(
+		text_of(&progress.after),
+		format!("{}%", updated.progress_percent)
+	);
+}
+
+#[test]
+fn e14_when_january_and_february_both_go_negative_each_gets_its_own_warning() {
+	let fixture = Fixture::february(3_000);
+	let dining = fixture.category_ref("Dining");
+	let id = fixture.move_money(&TO_BUDGET(), &dining, "300.00", "2027-01", json!({}));
+	let card = fixture.card(&id);
+
+	assert_eq!(card.status, ProposalCardStatus::Ready);
+	assert!(card.approvable);
+	assert_eq!(card.month, Some(ym(2027, 1)));
+	assert_eq!(
+		card.to_budget,
+		vec![
+			to_budget(ym(2027, 1), 3_000, -27_000),
+			to_budget(ym(2027, 2), 27_000, -3_000)
+		]
+	);
+	assert_eq!(
+		card.warnings,
+		vec![
+			"Leaves To Budget overbudgeted by $270.00 in January 2027.".to_owned(),
+			"Leaves To Budget overbudgeted by $30.00 in February 2027.".to_owned()
+		]
+	);
+	assert_notes(&card, &[PAST_MONTH, LATER_MONTHS, UNCHECKED]);
+
+	fixture.approve(&id, &card);
+	assert_eq!(fixture.month(ym(2027, 1)).to_budget, -27_000);
+	assert_eq!(fixture.month(ym(2027, 2)).to_budget, -3_000);
+}
+
+#[test]
+fn e15_budget_set_on_an_income_category_is_refused() {
+	let fixture = Fixture::february(0);
+	let salary = fixture.category_ref("Salary");
+	let id = fixture.import(json!([{
+		"id": "s1", "op": "budget.set", "month": "2027-02",
+		"category": salary, "amount": "5000.00", "reason": "Example."
+	}]));
+	let card = fixture.card(&id);
+
+	assert_eq!(refused(&card), NO_INCOME_BUDGET);
+	assert!(!card.approvable);
+	assert!(card.figures.is_empty());
+	assert!(card.to_budget.is_empty());
+}
+
+#[test]
+fn e16_an_expect_on_a_to_budget_end_is_refused_but_to_budget_expect_is_accepted() {
+	let fixture = Fixture::february(0);
+	let (fun, dining) = (
+		fixture.category_ref("Fun money"),
+		fixture.category_ref("Dining"),
+	);
+	let from_available = fixture.move_money(
+		&TO_BUDGET(),
+		&dining,
+		"50.00",
+		"2027-02",
+		json!({ "fromAvailable": "270.00" }),
+	);
+	let to_budget_expect = fixture.move_money(
+		&TO_BUDGET(),
+		&dining,
+		"50.00",
+		"2027-02",
+		json!({ "toBudget": "270.00" }),
+	);
+	let to_available = fixture.move_money(
+		&fun,
+		&TO_BUDGET(),
+		"20.00",
+		"2027-02",
+		json!({ "toAvailable": "0.00" }),
+	);
+
+	let refused_from = fixture.card(&from_available);
+	assert_eq!(refused(&refused_from), FROM_TO_BUDGET_CHECK);
+	assert!(!refused_from.approvable);
+	assert!(refused_from.figures.is_empty());
+
+	let accepted = fixture.card(&to_budget_expect);
+	assert_eq!(accepted.status, ProposalCardStatus::Ready);
+	assert!(accepted.approvable);
+	assert!(accepted.stale.is_empty());
+	assert_eq!(
+		accepted.to_budget,
+		vec![to_budget(ym(2027, 2), 27_000, 22_000)]
+	);
+
+	let refused_to = fixture.card(&to_available);
+	assert_eq!(refused(&refused_to), TO_TO_BUDGET_CHECK);
+	assert!(!refused_to.approvable);
+	assert!(refused_to.figures.is_empty());
+}

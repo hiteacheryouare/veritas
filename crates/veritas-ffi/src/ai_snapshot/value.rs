@@ -9,6 +9,7 @@ pub(super) const VERSION: u32 = 1;
 /// are both written from this one value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Snapshot {
+	pub budget_id: Option<String>,
 	pub budget_name: Option<String>,
 	pub as_of: String,
 	pub as_of_date: String,
@@ -23,6 +24,7 @@ pub(super) struct Snapshot {
 	pub bills: Vec<Bill>,
 	pub net_profit: Vec<NetProfitMonth>,
 	pub transactions: Option<Transactions>,
+	pub append_instructions: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +32,19 @@ pub(super) struct Redaction {
 	pub hide_payees: bool,
 	pub hide_notes: bool,
 	pub amounts: AiSnapshotAmounts,
+	/// SNAP-0.8.4: how many the user chose, never which.
+	pub left_out_accounts: usize,
+	pub left_out_categories: usize,
+}
+
+impl Redaction {
+	pub(super) fn percent(&self) -> bool {
+		self.amounts == AiSnapshotAmounts::Percent
+	}
+
+	pub(super) fn leaves_out(&self) -> bool {
+		self.left_out_accounts + self.left_out_categories > 0
+	}
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,12 +151,14 @@ pub(super) struct Bill {
 	pub transfers_to: Option<Counterpart>,
 }
 
-/// The user's own account on the other side of a transfer.
+/// The user's own account on the other side of a transfer. A left-out one
+/// keeps only its type, and that only on a bill (SNAP-0.8.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Counterpart {
 	pub id: String,
 	pub name: String,
 	pub kind: Option<&'static str>,
+	pub left_out: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

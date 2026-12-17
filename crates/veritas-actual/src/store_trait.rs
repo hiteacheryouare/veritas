@@ -89,6 +89,16 @@ impl StoreTransaction for Writer<'_> {
 				delta.before.as_ref().and_then(|row| row.value.as_ref()),
 				delta.after.as_ref().and_then(|row| row.value.as_ref()),
 			),
+			Change::AiProposal(delta) => self.put_ai_proposal(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
+			Change::AiDecision(delta) => self.put_ai_decision(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value),
+				delta.after.as_ref().and_then(|row| row.value),
+			),
 			Change::CategoryEmoji(delta) => self.put_category_emoji(
 				&delta.key,
 				delta.before.as_ref().and_then(|row| row.value.as_ref()),

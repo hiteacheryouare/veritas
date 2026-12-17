@@ -1,12 +1,12 @@
 use serde_json::{Map, Value, json};
-use veritas_domain::Money;
+use veritas_domain::{CoreError, Money};
 
 use super::AiSnapshotAmounts;
 use super::conventions;
-use super::text::amount as amount_text;
+use super::text::Shown;
 use super::value::{
 	Account, Bill, BudgetMonth, Counterpart, Envelope, EnvelopeGroup, FORMAT, Figures, Goal, Line,
-	NetProfitMonth, Row, Snapshot, Transactions, VERSION,
+	NetProfitMonth, Row, Snapshot, Totals, Transactions, VERSION,
 };
 
 fn put(map: &mut Map<String, Value>, key: &str, value: Option<impl Into<Value>>) {
@@ -15,16 +15,44 @@ fn put(map: &mut Map<String, Value>, key: &str, value: Option<impl Into<Value>>)
 	}
 }
 
-struct Writer(AiSnapshotAmounts);
+struct Writer(Shown);
 
 impl Writer {
-	fn amount(&self, money: Money) -> Value {
-		Value::String(amount_text(money, self.0))
+	fn percent(&self) -> bool {
+		self.0.percent()
 	}
 
-	fn optional(&self, money: Option<Money>) -> Option<Value> {
-		money.map(|money| self.amount(money))
+	/// An amount that percentages only drops with no share (SNAP-7.10).
+	fn amount(&self, map: &mut Map<String, Value>, key: &str, money: Option<Money>) {
+		if !self.percent() {
+			put(map, key, money.map(|money| self.0.amount(money)));
+		}
 	}
+
+	/// An amount, or its share of `base` under `{key}Share`. A share whose
+	/// base is at or below 0 is absent (SNAP-7.9).
+	fn figure(
+		&self,
+		map: &mut Map<String, Value>,
+		key: &str,
+		money: Money,
+		base: Money,
+	) -> Result<(), CoreError> {
+		put(map, &self.0.key(key), self.0.of(money, base)?);
+		Ok(())
+	}
+}
+
+/// SNAP-7.10: a transaction or line shows which way money went, never how much.
+fn direction(map: &mut Map<String, Value>, money: Money) {
+	let way = if money.is_negative() {
+		Some("out")
+	} else if money.minor() > 0 {
+		Some("in")
+	} else {
+		None
+	};
+	put(map, "direction", way);
 }
 
 fn pair(id: &str, name: &str) -> Value {
@@ -39,19 +67,30 @@ fn named(id: &Option<String>, name: &Option<String>) -> Option<Value> {
 	}
 }
 
-fn counterpart(counterpart: &Counterpart) -> Value {
+/// SNAP-0.8.1: a left-out account is `{"leftOut": true}`. A bill keeps its
+/// type, which C-21 needs to say whether the payment is spending.
+fn counterpart(counterpart: &Counterpart, keep_type: bool) -> Value {
 	let mut map = Map::new();
+	if counterpart.left_out {
+		map.insert("leftOut".to_owned(), json!(true));
+		if keep_type {
+			put(&mut map, "type", counterpart.kind);
+		}
+		return Value::Object(map);
+	}
 	map.insert("id".to_owned(), json!(counterpart.id));
 	map.insert("name".to_owned(), json!(counterpart.name));
 	put(&mut map, "type", counterpart.kind);
 	Value::Object(map)
 }
 
-pub(super) fn render(snapshot: &Snapshot) -> Result<String, serde_json::Error> {
-	let w = Writer(snapshot.redaction.amounts);
+pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
+	let w = Writer(Shown(snapshot.redaction.amounts));
+	let assets = snapshot.totals.assets;
 	let mut root = Map::new();
 	root.insert("format".to_owned(), json!(FORMAT));
 	root.insert("version".to_owned(), json!(VERSION));
+	put(&mut root, "budgetId", snapshot.budget_id.clone());
 	put(&mut root, "budgetName", snapshot.budget_name.clone());
 	root.insert("asOf".to_owned(), json!(snapshot.as_of));
 	root.insert("asOfDate".to_owned(), json!(snapshot.as_of_date));
@@ -71,20 +110,26 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, serde_json::Error> {
 		snapshot
 			.accounts
 			.iter()
-			.map(|item| account(&w, item))
-			.collect(),
+			.map(|item| account(&w, item, &snapshot.totals))
+			.collect::<Result<_, _>>()?,
 	);
-	root.insert(
-		"totals".to_owned(),
-		json!({
-			"assets": w.amount(snapshot.totals.assets),
-			"liabilities": w.amount(snapshot.totals.liabilities),
-			"netWorth": w.amount(snapshot.totals.net_worth),
-		}),
-	);
+	let mut totals = Map::new();
+	w.amount(&mut totals, "assets", Some(assets));
+	w.figure(
+		&mut totals,
+		"liabilities",
+		snapshot.totals.liabilities,
+		assets,
+	)?;
+	w.figure(&mut totals, "netWorth", snapshot.totals.net_worth, assets)?;
+	root.insert("totals".to_owned(), Value::Object(totals));
 	root.insert(
 		"months".to_owned(),
-		snapshot.months.iter().map(|item| month(&w, item)).collect(),
+		snapshot
+			.months
+			.iter()
+			.map(|item| month(&w, item))
+			.collect::<Result<_, _>>()?,
 	);
 	root.insert(
 		"goals".to_owned(),
@@ -103,12 +148,13 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, serde_json::Error> {
 			.net_profit
 			.iter()
 			.map(|item| net_profit(&w, item))
-			.collect(),
+			.collect::<Result<_, _>>()?,
 	);
 	if let Some(list) = &snapshot.transactions {
 		root.insert("transactions".to_owned(), transactions(&w, list));
 	}
 	serde_json::to_string_pretty(&Value::Object(root))
+		.map_err(|error| CoreError::Internal(format!("the snapshot didn't write as JSON: {error}")))
 }
 
 fn redaction(snapshot: &Snapshot) -> Value {
@@ -130,73 +176,107 @@ fn redaction(snapshot: &Snapshot) -> Value {
 			map.insert("rounding".to_owned(), json!("nearest"));
 			map.insert("unit".to_owned(), json!(100));
 		}
+		AiSnapshotAmounts::Percent => {
+			map.insert("rounding".to_owned(), json!("percent"));
+		}
 	}
+	map.insert(
+		"leftOut".to_owned(),
+		json!({
+			"accounts": snapshot.redaction.left_out_accounts,
+			"categories": snapshot.redaction.left_out_categories,
+			"transactions": snapshot.transactions.is_none(),
+		}),
+	);
 	Value::Object(map)
 }
 
-fn account(w: &Writer, account: &Account) -> Value {
+/// SNAP-7.10: a balance is a share of assets when it is 0 or more, and of
+/// liabilities when it is owed.
+fn account(w: &Writer, account: &Account, totals: &Totals) -> Result<Value, CoreError> {
 	let mut map = Map::new();
 	map.insert("id".to_owned(), json!(account.id));
 	map.insert("name".to_owned(), json!(account.name));
 	map.insert("type".to_owned(), json!(account.kind));
 	put(&mut map, "label", account.label);
-	map.insert("balance".to_owned(), w.amount(account.balance));
+	let base = if account.balance.is_negative() {
+		totals.liabilities
+	} else {
+		totals.assets
+	};
+	w.figure(&mut map, "balance", account.balance, base)?;
 	map.insert("closed".to_owned(), json!(account.closed));
 	map.insert("deleted".to_owned(), json!(account.deleted));
-	Value::Object(map)
+	Ok(Value::Object(map))
 }
 
-fn figures(w: &Writer, map: &mut Map<String, Value>, figures: &Figures) {
+fn figures(
+	w: &Writer,
+	map: &mut Map<String, Value>,
+	figures: &Figures,
+	base: Money,
+) -> Result<(), CoreError> {
 	match figures {
 		Figures::Expense {
 			budgeted,
 			activity,
 			available,
 		} => {
-			map.insert("budgeted".to_owned(), w.amount(*budgeted));
-			map.insert("activity".to_owned(), w.amount(*activity));
-			map.insert("available".to_owned(), w.amount(*available));
+			w.figure(map, "budgeted", *budgeted, base)?;
+			w.figure(map, "activity", *activity, base)?;
+			w.figure(map, "available", *available, base)
 		}
-		Figures::Income { received } => {
-			map.insert("received".to_owned(), w.amount(*received));
-		}
+		Figures::Income { received } => w.figure(map, "received", *received, base),
 	}
 }
 
-fn month(w: &Writer, month: &BudgetMonth) -> Value {
-	json!({
-		"month": month.month,
-		"toBudget": w.amount(month.to_budget),
-		"budgetIncome": w.amount(month.budget_income),
-		"fromLastMonth": w.amount(month.from_last_month),
-		"overspentLastMonth": w.amount(month.overspent_last_month),
-		"budgeted": w.amount(month.budgeted),
-		"forNextMonth": w.amount(month.for_next_month),
-		"activity": w.amount(month.activity),
-		"available": w.amount(month.available),
-		"groups": month.groups.iter().map(|item| group(w, item)).collect::<Vec<_>>(),
-	})
+fn month(w: &Writer, month: &BudgetMonth) -> Result<Value, CoreError> {
+	let base = month.budget_income;
+	let mut map = Map::new();
+	map.insert("month".to_owned(), json!(month.month));
+	w.figure(&mut map, "toBudget", month.to_budget, base)?;
+	w.amount(&mut map, "budgetIncome", Some(base));
+	w.figure(&mut map, "fromLastMonth", month.from_last_month, base)?;
+	w.figure(
+		&mut map,
+		"overspentLastMonth",
+		month.overspent_last_month,
+		base,
+	)?;
+	w.figure(&mut map, "budgeted", month.budgeted, base)?;
+	w.figure(&mut map, "forNextMonth", month.for_next_month, base)?;
+	w.figure(&mut map, "activity", month.activity, base)?;
+	w.figure(&mut map, "available", month.available, base)?;
+	map.insert(
+		"groups".to_owned(),
+		month
+			.groups
+			.iter()
+			.map(|item| group(w, item, base))
+			.collect::<Result<_, _>>()?,
+	);
+	Ok(Value::Object(map))
 }
 
-fn group(w: &Writer, group: &EnvelopeGroup) -> Value {
+fn group(w: &Writer, group: &EnvelopeGroup, base: Money) -> Result<Value, CoreError> {
 	let mut map = Map::new();
 	map.insert("id".to_owned(), json!(group.id));
 	map.insert("name".to_owned(), json!(group.name));
 	map.insert("hidden".to_owned(), json!(group.hidden));
 	map.insert("isIncome".to_owned(), json!(group.is_income));
-	figures(w, &mut map, &group.figures);
+	figures(w, &mut map, &group.figures, base)?;
 	map.insert(
 		"envelopes".to_owned(),
 		group
 			.envelopes
 			.iter()
-			.map(|item| envelope(w, item))
-			.collect(),
+			.map(|item| envelope(w, item, base))
+			.collect::<Result<_, _>>()?,
 	);
-	Value::Object(map)
+	Ok(Value::Object(map))
 }
 
-fn envelope(w: &Writer, envelope: &Envelope) -> Value {
+fn envelope(w: &Writer, envelope: &Envelope, base: Money) -> Result<Value, CoreError> {
 	let mut map = Map::new();
 	map.insert("id".to_owned(), json!(envelope.id));
 	map.insert("name".to_owned(), json!(envelope.name));
@@ -209,8 +289,8 @@ fn envelope(w: &Writer, envelope: &Envelope) -> Value {
 	}
 	map.insert("kind".to_owned(), json!(envelope.kind));
 	map.insert("rollover".to_owned(), json!(envelope.rollover));
-	figures(w, &mut map, &envelope.figures);
-	Value::Object(map)
+	figures(w, &mut map, &envelope.figures, base)?;
+	Ok(Value::Object(map))
 }
 
 fn goal(w: &Writer, goal: &Goal) -> Value {
@@ -219,17 +299,13 @@ fn goal(w: &Writer, goal: &Goal) -> Value {
 	map.insert("categoryId".to_owned(), json!(goal.category_id));
 	map.insert("name".to_owned(), json!(goal.name));
 	map.insert("state".to_owned(), json!(goal.state));
-	map.insert("target".to_owned(), w.amount(goal.target));
+	w.amount(&mut map, "target", Some(goal.target));
 	put(&mut map, "reachedMonth", goal.reached_month.clone());
 	put(&mut map, "closedMonth", goal.closed_month.clone());
-	put(&mut map, "available", w.optional(goal.available));
+	w.amount(&mut map, "available", goal.available);
 	put(&mut map, "targetDate", goal.target_date.clone());
 	put(&mut map, "progressPercent", goal.progress_percent);
-	put(
-		&mut map,
-		"suggestedMonthly",
-		w.optional(goal.suggested_monthly),
-	);
+	w.amount(&mut map, "suggestedMonthly", goal.suggested_monthly);
 	put(&mut map, "monthsLeft", goal.months_left);
 	put(&mut map, "pace", goal.pace);
 	Value::Object(map)
@@ -243,10 +319,13 @@ fn bill(w: &Writer, bill: &Bill) -> Value {
 	map.insert("date".to_owned(), json!(bill.date));
 	map.insert("status".to_owned(), json!(bill.status));
 	put(&mut map, "missedCount", bill.missed_count);
-	map.insert(
-		"amount".to_owned(),
-		w.optional(bill.amount).unwrap_or(Value::Null),
-	);
+	if !w.percent() {
+		map.insert(
+			"amount".to_owned(),
+			bill.amount
+				.map_or(Value::Null, |money| json!(w.0.amount(money))),
+		);
+	}
 	put(&mut map, "amountKind", bill.amount_kind);
 	map.insert("direction".to_owned(), json!(bill.direction));
 	put(&mut map, "account", named(&bill.account_id, &bill.account));
@@ -254,23 +333,26 @@ fn bill(w: &Writer, bill: &Bill) -> Value {
 	put(
 		&mut map,
 		"transfersTo",
-		bill.transfers_to.as_ref().map(counterpart),
+		bill.transfers_to
+			.as_ref()
+			.map(|other| counterpart(other, true)),
 	);
 	Value::Object(map)
 }
 
-fn net_profit(w: &Writer, month: &NetProfitMonth) -> Value {
-	json!({
-		"month": month.month,
-		"partial": month.partial,
-		"income": w.amount(month.income),
-		"expenses": w.amount(month.expenses),
-		"netProfit": w.amount(month.net_profit),
-		"debtPaydown": w.amount(month.debt_paydown),
-		"savings": w.amount(month.savings),
-		"netCashFlow": w.amount(month.net_cash_flow),
-		"unreviewed": w.amount(month.unreviewed),
-	})
+fn net_profit(w: &Writer, month: &NetProfitMonth) -> Result<Value, CoreError> {
+	let base = month.income;
+	let mut map = Map::new();
+	map.insert("month".to_owned(), json!(month.month));
+	map.insert("partial".to_owned(), json!(month.partial));
+	w.amount(&mut map, "income", Some(base));
+	w.figure(&mut map, "expenses", month.expenses, base)?;
+	w.figure(&mut map, "netProfit", month.net_profit, base)?;
+	w.figure(&mut map, "debtPaydown", month.debt_paydown, base)?;
+	w.figure(&mut map, "savings", month.savings, base)?;
+	w.figure(&mut map, "netCashFlow", month.net_cash_flow, base)?;
+	w.figure(&mut map, "unreviewed", month.unreviewed, base)?;
+	Ok(Value::Object(map))
 }
 
 fn transactions(w: &Writer, transactions: &Transactions) -> Value {
@@ -303,7 +385,10 @@ fn row(w: &Writer, row: &Row) -> Value {
 	map.insert("id".to_owned(), json!(row.id));
 	map.insert("date".to_owned(), json!(row.date));
 	map.insert("account".to_owned(), pair(&row.account_id, &row.account));
-	map.insert("amount".to_owned(), w.amount(row.amount));
+	w.amount(&mut map, "amount", Some(row.amount));
+	if w.percent() {
+		direction(&mut map, row.amount);
+	}
 	put(&mut map, "payee", named(&row.payee_id, &row.payee));
 	map.insert(
 		"category".to_owned(),
@@ -316,14 +401,12 @@ fn row(w: &Writer, row: &Row) -> Value {
 	put(
 		&mut map,
 		"transferTo",
-		row.transfer_to.as_ref().map(counterpart),
+		row.transfer_to
+			.as_ref()
+			.map(|other| counterpart(other, false)),
 	);
 	put(&mut map, "adjustment", row.adjustment);
-	put(
-		&mut map,
-		"splitDifference",
-		w.optional(row.split_difference),
-	);
+	w.amount(&mut map, "splitDifference", row.split_difference);
 	if !row.lines.is_empty() {
 		map.insert(
 			"lines".to_owned(),
@@ -335,7 +418,10 @@ fn row(w: &Writer, row: &Row) -> Value {
 
 fn line(w: &Writer, line: &Line) -> Value {
 	let mut map = Map::new();
-	map.insert("amount".to_owned(), w.amount(line.amount));
+	w.amount(&mut map, "amount", Some(line.amount));
+	if w.percent() {
+		direction(&mut map, line.amount);
+	}
 	put(&mut map, "payee", named(&line.payee_id, &line.payee));
 	map.insert(
 		"category".to_owned(),
@@ -348,7 +434,9 @@ fn line(w: &Writer, line: &Line) -> Value {
 	put(
 		&mut map,
 		"transferTo",
-		line.transfer_to.as_ref().map(counterpart),
+		line.transfer_to
+			.as_ref()
+			.map(|other| counterpart(other, false)),
 	);
 	Value::Object(map)
 }

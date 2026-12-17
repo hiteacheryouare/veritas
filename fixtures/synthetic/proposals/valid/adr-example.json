@@ -1,0 +1,31 @@
+{
+	"format": "veritas.proposal",
+	"version": 1,
+	"basedOn": {
+		"budgetId": "4b9c3f1e-0000-4000-8000-000000000001",
+		"asOf": "2026-12-05T14:02:11Z"
+	},
+	"title": "Cover December dining",
+	"changes": [
+		{
+			"id": "c2",
+			"op": "budget.move",
+			"month": "2026-12",
+			"from": {
+				"categoryId": "cat-fun",
+				"name": "Fun money"
+			},
+			"to": {
+				"categoryId": "cat-dining",
+				"name": "Dining out"
+			},
+			"amount": "40.00",
+			"expect": {
+				"fromAvailable": "120.00",
+				"toAvailable": "-38.20",
+				"toBudget": "0.00"
+			},
+			"reason": "Dining is 38.20 over; Fun money has 120.00 left."
+		}
+	]
+}

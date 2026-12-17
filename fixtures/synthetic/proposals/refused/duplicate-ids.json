@@ -1,0 +1,27 @@
+{
+	"format": "veritas.proposal",
+	"version": 1,
+	"basedOn": {
+		"budgetId": "4b9c3f1e-0000-4000-8000-000000000001",
+		"asOf": "2026-12-05T14:02:11Z"
+	},
+	"title": "Cover December dining",
+	"changes": [
+		{
+			"id": "c4",
+			"op": "goal.create",
+			"name": "Summer trip",
+			"target": "1800.00",
+			"targetDate": "2027-06-30",
+			"reason": "You mentioned a trip in June."
+		},
+		{
+			"id": "c4",
+			"op": "goal.create",
+			"name": "Summer trip",
+			"target": "1800.00",
+			"targetDate": "2027-06-30",
+			"reason": "You mentioned a trip in June."
+		}
+	]
+}

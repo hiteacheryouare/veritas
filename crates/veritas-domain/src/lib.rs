@@ -15,6 +15,7 @@ mod kinds;
 mod model;
 mod money;
 mod new_budget;
+mod proposal;
 mod scenario;
 mod sha256;
 mod store;
@@ -44,6 +45,10 @@ pub use kinds::{AccountKind, BudgetType, CategoryKind, GoalStatus, TransactionKi
 pub use model::*;
 pub use money::Money;
 pub use new_budget::{LoanTerms, NewAccount, NewAccountKind, NewBudget, NumberFormat, NumberStyle};
+pub use proposal::{
+	AiDecisionRow, AiProposal, AiProposalDecision, AiProposalRow, ProposalChangeKey,
+	ProposalDecision, ProposalSource,
+};
 pub use scenario::{Cadence, IncomeDelta, Scenario, ScenarioChange, ScenarioEvent};
 pub use sha256::{sha256, sha256_hex};
 pub use store::{Store, StoreTransaction};

@@ -5,10 +5,11 @@
 use std::collections::BTreeMap;
 
 use crate::{
-	AccountGroupId, AccountId, AccountIdentity, AccountKind, BudgetType, CategoryEmoji,
-	CategoryGroupId, CategoryId, CategoryKind, CivilDate, CustomReportId, DashboardPageId, GoalId,
-	GoalStatus, ImportSource, LoanPaymentPartId, Money, PayeeId, RuleId, Scenario, ScenarioId,
-	ScheduleId, TagId, TransactionId, WidgetId, YearMonth,
+	AccountGroupId, AccountId, AccountIdentity, AccountKind, AiProposal, AiProposalDecision,
+	BudgetType, CategoryEmoji, CategoryGroupId, CategoryId, CategoryKind, CivilDate,
+	CustomReportId, DashboardPageId, GoalId, GoalStatus, ImportSource, LoanPaymentPartId, Money,
+	PayeeId, ProposalChangeKey, ProposalId, RuleId, Scenario, ScenarioId, ScheduleId, TagId,
+	TransactionId, WidgetId, YearMonth,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -490,6 +491,10 @@ pub struct BudgetData {
 	pub category_emoji: BTreeMap<CategoryId, CategoryEmoji>,
 	/// `veritas_import_source` (D86): where each imported row came from.
 	pub import_sources: BTreeMap<TransactionId, ImportSource>,
+	/// `ai_proposals` (D87): proposals taken in from an outside AI.
+	pub ai_proposals: BTreeMap<ProposalId, AiProposal>,
+	/// `ai_proposal_decisions` (D87): the person's decision on each change; no entry is pending.
+	pub ai_decisions: BTreeMap<ProposalChangeKey, AiProposalDecision>,
 }
 
 impl BudgetData {
@@ -531,6 +536,8 @@ impl BudgetData {
 			account_identities: BTreeMap::new(),
 			category_emoji: BTreeMap::new(),
 			import_sources: BTreeMap::new(),
+			ai_proposals: BTreeMap::new(),
+			ai_decisions: BTreeMap::new(),
 		}
 	}
 

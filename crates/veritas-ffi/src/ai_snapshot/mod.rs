@@ -31,10 +31,12 @@ pub enum AiSnapshotAmounts {
 	/// To the nearest 10 in the budget's currency, halves away from zero.
 	RoundTo10,
 	RoundTo100,
+	/// v62. No amounts: shares of one base per section (SNAP-7.8 to 7.15).
+	Percent,
 }
 
 /// v44. What a snapshot hides and how much it lists.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct AiSnapshotOptions {
 	/// Payee names become "Payee 1", "Payee 2"; ids stay.
 	pub hide_payees: bool,
@@ -44,6 +46,12 @@ pub struct AiSnapshotOptions {
 	/// Transactions from the first day of the month this many months back
 	/// (1 is this month) through today. `None` leaves the list out.
 	pub transaction_months: Option<u32>,
+	/// v62. Accounts left out by id (SNAP-0.8.1).
+	pub left_out_account_ids: Vec<String>,
+	/// v62. Categories left out by id (SNAP-0.8.2).
+	pub left_out_category_ids: Vec<String>,
+	/// v62. Appends the Veritas Proposal instructions to the Markdown.
+	pub append_instructions: bool,
 }
 
 /// v44. A snapshot written both ways from one value.
@@ -66,6 +74,9 @@ pub fn ai_snapshot_defaults() -> AiSnapshotOptions {
 		hide_notes: true,
 		amounts: AiSnapshotAmounts::Exact,
 		transaction_months: Some(3),
+		left_out_account_ids: Vec::new(),
+		left_out_category_ids: Vec::new(),
+		append_instructions: false,
 	}
 }
 
@@ -79,13 +90,13 @@ fn as_of(text: &str) -> Result<(), CoreError> {
 		})
 }
 
-pub(crate) fn export<B: veritas_session::Backend>(
+fn redacted<B: veritas_session::Backend>(
 	session: &mut veritas_session::Session<B>,
 	options: &AiSnapshotOptions,
 	today: veritas_domain::CivilDate,
 	as_of_text: &str,
 	cap: usize,
-) -> Result<AiSnapshotExport, CoreError> {
+) -> Result<value::Snapshot, CoreError> {
 	as_of(as_of_text)?;
 	if let Some(months) = options.transaction_months
 		&& !(1..=MAX_TRANSACTION_MONTHS).contains(&months)
@@ -96,9 +107,33 @@ pub(crate) fn export<B: veritas_session::Backend>(
 	}
 	let mut snapshot = build::build(session, options, today, as_of_text, cap)?;
 	redact::apply(&mut snapshot)?;
-	let json = json::render(&snapshot).map_err(|error| {
-		CoreError::Internal(format!("the snapshot didn't write as JSON: {error}"))
-	})?;
+	Ok(snapshot)
+}
+
+/// The bridge's copy: the snapshot JSON and its SNAP-0.10 notices.
+pub(crate) fn export_for_bridge<B: veritas_session::Backend>(
+	session: &mut veritas_session::Session<B>,
+	options: &AiSnapshotOptions,
+	today: veritas_domain::CivilDate,
+	as_of_text: &str,
+	cap: usize,
+) -> Result<(String, serde_json::Value), CoreError> {
+	let snapshot = redacted(session, options, today, as_of_text, cap)?;
+	Ok((
+		json::render(&snapshot)?,
+		conventions::bridge_notices(&snapshot),
+	))
+}
+
+pub(crate) fn export<B: veritas_session::Backend>(
+	session: &mut veritas_session::Session<B>,
+	options: &AiSnapshotOptions,
+	today: veritas_domain::CivilDate,
+	as_of_text: &str,
+	cap: usize,
+) -> Result<AiSnapshotExport, CoreError> {
+	let snapshot = redacted(session, options, today, as_of_text, cap)?;
+	let json = json::render(&snapshot)?;
 	let listed = snapshot
 		.transactions
 		.as_ref()
@@ -109,7 +144,7 @@ pub(crate) fn export<B: veritas_session::Backend>(
 		.map_or(0, |list| list.total_matching);
 	Ok(AiSnapshotExport {
 		json,
-		markdown: markdown::render(&snapshot),
+		markdown: markdown::render(&snapshot)?,
 		transactions_listed: u32::try_from(listed).unwrap_or(u32::MAX),
 		transactions_in_range: u32::try_from(in_range).unwrap_or(u32::MAX),
 	})

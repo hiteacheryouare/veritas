@@ -10,6 +10,8 @@ members = [
 	"crates/veritas-forecast",
 	"crates/veritas-session",
 	"crates/veritas-ffi",
+	"crates/veritas-bridge",
+	"crates/veritas-mcp",
 	"tools/shadow",
 	"xtask",
 ]
@@ -33,6 +35,8 @@ proptest = "1.12.0"
 # D47: Ryan approved it for rule `matches` conditions.
 regex = "1.13.1"
 rusqlite = { version = "0.41.1", features = ["bundled"] }
+# D87: the proposal format's strict types (`deny_unknown_fields`).
+serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2.0.21"
 uuid = { version = "1.29.2", default-features = false, features = ["std", "v4"] }

@@ -1,0 +1,25 @@
+[package]
+name = "veritas-bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# What passes between Veritas and an outside AI (D87): the Veritas Proposal
+# format, the bridge's read model and folder layout, and the text rules both
+# sides apply. The app (through veritas-ffi) and the veritas-mcp helper share
+# it, so it must stay free of the session, the store and UniFFI.
+
+[dependencies]
+veritas-domain = { path = "../veritas-domain" }
+veritas-providers = { path = "../veritas-providers" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+regex.workspace = true
+
+[lints]
+workspace = true

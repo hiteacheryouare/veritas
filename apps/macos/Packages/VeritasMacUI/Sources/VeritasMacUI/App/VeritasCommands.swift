@@ -140,6 +140,8 @@ struct VeritasCommands: Commands {
 					.keyboardShortcut(KeyEquivalent(Character(String(screen.shortcutNumber ?? 0))))
 					.disabled(!isOpen || pageCovered)
 			}
+			Button(Screen.proposals.title) { model?.go(to: .screen(.proposals)) }
+				.disabled(!isOpen || pageCovered)
 			Divider()
 			Button("Previous Month") { step(back: true) }
 				.keyboardShortcut(.leftArrow, modifiers: .command)

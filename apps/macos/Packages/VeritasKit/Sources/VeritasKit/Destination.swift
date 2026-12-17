@@ -7,6 +7,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 	case bills
 	case rules
 	case goals
+	case proposals
 	case reports
 	case netProfit
 	case sankey
@@ -28,6 +29,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 		case .bills: "Bills"
 		case .rules: "Rules"
 		case .goals: "Goals"
+		case .proposals: "Proposals"
 		case .reports: "Reports"
 		case .netProfit: "Net Profit"
 		case .sankey: "Sankey"

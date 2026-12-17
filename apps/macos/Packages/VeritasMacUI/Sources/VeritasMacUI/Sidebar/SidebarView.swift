@@ -4,8 +4,8 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// Budget, Accounts with their balances, Bills, Goals, Reports and Insights,
-/// with Settings kept at the bottom.
+/// The sections in the order Settings gives them, Accounts with their balances,
+/// then Proposals, with Settings kept at the bottom.
 ///
 /// A native sidebar list, so arrows, type-select, Home and End, Page keys,
 /// scrolling to the selection, one Tab stop and VoiceOver's rows are the
@@ -77,6 +77,7 @@ struct SidebarView: View {
 					}
 				}
 			}
+			SectionRow(screen: .proposals, current: listCurrent, badge: model.pendingProposalChanges)
 			if !pinned.isEmpty {
 				PinnedRows(items: pinned, selected: activePin, model: model)
 			}
@@ -199,6 +200,7 @@ struct NoSystemHighlight: NSViewRepresentable {
 private struct SectionRow: View {
 	let screen: Screen
 	let current: Destination?
+	var badge = 0
 
 	/// The row marks its own screen and the pages that belong to it, such as
 	/// Net Profit under Reports. An account is marked in the account list.
@@ -213,6 +215,7 @@ private struct SectionRow: View {
 			.foregroundStyle(Color.textPrimary)
 			.fontWeight(isCurrent ? .medium : .regular)
 			.modifier(CurrentRowFill(isCurrent: isCurrent))
+			.badge(badge)
 			.tag(SidebarRow.destination(.screen(screen)))
 			.accessibilityIdentifier("sidebar.\(screen.rawValue)")
 	}

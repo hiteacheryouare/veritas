@@ -684,6 +684,9 @@ fn budget_put(data: &BudgetData) -> Put {
 		account_identities,
 		category_emoji,
 		import_sources,
+		// The inbox is the person's working queue, not budget data: export-1 leaves it out.
+		ai_proposals: _,
+		ai_decisions: _,
 	} = data;
 	let mut out = Map::new();
 	let mut add = |key: &str, value: Value| {
@@ -915,6 +918,8 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			"transaction",
 			&here("import_sources"),
 		)?,
+		ai_proposals: BTreeMap::new(),
+		ai_decisions: BTreeMap::new(),
 	})
 }
 

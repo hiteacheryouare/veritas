@@ -4,12 +4,13 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use rusqlite::types::Value;
 use rusqlite::{OptionalExtension, Transaction as SqlTransaction, params_from_iter};
 use veritas_domain::{
-	Account, AccountGroup, AccountId, AccountIdentity, AccountKind, AccountMeta, BudgetCell,
-	BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup, CategoryId, CategoryKind,
-	CategoryMeta, CivilDate, CoreError, CustomReportRow, DashboardPage, Goal, GoalStatus,
-	ImportSource, IncomeDelta, LoanPaymentPart, MigrationApplied, Money, Payee, PayeeId, Rule,
-	RuleStage, Scenario, ScenarioChange, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta,
-	SplitRole, Tag, Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
+	Account, AccountGroup, AccountId, AccountIdentity, AccountKind, AccountMeta, AiProposal,
+	BudgetCell, BudgetType, Cadence, Category, CategoryEmoji, CategoryGroup, CategoryId,
+	CategoryKind, CategoryMeta, CivilDate, CoreError, CustomReportRow, DashboardPage, Goal,
+	GoalStatus, ImportSource, IncomeDelta, LoanPaymentPart, MigrationApplied, Money, Payee,
+	PayeeId, ProposalChangeKey, ProposalDecision, ProposalId, Rule, RuleStage, Scenario,
+	ScenarioChange, Schedule, ScheduleId, ScheduleJsonPaths, ScheduleMeta, SplitRole, Tag,
+	Transaction, TransactionId, TransactionMeta, Widget, WidgetOverride, YearMonth,
 };
 use veritas_domain::{FormatPrefs, SettingKey};
 
@@ -279,6 +280,14 @@ fn import_source_columns(row: &ImportSource) -> Columns {
 		("external_id", opt_text(row.external_id.as_deref())),
 		("fingerprint", opt_text(row.fingerprint.as_deref())),
 		("batch_id", owned(&row.batch)),
+	]
+}
+
+fn ai_proposal_columns(row: &AiProposal) -> Columns {
+	vec![
+		("source", owned(row.source.id())),
+		("received_at", Value::Integer(row.received_at)),
+		("text", owned(&row.text)),
 	]
 }
 
@@ -1199,6 +1208,54 @@ impl<'conn> Writer<'conn> {
 			after,
 			import_source_columns,
 		)
+	}
+
+	pub fn put_ai_proposal(
+		&mut self,
+		id: &ProposalId,
+		before: Option<&AiProposal>,
+		after: Option<&AiProposal>,
+	) -> Result<(), CoreError> {
+		self.put_veritas(
+			"veritas_ai_proposal",
+			"id",
+			id.as_str(),
+			before,
+			after,
+			ai_proposal_columns,
+		)
+	}
+
+	pub fn put_ai_decision(
+		&mut self,
+		key: &ProposalChangeKey,
+		before: Option<ProposalDecision>,
+		after: Option<ProposalDecision>,
+	) -> Result<(), CoreError> {
+		let table = "veritas_ai_proposal_decision";
+		let id = [
+			("proposal_id", owned(key.proposal.as_str())),
+			("change_id", owned(&key.change)),
+		];
+		let columns = |decision: ProposalDecision| vec![("decision", owned(decision.id()))];
+		match (before, after) {
+			(None, None) => Ok(()),
+			(Some(_), None) => self
+				.tx
+				.execute(
+					&format!(
+						"DELETE FROM {} WHERE proposal_id = ?1 AND change_id = ?2",
+						quote(table)
+					),
+					[key.proposal.as_str(), key.change.as_str()],
+				)
+				.map(|_| ())
+				.map_err(storage),
+			(None, Some(after)) => self.insert(table, &id, &columns(after), Nulls::Write),
+			(Some(before), Some(after)) => {
+				self.update(table, &id, &columns(before), &columns(after))
+			}
+		}
 	}
 
 	pub fn put_category_emoji(

@@ -12,6 +12,7 @@ publish.workspace = true
 crate-type = ["lib", "staticlib", "cdylib"]
 
 [dependencies]
+veritas-bridge = { path = "../veritas-bridge" }
 veritas-domain = { path = "../veritas-domain" }
 veritas-engine = { path = "../veritas-engine" }
 veritas-forecast = { path = "../veritas-forecast" }

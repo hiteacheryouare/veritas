@@ -258,6 +258,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let upgradeStore = StubUpgrade()
 	private let identityStore = StubIdentity()
 	private let csvStore = StubCsv()
+	private let proposalStore = StubProposals()
 
 	init(readOnly: ReadOnlyKind?, hasFindings: Bool = false, backupFails: Bool = false, hidesDecimals: Bool = false) {
 		self.readOnly = readOnly
@@ -548,6 +549,47 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			transactionsListed: listed,
 			transactionsInRange: listed
 		)
+	}
+
+	func budgetId() async throws -> String? { StubProposals.budgetId }
+
+	func writeBridgeView(folder: URL, options: AiSnapshotOptions, today: String, asOf: String) async throws {}
+
+	func importProposal(text: String, source: ProposalSource) async throws -> ProposalImported {
+		let imported = try proposalStore.importText(text, source: source)
+		recordStep("Import Proposal")
+		return imported
+	}
+
+	func proposals() async throws -> [ProposalSummary] { proposalStore.summaries() }
+
+	func proposalPendingChanges() async throws -> UInt32 { proposalStore.pendingChanges }
+
+	func proposal(id: String, today: String, picks: [ProposalPick]) async throws -> ProposalDetail {
+		try proposalStore.detail(id: id)
+	}
+
+	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval {
+		let answer = try proposalStore.approve(proposalId: proposalId, changeId: changeId, applyAnyway: applyAnyway)
+		if case .applied = answer { recordStep("Approve Change") }
+		return answer
+	}
+
+	func rejectProposalChange(proposalId: String, changeId: String) async throws {
+		proposalStore.decide(proposalId: proposalId, changeId: changeId, .rejected)
+		recordStep("Reject Change")
+	}
+
+	func removeProposal(id: String) async throws {
+		proposalStore.remove(id)
+		recordStep("Remove Proposal")
+	}
+
+	private func recordStep(_ name: String) {
+		lock.withLock {
+			undoSteps.append(name)
+			redoSteps.removeAll()
+		}
 	}
 
 	func appliedMigrations() async throws -> [AppliedMigration] {

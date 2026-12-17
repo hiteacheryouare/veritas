@@ -7,7 +7,6 @@ import VeritasKit
 
 struct ShareWithAISheet: View {
 	@State private var model: ShareWithAIModel
-	@State private var showsMore = false
 	@Environment(\.dismiss) private var dismiss
 
 	init(workspace: WorkspaceModel, pasteboard: any TextPasteboard = SystemPasteboard()) {
@@ -35,6 +34,7 @@ struct ShareWithAISheet: View {
 		}
 		.padding(Spacing.s5)
 		.frame(width: 620)
+		.task { await model.loadNames() }
 		.task(id: model.options) { await model.refresh() }
 		.background {
 			Button("Close", action: { dismiss() })
@@ -47,33 +47,10 @@ struct ShareWithAISheet: View {
 
 	private var choices: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Toggle("Hide payee names", isOn: $model.hidePayees)
-				.accessibilityIdentifier("shareWithAI.hidePayees")
-			Toggle("Hide notes", isOn: $model.hideNotes)
-				.accessibilityIdentifier("shareWithAI.hideNotes")
-			HStack {
-				Toggle("Transactions", isOn: $model.includesTransactions)
-					.accessibilityIdentifier("shareWithAI.transactions")
-				Picker("Range", selection: $model.transactionMonths) {
-					Text("This month").tag(UInt32(1))
-					Text("Last 3 months").tag(UInt32(3))
-					Text("Last 6 months").tag(UInt32(6))
-					Text("Last 12 months").tag(UInt32(12))
-				}
-				.labelsHidden()
-				.fixedSize()
-				.disabled(!model.includesTransactions)
-				.accessibilityIdentifier("shareWithAI.range")
-			}
-			MoreOptions(identifier: "shareWithAI.options", isExpanded: $showsMore) {
-				Picker("Amounts", selection: $model.amounts) {
-					Text("Exact").tag(AiSnapshotAmounts.exact)
-					Text("Nearest 10").tag(AiSnapshotAmounts.roundTo10)
-					Text("Nearest 100").tag(AiSnapshotAmounts.roundTo100)
-				}
-				.fixedSize()
-				.accessibilityIdentifier("shareWithAI.amounts")
-			}
+			SnapshotChoicesForm(choices: $model.choices, names: model.names, identifierPrefix: "shareWithAI")
+			Toggle("Add proposal instructions", isOn: $model.appendInstructions)
+				.help("Adds to the Markdown only.")
+				.accessibilityIdentifier("shareWithAI.instructions")
 		}
 	}
 
@@ -90,7 +67,7 @@ struct ShareWithAISheet: View {
 			.background(.surfaceField, in: .rect(cornerRadius: Radius.field))
 			.accessibilityIdentifier("shareWithAI.preview")
 		} else if model.problem == nil {
-			ProgressView("Building snapshot").frame(maxWidth: .infinity, minHeight: 280)
+			ProgressView("Building snapshot").frame(maxWidth: .infinity, minHeight: 220)
 		}
 	}
 

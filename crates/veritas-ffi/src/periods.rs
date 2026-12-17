@@ -793,7 +793,7 @@ fn month_name(month: YearMonth) -> &'static str {
 		.unwrap_or_default()
 }
 
-fn month_year(month: YearMonth) -> String {
+pub(crate) fn month_year(month: YearMonth) -> String {
 	format!("{} {}", month_name(month), month.year())
 }
 

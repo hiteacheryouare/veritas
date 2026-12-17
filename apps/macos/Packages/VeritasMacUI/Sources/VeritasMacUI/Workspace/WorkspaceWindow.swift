@@ -15,7 +15,9 @@ struct WorkspaceWindow: View {
 		offersUpgradeAfterImport: LaunchEnvironment.offersUpgradeAfterImport,
 		hints: LaunchEnvironment.hints,
 		offersBankFile: true,
-		panels: LaunchEnvironment.panels
+		panels: LaunchEnvironment.panels,
+		bridgeRoot: LaunchEnvironment.bridgeRoot,
+		bridgeDefaults: LaunchEnvironment.bridgeDefaults
 	)
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
 	@State private var splash = LaunchEnvironment.launchSplash()

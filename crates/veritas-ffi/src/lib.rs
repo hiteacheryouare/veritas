@@ -7,6 +7,7 @@ mod ai_snapshot;
 mod assistant;
 mod bills;
 mod blocking;
+mod bridge;
 mod budget;
 mod commands;
 mod csv_imports;
@@ -24,6 +25,7 @@ mod names;
 mod off_budget_flip;
 mod period_guard;
 mod periods;
+mod proposals;
 mod records;
 mod reports;
 mod rules;
@@ -64,6 +66,10 @@ pub use bills::{
 	BillSummary, BillWeekday, BillWeekend, UpcomingBill, preview_bill_dates,
 };
 pub use blocking::CancelToken;
+pub use bridge::{
+	BridgeAccessEntry, BridgePresence, bridge_access, bridge_config_snippet, hold_bridge_presence,
+	remove_bridge_folder,
+};
 pub use budget::{BudgetMonth, EnvelopeGroup, EnvelopeRow, MoneyTone};
 pub use commands::{Command, EnvelopeChange};
 pub use csv_imports::{
@@ -138,6 +144,12 @@ pub use monte_carlo::{
 };
 pub use off_budget_flip::{
 	FlipOutcome, FlipReport, OffBudgetFlipChange, OffBudgetFlipEffect, OffBudgetFlipPreview,
+};
+pub use proposals::{
+	BridgeIngest, ProposalApproval, ProposalCard, ProposalCardStatus, ProposalChangeState,
+	ProposalChoice, ProposalDetail, ProposalFigure, ProposalImported, ProposalPick,
+	ProposalRefKind, ProposalSource, ProposalSummary, ProposalToBudget, ProposalTransaction,
+	ProposalUnresolved, ProposalValue, proposal_instructions,
 };
 pub use records::{
 	AccountGroup, AccountGroupSummary, AccountSummary, AuditCheck, AuditFinding, BackupInfo,

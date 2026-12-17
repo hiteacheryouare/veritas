@@ -10,9 +10,12 @@ pub const APPLICATION_ID: i32 = 0x5645_5249;
 /// Forward-only migrations, compiled in. A file's `schema_migrations` lists
 /// the versions it has; a version above [`LATEST_SCHEMA`] means a newer
 /// Veritas wrote it, and the file opens read-only.
-const MIGRATIONS: [(i64, &str); 1] = [(1, include_str!("schema/v1.sql"))];
+const MIGRATIONS: [(i64, &str); 2] = [
+	(1, include_str!("schema/v1.sql")),
+	(2, include_str!("schema/v2.sql")),
+];
 
-pub const LATEST_SCHEMA: i64 = 1;
+pub const LATEST_SCHEMA: i64 = 2;
 
 const MIGRATIONS_TABLE: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
 	version INTEGER NOT NULL PRIMARY KEY,
