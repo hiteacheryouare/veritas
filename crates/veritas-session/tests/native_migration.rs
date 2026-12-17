@@ -178,7 +178,9 @@ fn version_1_household(dir: &Path) -> BudgetData {
 	older_household(dir, 1)
 }
 
-/// The inbox schema 2 added (D87): one proposal with one decision.
+/// The inbox schema 2 added (D87): one proposal with one decision, the text
+/// as an AI wrote it. `native_model_journeys` approves a pending change
+/// after the move through the exported API.
 fn inbox() -> Vec<Row> {
 	let proposal = ProposalId::new("proposal-1");
 	vec![
@@ -188,7 +190,8 @@ fn inbox() -> Vec<Row> {
 				id: proposal.clone(),
 				source: ProposalSource::Paste,
 				received_at: 1_765_000_000_000,
-				text: r#"{"changes":[{"id":"c1"}]}"#.to_owned(),
+				text: r#"{"format":"veritas.proposal","version":1,"basedOn":{"budgetId":"household","asOf":"2025-12-06T05:46:40Z"},"title":"Round December","changes":[{"id":"c1","op":"budget.set","month":"2025-12","category":{"name":"Groceries"},"amount":"400.00","reason":"Round it."}]}"#
+					.to_owned(),
 			}),
 		}),
 		Row::AiDecision(AiDecisionRow {
