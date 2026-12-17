@@ -102,7 +102,8 @@ public enum Destination: Hashable, Sendable {
 	/// A report opened full size. Net Profit and the Sankey keep their own screens.
 	case report(ReportRef)
 
-	public static let start = Destination.screen(.budget)
+	/// Where a new window, or a budget opened after Close Budget, lands: Settings, Sidebar, Start on.
+	public static var start: Destination { .screen(SidebarLayout.stored().startScreen) }
 
 	public var section: Screen {
 		switch self {

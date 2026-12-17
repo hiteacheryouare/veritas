@@ -3,56 +3,56 @@ import VeritasKit
 
 enum SettingsGroup: String, CaseIterable, Identifiable {
 	case appearance
+	case sidebar
 	case budget
-	case layout
+	case dates
 	case nudges
 	case backups
 	case storage
-	case actual
+	case importExport
 	case assistant
-	case advanced
 
 	var id: String { rawValue }
 
 	var symbol: String {
 		switch self {
 		case .appearance: "paintpalette"
+		case .sidebar: "sidebar.left"
 		case .budget: "tray.full"
-		case .layout: "rectangle.3.group"
-		case .nudges: "bell"
+		case .dates: "calendar"
+		case .nudges: "party.popper"
 		case .backups: "externaldrive"
 		case .storage: "internaldrive"
-		case .actual: "arrow.left.arrow.right"
+		case .importExport: "arrow.left.arrow.right"
 		case .assistant: "sparkles"
-		case .advanced: "gearshape.2"
 		}
 	}
 
 	var title: String {
 		switch self {
 		case .appearance: "Appearance"
-		case .budget: "Budget behavior"
-		case .layout: "Screens & layout"
-		case .nudges: "Notifications & nudges"
+		case .sidebar: "Sidebar"
+		case .budget: "Budget screen"
+		case .dates: "Dates & numbers"
+		case .nudges: "Celebrations & nudges"
 		case .backups: "Backups"
 		case .storage: "Storage"
-		case .actual: "Actual"
+		case .importExport: "Import & Export"
 		case .assistant: "AI"
-		case .advanced: "Advanced"
 		}
 	}
 
 	var summary: String {
 		switch self {
-		case .budget: "Currency, number format, hidden envelopes and the celebration at $0."
-		case .layout: "Dense rows."
-		case .nudges: "Replay the tour."
+		case .appearance: "Light, dark or match the system, and the accent color."
+		case .sidebar: "Which sections show, their order, and the screen a budget opens on."
+		case .budget: "The month it opens on, its columns, row density, groups and hidden envelopes."
+		case .dates: "Currency, number format, date format, the first day of the week and the fiscal year."
+		case .nudges: "Confetti, bill reminders, how much help the screens show, and the tour."
 		case .backups: "Backup folder, schedule and snapshots."
 		case .storage: "The budget copies this Mac keeps, and removing them."
-		case .actual: "Import from and export to Actual."
-		case .appearance: "Light, dark or match the system, and the accent color."
+		case .importExport: "Bring a budget in from another app, or save this one in another format."
 		case .assistant: "Let the assistant answer questions about your budget."
-		case .advanced: "Bring back the first-time hints and coach marks."
 		}
 	}
 }
@@ -93,20 +93,39 @@ enum SettingsCatalog {
 		SettingsEntry(group: .backups, title: "Days to keep snapshots taken before changes", keywords: "retention operation undo history delete prune", target: "snapshots.operationDays"),
 		SettingsEntry(group: .backups, title: "Restore a snapshot", keywords: "roll back undo revert previous version recover", target: "snapshots.list"),
 		SettingsEntry(group: .storage, title: "Working copies on this Mac", keywords: "budgets files disk space size delete remove finder location path", target: "storage.list"),
-		SettingsEntry(group: .actual, title: "Import from Actual", keywords: "open load bring migrate budget file", target: "actual.import"),
-		SettingsEntry(group: .actual, title: "Export to Actual", keywords: "save send budget file leave", target: "actual.export"),
+		SettingsEntry(group: .importExport, title: "Import from Actual", keywords: "open load bring migrate budget file zip", target: "importExport.actual"),
+		SettingsEntry(group: .importExport, title: "Import from YNAB", keywords: "open load bring migrate budget file plan register csv", target: "importExport.ynab"),
+		SettingsEntry(group: .importExport, title: "Import a bank file", keywords: "ofx qif qfx statement transactions download", target: "importExport.bankFile"),
+		SettingsEntry(group: .importExport, title: "Import a CSV from another app", keywords: "mint monarch copilot spreadsheet transactions", target: "importExport.appCsv"),
+		SettingsEntry(group: .importExport, title: "CSV mappings", keywords: "columns saved presets map", target: "importExport.mappings"),
+		SettingsEntry(group: .importExport, title: "Export to Actual", keywords: "save send budget file leave zip", target: "importExport.exportActual"),
+		SettingsEntry(group: .importExport, title: "Export as YNAB CSV", keywords: "save send leave plan register", target: "importExport.exportYnab"),
+		SettingsEntry(group: .importExport, title: "Export as OFX", keywords: "save send bank quicken money", target: "importExport.exportOfx"),
+		SettingsEntry(group: .importExport, title: "Export as CSV", keywords: "save spreadsheet excel numbers zip", target: "importExport.exportCsv"),
+		SettingsEntry(group: .importExport, title: "Export as JSON", keywords: "save data developer machine readable", target: "importExport.exportJson"),
 		SettingsEntry(group: .appearance, title: "Appearance", keywords: "theme light dark mode system color night", target: "appearance.mode"),
 		SettingsEntry(group: .appearance, title: "Accent", keywords: "color colour tint theme indigo cerulean pine graphite", target: "appearance.accent"),
-		SettingsEntry(group: .budget, title: "Currency", keywords: "money symbol dollar euro yen pound code format ofx", target: "budget.currency"),
-		SettingsEntry(group: .budget, title: "Number format", keywords: "decimal comma dot period thousands separator grouping digits apostrophe space indian lakh format", target: "budget.numberFormat"),
-		SettingsEntry(group: .budget, title: "Hide decimal places", keywords: "decimal fraction cents round whole numbers format", target: "budget.hideDecimals"),
-		SettingsEntry(group: .budget, title: "Symbol position", keywords: "currency symbol before after left right side sign format", target: "budget.symbolPosition"),
-		SettingsEntry(group: .budget, title: "Add space between amount and symbol", keywords: "currency symbol gap spacing padding format", target: "budget.symbolSpace"),
-		SettingsEntry(group: .budget, title: celebrateTitle(format: format), keywords: "confetti animation burst motion zero assigned party", target: "budget.celebrate"),
+		SettingsEntry(group: .sidebar, title: "Sidebar sections", keywords: "hide show order reorder move rearrange navigation", target: "sidebar.sections"),
+		SettingsEntry(group: .sidebar, title: "Start on", keywords: "start screen open opens first home default launch landing", target: "sidebar.startScreen"),
+		SettingsEntry(group: .budget, title: "Open on", keywords: "month default current last viewed remember start", target: "budget.defaultMonth"),
+		SettingsEntry(group: .budget, title: "Show the Spent column", keywords: "columns activity spending hide", target: "budget.showsSpent"),
+		SettingsEntry(group: .budget, title: "Show progress bars", keywords: "columns drain bars hide visual", target: "budget.showsBars"),
+		SettingsEntry(group: .budget, title: "Dense rows", keywords: "compact tight spacing size small smaller row height density", target: "layout.dense"),
+		SettingsEntry(group: .budget, title: "Start with groups collapsed", keywords: "fold collapse expand groups closed", target: "budget.groupsCollapsed"),
 		SettingsEntry(group: .budget, title: "Show hidden envelopes", keywords: "hide archive reveal visible", target: "budget.hidden"),
-		SettingsEntry(group: .layout, title: "Dense rows", keywords: "compact tight spacing size small smaller row height", target: "layout.dense"),
+		SettingsEntry(group: .dates, title: "Currency", keywords: "money symbol dollar euro yen pound code format ofx", target: "budget.currency"),
+		SettingsEntry(group: .dates, title: "Number format", keywords: "decimal comma dot period thousands separator grouping digits apostrophe space indian lakh format", target: "budget.numberFormat"),
+		SettingsEntry(group: .dates, title: "Hide decimal places", keywords: "decimal fraction cents round whole numbers format", target: "budget.hideDecimals"),
+		SettingsEntry(group: .dates, title: "Symbol position", keywords: "currency symbol before after left right side sign format", target: "budget.symbolPosition"),
+		SettingsEntry(group: .dates, title: "Add space between amount and symbol", keywords: "currency symbol gap spacing padding format", target: "budget.symbolSpace"),
+		SettingsEntry(group: .dates, title: "Date format", keywords: "day month year order iso slash write", target: "dates.format"),
+		SettingsEntry(group: .dates, title: "First day of the week", keywords: "week start monday sunday saturday calendar", target: "dates.weekStart"),
+		SettingsEntry(group: .dates, title: "Fiscal year starts in", keywords: "fiscal financial year start month reports quarter", target: "dates.fiscalYear"),
+		SettingsEntry(group: .nudges, title: celebrateTitle(format: format), keywords: "confetti animation burst motion zero assigned party celebration", target: "budget.celebrate"),
+		SettingsEntry(group: .nudges, title: "Remind me about bills", keywords: "bill due soon upcoming notification banner reminder nudge", target: "nudges.bills"),
+		SettingsEntry(group: .nudges, title: "Explanations and hints", keywords: "help experience beginner new expert tips explain what's this info hint frequency", target: "nudges.experience"),
 		SettingsEntry(group: .nudges, title: "Show tour", keywords: "walkthrough guide coach marks help intro replay tutorial", target: "nudges.tour"),
-		SettingsEntry(group: .advanced, title: "Reset all hints", keywords: "tour coach marks tips first time show again onboarding", target: "advanced.hints"),
+		SettingsEntry(group: .nudges, title: "Reset all hints", keywords: "tour coach marks tips first time show again onboarding", target: "advanced.hints"),
 		SettingsEntry(group: .assistant, title: "Answer questions about your budget", keywords: "assistant chat ai llm model on off enable", target: "assistant.toggle")
 	].filter { hasCurrency || !($0.target == "budget.symbolPosition" || $0.target == "budget.symbolSpace") } }
 

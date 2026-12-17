@@ -194,10 +194,12 @@ struct SettingsPopup: View {
 		switch group {
 		case .appearance:
 			AppearanceSettingsView()
+		case .sidebar:
+			SidebarSettingsView()
 		case .budget:
-			BudgetBehaviorSettingsView(model: model)
-		case .layout:
-			LayoutSettingsView(model: model)
+			BudgetScreenSettingsView(model: model)
+		case .dates:
+			DatesAndNumbersSettingsView(model: model)
 		case .nudges:
 			NudgesSettingsView(model: model)
 		case .backups:
@@ -206,14 +208,12 @@ struct SettingsPopup: View {
 			}
 		case .storage:
 			StorageSettingsView(model: model)
-		case .actual:
-			ActualSettingsView(model: model)
+		case .importExport:
+			ImportExportSettingsView(model: model)
 		case .assistant:
 			if let assistant {
 				AssistantSettingsView(settings: assistant)
 			}
-		case .advanced:
-			AdvancedSettingsView(model: model)
 		}
 	}
 
@@ -296,28 +296,6 @@ private struct SettingsResultRow: View {
 			.contentShape(.rect)
 		}
 		.buttonStyle(.plain)
-	}
-}
-
-private struct ActualSettingsView: View {
-	let model: WorkspaceModel
-
-	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
-			HStack(spacing: Spacing.s3) {
-				Button("Import from Actual…") { model.isImportPanelShown = true }
-					.settingsTarget("actual.import")
-				Button("Export to Actual…") {
-					Task { await ExportPanel.run(for: model) }
-				}
-				.disabled(!model.canExport)
-				.settingsTarget("actual.export")
-			}
-			.controlSize(.large)
-		}
-		.padding(Spacing.s5)
-		.frame(maxWidth: 640, alignment: .leading)
-		.frame(maxWidth: .infinity, alignment: .leading)
 	}
 }
 

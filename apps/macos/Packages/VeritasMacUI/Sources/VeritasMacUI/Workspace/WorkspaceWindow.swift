@@ -53,8 +53,8 @@ struct WorkspaceWindow: View {
 			} else {
 				EmptyStateView(
 					isWorking: model.phase == .working,
-					newBudget: model.startNewBudget,
-					importActualZip: chooseActualZip,
+					sources: BudgetSource.allCases.filter { $0 != .bankFile || model.offersBankFileImport },
+					choose: start,
 					isCovered: splash?.isShown == true,
 					lockupMoved: { if splash?.isShown == true { emptyLockup = $0 } }
 				)
@@ -260,6 +260,17 @@ struct WorkspaceWindow: View {
 
 	private var restoredBudgetDocument: URL? {
 		storedBudgetDocument.isEmpty ? nil : URL(filePath: storedBudgetDocument)
+	}
+
+	private func start(_ source: BudgetSource) {
+		switch source {
+		case .fresh: model.startNewBudget()
+		case .actual: chooseActualZip()
+		case .ynab: model.isYnabPickerShown = true
+		case .bankFile: model.startNewBudget(from: .bankFile)
+		case .appCsv: model.isAppCsvPickerShown = true
+		case .veritas: model.showOpenPicker()
+		}
 	}
 
 	private func chooseActualZip() {

@@ -8,10 +8,7 @@ struct GroupedRows<Content: View>: View {
 		VStack(spacing: 0) {
 			content
 		}
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-		.overlay {
-			RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped)
-		}
+		.cardSurface()
 	}
 }
 

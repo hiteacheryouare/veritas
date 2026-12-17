@@ -21,6 +21,11 @@ struct SidebarView: View {
 	/// which of the two rows holds the selection.
 	@State private var pinSelection: Pin?
 	@State private var pinned: [PinnedItem] = []
+	@AppStorage(SidebarLayout.orderKey, store: AppPreferences.store) private var order = ""
+	@AppStorage(SidebarLayout.hiddenKey, store: AppPreferences.store) private var hidden = ""
+
+	/// The sections in the order Settings, Sidebar gives them, without the hidden ones.
+	private var sections: [Screen] { SidebarLayout(order: order, hidden: hidden, startScreen: "").visible }
 
 	/// The pinned row that holds the highlight: the one clicked, while the page
 	/// is still its own. A page reached any other way is marked in its own row.
@@ -58,21 +63,20 @@ struct SidebarView: View {
 
 	var body: some View {
 		List(selection: selection) {
-			SectionRow(screen: .budget, current: listCurrent)
-			SectionRow(screen: .accounts, current: listCurrent)
-			ForEach(CombinedRegister.allCases, id: \.self) { register in
-				CombinedRegisterRow(register: register, isCurrent: listCurrent == .combined(register))
-					.tag(SidebarRow.destination(.combined(register)))
-			}
-			ForEach(model.overview?.accountGroups ?? []) { group in
-				SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: listCurrent, model: model) { id in
-					typing = AccountTypeModel(workspace: model, accountID: id)
+			ForEach(sections, id: \.self) { screen in
+				SectionRow(screen: screen, current: listCurrent)
+				if screen == .accounts {
+					ForEach(CombinedRegister.allCases, id: \.self) { register in
+						CombinedRegisterRow(register: register, isCurrent: listCurrent == .combined(register))
+							.tag(SidebarRow.destination(.combined(register)))
+					}
+					ForEach(model.overview?.accountGroups ?? []) { group in
+						SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: listCurrent, model: model) { id in
+							typing = AccountTypeModel(workspace: model, accountID: id)
+						}
+					}
 				}
 			}
-			SectionRow(screen: .bills, current: listCurrent)
-			SectionRow(screen: .goals, current: listCurrent)
-			SectionRow(screen: .reports, current: listCurrent)
-			SectionRow(screen: .insights, current: listCurrent)
 			if !pinned.isEmpty {
 				PinnedRows(items: pinned, selected: activePin, model: model)
 			}
@@ -205,11 +209,29 @@ private struct SectionRow: View {
 
 	var body: some View {
 		Label(screen.title, systemImage: screen.symbol)
+			.labelStyle(SidebarIconLabelStyle())
 			.foregroundStyle(Color.textPrimary)
 			.fontWeight(isCurrent ? .medium : .regular)
 			.modifier(CurrentRowFill(isCurrent: isCurrent))
 			.tag(SidebarRow.destination(.screen(screen)))
 			.accessibilityIdentifier("sidebar.\(screen.rawValue)")
+	}
+}
+
+/// A sidebar row's icon in the accent's ink, drawn by the row itself. The
+/// list's automatic sidebar tint follows the window's key state, and while
+/// Mission Control scales the window it resolved to nothing on alternate
+/// frames, so the icons flickered (grievance 10).
+struct SidebarIconLabelStyle: LabelStyle {
+	func makeBody(configuration: Configuration) -> some View {
+		HStack(spacing: Spacing.s2) {
+			configuration.icon
+				.symbolRenderingMode(.monochrome)
+				.foregroundStyle(Color.accent)
+				.frame(width: 18)
+				.accessibilityHidden(true)
+			configuration.title
+		}
 	}
 }
 
@@ -290,6 +312,7 @@ private struct PinnedRow: View {
 
 	var body: some View {
 		Label(item.title, systemImage: symbol)
+			.labelStyle(SidebarIconLabelStyle())
 			.foregroundStyle(Color.textPrimary)
 			.lineLimit(1)
 			.fontWeight(isCurrent ? .medium : .regular)
@@ -380,6 +403,7 @@ private struct SettingsRow: View {
 	var body: some View {
 		Button(action: action) {
 			Label(Screen.settings.title, systemImage: Screen.settings.symbol)
+				.labelStyle(SidebarIconLabelStyle())
 				.frame(maxWidth: .infinity, alignment: .leading)
 				.padding(.horizontal, Spacing.s2)
 				.frame(height: 30)

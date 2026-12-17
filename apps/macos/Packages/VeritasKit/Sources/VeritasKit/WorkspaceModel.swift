@@ -169,7 +169,8 @@ public final class WorkspaceModel {
 	public var focusRequest = 0
 	public var isFindShown = false
 	public var isAssistantShown = false
-	public var isDense = false
+	/// Settings, Budget screen, Dense rows, and ⌘D. An app preference, so it lasts across launches.
+	public var isDense = BudgetPreferences.bool(BudgetPreferences.denseKey, default: false)
 	public var showsHiddenEnvelopes = false
 	/// The groups folded shut on the Budget screen, remembered per budget on this Mac.
 	public private(set) var collapsedGroups: Set<String> = []
@@ -599,10 +600,45 @@ public final class WorkspaceModel {
 	/// File, "Import from Another App…": a Mint, Monarch or Copilot file, or any CSV with an account column.
 	public var canImportAppCsv: Bool { phase == .open && readOnly == nil }
 
+	/// The "Import from…" screen offers the CSV with no budget open, too.
+	public var canStartBudgetFromAppCsv: Bool { phase == .empty && !isImportingBudget && onboarding == nil }
+
+	/// With no budget open, the file first gets a new, empty budget named after it.
 	public func reviewAppCsv(_ file: Data, named name: String, expecting preset: CsvPreset? = nil) {
-		guard canImportAppCsv else { return }
+		guard canImportAppCsv else {
+			if canStartBudgetFromAppCsv {
+				Task { await startBudget(fromAppCsv: file, named: name, expecting: preset) }
+			}
+			return
+		}
 		opensYnabPickerAfterCsv = false
 		csvImport = CsvImportModel(workspace: self, file: file, fileName: name, source: .app(expected: preset))
+	}
+
+	/// The CSV import makes the file's accounts and categories, so the budget it
+	/// goes into starts with none: just a name, and the Mac's currency.
+	func startBudget(fromAppCsv file: Data, named fileName: String, expecting preset: CsvPreset?) async {
+		let stem = (fileName as NSString).deletingPathExtension.trimmingCharacters(in: .whitespaces)
+		let currencies = (try? await library.currencies()) ?? []
+		let preferred = Locale.current.currency?.identifier ?? "USD"
+		let currency = currencies.first { $0.code == preferred } ?? currencies.first
+		let budget = NewBudget(
+			name: stem.isEmpty ? NewBudgetSetup.defaultName : stem,
+			currencyCode: currency?.code ?? "",
+			numberStyle: currency?.numberStyle ?? .commaDot,
+			accounts: [],
+			hasRetirementPlan: false,
+			hasHealthSavingsAccount: false
+		)
+		let before = overview?.document
+		let review: @MainActor () async -> Void = { [weak self] in
+			guard let self, self.phase == .open, self.csvImport == nil,
+			      let opened = self.overview?.document, opened.standardizedFileURL != before?.standardizedFileURL
+			else { return }
+			self.reviewAppCsv(file, named: fileName, expecting: preset)
+		}
+		await createBudget(budget, then: review)
+		await review()
 	}
 
 	/// CSV-9.7: closes the CSV sheet. The window calls `csvSheetDismissed()` once it is off the screen.
@@ -758,6 +794,15 @@ public final class WorkspaceModel {
 	public func startNewBudget() {
 		startOnboarding(.newBudget)
 	}
+
+	/// The "Import from…" screen's bank file: a new budget set up in the
+	/// conversation, which ends by reading the file into its account.
+	public func startNewBudget(from source: OnboardingFlow.Source) {
+		startOnboarding(.newBudget)
+		onboarding?.begin(from: source)
+	}
+
+	public var offersBankFileImport: Bool { offersBankFile }
 
 	/// The first time Veritas opens, with no budget to reopen, the conversation
 	/// replaces the welcome screen. It never comes back by itself once seen.
@@ -1462,7 +1507,12 @@ public final class WorkspaceModel {
 
 	public func toggleDense() {
 		guard canToggleDense else { return }
-		isDense.toggle()
+		setDense(!isDense)
+	}
+
+	public func setDense(_ dense: Bool) {
+		isDense = dense
+		AppPreferences.store.set(dense, forKey: BudgetPreferences.denseKey)
 	}
 
 	/// `copying` is the file being opened: one that turns out to be a copy

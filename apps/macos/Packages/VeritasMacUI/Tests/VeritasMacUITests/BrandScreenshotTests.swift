@@ -15,7 +15,7 @@ struct BrandScreenshotTests {
 		.standardizedFileURL
 
 	@Test func firstLaunch() throws {
-		try render(EmptyStateView(isWorking: false, newBudget: {}, importActualZip: {}).frame(width: 760, height: 460), named: "first-launch")
+		try render(EmptyStateView(isWorking: false, sources: BudgetSource.allCases, choose: { _ in }).frame(width: 900, height: 620), named: "first-launch")
 	}
 
 	/// The first launch's draw-on and every launch's logo at points along their
