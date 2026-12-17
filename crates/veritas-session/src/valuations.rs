@@ -670,8 +670,15 @@ pub fn below_zero_after_import(
 		froms.sort();
 		let ids: Vec<&TransactionId> = added.iter().map(|row| &row.id).collect();
 		for from in froms {
+			let previous = valuations_of(&after, account)
+				.into_iter()
+				.map(|valuation| valuation.date)
+				.rfind(|date| *date <= from);
+			let imported_in_stretch = |row: &Transaction| {
+				ids.contains(&&row.id) && previous.is_none_or(|previous| row.date > previous)
+			};
 			let with = stretch(&after, account, from, |_| false)?;
-			let without = stretch(&after, account, from, |row| ids.contains(&&row.id))?;
+			let without = stretch(&after, account, from, imported_in_stretch)?;
 			if let (true, Some(date)) = (with.lowest < without.lowest, with.first_below_zero) {
 				out.push(BelowZero {
 					account: account.clone(),
@@ -682,10 +689,15 @@ pub fn below_zero_after_import(
 			}
 		}
 	}
-	out.sort_by(|a, b| {
-		let name = |id: &AccountId| after.accounts.get(id).map(|found| found.name.clone());
-		(a.date, name(&a.account)).cmp(&(b.date, name(&b.account)))
-	});
+	let name = |id: &AccountId| {
+		let name = after
+			.accounts
+			.get(id)
+			.map(|found| found.name.clone())
+			.unwrap_or_default();
+		(name.to_lowercase(), name)
+	};
+	out.sort_by_cached_key(|prompt| (prompt.date, name(&prompt.account)));
 	Ok(out)
 }
 

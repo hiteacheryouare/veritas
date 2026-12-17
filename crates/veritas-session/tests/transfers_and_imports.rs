@@ -503,10 +503,8 @@ fn importing_the_same_file_again_says_it_is_already_imported() {
 	assert_eq!(shown(&data, &more), None);
 }
 
-/// VAL-8.4 after an import, VT-39: a transfer leg the import lands in a
-/// valued account is tested there, though the file was for another account.
-#[test]
-fn an_imported_transfer_leg_is_tested_in_the_valued_account_it_lands_in() {
+/// Savings opens at 1,000.00 and is valued at 1,000.00 on 2026-01-31.
+fn valued_savings() -> BudgetData {
 	let mut data = world();
 	add(&mut data, row("open", "sav", "2026-01-02", 100_000));
 	data.asset_valuations.insert(
@@ -531,7 +529,22 @@ fn an_imported_transfer_leg_is_tested_in_the_valued_account_it_lands_in() {
 			..AccountMeta::default()
 		},
 	);
-	let data = veritas_domain::materialize(data).unwrap();
+	veritas_domain::materialize(data).unwrap()
+}
+
+fn prompt_days(data: &BudgetData, planned: &[Row]) -> Vec<(AccountId, CivilDate)> {
+	below_zero_after_import(data, planned)
+		.unwrap()
+		.into_iter()
+		.map(|found| (found.account, found.date))
+		.collect()
+}
+
+/// VAL-8.4 after an import, VT-39: a transfer leg the import lands in a
+/// valued account is tested there, though the file was for another account.
+#[test]
+fn an_imported_transfer_leg_is_tested_in_the_valued_account_it_lands_in() {
+	let data = valued_savings();
 	let mut into = row("in", "chk", "2026-03-12", 120_000);
 	into.payee = Some(PayeeId::new("to-sav"));
 	into.transfer = Some(TransactionId::new("out"));
@@ -561,4 +574,44 @@ fn an_imported_transfer_leg_is_tested_in_the_valued_account_it_lands_in() {
 			.is_empty(),
 		"rows already in the budget weren't added by this import"
 	);
+}
+
+/// V-17 (d): the 01-31 value absorbs the imported deposit before it, so
+/// without the import Savings holds 1,000.00 after 01-31, and with it -200.00
+/// from 03-12.
+#[test]
+fn an_imported_deposit_before_a_value_does_not_hide_an_overdraw_after_it() {
+	let data = valued_savings();
+	let withdrawal = Row::Transaction(row("w", "sav", "2026-03-12", -120_000));
+	let deposit = Row::Transaction(row("d", "sav", "2026-01-10", 150_000));
+	let expected = vec![(AccountId::new("sav"), date("2026-03-12"))];
+
+	assert_eq!(prompt_days(&data, std::slice::from_ref(&withdrawal)), expected);
+	assert_eq!(prompt_days(&data, &[deposit.clone(), withdrawal.clone()]), expected);
+
+	let mut after = data.clone();
+	put(&mut after, vec![deposit, withdrawal]);
+	let after = veritas_domain::materialize(after).unwrap();
+	let balance: i64 = after
+		.transactions
+		.values()
+		.filter(|found| found.account == AccountId::new("sav") && !found.tombstone)
+		.map(|found| found.amount.minor())
+		.sum();
+	assert_eq!(balance, -20_000, "Savings really is below 0");
+}
+
+/// A withdrawal before the value is absorbed by it too, so it can't raise a
+/// prompt in the stretch after the value.
+#[test]
+fn an_imported_withdrawal_before_a_value_raises_no_prompt_after_it() {
+	let data = valued_savings();
+	let mut spent = data.clone();
+	put(&mut spent, vec![Row::Transaction(row("s", "sav", "2026-02-03", -150_000))]);
+	let spent = veritas_domain::materialize(spent).unwrap();
+	let planned = [
+		Row::Transaction(row("early", "sav", "2026-01-20", -50_000)),
+		Row::Transaction(row("late", "sav", "2026-02-10", 10_000)),
+	];
+	assert_eq!(prompt_days(&spent, &planned), vec![]);
 }
