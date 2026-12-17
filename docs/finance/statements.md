@@ -472,3 +472,13 @@ Examples (made up). CHK is on budget and open: salary +100000 cleared, coffee -2
 - **ST-12-H Closing.** While OLD is open, On budget Balance is 33000 (31500 + 1500). Closing OLD takes its +1500 out of On budget, which reads 31500, and leaves it in All accounts, which stays -24067000, and in OLD's own register.
 - **ST-12-I A transfer between scopes.** CHK (on budget) sends 7000 to BRK (off budget): CHK has a -7000 row and BRK has a +7000 row, linked as a transfer. On budget Balance moves by -7000 and Off budget Balance by +7000. All accounts Balance does not move, because its two rows cancel as plain sums. Nothing nets the pair by hand or leaves one leg out: each scope sums its own rows, and a transfer is no different from any other row.
 - **ST-12-J A closed account stays reachable.** With OLD closed (+1500 cleared), the sidebar offers no Closed accounts combined register. OLD is listed in its group, flagged closed, and its own register shows Balance 1500, Cleared 1500, Uncleared 0. All accounts includes it: On budget 31500 + Off budget -24100000 + OLD 1500 = -24067000.
+
+## ST-13 Fiscal year (Fred, 2026-12-16)
+
+Settings › Dates & numbers › "Fiscal year starts in" stores a month, 1 to 12. January means the calendar year.
+
+- A Year range is the 12 months that start at the latest start month at or before the anchor month. With a July start, March 2026 falls in July 2025 to June 2026.
+- Quarters count from the start month. With a July start, Q1 is July to September.
+- When the start isn't January, the range control reads "Fiscal year" and a period is titled by its end year: "FY 2026", "Q1 FY 2027". A January start keeps "Year", "2026" and "Q2 2026".
+- Statements follow it for period reports (income and expense, cash flow, Sankey). The balance sheet is a point in time and is unaffected.
+- Tax stays on the calendar year. This is organizing, not tax advice.
