@@ -219,7 +219,6 @@ private struct TaxDetailLine: View {
 
 	/// "Mar 14": the year is the screen's.
 	static func date(_ text: String) -> String {
-		guard let date = CivilDate.date(text) else { return text }
-		return date.formatted(.dateTime.month(.abbreviated).day())
+		DatePreferences.text(civil: text, withYear: false)
 	}
 }

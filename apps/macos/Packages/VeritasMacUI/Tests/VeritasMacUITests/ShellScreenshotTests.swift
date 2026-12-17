@@ -86,7 +86,7 @@ struct ShellScreenshotTests {
 struct SettingsSectionTests {
 	@Test func onlyTheGroupsThatWorkAreShown() {
 		// D69: Tags comes back when it works. AI shows when the app provides its setting.
-		#expect(SettingsGroup.allCases.map(\.title) == ["Appearance", "Budget behavior", "Screens & layout", "Notifications & nudges", "Backups", "Storage", "Actual", "AI", "Advanced"])
+		#expect(SettingsGroup.allCases.map(\.title) == ["Appearance", "Sidebar", "Budget screen", "Dates & numbers", "Celebrations & nudges", "Backups", "Storage", "Import & Export", "AI"])
 	}
 }
 

@@ -203,6 +203,26 @@ struct BudgetScreenTests {
 		#expect(!screen.isCollapsed(screen.groups[0].id), "a reload keeps what the person opened")
 	}
 
+	@Test func aBudgetOpensWithTheBillsDueSoonUnlessRemindersAreOff() async throws {
+		let suite = "BudgetScreenTests.billReminders"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defaults.removePersistentDomain(forName: suite)
+		defer { defaults.removePersistentDomain(forName: suite) }
+		func bill(_ name: String, _ date: String, _ status: BillStatus, isIncome: Bool = false) -> UpcomingBill {
+			UpcomingBill(billId: name, name: name, payeeName: nil, accountId: nil, date: date, scheduledAmount: -1_000, isIncome: isIncome, autoPost: false, status: status, paidTodayCounts: true)
+		}
+		session.upcomingBills = [bill("Rent", "2026-11-14", .missed), bill("Paycheck", "2026-11-15", .due, isIncome: true), bill("Internet", "2026-11-16", .upcoming)]
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		await workspace.remindAboutBills(in: session, defaults: defaults)
+		#expect(workspace.billReminder == "Rent was due \(BillWords.day("2026-11-14")), plus 1 more bill.", "a paycheck isn't a bill to remind about")
+		session.upcomingBills = [bill("Internet", "2026-11-16", .upcoming)]
+		await workspace.remindAboutBills(in: session, defaults: defaults)
+		#expect(workspace.billReminder == "Internet is due \(BillWords.day("2026-11-16")).")
+		defaults.set(false, forKey: NudgePreferences.billRemindersKey)
+		await workspace.remindAboutBills(in: session, defaults: defaults)
+		#expect(workspace.billReminder == nil)
+	}
+
 	@Test func coveringOverspendingAndMovingBudgetSendTheirCommands() async {
 		// R-BUD-4
 		let screen = await openScreen()
@@ -566,6 +586,9 @@ final class BudgetFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var requiresConfirm = false
 	@Guarded var holdPreviewAnswer: HoldPreview? = HoldPreview(change: 10_000, heldAfter: 10_000, toBudgetAfter: 21_240)
 	@Guarded var holdPreviews: [Int64] = []
+	@Guarded var upcomingBills: [UpcomingBill] = []
+
+	func upcoming(days: UInt32, today: String) async throws -> [UpcomingBill] { upcomingBills }
 
 	func holdPreview(_ month: Month, amount: Int64, today: String) async throws -> HoldPreview? {
 		holdPreviews.append(amount)

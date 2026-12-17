@@ -174,6 +174,8 @@ public final class WorkspaceModel {
 	public var showsHiddenEnvelopes = false
 	/// The groups folded shut on the Budget screen, remembered per budget on this Mac.
 	public private(set) var collapsedGroups: Set<String> = []
+	/// Bills due soon, read once when a budget opens (Settings › Celebrations & nudges).
+	public private(set) var billReminder: String?
 	/// Set when a budget opens with "Groups start collapsed" on; the Budget
 	/// screen's first load folds every group and clears it.
 	public var foldsGroupsOnNextLoad = false
@@ -1501,6 +1503,18 @@ public final class WorkspaceModel {
 		}
 	}
 
+	func remindAboutBills(in session: any BudgetSession, defaults: UserDefaults = AppPreferences.store) async {
+		billReminder = nil
+		guard NudgePreferences.remindsAboutBills(defaults: defaults) else { return }
+		let days = NudgePreferences.billReminderDays(defaults: defaults)
+		let due = (try? await session.upcoming(days: UInt32(days), today: Self.today())) ?? []
+		billReminder = BillWords.reminder(due.filter { !$0.isIncome })
+	}
+
+	public func dismissBillReminder() {
+		billReminder = nil
+	}
+
 	public func setCollapsedGroups(_ groups: Set<String>) {
 		collapsedGroups = groups
 		if let document = overview?.document {
@@ -1575,6 +1589,7 @@ public final class WorkspaceModel {
 			}
 			// maintain() may have changed state(): a failed schedule run or snapshot shows its banner now.
 			await refresh()
+			await remindAboutBills(in: opened)
 			startMaintenance(of: opened)
 			await settings.connectBackupFolder()
 			await settings.startDailyBackups()

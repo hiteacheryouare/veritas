@@ -276,8 +276,7 @@ struct DrilldownSheet: View {
 	}
 
 	static func date(_ text: String) -> String {
-		guard let date = CivilDate.date(text) else { return text }
-		return date.formatted(.dateTime.month(.abbreviated).day().year())
+		DatePreferences.text(civil: text)
 	}
 }
 

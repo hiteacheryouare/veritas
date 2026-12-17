@@ -460,14 +460,11 @@ private struct BalanceChartDescriptor: AXChartDescriptorRepresentable {
 
 extension RegisterRow {
 	static func full(_ date: String) -> String {
-		guard let value = CivilDate.date(date) else { return date }
-		return value.formatted(.dateTime.month(.abbreviated).day().year())
+		DatePreferences.text(civil: date)
 	}
 
 	static func short(_ date: String) -> String {
-		let parts = date.split(separator: "-").compactMap { Int($0) }
-		guard parts.count == 3, let value = CivilDate.date(date) else { return date }
-		return value.formatted(.dateTime.month(.abbreviated).day())
+		DatePreferences.text(civil: date, withYear: false)
 	}
 }
 

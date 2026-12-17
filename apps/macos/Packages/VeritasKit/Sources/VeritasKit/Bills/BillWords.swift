@@ -33,9 +33,19 @@ public enum BillWords {
 		}
 	}
 
+	/// The banner a budget opens with when bills are due within `days`.
+	public static func reminder(_ bills: [UpcomingBill]) -> String? {
+		guard let first = bills.first else { return nil }
+		let name = first.name ?? first.payeeName ?? "A bill"
+		let when = first.status == .missed ? "was due \(day(first.date))" : "is due \(day(first.date))"
+		guard bills.count > 1 else { return "\(name) \(when)." }
+		let others = bills.count - 1
+		return "\(name) \(when), plus \(others) more \(others == 1 ? "bill" : "bills")."
+	}
+
 	/// "Jan 31, 2026".
 	static func long(_ date: String) -> String {
-		CivilDate.date(date)?.formatted(.dateTime.month(.abbreviated).day().year()) ?? date
+		DatePreferences.text(civil: date)
 	}
 
 	/// "Nov 12" for `2026-11-12`, and "Feb 29, 2028" for a date in a later
@@ -49,9 +59,9 @@ public enum BillWords {
 		let calendar = Calendar.current.civil
 		let yearAway = calendar.date(byAdding: .month, value: 12, to: now) ?? now
 		if calendar.component(.year, from: value) > calendar.component(.year, from: now) || value > yearAway {
-			return value.formatted(.dateTime.month(.abbreviated).day().year())
+			return DatePreferences.text(civil: date)
 		}
-		return ReportPeriod.interval(date)
+		return DatePreferences.format == .system ? ReportPeriod.interval(date) : DatePreferences.text(civil: date, withYear: false)
 	}
 
 	static func repeating(_ rule: BillRepeat) -> String {
