@@ -101,6 +101,51 @@ final class BillsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testABillsExtraSettingsAreEditedAndAnImpossibleAmountWarns() {
+		let app = openBills()
+		element(app, "bill.phone").click()
+		let sheet = element(app, "sheet.billEditor")
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		XCTAssertFalse(sheet.staticTexts["billEditor.customRule"].exists, "every part of Phone's rule is editable")
+		XCTAssertEqual(sheet.textFields["billEditor.extra.condition.0.value"].value as? String, "PHONE CO")
+		XCTAssertEqual(sheet.textFields["billEditor.extra.action.0.value"].value as? String, " (phone)")
+
+		sheet.buttons["billEditor.extra.addCondition"].click()
+		let field = sheet.popUpButtons["billEditor.extra.condition.1.field"]
+		XCTAssertTrue(field.waitForExistence(timeout: 5))
+		field.click()
+		app.menuItems["amount (outflow)"].click()
+		let warning = sheet.descendants(matching: .any)["billEditor.extra.condition.1.warning"]
+		XCTAssertTrue(warning.waitForExistence(timeout: 5), "no payment is both 45.00 and 0.00 out")
+		attachScreenshot(of: app, named: "bill-extra-warning")
+		sheet.buttons["billEditor.extra.condition.1.remove"].click()
+		XCTAssertTrue(warning.waitForDisappearance())
+
+		let value = sheet.textFields["billEditor.extra.condition.0.value"]
+		value.click()
+		value.typeKey("a", modifierFlags: .command)
+		value.typeText("PHONE COMPANY")
+		sheet.buttons["billEditor.save"].click()
+		XCTAssertTrue(sheet.waitForDisappearance())
+
+		element(app, "bill.phone").click()
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		XCTAssertEqual(sheet.textFields["billEditor.extra.condition.0.value"].value as? String, "PHONE COMPANY", "the edit was saved")
+	}
+
+	@MainActor
+	func testABillWithSettingsVeritasCantEditSaysSo() {
+		let app = openBills()
+		element(app, "bill.rent").click()
+		let sheet = element(app, "sheet.billEditor")
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		let badge = sheet.staticTexts["billEditor.customRule"]
+		XCTAssertTrue(badge.exists)
+		XCTAssertEqual(badge.label, "Has settings Veritas can't edit. Kept in the export.")
+		XCTAssertFalse(sheet.descendants(matching: .any)["billEditor.extras"].exists)
+	}
+
+	@MainActor
 	func testPausingThenResuming() {
 		let app = openBills()
 		let rent = element(app, "bill.rent")

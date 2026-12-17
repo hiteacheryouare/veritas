@@ -31,14 +31,15 @@ final class StubBills: @unchecked Sendable {
 		}
 		func bill(
 			_ id: String, _ name: String, payee: String, account: String?, category: String?, amount: BillAmount, scheduled: Int64,
-			date: BillDate, autoPost: Bool, next: String?, state: BillState = .active, status: BillStatus = .scheduled, isEnded: Bool = false, readOnly: Bool = false, customRule: Bool = false
+			date: BillDate, autoPost: Bool, next: String?, state: BillState = .active, status: BillStatus = .scheduled, isEnded: Bool = false, readOnly: Bool = false, customRule: Bool = false,
+			extras: BillExtras? = nil
 		) -> BillSummary {
 			BillSummary(
 				id: id, name: name, payeeId: payee, payeeName: StubBills.payees.first { $0.id == payee }?.name,
 				accountId: account, accountName: StubBills.accountName(account), categoryId: category,
 				scheduledAmount: scheduled, isIncome: scheduled > 0, autoPost: autoPost, nextDate: next, state: state, status: status, isEnded: isEnded,
 				draft: readOnly ? nil : BillDraft(name: name, payeeId: payee, accountId: account, amount: amount, date: date, categoryId: category, autoPost: autoPost),
-				customRule: customRule
+				customRule: customRule, extras: extras, extrasEditable: extras != nil
 			)
 		}
 		all = [
@@ -48,7 +49,11 @@ final class StubBills: @unchecked Sendable {
 			bill("paycheck", "Paycheck", payee: "employer", account: "checking", category: "paycheck", amount: .between(low: 240_000, high: 260_000), scheduled: 250_000,
 				date: .repeat(repeat: BillRepeat(start: "2026-01-02", interval: 2, frequency: .weekly, patterns: [], weekend: .fridayBefore, end: .never)), autoPost: true, next: "2026-11-20", status: .upcoming),
 			bill("rent", "Rent", payee: "landlord", account: "checking", category: "rent", amount: .exact(amount: -165_000), scheduled: -165_000, date: monthly("2026-01-01", weekend: .fridayBefore), autoPost: true, next: "2026-12-01", customRule: true),
-			bill("phone", "Phone", payee: "phone-co", account: "visa", category: "landline", amount: .exact(amount: -4_500), scheduled: -4_500, date: monthly("2026-01-02"), autoPost: true, next: "2026-12-02"),
+			bill("phone", "Phone", payee: "phone-co", account: "visa", category: "landline", amount: .exact(amount: -4_500), scheduled: -4_500, date: monthly("2026-01-02"), autoPost: true, next: "2026-12-02",
+				extras: BillExtras(
+					conditions: [RuleCondition(field: .importedPayee, op: .contains, value: .text(text: "PHONE CO"))],
+					actions: [RuleAction(op: .appendNotes, field: nil, value: .text(text: " (phone)"), splitIndex: 0)]
+				)),
 			bill("internet", "Internet", payee: "isp", account: "checking", category: "internet", amount: .exact(amount: -7_000), scheduled: -7_000,
 				date: .repeat(repeat: BillRepeat(start: "2026-01-03", interval: 1, frequency: .monthly, patterns: [.day(day: 3), .day(day: -1)], weekend: nil, end: .afterOccurrences(count: 24))), autoPost: true, next: "2026-12-03"),
 			bill("insurance", "Car insurance", payee: "to-carloan", account: "checking", category: nil, amount: .exact(amount: -61_000), scheduled: -61_000, date: monthly("2026-03-08"), autoPost: false, next: "2027-03-08", readOnly: true),
@@ -95,6 +100,7 @@ final class StubBills: @unchecked Sendable {
 			try update(id) { bill in
 				bill.name = draft.name
 				bill.draft = draft
+				if bill.extrasEditable { bill.extras = draft.extras }
 				bill.autoPost = draft.autoPost
 				bill.scheduledAmount = Self.scheduled(draft.amount)
 				bill.isIncome = Self.scheduled(draft.amount) > 0

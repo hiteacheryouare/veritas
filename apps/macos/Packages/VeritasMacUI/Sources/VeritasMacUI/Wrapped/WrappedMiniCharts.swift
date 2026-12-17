@@ -254,6 +254,7 @@ private struct WrappedYearCalendar: View {
 		.frame(minHeight: 60)
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel(([spoken] + calendar.months).joined(separator: ". "))
+		.accessibilityIdentifier("wrapped.calendar")
 		.staged(2)
 	}
 
