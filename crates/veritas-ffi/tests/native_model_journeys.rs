@@ -663,13 +663,9 @@ fn loading_an_older_document_moves_it_forward_with_its_goals_tags_and_loans() {
 /// docs/native-format.md and contracts/ffi.md v61: "Opening an older
 /// document for editing first takes a snapshot of it (reason
 /// `version_change`), then migrates it." The shell opens a document it
-/// isn't bound to with `loadDocument`, which moves the working copy to
-/// schema 6 while loading it, before `Session.open` would look. So no
-/// snapshot of the schema 1 budget is ever taken, and once the first save
-/// replaces the document, nothing on disk holds the budget from before
-/// the move.
+/// isn't bound to with `loadDocument`, so that path snapshots the document
+/// as the earlier Veritas saved it.
 #[test]
-#[ignore = "BUG: loadDocument migrates an older .veritas without a version_change snapshot"]
 fn loading_an_older_document_for_editing_snapshots_it_before_the_move() {
 	let scratch = Scratch::new("old-document-snapshot");
 	let document = old_document(&scratch);
@@ -685,6 +681,15 @@ fn loading_an_older_document_for_editing_snapshots_it_before_the_move() {
 		1,
 		"the restore list holds the budget as the earlier Veritas saved it"
 	);
+	let before = session
+		.snapshots()
+		.unwrap()
+		.into_iter()
+		.find(|snapshot| snapshot.reason == SnapshotKind::VersionChange)
+		.unwrap();
+	let path = scratch.join("new-mac").join("snapshots").join(&before.id);
+	assert_eq!(schema_version(&path), 1);
+	session.close().unwrap();
 }
 
 #[test]

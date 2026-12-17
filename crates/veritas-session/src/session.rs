@@ -200,6 +200,7 @@ impl<B: Backend> Session<B> {
 			lock.as_ref(),
 			options.forced_read_only,
 			Listeners::default(),
+			&options.clock,
 		)
 		.map_err(|(error, _)| error)?;
 		let today = CivilDate::from((options.clock)().date_naive());
@@ -1047,6 +1048,7 @@ impl<B: Backend> Session<B> {
 			self.lock.as_ref(),
 			self.options.forced_read_only,
 			listeners,
+			&self.options.clock,
 		) {
 			Ok((bus, report)) => {
 				self.state = State::Open(Box::new(bus));
@@ -1173,9 +1175,10 @@ fn open_bus<B: Backend>(
 	lock: Option<&WriterLock>,
 	forced: Option<ReadOnlyReason>,
 	listeners: Listeners,
+	clock: &Clock,
 ) -> Result<(CommandBus<B>, LoadReport), (CoreError, Listeners)> {
 	let without_lock = forced.unwrap_or(ReadOnlyReason::OpenElsewhere);
-	match open_backend::<B>(db, lock.is_some(), without_lock) {
+	match open_backend::<B>(db, lock.is_some(), without_lock, clock) {
 		Ok((backend, loaded, reason)) => {
 			let permit = match (reason, lock) {
 				(None, Some(lock)) => Permit::Write(lock),
@@ -1234,9 +1237,10 @@ fn open_backend<B: Backend>(
 	db: &Path,
 	writable: bool,
 	without_lock: ReadOnlyReason,
+	clock: &Clock,
 ) -> Result<(B, Loaded, Option<ReadOnlyReason>), CoreError> {
 	if writable && B::needs_migration(db)? {
-		migrate_after_snapshot::<B>(db)?;
+		migrate_after_snapshot::<B>(db, clock())?;
 	}
 	let (reader, loaded, reason) = match inspect::<B>(db) {
 		// A process killed mid-write can leave a WAL that only a read-write
@@ -1269,12 +1273,11 @@ fn open_backend<B: Backend>(
 /// snapshots before its schema moves forward, so the restore list holds the
 /// budget as it was. A snapshot that fails stops the open: nothing is
 /// migrated without one.
-fn migrate_after_snapshot<B: Backend>(db: &Path) -> Result<(), CoreError> {
+fn migrate_after_snapshot<B: Backend>(db: &Path, now: DateTime<Utc>) -> Result<(), CoreError> {
 	let snapshots = db
 		.parent()
 		.map(|dir| dir.join(SNAPSHOTS_DIR))
 		.ok_or_else(|| CoreError::Internal("the working copy has no folder".to_owned()))?;
-	let now = DateTime::<Utc>::from(SystemTime::now());
 	take_snapshot(db, &snapshots, SnapshotReason::VersionChange, now)?;
 	drop(B::open(db, StoreAccess::ReadWrite)?);
 	Ok(())

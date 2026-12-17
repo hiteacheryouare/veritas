@@ -11,11 +11,12 @@ use veritas_actual::{
 	Loaded,
 };
 use veritas_domain::{CivilDate, CoreError, NewBudget, ReadOnlyReason};
-use veritas_store::{Checked, DocumentHeader, OriginFile, WorkingCopy};
+use veritas_store::{Checked, DocumentHeader, LATEST_SCHEMA, OriginFile, WorkingCopy};
 
 use crate::cancel::CancelToken;
 use crate::fsio::io_error;
 use crate::session::{Backend, DB_FILE, METADATA_FILE, Session, SessionOptions, build_aside};
+use crate::snapshot::{SNAPSHOTS_DIR, SnapshotReason, take_snapshot};
 
 impl Backend for WorkingCopy {
 	fn open(db: &Path, access: StoreAccess) -> Result<Self, CoreError> {
@@ -200,7 +201,19 @@ impl Session<WorkingCopy> {
 		build_aside(dir, "loading", cancel, |inner| {
 			std::fs::create_dir(inner).map_err(io_error("create", inner))?;
 			match veritas_store::load_document(document, &inner.join(DB_FILE))? {
-				Checked::Valid(loaded) => write_metadata(&loaded.working_copy, inner, Some(name)),
+				Checked::Valid(loaded) => {
+					if options.forced_read_only.is_none()
+						&& loaded.header.schema_version < LATEST_SCHEMA
+					{
+						take_snapshot(
+							document,
+							&inner.join(SNAPSHOTS_DIR),
+							SnapshotReason::VersionChange,
+							(options.clock)(),
+						)?;
+					}
+					write_metadata(&loaded.working_copy, inner, Some(name))
+				}
 				Checked::Refused(refusal) => Err(CoreError::Invalid(refusal.to_string())),
 			}
 		})?;
