@@ -350,15 +350,19 @@ pub(crate) fn with_extras(
 	veritas_session::bills::with_extras(data, id, rows, (&conditions, &actions))
 }
 
-/// The core bill a draft describes.
-pub(crate) fn bill(draft: &BillDraft) -> Result<Bill, CoreError> {
-	let amount = match draft.amount {
+fn core_amount(amount: BillAmount) -> CoreAmount {
+	match amount {
 		BillAmount::Exact { amount } => CoreAmount::Exact(Money::from_minor(amount)),
 		BillAmount::About { amount } => CoreAmount::About(Money::from_minor(amount)),
 		BillAmount::Between { low, high } => {
 			CoreAmount::Between(Money::from_minor(low), Money::from_minor(high))
 		}
-	};
+	}
+}
+
+/// The core bill a draft describes.
+pub(crate) fn bill(draft: &BillDraft) -> Result<Bill, CoreError> {
+	let amount = core_amount(draft.amount);
 	let date = match &draft.date {
 		BillDate::Once { date } => CoreDate::Once(civil_date(date)?),
 		BillDate::Repeat { repeat } => CoreDate::Repeat(Repeat {
@@ -770,6 +774,24 @@ pub fn preview_bill_dates(
 	count: u32,
 ) -> Result<Vec<String>, FfiError> {
 	crate::guard(|| preview_dates(&bill, civil_date(&today)?, count))
+}
+
+/// v64, BL-2 rule 4: the warning beside an extra condition that shares no
+/// value with the bill's own `amount`, so Actual never links a payment to the
+/// bill. `nil` otherwise. Saving still goes ahead.
+#[uniffi::export]
+pub fn bill_extra_warning(
+	amount: BillAmount,
+	condition: RuleCondition,
+) -> Result<Option<String>, FfiError> {
+	crate::guard(|| {
+		let amount = core_amount(amount);
+		let condition = crate::rules::core_conditions(std::slice::from_ref(&condition))?;
+		Ok(condition
+			.first()
+			.filter(|condition| veritas_rules::never_links(amount, condition))
+			.map(|_| veritas_rules::NEVER_LINKS.to_owned()))
+	})
 }
 
 #[uniffi::export]

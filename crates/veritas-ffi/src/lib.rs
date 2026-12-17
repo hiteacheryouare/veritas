@@ -64,7 +64,8 @@ pub use ai_snapshot::{
 pub use bills::{
 	BillAmount, BillAmountKind, BillCustomPart, BillDate, BillDetail, BillDraft, BillExtras,
 	BillFrequency, BillReadOnlyReason, BillRepeat, BillRepeatEnd, BillRepeatPattern, BillState,
-	BillStatus, BillSummary, BillWeekday, BillWeekend, UpcomingBill, preview_bill_dates,
+	BillStatus, BillSummary, BillWeekday, BillWeekend, UpcomingBill, bill_extra_warning,
+	preview_bill_dates,
 };
 pub use blocking::CancelToken;
 pub use bridge::{

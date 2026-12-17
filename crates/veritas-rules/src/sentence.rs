@@ -1244,6 +1244,53 @@ pub fn bill_extras(budget: &BudgetData, rule: &Rule) -> Option<BillExtras> {
 	})
 }
 
+/// Fred's BL-2 rule 4 warning. Saving still goes ahead.
+pub const NEVER_LINKS: &str = "No payment can match both the bill's amount and this condition, so Actual will not link payments to this bill.";
+
+/// BL-2 rule 4: the extra amount condition and the bill's own amount share no
+/// value, in integer cents, so Actual never links a payment to the bill.
+pub fn never_links(amount: crate::bill::BillAmount, condition: &SentenceCondition) -> bool {
+	if condition.field != Field::Amount {
+		return false;
+	}
+	let (low, high) = match amount {
+		crate::bill::BillAmount::Exact(amount) => (amount.minor(), amount.minor()),
+		crate::bill::BillAmount::About(amount) => approx(amount.minor()),
+		crate::bill::BillAmount::Between(a, b) => {
+			(a.minor().min(b.minor()), a.minor().max(b.minor()))
+		}
+	};
+	let (low, high) = match condition.sign {
+		AmountSign::Any => (low, high),
+		AmountSign::Inflow => (low.max(0), high),
+		AmountSign::Outflow => (high.saturating_neg().max(0), low.saturating_neg()),
+	};
+	if low > high {
+		return true;
+	}
+	let (from, to) = match (condition.op, &condition.value) {
+		(Op::IsNot, Value::Amount(value)) => return low == high && low == *value,
+		(Op::Is, Value::Amount(value)) => (*value, *value),
+		(Op::IsApprox, Value::Amount(value)) => approx(*value),
+		(Op::IsBetween, Value::AmountRange(a, b)) => (*a.min(b), *a.max(b)),
+		(Op::Gt, Value::Amount(value)) => (value.saturating_add(1), i64::MAX),
+		(Op::Gte, Value::Amount(value)) => (*value, i64::MAX),
+		(Op::Lt, Value::Amount(value)) => (i64::MIN, value.saturating_sub(1)),
+		(Op::Lte, Value::Amount(value)) => (i64::MIN, *value),
+		_ => return false,
+	};
+	to < low || high < from
+}
+
+/// `isapprox`'s band: `Math.round(|n| × 0.075)` either side (`shared/rules.ts:234`).
+fn approx(value: i64) -> (i64, i64) {
+	let threshold = js::math_round((value as f64).abs() * 0.075) as i64;
+	(
+		value.saturating_sub(threshold),
+		value.saturating_add(threshold),
+	)
+}
+
 /// A bill's rule text with its extras replaced by the bill editor's. The
 /// bill's own conditions come first, in their stored order, then the extras;
 /// the link and the bill's category lead the actions. Unchanged extras keep
@@ -1950,5 +1997,50 @@ mod tests {
 			.map(|s| s.id.as_str().to_owned())
 			.collect();
 		assert_eq!(order, ["c", "a", "b"]);
+	}
+
+	#[test]
+	fn an_extra_amount_condition_that_shares_no_value_with_the_bill_warns() {
+		use crate::bill::BillAmount::{About, Between, Exact};
+		let money = veritas_domain::Money::from_minor;
+		let amount = |op, sign, value| SentenceCondition {
+			field: Field::Amount,
+			op,
+			sign,
+			value,
+		};
+		// docs/finance/bills.md BL-2, worked examples 1 to 3.
+		let above = amount(Op::Gt, AmountSign::Any, Value::Amount(-2000));
+		assert!(never_links(Exact(money(-150_000)), &above));
+		let below = amount(Op::Lt, AmountSign::Any, Value::Amount(-140_000));
+		assert!(!never_links(About(money(-150_000)), &below));
+		let outflow = amount(Op::Gte, AmountSign::Outflow, Value::Amount(0));
+		let inflow = amount(Op::Gte, AmountSign::Inflow, Value::Amount(0));
+		assert!(!never_links(Exact(money(-150_000)), &outflow));
+		assert!(never_links(Exact(money(-150_000)), &inflow));
+
+		// About -150000 reaches -161250 to -138750: the edges meet, one past doesn't.
+		let at_most = |value| amount(Op::Lte, AmountSign::Any, Value::Amount(value));
+		assert!(!never_links(About(money(-150_000)), &at_most(-161_250)));
+		assert!(never_links(About(money(-150_000)), &at_most(-161_251)));
+		let outflow_is = |value| amount(Op::Is, AmountSign::Outflow, Value::Amount(value));
+		assert!(!never_links(
+			Between(money(-200), money(-100)),
+			&outflow_is(150)
+		));
+		assert!(never_links(
+			Between(money(-200), money(-100)),
+			&outflow_is(250)
+		));
+		let not = amount(Op::IsNot, AmountSign::Any, Value::Amount(-150_000));
+		assert!(never_links(Exact(money(-150_000)), &not));
+		assert!(!never_links(About(money(-150_000)), &not));
+		let notes = SentenceCondition {
+			field: Field::Notes,
+			op: Op::Contains,
+			sign: AmountSign::Any,
+			value: Value::Text("rent".into()),
+		};
+		assert!(!never_links(Exact(money(-150_000)), &notes));
 	}
 }
