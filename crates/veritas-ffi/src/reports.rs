@@ -222,6 +222,24 @@ pub enum ReportDrill {
 		last: String,
 		node: SankeyNodeKey,
 	},
+	/// v61, VAL-5.4 and ST-1.6: one line of the owner's equity statement.
+	OwnersEquity {
+		first: String,
+		last: String,
+		line: EquityLine,
+	},
+}
+
+/// The owner's equity statement's reconciling lines (ST-4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum EquityLine {
+	NetIncome,
+	CapitalizedTransfers,
+	StartingBalances,
+	ReconciliationAdjustments,
+	Revaluations,
+	UnpairedTransfers,
+	InTransit,
 }
 
 /// One row behind a report number, by date then id. `amount` keeps Actual's
@@ -242,6 +260,9 @@ pub struct ReportTransaction {
 	/// the drill-down can draw "To X" or "From X" by the sign of `amount`.
 	#[uniffi(default = None)]
 	pub transfer_account_id: Option<String>,
+	/// v61, VAL-5.4: derived from a stated value; `payee` reads "Value update".
+	#[uniffi(default = false)]
+	pub value_update: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -659,6 +680,18 @@ fn drill_rows(
 				.map(|line| line.rows.clone())
 				.unwrap_or_default())
 		}
+		ReportDrill::OwnersEquity { first, last, line } => {
+			let equity = reports::owners_equity(budget, classification, period(first, last)?)?;
+			Ok(match line {
+				EquityLine::NetIncome => equity.net_income.rows,
+				EquityLine::CapitalizedTransfers => equity.capitalized_transfers.rows,
+				EquityLine::StartingBalances => equity.starting_balances.rows,
+				EquityLine::ReconciliationAdjustments => equity.reconciliation_adjustments.rows,
+				EquityLine::Revaluations => equity.revaluations.rows,
+				EquityLine::UnpairedTransfers => equity.unpaired_transfers.rows,
+				EquityLine::InTransit => equity.in_transit.rows,
+			})
+		}
 		ReportDrill::SankeyNode { first, last, node } => {
 			let sankey = reports::sankey(budget, classification, period(first, last)?)?;
 			Ok(sankey
@@ -708,7 +741,8 @@ pub(crate) fn report_transactions(
 	rows.iter()
 		.filter_map(|id| {
 			let row = classification.get(id)?;
-			let transaction = budget.transactions.get(id);
+			let value_update = budget.value_updates.contains_key(id);
+			let transaction = budget.transactions.get(id).filter(|_| !value_update);
 			Some(ReportTransaction {
 				id: id.to_string(),
 				parent_id: row.parent.as_ref().map(ToString::to_string),
@@ -719,7 +753,11 @@ pub(crate) fn report_transactions(
 					.get(&row.account)
 					.map(|account| account.name.clone())
 					.unwrap_or_default(),
-				payee: transaction.and_then(|transaction| payee_name(budget, transaction)),
+				payee: if value_update {
+					Some(veritas_session::valuations::VALUE_UPDATE.to_owned())
+				} else {
+					transaction.and_then(|transaction| payee_name(budget, transaction))
+				},
 				category: row.category.as_ref().map(|id| category_name(budget, id)),
 				notes: transaction.and_then(|transaction| transaction.notes.clone()),
 				amount: row.amount.minor(),
@@ -727,6 +765,7 @@ pub(crate) fn report_transactions(
 					.and_then(|transaction| payee_of(budget, transaction))
 					.and_then(|payee| payee.transfer_account.as_ref())
 					.map(ToString::to_string),
+				value_update,
 			})
 		})
 		.collect()

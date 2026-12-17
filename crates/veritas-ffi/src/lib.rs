@@ -147,7 +147,7 @@ pub use records::{
 	SnapshotKind,
 };
 pub use reports::{
-	BalanceSheet, CashFlowColumn, DrillCategory, NetProfitColumn, NetProfitLine, NetProfitReport,
+	BalanceSheet, CashFlowColumn, DrillCategory, EquityLine, NetProfitColumn, NetProfitLine, NetProfitReport,
 	NetWorthMonth, OwnersEquity, ReportCategory, ReportDrill, ReportLabels, ReportLine,
 	ReportSection, ReportTransaction, SankeyFlow, SankeyNode, SankeyNodeKey, SankeyNodeKind,
 	SankeyReport, SheetAccount, SheetSection, TaxBucket, TaxBucketTotal, TaxDetailRow, TaxSummary,

@@ -27,6 +27,8 @@ pub const KEEP_OFF_BUDGET: &str =
 pub const NO_LOAN_LABEL: &str = "This account has a value history. Remove it first.";
 pub const CLOSING_VALUE: &str = "Enter its value on the closing date (0 if gone).";
 pub const NOT_FOUND: &str = "That value no longer exists.";
+/// VAL-3.9 and VAL-5.4: how a derived row reads wherever it is listed.
+pub const VALUE_UPDATE: &str = "Value update";
 
 fn invalid(text: impl Into<String>) -> CoreError {
 	CoreError::Invalid(text.into())

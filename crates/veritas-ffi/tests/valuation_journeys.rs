@@ -1075,6 +1075,41 @@ fn a_sale_and_a_value_on_the_same_day_vt24() {
 	assert_eq!(changes(&session, &second)[1].2, 3_000, "V-7: A = +3,000");
 }
 
+/// VAL-5.4: "Changes in asset value" drills to its rows by account, each
+/// derived row reading "Value update".
+#[test]
+fn the_equity_drilldown_lists_value_updates_by_name() {
+	let Master {
+		_scratch,
+		session,
+		brokerage,
+		..
+	} = master("equity-drill");
+	let rows = block_on(session.report_transactions(
+		veritas_ffi::ReportDrill::OwnersEquity {
+			first: "2098-01-01".to_owned(),
+			last: "2098-12-31".to_owned(),
+			line: veritas_ffi::EquityLine::Revaluations,
+		},
+		CancelToken::new(),
+	))
+	.unwrap();
+	let shown: Vec<(String, Option<String>, Option<String>, i64, bool)> = rows
+		.into_iter()
+		.map(|row| (row.account_id, row.payee, row.notes, row.amount, row.value_update))
+		.collect();
+	let update = |amount| {
+		(
+			brokerage.clone(),
+			Some("Value update".to_owned()),
+			None,
+			amount,
+			true,
+		)
+	};
+	assert_eq!(shown, vec![update(30_000), update(-10_000)]);
+}
+
 fn balance(session: &Session, account: &str) -> i64 {
 	session
 		.accounts()
