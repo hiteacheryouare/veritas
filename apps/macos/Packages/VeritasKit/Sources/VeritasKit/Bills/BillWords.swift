@@ -34,13 +34,30 @@ public enum BillWords {
 	}
 
 	/// The banner a budget opens with when bills are due within `days`.
-	public static func reminder(_ bills: [UpcomingBill]) -> String? {
+	/// BL-1: distinct unpaid bills, earliest first, with no amounts.
+	public static func reminder(_ occurrences: [UpcomingBill], today: String, days: Int) -> String? {
+		let bills = reminderBills(occurrences)
 		guard let first = bills.first else { return nil }
-		let name = first.name ?? first.payeeName ?? "A bill"
-		let when = first.status == .missed ? "was due \(day(first.date))" : "is due \(day(first.date))"
-		guard bills.count > 1 else { return "\(name) \(when)." }
+		let when = first.status == .missed ? "was due \(day(first.date, today: today))" : "is due \(day(first.date, today: today))"
+		let clause = "\(reminderName(first)) \(when)"
+		guard bills.count > 1 else { return clause + "." }
 		let others = bills.count - 1
-		return "\(name) \(when), and \(others) other \(others == 1 ? "bill is" : "bills are") unpaid."
+		let end = CivilDate.date(today).flatMap { Calendar.current.civil.date(byAdding: .day, value: days, to: $0) }
+			.map { day(CivilDate.text($0), today: today) } ?? today
+		return "\(clause), and \(others) other \(others == 1 ? "bill is" : "bills are") due by \(end)."
+	}
+
+	/// Income, paid and completed rows go; each bill keeps its earliest occurrence.
+	static func reminderBills(_ occurrences: [UpcomingBill]) -> [UpcomingBill] {
+		let unpaid = occurrences
+			.filter { !$0.isIncome && $0.status != .paid && $0.status != .completed }
+			.sorted { ($0.date, reminderName($0), $0.billId) < ($1.date, reminderName($1), $1.billId) }
+		var seen = Set<String>()
+		return unpaid.filter { seen.insert($0.billId).inserted }
+	}
+
+	static func reminderName(_ bill: UpcomingBill) -> String {
+		bill.name ?? bill.payeeName ?? "Bill"
 	}
 
 	/// "Jan 31, 2026".

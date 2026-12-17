@@ -20,7 +20,7 @@ struct BillList: View {
 		static let last: CGFloat = 110
 	}
 
-	@AppStorage("billsShowDetails") private var showsDetails = false
+	@AppStorage(BudgetPreferences.billsShowDetailsKey, store: AppPreferences.store) private var showsDetails = false
 
 	private var isStopped: Bool { bills.contains { $0.state != .active } }
 	private var showsPosting: Bool { showsDetails || isStopped }
@@ -31,7 +31,7 @@ struct BillList: View {
 				SectionTitle(title)
 			}
 			if bills.isEmpty {
-				EmptyState("No bills yet 🧾", symbol: "calendar", message: "Rent, subscriptions, a paycheck: add what repeats and it shows here with its next due date.") {
+				EmptyState("No bills yet", emoji: "🧾", symbol: "calendar", message: "Rent, subscriptions, a paycheck: add what repeats and it shows here with its next due date.") {
 					Button("New bill") { model.startNew() }
 						.buttonStyle(.primary)
 						.controlSize(.large)

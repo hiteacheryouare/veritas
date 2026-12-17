@@ -179,7 +179,7 @@ struct BudgetScreenTests {
 	}
 
 	@Test func par_1_openingTheScreenRefreshesTheMonthsBeforeReadingTheSheet() async {
-		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let screen = BudgetScreenModel(workspace: workspace, month: BudgetFakeSession.month)
 		await screen.open()
@@ -189,7 +189,7 @@ struct BudgetScreenTests {
 	}
 
 	@Test func groupsStartCollapsedFoldsEveryGroupOnTheFirstLoadOnly() async {
-		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		workspace.foldsGroupsOnNextLoad = true
 		let screen = BudgetScreenModel(workspace: workspace, month: BudgetFakeSession.month)
@@ -208,19 +208,38 @@ struct BudgetScreenTests {
 		let defaults = try #require(UserDefaults(suiteName: suite))
 		defaults.removePersistentDomain(forName: suite)
 		defer { defaults.removePersistentDomain(forName: suite) }
-		func bill(_ name: String, _ date: String, _ status: BillStatus, isIncome: Bool = false) -> UpcomingBill {
-			UpcomingBill(billId: name, name: name, payeeName: nil, accountId: nil, date: date, scheduledAmount: -1_000, isIncome: isIncome, autoPost: false, status: status, paidTodayCounts: true)
-		}
-		session.upcomingBills = [bill("Rent", "2026-11-14", .missed), bill("Paycheck", "2026-11-15", .due, isIncome: true), bill("Internet", "2026-11-16", .upcoming)]
-		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		let today = WorkspaceModel.today()
+		session.upcomingBills = [Self.reminderRow("Internet", today, .due)]
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.remindAboutBills(in: session, defaults: defaults)
-		#expect(workspace.billReminder == "Rent was due \(BillWords.day("2026-11-14")), and 1 other bill is unpaid.", "a paycheck isn't a bill to remind about")
-		session.upcomingBills = [bill("Internet", "2026-11-16", .upcoming)]
-		await workspace.remindAboutBills(in: session, defaults: defaults)
-		#expect(workspace.billReminder == "Internet is due \(BillWords.day("2026-11-16")).")
+		#expect(workspace.billReminder == "Internet is due \(BillWords.day(today, today: today)).")
 		defaults.set(false, forKey: NudgePreferences.billRemindersKey)
 		await workspace.remindAboutBills(in: session, defaults: defaults)
 		#expect(workspace.billReminder == nil)
+	}
+
+	static func reminderRow(_ name: String, _ date: String, _ status: BillStatus, isIncome: Bool = false) -> UpcomingBill {
+		UpcomingBill(billId: name, name: name, payeeName: nil, accountId: nil, date: date, scheduledAmount: -1_000, isIncome: isIncome, autoPost: false, status: status, paidTodayCounts: true)
+	}
+
+	@Test func theReminderCountsDistinctUnpaidBillsNotOccurrences() {
+		// BL-1, made-up case: a weekly gym bill shows twice in the window, the
+		// phone's first occurrence is already paid, and a paycheck is income.
+		let today = "2026-11-15"
+		let rows = [
+			Self.reminderRow("Rent", "2026-11-14", .missed),
+			Self.reminderRow("Gym", "2026-11-15", .due),
+			Self.reminderRow("Phone", "2026-11-15", .paid),
+			Self.reminderRow("Paycheck", "2026-11-15", .due, isIncome: true),
+			Self.reminderRow("Phone", "2026-11-18", .upcoming),
+			Self.reminderRow("Gym", "2026-11-22", .upcoming)
+		]
+		let day = { BillWords.day($0, today: today) }
+		#expect(BillWords.reminder(rows, today: today, days: 7) == "Rent was due \(day("2026-11-14")), and 2 other bills are due by \(day("2026-11-22")).")
+		#expect(BillWords.reminder(Array(rows.prefix(3)), today: today, days: 3) == "Rent was due \(day("2026-11-14")), and 1 other bill is due by \(day("2026-11-18")).")
+		#expect(BillWords.reminder([rows[2], rows[3]], today: today, days: 3) == nil, "only paid and income rows: no banner")
+		let unnamed = UpcomingBill(billId: "x", name: nil, payeeName: "Comcast", accountId: nil, date: "2026-11-16", scheduledAmount: -1_000, isIncome: false, autoPost: false, status: .upcoming, paidTodayCounts: true)
+		#expect(BillWords.reminder([unnamed], today: today, days: 3) == "Comcast is due \(day("2026-11-16")).")
 	}
 
 	@Test func coveringOverspendingAndMovingBudgetSendTheirCommands() async {
@@ -322,7 +341,7 @@ struct BudgetScreenTests {
 			Self.goal("tires", state: .reachedSpent, available: 2_000, target: 85_000),
 			Self.goal("vet", state: .closed, available: 0, target: 120_000)
 		]
-		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()
@@ -337,7 +356,7 @@ struct BudgetScreenTests {
 	@Test func anOvertakenGoalsLoadNeverShowsTheEmptyState() async {
 		session.goals = [Self.goal("laptop", state: .active, available: 400, target: 1_000)]
 		session.holdsGoals = true
-		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let goals = GoalsScreenModel(workspace: workspace)
 		let older = Task { await goals.load() }
@@ -356,7 +375,7 @@ struct BudgetScreenTests {
 
 	@Test func aSlowReloadNeverTakesTheScreenBackAMonth() async {
 		session.echoesMonth = true
-		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let october = Month(year: 2026, month: 10)
 		let screen = BudgetScreenModel(workspace: workspace, month: october)
@@ -374,7 +393,7 @@ struct BudgetScreenTests {
 	/// before the next sheet arrives, so the reading has to come from the sheet.
 	@Test func movingToAMonthWhereTheEnvelopeIsFineNeverGlowsIt() async throws {
 		session.echoesMonth = true
-		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let october = Month(year: 2026, month: 10)
 		let screen = BudgetScreenModel(workspace: workspace, month: october)
@@ -406,7 +425,7 @@ struct BudgetScreenTests {
 	@Test func arrowKeysWalkTheGoalGridThenTheArchive() async {
 		session.goals = (1...6).map { Self.goal("open\($0)", state: .active, available: 0, target: 100) }
 			+ (1...2).map { Self.goal("closed\($0)", state: .closed, available: 0, target: 100) }
-		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let goals = GoalsScreenModel(workspace: workspace)
 		await goals.load()
@@ -562,7 +581,7 @@ struct BudgetScreenTests {
 	}
 
 	private func openScreen() async -> BudgetScreenModel {
-		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat(), preferences: InMemoryDefaults())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let screen = BudgetScreenModel(workspace: workspace, month: BudgetFakeSession.month)
 		await screen.load()

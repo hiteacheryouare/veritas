@@ -12,7 +12,7 @@ struct BillsScreen: View {
 	@State private var showsTimeline: Bool
 	@State private var paying: String?
 	@State private var selection: String?
-	@AppStorage("billsShowDetails") private var showsDetails = false
+	@AppStorage(BudgetPreferences.billsShowDetailsKey, store: AppPreferences.store) private var showsDetails = false
 	@FocusState private var hasKeyFocus: Bool
 
 	init(workspace: WorkspaceModel, model: BillsModel? = nil, showsTimeline: Bool = false, paying: String? = nil) {
