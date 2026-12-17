@@ -59,6 +59,18 @@ final class AccountsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testTheClearedSwitchSitsUnderMoreOptionsInTheTransactionSheet() {
+		let app = openChecking()
+		app.typeKey("n", modifierFlags: .command)
+		let sheet = app.descendants(matching: .any)["sheet.transaction"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		XCTAssertFalse(sheet.descendants(matching: .any)["transaction.cleared"].exists, "it starts closed")
+		sheet.buttons["transaction.more"].click()
+		XCTAssertTrue(sheet.descendants(matching: .any)["transaction.cleared"].waitForExistence(timeout: 5))
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	@MainActor
 	func testTagManagerListsTagsAndHidesOne() {
 		let app = openChecking()
 		app.typeKey("k", modifierFlags: .command)
@@ -133,7 +145,7 @@ final class AccountsJourneyTests: XCTestCase {
 	func testMovingMoneyOutOfTheBudgetAsksWhatItsFor() {
 		// R-XFER-1, R-XFER-4
 		let app = openChecking()
-		app.buttons["register.moveMoney"].click()
+		chooseFromMore(app, "register.more", item: "Move money")
 		let sheet = app.descendants(matching: .any)["sheet.moveMoney"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		sheet.popUpButtons["moveMoney.to"].click()
@@ -161,7 +173,7 @@ final class AccountsJourneyTests: XCTestCase {
 	func testPayingTheLoanSplitsPrincipalAndInterest() {
 		// R-DEBT-2, DEBT-3: filled from the last payment.
 		let app = openChecking()
-		app.buttons["register.moveMoney"].click()
+		chooseFromMore(app, "register.more", item: "Move money")
 		let sheet = app.descendants(matching: .any)["sheet.moveMoney"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		sheet.popUpButtons["moveMoney.to"].click()
@@ -245,7 +257,7 @@ final class AccountsJourneyTests: XCTestCase {
 	func testReconcilingShowsTheDifferenceAndOnlyFinishesAtZero() {
 		// R-ACC-3
 		let app = openChecking()
-		app.buttons["register.reconcile"].click()
+		chooseFromMore(app, "register.more", item: "Reconcile")
 		let bar = app.descendants(matching: .any)["reconcile.bar"]
 		XCTAssertTrue(bar.waitForExistence(timeout: 5))
 		let statement = bar.textFields["reconcile.statement"]
@@ -346,7 +358,7 @@ final class AccountsJourneyTests: XCTestCase {
 	@MainActor
 	func testPayeesOpenFromTheAccountsScreen() {
 		let app = openAccounts()
-		app.buttons["accounts.payees"].click()
+		chooseFromMore(app, "accounts.more", item: "Payees")
 		let sheet = app.descendants(matching: .any)["sheet.payees"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		XCTAssertTrue(sheet.staticTexts["Fernwood Market"].waitForExistence(timeout: 5))
@@ -371,6 +383,11 @@ final class AccountsJourneyTests: XCTestCase {
 		app.typeKey("2", modifierFlags: .command)
 		XCTAssertTrue(app.screen("accounts").waitForExistence(timeout: 5))
 		return app
+	}
+
+	private func chooseFromMore(_ app: XCUIApplication, _ menu: String, item: String) {
+		app.menuButtons[menu].click()
+		app.menuItems[item].click()
 	}
 
 	private func text(_ element: XCUIElement) -> String {

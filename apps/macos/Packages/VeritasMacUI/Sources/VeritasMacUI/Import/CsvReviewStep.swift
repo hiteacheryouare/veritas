@@ -8,6 +8,7 @@ import VeritasKit
 /// remember the mapping (CSV-6.4).
 struct CsvReviewStep: View {
 	@Bindable var model: CsvImportModel
+	@State private var showsMore = false
 
 	private var matched: [CsvPreviewRow] {
 		model.needsChoice.filter { if case .matched = $0.row.status { true } else { false } }
@@ -70,21 +71,23 @@ struct CsvReviewStep: View {
 
 	@ViewBuilder private var remember: some View {
 		if model.offersRemember {
-			VStack(alignment: .leading, spacing: Spacing.s2) {
-				Toggle(CsvWords.remember, isOn: $model.remember).accessibilityIdentifier("csv.remember")
-				if model.remember {
-					TextField(CsvWords.mappingNameLabel, text: $model.mappingName)
-						.textFieldStyle(.roundedBorder)
-						.frame(width: 280)
-						.accessibilityIdentifier("csv.mappingName")
-					if let saved = model.changedSaved {
-						Picker("Save", selection: $model.saveChoice) {
-							Text(CsvWords.saveAsNew).tag(CsvImportModel.SaveChoice.saveAsNew)
-							Text(CsvWords.updateSaved(saved.name)).tag(CsvImportModel.SaveChoice.update(saved.id))
+			MoreOptions(identifier: "csv.review.more", isExpanded: $showsMore) {
+				VStack(alignment: .leading, spacing: Spacing.s2) {
+					Toggle(CsvWords.remember, isOn: $model.remember).accessibilityIdentifier("csv.remember")
+					if model.remember {
+						TextField(CsvWords.mappingNameLabel, text: $model.mappingName)
+							.veritasField()
+							.frame(width: 280)
+							.accessibilityIdentifier("csv.mappingName")
+						if let saved = model.changedSaved {
+							Picker("Save", selection: $model.saveChoice) {
+								Text(CsvWords.saveAsNew).tag(CsvImportModel.SaveChoice.saveAsNew)
+								Text(CsvWords.updateSaved(saved.name)).tag(CsvImportModel.SaveChoice.update(saved.id))
+							}
+							.pickerStyle(.radioGroup)
+							.labelsHidden()
+							.accessibilityIdentifier("csv.saveChoice")
 						}
-						.pickerStyle(.radioGroup)
-						.labelsHidden()
-						.accessibilityIdentifier("csv.saveChoice")
 					}
 				}
 			}
@@ -132,8 +135,7 @@ private struct ChoiceRow: View {
 					Picker(ImportWords.choiceLabel(for: summary), selection: Binding(get: { model.action(for: row) }, set: { model.choose($0, for: row) })) {
 						ForEach(row.allowedActions, id: \.self) { Text(label($0)).tag($0) }
 					}
-					.pickerStyle(.segmented)
-					.labelsHidden()
+					.segmentedChoice()
 					.accessibilityIdentifier("csv.choice.\(row.index)")
 				}
 			}

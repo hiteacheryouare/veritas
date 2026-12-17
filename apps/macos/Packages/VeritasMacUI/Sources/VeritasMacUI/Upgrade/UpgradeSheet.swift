@@ -9,6 +9,7 @@ import VeritasKit
 struct UpgradeSheet: View {
 	@Bindable var model: UpgradeModel
 	let format: MoneyFormat
+	@State private var showsMore = false
 	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
@@ -42,10 +43,11 @@ struct UpgradeSheet: View {
 			HStack {
 				Spacer()
 				Button("Not Now", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("upgrade.notNow")
 				Button("Show Me") { model.step = .overview }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.accessibilityIdentifier("upgrade.showMe")
 			}
@@ -71,9 +73,11 @@ struct UpgradeSheet: View {
 				}
 			}
 			if model.hasDismissed {
-				Toggle("Show dismissed", isOn: $model.showsDismissed)
-					.toggleStyle(.checkbox)
-					.accessibilityIdentifier("upgrade.showDismissed")
+				MoreOptions(identifier: "upgrade.more", isExpanded: $showsMore) {
+					Toggle("Show dismissed", isOn: $model.showsDismissed)
+						.toggleStyle(.checkbox)
+						.accessibilityIdentifier("upgrade.showDismissed")
+				}
 			}
 			if !model.applied.isEmpty {
 				applied
@@ -81,10 +85,11 @@ struct UpgradeSheet: View {
 			HStack {
 				Spacer()
 				Button(model.hasNothing ? "Close" : "Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				if !model.hasNothing {
 					Button("Continue") { model.step = model.hasAccountsStep ? .accounts : .review }
-						.buttonStyle(.borderedProminent)
+						.buttonStyle(.primary)
 						.keyboardShortcut(.defaultAction)
 						.accessibilityIdentifier("upgrade.review")
 				}
@@ -105,6 +110,7 @@ struct UpgradeSheet: View {
 							Text("Closed").foregroundStyle(.textSecondary)
 						} else {
 							Button("Revert") { Task { await model.revert(item.key) } }
+								.buttonStyle(.ghost)
 								.accessibilityIdentifier("upgrade.revert.\(item.key)")
 						}
 					}
@@ -131,8 +137,9 @@ struct UpgradeSheet: View {
 			HStack {
 				Spacer()
 				Button("Back") { model.step = .overview }
+					.buttonStyle(.secondary)
 				Button("Continue") { continueFromAccounts() }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(model.counts.isEmpty && model.pendingLabels.isEmpty)
 					.accessibilityIdentifier("upgrade.accountsContinue")
@@ -172,11 +179,13 @@ struct UpgradeSheet: View {
 			}
 			HStack {
 				Button("Select Suggested") { model.selectSuggested() }
+					.buttonStyle(.ghost)
 					.accessibilityIdentifier("upgrade.selectSuggested")
 				Spacer()
 				Button("Back") { model.step = model.hasAccountsStep ? .accounts : .overview }
+					.buttonStyle(.secondary)
 				Button("Continue") { Task { await model.continueToConfirm() } }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(model.ticked.isEmpty && model.pendingLabels.isEmpty)
 					.accessibilityIdentifier("upgrade.continue")
@@ -216,7 +225,7 @@ struct UpgradeSheet: View {
 									.foregroundStyle(.textSecondary)
 							}
 							if model.writesNoteInActual.contains(suggestion.key) {
-								Text("Actual also gets a #goal line and this target in each month's goal.")
+								Text("Exports also carry this target, as a #goal note and as each month's goal.")
 									.foregroundStyle(.textSecondary)
 							}
 						}
@@ -238,12 +247,13 @@ struct UpgradeSheet: View {
 			HStack {
 				Spacer()
 				Button("Back") { model.step = model.counts.isEmpty ? .accounts : .review }
+					.buttonStyle(.secondary)
 				Button("Apply") {
 					Task {
 						if await model.apply() { dismiss() }
 					}
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(!model.canApply)
 				.accessibilityIdentifier("upgrade.apply")
@@ -337,7 +347,7 @@ private struct UpgradeRow: View {
 					ProblemNote(text: problem).padding(.leading, Spacing.s5)
 				}
 				if !suggestion.targetInActual {
-					Toggle("Also show this target in Actual", isOn: Binding(
+					Toggle("Keep this target in exports", isOn: Binding(
 						get: { model.writesNoteInActual.contains(suggestion.key) },
 						set: { on in
 							if on { model.writesNoteInActual.insert(suggestion.key) } else { model.writesNoteInActual.remove(suggestion.key) }
@@ -362,7 +372,7 @@ private struct UpgradeRow: View {
 				HStack {
 					Text("Name in Veritas")
 					TextField("Name in Veritas", text: Binding(get: { model.displayName(for: suggestion) }, set: { model.displayNames[suggestion.key] = $0 }))
-						.textFieldStyle(.roundedBorder)
+						.veritasField()
 						.labelsHidden()
 						.frame(width: 220)
 						.accessibilityIdentifier("upgrade.billName.\(suggestion.key)")
@@ -393,7 +403,7 @@ private struct UpgradeRow: View {
 			}
 		}
 		.padding(Spacing.s3)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
+		.cardSurface()
 	}
 }
 
@@ -424,9 +434,10 @@ struct UpgradeQuestionSheet: View {
 				HStack {
 					Spacer()
 					Button("Cancel", role: .cancel) { model.question = nil }
+						.buttonStyle(.secondary)
 						.keyboardShortcut(.cancelAction)
 					Button("Revert") { Task { await model.revert(key, confirmed: true) } }
-						.buttonStyle(.borderedProminent)
+						.buttonStyle(.primary)
 						.keyboardShortcut(.defaultAction)
 						.accessibilityIdentifier("upgrade.confirmRevert")
 				}
@@ -442,12 +453,13 @@ struct UpgradeQuestionSheet: View {
 				HStack {
 					Spacer()
 					Button("Cancel", role: .cancel) { model.question = nil }
+						.buttonStyle(.secondary)
 						.keyboardShortcut(.cancelAction)
 					Button("Move It There") {
 						guard let group else { return }
 						Task { await model.revert(key, groupID: group) }
 					}
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.disabled(group == nil)
 				}
 			}
@@ -500,11 +512,11 @@ private struct UpgradeAccountRow: View {
 				Text(line).foregroundStyle(.textSecondary).fixedSize(horizontal: false, vertical: true)
 			}
 			if let actual = row.chosen.actualType {
-				Text("Actual's account type: \(actual)").foregroundStyle(.textSecondary)
+				Text("Imported type: \(actual)").foregroundStyle(.textSecondary)
 			}
 		}
 		.padding(Spacing.s3)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
+		.cardSurface()
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("upgrade.account.\(row.detected.accountId)")
 	}

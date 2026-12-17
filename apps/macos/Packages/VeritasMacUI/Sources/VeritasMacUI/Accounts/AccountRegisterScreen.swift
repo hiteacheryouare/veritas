@@ -60,32 +60,35 @@ struct AccountRegisterScreen: View {
 
 	@ToolbarContentBuilder private var toolbar: some ToolbarContent {
 			ToolbarItemGroup(placement: .primaryAction) {
-				Button {
-					reconcile = ReconcileModel(workspace: workspace, accountID: accountID)
-					register.isReconciling = true
-				} label: {
-					Label("Reconcile", systemImage: "checkmark.seal")
+				MoreMenu(identifier: "register.more") {
+					Button {
+						reconcile = ReconcileModel(workspace: workspace, accountID: accountID)
+						register.isReconciling = true
+					} label: {
+						Label("Reconcile", systemImage: "checkmark.seal")
+					}
+					.disabled(reconcile != nil || register.isReadOnly)
+					.accessibilityIdentifier("register.reconcile")
+					Button {
+						workspace.perform(.moveMoney)
+					} label: {
+						Label("Move money", systemImage: "arrow.left.arrow.right")
+					}
+					.disabled(register.isReadOnly)
+					.accessibilityIdentifier("register.moveMoney")
 				}
-				.disabled(reconcile != nil || register.isReadOnly)
-				.accessibilityIdentifier("register.reconcile")
-				Button {
-					workspace.perform(.moveMoney)
-				} label: {
-					Label("Move money", systemImage: "arrow.left.arrow.right")
-				}
-				.disabled(register.isReadOnly)
-				.accessibilityIdentifier("register.moveMoney")
 				Button {
 					editing = TransactionEditorModel(workspace: workspace, accountID: accountID)
 				} label: {
 					Label("Add transaction", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
+				.buttonStyle(.primary)
 				.disabled(register.isReadOnly)
 				.help("Add transaction (⌘N)")
 				.accessibilityIdentifier("register.add")
 			}
-			}
+	}
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
@@ -125,6 +128,7 @@ struct AccountRegisterScreen: View {
 						.frame(height: 120)
 				}
 				RegisterFilters(register: register, search: $search)
+				Explainer("Cleared means the bank has processed a transaction. Uncleared ones are still pending.")
 			}
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s2)
@@ -145,12 +149,14 @@ struct AccountRegisterScreen: View {
 				if !register.hasLoaded {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
-					ScreenState(
-						kind: .empty(title: "No transactions", emoji: "📭"),
-						action: ("Add transaction", { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }),
-						isActionDisabled: register.isReadOnly,
-						identifier: "register.empty"
-					)
+					EmptyState("A fresh register 📭", symbol: "tray", message: "Transactions you add or import show here, with a running balance.") {
+						Button("Add transaction") { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }
+							.buttonStyle(.primary)
+							.disabled(register.isReadOnly)
+							.accessibilityIdentifier("register.empty.action")
+					}
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+					.accessibilityIdentifier("register.empty")
 				}
 			}
 		}
@@ -230,33 +236,8 @@ struct RegisterFilters: View {
 			.labelsHidden()
 			.fixedSize()
 			.accessibilityIdentifier("register.range")
-			if !register.tags.isEmpty {
-				Picker("Tag", selection: Binding(get: { register.filter.tag }, set: { tag in
-					Task { await register.setFilter { $0.tag = tag } }
-				})) {
-					Text("All tags").tag(String?.none)
-					Divider()
-					ForEach(register.tags, id: \.name) { tag in
-						Text("#\(tag.name)  \(tag.count)").tag(String?.some(tag.name))
-					}
-				}
-				.labelsHidden()
-				.fixedSize()
-				.accessibilityIdentifier("register.tag")
-			}
-			Picker("Status", selection: Binding(get: { register.filter.status }, set: { status in
-				Task { await register.setFilter { $0.status = status } }
-			})) {
-				Text("All transactions").tag(ClearedStatus?.none)
-				Text("Uncleared").tag(ClearedStatus?.some(.uncleared))
-				Text("Cleared").tag(ClearedStatus?.some(.cleared))
-				Text("Reconciled").tag(ClearedStatus?.some(.reconciled))
-			}
-			.labelsHidden()
-			.fixedSize()
-			.accessibilityIdentifier("register.status")
 			TextField("Search", text: $search, prompt: Text("Payee, envelope or notes"))
-				.textFieldStyle(.roundedBorder)
+				.veritasField()
 				.frame(maxWidth: 260)
 				.onSubmit { Task { await register.setFilter { $0.search = search.isEmpty ? nil : search } } }
 				.onChange(of: search) {
@@ -268,6 +249,31 @@ struct RegisterFilters: View {
 				Text(register.total == 1 ? "1 transaction" : "\(register.total.formatted()) transactions")
 					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("register.count")
+			}
+			MoreMenu("Filters", identifier: "register.filters") {
+				Picker("Status", selection: Binding(get: { register.filter.status }, set: { status in
+					Task { await register.setFilter { $0.status = status } }
+				})) {
+					Text("All transactions").tag(ClearedStatus?.none)
+					Text("Uncleared").tag(ClearedStatus?.some(.uncleared))
+					Text("Cleared").tag(ClearedStatus?.some(.cleared))
+					Text("Reconciled").tag(ClearedStatus?.some(.reconciled))
+				}
+				.pickerStyle(.inline)
+				.accessibilityIdentifier("register.status")
+				if !register.tags.isEmpty {
+					Picker("Tag", selection: Binding(get: { register.filter.tag }, set: { tag in
+						Task { await register.setFilter { $0.tag = tag } }
+					})) {
+						Text("All tags").tag(String?.none)
+						Divider()
+						ForEach(register.tags, id: \.name) { tag in
+							Text("#\(tag.name)  \(tag.count)").tag(String?.some(tag.name))
+						}
+					}
+					.pickerStyle(.inline)
+					.accessibilityIdentifier("register.tag")
+				}
 			}
 		}
 	}
@@ -556,6 +562,7 @@ struct ReconcileBar: View {
 		HStack(spacing: Spacing.s4) {
 			Text("Statement balance")
 				.font(.text(.body, weight: .medium))
+			WhatsThis("Reconciling", "Match this register to your bank statement: check off what the statement shows until the difference is zero.")
 			AmountTextField(field: statement, takesFocus: true) { exit in
 				if exit == .done || exit == .next { check() }
 				if exit == .cancel { done() }
@@ -563,6 +570,7 @@ struct ReconcileBar: View {
 			.frame(width: 130)
 			.accessibilityIdentifier("reconcile.statement")
 			Button("Check") { check() }
+				.buttonStyle(.secondary)
 				.accessibilityIdentifier("reconcile.check")
 			if let result = model.result {
 				LabeledFigure(title: "Cleared", value: format.amount(result.cleared))
@@ -573,16 +581,18 @@ struct ReconcileBar: View {
 			Spacer()
 			if let result = model.result, result.difference != 0 {
 				Button("Add Adjustment") { Task { await model.addAdjustment() } }
+					.buttonStyle(.secondary)
 					.help("Adds a cleared transaction for the difference")
 					.accessibilityIdentifier("reconcile.adjust")
 			}
 			Button("Finish") {
 				Task { if await model.finish() { done() } }
 			}
-			.buttonStyle(.borderedProminent)
+			.buttonStyle(.primary)
 			.disabled(!model.isBalanced)
 			.accessibilityIdentifier("reconcile.finish")
 			Button("Cancel", role: .cancel) { done() }
+				.buttonStyle(.secondary)
 		}
 		.padding(.horizontal, Spacing.s5)
 		.padding(.vertical, Spacing.s3)

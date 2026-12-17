@@ -8,6 +8,7 @@ import VeritasKit
 struct MoveMoneySheet: View {
 	@State private var model: MoveMoneyModel
 	@State private var isConfirmingPurpose = false
+	@State private var showsMore = false
 	@Environment(\.dismiss) private var dismiss
 	@Environment(\.identities) private var identities
 
@@ -52,10 +53,13 @@ struct MoveMoneySheet: View {
 						.labelsHidden()
 						.accessibilityIdentifier("moveMoney.date")
 				}
-				Divider()
-				LabeledRow("Notes") {
-					TagNotesField(text: $model.notes, prompt: "", completion: model.tags, identifier: "moveMoney.notes")
-						.frame(width: 300)
+			}
+			MoreOptions(identifier: "moveMoney.more", isExpanded: $showsMore) {
+				GroupedRows {
+					LabeledRow("Notes") {
+						TagNotesField(text: $model.notes, prompt: "", completion: model.tags, identifier: "moveMoney.notes")
+							.frame(width: 300)
+					}
 				}
 			}
 			if model.isLoanPayment && model.isNew {
@@ -69,6 +73,7 @@ struct MoveMoneySheet: View {
 			HStack {
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button(model.isNew ? "Move money" : "Save") {
 					if model.asksPurpose, model.purpose.confirmation != nil {
@@ -77,7 +82,7 @@ struct MoveMoneySheet: View {
 						Task { if await model.save() { dismiss() } }
 					}
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.disabled(!model.canSave)
 				.accessibilityIdentifier("moveMoney.save")
@@ -154,6 +159,7 @@ private struct LoanSplit: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			Text("How much is principal, and how much is interest?")
 				.font(.text(.heading, weight: .semibold))
+			Explainer("Interest is what the lender charges. Principal is the part that lowers what you owe.")
 			GroupedRows {
 				HStack(spacing: Spacing.s3) {
 					Text("Interest")

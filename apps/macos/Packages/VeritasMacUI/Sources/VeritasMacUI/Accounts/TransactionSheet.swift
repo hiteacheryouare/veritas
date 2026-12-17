@@ -9,6 +9,7 @@ import VeritasKit
 struct TransactionSheet: View {
 	@State private var model: TransactionEditorModel
 	@State private var isConfirmingPurpose = false
+	@State private var showsMore = false
 	@FocusState private var payeeFocused: Bool
 	@Environment(\.dismiss) private var dismiss
 	@Environment(\.identities) private var identities
@@ -62,9 +63,7 @@ struct TransactionSheet: View {
 						Text("Payment").tag(false)
 						Text("Deposit").tag(true)
 					}
-					.pickerStyle(.segmented)
-					.labelsHidden()
-					.fixedSize()
+					.segmentedChoice()
 					.accessibilityIdentifier("transaction.direction")
 					AmountTextField(field: model.amount, takesFocus: false) { _ in }
 						.frame(width: 120)
@@ -105,16 +104,20 @@ struct TransactionSheet: View {
 					TagNotesField(text: $model.notes, prompt: "#tags work here", completion: model.tags, identifier: "transaction.notes")
 						.frame(width: 300)
 				}
-				Divider()
-				LabeledRow(model.isLocked ? "Reconciled" : "Cleared") {
-					if model.isLocked {
-						Button("Unlock") { Task { await model.unlock() } }
-							.accessibilityIdentifier("transaction.unlock")
-					} else {
-						Toggle("Cleared", isOn: $model.cleared)
-							.labelsHidden()
-							.toggleStyle(.switch)
-							.accessibilityIdentifier("transaction.cleared")
+			}
+			MoreOptions(identifier: "transaction.more", isExpanded: $showsMore) {
+				GroupedRows {
+					LabeledRow(model.isLocked ? "Reconciled" : "Cleared") {
+						if model.isLocked {
+							Button("Unlock") { Task { await model.unlock() } }
+								.buttonStyle(.secondary)
+								.accessibilityIdentifier("transaction.unlock")
+						} else {
+							Toggle("Cleared", isOn: $model.cleared)
+								.labelsHidden()
+								.toggleStyle(.switch)
+								.accessibilityIdentifier("transaction.cleared")
+						}
 					}
 				}
 			}
@@ -130,10 +133,12 @@ struct TransactionSheet: View {
 			HStack {
 				if !model.choseTransfer {
 					Button(model.isSplit ? "Add split line" : "Split") { model.addSplitLine() }
+						.buttonStyle(.secondary)
 						.accessibilityIdentifier("transaction.split")
 				}
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button(model.isNew ? "Add" : "Save") {
 					if model.transferAsks, model.choseTransfer, model.transferPurpose.confirmation != nil {
@@ -142,7 +147,7 @@ struct TransactionSheet: View {
 						Task { if await model.save() { dismiss() } }
 					}
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("transaction.save")
 			}
@@ -152,6 +157,7 @@ struct TransactionSheet: View {
 		.task {
 			await model.load()
 			if model.isNew { payeeFocused = true }
+			if model.isLocked { showsMore = true }
 		}
 		.task(id: model.transferKey) { await model.refreshTransfer() }
 		.purposeConfirmation(model.transferPurpose.confirmation, isPresented: $isConfirmingPurpose) {
@@ -218,7 +224,7 @@ private struct SplitLineRow: View {
 			AmountTextField(field: line.amount, takesFocus: false) { _ in }
 				.frame(width: 110)
 			Button(action: remove) { Image(systemName: "minus.circle") }
-				.buttonStyle(.borderless)
+				.buttonStyle(.icon)
 				.accessibilityLabel("Remove line")
 		}
 		.padding(.horizontal, Spacing.s4)

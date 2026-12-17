@@ -70,12 +70,14 @@ struct CombinedRegisterScreen: View {
 				if !register.hasLoaded {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
-					ScreenState(
-						kind: .empty(title: "No transactions", emoji: "📭"),
-						action: ("Add transaction", add),
-						isActionDisabled: register.isReadOnly,
-						identifier: "register.empty"
-					)
+					EmptyState("Nothing here yet 📭", symbol: "tray.full", message: "Transactions from these accounts show here together, newest first.") {
+						Button("Add transaction", action: add)
+							.buttonStyle(.primary)
+							.disabled(register.isReadOnly)
+							.accessibilityIdentifier("register.empty.action")
+					}
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+					.accessibilityIdentifier("register.empty")
 				}
 			}
 		}
@@ -88,17 +90,20 @@ struct CombinedRegisterScreen: View {
 		)
 		.toolbar {
 			ToolbarItemGroup(placement: .primaryAction) {
-				Button {
-					workspace.perform(.moveMoney)
-				} label: {
-					Label("Move money", systemImage: "arrow.left.arrow.right")
+				MoreMenu(identifier: "register.more") {
+					Button {
+						workspace.perform(.moveMoney)
+					} label: {
+						Label("Move money", systemImage: "arrow.left.arrow.right")
+					}
+					.disabled(register.isReadOnly)
+					.accessibilityIdentifier("register.moveMoney")
 				}
-				.disabled(register.isReadOnly)
-				.accessibilityIdentifier("register.moveMoney")
 				Button(action: add) {
 					Label("Add transaction", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
+				.buttonStyle(.primary)
 				.disabled(register.isReadOnly)
 				.help("Add transaction (⌘N)")
 				.accessibilityIdentifier("register.add")
