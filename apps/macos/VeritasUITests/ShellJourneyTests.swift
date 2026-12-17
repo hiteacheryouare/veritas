@@ -102,15 +102,47 @@ final class ShellJourneyTests: XCTestCase {
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(find.waitForDisappearance())
 
-		let dense = app.descendants(matching: .any)["toolbar.dense"]
-		XCTAssertTrue(dense.exists)
-		XCTAssertEqual(dense.value as? Int, 0)
+		let more = app.menuButtons["toolbar.more"]
+		XCTAssertTrue(more.exists)
+		let before = denseValue(in: app)
 		app.typeKey("d", modifierFlags: .command)
-		XCTAssertEqual(dense.value as? Int, 1)
+		XCTAssertNotEqual(denseValue(in: app), before, "the shortcut flips the toggle the More menu shows")
 
 		app.typeKey("3", modifierFlags: .command)
 		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
-		XCTAssertFalse(dense.exists)
+		XCTAssertFalse(more.exists)
+	}
+
+	/// Dense lives in the toolbar's More menu; this opens it, reads the item and closes it.
+	@MainActor
+	private func denseValue(in app: XCUIApplication) -> String {
+		app.menuButtons["toolbar.more"].click()
+		let item = app.menuItems["toolbar.dense"]
+		XCTAssertTrue(item.waitForExistence(timeout: 5))
+		let value = String(describing: item.value)
+		app.typeKey(.escape, modifierFlags: [])
+		return value
+	}
+
+	@MainActor
+	func testTheOpenBudgetSheetKeepsDeleteBehindItsMoreMenu() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOpenOther", "Household.veritas"])
+		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
+		app.typeKey("o", modifierFlags: .command)
+		let sheet = app.descendants(matching: .any)["sheet.openBudget"]
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		sheet.buttons["openBudget.openOther"].click()
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+
+		app.typeKey("o", modifierFlags: .command)
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		XCTAssertTrue(sheet.descendants(matching: .any)["openBudget.Stub"].waitForExistence(timeout: 5))
+		XCTAssertFalse(sheet.buttons["openBudget.delete"].exists, "Delete isn't on the sheet itself")
+		sheet.menuButtons["openBudget.more"].click()
+		let delete = app.menuItems["openBudget.delete"]
+		XCTAssertTrue(delete.waitForExistence(timeout: 5))
+		XCTAssertTrue(delete.isEnabled, "the first budget is selected")
+		app.typeKey(.escape, modifierFlags: [])
 	}
 
 	/// The register is one screen for every account, so the window title says which one opened.

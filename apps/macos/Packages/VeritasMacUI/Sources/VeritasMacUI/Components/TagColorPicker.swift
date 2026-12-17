@@ -22,7 +22,7 @@ struct TagColorPicker: View {
 				TagChip(name: tag, color: TagColor.components(hex) == nil ? current : hex)
 				Spacer()
 				TextField("Hex color", text: $hex, prompt: Text("#RRGGBB"))
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.frame(width: 96)
 					.onSubmit { pick(hex) }
 					.accessibilityIdentifier("tagColor.hex")
@@ -42,6 +42,7 @@ struct TagColorPicker: View {
 				}
 			}
 			Button("Use Theme Color") { pick(nil) }
+				.buttonStyle(.secondary)
 				.disabled(current == nil)
 				.accessibilityIdentifier("tagColor.theme")
 		}

@@ -13,7 +13,7 @@ struct LessonReplayView: View {
 			HStack {
 				Spacer()
 				Button(OnboardingWords.Chrome.close, action: close)
-					.buttonStyle(.borderless)
+					.buttonStyle(.ghost)
 					.foregroundStyle(.textSecondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("onboarding.close")

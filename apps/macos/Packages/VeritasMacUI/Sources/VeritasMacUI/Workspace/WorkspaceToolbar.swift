@@ -9,13 +9,10 @@ struct WorkspaceToolbar: ToolbarContent {
 	var body: some ToolbarContent {
 		if model.destination == .screen(.budget) {
 			ToolbarItem(placement: .primaryAction) {
-				Toggle(isOn: Binding(get: { model.isDense }, set: { _ in model.toggleDense() })) {
-					Label("Dense", systemImage: "line.3.horizontal")
+				MoreMenu(identifier: "toolbar.more") {
+					Toggle("Dense rows", isOn: Binding(get: { model.isDense }, set: { _ in model.toggleDense() }))
+						.accessibilityIdentifier("toolbar.dense")
 				}
-				.toggleStyle(.button)
-				.labelStyle(.titleAndIcon)
-				.help("Dense (⌘D)")
-				.accessibilityIdentifier("toolbar.dense")
 			}
 		}
 		if case .screen(let screen) = model.destination, !screen.siblings.isEmpty {
@@ -51,9 +48,7 @@ private struct SiblingSwitcher: View {
 		)) {
 			ForEach(current.siblings, id: \.self) { Text($0.title).tag($0) }
 		}
-		.pickerStyle(.segmented)
-		.labelsHidden()
-		.fixedSize()
+		.segmentedChoice()
 		.accessibilityIdentifier("toolbar.pages")
 	}
 }

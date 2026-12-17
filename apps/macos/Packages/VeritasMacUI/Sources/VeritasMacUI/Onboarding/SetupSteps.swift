@@ -151,6 +151,7 @@ struct AccountsStep: View {
 			} label: {
 				Label(OnboardingWords.Accounts.add, systemImage: "plus")
 			}
+			.buttonStyle(.secondary)
 			.accessibilityIdentifier("onboarding.addAccount")
 			HStack(spacing: Spacing.s3) {
 				Button(OnboardingWords.Chrome.continue, action: advance)
@@ -178,10 +179,12 @@ private struct AccountDraftRow: View {
 					.labelsHidden()
 					.accessibilityIdentifier("onboarding.account.use")
 				TextField("Name", text: $account.name)
+					.veritasField()
 					.accessibilityIdentifier("onboarding.account.name")
 				TextField(account.type.isOwed ? OnboardingWords.Accounts.owedPlaceholder : OnboardingWords.Accounts.balancePlaceholder, text: $account.balance)
 					.font(.figures(.body))
 					.multilineTextAlignment(.trailing)
+					.veritasField()
 					.frame(width: 150)
 					.overlay {
 						if account.problem != nil {
@@ -193,12 +196,10 @@ private struct AccountDraftRow: View {
 				Button(action: remove) {
 					Image(systemName: "minus.circle")
 				}
-				.buttonStyle(.borderless)
-				.foregroundStyle(.textSecondary)
+				.buttonStyle(.icon)
 				.help("Remove account")
 				.accessibilityLabel("Remove account")
 			}
-			.textFieldStyle(.roundedBorder)
 			.opacity(account.isOn ? 1 : 0.55)
 			if let problem = account.problem {
 				ProblemNote(text: problem)
@@ -233,11 +234,12 @@ struct EnvelopesStep: View {
 			}
 			HStack(spacing: Spacing.s2) {
 				TextField(OnboardingWords.Envelopes.ownPlaceholder, text: $flow.customEnvelopeName)
-					.textFieldStyle(.roundedBorder)
+					.veritasField()
 					.frame(width: 220)
 					.onSubmit { Task { await flow.addCustomEnvelope() } }
 					.accessibilityIdentifier("onboarding.envelope.new")
 				Button(OnboardingWords.Envelopes.addOwn) { Task { await flow.addCustomEnvelope() } }
+					.buttonStyle(.secondary)
 					.disabled(flow.customEnvelopeName.trimmingCharacters(in: .whitespaces).isEmpty)
 					.accessibilityIdentifier("onboarding.envelope.add")
 			}

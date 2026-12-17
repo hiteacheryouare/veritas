@@ -26,6 +26,7 @@ struct ImportStep: View {
 					Button(OnboardingWords.Import.another) {
 						Task { await flow.discardImport() }
 					}
+					.buttonStyle(.secondary)
 					.controlSize(.large)
 					.accessibilityIdentifier("onboarding.import.another")
 				}
@@ -88,8 +89,7 @@ struct ImportStep: View {
 		}
 		.padding(Spacing.s4)
 		.frame(maxWidth: .infinity, alignment: .leading)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-		.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+		.cardSurface()
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel("\(number) \(label)")
 		.accessibilityIdentifier("onboarding.found.\(id)")

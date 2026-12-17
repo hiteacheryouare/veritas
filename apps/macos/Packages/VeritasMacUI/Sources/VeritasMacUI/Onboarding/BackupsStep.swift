@@ -30,6 +30,7 @@ struct BackupsStep: View {
 						.disabled(flow.isBusy)
 						.accessibilityIdentifier("onboarding.backups.choose")
 					Button(OnboardingWords.Backups.skip, action: flow.skipBackupFolder)
+						.buttonStyle(.secondary)
 						.controlSize(.large)
 						.disabled(flow.isBusy)
 						.accessibilityIdentifier("onboarding.backups.skip")

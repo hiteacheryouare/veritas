@@ -17,8 +17,7 @@ struct OpenBudgetSheet: View {
 			Text("Open budget")
 				.font(.text(.title, weight: .semibold))
 			if recents.entries.isEmpty {
-				Moment("No recent budgets", emoji: "📂")
-					.foregroundStyle(.textSecondary)
+				EmptyState("No recent budgets", symbol: "folder", message: "Budgets you open show here. Open Other… finds a budget file.")
 			} else {
 				List(recents.entries, selection: $selection) { budget in
 					HStack {
@@ -32,7 +31,7 @@ struct OpenBudgetSheet: View {
 					.accessibilityIdentifier("openBudget.\(budget.name ?? RecentBudgetItems.untitled)")
 				}
 				.scrollContentBackground(.hidden)
-				.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
+				.cardSurface()
 				.frame(height: 220)
 				.contextMenu(forSelectionType: RecentBudgets.Entry.ID.self) { ids in
 					if let budget = chosen(ids.first) {
@@ -43,16 +42,22 @@ struct OpenBudgetSheet: View {
 				}
 			}
 			HStack {
-				Button("Delete…", role: .destructive) { openable(selection).map(delete) }
-					.disabled(openable(selection) == nil)
-					.accessibilityIdentifier("openBudget.delete")
 				Button("Open Other…", action: openOther)
+					.buttonStyle(.secondary)
 					.accessibilityIdentifier("openBudget.openOther")
+				MoreMenu(identifier: "openBudget.more") {
+					Button("Delete…", role: .destructive) { openable(selection).map(delete) }
+						.disabled(openable(selection) == nil)
+						.accessibilityIdentifier("openBudget.delete")
+				}
+				.menuStyle(.button)
+				.buttonStyle(.icon)
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button("Open") { openable(selection).map(open) }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.disabled(openable(selection) == nil)
 					.accessibilityIdentifier("openBudget.open")

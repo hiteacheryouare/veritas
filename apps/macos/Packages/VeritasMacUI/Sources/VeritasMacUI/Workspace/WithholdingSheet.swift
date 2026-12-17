@@ -14,6 +14,7 @@ struct WithholdingSheet: View {
 				.font(.text(.title, weight: .semibold))
 				.fixedSize(horizontal: false, vertical: true)
 				.accessibilityIdentifier("withholding.title")
+			Explainer("Taxes and deductions came out of your gross paycheck. Assigning sets that money aside in the envelopes they belong to.")
 			ViewThatFits(in: .vertical) {
 				rows
 				ScrollView { rows }
@@ -32,10 +33,11 @@ struct WithholdingSheet: View {
 			HStack {
 				Spacer()
 				Button("Not now", role: .cancel) { model.decline() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("withholding.notNow")
 				Button("Assign") { Task { await model.assign() } }
-					.buttonStyle(.borderedProminent)
+					.buttonStyle(.primary)
 					.keyboardShortcut(.defaultAction)
 					.accessibilityIdentifier("withholding.assign")
 			}
