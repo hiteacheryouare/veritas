@@ -9,9 +9,10 @@ final class BridgeFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var writes: [(folder: URL, options: AiSnapshotOptions)] = []
 	@Guarded var ingests = 0
 	@Guarded var writeFailure: (any Error)?
+	@Guarded var readOnly: ReadOnlyKind?
 
 	func overview() async throws -> BudgetOverview {
-		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
+		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: readOnly, accountGroups: [])
 	}
 	func undo() async throws {}
 	func redo() async throws {}
@@ -24,6 +25,7 @@ final class BridgeFakeSession: BudgetSession, @unchecked Sendable {
 
 	func writeBridgeView(folder: URL, options: AiSnapshotOptions, today: String, asOf: String) async throws {
 		if let writeFailure { throw writeFailure }
+		guard FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) else { throw FfiError.Io(message: "The bridge folder isn't there.") }
 		writes.append((folder, options))
 	}
 
@@ -41,8 +43,18 @@ struct BridgeModelTests {
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
 	let defaults = UserDefaults(suiteName: "veritas-bridge-tests-\(UUID().uuidString)")!
 
-	func model(_ session: (any BudgetSession)? = nil, root: URL? = nil) -> BridgeModel {
-		BridgeModel(session: session ?? self.session, root: root ?? self.root, defaults: defaults, debounce: .milliseconds(60), inboxPoll: .milliseconds(40))
+	func model(_ session: (any BudgetSession)? = nil, root: URL? = nil, isWritable: @escaping @MainActor () -> Bool = { true }) -> BridgeModel {
+		BridgeModel(session: session ?? self.session, root: root ?? self.root, defaults: defaults, debounce: .milliseconds(60), inboxPoll: .milliseconds(40), isWritable: isWritable)
+	}
+
+	var folder: URL { root.appending(path: "budget-1", directoryHint: .isDirectory) }
+
+	func leaveProposal(named name: String) throws -> URL {
+		let inbox = folder.appending(path: "inbox", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+		let file = inbox.appending(path: name)
+		try Data("{}".utf8).write(to: file)
+		return file
 	}
 
 	func settle(_ condition: @MainActor () -> Bool) async {
@@ -85,6 +97,7 @@ struct BridgeModelTests {
 		await settle { ingested > 0 }
 		#expect(ingested == 1)
 		#expect(session.ingests >= 1)
+		await settle { session.writes.count >= 2 }
 		#expect(session.writes.count >= 2)
 	}
 
@@ -115,6 +128,83 @@ struct BridgeModelTests {
 		let again = try holdBridgePresence(folder: folder.path(percentEncoded: false))
 		_ = again
 		try removeBridgeFolder(folder: folder.path(percentEncoded: false))
+	}
+
+	@Test func aStrayTempFileInTheInboxCostsNoCoreCall() async throws {
+		let model = model()
+		await model.start()
+		await model.turnOn()
+		defer { model.stop() }
+		_ = try leaveProposal(named: ".half-written.json")
+		try? await Task.sleep(for: .milliseconds(300))
+		#expect(session.ingests == 0)
+		_ = try leaveProposal(named: "one.json")
+		await settle { session.ingests > 0 }
+		#expect(session.ingests == 1)
+	}
+
+	@Test func aReadOnlyWindowNeitherWritesNorTakesInProposals() async throws {
+		defaults.set(true, forKey: BridgeModel.onKey("budget-1"))
+		let waiting = try leaveProposal(named: "one.json")
+		let model = model(isWritable: { false })
+		await model.start()
+		defer { model.stop() }
+		try? await Task.sleep(for: .milliseconds(300))
+		#expect(model.isOn, "the budget is still shared by its other window")
+		#expect(!model.isEngaged)
+		#expect(model.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(session.writes.isEmpty)
+		#expect(session.ingests == 0)
+		#expect(FileManager.default.fileExists(atPath: waiting.path(percentEncoded: false)), "the proposal stays for the window that can take it")
+		let free = try holdBridgePresence(folder: folder.path(percentEncoded: false))
+		_ = free
+		model.noteChange()
+		try? await Task.sleep(for: .milliseconds(200))
+		#expect(session.writes.isEmpty)
+	}
+
+	@Test func aReadOnlyWindowCannotTurnItOn() async throws {
+		let model = model(isWritable: { false })
+		await model.start()
+		await model.turnOn()
+		#expect(!model.isOn)
+		#expect(!defaults.bool(forKey: BridgeModel.onKey("budget-1")))
+		#expect(model.problem != nil)
+		#expect(session.writes.isEmpty)
+		#expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
+	}
+
+	@Test func aBudgetAnotherWindowIsSharingIsLeftAlone() async throws {
+		defaults.set(true, forKey: BridgeModel.onKey("budget-1"))
+		let other = try holdBridgePresence(folder: folder.path(percentEncoded: false))
+		defer { _ = other }
+		let waiting = try leaveProposal(named: "one.json")
+		let model = model()
+		await model.start()
+		defer { model.stop() }
+		try? await Task.sleep(for: .milliseconds(300))
+		#expect(model.isOn)
+		#expect(!model.isEngaged)
+		#expect(model.problem == "Another Veritas window is sharing this budget with AI apps.")
+		#expect(session.writes.isEmpty)
+		#expect(session.ingests == 0)
+		#expect(FileManager.default.fileExists(atPath: waiting.path(percentEncoded: false)))
+		await model.turnOff()
+		#expect(FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)), "this window can't take the other window's folder away")
+		#expect(defaults.bool(forKey: BridgeModel.onKey("budget-1")))
+	}
+
+	@Test func turningOnWhileAnotherWindowSharesChangesNothing() async throws {
+		let other = try holdBridgePresence(folder: folder.path(percentEncoded: false))
+		defer { _ = other }
+		let model = model()
+		await model.start()
+		await model.turnOn()
+		#expect(!model.isOn)
+		#expect(!defaults.bool(forKey: BridgeModel.onKey("budget-1")))
+		#expect(model.problem == "Another Veritas window is sharing this budget with AI apps.")
+		#expect(session.writes.isEmpty)
+		#expect(session.ingests == 0)
 	}
 
 	@Test func theChoicesAreKeptPerBudgetAndWrittenIntoTheView() async throws {
@@ -194,4 +284,50 @@ struct RealCoreBridgeTests {
 			#expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
 		}
 	}
+}
+
+@MainActor
+struct BridgeInASecondWindowTests {
+	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-second-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
+	let defaults = UserDefaults(suiteName: "veritas-bridge-second-\(UUID().uuidString)")!
+
+	@Test func aWindowOpenedReadOnlyDoesNotRunTheBridge() async throws {
+		defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+		defaults.set(true, forKey: BridgeModel.onKey("budget-1"))
+		let folder = root.appending(path: "budget-1", directoryHint: .isDirectory)
+		let inbox = folder.appending(path: "inbox", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+		try Data("{}".utf8).write(to: inbox.appending(path: "one.json"))
+
+		let session = BridgeFakeSession()
+		session.readOnly = .openElsewhere
+		let workspace = WorkspaceModel(library: SharedBudgetLibrary(session: session), format: MoneyFormat(), bridgeRoot: root, bridgeDefaults: defaults)
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		for _ in 0..<100 where workspace.bridge?.problem == nil { try? await Task.sleep(for: .milliseconds(10)) }
+		try? await Task.sleep(for: .milliseconds(300))
+
+		let bridge = try #require(workspace.bridge)
+		#expect(workspace.readOnly == .openElsewhere)
+		#expect(!bridge.isEngaged)
+		#expect(bridge.problem != nil)
+		#expect(session.writes.isEmpty)
+		#expect(session.ingests == 0)
+		#expect(FileManager.default.fileExists(atPath: inbox.appending(path: "one.json").path(percentEncoded: false)))
+		await workspace.closeBudget()
+	}
+}
+
+final class SharedBudgetLibrary: BudgetLibrary, @unchecked Sendable {
+	let session: any BudgetSession
+
+	init(session: any BudgetSession) {
+		self.session = session
+	}
+
+	func newBudgetDirectory() -> URL { URL(filePath: "/tmp/budgets/new") }
+	func open(document: URL) async throws -> any BudgetSession { session }
+	func importActualZip(_ zip: URL, saveAs document: URL) async throws -> any BudgetSession { session }
+	func createBudget(_ budget: NewBudget, saveAs document: URL) async throws -> any BudgetSession { session }
+	func currencies() async throws -> [CurrencyOption] { FakeAmounts.currencies }
+	func evaluateAmount(_ text: String, style: NumberStyle) async throws -> Int64 { try FakeAmounts.evaluate(text) }
 }

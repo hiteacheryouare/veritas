@@ -117,8 +117,8 @@ public final class ProposalsModel {
 			changedNotices[card.changeId] = message
 			replace(fresh)
 		case .needsConfirmation(let fresh):
-			confirming.insert(card.changeId)
 			replace(fresh)
+			confirming.insert(card.changeId)
 		case nil:
 			break
 		}
@@ -144,7 +144,7 @@ public final class ProposalsModel {
 
 	public func pick(_ id: String, for slot: String, in card: ProposalCard) async {
 		picks.removeAll { $0.changeId == card.changeId && $0.slot == slot }
-		picks.append(ProposalPick(changeId: card.changeId, slot: slot, id: id))
+		if !id.isEmpty { picks.append(ProposalPick(changeId: card.changeId, slot: slot, id: id)) }
 		confirming.remove(card.changeId)
 		await loadDetail()
 	}
@@ -190,6 +190,7 @@ public final class ProposalsModel {
 
 	private func replace(_ card: ProposalCard) {
 		guard var detail, let index = detail.cards.firstIndex(where: { $0.changeId == card.changeId }) else { return }
+		if detail.cards[index].fingerprint != card.fingerprint { confirming.remove(card.changeId) }
 		detail.cards[index] = card
 		self.detail = detail
 	}
@@ -203,6 +204,10 @@ public final class ProposalsModel {
 		let today = WorkspaceModel.today()
 		guard let read = await workspace.report({ try await $0.proposal(id: id, today: today, picks: picks) }) else { return }
 		guard id == selectedID else { return }
+		let fingerprints = Dictionary(detail?.cards.map { ($0.changeId, $0.fingerprint) } ?? [], uniquingKeysWith: { $1 })
+		for card in read.cards where fingerprints[card.changeId] != card.fingerprint {
+			confirming.remove(card.changeId)
+		}
 		detail = read
 		if read.cards.contains(where: { card in
 			if case .needsPick = card.status { true } else { false }

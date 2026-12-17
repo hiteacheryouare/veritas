@@ -18,6 +18,8 @@ public final class BridgeModel {
 	public private(set) var budgetId: String?
 	public private(set) var isOn = false
 	public private(set) var problem: String?
+	/// Whether this window runs the bridge: it is writable and holds the budget's presence lock.
+	public private(set) var isEngaged = false
 	public private(set) var access: [BridgeAccessEntry] = []
 	public var choices = SnapshotChoices() {
 		didSet {
@@ -38,10 +40,12 @@ public final class BridgeModel {
 	@ObservationIgnored private let helper: URL
 	@ObservationIgnored private let today: @Sendable () -> String
 	@ObservationIgnored private let now: @Sendable () -> Date
+	@ObservationIgnored private let isWritable: @MainActor () -> Bool
 	@ObservationIgnored private var presence: BridgePresence?
 	@ObservationIgnored private var scheduledWrite: Task<Void, Never>?
 	@ObservationIgnored private var watching: Task<Void, Never>?
-	@ObservationIgnored private var isRunning = false
+	@ObservationIgnored private var inFlightWrite: Task<Void, any Error>?
+	@ObservationIgnored private var inFlightIngest: Task<BridgeIngest, any Error>?
 	@ObservationIgnored private var isLoadingChoices = false
 	@ObservationIgnored private var isWriting = false
 	@ObservationIgnored private var changedWhileWriting = false
@@ -54,7 +58,8 @@ public final class BridgeModel {
 		inboxPoll: Duration = .seconds(2),
 		helper: URL = Bundle.main.bundleURL.appending(path: "Contents/MacOS/\(BridgeModel.helperName)"),
 		today: @escaping @Sendable () -> String = { WorkspaceModel.today() },
-		now: @escaping @Sendable () -> Date = { AppClock.shared.now }
+		now: @escaping @Sendable () -> Date = { AppClock.shared.now },
+		isWritable: @escaping @MainActor () -> Bool = { true }
 	) {
 		self.session = session
 		self.root = root
@@ -64,6 +69,7 @@ public final class BridgeModel {
 		self.helper = helper
 		self.today = today
 		self.now = now
+		self.isWritable = isWritable
 	}
 
 	public var folder: URL? {
@@ -105,18 +111,27 @@ public final class BridgeModel {
 
 	public func turnOn() async {
 		guard let budgetId, folder != nil, !isOn else { return }
-		defaults.set(true, forKey: Self.onKey(budgetId))
 		isOn = true
 		await engage()
+		if isEngaged {
+			defaults.set(true, forKey: Self.onKey(budgetId))
+		} else {
+			isOn = false
+		}
 	}
 
 	public func turnOff() async {
-		guard let budgetId, let folder, isOn else { return }
-		release()
-		defaults.set(false, forKey: Self.onKey(budgetId))
+		guard let budgetId, let folder, isOn, isEngaged else { return }
 		isOn = false
+		defaults.set(false, forKey: Self.onKey(budgetId))
 		access = []
 		problem = nil
+		stopWork()
+		inFlightWrite?.cancel()
+		inFlightIngest?.cancel()
+		_ = await inFlightWrite?.result
+		_ = await inFlightIngest?.result
+		presence = nil
 		do {
 			try removeBridgeFolder(folder: folder.path(percentEncoded: false))
 		} catch {
@@ -126,12 +141,13 @@ public final class BridgeModel {
 
 	/// The window closes or another budget opens: nothing stays held, and the folder stays as it is.
 	public func stop() {
-		release()
+		stopWork()
+		presence = nil
 	}
 
 	/// A change was committed: the view is written again, once per debounce interval at most.
 	public func noteChange() {
-		guard isOn, isRunning else { return }
+		guard isOn, isEngaged else { return }
 		if isWriting {
 			changedWhileWriting = true
 			return
@@ -151,14 +167,30 @@ public final class BridgeModel {
 
 	public func writeView() async {
 		scheduledWrite = nil
-		guard isOn, let folder else { return }
+		guard isActive, let folder else { return }
+		guard !isWriting else {
+			changedWhileWriting = true
+			return
+		}
 		isWriting = true
 		defer { isWriting = false }
-		do {
-			try await session.writeBridgeView(folder: folder, options: choices.options(), today: today(), asOf: Self.asOf(now()))
-			problem = nil
-		} catch {
-			problem = ErrorPresentation.coreMessage(error)
+		let options = choices.options()
+		let today = today()
+		let asOf = Self.asOf(now())
+		let write = Task { [session] in
+			try await session.writeBridgeView(folder: folder, options: options, today: today, asOf: asOf)
+		}
+		inFlightWrite = write
+		let result = await write.result
+		inFlightWrite = nil
+		guard isOn else {
+			if !isEngaged { try? removeBridgeFolder(folder: folder.path(percentEncoded: false)) }
+			return
+		}
+		guard isEngaged else { return }
+		switch result {
+		case .success: problem = nil
+		case .failure(let error): problem = ErrorPresentation.coreMessage(error)
 		}
 		refreshAccess()
 		if changedWhileWriting {
@@ -168,31 +200,53 @@ public final class BridgeModel {
 	}
 
 	public func takeInInbox() async {
-		guard isOn, let inbox, let refused, hasWaitingFiles(in: inbox) else { return }
-		do {
-			let ingest = try await session.ingestBridgeInbox(inbox: inbox, refused: refused)
+		guard isActive, let inbox, let refused, hasWaitingFiles(in: inbox) else { return }
+		let ingest = Task { [session] in
+			try await session.ingestBridgeInbox(inbox: inbox, refused: refused)
+		}
+		inFlightIngest = ingest
+		let result = await ingest.result
+		inFlightIngest = nil
+		guard isActive else { return }
+		switch result {
+		case .success(let taken):
 			problem = nil
-			guard ingest.taken + ingest.refused > 0 else { return }
+			guard taken.taken + taken.refused > 0 else { return }
 			await onIngested?()
 			await writeView()
-		} catch {
+		case .failure(let error):
 			problem = ErrorPresentation.coreMessage(error)
 		}
 	}
 
+	private var isActive: Bool { isOn && isEngaged && isWritable() }
+
 	private func engage() async {
 		guard let folder, let inbox, let refused else { return }
-		isRunning = true
+		guard isWritable() else {
+			problem = Self.readOnlyProblem
+			return
+		}
+		do {
+			presence = try holdBridgePresence(folder: folder.path(percentEncoded: false))
+		} catch {
+			problem = Self.sharedElsewhereProblem
+			return
+		}
 		do {
 			let manager = FileManager.default
 			try manager.createDirectory(at: inbox, withIntermediateDirectories: true)
 			try manager.createDirectory(at: refused, withIntermediateDirectories: true)
-			presence = try holdBridgePresence(folder: folder.path(percentEncoded: false))
 		} catch {
+			presence = nil
 			problem = ErrorPresentation.coreMessage(error)
+			return
 		}
+		problem = nil
+		isEngaged = true
 		await writeView()
 		await takeInInbox()
+		guard isEngaged else { return }
 		watching = Task { [inboxPoll] in
 			while !Task.isCancelled {
 				try? await Task.sleep(for: inboxPoll)
@@ -202,19 +256,18 @@ public final class BridgeModel {
 		}
 	}
 
-	private func release() {
-		isRunning = false
+	private func stopWork() {
+		isEngaged = false
 		scheduledWrite?.cancel()
 		scheduledWrite = nil
 		watching?.cancel()
 		watching = nil
-		presence = nil
 		changedWhileWriting = false
 	}
 
 	private func hasWaitingFiles(in inbox: URL) -> Bool {
 		let names = (try? FileManager.default.contentsOfDirectory(atPath: inbox.path(percentEncoded: false))) ?? []
-		return names.contains { $0.hasSuffix(".json") }
+		return names.contains { $0.hasSuffix(".json") && !$0.hasPrefix(".") }
 	}
 
 	private func load(for budgetId: String) -> SnapshotChoices {
@@ -225,6 +278,9 @@ public final class BridgeModel {
 		guard let budgetId, let data = try? JSONEncoder().encode(choices) else { return }
 		defaults.set(data, forKey: Self.choicesKey(budgetId))
 	}
+
+	static let readOnlyProblem = "AI apps can't use this budget while it is read-only."
+	static let sharedElsewhereProblem = "Another Veritas window is sharing this budget with AI apps."
 
 	static func onKey(_ budgetId: String) -> String { "ai.bridge.\(budgetId).on" }
 	static func choicesKey(_ budgetId: String) -> String { "ai.bridge.\(budgetId).choices" }

@@ -3,14 +3,16 @@ import Testing
 import VeritasCore
 @testable import VeritasKit
 
-/// A session whose read-model write can be held mid-flight. Like the core's
-/// `write_bridge_view`, a write creates the bridge folder when it isn't there
-/// and leaves `ai-view.sqlite` in it.
+/// A session whose read-model write and ingest can be held mid-flight. Both
+/// create the bridge folder when it isn't there, the worst case for a turn-off
+/// that doesn't wait for them.
 final class HeldWriteSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
 	@Guarded var hold = false
 	@Guarded var writing = false
 	@Guarded var finished = 0
+	@Guarded var holdIngest = false
+	@Guarded var ingesting = false
 
 	func overview() async throws -> BudgetOverview {
 		BudgetOverview(name: "Household", document: URL(filePath: "/tmp/budget"), readOnly: nil, accountGroups: [])
@@ -25,15 +27,19 @@ final class HeldWriteSession: BudgetSession, @unchecked Sendable {
 
 	func writeBridgeView(folder: URL, options: AiSnapshotOptions, today: String, asOf: String) async throws {
 		writing = true
+		defer { writing = false }
 		while hold { try await Task.sleep(for: .milliseconds(5)) }
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		try Data("redacted budget".utf8).write(to: folder.appending(path: "ai-view.sqlite"))
-		writing = false
 		finished += 1
 	}
 
 	func ingestBridgeInbox(inbox: URL, refused: URL) async throws -> BridgeIngest {
-		BridgeIngest(taken: 0, refused: 0, change: Change(entities: [], everything: false))
+		ingesting = true
+		defer { ingesting = false }
+		while holdIngest { try? await Task.sleep(for: .milliseconds(5)) }
+		try FileManager.default.createDirectory(at: refused, withIntermediateDirectories: true)
+		return BridgeIngest(taken: 0, refused: 0, change: Change(entities: [], everything: false))
 	}
 }
 
@@ -46,7 +52,7 @@ struct BridgeTurnOffRaceTests {
 		for _ in 0..<400 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
 	}
 
-	@Test(.disabled("BUG: turnOff deletes bridge/<id>/ without waiting for a read-model write already in flight; the write then recreates the folder and ai-view.sqlite, so a configured AI app can read the budget after the bridge was turned off"))
+	@Test
 	func turningOffDuringAWriteLeavesNoReadModelBehind() async throws {
 		let session = HeldWriteSession()
 		let model = BridgeModel(session: session, root: root, defaults: defaults, debounce: .milliseconds(20), inboxPoll: .seconds(60))
@@ -72,5 +78,30 @@ struct BridgeTurnOffRaceTests {
 			!FileManager.default.fileExists(atPath: folder.appending(path: "ai-view.sqlite").path(percentEncoded: false)),
 			"the bridge is off, yet a read model is back on disk for AI apps to read"
 		)
+	}
+
+	@Test func turningOffDuringAnIngestLeavesNoFolderBehind() async throws {
+		let session = HeldWriteSession()
+		let model = BridgeModel(session: session, root: root, defaults: defaults, debounce: .milliseconds(20), inboxPoll: .milliseconds(30))
+		defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+		await model.start()
+		await model.turnOn()
+		let folder = try #require(model.folder)
+
+		session.holdIngest = true
+		try Data("{}".utf8).write(to: folder.appending(path: "inbox/one.json"))
+		await settle { session.ingesting }
+		#expect(session.ingesting, "an ingest is in flight")
+
+		Task {
+			try? await Task.sleep(for: .milliseconds(50))
+			session.holdIngest = false
+		}
+		await model.turnOff()
+		try? await Task.sleep(for: .milliseconds(100))
+		#expect(!session.ingesting)
+		#expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)), "the ingest finished before the folder went, and nothing brought it back")
+		#expect(!model.isOn)
+		#expect(model.problem == nil)
 	}
 }

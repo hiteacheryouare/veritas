@@ -519,7 +519,7 @@ public final class WorkspaceModel {
 	}
 
 	private func startBridge(for session: any BudgetSession) {
-		let bridge = BridgeModel(session: session, root: bridgeRoot, defaults: bridgeDefaults)
+		let bridge = BridgeModel(session: session, root: bridgeRoot, defaults: bridgeDefaults, isWritable: { [weak self] in self.map { $0.readOnly == nil } ?? false })
 		bridge.onIngested = { [weak self] in
 			self?.changeCount += 1
 			await self?.refresh()
