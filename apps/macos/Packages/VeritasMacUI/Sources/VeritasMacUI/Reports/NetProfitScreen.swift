@@ -32,8 +32,7 @@ struct NetProfitScreen: View {
 					}
 					NetProfitChart(model: model)
 						.padding(Spacing.s4)
-						.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-						.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+						.cardSurface()
 					NetProfitTable(model: model) { cell in
 						drilldown = DrilldownModel(workspace: workspace, title: cell.title, drill: cell.drill)
 					}
@@ -99,9 +98,7 @@ struct SpanPicker<Span: Hashable>: View {
 		Picker(label, selection: Binding(get: { selection }, set: choose)) {
 			ForEach(choices, id: \.self) { Text($0[keyPath: title]).tag($0) }
 		}
-		.pickerStyle(.segmented)
-		.labelsHidden()
-		.fixedSize()
+		.segmentedChoice()
 		.accessibilityIdentifier(id)
 	}
 }

@@ -17,6 +17,7 @@ struct IntegrityReportSheet: View {
 			HStack {
 				Spacer()
 				Button("Close", role: .cancel) { dismiss() }
+					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 			}
 		}
@@ -70,6 +71,8 @@ private struct FindingRows: View {
 						.accessibilityElement(children: .combine)
 						if finding.check == .oldScaleAmounts, let dismissOldScale {
 							Button("Dismiss") { Task { await dismissOldScale() } }
+							.buttonStyle(.secondary)
+							.controlSize(.small)
 								.accessibilityIdentifier("oldScaleAmounts.dismiss")
 						}
 					}

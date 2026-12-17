@@ -90,18 +90,6 @@ struct Hero: View {
 	}
 }
 
-struct Card<Content: View>: View {
-	@ViewBuilder let content: Content
-
-	var body: some View {
-		content
-			.padding(Spacing.s4)
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-			.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
-	}
-}
-
 /// Labeled rows of figures under month headings, totals ruled off.
 struct RowsTable: View {
 	let headings: [String]

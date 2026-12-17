@@ -36,6 +36,7 @@ struct TaxScreen: View {
 					if !model.conflicts.isEmpty {
 						VStack(alignment: .leading, spacing: Spacing.s2) {
 							SectionTitle("Needs a decision")
+							Explainer("These are tagged for more than one tax bucket, so no total counts them yet.")
 							GroupedRows {
 								ForEach(Array(model.conflicts.enumerated()), id: \.element.transactionId) { index, row in
 									if index > 0 { Divider().overlay(Color.separator) }
@@ -60,7 +61,8 @@ struct TaxScreen: View {
 		.overlay {
 			if let summary = model.summary {
 				if model.buckets.isEmpty, model.conflicts.isEmpty {
-					ScreenState(kind: .empty(title: "No transactions in a tax bucket in \(String(summary.year))"), identifier: "tax.empty")
+					EmptyState("Nothing in a tax bucket in \(String(summary.year))", symbol: "doc.text.magnifyingglass", message: "Tags like #medical in a transaction's note, and categories mapped to a bucket, show up here.")
+						.containerIdentifier("tax.empty")
 				}
 			} else {
 				ScreenState(kind: .loading)
@@ -95,6 +97,7 @@ struct TaxScreen: View {
 					Button("PDF…") { Task { await TaxExportPanel.runPDF(for: model, workspace: workspace) } }
 						.disabled(model.document == nil)
 						.accessibilityIdentifier("tax.export.pdf")
+					Divider()
 					Button("Summary CSV…") { Task { await TaxExportPanel.run(.summary, for: model) } }
 						.accessibilityIdentifier("tax.export.summary")
 					Button("Detail CSV…") { Task { await TaxExportPanel.run(.detail, for: model) } }
@@ -130,8 +133,7 @@ private struct TaxBucketTable: View {
 			}
 		}
 		.padding(.vertical, Spacing.s1)
-		.background(.surfaceGrouped, in: .rect(cornerRadius: Radius.section))
-		.overlay { RoundedRectangle(cornerRadius: Radius.section).strokeBorder(Color.edgeGrouped) }
+		.cardSurface()
 		.containerIdentifier("tax.buckets")
 	}
 }

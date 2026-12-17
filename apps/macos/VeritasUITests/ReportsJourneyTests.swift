@@ -75,8 +75,21 @@ final class ReportsJourneyTests: XCTestCase {
 		if !moved { attachScreenshot(of: app, named: "dashboard-move-failed") }
 		let detail = app.descendants(matching: .any)["screen.cardDetail"].exists
 		XCTAssertTrue(moved, "widget.worth \(worth.exists ? "stayed at \(worth.frame), from \(before)" : "is gone"); card detail \(detail ? "open" : "closed")")
-		app.descendants(matching: .any)["dashboard.edit"].click()
+		app.menuButtons["dashboard.more"].click()
+		app.menuItems["Edit layout"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["dashboard.edit"].waitForExistence(timeout: 5), "Done replaces Edit layout while editing")
 		attachScreenshot(of: app, named: "dashboard-editing")
+	}
+
+	@MainActor
+	func testAnAdvancedReportSettingIsOneClickDeeperInTheEditor() {
+		let app = openReport("customReports")
+		app.buttons["customReport.new"].click()
+		XCTAssertTrue(app.textFields["customReport.name"].waitForExistence(timeout: 5))
+		XCTAssertFalse(app.switches["Show empty rows"].exists, "the rarely changed options start folded")
+		app.buttons["customReport.more"].click()
+		XCTAssertTrue(app.descendants(matching: .any)["Show empty rows"].firstMatch.waitForExistence(timeout: 5))
+		attachScreenshot(of: app, named: "custom-report-more-options")
 	}
 
 	@MainActor
@@ -287,7 +300,9 @@ final class ReportsJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("dashboard").waitForExistence(timeout: 5))
 		switch page {
 		case "dashboard": break
-		case "customReports": app.buttons["reports.manage"].click()
+		case "customReports":
+			app.menuButtons["dashboard.more"].click()
+			app.menuItems["Custom reports"].click()
 		default: app.reportTile(page).click()
 		}
 		if page != "dashboard" {

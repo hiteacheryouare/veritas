@@ -41,7 +41,12 @@ struct WhatIfsScreen: View {
 		}
 		.overlay {
 			if model.scenarios.isEmpty {
-				ScreenState(kind: .empty(title: "No what-ifs yet", emoji: "🔮"), action: ("New what-if", { isCreating = true }), isActionDisabled: model.isReadOnly, identifier: "whatIfs.empty")
+				EmptyState("No what-ifs yet 🔮", symbol: "wand.and.stars", message: "A what-if changes one thing, like a purchase or a raise, and shows what it does to your forecast.") {
+					Button("New what-if") { isCreating = true }
+						.buttonStyle(.primary)
+						.disabled(model.isReadOnly)
+				}
+				.containerIdentifier("whatIfs.empty")
 			}
 		}
 		.background(.surfaceWindow)
@@ -101,20 +106,15 @@ private struct ScenarioSection: View {
 					.toggleStyle(.checkbox)
 					.disabled(!model.isCompared(scenario.id) && !model.canCompareMore)
 					.accessibilityIdentifier("whatIfs.compare.\(scenario.id)")
-				Menu {
+				MoreMenu("Actions", identifier: "whatIfs.actions.\(scenario.id)") {
 					Button("Rename…", action: rename)
 					Button("Delete…", role: .destructive, action: delete)
-				} label: {
-					Label("Actions", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
 				}
-				.menuStyle(.borderlessButton)
-				.fixedSize()
 				.disabled(model.isReadOnly)
-				.accessibilityIdentifier("whatIfs.actions.\(scenario.id)")
 			}
 			GroupedRows {
 				if scenario.events.isEmpty {
-					Text("No events")
+					Text("No events yet. Add one to change the forecast.")
 						.foregroundStyle(.textSecondary)
 						.frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
 						.padding(.horizontal, Spacing.s4)
@@ -134,6 +134,7 @@ private struct ScenarioSection: View {
 				} label: {
 					Label("Add event", systemImage: "plus")
 				}
+				.buttonStyle(.secondary)
 				.controlSize(.small)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("whatIfs.addEvent.\(scenario.id)")
@@ -161,13 +162,15 @@ private struct EventRow: View {
 			}
 			Spacer(minLength: Spacing.s4)
 			Button("Edit", action: edit)
+				.buttonStyle(.secondary)
 				.controlSize(.small)
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("whatIfs.event.edit.\(event.id)")
-			Button("Remove") { Task { _ = await model.remove(event.id, from: scenario.id) } }
-				.controlSize(.small)
-				.disabled(model.isReadOnly)
-				.accessibilityIdentifier("whatIfs.event.remove.\(event.id)")
+			MoreMenu("Event actions", identifier: "whatIfs.event.more.\(event.id)") {
+				Button("Remove", role: .destructive) { Task { _ = await model.remove(event.id, from: scenario.id) } }
+					.accessibilityIdentifier("whatIfs.event.remove.\(event.id)")
+			}
+			.disabled(model.isReadOnly)
 		}
 		.padding(.horizontal, Spacing.s4)
 		.padding(.vertical, Spacing.s2)
