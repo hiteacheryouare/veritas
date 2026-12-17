@@ -122,6 +122,7 @@
 				7E5A00000000000000000013 /* Resources */,
 				7E5A00000000000000000060 /* Copy Acknowledgements */,
 				7E5A0000000000000000005D /* Embed PlugIns */,
+				7E5A00000000000000000061 /* Embed veritas-mcp */,
 			);
 			buildRules = (
 			);
@@ -273,6 +274,27 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "set -eu\ncp \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_OUTPUT_FILE_0\"\ncp \"$SCRIPT_INPUT_FILE_1\" \"$SCRIPT_OUTPUT_FILE_1\"\n";
+		};
+		7E5A00000000000000000061 /* Embed veritas-mcp */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(SRCROOT)/../../target/release/veritas-mcp",
+				"$(SRCROOT)/veritas-mcp.entitlements",
+			);
+			name = "Embed veritas-mcp";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/veritas-mcp",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\nif [ ! -x \"$SCRIPT_INPUT_FILE_0\" ]; then\n  echo \"error: $SCRIPT_INPUT_FILE_0 is missing. Run cargo xtask bindings first.\" >&2\n  exit 1\nfi\nditto \"$SCRIPT_INPUT_FILE_0\" \"$SCRIPT_OUTPUT_FILE_0\"\ncodesign --force --options runtime --timestamp=none --identifier app.veritas.Veritas.mcp --entitlements \"$SCRIPT_INPUT_FILE_1\" --sign \"${EXPANDED_CODE_SIGN_IDENTITY:--}\" \"$SCRIPT_OUTPUT_FILE_0\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

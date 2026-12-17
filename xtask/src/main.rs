@@ -231,7 +231,15 @@ fn bindings() -> Result {
 	run_with_env(
 		&root,
 		"cargo",
-		&["build", "--quiet", "--release", "--package", "veritas-ffi"],
+		&[
+			"build",
+			"--quiet",
+			"--release",
+			"--package",
+			"veritas-ffi",
+			"--package",
+			"veritas-mcp",
+		],
 		&[("MACOSX_DEPLOYMENT_TARGET", MACOS_DEPLOYMENT_TARGET)],
 	)?;
 	let release = root.join("target/release");
