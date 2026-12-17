@@ -387,3 +387,207 @@ fn the_refused_folder_keeps_only_the_newest_fifty() {
 		"the newest are the ones kept"
 	);
 }
+
+fn proposal_text(budget_id: &str, title: &str) -> String {
+	serde_json::to_string(&json!({
+		"format": "veritas.proposal",
+		"version": 1,
+		"basedOn": { "budgetId": budget_id, "asOf": "2026-11-13T14:02:11Z" },
+		"title": title,
+		"changes": [{ "id": "g1", "op": "goal.create", "name": title, "target": "100.00", "reason": "r" }]
+	}))
+	.unwrap()
+}
+
+/// Each way a file from the bridge can be set aside, with the one sentence
+/// `proposal_status` gives the AI for it. None quotes the file or a parser.
+#[test]
+fn every_kind_of_set_aside_file_tells_the_ai_a_fixed_plain_reason() {
+	let scratch = Scratch::new("reasons");
+	let session = import(&scratch);
+	let id = budget_id(&session);
+	let folder = scratch.0.join("bridge").join(&id);
+	let inbox = folder.join("inbox");
+	std::fs::create_dir_all(&inbox).unwrap();
+	let good = proposal_text(&id, "Trip");
+	let mut with_changes = |count: usize, duplicate: bool| {
+		let changes: Vec<Value> = (0..count)
+			.map(|n| {
+				let change_id = if duplicate { "c".to_owned() } else { format!("c{n}") };
+				json!({ "id": change_id, "op": "goal.create", "name": format!("G{n}"), "target": "1.00", "reason": "r" })
+			})
+			.collect();
+		serde_json::to_string(&json!({
+			"format": "veritas.proposal",
+			"version": 1,
+			"basedOn": { "budgetId": id, "asOf": "2026-11-13T14:02:11Z" },
+			"title": "Many",
+			"changes": changes
+		}))
+		.unwrap()
+	};
+	let too_many = with_changes(101, false);
+	let duplicated = with_changes(2, true);
+	let none = with_changes(0, false);
+	let files: Vec<(&str, Vec<u8>, &str)> = vec![
+		(
+			"not-text",
+			vec![0xff, 0xfe, 0x00, 0x81],
+			"This file isn't text.",
+		),
+		(
+			"prose",
+			b"Here are my thoughts on your budget.".to_vec(),
+			"No Veritas proposal was found in this file.",
+		),
+		(
+			"broken",
+			b"{\"format\": \"veritas.proposal\", ".to_vec(),
+			"The proposal isn't valid JSON.",
+		),
+		(
+			"not-ours",
+			br#"{"format": "other.thing", "version": 1}"#.to_vec(),
+			"This JSON isn't a Veritas proposal: its format isn't \"veritas.proposal\".",
+		),
+		(
+			"newer",
+			br#"{"format": "veritas.proposal", "version": 9}"#.to_vec(),
+			"This proposal was made for a newer Veritas.",
+		),
+		(
+			"odd-version",
+			br#"{"format": "veritas.proposal", "version": "1"}"#.to_vec(),
+			"This proposal's version isn't one Veritas knows.",
+		),
+		(
+			"misspelled",
+			serde_json::to_vec(&json!({
+				"format": "veritas.proposal",
+				"version": 1,
+				"basedOn": { "budgetId": id, "asOf": "2026-11-13T14:02:11Z" },
+				"title": "T",
+				"secretFieldName": true,
+				"changes": []
+			}))
+			.unwrap(),
+			"This proposal doesn't follow the Veritas proposal format. proposal_format describes it.",
+		),
+		("empty", none.into_bytes(), "This proposal has no changes."),
+		(
+			"too-many",
+			too_many.into_bytes(),
+			"This proposal has more than 100 changes, the most Veritas reads.",
+		),
+		(
+			"duplicated",
+			duplicated.into_bytes(),
+			"Two changes in this proposal have the same id.",
+		),
+		(
+			"other-budget",
+			proposal_text("someone-elses-budget", "Elsewhere").into_bytes(),
+			"This proposal was made for a different budget.",
+		),
+		("first", good.clone().into_bytes(), ""),
+	];
+	for (name, bytes, _) in &files {
+		std::fs::write(inbox.join(format!("{name}.json")), bytes).unwrap();
+	}
+	let ingest = |session: &Session| {
+		session
+			.ingest_bridge_inbox(
+				inbox.display().to_string(),
+				folder.join("refused").display().to_string(),
+			)
+			.unwrap()
+	};
+	assert_eq!(ingest(&session).taken, 1);
+	std::fs::write(inbox.join("again.json"), &good).unwrap();
+	assert_eq!(ingest(&session).refused, 1);
+
+	let reader = write(&session, &folder, ai_snapshot_defaults());
+	let reason = |name: &str| {
+		let rows = reader.statuses(Some(name)).unwrap();
+		assert_eq!(rows.len(), 1, "{name}");
+		assert_eq!(rows[0].state, "refused", "{name}");
+		rows[0].reason.clone().unwrap()
+	};
+	for (name, _, expected) in files.iter().filter(|(name, _, _)| *name != "first") {
+		assert_eq!(reason(name), *expected, "{name}");
+	}
+	assert_eq!(reason("again"), "This proposal is already in the inbox.");
+	drop(reader);
+
+	std::fs::write(
+		folder.join("refused").join("prose.json.reason"),
+		"This proposal can't be read: unknown field `secretFieldName`.\n",
+	)
+	.unwrap();
+	let reader = write(&session, &folder, ai_snapshot_defaults());
+	assert_eq!(
+		reader.statuses(Some("prose")).unwrap()[0].reason.as_deref(),
+		Some("Veritas set this file aside."),
+		"a reason file changed by hand is never passed on"
+	);
+}
+
+#[test]
+fn twenty_waiting_proposals_set_the_next_file_aside_with_a_fixed_reason() {
+	let scratch = Scratch::new("cap");
+	let session = import(&scratch);
+	let id = budget_id(&session);
+	let folder = scratch.0.join("bridge").join(&id);
+	let inbox = folder.join("inbox");
+	std::fs::create_dir_all(&inbox).unwrap();
+	for n in 0..=20 {
+		std::fs::write(
+			inbox.join(format!("p{n:02}.json")),
+			proposal_text(&id, &format!("Trip {n}")),
+		)
+		.unwrap();
+	}
+	let ingest = session
+		.ingest_bridge_inbox(
+			inbox.display().to_string(),
+			folder.join("refused").display().to_string(),
+		)
+		.unwrap();
+	assert_eq!((ingest.taken, ingest.refused), (20, 1));
+	let reader = write(&session, &folder, ai_snapshot_defaults());
+	assert_eq!(
+		reader.statuses(Some("p20")).unwrap()[0].reason.as_deref(),
+		Some("20 proposals from other AI apps are already waiting.")
+	);
+}
+
+/// A window that can't write leaves every inbox file where it is, for the
+/// window that can, and says why. Nothing goes to `refused/`.
+#[test]
+fn a_read_only_session_leaves_the_inbox_alone() {
+	let scratch = Scratch::new("read-only-inbox");
+	let writable = import(&scratch);
+	let id = budget_id(&writable);
+	let folder = scratch.0.join("bridge").join(&id);
+	let inbox = folder.join("inbox");
+	std::fs::create_dir_all(&inbox).unwrap();
+	let second = block_on(Session::open(
+		scratch.0.join("budget").display().to_string(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	std::fs::write(inbox.join("waiting.json"), proposal_text(&id, "Trip")).unwrap();
+
+	let refused = folder.join("refused");
+	let error = second
+		.ingest_bridge_inbox(inbox.display().to_string(), refused.display().to_string())
+		.unwrap_err();
+	assert!(error.to_string().contains("read-only"), "{error}");
+	assert!(inbox.join("waiting.json").exists());
+	assert!(!refused.exists() || std::fs::read_dir(&refused).unwrap().next().is_none());
+
+	let ingest = writable
+		.ingest_bridge_inbox(inbox.display().to_string(), refused.display().to_string())
+		.unwrap();
+	assert_eq!((ingest.taken, ingest.refused), (1, 0));
+}

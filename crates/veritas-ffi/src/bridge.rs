@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::Value;
+use veritas_bridge::set_aside::SetAside;
 use veritas_bridge::view::{self, REFUSED, StatusRow, View, ViewRow};
 use veritas_domain::{BudgetData, CoreError, ProposalDecision, ProposalSource};
 use veritas_engine::EnvelopeSheet;
@@ -126,7 +127,8 @@ fn statuses(
 	list
 }
 
-/// Files the app set aside, so the helper can say why (D87 section 3).
+/// Files the app set aside, so the helper can say why (D87 section 3), in
+/// fixed words only: a reason file may have been written by anyone.
 fn refused(folder: &Path) -> Vec<StatusRow> {
 	let Ok(entries) = std::fs::read_dir(folder.join(REFUSED)) else {
 		return Vec::new();
@@ -138,15 +140,14 @@ fn refused(folder: &Path) -> Vec<StatusRow> {
 		.filter_map(|path| {
 			let id = path.file_stem()?.to_str()?.to_owned();
 			let reason = std::fs::read_to_string(path.with_extension("json.reason"))
-				.ok()
-				.map(|text| text.trim().chars().take(400).collect());
+				.map_or_else(|_| SetAside::Other.message(), |text| SetAside::shown(&text));
 			Some(StatusRow {
 				id,
 				source: "bridge".to_owned(),
 				title: String::new(),
 				state: "refused".to_owned(),
 				received_at: String::new(),
-				reason,
+				reason: Some(reason),
 				changes: "[]".to_owned(),
 			})
 		})
