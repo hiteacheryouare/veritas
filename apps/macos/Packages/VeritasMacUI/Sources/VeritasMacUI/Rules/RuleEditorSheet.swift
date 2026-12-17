@@ -455,6 +455,7 @@ struct RuleValueEditor: View {
 			get: { Self.date(day) ?? AppClock.shared.now },
 			set: { write(WorkspaceModel.today($0)) }
 		), displayedComponents: .date)
+		.veritasDatePicker()
 		.labelsHidden()
 		.fixedSize()
 	}

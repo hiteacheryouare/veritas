@@ -33,6 +33,31 @@ struct DestinationTests {
 		#expect(Screen.netProfit.shortcutNumber == nil)
 	}
 
+	@Test func commandDigitsFollowAReorderedSidebarAndSkipHiddenSections() {
+		let layout = SidebarLayout(order: [.goals, .budget, .accounts, .bills, .reports, .insights], hidden: [.budget, .reports])
+		#expect(layout.shortcutNumber(of: .goals) == 1)
+		#expect(layout.shortcutNumber(of: .accounts) == 2)
+		#expect(layout.shortcutNumber(of: .bills) == 3)
+		#expect(layout.shortcutNumber(of: .insights) == 4)
+		#expect(layout.shortcutNumber(of: .budget) == nil)
+		#expect(layout.shortcutNumber(of: .reports) == nil)
+	}
+
+	@Test func aHiddenStartScreenFallsBackToTheFirstSectionShown() {
+		#expect(SidebarLayout(order: [.bills, .budget], hidden: [.accounts], startScreen: .accounts).start == .bills)
+		#expect(SidebarLayout(hidden: [.goals], startScreen: .bills).start == .bills)
+	}
+
+	@Test func hidingAccountsHidesTheAccountRowsAndCombinedRegisters() {
+		let shown = SidebarLayout()
+		#expect(shown.entries.contains(.combinedRegisters))
+		#expect(shown.entries.contains(.accountGroups))
+		let hidden = SidebarLayout(hidden: [.accounts])
+		#expect(!hidden.entries.contains(.section(.accounts)))
+		#expect(!hidden.entries.contains(.combinedRegisters), "Ryan, 2026-12-17")
+		#expect(!hidden.entries.contains(.accountGroups))
+	}
+
 	@Test func pagesBelongToTheirSection() {
 		#expect(Screen.reports.pages.map(\.title) == ["Net Profit", "Sankey", "Custom reports"])
 		#expect(Screen.insights.pages.map(\.title) == ["Forecast", "What-ifs", "Wrapped", "Statements", "Tax"])

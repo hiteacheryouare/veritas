@@ -133,6 +133,7 @@ private struct EventFields: View {
 			in: (CivilDate.date(model.today) ?? AppClock.shared.now)...,
 			displayedComponents: .date
 		)
+		.veritasDatePicker()
 		.labelsHidden()
 		.accessibilityIdentifier("whatIf.date")
 	}

@@ -229,6 +229,7 @@ private struct WrappedYearCalendar: View {
 	let calendar: WrappedMoment.Calendar
 	let spoken: String
 	let theme: WrappedTheme
+	@AppStorage(DatePreferences.weekStartKey, store: AppPreferences.store) private var weekStart = DatePreferences.WeekStart.system
 
 	private let gap: CGFloat = 14
 	private let spacing: CGFloat = 2
@@ -260,7 +261,7 @@ private struct WrappedYearCalendar: View {
 		let year = Int(calendar.year)
 		let first = DateComponents(calendar: localGregorian, year: year, month: month, day: 1).date ?? .distantPast
 		let days = localGregorian.range(of: .day, in: .month, for: first)?.count ?? 30
-		let lead = (localGregorian.component(.weekday, from: first) - DatePreferences.weekStart.firstWeekday(system: localGregorian.firstWeekday) + 7) % 7
+		let lead = (localGregorian.component(.weekday, from: first) - weekStart.firstWeekday(system: localGregorian.firstWeekday) + 7) % 7
 		return LazyVGrid(columns: Array(repeating: GridItem(.fixed(cell), spacing: spacing), count: 7), alignment: .leading, spacing: spacing) {
 			ForEach(0..<(lead + days), id: \.self) { index in
 				if index < lead {

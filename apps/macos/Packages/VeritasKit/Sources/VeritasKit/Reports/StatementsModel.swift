@@ -241,14 +241,16 @@ public final class StatementsModel {
 		kind.isDated ? asOf : Self.fileName(period)
 	}
 
-	/// The year the packet's layout and the notes are kept under: the one the statements end in.
+	/// ST-3.2: the packet's layout and notes are kept under the statement year
+	/// of the range's own last day, never clamped to today, so the key holds
+	/// as time passes.
 	public var packetYear: Int {
-		Int(String(effectiveEnd.prefix(4))) ?? 0
+		DatePreferences.statementYear(of: period.last.lastDay)
 	}
 
-	/// The year the statement on show ends in, which its notes are kept under.
+	/// The same key for the statement on show; a balance sheet uses its as-of date.
 	public var statementYear: Int {
-		Int(String((kind.isDated ? asOf : effectiveEnd).prefix(4))) ?? 0
+		DatePreferences.statementYear(of: kind.isDated ? asOf : period.last.lastDay)
 	}
 
 	/// The last day a set of statements covers: the months' last day, or today if sooner.

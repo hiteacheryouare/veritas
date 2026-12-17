@@ -14,7 +14,7 @@ struct OnboardingFlowTests {
 	init() {
 		defaults = UserDefaults(suiteName: suite)!
 		try? settings.rememberBackupFolder(URL(filePath: "/backups"))
-		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults))
+		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults))
 	}
 
 	private func startFlow(offersBankFile: Bool = false) async throws -> OnboardingFlow {
@@ -48,6 +48,23 @@ struct OnboardingFlowTests {
 		#expect(!flow.path.contains(.lesson))
 		flow.choose(experience: .some)
 		#expect(flow.path.contains(.lesson))
+	}
+
+	@Test func theExperienceChosenIsKeptOnlyOnceOnboardingFinishes() async throws {
+		let hints = FirstTimeHints(defaults: defaults, preferences: defaults)
+		let before = hints.experienceLevel
+		let flow = try await startFlow()
+		flow.choose(experience: .experienced)
+		#expect(hints.experienceLevel == before, "nothing is kept while the flow is still open")
+		flow.close()
+		#expect(hints.experienceLevel == before, "closed before a budget existed, so it's dismissed")
+
+		let again = try await startFlow()
+		again.choose(experience: .experienced)
+		await walk(again, to: .assign)
+		#expect(hints.experienceLevel == before)
+		again.skipAssignment()
+		#expect(hints.experienceLevel == ExperienceLevel(OnboardingFlow.Experience.experienced))
 	}
 
 	@Test func importingFromActualSkipsTheLessonAndSetup() async throws {

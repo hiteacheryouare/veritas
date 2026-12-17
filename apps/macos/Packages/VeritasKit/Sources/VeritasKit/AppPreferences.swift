@@ -139,6 +139,24 @@ public struct SidebarLayout: Equatable, Sendable {
 	/// The sections the sidebar lists, in order.
 	public var visible: [Screen] { order.filter { !hidden.contains($0) } }
 
+	/// What the sidebar lists, in order. Accounts brings its combined
+	/// registers and account rows, so hiding it hides them too.
+	public var entries: [SidebarEntry] {
+		visible.flatMap { screen in
+			screen == .accounts ? [.section(screen), .combinedRegisters, .accountGroups] : [SidebarEntry.section(screen)]
+		}
+	}
+
+	/// The screen a budget opens on. A hidden one gives way to the first section shown.
+	public var start: Screen {
+		visible.contains(startScreen) ? startScreen : (visible.first ?? .budget)
+	}
+
+	/// ⌘1 to ⌘6 follow the sidebar's order; a hidden section has no shortcut.
+	public func shortcutNumber(of screen: Screen) -> Int? {
+		visible.firstIndex(of: screen).map { $0 + 1 }
+	}
+
 	public func isHidden(_ screen: Screen) -> Bool { hidden.contains(screen) }
 
 	/// Hiding the last visible section is refused, so the sidebar never goes empty.
@@ -169,6 +187,12 @@ public struct SidebarLayout: Equatable, Sendable {
 		}
 		return seen + Screen.sections.filter { !seen.contains($0) }
 	}
+}
+
+public enum SidebarEntry: Hashable, Sendable {
+	case section(Screen)
+	case combinedRegisters
+	case accountGroups
 }
 
 /// The Budget screen's settings.
@@ -320,6 +344,14 @@ public enum DatePreferences {
 		let year = month.month >= start ? month.year : month.year - 1
 		let first = Month(year: year, month: start)
 		return ReportPeriod(first: first, last: first.adding(months: 11))
+	}
+
+	/// ST-3.2: the end year of the fiscal year that holds `day` (`YYYY-MM-DD`).
+	public static func statementYear(of day: String, startMonth: Int = fiscalYearStart) -> Int {
+		let parts = day.split(separator: "-").compactMap { Int($0) }
+		guard parts.count >= 2 else { return 0 }
+		let start = min(max(startMonth, 1), 12)
+		return start > 1 && parts[1] >= start ? parts[0] + 1 : parts[0]
 	}
 
 	public static func monthName(_ month: Int) -> String {

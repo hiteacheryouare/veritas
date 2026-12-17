@@ -392,6 +392,7 @@ struct BillEditor: View {
 			selection: Binding(get: { CivilDate.date(text.wrappedValue) ?? AppClock.shared.now }, set: { text.wrappedValue = CivilDate.text($0) }),
 			displayedComponents: .date
 		)
+		.veritasDatePicker()
 		.labelsHidden()
 		.fixedSize()
 		.accessibilityIdentifier(identifier)

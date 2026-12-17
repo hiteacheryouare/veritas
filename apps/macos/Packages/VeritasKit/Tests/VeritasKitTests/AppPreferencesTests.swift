@@ -150,4 +150,14 @@ struct AppPreferencesTests {
 		#expect(!NudgePreferences.remindsAboutBills(defaults: defaults))
 		#expect(NudgePreferences.billReminderDays(defaults: defaults) == 7)
 	}
+
+	@Test func packetNotesKeyByTheEndYearOfTheFiscalYearHoldingTheLastDay() {
+		// docs/finance/statements.md ST-3.2, the July-start examples.
+		#expect(DatePreferences.statementYear(of: "2026-12-15", startMonth: 7) == 2027)
+		#expect(DatePreferences.statementYear(of: "2027-03-15", startMonth: 7) == 2027)
+		#expect(DatePreferences.statementYear(of: "2027-06-30", startMonth: 7) == 2027)
+		#expect(DatePreferences.statementYear(of: "2026-09-30", startMonth: 7) == 2027, "Q1 FY 2027 shares the whole year's key")
+		#expect(DatePreferences.statementYear(of: "2026-06-30", startMonth: 7) == 2026)
+		#expect(DatePreferences.statementYear(of: "2026-12-31", startMonth: 1) == 2026)
+	}
 }

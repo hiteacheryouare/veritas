@@ -188,6 +188,7 @@ private struct DateValue: View {
 			switch value {
 			case .date(let day):
 				DatePicker("Date", selection: Binding(get: { Self.date(day) ?? AppClock.shared.now }, set: { value = .date(date: WorkspaceModel.today($0)) }), displayedComponents: .date)
+					.veritasDatePicker()
 					.labelsHidden()
 					.fixedSize()
 			case .month(let month):

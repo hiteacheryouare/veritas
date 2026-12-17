@@ -22,6 +22,7 @@ struct UpdateValueSheet: View {
 			GroupedRows {
 				LabeledRow("Date") {
 					DatePicker("Date", selection: $model.date, in: ...model.latestDate, displayedComponents: .date)
+						.veritasDatePicker()
 						.labelsHidden()
 						.accessibilityIdentifier("updateValue.date")
 				}

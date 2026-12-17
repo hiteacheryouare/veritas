@@ -50,6 +50,7 @@ struct NewGoalSheet: View {
 					HStack {
 						Toggle("Target date", isOn: $hasDate).labelsHidden()
 						DatePicker("Target date", selection: $date, in: AppClock.shared.now..., displayedComponents: .date)
+							.veritasDatePicker()
 							.labelsHidden()
 							.disabled(!hasDate)
 					}
@@ -254,6 +255,7 @@ struct RetargetGoalSheet: View {
 					HStack {
 						Toggle("Target date", isOn: $hasDate).labelsHidden()
 						DatePicker("Target date", selection: $date, displayedComponents: .date)
+							.veritasDatePicker()
 							.labelsHidden()
 							.disabled(!hasDate)
 					}

@@ -101,14 +101,17 @@ public final class OnboardingFlow: Identifiable {
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let library: any BudgetLibrary
-	@ObservationIgnored private var history: [Step] = []
+	/// Observed: `canGoBack` reads it.
+	private var history: [Step] = []
 	/// The one budget this flow made or imported. It only trashes, hides envelopes in or assigns into that one.
 	@ObservationIgnored private var ownedDocument: URL?
 	/// The budget that was open when New Budget started, so turning an import down can bring it back.
 	@ObservationIgnored private var previousDocument: URL?
 	@ObservationIgnored private var depositAccountID: String?
-	@ObservationIgnored private var didImport = false
+	private var didImport = false
 	@ObservationIgnored private var isAdvancing = false
+	/// The person answered the experience question. It's kept once the flow finishes.
+	@ObservationIgnored private var choseExperience = false
 
 	public init(entry: Entry, workspace: WorkspaceModel, library: any BudgetLibrary, offersBankFile: Bool = false, preferredCurrencyCode: String = Locale.current.currency?.identifier ?? "USD") {
 		self.entry = entry
@@ -216,7 +219,7 @@ public final class OnboardingFlow: Identifiable {
 		case .ready:
 			finish(.landed)
 		case .experience:
-			workspace.rememberExperience(ExperienceLevel(experience))
+			choseExperience = true
 			moveOn()
 		default:
 			moveOn()
@@ -273,7 +276,7 @@ public final class OnboardingFlow: Identifiable {
 
 	public func choose(experience: Experience) {
 		self.experience = experience
-		workspace.rememberExperience(ExperienceLevel(experience))
+		choseExperience = true
 	}
 
 	// MARK: Import
@@ -529,6 +532,9 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	private func finish(_ outcome: Outcome) {
+		if outcome != .dismissed, choseExperience {
+			workspace.rememberExperience(ExperienceLevel(experience))
+		}
 		finished(outcome)
 	}
 }

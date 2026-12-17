@@ -28,6 +28,8 @@ struct WorkspaceWindow: View {
 	/// A file Finder or the Dock asked to open before this window had restored.
 	@State private var launchDocument: URL?
 	@AppStorage(ExperienceLevel.storageKey, store: AppPreferences.store) private var experience = ExperienceLevel.default
+	/// Dense is an app preference: a change in one window reaches the others.
+	@AppStorage(BudgetPreferences.denseKey, store: AppPreferences.store) private var dense = false
 
 	private var tagColorSetter: ((String, String?) -> Void)? {
 		guard model.readOnly == nil else { return nil }
@@ -36,7 +38,11 @@ struct WorkspaceWindow: View {
 
 	/// Set outside every sheet and popover the window presents, so they get it too.
 	var body: some View {
-		window.environment(\.experienceLevel, experience)
+		window
+			.environment(\.experienceLevel, experience)
+			.onChange(of: dense) { _, dense in
+				if model.isDense != dense { model.setDense(dense) }
+			}
 	}
 
 	@ViewBuilder private var window: some View {
@@ -232,6 +238,7 @@ struct WorkspaceWindow: View {
 		}
 		.reloadsWaitForEditors(model)
 		.task {
+			Signposts.firstFrame()
 			OpenWorkspaces.shared.add(model)
 			model.go(to: storedDestination)
 			let document = LaunchEnvironment.budgetToOpenOnLaunch ?? launchDocument ?? restoredBudgetDocument
@@ -251,7 +258,7 @@ struct WorkspaceWindow: View {
 			splash?.phaseChanged(to: phase)
 		}
 		.onDisappear {
-			Task { await model.closeBudget() }
+			Task { await model.closeWindow() }
 		}
 	}
 
@@ -271,7 +278,7 @@ struct WorkspaceWindow: View {
 
 	private func start(_ source: BudgetSource) {
 		switch source {
-		case .fresh: model.startNewBudget()
+		case .fresh: model.startNewBudget(from: .fresh)
 		case .actual: chooseActualZip()
 		case .ynab: model.isYnabPickerShown = true
 		case .bankFile: model.startNewBudget(from: .bankFile)

@@ -128,6 +128,7 @@ private struct PeriodChooser: View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			if model.kind.isDated {
 				DatePicker("As of", selection: $date, in: ...(Self.date(model.today) ?? AppClock.shared.now), displayedComponents: .date)
+					.veritasDatePicker()
 					.datePickerStyle(.graphical)
 					.labelsHidden()
 					.accessibilityIdentifier("statements.asOf")

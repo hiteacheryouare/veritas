@@ -50,6 +50,7 @@ struct MoveMoneySheet: View {
 				Divider()
 				LabeledRow("Date") {
 					DatePicker("Date", selection: $model.date, displayedComponents: .date)
+						.veritasDatePicker()
 						.labelsHidden()
 						.accessibilityIdentifier("moveMoney.date")
 				}

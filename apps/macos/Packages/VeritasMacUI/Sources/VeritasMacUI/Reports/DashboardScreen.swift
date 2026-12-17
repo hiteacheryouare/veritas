@@ -1497,12 +1497,13 @@ private struct CalendarGrid: View {
 	let month: CalendarCardMonth
 	let format: MoneyFormat
 	var cellHeight: CGFloat?
+	@AppStorage(DatePreferences.weekStartKey, store: AppPreferences.store) private var weekStart = DatePreferences.WeekStart.system
 
 	private static let spacing: CGFloat = 2
 	private static let headerHeight: CGFloat = 18
 
 	var body: some View {
-		let grid = CalendarCardGrid(month: month, format: format)
+		let grid = CalendarCardGrid(month: month, format: format, firstWeekday: weekStart.firstWeekday())
 		if let cellHeight {
 			weeks(grid, cellHeight: cellHeight)
 		} else {
