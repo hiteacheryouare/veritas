@@ -14,7 +14,7 @@ struct WithholdingSheet: View {
 				.font(.text(.title, weight: .semibold))
 				.fixedSize(horizontal: false, vertical: true)
 				.accessibilityIdentifier("withholding.title")
-			Explainer("Taxes and deductions came out of your gross paycheck. Assigning sets that money aside in the envelopes they belong to.")
+			Explainer("Taxes and deductions came out of this paycheck. Assign moves budget from To Budget into their envelopes, up to what To Budget has.")
 			ViewThatFits(in: .vertical) {
 				rows
 				ScrollView { rows }

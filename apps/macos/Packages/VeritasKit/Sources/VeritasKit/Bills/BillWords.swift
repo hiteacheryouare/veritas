@@ -40,7 +40,7 @@ public enum BillWords {
 		let when = first.status == .missed ? "was due \(day(first.date))" : "is due \(day(first.date))"
 		guard bills.count > 1 else { return "\(name) \(when)." }
 		let others = bills.count - 1
-		return "\(name) \(when), plus \(others) more \(others == 1 ? "bill" : "bills")."
+		return "\(name) \(when), and \(others) other \(others == 1 ? "bill is" : "bills are") unpaid."
 	}
 
 	/// "Jan 31, 2026".

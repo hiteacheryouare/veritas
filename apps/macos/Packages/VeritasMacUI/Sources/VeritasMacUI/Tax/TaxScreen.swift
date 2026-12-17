@@ -36,7 +36,7 @@ struct TaxScreen: View {
 					if !model.conflicts.isEmpty {
 						VStack(alignment: .leading, spacing: Spacing.s2) {
 							SectionTitle("Needs a decision")
-							Explainer("These are tagged for more than one tax bucket, so no total counts them yet.")
+							Explainer("These are tagged for more than one tax bucket, so no total counts them. Keep one tag on each to count it.")
 							GroupedRows {
 								ForEach(Array(model.conflicts.enumerated()), id: \.element.transactionId) { index, row in
 									if index > 0 { Divider().overlay(Color.separator) }

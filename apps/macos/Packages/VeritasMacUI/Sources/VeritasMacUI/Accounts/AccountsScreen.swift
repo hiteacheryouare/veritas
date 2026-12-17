@@ -27,7 +27,7 @@ struct AccountsScreen: View {
 			VStack(alignment: .leading, spacing: Spacing.s5) {
 				section("On budget", model.onBudget)
 				if !model.onBudget.isEmpty {
-					Explainer("On budget accounts hold the money you give jobs to. Off budget accounts, like a mortgage or investments, are tracked but kept out of your envelopes.")
+					Explainer("On budget accounts hold the money your envelopes spend from. Off budget accounts, like a mortgage or investments, are tracked but kept out of your envelopes.")
 				}
 				section("Off budget", model.offBudget)
 				section("Closed", model.closed)

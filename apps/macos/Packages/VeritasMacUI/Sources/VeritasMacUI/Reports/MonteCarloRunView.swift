@@ -40,7 +40,9 @@ struct MonteCarloReportSection: View {
 				}
 				switch model.view {
 				case .chart:
-					Explainer("Each run is one possible future, built from your savings, spending and market returns. The chart shows how far the runs spread.")
+					if model.fanView == .all {
+						Explainer("Each run is one possible future, built from your savings, spending and market returns. The shading shows where most runs end up, and the line is the middle one.")
+					}
 					if let report = model.report {
 						if case .line(let view) = model.fanView {
 							caption(MonteCarloReportWords.lineCaption(view, simulationCount: report.simulationCount))

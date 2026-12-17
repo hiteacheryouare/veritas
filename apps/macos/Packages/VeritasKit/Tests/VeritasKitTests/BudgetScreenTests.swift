@@ -214,7 +214,7 @@ struct BudgetScreenTests {
 		session.upcomingBills = [bill("Rent", "2026-11-14", .missed), bill("Paycheck", "2026-11-15", .due, isIncome: true), bill("Internet", "2026-11-16", .upcoming)]
 		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
 		await workspace.remindAboutBills(in: session, defaults: defaults)
-		#expect(workspace.billReminder == "Rent was due \(BillWords.day("2026-11-14")), plus 1 more bill.", "a paycheck isn't a bill to remind about")
+		#expect(workspace.billReminder == "Rent was due \(BillWords.day("2026-11-14")), and 1 other bill is unpaid.", "a paycheck isn't a bill to remind about")
 		session.upcomingBills = [bill("Internet", "2026-11-16", .upcoming)]
 		await workspace.remindAboutBills(in: session, defaults: defaults)
 		#expect(workspace.billReminder == "Internet is due \(BillWords.day("2026-11-16")).")
