@@ -188,6 +188,7 @@ fn bill(
 		date,
 		category_id: category.map(str::to_owned),
 		auto_post,
+		extras: None,
 	}
 }
 
@@ -1585,7 +1586,9 @@ fn a_rules_session_previews_exactly_what_actual_finds_and_applies_what_actual_ap
 	let access = |id: &str| listed.iter().find(|r| r.id == id).map(|r| r.access.clone());
 	assert_eq!(access(&amazon), Some(RuleAccess::Editable));
 	assert_eq!(access(&weekly), None, "a deleted rule leaves the list");
-	for actual_only in ["actual-template", "actual-repeating"] {
+	// A template is edited as its text since v64; Veritas still doesn't run it.
+	assert_eq!(access("actual-template"), Some(RuleAccess::Editable));
+	for actual_only in ["actual-repeating"] {
 		assert!(
 			matches!(access(actual_only), Some(RuleAccess::EditInActual { .. })),
 			"{actual_only}: {:?}",
@@ -3962,4 +3965,172 @@ fn one_time_bills_that_have_run_and_ended_bills_are_listed_as_ended_but_paused_o
 		BillState::Paused
 	);
 	session.close().unwrap();
+}
+
+fn notes_of(dump: &Value, imported: &str) -> Value {
+	rows(dump, "transactions")
+		.iter()
+		.find(|row| row["tombstone"] != 1 && row["imported_description"] == imported)
+		.map_or(Value::Null, |row| row["notes"].clone())
+}
+
+#[test]
+fn a_template_and_a_bills_extra_settings_are_edited_here_and_actual_runs_the_edits() {
+	// v64 (grievance: "less reliance on Actual for editing rules"): a rule
+	// with a template and a bill whose rule holds more than the bill's own
+	// fields are edited in Veritas. Actual loads both edits, runs the edited
+	// template on a new purchase, and finds the bill's payments with the
+	// extra condition.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("native-edits");
+	let base = rules_base(&scratch, &oracle);
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+
+	let template = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "actual-template")
+		.unwrap();
+	assert_eq!(template.access, RuleAccess::Editable);
+	assert!(!template.runs_in_veritas);
+	assert_eq!(
+		template.actions[0].value,
+		RuleValue::Template {
+			template: "{{imported_payee}} via PayPal".to_owned()
+		}
+	);
+	let edit = |text: &str| Command::EditRule {
+		rule_id: "actual-template".to_owned(),
+		draft: RuleDraft {
+			stage: template.stage,
+			conditions_op: template.conditions_op,
+			conditions: template.conditions.clone(),
+			actions: vec![RuleAction {
+				value: RuleValue::Template {
+					template: text.to_owned(),
+				},
+				..template.actions[0].clone()
+			}],
+		},
+	};
+	assert!(
+		matches!(
+			session.perform(edit("{{lookAlike imported_payee}}")),
+			Err(FfiError::Invalid { .. })
+		),
+		"a helper Actual lacks would make Actual drop the rule"
+	);
+	perform(
+		&session,
+		edit("{{concat imported_payee \" paid by PayPal\"}}"),
+	);
+
+	create(
+		&session,
+		"rent",
+		bill(
+			"Rent",
+			LANDLORD,
+			BillAmount::Exact { amount: -165_000 },
+			monthly("2026-12-01", None),
+			Some(RENT),
+			false,
+		),
+	);
+	let rent = bill_on(&session, "rent", "2026-11-05");
+	assert_eq!(rent.extras.as_ref().map(|e| e.conditions.len()), Some(0));
+	assert!(rent.extras_editable);
+	let extras = veritas_ffi::BillExtras {
+		conditions: vec![condition(
+			RuleField::ImportedPayee,
+			RuleConditionOp::Contains,
+			words("LANDLORD"),
+		)],
+		actions: vec![set(RuleField::Notes, words("monthly rent"))],
+	};
+	let own_payee = veritas_ffi::BillExtras {
+		conditions: vec![condition(RuleField::Payee, RuleConditionOp::Is, id(ACME))],
+		actions: Vec::new(),
+	};
+	assert!(matches!(
+		session.perform(Command::EditBill {
+			bill_id: "rent".to_owned(),
+			bill: BillDraft {
+				extras: Some(own_payee),
+				..rent.draft.clone().unwrap()
+			},
+		}),
+		Err(FfiError::Invalid { .. })
+	));
+	perform(
+		&session,
+		Command::EditBill {
+			bill_id: "rent".to_owned(),
+			bill: BillDraft {
+				extras: Some(extras.clone()),
+				..rent.draft.clone().unwrap()
+			},
+		},
+	);
+	let rent = bill_on(&session, "rent", "2026-11-05");
+	assert_eq!(rent.extras, Some(extras.clone()));
+	assert!(rent.extras_editable);
+	assert_eq!(
+		rent.custom_parts,
+		[
+			veritas_ffi::BillCustomPart::ExtraConditions,
+			veritas_ffi::BillCustomPart::ExtraActions
+		]
+	);
+	// Editing the bill's own fields keeps the extras where they are.
+	perform(
+		&session,
+		Command::EditBill {
+			bill_id: "rent".to_owned(),
+			bill: BillDraft {
+				name: Some("Flat rent".to_owned()),
+				..rent.draft.clone().unwrap()
+			},
+		},
+	);
+	assert_eq!(bill_on(&session, "rent", "2026-11-05").extras, Some(extras));
+	let ours = scratch.join("native-edits.zip");
+	export(&session, &ours);
+	session.close().unwrap();
+
+	let bill_rule = rows(&actual_reads(&oracle, &ours, "2026-11-05"), "schedules")
+		.iter()
+		.find(|row| row["id"] == "rent")
+		.unwrap()["rule"]
+		.as_str()
+		.unwrap()
+		.to_owned();
+	let matches = actual_matches(&oracle, &ours, &["actual-template", &bill_rule], &scratch);
+	assert!(
+		matches.is_array() || matches.is_object(),
+		"Actual loads both rules: {matches}"
+	);
+
+	let after = scratch.join("native-edits-after.zip");
+	actual_apply(
+		&oracle,
+		&ours,
+		json!([
+			{"op": "addTransactions", "account": CHECKING, "transactions": [
+				{"date": "2026-11-05", "amount": -1_299, "imported_payee": "PAYPAL *STORE"},
+				{"date": "2026-12-01", "amount": -165_000, "payee": LANDLORD, "imported_payee": "LANDLORD LLC"}
+			]}
+		]),
+		&after,
+		"2026-11-05",
+		21,
+	);
+	let theirs = actual_reads(&oracle, &after, "2026-11-05");
+	assert_eq!(
+		notes_of(&theirs, "PAYPAL *STORE"),
+		json!("PAYPAL *STORE paid by PayPal")
+	);
+	assert_eq!(notes_of(&theirs, "LANDLORD LLC"), json!("monthly rent"));
 }

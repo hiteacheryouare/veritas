@@ -408,6 +408,7 @@ fn an_actual_budget_edited_natively_exports_imports_and_exports_again_with_nothi
 					},
 					category_id: None,
 					auto_post: false,
+					extras: None,
 				},
 			},
 		),

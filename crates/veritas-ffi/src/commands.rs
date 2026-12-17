@@ -1100,14 +1100,15 @@ impl veritas_session::Command for Command {
 						.unwrap_or_else(veritas_actual::new_id)
 						.as_str(),
 				);
-				bills::create_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())
+				let rows =
+					bills::create_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
+				crate::bills::with_extras(data, &id, rows, bill)
 			}
-			Command::EditBill { bill_id, bill } => bills::edit_bill(
-				data,
-				&ScheduleId::new(bill_id.as_str()),
-				&crate::bills::bill(bill)?,
-				sheet.today(),
-			),
+			Command::EditBill { bill_id, bill } => {
+				let id = ScheduleId::new(bill_id.as_str());
+				let rows = bills::edit_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
+				crate::bills::with_extras(data, &id, rows, bill)
+			}
 			Command::ResumeBill { bill_id } => {
 				bills::resume_bill(data, &ScheduleId::new(bill_id.as_str()), sheet.today())
 			}

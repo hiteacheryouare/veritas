@@ -11,7 +11,7 @@ use veritas_domain::{
 
 use crate::condition::{AmountSign, Field, FieldKind, Op};
 use crate::js;
-use crate::jsontext::{array_items, string, write_array, write_object};
+use crate::jsontext::{array_items, object_members, string, write_array, write_object};
 use crate::rule::{ParsedRule, RuleSupport, rank};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -36,6 +36,12 @@ pub enum Value {
 	Percent(f64),
 	/// `onBudget`, `offBudget`, `delete-transaction` and a remainder split.
 	Nothing,
+	/// A `set` action's Handlebars text (`options.template`). Actual runs it;
+	/// Veritas keeps and edits it but doesn't run it.
+	Template(String),
+	/// A `set` action's or a split amount's HyperFormula text
+	/// (`options.formula`). Actual runs it; Veritas keeps and edits it.
+	Formula(String),
 	/// Stored JSON the editor can't show, such as a repeating date or a template.
 	Raw(String),
 }
@@ -100,9 +106,29 @@ pub struct Draft {
 }
 
 const ITEM_KEYS: [&str; 5] = ["op", "field", "value", "type", "options"];
+/// Options the editor writes itself; any other option an item holds is kept.
+const KNOWN_OPTIONS: [&str; 6] = [
+	"inflow",
+	"outflow",
+	"splitIndex",
+	"method",
+	"template",
+	"formula",
+];
+/// What a bill's rule holds besides the bill's own payee, account, amount
+/// and date conditions, its link and its plain category.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BillExtras {
+	pub conditions: Vec<SentenceCondition>,
+	pub actions: Vec<SentenceAction>,
+	/// The sentence editor shows every one of them.
+	pub editable: bool,
+}
+
+/// Fred's wording, 2026-12-17, for a rule or bill that keeps parts Veritas can't edit.
+pub const CANT_EDIT: &str = "Has settings Veritas can't edit. Kept in the export.";
 const SPLIT_SHAPE: &str = "split lines the sentence editor can't build";
 const UNSHOWN: &str = "a value the sentence editor can't show";
-const EXTRAS: &str = "stored details the sentence editor can't keep";
 
 fn invalid<T>(message: impl Into<String>) -> Result<T, CoreError> {
 	Err(CoreError::Invalid(message.into()))
@@ -124,19 +150,6 @@ fn mapped(budget: &BudgetData, id: &str) -> String {
 		.filter(|target| !target.is_empty())
 		.unwrap_or(id)
 		.to_owned()
-}
-
-fn only_keys(item: &Json, keys: &[&str]) -> bool {
-	item.as_object()
-		.is_some_and(|object| object.keys().all(|key| keys.contains(&key.as_str())))
-}
-
-fn options_hold_only(item: &Json, allowed: impl Fn(&str, &Json) -> bool) -> bool {
-	match item.get("options") {
-		None | Some(Json::Null) => true,
-		Some(Json::Object(options)) => options.iter().all(|(key, value)| allowed(key, value)),
-		Some(_) => false,
-	}
 }
 
 fn text_of(value: Option<&Json>) -> Option<String> {
@@ -230,15 +243,7 @@ fn read_condition(
 		_ => AmountSign::Any,
 	};
 	let value = condition_value(budget, field, op, item.get("value"));
-	let plain = only_keys(item, &ITEM_KEYS)
-		&& options_hold_only(item, |key, value| {
-			matches!(key, "inflow" | "outflow") && value.is_boolean()
-		});
-	let problem = match (&value, plain) {
-		(None, _) => Some(UNSHOWN),
-		(_, false) => Some(EXTRAS),
-		_ => None,
-	};
+	let problem = value.is_none().then_some(UNSHOWN);
 	let condition = SentenceCondition {
 		field,
 		op,
@@ -281,8 +286,10 @@ fn read_action(budget: &BudgetData, item: &Json) -> Option<(SentenceAction, Opti
 	let (op, field, value) = match item.get("op")?.as_str()? {
 		"set" => {
 			let field = Field::from_stored(item.get("field")?.as_str()?);
-			let value = if js::truthy(option("template")) || js::truthy(option("formula")) {
-				None
+			let value = if js::truthy(option("formula")) {
+				text_of(option("formula")).map(Value::Formula)
+			} else if js::truthy(option("template")) {
+				text_of(option("template")).map(Value::Template)
 			} else {
 				match field {
 					Some(Field::Payee | Field::Category | Field::Account) => id(value),
@@ -319,25 +326,17 @@ fn read_action(budget: &BudgetData, item: &Json) -> Option<(SentenceAction, Opti
 				Some("fixed-amount") => value.and_then(js::integer).map(Value::Amount),
 				Some("fixed-percent") => value.and_then(Json::as_f64).map(Value::Percent),
 				Some("remainder") => Some(Value::Nothing),
+				Some("formula") => text_of(option("formula")).map(Value::Formula),
 				_ => None,
 			};
 			(ActionOp::SetSplitAmount, None, value)
 		}
 		_ => return None,
 	};
-	let plain = only_keys(item, &ITEM_KEYS)
-		&& options_hold_only(item, |key, value| match key {
-			"splitIndex" => true,
-			"method" => op == ActionOp::SetSplitAmount,
-			"template" | "formula" => !js::truthy(Some(value)),
-			_ => false,
-		});
 	let problem = if op == ActionOp::SetSplitAmount && split == 0 {
 		Some(SPLIT_SHAPE)
-	} else if value.is_none() {
+	} else if value.is_none() || (field.is_none() && op == ActionOp::Set) {
 		Some(UNSHOWN)
-	} else if !plain {
-		Some(EXTRAS)
 	} else {
 		None
 	};
@@ -411,11 +410,10 @@ pub fn sentence(budget: &BudgetData, rule: &Rule) -> Option<Sentence> {
 	if split_shape(&actions).is_err() && !problems.iter().any(|known| known == SPLIT_SHAPE) {
 		problems.push(SPLIT_SHAPE.to_owned());
 	}
-	let access = match (owner(budget, rule, &actions), &support) {
-		(Some(schedule), _) => Access::Bill(schedule),
-		(None, RuleSupport::ReadOnly(reasons)) => Access::EditInActual(reasons.clone()),
-		(None, _) if !problems.is_empty() => Access::EditInActual(problems),
-		(None, _) => Access::Editable,
+	let access = match owner(budget, rule, &actions) {
+		Some(schedule) => Access::Bill(schedule),
+		None if !problems.is_empty() => Access::EditInActual(problems),
+		None => Access::Editable,
 	};
 	Some(Sentence {
 		id: rule.id.clone(),
@@ -611,6 +609,14 @@ fn check_action(budget: &BudgetData, action: &SentenceAction) -> Result<(), Core
 			true
 		}
 		(ActionOp::DeleteTransaction, None, Value::Nothing) => true,
+		(ActionOp::Set, Some(field), Value::Template(text)) if computable(field) => {
+			check_template(text)?;
+			true
+		}
+		(ActionOp::Set, Some(field), Value::Formula(text)) if computable(field) => {
+			check_formula(text)?;
+			true
+		}
 		_ => false,
 	};
 	if fits {
@@ -628,6 +634,7 @@ fn check_action(budget: &BudgetData, action: &SentenceAction) -> Result<(), Core
 fn check_split_action(budget: &BudgetData, action: &SentenceAction) -> Result<(), CoreError> {
 	match (action.op, action.field, &action.value) {
 		(ActionOp::SetSplitAmount, None, Value::Amount(_) | Value::Nothing) => Ok(()),
+		(ActionOp::SetSplitAmount, None, Value::Formula(text)) => check_formula(text),
 		(ActionOp::SetSplitAmount, None, Value::Percent(percent)) => {
 			if percent.is_finite() && *percent > 0.0 && *percent <= 100.0 {
 				Ok(())
@@ -645,6 +652,8 @@ fn check_split_action(budget: &BudgetData, action: &SentenceAction) -> Result<()
 			Ok(())
 		}
 		(ActionOp::Set, Some(Field::Notes), Value::Text(_)) => Ok(()),
+		(ActionOp::Set, Some(Field::Notes), Value::Template(text)) => check_template(text),
+		(ActionOp::Set, Some(Field::Notes), Value::Formula(text)) => check_formula(text),
 		_ => invalid("A split line can set only its amount, payee, category or notes."),
 	}
 }
@@ -704,7 +713,7 @@ fn value_json(value: &Value) -> String {
 		Value::Bool(flag) => flag.to_string(),
 		// Rust's shortest round-trip form matches JS's for 0 to 100.
 		Value::Percent(percent) => percent.to_string(),
-		Value::Nothing => "null".to_owned(),
+		Value::Nothing | Value::Template(_) | Value::Formula(_) => "null".to_owned(),
 		Value::Raw(json) => json.clone(),
 	}
 }
@@ -732,22 +741,44 @@ fn write_condition(condition: &SentenceCondition) -> String {
 /// them (`RuleEditor.tsx:1110-1140`): `method` then `splitIndex` for its
 /// amount, `splitIndex` for its other actions.
 fn write_action(action: &SentenceAction) -> String {
-	let value = value_json(&action.value);
-	let options = match (action.op, &action.value) {
+	let value = match (&action.value, action.field) {
+		(Value::Template(_) | Value::Formula(_), Some(field)) if field.type_name() == "string" => {
+			string("")
+		}
+		(value, _) => value_json(value),
+	};
+	let split = |options: &mut Vec<(&str, String)>| {
+		if action.split > 0 {
+			options.push(("splitIndex", action.split.to_string()));
+		}
+	};
+	let mut options: Vec<(&str, String)> = Vec::new();
+	match (action.op, &action.value) {
 		(ActionOp::SetSplitAmount, value) => {
 			let method = match value {
 				Value::Amount(_) => "fixed-amount",
 				Value::Percent(_) => "fixed-percent",
+				Value::Formula(_) => "formula",
 				_ => "remainder",
 			};
-			Some(format!(
-				r#"{{"method":"{method}","splitIndex":{}}}"#,
-				action.split
-			))
+			options.push(("method", string(method)));
+			split(&mut options);
+			if let Value::Formula(text) = value {
+				options.push(("formula", string(text)));
+			}
 		}
-		_ if action.split > 0 => Some(format!(r#"{{"splitIndex":{}}}"#, action.split)),
-		_ => None,
-	};
+		(_, Value::Template(text)) => {
+			split(&mut options);
+			options.push(("template", string(text)));
+		}
+		(_, Value::Formula(text)) => {
+			split(&mut options);
+			options.push(("formula", string(text)));
+		}
+		_ => split(&mut options),
+	}
+	let options = (!options.is_empty())
+		.then(|| write_object(options.iter().map(|(key, value)| (*key, value.as_str()))));
 	let (op, field, kind) = match (action.op, action.field) {
 		(ActionOp::SetSplitAmount, _) => ("set-split-amount", "null".to_owned(), Some("number")),
 		(ActionOp::PrependNotes, _) => ("prepend-notes", string("notes"), Some("id")),
@@ -769,39 +800,136 @@ fn write_action(action: &SentenceAction) -> String {
 
 /// The draft's items as stored text: an item equal to one already stored
 /// keeps that item's text, and a new or changed one is checked and written
-/// fresh. The whole text is kept when nothing changed.
+/// fresh. A changed item that takes the place of a stored one of the same
+/// kind keeps whatever else that one stored. The whole text is kept when
+/// nothing changed.
 fn written_items<T: PartialEq>(
 	draft: &[T],
 	stored: Option<(&str, Read<T>)>,
 	check: impl Fn(&T) -> Result<(), CoreError>,
 	write: impl Fn(&T) -> String,
+	same_kind: impl Fn(&T, &T) -> bool,
 ) -> Result<String, CoreError> {
 	let (text, stored) = stored.unwrap_or_default();
-	let mut used = vec![false; stored.len()];
-	let mut items = Vec::new();
-	for model in draft {
-		let kept = stored
-			.iter()
-			.enumerate()
-			.find(|(index, (_, old, _))| !used[*index] && old == model)
-			.map(|(index, _)| index);
-		match kept {
-			Some(index) => {
-				used[index] = true;
-				items.push(stored[index].0.clone());
-			}
-			None => {
-				check(model)?;
-				items.push(write(model));
-			}
-		}
-	}
+	let items = written_texts(draft, &stored, check, write, same_kind)?;
 	let same = items.len() == stored.len() && items.iter().zip(&stored).all(|(a, (b, ..))| a == b);
 	Ok(if same && !text.is_empty() {
 		text.to_owned()
 	} else {
 		write_array(items)
 	})
+}
+
+fn written_texts<T: PartialEq>(
+	draft: &[T],
+	stored: &Read<T>,
+	check: impl Fn(&T) -> Result<(), CoreError>,
+	write: impl Fn(&T) -> String,
+	same_kind: impl Fn(&T, &T) -> bool,
+) -> Result<Vec<String>, CoreError> {
+	let mut used = vec![false; stored.len()];
+	let kept: Vec<Option<usize>> = draft
+		.iter()
+		.map(|model| {
+			let index = stored
+				.iter()
+				.enumerate()
+				.find(|(index, (_, old, _))| !used[*index] && old == model)
+				.map(|(index, _)| index);
+			if let Some(index) = index {
+				used[index] = true;
+			}
+			index
+		})
+		.collect();
+	let mut items = Vec::new();
+	for (position, model) in draft.iter().enumerate() {
+		if let Some(index) = kept[position] {
+			items.push(stored[index].0.clone());
+			continue;
+		}
+		check(model)?;
+		let fresh = write(model);
+		let replaced =
+			(position < stored.len() && !used[position] && same_kind(&stored[position].1, model))
+				.then_some(position);
+		match replaced {
+			Some(index) => {
+				used[index] = true;
+				items.push(merged(&stored[index].0, &fresh).unwrap_or(fresh));
+			}
+			None => items.push(fresh),
+		}
+	}
+	Ok(items)
+}
+
+/// `fresh` followed by the members and options of `old` the editor doesn't
+/// write, or `None` when `old` holds nothing else. A template or formula
+/// keeps the stored `value`, which Actual's editor leaves alone while either
+/// is on.
+fn merged(old: &str, fresh: &str) -> Option<String> {
+	let old_members = object_members(old)?;
+	let mut members: Vec<(String, String)> = object_members(fresh)?
+		.into_iter()
+		.map(|(key, value)| (key, value.to_owned()))
+		.collect();
+	let kept_options: Vec<(String, &str)> = old_members
+		.iter()
+		.find(|(key, _)| key == "options")
+		.and_then(|(_, options)| object_members(options))
+		.unwrap_or_default()
+		.into_iter()
+		.filter(|(name, _)| !KNOWN_OPTIONS.contains(&name.as_str()))
+		.collect();
+	let kept: Vec<&(String, &str)> = old_members
+		.iter()
+		.filter(|(key, _)| !ITEM_KEYS.contains(&key.as_str()))
+		.collect();
+	if kept.is_empty() && kept_options.is_empty() {
+		return None;
+	}
+	let options_at = members.iter().position(|(key, _)| key == "options");
+	let mut options: Vec<(String, String)> = options_at
+		.and_then(|at| object_members(&members[at].1))
+		.unwrap_or_default()
+		.into_iter()
+		.map(|(name, value)| (name, value.to_owned()))
+		.collect();
+	let computed = options
+		.iter()
+		.any(|(name, _)| name == "template" || name == "formula");
+	options.extend(
+		kept_options
+			.iter()
+			.map(|(name, value)| (name.clone(), (*value).to_owned())),
+	);
+	if !options.is_empty() {
+		let written = write_object(
+			options
+				.iter()
+				.map(|(name, value)| (name.as_str(), value.as_str())),
+		);
+		match options_at {
+			Some(at) => members[at].1 = written,
+			None => members.push(("options".to_owned(), written)),
+		}
+	}
+	if computed
+		&& let Some((_, value)) = old_members.iter().find(|(key, _)| key == "value")
+		&& let Some(member) = members.iter_mut().find(|(key, _)| key == "value")
+	{
+		member.1 = (*value).to_owned();
+	}
+	members.extend(
+		kept.iter()
+			.map(|(key, value)| (key.clone(), (*value).to_owned())),
+	);
+	Some(write_object(
+		members
+			.iter()
+			.map(|(key, value)| (key.as_str(), value.as_str())),
+	))
 }
 
 /// The rule a draft saves as: a new rule with `id`, or `existing` edited.
@@ -818,11 +946,8 @@ pub fn written(
 			Some(Access::Bill(_)) => {
 				return invalid("This rule belongs to a bill. Edit the bill instead.");
 			}
-			Some(Access::EditInActual(reasons)) => {
-				return invalid(format!(
-					"Veritas can't edit this rule because it has {}. Edit it in Actual.",
-					reasons.join(", ")
-				));
+			Some(Access::EditInActual(_)) => {
+				return invalid(CANT_EDIT);
 			}
 			None => {
 				return invalid(
@@ -855,25 +980,352 @@ pub fn written(
 			stored_conditions,
 			|condition| check_condition(budget, condition),
 			write_condition,
+			|old, new| old.field == new.field,
 		)?,
 		actions_json: written_items(
 			&draft.actions,
 			stored_actions,
 			|action| check_action(budget, action),
 			write_action,
+			|old, new| old.op == new.op && old.field == new.field && old.split == new.split,
 		)?,
 		tombstone: false,
 	};
 	match ParsedRule::parse(&rule).support() {
-		RuleSupport::Full => Ok(rule),
-		RuleSupport::ReadOnly(reasons) => invalid(format!(
-			"Veritas couldn't run a rule with {}, so it can't save it.",
-			reasons.join(", ")
-		)),
+		RuleSupport::Full | RuleSupport::ReadOnly(_) => Ok(rule),
 		RuleSupport::IgnoredByActual(reason) => {
 			invalid(format!("Actual wouldn't accept this rule: {reason}."))
 		}
 	}
+}
+
+/// The fields Actual's editor lets a template or a formula set: any but the
+/// ones that hold an id (`RuleEditor.tsx:631-633`, `:664-665`).
+fn computable(field: Field) -> bool {
+	matches!(
+		field,
+		Field::Notes
+			| Field::ImportedPayee
+			| Field::PayeeName
+			| Field::Amount
+			| Field::Date
+			| Field::Cleared
+			| Field::Reconciled
+	)
+}
+
+/// Actual's helpers (`handlebars-helpers.ts:50-121`). A mustache that calls
+/// anything else with arguments throws "Missing helper" when Actual loads
+/// the rule, and Actual then drops the whole rule.
+const TEMPLATE_HELPERS: [&str; 32] = [
+	"regex",
+	"replace",
+	"replaceAll",
+	"add",
+	"sub",
+	"div",
+	"mul",
+	"mod",
+	"floor",
+	"ceil",
+	"round",
+	"abs",
+	"min",
+	"max",
+	"fixed",
+	"day",
+	"month",
+	"year",
+	"format",
+	"addDays",
+	"subDays",
+	"addMonths",
+	"subMonths",
+	"addWeeks",
+	"subWeeks",
+	"addYears",
+	"subYears",
+	"setDay",
+	"debug",
+	"concat",
+	"lookup",
+	"log",
+];
+
+const TEMPLATE_PROBLEM: &str = "Veritas can check only templates made of {{field}} and Actual's helpers, such as {{concat imported_payee \" \" notes}}.";
+
+/// `new Action` compiles the template and runs it on an empty transaction,
+/// and Actual drops a rule whose template throws (`action.ts:67-77`). Veritas
+/// can't run Handlebars, so it saves only templates in a shape it can check
+/// that Handlebars reads: plain text and mustaches holding a field, or one
+/// of Actual's helpers with fields, numbers or quoted text.
+fn check_template(text: &str) -> Result<(), CoreError> {
+	if text.is_empty() {
+		return invalid("Enter the template.");
+	}
+	let mut rest = text;
+	while let Some(start) = rest.find("{{") {
+		if rest[..start].ends_with('\\') {
+			return invalid(TEMPLATE_PROBLEM);
+		}
+		let after = &rest[start + 2..];
+		let Some(end) = after.find("}}") else {
+			return invalid("A {{ in the template has no }} to close it.");
+		};
+		if !mustache_reads(after[..end].trim()) {
+			return invalid(TEMPLATE_PROBLEM);
+		}
+		rest = &after[end + 2..];
+	}
+	Ok(())
+}
+
+fn mustache_reads(body: &str) -> bool {
+	let Some(tokens) = template_tokens(body) else {
+		return false;
+	};
+	match tokens.as_slice() {
+		[] => false,
+		[only] => is_path(only),
+		[helper, arguments @ ..] => {
+			TEMPLATE_HELPERS.contains(&helper.as_str())
+				&& arguments
+					.iter()
+					.all(|argument| is_path(argument) || is_number(argument) || is_quoted(argument))
+		}
+	}
+}
+
+/// Splits on spaces outside quotes. `None` for an unclosed quote or a quote
+/// holding a backslash or a brace.
+fn template_tokens(body: &str) -> Option<Vec<String>> {
+	let mut tokens = Vec::new();
+	let mut current = String::new();
+	let mut quote: Option<char> = None;
+	for ch in body.chars() {
+		match quote {
+			Some(open) => {
+				if matches!(ch, '\\' | '{' | '}') {
+					return None;
+				}
+				current.push(ch);
+				if ch == open {
+					quote = None;
+				}
+			}
+			None if ch.is_whitespace() => {
+				if !current.is_empty() {
+					tokens.push(std::mem::take(&mut current));
+				}
+			}
+			None => {
+				if matches!(ch, '"' | '\'') {
+					if !current.is_empty() {
+						return None;
+					}
+					quote = Some(ch);
+				}
+				current.push(ch);
+			}
+		}
+	}
+	if quote.is_some() {
+		return None;
+	}
+	if !current.is_empty() {
+		tokens.push(current);
+	}
+	Some(tokens)
+}
+
+fn is_path(token: &str) -> bool {
+	token.split('.').all(|part| {
+		let mut chars = part.chars();
+		chars
+			.next()
+			.is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+			&& chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
+	})
+}
+
+fn is_number(token: &str) -> bool {
+	let digits = token.strip_prefix('-').unwrap_or(token);
+	let mut parts = digits.splitn(2, '.');
+	let whole = parts.next().unwrap_or_default();
+	!whole.is_empty()
+		&& whole.bytes().all(|b| b.is_ascii_digit())
+		&& parts.next().is_none_or(|fraction| {
+			!fraction.is_empty() && fraction.bytes().all(|b| b.is_ascii_digit())
+		})
+}
+
+fn is_quoted(token: &str) -> bool {
+	token.len() >= 2
+		&& ((token.starts_with('"') && token.ends_with('"'))
+			|| (token.starts_with('\'') && token.ends_with('\'')))
+}
+
+/// Actual runs a formula only as rules run, and an error there leaves the
+/// field as it was (`action.ts:102-170`), so any text Actual's editor would
+/// keep is saved. Its editor starts a formula with "=".
+fn check_formula(text: &str) -> Result<(), CoreError> {
+	if text.trim().is_empty() || text.trim() == "=" {
+		return invalid("Enter the formula.");
+	}
+	Ok(())
+}
+
+/// Which stored conditions and actions of a bill's rule are extras, as
+/// `read_bill` tells them apart: conditions outside the four
+/// `extractScheduleConds` slots, and actions besides `link-schedule` and the
+/// first plain `set category`.
+fn extra_positions(conditions: &[Json], actions: &[Json]) -> (Vec<usize>, Vec<usize>) {
+	let slots = crate::bill::schedule_slots(conditions);
+	let taken = [slots.payee, slots.account, slots.amount, slots.date];
+	let extra_conditions = (0..conditions.len())
+		.filter(|index| !taken.contains(&Some(*index)))
+		.collect();
+	let mut category_seen = false;
+	let mut extra_actions = Vec::new();
+	for (index, action) in actions.iter().enumerate() {
+		let plain_category = action["op"] == "set"
+			&& action["field"] == "category"
+			&& action.get("options").is_none_or(|o| !js::truthy(Some(o)));
+		if action["op"] == "link-schedule" {
+			continue;
+		} else if plain_category && !category_seen {
+			category_seen = true;
+		} else {
+			extra_actions.push(index);
+		}
+	}
+	(extra_conditions, extra_actions)
+}
+
+fn parsed_items(text: &str) -> Option<Vec<Json>> {
+	array_items(text)?
+		.into_iter()
+		.map(|item| serde_json::from_str(item).ok())
+		.collect()
+}
+
+/// A bill's extras, for the bill editor. `None` when the rule's text can't
+/// be read as items.
+pub fn bill_extras(budget: &BudgetData, rule: &Rule) -> Option<BillExtras> {
+	let conditions = read_items(&rule.conditions_json, |item| read_condition(budget, item))?;
+	let actions = read_items(&rule.actions_json, |item| read_action(budget, item))?;
+	let (extra_conditions, extra_actions) = extra_positions(
+		&parsed_items(&rule.conditions_json)?,
+		&parsed_items(&rule.actions_json)?,
+	);
+	let conditions: Vec<_> = extra_conditions
+		.iter()
+		.map(|index| conditions[*index].clone())
+		.collect();
+	let actions: Vec<_> = extra_actions
+		.iter()
+		.map(|index| actions[*index].clone())
+		.collect();
+	let models: Vec<SentenceAction> = actions.iter().map(|(_, model, _)| model.clone()).collect();
+	let editable = conditions.iter().all(|(_, _, problem)| problem.is_none())
+		&& actions.iter().all(|(_, _, problem)| problem.is_none())
+		&& split_shape(&models).is_ok();
+	Some(BillExtras {
+		conditions: conditions.into_iter().map(|(_, model, _)| model).collect(),
+		actions: models,
+		editable,
+	})
+}
+
+/// A bill's rule text with its extras replaced by the bill editor's. The
+/// bill's own conditions come first, in their stored order, then the extras;
+/// the link and the bill's category lead the actions. Unchanged extras keep
+/// their text, and when none changed the rule is returned as it was.
+pub fn with_bill_extras(
+	budget: &BudgetData,
+	rule: &Rule,
+	conditions: &[SentenceCondition],
+	actions: &[SentenceAction],
+) -> Result<(String, String), CoreError> {
+	let unreadable = || CoreError::Invalid(CANT_EDIT.to_owned());
+	let current = bill_extras(budget, rule).ok_or_else(unreadable)?;
+	if current.conditions == conditions && current.actions == actions {
+		return Ok((rule.conditions_json.clone(), rule.actions_json.clone()));
+	}
+	if !current.editable {
+		return Err(unreadable());
+	}
+	for condition in conditions {
+		let slot = match condition.field {
+			Field::Payee | Field::Account => condition.op == Op::Is,
+			Field::Amount => {
+				condition.sign == AmountSign::Any
+					&& matches!(condition.op, Op::Is | Op::IsApprox | Op::IsBetween)
+			}
+			Field::Date => matches!(condition.op, Op::Is | Op::IsApprox),
+			_ => false,
+		};
+		if slot {
+			return invalid(
+				"Set the bill's payee, account, amount and date with the bill's own fields.",
+			);
+		}
+	}
+	for action in actions {
+		if action.split == 0
+			&& action.op == ActionOp::Set
+			&& action.field == Some(Field::Category)
+			&& matches!(action.value, Value::Id(_))
+		{
+			return invalid("Set the bill's category with the bill's own field.");
+		}
+	}
+	split_shape(actions)?;
+	let condition_items = read_items(&rule.conditions_json, |item| read_condition(budget, item))
+		.ok_or_else(unreadable)?;
+	let action_items =
+		read_items(&rule.actions_json, |item| read_action(budget, item)).ok_or_else(unreadable)?;
+	let (extra_conditions, extra_actions) = extra_positions(
+		&parsed_items(&rule.conditions_json).ok_or_else(unreadable)?,
+		&parsed_items(&rule.actions_json).ok_or_else(unreadable)?,
+	);
+	let split_off = |items: Read<SentenceCondition>, extras: &[usize]| {
+		let mut own = Vec::new();
+		let mut other = Vec::new();
+		for (index, item) in items.into_iter().enumerate() {
+			if extras.contains(&index) {
+				other.push(item);
+			} else {
+				own.push(item.0);
+			}
+		}
+		(own, other)
+	};
+	let (mut condition_texts, stored_conditions) = split_off(condition_items, &extra_conditions);
+	condition_texts.extend(written_texts(
+		conditions,
+		&stored_conditions,
+		|condition| check_condition(budget, condition),
+		write_condition,
+		|old, new| old.field == new.field,
+	)?);
+	let mut action_texts = Vec::new();
+	let mut stored_actions = Vec::new();
+	for (index, item) in action_items.into_iter().enumerate() {
+		if extra_actions.contains(&index) {
+			stored_actions.push(item);
+		} else {
+			action_texts.push(item.0);
+		}
+	}
+	action_texts.extend(written_texts(
+		actions,
+		&stored_actions,
+		|action| check_action(budget, action),
+		write_action,
+		|old, new| old.op == new.op && old.field == new.field && old.split == new.split,
+	)?);
+	Ok((write_array(condition_texts), write_array(action_texts)))
 }
 
 #[cfg(test)]
@@ -1136,7 +1588,7 @@ mod tests {
 	}
 
 	#[test]
-	fn bills_templates_and_unshown_parts_are_read_only() {
+	fn only_bills_and_parts_the_editor_cant_show_are_read_only() {
 		let mut budget = budget();
 		budget.schedules.insert(
 			ScheduleId::new("rent"),
@@ -1168,28 +1620,186 @@ mod tests {
 		);
 		let split = stored(
 			"split",
-			payee_is,
+			payee_is.clone(),
 			json!([{"op": "set-split-amount", "value": null, "options": {"splitIndex": 2, "method": "remainder"}}]),
+		);
+		let repeating = stored(
+			"repeating",
+			json!([{"op": "is", "field": "date", "value": {"start": "2026-08-01", "frequency": "monthly"}}]),
+			json!([{"op": "set", "field": "cleared", "value": true}]),
 		);
 		let access = |rule: &Rule| sentence(&budget, rule).unwrap().access;
 		assert_eq!(access(&bill), Access::Bill(ScheduleId::new("rent")));
-		assert_eq!(
-			access(&template),
-			Access::EditInActual(vec!["a template action".into()])
-		);
-		assert_eq!(access(&named), Access::EditInActual(vec![EXTRAS.into()]));
+		assert_eq!(access(&template), Access::Editable);
+		assert_eq!(access(&named), Access::Editable);
 		assert_eq!(
 			access(&split),
 			Access::EditInActual(vec![SPLIT_SHAPE.into()])
 		);
-		assert!(!sentence(&budget, &template).unwrap().runs_in_veritas);
+		assert_eq!(
+			access(&repeating),
+			Access::EditInActual(vec![UNSHOWN.into()])
+		);
+		let shown = sentence(&budget, &template).unwrap();
+		assert!(!shown.runs_in_veritas);
+		assert_eq!(
+			shown.actions[0].value,
+			Value::Template("{{imported_payee}}".into())
+		);
 		let draft = amzn();
-		for rule in [&bill, &template, &named, &split] {
+		for rule in [&bill, &split, &repeating] {
+			let expected = if rule.id.as_str() == "bill" {
+				"This rule belongs to a bill. Edit the bill instead."
+			} else {
+				CANT_EDIT
+			};
 			assert!(matches!(
 				written(&budget, rule.id.clone(), &draft, Some(rule)),
-				Err(CoreError::Invalid(_))
+				Err(CoreError::Invalid(message)) if message == expected
 			));
 		}
+	}
+
+	#[test]
+	fn a_template_edit_keeps_the_stored_value_and_saves_only_templates_actual_loads() {
+		let budget = budget();
+		let rule = stored(
+			"template",
+			json!([{"op": "is", "field": "description", "value": "amazon", "type": "id"}]),
+			json!([{"op": "set", "field": "notes", "value": "old", "type": "string",
+				"options": {"template": "{{imported_payee}}", "keep": 1}}]),
+		);
+		let mut draft = Draft {
+			stage: rule.stage,
+			conditions_op: rule.conditions_op,
+			..sentence(&budget, &rule)
+				.map(|s| Draft {
+					stage: s.stage,
+					conditions_op: s.conditions_op,
+					conditions: s.conditions,
+					actions: s.actions,
+				})
+				.unwrap()
+		};
+		draft.actions[0].value =
+			Value::Template("{{concat imported_payee \" via \" notes}}".into());
+		let saved = written(&budget, rule.id.clone(), &draft, Some(&rule)).unwrap();
+		assert_eq!(saved.conditions_json, rule.conditions_json);
+		assert_eq!(
+			saved.actions_json,
+			r#"[{"op":"set","field":"notes","value":"old","type":"string","options":{"template":"{{concat imported_payee \" via \" notes}}","keep":1}}]"#
+		);
+		assert_eq!(
+			ParsedRule::parse(&saved).support(),
+			RuleSupport::ReadOnly(vec!["a template action".into()])
+		);
+
+		for refused in [
+			"{{imported_payee",
+			"{{#if notes}}x{{/if}}",
+			"{{unknown notes}}",
+			"{{> partial}}",
+			"{{concat notes key=1}}",
+			"\\{{notes}}",
+			"",
+		] {
+			draft.actions[0].value = Value::Template(refused.into());
+			assert!(
+				matches!(
+					written(&budget, rule.id.clone(), &draft, Some(&rule)),
+					Err(CoreError::Invalid(_))
+				),
+				"{refused}"
+			);
+		}
+		for taken in [
+			"plain text",
+			"{{notes}} and {{ amount }}",
+			"{{fixed amount 2}}",
+			"{{format date 'yyyy'}}",
+			"}} alone",
+		] {
+			draft.actions[0].value = Value::Template(taken.into());
+			assert!(
+				written(&budget, rule.id.clone(), &draft, Some(&rule)).is_ok(),
+				"{taken}"
+			);
+		}
+	}
+
+	#[test]
+	fn a_formula_is_read_edited_and_written_with_actuals_options() {
+		let budget = budget();
+		let rule = stored(
+			"formula",
+			json!([{"op": "is", "field": "description", "value": "amazon", "type": "id"}]),
+			json!([
+				{"op": "set", "field": "amount", "value": null, "type": "number", "options": {"formula": "=amount*2"}},
+				{"op": "set-split-amount", "value": null, "type": "number", "options": {"method": "formula", "splitIndex": 1, "formula": "=amount/2"}},
+				{"op": "set-split-amount", "value": null, "type": "number", "options": {"method": "remainder", "splitIndex": 2}}
+			]),
+		);
+		let shown = sentence(&budget, &rule).unwrap();
+		assert_eq!(shown.access, Access::Editable);
+		assert_eq!(shown.actions[0].value, Value::Formula("=amount*2".into()));
+		assert_eq!(shown.actions[1].value, Value::Formula("=amount/2".into()));
+		let mut draft = Draft {
+			stage: shown.stage,
+			conditions_op: shown.conditions_op,
+			conditions: shown.conditions,
+			actions: shown.actions,
+		};
+		draft.actions[1].value = Value::Formula("=amount/3".into());
+		let saved = written(&budget, rule.id.clone(), &draft, Some(&rule)).unwrap();
+		let items: Vec<Json> = serde_json::from_str(&saved.actions_json).unwrap();
+		assert_eq!(
+			items[0],
+			json!({"op": "set", "field": "amount", "value": null, "type": "number", "options": {"formula": "=amount*2"}})
+		);
+		assert_eq!(
+			items[1]["options"],
+			json!({"method": "formula", "splitIndex": 1, "formula": "=amount/3"})
+		);
+		draft.actions[1].value = Value::Formula("=".into());
+		assert!(written(&budget, rule.id.clone(), &draft, Some(&rule)).is_err());
+		draft.actions[0].field = Some(Field::Payee);
+		draft.actions[1].value = Value::Formula("=amount/3".into());
+		assert!(written(&budget, rule.id.clone(), &draft, Some(&rule)).is_err());
+	}
+
+	#[test]
+	fn an_edited_item_keeps_what_else_it_stored_and_a_new_field_starts_clean() {
+		let budget = budget();
+		let rule = stored(
+			"named",
+			json!([{"op": "contains", "field": "imported_description", "value": "AMZN", "customName": "x", "options": {"inflow": false, "future": "y"}}]),
+			json!([{"op": "set", "field": "category", "value": "shopping", "type": "id"}]),
+		);
+		let shown = sentence(&budget, &rule).unwrap();
+		assert_eq!(shown.access, Access::Editable);
+		let mut draft = Draft {
+			stage: shown.stage,
+			conditions_op: shown.conditions_op,
+			conditions: shown.conditions,
+			actions: shown.actions,
+		};
+		draft.conditions[0].value = Value::Text("AMAZON".into());
+		let saved = written(&budget, rule.id.clone(), &draft, Some(&rule)).unwrap();
+		assert_eq!(
+			saved.conditions_json,
+			r#"[{"op":"contains","field":"imported_description","value":"AMAZON","type":"string","options":{"future":"y"},"customName":"x"}]"#
+		);
+		draft.conditions[0] = SentenceCondition {
+			field: Field::Notes,
+			op: Op::Contains,
+			sign: AmountSign::Any,
+			value: Value::Text("gift".into()),
+		};
+		let saved = written(&budget, rule.id.clone(), &draft, Some(&rule)).unwrap();
+		assert_eq!(
+			saved.conditions_json,
+			r#"[{"op":"contains","field":"notes","value":"gift","type":"string"}]"#
+		);
 	}
 
 	#[test]
@@ -1272,12 +1882,15 @@ mod tests {
 			refuse(&|d| d.actions[0].split = 1),
 			CoreError::Invalid(_)
 		));
+		// Actual runs a regex Veritas can't read the JS way, so it saves and
+		// Veritas leaves running it to Actual.
+		let mut lookbehind = amzn();
+		lookbehind.conditions[0].op = Op::Matches;
+		lookbehind.conditions[0].value = Value::Text("(?<=a)b".into());
+		let saved = written(&budget, RuleId::new("r"), &lookbehind, None).unwrap();
 		assert!(matches!(
-			refuse(&|d| {
-				d.conditions[0].op = Op::Matches;
-				d.conditions[0].value = Value::Text("(?<=a)b".into());
-			}),
-			CoreError::Invalid(_)
+			ParsedRule::parse(&saved).support(),
+			RuleSupport::ReadOnly(_)
 		));
 	}
 

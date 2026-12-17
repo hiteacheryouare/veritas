@@ -13,6 +13,7 @@ use veritas_rules::{
 
 use crate::FfiError;
 use crate::budget::civil_date;
+use crate::rules::{RuleAction, RuleCondition, rule_action, rule_condition};
 use crate::session::Session;
 
 /// Negative amounts are bills, positive ones income such as a paycheck (R-BILL-5).
@@ -103,7 +104,7 @@ pub enum BillDate {
 }
 
 /// What the bill editor saves.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct BillDraft {
 	pub name: Option<String>,
 	pub payee_id: Option<String>,
@@ -114,6 +115,22 @@ pub struct BillDraft {
 	pub category_id: Option<String>,
 	/// R-BILL-2: posts on its date, or waits in Upcoming for Paid.
 	pub auto_post: bool,
+	/// v64. The rule's other conditions and actions, as the bill editor
+	/// leaves them. `nil` keeps the stored ones. Refused with "Has settings
+	/// Veritas can't edit. Kept in the export." when the stored ones aren't
+	/// `BillSummary.extrasEditable`, and when a condition or action would
+	/// read as the bill's own payee, account, amount, date or category.
+	#[uniffi(default = None)]
+	pub extras: Option<BillExtras>,
+}
+
+/// v64. What a bill's rule holds besides the bill's own fields: conditions
+/// other than its payee, account, amount and date, and actions other than
+/// its link and its category. Actual runs them with the bill's rule.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct BillExtras {
+	pub conditions: Vec<RuleCondition>,
+	pub actions: Vec<RuleAction>,
 }
 
 /// How a bill's amount matches a payment (`ScheduleAmountCell`,
@@ -172,7 +189,7 @@ pub enum BillStatus {
 	Completed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct BillSummary {
 	pub id: String,
 	pub name: Option<String>,
@@ -212,6 +229,15 @@ pub struct BillSummary {
 	/// v13. What makes `custom_rule` true; empty exactly when it is false.
 	#[uniffi(default = [])]
 	pub custom_parts: Vec<BillCustomPart>,
+	/// v64. The rule's extra conditions and actions, for the bill editor.
+	/// Empty for a read-only bill.
+	#[uniffi(default = None)]
+	pub extras: Option<BillExtras>,
+	/// v64. The bill editor can change every one of `extras`. When false the
+	/// bill editor shows them read-only, "Has settings Veritas can't edit.
+	/// Kept in the export.", and saving keeps them as stored.
+	#[uniffi(default = false)]
+	pub extras_editable: bool,
 	/// v13. The amount of the most recent live transaction linked to the
 	/// bill, in the bill's account when it has one, split lines left out.
 	#[uniffi(default = None)]
@@ -231,7 +257,7 @@ pub struct BillSummary {
 	pub icon: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct BillDetail {
 	pub bill: BillSummary,
 	/// The next few occurrences from `today`, weekend moves applied.
@@ -307,6 +333,21 @@ fn bill_weekday(weekday: Weekday) -> BillWeekday {
 
 fn some_id<T>(id: &Option<String>, make: impl Fn(&str) -> T) -> Option<T> {
 	id.as_deref().filter(|id| !id.is_empty()).map(make)
+}
+
+/// A bill's rows with the draft's extras in its rule, when it has any.
+pub(crate) fn with_extras(
+	data: &BudgetData,
+	id: &ScheduleId,
+	rows: Vec<veritas_domain::Row>,
+	draft: &BillDraft,
+) -> Result<Vec<veritas_domain::Row>, CoreError> {
+	let Some(extras) = &draft.extras else {
+		return Ok(rows);
+	};
+	let conditions = crate::rules::core_conditions(&extras.conditions)?;
+	let actions = crate::rules::core_actions(&extras.actions)?;
+	veritas_session::bills::with_extras(data, id, rows, (&conditions, &actions))
 }
 
 /// The core bill a draft describes.
@@ -421,6 +462,7 @@ fn draft(bill: &Bill) -> BillDraft {
 		},
 		category_id: bill.category.as_ref().map(ToString::to_string),
 		auto_post: bill.posts_transaction,
+		extras: None,
 	}
 }
 
@@ -470,6 +512,10 @@ pub(crate) fn summary(
 	let read = veritas_rules::read_bill(schedule, data.rules.get(&schedule.rule), data);
 	let read_only = read.as_ref().err().copied().map(read_only_reason);
 	let view = read.ok();
+	let extras = view
+		.as_ref()
+		.and_then(|_| data.rules.get(&schedule.rule))
+		.and_then(|rule| veritas_rules::bill_extras(data, rule));
 	// A schedule whose rule is missing or unreadable has no facts to read,
 	// but it is still listed, read-only.
 	let readable = !matches!(
@@ -539,6 +585,11 @@ pub(crate) fn summary(
 			.into_iter()
 			.filter_map(|(on, part)| on.then_some(part))
 			.collect()
+		}),
+		extras_editable: extras.as_ref().is_some_and(|extras| extras.editable),
+		extras: extras.map(|extras| BillExtras {
+			conditions: extras.conditions.into_iter().map(rule_condition).collect(),
+			actions: extras.actions.into_iter().map(rule_action).collect(),
 		}),
 		draft: view.map(|view| draft(&view.bill)),
 		amount_kind: veritas_rules::amount_kind(schedule, data).map(|kind| match kind {

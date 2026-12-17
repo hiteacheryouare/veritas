@@ -2450,6 +2450,7 @@ fn a_car_loan_built_in_the_app_is_forecast_payment_by_payment_as_fc_2_and_actual
 				},
 				category_id: None,
 				auto_post: false,
+				extras: None,
 			},
 		},
 	);
