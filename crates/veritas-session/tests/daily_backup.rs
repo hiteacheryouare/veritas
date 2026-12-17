@@ -799,6 +799,10 @@ impl Moments {
 /// Checks every file in the budget's backup folder that wears Veritas's
 /// naming: a `.veritas` copy loads whole, a zip ends in its central directory.
 fn assert_every_named_backup_is_whole(folder: &Path, scratch: &Path, kill: usize) {
+	// A kill before the first run creates the budget's folder leaves nothing to check.
+	if !folder.is_dir() {
+		return;
+	}
 	for file in entries(folder) {
 		let Some((_, kind)) = veritas_session::parse_backup_file_name(&file, "Household") else {
 			continue;
