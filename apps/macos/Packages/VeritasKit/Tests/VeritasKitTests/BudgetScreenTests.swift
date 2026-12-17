@@ -188,6 +188,21 @@ struct BudgetScreenTests {
 		#expect(session.reads == ["range", "month", "month"], "a reload after an edit leaves the months alone")
 	}
 
+	@Test func groupsStartCollapsedFoldsEveryGroupOnTheFirstLoadOnly() async {
+		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
+		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
+		workspace.foldsGroupsOnNextLoad = true
+		let screen = BudgetScreenModel(workspace: workspace, month: BudgetFakeSession.month)
+		await screen.open()
+		let all = Set(screen.groups.map(\.id))
+		#expect(!all.isEmpty)
+		#expect(workspace.collapsedGroups == all)
+		#expect(screen.envelopeIDs.isEmpty)
+		await screen.toggleGroup(screen.groups[0].id)
+		await screen.load()
+		#expect(!screen.isCollapsed(screen.groups[0].id), "a reload keeps what the person opened")
+	}
+
 	@Test func coveringOverspendingAndMovingBudgetSendTheirCommands() async {
 		// R-BUD-4
 		let screen = await openScreen()

@@ -12,6 +12,8 @@ struct WorkspaceToolbar: ToolbarContent {
 				MoreMenu(identifier: "toolbar.more") {
 					Toggle("Dense rows", isOn: Binding(get: { model.isDense }, set: { _ in model.toggleDense() }))
 						.accessibilityIdentifier("toolbar.dense")
+					Toggle("Show hidden envelopes", isOn: $model.showsHiddenEnvelopes)
+						.accessibilityIdentifier("toolbar.showHidden")
 				}
 			}
 		}

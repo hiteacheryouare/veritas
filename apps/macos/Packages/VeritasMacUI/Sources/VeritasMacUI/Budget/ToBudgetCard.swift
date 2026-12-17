@@ -203,7 +203,7 @@ private struct ToBudgetResultLine: View {
 				Image(systemName: "xmark")
 					.font(.system(size: 10, weight: .semibold))
 			}
-			.buttonStyle(.borderless)
+			.buttonStyle(.icon)
 			.help("Dismiss")
 			.accessibilityLabel("Dismiss")
 		}
@@ -350,12 +350,13 @@ private struct ToBudgetConfirm: View {
 			HStack {
 				Spacer()
 				Button("Back") { screen.cancelConfirmation() }
+					.buttonStyle(.secondary)
 					.accessibilityIdentifier("toBudget.confirm.back")
 				Button(action == .assign ? "Assign" : "Fund goals") {
 					dismiss()
 					Task { await screen.confirmQuickAction() }
 				}
-				.buttonStyle(.borderedProminent)
+				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("toBudget.confirm")
 			}
@@ -410,7 +411,7 @@ private struct ToBudgetActionRow: View {
 						Image(systemName: showsList ? "chevron.up" : "chevron.down")
 							.font(.system(size: 10, weight: .semibold))
 					}
-					.buttonStyle(.borderless)
+					.buttonStyle(.icon)
 					.help(showsList ? "Hide the list" : "Show the list")
 					.accessibilityLabel(showsList ? "Hide the list" : "Show the list")
 				}

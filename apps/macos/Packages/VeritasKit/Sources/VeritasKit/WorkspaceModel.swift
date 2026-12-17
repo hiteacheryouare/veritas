@@ -174,6 +174,9 @@ public final class WorkspaceModel {
 	public var showsHiddenEnvelopes = false
 	/// The groups folded shut on the Budget screen, remembered per budget on this Mac.
 	public private(set) var collapsedGroups: Set<String> = []
+	/// Set when a budget opens with "Groups start collapsed" on; the Budget
+	/// screen's first load folds every group and clears it.
+	public var foldsGroupsOnNextLoad = false
 	/// The what-ifs Forecast compares against the baseline, in the order
 	/// chosen, kept here so the What-ifs page and Forecast share them.
 	public var comparedScenarios: [String] = []
@@ -1553,6 +1556,7 @@ public final class WorkspaceModel {
 			canExport = opened.canExport
 			apply(overview)
 			collapsedGroups = localSettings.collapsedGroups(for: overview.document)
+			foldsGroupsOnNextLoad = BudgetPreferences.bool(BudgetPreferences.groupsStartCollapsedKey, default: false)
 			pins = localSettings.pins(for: overview.document)
 			isSetupPending = localSettings.isSetupPending(for: overview.document)
 			identities = (try? await Self.identities(of: opened)) ?? .empty
