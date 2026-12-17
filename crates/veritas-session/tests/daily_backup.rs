@@ -694,11 +694,28 @@ fn back_up_and_kill(
 	})
 }
 
-fn back_up_and_kill_after_a_finished_day(dir: &Path, first_day: NaiveDate) -> Vec<NaiveDate> {
-	run_helper_and_kill(dir, first_day, |events| {
+/// Runs the helper until it finishes one day, then kills it. Returns that
+/// run's days and the window the kill moments spread over: twice the time
+/// that day took, so on a slow machine kills still land mid-write.
+fn time_a_finished_day(dir: &Path, first_day: NaiveDate) -> (Vec<NaiveDate>, std::time::Duration) {
+	let mut took = std::time::Duration::ZERO;
+	let done = run_helper_and_kill(dir, first_day, |events| {
 		events.ready();
+		let started = std::time::Instant::now();
 		events.finished_a_day();
-	})
+		took = started.elapsed();
+	});
+	let window = (took * 2).max(std::time::Duration::from_millis(400));
+	(done, window)
+}
+
+/// The day after the next one a run could have started, so every run gets
+/// a day nothing has touched.
+fn next_first_day(done: &[NaiveDate], first_day: NaiveDate) -> NaiveDate {
+	done.last()
+		.map_or(first_day, |last| last.succ_opt().unwrap())
+		.succ_opt()
+		.unwrap()
 }
 
 struct HelperEvents {
@@ -788,11 +805,12 @@ fn run_helper_and_kill(
 struct Moments(u64);
 
 impl Moments {
-	fn next_delay(&mut self) -> std::time::Duration {
+	fn next_delay(&mut self, window: std::time::Duration) -> std::time::Duration {
 		self.0 ^= self.0 << 13;
 		self.0 ^= self.0 >> 7;
 		self.0 ^= self.0 << 17;
-		std::time::Duration::from_micros(self.0 % 400_000)
+		let window = u64::try_from(window.as_micros()).unwrap_or(u64::MAX).max(1);
+		std::time::Duration::from_micros(self.0 % window)
 	}
 }
 
@@ -855,27 +873,14 @@ fn a_backup_killed_at_any_moment_never_leaves_a_half_file_that_counts_as_a_backu
 	std::fs::create_dir(&scratch).unwrap();
 	let folder = backups.join("Household");
 	let mut moments = Moments(0x2c_2026_1214);
-	let mut first_day = day("2026-01-01");
-	let mut finished = 0;
+	let (done, window) = time_a_finished_day(root.path(), day("2026-01-01"));
+	let mut first_day = next_first_day(&done, day("2026-01-01"));
+	assert_every_named_backup_is_whole(&folder, &scratch, usize::MAX);
 	for kill in 0..kills() {
-		let done = back_up_and_kill(root.path(), first_day, moments.next_delay());
-		finished += done.len();
-		first_day = done
-			.last()
-			.map_or(first_day, |last| last.succ_opt().unwrap())
-			.succ_opt()
-			.unwrap();
+		let done = back_up_and_kill(root.path(), first_day, moments.next_delay(window));
+		first_day = next_first_day(&done, first_day);
 		assert_every_named_backup_is_whole(&folder, &scratch, kill);
 	}
-	if finished == 0 {
-		// On a loaded machine no run may finish inside the kill window, so one
-		// more run is killed only after it has finished a day.
-		let done = back_up_and_kill_after_a_finished_day(root.path(), first_day);
-		finished += done.len();
-		first_day = done.last().unwrap().succ_opt().unwrap().succ_opt().unwrap();
-		assert_every_named_backup_is_whole(&folder, &scratch, kills());
-	}
-	assert!(finished > 0, "no run finished before a kill");
 
 	let mut session =
 		NativeSession::open(&root.path().join("budget"), SessionOptions::default()).unwrap();
@@ -903,15 +908,12 @@ fn a_backup_cut_short_leaves_no_temporary_files_once_a_later_run_is_done() {
 	let working = root.path().join("budget");
 	let folder = backups.join("Household");
 	let mut moments = Moments(0x1eff_0e75);
-	let mut first_day = day("2026-01-01");
+	let (done, window) = time_a_finished_day(root.path(), day("2026-01-01"));
+	let mut first_day = next_first_day(&done, day("2026-01-01"));
 	let (mut cut_short_in_working, mut cut_short_in_folder) = (false, false);
 	for _ in 0..40 {
-		let done = back_up_and_kill(root.path(), first_day, moments.next_delay());
-		first_day = done
-			.last()
-			.map_or(first_day, |last| last.succ_opt().unwrap())
-			.succ_opt()
-			.unwrap();
+		let done = back_up_and_kill(root.path(), first_day, moments.next_delay(window));
+		first_day = next_first_day(&done, first_day);
 		cut_short_in_working |= !hidden_leftovers(&working).is_empty();
 		cut_short_in_folder |= folder.is_dir() && !hidden_leftovers(&folder).is_empty();
 		if cut_short_in_working && cut_short_in_folder {
