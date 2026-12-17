@@ -324,6 +324,7 @@ fn import_of(
 		today: date("2026-12-01"),
 		now_ms: 1_800_000_000_000.0,
 		batch: "batch".to_owned(),
+		value: None,
 	}
 }
 

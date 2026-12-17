@@ -9,7 +9,7 @@ use veritas_domain::{
 	AccountId, AccountKind, AccountMeta, AccountMetaRow, AssetValuation, AssetValuationRow,
 	BudgetData, CivilDate, CoreError, Money, Row, SplitRole, Transaction, TransactionId,
 	ValuationCadence, ValuationId, ValuationSource, YearMonth, derive, due_date, eligible,
-	exported_id, materialize, valuations_of,
+	exported_id, materialize, real_rows, valuations_of,
 };
 
 use crate::accounts::live_account;
@@ -209,6 +209,121 @@ pub fn set_value(
 	let mut rows: Vec<Row> = pin_asset(data, &entry.account).into_iter().collect();
 	rows.push(put(valuation));
 	Ok(rows)
+}
+
+/// VAL-10.3: a statement's value. The same statement value already on that
+/// date changes nothing, so importing the same file twice adds no step.
+pub fn set_statement_value(
+	data: &BudgetData,
+	account: &AccountId,
+	on: CivilDate,
+	value: Money,
+	today: CivilDate,
+	now_ms: i64,
+) -> Result<Vec<Row>, CoreError> {
+	let same = on_date(data, account, on).is_some_and(|valuation| {
+		valuation.value == value && valuation.source == ValuationSource::Statement
+	});
+	if same {
+		return Ok(Vec::new());
+	}
+	let entry = ValueEntry {
+		account: account.clone(),
+		date: on,
+		value,
+		note: None,
+		source: ValuationSource::Statement,
+	};
+	set_value(data, &entry, today, now_ms)
+}
+
+/// What a file says an account is worth, as its review shows it (VAL-10).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StatementReview {
+	pub date: Option<CivilDate>,
+	pub value: Option<Money>,
+	/// VAL-10.3's "Value on {date} changes from {old} to {new}."
+	pub replaces_line: Option<String>,
+	/// The account already has this value from a statement on that date.
+	pub unchanged: bool,
+	/// VAL-10.5's "Money moved in the file {amount}, recorded {amount}."
+	pub moved_line: Option<String>,
+}
+
+/// VAL-10.1 to VAL-10.5 for `account`. `legs` are every cash leg the file
+/// holds, deduped or not, and `start` and `end` bound its transaction list.
+pub fn statement_review(
+	data: &BudgetData,
+	account: &AccountId,
+	date: Option<CivilDate>,
+	value: Option<Money>,
+	(start, end): (Option<CivilDate>, Option<CivilDate>),
+	legs: &[(CivilDate, Money)],
+	today: CivilDate,
+) -> Result<StatementReview, CoreError> {
+	check_account(data, account, today)?;
+	if value.is_some_and(Money::is_negative) {
+		return Err(invalid(BELOW_ZERO));
+	}
+	let existing = date.and_then(|on| on_date(data, account, on));
+	if let (Some(on), Some(value)) = (date, value) {
+		preview(data, account, on, value, existing.map(|v| &v.id), today)?;
+	}
+	let unchanged = existing.zip(value).is_some_and(|(valuation, value)| {
+		valuation.value == value && valuation.source == ValuationSource::Statement
+	});
+	let replaces_line = existing
+		.zip(value)
+		.filter(|(valuation, value)| valuation.value != *value)
+		.map(|(valuation, value)| {
+			format!(
+				"Value on {} changes from {} to {}.",
+				date_text(valuation.date),
+				money_text(data, valuation.value.minor()),
+				money_text(data, value.minor())
+			)
+		});
+	Ok(StatementReview {
+		date,
+		value,
+		replaces_line,
+		unchanged,
+		moved_line: moved_line(data, account, (start, end.or(date)), legs)?,
+	})
+}
+
+/// VAL-10.5: the file's cash legs against the account's transfer rows
+/// (CLS-1) over the same days, before the import. Hidden when both are 0.
+fn moved_line(
+	data: &BudgetData,
+	account: &AccountId,
+	(start, end): (Option<CivilDate>, Option<CivilDate>),
+	legs: &[(CivilDate, Money)],
+) -> Result<Option<String>, CoreError> {
+	let earliest = legs.iter().map(|(on, _)| *on).min();
+	let latest = legs.iter().map(|(on, _)| *on).max();
+	let first = [start, earliest].into_iter().flatten().min();
+	let last = [end, latest].into_iter().flatten().max();
+	let in_file = Money::checked_sum(legs.iter().map(|(_, amount)| *amount))?;
+	let recorded = match first.zip(last) {
+		Some((first, last)) => Money::checked_sum(
+			real_rows(data, &[account])
+				.remove(account)
+				.unwrap_or_default()
+				.into_iter()
+				.filter(|row| row.transfer && row.date >= first && row.date <= last)
+				.map(|row| row.amount),
+		)?,
+		None => Money::ZERO,
+	};
+	if in_file == Money::ZERO && recorded == Money::ZERO {
+		return Ok(None);
+	}
+	Ok(Some(format!(
+		"Money moved in the file {}, recorded {}.",
+		money_text(data, in_file.minor()),
+		money_text(data, recorded.minor())
+	)))
 }
 
 fn existing<'a>(data: &'a BudgetData, id: &ValuationId) -> Result<&'a AssetValuation, CoreError> {

@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use veritas_domain::{AccountId, BudgetData, CoreError, Transaction, TransactionId};
+use veritas_domain::{AccountId, BudgetData, CivilDate, CoreError, Money, Transaction, TransactionId};
 use veritas_engine::EnvelopeSheet;
 use veritas_providers::{
 	CsvExport, DateOrder, DuplicateKind, ExportOptions, ExportProvider, ExportScope, HoldReason,
@@ -12,6 +12,7 @@ use veritas_providers::{
 	RowAction, RowStatus, StagedTransactions, UtcInstant, YnabCsvExport,
 };
 use veritas_session::import::{self, Choice, Preview, Source, TransactionImport};
+use veritas_session::valuations::StatementReview;
 
 use crate::FfiError;
 use crate::blocking::{CancelToken as CancelHandle, run};
@@ -194,6 +195,49 @@ pub struct ImportPreview {
 	pub currency_mismatch: Option<ImportCurrencyMismatch>,
 	/// `YYYY-MM-DD`, when the account has a starting balance.
 	pub starting_balance_date: Option<String>,
+	/// v61. What an investment statement says the account is worth (VAL-10).
+	/// Shown as an editable field; send it back as `ImportValue`.
+	#[uniffi(default = None)]
+	pub statement_value: Option<ImportStatementValue>,
+}
+
+/// v61, VAL-10.1 to VAL-10.5.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportStatementValue {
+	/// `YYYY-MM-DD`. `None` when the file has no date: the user types one.
+	pub date: Option<String>,
+	/// `None` when the file has rows but states no value.
+	pub value: Option<i64>,
+	/// "Value on {date} changes from {old} to {new}."
+	pub replaces_line: Option<String>,
+	/// The account already has this value from a statement on that date.
+	pub unchanged: bool,
+	/// "Money moved in the file {amount}, recorded {amount}."
+	pub moved_line: Option<String>,
+}
+
+/// v61. The statement value as the user left it in the review.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ImportValue {
+	/// `YYYY-MM-DD`.
+	pub date: String,
+	pub value: i64,
+}
+
+pub(crate) fn statement_value_of(review: &StatementReview) -> ImportStatementValue {
+	ImportStatementValue {
+		date: review.date.map(|on| on.to_string()),
+		value: review.value.map(Money::minor),
+		replaces_line: review.replaces_line.clone(),
+		unchanged: review.unchanged,
+		moved_line: review.moved_line.clone(),
+	}
+}
+
+pub(crate) fn value_of(value: Option<&ImportValue>) -> Result<Option<(CivilDate, Money)>, CoreError> {
+	value
+		.map(|value| Ok((civil_date(&value.date)?, Money::from_minor(value.value))))
+		.transpose()
 }
 
 fn account_id(text: &str) -> AccountId {
@@ -212,6 +256,7 @@ pub(crate) fn transaction_import(
 	choices: &[ImportChoice],
 	mark_cleared: bool,
 	confirm_currency: bool,
+	value: Option<&ImportValue>,
 ) -> Result<TransactionImport, CoreError> {
 	Ok(TransactionImport {
 		bytes: request.file.clone(),
@@ -232,6 +277,7 @@ pub(crate) fn transaction_import(
 		today: civil_date(&request.today)?,
 		now_ms: crate::commands::now_ms(),
 		batch: veritas_actual::new_id(),
+		value: value_of(value)?,
 	})
 }
 
@@ -370,6 +416,7 @@ fn preview_of(data: &BudgetData, shown: &Preview) -> Result<ImportPreview, CoreE
 			.review
 			.starting_balance_date
 			.map(|date| date.to_string()),
+		statement_value: shown.value.as_ref().map(statement_value_of),
 	})
 }
 
@@ -610,6 +657,7 @@ mod tests {
 			choices,
 			mark_cleared: true,
 			confirm_currency: true,
+			value: None,
 		})
 	}
 

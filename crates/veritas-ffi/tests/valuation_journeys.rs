@@ -700,6 +700,164 @@ fn a_statement_in_another_currency_or_below_zero_is_refused() {
 	}
 }
 
+fn statement_with_cash(legs: &str) -> Vec<u8> {
+	format!(
+		"OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\n\n<OFX><INVSTMTMSGSRSV1><INVSTMTTRNRS><TRNUID>1<INVSTMTRS><DTASOF>20980331<CURDEF>USD<INVACCTFROM><BROKERID>broker<ACCTID>42</INVACCTFROM><INVTRANLIST><DTSTART>20980301<DTEND>20980331{legs}</INVTRANLIST><INVPOSLIST><POSMF><INVPOS><SECID><UNIQUEID>1<UNIQUEIDTYPE>CUSIP</SECID><HELDINACCT>CASH<POSTYPE>LONG<UNITS>1<UNITPRICE>11000.00<MKTVAL>11000.00<DTPRICEASOF>20980331</INVPOS></POSMF></INVPOSLIST><INVBAL><AVAILCASH>0<MARGINBALANCE>0<SHORTBALANCE>0</INVBAL></INVSTMTRS></INVSTMTTRNRS></INVSTMTMSGSRSV1></OFX>"
+	)
+	.into_bytes()
+}
+
+fn cash_leg(kind: &str, posted: &str, amount: &str, id: &str) -> String {
+	format!(
+		"<INVBANKTRAN><STMTTRN><TRNTYPE>{kind}<DTPOSTED>{posted}<TRNAMT>{amount}<FITID>{id}<NAME>Transfer</STMTTRN><SUBACCTFUND>CASH</INVBANKTRAN>"
+	)
+}
+
+/// VAL-10.4 and VAL-10.5 (VT-20): an investment statement imported into a
+/// valued account brings its deposits and withdrawals through the D86
+/// review, leaves dividends inside the account out, shows the "Money moved"
+/// line, and writes the legs and the value in one undo step.
+#[test]
+fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
+	let Master {
+		_scratch,
+		session,
+		checking,
+		brokerage,
+	} = master("statement-import");
+	let from_checking = session
+		.payees()
+		.unwrap()
+		.into_iter()
+		.find(|payee| payee.transfer_account_id.as_deref() == Some(checking.as_str()))
+		.unwrap()
+		.id;
+	add(&session, &brokerage, "2098-03-20", 5_000, Some(from_checking));
+	let file = statement_with_cash(&format!(
+		"{}{}{}",
+		cash_leg("DEP", "20980318", "50.00", "d1"),
+		cash_leg("DEP", "20980310", "100.00", "d2"),
+		cash_leg("DIV", "20980325", "12.00", "v1"),
+	));
+	let request = veritas_ffi::ImportRequest {
+		file: file.clone(),
+		file_name: "broker.qfx".to_owned(),
+		account_id: brokerage.clone(),
+		statement: 0,
+		date_order: None,
+		today: TODAY.to_owned(),
+	};
+	let preview = block_on(session.import_preview(request.clone(), CancelToken::new())).unwrap();
+	let statuses: Vec<(i64, bool)> = preview
+		.rows
+		.iter()
+		.map(|row| {
+			(
+				row.amount,
+				matches!(row.status, veritas_ffi::ImportRowStatus::New),
+			)
+		})
+		.collect();
+	assert_eq!(
+		statuses,
+		vec![(5_000, false), (10_000, true)],
+		"the 50.00 leg is offered as a match for the typed transfer; the dividend isn't staged"
+	);
+	assert!(
+		preview
+			.losses
+			.contains(&"1 entry inside the account was not imported.".to_owned())
+	);
+	let value = preview.statement_value.clone().unwrap();
+	assert_eq!(value.date.as_deref(), Some("2098-03-31"));
+	assert_eq!(value.value, Some(1_100_000));
+	assert_eq!(
+		value.moved_line.as_deref(),
+		Some("Money moved in the file 150.00, recorded 50.00.")
+	);
+
+	let before = (balance(&session, &brokerage), balance(&session, &checking));
+	perform(
+		&session,
+		Command::ImportTransactions {
+			request: request.clone(),
+			choices: Vec::new(),
+			mark_cleared: false,
+			confirm_currency: false,
+			value: Some(veritas_ffi::ImportValue {
+				date: "2098-03-31".to_owned(),
+				value: 1_100_000,
+			}),
+		},
+	);
+	let saved = session.asset_values(brokerage.clone()).unwrap();
+	let stated = saved
+		.iter()
+		.find(|value| value.date == "2098-03-31")
+		.unwrap();
+	assert_eq!(
+		(stated.value, stated.source),
+		(1_100_000, veritas_ffi::ValueSource::Statement)
+	);
+	let march = changes(&session, &brokerage)
+		.into_iter()
+		.find(|(date, ..)| date == "2098-03-31")
+		.unwrap();
+	assert_eq!(
+		march.2,
+		1_100_000 - 1_000_000 - 5_000 - 10_000,
+		"the value always wins; the added deposit only moves M_i"
+	);
+
+	let again = block_on(session.import_preview(request.clone(), CancelToken::new())).unwrap();
+	assert!(
+		again
+			.rows
+			.iter()
+			.all(|row| !matches!(row.status, veritas_ffi::ImportRowStatus::New)),
+		"the same file twice adds no row"
+	);
+	assert!(again.statement_value.unwrap().unchanged);
+
+	session.undo().unwrap();
+	assert_eq!(
+		(balance(&session, &brokerage), balance(&session, &checking)),
+		before
+	);
+	assert!(
+		session
+			.asset_values(brokerage.clone())
+			.unwrap()
+			.iter()
+			.all(|value| value.date != "2098-03-31"),
+		"one undo takes back the legs and the value together"
+	);
+}
+
+/// VAL-10: a statement that states a value goes only into an account that
+/// takes one.
+#[test]
+fn a_statement_import_into_a_budget_account_is_refused() {
+	let Master {
+		session, checking, ..
+	} = master("statement-import-budget");
+	let request = veritas_ffi::ImportRequest {
+		file: statement_with_cash(""),
+		file_name: "broker.qfx".to_owned(),
+		account_id: checking,
+		statement: 0,
+		date_order: None,
+		today: TODAY.to_owned(),
+	};
+	match block_on(session.import_preview(request, CancelToken::new())) {
+		Err(FfiError::Invalid { message }) => assert_eq!(
+			message,
+			"Budget accounts take their balance from transactions. Use Reconcile."
+		),
+		other => panic!("expected a refusal, got {other:?}"),
+	}
+}
+
 fn balance(session: &Session, account: &str) -> i64 {
 	session
 		.accounts()

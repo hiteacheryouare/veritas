@@ -217,25 +217,14 @@ pub(crate) fn set_statement_value(
 	today: &str,
 	now_ms: i64,
 ) -> Result<Vec<veritas_domain::Row>, CoreError> {
-	let account = AccountId::new(account_id);
-	let on = date(on)?;
-	let same = data.asset_valuations.values().any(|valuation| {
-		valuation.account == account
-			&& valuation.date == on
-			&& valuation.value == money(value)
-			&& valuation.source == ValuationSource::Statement
-	});
-	if same {
-		return Ok(Vec::new());
-	}
-	let entry = core::ValueEntry {
-		account,
-		date: on,
-		value: money(value),
-		note: None,
-		source: ValuationSource::Statement,
-	};
-	core::set_value(data, &entry, date(today)?, now_ms)
+	core::set_statement_value(
+		data,
+		&AccountId::new(account_id),
+		date(on)?,
+		money(value),
+		date(today)?,
+		now_ms,
+	)
 }
 
 pub(crate) fn edit_value(
@@ -298,6 +287,17 @@ pub struct AssetStatementValue {
 	pub replaces_line: Option<String>,
 	/// The account already has this statement's value on that date.
 	pub unchanged: bool,
+	/// VAL-10.8's "{n} short positions are subtracted from the value."
+	#[uniffi(default = None)]
+	pub short_line: Option<String>,
+}
+
+fn short_line(shorts: usize) -> Option<String> {
+	match shorts {
+		0 => None,
+		1 => Some("1 short position is subtracted from the value.".to_owned()),
+		n => Some(format!("{n} short positions are subtracted from the value.")),
+	}
 }
 
 #[uniffi::export]
@@ -316,45 +316,22 @@ impl Session {
 		self.core.call(|session| {
 			let data = session.data()?;
 			let found =
-				veritas_providers::investment_value(&file, data.format.currency_code.as_deref())
-					.map_err(|error| CoreError::Invalid(error.to_string()))?;
-			if found.value.is_negative() {
-				return Err(CoreError::Invalid(core::BELOW_ZERO.to_owned()));
-			}
-			let account = AccountId::new(account_id.as_str());
-			let existing = found.date.and_then(|on| {
-				data.asset_valuations
-					.values()
-					.find(|valuation| valuation.account == account && valuation.date == on)
-			});
-			if let Some(on) = found.date {
-				core::preview(
-					data,
-					&account,
-					on,
-					found.value,
-					existing.map(|v| &v.id),
-					date(&today)?,
-				)?;
-			}
-			let unchanged = existing.is_some_and(|valuation| {
-				valuation.value == found.value && valuation.source == ValuationSource::Statement
-			});
-			let replaces_line = existing
-				.filter(|valuation| valuation.value != found.value)
-				.map(|valuation| {
-					format!(
-						"Value on {} changes from {} to {}.",
-						core::date_text(valuation.date),
-						veritas_session::csv_import::money_text(data, valuation.value.minor()),
-						veritas_session::csv_import::money_text(data, found.value.minor())
-					)
-				});
+				veritas_providers::investment_value(&file, data.format.currency_code.as_deref())?;
+			let review = core::statement_review(
+				data,
+				&AccountId::new(account_id.as_str()),
+				found.date,
+				Some(found.value),
+				(None, None),
+				&[],
+				date(&today)?,
+			)?;
 			Ok(AssetStatementValue {
 				date: found.date.map(|on| on.to_string()),
 				value: found.value.minor(),
-				replaces_line,
-				unchanged,
+				replaces_line: review.replaces_line,
+				unchanged: review.unchanged,
+				short_line: short_line(found.shorts),
 			})
 		})
 	}

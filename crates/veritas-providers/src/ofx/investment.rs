@@ -4,10 +4,11 @@
 
 use veritas_domain::{CivilDate, Money};
 
-use super::civil_date;
-use super::tree;
-use crate::ImportError;
+use super::tree::{self, Node};
+use super::{civil_date, transaction};
+use crate::plan::{MAX_REJECTED_SAMPLE, RejectedRow, StagedValue};
 use crate::text::decode;
+use crate::{ImportError, StagedAccount, StagedAccountKind, StagedTransactions};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StatementValue {
@@ -16,9 +17,28 @@ pub struct StatementValue {
 	pub date: Option<CivilDate>,
 	pub value: Money,
 	pub currency: Option<String>,
+	/// Positions of type SHORT subtracted from the value (VAL-10.8).
+	pub shorts: usize,
 }
 
 const MAX_PLACES: u32 = 12;
+
+/// VAL-10.5: the bank entries that move cash across the account's boundary.
+/// Interest, dividends, fees and every security trade stay inside it.
+const BOUNDARY_TYPES: [&str; 12] = [
+	"DEP",
+	"XFER",
+	"DIRECTDEP",
+	"DIRECTDEBIT",
+	"CHECK",
+	"PAYMENT",
+	"ATM",
+	"POS",
+	"CASH",
+	"REPEATPMT",
+	"CREDIT",
+	"DEBIT",
+];
 
 /// `budget_currency` is the budget's code, when it has one.
 pub fn investment_value(
@@ -53,9 +73,70 @@ pub fn investment_value(
 			));
 		}
 	};
-	let currency = statement.value("CURDEF").map(str::to_ascii_uppercase);
+	let read = holdings(statement)?;
+	budget_currency_check(read.currency.as_deref(), budget_currency)?;
+	let value = read.value.ok_or_else(|| {
+		ImportError::Unsupported("This statement has no positions or balances in it.".to_owned())
+	})?;
+	Ok(StatementValue {
+		date: read.date,
+		value,
+		currency: read.currency,
+		shorts: read.shorts,
+	})
+}
+
+/// VAL-10.2: a budget with a currency takes only a statement that says it is
+/// in that currency. A budget with none takes the amounts as they are.
+pub fn budget_currency_check(
+	statement: Option<&str>,
+	budget: Option<&str>,
+) -> Result<(), ImportError> {
+	let Some(budget) = budget else {
+		return Ok(());
+	};
+	let budget = budget.to_ascii_uppercase();
+	match statement {
+		None => Err(ImportError::Unsupported(format!(
+			"This statement doesn't say its currency. The budget is in {budget}. Nothing was imported."
+		))),
+		Some(code) if !code.eq_ignore_ascii_case(&budget) => Err(ImportError::Unsupported(format!(
+			"This statement is in {}. The budget is in {budget}. Nothing was imported.",
+			code.to_ascii_uppercase()
+		))),
+		Some(_) => Ok(()),
+	}
+}
+
+struct Holdings {
+	value: Option<Money>,
+	currency: Option<String>,
+	date: Option<CivilDate>,
+	shorts: usize,
+}
+
+/// VAL-10.1: every position's market value plus AVAILCASH, at the file's
+/// precision, rounded once. Margin and short balances are not added.
+fn holdings(statement: &Node) -> Result<Holdings, ImportError> {
+	let declared = statement.value("CURDEF").map(str::to_ascii_uppercase);
+	let mut seen: Vec<String> = declared.iter().cloned().collect();
+	let mut note = |code: String| -> Result<(), ImportError> {
+		match seen.first() {
+			Some(first) if *first != code => Err(ImportError::Unsupported(format!(
+				"This statement has amounts in more than one currency ({first} and {code}). Nothing was imported."
+			))),
+			Some(_) => Ok(()),
+			None => {
+				seen.push(code);
+				Ok(())
+			}
+		}
+	};
 	let mut total = Exact::ZERO;
+	let mut stated = false;
+	let mut shorts = 0;
 	if let Some(list) = statement.child("INVPOSLIST") {
+		stated = true;
 		for holding in &list.children {
 			let Some(position) = holding.child("INVPOS") else {
 				continue;
@@ -64,47 +145,120 @@ pub fn investment_value(
 				.child("CURRENCY")
 				.and_then(|c| c.value("CURSYM"))
 				.map(str::to_ascii_uppercase)
-				&& currency
-					.as_deref()
-					.is_some_and(|statement| statement != code)
 			{
-				return Err(refused_currency(&code, currency.as_deref()));
+				note(code)?;
 			}
 			let value = position.value("MKTVAL").ok_or_else(|| {
 				ImportError::Malformed("A position has no market value.".to_owned())
 			})?;
-			total = total.add(Exact::parse(value)?)?;
+			let mut value = Exact::parse(value)?;
+			let short = position
+				.value("POSTYPE")
+				.is_some_and(|kind| kind.eq_ignore_ascii_case("SHORT"));
+			if short {
+				shorts += 1;
+				if value.units > 0 {
+					value.units = -value.units;
+				}
+			}
+			total = total.add(value)?;
 		}
 	}
-	let balance = statement.child("INVBAL");
-	if let Some(cash) = balance.and_then(|b| b.value("AVAILCASH")) {
-		total = total.add(Exact::parse(cash)?)?;
-	}
-	if let (Some(budget), Some(code)) = (budget_currency, currency.as_deref())
-		&& !budget.eq_ignore_ascii_case(code)
-	{
-		return Err(refused_currency(code, Some(budget)));
+	if let Some(balance) = statement.child("INVBAL") {
+		stated = true;
+		if let Some(cash) = balance.value("AVAILCASH") {
+			total = total.add(Exact::parse(cash)?)?;
+		}
 	}
 	let as_of = statement.value("DTASOF").and_then(civil_date);
 	let end = statement
 		.child("INVTRANLIST")
 		.and_then(|list| list.value("DTEND"))
 		.and_then(civil_date);
-	Ok(StatementValue {
+	Ok(Holdings {
+		value: if stated { Some(total.cents()?) } else { None },
+		currency: declared.or_else(|| seen.into_iter().next()),
 		date: as_of.or(end),
-		value: total.cents()?,
-		currency,
+		shorts,
 	})
 }
 
-fn refused_currency(code: &str, budget: Option<&str>) -> ImportError {
-	ImportError::Unsupported(match budget {
-		Some(budget) => format!(
-			"This statement is in {code}. The budget is in {}. Nothing was imported.",
-			budget.to_ascii_uppercase()
-		),
-		None => format!("This statement has a position in {code}. Nothing was imported."),
-	})
+fn label(statement: &Node) -> String {
+	let tail = statement
+		.child("INVACCTFROM")
+		.and_then(|from| from.value("ACCTID"))
+		.map(|id| {
+			let chars: Vec<char> = id.chars().collect();
+			let skip = chars.len().saturating_sub(4);
+			chars.iter().skip(skip).collect::<String>()
+		})
+		.filter(|tail| !tail.is_empty());
+	match tail {
+		Some(tail) => format!("Investment …{tail}"),
+		None => "Investment".to_owned(),
+	}
+}
+
+/// Stages an investment statement for the D86 review: its cash legs as rows
+/// (VAL-10.5) and its value (VAL-10.1).
+pub(super) fn investment_statement(
+	node: &Node,
+	staged: &mut StagedTransactions,
+	rejected: &mut Vec<RejectedRow>,
+) -> Result<(), ImportError> {
+	let read = holdings(node)?;
+	let index = staged.accounts.len();
+	let mut account = StagedAccount::new(label(node), StagedAccountKind::Investment);
+	account.currency = read.currency;
+	let list = node.child("INVTRANLIST");
+	let mut value = StagedValue {
+		date: read.date,
+		value: read.value,
+		start: list.and_then(|l| l.value("DTSTART")).and_then(civil_date),
+		end: list.and_then(|l| l.value("DTEND")).and_then(civil_date),
+		shorts: read.shorts,
+		..StagedValue::default()
+	};
+	let entries = list
+		.map(|list| list.children.iter().filter(|child| !child.children.is_empty()))
+		.into_iter()
+		.flatten();
+	let mut number = 0;
+	for entry in entries {
+		let leg = (entry.name == "INVBANKTRAN")
+			.then(|| entry.child("STMTTRN"))
+			.flatten()
+			.filter(|row| {
+				row.value("TRNTYPE").is_some_and(|kind| {
+					BOUNDARY_TYPES
+						.iter()
+						.any(|boundary| boundary.eq_ignore_ascii_case(kind))
+				})
+			});
+		match (leg, entry.name.as_str()) {
+			(Some(row), _) => {
+				number += 1;
+				match transaction(row, index) {
+					Ok(transaction) => staged.transactions.push(transaction),
+					Err(reason) => {
+						account.unreadable += 1;
+						if rejected.len() < MAX_REJECTED_SAMPLE {
+							rejected.push(RejectedRow {
+								account: index,
+								position: format!("transaction {number}"),
+								reason: reason.to_owned(),
+							});
+						}
+					}
+				}
+			}
+			(None, "TRANSFER") => value.securities_transfers += 1,
+			(None, _) => value.inside += 1,
+		}
+	}
+	account.value = Some(value);
+	staged.accounts.push(account);
+	Ok(())
 }
 
 /// A decimal held as an integer count of `10^-places`.
@@ -127,7 +281,12 @@ impl Exact {
 			Some(rest) => (true, rest),
 			None => (false, trimmed.strip_prefix('+').unwrap_or(trimmed)),
 		};
-		let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
+		if digits.matches(['.', ',']).count() > 1 {
+			return Err(unreadable());
+		}
+		let (whole, fraction) = digits
+			.split_once(['.', ','])
+			.unwrap_or((digits, ""));
 		if whole.is_empty() && fraction.is_empty()
 			|| !whole
 				.chars()
@@ -287,5 +446,137 @@ mod tests {
 	fn a_bank_statement_is_not_an_investment_statement() {
 		let bank = "<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>";
 		assert!(matches!(read(bank), Err(ImportError::Unsupported(_))));
+	}
+	fn position(value: &str, kind: &str, currency: Option<&str>) -> String {
+		format!(
+			"<POSSTOCK><INVPOS><SECID><UNIQUEID>1<UNIQUEIDTYPE>CUSIP</SECID><HELDINACCT>CASH<POSTYPE>{kind}<UNITS>1<UNITPRICE>{value}<MKTVAL>{value}{}<DTPRICEASOF>20270130</INVPOS></POSSTOCK>",
+			currency
+				.map(|code| format!("<CURRENCY><CURRATE>1<CURSYM>{code}</CURRENCY>"))
+				.unwrap_or_default()
+		)
+	}
+
+	fn raw(curdef: Option<&str>, positions: &str, transactions: &str) -> String {
+		format!(
+			"OFXHEADER:100\nDATA:OFXSGML\n\n<OFX><INVSTMTMSGSRSV1><INVSTMTTRNRS><INVSTMTRS><DTASOF>20270131{}<INVACCTFROM><BROKERID>b<ACCTID>98765</INVACCTFROM><INVTRANLIST><DTSTART>20270101<DTEND>20270131{transactions}</INVTRANLIST><INVPOSLIST>{positions}</INVPOSLIST></INVSTMTRS></INVSTMTTRNRS></INVSTMTMSGSRSV1></OFX>",
+			curdef.map(|c| format!("<CURDEF>{c}")).unwrap_or_default()
+		)
+	}
+
+	fn bank(kind: &str, amount: &str, id: &str) -> String {
+		format!(
+			"<INVBANKTRAN><STMTTRN><TRNTYPE>{kind}<DTPOSTED>20270115<TRNAMT>{amount}<FITID>{id}<NAME>Move</STMTTRN><SUBACCTFUND>CASH</INVBANKTRAN>"
+		)
+	}
+
+	#[test]
+	fn a_short_position_with_a_positive_market_value_is_subtracted() {
+		let positions = format!(
+			"{}{}",
+			position("1000.00", "LONG", None),
+			position("300.00", "SHORT", None)
+		);
+		let found = investment_value(raw(Some("USD"), &positions, "").as_bytes(), Some("USD")).unwrap();
+		assert_eq!(found.value, Money::from_minor(70_000));
+		assert_eq!(found.shorts, 1);
+		let given = position("-300.00", "SHORT", None);
+		let negative = investment_value(raw(Some("USD"), &given, "").as_bytes(), None).unwrap();
+		assert_eq!(negative.value, Money::from_minor(-30_000));
+	}
+
+	#[test]
+	fn a_comma_is_a_decimal_mark_and_two_marks_are_refused() {
+		let found = investment_value(
+			raw(Some("EUR"), &position("1234,567", "LONG", None), "").as_bytes(),
+			Some("EUR"),
+		)
+		.unwrap();
+		assert_eq!(found.value, Money::from_minor(123_457));
+		assert!(
+			investment_value(
+				raw(Some("EUR"), &position("1.234,56", "LONG", None), "").as_bytes(),
+				Some("EUR"),
+			)
+			.is_err()
+		);
+	}
+
+	#[test]
+	fn a_statement_that_doesnt_say_its_currency_is_refused_by_a_budget_with_one() {
+		let file = raw(None, &position("1.00", "LONG", None), "");
+		assert_eq!(
+			investment_value(file.as_bytes(), Some("usd"))
+				.unwrap_err()
+				.to_string(),
+			ImportError::Unsupported(
+				"This statement doesn't say its currency. The budget is in USD. Nothing was imported."
+					.to_owned()
+			)
+			.to_string()
+		);
+		assert!(investment_value(file.as_bytes(), None).is_ok());
+	}
+
+	#[test]
+	fn amounts_in_two_currencies_are_refused_with_or_without_curdef() {
+		let mixed = format!(
+			"{}{}",
+			position("1.00", "LONG", Some("USD")),
+			position("1.00", "LONG", Some("CAD"))
+		);
+		let expected = ImportError::Unsupported(
+			"This statement has amounts in more than one currency (USD and CAD). Nothing was imported."
+				.to_owned(),
+		)
+		.to_string();
+		for curdef in [None, Some("USD")] {
+			assert_eq!(
+				investment_value(raw(curdef, &mixed, "").as_bytes(), None)
+					.unwrap_err()
+					.to_string(),
+				expected
+			);
+		}
+		let other = position("1.00", "LONG", Some("CAD"));
+		assert_eq!(
+			investment_value(raw(Some("USD"), &other, "").as_bytes(), None)
+				.unwrap_err()
+				.to_string(),
+			expected
+		);
+	}
+
+	#[test]
+	fn only_cash_that_crosses_the_boundary_is_staged() {
+		let transactions = format!(
+			"{}{}{}{}<TRANSFER><INVTRAN><FITID>t1<DTTRADE>20270110</INVTRAN><SECID><UNIQUEID>1<UNIQUEIDTYPE>CUSIP</SECID><SUBACCTSEC>CASH<UNITS>5<TFERACTION>IN<POSTYPE>LONG</TRANSFER><REINVEST><INVTRAN><FITID>r1<DTTRADE>20270112</INVTRAN><TOTAL>-10.00</REINVEST>",
+			bank("DEP", "500.00", "d1"),
+			bank("DEBIT", "-200.00", "w1"),
+			bank("DIV", "10.00", "v1"),
+			bank("OTHER", "1.00", "o1")
+		);
+		let file = raw(Some("USD"), &position("1.00", "LONG", None), &transactions);
+		let mut staged = StagedTransactions::default();
+		let mut rejected = Vec::new();
+		let root = tree::parse(&file).unwrap();
+		let mut stack = vec![&root];
+		while let Some(node) = stack.pop() {
+			if node.name == "INVSTMTRS" {
+				investment_statement(node, &mut staged, &mut rejected).unwrap();
+			} else {
+				stack.extend(node.children.iter());
+			}
+		}
+		let amounts: Vec<i64> = staged.transactions.iter().map(|row| row.amount.minor()).collect();
+		assert_eq!(amounts, vec![50_000, -20_000]);
+		let account = &staged.accounts[0];
+		assert_eq!(account.kind, StagedAccountKind::Investment);
+		assert_eq!(account.label, "Investment …8765");
+		let value = account.value.as_ref().unwrap();
+		assert_eq!(value.inside, 3);
+		assert_eq!(value.securities_transfers, 1);
+		assert_eq!(value.value, Some(Money::from_minor(100)));
+		assert_eq!(value.start, Some(CivilDate::new(2027, 1, 1).unwrap()));
+		assert_eq!(value.end, Some(CivilDate::new(2027, 1, 31).unwrap()));
 	}
 }

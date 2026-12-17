@@ -352,46 +352,21 @@ fn l17_investment_and_loan_statements() {
 			.unwrap()
 			.losses
 	};
-	let tail = "Veritas imports bank and credit-card statements only.";
-	for (investments, loans, n, what) in [
-		(1, 0, 1, "1 investment statement was"),
-		(2, 0, 2, "2 investment statements were"),
-		(0, 1, 1, "1 loan statement was"),
-		(0, 2, 2, "2 loan statements were"),
-	] {
-		assert_line(
-			LossKind::RefusedStatements,
-			n,
-			&format!("{what} left out. {tail}"),
-			&lines_of(&parse(file(investments, loans))),
-		);
+	let tail = "Veritas imports bank, credit-card and investment statements only.";
+	for (loans, what) in [(1, "1 loan statement was"), (2, "2 loan statements were")] {
+		for investments in [0, 2] {
+			assert_line(
+				LossKind::RefusedStatements,
+				loans,
+				&format!("{what} left out. {tail}"),
+				&lines_of(&parse(file(investments, loans))),
+			);
+		}
 	}
-	for (investments, loans, first, second) in [
-		(1, 1, "1 investment statement was", "1 loan statement was"),
-		(
-			2,
-			3,
-			"2 investment statements were",
-			"3 loan statements were",
-		),
-	] {
-		assert_eq!(
-			lines_of(&parse(file(investments, loans))),
-			[
-				(
-					LossKind::RefusedStatements,
-					investments,
-					format!("{first} left out. {tail}")
-				),
-				(
-					LossKind::RefusedStatements,
-					loans,
-					format!("{second} left out. {tail}")
-				),
-			],
-			"a file with both kinds says each on its own line, investments first"
-		);
-	}
+	assert!(
+		parse(file(2, 0)).is_empty(),
+		"an investment statement is staged (VAL-10.5), not refused"
+	);
 }
 
 fn assert_forms(kind: LossKind, flag: Flag, forms: [(usize, &str); 2]) {

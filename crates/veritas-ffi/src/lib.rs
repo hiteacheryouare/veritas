@@ -113,7 +113,7 @@ pub use identity::{
 };
 pub use imports::{
 	ExportedFile, ImportChoice, ImportCurrencyMismatch, ImportDateOrder, ImportDuplicateKind,
-	ImportExistingRow, ImportHoldReason, ImportLedgerBalance, ImportPreview, ImportPreviewRow,
+	ImportExistingRow, ImportHoldReason, ImportLedgerBalance, ImportPreview, ImportPreviewRow, ImportStatementValue, ImportValue,
 	ImportRequest, ImportRowAction, ImportRowStatus, ImportStatement,
 };
 pub use migration::{

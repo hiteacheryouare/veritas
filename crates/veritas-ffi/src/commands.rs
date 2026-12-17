@@ -717,6 +717,9 @@ pub enum Command {
 		choices: Vec<crate::ImportChoice>,
 		mark_cleared: bool,
 		confirm_currency: bool,
+		/// v61. The statement's value as the review left it (VAL-10.1),
+		/// written in the same step as the rows.
+		value: Option<crate::ImportValue>,
 	},
 	/// v48. Writes a CSV as the review showed it (`Session.csvImportPreview`):
 	/// the rows as chosen, and the categories and accounts the choices create,
@@ -1251,12 +1254,14 @@ impl Command {
 				choices,
 				mark_cleared,
 				confirm_currency,
+				value,
 			} => {
 				let import = crate::imports::transaction_import(
 					request,
 					choices,
 					*mark_cleared,
 					*confirm_currency,
+					value.as_ref(),
 				)?;
 				veritas_session::Command::plan(&import, data)
 			}

@@ -284,6 +284,7 @@ fn account_index(scanned: &mut Scanned, name: Option<&str>, kind: StagedAccountK
 		None => match kind {
 			StagedAccountKind::Bank => "Bank account",
 			StagedAccountKind::CreditCard => "Credit card",
+			StagedAccountKind::Investment => "Investment",
 			StagedAccountKind::Other => "Account",
 		}
 		.to_owned(),

@@ -50,6 +50,7 @@ impl StagedTransactions {
 pub enum StagedAccountKind {
 	Bank,
 	CreditCard,
+	Investment,
 	Other,
 }
 
@@ -66,6 +67,28 @@ pub struct StagedAccount {
 	pub pending: usize,
 	/// The name the file gives its own account, when it has one (a QIF `!Account` `N` line).
 	pub declared_name: Option<String>,
+	/// What an investment statement or a CSV value column says the account is
+	/// worth (VAL-10).
+	pub value: Option<StagedValue>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StagedValue {
+	/// `None` when the file gives no date: the user types one (VAL-10.1).
+	pub date: Option<CivilDate>,
+	/// `None` when the file has rows but nothing that states a value.
+	pub value: Option<Money>,
+	/// The file's transaction list runs from `start` to `end` (VAL-10.5).
+	pub start: Option<CivilDate>,
+	pub end: Option<CivilDate>,
+	/// Entries inside the account that are not imported (VAL-10.5).
+	pub inside: usize,
+	/// Transfers of securities in or out, which have no cash amount.
+	pub securities_transfers: usize,
+	/// Positions of type SHORT subtracted from the value (VAL-10.8).
+	pub shorts: usize,
+	/// For a CSV position value column: how many rows were summed.
+	pub summed_rows: Option<usize>,
 }
 
 impl StagedAccount {
@@ -78,6 +101,7 @@ impl StagedAccount {
 			unreadable: 0,
 			pending: 0,
 			declared_name: None,
+			value: None,
 		}
 	}
 }
@@ -180,6 +204,12 @@ pub enum LossKind {
 	OriginalCurrency,
 	RefusedStatements,
 	ExtraFields,
+	/// VAL-10.5: entries inside an investment account, not imported.
+	InsideEntries,
+	/// VAL-10.5: securities moved in or out, with no cash amount.
+	SecuritiesTransfers,
+	/// VAL-10.8: short positions subtracted from the value.
+	ShortPositions,
 	MemorizedTransactions,
 	ActualOnlyData,
 	Rules,
