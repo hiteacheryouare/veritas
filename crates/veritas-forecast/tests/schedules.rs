@@ -341,6 +341,7 @@ fn loan_book() -> Book {
 			loan_payment_day: Some(10),
 			lender: None,
 			label: None,
+			..Default::default()
 		},
 	);
 	book
@@ -392,6 +393,7 @@ fn fc_2_a_loan_without_a_recorded_payment_is_reported() {
 			loan_payment_day: Some(10),
 			lender: None,
 			label: None,
+			..Default::default()
 		},
 	);
 	let result = flows(&book);
@@ -462,6 +464,7 @@ fn fc_2_loan_escrow_repeats_from_the_last_payment() {
 			loan_payment_day: Some(10),
 			lender: None,
 			label: None,
+			..Default::default()
 		},
 	);
 	let result = flows(&book);
@@ -516,6 +519,7 @@ fn fc_2_a_mortgage_bill_is_split_not_one_transfer() {
 			loan_payment_day: None,
 			lender: None,
 			label: None,
+			..Default::default()
 		},
 	);
 	let rule = schedule(
@@ -676,6 +680,7 @@ fn last_payment(book: &mut Book, owed_before: i64, principal: i64, parts: &[(&st
 			loan_payment_day: Some(1),
 			lender: None,
 			label: None,
+			..Default::default()
 		},
 	);
 }

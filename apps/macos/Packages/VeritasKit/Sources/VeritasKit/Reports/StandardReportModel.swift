@@ -54,6 +54,9 @@ public final class StandardReportModel {
 	public private(set) var cashFlow: [CashFlowColumn] = []
 	public private(set) var cashFlowTotal: CashFlowColumn?
 	public private(set) var netProfit: NetProfitReport?
+	/// VAL-5.7: "{n} asset values are past their update date.", for a period
+	/// that ends this month. Screen only.
+	public private(set) var pastUpdateFootnote: String?
 
 	@ObservationIgnored let workspace: WorkspaceModel
 	@ObservationIgnored public let thisMonth: Month
@@ -111,6 +114,12 @@ public final class StandardReportModel {
 		case .netWorth:
 			if let points = await workspace.report({ try await $0.netWorth(first: period.first, last: period.last) }) {
 				netWorth = points
+			}
+			if period.last >= thisMonth {
+				let today = WorkspaceModel.today()
+				pastUpdateFootnote = await workspace.report { try await $0.assetValueNotes(today: today) }?.netWorthFootnote
+			} else {
+				pastUpdateFootnote = nil
 			}
 		case .cashFlow:
 			let loaded = await workspace.report { session in

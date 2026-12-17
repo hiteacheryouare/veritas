@@ -11,11 +11,12 @@ use veritas_actual::{
 	Loaded,
 };
 use veritas_domain::{CivilDate, CoreError, NewBudget, ReadOnlyReason};
-use veritas_store::{Checked, DocumentHeader, OriginFile, WorkingCopy};
+use veritas_store::{Checked, DocumentHeader, LATEST_SCHEMA, OriginFile, WorkingCopy};
 
 use crate::cancel::CancelToken;
 use crate::fsio::io_error;
 use crate::session::{Backend, DB_FILE, METADATA_FILE, Session, SessionOptions, build_aside};
+use crate::snapshot::{SNAPSHOTS_DIR, SnapshotReason, take_snapshot};
 
 impl Backend for WorkingCopy {
 	fn open(db: &Path, access: StoreAccess) -> Result<Self, CoreError> {
@@ -23,6 +24,10 @@ impl Backend for WorkingCopy {
 			StoreAccess::ReadWrite => WorkingCopy::open(db),
 			StoreAccess::ReadOnly(reason) => WorkingCopy::open_read_only(db, reason),
 		}
+	}
+
+	fn needs_migration(db: &Path) -> Result<bool, CoreError> {
+		WorkingCopy::needs_migration(db)
 	}
 
 	fn read_only_reason(&self) -> Result<Option<ReadOnlyReason>, CoreError> {
@@ -49,7 +54,10 @@ impl Backend for WorkingCopy {
 		}
 		Ok(veritas_actual::audit(&Loaded {
 			data: copy.load()?,
-			report: LoadReport::default(),
+			report: LoadReport {
+				valuation_table: true,
+				..LoadReport::default()
+			},
 		}))
 	}
 
@@ -90,9 +98,9 @@ impl Backend for WorkingCopy {
 		write_metadata(&copy, dir, None)
 	}
 
-	fn import_actual_zip(zip: &Path, dir: &Path) -> Result<(), CoreError> {
+	fn import_actual_zip(zip: &Path, dir: &Path, today: CivilDate) -> Result<(), CoreError> {
 		std::fs::create_dir(dir).map_err(io_error("create", dir))?;
-		match veritas_actual::import_actual_zip_as_document(zip, &dir.join(DB_FILE))? {
+		match veritas_actual::import_actual_zip_as_document(zip, &dir.join(DB_FILE), today)? {
 			DocumentImport::Imported(imported) => write_metadata(&imported.working_copy, dir, None),
 			DocumentImport::Refused(report) => Err(CoreError::AuditFailed {
 				violations: report.violations.len(),
@@ -196,7 +204,19 @@ impl Session<WorkingCopy> {
 		build_aside(dir, "loading", cancel, |inner| {
 			std::fs::create_dir(inner).map_err(io_error("create", inner))?;
 			match veritas_store::load_document(document, &inner.join(DB_FILE))? {
-				Checked::Valid(loaded) => write_metadata(&loaded.working_copy, inner, Some(name)),
+				Checked::Valid(loaded) => {
+					if options.forced_read_only.is_none()
+						&& loaded.header.schema_version < LATEST_SCHEMA
+					{
+						take_snapshot(
+							document,
+							&inner.join(SNAPSHOTS_DIR),
+							SnapshotReason::VersionChange,
+							(options.clock)(),
+						)?;
+					}
+					write_metadata(&loaded.working_copy, inner, Some(name))
+				}
 				Checked::Refused(refusal) => Err(CoreError::Invalid(refusal.to_string())),
 			}
 		})?;

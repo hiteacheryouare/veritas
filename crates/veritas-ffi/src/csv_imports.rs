@@ -57,7 +57,7 @@ mirror!(
 	CsvRole <-> csv::Role {
 		Date, Amount, Debit, Credit, Payee, OriginalPayee, Memo, Category, Balance, Tags,
 		Account, Id, Direction, Status, Excluded, Recurring, Kind, AccountMask,
-		ParentCategory, Owner,
+		ParentCategory, Owner, AccountValue, PositionValue,
 	}
 );
 
@@ -167,10 +167,16 @@ pub enum CsvProblem {
 	NoAmount,
 	AmountAndDebitCredit,
 	DebitWithoutCredit,
-	RoleUsedTwice { role: CsvRole },
+	RoleUsedTwice {
+		role: CsvRole,
+	},
 	NoDateFormat,
 	NoAccount,
 	DirectionWithoutAmount,
+	/// v63. Both value roles are set; a file has one value column.
+	TwoValueColumns,
+	/// v63. A value column with an account column: an app export has no one value.
+	ValueWithAccounts,
 }
 
 impl From<MappingProblem> for CsvProblem {
@@ -184,6 +190,8 @@ impl From<MappingProblem> for CsvProblem {
 			MappingProblem::NoDateFormat => CsvProblem::NoDateFormat,
 			MappingProblem::NoAccount => CsvProblem::NoAccount,
 			MappingProblem::DirectionWithoutAmount => CsvProblem::DirectionWithoutAmount,
+			MappingProblem::TwoValueColumns => CsvProblem::TwoValueColumns,
+			MappingProblem::ValueWithAccounts => CsvProblem::ValueWithAccounts,
 		}
 	}
 }
@@ -584,6 +592,7 @@ pub(crate) fn csv_import(
 	choices: &[ImportChoice],
 	mark_cleared: bool,
 	batch: &str,
+	value: Option<&crate::ImportValue>,
 ) -> Result<CsvImport, CoreError> {
 	if batch.trim().is_empty() {
 		return Err(CoreError::Invalid(
@@ -599,6 +608,7 @@ pub(crate) fn csv_import(
 		today: civil_date(&request.today)?,
 		now_ms: crate::commands::now_ms(),
 		batch: batch.to_owned(),
+		value: crate::imports::value_of(value)?,
 	})
 }
 
@@ -698,6 +708,10 @@ pub struct CsvImportPreview {
 	/// Bank CSV only: set when the one target account is off budget and a
 	/// category column is mapped (CSV-7.1.7), so the category step can say so first.
 	pub categories_note: Option<String>,
+	/// v63. What a value column says the account is worth (CSV-4.12). Send it
+	/// back as `ImportValue`.
+	#[uniffi(default = None)]
+	pub statement_value: Option<crate::ImportStatementValue>,
 }
 
 fn name_key(text: &str) -> String {
@@ -861,6 +875,10 @@ fn preview_of(
 		rows,
 		ledger_balance,
 		categories_note,
+		statement_value: prepared
+			.value
+			.as_ref()
+			.map(crate::imports::statement_value_of),
 	})
 }
 

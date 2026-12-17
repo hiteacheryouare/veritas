@@ -1,7 +1,10 @@
 //! OFX and QFX (D86): SGML 1.x and XML 2.x bank and credit-card statements.
 //! A QFX file is an OFX file with Intuit's extra tags, which are ignored.
 
+mod investment;
 mod tree;
+
+pub use investment::{StatementValue, budget_currency_check, investment_value};
 
 use veritas_domain::{CivilDate, Money};
 
@@ -66,23 +69,21 @@ impl ImportProvider for OfxImport {
 		while let Some(node) = stack.pop() {
 			match node.name.as_str() {
 				"STMTRS" | "CCSTMTRS" => statement(node, &mut staged, &mut rejected),
-				"INVSTMTRS" => refused.investment += 1,
+				"INVSTMTRS" => {
+					investment::investment_statement(node, &mut staged, &mut rejected)?;
+				}
 				"LOANSTMTRS" => refused.loan += 1,
 				_ => stack.extend(node.children.iter().rev()),
 			}
 		}
 		if staged.accounts.is_empty() {
-			return Err(if refused.investment > 0 {
-				ImportError::Unsupported(
-					"This file holds an investment statement (INVSTMTRS). Veritas imports bank and credit-card statements only.".to_owned(),
-				)
-			} else if refused.loan > 0 {
+			return Err(if refused.loan > 0 {
 				ImportError::Unsupported(
 					"This file holds a loan statement (LOANSTMTRS). Veritas imports bank and credit-card statements only.".to_owned(),
 				)
 			} else {
 				ImportError::Malformed(
-					"The file has no bank or credit-card statement in it.".to_owned(),
+					"The file has no bank, credit-card or investment statement in it.".to_owned(),
 				)
 			});
 		}
@@ -103,33 +104,22 @@ impl ImportProvider for OfxImport {
 
 #[derive(Default)]
 struct Refused {
-	investment: usize,
 	loan: usize,
 }
 
 impl Refused {
 	fn losses(&self) -> Vec<Loss> {
-		let mut losses = Vec::new();
-		for (count, one, many) in [
-			(
-				self.investment,
-				"investment statement was",
-				"investment statements were",
-			),
-			(self.loan, "loan statement was", "loan statements were"),
-		] {
-			if count > 0 {
-				losses.push(Loss::new(
-					LossKind::RefusedStatements,
-					count,
-					format!(
-						"{} left out. Veritas imports bank and credit-card statements only.",
-						plural(count, one, many)
-					),
-				));
-			}
+		if self.loan == 0 {
+			return Vec::new();
 		}
-		losses
+		vec![Loss::new(
+			LossKind::RefusedStatements,
+			self.loan,
+			format!(
+				"{} left out. Veritas imports bank, credit-card and investment statements only.",
+				plural(self.loan, "loan statement was", "loan statements were")
+			),
+		)]
 	}
 }
 

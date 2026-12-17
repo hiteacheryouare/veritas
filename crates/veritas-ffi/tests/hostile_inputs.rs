@@ -560,6 +560,7 @@ fn csv_import(
 			choices,
 			mark_cleared: false,
 			batch: "hostile".to_owned(),
+			value: None,
 		})
 		.map(|_| ())
 }
@@ -740,6 +741,7 @@ fn a_hostile_mapping_or_choice_is_refused_before_anything_is_written() {
 				choices: Vec::new(),
 				mark_cleared: false,
 				batch: "  ".to_owned(),
+				value: None,
 			})
 			.map(|_| ()),
 	);

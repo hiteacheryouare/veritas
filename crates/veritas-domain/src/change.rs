@@ -8,8 +8,8 @@ use crate::{
 	CustomReportRow, DashboardPage, DashboardPageId, FormatPrefs, Goal, GoalId, ImportSourceRow,
 	LoanPaymentPart, LoanPaymentPartId, MigrationApplied, Money, Payee, PayeeId, ProposalChangeKey,
 	ProposalId, Rule, RuleId, Scenario, ScenarioId, Schedule, ScheduleId, ScheduleJsonPaths,
-	ScheduleMeta, SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, Widget,
-	WidgetId, WidgetOverride, YearMonth,
+	ScheduleMeta, SettingKey, Tag, TagId, Transaction, TransactionId, TransactionMeta, ValuationId,
+	Widget, WidgetId, WidgetOverride, YearMonth,
 };
 
 /// One row a subscriber may need to refetch after a commit.
@@ -49,6 +49,7 @@ pub enum EntityRef {
 	ImportSource(TransactionId),
 	AiProposal(ProposalId),
 	AiDecision(ProposalChangeKey),
+	AssetValuation(ValuationId),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -167,6 +168,14 @@ pub struct AccountIdentityRow {
 
 /// `veritas_category_emoji`, deletable the same way: `None` is no row, which
 /// shows the name's suggestion.
+/// A valuation (D88), or its removal. Valuations are Veritas's own, so undo
+/// of a new one removes it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AssetValuationRow {
+	pub id: ValuationId,
+	pub value: Option<crate::AssetValuation>,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct CategoryEmojiRow {
 	pub category: CategoryId,
@@ -367,6 +376,7 @@ rows!(
 	ImportSource(ImportSourceRow),
 	AiProposal(AiProposalRow),
 	AiDecision(AiDecisionRow),
+	AssetValuation(AssetValuationRow),
 );
 
 fn put<K: Ord + Clone, V>(map: &mut BTreeMap<K, V>, key: &K, value: Option<V>) {
@@ -1018,6 +1028,37 @@ impl Record for GoalRemoval {
 
 	fn entity(key: &GoalId) -> EntityRef {
 		EntityRef::Goal(key.clone())
+	}
+}
+
+impl Record for AssetValuationRow {
+	type Key = ValuationId;
+
+	fn key(&self) -> ValuationId {
+		self.id.clone()
+	}
+
+	fn read(data: &BudgetData, key: &ValuationId) -> Option<Self> {
+		Some(AssetValuationRow {
+			id: key.clone(),
+			value: data.asset_valuations.get(key).cloned(),
+		})
+	}
+
+	fn write(data: &mut BudgetData, key: &ValuationId, value: Option<Self>) {
+		put(
+			&mut data.asset_valuations,
+			key,
+			value.and_then(|row| row.value),
+		);
+	}
+
+	fn retired(_: &Self) -> Retired<Self> {
+		Retired::Removed
+	}
+
+	fn entity(key: &ValuationId) -> EntityRef {
+		EntityRef::AssetValuation(key.clone())
 	}
 }
 

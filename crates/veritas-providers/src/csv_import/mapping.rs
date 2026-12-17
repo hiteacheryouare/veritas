@@ -36,10 +36,14 @@ pub enum Role {
 	AccountMask,
 	ParentCategory,
 	Owner,
+	/// CSV-4.12: the account's whole value, repeated on its rows.
+	AccountValue,
+	/// CSV-4.12: one position's value per row, summed.
+	PositionValue,
 }
 
 impl Role {
-	pub const GENERIC: [Role; 12] = [
+	pub const GENERIC: [Role; 14] = [
 		Role::Date,
 		Role::Amount,
 		Role::Debit,
@@ -52,6 +56,8 @@ impl Role {
 		Role::Tags,
 		Role::Account,
 		Role::Id,
+		Role::AccountValue,
+		Role::PositionValue,
 	];
 
 	const PRESET_ONLY: [Role; 8] = [
@@ -91,6 +97,8 @@ impl Role {
 			Role::AccountMask => "account_mask",
 			Role::ParentCategory => "parent_category",
 			Role::Owner => "owner",
+			Role::AccountValue => "account_value",
+			Role::PositionValue => "position_value",
 		}
 	}
 
@@ -205,6 +213,10 @@ pub enum MappingProblem {
 	NoDateFormat,
 	NoAccount,
 	DirectionWithoutAmount,
+	/// CSV-4.12: one value column at most.
+	TwoValueColumns,
+	/// CSV-4.12: a value column sets one account's value, so not an app export.
+	ValueWithAccounts,
 }
 
 impl Mapping {
@@ -231,6 +243,20 @@ impl Mapping {
 		}
 	}
 
+	/// The value column and whether it holds positions (CSV-4.12).
+	pub fn value_column(&self) -> Option<(usize, bool)> {
+		self.column_of(Role::AccountValue)
+			.map(|at| (at, false))
+			.or_else(|| self.column_of(Role::PositionValue).map(|at| (at, true)))
+	}
+
+	/// Whether rows are read at all: a file with only a value column stages none.
+	pub fn has_amount(&self) -> bool {
+		[Role::Amount, Role::Debit, Role::Credit]
+			.into_iter()
+			.any(|role| self.column_of(role).is_some())
+	}
+
 	/// Whether the account step applies: an app export, or a mapped account column.
 	pub fn has_accounts(&self) -> bool {
 		self.column_of(Role::Account).is_some()
@@ -251,7 +277,17 @@ impl Mapping {
 				out.push(MappingProblem::RoleUsedTwice(*role));
 			}
 		}
-		if self.column_of(Role::Date).is_none() {
+		let valued = self.value_column().is_some();
+		if self.column_of(Role::AccountValue).is_some()
+			&& self.column_of(Role::PositionValue).is_some()
+		{
+			out.push(MappingProblem::TwoValueColumns);
+		}
+		if valued && self.has_accounts() {
+			out.push(MappingProblem::ValueWithAccounts);
+		}
+		let dated = self.column_of(Role::Date).is_some();
+		if !dated && !(valued && !self.has_amount()) {
 			out.push(MappingProblem::NoDate);
 		}
 		let amount = self.column_of(Role::Amount).is_some();
@@ -261,6 +297,7 @@ impl Mapping {
 			out.push(MappingProblem::DirectionWithoutAmount);
 		}
 		match (amount, debit, credit) {
+			(false, false, false) if valued => {}
 			(false, false, false) => out.push(MappingProblem::NoAmount),
 			(true, true, _) | (true, _, true) => out.push(MappingProblem::AmountAndDebitCredit),
 			(false, true, false) | (false, false, true) => {
@@ -271,7 +308,7 @@ impl Mapping {
 		if self.preset.is_some() && !self.has_accounts() {
 			out.push(MappingProblem::NoAccount);
 		}
-		if self.date_format.is_none() {
+		if self.date_format.is_none() && dated {
 			out.push(MappingProblem::NoDateFormat);
 		}
 		out

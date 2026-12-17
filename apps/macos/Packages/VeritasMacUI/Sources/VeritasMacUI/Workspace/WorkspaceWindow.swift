@@ -198,6 +198,7 @@ struct WorkspaceWindow: View {
 		}
 		.confirmsBudgetDeletion(model, isActive: !model.isOpenPickerShown)
 		.errorAlert(model: model)
+		.valueBelowZeroPrompt(model: model)
 		.onChange(of: model.destination) { _, destination in
 			storedDestination = destination
 		}

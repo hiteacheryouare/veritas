@@ -686,6 +686,48 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.balanceHistory(accountId: accountID, from: from, to: to) }
 	}
 
+	func assetValues(_ accountID: String) async throws -> [AssetValue] {
+		let session = session
+		return try await gated { try session.assetValues(accountId: accountID) }
+	}
+
+	func assetValueStatus(_ accountID: String, today: String) async throws -> AssetValueStatus {
+		let session = session
+		return try await gated { try session.assetValueStatus(accountId: accountID, today: today) }
+	}
+
+	func valueBelowZero(_ transactionID: String) async throws -> [ValueBelowZero] {
+		let session = session
+		return try await gated { try session.valueBelowZero(transactionId: transactionID) }
+	}
+
+	func overdueAssetValues(today: String) async throws -> [AssetValueStatus] {
+		let session = session
+		return try await gated { try session.overdueAssetValues(today: today) }
+	}
+
+	func assetValuePreview(_ accountID: String, date: String, value: Int64, editing: String?, today: String) async throws -> AssetValuePreview {
+		let session = session
+		return try await gated {
+			try session.assetValuePreview(accountId: accountID, dateText: date, value: value, editingValueId: editing, today: today)
+		}
+	}
+
+	func assetValueDeletePreview(_ valueID: String, today: String) async throws -> AssetValueDelete {
+		let session = session
+		return try await gated { try session.assetValueDeletePreview(valueId: valueID, today: today) }
+	}
+
+	func assetStatementValue(_ accountID: String, file: Data, today: String) async throws -> AssetStatementValue {
+		let session = session
+		return try await gated { try session.assetStatementValue(accountId: accountID, file: file, today: today) }
+	}
+
+	func assetValueNotes(today: String) async throws -> AssetValueNotes {
+		let session = session
+		return try await gated { try session.assetValueNotes(today: today) }
+	}
+
 	func tags() async throws -> [TagSummary] {
 		let session = session
 		return try await gated { try session.tags() }

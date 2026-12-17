@@ -24,6 +24,7 @@ enum PaperMetrics {
 	static let grandSize: CGFloat = 15
 	static let pageNumberSize: CGFloat = 10
 	static let footnoteSize: CGFloat = 9.5
+	static let captionSize: CGFloat = 10.5
 
 	static let secondaryOpacity = 0.74
 	static let ruleOpacity = 0.5
@@ -63,6 +64,9 @@ enum PaperMetrics {
 struct StatementPaper: View {
 	let document: StatementDocument
 	let format: MoneyFormat
+	/// On screen, these lines open their rows. Printing leaves them empty.
+	var drillable: Set<String> = []
+	var open: (StatementLine) -> Void = { _ in }
 
 	private var ink: Color { .textPaper }
 
@@ -72,7 +76,14 @@ struct StatementPaper: View {
 			header
 				.padding(.bottom, PaperMetrics.headerGap)
 			ForEach(Array(document.lines.enumerated()), id: \.element.id) { index, line in
-				row(line, after: index > 0 ? document.lines[index - 1].style : nil, hasGroups: hasGroups)
+				let shown = row(line, after: index > 0 ? document.lines[index - 1].style : nil, hasGroups: hasGroups)
+				if drillable.contains(line.id) {
+					Button { open(line) } label: { shown.contentShape(Rectangle()) }
+						.buttonStyle(.plain)
+						.accessibilityIdentifier("statements.line.\(line.id)")
+				} else {
+					shown
+				}
 			}
 			if let notice = document.notice(format: format) {
 				Text(notice)
@@ -126,10 +137,18 @@ struct StatementPaper: View {
 	private func row(_ line: StatementLine, after previous: StatementLine.Style?, hasGroups: Bool) -> some View {
 		let font = Self.font(PaperMetrics.size(line.style), PaperMetrics.isBold(line.style) ? .bold : .regular)
 		return HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
-			Text(line.title)
-				.font(line.style == .group ? font.italic() : font)
-				.padding(.leading, PaperMetrics.indent(line.style, hasGroups: hasGroups))
-				.frame(maxWidth: .infinity, alignment: .leading)
+			VStack(alignment: .leading, spacing: 0) {
+				Text(line.title)
+					.font(line.style == .group ? font.italic() : font)
+				if let caption = line.caption {
+					Text(caption)
+						.font(Self.font(PaperMetrics.captionSize))
+						.foregroundStyle(ink.opacity(PaperMetrics.secondaryOpacity))
+						.accessibilityIdentifier("statements.caption.\(line.id)")
+				}
+			}
+			.padding(.leading, PaperMetrics.indent(line.style, hasGroups: hasGroups))
+			.frame(maxWidth: .infinity, alignment: .leading)
 			Text(line.amount.map { format.statement($0) } ?? "")
 				.font(font.monospacedDigit())
 				.lineLimit(1)

@@ -13,6 +13,8 @@ public final class ForecastModel {
 	public nonisolated static let maxCompared = 3
 
 	public private(set) var forecast: Forecast?
+	/// VAL-7.2: "Asset values are held at their last update…", when the budget has a valued account.
+	public private(set) var assetValueNote: String?
 	public private(set) var suggestions: SuggestionList?
 	public private(set) var scenarios: [ScenarioSummary] = []
 	public var horizon: UInt32 = 12
@@ -45,10 +47,12 @@ public final class ForecastModel {
 		let loaded = await workspace.report { session in
 			async let forecast = session.forecast(today: today, scenarioIDs: ids)
 			async let suggestions = session.budgetSuggestions(today: today)
-			return try await (forecast, suggestions)
+			async let notes = session.assetValueNotes(today: today)
+			return try await (forecast, suggestions, notes)
 		}
 		guard let loaded, generation == loadGeneration else { return }
-		(forecast, suggestions) = loaded
+		(forecast, suggestions) = (loaded.0, loaded.1)
+		assetValueNote = loaded.2.forecastNote
 	}
 
 	// MARK: Projections

@@ -201,6 +201,27 @@ struct RealCoreStatementsTests {
 		}
 	}
 
+	@Test func anOwnersEquityLineListsTheRowsThatMakeIt() async throws {
+		try await RealBudget.with { budget in
+			let model = StatementsModel(workspace: budget.workspace, today: Self.today)
+			await model.show(.ownersEquity)
+			await model.choose(.year)
+			await model.previous()
+			let document = try #require(model.document)
+			#expect(!model.drillableLines.contains("opening") && !model.drillableLines.contains("closing"))
+			let line = try #require(document.lines.first { $0.id == "revaluations" })
+			let drill = try #require(model.drilldown(line))
+			await drill.load()
+			let rows = try #require(drill.transactions)
+			#expect(!rows.isEmpty)
+			#expect(rows.reduce(0) { $0 + $1.amount } == line.amount)
+
+			await model.show(.balanceSheet)
+			#expect(model.drillableLines.isEmpty)
+			#expect(model.drilldown(line) == nil)
+		}
+	}
+
 	static func amounts(_ document: StatementDocument) -> [String: Int64] {
 		Dictionary(document.lines.compactMap { line in line.amount.map { (line.id, $0) } }, uniquingKeysWith: { first, _ in first })
 	}

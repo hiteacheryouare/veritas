@@ -282,7 +282,12 @@ pub(super) fn rows(
 			starting_balance: Money::ZERO,
 			loan: None,
 		};
-		let planned = plan_new_account(&work, &new, today, now_ms + at as f64)?;
+		let mut planned = plan_new_account(&work, &new, today, now_ms + at as f64)?;
+		for row in &mut planned {
+			if let Row::AccountMeta(meta) = row {
+				meta.meta.valuation_cadence = veritas_domain::ValuationCadence::Off;
+			}
+		}
 		let id = planned
 			.iter()
 			.find_map(|row| match row {

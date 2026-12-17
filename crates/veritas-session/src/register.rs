@@ -129,6 +129,9 @@ pub struct RegisterRow {
 	/// Actual's schedule service posts: not cleared, not reconciled, and its
 	/// amount unchanged. Derived, never stored, so rows Actual posted count.
 	pub is_unconfirmed_estimate: bool,
+	/// VAL-3.9: a row derived from a stated value, shown as "Value update"
+	/// and never edited as a row. The value it comes from.
+	pub value_update: Option<veritas_domain::ValuationId>,
 	pub needs_actual: Option<String>,
 	/// The account's balance after this row, in a single account's register
 	/// in Actual's order with no filter but a date range.
@@ -293,6 +296,7 @@ fn row_model(
 		starting_balance: row.starting_balance,
 		schedule: row.schedule.clone(),
 		is_unconfirmed_estimate: unconfirmed_estimate(data, row),
+		value_update: data.value_updates.get(&row.id).cloned(),
 		needs_actual: data
 			.transaction_meta
 			.get(&row.id)

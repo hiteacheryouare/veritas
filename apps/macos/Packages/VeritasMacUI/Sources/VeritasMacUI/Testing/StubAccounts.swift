@@ -31,6 +31,15 @@ final class StubAccounts: @unchecked Sendable {
 		StubAccounts.account("oldcard", "Old store card", closed: true)
 	]
 	private(set) var accounts: [AccountDetail] = StubAccounts.seed
+
+	/// A saved row and its transfer counterpart, for the VAL-8.4 stub.
+	func legs(_ id: String) -> [(account: String, date: String, amount: Int64)] {
+		lock.withLock {
+			guard let txn = txns.first(where: { $0.id == id }) else { return [] }
+			let mirror = txn.counterpart.flatMap { other in txns.first { $0.id == other } }
+			return ([txn] + (mirror.map { [$0] } ?? [])).map { ($0.account, $0.date, $0.amount) }
+		}
+	}
 	private var payees: [String: PayeeDetail] = [:]
 	private var txns: [Txn] = []
 	private var notes: [String: String] = ["checking": "Joint with Sam. Statement closes on the 9th."]

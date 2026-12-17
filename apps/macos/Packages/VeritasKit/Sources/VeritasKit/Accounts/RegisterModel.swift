@@ -13,8 +13,13 @@ public struct PayeeText: Hashable, Sendable {
 	public let direction: String?
 	public let text: String
 
+	/// VAL-3.9: a derived row reads "Value update".
 	public init(_ row: RegisterRow) {
-		self.init(payee: row.payeeName, amount: row.amount, isTransfer: row.transferAccountId != nil)
+		if row.valueUpdate {
+			self.init(payee: "Value update", amount: row.amount, isTransfer: false)
+		} else {
+			self.init(payee: row.payeeName, amount: row.amount, isTransfer: row.transferAccountId != nil)
+		}
 	}
 
 	public init(_ row: ReportTransaction) {

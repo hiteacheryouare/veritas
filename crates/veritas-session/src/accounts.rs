@@ -158,6 +158,11 @@ pub fn set_off_budget(
 	off_budget: bool,
 ) -> Result<Vec<Row>, CoreError> {
 	let account = live_account(data, id)?;
+	if !off_budget && crate::valuations::has_valuations(data, id) {
+		return Err(CoreError::Invalid(
+			crate::valuations::KEEP_OFF_BUDGET.to_owned(),
+		));
+	}
 	Ok(vec![Row::Account(Account {
 		off_budget,
 		..account.clone()
@@ -333,6 +338,11 @@ pub fn close_account(
 			tombstone: true,
 			..account.clone()
 		})]);
+	}
+	if crate::valuations::needs_closing_value(data, id)? {
+		return Err(CoreError::Invalid(
+			crate::valuations::CLOSING_VALUE.to_owned(),
+		));
 	}
 	let closed = Account {
 		closed: true,

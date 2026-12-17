@@ -96,7 +96,7 @@ struct CsvMapperStep: View {
 						)) {
 							Text(CsvWords.noRole).tag(CsvRole?.none)
 							Divider()
-							ForEach(CsvWords.roles, id: \.self) { Text(CsvWords.title($0)).tag(Optional($0)) }
+							ForEach(model.roles, id: \.self) { Text(CsvWords.title($0)).tag(Optional($0)) }
 						}
 						.labelsHidden()
 						.frame(width: 190)

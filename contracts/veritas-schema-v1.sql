@@ -28,7 +28,9 @@ CREATE TABLE IF NOT EXISTS veritas_account_meta (
 	loan_payment INTEGER CHECK (loan_payment >= 0),
 	loan_payment_day INTEGER CHECK (loan_payment_day BETWEEN 1 AND 31),
 	lender TEXT,
-	label TEXT
+	label TEXT,
+	-- docs/finance/valuations.md VAL-12.1. NULL is off.
+	valuation_cadence TEXT CHECK (valuation_cadence IN ('off', 'monthly', 'quarterly', 'yearly'))
 );
 
 -- R-GOAL-*, docs/finance/debt.md DEBT-8. status moves forward, except an explicit Reopen (DEBT-8.2).
@@ -154,6 +156,25 @@ CREATE TABLE IF NOT EXISTS veritas_import_source (
 	external_id TEXT,
 	fingerprint TEXT,
 	batch_id TEXT NOT NULL
+);
+
+-- D88, docs/finance/valuations.md VAL-11: every value stated for an asset, so a
+-- re-import restores the history. Each valuation whose change is not zero is
+-- also a transaction with the note 'Veritas value update' (VAL-11.2), whose id is
+-- exported_id: the valuation's own id until release is raised (VAL-11.5).
+-- needs_review and previous_value carry VAL-11.4's flag and the value Veritas had.
+CREATE TABLE IF NOT EXISTS veritas_asset_valuation (
+	id TEXT PRIMARY KEY,
+	account_id TEXT NOT NULL,
+	date INTEGER NOT NULL,
+	value INTEGER NOT NULL,
+	source TEXT NOT NULL CHECK (source IN ('manual', 'statement', 'import')),
+	note TEXT,
+	needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0, 1)),
+	previous_value INTEGER,
+	release INTEGER NOT NULL DEFAULT 0 CHECK (release >= 0),
+	exported_id TEXT NOT NULL,
+	created_at INTEGER NOT NULL
 );
 
 -- D87 section 2: the AI proposal inbox. Each proposal is kept as received, and

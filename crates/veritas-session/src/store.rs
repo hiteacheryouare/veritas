@@ -41,8 +41,14 @@ impl Backend for Store {
 		Store::adopt(self)
 	}
 
+	/// An Actual file opened directly reads as Actual reads it: its value
+	/// updates are ordinary rows, and its `veritas_asset_valuation` rows are
+	/// left out so they aren't derived a second time. Valuations live in a
+	/// Veritas document.
 	fn load(&self) -> Result<Loaded, CoreError> {
-		Store::load(self)
+		let mut loaded = Store::load(self)?;
+		loaded.data.asset_valuations.clear();
+		Ok(loaded)
 	}
 
 	fn export_actual_zip(
@@ -63,7 +69,7 @@ impl Backend for Store {
 		veritas_actual::create_budget(dir, budget, today).map(|_| ())
 	}
 
-	fn import_actual_zip(zip: &Path, dir: &Path) -> Result<(), CoreError> {
+	fn import_actual_zip(zip: &Path, dir: &Path, _today: CivilDate) -> Result<(), CoreError> {
 		match veritas_actual::import_actual_zip(zip, dir)? {
 			ImportOutcome::Imported(_) => Ok(()),
 			ImportOutcome::Refused(report) => Err(CoreError::AuditFailed {

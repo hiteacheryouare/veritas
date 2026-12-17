@@ -5,11 +5,12 @@
 
 use veritas_domain::{
 	AccountId, BudgetData, CategoryId, Change, CivilDate, CoreError, ImportSource, ImportSourceRow,
-	NewAccountKind, Row, Transaction, TransactionId,
+	Money, NewAccountKind, Row, Transaction, TransactionId,
 };
 use veritas_providers::{
 	ImportInput, ImportOptions, ImportPlan, PlanContent, ProviderId, Review, ReviewContext,
-	RowAction, RowStatus, StagedTransaction, StagedTransactions, provider_for, review,
+	RowAction, RowStatus, StagedAccountKind, StagedTransaction, StagedTransactions,
+	budget_currency_check, provider_for, review,
 };
 use veritas_rules::RuleBook;
 
@@ -17,6 +18,7 @@ use crate::bus::Command;
 use crate::snapshot::SnapshotReason;
 use crate::transactions::{self, Draft, Line};
 use crate::undo_name::UndoName;
+use crate::valuations::{StatementReview, set_statement_value, statement_review};
 
 pub const OFF_BUDGET_WARNING: &str = "Rows imported into an off-budget account count as changes in its value, not as income or spending.";
 pub const LOAN_WARNING: &str = "This account is a loan. Payments you made from another account already show here as principal. Importing the lender's rows can count a payment twice, and the loan's interest is not recorded in this account.";
@@ -34,6 +36,8 @@ pub struct Preview {
 	pub review: Review,
 	pub statement: usize,
 	pub warnings: Vec<String>,
+	/// What an investment statement says the account is worth (VAL-10).
+	pub value: Option<StatementReview>,
 }
 
 impl Preview {
@@ -158,11 +162,55 @@ pub fn preview(
 		staged,
 		statement,
 	);
+	let value = staged_review(data, staged, statement, account, today)?;
 	Ok(Preview {
 		review: reviewed,
 		statement,
 		warnings: warnings(data, account, today)?,
+		value,
 		plan,
+	})
+}
+
+/// VAL-10: a statement that states a value goes only into an account that
+/// takes one, and only in the budget's currency.
+pub(crate) fn staged_review(
+	data: &BudgetData,
+	staged: &StagedTransactions,
+	statement: usize,
+	account: &AccountId,
+	today: CivilDate,
+) -> Result<Option<StatementReview>, CoreError> {
+	let Some(found) = staged.accounts.get(statement) else {
+		return Ok(None);
+	};
+	let Some(value) = &found.value else {
+		return Ok(None);
+	};
+	if found.kind == StagedAccountKind::Investment {
+		budget_currency_check(
+			found.currency.as_deref(),
+			data.format.currency_code.as_deref(),
+		)?;
+	}
+	let legs: Vec<(CivilDate, Money)> = staged
+		.rows_of(statement)
+		.map(|(_, row)| (row.date, row.amount))
+		.collect();
+	statement_review(
+		data,
+		account,
+		value.date,
+		value.value,
+		(value.start, value.end),
+		&legs,
+		today,
+	)
+	.map(|review| {
+		Some(StatementReview {
+			summed_rows: value.summed_rows,
+			..review
+		})
 	})
 }
 
@@ -192,6 +240,8 @@ pub struct TransactionImport {
 	pub now_ms: f64,
 	/// Names this import in `veritas_import_source.batch`.
 	pub batch: String,
+	/// The statement's value as the user left it in the review (VAL-10.1).
+	pub value: Option<(CivilDate, Money)>,
 }
 
 pub(crate) const CHANGED: &str =
@@ -461,6 +511,19 @@ impl Command for TransactionImport {
 				}
 				_ => {}
 			}
+		}
+		if let Some((on, value)) = self.value {
+			if shown.value.is_none() {
+				return Err(CoreError::Invalid(CHANGED.to_owned()));
+			}
+			rows.extend(set_statement_value(
+				&work,
+				&self.account,
+				on,
+				value,
+				self.today,
+				self.now_ms as i64,
+			)?);
 		}
 		if rows.is_empty() {
 			return Err(CoreError::Invalid(

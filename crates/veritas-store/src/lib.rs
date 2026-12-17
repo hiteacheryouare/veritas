@@ -58,14 +58,17 @@ mod tests {
 	#[test]
 	fn the_format_doc_names_every_table_and_column() {
 		let doc = include_str!("../../../docs/native-format.md");
-		let schemas = [include_str!("schema/v1.sql"), include_str!("schema/v2.sql")];
+		let schema: String = crate::schema::MIGRATIONS
+			.iter()
+			.map(|(_, sql)| *sql)
+			.collect();
 		for (table, _) in crate::rows::mirrored_tables() {
 			assert!(
 				doc.contains(&format!("`{table}`")),
 				"{table} isn't documented"
 			);
 		}
-		for line in schemas.iter().flat_map(|schema| schema.lines()) {
+		for line in schema.lines() {
 			let line = line.trim();
 			let Some(column) = line.split_whitespace().next() else {
 				continue;

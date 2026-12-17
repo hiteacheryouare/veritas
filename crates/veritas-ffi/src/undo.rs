@@ -87,6 +87,14 @@ impl Command {
 			Command::ReopenAccount { .. } => UndoName::ReopenAccount,
 			Command::SetLoanTerms { .. } => UndoName::EditLoanDetails,
 			Command::SetAccountType { .. } => UndoName::SetAccountType,
+			Command::SetAssetValue { .. } | Command::SetStatementValue { .. } => {
+				UndoName::UpdateValue
+			}
+			Command::EditAssetValue { .. } => UndoName::EditValue,
+			Command::DeleteAssetValue { .. } => UndoName::DeleteValue,
+			Command::SetAssetValueCadence { .. } => UndoName::ChangeUpdateCadence,
+			Command::UpdateAssetValues { .. } => UndoName::UpdateValues,
+			Command::CloseValuedAccount { .. } => UndoName::CloseAccount,
 			Command::RecordLoanPayment { .. } => UndoName::MoveMoney,
 
 			Command::AddTransaction { transaction }

@@ -43,4 +43,5 @@ id!(
 	ScenarioEventId,
 	LoanPaymentPartId,
 	ProposalId,
+	ValuationId,
 );

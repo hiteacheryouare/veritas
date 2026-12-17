@@ -31,12 +31,12 @@ pub use csv_export::CsvExport;
 pub use error::ImportError;
 pub use export_common::UtcInstant;
 pub use json::{EXPORT_VERSION, JsonExport, JsonImport};
-pub use ofx::OfxImport;
+pub use ofx::{OfxImport, StatementValue, budget_currency_check, investment_value};
 pub use ofx_export::OfxExport;
 pub use plan::{
 	Correction, CorrectionAction, CsvRowMeta, DateOrder, ImportPlan, LedgerBalance, Loss, LossKind,
 	MAX_REJECTED_SAMPLE, OpenDecision, PlanContent, RejectedRow, StagedAccount, StagedAccountKind,
-	StagedSplit, StagedTransaction, StagedTransactions,
+	StagedSplit, StagedTransaction, StagedTransactions, StagedValue,
 };
 pub use qif::QifImport;
 pub use review::{

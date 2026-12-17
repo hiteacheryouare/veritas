@@ -2,7 +2,7 @@ use veritas_domain::{
 	Account, AccountId, AccountMeta, AccountMetaRow, BudgetData, Category, CategoryGroup,
 	CategoryGroupId, CategoryId, CategoryKind, CategoryMapping, CategoryMeta, CategoryMetaRow,
 	CivilDate, CoreError, Money, NewAccount, NewAccountKind, Payee, PayeeId, PayeeMapping, Row,
-	SplitRole, Transaction, TransactionId,
+	SplitRole, Transaction, TransactionId, ValuationCadence,
 };
 
 use crate::audit::TAX_BUCKETS;
@@ -214,6 +214,7 @@ pub fn plan_new_account(
 					loan_payment_day: terms.payment_day,
 					lender: terms.lender,
 					label: Some(account.kind.label().code().to_owned()),
+					valuation_cadence: ValuationCadence::for_label(account.kind.label()),
 				}
 			},
 		}),

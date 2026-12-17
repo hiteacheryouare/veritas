@@ -20,6 +20,7 @@ mod scenario;
 mod sha256;
 mod store;
 mod text;
+mod valuation;
 
 pub use account_label::AccountLabel;
 pub use bank_logos::{BankLogo, BankLogoKind, bank_logo, bank_logos, search_bank_logos};
@@ -30,7 +31,7 @@ pub use change::{
 	NextDateReset, Note, PayeeMapping, Record, Retired, Row, ScenarioRow, ScheduleJsonPathsRow,
 	ScheduleMetaRow, Setting, TaxTag, TransactionMetaRow,
 };
-pub use change::{GoalRemoval, MigrationAppliedRow, WidgetOverrideRow};
+pub use change::{AssetValuationRow, GoalRemoval, MigrationAppliedRow, WidgetOverrideRow};
 pub use currency::{CURRENCIES, Currency, currency};
 pub use date::{CivilDate, YearMonth};
 pub use error::{CoreError, ReadOnlyReason};
@@ -55,4 +56,10 @@ pub use store::{Store, StoreTransaction};
 pub use text::{
 	MAX_EMOJI_BYTES, MAX_SYMBOL_CHARS, is_goal_icon, is_js_whitespace, is_single_emoji,
 	is_symbol_name,
+};
+pub use valuation::{
+	AssetValuation, DerivedRow, RealRow, VALUE_UPDATE_NOTE, ValuationCadence, ValuationSource,
+	ValueUpdates, anchor, applies_to, balance_on, dematerialize, derive, derive_rows,
+	derived_transaction, due_date, eligible, exported_id, is_overdue, materialize, real_rows,
+	valuations_of,
 };

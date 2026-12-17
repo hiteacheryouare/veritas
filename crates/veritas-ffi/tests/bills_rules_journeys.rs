@@ -2101,7 +2101,7 @@ fn a_tracking_budget_opened_read_only_shows_its_goals_and_bills_and_stays_as_it_
 			.collect();
 		for query in [
 			"SELECT quote(id) || quote(status) || quote(closed_month) FROM goals ORDER BY id",
-			"SELECT quote(schedule_id) || quote(paused) FROM schedule_meta ORDER BY schedule_id",
+			"SELECT quote(schedule_id) || quote(paused) FROM bills ORDER BY schedule_id",
 		] {
 			rows.extend(
 				db.prepare(query)

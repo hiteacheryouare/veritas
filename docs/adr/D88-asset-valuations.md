@@ -84,11 +84,11 @@ The OFX importer adds positions and cash into one value for the statement's end 
 | Phase | Ships | Daily-drivable because |
 |---|---|---|
 | 1 | `docs/finance/valuations.md` signed off by an independent Fred; no code | Spec only |
-| 2 | Native `asset_valuation`, derived rows and the adapter mapping, after D85 Phase C's account-treatment step | Existing hand-typed adjustments keep working as CLS-4 row 11 |
-| 3 | Update value, the history chart, cadence (defaults by label), and Update all values | Additive |
-| 4 | Statement import through D86 | Additive |
+| 2 | Native `asset_valuation`, derived rows and the adapter mapping, after D85 Phase C's account-treatment step. **Landed** with D85 Phase C: native table `asset_valuations` (migration 7), side table `veritas_asset_valuation` ([actual-format.md](../actual-format.md) §3.12) | Existing hand-typed adjustments keep working as CLS-4 row 11 |
+| 3 | Update value, the history chart, cadence (defaults by label), and Update all values. **Landed**: the Update value sheet, value history with its cadence, the "Last updated" badge, graph markers, Update all values, the closing value, the balance sheet caption, the Net worth footnote, the forecast note and Wrapped's line | Additive |
+| 4 | Statement import through D86. **Landed**: an OFX or QFX investment statement's value fills the Update value sheet for review and saves with source `statement`. Imported through D86, the statement brings its deposit and withdrawal legs and its value in one undo step (VAL-10.5), and a brokerage CSV sets the value from an account or position value column (CSV-4.12) | Additive |
 
-Follow-ups outside this PR, once accepted: the `veritas_asset_valuation` side table in `docs/actual-format.md` §3.12 and the schema contract, and oracle fixtures for VT-16.
+The `veritas_asset_valuation` side table is in `docs/actual-format.md` §3.12 and the schema contract.
 
 ## Decisions (Ryan, 2026-12-05)
 

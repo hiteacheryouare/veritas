@@ -356,6 +356,7 @@ pub fn matching(budget: &BudgetData, rule: &Rule) -> Result<Vec<TransactionId>, 
 	let mut found = Vec::new();
 	for transaction in budget.transactions.values() {
 		let alive = !transaction.tombstone
+			&& !budget.value_updates.contains_key(&transaction.id)
 			&& match &transaction.split {
 				SplitRole::Parent => false,
 				SplitRole::Child { parent } => {

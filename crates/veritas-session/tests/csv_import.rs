@@ -210,6 +210,7 @@ impl World {
 			today: today(),
 			now_ms: NOW_MS,
 			batch: batch.to_owned(),
+			value: None,
 		}
 	}
 
@@ -818,6 +819,7 @@ fn ofx_import(world: &mut World, file: &str, batch: &str) -> Result<(), CoreErro
 		today: today(),
 		now_ms: NOW_MS,
 		batch: batch.to_owned(),
+		value: None,
 	};
 	world.session.perform(&command).map(|_| ())
 }

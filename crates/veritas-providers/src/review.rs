@@ -181,6 +181,7 @@ pub fn review(ctx: &ReviewContext<'_>, plan: &StagedTransactions, account: usize
 		.transactions
 		.values()
 		.filter(|t| !t.tombstone && t.starting_balance && &t.account == target)
+		.filter(|t| !data.value_updates.contains_key(&t.id))
 		.map(|t| t.date)
 		.min();
 
@@ -375,6 +376,7 @@ fn assign_matches(
 			|| row.starting_balance
 			|| adjustment
 			|| data.import_sources.contains_key(&row.id)
+			|| data.value_updates.contains_key(&row.id)
 		{
 			continue;
 		}
@@ -707,5 +709,38 @@ fn losses(
 			plural(extra, "row has", "rows have")
 		),
 	);
+	if let Some(value) = statement.and_then(|s| s.value.as_ref()) {
+		push(
+			LossKind::InsideEntries,
+			value.inside,
+			format!(
+				"{} inside the account {} not imported.",
+				plural(value.inside, "entry", "entries"),
+				if value.inside == 1 { "was" } else { "were" }
+			),
+		);
+		let moved = value.securities_transfers;
+		push(
+			LossKind::SecuritiesTransfers,
+			moved,
+			format!(
+				"{} not recorded. The change in value includes {}.",
+				plural(
+					moved,
+					"transfer of securities is",
+					"transfers of securities are"
+				),
+				if moved == 1 { "it" } else { "them" }
+			),
+		);
+		push(
+			LossKind::ShortPositions,
+			value.shorts,
+			format!(
+				"{} subtracted from the value.",
+				plural(value.shorts, "short position is", "short positions are")
+			),
+		);
+	}
 	out
 }

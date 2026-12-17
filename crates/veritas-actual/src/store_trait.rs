@@ -104,6 +104,11 @@ impl StoreTransaction for Writer<'_> {
 				delta.before.as_ref().and_then(|row| row.value.as_ref()),
 				delta.after.as_ref().and_then(|row| row.value.as_ref()),
 			),
+			Change::AssetValuation(delta) => self.put_asset_valuation(
+				&delta.key,
+				delta.before.as_ref().and_then(|row| row.value.as_ref()),
+				delta.after.as_ref().and_then(|row| row.value.as_ref()),
+			),
 			Change::AccountMeta(delta) => self.put_account_meta(
 				&delta.key,
 				delta.before.as_ref().map(|row| &row.meta),

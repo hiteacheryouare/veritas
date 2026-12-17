@@ -156,6 +156,8 @@ public enum CsvWords {
 		case .accountMask: "Account number"
 		case .parentCategory: "Parent category"
 		case .owner: "Owner"
+		case .accountValue: "Account value"
+		case .positionValue: "Position value"
 		}
 	}
 
@@ -163,6 +165,9 @@ public enum CsvWords {
 		.date, .amount, .debit, .credit, .direction, .payee, .originalPayee, .memo, .category, .parentCategory, .account, .accountMask,
 		.balance, .tags, .id, .status, .excluded, .recurring, .kind, .owner
 	]
+
+	/// CSV-4.12: offered only when the file goes into a valued account.
+	public static let valueRoles: [CsvRole] = [.accountValue, .positionValue]
 
 	public static func title(_ format: CsvDateFormat) -> String {
 		switch format {
@@ -209,6 +214,8 @@ public enum CsvWords {
 		case .noDateFormat: "Choose how the dates are written."
 		case .noAccount: "Choose the column that holds the account name."
 		case .directionWithoutAmount: "A debit or credit marker needs an amount column."
+		case .twoValueColumns: "Use one value column, not both."
+		case .valueWithAccounts: "A value column sets one account's value, so it can't be used with an account column."
 		}
 	}
 

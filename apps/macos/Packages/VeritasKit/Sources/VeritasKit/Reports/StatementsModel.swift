@@ -50,12 +50,15 @@ public struct StatementLine: Identifiable, Hashable, Sendable {
 	/// Headings have none.
 	public let amount: Int64?
 	public let style: Style
+	/// A muted line under the title: a valued account's "Updated {date}" (VAL-5.3).
+	public let caption: String?
 
-	public init(id: String, title: String, amount: Int64? = nil, style: Style) {
+	public init(id: String, title: String, amount: Int64? = nil, style: Style, caption: String? = nil) {
 		self.id = id
 		self.title = title
 		self.amount = amount
 		self.style = style
+		self.caption = caption
 	}
 }
 
@@ -337,7 +340,7 @@ public final class StatementsModel {
 				let name = section.groupName ?? ungrouped
 				lines.append(StatementLine(id: "\(id).group.\(group)", title: name, style: .group))
 				for account in section.accounts {
-					lines.append(StatementLine(id: "account.\(account.accountId)", title: accountTitle(account), amount: account.amount, style: .line))
+					lines.append(StatementLine(id: "account.\(account.accountId)", title: accountTitle(account), amount: account.amount, style: .line, caption: account.updatedCaption))
 				}
 				if section.accounts.count > 1 {
 					lines.append(StatementLine(id: "\(id).subtotal.\(group)", title: "Total \(lowercasedFirstWord(name))", amount: section.total, style: .subtotal))
@@ -389,6 +392,25 @@ public final class StatementsModel {
 			+ section("expenses", "Expenses", statement.expenses, total: statement.totalExpenses, totalTitle: "Total expenses")
 			+ [StatementLine(id: "netIncome", title: "Net income", amount: statement.netIncome.total, style: .grand)]
 	}
+
+	/// VAL-5.4 and ST-1.6: an owner's equity line lists its rows. Opening and
+	/// closing equity are balances, so they don't drill.
+	public func drilldown(_ line: StatementLine) -> DrilldownModel? {
+		guard kind == .ownersEquity, let equityLine = Self.equityLines[line.id] else { return nil }
+		let drill = ReportDrill.ownersEquity(first: period.first.firstDay, last: period.last.lastDay, line: equityLine)
+		return DrilldownModel(workspace: workspace, title: line.title, drill: drill)
+	}
+
+	/// The ids of the lines `drilldown` opens.
+	public var drillableLines: Set<String> {
+		kind == .ownersEquity ? Set(Self.equityLines.keys) : []
+	}
+
+	private nonisolated static let equityLines: [String: EquityLine] = [
+		"netIncome": .netIncome, "capitalizedTransfers": .capitalizedTransfers, "startingBalances": .startingBalances,
+		"reconciliationAdjustments": .reconciliationAdjustments, "revaluations": .revaluations,
+		"unpairedTransfers": .unpairedTransfers, "inTransit": .inTransit
+	]
 
 	/// ST-4: opening equity, the seven reconciling lines and closing equity.
 	/// Net income and the capitalized transfers line always show; the other

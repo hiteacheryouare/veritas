@@ -292,6 +292,21 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64
 	/// End-of-day balances for the register's chart, and the change over the range.
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory
+	/// VAL-6.2: the account's stated values, oldest first.
+	func assetValues(_ accountID: String) async throws -> [AssetValue]
+	/// VAL-12: whether the account takes a value, its cadence and its badge.
+	func assetValueStatus(_ accountID: String, today: String) async throws -> AssetValueStatus
+	/// VAL-12.4: the accounts past their update date. Writes nothing.
+	func overdueAssetValues(today: String) async throws -> [AssetValueStatus]
+	/// VAL-8.4: the valued accounts a saved row leaves below 0, one prompt each, source first.
+	func valueBelowZero(_ transactionID: String) async throws -> [ValueBelowZero]
+	/// VAL-8.3 and VAL-2.7: what saving a value would do. Refuses as saving would.
+	func assetValuePreview(_ accountID: String, date: String, value: Int64, editing: String?, today: String) async throws -> AssetValuePreview
+	func assetValueDeletePreview(_ valueID: String, today: String) async throws -> AssetValueDelete
+	/// VAL-10: an OFX investment statement's value for the account. Writes nothing.
+	func assetStatementValue(_ accountID: String, file: Data, today: String) async throws -> AssetStatementValue
+	/// VAL-5.7's footnote and VAL-7.2's forecast note.
+	func assetValueNotes(today: String) async throws -> AssetValueNotes
 	/// Every tag, most used first.
 	func tags() async throws -> [TagSummary]
 	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion?
@@ -571,6 +586,33 @@ public extension BudgetSession {
 
 	func aiSnapshot(_ options: AiSnapshotOptions, today: String, asOf: String) async throws -> AiSnapshotExport {
 		throw FfiError.Invalid(message: "This session has no snapshot.")
+	}
+
+	/// Test sessions with no valued accounts value nothing.
+	func assetValues(_ accountID: String) async throws -> [AssetValue] { [] }
+
+	func assetValueStatus(_ accountID: String, today: String) async throws -> AssetValueStatus {
+		AssetValueStatus(accountId: accountID, accountName: "", eligible: false, cadence: .off, latestValue: nil, latestDate: nil, dueDate: nil, overdue: false, badge: nil)
+	}
+
+	func overdueAssetValues(today: String) async throws -> [AssetValueStatus] { [] }
+
+	func valueBelowZero(_ transactionID: String) async throws -> [ValueBelowZero] { [] }
+
+	func assetValuePreview(_ accountID: String, date: String, value: Int64, editing: String?, today: String) async throws -> AssetValuePreview {
+		throw FfiError.Invalid(message: "This session has no asset values.")
+	}
+
+	func assetValueDeletePreview(_ valueID: String, today: String) async throws -> AssetValueDelete {
+		AssetValueDelete(prompt: nil, effect: nil)
+	}
+
+	func assetValueNotes(today: String) async throws -> AssetValueNotes {
+		AssetValueNotes(netWorthFootnote: nil, forecastNote: nil)
+	}
+
+	func assetStatementValue(_ accountID: String, file: Data, today: String) async throws -> AssetStatementValue {
+		throw FfiError.Invalid(message: "This session reads no statements.")
 	}
 
 	func budgetId() async throws -> String? { nil }

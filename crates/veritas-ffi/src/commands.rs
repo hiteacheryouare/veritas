@@ -358,6 +358,64 @@ pub enum Command {
 		account_id: String,
 		label: String,
 	},
+	/// v63, VAL-2 and VAL-12.4: states the asset's value at the end of
+	/// `date`. A value already on that date is replaced, keeping its history
+	/// entry. The first value on an account whose kind is unset sets it to
+	/// Asset in the same step. `Invalid` with VAL-2's text for a budget
+	/// account, a closed one, one that can't be valued, a future date, a
+	/// value below 0 or a date before the account's first entry.
+	SetAssetValue {
+		account_id: String,
+		date: String,
+		value: i64,
+		note: Option<String>,
+		today: String,
+	},
+	/// v63, VAL-10.3: a statement's value (source `statement`), after its
+	/// review. It replaces a value on the same date; the same value from a
+	/// statement on that date again changes nothing. Refused as
+	/// `setAssetValue` is.
+	SetStatementValue {
+		account_id: String,
+		date: String,
+		value: i64,
+		today: String,
+	},
+	/// v63, VAL-2.7: changes a value's date, amount or note as one edit.
+	/// Moving it onto another value's date replaces that one.
+	EditAssetValue {
+		value_id: String,
+		date: String,
+		value: i64,
+		note: Option<String>,
+		today: String,
+	},
+	/// v63, VAL-3.4: deleting the opening value keeps its amount as a real
+	/// starting balance when anything else depends on it
+	/// (`assetValueDeletePreview` says so first).
+	DeleteAssetValue {
+		value_id: String,
+	},
+	/// v63, VAL-12.1.
+	SetAssetValueCadence {
+		account_id: String,
+		cadence: crate::valuations::ValueCadence,
+	},
+	/// v63, VAL-12.4: one value today per account, as one undo step. Leave
+	/// skipped and blank rows out.
+	UpdateAssetValues {
+		values: Vec<crate::valuations::AccountValue>,
+		today: String,
+	},
+	/// v63, VAL-2.6: the closing value, then the close, as one undo step.
+	/// `closeAccount` refuses a valued account whose balance isn't 0 with
+	/// "Enter its value on the closing date (0 if gone)."; this is the way.
+	CloseValuedAccount {
+		account_id: String,
+		date: String,
+		value: i64,
+		today: String,
+	},
 	/// v9. R-DEBT-1: replaces the terms; a `nil` field clears it.
 	SetLoanTerms {
 		account_id: String,
@@ -659,6 +717,9 @@ pub enum Command {
 		choices: Vec<crate::ImportChoice>,
 		mark_cleared: bool,
 		confirm_currency: bool,
+		/// v63. The statement's value as the review left it (VAL-10.1),
+		/// written in the same step as the rows.
+		value: Option<crate::ImportValue>,
 	},
 	/// v48. Writes a CSV as the review showed it (`Session.csvImportPreview`):
 	/// the rows as chosen, and the categories and accounts the choices create,
@@ -670,6 +731,8 @@ pub enum Command {
 		choices: Vec<crate::ImportChoice>,
 		mark_cleared: bool,
 		batch: String,
+		/// v63. The value column's value as the review left it (CSV-4.12).
+		value: Option<crate::ImportValue>,
 	},
 	/// v48. Links every pair as `makeTransfer` does, or none: a pair that is no
 	/// longer valid refuses the whole set. One undo step, "Make Transfers".
@@ -718,6 +781,16 @@ impl veritas_session::Command for Command {
 	}
 
 	fn undo_name(&self, data: &BudgetData) -> Option<veritas_session::UndoName> {
+		if let Command::SetAssetValue { account_id, .. }
+		| Command::SetStatementValue { account_id, .. } = self
+			&& data
+				.account_meta
+				.get(&AccountId::new(account_id.as_str()))
+				.and_then(|meta| meta.kind)
+				.is_none()
+		{
+			return Some(veritas_session::UndoName::SetAccountType);
+		}
 		Some(self.undo_kind(|payee_id| {
 			data.payees
 				.get(&PayeeId::new(payee_id))
@@ -1193,12 +1266,14 @@ impl Command {
 				choices,
 				mark_cleared,
 				confirm_currency,
+				value,
 			} => {
 				let import = crate::imports::transaction_import(
 					request,
 					choices,
 					*mark_cleared,
 					*confirm_currency,
+					value.as_ref(),
 				)?;
 				veritas_session::Command::plan(&import, data)
 			}
@@ -1207,9 +1282,15 @@ impl Command {
 				choices,
 				mark_cleared,
 				batch,
+				value,
 			} => {
-				let import =
-					crate::csv_imports::csv_import(request, choices, *mark_cleared, batch)?;
+				let import = crate::csv_imports::csv_import(
+					request,
+					choices,
+					*mark_cleared,
+					batch,
+					value.as_ref(),
+				)?;
 				veritas_session::Command::plan(&import, data)
 			}
 			Command::MakeTransfers { pairs } => crate::csv_imports::make_transfers(data, pairs),
@@ -1380,6 +1461,70 @@ impl Command {
 			Command::SetLoanTerms { account_id, terms } => {
 				crate::money::set_loan_terms(data, account_id, terms)
 			}
+			Command::SetAssetValue {
+				account_id,
+				date,
+				value,
+				note,
+				today,
+			} => crate::valuations::set_value(
+				data,
+				account_id,
+				date,
+				*value,
+				note.as_deref(),
+				today,
+				now_ms() as i64,
+			),
+			Command::SetStatementValue {
+				account_id,
+				date,
+				value,
+				today,
+			} => crate::valuations::set_statement_value(
+				data,
+				account_id,
+				date,
+				*value,
+				today,
+				now_ms() as i64,
+			),
+			Command::EditAssetValue {
+				value_id,
+				date,
+				value,
+				note,
+				today,
+			} => crate::valuations::edit_value(data, value_id, date, *value, note.as_deref(), today),
+			Command::DeleteAssetValue { value_id } => veritas_session::valuations::delete_value(
+				data,
+				&veritas_domain::ValuationId::new(value_id.as_str()),
+				now_ms() as i64,
+			),
+			Command::SetAssetValueCadence {
+				account_id,
+				cadence,
+			} => veritas_session::valuations::set_cadence(
+				data,
+				&AccountId::new(account_id.as_str()),
+				(*cadence).into(),
+			),
+			Command::UpdateAssetValues { values, today } => {
+				crate::valuations::update_all(data, values, today, now_ms() as i64)
+			}
+			Command::CloseValuedAccount {
+				account_id,
+				date,
+				value,
+				today,
+			} => crate::valuations::close_with_value(
+				data,
+				account_id,
+				date,
+				*value,
+				today,
+				now_ms() as i64,
+			),
 			Command::RecordLoanPayment { payment } => {
 				crate::money::record_loan_payment(data, payment, now_ms())
 			}

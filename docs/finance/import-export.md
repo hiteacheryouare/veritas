@@ -68,7 +68,7 @@ Scope: OFX/QFX and QIF transaction import into one existing account (IMP), and t
 
 ## IMP-8 Which statements and which account
 
-- **IMP-8.1** **Accepted statement types.** `STMTRS` and `CCSTMTRS`, and QIF `!Type:Bank`, `Cash`, `CCard`, `Oth A` and `Oth L`. Refused with a message that names the type: `INVSTMTRS` (investment), `LOANSTMTRS` (OFX 2.2, section 11.4.5) and QIF `!Type:Invst`. A brokerage statement feeds D88's valuations (VAL-1), which are not built, and its cash legs are not imported on their own. Nothing is imported from a refused statement.
+- **IMP-8.1** **Accepted statement types.** `STMTRS`, `CCSTMTRS` and `INVSTMTRS`, and QIF `!Type:Bank`, `Cash`, `CCard`, `Oth A` and `Oth L`. An `INVSTMTRS` goes only into an account that takes a value (VAL-2.1): its cash legs are staged and its value is reviewed as VAL-10 says. Refused with a message that names the type: `LOANSTMTRS` (OFX 2.2, section 11.4.5) and QIF `!Type:Invst`. Nothing is imported from a refused statement.
 - **IMP-8.2** **One statement per import.** The rows go into the target account whatever account id the file carries. A file with several statements makes the user pick one, and the others are counted and not imported (L12). The file's account id is shown only masked to its last four characters and is never logged.
 - **IMP-8.3** **Currency.** Every `TRNAMT` is in the statement's `CURDEF`. If `CURDEF` differs from the budget's currency, the plan blocks the import until the user confirms "This file is in {file currency} and this budget is in {budget currency}. Amounts are imported as written, without conversion." Without that confirmation nothing is imported. A budget with no currency code, or a file with no `CURDEF`, has nothing to compare and is not blocked. `CURRENCY` and `ORIGCURRENCY` aggregates are ignored, never converted, and counted (L13).
 - **IMP-8.4** **Any account type is allowed, with a plain warning where the books will not read the way a user may expect.** The warnings are in the plan and the user sees them. They do not stop the import.
@@ -103,7 +103,10 @@ Counts, shown before anything is written. A line with a count of 0 is not shown.
 | L14 | "{n} rows had a transaction type (such as interest, fee or transfer) that was not kept." ("1 row had a transaction type ...") Counts rows whose `TRNTYPE` is anything other than `DEBIT` or `CREDIT`. The type is never used to decide a sign or a category (IMP-2.1, CLS-3.4). | IMP-2.2 |
 | L15 | "{n} rows have bank fields (merchant codes, payee addresses) that Veritas doesn't keep." ("1 row has ...") Counts rows with `SIC` or a `PAYEE` aggregate. | IMP-3.7 |
 | L16 | "{n} memorized transactions were left out." ("1 memorized transaction was left out.") QIF only. | IMP-8.1 |
-| L17 | "{n} investment statements were left out. Veritas imports bank and credit-card statements only." ("1 investment statement was left out. ...") The same for loan statements ("{n} loan statements were left out. ..."). | IMP-8.1 |
+| L17 | "{n} loan statements were left out. Veritas imports bank, credit-card and investment statements only." ("1 loan statement was left out. ..."). | IMP-8.1 |
+| L18 | "{n} entries inside the account were not imported." ("1 entry inside the account was not imported.") An investment statement's entries other than its cash legs, except transfers of securities. | VAL-10.5 |
+| L19 | "{n} transfers of securities are not recorded. The change in value includes them." ("1 transfer of securities is not recorded. The change in value includes it.") | VAL-10.5 |
+| L20 | "{n} short positions are subtracted from the value." ("1 short position is subtracted from the value.") | VAL-10.8 |
 
 Already-imported rows and matched rows are reported as their own counts, not as losses. The review sheet says "{n} rows were imported before and are left out." and "{n} rows match entries you made and are left out." ("1 row was imported before and is left out." and "1 row matches an entry you made and is left out."), so a false match cannot hide.
 

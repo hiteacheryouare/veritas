@@ -218,6 +218,7 @@ fn add_goal_scenario_and_meta(
 			loan_payment_day: Some(15),
 			lender: Some("Fernwood Credit Union".to_owned()),
 			label: Some("mortgage".to_owned()),
+			..Default::default()
 		},
 	);
 	data.transaction_meta.insert(

@@ -33,7 +33,7 @@ What is reused and not repeated: IMP-3.1 (an imported row is an ordinary row), I
 
 ## CSV-3 What is required
 
-- **CSV-3.1** **Required roles:** a date column, and either one amount column or both a debit and a credit column. Everything else is optional: payee, original payee, memo, category, balance, tags, id. For app CSVs the account column is also required (CSV-9).
+- **CSV-3.1** **Required roles:** a date column, and either one amount column or both a debit and a credit column. Everything else is optional: payee, original payee, memo, category, balance, tags, id. For app CSVs the account column is also required (CSV-9). A file mapped into a valued account may instead set a value role (CSV-4.12) with no amount column, or both.
 - **CSV-3.2** **The mapper cannot continue** until the required roles are set, a date format is chosen (CSV-4.1), and the user has seen the preview. The preview shows the first 10 readable rows with the final date and the final signed amount, the count of rows that cannot be read with the first reasons, and **money in** and **money out** totals for the whole file in stored integers formatted as money. **Money in** is the sum of the positive amounts. **Money out** is the sum of the negative amounts with the minus sign dropped, so it is a positive total: a file with rows `-450` and `+250000` shows money in 250000 and money out 450. The same holds wherever money out is shown (CSV-7.1, CSV-9.5, CSV-12). A column can have only one role. A role can have only one column.
 - **CSV-3.3** **A mapping the user has not confirmed is never applied.** A pre-filled mapping (CSV-9.4) or a matched saved mapping (CSV-6.2) is a proposal. The user presses Continue after the preview. Nothing is written before the plan review of IMP-1 and D86 section 1.
 
@@ -64,6 +64,11 @@ What is reused and not repeated: IMP-3.1 (an imported row is an ordinary row), I
   - The value is stored at 2 implied decimals in every currency (CLS-12.15): a yen file amount `-1500` is `-150000`. The magnitude limit of `amount.rs` (`MAX_MINOR`, 2^51 - 1) applies, and a larger value is a refused row.
 - **CSV-4.10** **Zero amounts** are imported as given. They change no balance and are not a loss.
 - **CSV-4.11** **No multiplier.** Actual's multiplier field is a float (`utils.ts:214`, `:262`). Veritas has none.
+- **CSV-4.12** **Value roles** (VAL-10.1). Offered only when the target is a valued account (off budget, kind Asset). One value column at most, and not in an app CSV with an account column.
+  - **Account value:** the account's whole value, repeated on its rows. The rows on the latest date are read, blanks ignored. At least one is needed ("The value column has no value in it."), and all must agree, else "The value column has different values on {Mon d, yyyy}." (or "The value column has different values." with no date column).
+  - **Position value:** one position per row. The cells on the latest date are summed, or every row when there is no date column. A cell that isn't an amount reads "The value column has a cell that isn't an amount on row {n}." A negative cell is kept. A negative total is refused with the VAL-2.5 reason.
+  - The date column is not required. With no date the user types the value's date; it does not default to today. A value role with no amount column stages no rows.
+  - The review shows "Value on {date}: {amount}" as an editable field, with ", the sum of {n} rows." for position values. It saves one `statement` valuation in the same undo step as the rows.
 
 ## CSV-5 Payee, memo, category and tags columns
 

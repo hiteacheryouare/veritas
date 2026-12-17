@@ -1,9 +1,54 @@
-# FFI surface (contract v62)
+# FFI surface (contract v63)
 
 `veritas-ffi` is the only crate the apps link. It exports with UniFFI proc macros, and `cargo xtask bindings` generates the Swift module `VeritasCore`, with its C module `VeritasCoreFFI`, into `apps/macos/Packages/VeritasKit`. Swift never sees SQL, Actual column names or business rules (PLAN §6.1, Appendix C).
 
 ## Changelog
 
+<!-- v63 begin (D85 Phase C, D88: native model and asset valuations) -->
+- **v63:** The Veritas-shaped native model (D85 Phase C) and asset valuations (D88, `docs/finance/valuations.md`). Built on v62. Additive: every new record field has a default, and `schema_version` stays.
+  - **Native schema 7.** A `.veritas` document now carries schema version 7 (version 2 is v62's inbox) (`docs/native-format.md`). Opening an older one for editing takes a `versionChange` snapshot and then migrates it. `loadDocumentReadOnly` on an older document migrates only its private working copy, takes no snapshot, and writes nothing to the document. A read-only `Session.open` of an older working copy is refused until it has been opened for editing once.
+  - **Commands, each one undo step.**
+    - `setAssetValue(accountId, date, value, note, today)` ("Update Value") states the value at the end of `date`. A value already on that date is replaced and keeps its id. The first value on a kind-unset account also sets its kind to Asset. Refusals use VAL-2's text, word for word: "Budget accounts take their balance from transactions. Use Reconcile.", "This account is closed.", "Set the account type first.", "A value can't be dated in the future.", "A value can't be below 0." and "This account has no entries before {date}.".
+    - `editAssetValue(valueId, date, value, note, today)` ("Edit Value") changes date, value and note as one edit. Moving a value onto another value's date replaces that one.
+    - `deleteAssetValue(valueId)` ("Delete Value"). Deleting the opening value, while anything else is on the account, writes a real starting-balance row of the same amount (VAL-3.4).
+    - `setAssetValueCadence(accountId, cadence)` ("Change Update Cadence").
+    - `updateAssetValues(values: [AccountValue { accountId, value }], today)` ("Update Values") writes one value today per account. Leave out rows the person skipped or left blank.
+    - `closeValuedAccount(accountId, date, value, today)` ("Close Account") writes the closing value, then closes the account. The date must be on or after the later of the last entry and the latest value.
+    - `setStatementValue(accountId, date, value, today)` ("Update Value") saves a reviewed statement value with source `statement` (VAL-10.3). It replaces a value on the same date. The same statement value on that date again changes nothing and adds no undo step. Refused as `setAssetValue` is.
+  - **Refusals added to existing commands.**
+    - `closeAccount` on a valued account whose balance isn't 0: "Enter its value on the closing date (0 if gone)."
+    - Moving a valued account on budget (`setAccountOffBudget` with `offBudget: false`, and `offBudgetFlipPreview`): "This account has a value history. Remove it first or keep the account off budget."
+    - `setAccountType` with a loan label on a valued account, the upgrade wizard's Apply included: "This account has a value history. Remove it first." `AccountTypeInfo.choices` offers only the five asset labels for such an account.
+    - Any edit or delete of a value-update row: "This row is a value update. Change the account's value instead."
+  - **Reads.**
+    - `assetValues(accountId) -> [AssetValue]` returns the history, oldest first, with `change` (A_i), `opening`, `needsReview` and `reviewLine` (VAL-11.4).
+    - `assetValueStatus(accountId, today) -> AssetValueStatus` returns `eligible`, `cadence`, the latest value and date, `dueDate`, `overdue` and `badge` ("Last updated {Mon d}").
+    - `overdueAssetValues(today) -> [AssetValueStatus]`. "Update all values…" shows when this isn't empty.
+    - `assetValuePreview(accountId, dateText, value, editingValueId, today) -> AssetValuePreview` returns the VAL-8.3 figures: `balanceBefore`, `value`, `change`, `moved` and `other`, plus `opening`, `replaces` and VAL-2.7's `effect` line. It refuses as the save would.
+    - `assetValueDeletePreview(valueId, today) -> AssetValueDelete` returns `prompt` and `effect`.
+    - `assetStatementValue(accountId, file: bytes, today) -> AssetStatementValue` reads an OFX or QFX investment statement (VAL-10.1): every position's market value plus AVAILCASH, summed at the file's precision and rounded once to cents, half away from zero. It returns `date` (DTASOF, else DTEND, else `nil` for the person to type), `value`, `replacesLine` ("Value on {date} changes from {old} to {new}.") and `unchanged`. It writes nothing. `Invalid` for a file with no investment statement or more than one, for "This statement is in {code}. The budget is in {code}. Nothing was imported.", and for "A value can't be below 0.".
+    - `assetValueNotes(today) -> AssetValueNotes` returns `netWorthFootnote` (VAL-5.7; today's net worth on screen only, never in a PDF or on the card) and `forecastNote` (VAL-7.2; replaces the projection's non-cash note when set).
+  - **New fields.**
+    - `RegisterRow.valueUpdate` and `assetValueId` (VAL-3.9): label the row "Value update", keep it read-only, and open the value to edit it.
+    - `SheetAccount.updatedCaption` (VAL-5.3): "Updated {date}", printed in the PDF too.
+    - `WrappedReport.changesInAssetValue` (E5, never in redacted mode) and `assetsPastUpdateAtEnd` (VAL-13.1).
+    - `AssetStatementValue.shortLine` (VAL-10.8): "{n} short positions are subtracted from the value.", or nil.
+    - `ReportTransaction.valueUpdate` (VAL-5.4): a derived row, whose payee reads "Value update" and whose notes are nil.
+  - **Statement imports with cash (VAL-10.5) and value columns (CSV-4.12).**
+    - An OFX or QFX investment statement is no longer refused by `importPreview`. Into a valued account it stages its boundary cash legs (DEP, XFER, DIRECTDEP, DIRECTDEBIT, CHECK, PAYMENT, ATM, POS, CASH, REPEATPMT, CREDIT, DEBIT) through IMP-6 like a bank statement, and `ImportPreview.statementValue` carries the value. Into a budget account it is refused with VAL-2's budget-account text. New loss lines: entries inside the account, transfers of securities, short positions.
+    - `ImportStatementValue { date, value, replacesLine, unchanged, movedLine, summedRows }`. `value` is nil when the file states none; the review then asks for one. `replacesLine` is VAL-10.3's "Value on {date} changes from {old} to {new}.", `unchanged` is true when that value is already there, `movedLine` is "Money moved in the file {a}, recorded {b}." or nil when both are 0, and `summedRows` is the count for ", the sum of {n} rows.".
+    - `CsvImportPreview.statementValue`, the same record, for a CSV mapped with `CsvRole.accountValue` or `CsvRole.positionValue`. New `CsvProblem.twoValueColumns` and `valueWithAccounts`. A value role is offered only for a valued target; with one, the date and amount roles are optional.
+    - `Command.importTransactions` and `Command.importCsv` gain `value: ImportValue?` (`ImportValue { date, value }`), the value as the review left it. It is saved with source `statement` in the same undo step as the rows ("Import Transactions"). Send nil to import rows only.
+  - **VAL-8.4 below-zero prompt.** `valueBelowZero(transactionId) -> [ValueBelowZero]` after a row is added or edited (not deleted or imported). Each `ValueBelowZero { accountId, date, message }` is one prompt, source account first: `message` is "This leaves {account} below 0. Enter its value after this transfer? (0 if it is gone.)". Buttons "Update value…" (the update sheet dated `date`) and "Continue".
+  - **Owner's equity drill-down (VAL-5.4).** `ReportDrill.ownersEquity(first, last, line: EquityLine)`, with `EquityLine` one of `netIncome`, `capitalizedTransfers`, `startingBalances`, `reconciliationAdjustments`, `revaluations`, `unpairedTransfers`, `inTransit`.
+  - **Reconcile (VAL-12.6).** On a valued account derived rows count in the cleared balance and are not locked by Finish. `Command.addReconcileAdjustment` is refused: "This account's balance is its value. Fix a difference with Update value."
+  - **Undo names.** `setAssetValue` and `setStatementValue` read "Set Account Type" when they set a kind-unset account's kind.
+    - `balanceHistory(...).change` is `nil` for an account with values (VAL-9.3).
+    - `EntityKind.assetValuation`.
+    - `AuditCheck.valueNeedsReview`, `valuationNotApplied`, `valuationNeedsAccountType`, `valueUpdateRecovered` and `unrecognizedValueUpdate` (VAL-11.3 to 11.6, 11.9).
+  - **Actual import and export.** Value-update rows round-trip through `veritas_asset_valuation` (`docs/actual-format.md` §3.12).
+  - **New accounts.** A new account made with a label gets that label's default cadence (VAL-12.3). Accounts from Actual or YNAB start `off`.
+<!-- v63 end -->
 <!-- v62 (D87 phases 2 and 3, ws/byo-ai) begins. v61 is taken by another chunk in parallel: whoever merges second renumbers this block. -->
 - **v62:** Bring your own AI, phases 2 and 3 (ADR D87, docs/finance/snapshot.md SNAP-0.8 and SNAP-7.8 to 7.15, docs/finance/proposals.md). Built on v60.
   - **Snapshot.** `AiSnapshotAmounts.percent`: no amount anywhere, each figure a share of its section's base under the amount key plus `Share` (SNAP-7.10). `AiSnapshotOptions` gains `leftOutAccountIds: [String]`, `leftOutCategoryIds: [String]` and `appendInstructions: Bool`, so the record is no longer `Copy`-like in Swift either: build it from `aiSnapshotDefaults()`. Leave-outs follow SNAP-0.8 and apply before the 2,000-row cap. `appendInstructions` appends `proposalInstructions()` to the Markdown only. The JSON gains `budgetId` and `redaction.leftOut`; the Markdown gains the budget id and an Id column in the transaction table. Breaking for Swift that builds `AiSnapshotOptions` field by field.

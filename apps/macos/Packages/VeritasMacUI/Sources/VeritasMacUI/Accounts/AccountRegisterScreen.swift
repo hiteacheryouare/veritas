@@ -29,12 +29,34 @@ struct AccountRegisterScreen: View {
 	@State private var search = ""
 	@State private var isChoosingPicture = false
 	@State private var isEditingNote = false
+	@State private var values: AssetValuesModel
+	@State private var valueEditor: AssetValueEditorModel?
+	@State private var isShowingValueHistory = false
+	@State private var deletingValue: (value: AssetValue, words: AssetValueDelete)?
 
 	init(workspace: WorkspaceModel, accountID: String, register: RegisterModel? = nil, accounts: AccountsModel? = nil) {
 		self.workspace = workspace
 		self.accountID = accountID
 		_register = State(initialValue: register ?? RegisterModel(workspace: workspace, scope: .account(accountId: accountID)))
 		_accounts = State(initialValue: accounts ?? AccountsModel(workspace: workspace))
+		_values = State(initialValue: AssetValuesModel(workspace: workspace, accountID: accountID))
+	}
+
+	/// VAL-3.9: a value update row is never retyped; it opens its value.
+	private func open(_ row: RegisterRow) {
+		if row.valueUpdate {
+			if let value = values.values.first(where: { $0.id == row.assetValueId }) { valueEditor = values.editor(value) }
+		} else if row.transferAccountId != nil, row.lines.isEmpty {
+			moving = MoveMoneyModel(workspace: workspace, fromID: accountID, editing: row)
+		} else {
+			editing = TransactionEditorModel(workspace: workspace, accountID: accountID, editing: row)
+		}
+	}
+
+	private func askToDelete(_ value: AssetValue) {
+		Task {
+			if let words = await values.deletion(value) { deletingValue = (value, words) }
+		}
 	}
 
 	private var account: AccountDetail? { accounts.account(accountID) }
@@ -42,13 +64,7 @@ struct AccountRegisterScreen: View {
 	private var notesContext: RegisterNotesContext {
 		RegisterNotesContext(
 			tags: workspace.tagDirectory,
-			edit: { row in
-				if row.transferAccountId != nil, row.lines.isEmpty {
-					moving = MoveMoneyModel(workspace: workspace, fromID: accountID, editing: row)
-				} else {
-					editing = TransactionEditorModel(workspace: workspace, accountID: accountID, editing: row)
-				}
-			},
+			edit: { row in open(row) },
 			setTagColor: { tag, color in Task { await workspace.setTagColor(tag, color) } },
 			manageTags: { workspace.perform(.manageTags) },
 			isReadOnly: register.isReadOnly
@@ -60,6 +76,16 @@ struct AccountRegisterScreen: View {
 
 	@ToolbarContentBuilder private var toolbar: some ToolbarContent {
 			ToolbarItemGroup(placement: .primaryAction) {
+				if values.canUpdate {
+					Button {
+						valueEditor = values.editor()
+					} label: {
+						Label("Update value…", systemImage: "pencil.and.list.clipboard")
+					}
+					.labelStyle(.titleAndIcon)
+					.buttonStyle(.secondary)
+					.accessibilityIdentifier("register.updateValue")
+				}
 				MoreMenu(identifier: "register.more") {
 					Button {
 						reconcile = ReconcileModel(workspace: workspace, accountID: accountID)
@@ -123,9 +149,15 @@ struct AccountRegisterScreen: View {
 					}
 				}
 				.motion(.fast, value: account == nil)
+				if values.status?.eligible == true {
+					ValueStrip(model: values) { isShowingValueHistory = true }
+				}
 				if !isEmpty {
-					BalanceGraph(history: register.history, format: register.format, isLiability: workspace.overview?.isLiability(accountID) ?? false)
-						.frame(height: 120)
+					BalanceGraph(
+						history: register.history, format: register.format, isLiability: workspace.overview?.isLiability(accountID) ?? false,
+						marked: values.markedDates, mutedAfter: values.status?.overdue == true ? values.status?.latestDate : nil
+					)
+					.frame(height: 120)
 				}
 				RegisterFilters(register: register, search: $search)
 				Explainer("Cleared means a transaction has posted at your bank. Uncleared ones haven't yet.")
@@ -134,12 +166,12 @@ struct AccountRegisterScreen: View {
 			.padding(.top, Spacing.s2)
 			.padding(.bottom, Spacing.s3)
 			RegisterTable(model: register, notes: notesContext) { row in
-				if row.transferAccountId != nil, row.lines.isEmpty {
-					moving = MoveMoneyModel(workspace: workspace, fromID: accountID, editing: row)
-				} else {
-					editing = TransactionEditorModel(workspace: workspace, accountID: accountID, editing: row)
-				}
+				open(row)
 			} delete: { rows in
+				if let update = rows.first(where: \.valueUpdate) {
+					open(update)
+					return
+				}
 				Task {
 					deletingPayments = await register.paymentsDeleted(with: rows)
 					deleting = rows
@@ -173,14 +205,59 @@ struct AccountRegisterScreen: View {
 		}
 		.sheet(item: $editing, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
 		.sheet(item: $moving) { MoveMoneySheet(model: $0) }
+		.sheet(item: $valueEditor) { editor in
+			UpdateValueSheet(model: editor, delete: editor.editing.map { value in { valueEditor = nil; askToDelete(value) } })
+		}
+		.sheet(isPresented: $isShowingValueHistory) {
+			ValueHistorySheet(model: values) { value in
+				isShowingValueHistory = false
+				valueEditor = values.editor(value)
+			} delete: { value in
+				askToDelete(value)
+			}
+		}
+		.confirmsValueDeletion($deletingValue, format: register.format) { value in
+			Task { await values.delete(value) }
+		}
 		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register)
 		.task(id: workspace.changeCount) {
 			await accounts.load()
+			await values.load()
 			await register.load()
 			await reconcile?.refresh()
 		}
 		.containerIdentifier("screen.register")
 		.accessibilityLabel(account?.name ?? "Account")
+	}
+}
+
+/// A valued account's line under the balance: its badge when past its update
+/// date, how often it asks for a value, and its history (VAL-12).
+private struct ValueStrip: View {
+	let model: AssetValuesModel
+	let history: () -> Void
+
+	var body: some View {
+		HStack(spacing: Spacing.s3) {
+			if let badge = model.status?.badge {
+				ValueBadge(text: badge)
+			} else if let date = model.status?.latestDate {
+				Text("Updated \(RegisterRow.short(date))")
+					.font(.text(.caption))
+					.foregroundStyle(.textSecondary)
+					.accessibilityIdentifier("value.updated")
+			}
+			Text("Update every")
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+			CadencePicker(model: model)
+				.controlSize(.small)
+			Button("Value History…", action: history)
+				.controlSize(.small)
+				.accessibilityIdentifier("register.valueHistory")
+			Spacer()
+		}
+		.containerIdentifier("register.values")
 	}
 }
 
@@ -287,6 +364,10 @@ struct BalanceGraph: View {
 	/// The core's placement (ST-9.1). A liability sits below zero by nature, so
 	/// below zero it is drawn in neutral ink, not the overspent red.
 	var isLiability = false
+	/// VAL-6.2: the days a value was stated get a marker.
+	var marked: Set<String> = []
+	/// VAL-6.2: an overdue account's flat stretch after this day is drawn muted.
+	var mutedAfter: String?
 	@State private var hovered: String?
 	@State private var hoveredX: CGFloat?
 	@State private var calloutSize = CGSize.zero
@@ -305,6 +386,18 @@ struct BalanceGraph: View {
 						LineMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100))
 							.foregroundStyle(Self.split(ZeroSplit.lineStop(values), above: Self.aboveLine().color, below: Self.belowLine(isLiability: isLiability).color))
 							.lineStyle(StrokeStyle(lineWidth: 1.5))
+					}
+					if let mutedAfter {
+						ForEach(history.points.filter { $0.date >= mutedAfter }, id: \.date) { point in
+							LineMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100), series: .value("Series", "muted"))
+								.foregroundStyle(Color.textTertiary)
+								.lineStyle(StrokeStyle(lineWidth: 1.5))
+						}
+					}
+					ForEach(history.points.filter { marked.contains($0.date) }, id: \.date) { point in
+						PointMark(x: .value("Day", point.date), y: .value("Balance", Double(point.balance) / 100))
+							.symbolSize(24)
+							.foregroundStyle(Color.textPrimary)
 					}
 					if let point = hoveredPoint {
 						RuleMark(x: .value("Day", point.date))

@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 use veritas_domain::{
 	Account, AccountId, AccountMeta, BudgetData, BudgetType, Category, CategoryGroup,
 	CategoryGroupId, CategoryId, CategoryKind, CategoryMeta, CivilDate, CoreError, Money, Payee,
-	PayeeId, SplitRole, Transaction, TransactionId, TransactionMeta, YearMonth, sha256_hex,
+	PayeeId, SplitRole, Transaction, TransactionId, TransactionMeta, VALUE_UPDATE_NOTE,
+	ValuationId, YearMonth, sha256_hex,
 };
 use veritas_providers::{
 	ExportOptions, ExportProvider, ExportScope, ImportInput, ImportOptions, ImportProvider,
@@ -1063,9 +1064,13 @@ fn reconciliation_and_valuation_rows_are_counted() {
 		},
 	);
 	add(&mut data, adjustment);
-	let mut valuation = row("val", "chk", day(1, 29), 75);
-	valuation.notes = Some("Veritas value update".to_owned());
+	let valuation = row("val", "chk", day(1, 29), 75);
+	data.value_updates
+		.insert(valuation.id.clone(), ValuationId::new("v1"));
 	add(&mut data, valuation);
+	let mut typed = row("typed", "chk", day(1, 30), 5);
+	typed.notes = Some(VALUE_UPDATE_NOTE.to_owned());
+	add(&mut data, typed);
 	let artifact = ofx(&data, &only(&["chk"]));
 	assert_eq!(
 		message(&artifact, LossKind::ReconciliationRowsOrdinary),
@@ -1350,7 +1355,10 @@ fn with_rows(kind: &str, n: usize) -> BudgetData {
 					},
 				);
 			}
-			"valuation" => t.notes = Some("Veritas value update".to_owned()),
+			"valuation" => {
+				data.value_updates
+					.insert(t.id.clone(), ValuationId::new(t.id.as_str()));
+			}
 			"formula" => t.payee = Some(PayeeId::new("p-formula")),
 			"long" => t.payee = Some(PayeeId::new("p-long")),
 			"bad" => t.payee = Some(PayeeId::new("p-bad")),

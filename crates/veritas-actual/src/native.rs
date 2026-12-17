@@ -44,11 +44,14 @@ pub enum DocumentImport {
 /// through the native store. Every import mints a new budget id, so the same
 /// zip imported twice gives two budgets. A file from a newer Actual imports
 /// read-write when every migration Veritas doesn't know is after Actual's
-/// additive-only cutoff (D85 section 3). The zip is only read; nothing is
-/// left at `working_copy` unless the import succeeds.
+/// additive-only cutoff (D85 section 3). Value-update rows become the
+/// valuations they came from, with the file's balances (VAL-11.3 to 11.6);
+/// `today` is the date their eligibility is judged on. The zip is only read;
+/// nothing is left at `working_copy` unless the import succeeds.
 pub fn import_actual_zip_as_document(
 	zip_path: &Path,
 	working_copy: &Path,
+	today: CivilDate,
 ) -> Result<DocumentImport, CoreError> {
 	let mut archive = BudgetArchive::open(zip_path)?;
 	let metadata = archive.metadata_bytes()?;
@@ -75,8 +78,13 @@ pub fn import_actual_zip_as_document(
 		| Access::ReadOnly(veritas_domain::ReadOnlyReason::NewerActualVersion) => {}
 		Access::ReadOnly(reason) => return Err(CoreError::ReadOnly(reason)),
 	}
-	let loaded = crate::load(&conn)?;
+	let mut loaded = crate::load(&conn)?;
 	drop(conn);
+	crate::valuations::recognize_valuations(
+		&mut loaded.data,
+		loaded.report.valuation_table,
+		today,
+	)?;
 	let audit = crate::audit(&loaded);
 	let db = std::fs::read(&db_path).map_err(|error| io_error(&db_path, &error))?;
 	let copy = WorkingCopy::create(
@@ -121,13 +129,6 @@ pub enum DocumentExport {
 	/// The produced file reads back differently from the budget, here. Nothing
 	/// was written.
 	Mismatch { entity: String },
-}
-
-/// The budget as it exports: every row derived from native state written as
-/// the transaction it exports to, with its exported id. Phase B has none yet;
-/// D88's valuation adjustments are the first.
-fn materialized(data: BudgetData) -> BudgetData {
-	data
 }
 
 /// The working copy's schedule date writes as the change log replay reads.
@@ -191,6 +192,7 @@ fn describe(entity: &EntityRef) -> String {
 		EntityRef::AccountIdentity(id) => format!("the icon of account {id}"),
 		EntityRef::CategoryEmoji(id) => format!("the emoji of category {id}"),
 		EntityRef::ImportSource(id) => format!("the import source of transaction {id}"),
+		EntityRef::AssetValuation(id) => format!("asset value {id}"),
 		EntityRef::AiProposal(id) => format!("AI proposal {id}"),
 		EntityRef::AiDecision(key) => {
 			format!(
@@ -228,7 +230,7 @@ pub fn export_document_to_actual_zip(
 	working_copy: &WorkingCopy,
 	to: &Path,
 ) -> Result<DocumentExport, CoreError> {
-	let budget = materialized(working_copy.load()?);
+	let budget = veritas_domain::materialize(working_copy.load()?)?;
 	let log = date_log(&budget, &working_copy.schedule_date_writes()?);
 	let origin_db = working_copy.origin(OriginFile::Db)?;
 	let metadata = working_copy.origin(OriginFile::Metadata)?.ok_or_else(|| {
@@ -259,10 +261,12 @@ pub fn export_document_to_actual_zip(
 	}
 	let read_back: Loaded = crate::load(&conn)?;
 	drop(conn);
-	if let Some(entity) = first_difference(&budget, &read_back.data) {
+	let mut expected = budget;
+	expected.value_updates.clear();
+	if let Some(entity) = first_difference(&expected, &read_back.data) {
 		return Ok(DocumentExport::Mismatch { entity });
 	}
-	if read_back.data != budget {
+	if read_back.data != expected {
 		return Ok(DocumentExport::Mismatch {
 			entity: "the budget".to_owned(),
 		});

@@ -59,10 +59,18 @@ private func row(_ index: UInt32, _ status: ImportRowStatus, allowed: [ImportRow
 
 private let existing = ImportExistingRow(transactionId: "typed", date: "2026-01-06", amount: -4_599, payee: nil, notes: "my note", reconciled: false)
 
-private func preview(_ rows: [ImportPreviewRow], currencyMismatch: ImportCurrencyMismatch? = nil, dateOrder: ImportDateOrder? = nil) -> ImportPreview {
+private func preview(_ rows: [ImportPreviewRow], currencyMismatch: ImportCurrencyMismatch? = nil, dateOrder: ImportDateOrder? = nil, value: ImportStatementValue? = nil) -> ImportPreview {
 	ImportPreview(
 		provider: "ofx", statements: [ImportStatement(index: 0, label: "Checking", rows: UInt32(rows.count))], statement: 0, rows: rows,
-		losses: [], warnings: [], dateOrderAssumed: dateOrder, ledgerBalance: nil, currencyMismatch: currencyMismatch, startingBalanceDate: nil
+		losses: [], warnings: [], dateOrderAssumed: dateOrder, ledgerBalance: nil, currencyMismatch: currencyMismatch, startingBalanceDate: nil,
+		statementValue: value
+	)
+}
+
+private func stated(date: String? = "2027-03-31", value: Int64? = 1_100_000) -> ImportStatementValue {
+	ImportStatementValue(
+		date: date, value: value, replacesLine: nil, unchanged: false,
+		movedLine: "Money moved in the file 150.00, recorded 50.00.", summedRows: nil
 	)
 }
 
@@ -138,13 +146,54 @@ struct ImportTransactionsModelTests {
 		model.markCleared = false
 		#expect(await model.apply())
 		let sent = try #require(session.commands.first)
-		guard case .importTransactions(let request, let choices, let markCleared, let confirmCurrency) = sent else {
+		guard case .importTransactions(let request, let choices, let markCleared, let confirmCurrency, let value) = sent else {
 			Issue.record("expected importTransactions, got \(sent)")
 			return
 		}
 		#expect(request.fileName == "january.ofx" && request.accountId == "checking" && request.today == "2026-02-01")
 		#expect(choices == [ImportChoice(row: 1, action: .attach, existing: "typed")])
 		#expect(!markCleared && !confirmCurrency)
+		#expect(value == nil)
+	}
+
+	@Test func aStatementsValueIsReviewedAndSentWithItsCashLegs() async throws {
+		let (model, session, _) = await model(preview([row(0, .new)], value: stated()))
+		let field = try #require(model.value)
+		#expect(field.label == "Value on Mar 31, 2027")
+		#expect(field.movedLine == "Money moved in the file 150.00, recorded 50.00.")
+		field.amount.type("12000")
+		#expect(await model.apply())
+		guard case .importTransactions(_, _, _, _, let value) = try #require(session.commands.first) else {
+			Issue.record("expected importTransactions")
+			return
+		}
+		#expect(value == ImportValue(date: "2027-03-31", value: 1_200_000))
+	}
+
+	@Test func aValueAloneCanBeImportedAndABlankOneSendsOnlyRows() async throws {
+		let (model, session, _) = await model(preview([], value: stated()))
+		#expect(model.canApply)
+		let field = try #require(model.value)
+		field.amount.type("")
+		#expect(!(await model.apply()))
+		#expect(model.problem == "Enter the account's value, or choose rows to import.")
+		#expect(session.commands.isEmpty)
+		field.amount.type("11000")
+		#expect(await model.apply())
+		guard case .importTransactions(_, _, _, _, let value) = try #require(session.commands.first) else { return }
+		#expect(value == ImportValue(date: "2027-03-31", value: 1_100_000))
+	}
+
+	@Test func aValueWithNoDateWaitsForTheUsersDate() async throws {
+		let (model, session, _) = await model(preview([], value: stated(date: nil)))
+		let field = try #require(model.value)
+		#expect(field.label == "Value")
+		#expect(!(await model.apply()))
+		#expect(model.problem == "Choose the date this value is for.")
+		#expect(session.commands.isEmpty)
+		field.chooseDate()
+		#expect(field.date != nil)
+		#expect(await model.apply())
 	}
 
 	@Test func aFileInAnotherCurrencyWaitsForTheUsersYes() async {

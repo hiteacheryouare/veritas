@@ -77,6 +77,11 @@ undo_names! {
 	ReopenAccount => "Reopen Account",
 	EditLoanDetails => "Edit Loan Details",
 	SetAccountType => "Set Account Type",
+	UpdateValue => "Update Value",
+	UpdateValues => "Update Values",
+	EditValue => "Edit Value",
+	DeleteValue => "Delete Value",
+	ChangeUpdateCadence => "Change Update Cadence",
 	MoveMoney => "Move Money",
 	ImportTransactions => "Import Transactions",
 	ImportFromYnab => "Import from YNAB",
@@ -243,6 +248,7 @@ mod tests {
 			"Turn",
 			"Unfavorite",
 			"Unlock",
+			"Update",
 			"Upgrade",
 		];
 		for name in UndoName::ALL {

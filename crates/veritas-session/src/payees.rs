@@ -3,7 +3,7 @@
 
 use veritas_domain::{
 	Account, AccountId, BudgetData, CategoryId, CivilDate, CoreError, Money, Payee, PayeeId,
-	PayeeMapping, Row, SplitRole, Transaction, TransactionMeta, TransactionMetaRow,
+	PayeeMapping, Row, SplitRole, Transaction, TransactionMeta, TransactionMetaRow, applies_to,
 };
 use veritas_rules::RuleBook;
 
@@ -208,6 +208,8 @@ pub fn reconciliation(
 }
 
 pub const ADJUSTMENT_NOTE: &str = "Reconciliation balance adjustment";
+pub const VALUED_ADJUSTMENT: &str =
+	"This account's balance is its value. Fix a difference with Update value.";
 
 /// The optional adjustment (reconciliation.ts:95-124): today, cleared, no
 /// payee or category, through the rules, and marked as an adjustment (CLS-5).
@@ -219,6 +221,9 @@ pub fn reconcile_adjustment(
 	today: CivilDate,
 	now_ms: f64,
 ) -> Result<Planned, CoreError> {
+	if crate::valuations::has_valuations(data, account) && applies_to(data, account) {
+		return Err(CoreError::Invalid(VALUED_ADJUSTMENT.to_owned()));
+	}
 	let difference = reconciliation(data, account, statement)?.difference;
 	if difference == Money::ZERO {
 		return Err(CoreError::Invalid(
@@ -270,6 +275,7 @@ pub fn finish_reconcile(
 			.filter(|row| &row.account == account && alive(data, row))
 			.filter(|row| !matches!(row.split, SplitRole::Child { .. }))
 			.filter(|row| row.cleared && !row.reconciled)
+			.filter(|row| !data.value_updates.contains_key(&row.id))
 			.collect();
 		for row in to_lock {
 			rows.push(Row::Transaction(Transaction {

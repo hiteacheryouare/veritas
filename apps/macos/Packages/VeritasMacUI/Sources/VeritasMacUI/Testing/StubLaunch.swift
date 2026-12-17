@@ -251,6 +251,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	private let budget = StubBudget()
 	private let reports = StubReports()
 	private let accountStore = StubAccounts()
+	private lazy var valueStore = StubValuations { [accountStore] id in accountStore.accounts.first { $0.id == id }?.name }
 	private lazy var dashboardStore = StubDashboards(reports: reports)
 	private let billStore = StubBills()
 	private let ruleStore = StubRules()
@@ -377,7 +378,9 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func exportActualZip(to destination: URL) async throws -> [AuditFinding] { [] }
 
-	func importPreview(_ request: ImportRequest) async throws -> ImportPreview { StubImports.preview }
+	func importPreview(_ request: ImportRequest) async throws -> ImportPreview {
+		request.accountId == "brokerage" ? StubImports.statement : StubImports.preview
+	}
 
 	func csvMapper(_ request: CsvMapperRequest) async throws -> CsvMapperView { csvStore.mapper(request) }
 	func csvImportPreview(_ request: CsvImportRequest, choices: [ImportChoice]) async throws -> CsvImportPreview { csvStore.preview(request) }
@@ -628,8 +631,15 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	private func apply(_ command: Command) async throws {
 		if let readOnly { throw FfiError.ReadOnly(reason: readOnly) }
-		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) { return }
+		if try billStore.perform(command) || ruleStore.perform(command) || forecastStore.perform(command) || identityStore.perform(command) || valueStore.perform(command) { return }
+		if case .closeValuedAccount(let account, let date, let value, let today) = command {
+			_ = try valueStore.perform(.setAssetValue(accountId: account, date: date, value: value, note: nil, today: today))
+			_ = try accountStore.perform(.closeAccount(accountId: account, transferToAccountId: nil, categoryId: nil))
+			return
+		}
 		switch command {
+		case .importTransactions(let request, _, _, _, let value?):
+			_ = try valueStore.perform(.setAssetValue(accountId: request.accountId, date: value.date, value: value.value, note: nil, today: request.today))
 		case .importTransactions, .importCsv, .makeTransfers: break
 		case .setCurrency(let code):
 			let table = try VeritasCore.currencies()
@@ -721,6 +731,16 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory {
 		accountStore.balanceHistory(accountID, from: from, to: to)
 	}
+	func assetValues(_ accountID: String) async throws -> [AssetValue] { valueStore.history(accountID) }
+	func assetValueStatus(_ accountID: String, today: String) async throws -> AssetValueStatus { valueStore.status(accountID, today: today) }
+	func overdueAssetValues(today: String) async throws -> [AssetValueStatus] { valueStore.overdue(today: today) }
+	func valueBelowZero(_ transactionID: String) async throws -> [ValueBelowZero] {
+		accountStore.legs(transactionID).sorted { $0.amount < $1.amount }.compactMap { valueStore.belowZero($0.account, date: $0.date, amount: $0.amount) }
+	}
+	func assetValuePreview(_ accountID: String, date: String, value: Int64, editing: String?, today: String) async throws -> AssetValuePreview {
+		try valueStore.preview(accountID, date: date, value: value, editing: editing, today: today)
+	}
+	func assetValueDeletePreview(_ valueID: String, today: String) async throws -> AssetValueDelete { valueStore.deletion(valueID) }
 	func tags() async throws -> [TagSummary] { accountStore.tagSummaries() }
 	func suggestTags(text: String, cursor: UInt32) async throws -> TagCompletion? { accountStore.suggestTags(text: text, cursor: cursor) }
 	func createKindCategory(kind: CategoryKind, name: String, unhideGroup: Bool) async throws -> String {

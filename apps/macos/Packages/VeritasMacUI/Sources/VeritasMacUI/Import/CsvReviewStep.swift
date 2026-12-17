@@ -25,6 +25,9 @@ struct CsvReviewStep: View {
 					ForEach(CsvWords.planLines(preview.summary, format: model.format), id: \.self) { Text($0) }
 				}
 				.accessibilityIdentifier("csv.plan")
+				if let value = model.value {
+					StatementValueRows(field: value)
+				}
 				if !preview.losses.isEmpty {
 					VStack(alignment: .leading, spacing: Spacing.s1) {
 						ForEach(preview.losses, id: \.self) { line in

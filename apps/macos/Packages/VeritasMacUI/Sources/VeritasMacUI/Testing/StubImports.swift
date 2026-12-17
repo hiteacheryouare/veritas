@@ -38,5 +38,32 @@ enum StubImports {
 			startingBalanceDate: nil
 		)
 	}
+
+	/// An investment statement for the stub's Brokerage: two cash legs and the
+	/// value on its as-of date (VAL-10.5).
+	static var statement: ImportPreview {
+		func leg(_ index: UInt32, _ payee: String, _ amount: Int64) -> ImportPreviewRow {
+			ImportPreviewRow(
+				index: index, date: "2026-10-15", amount: amount, payee: payee, notes: nil, splitLines: 0,
+				status: .new, defaultAction: .add, allowedActions: [.skip, .add]
+			)
+		}
+		return ImportPreview(
+			provider: "ofx",
+			statements: [ImportStatement(index: 0, label: "Investment …6789", rows: 2)],
+			statement: 0,
+			rows: [leg(0, "Deposit", 50_000), leg(1, "Withdrawal", -20_000)],
+			losses: ["3 entries inside the account were not imported."],
+			warnings: [],
+			dateOrderAssumed: nil,
+			ledgerBalance: nil,
+			currencyMismatch: nil,
+			startingBalanceDate: nil,
+			statementValue: ImportStatementValue(
+				date: "2026-10-31", value: 3_550_000, replacesLine: nil, unchanged: false,
+				movedLine: "Money moved in the file 300.00, recorded 0.00.", summedRows: nil
+			)
+		)
+	}
 }
 #endif

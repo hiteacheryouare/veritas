@@ -95,6 +95,8 @@ pub fn diff(
 		account_identities,
 		category_emoji,
 		import_sources,
+		asset_valuations,
+		value_updates: _,
 		ai_proposals,
 		ai_decisions,
 	} = native;
@@ -161,6 +163,7 @@ pub fn diff(
 		AccountIdentity(veritas_domain::AccountIdentityRow) over account_identities,
 		CategoryEmoji(veritas_domain::CategoryEmojiRow) over category_emoji,
 		ImportSource(veritas_domain::ImportSourceRow) over import_sources,
+		AssetValuation(veritas_domain::AssetValuationRow) over asset_valuations,
 		AiProposal(veritas_domain::AiProposalRow) over ai_proposals,
 		AiDecision(veritas_domain::AiDecisionRow) over ai_decisions,
 	);

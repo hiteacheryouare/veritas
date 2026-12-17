@@ -117,9 +117,16 @@ fn qfx_with_a_byte_order_mark_and_intuit_tags_imports_as_ofx() {
 }
 
 #[test]
-fn investment_and_other_encodings_are_refused_by_name() {
-	let investment = parse_ofx("providers/ofx/investment.ofx").unwrap_err();
-	assert!(investment.to_string().contains("INVSTMTRS"), "{investment}");
+fn an_investment_statement_is_staged_and_other_encodings_are_refused_by_name() {
+	let plan = parse_ofx("providers/ofx/investment.ofx").unwrap();
+	let account = &staged(&plan).accounts[0];
+	assert_eq!(account.kind, StagedAccountKind::Investment);
+	assert_eq!(account.label, "Investment …123");
+	assert_eq!(
+		account.value.as_ref().map(|value| value.value),
+		Some(None),
+		"no positions and no balances: the file states no value"
+	);
 	assert_eq!(
 		parse_ofx("providers/ofx/other-encoding.ofx").unwrap_err(),
 		ImportError::UnsupportedEncoding("932".to_owned())

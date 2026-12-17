@@ -78,6 +78,7 @@ pub fn stage(
 	} else {
 		let mut account = StagedAccount::new(file_name.to_owned(), StagedAccountKind::Bank);
 		account.ledger_balance = analysis.balance().offered;
+		account.value = analysis.value.clone();
 		vec![account]
 	};
 	StagedTransactions {
