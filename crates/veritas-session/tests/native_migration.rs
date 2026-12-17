@@ -1,0 +1,588 @@
+#![allow(
+	clippy::unwrap_used,
+	clippy::expect_used,
+	clippy::panic,
+	reason = "integration tests fail by panicking"
+)]
+
+//! D85 Phase C: a working copy an earlier Veritas wrote (schema 1) holding
+//! goals, tag colors, bill names and odd account treatments, opened by this
+//! Veritas. The schema moves to 6 with nothing lost, a `version_change`
+//! snapshot of the old file comes first and can be restored, a second open
+//! changes nothing, a read-only open writes nothing, and a process killed
+//! at any moment of the move leaves the old file and its snapshot whole.
+
+mod support;
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use rusqlite::Connection;
+use support::TempDir;
+use veritas_domain::{
+	AccountId, AccountKind, AccountMeta, AccountMetaRow, BudgetData, CategoryId, CivilDate, Goal,
+	GoalId, GoalStatus, Money, ReadOnlyReason, Row, ScheduleMeta, ScheduleMetaRow, Tag, TagId,
+	YearMonth,
+};
+use veritas_session::{
+	DB_FILE, SNAPSHOTS_DIR, Session, SessionOptions, SnapshotReason, list_snapshots,
+};
+use veritas_store::WorkingCopy;
+
+type NativeSession = Session<WorkingCopy>;
+
+const CRASH_DIR: &str = "VERITAS_MIGRATION_CRASH_DIR";
+
+fn fixture(name: &str) -> PathBuf {
+	Path::new(env!("CARGO_MANIFEST_DIR"))
+		.join("../../fixtures/synthetic")
+		.join(format!("{name}.zip"))
+}
+
+fn live_categories(data: &BudgetData) -> Vec<CategoryId> {
+	data.categories
+		.values()
+		.filter(|category| !category.tombstone && !category.is_income)
+		.map(|category| category.id.clone())
+		.collect()
+}
+
+fn live_accounts(data: &BudgetData) -> Vec<AccountId> {
+	data.accounts
+		.values()
+		.filter(|account| !account.tombstone)
+		.map(|account| account.id.clone())
+		.collect()
+}
+
+/// What an earlier Veritas could have written in a household's budget:
+/// an active goal with every field set, a closed goal that released its
+/// money, tag colors and a hidden tag (and a deleted one), a paused bill
+/// with its own name and icon, an auto loan with its terms, a house label,
+/// a lender with no kind, and Actual's own account type text.
+fn household(data: &BudgetData) -> Vec<Row> {
+	let categories = live_categories(data);
+	let accounts = live_accounts(data);
+	assert!(
+		categories.len() >= 3 && accounts.len() >= 3,
+		"the fixture is too small"
+	);
+	let month = |year, month| YearMonth::new(year, month).unwrap();
+	let mut rows = vec![
+		Row::Goal(Goal {
+			id: GoalId::new("goal-emergency-fund"),
+			category: categories[0].clone(),
+			target: Money::from_minor(1_250_000),
+			target_date: Some(CivilDate::new(2027, 12, 31).unwrap()),
+			icon: Some("umbrella.fill".to_owned()),
+			color: Some("teal".to_owned()),
+			status: GoalStatus::Active,
+			reached_month: None,
+			closed_month: None,
+			released_to: None,
+			released: None,
+			activity_seen_through: Some(month(2026, 11)),
+			activity_seen_total: Some(Money::from_minor(-4_200)),
+			close_month_dismissed_available: None,
+		}),
+		Row::Goal(Goal {
+			id: GoalId::new("goal-old-laptop"),
+			category: categories[1].clone(),
+			target: Money::from_minor(180_000),
+			target_date: None,
+			icon: None,
+			color: None,
+			status: GoalStatus::Closed,
+			reached_month: Some(month(2026, 3)),
+			closed_month: Some(month(2026, 5)),
+			released_to: Some(categories[2].clone()),
+			released: Some(Money::from_minor(1_999)),
+			activity_seen_through: None,
+			activity_seen_total: None,
+			close_month_dismissed_available: Some(Money::from_minor(0)),
+		}),
+		Row::Tag(Tag {
+			id: TagId::new("tag-medical"),
+			name: "hsa-receipts-2026".to_owned(),
+			color: Some("#0F8A9A".to_owned()),
+			description: Some("HSA receipts".to_owned()),
+			hidden: false,
+			tombstone: false,
+		}),
+		Row::Tag(Tag {
+			id: TagId::new("tag-reimbursable"),
+			name: "reimburse-me".to_owned(),
+			color: None,
+			description: None,
+			hidden: true,
+			tombstone: false,
+		}),
+		Row::Tag(Tag {
+			id: TagId::new("tag-gone"),
+			name: "trip-kyoto-2025".to_owned(),
+			color: Some("#23169C".to_owned()),
+			description: None,
+			hidden: false,
+			tombstone: true,
+		}),
+		Row::AccountMeta(AccountMetaRow {
+			account: accounts[0].clone(),
+			meta: AccountMeta {
+				kind: Some(AccountKind::Liability),
+				loan_rate_bps: Some(649),
+				loan_payment: Some(Money::from_minor(41_200)),
+				loan_payment_day: Some(12),
+				lender: Some("Lakeshore Credit Union".to_owned()),
+				label: Some("auto_loan".to_owned()),
+				..AccountMeta::default()
+			},
+		}),
+		Row::AccountMeta(AccountMetaRow {
+			account: accounts[1].clone(),
+			meta: AccountMeta {
+				kind: Some(AccountKind::Asset),
+				label: Some("house".to_owned()),
+				..AccountMeta::default()
+			},
+		}),
+		Row::AccountMeta(AccountMetaRow {
+			account: accounts[2].clone(),
+			meta: AccountMeta {
+				lender: Some("Grandma".to_owned()),
+				label: Some("a-label-from-a-newer-veritas".to_owned()),
+				..AccountMeta::default()
+			},
+		}),
+	];
+	if let Some(schedule) = data.schedules.values().find(|schedule| !schedule.tombstone) {
+		rows.push(Row::ScheduleMeta(ScheduleMetaRow {
+			schedule: schedule.id.clone(),
+			meta: ScheduleMeta {
+				paused: true,
+				display_name: Some("Rent (Maple St)".to_owned()),
+				icon: Some("🏠".to_owned()),
+			},
+		}));
+	}
+	rows
+}
+
+/// Builds the household natively, then turns its working copy back into
+/// the file schema 1 wrote: every Phase C table is put back as it was.
+/// Returns the budget as this Veritas loaded it before the rewind.
+fn version_1_household(dir: &Path) -> BudgetData {
+	let mut session =
+		NativeSession::import_actual_zip(&fixture("all-features"), dir, SessionOptions::default())
+			.unwrap();
+	session
+		.perform(&|data: &BudgetData| Ok(household(data)))
+		.unwrap();
+	let schedules = session.data().unwrap().schedule_meta.len();
+	assert!(schedules > 0, "the fixture has a schedule to name");
+	let account = live_accounts(session.data().unwrap())[3].clone();
+	drop(session);
+	let db = dir.join(DB_FILE);
+	Connection::open(&db)
+		.unwrap()
+		.execute(
+			"INSERT OR REPLACE INTO actual_account_types VALUES (?1, 'investment')",
+			[account.as_str()],
+		)
+		.unwrap();
+	let mut session = NativeSession::open(dir, SessionOptions::default()).unwrap();
+	session.wait_for_open_check();
+	let before = session.data().unwrap().clone();
+	assert_eq!(
+		before.account_types.get(&account).map(String::as_str),
+		Some("investment")
+	);
+	drop(session);
+	rewind_to_version_1(&db);
+	before
+}
+
+fn rewind_to_version_1(db: &Path) {
+	let conn = Connection::open(db).unwrap();
+	conn.execute_batch(
+		"PRAGMA wal_checkpoint(TRUNCATE);
+		BEGIN;
+		DROP TABLE asset_valuations;
+		ALTER TABLE bills RENAME TO schedule_meta;
+		CREATE TABLE tags_v1 (
+			id TEXT NOT NULL PRIMARY KEY,
+			name TEXT NOT NULL,
+			color TEXT,
+			description TEXT,
+			hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)),
+			tombstone INTEGER NOT NULL CHECK (tombstone IN (0, 1))
+		) STRICT;
+		INSERT INTO tags_v1 SELECT * FROM tags;
+		DROP TABLE tags;
+		ALTER TABLE tags_v1 RENAME TO tags;
+		CREATE TABLE goals_v1 (
+			id TEXT NOT NULL PRIMARY KEY,
+			category_id TEXT NOT NULL,
+			target INTEGER NOT NULL,
+			target_date INTEGER,
+			icon TEXT,
+			color TEXT,
+			status TEXT NOT NULL CHECK (status IN ('active', 'reached', 'closed')),
+			reached_month INTEGER,
+			closed_month INTEGER,
+			released_to_category_id TEXT,
+			released INTEGER,
+			activity_seen_through INTEGER,
+			activity_seen_total INTEGER,
+			close_month_dismissed_available INTEGER
+		) STRICT;
+		INSERT INTO goals_v1 SELECT * FROM goals;
+		DROP TABLE goals;
+		ALTER TABLE goals_v1 RENAME TO goals;
+		CREATE TABLE account_meta (
+			account_id TEXT NOT NULL PRIMARY KEY,
+			kind TEXT CHECK (kind IN ('asset', 'liability')),
+			loan_rate_bps INTEGER,
+			loan_payment INTEGER,
+			loan_payment_day INTEGER CHECK (loan_payment_day BETWEEN 0 AND 255),
+			lender TEXT,
+			label TEXT
+		) STRICT;
+		INSERT INTO account_meta
+			SELECT t.account_id, t.kind, l.rate_bps, l.payment, l.payment_day, l.lender, t.label
+			FROM account_treatment t LEFT JOIN loan_terms l USING (account_id);
+		DROP TABLE account_treatment;
+		DROP TABLE loan_terms;
+		ALTER TABLE actual_account_types RENAME TO account_types;
+		DELETE FROM schema_migrations WHERE version > 1;
+		COMMIT;",
+	)
+	.unwrap();
+}
+
+fn schema_version(db: &Path) -> i64 {
+	Connection::open(db)
+		.unwrap()
+		.query_row("SELECT max(version) FROM schema_migrations", [], |row| {
+			row.get(0)
+		})
+		.unwrap()
+}
+
+fn version_changes(dir: &Path) -> Vec<veritas_session::Snapshot> {
+	list_snapshots(&dir.join(SNAPSHOTS_DIR))
+		.unwrap()
+		.into_iter()
+		.filter(|snapshot| snapshot.reason == SnapshotReason::VersionChange)
+		.collect()
+}
+
+fn digest(path: &Path) -> Vec<u8> {
+	std::fs::read(path).unwrap()
+}
+
+#[test]
+fn a_version_1_household_moves_to_version_6_with_nothing_lost() {
+	let root = TempDir::new("migrate-household");
+	let dir = root.path().join("budget");
+	let before = version_1_household(&dir);
+	let db = dir.join(DB_FILE);
+	assert_eq!(schema_version(&db), 1);
+	let old_file = digest(&db);
+
+	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
+	session.wait_for_open_check();
+	assert_eq!(session.read_only(), None);
+	assert_eq!(schema_version(&db), 6);
+	let after = session.data().unwrap().clone();
+	assert_eq!(after.goals, before.goals, "goals");
+	assert_eq!(after.tags, before.tags, "tags, deleted ones included");
+	assert_eq!(after.schedule_meta, before.schedule_meta, "bills");
+	assert_eq!(
+		after.account_meta, before.account_meta,
+		"account treatment and loan terms"
+	);
+	assert_eq!(
+		after.account_types, before.account_types,
+		"Actual's account type"
+	);
+	assert!(
+		after == before,
+		"the whole budget is the same after the move"
+	);
+
+	let taken = version_changes(&dir);
+	assert_eq!(taken.len(), 1, "one snapshot, before the move");
+	assert_eq!(
+		schema_version(&taken[0].path),
+		1,
+		"the snapshot is the file the earlier Veritas left"
+	);
+	let held = Connection::open(&taken[0].path).unwrap();
+	let terms: (i64, i64, String) = held
+		.query_row(
+			"SELECT loan_rate_bps, loan_payment, lender FROM account_meta WHERE label = 'auto_loan'",
+			[],
+			|row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+		)
+		.unwrap();
+	assert_eq!(terms, (649, 41_200, "Lakeshore Credit Union".to_owned()));
+	drop(held);
+	assert_ne!(digest(&db), old_file);
+}
+
+#[test]
+fn opening_again_changes_nothing_and_the_version_change_snapshot_restores() {
+	let root = TempDir::new("migrate-again");
+	let dir = root.path().join("budget");
+	let before = version_1_household(&dir);
+	let db = dir.join(DB_FILE);
+	{
+		let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
+		session.wait_for_open_check();
+	}
+	let migrations = || -> Vec<i64> {
+		let conn = Connection::open(&db).unwrap();
+		let mut statement = conn
+			.prepare("SELECT version FROM schema_migrations ORDER BY version")
+			.unwrap();
+		statement
+			.query_map([], |row| row.get(0))
+			.unwrap()
+			.map(Result::unwrap)
+			.collect()
+	};
+	let first = migrations();
+	assert_eq!(first, [1, 2, 3, 4, 5, 6]);
+
+	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
+	session.wait_for_open_check();
+	assert_eq!(migrations(), first, "no migration runs twice");
+	assert_eq!(version_changes(&dir).len(), 1, "and no second snapshot");
+	assert!(session.data().unwrap() == &before);
+
+	// The snapshot is a real safety net: restoring it brings back the old
+	// file, which the reopen moves forward again to the same budget.
+	let snapshot = version_changes(&dir).remove(0);
+	let name = snapshot
+		.path
+		.file_name()
+		.unwrap()
+		.to_string_lossy()
+		.into_owned();
+	session
+		.perform(&|data: &BudgetData| {
+			let mut tag = data.tags[&TagId::new("tag-medical")].clone();
+			tag.color = Some("#000000".to_owned());
+			Ok(vec![Row::Tag(tag)])
+		})
+		.unwrap();
+	session.restore(&name).unwrap();
+	assert_eq!(schema_version(&db), 6);
+	assert!(
+		session.data().unwrap() == &before,
+		"the restored budget is the one before the move"
+	);
+}
+
+#[test]
+fn a_read_only_open_of_a_version_1_copy_writes_nothing() {
+	let root = TempDir::new("migrate-read-only");
+	let dir = root.path().join("budget");
+	version_1_household(&dir);
+	let db = dir.join(DB_FILE);
+	let listing = support::entries(&dir);
+	let old_file = digest(&db);
+	let snapshots = list_snapshots(&dir.join(SNAPSHOTS_DIR)).unwrap().len();
+
+	let opened = NativeSession::open(
+		&dir,
+		SessionOptions {
+			forced_read_only: Some(ReadOnlyReason::OpenOnAnotherMac),
+			..SessionOptions::default()
+		},
+	);
+	assert!(
+		opened.is_err(),
+		"an older schema can't be read without moving it"
+	);
+	assert_eq!(digest(&db), old_file, "the file is untouched");
+	assert_eq!(schema_version(&db), 1);
+	assert_eq!(support::entries(&dir), listing, "nothing appears beside it");
+	assert_eq!(
+		list_snapshots(&dir.join(SNAPSHOTS_DIR)).unwrap().len(),
+		snapshots,
+		"and no snapshot is taken"
+	);
+}
+
+fn say(line: &str) {
+	println!("\nmigrate-{line}");
+	std::io::stdout().flush().unwrap();
+}
+
+#[test]
+#[ignore = "helper process, spawned and killed by the migration crash harness"]
+fn open_until_killed() {
+	let Some(dir) = std::env::var_os(CRASH_DIR) else {
+		return;
+	};
+	let session = NativeSession::open(Path::new(&dir), SessionOptions::default()).unwrap();
+	say("opened");
+	drop(session);
+	loop {
+		std::thread::park();
+	}
+}
+
+/// Starts the helper on `dir` and kills it `delay` after it starts.
+/// Returns whether it said it had opened the budget.
+fn open_and_kill(dir: &Path, delay: Duration) -> bool {
+	let mut child = Command::new(std::env::current_exe().unwrap())
+		.args([
+			"--exact",
+			"open_until_killed",
+			"--ignored",
+			"--nocapture",
+			"--test-threads=1",
+		])
+		.env(CRASH_DIR, dir)
+		.stdin(Stdio::null())
+		.stdout(Stdio::piped())
+		.stderr(Stdio::null())
+		.spawn()
+		.unwrap();
+	let stdout = child.stdout.take().unwrap();
+	let (heard, opened) = mpsc::channel();
+	let reader = std::thread::spawn(move || {
+		for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+			if line == "migrate-opened" {
+				let _ = heard.send(());
+			}
+		}
+	});
+	let finished = opened.recv_timeout(delay).is_ok();
+	child.kill().unwrap();
+	child.wait().unwrap();
+	reader.join().unwrap();
+	finished
+}
+
+/// How long the helper takes to open a fresh copy, so the kills spread
+/// over the whole open.
+fn time_to_open(template: &Path, scratch: &Path) -> Duration {
+	let dir = scratch.join("timing");
+	copy_budget(template, &dir);
+	let started = Instant::now();
+	assert!(open_and_kill(&dir, Duration::from_secs(60)));
+	let took = started.elapsed();
+	std::fs::remove_dir_all(&dir).unwrap();
+	took
+}
+
+fn copy_budget(from: &Path, to: &Path) {
+	std::fs::create_dir_all(to).unwrap();
+	for name in [DB_FILE, veritas_session::METADATA_FILE] {
+		std::fs::copy(from.join(name), to.join(name)).unwrap();
+	}
+}
+
+struct Moments(u64);
+
+impl Moments {
+	fn up_to(&mut self, longest: Duration) -> Duration {
+		self.0 ^= self.0 << 13;
+		self.0 ^= self.0 >> 7;
+		self.0 ^= self.0 << 17;
+		let longest = u64::try_from(longest.as_micros())
+			.unwrap_or(u64::MAX)
+			.max(1);
+		Duration::from_micros(self.0 % longest)
+	}
+}
+
+#[test]
+fn a_process_killed_while_moving_the_schema_leaves_the_old_file_and_its_snapshot_whole() {
+	let kills: usize = std::env::var("VERITAS_CRASH_KILLS")
+		.ok()
+		.and_then(|kills| kills.parse().ok())
+		.unwrap_or(20);
+	let root = TempDir::new("migrate-crash");
+	let template = root.path().join("template");
+	let before = version_1_household(&template);
+	let window = time_to_open(&template, root.path()).mul_f64(1.3);
+	let mut moments = Moments(0x2545_F491_4F6C_DD1D);
+	let (mut old, mut moved, mut finished) = (0, 0, 0);
+
+	for kill in 0..kills {
+		let dir = root.path().join(format!("kill-{kill}"));
+		copy_budget(&template, &dir);
+		let db = dir.join(DB_FILE);
+		if open_and_kill(&dir, moments.up_to(window)) {
+			finished += 1;
+		}
+
+		let version = schema_version(&db);
+		let conn = Connection::open(&db).unwrap();
+		let tables = |name: &str| -> i64 {
+			conn.query_row(
+				"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+				[name],
+				|row| row.get(0),
+			)
+			.unwrap()
+		};
+		match version {
+			1 => {
+				old += 1;
+				assert_eq!(
+					(tables("account_meta"), tables("asset_valuations")),
+					(1, 0),
+					"kill {kill}: a schema 1 file is all schema 1"
+				);
+			}
+			6 => {
+				moved += 1;
+				assert_eq!(
+					(tables("account_meta"), tables("asset_valuations")),
+					(0, 1),
+					"kill {kill}: a schema 6 file is all schema 6"
+				);
+				assert_eq!(
+					version_changes(&dir).len(),
+					1,
+					"kill {kill}: a moved file has its snapshot"
+				);
+			}
+			other => panic!("kill {kill}: the file stopped at schema {other}"),
+		}
+		drop(conn);
+		for snapshot in version_changes(&dir) {
+			let held = Connection::open(&snapshot.path).unwrap();
+			let verdict: String = held
+				.query_row("PRAGMA quick_check", [], |row| row.get(0))
+				.unwrap();
+			assert_eq!(verdict, "ok", "kill {kill}: a listed snapshot is whole");
+			assert_eq!(schema_version(&snapshot.path), 1, "kill {kill}");
+		}
+
+		let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
+		session.wait_for_open_check();
+		assert!(
+			session.data().unwrap() == &before,
+			"kill {kill}: the budget reopens as it was"
+		);
+		assert_eq!(schema_version(&db), 6);
+		drop(session);
+		std::fs::remove_dir_all(&dir).unwrap();
+	}
+	eprintln!(
+		"migration crash harness: {kills} kills in {window:?}: {old} left at schema 1, {moved} moved, {finished} finished opening"
+	);
+	assert!(
+		old > 0 && moved > 0,
+		"the kills landed on both sides of the move"
+	);
+}
