@@ -52,7 +52,7 @@ pub use backup::{
 };
 pub use bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, PlannedRows, Subscription,
-	Undo,
+	Undo, VALUE_UPDATE_IS_DERIVED, derived_value_update,
 };
 pub use cancel::CancelToken;
 pub use lock::{Access, LOCK_FILE, WriterLock, acquire};

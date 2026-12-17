@@ -19,6 +19,9 @@ use crate::rules::{
 };
 
 pub(super) const SPLIT_PARENT: &str = "Categorize the lines, not the total.";
+/// PROP-3.9.
+pub(super) const OUTSIDE_BUDGET: &str =
+	"This row is in an account outside the budget. Its rows take no category.";
 pub(super) const FIGURES_CHANGED: &str = "These figures changed since you opened this card.";
 
 fn rule_value(value: &ResolvedRuleValue) -> RuleValue {
@@ -132,6 +135,19 @@ fn categorize(data: &BudgetData, id: &str, category: &str) -> Result<Command, Co
 		.ok_or_else(|| {
 			CoreError::Invalid("That transaction isn't in the budget, or was deleted.".to_owned())
 		})?;
+	if row.split == SplitRole::Parent {
+		return Err(CoreError::Invalid(SPLIT_PARENT.to_owned()));
+	}
+	if let Some(refusal) = veritas_session::derived_value_update(data, &id) {
+		return Err(CoreError::Invalid(refusal.to_owned()));
+	}
+	if data
+		.accounts
+		.get(&row.account)
+		.is_some_and(|account| account.off_budget)
+	{
+		return Err(CoreError::Invalid(OUTSIDE_BUDGET.to_owned()));
+	}
 	match &row.split {
 		SplitRole::Parent => Err(CoreError::Invalid(SPLIT_PARENT.to_owned())),
 		SplitRole::Child { parent } => {

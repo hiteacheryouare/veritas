@@ -116,6 +116,8 @@ impl FromStr for Slot {
 
 /// PROP-3.7.
 pub const INCOME_SET: &str = "Income categories have no budget to set.";
+/// PROP-3.8.
+pub const INCOME_MOVE: &str = "Income categories have no budget to move.";
 /// PROP-4.1.1.
 pub const FROM_TO_BUDGET_EXPECT: &str =
 	"fromAvailable can't be checked when the money comes from To Budget. Use toBudget.";
@@ -465,11 +467,25 @@ pub fn resolve(
 		} => {
 			let from = resolver.endpoint(Slot::From, from);
 			let to = resolver.endpoint(Slot::To, to);
+			let is_income = |end: &Option<Option<String>>| {
+				end.as_ref().and_then(Option::as_ref).is_some_and(|id| {
+					vocabulary
+						.categories
+						.iter()
+						.any(|entry| &entry.id == id && entry.is_income)
+				})
+			};
 			match (from, to) {
 				(Some(from), Some(to)) if from.is_some() && from == to => {
 					return Check::Invalid(
 						"This moves money from an envelope to itself.".to_owned(),
 					);
+				}
+				(from, to) if is_income(&from) || is_income(&to) => {
+					if resolver.unresolved.is_empty() {
+						return Check::Invalid(INCOME_MOVE.to_owned());
+					}
+					None
 				}
 				(Some(None), Some(_)) if expect.from_available.is_some() => {
 					return Check::Invalid(FROM_TO_BUDGET_EXPECT.to_owned());
