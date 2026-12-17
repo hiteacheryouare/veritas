@@ -688,6 +688,71 @@ fn back_up_and_kill(
 	first_day: NaiveDate,
 	delay: std::time::Duration,
 ) -> Vec<NaiveDate> {
+	run_helper_and_kill(dir, first_day, |events| {
+		events.ready();
+		std::thread::sleep(delay);
+	})
+}
+
+/// Runs the helper until it finishes one day, then kills it. Returns that
+/// run's days and the window the kill moments spread over: twice the time
+/// that day took, so on a slow machine kills still land mid-write.
+fn time_a_finished_day(dir: &Path, first_day: NaiveDate) -> (Vec<NaiveDate>, std::time::Duration) {
+	let mut took = std::time::Duration::ZERO;
+	let done = run_helper_and_kill(dir, first_day, |events| {
+		events.ready();
+		let started = std::time::Instant::now();
+		events.finished_a_day();
+		took = started.elapsed();
+	});
+	let window = (took * 2).max(std::time::Duration::from_millis(400));
+	(done, window)
+}
+
+/// The day after the next one a run could have started, so every run gets
+/// a day nothing has touched.
+fn next_first_day(done: &[NaiveDate], first_day: NaiveDate) -> NaiveDate {
+	done.last()
+		.map_or(first_day, |last| last.succ_opt().unwrap())
+		.succ_opt()
+		.unwrap()
+}
+
+struct HelperEvents {
+	ready: std::sync::mpsc::Receiver<()>,
+	finished: std::sync::mpsc::Receiver<()>,
+}
+
+impl HelperEvents {
+	fn ready(&self) {
+		self.wait(
+			&self.ready,
+			"the backing-up process never opened the budget",
+		);
+	}
+
+	fn finished_a_day(&self) {
+		self.wait(
+			&self.finished,
+			"the backing-up process never finished a day",
+		);
+	}
+
+	fn wait(&self, events: &std::sync::mpsc::Receiver<()>, failure: &str) {
+		assert!(
+			events
+				.recv_timeout(std::time::Duration::from_secs(60))
+				.is_ok(),
+			"{failure}"
+		);
+	}
+}
+
+fn run_helper_and_kill(
+	dir: &Path,
+	first_day: NaiveDate,
+	until_kill: impl FnOnce(&HelperEvents),
+) -> Vec<NaiveDate> {
 	use std::io::BufRead;
 	let mut child = std::process::Command::new(std::env::current_exe().unwrap())
 		.args([
@@ -706,6 +771,7 @@ fn back_up_and_kill(
 		.unwrap();
 	let stdout = child.stdout.take().unwrap();
 	let (ready, started) = std::sync::mpsc::channel();
+	let (finished, finishes) = std::sync::mpsc::channel();
 	let reader = std::thread::spawn(move || {
 		let mut done = Vec::new();
 		for line in std::io::BufReader::new(stdout)
@@ -714,20 +780,22 @@ fn back_up_and_kill(
 		{
 			if line == "backup-ready" {
 				let _ = ready.send(());
-			} else if let Some(finished) = line.strip_prefix("backup-done ") {
-				done.push(day(finished));
+			} else if let Some(day_done) = line.strip_prefix("backup-done ") {
+				done.push(day(day_done));
+				let _ = finished.send(());
 			}
 		}
 		done
 	});
-	if started
-		.recv_timeout(std::time::Duration::from_secs(60))
-		.is_err()
-	{
+	let events = HelperEvents {
+		ready: started,
+		finished: finishes,
+	};
+	let waited = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| until_kill(&events)));
+	if let Err(failure) = waited {
 		let _ = child.kill();
-		panic!("the backing-up process never opened the budget");
+		std::panic::resume_unwind(failure);
 	}
-	std::thread::sleep(delay);
 	child.kill().unwrap();
 	child.wait().unwrap();
 	reader.join().unwrap()
@@ -737,17 +805,22 @@ fn back_up_and_kill(
 struct Moments(u64);
 
 impl Moments {
-	fn next_delay(&mut self) -> std::time::Duration {
+	fn next_delay(&mut self, window: std::time::Duration) -> std::time::Duration {
 		self.0 ^= self.0 << 13;
 		self.0 ^= self.0 >> 7;
 		self.0 ^= self.0 << 17;
-		std::time::Duration::from_micros(self.0 % 400_000)
+		let window = u64::try_from(window.as_micros()).unwrap_or(u64::MAX).max(1);
+		std::time::Duration::from_micros(self.0 % window)
 	}
 }
 
 /// Checks every file in the budget's backup folder that wears Veritas's
 /// naming: a `.veritas` copy loads whole, a zip ends in its central directory.
 fn assert_every_named_backup_is_whole(folder: &Path, scratch: &Path, kill: usize) {
+	// A kill before the first run creates the budget's folder leaves nothing to check.
+	if !folder.is_dir() {
+		return;
+	}
 	for file in entries(folder) {
 		let Some((_, kind)) = veritas_session::parse_backup_file_name(&file, "Household") else {
 			continue;
@@ -800,19 +873,14 @@ fn a_backup_killed_at_any_moment_never_leaves_a_half_file_that_counts_as_a_backu
 	std::fs::create_dir(&scratch).unwrap();
 	let folder = backups.join("Household");
 	let mut moments = Moments(0x2c_2026_1214);
-	let mut first_day = day("2026-01-01");
-	let mut finished = 0;
+	let (done, window) = time_a_finished_day(root.path(), day("2026-01-01"));
+	let mut first_day = next_first_day(&done, day("2026-01-01"));
+	assert_every_named_backup_is_whole(&folder, &scratch, usize::MAX);
 	for kill in 0..kills() {
-		let done = back_up_and_kill(root.path(), first_day, moments.next_delay());
-		finished += done.len();
-		first_day = done
-			.last()
-			.map_or(first_day, |last| last.succ_opt().unwrap())
-			.succ_opt()
-			.unwrap();
+		let done = back_up_and_kill(root.path(), first_day, moments.next_delay(window));
+		first_day = next_first_day(&done, first_day);
 		assert_every_named_backup_is_whole(&folder, &scratch, kill);
 	}
-	assert!(finished > 0, "no run finished before a kill");
 
 	let mut session =
 		NativeSession::open(&root.path().join("budget"), SessionOptions::default()).unwrap();
@@ -840,15 +908,12 @@ fn a_backup_cut_short_leaves_no_temporary_files_once_a_later_run_is_done() {
 	let working = root.path().join("budget");
 	let folder = backups.join("Household");
 	let mut moments = Moments(0x1eff_0e75);
-	let mut first_day = day("2026-01-01");
+	let (done, window) = time_a_finished_day(root.path(), day("2026-01-01"));
+	let mut first_day = next_first_day(&done, day("2026-01-01"));
 	let (mut cut_short_in_working, mut cut_short_in_folder) = (false, false);
 	for _ in 0..40 {
-		let done = back_up_and_kill(root.path(), first_day, moments.next_delay());
-		first_day = done
-			.last()
-			.map_or(first_day, |last| last.succ_opt().unwrap())
-			.succ_opt()
-			.unwrap();
+		let done = back_up_and_kill(root.path(), first_day, moments.next_delay(window));
+		first_day = next_first_day(&done, first_day);
 		cut_short_in_working |= !hidden_leftovers(&working).is_empty();
 		cut_short_in_folder |= folder.is_dir() && !hidden_leftovers(&folder).is_empty();
 		if cut_short_in_working && cut_short_in_folder {
