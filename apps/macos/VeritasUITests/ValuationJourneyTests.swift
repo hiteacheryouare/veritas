@@ -18,7 +18,7 @@ final class ValuationJourneyTests: XCTestCase {
 		let sheet = app.descendants(matching: .any)["sheet.updateValue"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		XCTAssertTrue(sheet.staticTexts["Update value: Brokerage"].exists)
-		let amount = sheet.textFields["amountField"]
+		let amount = sheet.textFields["updateValue.amount"]
 		amount.click()
 		amount.typeText("35000")
 		let change = sheet.descendants(matching: .any)["updateValue.change"]
@@ -38,7 +38,7 @@ final class ValuationJourneyTests: XCTestCase {
 		app.buttons["register.updateValue"].click()
 		let sheet = app.descendants(matching: .any)["sheet.updateValue"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-		let amount = sheet.textFields["amountField"]
+		let amount = sheet.textFields["updateValue.amount"]
 		amount.click()
 		amount.typeText("-5")
 		sheet.buttons["updateValue.save"].click()
@@ -127,12 +127,12 @@ final class ValuationJourneyTests: XCTestCase {
 		sheet.buttons["moveMoney.save"].click()
 		XCTAssertTrue(sheet.waitForDisappearance())
 
-		let prompt = app.dialogs.firstMatch
+		let prompt = app.sheets.containing(.button, identifier: "valueBelowZero.update").firstMatch
 		XCTAssertTrue(prompt.waitForExistence(timeout: 5))
 		XCTAssertTrue(prompt.staticTexts["This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"].exists)
-		XCTAssertTrue(prompt.buttons["Continue"].exists)
+		XCTAssertTrue(prompt.buttons["valueBelowZero.continue"].exists)
 		attachScreenshot(of: app, named: "value-below-zero")
-		prompt.buttons["Update value…"].click()
+		prompt.buttons["valueBelowZero.update"].click()
 		let update = app.descendants(matching: .any)["sheet.updateValue"]
 		XCTAssertTrue(update.waitForExistence(timeout: 5))
 		XCTAssertTrue(update.staticTexts["Update value: Brokerage"].exists)
