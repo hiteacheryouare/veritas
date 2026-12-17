@@ -77,6 +77,33 @@ struct RealCoreBillsTests {
 		}
 	}
 
+	@Test func aBillsExtraSettingsAreSavedAndAnImpossibleAmountConditionWarns() async throws {
+		try await RealBudget.with { budget in
+			let model = BillsModel(workspace: budget.workspace)
+			await model.load()
+			let payee = try #require(model.names.payees.first { $0.transferAccountId == nil }).id
+			let phone = try await create(model, "Phone line", payee: payee, amount: .exact(amount: 4_500), start: model.today)
+			#expect(phone.extrasEditable)
+
+			await model.edit(phone)
+			#expect(model.editing?.fixedParts == false)
+			model.editing?.extras?.addBillExtraCondition()
+			model.editing?.extras?.draft.conditions[0].value = .text(text: "PHONE CO")
+			model.editing?.extras?.draft.actions.append(RuleAction(op: .appendNotes, field: nil, value: .text(text: " (phone)"), splitIndex: 0))
+			#expect(model.editing?.warning(forExtraCondition: 0) == nil)
+
+			model.editing?.extras?.draft.conditions.append(RuleCondition(field: .amountOutflow, op: .gt, value: .amount(amount: 100_000)))
+			#expect(model.editing?.warning(forExtraCondition: 1) != nil, "no payment is both 45.00 and over 1,000.00 out")
+			model.editing?.extras?.draft.conditions.removeLast()
+
+			#expect(await model.save(), "\(String(describing: model.editing?.problem))")
+			let saved = try #require(model.bill(phone.id))
+			#expect(saved.extras?.conditions == [RuleCondition(field: .importedPayee, op: .contains, value: .text(text: "PHONE CO"))])
+			#expect(saved.extras?.actions.map(\.op) == [.appendNotes])
+			#expect(saved.scheduledAmount == -4_500, "the bill's own fields stay its own")
+		}
+	}
+
 	@Test func aRangeWithTwoEqualAmountsIsShownInTheEditorNotAsAnAlert() async throws {
 		try await RealBudget.with { budget in
 			let model = BillsModel(workspace: budget.workspace)

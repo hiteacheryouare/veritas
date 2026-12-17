@@ -13,6 +13,11 @@ public struct BillEditing: Hashable, Sendable {
 	public var detail: BillDetail?
 	/// The core's `Invalid` message, shown beside the fields.
 	public var problem: String?
+	/// v64, BL-2: the rule's other conditions and actions, edited with the
+	/// rules editor's rows. `nil` when they can't be edited here, and
+	/// `fixedParts` says whether there are any.
+	public var extras: RuleEditing?
+	public var fixedParts = false
 
 	public var isNew: Bool { id == nil }
 
@@ -20,7 +25,21 @@ public struct BillEditing: Hashable, Sendable {
 	public var signedDraft: BillDraft {
 		var draft = draft
 		draft.amount = draft.amount.signed(isIncome: isIncome)
+		draft.extras = extras.map { BillExtras(conditions: $0.draft.conditions, actions: $0.draft.actions) }
 		return draft
+	}
+
+	/// BL-2 rule 4: why Actual would never link a payment to the bill, beside the condition.
+	public func warning(forExtraCondition index: Int) -> String? {
+		guard let conditions = extras?.draft.conditions, conditions.indices.contains(index) else { return nil }
+		let condition = conditions[index]
+		return (try? billExtraWarning(amount: draft.amount.signed(isIncome: isIncome), condition: condition)) ?? nil
+	}
+
+	static func extras(of bill: BillSummary?) -> RuleEditing? {
+		guard bill?.extrasEditable ?? true else { return nil }
+		let extras = bill?.extras
+		return RuleEditing(id: nil, draft: RuleDraft(stage: .default, conditionsOp: .and, conditions: extras?.conditions ?? [], actions: extras?.actions ?? []))
 	}
 }
 
@@ -224,7 +243,7 @@ public final class BillsModel {
 	public func startNew(isIncome: Bool = false) {
 		let start = BillRepeat(start: today, interval: 1, frequency: .monthly, patterns: [], weekend: nil, end: .never)
 		let draft = BillDraft(name: nil, payeeId: nil, accountId: nil, amount: .exact(amount: 0), date: .repeat(repeat: start), categoryId: nil, autoPost: false)
-		editing = BillEditing(id: nil, draft: draft, isIncome: isIncome)
+		editing = BillEditing(id: nil, draft: draft, isIncome: isIncome, extras: BillEditing.extras(of: nil))
 	}
 
 	/// A bill Actual holds in a shape Veritas can't show has no draft and stays read-only.
@@ -233,7 +252,10 @@ public final class BillsModel {
 		draft.amount = draft.amount.magnitudes
 		let today = today
 		let detail = await workspace.report { try await $0.bill(bill.id, today: today) }
-		editing = BillEditing(id: bill.id, draft: draft, isIncome: bill.isIncome, detail: detail)
+		editing = BillEditing(
+			id: bill.id, draft: draft, isIncome: bill.isIncome, detail: detail,
+			extras: BillEditing.extras(of: bill), fixedParts: !bill.extrasEditable && bill.customRule
+		)
 	}
 
 	public func cancelEditing() {
