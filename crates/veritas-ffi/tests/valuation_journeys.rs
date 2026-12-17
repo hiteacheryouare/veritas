@@ -1700,7 +1700,24 @@ fn the_opening_value_flips_with_a_real_row_before_it_vt25() {
 	);
 	assert_eq!(on_first_day(&session), Some(("assets", 30_000_000)));
 
-	let row = add(&session, &house, "2098-02-01", 500_000, None);
+	let row = "0b6f2c1e-7a54-4d1b-9e0a-5c3d2f1a8b77".to_owned();
+	perform(
+		&session,
+		Command::AddTransaction {
+			transaction: TransactionDraft {
+				id: Some(row.clone()),
+				account_id: house.clone(),
+				date: "2098-02-01".to_owned(),
+				amount: 500_000,
+				payee_id: None,
+				payee_name: None,
+				category_id: None,
+				notes: None,
+				cleared: true,
+				splits: Vec::new(),
+			},
+		},
+	);
 	assert_eq!(
 		changes(&session, &house),
 		[("2098-03-01".to_owned(), 30_000_000, 29_500_000, false)],
