@@ -688,6 +688,54 @@ fn back_up_and_kill(
 	first_day: NaiveDate,
 	delay: std::time::Duration,
 ) -> Vec<NaiveDate> {
+	run_helper_and_kill(dir, first_day, |events| {
+		events.ready();
+		std::thread::sleep(delay);
+	})
+}
+
+fn back_up_and_kill_after_a_finished_day(dir: &Path, first_day: NaiveDate) -> Vec<NaiveDate> {
+	run_helper_and_kill(dir, first_day, |events| {
+		events.ready();
+		events.finished_a_day();
+	})
+}
+
+struct HelperEvents {
+	ready: std::sync::mpsc::Receiver<()>,
+	finished: std::sync::mpsc::Receiver<()>,
+}
+
+impl HelperEvents {
+	fn ready(&self) {
+		self.wait(
+			&self.ready,
+			"the backing-up process never opened the budget",
+		);
+	}
+
+	fn finished_a_day(&self) {
+		self.wait(
+			&self.finished,
+			"the backing-up process never finished a day",
+		);
+	}
+
+	fn wait(&self, events: &std::sync::mpsc::Receiver<()>, failure: &str) {
+		assert!(
+			events
+				.recv_timeout(std::time::Duration::from_secs(60))
+				.is_ok(),
+			"{failure}"
+		);
+	}
+}
+
+fn run_helper_and_kill(
+	dir: &Path,
+	first_day: NaiveDate,
+	until_kill: impl FnOnce(&HelperEvents),
+) -> Vec<NaiveDate> {
 	use std::io::BufRead;
 	let mut child = std::process::Command::new(std::env::current_exe().unwrap())
 		.args([
@@ -706,6 +754,7 @@ fn back_up_and_kill(
 		.unwrap();
 	let stdout = child.stdout.take().unwrap();
 	let (ready, started) = std::sync::mpsc::channel();
+	let (finished, finishes) = std::sync::mpsc::channel();
 	let reader = std::thread::spawn(move || {
 		let mut done = Vec::new();
 		for line in std::io::BufReader::new(stdout)
@@ -714,20 +763,22 @@ fn back_up_and_kill(
 		{
 			if line == "backup-ready" {
 				let _ = ready.send(());
-			} else if let Some(finished) = line.strip_prefix("backup-done ") {
-				done.push(day(finished));
+			} else if let Some(day_done) = line.strip_prefix("backup-done ") {
+				done.push(day(day_done));
+				let _ = finished.send(());
 			}
 		}
 		done
 	});
-	if started
-		.recv_timeout(std::time::Duration::from_secs(60))
-		.is_err()
-	{
+	let events = HelperEvents {
+		ready: started,
+		finished: finishes,
+	};
+	let waited = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| until_kill(&events)));
+	if let Err(failure) = waited {
 		let _ = child.kill();
-		panic!("the backing-up process never opened the budget");
+		std::panic::resume_unwind(failure);
 	}
-	std::thread::sleep(delay);
 	child.kill().unwrap();
 	child.wait().unwrap();
 	reader.join().unwrap()
@@ -811,6 +862,14 @@ fn a_backup_killed_at_any_moment_never_leaves_a_half_file_that_counts_as_a_backu
 			.succ_opt()
 			.unwrap();
 		assert_every_named_backup_is_whole(&folder, &scratch, kill);
+	}
+	if finished == 0 {
+		// On a loaded machine no run may finish inside the kill window, so one
+		// more run is killed only after it has finished a day.
+		let done = back_up_and_kill_after_a_finished_day(root.path(), first_day);
+		finished += done.len();
+		first_day = done.last().unwrap().succ_opt().unwrap().succ_opt().unwrap();
+		assert_every_named_backup_is_whole(&folder, &scratch, kills());
 	}
 	assert!(finished > 0, "no run finished before a kill");
 
