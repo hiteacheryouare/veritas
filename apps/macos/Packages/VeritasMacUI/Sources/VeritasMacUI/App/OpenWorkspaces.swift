@@ -50,6 +50,11 @@ final class OpenWorkspaces {
 
 /// Quitting waits for every budget's last save (D85 section 1).
 public final class VeritasAppDelegate: NSObject, NSApplicationDelegate {
+	public func applicationWillFinishLaunching(_ notification: Notification) {
+		Signposts.launchBegan()
+		Task.detached(priority: .utility) { ScratchPanels.sweepLeftovers() }
+	}
+
 	public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
 		Task { @MainActor in
 			await OpenWorkspaces.shared.closeAll()

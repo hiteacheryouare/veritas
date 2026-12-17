@@ -206,12 +206,21 @@ public final class WorkspaceModel {
 	}
 
 	@ObservationIgnored private let library: any BudgetLibrary
-	@ObservationIgnored private let panels: any DocumentPanels
+	@ObservationIgnored let panels: any DocumentPanels
 	@ObservationIgnored private let localSettings: any LocalBudgetSettings
 	@ObservationIgnored private let fallbackFormat: MoneyFormat
-	@ObservationIgnored private(set) var session: (any BudgetSession)?
+	/// Observed: `canEditDashboards`, `canPlanTransfers` and `readOnlyQueries` read it.
+	private(set) var session: (any BudgetSession)?
 	@ObservationIgnored private var retry: (@MainActor () async -> Void)?
 	@ObservationIgnored private var maintenance: Task<Void, Never>?
+	/// Commits the core has announced, counted on the thread that made them,
+	/// and how many of those `changeCount` already shows. A command this
+	/// window runs is counted before it returns, so its announcement, which
+	/// arrives later, bumps nothing more.
+	@ObservationIgnored private let commits = Locked(0)
+	@ObservationIgnored private var shownCommits = 0
+	@ObservationIgnored private var refreshing: Task<Void, Never>?
+	@ObservationIgnored private var refreshesAgain = false
 	/// The file this window holds in `recents`, while it opens or has it open.
 	@ObservationIgnored private var held: URL?
 	@ObservationIgnored private let maintenanceInterval: Duration
@@ -1149,8 +1158,9 @@ public final class WorkspaceModel {
 	public func change<T: Sendable>(_ write: @Sendable (any BudgetSession) async throws -> T) async -> T? {
 		guard let session else { return nil }
 		do {
+			let before = commits.value
 			let result = try await write(session)
-			changeCount += 1
+			showOwnCommit(since: before)
 			stepCount += 1
 			await refresh()
 			return result
@@ -1166,8 +1176,9 @@ public final class WorkspaceModel {
 	public func change<T: Sendable>(_ write: @Sendable (any BudgetSession) async throws -> T, inline: (String) -> Void) async -> T? {
 		guard let session else { return nil }
 		do {
+			let before = commits.value
 			let result = try await write(session)
-			changeCount += 1
+			showOwnCommit(since: before)
 			stepCount += 1
 			await refresh()
 			return result
@@ -1242,8 +1253,9 @@ public final class WorkspaceModel {
 	public func perform(_ command: Command) async -> Bool {
 		guard let session else { return false }
 		do {
+			let before = commits.value
 			try await session.perform(command)
-			changeCount += 1
+			showOwnCommit(since: before)
 			stepCount += 1
 			await refresh()
 			await askAboutValuesBelowZero(after: command)
@@ -1327,8 +1339,9 @@ public final class WorkspaceModel {
 	public func perform(_ command: Command, inline: (String) -> Void) async -> Bool {
 		guard let session else { return false }
 		do {
+			let before = commits.value
 			try await session.perform(command)
-			changeCount += 1
+			showOwnCommit(since: before)
 			stepCount += 1
 			await refresh()
 			await askAboutValuesBelowZero(after: command)
@@ -1438,9 +1451,10 @@ public final class WorkspaceModel {
 	) async -> T? {
 		guard let session else { return nil }
 		do {
+			let before = commits.value
 			let result = try await write(session)
 			if wrote(result) {
-				changeCount += 1
+				showOwnCommit(since: before)
 				stepCount += 1
 			}
 			await refresh()
@@ -1468,6 +1482,30 @@ public final class WorkspaceModel {
 	}
 
 	/// Working until the session has closed, so nothing opens or switches meanwhile.
+	/// The window closed. Its sheets' models hold this model, so they go
+	/// first, and the window's model can go with the window.
+	public func closeWindow() async {
+		await closeBudget()
+		withholding = nil
+		pendingWithholding = nil
+		belowZeroEditor = nil
+		valuesBelowZero = []
+		onboarding = nil
+		lessonReplay = nil
+		transactionImport = nil
+		csvImport = nil
+		csvMappings = nil
+		budgetMadeForCsv = nil
+		ynabImport = nil
+		ynabPairs = nil
+		heldYnabPairs = nil
+		upgrade = nil
+		reverting = nil
+		retry = nil
+		refreshing?.cancel()
+		refreshing = nil
+	}
+
 	public func closeBudget() async {
 		phase = .working
 		billReminder = nil
@@ -1501,7 +1539,52 @@ public final class WorkspaceModel {
 		phase = .empty
 	}
 
+	/// Commits announced since the last time `changeCount` moved: one bump
+	/// and one refresh for however many arrived together.
+	private func showAnnouncedCommits() async {
+		let announced = commits.value
+		guard announced != shownCommits else { return }
+		shownCommits = announced
+		noteChanged()
+		await refresh()
+	}
+
+	/// After a write this window made. A session that announces commits has
+	/// counted them by now; one that doesn't still moves `changeCount` once.
+	private func showOwnCommit(since before: Int) {
+		let announced = commits.value
+		if announced > before, shownCommits >= announced { return }
+		shownCommits = announced
+		noteChanged()
+	}
+
+	private func noteChanged() {
+		changeCount += 1
+		bridge?.noteChange()
+		invalidateCardTitles()
+	}
+
+	/// One refresh at a time. A call while one runs waits for it, and it runs
+	/// once more so the caller sees everything up to its call.
 	public func refresh() async {
+		if let refreshing {
+			refreshesAgain = true
+			await refreshing.value
+			return
+		}
+		let task = Task { [weak self] in
+			guard let self else { return }
+			repeat {
+				self.refreshesAgain = false
+				await self.refreshOnce()
+			} while self.refreshesAgain
+			self.refreshing = nil
+		}
+		refreshing = task
+		await task.value
+	}
+
+	private func refreshOnce() async {
 		// The reload refreshes once it has the new session.
 		guard reloading == nil, let session else { return }
 		do {
@@ -1570,9 +1653,12 @@ public final class WorkspaceModel {
 	public enum Arrival: Sendable {
 		case peer
 		case drill
+		/// Back to the page a drill started from.
+		case back
 	}
 
 	public private(set) var arrival = Arrival.peer
+	@ObservationIgnored private var drilledFrom: Destination?
 
 	public func go(to destination: Destination, arrival: Arrival = .peer) {
 		if destination == .screen(.settings) {
@@ -1582,7 +1668,17 @@ public final class WorkspaceModel {
 		}
 		guard wrappedStoryYear == nil else { return }
 		isSettingsShown = false
-		self.arrival = arrival
+		Signposts.pageBegan(destination)
+		if arrival == .drill {
+			drilledFrom = self.destination
+			self.arrival = .drill
+		} else if self.arrival == .drill, destination == drilledFrom {
+			drilledFrom = nil
+			self.arrival = .back
+		} else {
+			drilledFrom = nil
+			self.arrival = arrival
+		}
 		self.destination = destination == .screen(.insights) ? .screen(.forecast) : destination
 		if case .account(let id) = destination { noteUsed(account: id) }
 		isFindShown = false
@@ -1651,6 +1747,7 @@ public final class WorkspaceModel {
 		then: (@MainActor () async -> Void)? = nil,
 		_ opening: @escaping @MainActor () async throws -> any BudgetSession
 	) async -> Bool {
+		Signposts.openBegan()
 		let previousPhase = phase
 		phase = .working
 		wrappedStoryYear = nil
@@ -1662,13 +1759,13 @@ public final class WorkspaceModel {
 			let overview: BudgetOverview
 			do {
 				overview = try await opened.overview()
+				let commits = commits
 				try await opened.observeChanges { [weak self] in
-					Task { @MainActor in
-						self?.changeCount += 1
-						self?.bridge?.noteChange()
-						self?.invalidateCardTitles()
-						await self?.refresh()
-					}
+					commits.update { $0 += 1 }
+					Task { @MainActor in await self?.showAnnouncedCommits() }
+				}
+				await opened.observeNotices { [weak self] in
+					Task { @MainActor in await self?.refresh() }
 				}
 			} catch {
 				await opened.close()

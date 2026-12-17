@@ -49,7 +49,8 @@ public final class RecentBudgets {
 	@ObservationIgnored private var holders: [String: Int] = [:]
 	/// Where each file was when the list last changed. The menus read this,
 	/// so drawing them never waits on a drive or share that isn't answering.
-	@ObservationIgnored private var locations: [String: Location] = [:]
+	/// Observed: `isAvailable` reads it.
+	private var locations: [String: Location] = [:]
 
 	/// Without `defaults` the list lives only as long as this object.
 	public init(

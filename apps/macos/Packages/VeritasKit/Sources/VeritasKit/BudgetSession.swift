@@ -174,6 +174,9 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func exportOfx(now: Int64) async throws -> ExportedFile
 	/// Calls `changed` after every commit, undo, redo or restore, from any thread.
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws
+	/// Calls `noticed` when the window's notice may have changed with no
+	/// commit: a save's outcome, or something found about the file.
+	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async
 	func close() async
 
 	func backupStatus() async throws -> BackupStatus
@@ -546,6 +549,8 @@ public extension BudgetLibrary {
 }
 
 public extension BudgetSession {
+	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
+
 	func startWatchingFolder() async {}
 
 	func observeSaves(_ saved: @escaping @Sendable () -> Void) async {}

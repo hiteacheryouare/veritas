@@ -40,9 +40,7 @@ struct WorkspaceView: View {
 			model.closeWrappedStory()
 		}
 		.overlay {
-			if model.isSettingsShown {
-				SettingsPopup(model: model)
-			}
+			SettingsPopup(model: model, isShown: model.isSettingsShown)
 		}
 		.sheet(isPresented: $model.isPaletteShown, onDismiss: activatePaletteChoice) {
 			CommandPaletteView(index: model.paletteIndex, format: model.format) { item in
@@ -55,9 +53,11 @@ struct WorkspaceView: View {
 	private var detailColumn: some View {
 		ZStack {
 			page
-				.id(PageID(directory: model.overview?.document, destination: model.destination))
-				.motionTransition(model.arrival == .drill ? .push : .page)
+				.id(pageID)
+				.motionTransition(pageTransition)
+				.onAppear { if !loadsOnArrival { Signposts.pageReady() } }
 		}
+		.motion(.pageIn, value: pageID)
 			.tourOverlay(tour, isOnStepScreen: model.destination == tour.destination)
 			.onChange(of: tour.current) {
 				if let destination = tour.destination {
@@ -82,6 +82,28 @@ struct WorkspaceView: View {
 			.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
 				assistant?.refresh()
 			}
+	}
+
+	/// Pages that end their signpost once their rows are in.
+	private var loadsOnArrival: Bool {
+		switch model.destination {
+		case .screen(.budget), .account, .combined: true
+		default: false
+		}
+	}
+
+	private var pageID: PageID {
+		PageID(directory: model.overview?.document, destination: model.destination)
+	}
+
+	/// A page leaves with the transition it was drawn with, so a drilled page
+	/// always leaves the way it came, as going back is how it's left.
+	private var pageTransition: MotionTransition {
+		switch model.arrival {
+		case .drill: MotionTransition("drill", insertion: MotionTransition.push.insertion, removal: MotionTransition.pop.removal)
+		case .back: MotionTransition("back", insertion: MotionTransition.pop.insertion, removal: MotionTransition.page.removal)
+		case .peer: .page
+		}
 	}
 
 	private var isSetupBannerShown: Bool {

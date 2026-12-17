@@ -13,6 +13,7 @@ struct RegisterTable: NSViewRepresentable {
 	let open: (RegisterRow) -> Void
 	let delete: ([RegisterRow]) -> Void
 	@Environment(\.focusRequest) private var focusRequest
+	@AppStorage(DatePreferences.formatKey, store: AppPreferences.store) private var dateFormat = DatePreferences.Format.system
 
 	func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -74,7 +75,9 @@ struct RegisterTable: NSViewRepresentable {
 		coordinator.accent = accent
 		let tagsChanged = coordinator.tags != notes.tags
 		coordinator.tags = notes.tags
-		if coordinator.revision != model.revision || accentChanged {
+		let dateFormatChanged = coordinator.dateFormat != dateFormat
+		coordinator.dateFormat = dateFormat
+		if coordinator.revision != model.revision || accentChanged || dateFormatChanged {
 			coordinator.revision = model.revision
 			coordinator.reloadAll()
 		} else if tagsChanged {
@@ -128,6 +131,7 @@ struct RegisterTable: NSViewRepresentable {
 		var revision = -1
 		var accent = AccentSelection.shared.choice
 		var tags = TagDirectory.empty
+		var dateFormat = DatePreferences.Format.system
 		var focusRequest: Int?
 		let menu = NSMenu()
 		private var rowElements: [Int: RegisterRowElement] = [:]
@@ -152,11 +156,15 @@ struct RegisterTable: NSViewRepresentable {
 			restoreSelection(scrolling: false)
 		}
 
+		/// Scrolls only when the selected row moved, as after an edit that
+		/// changes its date, so a reload from elsewhere leaves the view still.
 		func reloadAll() {
+			let before = table?.selectedRowIndexes.first
 			rowElements = [:]
 			labels = [:]
 			table?.reloadData()
-			restoreSelection(scrolling: true)
+			let after = model.selection.compactMap { model.index(of: $0) }.min()
+			restoreSelection(scrolling: after != before)
 		}
 
 		func restoreSelection(scrolling: Bool) {

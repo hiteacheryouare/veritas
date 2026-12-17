@@ -6,8 +6,13 @@ import VeritasKit
 /// section on the right and a search box that replaces it with results. The page
 /// behind blurs and darkens (`WorkspaceView`). Esc, the close button or a click
 /// outside closes it.
+///
+/// It stays in the view tree while hidden, so the scrim and the card are each
+/// inserted and removed on their own and their transitions play.
 struct SettingsPopup: View {
 	@Bindable var model: WorkspaceModel
+	var isShown = true
+	private let firstGroup: SettingsGroup
 	@Environment(AssistantSettings.self) private var assistant: AssistantSettings?
 	@State private var group = SettingsGroup.appearance
 	@State private var query = ""
@@ -17,8 +22,10 @@ struct SettingsPopup: View {
 	@FocusState private var isCardFocused: Bool
 	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-	init(model: WorkspaceModel, group: SettingsGroup = .appearance) {
+	init(model: WorkspaceModel, isShown: Bool = true, group: SettingsGroup = .appearance) {
 		self.model = model
+		self.isShown = isShown
+		firstGroup = group
 		_group = State(initialValue: group)
 	}
 
@@ -26,25 +33,40 @@ struct SettingsPopup: View {
 		SettingsGroup.allCases
 	}
 
+	private var hasAssistant: Bool {
+		guard let assistant else { return false }
+		if case .unavailable = assistant.availability { return false }
+		return true
+	}
+
 	private var isSearching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
 	var body: some View {
 		ZStack {
-			Rectangle()
-				.fill(Color.surfaceScrim)
-				.overlay { if reduceTransparency { Rectangle().fill(Color.surfaceScrim) } }
-				.contentShape(.rect)
-				.onTapGesture(perform: close)
-				.motionTransition(.scrim)
-				.accessibilityHidden(true)
-			card
-				.motionTransition(.dialog)
+			if isShown {
+				Rectangle()
+					.fill(Color.surfaceScrim)
+					.overlay { if reduceTransparency { Rectangle().fill(Color.surfaceScrim) } }
+					.contentShape(.rect)
+					.onTapGesture(perform: close)
+					.motionTransition(.scrim)
+					.accessibilityHidden(true)
+				card
+					.motionTransition(.dialog)
+					.onDisappear {
+						query = ""
+						group = firstGroup
+					}
+			}
 		}
+		.motion(.overlay, value: isShown)
 		.background {
-			Button("Close settings", action: close)
-				.keyboardShortcut(.cancelAction)
-				.opacity(0)
-				.accessibilityHidden(true)
+			if isShown {
+				Button("Close settings", action: close)
+					.keyboardShortcut(.cancelAction)
+					.opacity(0)
+					.accessibilityHidden(true)
+			}
 		}
 	}
 
@@ -163,7 +185,7 @@ struct SettingsPopup: View {
 						.accessibilityIdentifier("settings.noResults")
 				} else {
 					ForEach(hits) { result in
-						SettingsResultRow(group: result.group, title: result.title, detail: result.target == nil ? result.group.summary : result.group.title) {
+						SettingsResultRow(group: result.group, title: result.title, detail: result.target == nil ? result.group.summary(hasAssistant: hasAssistant) : result.group.title) {
 							show(result.group, target: result.target)
 						}
 						.accessibilityIdentifier("settings.result.\(result.id)")

@@ -4,6 +4,7 @@ import VeritasCore
 final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	private let session: Session
 	private let listener = ChangeRelay()
+	private let notices = ChangeRelay()
 	private let link = Locked<DocumentLink?>(nil)
 	private let saves = Locked<(@Sendable () -> Void)?>(nil)
 	/// The `.veritas` file, whether or not this session may save to it.
@@ -31,11 +32,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	/// is saved to it on the autosave schedule.
 	func attach(_ saver: DocumentSaver, clock: SaveClock = .system, folders: DocumentFolders) async throws {
 		let notices = Locked<DocumentNotice?>(await saver.notice)
-		let listener = listener
+		let noticed = self.notices
 		let saves = saves
 		let autosave = Autosave(saver: saver, clock: clock) { outcome, notice in
 			notices.set(notice)
-			listener.refresh()
+			noticed.refresh()
 			if case .saved = outcome { saves.value?() }
 		}
 		let relay = ChangeRelay()
@@ -50,7 +51,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			if finding == .reload { reload.set(true) }
 			Task {
 				await self?.refreshDocumentState()
-				listener.refresh()
+				noticed.refresh()
 			}
 		}
 		link.set(DocumentLink(saver: saver, autosave: autosave, notice: notices, watch: watch, folders: folders, reload: reload))
@@ -346,6 +347,10 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		} else {
 			try files.moveItem(at: copy, to: destination)
 		}
+	}
+
+	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {
+		notices.set(noticed)
 	}
 
 	func observeChanges(_ changed: @escaping @Sendable () -> Void) async throws {
