@@ -7,6 +7,7 @@ import VeritasKit
 struct SnapshotChoicesForm: View {
 	static let leftOutNote = "Left-out items are removed from the lists. Totals still include them."
 	static let percentNote = "Percentages hide the amounts, not how your money is divided. If you tell the AI one real amount, it can work out the rest."
+	static let freeTextNote = "Notes and names are shown as written and may contain amounts. Turn on Hide notes to remove notes."
 
 	@Binding var choices: SnapshotChoices
 	let names: BudgetNames
@@ -56,6 +57,11 @@ struct SnapshotChoicesForm: View {
 						.foregroundStyle(.textSecondary)
 						.fixedSize(horizontal: false, vertical: true)
 						.accessibilityIdentifier("\(identifierPrefix).percentNote")
+					Text(Self.freeTextNote)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityIdentifier("\(identifierPrefix).freeTextNote")
 				}
 				HStack {
 					LeaveOutPicker(title: "Leave out accounts", items: accounts, selection: $choices.leftOutAccountIds)
