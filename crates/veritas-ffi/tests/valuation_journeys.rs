@@ -590,3 +590,112 @@ fn a_valued_account_has_no_change_figure() {
 	);
 	let _ = checking;
 }
+
+fn investment_statement(as_of: &str, positions: &[&str], cash: &str, currency: &str) -> Vec<u8> {
+	let positions: String = positions
+		.iter()
+		.map(|value| format!("<POSMF><INVPOS><SECID><UNIQUEID>1<UNIQUEIDTYPE>CUSIP</SECID><HELDINACCT>CASH<POSTYPE>LONG<UNITS>1<UNITPRICE>{value}<MKTVAL>{value}<DTPRICEASOF>{as_of}</INVPOS></POSMF>"))
+		.collect();
+	format!(
+		"OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\n\n<OFX><INVSTMTMSGSRSV1><INVSTMTTRNRS><TRNUID>1<INVSTMTRS><DTASOF>{as_of}<CURDEF>{currency}<INVACCTFROM><BROKERID>broker<ACCTID>42</INVACCTFROM><INVPOSLIST>{positions}</INVPOSLIST><INVBAL><AVAILCASH>{cash}<MARGINBALANCE>5000.00<SHORTBALANCE>0</INVBAL></INVSTMTRS></INVSTMTTRNRS></INVSTMTMSGSRSV1></OFX>"
+	)
+	.into_bytes()
+}
+
+/// VAL-10.1 to VAL-10.3: an OFX investment statement sets the value once.
+#[test]
+fn a_statement_sets_the_value_and_the_same_file_twice_changes_nothing() {
+	let Master {
+		session, brokerage, ..
+	} = master("statement");
+	let file = investment_statement("20980331", &["10000.0050", "500.00"], "250.004", "USD");
+	let read = session
+		.asset_statement_value(brokerage.clone(), file.clone(), TODAY.to_owned())
+		.unwrap();
+	assert_eq!(read.date.as_deref(), Some("2098-03-31"));
+	assert_eq!(
+		read.value, 1_075_001,
+		"summed exactly, rounded once; margin isn't cash"
+	);
+	assert_eq!((read.replaces_line, read.unchanged), (None, false));
+	perform(
+		&session,
+		Command::SetStatementValue {
+			account_id: brokerage.clone(),
+			date: read.date.clone().unwrap(),
+			value: read.value,
+			today: TODAY.to_owned(),
+		},
+	);
+	let saved = session.asset_values(brokerage.clone()).unwrap();
+	let value = saved
+		.iter()
+		.find(|value| value.date == "2098-03-31")
+		.unwrap();
+	assert_eq!(
+		(value.value, value.source),
+		(1_075_001, veritas_ffi::ValueSource::Statement)
+	);
+
+	let again = session
+		.asset_statement_value(brokerage.clone(), file, TODAY.to_owned())
+		.unwrap();
+	assert!(
+		again.unchanged,
+		"VAL-10.3: the same file twice changes nothing"
+	);
+	session
+		.perform(Command::SetStatementValue {
+			account_id: brokerage.clone(),
+			date: "2098-03-31".to_owned(),
+			value: 1_075_001,
+			today: TODAY.to_owned(),
+		})
+		.unwrap();
+	assert_eq!(session.asset_values(brokerage.clone()).unwrap(), saved);
+
+	let newer = investment_statement("20980331", &["11000.00"], "0", "USD");
+	let read = session
+		.asset_statement_value(brokerage.clone(), newer, TODAY.to_owned())
+		.unwrap();
+	assert_eq!(
+		read.replaces_line.as_deref(),
+		Some("Value on Mar 31, 2098 changes from 10,750.01 to 11,000.00.")
+	);
+	session.undo().unwrap();
+	assert!(
+		session
+			.asset_values(brokerage.clone())
+			.unwrap()
+			.iter()
+			.all(|value| value.date != "2098-03-31"),
+		"the second save added no undo step, so one undo removes the statement's value"
+	);
+}
+
+/// VAL-10.2 and VAL-2.5: another currency and a value below 0 are refused.
+#[test]
+fn a_statement_in_another_currency_or_below_zero_is_refused() {
+	let Master {
+		session, brokerage, ..
+	} = master("statement-refused");
+	perform(
+		&session,
+		Command::SetCurrency {
+			code: "USD".to_owned(),
+		},
+	);
+	let euros = investment_statement("20980331", &["10.00"], "0", "EUR");
+	match session.asset_statement_value(brokerage.clone(), euros, TODAY.to_owned()) {
+		Err(FfiError::Invalid { message }) => assert_eq!(
+			message,
+			"This statement is in EUR. The budget is in USD. Nothing was imported."
+		),
+		other => panic!("expected a refusal, got {other:?}"),
+	}
+	let short = investment_statement("20980331", &["300.00", "-500.00"], "0", "USD");
+	match session.asset_statement_value(brokerage, short, TODAY.to_owned()) {
+		Err(FfiError::Invalid { message }) => assert_eq!(message, "A value can't be below 0."),
+		other => panic!("expected a refusal, got {other:?}"),
+	}
+}

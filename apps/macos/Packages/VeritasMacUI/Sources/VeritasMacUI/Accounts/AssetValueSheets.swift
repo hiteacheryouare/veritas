@@ -1,4 +1,6 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import VeritasCore
 import VeritasDesign
 import VeritasKit
@@ -42,6 +44,11 @@ struct UpdateValueSheet: View {
 						.accessibilityIdentifier("updateValue.note")
 				}
 			}
+			if let line = model.statementLine {
+				Text(line)
+					.foregroundStyle(.textSecondary)
+					.accessibilityIdentifier("updateValue.statement")
+			}
 			if let preview = model.preview {
 				pieces(preview)
 			}
@@ -54,6 +61,10 @@ struct UpdateValueSheet: View {
 				if let delete {
 					Button("Delete Value…", role: .destructive) { delete() }
 						.accessibilityIdentifier("updateValue.delete")
+				} else {
+					Button("From Statement…") { Task { await chooseStatement() } }
+						.help("Read the value from an OFX or QFX investment statement")
+						.accessibilityIdentifier("updateValue.fromStatement")
 				}
 				Spacer()
 				Button("Cancel", role: .cancel) { dismiss() }
@@ -73,6 +84,17 @@ struct UpdateValueSheet: View {
 
 	private func save() {
 		Task { if await model.save() { dismiss() } }
+	}
+
+	/// VAL-10.1: the value and its date fill the fields for review.
+	private func chooseStatement() async {
+		let panel = NSOpenPanel()
+		panel.allowedContentTypes = ["ofx", "qfx"].compactMap { UTType(filenameExtension: $0) }
+		panel.allowsMultipleSelection = false
+		panel.canChooseDirectories = false
+		panel.prompt = "Read Value"
+		guard await panel.beginOnKeyWindow() == .OK, let url = panel.url, let data = try? Data(contentsOf: url) else { return }
+		await model.useStatement(data)
 	}
 
 	@ViewBuilder private func pieces(_ preview: AssetValuePreview) -> some View {

@@ -1,7 +1,10 @@
 //! OFX and QFX (D86): SGML 1.x and XML 2.x bank and credit-card statements.
 //! A QFX file is an OFX file with Intuit's extra tags, which are ignored.
 
+mod investment;
 mod tree;
+
+pub use investment::{StatementValue, investment_value};
 
 use veritas_domain::{CivilDate, Money};
 

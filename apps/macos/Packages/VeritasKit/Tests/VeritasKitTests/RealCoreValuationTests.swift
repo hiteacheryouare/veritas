@@ -128,6 +128,24 @@ struct RealCoreValuationTests {
 		}
 	}
 
+	@Test func aStatementFillsTheFieldsAndSavesAsAStatementValue() async throws {
+		// VAL-10.1, VAL-10.3.
+		try await RealBudget.with { budget in
+			let values = Self.values(budget.workspace)
+			await values.load()
+			let editor = values.editor()
+			let ofx = "OFXHEADER:100\nDATA:OFXSGML\n\n<OFX><INVSTMTMSGSRSV1><INVSTMTTRNRS><INVSTMTRS><DTASOF>20261130<CURDEF>USD<INVACCTFROM><BROKERID>b<ACCTID>1</INVACCTFROM><INVPOSLIST><POSMF><INVPOS><SECID><UNIQUEID>1<UNIQUEIDTYPE>CUSIP</SECID><HELDINACCT>CASH<POSTYPE>LONG<UNITS>1<UNITPRICE>4000<MKTVAL>4000.00</INVPOS></POSMF></INVPOSLIST><INVBAL><AVAILCASH>25.50</INVBAL></INVSTMTRS></INVSTMTTRNRS></INVSTMTMSGSRSV1></OFX>"
+			await editor.useStatement(Data(ofx.utf8))
+			#expect(editor.problem == nil)
+			#expect(editor.dateText == "2026-11-30")
+			#expect(await editor.amount.peek() == 402_550)
+			#expect(await editor.save())
+			await values.load()
+			#expect(values.values.map(\.source) == [.statement])
+			#expect(values.values.map(\.value) == [402_550])
+		}
+	}
+
 	private func reload(_ values: AssetValuesModel) async -> [AssetValue] {
 		await values.load()
 		return values.values

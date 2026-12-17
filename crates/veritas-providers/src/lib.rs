@@ -31,7 +31,7 @@ pub use csv_export::CsvExport;
 pub use error::ImportError;
 pub use export_common::UtcInstant;
 pub use json::{EXPORT_VERSION, JsonExport, JsonImport};
-pub use ofx::OfxImport;
+pub use ofx::{OfxImport, StatementValue, investment_value};
 pub use ofx_export::OfxExport;
 pub use plan::{
 	Correction, CorrectionAction, CsvRowMeta, DateOrder, ImportPlan, LedgerBalance, Loss, LossKind,

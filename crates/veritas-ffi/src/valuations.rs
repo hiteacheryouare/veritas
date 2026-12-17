@@ -207,6 +207,37 @@ pub(crate) fn set_value(
 	core::set_value(data, &entry, date(today)?, now_ms)
 }
 
+/// VAL-10.3: a statement's value replaces one on the same date, and the same
+/// file twice changes nothing.
+pub(crate) fn set_statement_value(
+	data: &BudgetData,
+	account_id: &str,
+	on: &str,
+	value: i64,
+	today: &str,
+	now_ms: i64,
+) -> Result<Vec<veritas_domain::Row>, CoreError> {
+	let account = AccountId::new(account_id);
+	let on = date(on)?;
+	let same = data.asset_valuations.values().any(|valuation| {
+		valuation.account == account
+			&& valuation.date == on
+			&& valuation.value == money(value)
+			&& valuation.source == ValuationSource::Statement
+	});
+	if same {
+		return Ok(Vec::new());
+	}
+	let entry = core::ValueEntry {
+		account,
+		date: on,
+		value: money(value),
+		note: None,
+		source: ValuationSource::Statement,
+	};
+	core::set_value(data, &entry, date(today)?, now_ms)
+}
+
 pub(crate) fn edit_value(
 	data: &BudgetData,
 	value_id: &str,
@@ -256,8 +287,78 @@ pub(crate) fn close_with_value(
 	)
 }
 
+/// v61, VAL-10: what an investment statement says the account is worth,
+/// for the update sheet's editable "Value on {date}".
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AssetStatementValue {
+	/// `None` when the file has no date: the user types one (VAL-10.1).
+	pub date: Option<String>,
+	pub value: i64,
+	/// VAL-10.3's "Value on {date} changes from {old} to {new}.", when it replaces one.
+	pub replaces_line: Option<String>,
+	/// The account already has this statement's value on that date.
+	pub unchanged: bool,
+}
+
 #[uniffi::export]
 impl Session {
+	/// v61, VAL-10.1 to VAL-10.3: reads an OFX investment statement's value
+	/// (positions plus available cash, rounded once to cents) for
+	/// `accountId`. Writes nothing. `Invalid` for a file that isn't one, a
+	/// statement in another currency, or a value below 0. Save it with
+	/// `setStatementValue`.
+	pub fn asset_statement_value(
+		&self,
+		account_id: String,
+		file: Vec<u8>,
+		today: String,
+	) -> Result<AssetStatementValue, FfiError> {
+		self.core.call(|session| {
+			let data = session.data()?;
+			let found =
+				veritas_providers::investment_value(&file, data.format.currency_code.as_deref())
+					.map_err(|error| CoreError::Invalid(error.to_string()))?;
+			if found.value.is_negative() {
+				return Err(CoreError::Invalid(core::BELOW_ZERO.to_owned()));
+			}
+			let account = AccountId::new(account_id.as_str());
+			let existing = found.date.and_then(|on| {
+				data.asset_valuations
+					.values()
+					.find(|valuation| valuation.account == account && valuation.date == on)
+			});
+			if let Some(on) = found.date {
+				core::preview(
+					data,
+					&account,
+					on,
+					found.value,
+					existing.map(|v| &v.id),
+					date(&today)?,
+				)?;
+			}
+			let unchanged = existing.is_some_and(|valuation| {
+				valuation.value == found.value && valuation.source == ValuationSource::Statement
+			});
+			let replaces_line = existing
+				.filter(|valuation| valuation.value != found.value)
+				.map(|valuation| {
+					format!(
+						"Value on {} changes from {} to {}.",
+						core::date_text(valuation.date),
+						veritas_session::csv_import::money_text(data, valuation.value.minor()),
+						veritas_session::csv_import::money_text(data, found.value.minor())
+					)
+				});
+			Ok(AssetStatementValue {
+				date: found.date.map(|on| on.to_string()),
+				value: found.value.minor(),
+				replaces_line,
+				unchanged,
+			})
+		})
+	}
+
 	/// v61, VAL-6.2: the account's stated values, oldest first.
 	pub fn asset_values(&self, account_id: String) -> Result<Vec<AssetValue>, FfiError> {
 		self.core.call(|session| {

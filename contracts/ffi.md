@@ -14,6 +14,7 @@
     - `setAssetValueCadence(accountId, cadence)` ("Change Update Cadence").
     - `updateAssetValues(values: [AccountValue { accountId, value }], today)` ("Update Values") writes one value today per account. Leave out rows the person skipped or left blank.
     - `closeValuedAccount(accountId, date, value, today)` ("Close Account") writes the closing value, then closes the account. The date must be on or after the later of the last entry and the latest value.
+    - `setStatementValue(accountId, date, value, today)` ("Update Value") saves a reviewed statement value with source `statement` (VAL-10.3). It replaces a value on the same date. The same statement value on that date again changes nothing and adds no undo step. Refused as `setAssetValue` is.
   - **Refusals added to existing commands.**
     - `closeAccount` on a valued account whose balance isn't 0: "Enter its value on the closing date (0 if gone)."
     - Moving a valued account on budget (`setAccountOffBudget` with `offBudget: false`, and `offBudgetFlipPreview`): "This account has a value history. Remove it first or keep the account off budget."
@@ -25,6 +26,7 @@
     - `overdueAssetValues(today) -> [AssetValueStatus]`. "Update all values…" shows when this isn't empty.
     - `assetValuePreview(accountId, dateText, value, editingValueId, today) -> AssetValuePreview` returns the VAL-8.3 figures: `balanceBefore`, `value`, `change`, `moved` and `other`, plus `opening`, `replaces` and VAL-2.7's `effect` line. It refuses as the save would.
     - `assetValueDeletePreview(valueId, today) -> AssetValueDelete` returns `prompt` and `effect`.
+    - `assetStatementValue(accountId, file: bytes, today) -> AssetStatementValue` reads an OFX or QFX investment statement (VAL-10.1): every position's market value plus AVAILCASH, summed at the file's precision and rounded once to cents, half away from zero. It returns `date` (DTASOF, else DTEND, else `nil` for the person to type), `value`, `replacesLine` ("Value on {date} changes from {old} to {new}.") and `unchanged`. It writes nothing. `Invalid` for a file with no investment statement or more than one, for "This statement is in {code}. The budget is in {code}. Nothing was imported.", and for "A value can't be below 0.".
     - `assetValueNotes(today) -> AssetValueNotes` returns `netWorthFootnote` (VAL-5.7; today's net worth on screen only, never in a PDF or on the card) and `forecastNote` (VAL-7.2; replaces the projection's non-cash note when set).
   - **New fields.**
     - `RegisterRow.valueUpdate` and `assetValueId` (VAL-3.9): label the row "Value update", keep it read-only, and open the value to edit it.

@@ -109,6 +109,8 @@ public final class AssetValueEditorModel: Identifiable {
 	public var note: String
 	public private(set) var preview: AssetValuePreview?
 	public private(set) var problem: String?
+	/// Set once a statement filled the fields: saving records source `statement` (VAL-10).
+	public private(set) var statement: AssetStatementValue?
 
 	@ObservationIgnored private let workspace: WorkspaceModel
 	@ObservationIgnored private let today: String
@@ -160,6 +162,33 @@ public final class AssetValueEditorModel: Identifiable {
 		}
 	}
 
+	/// VAL-10.1: the statement's value and date fill the fields, which stay
+	/// editable. Nothing is saved until Save.
+	public func useStatement(_ file: Data) async {
+		let request = (accountID, file, today)
+		do {
+			guard let found = try await workspace.quietly({ try await $0.assetStatementValue(request.0, file: request.1, today: request.2) }) else { return }
+			statement = found
+			if let day = found.date.flatMap({ CivilDate.date($0) }) { date = day }
+			amount.type(CoreAmountReader().editText(found.value, style: workspace.numberStyle))
+			problem = found.date == nil ? "The statement has no date. Choose the date its value is for." : nil
+			await refreshPreview()
+		} catch {
+			if case .inline(let message) = ErrorPresentation(error) {
+				problem = message
+			} else {
+				problem = "Can't read that file as an investment statement."
+			}
+		}
+	}
+
+	/// VAL-10.3's line, or that the account already has this value.
+	public var statementLine: String? {
+		guard let statement else { return nil }
+		if statement.unchanged { return "The account already has this statement's value." }
+		return statement.replacesLine
+	}
+
 	@discardableResult
 	public func save() async -> Bool {
 		guard let value = await amount.commit() else {
@@ -169,6 +198,9 @@ public final class AssetValueEditorModel: Identifiable {
 		problem = nil
 		let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
 		let note = trimmed.isEmpty ? nil : trimmed
+		if statement != nil, editing == nil {
+			return await workspace.perform(.setStatementValue(accountId: accountID, date: dateText, value: value, today: today), inline: { problem = $0 })
+		}
 		let command: Command = if let editing {
 			.editAssetValue(valueId: editing.id, date: dateText, value: value, note: note, today: today)
 		} else {

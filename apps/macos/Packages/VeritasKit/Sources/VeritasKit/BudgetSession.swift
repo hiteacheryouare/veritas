@@ -301,6 +301,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	/// VAL-8.3 and VAL-2.7: what saving a value would do. Refuses as saving would.
 	func assetValuePreview(_ accountID: String, date: String, value: Int64, editing: String?, today: String) async throws -> AssetValuePreview
 	func assetValueDeletePreview(_ valueID: String, today: String) async throws -> AssetValueDelete
+	/// VAL-10: an OFX investment statement's value for the account. Writes nothing.
+	func assetStatementValue(_ accountID: String, file: Data, today: String) async throws -> AssetStatementValue
 	/// VAL-5.7's footnote and VAL-7.2's forecast note.
 	func assetValueNotes(today: String) async throws -> AssetValueNotes
 	/// Every tag, most used first.
@@ -585,5 +587,9 @@ public extension BudgetSession {
 
 	func assetValueNotes(today: String) async throws -> AssetValueNotes {
 		AssetValueNotes(netWorthFootnote: nil, forecastNote: nil)
+	}
+
+	func assetStatementValue(_ accountID: String, file: Data, today: String) async throws -> AssetStatementValue {
+		throw FfiError.Invalid(message: "This session reads no statements.")
 	}
 }

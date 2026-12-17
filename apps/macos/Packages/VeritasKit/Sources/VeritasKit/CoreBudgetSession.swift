@@ -713,6 +713,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.assetValueDeletePreview(valueId: valueID, today: today) }
 	}
 
+	func assetStatementValue(_ accountID: String, file: Data, today: String) async throws -> AssetStatementValue {
+		let session = session
+		return try await gated { try session.assetStatementValue(accountId: accountID, file: file, today: today) }
+	}
+
 	func assetValueNotes(today: String) async throws -> AssetValueNotes {
 		let session = session
 		return try await gated { try session.assetValueNotes(today: today) }

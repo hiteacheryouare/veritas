@@ -371,6 +371,16 @@ pub enum Command {
 		note: Option<String>,
 		today: String,
 	},
+	/// v61, VAL-10.3: a statement's value (source `statement`), after its
+	/// review. It replaces a value on the same date; the same value from a
+	/// statement on that date again changes nothing. Refused as
+	/// `setAssetValue` is.
+	SetStatementValue {
+		account_id: String,
+		date: String,
+		value: i64,
+		today: String,
+	},
 	/// v61, VAL-2.7: changes a value's date, amount or note as one edit.
 	/// Moving it onto another value's date replaces that one.
 	EditAssetValue {
@@ -1440,6 +1450,19 @@ impl Command {
 				date,
 				*value,
 				note.as_deref(),
+				today,
+				now_ms() as i64,
+			),
+			Command::SetStatementValue {
+				account_id,
+				date,
+				value,
+				today,
+			} => crate::valuations::set_statement_value(
+				data,
+				account_id,
+				date,
+				*value,
 				today,
 				now_ms() as i64,
 			),
