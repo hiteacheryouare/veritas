@@ -209,6 +209,35 @@ struct StatementPacketOnRealBudgetTests {
 		}
 	}
 
+	/// VT-37: the balance sheet's own caption prints, and VAL-5.7's footnote never does, with an asset overdue today.
+	@Test func theBalanceSheetPrintsItsUpdatedCaptionAndNeverThePastUpdateFootnote() async throws {
+		try await withBudget(inserting: "SELECT 1") { workspace in
+			let brokerage = "3128ef6e-0073-4914-b33a-9808cc093fa4"
+			let values = AssetValuesModel(workspace: workspace, accountID: brokerage, today: { Self.today })
+			await values.load()
+			await values.setCadence(.monthly)
+			let editor = values.editor()
+			editor.date = try #require(CivilDate.date("2026-09-30"))
+			editor.amount.type("5000")
+			try #require(await editor.save())
+			await values.load()
+			#expect(values.status?.overdue == true, "monthly from Sep 30 is overdue on \(Self.today)")
+
+			let model = StatementsModel(workspace: workspace, today: Self.today)
+			await model.show(.balanceSheet)
+			let documents = try #require(await model.statementSet())
+			let sheet = try #require(documents.first { $0.kind == .balanceSheet })
+			#expect(sheet.basis.hasPrefix("As of November 16, 2026"))
+			#expect(sheet.lines.contains { $0.id == "account.\(brokerage)" && $0.caption == "Updated Sep 30" })
+
+			let entity = try #require(model.entity?.name)
+			let pdf = try #require(PDFDocument(data: StatementPDF.data(documents, title: "Statements", format: model.format, entity: entity)))
+			let printed = Self.pages(pdf).joined(separator: " ")
+			#expect(printed.contains("Updated Sep 30"), "VAL-5.3: the caption prints")
+			#expect(!printed.contains("past its update date") && !printed.contains("past their update date"), "VAL-5.7: the footnote is screen only")
+		}
+	}
+
 	private static func pages(_ pdf: PDFDocument) -> [String] {
 		(0..<pdf.pageCount).map { StatementsScreenshotTests.flattened(pdf.page(at: $0)?.string ?? "") }
 	}

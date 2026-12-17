@@ -590,3 +590,62 @@ fn a_kind_unset_account_is_pinned_to_asset_only_when_not_negative_vt32() {
 	assert!(back.data.transactions.contains_key(&TransactionId::new(V1)));
 	assert!(checks(&back.audit).contains(&(Check::ValuationNeedsAccountType, Some(V1.to_owned()))));
 }
+
+/// VT-21 and CLS-5: a reconcile row Actual wrote in the off-budget account is
+/// an ordinary row, with and without the side table. It is never recovered as
+/// a value, and a re-export keeps it as the row it was.
+#[test]
+fn an_actual_reconcile_row_stays_a_row_and_never_becomes_a_value_vt21() {
+	let valued = valued("valuations-reconcile-row");
+	let first = valued.join("first.zip");
+	exported(&valued.copy, &first);
+	let account = valued.account.to_string();
+	let reconcile = "0a1b2c3d-0000-4000-8000-0000000000dd";
+	let insert = format!(
+		"INSERT INTO transactions (id, acct, date, amount, notes, cleared, tombstone, isParent, isChild, sort_order)
+		 VALUES ('{reconcile}', '{account}', 20270410, 500, 'Reconciliation balance adjustment', 1, 0, 0, 0, 1700000000004);"
+	);
+	let original: Vec<String> = [V1, V2, V3].iter().map(|id| (*id).to_owned()).collect();
+	let ids = |back: &ImportedDocument| -> Vec<String> {
+		back.data
+			.asset_valuations
+			.values()
+			.map(|valuation| valuation.id.to_string())
+			.collect()
+	};
+	for (name, sql, expected) in [
+		("with-table", insert.clone(), original.clone()),
+		(
+			"without-table",
+			format!("DROP TABLE veritas_asset_valuation; {insert}"),
+			vec![V1.to_owned(), V2.to_owned()],
+		),
+	] {
+		let zip = edited(&valued, &first, name, &sql);
+		let back = imported(&zip, &valued.join(&format!("{name}-wc")));
+		assert_eq!(ids(&back), expected, "{name}");
+		assert!(
+			back.data
+				.asset_valuations
+				.values()
+				.all(|valuation| valuation.date != day(2027, 4, 10)),
+			"{name}: the reconcile row is not a valuation"
+		);
+		let row = back
+			.data
+			.transactions
+			.get(&TransactionId::new(reconcile))
+			.unwrap_or_else(|| panic!("{name}: the reconcile row is still a row"));
+		assert_eq!(
+			(row.amount.minor(), row.notes.as_deref(), row.tombstone),
+			(500, Some("Reconciliation balance adjustment"), false)
+		);
+		let again = valued.join(&format!("{name}-again.zip"));
+		exported(&back.working_copy, &again);
+		let db = db_of(&again, &valued.join(&format!("{name}-again-unpacked")));
+		assert!(
+			marker_rows(&db).iter().all(|file| file.id != reconcile),
+			"{name}: a re-export never gives it the value-update note"
+		);
+	}
+}

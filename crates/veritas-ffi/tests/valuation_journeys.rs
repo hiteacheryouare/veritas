@@ -19,8 +19,8 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::thread::Thread;
 
 use veritas_ffi::{
-	AccountValue, CancelToken, Change, Command, EntityKind, FfiError, NewAccount, NewAccountKind,
-	Session, TransactionDraft, ValueCadence,
+	AccountValue, CancelToken, Change, Command, EntityKind, FfiError, Month, NewAccount,
+	NewAccountKind, Session, TransactionDraft, ValueCadence,
 };
 
 const TODAY: &str = "2098-06-30";
@@ -732,7 +732,13 @@ fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
 		.find(|payee| payee.transfer_account_id.as_deref() == Some(checking.as_str()))
 		.unwrap()
 		.id;
-	add(&session, &brokerage, "2098-03-20", 5_000, Some(from_checking));
+	add(
+		&session,
+		&brokerage,
+		"2098-03-20",
+		5_000,
+		Some(from_checking),
+	);
 	let file = statement_with_cash(&format!(
 		"{}{}{}",
 		cash_leg("DEP", "20980318", "50.00", "d1"),
@@ -858,7 +864,11 @@ fn a_statement_import_into_a_budget_account_is_refused() {
 	}
 }
 
-fn csv_request(account: &str, file: &str, roles: Vec<Option<veritas_ffi::CsvRole>>) -> veritas_ffi::CsvImportRequest {
+fn csv_request(
+	account: &str,
+	file: &str,
+	roles: Vec<Option<veritas_ffi::CsvRole>>,
+) -> veritas_ffi::CsvImportRequest {
 	veritas_ffi::CsvImportRequest {
 		file: file.as_bytes().to_vec(),
 		file_name: "holdings.csv".to_owned(),
@@ -901,8 +911,13 @@ fn a_csv_value_column_sets_the_value_with_the_rows() {
 		brokerage,
 		..
 	} = master("csv-value");
-	let holdings = "Date,Symbol,Value\n2098-03-31,AAA,6000.00\n2098-03-31,BBB,5000.50\n2098-02-28,AAA,1.00\n";
-	let request = csv_request(&brokerage, holdings, vec![Some(Date), None, Some(PositionValue)]);
+	let holdings =
+		"Date,Symbol,Value\n2098-03-31,AAA,6000.00\n2098-03-31,BBB,5000.50\n2098-02-28,AAA,1.00\n";
+	let request = csv_request(
+		&brokerage,
+		holdings,
+		vec![Some(Date), None, Some(PositionValue)],
+	);
 	let preview = csv_preview(&session, &request).unwrap();
 	assert_eq!(
 		preview.summary.rows_in_file, 0,
@@ -952,10 +967,17 @@ fn a_csv_value_column_sets_the_value_with_the_rows() {
 	);
 
 	let disagreeing = "Date,Account value\n2098-04-30,11300.00\n2098-04-30,11000.00\n";
-	let request = csv_request(&brokerage, disagreeing, vec![Some(Date), Some(AccountValue)]);
+	let request = csv_request(
+		&brokerage,
+		disagreeing,
+		vec![Some(Date), Some(AccountValue)],
+	);
 	match csv_preview(&session, &request) {
 		Err(FfiError::Invalid { message }) => {
-			assert_eq!(message, "The value column has different values on Apr 30, 2098.");
+			assert_eq!(
+				message,
+				"The value column has different values on Apr 30, 2098."
+			);
 		}
 		other => panic!("expected a refusal, got {other:?}"),
 	}
@@ -1030,9 +1052,21 @@ fn a_sale_and_a_value_on_the_same_day_vt24() {
 	} = master("sale");
 	let to_checking = transfer_payee(&session, &checking);
 	let car = new_account(&session, "Car", NewAccountKind::Vehicle);
-	add(&session, &car, "2097-01-20", 50_000, Some(to_checking.clone()));
+	add(
+		&session,
+		&car,
+		"2097-01-20",
+		50_000,
+		Some(to_checking.clone()),
+	);
 	set_value(&session, &car, "2097-12-31", 42_000);
-	let sale = add(&session, &car, "2098-02-10", -40_000, Some(to_checking.clone()));
+	let sale = add(
+		&session,
+		&car,
+		"2098-02-10",
+		-40_000,
+		Some(to_checking.clone()),
+	);
 	assert!(
 		session.value_below_zero(sale).unwrap().is_empty(),
 		"V-6: 2,000 is left, so nothing asks"
@@ -1054,12 +1088,28 @@ fn a_sale_and_a_value_on_the_same_day_vt24() {
 		38_000,
 		"a sale-price value on the sale date is A = 38,000"
 	);
-	assert_eq!(balance(&session, &car), 40_000, "and CAR ends the day at 40,000");
+	assert_eq!(
+		balance(&session, &car),
+		40_000,
+		"and CAR ends the day at 40,000"
+	);
 
 	let second = new_account(&session, "Second car", NewAccountKind::Vehicle);
-	add(&session, &second, "2097-01-20", 50_000, Some(to_checking.clone()));
+	add(
+		&session,
+		&second,
+		"2097-01-20",
+		50_000,
+		Some(to_checking.clone()),
+	);
 	set_value(&session, &second, "2097-12-31", 42_000);
-	let from_checking = add(&session, &checking, "2098-02-10", 45_000, Some(transfer_payee(&session, &second)));
+	let from_checking = add(
+		&session,
+		&checking,
+		"2098-02-10",
+		45_000,
+		Some(transfer_payee(&session, &second)),
+	);
 	let prompts = session.value_below_zero(from_checking).unwrap();
 	assert_eq!(prompts.len(), 1, "only the valued leg asks");
 	assert_eq!(
@@ -1096,7 +1146,15 @@ fn the_equity_drilldown_lists_value_updates_by_name() {
 	.unwrap();
 	let shown: Vec<(String, Option<String>, Option<String>, i64, bool)> = rows
 		.into_iter()
-		.map(|row| (row.account_id, row.payee, row.notes, row.amount, row.value_update))
+		.map(|row| {
+			(
+				row.account_id,
+				row.payee,
+				row.notes,
+				row.amount,
+				row.value_update,
+			)
+		})
 		.collect();
 	let update = |amount| {
 		(
@@ -1238,4 +1296,512 @@ fn deleting_the_opening_value_keeps_a_starting_balance_vt34() {
 		[later],
 		"no later change in value moves"
 	);
+}
+
+fn sheet_place(session: &Session, account: &str, as_of: &str) -> Option<(&'static str, i64)> {
+	let sheet = block_on(session.balance_sheet(as_of.to_owned(), CancelToken::new())).unwrap();
+	let find = |sections: &[veritas_ffi::SheetSection]| {
+		sections
+			.iter()
+			.flat_map(|section| section.accounts.iter())
+			.find(|line| line.account_id == account)
+			.map(|line| line.amount)
+	};
+	find(&sheet.assets)
+		.map(|amount| ("assets", amount))
+		.or_else(|| find(&sheet.liabilities).map(|amount| ("liabilities", amount)))
+}
+
+fn equity(session: &Session, first: &str, last: &str) -> veritas_ffi::OwnersEquity {
+	block_on(session.owners_equity(first.to_owned(), last.to_owned(), CancelToken::new())).unwrap()
+}
+
+fn sidebar_group(session: &Session, account: &str) -> Option<(veritas_ffi::AccountGroup, bool)> {
+	session
+		.overview()
+		.unwrap()
+		.groups
+		.into_iter()
+		.find_map(|group| {
+			group
+				.accounts
+				.iter()
+				.find(|row| row.id == account)
+				.map(|row| (group.group, row.placed_by_balance))
+		})
+}
+
+/// VT-9 and V-7: a valued account has kind = Asset, so a sale above the last
+/// value leaves it below 0 and its ST-9 sidebar group does not change and is
+/// not placed by its balance. ST-2 still sorts the dated balance sheet by sign.
+#[test]
+fn a_valued_asset_below_zero_stays_an_asset_vt9() {
+	let Master {
+		_scratch,
+		session,
+		checking,
+		..
+	} = master("negative-asset");
+	let to_checking = transfer_payee(&session, &checking);
+	let car = new_account(&session, "Car", NewAccountKind::Vehicle);
+	add(
+		&session,
+		&car,
+		"2097-01-20",
+		50_000,
+		Some(to_checking.clone()),
+	);
+	set_value(&session, &car, "2097-12-31", 42_000);
+	let investments = Some((veritas_ffi::AccountGroup::Investments, false));
+	assert_eq!(sidebar_group(&session, &car), investments);
+
+	add(&session, &car, "2098-02-10", -45_000, Some(to_checking));
+	assert_eq!(balance(&session, &car), -3_000);
+	assert_eq!(
+		sidebar_group(&session, &car),
+		investments,
+		"ST-9.3: kind = Asset never moves group when the balance crosses zero"
+	);
+	assert_eq!(
+		sheet_place(&session, &car, "2098-02-10"),
+		Some(("liabilities", 3_000)),
+		"ST-2 decides the balance sheet side by the sign on the date"
+	);
+	assert_eq!(
+		sheet_place(&session, &car, "2098-02-09"),
+		Some(("assets", 42_000))
+	);
+	assert!(
+		session
+			.asset_value_status(car.clone(), TODAY.to_owned())
+			.unwrap()
+			.eligible,
+		"VAL-2.1: briefly negative, still eligible"
+	);
+	set_value(&session, &car, "2098-02-10", 0);
+	assert_eq!(changes(&session, &car)[1].2, 3_000);
+	assert_eq!(sidebar_group(&session, &car), investments);
+}
+
+fn import_small(scratch: &Scratch) -> Arc<Session> {
+	let zip = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/small.zip");
+	block_on(Session::import_actual_zip(
+		zip.display().to_string(),
+		scratch.0.join("budget").display().to_string(),
+		CancelToken::new(),
+	))
+	.unwrap()
+}
+
+fn envelope(session: &Session, income: bool) -> String {
+	session
+		.budget_month(
+			Month {
+				year: 2026,
+				month: 11,
+			},
+			"2026-11-15".to_owned(),
+		)
+		.unwrap()
+		.groups
+		.into_iter()
+		.filter(|group| group.is_income == income)
+		.flat_map(|group| group.envelopes)
+		.next()
+		.unwrap()
+		.id
+}
+
+#[derive(Debug, PartialEq)]
+struct FlowFigures {
+	months: veritas_ffi::NetProfitReport,
+	period: String,
+	cash_flow: Vec<veritas_ffi::CashFlowColumn>,
+	cash_flow_range: veritas_ffi::CashFlowColumn,
+	sankey: veritas_ffi::SankeyReport,
+	spending: String,
+	tax: veritas_ffi::TaxSummary,
+	wrapped: (i64, i64, i64, i64, i64, i64, i64),
+}
+
+fn flow_figures(session: &Session) -> FlowFigures {
+	let (first, last) = (
+		Month {
+			year: 2098,
+			month: 1,
+		},
+		Month {
+			year: 2098,
+			month: 6,
+		},
+	);
+	let (from, to) = ("2098-01-01".to_owned(), "2098-06-30".to_owned());
+	let wrapped = block_on(session.wrapped(2098, TODAY.to_owned(), CancelToken::new())).unwrap();
+	FlowFigures {
+		months: block_on(session.net_profit(first, last, CancelToken::new())).unwrap(),
+		period: format!(
+			"{:?}",
+			block_on(session.net_profit_period(from.clone(), to.clone(), CancelToken::new()))
+				.unwrap()
+		),
+		cash_flow: block_on(session.cash_flow(first, last, CancelToken::new())).unwrap(),
+		cash_flow_range: block_on(session.cash_flow_statement(
+			from.clone(),
+			to.clone(),
+			CancelToken::new(),
+		))
+		.unwrap(),
+		sankey: block_on(session.sankey(from.clone(), to.clone(), CancelToken::new())).unwrap(),
+		spending: format!(
+			"{:?}",
+			block_on(session.spending_by_category(from, to, CancelToken::new())).unwrap()
+		),
+		tax: block_on(session.tax_summary(2098, CancelToken::new())).unwrap(),
+		wrapped: (
+			wrapped.total_in,
+			wrapped.total_out,
+			wrapped.net,
+			wrapped.debt_paydown,
+			wrapped.savings,
+			wrapped.other_categories,
+			wrapped
+				.top_categories
+				.iter()
+				.map(|category| category.total)
+				.sum(),
+		),
+	}
+}
+
+/// VT-10, VAL-5.1 and VAL-14: every flow figure, Income vs expense,
+/// Spending by category, Wrapped's Total in and Total out, the assistant's
+/// category breakdown and the tax summary are the same with and without the
+/// valuations, while the equity statement moves by exactly the derived rows.
+/// The assistant's own tools and the Swift card are not reachable from here.
+#[test]
+fn no_valuation_figure_reaches_a_flow_report_vt10() {
+	let scratch = Scratch::new("flows");
+	let session = import_small(&scratch);
+	let checking = new_account(&session, "Everyday", NewAccountKind::Checking);
+	let brokerage = new_account(&session, "Brokerage", NewAccountKind::Investment);
+	let to_checking = transfer_payee(&session, &checking);
+	let (pay, groceries) = (envelope(&session, true), envelope(&session, false));
+	for (account, date, amount, category) in [
+		(&checking, "2098-01-05", 300_000, Some(&pay)),
+		(&checking, "2098-01-10", -45_000, Some(&groceries)),
+		(&checking, "2098-02-10", -12_500, Some(&groceries)),
+	] {
+		let draft = TransactionDraft {
+			id: None,
+			account_id: account.clone(),
+			date: date.to_owned(),
+			amount,
+			payee_id: None,
+			payee_name: None,
+			category_id: category.cloned(),
+			notes: None,
+			cleared: true,
+			splits: Vec::new(),
+		};
+		perform(&session, Command::AddTransaction { transaction: draft });
+	}
+	add(&session, &brokerage, "2097-12-31", 1_000_000, None);
+	add(
+		&session,
+		&brokerage,
+		"2098-01-12",
+		20_000,
+		Some(to_checking.clone()),
+	);
+	add(
+		&session,
+		&brokerage,
+		"2098-02-15",
+		-40_000,
+		Some(to_checking),
+	);
+	let without = flow_figures(&session);
+	assert_eq!(
+		without.months.total.income.total, 300_000,
+		"the fixture has income"
+	);
+	assert_eq!(without.months.total.expenses.total, 57_500, "and spending");
+	let revalued = equity(&session, "2098-01-01", "2098-02-28")
+		.revaluations
+		.total;
+
+	set_value(&session, &brokerage, "2098-01-31", 1_050_000);
+	set_value(&session, &brokerage, "2098-02-28", 1_000_000);
+	assert_eq!(
+		equity(&session, "2098-01-01", "2098-02-28")
+			.revaluations
+			.total - revalued,
+		20_000,
+		"the valuations are in Changes in asset value: +30,000 and -10,000"
+	);
+	assert_eq!(flow_figures(&session), without);
+	set_value(&session, &brokerage, "2098-03-31", 9_000_000);
+	assert_eq!(flow_figures(&session), without);
+}
+
+fn house_net_worth(session: &Session, first: u32, last: u32) -> Vec<i64> {
+	block_on(session.net_worth(
+		Month {
+			year: 2098,
+			month: first,
+		},
+		Month {
+			year: 2098,
+			month: last,
+		},
+		CancelToken::new(),
+	))
+	.unwrap()
+	.into_iter()
+	.map(|month| month.net_worth)
+	.collect()
+}
+
+/// VT-12 and VAL-6.1: between two stated values the balance graph and the
+/// month-end net worth hold the last balance and step only where a record
+/// is. Nothing in between is a trend.
+#[test]
+fn a_chart_never_draws_a_value_nobody_stated_vt12() {
+	let Master {
+		_scratch, session, ..
+	} = master("steps");
+	let before = house_net_worth(&session, 1, 12);
+	let house = new_account(&session, "House", NewAccountKind::Property);
+	set_value(&session, &house, "2098-01-10", 30_000_000);
+	set_value(&session, &house, "2098-05-20", 31_500_000);
+
+	let after = house_net_worth(&session, 1, 12);
+	let house_share: Vec<i64> = after
+		.iter()
+		.zip(&before)
+		.map(|(after, before)| after - before)
+		.collect();
+	assert_eq!(
+		house_share,
+		[
+			30_000_000, 30_000_000, 30_000_000, 30_000_000, 31_500_000, 31_500_000, 31_500_000,
+			31_500_000, 31_500_000, 31_500_000, 31_500_000, 31_500_000
+		],
+		"January through April stay at the first value, May holds the second"
+	);
+
+	let history = session
+		.balance_history(house, "2098-01-01".to_owned(), "2098-06-30".to_owned())
+		.unwrap();
+	let stated = [30_000_000, 31_500_000];
+	for point in &history.points {
+		let expected = if point.date.as_str() < "2098-01-10" {
+			0
+		} else if point.date.as_str() < "2098-05-20" {
+			30_000_000
+		} else {
+			31_500_000
+		};
+		assert_eq!(point.balance, expected, "{}", point.date);
+		assert!(
+			point.balance == 0 || stated.contains(&point.balance),
+			"{} is a balance somebody stated",
+			point.date
+		);
+	}
+	assert!(
+		history
+			.points
+			.iter()
+			.any(|point| point.date == "2098-05-20" && point.balance == 31_500_000)
+	);
+}
+
+/// VT-13, VAL-7.1 and VAL-7.2: the projection moves net worth only by its
+/// flows, the valued account stays at its balance, and the one line under it
+/// counts the overdue values with the singular and plural forms.
+#[test]
+fn the_forecast_holds_valued_accounts_flat_and_says_so_vt13() {
+	let Master {
+		_scratch,
+		session,
+		brokerage,
+		..
+	} = master("forecast");
+	let forecast =
+		block_on(session.forecast(TODAY.to_owned(), Vec::new(), CancelToken::new())).unwrap();
+	let held = forecast
+		.accounts_today
+		.iter()
+		.find(|account| account.account_id == brokerage)
+		.unwrap();
+	assert_eq!(held.balance, 1_000_000);
+	let mut previous = forecast.net_worth_today;
+	for month in &forecast.baseline.months {
+		assert_eq!(
+			month.net_worth - previous,
+			month.net_income,
+			"{:?}: only flows move net worth, no change in value is assumed",
+			month.month
+		);
+		previous = month.net_worth;
+	}
+
+	let held_line = "Asset values are held at their last update. No change in value is assumed.";
+	let note = |today: &str| {
+		session
+			.asset_value_notes(today.to_owned())
+			.unwrap()
+			.forecast_note
+	};
+	assert_eq!(
+		note(TODAY).as_deref(),
+		Some(format!("{held_line} 1 is past its update date.").as_str())
+	);
+	assert_eq!(
+		note("2098-03-28").as_deref(),
+		Some(held_line),
+		"due today is not overdue"
+	);
+
+	let house = new_account(&session, "House", NewAccountKind::Property);
+	set_value(&session, &house, "2098-01-10", 30_000_000);
+	perform(
+		&session,
+		Command::SetAssetValueCadence {
+			account_id: house,
+			cadence: ValueCadence::Monthly,
+		},
+	);
+	assert_eq!(
+		note(TODAY).as_deref(),
+		Some(format!("{held_line} 2 are past their update date.").as_str())
+	);
+}
+
+/// VAL-7.2: with no valued account the line is not shown.
+#[test]
+fn a_budget_without_values_has_no_asset_value_line_vt13() {
+	let scratch = Scratch::new("no-values");
+	let session = import_small(&scratch);
+	let notes = session.asset_value_notes(TODAY.to_owned()).unwrap();
+	assert_eq!(notes.forecast_note, None);
+	assert_eq!(notes.net_worth_footnote, None);
+}
+
+/// VT-25 and VAL-4.2: a real row dated on or before the first value turns
+/// the opening value into a change in value, deleting it turns it back, and
+/// the balance on that date is the value both times.
+#[test]
+fn the_opening_value_flips_with_a_real_row_before_it_vt25() {
+	let Master {
+		_scratch, session, ..
+	} = master("flip");
+	let house = new_account(&session, "House", NewAccountKind::Property);
+	set_value(&session, &house, "2098-03-01", 30_000_000);
+	let on_first_day = |session: &Session| sheet_place(session, &house, "2098-03-01");
+	let year = |session: &Session| {
+		let statement = equity(session, "2098-03-01", "2098-12-31");
+		(
+			statement.starting_balances.total,
+			statement.revaluations.total,
+		)
+	};
+	let before = year(&session);
+	assert_eq!(
+		changes(&session, &house),
+		[("2098-03-01".to_owned(), 30_000_000, 30_000_000, true)]
+	);
+	assert_eq!(on_first_day(&session), Some(("assets", 30_000_000)));
+
+	let row = add(&session, &house, "2098-02-01", 500_000, None);
+	assert_eq!(
+		changes(&session, &house),
+		[("2098-03-01".to_owned(), 30_000_000, 29_500_000, false)],
+		"A1 = V1 - B1, now an adjustment"
+	);
+	assert_eq!(on_first_day(&session), Some(("assets", 30_000_000)));
+	let flipped = year(&session);
+	assert_eq!(
+		flipped.0 - before.0,
+		-30_000_000,
+		"E3 loses the opening value"
+	);
+	assert_eq!(flipped.1 - before.1, 29_500_000, "E5 gains A1");
+
+	perform(
+		&session,
+		Command::DeleteTransactions {
+			transaction_ids: vec![row],
+		},
+	);
+	assert_eq!(
+		changes(&session, &house),
+		[("2098-03-01".to_owned(), 30_000_000, 30_000_000, true)]
+	);
+	assert_eq!(on_first_day(&session), Some(("assets", 30_000_000)));
+	assert_eq!(year(&session), before);
+}
+
+/// VT-29 and VAL-2.6: closing BRK (V-13) leaves its values and derived rows
+/// in the sheet and in Changes in asset value, labeled closed.
+#[test]
+fn a_closed_accounts_values_stay_in_historical_reports_vt29() {
+	let Master {
+		_scratch,
+		session,
+		brokerage,
+		..
+	} = master("closed-history");
+	let line = |as_of: &str| {
+		block_on(session.balance_sheet(as_of.to_owned(), CancelToken::new()))
+			.unwrap()
+			.assets
+			.into_iter()
+			.flat_map(|section| section.accounts)
+			.find(|line| line.account_id == brokerage)
+			.map(|line| (line.amount, line.closed, line.updated_caption))
+	};
+	let open = line("2098-02-28");
+	assert_eq!(
+		open,
+		Some((1_000_000, false, Some("Updated Feb 28".to_owned())))
+	);
+	perform(
+		&session,
+		Command::CloseValuedAccount {
+			account_id: brokerage.clone(),
+			date: "2098-03-10".to_owned(),
+			value: 990_000,
+			today: TODAY.to_owned(),
+		},
+	);
+	assert_eq!(
+		line("2098-02-28"),
+		Some((1_000_000, true, Some("Updated Feb 28".to_owned()))),
+		"a past date still shows the value, now labeled closed"
+	);
+	assert_eq!(
+		line("2098-03-31"),
+		Some((990_000, true, Some("Updated Mar 10".to_owned())))
+	);
+	let statement = equity(&session, "2098-01-01", "2098-03-31");
+	assert_eq!(
+		statement.revaluations.total, 10_000,
+		"+30,000, -10,000 and the closing -10,000"
+	);
+	let rows = block_on(session.report_transactions(
+		veritas_ffi::ReportDrill::OwnersEquity {
+			first: "2098-01-01".to_owned(),
+			last: "2098-03-31".to_owned(),
+			line: veritas_ffi::EquityLine::Revaluations,
+		},
+		CancelToken::new(),
+	))
+	.unwrap();
+	let amounts: Vec<(i64, bool)> = rows
+		.iter()
+		.map(|row| (row.amount, row.value_update))
+		.collect();
+	assert_eq!(amounts, [(30_000, true), (-10_000, true), (-10_000, true)]);
 }
