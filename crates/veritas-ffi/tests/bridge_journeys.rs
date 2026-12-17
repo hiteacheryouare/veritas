@@ -410,7 +410,7 @@ fn every_kind_of_set_aside_file_tells_the_ai_a_fixed_plain_reason() {
 	let inbox = folder.join("inbox");
 	std::fs::create_dir_all(&inbox).unwrap();
 	let good = proposal_text(&id, "Trip");
-	let mut with_changes = |count: usize, duplicate: bool| {
+	let with_changes = |count: usize, duplicate: bool| {
 		let changes: Vec<Value> = (0..count)
 			.map(|n| {
 				let change_id = if duplicate { "c".to_owned() } else { format!("c{n}") };
