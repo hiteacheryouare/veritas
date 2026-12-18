@@ -91,7 +91,7 @@ public struct TaxDocument: Hashable, Sendable {
 			: (row.notes.isEmpty ? nil : row.notes)
 		return Row(
 			id: row.transactionId,
-			date: CivilDate.date(row.date)?.formatted(.dateTime.month(.abbreviated).day()) ?? row.date,
+			date: CivilDate.date(row.date) == nil ? row.date : DatePreferences.text(civil: row.date, withYear: false),
 			payee: row.payee,
 			category: TaxBuckets.category(row),
 			account: row.accountName,

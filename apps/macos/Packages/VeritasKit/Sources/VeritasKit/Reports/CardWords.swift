@@ -304,9 +304,18 @@ public enum CardWords {
 
 	/// "November 30, 2026" for a day, "November 2026" for a month.
 	public static func day(_ text: String) -> String {
-		if let date = CivilDate.date(text) {
-			return date.formatted(.dateTime.month(.wide).day().year())
-		}
+		if CivilDate.date(text) != nil { return DatePreferences.long(civil: text) }
 		return Month(date: text).map(ReportPeriod.monthYear) ?? text
+	}
+
+	/// A chart axis's day: "Jun 3", or the chosen format without its year.
+	public static func axisDay(_ text: String) -> String {
+		CivilDate.date(text) == nil ? text : DatePreferences.text(civil: text, withYear: false)
+	}
+
+	/// An age of money point's period: its month, or the day the day or week starts.
+	public static func agePeriod(_ period: String, granularity: AgeGranularity) -> String {
+		if granularity == .monthly, let month = Month(date: period) { return ReportPeriod.shortMonth(month) }
+		return axisDay(period)
 	}
 }

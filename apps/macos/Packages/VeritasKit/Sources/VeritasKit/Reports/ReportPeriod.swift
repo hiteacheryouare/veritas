@@ -95,7 +95,7 @@ public struct ReportPeriod: Hashable, Sendable {
 		case 2 where unit == .quarterly: return "Q\((parts[1] - 1) / 3 + 1)"
 		case 2: return Month(year: Int32(parts[0]), month: UInt32(parts[1])).date().map { $0.formatted(.dateTime.month(.abbreviated)) } ?? text
 		case 3:
-			return CivilDate.date(text)?.formatted(.dateTime.month(.abbreviated).day()) ?? text
+			return CivilDate.date(text) == nil ? text : DatePreferences.text(civil: text, withYear: false)
 		default: return text
 		}
 	}
@@ -106,8 +106,7 @@ public struct ReportPeriod: Hashable, Sendable {
 		let headings = texts.map { interval($0, unit: unit) }
 		guard Set(headings).count < headings.count else { return headings }
 		return zip(texts, headings).map { text, heading in
-			let year = text.prefix(4)
-			return text.split(separator: "-").count == 3 ? "\(heading), \(year)" : "\(heading) \(year)"
+			text.split(separator: "-").count == 3 ? DatePreferences.text(civil: text) : "\(heading) \(text.prefix(4))"
 		}
 	}
 

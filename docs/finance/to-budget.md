@@ -57,6 +57,7 @@ Status: draft for the independent Fred's D49 review. TB-12 (Assign withholding) 
   - Register toolbar, command palette: **Move money** (accounts, unchanged).
   - Budget toolbar and its sheet title and button: **Move budget** (envelopes, unchanged).
   - To Budget popover: **Assign to underfunded**, **Fund goals' monthly**, **Hold for next month…**, and the existing **Move to a category**, **Cover from a category**.
+- **TB-6.3** **Tour wording for the hero card** (`TourWords.swift`, `.toBudget`). Approved text, verbatim: "To Budget is money that came into your budget and isn't in an envelope yet. Assign it until this reads zero. If it goes below zero, the card says Overbudgeted: move budget from an envelope to cover it." It says "came into your budget", not "the money you have": the figure is Actual's `to-budget` (TB-1.1), which does not read account balances or off-budget accounts (CLS-9). The negative case follows TB-1.1 and TB-1.3.
 
 ## TB-7 Parity with Actual
 

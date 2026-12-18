@@ -316,6 +316,17 @@ public enum DatePreferences {
 		return format.text(year: parts[0], month: parts[1], day: parts[2], withYear: withYear, calendar: calendar)
 	}
 
+	/// Statements, report headings and PDF covers: the long date when dates
+	/// follow the system, the chosen format otherwise.
+	public static func long(civil: String, calendar: Calendar = .current) -> String {
+		guard format == .system else { return text(civil: civil, calendar: calendar) }
+		return CivilDate.date(civil, calendar: calendar)?.formatted(.dateTime.month(.wide).day().year()) ?? civil
+	}
+
+	public static func long(_ date: Date, calendar: Calendar = .current) -> String {
+		format == .system ? date.formatted(date: .long, time: .omitted) : format.text(date, withYear: true, calendar: calendar)
+	}
+
 	/// The fiscal year that holds `month`, starting in `startMonth`.
 	public static func fiscalYear(containing month: Month, startMonth: Int = fiscalYearStart) -> ReportPeriod {
 		let start = UInt32(min(max(startMonth, 1), 12))
