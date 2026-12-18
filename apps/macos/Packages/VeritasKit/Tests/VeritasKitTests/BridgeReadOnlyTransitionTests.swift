@@ -7,10 +7,18 @@ import VeritasCore
 /// as the core's synchronous calls do once they have started.
 final class CoreLikeHeldSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
-	@Guarded var holdWrite = false
+	let writeGate = HoldGate()
+	let ingestGate = HoldGate()
+	var holdWrite: Bool {
+		get { writeGate.isClosed }
+		set { writeGate.isClosed = newValue }
+	}
+	var holdIngest: Bool {
+		get { ingestGate.isClosed }
+		set { ingestGate.isClosed = newValue }
+	}
 	@Guarded var writing = false
 	@Guarded var written = 0
-	@Guarded var holdIngest = false
 	@Guarded var ingesting = false
 	@Guarded var ingested = 0
 	@Guarded var ingestFailure: (any Error)?
@@ -29,7 +37,7 @@ final class CoreLikeHeldSession: BudgetSession, @unchecked Sendable {
 	func writeBridgeView(folder: URL, options: AiSnapshotOptions, today: String, asOf: String) async throws {
 		writing = true
 		defer { writing = false }
-		while holdWrite { try? await Task.sleep(for: .milliseconds(5)) }
+		await writeGate.pass()
 		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
 		try Data("redacted budget".utf8).write(to: folder.appending(path: "ai-view.sqlite"))
 		written += 1
@@ -39,7 +47,7 @@ final class CoreLikeHeldSession: BudgetSession, @unchecked Sendable {
 		if let ingestFailure { throw ingestFailure }
 		ingesting = true
 		defer { ingesting = false }
-		while holdIngest { try? await Task.sleep(for: .milliseconds(5)) }
+		await ingestGate.pass()
 		let files = try FileManager.default.contentsOfDirectory(at: inbox, includingPropertiesForKeys: nil)
 		for file in files { try FileManager.default.removeItem(at: file) }
 		ingested += 1
@@ -48,6 +56,7 @@ final class CoreLikeHeldSession: BudgetSession, @unchecked Sendable {
 }
 
 @MainActor
+@Suite(.timeLimit(.minutes(1)))
 struct BridgeReadOnlyTransitionTests {
 	let session = CoreLikeHeldSession()
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-ro-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
@@ -70,6 +79,8 @@ struct BridgeReadOnlyTransitionTests {
 	}
 
 	func cleanUp() {
+		session.writeGate.open()
+		session.ingestGate.open()
 		try? FileManager.default.removeItem(at: root.deletingLastPathComponent())
 	}
 
