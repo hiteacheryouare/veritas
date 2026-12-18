@@ -22,7 +22,7 @@ extension XCUIApplication {
 
 	/// Walks New Budget's conversation with the quickest answers, to the Budget screen.
 	/// `account` renames the first account row; the rest of the answers are the defaults.
-	func createBudgetThroughOnboarding(named name: String, account: String? = nil, balance: String? = nil, currency: String? = nil, timeout: TimeInterval = 15) {
+	func createBudgetThroughOnboarding(named name: String, account: String? = nil, balance: String? = nil, currency: String? = nil, asksAboutFolder: Bool = true, timeout: TimeInterval = 15) {
 		let next = buttons["onboarding.continue"]
 		XCTAssertTrue(next.waitForExistence(timeout: 10), "hello")
 		next.click()
@@ -68,8 +68,8 @@ extension XCUIApplication {
 		buttons["onboarding.later"].click()
 		XCTAssertTrue(screen("budget").waitForExistence(timeout: timeout), "\(name) opens")
 		// A new budget asks about watching its folder as onboarding ends (D85
-		// section 4). Every UI test library starts with no folder answers, so
-		// the question must come.
+		// section 4). A stub library without folder grants has no folder to ask about.
+		guard asksAboutFolder else { return }
 		let declineFolder = buttons["folderGrant.deny"]
 		XCTAssertTrue(declineFolder.waitForExistence(timeout: timeout), "a new budget asks about watching its folder")
 		declineFolder.click()
