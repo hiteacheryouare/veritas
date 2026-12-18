@@ -132,7 +132,7 @@ public final class BudgetSettingsModel {
 		daily.noteOpenOrSave()
 	}
 
-	/// The problem the core recorded if the backup failed, so a manual backup can announce it.
+	/// The problem the core recorded if the backup failed, or its note, so a manual backup can announce it.
 	@discardableResult
 	public func backUpNow(today: String = WorkspaceModel.today()) async -> String? {
 		guard backup.folder != nil, !isBackingUp else { return nil }
@@ -147,7 +147,7 @@ public final class BudgetSettingsModel {
 			// A failed backup never blocks editing; the core records why in the status.
 		}
 		guard await refreshBackup() else { return nil }
-		return backup.lastProblem
+		return backup.lastProblem ?? backup.lastNote
 	}
 
 	/// Backs up on the first open or save of each day (R-REL-4): called when

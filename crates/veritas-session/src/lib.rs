@@ -46,9 +46,9 @@ pub mod writes;
 pub mod ynab_import;
 
 pub use backup::{
-	BackupKind, BackupPlan, BackupProbe, BackupResult, Cadence, backup_file_name, budget_folder,
-	clean_name, expired_backups, has_backup, parse_backup_file_name, prune_backups, run_backup,
-	write_backup, write_backup_with,
+	BACKUP_FOLDER_ID_FILE, BackupKind, BackupPlan, BackupProbe, BackupResult, Cadence,
+	backup_file_name, budget_folder, clean_name, expired_backups, folder_id, has_backup,
+	parse_backup_file_name, prune_backups, run_backup, write_backup, write_backup_with,
 };
 pub use bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, PlannedRows, Subscription,

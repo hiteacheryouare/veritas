@@ -243,6 +243,10 @@ pub struct BackupInfo {
 	/// rename. The shell moves the copies it remembers from there to `folder`.
 	#[uniffi(default = None)]
 	pub renamed_from: Option<String>,
+	/// v66. Something to tell the person about a run that went through:
+	/// several folders hold the budget's backups, so it deleted nothing.
+	#[uniffi(default = None)]
+	pub note: Option<String>,
 }
 
 impl From<&BackupResult> for BackupInfo {
@@ -261,6 +265,7 @@ impl From<&BackupResult> for BackupInfo {
 				.collect(),
 			folder: result.folder.as_ref().map(path),
 			renamed_from: result.renamed_from.as_ref().map(path),
+			note: result.note.clone(),
 		}
 	}
 }

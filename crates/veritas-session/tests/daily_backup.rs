@@ -126,11 +126,16 @@ fn a_run_writes_the_zip_and_a_copy_of_the_document_into_the_budgets_folder() {
 	assert_eq!(session.last_backup().unwrap().document, result.document);
 	let zip = std::fs::read(folder.join("2026-12-14-Household.zip")).unwrap();
 	assert_eq!(&zip[..2], b"PK");
+	let left = entries(root.path().join("budget").as_path());
 	assert!(
-		entries(root.path().join("budget").as_path())
-			.iter()
-			.all(|entry| !entry.contains("backup") && !entry.ends_with(".partial")),
-		"nothing is left in the working copy's folder"
+		left.iter()
+			.all(|entry| entry == veritas_session::BACKUP_FOLDER_ID_FILE
+				|| (!entry.contains("backup") && !entry.ends_with(".partial"))),
+		"nothing is left in the working copy's folder but the folder it recorded: {left:?}"
+	);
+	assert!(
+		left.iter()
+			.any(|entry| entry == veritas_session::BACKUP_FOLDER_ID_FILE)
 	);
 }
 

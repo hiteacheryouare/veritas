@@ -97,7 +97,7 @@ struct BackupSettingsView: View {
 					.accessibilityIdentifier("settings.lastBackup")
 			}
 			.settingsTarget("backups.last")
-			if let problem = settings.backup.lastProblem {
+			if let problem = settings.backup.lastProblem ?? settings.backup.lastNote {
 				ProblemNote(text: problem)
 					.frame(maxWidth: .infinity, alignment: .leading)
 					.padding(.horizontal, Spacing.s4)

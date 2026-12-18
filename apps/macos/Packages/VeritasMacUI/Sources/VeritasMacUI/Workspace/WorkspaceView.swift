@@ -109,6 +109,12 @@ struct WorkspaceView: View {
 				}
 				.accessibilityIdentifier("backupBanner")
 				.motionTransition(.reveal)
+			} else if let note = model.settings?.backup.lastNote {
+				NoticeBanner(symbol: "exclamationmark.triangle", message: note, actionTitle: "Show settings") {
+					model.go(to: .screen(.settings))
+				}
+				.accessibilityIdentifier("backupBanner")
+				.motionTransition(.reveal)
 			}
 			if model.settings?.needsBackupFolder == true {
 				NoticeBanner(symbol: "externaldrive.badge.exclamationmark", message: BackupWords.folderBanner, actionTitle: BackupWords.folderBannerAction, actionIdentifier: "backupFolderBannerAction") {
@@ -186,7 +192,7 @@ struct WorkspaceView: View {
 
 	/// Which banners show, so the page below settles when one comes or goes.
 	private var banners: [Bool] {
-		[model.readOnly != nil, model.settings?.backup.lastProblem != nil, model.settings?.needsBackupFolder == true, model.settings?.folderIsUnavailable == true, model.overview?.scheduleProblem != nil, model.overview?.snapshotProblem != nil, isSetupBannerShown, model.withholdingResult != nil]
+		[model.readOnly != nil, model.settings?.backup.lastProblem != nil, model.settings?.backup.lastNote != nil, model.settings?.needsBackupFolder == true, model.settings?.folderIsUnavailable == true, model.overview?.scheduleProblem != nil, model.overview?.snapshotProblem != nil, isSetupBannerShown, model.withholdingResult != nil]
 	}
 
 	/// The screen for the current destination.

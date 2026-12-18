@@ -15,7 +15,9 @@ use veritas_reports::Classification;
 use veritas_store::DocumentHeader;
 
 use crate::background::{OpenCheck, Pending};
-use crate::backup::{BackupPlan, BackupProbe, BackupResult, Cadence, clean_name};
+use crate::backup::{
+	BACKUP_FOLDER_ID_FILE, BackupPlan, BackupProbe, BackupResult, Cadence, clean_name,
+};
 use crate::bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription, Undo,
 };
@@ -918,6 +920,7 @@ impl<B: Backend> Session<B> {
 			root: root.clone(),
 			name,
 			budget_id,
+			folder_id: self.recorded_backup_folder(),
 		}))
 	}
 
@@ -975,12 +978,41 @@ impl<B: Backend> Session<B> {
 			day,
 			copy,
 			generation: header.generation,
+			folder_id: self.recorded_backup_folder(),
 		})
 	}
 
-	/// Keeps how the last run went, for `last_backup`.
+	/// Keeps how the last run went, for `last_backup`, and the folder it
+	/// was sure is the budget's, for the next run on this Mac.
 	pub fn record_backup(&mut self, result: BackupResult) {
+		if let Some(id) = result.folder_id
+			&& self.recorded_backup_folder() != Some(id)
+		{
+			self.record_backup_folder(id);
+		}
 		self.last_backup = Some(result);
+	}
+
+	fn recorded_backup_folder(&self) -> Option<u64> {
+		std::fs::read_to_string(self.dir.join(BACKUP_FOLDER_ID_FILE))
+			.ok()?
+			.trim()
+			.parse()
+			.ok()
+	}
+
+	/// Best effort: without it, the next run tells the folder by its marker.
+	fn record_backup_folder(&self, id: u64) {
+		sweep_stale_partials(&self.dir, Some(BACKUP_FOLDER_ID_FILE));
+		let Ok((partial, file)) = reserve_partial(&self.dir, BACKUP_FOLDER_ID_FILE) else {
+			return;
+		};
+		drop(file);
+		let written = std::fs::write(&partial, id.to_string())
+			.and_then(|()| std::fs::rename(&partial, self.dir.join(BACKUP_FOLDER_ID_FILE)));
+		if written.is_err() {
+			let _ = std::fs::remove_file(&partial);
+		}
 	}
 
 	/// A run that couldn't start, such as a budget with no document to copy.
