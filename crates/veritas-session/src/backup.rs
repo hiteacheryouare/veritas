@@ -285,19 +285,125 @@ fn is_real_folder(path: &Path) -> bool {
 	fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir())
 }
 
-/// The file in a working copy's folder that names this Mac's backup folder
-/// for the budget by its [`folder_id`].
+/// The file in a working copy's folder that holds this Mac's
+/// [`FolderRecord`] for the budget.
 pub const BACKUP_FOLDER_ID_FILE: &str = "backup-folder-id";
 
-/// A folder's identity: its inode, which a rename keeps and a copy never
-/// has. Only folders in one backup folder are compared, so the device, which
-/// can change each time a drive is mounted, is left out.
-pub fn folder_id(folder: &Path) -> Option<u64> {
+/// The folder a run was sure is the budget's, and where it was. A rename
+/// keeps a folder's inode and a copy never has it, but inode numbers repeat
+/// across drives: a new APFS volume counts from the same small numbers, and
+/// FAT and exFAT make theirs up. So the inode counts only on the device and
+/// under the backup folder it was read from. `file` is the backup the run
+/// wrote there, which lets a folder carried somewhere else be recognised.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderRecord {
+	pub device: u64,
+	pub inode: u64,
+	/// The backup folder, canonical.
+	pub root: PathBuf,
+	pub file: Option<WrittenFile>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WrittenFile {
+	pub name: String,
+	pub size: u64,
+	pub hash: u64,
+}
+
+impl FolderRecord {
+	pub fn to_text(&self) -> String {
+		let mut text = format!("device {}\ninode {}\n", self.device, self.inode);
+		if let Some(file) = &self.file {
+			text.push_str(&format!(
+				"file {}\nsize {}\nhash {:016x}\n",
+				file.name, file.size, file.hash
+			));
+		}
+		text.push_str(&format!("root {}\n", self.root.display()));
+		text
+	}
+
+	/// `None` for anything [`Self::to_text`] didn't write.
+	pub fn parse(text: &str) -> Option<FolderRecord> {
+		let (fields, root) = text.split_once("root ")?;
+		let mut values = std::collections::BTreeMap::new();
+		for line in fields.lines() {
+			let (key, value) = line.split_once(' ')?;
+			values.insert(key, value);
+		}
+		let file = match (values.get("file"), values.get("size"), values.get("hash")) {
+			(Some(name), Some(size), Some(hash)) => Some(WrittenFile {
+				name: (*name).to_owned(),
+				size: size.parse().ok()?,
+				hash: u64::from_str_radix(hash, 16).ok()?,
+			}),
+			(None, None, None) => None,
+			_ => return None,
+		};
+		let root = root.strip_suffix('\n').unwrap_or(root);
+		(!root.is_empty()).then_some(())?;
+		Some(FolderRecord {
+			device: values.get("device")?.parse().ok()?,
+			inode: values.get("inode")?.parse().ok()?,
+			root: PathBuf::from(root),
+			file,
+		})
+	}
+}
+
+/// `folder`'s record under `root`, when both are on one device.
+pub fn folder_record(root: &Path, folder: &Path) -> Option<FolderRecord> {
 	use std::os::unix::fs::MetadataExt;
-	fs::symlink_metadata(folder)
-		.ok()
-		.filter(fs::Metadata::is_dir)
-		.map(|metadata| metadata.ino())
+	let (device, root) = place(root)?;
+	let metadata = fs::symlink_metadata(folder).ok()?;
+	(metadata.is_dir() && metadata.dev() == device).then(|| FolderRecord {
+		device,
+		inode: metadata.ino(),
+		root,
+		file: None,
+	})
+}
+
+/// The backup folder's device and canonical path.
+fn place(root: &Path) -> Option<(u64, PathBuf)> {
+	use std::os::unix::fs::MetadataExt;
+	let canonical = fs::canonicalize(root).ok()?;
+	let device = fs::metadata(&canonical).ok()?.dev();
+	Some((device, canonical))
+}
+
+fn written_file(path: &Path) -> Option<WrittenFile> {
+	Some(WrittenFile {
+		name: path.file_name()?.to_str()?.to_owned(),
+		size: fs::symlink_metadata(path).ok()?.len(),
+		hash: content_hash(path)?,
+	})
+}
+
+/// FNV-1a: enough to tell a file from another of the same name and size.
+fn content_hash(path: &Path) -> Option<u64> {
+	use std::io::Read;
+	let mut file = File::open(path).ok()?;
+	let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+	let mut buffer = vec![0u8; 1 << 16];
+	loop {
+		let read = file.read(&mut buffer).ok()?;
+		if read == 0 {
+			return Some(hash);
+		}
+		for byte in &buffer[..read] {
+			hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+		}
+	}
+}
+
+/// Whether `folder` holds exactly the file a recorded run wrote.
+fn holds(folder: &Path, file: &WrittenFile) -> bool {
+	let path = folder.join(&file.name);
+	fs::symlink_metadata(&path)
+		.is_ok_and(|metadata| metadata.is_file() && metadata.len() == file.size)
+		&& content_hash(&path) == Some(file.hash)
 }
 
 struct Marked {
@@ -325,18 +431,22 @@ fn marked_folders(root: &Path, budget_id: &str) -> Result<Vec<Marked>, CoreError
 
 /// Which marked folder is the budget's. A Finder "Keep Both", iCloud or
 /// hand-made copy carries the same marker under any name, so a name never
-/// decides it: the folder this Mac recorded does, wherever it is and
-/// whatever it's called now.
+/// decides it.
 enum Choice {
-	/// The recorded folder, or the only folder marked with the budget's id.
+	/// The recorded folder; with no record, the only marked folder; or, in a
+	/// backup folder other than the recorded one, the only marked folder
+	/// holding the file the recorded run wrote.
 	Sure(Marked),
-	/// Several marked folders and none recorded: the one holding the newest
-	/// backup, which a copy never does once a run has written there. It is
-	/// written into, and nothing is renamed, pruned or swept.
-	Unclear {
+	/// No record and several marked folders: the one holding the newest
+	/// backup is written into, and nothing is renamed, pruned, swept or
+	/// recorded.
+	Unsure {
 		chosen: Marked,
 		of: usize,
 	},
+	/// A record that none of these marked folders matches: any of them may be
+	/// a copy, so none is touched and a new folder is made beside them.
+	Beside(Vec<PathBuf>),
 	Nothing,
 }
 
@@ -344,19 +454,44 @@ fn choose(
 	root: &Path,
 	budget_id: &str,
 	name: &str,
-	recorded: Option<u64>,
+	record: Option<&FolderRecord>,
 ) -> Result<Choice, CoreError> {
 	let mut found = marked_folders(root, budget_id)?;
-	if let Some(index) = recorded.and_then(|recorded| {
-		found
-			.iter()
-			.position(|marked| folder_id(&marked.folder) == Some(recorded))
-	}) {
+	let sure = match record {
+		None => (found.len() == 1).then_some(0),
+		Some(record)
+			if place(root).is_some_and(|(device, root)| {
+				(device, root) == (record.device, record.root.clone())
+			}) =>
+		{
+			found.iter().position(|marked| {
+				folder_record(root, &marked.folder).is_some_and(|here| here.inode == record.inode)
+			})
+		}
+		Some(record) => {
+			let holding: Vec<usize> = match &record.file {
+				Some(file) => (0..found.len())
+					.filter(|&i| holds(&found[i].folder, file))
+					.collect(),
+				None => Vec::new(),
+			};
+			match holding[..] {
+				[only] => Some(only),
+				_ => None,
+			}
+		}
+	};
+	if let Some(index) = sure {
 		return Ok(Choice::Sure(found.swap_remove(index)));
 	}
 	let of = found.len();
-	if of <= 1 {
-		return Ok(found.pop().map_or(Choice::Nothing, Choice::Sure));
+	if of == 0 {
+		return Ok(Choice::Nothing);
+	}
+	if record.is_some() {
+		return Ok(Choice::Beside(
+			found.into_iter().map(|marked| marked.folder).collect(),
+		));
 	}
 	let newest: Vec<Option<NaiveDate>> = found
 		.iter()
@@ -365,7 +500,7 @@ fn choose(
 	let index = (0..of)
 		.max_by(|&a, &b| newest[a].cmp(&newest[b]).then(b.cmp(&a)))
 		.unwrap_or(0);
-	Ok(Choice::Unclear {
+	Ok(Choice::Unsure {
 		chosen: found.swap_remove(index),
 		of,
 	})
@@ -386,19 +521,36 @@ fn newest_backup(folder: &Path, names: &[&str]) -> Option<NaiveDate> {
 		.max()
 }
 
-/// The backup status when [`Choice::Unclear`] chose.
-fn several_folders(root: &Path, of: usize, chosen: &Path) -> String {
-	let name = |path: &Path| {
-		path.file_name().map_or_else(
-			|| path.display().to_string(),
-			|name| name.to_string_lossy().into_owned(),
-		)
-	};
-	let root = name(root);
-	format!(
-		"{of} folders in {root} hold this budget's backups, so today's went into {} and no old backups were deleted. Move the ones you don't need out of {root}.",
-		name(chosen)
+fn display_name(path: &Path) -> String {
+	path.file_name().map_or_else(
+		|| path.display().to_string(),
+		|name| name.to_string_lossy().into_owned(),
 	)
+}
+
+/// The backup status when [`Choice::Unsure`] chose.
+fn unsure_note(root: &Path, of: usize, chosen: &Path) -> String {
+	let (root, chosen) = (display_name(root), display_name(chosen));
+	format!(
+		"{of} folders in {root} hold this budget's backups, so this backup went into {chosen} and no old backups were deleted. Move the ones you don't need out of {root}."
+	)
+}
+
+/// The backup status when [`Choice::Beside`] made `made`.
+fn beside_note(root: &Path, others: &[PathBuf], made: &Path) -> String {
+	let (root, made) = (display_name(root), display_name(made));
+	match others {
+		[other] => {
+			let other = display_name(other);
+			format!(
+				"{other} in {root} holds this budget's backups, but Veritas can't tell whether it's the folder it last backed up into or a copy, so this backup went into a new folder, {made}. Nothing in {other} was deleted."
+			)
+		}
+		_ => format!(
+			"{} folders in {root} hold this budget's backups, but Veritas can't tell which is the folder it last backed up into, so this backup went into a new folder, {made}. Nothing in them was deleted.",
+			others.len()
+		),
+	}
 }
 
 /// `name`, then `name 2`, `name 3`… up to 999.
@@ -439,46 +591,63 @@ pub fn budget_folder(
 struct FoundFolder {
 	folder: PathBuf,
 	renamed_from: Option<PathBuf>,
-	/// How many marked folders there were when none was sure: the run
-	/// writes into `folder` and deletes nothing.
-	unclear: Option<usize>,
+	/// Whether `folder` is surely the budget's, so the run may prune and
+	/// sweep it and record it. Otherwise the run only writes into it.
+	sure: bool,
+	note: Option<String>,
 }
 
-/// `recorded` is the [`folder_id`] this Mac recorded for the budget's folder.
+/// `record` is the folder this Mac last recorded for the budget.
 fn find_budget_folder(
 	root: &Path,
 	name: &str,
 	budget_id: &str,
-	recorded: Option<u64>,
+	record: Option<&FolderRecord>,
 	create: bool,
 ) -> Result<Option<FoundFolder>, CoreError> {
 	check_folder(root)?;
-	match choose(root, budget_id, name, recorded)? {
+	let others = match choose(root, budget_id, name, record)? {
 		Choice::Sure(Marked { folder, marker }) => {
 			if create && marker.name != name {
 				let renamed = follow_rename(root, folder.clone(), &marker, name)?;
 				return Ok(Some(FoundFolder {
 					renamed_from: (renamed != folder).then_some(folder),
 					folder: renamed,
-					unclear: None,
+					sure: true,
+					note: None,
 				}));
 			}
 			return Ok(Some(FoundFolder {
 				folder,
 				renamed_from: None,
-				unclear: None,
+				sure: true,
+				note: None,
 			}));
 		}
-		Choice::Unclear { chosen, of } => {
+		Choice::Unsure { chosen, of } => {
 			return Ok(Some(FoundFolder {
+				note: Some(unsure_note(root, of, &chosen.folder)),
 				folder: chosen.folder,
 				renamed_from: None,
-				unclear: Some(of),
+				sure: false,
 			}));
 		}
-		Choice::Nothing if !create => return Ok(None),
-		Choice::Nothing => {}
-	}
+		Choice::Nothing | Choice::Beside(_) if !create => return Ok(None),
+		Choice::Nothing => Vec::new(),
+		Choice::Beside(others) => others,
+	};
+	let folder = new_budget_folder(root, name, budget_id)?;
+	Ok(Some(FoundFolder {
+		note: (!others.is_empty()).then(|| beside_note(root, &others, &folder)),
+		folder,
+		renamed_from: None,
+		sure: true,
+	}))
+}
+
+/// A folder Veritas makes now holds nothing but what it writes, so it is
+/// surely the budget's.
+fn new_budget_folder(root: &Path, name: &str, budget_id: &str) -> Result<PathBuf, CoreError> {
 	for candidate in folder_candidates(name) {
 		let folder = root.join(&candidate);
 		match fs::create_dir(&folder) {
@@ -491,11 +660,7 @@ fn find_budget_folder(
 					let _ = fs::remove_dir(&folder);
 					return Err(error);
 				}
-				return Ok(Some(FoundFolder {
-					folder,
-					renamed_from: None,
-					unclear: None,
-				}));
+				return Ok(folder);
 			}
 			Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
 			Err(error) => return Err(io_error("create", &folder)(error)),
@@ -563,8 +728,8 @@ pub struct BackupProbe {
 	pub root: PathBuf,
 	pub name: String,
 	pub budget_id: String,
-	/// The [`folder_id`] this Mac recorded for the budget's folder.
-	pub folder_id: Option<u64>,
+	/// The folder this Mac last recorded for the budget.
+	pub record: Option<FolderRecord>,
 }
 
 impl BackupProbe {
@@ -575,7 +740,7 @@ impl BackupProbe {
 			&self.root,
 			&self.name,
 			&self.budget_id,
-			self.folder_id,
+			self.record.as_ref(),
 			day,
 			cadence,
 		)
@@ -589,12 +754,12 @@ pub fn has_backup(
 	root: &Path,
 	name: &str,
 	budget_id: &str,
-	recorded: Option<u64>,
+	record: Option<&FolderRecord>,
 	day: NaiveDate,
 	cadence: Cadence,
 ) -> Result<bool, CoreError> {
 	let Some(FoundFolder { folder, .. }) =
-		find_budget_folder(root, name, budget_id, recorded, false)?
+		find_budget_folder(root, name, budget_id, record, false)?
 	else {
 		return Ok(false);
 	};
@@ -658,8 +823,8 @@ pub struct BackupPlan {
 	/// A complete `.veritas` file in the container, under a new generation.
 	pub copy: PathBuf,
 	pub generation: String,
-	/// The [`folder_id`] this Mac recorded for the budget's folder.
-	pub folder_id: Option<u64>,
+	/// The folder this Mac last recorded for the budget.
+	pub record: Option<FolderRecord>,
 }
 
 /// How a backup went. A failure is reported here and never blocks editing
@@ -682,9 +847,9 @@ pub struct BackupResult {
 	pub renamed_from: Option<PathBuf>,
 	/// The budget's folder this run used, when it found or made one.
 	pub folder: Option<PathBuf>,
-	/// `folder`'s [`folder_id`] when it is surely the budget's, for the
-	/// session to record.
-	pub folder_id: Option<u64>,
+	/// `folder` and the file written there when it is surely the budget's,
+	/// for the session to record.
+	pub record: Option<FolderRecord>,
 	/// What went wrong, in words for Ryan: the first thing that failed.
 	pub problem: Option<String>,
 	/// Something the person should know about a run that went through, such
@@ -702,7 +867,7 @@ impl BackupResult {
 			pruned_document_days: Vec::new(),
 			renamed_from: None,
 			folder: None,
-			folder_id: None,
+			record: None,
 			problem: Some(problem.to_string()),
 			note: None,
 		}
@@ -741,7 +906,7 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 		&plan.root,
 		&plan.name,
 		&plan.budget_id,
-		plan.folder_id,
+		plan.record.as_ref(),
 		true,
 	) {
 		Ok(Some(found)) => found,
@@ -751,7 +916,7 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 		Err(error) => return BackupResult::failed(plan.at, &error),
 	};
 	let folder = found.folder;
-	let sure = found.unclear.is_none();
+	let sure = found.sure;
 	let mut result = BackupResult {
 		at: plan.at,
 		actual: None,
@@ -759,12 +924,10 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 		document_generation: None,
 		pruned_document_days: Vec::new(),
 		renamed_from: found.renamed_from,
-		folder_id: if sure { folder_id(&folder) } else { None },
+		record: None,
 		folder: Some(folder.clone()),
 		problem: None,
-		note: found
-			.unclear
-			.map(|of| several_folders(&plan.root, of, &folder)),
+		note: found.note,
 	};
 	let mut written = Vec::new();
 
@@ -798,6 +961,13 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 	if !sure {
 		return result;
 	}
+	let last = result.document.as_ref().or(result.actual.as_ref());
+	result.record = last.and_then(|last| {
+		Some(FolderRecord {
+			file: Some(written_file(last)?),
+			..folder_record(&plan.root, &folder)?
+		})
+	});
 	result.pruned_document_days = prune_backups(&folder, &plan.name, &written)
 		.iter()
 		.filter_map(|file| parse_backup_file_name(file, &plan.name))
@@ -1268,21 +1438,21 @@ mod tests {
 			.unwrap();
 		}
 
-		let recorded = folder_id(&home);
+		let recorded = folder_record(&root, &home);
 
 		assert_eq!(
-			find_budget_folder(&root, "Home", id, recorded, true)
+			find_budget_folder(&root, "Home", id, recorded.as_ref(), true)
 				.unwrap()
 				.map(|found| found.folder),
 			Some(home.clone())
 		);
-		let renamed = find_budget_folder(&root, "Household", id, recorded, true)
+		let renamed = find_budget_folder(&root, "Household", id, recorded.as_ref(), true)
 			.unwrap()
 			.unwrap();
 
 		assert_eq!(renamed.folder, root.join("Household"));
 		assert_eq!(renamed.renamed_from, Some(home));
-		assert_eq!(renamed.unclear, None);
+		assert!(renamed.sure);
 		assert!(archive.is_dir(), "the duplicate keeps its name");
 		assert_eq!(Marker::read(&archive).unwrap().name, "Home");
 		assert_eq!(
@@ -1332,7 +1502,7 @@ mod tests {
 			.unwrap();
 
 		assert_eq!(found.folder, newer, "the one holding the newest backup");
-		assert_eq!(found.unclear, Some(2));
+		assert!(!found.sure);
 		assert_eq!(found.renamed_from, None);
 		assert_eq!(
 			Marker::read(&newer).unwrap().name,
@@ -1342,9 +1512,15 @@ mod tests {
 		assert_eq!(Marker::read(&older).unwrap().name, "Home");
 		assert!(!root.join("Household").exists());
 		assert_eq!((count(&older), count(&newer)), (older_files, newer_files));
-		let recorded = find_budget_folder(&root, "Household", id, folder_id(&older), true)
-			.unwrap()
-			.unwrap();
+		let recorded = find_budget_folder(
+			&root,
+			"Household",
+			id,
+			folder_record(&root, &older).as_ref(),
+			true,
+		)
+		.unwrap()
+		.unwrap();
 		assert_eq!(
 			(recorded.folder, recorded.renamed_from),
 			(root.join("Household"), Some(older)),
@@ -1382,9 +1558,15 @@ mod tests {
 			.unwrap();
 		}
 
-		let renamed = find_budget_folder(&root, "HOME", id, folder_id(&home), true)
-			.unwrap()
-			.unwrap();
+		let renamed = find_budget_folder(
+			&root,
+			"HOME",
+			id,
+			folder_record(&root, &home).as_ref(),
+			true,
+		)
+		.unwrap()
+		.unwrap();
 
 		assert_eq!(renamed.folder, root.join("HOME"));
 		assert_eq!(renamed.renamed_from, Some(home));
@@ -1476,7 +1658,7 @@ mod tests {
 			root: root.clone(),
 			name: "Home".to_owned(),
 			budget_id: id.to_owned(),
-			folder_id: None,
+			record: None,
 		};
 		assert!(probe.is_due(day("2026-12-14"), Cadence::Weekly).unwrap());
 		fs::write(folder.join("2026-12-14-Home.veritas"), b"d").unwrap();
@@ -1574,5 +1756,36 @@ mod tests {
 		assert_eq!(clean_name(Some("..hidden")), "hidden");
 		assert_eq!(clean_name(Some("  ")), "Budget");
 		assert_eq!(clean_name(None), "Budget");
+	}
+
+	#[test]
+	fn a_folder_record_reads_back_as_written_and_anything_else_is_no_record() {
+		let record = FolderRecord {
+			device: 16_777_231,
+			inode: 42,
+			root: PathBuf::from("/Volumes/My Drive/Backups"),
+			file: Some(WrittenFile {
+				name: "2026-12-11-Home.veritas".to_owned(),
+				size: 1024,
+				hash: 0x00ab_cdef_0123_4567,
+			}),
+		};
+		assert_eq!(FolderRecord::parse(&record.to_text()), Some(record.clone()));
+		let bare = FolderRecord {
+			file: None,
+			..record.clone()
+		};
+		assert_eq!(FolderRecord::parse(&bare.to_text()), Some(bare));
+
+		for text in [
+			"42",
+			"",
+			"device 1\ninode 2\n",
+			"device 1\ninode two\nroot /a\n",
+			"device 1\ninode 2\nfile a\nroot /a\n",
+			"device 1\ninode 2\nroot \n",
+		] {
+			assert_eq!(FolderRecord::parse(text), None, "{text:?}");
+		}
 	}
 }

@@ -16,7 +16,7 @@ use veritas_store::DocumentHeader;
 
 use crate::background::{OpenCheck, Pending};
 use crate::backup::{
-	BACKUP_FOLDER_ID_FILE, BackupPlan, BackupProbe, BackupResult, Cadence, clean_name,
+	BACKUP_FOLDER_ID_FILE, BackupPlan, BackupProbe, BackupResult, Cadence, FolderRecord, clean_name,
 };
 use crate::bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription, Undo,
@@ -920,7 +920,7 @@ impl<B: Backend> Session<B> {
 			root: root.clone(),
 			name,
 			budget_id,
-			folder_id: self.recorded_backup_folder(),
+			record: self.recorded_backup_folder(),
 		}))
 	}
 
@@ -978,37 +978,34 @@ impl<B: Backend> Session<B> {
 			day,
 			copy,
 			generation: header.generation,
-			folder_id: self.recorded_backup_folder(),
+			record: self.recorded_backup_folder(),
 		})
 	}
 
 	/// Keeps how the last run went, for `last_backup`, and the folder it
 	/// was sure is the budget's, for the next run on this Mac.
 	pub fn record_backup(&mut self, result: BackupResult) {
-		if let Some(id) = result.folder_id
-			&& self.recorded_backup_folder() != Some(id)
+		if let Some(record) = &result.record
+			&& self.recorded_backup_folder().as_ref() != Some(record)
 		{
-			self.record_backup_folder(id);
+			self.record_backup_folder(record);
 		}
 		self.last_backup = Some(result);
 	}
 
-	fn recorded_backup_folder(&self) -> Option<u64> {
-		std::fs::read_to_string(self.dir.join(BACKUP_FOLDER_ID_FILE))
-			.ok()?
-			.trim()
-			.parse()
-			.ok()
+	/// A record this Mac can't read counts as none.
+	fn recorded_backup_folder(&self) -> Option<FolderRecord> {
+		FolderRecord::parse(&std::fs::read_to_string(self.dir.join(BACKUP_FOLDER_ID_FILE)).ok()?)
 	}
 
 	/// Best effort: without it, the next run tells the folder by its marker.
-	fn record_backup_folder(&self, id: u64) {
+	fn record_backup_folder(&self, record: &FolderRecord) {
 		sweep_stale_partials(&self.dir, Some(BACKUP_FOLDER_ID_FILE));
 		let Ok((partial, file)) = reserve_partial(&self.dir, BACKUP_FOLDER_ID_FILE) else {
 			return;
 		};
 		drop(file);
-		let written = std::fs::write(&partial, id.to_string())
+		let written = std::fs::write(&partial, record.to_text())
 			.and_then(|()| std::fs::rename(&partial, self.dir.join(BACKUP_FOLDER_ID_FILE)));
 		if written.is_err() {
 			let _ = std::fs::remove_file(&partial);

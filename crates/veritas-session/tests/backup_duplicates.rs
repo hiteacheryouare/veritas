@@ -269,7 +269,7 @@ fn without_the_recorded_folder_copies_are_written_into_by_newest_and_never_prune
 		assert_eq!(
 			result.note.as_deref(),
 			Some(
-				"2 folders in Backups hold this budget's backups, so today's went into Household and no old backups were deleted. Move the ones you don't need out of Backups."
+				"2 folders in Backups hold this budget's backups, so this backup went into Household and no old backups were deleted. Move the ones you don't need out of Backups."
 			)
 		);
 		assert!(result.pruned_document_days.is_empty());
