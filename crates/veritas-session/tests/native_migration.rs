@@ -524,6 +524,7 @@ fn open_until_killed() {
 	let Some(dir) = std::env::var_os(CRASH_DIR) else {
 		return;
 	};
+	say("opening");
 	let session = NativeSession::open(Path::new(&dir), SessionOptions::default()).unwrap();
 	say("opened");
 	drop(session);
@@ -532,9 +533,10 @@ fn open_until_killed() {
 	}
 }
 
-/// Starts the helper on `dir` and kills it `delay` after it starts.
-/// Returns whether it said it had opened the budget.
-fn open_and_kill(dir: &Path, delay: Duration) -> bool {
+/// Starts the helper on `dir` and kills it `delay` after it begins to open
+/// the budget, so a slow process start never moves the kill. Returns how
+/// long the open took when it finished before the kill.
+fn open_and_kill(dir: &Path, delay: Duration) -> Option<Duration> {
 	let mut child = Command::new(std::env::current_exe().unwrap())
 		.args([
 			"--exact",
@@ -550,15 +552,25 @@ fn open_and_kill(dir: &Path, delay: Duration) -> bool {
 		.spawn()
 		.unwrap();
 	let stdout = child.stdout.take().unwrap();
-	let (heard, opened) = mpsc::channel();
+	let (heard, events) = mpsc::channel();
 	let reader = std::thread::spawn(move || {
 		for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-			if line == "migrate-opened" {
-				let _ = heard.send(());
+			if let Some(event) = line.strip_prefix("migrate-") {
+				let _ = heard.send((event.to_owned(), Instant::now()));
 			}
 		}
 	});
-	let finished = opened.recv_timeout(delay).is_ok();
+	let opening = match events.recv_timeout(Duration::from_secs(300)) {
+		Ok((event, at)) if event == "opening" => at,
+		other => {
+			let _ = child.kill();
+			panic!("the helper never began to open the budget: {other:?}");
+		}
+	};
+	let finished = match events.recv_timeout(delay) {
+		Ok((event, at)) if event == "opened" => Some(at - opening),
+		_ => None,
+	};
 	child.kill().unwrap();
 	child.wait().unwrap();
 	reader.join().unwrap();
@@ -570,9 +582,7 @@ fn open_and_kill(dir: &Path, delay: Duration) -> bool {
 fn time_to_open(template: &Path, scratch: &Path) -> Duration {
 	let dir = scratch.join("timing");
 	copy_budget(template, &dir);
-	let started = Instant::now();
-	assert!(open_and_kill(&dir, Duration::from_secs(60)));
-	let took = started.elapsed();
+	let took = open_and_kill(&dir, Duration::from_secs(300)).expect("the helper opens the budget");
 	std::fs::remove_dir_all(&dir).unwrap();
 	took
 }
@@ -607,7 +617,7 @@ fn a_process_killed_while_moving_the_schema_leaves_the_old_file_and_its_snapshot
 	let root = TempDir::new("migrate-crash");
 	let template = root.path().join("template");
 	let before = version_1_household(&template);
-	let window = time_to_open(&template, root.path()).mul_f64(1.3);
+	let mut window = time_to_open(&template, root.path()).mul_f64(1.3);
 	let mut moments = Moments(0x2545_F491_4F6C_DD1D);
 	let (mut old, mut moved, mut finished) = (0, 0, 0);
 
@@ -615,8 +625,17 @@ fn a_process_killed_while_moving_the_schema_leaves_the_old_file_and_its_snapshot
 		let dir = root.path().join(format!("kill-{kill}"));
 		copy_budget(&template, &dir);
 		let db = dir.join(DB_FILE);
-		if open_and_kill(&dir, moments.up_to(window)) {
+		// The first kill lands as the open begins and the second after it
+		// ends, so both sides of the move are always seen; the rest land at
+		// random over the open as this machine is running it now.
+		let delay = match kill {
+			0 => Duration::ZERO,
+			1 => Duration::from_secs(300),
+			_ => moments.up_to(window),
+		};
+		if let Some(took) = open_and_kill(&dir, delay) {
 			finished += 1;
+			window = window.min(took.mul_f64(1.3)).max(took);
 		}
 
 		let version = schema_version(&db);
