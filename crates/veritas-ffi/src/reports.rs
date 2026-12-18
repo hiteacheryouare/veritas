@@ -943,7 +943,9 @@ fn tax_summary(
 
 impl<B: Backend> Core<B> {
 	/// Runs a report against the cached classification. A cancel that lands
-	/// before the read starts stops it; a report has no step to undo after.
+	/// before the read starts stops it, including one that came while the
+	/// report waited for the lock; a custom report also asks as it goes.
+	/// A report has no step to undo after.
 	pub(crate) fn report<T>(
 		&self,
 		cancel: &veritas_session::CancelToken,
@@ -952,7 +954,12 @@ impl<B: Backend> Core<B> {
 		if cancel.is_cancelled() {
 			return Err(FfiError::Cancelled);
 		}
-		self.call(|session| session.with_classification(read))
+		self.call(|session| {
+			if cancel.is_cancelled() {
+				return Err(CoreError::Cancelled);
+			}
+			session.with_classification(read)
+		})
 	}
 }
 

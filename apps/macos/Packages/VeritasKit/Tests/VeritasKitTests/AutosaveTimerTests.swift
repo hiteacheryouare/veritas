@@ -135,16 +135,31 @@ struct CommandGateTests {
 		#expect(closed.value)
 	}
 
-	@Test func closingLeavesAnExportToFinish() async throws {
-		let gate = CommandGate()
-		let export = CancelToken()
-		try gate.enter()
-		let closing = Task { await gate.close() }
-		while !gate.isDraining {
-			try await Task.sleep(for: .milliseconds(1))
+	@Test func closingASessionLeavesAnExportToFinishAndCancelsAReport() async throws {
+		let scratch = URL.temporaryDirectory.appending(path: "veritas-gate-\(UUID().uuidString)", directoryHint: .isDirectory)
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let library = CoreBudgetLibrary(workingCopies: scratch.appending(path: "WorkingCopies", directoryHint: .isDirectory))
+		let budget = NewBudget(
+			name: "Household", currencyCode: "USD", numberStyle: .commaDot,
+			accounts: [], hasRetirementPlan: false, hasHealthSavingsAccount: false
+		)
+		let core = try #require(try await library.createBudget(budget, saveAs: scratch.appending(path: "Household.veritas")) as? CoreBudgetSession)
+		let gate = core.gate
+		let running = { (waitsOnClose: Bool) in
+			Task {
+				try await core.gatedCancellable(waitsOnClose: waitsOnClose) { token in
+					await eventually { gate.isDraining }
+					return token.isCancelled()
+				}
+			}
 		}
-		#expect(!export.isCancelled())
-		gate.leave()
-		await closing.value
+		let export = running(true)
+		let report = running(false)
+		await eventually { gate.inFlight == 2 }
+
+		await core.close()
+
+		#expect(try await export.value == false, "the export the person asked for runs to the end")
+		#expect(try await report.value == true, "the report is told to stop")
 	}
 }

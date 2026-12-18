@@ -42,7 +42,7 @@ pub use period::{Period, months};
 pub use placement::{Placement, PlacementRule, placement};
 pub use report_eval::{
 	Balances, IntervalBalances, ReportData, ReportGroup, ReportInterval, Uncategorized,
-	evaluate_report,
+	evaluate_report, evaluate_report_until,
 };
 pub use report_query::{QueryRow, report_range, report_rows, transaction_date_bounds};
 pub use report_ranges::{EditorBounds, PickedEnd, picker_key, validate as validate_report_dates};
