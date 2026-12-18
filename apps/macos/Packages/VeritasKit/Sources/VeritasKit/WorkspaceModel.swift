@@ -221,6 +221,7 @@ public final class WorkspaceModel {
 	@ObservationIgnored private var shownCommits = 0
 	@ObservationIgnored private var refreshing: Task<Void, Never>?
 	@ObservationIgnored private var refreshesAgain = false
+	@TaskLocal private static var insideRefresh = false
 	/// The file this window holds in `recents`, while it opens or has it open.
 	@ObservationIgnored private var held: URL?
 	@ObservationIgnored private let maintenanceInterval: Duration
@@ -1565,19 +1566,24 @@ public final class WorkspaceModel {
 	}
 
 	/// One refresh at a time. A call while one runs waits for it, and it runs
-	/// once more so the caller sees everything up to its call.
+	/// once more so the caller sees everything up to its call. A call from
+	/// inside the refresh, such as the reopen after a reload, can't wait for
+	/// itself, so it only asks for that next round.
 	public func refresh() async {
 		if let refreshing {
 			refreshesAgain = true
+			if Self.insideRefresh { return }
 			await refreshing.value
 			return
 		}
 		let task = Task { [weak self] in
 			guard let self else { return }
-			repeat {
-				self.refreshesAgain = false
-				await self.refreshOnce()
-			} while self.refreshesAgain
+			await Self.$insideRefresh.withValue(true) {
+				repeat {
+					self.refreshesAgain = false
+					await self.refreshOnce()
+				} while self.refreshesAgain
+			}
 			self.refreshing = nil
 		}
 		refreshing = task
