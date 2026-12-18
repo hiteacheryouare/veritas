@@ -329,8 +329,18 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 			transactionId: "pharmacy", parentId: nil, date: "2027-03-14", bucket: .medical, fromTag: true, amount: -3_000, counted: 3_000,
 			category: nil, accountName: "Visa", payee: "Pharmacy", categoryLabels: nil, notes: "", conflicting: []
 		)
-		XCTAssertEqual(TaxDocument.row(pharmacy, amount: 3_000, format: MoneyFormat()).date, "14/03", "the tax PDF's rows")
+		XCTAssertEqual(TaxDocument.row(pharmacy, amount: 3_000, format: MoneyFormat()).date, "14/03/2027", "the tax PDF's rows")
 		XCTAssertEqual(DatePreferences.long(try XCTUnwrap(CivilDate.date("2026-11-30", calendar: gregorian)), calendar: gregorian), "30/11/2026")
+		XCTAssertEqual(RegisterDates.full("2026-11-30"), "30/11/2026", "a register line")
+		let days = (1...31).map { day in
+			CalendarDayCell(date: String(format: "2026-03-%02d", day), income: day == 14 ? 5_000 : 0, expense: 0, incomeSize: day == 14 ? 100 : 0, expenseSize: 0)
+		}
+		let grid = CalendarCardGrid(
+			month: CalendarCardMonth(start: "2026-03-01", end: "2026-03-31", days: days, totalIncome: 5_000, totalExpense: 0), format: MoneyFormat(), calendar: gregorian
+		)
+		let payday = try XCTUnwrap(grid.cells.first { $0.id == "2026-03-14" })
+		XCTAssertEqual(payday.accessibilityLabel, "14/03/2026", "the calendar card's days")
+		XCTAssertEqual(payday.help?.split(separator: "\n").first, "14/03")
 
 		defaults.set(DatePreferences.Format.yearMonthDay.rawValue, forKey: DatePreferences.formatKey)
 		XCTAssertEqual(ReportPeriod.interval("2026-06-03"), "2026-06-03")

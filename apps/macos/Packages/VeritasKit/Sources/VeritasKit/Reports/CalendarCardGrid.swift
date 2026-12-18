@@ -39,8 +39,9 @@ public struct CalendarCardGrid: Equatable, Sendable {
 			let hasIncome = day.incomeSize > 0
 			let hasExpense = day.expenseSize > 0
 			let style = Date.FormatStyle(locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone)
-			let spoken = date?.formatted(style.month(.wide).day().year()) ?? day.date
-			let short = date?.formatted(style.month(.abbreviated).day()) ?? day.date
+			let system = DatePreferences.format == .system
+			let spoken = system ? date?.formatted(style.month(.wide).day().year()) ?? day.date : DatePreferences.text(civil: day.date)
+			let short = system ? date?.formatted(style.month(.abbreviated).day()) ?? day.date : DatePreferences.text(civil: day.date, withYear: false)
 			return CalendarCell(
 				id: day.date,
 				day: Int(day.date.suffix(2)) ?? 1,
