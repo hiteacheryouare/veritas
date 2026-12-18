@@ -8,14 +8,18 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	private let defaults: UserDefaults
 	private let lock = NSLock()
 	private var accessing: [String: URL] = [:]
+	private var failedAt: [String: Date] = [:]
+	private let now: @Sendable () -> Date
 
 	private static let defaultFolderKey = "backupFolderBookmark"
 	private static let ownFoldersKey = "backupFolderBookmarks"
 	private static let schedulesKey = "backupSchedules"
 	private static let defaultSlot = ""
+	private static let retryAfter: TimeInterval = 30
 
-	init(defaults: UserDefaults = .standard) {
+	init(defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = Date.init) {
 		self.defaults = defaults
+		self.now = now
 	}
 
 	func hasChosenBackupFolder() -> Bool {
@@ -73,7 +77,9 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	/// Resolves a bookmark and holds its sandbox access until it's replaced.
 	/// A folder that moved since, as a budget's own folder inside another
 	/// budget's marked folder does when that budget is renamed, is resolved
-	/// again, so the bookmark follows it.
+	/// again, so the bookmark follows it. A bookmark that just failed to
+	/// resolve, say to an unplugged drive, isn't tried again for a while, and
+	/// never mounts a volume.
 	private func resolve(slot: String, bookmark: Data?, refresh: (Data) -> Void) -> URL? {
 		lock.withLock {
 			if let folder = accessing[slot] {
@@ -81,10 +87,15 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 				stopAccessing(slot)
 			}
 			guard let bookmark else { return nil }
+			if let failed = failedAt[slot], now().timeIntervalSince(failed) < Self.retryAfter { return nil }
 			var isStale = false
-			guard let folder = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &isStale),
+			guard let folder = try? URL(resolvingBookmarkData: bookmark, options: [.withSecurityScope, .withoutMounting], bookmarkDataIsStale: &isStale),
 				folder.startAccessingSecurityScopedResource()
-			else { return nil }
+			else {
+				failedAt[slot] = now()
+				return nil
+			}
+			failedAt[slot] = nil
 			if isStale, let fresh = try? folder.bookmarkData(options: .withSecurityScope) {
 				refresh(fresh)
 			}
@@ -94,6 +105,7 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	}
 
 	private func stopAccessing(_ slot: String) {
+		failedAt[slot] = nil
 		accessing.removeValue(forKey: slot)?.stopAccessingSecurityScopedResource()
 	}
 
