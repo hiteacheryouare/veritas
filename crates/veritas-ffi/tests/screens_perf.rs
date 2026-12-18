@@ -20,7 +20,8 @@ use std::thread::Thread;
 use std::time::{Duration, Instant};
 
 use veritas_ffi::{
-	CancelToken, Month, RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey, Session,
+	CancelToken, Command, Month, RegisterFilter, RegisterScope, RegisterSort, RegisterSortKey,
+	Session,
 };
 
 struct Unpark(Thread);
@@ -67,6 +68,20 @@ const PAGE: u64 = 250;
 fn median(mut load: impl FnMut()) -> Duration {
 	let mut runs: Vec<Duration> = (0..7)
 		.map(|_| {
+			let started = Instant::now();
+			load();
+			started.elapsed()
+		})
+		.collect();
+	runs.sort();
+	runs[3]
+}
+
+/// The median of seven runs, each timed after an untimed `prepare`.
+fn median_after(mut prepare: impl FnMut(usize), mut load: impl FnMut()) -> Duration {
+	let mut runs: Vec<Duration> = (0..7)
+		.map(|run| {
+			prepare(run);
 			let started = Instant::now();
 			load();
 			started.elapsed()
@@ -262,14 +277,33 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 		}),
 		SCREEN,
 	);
+	let envelope = session
+		.budget_month(THIS_MONTH, TODAY.to_owned())
+		.unwrap()
+		.groups
+		.into_iter()
+		.find(|group| !group.is_income)
+		.and_then(|group| group.envelopes.into_iter().next())
+		.expect("perf-100k has an expense envelope");
 	check(
 		"the window's refresh after a change",
-		median(|| {
-			session.overview().unwrap();
-			session.account_identities().unwrap();
-			session.category_emojis().unwrap();
-			session.tags().unwrap();
-		}),
+		median_after(
+			|run| {
+				session
+					.perform(Command::SetBudget {
+						month: THIS_MONTH,
+						category_id: envelope.id.clone(),
+						amount: 10_000 + run as i64,
+					})
+					.unwrap();
+			},
+			|| {
+				session.overview().unwrap();
+				session.account_identities().unwrap();
+				session.category_emojis().unwrap();
+				session.tags().unwrap();
+			},
+		),
 		REFRESH,
 	);
 	session.close().unwrap();

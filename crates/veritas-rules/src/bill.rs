@@ -490,6 +490,9 @@ impl Bill {
 			(Field::Date, slots.date),
 		] {
 			let replacement = match (field, slot) {
+				(_, Some(index)) if self.slot_unchanged(field, &old_values[index]) => {
+					Some(old[index].to_owned())
+				}
 				// The editor overwrites the amount condition outright.
 				(Field::Amount, _) => fresh_by_field(Field::Amount).cloned(),
 				(_, Some(index)) => {
@@ -546,6 +549,26 @@ impl Bill {
 		})
 	}
 
+	/// The stored condition already says what the bill says, so its text is
+	/// kept, along with members such as `weekendSolveMode` that don't apply.
+	fn slot_unchanged(&self, field: Field, stored: &Value) -> bool {
+		let value = &stored["value"];
+		match field {
+			Field::Date => stored_date(value).as_ref() == Some(&self.date),
+			Field::Amount => {
+				stored["op"] == self.amount.op()
+					&& serde_json::from_str::<Value>(&self.amount.to_json())
+						.ok()
+						.as_ref() == Some(value)
+			}
+			_ => {
+				serde_json::from_str::<Value>(&self.field_value(field))
+					.ok()
+					.as_ref() == Some(value)
+			}
+		}
+	}
+
 	fn field_value(&self, field: Field) -> String {
 		match field {
 			Field::Payee => Self::id_json(self.payee.as_ref().map(PayeeId::as_str)),
@@ -570,7 +593,6 @@ impl Bill {
 			let plain = value["op"] == "set"
 				&& !js::truthy(value.pointer("/options/template"))
 				&& !js::truthy(value.pointer("/options/formula"));
-			let split = js::truthy(value.pointer("/options/splitIndex"));
 			if plain
 				&& value["field"] == "amount"
 				&& let Some(amount) = amount
@@ -578,7 +600,7 @@ impl Bill {
 			{
 				updated.push(with_member(item, "value", &amount.to_string())?);
 				changed = true;
-			} else if plain && !split && value["field"] == "category" && !has_category {
+			} else if is_own_category(&value) && !has_category {
 				has_category = true;
 				match &self.category {
 					Some(category) if value["value"] != category.as_str() => {
@@ -598,6 +620,26 @@ impl Bill {
 		}
 		changed.then(|| write_array(updated))
 	}
+}
+
+/// A date condition's value as the bill editor shows it.
+fn stored_date(value: &Value) -> Option<BillDate> {
+	match value {
+		Value::String(text) => Some(BillDate::Once(js::strict_date(text)?.into())),
+		config => Repeat::from_json(config).map(BillDate::Repeat),
+	}
+}
+
+/// The `set category` that holds the bill's own category: not a template,
+/// formula or split line. Actual's rule editor stores the actions it adds
+/// with `options: {"splitIndex": 0}` (`RuleEditor.tsx:1213`), which is still
+/// the transaction itself.
+pub fn is_own_category(action: &Value) -> bool {
+	action["op"] == "set"
+		&& action["field"] == "category"
+		&& !js::truthy(action.pointer("/options/template"))
+		&& !js::truthy(action.pointer("/options/formula"))
+		&& !js::truthy(action.pointer("/options/splitIndex"))
 }
 
 /// `getScheduledAmount`: the number, or the rounded middle of a range.
@@ -768,12 +810,9 @@ pub fn read_bill(
 			.count();
 	let mut extra_actions = false;
 	for action in &actions {
-		let plain_category = action["op"] == "set"
-			&& action["field"] == "category"
-			&& action.get("options").is_none_or(|o| !js::truthy(Some(o)));
 		if action["op"] == "link-schedule" {
 			continue;
-		} else if plain_category && category.is_none() {
+		} else if is_own_category(action) && category.is_none() {
 			category = action["value"].as_str().map(CategoryId::new);
 		} else {
 			extra_actions = true;

@@ -4048,6 +4048,7 @@ fn a_template_and_a_bills_extra_settings_are_edited_here_and_actual_runs_the_edi
 			words("LANDLORD"),
 		)],
 		actions: vec![set(RuleField::Notes, words("monthly rent"))],
+		conditions_op: RuleConditionsOp::And,
 	};
 	// bills.md BL-2 rules 2 and 5: each of the bill's own fields has one place.
 	for (refused, message) in [
@@ -4055,6 +4056,7 @@ fn a_template_and_a_bills_extra_settings_are_edited_here_and_actual_runs_the_edi
 			veritas_ffi::BillExtras {
 				conditions: vec![condition(RuleField::Payee, RuleConditionOp::Is, id(ACME))],
 				actions: Vec::new(),
+				conditions_op: RuleConditionsOp::And,
 			},
 			"Set the bill's payee, account, amount and date with the bill's own fields.",
 		),
@@ -4062,6 +4064,7 @@ fn a_template_and_a_bills_extra_settings_are_edited_here_and_actual_runs_the_edi
 			veritas_ffi::BillExtras {
 				conditions: Vec::new(),
 				actions: vec![set(RuleField::Category, id(UTILITIES))],
+				conditions_op: RuleConditionsOp::And,
 			},
 			"Set the bill's category with the bill's own field.",
 		),
@@ -4069,6 +4072,7 @@ fn a_template_and_a_bills_extra_settings_are_edited_here_and_actual_runs_the_edi
 			veritas_ffi::BillExtras {
 				conditions: Vec::new(),
 				actions: vec![set(RuleField::Amount, RuleValue::Amount { amount: -2_000 })],
+				conditions_op: RuleConditionsOp::And,
 			},
 			"Set the bill's amount with the bill's own field.",
 		),
@@ -4154,4 +4158,261 @@ fn a_template_and_a_bills_extra_settings_are_edited_here_and_actual_runs_the_edi
 		json!("PAYPAL *STORE paid by PayPal")
 	);
 	assert_eq!(notes_of(&theirs, "LANDLORD LLC"), json!("monthly rent"));
+}
+
+#[test]
+fn every_template_veritas_saves_is_one_actual_loads_and_runs() {
+	// Actual compiles a template and runs it on an empty transaction when it
+	// loads its rules, and drops a rule whose template throws (action.ts:67-77).
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-sweep");
+	let base = rules_base(&scratch, &oracle);
+	let candidates = [
+		"{{imported_payee}}}",
+		"{{else}}",
+		"{{regex \"PAYPAL\" \"(\" \"\"}}",
+		"{{fixed 1 101}}",
+		"{{day \"not a date\"}}",
+		"{{fixed amount 101}}",
+		"{{fixed amount -1}}",
+		"{{addDays \"not a date\" 3}}",
+		"{{format \"not a date\" \"yyyy\"}}",
+		"{{regex \"PAYPAL\" \"[\" \"\"}}",
+		"{{regex imported_payee \"(\" \"\"}}",
+		"{{replaceAll imported_payee \"/PAYPAL/i\" \"\"}}",
+	];
+	let mut dropped = Vec::new();
+	for (n, candidate) in candidates.iter().enumerate() {
+		let session = import(&scratch, &base, &format!("sweep-{n}"));
+		see(&session, "2026-11-05");
+		let template = session
+			.rules()
+			.unwrap()
+			.into_iter()
+			.find(|rule| rule.id == "actual-template")
+			.unwrap();
+		let saved = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: (*candidate).to_owned(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		if saved.is_err() {
+			session.close().unwrap();
+			continue;
+		}
+		let ours = scratch.join(&format!("sweep-{n}.zip"));
+		export(&session, &ours);
+		session.close().unwrap();
+		let after = scratch.join(&format!("sweep-{n}-after.zip"));
+		actual_apply(
+			&oracle,
+			&ours,
+			json!([{"op": "addTransactions", "account": CHECKING, "transactions": [
+				{"date": "2026-11-05", "amount": -1_299, "imported_payee": "PAYPAL *STORE", "notes": "seed"}
+			]}]),
+			&after,
+			"2026-11-05",
+			30 + n as u32,
+		);
+		let theirs = actual_reads(&oracle, &after, "2026-11-05");
+		if notes_of(&theirs, "PAYPAL *STORE") == json!("seed") {
+			dropped.push(*candidate);
+		}
+	}
+	assert!(
+		dropped.is_empty(),
+		"Veritas saved these templates, and Actual drops the rule when it loads: {dropped:?}"
+	);
+}
+
+#[test]
+fn a_bill_whose_category_actuals_rule_editor_set_still_saves_from_the_bill_editor() {
+	// Actual's rule editor stores an action it adds with options.splitIndex 0
+	// (RuleEditor.tsx:1213), and "Edit as rule" is how Actual gives a schedule
+	// a category. The bill editor sends the extras it shows with every save.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("editor-category");
+	let session = import(&scratch, &small_zip(), "setup");
+	let ours = scratch.join("setup.zip");
+	export(&session, &ours);
+	session.close().unwrap();
+	let scheduled = scratch.join("scheduled.zip");
+	actual_apply(
+		&oracle,
+		&ours,
+		json!([{"op": "createSchedule", "id": "gym", "name": "Gym", "payee": ACME, "account": CHECKING,
+			"amount": -4_500, "amountOp": "is",
+			"date": {"start": "2026-11-20", "frequency": "monthly", "interval": 1, "patterns": [],
+				"skipWeekend": false, "weekendSolveMode": "after", "endMode": "never"}}]),
+		&scheduled,
+		"2026-11-05",
+		1,
+	);
+	let dump = actual_reads(&oracle, &scheduled, "2026-11-05");
+	let rule = rows(&dump, "schedules")
+		.iter()
+		.find(|row| row["id"] == "gym")
+		.unwrap()["rule"]
+		.as_str()
+		.unwrap()
+		.to_owned();
+	let stored = rule_row(&dump, &rule);
+	let conditions: Vec<Value> =
+		serde_json::from_str::<Vec<Value>>(stored["conditions"].as_str().unwrap())
+			.unwrap()
+			.into_iter()
+			.map(|mut condition| {
+				let public = match condition["field"].as_str().unwrap() {
+					"description" => "payee",
+					"acct" => "account",
+					other => other,
+				}
+				.to_owned();
+				condition["field"] = json!(public);
+				condition
+			})
+			.collect();
+	let mut actions: Vec<Value> =
+		serde_json::from_str(stored["actions"].as_str().unwrap()).unwrap();
+	actions.push(
+		json!({"op": "set", "field": "category", "value": UTILITIES, "type": "id",
+		"options": {"splitIndex": 0}}),
+	);
+	let base = scratch.join("base.zip");
+	actual_apply(
+		&oracle,
+		&scheduled,
+		json!([{"op": "updateRule", "id": rule, "conditions": conditions, "actions": actions}]),
+		&base,
+		"2026-11-05",
+		2,
+	);
+
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+	let gym = bill_on(&session, "gym", "2026-11-05");
+	assert!(gym.extras_editable);
+	let saved = session.perform(Command::EditBill {
+		bill_id: "gym".to_owned(),
+		bill: BillDraft {
+			name: Some("Gym membership".to_owned()),
+			extras: gym.extras.clone(),
+			..gym.draft.clone().unwrap()
+		},
+	});
+	assert!(
+		saved.is_ok(),
+		"the bill editor's save of a rename: {saved:?}"
+	);
+	assert_eq!(
+		bill_on(&session, "gym", "2026-11-05").extras,
+		gym.extras,
+		"the category Actual set is kept"
+	);
+	assert_eq!(
+		gym.draft.as_ref().unwrap().category_id.as_deref(),
+		Some(UTILITIES),
+		"the category field shows the category Actual's rule editor set"
+	);
+
+	// A save that sends no extras, as the editor does when they can't be
+	// edited, keeps the category and its stored text.
+	let saved = session.perform(Command::EditBill {
+		bill_id: "gym".to_owned(),
+		bill: BillDraft {
+			name: Some("Gym and pool".to_owned()),
+			extras: None,
+			..bill_on(&session, "gym", "2026-11-05").draft.unwrap()
+		},
+	});
+	assert!(saved.is_ok(), "{saved:?}");
+	let kept = scratch.join("kept.zip");
+	export(&session, &kept);
+	session.close().unwrap();
+	let dump = actual_reads(&oracle, &kept, "2026-11-05");
+	let before = rule_row(&actual_reads(&oracle, &base, "2026-11-05"), &rule);
+	let after = rule_row(&dump, &rule);
+	assert_eq!(
+		after["actions"], before["actions"],
+		"the category action keeps the text Actual's rule editor wrote"
+	);
+	assert_eq!(
+		after["conditions"], before["conditions"],
+		"a rename leaves the date condition's stored text as Actual wrote it"
+	);
+}
+
+#[test]
+fn every_edge_template_veritas_takes_actual_loads_and_runs_on_a_transaction() {
+	// The other side of the sweep above: the templates the check accepts at
+	// its edges save, and Actual loads the rule and runs it on a real row.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-edges");
+	let base = rules_base(&scratch, &oracle);
+	let candidates = [
+		"{{fixed amount 100}}",
+		"{{fixed amount 2.9}}",
+		"{{regex imported_payee \"PAY(PAL)?\" \"x\"}}",
+		"{{regex imported_payee \"/pay+?/gi\" \"x\"}}",
+		"{{replace imported_payee \"(\" \"x\"}}",
+		"{{replaceAll imported_payee \"/A/g\" \"x\"}}",
+		"{{day date}} {{month today}}",
+		"{{format date \"do 'of' MMMM\"}}",
+		"{{addDays date 3}} {{subMonths today -2}} {{setDay date 1}}",
+		"{{lookup notes 'length'}} {{concat this}} {{true}}",
+	];
+	for (n, candidate) in candidates.iter().enumerate() {
+		let session = import(&scratch, &base, &format!("edge-{n}"));
+		see(&session, "2026-11-05");
+		let template = session
+			.rules()
+			.unwrap()
+			.into_iter()
+			.find(|rule| rule.id == "actual-template")
+			.unwrap();
+		let saved = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: (*candidate).to_owned(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		assert!(saved.is_ok(), "{candidate}: {saved:?}");
+		let ours = scratch.join(&format!("edge-{n}.zip"));
+		export(&session, &ours);
+		session.close().unwrap();
+		let after = scratch.join(&format!("edge-{n}-after.zip"));
+		actual_apply(
+			&oracle,
+			&ours,
+			json!([{"op": "addTransactions", "account": CHECKING, "transactions": [
+				{"date": "2026-11-05", "amount": -1_299, "imported_payee": "PAYPAL *STORE", "notes": "seed"}
+			]}]),
+			&after,
+			"2026-11-05",
+			60 + n as u32,
+		);
+		let theirs = actual_reads(&oracle, &after, "2026-11-05");
+		assert_ne!(
+			notes_of(&theirs, "PAYPAL *STORE"),
+			json!("seed"),
+			"{candidate}: Actual dropped the rule or didn't run it"
+		);
+	}
 }

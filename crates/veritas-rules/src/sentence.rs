@@ -842,6 +842,7 @@ fn written_texts<T: PartialEq>(
 			index
 		})
 		.collect();
+	let replaced = edited_pairs(draft, stored, &kept, &used, &same_kind);
 	let mut items = Vec::new();
 	for (position, model) in draft.iter().enumerate() {
 		if let Some(index) = kept[position] {
@@ -850,18 +851,52 @@ fn written_texts<T: PartialEq>(
 		}
 		check(model)?;
 		let fresh = write(model);
-		let replaced =
-			(position < stored.len() && !used[position] && same_kind(&stored[position].1, model))
-				.then_some(position);
-		match replaced {
-			Some(index) => {
-				used[index] = true;
-				items.push(merged(&stored[index].0, &fresh).unwrap_or(fresh));
-			}
+		match replaced[position] {
+			Some(index) => items.push(merged(&stored[index].0, &fresh).unwrap_or(fresh)),
 			None => items.push(fresh),
 		}
 	}
 	Ok(items)
+}
+
+/// Which stored item each edited draft item replaces, so it keeps that
+/// item's members the editor doesn't write. The edited items of a kind pair
+/// with the unmatched stored items of that kind, in order, only when there
+/// are as many of each; after an add or a delete among them no pairing is
+/// sure, and an edited item starts fresh rather than take another's members.
+fn edited_pairs<T>(
+	draft: &[T],
+	stored: &Read<T>,
+	kept: &[Option<usize>],
+	used: &[bool],
+	same_kind: &impl Fn(&T, &T) -> bool,
+) -> Vec<Option<usize>> {
+	let edited: Vec<usize> = (0..draft.len())
+		.filter(|position| kept[*position].is_none())
+		.collect();
+	let free: Vec<usize> = (0..stored.len()).filter(|index| !used[*index]).collect();
+	let mut pairs = vec![None; draft.len()];
+	for &position in &edited {
+		let candidates: Vec<usize> = free
+			.iter()
+			.copied()
+			.filter(|index| same_kind(&stored[*index].1, &draft[position]))
+			.collect();
+		let Some(&first) = candidates.first() else {
+			continue;
+		};
+		let peers: Vec<usize> = edited
+			.iter()
+			.copied()
+			.filter(|other| same_kind(&stored[first].1, &draft[*other]))
+			.collect();
+		if peers.len() == candidates.len()
+			&& let Some(rank) = peers.iter().position(|other| *other == position)
+		{
+			pairs[position] = Some(candidates[rank]);
+		}
+	}
+	pairs
 }
 
 /// `fresh` followed by the members and options of `old` the editor doesn't
@@ -1054,11 +1089,23 @@ const TEMPLATE_HELPERS: [&str; 32] = [
 
 const TEMPLATE_PROBLEM: &str = "Veritas can check only templates made of {{field}} and Actual's helpers, such as {{concat imported_payee \" \" notes}}.";
 
+/// Handlebars' own helpers. Called bare, as `{{if}}`, they throw.
+const HANDLEBARS_HELPERS: [&str; 7] = [
+	"if",
+	"unless",
+	"each",
+	"with",
+	"lookup",
+	"helperMissing",
+	"blockHelperMissing",
+];
+
 /// `new Action` compiles the template and runs it on an empty transaction,
 /// and Actual drops a rule whose template throws (`action.ts:67-77`). Veritas
-/// can't run Handlebars, so it saves only templates in a shape it can check
-/// that Handlebars reads: plain text and mustaches holding a field, or one
-/// of Actual's helpers with fields, numbers or quoted text.
+/// can't run Handlebars, so it saves only templates in a shape it can check:
+/// plain text and mustaches holding a field, or one of Actual's helpers with
+/// fields, numbers, quoted text or literals, and only when each helper would
+/// return on `{}` the way `handlebars-helpers.ts` does.
 fn check_template(text: &str) -> Result<(), CoreError> {
 	if text.is_empty() {
 		return invalid("Enter the template.");
@@ -1072,28 +1119,354 @@ fn check_template(text: &str) -> Result<(), CoreError> {
 		let Some(end) = after.find("}}") else {
 			return invalid("A {{ in the template has no }} to close it.");
 		};
-		if !mustache_reads(after[..end].trim()) {
-			return invalid(TEMPLATE_PROBLEM);
-		}
 		rest = &after[end + 2..];
+		if rest.starts_with('}') {
+			return invalid("The template has a } too many after }}.");
+		}
+		mustache_runs(after[..end].trim())?;
 	}
 	Ok(())
 }
 
-fn mustache_reads(body: &str) -> bool {
-	let Some(tokens) = template_tokens(body) else {
-		return false;
-	};
-	match tokens.as_slice() {
-		[] => false,
-		[only] => is_path(only),
-		[helper, arguments @ ..] => {
-			TEMPLATE_HELPERS.contains(&helper.as_str())
-				&& arguments
-					.iter()
-					.all(|argument| is_path(argument) || is_number(argument) || is_quoted(argument))
+/// A helper argument. Actual runs a template on `{}` when it loads the rule
+/// and on the transaction when the rule runs, so a field is undefined at
+/// first and then whatever the transaction holds: a day for `date` and
+/// `today`, a number for `amount`, and text or null for the rest.
+#[derive(Clone, Debug, PartialEq)]
+enum Arg {
+	Field(FieldShape),
+	Object,
+	Undefined,
+	Null,
+	Bool(bool),
+	Number(f64),
+	Text(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum FieldShape {
+	Day,
+	Number,
+	Text,
+}
+
+impl Arg {
+	/// Falsy whatever the transaction holds.
+	fn always_falsy(&self) -> bool {
+		match self {
+			Arg::Undefined | Arg::Null => true,
+			Arg::Bool(value) => !value,
+			Arg::Number(value) => *value == 0.0 || value.is_nan(),
+			Arg::Text(text) => text.is_empty(),
+			Arg::Field(_) | Arg::Object => false,
 		}
 	}
+
+	fn may_be_text(&self) -> bool {
+		matches!(
+			self,
+			Arg::Text(_) | Arg::Field(FieldShape::Text | FieldShape::Day)
+		)
+	}
+
+	/// JavaScript's `Number(value)`, or `None` for a field.
+	fn number(&self) -> Option<f64> {
+		match self {
+			Arg::Field(_) => None,
+			Arg::Undefined | Arg::Object => Some(f64::NAN),
+			Arg::Null => Some(0.0),
+			Arg::Bool(value) => Some(f64::from(u8::from(*value))),
+			Arg::Number(value) => Some(*value),
+			Arg::Text(text) => Some(js_number(text)),
+		}
+	}
+
+	fn is_day(&self) -> bool {
+		matches!(self, Arg::Field(FieldShape::Day))
+	}
+
+	/// A whole number of days, months or years that keeps a date in range.
+	fn is_small_count(&self) -> bool {
+		matches!(self, Arg::Number(value) if value.fract() == 0.0 && value.abs() <= 10_000.0)
+	}
+}
+
+/// `Number("…")`: decimal, hex, octal and binary forms and `Infinity`,
+/// with anything else `NaN`.
+fn js_number(text: &str) -> f64 {
+	let text = text.trim();
+	if text.is_empty() {
+		return 0.0;
+	}
+	for (prefix, radix) in [
+		("0x", 16),
+		("0X", 16),
+		("0o", 8),
+		("0O", 8),
+		("0b", 2),
+		("0B", 2),
+	] {
+		if let Some(rest) = text.strip_prefix(prefix) {
+			return u64::from_str_radix(rest, radix).map_or(f64::NAN, |value| value as f64);
+		}
+	}
+	let (sign, digits) = match text.strip_prefix('-') {
+		Some(rest) => (-1.0, rest),
+		None => (1.0, text.strip_prefix('+').unwrap_or(text)),
+	};
+	if digits == "Infinity" {
+		return sign * f64::INFINITY;
+	}
+	let decimal = digits.bytes().any(|b| b.is_ascii_digit())
+		&& digits
+			.bytes()
+			.all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-'));
+	if !decimal {
+		return f64::NAN;
+	}
+	digits.parse::<f64>().map_or(f64::NAN, |value| sign * value)
+}
+
+fn template_arg(token: &str) -> Option<Arg> {
+	match token {
+		"true" => return Some(Arg::Bool(true)),
+		"false" => return Some(Arg::Bool(false)),
+		"null" => return Some(Arg::Null),
+		"undefined" => return Some(Arg::Undefined),
+		"this" => return Some(Arg::Object),
+		_ => {}
+	}
+	if is_number(token) {
+		return token.parse().ok().map(Arg::Number);
+	}
+	if is_quoted(token) {
+		return Some(Arg::Text(token[1..token.len() - 1].to_owned()));
+	}
+	// Handlebars reads `else` as a keyword, refuses `this` past a path's
+	// start, and reads a literal followed by `.` as the literal.
+	let mut segments = token.split('.');
+	let head = segments.next().unwrap_or_default();
+	let readable = is_path(token)
+		&& token.split('.').all(|segment| segment != "else")
+		&& segments.all(|segment| segment != "this")
+		&& !(token.contains('.') && matches!(head, "true" | "false" | "null" | "undefined"));
+	if !readable {
+		return None;
+	}
+	Some(Arg::Field(match token {
+		"date" | "today" => FieldShape::Day,
+		"amount" => FieldShape::Number,
+		_ => FieldShape::Text,
+	}))
+}
+
+fn mustache_runs(body: &str) -> Result<(), CoreError> {
+	let Some(tokens) = template_tokens(body) else {
+		return invalid(TEMPLATE_PROBLEM);
+	};
+	match tokens.as_slice() {
+		[] => invalid(TEMPLATE_PROBLEM),
+		[only] if HANDLEBARS_HELPERS.contains(&only.as_str()) => invalid(TEMPLATE_PROBLEM),
+		[only] if TEMPLATE_HELPERS.contains(&only.as_str()) => helper_runs(only, &[]),
+		[only] => match template_arg(only) {
+			Some(_) => Ok(()),
+			None => invalid(TEMPLATE_PROBLEM),
+		},
+		[helper, arguments @ ..] => {
+			if !TEMPLATE_HELPERS.contains(&helper.as_str()) {
+				return invalid(TEMPLATE_PROBLEM);
+			}
+			let arguments: Option<Vec<Arg>> =
+				arguments.iter().map(|token| template_arg(token)).collect();
+			match arguments {
+				Some(arguments) => helper_runs(helper, &arguments),
+				None => invalid(TEMPLATE_PROBLEM),
+			}
+		}
+	}
+}
+
+/// Whether Actual's helper returns, rather than throws, both on `{}` and on
+/// a transaction (`handlebars-helpers.ts:15-121`, and Handlebars' `lookup`).
+fn helper_runs(helper: &str, arguments: &[Arg]) -> Result<(), CoreError> {
+	let argument = |index: usize| arguments.get(index).cloned().unwrap_or(Arg::Undefined);
+	let (first, second) = (argument(0), argument(1));
+	let refuse = |message: String| invalid(message);
+	match helper {
+		"regex" | "replace" | "replaceAll" => {
+			let value_may_be_set = !matches!(first, Arg::Undefined | Arg::Null);
+			if !value_may_be_set || !second.may_be_text() || !argument(2).may_be_text() {
+				return Ok(());
+			}
+			match &second {
+				Arg::Text(pattern) if pattern_runs(helper, pattern) => Ok(()),
+				Arg::Text(_) => refuse(format!("Actual can't read the pattern in {helper}.")),
+				_ => refuse(format!("Give the pattern in {helper} as quoted text.")),
+			}
+		}
+		"fixed" => match second.number() {
+			Some(digits)
+				if (0.0..=100.0).contains(&if digits.is_nan() { 0.0 } else { digits.trunc() }) =>
+			{
+				Ok(())
+			}
+			Some(_) => refuse("fixed takes 0 to 100 decimal places.".to_owned()),
+			None => refuse("Give the decimal places in fixed as a number.".to_owned()),
+		},
+		"day" | "month" | "year" if !first.always_falsy() && !first.is_day() => {
+			refuse(format!("{helper} works only on date or today."))
+		}
+		"format" if !first.always_falsy() && !second.always_falsy() => {
+			if !first.is_day() {
+				return refuse(format!("{helper} works only on date or today."));
+			}
+			match &second {
+				Arg::Text(pattern) if date_format_runs(pattern) => Ok(()),
+				_ => refuse("Actual can't read that date format.".to_owned()),
+			}
+		}
+		"addDays" | "subDays" | "addMonths" | "subMonths" | "addWeeks" | "subWeeks"
+		| "addYears" | "subYears"
+			if !first.always_falsy() && !second.always_falsy() =>
+		{
+			if !first.is_day() {
+				refuse(format!("{helper} works only on date or today."))
+			} else if !second.is_small_count() {
+				refuse(format!("{helper} needs a whole number up to 10000."))
+			} else {
+				Ok(())
+			}
+		}
+		"setDay" if !first.always_falsy() && !matches!(second, Arg::Undefined | Arg::Null) => {
+			if !first.is_day() {
+				refuse(format!("{helper} works only on date or today."))
+			} else if !second.is_small_count() {
+				refuse("setDay needs the day as a whole number.".to_owned())
+			} else {
+				Ok(())
+			}
+		}
+		"lookup" if !first.always_falsy() && arguments.len() < 2 => {
+			refuse("lookup needs what to look up and where to look.".to_owned())
+		}
+		_ => Ok(()),
+	}
+}
+
+/// `regexHelper`: `/pattern/flags` becomes a `RegExp`; otherwise `regex`
+/// makes a `RegExp` of the text and the replace helpers use it as text.
+/// `replaceAll` throws for a `RegExp` without `g`. Quoted text can't hold a
+/// backslash here, so a pattern Rust's `regex` reads, with no `(?` group
+/// besides `(?:` and no stacked quantifiers, is one JavaScript reads too.
+fn pattern_runs(helper: &str, text: &str) -> bool {
+	let slashed = text.starts_with('/').then(|| {
+		text.char_indices()
+			.skip(1)
+			.filter(|(_, ch)| *ch == '/')
+			.map(|(at, _)| at)
+			.collect::<Vec<_>>()
+			.into_iter()
+			.rev()
+			.find(|at| text[at + 1..].chars().all(|ch| "gimuy".contains(ch)))
+			.map(|at| (&text[1..at], &text[at + 1..]))
+	});
+	let (pattern, flags) = match slashed.flatten() {
+		Some(found) => found,
+		None if helper == "regex" => (text, ""),
+		None => return true,
+	};
+	let mut seen = String::new();
+	for flag in flags.chars() {
+		if seen.contains(flag) || flag == 'u' {
+			return false;
+		}
+		seen.push(flag);
+	}
+	if helper == "replaceAll" && !flags.contains('g') {
+		return false;
+	}
+	let groups_ok = pattern
+		.match_indices("(?")
+		.all(|(at, _)| pattern[at..].starts_with("(?:"));
+	groups_ok && !stacked_quantifier(pattern) && regex::Regex::new(pattern).is_ok()
+}
+
+/// A quantifier on a quantifier, such as `a**` or `a{1}{2}`, which
+/// JavaScript refuses. One `?` after a quantifier makes it lazy.
+fn stacked_quantifier(pattern: &str) -> bool {
+	let chars: Vec<char> = pattern.chars().collect();
+	let (mut at, mut in_class, mut quantified, mut lazy) = (0, false, false, false);
+	while at < chars.len() {
+		let ch = chars[at];
+		if in_class {
+			in_class = ch != ']';
+			at += 1;
+			continue;
+		}
+		let braces = (ch == '{').then(|| {
+			let close = chars[at..].iter().position(|c| *c == '}')?;
+			let inside: String = chars[at + 1..at + close].iter().collect();
+			let mut parts = inside.splitn(2, ',');
+			let low = parts.next().unwrap_or_default();
+			let counted = !low.is_empty()
+				&& low.chars().all(|c| c.is_ascii_digit())
+				&& parts
+					.next()
+					.is_none_or(|high| high.chars().all(|c| c.is_ascii_digit()));
+			counted.then_some(close + 1)
+		});
+		match (ch, braces.flatten()) {
+			('*' | '+' | '?', _) | ('{', Some(_)) => {
+				if quantified {
+					if ch == '?' && !lazy {
+						lazy = true;
+						at += 1;
+						continue;
+					}
+					return true;
+				}
+				quantified = true;
+				lazy = false;
+				at += braces.flatten().unwrap_or(1);
+			}
+			_ => {
+				in_class = ch == '[';
+				quantified = false;
+				at += 1;
+			}
+		}
+	}
+	false
+}
+
+/// date-fns `format`: it throws for a latin letter that isn't one of its
+/// tokens, and for `D`, `DD`, `YY` and `YYYY` unless told otherwise. Text in
+/// single quotes is printed as it is.
+fn date_format_runs(pattern: &str) -> bool {
+	const TOKENS: &str = "GyRuQqMLwIdEecihHKkmsSXxOzTtaBbPp";
+	const ORDINAL_AFTER: &str = "yQqMLwIdecihHKkms";
+	let chars: Vec<char> = pattern.chars().collect();
+	let mut at = 0;
+	while at < chars.len() {
+		let ch = chars[at];
+		if ch == '\'' {
+			let Some(close) = chars[at + 1..].iter().position(|c| *c == '\'') else {
+				return true;
+			};
+			at += close + 2;
+			continue;
+		}
+		if ch == 'o' {
+			let after_token = at > 0 && ORDINAL_AFTER.contains(chars[at - 1]);
+			if !after_token {
+				return false;
+			}
+		} else if ch.is_ascii_alphabetic() && !TOKENS.contains(ch) {
+			return false;
+		}
+		at += 1;
+	}
+	true
 }
 
 /// Splits on spaces outside quotes. `None` for an unclosed quote or a quote
@@ -1189,18 +1562,13 @@ fn extra_positions(conditions: &[Json], actions: &[Json]) -> (Vec<usize>, Vec<us
 	let mut category_seen = false;
 	let mut extra_actions = Vec::new();
 	for (index, action) in actions.iter().enumerate() {
-		let plain = |field: &str| {
-			action["op"] == "set"
-				&& action["field"] == field
-				&& action.get("options").is_none_or(|o| !js::truthy(Some(o)))
-		};
 		let kept_equal_to_amount = action["op"] == "set"
 			&& action["field"] == "amount"
 			&& !js::truthy(action.pointer("/options/template"))
 			&& !js::truthy(action.pointer("/options/formula"));
 		if action["op"] == "link-schedule" || kept_equal_to_amount {
 			continue;
-		} else if plain("category") && !category_seen {
+		} else if crate::bill::is_own_category(action) && !category_seen {
 			category_seen = true;
 		} else {
 			extra_actions.push(index);
@@ -1765,6 +2133,37 @@ mod tests {
 			"{{concat notes key=1}}",
 			"\\{{notes}}",
 			"",
+			"{{imported_payee}}}",
+			"{{else}}",
+			"{{concat else}}",
+			"{{notes.this}}",
+			"{{true.x}}",
+			"{{if}}",
+			"{{lookup}}",
+			"{{lookup notes}}",
+			"{{regex \"PAYPAL\" \"(\" \"\"}}",
+			"{{regex imported_payee \"(\" \"\"}}",
+			"{{regex imported_payee \"a**\" \"\"}}",
+			"{{regex imported_payee \"(?i)paypal\" \"\"}}",
+			"{{regex imported_payee notes \"\"}}",
+			"{{replace imported_payee \"/a/gg\" \"\"}}",
+			"{{replaceAll imported_payee \"/a/i\" \"\"}}",
+			"{{fixed 1 101}}",
+			"{{fixed amount 101}}",
+			"{{fixed amount -1}}",
+			"{{fixed amount '101'}}",
+			"{{fixed amount amount}}",
+			"{{day \"not a date\"}}",
+			"{{day \"2026-01-01\"}}",
+			"{{day notes}}",
+			"{{day this}}",
+			"{{format date 'yyyy-nn'}}",
+			"{{format date 'YYYY'}}",
+			"{{format date notes}}",
+			"{{addDays date notes}}",
+			"{{addDays date 1000000}}",
+			"{{addMonths \"2026-01-01\" 1}}",
+			"{{setDay date 'x'}}",
 		] {
 			draft.actions[0].value = Value::Template(refused.into());
 			assert!(
@@ -1781,6 +2180,25 @@ mod tests {
 			"{{fixed amount 2}}",
 			"{{format date 'yyyy'}}",
 			"}} alone",
+			"{{fixed amount 100}}",
+			"{{fixed amount}}",
+			"{{fixed amount 2.9}}",
+			"{{regex imported_payee \"PAY(PAL)?\" \"\"}}",
+			"{{regex imported_payee \"/pay+?/gi\" \"x\"}}",
+			"{{replace imported_payee \"(\" \"\"}}",
+			"{{replaceAll imported_payee \"/a/g\" \"b\"}}",
+			"{{regex imported_payee 1 \"\"}}",
+			"{{day date}}",
+			"{{month today}}",
+			"{{format date \"do 'of' MMMM\"}}",
+			"{{addDays date 3}}",
+			"{{subMonths today -2}}",
+			"{{setDay date 1}}",
+			"{{lookup notes 'x'}}",
+			"{{concat this}}",
+			"{{true}}",
+			"{{concat}}",
+			"{{day}}",
 		] {
 			draft.actions[0].value = Value::Template(taken.into());
 			assert!(
@@ -1828,6 +2246,49 @@ mod tests {
 		draft.actions[0].field = Some(Field::Payee);
 		draft.actions[1].value = Value::Formula("=amount/3".into());
 		assert!(written(&budget, rule.id.clone(), &draft, Some(&rule)).is_err());
+	}
+
+	#[test]
+	fn after_a_delete_an_edited_item_never_takes_another_items_kept_members() {
+		let budget = budget();
+		let rule = stored(
+			"two",
+			json!([
+				{"op": "contains", "field": "imported_description", "value": "AMZN", "customName": "first"},
+				{"op": "contains", "field": "imported_description", "value": "PAYPAL"}
+			]),
+			json!([{"op": "set", "field": "category", "value": "shopping", "type": "id"}]),
+		);
+		let shown = sentence(&budget, &rule).unwrap();
+		let mut draft = Draft {
+			stage: shown.stage,
+			conditions_op: shown.conditions_op,
+			conditions: shown.conditions,
+			actions: shown.actions,
+		};
+		draft.conditions.remove(0);
+		draft.conditions[0].value = Value::Text("PAYPAL INC".into());
+		let saved = written(&budget, rule.id.clone(), &draft, Some(&rule)).unwrap();
+		assert_eq!(
+			saved.conditions_json,
+			r#"[{"op":"contains","field":"imported_description","value":"PAYPAL INC","type":"string"}]"#
+		);
+
+		let shown = sentence(&budget, &rule).unwrap();
+		let mut draft = Draft {
+			stage: shown.stage,
+			conditions_op: shown.conditions_op,
+			conditions: shown.conditions,
+			actions: shown.actions,
+		};
+		draft.conditions[0].value = Value::Text("AMAZON".into());
+		draft.conditions[1].value = Value::Text("PAYPAL INC".into());
+		let saved = written(&budget, rule.id.clone(), &draft, Some(&rule)).unwrap();
+		assert_eq!(
+			saved.conditions_json,
+			r#"[{"op":"contains","field":"imported_description","value":"AMAZON","type":"string","customName":"first"},{"op":"contains","field":"imported_description","value":"PAYPAL INC","type":"string"}]"#,
+			"edits in place keep each item's own members"
+		);
 	}
 
 	#[test]

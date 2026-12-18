@@ -13,7 +13,7 @@ use veritas_rules::{
 
 use crate::FfiError;
 use crate::budget::civil_date;
-use crate::rules::{RuleAction, RuleCondition, rule_action, rule_condition};
+use crate::rules::{RuleAction, RuleCondition, RuleConditionsOp, rule_action, rule_condition};
 use crate::session::Session;
 
 /// Negative amounts are bills, positive ones income such as a paycheck (R-BILL-5).
@@ -131,6 +131,9 @@ pub struct BillDraft {
 pub struct BillExtras {
 	pub conditions: Vec<RuleCondition>,
 	pub actions: Vec<RuleAction>,
+	/// How the rule joins all its conditions. Read only: a save keeps the
+	/// stored one.
+	pub conditions_op: RuleConditionsOp,
 }
 
 /// How a bill's amount matches a payment (`ScheduleAmountCell`,
@@ -516,10 +519,12 @@ pub(crate) fn summary(
 	let read = veritas_rules::read_bill(schedule, data.rules.get(&schedule.rule), data);
 	let read_only = read.as_ref().err().copied().map(read_only_reason);
 	let view = read.ok();
-	let extras = view
-		.as_ref()
-		.and_then(|_| data.rules.get(&schedule.rule))
-		.and_then(|rule| veritas_rules::bill_extras(data, rule));
+	let bill_rule = view.as_ref().and_then(|_| data.rules.get(&schedule.rule));
+	let extras = bill_rule.and_then(|rule| veritas_rules::bill_extras(data, rule));
+	let conditions_op = match bill_rule.map(|rule| rule.conditions_op) {
+		Some(veritas_domain::ConditionsOp::Or) => RuleConditionsOp::Or,
+		_ => RuleConditionsOp::And,
+	};
 	// A schedule whose rule is missing or unreadable has no facts to read,
 	// but it is still listed, read-only.
 	let readable = !matches!(
@@ -594,6 +599,7 @@ pub(crate) fn summary(
 		extras: extras.map(|extras| BillExtras {
 			conditions: extras.conditions.into_iter().map(rule_condition).collect(),
 			actions: extras.actions.into_iter().map(rule_action).collect(),
+			conditions_op,
 		}),
 		draft: view.map(|view| draft(&view.bill)),
 		amount_kind: veritas_rules::amount_kind(schedule, data).map(|kind| match kind {
@@ -778,13 +784,18 @@ pub fn preview_bill_dates(
 
 /// v64, BL-2 rule 4: the warning beside an extra condition that shares no
 /// value with the bill's own `amount`, so Actual never links a payment to the
-/// bill. `nil` otherwise. Saving still goes ahead.
+/// bill. `nil` otherwise, and for a rule whose conditions join with "or",
+/// where an extra condition widens the match. Saving still goes ahead.
 #[uniffi::export]
 pub fn bill_extra_warning(
 	amount: BillAmount,
 	condition: RuleCondition,
+	conditions_op: RuleConditionsOp,
 ) -> Result<Option<String>, FfiError> {
 	crate::guard(|| {
+		if conditions_op == RuleConditionsOp::Or {
+			return Ok(None);
+		}
 		let amount = core_amount(amount);
 		let condition = crate::rules::core_conditions(std::slice::from_ref(&condition))?;
 		Ok(condition
