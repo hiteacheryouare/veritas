@@ -41,7 +41,7 @@ public final class BudgetSettingsModel {
 		self.budget = budget
 		self.report = report
 		schedule = local.backupSchedule(for: budget)
-		daily = DailyBackup(today: today, now: now) { [weak self] day in
+		daily = DailyBackup(today: today, now: now, scope: { [local, budget] in Self.scope(local, budget) }) { [weak self] day in
 			await self?.backUpIfDue(on: day) ?? .notAttempted
 		}
 		refreshFolderState()
@@ -71,7 +71,12 @@ public final class BudgetSettingsModel {
 		folderState = local.backupFolderState(for: budget)
 		hasOwnFolder = local.hasChosenOwnBackupFolder(for: budget)
 		defaultFolder = local.backupFolder()
-		daily?.scope.set("\(folderState.url?.path(percentEncoded: false) ?? "")|\(schedule.rawValue)")
+	}
+
+	/// The folder and schedule a day's backup is settled for, read from the
+	/// Mac's settings, which every window shares.
+	nonisolated private static func scope(_ local: any LocalBudgetSettings, _ budget: URL) -> String {
+		"\(local.backupFolderState(for: budget).url?.path(percentEncoded: false) ?? "")|\(local.backupSchedule(for: budget).rawValue)"
 	}
 
 	/// The core forgets the folder between opens, so the app hands it over each time.

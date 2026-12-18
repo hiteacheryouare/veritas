@@ -71,6 +71,28 @@ struct BookmarkedBudgetSettingsTests {
 		#expect(settings.backupFolder()?.standardizedFileURL.path == shared.standardizedFileURL.path)
 	}
 
+	@Test func aBudgetsOwnFolderThatMovedIsFollowedToWhereItIsNow() throws {
+		// R-REL-4: Cabin's own backup folder is Home's marked folder, which the
+		// core renames to Household when that budget is renamed.
+		let suite = "veritas-settings-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
+		let home = root.appending(path: "Home", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: root) }
+		let cabin = URL(filePath: "/tmp/budgets/cabin", directoryHint: .isDirectory)
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		try settings.rememberBackupFolder(home, for: cabin)
+		#expect(settings.ownBackupFolder(for: cabin)?.lastPathComponent == "Home")
+
+		let household = root.appending(path: "Household", directoryHint: .isDirectory)
+		try FileManager.default.moveItem(at: home, to: household)
+
+		#expect(settings.ownBackupFolder(for: cabin)?.lastPathComponent == "Household", "the open window follows it")
+		#expect(BookmarkedBudgetSettings(defaults: defaults).ownBackupFolder(for: cabin)?.lastPathComponent == "Household", "and so does the next launch")
+	}
+
 	@Test func noFolderIsKnownUntilOneIsChosen() throws {
 		let suite = "veritas-settings-\(UUID().uuidString)"
 		let defaults = try #require(UserDefaults(suiteName: suite))

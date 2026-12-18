@@ -638,14 +638,35 @@ extension CoreBudgetLibrary {
 		return header
 	}
 
+	/// The budget's file and folder are gone and the person chose `url` in a
+	/// save panel. A file there that holds a version of this budget, such as
+	/// the copy set aside after a conflict, is never written over: it's the
+	/// other side of a choice, or history this Mac's copy came from.
 	public func saveElsewhere(_ session: any BudgetSession, at url: URL) async throws {
 		guard let core = session as? CoreBudgetSession, let link = core.document else { throw DocumentError.io("There's no budget to save.") }
+		let binding = await link.saver.binding
+		let files = files
+		let held = files.startAccessing(url)
+		let there = await Blocking.run { files.exists(url) ? try? files.readHeader(at: url) : nil }
+		if held { files.stopAccessing(url) }
+		if case .valid(let other)? = there, Self.isVersion(other, of: binding) {
+			throw DocumentError.io(DocumentWords.saveAsOverAVersion(url.lastPathComponent, name: binding.name))
+		}
 		await link.saver.move(to: url)
 		await link.autosave.carryUnsaved()
 		let outcome = await link.autosave.saveNow()
 		await core.refreshDocumentState()
 		if case .failed(let problem) = outcome { throw DocumentError.io(problem) }
 		core.documentURL.set(url)
+		// The lease and the watch follow the file to its new folder.
+		await link.watch.stop()
+		await core.startWatchingFolder()
+	}
+
+	/// A file of this budget, one set aside from it, or one sharing its history.
+	static func isVersion(_ other: DocumentHeader, of binding: DocumentBinding) -> Bool {
+		other.budgetId == binding.budgetID || binding.hasSeen(other.generation) || binding.wasSetAside(other.generation)
+			|| other.lineage.contains { binding.lineage.contains($0) || binding.wasSetAside($0) }
 	}
 
 	/// Lifts the stop and saves this Mac's version at once. The working copy
@@ -786,9 +807,8 @@ enum Core {
 
 	/// Long core work gets its own token; cancelling the Swift task cancels it,
 	/// and the core then answers `Cancelled`.
-	static func cancellable<T>(_ work: (CancelToken) async throws -> T) async throws -> T {
-		let token = CancelToken()
-		return try await withTaskCancellationHandler {
+	static func cancellable<T>(token: CancelToken = CancelToken(), _ work: (CancelToken) async throws -> T) async throws -> T {
+		try await withTaskCancellationHandler {
 			try await call { try await work(token) }
 		} onCancel: {
 			token.cancel()

@@ -450,9 +450,7 @@ struct RealCoreBackupTests {
 		_ = await (try core(household)).saveDocument()
 		await windows[0].daily.fire()?.value
 
-		withKnownIssue("Household's window keeps the folder it settled the day with until it reopens or the day ends") {
-			#expect(copies(in: second.appending(path: "Household", directoryHint: .isDirectory)) == ["2026-12-14-Household.veritas"], "the next save backs up into the new default")
-		}
+		#expect(copies(in: second.appending(path: "Household", directoryHint: .isDirectory)) == ["2026-12-14-Household.veritas"], "the next save backs up into the new default")
 		#expect(names(in: second).contains("Holiday Fund") == false, "a budget with its own folder doesn't follow the default")
 		#expect(copies(in: own.appending(path: "Holiday Fund", directoryHint: .isDirectory)) == ["2026-12-14-Holiday Fund.veritas"])
 		#expect(copies(in: first.appending(path: "Household", directoryHint: .isDirectory)) == ["2026-12-14-Household.veritas"], "the old default keeps what it had")

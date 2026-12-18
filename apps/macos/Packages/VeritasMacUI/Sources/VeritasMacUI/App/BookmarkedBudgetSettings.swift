@@ -71,9 +71,15 @@ final class BookmarkedBudgetSettings: LocalBudgetSettings, @unchecked Sendable {
 	}
 
 	/// Resolves a bookmark and holds its sandbox access until it's replaced.
+	/// A folder that moved since, as a budget's own folder inside another
+	/// budget's marked folder does when that budget is renamed, is resolved
+	/// again, so the bookmark follows it.
 	private func resolve(slot: String, bookmark: Data?, refresh: (Data) -> Void) -> URL? {
 		lock.withLock {
-			if let folder = accessing[slot] { return folder }
+			if let folder = accessing[slot] {
+				if FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) { return folder }
+				stopAccessing(slot)
+			}
 			guard let bookmark else { return nil }
 			var isStale = false
 			guard let folder = try? URL(resolvingBookmarkData: bookmark, options: .withSecurityScope, bookmarkDataIsStale: &isStale),

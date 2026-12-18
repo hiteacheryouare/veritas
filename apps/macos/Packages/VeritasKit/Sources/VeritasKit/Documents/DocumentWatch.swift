@@ -125,8 +125,10 @@ actor DocumentWatch {
 		let binding = await saver.binding
 		// An older generation of this file is never a change from elsewhere:
 		// it's what the header read before this Mac's own save swapped in.
+		// A backup copy restored over the file is one, though, so only the
+		// file's own lineage counts here, not the backups' generations.
 		guard binding.stopped == nil, let last = binding.lastGeneration,
-			onDisk.generation != last, onDisk.generation != binding.pendingGeneration, !binding.hasSeen(onDisk.generation)
+			onDisk.generation != last, onDisk.generation != binding.pendingGeneration, !binding.lineage.contains(onDisk.generation)
 		else { return }
 		if onDisk.lineage.contains(last), !(await autosave.holdsUnsavedWork()) {
 			found(.reload)

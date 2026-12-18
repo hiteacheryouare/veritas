@@ -169,12 +169,6 @@ public actor DocumentSaver {
 		try? persist()
 	}
 
-	/// For a copy that became a separate budget: the next save writes it.
-	public func adopt(budgetID: String) throws {
-		binding.budgetID = budgetID
-		try persist()
-	}
-
 	/// A stop another window kept in the binding wins over this window's
 	/// copy of it, so no save of this window ever clears it.
 	private func adoptStoredStop() {
@@ -344,10 +338,15 @@ public actor DocumentSaver {
 			return stopped(by: stop)
 		}
 		let expected = movedTo == nil ? binding.lastGeneration : nil
+		var rewrote = false
 		do {
 			try files.replace(url, with: temp) { writable in
+				guard let expected else { return }
 				// A file deleted outright is written again where it was.
-				guard let expected, files.exists(writable) else { return }
+				guard files.exists(writable) else {
+					rewrote = true
+					return
+				}
 				guard case .valid(let onDisk) = try files.uncoordinatedHeader(at: writable), onDisk.generation == expected else {
 					throw ChangedOnDisk()
 				}
@@ -370,7 +369,19 @@ public actor DocumentSaver {
 			try? await Task.sleep(for: retryDelay)
 			return try await attempt(at: url, retrying: false)
 		}
-		return try await landed(header, at: url)
+		let outcome = try await landed(header, at: url)
+		return rewrote ? replacedSinceRewrite(header, at: url) ?? outcome : outcome
+	}
+
+	/// A file deleted and put back by a sync client that doesn't coordinate
+	/// can arrive just after this Mac wrote its own where the file was. Read
+	/// once more, so that arrival is a stop now and not only at the next save.
+	private func replacedSinceRewrite(_ header: DocumentHeader, at url: URL) -> SaveOutcome? {
+		guard case .valid(let onDisk)? = try? files.readHeader(at: url),
+			onDisk.generation != header.generation, !onDisk.lineage.contains(header.generation)
+		else { return nil }
+		keep(.changedOnDisk)
+		return .stopped(Self.notice(for: .changedOnDisk, name: DocumentNames.name(of: url)))
 	}
 
 	private func landed(_ header: DocumentHeader, at url: URL) async throws -> SaveOutcome {
@@ -396,8 +407,10 @@ public actor DocumentSaver {
 	/// A backup wrote a `.veritas` copy under this generation. The Mac
 	/// remembers it for as long as the copy is in its folder, so a backup
 	/// restored beside its budget opens as a copy, never as a conflict.
-	public func rememberBackup(generation: String, day: String, folder: String, pruned: [String]) {
-		binding.rememberBackup(generation: generation, day: day, folder: folder, pruned: pruned)
+	/// `generation` is `nil` for a run that wrote no copy but may have
+	/// pruned or followed a rename.
+	public func rememberBackup(generation: String?, day: String, folder: String, renamedFrom: String? = nil, pruned: [String]) {
+		binding.rememberBackup(generation: generation, day: day, folder: folder, renamedFrom: renamedFrom, pruned: pruned)
 		try? persist()
 	}
 

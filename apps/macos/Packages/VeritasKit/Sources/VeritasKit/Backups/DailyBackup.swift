@@ -22,8 +22,10 @@ public actor DailyBackup {
 	private let now: @Sendable () -> Date
 	private let retryAfter: TimeInterval
 	private let run: @Sendable (String) async -> DailyOutcome
-	/// What a run depends on besides the day: the folder and the schedule.
-	nonisolated let scope = Locked<String>("")
+	/// What a run depends on besides the day: the folder and the schedule,
+	/// read at each trigger, so a default folder another window changed is
+	/// seen at this window's next open or save.
+	private let scope: @Sendable () -> String
 	private var settledKey: String?
 	private var failure: (key: String, at: Date)?
 	private var running: Task<Void, Never>?
@@ -32,11 +34,13 @@ public actor DailyBackup {
 		today: @escaping @Sendable () -> String = { WorkspaceModel.today() },
 		now: @escaping @Sendable () -> Date = { Date() },
 		retryAfter: TimeInterval = 30 * 60,
+		scope: @escaping @Sendable () -> String = { "" },
 		run: @escaping @Sendable (String) async -> DailyOutcome
 	) {
 		self.today = today
 		self.now = now
 		self.retryAfter = retryAfter
+		self.scope = scope
 		self.run = run
 	}
 
@@ -50,7 +54,7 @@ public actor DailyBackup {
 	@discardableResult
 	public func fire() -> Task<Void, Never>? {
 		let day = today()
-		let key = "\(day)|\(scope.value)"
+		let key = "\(day)|\(scope())"
 		guard settledKey != key, running == nil else { return running }
 		if let failure, failure.key == key, now().timeIntervalSince(failure.at) < retryAfter { return nil }
 		let task = Task { [run] in
