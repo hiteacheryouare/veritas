@@ -4369,6 +4369,8 @@ fn every_edge_template_veritas_takes_actual_loads_and_runs_on_a_transaction() {
 		"{{format date \"do 'of' MMMM\"}}",
 		"{{addDays date 3}} {{subMonths today -2}} {{setDay date 1}}",
 		"{{lookup notes 'length'}} {{concat this}} {{true}}",
+		"{{regex imported_payee \"/^(Inc|LLC)?[-A-Z0-9 ]+?$/im\" \"x\"}}",
+		"{{format date \"EEEE, do MMMM yyyy HH:mm 'Q'Qo ''yy\"}}",
 	];
 	for (n, candidate) in candidates.iter().enumerate() {
 		let session = import(&scratch, &base, &format!("edge-{n}"));
@@ -4415,4 +4417,357 @@ fn every_edge_template_veritas_takes_actual_loads_and_runs_on_a_transaction() {
 			"{candidate}: Actual dropped the rule or didn't run it"
 		);
 	}
+}
+
+#[test]
+fn a_template_veritas_saves_never_stops_actual_adding_the_rows_it_matches() {
+	// Actual runs a template on `{}` when it loads the rule, and again on every
+	// row the rule matches. A throw on the row isn't caught (action.ts:158-162),
+	// so addTransactions, and with it an import or a bank sync, fails.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-runs");
+	let base = rules_base(&scratch, &oracle);
+	let candidates = [
+		"{{regex imported_payee \"^*\" \"\"}}",
+		"{{regex imported_payee \"$+\" \"\"}}",
+		"{{format date \"yyo\"}}",
+		"{{format date \"MMo\"}}",
+	];
+	let mut breaks = Vec::new();
+	for (n, candidate) in candidates.iter().enumerate() {
+		let session = import(&scratch, &base, &format!("runs-{n}"));
+		see(&session, "2026-11-05");
+		let template = session
+			.rules()
+			.unwrap()
+			.into_iter()
+			.find(|rule| rule.id == "actual-template")
+			.unwrap();
+		let saved = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: (*candidate).to_owned(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		if saved.is_err() {
+			session.close().unwrap();
+			continue;
+		}
+		let ours = scratch.join(&format!("runs-{n}.zip"));
+		export(&session, &ours);
+		session.close().unwrap();
+		let ops = scratch.join(&format!("runs-{n}.ops.json"));
+		std::fs::write(
+			&ops,
+			json!({"version": 1, "ops": [{"op": "addTransactions", "account": CHECKING, "transactions": [
+				{"date": "2026-11-05", "amount": -1_299, "imported_payee": "PAYPAL *STORE", "notes": "seed"}
+			]}]})
+			.to_string(),
+		)
+		.unwrap();
+		let after = scratch.join(&format!("runs-{n}-after.zip"));
+		let output = children::output(
+			std::process::Command::new("node")
+				.current_dir(&oracle)
+				.arg("src/main.ts")
+				.args([
+					"apply",
+					&text(&ours),
+					&text(&ops),
+					"--out",
+					&text(&after),
+					"--today",
+					"2026-11-05",
+					"--seed",
+					&(50 + n).to_string(),
+				]),
+		)
+		.expect("node runs");
+		if !output.status.success() {
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			breaks.push((
+				*candidate,
+				stderr.lines().next().unwrap_or_default().to_owned(),
+			));
+		}
+	}
+	assert!(
+		breaks.is_empty(),
+		"Veritas saved these, and Actual can't add a row they match: {breaks:#?}"
+	);
+}
+
+/// Actual's verdict on a template: it authors a rule with it (createRule
+/// runs the template on `{}` as loading does, action.ts:67-77), then adds a
+/// matching row with a date, an amount and notes. The rule also clears the
+/// row, so a rule Actual dropped leaves it uncleared.
+#[derive(Debug, PartialEq)]
+enum Verdict {
+	Refused(String),
+	ThrowsOnTheRow(String),
+	Dropped,
+	Ran(Value),
+}
+
+fn actual_runs(oracle: &Path, base: &Path, scratch: &Scratch, n: usize, template: &str) -> Verdict {
+	let out = scratch.join(&format!("diff-{n}.zip"));
+	let file = out.with_extension("ops.json");
+	let ops = json!([
+		{"op": "createRule", "id": format!("diff-{n}"), "conditions": [
+			{"field": "imported_payee", "op": "contains", "value": "PROBE", "type": "string"}
+		], "actions": [
+			{"op": "set", "field": "cleared", "value": true, "type": "boolean"},
+			{"op": "set", "field": "notes", "value": "", "type": "string", "options": {"template": template}}
+		]},
+		{"op": "addTransactions", "account": CHECKING, "transactions": [
+			{"date": "2026-11-05", "amount": -123_456, "imported_payee": "PROBE Shop 42", "notes": "seed"}
+		]}
+	]);
+	std::fs::write(&file, json!({"version": 1, "ops": ops}).to_string()).unwrap();
+	let output = children::output(
+		std::process::Command::new("node")
+			.current_dir(oracle)
+			.arg("src/main.ts")
+			.args([
+				"apply",
+				&text(base),
+				&text(&file),
+				"--out",
+				&text(&out),
+				"--today",
+				"2026-11-05",
+				"--seed",
+				&(40 + n).to_string(),
+			]),
+	)
+	.expect("node runs");
+	if !output.status.success() {
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		let first = stderr.lines().next().unwrap_or_default().to_owned();
+		return if stderr.contains("Op #1") {
+			Verdict::ThrowsOnTheRow(first)
+		} else {
+			Verdict::Refused(first)
+		};
+	}
+	let dump = actual_reads(oracle, &out, "2026-11-05");
+	let row = rows(&dump, "transactions")
+		.iter()
+		.find(|row| row["tombstone"] != 1 && row["imported_description"] == "PROBE Shop 42")
+		.unwrap()
+		.clone();
+	if row["cleared"] == json!(1) || row["cleared"] == json!(true) {
+		Verdict::Ran(row["notes"].clone())
+	} else {
+		Verdict::Dropped
+	}
+}
+
+#[test]
+fn the_template_check_agrees_with_actual_both_ways() {
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-diff");
+	let base = rules_base(&scratch, &oracle);
+	// Real-world: Actual's docs (rule-templating.md and its screenshot) and
+	// Actual's own tests (rules/index.test.ts, transaction-rules.test.ts).
+	let real_world = [
+		"{{replace imported_payee \" 12345\" \"\"}}",
+		"{{div amount 100}}",
+		"Hey {{notes}}! You just payed {{amount}}",
+		"{{ floor (div (mul balance (div 7.99 100)) 12) }}",
+		"{{notes}}",
+		"Balance: {{balance}}, Amount: {{amount}}",
+		"New balance: {{add balance amount}}",
+		"{{debug notes}}",
+		"well balanced",
+		"{{fixed (div amount 100) 2}}",
+		"{{regex imported_payee \"/^probe/i\" \"Probe\"}}",
+		"{{replaceAll imported_payee \" \" \"-\"}}",
+		"{{concat payee_name \" \" notes}}",
+		"{{addMonths date 1}}",
+		"{{subDays today 7}}",
+		"{{setDay date 0}}",
+		"{{format date \"MMMM yyyy\"}}",
+		"{{format date \"do 'of' MMMM\"}}",
+		"{{year date}}",
+		"{{abs amount}}",
+		"{{min amount 0}}",
+		"{{#if notes}}{{notes}}{{else}}none{{/if}}",
+		"{{!-- keep the shop --}}{{imported_payee}}",
+		"{{{imported_payee}}}",
+	];
+	// Shapes built to slip past a checker: Actual throws on some on load, on
+	// others when the rule runs on the row.
+	let hostile = [
+		"{{imported_payee}}}",
+		"{{else}}",
+		"{{regex \"PAYPAL\" \"(\" \"\"}}",
+		"{{fixed 1 101}}",
+		"{{day \"not a date\"}}",
+		"{{regex imported_payee \"^*\" \"\"}}",
+		"{{regex imported_payee \"$+\" \"\"}}",
+		"{{regex imported_payee \"(?:)*x\" \"\"}}",
+		"{{regex imported_payee \"[]\" \"\"}}",
+		"{{regex imported_payee \"[^]\" \"\"}}",
+		"{{regex imported_payee \"]\" \"\"}}",
+		"{{regex imported_payee \"{\" \"\"}}",
+		"{{regex imported_payee \"a{,3}\" \"\"}}",
+		"{{regex imported_payee \"x{2,1}\" \"\"}}",
+		"{{regex imported_payee \"[z-a]\" \"\"}}",
+		"{{regex imported_payee \"a{2}{3}\" \"\"}}",
+		"{{regex imported_payee \"a{1000000}\" \"\"}}",
+		"{{regex imported_payee \"[[:alpha:]]\" \"\"}}",
+		"{{regex imported_payee \"/a/u\" \"\"}}",
+		"{{regex imported_payee \"/(?<shop>PROBE)/\" \"\"}}",
+		"{{regex imported_payee \"/(?=P)/\" \"\"}}",
+		"{{replaceAll imported_payee \"/P/y\" \"\"}}",
+		"{{replace imported_payee \"/(/\" \"\"}}",
+		"{{format date \"yyo\"}}",
+		"{{format date \"MMo\"}}",
+		"{{format date \"bad\"}}",
+		"{{format date \"Q\"}}",
+		"{{format date \"YYYY\"}}",
+		"{{format date \"PPPPpppp\"}}",
+		"{{addDays date \"3\"}}",
+		"{{addDays date 1.5}}",
+		"{{addYears date 10000}}",
+		"{{setDay date 99999}}",
+		"{{lookup this \"notes\"}}",
+		"{{lookup notes 0}}",
+		"{{lookup notes notes}}",
+		"{{log notes}}",
+		"{{log}}",
+		"{{concat \"a\" 'b'}}",
+		"{{this.notes}}",
+		"{{notes.length}}",
+		"{{1}}",
+		"{{\"text\"}}",
+		"{{undefined}}",
+		"{{fixed amount 100.5}}",
+		"{{fixed amount \"1e2\"}}",
+		"{{fixed amount true}}",
+		"{{fixed amount null}}",
+		"{{fixed amount \"0x64\"}}",
+		"{{fixed amount \"0x65\"}}",
+		"{{fixed amount \" 101 \"}}",
+		"{{mod amount 0}}",
+		"{{div 1 0}}",
+		"{{min}}",
+		"\\\\{{notes}}",
+		"{{notes}}text}}more",
+	];
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+	let template = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "actual-template")
+		.unwrap();
+	let mut escapes = Vec::new();
+	let mut false_refusals = Vec::new();
+	for (n, candidate) in real_world.iter().chain(hostile.iter()).enumerate() {
+		let saved = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: (*candidate).to_owned(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		let veritas = match &saved {
+			Ok(_) => "saves".to_owned(),
+			Err(FfiError::Invalid { message }) => format!("refuses: {message}"),
+			Err(other) => panic!("{candidate}: {other:?}"),
+		};
+		let actual = actual_runs(&oracle, &base, &scratch, n, candidate);
+		let runs = matches!(actual, Verdict::Ran(_));
+		eprintln!("{candidate:<50} Veritas {veritas}; Actual {actual:?}");
+		match (saved.is_ok(), runs) {
+			(true, false) => escapes.push((*candidate, actual)),
+			(false, true) if n < real_world.len() => false_refusals.push(*candidate),
+			_ => {}
+		}
+	}
+	session.close().unwrap();
+	assert!(
+		escapes.is_empty(),
+		"Veritas saves these, and Actual drops or can't run them: {escapes:?}"
+	);
+	eprintln!("real-world templates Actual runs that Veritas refuses: {false_refusals:?}");
+}
+
+#[test]
+fn a_stored_template_veritas_cant_check_still_lets_its_rule_be_edited() {
+	// Actual's own test template, with subexpressions. Editing the rule's
+	// condition must save and keep the template byte for byte.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("subexpression");
+	let base = rules_base(&scratch, &oracle);
+	let authored = scratch.join("authored.zip");
+	actual_apply(
+		&oracle,
+		&base,
+		json!([{"op": "createRule", "id": "interest", "conditions": [
+			{"field": "imported_payee", "op": "contains", "value": "INTEREST", "type": "string"}
+		], "actions": [
+			{"op": "set", "field": "notes", "value": "", "type": "string",
+			 "options": {"template": "{{ floor (div (mul balance (div 7.99 100)) 12) }}"}}
+		]}]),
+		&authored,
+		"2026-11-05",
+		3,
+	);
+	let original = actual_reads(&oracle, &authored, "2026-11-05");
+	let session = import(&scratch, &authored, "veritas");
+	see(&session, "2026-11-05");
+	let rule = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "interest")
+		.unwrap();
+	eprintln!("access {:?}, actions {:?}", rule.access, rule.actions);
+	let saved = session.perform(Command::EditRule {
+		rule_id: "interest".to_owned(),
+		draft: RuleDraft {
+			stage: rule.stage,
+			conditions_op: rule.conditions_op,
+			conditions: vec![condition(
+				RuleField::ImportedPayee,
+				RuleConditionOp::Contains,
+				words("MONTHLY INTEREST"),
+			)],
+			actions: rule.actions.clone(),
+		},
+	});
+	if rule.access == RuleAccess::Editable {
+		assert!(
+			saved.is_ok(),
+			"an editable rule saves a condition edit: {saved:?}"
+		);
+	}
+	let ours = scratch.join("ours.zip");
+	export(&session, &ours);
+	session.close().unwrap();
+	let theirs = actual_reads(&oracle, &ours, "2026-11-05");
+	assert_eq!(
+		rule_row(&theirs, "interest")["actions"],
+		rule_row(&original, "interest")["actions"],
+		"the template is kept byte for byte"
+	);
 }

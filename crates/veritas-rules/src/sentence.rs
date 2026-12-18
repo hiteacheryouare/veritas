@@ -1355,9 +1355,9 @@ fn helper_runs(helper: &str, arguments: &[Arg]) -> Result<(), CoreError> {
 
 /// `regexHelper`: `/pattern/flags` becomes a `RegExp`; otherwise `regex`
 /// makes a `RegExp` of the text and the replace helpers use it as text.
-/// `replaceAll` throws for a `RegExp` without `g`. Quoted text can't hold a
-/// backslash here, so a pattern Rust's `regex` reads, with no `(?` group
-/// besides `(?:` and no stacked quantifiers, is one JavaScript reads too.
+/// `replaceAll` throws for a `RegExp` without `g`. Veritas can't run
+/// JavaScript's regex engine, so it saves only patterns in a small subset
+/// every engine reads: see `PatternReader`.
 fn pattern_runs(helper: &str, text: &str) -> bool {
 	let slashed = text.starts_with('/').then(|| {
 		text.char_indices()
@@ -1370,6 +1370,9 @@ fn pattern_runs(helper: &str, text: &str) -> bool {
 			.find(|at| text[at + 1..].chars().all(|ch| "gimuy".contains(ch)))
 			.map(|at| (&text[1..at], &text[at + 1..]))
 	});
+	if slashed.is_some() && text.chars().any(is_line_break) {
+		return false;
+	}
 	let (pattern, flags) = match slashed.flatten() {
 		Some(found) => found,
 		None if helper == "regex" => (text, ""),
@@ -1377,7 +1380,7 @@ fn pattern_runs(helper: &str, text: &str) -> bool {
 	};
 	let mut seen = String::new();
 	for flag in flags.chars() {
-		if seen.contains(flag) || flag == 'u' {
+		if seen.contains(flag) || !"gim".contains(flag) {
 			return false;
 		}
 		seen.push(flag);
@@ -1385,86 +1388,200 @@ fn pattern_runs(helper: &str, text: &str) -> bool {
 	if helper == "replaceAll" && !flags.contains('g') {
 		return false;
 	}
-	let groups_ok = pattern
-		.match_indices("(?")
-		.all(|(at, _)| pattern[at..].starts_with("(?:"));
-	groups_ok && !stacked_quantifier(pattern) && regex::Regex::new(pattern).is_ok()
+	PatternReader::reads(pattern)
 }
 
-/// A quantifier on a quantifier, such as `a**` or `a{1}{2}`, which
-/// JavaScript refuses. One `?` after a quantifier makes it lazy.
-fn stacked_quantifier(pattern: &str) -> bool {
-	let chars: Vec<char> = pattern.chars().collect();
-	let (mut at, mut in_class, mut quantified, mut lazy) = (0, false, false, false);
-	while at < chars.len() {
-		let ch = chars[at];
-		if in_class {
-			in_class = ch != ']';
-			at += 1;
-			continue;
+fn is_line_break(ch: char) -> bool {
+	matches!(ch, '\n' | '\r' | '\u{2028}' | '\u{2029}')
+}
+
+/// The regex subset Veritas saves: literal characters, `.`, `^`, `$`,
+/// classes with at least one member and ranges in order, `( )` and `(?: )`
+/// groups, `|`, and one `*`, `+` or `?`, optionally lazy, right after a
+/// character, class or group. Quoted template text can't hold a backslash
+/// or a brace, so there are no escapes or counts. Anything else is refused,
+/// even where JavaScript would read it. A group holding a quantifier or `|`
+/// takes no `*` or `+`, so a row can't make the match backtrack without end.
+struct PatternReader {
+	chars: Vec<char>,
+	at: usize,
+}
+
+impl PatternReader {
+	const MAX_DEPTH: usize = 16;
+
+	fn reads(pattern: &str) -> bool {
+		let mut reader = PatternReader {
+			chars: pattern.chars().collect(),
+			at: 0,
+		};
+		reader.alternation(0).is_some() && reader.at == reader.chars.len()
+	}
+
+	fn peek(&self) -> Option<char> {
+		self.chars.get(self.at).copied()
+	}
+
+	fn quantifier_next(&self) -> bool {
+		self.peek().is_some_and(|next| "*+?{".contains(next))
+	}
+
+	/// Whether the alternation repeats or branches inside, or `None` when
+	/// Veritas refuses it.
+	fn alternation(&mut self, depth: usize) -> Option<bool> {
+		let mut varies = self.sequence(depth)?;
+		while self.peek() == Some('|') {
+			self.at += 1;
+			self.sequence(depth)?;
+			varies = true;
 		}
-		let braces = (ch == '{').then(|| {
-			let close = chars[at..].iter().position(|c| *c == '}')?;
-			let inside: String = chars[at + 1..at + close].iter().collect();
-			let mut parts = inside.splitn(2, ',');
-			let low = parts.next().unwrap_or_default();
-			let counted = !low.is_empty()
-				&& low.chars().all(|c| c.is_ascii_digit())
-				&& parts
-					.next()
-					.is_none_or(|high| high.chars().all(|c| c.is_ascii_digit()));
-			counted.then_some(close + 1)
-		});
-		match (ch, braces.flatten()) {
-			('*' | '+' | '?', _) | ('{', Some(_)) => {
-				if quantified {
-					if ch == '?' && !lazy {
-						lazy = true;
-						at += 1;
-						continue;
+		Some(varies)
+	}
+
+	fn sequence(&mut self, depth: usize) -> Option<bool> {
+		let mut varies = false;
+		while self.peek().is_some_and(|ch| !matches!(ch, '|' | ')')) {
+			varies |= self.term(depth)?;
+		}
+		Some(varies)
+	}
+
+	fn term(&mut self, depth: usize) -> Option<bool> {
+		let ch = self.peek()?;
+		self.at += 1;
+		let group_varies = match ch {
+			'^' | '$' => return (!self.quantifier_next()).then_some(false),
+			'(' => self.group(depth)?,
+			'[' => {
+				self.class()?;
+				false
+			}
+			'*' | '+' | '?' | '{' | '}' | ']' | '\\' => return None,
+			ch if ch.is_control() || is_line_break(ch) => return None,
+			_ => false,
+		};
+		let quantifier = match self.peek() {
+			Some(quantifier @ ('*' | '+' | '?')) => quantifier,
+			_ => return Some(group_varies),
+		};
+		if group_varies && quantifier != '?' {
+			return None;
+		}
+		self.at += 1;
+		if self.peek() == Some('?') {
+			self.at += 1;
+		}
+		(!self.quantifier_next()).then_some(true)
+	}
+
+	fn group(&mut self, depth: usize) -> Option<bool> {
+		if depth >= Self::MAX_DEPTH {
+			return None;
+		}
+		if self.peek() == Some('?') {
+			if self.chars.get(self.at + 1) != Some(&':') {
+				return None;
+			}
+			self.at += 2;
+		}
+		if self.peek() == Some(')') {
+			return None;
+		}
+		let varies = self.alternation(depth + 1)?;
+		(self.peek() == Some(')')).then(|| {
+			self.at += 1;
+			varies
+		})
+	}
+
+	fn class(&mut self) -> Option<()> {
+		let member = |ch: char| {
+			!matches!(ch, '\\' | '[' | ']' | '&' | '~' | '-')
+				&& !ch.is_control()
+				&& !is_line_break(ch)
+				&& u32::from(ch) <= 0xFFFF
+		};
+		if self.peek() == Some('^') {
+			self.at += 1;
+		}
+		let mut first = true;
+		loop {
+			let ch = self.peek()?;
+			self.at += 1;
+			match ch {
+				']' if !first => return Some(()),
+				'-' if first || self.peek() == Some(']') => {}
+				ch if member(ch) => {
+					let ranged = self.peek() == Some('-')
+						&& self.chars.get(self.at + 1).is_some_and(|next| *next != ']');
+					if ranged {
+						let high = *self.chars.get(self.at + 1)?;
+						if !member(high) || high < ch {
+							return None;
+						}
+						self.at += 2;
 					}
-					return true;
 				}
-				quantified = true;
-				lazy = false;
-				at += braces.flatten().unwrap_or(1);
+				_ => return None,
 			}
-			_ => {
-				in_class = ch == '[';
-				quantified = false;
-				at += 1;
-			}
+			first = false;
 		}
 	}
-	false
 }
 
-/// date-fns `format`: it throws for a latin letter that isn't one of its
-/// tokens, and for `D`, `DD`, `YY` and `YYYY` unless told otherwise. Text in
-/// single quotes is printed as it is.
+/// The date-fns `format` tokens Veritas saves, each one date-fns formats
+/// without throwing. The rest, among them `Y` and `D` (refused unless told
+/// otherwise), `P` and `p` (rewritten before the rest) and the time zone and
+/// timestamp tokens, are refused.
+const DATE_TOKENS: &[&str] = &[
+	"G", "GG", "GGG", "GGGG", "GGGGG", "y", "yo", "yy", "yyy", "yyyy", "Q", "Qo", "QQ", "QQQ",
+	"QQQQ", "QQQQQ", "q", "qo", "qq", "qqq", "qqqq", "qqqqq", "M", "Mo", "MM", "MMM", "MMMM",
+	"MMMMM", "L", "Lo", "LL", "LLL", "LLLL", "LLLLL", "w", "wo", "ww", "I", "Io", "II", "d", "do",
+	"dd", "E", "EE", "EEE", "EEEE", "EEEEE", "EEEEEE", "i", "io", "ii", "iii", "iiii", "iiiii",
+	"iiiiii", "e", "eo", "ee", "eee", "eeee", "eeeee", "eeeeee", "c", "co", "cc", "ccc", "cccc",
+	"ccccc", "cccccc", "a", "aa", "aaa", "aaaa", "aaaaa", "b", "bb", "bbb", "bbbb", "bbbbb", "B",
+	"BB", "BBB", "BBBB", "BBBBB", "h", "ho", "hh", "H", "Ho", "HH", "K", "Ko", "KK", "k", "ko",
+	"kk", "m", "mo", "mm", "s", "so", "ss", "S", "SS", "SSS", "SSSS",
+];
+
+/// Splits the format as date-fns does (`formattingTokensRegExp` in
+/// `format.js`) and accepts it when every unquoted letter run is one of
+/// `DATE_TOKENS`.
 fn date_format_runs(pattern: &str) -> bool {
-	const TOKENS: &str = "GyRuQqMLwIdEecihHKkmsSXxOzTtaBbPp";
-	const ORDINAL_AFTER: &str = "yQqMLwIdecihHKkms";
+	const ORDINAL_FIRST: &str = "yYQqMLwIdDecihHKkms";
 	let chars: Vec<char> = pattern.chars().collect();
+	if chars.iter().any(|ch| ch.is_control() || is_line_break(*ch)) {
+		return false;
+	}
 	let mut at = 0;
 	while at < chars.len() {
 		let ch = chars[at];
 		if ch == '\'' {
-			let Some(close) = chars[at + 1..].iter().position(|c| *c == '\'') else {
-				return true;
-			};
-			at += close + 2;
+			at += 1;
+			while at < chars.len() {
+				if chars[at] != '\'' {
+					at += 1;
+				} else if chars.get(at + 1) == Some(&'\'') {
+					at += 2;
+				} else {
+					at += 1;
+					break;
+				}
+			}
 			continue;
 		}
-		if ch == 'o' {
-			let after_token = at > 0 && ORDINAL_AFTER.contains(chars[at - 1]);
-			if !after_token {
-				return false;
-			}
-		} else if ch.is_ascii_alphabetic() && !TOKENS.contains(ch) {
+		let length = if ORDINAL_FIRST.contains(ch) && chars.get(at + 1) == Some(&'o') {
+			2
+		} else if ch.is_ascii_alphanumeric() || ch == '_' {
+			chars[at..].iter().take_while(|next| **next == ch).count()
+		} else {
+			1
+		};
+		let token: String = chars[at..at + length].iter().collect();
+		if ch.is_ascii_alphabetic() && !DATE_TOKENS.contains(&token.as_str()) {
 			return false;
 		}
-		at += 1;
+		at += length;
 	}
 	true
 }
@@ -2164,6 +2281,34 @@ mod tests {
 			"{{addDays date 1000000}}",
 			"{{addMonths \"2026-01-01\" 1}}",
 			"{{setDay date 'x'}}",
+			"{{regex imported_payee \"^*\" \"\"}}",
+			"{{regex imported_payee \"$+\" \"\"}}",
+			"{{regex imported_payee \"(?:)*x\" \"\"}}",
+			"{{regex imported_payee \"(?=P)\" \"\"}}",
+			"{{regex imported_payee \"[]\" \"\"}}",
+			"{{regex imported_payee \"[^]\" \"\"}}",
+			"{{regex imported_payee \"]\" \"\"}}",
+			"{{regex imported_payee \"{\" \"\"}}",
+			"{{regex imported_payee \"a{,3}\" \"\"}}",
+			"{{regex imported_payee \"x{2,1}\" \"\"}}",
+			"{{regex imported_payee \"[z-a]\" \"\"}}",
+			"{{regex imported_payee \"[a-c-e]\" \"\"}}",
+			"{{regex imported_payee \"a{2}{3}\" \"\"}}",
+			"{{regex imported_payee \"a{1000000}\" \"\"}}",
+			"{{regex imported_payee \"[[:alpha:]]\" \"\"}}",
+			"{{regex imported_payee \"[a&&b]\" \"\"}}",
+			"{{regex imported_payee \"(a+)+\" \"\"}}",
+			"{{regex imported_payee \"(a|aa)*\" \"\"}}",
+			"{{regex imported_payee \"(\" \"\"}}",
+			"{{regex imported_payee \"a)\" \"\"}}",
+			"{{regex imported_payee \"/a/u\" \"\"}}",
+			"{{replaceAll imported_payee \"/P/gy\" \"\"}}",
+			"{{format date \"yyo\"}}",
+			"{{format date \"MMo\"}}",
+			"{{format date \"ddo\"}}",
+			"{{format date \"PPPP\"}}",
+			"{{format date \"Do\"}}",
+			"{{format date \"t\"}}",
 		] {
 			draft.actions[0].value = Value::Template(refused.into());
 			assert!(
@@ -2199,6 +2344,16 @@ mod tests {
 			"{{true}}",
 			"{{concat}}",
 			"{{day}}",
+			"{{regex imported_payee \"^PAYPAL [*] \" \"\"}}",
+			"{{regex imported_payee \"/(Inc|LLC)?$/i\" \"\"}}",
+			"{{regex imported_payee \"[-a-z0-9]+\" \"\"}}",
+			"{{regex imported_payee \"[^a-z-]+?\" \"\"}}",
+			"{{regex imported_payee \"(?:ab)+x??(a|b)?\" \"\"}}",
+			"{{regex imported_payee \"a^b$\" \"\"}}",
+			"{{replaceAll imported_payee \"/ +/gm\" \" \"}}",
+			"{{format date \"yyyy-MM-dd\"}}",
+			"{{format date \"EEEE, do MMMM yyyy HH:mm\"}}",
+			"{{format date \"Qo 'quarter' ''yy\"}}",
 		] {
 			draft.actions[0].value = Value::Template(taken.into());
 			assert!(
