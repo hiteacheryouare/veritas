@@ -393,7 +393,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	/// Long reads that closing the window cancels rather than waits for.
 	/// An export the person asked for still finishes: `waitsOnClose`.
-	private func gatedCancellable<T>(waitsOnClose: Bool = false, _ work: (CancelToken) async throws -> T) async throws -> T {
+	func gatedCancellable<T>(waitsOnClose: Bool = false, _ work: (CancelToken) async throws -> T) async throws -> T {
 		let token = CancelToken()
 		try gate.enter(cancelling: waitsOnClose ? nil : token)
 		defer { gate.leave(cancelling: waitsOnClose ? nil : token) }
@@ -458,13 +458,15 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			generation != nil || info.renamedFrom != nil || !info.prunedDocumentDays.isEmpty
 		else { return }
 		let open = workingCopy.value
-		if let saver = link.value?.saver ?? open.flatMap({ $0.store.writer(id: $0.id) }) {
+		if let saver = link.value?.saver ?? open.flatMap({ $0.store.writer(id: $0.id) }),
 			await saver.rememberBackup(generation: generation, day: day, folder: folder, renamedFrom: info.renamedFrom, pruned: info.prunedDocumentDays)
-		} else if let open {
-			open.store.rememberBackup(
-				id: open.id, generation: generation, day: day, folder: folder, renamedFrom: info.renamedFrom, pruned: info.prunedDocumentDays
-			)
+		{
+			return
 		}
+		guard let open else { return }
+		open.store.rememberBackup(
+			id: open.id, generation: generation, day: day, folder: folder, renamedFrom: info.renamedFrom, pruned: info.prunedDocumentDays
+		)
 	}
 
 	func integrityFindings() async throws -> [AuditFinding]? {
@@ -1169,6 +1171,10 @@ final class CommandGate: @unchecked Sendable {
 	/// Closing, and waiting for a command under way.
 	var isDraining: Bool {
 		lock.withLock { closed && running > 0 }
+	}
+
+	var inFlight: Int {
+		lock.withLock { running }
 	}
 }
 

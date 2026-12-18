@@ -75,6 +75,11 @@ public actor DocumentSaver {
 	/// Where the person chose to save a budget whose file and folder are
 	/// gone, until a save lands there.
 	private var movedTo: URL?
+	/// What Save As found at `movedTo` when the person chose it, checked
+	/// again inside the save: the generation of the budget file there, if
+	/// any, and which files it must never replace.
+	private var movedOver: (seen: String?, refuses: @Sendable (DocumentHeader) -> Bool)?
+	private var problemBeforeMove: DocumentNotice?
 	/// The actor is reentrant: without this, a save asked for while another
 	/// waits on the core would write from the same generation and take the
 	/// first one's swap for a change from elsewhere.
@@ -145,7 +150,12 @@ public actor DocumentSaver {
 	public func markClosed(cleanly: Bool) {
 		binding.closedCleanly = cleanly
 		try? persist()
+		closed = true
 	}
+
+	/// Set once the window's last write is done: from then on another window
+	/// may hold the working copy, so this saver's binding is out of date.
+	private var closed = false
 
 	/// The window has the working copy open for writing: until it closes
 	/// cleanly, a relaunch saves it first.
@@ -254,9 +264,19 @@ public actor DocumentSaver {
 	/// The file and its folder are gone, and the person chose `url` in a
 	/// save panel: the next save writes there, over anything there, as the
 	/// panel asked.
-	public func move(to url: URL) {
+	public func move(to url: URL, seen: String? = nil, refusing refuses: @escaping @Sendable (DocumentHeader) -> Bool = { _ in false }) {
 		movedTo = url
+		movedOver = (seen, refuses)
+		problemBeforeMove = problem
 		problem = nil
+	}
+
+	/// A Save As that didn't land leaves the budget where it was, with the
+	/// notice it had.
+	public func stayPut() {
+		movedTo = nil
+		movedOver = nil
+		problem = problemBeforeMove
 	}
 
 	public func whenRenamed(_ action: @escaping @Sendable () -> Void) {
@@ -338,12 +358,18 @@ public actor DocumentSaver {
 			return stopped(by: stop)
 		}
 		let expected = movedTo == nil ? binding.lastGeneration : nil
+		let over = movedTo == nil ? nil : movedOver
+		let name = binding.name
 		var rewrote = false
 		do {
-			try files.replace(url, with: temp) { writable in
+			try files.replace(url, with: temp) { writable, exists in
+				if let over {
+					try Self.check(writable, exists: exists, against: over, files: files, file: url.lastPathComponent, name: name)
+					return
+				}
 				guard let expected else { return }
 				// A file deleted outright is written again where it was.
-				guard files.exists(writable) else {
+				guard exists else {
 					rewrote = true
 					return
 				}
@@ -351,7 +377,8 @@ public actor DocumentSaver {
 					throw ChangedOnDisk()
 				}
 			}
-		} catch is ChangedOnDisk {
+		} catch where error is ChangedOnDisk || (expected != nil && (error as? CocoaError)?.code == .fileWriteFileExists) {
+			// A file that arrived after the check is refused by the move.
 			binding.pendingGeneration = nil
 			binding.stopped = .changedOnDisk
 			try? persist()
@@ -373,6 +400,21 @@ public actor DocumentSaver {
 		return rewrote ? replacedSinceRewrite(header, at: url) ?? outcome : outcome
 	}
 
+	/// Save As writes only over what the person chose: a file that became a
+	/// version of this budget, or changed at all, since then is refused.
+	private static func check(
+		_ writable: URL, exists: Bool, against over: (seen: String?, refuses: @Sendable (DocumentHeader) -> Bool),
+		files: any DocumentFiles, file: String, name: String
+	) throws {
+		guard exists else { return }
+		guard case .valid(let there)? = try? files.uncoordinatedHeader(at: writable) else {
+			if over.seen != nil { throw DocumentError.io(DocumentWords.saveAsChanged(file)) }
+			return
+		}
+		if over.refuses(there) { throw DocumentError.io(DocumentWords.saveAsOverAVersion(file, name: name)) }
+		if there.generation != over.seen { throw DocumentError.io(DocumentWords.saveAsChanged(file)) }
+	}
+
 	/// A file deleted and put back by a sync client that doesn't coordinate
 	/// can arrive just after this Mac wrote its own where the file was. Read
 	/// once more, so that arrival is a stop now and not only at the next save.
@@ -392,6 +434,7 @@ public actor DocumentSaver {
 		}
 		binding.documentPath = url.path(percentEncoded: false)
 		movedTo = nil
+		movedOver = nil
 		try persist()
 		return .saved(generation: header.generation)
 	}
@@ -409,9 +452,14 @@ public actor DocumentSaver {
 	/// restored beside its budget opens as a copy, never as a conflict.
 	/// `generation` is `nil` for a run that wrote no copy but may have
 	/// pruned or followed a rename.
-	public func rememberBackup(generation: String?, day: String, folder: String, renamedFrom: String? = nil, pruned: [String]) {
+	/// False once the window has closed, so the caller records the backup in
+	/// the binding on disk instead of writing this saver's old copy over it.
+	@discardableResult
+	public func rememberBackup(generation: String?, day: String, folder: String, renamedFrom: String? = nil, pruned: [String]) -> Bool {
+		guard !closed else { return false }
 		binding.rememberBackup(generation: generation, day: day, folder: folder, renamedFrom: renamedFrom, pruned: pruned)
 		try? persist()
+		return true
 	}
 
 	static func isPermissionError(_ error: any Error) -> Bool {

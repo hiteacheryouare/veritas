@@ -64,6 +64,10 @@ public enum DocumentWords {
 		"\(file) holds a version of \(name), so Veritas won't save over it. Choose another name."
 	}
 
+	public static func saveAsChanged(_ file: String) -> String {
+		"\(file) changed while Veritas was saving, so it wasn't saved over. Choose Save As again."
+	}
+
 	public static let backupWhileOpenElsewhere = "Another Mac has this budget open. Back it up from that Mac."
 
 	public static func unsavedWork(_ name: String) -> String {

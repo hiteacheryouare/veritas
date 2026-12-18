@@ -123,13 +123,15 @@ actor DocumentWatch {
 		// Read after the header: the coordinated read waits behind this Mac's
 		// own save, which records its generation as pending before the swap.
 		let binding = await saver.binding
-		// An older generation of this file is never a change from elsewhere:
-		// it's what the header read before this Mac's own save swapped in.
-		// A backup copy restored over the file is one, though, so only the
-		// file's own lineage counts here, not the backups' generations.
 		guard binding.stopped == nil, let last = binding.lastGeneration,
-			onDisk.generation != last, onDisk.generation != binding.pendingGeneration, !binding.lineage.contains(onDisk.generation)
+			onDisk.generation != last, onDisk.generation != binding.pendingGeneration
 		else { return }
+		// An older generation of this file may be what the header read before
+		// this Mac's own save swapped in. Read once that save has landed, the
+		// file holds it only if an older save was put back over it.
+		if binding.lineage.contains(onDisk.generation) {
+			guard case .valid(let again)? = try? files.readHeader(at: here), again.generation == onDisk.generation else { return }
+		}
 		if onDisk.lineage.contains(last), !(await autosave.holdsUnsavedWork()) {
 			found(.reload)
 		} else {

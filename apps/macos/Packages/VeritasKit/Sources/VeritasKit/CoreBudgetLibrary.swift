@@ -400,7 +400,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			defer { files.remove(directory) }
 			let temp = directory.appending(path: document.lastPathComponent)
 			_ = try await session.writeDocument(to: temp, device: device)
-			try files.replace(document, with: temp) { _ in }
+			try files.replace(document, with: temp) { _, _ in }
 		} catch {
 			await session.close()
 			workingCopies.remove(id: id)
@@ -652,9 +652,11 @@ extension CoreBudgetLibrary {
 		if case .valid(let other)? = there, Self.isVersion(other, of: binding) {
 			throw DocumentError.io(DocumentWords.saveAsOverAVersion(url.lastPathComponent, name: binding.name))
 		}
-		await link.saver.move(to: url)
+		let seen: String? = if case .valid(let other)? = there { other.generation } else { nil }
+		await link.saver.move(to: url, seen: seen) { Self.isVersion($0, of: binding) }
 		await link.autosave.carryUnsaved()
 		let outcome = await link.autosave.saveNow()
+		if case .failed = outcome { await link.saver.stayPut() }
 		await core.refreshDocumentState()
 		if case .failed(let problem) = outcome { throw DocumentError.io(problem) }
 		core.documentURL.set(url)
@@ -688,8 +690,8 @@ extension CoreBudgetLibrary {
 		defer { files.remove(directory) }
 		let temp = directory.appending(path: destination.lastPathComponent)
 		_ = try setAsideDocument(from: version.path(percentEncoded: false), to: temp.path(percentEncoded: false), device: device)
-		try files.replace(destination, with: temp) { writable in
-			if !replacing, files.exists(writable) {
+		try files.replace(destination, with: temp) { _, exists in
+			if !replacing, exists {
 				throw DocumentError.io("\(destination.lastPathComponent) already exists, so nothing was set aside.")
 			}
 		}
@@ -720,7 +722,7 @@ extension CoreBudgetLibrary {
 		defer { files.remove(directory) }
 		let temp = directory.appending(path: here.lastPathComponent)
 		try files.copyForReading(version, to: temp)
-		try files.replace(here, with: temp) { writable in
+		try files.replace(here, with: temp) { writable, _ in
 			guard case .valid(let onDisk) = try files.uncoordinatedHeader(at: writable), binding.hasSeen(onDisk.generation) else {
 				throw DocumentError.io(DocumentWords.changedOnDisk(DocumentNames.name(of: here)))
 			}

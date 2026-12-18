@@ -553,6 +553,25 @@ struct DocumentConflictTests {
 		await reader.close()
 	}
 
+	@Test func aHandOffThatReachesTheWriterAfterItClosedNeverWritesItsOldBindingOverANewWindows() async throws {
+		// A read-only window looked the writer's saver up just before that
+		// window closed; its backup arrives after another window opened.
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let session = try await library.open(document: file)
+		let old = try #require((session as? CoreBudgetSession)?.document?.saver)
+		await session.close()
+		#expect(bindings.map(\.closedCleanly) == [true])
+		let again = try await library.open(document: file)
+		#expect(bindings.map(\.closedCleanly) == [false], "the new window has it open")
+
+		let accepted = await old.rememberBackup(generation: "late", day: "2026-12-14", folder: backups.path(percentEncoded: false), pruned: [])
+
+		#expect(!accepted, "the caller writes the mark to the binding on disk instead")
+		#expect(bindings.map(\.closedCleanly) == [false], "the old window's binding never lands over the open one")
+		await again.close()
+	}
+
 	@Test func aMarkForgottenInTheBindingBehindTheSaversBackStaysForgottenAtItsNextSave() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = try await householdInGrantedFolder()
@@ -667,15 +686,17 @@ struct DocumentConflictTests {
 
 	/// An edit sent once the window started closing is refused out loud:
 	/// never taken in after the closing save and then lost.
-	private func expectRefusedWhileClosing(_ refused: Locked<Bool?>, file: URL, sent: String) async throws {
-		#expect(refused.value == true, "the edit was refused")
+	/// The hook only sends the edit: blocking it until the edit finished
+	/// would hold a thread of the pool the edit itself needs.
+	private func expectRefusedWhileClosing(_ sent: Task<Bool, Never>, file: URL, sent name: String) async throws {
+		#expect(await sent.value, "the edit was refused")
 		#expect(bindings.map(\.closedCleanly) == [true], "the file holds everything committed")
 		let other = try await otherMac.open(document: file)
 		try await add("From the other Mac", to: other)
 		await other.close()
 		let reopened = try await library.open(document: file)
 		let names = try await accounts(reopened)
-		#expect(names.contains("Before closing") && names.contains("From the other Mac") && !names.contains(sent))
+		#expect(names.contains("Before closing") && names.contains("From the other Mac") && !names.contains(name))
 		await reopened.close()
 	}
 
@@ -684,19 +705,14 @@ struct DocumentConflictTests {
 		let file = try await householdInGrantedFolder()
 		let session = try await library.open(document: file)
 		try await add("Before closing", to: session)
-		let refused = Locked<Bool?>(nil)
+		let sent = Locked<Task<Bool, Never>?>(nil)
 		files.faultsLeft = 1
 		files.afterSwap = {
-			let done = DispatchSemaphore(value: 0)
-			Task {
-				refused.set((try? await self.add("Sent during the save", to: session)) == nil)
-				done.signal()
-			}
-			_ = done.wait(timeout: .now() + 120)
+			sent.set(Task { (try? await self.add("Sent during the save", to: session)) == nil })
 		}
 		await session.close()
 		files.afterSwap = nil
-		try await expectRefusedWhileClosing(refused, file: file, sent: "Sent during the save")
+		try await expectRefusedWhileClosing(try #require(sent.value), file: file, sent: "Sent during the save")
 	}
 
 	@Test func anEditSentAsTheLeaseGoesIsRefused() async throws {
@@ -704,20 +720,15 @@ struct DocumentConflictTests {
 		let file = try await householdInGrantedFolder()
 		let session = try await library.open(document: file)
 		try await add("Before closing", to: session)
-		let refused = Locked<Bool?>(nil)
+		let sent = Locked<Task<Bool, Never>?>(nil)
 		let lease = Lease.url(for: file)
 		files.beforeReading = { url in
-			guard DocumentOpening.sameFile(url, lease), refused.value == nil else { return }
-			let done = DispatchSemaphore(value: 0)
-			Task {
-				refused.set((try? await self.add("Sent as the window closed", to: session)) == nil)
-				done.signal()
-			}
-			_ = done.wait(timeout: .now() + 120)
+			guard DocumentOpening.sameFile(url, lease), sent.value == nil else { return }
+			sent.set(Task { (try? await self.add("Sent as the window closed", to: session)) == nil })
 		}
 		await session.close()
 		files.beforeReading = nil
-		try await expectRefusedWhileClosing(refused, file: file, sent: "Sent as the window closed")
+		try await expectRefusedWhileClosing(try #require(sent.value), file: file, sent: "Sent as the window closed")
 	}
 
 	@Test func closingWaitsForACommandAlreadyUnderWay() async throws {
@@ -1735,10 +1746,32 @@ struct DocumentConflictTests {
 		files.headerAsOf = (file, beforeTheSave)
 		watching.send(.changed(file))
 		try await watch(session).idle()
-		files.headerAsOf = nil
 		#expect(bindings.map(\.stopped) == [nil], "an older generation of its own file is no change from elsewhere")
 		#expect(try await session.overview().reloadNeeded == false)
 		await session.close()
+	}
+
+	@Test func anOlderSaveOfTheFileRestoredOverItStopsSavingAtOnce() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let older = try Data(contentsOf: file)
+		let session = try await library.open(document: file)
+		try await add("Newer", to: session)
+		guard case .saved = await saved(session) else {
+			Issue.record("this Mac's save lands")
+			return
+		}
+
+		try older.write(to: file)
+		watching.send(.changed(file))
+		try await watch(session).idle()
+
+		#expect(bindings.map(\.stopped) == [.changedOnDisk])
+		#expect(try await session.overview().documentNotice == .changedOnDisk(name: "Household"))
+		try await add("Next edit", to: session)
+		#expect(await saved(session) == .stopped(.changedOnDisk(name: "Household")))
+		await session.close()
+		#expect(try Data(contentsOf: file) == older, "the restored file is left as it was put back")
 	}
 
 	@Test func thisMacsOwnSaveSwappedInButNotYetRecordedNeverStopsIt() async throws {
@@ -2357,6 +2390,70 @@ struct DocumentConflictTests {
 		#expect(Set(try await accounts(in: chosen)).isSuperset(of: ["From this Mac", "Holiday"]))
 		#expect(Set(try await accounts(in: setAside)).contains("From the other Mac"), "the other version is still set aside")
 		await model.closeBudget()
+	}
+
+	@MainActor
+	@Test func saveAsRefusesAFileThatChangedBetweenTheChoiceAndTheSave() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (model, panels, setAside, _) = try await budgetWhoseFolderWentAfterAChoice()
+		let setAsideBytes = try Data(contentsOf: setAside)
+
+		let empty = document("Household, moved")
+		panels.savesElsewhereAt = empty
+		files.beforeSwap = { [files] in
+			files.beforeSwap = nil
+			try setAsideBytes.write(to: empty)
+		}
+		await model.saveElsewhere()
+		#expect(model.alert?.message == "Household, moved.veritas holds a version of Household, so Veritas won't save over it. Choose another name.")
+		#expect(try Data(contentsOf: empty) == setAsideBytes, "the version that arrived is untouched")
+		#expect(model.overview?.documentNotice == .missing(name: "Household"), "the budget stays where it was")
+		model.alert = nil
+
+		let groceries = document("Groceries")
+		await (try await library.createBudget(Self.household, saveAs: groceries)).close()
+		let lists = document("Lists")
+		await (try await library.createBudget(Self.household, saveAs: lists)).close()
+		let listsBytes = try Data(contentsOf: lists)
+		panels.savesElsewhereAt = groceries
+		files.beforeSwap = { [files] in
+			files.beforeSwap = nil
+			try listsBytes.write(to: groceries)
+		}
+		await model.saveElsewhere()
+		#expect(model.alert?.message == "Groceries.veritas changed while Veritas was saving, so it wasn't saved over. Choose Save As again.")
+		#expect(try Data(contentsOf: groceries) == listsBytes)
+		#expect(model.overview?.documentNotice == .missing(name: "Household"))
+		model.alert = nil
+
+		let chosen = document("Household, kept")
+		panels.savesElsewhereAt = chosen
+		await model.saveElsewhere()
+		#expect(model.alert == nil)
+		#expect(Set(try await accounts(in: chosen)).isSuperset(of: ["From this Mac", "Holiday"]))
+		await model.closeBudget()
+	}
+
+	@Test func aFileThatArrivesAfterTheSaveCheckedIsNeverReplaced() async throws {
+		// The file was deleted, so the save writes it again where it was; a
+		// sync client brings the other Mac's in after the check, before the move.
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = document("Household")
+		await (try await library.createBudget(Self.household, saveAs: file)).close()
+		let theirs = try await otherMacsSave(from: try Data(contentsOf: file))
+		let session = try await library.open(document: file)
+		try FileManager.default.removeItem(at: file)
+		files.afterCheck = { [files] in
+			files.afterCheck = nil
+			try theirs.write(to: file)
+		}
+		try await add("From this Mac", to: session)
+
+		let outcome = await saved(session)
+
+		#expect(outcome == .stopped(.changedOnDisk(name: "Household")))
+		#expect(try Data(contentsOf: file) == theirs, "the file that arrived is never written over")
+		await session.close()
 	}
 
 	@MainActor
