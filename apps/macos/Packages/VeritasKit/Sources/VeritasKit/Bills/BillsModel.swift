@@ -25,21 +25,21 @@ public struct BillEditing: Hashable, Sendable {
 	public var signedDraft: BillDraft {
 		var draft = draft
 		draft.amount = draft.amount.signed(isIncome: isIncome)
-		draft.extras = extras.map { BillExtras(conditions: $0.draft.conditions, actions: $0.draft.actions) }
+		draft.extras = extras.map { BillExtras(conditions: $0.draft.conditions, actions: $0.draft.actions, conditionsOp: $0.draft.conditionsOp) }
 		return draft
 	}
 
 	/// BL-2 rule 4: why Actual would never link a payment to the bill, beside the condition.
 	public func warning(forExtraCondition index: Int) -> String? {
-		guard let conditions = extras?.draft.conditions, conditions.indices.contains(index) else { return nil }
-		let condition = conditions[index]
-		return (try? billExtraWarning(amount: draft.amount.signed(isIncome: isIncome), condition: condition)) ?? nil
+		guard let extras, extras.draft.conditions.indices.contains(index) else { return nil }
+		let condition = extras.draft.conditions[index]
+		return (try? billExtraWarning(amount: draft.amount.signed(isIncome: isIncome), condition: condition, conditionsOp: extras.draft.conditionsOp)) ?? nil
 	}
 
 	static func extras(of bill: BillSummary?) -> RuleEditing? {
 		guard bill?.extrasEditable ?? true else { return nil }
 		let extras = bill?.extras
-		return RuleEditing(id: nil, draft: RuleDraft(stage: .default, conditionsOp: .and, conditions: extras?.conditions ?? [], actions: extras?.actions ?? []))
+		return RuleEditing(id: nil, draft: RuleDraft(stage: .default, conditionsOp: extras?.conditionsOp ?? .and, conditions: extras?.conditions ?? [], actions: extras?.actions ?? []))
 	}
 }
 

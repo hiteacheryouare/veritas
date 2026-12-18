@@ -221,6 +221,7 @@ public final class WorkspaceModel {
 	@ObservationIgnored private var shownCommits = 0
 	@ObservationIgnored private var refreshing: Task<Void, Never>?
 	@ObservationIgnored private var refreshesAgain = false
+	@ObservationIgnored private var refreshingID: UUID?
 	@TaskLocal private static var insideRefresh = false
 	/// The file this window holds in `recents`, while it opens or has it open.
 	@ObservationIgnored private var held: URL?
@@ -561,7 +562,7 @@ public final class WorkspaceModel {
 			await self?.refresh()
 		}
 		self.bridge = bridge
-		Task { await bridge.start() }
+		Task { await Self.$insideRefresh.withValue(false) { await bridge.start() } }
 	}
 
 	/// Swaps the file this window holds in `recents` for `document`.
@@ -1482,7 +1483,6 @@ public final class WorkspaceModel {
 		}
 	}
 
-	/// Working until the session has closed, so nothing opens or switches meanwhile.
 	/// The window closed. Its sheets' models hold this model, so they go
 	/// first, and the window's model can go with the window.
 	public func closeWindow() async {
@@ -1505,8 +1505,10 @@ public final class WorkspaceModel {
 		retry = nil
 		refreshing?.cancel()
 		refreshing = nil
+		refreshingID = nil
 	}
 
+	/// Working until the session has closed, so nothing opens or switches meanwhile.
 	public func closeBudget() async {
 		phase = .working
 		billReminder = nil
@@ -1566,9 +1568,9 @@ public final class WorkspaceModel {
 	}
 
 	/// One refresh at a time. A call while one runs waits for it, and it runs
-	/// once more so the caller sees everything up to its call. A call from
-	/// inside the refresh, such as the reopen after a reload, can't wait for
-	/// itself, so it only asks for that next round.
+	/// once more so the caller sees everything up to its call. The reopen
+	/// after a reload runs inside the refresh and can't wait for itself, so
+	/// its call only asks for that next round.
 	public func refresh() async {
 		if let refreshing {
 			refreshesAgain = true
@@ -1576,17 +1578,19 @@ public final class WorkspaceModel {
 			await refreshing.value
 			return
 		}
+		let id = UUID()
 		let task = Task { [weak self] in
 			guard let self else { return }
-			await Self.$insideRefresh.withValue(true) {
-				repeat {
-					self.refreshesAgain = false
-					await self.refreshOnce()
-				} while self.refreshesAgain
+			repeat {
+				self.refreshesAgain = false
+				await self.refreshOnce()
+			} while self.refreshesAgain
+			if self.refreshingID == id {
+				self.refreshing = nil
 			}
-			self.refreshing = nil
 		}
 		refreshing = task
+		refreshingID = id
 		await task.value
 	}
 
@@ -1597,7 +1601,7 @@ public final class WorkspaceModel {
 			let overview = try await session.overview()
 			// A reload held for a sheet still leaves the window current.
 			if overview.reloadNeeded, !holdsReload {
-				await reloadChangedDocument()
+				await Self.$insideRefresh.withValue(true) { await reloadChangedDocument() }
 				return
 			}
 			apply(overview)
@@ -1855,19 +1859,21 @@ public final class WorkspaceModel {
 	private func startMaintenance(of session: any BudgetSession) {
 		maintenance?.cancel()
 		maintenance = Task { [weak self] in
-			while !Task.isCancelled {
-				let interval = self?.overview?.isChecking == true ? self?.checkingInterval : self?.maintenanceInterval
-				guard let interval else { return }
-				try? await Task.sleep(for: interval)
-				guard !Task.isCancelled, let self, self.session === session else { return }
-				do {
-					try await session.maintain()
-					guard !Task.isCancelled, self.session === session else { return }
-					await self.refresh()
-				} catch {
-					// Closing or reopening can cut a call short; that failure belongs to a session that's gone.
-					guard !Task.isCancelled, self.session === session else { return }
-					self.present(error)
+			await Self.$insideRefresh.withValue(false) {
+				while !Task.isCancelled {
+					let interval = self?.overview?.isChecking == true ? self?.checkingInterval : self?.maintenanceInterval
+					guard let interval else { return }
+					try? await Task.sleep(for: interval)
+					guard !Task.isCancelled, let self, self.session === session else { return }
+					do {
+						try await session.maintain()
+						guard !Task.isCancelled, self.session === session else { return }
+						await self.refresh()
+					} catch {
+						// Closing or reopening can cut a call short; that failure belongs to a session that's gone.
+						guard !Task.isCancelled, self.session === session else { return }
+						self.present(error)
+					}
 				}
 			}
 		}

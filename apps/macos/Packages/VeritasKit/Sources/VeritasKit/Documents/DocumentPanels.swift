@@ -43,9 +43,17 @@ public final class ScratchPanels: DocumentPanels {
 		let key = URLResourceKey.contentModificationDateKey
 		guard let found = try? files.contentsOfDirectory(at: temporary, includingPropertiesForKeys: [key]) else { return }
 		for folder in found where folder.lastPathComponent.hasPrefix("veritas-documents-") {
-			let modified = (try? folder.resourceValues(forKeys: [key]))?.contentModificationDate ?? .distantPast
-			if now.timeIntervalSince(modified) > 24 * 60 * 60 { try? files.removeItem(at: folder) }
+			if now.timeIntervalSince(lastWrite(in: folder)) > 24 * 60 * 60 { try? files.removeItem(at: folder) }
 		}
+	}
+
+	/// The newest modification date of the folder or anything in it: a window
+	/// saving into a file inside doesn't move the folder's own date.
+	private nonisolated static func lastWrite(in folder: URL) -> Date {
+		let key = URLResourceKey.contentModificationDateKey
+		let modified = { (url: URL) in (try? url.resourceValues(forKeys: [key]))?.contentModificationDate ?? .distantPast }
+		let inside = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [key])?.compactMap { $0 as? URL } ?? []
+		return inside.map(modified).reduce(modified(folder), max)
 	}
 
 	public func saveLocation(suggesting fileName: String) async -> URL? {

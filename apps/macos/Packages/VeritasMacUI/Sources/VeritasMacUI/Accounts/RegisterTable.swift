@@ -215,7 +215,9 @@ struct RegisterTable: NSViewRepresentable {
 			guard let tableColumn, let column = Column(rawValue: tableColumn.identifier.rawValue) else { return nil }
 			let cell = tableView.makeView(withIdentifier: tableColumn.identifier, owner: self) as? RegisterCell ?? RegisterCell(column: column)
 			cell.show(model.row(at: index), column: column, model: model, notes: parent.notes) { [weak self] row in
-				Task { await self?.model.toggleCleared(row) }
+				// A row drawn from before a reload waits for its fresh page.
+				guard let self, self.model.loadedRow(at: index)?.id == row.id else { return }
+				Task { await self.model.toggleCleared(row) }
 			}
 			return cell
 		}
@@ -226,7 +228,7 @@ struct RegisterTable: NSViewRepresentable {
 
 		func tableViewSelectionDidChange(_ notification: Notification) {
 			guard let table else { return }
-			model.selection = Set(table.selectedRowIndexes.compactMap { model.row(at: $0)?.id })
+			model.selection = Set(table.selectedRowIndexes.compactMap { model.loadedRow(at: $0)?.id })
 			Task { await model.refreshMakeTransfer() }
 		}
 
@@ -244,12 +246,12 @@ struct RegisterTable: NSViewRepresentable {
 		}
 
 		@objc func openClicked() {
-			guard let table, table.clickedRow >= 0, let row = model.row(at: table.clickedRow) else { return }
+			guard let table, table.clickedRow >= 0, let row = model.loadedRow(at: table.clickedRow) else { return }
 			parent.open(row)
 		}
 
 		func openSelected() {
-			guard let table, let first = table.selectedRowIndexes.first, let row = model.row(at: first) else { return }
+			guard let table, let first = table.selectedRowIndexes.first, let row = model.loadedRow(at: first) else { return }
 			parent.open(row)
 		}
 
@@ -261,7 +263,7 @@ struct RegisterTable: NSViewRepresentable {
 
 		func menuNeedsUpdate(_ menu: NSMenu) {
 			menu.removeAllItems()
-			guard let table, table.clickedRow >= 0, let row = model.row(at: table.clickedRow) else { return }
+			guard let table, table.clickedRow >= 0, let row = model.loadedRow(at: table.clickedRow) else { return }
 			if !table.selectedRowIndexes.contains(table.clickedRow) {
 				table.selectRowIndexes([table.clickedRow], byExtendingSelection: false)
 			}

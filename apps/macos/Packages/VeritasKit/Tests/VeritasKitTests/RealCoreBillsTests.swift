@@ -94,6 +94,8 @@ struct RealCoreBillsTests {
 
 			model.editing?.extras?.draft.conditions.append(RuleCondition(field: .amountOutflow, op: .gt, value: .amount(amount: 100_000)))
 			#expect(model.editing?.warning(forExtraCondition: 1) != nil, "no payment is both 45.00 and over 1,000.00 out")
+			let impossible = RuleCondition(field: .amountOutflow, op: .gt, value: .amount(amount: 100_000))
+			#expect(try billExtraWarning(amount: .exact(amount: -4_500), condition: impossible, conditionsOp: .or) == nil, "with \"or\" an extra condition widens the match")
 			model.editing?.extras?.draft.conditions.removeLast()
 
 			#expect(await model.save(), "\(String(describing: model.editing?.problem))")

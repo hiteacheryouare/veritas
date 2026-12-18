@@ -52,7 +52,8 @@ final class StubBills: @unchecked Sendable {
 			bill("phone", "Phone", payee: "phone-co", account: "visa", category: "landline", amount: .exact(amount: -4_500), scheduled: -4_500, date: monthly("2026-01-02"), autoPost: true, next: "2026-12-02",
 				extras: BillExtras(
 					conditions: [RuleCondition(field: .importedPayee, op: .contains, value: .text(text: "PHONE CO"))],
-					actions: [RuleAction(op: .appendNotes, field: nil, value: .text(text: " (phone)"), splitIndex: 0)]
+					actions: [RuleAction(op: .appendNotes, field: nil, value: .text(text: " (phone)"), splitIndex: 0)],
+					conditionsOp: .and
 				)),
 			bill("internet", "Internet", payee: "isp", account: "checking", category: "internet", amount: .exact(amount: -7_000), scheduled: -7_000,
 				date: .repeat(repeat: BillRepeat(start: "2026-01-03", interval: 1, frequency: .monthly, patterns: [.day(day: 3), .day(day: -1)], weekend: nil, end: .afterOccurrences(count: 24))), autoPost: true, next: "2026-12-03"),
