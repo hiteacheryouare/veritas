@@ -114,6 +114,53 @@ final class AppSpeedFollowUpJourneyTests: XCTestCase {
 		attachScreenshot(of: app, named: "wrapped-calendar")
 	}
 
+	/// Settings live in one place for every window, so a change made in one
+	/// shows in the others without reopening them.
+	@MainActor
+	func testADateFormatChosenInOneWindowShowsInTheOther() {
+		let app = openChecking()
+		let first = app.windows.firstMatch
+		let isoDate = NSPredicate(format: "identifier BEGINSWITH 'register.row.' AND label MATCHES %@", "^\\d{4}-\\d{2}-\\d{2},.*")
+		XCTAssertEqual(first.tables["register.table"].descendants(matching: .any).matching(isoDate).count, 0)
+		openSecondWindow(app)
+		app.typeKey(",", modifierFlags: .command)
+		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		app.buttons["settings.group.dates"].click()
+		app.popUpButtons["settings.dateFormat"].click()
+		app.menuItems["2026-12-16"].click()
+		app.buttons["settings.close"].click()
+		let older = app.windows.element(boundBy: 1)
+		let rows = older.tables["register.table"].descendants(matching: .any).matching(isoDate)
+		XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 5), "the first window's register reads the new format")
+		attachScreenshot(of: app, named: "date-format-across-windows")
+	}
+
+	@MainActor
+	func testDenseChosenInOneWindowTightensTheOther() {
+		let app = XCUIApplication.veritas(stub: "open")
+		let groceries = app.descendants(matching: .any)["envelope.groceries"]
+		XCTAssertTrue(groceries.waitForExistence(timeout: 10))
+		let before = groceries.frame.height
+		openSecondWindow(app)
+		app.typeKey(",", modifierFlags: .command)
+		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
+		app.buttons["settings.group.budget"].click()
+		app.checkBoxes["settings.dense"].click()
+		app.buttons["settings.close"].click()
+		let older = app.windows.element(boundBy: 1).descendants(matching: .any)["envelope.groceries"]
+		let shrank = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in older.frame.height < before }, object: nil)
+		XCTAssertEqual(XCTWaiter().wait(for: [shrank], timeout: 5), .completed, "the first window's rows are dense too")
+	}
+
+	@MainActor
+	private func openSecondWindow(_ app: XCUIApplication) {
+		let file = app.menuBars.menuBarItems["File"]
+		file.click()
+		file.menuItems["New Window"].click()
+		let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 2"), object: app.windows)
+		XCTAssertEqual(XCTWaiter().wait(for: [two], timeout: 10), .completed, "a second window opens")
+	}
+
 	@MainActor
 	private func openChecking() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
