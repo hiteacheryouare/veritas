@@ -609,11 +609,13 @@ fn check_action(budget: &BudgetData, action: &SentenceAction) -> Result<(), Core
 			true
 		}
 		(ActionOp::DeleteTransaction, None, Value::Nothing) => true,
-		(ActionOp::Set, Some(field), Value::Template(text)) if computable(field) => {
+		(ActionOp::Set, Some(field), Value::Template(text)) => {
+			computed_on(field)?;
 			check_template(text)?;
 			true
 		}
-		(ActionOp::Set, Some(field), Value::Formula(text)) if computable(field) => {
+		(ActionOp::Set, Some(field), Value::Formula(text)) => {
+			computed_on(field)?;
 			check_formula(text)?;
 			true
 		}
@@ -634,7 +636,9 @@ fn check_action(budget: &BudgetData, action: &SentenceAction) -> Result<(), Core
 fn check_split_action(budget: &BudgetData, action: &SentenceAction) -> Result<(), CoreError> {
 	match (action.op, action.field, &action.value) {
 		(ActionOp::SetSplitAmount, None, Value::Amount(_) | Value::Nothing) => Ok(()),
-		(ActionOp::SetSplitAmount, None, Value::Formula(text)) => check_formula(text),
+		(ActionOp::SetSplitAmount, None, Value::Formula(_)) => invalid(
+			"Veritas saves a split line's amount only as a fixed amount, a percentage or the remainder. Edit this formula in Actual.",
+		),
 		(ActionOp::SetSplitAmount, None, Value::Percent(percent)) => {
 			if percent.is_finite() && *percent > 0.0 && *percent <= 100.0 {
 				Ok(())
@@ -1034,19 +1038,24 @@ pub fn written(
 	}
 }
 
-/// The fields Actual's editor lets a template or a formula set: any but the
-/// ones that hold an id (`RuleEditor.tsx:631-633`, `:664-665`).
-fn computable(field: Field) -> bool {
-	matches!(
+/// The fields Veritas saves a new or edited template or formula on: the
+/// ones that hold plain text. Actual's editor also offers amount, date,
+/// cleared and reconciled (`RuleEditor.tsx:631-633`, `:664-665`), but it
+/// stores what a template or formula gives there as it is, and its database
+/// refuses a fraction in an amount and a date before 1995 or past 9999, so
+/// `addTransactions` fails on every row the rule matches
+/// (`schema-helpers.ts:25-50`).
+fn computed_on(field: Field) -> Result<(), CoreError> {
+	if matches!(
 		field,
-		Field::Notes
-			| Field::ImportedPayee
-			| Field::PayeeName
-			| Field::Amount
-			| Field::Date
-			| Field::Cleared
-			| Field::Reconciled
-	)
+		Field::Notes | Field::ImportedPayee | Field::PayeeName
+	) {
+		Ok(())
+	} else {
+		invalid(
+			"Veritas saves a template or formula only on notes, imported payee or payee name. Edit this one in Actual.",
+		)
+	}
 }
 
 /// The fields Actual's rule templates read (`rule-templating.md`), by what
@@ -1125,10 +1134,13 @@ const TEMPLATE_PROBLEM: &str = "Veritas can check only templates made of {{field
 /// Veritas can't run Handlebars, so it saves only templates in a small
 /// grammar it can show runs both times: plain text, and mustaches holding a
 /// field, or one of Actual's helpers with the arguments `helper_takes` lists,
-/// separated by spaces or tabs.
+/// separated by spaces.
 fn check_template(text: &str) -> Result<(), CoreError> {
 	if text.is_empty() {
 		return invalid("Enter the template.");
+	}
+	if text.chars().any(|ch| ch.is_control() || is_line_break(ch)) {
+		return invalid("A template can't hold a line break, a tab or another control character.");
 	}
 	let mut rest = text;
 	while let Some(start) = rest.find("{{") {
@@ -1495,7 +1507,7 @@ fn date_format_runs(pattern: &str) -> bool {
 	true
 }
 
-/// Splits on spaces and tabs outside quotes. `None` for any other
+/// Splits on spaces outside quotes. `None` for any other
 /// whitespace between tokens, an unclosed quote, a quote opened inside a
 /// token, or quoted text holding a backslash, a brace, a control character,
 /// a line separator or a byte order mark.
@@ -1517,7 +1529,7 @@ fn template_tokens(body: &str) -> Option<Vec<String>> {
 					quote = None;
 				}
 			}
-			None if matches!(ch, ' ' | '\t') => {
+			None if ch == ' ' => {
 				if !current.is_empty() {
 					tokens.push(std::mem::take(&mut current));
 				}
@@ -2265,6 +2277,13 @@ mod tests {
 			"{{regex imported_payee \"(a|b)(c|d)(e|f)?x?\" \"\"}}",
 			"{{regex imported_payee notes}}",
 			"{{regex imported_payee \"x\" notes}}",
+			"{{concat\tnotes}}",
+			"Shop\u{0}",
+			"{{imported_payee}}\u{0}",
+			"line one\nline two",
+			"tab\there",
+			"{{notes}}\u{7F}",
+			"{{notes}}\u{85}",
 		] {
 			draft.actions[0].value = Value::Template(refused.into());
 			assert!(
@@ -2303,14 +2322,13 @@ mod tests {
 			"{{format date \"EEEE, do MMMM yyyy HH:mm\"}}",
 			"{{format date \"Qo 'quarter' ''yy\"}}",
 			"{{concat imported_payee \" \" 12 \"\u{00E9}\u{00A0}\u{1F600}\"}}",
-			"{{concat\tnotes\t}}",
-			"{{ fixed  amount\t0 }}",
 			"{{add balance -1.25}}",
 			"{{debug cleared}}",
 			"{{subYears date -10000}}",
 			"{{setDay today 31}}",
 			"{{regex amount \".*x+\" \"\"}}",
 			"{{regex imported_payee \"(a|b)?c?d?\" \"\"}}",
+			"{{ fixed  amount 0 }}",
 		] {
 			draft.actions[0].value = Value::Template(taken.into());
 			assert!(
@@ -2321,13 +2339,14 @@ mod tests {
 	}
 
 	#[test]
-	fn a_formula_is_read_edited_and_written_with_actuals_options() {
+	fn a_formula_is_read_and_kept_and_edited_only_on_a_text_field() {
 		let budget = budget();
 		let rule = stored(
 			"formula",
 			json!([{"op": "is", "field": "description", "value": "amazon", "type": "id"}]),
 			json!([
 				{"op": "set", "field": "amount", "value": null, "type": "number", "options": {"formula": "=amount*2"}},
+				{"op": "set", "field": "notes", "value": "", "type": "string", "options": {"formula": "=notes"}},
 				{"op": "set-split-amount", "value": null, "type": "number", "options": {"method": "formula", "splitIndex": 1, "formula": "=amount/2"}},
 				{"op": "set-split-amount", "value": null, "type": "number", "options": {"method": "remainder", "splitIndex": 2}}
 			]),
@@ -2335,29 +2354,53 @@ mod tests {
 		let shown = sentence(&budget, &rule).unwrap();
 		assert_eq!(shown.access, Access::Editable);
 		assert_eq!(shown.actions[0].value, Value::Formula("=amount*2".into()));
-		assert_eq!(shown.actions[1].value, Value::Formula("=amount/2".into()));
+		assert_eq!(shown.actions[2].value, Value::Formula("=amount/2".into()));
 		let mut draft = Draft {
 			stage: shown.stage,
 			conditions_op: shown.conditions_op,
 			conditions: shown.conditions,
 			actions: shown.actions,
 		};
-		draft.actions[1].value = Value::Formula("=amount/3".into());
+		draft.actions[1].value = Value::Formula("=UPPER(notes)".into());
 		let saved = written(&budget, rule.id.clone(), &draft, Some(&rule)).unwrap();
 		let items: Vec<Json> = serde_json::from_str(&saved.actions_json).unwrap();
-		assert_eq!(
-			items[0],
-			json!({"op": "set", "field": "amount", "value": null, "type": "number", "options": {"formula": "=amount*2"}})
-		);
-		assert_eq!(
-			items[1]["options"],
-			json!({"method": "formula", "splitIndex": 1, "formula": "=amount/3"})
-		);
+		let stored: Vec<Json> = serde_json::from_str(&rule.actions_json).unwrap();
+		assert_eq!(items[0], stored[0], "the amount formula is kept as stored");
+		assert_eq!(items[2], stored[2], "the split formula is kept as stored");
+		assert_eq!(items[1]["options"], json!({"formula": "=UPPER(notes)"}));
+
 		draft.actions[1].value = Value::Formula("=".into());
 		assert!(written(&budget, rule.id.clone(), &draft, Some(&rule)).is_err());
-		draft.actions[0].field = Some(Field::Payee);
-		draft.actions[1].value = Value::Formula("=amount/3".into());
-		assert!(written(&budget, rule.id.clone(), &draft, Some(&rule)).is_err());
+		draft.actions[1].value = Value::Formula("=notes".into());
+		for (index, edit) in [(0, "=amount*3"), (2, "=amount/3")] {
+			let mut edited = draft.clone();
+			edited.actions[index].value = Value::Formula(edit.into());
+			assert!(
+				matches!(
+					written(&budget, rule.id.clone(), &edited, Some(&rule)),
+					Err(CoreError::Invalid(_))
+				),
+				"{edit}"
+			);
+		}
+		for field in [Field::Date, Field::Cleared, Field::Reconciled, Field::Payee] {
+			let mut edited = draft.clone();
+			edited.actions[1].field = Some(field);
+			assert!(
+				written(&budget, rule.id.clone(), &edited, Some(&rule)).is_err(),
+				"{field:?}"
+			);
+			edited.actions[1].value = Value::Template("{{notes}}".into());
+			assert!(
+				written(&budget, rule.id.clone(), &edited, Some(&rule)).is_err(),
+				"{field:?}"
+			);
+		}
+		let mut edited = draft.clone();
+		edited.actions[1].field = Some(Field::ImportedPayee);
+		edited.actions[1].value = Value::Template("{{notes}}".into());
+		let result = written(&budget, rule.id.clone(), &edited, Some(&rule));
+		assert!(result.is_ok(), "{result:?}");
 	}
 
 	#[test]
