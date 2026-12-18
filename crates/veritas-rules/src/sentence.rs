@@ -1049,63 +1049,83 @@ fn computable(field: Field) -> bool {
 	)
 }
 
-/// Actual's helpers (`handlebars-helpers.ts:50-121`). A mustache that calls
-/// anything else with arguments throws "Missing helper" when Actual loads
-/// the rule, and Actual then drops the whole rule.
-const TEMPLATE_HELPERS: [&str; 32] = [
-	"regex",
-	"replace",
-	"replaceAll",
-	"add",
-	"sub",
-	"div",
-	"mul",
-	"mod",
-	"floor",
-	"ceil",
-	"round",
-	"abs",
-	"min",
-	"max",
-	"fixed",
-	"day",
-	"month",
-	"year",
-	"format",
-	"addDays",
-	"subDays",
-	"addMonths",
-	"subMonths",
-	"addWeeks",
-	"subWeeks",
-	"addYears",
-	"subYears",
-	"setDay",
-	"debug",
-	"concat",
-	"lookup",
-	"log",
+/// The fields Actual's rule templates read (`rule-templating.md`), by what
+/// a transaction holds in them. `today` is added as the rule runs.
+const TEMPLATE_FIELDS: [(&str, Shape); 18] = [
+	("today", Shape::Day),
+	("date", Shape::Day),
+	("amount", Shape::Number),
+	("balance", Shape::Number),
+	("account", Shape::Other),
+	("payee", Shape::Other),
+	("payee_name", Shape::Other),
+	("imported_payee", Shape::Other),
+	("notes", Shape::Other),
+	("cleared", Shape::Other),
+	("reconciled", Shape::Other),
+	("imported_id", Shape::Other),
+	("is_child", Shape::Other),
+	("is_parent", Shape::Other),
+	("parent_id", Shape::Other),
+	("schedule", Shape::Other),
+	("starting_balance_flag", Shape::Other),
+	("transfer_id", Shape::Other),
 ];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+	Day,
+	Number,
+	Other,
+}
+
+/// What a helper takes in one place.
+#[derive(Clone, Copy)]
+enum Takes {
+	/// A field, a number or quoted text.
+	Anything,
+	/// `amount`, `balance` or a number.
+	Number,
+	/// `date` or `today`.
+	Day,
+	/// A whole number from -10000 to 10000, which keeps a date in range.
+	Count,
+	/// A whole number from 0 to 100, as `toFixed` takes.
+	Places,
+	Pattern,
+	Text,
+	DateFormat,
+}
+
+/// Actual's helpers (`handlebars-helpers.ts:50-121`) and what Veritas lets
+/// each take. `concat` takes one or more of anything; every other helper
+/// takes exactly what's listed. Handlebars' own `lookup`, `log` and block
+/// helpers are refused.
+fn helper_takes(helper: &str) -> Option<&'static [Takes]> {
+	use Takes::{Anything, Count, DateFormat, Day, Number, Pattern, Places, Text};
+	Some(match helper {
+		"regex" | "replace" | "replaceAll" => &[Anything, Pattern, Text],
+		"add" | "sub" | "div" | "mul" | "mod" | "min" | "max" => &[Number, Number],
+		"floor" | "ceil" | "round" | "abs" => &[Number],
+		"fixed" => &[Number, Places],
+		"day" | "month" | "year" => &[Day],
+		"format" => &[Day, DateFormat],
+		"addDays" | "subDays" | "addMonths" | "subMonths" | "addWeeks" | "subWeeks"
+		| "addYears" | "subYears" | "setDay" => &[Day, Count],
+		"debug" | "concat" => &[Anything],
+		_ => return None,
+	})
+}
 
 const TEMPLATE_PROBLEM: &str = "Veritas can check only templates made of {{field}} and Actual's helpers, such as {{concat imported_payee \" \" notes}}.";
 
-/// Handlebars' own helpers. Called bare, as `{{if}}`, they throw.
-const HANDLEBARS_HELPERS: [&str; 7] = [
-	"if",
-	"unless",
-	"each",
-	"with",
-	"lookup",
-	"helperMissing",
-	"blockHelperMissing",
-];
-
 /// `new Action` compiles the template and runs it on an empty transaction,
-/// and Actual drops a rule whose template throws (`action.ts:67-77`). Veritas
-/// can't run Handlebars, so it saves only templates in a shape it can check:
-/// plain text and mustaches holding a field, or one of Actual's helpers with
-/// fields, numbers, quoted text or literals, and only when each helper would
-/// return on `{}` the way `handlebars-helpers.ts` does.
+/// and Actual drops a rule whose template throws (`action.ts:67-77`); then
+/// it runs it on every row the rule matches, with no `try` (`action.ts:159`).
+/// Veritas can't run Handlebars, so it saves only templates in a small
+/// grammar it can show runs both times: plain text, and mustaches holding a
+/// field, or one of Actual's helpers with the arguments `helper_takes` lists,
+/// separated by spaces or tabs.
 fn check_template(text: &str) -> Result<(), CoreError> {
 	if text.is_empty() {
 		return invalid("Enter the template.");
@@ -1123,233 +1143,107 @@ fn check_template(text: &str) -> Result<(), CoreError> {
 		if rest.starts_with('}') {
 			return invalid("The template has a } too many after }}.");
 		}
-		mustache_runs(after[..end].trim())?;
+		mustache_runs(&after[..end])?;
 	}
 	Ok(())
 }
 
-/// A helper argument. Actual runs a template on `{}` when it loads the rule
-/// and on the transaction when the rule runs, so a field is undefined at
-/// first and then whatever the transaction holds: a day for `date` and
-/// `today`, a number for `amount`, and text or null for the rest.
-#[derive(Clone, Debug, PartialEq)]
 enum Arg {
-	Field(FieldShape),
-	Object,
-	Undefined,
-	Null,
-	Bool(bool),
-	Number(f64),
+	Field(Shape),
+	Number(String),
 	Text(String),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum FieldShape {
-	Day,
-	Number,
-	Text,
-}
-
-impl Arg {
-	/// Falsy whatever the transaction holds.
-	fn always_falsy(&self) -> bool {
-		match self {
-			Arg::Undefined | Arg::Null => true,
-			Arg::Bool(value) => !value,
-			Arg::Number(value) => *value == 0.0 || value.is_nan(),
-			Arg::Text(text) => text.is_empty(),
-			Arg::Field(_) | Arg::Object => false,
-		}
-	}
-
-	fn may_be_text(&self) -> bool {
-		matches!(
-			self,
-			Arg::Text(_) | Arg::Field(FieldShape::Text | FieldShape::Day)
-		)
-	}
-
-	/// JavaScript's `Number(value)`, or `None` for a field.
-	fn number(&self) -> Option<f64> {
-		match self {
-			Arg::Field(_) => None,
-			Arg::Undefined | Arg::Object => Some(f64::NAN),
-			Arg::Null => Some(0.0),
-			Arg::Bool(value) => Some(f64::from(u8::from(*value))),
-			Arg::Number(value) => Some(*value),
-			Arg::Text(text) => Some(js_number(text)),
-		}
-	}
-
-	fn is_day(&self) -> bool {
-		matches!(self, Arg::Field(FieldShape::Day))
-	}
-
-	/// A whole number of days, months or years that keeps a date in range.
-	fn is_small_count(&self) -> bool {
-		matches!(self, Arg::Number(value) if value.fract() == 0.0 && value.abs() <= 10_000.0)
-	}
-}
-
-/// `Number("…")`: decimal, hex, octal and binary forms and `Infinity`,
-/// with anything else `NaN`.
-fn js_number(text: &str) -> f64 {
-	let text = text.trim();
-	if text.is_empty() {
-		return 0.0;
-	}
-	for (prefix, radix) in [
-		("0x", 16),
-		("0X", 16),
-		("0o", 8),
-		("0O", 8),
-		("0b", 2),
-		("0B", 2),
-	] {
-		if let Some(rest) = text.strip_prefix(prefix) {
-			return u64::from_str_radix(rest, radix).map_or(f64::NAN, |value| value as f64);
-		}
-	}
-	let (sign, digits) = match text.strip_prefix('-') {
-		Some(rest) => (-1.0, rest),
-		None => (1.0, text.strip_prefix('+').unwrap_or(text)),
-	};
-	if digits == "Infinity" {
-		return sign * f64::INFINITY;
-	}
-	let decimal = digits.bytes().any(|b| b.is_ascii_digit())
-		&& digits
-			.bytes()
-			.all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'e' | b'E' | b'+' | b'-'));
-	if !decimal {
-		return f64::NAN;
-	}
-	digits.parse::<f64>().map_or(f64::NAN, |value| sign * value)
-}
-
 fn template_arg(token: &str) -> Option<Arg> {
-	match token {
-		"true" => return Some(Arg::Bool(true)),
-		"false" => return Some(Arg::Bool(false)),
-		"null" => return Some(Arg::Null),
-		"undefined" => return Some(Arg::Undefined),
-		"this" => return Some(Arg::Object),
-		_ => {}
-	}
 	if is_number(token) {
-		return token.parse().ok().map(Arg::Number);
+		return Some(Arg::Number(token.to_owned()));
 	}
 	if is_quoted(token) {
 		return Some(Arg::Text(token[1..token.len() - 1].to_owned()));
 	}
-	// Handlebars reads `else` as a keyword, refuses `this` past a path's
-	// start, and reads a literal followed by `.` as the literal.
-	let mut segments = token.split('.');
-	let head = segments.next().unwrap_or_default();
-	let readable = is_path(token)
-		&& token.split('.').all(|segment| segment != "else")
-		&& segments.all(|segment| segment != "this")
-		&& !(token.contains('.') && matches!(head, "true" | "false" | "null" | "undefined"));
-	if !readable {
-		return None;
-	}
-	Some(Arg::Field(match token {
-		"date" | "today" => FieldShape::Day,
-		"amount" => FieldShape::Number,
-		_ => FieldShape::Text,
-	}))
+	TEMPLATE_FIELDS
+		.iter()
+		.find(|(name, _)| *name == token)
+		.map(|(_, shape)| Arg::Field(*shape))
 }
 
 fn mustache_runs(body: &str) -> Result<(), CoreError> {
 	let Some(tokens) = template_tokens(body) else {
 		return invalid(TEMPLATE_PROBLEM);
 	};
-	match tokens.as_slice() {
-		[] => invalid(TEMPLATE_PROBLEM),
-		[only] if HANDLEBARS_HELPERS.contains(&only.as_str()) => invalid(TEMPLATE_PROBLEM),
-		[only] if TEMPLATE_HELPERS.contains(&only.as_str()) => helper_runs(only, &[]),
-		[only] => match template_arg(only) {
-			Some(_) => Ok(()),
-			None => invalid(TEMPLATE_PROBLEM),
-		},
-		[helper, arguments @ ..] => {
-			if !TEMPLATE_HELPERS.contains(&helper.as_str()) {
-				return invalid(TEMPLATE_PROBLEM);
-			}
-			let arguments: Option<Vec<Arg>> =
-				arguments.iter().map(|token| template_arg(token)).collect();
-			match arguments {
-				Some(arguments) => helper_runs(helper, &arguments),
-				None => invalid(TEMPLATE_PROBLEM),
-			}
-		}
+	let Some((head, arguments)) = tokens.split_first() else {
+		return invalid(TEMPLATE_PROBLEM);
+	};
+	if arguments.is_empty() && matches!(template_arg(head), Some(Arg::Field(_))) {
+		return Ok(());
 	}
+	let Some(takes) = helper_takes(head) else {
+		return invalid(TEMPLATE_PROBLEM);
+	};
+	let variadic = head == "concat";
+	let count_fits = if variadic {
+		!arguments.is_empty()
+	} else {
+		arguments.len() == takes.len()
+	};
+	if !count_fits {
+		return invalid(match takes.len() {
+			_ if variadic => format!("{head} needs at least one value."),
+			1 => format!("{head} takes one value."),
+			count => format!("{head} takes {count} values."),
+		});
+	}
+	for (index, token) in arguments.iter().enumerate() {
+		let Some(argument) = template_arg(token) else {
+			return invalid(TEMPLATE_PROBLEM);
+		};
+		let place = if variadic { takes[0] } else { takes[index] };
+		argument_fits(head, place, &argument)?;
+	}
+	Ok(())
 }
 
-/// Whether Actual's helper returns, rather than throws, both on `{}` and on
-/// a transaction (`handlebars-helpers.ts:15-121`, and Handlebars' `lookup`).
-fn helper_runs(helper: &str, arguments: &[Arg]) -> Result<(), CoreError> {
-	let argument = |index: usize| arguments.get(index).cloned().unwrap_or(Arg::Undefined);
-	let (first, second) = (argument(0), argument(1));
-	let refuse = |message: String| invalid(message);
-	match helper {
-		"regex" | "replace" | "replaceAll" => {
-			let value_may_be_set = !matches!(first, Arg::Undefined | Arg::Null);
-			if !value_may_be_set || !second.may_be_text() || !argument(2).may_be_text() {
-				return Ok(());
-			}
-			match &second {
-				Arg::Text(pattern) if pattern_runs(helper, pattern) => Ok(()),
-				Arg::Text(_) => refuse(format!("Actual can't read the pattern in {helper}.")),
-				_ => refuse(format!("Give the pattern in {helper} as quoted text.")),
-			}
+fn argument_fits(helper: &str, place: Takes, argument: &Arg) -> Result<(), CoreError> {
+	let whole = |text: &str, most: u32| {
+		let digits = text.strip_prefix('-').unwrap_or(text);
+		digits.bytes().all(|b| b.is_ascii_digit())
+			&& digits.parse::<u32>().is_ok_and(|value| value <= most)
+	};
+	let fits = match (place, argument) {
+		(Takes::Anything, _) => true,
+		(Takes::Number, Arg::Field(Shape::Number) | Arg::Number(_)) => true,
+		(Takes::Number, _) => {
+			return invalid(format!(
+				"{helper} works only on numbers, amount and balance."
+			));
 		}
-		"fixed" => match second.number() {
-			Some(digits)
-				if (0.0..=100.0).contains(&if digits.is_nan() { 0.0 } else { digits.trunc() }) =>
-			{
-				Ok(())
-			}
-			Some(_) => refuse("fixed takes 0 to 100 decimal places.".to_owned()),
-			None => refuse("Give the decimal places in fixed as a number.".to_owned()),
-		},
-		"day" | "month" | "year" if !first.always_falsy() && !first.is_day() => {
-			refuse(format!("{helper} works only on date or today."))
+		(Takes::Day, Arg::Field(Shape::Day)) => true,
+		(Takes::Day, _) => return invalid(format!("{helper} works only on date or today.")),
+		(Takes::Count, Arg::Number(text)) if whole(text, 10_000) => true,
+		(Takes::Count, _) => {
+			return invalid(format!(
+				"{helper} needs a whole number from -10000 to 10000."
+			));
 		}
-		"format" if !first.always_falsy() && !second.always_falsy() => {
-			if !first.is_day() {
-				return refuse(format!("{helper} works only on date or today."));
-			}
-			match &second {
-				Arg::Text(pattern) if date_format_runs(pattern) => Ok(()),
-				_ => refuse("Actual can't read that date format.".to_owned()),
-			}
+		(Takes::Places, Arg::Number(text)) if !text.starts_with('-') && whole(text, 100) => true,
+		(Takes::Places, _) => {
+			return invalid("fixed takes 0 to 100 decimal places, as a whole number.");
 		}
-		"addDays" | "subDays" | "addMonths" | "subMonths" | "addWeeks" | "subWeeks"
-		| "addYears" | "subYears"
-			if !first.always_falsy() && !second.always_falsy() =>
-		{
-			if !first.is_day() {
-				refuse(format!("{helper} works only on date or today."))
-			} else if !second.is_small_count() {
-				refuse(format!("{helper} needs a whole number up to 10000."))
-			} else {
-				Ok(())
-			}
+		(Takes::Pattern, Arg::Text(pattern)) => pattern_runs(helper, pattern),
+		(Takes::Pattern, _) => {
+			return invalid(format!("Give the pattern in {helper} as quoted text."));
 		}
-		"setDay" if !first.always_falsy() && !matches!(second, Arg::Undefined | Arg::Null) => {
-			if !first.is_day() {
-				refuse(format!("{helper} works only on date or today."))
-			} else if !second.is_small_count() {
-				refuse("setDay needs the day as a whole number.".to_owned())
-			} else {
-				Ok(())
-			}
+		(Takes::Text, Arg::Text(_)) => true,
+		(Takes::Text, _) => {
+			return invalid(format!("Give the replacement in {helper} as quoted text."));
 		}
-		"lookup" if !first.always_falsy() && arguments.len() < 2 => {
-			refuse("lookup needs what to look up and where to look.".to_owned())
-		}
-		_ => Ok(()),
+		(Takes::DateFormat, Arg::Text(pattern)) => date_format_runs(pattern),
+		(Takes::DateFormat, _) => return invalid("Give the date format as quoted text."),
+	};
+	match place {
+		_ if fits => Ok(()),
+		Takes::Pattern => invalid(format!("Actual can't read the pattern in {helper}.")),
+		_ => invalid("Actual can't read that date format."),
 	}
 }
 
@@ -1400,22 +1294,32 @@ fn is_line_break(ch: char) -> bool {
 /// groups, `|`, and one `*`, `+` or `?`, optionally lazy, right after a
 /// character, class or group. Quoted template text can't hold a backslash
 /// or a brace, so there are no escapes or counts. Anything else is refused,
-/// even where JavaScript would read it. A group holding a quantifier or `|`
-/// takes no `*` or `+`, so a row can't make the match backtrack without end.
+/// even where JavaScript would read it. There are at most two `*` or `+`,
+/// none on a group holding a quantifier or `|`, and at most four `?` or `|`,
+/// so a match on a row of n characters tries at most about 16·n³ paths.
 struct PatternReader {
 	chars: Vec<char>,
 	at: usize,
+	unbounded: usize,
+	choices: usize,
 }
 
 impl PatternReader {
 	const MAX_DEPTH: usize = 16;
+	const MAX_UNBOUNDED: usize = 2;
+	const MAX_CHOICES: usize = 4;
 
 	fn reads(pattern: &str) -> bool {
 		let mut reader = PatternReader {
 			chars: pattern.chars().collect(),
 			at: 0,
+			unbounded: 0,
+			choices: 0,
 		};
-		reader.alternation(0).is_some() && reader.at == reader.chars.len()
+		reader.alternation(0).is_some()
+			&& reader.at == reader.chars.len()
+			&& reader.unbounded <= Self::MAX_UNBOUNDED
+			&& reader.choices <= Self::MAX_CHOICES
 	}
 
 	fn peek(&self) -> Option<char> {
@@ -1432,6 +1336,7 @@ impl PatternReader {
 		let mut varies = self.sequence(depth)?;
 		while self.peek() == Some('|') {
 			self.at += 1;
+			self.choices += 1;
 			self.sequence(depth)?;
 			varies = true;
 		}
@@ -1464,8 +1369,12 @@ impl PatternReader {
 			Some(quantifier @ ('*' | '+' | '?')) => quantifier,
 			_ => return Some(group_varies),
 		};
-		if group_varies && quantifier != '?' {
+		if quantifier == '?' {
+			self.choices += 1;
+		} else if group_varies {
 			return None;
+		} else {
+			self.unbounded += 1;
 		}
 		self.at += 1;
 		if self.peek() == Some('?') {
@@ -1586,8 +1495,10 @@ fn date_format_runs(pattern: &str) -> bool {
 	true
 }
 
-/// Splits on spaces outside quotes. `None` for an unclosed quote or a quote
-/// holding a backslash or a brace.
+/// Splits on spaces and tabs outside quotes. `None` for any other
+/// whitespace between tokens, an unclosed quote, a quote opened inside a
+/// token, or quoted text holding a backslash, a brace, a control character,
+/// a line separator or a byte order mark.
 fn template_tokens(body: &str) -> Option<Vec<String>> {
 	let mut tokens = Vec::new();
 	let mut current = String::new();
@@ -1595,7 +1506,10 @@ fn template_tokens(body: &str) -> Option<Vec<String>> {
 	for ch in body.chars() {
 		match quote {
 			Some(open) => {
-				if matches!(ch, '\\' | '{' | '}') {
+				let unreadable = matches!(ch, '\\' | '{' | '}' | '\u{FEFF}')
+					|| ch.is_control()
+					|| is_line_break(ch);
+				if unreadable {
 					return None;
 				}
 				current.push(ch);
@@ -1603,11 +1517,12 @@ fn template_tokens(body: &str) -> Option<Vec<String>> {
 					quote = None;
 				}
 			}
-			None if ch.is_whitespace() => {
+			None if matches!(ch, ' ' | '\t') => {
 				if !current.is_empty() {
 					tokens.push(std::mem::take(&mut current));
 				}
 			}
+			None if ch.is_whitespace() || ch.is_control() || ch == '\u{FEFF}' => return None,
 			None => {
 				if matches!(ch, '"' | '\'') {
 					if !current.is_empty() {
@@ -1628,16 +1543,7 @@ fn template_tokens(body: &str) -> Option<Vec<String>> {
 	Some(tokens)
 }
 
-fn is_path(token: &str) -> bool {
-	token.split('.').all(|part| {
-		let mut chars = part.chars();
-		chars
-			.next()
-			.is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-			&& chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-	})
-}
-
+/// Handlebars' number literal, ASCII decimal only: `-?[0-9]+(\.[0-9]+)?`.
 fn is_number(token: &str) -> bool {
 	let digits = token.strip_prefix('-').unwrap_or(token);
 	let mut parts = digits.splitn(2, '.');
@@ -2309,6 +2215,56 @@ mod tests {
 			"{{format date \"PPPP\"}}",
 			"{{format date \"Do\"}}",
 			"{{format date \"t\"}}",
+			"{{fixed amount}}",
+			"{{fixed amount 2.9}}",
+			"{{regex imported_payee 1 \"\"}}",
+			"{{lookup notes 'x'}}",
+			"{{concat this}}",
+			"{{true}}",
+			"{{concat}}",
+			"{{day}}",
+			"{{notes.true}}",
+			"{{date.false}}",
+			"{{concat notes.null}}",
+			"{{true.notes}}",
+			"{{this.notes}}",
+			"{{notes.length}}",
+			"{{this}}",
+			"{{concat true}}",
+			"{{concat null}}",
+			"{{unknown_field}}",
+			"{{concat\u{0085}\"x\"}}",
+			"{{concat\u{00A0}notes}}",
+			"{{\u{FEFF}notes}}",
+			"{{concat\nnotes}}",
+			"{{concat \"a\u{2028}b\"}}",
+			"{{concat \"\u{FEFF}x\"}}",
+			"{{fixed amount \"\u{FEFF}101\"}}",
+			"{{fixed amount \"0x10000000000000000\"}}",
+			"{{fixed amount \"2\"}}",
+			"{{fixed amount 1e2}}",
+			"{{fixed amount +2}}",
+			"{{fixed notes 2}}",
+			"{{lookup \"abc\" 0 1}}",
+			"{{lookup notes 0 1}}",
+			"{{lookup notes 0}}",
+			"{{log notes}}",
+			"{{add amount}}",
+			"{{add amount 1 2}}",
+			"{{add notes 1}}",
+			"{{floor amount 1}}",
+			"{{debug}}",
+			"{{debug notes amount}}",
+			"{{addDays date 1.5}}",
+			"{{addDays date \"3\"}}",
+			"{{addDays date 10001}}",
+			"{{format date}}",
+			"{{regex imported_payee \".*.*.*\" \"\"}}",
+			"{{regex imported_payee \"a+b*c+\" \"\"}}",
+			"{{regex imported_payee \"a?b?c?d?e?\" \"\"}}",
+			"{{regex imported_payee \"(a|b)(c|d)(e|f)?x?\" \"\"}}",
+			"{{regex imported_payee notes}}",
+			"{{regex imported_payee \"x\" notes}}",
 		] {
 			draft.actions[0].value = Value::Template(refused.into());
 			assert!(
@@ -2326,24 +2282,16 @@ mod tests {
 			"{{format date 'yyyy'}}",
 			"}} alone",
 			"{{fixed amount 100}}",
-			"{{fixed amount}}",
-			"{{fixed amount 2.9}}",
 			"{{regex imported_payee \"PAY(PAL)?\" \"\"}}",
 			"{{regex imported_payee \"/pay+?/gi\" \"x\"}}",
 			"{{replace imported_payee \"(\" \"\"}}",
 			"{{replaceAll imported_payee \"/a/g\" \"b\"}}",
-			"{{regex imported_payee 1 \"\"}}",
 			"{{day date}}",
 			"{{month today}}",
 			"{{format date \"do 'of' MMMM\"}}",
 			"{{addDays date 3}}",
 			"{{subMonths today -2}}",
 			"{{setDay date 1}}",
-			"{{lookup notes 'x'}}",
-			"{{concat this}}",
-			"{{true}}",
-			"{{concat}}",
-			"{{day}}",
 			"{{regex imported_payee \"^PAYPAL [*] \" \"\"}}",
 			"{{regex imported_payee \"/(Inc|LLC)?$/i\" \"\"}}",
 			"{{regex imported_payee \"[-a-z0-9]+\" \"\"}}",
@@ -2354,6 +2302,15 @@ mod tests {
 			"{{format date \"yyyy-MM-dd\"}}",
 			"{{format date \"EEEE, do MMMM yyyy HH:mm\"}}",
 			"{{format date \"Qo 'quarter' ''yy\"}}",
+			"{{concat imported_payee \" \" 12 \"\u{00E9}\u{00A0}\u{1F600}\"}}",
+			"{{concat\tnotes\t}}",
+			"{{ fixed  amount\t0 }}",
+			"{{add balance -1.25}}",
+			"{{debug cleared}}",
+			"{{subYears date -10000}}",
+			"{{setDay today 31}}",
+			"{{regex amount \".*x+\" \"\"}}",
+			"{{regex imported_payee \"(a|b)?c?d?\" \"\"}}",
 		] {
 			draft.actions[0].value = Value::Template(taken.into());
 			assert!(

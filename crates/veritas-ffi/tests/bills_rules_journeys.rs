@@ -4360,7 +4360,7 @@ fn every_edge_template_veritas_takes_actual_loads_and_runs_on_a_transaction() {
 	let base = rules_base(&scratch, &oracle);
 	let candidates = [
 		"{{fixed amount 100}}",
-		"{{fixed amount 2.9}}",
+		"{{fixed amount 0}}",
 		"{{regex imported_payee \"PAY(PAL)?\" \"x\"}}",
 		"{{regex imported_payee \"/pay+?/gi\" \"x\"}}",
 		"{{replace imported_payee \"(\" \"x\"}}",
@@ -4368,7 +4368,8 @@ fn every_edge_template_veritas_takes_actual_loads_and_runs_on_a_transaction() {
 		"{{day date}} {{month today}}",
 		"{{format date \"do 'of' MMMM\"}}",
 		"{{addDays date 3}} {{subMonths today -2}} {{setDay date 1}}",
-		"{{lookup notes 'length'}} {{concat this}} {{true}}",
+		"{{concat\tnotes ' ' 12}} {{debug cleared}} {{add balance -1.25}}",
+		"{{regex amount \".*4+\" \"x\"}} {{subYears date -10000}} {{setDay today 31}}",
 		"{{regex imported_payee \"/^(Inc|LLC)?[-A-Z0-9 ]+?$/im\" \"x\"}}",
 		"{{format date \"EEEE, do MMMM yyyy HH:mm 'Q'Qo ''yy\"}}",
 	];
@@ -4769,5 +4770,597 @@ fn a_stored_template_veritas_cant_check_still_lets_its_rule_be_edited() {
 		rule_row(&theirs, "interest")["actions"],
 		rule_row(&original, "interest")["actions"],
 		"the template is kept byte for byte"
+	);
+}
+
+#[test]
+fn a_template_veritas_saves_is_one_actual_can_author_and_run() {
+	// Handlebars' lexer reads `true`, `false`, `null` and `undefined` as
+	// literals even after a dot, so `notes.true` is a parse error. It splits
+	// on JavaScript's whitespace, which has no U+0085. `toFixed` reads its
+	// digits with `Number`, which trims U+FEFF and has no 64-bit limit. And
+	// Handlebars' `lookup` takes its options object from the third argument.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-author");
+	let base = rules_base(&scratch, &oracle);
+	let candidates = [
+		"{{notes.true}}",
+		"{{date.false}}",
+		"{{concat notes.null}}",
+		"{{notes.undefined}}",
+		"{{concat\u{0085}\"x\"}}",
+		"{{fixed amount \"\u{FEFF}101\"}}",
+		"{{fixed amount \"0x10000000000000000\"}}",
+		"{{lookup \"abc\" 0 1}}",
+		"{{lookup notes 0 1}}",
+	];
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+	let template = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "actual-template")
+		.unwrap();
+	let mut breaks = Vec::new();
+	for (n, candidate) in candidates.iter().enumerate() {
+		let saved = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: (*candidate).to_owned(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		if saved.is_err() {
+			continue;
+		}
+		let actual = actual_runs(&oracle, &base, &scratch, 200 + n, candidate);
+		if !matches!(actual, Verdict::Ran(_)) {
+			breaks.push((*candidate, actual));
+		}
+	}
+	session.close().unwrap();
+	assert!(
+		breaks.is_empty(),
+		"Veritas saved these, and Actual can't author or run them: {breaks:#?}"
+	);
+}
+
+/// splitmix64, so each seed gives the same candidates on every machine.
+struct FuzzRandom(u64);
+
+impl FuzzRandom {
+	fn next(&mut self) -> u64 {
+		self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+		let mut z = self.0;
+		z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+		z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+		z ^ (z >> 31)
+	}
+
+	fn below(&mut self, bound: usize) -> usize {
+		(self.next() % bound as u64) as usize
+	}
+
+	fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+		&items[self.below(items.len())]
+	}
+
+	fn chance(&mut self, percent: usize) -> bool {
+		self.below(100) < percent
+	}
+}
+
+fn fuzz_regex_atom(random: &mut FuzzRandom, depth: usize) -> String {
+	match random.below(if depth > 2 { 6 } else { 9 }) {
+		0 | 1 => random
+			.pick(&[
+				"a", "P", "Z", "z", "0", "9", "_", " ", "-", "/", ":", "é", "😀", "=", "!", "<",
+				">", ",", "#", "&", "~", "'",
+			])
+			.to_string(),
+		2 => ".".to_owned(),
+		3 => random.pick(&["^", "$"]).to_string(),
+		4 | 5 => {
+			let mut class = String::from("[");
+			if random.chance(30) {
+				class.push('^');
+			}
+			for _ in 0..1 + random.below(3) {
+				class.push_str(random.pick(&[
+					"a",
+					"Z",
+					"0",
+					"a-z",
+					"A-Z",
+					"0-9",
+					"-",
+					"^",
+					"$",
+					".",
+					"(",
+					")",
+					"|",
+					"*",
+					"+",
+					"?",
+					"/",
+					"é",
+					"A-^",
+					"!-#",
+					"z-a",
+					"]",
+					"[",
+					"&",
+					"~",
+					"-a",
+					"a-",
+					"\u{00FF}-\u{0100}",
+				]));
+			}
+			if !random.chance(5) {
+				class.push(']');
+			}
+			class
+		}
+		_ => {
+			let open = random
+				.pick(&["(", "(?:", "(?=", "(?!", "(?<n>", "(?<=", "("])
+				.to_string();
+			let mut group = open;
+			group.push_str(&fuzz_regex(random, depth + 1));
+			if !random.chance(5) {
+				group.push(')');
+			}
+			group
+		}
+	}
+}
+
+fn fuzz_regex(random: &mut FuzzRandom, depth: usize) -> String {
+	let mut pattern = String::new();
+	let branches = if random.chance(25) {
+		2 + random.below(2)
+	} else {
+		1
+	};
+	for branch in 0..branches {
+		if branch > 0 {
+			pattern.push('|');
+		}
+		for _ in 0..random.below(5) {
+			pattern.push_str(&fuzz_regex_atom(random, depth));
+			if random.chance(35) {
+				pattern.push_str(random.pick(&[
+					"*", "+", "?", "*?", "+?", "??", "**", "*+", "?*", "{2}", "{1,}", "{,2}",
+				]));
+			}
+		}
+	}
+	pattern
+}
+
+fn fuzz_regex_template(random: &mut FuzzRandom) -> String {
+	let pattern = if random.chance(15) {
+		(0..1 + random.below(6))
+			.map(|_| {
+				*random.pick(&[
+					"^", "$", "*", "+", "?", "(", ")", "[", "]", "|", ".", "-", "a", "/", "{", "}",
+				])
+			})
+			.collect()
+	} else {
+		fuzz_regex(random, 0)
+	};
+	let helper = *random.pick(&["regex", "regex", "replace", "replaceAll"]);
+	let slashed = helper != "regex" || random.chance(50);
+	let text = if slashed {
+		let flags: String = ["g", "i", "m", "u", "y", "s", "d", "g"]
+			.iter()
+			.filter(|_| random.chance(25))
+			.copied()
+			.collect();
+		format!("/{pattern}/{flags}")
+	} else {
+		pattern
+	};
+	let quote = if text.contains('"') { '\'' } else { '"' };
+	let replacement = random.pick(&["", "$1", "$&", "$<n>", "$$", "x", "$'", "$`"]);
+	let value = random.pick(&[
+		"imported_payee",
+		"notes",
+		"amount",
+		"payee_name",
+		"date",
+		"this",
+	]);
+	format!("{{{{{helper} {value} {quote}{text}{quote} \"{replacement}\"}}}}")
+}
+
+fn fuzz_date_format(random: &mut FuzzRandom) -> String {
+	const LETTERS: &str = "GyYRuQqMLwIdDEeciabBhHKkmsSXxOztTPpfgjlnorvACFJNUVWZ";
+	let letters: Vec<char> = LETTERS.chars().collect();
+	let mut format = String::new();
+	for _ in 0..1 + random.below(5) {
+		match random.below(10) {
+			0..=5 => {
+				let letter = *random.pick(&letters);
+				let longest = if random.chance(80) { 4 } else { 7 };
+				let run = 1 + random.below(longest);
+				format.extend(std::iter::repeat_n(letter, run));
+				if random.chance(15) {
+					format.push('o');
+				}
+			}
+			6 => format
+				.push_str(random.pick(&[" ", "-", "/", ":", ".", ", ", "0", "12", "_", "é", "😀"])),
+			7 => format
+				.push_str(random.pick(&["'", "''", "'of'", "'x", "'''", "'it''s'", "''''", "'o'"])),
+			8 => format.push('o'),
+			_ => format.push_str(random.pick(&[
+				"do", "Mo", "yo", "Qo", "Do", "Eo", "ao", "So", "oo", "yyo", "MMo",
+			])),
+		}
+	}
+	format
+}
+
+fn fuzz_date_template(random: &mut FuzzRandom) -> String {
+	let format = fuzz_date_format(random);
+	let quote = if format.contains('"') { '\'' } else { '"' };
+	let day = random.pick(&["date", "today", "date"]);
+	format!("{{{{format {day} {quote}{format}{quote}}}}}")
+}
+
+const FUZZ_ARGS: &[&str] = &[
+	"date",
+	"today",
+	"amount",
+	"notes",
+	"imported_payee",
+	"payee_name",
+	"this",
+	"this.notes",
+	"notes.length",
+	"notes.true",
+	"notes.false",
+	"notes.null",
+	"notes.undefined",
+	"date.true",
+	"balance",
+	"cleared",
+	"subtransactions",
+	"true.notes",
+	"null",
+	"undefined",
+	"true",
+	"false",
+	"0",
+	"-0",
+	"1",
+	"2",
+	"-1",
+	"100",
+	"101",
+	"1.5",
+	"10000",
+	"-10000",
+	"10001",
+	"\"\"",
+	"\"x\"",
+	"\"0x65\"",
+	"\"0x64\"",
+	"\"\u{FEFF}101\"",
+	"\"\u{FEFF}0x65\"",
+	"\"0x10000000000000000\"",
+	"\"0b11111111111111111111111111111111111111111111111111111111111111111\"",
+	"\"0o7777777777777777777777777\"",
+	"\"1e2\"",
+	"\"1e3\"",
+	"\" 101\"",
+	"\"\u{0085}101\"",
+	"\"\u{3000}101\"",
+	"\"Infinity\"",
+	"\"-Infinity\"",
+	"\"-0x65\"",
+	"\"abc\"",
+	"'q'",
+	"\"yyyy\"",
+	"\"/a/g\"",
+	"\"^*\"",
+];
+
+fn fuzz_structural_template(random: &mut FuzzRandom) -> String {
+	const HELPERS: &[&str] = &[
+		"regex",
+		"replace",
+		"replaceAll",
+		"add",
+		"sub",
+		"div",
+		"mul",
+		"mod",
+		"floor",
+		"ceil",
+		"round",
+		"abs",
+		"min",
+		"max",
+		"fixed",
+		"day",
+		"month",
+		"year",
+		"format",
+		"addDays",
+		"subDays",
+		"addMonths",
+		"subMonths",
+		"addWeeks",
+		"subWeeks",
+		"addYears",
+		"subYears",
+		"setDay",
+		"debug",
+		"concat",
+		"lookup",
+		"log",
+		"fixed",
+		"lookup",
+		"lookup",
+		"fixed",
+	];
+	let separator = |random: &mut FuzzRandom| -> &'static str {
+		if random.chance(8) {
+			random.pick(&[
+				"\u{0085}", "\t", "\u{00A0}", "\u{3000}", "\u{FEFF}", "\u{2028}", "\n", "  ",
+			])
+		} else {
+			" "
+		}
+	};
+	let mut body = String::new();
+	if random.chance(15) {
+		body.push_str(random.pick(&FUZZ_ARGS[..17]));
+	} else {
+		body.push_str(random.pick(HELPERS));
+		for _ in 0..random.below(5) {
+			body.push_str(separator(random));
+			body.push_str(random.pick(FUZZ_ARGS));
+		}
+	}
+	let pad = |random: &mut FuzzRandom| -> &'static str {
+		if random.chance(10) {
+			random.pick(&[" ", "\u{0085}", "\u{FEFF}", "\t"])
+		} else {
+			""
+		}
+	};
+	let (lead, trail) = (pad(random), pad(random));
+	let prefix = if random.chance(20) {
+		*random.pick(&["x", "}", "{", "\\", "}}", "{ {"])
+	} else {
+		""
+	};
+	let suffix = if random.chance(20) {
+		*random.pick(&["x", "}", "{", "\\", "}}", " }"])
+	} else {
+		""
+	};
+	format!("{prefix}{{{{{lead}{body}{trail}}}}}{suffix}")
+}
+
+/// How Actual treats a candidate inside a batch.
+#[derive(Debug, PartialEq)]
+enum FuzzVerdict {
+	RefusedAtLoad(String),
+	ThrowsOnTheRow(String),
+	Dropped,
+}
+
+/// Authors every candidate in Actual as its own rule, each matching one row
+/// by its imported payee, then adds the rows one op at a time. A failing op
+/// names the candidate that broke, which is set aside before the batch runs
+/// again. Returns what broke.
+fn actual_batch(
+	oracle: &Path,
+	base: &Path,
+	scratch: &Scratch,
+	label: &str,
+	candidates: &[String],
+) -> Vec<(String, FuzzVerdict)> {
+	let mut live: Vec<usize> = (0..candidates.len()).collect();
+	let mut broken = Vec::new();
+	for attempt in 0..80 {
+		let payee = |k: usize| format!("FZQ{k:05}");
+		let mut ops = Vec::new();
+		for &k in &live {
+			ops.push(json!({"op": "createRule", "id": format!("fz-{k}"), "conditions": [
+				{"field": "imported_payee", "op": "is", "value": payee(k), "type": "string"}
+			], "actions": [
+				{"op": "set", "field": "cleared", "value": true, "type": "boolean"},
+				{"op": "set", "field": "notes", "value": "", "type": "string", "options": {"template": candidates[k]}}
+			]}));
+		}
+		for &k in &live {
+			ops.push(
+				json!({"op": "addTransactions", "account": CHECKING, "transactions": [
+					{"date": "2026-11-05", "amount": -123_456, "imported_payee": payee(k), "notes": "seed note"}
+				]}),
+			);
+		}
+		let file = scratch.join(&format!("{label}-{attempt}.ops.json"));
+		let out = scratch.join(&format!("{label}-{attempt}.zip"));
+		std::fs::write(&file, json!({"version": 1, "ops": ops}).to_string()).unwrap();
+		let output = children::output(
+			std::process::Command::new("/usr/bin/timeout")
+				.current_dir(oracle)
+				.args(["900", "node", "src/main.ts", "apply"])
+				.args([
+					&text(base),
+					&text(&file),
+					"--out",
+					&text(&out),
+					"--today",
+					"2026-11-05",
+					"--seed",
+					&(7_000 + attempt).to_string(),
+				]),
+		)
+		.expect("node runs");
+		let _ = std::fs::remove_file(&file);
+		if output.status.success() {
+			let dump = actual_reads(oracle, &out, "2026-11-05");
+			let _ = std::fs::remove_file(&out);
+			for &k in &live {
+				let row = rows(&dump, "transactions")
+					.iter()
+					.find(|row| {
+						row["tombstone"] != 1 && row["imported_description"] == json!(payee(k))
+					})
+					.unwrap_or_else(|| panic!("no row for {:?}", candidates[k]));
+				if !(row["cleared"] == json!(1) || row["cleared"] == json!(true)) {
+					broken.push((candidates[k].clone(), FuzzVerdict::Dropped));
+				}
+			}
+			return broken;
+		}
+		let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+		assert_ne!(
+			output.status.code(),
+			Some(124),
+			"the oracle timed out on {label}"
+		);
+		let op = stderr
+			.split("Op #")
+			.nth(1)
+			.and_then(|rest| rest.split(|ch: char| !ch.is_ascii_digit()).next())
+			.and_then(|digits| digits.parse::<usize>().ok())
+			.unwrap_or_else(|| panic!("the oracle failed without naming an op: {stderr}"));
+		let first = stderr
+			.lines()
+			.find(|line| line.contains("Op #"))
+			.unwrap_or_default()
+			.to_owned();
+		let (k, verdict) = if op < live.len() {
+			(live[op], FuzzVerdict::RefusedAtLoad(first))
+		} else {
+			(live[op - live.len()], FuzzVerdict::ThrowsOnTheRow(first))
+		};
+		eprintln!("BROKE {:?}: {verdict:?}", candidates[k]);
+		broken.push((candidates[k].clone(), verdict));
+		live.retain(|&other| other != k);
+	}
+	panic!("{label}: more than 80 candidates broke; stopped");
+}
+
+#[test]
+fn no_fuzzed_template_veritas_saves_breaks_actual() {
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-fuzz");
+	let base = rules_base(&scratch, &oracle);
+	let seed: u64 = std::env::var("VERITAS_FUZZ_SEED")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(239);
+	let count: usize = std::env::var("VERITAS_FUZZ_COUNT")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(10_000)
+		.min(20_000);
+	let mut random = FuzzRandom(seed);
+	let mut candidates: Vec<String> = [
+		"{{lookup notes 0 1}}",
+		"{{lookup \"abc\" 0 1}}",
+		"{{lookup this \"notes\" \"x\"}}",
+		"{{notes.true}}",
+		"{{notes.null}}",
+		"{{notes.undefined}}",
+		"{{date.false}}",
+		"{{concat notes.true}}",
+		"{{fixed amount \"\u{FEFF}101\"}}",
+		"{{fixed amount \"0x10000000000000000\"}}",
+		"{{fixed amount \"0b11111111111111111111111111111111111111111111111111111111111111111\"}}",
+		"{{fixed amount \"0o7777777777777777777777777\"}}",
+		"{{concat\u{0085}\"x\"}}",
+		"{{concat\u{0085}'x'}}",
+		"{{regex imported_payee \"(^)*\" \"\"}}",
+		"{{regex imported_payee \"(?:$)+\" \"\"}}",
+		"{{regex imported_payee \"[--]\" \"\"}}",
+		"{{regex imported_payee \".*.*.*.*.*.*x\" \"\"}}",
+		"{{true.notes}}",
+		"{{format date \"''''yo\"}}",
+	]
+	.iter()
+	.map(|candidate| (*candidate).to_owned())
+	.collect();
+	for n in 0..count {
+		candidates.push(match n % 4 {
+			0 | 1 => fuzz_regex_template(&mut random),
+			2 => fuzz_date_template(&mut random),
+			_ => fuzz_structural_template(&mut random),
+		});
+	}
+	candidates.sort();
+	candidates.dedup();
+
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+	let template = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "actual-template")
+		.unwrap();
+	let mut saved = Vec::new();
+	for candidate in &candidates {
+		let result = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: candidate.clone(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		match result {
+			Ok(_) => saved.push(candidate.clone()),
+			Err(FfiError::Invalid { .. }) => {}
+			Err(other) => panic!("{candidate:?}: {other:?}"),
+		}
+	}
+	session.close().unwrap();
+	eprintln!(
+		"seed {seed}: {} candidates, Veritas saved {}",
+		candidates.len(),
+		saved.len()
+	);
+	let mut broken = Vec::new();
+	for (chunk, batch) in saved.chunks(400).enumerate() {
+		broken.extend(actual_batch(
+			&oracle,
+			&base,
+			&scratch,
+			&format!("fuzz-{chunk}"),
+			batch,
+		));
+	}
+	for (candidate, verdict) in &broken {
+		eprintln!("ESCAPE {candidate:?}: {verdict:?}");
+	}
+	assert!(
+		broken.is_empty(),
+		"Veritas saved these, and Actual can't author or run them: {broken:#?}"
 	);
 }
