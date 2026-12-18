@@ -401,7 +401,8 @@ public actor DocumentSaver {
 	}
 
 	/// Save As writes only over what the person chose: a file that became a
-	/// version of this budget, or changed at all, since then is refused.
+	/// version of this budget, or changed at all, since then is refused, and
+	/// so is one Veritas can't read, which may be this budget mid-sync.
 	private static func check(
 		_ writable: URL, exists: Bool, against over: (seen: String?, refuses: @Sendable (DocumentHeader) -> Bool),
 		files: any DocumentFiles, file: String, name: String
@@ -409,7 +410,7 @@ public actor DocumentSaver {
 		guard exists else { return }
 		guard case .valid(let there)? = try? files.uncoordinatedHeader(at: writable) else {
 			if over.seen != nil { throw DocumentError.io(DocumentWords.saveAsChanged(file)) }
-			return
+			throw DocumentError.io(DocumentWords.saveAsOverUnreadable(file, name: name))
 		}
 		if over.refuses(there) { throw DocumentError.io(DocumentWords.saveAsOverAVersion(file, name: name)) }
 		if there.generation != over.seen { throw DocumentError.io(DocumentWords.saveAsChanged(file)) }

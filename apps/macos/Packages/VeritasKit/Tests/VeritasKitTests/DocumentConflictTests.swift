@@ -2393,6 +2393,41 @@ struct DocumentConflictTests {
 	}
 
 	@MainActor
+	@Test func saveAsNeverWritesOverAFileVeritasCantRead() async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let (model, panels, setAside, _) = try await budgetWhoseFolderWentAfterAChoice()
+		let halfSynced = Data(try Data(contentsOf: setAside).prefix(200))
+
+		let there = document("Household, synced")
+		try halfSynced.write(to: there)
+		panels.savesElsewhereAt = there
+		await model.saveElsewhere()
+		#expect(model.alert?.message == "Veritas can't read Household, synced.veritas. It may be a version of Household that hasn't finished syncing, so Veritas won't save over it. Choose another name.")
+		#expect(try Data(contentsOf: there) == halfSynced)
+		#expect(model.overview?.documentNotice == .missing(name: "Household"))
+		model.alert = nil
+
+		let arriving = document("Household, arriving")
+		panels.savesElsewhereAt = arriving
+		files.beforeSwap = { [files] in
+			files.beforeSwap = nil
+			try halfSynced.write(to: arriving)
+		}
+		await model.saveElsewhere()
+		#expect(model.alert?.message == "Veritas can't read Household, arriving.veritas. It may be a version of Household that hasn't finished syncing, so Veritas won't save over it. Choose another name.")
+		#expect(try Data(contentsOf: arriving) == halfSynced)
+		#expect(model.overview?.documentNotice == .missing(name: "Household"))
+		model.alert = nil
+
+		let chosen = document("Household, kept")
+		panels.savesElsewhereAt = chosen
+		await model.saveElsewhere()
+		#expect(model.alert == nil)
+		#expect(Set(try await accounts(in: chosen)).isSuperset(of: ["From this Mac", "Holiday"]))
+		await model.closeBudget()
+	}
+
+	@MainActor
 	@Test func saveAsRefusesAFileThatChangedBetweenTheChoiceAndTheSave() async throws {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let (model, panels, setAside, _) = try await budgetWhoseFolderWentAfterAChoice()

@@ -647,12 +647,22 @@ extension CoreBudgetLibrary {
 		let binding = await link.saver.binding
 		let files = files
 		let held = files.startAccessing(url)
-		let there = await Blocking.run { files.exists(url) ? try? files.readHeader(at: url) : nil }
-		if held { files.stopAccessing(url) }
-		if case .valid(let other)? = there, Self.isVersion(other, of: binding) {
-			throw DocumentError.io(DocumentWords.saveAsOverAVersion(url.lastPathComponent, name: binding.name))
+		let (exists, there) = await Blocking.run {
+			let exists = files.exists(url)
+			return (exists, exists ? try? files.readHeader(at: url) : nil)
 		}
-		let seen: String? = if case .valid(let other)? = there { other.generation } else { nil }
+		if held { files.stopAccessing(url) }
+		let seen: String?
+		switch there {
+		case .valid(let other)? where Self.isVersion(other, of: binding):
+			throw DocumentError.io(DocumentWords.saveAsOverAVersion(url.lastPathComponent, name: binding.name))
+		case .valid(let other)?:
+			seen = other.generation
+		case _ where exists:
+			throw DocumentError.io(DocumentWords.saveAsOverUnreadable(url.lastPathComponent, name: binding.name))
+		default:
+			seen = nil
+		}
 		await link.saver.move(to: url, seen: seen) { Self.isVersion($0, of: binding) }
 		await link.autosave.carryUnsaved()
 		let outcome = await link.autosave.saveNow()
