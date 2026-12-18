@@ -272,7 +272,9 @@ fn is_real_folder(path: &Path) -> bool {
 }
 
 /// The folder in `root` that this budget's marker is in, whatever it's
-/// called now.
+/// called now. A Finder duplicate carries the marker too, so a folder still
+/// named for the marker (`Home`, or `Home 2` when `Home` was taken) wins
+/// over a copy the person renamed.
 fn marked_folder(root: &Path, budget_id: &str) -> Result<Option<(PathBuf, Marker)>, CoreError> {
 	let mut found = Vec::new();
 	for entry in fs::read_dir(root).map_err(io_error("read", root))? {
@@ -285,12 +287,30 @@ fn marked_folder(root: &Path, budget_id: &str) -> Result<Option<(PathBuf, Marker
 		}
 	}
 	found.sort_by(|a, b| a.0.cmp(&b.0));
-	Ok(found.into_iter().next())
+	let named = found.iter().position(|(path, marker)| {
+		path.file_name()
+			.and_then(|name| name.to_str())
+			.is_some_and(|folder| folder_candidates(&marker.name).any(|name| name == folder))
+	});
+	Ok(match named {
+		Some(index) => Some(found.swap_remove(index)),
+		None => found.into_iter().next(),
+	})
 }
 
 /// `name`, then `name 2`, `name 3`… up to 999.
 fn folder_candidates(name: &str) -> impl Iterator<Item = String> + '_ {
 	std::iter::once(name.to_owned()).chain((2..=999).map(move |n| format!("{name} {n}")))
+}
+
+/// Two names for one file or folder, as `Home` and `HOME` are on a
+/// case-insensitive volume.
+fn same_entry(first: &Path, second: &Path) -> bool {
+	use std::os::unix::fs::MetadataExt;
+	match (fs::symlink_metadata(first), fs::symlink_metadata(second)) {
+		(Ok(one), Ok(other)) => one.dev() == other.dev() && one.ino() == other.ino(),
+		_ => false,
+	}
 }
 
 /// The folder inside `root` that holds this budget's backups: the one marked
@@ -307,12 +327,34 @@ pub fn budget_folder(
 	budget_id: &str,
 	create: bool,
 ) -> Result<Option<PathBuf>, CoreError> {
+	find_budget_folder(root, name, budget_id, create).map(|found| found.map(|found| found.folder))
+}
+
+/// The budget's folder, and where it was when finding it followed a rename.
+struct FoundFolder {
+	folder: PathBuf,
+	renamed_from: Option<PathBuf>,
+}
+
+fn find_budget_folder(
+	root: &Path,
+	name: &str,
+	budget_id: &str,
+	create: bool,
+) -> Result<Option<FoundFolder>, CoreError> {
 	check_folder(root)?;
 	if let Some((folder, marker)) = marked_folder(root, budget_id)? {
 		if create && marker.name != name {
-			return follow_rename(root, folder, &marker, name).map(Some);
+			let renamed = follow_rename(root, folder.clone(), &marker, name)?;
+			return Ok(Some(FoundFolder {
+				renamed_from: (renamed != folder).then_some(folder),
+				folder: renamed,
+			}));
 		}
-		return Ok(Some(folder));
+		return Ok(Some(FoundFolder {
+			folder,
+			renamed_from: None,
+		}));
 	}
 	if !create {
 		return Ok(None);
@@ -329,7 +371,10 @@ pub fn budget_folder(
 					let _ = fs::remove_dir(&folder);
 					return Err(error);
 				}
-				return Ok(Some(folder));
+				return Ok(Some(FoundFolder {
+					folder,
+					renamed_from: None,
+				}));
 			}
 			Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
 			Err(error) => return Err(io_error("create", &folder)(error)),
@@ -342,7 +387,9 @@ pub fn budget_folder(
 }
 
 /// The budget was renamed: its folder takes the new name (or the next free
-/// one), and its files in it do too, so pruning still sees its history.
+/// one), and its files in it do too, so pruning still sees its history. A
+/// rename that only changes case finds the new name already "taken" by the
+/// folder or file itself on a case-insensitive volume, and renames it anyway.
 fn follow_rename(
 	root: &Path,
 	folder: PathBuf,
@@ -355,7 +402,7 @@ fn follow_rename(
 		if path == folder {
 			break;
 		}
-		if fs::symlink_metadata(&path).is_err() {
+		if fs::symlink_metadata(&path).is_err() || same_entry(&path, &folder) {
 			fs::rename(&folder, &path).map_err(io_error("rename", &folder))?;
 			target = path;
 			break;
@@ -367,9 +414,10 @@ fn follow_rename(
 		let Some((day, kind)) = parse_backup_file_name(&file, &marker.name) else {
 			continue;
 		};
+		let current = target.join(file.as_ref());
 		let renamed = target.join(backup_file_name(name, day, kind));
-		if fs::symlink_metadata(&renamed).is_err() {
-			let _ = fs::rename(target.join(file.as_ref()), renamed);
+		if fs::symlink_metadata(&renamed).is_err() || same_entry(&renamed, &current) {
+			let _ = fs::rename(current, renamed);
 		}
 	}
 	Marker {
@@ -494,6 +542,11 @@ pub struct BackupResult {
 	/// The days of the `.veritas` copies this run's pruning deleted, so the
 	/// shell can forget the generations they held.
 	pub pruned_document_days: Vec<NaiveDate>,
+	/// Where the budget's folder was before this run followed the budget's
+	/// rename, so the shell moves the copies it remembers there along with it.
+	pub renamed_from: Option<PathBuf>,
+	/// The budget's folder this run used, when it found or made one.
+	pub folder: Option<PathBuf>,
 	/// What went wrong, in words for Ryan: the first thing that failed.
 	pub problem: Option<String>,
 }
@@ -506,6 +559,8 @@ impl BackupResult {
 			document: None,
 			document_generation: None,
 			pruned_document_days: Vec::new(),
+			renamed_from: None,
+			folder: None,
 			problem: Some(problem.to_string()),
 		}
 	}
@@ -539,19 +594,22 @@ pub fn run_backup(plan: BackupPlan) -> BackupResult {
 }
 
 fn write_both(plan: &BackupPlan) -> BackupResult {
-	let folder = match budget_folder(&plan.root, &plan.name, &plan.budget_id, true) {
-		Ok(Some(folder)) => folder,
-		Ok(None) => {
-			return BackupResult::failed(plan.at, &CoreError::Io("no backup folder".into()));
-		}
-		Err(error) => return BackupResult::failed(plan.at, &error),
-	};
+	let (folder, renamed_from) =
+		match find_budget_folder(&plan.root, &plan.name, &plan.budget_id, true) {
+			Ok(Some(found)) => (found.folder, found.renamed_from),
+			Ok(None) => {
+				return BackupResult::failed(plan.at, &CoreError::Io("no backup folder".into()));
+			}
+			Err(error) => return BackupResult::failed(plan.at, &error),
+		};
 	let mut result = BackupResult {
 		at: plan.at,
 		actual: None,
 		document: None,
 		document_generation: None,
 		pruned_document_days: Vec::new(),
+		renamed_from,
+		folder: Some(folder.clone()),
 		problem: None,
 	};
 	let mut written = Vec::new();
@@ -1031,6 +1089,157 @@ mod tests {
 		assert_eq!(
 			budget_folder(&root, "Family", id, false).unwrap(),
 			Some(renamed)
+		);
+		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_finder_duplicate_of_the_marked_folder_never_takes_over() {
+		// R-REL-4: the duplicate carries the marker, renamed so it sorts first.
+		let root = scratch("duplicate");
+		let id = "aaaaaaaa-1111";
+		let home = budget_folder(&root, "Home", id, true).unwrap().unwrap();
+		let archive = root.join("Archive");
+		fs::create_dir(&archive).unwrap();
+		fs::copy(home.join(ID_MARKER), archive.join(ID_MARKER)).unwrap();
+		let days = every_day("2026-01-01", "2026-02-14");
+		for day in &days {
+			fs::write(
+				archive.join(backup_file_name("Home", *day, BackupKind::Actual)),
+				b"z",
+			)
+			.unwrap();
+		}
+
+		assert_eq!(
+			budget_folder(&root, "Home", id, true).unwrap(),
+			Some(home.clone())
+		);
+		let renamed = find_budget_folder(&root, "Household", id, true)
+			.unwrap()
+			.unwrap();
+
+		assert_eq!(renamed.folder, root.join("Household"));
+		assert_eq!(renamed.renamed_from, Some(home));
+		assert!(archive.is_dir(), "the duplicate keeps its name");
+		assert_eq!(Marker::read(&archive).unwrap().name, "Home");
+		assert_eq!(
+			fs::read_dir(&archive).unwrap().count(),
+			days.len() + 1,
+			"nothing in the duplicate is renamed or pruned"
+		);
+		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_marked_folder_the_person_renamed_is_still_found_when_it_is_the_only_one() {
+		let root = scratch("renamed-by-hand");
+		let id = "aaaaaaaa-1111";
+		let home = budget_folder(&root, "Home", id, true).unwrap().unwrap();
+		let moved = root.join("Old backups");
+		fs::rename(&home, &moved).unwrap();
+
+		assert_eq!(
+			budget_folder(&root, "Home", id, false).unwrap(),
+			Some(moved)
+		);
+		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_rename_that_only_changes_case_keeps_the_folder_and_its_history() {
+		// R-REL-4, on a case-insensitive volume such as APFS's default.
+		let root = scratch("case-only");
+		let id = "aaaaaaaa-1111";
+		let home = budget_folder(&root, "Home", id, true).unwrap().unwrap();
+		for day in every_day("2026-01-01", "2026-12-14") {
+			fs::write(
+				home.join(backup_file_name("Home", day, BackupKind::Actual)),
+				b"z",
+			)
+			.unwrap();
+		}
+
+		let renamed = find_budget_folder(&root, "HOME", id, true)
+			.unwrap()
+			.unwrap();
+
+		assert_eq!(renamed.folder, root.join("HOME"));
+		assert_eq!(renamed.renamed_from, Some(home));
+		let names: BTreeSet<String> = fs::read_dir(&root)
+			.unwrap()
+			.map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+			.collect();
+		assert_eq!(
+			names,
+			BTreeSet::from(["HOME".to_owned()]),
+			"no HOME 2 beside it"
+		);
+		let files: Vec<String> = fs::read_dir(&renamed.folder)
+			.unwrap()
+			.map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+			.filter(|name| name != ID_MARKER)
+			.collect();
+		assert_eq!(files.len(), 348);
+		assert!(
+			files
+				.iter()
+				.all(|file| parse_backup_file_name(file, "HOME").is_some()),
+			"{files:?}"
+		);
+		assert_eq!(
+			prune_backups(&renamed.folder, "HOME", &[BackupKind::Actual]).len(),
+			348 - 20,
+			"its history is pruned under the new name"
+		);
+		let _ = fs::remove_dir_all(&root);
+	}
+
+	#[test]
+	fn a_budget_backing_up_inside_another_budgets_folder_moves_with_it() {
+		// R-REL-4: Cabin's own backup folder is Home's marked folder. Home's
+		// rename moves Cabin's folder along; the shell's bookmark for Cabin's
+		// folder follows the move, and Cabin's backups carry on there.
+		let root = scratch("nested");
+		let home = budget_folder(&root, "Home", "aaaaaaaa-1111", true)
+			.unwrap()
+			.unwrap();
+		let cabin = budget_folder(&home, "Cabin", "bbbbbbbb-2222", true)
+			.unwrap()
+			.unwrap();
+		for day in every_day("2026-01-01", "2026-03-31") {
+			fs::write(
+				home.join(backup_file_name("Home", day, BackupKind::Actual)),
+				b"h",
+			)
+			.unwrap();
+			fs::write(
+				cabin.join(backup_file_name("Cabin", day, BackupKind::Actual)),
+				b"c",
+			)
+			.unwrap();
+		}
+
+		let household = budget_folder(&root, "Household", "aaaaaaaa-1111", true)
+			.unwrap()
+			.unwrap();
+		prune_backups(&household, "Household", &[BackupKind::Actual]);
+
+		assert!(!home.exists());
+		let moved = budget_folder(&household, "Cabin", "bbbbbbbb-2222", true)
+			.unwrap()
+			.unwrap();
+		assert_eq!(moved, household.join("Cabin"));
+		assert_eq!(Marker::read(&moved).unwrap().id, "bbbbbbbb-2222");
+		assert_eq!(
+			fs::read_dir(&moved).unwrap().count(),
+			90 + 1,
+			"Household's pruning and rename leave Cabin's files alone"
+		);
+		let gone = budget_folder(&home, "Cabin", "bbbbbbbb-2222", true).unwrap_err();
+		assert!(
+			gone.to_string().contains("isn't available"),
+			"the old path is gone, so the shell has to follow its bookmark: {gone}"
 		);
 		let _ = fs::remove_dir_all(&root);
 	}

@@ -411,6 +411,9 @@ fn marker_id(folder: &Path) -> String {
 }
 
 fn hidden_leftovers(dir: &Path) -> Vec<String> {
+	if !dir.is_dir() {
+		return Vec::new();
+	}
 	entries(dir)
 		.into_iter()
 		.filter(|file| file.ends_with(".partial"))
@@ -739,13 +742,39 @@ impl HelperEvents {
 	}
 
 	fn wait(&self, events: &std::sync::mpsc::Receiver<()>, failure: &str) {
-		assert!(
-			events
-				.recv_timeout(std::time::Duration::from_secs(60))
-				.is_ok(),
-			"{failure}"
-		);
+		assert!(events.recv_timeout(HELPER_WAIT).is_ok(), "{failure}");
 	}
+}
+
+/// How long a step of the helper may take before the test gives up. Only a
+/// failure waits this long, so it allows for a machine running every other
+/// test and two builds at once.
+const HELPER_WAIT: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Kills the helper the moment a temporary file it hasn't left before
+/// shows up in `dir`, so the kill lands mid-write however loaded the
+/// machine is. Returns the days it finished, and whether a new temporary
+/// file was still there after the kill (the write could finish in between).
+fn kill_once_a_write_begins(
+	run_dir: &Path,
+	first_day: NaiveDate,
+	dir: &Path,
+) -> (Vec<NaiveDate>, bool) {
+	let before = hidden_leftovers(dir);
+	let fresh = |names: Vec<String>| names.into_iter().any(|name| !before.contains(&name));
+	let done = run_helper_and_kill(run_dir, first_day, |events| {
+		events.ready();
+		let deadline = std::time::Instant::now() + HELPER_WAIT;
+		while !fresh(hidden_leftovers(dir)) {
+			assert!(
+				std::time::Instant::now() < deadline,
+				"no write began in {}",
+				dir.display()
+			);
+			std::thread::sleep(std::time::Duration::from_micros(100));
+		}
+	});
+	(done, fresh(hidden_leftovers(dir)))
 }
 
 fn run_helper_and_kill(
@@ -907,23 +936,19 @@ fn a_backup_cut_short_leaves_no_temporary_files_once_a_later_run_is_done() {
 	drop(session);
 	let working = root.path().join("budget");
 	let folder = backups.join("Household");
-	let mut moments = Moments(0x1eff_0e75);
-	let (done, window) = time_a_finished_day(root.path(), day("2026-01-01"));
-	let mut first_day = next_first_day(&done, day("2026-01-01"));
-	let (mut cut_short_in_working, mut cut_short_in_folder) = (false, false);
-	for _ in 0..40 {
-		let done = back_up_and_kill(root.path(), first_day, moments.next_delay(window));
-		first_day = next_first_day(&done, first_day);
-		cut_short_in_working |= !hidden_leftovers(&working).is_empty();
-		cut_short_in_folder |= folder.is_dir() && !hidden_leftovers(&folder).is_empty();
-		if cut_short_in_working && cut_short_in_folder {
-			break;
+	let mut first_day = day("2026-01-01");
+	for dir in [&working, &folder] {
+		let mut cut_short = false;
+		for _ in 0..20 {
+			let (done, left) = kill_once_a_write_begins(root.path(), first_day, dir);
+			first_day = next_first_day(&done, first_day);
+			if left {
+				cut_short = true;
+				break;
+			}
 		}
+		assert!(cut_short, "no kill landed mid-write in {}", dir.display());
 	}
-	assert!(
-		cut_short_in_working && cut_short_in_folder,
-		"no kill landed mid-write in both places"
-	);
 	for dir in [&working, &folder] {
 		for file in hidden_leftovers(dir) {
 			support::age_file(&dir.join(file), std::time::Duration::from_secs(2 * 60 * 60));
