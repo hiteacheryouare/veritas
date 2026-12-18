@@ -266,19 +266,13 @@ struct CoreBudgetLibraryTests {
 		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 5_000), loan: nil)
 		#expect(try header(of: file).generation == created.generation, "not saved the moment it changed")
 		let autosave = try #require(session.document?.autosave)
-		for _ in 0..<200 where !(await autosave.hasUnsaved) {
-			try await Task.sleep(for: .milliseconds(10))
-		}
+		await eventually { await autosave.hasUnsaved }
 		clock.advance(by: .milliseconds(1_500))
 		try await Task.sleep(for: .milliseconds(300))
 		#expect(try header(of: file).generation == created.generation, "not before 2 quiet seconds")
 		clock.advance(by: .seconds(1))
-		var saved = false
-		for _ in 0..<200 where !saved {
-			try await Task.sleep(for: .milliseconds(25))
-			saved = try header(of: file).generation != created.generation
-		}
-		#expect(saved, "saved once 2 seconds passed after the last commit")
+		try await eventually { try header(of: file).generation != created.generation }
+		#expect(try header(of: file).generation != created.generation, "saved once 2 seconds passed after the last commit")
 		await session.close()
 	}
 
@@ -586,13 +580,9 @@ struct CoreBudgetLibraryTests {
 		files.beforeWrite = { Thread.sleep(forTimeInterval: 0.6) }
 		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
 		let autosave = try #require(session.document?.autosave)
-		for _ in 0..<200 where !(await autosave.hasUnsaved) {
-			try await Task.sleep(for: .milliseconds(10))
-		}
+		await eventually { await autosave.hasUnsaved }
 		clock.advance(by: .seconds(3))
-		for _ in 0..<100 where files.writes < 2 {
-			try await Task.sleep(for: .milliseconds(50))
-		}
+		await eventually { files.writes >= 2 }
 		try #require(files.writes == 2, "the timed save started")
 		_ = try await session.createAccount(NewAccount(name: "Holiday", kind: .checking, startingBalance: 0), loan: nil)
 		await session.close()

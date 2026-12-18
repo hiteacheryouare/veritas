@@ -11,10 +11,12 @@ public enum AppPreferences {
 
 	private static func defaultStore() -> UserDefaults {
 		#if DEBUG
-		// A unit test process starts from a cleared suite of its own, so one run's choices never reach the next.
-		let testSuite = "veritas-unit-test-prefs"
+		// A unit test process starts from a cleared suite of its own, named
+		// for its process, so runs side by side never share one.
+		let testSuite = "veritas-unit-test-prefs-\(ProcessInfo.processInfo.processIdentifier)"
 		if ["swiftpm-testing-helper", "xctest"].contains(ProcessInfo.processInfo.processName), let defaults = UserDefaults(suiteName: testSuite) {
 			defaults.removePersistentDomain(forName: testSuite)
+			atexit { UserDefaults().removePersistentDomain(forName: "veritas-unit-test-prefs-\(getpid())") }
 			return defaults
 		}
 		#endif

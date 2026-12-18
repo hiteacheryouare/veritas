@@ -39,9 +39,7 @@ struct RealCoreAccountsTests {
 			#expect(register.total == everything.count)
 			#expect(register.loadedRows.count == RegisterModel.pageSize)
 			#expect(register.row(at: RegisterModel.pageSize) == nil, "the next page isn't loaded until it's asked for")
-			for _ in 0..<400 where register.loadedRows.count < everything.count {
-				try await Task.sleep(for: .milliseconds(5))
-			}
+			await eventually { register.loadedRows.count >= everything.count }
 			#expect(register.loadedRows.map(\.id) == everything.map(\.id), "both pages, in order, with nothing twice")
 			#expect(register.index(of: everything.last!.id) == everything.count - 1)
 

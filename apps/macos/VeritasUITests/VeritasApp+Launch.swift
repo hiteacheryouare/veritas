@@ -67,12 +67,13 @@ extension XCUIApplication {
 		XCTAssertTrue(buttons["onboarding.later"].waitForExistence(timeout: timeout), "assign")
 		buttons["onboarding.later"].click()
 		XCTAssertTrue(screen("budget").waitForExistence(timeout: timeout), "\(name) opens")
-		// A new budget's first save asks about watching its folder (D85 section 4).
+		// A new budget asks about watching its folder as onboarding ends (D85
+		// section 4). Every UI test library starts with no folder answers, so
+		// the question must come.
 		let declineFolder = buttons["folderGrant.deny"]
-		if declineFolder.waitForExistence(timeout: 5) {
-			declineFolder.click()
-			XCTAssertTrue(declineFolder.waitForDisappearance(), "the folder question closes")
-		}
+		XCTAssertTrue(declineFolder.waitForExistence(timeout: timeout), "a new budget asks about watching its folder")
+		declineFolder.click()
+		XCTAssertTrue(declineFolder.waitForDisappearance(), "the folder question closes")
 	}
 
 	/// The words an element reads, whether the system put them in its label or its value.
