@@ -516,6 +516,19 @@ fn check_condition(budget: &BudgetData, condition: &SentenceCondition) -> Result
 	if *sign != AmountSign::Any && (*field != Field::Amount || *op == Op::IsBetween) {
 		return invalid("Inflow and outflow need an amount compared to a single number.");
 	}
+	let texts: &[String] = match value {
+		Value::Text(text) => std::slice::from_ref(text),
+		Value::Texts(texts) => texts,
+		_ => &[],
+	};
+	// Actual's rule search builds SQL from condition text and breaks on a NUL
+	// ("Apply to existing" and the oracle's rule-matches), so no control
+	// character goes in.
+	if texts.iter().any(|text| text.chars().any(char::is_control)) {
+		return invalid(
+			"Text in a condition can't hold a line break, a tab or another control character.",
+		);
+	}
 	let needs_text = matches!(
 		op,
 		Op::Contains | Op::DoesNotContain | Op::Matches | Op::HasTags | Op::HasAnyTag
@@ -553,14 +566,22 @@ fn check_condition(budget: &BudgetData, condition: &SentenceCondition) -> Result
 		(FieldKind::Number, Op::IsBetween, Value::AmountRange(..)) => true,
 		(FieldKind::Number, op, Value::Amount(_)) => *op != Op::IsBetween,
 		(FieldKind::Date, Op::Is, Value::Date(text) | Value::Month(text)) => {
+			in_actuals_range(text)?;
 			date_value(text).is_some()
 		}
-		(FieldKind::Date, Op::Is, Value::Year(year)) => (1000..=9999).contains(year),
+		(FieldKind::Date, Op::Is, Value::Year(year)) => {
+			in_actuals_range(&year.to_string())?;
+			true
+		}
 		(FieldKind::Date, Op::IsBetween, Value::DateRange(num1, num2)) => {
+			in_actuals_range(num1)?;
+			in_actuals_range(num2)?;
 			js::strict_date(num1).is_some() && js::strict_date(num2).is_some()
 		}
-		(FieldKind::Date, op, Value::Date(text)) => {
-			*op != Op::IsBetween && date_value(text).is_some()
+		(FieldKind::Date, op, Value::Date(text)) if *op != Op::IsBetween => {
+			// condition.ts:59-73: every other operator takes an exact day only.
+			in_actuals_range(text)?;
+			js::strict_date(text).is_some()
 		}
 		(FieldKind::Boolean, Op::Is, Value::Bool(_)) => true,
 		_ => false,
@@ -597,7 +618,10 @@ fn check_action(budget: &BudgetData, action: &SentenceAction) -> Result<(), Core
 		)
 		| (ActionOp::Set, Some(Field::Amount), Value::Amount(_))
 		| (ActionOp::Set, Some(Field::Cleared | Field::Reconciled), Value::Bool(_)) => true,
-		(ActionOp::Set, Some(Field::Date), Value::Date(text)) => js::strict_date(text).is_some(),
+		(ActionOp::Set, Some(Field::Date), Value::Date(text)) => {
+			in_actuals_range(text)?;
+			js::strict_date(text).is_some()
+		}
 		(
 			ActionOp::PrependNotes | ActionOp::AppendNotes,
 			None | Some(Field::Notes),
@@ -1030,11 +1054,36 @@ pub fn written(
 		)?,
 		tombstone: false,
 	};
-	match ParsedRule::parse(&rule).support() {
-		RuleSupport::Full | RuleSupport::ReadOnly(_) => Ok(rule),
+	actual_loads(&rule)?;
+	Ok(rule)
+}
+
+/// Actual drops a rule it can't load, and with a bill's rule the bill's
+/// payments stop linking. Every save that writes a rule passes through this,
+/// the command bus included.
+pub fn actual_loads(rule: &Rule) -> Result<(), CoreError> {
+	match ParsedRule::parse(rule).support() {
+		RuleSupport::Full | RuleSupport::ReadOnly(_) => Ok(()),
 		RuleSupport::IgnoredByActual(reason) => {
 			invalid(format!("Actual wouldn't accept this rule: {reason}."))
 		}
+	}
+}
+
+/// Actual's database refuses a date before 1995-01-01
+/// (`schema-helpers.ts:25-31`), so a `set date` before it fails
+/// `addTransactions`. Past 2099 nothing refuses the date, but every month up
+/// to it becomes part of the budget's range, which takes minutes to walk.
+/// Dates in conditions keep to the same range. `text` is a day, a month or a
+/// year.
+fn in_actuals_range(text: &str) -> Result<(), CoreError> {
+	if text
+		.get(..4)
+		.is_some_and(|year| ("1995"..="2099").contains(&year))
+	{
+		Ok(())
+	} else {
+		invalid("Veritas takes dates from 1995-01-01 to 2099-12-31.")
 	}
 }
 
@@ -1042,7 +1091,7 @@ pub fn written(
 /// ones that hold plain text. Actual's editor also offers amount, date,
 /// cleared and reconciled (`RuleEditor.tsx:631-633`, `:664-665`), but it
 /// stores what a template or formula gives there as it is, and its database
-/// refuses a fraction in an amount and a date before 1995 or past 9999, so
+/// refuses a fraction in an amount and a date before 1995, so
 /// `addTransactions` fails on every row the rule matches
 /// (`schema-helpers.ts:25-50`).
 fn computed_on(field: Field) -> Result<(), CoreError> {
@@ -2524,6 +2573,65 @@ mod tests {
 		assert_eq!(read.actions, draft.actions);
 		draft.actions.remove(2);
 		assert!(written(&budget, RuleId::new("r"), &draft, None).is_err());
+	}
+
+	#[test]
+	fn literal_dates_keep_to_actuals_range_and_a_month_goes_only_with_is() {
+		let budget = budget();
+		let date = |op: Op, value: Value| {
+			check_condition(
+				&budget,
+				&SentenceCondition {
+					field: Field::Date,
+					op,
+					sign: AmountSign::Any,
+					value,
+				},
+			)
+		};
+		let day = |text: &str| Value::Date(text.into());
+		assert!(date(Op::Gt, day("2026-10-01")).is_ok());
+		assert!(date(Op::Is, Value::Month("2026-10".into())).is_ok());
+		assert!(date(Op::Is, day("2026-10")).is_ok());
+		assert!(date(Op::Is, Value::Year(1995)).is_ok());
+		assert!(date(Op::Lte, day("2099-12-31")).is_ok());
+		for (op, value) in [
+			(Op::Gt, day("2026-10")),
+			(Op::Gte, day("2026")),
+			(Op::IsApprox, day("2026-10")),
+			(Op::Lt, day("1994-12-31")),
+			(Op::Lte, day("2100-01-01")),
+			(Op::Is, Value::Year(2100)),
+			(Op::Is, day("0026-11-20")),
+			(Op::Is, Value::Month("1990-01".into())),
+			(Op::Is, Value::Year(1994)),
+			(
+				Op::IsBetween,
+				Value::DateRange("1990-01-01".into(), "2026-01-01".into()),
+			),
+		] {
+			assert!(
+				matches!(date(op, value.clone()), Err(CoreError::Invalid(_))),
+				"{op:?} {value:?}"
+			);
+		}
+		let set_date = |text: &str| {
+			check_action(
+				&budget,
+				&SentenceAction {
+					op: ActionOp::Set,
+					field: Some(Field::Date),
+					value: Value::Date(text.into()),
+					split: 0,
+				},
+			)
+		};
+		assert!(set_date("1995-01-01").is_ok());
+		assert!(set_date("2099-12-31").is_ok());
+		assert!(set_date("2100-01-01").is_err());
+		assert!(set_date("9999-12-31").is_err());
+		assert!(set_date("1990-01-01").is_err());
+		assert!(set_date("0026-11-20").is_err());
 	}
 
 	#[test]

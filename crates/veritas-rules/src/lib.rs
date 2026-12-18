@@ -44,8 +44,8 @@ pub use schedule::{
 };
 pub use sentence::{
 	Access, ActionOp, BillExtras, CANT_EDIT, Draft, NEVER_LINKS, Sentence, SentenceAction,
-	SentenceCondition, Value, bill_extras, filter_condition, never_links, sentence, sentences,
-	stored_value, with_bill_extras, written,
+	SentenceCondition, Value, actual_loads, bill_extras, filter_condition, never_links, sentence,
+	sentences, stored_value, with_bill_extras, written,
 };
 pub use trigger::{
 	ManualEntry, TransferLeg, Transfers, added_transaction, counterpart, manual_entry,

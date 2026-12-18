@@ -5157,8 +5157,8 @@ fn fuzz_structural_template(random: &mut FuzzRandom) -> String {
 }
 
 /// Authors every candidate in Actual as a rule of its own that sets each
-/// field Veritas saves a template on (notes, imported payee and payee name)
-/// and then clears the row, matching one row by its imported payee. Adds the
+/// field Veritas saves a template or formula on (notes, imported payee and
+/// payee name) with it as `options.{option}`, and then clears the row, matching one row by its imported payee. Adds the
 /// rows one op at a time and finds each again by its imported id, which no
 /// template touches; an uncleared row means Actual dropped the rule. A
 /// failing op names the candidate that broke, which is set aside before the
@@ -5169,6 +5169,7 @@ fn fuzz_batch(
 	scratch: &Scratch,
 	label: &str,
 	candidates: &[String],
+	option: &str,
 ) -> Vec<(String, String)> {
 	let mut live: Vec<usize> = (0..candidates.len()).collect();
 	let mut broken = Vec::new();
@@ -5176,7 +5177,7 @@ fn fuzz_batch(
 		let payee = |k: usize| format!("FZQ{k:05}");
 		let mut ops = Vec::new();
 		for &k in &live {
-			let template = |field: &str| json!({"op": "set", "field": field, "value": "", "type": "string", "options": {"template": candidates[k]}});
+			let template = |field: &str| json!({"op": "set", "field": field, "value": "", "type": "string", "options": {option: candidates[k]}});
 			ops.push(
 				json!({"op": "createRule", "id": format!("fz-{k}"), "conditions": [
 					{"field": "imported_payee", "op": "is", "value": payee(k), "type": "string"}
@@ -5350,6 +5351,7 @@ fn no_fuzzed_template_veritas_saves_breaks_actual() {
 			&scratch,
 			&format!("fuzz-{chunk}"),
 			batch,
+			"template",
 		));
 	}
 	assert!(
@@ -5831,6 +5833,7 @@ fn no_structural_template_veritas_saves_breaks_actual_on_any_field_it_fills() {
 			&scratch,
 			&format!("structure-{chunk}"),
 			batch,
+			"template",
 		));
 	}
 	assert!(
@@ -6004,4 +6007,922 @@ fn a_formula_on_an_amount_or_a_date_can_stop_actual_adding_the_row_so_veritas_sa
 		"an edit that keeps the stored formula saves: {kept:?}"
 	);
 	session.close().unwrap();
+}
+
+#[test]
+fn a_date_veritas_saves_on_a_bill_or_rule_never_stops_actual_loading_or_adding() {
+	// condition.ts:53-73: with `>`, `>=`, `<` or `<=`, Actual asserts an exact
+	// day, so a month there makes the rule invalid and Actual drops it when it
+	// loads; with_bill_extras doesn't run the `support()` check edit_rule runs
+	// (sentence.rs:1035). schema-helpers.ts:25-31: a date before 1995-01-01
+	// fails Actual's database, and addTransactions with it.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("bill-dates");
+	let cases = [
+		(
+			"control: extra condition date > 2026-10-01",
+			veritas_ffi::BillExtras {
+				conditions: vec![condition(
+					RuleField::Date,
+					RuleConditionOp::Gt,
+					RuleValue::Date {
+						date: "2026-10-01".to_owned(),
+					},
+				)],
+				actions: Vec::new(),
+				conditions_op: RuleConditionsOp::And,
+			},
+		),
+		(
+			"extra condition date > 2026-10",
+			veritas_ffi::BillExtras {
+				conditions: vec![condition(
+					RuleField::Date,
+					RuleConditionOp::Gt,
+					RuleValue::Date {
+						date: "2026-10".to_owned(),
+					},
+				)],
+				actions: Vec::new(),
+				conditions_op: RuleConditionsOp::And,
+			},
+		),
+		(
+			"extra action set date 1990-01-01",
+			veritas_ffi::BillExtras {
+				conditions: Vec::new(),
+				actions: vec![set(
+					RuleField::Date,
+					RuleValue::Date {
+						date: "1990-01-01".to_owned(),
+					},
+				)],
+				conditions_op: RuleConditionsOp::And,
+			},
+		),
+	];
+	let mut problems = Vec::new();
+	for (n, (label, extras)) in cases.into_iter().enumerate() {
+		let session = import(&scratch, &small_zip(), &format!("bill-{n}"));
+		see(&session, "2026-11-05");
+		create(
+			&session,
+			"rent",
+			bill(
+				"Rent",
+				LANDLORD,
+				BillAmount::Exact { amount: -165_000 },
+				monthly("2026-12-01", None),
+				Some(RENT),
+				false,
+			),
+		);
+		let rent = bill_on(&session, "rent", "2026-11-05");
+		let saved = session.perform(Command::EditBill {
+			bill_id: "rent".to_owned(),
+			bill: BillDraft {
+				extras: Some(extras),
+				..rent.draft.clone().unwrap()
+			},
+		});
+		if saved.is_err() {
+			session.close().unwrap();
+			continue;
+		}
+		let ours = scratch.join(&format!("bill-{n}.zip"));
+		export(&session, &ours);
+		session.close().unwrap();
+		let ops = scratch.join(&format!("bill-{n}.ops.json"));
+		std::fs::write(
+			&ops,
+			json!({"version": 1, "ops": [{"op": "addTransactions", "account": CHECKING, "transactions": [
+				{"date": "2026-12-01", "amount": -165_000, "payee": LANDLORD, "imported_payee": "LANDLORD DEC"}
+			]}]})
+			.to_string(),
+		)
+		.unwrap();
+		let after = scratch.join(&format!("bill-{n}-after.zip"));
+		let output = children::output(
+			std::process::Command::new("node")
+				.current_dir(&oracle)
+				.arg("src/main.ts")
+				.args([
+					"apply",
+					&text(&ours),
+					&text(&ops),
+					"--out",
+					&text(&after),
+					"--today",
+					"2026-12-01",
+					"--seed",
+					&(120 + n).to_string(),
+				]),
+		)
+		.expect("node runs");
+		if !output.status.success() {
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			problems.push(format!(
+				"{label}: {}",
+				stderr
+					.lines()
+					.find(|line| line.contains("Op #"))
+					.unwrap_or_default()
+			));
+			continue;
+		}
+		let dump = actual_reads(&oracle, &after, "2026-12-01");
+		let payment = rows(&dump, "transactions")
+			.iter()
+			.find(|row| row["tombstone"] != 1 && row["imported_description"] == "LANDLORD DEC")
+			.unwrap()
+			.clone();
+		if payment["schedule"] != json!("rent") {
+			problems.push(format!(
+				"{label}: Actual dropped the bill's rule, so the payment isn't linked"
+			));
+		}
+	}
+	assert!(
+		!problems
+			.iter()
+			.any(|problem| problem.starts_with("control")),
+		"the control links: {problems:#?}"
+	);
+	assert!(
+		problems.is_empty(),
+		"Veritas saved these bills, and Actual can't use them: {problems:#?}"
+	);
+}
+
+const FORMULA_FUNCTIONS: &[&str] = &[
+	"SUM",
+	"CONCATENATE",
+	"CONCAT",
+	"TEXT",
+	"LEFT",
+	"RIGHT",
+	"MID",
+	"LEN",
+	"UPPER",
+	"LOWER",
+	"PROPER",
+	"TRIM",
+	"SUBSTITUTE",
+	"REPLACE",
+	"FIND",
+	"SEARCH",
+	"IF",
+	"IFERROR",
+	"ISBLANK",
+	"VALUE",
+	"ROUND",
+	"ABS",
+	"DATE",
+	"YEAR",
+	"MONTH",
+	"DAY",
+	"TODAY",
+	"NOW",
+	"REPT",
+	"CHAR",
+	"UNICHAR",
+	"CODE",
+	"EXACT",
+	"AND",
+	"OR",
+	"NOT",
+	"SEQUENCE",
+	"INDIRECT",
+	"OFFSET",
+	"BALANCE_OF",
+	"NOPE",
+	"MAX",
+	"MIN",
+	"POWER",
+	"MOD",
+	"INT",
+	"FIXED",
+	"DOLLAR",
+	"T",
+	"N",
+	"ROWS",
+	"XOR",
+];
+
+const FORMULA_ATOMS: &[&str] = &[
+	"amount",
+	"notes",
+	"payee_name",
+	"imported_payee",
+	"date",
+	"today",
+	"account_name",
+	"category_name",
+	"balance",
+	"cleared",
+	"payee",
+	"account",
+	"category",
+	"parent_amount",
+	"parent_notes",
+	"0",
+	"1",
+	"-1",
+	"2.5",
+	"1E+307",
+	"1E+308",
+	"9.99E+307",
+	"100",
+	"1000000",
+	"\"\"",
+	"\"x\"",
+	"\"😀\"",
+	"\"a\"\"b\"",
+	"\"=1+1\"",
+	"\"Infinity\"",
+	"\"NaN\"",
+	"\"2026-11-05\"",
+	"TRUE",
+	"FALSE",
+	"A1",
+	"B2",
+	"A1:A3",
+	"Sheet1!A1",
+	"#REF!",
+	"#N/A",
+	"{1,2}",
+	"\"\u{0}\"",
+	"\"\u{2028}\"",
+	"(1/0)",
+	"-amount",
+];
+
+fn formula_formula_expression(random: &mut FuzzRandom, depth: usize) -> String {
+	match random.below(if depth > 2 { 3 } else { 7 }) {
+		0..=2 => random.pick(FORMULA_ATOMS).to_string(),
+		3 | 4 => {
+			let function = random.pick(FORMULA_FUNCTIONS);
+			let arguments: Vec<String> = (0..random.below(4))
+				.map(|_| formula_formula_expression(random, depth + 1))
+				.collect();
+			let separator = if random.chance(90) { "," } else { ";" };
+			let close = if random.chance(96) { ")" } else { "" };
+			format!("{function}({}{close}", arguments.join(separator))
+		}
+		_ => {
+			let left = formula_formula_expression(random, depth + 1);
+			let right = formula_formula_expression(random, depth + 1);
+			let operator =
+				random.pick(&["&", "+", "-", "*", "/", "^", "=", "<>", "<", ">=", " ", "%"]);
+			format!("{left}{operator}{right}")
+		}
+	}
+}
+
+fn formula_formula(random: &mut FuzzRandom) -> String {
+	let lead = if random.chance(93) {
+		"="
+	} else {
+		*random.pick(&["", "==", " =", "+", "'=", "\u{FEFF}="])
+	};
+	let tail = if random.chance(92) {
+		""
+	} else {
+		*random.pick(&[")", "(", "\"", " ", "\n", "\u{0}", ",", "&"])
+	};
+	format!("{lead}{}{tail}", formula_formula_expression(random, 0))
+}
+
+#[test]
+fn no_fuzzed_formula_veritas_saves_breaks_actual_on_any_field_it_fills() {
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("formula-fuzz");
+	let base = rules_base(&scratch, &oracle);
+	let seed: u64 = std::env::var("VERITAS_FUZZ_SEED")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(5_239);
+	let count: usize = std::env::var("VERITAS_FUZZ_COUNT")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(300)
+		.min(60_000);
+	let mut random = FuzzRandom(seed);
+	let mut candidates: Vec<String> = [
+		"=REPT(\"x\",1000000)",
+		"=SEQUENCE(1000)",
+		"=1/0",
+		"=",
+		"=NOPE(1)",
+		"=\"Infinity\"",
+		"=TEXT(date,\"yyyy\")&\" \"&imported_payee",
+	]
+	.iter()
+	.map(|candidate| (*candidate).to_owned())
+	.collect();
+	for _ in 0..count {
+		candidates.push(formula_formula(&mut random));
+	}
+	candidates.sort();
+	candidates.dedup();
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+	let rule = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "actual-template")
+		.unwrap();
+	let mut saved = Vec::new();
+	for candidate in &candidates {
+		let result = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: rule.stage,
+				conditions_op: rule.conditions_op,
+				conditions: rule.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Formula {
+						formula: candidate.clone(),
+					},
+					..rule.actions[0].clone()
+				}],
+			},
+		});
+		match result {
+			Ok(_) => saved.push(candidate.clone()),
+			Err(FfiError::Invalid { .. }) => {}
+			Err(other) => panic!("{candidate:?}: {other:?}"),
+		}
+	}
+	session.close().unwrap();
+	eprintln!(
+		"seed {seed}: {} formulas, Veritas saved {}",
+		candidates.len(),
+		saved.len()
+	);
+	let mut broken = Vec::new();
+	for (chunk, batch) in saved.chunks(300).enumerate() {
+		broken.extend(fuzz_batch(
+			&oracle,
+			&base,
+			&scratch,
+			&format!("formula-{chunk}"),
+			batch,
+			"formula",
+		));
+	}
+	assert!(
+		broken.is_empty(),
+		"Veritas saved these formulas, and Actual can't author or run them: {broken:#?}"
+	);
+}
+
+const FUZZ_DAYS: &[&str] = &[
+	"2026-11-05",
+	"1995-01-01",
+	"1994-12-31",
+	"1990-01-01",
+	"0026-11-20",
+	"2099-12-31",
+	"2100-01-01",
+	"9999-12-31",
+	"2026-10",
+	"2026",
+	"2026-02-30",
+	"10000-01-01",
+	"",
+];
+
+fn fuzz_rule_value(
+	random: &mut FuzzRandom,
+	kind: veritas_ffi::RuleValueKind,
+	field: RuleField,
+	group: &str,
+) -> RuleValue {
+	use veritas_ffi::RuleValueKind as K;
+	const KINDS: [K; 12] = [
+		K::Id,
+		K::Ids,
+		K::Text,
+		K::Texts,
+		K::Amount,
+		K::AmountRange,
+		K::Date,
+		K::DateMonthOrYear,
+		K::DateRange,
+		K::Bool,
+		K::Percent,
+		K::Nothing,
+	];
+	const AMOUNTS: &[i64] = &[
+		0,
+		-1,
+		1,
+		5_000,
+		-165_000,
+		i64::MAX,
+		i64::MIN,
+		9_007_199_254_740_993,
+	];
+	let kind = if random.chance(5) {
+		*random.pick(&KINDS)
+	} else {
+		kind
+	};
+	if random.chance(75) {
+		return sample(kind, field, group);
+	}
+	let day = |random: &mut FuzzRandom| random.pick(FUZZ_DAYS).to_string();
+	let entity = |random: &mut FuzzRandom| {
+		random
+			.pick(&[
+				LANDLORD, CHECKING, RENT, UTILITIES, ACME, group, "missing", "",
+			])
+			.to_string()
+	};
+	match kind {
+		K::Id => RuleValue::Id {
+			id: (!random.chance(10)).then(|| entity(random)),
+		},
+		K::Ids => RuleValue::Ids {
+			ids: (0..random.below(3)).map(|_| entity(random)).collect(),
+		},
+		K::Text => words(random.pick(&[
+			"",
+			" ",
+			"rent",
+			"a\u{0}b",
+			"日本",
+			"\u{2028}",
+			"{{notes}}",
+			"=1+1",
+		])),
+		K::Texts => RuleValue::Texts {
+			texts: (0..random.below(3))
+				.map(|_| random.pick(&["", "rent", "x"]).to_string())
+				.collect(),
+		},
+		K::Amount => RuleValue::Amount {
+			amount: *random.pick(AMOUNTS),
+		},
+		K::AmountRange => RuleValue::AmountRange {
+			num1: *random.pick(AMOUNTS),
+			num2: *random.pick(AMOUNTS),
+		},
+		K::Date => RuleValue::Date { date: day(random) },
+		K::DateMonthOrYear => match random.below(3) {
+			0 => RuleValue::Month {
+				month: random
+					.pick(&["2026-11", "1990-01", "2026-13", "0026-01", ""])
+					.to_string(),
+			},
+			1 => RuleValue::Year {
+				year: *random.pick(&[2026, 1994, 1995, 2099, 2100, 9999, 10_000, 0]),
+			},
+			_ => RuleValue::Date { date: day(random) },
+		},
+		K::DateRange => RuleValue::DateRange {
+			num1: day(random),
+			num2: day(random),
+		},
+		K::Bool => RuleValue::Bool {
+			value: random.chance(50),
+		},
+		K::Percent => RuleValue::Percent {
+			percent: *random.pick(&[0.0, 50.0, 100.0, 150.0, -1.0, f64::NAN, 33.333]),
+		},
+		K::Nothing => RuleValue::Nothing,
+	}
+}
+
+fn fuzz_conditions(
+	random: &mut FuzzRandom,
+	choices: &veritas_ffi::RuleChoices,
+	group: &str,
+	most: usize,
+) -> Vec<RuleCondition> {
+	(0..random.below(most + 1))
+		.map(|_| {
+			let choice = random.pick(&choices.condition_fields);
+			let op = random.pick(&choice.ops);
+			condition(
+				choice.field,
+				op.op,
+				fuzz_rule_value(random, op.value, choice.field, group),
+			)
+		})
+		.collect()
+}
+
+fn fuzz_actions(
+	random: &mut FuzzRandom,
+	choices: &veritas_ffi::RuleChoices,
+	group: &str,
+) -> Vec<RuleAction> {
+	let mut actions = Vec::new();
+	for _ in 0..random.below(4) {
+		if random.chance(25) {
+			let op = random.pick(&choices.action_ops);
+			let Some(kind) = op.value else { continue };
+			if op.op == RuleActionOp::DeleteTransaction {
+				continue;
+			}
+			actions.push(RuleAction {
+				op: op.op,
+				field: None,
+				value: fuzz_rule_value(random, kind, RuleField::Notes, group),
+				split_index: 0,
+			});
+		} else {
+			let field = random.pick(&choices.action_fields);
+			actions.push(set(
+				field.field,
+				fuzz_rule_value(random, field.value, field.field, group),
+			));
+		}
+	}
+	if random.chance(15) {
+		for line in 1..=1 + random.below(2) as u32 {
+			let kind = *random.pick(&choices.split_amounts);
+			actions.push(RuleAction {
+				op: RuleActionOp::SetSplitAmount,
+				field: None,
+				value: fuzz_rule_value(random, kind, RuleField::Amount, group),
+				split_index: line,
+			});
+			if random.chance(50) {
+				let field = random.pick(&choices.split_line_fields);
+				actions.push(RuleAction {
+					op: RuleActionOp::Set,
+					field: Some(field.field),
+					value: fuzz_rule_value(random, field.value, field.field, group),
+					split_index: line,
+				});
+			}
+		}
+	}
+	actions
+}
+
+/// One save through Veritas's real paths.
+#[derive(Clone, Debug)]
+enum RulePlan {
+	Create(RuleDraft),
+	CreateThenEdit(RuleDraft, RuleDraft),
+	BillWithExtras(veritas_ffi::BillExtras),
+	BillThenExtras(veritas_ffi::BillExtras),
+}
+
+fn fuzz_rule_draft(
+	random: &mut FuzzRandom,
+	choices: &veritas_ffi::RuleChoices,
+	group: &str,
+	k: usize,
+) -> RuleDraft {
+	let mut conditions = vec![condition(
+		RuleField::ImportedPayee,
+		RuleConditionOp::Is,
+		words(&format!("FZR{k:04}")),
+	)];
+	conditions.extend(fuzz_conditions(random, choices, group, 2));
+	draft(
+		RuleConditionsOp::Or,
+		conditions,
+		fuzz_actions(random, choices, group),
+	)
+}
+
+/// Rule plan `k` matches the row whose imported payee is `FZR{k}`: its
+/// conditions are joined with "or" and one of them is that payee. Bill `k`
+/// matches the landlord's payment on 2026-12-01 of its own amount. Half the
+/// bills get a date condition, since a month or year there is easy to get
+/// wrong.
+fn fuzz_rule_plan(
+	random: &mut FuzzRandom,
+	choices: &veritas_ffi::RuleChoices,
+	group: &str,
+	k: usize,
+) -> RulePlan {
+	match random.below(10) {
+		0..=4 => RulePlan::Create(fuzz_rule_draft(random, choices, group, k)),
+		5 | 6 => {
+			let first = fuzz_rule_draft(random, choices, group, k);
+			RulePlan::CreateThenEdit(first, fuzz_rule_draft(random, choices, group, k))
+		}
+		_ => {
+			let mut conditions = fuzz_conditions(random, choices, group, 2);
+			if random.chance(50) {
+				let date = choices
+					.condition_fields
+					.iter()
+					.find(|choice| choice.field == RuleField::Date)
+					.unwrap();
+				let op = random.pick(&date.ops);
+				conditions.push(condition(
+					RuleField::Date,
+					op.op,
+					fuzz_rule_value(random, op.value, RuleField::Date, group),
+				));
+			}
+			let extras = veritas_ffi::BillExtras {
+				conditions,
+				actions: fuzz_actions(random, choices, group),
+				conditions_op: RuleConditionsOp::And,
+			};
+			if random.chance(50) {
+				RulePlan::BillWithExtras(extras)
+			} else {
+				RulePlan::BillThenExtras(extras)
+			}
+		}
+	}
+}
+
+/// Saves each plan through Veritas in a fresh copy of the small budget and
+/// exports it. Returns the zip and, for each plan that saved, its index, what
+/// of it saved and the id of the rule it wrote.
+fn save_plans(
+	oracle: &Path,
+	scratch: &Scratch,
+	name: &str,
+	plans: &[(usize, RulePlan)],
+) -> (PathBuf, Vec<(usize, RulePlan, String)>) {
+	let session = import(scratch, &small_zip(), name);
+	see(&session, "2026-11-05");
+	let mut saved = Vec::new();
+	let mut bills = Vec::new();
+	for (k, plan) in plans {
+		let rule_command = |draft: &RuleDraft| Command::CreateRule {
+			draft: draft.clone(),
+		};
+		let bill_id = format!("fzb-{k}");
+		let landlord = |extras: Option<veritas_ffi::BillExtras>| BillDraft {
+			extras,
+			..bill(
+				&format!("FZB{k:04}"),
+				LANDLORD,
+				BillAmount::Exact {
+					amount: bill_amount(*k),
+				},
+				monthly("2026-12-01", None),
+				Some(RENT),
+				false,
+			)
+		};
+		match plan {
+			RulePlan::Create(draft) => {
+				if let Ok(change) = session.perform(rule_command(draft)) {
+					saved.push((*k, plan.clone(), created(&change, EntityKind::Rule)));
+				}
+			}
+			RulePlan::CreateThenEdit(first, second) => {
+				let Ok(change) = session.perform(rule_command(first)) else {
+					continue;
+				};
+				let id = created(&change, EntityKind::Rule);
+				let edited = session.perform(Command::EditRule {
+					rule_id: id.clone(),
+					draft: second.clone(),
+				});
+				let kept = if edited.is_ok() {
+					plan.clone()
+				} else {
+					RulePlan::Create(first.clone())
+				};
+				saved.push((*k, kept, id));
+			}
+			RulePlan::BillWithExtras(extras) => {
+				let made = session.perform(Command::CreateBill {
+					bill_id: Some(bill_id.clone()),
+					bill: landlord(Some(extras.clone())),
+				});
+				if made.is_ok() {
+					bills.push((*k, plan.clone(), bill_id));
+				}
+			}
+			RulePlan::BillThenExtras(extras) => {
+				create(&session, &bill_id, landlord(None));
+				let edited = session.perform(Command::EditBill {
+					bill_id: bill_id.clone(),
+					bill: landlord(Some(extras.clone())),
+				});
+				if edited.is_ok() {
+					bills.push((*k, plan.clone(), bill_id));
+				}
+			}
+		}
+	}
+	let zip = scratch.join(&format!("{name}.zip"));
+	export(&session, &zip);
+	session.close().unwrap();
+	if !bills.is_empty() {
+		let dump = actual_reads(oracle, &zip, "2026-11-05");
+		for (k, plan, bill_id) in bills {
+			let schedule = rows(&dump, "schedules")
+				.iter()
+				.find(|row| row["id"] == json!(bill_id))
+				.unwrap();
+			saved.push((k, plan, schedule["rule"].as_str().unwrap().to_owned()));
+		}
+	}
+	(zip, saved)
+}
+
+/// Each bill's own amount, so a bill's payment matches that bill alone.
+fn bill_amount(k: usize) -> i64 {
+	-165_000 - k as i64
+}
+
+/// The plan with only the conditions that pick its own row, so in one batch
+/// no other rule's actions land on that row and undo what broke it.
+fn on_own_row(plan: &RulePlan) -> RulePlan {
+	let own = |draft: &RuleDraft| RuleDraft {
+		conditions: draft.conditions[..1].to_vec(),
+		..draft.clone()
+	};
+	let bare = |extras: &veritas_ffi::BillExtras| veritas_ffi::BillExtras {
+		conditions: Vec::new(),
+		..extras.clone()
+	};
+	match plan {
+		RulePlan::Create(draft) => RulePlan::Create(own(draft)),
+		RulePlan::CreateThenEdit(first, second) => {
+			RulePlan::CreateThenEdit(own(first), own(second))
+		}
+		RulePlan::BillWithExtras(extras) => RulePlan::BillWithExtras(bare(extras)),
+		RulePlan::BillThenExtras(extras) => RulePlan::BillThenExtras(bare(extras)),
+	}
+}
+
+/// Actual adds one row each plan matches, all in one op; `Err` is its error.
+fn plans_add(
+	oracle: &Path,
+	scratch: &Scratch,
+	zip: &Path,
+	plans: &[(usize, RulePlan)],
+	label: &str,
+) -> Result<(), String> {
+	let rows: Vec<Value> = plans
+		.iter()
+		.map(|(k, plan)| match plan {
+			RulePlan::Create(_) | RulePlan::CreateThenEdit(..) => {
+				json!({"date": "2026-11-05", "amount": -5_000, "imported_payee": format!("FZR{k:04}"), "notes": "seed"})
+			}
+			_ => json!({"date": "2026-12-01", "amount": bill_amount(*k), "payee": LANDLORD, "imported_payee": format!("FZB{k:04}")}),
+		})
+		.collect();
+	let ops = scratch.join(&format!("{label}.ops.json"));
+	std::fs::write(&ops, json!({"version": 1, "ops": [{"op": "addTransactions", "account": CHECKING, "transactions": rows}]}).to_string()).unwrap();
+	let after = scratch.join(&format!("{label}-after.zip"));
+	let output = children::output(
+		std::process::Command::new("node")
+			.current_dir(oracle)
+			.arg("src/main.ts")
+			.args([
+				"apply",
+				&text(zip),
+				&text(&ops),
+				"--out",
+				&text(&after),
+				"--today",
+				"2026-12-01",
+				"--seed",
+				"77",
+			]),
+	)
+	.expect("node runs");
+	let _ = std::fs::remove_file(&ops);
+	if output.status.success() {
+		let _ = std::fs::remove_file(&after);
+		Ok(())
+	} else {
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		Err(stderr
+			.lines()
+			.find(|line| line.contains("Op #"))
+			.unwrap_or(&stderr)
+			.to_owned())
+	}
+}
+
+#[test]
+fn no_fuzzed_rule_or_bill_veritas_saves_stops_actual_loading_it_or_adding_its_rows() {
+	// Every rule-writing path at once: rules created, rules edited, bills
+	// created with extra settings and bills given them later, from Actual's
+	// own field and operator tables with values at and past the edges. For
+	// each one that saves, Actual must load the rule and add a row it matches.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("rule-fuzz");
+	let seed: u64 = std::env::var("VERITAS_FUZZ_SEED")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(6_239);
+	let count: usize = std::env::var("VERITAS_FUZZ_COUNT")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(1_500)
+		.min(5_000);
+	let choices = veritas_ffi::rule_choices().unwrap();
+	let group = {
+		let session = import(&scratch, &small_zip(), "group");
+		see(&session, "2026-11-05");
+		let month = veritas_ffi::parse_month("2026-11".to_owned()).unwrap();
+		let group = session
+			.budget_month(month, "2026-11-05".to_owned())
+			.unwrap()
+			.groups
+			.into_iter()
+			.find(|group| !group.is_income)
+			.unwrap()
+			.id;
+		session.close().unwrap();
+		group
+	};
+	let mut random = FuzzRandom(seed);
+	let plans: Vec<(usize, RulePlan)> = (0..count)
+		.map(|k| (k, fuzz_rule_plan(&mut random, &choices, &group, k)))
+		.collect();
+	let (zip, saved) = save_plans(&oracle, &scratch, "all", &plans);
+	eprintln!(
+		"seed {seed}: {} plans, Veritas saved {}",
+		plans.len(),
+		saved.len()
+	);
+
+	let mut problems = Vec::new();
+	let mut ids: Vec<String> = saved.iter().map(|(_, _, id)| id.clone()).collect();
+	loop {
+		let file = scratch.join("rule-ids.json");
+		std::fs::write(&file, json!(ids).to_string()).unwrap();
+		let output = children::output(
+			std::process::Command::new("node")
+				.current_dir(&oracle)
+				.arg("src/main.ts")
+				.args([
+					"rule-matches",
+					&text(&zip),
+					&text(&file),
+					"--today",
+					"2026-12-01",
+				]),
+		)
+		.expect("node runs");
+		if output.status.success() {
+			break;
+		}
+		let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+		let dropped = ids
+			.iter()
+			.find(|id| stderr.contains(&format!("Rule {id} isn't loaded")))
+			.cloned();
+		let Some(dropped) = dropped else {
+			panic!("Actual's rule search failed: {stderr}")
+		};
+		let plan = &saved.iter().find(|(_, _, id)| *id == dropped).unwrap().1;
+		problems.push(format!("Actual drops the rule of {plan:?}"));
+		ids.retain(|id| *id != dropped);
+	}
+
+	let resave = |label: &str, plans: &[(usize, RulePlan)]| {
+		let (zip, saved) = save_plans(&oracle, &scratch, label, plans);
+		let saved: Vec<(usize, RulePlan)> =
+			saved.into_iter().map(|(k, plan, _)| (k, plan)).collect();
+		let added = plans_add(&oracle, &scratch, &zip, &saved, label);
+		(saved, added)
+	};
+	let own_rows: Vec<(usize, RulePlan)> = saved
+		.iter()
+		.map(|(k, plan, _)| (*k, on_own_row(plan)))
+		.collect();
+	let mut live = own_rows;
+	for round in 0..20 {
+		let (kept, added) = resave(&format!("add-{round}"), &live);
+		live = kept;
+		let Err(error) = added else {
+			break;
+		};
+		let mut suspects = live.clone();
+		let mut step = 0;
+		while suspects.len() > 1 {
+			let half = suspects.split_off(suspects.len() / 2);
+			if resave(&format!("bisect-{round}-{step}"), &suspects)
+				.1
+				.is_ok()
+			{
+				suspects = half;
+			}
+			step += 1;
+		}
+		let culprit = suspects.pop().unwrap();
+		problems.push(format!(
+			"Actual can't add a row for {:?}: {error}",
+			culprit.1
+		));
+		live.retain(|(k, _)| *k != culprit.0);
+	}
+	assert!(
+		problems.is_empty(),
+		"Veritas saved these, and Actual can't use them: {problems:#?}"
+	);
 }
