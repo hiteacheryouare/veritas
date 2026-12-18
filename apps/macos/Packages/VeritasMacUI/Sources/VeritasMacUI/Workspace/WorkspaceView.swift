@@ -104,13 +104,13 @@ struct WorkspaceView: View {
 					.motionTransition(.reveal)
 			}
 			if let problem = model.settings?.backup.lastProblem {
-				NoticeBanner(symbol: "exclamationmark.triangle", message: BackupWords.lastBackupFailed(problem), actionTitle: "Show settings") {
+				NoticeBanner(symbol: "exclamationmark.triangle", message: BackupWords.lastBackupFailed(problem), actionTitle: BackupWords.showSettings) {
 					model.go(to: .screen(.settings))
 				}
 				.accessibilityIdentifier("backupBanner")
 				.motionTransition(.reveal)
 			} else if let note = model.settings?.backup.lastNote {
-				NoticeBanner(symbol: "exclamationmark.triangle", message: note, actionTitle: "Show settings") {
+				NoticeBanner(symbol: "exclamationmark.triangle", message: note, actionTitle: BackupWords.showSettings) {
 					model.go(to: .screen(.settings))
 				}
 				.accessibilityIdentifier("backupBanner")

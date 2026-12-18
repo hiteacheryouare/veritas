@@ -4,6 +4,7 @@ public enum BackupWords {
 	public static let folderBannerAction = "Choose folder"
 	public static let folderUnavailable = "The backup folder isn't available. Connect it, or choose another folder."
 	public static let defaultFolderName = "Veritas Backups"
+	public static let showSettings = "Show settings"
 
 	public static func lastBackupFailed(_ problem: String) -> String {
 		"The last backup failed. \(problem)"
