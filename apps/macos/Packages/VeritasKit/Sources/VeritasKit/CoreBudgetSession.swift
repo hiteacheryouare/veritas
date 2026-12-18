@@ -407,7 +407,8 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			folder: state.backupFolder.map { URL(filePath: $0, directoryHint: .isDirectory) },
 			lastAt: CoreTime.date(state.lastBackup?.at),
 			lastFile: state.lastBackup?.file,
-			lastProblem: state.lastBackup?.problem
+			lastProblem: state.lastBackup?.problem,
+			lastNote: state.lastBackup?.note
 		)
 	}
 
@@ -1175,6 +1176,11 @@ final class CommandGate: @unchecked Sendable {
 
 	var inFlight: Int {
 		lock.withLock { running }
+	}
+
+	/// How far the long reads under way have got, in cancel checks made.
+	var readChecks: [UInt64] {
+		lock.withLock { cancellable.values.map { $0.checksMade() } }
 	}
 }
 

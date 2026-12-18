@@ -2765,7 +2765,7 @@ pub(crate) mod tests {
 		let november = veritas_domain::YearMonth::new(2026, 11).unwrap();
 		core.call(|session| {
 			session.with_classification(|data, kinds| {
-				crate::reports::net_profit_report(data, kinds, november, november)
+				crate::reports::net_profit_report(data, kinds, november, november, &|| false)
 			})
 		})
 		.unwrap()

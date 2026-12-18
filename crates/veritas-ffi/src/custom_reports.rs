@@ -683,9 +683,8 @@ impl Session {
 		let core = self.core.clone();
 		run(&cancel, move |cancel| {
 			core.pin_today(&today)?;
-			core.report(cancel, |budget, _| {
-				let stop = || cancel.is_cancelled();
-				view_until(budget, &stored(budget, &id)?, civil_date(&today)?, &stop)
+			core.report_until(cancel, |budget, _, stop| {
+				view_until(budget, &stored(budget, &id)?, civil_date(&today)?, stop)
 			})
 		})
 		.await
@@ -702,10 +701,9 @@ impl Session {
 		let core = self.core.clone();
 		run(&cancel, move |cancel| {
 			core.pin_today(&today)?;
-			core.report(cancel, |budget, _| {
+			core.report_until(cancel, |budget, _, stop| {
 				let today = civil_date(&today)?;
-				let stop = || cancel.is_cancelled();
-				view_until(budget, &previewed(budget, &settings, today)?, today, &stop)
+				view_until(budget, &previewed(budget, &settings, today)?, today, stop)
 			})
 		})
 		.await

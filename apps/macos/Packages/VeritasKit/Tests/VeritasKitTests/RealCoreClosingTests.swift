@@ -94,8 +94,8 @@ struct RealCoreClosingTests {
 				trimIntervals: false, conditions: [], conditionsOr: false
 			)
 			let preview = Task { try await session.previewCustomReport(settings, today: "2026-12-17") }
-			await eventually { session.gate.inFlight == 1 }
-			try await Task.sleep(for: .seconds(1))
+			await eventually { session.gate.readChecks.contains { $0 > 0 } }
+			#expect(session.gate.readChecks.contains { $0 > 0 }, "the report is inside its evaluation")
 
 			let started = ContinuousClock.now
 			await workspace.closeBudget()

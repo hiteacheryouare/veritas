@@ -8,8 +8,11 @@
 - **v66:** Follow-ups to D85 Phase B (docs/adr/D85-native-store.md, part 2c). Additive: every new record field has a default.
   - `BackupInfo.folder: String?` (default `nil`) is the budget's backup folder the run used, when it found or made one, whether or not a file landed.
   - `BackupInfo.renamedFrom: String?` (default `nil`) is where that folder was before the run followed the budget's rename (a case-only rename included). The shell moves the `.veritas` copies it remembers from that folder to `folder`, and from no other.
-  - A budget's backup folder is found by its marker as before. When more than one folder in the backup folder carries the budget's marker (a Finder duplicate), the one still named for the marker (`{name}`, or `{name} N`) is used, and the other is never renamed or pruned.
+  - `BackupInfo.note: String?` (default `nil`) is something to tell the person about a run that went through. Today it says that several folders hold the budget's backups, so the run deleted nothing. `state().lastBackup.note` carries it until the next run.
+  - A budget's backup folder is chosen by identity, not by name. The core records the folder's inode in the working copy's folder (`backup-folder-id`) when a run is sure of it, and later runs use that folder wherever it is and whatever it's called. A Finder duplicate, Keep Both or iCloud copy carries the marker but never that identity. With no recorded folder, the only marked folder is used. With several, the run writes into the one holding the newest backup, renames, prunes and sweeps nothing, and sets `note`.
   - A rename that only changes case (`Home` to `HOME`) renames the folder and its files in place on a case-insensitive volume, instead of moving them to `HOME 2`.
+  - A cancelled report stops mid-way: `customReport`, `previewCustomReport`, `netProfit`, `netWorth` and `cashFlow` ask the token before each item or month, and return `Cancelled`. The other reports ask once they hold the budget.
+  - `CancelToken.checksMade() -> UInt64` is how many times the work has asked the token as it went. More than none means it got past its start. Tests wait on it.
 <!-- v66 end -->
 <!-- v63 begin (D85 Phase C, D88: native model and asset valuations) -->
 - **v63:** The Veritas-shaped native model (D85 Phase C) and asset valuations (D88, `docs/finance/valuations.md`). Built on v62. Additive: every new record field has a default, and `schema_version` stays.

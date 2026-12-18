@@ -11,15 +11,19 @@ mod support;
 
 use std::collections::BTreeMap;
 
+use std::cell::Cell;
 use support::household::*;
 use support::*;
+
 use veritas_domain::{
-	AccountId, BudgetData, CategoryGroupId, CategoryMeta, Money, PayeeId, TransactionId, YearMonth,
+	AccountId, BudgetData, CategoryGroupId, CategoryMeta, CoreError, Money, PayeeId, TransactionId,
+	YearMonth,
 };
 use veritas_reports::{
 	Bucket, Classification, NetProfit, NodeKind, Period, Sankey, Section, account_balances,
-	balance_sheet, cash_flow, cash_flow_by_month, detail_csv, months, net_profit,
-	net_profit_by_month, net_worth_by_month, owners_equity, sankey, summary_csv, tax_summary,
+	balance_sheet, cash_flow, cash_flow_by_month, cash_flow_by_month_until, detail_csv, months,
+	net_profit, net_profit_by_month, net_profit_by_month_until, net_worth_by_month,
+	net_worth_by_month_until, owners_equity, sankey, summary_csv, tax_summary,
 };
 
 const UNCATEGORIZED: &str = "(uncategorized)";
@@ -957,5 +961,47 @@ fn cls_12_21_item_10_a_yen_tax_summary_counts_the_stored_integer_at_2_decimals()
 	assert_eq!(
 		veritas_engine::currency_text(medical.total, &book.budget.format),
 		"¥500"
+	);
+}
+
+#[test]
+fn the_monthly_reports_stop_between_months_when_asked() {
+	let house = household_2027();
+	let classification = house.book.classify();
+	let (budget, first, last) = (&house.book.budget, ym("2027-02"), ym("2027-12"));
+	let asked = Cell::new(0);
+	let third = || {
+		asked.set(asked.get() + 1);
+		asked.get() == 3
+	};
+	let never = || false;
+
+	assert!(matches!(
+		net_profit_by_month_until(budget, &classification, first, last, &third),
+		Err(CoreError::Cancelled)
+	));
+	assert_eq!(asked.replace(0), 3);
+	assert!(matches!(
+		net_worth_by_month_until(budget, &classification, first, last, &third),
+		Err(CoreError::Cancelled)
+	));
+	assert_eq!(asked.replace(0), 3);
+	assert!(matches!(
+		cash_flow_by_month_until(budget, &classification, first, last, &third),
+		Err(CoreError::Cancelled)
+	));
+	assert_eq!(asked.replace(0), 3);
+
+	assert_eq!(
+		net_profit_by_month_until(budget, &classification, first, last, &never).unwrap(),
+		net_profit_by_month(budget, &classification, first, last).unwrap()
+	);
+	assert_eq!(
+		net_worth_by_month_until(budget, &classification, first, last, &never).unwrap(),
+		net_worth_by_month(budget, &classification, first, last).unwrap()
+	);
+	assert_eq!(
+		cash_flow_by_month_until(budget, &classification, first, last, &never).unwrap(),
+		cash_flow_by_month(budget, &classification, first, last).unwrap()
 	);
 }

@@ -47,11 +47,14 @@ pub use report_eval::{
 pub use report_query::{QueryRow, report_range, report_rows, transaction_date_bounds};
 pub use report_ranges::{EditorBounds, PickedEnd, picker_key, validate as validate_report_dates};
 pub use sankey::{Flow, Node, NodeKind, Sankey, sankey};
-pub use standard::{NetWorthPoint, net_profit_by_month, net_worth_by_month};
+pub use standard::{
+	NetWorthPoint, net_profit_by_month, net_profit_by_month_until, net_worth_by_month,
+	net_worth_by_month_until,
+};
 pub use statements::{
 	AccountGroupSection, BalanceSheet, CashFlow, IncomeStatement, OwnersEquity, SheetLine,
-	StatementGroup, TypeHeading, balance_sheet, cash_flow, cash_flow_by_month, income_statement,
-	owners_equity,
+	StatementGroup, TypeHeading, balance_sheet, cash_flow, cash_flow_by_month,
+	cash_flow_by_month_until, income_statement, owners_equity,
 };
 pub use tax::{
 	Bucket, BucketTotal, Direction, Source, TaxRow, TaxRowText, TaxSummary, detail_csv,

@@ -481,8 +481,9 @@ pub(crate) fn net_profit_report(
 	classification: &Classification,
 	first: YearMonth,
 	last: YearMonth,
+	stop: &dyn Fn() -> bool,
 ) -> Result<NetProfitReport, CoreError> {
-	let months = reports::net_profit_by_month(budget, classification, first, last)?;
+	let months = reports::net_profit_by_month_until(budget, classification, first, last, stop)?;
 	let total = reports::net_profit(budget, classification, months_period(first, last)?)?;
 	Ok(NetProfitReport {
 		months: months
@@ -530,9 +531,10 @@ pub(crate) fn net_worth_months(
 	classification: &Classification,
 	first: YearMonth,
 	last: YearMonth,
+	stop: &dyn Fn() -> bool,
 ) -> Result<Vec<NetWorthMonth>, CoreError> {
 	Ok(
-		reports::net_worth_by_month(budget, classification, first, last)?
+		reports::net_worth_by_month_until(budget, classification, first, last, stop)?
 			.into_iter()
 			.map(|point| NetWorthMonth {
 				month: point.month.into(),
@@ -951,6 +953,18 @@ impl<B: Backend> Core<B> {
 		cancel: &veritas_session::CancelToken,
 		read: impl FnOnce(&BudgetData, &Classification) -> Result<T, CoreError>,
 	) -> Result<T, FfiError> {
+		self.report_until(cancel, |budget, classification, _| {
+			read(budget, classification)
+		})
+	}
+
+	/// [`Self::report`] for a read that asks `stop` as it goes, so a cancel
+	/// stops it mid-way. Each ask is counted in the token's `checks_made`.
+	pub(crate) fn report_until<T>(
+		&self,
+		cancel: &veritas_session::CancelToken,
+		read: impl FnOnce(&BudgetData, &Classification, &dyn Fn() -> bool) -> Result<T, CoreError>,
+	) -> Result<T, FfiError> {
 		if cancel.is_cancelled() {
 			return Err(FfiError::Cancelled);
 		}
@@ -958,7 +972,9 @@ impl<B: Backend> Core<B> {
 			if cancel.is_cancelled() {
 				return Err(CoreError::Cancelled);
 			}
-			session.with_classification(read)
+			let stop = || cancel.check().is_err();
+			session
+				.with_classification(|budget, classification| read(budget, classification, &stop))
 		})
 	}
 }
@@ -976,12 +992,13 @@ impl Session {
 	) -> Result<NetProfitReport, FfiError> {
 		let core = self.core.clone();
 		run(&cancel, move |cancel| {
-			core.report(cancel, |budget, classification| {
+			core.report_until(cancel, |budget, classification, stop| {
 				net_profit_report(
 					budget,
 					classification,
 					year_month(first)?,
 					year_month(last)?,
+					stop,
 				)
 			})
 		})
@@ -1014,12 +1031,13 @@ impl Session {
 	) -> Result<Vec<NetWorthMonth>, FfiError> {
 		let core = self.core.clone();
 		run(&cancel, move |cancel| {
-			core.report(cancel, |budget, classification| {
+			core.report_until(cancel, |budget, classification, stop| {
 				net_worth_months(
 					budget,
 					classification,
 					year_month(first)?,
 					year_month(last)?,
+					stop,
 				)
 			})
 		})
@@ -1036,12 +1054,13 @@ impl Session {
 	) -> Result<Vec<CashFlowColumn>, FfiError> {
 		let core = self.core.clone();
 		run(&cancel, move |cancel| {
-			core.report(cancel, |budget, classification| {
-				Ok(reports::cash_flow_by_month(
+			core.report_until(cancel, |budget, classification, stop| {
+				Ok(reports::cash_flow_by_month_until(
 					budget,
 					classification,
 					year_month(first)?,
 					year_month(last)?,
+					stop,
 				)?
 				.iter()
 				.map(cash_flow_column)
@@ -1181,7 +1200,13 @@ mod tests {
 		let (_scratch, core) = imported("all-features");
 		let (month, range) = read(&core, |budget, classification| {
 			Ok((
-				net_profit_report(budget, classification, month(2026, 10), month(2026, 10))?,
+				net_profit_report(
+					budget,
+					classification,
+					month(2026, 10),
+					month(2026, 10),
+					&|| false,
+				)?,
 				net_profit_period(budget, classification, period("2026-10-01", "2026-10-31")?)?,
 			))
 		});
@@ -1233,7 +1258,13 @@ mod tests {
 	fn net_profit_columns_add_up_and_every_number_drills_to_its_rows() {
 		let (_scratch, core) = imported("all-features");
 		let report = read(&core, |budget, classification| {
-			net_profit_report(budget, classification, month(2026, 6), month(2026, 11))
+			net_profit_report(
+				budget,
+				classification,
+				month(2026, 6),
+				month(2026, 11),
+				&|| false,
+			)
 		});
 		assert_eq!(report.months.len(), 6);
 		assert_eq!(report.months[0].month, Some(month(2026, 6).into()));
@@ -1354,7 +1385,13 @@ mod tests {
 	fn net_worth_cash_flow_and_statements_tie_out() {
 		let (_scratch, core) = imported("all-features");
 		let (worth, flows, sheet, equity) = read(&core, |budget, classification| {
-			let worth = net_worth_months(budget, classification, month(2025, 11), month(2026, 11))?;
+			let worth = net_worth_months(
+				budget,
+				classification,
+				month(2025, 11),
+				month(2026, 11),
+				&|| false,
+			)?;
 			let flows = reports::cash_flow_by_month(
 				budget,
 				classification,
