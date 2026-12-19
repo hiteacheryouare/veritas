@@ -18,6 +18,7 @@ use crate::js;
 use crate::jsontext::{array_items, string, with_member, write_array, write_object};
 use crate::recur::Frequency;
 use crate::schedule::{next_date_from, upcoming_dates, validate_schedule_date};
+use crate::sentence::{before_actuals_end, in_actuals_range};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BillAmount {
@@ -330,6 +331,15 @@ impl Bill {
 		let raw: Value = serde_json::from_str(&self.date.to_json())
 			.map_err(|error| invalid(error.to_string()))?;
 		validate_schedule_date(&raw).map_err(invalid)?;
+		match &self.date {
+			BillDate::Once(date) => in_actuals_range(&date.to_string())?,
+			BillDate::Repeat(repeat) => {
+				before_actuals_end(&repeat.start.to_string())?;
+				if let RepeatEnd::OnDate(end) = &repeat.end {
+					in_actuals_range(&end.to_string())?;
+				}
+			}
+		}
 		// Actual's editor keeps a range's ends as typed
 		// (`BetweenAmountInput`, `dc/components/util/AmountInput.tsx:246-273`)
 		// and only orders them when it matches (`sortNumbers`,
@@ -1077,6 +1087,41 @@ mod tests {
 				.clears_schedule_run
 		);
 		assert!(rent().new_rule(&ScheduleId::new("s")).clears_schedule_run);
+	}
+
+	#[test]
+	fn a_bills_own_dates_keep_to_actuals_range_except_a_repeats_start() {
+		let today = day("2026-11-09");
+		let once = |text: &str| {
+			let mut bill = rent();
+			bill.date = BillDate::Once(day(text));
+			bill.validate(today)
+		};
+		assert!(once("2026-11-01").is_ok());
+		assert!(once("1995-01-01").is_ok());
+		assert!(once("2099-12-31").is_ok());
+		for text in ["1990-05-01", "1994-12-31", "2100-01-01"] {
+			assert!(
+				matches!(once(text), Err(CoreError::Invalid(message)) if message == "Veritas takes dates from 1995-01-01 to 2099-12-31."),
+				"{text}"
+			);
+		}
+		let repeat = |start: &str, end: RepeatEnd| {
+			let mut bill = rent();
+			if let BillDate::Repeat(repeat) = &mut bill.date {
+				repeat.start = day(start);
+				repeat.end = end;
+			}
+			bill.validate(today)
+		};
+		assert!(
+			repeat("1992-03-01", RepeatEnd::Never).is_ok(),
+			"a loan from 1992"
+		);
+		assert!(repeat("1992-03-01", RepeatEnd::OnDate(day("2099-12-31"))).is_ok());
+		assert!(repeat("2100-01-01", RepeatEnd::Never).is_err());
+		assert!(repeat("1989-01-15", RepeatEnd::OnDate(day("1990-06-15"))).is_err());
+		assert!(repeat("2026-01-01", RepeatEnd::OnDate(day("2100-01-01"))).is_err());
 	}
 
 	#[test]

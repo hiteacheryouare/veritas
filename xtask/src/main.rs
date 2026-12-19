@@ -602,8 +602,8 @@ const COLD_REPORTS: [(&str, f64); 7] = [
 /// Criterion runs each bench for many samples after a warm-up, and the gate
 /// reads its median, which one slow sample on a shared runner doesn't move.
 /// R-PERF-4 is the release-mode reports_perf and dashboard_perf tests, and
-/// D1's screen loads are screens_perf; each asserts its own budgets. Fails
-/// if any median is over its budget. It also runs the formula stack-margin
+/// D1's screen loads are screens_perf, which takes the fastest of seven
+/// runs; each asserts its own budgets. Fails if any median is over its budget. It also runs the formula stack-margin
 /// tests in release, the build the app ships, on a 512 KiB stack like
 /// Swift's secondary threads.
 fn perf() -> Result {

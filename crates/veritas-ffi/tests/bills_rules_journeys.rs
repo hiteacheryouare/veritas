@@ -5197,10 +5197,10 @@ fn fuzz_batch(
 		let file = scratch.join(&format!("{label}-{attempt}.ops.json"));
 		let out = scratch.join(&format!("{label}-{attempt}.zip"));
 		std::fs::write(&file, json!({"version": 1, "ops": ops}).to_string()).unwrap();
-		let output = children::output(
-			std::process::Command::new("/usr/bin/timeout")
+		let output = children::output_within(
+			std::process::Command::new("node")
 				.current_dir(oracle)
-				.args(["900", "node", "src/main.ts", "apply"])
+				.args(["src/main.ts", "apply"])
 				.args([
 					&text(base),
 					&text(&file),
@@ -5211,14 +5211,13 @@ fn fuzz_batch(
 					"--seed",
 					&(7_000 + attempt).to_string(),
 				]),
+			std::time::Duration::from_secs(900),
 		)
 		.expect("node runs");
 		let _ = std::fs::remove_file(&file);
-		assert_ne!(
-			output.status.code(),
-			Some(124),
-			"the oracle timed out on {label}"
-		);
+		let Some(output) = output else {
+			panic!("the oracle took over 900 s on {label}")
+		};
 		if output.status.success() {
 			let dump = actual_reads(oracle, &out, "2026-11-05");
 			let _ = std::fs::remove_file(&out);
@@ -6570,8 +6569,26 @@ fn fuzz_actions(
 enum RulePlan {
 	Create(RuleDraft),
 	CreateThenEdit(RuleDraft, RuleDraft),
-	BillWithExtras(veritas_ffi::BillExtras),
-	BillThenExtras(veritas_ffi::BillExtras),
+	BillWithExtras(BillDate, veritas_ffi::BillExtras),
+	BillThenExtras(BillDate, veritas_ffi::BillExtras),
+}
+
+/// Most bills fall due on the day their payment is added. The rest take
+/// their own dates from `FUZZ_DAYS`: once, a repeat's start or its end.
+fn fuzz_bill_date(random: &mut FuzzRandom) -> BillDate {
+	let day = |random: &mut FuzzRandom| random.pick(FUZZ_DAYS).to_string();
+	match random.below(10) {
+		0..=5 => monthly("2026-12-01", None),
+		6 => BillDate::Once { date: day(random) },
+		7 => monthly(&day(random), None),
+		_ => repeat(
+			&day(random),
+			1,
+			BillFrequency::Monthly,
+			None,
+			BillRepeatEnd::OnDate { date: day(random) },
+		),
+	}
 }
 
 fn fuzz_rule_draft(
@@ -6595,7 +6612,8 @@ fn fuzz_rule_draft(
 
 /// Rule plan `k` matches the row whose imported payee is `FZR{k}`: its
 /// conditions are joined with "or" and one of them is that payee. Bill `k`
-/// matches the landlord's payment on 2026-12-01 of its own amount. Half the
+/// matches the landlord's payment of its own amount, on 2026-12-01 unless it
+/// drew its own dates. Half the
 /// bills get a date condition, since a month or year there is easy to get
 /// wrong.
 fn fuzz_rule_plan(
@@ -6630,10 +6648,11 @@ fn fuzz_rule_plan(
 				actions: fuzz_actions(random, choices, group),
 				conditions_op: RuleConditionsOp::And,
 			};
+			let date = fuzz_bill_date(random);
 			if random.chance(50) {
-				RulePlan::BillWithExtras(extras)
+				RulePlan::BillWithExtras(date, extras)
 			} else {
-				RulePlan::BillThenExtras(extras)
+				RulePlan::BillThenExtras(date, extras)
 			}
 		}
 	}
@@ -6657,7 +6676,7 @@ fn save_plans(
 			draft: draft.clone(),
 		};
 		let bill_id = format!("fzb-{k}");
-		let landlord = |extras: Option<veritas_ffi::BillExtras>| BillDraft {
+		let landlord = |date: &BillDate, extras: Option<veritas_ffi::BillExtras>| BillDraft {
 			extras,
 			..bill(
 				&format!("FZB{k:04}"),
@@ -6665,9 +6684,9 @@ fn save_plans(
 				BillAmount::Exact {
 					amount: bill_amount(*k),
 				},
-				monthly("2026-12-01", None),
+				date.clone(),
 				Some(RENT),
-				false,
+				true,
 			)
 		};
 		match plan {
@@ -6692,20 +6711,26 @@ fn save_plans(
 				};
 				saved.push((*k, kept, id));
 			}
-			RulePlan::BillWithExtras(extras) => {
+			RulePlan::BillWithExtras(date, extras) => {
 				let made = session.perform(Command::CreateBill {
 					bill_id: Some(bill_id.clone()),
-					bill: landlord(Some(extras.clone())),
+					bill: landlord(date, Some(extras.clone())),
 				});
 				if made.is_ok() {
 					bills.push((*k, plan.clone(), bill_id));
 				}
 			}
-			RulePlan::BillThenExtras(extras) => {
-				create(&session, &bill_id, landlord(None));
+			RulePlan::BillThenExtras(date, extras) => {
+				let made = session.perform(Command::CreateBill {
+					bill_id: Some(bill_id.clone()),
+					bill: landlord(date, None),
+				});
+				if made.is_err() {
+					continue;
+				}
 				let edited = session.perform(Command::EditBill {
 					bill_id: bill_id.clone(),
-					bill: landlord(Some(extras.clone())),
+					bill: landlord(date, Some(extras.clone())),
 				});
 				if edited.is_ok() {
 					bills.push((*k, plan.clone(), bill_id));
@@ -6750,12 +6775,17 @@ fn on_own_row(plan: &RulePlan) -> RulePlan {
 		RulePlan::CreateThenEdit(first, second) => {
 			RulePlan::CreateThenEdit(own(first), own(second))
 		}
-		RulePlan::BillWithExtras(extras) => RulePlan::BillWithExtras(bare(extras)),
-		RulePlan::BillThenExtras(extras) => RulePlan::BillThenExtras(bare(extras)),
+		RulePlan::BillWithExtras(date, extras) => {
+			RulePlan::BillWithExtras(date.clone(), bare(extras))
+		}
+		RulePlan::BillThenExtras(date, extras) => {
+			RulePlan::BillThenExtras(date.clone(), bare(extras))
+		}
 	}
 }
 
-/// Actual adds one row each plan matches, all in one op; `Err` is its error.
+/// Actual adds one row each plan matches, all in one op, then runs the
+/// bills the way it does when a budget opens; `Err` is its error.
 fn plans_add(
 	oracle: &Path,
 	scratch: &Scratch,
@@ -6773,7 +6803,7 @@ fn plans_add(
 		})
 		.collect();
 	let ops = scratch.join(&format!("{label}.ops.json"));
-	std::fs::write(&ops, json!({"version": 1, "ops": [{"op": "addTransactions", "account": CHECKING, "transactions": rows}]}).to_string()).unwrap();
+	std::fs::write(&ops, json!({"version": 1, "ops": [{"op": "addTransactions", "account": CHECKING, "transactions": rows}, {"op": "openBudgetSchedules"}]}).to_string()).unwrap();
 	let after = scratch.join(&format!("{label}-after.zip"));
 	let output = children::output(
 		std::process::Command::new("node")
@@ -6811,7 +6841,8 @@ fn no_fuzzed_rule_or_bill_veritas_saves_stops_actual_loading_it_or_adding_its_ro
 	// Every rule-writing path at once: rules created, rules edited, bills
 	// created with extra settings and bills given them later, from Actual's
 	// own field and operator tables with values at and past the edges. For
-	// each one that saves, Actual must load the rule and add a row it matches.
+	// each one that saves, Actual must load the rule, add a row it matches and
+	// run its bills, which post themselves.
 	let Some(oracle) = oracle() else { return };
 	let scratch = Scratch::new("rule-fuzz");
 	let seed: u64 = std::env::var("VERITAS_FUZZ_SEED")
@@ -6916,7 +6947,7 @@ fn no_fuzzed_rule_or_bill_veritas_saves_stops_actual_loading_it_or_adding_its_ro
 		}
 		let culprit = suspects.pop().unwrap();
 		problems.push(format!(
-			"Actual can't add a row for {:?}: {error}",
+			"Actual can't add a row or run the bills for {:?}: {error}",
 			culprit.1
 		));
 		live.retain(|(k, _)| *k != culprit.0);
@@ -6925,4 +6956,97 @@ fn no_fuzzed_rule_or_bill_veritas_saves_stops_actual_loading_it_or_adding_its_ro
 		problems.is_empty(),
 		"Veritas saved these, and Actual can't use them: {problems:#?}"
 	);
+}
+
+#[test]
+fn a_bill_veritas_saves_never_stops_actuals_schedule_run() {
+	// schema-helpers.ts:25-31: Actual's database refuses a date before
+	// 1995-01-01, so posting an auto-post bill due on such a day throws, and
+	// advanceSchedulesService (schedules/app.ts:687) rethrows it on every sync.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("bill-own-date-run");
+	let cases = [
+		(
+			"control: once 2026-11-01",
+			BillDate::Once {
+				date: "2026-11-01".to_owned(),
+			},
+		),
+		(
+			"once 1990-05-01",
+			BillDate::Once {
+				date: "1990-05-01".to_owned(),
+			},
+		),
+		(
+			"monthly 1989-01-15 to 1990-06-15",
+			repeat(
+				"1989-01-15",
+				1,
+				BillFrequency::Monthly,
+				None,
+				BillRepeatEnd::OnDate {
+					date: "1990-06-15".to_owned(),
+				},
+			),
+		),
+	];
+	let mut problems = Vec::new();
+	for (n, (label, date)) in cases.into_iter().enumerate() {
+		let session = import(&scratch, &small_zip(), &format!("run-{n}"));
+		see(&session, "2026-11-04");
+		let saved = session.perform(Command::CreateBill {
+			bill_id: Some("rent".to_owned()),
+			bill: bill(
+				"Rent",
+				LANDLORD,
+				BillAmount::Exact { amount: -165_000 },
+				date,
+				Some(RENT),
+				true,
+			),
+		});
+		if saved.is_err() {
+			session.close().unwrap();
+			continue;
+		}
+		let ours = scratch.join(&format!("run-{n}.zip"));
+		export(&session, &ours);
+		session.close().unwrap();
+		let ops = scratch.join(&format!("run-{n}.ops.json"));
+		std::fs::write(
+			&ops,
+			json!({"version": 1, "ops": [{"op": "openBudgetSchedules"}]}).to_string(),
+		)
+		.unwrap();
+		let after = scratch.join(&format!("run-{n}-after.zip"));
+		let output = children::output(
+			std::process::Command::new("node")
+				.current_dir(&oracle)
+				.arg("src/main.ts")
+				.args([
+					"apply",
+					&text(&ours),
+					&text(&ops),
+					"--out",
+					&text(&after),
+					"--today",
+					"2026-11-05",
+					"--seed",
+					&(140 + n).to_string(),
+				]),
+		)
+		.expect("node runs");
+		if !output.status.success() {
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			problems.push(format!(
+				"{label}: {}",
+				stderr
+					.lines()
+					.find(|line| line.contains("Error"))
+					.unwrap_or_default()
+			));
+		}
+	}
+	assert!(problems.is_empty(), "{problems:#?}");
 }

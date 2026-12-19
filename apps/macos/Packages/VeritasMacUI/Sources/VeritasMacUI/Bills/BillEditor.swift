@@ -348,7 +348,11 @@ struct BillEditor: View {
 			}
 			divider
 			LabeledRow(editing.repeats ? "Starts" : "Date") {
-				datePicker(Binding(get: { editing.firstDate }, set: { editing.firstDate = $0 }), identifier: "billEditor.date")
+				datePicker(
+					Binding(get: { editing.firstDate }, set: { editing.firstDate = $0 }),
+					in: editing.repeats ? Self.startDates : Self.dueDates,
+					identifier: "billEditor.date"
+				)
 			}
 			if let rule = editing.rule {
 				divider
@@ -422,7 +426,7 @@ struct BillEditor: View {
 				countField(Binding(get: { count }, set: { editing.rule?.end = .afterOccurrences(count: $0) }), identifier: "billEditor.endCount")
 				Text(count == 1 ? "time" : "times").foregroundStyle(.textSecondary)
 			case .onDate(let date):
-				datePicker(Binding(get: { date }, set: { editing.rule?.end = .onDate(date: $0) }), identifier: "billEditor.endDate")
+				datePicker(Binding(get: { date }, set: { editing.rule?.end = .onDate(date: $0) }), in: Self.dueDates, identifier: "billEditor.endDate")
 			case .never:
 				EmptyView()
 			}
@@ -451,10 +455,17 @@ struct BillEditor: View {
 		Divider().padding(.leading, Spacing.s4)
 	}
 
-	private func datePicker(_ text: Binding<String>, identifier: String) -> some View {
+	/// The core's range for a bill's dates (bills.md BL-4). A repeat may
+	/// start earlier, as a loan from 1992 does.
+	private static let lastDate = CivilDate.date("2099-12-31") ?? .distantFuture
+	private static let dueDates = (CivilDate.date("1995-01-01") ?? .distantPast)...lastDate
+	private static let startDates = Date.distantPast...lastDate
+
+	private func datePicker(_ text: Binding<String>, in range: ClosedRange<Date>, identifier: String) -> some View {
 		DatePicker(
 			"Date",
 			selection: Binding(get: { CivilDate.date(text.wrappedValue) ?? AppClock.shared.now }, set: { text.wrappedValue = CivilDate.text($0) }),
+			in: range,
 			displayedComponents: .date
 		)
 		.veritasDatePicker()
