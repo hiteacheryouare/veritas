@@ -508,3 +508,143 @@ fn a_budget_whose_name_holds_root_keeps_its_folder_record() {
 	assert_eq!(back_up(&mut session, "2026-12-11").problem, None);
 	assert_unchanged(&copy, &archive);
 }
+
+const NOT_STEADY: &str = "Veritas doesn't delete old backups automatically on the disk Backups is on. This backup went into Household archive. Delete old backups there yourself when you no longer need them.";
+
+fn move_tree(from: &Path, to: &Path) {
+	std::fs::create_dir_all(to).unwrap();
+	for name in support::entries(from) {
+		std::fs::copy(from.join(&name), to.join(&name)).unwrap();
+	}
+	// Finder's ._ files on exFAT can make the first pass find it not empty.
+	let gone = (0..10).any(|_| std::fs::remove_dir_all(from).is_ok() || !from.exists());
+	assert!(gone, "{from:?} is still there");
+}
+
+fn inode(path: &Path) -> u64 {
+	std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(path).unwrap())
+}
+
+/// Everything `folder` held is still there, byte for byte, and all it gained
+/// is the backup made on `day`, with the `._` files exFAT keeps beside them.
+fn assert_kept(folder: &Path, before: &BTreeMap<String, Vec<u8>>, day: &str) {
+	let now = contents(folder);
+	let changed: Vec<&String> = before
+		.iter()
+		.filter(|(file, bytes)| now.get(*file) != Some(bytes))
+		.map(|(file, _)| file)
+		.collect();
+	let added: Vec<&String> = now
+		.keys()
+		.filter(|file| !before.contains_key(*file) && !file.starts_with("._"))
+		.collect();
+	assert!(changed.is_empty(), "{folder:?} lost or changed {changed:?}");
+	assert_eq!(
+		added,
+		[
+			&format!("{day}-Household.veritas"),
+			&format!("{day}-Household.zip")
+		]
+	);
+}
+
+#[test]
+fn an_archive_put_back_on_an_exfat_stick_is_never_taken_for_the_folder_moved_off_it() {
+	// exFAT numbers a folder by where its entry sits in the directory, so a
+	// folder made where a deleted one was gets the deleted one's inode. The
+	// person moves the budget's folder off the stick, ejects it, and later
+	// puts an archive copy of the backups back on it. exFAT doesn't support
+	// persistent IDs, so nothing on it is ever recorded or pruned.
+	let root = TempDir::new("backup-identity-exfat-slot");
+	let stick = root.path().join("stick.dmg");
+	hdiutil(
+		&[
+			"create", "-quiet", "-size", "64m", "-fs", "ExFAT", "-volname", "STICK", "-o",
+		],
+		&[&stick],
+	);
+	let volume = root.path().join("Volumes/STICK");
+	let backups = volume.join("Backups");
+	let on_the_mac = root.path().join("On the Mac");
+	std::fs::create_dir(&on_the_mac).unwrap();
+	let mut session;
+	let moved;
+	{
+		let _stick = plug(&stick, &volume);
+		std::fs::create_dir(&backups).unwrap();
+		session = household(&root, &backups);
+		back_up_days(&mut session, "2026-11-01", "2026-12-10");
+		archive_copy(
+			&backups.join("Household"),
+			&on_the_mac.join("Household archive"),
+		);
+		moved = inode(&backups.join("Household"));
+		move_tree(&backups.join("Household"), &on_the_mac.join("Household"));
+	}
+	assert!(!root.path().join("budget/backup-folder-id").exists());
+	// Whether the archive lands in the freed entry depends on whether a
+	// Finder ._ file got there first, so the person may plug it in again.
+	let archive = backups.join("Household archive");
+	let mut plugged = None;
+	for _ in 0..8 {
+		let stick = plug(&stick, &volume);
+		if archive.exists() {
+			std::fs::remove_dir_all(&archive).unwrap();
+		}
+		finder_copy(&on_the_mac.join("Household archive"), &archive);
+		if inode(&archive) == moved {
+			plugged = Some(stick);
+			break;
+		}
+	}
+	assert!(
+		plugged.is_some(),
+		"the archive never took the moved folder's entry"
+	);
+	let before = contents(&archive);
+
+	let last = back_up(&mut session, "2026-12-11");
+
+	assert_eq!(last.problem, None);
+	assert_kept(&archive, &before, "2026-12-11");
+	assert!(last.pruned_document_days.is_empty());
+	assert_eq!(last.note.as_deref(), Some(NOT_STEADY));
+	assert!(!root.path().join("budget/backup-folder-id").exists());
+}
+
+/// A shell that names the volume but can't say whether it supports
+/// persistent IDs.
+struct UuidOnly;
+
+impl veritas_session::VolumeIds for UuidOnly {
+	fn volume_id(&self, root: &Path) -> Option<String> {
+		support::ByUuid.volume_id(root)
+	}
+
+	fn supports_persistent_ids(&self, _root: &Path) -> Option<bool> {
+		None
+	}
+}
+
+#[test]
+fn without_word_of_persistent_ids_nothing_is_ever_pruned_or_recorded() {
+	let root = TempDir::new("backup-identity-no-persistent-ids");
+	let backups = root.path().join("Backups");
+	std::fs::create_dir(&backups).unwrap();
+	let mut session = household(&root, &backups);
+	session.set_volume_ids(Some(std::sync::Arc::new(UuidOnly)));
+
+	let first = back_up(&mut session, "2026-11-01");
+	back_up_days(&mut session, "2026-11-02", "2026-12-10");
+	let last = back_up(&mut session, "2026-12-11");
+
+	let note = "Veritas doesn't delete old backups automatically on the disk Backups is on. This backup went into Household. Delete old backups there yourself when you no longer need them.";
+	let documents = entries(&backups.join("Household"))
+		.into_iter()
+		.filter(|file| file.ends_with(".veritas"))
+		.count();
+	assert_eq!(documents, 41, "every day's copy is kept");
+	assert_eq!((first.problem, first.note.as_deref()), (None, Some(note)));
+	assert_eq!((last.problem, last.note.as_deref()), (None, Some(note)));
+	assert!(!root.path().join("budget/backup-folder-id").exists());
+}

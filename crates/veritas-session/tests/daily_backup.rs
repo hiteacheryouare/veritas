@@ -304,9 +304,15 @@ fn old_backups_are_pruned_after_a_run_and_other_files_never_are() {
 		name: _,
 	} = setup("daily-prune");
 	let id = session.document_header().unwrap().budget_id;
-	let folder = veritas_session::budget_folder(&backups, "Household", &id, None, true)
-		.unwrap()
-		.unwrap();
+	let folder = veritas_session::budget_folder(
+		&backups,
+		"Household",
+		&id,
+		&veritas_session::Volume::Unnamed,
+		true,
+	)
+	.unwrap()
+	.unwrap();
 	let mut stale = Vec::new();
 	for offset in 0..60u32 {
 		let date = day("2026-10-01") + chrono::Days::new(u64::from(offset));

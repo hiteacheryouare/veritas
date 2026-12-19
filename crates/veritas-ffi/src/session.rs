@@ -32,12 +32,13 @@ pub trait ChangeListener: Send + Sync {
 
 type Subscribers = Mutex<Vec<(u64, Arc<dyn ChangeListener>)>>;
 
-/// Implemented in Swift: the UUID of the volume `path` is on, or nil when
-/// the system gives none. Backup runs call it off the main thread, without
-/// the session held.
+/// Implemented in Swift: the UUID of the volume `path` is on and whether
+/// that volume supports persistent IDs, each nil when the system gives none.
+/// Backup runs call them off the main thread, without the session held.
 #[uniffi::export(with_foreign)]
 pub trait VolumeReader: Send + Sync {
 	fn volume_uuid(&self, path: String) -> Option<String>;
+	fn volume_supports_persistent_ids(&self, path: String) -> Option<bool>;
 }
 
 struct ForeignVolumes(Arc<dyn VolumeReader>);
@@ -45,6 +46,11 @@ struct ForeignVolumes(Arc<dyn VolumeReader>);
 impl veritas_session::VolumeIds for ForeignVolumes {
 	fn volume_id(&self, root: &Path) -> Option<String> {
 		self.0.volume_uuid(root.display().to_string())
+	}
+
+	fn supports_persistent_ids(&self, root: &Path) -> Option<bool> {
+		self.0
+			.volume_supports_persistent_ids(root.display().to_string())
 	}
 }
 

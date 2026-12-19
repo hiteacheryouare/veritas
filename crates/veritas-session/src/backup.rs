@@ -291,10 +291,28 @@ fn is_real_folder(path: &Path) -> bool {
 /// [`FolderRecord`] for the budget.
 pub const BACKUP_FOLDER_ID_FILE: &str = "backup-folder-id";
 
-/// Tells which volume a backup folder is on, by the volume's UUID. The shell
-/// reads it, since the core reads no file system attributes past `stat`.
+/// Tells which volume a backup folder is on, by the volume's UUID, and
+/// whether it keeps a folder's inode number for that folder alone. The shell
+/// reads both, since the core reads no file system attributes past `stat`.
 pub trait VolumeIds: Send + Sync {
 	fn volume_id(&self, root: &Path) -> Option<String>;
+	/// False on FAT and exFAT, which make inode numbers up from where a
+	/// folder sits, so a copy put back can take the number of the folder
+	/// moved away.
+	fn supports_persistent_ids(&self, root: &Path) -> Option<bool>;
+}
+
+/// What a run knows of the volume its backup folder is on. Only a
+/// [`Volume::Steady`] one ever has a folder Veritas is sure of, so only there
+/// are old backups pruned.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Volume {
+	/// Its UUID, on a volume that supports persistent IDs.
+	Steady(String),
+	/// No UUID.
+	Unnamed,
+	/// A volume without persistent IDs, or one the shell couldn't ask.
+	Unsteady,
 }
 
 #[derive(Clone)]
@@ -307,8 +325,17 @@ impl std::fmt::Debug for Volumes {
 }
 
 impl Volumes {
-	fn of(volumes: Option<&Volumes>, root: &Path) -> Option<String> {
-		volumes?.0.volume_id(root).filter(|id| !id.is_empty())
+	fn of(volumes: Option<&Volumes>, root: &Path) -> Volume {
+		let Some(Volumes(volumes)) = volumes else {
+			return Volume::Unnamed;
+		};
+		let id = volumes.volume_id(root).filter(|id| !id.is_empty());
+		match (volumes.supports_persistent_ids(root), id) {
+			(Some(false), _) => Volume::Unsteady,
+			(_, None) => Volume::Unnamed,
+			(Some(true), Some(id)) => Volume::Steady(id),
+			(None, Some(_)) => Volume::Unsteady,
+		}
 	}
 }
 
@@ -415,13 +442,12 @@ enum Choice {
 	/// The folder recorded for this volume and backup folder or, with no
 	/// record at all, the only marked folder.
 	Sure(Marked),
-	/// No record and several marked folders, or a volume the shell can't
-	/// name: the one holding the newest backup is written into, and nothing
-	/// is renamed, pruned, swept or recorded.
+	/// No record and several marked folders, or a volume that isn't
+	/// [`Volume::Steady`]: the one holding the newest backup is written into,
+	/// and nothing is renamed, pruned, swept or recorded.
 	Unsure {
 		chosen: Marked,
 		of: usize,
-		volume_known: bool,
 	},
 	/// A record that none of these marked folders matches: any of them may be
 	/// a copy, so none is touched and a new folder is made beside them.
@@ -434,7 +460,7 @@ fn choose(
 	budget_id: &str,
 	name: &str,
 	record: Option<&FolderRecord>,
-	volume: Option<&str>,
+	volume: &Volume,
 ) -> Result<Choice, CoreError> {
 	let mut found = marked_folders(root, budget_id)?;
 	if found.is_empty() {
@@ -442,9 +468,9 @@ fn choose(
 	}
 	let record = record.filter(|record| !record.folders.is_empty());
 	let sure = match (volume, record) {
-		(None, _) => None,
-		(Some(_), None) => (found.len() == 1).then_some(0),
-		(Some(volume), Some(record)) => {
+		(Volume::Unnamed | Volume::Unsteady, _) => None,
+		(Volume::Steady(_), None) => (found.len() == 1).then_some(0),
+		(Volume::Steady(volume), Some(record)) => {
 			let here = fs::canonicalize(root)
 				.ok()
 				.and_then(|canonical| Some((record.at(volume, &canonical)?.inode, canonical)));
@@ -474,7 +500,6 @@ fn choose(
 	Ok(Choice::Unsure {
 		chosen: found.swap_remove(index),
 		of,
-		volume_known: volume.is_some(),
 	})
 }
 
@@ -504,17 +529,20 @@ fn display_name(path: &Path) -> String {
 	)
 }
 
-/// The backup status when [`Choice::Unsure`] chose.
-fn unsure_note(root: &Path, of: usize, chosen: &Path, volume_known: bool) -> String {
+/// The backup status when a run went into `chosen` without being sure of it,
+/// one of `of` marked folders.
+fn unsure_note(root: &Path, of: usize, chosen: &Path, volume: &Volume) -> String {
 	let (root, chosen) = (display_name(root), display_name(chosen));
-	if volume_known {
-		format!(
+	match volume {
+		Volume::Steady(_) => format!(
 			"{of} folders in {root} hold this budget's backups, so this backup went into {chosen} and no old backups were deleted. Move the ones you don't need out of {root}."
-		)
-	} else {
-		format!(
+		),
+		Volume::Unnamed => format!(
 			"Veritas can't tell which disk {root} is on, so it doesn't delete old backups there. This backup went into {chosen}."
-		)
+		),
+		Volume::Unsteady => format!(
+			"Veritas doesn't delete old backups automatically on the disk {root} is on. This backup went into {chosen}. Delete old backups there yourself when you no longer need them."
+		),
 	}
 }
 
@@ -558,13 +586,13 @@ fn same_entry(first: &Path, second: &Path) -> bool {
 /// free name (`Home 2`), because Actual names its exports the way backups
 /// are named and pruning would otherwise delete them. `create` makes the
 /// folder, and renames a marked one whose budget has been renamed; without
-/// it, `None` means the budget has no folder yet. `volume` is the UUID of the
-/// volume `root` is on; without it no folder is ever sure.
+/// it, `None` means the budget has no folder yet. `volume` is the volume
+/// `root` is on; only a [`Volume::Steady`] one has a folder that is sure.
 pub fn budget_folder(
 	root: &Path,
 	name: &str,
 	budget_id: &str,
-	volume: Option<&str>,
+	volume: &Volume,
 	create: bool,
 ) -> Result<Option<PathBuf>, CoreError> {
 	find_budget_folder(root, name, budget_id, None, volume, create)
@@ -582,13 +610,13 @@ struct FoundFolder {
 }
 
 /// `record` is the folders this Mac recorded for the budget, and `volume` the
-/// UUID of the volume `root` is on.
+/// volume `root` is on.
 fn find_budget_folder(
 	root: &Path,
 	name: &str,
 	budget_id: &str,
 	record: Option<&FolderRecord>,
-	volume: Option<&str>,
+	volume: &Volume,
 	create: bool,
 ) -> Result<Option<FoundFolder>, CoreError> {
 	check_folder(root)?;
@@ -610,13 +638,9 @@ fn find_budget_folder(
 				note: None,
 			}));
 		}
-		Choice::Unsure {
-			chosen,
-			of,
-			volume_known,
-		} => {
+		Choice::Unsure { chosen, of } => {
 			return Ok(Some(FoundFolder {
-				note: Some(unsure_note(root, of, &chosen.folder, volume_known)),
+				note: Some(unsure_note(root, of, &chosen.folder, volume)),
 				folder: chosen.folder,
 				renamed_from: None,
 				sure: false,
@@ -627,6 +651,14 @@ fn find_budget_folder(
 		Choice::Beside(others) => others,
 	};
 	let folder = new_budget_folder(root, name, budget_id)?;
+	if !matches!(volume, Volume::Steady(_)) {
+		return Ok(Some(FoundFolder {
+			note: Some(unsure_note(root, 1, &folder, volume)),
+			folder,
+			renamed_from: None,
+			sure: false,
+		}));
+	}
 	Ok(Some(FoundFolder {
 		note: (!others.is_empty()).then(|| beside_note(root, &others, &folder)),
 		folder,
@@ -635,8 +667,8 @@ fn find_budget_folder(
 	}))
 }
 
-/// A folder Veritas makes now holds nothing but what it writes, so it is
-/// surely the budget's.
+/// A folder Veritas makes now holds nothing but what it writes, so on a
+/// [`Volume::Steady`] volume it is surely the budget's.
 fn new_budget_folder(root: &Path, name: &str, budget_id: &str) -> Result<PathBuf, CoreError> {
 	for candidate in folder_candidates(name) {
 		let folder = root.join(&candidate);
@@ -732,7 +764,7 @@ impl BackupProbe {
 			&self.name,
 			&self.budget_id,
 			self.record.as_ref(),
-			Volumes::of(self.volumes.as_ref(), &self.root).as_deref(),
+			&Volumes::of(self.volumes.as_ref(), &self.root),
 			day,
 			cadence,
 		)
@@ -747,7 +779,7 @@ pub fn has_backup(
 	name: &str,
 	budget_id: &str,
 	record: Option<&FolderRecord>,
-	volume: Option<&str>,
+	volume: &Volume,
 	day: NaiveDate,
 	cadence: Cadence,
 ) -> Result<bool, CoreError> {
@@ -841,8 +873,7 @@ pub struct BackupResult {
 	pub renamed_from: Option<PathBuf>,
 	/// The budget's folder this run used, when it found or made one.
 	pub folder: Option<PathBuf>,
-	/// `folder`, when it is surely the budget's and on a volume the shell
-	/// named, for the session to record.
+	/// `folder`, when it is surely the budget's, for the session to record.
 	pub record: Option<RecordedFolder>,
 	/// What went wrong, in words for Ryan: the first thing that failed.
 	pub problem: Option<String>,
@@ -902,7 +933,7 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 		&plan.name,
 		&plan.budget_id,
 		plan.record.as_ref(),
-		volume.as_deref(),
+		&volume,
 		true,
 	) {
 		Ok(Some(found)) => found,
@@ -957,8 +988,10 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 	if !sure {
 		return result;
 	}
-	if result.wrote_anything() {
-		result.record = volume.and_then(|volume| recorded_folder(&volume, &plan.root, &folder));
+	if result.wrote_anything()
+		&& let Volume::Steady(volume) = &volume
+	{
+		result.record = recorded_folder(volume, &plan.root, &folder);
 	}
 	result.pruned_document_days = prune_backups(&folder, &plan.name, &written)
 		.iter()
@@ -1192,10 +1225,12 @@ mod tests {
 			.unwrap();
 	}
 
-	const VOLUME: Option<&str> = Some("test-volume");
+	fn volume() -> Volume {
+		Volume::Steady("test-volume".to_owned())
+	}
 
 	fn record_of(root: &Path, folder: &Path) -> Option<FolderRecord> {
-		Some(FolderRecord::default().with(recorded_folder(VOLUME?, root, folder)?))
+		Some(FolderRecord::default().with(recorded_folder("test-volume", root, folder)?))
 	}
 
 	fn scratch(label: &str) -> PathBuf {
@@ -1283,13 +1318,13 @@ mod tests {
 	#[test]
 	fn two_budgets_with_one_name_get_two_folders() {
 		let root = scratch("folders");
-		let first = budget_folder(&root, "Home", "aaaaaaaa-1111", VOLUME, true)
+		let first = budget_folder(&root, "Home", "aaaaaaaa-1111", &volume(), true)
 			.unwrap()
 			.unwrap();
-		let again = budget_folder(&root, "Home", "aaaaaaaa-1111", VOLUME, true)
+		let again = budget_folder(&root, "Home", "aaaaaaaa-1111", &volume(), true)
 			.unwrap()
 			.unwrap();
-		let second = budget_folder(&root, "Home", "bbbbbbbb-2222", VOLUME, true)
+		let second = budget_folder(&root, "Home", "bbbbbbbb-2222", &volume(), true)
 			.unwrap()
 			.unwrap();
 
@@ -1297,11 +1332,11 @@ mod tests {
 		assert_eq!(again, first);
 		assert_eq!(second, root.join("Home 2"));
 		assert_eq!(
-			budget_folder(&root, "Home", "bbbbbbbb-2222", VOLUME, false).unwrap(),
+			budget_folder(&root, "Home", "bbbbbbbb-2222", &volume(), false).unwrap(),
 			Some(second)
 		);
 		assert_eq!(
-			budget_folder(&root, "Home", "cccccccc-3333", VOLUME, false).unwrap(),
+			budget_folder(&root, "Home", "cccccccc-3333", &volume(), false).unwrap(),
 			None
 		);
 		let _ = fs::remove_dir_all(&root);
@@ -1323,10 +1358,10 @@ mod tests {
 		}
 
 		assert_eq!(
-			budget_folder(&root, "Home", "aaaaaaaa-1111", VOLUME, false).unwrap(),
+			budget_folder(&root, "Home", "aaaaaaaa-1111", &volume(), false).unwrap(),
 			None
 		);
-		let folder = budget_folder(&root, "Home", "aaaaaaaa-1111", VOLUME, true)
+		let folder = budget_folder(&root, "Home", "aaaaaaaa-1111", &volume(), true)
 			.unwrap()
 			.unwrap();
 		assert_eq!(folder, root.join("Home 2"));
@@ -1356,7 +1391,7 @@ mod tests {
 		.create_new(&outside)
 		.unwrap();
 
-		let folder = budget_folder(&root, "Home", "aaaaaaaa-1111", VOLUME, true)
+		let folder = budget_folder(&root, "Home", "aaaaaaaa-1111", &volume(), true)
 			.unwrap()
 			.unwrap();
 
@@ -1375,7 +1410,7 @@ mod tests {
 	fn a_file_where_the_folder_should_be_is_stepped_around() {
 		let root = scratch("file");
 		fs::write(root.join("Home"), b"a file").unwrap();
-		let folder = budget_folder(&root, "Home", "aaaaaaaa-1111", VOLUME, true)
+		let folder = budget_folder(&root, "Home", "aaaaaaaa-1111", &volume(), true)
 			.unwrap()
 			.unwrap();
 		assert_eq!(folder, root.join("Home 2"));
@@ -1388,7 +1423,7 @@ mod tests {
 		// R-REL-4
 		let root = scratch("rename");
 		let id = "aaaaaaaa-1111";
-		let old = budget_folder(&root, "Home", id, VOLUME, true)
+		let old = budget_folder(&root, "Home", id, &volume(), true)
 			.unwrap()
 			.unwrap();
 		for day in every_day("2026-01-01", "2026-12-14") {
@@ -1400,7 +1435,7 @@ mod tests {
 		}
 		fs::create_dir(root.join("Family")).unwrap();
 
-		let renamed = budget_folder(&root, "Family", id, VOLUME, true)
+		let renamed = budget_folder(&root, "Family", id, &volume(), true)
 			.unwrap()
 			.unwrap();
 
@@ -1416,7 +1451,7 @@ mod tests {
 			"its history is pruned under the new name"
 		);
 		assert_eq!(
-			budget_folder(&root, "Family", id, VOLUME, false).unwrap(),
+			budget_folder(&root, "Family", id, &volume(), false).unwrap(),
 			Some(renamed)
 		);
 		let _ = fs::remove_dir_all(&root);
@@ -1427,7 +1462,7 @@ mod tests {
 		// R-REL-4: the duplicate carries the marker, renamed so it sorts first.
 		let root = scratch("duplicate");
 		let id = "aaaaaaaa-1111";
-		let home = budget_folder(&root, "Home", id, VOLUME, true)
+		let home = budget_folder(&root, "Home", id, &volume(), true)
 			.unwrap()
 			.unwrap();
 		let archive = root.join("Archive");
@@ -1445,14 +1480,15 @@ mod tests {
 		let recorded = record_of(&root, &home);
 
 		assert_eq!(
-			find_budget_folder(&root, "Home", id, recorded.as_ref(), VOLUME, true)
+			find_budget_folder(&root, "Home", id, recorded.as_ref(), &volume(), true)
 				.unwrap()
 				.map(|found| found.folder),
 			Some(home.clone())
 		);
-		let renamed = find_budget_folder(&root, "Household", id, recorded.as_ref(), VOLUME, true)
-			.unwrap()
-			.unwrap();
+		let renamed =
+			find_budget_folder(&root, "Household", id, recorded.as_ref(), &volume(), true)
+				.unwrap()
+				.unwrap();
 
 		assert_eq!(renamed.folder, root.join("Household"));
 		assert_eq!(renamed.renamed_from, Some(home));
@@ -1473,7 +1509,7 @@ mod tests {
 		// `Home`, and the budget renamed since. Neither is recorded.
 		let root = scratch("tie-after-rename");
 		let id = "aaaaaaaa-1111";
-		let home = budget_folder(&root, "Home", id, VOLUME, true)
+		let home = budget_folder(&root, "Home", id, &volume(), true)
 			.unwrap()
 			.unwrap();
 		for day in every_day("2026-01-01", "2026-02-14") {
@@ -1503,7 +1539,7 @@ mod tests {
 		let count = |folder: &Path| fs::read_dir(folder).unwrap().count();
 		let (older_files, newer_files) = (count(&older), count(&newer));
 
-		let found = find_budget_folder(&root, "Household", id, None, VOLUME, true)
+		let found = find_budget_folder(&root, "Household", id, None, &volume(), true)
 			.unwrap()
 			.unwrap();
 
@@ -1523,7 +1559,7 @@ mod tests {
 			"Household",
 			id,
 			record_of(&root, &older).as_ref(),
-			VOLUME,
+			&volume(),
 			true,
 		)
 		.unwrap()
@@ -1540,14 +1576,14 @@ mod tests {
 	fn a_marked_folder_the_person_renamed_is_still_found_when_it_is_the_only_one() {
 		let root = scratch("renamed-by-hand");
 		let id = "aaaaaaaa-1111";
-		let home = budget_folder(&root, "Home", id, VOLUME, true)
+		let home = budget_folder(&root, "Home", id, &volume(), true)
 			.unwrap()
 			.unwrap();
 		let moved = root.join("Old backups");
 		fs::rename(&home, &moved).unwrap();
 
 		assert_eq!(
-			budget_folder(&root, "Home", id, VOLUME, false).unwrap(),
+			budget_folder(&root, "Home", id, &volume(), false).unwrap(),
 			Some(moved)
 		);
 		let _ = fs::remove_dir_all(&root);
@@ -1558,7 +1594,7 @@ mod tests {
 		// R-REL-4, on a case-insensitive volume such as APFS's default.
 		let root = scratch("case-only");
 		let id = "aaaaaaaa-1111";
-		let home = budget_folder(&root, "Home", id, VOLUME, true)
+		let home = budget_folder(&root, "Home", id, &volume(), true)
 			.unwrap()
 			.unwrap();
 		for day in every_day("2026-01-01", "2026-12-14") {
@@ -1574,7 +1610,7 @@ mod tests {
 			"HOME",
 			id,
 			record_of(&root, &home).as_ref(),
-			VOLUME,
+			&volume(),
 			true,
 		)
 		.unwrap()
@@ -1617,10 +1653,10 @@ mod tests {
 		// rename moves Cabin's folder along; the shell's bookmark for Cabin's
 		// folder follows the move, and Cabin's backups carry on there.
 		let root = scratch("nested");
-		let home = budget_folder(&root, "Home", "aaaaaaaa-1111", VOLUME, true)
+		let home = budget_folder(&root, "Home", "aaaaaaaa-1111", &volume(), true)
 			.unwrap()
 			.unwrap();
-		let cabin = budget_folder(&home, "Cabin", "bbbbbbbb-2222", VOLUME, true)
+		let cabin = budget_folder(&home, "Cabin", "bbbbbbbb-2222", &volume(), true)
 			.unwrap()
 			.unwrap();
 		for day in every_day("2026-01-01", "2026-03-31") {
@@ -1636,13 +1672,13 @@ mod tests {
 			.unwrap();
 		}
 
-		let household = budget_folder(&root, "Household", "aaaaaaaa-1111", VOLUME, true)
+		let household = budget_folder(&root, "Household", "aaaaaaaa-1111", &volume(), true)
 			.unwrap()
 			.unwrap();
 		prune_backups(&household, "Household", &[BackupKind::Actual]);
 
 		assert!(!home.exists());
-		let moved = budget_folder(&household, "Cabin", "bbbbbbbb-2222", VOLUME, true)
+		let moved = budget_folder(&household, "Cabin", "bbbbbbbb-2222", &volume(), true)
 			.unwrap()
 			.unwrap();
 		assert_eq!(moved, household.join("Cabin"));
@@ -1652,7 +1688,7 @@ mod tests {
 			90 + 1,
 			"Household's pruning and rename leave Cabin's files alone"
 		);
-		let gone = budget_folder(&home, "Cabin", "bbbbbbbb-2222", VOLUME, true).unwrap_err();
+		let gone = budget_folder(&home, "Cabin", "bbbbbbbb-2222", &volume(), true).unwrap_err();
 		assert!(
 			gone.to_string().contains("isn't available"),
 			"the old path is gone, so the shell has to follow its bookmark: {gone}"
@@ -1665,7 +1701,7 @@ mod tests {
 		// R-REL-4
 		let root = scratch("weekly");
 		let id = "aaaaaaaa-1111";
-		let folder = budget_folder(&root, "Home", id, VOLUME, true)
+		let folder = budget_folder(&root, "Home", id, &volume(), true)
 			.unwrap()
 			.unwrap();
 		let probe = BackupProbe {
@@ -1730,7 +1766,7 @@ mod tests {
 	fn a_missing_backup_folder_is_never_created() {
 		let root = scratch("gone");
 		let gone = root.join("Backups");
-		assert!(budget_folder(&gone, "Home", "id", VOLUME, true).is_err());
+		assert!(budget_folder(&gone, "Home", "id", &volume(), true).is_err());
 		assert!(!gone.exists());
 		let _ = fs::remove_dir_all(&root);
 	}

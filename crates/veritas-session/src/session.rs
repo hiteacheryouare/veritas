@@ -904,8 +904,9 @@ impl<B: Backend> Session<B> {
 		self.backup_folder = folder;
 	}
 
-	/// How runs learn which volume the backup folder is on. Without it no
-	/// folder is ever sure, so nothing is pruned or renamed.
+	/// How runs learn which volume the backup folder is on and whether it
+	/// supports persistent IDs. Without both no folder is ever sure, so
+	/// nothing is pruned or renamed.
 	pub fn set_volume_ids(&mut self, volumes: Option<Arc<dyn VolumeIds>>) {
 		self.volumes = volumes.map(Volumes);
 	}

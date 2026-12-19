@@ -54,9 +54,10 @@ struct RealCoreBackupTests {
 	}
 
 	@Test func theShellNamesTheBackupFoldersVolumeSoOldBackupsArePruned() async throws {
-		// Without the volume's UUID the core is never sure of a folder and keeps every backup.
+		// Without the volume's UUID and its persistent IDs the core is never sure of a folder and keeps every backup.
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		#expect(VolumeUUIDs().volumeUuid(path: backups.path(percentEncoded: false)) != nil)
+		#expect(VolumeUUIDs().volumeSupportsPersistentIds(path: backups.path(percentEncoded: false)) == true)
 		let session = try await library.createBudget(Self.household, saveAs: document("Household"))
 		try await session.setBackupFolder(backups)
 

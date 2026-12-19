@@ -60,7 +60,7 @@ pub fn age_file(path: &Path, by: Duration) {
 }
 
 /// Names each volume by its device number, standing in for the UUID the
-/// shell reads, in tests that never change drives.
+/// shell reads, in tests that never change drives and back up only to APFS.
 pub struct ByDevice;
 
 impl veritas_session::VolumeIds for ByDevice {
@@ -68,10 +68,16 @@ impl veritas_session::VolumeIds for ByDevice {
 		use std::os::unix::fs::MetadataExt;
 		Some(format!("device {}", fs::metadata(root).ok()?.dev()))
 	}
+
+	fn supports_persistent_ids(&self, _root: &Path) -> Option<bool> {
+		Some(true)
+	}
 }
 
 /// The volume's own UUID, as `diskutil` reports it for the mount point
-/// `root` is under, so two disk images at one mount point differ.
+/// `root` is under, so two disk images at one mount point differ, and
+/// whether it supports persistent IDs, read from Foundation as the shell
+/// reads it.
 pub struct ByUuid;
 
 impl veritas_session::VolumeIds for ByUuid {
@@ -92,5 +98,19 @@ impl veritas_session::VolumeIds for ByUuid {
 		let after = plist.split_once("<key>VolumeUUID</key>")?.1;
 		let uuid = after.split_once("<string>")?.1.split_once("</string>")?.0;
 		Some(uuid.to_owned())
+	}
+
+	fn supports_persistent_ids(&self, root: &Path) -> Option<bool> {
+		const READ: &str = "ObjC.import('Foundation'); function run(argv) { const value = Ref(); $.NSURL.fileURLWithPath(argv[0]).getResourceValueForKeyError(value, $.NSURLVolumeSupportsPersistentIDsKey, null); return ObjC.unwrap(value[0]); }";
+		let output = std::process::Command::new("osascript")
+			.args(["-l", "JavaScript", "-e", READ])
+			.arg(root)
+			.output()
+			.ok()?;
+		match String::from_utf8_lossy(&output.stdout).trim() {
+			"true" => Some(true),
+			"false" => Some(false),
+			_ => None,
+		}
 	}
 }
