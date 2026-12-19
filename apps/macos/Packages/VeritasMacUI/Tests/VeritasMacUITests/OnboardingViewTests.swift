@@ -8,7 +8,7 @@ import VeritasKit
 struct OnboardingViewTests {
 	@Test func theHelloScreenSaysWhoItIsAndHowLongItTakes() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		workspace.startNewBudget()
+		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
 		let text = try DrawnText.texts(in: OnboardingView(flow: flow, chooseZip: {}), size: CGSize(width: 1028, height: 700)).joined(separator: " ")
 		#expect(text.contains(OnboardingWords.Hello.title), "\(text)")

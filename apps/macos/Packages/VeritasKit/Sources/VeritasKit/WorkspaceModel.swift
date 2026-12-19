@@ -867,13 +867,22 @@ public final class WorkspaceModel {
 		upgrade = UpgradeModel(workspace: self, offering: true)
 	}
 
-	/// File, New Budget: the conversation takes over the window.
+	/// Every New Budget button: the conversation takes over the window and
+	/// opens on the experience question, past hello and the source question.
 	public func startNewBudget() {
-		startOnboarding(.newBudget)
+		startNewBudget(from: .fresh)
 	}
 
-	/// The "Import from…" screen's bank file: a new budget set up in the
-	/// conversation, which ends by reading the file into its account.
+	#if DEBUG
+	/// The conversation from hello, as the first launch shows it, without the
+	/// first launch's conditions.
+	public func startNewBudgetAtHello() {
+		startOnboarding(.newBudget)
+	}
+	#endif
+
+	/// A new budget whose source is already known, so the conversation starts
+	/// past the source question. A bank file ends by reading it into its account.
 	public func startNewBudget(from source: OnboardingFlow.Source) {
 		startOnboarding(.newBudget)
 		onboarding?.begin(from: source)

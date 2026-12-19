@@ -19,7 +19,7 @@ struct OnboardingFlowTests {
 
 	private func startFlow(offersBankFile: Bool = false) async throws -> OnboardingFlow {
 		let workspace = offersBankFile ? WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true) : workspace
-		workspace.startNewBudget()
+		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
 		await flow.loadCurrencies()
 		return flow
@@ -34,6 +34,13 @@ struct OnboardingFlowTests {
 	}
 
 	// MARK: Forks
+
+	@Test func newBudgetOpensOnTheExperienceQuestion() async throws {
+		workspace.startNewBudget()
+		let flow = try #require(workspace.onboarding)
+		#expect(flow.step == .experience)
+		#expect(Array(flow.path.drop { $0 != flow.step }) == [.experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .envelopes, .assign])
+	}
 
 	@Test func aNewcomerWalksHelloThroughTheLessonToSetup() async throws {
 		let flow = try await startFlow()
@@ -621,7 +628,7 @@ struct OnboardingFlowTests {
 
 	private func startBankFlow() async throws -> (WorkspaceModel, OnboardingFlow) {
 		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true)
-		bank.startNewBudget()
+		bank.startNewBudgetAtHello()
 		let flow = try #require(bank.onboarding)
 		await flow.loadCurrencies()
 		flow.choose(source: .bankFile)

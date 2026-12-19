@@ -278,7 +278,7 @@ struct WorkspaceWindow: View {
 
 	private func start(_ source: BudgetSource) {
 		switch source {
-		case .fresh: model.startNewBudget()
+		case .fresh: model.startNewBudget(from: .fresh)
 		case .actual: chooseActualZip()
 		case .ynab: model.isYnabPickerShown = true
 		case .bankFile: model.startNewBudget(from: .bankFile)

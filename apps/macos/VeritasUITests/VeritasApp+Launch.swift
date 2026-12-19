@@ -20,16 +20,14 @@ extension XCUIApplication {
 		descendants(matching: .any)["sidebar.\(id)"]
 	}
 
-	/// Walks New Budget's conversation with the quickest answers, to the Budget screen.
+	/// Walks New Budget's conversation, which opens on the experience question,
+	/// with the quickest answers, to the Budget screen.
 	/// `account` renames the first account row; the rest of the answers are the defaults.
 	func createBudgetThroughOnboarding(named name: String, account: String? = nil, balance: String? = nil, currency: String? = nil, timeout: TimeInterval = 15) {
 		let next = buttons["onboarding.continue"]
-		XCTAssertTrue(next.waitForExistence(timeout: 10), "hello")
-		next.click()
 		let experienced = buttons["onboarding.experience.experienced"]
-		XCTAssertTrue(buttons["onboarding.source.fresh"].waitForExistence(timeout: 5), "source")
-		next.click()
-		XCTAssertTrue(experienced.waitForExistence(timeout: 5), "experience")
+		XCTAssertTrue(experienced.waitForExistence(timeout: 10), "experience")
+		XCTAssertFalse(buttons["onboarding.source.fresh"].exists, "New Budget skips the source question")
 		experienced.click()
 		next.click()
 		let field = textFields["onboarding.name"]

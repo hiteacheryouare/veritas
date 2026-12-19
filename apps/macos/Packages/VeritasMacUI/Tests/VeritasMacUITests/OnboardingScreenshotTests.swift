@@ -16,7 +16,7 @@ struct OnboardingScreenshotTests {
 
 	private func flow(at step: OnboardingFlow.Step, source: OnboardingFlow.Source = .fresh) async throws -> OnboardingFlow {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
-		workspace.startNewBudget()
+		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
 		await flow.loadCurrencies()
 		flow.choose(source: source)

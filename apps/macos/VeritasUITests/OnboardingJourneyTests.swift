@@ -218,7 +218,7 @@ final class OnboardingJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "empty")
 		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
 		app.buttons["newBudget"].click()
-		XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.buttons["onboarding.experience.experienced"].waitForExistence(timeout: 5))
 		app.typeKey(.escape, modifierFlags: [])
 		XCTAssertTrue(app.buttons["onboarding.continue"].waitForDisappearance())
 		XCTAssertTrue(app.buttons["newBudget"].exists)
@@ -278,12 +278,8 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		app.buttons["newBudget"].click()
 
 		let next = app.buttons["onboarding.continue"]
-		XCTAssertTrue(next.waitForExistence(timeout: 10))
-		next.click()
-		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5))
-		next.click()
 		let experienced = app.buttons["onboarding.experience.experienced"]
-		XCTAssertTrue(experienced.waitForExistence(timeout: 5))
+		XCTAssertTrue(experienced.waitForExistence(timeout: 10), "New Budget opens on the experience question")
 		experienced.click()
 		next.click()
 
