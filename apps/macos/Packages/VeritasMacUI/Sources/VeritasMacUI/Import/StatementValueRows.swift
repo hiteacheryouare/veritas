@@ -14,6 +14,7 @@ struct StatementValueRows: View {
 				LabeledRow("Date") {
 					if let date = field.date {
 						DatePicker("Date", selection: Binding(get: { date }, set: { field.date = $0 }), in: ...field.latestDate, displayedComponents: .date)
+							.veritasDatePicker()
 							.labelsHidden()
 							.accessibilityIdentifier("import.value.date")
 					} else {

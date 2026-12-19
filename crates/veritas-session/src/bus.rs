@@ -312,6 +312,14 @@ impl<S: Store> CommandBus<S> {
 		follow: impl FnOnce(&BudgetData, &ChangeSet) -> Result<Vec<Row>, CoreError>,
 	) -> Result<ChangeSet, CoreError> {
 		self.ensure_writable()?;
+		for row in &rows {
+			if let Row::Rule(rule) = row
+				&& !rule.tombstone
+				&& self.data.rules.get(&rule.id) != Some(rule)
+			{
+				veritas_rules::actual_loads(rule)?;
+			}
+		}
 		let commit = transact_then(
 			&mut self.data,
 			&mut self.store,

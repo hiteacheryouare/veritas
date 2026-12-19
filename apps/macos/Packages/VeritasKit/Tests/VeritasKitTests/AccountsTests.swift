@@ -177,6 +177,22 @@ struct AccountsTests {
 		#expect(split.envelopeText == "Split, 2 lines")
 	}
 
+	@Test func aRowDrawnFromBeforeAReloadIsNotOneActionsUseUntilItsPageArrives() async {
+		session.rows = (0..<600).map { AccountsFakeSession.row("t\($0)", amount: -100, balance: Int64($0)) }
+		let register = RegisterModel(workspace: await workspace(), scope: .account(accountId: "checking"))
+		await register.load()
+		_ = register.row(at: 300)
+		await waitUntil { register.loadedRow(at: 300) != nil }
+
+		session.rows.remove(at: 300)
+		await register.load()
+		#expect(register.loadedRow(at: 300) == nil, "open, select, the menu and the cleared toggle read only fresh pages")
+		#expect(register.row(at: 300)?.id == "t300", "the table still draws the old row meanwhile")
+		await waitUntil { register.loadedRow(at: 300) != nil }
+		#expect(register.loadedRow(at: 300)?.id == "t301")
+		#expect(register.row(at: 300)?.id == "t301")
+	}
+
 	@Test func theRegisterFetchesOnlyThePagesAskedFor() async {
 		session.rows = (0..<600).map { AccountsFakeSession.row("t\($0)", amount: -100, balance: Int64($0)) }
 		let register = RegisterModel(workspace: await workspace(), scope: .account(accountId: "checking"))

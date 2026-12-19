@@ -605,11 +605,13 @@ const COLD_REPORTS: [(&str, f64); 7] = [
 
 /// The perf gate (PLAN §10: every R-PERF budget passes in CI on perf-100k).
 /// Criterion runs each bench for many samples after a warm-up, and the gate
-/// reads its median, which one slow sample on a shared runner doesn't move.
-/// R-PERF-4 is the release-mode reports_perf and dashboard_perf tests, which
-/// assert their own budgets. Fails if any median is over its budget. It also
-/// runs the formula stack-margin tests in release, the build the app ships,
-/// on a 512 KiB stack like Swift's secondary threads.
+/// fails if a bench's median, which one slow sample on a shared runner
+/// doesn't move, is over its budget. R-PERF-4 is the release-mode
+/// reports_perf and dashboard_perf tests, and D1's screen loads are
+/// screens_perf, which times the fastest of seven runs; each of these tests
+/// asserts its own budgets. It also runs the formula stack-margin tests in
+/// release, the build the app ships, on a 512 KiB stack like Swift's
+/// secondary threads.
 fn perf() -> Result {
 	let root = root();
 	let stack = run(
@@ -641,6 +643,8 @@ fn perf() -> Result {
 			"reports_perf",
 			"--test",
 			"dashboard_perf",
+			"--test",
+			"screens_perf",
 			"--",
 			"--include-ignored",
 			"--nocapture",
@@ -701,7 +705,7 @@ fn perf() -> Result {
 	}
 	if reports.is_err() {
 		over.push(
-			"R-PERF-4: reports_perf or dashboard_perf is over budget (see its output above)"
+			"R-PERF-4 or D1: reports_perf, dashboard_perf or screens_perf is over budget (see its output above)"
 				.to_owned(),
 		);
 	}

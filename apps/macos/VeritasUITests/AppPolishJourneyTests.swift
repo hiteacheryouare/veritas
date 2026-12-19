@@ -17,7 +17,8 @@ final class AppPolishJourneyTests: XCTestCase {
 		}
 		attachScreenshot(of: app, named: "import-from")
 		app.buttons["newBudget"].click()
-		XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 10), "a fresh budget starts the conversation")
+		XCTAssertTrue(app.buttons["onboarding.experience.experienced"].waitForExistence(timeout: 10), "a fresh budget opens on the experience question")
+		XCTAssertFalse(app.buttons["onboarding.source.fresh"].exists, "the source question was already answered")
 	}
 
 	@MainActor

@@ -2719,3 +2719,66 @@ final class ManualLeaseClock: @unchecked Sendable {
 		try Task.checkCancellation()
 	}
 }
+
+/// The other Mac saves again and again while this window refreshes from
+/// every direction, so reloads run inside refreshes and the reopen calls
+/// refresh() from inside one. A refresh that waited on itself hung here.
+extension DocumentConflictTests {
+	@MainActor
+	@Test(.timeLimit(.minutes(2)), arguments: 1...8)
+	func aReloadStormShowsEveryOtherMacSaveAndNeverHangs(seed: UInt64) async throws {
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		let file = try await householdInGrantedFolder()
+		let model = WorkspaceModel(library: library, format: MoneyFormat(), maintenanceInterval: .milliseconds(3), panels: ScratchPanels(folder: documents), bridgeRoot: nil)
+		await model.openDocument(file)
+		try #require(model.phase == .open)
+		var random = StormRandom(seed: seed)
+		var saved: [String] = []
+		for round in 0..<6 {
+			let other = try await otherMac.open(document: file)
+			let name = "Other \(seed)-\(round)"
+			try await add(name, to: other)
+			await other.close()
+			saved.append(name)
+			var running: [Task<Void, Never>] = []
+			for _ in 0..<12 {
+				switch random.next() % 4 {
+				case 0: watching.send(.changed(file))
+				case 1: running.append(Task { await model.refresh() })
+				case 2: running.append(Task { await model.editingEnded() })
+				default: await Task.yield()
+				}
+			}
+			for task in running { await task.value }
+		}
+		watching.send(.changed(file))
+		for _ in 0..<20 {
+			if let session = model.session { try await watch(session).idle() }
+			await model.refresh()
+			await model.reloadSettled()
+			if Set(saved).isSubset(of: Set(model.overview?.accounts.map(\.name) ?? [])) { break }
+			try await Task.sleep(for: .milliseconds(20))
+		}
+		#expect(model.phase == .open)
+		#expect(model.conflict == nil)
+		let shown = Set(model.overview?.accounts.map(\.name) ?? [])
+		#expect(Set(saved).isSubset(of: shown), "seed \(seed): shown \(shown.sorted())")
+		let session = try #require(model.session)
+		#expect(try await accounts(session).sorted() == shown.sorted(), "the window shows a fresh read")
+		#expect(try await accounts(in: file).sorted() == shown.sorted(), "and that is the file")
+		await model.closeBudget()
+	}
+}
+
+/// splitmix64, so each seed replays the same storm.
+private struct StormRandom {
+	private var state: UInt64
+	init(seed: UInt64) { state = seed }
+	mutating func next() -> UInt64 {
+		state &+= 0x9E37_79B9_7F4A_7C15
+		var z = state
+		z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+		z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+		return z ^ (z >> 31)
+	}
+}

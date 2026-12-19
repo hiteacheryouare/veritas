@@ -8,7 +8,9 @@ import VeritasCore
 @Observable
 public final class BudgetScreenModel {
 	public private(set) var month: Month
-	public private(set) var sheet: BudgetMonth?
+	public private(set) var sheet: BudgetMonth? {
+		didSet { shownMemo = nil }
+	}
 	/// The To Budget card's popover for the month (TB-10.1).
 	public private(set) var toBudgetActions: ToBudgetActions?
 	/// The popover's read failed; it offers Try Again rather than an alert.
@@ -95,15 +97,40 @@ public final class BudgetScreenModel {
 	public var reader: any AmountReader { workspace.budgetAmountReader }
 
 	/// The groups and envelopes on screen: hidden ones only while Show Hidden is on.
-	public var groups: [EnvelopeGroup] {
-		guard let sheet else { return [] }
-		if workspace.showsHiddenEnvelopes { return sheet.groups }
-		return sheet.groups.compactMap { group in
+	public var groups: [EnvelopeGroup] { shown.groups }
+
+	/// Every row asks for its envelope and group as it draws, so they're
+	/// worked out once per sheet rather than once per row.
+	private struct Shown {
+		let showsHidden: Bool
+		let groups: [EnvelopeGroup]
+		let envelopes: [String: EnvelopeRow]
+		let groupIndex: [String: Int]
+	}
+
+	@ObservationIgnored private var shownMemo: Shown?
+
+	private var shown: Shown {
+		let showsHidden = workspace.showsHiddenEnvelopes
+		guard let sheet else { return Shown(showsHidden: showsHidden, groups: [], envelopes: [:], groupIndex: [:]) }
+		if let shownMemo, shownMemo.showsHidden == showsHidden { return shownMemo }
+		let groups = showsHidden ? sheet.groups : sheet.groups.compactMap { group in
 			guard !group.hidden else { return nil }
 			var visible = group
 			visible.envelopes = group.envelopes.filter { !$0.hidden }
 			return visible
 		}
+		var envelopes: [String: EnvelopeRow] = [:]
+		var groupIndex: [String: Int] = [:]
+		for (index, group) in groups.enumerated() {
+			for envelope in group.envelopes {
+				envelopes[envelope.id] = envelope
+				groupIndex[envelope.id] = index
+			}
+		}
+		let made = Shown(showsHidden: showsHidden, groups: groups, envelopes: envelopes, groupIndex: groupIndex)
+		shownMemo = made
+		return made
 	}
 
 	public var hasHiddenEnvelopes: Bool {
@@ -177,7 +204,8 @@ public final class BudgetScreenModel {
 		let openGoals = await workspace.goals().filter(\.isOpen)
 		let actions = await workspace.toBudgetActions(loaded.month)
 		guard generation == loadGeneration else { return }
-		sheet = loaded
+		if sheet != loaded { sheet = loaded }
+		Signposts.pageReady()
 		toBudgetActions = actions
 		toBudgetActionsFailed = actions == nil
 		month = loaded.month
@@ -220,7 +248,7 @@ public final class BudgetScreenModel {
 	}
 
 	public func envelope(_ id: String) -> EnvelopeRow? {
-		groups.lazy.flatMap(\.envelopes).first { $0.id == id }
+		shown.envelopes[id]
 	}
 
 	/// The envelope's overspent state in the month its own sheet is for, which is
@@ -232,7 +260,8 @@ public final class BudgetScreenModel {
 	}
 
 	public func group(of id: String) -> EnvelopeGroup? {
-		groups.first { $0.envelopes.contains { $0.id == id } }
+		let shown = shown
+		return shown.groupIndex[id].map { shown.groups[$0] }
 	}
 
 

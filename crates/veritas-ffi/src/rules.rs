@@ -147,6 +147,18 @@ pub enum RuleValue {
 	Raw {
 		json: String,
 	},
+	/// v64. A `set` action's Handlebars template (`options.template`). Actual
+	/// runs it and Veritas doesn't; Veritas saves a template only in a shape
+	/// it can check Actual loads: plain text, `{{field}}`, and Actual's
+	/// helpers with fields, numbers or quoted text.
+	Template {
+		template: String,
+	},
+	/// v64. A `set` action's or a split amount's formula (`options.formula`).
+	/// Actual runs it and Veritas doesn't.
+	Formula {
+		formula: String,
+	},
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -443,6 +455,8 @@ fn value(value: veritas_rules::Value) -> RuleValue {
 		V::Percent(percent) => RuleValue::Percent { percent },
 		V::Nothing => RuleValue::Nothing,
 		V::Raw(json) => RuleValue::Raw { json },
+		V::Template(template) => RuleValue::Template { template },
+		V::Formula(formula) => RuleValue::Formula { formula },
 	}
 }
 
@@ -462,10 +476,10 @@ fn core_value(value: &RuleValue) -> Result<veritas_rules::Value, CoreError> {
 		RuleValue::Bool { value } => V::Bool(value),
 		RuleValue::Percent { percent } => V::Percent(percent),
 		RuleValue::Nothing => V::Nothing,
+		RuleValue::Template { template } => V::Template(template),
+		RuleValue::Formula { formula } => V::Formula(formula),
 		RuleValue::Raw { .. } => {
-			return Err(CoreError::Invalid(
-				"That part of the rule can only be changed in Actual.".to_owned(),
-			));
+			return Err(CoreError::Invalid(veritas_rules::CANT_EDIT.to_owned()));
 		}
 	})
 }
@@ -489,22 +503,9 @@ fn sentence(budget: &BudgetData, sentence: veritas_rules::Sentence) -> RuleSente
 		conditions: sentence
 			.conditions
 			.into_iter()
-			.map(|condition| RuleCondition {
-				field: field(condition.field, condition.sign),
-				op: condition_op(condition.op),
-				value: value(condition.value),
-			})
+			.map(rule_condition)
 			.collect(),
-		actions: sentence
-			.actions
-			.into_iter()
-			.map(|action| RuleAction {
-				op: action_op(action.op),
-				field: action.field.map(|f| field(f, AmountSign::Any)),
-				value: value(action.value),
-				split_index: action.split,
-			})
-			.collect(),
+		actions: sentence.actions.into_iter().map(rule_action).collect(),
 		access: match sentence.access {
 			veritas_rules::Access::Editable => RuleAccess::Editable,
 			veritas_rules::Access::Bill(schedule) => RuleAccess::Bill {
@@ -516,9 +517,39 @@ fn sentence(budget: &BudgetData, sentence: veritas_rules::Sentence) -> RuleSente
 	}
 }
 
+pub(crate) fn rule_condition(condition: veritas_rules::SentenceCondition) -> RuleCondition {
+	RuleCondition {
+		field: field(condition.field, condition.sign),
+		op: condition_op(condition.op),
+		value: value(condition.value),
+	}
+}
+
+pub(crate) fn rule_action(action: veritas_rules::SentenceAction) -> RuleAction {
+	RuleAction {
+		op: action_op(action.op),
+		field: action.field.map(|f| field(f, AmountSign::Any)),
+		value: value(action.value),
+		split_index: action.split,
+	}
+}
+
 pub(crate) fn draft(draft: &RuleDraft) -> Result<veritas_rules::Draft, CoreError> {
-	let conditions = draft
-		.conditions
+	Ok(veritas_rules::Draft {
+		stage: stored_stage(draft.stage),
+		conditions_op: match draft.conditions_op {
+			RuleConditionsOp::And => ConditionsOp::And,
+			RuleConditionsOp::Or => ConditionsOp::Or,
+		},
+		conditions: core_conditions(&draft.conditions)?,
+		actions: core_actions(&draft.actions)?,
+	})
+}
+
+pub(crate) fn core_conditions(
+	conditions: &[RuleCondition],
+) -> Result<Vec<veritas_rules::SentenceCondition>, CoreError> {
+	conditions
 		.iter()
 		.map(|condition| {
 			let (field, sign) = core_field(condition.field)?;
@@ -529,9 +560,13 @@ pub(crate) fn draft(draft: &RuleDraft) -> Result<veritas_rules::Draft, CoreError
 				value: core_value(&condition.value)?,
 			})
 		})
-		.collect::<Result<Vec<_>, CoreError>>()?;
-	let actions = draft
-		.actions
+		.collect()
+}
+
+pub(crate) fn core_actions(
+	actions: &[RuleAction],
+) -> Result<Vec<veritas_rules::SentenceAction>, CoreError> {
+	actions
 		.iter()
 		.map(|action| {
 			let field = match action.field.map(core_field).transpose()? {
@@ -549,16 +584,7 @@ pub(crate) fn draft(draft: &RuleDraft) -> Result<veritas_rules::Draft, CoreError
 				split: action.split_index,
 			})
 		})
-		.collect::<Result<Vec<_>, CoreError>>()?;
-	Ok(veritas_rules::Draft {
-		stage: stored_stage(draft.stage),
-		conditions_op: match draft.conditions_op {
-			RuleConditionsOp::And => ConditionsOp::And,
-			RuleConditionsOp::Or => ConditionsOp::Or,
-		},
-		conditions,
-		actions,
-	})
+		.collect()
 }
 
 /// Actual's name for a filter's field (`FIELD_INFO`, shared/rules.ts:62-88).
@@ -626,6 +652,11 @@ fn new_filter(condition: &RuleCondition) -> Result<Json, CoreError> {
 		RuleValue::Raw { .. } => {
 			return Err(CoreError::Invalid(
 				"That filter can only be changed in Actual.".to_owned(),
+			));
+		}
+		RuleValue::Template { .. } | RuleValue::Formula { .. } => {
+			return Err(CoreError::Invalid(
+				"A filter compares with a value, not a template or a formula.".to_owned(),
 			));
 		}
 		RuleValue::Id { id } if condition.field == RuleField::Saved => id.as_deref().map_or_else(

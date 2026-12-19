@@ -4815,6 +4815,7 @@ pub(crate) mod tests {
 				date,
 				category_id: None,
 				auto_post,
+				extras: None,
 			}
 		}
 

@@ -42,6 +42,11 @@ enum SettingsGroup: String, CaseIterable, Identifiable {
 		}
 	}
 
+	/// On a Mac with no assistant of its own, the assistant group is only about other AI apps.
+	func summary(hasAssistant: Bool) -> String {
+		self == .assistant && !hasAssistant ? "Let other AI apps on this Mac read this budget." : summary
+	}
+
 	var summary: String {
 		switch self {
 		case .appearance: "Light, dark or match the system, and the accent color."

@@ -36,6 +36,27 @@ pub fn balances(data: &BudgetData, account: &AccountId) -> Result<Balances, Core
 	Ok(balances)
 }
 
+/// Every account's balances in one pass over the rows, for lists that need
+/// them all; each entry equals [`balances`] for its account.
+pub fn all_balances(
+	data: &BudgetData,
+) -> Result<std::collections::HashMap<&AccountId, Balances>, CoreError> {
+	let mut all: std::collections::HashMap<&AccountId, Balances> = std::collections::HashMap::new();
+	for row in data.transactions.values() {
+		if row.split == SplitRole::Parent || !alive(data, row) {
+			continue;
+		}
+		let balances = all.entry(&row.account).or_default();
+		balances.total = balances.total.checked_add(row.amount)?;
+		if row.cleared {
+			balances.cleared = balances.cleared.checked_add(row.amount)?;
+		} else {
+			balances.uncleared = balances.uncleared.checked_add(row.amount)?;
+		}
+	}
+	Ok(all)
+}
+
 pub(crate) fn live_account<'a>(
 	data: &'a BudgetData,
 	id: &AccountId,

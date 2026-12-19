@@ -123,12 +123,12 @@ final class RulesJourneyTests: XCTestCase {
 	@MainActor
 	func testTheEditInActualRowIsReadOnly() {
 		let app = openRules()
-		let row = app.descendants(matching: .any)["rule.templated"]
+		let row = app.descendants(matching: .any)["rule.monthly-gym"]
 		XCTAssertTrue(row.waitForExistence(timeout: 5))
-		XCTAssertFalse(app.menuButtons["rule.templated.menu"].exists)
-		XCTAssertTrue(row.staticTexts["rule.templated.actualOnly"].exists)
+		XCTAssertFalse(app.menuButtons["rule.monthly-gym.menu"].exists)
+		XCTAssertTrue(app.buttons["rule.monthly-gym.editInActual"].exists)
 		row.doubleClick()
-		let reasons = app.staticTexts["rule.templated.reasons"]
+		let reasons = app.staticTexts["rule.monthly-gym.reasons"]
 		XCTAssertTrue(reasons.waitForExistence(timeout: 5), "a double-click says why instead of opening the editor")
 		XCTAssertFalse(app.descendants(matching: .any)["sheet.ruleEditor"].exists)
 	}
@@ -136,11 +136,34 @@ final class RulesJourneyTests: XCTestCase {
 	@MainActor
 	func testEditInActualSaysWhy() {
 		let app = openRules()
-		app.buttons["rule.templated.editInActual"].click()
-		let reasons = app.staticTexts["rule.templated.reasons"]
+		app.buttons["rule.monthly-gym.editInActual"].click()
+		let reasons = app.staticTexts["rule.monthly-gym.reasons"]
 		XCTAssertTrue(reasons.waitForExistence(timeout: 5))
-		XCTAssertTrue((reasons.value as? String ?? reasons.label).contains("a template action"))
+		XCTAssertTrue((reasons.value as? String ?? reasons.label).contains("a value the sentence editor can't show"))
 		attachScreenshot(of: app, named: "edit-in-actual")
+	}
+
+	@MainActor
+	func testATemplateIsEditedAsText() {
+		let app = openRules()
+		let row = app.descendants(matching: .any)["rule.templated"]
+		XCTAssertTrue(row.waitForExistence(timeout: 5))
+		XCTAssertTrue(row.staticTexts["rule.templated.actualOnly"].exists, "Veritas doesn't run a template")
+		openMenu(app, rule: "templated", item: "Edit…")
+		let editor = app.descendants(matching: .any)["sheet.ruleEditor"]
+		XCTAssertTrue(editor.waitForExistence(timeout: 5))
+		let field = NSPredicate(format: "identifier == 'rule.actualRuns' AND (elementType == %d OR elementType == %d)", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)
+		let template = editor.descendants(matching: .any).matching(field).firstMatch
+		XCTAssertTrue(template.waitForExistence(timeout: 5), "the template's field")
+		XCTAssertEqual(template.value as? String, "{{imported_payee}} via card")
+		XCTAssertTrue(editor.staticTexts["Veritas does not run this. Actual does."].exists)
+		template.click()
+		template.typeKey("a", modifierFlags: .command)
+		template.typeText("{{imported_payee}} by card")
+		attachScreenshot(of: app, named: "template-edit")
+		editor.buttons["ruleEditor.save"].click()
+		XCTAssertTrue(editor.waitForDisappearance())
+		XCTAssertTrue(app.text(of: row).contains("{{imported_payee}} by card"), app.text(of: row))
 	}
 
 	@MainActor

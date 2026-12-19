@@ -67,6 +67,16 @@ public enum RuleMenus {
 		}
 	}
 
+	/// Fred's BL-2: a bill's own category and amount have their own fields.
+	public static var billExtraActions: [ActionKind] {
+		actions.filter { $0 != .set(.category) && $0 != .set(.amount) }
+	}
+
+	/// A bill's own payee and account have their own fields.
+	public static var billExtraConditionFields: [RuleField] {
+		conditionFields.filter { $0 != .payee && $0 != .account }
+	}
+
 	public static var splitLineActions: [ActionKind] {
 		choices?.splitLineFields.map { .set($0.field) } ?? []
 	}
@@ -139,6 +149,11 @@ public extension RuleEditing {
 		draft.conditions.append(RuleCondition(field: .payee, op: .is, value: .id(id: nil)))
 	}
 
+	/// A bill's extra condition starts on the imported payee, which no own field covers.
+	mutating func addBillExtraCondition() {
+		draft.conditions.append(RuleCondition(field: .importedPayee, op: .contains, value: .text(text: "")))
+	}
+
 	mutating func removeCondition(at index: Int) {
 		guard draft.conditions.indices.contains(index) else { return }
 		draft.conditions.remove(at: index)
@@ -173,8 +188,8 @@ public extension RuleEditing {
 	}
 
 	/// The first choice the line doesn't use yet, as Actual adds actions.
-	mutating func addAction(line: UInt32, today: String) {
-		let choices = line == 0 ? RuleMenus.actions : RuleMenus.splitLineActions
+	mutating func addAction(line: UInt32, today: String, choices offered: [RuleMenus.ActionKind]? = nil) {
+		let choices = offered ?? (line == 0 ? RuleMenus.actions : RuleMenus.splitLineActions)
 		let used = Set(actionIndices(line: line).compactMap { RuleMenus.ActionKind(draft.actions[$0]) })
 		let kind = choices.first { !used.contains($0) } ?? .set(.category)
 		let action = RuleMenus.blank(kind, line: line, today: today)

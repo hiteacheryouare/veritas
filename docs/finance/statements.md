@@ -58,7 +58,7 @@ Checks that must hold on every fixture and in every test (each one failing is a 
 
 ### ST-3.1 Statement packet
 
-A PDF can carry the user's own pages between the cover and the back page: a preface, notes under each statement, custom Markdown pages and charts from the dashboard or the Sankey report. The layout and text are kept on the Mac per budget and statement year, never in the budget file. Notes are the user's own words and carry no figures from the core. They are keyed by the year the export ends in: every export ending in the same year prints the same notes, so a January to March export and a January to December export share them, and a single balance sheet keys by its as-of year.
+A PDF can carry the user's own pages between the cover and the back page: a preface, notes under each statement, custom Markdown pages and charts from the dashboard or the Sankey report. The layout and text are kept on the Mac per budget and statement year, never in the budget file. Notes are the user's own words and carry no figures from the core. They are keyed by the statement year (ST-3.2): every export in the same statement year prints the same notes, so a January to March export and a January to December export share them, and a single balance sheet keys by the statement year of its as-of date.
 
 - The footnote is on the back page only, once, word for word, whether or not the packet holds statements. A chart-only packet still ends on it, because its numbers are derived from the user's records.
 - The footnote's wording covers the statements. Prefaces, notes, custom pages and charts are the user's own and it does not vouch for them.
@@ -66,6 +66,14 @@ A PDF can carry the user's own pages between the cover and the back page: a pref
 - The heading above a statement's notes is "Notes", and nothing longer: no "Notes to the financial statements", no "disclosures". Notes follow the statement's last line and its ST-4 notice, before the back page.
 - Chart pages carry the chart's own title and period. Amounts keep ST-10.4's true minus sign, never parentheses, which belong to the four statements.
 - A packet with no statement has the cover title "Financial statements" with the entity name, no period and no asterisk.
+
+### ST-3.2 Statement year, the key for packet notes (Fred, 2026-12-17)
+
+- **Definition.** The statement year of a date is the year in the title of the fiscal year that holds it (ST-13): its end year. With a January start that is the calendar year. With a July start, 15 Dec 2026 and 15 Mar 2027 are both in "FY 2027", so statement year 2027.
+- **Rule.** A packet is keyed by the statement year of the last day of its range (the as-of date for a balance sheet). The last day is the range's own last day, never clamped to today, so the key does not change on 1 January or as time passes.
+- **Settings change.** Notes are never deleted when the fiscal year setting changes. They stay under their old key, and a packet whose key changes simply finds none under the new one.
+- **Examples (July start).** FY Jul 2026 to Jun 2027 viewed on 17 Dec 2026 and on 2 Jan 2027: key 2027 both times. Q1 FY 2027 (Jul to Sep 2026) and the whole of FY 2027: key 2027, shared. A balance sheet as of 30 Jun 2026: key 2026. Calendar year with a January start, whole of 2026: key 2026. A range that spans two fiscal years, such as Jan 2026 to Dec 2026 with a July start: key 2027 (its last day, 31 Dec 2026, is in FY 2027).
+- **Why.** The old key was `min(range end, today)` read as a calendar year, which moved on 1 January for an in-progress fiscal year and orphaned its notes. Because a range's last day may now be in the future, a calendar-year export of a future range keys by that future year instead of today's.
 
 ## ST-4 Statement of Owner's Equity and the reconciliation
 

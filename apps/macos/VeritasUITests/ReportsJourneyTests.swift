@@ -45,6 +45,23 @@ final class ReportsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testChoosingCustomAgainOpensTheRangeAgain() {
+		let app = openReport("netProfit")
+		let range = app.descendants(matching: .any)["netProfit.range"]
+		let apply = app.buttons["range.apply"]
+		for attempt in ["first", "again"] {
+			XCTAssertTrue(range.waitForExistence(timeout: 5), "the range is in the toolbar")
+			range.click()
+			let custom = range.menuItems["Custom"]
+			XCTAssertTrue(custom.waitForExistence(timeout: 5), "Custom is in the range menu")
+			custom.click()
+			XCTAssertTrue(apply.waitForExistence(timeout: 5), "choosing Custom \(attempt) opens the range")
+			app.typeKey(.escape, modifierFlags: [])
+			XCTAssertTrue(apply.waitForDisappearance(), "Escape closes it")
+		}
+	}
+
+	@MainActor
 	func testASankeyNodeOpensItsTransactions() {
 		let app = openReport("sankey")
 		app.screen("sankey").typeKey(.leftArrow, modifierFlags: .command)
@@ -278,9 +295,10 @@ final class ReportsJourneyTests: XCTestCase {
 		app.screen("sankey").typeKey(.leftArrow, modifierFlags: .command)
 		let flow = app.descendants(matching: .any)["sankey.flow.categoryGroup.everyday.category.dining"]
 		XCTAssertTrue(present(flow, in: app))
-		XCTAssertFalse(app.descendants(matching: .any)["sankey.readout"].exists, "nothing is lit until the pointer is on the graph")
-		flow.hover()
 		let readout = app.descendants(matching: .any)["sankey.readout"]
+		app.sidebar("reports").hover()
+		XCTAssertTrue(readout.waitForDisappearance(), "nothing is lit until the pointer is on the graph, which opened under the Sankey tile's click")
+		flow.hover()
 		XCTAssertTrue(readout.waitForExistence(timeout: 5))
 		XCTAssertTrue(text(readout).contains("Everyday → Dining out"), text(readout))
 		attachScreenshot(of: app, named: "sankey-flow-lit")

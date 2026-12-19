@@ -38,13 +38,13 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 	}
 
 	@MainActor
-	func testTheNextBudgetOpensOnTheChosenStartScreenEvenWhenItsSectionIsHidden() async throws {
+	func testAHiddenStartScreenGivesWayToTheFirstSectionShown() async throws {
 		try await withPreferences([SidebarLayout.startScreenKey: "accounts", SidebarLayout.hiddenKey: "accounts"]) { budget in
 			budget.workspace.go(to: .screen(.reports))
 			await budget.workspace.closeBudget()
-			XCTAssertEqual(budget.workspace.destination, .screen(.accounts), "a hidden section stays reachable, so it can still be where a budget opens")
+			XCTAssertEqual(budget.workspace.destination, .screen(.budget), "a hidden section can't be the start screen (Ryan, 2026-12-17)")
 			await budget.workspace.reopen(document: budget.document)
-			XCTAssertEqual(budget.workspace.destination, .screen(.accounts))
+			XCTAssertEqual(budget.workspace.destination, .screen(.budget))
 			XCTAssertTrue(
 				budget.workspace.paletteIndex.results(for: "Accounts").contains { $0.target == .go(.screen(.accounts)) },
 				"Go to Anything still offers the hidden section"

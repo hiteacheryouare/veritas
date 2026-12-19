@@ -47,8 +47,8 @@ struct RealCoreRulesTests {
 			#expect(model.rules.contains { $0.access == .editable })
 			#expect(model.rules.contains { if case .bill = $0.access { true } else { false } })
 			let actualOnly = model.rules.compactMap { if case .editInActual(let reasons) = $0.access { reasons } else { nil } }
-			#expect(actualOnly.count == 2, "the template and the formula rules")
-			#expect(actualOnly.allSatisfy { !$0.isEmpty })
+			#expect(actualOnly.isEmpty, "the template and the formula rules are edited here since v64")
+			#expect(model.rules.filter { $0.access == .editable && !$0.runsInVeritas }.count >= 2, "Actual runs them, Veritas doesn't")
 			#expect(model.names.payees.isEmpty == false, "names load with the rules")
 		}
 	}

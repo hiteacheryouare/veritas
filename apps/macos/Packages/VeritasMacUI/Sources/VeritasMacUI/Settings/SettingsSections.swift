@@ -160,8 +160,8 @@ struct SidebarSettingsView: View {
 			}
 			GroupedRows {
 				LabeledRow("Start on") {
-					Picker("Start on", selection: Binding(get: { layout.startScreen }, set: { screen in change { $0.startScreen = screen } })) {
-						ForEach(layout.order, id: \.self) { Text($0.title).tag($0) }
+					Picker("Start on", selection: Binding(get: { layout.start }, set: { screen in change { $0.startScreen = screen } })) {
+						ForEach(layout.visible, id: \.self) { Text($0.title).tag($0) }
 					}
 					.labelsHidden()
 					.fixedSize()

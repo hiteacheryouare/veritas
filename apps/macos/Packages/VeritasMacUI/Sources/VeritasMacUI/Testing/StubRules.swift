@@ -50,8 +50,14 @@ final class StubRules: @unchecked Sendable {
 			RuleSentence(
 				id: "templated", stage: .post, conditionsOp: .and,
 				conditions: [RuleCondition(field: .account, op: .is, value: .id(id: "visa"))],
-				actions: [set(.notes, .raw(json: "\"{{imported_payee}} via card\""))],
-				access: .editInActual(reasons: ["a template action"]), runsInVeritas: false
+				actions: [set(.notes, .template(template: "{{imported_payee}} via card"))],
+				access: .editable, runsInVeritas: false
+			),
+			RuleSentence(
+				id: "monthly-gym", stage: .default, conditionsOp: .and,
+				conditions: [RuleCondition(field: .date, op: .is, value: .raw(json: "{\"start\":\"2026-01-05\",\"frequency\":\"monthly\"}"))],
+				actions: [set(.category, .id(id: "hobbies"))],
+				access: .editInActual(reasons: ["a value the sentence editor can't show"]), runsInVeritas: true
 			)
 		]
 	}

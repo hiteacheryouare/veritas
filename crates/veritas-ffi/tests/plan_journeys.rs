@@ -886,6 +886,7 @@ fn a_scripted_session_of_every_kind_of_edit_reads_back_in_actual() {
 				},
 				category_id: Some(household.to_owned()),
 				auto_post: false,
+				extras: None,
 			},
 		},
 	);

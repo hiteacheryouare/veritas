@@ -147,7 +147,7 @@ private struct RuleRow: View {
 			.foregroundStyle(.moneyLow)
 			.accessibilityIdentifier("rule.\(rule.id).editInActual")
 			.popover(isPresented: $showsReasons, arrowEdge: .bottom) {
-				Text("Veritas can't edit this rule because it has \(ListFormatter.localizedString(byJoining: reasons)).")
+				Text("Has settings Veritas can't edit: \(ListFormatter.localizedString(byJoining: reasons)). Kept in the export.")
 					.font(.text(.body))
 					.fixedSize(horizontal: false, vertical: true)
 					.frame(width: 260, alignment: .leading)

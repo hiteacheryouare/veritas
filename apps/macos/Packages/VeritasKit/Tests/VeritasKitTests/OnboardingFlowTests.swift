@@ -14,12 +14,12 @@ struct OnboardingFlowTests {
 	init() {
 		defaults = UserDefaults(suiteName: suite)!
 		try? settings.rememberBackupFolder(URL(filePath: "/backups"))
-		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults))
+		workspace = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults, preferences: defaults))
 	}
 
 	private func startFlow(offersBankFile: Bool = false) async throws -> OnboardingFlow {
 		let workspace = offersBankFile ? WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true) : workspace
-		workspace.startNewBudget()
+		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
 		await flow.loadCurrencies()
 		return flow
@@ -35,6 +35,69 @@ struct OnboardingFlowTests {
 
 	// MARK: Forks
 
+	@Test func newBudgetOpensOnTheExperienceQuestion() async throws {
+		workspace.startNewBudget()
+		let flow = try #require(workspace.onboarding)
+		#expect(flow.step == .experience)
+		#expect(Array(flow.path.drop { $0 != flow.step }) == [.experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .envelopes, .assign])
+		#expect(flow.canGoBack)
+		await flow.goBack()
+		#expect(flow.step == .source, "Back still reaches the question New budget skipped")
+	}
+
+	@Test func backFromNewBudgetsFirstQuestionReachesHelloAndComesForwardToABudget() async throws {
+		workspace.startNewBudget()
+		let flow = try #require(workspace.onboarding)
+		await flow.loadCurrencies()
+		await flow.goBack()
+		await flow.goBack()
+		#expect(flow.step == .hello)
+		#expect(!flow.canGoBack)
+		await flow.advance()
+		#expect(flow.step == .source)
+		await flow.advance()
+		#expect(flow.step == .experience)
+		await walk(flow, to: .envelopes)
+		#expect(flow.step == .envelopes)
+		#expect(workspace.phase == .open)
+		#expect(library.created.count == 1)
+	}
+
+	@Test func backToTheSourceQuestionFromNewBudgetCanStillChooseAnImport() async throws {
+		workspace.startNewBudget()
+		let flow = try #require(workspace.onboarding)
+		await flow.goBack()
+		flow.choose(source: .ynab)
+		await flow.advance()
+		#expect(flow.step == .importFile)
+		await flow.goBack()
+		#expect(flow.step == .source)
+	}
+
+	@Test func leavingNewBudgetAtItsFirstQuestionLeavesNothingBehind() async throws {
+		workspace.startNewBudget()
+		let flow = try #require(workspace.onboarding)
+		flow.close()
+		#expect(workspace.onboarding == nil)
+		#expect(workspace.phase == .empty)
+		#expect(library.created.isEmpty)
+	}
+
+	@Test func newBudgetSkipsAheadWhenTheAppAlsoOffersABankFile() async throws {
+		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true)
+		bank.startNewBudget()
+		let flow = try #require(bank.onboarding)
+		#expect(flow.step == .experience)
+		await flow.goBack()
+		#expect(flow.step == .source)
+	}
+
+	@Test func theFirstLaunchStillOpensOnHello() async throws {
+		workspace.startOnboardingIfFirstLaunch()
+		#expect(workspace.onboarding?.entry == .firstLaunch)
+		#expect(workspace.onboarding?.step == .hello)
+	}
+
 	@Test func aNewcomerWalksHelloThroughTheLessonToSetup() async throws {
 		let flow = try await startFlow()
 		#expect(flow.path == [.hello, .source, .experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .envelopes, .assign])
@@ -48,6 +111,23 @@ struct OnboardingFlowTests {
 		#expect(!flow.path.contains(.lesson))
 		flow.choose(experience: .some)
 		#expect(flow.path.contains(.lesson))
+	}
+
+	@Test func theExperienceChosenIsKeptOnlyOnceOnboardingFinishes() async throws {
+		let hints = FirstTimeHints(defaults: defaults, preferences: defaults)
+		let before = hints.experienceLevel
+		let flow = try await startFlow()
+		flow.choose(experience: .experienced)
+		#expect(hints.experienceLevel == before, "nothing is kept while the flow is still open")
+		flow.close()
+		#expect(hints.experienceLevel == before, "closed before a budget existed, so it's dismissed")
+
+		let again = try await startFlow()
+		again.choose(experience: .experienced)
+		await walk(again, to: .assign)
+		#expect(hints.experienceLevel == before)
+		again.skipAssignment()
+		#expect(hints.experienceLevel == ExperienceLevel(OnboardingFlow.Experience.experienced))
 	}
 
 	@Test func importingFromActualSkipsTheLessonAndSetup() async throws {
@@ -604,7 +684,7 @@ struct OnboardingFlowTests {
 
 	private func startBankFlow() async throws -> (WorkspaceModel, OnboardingFlow) {
 		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true)
-		bank.startNewBudget()
+		bank.startNewBudgetAtHello()
 		let flow = try #require(bank.onboarding)
 		await flow.loadCurrencies()
 		flow.choose(source: .bankFile)

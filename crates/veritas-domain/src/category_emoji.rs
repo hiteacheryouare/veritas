@@ -246,14 +246,27 @@ pub fn suggest_category_emoji(name: &str) -> Option<&'static str> {
 	let padded = format!(" {} ", words.join(" "));
 	SUGGESTIONS
 		.iter()
-		.find(|(keywords, _)| {
-			keywords.iter().any(|keyword| {
-				[" ", "s ", "es "]
-					.iter()
-					.any(|tail| padded.contains(&format!(" {keyword}{tail}")))
-			})
-		})
+		.find(|(keywords, _)| keywords.iter().any(|keyword| names(&padded, keyword)))
 		.map(|(_, emoji)| *emoji)
+}
+
+/// `padded` holds ` {keyword} `, ` {keyword}s ` or ` {keyword}es `. Called for
+/// every keyword of every category on each list, so it allocates nothing.
+fn names(padded: &str, keyword: &str) -> bool {
+	let step = keyword.chars().next().map_or(1, char::len_utf8);
+	let mut from = 0;
+	while let Some(found) = padded.get(from..).and_then(|rest| rest.find(keyword)) {
+		let start = from + found;
+		let end = start + keyword.len();
+		let rest = &padded[end..];
+		if padded[..start].ends_with(' ')
+			&& (rest.starts_with(' ') || rest.starts_with("s ") || rest.starts_with("es "))
+		{
+			return true;
+		}
+		from = start + step;
+	}
+	false
 }
 
 #[cfg(test)]

@@ -70,7 +70,6 @@ struct StatementsScreen: View {
 					ForEach(StatementKind.allCases, id: \.self) { Text($0.title).tag($0) }
 				}
 				.pickerStyle(.menu)
-				.labelsHidden()
 				.fixedSize()
 				.accessibilityIdentifier("statements.kind")
 			}
@@ -128,6 +127,7 @@ private struct PeriodChooser: View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			if model.kind.isDated {
 				DatePicker("As of", selection: $date, in: ...(Self.date(model.today) ?? AppClock.shared.now), displayedComponents: .date)
+					.veritasDatePicker()
 					.datePickerStyle(.graphical)
 					.labelsHidden()
 					.accessibilityIdentifier("statements.asOf")
@@ -136,7 +136,7 @@ private struct PeriodChooser: View {
 					}
 					.padding(Spacing.s3)
 			} else {
-				SpanPicker(selection: isCustom ? .custom : model.span, choices: SankeySpan.allCases, title: \.title, id: "statements.range") { span in
+				SpanPicker(selection: isCustom ? .custom : model.span, choices: SankeySpan.allCases, title: \.title, id: "statements.range", showsAllChoices: true) { span in
 					if span == .custom {
 						isCustom = true
 					} else {

@@ -367,6 +367,7 @@ private struct CloseAccountSheet: View {
 				GroupedRows {
 					LabeledRow("Date") {
 						DatePicker("Date", selection: $closingDate, in: ...(CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now), displayedComponents: .date)
+							.veritasDatePicker()
 							.labelsHidden()
 							.accessibilityIdentifier("closeAccount.valueDate")
 					}
