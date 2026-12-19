@@ -406,7 +406,6 @@ private struct ActualRunsField: View {
 				.veritasField()
 				.labelsHidden()
 				.lineLimit(1...4)
-				.accessibilityIdentifier("rule.actualRuns")
 			Text("Veritas does not run this. Actual does.")
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)

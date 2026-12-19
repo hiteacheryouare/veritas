@@ -152,18 +152,19 @@ final class RulesJourneyTests: XCTestCase {
 		openMenu(app, rule: "templated", item: "Edit…")
 		let editor = app.descendants(matching: .any)["sheet.ruleEditor"]
 		XCTAssertTrue(editor.waitForExistence(timeout: 5))
-		let field = NSPredicate(format: "identifier == 'rule.actualRuns' AND (elementType == %d OR elementType == %d)", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)
-		let template = editor.descendants(matching: .any).matching(field).firstMatch
+		let template = editor.textFields["ruleEditor.action.0.value"]
 		XCTAssertTrue(template.waitForExistence(timeout: 5), "the template's field")
 		XCTAssertEqual(template.value as? String, "{{imported_payee}} via card")
-		XCTAssertTrue(editor.staticTexts["Veritas does not run this. Actual does."].exists)
+		let note = NSPredicate(format: "value == %@ OR label == %@", "Veritas does not run this. Actual does.", "Veritas does not run this. Actual does.")
+		XCTAssertTrue(editor.staticTexts.matching(note).firstMatch.exists, "the note says Actual runs it")
 		template.click()
 		template.typeKey("a", modifierFlags: .command)
 		template.typeText("{{imported_payee}} by card")
 		attachScreenshot(of: app, named: "template-edit")
 		editor.buttons["ruleEditor.save"].click()
 		XCTAssertTrue(editor.waitForDisappearance())
-		XCTAssertTrue(app.text(of: row).contains("{{imported_payee}} by card"), app.text(of: row))
+		let saved = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "{{imported_payee}} by card", "{{imported_payee}} by card")
+		XCTAssertTrue(row.staticTexts.matching(saved).firstMatch.waitForExistence(timeout: 5), "the row shows the edited template")
 	}
 
 	@MainActor
