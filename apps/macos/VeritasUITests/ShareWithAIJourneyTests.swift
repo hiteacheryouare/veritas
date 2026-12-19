@@ -54,16 +54,30 @@ final class ShareWithAIJourneyTests: XCTestCase {
 		let caption = app.staticTexts["shareWithAI.freeTextNote"]
 		XCTAssertFalse(caption.exists, "exact amounts show no caption")
 		let hideNotes = app.checkBoxes["shareWithAI.hideNotes"]
-		XCTAssertEqual(hideNotes.value as? Int, 0, "Hide notes is off by default")
+		XCTAssertEqual(hideNotes.value as? Int, 1, "Hide notes is on by default")
 		app.descendants(matching: .any)["shareWithAI.options"].firstMatch.click()
 		let amounts = app.popUpButtons["shareWithAI.amounts"]
 		XCTAssertTrue(amounts.waitForExistence(timeout: 5))
 		amounts.click()
 		app.menuItems["Percentages only"].click()
-		XCTAssertTrue(caption.waitForExistence(timeout: 5))
-		XCTAssertEqual(caption.label, "Notes and names are shown as written and may contain amounts. Turn on Hide notes to remove notes.")
-		XCTAssertEqual(hideNotes.value as? Int, 0, "percentages only doesn't turn on Hide notes")
+		func captionSays(_ text: String) -> XCUIElement {
+			app.staticTexts.matching(NSPredicate(format: "identifier == 'shareWithAI.freeTextNote' AND (label == %@ OR value == %@)", text, text)).firstMatch
+		}
+		let notesAndNames = "Notes and names are shown as written and may contain amounts. Turn on Hide notes to remove notes."
+		XCTAssertTrue(captionSays("Names are shown as written and may contain amounts.").waitForExistence(timeout: 5), "with notes hidden only names are left to warn about")
+
+		hideNotes.click()
+		XCTAssertEqual(hideNotes.value as? Int, 0)
+		XCTAssertTrue(captionSays(notesAndNames).waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "share-with-ai-percent")
+
+		amounts.click()
+		app.menuItems["Nearest 10"].click()
+		XCTAssertTrue(caption.waitForDisappearance())
+		amounts.click()
+		app.menuItems["Percentages only"].click()
+		XCTAssertTrue(captionSays(notesAndNames).waitForExistence(timeout: 5))
+		XCTAssertEqual(hideNotes.value as? Int, 0, "percentages only doesn't turn Hide notes back on")
 
 		amounts.click()
 		app.menuItems["Exact"].click()
