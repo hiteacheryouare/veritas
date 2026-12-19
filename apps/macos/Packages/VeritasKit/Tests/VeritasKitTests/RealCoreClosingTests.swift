@@ -26,18 +26,23 @@ struct RealCoreClosingTests {
 				trimIntervals: false, conditions: [], conditionsOr: false
 			)
 			let temporary = FileManager.default.temporaryDirectory
+			// Other tests export in parallel into the same temporary directory, so only a staging
+			// folder holding this test's file counts.
 			func staged() -> Set<String> {
 				let names = (try? FileManager.default.contentsOfDirectory(atPath: temporary.path(percentEncoded: false))) ?? []
 				return Set(names.filter { name in
-					name.hasPrefix("export-")
-						&& ((try? FileManager.default.contentsOfDirectory(atPath: temporary.appending(path: name).path(percentEncoded: false)))?.isEmpty == false)
+					let inside = (try? FileManager.default.contentsOfDirectory(atPath: temporary.appending(path: name).path(percentEncoded: false))) ?? []
+					return name.hasPrefix("export-") && inside.contains { $0.contains(exported.lastPathComponent) }
 				})
 			}
 			let stagedBefore = staged()
 
 			let export = Task { try await session.exportActualZip(to: exported) }
-			await eventually(every: .milliseconds(1)) { !staged().subtracting(stagedBefore).isEmpty }
-			let inCore = !staged().subtracting(stagedBefore).isEmpty
+			var inCore = false
+			await eventually(every: .milliseconds(1)) {
+				inCore = !staged().subtracting(stagedBefore).isEmpty
+				return inCore
+			}
 			let report = Task { try await session.forecast(today: "2026-12-17", scenarioIDs: []) }
 			let preview = Task { try await session.previewCustomReport(settings, today: "2026-12-17") }
 			let backup = Task { try await session.backUpNow(today: "2026-12-17") }

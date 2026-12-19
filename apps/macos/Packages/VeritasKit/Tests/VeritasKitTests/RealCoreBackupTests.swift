@@ -53,6 +53,24 @@ struct RealCoreBackupTests {
 		await session.close()
 	}
 
+	@Test func theShellNamesTheBackupFoldersVolumeSoOldBackupsArePruned() async throws {
+		// Without the volume's UUID the core is never sure of a folder and keeps every backup.
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		#expect(VolumeUUIDs().volumeUuid(path: backups.path(percentEncoded: false)) != nil)
+		let session = try await library.createBudget(Self.household, saveAs: document("Household"))
+		try await session.setBackupFolder(backups)
+
+		for day in 1...20 {
+			try await session.backUpNow(today: String(format: "2026-12-%02d", day))
+		}
+
+		let copies = names(in: backups.appending(path: "Household", directoryHint: .isDirectory)).filter { $0.hasSuffix(".veritas") }
+		#expect(copies.count < 20)
+		#expect(copies.contains("2026-12-20-Household.veritas"))
+		#expect(try await session.backupStatus().lastNote == nil)
+		await session.close()
+	}
+
 	@Test func aBackupRestoredNextToItsBudgetOpensAsACopyNotAConflict() async throws {
 		// A backup carries a generation this Mac never saved, so the binding must have been told about it.
 		defer { try? FileManager.default.removeItem(at: scratch) }
