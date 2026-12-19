@@ -36,6 +36,26 @@ public final class ScratchPanels: DocumentPanels {
 		if ownsFolder { try? FileManager.default.removeItem(at: folder) }
 	}
 
+	/// Removes the folders stand-ins left when their window never closed, as
+	/// after a crash. One touched within a day may still be a window's.
+	public nonisolated static func sweepLeftovers(in temporary: URL = FileManager.default.temporaryDirectory, now: Date = .now) {
+		let files = FileManager.default
+		let key = URLResourceKey.contentModificationDateKey
+		guard let found = try? files.contentsOfDirectory(at: temporary, includingPropertiesForKeys: [key]) else { return }
+		for folder in found where folder.lastPathComponent.hasPrefix("veritas-documents-") {
+			if now.timeIntervalSince(lastWrite(in: folder)) > 24 * 60 * 60 { try? files.removeItem(at: folder) }
+		}
+	}
+
+	/// The newest modification date of the folder or anything in it: a window
+	/// saving into a file inside doesn't move the folder's own date.
+	private nonisolated static func lastWrite(in folder: URL) -> Date {
+		let key = URLResourceKey.contentModificationDateKey
+		let modified = { (url: URL) in (try? url.resourceValues(forKeys: [key]))?.contentModificationDate ?? .distantPast }
+		let inside = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [key])?.compactMap { $0 as? URL } ?? []
+		return inside.map(modified).reduce(modified(folder), max)
+	}
+
 	public func saveLocation(suggesting fileName: String) async -> URL? {
 		asked.append(fileName)
 		try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -216,9 +216,10 @@ pub(crate) fn account_list(data: &BudgetData) -> Result<AccountList, CoreError> 
 			.then(a.sort_order.total_cmp(&b.sort_order))
 			.then_with(|| a.id.cmp(&b.id))
 	});
+	let all = accounts::all_balances(data)?;
 	let mut accounts = Vec::new();
 	for account in live {
-		let balances = accounts::balances(data, &account.id)?;
+		let balances = all.get(&account.id).copied().unwrap_or_default();
 		accounts.push(AccountDetail {
 			id: account.id.to_string(),
 			name: account.name.clone(),

@@ -18,6 +18,7 @@ use crate::js;
 use crate::jsontext::{array_items, string, with_member, write_array, write_object};
 use crate::recur::Frequency;
 use crate::schedule::{next_date_from, upcoming_dates, validate_schedule_date};
+use crate::sentence::{by_actuals_last_year, in_actuals_years};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BillAmount {
@@ -330,6 +331,29 @@ impl Bill {
 		let raw: Value = serde_json::from_str(&self.date.to_json())
 			.map_err(|error| invalid(error.to_string()))?;
 		validate_schedule_date(&raw).map_err(invalid)?;
+		match &self.date {
+			BillDate::Once(date) if !in_actuals_years(&date.to_string()) => {
+				return Err(invalid(format!(
+					"This bill's date is {date}. A bill's date must be from 1995-01-01 to 2099-12-31."
+				)));
+			}
+			BillDate::Once(_) => {}
+			BillDate::Repeat(repeat) => {
+				if !by_actuals_last_year(&repeat.start.to_string()) {
+					return Err(invalid(format!(
+						"This bill starts on {}. A bill must start on or before 2099-12-31.",
+						repeat.start
+					)));
+				}
+				if let RepeatEnd::OnDate(end) = &repeat.end
+					&& !in_actuals_years(&end.to_string())
+				{
+					return Err(invalid(format!(
+						"This bill ends on {end}. A bill's end date must be from 1995-01-01 to 2099-12-31."
+					)));
+				}
+			}
+		}
 		// Actual's editor keeps a range's ends as typed
 		// (`BetweenAmountInput`, `dc/components/util/AmountInput.tsx:246-273`)
 		// and only orders them when it matches (`sortNumbers`,
@@ -374,7 +398,13 @@ impl Bill {
 			}
 		}
 		let date = self.date_value()?;
+		// What the schedule stores as its next date, and what Actual's
+		// schedule run and Veritas's daily run post: weekend moves and both
+		// kinds of end included, and the last date once the bill has ended.
 		match next_date_from(&date, today) {
+			Ok(Some(due)) if !in_actuals_years(&due.to_string()) => Err(invalid(format!(
+				"This bill falls due on {due}. A bill must fall due from 1995-01-01 to 2099-12-31."
+			))),
 			Ok(Some(_)) => Ok(()),
 			Ok(None) => Err(invalid(
 				"This bill never comes due: its end is before its first date",
@@ -490,6 +520,9 @@ impl Bill {
 			(Field::Date, slots.date),
 		] {
 			let replacement = match (field, slot) {
+				(_, Some(index)) if self.slot_unchanged(field, &old_values[index]) => {
+					Some(old[index].to_owned())
+				}
 				// The editor overwrites the amount condition outright.
 				(Field::Amount, _) => fresh_by_field(Field::Amount).cloned(),
 				(_, Some(index)) => {
@@ -546,6 +579,26 @@ impl Bill {
 		})
 	}
 
+	/// The stored condition already says what the bill says, so its text is
+	/// kept, along with members such as `weekendSolveMode` that don't apply.
+	fn slot_unchanged(&self, field: Field, stored: &Value) -> bool {
+		let value = &stored["value"];
+		match field {
+			Field::Date => stored_date(value).as_ref() == Some(&self.date),
+			Field::Amount => {
+				stored["op"] == self.amount.op()
+					&& serde_json::from_str::<Value>(&self.amount.to_json())
+						.ok()
+						.as_ref() == Some(value)
+			}
+			_ => {
+				serde_json::from_str::<Value>(&self.field_value(field))
+					.ok()
+					.as_ref() == Some(value)
+			}
+		}
+	}
+
 	fn field_value(&self, field: Field) -> String {
 		match field {
 			Field::Payee => Self::id_json(self.payee.as_ref().map(PayeeId::as_str)),
@@ -570,7 +623,6 @@ impl Bill {
 			let plain = value["op"] == "set"
 				&& !js::truthy(value.pointer("/options/template"))
 				&& !js::truthy(value.pointer("/options/formula"));
-			let split = js::truthy(value.pointer("/options/splitIndex"));
 			if plain
 				&& value["field"] == "amount"
 				&& let Some(amount) = amount
@@ -578,7 +630,7 @@ impl Bill {
 			{
 				updated.push(with_member(item, "value", &amount.to_string())?);
 				changed = true;
-			} else if plain && !split && value["field"] == "category" && !has_category {
+			} else if is_own_category(&value) && !has_category {
 				has_category = true;
 				match &self.category {
 					Some(category) if value["value"] != category.as_str() => {
@@ -598,6 +650,26 @@ impl Bill {
 		}
 		changed.then(|| write_array(updated))
 	}
+}
+
+/// A date condition's value as the bill editor shows it.
+fn stored_date(value: &Value) -> Option<BillDate> {
+	match value {
+		Value::String(text) => Some(BillDate::Once(js::strict_date(text)?.into())),
+		config => Repeat::from_json(config).map(BillDate::Repeat),
+	}
+}
+
+/// The `set category` that holds the bill's own category: not a template,
+/// formula or split line. Actual's rule editor stores the actions it adds
+/// with `options: {"splitIndex": 0}` (`RuleEditor.tsx:1213`), which is still
+/// the transaction itself.
+pub fn is_own_category(action: &Value) -> bool {
+	action["op"] == "set"
+		&& action["field"] == "category"
+		&& !js::truthy(action.pointer("/options/template"))
+		&& !js::truthy(action.pointer("/options/formula"))
+		&& !js::truthy(action.pointer("/options/splitIndex"))
 }
 
 /// `getScheduledAmount`: the number, or the rounded middle of a range.
@@ -768,12 +840,9 @@ pub fn read_bill(
 			.count();
 	let mut extra_actions = false;
 	for action in &actions {
-		let plain_category = action["op"] == "set"
-			&& action["field"] == "category"
-			&& action.get("options").is_none_or(|o| !js::truthy(Some(o)));
 		if action["op"] == "link-schedule" {
 			continue;
-		} else if plain_category && category.is_none() {
+		} else if is_own_category(action) && category.is_none() {
 			category = action["value"].as_str().map(CategoryId::new);
 		} else {
 			extra_actions = true;
@@ -1038,6 +1107,85 @@ mod tests {
 				.clears_schedule_run
 		);
 		assert!(rent().new_rule(&ScheduleId::new("s")).clears_schedule_run);
+	}
+
+	#[test]
+	fn a_bills_own_dates_keep_to_actuals_range_except_a_repeats_start() {
+		let today = day("2026-11-09");
+		let once = |text: &str| {
+			let mut bill = rent();
+			bill.date = BillDate::Once(day(text));
+			bill.validate(today)
+		};
+		assert!(once("2026-11-01").is_ok());
+		assert!(once("1995-01-01").is_ok());
+		assert!(once("2099-12-31").is_ok());
+		for text in ["1990-05-01", "1994-12-31", "2100-01-01"] {
+			assert!(
+				matches!(once(text), Err(CoreError::Invalid(message)) if message == format!("This bill's date is {text}. A bill's date must be from 1995-01-01 to 2099-12-31.")),
+				"{text}"
+			);
+		}
+		let repeat = |start: &str, end: RepeatEnd| {
+			let mut bill = rent();
+			if let BillDate::Repeat(repeat) = &mut bill.date {
+				repeat.start = day(start);
+				repeat.end = end;
+			}
+			bill.validate(today)
+		};
+		assert!(
+			repeat("1992-03-01", RepeatEnd::Never).is_ok(),
+			"a loan from 1992"
+		);
+		assert!(repeat("1992-03-01", RepeatEnd::OnDate(day("2099-12-31"))).is_ok());
+		assert!(repeat("2100-01-01", RepeatEnd::Never).is_err());
+		assert!(repeat("1989-01-15", RepeatEnd::OnDate(day("1990-06-15"))).is_err());
+		assert!(repeat("2026-01-01", RepeatEnd::OnDate(day("2100-01-01"))).is_err());
+	}
+
+	#[test]
+	fn a_repeat_is_refused_when_the_day_it_falls_due_is_outside_actuals_range() {
+		let today = day("2026-11-09");
+		let due = |start: &str, weekend: Option<WeekendMove>, end: RepeatEnd| {
+			let mut bill = rent();
+			bill.date = BillDate::Repeat(Repeat {
+				start: day(start),
+				interval: 1,
+				frequency: Frequency::Monthly,
+				patterns: Vec::new(),
+				weekend,
+				end,
+			});
+			bill.validate(today)
+		};
+		let falls_due = |text: &str| {
+			format!(
+				"This bill falls due on {text}. A bill must fall due from 1995-01-01 to 2099-12-31."
+			)
+		};
+		assert!(due("1992-01-15", None, RepeatEnd::Never).is_ok());
+		assert!(matches!(
+			due("1992-01-15", None, RepeatEnd::AfterOccurrences(5)),
+			Err(CoreError::Invalid(message)) if message == falls_due("1992-05-15")
+		));
+		assert!(matches!(
+			due("1995-01-01", Some(WeekendMove::Before), RepeatEnd::AfterOccurrences(1)),
+			Err(CoreError::Invalid(message)) if message == falls_due("1994-12-30")
+		));
+		assert!(matches!(
+			due("1994-11-01", Some(WeekendMove::Before), RepeatEnd::OnDate(day("1995-01-01"))),
+			Err(CoreError::Invalid(message)) if message == falls_due("1994-12-30")
+		));
+		assert!(
+			due(
+				"1995-01-01",
+				Some(WeekendMove::After),
+				RepeatEnd::AfterOccurrences(1)
+			)
+			.is_ok()
+		);
+		assert!(due("1992-01-15", None, RepeatEnd::AfterOccurrences(500)).is_ok());
 	}
 
 	#[test]

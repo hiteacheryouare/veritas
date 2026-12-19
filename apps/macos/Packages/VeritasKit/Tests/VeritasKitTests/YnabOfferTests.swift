@@ -66,7 +66,7 @@ struct YnabOfferTests {
 	@Test func duringOnboardingThePairsWaitForTheBudgetScreenAndThenTheOfferWaitsForThem() async throws {
 		library.ynabOfferDue = true
 		library.ynabPairs = [Self.pair]
-		workspace.startNewBudget()
+		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
 		flow.choose(source: .ynab)
 		await flow.advance()
@@ -112,7 +112,7 @@ struct YnabOfferTests {
 	@Test func theTransferPairsAreHeldForOnboardingWhenTheImportOnlySucceedsOnTryAgain() async throws {
 		library.ynabPairs = [Self.pair]
 		library.ynabError = .Storage(message: "disk I/O error")
-		workspace.startNewBudget()
+		workspace.startNewBudgetAtHello()
 		let flow = try #require(workspace.onboarding)
 		flow.choose(source: .ynab)
 		await flow.advance()

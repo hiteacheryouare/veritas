@@ -56,6 +56,7 @@ struct TurnIntoGoalSheet: View {
 					HStack {
 						Toggle("Target date", isOn: $model.hasDate).labelsHidden()
 						DatePicker("Target date", selection: $model.date, displayedComponents: .date)
+							.veritasDatePicker()
 							.labelsHidden()
 							.disabled(!model.hasDate)
 					}

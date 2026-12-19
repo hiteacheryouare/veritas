@@ -246,7 +246,7 @@ struct RealCoreGoalJourneyTests {
 			let start = budget.workspace.changeCount
 			let funded = try #require(goals.open.first)
 			#expect(await goals.close(funded, releaseTo: F.groceries, alsoMoveLater: false))
-			#expect(await budget.changeAnnounced(after: start + 1))
+			#expect(await budget.changeAnnounced(after: start))
 			let count = budget.workspace.changeCount
 			await budget.workspace.undo()
 			#expect(await budget.changeAnnounced(after: count))

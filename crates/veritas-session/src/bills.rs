@@ -281,6 +281,45 @@ pub fn edit_bill(
 	Ok(rows)
 }
 
+/// A bill editor's extra conditions and actions: what the bill's rule holds
+/// besides the bill's own fields. `None` keeps the stored ones.
+pub type Extras<'a> = (
+	&'a [veritas_rules::SentenceCondition],
+	&'a [veritas_rules::SentenceAction],
+);
+
+/// `rows` from `create_bill` or `edit_bill`, with the rule's extras replaced
+/// and its `schedules_json_paths` row written again to match.
+pub fn with_extras(
+	data: &BudgetData,
+	id: &ScheduleId,
+	mut rows: Vec<Row>,
+	extras: Extras<'_>,
+) -> Result<Vec<Row>, CoreError> {
+	let Some(rule) = rows.iter_mut().find_map(|row| match row {
+		Row::Rule(rule) => Some(rule),
+		_ => None,
+	}) else {
+		return Ok(rows);
+	};
+	let (conditions_json, actions_json) =
+		veritas_rules::with_bill_extras(data, rule, extras.0, extras.1)?;
+	if conditions_json == rule.conditions_json && actions_json == rule.actions_json {
+		return Ok(rows);
+	}
+	rule.conditions_json = conditions_json;
+	rule.actions_json = actions_json;
+	let paths = veritas_rules::json_paths(&rule.conditions_json);
+	rows.retain(|row| !matches!(row, Row::ScheduleJsonPaths(_)));
+	if data.schedule_json_paths.get(id) != Some(&paths) {
+		rows.push(Row::ScheduleJsonPaths(ScheduleJsonPathsRow {
+			schedule: id.clone(),
+			paths,
+		}));
+	}
+	Ok(rows)
+}
+
 fn label(data: &BudgetData, id: &ScheduleId, paused: bool) -> Row {
 	Row::ScheduleMeta(ScheduleMetaRow {
 		schedule: id.clone(),

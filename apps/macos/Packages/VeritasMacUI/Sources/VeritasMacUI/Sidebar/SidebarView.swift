@@ -24,8 +24,7 @@ struct SidebarView: View {
 	@AppStorage(SidebarLayout.orderKey, store: AppPreferences.store) private var order = ""
 	@AppStorage(SidebarLayout.hiddenKey, store: AppPreferences.store) private var hidden = ""
 
-	/// The sections in the order Settings, Sidebar gives them, without the hidden ones.
-	private var sections: [Screen] { SidebarLayout(order: order, hidden: hidden, startScreen: "").visible }
+	private var entries: [SidebarEntry] { SidebarLayout(order: order, hidden: hidden, startScreen: "").entries }
 
 	/// The pinned row that holds the highlight: the one clicked, while the page
 	/// is still its own. A page reached any other way is marked in its own row.
@@ -63,13 +62,16 @@ struct SidebarView: View {
 
 	var body: some View {
 		List(selection: selection) {
-			ForEach(sections, id: \.self) { screen in
-				SectionRow(screen: screen, current: listCurrent)
-				if screen == .accounts {
+			ForEach(entries, id: \.self) { entry in
+				switch entry {
+				case .section(let screen):
+					SectionRow(screen: screen, current: listCurrent)
+				case .combinedRegisters:
 					ForEach(CombinedRegister.allCases, id: \.self) { register in
 						CombinedRegisterRow(register: register, isCurrent: listCurrent == .combined(register))
 							.tag(SidebarRow.destination(.combined(register)))
 					}
+				case .accountGroups:
 					ForEach(model.overview?.accountGroups ?? []) { group in
 						SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: listCurrent, model: model) { id in
 							typing = AccountTypeModel(workspace: model, accountID: id)

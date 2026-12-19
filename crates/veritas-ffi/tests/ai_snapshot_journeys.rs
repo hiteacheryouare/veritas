@@ -231,6 +231,7 @@ fn seed(session: &Session) {
 				},
 				category_id: Some(ids.category.clone()),
 				auto_post: false,
+				extras: None,
 			},
 		})
 		.unwrap();
@@ -481,6 +482,7 @@ fn add_bill(session: &Session, ids: &Ids, name: &str, date: &str) {
 				},
 				category_id: None,
 				auto_post: false,
+				extras: None,
 			},
 		})
 		.unwrap();
@@ -1188,6 +1190,7 @@ fn a_bill_paying_an_overpaid_card_says_the_payee_is_a_credit_card() {
 				},
 				category_id: None,
 				auto_post: false,
+				extras: None,
 			},
 		})
 		.unwrap();
@@ -1574,6 +1577,7 @@ fn a_left_out_account_goes_with_its_rows_and_name_and_totals_stay_whole() {
 				},
 				category_id: None,
 				auto_post: false,
+				extras: None,
 			},
 		})
 		.unwrap();

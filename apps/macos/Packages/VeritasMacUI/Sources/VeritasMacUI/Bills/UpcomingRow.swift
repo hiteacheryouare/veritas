@@ -144,6 +144,7 @@ private struct PayForm: View {
 	private var fields: some View {
 		HStack(spacing: Spacing.s2) {
 			DatePicker(BillWords.paidOn(isIncome: item.isIncome), selection: $date, displayedComponents: .date)
+				.veritasDatePicker()
 				.labelsHidden()
 				.fixedSize()
 				.accessibilityIdentifier("upcoming.\(item.billId).date")

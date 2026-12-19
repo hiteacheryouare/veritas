@@ -188,6 +188,7 @@ fn bill(
 		date,
 		category_id: category.map(str::to_owned),
 		auto_post,
+		extras: None,
 	}
 }
 
@@ -1585,28 +1586,29 @@ fn a_rules_session_previews_exactly_what_actual_finds_and_applies_what_actual_ap
 	let access = |id: &str| listed.iter().find(|r| r.id == id).map(|r| r.access.clone());
 	assert_eq!(access(&amazon), Some(RuleAccess::Editable));
 	assert_eq!(access(&weekly), None, "a deleted rule leaves the list");
-	for actual_only in ["actual-template", "actual-repeating"] {
-		assert!(
-			matches!(access(actual_only), Some(RuleAccess::EditInActual { .. })),
-			"{actual_only}: {:?}",
-			access(actual_only)
-		);
-		assert!(matches!(
-			session.perform(Command::EditRule {
-				rule_id: actual_only.to_owned(),
-				draft: draft(
-					RuleConditionsOp::And,
-					vec![condition(
-						RuleField::Notes,
-						RuleConditionOp::Contains,
-						words("x")
-					)],
-					vec![set(RuleField::Cleared, RuleValue::Bool { value: true })],
-				),
-			}),
-			Err(FfiError::Invalid { .. })
-		));
-	}
+	// A template is edited as its text since v64; Veritas still doesn't run it.
+	assert_eq!(access("actual-template"), Some(RuleAccess::Editable));
+	let actual_only = "actual-repeating";
+	assert!(
+		matches!(access(actual_only), Some(RuleAccess::EditInActual { .. })),
+		"{actual_only}: {:?}",
+		access(actual_only)
+	);
+	assert!(matches!(
+		session.perform(Command::EditRule {
+			rule_id: actual_only.to_owned(),
+			draft: draft(
+				RuleConditionsOp::And,
+				vec![condition(
+					RuleField::Notes,
+					RuleConditionOp::Contains,
+					words("x")
+				)],
+				vec![set(RuleField::Cleared, RuleValue::Bool { value: true })],
+			),
+		}),
+		Err(FfiError::Invalid { .. })
+	));
 	let template = listed.iter().find(|r| r.id == "actual-template").unwrap();
 	assert!(
 		!template.runs_in_veritas,
@@ -3962,4 +3964,3355 @@ fn one_time_bills_that_have_run_and_ended_bills_are_listed_as_ended_but_paused_o
 		BillState::Paused
 	);
 	session.close().unwrap();
+}
+
+fn notes_of(dump: &Value, imported: &str) -> Value {
+	rows(dump, "transactions")
+		.iter()
+		.find(|row| row["tombstone"] != 1 && row["imported_description"] == imported)
+		.map_or(Value::Null, |row| row["notes"].clone())
+}
+
+#[test]
+fn a_template_and_a_bills_extra_settings_are_edited_here_and_actual_runs_the_edits() {
+	// v64 (grievance: "less reliance on Actual for editing rules"): a rule
+	// with a template and a bill whose rule holds more than the bill's own
+	// fields are edited in Veritas. Actual loads both edits, runs the edited
+	// template on a new purchase, and finds the bill's payments with the
+	// extra condition.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("native-edits");
+	let base = rules_base(&scratch, &oracle);
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+
+	let template = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "actual-template")
+		.unwrap();
+	assert_eq!(template.access, RuleAccess::Editable);
+	assert!(!template.runs_in_veritas);
+	assert_eq!(
+		template.actions[0].value,
+		RuleValue::Template {
+			template: "{{imported_payee}} via PayPal".to_owned()
+		}
+	);
+	let edit = |text: &str| Command::EditRule {
+		rule_id: "actual-template".to_owned(),
+		draft: RuleDraft {
+			stage: template.stage,
+			conditions_op: template.conditions_op,
+			conditions: template.conditions.clone(),
+			actions: vec![RuleAction {
+				value: RuleValue::Template {
+					template: text.to_owned(),
+				},
+				..template.actions[0].clone()
+			}],
+		},
+	};
+	assert!(
+		matches!(
+			session.perform(edit("{{lookAlike imported_payee}}")),
+			Err(FfiError::Invalid { .. })
+		),
+		"a helper Actual lacks would make Actual drop the rule"
+	);
+	perform(
+		&session,
+		edit("{{concat imported_payee \" paid by PayPal\"}}"),
+	);
+
+	create(
+		&session,
+		"rent",
+		bill(
+			"Rent",
+			LANDLORD,
+			BillAmount::Exact { amount: -165_000 },
+			monthly("2026-12-01", None),
+			Some(RENT),
+			false,
+		),
+	);
+	let rent = bill_on(&session, "rent", "2026-11-05");
+	assert_eq!(rent.extras.as_ref().map(|e| e.conditions.len()), Some(0));
+	assert!(rent.extras_editable);
+	let extras = veritas_ffi::BillExtras {
+		conditions: vec![condition(
+			RuleField::ImportedPayee,
+			RuleConditionOp::Contains,
+			words("LANDLORD"),
+		)],
+		actions: vec![set(RuleField::Notes, words("monthly rent"))],
+		conditions_op: RuleConditionsOp::And,
+	};
+	// bills.md BL-2 rules 2 and 5: each of the bill's own fields has one place.
+	for (refused, message) in [
+		(
+			veritas_ffi::BillExtras {
+				conditions: vec![condition(RuleField::Payee, RuleConditionOp::Is, id(ACME))],
+				actions: Vec::new(),
+				conditions_op: RuleConditionsOp::And,
+			},
+			"Set the bill's payee, account, amount and date with the bill's own fields.",
+		),
+		(
+			veritas_ffi::BillExtras {
+				conditions: Vec::new(),
+				actions: vec![set(RuleField::Category, id(UTILITIES))],
+				conditions_op: RuleConditionsOp::And,
+			},
+			"Set the bill's category with the bill's own field.",
+		),
+		(
+			veritas_ffi::BillExtras {
+				conditions: Vec::new(),
+				actions: vec![set(RuleField::Amount, RuleValue::Amount { amount: -2_000 })],
+				conditions_op: RuleConditionsOp::And,
+			},
+			"Set the bill's amount with the bill's own field.",
+		),
+	] {
+		let refusal = session.perform(Command::EditBill {
+			bill_id: "rent".to_owned(),
+			bill: BillDraft {
+				extras: Some(refused),
+				..rent.draft.clone().unwrap()
+			},
+		});
+		assert!(
+			matches!(&refusal, Err(FfiError::Invalid { message: got }) if got == message),
+			"{refusal:?}"
+		);
+	}
+	perform(
+		&session,
+		Command::EditBill {
+			bill_id: "rent".to_owned(),
+			bill: BillDraft {
+				extras: Some(extras.clone()),
+				..rent.draft.clone().unwrap()
+			},
+		},
+	);
+	let rent = bill_on(&session, "rent", "2026-11-05");
+	assert_eq!(rent.extras, Some(extras.clone()));
+	assert!(rent.extras_editable);
+	assert_eq!(
+		rent.custom_parts,
+		[
+			veritas_ffi::BillCustomPart::ExtraConditions,
+			veritas_ffi::BillCustomPart::ExtraActions
+		]
+	);
+	// Editing the bill's own fields keeps the extras where they are.
+	perform(
+		&session,
+		Command::EditBill {
+			bill_id: "rent".to_owned(),
+			bill: BillDraft {
+				name: Some("Flat rent".to_owned()),
+				..rent.draft.clone().unwrap()
+			},
+		},
+	);
+	assert_eq!(bill_on(&session, "rent", "2026-11-05").extras, Some(extras));
+	let ours = scratch.join("native-edits.zip");
+	export(&session, &ours);
+	session.close().unwrap();
+
+	let bill_rule = rows(&actual_reads(&oracle, &ours, "2026-11-05"), "schedules")
+		.iter()
+		.find(|row| row["id"] == "rent")
+		.unwrap()["rule"]
+		.as_str()
+		.unwrap()
+		.to_owned();
+	let matches = actual_matches(&oracle, &ours, &["actual-template", &bill_rule], &scratch);
+	assert!(
+		matches.is_array() || matches.is_object(),
+		"Actual loads both rules: {matches}"
+	);
+
+	let after = scratch.join("native-edits-after.zip");
+	actual_apply(
+		&oracle,
+		&ours,
+		json!([
+			{"op": "addTransactions", "account": CHECKING, "transactions": [
+				{"date": "2026-11-05", "amount": -1_299, "imported_payee": "PAYPAL *STORE"},
+				{"date": "2026-12-01", "amount": -165_000, "payee": LANDLORD, "imported_payee": "LANDLORD LLC"}
+			]}
+		]),
+		&after,
+		"2026-11-05",
+		21,
+	);
+	let theirs = actual_reads(&oracle, &after, "2026-11-05");
+	assert_eq!(
+		notes_of(&theirs, "PAYPAL *STORE"),
+		json!("PAYPAL *STORE paid by PayPal")
+	);
+	assert_eq!(notes_of(&theirs, "LANDLORD LLC"), json!("monthly rent"));
+}
+
+#[test]
+fn every_template_veritas_saves_is_one_actual_loads_and_runs() {
+	// Actual compiles a template and runs it on an empty transaction when it
+	// loads its rules, and drops a rule whose template throws (action.ts:67-77).
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-sweep");
+	let base = rules_base(&scratch, &oracle);
+	let candidates = [
+		"{{imported_payee}}}",
+		"{{else}}",
+		"{{regex \"PAYPAL\" \"(\" \"\"}}",
+		"{{fixed 1 101}}",
+		"{{day \"not a date\"}}",
+		"{{fixed amount 101}}",
+		"{{fixed amount -1}}",
+		"{{addDays \"not a date\" 3}}",
+		"{{format \"not a date\" \"yyyy\"}}",
+		"{{regex \"PAYPAL\" \"[\" \"\"}}",
+		"{{regex imported_payee \"(\" \"\"}}",
+		"{{replaceAll imported_payee \"/PAYPAL/i\" \"\"}}",
+	];
+	let mut dropped = Vec::new();
+	for (n, candidate) in candidates.iter().enumerate() {
+		let session = import(&scratch, &base, &format!("sweep-{n}"));
+		see(&session, "2026-11-05");
+		let template = session
+			.rules()
+			.unwrap()
+			.into_iter()
+			.find(|rule| rule.id == "actual-template")
+			.unwrap();
+		let saved = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: (*candidate).to_owned(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		if saved.is_err() {
+			session.close().unwrap();
+			continue;
+		}
+		let ours = scratch.join(&format!("sweep-{n}.zip"));
+		export(&session, &ours);
+		session.close().unwrap();
+		let after = scratch.join(&format!("sweep-{n}-after.zip"));
+		actual_apply(
+			&oracle,
+			&ours,
+			json!([{"op": "addTransactions", "account": CHECKING, "transactions": [
+				{"date": "2026-11-05", "amount": -1_299, "imported_payee": "PAYPAL *STORE", "notes": "seed"}
+			]}]),
+			&after,
+			"2026-11-05",
+			30 + n as u32,
+		);
+		let theirs = actual_reads(&oracle, &after, "2026-11-05");
+		if notes_of(&theirs, "PAYPAL *STORE") == json!("seed") {
+			dropped.push(*candidate);
+		}
+	}
+	assert!(
+		dropped.is_empty(),
+		"Veritas saved these templates, and Actual drops the rule when it loads: {dropped:?}"
+	);
+}
+
+#[test]
+fn a_bill_whose_category_actuals_rule_editor_set_still_saves_from_the_bill_editor() {
+	// Actual's rule editor stores an action it adds with options.splitIndex 0
+	// (RuleEditor.tsx:1213), and "Edit as rule" is how Actual gives a schedule
+	// a category. The bill editor sends the extras it shows with every save.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("editor-category");
+	let session = import(&scratch, &small_zip(), "setup");
+	let ours = scratch.join("setup.zip");
+	export(&session, &ours);
+	session.close().unwrap();
+	let scheduled = scratch.join("scheduled.zip");
+	actual_apply(
+		&oracle,
+		&ours,
+		json!([{"op": "createSchedule", "id": "gym", "name": "Gym", "payee": ACME, "account": CHECKING,
+			"amount": -4_500, "amountOp": "is",
+			"date": {"start": "2026-11-20", "frequency": "monthly", "interval": 1, "patterns": [],
+				"skipWeekend": false, "weekendSolveMode": "after", "endMode": "never"}}]),
+		&scheduled,
+		"2026-11-05",
+		1,
+	);
+	let dump = actual_reads(&oracle, &scheduled, "2026-11-05");
+	let rule = rows(&dump, "schedules")
+		.iter()
+		.find(|row| row["id"] == "gym")
+		.unwrap()["rule"]
+		.as_str()
+		.unwrap()
+		.to_owned();
+	let stored = rule_row(&dump, &rule);
+	let conditions: Vec<Value> =
+		serde_json::from_str::<Vec<Value>>(stored["conditions"].as_str().unwrap())
+			.unwrap()
+			.into_iter()
+			.map(|mut condition| {
+				let public = match condition["field"].as_str().unwrap() {
+					"description" => "payee",
+					"acct" => "account",
+					other => other,
+				}
+				.to_owned();
+				condition["field"] = json!(public);
+				condition
+			})
+			.collect();
+	let mut actions: Vec<Value> =
+		serde_json::from_str(stored["actions"].as_str().unwrap()).unwrap();
+	actions.push(
+		json!({"op": "set", "field": "category", "value": UTILITIES, "type": "id",
+		"options": {"splitIndex": 0}}),
+	);
+	let base = scratch.join("base.zip");
+	actual_apply(
+		&oracle,
+		&scheduled,
+		json!([{"op": "updateRule", "id": rule, "conditions": conditions, "actions": actions}]),
+		&base,
+		"2026-11-05",
+		2,
+	);
+
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+	let gym = bill_on(&session, "gym", "2026-11-05");
+	assert!(gym.extras_editable);
+	let saved = session.perform(Command::EditBill {
+		bill_id: "gym".to_owned(),
+		bill: BillDraft {
+			name: Some("Gym membership".to_owned()),
+			extras: gym.extras.clone(),
+			..gym.draft.clone().unwrap()
+		},
+	});
+	assert!(
+		saved.is_ok(),
+		"the bill editor's save of a rename: {saved:?}"
+	);
+	assert_eq!(
+		bill_on(&session, "gym", "2026-11-05").extras,
+		gym.extras,
+		"the category Actual set is kept"
+	);
+	assert_eq!(
+		gym.draft.as_ref().unwrap().category_id.as_deref(),
+		Some(UTILITIES),
+		"the category field shows the category Actual's rule editor set"
+	);
+
+	// A save that sends no extras, as the editor does when they can't be
+	// edited, keeps the category and its stored text.
+	let saved = session.perform(Command::EditBill {
+		bill_id: "gym".to_owned(),
+		bill: BillDraft {
+			name: Some("Gym and pool".to_owned()),
+			extras: None,
+			..bill_on(&session, "gym", "2026-11-05").draft.unwrap()
+		},
+	});
+	assert!(saved.is_ok(), "{saved:?}");
+	let kept = scratch.join("kept.zip");
+	export(&session, &kept);
+	session.close().unwrap();
+	let dump = actual_reads(&oracle, &kept, "2026-11-05");
+	let before = rule_row(&actual_reads(&oracle, &base, "2026-11-05"), &rule);
+	let after = rule_row(&dump, &rule);
+	assert_eq!(
+		after["actions"], before["actions"],
+		"the category action keeps the text Actual's rule editor wrote"
+	);
+	assert_eq!(
+		after["conditions"], before["conditions"],
+		"a rename leaves the date condition's stored text as Actual wrote it"
+	);
+}
+
+#[test]
+fn every_edge_template_veritas_takes_actual_loads_and_runs_on_a_transaction() {
+	// The other side of the sweep above: the templates the check accepts at
+	// its edges save, and Actual loads the rule and runs it on a real row.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-edges");
+	let base = rules_base(&scratch, &oracle);
+	let candidates = [
+		"{{fixed amount 100}}",
+		"{{fixed amount 0}}",
+		"{{regex imported_payee \"PAY(PAL)?\" \"x\"}}",
+		"{{regex imported_payee \"/pay+?/gi\" \"x\"}}",
+		"{{replace imported_payee \"(\" \"x\"}}",
+		"{{replaceAll imported_payee \"/A/g\" \"x\"}}",
+		"{{day date}} {{month today}}",
+		"{{format date \"do 'of' MMMM\"}}",
+		"{{addDays date 3}} {{subMonths today -2}} {{setDay date 1}}",
+		"{{concat  notes ' ' 12}} {{debug cleared}} {{add balance -1.25}}",
+		"{{regex amount \".*4+\" \"x\"}} {{subYears date -10000}} {{setDay today 31}}",
+		"{{regex imported_payee \"/^(Inc|LLC)?[-A-Z0-9 ]+?$/im\" \"x\"}}",
+		"{{format date \"EEEE, do MMMM yyyy HH:mm 'Q'Qo ''yy\"}}",
+	];
+	for (n, candidate) in candidates.iter().enumerate() {
+		let session = import(&scratch, &base, &format!("edge-{n}"));
+		see(&session, "2026-11-05");
+		let template = session
+			.rules()
+			.unwrap()
+			.into_iter()
+			.find(|rule| rule.id == "actual-template")
+			.unwrap();
+		let saved = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: (*candidate).to_owned(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		assert!(saved.is_ok(), "{candidate}: {saved:?}");
+		let ours = scratch.join(&format!("edge-{n}.zip"));
+		export(&session, &ours);
+		session.close().unwrap();
+		let after = scratch.join(&format!("edge-{n}-after.zip"));
+		actual_apply(
+			&oracle,
+			&ours,
+			json!([{"op": "addTransactions", "account": CHECKING, "transactions": [
+				{"date": "2026-11-05", "amount": -1_299, "imported_payee": "PAYPAL *STORE", "notes": "seed"}
+			]}]),
+			&after,
+			"2026-11-05",
+			60 + n as u32,
+		);
+		let theirs = actual_reads(&oracle, &after, "2026-11-05");
+		assert_ne!(
+			notes_of(&theirs, "PAYPAL *STORE"),
+			json!("seed"),
+			"{candidate}: Actual dropped the rule or didn't run it"
+		);
+	}
+}
+
+#[test]
+fn a_template_veritas_saves_never_stops_actual_adding_the_rows_it_matches() {
+	// Actual runs a template on `{}` when it loads the rule, and again on every
+	// row the rule matches. A throw on the row isn't caught (action.ts:158-162),
+	// so addTransactions, and with it an import or a bank sync, fails.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-runs");
+	let base = rules_base(&scratch, &oracle);
+	let candidates = [
+		"{{regex imported_payee \"^*\" \"\"}}",
+		"{{regex imported_payee \"$+\" \"\"}}",
+		"{{format date \"yyo\"}}",
+		"{{format date \"MMo\"}}",
+	];
+	let mut breaks = Vec::new();
+	for (n, candidate) in candidates.iter().enumerate() {
+		let session = import(&scratch, &base, &format!("runs-{n}"));
+		see(&session, "2026-11-05");
+		let template = session
+			.rules()
+			.unwrap()
+			.into_iter()
+			.find(|rule| rule.id == "actual-template")
+			.unwrap();
+		let saved = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: (*candidate).to_owned(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		if saved.is_err() {
+			session.close().unwrap();
+			continue;
+		}
+		let ours = scratch.join(&format!("runs-{n}.zip"));
+		export(&session, &ours);
+		session.close().unwrap();
+		let ops = scratch.join(&format!("runs-{n}.ops.json"));
+		std::fs::write(
+			&ops,
+			json!({"version": 1, "ops": [{"op": "addTransactions", "account": CHECKING, "transactions": [
+				{"date": "2026-11-05", "amount": -1_299, "imported_payee": "PAYPAL *STORE", "notes": "seed"}
+			]}]})
+			.to_string(),
+		)
+		.unwrap();
+		let after = scratch.join(&format!("runs-{n}-after.zip"));
+		let output = children::output(
+			std::process::Command::new("node")
+				.current_dir(&oracle)
+				.arg("src/main.ts")
+				.args([
+					"apply",
+					&text(&ours),
+					&text(&ops),
+					"--out",
+					&text(&after),
+					"--today",
+					"2026-11-05",
+					"--seed",
+					&(50 + n).to_string(),
+				]),
+		)
+		.expect("node runs");
+		if !output.status.success() {
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			breaks.push((
+				*candidate,
+				stderr.lines().next().unwrap_or_default().to_owned(),
+			));
+		}
+	}
+	assert!(
+		breaks.is_empty(),
+		"Veritas saved these, and Actual can't add a row they match: {breaks:#?}"
+	);
+}
+
+/// Actual's verdict on a template: it authors a rule with it (createRule
+/// runs the template on `{}` as loading does, action.ts:67-77), then adds a
+/// matching row with a date, an amount and notes. The rule also clears the
+/// row, so a rule Actual dropped leaves it uncleared.
+#[derive(Debug, PartialEq)]
+enum Verdict {
+	Refused(String),
+	ThrowsOnTheRow(String),
+	Dropped,
+	Ran(Value),
+}
+
+fn actual_runs(oracle: &Path, base: &Path, scratch: &Scratch, n: usize, template: &str) -> Verdict {
+	let out = scratch.join(&format!("diff-{n}.zip"));
+	let file = out.with_extension("ops.json");
+	let ops = json!([
+		{"op": "createRule", "id": format!("diff-{n}"), "conditions": [
+			{"field": "imported_payee", "op": "contains", "value": "PROBE", "type": "string"}
+		], "actions": [
+			{"op": "set", "field": "cleared", "value": true, "type": "boolean"},
+			{"op": "set", "field": "notes", "value": "", "type": "string", "options": {"template": template}}
+		]},
+		{"op": "addTransactions", "account": CHECKING, "transactions": [
+			{"date": "2026-11-05", "amount": -123_456, "imported_payee": "PROBE Shop 42", "notes": "seed"}
+		]}
+	]);
+	std::fs::write(&file, json!({"version": 1, "ops": ops}).to_string()).unwrap();
+	let output = children::output(
+		std::process::Command::new("node")
+			.current_dir(oracle)
+			.arg("src/main.ts")
+			.args([
+				"apply",
+				&text(base),
+				&text(&file),
+				"--out",
+				&text(&out),
+				"--today",
+				"2026-11-05",
+				"--seed",
+				&(40 + n).to_string(),
+			]),
+	)
+	.expect("node runs");
+	if !output.status.success() {
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		let first = stderr.lines().next().unwrap_or_default().to_owned();
+		return if stderr.contains("Op #1") {
+			Verdict::ThrowsOnTheRow(first)
+		} else {
+			Verdict::Refused(first)
+		};
+	}
+	let dump = actual_reads(oracle, &out, "2026-11-05");
+	let row = rows(&dump, "transactions")
+		.iter()
+		.find(|row| row["tombstone"] != 1 && row["imported_description"] == "PROBE Shop 42")
+		.unwrap()
+		.clone();
+	if row["cleared"] == json!(1) || row["cleared"] == json!(true) {
+		Verdict::Ran(row["notes"].clone())
+	} else {
+		Verdict::Dropped
+	}
+}
+
+#[test]
+fn the_template_check_agrees_with_actual_both_ways() {
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-diff");
+	let base = rules_base(&scratch, &oracle);
+	// Real-world: Actual's docs (rule-templating.md and its screenshot) and
+	// Actual's own tests (rules/index.test.ts, transaction-rules.test.ts).
+	let real_world = [
+		"{{replace imported_payee \" 12345\" \"\"}}",
+		"{{div amount 100}}",
+		"Hey {{notes}}! You just payed {{amount}}",
+		"{{ floor (div (mul balance (div 7.99 100)) 12) }}",
+		"{{notes}}",
+		"Balance: {{balance}}, Amount: {{amount}}",
+		"New balance: {{add balance amount}}",
+		"{{debug notes}}",
+		"well balanced",
+		"{{fixed (div amount 100) 2}}",
+		"{{regex imported_payee \"/^probe/i\" \"Probe\"}}",
+		"{{replaceAll imported_payee \" \" \"-\"}}",
+		"{{concat payee_name \" \" notes}}",
+		"{{addMonths date 1}}",
+		"{{subDays today 7}}",
+		"{{setDay date 0}}",
+		"{{format date \"MMMM yyyy\"}}",
+		"{{format date \"do 'of' MMMM\"}}",
+		"{{year date}}",
+		"{{abs amount}}",
+		"{{min amount 0}}",
+		"{{#if notes}}{{notes}}{{else}}none{{/if}}",
+		"{{!-- keep the shop --}}{{imported_payee}}",
+		"{{{imported_payee}}}",
+	];
+	// Shapes built to slip past a checker: Actual throws on some on load, on
+	// others when the rule runs on the row.
+	let hostile = [
+		"{{imported_payee}}}",
+		"{{else}}",
+		"{{regex \"PAYPAL\" \"(\" \"\"}}",
+		"{{fixed 1 101}}",
+		"{{day \"not a date\"}}",
+		"{{regex imported_payee \"^*\" \"\"}}",
+		"{{regex imported_payee \"$+\" \"\"}}",
+		"{{regex imported_payee \"(?:)*x\" \"\"}}",
+		"{{regex imported_payee \"[]\" \"\"}}",
+		"{{regex imported_payee \"[^]\" \"\"}}",
+		"{{regex imported_payee \"]\" \"\"}}",
+		"{{regex imported_payee \"{\" \"\"}}",
+		"{{regex imported_payee \"a{,3}\" \"\"}}",
+		"{{regex imported_payee \"x{2,1}\" \"\"}}",
+		"{{regex imported_payee \"[z-a]\" \"\"}}",
+		"{{regex imported_payee \"a{2}{3}\" \"\"}}",
+		"{{regex imported_payee \"a{1000000}\" \"\"}}",
+		"{{regex imported_payee \"[[:alpha:]]\" \"\"}}",
+		"{{regex imported_payee \"/a/u\" \"\"}}",
+		"{{regex imported_payee \"/(?<shop>PROBE)/\" \"\"}}",
+		"{{regex imported_payee \"/(?=P)/\" \"\"}}",
+		"{{replaceAll imported_payee \"/P/y\" \"\"}}",
+		"{{replace imported_payee \"/(/\" \"\"}}",
+		"{{format date \"yyo\"}}",
+		"{{format date \"MMo\"}}",
+		"{{format date \"bad\"}}",
+		"{{format date \"Q\"}}",
+		"{{format date \"YYYY\"}}",
+		"{{format date \"PPPPpppp\"}}",
+		"{{addDays date \"3\"}}",
+		"{{addDays date 1.5}}",
+		"{{addYears date 10000}}",
+		"{{setDay date 99999}}",
+		"{{lookup this \"notes\"}}",
+		"{{lookup notes 0}}",
+		"{{lookup notes notes}}",
+		"{{log notes}}",
+		"{{log}}",
+		"{{concat \"a\" 'b'}}",
+		"{{this.notes}}",
+		"{{notes.length}}",
+		"{{1}}",
+		"{{\"text\"}}",
+		"{{undefined}}",
+		"{{fixed amount 100.5}}",
+		"{{fixed amount \"1e2\"}}",
+		"{{fixed amount true}}",
+		"{{fixed amount null}}",
+		"{{fixed amount \"0x64\"}}",
+		"{{fixed amount \"0x65\"}}",
+		"{{fixed amount \" 101 \"}}",
+		"{{mod amount 0}}",
+		"{{div 1 0}}",
+		"{{min}}",
+		"\\\\{{notes}}",
+		"{{notes}}text}}more",
+	];
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+	let template = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "actual-template")
+		.unwrap();
+	let mut escapes = Vec::new();
+	let mut false_refusals = Vec::new();
+	for (n, candidate) in real_world.iter().chain(hostile.iter()).enumerate() {
+		let saved = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: (*candidate).to_owned(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		let veritas = match &saved {
+			Ok(_) => "saves".to_owned(),
+			Err(FfiError::Invalid { message }) => format!("refuses: {message}"),
+			Err(other) => panic!("{candidate}: {other:?}"),
+		};
+		let actual = actual_runs(&oracle, &base, &scratch, n, candidate);
+		let runs = matches!(actual, Verdict::Ran(_));
+		eprintln!("{candidate:<50} Veritas {veritas}; Actual {actual:?}");
+		match (saved.is_ok(), runs) {
+			(true, false) => escapes.push((*candidate, actual)),
+			(false, true) if n < real_world.len() => false_refusals.push(*candidate),
+			_ => {}
+		}
+	}
+	session.close().unwrap();
+	assert!(
+		escapes.is_empty(),
+		"Veritas saves these, and Actual drops or can't run them: {escapes:?}"
+	);
+	eprintln!("real-world templates Actual runs that Veritas refuses: {false_refusals:?}");
+}
+
+#[test]
+fn a_stored_template_veritas_cant_check_still_lets_its_rule_be_edited() {
+	// Actual's own test template, with subexpressions. Editing the rule's
+	// condition must save and keep the template byte for byte.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("subexpression");
+	let base = rules_base(&scratch, &oracle);
+	let authored = scratch.join("authored.zip");
+	actual_apply(
+		&oracle,
+		&base,
+		json!([{"op": "createRule", "id": "interest", "conditions": [
+			{"field": "imported_payee", "op": "contains", "value": "INTEREST", "type": "string"}
+		], "actions": [
+			{"op": "set", "field": "notes", "value": "", "type": "string",
+			 "options": {"template": "{{ floor (div (mul balance (div 7.99 100)) 12) }}"}}
+		]}]),
+		&authored,
+		"2026-11-05",
+		3,
+	);
+	let original = actual_reads(&oracle, &authored, "2026-11-05");
+	let session = import(&scratch, &authored, "veritas");
+	see(&session, "2026-11-05");
+	let rule = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "interest")
+		.unwrap();
+	eprintln!("access {:?}, actions {:?}", rule.access, rule.actions);
+	let saved = session.perform(Command::EditRule {
+		rule_id: "interest".to_owned(),
+		draft: RuleDraft {
+			stage: rule.stage,
+			conditions_op: rule.conditions_op,
+			conditions: vec![condition(
+				RuleField::ImportedPayee,
+				RuleConditionOp::Contains,
+				words("MONTHLY INTEREST"),
+			)],
+			actions: rule.actions.clone(),
+		},
+	});
+	if rule.access == RuleAccess::Editable {
+		assert!(
+			saved.is_ok(),
+			"an editable rule saves a condition edit: {saved:?}"
+		);
+	}
+	let ours = scratch.join("ours.zip");
+	export(&session, &ours);
+	session.close().unwrap();
+	let theirs = actual_reads(&oracle, &ours, "2026-11-05");
+	assert_eq!(
+		rule_row(&theirs, "interest")["actions"],
+		rule_row(&original, "interest")["actions"],
+		"the template is kept byte for byte"
+	);
+}
+
+#[test]
+fn a_template_veritas_saves_is_one_actual_can_author_and_run() {
+	// Handlebars' lexer reads `true`, `false`, `null` and `undefined` as
+	// literals even after a dot, so `notes.true` is a parse error. It splits
+	// on JavaScript's whitespace, which has no U+0085. `toFixed` reads its
+	// digits with `Number`, which trims U+FEFF and has no 64-bit limit. And
+	// Handlebars' `lookup` takes its options object from the third argument.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-author");
+	let base = rules_base(&scratch, &oracle);
+	let candidates = [
+		"{{notes.true}}",
+		"{{date.false}}",
+		"{{concat notes.null}}",
+		"{{notes.undefined}}",
+		"{{concat\u{0085}\"x\"}}",
+		"{{fixed amount \"\u{FEFF}101\"}}",
+		"{{fixed amount \"0x10000000000000000\"}}",
+		"{{lookup \"abc\" 0 1}}",
+		"{{lookup notes 0 1}}",
+	];
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+	let template = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "actual-template")
+		.unwrap();
+	let mut breaks = Vec::new();
+	for (n, candidate) in candidates.iter().enumerate() {
+		let saved = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: (*candidate).to_owned(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		if saved.is_err() {
+			continue;
+		}
+		let actual = actual_runs(&oracle, &base, &scratch, 200 + n, candidate);
+		if !matches!(actual, Verdict::Ran(_)) {
+			breaks.push((*candidate, actual));
+		}
+	}
+	session.close().unwrap();
+	assert!(
+		breaks.is_empty(),
+		"Veritas saved these, and Actual can't author or run them: {breaks:#?}"
+	);
+}
+
+/// splitmix64, so each seed gives the same candidates on every machine.
+struct FuzzRandom(u64);
+
+impl FuzzRandom {
+	fn next(&mut self) -> u64 {
+		self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+		let mut z = self.0;
+		z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+		z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+		z ^ (z >> 31)
+	}
+
+	fn below(&mut self, bound: usize) -> usize {
+		(self.next() % bound as u64) as usize
+	}
+
+	fn pick<'a, T>(&mut self, items: &'a [T]) -> &'a T {
+		&items[self.below(items.len())]
+	}
+
+	fn chance(&mut self, percent: usize) -> bool {
+		self.below(100) < percent
+	}
+}
+
+fn fuzz_regex_atom(random: &mut FuzzRandom, depth: usize) -> String {
+	match random.below(if depth > 2 { 6 } else { 9 }) {
+		0 | 1 => random
+			.pick(&[
+				"a", "P", "Z", "z", "0", "9", "_", " ", "-", "/", ":", "é", "😀", "=", "!", "<",
+				">", ",", "#", "&", "~", "'",
+			])
+			.to_string(),
+		2 => ".".to_owned(),
+		3 => random.pick(&["^", "$"]).to_string(),
+		4 | 5 => {
+			let mut class = String::from("[");
+			if random.chance(30) {
+				class.push('^');
+			}
+			for _ in 0..1 + random.below(3) {
+				class.push_str(random.pick(&[
+					"a",
+					"Z",
+					"0",
+					"a-z",
+					"A-Z",
+					"0-9",
+					"-",
+					"^",
+					"$",
+					".",
+					"(",
+					")",
+					"|",
+					"*",
+					"+",
+					"?",
+					"/",
+					"é",
+					"A-^",
+					"!-#",
+					"z-a",
+					"]",
+					"[",
+					"&",
+					"~",
+					"-a",
+					"a-",
+					"\u{00FF}-\u{0100}",
+				]));
+			}
+			if !random.chance(5) {
+				class.push(']');
+			}
+			class
+		}
+		_ => {
+			let open = random
+				.pick(&["(", "(?:", "(?=", "(?!", "(?<n>", "(?<=", "("])
+				.to_string();
+			let mut group = open;
+			group.push_str(&fuzz_regex(random, depth + 1));
+			if !random.chance(5) {
+				group.push(')');
+			}
+			group
+		}
+	}
+}
+
+fn fuzz_regex(random: &mut FuzzRandom, depth: usize) -> String {
+	let mut pattern = String::new();
+	let branches = if random.chance(25) {
+		2 + random.below(2)
+	} else {
+		1
+	};
+	for branch in 0..branches {
+		if branch > 0 {
+			pattern.push('|');
+		}
+		for _ in 0..random.below(5) {
+			pattern.push_str(&fuzz_regex_atom(random, depth));
+			if random.chance(35) {
+				pattern.push_str(random.pick(&[
+					"*", "+", "?", "*?", "+?", "??", "**", "*+", "?*", "{2}", "{1,}", "{,2}",
+				]));
+			}
+		}
+	}
+	pattern
+}
+
+fn fuzz_regex_template(random: &mut FuzzRandom) -> String {
+	let pattern = if random.chance(15) {
+		(0..1 + random.below(6))
+			.map(|_| {
+				*random.pick(&[
+					"^", "$", "*", "+", "?", "(", ")", "[", "]", "|", ".", "-", "a", "/", "{", "}",
+				])
+			})
+			.collect()
+	} else {
+		fuzz_regex(random, 0)
+	};
+	let helper = *random.pick(&["regex", "regex", "replace", "replaceAll"]);
+	let slashed = helper != "regex" || random.chance(50);
+	let text = if slashed {
+		let flags: String = ["g", "i", "m", "u", "y", "s", "d", "g"]
+			.iter()
+			.filter(|_| random.chance(25))
+			.copied()
+			.collect();
+		format!("/{pattern}/{flags}")
+	} else {
+		pattern
+	};
+	let quote = if text.contains('"') { '\'' } else { '"' };
+	let replacement = random.pick(&["", "$1", "$&", "$<n>", "$$", "x", "$'", "$`"]);
+	let value = random.pick(&[
+		"imported_payee",
+		"notes",
+		"amount",
+		"payee_name",
+		"date",
+		"this",
+	]);
+	format!("{{{{{helper} {value} {quote}{text}{quote} \"{replacement}\"}}}}")
+}
+
+fn fuzz_date_format(random: &mut FuzzRandom) -> String {
+	const LETTERS: &str = "GyYRuQqMLwIdDEeciabBhHKkmsSXxOztTPpfgjlnorvACFJNUVWZ";
+	let letters: Vec<char> = LETTERS.chars().collect();
+	let mut format = String::new();
+	for _ in 0..1 + random.below(5) {
+		match random.below(10) {
+			0..=5 => {
+				let letter = *random.pick(&letters);
+				let longest = if random.chance(80) { 4 } else { 7 };
+				let run = 1 + random.below(longest);
+				format.extend(std::iter::repeat_n(letter, run));
+				if random.chance(15) {
+					format.push('o');
+				}
+			}
+			6 => format
+				.push_str(random.pick(&[" ", "-", "/", ":", ".", ", ", "0", "12", "_", "é", "😀"])),
+			7 => format
+				.push_str(random.pick(&["'", "''", "'of'", "'x", "'''", "'it''s'", "''''", "'o'"])),
+			8 => format.push('o'),
+			_ => format.push_str(random.pick(&[
+				"do", "Mo", "yo", "Qo", "Do", "Eo", "ao", "So", "oo", "yyo", "MMo",
+			])),
+		}
+	}
+	format
+}
+
+fn fuzz_date_template(random: &mut FuzzRandom) -> String {
+	let format = fuzz_date_format(random);
+	let quote = if format.contains('"') { '\'' } else { '"' };
+	let day = random.pick(&["date", "today", "date"]);
+	format!("{{{{format {day} {quote}{format}{quote}}}}}")
+}
+
+const FUZZ_ARGS: &[&str] = &[
+	"date",
+	"today",
+	"amount",
+	"notes",
+	"imported_payee",
+	"payee_name",
+	"this",
+	"this.notes",
+	"notes.length",
+	"notes.true",
+	"notes.false",
+	"notes.null",
+	"notes.undefined",
+	"date.true",
+	"balance",
+	"cleared",
+	"subtransactions",
+	"true.notes",
+	"null",
+	"undefined",
+	"true",
+	"false",
+	"0",
+	"-0",
+	"1",
+	"2",
+	"-1",
+	"100",
+	"101",
+	"1.5",
+	"10000",
+	"-10000",
+	"10001",
+	"\"\"",
+	"\"x\"",
+	"\"0x65\"",
+	"\"0x64\"",
+	"\"\u{FEFF}101\"",
+	"\"\u{FEFF}0x65\"",
+	"\"0x10000000000000000\"",
+	"\"0b11111111111111111111111111111111111111111111111111111111111111111\"",
+	"\"0o7777777777777777777777777\"",
+	"\"1e2\"",
+	"\"1e3\"",
+	"\" 101\"",
+	"\"\u{0085}101\"",
+	"\"\u{3000}101\"",
+	"\"Infinity\"",
+	"\"-Infinity\"",
+	"\"-0x65\"",
+	"\"abc\"",
+	"'q'",
+	"\"yyyy\"",
+	"\"/a/g\"",
+	"\"^*\"",
+];
+
+fn fuzz_structural_template(random: &mut FuzzRandom) -> String {
+	const HELPERS: &[&str] = &[
+		"regex",
+		"replace",
+		"replaceAll",
+		"add",
+		"sub",
+		"div",
+		"mul",
+		"mod",
+		"floor",
+		"ceil",
+		"round",
+		"abs",
+		"min",
+		"max",
+		"fixed",
+		"day",
+		"month",
+		"year",
+		"format",
+		"addDays",
+		"subDays",
+		"addMonths",
+		"subMonths",
+		"addWeeks",
+		"subWeeks",
+		"addYears",
+		"subYears",
+		"setDay",
+		"debug",
+		"concat",
+		"lookup",
+		"log",
+		"fixed",
+		"lookup",
+		"lookup",
+		"fixed",
+	];
+	let separator = |random: &mut FuzzRandom| -> &'static str {
+		if random.chance(8) {
+			random.pick(&[
+				"\u{0085}", "\t", "\u{00A0}", "\u{3000}", "\u{FEFF}", "\u{2028}", "\n", "  ",
+			])
+		} else {
+			" "
+		}
+	};
+	let mut body = String::new();
+	if random.chance(15) {
+		body.push_str(random.pick(&FUZZ_ARGS[..17]));
+	} else {
+		body.push_str(random.pick(HELPERS));
+		for _ in 0..random.below(5) {
+			body.push_str(separator(random));
+			body.push_str(random.pick(FUZZ_ARGS));
+		}
+	}
+	let pad = |random: &mut FuzzRandom| -> &'static str {
+		if random.chance(10) {
+			random.pick(&[" ", "\u{0085}", "\u{FEFF}", "\t"])
+		} else {
+			""
+		}
+	};
+	let (lead, trail) = (pad(random), pad(random));
+	let prefix = if random.chance(20) {
+		*random.pick(&["x", "}", "{", "\\", "}}", "{ {"])
+	} else {
+		""
+	};
+	let suffix = if random.chance(20) {
+		*random.pick(&["x", "}", "{", "\\", "}}", " }"])
+	} else {
+		""
+	};
+	format!("{prefix}{{{{{lead}{body}{trail}}}}}{suffix}")
+}
+
+/// Authors every candidate in Actual as a rule of its own that sets each
+/// field Veritas saves a template or formula on (notes, imported payee and
+/// payee name) with it as `options.{option}`, and then clears the row, matching one row by its imported payee. Adds the
+/// rows one op at a time and finds each again by its imported id, which no
+/// template touches; an uncleared row means Actual dropped the rule. A
+/// failing op names the candidate that broke, which is set aside before the
+/// batch runs again. Returns what broke.
+fn fuzz_batch(
+	oracle: &Path,
+	base: &Path,
+	scratch: &Scratch,
+	label: &str,
+	candidates: &[String],
+	option: &str,
+) -> Vec<(String, String)> {
+	let mut live: Vec<usize> = (0..candidates.len()).collect();
+	let mut broken = Vec::new();
+	for attempt in 0..120 {
+		let payee = |k: usize| format!("FZQ{k:05}");
+		let mut ops = Vec::new();
+		for &k in &live {
+			let template = |field: &str| json!({"op": "set", "field": field, "value": "", "type": "string", "options": {option: candidates[k]}});
+			ops.push(
+				json!({"op": "createRule", "id": format!("fz-{k}"), "conditions": [
+					{"field": "imported_payee", "op": "is", "value": payee(k), "type": "string"}
+				], "actions": [
+					template("notes"),
+					template("payee_name"),
+					template("imported_payee"),
+					{"op": "set", "field": "cleared", "value": true, "type": "boolean"}
+				]}),
+			);
+		}
+		for &k in &live {
+			ops.push(json!({"op": "addTransactions", "account": CHECKING, "transactions": [
+				{"date": "2026-11-05", "amount": -123_456, "imported_payee": payee(k), "imported_id": payee(k), "notes": "seed note"}
+			]}));
+		}
+		let file = scratch.join(&format!("{label}-{attempt}.ops.json"));
+		let out = scratch.join(&format!("{label}-{attempt}.zip"));
+		std::fs::write(&file, json!({"version": 1, "ops": ops}).to_string()).unwrap();
+		let output = children::output_within(
+			std::process::Command::new("node")
+				.current_dir(oracle)
+				.args(["src/main.ts", "apply"])
+				.args([
+					&text(base),
+					&text(&file),
+					"--out",
+					&text(&out),
+					"--today",
+					"2026-11-05",
+					"--seed",
+					&(7_000 + attempt).to_string(),
+				]),
+			std::time::Duration::from_secs(900),
+		)
+		.expect("node runs");
+		let _ = std::fs::remove_file(&file);
+		let Some(output) = output else {
+			panic!("the oracle took over 900 s on {label}")
+		};
+		if output.status.success() {
+			let dump = actual_reads(oracle, &out, "2026-11-05");
+			let _ = std::fs::remove_file(&out);
+			for &k in &live {
+				let row = rows(&dump, "transactions")
+					.iter()
+					.find(|row| row["tombstone"] != 1 && row["financial_id"] == json!(payee(k)))
+					.unwrap_or_else(|| panic!("no row for {:?}", candidates[k]));
+				if !(row["cleared"] == json!(1) || row["cleared"] == json!(true)) {
+					broken.push((candidates[k].clone(), "dropped".to_owned()));
+				}
+			}
+			return broken;
+		}
+		let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+		let op = stderr
+			.split("Op #")
+			.nth(1)
+			.and_then(|rest| rest.split(|ch: char| !ch.is_ascii_digit()).next())
+			.and_then(|digits| digits.parse::<usize>().ok())
+			.unwrap_or_else(|| panic!("the oracle failed without naming an op: {stderr}"));
+		let first = stderr
+			.lines()
+			.find(|line| line.contains("Op #"))
+			.unwrap_or_default()
+			.to_owned();
+		let k = if op < live.len() {
+			live[op]
+		} else {
+			live[op - live.len()]
+		};
+		eprintln!("BROKE {:?}: {first}", candidates[k]);
+		broken.push((candidates[k].clone(), first));
+		live.retain(|&other| other != k);
+	}
+	panic!("{label}: more than 120 candidates broke; stopped");
+}
+
+#[test]
+fn no_fuzzed_template_veritas_saves_breaks_actual() {
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-fuzz");
+	let base = rules_base(&scratch, &oracle);
+	let seed: u64 = std::env::var("VERITAS_FUZZ_SEED")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(239);
+	let count: usize = std::env::var("VERITAS_FUZZ_COUNT")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(10_000)
+		.min(20_000);
+	let mut random = FuzzRandom(seed);
+	let mut candidates: Vec<String> = [
+		"{{lookup notes 0 1}}",
+		"{{lookup \"abc\" 0 1}}",
+		"{{lookup this \"notes\" \"x\"}}",
+		"{{notes.true}}",
+		"{{notes.null}}",
+		"{{notes.undefined}}",
+		"{{date.false}}",
+		"{{concat notes.true}}",
+		"{{fixed amount \"\u{FEFF}101\"}}",
+		"{{fixed amount \"0x10000000000000000\"}}",
+		"{{fixed amount \"0b11111111111111111111111111111111111111111111111111111111111111111\"}}",
+		"{{fixed amount \"0o7777777777777777777777777\"}}",
+		"{{concat\u{0085}\"x\"}}",
+		"{{concat\u{0085}'x'}}",
+		"{{regex imported_payee \"(^)*\" \"\"}}",
+		"{{regex imported_payee \"(?:$)+\" \"\"}}",
+		"{{regex imported_payee \"[--]\" \"\"}}",
+		"{{regex imported_payee \".*.*.*.*.*.*x\" \"\"}}",
+		"{{true.notes}}",
+		"{{format date \"''''yo\"}}",
+	]
+	.iter()
+	.map(|candidate| (*candidate).to_owned())
+	.collect();
+	for n in 0..count {
+		candidates.push(match n % 4 {
+			0 | 1 => fuzz_regex_template(&mut random),
+			2 => fuzz_date_template(&mut random),
+			_ => fuzz_structural_template(&mut random),
+		});
+	}
+	candidates.sort();
+	candidates.dedup();
+
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+	let template = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "actual-template")
+		.unwrap();
+	let mut saved = Vec::new();
+	for candidate in &candidates {
+		let result = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: candidate.clone(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		match result {
+			Ok(_) => saved.push(candidate.clone()),
+			Err(FfiError::Invalid { .. }) => {}
+			Err(other) => panic!("{candidate:?}: {other:?}"),
+		}
+	}
+	session.close().unwrap();
+	eprintln!(
+		"seed {seed}: {} candidates, Veritas saved {}",
+		candidates.len(),
+		saved.len()
+	);
+	let mut broken = Vec::new();
+	for (chunk, batch) in saved.chunks(300).enumerate() {
+		broken.extend(fuzz_batch(
+			&oracle,
+			&base,
+			&scratch,
+			&format!("fuzz-{chunk}"),
+			batch,
+			"template",
+		));
+	}
+	assert!(
+		broken.is_empty(),
+		"Veritas saved these, and Actual can't author or run them: {broken:#?}"
+	);
+}
+
+/// Saves `template` on the "actual-template" rule, setting `field`, exports,
+/// and lets Actual add a row that rule matches. `Err` is Actual's error,
+/// `Ok` the row's notes and date.
+fn exported_rule_runs(
+	oracle: &Path,
+	base: &Path,
+	scratch: &Scratch,
+	name: &str,
+	field: RuleField,
+	template: &str,
+) -> Option<Result<(Value, Value), String>> {
+	let session = import(scratch, base, name);
+	see(&session, "2026-11-05");
+	let rule = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "actual-template")
+		.unwrap();
+	let saved = session.perform(Command::EditRule {
+		rule_id: "actual-template".to_owned(),
+		draft: RuleDraft {
+			stage: rule.stage,
+			conditions_op: rule.conditions_op,
+			conditions: rule.conditions.clone(),
+			actions: vec![RuleAction {
+				field: Some(field),
+				value: RuleValue::Template {
+					template: template.to_owned(),
+				},
+				..rule.actions[0].clone()
+			}],
+		},
+	});
+	if saved.is_err() {
+		session.close().unwrap();
+		return None;
+	}
+	let ours = scratch.join(&format!("{name}.zip"));
+	export(&session, &ours);
+	session.close().unwrap();
+	let ops = scratch.join(&format!("{name}.ops.json"));
+	std::fs::write(
+		&ops,
+		json!({"version": 1, "ops": [{"op": "addTransactions", "account": CHECKING, "transactions": [
+			{"date": "2026-11-05", "amount": -1_299, "imported_payee": "PAYPAL *STORE", "notes": "seed"}
+		]}]})
+		.to_string(),
+	)
+	.unwrap();
+	let after = scratch.join(&format!("{name}-after.zip"));
+	let output = children::output(
+		std::process::Command::new("node")
+			.current_dir(oracle)
+			.arg("src/main.ts")
+			.args([
+				"apply",
+				&text(&ours),
+				&text(&ops),
+				"--out",
+				&text(&after),
+				"--today",
+				"2026-11-05",
+				"--seed",
+				"91",
+			]),
+	)
+	.expect("node runs");
+	if !output.status.success() {
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		return Some(Err(stderr
+			.lines()
+			.find(|line| line.contains("Op #"))
+			.unwrap_or_default()
+			.to_owned()));
+	}
+	let dump = actual_reads(oracle, &after, "2026-11-05");
+	let row = rows(&dump, "transactions")
+		.iter()
+		.find(|row| row["tombstone"] != 1 && row["imported_description"] == "PAYPAL *STORE")
+		.unwrap()
+		.clone();
+	Some(Ok((row["notes"].clone(), row["date"].clone())))
+}
+
+#[test]
+fn a_template_with_a_nul_is_refused_or_runs_in_actual() {
+	// Handlebars' lexer reads plain text as `[^\x00]`, so a NUL anywhere in a
+	// template is "Lexical error ... Unrecognized text" when Actual compiles
+	// it, and Actual drops the rule when it loads it.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-nul");
+	let base = rules_base(&scratch, &oracle);
+	let mut dropped = Vec::new();
+	for (n, template) in ["Shop\u{0}", "{{imported_payee}}\u{0}"].iter().enumerate() {
+		let outcome = exported_rule_runs(
+			&oracle,
+			&base,
+			&scratch,
+			&format!("nul-{n}"),
+			RuleField::Notes,
+			template,
+		);
+		if let Some(Ok((notes, _))) = &outcome
+			&& *notes == json!("seed")
+		{
+			dropped.push(*template);
+		}
+	}
+	assert!(
+		dropped.is_empty(),
+		"Veritas saved these, and Actual dropped the rule: {dropped:?}"
+	);
+}
+
+#[test]
+fn a_template_on_the_amount_field_veritas_saves_lets_actual_add_the_row() {
+	// action.ts stores `parseFloat` of the output as the amount, with no
+	// rounding (the formula path calls amountToInteger; the template path
+	// doesn't), and Actual's database layer throws "Can't convert to integer"
+	// for a fraction. So addTransactions, and with it an import or a bank
+	// sync, fails on every row the rule matches.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-amount-field");
+	let base = rules_base(&scratch, &oracle);
+	let mut breaks = Vec::new();
+	for (n, template) in ["{{div amount 2}}", "{{mul amount 1.1}}", "{{amount}}.5"]
+		.iter()
+		.enumerate()
+	{
+		let outcome = exported_rule_runs(
+			&oracle,
+			&base,
+			&scratch,
+			&format!("amount-{n}"),
+			RuleField::Amount,
+			template,
+		);
+		if let Some(Err(error)) = outcome {
+			breaks.push((*template, error));
+		}
+	}
+	assert!(
+		breaks.is_empty(),
+		"Veritas saved these on the amount, and Actual can't add a row they match: {breaks:#?}"
+	);
+}
+
+#[test]
+fn a_template_on_the_date_field_veritas_saves_lets_actual_add_the_row() {
+	// action.ts turns a date template's output into a Date and back; a date
+	// before 1995-01-01 or with a five-digit year then fails Actual's
+	// database layer ("Invalid date", schema-helpers.ts:25-31), and
+	// addTransactions fails with it.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("template-date-assert");
+	let base = rules_base(&scratch, &oracle);
+	let mut breaks = Vec::new();
+	for (n, template) in [
+		"{{subYears date 40}}",
+		"{{addYears date 8000}}",
+		"{{day date}}",
+	]
+	.iter()
+	.enumerate()
+	{
+		let outcome = exported_rule_runs(
+			&oracle,
+			&base,
+			&scratch,
+			&format!("date-assert-{n}"),
+			RuleField::Date,
+			template,
+		);
+		if let Some(Err(error)) = outcome {
+			breaks.push((*template, error));
+		}
+	}
+	assert!(
+		breaks.is_empty(),
+		"Veritas saved these on the date, and Actual can't add a row they match: {breaks:#?}"
+	);
+}
+
+const STRUCTURE_HEADS: &[&str] = &[
+	"regex",
+	"replace",
+	"replaceAll",
+	"add",
+	"sub",
+	"div",
+	"mul",
+	"mod",
+	"floor",
+	"ceil",
+	"round",
+	"abs",
+	"min",
+	"max",
+	"fixed",
+	"day",
+	"month",
+	"year",
+	"format",
+	"addDays",
+	"subDays",
+	"addMonths",
+	"subMonths",
+	"addWeeks",
+	"subWeeks",
+	"addYears",
+	"subYears",
+	"setDay",
+	"debug",
+	"concat",
+	"concat",
+	"concat",
+	"today",
+	"date",
+	"amount",
+	"balance",
+	"account",
+	"payee",
+	"payee_name",
+	"imported_payee",
+	"notes",
+	"cleared",
+	"reconciled",
+	"imported_id",
+	"is_child",
+	"is_parent",
+	"parent_id",
+	"schedule",
+	"starting_balance_flag",
+	"transfer_id",
+	"Notes",
+	"notes_",
+	"lookup",
+	"log",
+	"if",
+	"each",
+	"with",
+	"unless",
+	"else",
+	"this",
+	"constructor",
+	"__proto__",
+	"toString",
+	"valueOf",
+	"hasOwnProperty",
+	"helperMissing",
+	"blockHelperMissing",
+	"true",
+	"null",
+	"undefined",
+	"1",
+	"\"x\"",
+];
+
+const STRUCTURE_ARGS: &[&str] = &[
+	"today",
+	"date",
+	"amount",
+	"balance",
+	"account",
+	"payee",
+	"payee_name",
+	"imported_payee",
+	"notes",
+	"cleared",
+	"reconciled",
+	"imported_id",
+	"is_child",
+	"is_parent",
+	"parent_id",
+	"schedule",
+	"starting_balance_flag",
+	"transfer_id",
+	"0",
+	"-0",
+	"00",
+	"007",
+	"1",
+	"-1",
+	"2",
+	"100",
+	"0100",
+	"101",
+	"10000",
+	"-10000",
+	"010000",
+	"10001",
+	"1.0",
+	"0.5",
+	"-0.0",
+	"99999999999999999999",
+	"1.5",
+	"2.9",
+	"\"\"",
+	"''",
+	"\" \"",
+	"\"a'b\"",
+	"'a\"b'",
+	"\"😀\"",
+	"\"\u{0}\"",
+	"\"\u{200B}\"",
+	"\"\u{FFFE}\"",
+	"\"\u{7F}\"",
+	"\"=\"",
+	"\"a b\"",
+	"'yyyy-MM-dd'",
+	"\"/a/g\"",
+	"\"/A/gi\"",
+	"\"a|b\"",
+	"\"MMMM do\"",
+	"\"\u{2028}\"",
+	"\"\t\"",
+	"\"x\"",
+	"'x'",
+	"\"-\"",
+	"\" 12345\"",
+	"\"/^fzq/i\"",
+	"\"^F\"",
+	"\"Q\"",
+	"\"do 'of' MMMM\"",
+	"\"''\"",
+	"\"'\"",
+	"'\"'",
+];
+
+fn structure_space(random: &mut FuzzRandom) -> &'static str {
+	if random.chance(85) {
+		random.pick(&[" ", " ", " ", "\t", "  ", " \t "])
+	} else {
+		random.pick(&[
+			"\u{0085}", "\u{00A0}", "\u{3000}", "\u{FEFF}", "\u{2028}", "\n", "\r", "\u{0}",
+			"\u{B}", "\u{C}", "\u{200B}", "\u{1680}", "\u{180E}",
+		])
+	}
+}
+
+fn structure_text(random: &mut FuzzRandom) -> &'static str {
+	if random.chance(60) {
+		""
+	} else {
+		random.pick(&[
+			"x", "Shop ", "}", "}}", "{", "\\", "\u{0}", "a\u{0}b", "\r\n", "\n", "\u{2028}", "é",
+			"😀", "\t", "\u{FEFF}", "\u{7F}", "\u{1}", "{ {", "} }", "\\\\", "{}", "@", "#",
+		])
+	}
+}
+
+fn structure_mustache(random: &mut FuzzRandom) -> String {
+	let open = if random.chance(92) {
+		"{{"
+	} else {
+		*random.pick(&[
+			"{{~", "{{{", "{{!", "{{#", "{{&", "{{>", "{{^", "{{/", "{{*",
+		])
+	};
+	let close = if random.chance(94) {
+		"}}"
+	} else {
+		*random.pick(&["~}}", "}}}", "} }"])
+	};
+	let mut body = String::new();
+	if random.chance(30) {
+		body.push_str(structure_space(random));
+	}
+	body.push_str(random.pick(STRUCTURE_HEADS));
+	for _ in 0..random.below(5) {
+		body.push_str(structure_space(random));
+		body.push_str(random.pick(STRUCTURE_ARGS));
+	}
+	if random.chance(30) {
+		body.push_str(structure_space(random));
+	}
+	format!("{open}{body}{close}")
+}
+
+fn structure_structure_template(random: &mut FuzzRandom) -> String {
+	if random.chance(8) {
+		const SOUP: &[&str] = &[
+			"{{", "}}", "{", "}", " ", "\t", "notes", "concat", "\"", "'", "\\", "\u{0}", "~", "!",
+			"#", "/", "^", "&", ">", "else", ".", "..", "@root", "=", "(", ")", "|", "1", "-", "x",
+		];
+		return (0..1 + random.below(9))
+			.map(|_| *random.pick(SOUP))
+			.collect();
+	}
+	let mut template = String::new();
+	for _ in 0..1 + random.below(3) {
+		template.push_str(structure_text(random));
+		template.push_str(&structure_mustache(random));
+	}
+	template.push_str(structure_text(random));
+	template
+}
+
+#[test]
+fn no_structural_template_veritas_saves_breaks_actual_on_any_field_it_fills() {
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("structure-fuzz");
+	let base = rules_base(&scratch, &oracle);
+	let seed: u64 = std::env::var("VERITAS_FUZZ_SEED")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(4_239);
+	let count: usize = std::env::var("VERITAS_FUZZ_COUNT")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(2_000)
+		.min(60_000);
+	let mut random = FuzzRandom(seed);
+	let mut candidates: Vec<String> = [
+		"a\u{0}b",
+		"{{notes}}\u{0}",
+		"\u{0}",
+		"{{concat \"a\" notes}}\u{0}",
+		"Shop {{imported_payee}}",
+	]
+	.iter()
+	.map(|candidate| (*candidate).to_owned())
+	.collect();
+	for _ in 0..count {
+		candidates.push(structure_structure_template(&mut random));
+	}
+	candidates.sort();
+	candidates.dedup();
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+	let template = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "actual-template")
+		.unwrap();
+	let mut saved = Vec::new();
+	for candidate in &candidates {
+		let result = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: template.stage,
+				conditions_op: template.conditions_op,
+				conditions: template.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Template {
+						template: candidate.clone(),
+					},
+					..template.actions[0].clone()
+				}],
+			},
+		});
+		match result {
+			Ok(_) => saved.push(candidate.clone()),
+			Err(FfiError::Invalid { .. }) => {}
+			Err(other) => panic!("{candidate:?}: {other:?}"),
+		}
+	}
+	session.close().unwrap();
+	eprintln!(
+		"seed {seed}: {} candidates, Veritas saved {}",
+		candidates.len(),
+		saved.len()
+	);
+	let mut broken = Vec::new();
+	for (chunk, batch) in saved.chunks(300).enumerate() {
+		broken.extend(fuzz_batch(
+			&oracle,
+			&base,
+			&scratch,
+			&format!("structure-{chunk}"),
+			batch,
+			"template",
+		));
+	}
+	assert!(
+		broken.is_empty(),
+		"Veritas saved these, and Actual can't author or run them: {broken:#?}"
+	);
+}
+
+/// Authors a rule with `actions` in Actual, matching one row by its imported
+/// payee, and adds that row. `Err` is Actual's error, `Ok` the row.
+fn actual_adds_with(
+	oracle: &Path,
+	base: &Path,
+	scratch: &Scratch,
+	n: usize,
+	actions: Value,
+) -> Result<Value, String> {
+	let out = scratch.join(&format!("formula-{n}.zip"));
+	let file = out.with_extension("ops.json");
+	let ops = json!([
+		{"op": "createRule", "id": format!("formula-{n}"), "conditions": [
+			{"field": "imported_payee", "op": "is", "value": "FORMULA PROBE", "type": "string"}
+		], "actions": actions},
+		{"op": "addTransactions", "account": CHECKING, "transactions": [
+			{"date": "2026-11-05", "amount": -123_456, "imported_payee": "FORMULA PROBE", "notes": "seed"}
+		]}
+	]);
+	std::fs::write(&file, json!({"version": 1, "ops": ops}).to_string()).unwrap();
+	let output = children::output(
+		std::process::Command::new("node")
+			.current_dir(oracle)
+			.arg("src/main.ts")
+			.args([
+				"apply",
+				&text(base),
+				&text(&file),
+				"--out",
+				&text(&out),
+				"--today",
+				"2026-11-05",
+				"--seed",
+				&(300 + n).to_string(),
+			]),
+	)
+	.expect("node runs");
+	if !output.status.success() {
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		return Err(stderr
+			.lines()
+			.find(|line| line.contains("Op #"))
+			.unwrap_or_default()
+			.to_owned());
+	}
+	let dump = actual_reads(oracle, &out, "2026-11-05");
+	Ok(rows(&dump, "transactions")
+		.iter()
+		.find(|row| {
+			row["tombstone"] != 1
+				&& row["imported_description"] == "FORMULA PROBE"
+				&& row["is_child"] != 1
+		})
+		.unwrap()
+		.clone())
+}
+
+#[test]
+fn a_formula_on_an_amount_or_a_date_can_stop_actual_adding_the_row_so_veritas_saves_none_there() {
+	// action.ts rounds a formula's amount and records an error, leaving the
+	// field, for a result that isn't a number (an overflow such as =1E+307
+	// is one). But text parseFloat reads as Infinity, or a date before 1995,
+	// reaches Actual's database layer, which throws (schema-helpers.ts:25-50),
+	// and the add fails with it.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("formula-fields");
+	let base = rules_base(&scratch, &oracle);
+	let set = |field: &str, kind: &str, formula: &str| json!({"op": "set", "field": field, "value": null, "type": kind, "options": {"formula": formula}});
+	let split = |formula: &str| {
+		json!([
+			{"op": "set-split-amount", "value": null, "type": "number", "options": {"method": "formula", "splitIndex": 1, "formula": formula}},
+			{"op": "set-split-amount", "value": null, "type": "number", "options": {"method": "remainder", "splitIndex": 2}}
+		])
+	};
+	let rounded = actual_adds_with(
+		&oracle,
+		&base,
+		&scratch,
+		0,
+		json!([set("amount", "number", "=amount/3")]),
+	);
+	assert_eq!(
+		rounded.map(|row| row["amount"].clone()),
+		Ok(json!(-41_152)),
+		"a fraction is rounded"
+	);
+	let kept = actual_adds_with(
+		&oracle,
+		&base,
+		&scratch,
+		1,
+		json!([set("amount", "number", "=\"abc\"")]),
+	);
+	assert_eq!(
+		kept.map(|row| row["amount"].clone()),
+		Ok(json!(-123_456)),
+		"a non-number leaves the amount"
+	);
+	for (n, actions) in [
+		(2, json!([set("amount", "number", "=\"Infinity\"")])),
+		(3, split("=\"Infinity\"")),
+		(4, json!([set("date", "date", "=\"1990-01-01\"")])),
+	] {
+		let outcome = actual_adds_with(&oracle, &base, &scratch, n, actions.clone());
+		assert!(
+			outcome.is_err(),
+			"Actual added the row with {actions}: {outcome:?}"
+		);
+	}
+
+	let authored = scratch.join("formula-authored.zip");
+	actual_apply(
+		&oracle,
+		&base,
+		json!([{"op": "createRule", "id": "doubled", "conditions": [
+			{"field": "imported_payee", "op": "contains", "value": "DOUBLE", "type": "string"}
+		], "actions": [set("amount", "number", "=amount*2")]}]),
+		&authored,
+		"2026-11-05",
+		5,
+	);
+	let session = import(&scratch, &authored, "veritas");
+	see(&session, "2026-11-05");
+	let rule = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "doubled")
+		.unwrap();
+	let edited = session.perform(Command::EditRule {
+		rule_id: "doubled".to_owned(),
+		draft: RuleDraft {
+			stage: rule.stage,
+			conditions_op: rule.conditions_op,
+			conditions: rule.conditions.clone(),
+			actions: vec![RuleAction {
+				value: RuleValue::Formula {
+					formula: "=amount*3".to_owned(),
+				},
+				..rule.actions[0].clone()
+			}],
+		},
+	});
+	assert!(
+		matches!(edited, Err(FfiError::Invalid { .. })),
+		"{edited:?}"
+	);
+	let kept = session.perform(Command::EditRule {
+		rule_id: "doubled".to_owned(),
+		draft: RuleDraft {
+			stage: rule.stage,
+			conditions_op: rule.conditions_op,
+			conditions: vec![condition(
+				RuleField::ImportedPayee,
+				RuleConditionOp::Contains,
+				words("DOUBLED"),
+			)],
+			actions: rule.actions.clone(),
+		},
+	});
+	assert!(
+		kept.is_ok(),
+		"an edit that keeps the stored formula saves: {kept:?}"
+	);
+	session.close().unwrap();
+}
+
+#[test]
+fn a_date_veritas_saves_on_a_bill_or_rule_never_stops_actual_loading_or_adding() {
+	// condition.ts:53-73: with `>`, `>=`, `<` or `<=`, Actual asserts an exact
+	// day, so a month there makes the rule invalid and Actual drops it when it
+	// loads; with_bill_extras doesn't run the `support()` check edit_rule runs
+	// (sentence.rs:1035). schema-helpers.ts:25-31: a date before 1995-01-01
+	// fails Actual's database, and addTransactions with it.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("bill-dates");
+	let cases = [
+		(
+			"control: extra condition date > 2026-10-01",
+			veritas_ffi::BillExtras {
+				conditions: vec![condition(
+					RuleField::Date,
+					RuleConditionOp::Gt,
+					RuleValue::Date {
+						date: "2026-10-01".to_owned(),
+					},
+				)],
+				actions: Vec::new(),
+				conditions_op: RuleConditionsOp::And,
+			},
+		),
+		(
+			"extra condition date > 2026-10",
+			veritas_ffi::BillExtras {
+				conditions: vec![condition(
+					RuleField::Date,
+					RuleConditionOp::Gt,
+					RuleValue::Date {
+						date: "2026-10".to_owned(),
+					},
+				)],
+				actions: Vec::new(),
+				conditions_op: RuleConditionsOp::And,
+			},
+		),
+		(
+			"extra action set date 1990-01-01",
+			veritas_ffi::BillExtras {
+				conditions: Vec::new(),
+				actions: vec![set(
+					RuleField::Date,
+					RuleValue::Date {
+						date: "1990-01-01".to_owned(),
+					},
+				)],
+				conditions_op: RuleConditionsOp::And,
+			},
+		),
+	];
+	let mut problems = Vec::new();
+	for (n, (label, extras)) in cases.into_iter().enumerate() {
+		let session = import(&scratch, &small_zip(), &format!("bill-{n}"));
+		see(&session, "2026-11-05");
+		create(
+			&session,
+			"rent",
+			bill(
+				"Rent",
+				LANDLORD,
+				BillAmount::Exact { amount: -165_000 },
+				monthly("2026-12-01", None),
+				Some(RENT),
+				false,
+			),
+		);
+		let rent = bill_on(&session, "rent", "2026-11-05");
+		let saved = session.perform(Command::EditBill {
+			bill_id: "rent".to_owned(),
+			bill: BillDraft {
+				extras: Some(extras),
+				..rent.draft.clone().unwrap()
+			},
+		});
+		assert!(
+			!(label.starts_with("control") && saved.is_err()),
+			"{label} must save: {saved:?}"
+		);
+		if saved.is_err() {
+			session.close().unwrap();
+			continue;
+		}
+		let ours = scratch.join(&format!("bill-{n}.zip"));
+		export(&session, &ours);
+		session.close().unwrap();
+		let ops = scratch.join(&format!("bill-{n}.ops.json"));
+		std::fs::write(
+			&ops,
+			json!({"version": 1, "ops": [{"op": "addTransactions", "account": CHECKING, "transactions": [
+				{"date": "2026-12-01", "amount": -165_000, "payee": LANDLORD, "imported_payee": "LANDLORD DEC"}
+			]}]})
+			.to_string(),
+		)
+		.unwrap();
+		let after = scratch.join(&format!("bill-{n}-after.zip"));
+		let output = children::output(
+			std::process::Command::new("node")
+				.current_dir(&oracle)
+				.arg("src/main.ts")
+				.args([
+					"apply",
+					&text(&ours),
+					&text(&ops),
+					"--out",
+					&text(&after),
+					"--today",
+					"2026-12-01",
+					"--seed",
+					&(120 + n).to_string(),
+				]),
+		)
+		.expect("node runs");
+		if !output.status.success() {
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			problems.push(format!(
+				"{label}: {}",
+				stderr
+					.lines()
+					.find(|line| line.contains("Op #"))
+					.unwrap_or_default()
+			));
+			continue;
+		}
+		let dump = actual_reads(&oracle, &after, "2026-12-01");
+		let payment = rows(&dump, "transactions")
+			.iter()
+			.find(|row| row["tombstone"] != 1 && row["imported_description"] == "LANDLORD DEC")
+			.unwrap()
+			.clone();
+		if payment["schedule"] != json!("rent") {
+			problems.push(format!(
+				"{label}: Actual dropped the bill's rule, so the payment isn't linked"
+			));
+		}
+	}
+	assert!(
+		!problems
+			.iter()
+			.any(|problem| problem.starts_with("control")),
+		"the control links: {problems:#?}"
+	);
+	assert!(
+		problems.is_empty(),
+		"Veritas saved these bills, and Actual can't use them: {problems:#?}"
+	);
+}
+
+const FORMULA_FUNCTIONS: &[&str] = &[
+	"SUM",
+	"CONCATENATE",
+	"CONCAT",
+	"TEXT",
+	"LEFT",
+	"RIGHT",
+	"MID",
+	"LEN",
+	"UPPER",
+	"LOWER",
+	"PROPER",
+	"TRIM",
+	"SUBSTITUTE",
+	"REPLACE",
+	"FIND",
+	"SEARCH",
+	"IF",
+	"IFERROR",
+	"ISBLANK",
+	"VALUE",
+	"ROUND",
+	"ABS",
+	"DATE",
+	"YEAR",
+	"MONTH",
+	"DAY",
+	"TODAY",
+	"NOW",
+	"REPT",
+	"CHAR",
+	"UNICHAR",
+	"CODE",
+	"EXACT",
+	"AND",
+	"OR",
+	"NOT",
+	"SEQUENCE",
+	"INDIRECT",
+	"OFFSET",
+	"BALANCE_OF",
+	"NOPE",
+	"MAX",
+	"MIN",
+	"POWER",
+	"MOD",
+	"INT",
+	"FIXED",
+	"DOLLAR",
+	"T",
+	"N",
+	"ROWS",
+	"XOR",
+];
+
+const FORMULA_ATOMS: &[&str] = &[
+	"amount",
+	"notes",
+	"payee_name",
+	"imported_payee",
+	"date",
+	"today",
+	"account_name",
+	"category_name",
+	"balance",
+	"cleared",
+	"payee",
+	"account",
+	"category",
+	"parent_amount",
+	"parent_notes",
+	"0",
+	"1",
+	"-1",
+	"2.5",
+	"1E+307",
+	"1E+308",
+	"9.99E+307",
+	"100",
+	"1000000",
+	"\"\"",
+	"\"x\"",
+	"\"😀\"",
+	"\"a\"\"b\"",
+	"\"=1+1\"",
+	"\"Infinity\"",
+	"\"NaN\"",
+	"\"2026-11-05\"",
+	"TRUE",
+	"FALSE",
+	"A1",
+	"B2",
+	"A1:A3",
+	"Sheet1!A1",
+	"#REF!",
+	"#N/A",
+	"{1,2}",
+	"\"\u{0}\"",
+	"\"\u{2028}\"",
+	"(1/0)",
+	"-amount",
+];
+
+fn formula_formula_expression(random: &mut FuzzRandom, depth: usize) -> String {
+	match random.below(if depth > 2 { 3 } else { 7 }) {
+		0..=2 => random.pick(FORMULA_ATOMS).to_string(),
+		3 | 4 => {
+			let function = random.pick(FORMULA_FUNCTIONS);
+			let arguments: Vec<String> = (0..random.below(4))
+				.map(|_| formula_formula_expression(random, depth + 1))
+				.collect();
+			let separator = if random.chance(90) { "," } else { ";" };
+			let close = if random.chance(96) { ")" } else { "" };
+			format!("{function}({}{close}", arguments.join(separator))
+		}
+		_ => {
+			let left = formula_formula_expression(random, depth + 1);
+			let right = formula_formula_expression(random, depth + 1);
+			let operator =
+				random.pick(&["&", "+", "-", "*", "/", "^", "=", "<>", "<", ">=", " ", "%"]);
+			format!("{left}{operator}{right}")
+		}
+	}
+}
+
+fn formula_formula(random: &mut FuzzRandom) -> String {
+	let lead = if random.chance(93) {
+		"="
+	} else {
+		*random.pick(&["", "==", " =", "+", "'=", "\u{FEFF}="])
+	};
+	let tail = if random.chance(92) {
+		""
+	} else {
+		*random.pick(&[")", "(", "\"", " ", "\n", "\u{0}", ",", "&"])
+	};
+	format!("{lead}{}{tail}", formula_formula_expression(random, 0))
+}
+
+#[test]
+fn no_fuzzed_formula_veritas_saves_breaks_actual_on_any_field_it_fills() {
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("formula-fuzz");
+	let base = rules_base(&scratch, &oracle);
+	let seed: u64 = std::env::var("VERITAS_FUZZ_SEED")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(5_239);
+	let count: usize = std::env::var("VERITAS_FUZZ_COUNT")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(300)
+		.min(60_000);
+	let mut random = FuzzRandom(seed);
+	let mut candidates: Vec<String> = [
+		"=REPT(\"x\",1000000)",
+		"=SEQUENCE(1000)",
+		"=1/0",
+		"=",
+		"=NOPE(1)",
+		"=\"Infinity\"",
+		"=TEXT(date,\"yyyy\")&\" \"&imported_payee",
+	]
+	.iter()
+	.map(|candidate| (*candidate).to_owned())
+	.collect();
+	for _ in 0..count {
+		candidates.push(formula_formula(&mut random));
+	}
+	candidates.sort();
+	candidates.dedup();
+	let session = import(&scratch, &base, "veritas");
+	see(&session, "2026-11-05");
+	let rule = session
+		.rules()
+		.unwrap()
+		.into_iter()
+		.find(|rule| rule.id == "actual-template")
+		.unwrap();
+	let mut saved = Vec::new();
+	for candidate in &candidates {
+		let result = session.perform(Command::EditRule {
+			rule_id: "actual-template".to_owned(),
+			draft: RuleDraft {
+				stage: rule.stage,
+				conditions_op: rule.conditions_op,
+				conditions: rule.conditions.clone(),
+				actions: vec![RuleAction {
+					value: RuleValue::Formula {
+						formula: candidate.clone(),
+					},
+					..rule.actions[0].clone()
+				}],
+			},
+		});
+		match result {
+			Ok(_) => saved.push(candidate.clone()),
+			Err(FfiError::Invalid { .. }) => {}
+			Err(other) => panic!("{candidate:?}: {other:?}"),
+		}
+	}
+	session.close().unwrap();
+	eprintln!(
+		"seed {seed}: {} formulas, Veritas saved {}",
+		candidates.len(),
+		saved.len()
+	);
+	let mut broken = Vec::new();
+	for (chunk, batch) in saved.chunks(300).enumerate() {
+		broken.extend(fuzz_batch(
+			&oracle,
+			&base,
+			&scratch,
+			&format!("formula-{chunk}"),
+			batch,
+			"formula",
+		));
+	}
+	assert!(
+		broken.is_empty(),
+		"Veritas saved these formulas, and Actual can't author or run them: {broken:#?}"
+	);
+}
+
+const FUZZ_DAYS: &[&str] = &[
+	"2026-11-05",
+	"1995-01-01",
+	"1994-12-31",
+	"1990-01-01",
+	"0026-11-20",
+	"2099-12-31",
+	"2100-01-01",
+	"9999-12-31",
+	"2026-10",
+	"2026",
+	"2026-02-30",
+	"10000-01-01",
+	"",
+];
+
+fn fuzz_rule_value(
+	random: &mut FuzzRandom,
+	kind: veritas_ffi::RuleValueKind,
+	field: RuleField,
+	group: &str,
+) -> RuleValue {
+	use veritas_ffi::RuleValueKind as K;
+	const KINDS: [K; 12] = [
+		K::Id,
+		K::Ids,
+		K::Text,
+		K::Texts,
+		K::Amount,
+		K::AmountRange,
+		K::Date,
+		K::DateMonthOrYear,
+		K::DateRange,
+		K::Bool,
+		K::Percent,
+		K::Nothing,
+	];
+	const AMOUNTS: &[i64] = &[
+		0,
+		-1,
+		1,
+		5_000,
+		-165_000,
+		i64::MAX,
+		i64::MIN,
+		9_007_199_254_740_993,
+	];
+	let kind = if random.chance(5) {
+		*random.pick(&KINDS)
+	} else {
+		kind
+	};
+	if random.chance(75) {
+		return sample(kind, field, group);
+	}
+	let day = |random: &mut FuzzRandom| random.pick(FUZZ_DAYS).to_string();
+	let entity = |random: &mut FuzzRandom| {
+		random
+			.pick(&[
+				LANDLORD, CHECKING, RENT, UTILITIES, ACME, group, "missing", "",
+			])
+			.to_string()
+	};
+	match kind {
+		K::Id => RuleValue::Id {
+			id: (!random.chance(10)).then(|| entity(random)),
+		},
+		K::Ids => RuleValue::Ids {
+			ids: (0..random.below(3)).map(|_| entity(random)).collect(),
+		},
+		K::Text => words(random.pick(&[
+			"",
+			" ",
+			"rent",
+			"a\u{0}b",
+			"日本",
+			"\u{2028}",
+			"{{notes}}",
+			"=1+1",
+		])),
+		K::Texts => RuleValue::Texts {
+			texts: (0..random.below(3))
+				.map(|_| random.pick(&["", "rent", "x"]).to_string())
+				.collect(),
+		},
+		K::Amount => RuleValue::Amount {
+			amount: *random.pick(AMOUNTS),
+		},
+		K::AmountRange => RuleValue::AmountRange {
+			num1: *random.pick(AMOUNTS),
+			num2: *random.pick(AMOUNTS),
+		},
+		K::Date => RuleValue::Date { date: day(random) },
+		K::DateMonthOrYear => match random.below(3) {
+			0 => RuleValue::Month {
+				month: random
+					.pick(&["2026-11", "1990-01", "2026-13", "0026-01", ""])
+					.to_string(),
+			},
+			1 => RuleValue::Year {
+				year: *random.pick(&[2026, 1994, 1995, 2099, 2100, 9999, 10_000, 0]),
+			},
+			_ => RuleValue::Date { date: day(random) },
+		},
+		K::DateRange => RuleValue::DateRange {
+			num1: day(random),
+			num2: day(random),
+		},
+		K::Bool => RuleValue::Bool {
+			value: random.chance(50),
+		},
+		K::Percent => RuleValue::Percent {
+			percent: *random.pick(&[0.0, 50.0, 100.0, 150.0, -1.0, f64::NAN, 33.333]),
+		},
+		K::Nothing => RuleValue::Nothing,
+	}
+}
+
+fn fuzz_conditions(
+	random: &mut FuzzRandom,
+	choices: &veritas_ffi::RuleChoices,
+	group: &str,
+	most: usize,
+) -> Vec<RuleCondition> {
+	(0..random.below(most + 1))
+		.map(|_| {
+			let choice = random.pick(&choices.condition_fields);
+			let op = random.pick(&choice.ops);
+			condition(
+				choice.field,
+				op.op,
+				fuzz_rule_value(random, op.value, choice.field, group),
+			)
+		})
+		.collect()
+}
+
+fn fuzz_actions(
+	random: &mut FuzzRandom,
+	choices: &veritas_ffi::RuleChoices,
+	group: &str,
+) -> Vec<RuleAction> {
+	let mut actions = Vec::new();
+	for _ in 0..random.below(4) {
+		if random.chance(25) {
+			let op = random.pick(&choices.action_ops);
+			let Some(kind) = op.value else { continue };
+			if op.op == RuleActionOp::DeleteTransaction {
+				continue;
+			}
+			actions.push(RuleAction {
+				op: op.op,
+				field: None,
+				value: fuzz_rule_value(random, kind, RuleField::Notes, group),
+				split_index: 0,
+			});
+		} else {
+			let field = random.pick(&choices.action_fields);
+			actions.push(set(
+				field.field,
+				fuzz_rule_value(random, field.value, field.field, group),
+			));
+		}
+	}
+	if random.chance(15) {
+		for line in 1..=1 + random.below(2) as u32 {
+			let kind = *random.pick(&choices.split_amounts);
+			actions.push(RuleAction {
+				op: RuleActionOp::SetSplitAmount,
+				field: None,
+				value: fuzz_rule_value(random, kind, RuleField::Amount, group),
+				split_index: line,
+			});
+			if random.chance(50) {
+				let field = random.pick(&choices.split_line_fields);
+				actions.push(RuleAction {
+					op: RuleActionOp::Set,
+					field: Some(field.field),
+					value: fuzz_rule_value(random, field.value, field.field, group),
+					split_index: line,
+				});
+			}
+		}
+	}
+	actions
+}
+
+/// One save through Veritas's real paths.
+#[derive(Clone, Debug)]
+enum RulePlan {
+	Create(RuleDraft),
+	CreateThenEdit(RuleDraft, RuleDraft),
+	BillWithExtras(BillDate, veritas_ffi::BillExtras),
+	BillThenExtras(BillDate, veritas_ffi::BillExtras),
+}
+
+/// `FUZZ_DAYS` and the days a bill's schedule turns on: Sundays at the 1995
+/// edge, so a weekend move can cross it, and a 1992 start.
+const BILL_DAYS: &[&str] = &[
+	"1992-01-15",
+	"1994-11-01",
+	"1994-12-25",
+	"1995-01-08",
+	"2026-11-01",
+	"2099-12-27",
+];
+
+/// Half the bills fall due on the day their payment is added. The rest take
+/// a schedule of every kind the bill editor offers, with days from
+/// `FUZZ_DAYS` and `BILL_DAYS`.
+fn fuzz_bill_date(random: &mut FuzzRandom) -> BillDate {
+	let day = |random: &mut FuzzRandom| {
+		if random.chance(50) {
+			random.pick(FUZZ_DAYS).to_string()
+		} else {
+			random.pick(BILL_DAYS).to_string()
+		}
+	};
+	if random.chance(50) {
+		return monthly("2026-12-01", None);
+	}
+	if random.chance(20) {
+		return BillDate::Once { date: day(random) };
+	}
+	let frequency = *random.pick(&[
+		BillFrequency::Daily,
+		BillFrequency::Weekly,
+		BillFrequency::Monthly,
+		BillFrequency::Yearly,
+	]);
+	let mut patterns = Vec::new();
+	if frequency == BillFrequency::Monthly && random.chance(30) {
+		for _ in 0..1 + random.below(2) {
+			patterns.push(if random.chance(50) {
+				veritas_ffi::BillRepeatPattern::Day {
+					day: *random.pick(&[1, 15, 31, -1]),
+				}
+			} else {
+				veritas_ffi::BillRepeatPattern::Weekday {
+					weekday: *random.pick(&[
+						veritas_ffi::BillWeekday::Sunday,
+						veritas_ffi::BillWeekday::Friday,
+					]),
+					nth: *random.pick(&[1, 5, -1]),
+				}
+			});
+		}
+	}
+	BillDate::Repeat {
+		repeat: BillRepeat {
+			start: day(random),
+			interval: *random.pick(&[1, 1, 2, 3, 12]),
+			frequency,
+			patterns,
+			weekend: *random.pick(&[
+				None,
+				Some(BillWeekend::FridayBefore),
+				Some(BillWeekend::MondayAfter),
+			]),
+			end: match random.below(3) {
+				0 => BillRepeatEnd::Never,
+				1 => BillRepeatEnd::AfterOccurrences {
+					count: *random.pick(&[1, 2, 5, 12, 500]),
+				},
+				_ => BillRepeatEnd::OnDate { date: day(random) },
+			},
+		},
+	}
+}
+
+fn fuzz_rule_draft(
+	random: &mut FuzzRandom,
+	choices: &veritas_ffi::RuleChoices,
+	group: &str,
+	k: usize,
+) -> RuleDraft {
+	let mut conditions = vec![condition(
+		RuleField::ImportedPayee,
+		RuleConditionOp::Is,
+		words(&format!("FZR{k:04}")),
+	)];
+	conditions.extend(fuzz_conditions(random, choices, group, 2));
+	draft(
+		RuleConditionsOp::Or,
+		conditions,
+		fuzz_actions(random, choices, group),
+	)
+}
+
+/// One plan per save path that must save, numbered from `first`, so the fuzz
+/// can't pass by refusing everything.
+fn control_plans(first: usize) -> Vec<(usize, RulePlan)> {
+	let notes = |k: usize, text: &str| {
+		draft(
+			RuleConditionsOp::Or,
+			vec![condition(
+				RuleField::ImportedPayee,
+				RuleConditionOp::Is,
+				words(&format!("FZR{k:04}")),
+			)],
+			vec![set(RuleField::Notes, words(text))],
+		)
+	};
+	let extras = veritas_ffi::BillExtras {
+		conditions: Vec::new(),
+		actions: vec![set(RuleField::Notes, words("control"))],
+		conditions_op: RuleConditionsOp::And,
+	};
+	let k = |n: usize| first + n;
+	vec![
+		(k(0), RulePlan::Create(notes(k(0), "control"))),
+		(
+			k(1),
+			RulePlan::CreateThenEdit(notes(k(1), "control"), notes(k(1), "edited")),
+		),
+		(
+			k(2),
+			RulePlan::BillWithExtras(monthly("2026-12-01", None), extras.clone()),
+		),
+		(
+			k(3),
+			RulePlan::BillThenExtras(
+				repeat(
+					"1992-01-15",
+					1,
+					BillFrequency::Monthly,
+					Some(BillWeekend::FridayBefore),
+					BillRepeatEnd::Never,
+				),
+				extras,
+			),
+		),
+	]
+}
+
+/// Rule plan `k` matches the row whose imported payee is `FZR{k}`: its
+/// conditions are joined with "or" and one of them is that payee. Bill `k`
+/// matches the landlord's payment of its own amount, on 2026-12-01 unless it
+/// drew its own dates. Half the
+/// bills get a date condition, since a month or year there is easy to get
+/// wrong.
+fn fuzz_rule_plan(
+	random: &mut FuzzRandom,
+	choices: &veritas_ffi::RuleChoices,
+	group: &str,
+	k: usize,
+) -> RulePlan {
+	match random.below(10) {
+		0..=4 => RulePlan::Create(fuzz_rule_draft(random, choices, group, k)),
+		5 | 6 => {
+			let first = fuzz_rule_draft(random, choices, group, k);
+			RulePlan::CreateThenEdit(first, fuzz_rule_draft(random, choices, group, k))
+		}
+		_ => {
+			let mut conditions = fuzz_conditions(random, choices, group, 2);
+			if random.chance(50) {
+				let date = choices
+					.condition_fields
+					.iter()
+					.find(|choice| choice.field == RuleField::Date)
+					.unwrap();
+				let op = random.pick(&date.ops);
+				conditions.push(condition(
+					RuleField::Date,
+					op.op,
+					fuzz_rule_value(random, op.value, RuleField::Date, group),
+				));
+			}
+			let extras = veritas_ffi::BillExtras {
+				conditions,
+				actions: fuzz_actions(random, choices, group),
+				conditions_op: RuleConditionsOp::And,
+			};
+			let date = fuzz_bill_date(random);
+			if random.chance(50) {
+				RulePlan::BillWithExtras(date, extras)
+			} else {
+				RulePlan::BillThenExtras(date, extras)
+			}
+		}
+	}
+}
+
+/// Saves each plan through Veritas in a fresh copy of the small budget and
+/// exports it, before Veritas's daily run as a bill made after that day's run
+/// reaches Actual. Returns the zip; for each plan that saved, its index, what
+/// of it saved and the id of the rule it wrote; and, with `daily_run`, what
+/// went wrong when Veritas's daily run then posted the bills.
+fn save_plans(
+	oracle: &Path,
+	scratch: &Scratch,
+	name: &str,
+	plans: &[(usize, RulePlan)],
+	daily_run: bool,
+) -> (PathBuf, Vec<(usize, RulePlan, String)>, Vec<String>) {
+	let session = import(scratch, &small_zip(), name);
+	see(&session, "2026-11-05");
+	let mut saved = Vec::new();
+	let mut bills = Vec::new();
+	for (k, plan) in plans {
+		let rule_command = |draft: &RuleDraft| Command::CreateRule {
+			draft: draft.clone(),
+		};
+		let bill_id = format!("fzb-{k}");
+		let landlord = |date: &BillDate, extras: Option<veritas_ffi::BillExtras>| BillDraft {
+			extras,
+			..bill(
+				&format!("FZB{k:04}"),
+				LANDLORD,
+				BillAmount::Exact {
+					amount: bill_amount(*k),
+				},
+				date.clone(),
+				Some(RENT),
+				true,
+			)
+		};
+		match plan {
+			RulePlan::Create(draft) => {
+				if let Ok(change) = session.perform(rule_command(draft)) {
+					saved.push((*k, plan.clone(), created(&change, EntityKind::Rule)));
+				}
+			}
+			RulePlan::CreateThenEdit(first, second) => {
+				let Ok(change) = session.perform(rule_command(first)) else {
+					continue;
+				};
+				let id = created(&change, EntityKind::Rule);
+				let edited = session.perform(Command::EditRule {
+					rule_id: id.clone(),
+					draft: second.clone(),
+				});
+				let kept = if edited.is_ok() {
+					plan.clone()
+				} else {
+					RulePlan::Create(first.clone())
+				};
+				saved.push((*k, kept, id));
+			}
+			RulePlan::BillWithExtras(date, extras) => {
+				let made = session.perform(Command::CreateBill {
+					bill_id: Some(bill_id.clone()),
+					bill: landlord(date, Some(extras.clone())),
+				});
+				if made.is_ok() {
+					bills.push((*k, plan.clone(), bill_id));
+				}
+			}
+			RulePlan::BillThenExtras(date, extras) => {
+				let made = session.perform(Command::CreateBill {
+					bill_id: Some(bill_id.clone()),
+					bill: landlord(date, None),
+				});
+				if made.is_err() {
+					continue;
+				}
+				let edited = session.perform(Command::EditBill {
+					bill_id: bill_id.clone(),
+					bill: landlord(date, Some(extras.clone())),
+				});
+				if edited.is_ok() {
+					bills.push((*k, plan.clone(), bill_id));
+				}
+			}
+		}
+	}
+	let zip = scratch.join(&format!("{name}.zip"));
+	export(&session, &zip);
+	let mut ran = Vec::new();
+	let after_run = scratch.join(&format!("{name}-ran.zip"));
+	if daily_run {
+		if let Err(error) = session.maintain("2026-11-05".to_owned()) {
+			ran.push(format!("Veritas's daily run failed: {error:?}"));
+		}
+		export(&session, &after_run);
+	}
+	session.close().unwrap();
+	if !bills.is_empty() {
+		let dump = actual_reads(oracle, &zip, "2026-11-05");
+		let posted = if daily_run {
+			actual_reads(oracle, &after_run, "2026-11-05")
+		} else {
+			json!({"tables": {"transactions": {"rows": []}}})
+		};
+		for (k, plan, bill_id) in bills {
+			let schedule = rows(&dump, "schedules")
+				.iter()
+				.find(|row| row["id"] == json!(bill_id))
+				.unwrap();
+			for row in rows(&posted, "transactions")
+				.iter()
+				.filter(|row| row["schedule"] == json!(bill_id) && row["tombstone"] != 1)
+			{
+				let date = row["date"].as_i64().unwrap_or_default();
+				if !(19_950_101..=20_991_231).contains(&date) {
+					ran.push(format!("Veritas's daily run posted {date} for {plan:?}"));
+				}
+			}
+			saved.push((k, plan, schedule["rule"].as_str().unwrap().to_owned()));
+		}
+	}
+	let _ = std::fs::remove_file(&after_run);
+	(zip, saved, ran)
+}
+
+/// Each bill's own amount, so a bill's payment matches that bill alone.
+fn bill_amount(k: usize) -> i64 {
+	-165_000 - k as i64
+}
+
+/// The plan with only the conditions that pick its own row, so in one batch
+/// no other rule's actions land on that row and undo what broke it.
+fn on_own_row(plan: &RulePlan) -> RulePlan {
+	let own = |draft: &RuleDraft| RuleDraft {
+		conditions: draft.conditions[..1].to_vec(),
+		..draft.clone()
+	};
+	let bare = |extras: &veritas_ffi::BillExtras| veritas_ffi::BillExtras {
+		conditions: Vec::new(),
+		..extras.clone()
+	};
+	match plan {
+		RulePlan::Create(draft) => RulePlan::Create(own(draft)),
+		RulePlan::CreateThenEdit(first, second) => {
+			RulePlan::CreateThenEdit(own(first), own(second))
+		}
+		RulePlan::BillWithExtras(date, extras) => {
+			RulePlan::BillWithExtras(date.clone(), bare(extras))
+		}
+		RulePlan::BillThenExtras(date, extras) => {
+			RulePlan::BillThenExtras(date.clone(), bare(extras))
+		}
+	}
+}
+
+/// Actual adds one row each plan matches, all in one op, then runs the
+/// bills the way it does when a budget opens; `Err` is its error.
+fn plans_add(
+	oracle: &Path,
+	scratch: &Scratch,
+	zip: &Path,
+	plans: &[(usize, RulePlan)],
+	label: &str,
+) -> Result<(), String> {
+	let rows: Vec<Value> = plans
+		.iter()
+		.map(|(k, plan)| match plan {
+			RulePlan::Create(_) | RulePlan::CreateThenEdit(..) => {
+				json!({"date": "2026-11-05", "amount": -5_000, "imported_payee": format!("FZR{k:04}"), "notes": "seed"})
+			}
+			_ => json!({"date": "2026-12-01", "amount": bill_amount(*k), "payee": LANDLORD, "imported_payee": format!("FZB{k:04}")}),
+		})
+		.collect();
+	let ops = scratch.join(&format!("{label}.ops.json"));
+	std::fs::write(&ops, json!({"version": 1, "ops": [{"op": "addTransactions", "account": CHECKING, "transactions": rows}, {"op": "openBudgetSchedules"}]}).to_string()).unwrap();
+	let after = scratch.join(&format!("{label}-after.zip"));
+	let output = children::output(
+		std::process::Command::new("node")
+			.current_dir(oracle)
+			.arg("src/main.ts")
+			.args([
+				"apply",
+				&text(zip),
+				&text(&ops),
+				"--out",
+				&text(&after),
+				"--today",
+				"2026-12-01",
+				"--seed",
+				"77",
+			]),
+	)
+	.expect("node runs");
+	let _ = std::fs::remove_file(&ops);
+	if output.status.success() {
+		let _ = std::fs::remove_file(&after);
+		Ok(())
+	} else {
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		Err(stderr
+			.lines()
+			.find(|line| line.contains("Op #"))
+			.unwrap_or(&stderr)
+			.to_owned())
+	}
+}
+
+#[test]
+fn no_fuzzed_rule_or_bill_veritas_saves_stops_actual_loading_it_or_adding_its_rows() {
+	// Every rule-writing path at once: rules created, rules edited, bills
+	// created with extra settings and bills given them later, from Actual's
+	// own field and operator tables with values at and past the edges. For
+	// each one that saves, Actual must load the rule, add a row it matches and
+	// run its bills, which post themselves.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("rule-fuzz");
+	let seed: u64 = std::env::var("VERITAS_FUZZ_SEED")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(6_239);
+	let count: usize = std::env::var("VERITAS_FUZZ_COUNT")
+		.ok()
+		.and_then(|s| s.parse().ok())
+		.unwrap_or(1_500)
+		.min(5_000);
+	let choices = veritas_ffi::rule_choices().unwrap();
+	let group = {
+		let session = import(&scratch, &small_zip(), "group");
+		see(&session, "2026-11-05");
+		let month = veritas_ffi::parse_month("2026-11".to_owned()).unwrap();
+		let group = session
+			.budget_month(month, "2026-11-05".to_owned())
+			.unwrap()
+			.groups
+			.into_iter()
+			.find(|group| !group.is_income)
+			.unwrap()
+			.id;
+		session.close().unwrap();
+		group
+	};
+	let mut random = FuzzRandom(seed);
+	let mut plans: Vec<(usize, RulePlan)> = (0..count)
+		.map(|k| (k, fuzz_rule_plan(&mut random, &choices, &group, k)))
+		.collect();
+	let controls = control_plans(count);
+	plans.extend(controls.iter().cloned());
+	let (zip, saved, _) = save_plans(&oracle, &scratch, "all", &plans, false);
+	for (k, plan) in &controls {
+		assert!(
+			saved
+				.iter()
+				.any(|(saved, kept, _)| saved == k && format!("{kept:?}") == format!("{plan:?}")),
+			"a control must save: {plan:?}"
+		);
+	}
+	eprintln!(
+		"seed {seed}: {} plans, Veritas saved {}",
+		plans.len(),
+		saved.len()
+	);
+
+	let mut problems = Vec::new();
+	let mut ids: Vec<String> = saved.iter().map(|(_, _, id)| id.clone()).collect();
+	loop {
+		let file = scratch.join("rule-ids.json");
+		std::fs::write(&file, json!(ids).to_string()).unwrap();
+		let output = children::output(
+			std::process::Command::new("node")
+				.current_dir(&oracle)
+				.arg("src/main.ts")
+				.args([
+					"rule-matches",
+					&text(&zip),
+					&text(&file),
+					"--today",
+					"2026-12-01",
+				]),
+		)
+		.expect("node runs");
+		if output.status.success() {
+			break;
+		}
+		let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+		let dropped = ids
+			.iter()
+			.find(|id| stderr.contains(&format!("Rule {id} isn't loaded")))
+			.cloned();
+		let Some(dropped) = dropped else {
+			panic!("Actual's rule search failed: {stderr}")
+		};
+		let plan = &saved.iter().find(|(_, _, id)| *id == dropped).unwrap().1;
+		problems.push(format!("Actual drops the rule of {plan:?}"));
+		ids.retain(|id| *id != dropped);
+	}
+
+	let resave = |label: &str, plans: &[(usize, RulePlan)]| {
+		let (zip, saved, _) = save_plans(&oracle, &scratch, label, plans, false);
+		let saved: Vec<(usize, RulePlan)> =
+			saved.into_iter().map(|(k, plan, _)| (k, plan)).collect();
+		let added = plans_add(&oracle, &scratch, &zip, &saved, label);
+		(saved, added)
+	};
+	let own_rows: Vec<(usize, RulePlan)> = saved
+		.iter()
+		.map(|(k, plan, _)| (*k, on_own_row(plan)))
+		.collect();
+	// Veritas leaves a bill to Actual when a rule it can't run meets the
+	// payment, so its daily run is checked with each rule on its own row.
+	let (_, _, ran) = save_plans(&oracle, &scratch, "daily-run", &own_rows, true);
+	problems.extend(ran);
+	let mut live = own_rows;
+	for round in 0..20 {
+		let (kept, added) = resave(&format!("add-{round}"), &live);
+		live = kept;
+		let Err(error) = added else {
+			break;
+		};
+		let mut suspects = live.clone();
+		let mut step = 0;
+		while suspects.len() > 1 {
+			let half = suspects.split_off(suspects.len() / 2);
+			if resave(&format!("bisect-{round}-{step}"), &suspects)
+				.1
+				.is_ok()
+			{
+				suspects = half;
+			}
+			step += 1;
+		}
+		let culprit = suspects.pop().unwrap();
+		problems.push(format!(
+			"Actual can't add a row or run the bills for {:?}: {error}",
+			culprit.1
+		));
+		live.retain(|(k, _)| *k != culprit.0);
+	}
+	assert!(
+		problems.is_empty(),
+		"Veritas saved these, and Actual can't use them: {problems:#?}"
+	);
+}
+
+#[test]
+fn a_bill_veritas_saves_never_stops_actuals_schedule_run() {
+	// schema-helpers.ts:25-31: Actual's database refuses a date before
+	// 1995-01-01, so posting an auto-post bill due on such a day throws, and
+	// advanceSchedulesService (schedules/app.ts:687) rethrows it on every sync.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("bill-own-date-run");
+	let cases = [
+		(
+			"control: once 2026-11-01",
+			BillDate::Once {
+				date: "2026-11-01".to_owned(),
+			},
+		),
+		(
+			"once 1990-05-01",
+			BillDate::Once {
+				date: "1990-05-01".to_owned(),
+			},
+		),
+		(
+			"monthly 1989-01-15 to 1990-06-15",
+			repeat(
+				"1989-01-15",
+				1,
+				BillFrequency::Monthly,
+				None,
+				BillRepeatEnd::OnDate {
+					date: "1990-06-15".to_owned(),
+				},
+			),
+		),
+	];
+	let mut problems = Vec::new();
+	for (n, (label, date)) in cases.into_iter().enumerate() {
+		let session = import(&scratch, &small_zip(), &format!("run-{n}"));
+		see(&session, "2026-11-04");
+		let saved = session.perform(Command::CreateBill {
+			bill_id: Some("rent".to_owned()),
+			bill: bill(
+				"Rent",
+				LANDLORD,
+				BillAmount::Exact { amount: -165_000 },
+				date,
+				Some(RENT),
+				true,
+			),
+		});
+		assert!(
+			!(label.starts_with("control") && saved.is_err()),
+			"{label} must save: {saved:?}"
+		);
+		if saved.is_err() {
+			session.close().unwrap();
+			continue;
+		}
+		let ours = scratch.join(&format!("run-{n}.zip"));
+		export(&session, &ours);
+		session.close().unwrap();
+		let ops = scratch.join(&format!("run-{n}.ops.json"));
+		std::fs::write(
+			&ops,
+			json!({"version": 1, "ops": [{"op": "openBudgetSchedules"}]}).to_string(),
+		)
+		.unwrap();
+		let after = scratch.join(&format!("run-{n}-after.zip"));
+		let output = children::output(
+			std::process::Command::new("node")
+				.current_dir(&oracle)
+				.arg("src/main.ts")
+				.args([
+					"apply",
+					&text(&ours),
+					&text(&ops),
+					"--out",
+					&text(&after),
+					"--today",
+					"2026-11-05",
+					"--seed",
+					&(140 + n).to_string(),
+				]),
+		)
+		.expect("node runs");
+		if !output.status.success() {
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			problems.push(format!(
+				"{label}: {}",
+				stderr
+					.lines()
+					.find(|line| line.contains("Error"))
+					.unwrap_or_default()
+			));
+		}
+	}
+	assert!(problems.is_empty(), "{problems:#?}");
+}
+
+#[test]
+fn a_repeating_bill_veritas_saves_never_falls_due_before_1995() {
+	// A repeat's start may be before 1995, but a repeat that runs out before
+	// 1995, or whose last day moves back across 1995-01-01 for a weekend,
+	// still falls due on a day Actual's database refuses
+	// (schema-helpers.ts:25-31), so Actual's schedule run fails on every open.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("early-repeat-run");
+	let cases = [
+		(
+			"control: monthly from 1992-01-15, never ends",
+			repeat(
+				"1992-01-15",
+				1,
+				BillFrequency::Monthly,
+				None,
+				BillRepeatEnd::Never,
+			),
+		),
+		(
+			"monthly from 1992-01-15, after 5",
+			repeat(
+				"1992-01-15",
+				1,
+				BillFrequency::Monthly,
+				None,
+				BillRepeatEnd::AfterOccurrences { count: 5 },
+			),
+		),
+		(
+			"monthly from 1995-01-01, after 1, Friday before",
+			repeat(
+				"1995-01-01",
+				1,
+				BillFrequency::Monthly,
+				Some(BillWeekend::FridayBefore),
+				BillRepeatEnd::AfterOccurrences { count: 1 },
+			),
+		),
+		(
+			"monthly 1994-11-01 to 1995-01-01, Friday before",
+			repeat(
+				"1994-11-01",
+				1,
+				BillFrequency::Monthly,
+				Some(BillWeekend::FridayBefore),
+				BillRepeatEnd::OnDate {
+					date: "1995-01-01".to_owned(),
+				},
+			),
+		),
+	];
+	let mut problems = Vec::new();
+	for (n, (label, date)) in cases.into_iter().enumerate() {
+		let session = import(&scratch, &small_zip(), &format!("run-{n}"));
+		see(&session, "2026-11-04");
+		let saved = session.perform(Command::CreateBill {
+			bill_id: Some("rent".to_owned()),
+			bill: bill(
+				"Rent",
+				LANDLORD,
+				BillAmount::Exact { amount: -165_000 },
+				date,
+				Some(RENT),
+				true,
+			),
+		});
+		assert!(
+			!(label.starts_with("control") && saved.is_err()),
+			"{label} must save: {saved:?}"
+		);
+		if saved.is_err() {
+			session.close().unwrap();
+			continue;
+		}
+		let ours = scratch.join(&format!("run-{n}.zip"));
+		export(&session, &ours);
+		session.close().unwrap();
+		let ops = scratch.join(&format!("run-{n}.ops.json"));
+		std::fs::write(
+			&ops,
+			json!({"version": 1, "ops": [{"op": "openBudgetSchedules"}]}).to_string(),
+		)
+		.unwrap();
+		let after = scratch.join(&format!("run-{n}-after.zip"));
+		let output = children::output(
+			std::process::Command::new("node")
+				.current_dir(&oracle)
+				.arg("src/main.ts")
+				.args([
+					"apply",
+					&text(&ours),
+					&text(&ops),
+					"--out",
+					&text(&after),
+					"--today",
+					"2026-11-05",
+					"--seed",
+					&(160 + n).to_string(),
+				]),
+		)
+		.expect("node runs");
+		if !output.status.success() {
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			problems.push(format!(
+				"{label}: {}",
+				stderr
+					.lines()
+					.find(|line| line.contains("Error"))
+					.unwrap_or_default()
+			));
+		}
+	}
+	assert!(problems.is_empty(), "{problems:#?}");
 }

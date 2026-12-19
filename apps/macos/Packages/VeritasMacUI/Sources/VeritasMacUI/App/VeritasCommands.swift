@@ -9,6 +9,8 @@ struct VeritasCommands: Commands {
 	@FocusedValue(\.registerActions) private var registerActions
 	@FocusedValue(\.tour) private var tour
 	@Environment(\.openWindow) private var openWindow
+	@AppStorage(SidebarLayout.orderKey, store: AppPreferences.store) private var sidebarOrder = ""
+	@AppStorage(SidebarLayout.hiddenKey, store: AppPreferences.store) private var sidebarHidden = ""
 
 	private var isOpen: Bool { model?.phase == .open }
 	private var fieldUndo: FieldUndo { .shared }
@@ -135,9 +137,10 @@ struct VeritasCommands: Commands {
 			Divider()
 		}
 		CommandMenu("Go") {
-			ForEach(Screen.sections, id: \.self) { screen in
+			let layout = SidebarLayout(order: sidebarOrder, hidden: sidebarHidden, startScreen: "")
+			ForEach(layout.order, id: \.self) { screen in
 				Button(screen.title) { model?.go(to: .screen(screen)) }
-					.keyboardShortcut(KeyEquivalent(Character(String(screen.shortcutNumber ?? 0))))
+					.keyboardShortcut(layout.shortcutNumber(of: screen).map { KeyboardShortcut(KeyEquivalent(Character(String($0)))) })
 					.disabled(!isOpen || pageCovered)
 			}
 			Button(Screen.proposals.title) { model?.go(to: .screen(.proposals)) }

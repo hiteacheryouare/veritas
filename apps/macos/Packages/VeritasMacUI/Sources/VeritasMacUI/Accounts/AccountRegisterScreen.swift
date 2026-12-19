@@ -189,6 +189,8 @@ struct AccountRegisterScreen: View {
 					}
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 					.accessibilityIdentifier("register.empty")
+				} else if register.matchesNothing {
+					RegisterNoMatch(register: register, search: $search)
 				}
 			}
 		}
@@ -221,9 +223,9 @@ struct AccountRegisterScreen: View {
 		}
 		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register)
 		.task(id: workspace.changeCount) {
+			await register.load()
 			await accounts.load()
 			await values.load()
-			await register.load()
 			await reconcile?.refresh()
 		}
 		.containerIdentifier("screen.register")
@@ -321,6 +323,7 @@ struct RegisterFilters: View {
 					if search.isEmpty { Task { await register.setFilter { $0.search = nil } } }
 				}
 				.accessibilityIdentifier("register.search")
+			RegisterFilterChips(register: register)
 			Spacer()
 			if !register.isUnfiltered {
 				Text(register.total == 1 ? "1 transaction" : "\(register.total.formatted()) transactions")
@@ -353,6 +356,67 @@ struct RegisterFilters: View {
 				}
 			}
 		}
+	}
+}
+
+/// The Filters menu's choices while they're on, each with a way off.
+struct RegisterFilterChips: View {
+	let register: RegisterModel
+
+	var body: some View {
+		if let status = register.filter.status {
+			chip(Self.title(status), identifier: "register.chip.status") { $0.status = nil }
+		}
+		if let tag = register.filter.tag {
+			chip("#\(tag)", identifier: "register.chip.tag") { $0.tag = nil }
+		}
+	}
+
+	static func title(_ status: ClearedStatus) -> String {
+		switch status {
+		case .uncleared: "Uncleared"
+		case .cleared: "Cleared"
+		case .reconciled: "Reconciled"
+		}
+	}
+
+	private func chip(_ title: String, identifier: String, clear: @escaping (inout RegisterFilter) -> Void) -> some View {
+		Button {
+			Task { await register.setFilter(clear) }
+		} label: {
+			HStack(spacing: Spacing.s1) {
+				Text(title)
+				Image(systemName: "xmark")
+					.font(.caption2.weight(.semibold))
+			}
+			.padding(.horizontal, Spacing.s2)
+			.padding(.vertical, 3)
+			.background(.accentSoft, in: .capsule)
+		}
+		.buttonStyle(.plain)
+		.help("Show all")
+		.accessibilityLabel("\(title) filter")
+		.accessibilityHint("Removes the filter")
+		.accessibilityIdentifier(identifier)
+	}
+}
+
+/// The filters left nothing to show.
+struct RegisterNoMatch: View {
+	let register: RegisterModel
+	@Binding var search: String
+
+	var body: some View {
+		EmptyState("No transactions match", symbol: "line.3.horizontal.decrease.circle") {
+			Button("Clear filters") {
+				search = ""
+				Task { await register.clearFilters() }
+			}
+			.buttonStyle(.secondary)
+			.accessibilityIdentifier("register.noMatch.clear")
+		}
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.accessibilityIdentifier("register.noMatch")
 	}
 }
 

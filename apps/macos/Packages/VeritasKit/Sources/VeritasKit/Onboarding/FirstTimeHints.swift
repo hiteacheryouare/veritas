@@ -9,9 +9,11 @@ public struct FirstTimeHints {
 	static let hintKeys = [GuidedTour.finishedKey]
 
 	private let defaults: UserDefaults
+	private let preferences: UserDefaults
 
-	public init(defaults: UserDefaults) {
+	public init(defaults: UserDefaults, preferences: UserDefaults = AppPreferences.store) {
 		self.defaults = defaults
+		self.preferences = preferences
 	}
 
 	public var hasSeenOnboarding: Bool {
@@ -21,8 +23,8 @@ public struct FirstTimeHints {
 
 	/// The onboarding answer, as how much help the screens show.
 	public var experienceLevel: ExperienceLevel {
-		get { ExperienceLevel.stored() }
-		nonmutating set { AppPreferences.store.set(newValue.rawValue, forKey: ExperienceLevel.storageKey) }
+		get { ExperienceLevel.stored(in: preferences) }
+		nonmutating set { preferences.set(newValue.rawValue, forKey: ExperienceLevel.storageKey) }
 	}
 
 	/// Settings, Celebrations & nudges: brings every hint and coach mark back.

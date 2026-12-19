@@ -67,7 +67,7 @@ struct ShareWithAISheet: View {
 			.background(.surfaceField, in: .rect(cornerRadius: Radius.field))
 			.accessibilityIdentifier("shareWithAI.preview")
 		} else if model.problem == nil {
-			ProgressView("Building snapshot").frame(maxWidth: .infinity, minHeight: 220)
+			ProgressView("Building snapshot").frame(maxWidth: .infinity, minHeight: 280)
 		}
 	}
 

@@ -939,7 +939,7 @@ fn a_read_only_window_can_still_export() {
 fn the_overview_names_the_budget_and_groups_every_live_account() {
 	// docs/finance/statements.md ST-9
 	let (_root, dir) = imported("session-overview");
-	let session = TestSession::open(&dir, TestClock::new().options()).unwrap();
+	let mut session = TestSession::open(&dir, TestClock::new().options()).unwrap();
 
 	let overview = session.overview().unwrap();
 

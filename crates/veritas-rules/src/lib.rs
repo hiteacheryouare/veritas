@@ -43,8 +43,9 @@ pub use schedule::{
 	status, upcoming_dates, upcoming_days, validate_schedule_date,
 };
 pub use sentence::{
-	Access, ActionOp, Draft, Sentence, SentenceAction, SentenceCondition, Value, filter_condition,
-	sentence, sentences, stored_value, written,
+	Access, ActionOp, BillExtras, CANT_EDIT, Draft, NEVER_LINKS, Sentence, SentenceAction,
+	SentenceCondition, Value, actual_loads, bill_extras, filter_condition, never_links, sentence,
+	sentences, stored_value, with_bill_extras, written,
 };
 pub use trigger::{
 	ManualEntry, TransferLeg, Transfers, added_transaction, counterpart, manual_entry,

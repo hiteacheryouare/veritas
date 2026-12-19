@@ -56,6 +56,13 @@ struct BillsScreenshotTests {
 		try render(BillEditor(model: model, editing: editing), named: "editor-estimate", size: CGSize(width: 580, height: 760))
 	}
 
+	@Test func extraSettingsEditor() async throws {
+		let (_, model) = await loaded()
+		await model.edit(try #require(model.bill("phone")))
+		let editing = try #require(model.editing)
+		try render(BillEditor(model: model, editing: editing), named: "editor-extra-settings", size: CGSize(width: 580, height: 760))
+	}
+
 	@Test func customRuleEditor() async throws {
 		let (_, model) = await loaded()
 		await model.edit(try #require(model.bill("rent")))

@@ -193,6 +193,8 @@ public enum RuleWords {
 		case .bool(let flag): return flag ? "true" : "false"
 		case .percent(let percent): return (percent / 100).formatted(.percent.precision(.fractionLength(0...2)))
 		case .nothing: return ""
+		case .template(let template): return "the template \u{201C}\(template)\u{201D}"
+		case .formula(let formula): return "the formula \u{201C}\(formula)\u{201D}"
 		case .raw(let json): return field == .date ? "a repeating date" : json
 		}
 	}

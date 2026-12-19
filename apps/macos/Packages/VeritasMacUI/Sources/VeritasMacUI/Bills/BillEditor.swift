@@ -14,6 +14,7 @@ struct BillEditor: View {
 	@State private var low: AmountFieldModel
 	@State private var high: AmountFieldModel
 	@State private var showsMore: Bool
+	@State private var extraAmounts = AmountSlots()
 	@FocusState private var isNameFocused: Bool
 
 	static let weekdays: [BillWeekday] = [.sunday, .monday, .tuesday, .wednesday, .thursday, .friday, .saturday]
@@ -35,16 +36,12 @@ struct BillEditor: View {
 		return editing.id.flatMap(model.bill)?.name ?? "Edit bill"
 	}
 
-	private var customRule: Bool {
-		editing.detail?.bill.customRule ?? editing.id.flatMap(model.bill)?.customRule ?? false
-	}
-
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
 				Text(title)
 					.font(.text(.title, weight: .semibold))
-				if customRule {
+				if editing.fixedParts {
 					Text(BillWords.customParts)
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
@@ -59,6 +56,9 @@ struct BillEditor: View {
 					who
 					money
 					schedule
+					if editing.extras != nil {
+						extras
+					}
 					if let next = editing.detail?.nextDates, !next.isEmpty {
 						GroupedRows {
 							LabeledRow("Next") {
@@ -102,8 +102,73 @@ struct BillEditor: View {
 		}
 		.padding(Spacing.s5)
 		.frame(width: 580, height: 760)
+		.task(id: "\(amountKind)|\(low.text)|\(high.text)") { await trackTypedAmount() }
 		.defaultFocus($isNameFocused, editing.isNew)
 		.containerIdentifier("sheet.billEditor")
+	}
+
+	// MARK: Extra settings
+
+	/// Fred's BL-2: the rule's other conditions and actions, which Actual runs
+	/// with the bill's rule. The bill's own fields aren't offered here.
+	private var extras: some View {
+		VStack(alignment: .leading, spacing: Spacing.s2) {
+			Text("Extra settings")
+				.font(.text(.heading, weight: .semibold))
+			let conditions = editing.extras?.draft.conditions.indices.map { $0 } ?? []
+			let actions = editing.extras?.draft.actions.indices.filter { editing.extras?.draft.actions[$0].splitIndex == 0 } ?? []
+			if !conditions.isEmpty || !actions.isEmpty {
+				GroupedRows {
+					ForEach(conditions, id: \.self) { index in
+						if index > 0 { divider }
+						RuleConditionRow(
+							editing: extrasBinding, index: index, context: model, amounts: extraAmounts,
+							fields: RuleMenus.billExtraConditionFields, prefix: "billEditor.extra",
+							warning: editing.warning(forExtraCondition: index)
+						)
+					}
+					ForEach(actions, id: \.self) { index in
+						if index > 0 || !conditions.isEmpty { divider }
+						RuleActionRow(
+							editing: extrasBinding, index: index, context: model, amounts: extraAmounts,
+							choices: RuleMenus.billExtraActions, prefix: "billEditor.extra"
+						)
+					}
+				}
+			}
+			HStack(spacing: Spacing.s4) {
+				Button {
+					extraAmounts.reset()
+					editing.extras?.addBillExtraCondition()
+				} label: {
+					Label("Condition", systemImage: "plus")
+				}
+				.accessibilityIdentifier("billEditor.extra.addCondition")
+				Button {
+					extraAmounts.reset()
+					editing.extras?.addAction(line: 0, today: WorkspaceModel.today(), choices: RuleMenus.billExtraActions)
+				} label: {
+					Label("Action", systemImage: "plus")
+				}
+				.accessibilityIdentifier("billEditor.extra.addAction")
+			}
+			.buttonStyle(.accentLink)
+		}
+		.containerIdentifier("billEditor.extras")
+	}
+
+	private func trackTypedAmount() async {
+		guard editing.extras != nil else { return }
+		let lowAmount = await low.peek() ?? editing.draft.amount.low
+		let highAmount = amountKind == .between ? await high.peek() ?? editing.draft.amount.high : lowAmount
+		editing.draft.amount = BillAmount(kind: amountKind, low: lowAmount, high: highAmount)
+	}
+
+	private var extrasBinding: Binding<RuleEditing> {
+		Binding(
+			get: { editing.extras ?? RuleEditing(id: nil, draft: RuleDraft(stage: .default, conditionsOp: .and, conditions: [], actions: [])) },
+			set: { editing.extras = $0 }
+		)
 	}
 
 	// MARK: Who
@@ -283,7 +348,11 @@ struct BillEditor: View {
 			}
 			divider
 			LabeledRow(editing.repeats ? "Starts" : "Date") {
-				datePicker(Binding(get: { editing.firstDate }, set: { editing.firstDate = $0 }), identifier: "billEditor.date")
+				datePicker(
+					Binding(get: { editing.firstDate }, set: { editing.firstDate = $0 }),
+					in: editing.repeats ? Self.startDates : Self.dueDates,
+					identifier: "billEditor.date"
+				)
 			}
 			if let rule = editing.rule {
 				divider
@@ -357,7 +426,7 @@ struct BillEditor: View {
 				countField(Binding(get: { count }, set: { editing.rule?.end = .afterOccurrences(count: $0) }), identifier: "billEditor.endCount")
 				Text(count == 1 ? "time" : "times").foregroundStyle(.textSecondary)
 			case .onDate(let date):
-				datePicker(Binding(get: { date }, set: { editing.rule?.end = .onDate(date: $0) }), identifier: "billEditor.endDate")
+				datePicker(Binding(get: { date }, set: { editing.rule?.end = .onDate(date: $0) }), in: Self.dueDates, identifier: "billEditor.endDate")
 			case .never:
 				EmptyView()
 			}
@@ -386,12 +455,25 @@ struct BillEditor: View {
 		Divider().padding(.leading, Spacing.s4)
 	}
 
-	private func datePicker(_ text: Binding<String>, identifier: String) -> some View {
-		DatePicker(
+	/// The core's range for a bill's dates (bills.md BL-4). A repeat may
+	/// start earlier, as a loan from 1992 does.
+	private static let lastDate = CivilDate.date("2099-12-31") ?? .distantFuture
+	private static let dueDates = (CivilDate.date("1995-01-01") ?? .distantPast)...lastDate
+	private static let startDates = Date.distantPast...lastDate
+
+	/// A stored date outside `range` widens it, because the picker would
+	/// otherwise show and save the nearest date in range instead. Saving then
+	/// names the stored date in the core's refusal.
+	private func datePicker(_ text: Binding<String>, in range: ClosedRange<Date>, identifier: String) -> some View {
+		let stored = CivilDate.date(text.wrappedValue)
+		let shown = stored.map { min(range.lowerBound, $0)...max(range.upperBound, $0) } ?? range
+		return DatePicker(
 			"Date",
-			selection: Binding(get: { CivilDate.date(text.wrappedValue) ?? AppClock.shared.now }, set: { text.wrappedValue = CivilDate.text($0) }),
+			selection: Binding(get: { stored ?? AppClock.shared.now }, set: { text.wrappedValue = CivilDate.text($0) }),
+			in: shown,
 			displayedComponents: .date
 		)
+		.veritasDatePicker()
 		.labelsHidden()
 		.fixedSize()
 		.accessibilityIdentifier(identifier)
@@ -412,6 +494,7 @@ struct BillEditor: View {
 
 	private func save() {
 		Task {
+			guard await extraAmounts.commitAll() else { return }
 			guard let lowAmount = await low.commit() else { return }
 			var highAmount = lowAmount
 			if amountKind == .between {

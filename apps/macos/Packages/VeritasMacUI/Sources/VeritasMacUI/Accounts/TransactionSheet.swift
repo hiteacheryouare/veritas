@@ -96,6 +96,7 @@ struct TransactionSheet: View {
 				Divider()
 				LabeledRow("Date") {
 					DatePicker("Date", selection: $model.date, displayedComponents: .date)
+						.veritasDatePicker()
 						.labelsHidden()
 						.accessibilityIdentifier("transaction.date")
 				}

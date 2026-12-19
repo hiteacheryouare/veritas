@@ -194,7 +194,7 @@ Priority: **P0** = required for the first daily-driver release (v1, end of Phase
 | R-BILL-5 | Income can be a "bill" too (paychecks), which feeds the forecast. | P0 |
 | R-RULE-1 | Rules run with Actual's semantics (stages pre/default/post, then ascending specificity and id within a stage, chained; conditions op; actions) at the same trigger points as Actual. Actual runs rules on manually added transactions, in its client, on new rows only and filling only empty fields; it never runs them when an existing transaction is edited (see docs/actual-format.md). | P0 |
 | R-RULE-2 | Friendly rule editor in sentence form: *When payee contains "AMZN" → rename payee to Amazon, set category Shopping.* "Apply to existing" shows a preview first. | P0 |
-| R-RULE-3 | Rules with conditions or actions Veritas doesn't support (for example, Handlebars templating) are shown read-only with "Edit in Actual" and preserved byte-identical. | P0 |
+| R-RULE-3 | Rules with conditions or actions Veritas can't run (for example, Handlebars templating) are kept, edited in Veritas where the sentence editor can show them (templates and formulas as text, v64), and marked "Veritas doesn't run this rule". Parts the editor can't show stay read-only, "Has settings Veritas can't edit. Kept in the export.", and are preserved byte-identical. Changed 2026-12-17 at Ryan's request (gate-3 grievance, "less reliance on Actual for editing rules"). | P0 |
 
 ## 4.6 Reports (R-REP)
 

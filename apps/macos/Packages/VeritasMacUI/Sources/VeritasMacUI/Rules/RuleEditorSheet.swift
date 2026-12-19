@@ -82,9 +82,12 @@ struct RuleEditorSheet: View {
 				.accessibilityIdentifier("ruleEditor.conditionsOp")
 			}
 			GroupedRows {
-				ForEach(Array(editing.draft.conditions.enumerated()), id: \.offset) { index, condition in
+				ForEach(Array(editing.draft.conditions.enumerated()), id: \.offset) { index, _ in
 					if index > 0 { Divider().padding(.leading, Spacing.s4) }
-					conditionRow(index, condition)
+					RuleConditionRow(
+						editing: editingBinding, index: index, context: model, amounts: amounts,
+						fields: RuleMenus.conditionFields, prefix: "ruleEditor", canRemove: editing.draft.conditions.count > 1
+					)
 				}
 			}
 			Button {
@@ -95,37 +98,6 @@ struct RuleEditorSheet: View {
 			.buttonStyle(.accentLink)
 			.accessibilityIdentifier("ruleEditor.addCondition")
 		}
-	}
-
-	private func conditionRow(_ index: Int, _ condition: RuleCondition) -> some View {
-		HStack(spacing: Spacing.s2) {
-			Picker("Field", selection: Binding(get: { condition.field }, set: { field in change { $0.setField(field, ofCondition: index, today: today) } })) {
-				ForEach(Self.including(condition.field, in: RuleMenus.conditionFields), id: \.self) { field in
-					Text(RuleWords.field(field)).tag(field)
-				}
-			}
-			.labelsHidden()
-			.frame(width: 150, alignment: .leading)
-			.accessibilityIdentifier("ruleEditor.condition.\(index).field")
-			Picker("Op", selection: Binding(get: { condition.op }, set: { op in change { $0.setOp(op, ofCondition: index, today: today) } })) {
-				ForEach(Self.including(condition.op, in: RuleMenus.ops(for: condition.field)), id: \.self) { op in
-					Text(RuleWords.op(op, on: condition.field)).tag(op)
-				}
-			}
-			.labelsHidden()
-			.frame(width: 160, alignment: .leading)
-			.accessibilityIdentifier("ruleEditor.condition.\(index).op")
-			RuleValueEditor(
-				value: conditionValue(index), field: condition.field, model: model, amounts: amounts, key: "condition.\(index)"
-			)
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.accessibilityIdentifier("ruleEditor.condition.\(index).value")
-			removeButton("ruleEditor.condition.\(index).remove") { change { $0.removeCondition(at: index) } }
-				.disabled(editing.draft.conditions.count == 1)
-		}
-		.padding(.horizontal, Spacing.s4)
-		.padding(.vertical, Spacing.s1)
-		.frame(minHeight: Size.row)
 	}
 
 	// MARK: Then
@@ -155,34 +127,8 @@ struct RuleEditorSheet: View {
 		}
 	}
 
-	/// A row can redraw with its old index after Save or Cancel clears the draft.
-	@ViewBuilder private func actionRow(_ index: Int, choices: [RuleMenus.ActionKind]) -> some View {
-		if let action = editing.draft.actions[safe: index] {
-			actionRow(index, action: action, choices: choices)
-		}
-	}
-
-	private func actionRow(_ index: Int, action: RuleAction, choices: [RuleMenus.ActionKind]) -> some View {
-		let kind = RuleMenus.ActionKind(action)
-		return HStack(spacing: Spacing.s2) {
-			Picker("Action", selection: Binding(get: { kind }, set: { kind in if let kind { change { $0.setKind(kind, ofAction: index, today: today) } } })) {
-				ForEach(Self.including(kind, in: choices), id: \.self) { choice in
-					Text(RuleWords.action(choice)).tag(Optional(choice))
-				}
-			}
-			.labelsHidden()
-			.frame(width: 318, alignment: .leading)
-			.accessibilityIdentifier("ruleEditor.action.\(index).kind")
-			RuleValueEditor(
-				value: actionValue(index), field: action.op == .set ? action.field : .notes, model: model, amounts: amounts, key: "action.\(index)"
-			)
-			.frame(maxWidth: .infinity, alignment: .leading)
-			.accessibilityIdentifier("ruleEditor.action.\(index).value")
-			removeButton("ruleEditor.action.\(index).remove") { change { $0.removeAction(at: index) } }
-		}
-		.padding(.horizontal, Spacing.s4)
-		.padding(.vertical, Spacing.s1)
-		.frame(minHeight: Size.row)
+	private func actionRow(_ index: Int, choices: [RuleMenus.ActionKind]) -> some View {
+		RuleActionRow(editing: editingBinding, index: index, context: model, amounts: amounts, choices: choices, prefix: "ruleEditor")
 	}
 
 	// MARK: Advanced
@@ -269,15 +215,6 @@ struct RuleEditorSheet: View {
 
 	// MARK: Plumbing
 
-	private func removeButton(_ identifier: String, action: @escaping () -> Void) -> some View {
-		Button(action: action) {
-			Image(systemName: "minus.circle")
-				.accessibilityLabel("Remove")
-		}
-		.buttonStyle(.icon)
-		.accessibilityIdentifier(identifier)
-	}
-
 	/// A change that adds, removes or retypes a row: amount fields are rebuilt
 	/// from the draft, which they already hold.
 	private func change(_ edit: (inout RuleEditing) -> Void) {
@@ -287,15 +224,12 @@ struct RuleEditorSheet: View {
 		model.editing = editing
 	}
 
-	private func draft<T>(_ path: WritableKeyPath<RuleDraft, T>) -> Binding<T> {
-		Binding(get: { editing.draft[keyPath: path] }, set: { model.editing?.draft[keyPath: path] = $0 })
+	private var editingBinding: Binding<RuleEditing> {
+		Binding(get: { editing }, set: { model.editing = $0 })
 	}
 
-	private func conditionValue(_ index: Int) -> Binding<RuleValue> {
-		Binding(
-			get: { model.editing?.draft.conditions[safe: index]?.value ?? .nothing },
-			set: { value in if model.editing?.draft.conditions.indices.contains(index) == true { model.editing?.draft.conditions[index].value = value } }
-		)
+	private func draft<T>(_ path: WritableKeyPath<RuleDraft, T>) -> Binding<T> {
+		Binding(get: { editing.draft[keyPath: path] }, set: { model.editing?.draft[keyPath: path] = $0 })
 	}
 
 	private func actionValue(_ index: Int) -> Binding<RuleValue> {
@@ -303,12 +237,6 @@ struct RuleEditorSheet: View {
 			get: { model.editing?.draft.actions[safe: index]?.value ?? .nothing },
 			set: { value in if model.editing?.draft.actions.indices.contains(index) == true { model.editing?.draft.actions[index].value = value } }
 		)
-	}
-
-	/// The menu's choices, plus the stored one when Actual's menu wouldn't list it.
-	static func including<T: Equatable>(_ current: T?, in choices: [T]) -> [T] {
-		guard let current, !choices.contains(current) else { return choices }
-		return choices + [current]
 	}
 
 	private func save() {
@@ -341,7 +269,7 @@ final class AmountSlots {
 	@ObservationIgnored private var fields: [String: AmountFieldModel] = [:]
 	@ObservationIgnored private var writers: [String: (Int64) -> Void] = [:]
 
-	func field(_ key: String, amount: Int64, model: RulesModel, write: @escaping (Int64) -> Void) -> AmountFieldModel {
+	func field(_ key: String, amount: Int64, model: any RuleValueContext, write: @escaping (Int64) -> Void) -> AmountFieldModel {
 		writers[key] = write
 		if let field = fields[key] { return field }
 		let field = AmountFieldModel(amount: amount, style: model.numberStyle, reader: model.reader)
@@ -372,7 +300,7 @@ final class AmountSlots {
 struct RuleValueEditor: View {
 	@Binding var value: RuleValue
 	let field: RuleField?
-	let model: RulesModel
+	let model: any RuleValueContext
 	let amounts: AmountSlots
 	let key: String
 
@@ -434,6 +362,10 @@ struct RuleValueEditor: View {
 			}
 		case .nothing:
 			EmptyView()
+		case .template(let template):
+			ActualRunsField(label: "Template", text: Binding(get: { template }, set: { value = .template(template: $0) }))
+		case .formula(let formula):
+			ActualRunsField(label: "Formula", text: Binding(get: { formula }, set: { value = .formula(formula: $0) }))
 		case .raw(let json):
 			Text(json)
 				.font(.text(.caption))
@@ -451,6 +383,7 @@ struct RuleValueEditor: View {
 			get: { Self.date(day) ?? AppClock.shared.now },
 			set: { write(WorkspaceModel.today($0)) }
 		), displayedComponents: .date)
+		.veritasDatePicker()
 		.labelsHidden()
 		.fixedSize()
 	}
@@ -460,11 +393,31 @@ struct RuleValueEditor: View {
 	}
 }
 
+/// Fred's BL-3: a template or formula is edited as text, and Veritas never
+/// shows what it would produce.
+private struct ActualRunsField: View {
+	let label: String
+	@Binding var text: String
+
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.s1) {
+			TextField(label, text: $text, axis: .vertical)
+				.font(.system(.body, design: .monospaced))
+				.veritasField()
+				.labelsHidden()
+				.lineLimit(1...4)
+			Text("Veritas does not run this. Actual does.")
+				.font(.text(.caption))
+				.foregroundStyle(.textSecondary)
+		}
+	}
+}
+
 private struct AmountValueField: View {
 	let slots: AmountSlots
 	let key: String
 	let amount: Int64
-	let model: RulesModel
+	let model: any RuleValueContext
 	let write: (Int64) -> Void
 
 	var body: some View {

@@ -78,6 +78,8 @@ struct CombinedRegisterScreen: View {
 					}
 					.frame(maxWidth: .infinity, maxHeight: .infinity)
 					.accessibilityIdentifier("register.empty")
+				} else if register.matchesNothing {
+					RegisterNoMatch(register: register, search: $search)
 				}
 			}
 		}

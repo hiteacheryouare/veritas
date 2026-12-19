@@ -93,6 +93,9 @@ public final class RegisterModel {
 	public var isReconciling = false
 
 	@ObservationIgnored private var pages: [Int: [RegisterRow]] = [:]
+	/// The rows before the latest reload, drawn until their page comes back,
+	/// so a reload never blanks the register.
+	@ObservationIgnored private var stalePages: [Int: [RegisterRow]] = [:]
 	@ObservationIgnored private var loading: Set<Int> = []
 	@ObservationIgnored private var generation = 0
 	/// Called with the row range a late page filled, so the table reloads just those.
@@ -136,10 +139,12 @@ public final class RegisterModel {
 	public func load() async {
 		defer { hasLoaded = true }
 		generation += 1
+		stalePages = pages.merging(stalePages) { fresh, _ in fresh }
 		pages = [:]
 		loading = []
 		await fetch(page: 0)
 		revision += 1
+		Signposts.pageReady()
 		await loadTotals()
 		await loadChart()
 		await refreshMakeTransfer()
@@ -169,15 +174,19 @@ public final class RegisterModel {
 		if pages[page] == nil, !loading.contains(page) {
 			Task { await fetch(page: page) }
 		}
-		return nil
+		return Self.row(at: index, in: stalePages)
 	}
 
 	/// The row if its page is loaded, without fetching, for readers that walk
 	/// every row, such as accessibility.
 	public func loadedRow(at index: Int) -> RegisterRow? {
-		let page = index / Self.pageSize
+		Self.row(at: index, in: pages)
+	}
+
+	private static func row(at index: Int, in pages: [Int: [RegisterRow]]) -> RegisterRow? {
+		let page = index / pageSize
 		guard let rows = pages[page] else { return nil }
-		let offset = index - page * Self.pageSize
+		let offset = index - page * pageSize
 		return rows.indices.contains(offset) ? rows[offset] : nil
 	}
 
@@ -204,6 +213,8 @@ public final class RegisterModel {
 		guard let result else { return }
 		total = Int(result.total)
 		pages[page] = result.rows
+		stalePages[page] = nil
+		stalePages = stalePages.filter { $0.key * Self.pageSize < total }
 		let start = page * Self.pageSize
 		rowsArrived?(start..<(start + result.rows.count))
 	}
@@ -211,6 +222,13 @@ public final class RegisterModel {
 	public func setSort(_ key: RegisterSortKey, ascending: Bool) async {
 		sort = RegisterSort(key: key, ascending: ascending)
 		await load()
+	}
+
+	/// Filtered down to nothing: the register says so instead of standing empty.
+	public var matchesNothing: Bool { hasLoaded && total == 0 && !isUnfiltered }
+
+	public func clearFilters() async {
+		await setFilter { $0 = Self.unfiltered }
 	}
 
 	public func setFilter(_ change: (inout RegisterFilter) -> Void) async {

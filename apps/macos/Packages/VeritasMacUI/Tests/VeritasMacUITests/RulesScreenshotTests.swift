@@ -24,7 +24,7 @@ struct RulesScreenshotTests {
 
 	@Test func list() async throws {
 		let (workspace, model) = await model()
-		#expect(model.rules.count == 5)
+		#expect(model.rules.count == 6)
 		try render(RulesScreen(workspace: workspace, model: model), named: "list", size: CGSize(width: 900, height: 720))
 	}
 

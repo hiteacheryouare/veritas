@@ -13,6 +13,7 @@ struct RegisterTable: NSViewRepresentable {
 	let open: (RegisterRow) -> Void
 	let delete: ([RegisterRow]) -> Void
 	@Environment(\.focusRequest) private var focusRequest
+	@AppStorage(DatePreferences.formatKey, store: AppPreferences.store) private var dateFormat = DatePreferences.Format.system
 
 	func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -74,7 +75,9 @@ struct RegisterTable: NSViewRepresentable {
 		coordinator.accent = accent
 		let tagsChanged = coordinator.tags != notes.tags
 		coordinator.tags = notes.tags
-		if coordinator.revision != model.revision || accentChanged {
+		let dateFormatChanged = coordinator.dateFormat != dateFormat
+		coordinator.dateFormat = dateFormat
+		if coordinator.revision != model.revision || accentChanged || dateFormatChanged {
 			coordinator.revision = model.revision
 			coordinator.reloadAll()
 		} else if tagsChanged {
@@ -128,6 +131,7 @@ struct RegisterTable: NSViewRepresentable {
 		var revision = -1
 		var accent = AccentSelection.shared.choice
 		var tags = TagDirectory.empty
+		var dateFormat = DatePreferences.Format.system
 		var focusRequest: Int?
 		let menu = NSMenu()
 		private var rowElements: [Int: RegisterRowElement] = [:]
@@ -152,11 +156,15 @@ struct RegisterTable: NSViewRepresentable {
 			restoreSelection(scrolling: false)
 		}
 
+		/// Scrolls only when the selected row moved, as after an edit that
+		/// changes its date, so a reload from elsewhere leaves the view still.
 		func reloadAll() {
+			let before = table?.selectedRowIndexes.first
 			rowElements = [:]
 			labels = [:]
 			table?.reloadData()
-			restoreSelection(scrolling: true)
+			let after = model.selection.compactMap { model.index(of: $0) }.min()
+			restoreSelection(scrolling: after != before)
 		}
 
 		func restoreSelection(scrolling: Bool) {
@@ -207,7 +215,9 @@ struct RegisterTable: NSViewRepresentable {
 			guard let tableColumn, let column = Column(rawValue: tableColumn.identifier.rawValue) else { return nil }
 			let cell = tableView.makeView(withIdentifier: tableColumn.identifier, owner: self) as? RegisterCell ?? RegisterCell(column: column)
 			cell.show(model.row(at: index), column: column, model: model, notes: parent.notes) { [weak self] row in
-				Task { await self?.model.toggleCleared(row) }
+				// A row drawn from before a reload waits for its fresh page.
+				guard let self, self.model.loadedRow(at: index)?.id == row.id else { return }
+				Task { await self.model.toggleCleared(row) }
 			}
 			return cell
 		}
@@ -218,7 +228,7 @@ struct RegisterTable: NSViewRepresentable {
 
 		func tableViewSelectionDidChange(_ notification: Notification) {
 			guard let table else { return }
-			model.selection = Set(table.selectedRowIndexes.compactMap { model.row(at: $0)?.id })
+			model.selection = Set(table.selectedRowIndexes.compactMap { model.loadedRow(at: $0)?.id })
 			Task { await model.refreshMakeTransfer() }
 		}
 
@@ -236,12 +246,12 @@ struct RegisterTable: NSViewRepresentable {
 		}
 
 		@objc func openClicked() {
-			guard let table, table.clickedRow >= 0, let row = model.row(at: table.clickedRow) else { return }
+			guard let table, table.clickedRow >= 0, let row = model.loadedRow(at: table.clickedRow) else { return }
 			parent.open(row)
 		}
 
 		func openSelected() {
-			guard let table, let first = table.selectedRowIndexes.first, let row = model.row(at: first) else { return }
+			guard let table, let first = table.selectedRowIndexes.first, let row = model.loadedRow(at: first) else { return }
 			parent.open(row)
 		}
 
@@ -253,7 +263,7 @@ struct RegisterTable: NSViewRepresentable {
 
 		func menuNeedsUpdate(_ menu: NSMenu) {
 			menu.removeAllItems()
-			guard let table, table.clickedRow >= 0, let row = model.row(at: table.clickedRow) else { return }
+			guard let table, table.clickedRow >= 0, let row = model.loadedRow(at: table.clickedRow) else { return }
 			if !table.selectedRowIndexes.contains(table.clickedRow) {
 				table.selectRowIndexes([table.clickedRow], byExtendingSelection: false)
 			}
