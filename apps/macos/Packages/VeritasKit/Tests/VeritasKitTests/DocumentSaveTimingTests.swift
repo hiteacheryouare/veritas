@@ -26,7 +26,7 @@ struct DocumentSaveTimingTests {
 			let directory = try files.replacementDirectory(for: document)
 			let temp = directory.appending(path: document.lastPathComponent)
 			try bytes.write(to: temp)
-			swaps.append(try clock.measure { try files.replace(document, with: temp) { _ in } })
+			swaps.append(try clock.measure { try files.replace(document, with: temp) { _, _ in } })
 			files.remove(directory)
 			bookmarks.append(try clock.measure { _ = try files.bookmark(for: document) })
 		}

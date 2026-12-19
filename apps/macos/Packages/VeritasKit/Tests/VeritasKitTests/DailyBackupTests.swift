@@ -159,17 +159,17 @@ struct DailyBackupTests {
 	@Test func aNewFolderOrScheduleRunsEvenWhenTodayWasSettledOrFailed() async {
 		let day = Day()
 		let runs = Runs(answers: [.settled, .failed, .settled])
-		let daily = backup(day, runs)
-		daily.scope.set("/one|daily")
+		let scope = Locked("/one|daily")
+		let daily = DailyBackup(today: { day.value }, scope: { scope.value }) { await runs.run($0) }
 		await daily.fire()?.value
 		await daily.fire()?.value
 		#expect(await runs.days.count == 1)
 
-		daily.scope.set("/two|daily")
+		scope.set("/two|daily")
 		await daily.fire()?.value
 		#expect(await runs.days.count == 2, "the folder changed partway through the day")
 
-		daily.scope.set("/two|weekly")
+		scope.set("/two|weekly")
 		await daily.fire()?.value
 		#expect(await runs.days.count == 3, "so did the schedule, and it isn't held back by the other folder's failure")
 	}

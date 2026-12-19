@@ -33,6 +33,12 @@ impl CancelToken {
 	pub fn is_cancelled(&self) -> bool {
 		self.token.is_cancelled()
 	}
+
+	/// How many times the work has asked whether to stop as it went. More
+	/// than none means it got past its start, which tests wait on.
+	pub fn checks_made(&self) -> u64 {
+		self.token.checks_made() as u64
+	}
 }
 
 impl CancelToken {

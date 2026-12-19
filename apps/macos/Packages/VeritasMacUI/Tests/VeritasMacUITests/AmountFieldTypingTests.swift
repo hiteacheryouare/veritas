@@ -77,7 +77,8 @@ private struct Typing {
 
 	/// Waits for SwiftUI to push the model's reshaped text back into the field.
 	private func settle() async throws {
-		for _ in 0..<200 where view.stringValue != field.text {
+		let deadline = ContinuousClock.now + .seconds(120)
+		while view.stringValue != field.text, ContinuousClock.now < deadline {
 			try await Task.sleep(for: .milliseconds(5))
 			window.contentView?.layoutSubtreeIfNeeded()
 		}

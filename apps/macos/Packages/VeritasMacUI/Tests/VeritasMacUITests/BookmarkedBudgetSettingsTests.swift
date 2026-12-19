@@ -71,6 +71,71 @@ struct BookmarkedBudgetSettingsTests {
 		#expect(settings.backupFolder()?.standardizedFileURL.path == shared.standardizedFileURL.path)
 	}
 
+	@Test func aBudgetsOwnFolderThatMovedIsFollowedToWhereItIsNow() throws {
+		// R-REL-4: Cabin's own backup folder is Home's marked folder, which the
+		// core renames to Household when that budget is renamed.
+		let suite = "veritas-settings-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
+		let home = root.appending(path: "Home", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: root) }
+		let cabin = URL(filePath: "/tmp/budgets/cabin", directoryHint: .isDirectory)
+		let settings = BookmarkedBudgetSettings(defaults: defaults)
+		try settings.rememberBackupFolder(home, for: cabin)
+		#expect(settings.ownBackupFolder(for: cabin)?.lastPathComponent == "Home")
+
+		let household = root.appending(path: "Household", directoryHint: .isDirectory)
+		try FileManager.default.moveItem(at: home, to: household)
+
+		#expect(settings.ownBackupFolder(for: cabin)?.lastPathComponent == "Household", "the open window follows it")
+		#expect(BookmarkedBudgetSettings(defaults: defaults).ownBackupFolder(for: cabin)?.lastPathComponent == "Household", "and so does the next launch")
+	}
+
+	@Test func aFolderThatIsGoneIsLookedForAgainOnlyAfterAWhile() throws {
+		let suite = "veritas-settings-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
+		let shared = root.appending(path: "Backups", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: root) }
+		let clock = TestClock()
+		let settings = BookmarkedBudgetSettings(defaults: defaults, now: clock.now)
+		try settings.rememberBackupFolder(shared)
+		#expect(settings.backupFolder() != nil)
+
+		try FileManager.default.removeItem(at: shared)
+		#expect(settings.backupFolder() == nil)
+		try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+
+		clock.advance(by: 10)
+		#expect(settings.backupFolder() == nil, "not looked for again so soon")
+		clock.advance(by: 30)
+		#expect(settings.backupFolder()?.lastPathComponent == "Backups")
+	}
+
+	@Test func choosingAFolderAgainIsNeverHeldBackByOneThatWasGone() throws {
+		let suite = "veritas-settings-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let root = FileManager.default.temporaryDirectory.appending(path: "veritas-folders-\(UUID().uuidString)", directoryHint: .isDirectory)
+		let first = root.appending(path: "First", directoryHint: .isDirectory)
+		let second = root.appending(path: "Second", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
+		try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+		defer { try? FileManager.default.removeItem(at: root) }
+		let settings = BookmarkedBudgetSettings(defaults: defaults, now: TestClock().now)
+		try settings.rememberBackupFolder(first)
+		try FileManager.default.removeItem(at: first)
+		#expect(settings.backupFolder() == nil)
+
+		try settings.rememberBackupFolder(second)
+
+		#expect(settings.backupFolder()?.lastPathComponent == "Second")
+	}
+
 	@Test func noFolderIsKnownUntilOneIsChosen() throws {
 		let suite = "veritas-settings-\(UUID().uuidString)"
 		let defaults = try #require(UserDefaults(suiteName: suite))
@@ -80,5 +145,16 @@ struct BookmarkedBudgetSettingsTests {
 		#expect(settings.backupFolder() == nil)
 		#expect(!settings.hasChosenBackupFolder())
 		#expect(settings.ownBackupFolder(for: URL(filePath: "/tmp/budgets/any", directoryHint: .isDirectory)) == nil)
+	}
+}
+
+private final class TestClock: @unchecked Sendable {
+	private let lock = NSLock()
+	private var time = Date(timeIntervalSince1970: 1_800_000_000)
+
+	var now: @Sendable () -> Date { { [self] in lock.withLock { time } } }
+
+	func advance(by seconds: TimeInterval) {
+		lock.withLock { time += seconds }
 	}
 }

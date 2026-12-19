@@ -15,9 +15,13 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	/// as open too and can record its backups in the binding.
 	private let workingCopy = Locked<(store: BindingStore, id: String)?>(nil)
 	/// Refuses commands once the window starts closing.
-	private let gate = CommandGate()
+	let gate = CommandGate()
 	/// Tests only: runs as the window closes, once the core let its lock go.
 	let afterCoreCloses = Locked<(@Sendable () async -> Void)?>(nil)
+	#if DEBUG
+	/// Tests only: runs once a backup is written, before it's remembered.
+	let beforeRememberingBackup = Locked<(@Sendable () async -> Void)?>(nil)
+	#endif
 
 	init(_ session: Session, scratch: URL? = nil, workingCopy: (store: BindingStore, id: String)? = nil) {
 		self.session = session
@@ -55,6 +59,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			}
 		}
 		link.set(DocumentLink(saver: saver, autosave: autosave, notice: notices, watch: watch, folders: folders, reload: reload))
+		if let open = workingCopy.value { open.store.enterWriter(id: open.id, saver) }
 	}
 
 	/// Starts the lease and the folder watch, when Veritas has the folder grant.
@@ -278,22 +283,22 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	func exportJson() async throws -> ExportedFile {
 		let session = session
-		return try await gatedCancellable { try await session.exportJson(cancel: $0) }
+		return try await gatedCancellable(waitsOnClose: true) { try await session.exportJson(cancel: $0) }
 	}
 
 	func exportCsv() async throws -> ExportedFile {
 		let session = session
-		return try await gatedCancellable { try await session.exportCsv(cancel: $0) }
+		return try await gatedCancellable(waitsOnClose: true) { try await session.exportCsv(cancel: $0) }
 	}
 
 	func exportYnabCsv(today: String) async throws -> ExportedFile {
 		let session = session
-		return try await gatedCancellable { try await session.exportYnabCsv(today: today, cancel: $0) }
+		return try await gatedCancellable(waitsOnClose: true) { try await session.exportYnabCsv(today: today, cancel: $0) }
 	}
 
 	func exportOfx(now: Int64) async throws -> ExportedFile {
 		let session = session
-		return try await gatedCancellable { try await session.exportOfx(now: now, cancel: $0) }
+		return try await gatedCancellable(waitsOnClose: true) { try await session.exportOfx(now: now, cancel: $0) }
 	}
 
 	func undo() async throws {
@@ -326,7 +331,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			throw FfiError.Io(message: "Can't prepare the export in \(staging.path(percentEncoded: false)). Check the disk has space.")
 		}
 		let session = session
-		let findings = try await gatedCancellable { try await session.exportActualZip(to: staged.path(percentEncoded: false), cancel: $0) }
+		let findings = try await gatedCancellable(waitsOnClose: true) { try await session.exportActualZip(to: staged.path(percentEncoded: false), cancel: $0) }
 		do {
 			try Self.place(staged, at: destination)
 		} catch {
@@ -370,6 +375,9 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			await link.autosave.flush()
 			let unsaved = await link.autosave.closeOut()
 			await link.saver.markClosed(cleanly: !unsaved)
+			// Before the core lets the lock go: a read-only window's backup
+			// is written by this saver only while this window holds the lock.
+			if let open = workingCopy.value { open.store.leaveWriter(id: open.id, link.saver) }
 		}
 		let session = session
 		_ = try? await Core.run { try session.close() }
@@ -388,10 +396,13 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await Core.run(call)
 	}
 
-	private func gatedCancellable<T>(_ work: (CancelToken) async throws -> T) async throws -> T {
-		try gate.enter()
-		defer { gate.leave() }
-		return try await Core.cancellable(work)
+	/// Long reads that closing the window cancels rather than waits for.
+	/// An export the person asked for still finishes: `waitsOnClose`.
+	func gatedCancellable<T>(waitsOnClose: Bool = false, _ work: (CancelToken) async throws -> T) async throws -> T {
+		let token = CancelToken()
+		try gate.enter(cancelling: waitsOnClose ? nil : token)
+		defer { gate.leave(cancelling: waitsOnClose ? nil : token) }
+		return try await Core.cancellable(token: token, work)
 	}
 
 	func backupStatus() async throws -> BackupStatus {
@@ -401,14 +412,18 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			folder: state.backupFolder.map { URL(filePath: $0, directoryHint: .isDirectory) },
 			lastAt: CoreTime.date(state.lastBackup?.at),
 			lastFile: state.lastBackup?.file,
-			lastProblem: state.lastBackup?.problem
+			lastProblem: state.lastBackup?.problem,
+			lastNote: state.lastBackup?.note
 		)
 	}
 
 	func setBackupFolder(_ folder: URL?) async throws {
 		let session = session
 		let path = folder?.path(percentEncoded: false)
-		try await gated { try session.setBackupFolder(folder: path) }
+		try await gated {
+			try session.setVolumeReader(reader: VolumeUUIDs())
+			try session.setBackupFolder(folder: path)
+		}
 	}
 
 	func backUpNow(today: String) async throws {
@@ -440,15 +455,27 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 
 	/// The copy a backup wrote carries a generation this Mac never saved, so
 	/// the binding keeps it: restored beside its budget, it's a copy. A
-	/// read-only window has no saver, so it writes the binding itself.
+	/// read-only window hands it to the window that has the budget open for
+	/// writing, so only that window writes the binding. With no such window,
+	/// as for a tracking budget, nothing else writes it, and it's written here.
 	private func remember(_ info: BackupInfo, on day: String) async {
-		guard let generation = info.documentGeneration, let document = info.document else { return }
-		let folder = URL(filePath: document).deletingLastPathComponent().path(percentEncoded: false)
-		if let saver = link.value?.saver {
-			await saver.rememberBackup(generation: generation, day: day, folder: folder, pruned: info.prunedDocumentDays)
-		} else if let open = workingCopy.value {
-			open.store.rememberBackup(id: open.id, generation: generation, day: day, folder: folder, pruned: info.prunedDocumentDays)
+		#if DEBUG
+		await beforeRememberingBackup.value?()
+		#endif
+		let generation = info.document == nil ? nil : info.documentGeneration
+		guard let folder = info.folder ?? info.document.map({ URL(filePath: $0).deletingLastPathComponent().path(percentEncoded: false) }),
+			generation != nil || info.renamedFrom != nil || !info.prunedDocumentDays.isEmpty
+		else { return }
+		let open = workingCopy.value
+		if let saver = link.value?.saver ?? open.flatMap({ $0.store.writer(id: $0.id) }),
+			await saver.rememberBackup(generation: generation, day: day, folder: folder, renamedFrom: info.renamedFrom, pruned: info.prunedDocumentDays)
+		{
+			return
 		}
+		guard let open else { return }
+		open.store.rememberBackup(
+			id: open.id, generation: generation, day: day, folder: folder, renamedFrom: info.renamedFrom, pruned: info.prunedDocumentDays
+		)
 	}
 
 	func integrityFindings() async throws -> [AuditFinding]? {
@@ -1118,17 +1145,22 @@ final class CommandGate: @unchecked Sendable {
 	private var closed = false
 	private var running = 0
 	private var drained: [CheckedContinuation<Void, Never>] = []
+	/// The long reads under way, which closing cancels.
+	private var cancellable: [ObjectIdentifier: CancelToken] = [:]
 
-	func enter() throws {
+	/// `cancelling`: a long read that closing cancels.
+	func enter(cancelling token: CancelToken? = nil) throws {
 		try lock.withLock {
 			guard !closed else { throw FfiError.Invalid(message: "this budget is closed. Open it again to keep working") }
 			running += 1
+			if let token { cancellable[ObjectIdentifier(token)] = token }
 		}
 	}
 
-	func leave() {
+	func leave(cancelling token: CancelToken? = nil) {
 		let ready = lock.withLock {
 			running -= 1
+			if let token { cancellable[ObjectIdentifier(token)] = nil }
 			guard closed, running == 0 else { return [CheckedContinuation<Void, Never>]() }
 			defer { drained = [] }
 			return drained
@@ -1136,16 +1168,32 @@ final class CommandGate: @unchecked Sendable {
 		ready.forEach { $0.resume() }
 	}
 
-	/// Returns once every command already under way is done.
+	/// Cancels the long reads under way, then returns once every command
+	/// already under way is done.
 	func close() async {
 		await withCheckedContinuation { continuation in
-			let idle = lock.withLock {
+			let (idle, reads) = lock.withLock {
 				closed = true
 				if running > 0 { drained.append(continuation) }
-				return running == 0
+				return (running == 0, Array(cancellable.values))
 			}
+			reads.forEach { $0.cancel() }
 			if idle { continuation.resume() }
 		}
+	}
+
+	/// Closing, and waiting for a command under way.
+	var isDraining: Bool {
+		lock.withLock { closed && running > 0 }
+	}
+
+	var inFlight: Int {
+		lock.withLock { running }
+	}
+
+	/// How far the long reads under way have got, in cancel checks made.
+	var readChecks: [UInt64] {
+		lock.withLock { cancellable.values.map { $0.checksMade() } }
 	}
 }
 

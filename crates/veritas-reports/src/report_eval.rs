@@ -531,6 +531,18 @@ pub fn evaluate_report(
 	today: NaiveDate,
 	first_day_of_week: u32,
 ) -> Result<ReportData, CoreError> {
+	evaluate_report_until(budget, report, today, first_day_of_week, &|| false)
+}
+
+/// `evaluate_report`, asking `stop` before each group of each interval, so a
+/// long report a closing window no longer wants ends with `Cancelled`.
+pub fn evaluate_report_until(
+	budget: &BudgetData,
+	report: &CustomReport,
+	today: NaiveDate,
+	first_day_of_week: u32,
+	stop: &dyn Fn() -> bool,
+) -> Result<ReportData, CoreError> {
 	if report.balance_type == BalanceType::TotalBudgeted {
 		return Err(unsupported("the Budgeted balance type".to_owned()));
 	}
@@ -603,6 +615,9 @@ pub fn evaluate_report(
 		let mut interval_debts = Money::ZERO;
 		let mut stacked = Vec::new();
 		for (item, group) in items.iter().zip(groups.iter_mut()) {
+			if stop() {
+				return Err(CoreError::Cancelled);
+			}
 			let keep = |row: &QueryRow| belongs(item, row, label, by_category);
 			let item_assets = sum(&assets, key, keep)?;
 			let item_debts = sum(&debts, key, keep)?;

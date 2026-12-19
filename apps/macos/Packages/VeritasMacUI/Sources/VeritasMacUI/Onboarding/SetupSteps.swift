@@ -42,10 +42,10 @@ struct BasicsStep: View {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("onboarding.currency.problem")
 			}
+		} actions: {
 			Button(OnboardingWords.Chrome.continue, action: advance)
 				.primaryAction()
 				.disabled(!flow.canContinue)
-				.padding(.top, Spacing.s2)
 				.accessibilityIdentifier("onboarding.continue")
 		}
 		.onAppear { isNameFocused = true }
@@ -94,9 +94,9 @@ struct IncomeStep: View {
 					}
 				}
 			}
+		} actions: {
 			Button(OnboardingWords.Chrome.continue, action: advance)
 				.primaryAction()
-				.padding(.top, Spacing.s2)
 				.accessibilityIdentifier("onboarding.continue")
 		}
 		.onAppear { isAmountFocused = true }
@@ -119,9 +119,9 @@ struct PaycheckSavingsStep: View {
 				}
 			}
 			.frame(maxWidth: 480)
+		} actions: {
 			Button(OnboardingWords.Chrome.continue, action: advance)
 				.primaryAction()
-				.padding(.top, Spacing.s2)
 				.accessibilityIdentifier("onboarding.continue")
 		}
 	}
@@ -153,6 +153,7 @@ struct AccountsStep: View {
 			}
 			.buttonStyle(.secondary)
 			.accessibilityIdentifier("onboarding.addAccount")
+		} actions: {
 			HStack(spacing: Spacing.s3) {
 				Button(OnboardingWords.Chrome.continue, action: advance)
 					.primaryAction()
@@ -162,7 +163,6 @@ struct AccountsStep: View {
 					ProgressView().controlSize(.small)
 				}
 			}
-			.padding(.top, Spacing.s2)
 		}
 	}
 }
@@ -244,6 +244,7 @@ struct EnvelopesStep: View {
 					.accessibilityIdentifier("onboarding.envelope.add")
 			}
 			.padding(.top, Spacing.s2)
+		} actions: {
 			HStack(spacing: Spacing.s3) {
 				Button(OnboardingWords.Chrome.continue, action: advance)
 					.primaryAction()
@@ -253,7 +254,6 @@ struct EnvelopesStep: View {
 					ProgressView().controlSize(.small)
 				}
 			}
-			.padding(.top, Spacing.s2)
 		}
 	}
 }

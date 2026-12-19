@@ -325,6 +325,7 @@ public final class StatementsModel {
 	}
 
 	nonisolated static func date(_ text: String, style: Date.FormatStyle.Symbol.Month) -> String {
+		guard DatePreferences.format == .system else { return DatePreferences.text(civil: text) }
 		guard let date = CivilDate.date(text) else { return text }
 		return date.formatted(.dateTime.month(style).day().year())
 	}

@@ -102,9 +102,7 @@ struct AssistantPanelCancelTests {
 
 	/// Lets the panel's answering task run, on the main actor, until `condition` holds.
 	private func letThePanelRun(until condition: () -> Bool) async {
-		for _ in 0..<10_000 where !condition() {
-			await Task.yield()
-		}
+		await eventually(every: .milliseconds(1)) { condition() }
 	}
 
 	private func refused(_ result: AsyncThrowingStream<String, any Error>.Continuation.YieldResult) -> Bool {
@@ -174,9 +172,7 @@ struct AssistantPanelCancelTests {
 @MainActor
 struct AssistantPanelCoalescingTests {
 	private func letThePanelRun(until condition: () -> Bool) async {
-		for _ in 0..<10_000 where !condition() {
-			await Task.yield()
-		}
+		await eventually(every: .milliseconds(1)) { condition() }
 	}
 
 	private func panel(_ answerer: GatedAnswerer) -> AssistantPanelModel {

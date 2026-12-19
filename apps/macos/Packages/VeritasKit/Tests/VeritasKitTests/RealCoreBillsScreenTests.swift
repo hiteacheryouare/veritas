@@ -152,7 +152,7 @@ struct RealCoreBillsScreenTests {
 		WorkspaceModel(library: library, format: MoneyFormat(), maintenanceInterval: .seconds(3600), checkingInterval: .seconds(3600), panels: panels)
 	}
 
-	@Test func aScheduleRunThatFailsOnOpenShowsItsBannerRightAwayAndTheNextGoodRunClearsIt() async throws {
+	@Test(.timeLimit(.minutes(3))) func aScheduleRunThatFailsOnOpenShowsItsBannerRightAwayAndTheNextGoodRunClearsIt() async throws {
 		let budgets = URL.temporaryDirectory.appending(path: "veritas-real-\(UUID().uuidString)", directoryHint: .isDirectory)
 		defer { try? FileManager.default.removeItem(at: budgets) }
 		let (library, panels) = RealBudget.library(in: budgets)
@@ -195,9 +195,7 @@ struct RealCoreBillsScreenTests {
 		)
 		await ticking.reopen(document: document)
 		try #require(ticking.phase == .open)
-		for _ in 0..<200 where ticking.overview?.scheduleProblem != nil {
-			try await Task.sleep(for: .milliseconds(10))
-		}
+		await eventually { ticking.overview?.scheduleProblem == nil }
 		#expect(ticking.overview?.scheduleProblem == nil, "a run that works clears the banner")
 		#expect(try await BillsOnOpenTests.posts(directory, "storage-today") == [today])
 		await ticking.closeBudget()

@@ -23,7 +23,7 @@ extension XCUIApplication {
 	/// Walks New Budget's conversation, which opens on the experience question,
 	/// with the quickest answers, to the Budget screen.
 	/// `account` renames the first account row; the rest of the answers are the defaults.
-	func createBudgetThroughOnboarding(named name: String, account: String? = nil, balance: String? = nil, currency: String? = nil, timeout: TimeInterval = 15) {
+	func createBudgetThroughOnboarding(named name: String, account: String? = nil, balance: String? = nil, currency: String? = nil, asksAboutFolder: Bool = true, timeout: TimeInterval = 15) {
 		let next = buttons["onboarding.continue"]
 		let experienced = buttons["onboarding.experience.experienced"]
 		XCTAssertTrue(experienced.waitForExistence(timeout: 10), "experience")
@@ -65,12 +65,13 @@ extension XCUIApplication {
 		XCTAssertTrue(buttons["onboarding.later"].waitForExistence(timeout: timeout), "assign")
 		buttons["onboarding.later"].click()
 		XCTAssertTrue(screen("budget").waitForExistence(timeout: timeout), "\(name) opens")
-		// A new budget's first save asks about watching its folder (D85 section 4).
+		// A new budget asks about watching its folder as onboarding ends (D85
+		// section 4). A stub library without folder grants has no folder to ask about.
+		guard asksAboutFolder else { return }
 		let declineFolder = buttons["folderGrant.deny"]
-		if declineFolder.waitForExistence(timeout: 5) {
-			declineFolder.click()
-			XCTAssertTrue(declineFolder.waitForDisappearance(), "the folder question closes")
-		}
+		XCTAssertTrue(declineFolder.waitForExistence(timeout: timeout), "a new budget asks about watching its folder")
+		declineFolder.click()
+		XCTAssertTrue(declineFolder.waitForDisappearance(), "the folder question closes")
 	}
 
 	/// The words an element reads, whether the system put them in its label or its value.
@@ -81,13 +82,7 @@ extension XCUIApplication {
 	/// A tile under Reports' cards. The tiles are a lazy grid below the fold,
 	/// so a tile is built, and found, only once the page scrolls to it.
 	func reportTile(_ report: String) -> XCUIElement {
-		let tile = buttons["reportTile.\(report)"]
-		let page = screen("dashboard")
-		for _ in 0..<10 where !(tile.exists && tile.isHittable) {
-			page.scroll(byDeltaX: 0, deltaY: -600)
-		}
-		XCTAssertTrue(tile.isHittable, "scrolled to the \(report) tile")
-		return tile
+		buttons["reportTile.\(report)"].reveal(in: screen("dashboard"))
 	}
 
 	/// The toolbar's switcher between pages that share one sidebar item, such as Bills and Rules.
@@ -99,6 +94,55 @@ extension XCUIApplication {
 }
 
 extension XCUIElement {
+	/// Whether this Mac's scroll wheel moves content the way a finger would
+	/// (System Settings, Natural scrolling). macOS's default is on.
+	static var scrollsNaturally: Bool {
+		UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true
+	}
+
+	/// Scrolls `area` until this element can be clicked, and returns it. Use it
+	/// for anything below or above the fold instead of letting a click scroll:
+	/// XCUITest's own scroll to visible goes the wrong way when Natural
+	/// scrolling is off. The first scroll follows that setting, and when a
+	/// scroll moves nothing, the next goes the other way. `below` says where
+	/// to look while the element isn't built yet, as in a lazy stack.
+	@discardableResult
+	func reveal(in area: XCUIElement, below: Bool = true, tries: Int = 16, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+		let natural = Self.scrollsNaturally
+		var down = below
+		if exists, !isHittable {
+			down = frame.midY > area.frame.midY
+		}
+		var flips = 0
+		for _ in 0..<tries {
+			if exists, isHittable { return self }
+			let before = scrollPosition(in: area)
+			area.scroll(byDeltaX: 0, deltaY: (down == natural ? -400 : 400))
+			let after = scrollPosition(in: area)
+			if after != nil, after == before {
+				down.toggle()
+				flips += 1
+			}
+		}
+		XCTAssertTrue(
+			exists && isHittable,
+			"\(self) is still not hittable after \(tries) scrolls of \(area) (Natural scrolling \(natural ? "on" : "off"), \(flips) reversals)",
+			file: file,
+			line: line
+		)
+		return self
+	}
+
+	/// Where `area` is scrolled to, read from its scroll bar or, without one,
+	/// from where this element sits. Nil when neither can be read.
+	private func scrollPosition(in area: XCUIElement) -> String? {
+		let bar = area.descendants(matching: .scrollBar).firstMatch
+		if bar.exists, let value = bar.value {
+			return "bar \(value)"
+		}
+		return exists ? "frame \(frame.minY)" : nil
+	}
+
 	func waitForDisappearance(timeout: TimeInterval = 5) -> Bool {
 		let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: self)
 		return XCTWaiter().wait(for: [gone], timeout: timeout) == .completed

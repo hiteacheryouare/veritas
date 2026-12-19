@@ -154,7 +154,7 @@ final class OnboardingJourneyTests: XCTestCase {
 		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
 		XCTAssertTrue(app.buttons["importFromActual"].exists)
 		app.buttons["newBudget"].click()
-		app.createBudgetThroughOnboarding(named: "Household", account: "Everyday", balance: "2140.18")
+		app.createBudgetThroughOnboarding(named: "Household", account: "Everyday", balance: "2140.18", asksAboutFolder: false)
 		XCTAssertTrue(app.sidebar("account.new-0").exists)
 		attachScreenshot(of: app, named: "new-budget-opened")
 	}
@@ -202,7 +202,7 @@ final class OnboardingJourneyTests: XCTestCase {
 	func testTheBudgetScreenOffersToFinishAndTheOfferGoesAway() {
 		let app = XCUIApplication.veritas(stub: "empty")
 		app.buttons["newBudget"].click()
-		app.createBudgetThroughOnboarding(named: "Household")
+		app.createBudgetThroughOnboarding(named: "Household", asksAboutFolder: false)
 		let banner = app.descendants(matching: .any)["setupBanner"]
 		XCTAssertTrue(banner.waitForExistence(timeout: 5))
 		banner.buttons.firstMatch.click()

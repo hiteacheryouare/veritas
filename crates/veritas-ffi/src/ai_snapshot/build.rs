@@ -133,7 +133,7 @@ pub(super) fn build<B: Backend>(
 		let first = this_month
 			.offset(-NET_PROFIT_MONTHS)?
 			.max(YearMonth::new(first_month.year, first_month.month)?);
-		let profit = net_profit_report(data, classification, first, this_month)?;
+		let profit = net_profit_report(data, classification, first, this_month, &|| false)?;
 		let (missed_bills, bills) = bill_figures(data, today, &types, &left_out)?;
 		let goal_reads = goal_list(data, sheet, classification)?;
 		let flags = CategoryFlags {

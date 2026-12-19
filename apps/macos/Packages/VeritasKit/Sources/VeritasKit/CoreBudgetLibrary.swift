@@ -400,7 +400,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 			defer { files.remove(directory) }
 			let temp = directory.appending(path: document.lastPathComponent)
 			_ = try await session.writeDocument(to: temp, device: device)
-			try files.replace(document, with: temp) { _ in }
+			try files.replace(document, with: temp) { _, _ in }
 		} catch {
 			await session.close()
 			workingCopies.remove(id: id)
@@ -638,14 +638,47 @@ extension CoreBudgetLibrary {
 		return header
 	}
 
+	/// The budget's file and folder are gone and the person chose `url` in a
+	/// save panel. A file there that holds a version of this budget, such as
+	/// the copy set aside after a conflict, is never written over: it's the
+	/// other side of a choice, or history this Mac's copy came from.
 	public func saveElsewhere(_ session: any BudgetSession, at url: URL) async throws {
 		guard let core = session as? CoreBudgetSession, let link = core.document else { throw DocumentError.io("There's no budget to save.") }
-		await link.saver.move(to: url)
+		let binding = await link.saver.binding
+		let files = files
+		let held = files.startAccessing(url)
+		let (exists, there) = await Blocking.run {
+			let exists = files.exists(url)
+			return (exists, exists ? try? files.readHeader(at: url) : nil)
+		}
+		if held { files.stopAccessing(url) }
+		let seen: String?
+		switch there {
+		case .valid(let other)? where Self.isVersion(other, of: binding):
+			throw DocumentError.io(DocumentWords.saveAsOverAVersion(url.lastPathComponent, name: binding.name))
+		case .valid(let other)?:
+			seen = other.generation
+		case _ where exists:
+			throw DocumentError.io(DocumentWords.saveAsOverUnreadable(url.lastPathComponent, name: binding.name))
+		default:
+			seen = nil
+		}
+		await link.saver.move(to: url, seen: seen) { Self.isVersion($0, of: binding) }
 		await link.autosave.carryUnsaved()
 		let outcome = await link.autosave.saveNow()
+		if case .failed = outcome { await link.saver.stayPut() }
 		await core.refreshDocumentState()
 		if case .failed(let problem) = outcome { throw DocumentError.io(problem) }
 		core.documentURL.set(url)
+		// The lease and the watch follow the file to its new folder.
+		await link.watch.stop()
+		await core.startWatchingFolder()
+	}
+
+	/// A file of this budget, one set aside from it, or one sharing its history.
+	static func isVersion(_ other: DocumentHeader, of binding: DocumentBinding) -> Bool {
+		other.budgetId == binding.budgetID || binding.hasSeen(other.generation) || binding.wasSetAside(other.generation)
+			|| other.lineage.contains { binding.lineage.contains($0) || binding.wasSetAside($0) }
 	}
 
 	/// Lifts the stop and saves this Mac's version at once. The working copy
@@ -667,8 +700,8 @@ extension CoreBudgetLibrary {
 		defer { files.remove(directory) }
 		let temp = directory.appending(path: destination.lastPathComponent)
 		_ = try setAsideDocument(from: version.path(percentEncoded: false), to: temp.path(percentEncoded: false), device: device)
-		try files.replace(destination, with: temp) { writable in
-			if !replacing, files.exists(writable) {
+		try files.replace(destination, with: temp) { _, exists in
+			if !replacing, exists {
 				throw DocumentError.io("\(destination.lastPathComponent) already exists, so nothing was set aside.")
 			}
 		}
@@ -699,7 +732,7 @@ extension CoreBudgetLibrary {
 		defer { files.remove(directory) }
 		let temp = directory.appending(path: here.lastPathComponent)
 		try files.copyForReading(version, to: temp)
-		try files.replace(here, with: temp) { writable in
+		try files.replace(here, with: temp) { writable, _ in
 			guard case .valid(let onDisk) = try files.uncoordinatedHeader(at: writable), binding.hasSeen(onDisk.generation) else {
 				throw DocumentError.io(DocumentWords.changedOnDisk(DocumentNames.name(of: here)))
 			}
@@ -786,9 +819,8 @@ enum Core {
 
 	/// Long core work gets its own token; cancelling the Swift task cancels it,
 	/// and the core then answers `Cancelled`.
-	static func cancellable<T>(_ work: (CancelToken) async throws -> T) async throws -> T {
-		let token = CancelToken()
-		return try await withTaskCancellationHandler {
+	static func cancellable<T>(token: CancelToken = CancelToken(), _ work: (CancelToken) async throws -> T) async throws -> T {
+		try await withTaskCancellationHandler {
 			try await call { try await work(token) }
 		} onCancel: {
 			token.cancel()

@@ -11,10 +11,12 @@ public enum AppPreferences {
 
 	private static func defaultStore() -> UserDefaults {
 		#if DEBUG
-		// A unit test process starts from a cleared suite of its own, so one run's choices never reach the next.
-		let testSuite = "veritas-unit-test-prefs"
+		// A unit test process starts from a cleared suite of its own, named
+		// for its process, so runs side by side never share one.
+		let testSuite = "veritas-unit-test-prefs-\(ProcessInfo.processInfo.processIdentifier)"
 		if ["swiftpm-testing-helper", "xctest"].contains(ProcessInfo.processInfo.processName), let defaults = UserDefaults(suiteName: testSuite) {
 			defaults.removePersistentDomain(forName: testSuite)
+			atexit { UserDefaults().removePersistentDomain(forName: "veritas-unit-test-prefs-\(getpid())") }
 			return defaults
 		}
 		#endif
@@ -336,6 +338,17 @@ public enum DatePreferences {
 		let parts = civil.split(separator: "-").compactMap { Int($0) }
 		guard parts.count == 3 else { return civil }
 		return format.text(year: parts[0], month: parts[1], day: parts[2], withYear: withYear, calendar: calendar)
+	}
+
+	/// Statements, report headings and PDF covers: the long date when dates
+	/// follow the system, the chosen format otherwise.
+	public static func long(civil: String, calendar: Calendar = .current) -> String {
+		guard format == .system else { return text(civil: civil, calendar: calendar) }
+		return CivilDate.date(civil, calendar: calendar)?.formatted(.dateTime.month(.wide).day().year()) ?? civil
+	}
+
+	public static func long(_ date: Date, calendar: Calendar = .current) -> String {
+		format == .system ? date.formatted(date: .long, time: .omitted) : format.text(date, withYear: true, calendar: calendar)
 	}
 
 	/// The fiscal year that holds `month`, starting in `startMonth`.

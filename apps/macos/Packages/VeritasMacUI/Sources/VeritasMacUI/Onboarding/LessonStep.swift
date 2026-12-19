@@ -44,6 +44,7 @@ struct LessonView: View {
 				.foregroundStyle(.textSecondary)
 				.frame(minHeight: 20, alignment: .leading)
 				.accessibilityIdentifier("onboarding.lesson.note")
+		} actions: {
 			HStack(spacing: Spacing.s4) {
 				Button(buttonTitle, action: finish)
 					.primaryAction()

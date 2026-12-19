@@ -26,11 +26,7 @@ struct BackupSettingsModelTests {
 
 	/// The save-triggered run starts on its own task, so a test waits for the count it expects.
 	private func waitForBackups(_ count: Int) async {
-		var turns = 0
-		while session.backups < count, turns < 5_000 {
-			await Task.yield()
-			turns += 1
-		}
+		await eventually(every: .milliseconds(1)) { session.backups >= count }
 	}
 
 	@Test func aSaveOnANewDayBacksUpAgainAndASecondSaveTheSameDayDoesnt() async throws {

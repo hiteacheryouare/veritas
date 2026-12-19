@@ -53,6 +53,25 @@ struct RealCoreBackupTests {
 		await session.close()
 	}
 
+	@Test func theShellNamesTheBackupFoldersVolumeSoOldBackupsArePruned() async throws {
+		// Without the volume's UUID and its persistent IDs the core is never sure of a folder and keeps every backup.
+		defer { try? FileManager.default.removeItem(at: scratch) }
+		#expect(VolumeUUIDs().volumeUuid(path: backups.path(percentEncoded: false)) != nil)
+		#expect(VolumeUUIDs().volumeSupportsPersistentIds(path: backups.path(percentEncoded: false)) == true)
+		let session = try await library.createBudget(Self.household, saveAs: document("Household"))
+		try await session.setBackupFolder(backups)
+
+		for day in 1...20 {
+			try await session.backUpNow(today: String(format: "2026-12-%02d", day))
+		}
+
+		let copies = names(in: backups.appending(path: "Household", directoryHint: .isDirectory)).filter { $0.hasSuffix(".veritas") }
+		#expect(copies.count < 20)
+		#expect(copies.contains("2026-12-20-Household.veritas"))
+		#expect(try await session.backupStatus().lastNote == nil)
+		await session.close()
+	}
+
 	@Test func aBackupRestoredNextToItsBudgetOpensAsACopyNotAConflict() async throws {
 		// A backup carries a generation this Mac never saved, so the binding must have been told about it.
 		defer { try? FileManager.default.removeItem(at: scratch) }
@@ -450,9 +469,7 @@ struct RealCoreBackupTests {
 		_ = await (try core(household)).saveDocument()
 		await windows[0].daily.fire()?.value
 
-		withKnownIssue("Household's window keeps the folder it settled the day with until it reopens or the day ends") {
-			#expect(copies(in: second.appending(path: "Household", directoryHint: .isDirectory)) == ["2026-12-14-Household.veritas"], "the next save backs up into the new default")
-		}
+		#expect(copies(in: second.appending(path: "Household", directoryHint: .isDirectory)) == ["2026-12-14-Household.veritas"], "the next save backs up into the new default")
 		#expect(names(in: second).contains("Holiday Fund") == false, "a budget with its own folder doesn't follow the default")
 		#expect(copies(in: own.appending(path: "Holiday Fund", directoryHint: .isDirectory)) == ["2026-12-14-Holiday Fund.veritas"])
 		#expect(copies(in: first.appending(path: "Household", directoryHint: .isDirectory)) == ["2026-12-14-Household.veritas"], "the old default keeps what it had")

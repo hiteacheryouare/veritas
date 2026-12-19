@@ -527,6 +527,7 @@ fn open_until_killed() {
 	let Some(dir) = std::env::var_os(CRASH_DIR) else {
 		return;
 	};
+	say("opening");
 	let session = NativeSession::open(Path::new(&dir), SessionOptions::default()).unwrap();
 	say("opened");
 	drop(session);
@@ -535,9 +536,10 @@ fn open_until_killed() {
 	}
 }
 
-/// Starts the helper on `dir` and kills it `delay` after it starts.
-/// Returns whether it said it had opened the budget.
-fn open_and_kill(dir: &Path, delay: Duration) -> bool {
+/// Starts the helper on `dir` and kills it `delay` after it begins to open
+/// the budget, so a slow process start never moves the kill. Returns how
+/// long the open took when it finished before the kill.
+fn open_and_kill(dir: &Path, delay: Duration) -> Option<Duration> {
 	let mut child = Command::new(std::env::current_exe().unwrap())
 		.args([
 			"--exact",
@@ -553,15 +555,25 @@ fn open_and_kill(dir: &Path, delay: Duration) -> bool {
 		.spawn()
 		.unwrap();
 	let stdout = child.stdout.take().unwrap();
-	let (heard, opened) = mpsc::channel();
+	let (heard, events) = mpsc::channel();
 	let reader = std::thread::spawn(move || {
 		for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-			if line == "migrate-opened" {
-				let _ = heard.send(());
+			if let Some(event) = line.strip_prefix("migrate-") {
+				let _ = heard.send((event.to_owned(), Instant::now()));
 			}
 		}
 	});
-	let finished = opened.recv_timeout(delay).is_ok();
+	let opening = match events.recv_timeout(Duration::from_secs(300)) {
+		Ok((event, at)) if event == "opening" => at,
+		other => {
+			let _ = child.kill();
+			panic!("the helper never began to open the budget: {other:?}");
+		}
+	};
+	let finished = match events.recv_timeout(delay) {
+		Ok((event, at)) if event == "opened" => Some(at - opening),
+		_ => None,
+	};
 	child.kill().unwrap();
 	child.wait().unwrap();
 	reader.join().unwrap();
@@ -573,9 +585,7 @@ fn open_and_kill(dir: &Path, delay: Duration) -> bool {
 fn time_to_open(template: &Path, scratch: &Path) -> Duration {
 	let dir = scratch.join("timing");
 	copy_budget(template, &dir);
-	let started = Instant::now();
-	assert!(open_and_kill(&dir, Duration::from_secs(60)));
-	let took = started.elapsed();
+	let took = open_and_kill(&dir, Duration::from_secs(300)).expect("the helper opens the budget");
 	std::fs::remove_dir_all(&dir).unwrap();
 	took
 }
@@ -601,8 +611,110 @@ impl Moments {
 	}
 }
 
+/// Kills the helper `delay` after it begins to open a fresh copy of
+/// `template` in `dir`, checks the file is wholly one schema or the other,
+/// and that it reopens as `before`. Returns the schema it was left at, and
+/// how long the open took when it finished first.
+fn kill_and_check(
+	template: &Path,
+	dir: &Path,
+	before: &BudgetData,
+	label: &str,
+	delay: Duration,
+) -> (i64, Option<Duration>) {
+	copy_budget(template, dir);
+	let db = dir.join(DB_FILE);
+	let took = open_and_kill(dir, delay);
+
+	let version = schema_version(&db);
+	let conn = Connection::open(&db).unwrap();
+	let tables = |name: &str| -> i64 {
+		conn.query_row(
+			"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+			[name],
+			|row| row.get(0),
+		)
+		.unwrap()
+	};
+	match version {
+		1 => assert_eq!(
+			(tables("account_meta"), tables("asset_valuations")),
+			(1, 0),
+			"{label}: a schema 1 file is all schema 1"
+		),
+		7 => {
+			assert_eq!(
+				(tables("account_meta"), tables("asset_valuations")),
+				(0, 1),
+				"{label}: a schema 7 file is all schema 7"
+			);
+			assert_eq!(
+				version_changes(dir).len(),
+				1,
+				"{label}: a moved file has its snapshot"
+			);
+		}
+		other => panic!("{label}: the file stopped at schema {other}"),
+	}
+	drop(conn);
+	for snapshot in version_changes(dir) {
+		let held = Connection::open(&snapshot.path).unwrap();
+		let verdict: String = held
+			.query_row("PRAGMA quick_check", [], |row| row.get(0))
+			.unwrap();
+		assert_eq!(verdict, "ok", "{label}: a listed snapshot is whole");
+		assert_eq!(schema_version(&snapshot.path), 1, "{label}");
+	}
+
+	let mut session = NativeSession::open(dir, SessionOptions::default()).unwrap();
+	session.wait_for_open_check();
+	assert!(
+		session.data().unwrap() == before,
+		"{label}: the budget reopens as it was"
+	);
+	assert_eq!(schema_version(&db), 7);
+	drop(session);
+	std::fs::remove_dir_all(dir).unwrap();
+	(version, took)
+}
+
+/// Where the kills left the file, and the shortest delay that still found it
+/// moved: a kill before the move has to land sooner than that.
+struct Seen {
+	old: usize,
+	moved: usize,
+	finished: usize,
+	earliest_move: Duration,
+}
+
+impl Seen {
+	fn new() -> Self {
+		Seen {
+			old: 0,
+			moved: 0,
+			finished: 0,
+			earliest_move: Duration::from_secs(300),
+		}
+	}
+
+	fn tally(&mut self, version: i64, delay: Duration, took: Option<Duration>) -> Option<Duration> {
+		if version == 1 {
+			self.old += 1;
+		} else {
+			self.moved += 1;
+			self.earliest_move = self.earliest_move.min(delay);
+		}
+		if let Some(took) = took {
+			self.finished += 1;
+			self.earliest_move = self.earliest_move.min(took);
+		}
+		took
+	}
+}
+
 #[test]
 fn a_process_killed_while_moving_the_schema_leaves_the_old_file_and_its_snapshot_whole() {
+	const EXTRA_KILLS: usize = 40;
 	let kills: usize = std::env::var("VERITAS_CRASH_KILLS")
 		.ok()
 		.and_then(|kills| kills.parse().ok())
@@ -610,77 +722,57 @@ fn a_process_killed_while_moving_the_schema_leaves_the_old_file_and_its_snapshot
 	let root = TempDir::new("migrate-crash");
 	let template = root.path().join("template");
 	let before = version_1_household(&template);
-	let window = time_to_open(&template, root.path()).mul_f64(1.3);
+	let mut window = time_to_open(&template, root.path()).mul_f64(1.3);
 	let mut moments = Moments(0x2545_F491_4F6C_DD1D);
-	let (mut old, mut moved, mut finished) = (0, 0, 0);
+	let mut seen = Seen::new();
 
 	for kill in 0..kills {
-		let dir = root.path().join(format!("kill-{kill}"));
-		copy_budget(&template, &dir);
-		let db = dir.join(DB_FILE);
-		if open_and_kill(&dir, moments.up_to(window)) {
-			finished += 1;
-		}
-
-		let version = schema_version(&db);
-		let conn = Connection::open(&db).unwrap();
-		let tables = |name: &str| -> i64 {
-			conn.query_row(
-				"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
-				[name],
-				|row| row.get(0),
-			)
-			.unwrap()
+		// The first kill lands as the open begins and the second after it
+		// ends; the rest land at random over the open as this machine is
+		// running it now.
+		let delay = match kill {
+			0 => Duration::ZERO,
+			1 => Duration::from_secs(300),
+			_ => moments.up_to(window),
 		};
-		match version {
-			1 => {
-				old += 1;
-				assert_eq!(
-					(tables("account_meta"), tables("asset_valuations")),
-					(1, 0),
-					"kill {kill}: a schema 1 file is all schema 1"
-				);
-			}
-			7 => {
-				moved += 1;
-				assert_eq!(
-					(tables("account_meta"), tables("asset_valuations")),
-					(0, 1),
-					"kill {kill}: a schema 7 file is all schema 7"
-				);
-				assert_eq!(
-					version_changes(&dir).len(),
-					1,
-					"kill {kill}: a moved file has its snapshot"
-				);
-			}
-			other => panic!("kill {kill}: the file stopped at schema {other}"),
+		let dir = root.path().join(format!("kill-{kill}"));
+		let (version, took) =
+			kill_and_check(&template, &dir, &before, &format!("kill {kill}"), delay);
+		if let Some(took) = seen.tally(version, delay, took) {
+			window = window.min(took.mul_f64(1.3)).max(took);
 		}
-		drop(conn);
-		for snapshot in version_changes(&dir) {
-			let held = Connection::open(&snapshot.path).unwrap();
-			let verdict: String = held
-				.query_row("PRAGMA quick_check", [], |row| row.get(0))
-				.unwrap();
-			assert_eq!(verdict, "ok", "kill {kill}: a listed snapshot is whole");
-			assert_eq!(schema_version(&snapshot.path), 1, "kill {kill}");
-		}
-
-		let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
-		session.wait_for_open_check();
-		assert!(
-			session.data().unwrap() == &before,
-			"kill {kill}: the budget reopens as it was"
-		);
-		assert_eq!(schema_version(&db), 7);
-		drop(session);
-		std::fs::remove_dir_all(&dir).unwrap();
 	}
+
+	// On a busy machine the move can beat every kill. Keep killing sooner,
+	// halving the latest moment each time, until both sides are seen.
+	let mut extra = 0;
+	let mut latest = seen.earliest_move;
+	while (seen.old == 0 || seen.moved == 0) && extra < EXTRA_KILLS {
+		let delay = if seen.old == 0 {
+			latest /= 2;
+			moments.up_to(latest)
+		} else {
+			Duration::from_secs(300)
+		};
+		let dir = root.path().join(format!("extra-{extra}"));
+		let label = format!("extra kill {extra}");
+		let (version, took) = kill_and_check(&template, &dir, &before, &label, delay);
+		seen.tally(version, delay, took);
+		latest = latest.min(seen.earliest_move);
+		extra += 1;
+	}
+
+	let Seen {
+		old,
+		moved,
+		finished,
+		earliest_move,
+	} = seen;
 	eprintln!(
-		"migration crash harness: {kills} kills in {window:?}: {old} left at schema 1, {moved} moved, {finished} finished opening"
+		"migration crash harness: {kills} kills and {extra} extra in {window:?}: {old} left at schema 1, {moved} moved, {finished} finished opening, earliest move seen {earliest_move:?}"
 	);
 	assert!(
 		old > 0 && moved > 0,
-		"the kills landed on both sides of the move"
+		"the kills landed on both sides of the move, within {EXTRA_KILLS} extra kills"
 	);
 }

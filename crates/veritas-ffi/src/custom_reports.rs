@@ -617,7 +617,16 @@ pub(crate) fn view(
 	report: &CustomReport,
 	today: CivilDate,
 ) -> Result<CustomReportView, CoreError> {
-	match reports::evaluate_report(budget, report, today.naive(), FIRST_DAY_OF_WEEK) {
+	view_until(budget, report, today, &|| false)
+}
+
+fn view_until(
+	budget: &BudgetData,
+	report: &CustomReport,
+	today: CivilDate,
+	stop: &dyn Fn() -> bool,
+) -> Result<CustomReportView, CoreError> {
+	match reports::evaluate_report_until(budget, report, today.naive(), FIRST_DAY_OF_WEEK, stop) {
 		Ok(data) => Ok(CustomReportView {
 			settings: settings(budget, report),
 			data: Some(report_data(&data, report.balance_type)),
@@ -674,8 +683,8 @@ impl Session {
 		let core = self.core.clone();
 		run(&cancel, move |cancel| {
 			core.pin_today(&today)?;
-			core.report(cancel, |budget, _| {
-				view(budget, &stored(budget, &id)?, civil_date(&today)?)
+			core.report_until(cancel, |budget, _, stop| {
+				view_until(budget, &stored(budget, &id)?, civil_date(&today)?, stop)
 			})
 		})
 		.await
@@ -692,9 +701,9 @@ impl Session {
 		let core = self.core.clone();
 		run(&cancel, move |cancel| {
 			core.pin_today(&today)?;
-			core.report(cancel, |budget, _| {
+			core.report_until(cancel, |budget, _, stop| {
 				let today = civil_date(&today)?;
-				view(budget, &previewed(budget, &settings, today)?, today)
+				view_until(budget, &previewed(budget, &settings, today)?, today, stop)
 			})
 		})
 		.await

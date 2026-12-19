@@ -16,14 +16,17 @@ struct BackupsStep: View {
 					.font(.text(.body))
 					.foregroundStyle(.textSecondary)
 					.accessibilityIdentifier("onboarding.backups.chosen")
-				Button(OnboardingWords.Chrome.continue, action: advance)
-					.primaryAction()
-					.padding(.top, Spacing.s2)
-					.accessibilityIdentifier("onboarding.continue")
 			} else {
 				Text(OnboardingWords.Backups.suggestion)
 					.font(.figures(.body))
 					.foregroundStyle(.textSecondary)
+			}
+		} actions: {
+			if flow.backupFolder != nil {
+				Button(OnboardingWords.Chrome.continue, action: advance)
+					.primaryAction()
+					.accessibilityIdentifier("onboarding.continue")
+			} else {
 				HStack(spacing: Spacing.s3) {
 					Button(OnboardingWords.Backups.choose, action: choose)
 						.primaryAction()
@@ -35,7 +38,6 @@ struct BackupsStep: View {
 						.disabled(flow.isBusy)
 						.accessibilityIdentifier("onboarding.backups.skip")
 				}
-				.padding(.top, Spacing.s2)
 			}
 		}
 	}

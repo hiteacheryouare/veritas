@@ -400,9 +400,23 @@ pub fn cash_flow_by_month(
 	first: YearMonth,
 	last: YearMonth,
 ) -> Result<Vec<CashFlow>, CoreError> {
+	cash_flow_by_month_until(budget, classification, first, last, &|| false)
+}
+
+/// [`cash_flow_by_month`], asking `stop` before each month.
+pub fn cash_flow_by_month_until(
+	budget: &BudgetData,
+	classification: &Classification,
+	first: YearMonth,
+	last: YearMonth,
+	stop: &dyn Fn() -> bool,
+) -> Result<Vec<CashFlow>, CoreError> {
 	let mut opening = on_budget_sum(classification.before(first.first_day()))?;
 	let mut statements = Vec::new();
 	for month in months(first, last)? {
+		if stop() {
+			return Err(CoreError::Cancelled);
+		}
 		let statement = cash_flow_from(budget, classification, Period::month(month), opening)?;
 		opening = statement.closing;
 		statements.push(statement);

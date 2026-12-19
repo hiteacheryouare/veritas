@@ -172,10 +172,35 @@ struct BackupMemoryTests {
 		binding.rememberBackup(generation: "g1", day: "2026-12-01", folder: "/backups/Home", pruned: [])
 		binding.rememberBackup(generation: "g2", day: "2026-12-02", folder: "/backups/Home", pruned: [])
 
+		binding.rememberBackup(generation: "g3", day: "2026-12-03", folder: "/backups/House", renamedFrom: "/backups/Home", pruned: ["2026-12-01"])
+
+		#expect(Set(binding.backups?.map(\.folder) ?? []) == ["/backups/House/"])
+		#expect(binding.backups?.map(\.day).sorted() == ["2026-12-02", "2026-12-03"])
+	}
+
+	@Test func aFinderDuplicateOfTheFolderKeepsItsOwnMarksWhenTheBudgetIsRenamed() {
+		// The duplicate carries the marker, so only the folder the core renamed moves.
+		var binding = DocumentBinding(id: "w", budgetID: "b", bookmark: Data([1]), documentPath: "/tmp/Home.veritas")
+		binding.rememberBackup(generation: "g1", day: "2026-12-01", folder: "/backups/Home", pruned: [])
+		binding.rememberBackup(generation: "kept", day: "2026-11-01", folder: "/backups/Archive", pruned: [])
+
+		binding.rememberBackup(generation: "g2", day: "2026-12-02", folder: "/backups/House", renamedFrom: "/backups/Home/", pruned: ["2026-12-01"])
+
+		#expect(!binding.hasSeen("g1"), "pruned under its new folder")
+		#expect(binding.hasSeen("kept"), "the duplicate's copy is still in the duplicate")
+		#expect(binding.backups?.first { $0.generation == "kept" }?.folder == "/backups/Archive/")
+	}
+
+	@Test func aRunThatFollowedARenameButWroteNoCopyStillMovesTheMarks() {
+		// A full disk, say: the folder was renamed before the copy failed.
+		var binding = DocumentBinding(id: "w", budgetID: "b", bookmark: Data([1]), documentPath: "/tmp/Home.veritas")
+		binding.rememberBackup(generation: "g1", day: "2026-12-01", folder: "/backups/Home", pruned: [])
+
+		binding.rememberBackup(generation: nil, day: "2026-12-02", folder: "/backups/House", renamedFrom: "/backups/Home", pruned: [])
 		binding.rememberBackup(generation: "g3", day: "2026-12-03", folder: "/backups/House", pruned: ["2026-12-01"])
 
-		#expect(Set(binding.backups?.map(\.folder) ?? []) == ["/backups/House"])
-		#expect(binding.backups?.map(\.day).sorted() == ["2026-12-02", "2026-12-03"])
+		#expect(!binding.hasSeen("g1"), "the renamed folder's pruning reaches it")
+		#expect(binding.backups?.map(\.generation) == ["g3"])
 	}
 
 	@Test func aSecondRunTheSameDayInTheSameFolderReplacesThatDaysGeneration() {

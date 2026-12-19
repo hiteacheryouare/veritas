@@ -17,11 +17,7 @@ final class DocumentReloadHoldJourneyTests: XCTestCase {
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		let budget = app.screen("budget")
 		let newGroup = app.buttons["budget.newGroup"]
-		for _ in 0..<6 where !newGroup.isHittable {
-			budget.scroll(byDeltaX: 0, deltaY: -600)
-		}
-		XCTAssertTrue(newGroup.isHittable, "scrolled to New group")
-		newGroup.click()
+		newGroup.reveal(in: budget).click()
 		let name = app.textFields["namePrompt.name"]
 		XCTAssertTrue(name.waitForExistence(timeout: 5))
 		name.typeText("Kids")
