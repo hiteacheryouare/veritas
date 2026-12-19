@@ -86,20 +86,29 @@ struct NetProfitScreen: View {
 	}
 }
 
-/// A segmented range control whose Custom choice opens a picker each time.
+/// A range control whose Custom choice opens a picker each time.
 struct SpanPicker<Span: Hashable>: View {
 	let selection: Span
 	let choices: [Span]
 	let title: KeyPath<Span, String>
 	let id: String
 	var label = "Range"
+	/// A report's toolbar shows the range as a pop-up, so the report's own
+	/// actions still fit at 1280 points wide next to the sidebar and Ask.
+	var showsAllChoices = false
 	let choose: (Span) -> Void
 
 	var body: some View {
-		Picker(label, selection: Binding(get: { selection }, set: choose)) {
+		let picker = Picker(label, selection: Binding(get: { selection }, set: choose)) {
 			ForEach(choices, id: \.self) { Text($0[keyPath: title]).tag($0) }
 		}
-		.segmentedChoice()
+		Group {
+			if showsAllChoices {
+				picker.segmentedChoice()
+			} else {
+				picker.pickerStyle(.menu).labelsHidden().fixedSize()
+			}
+		}
 		.accessibilityIdentifier(id)
 	}
 }

@@ -137,7 +137,7 @@ private struct PeriodChooser: View {
 					}
 					.padding(Spacing.s3)
 			} else {
-				SpanPicker(selection: isCustom ? .custom : model.span, choices: SankeySpan.allCases, title: \.title, id: "statements.range") { span in
+				SpanPicker(selection: isCustom ? .custom : model.span, choices: SankeySpan.allCases, title: \.title, id: "statements.range", showsAllChoices: true) { span in
 					if span == .custom {
 						isCustom = true
 					} else {
