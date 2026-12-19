@@ -1077,29 +1077,22 @@ pub fn actual_loads(rule: &Rule) -> Result<(), CoreError> {
 /// becomes part of the budget's range, which takes minutes to walk. Dates in
 /// conditions keep to the same range. `text` is a day, a month or a year.
 pub(crate) fn in_actuals_range(text: &str) -> Result<(), CoreError> {
-	within_years(
-		text,
-		"1995",
-		"Veritas takes dates from 1995-01-01 to 2099-12-31.",
-	)
-}
-
-/// The upper end of [`in_actuals_range`] alone, for a repeating bill's start:
-/// a loan can have started in 1992, and Actual only stores the dates it
-/// lands on from today.
-pub(crate) fn before_actuals_end(text: &str) -> Result<(), CoreError> {
-	within_years(text, "0000", "Veritas takes dates up to 2099-12-31.")
-}
-
-fn within_years(text: &str, first: &str, refusal: &str) -> Result<(), CoreError> {
-	if text
-		.get(..4)
-		.is_some_and(|year| (first..="2099").contains(&year))
-	{
+	if in_actuals_years(text) {
 		Ok(())
 	} else {
-		invalid(refusal)
+		invalid("Veritas takes dates from 1995-01-01 to 2099-12-31.")
 	}
+}
+
+pub(crate) fn in_actuals_years(text: &str) -> bool {
+	text.get(..4)
+		.is_some_and(|year| ("1995"..="2099").contains(&year))
+}
+
+/// The upper end of [`in_actuals_years`] alone, for a repeating bill's start:
+/// a loan can have started in 1992.
+pub(crate) fn by_actuals_last_year(text: &str) -> bool {
+	text.get(..4).is_some_and(|year| year <= "2099")
 }
 
 /// The fields Veritas saves a new or edited template or formula on: the

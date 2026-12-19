@@ -91,9 +91,10 @@ An action whose `options.template` (Handlebars) or `options.formula` (HyperFormu
 
 A rule sets the amount with `=amount/3` and its notes change from "a" to "b". It saves, and the formula's text is byte for byte the same.
 
-## BL-4 A bill's own dates (D1 fix round 6, 2026-12-18)
+## BL-4 A bill's own dates (D1 fix rounds 6 and 7, 2026-12-18)
 
-1. **One-time date and repeat end: 1995-01-01 to 2099-12-31.** Actual's database refuses a date before 1995-01-01 (`schema-helpers.ts:25-31`). An auto-post bill due on such a day fails Actual's schedule run on every sync, and Veritas's own daily run would post a transaction with that date. Message: "Veritas takes dates from 1995-01-01 to 2099-12-31."
-2. **Repeat start: up to 2099-12-31, with no lower bound.** A loan that started in 1992 is entered as it started. Only the dates on or after today reach Actual's database. The upper bound holds because the forecast walks every occurrence. Message: "Veritas takes dates up to 2099-12-31."
-3. **The same bounds as rule dates.** Literal dates in a rule's conditions and in "set date", on a rule or in a bill's extra settings, keep to 1995-01-01 through 2099-12-31.
-4. **Stored bills are left as they are.** The bounds apply when a bill is created or edited.
+1. **The day the bill falls due: 1995-01-01 to 2099-12-31.** This is the date the schedule stores as its next date and the one Actual's schedule run and Veritas's daily run post: weekend moves, an end after a number of payments and an end date all apply, and once the bill has ended it is its last date. Actual's database refuses a date before 1995-01-01 (`schema-helpers.ts:25-31`), so an auto-post bill due before it fails Actual's schedule run on every sync, and Veritas's daily run would post a transaction with that date. A monthly bill from 1992 that ends after 5 payments falls due on 1992-05-15 and is refused. A monthly bill from 1995-01-01 that moves to the Friday before falls due on 1994-12-30 and is refused. Message: "This bill falls due on 1992-05-15. A bill must fall due from 1995-01-01 to 2099-12-31."
+2. **One-time date and repeat end: 1995-01-01 to 2099-12-31.** Message, with the bill's date: "This bill's date is 1990-05-01. A bill's date must be from 1995-01-01 to 2099-12-31." or "This bill ends on 1990-06-15. A bill's end date must be from 1995-01-01 to 2099-12-31."
+3. **Repeat start: up to 2099-12-31, with no lower bound.** A loan that started in 1992 is entered as it started, as long as it falls due from 1995 on (rule 1). Message: "This bill starts on 2100-01-01. A bill must start on or before 2099-12-31."
+4. **The same bounds as rule dates.** Literal dates in a rule's conditions and in "set date", on a rule or in a bill's extra settings, keep to 1995-01-01 through 2099-12-31.
+5. **Stored bills are left as they are.** The bounds apply when a bill is created or edited. The bill editor shows a stored date outside the bounds as stored, never moved into range, and saving names it in the message.

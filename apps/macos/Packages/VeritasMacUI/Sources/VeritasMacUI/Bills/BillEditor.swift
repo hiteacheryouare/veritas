@@ -461,11 +461,16 @@ struct BillEditor: View {
 	private static let dueDates = (CivilDate.date("1995-01-01") ?? .distantPast)...lastDate
 	private static let startDates = Date.distantPast...lastDate
 
+	/// A stored date outside `range` widens it, because the picker would
+	/// otherwise show and save the nearest date in range instead. Saving then
+	/// names the stored date in the core's refusal.
 	private func datePicker(_ text: Binding<String>, in range: ClosedRange<Date>, identifier: String) -> some View {
-		DatePicker(
+		let stored = CivilDate.date(text.wrappedValue)
+		let shown = stored.map { min(range.lowerBound, $0)...max(range.upperBound, $0) } ?? range
+		return DatePicker(
 			"Date",
-			selection: Binding(get: { CivilDate.date(text.wrappedValue) ?? AppClock.shared.now }, set: { text.wrappedValue = CivilDate.text($0) }),
-			in: range,
+			selection: Binding(get: { stored ?? AppClock.shared.now }, set: { text.wrappedValue = CivilDate.text($0) }),
+			in: shown,
 			displayedComponents: .date
 		)
 		.veritasDatePicker()

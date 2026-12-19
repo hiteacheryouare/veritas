@@ -18,7 +18,7 @@ use crate::js;
 use crate::jsontext::{array_items, string, with_member, write_array, write_object};
 use crate::recur::Frequency;
 use crate::schedule::{next_date_from, upcoming_dates, validate_schedule_date};
-use crate::sentence::{before_actuals_end, in_actuals_range};
+use crate::sentence::{by_actuals_last_year, in_actuals_years};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BillAmount {
@@ -332,11 +332,25 @@ impl Bill {
 			.map_err(|error| invalid(error.to_string()))?;
 		validate_schedule_date(&raw).map_err(invalid)?;
 		match &self.date {
-			BillDate::Once(date) => in_actuals_range(&date.to_string())?,
+			BillDate::Once(date) if !in_actuals_years(&date.to_string()) => {
+				return Err(invalid(format!(
+					"This bill's date is {date}. A bill's date must be from 1995-01-01 to 2099-12-31."
+				)));
+			}
+			BillDate::Once(_) => {}
 			BillDate::Repeat(repeat) => {
-				before_actuals_end(&repeat.start.to_string())?;
-				if let RepeatEnd::OnDate(end) = &repeat.end {
-					in_actuals_range(&end.to_string())?;
+				if !by_actuals_last_year(&repeat.start.to_string()) {
+					return Err(invalid(format!(
+						"This bill starts on {}. A bill must start on or before 2099-12-31.",
+						repeat.start
+					)));
+				}
+				if let RepeatEnd::OnDate(end) = &repeat.end
+					&& !in_actuals_years(&end.to_string())
+				{
+					return Err(invalid(format!(
+						"This bill ends on {end}. A bill's end date must be from 1995-01-01 to 2099-12-31."
+					)));
 				}
 			}
 		}
@@ -384,7 +398,13 @@ impl Bill {
 			}
 		}
 		let date = self.date_value()?;
+		// What the schedule stores as its next date, and what Actual's
+		// schedule run and Veritas's daily run post: weekend moves and both
+		// kinds of end included, and the last date once the bill has ended.
 		match next_date_from(&date, today) {
+			Ok(Some(due)) if !in_actuals_years(&due.to_string()) => Err(invalid(format!(
+				"This bill falls due on {due}. A bill must fall due from 1995-01-01 to 2099-12-31."
+			))),
 			Ok(Some(_)) => Ok(()),
 			Ok(None) => Err(invalid(
 				"This bill never comes due: its end is before its first date",
@@ -1102,7 +1122,7 @@ mod tests {
 		assert!(once("2099-12-31").is_ok());
 		for text in ["1990-05-01", "1994-12-31", "2100-01-01"] {
 			assert!(
-				matches!(once(text), Err(CoreError::Invalid(message)) if message == "Veritas takes dates from 1995-01-01 to 2099-12-31."),
+				matches!(once(text), Err(CoreError::Invalid(message)) if message == format!("This bill's date is {text}. A bill's date must be from 1995-01-01 to 2099-12-31.")),
 				"{text}"
 			);
 		}
@@ -1122,6 +1142,50 @@ mod tests {
 		assert!(repeat("2100-01-01", RepeatEnd::Never).is_err());
 		assert!(repeat("1989-01-15", RepeatEnd::OnDate(day("1990-06-15"))).is_err());
 		assert!(repeat("2026-01-01", RepeatEnd::OnDate(day("2100-01-01"))).is_err());
+	}
+
+	#[test]
+	fn a_repeat_is_refused_when_the_day_it_falls_due_is_outside_actuals_range() {
+		let today = day("2026-11-09");
+		let due = |start: &str, weekend: Option<WeekendMove>, end: RepeatEnd| {
+			let mut bill = rent();
+			bill.date = BillDate::Repeat(Repeat {
+				start: day(start),
+				interval: 1,
+				frequency: Frequency::Monthly,
+				patterns: Vec::new(),
+				weekend,
+				end,
+			});
+			bill.validate(today)
+		};
+		let falls_due = |text: &str| {
+			format!(
+				"This bill falls due on {text}. A bill must fall due from 1995-01-01 to 2099-12-31."
+			)
+		};
+		assert!(due("1992-01-15", None, RepeatEnd::Never).is_ok());
+		assert!(matches!(
+			due("1992-01-15", None, RepeatEnd::AfterOccurrences(5)),
+			Err(CoreError::Invalid(message)) if message == falls_due("1992-05-15")
+		));
+		assert!(matches!(
+			due("1995-01-01", Some(WeekendMove::Before), RepeatEnd::AfterOccurrences(1)),
+			Err(CoreError::Invalid(message)) if message == falls_due("1994-12-30")
+		));
+		assert!(matches!(
+			due("1994-11-01", Some(WeekendMove::Before), RepeatEnd::OnDate(day("1995-01-01"))),
+			Err(CoreError::Invalid(message)) if message == falls_due("1994-12-30")
+		));
+		assert!(
+			due(
+				"1995-01-01",
+				Some(WeekendMove::After),
+				RepeatEnd::AfterOccurrences(1)
+			)
+			.is_ok()
+		);
+		assert!(due("1992-01-15", None, RepeatEnd::AfterOccurrences(500)).is_ok());
 	}
 
 	#[test]

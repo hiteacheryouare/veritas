@@ -6573,21 +6573,77 @@ enum RulePlan {
 	BillThenExtras(BillDate, veritas_ffi::BillExtras),
 }
 
-/// Most bills fall due on the day their payment is added. The rest take
-/// their own dates from `FUZZ_DAYS`: once, a repeat's start or its end.
+/// `FUZZ_DAYS` and the days a bill's schedule turns on: Sundays at the 1995
+/// edge, so a weekend move can cross it, and a 1992 start.
+const BILL_DAYS: &[&str] = &[
+	"1992-01-15",
+	"1994-11-01",
+	"1994-12-25",
+	"1995-01-08",
+	"2026-11-01",
+	"2099-12-27",
+];
+
+/// Half the bills fall due on the day their payment is added. The rest take
+/// a schedule of every kind the bill editor offers, with days from
+/// `FUZZ_DAYS` and `BILL_DAYS`.
 fn fuzz_bill_date(random: &mut FuzzRandom) -> BillDate {
-	let day = |random: &mut FuzzRandom| random.pick(FUZZ_DAYS).to_string();
-	match random.below(10) {
-		0..=5 => monthly("2026-12-01", None),
-		6 => BillDate::Once { date: day(random) },
-		7 => monthly(&day(random), None),
-		_ => repeat(
-			&day(random),
-			1,
-			BillFrequency::Monthly,
-			None,
-			BillRepeatEnd::OnDate { date: day(random) },
-		),
+	let day = |random: &mut FuzzRandom| {
+		if random.chance(50) {
+			random.pick(FUZZ_DAYS).to_string()
+		} else {
+			random.pick(BILL_DAYS).to_string()
+		}
+	};
+	if random.chance(50) {
+		return monthly("2026-12-01", None);
+	}
+	if random.chance(20) {
+		return BillDate::Once { date: day(random) };
+	}
+	let frequency = *random.pick(&[
+		BillFrequency::Daily,
+		BillFrequency::Weekly,
+		BillFrequency::Monthly,
+		BillFrequency::Yearly,
+	]);
+	let mut patterns = Vec::new();
+	if frequency == BillFrequency::Monthly && random.chance(30) {
+		for _ in 0..1 + random.below(2) {
+			patterns.push(if random.chance(50) {
+				veritas_ffi::BillRepeatPattern::Day {
+					day: *random.pick(&[1, 15, 31, -1]),
+				}
+			} else {
+				veritas_ffi::BillRepeatPattern::Weekday {
+					weekday: *random.pick(&[
+						veritas_ffi::BillWeekday::Sunday,
+						veritas_ffi::BillWeekday::Friday,
+					]),
+					nth: *random.pick(&[1, 5, -1]),
+				}
+			});
+		}
+	}
+	BillDate::Repeat {
+		repeat: BillRepeat {
+			start: day(random),
+			interval: *random.pick(&[1, 1, 2, 3, 12]),
+			frequency,
+			patterns,
+			weekend: *random.pick(&[
+				None,
+				Some(BillWeekend::FridayBefore),
+				Some(BillWeekend::MondayAfter),
+			]),
+			end: match random.below(3) {
+				0 => BillRepeatEnd::Never,
+				1 => BillRepeatEnd::AfterOccurrences {
+					count: *random.pick(&[1, 2, 5, 12, 500]),
+				},
+				_ => BillRepeatEnd::OnDate { date: day(random) },
+			},
+		},
 	}
 }
 
@@ -6659,14 +6715,17 @@ fn fuzz_rule_plan(
 }
 
 /// Saves each plan through Veritas in a fresh copy of the small budget and
-/// exports it. Returns the zip and, for each plan that saved, its index, what
-/// of it saved and the id of the rule it wrote.
+/// exports it, before Veritas's daily run as a bill made after that day's run
+/// reaches Actual. Returns the zip; for each plan that saved, its index, what
+/// of it saved and the id of the rule it wrote; and, with `daily_run`, what
+/// went wrong when Veritas's daily run then posted the bills.
 fn save_plans(
 	oracle: &Path,
 	scratch: &Scratch,
 	name: &str,
 	plans: &[(usize, RulePlan)],
-) -> (PathBuf, Vec<(usize, RulePlan, String)>) {
+	daily_run: bool,
+) -> (PathBuf, Vec<(usize, RulePlan, String)>, Vec<String>) {
 	let session = import(scratch, &small_zip(), name);
 	see(&session, "2026-11-05");
 	let mut saved = Vec::new();
@@ -6740,18 +6799,41 @@ fn save_plans(
 	}
 	let zip = scratch.join(&format!("{name}.zip"));
 	export(&session, &zip);
+	let mut ran = Vec::new();
+	let after_run = scratch.join(&format!("{name}-ran.zip"));
+	if daily_run {
+		if let Err(error) = session.maintain("2026-11-05".to_owned()) {
+			ran.push(format!("Veritas's daily run failed: {error:?}"));
+		}
+		export(&session, &after_run);
+	}
 	session.close().unwrap();
 	if !bills.is_empty() {
 		let dump = actual_reads(oracle, &zip, "2026-11-05");
+		let posted = if daily_run {
+			actual_reads(oracle, &after_run, "2026-11-05")
+		} else {
+			json!({"tables": {"transactions": {"rows": []}}})
+		};
 		for (k, plan, bill_id) in bills {
 			let schedule = rows(&dump, "schedules")
 				.iter()
 				.find(|row| row["id"] == json!(bill_id))
 				.unwrap();
+			for row in rows(&posted, "transactions")
+				.iter()
+				.filter(|row| row["schedule"] == json!(bill_id) && row["tombstone"] != 1)
+			{
+				let date = row["date"].as_i64().unwrap_or_default();
+				if !(19_950_101..=20_991_231).contains(&date) {
+					ran.push(format!("Veritas's daily run posted {date} for {plan:?}"));
+				}
+			}
 			saved.push((k, plan, schedule["rule"].as_str().unwrap().to_owned()));
 		}
 	}
-	(zip, saved)
+	let _ = std::fs::remove_file(&after_run);
+	(zip, saved, ran)
 }
 
 /// Each bill's own amount, so a bill's payment matches that bill alone.
@@ -6874,7 +6956,7 @@ fn no_fuzzed_rule_or_bill_veritas_saves_stops_actual_loading_it_or_adding_its_ro
 	let plans: Vec<(usize, RulePlan)> = (0..count)
 		.map(|k| (k, fuzz_rule_plan(&mut random, &choices, &group, k)))
 		.collect();
-	let (zip, saved) = save_plans(&oracle, &scratch, "all", &plans);
+	let (zip, saved, _) = save_plans(&oracle, &scratch, "all", &plans, false);
 	eprintln!(
 		"seed {seed}: {} plans, Veritas saved {}",
 		plans.len(),
@@ -6916,7 +6998,7 @@ fn no_fuzzed_rule_or_bill_veritas_saves_stops_actual_loading_it_or_adding_its_ro
 	}
 
 	let resave = |label: &str, plans: &[(usize, RulePlan)]| {
-		let (zip, saved) = save_plans(&oracle, &scratch, label, plans);
+		let (zip, saved, _) = save_plans(&oracle, &scratch, label, plans, false);
 		let saved: Vec<(usize, RulePlan)> =
 			saved.into_iter().map(|(k, plan, _)| (k, plan)).collect();
 		let added = plans_add(&oracle, &scratch, &zip, &saved, label);
@@ -6926,6 +7008,10 @@ fn no_fuzzed_rule_or_bill_veritas_saves_stops_actual_loading_it_or_adding_its_ro
 		.iter()
 		.map(|(k, plan, _)| (*k, on_own_row(plan)))
 		.collect();
+	// Veritas leaves a bill to Actual when a rule it can't run meets the
+	// payment, so its daily run is checked with each rule on its own row.
+	let (_, _, ran) = save_plans(&oracle, &scratch, "daily-run", &own_rows, true);
+	problems.extend(ran);
 	let mut live = own_rows;
 	for round in 0..20 {
 		let (kept, added) = resave(&format!("add-{round}"), &live);
@@ -7034,6 +7120,118 @@ fn a_bill_veritas_saves_never_stops_actuals_schedule_run() {
 					"2026-11-05",
 					"--seed",
 					&(140 + n).to_string(),
+				]),
+		)
+		.expect("node runs");
+		if !output.status.success() {
+			let stderr = String::from_utf8_lossy(&output.stderr);
+			problems.push(format!(
+				"{label}: {}",
+				stderr
+					.lines()
+					.find(|line| line.contains("Error"))
+					.unwrap_or_default()
+			));
+		}
+	}
+	assert!(problems.is_empty(), "{problems:#?}");
+}
+
+#[test]
+fn a_repeating_bill_veritas_saves_never_falls_due_before_1995() {
+	// A repeat's start may be before 1995, but a repeat that runs out before
+	// 1995, or whose last day moves back across 1995-01-01 for a weekend,
+	// still falls due on a day Actual's database refuses
+	// (schema-helpers.ts:25-31), so Actual's schedule run fails on every open.
+	let Some(oracle) = oracle() else { return };
+	let scratch = Scratch::new("early-repeat-run");
+	let cases = [
+		(
+			"control: monthly from 1992-01-15, never ends",
+			repeat(
+				"1992-01-15",
+				1,
+				BillFrequency::Monthly,
+				None,
+				BillRepeatEnd::Never,
+			),
+		),
+		(
+			"monthly from 1992-01-15, after 5",
+			repeat(
+				"1992-01-15",
+				1,
+				BillFrequency::Monthly,
+				None,
+				BillRepeatEnd::AfterOccurrences { count: 5 },
+			),
+		),
+		(
+			"monthly from 1995-01-01, after 1, Friday before",
+			repeat(
+				"1995-01-01",
+				1,
+				BillFrequency::Monthly,
+				Some(BillWeekend::FridayBefore),
+				BillRepeatEnd::AfterOccurrences { count: 1 },
+			),
+		),
+		(
+			"monthly 1994-11-01 to 1995-01-01, Friday before",
+			repeat(
+				"1994-11-01",
+				1,
+				BillFrequency::Monthly,
+				Some(BillWeekend::FridayBefore),
+				BillRepeatEnd::OnDate {
+					date: "1995-01-01".to_owned(),
+				},
+			),
+		),
+	];
+	let mut problems = Vec::new();
+	for (n, (label, date)) in cases.into_iter().enumerate() {
+		let session = import(&scratch, &small_zip(), &format!("run-{n}"));
+		see(&session, "2026-11-04");
+		let saved = session.perform(Command::CreateBill {
+			bill_id: Some("rent".to_owned()),
+			bill: bill(
+				"Rent",
+				LANDLORD,
+				BillAmount::Exact { amount: -165_000 },
+				date,
+				Some(RENT),
+				true,
+			),
+		});
+		if saved.is_err() {
+			session.close().unwrap();
+			continue;
+		}
+		let ours = scratch.join(&format!("run-{n}.zip"));
+		export(&session, &ours);
+		session.close().unwrap();
+		let ops = scratch.join(&format!("run-{n}.ops.json"));
+		std::fs::write(
+			&ops,
+			json!({"version": 1, "ops": [{"op": "openBudgetSchedules"}]}).to_string(),
+		)
+		.unwrap();
+		let after = scratch.join(&format!("run-{n}-after.zip"));
+		let output = children::output(
+			std::process::Command::new("node")
+				.current_dir(&oracle)
+				.arg("src/main.ts")
+				.args([
+					"apply",
+					&text(&ours),
+					&text(&ops),
+					"--out",
+					&text(&after),
+					"--today",
+					"2026-11-05",
+					"--seed",
+					&(160 + n).to_string(),
 				]),
 		)
 		.expect("node runs");
