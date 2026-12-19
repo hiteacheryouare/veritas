@@ -983,7 +983,8 @@ fn turning_the_bridge_off_never_follows_a_link_out_of_the_folder() {
 }
 
 #[test]
-fn categorizing_an_off_budget_row_shows_and_makes_no_change() {
+/// PROP-3.9: the card refuses, rather than being approved with no effect.
+fn categorizing_an_off_budget_row_is_refused_on_the_card_and_changes_nothing() {
 	let scratch = Scratch::new("off-budget");
 	let session = import(&scratch);
 	let (a, b) = two_envelopes(&session);
@@ -1024,21 +1025,15 @@ fn categorizing_an_off_budget_row_shows_and_makes_no_change() {
 		),
 	);
 	let shown = card(&session, &id, "t1");
-	let category = shown
-		.figures
-		.iter()
-		.find(|figure| figure.label == "Category")
-		.unwrap();
 	assert_eq!(
-		category.after,
-		ProposalValue::Text {
-			text: "No category".to_owned()
-		},
-		"the card shows what the register would do: an off-budget row keeps no category"
+		shown.status,
+		ProposalCardStatus::Refused {
+			message: "This row is in an account outside the budget. Its rows take no category."
+				.to_owned()
+		}
 	);
-	if shown.approvable {
-		applied(approve(&session, &id, &shown, false));
-	}
+	assert!(!shown.approvable);
+	assert!(shown.figures.is_empty());
 	assert_eq!(session.register_row(row).unwrap().category_id, None);
 	assert_eq!(figures(&session, &a.id, &b.id), start);
 }

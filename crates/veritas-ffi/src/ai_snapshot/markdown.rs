@@ -177,6 +177,10 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 	out.push('\n');
 
 	let _ = writeln!(out, "## Accounts\n");
+	let dated = snapshot
+		.accounts
+		.iter()
+		.any(|account| account.value_updated_on.is_some());
 	let mut accounts = Vec::new();
 	for account in &snapshot.accounts {
 		let base = if account.balance.is_negative() {
@@ -194,12 +198,18 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 			account.label.unwrap_or_default().to_owned(),
 			figure(shown, account.balance, base)?,
 		]);
+		if dated {
+			accounts
+				.last_mut()
+				.into_iter()
+				.for_each(|cells| cells.push(optional(&account.value_updated_on)));
+		}
 	}
-	table(
-		&mut out,
-		&["Account", "Id", "Type", "Label", "Balance"],
-		accounts,
-	);
+	let mut headers = vec!["Account", "Id", "Type", "Label", "Balance"];
+	if dated {
+		headers.push("Value updated");
+	}
+	table(&mut out, &headers, accounts);
 	if !percent {
 		let _ = write!(out, "Assets {}. ", shown.amount(totals.assets));
 	}
@@ -422,8 +432,11 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 	}
 	table(&mut out, &profit_headers, profit);
 
-	if let Some(transactions) = &snapshot.transactions {
-		transaction_table(&mut out, transactions, shown);
+	match &snapshot.transactions {
+		Some(transactions) => transaction_table(&mut out, transactions, shown),
+		None => {
+			let _ = writeln!(out, "## Transactions\n\n{}\n", conventions::LEFT_OUT_LIST);
+		}
 	}
 	if snapshot.append_instructions {
 		let _ = write!(out, "---\n\n{}", veritas_bridge::proposal::instructions());
@@ -461,7 +474,11 @@ fn transaction_table(out: &mut String, transactions: &Transactions, shown: Shown
 			transaction.id.clone(),
 			cell(&transaction.account),
 			money(transaction.amount),
-			optional(&transaction.payee),
+			if transaction.value_update {
+				veritas_session::valuations::VALUE_UPDATE.to_owned()
+			} else {
+				optional(&transaction.payee)
+			},
 			optional(&transaction.category),
 			transaction.kind.unwrap_or_default().to_owned(),
 			transaction.leg.unwrap_or_default().to_owned(),

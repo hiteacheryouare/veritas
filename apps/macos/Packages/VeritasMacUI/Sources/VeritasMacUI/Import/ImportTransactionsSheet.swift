@@ -51,11 +51,15 @@ struct ImportTransactionsSheet: View {
 			ForEach(model.groups) { group in
 				GroupView(model: model, group: group)
 			}
-			if model.groups.isEmpty && model.problem == nil && model.value == nil {
-				Text(ImportWords.nothingNew).foregroundStyle(.textSecondary)
-			}
-			if model.alreadyImportedCount > 0 {
-				Text(ImportWords.alreadyImported(model.alreadyImportedCount)).foregroundStyle(.textSecondary)
+			if let line = model.alreadyImportedLine {
+				Text(line).accessibilityIdentifier("import.alreadyImported")
+			} else {
+				if model.groups.isEmpty && model.problem == nil && model.value == nil {
+					Text(ImportWords.nothingNew).foregroundStyle(.textSecondary)
+				}
+				if model.alreadyImportedCount > 0 {
+					Text(ImportWords.alreadyImported(model.alreadyImportedCount)).foregroundStyle(.textSecondary)
+				}
 			}
 			if !preview.losses.isEmpty {
 				VStack(alignment: .leading, spacing: Spacing.s1) {

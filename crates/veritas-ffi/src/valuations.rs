@@ -7,9 +7,9 @@ use veritas_domain::{
 };
 use veritas_session::valuations as core;
 
-use crate::FfiError;
 use crate::budget::{civil_date, money};
 use crate::session::Session;
+use crate::{Command, FfiError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum ValueSource {
@@ -282,7 +282,8 @@ pub(crate) fn close_with_value(
 pub struct AssetStatementValue {
 	/// `None` when the file has no date: the user types one (VAL-10.1).
 	pub date: Option<String>,
-	pub value: i64,
+	/// v65: `None` when the statement's value is below 0 (VAL-10.1).
+	pub value: Option<i64>,
 	/// VAL-10.3's "Value on {date} changes from {old} to {new}.", when it replaces one.
 	pub replaces_line: Option<String>,
 	/// The account already has this statement's value on that date.
@@ -290,6 +291,10 @@ pub struct AssetStatementValue {
 	/// VAL-10.8's "{n} short positions are subtracted from the value."
 	#[uniffi(default = None)]
 	pub short_line: Option<String>,
+	/// v65, VAL-10.1's "This statement's value is {amount}, which is below 0,
+	/// so it isn't recorded. …" when the value is below 0.
+	#[uniffi(default = None)]
+	pub below_zero_line: Option<String>,
 }
 
 fn short_line(shorts: usize) -> Option<String> {
@@ -311,12 +316,21 @@ pub struct ValueBelowZero {
 	pub message: String,
 }
 
+fn below_zero(found: core::BelowZero) -> ValueBelowZero {
+	ValueBelowZero {
+		account_id: found.account.to_string(),
+		date: found.date.to_string(),
+		message: found.message,
+	}
+}
+
 #[uniffi::export]
 impl Session {
 	/// v63, VAL-10.1 to VAL-10.3: reads an OFX investment statement's value
 	/// (positions plus available cash, rounded once to cents) for
-	/// `accountId`. Writes nothing. `Invalid` for a file that isn't one, a
-	/// statement in another currency, or a value below 0. Save it with
+	/// `accountId`. Writes nothing. `Invalid` for a file that isn't one or a
+	/// statement in another currency. A value below 0 isn't refused: `value`
+	/// is `None` and `belowZeroLine` says why (v65). Save it with
 	/// `setStatementValue`.
 	pub fn asset_statement_value(
 		&self,
@@ -339,10 +353,11 @@ impl Session {
 			)?;
 			Ok(AssetStatementValue {
 				date: found.date.map(|on| on.to_string()),
-				value: found.value.minor(),
+				value: review.value.map(veritas_domain::Money::minor),
 				replaces_line: review.replaces_line,
 				unchanged: review.unchanged,
 				short_line: short_line(found.shorts),
+				below_zero_line: review.below_zero_line,
 			})
 		})
 	}
@@ -360,13 +375,27 @@ impl Session {
 			Ok(
 				core::below_zero_after(data, &TransactionId::new(transaction_id.as_str()))?
 					.into_iter()
-					.map(|found| ValueBelowZero {
-						account_id: found.account.to_string(),
-						date: found.date.to_string(),
-						message: found.message,
-					})
+					.map(below_zero)
 					.collect(),
 			)
+		})
+	}
+
+	/// v65, VAL-8.4 after an import: the valued accounts `command`
+	/// (`importTransactions` or `importCsv`) would leave below 0, in date
+	/// order. Writes nothing. Call it just before performing the import and
+	/// show the prompts once the import is applied.
+	pub fn value_below_zero_for_import(
+		&self,
+		command: Command,
+	) -> Result<Vec<ValueBelowZero>, FfiError> {
+		self.core.call(|session| {
+			let data = session.data()?;
+			let rows = command.import_rows(data)?;
+			Ok(core::below_zero_after_import(data, &rows)?
+				.into_iter()
+				.map(below_zero)
+				.collect())
 		})
 	}
 

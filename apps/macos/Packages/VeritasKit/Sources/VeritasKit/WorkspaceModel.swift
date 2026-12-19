@@ -63,7 +63,13 @@ public final class WorkspaceModel {
 	/// offer yet, so it shouldn't show the screen for having none.
 	public private(set) var hasRestored = false
 	public private(set) var overview: BudgetOverview?
-	public private(set) var readOnly: ReadOnlyKind?
+	public private(set) var readOnly: ReadOnlyKind? {
+		didSet {
+			guard (oldValue == nil) != (readOnly == nil), let bridge else { return }
+			let writable = readOnly == nil
+			Task { writable ? await bridge.becameWritable() : await bridge.becameReadOnly() }
+		}
+	}
 	public private(set) var canExport = false
 	public private(set) var settings: BudgetSettingsModel?
 	public private(set) var integrityReport: IntegrityReport?
@@ -93,6 +99,13 @@ public final class WorkspaceModel {
 	public let recents: RecentBudgets
 	/// Changes in proposals still waiting for a decision, for the sidebar's count.
 	public private(set) var pendingProposalChanges = 0
+	/// The read-only banner. It also says so when the budget is shared with AI apps.
+	public var readOnlyNotice: ReadOnlyNotice? {
+		guard let notice = readOnly?.notice else { return nil }
+		guard bridge?.isOn == true else { return notice }
+		return ReadOnlyNotice(message: "\(notice.message) \(BridgeModel.readOnlyProblem)", action: notice.action)
+	}
+
 	/// The open budget's bridge for other AI apps; `nil` while no budget is open.
 	public private(set) var bridge: BridgeModel?
 	/// Goes up after every change the core announces, so open screens refetch.
@@ -561,6 +574,7 @@ public final class WorkspaceModel {
 			self?.changeCount += 1
 			await self?.refresh()
 		}
+		bridge.onReadOnly = { [weak self] kind in self?.readOnly = kind }
 		self.bridge = bridge
 		Task { await Self.$insideRefresh.withValue(false) { await bridge.start() } }
 	}
@@ -1277,7 +1291,35 @@ public final class WorkspaceModel {
 		default: nil
 		}
 		guard let saved, let session else { return }
-		valuesBelowZero = (try? await session.valueBelowZero(saved)) ?? []
+		do {
+			valuesBelowZero = try await session.valueBelowZero(saved)
+		} catch {
+			if case .inline(let message) = ErrorPresentation(error) {
+				alert = ErrorAlert(title: Self.valueCheckFailed, message: message)
+			} else {
+				present(error)
+			}
+		}
+	}
+
+	static let valueCheckFailed = "Couldn't check the account's value"
+
+	/// An import from a review sheet. VAL-8.4's prompts are worked out from the
+	/// import before it is written and shown once it is. The check plans the
+	/// same import, so when it fails, the import would too, and nothing is written.
+	@discardableResult
+	public func performImport(_ command: Command, inline: (String) -> Void) async -> Bool {
+		guard let session else { return false }
+		let prompts: [ValueBelowZero]
+		do {
+			prompts = try await session.valueBelowZeroForImport(command)
+		} catch {
+			show(error, inline: inline)
+			return false
+		}
+		guard await perform(command, inline: inline) else { return false }
+		valuesBelowZero = prompts
+		return true
 	}
 
 	/// "Continue": the next account's prompt, if any.
@@ -1349,12 +1391,16 @@ public final class WorkspaceModel {
 			await askAboutValuesBelowZero(after: command)
 			return true
 		} catch {
-			if case .inline(let message) = ErrorPresentation(error) {
-				inline(message)
-			} else {
-				present(error)
-			}
+			show(error, inline: inline)
 			return false
+		}
+	}
+
+	private func show(_ error: any Error, inline: (String) -> Void) {
+		if case .inline(let message) = ErrorPresentation(error) {
+			inline(message)
+		} else {
+			present(error)
 		}
 	}
 

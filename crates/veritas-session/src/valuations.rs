@@ -252,6 +252,16 @@ pub struct StatementReview {
 	pub moved_line: Option<String>,
 	/// CSV-4.12: how many position values were summed.
 	pub summed_rows: Option<usize>,
+	/// VAL-10.1: the file's value is below 0, so `value` is empty.
+	pub below_zero_line: Option<String>,
+}
+
+/// VAL-10.1's line for a statement whose value is below 0.
+pub fn statement_below_zero(data: &BudgetData, value: Money) -> String {
+	format!(
+		"This statement's value is {}, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported.",
+		money_text(data, value.minor())
+	)
 }
 
 /// VAL-10.1 to VAL-10.5 for `account`. `legs` are every cash leg the file
@@ -266,9 +276,10 @@ pub fn statement_review(
 	today: CivilDate,
 ) -> Result<StatementReview, CoreError> {
 	check_account(data, account, today)?;
-	if value.is_some_and(Money::is_negative) {
-		return Err(invalid(BELOW_ZERO));
-	}
+	let below_zero_line = value
+		.filter(|value| value.is_negative())
+		.map(|value| statement_below_zero(data, value));
+	let value = value.filter(|value| !value.is_negative());
 	let existing = date.and_then(|on| on_date(data, account, on));
 	if let (Some(on), Some(value)) = (date, value) {
 		preview(data, account, on, value, existing.map(|v| &v.id), today)?;
@@ -294,6 +305,7 @@ pub fn statement_review(
 		unchanged,
 		moved_line: moved_line(data, account, (start, end.or(date)), legs)?,
 		summed_rows: None,
+		below_zero_line,
 	})
 }
 
@@ -526,14 +538,19 @@ pub struct BelowZero {
 	pub message: String,
 }
 
-/// The lowest end-of-day balance of `account` from `from` up to, not
-/// including, its next valuation date, leaving out the row `without`.
-fn lowest_until_next_value(
+/// An account's end-of-day balances from a day up to, not including, its next
+/// valuation date.
+struct Stretch {
+	lowest: Money,
+	first_below_zero: Option<CivilDate>,
+}
+
+fn stretch(
 	data: &BudgetData,
 	account: &AccountId,
 	from: CivilDate,
-	without: Option<&TransactionId>,
-) -> Result<Money, CoreError> {
+	left_out: impl Fn(&Transaction) -> bool,
+) -> Result<Stretch, CoreError> {
 	let next = valuations_of(data, account)
 		.into_iter()
 		.map(|valuation| valuation.date)
@@ -543,25 +560,145 @@ fn lowest_until_next_value(
 		.values()
 		.filter(|row| &row.account == account)
 		.filter(|row| data.value_updates.contains_key(&row.id) || is_real(data, row))
-		.filter(|row| {
-			without.is_none_or(|id| {
-				&row.id != id && !matches!(&row.split, SplitRole::Child { parent } if parent == id)
-			})
-		})
+		.filter(|row| !left_out(row))
 		.filter(|row| next.is_none_or(|next| row.date < next))
 		.map(|row| (row.date, row.amount))
 		.collect();
 	rows.sort_by_key(|(date, _)| *date);
 	let mut balance = Money::ZERO;
 	let mut lowest: Option<Money> = None;
+	let mut first_below_zero = None;
 	for (at, (date, amount)) in rows.iter().enumerate() {
 		balance = balance.checked_add(*amount)?;
 		let ends_day = rows.get(at + 1).is_none_or(|(later, _)| later != date);
 		if ends_day && *date >= from {
 			lowest = Some(lowest.map_or(balance, |low| low.min(balance)));
+			if balance.is_negative() && first_below_zero.is_none() {
+				first_below_zero = Some(*date);
+			}
 		}
 	}
-	Ok(lowest.unwrap_or(balance))
+	Ok(Stretch {
+		lowest: lowest.unwrap_or(balance),
+		first_below_zero,
+	})
+}
+
+/// The lowest end-of-day balance of `account` from `from` up to, not
+/// including, its next valuation date, leaving out the row `without`.
+fn lowest_until_next_value(
+	data: &BudgetData,
+	account: &AccountId,
+	from: CivilDate,
+	without: Option<&TransactionId>,
+) -> Result<Money, CoreError> {
+	let left_out = |row: &Transaction| {
+		without.is_some_and(|id| {
+			&row.id == id || matches!(&row.split, SplitRole::Child { parent } if parent == id)
+		})
+	};
+	Ok(stretch(data, account, from, left_out)?.lowest)
+}
+
+fn below_zero_message(data: &BudgetData, account: &AccountId) -> String {
+	let name = data
+		.accounts
+		.get(account)
+		.map_or("", |found| found.name.as_str());
+	format!("This leaves {name} below 0. Enter its value after this transfer? (0 if it is gone.)")
+}
+
+/// VAL-8.4 after an import: `rows` are what the import writes, planned on
+/// `data`. Each valued account the import added rows to (either leg) whose
+/// balance, with those rows, goes below 0 and lower than without them, in
+/// any stretch between valuations. A row is not tested when the same import
+/// saves a value for its account dated on or after it. One prompt per
+/// account, dated the first day below 0, ordered by date then account name.
+pub fn below_zero_after_import(
+	data: &BudgetData,
+	rows: &[Row],
+) -> Result<Vec<BelowZero>, CoreError> {
+	let after = materialize(applied(data, rows))?;
+	let saved: Vec<&AssetValuation> = rows
+		.iter()
+		.filter_map(|row| match row {
+			Row::AssetValuation(AssetValuationRow {
+				value: Some(valuation),
+				..
+			}) => Some(valuation),
+			_ => None,
+		})
+		.collect();
+	let mut tested: BTreeMap<&AccountId, Vec<&Transaction>> = BTreeMap::new();
+	for row in rows {
+		let Row::Transaction(added) = row else {
+			continue;
+		};
+		if data.transactions.contains_key(&added.id) {
+			continue;
+		}
+		let Some(added) = after.transactions.get(&added.id) else {
+			continue;
+		};
+		let account = &added.account;
+		if !is_real(&after, added)
+			|| !has_valuations(&after, account)
+			|| !veritas_domain::applies_to(&after, account)
+		{
+			continue;
+		}
+		if saved
+			.iter()
+			.any(|value| &value.account == account && value.date >= added.date)
+		{
+			continue;
+		}
+		tested.entry(account).or_default().push(added);
+	}
+	let mut out = Vec::new();
+	for (account, added) in tested {
+		let mut starts: BTreeMap<Option<CivilDate>, CivilDate> = BTreeMap::new();
+		for row in &added {
+			let next = valuations_of(&after, account)
+				.into_iter()
+				.map(|valuation| valuation.date)
+				.find(|date| *date > row.date);
+			let start = starts.entry(next).or_insert(row.date);
+			*start = (*start).min(row.date);
+		}
+		let mut froms: Vec<CivilDate> = starts.into_values().collect();
+		froms.sort();
+		let ids: Vec<&TransactionId> = added.iter().map(|row| &row.id).collect();
+		for from in froms {
+			let previous = valuations_of(&after, account)
+				.into_iter()
+				.map(|valuation| valuation.date)
+				.rfind(|date| *date <= from);
+			let imported_in_stretch = |row: &Transaction| {
+				ids.contains(&&row.id) && previous.is_none_or(|previous| row.date > previous)
+			};
+			let with = stretch(&after, account, from, |_| false)?;
+			let without = stretch(&after, account, from, imported_in_stretch)?;
+			if let (true, Some(date)) = (with.lowest < without.lowest, with.first_below_zero) {
+				out.push(BelowZero {
+					account: account.clone(),
+					date,
+					message: below_zero_message(&after, account),
+				});
+				break;
+			}
+		}
+	}
+	let name = |id: &AccountId| {
+		let name = after
+			.accounts
+			.get(id)
+			.map(|found| found.name.clone())
+			.unwrap_or_default();
+		(name.to_lowercase(), name)
+	};
+	out.sort_by_cached_key(|prompt| (prompt.date, name(&prompt.account)));
+	Ok(out)
 }
 
 /// VAL-8.4: after `transaction` is added or edited, each valued account it
@@ -594,16 +731,10 @@ pub fn below_zero_after(
 		let with = lowest_until_next_value(data, account, leg.date, None)?;
 		let without = lowest_until_next_value(data, account, leg.date, Some(&leg.id))?;
 		if with.is_negative() && with < without {
-			let name = data
-				.accounts
-				.get(account)
-				.map_or(String::new(), |found| found.name.clone());
 			out.push(BelowZero {
 				account: account.clone(),
 				date: leg.date,
-				message: format!(
-					"This leaves {name} below 0. Enter its value after this transfer? (0 if it is gone.)"
-				),
+				message: below_zero_message(data, account),
 			});
 		}
 	}

@@ -101,6 +101,8 @@ Actions set `category` (a category reference), `payee` (a payee reference) or `n
 - `budget.move` between two envelopes does not change To Budget. A move from To Budget lowers it by the amount, and a move to To Budget raises it.
 - Don't propose a move that leaves an envelope overspent or To Budget below zero unless the person asked for it, and say so in `reason`.
 - Transfers between the person's own accounts, credit card payments and loan principal are not spending. Don't categorize them as spending.
+- Income categories have no budget. Don't set one, or move money into or out of one: Veritas refuses both.
+- Rows in accounts outside the budget take no category, and a row with `valueUpdate` true is worked out from a value the person stated. Veritas refuses a categorize aimed at either.
 
 ## What you saw: `expect`
 

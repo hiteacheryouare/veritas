@@ -112,8 +112,8 @@ struct WorkspaceView: View {
 
 	@ViewBuilder private var bannerStack: some View {
 		VStack(spacing: 0) {
-			if let readOnly = model.readOnly {
-				ReadOnlyBanner(notice: readOnly.notice) { action in
+			if let notice = model.readOnlyNotice {
+				ReadOnlyBanner(notice: notice) { action in
 					switch action {
 					case .showIntegrityReport: model.showIntegrityReport()
 					}

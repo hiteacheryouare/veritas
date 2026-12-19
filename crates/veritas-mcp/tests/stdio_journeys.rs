@@ -1023,3 +1023,147 @@ fn no_settings_leave_only_the_currency_line() {
 		);
 	}
 }
+
+/// SNAP-0.10.5 and T-10: a left-out list is said so, never served as no rows,
+/// whatever paging or filter the AI asks for.
+#[test]
+fn a_left_out_transaction_list_says_so_instead_of_answering_no_rows() {
+	let budget = Budget::with(
+		"no-list",
+		AiSnapshotOptions {
+			transaction_months: None,
+			hide_payees: true,
+			..ai_snapshot_defaults()
+		},
+	);
+	let mut helper = budget.helper();
+	Helper::modern()(&mut helper);
+	for arguments in [
+		json!({}),
+		json!({ "offset": 50, "limit": 10, "text": "rent", "from": "2026-01-01" }),
+	] {
+		let answer = helper.answer("transactions", arguments);
+		assert_eq!(answer["leftOut"], true);
+		assert_eq!(
+			answer["notices"],
+			json!([
+				"The user left out the transaction list. No transactions are listed, and that does not mean there were none."
+			])
+		);
+		assert_eq!(answer["redaction"]["leftOut"]["transactions"], true);
+		for key in ["rows", "totalMatching", "offset", "inView"] {
+			assert!(answer.get(key).is_none(), "{key}: {answer}");
+		}
+	}
+	let accounts = helper.answer("accounts", json!({}));
+	assert!(
+		!accounts["notices"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|line| line.as_str().unwrap().starts_with("The user left out")),
+		"X-13 is the transactions answer's"
+	);
+}
+
+/// SNAP-0.10.1: `accounts` says a stated value is not live (X-14), and
+/// `transactions` says what a value-update row is (X-15).
+#[test]
+fn a_stated_value_is_explained_where_its_figures_are() {
+	let budget = Budget::with(
+		"valued",
+		AiSnapshotOptions {
+			hide_notes: false,
+			..ai_snapshot_defaults()
+		},
+	);
+	let created = |command: veritas_ffi::Command, kind: veritas_ffi::EntityKind| {
+		budget
+			.session
+			.perform(command)
+			.unwrap()
+			.entities
+			.iter()
+			.find(|entity| entity.kind == kind)
+			.and_then(|entity| entity.id.clone())
+			.unwrap()
+	};
+	let brokerage = created(
+		veritas_ffi::Command::CreateAccount {
+			account: veritas_ffi::NewAccount {
+				name: "BRK".to_owned(),
+				kind: veritas_ffi::NewAccountKind::Investment,
+				starting_balance: 0,
+				loan: None,
+			},
+		},
+		veritas_ffi::EntityKind::Account,
+	);
+	created(
+		veritas_ffi::Command::AddTransaction {
+			transaction: veritas_ffi::TransactionDraft {
+				id: None,
+				account_id: brokerage.clone(),
+				date: "2026-10-02".to_owned(),
+				amount: 1_020_000,
+				payee_id: None,
+				payee_name: Some("Broker".to_owned()),
+				category_id: None,
+				notes: None,
+				cleared: true,
+				splits: Vec::new(),
+			},
+		},
+		veritas_ffi::EntityKind::Transaction,
+	);
+	budget
+		.session
+		.perform(veritas_ffi::Command::SetAssetValue {
+			account_id: brokerage.clone(),
+			date: "2026-10-31".to_owned(),
+			value: 1_050_000,
+			note: None,
+			today: TODAY.to_owned(),
+		})
+		.unwrap();
+	budget.write(AiSnapshotOptions {
+		hide_notes: false,
+		..ai_snapshot_defaults()
+	});
+	let x14 = "An account with a value-updated date has a balance equal to the value the user last stated on that date plus the entries since. It is not a live figure.";
+	let x15 = "A row with valueUpdate true is worked out from a value the user stated for an asset account: its change in value, or its starting balance when it is the first value. No cash moved. It cannot be edited or categorized. The user changes the account's value instead.";
+	let mut helper = budget.helper();
+	Helper::modern()(&mut helper);
+	for (tool, _, notices) in notices_by_tool(&mut helper) {
+		assert_eq!(
+			notices.iter().any(|line| line == x14),
+			tool == "accounts",
+			"{tool}: {notices:?}"
+		);
+		assert_eq!(
+			notices.iter().any(|line| line == x15),
+			tool == "transactions",
+			"{tool}: {notices:?}"
+		);
+	}
+	let accounts = helper.answer("accounts", json!({}));
+	let listed = accounts["accounts"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|account| account["id"] == brokerage.as_str())
+		.unwrap();
+	assert_eq!(listed["valueUpdatedOn"], "2026-10-31");
+	let rows = helper.answer(
+		"transactions",
+		json!({ "accountId": brokerage, "limit": 10 }),
+	);
+	let update = rows["rows"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|row| row["date"] == "2026-10-31")
+		.unwrap();
+	assert_eq!(update["valueUpdate"], true);
+	assert!(update.get("payee").is_none());
+}

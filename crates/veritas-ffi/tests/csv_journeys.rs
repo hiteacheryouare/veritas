@@ -557,6 +557,10 @@ fn a_reimport_counts_categories_over_the_rows_to_be_added_and_keeps_each_lines_f
 			.collect::<Vec<_>>()
 	};
 	assert_eq!(counts(&first), vec![(1, 1, 0), (1, 1, 1)]);
+	assert_eq!(
+		preview(&session, &build(&first)).unwrap().already_imported,
+		None
+	);
 	let left_out = {
 		let mut import = build(&first);
 		import.accounts = vec![CsvAccountChoice::LeaveOut, CsvAccountChoice::LeaveOut];
@@ -571,6 +575,7 @@ fn a_reimport_counts_categories_over_the_rows_to_be_added_and_keeps_each_lines_f
 		vec![(1, 0), (1, 0)],
 		"a line left out still counts the file's categorized rows"
 	);
+	assert_eq!(left_out.already_imported, None);
 
 	session
 		.perform(Command::ImportCsv {
@@ -582,8 +587,19 @@ fn a_reimport_counts_categories_over_the_rows_to_be_added_and_keeps_each_lines_f
 		})
 		.unwrap();
 	assert_eq!(counts(&first), vec![(1, 0, 0), (1, 0, 0)]);
+	assert_eq!(
+		preview(&session, &build(&first))
+			.unwrap()
+			.already_imported
+			.as_deref(),
+		Some("This file is already imported. Every row in it is in the budget.")
+	);
 
 	let mut more = first.clone();
 	more.extend_from_slice(b"2026-02-10,Cafe,-10.00,Dining,Brokerage\n");
 	assert_eq!(counts(&more), vec![(1, 0, 0), (2, 1, 1)]);
+	assert_eq!(
+		preview(&session, &build(&more)).unwrap().already_imported,
+		None
+	);
 }

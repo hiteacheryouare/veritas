@@ -25,6 +25,9 @@ struct CsvReviewStep: View {
 					ForEach(CsvWords.planLines(preview.summary, format: model.format), id: \.self) { Text($0) }
 				}
 				.accessibilityIdentifier("csv.plan")
+				if let line = model.alreadyImportedLine {
+					Text(line).accessibilityIdentifier("csv.alreadyImported")
+				}
 				if let value = model.value {
 					StatementValueRows(field: value)
 				}

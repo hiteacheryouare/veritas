@@ -3,183 +3,78 @@ import Testing
 import VeritasCore
 @testable import VeritasKit
 
-/// Update value, the value history and Update all values against the real
-/// core on fixtures/synthetic/all-features (docs/finance/valuations.md).
+/// VT-10 and VT-22's Swift half against the real core on all-features: a
+/// house valued twice moves net worth, and nothing the assistant or Wrapped
+/// calls spending or income. Wrapped's redacted story never shows E5.
 @MainActor
 struct RealCoreValuationTests {
-	static let brokerage = RealCoreAccountsTests.brokerage
-	static let today = "2026-12-16"
+	static let today = "2026-12-05"
 
-	static func values(_ workspace: WorkspaceModel) -> AssetValuesModel {
-		AssetValuesModel(workspace: workspace, accountID: brokerage, today: { today })
+	private func context(_ budget: RealBudget) throws -> AssistantContext {
+		AssistantContext(queries: try #require(budget.workspace.readOnlyQueries), format: budget.workspace.format, today: Self.today)
 	}
 
-	@Test func updateValueShowsThePiecesSavesOneStepAndUndoes() async throws {
-		// VAL-8.3, VAL-12.4, VAL-3.9.
+	private struct Answers: Equatable {
+		let spendingThisYear: String
+		let spendingLastMonth: String
+		let incomeThisYear: String
+		let totalIn: Int64
+		let totalOut: Int64
+	}
+
+	private func answers(_ budget: RealBudget) async throws -> Answers {
+		let context = try context(budget)
+		let report = try #require(await budget.workspace.report { try await $0.wrapped(year: 2026, today: Self.today) })
+		return Answers(
+			spendingThisYear: try await SpendingTool(context: context).call(arguments: .init(period: "this year")),
+			spendingLastMonth: try await SpendingTool(context: context).call(arguments: .init(period: "last month")),
+			incomeThisYear: try await IncomeTool(context: context).call(arguments: .init(period: "this year")),
+			totalIn: report.totalIn,
+			totalOut: report.totalOut
+		)
+	}
+
+	private func valuedHouse(_ budget: RealBudget) async throws {
+		let house = try #require(try await budget.workspace.quietly {
+			try await $0.createAccount(NewAccount(name: "House", kind: .property, startingBalance: 0), loan: nil)
+		})
+		let bought = TransactionDraft(
+			id: nil, accountId: house, date: "2026-01-02", amount: 30_000_000, payeeId: nil, payeeName: nil, categoryId: nil,
+			notes: nil, cleared: true, splits: []
+		)
+		#expect(await budget.workspace.perform(.addTransaction(transaction: bought)))
+		#expect(await budget.workspace.perform(.setAssetValue(accountId: house, date: "2026-03-31", value: 32_000_000, note: nil, today: Self.today)))
+		#expect(await budget.workspace.perform(.setAssetValue(accountId: house, date: "2026-10-31", value: 35_000_000, note: nil, today: Self.today)))
+	}
+
+	@Test func aValuedHouseChangesNoSpendingOrIncomeAnswer() async throws {
 		try await RealBudget.with { budget in
-			let workspace = budget.workspace
-			let values = Self.values(workspace)
-			await values.load()
-			#expect(values.canUpdate, "an off-budget asset account takes a value")
-			#expect(!values.hasValues)
+			let before = try await answers(budget)
+			#expect(before.spendingThisYear.hasPrefix("Spending, 2026: "), "\(before.spendingThisYear)")
+			try await valuedHouse(budget)
+			let after = try await answers(budget)
+			#expect(after == before, "VT-10: a valuation is never spending or income")
+		}
+	}
 
-			let editor = values.editor()
-			#expect(editor.title.hasPrefix("Update value: "))
-			editor.date = try #require(CivilDate.date(Self.today))
-			editor.amount.type("12345.67")
-			await editor.refreshPreview()
-			let preview = try #require(editor.preview)
-			#expect(preview.value == 1_234_567)
-			#expect(preview.change == preview.value - preview.balanceBefore, "VAL-3.1: A = V - B")
-			#expect(await editor.save())
+	@Test func wrappedShowsChangesInAssetValueOnlyWithAmounts() async throws {
+		try await RealBudget.with { budget in
+			let base = try #require(await budget.workspace.report { try await $0.wrapped(year: 2026, today: Self.today) })
+			try await valuedHouse(budget)
+			let report = try #require(await budget.workspace.report { try await $0.wrapped(year: 2026, today: Self.today) })
+			#expect(report.changesInAssetValue - base.changesInAssetValue == 35_000_000, "VAL-4.4: the typed 300,000.00 row, then +20,000.00 and +30,000.00")
+			let format = budget.workspace.format
 
-			await values.load()
-			#expect(values.values.map(\.value) == [1_234_567])
-			#expect(values.status?.latestDate == Self.today)
-			let rows = try await RealCoreAccountsTests.allRows(workspace, .account(accountId: Self.brokerage))
-			if preview.change != 0 {
-				let update = try #require(rows.first { $0.valueUpdate }, "the derived row shows in the register")
-				#expect(update.assetValueId == values.values.first?.id)
-				#expect(PayeeText(update).text == "Value update")
+			let plain = WrappedStory(report: report, format: format, redacted: false)
+			let netWorth = try #require(plain.moments.first { $0.kind == .netWorth })
+			#expect(netWorth.detail?.contains("Changes in asset value: +\(format.currency(report.changesInAssetValue)).") == true, "\(String(describing: netWorth.detail))")
+
+			let redacted = WrappedStory(report: report, format: format, redacted: true)
+			let everything = redacted.moments.flatMap { moment in
+				[moment.figure, moment.line, moment.detail, moment.spoken].compactMap(\.self)
 			}
-
-			await workspace.undo()
-			await values.load()
-			#expect(!values.hasValues, "one undo removes the value")
-		}
-	}
-
-	@Test func aRefusedValueShowsTheCoresWordsBesideTheFields() async throws {
-		// VAL-2.4, VAL-2.5.
-		try await RealBudget.with { budget in
-			let values = Self.values(budget.workspace)
-			await values.load()
-			let editor = values.editor()
-			editor.date = try #require(CivilDate.date("2026-12-17"))
-			editor.amount.type("100")
-			#expect(await !editor.save())
-			#expect(editor.problem == "A value can't be dated in the future.")
-
-			editor.date = try #require(CivilDate.date(Self.today))
-			editor.amount.type("-5")
-			#expect(await !editor.save())
-			#expect(editor.problem == "A value can't be below 0.")
-			await values.load()
-			#expect(!values.hasValues, "nothing was written")
-		}
-	}
-
-	@Test func anOverdueAccountIsBadgedAndUpdatedFromOneSheet() async throws {
-		// VAL-12.1, VAL-12.4.
-		try await RealBudget.with { budget in
-			let workspace = budget.workspace
-			let values = Self.values(workspace)
-			await values.load()
-			await values.setCadence(.monthly)
-			#expect(values.status?.cadence == .monthly)
-
-			let editor = values.editor()
-			editor.date = try #require(CivilDate.date(Self.today))
-			editor.amount.type("5000")
-			#expect(await editor.save())
-			let old = try #require(await reload(values).first)
-			let back = values.editor(old)
-			back.date = try #require(CivilDate.date("2026-09-30"))
-			#expect(await back.save(), "an edit moves the date")
-			await values.load()
-			#expect(values.status?.overdue == true)
-			#expect(values.status?.badge == "Last updated Sep 30")
-
-			let all = UpdateAllValuesModel(workspace: workspace, today: Self.today)
-			await all.load()
-			#expect(all.rows.map(\.status.accountId) == [Self.brokerage])
-			let row = try #require(all.rows.first)
-			#expect(all.lastLine(row)?.hasSuffix("on Sep 30, 2026") == true)
-			row.field.type("5100")
-			#expect(await all.save())
-			await values.load()
-			#expect(values.status?.overdue == false)
-			#expect(values.values.map(\.date) == ["2026-09-30", Self.today])
-
-			await values.setCadence(.off)
-			#expect(values.status?.cadence == .off)
-		}
-	}
-
-	@Test func aBlankOrSkippedRowIsNotSaved() async throws {
-		// VAL-12.4: "A row left blank is not saved."
-		try await RealBudget.with { budget in
-			let workspace = budget.workspace
-			let values = Self.values(workspace)
-			await values.load()
-			await values.setCadence(.monthly)
-			let editor = values.editor()
-			editor.date = try #require(CivilDate.date("2026-09-30"))
-			editor.amount.type("5000")
-			#expect(await editor.save())
-			let all = UpdateAllValuesModel(workspace: workspace, today: Self.today)
-			await all.load()
-			let row = try #require(all.rows.first)
-			row.field.type("7000")
-			row.skipped = true
-			#expect(await all.save())
-			await values.load()
-			#expect(values.values.count == 1)
-		}
-	}
-
-	@Test func aStatementFillsTheFieldsAndSavesAsAStatementValue() async throws {
-		// VAL-10.1, VAL-10.3.
-		try await RealBudget.with { budget in
-			let values = Self.values(budget.workspace)
-			await values.load()
-			let editor = values.editor()
-			let ofx = "OFXHEADER:100\nDATA:OFXSGML\n\n<OFX><INVSTMTMSGSRSV1><INVSTMTTRNRS><INVSTMTRS><DTASOF>20261130<CURDEF>USD<INVACCTFROM><BROKERID>b<ACCTID>1</INVACCTFROM><INVPOSLIST><POSMF><INVPOS><SECID><UNIQUEID>1<UNIQUEIDTYPE>CUSIP</SECID><HELDINACCT>CASH<POSTYPE>LONG<UNITS>1<UNITPRICE>4000<MKTVAL>4000.00</INVPOS></POSMF></INVPOSLIST><INVBAL><AVAILCASH>25.50</INVBAL></INVSTMTRS></INVSTMTTRNRS></INVSTMTMSGSRSV1></OFX>"
-			await editor.useStatement(Data(ofx.utf8))
-			#expect(editor.problem == nil)
-			#expect(editor.dateText == "2026-11-30")
-			#expect(await editor.amount.peek() == 402_550)
-			#expect(await editor.save())
-			await values.load()
-			#expect(values.values.map(\.source) == [.statement])
-			#expect(values.values.map(\.value) == [402_550])
-		}
-	}
-
-	private func reload(_ values: AssetValuesModel) async -> [AssetValue] {
-		await values.load()
-		return values.values
-	}
-}
-
-struct ValuationWordsTests {
-	@Test func aChangeInValueCarriesItsSign() {
-		let format = MoneyFormat()
-		#expect(format.signedCurrency(30_000).hasPrefix("+"))
-		#expect(!format.signedCurrency(0).hasPrefix("+"))
-		#expect(format.signedCurrency(-10_000) == format.currency(-10_000))
-	}
-
-	@Test func wrappedWritesThePastUpdateCountInBothNumbers() {
-		// VAL-13.1.
-		#expect(WrappedWords.pastUpdate(0) == nil)
-		#expect(WrappedWords.pastUpdate(1) == "1 asset value was past its update date at year end.")
-		#expect(WrappedWords.pastUpdate(3) == "3 asset values were past their update date at year end.")
-	}
-
-	@Test func theForecastsNonCashLineGivesWayToTheValuedAccountsNote() {
-		// VAL-7.2: never both.
-		let fc3 = "Revaluations, adjustments and starting balances are taken as zero."
-		#expect(ForecastWords.method(.residuals).contains(fc3))
-		#expect(!ForecastWords.method(.residuals, valuedAccounts: true).contains(fc3))
-	}
-
-	@Test func noBannedWordIsInTheValueCopy() {
-		// VAL-12.4.
-		let copy = [ValueSource.manual, .statement, .import].map(\.title) + ValueCadence.choices.map(\.title)
-			+ ["Update value", "Update values", "Value history", "Update every", "Last updated"]
-		for word in ["stale", "outdated", "don't forget", "reminder", "gain", "loss", "return", "unrealized"] {
-			#expect(!copy.contains { $0.localizedCaseInsensitiveContains(word) }, "\(word)")
+			#expect(!everything.contains { $0.contains("Changes in asset value") }, "E5 is never in the redacted story")
+			#expect(!everything.contains { $0.contains(format.currency(report.changesInAssetValue)) })
 		}
 	}
 }

@@ -70,7 +70,7 @@ pub use bills::{
 pub use blocking::CancelToken;
 pub use bridge::{
 	BridgeAccessEntry, BridgePresence, bridge_access, bridge_config_snippet, hold_bridge_presence,
-	remove_bridge_folder,
+	remove_bridge_folder, remove_bridge_view,
 };
 pub use budget::{BudgetMonth, EnvelopeGroup, EnvelopeRow, MoneyTone};
 pub use commands::{Command, EnvelopeChange};

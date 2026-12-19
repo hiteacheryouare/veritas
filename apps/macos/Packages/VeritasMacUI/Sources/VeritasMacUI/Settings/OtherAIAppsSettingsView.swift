@@ -34,7 +34,7 @@ struct OtherAIAppsSettingsView: View {
 						))
 						.toggleStyle(.switch)
 						.labelsHidden()
-						.disabled(!bridge.canTurnOn || (bridge.isOn && !bridge.isEngaged))
+						.disabled(!bridge.canTurnOn)
 						.accessibilityIdentifier("settings.bridge")
 					}
 					.settingsTarget("assistant.bridge")

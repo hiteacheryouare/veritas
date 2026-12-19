@@ -1,6 +1,6 @@
 use super::conventions::{
-	ALWAYS, BASES, LEFT_OUT, LEFT_OUT_ROWS, PERCENT, PERCENT_C1, PERCENT_C22, ROUNDING,
-	left_out_list,
+	ALWAYS, BASES, LEFT_OUT, LEFT_OUT_LIST, LEFT_OUT_ROWS, PERCENT, PERCENT_C1, PERCENT_C22,
+	ROUNDING, VALUE_UPDATE_ROWS, VALUE_UPDATED, left_out_list,
 };
 
 const SPEC: &str = include_str!("../../../../docs/finance/snapshot.md");
@@ -44,6 +44,9 @@ fn the_fixed_lines_are_word_for_word_the_specs() {
 	assert_eq!(BASES, spec_line("X-11"), "X-11");
 	assert_eq!(LEFT_OUT, spec_line("X-4"), "X-4");
 	assert_eq!(LEFT_OUT_ROWS, spec_line("X-12"), "X-12");
+	assert_eq!(LEFT_OUT_LIST, spec_line("X-13"), "X-13");
+	assert_eq!(VALUE_UPDATED, spec_line("X-14"), "X-14");
+	assert_eq!(VALUE_UPDATE_ROWS, spec_line("X-15"), "X-15");
 }
 
 #[test]

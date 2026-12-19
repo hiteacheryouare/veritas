@@ -214,6 +214,12 @@ fn notices(reader: &Reader, tool: &str) -> Value {
 	}
 	if tool == "transactions" {
 		add("notes");
+	}
+	if tool == "accounts" {
+		add("valueUpdated");
+	}
+	if tool == "transactions" {
+		add("valueUpdates");
 		add("cut");
 	}
 	if tool == "bills" {
@@ -221,6 +227,17 @@ fn notices(reader: &Reader, tool: &str) -> Value {
 	}
 	add("oldScale");
 	Value::Array(lines)
+}
+
+/// SNAP-0.10.5: a left-out transaction list is said so, never served as no
+/// rows. `None` when the list is there.
+fn left_out_list(reader: &Reader) -> Option<Value> {
+	let stored: Value = reader
+		.meta("notices")
+		.ok()
+		.flatten()
+		.and_then(|text| serde_json::from_str(&text).ok())?;
+	stored["leftOutList"].as_str().map(|line| json!([line]))
 }
 
 /// Runs one tool. `Err` is a message for the AI, returned as a tool error.
@@ -300,6 +317,15 @@ pub fn call(
 					"limit",
 				],
 			)?;
+			if let Some(notices) = left_out_list(&reader) {
+				body.insert("leftOut".to_owned(), json!(true));
+				body.insert("redaction".to_owned(), section(&snapshot()?, "redaction"));
+				body.insert("notices".to_owned(), notices);
+				return Ok(Answer {
+					value: envelope(&reader, folder, body),
+					rows: 0,
+				});
+			}
 			let from = text_arg(arguments, "from")?;
 			let to = text_arg(arguments, "to")?;
 			if [&from, &to]

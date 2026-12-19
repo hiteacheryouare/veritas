@@ -111,6 +111,9 @@ pub(super) const BASES: &str = "Bases: an account balance is a percent of total 
 pub(super) const LEFT_OUT: &str = "Left out by the user: {list}. Totals and group figures still include them, so the items shown may not add up to them.";
 pub(super) const LEFT_OUT_ROWS: &str = "Transactions in a left-out account or category are not listed. A transfer to a left-out account shows no account name.";
 pub(super) const ROUNDING: &str = "Amounts are rounded to the nearest {step} {code}, each on its own, so parts may not add up to totals and the formulas above hold only approximately. A figure shown as 0 may be a small amount.";
+pub(super) const LEFT_OUT_LIST: &str = "The user left out the transaction list. No transactions are listed, and that does not mean there were none.";
+pub(super) const VALUE_UPDATED: &str = "An account with a value-updated date has a balance equal to the value the user last stated on that date plus the entries since. It is not a live figure.";
+pub(super) const VALUE_UPDATE_ROWS: &str = "A row with valueUpdate true is worked out from a value the user stated for an asset account: its change in value, or its starting balance when it is the first value. No cash moved. It cannot be edited or categorized. The user changes the account's value instead.";
 const PAYEES: &str = "Payee names are replaced by Payee 1, Payee 2 and so on. The same payee has the same number throughout this document.";
 const NOTES: &str = "Notes and memos are left out.";
 const DELETED: &str =
@@ -145,6 +148,22 @@ pub(super) fn left_out_list(accounts: usize, categories: usize) -> String {
 	.join(" and ")
 }
 
+/// X-14's condition: a listed account carries `valueUpdatedOn`.
+fn lists_value_dates(snapshot: &Snapshot) -> bool {
+	snapshot
+		.accounts
+		.iter()
+		.any(|account| account.value_updated_on.is_some())
+}
+
+/// X-15's condition: a listed row carries `valueUpdate`.
+fn lists_value_updates(snapshot: &Snapshot) -> bool {
+	snapshot
+		.transactions
+		.as_ref()
+		.is_some_and(|list| list.rows.iter().any(|row| row.value_update))
+}
+
 pub(super) fn lines(snapshot: &Snapshot) -> Vec<String> {
 	let redaction = &snapshot.redaction;
 	let percent = redaction.percent();
@@ -169,10 +188,15 @@ pub(super) fn lines(snapshot: &Snapshot) -> Vec<String> {
 			lines.push(BASES.to_owned());
 		}
 	}
-	if redaction.hide_payees {
+	let bill_payee = snapshot
+		.bills
+		.iter()
+		.chain(&snapshot.missed_bills)
+		.any(|bill| bill.payee.is_some());
+	if redaction.hide_payees && (snapshot.transactions.is_some() || bill_payee) {
 		lines.push(PAYEES.to_owned());
 	}
-	if redaction.hide_notes {
+	if redaction.hide_notes && snapshot.transactions.is_some() {
 		lines.push(NOTES.to_owned());
 	}
 	if redaction.leaves_out() {
@@ -192,8 +216,16 @@ pub(super) fn lines(snapshot: &Snapshot) -> Vec<String> {
 			transactions.to,
 		));
 	}
-	if snapshot.transactions.is_some() && redaction.leaves_out() {
-		lines.push(LEFT_OUT_ROWS.to_owned());
+	match &snapshot.transactions {
+		Some(_) if redaction.leaves_out() => lines.push(LEFT_OUT_ROWS.to_owned()),
+		Some(_) => {}
+		None => lines.push(LEFT_OUT_LIST.to_owned()),
+	}
+	if lists_value_dates(snapshot) {
+		lines.push(VALUE_UPDATED.to_owned());
+	}
+	if lists_value_updates(snapshot) {
+		lines.push(VALUE_UPDATE_ROWS.to_owned());
 	}
 	if let Some(notice) = &snapshot.old_scale_notice {
 		lines.push(notice.clone());
@@ -279,5 +311,8 @@ pub(crate) fn bridge_notices(snapshot: &Snapshot) -> serde_json::Value {
 		"bills": bills,
 		"cut": cut,
 		"oldScale": snapshot.old_scale_notice,
+		"leftOutList": snapshot.transactions.is_none().then_some(LEFT_OUT_LIST),
+		"valueUpdated": lists_value_dates(snapshot).then_some(VALUE_UPDATED),
+		"valueUpdates": lists_value_updates(snapshot).then_some(VALUE_UPDATE_ROWS),
 	})
 }

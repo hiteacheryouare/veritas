@@ -37,7 +37,7 @@ The JSON that Share with an AI writes. The Markdown version carries the same fig
 | `goals` | Goal[] | |
 | `bills` | object | `missed` and `upcoming`, both Bill[] |
 | `netProfit` | NetProfitMonth[] | Up to six complete months, then the current one |
-| `transactions` | Transactions | Absent when the list is left out |
+| `transactions` | Transactions | `{"leftOut": true}` when the list is left out, never an empty list |
 
 `redaction`: `hidePayees` (bool), `hideNotes` (bool), `rounding` (`"exact"`, `"nearest"` or `"percent"`), when `rounding` is `nearest`, `unit` (`10` or `100`), and `leftOut`: `accounts` and `categories` (how many the user left out, never which) and `transactions` (true when the list is left out).
 
@@ -45,7 +45,7 @@ With percentages only, these keys are dropped: `totals.assets`, each month's `bu
 
 ## Account
 
-`id`, `name`, `type` (`cash`, `credit`, `investmentOrOtherAsset`, `loan`), `label` (when the user set one), `balance` (negative when money is owed), `closed`, `deleted`.
+`id`, `name`, `type` (`cash`, `credit`, `investmentOrOtherAsset`, `loan`), `label` (when the user set one), `balance` (negative when money is owed), `closed`, `deleted`, and `valueUpdatedOn`, the date of its latest stated value on or before `asOfDate`, when it has one (SNAP-1.3).
 
 ## BudgetMonth
 
@@ -76,7 +76,7 @@ A group has `id`, `name`, `hidden`, `isIncome`, `envelopes` and its figures. An 
 | `requestedFrom`, `effectiveFrom`, `to` | `effectiveFrom` is later than `requestedFrom` when the cap cut the range. A cut never leaves a day half in |
 | `partialDay` | Set when one day alone is bigger than the cap and is listed partly |
 
-A row has `id`, `date`, `account`, `amount`, `payee`, `category` (`null` when uncategorised), `kind`, `leg` (`mirror` on the repeated side of a transfer), `flags`, `notes`, `transferTo`, `adjustment` (the source of a reconciliation or starting-balance row; the Markdown table has an Adjustment column), `splitDifference` and `lines`. A split parent has `lines` and no `kind`. The Markdown table has an Id column, so an AI reading only the Markdown can name a transaction in a proposal. Each line has `amount`, `payee`, `category`, `kind`, `leg`, `flags`, `notes` and `transferTo`.
+A row has `id`, `date`, `account`, `amount`, `payee`, `category` (`null` when uncategorised), `kind`, `leg` (`mirror` on the repeated side of a transfer), `flags`, `notes`, `transferTo`, `adjustment` (the source of a reconciliation or starting-balance row; the Markdown table has an Adjustment column), `splitDifference` and `lines`. A row Veritas derived from a stated value has `valueUpdate: true` and no `payee` or `notes`; the Markdown table names it "Value update" (SNAP-6.4). A split parent has `lines` and no `kind`. The Markdown table has an Id column, so an AI reading only the Markdown can name a transaction in a proposal. Each line has `amount`, `payee`, `category`, `kind`, `leg`, `flags`, `notes` and `transferTo`.
 
 A transfer whose other account is left out has `transferTo` `{"leftOut": true}` and no `payee`. Rows in a left-out account or category are not listed, and `totalMatching` counts only what is left.
 

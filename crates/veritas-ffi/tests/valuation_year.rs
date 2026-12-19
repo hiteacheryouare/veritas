@@ -707,7 +707,7 @@ fn every_valuation_command_undoes_and_redoes_exactly() {
 			.asset_statement_value(brokerage.clone(), file, TODAY.to_owned())
 			.unwrap()
 	};
-	assert_eq!(statement.value, 579);
+	assert_eq!(statement.value, Some(579));
 	let commands: Vec<(&str, Command)> = vec![
 		(
 			"a new value",
@@ -777,7 +777,7 @@ fn every_valuation_command_undoes_and_redoes_exactly() {
 			Command::SetStatementValue {
 				account_id: brokerage.clone(),
 				date: "2098-12-31".to_owned(),
-				value: statement.value,
+				value: statement.value.unwrap(),
 				today: TODAY.to_owned(),
 			},
 		),
@@ -907,7 +907,7 @@ fn a_qfx_statement_with_a_time_and_zone_dates_the_value_on_the_banks_own_day() {
 		.unwrap();
 	assert_eq!(read.date.as_deref(), Some("2098-03-31"));
 	// 600000.00 + 400000.0049 + 12345.675 = 1012345.6799, rounded once.
-	assert_eq!(read.value, 101_234_568);
+	assert_eq!(read.value, Some(101_234_568));
 
 	let no_as_of = qfx("", Some("20980228120000"), &["10.00"], "0.00", "USD");
 	assert_eq!(
@@ -925,7 +925,7 @@ fn a_qfx_statement_with_a_time_and_zone_dates_the_value_on_the_banks_own_day() {
 		.unwrap();
 	assert_eq!(
 		(read.date, read.value),
-		(None, 1_000),
+		(None, Some(1_000)),
 		"the person types the date"
 	);
 }
@@ -944,6 +944,7 @@ fn statement_rounding_is_once_and_half_away_from_zero() {
 			)
 			.unwrap()
 			.value
+			.unwrap()
 	};
 	assert_eq!(
 		value(&["0.004", "0.004"], "0.004"),
@@ -977,7 +978,7 @@ fn a_statement_currency_matches_the_budget_whatever_its_case() {
 			.asset_statement_value(brokerage.clone(), euros.clone(), TODAY.to_owned())
 			.unwrap()
 			.value,
-		1_000,
+		Some(1_000),
 		"a budget with no currency set takes any statement (Fred, 2026-12-16)"
 	);
 	perform(
@@ -992,7 +993,7 @@ fn a_statement_currency_matches_the_budget_whatever_its_case() {
 			.asset_statement_value(brokerage.clone(), lower, TODAY.to_owned())
 			.unwrap()
 			.value,
-		1_000
+		Some(1_000)
 	);
 	let dollars = qfx("20980331", None, &["10.00"], "0", "USD");
 	match session.asset_statement_value(brokerage, dollars, TODAY.to_owned()) {
@@ -1052,8 +1053,8 @@ fn the_same_statement_twice_is_a_no_op_even_after_other_edits() {
 	let first = session
 		.asset_statement_value(brokerage.clone(), file.clone(), TODAY.to_owned())
 		.unwrap();
-	assert_eq!(first.value, 105_000_001);
-	perform(&session, save(first.date.clone(), first.value));
+	assert_eq!(first.value, Some(105_000_001));
+	perform(&session, save(first.date.clone(), first.value.unwrap()));
 	set_value(&session, &brokerage, "2098-04-30", 1_060_000);
 	let saved = history(&session, &brokerage);
 	let undo_name = session.state().unwrap().undo_name;
@@ -1063,7 +1064,7 @@ fn the_same_statement_twice_is_a_no_op_even_after_other_edits() {
 		.unwrap();
 	assert!(again.unchanged);
 	assert_eq!(again.replaces_line, None);
-	perform(&session, save(again.date.clone(), again.value));
+	perform(&session, save(again.date.clone(), again.value.unwrap()));
 	assert_eq!(history(&session, &brokerage), saved);
 	assert_eq!(
 		session.state().unwrap().undo_name,

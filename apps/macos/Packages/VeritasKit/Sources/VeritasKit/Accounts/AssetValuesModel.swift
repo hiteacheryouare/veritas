@@ -170,7 +170,7 @@ public final class AssetValueEditorModel: Identifiable {
 			guard let found = try await workspace.quietly({ try await $0.assetStatementValue(request.0, file: request.1, today: request.2) }) else { return }
 			statement = found
 			if let day = found.date.flatMap({ CivilDate.date($0) }) { date = day }
-			amount.type(CoreAmountReader().editText(found.value, style: workspace.numberStyle))
+			amount.type(found.value.map { CoreAmountReader().editText($0, style: workspace.numberStyle) } ?? "")
 			problem = found.date == nil ? "The statement has no date. Choose the date its value is for." : nil
 			await refreshPreview()
 		} catch {
@@ -185,6 +185,7 @@ public final class AssetValueEditorModel: Identifiable {
 	/// VAL-10.3's line, or that the account already has this value.
 	public var statementLine: String? {
 		guard let statement else { return nil }
+		if let line = statement.belowZeroLine { return line }
 		if statement.unchanged { return "The account already has this statement's value." }
 		return statement.replacesLine
 	}

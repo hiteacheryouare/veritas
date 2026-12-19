@@ -706,6 +706,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.valueBelowZero(transactionId: transactionID) }
 	}
 
+	func valueBelowZeroForImport(_ command: Command) async throws -> [ValueBelowZero] {
+		let session = session
+		return try await gated { try session.valueBelowZeroForImport(command: command) }
+	}
+
 	func overdueAssetValues(today: String) async throws -> [AssetValueStatus] {
 		let session = session
 		return try await gated { try session.overdueAssetValues(today: today) }

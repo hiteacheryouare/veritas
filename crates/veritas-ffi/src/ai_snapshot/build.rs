@@ -249,6 +249,8 @@ fn account_figures(
 				balance,
 				closed: line.closed,
 				deleted: line.deleted,
+				value_updated_on: veritas_reports::value_updated_on(data, &id, today)
+					.map(|date| date.to_string()),
 			});
 		}
 	}
@@ -701,6 +703,7 @@ fn list_row(
 		.transfer_account
 		.as_ref()
 		.map(|account| counterpart(data, account, types, left_out));
+	let value_update = row.value_update.is_some();
 	Row {
 		id: row.id.to_string(),
 		date: row.date.to_string(),
@@ -710,8 +713,10 @@ fn list_row(
 		payee_id: unless_left_out(
 			row.payee.as_ref().map(ToString::to_string),
 			transfer_to.as_ref(),
-		),
-		payee: unless_left_out(payee_name(&row.payee_name), transfer_to.as_ref()),
+		)
+		.filter(|_| !value_update),
+		payee: unless_left_out(payee_name(&row.payee_name), transfer_to.as_ref())
+			.filter(|_| !value_update),
 		category_id: row.category.as_ref().map(ToString::to_string),
 		category: row
 			.category_name
@@ -723,6 +728,7 @@ fn list_row(
 		notes: row
 			.notes
 			.as_deref()
+			.filter(|_| !value_update)
 			.and_then(|text| some(clean(text, NOTE_CHARS))),
 		transfer_to,
 		adjustment: own.adjustment,
@@ -759,6 +765,7 @@ fn list_row(
 				}
 			})
 			.collect(),
+		value_update,
 	}
 }
 

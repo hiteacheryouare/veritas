@@ -11,7 +11,11 @@ final class HeldWriteSession: BudgetSession, @unchecked Sendable {
 	@Guarded var hold = false
 	@Guarded var writing = false
 	@Guarded var finished = 0
-	@Guarded var holdIngest = false
+	let ingestGate = HoldGate()
+	var holdIngest: Bool {
+		get { ingestGate.isClosed }
+		set { ingestGate.isClosed = newValue }
+	}
 	@Guarded var ingesting = false
 
 	func overview() async throws -> BudgetOverview {
@@ -37,13 +41,14 @@ final class HeldWriteSession: BudgetSession, @unchecked Sendable {
 	func ingestBridgeInbox(inbox: URL, refused: URL) async throws -> BridgeIngest {
 		ingesting = true
 		defer { ingesting = false }
-		while holdIngest { try? await Task.sleep(for: .milliseconds(5)) }
+		await ingestGate.pass()
 		try FileManager.default.createDirectory(at: refused, withIntermediateDirectories: true)
 		return BridgeIngest(taken: 0, refused: 0, change: Change(entities: [], everything: false))
 	}
 }
 
 @MainActor
+@Suite(.timeLimit(.minutes(1)))
 struct BridgeTurnOffRaceTests {
 	let root = URL.temporaryDirectory.appending(path: "veritas-bridge-race-\(UUID().uuidString)", directoryHint: .isDirectory).appending(path: "bridge", directoryHint: .isDirectory)
 	let defaults = UserDefaults(suiteName: "veritas-bridge-race-\(UUID().uuidString)")!
@@ -103,5 +108,41 @@ struct BridgeTurnOffRaceTests {
 		#expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)), "the ingest finished before the folder went, and nothing brought it back")
 		#expect(!model.isOn)
 		#expect(model.problem == nil)
+	}
+}
+
+/// The same races against the real core, which writes the read model off the
+/// main actor. Each round starts a write and an ingest and turns the bridge off
+/// at once. Whichever finishes first, the folder must be gone afterwards and
+/// stay gone, so the outcome doesn't depend on how the rounds interleave.
+@MainActor
+@Suite(.timeLimit(.minutes(5)))
+struct BridgeTurnOffRealCoreTests {
+	@Test func turningOffWhileTheCoreWritesAndTakesInLeavesNothingBehind() async throws {
+		try await RealBudget.with { budget in
+			let session = try #require(try await budget.workspace.quietly { $0 })
+			let root = budget.budgets.appending(path: "bridge", directoryHint: .isDirectory)
+			let defaults = UserDefaults(suiteName: "veritas-bridge-real-race-\(UUID().uuidString)")!
+			for round in 0..<8 {
+				let model = BridgeModel(session: session, root: root, defaults: defaults, debounce: .zero, inboxPoll: .seconds(60))
+				await model.start()
+				await model.turnOn()
+				let folder = try #require(model.folder)
+				try #require(model.isEngaged, "round \(round): \(String(describing: model.problem))")
+				try Data("not a proposal".utf8).write(to: folder.appending(path: "inbox/round.json"))
+
+				let write = Task { await model.writeView() }
+				let ingest = Task { await model.takeInInbox() }
+				await Task.yield()
+				await model.turnOff()
+				await write.value
+				await ingest.value
+				try? await Task.sleep(for: .milliseconds(20))
+
+				#expect(!model.isOn)
+				#expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)), "round \(round): the folder came back")
+				#expect(model.problem == nil, "round \(round): \(String(describing: model.problem))")
+			}
+		}
 	}
 }

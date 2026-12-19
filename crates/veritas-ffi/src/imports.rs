@@ -201,6 +201,9 @@ pub struct ImportPreview {
 	/// Shown as an editable field; send it back as `ImportValue`.
 	#[uniffi(default = None)]
 	pub statement_value: Option<ImportStatementValue>,
+	/// v65. Set when the file adds nothing: "This file is already imported. …"
+	#[uniffi(default = None)]
+	pub already_imported: Option<String>,
 }
 
 /// v63, VAL-10.1 to VAL-10.5.
@@ -218,6 +221,10 @@ pub struct ImportStatementValue {
 	pub moved_line: Option<String>,
 	/// CSV-4.12: how many position values were summed, for "the sum of {n} rows".
 	pub summed_rows: Option<u32>,
+	/// v65, VAL-10.1: the file's value is below 0, so `value` is `None` and
+	/// the field starts empty. "This statement's value is {amount}, which is below 0, …"
+	#[uniffi(default = None)]
+	pub below_zero_line: Option<String>,
 }
 
 /// v63. The statement value as the user left it in the review.
@@ -238,6 +245,7 @@ pub(crate) fn statement_value_of(review: &StatementReview) -> ImportStatementVal
 		summed_rows: review
 			.summed_rows
 			.map(|rows| u32::try_from(rows).unwrap_or(u32::MAX)),
+		below_zero_line: review.below_zero_line.clone(),
 	}
 }
 
@@ -426,6 +434,7 @@ fn preview_of(data: &BudgetData, shown: &Preview) -> Result<ImportPreview, CoreE
 			.starting_balance_date
 			.map(|date| date.to_string()),
 		statement_value: shown.value.as_ref().map(statement_value_of),
+		already_imported: shown.already_imported().map(str::to_owned),
 	})
 }
 
