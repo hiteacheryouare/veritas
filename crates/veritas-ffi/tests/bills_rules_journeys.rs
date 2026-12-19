@@ -6084,6 +6084,10 @@ fn a_date_veritas_saves_on_a_bill_or_rule_never_stops_actual_loading_or_adding()
 				..rent.draft.clone().unwrap()
 			},
 		});
+		assert!(
+			!(label.starts_with("control") && saved.is_err()),
+			"{label} must save: {saved:?}"
+		);
 		if saved.is_err() {
 			session.close().unwrap();
 			continue;
@@ -6666,6 +6670,52 @@ fn fuzz_rule_draft(
 	)
 }
 
+/// One plan per save path that must save, numbered from `first`, so the fuzz
+/// can't pass by refusing everything.
+fn control_plans(first: usize) -> Vec<(usize, RulePlan)> {
+	let notes = |k: usize, text: &str| {
+		draft(
+			RuleConditionsOp::Or,
+			vec![condition(
+				RuleField::ImportedPayee,
+				RuleConditionOp::Is,
+				words(&format!("FZR{k:04}")),
+			)],
+			vec![set(RuleField::Notes, words(text))],
+		)
+	};
+	let extras = veritas_ffi::BillExtras {
+		conditions: Vec::new(),
+		actions: vec![set(RuleField::Notes, words("control"))],
+		conditions_op: RuleConditionsOp::And,
+	};
+	let k = |n: usize| first + n;
+	vec![
+		(k(0), RulePlan::Create(notes(k(0), "control"))),
+		(
+			k(1),
+			RulePlan::CreateThenEdit(notes(k(1), "control"), notes(k(1), "edited")),
+		),
+		(
+			k(2),
+			RulePlan::BillWithExtras(monthly("2026-12-01", None), extras.clone()),
+		),
+		(
+			k(3),
+			RulePlan::BillThenExtras(
+				repeat(
+					"1992-01-15",
+					1,
+					BillFrequency::Monthly,
+					Some(BillWeekend::FridayBefore),
+					BillRepeatEnd::Never,
+				),
+				extras,
+			),
+		),
+	]
+}
+
 /// Rule plan `k` matches the row whose imported payee is `FZR{k}`: its
 /// conditions are joined with "or" and one of them is that payee. Bill `k`
 /// matches the landlord's payment of its own amount, on 2026-12-01 unless it
@@ -6953,10 +7003,20 @@ fn no_fuzzed_rule_or_bill_veritas_saves_stops_actual_loading_it_or_adding_its_ro
 		group
 	};
 	let mut random = FuzzRandom(seed);
-	let plans: Vec<(usize, RulePlan)> = (0..count)
+	let mut plans: Vec<(usize, RulePlan)> = (0..count)
 		.map(|k| (k, fuzz_rule_plan(&mut random, &choices, &group, k)))
 		.collect();
+	let controls = control_plans(count);
+	plans.extend(controls.iter().cloned());
 	let (zip, saved, _) = save_plans(&oracle, &scratch, "all", &plans, false);
+	for (k, plan) in &controls {
+		assert!(
+			saved
+				.iter()
+				.any(|(saved, kept, _)| saved == k && format!("{kept:?}") == format!("{plan:?}")),
+			"a control must save: {plan:?}"
+		);
+	}
 	eprintln!(
 		"seed {seed}: {} plans, Veritas saved {}",
 		plans.len(),
@@ -7092,6 +7152,10 @@ fn a_bill_veritas_saves_never_stops_actuals_schedule_run() {
 				true,
 			),
 		});
+		assert!(
+			!(label.starts_with("control") && saved.is_err()),
+			"{label} must save: {saved:?}"
+		);
 		if saved.is_err() {
 			session.close().unwrap();
 			continue;
@@ -7204,6 +7268,10 @@ fn a_repeating_bill_veritas_saves_never_falls_due_before_1995() {
 				true,
 			),
 		});
+		assert!(
+			!(label.starts_with("control") && saved.is_err()),
+			"{label} must save: {saved:?}"
+		);
 		if saved.is_err() {
 			session.close().unwrap();
 			continue;
