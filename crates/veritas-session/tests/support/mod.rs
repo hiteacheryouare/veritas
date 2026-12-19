@@ -58,3 +58,39 @@ pub fn age_file(path: &Path, by: Duration) {
 		.set_modified(SystemTime::now() - by)
 		.unwrap();
 }
+
+/// Names each volume by its device number, standing in for the UUID the
+/// shell reads, in tests that never change drives.
+pub struct ByDevice;
+
+impl veritas_session::VolumeIds for ByDevice {
+	fn volume_id(&self, root: &Path) -> Option<String> {
+		use std::os::unix::fs::MetadataExt;
+		Some(format!("device {}", fs::metadata(root).ok()?.dev()))
+	}
+}
+
+/// The volume's own UUID, as `diskutil` reports it for the mount point
+/// `root` is under, so two disk images at one mount point differ.
+pub struct ByUuid;
+
+impl veritas_session::VolumeIds for ByUuid {
+	fn volume_id(&self, root: &Path) -> Option<String> {
+		use std::os::unix::fs::MetadataExt;
+		let root = fs::canonicalize(root).ok()?;
+		let device = fs::metadata(&root).ok()?.dev();
+		let mount = root
+			.ancestors()
+			.take_while(|path| fs::metadata(path).is_ok_and(|m| m.dev() == device))
+			.last()?;
+		let info = std::process::Command::new("diskutil")
+			.args(["info", "-plist"])
+			.arg(mount)
+			.output()
+			.ok()?;
+		let plist = String::from_utf8(info.stdout).ok()?;
+		let after = plist.split_once("<key>VolumeUUID</key>")?.1;
+		let uuid = after.split_once("<string>")?.1.split_once("</string>")?.0;
+		Some(uuid.to_owned())
+	}
+}

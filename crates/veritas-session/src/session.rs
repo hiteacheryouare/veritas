@@ -16,7 +16,8 @@ use veritas_store::DocumentHeader;
 
 use crate::background::{OpenCheck, Pending};
 use crate::backup::{
-	BACKUP_FOLDER_ID_FILE, BackupPlan, BackupProbe, BackupResult, Cadence, FolderRecord, clean_name,
+	BACKUP_FOLDER_ID_FILE, BackupPlan, BackupProbe, BackupResult, Cadence, FolderRecord, VolumeIds,
+	Volumes, clean_name,
 };
 use crate::bus::{
 	ChangeListener, ChangeSet, Command, CommandBus, Listeners, Permit, Subscription, Undo,
@@ -161,6 +162,7 @@ pub struct Session<B: Backend> {
 	schedule_problem: Option<String>,
 	audit: Option<AuditReport>,
 	backup_folder: Option<PathBuf>,
+	volumes: Option<Volumes>,
 	last_backup: Option<BackupResult>,
 	sheet: SheetCache,
 	register: Option<crate::register::Index>,
@@ -221,6 +223,7 @@ impl<B: Backend> Session<B> {
 			schedule_problem: None,
 			audit: None,
 			backup_folder: None,
+			volumes: None,
 			last_backup: None,
 			sheet: SheetCache::default(),
 			register: None,
@@ -901,6 +904,12 @@ impl<B: Backend> Session<B> {
 		self.backup_folder = folder;
 	}
 
+	/// How runs learn which volume the backup folder is on. Without it no
+	/// folder is ever sure, so nothing is pruned or renamed.
+	pub fn set_volume_ids(&mut self, volumes: Option<Arc<dyn VolumeIds>>) {
+		self.volumes = volumes.map(Volumes);
+	}
+
 	pub fn backup_folder(&self) -> Option<&Path> {
 		self.backup_folder.as_deref()
 	}
@@ -921,6 +930,7 @@ impl<B: Backend> Session<B> {
 			name,
 			budget_id,
 			record: self.recorded_backup_folder(),
+			volumes: self.volumes.clone(),
 		}))
 	}
 
@@ -979,16 +989,19 @@ impl<B: Backend> Session<B> {
 			copy,
 			generation: header.generation,
 			record: self.recorded_backup_folder(),
+			volumes: self.volumes.clone(),
 		})
 	}
 
 	/// Keeps how the last run went, for `last_backup`, and the folder it
 	/// was sure is the budget's, for the next run on this Mac.
 	pub fn record_backup(&mut self, result: BackupResult) {
-		if let Some(record) = &result.record
-			&& self.recorded_backup_folder().as_ref() != Some(record)
-		{
-			self.record_backup_folder(record);
+		if let Some(folder) = &result.record {
+			let recorded = self.recorded_backup_folder().unwrap_or_default();
+			let record = recorded.with(folder.clone());
+			if record != recorded {
+				self.record_backup_folder(&record);
+			}
 		}
 		self.last_backup = Some(result);
 	}
@@ -1005,7 +1018,10 @@ impl<B: Backend> Session<B> {
 			return;
 		};
 		drop(file);
-		let written = std::fs::write(&partial, record.to_text())
+		let Some(text) = record.to_text() else {
+			return;
+		};
+		let written = std::fs::write(&partial, text)
 			.and_then(|()| std::fs::rename(&partial, self.dir.join(BACKUP_FOLDER_ID_FILE)));
 		if written.is_err() {
 			let _ = std::fs::remove_file(&partial);

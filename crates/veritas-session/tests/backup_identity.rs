@@ -31,6 +31,7 @@ fn household(root: &TempDir, backups: &Path) -> NativeSession {
 	.unwrap();
 	session.set_budget_name("Household").unwrap();
 	session.set_backup_folder(Some(backups.to_path_buf()));
+	session.set_volume_ids(Some(std::sync::Arc::new(support::ByUuid)));
 	session
 }
 
@@ -191,8 +192,8 @@ fn a_copy_left_alone_after_the_recorded_folder_moves_away_is_never_pruned() {
 }
 
 #[test]
-fn the_only_folder_holding_the_last_backup_is_followed_to_a_new_backup_folder_and_pruned_there() {
-	let root = TempDir::new("backup-identity-carried");
+fn a_folder_moved_to_a_new_backup_folder_is_left_alone_and_a_new_one_carries_on() {
+	let root = TempDir::new("backup-identity-moved");
 	let backups = root.path().join("Backups");
 	std::fs::create_dir(&backups).unwrap();
 	let mut session = household(&root, &backups);
@@ -201,19 +202,28 @@ fn the_only_folder_holding_the_last_backup_is_followed_to_a_new_backup_folder_an
 	let carried = root.path().join("New Backups");
 	std::fs::create_dir(&carried).unwrap();
 	std::fs::rename(backups.join("Household"), carried.join("Household")).unwrap();
+	let moved = contents(&carried.join("Household"));
 	session.set_backup_folder(Some(carried.clone()));
 
-	let followed = back_up(&mut session, "2026-12-11");
-	assert_eq!((followed.problem, followed.note), (None, None));
-	assert_eq!(followed.folder, Some(carried.join("Household")));
-	assert!(!followed.pruned_document_days.is_empty());
-	assert_eq!(entries(&carried), ["Household"]);
-
-	let next = back_up(&mut session, "2026-12-12");
+	let first = back_up(&mut session, "2026-12-11");
+	assert_eq!(first.problem, None);
+	assert_eq!(first.folder, Some(carried.join("Household 2")));
 	assert_eq!(
-		(next.note, next.folder),
-		(None, Some(carried.join("Household")))
+		first.note.as_deref(),
+		Some(
+			"Veritas can't tell whether Household in New Backups is the folder it last backed up into or a copy of it, so this backup went into a new folder, Household 2. Veritas won't change or delete anything in Household. Delete it yourself when you no longer need it."
+		)
 	);
+
+	back_up_days(&mut session, "2026-12-12", "2027-01-20");
+	let later = back_up(&mut session, "2027-01-21");
+	assert_eq!(
+		(later.note, later.folder),
+		(None, Some(carried.join("Household 2")))
+	);
+	assert!(!later.pruned_document_days.is_empty());
+	assert_eq!(entries(&carried), ["Household", "Household 2"]);
+	assert_unchanged(&carried.join("Household"), &moved);
 }
 
 #[test]
@@ -238,7 +248,7 @@ fn two_folders_holding_the_last_backup_are_left_alone_and_a_new_one_carries_on()
 	assert_eq!(
 		first.note.as_deref(),
 		Some(
-			"2 folders in New Backups hold this budget's backups, but Veritas can't tell which is the folder it last backed up into, so this backup went into a new folder, Household 2. Nothing in them was deleted."
+			"Veritas can't tell whether any of the 2 folders in New Backups that hold this budget's backups is the folder it last backed up into, so this backup went into a new folder, Household 2. Veritas won't change or delete anything in them. Delete them yourself when you no longer need them."
 		)
 	);
 
@@ -257,28 +267,209 @@ fn two_folders_holding_the_last_backup_are_left_alone_and_a_new_one_carries_on()
 }
 
 #[test]
-fn a_carried_folder_missing_the_last_backup_is_never_adopted() {
-	let root = TempDir::new("backup-identity-stale-carry");
+fn two_drives_swapped_at_one_mount_point_each_keep_and_prune_their_own_folder() {
+	let root = TempDir::new("backup-identity-rotate-back");
+	let volume = root.path().join("Volumes/Backup");
+	let (first, second) = (
+		root.path().join("first.dmg"),
+		root.path().join("second.dmg"),
+	);
+	for image in [&first, &second] {
+		hdiutil(
+			&[
+				"create", "-quiet", "-size", "64m", "-fs", "APFS", "-volname", "Backup", "-o",
+			],
+			&[image],
+		);
+	}
+	let backups = volume.join("Backups");
+	let mut session;
+	{
+		let _first = plug(&first, &volume);
+		std::fs::create_dir(&backups).unwrap();
+		session = household(&root, &backups);
+		back_up_days(&mut session, "2026-11-01", "2026-11-30");
+	}
+	{
+		let _second = plug(&second, &volume);
+		std::fs::create_dir(&backups).unwrap();
+		let started = back_up(&mut session, "2026-12-01");
+		assert_eq!((started.problem, started.note), (None, None));
+		back_up_days(&mut session, "2026-12-02", "2026-12-31");
+	}
+	let _first = plug(&first, &volume);
+
+	let back = back_up(&mut session, "2027-01-01");
+	assert_eq!((back.problem, back.note), (None, None));
+	assert_eq!(back.folder, Some(backups.join("Household")));
+	assert!(!back.pruned_document_days.is_empty());
+	assert_eq!(entries(&backups), ["Household"]);
+}
+
+#[test]
+fn without_a_volume_id_nothing_is_ever_pruned_or_recorded() {
+	let root = TempDir::new("backup-identity-no-volume");
 	let backups = root.path().join("Backups");
 	std::fs::create_dir(&backups).unwrap();
 	let mut session = household(&root, &backups);
-	back_up_days(&mut session, "2026-11-01", "2026-12-09");
+	session.set_volume_ids(None);
 
-	let carried = root.path().join("New Backups");
-	std::fs::create_dir(&carried).unwrap();
-	finder_copy(&backups.join("Household"), &carried.join("Household"));
-	let before = contents(&carried.join("Household"));
-	back_up(&mut session, "2026-12-10");
-	session.set_backup_folder(Some(carried.clone()));
+	back_up_days(&mut session, "2026-11-01", "2026-12-10");
+	let last = back_up(&mut session, "2026-12-11");
 
-	let run = back_up(&mut session, "2026-12-11");
-	assert_eq!(run.problem, None);
-	assert_eq!(run.folder, Some(carried.join("Household 2")));
+	assert_eq!(last.problem, None);
 	assert_eq!(
-		run.note.as_deref(),
+		last.note.as_deref(),
 		Some(
-			"Household in New Backups holds this budget's backups, but Veritas can't tell whether it's the folder it last backed up into or a copy, so this backup went into a new folder, Household 2. Nothing in Household was deleted."
+			"Veritas can't tell which disk Backups is on, so it doesn't delete old backups there. This backup went into Household."
 		)
 	);
-	assert_unchanged(&carried.join("Household"), &before);
+	let documents = entries(&backups.join("Household"))
+		.into_iter()
+		.filter(|file| file.ends_with(".veritas"))
+		.count();
+	assert_eq!(documents, 41, "every day's copy is kept");
+	assert!(!root.path().join("budget/backup-folder-id").exists());
+}
+
+fn budget_named(root: &TempDir, name: &str, backups: &Path) -> NativeSession {
+	let mut session = household(root, backups);
+	session.set_budget_name(name).unwrap();
+	session
+}
+
+fn hdiutil(args: &[&str], paths: &[&Path]) {
+	let status = std::process::Command::new("hdiutil")
+		.args(args)
+		.args(paths)
+		.status()
+		.unwrap();
+	assert!(status.success(), "hdiutil {args:?} {paths:?}");
+}
+
+/// A drive that comes and goes at one mount point, as a USB drive does at
+/// /Volumes/<its name>. Unplugged when dropped.
+struct Plugged(PathBuf);
+
+fn plug(image: &Path, at: &Path) -> Plugged {
+	std::fs::create_dir_all(at).unwrap();
+	hdiutil(
+		&["attach", "-quiet", "-nobrowse", "-noverify", "-mountpoint"],
+		&[at, image],
+	);
+	Plugged(at.to_path_buf())
+}
+
+impl Drop for Plugged {
+	fn drop(&mut self) {
+		let _ = std::process::Command::new("hdiutil")
+			.args(["detach", "-quiet", "-force"])
+			.arg(&self.0)
+			.status();
+	}
+}
+
+#[test]
+fn a_second_drive_of_the_same_name_swapped_in_never_has_a_copy_pruned() {
+	// Two backup drives both named "Backup", swapped at the same mount point
+	// for off-site rotation. The second gets the same device number, the
+	// same canonical path and inode numbers from the same counter.
+	let root = TempDir::new("backup-identity-rotation");
+	let volume = root.path().join("Volumes/Backup");
+	let (first, second) = (
+		root.path().join("first.dmg"),
+		root.path().join("second.dmg"),
+	);
+	for image in [&first, &second] {
+		hdiutil(
+			&[
+				"create", "-quiet", "-size", "64m", "-fs", "APFS", "-volname", "Backup", "-o",
+			],
+			&[image],
+		);
+	}
+	let staged = root.path().join("staged");
+	let backups = volume.join("Backups");
+	let mut session;
+	{
+		let _first = plug(&first, &volume);
+		std::fs::create_dir(&backups).unwrap();
+		session = household(&root, &backups);
+		back_up_days(&mut session, "2026-11-01", "2026-12-10");
+		std::fs::create_dir(&staged).unwrap();
+		archive_copy(
+			&backups.join("Household"),
+			&staged.join("Household archive"),
+		);
+		finder_copy(&backups.join("Household"), &staged.join("Household"));
+	}
+	let recorded = std::fs::read_to_string(root.path().join("budget/backup-folder-id")).unwrap();
+	let recorded: u64 = veritas_session::FolderRecord::parse(&recorded)
+		.unwrap()
+		.folders[0]
+		.inode;
+
+	let _second = plug(&second, &volume);
+	std::fs::create_dir(&backups).unwrap();
+	// Whatever else is on the second drive decides which number the archive
+	// gets. Here one folder with one note is, and it lands on the recorded one.
+	let notes = volume.join("Notes");
+	std::fs::create_dir(&notes).unwrap();
+	for n in 0.. {
+		let note = notes.join(format!("{n}.txt"));
+		std::fs::write(&note, b"").unwrap();
+		let inode = std::os::unix::fs::MetadataExt::ino(&std::fs::metadata(&note).unwrap());
+		assert!(inode < recorded);
+		if inode + 1 == recorded {
+			break;
+		}
+	}
+	finder_copy(
+		&staged.join("Household archive"),
+		&backups.join("Household archive"),
+	);
+	finder_copy(&staged.join("Household"), &backups.join("Household"));
+	let archive = contents(&backups.join("Household archive"));
+
+	assert_eq!(back_up(&mut session, "2026-12-11").problem, None);
+	assert_unchanged(&backups.join("Household archive"), &archive);
+}
+
+#[test]
+fn a_budget_whose_name_holds_root_keeps_its_folder_record() {
+	// `FolderRecord::parse` splits at the first "root ", which here is inside
+	// "file 2026-12-10-Beetroot Farm.veritas", so the record reads as none and
+	// the round-3 left-alone archive is pruned again.
+	let root = TempDir::new("backup-identity-beetroot");
+	let backups = root.path().join("Backups");
+	std::fs::create_dir(&backups).unwrap();
+	let mut session = budget_named(&root, "Beetroot Farm", &backups);
+	back_up_days(&mut session, "2026-11-01", "2026-12-10");
+	let text = std::fs::read_to_string(root.path().join("budget/backup-folder-id")).unwrap();
+	assert!(
+		veritas_session::FolderRecord::parse(&text).is_some(),
+		"the record reads back:\n{text}"
+	);
+
+	let copy = backups.join("Beetroot Farm archive");
+	finder_copy(&backups.join("Beetroot Farm"), &copy);
+	let zip = std::fs::read(copy.join("2026-12-10-Beetroot Farm.zip")).unwrap();
+	for month in 1..=12 {
+		std::fs::write(
+			copy.join(format!("2025-{month:02}-01-Beetroot Farm.zip")),
+			&zip,
+		)
+		.unwrap();
+	}
+	let archive = contents(&copy);
+	let elsewhere = root.path().join("Other drive");
+	std::fs::create_dir(&elsewhere).unwrap();
+	std::fs::rename(
+		backups.join("Beetroot Farm"),
+		elsewhere.join("Beetroot Farm"),
+	)
+	.unwrap();
+
+	assert_eq!(back_up(&mut session, "2026-12-11").problem, None);
+	assert_unchanged(&copy, &archive);
 }

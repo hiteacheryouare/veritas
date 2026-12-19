@@ -1910,6 +1910,7 @@ dependencies = [
  "criterion",
  "proptest",
  "rusqlite",
+ "serde",
  "serde_json",
  "veritas-actual",
  "veritas-domain",

@@ -32,6 +32,22 @@ pub trait ChangeListener: Send + Sync {
 
 type Subscribers = Mutex<Vec<(u64, Arc<dyn ChangeListener>)>>;
 
+/// Implemented in Swift: the UUID of the volume `path` is on, or nil when
+/// the system gives none. Backup runs call it off the main thread, without
+/// the session held.
+#[uniffi::export(with_foreign)]
+pub trait VolumeReader: Send + Sync {
+	fn volume_uuid(&self, path: String) -> Option<String>;
+}
+
+struct ForeignVolumes(Arc<dyn VolumeReader>);
+
+impl veritas_session::VolumeIds for ForeignVolumes {
+	fn volume_id(&self, root: &Path) -> Option<String> {
+		self.0.volume_uuid(root.display().to_string())
+	}
+}
+
 /// Collects what the core announces while it holds the session, so the
 /// announcements can go out after the lock is released.
 #[derive(Default)]
@@ -323,6 +339,18 @@ impl<B: Backend> Core<B> {
 	pub(crate) fn set_backup_folder(&self, folder: Option<String>) -> Result<(), FfiError> {
 		self.call(|session| {
 			session.set_backup_folder(folder.map(Into::into));
+			Ok(())
+		})
+	}
+
+	pub(crate) fn set_volume_reader(
+		&self,
+		reader: Option<Arc<dyn VolumeReader>>,
+	) -> Result<(), FfiError> {
+		self.call(|session| {
+			session.set_volume_ids(reader.map(|reader| {
+				Arc::new(ForeignVolumes(reader)) as Arc<dyn veritas_session::VolumeIds>
+			}));
 			Ok(())
 		})
 	}
@@ -715,6 +743,13 @@ impl Session {
 	/// is open.
 	pub fn set_backup_folder(&self, folder: Option<String>) -> Result<(), FfiError> {
 		self.core.set_backup_folder(folder)
+	}
+
+	/// v66. How backup runs learn which volume the backup folder is on.
+	/// Without a reader, or when it returns nil, no folder is ever sure, so
+	/// runs never prune, rename or record one.
+	pub fn set_volume_reader(&self, reader: Option<Arc<dyn VolumeReader>>) -> Result<(), FfiError> {
+		self.core.set_volume_reader(reader)
 	}
 
 	/// v59. Writes today's backup into the backup folder, in a subfolder

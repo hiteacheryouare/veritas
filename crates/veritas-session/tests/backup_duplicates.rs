@@ -39,6 +39,7 @@ fn household(root: &TempDir) -> (NativeSession, PathBuf) {
 	let backups = root.path().join("Backups");
 	std::fs::create_dir(&backups).unwrap();
 	session.set_backup_folder(Some(backups.clone()));
+	session.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 	(session, backups)
 }
 
