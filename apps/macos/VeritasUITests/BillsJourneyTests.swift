@@ -155,16 +155,7 @@ final class BillsJourneyTests: XCTestCase {
 		let resume = app.buttons["bill.rent.resume"]
 		XCTAssertTrue(resume.waitForExistence(timeout: 5), "paused bills move to their own section with Resume")
 		XCTAssertTrue(rent.label.contains("Paused"), rent.label)
-		// Which way a scroll moves depends on the Mac's Natural scrolling setting, so
-		// turn around if Resume went further down.
-		var delta: CGFloat = -600
-		for _ in 0..<6 where !resume.isHittable {
-			let before = resume.frame.minY
-			app.screen("bills").scroll(byDeltaX: 0, deltaY: delta)
-			if resume.frame.minY > before { delta = -delta }
-		}
-		XCTAssertTrue(resume.isHittable, "the paused section is at the end of the list, below a short window")
-		resume.click()
+		resume.reveal(in: app.screen("bills")).click()
 		XCTAssertTrue(resume.waitForDisappearance())
 		XCTAssertTrue(waitUntil { rent.label.contains("next Dec 15") }, rent.label)
 	}
