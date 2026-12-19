@@ -152,8 +152,9 @@ final class RulesJourneyTests: XCTestCase {
 		openMenu(app, rule: "templated", item: "Edit…")
 		let editor = app.descendants(matching: .any)["sheet.ruleEditor"]
 		XCTAssertTrue(editor.waitForExistence(timeout: 5))
-		let template = editor.textViews["rule.actualRuns"].firstMatch
-		XCTAssertTrue(template.exists)
+		let field = NSPredicate(format: "identifier == 'rule.actualRuns' AND (elementType == %d OR elementType == %d)", XCUIElement.ElementType.textField.rawValue, XCUIElement.ElementType.textView.rawValue)
+		let template = editor.descendants(matching: .any).matching(field).firstMatch
+		XCTAssertTrue(template.waitForExistence(timeout: 5), "the template's field")
 		XCTAssertEqual(template.value as? String, "{{imported_payee}} via card")
 		XCTAssertTrue(editor.staticTexts["Veritas does not run this. Actual does."].exists)
 		template.click()

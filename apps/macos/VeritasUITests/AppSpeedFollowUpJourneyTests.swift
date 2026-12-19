@@ -58,7 +58,7 @@ final class AppSpeedFollowUpJourneyTests: XCTestCase {
 		app.typeKey("6", modifierFlags: .command)
 		XCTAssertTrue(app.screen("forecast").waitForExistence(timeout: 5))
 		let explainer = app.descendants(matching: .any).matching(identifier: "explainer")
-			.matching(NSPredicate(format: "label BEGINSWITH %@", "The line is where")).firstMatch
+			.matching(NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "The line is where", "The line is where")).firstMatch
 		XCTAssertTrue(explainer.waitForExistence(timeout: 10))
 		// About 250 characters of caption text can't fit on one line of a page about 1,000 points wide.
 		XCTAssertGreaterThan(explainer.frame.height, 20, "the text isn't clipped to a line")
