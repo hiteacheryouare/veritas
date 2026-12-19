@@ -93,23 +93,34 @@ struct SpanPicker<Span: Hashable>: View {
 	let title: KeyPath<Span, String>
 	let id: String
 	var label = "Range"
-	/// A report's toolbar shows the range as a pop-up, so the report's own
+	/// A report's toolbar shows the range as a menu, so the report's own
 	/// actions still fit at 1280 points wide next to the sidebar and Ask.
 	var showsAllChoices = false
 	let choose: (Span) -> Void
 
 	var body: some View {
-		let picker = Picker(label, selection: Binding(get: { selection }, set: choose)) {
-			ForEach(choices, id: \.self) { Text($0[keyPath: title]).tag($0) }
-		}
-		Group {
-			if showsAllChoices {
-				picker.segmentedChoice()
-			} else {
-				picker.pickerStyle(.menu).labelsHidden().fixedSize()
+		if showsAllChoices {
+			Picker(label, selection: Binding(get: { selection }, set: choose)) {
+				ForEach(choices, id: \.self) { Text($0[keyPath: title]).tag($0) }
 			}
+			.segmentedChoice()
+			.accessibilityIdentifier(id)
+		} else {
+			// Toggles rather than a menu picker, which may drop a choice that is
+			// already selected: choosing Custom again must open the range again.
+			Menu {
+				ForEach(choices, id: \.self) { span in
+					Toggle(span[keyPath: title], isOn: Binding(get: { span == selection }, set: { _ in choose(span) }))
+				}
+			} label: {
+				Label(selection[keyPath: title], systemImage: "calendar").labelStyle(.titleOnly)
+			}
+			.fixedSize()
+			.help(label)
+			.accessibilityLabel(label)
+			.accessibilityValue(selection[keyPath: title])
+			.accessibilityIdentifier(id)
 		}
-		.accessibilityIdentifier(id)
 	}
 }
 

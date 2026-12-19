@@ -70,7 +70,6 @@ struct StatementsScreen: View {
 					ForEach(StatementKind.allCases, id: \.self) { Text($0.title).tag($0) }
 				}
 				.pickerStyle(.menu)
-				.labelsHidden()
 				.fixedSize()
 				.accessibilityIdentifier("statements.kind")
 			}

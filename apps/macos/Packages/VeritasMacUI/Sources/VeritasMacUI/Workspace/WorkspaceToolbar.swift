@@ -39,18 +39,27 @@ struct WorkspaceToolbar: ToolbarContent {
 }
 
 /// Moves between pages the sidebar lists under one item, such as Bills and Rules.
+/// Two pages are segments. Insights' five are a pop-up: as segments they take
+/// 450 points, and with Ask showing they push a page's own actions into the »
+/// menu at 1280 points wide.
 private struct SiblingSwitcher: View {
 	let model: WorkspaceModel
 	let current: Screen
 
 	var body: some View {
-		Picker("Page", selection: Binding(
+		let picker = Picker("Page", selection: Binding(
 			get: { current },
 			set: { model.go(to: .screen($0)) }
 		)) {
 			ForEach(current.siblings, id: \.self) { Text($0.title).tag($0) }
 		}
-		.segmentedChoice()
+		Group {
+			if current.siblings.count > 2 {
+				picker.pickerStyle(.menu).fixedSize()
+			} else {
+				picker.segmentedChoice()
+			}
+		}
 		.accessibilityIdentifier("toolbar.pages")
 	}
 }

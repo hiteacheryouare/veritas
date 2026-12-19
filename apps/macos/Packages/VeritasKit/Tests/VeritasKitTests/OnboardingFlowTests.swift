@@ -40,6 +40,62 @@ struct OnboardingFlowTests {
 		let flow = try #require(workspace.onboarding)
 		#expect(flow.step == .experience)
 		#expect(Array(flow.path.drop { $0 != flow.step }) == [.experience, .lesson, .basics, .income, .paycheckSavings, .accounts, .envelopes, .assign])
+		#expect(flow.canGoBack)
+		await flow.goBack()
+		#expect(flow.step == .source, "Back still reaches the question New budget skipped")
+	}
+
+	@Test func backFromNewBudgetsFirstQuestionReachesHelloAndComesForwardToABudget() async throws {
+		workspace.startNewBudget()
+		let flow = try #require(workspace.onboarding)
+		await flow.loadCurrencies()
+		await flow.goBack()
+		await flow.goBack()
+		#expect(flow.step == .hello)
+		#expect(!flow.canGoBack)
+		await flow.advance()
+		#expect(flow.step == .source)
+		await flow.advance()
+		#expect(flow.step == .experience)
+		await walk(flow, to: .envelopes)
+		#expect(flow.step == .envelopes)
+		#expect(workspace.phase == .open)
+		#expect(library.created.count == 1)
+	}
+
+	@Test func backToTheSourceQuestionFromNewBudgetCanStillChooseAnImport() async throws {
+		workspace.startNewBudget()
+		let flow = try #require(workspace.onboarding)
+		await flow.goBack()
+		flow.choose(source: .ynab)
+		await flow.advance()
+		#expect(flow.step == .importFile)
+		await flow.goBack()
+		#expect(flow.step == .source)
+	}
+
+	@Test func leavingNewBudgetAtItsFirstQuestionLeavesNothingBehind() async throws {
+		workspace.startNewBudget()
+		let flow = try #require(workspace.onboarding)
+		flow.close()
+		#expect(workspace.onboarding == nil)
+		#expect(workspace.phase == .empty)
+		#expect(library.created.isEmpty)
+	}
+
+	@Test func newBudgetSkipsAheadWhenTheAppAlsoOffersABankFile() async throws {
+		let bank = WorkspaceModel(library: library, localSettings: settings, format: MoneyFormat(), hints: FirstTimeHints(defaults: defaults), offersBankFile: true)
+		bank.startNewBudget()
+		let flow = try #require(bank.onboarding)
+		#expect(flow.step == .experience)
+		await flow.goBack()
+		#expect(flow.step == .source)
+	}
+
+	@Test func theFirstLaunchStillOpensOnHello() async throws {
+		workspace.startOnboardingIfFirstLaunch()
+		#expect(workspace.onboarding?.entry == .firstLaunch)
+		#expect(workspace.onboarding?.step == .hello)
 	}
 
 	@Test func aNewcomerWalksHelloThroughTheLessonToSetup() async throws {

@@ -45,6 +45,23 @@ final class ReportsJourneyTests: XCTestCase {
 	}
 
 	@MainActor
+	func testChoosingCustomAgainOpensTheRangeAgain() {
+		let app = openReport("netProfit")
+		let range = app.descendants(matching: .any)["netProfit.range"]
+		let apply = app.buttons["range.apply"]
+		for attempt in ["first", "again"] {
+			XCTAssertTrue(range.waitForExistence(timeout: 5), "the range is in the toolbar")
+			range.click()
+			let custom = range.menuItems["Custom"]
+			XCTAssertTrue(custom.waitForExistence(timeout: 5), "Custom is in the range menu")
+			custom.click()
+			XCTAssertTrue(apply.waitForExistence(timeout: 5), "choosing Custom \(attempt) opens the range")
+			app.typeKey(.escape, modifierFlags: [])
+			XCTAssertTrue(apply.waitForDisappearance(), "Escape closes it")
+		}
+	}
+
+	@MainActor
 	func testASankeyNodeOpensItsTransactions() {
 		let app = openReport("sankey")
 		app.screen("sankey").typeKey(.leftArrow, modifierFlags: .command)
