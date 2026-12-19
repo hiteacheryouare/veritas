@@ -606,6 +606,9 @@ struct FoundFolder {
 	/// Whether `folder` is surely the budget's, so the run may prune and
 	/// sweep it and record it. Otherwise the run only writes into it.
 	sure: bool,
+	/// Whether this run made `folder`, so it holds only the marker until a
+	/// file lands.
+	made: bool,
 	note: Option<String>,
 }
 
@@ -628,6 +631,7 @@ fn find_budget_folder(
 					renamed_from: (renamed != folder).then_some(folder),
 					folder: renamed,
 					sure: true,
+					made: false,
 					note: None,
 				}));
 			}
@@ -635,6 +639,7 @@ fn find_budget_folder(
 				folder,
 				renamed_from: None,
 				sure: true,
+				made: false,
 				note: None,
 			}));
 		}
@@ -644,6 +649,7 @@ fn find_budget_folder(
 				folder: chosen.folder,
 				renamed_from: None,
 				sure: false,
+				made: false,
 			}));
 		}
 		Choice::Nothing | Choice::Beside(_) if !create => return Ok(None),
@@ -657,6 +663,7 @@ fn find_budget_folder(
 			folder,
 			renamed_from: None,
 			sure: false,
+			made: true,
 		}));
 	}
 	Ok(Some(FoundFolder {
@@ -664,7 +671,27 @@ fn find_budget_folder(
 		folder,
 		renamed_from: None,
 		sure: true,
+		made: true,
 	}))
+}
+
+/// Removes `folder` when it holds nothing but its marker, so a run that made
+/// a folder and then wrote nothing into it leaves no empty folder behind.
+/// Without this, each failing run beside other marked folders would add one.
+fn remove_unused_folder(folder: &Path) -> bool {
+	let apple_double = format!("._{ID_MARKER}");
+	let Ok(entries) = fs::read_dir(folder) else {
+		return false;
+	};
+	let only_marker = entries.flatten().all(|entry| {
+		let name = entry.file_name();
+		name == ID_MARKER || name.to_str() == Some(apple_double.as_str())
+	});
+	if !only_marker {
+		return false;
+	}
+	let _ = fs::remove_file(folder.join(&apple_double));
+	fs::remove_file(folder.join(ID_MARKER)).is_ok() && fs::remove_dir(folder).is_ok()
 }
 
 /// A folder Veritas makes now holds nothing but what it writes, so on a
@@ -871,7 +898,8 @@ pub struct BackupResult {
 	/// Where the budget's folder was before this run followed the budget's
 	/// rename, so the shell moves the copies it remembers there along with it.
 	pub renamed_from: Option<PathBuf>,
-	/// The budget's folder this run used, when it found or made one.
+	/// The budget's folder this run used, when it found or made one. A folder
+	/// the run made and wrote nothing into is removed, and this is `None`.
 	pub folder: Option<PathBuf>,
 	/// `folder`, when it is surely the budget's, for the session to record.
 	pub record: Option<RecordedFolder>,
@@ -944,6 +972,7 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 	};
 	let folder = found.folder;
 	let sure = found.sure;
+	let made = found.made;
 	let mut result = BackupResult {
 		at: plan.at,
 		actual: None,
@@ -985,6 +1014,11 @@ fn write_both(plan: &BackupPlan) -> BackupResult {
 		}
 	}
 
+	if made && !result.wrote_anything() && remove_unused_folder(&folder) {
+		result.folder = None;
+		result.note = None;
+		return result;
+	}
 	if !sure {
 		return result;
 	}

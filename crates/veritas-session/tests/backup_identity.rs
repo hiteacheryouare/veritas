@@ -273,6 +273,43 @@ fn a_folder_moved_to_a_new_backup_folder_is_left_alone_and_a_new_one_carries_on(
 	assert_unchanged(&carried.join("Household"), &moved);
 }
 
+/// A run whose two writes both fail, as when the budget can't be copied out.
+fn back_up_failing(session: &mut NativeSession, on: &str) -> veritas_session::BackupResult {
+	let plan = session.start_backup(day(on), "Test Mac").unwrap();
+	std::fs::remove_file(&plan.copy).unwrap();
+	let result = run_backup(plan);
+	session.record_backup(result.clone());
+	result
+}
+
+#[test]
+fn a_run_beside_a_moved_folder_that_writes_nothing_leaves_no_empty_folder() {
+	let root = TempDir::new("backup-identity-beside-fails");
+	let backups = root.path().join("Backups");
+	std::fs::create_dir(&backups).unwrap();
+	let mut session = household(&root, &backups);
+	back_up_days(&mut session, "2026-11-01", "2026-12-10");
+	let carried = root.path().join("New Backups");
+	std::fs::create_dir(&carried).unwrap();
+	std::fs::rename(backups.join("Household"), carried.join("Household")).unwrap();
+	let moved = contents(&carried.join("Household"));
+	session.set_backup_folder(Some(carried.clone()));
+
+	for on in ["2026-12-11", "2026-12-12", "2026-12-13"] {
+		let failed = back_up_failing(&mut session, on);
+		assert!(failed.problem.is_some(), "{on}");
+		assert!(!failed.wrote_anything(), "{on}");
+		assert_eq!(entries(&carried), ["Household"], "{on}");
+		assert_eq!((failed.folder, failed.note), (None, None), "{on}");
+	}
+
+	let next = back_up(&mut session, "2026-12-14");
+	assert_eq!(next.problem, None);
+	assert_eq!(next.folder, Some(carried.join("Household 2")));
+	assert_eq!(entries(&carried), ["Household", "Household 2"]);
+	assert_unchanged(&carried.join("Household"), &moved);
+}
+
 #[test]
 fn two_folders_holding_the_last_backup_are_left_alone_and_a_new_one_carries_on() {
 	let root = TempDir::new("backup-identity-two-holders");
