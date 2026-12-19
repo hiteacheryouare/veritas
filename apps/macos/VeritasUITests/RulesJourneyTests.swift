@@ -152,7 +152,7 @@ final class RulesJourneyTests: XCTestCase {
 		openMenu(app, rule: "templated", item: "Edit…")
 		let editor = app.descendants(matching: .any)["sheet.ruleEditor"]
 		XCTAssertTrue(editor.waitForExistence(timeout: 5))
-		let template = editor.textFields["rule.actualRuns"].firstMatch
+		let template = editor.textViews["rule.actualRuns"].firstMatch
 		XCTAssertTrue(template.exists)
 		XCTAssertEqual(template.value as? String, "{{imported_payee}} via card")
 		XCTAssertTrue(editor.staticTexts["Veritas does not run this. Actual does."].exists)

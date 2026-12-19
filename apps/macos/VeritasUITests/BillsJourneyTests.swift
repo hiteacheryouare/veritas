@@ -141,7 +141,7 @@ final class BillsJourneyTests: XCTestCase {
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		let badge = sheet.staticTexts["billEditor.customRule"]
 		XCTAssertTrue(badge.exists)
-		XCTAssertEqual(badge.label, "Has settings Veritas can't edit. Kept in the export.")
+		XCTAssertEqual(badge.value as? String, "Has settings Veritas can't edit. Kept in the export.", "a Text's words are its value on macOS")
 		XCTAssertFalse(sheet.descendants(matching: .any)["billEditor.extras"].exists)
 	}
 
@@ -155,6 +155,10 @@ final class BillsJourneyTests: XCTestCase {
 		let resume = app.buttons["bill.rent.resume"]
 		XCTAssertTrue(resume.waitForExistence(timeout: 5), "paused bills move to their own section with Resume")
 		XCTAssertTrue(rent.label.contains("Paused"), rent.label)
+		for _ in 0..<6 where !resume.isHittable {
+			app.screen("bills").scroll(byDeltaX: 0, deltaY: -600)
+		}
+		XCTAssertTrue(resume.isHittable, "the paused section is at the end of the list, below a short window")
 		resume.click()
 		XCTAssertTrue(resume.waitForDisappearance())
 		XCTAssertTrue(waitUntil { rent.label.contains("next Dec 15") }, rent.label)

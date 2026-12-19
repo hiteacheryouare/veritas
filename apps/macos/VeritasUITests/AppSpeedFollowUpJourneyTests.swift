@@ -34,8 +34,8 @@ final class AppSpeedFollowUpJourneyTests: XCTestCase {
 		let picker = app.popUpButtons["settings.startScreen"]
 		XCTAssertTrue(picker.waitForExistence(timeout: 5))
 		picker.click()
-		XCTAssertTrue(app.menuItems["Bills"].exists)
-		XCTAssertFalse(app.menuItems["Goals"].exists)
+		XCTAssertTrue(picker.menuItems["Bills"].waitForExistence(timeout: 5))
+		XCTAssertFalse(picker.menuItems["Goals"].exists, "the Go menu in the menu bar still lists Goals, so look only in the picker")
 		app.typeKey(.escape, modifierFlags: [])
 	}
 
@@ -54,8 +54,13 @@ final class AppSpeedFollowUpJourneyTests: XCTestCase {
 	@MainActor
 	func testAnExplainerDrawsItsWholeText() {
 		let app = XCUIApplication.veritas(stub: "open", ["-experienceLevel", "new"])
-		let explainer = app.descendants(matching: .any)["explainer"].firstMatch
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		app.typeKey("6", modifierFlags: .command)
+		XCTAssertTrue(app.screen("forecast").waitForExistence(timeout: 5))
+		let explainer = app.descendants(matching: .any).matching(identifier: "explainer")
+			.matching(NSPredicate(format: "label BEGINSWITH %@", "The line is where")).firstMatch
 		XCTAssertTrue(explainer.waitForExistence(timeout: 10))
+		// About 250 characters of caption text can't fit on one line of a page about 1,000 points wide.
 		XCTAssertGreaterThan(explainer.frame.height, 20, "the text isn't clipped to a line")
 		attachScreenshot(of: app, named: "explainer")
 	}
@@ -68,7 +73,10 @@ final class AppSpeedFollowUpJourneyTests: XCTestCase {
 		let before = bills.frame
 		for key in ["2", "3", "1", "3"] {
 			app.typeKey(key, modifierFlags: .command)
-			XCTAssertEqual(bills.frame, before, "grievance 10: sidebar rows don't move or redraw on a page change")
+			// The current row's title is a weight heavier, so its width changes by a point; its place doesn't.
+			let after = bills.frame
+			XCTAssertEqual(after.origin, before.origin, "grievance 10: sidebar rows don't move on a page change")
+			XCTAssertEqual(after.height, before.height)
 		}
 		attachScreenshot(of: app, named: "sidebar-after-page-changes")
 	}
