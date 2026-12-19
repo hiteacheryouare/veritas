@@ -415,7 +415,10 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func setBackupFolder(_ folder: URL?) async throws {
 		let session = session
 		let path = folder?.path(percentEncoded: false)
-		try await gated { try session.setBackupFolder(folder: path) }
+		try await gated {
+			try session.setVolumeReader(reader: VolumeUUIDs())
+			try session.setBackupFolder(folder: path)
+		}
 	}
 
 	func backUpNow(today: String) async throws {
