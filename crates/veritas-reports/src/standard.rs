@@ -21,10 +21,24 @@ pub fn net_worth_by_month(
 	first: YearMonth,
 	last: YearMonth,
 ) -> Result<Vec<NetWorthPoint>, CoreError> {
+	net_worth_by_month_until(budget, classification, first, last, &|| false)
+}
+
+/// [`net_worth_by_month`], asking `stop` before each month.
+pub fn net_worth_by_month_until(
+	budget: &BudgetData,
+	classification: &Classification,
+	first: YearMonth,
+	last: YearMonth,
+	stop: &dyn Fn() -> bool,
+) -> Result<Vec<NetWorthPoint>, CoreError> {
 	let mut sums = BTreeMap::new();
 	let mut rows = classification.rows().iter().peekable();
 	let mut points = Vec::new();
 	for month in months(first, last)? {
+		if stop() {
+			return Err(CoreError::Cancelled);
+		}
 		let end = Period::month(month).last();
 		while let Some(row) = rows.next_if(|row| row.date <= end) {
 			add_to(&mut sums, row)?;
@@ -48,8 +62,24 @@ pub fn net_profit_by_month(
 	first: YearMonth,
 	last: YearMonth,
 ) -> Result<Vec<NetProfit>, CoreError> {
+	net_profit_by_month_until(budget, classification, first, last, &|| false)
+}
+
+/// [`net_profit_by_month`], asking `stop` before each month.
+pub fn net_profit_by_month_until(
+	budget: &BudgetData,
+	classification: &Classification,
+	first: YearMonth,
+	last: YearMonth,
+	stop: &dyn Fn() -> bool,
+) -> Result<Vec<NetProfit>, CoreError> {
 	months(first, last)?
 		.into_iter()
-		.map(|month| net_profit(budget, classification, Period::month(month)))
+		.map(|month| {
+			if stop() {
+				return Err(CoreError::Cancelled);
+			}
+			net_profit(budget, classification, Period::month(month))
+		})
 		.collect()
 }

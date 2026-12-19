@@ -50,6 +50,7 @@ fn setup(label: &str) -> Setup {
 	let backups = root.path().join("Backups");
 	std::fs::create_dir(&backups).unwrap();
 	session.set_backup_folder(Some(backups.clone()));
+	session.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 	Setup {
 		root,
 		backups,
@@ -126,11 +127,16 @@ fn a_run_writes_the_zip_and_a_copy_of_the_document_into_the_budgets_folder() {
 	assert_eq!(session.last_backup().unwrap().document, result.document);
 	let zip = std::fs::read(folder.join("2026-12-14-Household.zip")).unwrap();
 	assert_eq!(&zip[..2], b"PK");
+	let left = entries(root.path().join("budget").as_path());
 	assert!(
-		entries(root.path().join("budget").as_path())
-			.iter()
-			.all(|entry| !entry.contains("backup") && !entry.ends_with(".partial")),
-		"nothing is left in the working copy's folder"
+		left.iter()
+			.all(|entry| entry == veritas_session::BACKUP_FOLDER_ID_FILE
+				|| (!entry.contains("backup") && !entry.ends_with(".partial"))),
+		"nothing is left in the working copy's folder but the folder it recorded: {left:?}"
+	);
+	assert!(
+		left.iter()
+			.any(|entry| entry == veritas_session::BACKUP_FOLDER_ID_FILE)
 	);
 }
 
@@ -243,6 +249,7 @@ fn a_failed_self_check_writes_no_zip_but_still_writes_the_document_copy() {
 	drop(conn);
 	let mut session = NativeSession::open(&dir, SessionOptions::default()).unwrap();
 	session.set_backup_folder(Some(backups.clone()));
+	session.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 
 	let result = back_up(&mut session, "2026-12-14");
 
@@ -297,9 +304,15 @@ fn old_backups_are_pruned_after_a_run_and_other_files_never_are() {
 		name: _,
 	} = setup("daily-prune");
 	let id = session.document_header().unwrap().budget_id;
-	let folder = veritas_session::budget_folder(&backups, "Household", &id, true)
-		.unwrap()
-		.unwrap();
+	let folder = veritas_session::budget_folder(
+		&backups,
+		"Household",
+		&id,
+		&veritas_session::Volume::Unnamed,
+		true,
+	)
+	.unwrap()
+	.unwrap();
 	let mut stale = Vec::new();
 	for offset in 0..60u32 {
 		let date = day("2026-10-01") + chrono::Days::new(u64::from(offset));
@@ -345,6 +358,7 @@ fn a_missing_backup_folder_is_reported_and_nothing_is_created() {
 	} = setup("daily-missing");
 	let gone = root.path().join("Disconnected");
 	session.set_backup_folder(Some(gone.clone()));
+	session.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 
 	let plan = session.start_backup(day("2026-12-14"), "Test Mac").unwrap();
 	let result = run_backup(plan);
@@ -372,6 +386,7 @@ fn two_budgets_with_one_name_keep_to_their_own_folders() {
 	.unwrap();
 	other.set_budget_name("Household").unwrap();
 	other.set_backup_folder(Some(backups.clone()));
+	other.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 
 	back_up(&mut session, "2026-12-14");
 	back_up(&mut other, "2026-12-14");
@@ -411,6 +426,9 @@ fn marker_id(folder: &Path) -> String {
 }
 
 fn hidden_leftovers(dir: &Path) -> Vec<String> {
+	if !dir.is_dir() {
+		return Vec::new();
+	}
 	entries(dir)
 		.into_iter()
 		.filter(|file| file.ends_with(".partial"))
@@ -439,6 +457,7 @@ fn a_backup_folder_shared_with_the_users_files_and_look_alike_budgets_keeps_them
 		.unwrap();
 		other.set_budget_name(name).unwrap();
 		other.set_backup_folder(Some(backups.clone()));
+		other.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 		budgets.push(other);
 	}
 	budgets[0].set_budget_name("Home").unwrap();
@@ -612,7 +631,9 @@ fn two_windows_first_backing_up_two_budgets_with_one_name_at_once_keep_them_apar
 		let shared = backups.join(format!("attempt {attempt}"));
 		std::fs::create_dir(&shared).unwrap();
 		session.set_backup_folder(Some(shared.clone()));
+		session.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 		other.set_backup_folder(Some(shared.clone()));
+		other.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 		let plans = [
 			session.start_backup(day("2026-12-14"), "Test Mac").unwrap(),
 			other.start_backup(day("2026-12-14"), "Test Mac").unwrap(),
@@ -671,6 +692,7 @@ fn back_up_a_day_at_a_time_until_killed() {
 	let dir = PathBuf::from(dir);
 	let mut session = NativeSession::open(&dir.join("budget"), SessionOptions::default()).unwrap();
 	session.set_backup_folder(Some(dir.join("Backups")));
+	session.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 	let mut today = day(&std::env::var(KILL_FIRST_DAY).unwrap());
 	say("ready");
 	loop {
@@ -739,13 +761,39 @@ impl HelperEvents {
 	}
 
 	fn wait(&self, events: &std::sync::mpsc::Receiver<()>, failure: &str) {
-		assert!(
-			events
-				.recv_timeout(std::time::Duration::from_secs(60))
-				.is_ok(),
-			"{failure}"
-		);
+		assert!(events.recv_timeout(HELPER_WAIT).is_ok(), "{failure}");
 	}
+}
+
+/// How long a step of the helper may take before the test gives up. Only a
+/// failure waits this long, so it allows for a machine running every other
+/// test and two builds at once.
+const HELPER_WAIT: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// Kills the helper the moment a temporary file it hasn't left before
+/// shows up in `dir`, so the kill lands mid-write however loaded the
+/// machine is. Returns the days it finished, and whether a new temporary
+/// file was still there after the kill (the write could finish in between).
+fn kill_once_a_write_begins(
+	run_dir: &Path,
+	first_day: NaiveDate,
+	dir: &Path,
+) -> (Vec<NaiveDate>, bool) {
+	let before = hidden_leftovers(dir);
+	let fresh = |names: Vec<String>| names.into_iter().any(|name| !before.contains(&name));
+	let done = run_helper_and_kill(run_dir, first_day, |events| {
+		events.ready();
+		let deadline = std::time::Instant::now() + HELPER_WAIT;
+		while !fresh(hidden_leftovers(dir)) {
+			assert!(
+				std::time::Instant::now() < deadline,
+				"no write began in {}",
+				dir.display()
+			);
+			std::thread::sleep(std::time::Duration::from_micros(100));
+		}
+	});
+	(done, fresh(hidden_leftovers(dir)))
 }
 
 fn run_helper_and_kill(
@@ -885,6 +933,7 @@ fn a_backup_killed_at_any_moment_never_leaves_a_half_file_that_counts_as_a_backu
 	let mut session =
 		NativeSession::open(&root.path().join("budget"), SessionOptions::default()).unwrap();
 	session.set_backup_folder(Some(backups.clone()));
+	session.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 	assert!(session.backup_is_due(first_day).unwrap());
 	let result = back_up(&mut session, &first_day.format("%Y-%m-%d").to_string());
 	assert_eq!(result.problem, None);
@@ -907,23 +956,19 @@ fn a_backup_cut_short_leaves_no_temporary_files_once_a_later_run_is_done() {
 	drop(session);
 	let working = root.path().join("budget");
 	let folder = backups.join("Household");
-	let mut moments = Moments(0x1eff_0e75);
-	let (done, window) = time_a_finished_day(root.path(), day("2026-01-01"));
-	let mut first_day = next_first_day(&done, day("2026-01-01"));
-	let (mut cut_short_in_working, mut cut_short_in_folder) = (false, false);
-	for _ in 0..40 {
-		let done = back_up_and_kill(root.path(), first_day, moments.next_delay(window));
-		first_day = next_first_day(&done, first_day);
-		cut_short_in_working |= !hidden_leftovers(&working).is_empty();
-		cut_short_in_folder |= folder.is_dir() && !hidden_leftovers(&folder).is_empty();
-		if cut_short_in_working && cut_short_in_folder {
-			break;
+	let mut first_day = day("2026-01-01");
+	for dir in [&working, &folder] {
+		let mut cut_short = false;
+		for _ in 0..20 {
+			let (done, left) = kill_once_a_write_begins(root.path(), first_day, dir);
+			first_day = next_first_day(&done, first_day);
+			if left {
+				cut_short = true;
+				break;
+			}
 		}
+		assert!(cut_short, "no kill landed mid-write in {}", dir.display());
 	}
-	assert!(
-		cut_short_in_working && cut_short_in_folder,
-		"no kill landed mid-write in both places"
-	);
 	for dir in [&working, &folder] {
 		for file in hidden_leftovers(dir) {
 			support::age_file(&dir.join(file), std::time::Duration::from_secs(2 * 60 * 60));
@@ -932,6 +977,7 @@ fn a_backup_cut_short_leaves_no_temporary_files_once_a_later_run_is_done() {
 
 	let mut session = NativeSession::open(&working, SessionOptions::default()).unwrap();
 	session.set_backup_folder(Some(backups.clone()));
+	session.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 	let later = first_day.checked_add_days(chrono::Days::new(3)).unwrap();
 	assert_eq!(
 		back_up(&mut session, &later.format("%Y-%m-%d").to_string()).problem,
@@ -956,6 +1002,7 @@ fn asking_whether_a_backup_is_due_reads_the_session_and_leaves_the_folder_to_the
 		name: _,
 	} = setup("daily-probe");
 	session.set_backup_folder(Some(backups.join("not there")));
+	session.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 
 	let probe = session.backup_probe().unwrap().unwrap();
 
@@ -1217,6 +1264,7 @@ fn a_budgets_own_folder_inside_another_budgets_folder_or_on_the_default_prunes_o
 		let today = today.format("%Y-%m-%d").to_string();
 		for (budget, folder) in &mut budgets {
 			budget.set_backup_folder(Some(folder.clone()));
+			budget.set_volume_ids(Some(std::sync::Arc::new(support::ByDevice)));
 			assert_eq!(back_up(budget, &today).problem, None, "{today}");
 		}
 	}

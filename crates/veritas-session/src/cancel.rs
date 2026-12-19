@@ -37,7 +37,9 @@ impl CancelToken {
 		self.cancelled.load(Ordering::SeqCst)
 	}
 
-	pub(crate) fn check(&self) -> Result<(), CoreError> {
+	/// Whether to stop, counted in [`Self::checks_made`]: work calls this
+	/// as it goes.
+	pub fn check(&self) -> Result<(), CoreError> {
 		let made = self.checks.fetch_add(1, Ordering::SeqCst);
 		if self.cancel_after.is_some_and(|limit| made >= limit) {
 			self.cancel();

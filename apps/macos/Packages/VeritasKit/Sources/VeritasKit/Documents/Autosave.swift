@@ -55,7 +55,7 @@ public actor Autosave {
 	private let saver: DocumentSaver
 	private let clock: SaveClock
 	private var schedule = SaveSchedule()
-	private var timer: Task<Void, Never>?
+	private(set) var timer: Task<Void, Never>?
 	/// The save running now. Only one runs at a time.
 	private var running: Task<SaveOutcome, Never>?
 	private let reported: @Sendable (SaveOutcome, DocumentNotice?) -> Void
@@ -170,16 +170,18 @@ public actor Autosave {
 		let clock = clock
 		timer = Task { [weak self] in
 			try? await clock.sleep(due)
-			guard !Task.isCancelled else { return }
 			await self?.fire()
 		}
 	}
 
 	/// A save already running reschedules once it lands, so the timer never
-	/// starts a second one beside it.
+	/// starts a second one beside it. The timer may be cancelled between its
+	/// sleep and this call, by a reschedule or by `closeOut`; both run on
+	/// this actor, so asking here can't miss one.
 	private func fire() async {
+		guard !Task.isCancelled else { return }
 		timer = nil
-		guard !finished, schedule.hasUnsaved, running == nil else { return }
+		guard schedule.hasUnsaved, running == nil else { return }
 		await saveNow()
 	}
 }

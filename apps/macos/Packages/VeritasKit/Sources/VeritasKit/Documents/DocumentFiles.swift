@@ -37,7 +37,10 @@ public protocol DocumentFiles: Sendable {
 	/// Inside one coordinated write with `.forReplacing`: runs `check` on the
 	/// URL the coordinator gives, then swaps `temp` in with `replaceItemAt`,
 	/// or moves it there when nothing is there yet.
-	func replace(_ url: URL, with temp: URL, check: (URL) throws -> Void) throws
+	/// Swaps `temp` in at `url` inside one coordinated write. Whether a file
+	/// is there is decided once and handed to `check`, so a file that arrives
+	/// after the check is never replaced: the move refuses it instead.
+	func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws
 	/// The header of a file the caller already coordinates, read directly.
 	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck
 	func remove(_ url: URL)
@@ -137,13 +140,14 @@ public struct SystemDocumentFiles: DocumentFiles {
 		try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
 	}
 
-	public func replace(_ url: URL, with temp: URL, check: (URL) throws -> Void) throws {
+	public func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws {
 		var coordinationError: NSError?
 		var inner: (any Error)?
 		NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { writable in
 			do {
-				try check(writable)
-				if FileManager.default.fileExists(atPath: writable.path(percentEncoded: false)) {
+				let exists = FileManager.default.fileExists(atPath: writable.path(percentEncoded: false))
+				try check(writable, exists)
+				if exists {
 					_ = try FileManager.default.replaceItemAt(writable, withItemAt: temp, backupItemName: nil, options: [])
 				} else {
 					try FileManager.default.moveItem(at: temp, to: writable)

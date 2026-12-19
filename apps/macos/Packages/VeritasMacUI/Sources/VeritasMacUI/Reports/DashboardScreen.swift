@@ -700,7 +700,7 @@ struct WidgetBody: View {
 			CrossoverChart(points: points, crossover: crossover, filtered: card.isFiltered, format: format, expanded: expanded)
 		case .budgetAnalysis(_, _, let months, _, _, _, _):
 			BudgetAnalysisChart(months: months, format: format, showsBalance: card.config.showBalance != false, expanded: expanded)
-		case .ageOfMoney(_, _, _, let points, _, _, _):
+		case .ageOfMoney(_, _, let granularity, let points, _, _, _):
 			Chart(Array(points.enumerated()), id: \.offset) { index, point in
 				AreaMark(x: .value("Period", index), y: .value("Days", point.days))
 					.interpolationMethod(.monotone)
@@ -710,7 +710,7 @@ struct WidgetBody: View {
 					.foregroundStyle(Color.moneyAvailable)
 			}
 			.chartXAxis {
-				if expanded { indexAxis(points.map(\.period)) }
+				if expanded { indexAxis(points.map { CardWords.agePeriod($0.period, granularity: granularity) }) }
 			}
 			.chartYAxis {
 				if expanded {
@@ -1208,7 +1208,7 @@ private struct ForecastChart: View {
 			}
 		}
 		.chartXAxis {
-			if expanded { indexAxis(dates) }
+			if expanded { indexAxis(dates.map(CardWords.axisDay)) }
 		}
 		.chartYAxis {
 			if expanded { moneyAxis(format) }

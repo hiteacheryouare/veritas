@@ -15,7 +15,7 @@ struct ReportCover {
 	var exported = AppClock.shared.now
 
 	var exportedDay: String {
-		exported.formatted(date: .long, time: .omitted)
+		DatePreferences.long(exported)
 	}
 }
 

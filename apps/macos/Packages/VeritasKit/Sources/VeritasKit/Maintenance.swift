@@ -6,12 +6,15 @@ public struct BackupStatus: Hashable, Sendable {
 	public let lastAt: Date?
 	public let lastFile: String?
 	public let lastProblem: String?
+	/// About a run that went through, such as several folders holding the budget's backups.
+	public let lastNote: String?
 
-	public init(folder: URL?, lastAt: Date?, lastFile: String?, lastProblem: String?) {
+	public init(folder: URL?, lastAt: Date?, lastFile: String?, lastProblem: String?, lastNote: String? = nil) {
 		self.folder = folder
 		self.lastAt = lastAt
 		self.lastFile = lastFile
 		self.lastProblem = lastProblem
+		self.lastNote = lastNote
 	}
 
 	public static let none = BackupStatus(folder: nil, lastAt: nil, lastFile: nil, lastProblem: nil)

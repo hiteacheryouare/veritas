@@ -11,10 +11,10 @@ use chrono::NaiveDate;
 use serde_json::{Value, json};
 use support::actual::{fixture, oracle};
 use support::*;
-use veritas_domain::{BudgetData, CustomReportId, CustomReportRow, Money};
+use veritas_domain::{BudgetData, CoreError, CustomReportId, CustomReportRow, Money};
 use veritas_reports::{
 	BalanceType, CustomReport, GroupBy, Json, QueryRow, SortBy, WidgetContent, WidgetType,
-	dashboards, evaluate_report, place_widget, report_range, report_rows,
+	dashboards, evaluate_report, evaluate_report_until, place_widget, report_range, report_rows,
 };
 
 const ORACLE_TODAY: &str = "2026-11-09";
@@ -835,6 +835,25 @@ fn r_rep_4_quarterly_rolls_months_up_into_quarters() {
 	};
 	let quarterly = evaluate_report(&budget, &report("Quarterly"), today(), 0).unwrap();
 	let monthly = evaluate_report(&budget, &report("Monthly"), today(), 0).unwrap();
+
+	let asked = std::cell::Cell::new(0);
+	let stop_on_third = || {
+		asked.set(asked.get() + 1);
+		asked.get() >= 3
+	};
+	assert!(
+		matches!(
+			evaluate_report_until(&budget, &report("Monthly"), today(), 0, &stop_on_third),
+			Err(CoreError::Cancelled)
+		),
+		"a closing window's cancel stops a report part way through"
+	);
+	assert_eq!(asked.get(), 3, "it stops at the first check that says so");
+	let never = || false;
+	assert_eq!(
+		evaluate_report_until(&budget, &report("Monthly"), today(), 0, &never).unwrap(),
+		monthly
+	);
 
 	let keys: Vec<&str> = quarterly
 		.intervals

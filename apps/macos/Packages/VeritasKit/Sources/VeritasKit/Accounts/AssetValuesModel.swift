@@ -319,7 +319,6 @@ public final class ValuedAccountsModel {
 /// The register's date words, shared by Kit models that write a date into a line.
 public enum RegisterDates {
 	public static func full(_ date: String) -> String {
-		guard let value = CivilDate.date(date) else { return date }
-		return value.formatted(.dateTime.month(.abbreviated).day().year())
+		CivilDate.date(date) == nil ? date : DatePreferences.text(civil: date)
 	}
 }

@@ -60,6 +60,18 @@ public enum DocumentWords {
 
 	public static let stillOpen = "This budget is open in a window. Close it first."
 
+	public static func saveAsOverAVersion(_ file: String, name: String) -> String {
+		"\(file) holds a version of \(name), so Veritas won't save over it. Choose another name."
+	}
+
+	public static func saveAsOverUnreadable(_ file: String, name: String) -> String {
+		"Veritas can't read \(file). It may be a version of \(name) that hasn't finished syncing, so Veritas won't save over it. Choose another name."
+	}
+
+	public static func saveAsChanged(_ file: String) -> String {
+		"\(file) changed while Veritas was saving, so it wasn't saved over. Choose Save As again."
+	}
+
 	public static let backupWhileOpenElsewhere = "Another Mac has this budget open. Back it up from that Mac."
 
 	public static func unsavedWork(_ name: String) -> String {

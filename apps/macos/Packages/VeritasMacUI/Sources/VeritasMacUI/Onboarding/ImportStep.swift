@@ -19,6 +19,12 @@ struct ImportStep: View {
 					count(found.bills, OnboardingWords.Import.bills, id: "bills")
 				}
 				.frame(maxWidth: 480)
+			} else {
+				SaysText(isYnab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title)
+				dropZone
+			}
+		} actions: {
+			if flow.found != nil {
 				HStack(spacing: Spacing.s3) {
 					Button(OnboardingWords.Import.confirm, action: advance)
 						.primaryAction()
@@ -30,10 +36,6 @@ struct ImportStep: View {
 					.controlSize(.large)
 					.accessibilityIdentifier("onboarding.import.another")
 				}
-				.padding(.top, Spacing.s2)
-			} else {
-				SaysText(isYnab ? OnboardingWords.Import.ynabTitle : OnboardingWords.Import.title)
-				dropZone
 			}
 		}
 	}

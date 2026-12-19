@@ -99,25 +99,29 @@ public struct DocumentBinding: Codable, Hashable, Sendable, Identifiable {
 		setAside?.contains(generation) == true
 	}
 
-	/// A backup wrote a copy under `generation` on `day` into `folder`. It
+	/// A backup ran on `day` in `folder`. A copy it wrote under `generation`
 	/// replaces that day's copy in that folder, and the copies the run's
 	/// pruning deleted are forgotten, so the memory follows what the tiers
 	/// keep (a monthly backup stays for a year or more) and not a count of runs.
-	/// A folder beside `folder` is that budget's folder from before a rename,
-	/// whose files were renamed into this one, so its marks move here.
-	public mutating func rememberBackup(generation: String, day: String, folder: String, pruned: [String]) {
-		let root = URL(filePath: folder).deletingLastPathComponent().path(percentEncoded: false)
+	/// `renamedFrom` is the folder the run renamed to `folder` when it
+	/// followed the budget's rename: its marks move with it, and no other
+	/// folder's do, so a Finder duplicate of the folder keeps its own.
+	public mutating func rememberBackup(generation: String?, day: String, folder: String, renamedFrom: String? = nil, pruned: [String]) {
+		let folder = BackupMark.folderKey(folder)
+		let renamedFrom = renamedFrom.map(BackupMark.folderKey)
 		var marks = (backups ?? []).map { mark in
 			var mark = mark
-			if mark.folder != folder, URL(filePath: mark.folder).deletingLastPathComponent().path(percentEncoded: false) == root {
+			if let renamedFrom, BackupMark.folderKey(mark.folder) == renamedFrom {
 				mark.folder = folder
 			}
 			return mark
 		}
 		marks = marks.filter { mark in
-			!(mark.folder == folder && (mark.day == day || pruned.contains(mark.day)))
+			!(BackupMark.folderKey(mark.folder) == folder && (pruned.contains(mark.day) || (generation != nil && mark.day == day)))
 		}
-		marks.append(BackupMark(day: day, folder: folder, generation: generation))
+		if let generation {
+			marks.append(BackupMark(day: day, folder: folder, generation: generation))
+		}
 		marks.sort { ($0.day, $0.folder) > ($1.day, $1.folder) }
 		backups = Array(marks.prefix(Self.backupMemory))
 	}
@@ -134,6 +138,11 @@ public struct BackupMark: Codable, Hashable, Sendable {
 	public var generation: String
 
 	var key: String { "\(folder)|\(day)|\(generation)" }
+
+	/// One spelling per folder, whether the path came from the core or from a URL.
+	static func folderKey(_ path: String) -> String {
+		URL(filePath: path, directoryHint: .isDirectory).standardizedFileURL.path(percentEncoded: false)
+	}
 
 	public init(day: String, folder: String, generation: String) {
 		self.day = day
@@ -236,20 +245,36 @@ public struct BindingStore: Sendable {
 		OpenWorkingCopies.leave(folder(for: id))
 	}
 
-	/// Remembers a backup in the binding, for a window that has no saver,
-	/// such as a read-only one.
-	func rememberBackup(id: String, generation: String, day: String, folder: String, pruned: [String]) {
+	/// Remembers a backup in the binding for a working copy no window of
+	/// this app has open for writing, such as a tracking budget's: with no
+	/// saver, nothing else writes this binding.
+	func rememberBackup(id: String, generation: String?, day: String, folder: String, renamedFrom: String?, pruned: [String]) {
 		exclusively(id: id) {
 			guard var binding = binding(id: id) else { return }
-			Self.beforeRecordingBackup.value?(root)
-			binding.rememberBackup(generation: generation, day: day, folder: folder, pruned: pruned)
+			binding.rememberBackup(generation: generation, day: day, folder: folder, renamedFrom: renamedFrom, pruned: pruned)
 			try? save(binding)
 		}
 	}
 
-	/// Tests only: runs once a read-only window has read the binding to
-	/// record a backup, before it writes the binding back.
-	static let beforeRecordingBackup = Locked<(@Sendable (URL) -> Void)?>(nil)
+	/// The saver of a working copy a window of this app has open for
+	/// writing. A read-only window of the same budget records its backups
+	/// through it, so only the window holding the lock writes the binding.
+	func writer(id: String) -> DocumentSaver? {
+		Self.writers.value[folder(for: id).standardizedFileURL.path(percentEncoded: false)]?.saver
+	}
+
+	func enterWriter(id: String, _ saver: DocumentSaver) {
+		Self.writers.update { $0[folder(for: id).standardizedFileURL.path(percentEncoded: false)] = WeakSaver(saver: saver) }
+	}
+
+	func leaveWriter(id: String, _ saver: DocumentSaver) {
+		Self.writers.update { writers in
+			let key = folder(for: id).standardizedFileURL.path(percentEncoded: false)
+			if writers[key]?.saver === saver { writers[key] = nil }
+		}
+	}
+
+	private static let writers = Locked<[String: WeakSaver]>([:])
 
 	/// Every read-then-write of a binding in this app runs under its working
 	/// copy's lock, so a read-only window recording a backup never writes
@@ -325,6 +350,10 @@ public enum DeviceName {
 	public static var current: String {
 		(SCDynamicStoreCopyComputerName(nil, nil) as String?) ?? "Mac"
 	}
+}
+
+private struct WeakSaver: @unchecked Sendable {
+	weak var saver: DocumentSaver?
 }
 
 /// The windows of this process that have a working copy open. A read-only

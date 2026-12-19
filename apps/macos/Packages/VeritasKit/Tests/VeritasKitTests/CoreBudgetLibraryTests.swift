@@ -266,19 +266,13 @@ struct CoreBudgetLibraryTests {
 		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 5_000), loan: nil)
 		#expect(try header(of: file).generation == created.generation, "not saved the moment it changed")
 		let autosave = try #require(session.document?.autosave)
-		for _ in 0..<200 where !(await autosave.hasUnsaved) {
-			try await Task.sleep(for: .milliseconds(10))
-		}
+		await eventually { await autosave.hasUnsaved }
 		clock.advance(by: .milliseconds(1_500))
 		try await Task.sleep(for: .milliseconds(300))
 		#expect(try header(of: file).generation == created.generation, "not before 2 quiet seconds")
 		clock.advance(by: .seconds(1))
-		var saved = false
-		for _ in 0..<200 where !saved {
-			try await Task.sleep(for: .milliseconds(25))
-			saved = try header(of: file).generation != created.generation
-		}
-		#expect(saved, "saved once 2 seconds passed after the last commit")
+		try await eventually { try header(of: file).generation != created.generation }
+		#expect(try header(of: file).generation != created.generation, "saved once 2 seconds passed after the last commit")
 		await session.close()
 	}
 
@@ -586,13 +580,9 @@ struct CoreBudgetLibraryTests {
 		files.beforeWrite = { Thread.sleep(forTimeInterval: 0.6) }
 		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 0), loan: nil)
 		let autosave = try #require(session.document?.autosave)
-		for _ in 0..<200 where !(await autosave.hasUnsaved) {
-			try await Task.sleep(for: .milliseconds(10))
-		}
+		await eventually { await autosave.hasUnsaved }
 		clock.advance(by: .seconds(3))
-		for _ in 0..<100 where files.writes < 2 {
-			try await Task.sleep(for: .milliseconds(50))
-		}
+		await eventually { files.writes >= 2 }
 		try #require(files.writes == 2, "the timed save started")
 		_ = try await session.createAccount(NewAccount(name: "Holiday", kind: .checking, startingBalance: 0), loan: nil)
 		await session.close()
@@ -893,6 +883,7 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	private let trashFolder: URL?
 	private var _beforeSwap: (() throws -> Void)?
 	private var _afterSwap: (() throws -> Void)?
+	private var _afterCheck: (() throws -> Void)?
 	private var _beforeWrite: (() -> Void)?
 	private var _servedCopy: Data?
 	private var _writes = 0
@@ -913,6 +904,11 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	var afterSwap: (() throws -> Void)? {
 		get { lock.withLock { _afterSwap } }
 		set { lock.withLock { _afterSwap = newValue } }
+	}
+	/// Runs inside the coordinated write, after the save's own check and before the swap.
+	var afterCheck: (() throws -> Void)? {
+		get { lock.withLock { _afterCheck } }
+		set { lock.withLock { _afterCheck = newValue } }
 	}
 	/// Runs as a save starts, before the working copy is written.
 	var beforeWrite: (() -> Void)? {
@@ -972,8 +968,8 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 		get { lock.withLock { _afterHeader } }
 		set { lock.withLock { _afterHeader = newValue } }
 	}
-	/// A header read of `file` reads `bytes` instead: the file as it was
-	/// before a save that has since landed.
+	/// The next header read of `file` reads `bytes` instead: the file as it
+	/// was before a save that has since landed.
 	var headerAsOf: (file: URL, bytes: Data)? {
 		get { lock.withLock { _headerAsOf } }
 		set { lock.withLock { _headerAsOf = newValue } }
@@ -986,7 +982,11 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 
 	func readHeader(at url: URL) throws -> DocumentCheck {
 		beforeHeader?(url)
-		if let stale = headerAsOf, DocumentOpening.sameFile(url, stale.file) {
+		let stale = lock.withLock {
+			defer { if let file = _headerAsOf?.file, DocumentOpening.sameFile(url, file) { _headerAsOf = nil } }
+			return _headerAsOf
+		}
+		if let stale, DocumentOpening.sameFile(url, stale.file) {
 			let earlier = URL.temporaryDirectory.appending(path: "header-\(UUID().uuidString).veritas")
 			defer { try? FileManager.default.removeItem(at: earlier) }
 			try stale.bytes.write(to: earlier)
@@ -1004,9 +1004,13 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck { try system.uncoordinatedHeader(at: url) }
 	func remove(_ url: URL) { system.remove(url) }
 
-	func replace(_ url: URL, with temp: URL, check: (URL) throws -> Void) throws {
+	func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws {
 		try fault(beforeSwap)
-		try system.replace(url, with: temp, check: check)
+		let afterCheck = afterCheck
+		try system.replace(url, with: temp) { writable, exists in
+			try check(writable, exists)
+			try afterCheck?()
+		}
 		lock.withLock { _swaps += 1 }
 		try fault(afterSwap)
 	}

@@ -303,6 +303,50 @@ final class PreferencesAcrossLaunchesTests: XCTestCase {
 		}
 	}
 
+	func testTheDateFormatWritesReportAxesStatementsAndPdfsItsWay() throws {
+		let suite = "preferences-dates-\(UUID().uuidString)"
+		let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+		let saved = AppPreferences.store
+		AppPreferences.store = defaults
+		defer {
+			AppPreferences.store = saved
+			defaults.removePersistentDomain(forName: suite)
+		}
+		var gregorian = Calendar(identifier: .gregorian)
+		gregorian.locale = Locale(identifier: "en_US")
+		XCTAssertEqual(ReportPeriod.interval("2026-06-03"), DatePreferences.Format.system.text(year: 2026, month: 6, day: 3, withYear: false))
+
+		defaults.set(DatePreferences.Format.dayMonthYear.rawValue, forKey: DatePreferences.formatKey)
+		XCTAssertEqual(ReportPeriod.interval("2026-06-03"), "03/06")
+		XCTAssertEqual(ReportPeriod.interval("2026-06"), "Jun", "a month has no day to order")
+		XCTAssertEqual(ReportPeriod.intervals(["2025-06-03", "2026-06-03"]), ["03/06/2025", "03/06/2026"], "a repeated day names its year")
+		XCTAssertEqual(CardWords.axisDay("2026-11-30"), "30/11")
+		XCTAssertEqual(CardWords.agePeriod("2026-11-01", granularity: .monthly), "Nov")
+		XCTAssertEqual(CardWords.agePeriod("2026-11-09", granularity: .weekly), "09/11")
+		XCTAssertEqual(CardWords.day("2026-11-30"), "30/11/2026")
+		XCTAssertEqual(StatementsModel.date("2026-11-30", style: .wide), "30/11/2026")
+		let pharmacy = TaxDetailRow(
+			transactionId: "pharmacy", parentId: nil, date: "2027-03-14", bucket: .medical, fromTag: true, amount: -3_000, counted: 3_000,
+			category: nil, accountName: "Visa", payee: "Pharmacy", categoryLabels: nil, notes: "", conflicting: []
+		)
+		XCTAssertEqual(TaxDocument.row(pharmacy, amount: 3_000, format: MoneyFormat()).date, "14/03/2027", "the tax PDF's rows")
+		XCTAssertEqual(DatePreferences.long(try XCTUnwrap(CivilDate.date("2026-11-30", calendar: gregorian)), calendar: gregorian), "30/11/2026")
+		XCTAssertEqual(RegisterDates.full("2026-11-30"), "30/11/2026", "a register line")
+		let days = (1...31).map { day in
+			CalendarDayCell(date: String(format: "2026-03-%02d", day), income: day == 14 ? 5_000 : 0, expense: 0, incomeSize: day == 14 ? 100 : 0, expenseSize: 0)
+		}
+		let grid = CalendarCardGrid(
+			month: CalendarCardMonth(start: "2026-03-01", end: "2026-03-31", days: days, totalIncome: 5_000, totalExpense: 0), format: MoneyFormat(), calendar: gregorian
+		)
+		let payday = try XCTUnwrap(grid.cells.first { $0.id == "2026-03-14" })
+		XCTAssertEqual(payday.accessibilityLabel, "14/03/2026", "the calendar card's days")
+		XCTAssertEqual(payday.help?.split(separator: "\n").first, "14/03")
+
+		defaults.set(DatePreferences.Format.yearMonthDay.rawValue, forKey: DatePreferences.formatKey)
+		XCTAssertEqual(ReportPeriod.interval("2026-06-03"), "2026-06-03")
+		XCTAssertEqual(StatementsModel.date("2026-11-30", style: .abbreviated), "2026-11-30")
+	}
+
 	@MainActor
 	func testTheWeekStartSettingLaysOutTheCalendarCard() async throws {
 		try await withPreferences([DatePreferences.weekStartKey: DatePreferences.WeekStart.monday.rawValue]) { _ in
