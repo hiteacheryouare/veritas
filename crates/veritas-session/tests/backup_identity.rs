@@ -108,34 +108,81 @@ struct Drive {
 impl Drive {
 	fn new(scratch: &Path, label: &str) -> Drive {
 		let image = scratch.join(format!("{label}.dmg"));
-		let made = std::process::Command::new("hdiutil")
-			.args([
+		hdiutil(
+			&[
 				"create", "-quiet", "-size", "64m", "-fs", "APFS", "-volname", label, "-o",
-			])
-			.arg(&image)
-			.status()
-			.unwrap();
-		assert!(made.success());
+			],
+			&[&image],
+		);
 		let mount = scratch.join(label);
 		std::fs::create_dir(&mount).unwrap();
-		let attached = std::process::Command::new("hdiutil")
-			.args(["attach", "-quiet", "-nobrowse", "-noverify", "-mountpoint"])
-			.arg(&mount)
-			.arg(&image)
-			.status()
-			.unwrap();
-		assert!(attached.success());
+		hdiutil(
+			&["attach", "-quiet", "-nobrowse", "-noverify", "-mountpoint"],
+			&[&mount, &image],
+		);
 		Drive { image, mount }
 	}
 }
 
 impl Drop for Drive {
 	fn drop(&mut self) {
-		let _ = std::process::Command::new("hdiutil")
-			.args(["detach", "-quiet", "-force"])
-			.arg(&self.mount)
-			.status();
+		detach(&self.mount);
 		let _ = std::fs::remove_file(&self.image);
+	}
+}
+
+/// Runs `hdiutil`, and fails with what it said. `-quiet` is left off, since
+/// it hides the reason too. A busy disk system, or a failure with no reason,
+/// is tried again: up to 3 times in all.
+fn hdiutil(args: &[&str], paths: &[&Path]) {
+	if let Err(failure) = try_hdiutil(args, paths) {
+		panic!("{failure}");
+	}
+}
+
+fn try_hdiutil(args: &[&str], paths: &[&Path]) -> Result<(), String> {
+	const TRIES: u32 = 3;
+	let args: Vec<&str> = args
+		.iter()
+		.copied()
+		.filter(|arg| *arg != "-quiet")
+		.collect();
+	let mut attempt = 1;
+	loop {
+		let output = std::process::Command::new("hdiutil")
+			.args(&args)
+			.args(paths)
+			.output()
+			.map_err(|error| format!("hdiutil {args:?} {paths:?} didn't start: {error}"))?;
+		if output.status.success() {
+			return Ok(());
+		}
+		let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+		let reason = stderr.lines().find_map(|line| {
+			line.split_once(" failed - ")
+				.map(|(_, reason)| reason.trim())
+		});
+		let transient = reason.is_none_or(|reason| reason.to_lowercase().contains("resource busy"));
+		if !transient || attempt == TRIES {
+			return Err(format!(
+				"hdiutil {args:?} {paths:?} failed on try {attempt} of {TRIES} with {}: {stderr}",
+				output.status
+			));
+		}
+		if args.first() == Some(&"create")
+			&& let Some(image) = paths.last()
+		{
+			let _ = std::fs::remove_file(image);
+		}
+		std::thread::sleep(std::time::Duration::from_millis(250 * u64::from(attempt)));
+		attempt += 1;
+	}
+}
+
+/// Best effort, from `Drop`: a panic there would abort the test run.
+fn detach(mount: &Path) {
+	if let Err(failure) = try_hdiutil(&["detach", "-quiet", "-force"], &[mount]) {
+		eprintln!("{failure}");
 	}
 }
 
@@ -338,15 +385,6 @@ fn budget_named(root: &TempDir, name: &str, backups: &Path) -> NativeSession {
 	session
 }
 
-fn hdiutil(args: &[&str], paths: &[&Path]) {
-	let status = std::process::Command::new("hdiutil")
-		.args(args)
-		.args(paths)
-		.status()
-		.unwrap();
-	assert!(status.success(), "hdiutil {args:?} {paths:?}");
-}
-
 /// A drive that comes and goes at one mount point, as a USB drive does at
 /// /Volumes/<its name>. Unplugged when dropped.
 struct Plugged(PathBuf);
@@ -362,10 +400,7 @@ fn plug(image: &Path, at: &Path) -> Plugged {
 
 impl Drop for Plugged {
 	fn drop(&mut self) {
-		let _ = std::process::Command::new("hdiutil")
-			.args(["detach", "-quiet", "-force"])
-			.arg(&self.0)
-			.status();
+		detach(&self.0);
 	}
 }
 
