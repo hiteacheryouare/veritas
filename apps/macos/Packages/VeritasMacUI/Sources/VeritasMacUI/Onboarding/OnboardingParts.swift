@@ -148,23 +148,39 @@ struct WrappingRows: Layout {
 	}
 }
 
-/// One step's content, scrollable, in the reading column.
-struct StepScroll<Content: View>: View {
+/// One step's content, scrollable, in the reading column, with the step's
+/// buttons in a footer below it that never scrolls, so Continue stays in
+/// the window however short it is.
+struct StepScroll<Content: View, Actions: View>: View {
 	var width: CGFloat = 640
 	@ViewBuilder let content: Content
+	@ViewBuilder let actions: Actions
 
 	var body: some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s4) {
-				content
+		VStack(spacing: 0) {
+			ScrollView {
+				column {
+					VStack(alignment: .leading, spacing: Spacing.s4) {
+						content
+					}
+				}
+				.padding(.top, Spacing.s7)
+				.padding(.bottom, Spacing.s4)
 			}
+			.scrollBounceBehavior(.basedOnSize)
+			column { actions }
+				.padding(.top, Spacing.s2)
+				.padding(.bottom, Spacing.s7)
+				.accessibilityElement(children: .contain)
+				.accessibilityIdentifier("onboarding.actions")
+		}
+	}
+
+	private func column(@ViewBuilder _ inner: () -> some View) -> some View {
+		inner()
 			.frame(maxWidth: width, alignment: .leading)
 			.padding(.horizontal, Spacing.s7)
-			.padding(.top, Spacing.s7)
-			.padding(.bottom, Spacing.s7)
 			.frame(maxWidth: .infinity, alignment: .leading)
-		}
-		.scrollBounceBehavior(.basedOnSize)
 	}
 }
 

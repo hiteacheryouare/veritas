@@ -62,9 +62,9 @@ struct SourceStep: View {
 				}
 			}
 			.frame(maxWidth: 480)
+		} actions: {
 			Button(OnboardingWords.Chrome.continue, action: advance)
 				.primaryAction()
-				.padding(.top, Spacing.s2)
 				.accessibilityIdentifier("onboarding.continue")
 		}
 	}
@@ -102,9 +102,9 @@ struct ExperienceStep: View {
 				tile(.new, OnboardingWords.Experience.newTitle, OnboardingWords.Experience.newLine)
 			}
 			.frame(maxWidth: 480)
+		} actions: {
 			Button(OnboardingWords.Chrome.continue, action: advance)
 				.primaryAction()
-				.padding(.top, Spacing.s2)
 				.accessibilityIdentifier("onboarding.continue")
 		}
 	}
@@ -127,9 +127,9 @@ struct ReadyStep: View {
 				SaysLine(line)
 					.accessibilityIdentifier("onboarding.readyLine")
 			}
+		} actions: {
 			Button(OnboardingWords.Ready.open, action: advance)
 				.primaryAction()
-				.padding(.top, Spacing.s2)
 				.accessibilityIdentifier("onboarding.continue")
 		}
 	}
@@ -166,6 +166,7 @@ struct BankFileStep: View {
 					.font(.text(.heading, weight: .semibold))
 					.accessibilityIdentifier("onboarding.bankFile.result")
 			}
+		} actions: {
 			HStack(spacing: Spacing.s3) {
 				Button(flow.bankFileResult == nil ? OnboardingWords.BankFile.choose : OnboardingWords.BankFile.chooseAnother) { flow.chooseBankFile() }
 					.buttonStyle(.secondary)

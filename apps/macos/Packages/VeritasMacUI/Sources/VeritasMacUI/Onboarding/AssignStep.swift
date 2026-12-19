@@ -48,6 +48,7 @@ private struct AssignContent: View {
 					}
 				}
 			}
+		} actions: {
 			HStack(spacing: Spacing.s3) {
 				Button(OnboardingWords.Assign.open, action: advance)
 					.primaryAction()
@@ -58,7 +59,6 @@ private struct AssignContent: View {
 						.accessibilityIdentifier("onboarding.later")
 				}
 			}
-			.padding(.top, Spacing.s2)
 		}
 		.overlay { ConfettiBurstView(trigger: celebrates ? assign.completions : 0, originY: 280) }
 	}
