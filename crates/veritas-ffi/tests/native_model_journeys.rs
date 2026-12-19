@@ -521,14 +521,18 @@ fn save(session: &Session, document: &Path) {
 	session.record_saved(header).unwrap();
 }
 
-/// Turns a saved document into the file schema 1 wrote: no inbox, and every
-/// Phase C table put back as it was.
-fn rewind_to_version_1(document: &Path) {
+/// Turns a saved document into the file schema 1 or 2 wrote: every Phase C
+/// table put back as it was, and no inbox for schema 1.
+fn rewind_to_version(document: &Path, version: i64) {
+	let inbox = if version < 2 {
+		"DROP TABLE ai_proposal_decisions; DROP TABLE ai_proposals;"
+	} else {
+		""
+	};
 	let conn = rusqlite::Connection::open(document).unwrap();
-	conn.execute_batch(
+	conn.execute_batch(&format!(
 		"BEGIN;
-		DROP TABLE ai_proposal_decisions;
-		DROP TABLE ai_proposals;
+		{inbox}
 		DROP TABLE asset_valuations;
 		ALTER TABLE bills RENAME TO schedule_meta;
 		CREATE TABLE tags_v1 (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, color TEXT, description TEXT, hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)), tombstone INTEGER NOT NULL CHECK (tombstone IN (0, 1))) STRICT;
@@ -544,9 +548,9 @@ fn rewind_to_version_1(document: &Path) {
 		DROP TABLE account_treatment;
 		DROP TABLE loan_terms;
 		ALTER TABLE actual_account_types RENAME TO account_types;
-		DELETE FROM schema_migrations WHERE version > 1;
-		COMMIT;",
-	)
+		DELETE FROM schema_migrations WHERE version > {version};
+		COMMIT;"
+	))
 	.unwrap();
 }
 
@@ -590,7 +594,7 @@ fn old_document(scratch: &Scratch) -> PathBuf {
 	let document = scratch.join("Household.veritas");
 	save(&session, &document);
 	session.close().unwrap();
-	rewind_to_version_1(&document);
+	rewind_to_version(&document, 1);
 	assert_eq!(schema_version(&document), 1);
 	document
 }
@@ -808,4 +812,124 @@ fn values_saved_in_a_document_load_on_another_mac_with_the_same_balances() {
 	.unwrap();
 	assert_eq!((values(&other), balances(&other)), before);
 	other.close().unwrap();
+}
+
+fn june() -> veritas_ffi::Month {
+	veritas_ffi::Month {
+		year: 2098,
+		month: 6,
+	}
+}
+
+fn budgeted(session: &Session) -> Vec<(String, String, i64)> {
+	session
+		.budget_month(june(), TODAY.to_owned())
+		.unwrap()
+		.groups
+		.into_iter()
+		.filter(|group| !group.is_income)
+		.flat_map(|group| group.envelopes)
+		.map(|envelope| (envelope.id, envelope.name, envelope.budgeted))
+		.collect()
+}
+
+fn approve_change(
+	session: &Session,
+	proposal: &str,
+	change: &str,
+) -> veritas_ffi::ProposalApproval {
+	let card = session
+		.proposal(proposal.to_owned(), TODAY.to_owned(), Vec::new())
+		.unwrap()
+		.cards
+		.into_iter()
+		.find(|card| card.change_id == change)
+		.unwrap();
+	assert_eq!(
+		card.status,
+		veritas_ffi::ProposalCardStatus::Ready,
+		"{card:?}"
+	);
+	session
+		.approve_proposal_change(
+			proposal.to_owned(),
+			change.to_owned(),
+			Vec::new(),
+			card.fingerprint,
+			false,
+			TODAY.to_owned(),
+		)
+		.unwrap()
+}
+
+/// Migration 2's inbox through migrations 3 to 7: a real proposal, one change
+/// approved before the move and one left pending, which still approves after.
+#[test]
+fn a_version_2_document_keeps_its_proposal_and_its_pending_change_still_approves() {
+	let scratch = Scratch::new("old-inbox");
+	let session = import(&small_zip(), &scratch.join("old-mac"));
+	let envelopes = budgeted(&session);
+	let ((first, first_name, _), (second, second_name, _)) =
+		(envelopes[0].clone(), envelopes[1].clone());
+	let written = serde_json::json!({
+		"format": "veritas.proposal",
+		"version": 1,
+		"basedOn": {
+			"budgetId": session.document_header().unwrap().budget_id,
+			"asOf": "2098-06-29T10:00:00Z"
+		},
+		"title": "Round June",
+		"changes": [
+			{ "id": "c1", "op": "budget.set", "month": "2098-06",
+			  "category": { "categoryId": first, "name": first_name },
+			  "amount": "120.00", "reason": "Round it." },
+			{ "id": "c2", "op": "budget.set", "month": "2098-06",
+			  "category": { "categoryId": second, "name": second_name },
+			  "amount": "80.00", "reason": "Round it too." }
+		]
+	})
+	.to_string();
+	let proposal = session
+		.import_proposal(written, veritas_ffi::ProposalSource::Paste)
+		.unwrap()
+		.proposal_id;
+	assert!(matches!(
+		approve_change(&session, &proposal, "c1"),
+		veritas_ffi::ProposalApproval::Applied { .. }
+	));
+	let document = scratch.join("Household.veritas");
+	save(&session, &document);
+	session.close().unwrap();
+	rewind_to_version(&document, 2);
+	assert_eq!(schema_version(&document), 2);
+
+	let session = block_on(Session::load_document(
+		text(&document),
+		text(&scratch.join("new-mac")),
+		"Household".to_owned(),
+		CancelToken::new(),
+	))
+	.unwrap();
+	assert!(session.state().unwrap().read_only.is_none());
+	let listed = session.proposals().unwrap();
+	assert_eq!(
+		listed
+			.iter()
+			.map(|summary| (
+				summary.id.as_str(),
+				summary.title.as_str(),
+				summary.approved,
+				summary.pending
+			))
+			.collect::<Vec<_>>(),
+		[(proposal.as_str(), "Round June", 1, 1)]
+	);
+	assert!(matches!(
+		approve_change(&session, &proposal, "c2"),
+		veritas_ffi::ProposalApproval::Applied { .. }
+	));
+	let after = budgeted(&session);
+	let of = |id: &str| after.iter().find(|(found, ..)| found == id).unwrap().2;
+	assert_eq!((of(&first), of(&second)), (12_000, 8_000));
+	assert_eq!(session.proposals().unwrap()[0].pending, 0);
 }

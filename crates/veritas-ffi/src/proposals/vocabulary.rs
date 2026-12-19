@@ -80,6 +80,8 @@ pub(crate) fn vocabulary(
 					id: row.id.to_string(),
 					amount: row.amount.minor(),
 					category_id: row.category.as_ref().map(ToString::to_string),
+					takes_no_category: super::commands::takes_no_category(data, row)
+						.map(str::to_owned),
 				},
 			)
 		})

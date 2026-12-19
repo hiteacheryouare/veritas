@@ -93,6 +93,18 @@ fn vocabulary(snapshot: &Value, rows: &[Value]) -> Vocabulary {
 			closed: goal["state"] == "closed",
 		})
 		.collect();
+	let off_budget: Vec<&str> = snapshot["accounts"]
+		.as_array()
+		.into_iter()
+		.flatten()
+		.filter(|account| {
+			matches!(
+				account["type"].as_str(),
+				Some("investmentOrOtherAsset" | "loan")
+			)
+		})
+		.filter_map(|account| account["id"].as_str())
+		.collect();
 	vocabulary.accounts = snapshot["accounts"]
 		.as_array()
 		.into_iter()
@@ -122,6 +134,16 @@ fn vocabulary(snapshot: &Value, rows: &[Value]) -> Vocabulary {
 				id,
 				amount: money(&row["amount"]).unwrap_or(0),
 				category_id: row["category"]["id"].as_str().map(str::to_owned),
+				takes_no_category: proposal::category_refusal(
+					row["lines"]
+						.as_array()
+						.is_some_and(|lines| !lines.is_empty()),
+					row["valueUpdate"] == true,
+					row["account"]["id"]
+						.as_str()
+						.is_some_and(|account| off_budget.contains(&account)),
+				)
+				.map(str::to_owned),
 			},
 		);
 	}

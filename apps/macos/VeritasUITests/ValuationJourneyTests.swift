@@ -130,7 +130,8 @@ final class ValuationJourneyTests: XCTestCase {
 		let prompt = app.sheets.containing(.button, identifier: "valueBelowZero.update").firstMatch
 		XCTAssertTrue(prompt.waitForExistence(timeout: 5))
 		XCTAssertTrue(prompt.staticTexts["This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"].exists)
-		XCTAssertTrue(prompt.buttons["valueBelowZero.continue"].exists)
+		XCTAssertEqual(prompt.buttons["valueBelowZero.update"].label, "Update value…")
+		XCTAssertEqual(prompt.buttons["valueBelowZero.continue"].label, "Continue")
 		attachScreenshot(of: app, named: "value-below-zero")
 		prompt.buttons["valueBelowZero.update"].click()
 		let update = app.descendants(matching: .any)["sheet.updateValue"]

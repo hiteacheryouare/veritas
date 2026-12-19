@@ -18,7 +18,8 @@ use serde_json::{Value, json};
 use veritas_ffi::{
 	BudgetMonth, CancelToken, Command, EntityKind, EnvelopeRow, Month, NewAccount, NewAccountKind,
 	NewBudgetOptions, NumberFormat, NumberStyle, ProposalApproval, ProposalCard,
-	ProposalCardStatus, ProposalSource, ProposalToBudget, ProposalValue, Session, TransactionDraft,
+	ProposalCardStatus, ProposalSource, ProposalToBudget, ProposalValue, Session, SplitLineDraft,
+	TransactionDraft,
 };
 
 const TODAY: &str = "2027-02-14";
@@ -30,6 +31,11 @@ const LARGE_KIND: &str = "Changes how this transaction counts.";
 const UNCHECKED: &str = "Amounts not checked against what the AI saw.";
 const NO_EFFECT_GOAL: &str = "No effect on To Budget. A goal does not assign money.";
 const NO_INCOME_BUDGET: &str = "Income categories have no budget to set.";
+const NO_INCOME_MOVE: &str = "Income categories have no budget to move.";
+const VALUE_UPDATE: &str = "This row is a value update. Change the account's value instead.";
+const OUTSIDE_BUDGET: &str =
+	"This row is in an account outside the budget. Its rows take no category.";
+const SPLIT_PARENT: &str = "Categorize the lines, not the total.";
 const FROM_TO_BUDGET_CHECK: &str =
 	"fromAvailable can't be checked when the money comes from To Budget. Use toBudget.";
 const TO_TO_BUDGET_CHECK: &str =
@@ -772,4 +778,253 @@ fn e16_an_expect_on_a_to_budget_end_is_refused_but_to_budget_expect_is_accepted(
 	assert_eq!(refused(&refused_to), TO_TO_BUDGET_CHECK);
 	assert!(!refused_to.approvable);
 	assert!(refused_to.figures.is_empty());
+}
+
+#[test]
+fn e17_a_move_into_or_out_of_an_income_category_is_refused_before_its_expect() {
+	let fixture = Fixture::february(0);
+	let (fun, dining, salary) = (
+		fixture.category_ref("Fun money"),
+		fixture.category_ref("Dining"),
+		fixture.category_ref("Salary"),
+	);
+	let into_salary = fixture.move_money(&fun, &salary, "50.00", "2027-02", json!({}));
+	let from_to_budget = fixture.move_money(
+		&TO_BUDGET(),
+		&salary,
+		"50.00",
+		"2027-02",
+		json!({ "fromAvailable": "270.00" }),
+	);
+	let out_of_salary = fixture.move_money(&salary, &dining, "50.00", "2027-02", json!({}));
+	for id in [into_salary, from_to_budget, out_of_salary] {
+		let card = fixture.card(&id);
+		assert_eq!(refused(&card), NO_INCOME_MOVE);
+		assert!(!card.approvable);
+		assert!(card.figures.is_empty());
+		assert!(card.to_budget.is_empty());
+		assert!(card.stale.is_empty());
+		let approval = fixture.session.approve_proposal_change(
+			id.clone(),
+			card.change_id.clone(),
+			Vec::new(),
+			card.fingerprint.clone(),
+			true,
+			TODAY.to_owned(),
+		);
+		assert!(approval.unwrap_err().to_string().contains(NO_INCOME_MOVE));
+		fixture
+			.session
+			.reject_proposal_change(id, card.change_id.clone())
+			.unwrap();
+	}
+	assert_eq!(fixture.month(ym(2027, 2)).to_budget, 27_000);
+	assert_eq!(fixture.figures(ym(2027, 2), "Fun money").0, 20_000);
+}
+
+/// BRK, off budget: 1020000 in on 2027-01-02, valued 1050000 on 2027-01-31
+/// (a derived row of +30000), and a typed +5000 with no category on
+/// 2027-02-03.
+struct Brokerage {
+	fixture: Fixture,
+	account: String,
+	value_update: String,
+	typed: String,
+}
+
+fn brokerage() -> Brokerage {
+	let fixture = Fixture::february(0);
+	let change = fixture
+		.session
+		.perform(Command::CreateAccount {
+			account: NewAccount {
+				name: "BRK".to_owned(),
+				kind: NewAccountKind::Investment,
+				starting_balance: 0,
+				loan: None,
+			},
+		})
+		.unwrap();
+	let account = change
+		.entities
+		.iter()
+		.find(|entity| entity.kind == EntityKind::Account)
+		.and_then(|entity| entity.id.clone())
+		.unwrap();
+	let add = |date: &str, amount: i64, splits: Vec<SplitLineDraft>| {
+		fixture
+			.session
+			.perform(Command::AddTransaction {
+				transaction: TransactionDraft {
+					id: None,
+					account_id: account.clone(),
+					date: date.to_owned(),
+					amount,
+					payee_id: None,
+					payee_name: Some("Broker".to_owned()),
+					category_id: None,
+					notes: None,
+					cleared: true,
+					splits,
+				},
+			})
+			.unwrap()
+			.entities
+			.iter()
+			.find(|entity| entity.kind == EntityKind::Transaction)
+			.and_then(|entity| entity.id.clone())
+			.unwrap()
+	};
+	add("2027-01-02", 1_020_000, Vec::new());
+	fixture
+		.session
+		.perform(Command::SetAssetValue {
+			account_id: account.clone(),
+			date: "2027-01-31".to_owned(),
+			value: 1_050_000,
+			note: None,
+			today: TODAY.to_owned(),
+		})
+		.unwrap();
+	let value_update = fixture
+		.session
+		.asset_values(account.clone())
+		.unwrap()
+		.into_iter()
+		.find(|value| value.date == "2027-01-31")
+		.unwrap()
+		.id;
+	let row = fixture.session.register_row(value_update.clone()).unwrap();
+	assert!(row.value_update);
+	assert_eq!(row.amount, 30_000);
+	let typed = add("2027-02-03", 5_000, Vec::new());
+	Brokerage {
+		fixture,
+		account,
+		value_update,
+		typed,
+	}
+}
+
+fn categorize_any(fixture: &Fixture, transaction: &str, category: &str) -> String {
+	fixture.import(json!([{
+		"id": "t1", "op": "transaction.categorize",
+		"transaction": { "transactionId": transaction },
+		"category": fixture.category_ref(category),
+		"expect": { "categoryId": "a-category-it-never-had" },
+		"reason": "Example."
+	}]))
+}
+
+fn assert_refused_at_both_ends(fixture: &Fixture, id: &str, message: &str) {
+	let card = fixture.card(id);
+	assert_eq!(refused(&card), message);
+	assert!(!card.approvable);
+	assert!(card.figures.is_empty());
+	assert!(card.to_budget.is_empty());
+	assert!(card.stale.is_empty(), "a refused card shows no stale line");
+	let error = fixture
+		.session
+		.approve_proposal_change(
+			id.to_owned(),
+			card.change_id.clone(),
+			Vec::new(),
+			card.fingerprint.clone(),
+			true,
+			TODAY.to_owned(),
+		)
+		.unwrap_err();
+	assert!(error.to_string().contains(message), "{error}");
+	let detail = fixture
+		.session
+		.proposal(id.to_owned(), TODAY.to_owned(), Vec::new())
+		.unwrap();
+	assert_eq!(
+		detail.cards[0].state,
+		veritas_ffi::ProposalChangeState::Pending,
+		"nothing is recorded as approved"
+	);
+}
+
+#[test]
+fn e18_categorizing_a_value_update_row_is_refused_on_the_card_and_at_the_click() {
+	let brk = brokerage();
+	let fixture = &brk.fixture;
+	let id = categorize_any(fixture, &brk.value_update, "Dining");
+	assert_refused_at_both_ends(fixture, &id, VALUE_UPDATE);
+	let row = fixture
+		.session
+		.register_row(brk.value_update.clone())
+		.unwrap();
+	assert_eq!(row.category_id, None);
+	assert_eq!(row.amount, 30_000);
+}
+
+#[test]
+fn e19_categorizing_a_row_outside_the_budget_is_refused_and_writes_nothing() {
+	let brk = brokerage();
+	let fixture = &brk.fixture;
+	let before = fixture.month(ym(2027, 2));
+	let id = categorize_any(fixture, &brk.typed, "Salary");
+	assert_refused_at_both_ends(fixture, &id, OUTSIDE_BUDGET);
+	assert_eq!(fixture.month(ym(2027, 2)).to_budget, before.to_budget);
+	assert_eq!(
+		fixture
+			.session
+			.register_row(brk.typed.clone())
+			.unwrap()
+			.category_id,
+		None
+	);
+	assert!(
+		!fixture.session.state().unwrap().can_undo
+			|| fixture.session.state().unwrap().undo_name.as_deref() != Some("Approve Change"),
+		"no approve step was made"
+	);
+}
+
+#[test]
+fn e20_a_split_parent_outside_the_budget_gets_the_split_message_first() {
+	let brk = brokerage();
+	let fixture = &brk.fixture;
+	let line = |amount: i64| SplitLineDraft {
+		id: None,
+		amount,
+		payee_id: None,
+		payee_name: None,
+		category_id: None,
+		notes: None,
+	};
+	let parent = fixture
+		.session
+		.perform(Command::AddTransaction {
+			transaction: TransactionDraft {
+				id: None,
+				account_id: brk.account.clone(),
+				date: "2027-02-06".to_owned(),
+				amount: 3_000,
+				payee_id: None,
+				payee_name: Some("Broker".to_owned()),
+				category_id: None,
+				notes: None,
+				cleared: true,
+				splits: vec![line(1_000), line(2_000)],
+			},
+		})
+		.unwrap()
+		.entities
+		.iter()
+		.filter(|entity| entity.kind == EntityKind::Transaction)
+		.filter_map(|entity| entity.id.clone())
+		.find(|id| {
+			fixture
+				.session
+				.register_row(id.clone())
+				.is_ok_and(|row| row.amount == 3_000)
+		})
+		.unwrap();
+	let id = categorize_any(fixture, &parent, "Dining");
+	assert_eq!(refused(&fixture.card(&id)), SPLIT_PARENT);
+	let value_update = categorize_any(fixture, &brk.value_update, "Dining");
+	assert_eq!(refused(&fixture.card(&value_update)), VALUE_UPDATE);
 }

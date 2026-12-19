@@ -28,7 +28,7 @@ struct StatementValueRows: View {
 						.accessibilityIdentifier("import.value.amount")
 				}
 			}
-			ForEach([field.summedLine, field.replacesLine, field.movedLine].compactMap { $0 }, id: \.self) { line in
+			ForEach([field.belowZeroLine, field.summedLine, field.replacesLine, field.movedLine].compactMap { $0 }, id: \.self) { line in
 				Text(line).foregroundStyle(.textSecondary)
 			}
 			.accessibilityIdentifier("import.value.lines")

@@ -150,9 +150,13 @@ pub(super) fn render(snapshot: &Snapshot) -> Result<String, CoreError> {
 			.map(|item| net_profit(&w, item))
 			.collect::<Result<_, _>>()?,
 	);
-	if let Some(list) = &snapshot.transactions {
-		root.insert("transactions".to_owned(), transactions(&w, list));
-	}
+	root.insert(
+		"transactions".to_owned(),
+		match &snapshot.transactions {
+			Some(list) => transactions(&w, list),
+			None => json!({ "leftOut": true }),
+		},
+	);
 	serde_json::to_string_pretty(&Value::Object(root))
 		.map_err(|error| CoreError::Internal(format!("the snapshot didn't write as JSON: {error}")))
 }
@@ -207,6 +211,7 @@ fn account(w: &Writer, account: &Account, totals: &Totals) -> Result<Value, Core
 	w.figure(&mut map, "balance", account.balance, base)?;
 	map.insert("closed".to_owned(), json!(account.closed));
 	map.insert("deleted".to_owned(), json!(account.deleted));
+	put(&mut map, "valueUpdatedOn", account.value_updated_on.clone());
 	Ok(Value::Object(map))
 }
 
@@ -406,6 +411,9 @@ fn row(w: &Writer, row: &Row) -> Value {
 			.map(|other| counterpart(other, false)),
 	);
 	put(&mut map, "adjustment", row.adjustment);
+	if row.value_update {
+		map.insert("valueUpdate".to_owned(), json!(true));
+	}
 	w.amount(&mut map, "splitDifference", row.split_difference);
 	if !row.lines.is_empty() {
 		map.insert(

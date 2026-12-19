@@ -5,5 +5,6 @@
 pub mod access;
 pub mod names;
 pub mod proposal;
+pub mod set_aside;
 pub mod text;
 pub mod view;

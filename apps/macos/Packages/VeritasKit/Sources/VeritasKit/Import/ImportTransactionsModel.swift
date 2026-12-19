@@ -124,6 +124,13 @@ public final class ImportTransactionsModel: Identifiable {
 		preview?.rows.filter { if case .duplicate = $0.status { true } else { false } }.count ?? 0
 	}
 
+	/// The core's "This file is already imported. …", while the value field
+	/// still holds what the file gave it.
+	public var alreadyImportedLine: String? {
+		guard let line = preview?.alreadyImported, value?.isAsFiled ?? true else { return nil }
+		return line
+	}
+
 	public var addCount: Int { preview?.rows.filter { action(for: $0) == .add }.count ?? 0 }
 	public var linkCount: Int { preview?.rows.filter { action(for: $0) == .attach }.count ?? 0 }
 
@@ -133,6 +140,7 @@ public final class ImportTransactionsModel: Identifiable {
 	public var canApply: Bool {
 		guard preview != nil, !isApplying, workspace.readOnly == nil else { return false }
 		if needsCurrencyConfirmation && !confirmedCurrency { return false }
+		if alreadyImportedLine != nil { return false }
 		return addCount + linkCount > 0 || value != nil
 	}
 
@@ -172,7 +180,7 @@ public final class ImportTransactionsModel: Identifiable {
 			return false
 		}
 		let command = Command.importTransactions(request: request, choices: choices, markCleared: markCleared, confirmCurrency: confirmedCurrency, value: stated)
-		let applied = await workspace.perform(command, inline: { problem = $0 })
+		let applied = await workspace.performImport(command, inline: { problem = $0 })
 		if applied { appliedCount = addCount + linkCount }
 		return applied
 	}

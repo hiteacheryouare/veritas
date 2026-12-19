@@ -55,6 +55,52 @@ fn staged_of(plan: &ImportPlan) -> Result<&StagedTransactions, CoreError> {
 	}
 }
 
+pub const ALREADY_IMPORTED: &str =
+	"This file is already imported. Every row in it is in the budget.";
+pub const ALREADY_IMPORTED_WITH_VALUE: &str =
+	"This file is already imported. Its rows and its value are in the budget.";
+pub const VALUE_ALREADY_IMPORTED: &str =
+	"This file is already imported. Its value is in the budget.";
+
+/// The review's line when the file adds nothing: every row was imported
+/// before and its value, if it states one Veritas can record, is already saved.
+pub fn already_imported<'a>(
+	rows: impl IntoIterator<Item = &'a RowStatus>,
+	value: Option<&StatementReview>,
+) -> Option<&'static str> {
+	let mut any_row = false;
+	for status in rows {
+		if !matches!(status, RowStatus::Duplicate(_)) {
+			return None;
+		}
+		any_row = true;
+	}
+	let value_saved = match value {
+		Some(review) if review.value.is_some() => {
+			if !review.unchanged {
+				return None;
+			}
+			true
+		}
+		_ => false,
+	};
+	match (any_row, value_saved) {
+		(true, true) => Some(ALREADY_IMPORTED_WITH_VALUE),
+		(true, false) => Some(ALREADY_IMPORTED),
+		(false, true) => Some(VALUE_ALREADY_IMPORTED),
+		(false, false) => None,
+	}
+}
+
+impl Preview {
+	pub fn already_imported(&self) -> Option<&'static str> {
+		already_imported(
+			self.review.rows.iter().map(|row| &row.status),
+			self.value.as_ref(),
+		)
+	}
+}
+
 pub const CSV_FILE: &str =
 	"This is a CSV file. Import it with File, Import Transactions…, which maps its columns first.";
 

@@ -614,7 +614,8 @@ fn a_statement_sets_the_value_and_the_same_file_twice_changes_nothing() {
 		.unwrap();
 	assert_eq!(read.date.as_deref(), Some("2098-03-31"));
 	assert_eq!(
-		read.value, 1_075_001,
+		read.value,
+		Some(1_075_001),
 		"summed exactly, rounded once; margin isn't cash"
 	);
 	assert_eq!((read.replaces_line, read.unchanged), (None, false));
@@ -623,7 +624,7 @@ fn a_statement_sets_the_value_and_the_same_file_twice_changes_nothing() {
 		Command::SetStatementValue {
 			account_id: brokerage.clone(),
 			date: read.date.clone().unwrap(),
-			value: read.value,
+			value: read.value.unwrap(),
 			today: TODAY.to_owned(),
 		},
 	);
@@ -673,9 +674,10 @@ fn a_statement_sets_the_value_and_the_same_file_twice_changes_nothing() {
 	);
 }
 
-/// VAL-10.2 and VAL-2.5: another currency and a value below 0 are refused.
+/// VAL-10.2: another currency is refused. VAL-10.1: a value below 0 is not
+/// recorded, and the file isn't refused.
 #[test]
-fn a_statement_in_another_currency_or_below_zero_is_refused() {
+fn a_statement_in_another_currency_is_refused_and_one_below_zero_has_no_value() {
 	let Master {
 		session, brokerage, ..
 	} = master("statement-refused");
@@ -694,10 +696,16 @@ fn a_statement_in_another_currency_or_below_zero_is_refused() {
 		other => panic!("expected a refusal, got {other:?}"),
 	}
 	let short = investment_statement("20980331", &["300.00", "-500.00"], "0", "USD");
-	match session.asset_statement_value(brokerage, short, TODAY.to_owned()) {
-		Err(FfiError::Invalid { message }) => assert_eq!(message, "A value can't be below 0."),
-		other => panic!("expected a refusal, got {other:?}"),
-	}
+	let read = session
+		.asset_statement_value(brokerage, short, TODAY.to_owned())
+		.unwrap();
+	assert_eq!(read.value, None);
+	assert_eq!(
+		read.below_zero_line.as_deref(),
+		Some(
+			"This statement's value is -$200.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+		)
+	);
 }
 
 fn statement_with_cash(legs: &str) -> Vec<u8> {
@@ -777,17 +785,32 @@ fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
 	let value = preview.statement_value.clone().unwrap();
 	assert_eq!(value.date.as_deref(), Some("2098-03-31"));
 	assert_eq!(value.value, Some(1_100_000));
+	assert_eq!(preview.already_imported, None);
 	assert_eq!(
 		value.moved_line.as_deref(),
 		Some("Money moved in the file 150.00, recorded 50.00.")
 	);
 
+	let link = preview
+		.rows
+		.iter()
+		.find_map(|row| match &row.status {
+			veritas_ffi::ImportRowStatus::Matched { existing, .. } => {
+				Some(veritas_ffi::ImportChoice {
+					row: row.index,
+					action: veritas_ffi::ImportRowAction::Attach,
+					existing: Some(existing.transaction_id.clone()),
+				})
+			}
+			_ => None,
+		})
+		.unwrap();
 	let before = (balance(&session, &brokerage), balance(&session, &checking));
 	perform(
 		&session,
 		Command::ImportTransactions {
 			request: request.clone(),
-			choices: Vec::new(),
+			choices: vec![link],
 			mark_cleared: false,
 			confirm_currency: false,
 			value: Some(veritas_ffi::ImportValue {
@@ -824,6 +847,10 @@ fn a_statement_import_brings_cash_legs_and_the_value_in_one_step_vt20() {
 		"the same file twice adds no row"
 	);
 	assert!(again.statement_value.unwrap().unchanged);
+	assert_eq!(
+		again.already_imported.as_deref(),
+		Some("This file is already imported. Its rows and its value are in the budget.")
+	);
 
 	session.undo().unwrap();
 	assert_eq!(
@@ -1884,4 +1911,489 @@ fn a_closed_accounts_values_stay_in_historical_reports_vt29() {
 		.map(|row| (row.amount, row.value_update))
 		.collect();
 	assert_eq!(amounts, [(30_000, true), (-10_000, true), (-10_000, true)]);
+}
+
+fn statement_below_zero(value: &str) -> Vec<u8> {
+	format!(
+		"OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\n\n<OFX><INVSTMTMSGSRSV1><INVSTMTTRNRS><TRNUID>1<INVSTMTRS><DTASOF>20980331<CURDEF>USD<INVACCTFROM><BROKERID>broker<ACCTID>42</INVACCTFROM><INVTRANLIST><DTSTART>20980301<DTEND>20980331{}</INVTRANLIST><INVPOSLIST><POSSTOCK><INVPOS><SECID><UNIQUEID>1<UNIQUEIDTYPE>CUSIP</SECID><HELDINACCT>CASH<POSTYPE>LONG<UNITS>1<UNITPRICE>400.00<MKTVAL>400.00<DTPRICEASOF>20980331</INVPOS></POSSTOCK><POSSTOCK><INVPOS><SECID><UNIQUEID>2<UNIQUEIDTYPE>CUSIP</SECID><HELDINACCT>CASH<POSTYPE>SHORT<UNITS>1<UNITPRICE>{value}<MKTVAL>{value}<DTPRICEASOF>20980331</INVPOS></POSSTOCK></INVPOSLIST><INVBAL><AVAILCASH>100.00<MARGINBALANCE>0<SHORTBALANCE>0</INVBAL></INVSTMTRS></INVSTMTTRNRS></INVSTMTMSGSRSV1></OFX>",
+		cash_leg("DEP", "20980315", "500.00", "d1"),
+	)
+	.into_bytes()
+}
+
+/// What says whether an account's kind is set: its label and the reason its
+/// type reads as it does.
+fn kind_line(session: &Session, account: &str) -> (Option<String>, String) {
+	let shown = session
+		.account_type(account.to_owned(), TODAY.to_owned())
+		.unwrap();
+	(shown.label, shown.reason)
+}
+
+/// V-16 and VT-38: a statement whose shorts put its value below 0 still
+/// imports its cash legs. No value is saved and no kind is set, the field
+/// starts empty, a typed value is saved with the legs in one undo step, and
+/// a typed value below 0 is refused.
+#[test]
+fn a_statement_below_zero_imports_its_legs_without_a_value_vt38() {
+	let Master {
+		_scratch, session, ..
+	} = master("statement-below-zero");
+	let brk = kind_unset(&session, 0);
+	let held = balance(&session, &brk);
+	add(&session, &brk, "2098-01-05", 30_000 - held, None);
+	let kind_before = kind_line(&session, &brk);
+	assert_eq!(kind_before.0, None);
+	let request = veritas_ffi::ImportRequest {
+		file: statement_below_zero("700.00"),
+		file_name: "broker.qfx".to_owned(),
+		account_id: brk.clone(),
+		statement: 0,
+		date_order: None,
+		today: TODAY.to_owned(),
+	};
+	let preview = block_on(session.import_preview(request.clone(), CancelToken::new())).unwrap();
+	let value = preview.statement_value.clone().unwrap();
+	assert_eq!(value.date.as_deref(), Some("2098-03-31"));
+	assert_eq!(
+		value.value, None,
+		"the field starts empty, never at the sum or 0"
+	);
+	assert_eq!(
+		value.below_zero_line.as_deref(),
+		Some(
+			"This statement's value is -200.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+		)
+	);
+	assert_eq!((value.replaces_line, value.unchanged), (None, false));
+	assert_eq!(
+		value.moved_line.as_deref(),
+		Some("Money moved in the file 500.00, recorded 0.00.")
+	);
+	assert!(
+		preview
+			.losses
+			.contains(&"1 short position is subtracted from the value.".to_owned()),
+		"VAL-10.8's line still prints: {:?}",
+		preview.losses
+	);
+	assert_eq!(preview.rows.len(), 1);
+
+	let import = |value: Option<i64>| Command::ImportTransactions {
+		request: request.clone(),
+		choices: Vec::new(),
+		mark_cleared: false,
+		confirm_currency: false,
+		value: value.map(|value| veritas_ffi::ImportValue {
+			date: "2098-03-31".to_owned(),
+			value,
+		}),
+	};
+	perform(&session, import(None));
+	assert_eq!(balance(&session, &brk), 80_000, "30000 + the 50000 leg");
+	assert!(changes(&session, &brk).is_empty(), "no valuation is saved");
+	assert_eq!(
+		kind_line(&session, &brk),
+		kind_before,
+		"no value, so the kind stays unset"
+	);
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Import Transactions")
+	);
+	let again = block_on(session.import_preview(request.clone(), CancelToken::new())).unwrap();
+	assert_eq!(
+		again.already_imported.as_deref(),
+		Some("This file is already imported. Every row in it is in the budget.")
+	);
+	session.undo().unwrap();
+	assert_eq!(balance(&session, &brk), 30_000);
+
+	assert_eq!(
+		refused(&session, import(Some(-1))),
+		"A value can't be below 0."
+	);
+	assert_eq!(
+		balance(&session, &brk),
+		30_000,
+		"a refused value imports nothing"
+	);
+
+	perform(&session, import(Some(25_000)));
+	let saved = session.asset_values(brk.clone()).unwrap();
+	let stated = saved
+		.iter()
+		.find(|value| value.date == "2098-03-31")
+		.unwrap();
+	assert_eq!(
+		(stated.value, stated.change, stated.source),
+		(25_000, 25_000 - 80_000, veritas_ffi::ValueSource::Statement),
+		"A = 25000 - (30000 + 50000)"
+	);
+	assert_ne!(
+		kind_line(&session, &brk),
+		kind_before,
+		"a saved value pins the kind"
+	);
+	session.undo().unwrap();
+	assert_eq!(balance(&session, &brk), 30_000);
+	assert!(
+		changes(&session, &brk).is_empty(),
+		"one undo takes back the legs and the value"
+	);
+	assert_eq!(kind_line(&session, &brk), kind_before);
+}
+
+/// VT-38's CSV half: an account value column below 0 imports the rows and
+/// leaves the value field empty with the same line.
+#[test]
+fn a_csv_value_column_below_zero_imports_the_rows_without_a_value_vt38() {
+	use veritas_ffi::CsvRole::{AccountValue, Amount, Date, Payee};
+	let Master {
+		_scratch,
+		session,
+		brokerage,
+		..
+	} = master("csv-below-zero");
+	let before = balance(&session, &brokerage);
+	let history = "Date,Description,Amount,Account value\n2098-04-10,Deposit,250.00,-75.00\n";
+	let request = csv_request(
+		&brokerage,
+		history,
+		vec![Some(Date), Some(Payee), Some(Amount), Some(AccountValue)],
+	);
+	let preview = csv_preview(&session, &request).unwrap();
+	let value = preview.statement_value.unwrap();
+	assert_eq!(
+		(value.date.as_deref(), value.value),
+		(Some("2098-04-10"), None)
+	);
+	assert_eq!(
+		value.below_zero_line.as_deref(),
+		Some(
+			"This statement's value is -75.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+		)
+	);
+	let values_before = session.asset_values(brokerage.clone()).unwrap();
+	perform(
+		&session,
+		Command::ImportCsv {
+			request,
+			choices: Vec::new(),
+			mark_cleared: false,
+			batch: "below-zero".to_owned(),
+			value: None,
+		},
+	);
+	assert_eq!(balance(&session, &brokerage), before + 25_000);
+	assert_eq!(
+		session.asset_values(brokerage.clone()).unwrap(),
+		values_before,
+		"no value is saved"
+	);
+}
+
+fn bank_ofx(rows: &[(&str, &str, &str)]) -> Vec<u8> {
+	let body: String = rows
+		.iter()
+		.map(|(id, posted, amount)| {
+			format!(
+				"<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>{posted}<TRNAMT>{amount}<FITID>{id}<NAME>{id}</STMTTRN>\n"
+			)
+		})
+		.collect();
+	format!(
+		"OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>USD<BANKACCTFROM><BANKID>1<ACCTID>2<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST>\n{body}</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n"
+	)
+	.into_bytes()
+}
+
+fn import_command(account: &str, file: Vec<u8>, value: Option<(&str, i64)>) -> Command {
+	Command::ImportTransactions {
+		request: veritas_ffi::ImportRequest {
+			file,
+			file_name: "march.qfx".to_owned(),
+			account_id: account.to_owned(),
+			statement: 0,
+			date_order: None,
+			today: TODAY.to_owned(),
+		},
+		choices: Vec::new(),
+		mark_cleared: false,
+		confirm_currency: false,
+		value: value.map(|(date, value)| veritas_ffi::ImportValue {
+			date: date.to_owned(),
+			value,
+		}),
+	}
+}
+
+fn prompts_for(session: &Session, command: &Command) -> Vec<(String, String, String)> {
+	session
+		.value_below_zero_for_import(command.clone())
+		.unwrap()
+		.into_iter()
+		.map(|prompt| (prompt.account_id, prompt.date, prompt.message))
+		.collect()
+}
+
+/// V-17 and VT-39: an import that overdraws a valued account asks once,
+/// dated the first day below 0, with "without" meaning without every row the
+/// import added there. A value the same import saves on or after a row
+/// keeps that row from being tested; one dated before it does not.
+#[test]
+fn an_import_that_overdraws_a_valued_account_asks_once_vt39() {
+	let Master {
+		_scratch,
+		session,
+		brokerage,
+		..
+	} = master("import-below-zero");
+	assert_eq!(balance(&session, &brokerage), 1_000_000);
+	let file = || {
+		statement_with_cash(&format!(
+			"{}{}",
+			cash_leg("XFER", "20980303", "-6000.00", "w1"),
+			cash_leg("XFER", "20980310", "-7000.00", "w2"),
+		))
+	};
+	let message =
+		"This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"
+			.to_owned();
+
+	let rows_only = import_command(&brokerage, file(), None);
+	assert_eq!(
+		prompts_for(&session, &rows_only),
+		vec![(brokerage.clone(), "2098-03-10".to_owned(), message.clone())],
+		"one prompt, dated the first day below 0, not the first row's day"
+	);
+	perform(&session, rows_only.clone());
+	assert_eq!(balance(&session, &brokerage), 1_000_000 - 1_300_000);
+	session.undo().unwrap();
+
+	let value_after = import_command(&brokerage, file(), Some(("2098-03-31", 20_000)));
+	assert!(
+		prompts_for(&session, &value_after).is_empty(),
+		"(a) a value on or after both rows skips them"
+	);
+
+	let value_between = import_command(&brokerage, file(), Some(("2098-03-05", 30_000)));
+	assert_eq!(
+		prompts_for(&session, &value_between),
+		vec![(brokerage.clone(), "2098-03-10".to_owned(), message.clone())],
+		"(b) the 03-03 row is skipped; 30000 - 70000 on 03-10 is below 0 and lower"
+	);
+
+	let small = import_command(
+		&brokerage,
+		bank_ofx(&[("Shop", "20980303", "-10.00")]),
+		None,
+	);
+	assert!(prompts_for(&session, &small).is_empty(), "still above 0");
+	let rename = Command::RenameAccount {
+		account_id: brokerage.clone(),
+		name: "Broker".to_owned(),
+	};
+	match session.value_below_zero_for_import(rename) {
+		Err(FfiError::Invalid { message }) => {
+			assert_eq!(message, "Only an import is checked this way.");
+		}
+		other => panic!("expected a refusal, got {other:?}"),
+	}
+}
+
+fn prompt_days(session: &Session, command: &Command) -> Vec<(String, String)> {
+	prompts_for(session, command)
+		.into_iter()
+		.map(|(account, date, _)| (account, date))
+		.collect()
+}
+
+/// V-17 (d): BRK is valued 1000000 on 2098-02-28. One import adds a deposit
+/// before that value, which absorbs it, and a withdrawal after it. Without
+/// the import BRK holds 1000000 on 03-05; with it, -50000. So one prompt,
+/// whatever the deposit's size.
+#[test]
+fn a_deposit_before_a_stated_value_does_not_hide_an_overdraw_after_it() {
+	let Master {
+		_scratch,
+		session,
+		brokerage,
+		..
+	} = master("deposit-then-overdraw");
+	let expected = vec![(brokerage.clone(), "2098-03-05".to_owned())];
+	let only_withdrawal = import_command(
+		&brokerage,
+		bank_ofx(&[("W1", "20980305", "-10500.00")]),
+		None,
+	);
+	assert_eq!(prompt_days(&session, &only_withdrawal), expected);
+	for deposit in ["6000.00", "10499.99", "10500.00", "12000.00"] {
+		let both = import_command(
+			&brokerage,
+			bank_ofx(&[("D1", "20980210", deposit), ("W1", "20980305", "-10500.00")]),
+			None,
+		);
+		assert_eq!(prompt_days(&session, &both), expected, "deposit {deposit}");
+	}
+
+	let both = import_command(
+		&brokerage,
+		bank_ofx(&[
+			("D1", "20980210", "12000.00"),
+			("W1", "20980305", "-10500.00"),
+		]),
+		None,
+	);
+	perform(&session, both);
+	let values: Vec<(String, i64)> = session
+		.asset_values(brokerage.clone())
+		.unwrap()
+		.into_iter()
+		.map(|value| (value.date, value.value))
+		.collect();
+	assert!(
+		values.contains(&("2098-02-28".to_owned(), 1_000_000)),
+		"{values:?}"
+	);
+	assert_eq!(
+		balance(&session, &brokerage),
+		-50_000,
+		"BRK really is below 0"
+	);
+}
+
+/// VT-39: one CSV with an account column overdraws two valued accounts. The
+/// prompts come by date, then by name case-insensitively, so "art" comes
+/// before "House".
+#[test]
+fn one_csv_overdrawing_two_valued_accounts_prompts_by_date_then_name() {
+	use veritas_ffi::CsvRole::{Account, Amount, Date, Payee};
+	let Master {
+		_scratch, session, ..
+	} = master("two-accounts");
+	let house = new_account(&session, "House", NewAccountKind::Investment);
+	let art = new_account(&session, "art", NewAccountKind::Investment);
+	for account in [&house, &art] {
+		add(&session, account, "2098-01-02", 100_000, None);
+		set_value(&session, account, "2098-01-31", 100_000);
+	}
+	let accounts = session.accounts().unwrap().accounts;
+	let command_for = |file: &str| {
+		let mut request = csv_request(
+			&house,
+			file,
+			vec![Some(Date), Some(Payee), Some(Amount), Some(Account)],
+		);
+		request.target_account_id = None;
+		request.accounts = csv_preview(&session, &request)
+			.unwrap()
+			.accounts
+			.iter()
+			.map(|line| veritas_ffi::CsvAccountChoice::Existing {
+				account_id: accounts
+					.iter()
+					.find(|a| a.name == line.name)
+					.unwrap()
+					.id
+					.clone(),
+			})
+			.collect();
+		Command::ImportCsv {
+			request,
+			choices: Vec::new(),
+			mark_cleared: false,
+			batch: format!("two-{}", file.len()),
+			value: None,
+		}
+	};
+	let sales = |house_day: &str, art_day: &str| {
+		command_for(&format!(
+			"Date,Description,Amount,Account\n{house_day},Sale,-1500.00,House\n{art_day},Sale,-1500.00,art\n"
+		))
+	};
+
+	assert_eq!(
+		prompt_days(&session, &sales("2098-03-10", "2098-03-05")),
+		vec![
+			(art.clone(), "2098-03-05".to_owned()),
+			(house.clone(), "2098-03-10".to_owned())
+		]
+	);
+	assert_eq!(
+		prompt_days(&session, &sales("2098-03-03", "2098-03-09")),
+		vec![
+			(house.clone(), "2098-03-03".to_owned()),
+			(art.clone(), "2098-03-09".to_owned())
+		],
+		"date comes before name"
+	);
+	let same_day = sales("2098-03-07", "2098-03-07");
+	assert_eq!(
+		prompt_days(&session, &same_day),
+		vec![
+			(art.clone(), "2098-03-07".to_owned()),
+			(house.clone(), "2098-03-07".to_owned())
+		],
+		"same day: by name, case-insensitively"
+	);
+	perform(&session, same_day);
+	assert!(balance(&session, &house) < 0 && balance(&session, &art) < 0);
+}
+
+/// Re-importing a statement whose rows and value are in the budget says so,
+/// and importing it anyway changes nothing. Once the person changes that
+/// value by hand, the file's value differs, so it is no longer "already
+/// imported".
+#[test]
+fn a_reimported_statement_is_already_imported_until_its_value_is_changed() {
+	let Master {
+		_scratch,
+		session,
+		brokerage,
+		..
+	} = master("reimport-statement");
+	let request = veritas_ffi::ImportRequest {
+		file: statement_with_cash(&cash_leg("XFER", "20980310", "-100.00", "w1")),
+		file_name: "broker.qfx".to_owned(),
+		account_id: brokerage.clone(),
+		statement: 0,
+		date_order: None,
+		today: TODAY.to_owned(),
+	};
+	let import = || Command::ImportTransactions {
+		request: request.clone(),
+		choices: Vec::new(),
+		mark_cleared: false,
+		confirm_currency: false,
+		value: Some(veritas_ffi::ImportValue {
+			date: "2098-03-31".to_owned(),
+			value: 1_100_000,
+		}),
+	};
+	let preview = || block_on(session.import_preview(request.clone(), CancelToken::new())).unwrap();
+	let first = preview();
+	assert_eq!(first.already_imported, None);
+	assert_eq!(first.statement_value.unwrap().value, Some(1_100_000));
+	perform(&session, import());
+
+	assert_eq!(
+		preview().already_imported.as_deref(),
+		Some("This file is already imported. Its rows and its value are in the budget.")
+	);
+	let before = balance(&session, &brokerage);
+	let values = session.asset_values(brokerage.clone()).unwrap();
+	let undo_name = session.state().unwrap().undo_name;
+	assert_eq!(
+		refused(&session, import()),
+		"Nothing is selected to import."
+	);
+	assert_eq!(balance(&session, &brokerage), before, "nothing doubled");
+	assert_eq!(session.asset_values(brokerage.clone()).unwrap(), values);
+	assert_eq!(session.state().unwrap().undo_name, undo_name);
+
+	set_value(&session, &brokerage, "2098-03-31", 1_090_000);
+	let edited = preview();
+	assert_eq!(edited.already_imported, None);
+	assert!(edited.statement_value.unwrap().replaces_line.is_some());
 }

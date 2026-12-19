@@ -17,6 +17,10 @@ use crate::{
 /// localized, and deliberately not Actual's reconciliation text.
 pub const VALUE_UPDATE_NOTE: &str = "Veritas value update";
 
+/// VAL-3.9: a value-update row is derived from its valuation, never typed.
+pub const VALUE_UPDATE_IS_DERIVED: &str =
+	"This row is a value update. Change the account's value instead.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ValuationSource {
 	Manual,

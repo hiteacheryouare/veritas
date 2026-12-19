@@ -487,8 +487,16 @@ public final class CsvImportModel: Identifiable {
 	public var added: Int { Int(preview?.summary.added ?? 0) }
 	public var linked: Int { Int(preview?.summary.linked ?? 0) }
 
+	/// The core's "This file is already imported. …", while the value field
+	/// still holds what the file gave it.
+	public var alreadyImportedLine: String? {
+		guard let line = preview?.alreadyImported, value?.isAsFiled ?? true else { return nil }
+		return line
+	}
+
 	public var canApply: Bool {
 		guard step == .review, preview != nil, !isApplying, !isStale, workspace.readOnly == nil else { return false }
+		if alreadyImportedLine != nil { return false }
 		return added + linked > 0 || value != nil
 	}
 
@@ -529,7 +537,7 @@ public final class CsvImportModel: Identifiable {
 		}
 		batch = "csv-\(UUID().uuidString)"
 		let command = Command.importCsv(request: request, choices: importChoices, markCleared: markCleared, batch: batch, value: stated)
-		guard await workspace.perform(command, inline: { problem = $0 }) else { return false }
+		guard await workspace.performImport(command, inline: { problem = $0 }) else { return false }
 		wroteImport = true
 		await rememberMapping()
 		await loadPairs(request)
