@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use chrono::{DateTime, Utc};
-use veritas_bridge::proposal::{self, MAX_BYTES, MAX_PENDING_FROM_BRIDGE, Proposal};
+use veritas_bridge::proposal::{self, MAX_BYTES, MAX_PENDING_FROM_BRIDGE, Proposal, Refusal};
+use veritas_bridge::set_aside::SetAside;
 use veritas_domain::{
 	AiProposal, AiProposalRow, BudgetData, CoreError, ProposalDecision, ProposalId,
 	ProposalSource as Source, Row,
@@ -132,6 +133,37 @@ pub(crate) fn pending_from_bridge(data: &BudgetData) -> usize {
 		.count()
 }
 
+/// Why a proposal can't come into the inbox. Pasted text gets the full
+/// message; a file from the bridge gets only its fixed `SetAside` reason.
+enum Unchecked {
+	Proposal(Refusal),
+	OtherBudget,
+	AlreadyInInbox,
+	TooManyWaiting,
+}
+
+impl Unchecked {
+	fn message(&self) -> String {
+		match self {
+			Unchecked::Proposal(refusal) => refusal.message(),
+			Unchecked::OtherBudget => SetAside::OtherBudget.message(),
+			Unchecked::AlreadyInInbox => SetAside::AlreadyInInbox.message(),
+			Unchecked::TooManyWaiting => format!(
+				"{MAX_PENDING_FROM_BRIDGE} proposals from other AI apps are already waiting. Review or remove some first."
+			),
+		}
+	}
+
+	fn set_aside(&self) -> SetAside {
+		match self {
+			Unchecked::Proposal(refusal) => SetAside::from(refusal),
+			Unchecked::OtherBudget => SetAside::OtherBudget,
+			Unchecked::AlreadyInInbox => SetAside::AlreadyInInbox,
+			Unchecked::TooManyWaiting => SetAside::TooManyWaiting,
+		}
+	}
+}
+
 /// The checks every way in shares: the format, the budget, and no second
 /// copy of one already in the inbox.
 fn checked(
@@ -141,26 +173,20 @@ fn checked(
 	source: Source,
 	received_at: i64,
 	wanted_id: Option<&str>,
-) -> Result<(AiProposal, Proposal), CoreError> {
-	let parsed = proposal::read(text).map_err(|refusal| CoreError::Invalid(refusal.message()))?;
+) -> Result<(AiProposal, Proposal), Unchecked> {
+	let parsed = proposal::read(text).map_err(Unchecked::Proposal)?;
 	if budget_id.is_some_and(|id| id != parsed.based_on.budget_id) {
-		return Err(CoreError::Invalid(
-			"This proposal was made for a different budget.".to_owned(),
-		));
+		return Err(Unchecked::OtherBudget);
 	}
 	if data
 		.ai_proposals
 		.values()
 		.any(|stored| stored.text == parsed.json)
 	{
-		return Err(CoreError::Invalid(
-			"This proposal is already in the inbox.".to_owned(),
-		));
+		return Err(Unchecked::AlreadyInInbox);
 	}
 	if source == Source::Bridge && pending_from_bridge(data) >= MAX_PENDING_FROM_BRIDGE {
-		return Err(CoreError::Invalid(format!(
-			"{MAX_PENDING_FROM_BRIDGE} proposals from other AI apps are already waiting. Review or remove some first."
-		)));
+		return Err(Unchecked::TooManyWaiting);
 	}
 	let id = wanted_id
 		.filter(|id| veritas_bridge::view::is_budget_id(id))
@@ -201,7 +227,8 @@ pub(super) fn import<B: Backend>(
 		stored_source,
 		received_at,
 		None,
-	)?;
+	)
+	.map_err(|unchecked| CoreError::Invalid(unchecked.message()))?;
 	let id = stored.id.to_string();
 	let changed = session.perform(&PlannedRows {
 		name: UndoName::ImportProposal,
@@ -221,32 +248,38 @@ pub(super) fn import<B: Backend>(
 /// One file's text from the bridge, checked from scratch. What passes is
 /// written outside undo: it arrived on its own and is no step of the user's.
 /// The helper names the file after the id `propose` gave the AI, so the
-/// proposal keeps it when that id is free.
+/// proposal keeps it when that id is free. The inner `Err` is the
+/// proposal's own fault; the outer one is Veritas's, and sets nothing aside.
 pub(crate) fn ingest_bridge_text<B: Backend>(
 	session: &mut CoreSession<B>,
 	text: &str,
 	received_at: i64,
 	wanted_id: Option<&str>,
-) -> Result<veritas_session::ChangeSet, CoreError> {
+) -> Result<Result<veritas_session::ChangeSet, SetAside>, CoreError> {
 	let budget_id = session.budget_id()?;
-	let (stored, _) = checked(
+	let stored = match checked(
 		session.data()?,
 		budget_id.as_deref(),
 		text,
 		Source::Bridge,
 		received_at,
 		wanted_id,
-	)?;
-	session.write_outside_undo(vec![Row::AiProposal(AiProposalRow {
-		id: stored.id.clone(),
-		value: Some(stored),
-	})])
+	) {
+		Ok((stored, _)) => stored,
+		Err(unchecked) => return Ok(Err(unchecked.set_aside())),
+	};
+	session
+		.write_outside_undo(vec![Row::AiProposal(AiProposalRow {
+			id: stored.id.clone(),
+			value: Some(stored),
+		})])
+		.map(Ok)
 }
 
 /// How many refused files `refused/` keeps, newest first.
 pub(crate) const KEEP_REFUSED: usize = 50;
 
-fn refuse(file: &Path, refused: &Path, reason: &str) -> Result<(), CoreError> {
+fn refuse(file: &Path, refused: &Path, reason: SetAside) -> Result<(), CoreError> {
 	let io = |error: std::io::Error| CoreError::Internal(format!("the inbox folder: {error}"));
 	veritas_bridge::view::make_inside(refused).map_err(|error| CoreError::Io(error.0))?;
 	let Some(name) = file.file_name() else {
@@ -256,7 +289,7 @@ fn refuse(file: &Path, refused: &Path, reason: &str) -> Result<(), CoreError> {
 	std::fs::rename(file, &target).map_err(io)?;
 	let mut reason_name = name.to_os_string();
 	reason_name.push(".reason");
-	std::fs::write(refused.join(reason_name), format!("{reason}\n")).map_err(io)
+	std::fs::write(refused.join(reason_name), format!("{}\n", reason.message())).map_err(io)
 }
 
 fn prune_refused(refused: &Path) {
@@ -292,24 +325,24 @@ const NO_FOLLOW_NO_WAIT: i32 = 0;
 
 /// Reads an inbox file without following a link or waiting on a pipe, and
 /// never more than one byte past the size limit.
-fn read_inbox_file(file: &Path) -> Result<Vec<u8>, String> {
+fn read_inbox_file(file: &Path) -> Result<Vec<u8>, SetAside> {
 	use std::io::Read;
 	use std::os::unix::fs::OpenOptionsExt;
 	let opened = std::fs::OpenOptions::new()
 		.read(true)
 		.custom_flags(NO_FOLLOW_NO_WAIT)
 		.open(file)
-		.map_err(|_| "This isn't a plain file.".to_owned())?;
+		.map_err(|_| SetAside::NotAFile)?;
 	if !opened.metadata().is_ok_and(|meta| meta.is_file()) {
-		return Err("This isn't a plain file.".to_owned());
+		return Err(SetAside::NotAFile);
 	}
 	let mut bytes = Vec::new();
 	opened
 		.take(MAX_BYTES as u64 + 1)
 		.read_to_end(&mut bytes)
-		.map_err(|error| format!("Veritas couldn't read this file: {error}"))?;
+		.map_err(|_| SetAside::Unreadable)?;
 	if bytes.len() > MAX_BYTES {
-		return Err(proposal::Refusal::TooLarge.message());
+		return Err(SetAside::TooLarge);
 	}
 	Ok(bytes)
 }
@@ -321,6 +354,9 @@ pub(super) fn ingest_folder<B: Backend>(
 	received_at: i64,
 ) -> Result<super::BridgeIngest, CoreError> {
 	let io = |error: std::io::Error| CoreError::Internal(format!("the inbox folder: {error}"));
+	if let Some(reason) = session.read_only() {
+		return Err(CoreError::ReadOnly(reason));
+	}
 	let mut files: Vec<std::path::PathBuf> = match std::fs::read_dir(inbox) {
 		Ok(entries) => entries
 			.filter_map(Result::ok)
@@ -341,36 +377,47 @@ pub(super) fn ingest_folder<B: Backend>(
 	let mut refused_count = 0;
 	let mut changed = veritas_session::ChangeSet::default();
 	for file in files {
-		let meta = std::fs::symlink_metadata(&file).map_err(io)?;
-		let outcome = if !meta.is_file() {
-			Err("This isn't a plain file.".to_owned())
-		} else if meta.len() > MAX_BYTES as u64 {
-			Err(proposal::Refusal::TooLarge.message())
-		} else {
-			match read_inbox_file(&file) {
-				Ok(bytes) => match String::from_utf8(bytes) {
-					Ok(text) => ingest_bridge_text(
-						session,
-						&text,
-						received_at,
-						file.file_stem().and_then(|stem| stem.to_str()),
-					)
-					.map_err(|error| error.to_string()),
-					Err(_) => Err("This file isn't text.".to_owned()),
-				},
-				Err(reason) => Err(reason),
-			}
+		let mut take = || -> Result<Result<veritas_session::ChangeSet, SetAside>, CoreError> {
+			let meta = std::fs::symlink_metadata(&file).map_err(io)?;
+			Ok(if !meta.is_file() {
+				Err(SetAside::NotAFile)
+			} else if meta.len() > MAX_BYTES as u64 {
+				Err(SetAside::TooLarge)
+			} else {
+				match read_inbox_file(&file) {
+					Ok(bytes) => match String::from_utf8(bytes) {
+						Ok(text) => ingest_bridge_text(
+							session,
+							&text,
+							received_at,
+							file.file_stem().and_then(|stem| stem.to_str()),
+						)?,
+						Err(_) => Err(SetAside::NotText),
+					},
+					Err(reason) => Err(reason),
+				}
+			})
 		};
-		match outcome {
+		let handled = take().and_then(|outcome| match outcome {
 			Ok(written) => {
 				std::fs::remove_file(&file).map_err(io)?;
 				changed.entities.extend(written.entities);
 				taken += 1;
+				Ok(())
 			}
 			Err(reason) => {
-				refuse(&file, refused, &reason)?;
+				refuse(&file, refused, reason)?;
 				refused_count += 1;
+				Ok(())
 			}
+		});
+		// Files already handled are reported, so the app shows them; the
+		// failing file stays in the inbox and the next pass reports its error.
+		if let Err(error) = handled {
+			if taken + refused_count == 0 {
+				return Err(error);
+			}
+			break;
 		}
 	}
 	if refused_count > 0 {

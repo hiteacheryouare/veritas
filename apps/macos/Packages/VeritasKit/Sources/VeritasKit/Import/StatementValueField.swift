@@ -39,6 +39,14 @@ public final class StatementValueField {
 
 	public var movedLine: String? { review.movedLine }
 
+	/// VAL-10.1: the file's value is below 0, so the field starts empty.
+	public var belowZeroLine: String? { review.belowZeroLine }
+
+	/// The field still holds what the file gave it.
+	public var isAsFiled: Bool {
+		amount.isUntouched && date == review.date.flatMap { CivilDate.date($0) }
+	}
+
 	public var isBlank: Bool { amount.text.trimmingCharacters(in: .whitespaces).isEmpty }
 
 	/// Picks a date when the file gave none: the user still chooses it in the picker.

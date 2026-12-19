@@ -712,6 +712,9 @@ pub struct CsvImportPreview {
 	/// back as `ImportValue`.
 	#[uniffi(default = None)]
 	pub statement_value: Option<crate::ImportStatementValue>,
+	/// v65. Set when the file adds nothing: "This file is already imported. …"
+	#[uniffi(default = None)]
+	pub already_imported: Option<String>,
 }
 
 fn name_key(text: &str) -> String {
@@ -879,6 +882,7 @@ fn preview_of(
 			.value
 			.as_ref()
 			.map(crate::imports::statement_value_of),
+		already_imported: prepared.already_imported().map(str::to_owned),
 	})
 }
 

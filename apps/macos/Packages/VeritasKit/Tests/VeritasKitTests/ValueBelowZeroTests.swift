@@ -6,6 +6,7 @@ import VeritasCore
 final class BelowZeroSession: BudgetSession, @unchecked Sendable {
 	let canExport = true
 	@Guarded var asked: [String] = []
+	@Guarded var failure: FfiError?
 	let prompts: [ValueBelowZero]
 
 	init(prompts: [ValueBelowZero]) { self.prompts = prompts }
@@ -22,6 +23,7 @@ final class BelowZeroSession: BudgetSession, @unchecked Sendable {
 	func perform(_ command: Command) async throws {}
 	func valueBelowZero(_ transactionID: String) async throws -> [ValueBelowZero] {
 		asked.append(transactionID)
+		if let failure { throw failure }
 		return prompts
 	}
 	func assetValueStatus(_ accountID: String, today: String) async throws -> AssetValueStatus {
@@ -71,6 +73,14 @@ struct ValueBelowZeroTests {
 		#expect(await workspace.perform(.editTransaction(transactionId: "sale", transaction: draft(id: nil)), inline: { _ in }))
 		#expect(session.asked == ["sale", "sale"])
 		#expect(workspace.valuesBelowZero.count == 2)
+	}
+
+	@Test func aFailedCheckAfterASavedRowIsShown() async {
+		let (workspace, session) = await workspace([car])
+		session.failure = .Invalid(message: "That amount is too large.")
+		#expect(await workspace.perform(.addTransaction(transaction: draft(id: "sale"))), "the row is saved")
+		#expect(workspace.valuesBelowZero.isEmpty)
+		#expect(workspace.alert == ErrorAlert(title: "Couldn't check the account's value", message: "That amount is too large."))
 	}
 
 	@Test func aDuplicateAsksAboutTheCopy() async {

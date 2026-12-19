@@ -64,6 +64,8 @@ pub(super) struct Account {
 	pub balance: Money,
 	pub closed: bool,
 	pub deleted: bool,
+	/// SNAP-1.3: the VAL-5.3 date, as `YYYY-MM-DD`.
+	pub value_updated_on: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -209,6 +211,9 @@ pub(super) struct Row {
 	pub adjustment: Option<&'static str>,
 	pub split_difference: Option<Money>,
 	pub lines: Vec<Line>,
+	/// SNAP-6.4: a row D88 derives from a valuation. It carries no payee and
+	/// no notes.
+	pub value_update: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

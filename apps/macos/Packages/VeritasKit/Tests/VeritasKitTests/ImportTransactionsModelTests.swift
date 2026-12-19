@@ -9,6 +9,9 @@ final class ImportFakeSession: BudgetSession, @unchecked Sendable {
 	@Guarded var requests: [ImportRequest] = []
 	@Guarded var preview: ImportPreview
 	@Guarded var failure: FfiError?
+	@Guarded var importPrompts: [ValueBelowZero] = []
+	@Guarded var promptChecks: [Command] = []
+	@Guarded var promptFailure: FfiError?
 
 	init(preview: ImportPreview) { self.preview = preview }
 
@@ -29,6 +32,11 @@ final class ImportFakeSession: BudgetSession, @unchecked Sendable {
 		requests.append(request)
 		if let failure { throw failure }
 		return preview
+	}
+	func valueBelowZeroForImport(_ command: Command) async throws -> [ValueBelowZero] {
+		promptChecks.append(command)
+		if let promptFailure { throw promptFailure }
+		return importPrompts
 	}
 }
 
@@ -59,20 +67,28 @@ private func row(_ index: UInt32, _ status: ImportRowStatus, allowed: [ImportRow
 
 private let existing = ImportExistingRow(transactionId: "typed", date: "2026-01-06", amount: -4_599, payee: nil, notes: "my note", reconciled: false)
 
-private func preview(_ rows: [ImportPreviewRow], currencyMismatch: ImportCurrencyMismatch? = nil, dateOrder: ImportDateOrder? = nil, value: ImportStatementValue? = nil) -> ImportPreview {
+private func preview(
+	_ rows: [ImportPreviewRow], currencyMismatch: ImportCurrencyMismatch? = nil, dateOrder: ImportDateOrder? = nil, value: ImportStatementValue? = nil,
+	alreadyImported: String? = nil
+) -> ImportPreview {
 	ImportPreview(
 		provider: "ofx", statements: [ImportStatement(index: 0, label: "Checking", rows: UInt32(rows.count))], statement: 0, rows: rows,
 		losses: [], warnings: [], dateOrderAssumed: dateOrder, ledgerBalance: nil, currencyMismatch: currencyMismatch, startingBalanceDate: nil,
-		statementValue: value
+		statementValue: value, alreadyImported: alreadyImported
 	)
 }
 
-private func stated(date: String? = "2027-03-31", value: Int64? = 1_100_000) -> ImportStatementValue {
+private func stated(date: String? = "2027-03-31", value: Int64? = 1_100_000, unchanged: Bool = false, belowZeroLine: String? = nil) -> ImportStatementValue {
 	ImportStatementValue(
-		date: date, value: value, replacesLine: nil, unchanged: false,
-		movedLine: "Money moved in the file 150.00, recorded 50.00.", summedRows: nil
+		date: date, value: value, replacesLine: nil, unchanged: unchanged,
+		movedLine: "Money moved in the file 150.00, recorded 50.00.", summedRows: nil, belowZeroLine: belowZeroLine
 	)
 }
+
+private let rowsImported = "This file is already imported. Every row in it is in the budget."
+private let rowsAndValueImported = "This file is already imported. Its rows and its value are in the budget."
+private let belowZero = "This statement's value is -200.00, which is below 0, so it isn't recorded. Its deposits and withdrawals can still be imported."
+private let leavesBelowZero = "This leaves Brokerage below 0. Enter its value after this transfer? (0 if it is gone.)"
 
 @MainActor
 struct ImportTransactionsModelTests {
@@ -194,6 +210,69 @@ struct ImportTransactionsModelTests {
 		field.chooseDate()
 		#expect(field.date != nil)
 		#expect(await model.apply())
+	}
+
+	@Test func aFileImportedBeforeSaysSoAndCannotBeImportedAgain() async {
+		let (model, session, _) = await model(preview([row(0, .duplicate(kind: .alreadyImported))], alreadyImported: rowsImported))
+		#expect(model.alreadyImportedLine == rowsImported)
+		#expect(!model.canApply)
+		#expect(!(await model.apply()))
+		#expect(session.commands.isEmpty)
+	}
+
+	@Test func anUnchangedValueKeepsTheLineUntilTheUserTypesAnother() async throws {
+		let (model, session, _) = await model(preview(
+			[row(0, .duplicate(kind: .alreadyImported))], value: stated(unchanged: true), alreadyImported: rowsAndValueImported
+		))
+		#expect(model.alreadyImportedLine == rowsAndValueImported)
+		#expect(!model.canApply)
+		let field = try #require(model.value)
+		field.amount.type("12000")
+		#expect(model.alreadyImportedLine == nil)
+		#expect(model.canApply)
+		#expect(await model.apply())
+		guard case .importTransactions(_, _, _, _, let value) = try #require(session.commands.first) else { return }
+		#expect(value == ImportValue(date: "2027-03-31", value: 1_200_000))
+	}
+
+	@Test func aStatementBelowZeroStartsEmptyAndImportsItsLegsAlone() async throws {
+		let (model, session, _) = await model(preview([row(0, .new)], value: stated(value: nil, belowZeroLine: belowZero)))
+		let field = try #require(model.value)
+		#expect(field.isBlank)
+		#expect(field.belowZeroLine == belowZero)
+		#expect(field.label == "Value on Mar 31, 2027")
+		#expect(await model.apply())
+		guard case .importTransactions(_, _, _, _, let value) = try #require(session.commands.first) else { return }
+		#expect(value == nil)
+	}
+
+	@Test func anImportThatLeavesAValuedAccountBelowZeroAsksOnceItIsWritten() async {
+		let (model, session, workspace) = await model(preview([row(0, .new)]))
+		let prompt = ValueBelowZero(accountId: "brokerage", date: "2027-03-10", message: leavesBelowZero)
+		session.importPrompts = [prompt]
+		session.failure = .Invalid(message: "Nothing is selected to import.")
+		#expect(!(await model.apply()))
+		#expect(workspace.valuesBelowZero.isEmpty, "a refused import asks nothing")
+		session.failure = nil
+		#expect(await model.apply())
+		#expect(workspace.valuesBelowZero == [prompt])
+		#expect(session.promptChecks.count == 2)
+		workspace.dismissValueBelowZero()
+		#expect(workspace.valuesBelowZero.isEmpty)
+	}
+
+	@Test func aFailedValueCheckIsShownAndNothingIsImported() async {
+		let (model, session, workspace) = await model(preview([row(0, .new)]))
+		session.promptFailure = .Invalid(message: "That amount is too large.")
+		#expect(!(await model.apply()))
+		#expect(model.problem == "That amount is too large.")
+		#expect(session.commands.isEmpty)
+		#expect(workspace.valuesBelowZero.isEmpty)
+
+		session.promptFailure = .Storage(message: "disk")
+		#expect(!(await model.apply()))
+		#expect(session.commands.isEmpty)
+		#expect(workspace.alert != nil, "a failure that isn't the sheet's own is an alert")
 	}
 
 	@Test func aFileInAnotherCurrencyWaitsForTheUsersYes() async {

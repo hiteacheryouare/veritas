@@ -423,9 +423,15 @@ struct Commit {
 	derived: Vec<TransactionId>,
 }
 
-/// VAL-3.9: a value-update row is derived from its valuation, never typed.
-pub const VALUE_UPDATE_IS_DERIVED: &str =
-	"This row is a value update. Change the account's value instead.";
+pub use veritas_domain::VALUE_UPDATE_IS_DERIVED;
+
+/// VAL-3.9's refusal for a write to `id`, when it is a derived value-update
+/// row. The bus and the proposal card (PROP-3.9) both ask this.
+pub fn derived_value_update(data: &BudgetData, id: &TransactionId) -> Option<&'static str> {
+	data.value_updates
+		.contains_key(id)
+		.then_some(VALUE_UPDATE_IS_DERIVED)
+}
 
 /// Each change is built against memory as it stands, written to storage, then
 /// applied to memory. Any failure puts memory back exactly as it was.
@@ -461,9 +467,9 @@ fn transact_then<'a, S: Store>(
 				continue;
 			}
 			if let EntityRef::Transaction(id) = change.entity()
-				&& data.value_updates.contains_key(&id)
+				&& let Some(refusal) = derived_value_update(data, &id)
 			{
-				return Err(CoreError::Invalid(VALUE_UPDATE_IS_DERIVED.to_owned()));
+				return Err(CoreError::Invalid(refusal.to_owned()));
 			}
 			transaction.apply(&change)?;
 			change.apply(data);

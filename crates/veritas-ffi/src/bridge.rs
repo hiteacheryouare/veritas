@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::Value;
+use veritas_bridge::set_aside::SetAside;
 use veritas_bridge::view::{self, REFUSED, StatusRow, View, ViewRow};
 use veritas_domain::{BudgetData, CoreError, ProposalDecision, ProposalSource};
 use veritas_engine::EnvelopeSheet;
@@ -126,7 +127,8 @@ fn statuses(
 	list
 }
 
-/// Files the app set aside, so the helper can say why (D87 section 3).
+/// Files the app set aside, so the helper can say why (D87 section 3), in
+/// fixed words only: a reason file may have been written by anyone.
 fn refused(folder: &Path) -> Vec<StatusRow> {
 	let Ok(entries) = std::fs::read_dir(folder.join(REFUSED)) else {
 		return Vec::new();
@@ -138,15 +140,14 @@ fn refused(folder: &Path) -> Vec<StatusRow> {
 		.filter_map(|path| {
 			let id = path.file_stem()?.to_str()?.to_owned();
 			let reason = std::fs::read_to_string(path.with_extension("json.reason"))
-				.ok()
-				.map(|text| text.trim().chars().take(400).collect());
+				.map_or_else(|_| SetAside::Other.message(), |text| SetAside::shown(&text));
 			Some(StatusRow {
 				id,
 				source: "bridge".to_owned(),
 				title: String::new(),
 				state: "refused".to_owned(),
 				received_at: String::new(),
-				reason,
+				reason: Some(reason),
 				changes: "[]".to_owned(),
 			})
 		})
@@ -212,26 +213,47 @@ pub fn bridge_access(folder: String, limit: u32) -> Result<Vec<BridgeAccessEntry
 #[uniffi::export]
 pub fn remove_bridge_folder(folder: String) -> Result<(), FfiError> {
 	crate::guard(|| {
-		let path = Path::new(&folder);
-		let named = path
-			.file_name()
-			.and_then(|name| name.to_str())
-			.is_some_and(view::is_budget_id);
-		let parent = path
-			.parent()
-			.and_then(|parent| parent.file_name())
-			.is_some_and(|name| name == "bridge");
-		if !named || !parent {
-			return Err(CoreError::Invalid(
-				"That isn't a budget's bridge folder.".to_owned(),
-			));
-		}
+		let path = budget_folder(&folder)?;
 		match std::fs::remove_dir_all(path) {
 			Ok(()) => Ok(()),
 			Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
 			Err(error) => Err(io(error)),
 		}
 	})
+}
+
+/// v65. A window that turns read-only: deletes the read model only, so the
+/// helper answers that sharing is off while the inbox and the access log
+/// stay. Refuses a path that isn't `…/bridge/<budget id>`.
+#[uniffi::export]
+pub fn remove_bridge_view(folder: String) -> Result<(), FfiError> {
+	crate::guard(|| {
+		let path = budget_folder(&folder)?.join(view::VIEW_FILE);
+		match std::fs::remove_file(path) {
+			Ok(()) => Ok(()),
+			Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+			Err(error) => Err(io(error)),
+		}
+	})
+}
+
+fn budget_folder(folder: &str) -> Result<&Path, CoreError> {
+	let path = Path::new(folder);
+	let named = path
+		.file_name()
+		.and_then(|name| name.to_str())
+		.is_some_and(view::is_budget_id);
+	let parent = path
+		.parent()
+		.and_then(|parent| parent.file_name())
+		.is_some_and(|name| name == "bridge");
+	if named && parent {
+		Ok(path)
+	} else {
+		Err(CoreError::Invalid(
+			"That isn't a budget's bridge folder.".to_owned(),
+		))
+	}
 }
 
 /// v62. The config an AI app needs to start the helper for one budget:

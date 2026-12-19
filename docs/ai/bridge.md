@@ -24,6 +24,8 @@ How D87 section 3 is built. The decision and the threat model are in [D87](../ad
   refused/<name>     files the app refused, with <name>.reason
 ```
 
+A file is set aside in `refused/` only for its own fault: not a plain file, not text, too large, not a valid proposal, made for another budget, already in the inbox, or past the cap of 20 waiting. Its reason file holds one fixed sentence (`veritas_bridge::set_aside::SetAside`), and `proposal_status` passes on only those sentences, so a parser message or anything else written into a reason file never reaches the AI. A window that can't write leaves the inbox alone: the files wait for a writable window.
+
 The helper finds the group folder from `HOME`, stripping a sandbox container suffix (`/Library/Containers/<id>/Data`) when there is one. `--root <folder>` points it elsewhere for tests; the sandbox still limits what it can open.
 
 ## The App Group id

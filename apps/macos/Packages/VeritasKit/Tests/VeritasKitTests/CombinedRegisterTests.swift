@@ -150,7 +150,7 @@ private actor Gate {
 	}
 
 	func waitUntilWaiting() async {
-		while waiter == nil { try? await Task.sleep(for: .milliseconds(5)) }
+		while waiter == nil, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
 	}
 
 	func open() {

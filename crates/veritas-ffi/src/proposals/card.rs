@@ -265,6 +265,7 @@ fn blank(change_id: &str, op: &str, reason: &str, state: ProposalChangeState) ->
 }
 
 fn refused(mut card: ProposalCard, message: impl Into<String>) -> Built {
+	card.stale.clear();
 	card.status = ProposalCardStatus::Refused {
 		message: message.into(),
 	};

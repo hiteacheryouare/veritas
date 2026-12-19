@@ -982,14 +982,41 @@ fn rounding_leaves_no_exact_amount_anywhere() {
 }
 
 #[test]
-fn leaving_transactions_out_leaves_the_list_out() {
+/// SNAP-0.8.7 and T-10: a left-out list says so, and never reads as no rows.
+fn leaving_transactions_out_says_so_instead_of_listing_nothing() {
+	const X13: &str = "The user left out the transaction list. No transactions are listed, and that does not mean there were none.";
 	let scratch = Scratch::new("none");
 	let session = seeded(&scratch);
 	let mut without = ai_snapshot_defaults();
 	without.transaction_months = None;
+	without.hide_payees = true;
+	without.hide_notes = true;
 	let export = snapshot(&session, without);
-	assert!(json(&export).get("transactions").is_none());
-	assert!(!export.markdown.contains("## Transactions"));
+	let value = json(&export);
+	assert_eq!(
+		value["transactions"],
+		serde_json::json!({ "leftOut": true })
+	);
+	assert_eq!(value["redaction"]["leftOut"]["transactions"], true);
+	let conventions: Vec<&str> = value["conventions"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|line| line.as_str().unwrap())
+		.collect();
+	assert!(conventions.contains(&X13));
+	assert!(!conventions.contains(&"Notes and memos are left out."));
+	assert!(
+		!conventions
+			.iter()
+			.any(|line| line.starts_with("Transactions: showing"))
+	);
+	assert!(
+		export
+			.markdown
+			.contains(&format!("## Transactions\n\n{X13}\n"))
+	);
+	assert!(!export.markdown.contains("transactions in the range"));
 	assert_eq!(export.transactions_listed, 0);
 	assert_eq!(export.transactions_in_range, 0);
 }
@@ -1773,4 +1800,152 @@ fn the_proposal_instructions_ride_along_only_when_asked() {
 	assert!(with.markdown.starts_with(&plain.markdown));
 	assert!(with.markdown.ends_with(&instructions));
 	assert_eq!(with.json, plain.json, "the JSON never carries the prompt");
+}
+
+const X14: &str = "An account with a value-updated date has a balance equal to the value the user last stated on that date plus the entries since. It is not a live figure.";
+const X15: &str = "A row with valueUpdate true is worked out from a value the user stated for an asset account: its change in value, or its starting balance when it is the first value. No cash moved. It cannot be edited or categorized. The user changes the account's value instead.";
+
+fn set_value(session: &Session, account: &str, date: &str, value: i64) {
+	session
+		.perform(Command::SetAssetValue {
+			account_id: account.to_owned(),
+			date: date.to_owned(),
+			value,
+			note: Some("Statement says 10500".to_owned()),
+			today: TODAY.to_owned(),
+		})
+		.unwrap();
+}
+
+fn row_by_id<'a>(value: &'a Value, id: &str) -> &'a Value {
+	value["transactions"]["rows"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|row| row["id"] == id)
+		.unwrap_or_else(|| panic!("{id} is listed"))
+}
+
+/// T-7 to T-9 and SNAP-1.3: BRK opens with 1020000 on 2026-09-02, is valued
+/// 1050000 on 2026-10-31 (a derived +30000), and takes a typed +5000 on
+/// 2026-11-03. HOUSE is valued 30000000 on 2026-10-01 with no rows before.
+#[test]
+fn a_stated_value_is_dated_and_its_derived_rows_say_where_they_came_from() {
+	let scratch = Scratch::new("valued");
+	let session = import(&scratch, "small");
+	let brokerage = new_account(&session, "BRK", NewAccountKind::Investment, 0);
+	plain_row(&session, &brokerage, "2026-09-02", 1_020_000);
+	set_value(&session, &brokerage, "2026-10-31", 1_050_000);
+	plain_row(&session, &brokerage, "2026-11-03", 5_000);
+	let house = new_account(&session, "HOUSE", NewAccountKind::Property, 0);
+	set_value(&session, &house, "2026-10-01", 30_000_000);
+	let value_row = |account: &str, date: &str| {
+		session
+			.asset_values(account.to_owned())
+			.unwrap()
+			.into_iter()
+			.find(|value| value.date == date)
+			.unwrap()
+			.id
+	};
+	let (brk_update, house_opening) = (
+		value_row(&brokerage, "2026-10-31"),
+		value_row(&house, "2026-10-01"),
+	);
+
+	let export = snapshot(&session, options(true, false, AiSnapshotAmounts::Exact));
+	let value = json(&export);
+	let account = |id: &str| -> Value {
+		value["accounts"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.find(|account| account["id"] == id)
+			.cloned()
+			.unwrap()
+	};
+	assert_eq!(account(&brokerage)["valueUpdatedOn"], "2026-10-31");
+	assert_eq!(account(&brokerage)["balance"], "10550.00");
+	assert_eq!(account(&house)["valueUpdatedOn"], "2026-10-01");
+	let unvalued = value["accounts"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|account| account["id"] != brokerage.as_str() && account["id"] != house.as_str())
+		.unwrap();
+	assert!(
+		unvalued.get("valueUpdatedOn").is_none(),
+		"absent, never null"
+	);
+
+	let update = row_by_id(&value, &brk_update);
+	assert_eq!(update["valueUpdate"], true);
+	assert_eq!(update["amount"], "300.00");
+	assert_eq!(update["kind"], "adjustment");
+	assert_eq!(update["adjustment"], "offbudget_revaluation");
+	assert!(update.get("payee").is_none(), "no payee and no pseudonym");
+	assert!(update.get("notes").is_none());
+	let opening = row_by_id(&value, &house_opening);
+	assert_eq!(opening["valueUpdate"], true);
+	assert_eq!(opening["kind"], "starting_balance");
+	assert!(opening.get("adjustment").is_none());
+	let typed = value["transactions"]["rows"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|row| row["account"]["id"] == brokerage.as_str() && row["date"] == "2026-11-03")
+		.unwrap();
+	assert_eq!(typed["adjustment"], "offbudget_revaluation");
+	assert!(typed.get("valueUpdate").is_none(), "absent, never false");
+	assert!(!export.json.contains("Veritas value update"));
+	assert!(!export.json.contains("Statement says"));
+
+	let lines = conventions(&value);
+	assert_eq!(lines.iter().filter(|line| *line == X14).count(), 1);
+	assert_eq!(lines.iter().filter(|line| *line == X15).count(), 1);
+	let at = |text: &str| lines.iter().position(|line| line == text).unwrap();
+	assert!(at(X14) < at(X15));
+	assert!(export.markdown.contains("| Value updated |"));
+	assert!(export.markdown.contains("| 2026-10-31 |"));
+	assert!(export.markdown.contains("| Value update |"));
+	assert!(
+		!export.markdown.contains("Payee 0"),
+		"the label takes no pseudonym"
+	);
+
+	let percent = json(&snapshot(
+		&session,
+		options(false, true, AiSnapshotAmounts::Percent),
+	));
+	let in_percent = percent["accounts"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.find(|account| account["id"] == brokerage.as_str())
+		.unwrap();
+	assert_eq!(in_percent["valueUpdatedOn"], "2026-10-31");
+	assert!(in_percent.get("balance").is_none());
+	assert_eq!(row_by_id(&percent, &brk_update)["valueUpdate"], true);
+
+	let without = json(&snapshot(
+		&session,
+		AiSnapshotOptions {
+			left_out_account_ids: vec![brokerage.clone(), house.clone()],
+			..options(false, true, AiSnapshotAmounts::Exact)
+		},
+	));
+	let lines = conventions(&without);
+	assert!(!lines.iter().any(|line| line == X14 || line == X15));
+	assert!(!without.to_string().contains("valueUpdate"));
+}
+
+/// No valued account and no value-update row: the snapshot is unchanged.
+#[test]
+fn a_budget_without_values_carries_neither_line() {
+	let scratch = Scratch::new("unvalued");
+	let session = import(&scratch, "small");
+	let value = json(&snapshot(&session, ai_snapshot_defaults()));
+	let lines = conventions(&value);
+	assert!(!lines.iter().any(|line| line == X14 || line == X15));
+	assert!(!value.to_string().contains("valueUpdate"));
 }

@@ -8,11 +8,13 @@ use veritas_domain::{
 	Account, AccountId, BudgetData, BudgetType, Category, CategoryGroupId, CategoryId, Change,
 	CivilDate, Money, Payee, PayeeId, Row, SplitRole, Transaction, TransactionId, YearMonth,
 };
+use veritas_domain::{AccountKind, AccountMeta, AssetValuation, ValuationId, ValuationSource};
 use veritas_providers::RowAction;
 use veritas_reports::{Period, classify, net_profit};
 use veritas_session::Command;
-use veritas_session::import::{Choice, TransactionImport};
+use veritas_session::import::{ALREADY_IMPORTED, Choice, Source, TransactionImport, preview};
 use veritas_session::make_transfer::{can_make_transfer, make_transfer};
+use veritas_session::valuations::below_zero_after_import;
 
 fn date(text: &str) -> CivilDate {
 	let parts: Vec<u32> = text.split('-').map(|p| p.parse().unwrap()).collect();
@@ -454,4 +456,171 @@ fn imp_3_6_a_split_one_cent_off_imports_one_row_with_the_total() {
 	assert_eq!(transactions.len(), 1, "{transactions:#?}");
 	assert_eq!(transactions[0].amount.minor(), -3_000);
 	assert_eq!(transactions[0].split, SplitRole::None);
+}
+
+/// The same file twice: the review says it is already imported instead of
+/// ending at "Nothing is selected to import." One new row clears the line.
+#[test]
+fn importing_the_same_file_again_says_it_is_already_imported() {
+	fn shown(data: &BudgetData, file: &str) -> Option<&'static str> {
+		let source = Source {
+			bytes: file.as_bytes(),
+			file_name: "may.ofx",
+		};
+		let options = veritas_providers::ImportOptions::default();
+		preview(
+			data,
+			source,
+			&AccountId::new("chk"),
+			0,
+			&options,
+			date("2026-12-01"),
+		)
+		.unwrap()
+		.already_imported()
+	}
+	let mut data = world();
+	let file = ofx(&[("A1", "20260505", "-12.00"), ("A2", "20260506", "-8.00")]);
+	assert_eq!(shown(&data, &file), None);
+	let planned = import_of(&file, "may.ofx", "chk", Vec::new(), false)
+		.plan(&data)
+		.unwrap();
+	put(&mut data, planned);
+
+	assert_eq!(shown(&data, &file), Some(ALREADY_IMPORTED));
+	assert_eq!(
+		ALREADY_IMPORTED,
+		"This file is already imported. Every row in it is in the budget."
+	);
+	let again = import_of(&file, "may.ofx", "chk", Vec::new(), false).plan(&data);
+	assert!(again.is_err(), "nothing is written the second time");
+
+	let more = ofx(&[
+		("A1", "20260505", "-12.00"),
+		("A2", "20260506", "-8.00"),
+		("A3", "20260507", "-3.00"),
+	]);
+	assert_eq!(shown(&data, &more), None);
+}
+
+/// Savings opens at 1,000.00 and is valued at 1,000.00 on 2026-01-31.
+fn valued_savings() -> BudgetData {
+	let mut data = world();
+	add(&mut data, row("open", "sav", "2026-01-02", 100_000));
+	data.asset_valuations.insert(
+		ValuationId::new("v1"),
+		AssetValuation {
+			id: ValuationId::new("v1"),
+			account: AccountId::new("sav"),
+			date: date("2026-01-31"),
+			value: Money::from_minor(100_000),
+			source: ValuationSource::Manual,
+			note: None,
+			needs_review: false,
+			previous_value: None,
+			release: 0,
+			created_at: 0,
+		},
+	);
+	data.account_meta.insert(
+		AccountId::new("sav"),
+		AccountMeta {
+			kind: Some(AccountKind::Asset),
+			..AccountMeta::default()
+		},
+	);
+	veritas_domain::materialize(data).unwrap()
+}
+
+fn prompt_days(data: &BudgetData, planned: &[Row]) -> Vec<(AccountId, CivilDate)> {
+	below_zero_after_import(data, planned)
+		.unwrap()
+		.into_iter()
+		.map(|found| (found.account, found.date))
+		.collect()
+}
+
+/// VAL-8.4 after an import, VT-39: a transfer leg the import lands in a
+/// valued account is tested there, though the file was for another account.
+#[test]
+fn an_imported_transfer_leg_is_tested_in_the_valued_account_it_lands_in() {
+	let data = valued_savings();
+	let mut into = row("in", "chk", "2026-03-12", 120_000);
+	into.payee = Some(PayeeId::new("to-sav"));
+	into.transfer = Some(TransactionId::new("out"));
+	let mut out = row("out", "sav", "2026-03-12", -120_000);
+	out.payee = Some(PayeeId::new("to-chk"));
+	out.transfer = Some(TransactionId::new("in"));
+	let planned = [Row::Transaction(into), Row::Transaction(out)];
+
+	let prompts = below_zero_after_import(&data, &planned).unwrap();
+	assert_eq!(
+		prompts
+			.iter()
+			.map(|found| (found.account.clone(), found.date, found.message.as_str()))
+			.collect::<Vec<_>>(),
+		vec![(
+			AccountId::new("sav"),
+			date("2026-03-12"),
+			"This leaves Savings below 0. Enter its value after this transfer? (0 if it is gone.)"
+		)]
+	);
+
+	let mut existing = data.clone();
+	put(&mut existing, planned.clone());
+	assert!(
+		below_zero_after_import(&existing, &planned)
+			.unwrap()
+			.is_empty(),
+		"rows already in the budget weren't added by this import"
+	);
+}
+
+/// V-17 (d): the 01-31 value absorbs the imported deposit before it, so
+/// without the import Savings holds 1,000.00 after 01-31, and with it -200.00
+/// from 03-12.
+#[test]
+fn an_imported_deposit_before_a_value_does_not_hide_an_overdraw_after_it() {
+	let data = valued_savings();
+	let withdrawal = Row::Transaction(row("w", "sav", "2026-03-12", -120_000));
+	let deposit = Row::Transaction(row("d", "sav", "2026-01-10", 150_000));
+	let expected = vec![(AccountId::new("sav"), date("2026-03-12"))];
+
+	assert_eq!(
+		prompt_days(&data, std::slice::from_ref(&withdrawal)),
+		expected
+	);
+	assert_eq!(
+		prompt_days(&data, &[deposit.clone(), withdrawal.clone()]),
+		expected
+	);
+
+	let mut after = data.clone();
+	put(&mut after, vec![deposit, withdrawal]);
+	let after = veritas_domain::materialize(after).unwrap();
+	let balance: i64 = after
+		.transactions
+		.values()
+		.filter(|found| found.account == AccountId::new("sav") && !found.tombstone)
+		.map(|found| found.amount.minor())
+		.sum();
+	assert_eq!(balance, -20_000, "Savings really is below 0");
+}
+
+/// A withdrawal before the value is absorbed by it too, so it can't raise a
+/// prompt in the stretch after the value.
+#[test]
+fn an_imported_withdrawal_before_a_value_raises_no_prompt_after_it() {
+	let data = valued_savings();
+	let mut spent = data.clone();
+	put(
+		&mut spent,
+		vec![Row::Transaction(row("s", "sav", "2026-02-03", -150_000))],
+	);
+	let spent = veritas_domain::materialize(spent).unwrap();
+	let planned = [
+		Row::Transaction(row("early", "sav", "2026-01-20", -50_000)),
+		Row::Transaction(row("late", "sav", "2026-02-10", 10_000)),
+	];
+	assert_eq!(prompt_days(&spent, &planned), vec![]);
 }

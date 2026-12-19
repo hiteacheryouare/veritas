@@ -85,6 +85,7 @@ struct RealCoreCsvImportTests {
 			await again.continueFromMapper()
 			#expect(again.preview?.summary.added == 0)
 			#expect(again.preview?.summary.importedBefore == 2)
+			#expect(again.alreadyImportedLine == "This file is already imported. Every row in it is in the budget.")
 			#expect(!again.canApply, "nothing is new")
 			#expect(!again.offersRemember, "the saved mapping was used as it is")
 		}

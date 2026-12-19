@@ -47,6 +47,8 @@ pub struct TransactionEntry {
 	pub id: String,
 	pub amount: i64,
 	pub category_id: Option<String>,
+	/// PROP-3.9: why this row takes no category, when it doesn't.
+	pub takes_no_category: Option<String>,
 }
 
 /// A budget month's figures as the envelope sheet has them.
@@ -116,6 +118,31 @@ impl FromStr for Slot {
 
 /// PROP-3.7.
 pub const INCOME_SET: &str = "Income categories have no budget to set.";
+/// PROP-3.8.
+pub const INCOME_MOVE: &str = "Income categories have no budget to move.";
+/// PROP-3.5.
+pub const SPLIT_PARENT: &str = "Categorize the lines, not the total.";
+/// PROP-3.9.
+pub const OUTSIDE_BUDGET: &str =
+	"This row is in an account outside the budget. Its rows take no category.";
+
+/// PROP-3.9, in the spec's order: why a categorize aimed at a row is
+/// refused. The app's card and the AI helper both ask this.
+pub fn category_refusal(
+	split_parent: bool,
+	value_update: bool,
+	off_budget: bool,
+) -> Option<&'static str> {
+	if split_parent {
+		Some(SPLIT_PARENT)
+	} else if value_update {
+		Some(veritas_domain::VALUE_UPDATE_IS_DERIVED)
+	} else if off_budget {
+		Some(OUTSIDE_BUDGET)
+	} else {
+		None
+	}
+}
 /// PROP-4.1.1.
 pub const FROM_TO_BUDGET_EXPECT: &str =
 	"fromAvailable can't be checked when the money comes from To Budget. Use toBudget.";
@@ -465,11 +492,25 @@ pub fn resolve(
 		} => {
 			let from = resolver.endpoint(Slot::From, from);
 			let to = resolver.endpoint(Slot::To, to);
+			let is_income = |end: &Option<Option<String>>| {
+				end.as_ref().and_then(Option::as_ref).is_some_and(|id| {
+					vocabulary
+						.categories
+						.iter()
+						.any(|entry| &entry.id == id && entry.is_income)
+				})
+			};
 			match (from, to) {
 				(Some(from), Some(to)) if from.is_some() && from == to => {
 					return Check::Invalid(
 						"This moves money from an envelope to itself.".to_owned(),
 					);
+				}
+				(from, to) if is_income(&from) || is_income(&to) => {
+					if resolver.unresolved.is_empty() {
+						return Check::Invalid(INCOME_MOVE.to_owned());
+					}
+					None
 				}
 				(Some(None), Some(_)) if expect.from_available.is_some() => {
 					return Check::Invalid(FROM_TO_BUDGET_EXPECT.to_owned());
@@ -570,17 +611,25 @@ pub fn resolve(
 			category,
 			..
 		} => {
-			if !vocabulary.transactions.contains_key(transaction) {
+			let Some(entry) = vocabulary.transactions.get(transaction) else {
 				return Check::Invalid(
 					"That transaction isn't in the budget, or was deleted.".to_owned(),
 				);
-			}
-			resolver
+			};
+			let resolved = resolver
 				.reference(Slot::Category, Kind::Category, category)
 				.map(|category_id| ResolvedOp::TransactionCategorize {
 					transaction_id: transaction.clone(),
 					category_id,
-				})
+				});
+			if let (Some(_), true, Some(refusal)) = (
+				&resolved,
+				resolver.unresolved.is_empty(),
+				&entry.takes_no_category,
+			) {
+				return Check::Invalid(refusal.clone());
+			}
+			resolved
 		}
 	};
 	match resolved {

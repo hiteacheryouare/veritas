@@ -239,6 +239,35 @@ fn benches(c: &mut Criterion) {
 		});
 	});
 
+	// The same with a transaction edit: the opening row of a valued account,
+	// so every derived row after it moves (VAL-3.5).
+	let opening = session
+		.with_sheet(today, |data, _| {
+			Ok(data
+				.transactions
+				.values()
+				.find(|row| !row.tombstone && row.account == valued[0] && row.starting_balance)
+				.unwrap()
+				.id
+				.clone())
+		})
+		.unwrap();
+	let mut opened_with = 9_000_000;
+	group.bench_function("R-PERF-2 transaction edit with valued accounts", |b| {
+		b.iter(|| {
+			opened_with += 100;
+			session
+				.perform(&EditAmount {
+					id: opening.clone(),
+					amount: Money::from_minor(opened_with),
+				})
+				.unwrap();
+			session
+				.with_sheet(today, |_, sheet| Ok(sheet.month(today.year_month())))
+				.unwrap()
+		});
+	});
+
 	let native = match veritas_actual::import_actual_zip_as_document(
 		&fixture(),
 		&root.join("native.veritas-wc"),
@@ -310,6 +339,24 @@ impl Command for CreateValued {
 		};
 		veritas_session::accounts::create_account(data, &new, self.opened, 0.0)
 			.map(|(rows, _)| rows)
+	}
+}
+
+/// A row's amount changed, as Edit Transaction writes it.
+struct EditAmount {
+	id: veritas_domain::TransactionId,
+	amount: Money,
+}
+
+impl Command for EditAmount {
+	fn plan(&self, data: &BudgetData) -> Result<Vec<Row>, CoreError> {
+		let mut row = data
+			.transactions
+			.get(&self.id)
+			.cloned()
+			.ok_or_else(|| CoreError::Internal("the row is gone".to_owned()))?;
+		row.amount = self.amount;
+		Ok(vec![Row::Transaction(row)])
 	}
 }
 

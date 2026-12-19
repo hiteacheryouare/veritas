@@ -4,7 +4,7 @@ use veritas_bridge::proposal::{
 };
 use veritas_domain::{
 	AiDecisionRow, AiProposalRow, BudgetData, CivilDate, CoreError, ProposalChangeKey,
-	ProposalDecision, ProposalId, Row, SplitRole, TransactionId,
+	ProposalDecision, ProposalId, Row, SplitRole, Transaction, TransactionId,
 };
 use veritas_engine::EnvelopeSheet;
 use veritas_session::{Backend, ChangeSet, PlannedRows, Session as CoreSession, UndoName};
@@ -18,7 +18,18 @@ use crate::rules::{
 	RuleField as Field, RuleStage, RuleValue,
 };
 
-pub(super) const SPLIT_PARENT: &str = "Categorize the lines, not the total.";
+pub(super) use veritas_bridge::proposal::SPLIT_PARENT;
+use veritas_bridge::proposal::category_refusal;
+
+pub(super) fn takes_no_category(data: &BudgetData, row: &Transaction) -> Option<&'static str> {
+	category_refusal(
+		row.split == SplitRole::Parent,
+		veritas_session::derived_value_update(data, &row.id).is_some(),
+		data.accounts
+			.get(&row.account)
+			.is_some_and(|account| account.off_budget),
+	)
+}
 pub(super) const FIGURES_CHANGED: &str = "These figures changed since you opened this card.";
 
 fn rule_value(value: &ResolvedRuleValue) -> RuleValue {
@@ -132,6 +143,9 @@ fn categorize(data: &BudgetData, id: &str, category: &str) -> Result<Command, Co
 		.ok_or_else(|| {
 			CoreError::Invalid("That transaction isn't in the budget, or was deleted.".to_owned())
 		})?;
+	if let Some(refusal) = takes_no_category(data, row) {
+		return Err(CoreError::Invalid(refusal.to_owned()));
+	}
 	match &row.split {
 		SplitRole::Parent => Err(CoreError::Invalid(SPLIT_PARENT.to_owned())),
 		SplitRole::Child { parent } => {
