@@ -120,7 +120,7 @@ struct DashboardScreen: View {
 						Toggle(isOn: $model.isEditing) {
 							Label("Done", systemImage: "checkmark")
 						}
-						.toggleStyle(.button)
+						.toggleStyle(.button).veritasToggle()
 						.labelStyle(.titleAndIcon)
 						.accessibilityIdentifier("dashboard.edit")
 					}

@@ -4,22 +4,19 @@ import Testing
 import VeritasDesign
 @testable import VeritasMacUI
 
-/// The window's root tint is the accent's ink (`WorkspaceWindow`). System
-/// controls that don't take the fill locally with `veritasToggle()` draw their
-/// own fill from that ink and put a white check on it: CsvMapperStep's three
-/// checkboxes, SnapshotChoicesForm's, ShareWithAISheet's, WidgetConfigSheet's
-/// and LumpSumsEditor's. Measured in the real engine, the check must reach 3:1
-/// (non-text contrast) on its box in light and dark.
+/// A checkbox with no style of its own takes the window root's toggle style
+/// (`veritasRootTint()`), so it draws on the accent's fill rather than its ink.
+/// Measured in the real engine, the check must reach 3:1 (non-text contrast)
+/// on its box in light and dark.
 /// An extension of `AccentSystemControlsTests` so it runs serialized with the other test that changes the shared accent.
 extension AccentSystemControlsTests {
 	fileprivate struct Checked: View {
 		@State private var on = true
 		var body: some View {
 			Toggle("First line is the header", isOn: $on)
-				.toggleStyle(.checkbox)
 				.padding(12)
 				.background(.surfaceRaised)
-				.tint(Color.accent)
+				.veritasRootTint()
 		}
 	}
 
@@ -110,10 +107,6 @@ extension AccentSystemControlsTests {
 			}
 		}
 		#expect(measured == 2 * (AccentPreset.allCases.count - 1), "every drawing had a tinted box")
-		let darkFailures = failures.filter { $0.contains(", dark:") }
-		#expect(failures.count == darkFailures.count, "light mode holds: \(failures.filter { !$0.contains(", dark:") })")
-		withKnownIssue("dark ink is light, so a white check on it is about 1.8:1; these checkboxes need veritasToggle()") {
-			#expect(darkFailures.isEmpty, "\(darkFailures.joined(separator: "\n"))")
-		}
+		#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
 	}
 }

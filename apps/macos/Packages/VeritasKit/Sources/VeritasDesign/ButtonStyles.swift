@@ -60,15 +60,19 @@ private struct KindButton: View {
 	let kind: VeritasButtonStyle.Kind
 	let configuration: PrimitiveButtonStyleConfiguration
 	@Environment(\.rendersOffscreen) private var rendersOffscreen
-	/// An inactive window drops the prominent glass tint, so its label goes back to ordinary ink.
 	@Environment(\.appearsActive) private var appearsActive
 
+	private var isProminent: Bool { kind == .primary || kind == .destructiveProminent }
+
 	var body: some View {
-		if !rendersOffscreen || kind == .ghost || kind == .icon {
-			glass
-		} else {
+		if rendersOffscreen, kind != .ghost, kind != .icon {
 			Button(configuration)
 				.buttonStyle(FlatStandIn(kind: kind))
+		} else if isProminent, !appearsActive {
+			Button(configuration)
+				.buttonStyle(InactiveProminent(kind: kind))
+		} else {
+			glass
 		}
 	}
 
@@ -78,13 +82,13 @@ private struct KindButton: View {
 			Button(configuration)
 				.buttonStyle(.glassProminent)
 				.tint(Color.accentFill)
-				.foregroundStyle(appearsActive ? Color.textOnAccent : .textPrimary)
+				.foregroundStyle(.textOnAccent)
 				.fontWeight(.semibold)
 		case .destructiveProminent:
 			Button(configuration)
 				.buttonStyle(.glassProminent)
 				.tint(Color.tone(.danger, .fill))
-				.foregroundStyle(appearsActive ? Color.tone(.danger, .onFill) : .danger)
+				.foregroundStyle(Color.tone(.danger, .onFill))
 				.fontWeight(.semibold)
 		case .secondary:
 			Button(configuration)
@@ -118,6 +122,33 @@ private struct FlatStandIn: ButtonStyle {
 			.padding(.horizontal, Spacing.s3)
 			.frame(minHeight: Size.control)
 			.background(fill, in: .capsule)
+	}
+}
+
+/// An inactive window drains the prominent glass to grey and dims its label, so the
+/// prominent kinds draw solid there and stay the button that stands out.
+private struct InactiveProminent: ButtonStyle {
+	let kind: VeritasButtonStyle.Kind
+	@Environment(\.controlSize) private var controlSize
+	@Environment(\.isEnabled) private var isEnabled
+
+	func makeBody(configuration: Configuration) -> some View {
+		configuration.label
+			.fontWeight(.semibold)
+			.foregroundStyle(kind == .destructiveProminent ? Color.danger : .textPrimary)
+			.padding(.horizontal, Spacing.s3)
+			.frame(minHeight: height)
+			.background(Color.surfaceSelected, in: .capsule)
+			.opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+	}
+
+	private var height: CGFloat {
+		switch controlSize {
+		case .mini, .small: Size.controlSmall
+		case .large: Size.controlLarge
+		case .extraLarge: Size.controlXL
+		default: Size.control
+		}
 	}
 }
 
@@ -201,8 +232,24 @@ private struct ContentButton: View {
 
 public extension View {
 	/// Switches and checkboxes put a white knob or check on the tint, so they take the accent's fill
-	/// locally; the root tint is the ink.
+	/// locally; the root tint is the ink. A toggle that sets its own `.toggleStyle` needs this after it.
 	func veritasToggle() -> some View {
 		tint(Color.accentFill)
+	}
+
+	/// A window's root: the accent's ink as the tint, and every toggle under it on the accent's fill.
+	func veritasRootTint() -> some View {
+		tint(Color.accent).toggleStyle(VeritasToggleStyle())
+	}
+}
+
+/// The system toggle for its context, taking the accent's fill, so a checkbox that sets no style
+/// of its own still puts its white check on a dark enough box.
+public struct VeritasToggleStyle: ToggleStyle {
+	public init() {}
+
+	public func makeBody(configuration: Configuration) -> some View {
+		Toggle(configuration)
+			.tint(Color.accentFill)
 	}
 }

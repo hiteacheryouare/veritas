@@ -17,7 +17,7 @@ struct ComponentEnforcementTests {
 			(/@Environment\(\\\.dismiss\)/, "\\.dismiss, which can't close a takeover; use \\.dismissTakeover"),
 			(/:\s*(?:Primitive)?ButtonStyle\s*\{/, "a ButtonStyle outside VeritasDesign"),
 			(/\.pickerStyle\(\s*\.segmented\s*\)/, "a raw segmented picker; use .segmentedChoice()"),
-			(/\.toggleStyle\(\s*\.(?:switch|checkbox)\s*\)(?!\s*\.veritasToggle\(\))/, "a switch or checkbox without .veritasToggle(), which would draw its check on the ink")
+			(/\.toggleStyle\(\s*\.(?:switch|checkbox|button)\s*\)(?!\s*\.veritasToggle\(\))/, "a switch, checkbox or toggle button without .veritasToggle(), which would draw its mark on the ink")
 		]
 	}
 
@@ -88,7 +88,7 @@ struct ComponentEnforcementTests {
 			".textFieldStyle(.roundedBorder)", ".buttonStyle(.glassProminent)", ".sheet(isPresented: $x) {", ".sheet(item: $model.thing) { thing in",
 			".alert(\"Title\", isPresented: $x) {", ".confirmationDialog(title, isPresented: $x)", "@Environment(\\.dismiss) private var dismiss",
 			"struct PillStyle: ButtonStyle {", "private struct Tile: PrimitiveButtonStyle {", ".pickerStyle(.segmented)",
-			".toggleStyle(.switch)", ".toggleStyle(.checkbox)"
+			".toggleStyle(.switch)", ".toggleStyle(.checkbox)", ".toggleStyle(.button)"
 		]
 		for dodge in dodges {
 			#expect(!Self.violations(in: Substring(dodge)).isEmpty, "\(dodge)")

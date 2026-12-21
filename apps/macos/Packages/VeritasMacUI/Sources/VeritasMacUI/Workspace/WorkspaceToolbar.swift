@@ -35,7 +35,7 @@ struct WorkspaceToolbar: ToolbarContent {
 				Label(MagicMoneyWords.title, systemImage: MagicMoneyWords.symbol)
 					.labelStyle(WaitingCountLabelStyle(count: model.pendingProposalChanges))
 			}
-			.toggleStyle(.button)
+			.toggleStyle(.button).veritasToggle()
 			.help(MagicMoneyWords.askMenu)
 			.accessibilityLabel(MagicMoneyWords.title)
 			.accessibilityValue(model.pendingProposalChanges > 0 ? MagicMoneyWords.toReview(model.pendingProposalChanges) : "")
