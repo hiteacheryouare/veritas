@@ -45,7 +45,7 @@ struct AccountsScreen: View {
 			if model.list == nil {
 				ScreenState(kind: .loading)
 			} else if model.onBudget.isEmpty, model.offBudget.isEmpty, model.closed.isEmpty {
-				EmptyState("Your accounts start here", symbol: "building.columns", message: "Add a checking account, a card or a loan to see its balance and register.") {
+				EmptyState(titles: DelightWords.Empty.accountsTitles, symbol: "building.columns", message: DelightWords.Empty.accountsMessage) {
 					Button("New account") { isCreating = true }
 						.buttonStyle(.primary)
 						.disabled(model.isReadOnly)

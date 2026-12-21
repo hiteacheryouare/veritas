@@ -48,7 +48,7 @@ struct RulesScreen: View {
 			if !model.hasLoaded {
 				ScreenState(kind: .loading)
 			} else if model.rules.isEmpty {
-				EmptyState("No rules yet", symbol: "wand.and.stars", message: "A rule fills in a category, payee or note on transactions that match it, so you stop doing it by hand.") {
+				EmptyState(titles: DelightWords.Empty.rulesTitles, symbol: "wand.and.stars", message: DelightWords.Empty.rulesMessage) {
 					Button("New rule") { model.startNew() }
 						.buttonStyle(.primary)
 						.controlSize(.large)

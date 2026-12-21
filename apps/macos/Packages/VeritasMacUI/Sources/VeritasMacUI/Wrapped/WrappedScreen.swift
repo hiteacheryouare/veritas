@@ -20,7 +20,7 @@ struct WrappedScreen: View {
 			if !archive.isLoaded {
 				ScreenState(kind: .loading)
 			} else if archive.years.isEmpty {
-				EmptyState("No past years yet", symbol: "sparkles", message: "This year's Wrapped opens in December. Finished years stay here to watch again.")
+				EmptyState(titles: DelightWords.Empty.wrappedArchiveTitles, symbol: "sparkles", message: DelightWords.Empty.wrappedArchiveMessage)
 					.containerIdentifier("wrapped.empty")
 			} else {
 				ScrollView {

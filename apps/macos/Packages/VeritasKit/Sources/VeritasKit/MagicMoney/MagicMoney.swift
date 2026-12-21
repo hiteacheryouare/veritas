@@ -55,7 +55,6 @@ public enum MagicMoneyWords {
 	public static let connectInstead = "Connect an AI App Instead"
 	public static let askField = "Ask about your budget…"
 
-	public static let emptyTitle = "Nothing from your AI app yet"
 	public static let emptyLine = "Ask it something about your budget, and anything it wants to change shows up here for you to approve."
 	public static let copyInstructions = "Copy Instructions"
 	public static let remove = "Remove Suggestion"

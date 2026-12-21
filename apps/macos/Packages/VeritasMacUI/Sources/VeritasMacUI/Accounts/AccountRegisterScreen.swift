@@ -182,7 +182,7 @@ struct AccountRegisterScreen: View {
 				if !register.hasLoaded {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
-					EmptyState("A fresh register", emoji: "📭", symbol: "tray", message: "Transactions you add or import show here, with a running balance.") {
+					EmptyState(titles: DelightWords.Empty.registerTitles, symbol: "tray", message: DelightWords.Empty.registerMessage) {
 						Button("Add transaction") { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }
 							.buttonStyle(.primary)
 							.disabled(register.isReadOnly)
