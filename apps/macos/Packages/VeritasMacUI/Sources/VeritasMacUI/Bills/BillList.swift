@@ -18,6 +18,7 @@ struct BillList: View {
 		static let route: CGFloat = 190
 		static let posting: CGFloat = 170
 		static let last: CGFloat = 110
+		static let more = Size.controlSmall
 	}
 
 	@AppStorage(BudgetPreferences.billsShowDetailsKey, store: AppPreferences.store) private var showsDetails = false
@@ -65,6 +66,7 @@ struct BillList: View {
 				Text(isStopped ? "State" : "Posting").billColumn(Column.posting, alignment: .leading)
 			}
 			Text(isStopped ? "" : "Next").frame(width: Column.last, alignment: .trailing)
+			Color.clear.frame(width: Column.more)
 		}
 		.font(.text(.caption))
 		.foregroundStyle(.textTertiary)
@@ -142,6 +144,10 @@ private struct BillRow: View {
 					}
 				}
 				.frame(width: BillList.Column.last, alignment: .trailing)
+				MoreMenu("More for \(name)", identifier: "bill.\(bill.id).more") { menu }
+					.labelStyle(.iconOnly)
+					.fixedSize()
+					.frame(width: BillList.Column.more)
 			}
 			.frame(height: Size.row)
 			if let problem {

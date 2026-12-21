@@ -59,7 +59,7 @@ struct CombinedRegisterScreen: View {
 					BalanceGraph(history: register.history, format: register.format, isLiability: true)
 						.frame(height: 120)
 				}
-				RegisterFilters(register: register, search: $search)
+				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
 			}
 			.padding(.horizontal, Spacing.s5)
 			.padding(.top, Spacing.s2)
