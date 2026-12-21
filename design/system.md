@@ -173,7 +173,7 @@ The full API is in `components.md`. Every component reads tokens only and suppor
 |---|---|---|---|
 | `primary` | `.glassProminent` + `.tint(accent.fill)` | Prominent glass in the accent, `on-fill` label | The one action a view or dialog is for. One per view |
 | `secondary` | `.glass` | Clear glass, `text-primary` label | Every other button with a background |
-| `plain` | Veritas `.plain` | `accent.ink` label, `accent.soft` on hover, no glass | Actions among content: Show all, Clear, a row's Paid |
+| `ghost` | Veritas `.ghost` | `accent.ink` label, `accent.soft` on hover, no glass | Actions among content: Show all, Clear, a row's Paid |
 | `destructive` | `.glass`, label `danger.ink` | Clear glass, red label | Delete or Discard that opens a confirm |
 | `destructiveProminent` | `.glassProminent` + `.tint(danger.fill)` | Prominent glass in red | Only the confirming button of a danger confirm |
 | `icon` | Toolbar: system glass. Content: Veritas `.icon` | Symbol only. In content: `text-secondary`, `surface-hover` on hover | ⓘ, ×, + |
@@ -411,7 +411,7 @@ Tokens and component names stay. Each platform maps them to its native piece.
 | Floating layer | Liquid Glass | Mica on the window, Acrylic on flyouts | Solid `headerbar` and sidebar colors; no blur |
 | `primary` | `.glassProminent` + fill tint | `AccentButtonStyle` | `.suggested-action` |
 | `secondary` | `.glass` | Default `Button` | Default button |
-| `plain` | Veritas `.plain` | `Button` with subtle fill brushes | `.flat` |
+| `ghost` | Veritas `.ghost` | `Button` with subtle fill brushes | `.flat` |
 | `destructive` / `destructiveProminent` | `.glass` red label / prominent red | Custom style on `SystemFillColorCritical` | `.destructive-action` |
 | Takeover dialog | Veritas overlay with blur | `ContentDialog` (its smoke layer is the scrim) | `AdwDialog` |
 | Popover | `.popover` | `Flyout` | `GtkPopover` |
