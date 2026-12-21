@@ -184,7 +184,7 @@ Rules:
 - No gradient, gloss, inner highlight or drop shadow on any button. The old primary's white top-half gradient is gone.
 - Disabled is the system's dimming for glass and 45% opacity for custom kinds. Never hide a disabled primary.
 - Press: the system's glass response. Custom kinds take the `press` motion; Reduce Motion drops the scale.
-- Every button label is a verb phrase in the same case as the rest of the app. The confirm button repeats the action it confirms ("Delete budget"), never "OK" or "Yes".
+- Every button label is a verb phrase in Title Case, as are menu items, following macOS: "Add Transaction", "Keep This One". Headings, window titles and choices in a picker stay sentence case. The confirm button repeats the action it confirms ("Delete Budget"), never "OK" or "Yes".
 
 ### Fields
 
