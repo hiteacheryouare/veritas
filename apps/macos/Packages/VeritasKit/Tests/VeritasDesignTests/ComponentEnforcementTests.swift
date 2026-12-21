@@ -213,7 +213,7 @@ struct ComponentEnforcementTests {
 	/// with the ink, so glass that doesn't set its own tint draws as an ink capsule. Lines
 	/// where `.buttonStyle(.glass…)` isn't followed by a `.tint(` on the next line.
 	static func untintedGlass(in source: String) -> [Int] {
-		let lines = source.components(separatedBy: .newlines)
+		let lines = source.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
 		return lines.indices.filter { index in
 			guard let code = code(Substring(lines[index])), code.contains(".buttonStyle(.glass") else { return false }
 			let next = lines.index(after: index) < lines.endIndex ? lines[index + 1] : ""

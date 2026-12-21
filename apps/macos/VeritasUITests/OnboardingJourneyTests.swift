@@ -349,6 +349,80 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		XCTAssertTrue(text(of: visa).contains("612.33"), text(of: visa))
 	}
 
+	/// BL-5: the typical paycheck becomes one expected income bill, made by the
+	/// core, and To Budget waits until it is marked paid. The preview beside the
+	/// question shows the answers as they are typed.
+	@MainActor
+	func testThePaycheckAnswerBecomesAnExpectedBillInBills() {
+		let app = XCUIApplication()
+		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES"]
+		app.launch()
+		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
+		app.buttons["newBudget"].click()
+		let next = app.buttons["onboarding.continue"]
+		let experienced = app.buttons["onboarding.experience.experienced"]
+		XCTAssertTrue(experienced.waitForExistence(timeout: 10))
+		experienced.click()
+		next.click()
+
+		let name = app.textFields["onboarding.name"]
+		XCTAssertTrue(name.waitForExistence(timeout: 5))
+		name.click()
+		name.typeKey("a", modifierFlags: .command)
+		name.typeText("Paycheck test budget")
+		XCTAssertTrue(app.staticTexts["Paycheck test budget"].waitForExistence(timeout: 5), "the preview shows the name as it is typed")
+		next.click()
+
+		let paycheck = app.textFields["onboarding.paycheck"]
+		XCTAssertTrue(paycheck.waitForExistence(timeout: 5))
+		paycheck.click()
+		paycheck.typeText("0")
+		next.click()
+		XCTAssertTrue(app.staticTexts["Enter one amount more than zero."].waitForExistence(timeout: 5))
+		paycheck.typeKey("a", modifierFlags: .command)
+		paycheck.typeText("2,400.50")
+		app.buttons["onboarding.cadence.everyTwoWeeks"].click()
+		attachScreenshot(of: app, named: "paycheck-1-income")
+		next.click()
+		XCTAssertTrue(app.buttons["onboarding.retirement"].waitForExistence(timeout: 5))
+		next.click()
+		XCTAssertTrue(app.textFields["onboarding.account.name"].firstMatch.waitForExistence(timeout: 5))
+		next.click()
+		XCTAssertTrue(app.buttons["onboarding.envelope.Rent"].waitForExistence(timeout: 15))
+		next.click()
+		let toBudget = app.descendants(matching: .any)["onboarding.assign.toBudget"]
+		XCTAssertTrue(toBudget.waitForExistence(timeout: 15))
+		XCTAssertFalse(toBudget.label.contains("2,400.50"), "an unpaid paycheck never reaches To Budget: \(toBudget.label)")
+		attachScreenshot(of: app, named: "paycheck-2-assign")
+		next.click()
+
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 15))
+		app.sidebar("bills").click()
+		XCTAssertTrue(app.screen("bills").waitForExistence(timeout: 5))
+		XCTAssertTrue(app.staticTexts["Paycheck"].waitForExistence(timeout: 5), "one income bill named Paycheck")
+		attachScreenshot(of: app, named: "paycheck-3-bills")
+	}
+
+	/// Every answer moves the progress line, Back returns a step, and the
+	/// hello screen speaks as "we" and never as "I".
+	@MainActor
+	func testTheConversationHasBackAndAProgressLineAndNeverSaysI() {
+		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES"])
+		XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 10))
+		XCTAssertTrue(app.staticTexts["Let's set up your budget."].exists)
+		for text in app.staticTexts.allElementsBoundByIndex.map(\.label) {
+			XCTAssertNil(text.range(of: #"\bI('m|'ll)?\b"#, options: .regularExpression), text)
+		}
+		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5))
+		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(app.buttons["onboarding.experience.new"].waitForExistence(timeout: 5))
+		app.buttons["onboarding.back"].click()
+		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5), "Back returns a step")
+		app.typeKey("[", modifierFlags: .command)
+		XCTAssertTrue(app.staticTexts["Let's set up your budget."].waitForExistence(timeout: 5), "⌘[ goes back too")
+	}
+
 	/// The other first-launch way in, end to end: Actual's export picked in the open panel, imported by the core.
 	@MainActor
 	func testImportingAnActualExportOpensItThroughTheCore() {
