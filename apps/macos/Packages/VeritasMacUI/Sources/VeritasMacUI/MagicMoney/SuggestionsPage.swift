@@ -273,11 +273,11 @@ private struct ProposalCardView: View {
 						if await model.approve(card) { toasts?.offerUndo("Approved the suggestion", in: workspace) }
 					}
 				}
-					.buttonStyle(.primary)
+					.buttonStyle(.secondary)
 					.disabled(!model.canApprove(card))
 					.accessibilityIdentifier("suggestion.approve.\(card.changeId)")
 				Button(MagicMoneyWords.decline) { Task { await model.reject(card) } }
-					.buttonStyle(.secondary)
+					.buttonStyle(.ghost)
 					.accessibilityIdentifier("suggestion.decline.\(card.changeId)")
 			}
 		}
