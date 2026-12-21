@@ -30,7 +30,7 @@ Keyboard flows, the arithmetic field and motion.
 - ↑ / ↓ move the selection between envelope rows. Group heads are skipped.
 - ⌥↑ / ⌥↓ jump to the previous or next group.
 - Return, or typing any digit or operator, opens the Budgeted field of the selected row.
-- ⌘D toggles Dense. It keeps the selection and the scroll position.
+- ⌥⌘D toggles Dense. It keeps the selection and the scroll position.
 - Move budget opens with the selected envelope as From.
 
 ## Arithmetic fields
@@ -68,7 +68,7 @@ Every dialog behaves as Settings does below (`components.md`, Takeover dialogs).
 
 
 - ⌘, or the sidebar's Settings opens a dialog over the page you are on. The page behind darkens and blurs, as in Bootstrap 6's Dialog. Esc, the close button or a click outside closes it. The page behind keeps its place.
-- The popup is modal. The page and toolbar behind it are disabled and hidden from VoiceOver, and ⌘1 to ⌘6, ⌘←/⌘→, ⌘N, ⌘K, ⌘F and ⌘D do nothing until it closes. Going anywhere else (a banner's button, an import that opens another budget) closes it. Esc closes only the popup. When it closes, the page takes keyboard focus back, so ↑ / ↓, Return and digits work without a click.
+- The popup is modal. The page and toolbar behind it are disabled and hidden from VoiceOver, and the Go shortcuts, ⌘←/⌘→, ⌘N, ⌘K, ⌘F and ⌥⌘D do nothing until it closes. Going anywhere else (a banner's button, an import that opens another budget) closes it. Esc closes only the popup. When it closes, the page takes keyboard focus back, so ↑ / ↓, Return and digits work without a click.
 - Sections run down the left: Appearance (theme and accent), Budget behavior (celebrate at $0, show hidden envelopes), Screens & layout (dense rows), Notifications & nudges (show the tour), Backups, Actual, AI when the assistant is available, and Advanced (reset all hints). The open section is on the right.
 - The search box matches a catalog of keywords per control ("dark mode", "retention", "location"). Every word has to match. Results replace the open section. A result opens its section, scrolls to the control and highlights it for about a second and a half. A section result opens the section at its top.
 - Clicking a section cross-fades the right side. With Reduce Motion the dialog's own arrival is a fade too.
