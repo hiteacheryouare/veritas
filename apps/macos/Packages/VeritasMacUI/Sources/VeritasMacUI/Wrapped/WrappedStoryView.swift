@@ -70,10 +70,10 @@ struct WrappedStoryView: View {
 		.onChange(of: shareCard == nil && !isChoosingPDF) { _, isClosed in
 			if isClosed { hasKeyFocus = true }
 		}
-		.sheet(item: $shareCard) { card in
+		.takeover(item: $shareCard, size: .small) { card in
 			WrappedShareSheet(card: card, workspace: workspace)
 		}
-		.sheet(isPresented: $isChoosingPDF) {
+		.takeover(isPresented: $isChoosingPDF, size: .small) {
 			WrappedPDFSheet(workspace: workspace, year: model.year)
 		}
 		.task(id: workspace.changeCount) { await model.load() }
@@ -115,14 +115,14 @@ struct WrappedStoryView: View {
 			Button { model.hidesAmounts.toggle() } label: {
 				Image(systemName: model.hidesAmounts ? "eye.slash" : "eye")
 			}
-			.buttonStyle(WrappedIconStyle(theme: theme))
+			.buttonStyle(.icon)
 			.help(model.hidesAmounts ? "Show amounts" : "Hide amounts")
 			.accessibilityLabel(model.hidesAmounts ? "Show amounts" : "Hide amounts")
 			.accessibilityIdentifier("wrapped.hideAmounts")
 			Button { shareCard = model.shareCard() } label: {
 				Image(systemName: "square.and.arrow.up")
 			}
-			.buttonStyle(WrappedIconStyle(theme: theme))
+			.buttonStyle(.icon)
 			.disabled(model.moment == nil)
 			.help("Share this card")
 			.accessibilityLabel("Share this card")
@@ -130,14 +130,14 @@ struct WrappedStoryView: View {
 			Button { isChoosingPDF = true } label: {
 				Image(systemName: "doc.richtext")
 			}
-			.buttonStyle(WrappedIconStyle(theme: theme))
+			.buttonStyle(.icon)
 			.help("Save as PDF")
 			.accessibilityLabel("Save as PDF")
 			.accessibilityIdentifier("wrapped.pdf")
 			Button(action: close) {
 				Image(systemName: "xmark")
 			}
-			.buttonStyle(WrappedIconStyle(theme: theme))
+			.buttonStyle(.icon)
 			.help("Leave Wrapped (Esc)")
 			.accessibilityLabel("Close Wrapped")
 			.accessibilityIdentifier("wrapped.close")
@@ -149,52 +149,16 @@ struct WrappedStoryView: View {
 	private var stepper: some View {
 		HStack(spacing: Spacing.s2) {
 			Button { step(-1) } label: { Image(systemName: "chevron.left") }
-				.buttonStyle(WrappedIconStyle(theme: theme, size: 40))
+				.buttonStyle(.icon)
 				.disabled(!model.canGoBack)
 				.accessibilityLabel("Previous moment")
 				.accessibilityIdentifier("wrapped.previous")
 			Button { step(1) } label: { Image(systemName: model.canGoForward ? "chevron.right" : "checkmark") }
-				.buttonStyle(WrappedIconStyle(theme: theme, size: 40))
+				.buttonStyle(.icon)
 				.accessibilityLabel(model.canGoForward ? "Next moment" : "Close Wrapped")
 				.accessibilityIdentifier("wrapped.next")
 		}
 		.padding(Spacing.s5)
 	}
 
-}
-
-/// A pill on a moment's surface: ink filled with the surface's color on top,
-/// or ink on a faint tint of itself.
-struct WrappedActionStyle: ButtonStyle {
-	let theme: WrappedTheme
-	let isProminent: Bool
-	@Environment(\.isEnabled) private var isEnabled
-
-	func makeBody(configuration: Configuration) -> some View {
-		configuration.label
-			.font(.text(.body, weight: .semibold))
-			.foregroundStyle(isProminent ? theme.background : theme.ink)
-			.padding(.horizontal, Spacing.s4)
-			.frame(minHeight: 36)
-			.background(Capsule().fill(isProminent ? theme.ink : theme.ink.opacity(0.16)))
-			.opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.4)
-			.contentShape(Capsule())
-	}
-}
-
-/// A round control on a moment's surface: ink on a faint tint of itself.
-struct WrappedIconStyle: ButtonStyle {
-	let theme: WrappedTheme
-	var size: CGFloat = 32
-	@Environment(\.isEnabled) private var isEnabled
-
-	func makeBody(configuration: Configuration) -> some View {
-		configuration.label
-			.font(.system(size: size * 0.4, weight: .semibold))
-			.foregroundStyle(theme.ink)
-			.frame(width: size, height: size)
-			.background(Circle().fill(theme.ink.opacity(configuration.isPressed ? 0.3 : 0.16)))
-			.opacity(isEnabled ? 1 : 0.4)
-			.contentShape(Circle())
-	}
 }

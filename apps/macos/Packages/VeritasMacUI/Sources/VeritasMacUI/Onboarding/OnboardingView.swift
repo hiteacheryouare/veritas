@@ -36,7 +36,7 @@ struct OnboardingView: View {
 			ZStack {
 				Color.surfaceWindow
 				if onBrand {
-					LinearGradient(colors: [.brand, .brandDeep], startPoint: .top, endPoint: .bottom)
+					Color.brand
 						.motionTransition(.fade)
 				}
 			}

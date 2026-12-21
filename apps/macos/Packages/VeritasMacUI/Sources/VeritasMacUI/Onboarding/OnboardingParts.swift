@@ -80,73 +80,8 @@ struct AnswerTile: View {
 	}
 }
 
-/// A small pill that is on or off, or one of several.
-struct AnswerChip: View {
-	let title: String
-	let isSelected: Bool
-	let identifier: String
-	let action: () -> Void
-
-	var body: some View {
-		Button(action: action) {
-			HStack(spacing: Spacing.s1) {
-				if isSelected {
-					Image(systemName: "checkmark")
-						.font(.system(size: 11, weight: .bold))
-				}
-				Text(title)
-			}
-			.font(.text(.body, weight: .medium))
-			.padding(.horizontal, Spacing.s3)
-			.frame(height: Size.control)
-			.foregroundStyle(isSelected ? Color.textOnAccent : Color.textPrimary)
-			.background(isSelected ? Color.accentFill : Color.surfaceGrouped, in: .capsule)
-			.overlay { Capsule().strokeBorder(isSelected ? Color.clear : Color.edgeControl) }
-			.contentShape(.capsule)
-			.motion(.fast, value: isSelected)
-		}
-		.buttonStyle(.plain)
-		.accessibilityAddTraits(isSelected ? .isSelected : [])
-		.accessibilityIdentifier(identifier)
-	}
-}
-
-/// Lays children left to right and wraps them onto new rows.
-struct WrappingRows: Layout {
-	var spacing = Spacing.s2
-
-	func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-		arrange(in: proposal.width ?? .infinity, subviews: subviews).size
-	}
-
-	func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-		let result = arrange(in: bounds.width, subviews: subviews)
-		for (index, origin) in result.origins.enumerated() {
-			subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
-		}
-	}
-
-	private func arrange(in width: CGFloat, subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
-		var origins: [CGPoint] = []
-		var x: CGFloat = 0
-		var y: CGFloat = 0
-		var rowHeight: CGFloat = 0
-		var widest: CGFloat = 0
-		for subview in subviews {
-			let size = subview.sizeThatFits(.unspecified)
-			if x > 0, x + size.width > width {
-				x = 0
-				y += rowHeight + spacing
-				rowHeight = 0
-			}
-			origins.append(CGPoint(x: x, y: y))
-			x += size.width + spacing
-			rowHeight = max(rowHeight, size.height)
-			widest = max(widest, x - spacing)
-		}
-		return (CGSize(width: widest, height: y + rowHeight), origins)
-	}
-}
+/// The columns a set of short answers lays out in.
+let answerColumns = [GridItem(.adaptive(minimum: 160), spacing: Spacing.s2)]
 
 /// One step's content, scrollable, in the reading column, with the step's
 /// buttons in a footer below it that never scrolls, so Continue stays in

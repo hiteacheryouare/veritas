@@ -53,7 +53,7 @@ struct WrappedScreen: View {
 		.background(.surfaceWindow)
 		.navigationTitle("Wrapped")
 		.task(id: workspace.changeCount) { await archive.load() }
-		.sheet(item: $pdfYear) { pdf in
+		.takeover(item: $pdfYear, size: .small) { pdf in
 			WrappedPDFSheet(workspace: workspace, year: pdf.id)
 		}
 		.containerIdentifier("screen.wrapped")
@@ -71,11 +71,11 @@ struct WrappedScreen: View {
 			HStack(spacing: Spacing.s2) {
 				Button("Watch \(year) Wrapped") { workspace.openWrappedStory(year: year) }
 					.controlSize(.large)
-					.buttonStyle(WrappedActionStyle(theme: theme, isProminent: true))
+					.buttonStyle(.primary)
 					.accessibilityIdentifier("wrapped.watch.\(year)")
 				pdfButton(year)
 					.controlSize(.large)
-					.buttonStyle(WrappedActionStyle(theme: theme, isProminent: false))
+					.buttonStyle(.secondary)
 			}
 			.padding(.top, Spacing.s2)
 		}
