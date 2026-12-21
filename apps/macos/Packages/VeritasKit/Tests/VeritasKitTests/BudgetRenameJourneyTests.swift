@@ -293,8 +293,10 @@ struct BudgetRenameJourneyTests {
 	}
 
 	/// A library on a granted, watched folder, as a budget in a synced folder opens.
-	private func watched(_ names: [String]) async throws -> Watched {
-		let real = try #require(realpath(documents.path(percentEncoded: false), nil))
+	private func watched(_ names: [String], in place: URL? = nil) async throws -> Watched {
+		let place = place ?? documents
+		try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+		let real = try #require(realpath(place.path(percentEncoded: false), nil))
 		let folder = URL(filePath: String(cString: real), directoryHint: .isDirectory)
 		free(real)
 		let files = FaultyFiles(trash: scratch.appending(path: "Trash", directoryHint: .isDirectory))
@@ -558,5 +560,206 @@ struct BudgetRenameJourneyTests {
 		await session.close()
 		#expect(try setUp.lease(at: household) == theirs)
 		#expect(try setUp.leaseFiles() == [".Household.veritas.lease"])
+	}
+
+	/// The two faults in a folder Veritas watches: the sync service's copy
+	/// lands at the old name while the file keeps the new one.
+	@Test func aDoubleFaultInAWatchedFolderKeepsOneLeaseBesideTheRenamedFileAndTheNameFollowsAtTheNextSave() async throws {
+		defer { cleanUp() }
+		let recents = RecentBudgets(defaults: defaults)
+		let setUp = try await watched(["Household"])
+		let household = setUp.document("Household")
+		let renamed = setUp.document("Our money")
+		let model = try await window(on: household, in: setUp.library, recents: recents)
+		let session = try #require(model.session as? CoreBudgetSession)
+		let link = try #require(session.document)
+		let watch = try #require(link.watch)
+		#expect(try setUp.leaseFiles() == [".Household.veritas.lease"])
+		let synced = try Data(contentsOf: household)
+		let watching = setUp.watching
+		setUp.files.beforeMove = { _, destination in
+			guard destination.lastPathComponent == "Household.veritas" else { return }
+			try? synced.write(to: destination)
+			watching.send(.changed(destination))
+		}
+		let locked = try lockMetadata(of: household, in: setUp.library)
+		#expect(await model.renameBudget(to: "Our money"))
+		try unlock(locked)
+		setUp.files.beforeMove = nil
+		watching.send(.moved(from: household, to: renamed))
+		await watch.idle()
+
+		try await eventually { (try? setUp.leaseFiles()) == [".Our money.veritas.lease"] }
+		#expect(try setUp.leaseFiles() == [".Our money.veritas.lease"], "one lease, beside the file this window writes, and none beside the sync service's copy")
+		#expect(try setUp.lease(at: renamed).device == "Test Mac")
+		#expect(model.alert?.message == DocumentWords.renameFileOnly("Our money"))
+		#expect(!(await link.saver.isStopped), "the sync service's copy is an older save of this budget, not a conflict")
+
+		await setUp.leaseClock.waitForSleeps(1)
+		let before = try setUp.lease(at: renamed).heartbeat
+		setUp.leaseClock.advance(by: Lease.heartbeatInterval)
+		try await eventually { ((try? setUp.lease(at: renamed))?.heartbeat ?? before) > before }
+		#expect(try setUp.lease(at: renamed).heartbeat > before, "the heartbeat keeps the lease beside the renamed file fresh")
+		#expect(try setUp.leaseFiles() == [".Our money.veritas.lease"])
+
+		model.alert = nil
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 5_000), loan: nil)
+		_ = await session.saveDocument()
+		await watch.idle()
+		await model.refresh()
+		#expect(model.overview?.name == "Our money")
+		#expect(model.overview?.documentNotice == nil)
+		#expect(await link.saver.unwrittenName == nil, "the save wrote the name into the budget")
+		await model.closeBudget()
+		#expect(try setUp.leaseFiles().isEmpty)
+		#expect(try names(in: documents) == ["Household.veritas", "Our money.veritas"])
+
+		let reopened = try await setUp.library.open(document: renamed)
+		let after = try await reopened.overview()
+		#expect(after.name == "Our money")
+		#expect(after.accounts.map(\.name).sorted() == ["Checking", "Rainy day"])
+		await reopened.close()
+		let theirs = try await setUp.library.open(document: household, mode: .readOnly)
+		#expect(try await theirs.overview().accounts.map(\.name) == ["Checking"], "the sync service's copy is left as it came")
+		await theirs.close()
+	}
+
+	/// Another Mac holds the budget's lease and this Mac chose Open Anyway.
+	/// The two faults strike the rename.
+	@Test func aDoubleFaultOverAnotherMacsLeaseMovesOnlyThisMacsLease() async throws {
+		defer { cleanUp() }
+		let setUp = try await watched(["Household"])
+		let household = setUp.document("Household")
+		let renamed = setUp.document("Our money")
+		guard case .valid(let header) = try SystemDocumentFiles().uncoordinatedHeader(at: household) else {
+			Issue.record("the budget has a header")
+			return
+		}
+		let now = setUp.leaseClock.now
+		let theirs = Lease(device: "Other Mac", deviceID: "other-mac", budgetID: header.budgetId, since: now.addingTimeInterval(-600), heartbeat: now)
+		try Lease.encoder.encode(theirs).write(to: Lease.url(for: household))
+		let session = try await setUp.library.open(document: household, mode: .anyway)
+		try Lease.encoder.encode(theirs).write(to: Lease.url(for: household))
+		let watch = try #require((session as? CoreBudgetSession)?.document?.watch)
+		let synced = try Data(contentsOf: household)
+		setUp.files.beforeMove = { _, destination in
+			guard destination.lastPathComponent == "Household.veritas" else { return }
+			try? synced.write(to: destination)
+		}
+		let locked = try lockMetadata(of: household, in: setUp.library)
+		do {
+			_ = try await setUp.library.renameBudget(session, to: "Our money")
+			Issue.record("the rename reports the name it couldn't write")
+		} catch DocumentError.renamedFileOnly(let name, let document) {
+			#expect(name == "Our money")
+			#expect(DocumentOpening.sameFile(document, renamed))
+		}
+		try unlock(locked)
+		setUp.files.beforeMove = nil
+		setUp.watching.send(.moved(from: household, to: renamed))
+		setUp.watching.send(.changed(household))
+		await watch.idle()
+		try await eventually { FileManager.default.fileExists(atPath: Lease.url(for: renamed).path(percentEncoded: false)) }
+
+		#expect(try setUp.lease(at: household) == theirs, "the other Mac's lease is theirs to remove")
+		#expect(try setUp.lease(at: renamed).device == "Test Mac")
+		await setUp.leaseClock.waitForSleeps(1)
+		setUp.leaseClock.advance(by: Lease.heartbeatInterval)
+		try await eventually { ((try? setUp.lease(at: renamed))?.heartbeat ?? now) > now }
+		#expect(try setUp.lease(at: household) == theirs, "a heartbeat never writes over the other Mac's lease")
+		await session.close()
+		#expect(try setUp.leaseFiles() == [".Household.veritas.lease"])
+		#expect(try setUp.lease(at: household) == theirs)
+	}
+
+	/// Renames, rolled-back renames, folder events and heartbeats at once.
+	/// However they interleave, the lease ends up beside the file, alone.
+	@Test func renamesAndRollbacksUnderABusyHeartbeatEndWithOneLeaseBesideTheFile() async throws {
+		defer { cleanUp() }
+		let setUp = try await watched(["Household"])
+		let session = try await setUp.library.open(document: setUp.document("Household"))
+		let watch = try #require((session as? CoreBudgetSession)?.document?.watch)
+		await setUp.leaseClock.waitForSleeps(1)
+		let clock = setUp.leaseClock
+		let beating = Task.detached {
+			for _ in 0..<400 {
+				clock.advance(by: Lease.heartbeatInterval)
+				await Task.yield()
+			}
+		}
+		let watching = setUp.watching
+		setUp.files.beforeMove = { from, destination in watching.send(.moved(from: from, to: destination)) }
+		var current = "Household"
+		for round in 0..<12 {
+			let next = current == "Household" ? "Our money" : "Household"
+			if round % 3 == 2 {
+				let locked = try lockMetadata(of: setUp.document(current), in: setUp.library)
+				await #expect(throws: DocumentError.io(DocumentWords.renameNotWritten(current))) {
+					try await setUp.library.renameBudget(session, to: next)
+				}
+				try unlock(locked)
+			} else {
+				_ = try await setUp.library.renameBudget(session, to: next)
+				current = next
+			}
+		}
+		setUp.files.beforeMove = nil
+		await beating.value
+		await watch.idle()
+
+		let expected = [".\(current).veritas.lease"]
+		try await eventually { (try? setUp.leaseFiles()) == expected }
+		#expect(try setUp.leaseFiles() == expected, "the file is \(current).veritas")
+		#expect(try setUp.lease(at: setUp.document(current)).device == "Test Mac")
+		#expect(try names(in: documents) == ["\(current).veritas"])
+		await session.close()
+		#expect(try setUp.leaseFiles().isEmpty)
+	}
+
+	/// A plain rename, one the core can't finish, and one where the file
+	/// can't go back either, in a watched Dropbox folder with folder events
+	/// arriving mid-rename. The person did every one, so none is Dropbox's.
+	@Test func aPersonsOwnRenamesInAWatchedDropboxFolderAreNeverPutDownToDropbox() async throws {
+		defer { cleanUp() }
+		let recents = RecentBudgets(defaults: defaults)
+		let setUp = try await watched(["Household"], in: scratch.appending(path: "Dropbox", directoryHint: .isDirectory))
+		let model = try await window(on: setUp.document("Household"), in: setUp.library, recents: recents)
+		let session = try #require(model.session as? CoreBudgetSession)
+		let watch = try #require(session.document?.watch)
+		let watching = setUp.watching
+		setUp.files.beforeMove = { from, destination in watching.send(.moved(from: from, to: destination)) }
+
+		#expect(await model.renameBudget(to: "Our money"))
+		await watch.idle()
+		await model.refresh()
+		#expect(model.overview?.documentNotice == nil, "a plain rename: \(model.overview?.documentNotice?.message ?? "")")
+
+		var locked = try lockMetadata(of: setUp.document("Our money"), in: setUp.library)
+		#expect(!(await model.renameBudget(to: "Cabin")))
+		try unlock(locked)
+		await watch.idle()
+		await model.refresh()
+		#expect(model.overview?.name == "Our money")
+		#expect(model.overview?.documentNotice == nil, "a rename put back: \(model.overview?.documentNotice?.message ?? "")")
+		model.alert = nil
+
+		let synced = try Data(contentsOf: setUp.document("Our money"))
+		setUp.files.beforeMove = { from, destination in
+			watching.send(.moved(from: from, to: destination))
+			guard destination.lastPathComponent == "Our money.veritas" else { return }
+			try? synced.write(to: destination)
+		}
+		locked = try lockMetadata(of: setUp.document("Our money"), in: setUp.library)
+		#expect(await model.renameBudget(to: "Cabin"))
+		try unlock(locked)
+		setUp.files.beforeMove = nil
+		await watch.idle()
+		_ = await session.saveDocument()
+		await watch.idle()
+		await model.refresh()
+		#expect(model.overview?.name == "Cabin")
+		#expect(model.overview?.documentNotice == nil, "a rename whose file couldn't go back: \(model.overview?.documentNotice?.message ?? "")")
+		#expect(try names(in: setUp.folder) == ["Cabin.veritas", "Our money.veritas"])
+		await model.closeBudget()
 	}
 }
