@@ -213,6 +213,7 @@ private struct TakeoverItemPresentation<Item: Identifiable, Body: View>: ViewMod
 public struct TakeoverHost<Content: View>: View {
 	let center: TakeoverCenter
 	let content: Content
+	@State private var height: CGFloat = .infinity
 	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
 	public init(center: TakeoverCenter, @ViewBuilder content: () -> Content) {
@@ -221,25 +222,24 @@ public struct TakeoverHost<Content: View>: View {
 	}
 
 	public var body: some View {
-		GeometryReader { proxy in
-			ZStack {
-				content
-					.disabled(center.isActive)
-					.accessibilityHidden(center.isActive)
-					.blur(radius: center.isActive && !reduceTransparency ? Blur.scrim : 0)
-					.motion(.overlay, value: center.isActive)
-				ForEach(center.entries) { entry in
-					let isShown = center.isShown(entry)
-					TakeoverLayer(entry: entry, isTop: entry.id == center.entries.last?.id)
-						.opacity(isShown ? 1 : 0)
-						.allowsHitTesting(isShown)
-						.accessibilityHidden(!isShown)
-						.zIndex(Double(center.entries.firstIndex { $0.id == entry.id } ?? 0) + 1)
-				}
+		ZStack {
+			content
+				.disabled(center.isActive)
+				.accessibilityHidden(center.isActive)
+				.blur(radius: center.isActive && !reduceTransparency ? Blur.scrim : 0)
+				.motion(.overlay, value: center.isActive)
+			ForEach(center.entries) { entry in
+				let isShown = center.isShown(entry)
+				TakeoverLayer(entry: entry, isTop: entry.id == center.entries.last?.id)
+					.opacity(isShown ? 1 : 0)
+					.allowsHitTesting(isShown)
+					.accessibilityHidden(!isShown)
+					.zIndex(Double(center.entries.firstIndex { $0.id == entry.id } ?? 0) + 1)
 			}
-			.environment(\.takeoverMaxHeight, proxy.size.height - 2 * Spacing.s5)
-			.environment(center)
 		}
+		.environment(\.takeoverMaxHeight, height - 2 * Spacing.s5)
+		.environment(center)
+		.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
 		.motion(.overlay, value: center.entries.map(\.id))
 	}
 }
@@ -249,6 +249,7 @@ private struct TakeoverLayer: View {
 	let isTop: Bool
 	@State private var hasUnsavedEdits = false
 	@Environment(\.takeoverMaxHeight) private var maxHeight
+	@Environment(\.colorScheme) private var colorScheme
 	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
 	var body: some View {
@@ -264,10 +265,13 @@ private struct TakeoverLayer: View {
 		}
 	}
 
-	/// The dialog is drawn at the window root, so it gets the environment of the view that presented it.
+	/// The dialog is drawn at the window root, so it gets the environment of the view that
+	/// presented it, except the window's color scheme: a brand surface that forces dark
+	/// mustn't turn the dialog's text light on a light card.
 	private var environment: EnvironmentValues {
 		var values = entry.environment
 		let close = entry.close
+		values.colorScheme = colorScheme
 		values.dismissTakeover = TakeoverDismissAction { close() }
 		values.isEnabled = isTop
 		values.takeoverMaxHeight = maxHeight
@@ -280,7 +284,7 @@ private struct TakeoverLayer: View {
 			.onPreferenceChange(UnsavedEditsKey.self) { hasUnsavedEdits = $0 }
 			.frame(width: entry.size.width)
 			.frame(height: entry.size == .large ? min(Size.dialogLargeHeight, maxHeight) : nil)
-			.frame(maxHeight: maxHeight)
+			.fixedSize(horizontal: false, vertical: entry.size != .large)
 			.background(.surfaceRaised, in: .rect(cornerRadius: Radius.dialog))
 			.clipShape(.rect(cornerRadius: Radius.dialog))
 			.overlay { DialogEdge() }
