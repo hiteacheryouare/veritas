@@ -45,7 +45,7 @@ struct DocumentConflictSheet: View {
 				.monospacedDigit()
 			Spacer(minLength: Spacing.s2)
 			Button(DocumentWords.keepThisOne) { keep(version.side) }
-				.buttonStyle(.primary)
+				.buttonStyle(.secondary)
 				.disabled(isResolving || !version.isReadable)
 				.accessibilityIdentifier(version.side == .thisMac ? "conflict.keep.thisMac" : "conflict.keep.other")
 		}
@@ -71,12 +71,12 @@ extension View {
 		}
 		.takeoverConfirm(
 			item: $model.pendingLease,
-			title: \.message
+			title: \.message,
+			message: \.detail
 		) { lease in
 			Button(DocumentWords.openAnyway) {
 				Task { await model.openLeased(lease, mode: .anyway) }
 			}
-			.buttonStyle(.secondary)
 			.accessibilityIdentifier("lease.anyway")
 			Button(DocumentWords.openReadOnly) {
 				Task { await model.openLeased(lease, mode: .readOnly) }
@@ -90,7 +90,6 @@ extension View {
 			cancelTitle: nil
 		) { question in
 			Button(DocumentWords.folderDecline) { model.declineFolder(question) }
-				.buttonStyle(.secondary)
 				.accessibilityIdentifier("folderGrant.deny")
 			Button(DocumentWords.folderAllow) {
 				Task { await model.allowFolder(question) }

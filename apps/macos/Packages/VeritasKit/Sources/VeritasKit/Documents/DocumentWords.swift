@@ -108,6 +108,14 @@ public enum DocumentWords {
 		"Open on \(device) since \(moment(since, now: now))"
 	}
 
+	public static func leaseQuestion(device: String) -> String {
+		"Open the budget that's open on \(device)?"
+	}
+
+	public static func leaseDetail(since: Date, now: Date = Date()) -> String {
+		"It's been open there since \(moment(since, now: now)), and editing it here can leave two versions to choose between."
+	}
+
 	public static let openReadOnly = "Open Read-Only"
 	public static let openAnyway = "Open Anyway"
 

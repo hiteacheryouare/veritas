@@ -47,7 +47,7 @@ final class DocumentConflictJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubLease", "MacBook Air"])
 		let readOnly = leaseButton(app, "Open Read-Only")
 		XCTAssertTrue(readOnly.waitForExistence(timeout: 10))
-		XCTAssertTrue(app.takeoverConfirm.staticTexts.element(matching: NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", "Open on MacBook Air since", "Open on MacBook Air since")).exists)
+		XCTAssertTrue(app.takeoverConfirm.staticTexts.element(matching: NSPredicate(format: "label == %@ OR value == %@", "Open the budget that's open on MacBook Air?", "Open the budget that's open on MacBook Air?")).exists)
 		XCTAssertTrue(leaseButton(app, "Open Anyway").exists)
 		attachScreenshot(of: app, named: "lease-prompt")
 

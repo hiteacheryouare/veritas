@@ -32,7 +32,8 @@ public struct PendingLease: Hashable, Identifiable, Sendable {
 	public let since: Date
 
 	public var id: URL { document }
-	public var message: String { DocumentWords.leasePrompt(device: device, since: since) }
+	public var message: String { DocumentWords.leaseQuestion(device: device) }
+	public var detail: String { DocumentWords.leaseDetail(since: since) }
 }
 
 /// "Let Veritas watch this folder for copies made on your other Macs?"
