@@ -60,7 +60,8 @@ actor DocumentWatch {
 		guard self.folder == nil else { return }
 		self.folder = folder
 		accessing = files.startAccessing(folder)
-		writeLease(at: await saver.documentURL, budgetID: await saver.binding.budgetID)
+		let target = await saver.leaseTarget
+		writeLease(at: target.document, budgetID: target.budgetID)
 		heartbeat = Task { [weak self] in await self?.beat() }
 		presenter = watching.watch(folder) { [weak self] event in self?.receive(event) }
 		await saver.whenRenamed { [weak self] in
@@ -99,7 +100,7 @@ actor DocumentWatch {
 	private func handle(_ event: FolderEvent) async {
 		guard folder != nil else { return }
 		let here = await saver.locate()
-		await moveLease(to: here)
+		await moveLease()
 		if await saver.settleRename() {
 			found(.renamed)
 			return
@@ -160,21 +161,26 @@ actor DocumentWatch {
 
 	private func followRename() async {
 		guard folder != nil else { return }
-		await moveLease(to: await saver.locate())
+		_ = await saver.locate()
+		await moveLease()
 		await scan()
 	}
 
 	/// Another Mac looks for the lease beside the file, so it moves with a rename.
-	private func moveLease(to document: URL) async {
-		guard let leaseURL, !DocumentOpening.sameFile(leaseURL, Lease.url(for: document)) else { return }
-		writeLease(at: document, budgetID: await saver.binding.budgetID)
+	private func moveLease() async {
+		let target = await saver.leaseTarget
+		guard let leaseURL, !DocumentOpening.sameFile(leaseURL, Lease.url(for: target.document)) else { return }
+		writeLease(at: target.document, budgetID: target.budgetID)
 	}
 
 	private func beat() async {
 		while !Task.isCancelled {
 			try? await clock.sleep(clock.now().addingTimeInterval(Lease.heartbeatInterval))
 			guard !Task.isCancelled else { return }
-			writeLease(at: await saver.documentURL, budgetID: await saver.binding.budgetID)
+			let target = await saver.leaseTarget
+			writeLease(at: target.document, budgetID: target.budgetID)
+			// A rename that settled while the beat waited on the saver moved the lease before this write.
+			await moveLease()
 		}
 	}
 

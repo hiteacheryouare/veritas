@@ -598,14 +598,15 @@ public final class WorkspaceModel {
 		guard canRenameBudget, let session, let old = overview?.document else { return false }
 		guard DocumentNames.renameTarget(name) != overview?.name else { return true }
 		let renamed: URL
+		let unfinished: DocumentError?
 		do {
-			renamed = try await library.renameBudget(session, to: name)
+			(renamed, unfinished) = try await renameFile(of: session, to: name)
 		} catch DocumentError.folderNeeded(let current) {
 			guard let picked = await panels.folderToRename(current, startingAt: old.deletingLastPathComponent()) else { return false }
 			do {
 				try await library.grantFolder(picked, for: old)
 				readFolderWatchState()
-				renamed = try await library.renameBudget(session, to: name)
+				(renamed, unfinished) = try await renameFile(of: session, to: name)
 			} catch {
 				present(error)
 				return false
@@ -618,7 +619,18 @@ public final class WorkspaceModel {
 		recents.moved(from: old, to: renamed, name: DocumentNames.name(of: renamed))
 		held = renamed
 		await refresh()
+		if let unfinished { present(unfinished) }
 		return true
+	}
+
+	/// A file that took the new name when the budget inside couldn't is still renamed.
+	private func renameFile(of session: any BudgetSession, to name: String) async throws -> (URL, unfinished: DocumentError?) {
+		do {
+			return (try await library.renameBudget(session, to: name), nil)
+		} catch let error as DocumentError {
+			guard case .renamedFileOnly(_, let document) = error else { throw error }
+			return (document, error)
+		}
 	}
 
 	public func declineFolder(_ question: FolderQuestion) {
