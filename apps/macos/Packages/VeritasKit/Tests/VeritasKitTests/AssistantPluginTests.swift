@@ -82,7 +82,7 @@ struct AssistantPluginTests {
 	@Test func withoutThePluginTheModelReadsAsUnavailable() {
 		let plugin = AssistantPlugin(url: URL(filePath: "/nonexistent/VeritasAI.bundle"))
 		#expect(plugin.load() == nil)
-		#expect(PluginAvailability(plugin: plugin).availability == .unavailable(.unknown))
+		#expect(PluginAvailability(plugin: plugin).availability == .unavailable(.pluginDidNotLoad), "a plug-in that won't load says so instead of blaming the Mac")
 	}
 
 	@Test func theAnswerStreamsAndTheToolsReadThroughTheQueries() async throws {

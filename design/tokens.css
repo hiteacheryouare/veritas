@@ -192,7 +192,10 @@
 	--size-row-dense: 24px;
 	--size-control: 32px;
 	--size-control-small: 26px;
+	--size-control-xl: 44px;
 	--size-sidebar: 252px;
+	--size-inspector: 340px;
+	--size-conversation: 680px;
 	--size-bar: 6px;
 	--size-ring: 52px;
 	--size-ring-large: 96px;

@@ -86,6 +86,7 @@ struct BillsScreen: View {
 			}
 		}
 		.task(id: workspace.changeCount) { await model.load() }
+		.onChange(of: workspace.pendingNewBill) { model.startNewIfAsked() }
 		.onAppear { Task { @MainActor in hasKeyFocus = true } }
 		.containerIdentifier("screen.bills")
 	}

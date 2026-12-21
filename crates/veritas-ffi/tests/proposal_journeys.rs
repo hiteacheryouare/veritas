@@ -240,13 +240,16 @@ fn a_pasted_chat_answer_lands_in_the_inbox_and_undo_takes_it_out() {
 	assert_eq!(session.proposal_pending_changes().unwrap(), 1);
 	assert_eq!(
 		session.state().unwrap().undo_name.as_deref(),
-		Some("Import Proposal")
+		Some("Add Suggestion")
 	);
 
 	let again = session
 		.import_proposal(text, ProposalSource::File)
 		.unwrap_err();
-	assert_eq!(message(again), "This proposal is already in the inbox.");
+	assert_eq!(
+		message(again),
+		"This suggestion is already waiting in Veritas."
+	);
 
 	session.undo().unwrap();
 	assert!(session.proposals().unwrap().is_empty());
@@ -269,7 +272,7 @@ fn a_proposal_for_another_budget_or_not_a_proposal_is_refused_with_a_reason() {
 				.import_proposal(other, ProposalSource::Paste)
 				.unwrap_err()
 		),
-		"This proposal was made for a different budget."
+		"This suggestion was made for a different budget."
 	);
 	let newer = proposal(&session, json!([])).replace("\"version\": 1", "\"version\": 2");
 	assert_eq!(
@@ -278,7 +281,7 @@ fn a_proposal_for_another_budget_or_not_a_proposal_is_refused_with_a_reason() {
 				.import_proposal(newer, ProposalSource::Paste)
 				.unwrap_err()
 		),
-		"This proposal was made for a newer Veritas."
+		"This suggestion was made for a newer Veritas."
 	);
 	assert!(
 		session
@@ -514,7 +517,7 @@ fn reject_and_remove_are_undo_steps() {
 		.unwrap();
 	assert_eq!(
 		session.state().unwrap().undo_name.as_deref(),
-		Some("Reject Change")
+		Some("Decline Change")
 	);
 	assert_eq!(
 		card(&session, &id, "c1").state,
@@ -535,7 +538,7 @@ fn reject_and_remove_are_undo_steps() {
 	session.remove_proposal(id.clone()).unwrap();
 	assert_eq!(
 		session.state().unwrap().undo_name.as_deref(),
-		Some("Remove Proposal")
+		Some("Remove Suggestion")
 	);
 	assert!(session.proposals().unwrap().is_empty());
 	session.undo().unwrap();
@@ -928,5 +931,5 @@ fn files_from_other_ai_apps_are_checked_from_scratch_and_bad_ones_set_aside() {
 	assert_eq!(ingest.taken, 19, "at most 20 waiting from other AI apps");
 	assert_eq!(ingest.refused, 6);
 	let reason = std::fs::read_to_string(refused.join("n24.json.reason")).unwrap();
-	assert!(reason.starts_with("20 proposals from other AI apps are already waiting."));
+	assert!(reason.starts_with("20 suggestions from other AI apps are already waiting."));
 }

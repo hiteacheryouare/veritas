@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import VeritasCore
 
-/// The Proposals screen: what an AI app suggested, one card per change, and the
+/// Magic Money's Suggestions: what an AI app suggested, one card per change, and the
 /// person's decision on each. The core computes every card; this model only
 /// carries the picks and the second click an out-of-date card asks for.
 @MainActor

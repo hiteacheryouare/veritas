@@ -147,6 +147,13 @@ struct StubLibrary: BudgetLibrary {
 		folders?.state = .declined
 	}
 
+	func renameBudget(_ session: any BudgetSession, to name: String) async throws -> URL {
+		if let problem = DocumentNames.renameProblem(name) { throw DocumentError.refused(problem) }
+		guard let stub = session as? StubSession else { throw FfiError.Invalid(message: "Not the stub's budget.") }
+		if stub.readOnly != nil { throw DocumentError.refused(DocumentWords.renameReadOnly) }
+		return stub.rename(to: name.trimmingCharacters(in: .whitespacesAndNewlines))
+	}
+
 	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution {
 		guard let stub = session as? StubSession else { throw FfiError.Invalid(message: "Not the stub's budget.") }
 		stub.keep(side)
@@ -229,6 +236,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	let backupFails: Bool
 	let hidesDecimals: Bool
 	private let lock = NSLock()
+	private var renamedTo: String?
 	private var backup = BackupStatus.none
 	private var snapshotList = [
 		SnapshotInfo(id: "hourly", takenAt: "2026-11-11T15:00:00Z", reason: .hourly),
@@ -327,6 +335,18 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		}
 	}
 
+	/// Rename… in the sidebar: the stub's file has no folder, so only the name changes.
+	func rename(to name: String) -> URL {
+		lock.withLock { renamedTo = name }
+		return document
+	}
+
+	private var shownName: String { lock.withLock { renamedTo } ?? name }
+
+	private var document: URL {
+		lock.withLock { renamedTo }.map { StubLaunch.budgetDocument.deletingLastPathComponent().appending(path: "\($0).veritas") } ?? StubLaunch.budgetDocument
+	}
+
 	func overview() async throws -> BudgetOverview {
 		let (undoName, redoName, chosen, choices) = lock.withLock { (undoSteps.last, redoSteps.last, chosenCurrency, formatChoices) }
 		let conflict = lock.withLock { conflict }
@@ -335,7 +355,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			let currency = chosen ?? Self.dollar
 			let format = Self.shownFormat(chosen: chosen, choices: choices, hidingDecimals: hidesDecimals)
 			return BudgetOverview(
-				name: name, document: StubLaunch.budgetDocument, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
+				name: shownName, document: document, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
 				canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 				accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 				format: MoneyFormat(format, currency: currency),
@@ -344,7 +364,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 			)
 		}
 		return BudgetOverview(
-			name: name, document: StubLaunch.budgetDocument, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
+			name: shownName, document: document, readOnly: readOnly, conflict: conflict, reloadNeeded: reloadNeeded,
 			canUndo: undoName != nil, canRedo: redoName != nil, undoName: undoName, redoName: redoName,
 			accountGroups: name == "Stub" ? accountStore.sidebar() : accountGroups,
 			format: hidesDecimals ? MoneyFormat(Self.hiddenDecimals, currency: Self.dollar) : nil,
@@ -564,7 +584,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func importProposal(text: String, source: ProposalSource) async throws -> ProposalImported {
 		let imported = try proposalStore.importText(text, source: source)
-		recordStep("Import Proposal")
+		recordStep("Add Suggestion")
 		return imported
 	}
 
@@ -584,12 +604,12 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func rejectProposalChange(proposalId: String, changeId: String) async throws {
 		proposalStore.decide(proposalId: proposalId, changeId: changeId, .rejected)
-		recordStep("Reject Change")
+		recordStep("Decline Change")
 	}
 
 	func removeProposal(id: String) async throws {
 		proposalStore.remove(id)
-		recordStep("Remove Proposal")
+		recordStep("Remove Suggestion")
 	}
 
 	private func recordStep(_ name: String) {
@@ -706,6 +726,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	}
 	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals {
 		accountStore.registerTotals(scope, filter: filter)
+	}
+	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
+		guard case .account(let accountID) = scope else { return accountStore.registerBalanceHistory(scope, from: from, to: to) }
+		return accountStore.balanceHistory(accountID, from: from, to: to)
 	}
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { accountStore.canMakeTransfer(ids) }
 	/// The Accounts stub's payees, then the Bills stub's own; one they share, such as `to-carloan`, is listed once.

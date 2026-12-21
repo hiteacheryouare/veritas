@@ -20,9 +20,9 @@ use std::thread::Thread;
 use serde_json::{Value, json};
 use veritas_bridge::view::{Filter, Reader};
 use veritas_ffi::{
-	AiSnapshotAmounts, AiSnapshotOptions, CancelToken, Month, Session, ai_snapshot_defaults,
-	bridge_access, bridge_config_snippet, hold_bridge_presence, remove_bridge_folder,
-	remove_bridge_view,
+	AiSnapshotAmounts, AiSnapshotOptions, CancelToken, FfiError, Month, ReadOnlyKind, Session,
+	ai_snapshot_defaults, bridge_access, bridge_config_snippet, hold_bridge_presence,
+	remove_bridge_folder, remove_bridge_view,
 };
 
 const TODAY: &str = "2026-11-13";
@@ -250,8 +250,13 @@ fn presence_access_log_snippet_and_turning_off() {
 	let folder = scratch.0.join("bridge").join(&id);
 	let held = hold_bridge_presence(folder.display().to_string()).unwrap();
 	assert!(
-		hold_bridge_presence(folder.display().to_string()).is_err(),
-		"one window holds a budget's bridge"
+		matches!(
+			hold_bridge_presence(folder.display().to_string()),
+			Err(FfiError::ReadOnly {
+				reason: ReadOnlyKind::OpenElsewhere
+			})
+		),
+		"one window holds a budget's bridge, and the next one hears that it's held"
 	);
 	let lock = std::fs::File::open(folder.join(veritas_bridge::view::PRESENCE)).unwrap();
 	assert!(
@@ -457,27 +462,27 @@ fn every_kind_of_set_aside_file_tells_the_ai_a_fixed_plain_reason() {
 		(
 			"prose",
 			b"Here are my thoughts on your budget.".to_vec(),
-			"No Veritas proposal was found in this file.",
+			"We couldn't find a suggestion in this file.",
 		),
 		(
 			"broken",
 			b"{\"format\": \"veritas.proposal\", ".to_vec(),
-			"The proposal isn't valid JSON.",
+			"The suggestion isn't valid JSON.",
 		),
 		(
 			"not-ours",
 			br#"{"format": "other.thing", "version": 1}"#.to_vec(),
-			"This JSON isn't a Veritas proposal: its format isn't \"veritas.proposal\".",
+			"This JSON isn't a Veritas suggestion: its format isn't \"veritas.proposal\".",
 		),
 		(
 			"newer",
 			br#"{"format": "veritas.proposal", "version": 9}"#.to_vec(),
-			"This proposal was made for a newer Veritas.",
+			"This suggestion was made for a newer Veritas.",
 		),
 		(
 			"odd-version",
 			br#"{"format": "veritas.proposal", "version": "1"}"#.to_vec(),
-			"This proposal's version isn't one Veritas knows.",
+			"This suggestion's version isn't one Veritas knows.",
 		),
 		(
 			"misspelled",
@@ -490,23 +495,27 @@ fn every_kind_of_set_aside_file_tells_the_ai_a_fixed_plain_reason() {
 				"changes": []
 			}))
 			.unwrap(),
-			"This proposal doesn't follow the Veritas proposal format. proposal_format describes it.",
+			"This suggestion doesn't follow the format proposal_format describes.",
 		),
-		("empty", none.into_bytes(), "This proposal has no changes."),
+		(
+			"empty",
+			none.into_bytes(),
+			"This suggestion has no changes.",
+		),
 		(
 			"too-many",
 			too_many.into_bytes(),
-			"This proposal has more than 100 changes, the most Veritas reads.",
+			"This suggestion has more than 100 changes, the most Veritas reads.",
 		),
 		(
 			"duplicated",
 			duplicated.into_bytes(),
-			"Two changes in this proposal have the same id.",
+			"Two changes in this suggestion have the same id.",
 		),
 		(
 			"other-budget",
 			proposal_text("someone-elses-budget", "Elsewhere").into_bytes(),
-			"This proposal was made for a different budget.",
+			"This suggestion was made for a different budget.",
 		),
 		("first", good.clone().into_bytes(), ""),
 	];
@@ -535,12 +544,15 @@ fn every_kind_of_set_aside_file_tells_the_ai_a_fixed_plain_reason() {
 	for (name, _, expected) in files.iter().filter(|(name, _, _)| *name != "first") {
 		assert_eq!(reason(name), *expected, "{name}");
 	}
-	assert_eq!(reason("again"), "This proposal is already in the inbox.");
+	assert_eq!(
+		reason("again"),
+		"This suggestion is already waiting in Veritas."
+	);
 	drop(reader);
 
 	std::fs::write(
 		folder.join("refused").join("prose.json.reason"),
-		"This proposal can't be read: unknown field `secretFieldName`.\n",
+		"This suggestion can't be read: unknown field `secretFieldName`.\n",
 	)
 	.unwrap();
 	let reader = write(&session, &folder, ai_snapshot_defaults());
@@ -576,7 +588,7 @@ fn twenty_waiting_proposals_set_the_next_file_aside_with_a_fixed_reason() {
 	let reader = write(&session, &folder, ai_snapshot_defaults());
 	assert_eq!(
 		reader.statuses(Some("p20")).unwrap()[0].reason.as_deref(),
-		Some("20 proposals from other AI apps are already waiting.")
+		Some("20 suggestions from other AI apps are already waiting.")
 	);
 }
 
@@ -646,4 +658,16 @@ fn an_ingest_that_stops_partway_reports_the_files_it_took() {
 			.is_err()
 	);
 	assert!(inbox.join("b-broken.json").exists());
+}
+
+#[test]
+fn a_folder_the_sandbox_refuses_is_a_file_error_not_another_window() {
+	use std::os::unix::fs::PermissionsExt;
+	let scratch = Scratch::new("refused-folder");
+	let locked = scratch.0.join("locked");
+	std::fs::create_dir_all(&locked).unwrap();
+	std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+	let held = hold_bridge_presence(locked.join("budget").display().to_string());
+	std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+	assert!(matches!(held.err(), Some(FfiError::Io { .. })));
 }

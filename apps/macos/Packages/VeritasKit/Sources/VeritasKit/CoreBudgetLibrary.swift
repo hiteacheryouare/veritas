@@ -75,6 +75,30 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		grants.decline(document.deletingLastPathComponent())
 	}
 
+	public func renameBudget(_ session: any BudgetSession, to typed: String) async throws -> URL {
+		if let problem = DocumentNames.renameProblem(typed) { throw DocumentError.refused(problem) }
+		if try await session.overview().readOnly != nil { throw DocumentError.refused(DocumentWords.renameReadOnly) }
+		guard let core = session as? CoreBudgetSession, let link = core.document else {
+			throw DocumentError.io("This budget has no file to rename.")
+		}
+		let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+		let here = await link.saver.locate()
+		let folder = grants.resolve(here.deletingLastPathComponent(), files: files)
+		let accessing = folder.map(files.startAccessing) ?? false
+		defer { if accessing, let folder { files.stopAccessing(folder) } }
+		do {
+			return try await link.saver.rename(to: name)
+		} catch let error as CocoaError where error.code == .fileWriteFileExists {
+			throw DocumentError.refused(DocumentWords.renameTaken(name))
+		} catch where folder == nil && DocumentSaver.isPermissionError(error) {
+			throw DocumentError.folderNeeded(name: DocumentNames.name(of: here))
+		} catch let error as DocumentError {
+			throw error
+		} catch {
+			throw DocumentError.io("Couldn't rename \(DocumentNames.name(of: here)). \(DocumentSaver.problem(error))")
+		}
+	}
+
 	/// Another Mac's fresh lease on the file, read through the folder grant.
 	private func blockingLease(at url: URL, budgetID: String) -> Lease? {
 		guard let folder = grants.resolve(url.deletingLastPathComponent(), files: files) else { return nil }

@@ -5,7 +5,23 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 	case moveMoney
 	case newBill
 	case manageTags
-	case shareWithAI
+	case askMoNee
+	case connectAIApp
+	case copySnapshot
+	case pasteAIReply
+	case reviewSuggestions
+	case newBudget
+	case openBudget
+	case importActual
+	case importYnab
+	case importBankFile
+	case importAppCsv
+	case csvMappings
+	case renameBudget
+	case watchFolder
+	case checkBudget
+	case upgrade
+	case closeBudget
 
 	public var title: String {
 		switch self {
@@ -13,17 +29,42 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		case .moveMoney: "Move money"
 		case .newBill: "New bill"
 		case .manageTags: "Manage tags"
-		case .shareWithAI: "Share with an AI"
+		case .askMoNee: "Ask Mo Nee"
+		case .connectAIApp: "Connect an AI app"
+		case .copySnapshot: "Copy snapshot for AI"
+		case .pasteAIReply: "Paste an AI reply"
+		case .reviewSuggestions: "Review suggestions"
+		case .newBudget: "New budget"
+		case .openBudget: "Open budget"
+		case .importActual: "Import from Actual"
+		case .importYnab: "Import from YNAB"
+		case .importBankFile: "Import a bank file"
+		case .importAppCsv: "Import a CSV from another app"
+		case .csvMappings: "Saved CSV mappings"
+		case .renameBudget: "Rename budget"
+		case .watchFolder: "Watch folder for copies"
+		case .checkBudget: "Check budget for problems"
+		case .upgrade: "Upgrade to Veritas features"
+		case .closeBudget: "Close budget"
 		}
 	}
 
-	public var sheet: WorkspaceSheet {
+	public var isAboutTheBudgetFile: Bool {
+		switch self {
+		case .newBudget, .openBudget, .importActual, .importYnab, .importBankFile, .importAppCsv, .csvMappings,
+			.renameBudget, .watchFolder, .checkBudget, .upgrade, .closeBudget:
+			true
+		default: false
+		}
+	}
+
+	/// The sheet the command opens, when it opens one rather than going somewhere.
+	public var sheet: WorkspaceSheet? {
 		switch self {
 		case .addTransaction: .addTransaction
 		case .moveMoney: .moveMoney
-		case .newBill: .newBill
 		case .manageTags: .manageTags
-		case .shareWithAI: .shareWithAI
+		default: nil
 		}
 	}
 }
@@ -49,6 +90,8 @@ public struct PaletteIndex: Sendable {
 		let commands = PaletteCommand.allCases.map {
 			PaletteItem(title: $0.title, detail: $0 == .addTransaction ? "⌘N" : nil, target: .perform($0))
 		}
+		let everyday = commands.filter { if case .perform(let command) = $0.target { !command.isAboutTheBudgetFile } else { false } }
+		let budgetFile = commands.filter { !everyday.contains($0) }
 		let screens = Screen.allCases.filter { $0 != .insights }.map {
 			PaletteItem(title: $0.title, detail: nil, target: .go(.screen($0)))
 		}
@@ -58,7 +101,7 @@ public struct PaletteIndex: Sendable {
 		let accountItems = accounts.map {
 			PaletteItem(title: $0.name, detail: format.amount($0.balance), target: .go(.account(id: $0.id)))
 		}
-		items = commands + screens + registers + accountItems
+		items = everyday + screens + registers + accountItems + budgetFile
 	}
 
 	/// Title prefix first, then the start of any word, then anywhere in the title.

@@ -18,7 +18,7 @@ struct TokenParityTests {
 		"space-1": Spacing.s1, "space-2": Spacing.s2, "space-3": Spacing.s3, "space-4": Spacing.s4,
 		"space-5": Spacing.s5, "space-6": Spacing.s6, "space-7": Spacing.s7,
 		"size-row": Size.row, "size-row-dense": Size.rowDense, "size-control": Size.control,
-		"size-control-small": Size.controlSmall, "size-sidebar": Size.sidebar, "size-bar": Size.bar,
+		"size-control-small": Size.controlSmall, "size-control-xl": Size.controlXL, "size-sidebar": Size.sidebar, "size-inspector": Size.inspector, "size-conversation": Size.conversation, "size-bar": Size.bar,
 		"size-ring": Size.ring, "size-ring-large": Size.ringLarge,
 		"size-budget-envelope-column": Size.budgetEnvelopeColumn, "size-budget-month-column": Size.budgetMonthColumn,
 		"radius-window": Radius.window, "radius-panel": Radius.panel, "radius-sheet": Radius.sheet,

@@ -159,7 +159,7 @@ struct AccountRegisterScreen: View {
 					)
 					.frame(height: 120)
 				}
-				RegisterFilters(register: register, search: $search)
+				RegisterFilters(register: register, search: $search, find: $workspace.isFindShown)
 				Explainer("Cleared means a transaction has posted at your bank. Uncleared ones haven't yet.")
 			}
 			.padding(.horizontal, Spacing.s5)
@@ -267,6 +267,9 @@ private struct ValueStrip: View {
 struct RegisterFilters: View {
 	let register: RegisterModel
 	@Binding var search: String
+	/// Set by ⌘F; the search field takes focus and clears it.
+	@Binding var find: Bool
+	@FocusState private var isSearchFocused: Bool
 
 	enum Range: String, CaseIterable {
 		case all, last30, thisMonth, lastMonth, thisYear
@@ -321,6 +324,12 @@ struct RegisterFilters: View {
 				.onSubmit { Task { await register.setFilter { $0.search = search.isEmpty ? nil : search } } }
 				.onChange(of: search) {
 					if search.isEmpty { Task { await register.setFilter { $0.search = nil } } }
+				}
+				.focused($isSearchFocused)
+				.task(id: find) {
+					guard find else { return }
+					isSearchFocused = true
+					find = false
 				}
 				.accessibilityIdentifier("register.search")
 			RegisterFilterChips(register: register)
@@ -426,7 +435,8 @@ struct BalanceGraph: View {
 	let history: BalanceHistory?
 	let format: MoneyFormat
 	/// The core's placement (ST-9.1). A liability sits below zero by nature, so
-	/// below zero it is drawn in neutral ink, not the overspent red.
+	/// below zero it is drawn in neutral ink, not the overspent red. So is a
+	/// combined register, which nets assets and liabilities (ST-12.8).
 	var isLiability = false
 	/// VAL-6.2: the days a value was stated get a marker.
 	var marked: Set<String> = []

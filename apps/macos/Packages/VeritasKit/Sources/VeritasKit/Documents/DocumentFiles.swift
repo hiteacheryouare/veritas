@@ -58,6 +58,10 @@ public protocol DocumentFiles: Sendable {
 	func markConflictVersionResolved(_ version: URL, of url: URL)
 	func contents(of url: URL) -> Data?
 	func write(_ data: Data, to url: URL) throws
+	/// Renames `url` to `destination` in one coordinated move. Refuses when
+	/// another item is already at `destination`; the same item under a name
+	/// that only differs in case is renamed.
+	func move(_ url: URL, to destination: URL) throws
 }
 
 /// NSFileCoordinator, FileManager and security-scoped bookmarks, as the
@@ -161,6 +165,26 @@ public struct SystemDocumentFiles: DocumentFiles {
 
 	public func remove(_ url: URL) {
 		try? FileManager.default.removeItem(at: url)
+	}
+
+	public func move(_ url: URL, to destination: URL) throws {
+		var coordinationError: NSError?
+		var inner: (any Error)?
+		let coordinator = NSFileCoordinator(filePresenter: nil)
+		coordinator.coordinate(writingItemAt: url, options: .forMoving, writingItemAt: destination, options: .forReplacing, error: &coordinationError) { from, to in
+			do {
+				let taken = FileManager.default.fileExists(atPath: to.path(percentEncoded: false))
+				if taken, !DocumentOpening.sameItem(from, to) {
+					throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: to.path(percentEncoded: false)])
+				}
+				coordinator.item(at: from, willMoveTo: to)
+				try FileManager.default.moveItem(at: from, to: to)
+				coordinator.item(at: from, didMoveTo: to)
+			} catch {
+				inner = error
+			}
+		}
+		if let error = coordinationError ?? inner { throw error }
 	}
 
 	public func trash(_ url: URL) throws {

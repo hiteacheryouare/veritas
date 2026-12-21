@@ -5,7 +5,7 @@ import VeritasCore
 import VeritasKit
 @testable import VeritasMacUI
 
-/// Settings › AI and the Ask panel, light and dark, into target/screenshots/ai.
+/// Settings › Magic Money and the Ask panel, light and dark, into target/screenshots/ai.
 /// The panel's answers come from a stub, never the real model.
 @MainActor
 struct AssistantScreenshotTests {

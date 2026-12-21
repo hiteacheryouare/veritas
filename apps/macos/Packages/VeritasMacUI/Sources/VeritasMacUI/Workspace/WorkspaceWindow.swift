@@ -136,12 +136,8 @@ struct WorkspaceWindow: View {
 				TransactionSheet(workspace: model, accountID: model.accountOnScreen)
 			} else if sheet == .moveMoney {
 				MoveMoneySheet(workspace: model, fromID: model.currentAccountID)
-			} else if sheet == .shareWithAI {
-				ShareWithAISheet(workspace: model)
 			} else if sheet == .manageTags {
 				TagManagerSheet(workspace: model)
-			} else {
-				PlaceholderSheet(sheet: sheet)
 			}
 		}
 		.sheet(item: $model.withholding) { withholding in

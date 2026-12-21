@@ -318,6 +318,16 @@ public enum DocumentNames {
 		let name = cleaned.drop { $0 == "." }
 		return "\(name.isEmpty ? "Budget" : String(name)).\(fileExtension)"
 	}
+
+	/// What's wrong with a name the person typed for a rename, `nil` when it
+	/// can be a file name as it is. Leading and trailing spaces don't count.
+	public static func renameProblem(_ typed: String) -> String? {
+		let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+		if name.isEmpty { return DocumentWords.renameNameMissing }
+		if name.contains(where: { "/:\\".contains($0) || $0.isNewline }) { return DocumentWords.renameSlash }
+		if name.hasPrefix(".") { return DocumentWords.renamePeriod }
+		return nil
+	}
 }
 
 /// What the document layer reports in words for the window.
@@ -333,6 +343,8 @@ public enum DocumentError: Error, Equatable, Sendable {
 	case leasedElsewhere(device: String, since: Date)
 	/// The folder picked for watching isn't the one holding `name`.
 	case folderMismatch(name: String)
+	/// Renaming `name` needs the sandbox's access to its folder first.
+	case folderNeeded(name: String)
 
 	public var message: String {
 		switch self {
@@ -340,6 +352,7 @@ public enum DocumentError: Error, Equatable, Sendable {
 		case .copyOf(let name): DocumentWords.copyPrompt(name)
 		case .leasedElsewhere(let device, let since): DocumentWords.leasePrompt(device: device, since: since)
 		case .folderMismatch(let name): DocumentWords.folderMismatch(name)
+		case .folderNeeded(let name): DocumentWords.renameFolderMessage(name)
 		}
 	}
 }

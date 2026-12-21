@@ -2686,3 +2686,95 @@ fn moving_an_account_off_budget_confirms_first_and_one_undo_takes_it_back() {
 			.is_err()
 	);
 }
+
+#[test]
+fn a_combined_register_charts_the_summed_balance_its_header_shows() {
+	// Fred's ruling (ST-9.8): each combined register sums the signed
+	// balances of the rows its totals sum, a transfer between two accounts
+	// in scope nets to zero, and there's no percentage change.
+	let scratch = Scratch::new("combined-history");
+	let session = import(&scratch, &small_zip(), "budget");
+	let checking = new_account(&session, "Joint checking", NewAccountKind::Checking, 0);
+	let card = new_account(&session, "Visa", NewAccountKind::CreditCard, 0);
+	let mortgage = new_account(&session, "Mortgage", NewAccountKind::Mortgage, 0);
+	assert!(!account(&session, &card).off_budget);
+	assert!(account(&session, &mortgage).off_budget);
+	let history = |scope: RegisterScope| {
+		session
+			.register_balance_history(scope, "2099-01-01".to_owned(), "2099-01-04".to_owned())
+			.unwrap()
+	};
+	let before = [
+		RegisterScope::OnBudget,
+		RegisterScope::OffBudget,
+		RegisterScope::All,
+	]
+	.map(|scope| history(scope).points[0].balance);
+
+	add(&session, entry("pay", &checking, "2099-01-02", 120_000));
+	add(&session, entry("swipe", &card, "2099-01-02", -35_000));
+	add(&session, entry("owed", &mortgage, "2099-01-02", -9_000_000));
+	let mut payment = entry("payment", &checking, "2099-01-03", -10_000);
+	payment.payee_id = Some(transfer_payee(&session, &card));
+	add(&session, payment);
+
+	for (n, (scope, moved)) in [
+		(RegisterScope::OnBudget, 85_000),
+		(RegisterScope::OffBudget, -9_000_000),
+		(RegisterScope::All, -8_915_000),
+	]
+	.into_iter()
+	.enumerate()
+	{
+		let chart = history(scope.clone());
+		let points: Vec<(&str, i64)> = chart
+			.points
+			.iter()
+			.map(|p| (p.date.as_str(), p.balance - before[n]))
+			.collect();
+		let day = |date: &str| points.iter().rev().find(|(d, _)| *d <= date).unwrap().1;
+		assert_eq!(day("2099-01-01"), 0, "{scope:?}");
+		assert_eq!(day("2099-01-02"), moved, "{scope:?}");
+		assert_eq!(
+			day("2099-01-03"),
+			moved,
+			"{scope:?}: paying the card moves cash and the card equally"
+		);
+		assert_eq!(day("2099-01-04"), moved, "{scope:?}");
+		assert_eq!(chart.change, None, "{scope:?}");
+		assert_eq!(
+			chart.points.last().unwrap().balance,
+			session
+				.register_totals(scope.clone(), RegisterFilter::default())
+				.unwrap()
+				.balance,
+			"{scope:?}: the last point is the header's balance"
+		);
+	}
+	assert_eq!(
+		session
+			.register_balance_history(
+				in_account(&checking),
+				"2099-01-01".to_owned(),
+				"2099-01-04".to_owned()
+			)
+			.unwrap(),
+		session
+			.balance_history(
+				checking.clone(),
+				"2099-01-01".to_owned(),
+				"2099-01-04".to_owned()
+			)
+			.unwrap(),
+		"one account reads as its own register does"
+	);
+	assert!(
+		session
+			.register_balance_history(
+				RegisterScope::All,
+				"2099-01-04".to_owned(),
+				"2099-01-01".to_owned()
+			)
+			.is_err()
+	);
+}

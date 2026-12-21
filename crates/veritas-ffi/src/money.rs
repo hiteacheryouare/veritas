@@ -583,6 +583,40 @@ impl Session {
 		})
 	}
 
+	/// v67. The summed end-of-day balance of every account a combined
+	/// register lists, over `from...to`, from the rows its totals sum, so the
+	/// last point is the header's balance. `change` is always `nil`: a sum of
+	/// assets and liabilities can cross zero (ST-12.8).
+	pub fn register_balance_history(
+		&self,
+		scope: crate::accounts::RegisterScope,
+		from: String,
+		to: String,
+	) -> Result<BalanceHistory, FfiError> {
+		if let crate::accounts::RegisterScope::Account { account_id } = scope {
+			return self.balance_history(account_id, from, to);
+		}
+		self.core.call(|session| {
+			let history = register::scope_balance_history(
+				session.data()?,
+				&crate::accounts::core_scope(&scope),
+				date(&from)?,
+				date(&to)?,
+			)?;
+			Ok(BalanceHistory {
+				points: history
+					.points
+					.iter()
+					.map(|point| BalancePoint {
+						date: point.date.to_string(),
+						balance: point.balance.minor(),
+					})
+					.collect(),
+				change: None,
+			})
+		})
+	}
+
 	/// v9. Every tag, most used first.
 	pub fn tags(&self) -> Result<Vec<TagSummary>, FfiError> {
 		self.core.call(|session| {
