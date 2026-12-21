@@ -54,9 +54,7 @@ struct EnvelopeRowView: View {
 				.contentShape(.rect)
 				.onHover { isHovered = $0 }
 				.onTapGesture { screen.selection = envelope.id }
-				.contextMenu {
-					if isMultiMonth { envelopeMenu } else { menu(in: nil) }
-				}
+				.contextMenu { menu(in: isMultiMonth ? screen.month : nil) }
 		)
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(isMultiMonth ? envelope.name : Self.spoken(envelope, isIncome: isIncome, format: screen.format))
@@ -78,12 +76,15 @@ struct EnvelopeRowView: View {
 				NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
 			}
 			Spacer(minLength: 0)
-			MoreMenu("More for \(envelope.name)", identifier: "envelope.\(envelope.id).more") {
-				if isMultiMonth { envelopeMenu } else { menu(in: nil) }
+			// The multi-month name column is too narrow to keep room for it while it's hidden.
+			if !isMultiMonth || isHovered || isSelected {
+				MoreMenu("More for \(envelope.name)", identifier: "envelope.\(envelope.id).more") {
+					menu(in: isMultiMonth ? screen.month : nil)
+				}
+				.labelStyle(.iconOnly)
+				.fixedSize()
+				.opacity(isHovered || isSelected ? 1 : 0)
 			}
-			.labelStyle(.iconOnly)
-			.fixedSize()
-			.opacity(isHovered || isSelected ? 1 : 0)
 		}
 	}
 
@@ -322,8 +323,18 @@ struct EnvelopeRowView: View {
 		}
 	}
 
-	/// The menu for one month's cell, acting on that month. `nil` is the one month on screen.
+	/// The menu for one month, acting on that month and headed with its name.
+	/// `nil` is the one month on screen.
 	@ViewBuilder private func menu(in month: Month?) -> some View {
+		if let month {
+			Section(BudgetMonthsWords.monthName(month)) { monthItems(in: month) }
+		} else {
+			monthItems(in: nil)
+		}
+		envelopeMenu
+	}
+
+	@ViewBuilder private func monthItems(in month: Month?) -> some View {
 		let row = month.flatMap { screen.envelope(envelope.id, in: $0) } ?? envelope
 		if !isIncome {
 			Button("Edit Budgeted Amount") { screen.beginEditing(envelope.id, in: month) }
@@ -347,7 +358,6 @@ struct EnvelopeRowView: View {
 			}
 			Divider()
 		}
-		envelopeMenu
 	}
 
 	/// What the envelope's menu offers in every month.

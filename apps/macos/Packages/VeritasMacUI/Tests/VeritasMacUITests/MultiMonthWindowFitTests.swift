@@ -7,8 +7,8 @@ import VeritasKit
 
 /// design/layouts.md §5: with Auto chosen, the Budget page shows as many
 /// months as fit its own width. The whole window is laid out offscreen,
-/// sidebar and toolbar included, and the count is read from the toolbar's
-/// month count menu, which names how many months the page is showing.
+/// sidebar and toolbar included, and the count is the one the month count
+/// menu names: what the page's width fits, up to the chosen count.
 @MainActor
 @Suite(.serialized)
 struct MultiMonthWindowFitTests {
@@ -76,7 +76,7 @@ struct MultiMonthFirstOpenTests {
 		}
 		try #require(settled >= 10, "the page settles")
 		#expect(screen.fittingMonthCount == months)
-		#expect(screen.monthCount == months, "the toolbar says \(BudgetMonthsWords.count(screen.monthCount))")
+		#expect(screen.monthCount == months, "the menu says \(BudgetMonthsWords.count(screen.monthCount))")
 		#expect(screen.sheets.count == months, "the page shows \(screen.sheets.count) of the \(months) months that fit")
 		await screen.load()
 		#expect(screen.sheets.count == months, "a later read shows the same months")
@@ -89,7 +89,6 @@ enum MonthsWindowProbe {
 		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 	}
 
-	private static let counts = Set((1...BudgetMonthCount.most).map(BudgetMonthsWords.count))
 
 	/// The month count menu's label once the Budget page has settled at this
 	/// window size, and how wide the window settled.
@@ -110,14 +109,13 @@ enum MonthsWindowProbe {
 		window.contentViewController = NSHostingController(rootView: WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults)))
 		window.setContentSize(NSSize(width: width, height: height))
 		window.orderFront(nil)
-		let toolbar = try #require(window.toolbar)
 		var last: String?
 		var settled = 0
 		for _ in 0..<200 where settled < 8 {
 			try await Task.sleep(for: .milliseconds(20))
 			window.layoutIfNeeded()
-			let label = toolbar.items.map(\.label).first(where: counts.contains)
-			settled = label != nil && label == last ? settled + 1 : 0
+			let label = BudgetMonthsWords.count(BudgetMonthCount.shown(fitting: workspace.fittingMonthCount, chosen: workspace.chosenMonthCount))
+			settled = label == last ? settled + 1 : 0
 			last = label
 		}
 		try #require(settled >= 8, "the month count menu settles: \(String(describing: last))")

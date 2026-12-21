@@ -236,6 +236,7 @@ struct BudgetScreen: View {
 					.padding(.bottom, workspace.isDense ? Spacing.s3 : Spacing.s6)
 				}
 				if workspace.isDense {
+					singleMonthCount
 					GroupedRows {
 						EnvelopeColumns(dense: true)
 							.frame(height: 26)
@@ -244,6 +245,7 @@ struct BudgetScreen: View {
 				} else {
 					Explainer("Each envelope holds money for one kind of spending. Budgeted is what you put in this month, Spent is what went out, and Available is what's left, including what carried over from last month.")
 						.padding(.bottom, Spacing.s3)
+					singleMonthCount
 					EnvelopeColumns(dense: false)
 					groups(sheet)
 				}
@@ -260,6 +262,15 @@ struct BudgetScreen: View {
 		.onGeometryChange(for: Bool.self) { $0.size.width - 2 * Spacing.s5 >= EnvelopeLayout.widthWithBar } action: { showsBar = $0 }
 		.environment(\.showsDrainBar, showsBar && showsBars)
 		.environment(\.showsSpentColumn, showsSpent)
+	}
+
+	/// One month chosen in a window wide enough for more: the way back to several.
+	@ViewBuilder private var singleMonthCount: some View {
+		if screen.fittingMonthCount > 1 {
+			MonthCountMenu(screen: screen, isEditing: screen.editing != nil)
+				.padding(.leading, Spacing.s4)
+				.padding(.bottom, Spacing.s2)
+		}
 	}
 
 	private func groups(_ sheet: BudgetMonth) -> some View {
@@ -321,7 +332,6 @@ struct MonthStepper: View {
 			if screen.sheets.count < 2 || screen.isAwayFromThisMonth() {
 				today
 			}
-			MonthCountMenu(screen: screen, isEditing: isEditing)
 		}
 	}
 

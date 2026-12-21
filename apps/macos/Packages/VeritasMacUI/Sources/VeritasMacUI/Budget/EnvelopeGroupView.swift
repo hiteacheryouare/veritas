@@ -89,10 +89,13 @@ struct EnvelopeGroupView: View {
 				NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
 			}
 			Spacer(minLength: 0)
-			MoreMenu("More for \(group.name)", identifier: "group.\(group.id).more") { groupMenu }
-				.labelStyle(.iconOnly)
-				.fixedSize()
-				.opacity(isHovered ? 1 : 0)
+			// The multi-month name column is too narrow to keep room for it while it's hidden.
+			if !isMultiMonth || isHovered {
+				MoreMenu("More for \(group.name)", identifier: "group.\(group.id).more") { groupMenu }
+					.labelStyle(.iconOnly)
+					.fixedSize()
+					.opacity(isHovered ? 1 : 0)
+			}
 		}
 	}
 

@@ -96,8 +96,9 @@ struct MonthFigures: Layout {
 	}
 }
 
-/// The sticky head over the months: each month's name, its To Budget and
-/// the column heads. This month's name is in the accent.
+/// The sticky head over the months: the month count menu in the corner over
+/// the names, then each month's name, its To Budget and the column heads.
+/// This month's name is in the accent.
 struct MonthsHeader: View {
 	let screen: BudgetScreenModel
 	let moveToCategory: () -> Void
@@ -105,7 +106,9 @@ struct MonthsHeader: View {
 
 	var body: some View {
 		MonthsGrid(months: screen.months) {
-			Color.clear
+			MonthCountMenu(screen: screen, isEditing: screen.editing != nil)
+				.padding(.vertical, Spacing.s1)
+				.frame(maxHeight: .infinity, alignment: .topLeading)
 		} cell: { month in
 			if let sheet = screen.sheets.first(where: { $0.month == month }) {
 				MonthHead(sheet: sheet, screen: screen, showsSpent: showsSpent, moveToCategory: moveToCategory)
@@ -207,7 +210,7 @@ private struct FocusedTourAnchor: ViewModifier {
 	}
 }
 
-/// "3 Months ▾": Auto, or a fixed count. A count wider than the window is
+/// "3 Months": Auto, or a fixed count. A count wider than the window is
 /// disabled with what would make it fit.
 struct MonthCountMenu: View {
 	let screen: BudgetScreenModel
@@ -224,8 +227,20 @@ struct MonthCountMenu: View {
 					.help(fits ? "" : BudgetMonthsWords.widen(count))
 			}
 		} label: {
-			Label(BudgetMonthsWords.count(screen.monthCount), systemImage: "calendar").labelStyle(.titleOnly)
+			HStack(spacing: Spacing.s1) {
+				Text(BudgetMonthsWords.count(screen.monthCount))
+					.font(.text(.body, weight: .semibold))
+					.foregroundStyle(.textSecondary)
+				Image(systemName: "chevron.up.chevron.down")
+					.imageScale(.small)
+					.foregroundStyle(.textTertiary)
+					.accessibilityHidden(true)
+			}
+			.contentShape(.rect)
 		}
+		.menuStyle(.button)
+		.buttonStyle(.plain)
+		.menuIndicator(.hidden)
 		.fixedSize()
 		.disabled(isEditing)
 		.help(BudgetMonthsWords.menuHelp)
