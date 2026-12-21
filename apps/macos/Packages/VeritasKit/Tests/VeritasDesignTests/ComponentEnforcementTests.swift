@@ -127,10 +127,18 @@ struct ComponentEnforcementTests {
 			} while depth > 0
 			guard open < index else { continue }
 			let actions = String(text[open..<index])
-			let primaries = actions.components(separatedBy: "Button(").dropFirst().filter {
-				!$0.contains("role: .cancel") && !$0.contains(".confirmSecondary()")
+			let buttons = actions.ranges(of: /\bButton\s*[({]/)
+			var primaries = 0
+			for (position, button) in buttons.enumerated() {
+				let end = position + 1 < buttons.count ? buttons[position + 1].lowerBound : actions.endIndex
+				let chunk = actions[button.lowerBound..<end]
+				guard !chunk.contains("role: .cancel"), !chunk.contains(".confirmSecondary()") else { continue }
+				let before = String(actions[..<button.lowerBound])
+				let loop = before.components(separatedBy: "ForEach(").dropFirst().last
+				let inLoop = loop.map { $0.filter { $0 == "{" }.count > $0.filter { $0 == "}" }.count } ?? false
+				primaries += inLoop ? 2 : 1
 			}
-			if primaries.count > 1 {
+			if primaries > 1 {
 				found.append(source[..<call.lowerBound].filter { $0 == "\n" }.count + 1)
 			}
 		}
@@ -165,8 +173,40 @@ struct ComponentEnforcementTests {
 			Button("Open Read-Only") { read() }
 		}
 		"""
+		let loop = """
+		.takeoverConfirm("Merge into which payee?", isPresented: $x) {
+			ForEach(payees) { payee in
+				Button("Keep \\(payee.name)") { merge(payee) }
+			}
+		}
+		"""
+		let loopOfSecondaries = """
+		.takeoverConfirm("Merge into which payee?", isPresented: $x, cancelTakesReturn: true) {
+			ForEach(payees) { payee in
+				Button("Keep \\(payee.name)") { merge(payee) }
+					.confirmSecondary()
+			}
+		}
+		"""
 		#expect(Self.confirmsWithSeveralPrimaries(in: two) == [1])
 		#expect(Self.confirmsWithSeveralPrimaries(in: one).isEmpty)
+		#expect(Self.confirmsWithSeveralPrimaries(in: loop) == [1], "a button built in a loop is as many primaries as the loop makes")
+		#expect(Self.confirmsWithSeveralPrimaries(in: loopOfSecondaries).isEmpty)
+		let labelForm = """
+		.takeoverConfirm("Open?", isPresented: $x) {
+			Button { open() } label: { Text("Open Anyway") }
+			Button { read() } label: { Text("Open Read-Only") }
+		}
+		"""
+		let labelFormMarked = """
+		.takeoverConfirm("Open?", isPresented: $x) {
+			Button { open() } label: { Text("Open Anyway") }
+				.confirmSecondary()
+			Button { read() } label: { Text("Open Read-Only") }
+		}
+		"""
+		#expect(Self.confirmsWithSeveralPrimaries(in: labelForm) == [1], "Button { } label: { } counts too")
+		#expect(Self.confirmsWithSeveralPrimaries(in: labelFormMarked).isEmpty)
 	}
 
 	/// Glass in a key window fills with the environment's tint, and the window root tints
