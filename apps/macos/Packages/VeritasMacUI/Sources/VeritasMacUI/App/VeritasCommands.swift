@@ -197,12 +197,12 @@ struct VeritasCommands: Commands {
 		}
 		CommandGroup(after: .help) {
 			Button("Replay the Budgeting Lesson") { model?.replayLesson() }
-				.disabled(model == nil || isOnboarding || model?.phase == .working)
+				.disabled(model == nil || isOnboarding || model?.phase == .working || model?.isTakeoverShown == true)
 			Button("Show the Tour Again") {
 				guard let model, let tour else { return }
 				Task { tour.replay(await model.tourBudget()) }
 			}
-			.disabled(!isOpen || tour == nil || storyOpen || isOnboarding)
+			.disabled(!isOpen || tour == nil || storyOpen || isOnboarding || model?.isTakeoverShown == true)
 			if let article = LearnArticle.zeroSumBudgeting {
 				Link(LearnArticle.linkTitle, destination: article)
 			}
@@ -210,13 +210,13 @@ struct VeritasCommands: Commands {
 		CommandMenu("Budget") {
 			Menu("Goal") {
 				Button("Close Goal…") { goalActions?.close?() }
-					.disabled(goalActions?.close == nil)
+					.disabled(goalActions?.close == nil || pageCovered)
 				Button("Change Target…") { goalActions?.changeTarget?() }
-					.disabled(goalActions?.changeTarget == nil)
+					.disabled(goalActions?.changeTarget == nil || pageCovered)
 				Button("Change Icon…") { goalActions?.changeIcon?() }
-					.disabled(goalActions?.changeIcon == nil)
+					.disabled(goalActions?.changeIcon == nil || pageCovered)
 				Button("Reopen Goal") { goalActions?.reopen?() }
-					.disabled(goalActions?.reopen == nil)
+					.disabled(goalActions?.reopen == nil || pageCovered)
 			}
 			Divider()
 			Button("Check Budget for Problems…") { model?.showIntegrityReport() }
@@ -251,7 +251,7 @@ struct VeritasCommands: Commands {
 				.disabled(!isOpen || pageCovered)
 			Divider()
 			Button(MagicMoneyWords.settingsMenu) { model?.showSettings(target: "assistant.toggle") }
-				.disabled(!isOpen || isOnboarding)
+				.disabled(!isOpen || isOnboarding || model?.isTakeoverShown == true)
 		}
 	}
 
