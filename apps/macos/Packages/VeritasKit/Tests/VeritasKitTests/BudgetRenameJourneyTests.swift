@@ -267,4 +267,296 @@ struct BudgetRenameJourneyTests {
 		#expect(!FileManager.default.fileExists(atPath: Lease.url(for: household).path(percentEncoded: false)), "and the old name's lease goes")
 		await session.close()
 	}
+
+	private struct Watched {
+		let library: CoreBudgetLibrary
+		let files: FaultyFiles
+		let watching: ManualFolderWatching
+		let leaseClock: ManualLeaseClock
+		let folder: URL
+
+		func document(_ name: String) -> URL { folder.appending(path: "\(name).veritas") }
+
+		func leaseFiles() throws -> [String] {
+			try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)).filter { $0.hasSuffix(".lease") }.sorted()
+		}
+
+		func lease(at document: URL) throws -> Lease {
+			try Lease.decoder.decode(Lease.self, from: Data(contentsOf: Lease.url(for: document)))
+		}
+	}
+
+	private func eventually(_ condition: () -> Bool) async throws {
+		for _ in 0..<100 where !condition() {
+			try await Task.sleep(for: .milliseconds(20))
+		}
+	}
+
+	/// A library on a granted, watched folder, as a budget in a synced folder opens.
+	private func watched(_ names: [String]) async throws -> Watched {
+		let real = try #require(realpath(documents.path(percentEncoded: false), nil))
+		let folder = URL(filePath: String(cString: real), directoryHint: .isDirectory)
+		free(real)
+		let files = FaultyFiles(trash: scratch.appending(path: "Trash", directoryHint: .isDirectory))
+		let watching = ManualFolderWatching()
+		let leaseClock = ManualLeaseClock()
+		let library = CoreBudgetLibrary(
+			workingCopies: scratch.appending(path: "Watched/WorkingCopies", directoryHint: .isDirectory),
+			files: files,
+			device: "Test Mac",
+			clock: ManualSaveClock().save,
+			grants: FolderGrants(file: scratch.appending(path: "Watched/FolderGrants.json")),
+			watching: watching,
+			leaseClock: leaseClock.lease
+		)
+		let setUp = Watched(library: library, files: files, watching: watching, leaseClock: leaseClock, folder: folder)
+		for name in names {
+			await (try await library.createBudget(Self.budget(name), saveAs: setUp.document(name))).close()
+		}
+		if let first = names.first { try await library.grantFolder(folder, for: setUp.document(first)) }
+		return setUp
+	}
+
+	private func window(on document: URL, in library: CoreBudgetLibrary, recents: RecentBudgets) async throws -> WorkspaceModel {
+		let model = WorkspaceModel(library: library, recents: recents, format: MoneyFormat(), panels: ScratchPanels(folder: documents, toOpen: document), bridgeRoot: nil)
+		await model.openOther()
+		try #require(model.phase == .open)
+		return model
+	}
+
+	/// The core can't take the new name, and before the file can go back a
+	/// sync service puts its last copy of the old name back in the folder.
+	/// Wherever the budget ends up, the window, the recent list and the file
+	/// agree, and the next save lands in the file the window shows.
+	@Test func whenTheFileCantGoBackEitherTheWindowRecentsAndFileStillAgree() async throws {
+		defer { cleanUp() }
+		let recents = RecentBudgets(defaults: defaults)
+		let files = FaultyFiles()
+		let faulty = CoreBudgetLibrary(workingCopies: scratch.appending(path: "Faulty/WorkingCopies", directoryHint: .isDirectory), files: files, device: "Test Mac")
+		let household = document("Household")
+		await (try await faulty.createBudget(Self.budget("Household"), saveAs: household)).close()
+		recents.opened(name: "Household", document: household)
+		let model = try await window(on: household, in: faulty, recents: recents)
+		let synced = try Data(contentsOf: household)
+		files.beforeMove = { _, destination in
+			guard destination.lastPathComponent == "Household.veritas" else { return }
+			try? synced.write(to: destination)
+		}
+		let locked = try lockMetadata(of: household, in: faulty)
+		#expect(await model.renameBudget(to: "Our money"), "the file has the new name")
+		try unlock(locked)
+		files.beforeMove = nil
+
+		#expect(try names(in: documents) == ["Household.veritas", "Our money.veritas"], "the sync service's copy is left alone")
+		let overview = try #require(model.overview)
+		let bound = DocumentNames.name(of: overview.document)
+		#expect(bound == "Our money")
+		#expect(overview.name == bound, "the window says \(overview.name) for \(overview.document.lastPathComponent)")
+		let alert = try #require(model.alert, "the person is told the rename didn't finish")
+		#expect(alert.title == DocumentWords.renameUnfinishedTitle)
+		#expect(alert.message == DocumentWords.renameFileOnly("Our money"))
+		let entry = try #require(recents.entries.first { RecentBudgets.key($0.document) == RecentBudgets.key(overview.document) }, "the window's file is in the recent list")
+		#expect(exists(entry.document))
+		#expect(entry.name == overview.name, "recents: \(entry.name ?? "nil"), window: \(overview.name)")
+
+		let session = try #require(model.session)
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 5_000), loan: nil)
+		await model.closeBudget()
+		let saved = try await faulty.open(document: overview.document)
+		#expect(try await saved.overview().accounts.map(\.name).contains("Rainy day"), "the edit is in \(overview.document.lastPathComponent), the file the window showed")
+		await saved.close()
+		let theirs = try await faulty.open(document: household, mode: .readOnly)
+		#expect(!(try await theirs.overview().accounts.map(\.name).contains("Rainy day")), "and not written into the sync service's copy")
+		await theirs.close()
+	}
+
+	/// The same two faults in Dropbox. The person renamed the file, so no
+	/// notice says Dropbox did, and the budget takes the name at the next save.
+	@Test func whenTheFileCantGoBackInDropboxTheNameFollowsAtTheNextSaveWithNoSyncNotice() async throws {
+		defer { cleanUp() }
+		let dropbox = scratch.appending(path: "Dropbox", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: dropbox, withIntermediateDirectories: true)
+		let recents = RecentBudgets(defaults: defaults)
+		let files = FaultyFiles()
+		let faulty = CoreBudgetLibrary(workingCopies: scratch.appending(path: "Faulty/WorkingCopies", directoryHint: .isDirectory), files: files, device: "Test Mac")
+		let household = dropbox.appending(path: "Household.veritas")
+		await (try await faulty.createBudget(Self.budget("Household"), saveAs: household)).close()
+		let model = try await window(on: household, in: faulty, recents: recents)
+		let synced = try Data(contentsOf: household)
+		files.beforeMove = { _, destination in
+			guard destination.lastPathComponent == "Household.veritas" else { return }
+			try? synced.write(to: destination)
+		}
+		let locked = try lockMetadata(of: household, in: faulty)
+		#expect(await model.renameBudget(to: "Our money"))
+		try unlock(locked)
+		files.beforeMove = nil
+		#expect(model.alert?.message == DocumentWords.renameFileOnly("Our money"))
+		model.alert = nil
+
+		let session = try #require(model.session as? CoreBudgetSession)
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 5_000), loan: nil)
+		_ = await session.saveDocument()
+		await model.refresh()
+		let overview = try #require(model.overview)
+		#expect(overview.name == "Our money")
+		#expect(overview.documentNotice == nil, "the person's own rename isn't put down to Dropbox: \(overview.documentNotice?.message ?? "")")
+		#expect(await session.document?.saver.unwrittenName == nil, "the core took the new name once it could")
+		#expect(model.alert == nil)
+		await model.closeBudget()
+	}
+
+	/// A folder event while the core writes the new name moves the lease to
+	/// it. When the core can't and the file goes back, the lease goes back too.
+	@Test func whenARenameIsUndoneTheLeaseGoesBackBesideTheFile() async throws {
+		defer { cleanUp() }
+		let setUp = try await watched(["Household"])
+		let household = setUp.document("Household")
+		let renamed = setUp.document("Our money")
+		let session = try await setUp.library.open(document: household)
+		#expect(try setUp.leaseFiles() == [".Household.veritas.lease"])
+		let watching = setUp.watching
+		setUp.files.beforeMove = { _, destination in
+			guard destination.lastPathComponent == "Our money.veritas" else { return }
+			watching.send(.moved(from: household, to: renamed))
+		}
+		let locked = try lockMetadata(of: household, in: setUp.library)
+		await #expect(throws: DocumentError.io(DocumentWords.renameNotWritten("Household"))) {
+			try await setUp.library.renameBudget(session, to: "Our money")
+		}
+		try unlock(locked)
+		setUp.files.beforeMove = nil
+		try await #require((session as? CoreBudgetSession)?.document?.watch).idle()
+
+		try await eventually { (try? setUp.leaseFiles()) == [".Household.veritas.lease"] }
+		#expect(try names(in: documents) == ["Household.veritas"])
+		#expect(try setUp.leaseFiles() == [".Household.veritas.lease"], "another Mac opening Household.veritas finds the lease beside it")
+		#expect(try setUp.lease(at: household).device == "Test Mac")
+		await session.close()
+		#expect(try setUp.leaseFiles().isEmpty)
+	}
+
+	/// The folder holding the working copy's metadata, made read-only so the core can't write the budget's name.
+	private func lockMetadata(of document: URL, in library: CoreBudgetLibrary) throws -> URL {
+		let workingCopy = try RealBudget.workingCopy(of: document, in: library)
+		let metadata = try #require(FileManager.default.enumerator(at: workingCopy, includingPropertiesForKeys: nil)?
+			.compactMap { $0 as? URL }
+			.first { $0.lastPathComponent == "metadata.json" })
+		let locked = metadata.deletingLastPathComponent()
+		try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked.path(percentEncoded: false))
+		return locked
+	}
+
+	private func unlock(_ folder: URL) throws {
+		try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path(percentEncoded: false))
+	}
+
+	@Test func aRenameThatOnlyChangesCaseOrTheExtensionKeepsOneFileAndEveryNameInStep() async throws {
+		defer { cleanUp() }
+		let recents = RecentBudgets(defaults: defaults)
+		try await create(["Household"], recents: recents)
+		let model = try await window(on: "Household", recents: recents)
+
+		#expect(await model.renameBudget(to: "Household.VERITAS"))
+		#expect(model.alert == nil)
+		#expect(try names(in: documents) == ["Household.veritas"], "the same name with the extension typed is no rename at all")
+
+		#expect(await model.renameBudget(to: " household.Veritas "))
+		#expect(model.alert == nil, "\(String(describing: model.alert))")
+		#expect(try names(in: documents) == ["household.veritas"], "one file, spelled the new way")
+		#expect(model.overview?.name == "household")
+		#expect(recents.entries.map(\.name) == ["household"])
+		#expect(recents.entries.map(\.document.lastPathComponent) == ["household.veritas"])
+
+		let session = try #require(model.session)
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 5_000), loan: nil)
+		await model.closeBudget()
+		let reopened = try await library.open(document: document("household"))
+		let after = try await reopened.overview()
+		#expect(after.name == "household")
+		#expect(after.accounts.map(\.name).sorted() == ["Checking", "Rainy day"])
+		await reopened.close()
+	}
+
+	@Test func aCaseOnlyRenameInAWatchedFolderKeepsOneLeaseAnotherMacFindsBesideTheNewName() async throws {
+		defer { cleanUp() }
+		let setUp = try await watched(["Household"])
+		let session = try await setUp.library.open(document: setUp.document("Household"))
+		#expect(try setUp.leaseFiles() == [".Household.veritas.lease"])
+
+		_ = try await setUp.library.renameBudget(session, to: "household")
+		#expect(try names(in: documents) == ["household.veritas"])
+		setUp.watching.send(.moved(from: setUp.document("Household"), to: setUp.document("household")))
+		try await #require((session as? CoreBudgetSession)?.document?.watch).idle()
+		let leases = try setUp.leaseFiles()
+		#expect(leases.count == 1, "one lease, not one per spelling: \(leases)")
+		#expect(try setUp.lease(at: setUp.document("household")).device == "Test Mac", "another Mac opening household.veritas finds this Mac's lease")
+
+		await session.close()
+		#expect(try setUp.leaseFiles().isEmpty, "closing takes the lease with it")
+	}
+
+	/// Window A has the budget and its lease; window B opened it too and is
+	/// read-only. A renames.
+	@Test func aRenameWithASecondWindowOpenMovesTheLeaseAndLeavesNothingHeldOnceBothClose() async throws {
+		defer { cleanUp() }
+		let recents = RecentBudgets(defaults: defaults)
+		let setUp = try await watched(["Household"])
+		let household = setUp.document("Household")
+		let renamed = setUp.document("Our money")
+		recents.opened(name: "Household", document: household)
+		let a = try await window(on: household, in: setUp.library, recents: recents)
+		let b = try await window(on: household, in: setUp.library, recents: recents)
+		#expect(a.readOnly == nil)
+		#expect(b.readOnly != nil)
+		#expect(try setUp.leaseFiles() == [".Household.veritas.lease"])
+
+		#expect(await a.renameBudget(to: "Our money"))
+		try await eventually { (try? setUp.leaseFiles()) == [".Our money.veritas.lease"] }
+		#expect(try setUp.leaseFiles() == [".Our money.veritas.lease"], "the lease moved with the file, with no folder event needed")
+		#expect(!b.canRenameBudget)
+		#expect(!(await b.renameBudget(to: "Elsewhere")))
+		#expect(try names(in: documents) == ["Our money.veritas"])
+
+		await b.closeBudget()
+		#expect(try setUp.leaseFiles() == [".Our money.veritas.lease"], "closing the read-only window leaves A's lease")
+		await a.closeBudget()
+		#expect(try setUp.leaseFiles().isEmpty)
+		#expect(recents.entries.map(\.name) == ["Our money"])
+
+		let comingBack = WorkspaceModel(library: setUp.library, recents: recents, format: MoneyFormat(), panels: ScratchPanels(folder: documents, toOpen: renamed), bridgeRoot: nil)
+		#expect(!recents.isHeld(renamed), "no window holds Our money once both have closed: \(recents.holderCount(renamed))")
+		await comingBack.reopenMostRecent()
+		#expect(comingBack.overview?.name == "Our money", "a window from the Dock brings the renamed budget back")
+		await comingBack.closeBudget()
+	}
+
+	/// Another Mac has the budget open and keeps its lease fresh; this Mac
+	/// chose Open Anyway and renames.
+	@Test func renamingOverAnotherMacsLeaseNeverRemovesTheirLease() async throws {
+		defer { cleanUp() }
+		let setUp = try await watched(["Household"])
+		let household = setUp.document("Household")
+		let renamed = setUp.document("Our money")
+		guard case .valid(let header) = try SystemDocumentFiles().uncoordinatedHeader(at: household) else {
+			Issue.record("the budget has a header")
+			return
+		}
+		let now = setUp.leaseClock.now
+		let theirs = Lease(device: "Other Mac", deviceID: "other-mac", budgetID: header.budgetId, since: now.addingTimeInterval(-600), heartbeat: now)
+		try Lease.encoder.encode(theirs).write(to: Lease.url(for: household))
+		let session = try await setUp.library.open(document: household, mode: .anyway)
+		try Lease.encoder.encode(theirs).write(to: Lease.url(for: household))
+
+		#expect(try await setUp.library.renameBudget(session, to: "Our money") == renamed)
+		setUp.watching.send(.moved(from: household, to: renamed))
+		try await #require((session as? CoreBudgetSession)?.document?.watch).idle()
+		try await eventually { FileManager.default.fileExists(atPath: Lease.url(for: renamed).path(percentEncoded: false)) }
+
+		#expect(try setUp.lease(at: household) == theirs, "the other Mac's lease is theirs to remove")
+		#expect(try setUp.lease(at: renamed).device == "Test Mac", "this Mac's lease went with the file it renamed")
+		await session.close()
+		#expect(try setUp.lease(at: household) == theirs)
+		#expect(try setUp.leaseFiles() == [".Household.veritas.lease"])
+	}
 }
