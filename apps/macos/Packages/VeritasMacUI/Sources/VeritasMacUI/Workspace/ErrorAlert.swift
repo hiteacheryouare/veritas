@@ -22,17 +22,11 @@ private struct ErrorAlertModifier: ViewModifier {
 			if alert.offersRetry {
 				Button("Cancel", role: .cancel) {}
 				Button("Try again") { Task { await model.retryFailedAction() } }
-					.keyboardShortcut(.defaultAction)
 			} else if let details = alert.details {
 				Button("Copy details") { copy(details) }
-					.buttonStyle(.secondary)
 				Button("Close", role: .cancel) {}
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
 			} else {
 				Button("Close", role: .cancel) {}
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
 			}
 		}
 	}

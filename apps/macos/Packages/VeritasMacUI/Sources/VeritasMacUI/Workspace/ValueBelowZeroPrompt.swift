@@ -15,14 +15,14 @@ private struct ValueBelowZeroPrompt: ViewModifier {
 	func body(content: Content) -> some View {
 		content
 			.takeoverConfirm(
-				model.valuesBelowZero.first?.message ?? "",
-				isPresented: Binding(get: { model.valuesBelowZero.first != nil && model.alert == nil }, set: { if !$0 { model.dismissValueBelowZero() } }),
+				item: Binding(get: { model.alert == nil ? model.valuesBelowZero.first : nil }, set: { if $0 == nil { model.dismissValueBelowZero() } }),
+				title: \.message,
 				cancelTitle: nil
-			) {
+			) { prompt in
 				Button("Continue", role: .cancel) {}
 					.accessibilityIdentifier("valueBelowZero.continue")
 				Button("Update value…") {
-					if let prompt = model.valuesBelowZero.first { Task { await model.updateValue(after: prompt) } }
+					Task { await model.updateValue(after: prompt) }
 				}
 				.accessibilityIdentifier("valueBelowZero.update")
 			}
