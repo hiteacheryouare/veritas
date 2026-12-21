@@ -105,6 +105,7 @@ public extension EnvironmentValues {
 	@Entry var dismissTakeover = TakeoverDismissAction {}
 	/// The tallest a dialog's card may be in this window.
 	@Entry internal var takeoverMaxHeight: CGFloat = .infinity
+	@Entry internal var isSecondaryConfirmAction = false
 }
 
 private struct UnsavedEditsKey: PreferenceKey {
@@ -163,6 +164,11 @@ private struct WindowTraits: Equatable {
 }
 
 public extension View {
+	/// A confirm action that isn't the one the confirm is for: drawn secondary, still closing the confirm.
+	func confirmSecondary() -> some View {
+		environment(\.isSecondaryConfirmAction, true)
+	}
+
 	/// While true, a click on the scrim doesn't close the dialog, so a stray click can't lose a form.
 	func takeoverHasUnsavedEdits(_ hasEdits: Bool) -> some View {
 		preference(key: UnsavedEditsKey.self, value: hasEdits)
@@ -582,6 +588,7 @@ struct TakeoverConfirm<Actions: View>: View {
 
 /// Confirm buttons styled by their role, so an alert's actions migrate as they
 /// are, and closing the confirm once they run, as a system alert does.
+/// An action marked `confirmSecondary()` draws as secondary, so a confirm keeps one primary.
 private struct ConfirmActionStyle: PrimitiveButtonStyle {
 	func makeBody(configuration: Configuration) -> some View {
 		ConfirmActionButton(configuration: configuration)
@@ -591,12 +598,15 @@ private struct ConfirmActionStyle: PrimitiveButtonStyle {
 private struct ConfirmActionButton: View {
 	let configuration: PrimitiveButtonStyleConfiguration
 	@Environment(\.dismissTakeover) private var dismiss
+	@Environment(\.isSecondaryConfirmAction) private var isSecondary
 
 	var body: some View {
-		let kind: VeritasButtonStyle.Kind = switch configuration.role {
-		case .destructive?: .destructiveProminent
-		case .cancel?: .secondary
-		default: .primary
+		let kind: VeritasButtonStyle.Kind = switch (configuration.role, isSecondary) {
+		case (.cancel?, _): .secondary
+		case (.destructive?, false): .destructiveProminent
+		case (.destructive?, true): .destructive
+		case (_, false): .primary
+		case (_, true): .secondary
 		}
 		Button(role: configuration.role) {
 			configuration.trigger()

@@ -103,6 +103,72 @@ struct ComponentEnforcementTests {
 		}
 	}
 
+	/// Each `.takeoverConfirm` whose actions hold more than one button that is neither
+	/// `role: .cancel` nor `.confirmSecondary()`, as the line it starts on.
+	static func confirmsWithSeveralPrimaries(in source: String) -> [Int] {
+		let text = Array(source)
+		var found: [Int] = []
+		var searchFrom = source.startIndex
+		while let call = source.range(of: ".takeoverConfirm(", range: searchFrom..<source.endIndex) {
+			searchFrom = call.upperBound
+			var index = source.distance(from: source.startIndex, to: call.upperBound)
+			var depth = 1
+			while depth > 0, index < text.count {
+				if text[index] == "(" { depth += 1 } else if text[index] == ")" { depth -= 1 }
+				index += 1
+			}
+			while index < text.count, text[index] != "{" { index += 1 }
+			let open = index
+			depth = 0
+			repeat {
+				guard index < text.count else { break }
+				if text[index] == "{" { depth += 1 } else if text[index] == "}" { depth -= 1 }
+				index += 1
+			} while depth > 0
+			guard open < index else { continue }
+			let actions = String(text[open..<index])
+			let primaries = actions.components(separatedBy: "Button(").dropFirst().filter {
+				!$0.contains("role: .cancel") && !$0.contains(".confirmSecondary()")
+			}
+			if primaries.count > 1 {
+				found.append(source[..<call.lowerBound].filter { $0 == "\n" }.count + 1)
+			}
+		}
+		return found
+	}
+
+	@Test func everyConfirmHasOnePrimary() throws {
+		var found: [String] = []
+		for folder in Self.sources {
+			let root = Self.packages.appending(path: folder).standardizedFileURL
+			let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+			for file in files.compactMap({ $0 as? URL }) where file.pathExtension == "swift" {
+				let source = try String(contentsOf: file, encoding: .utf8)
+				found += Self.confirmsWithSeveralPrimaries(in: source).map { "\(file.lastPathComponent):\($0)" }
+			}
+		}
+		#expect(found.isEmpty, "mark the actions that aren't the confirm's point .confirmSecondary(): \(found.joined(separator: ", "))")
+	}
+
+	@Test func theScanCatchesAConfirmWithTwoPrimaries() {
+		let two = """
+		.takeoverConfirm("Open?", isPresented: $x) {
+			Button("Open Anyway") { open() }
+			Button("Open Read-Only") { read() }
+		}
+		"""
+		let one = """
+		.takeoverConfirm("Open?", isPresented: $x) {
+			Button("Open Anyway") { open() }
+				.confirmSecondary()
+			Button("Not Now", role: .cancel) {}
+			Button("Open Read-Only") { read() }
+		}
+		"""
+		#expect(Self.confirmsWithSeveralPrimaries(in: two) == [1])
+		#expect(Self.confirmsWithSeveralPrimaries(in: one).isEmpty)
+	}
+
 	@Test func theScanCatchesAHardCodedMetric() {
 		for dodge in [".font(.system(size: 12, weight: .semibold))", "RoundedRectangle(cornerRadius: 14)", "VStack(spacing: 2) {", "HStack(alignment: .top, spacing: 6)"] {
 			#expect(!Self.metricViolations(in: Substring(dodge)).isEmpty, "\(dodge)")

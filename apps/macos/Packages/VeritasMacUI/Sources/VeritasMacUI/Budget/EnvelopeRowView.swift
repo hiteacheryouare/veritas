@@ -103,6 +103,7 @@ struct EnvelopeRowView: View {
 		}
 		.takeoverConfirm(archiveTitle, isPresented: Binding(get: { isArchive }, set: { if !$0 { removal = nil } }), message: archiveMessage) {
 			Button("Delete and Move History…", role: .destructive) { isMovingHistory = true }
+				.confirmSecondary()
 			Button("Archive") {
 				Task {
 					if await screen.archive(envelope.id) {

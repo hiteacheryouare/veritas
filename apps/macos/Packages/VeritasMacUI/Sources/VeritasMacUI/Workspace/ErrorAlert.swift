@@ -24,6 +24,7 @@ private struct ErrorAlertModifier: ViewModifier {
 				Button("Try again") { Task { await model.retryFailedAction() } }
 			} else if let details = alert.details {
 				Button("Copy details") { copy(details) }
+					.confirmSecondary()
 				Button("Close", role: .cancel) {}
 			} else {
 				Button("Close", role: .cancel) {}

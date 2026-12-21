@@ -76,6 +76,8 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 
 `.takeover(isPresented:, size: .small) { TakeoverDialog("Move money") { body } footer: { buttons } }` and `.takeoverConfirm(...)` for confirmations. Mounted once on the window (as Settings is today), so the blur covers the sidebar and page together. Replaces every `.sheet`, `.alert` and `.confirmationDialog` that Veritas draws.
 
+A confirm's actions take their look from their role: Cancel is secondary, a destructive action is prominent red, and anything else is primary. The last action takes Return. A confirm has one primary, so mark any other action `.confirmSecondary()` (Open Anyway beside Open Read-Only). `ComponentEnforcementTests` fails a confirm with two.
+
 | Size | Width | Height |
 |---|---|---|
 | `.confirm` | 400 | Hugs |
