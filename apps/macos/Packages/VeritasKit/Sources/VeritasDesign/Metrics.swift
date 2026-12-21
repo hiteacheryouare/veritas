@@ -34,8 +34,13 @@ public enum Size {
 	public static let inspector: CGFloat = 340
 	public static let conversation: CGFloat = 680
 	public static let onboardingPane: CGFloat = 520
+	/// The multi-month budget's pinned envelope column, and the narrowest a month column gets.
 	public static let budgetEnvelopeColumn: CGFloat = 220
 	public static let budgetMonthColumn: CGFloat = 240
+	/// The multi-month budget's row, its month header, and the bar under a month's figures.
+	public static let budgetMonthRow: CGFloat = 32
+	public static let budgetMonthHeader: CGFloat = 64
+	public static let budgetMonthBar: CGFloat = 3
 }
 
 /// How far the page behind an overlay blurs.

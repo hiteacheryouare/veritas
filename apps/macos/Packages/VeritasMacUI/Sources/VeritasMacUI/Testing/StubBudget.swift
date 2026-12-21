@@ -57,6 +57,8 @@ final class StubBudget: @unchecked Sendable {
 		])
 	]
 	private var held: Int64 = 0
+	/// What Set Budget wrote in months other than November, which otherwise show November's figures.
+	private var otherMonths: [Month: [String: Int64]] = [:]
 	private var created = 0
 	/// The lines of each split the register added, so TB-12's offer can find a paycheck's withholding.
 	private var splits: [String: [(category: String?, amount: Int64)]] = [:]
@@ -82,8 +84,24 @@ final class StubBudget: @unchecked Sendable {
 		return month
 	}
 
+	/// The core's window inside 2026: `count` months from `first`, moved back so the last is December.
+	func months(from first: Month, count: Int) -> [BudgetMonth] {
+		let last = Month(year: 2026, month: 12)
+		let count = min(max(count, 1), 12)
+		let start = min(Self.clamped(first), last.adding(months: -(count - 1)))
+		return (0..<count).map { month(start.adding(months: $0)) }
+	}
+
 	func month(_ month: Month) -> BudgetMonth {
 		lock.withLock {
+			let written = otherMonths[Self.clamped(month)] ?? [:]
+			let groups = self.groups.map { group in
+				var group = group
+				for index in group.envelopes.indices {
+					if let budgeted = written[group.envelopes[index].id] { group.envelopes[index].budgeted = budgeted }
+				}
+				return group
+			}
 			let rows = groups.map { group in
 				EnvelopeGroup(
 					id: group.id, name: group.name, isIncome: group.isIncome, hidden: group.hidden,
@@ -249,8 +267,13 @@ final class StubBudget: @unchecked Sendable {
 				for (category, amount) in plan.writes where amount > 0 {
 					try update(category) { $0.budgeted += amount }
 				}
-			case .setBudget(_, let id, let amount):
-				try update(id) { $0.budgeted = amount }
+			case .setBudget(let month, let id, let amount):
+				if Self.clamped(month) == Self.month {
+					try update(id) { $0.budgeted = amount }
+				} else {
+					guard envelope(id) != nil else { throw FfiError.NotFound(entity: "category", id: id) }
+					otherMonths[Self.clamped(month), default: [:]][id] = amount
+				}
 			case .moveBudget(_, let amount, let from, let to):
 				if let from { try update(from) { $0.budgeted -= amount } }
 				if let to { try update(to) { $0.budgeted += amount } }

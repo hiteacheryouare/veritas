@@ -35,6 +35,7 @@ struct MonthMarkerTests {
 	@Test func goingToThisMonthLoadsIt() async {
 		let session = BudgetFakeSession()
 		session.echoesMonth = true
+		session.echoesThrough = BudgetScreenModel.currentMonth().adding(months: 12)
 		let workspace = WorkspaceModel(library: BudgetFakeLibrary(session: session), format: MoneyFormat())
 		await workspace.reopen(document: URL(filePath: "/tmp/budget"))
 		let screen = BudgetScreenModel(workspace: workspace, month: Month(year: 2026, month: 1))
