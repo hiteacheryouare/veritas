@@ -31,12 +31,18 @@ enum LaunchEnvironment {
 		return BookmarkedBudgetSettings()
 	}
 
+	/// `-VeritasStubSharedBridge YES`: the stub shares through the real
+	/// folder, to check the sandbox lets the app in.
+	private static var stubUsesSharedBridge: Bool {
+		UserDefaults.standard.bool(forKey: "VeritasStubSharedBridge")
+	}
+
 	/// The folder AI apps read budgets from. UI tests get a scratch one, so
 	/// they never touch the shared folder.
 	static var bridgeRoot: URL? {
 		#if DEBUG
 		if StubLaunch.current != nil || RealCoreLaunch.isOn {
-			return RealCoreLaunch.bridgeDirectory
+			return stubUsesSharedBridge ? BridgeModel.sharedRoot : RealCoreLaunch.bridgeDirectory
 		}
 		#endif
 		return BridgeModel.sharedRoot
@@ -47,6 +53,9 @@ enum LaunchEnvironment {
 		if StubLaunch.current != nil || RealCoreLaunch.isOn, let defaults = UserDefaults(suiteName: "veritas-ui-test-bridge") {
 			if !RealCoreLaunch.keepsDocuments {
 				defaults.removePersistentDomain(forName: "veritas-ui-test-bridge")
+			}
+			if stubUsesSharedBridge {
+				defaults.set(true, forKey: BridgeModel.onKey(StubProposals.budgetId))
 			}
 			return defaults
 		}

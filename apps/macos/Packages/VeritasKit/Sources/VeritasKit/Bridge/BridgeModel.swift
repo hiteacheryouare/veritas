@@ -372,7 +372,7 @@ public final class BridgeModel {
 	static let sharedElsewhereProblem = "Another Veritas window is sharing this budget with AI apps."
 	static let blockedProblem = "AI apps can't reach this budget right now because macOS blocked the shared folder."
 
-	static func onKey(_ budgetId: String) -> String { "ai.bridge.\(budgetId).on" }
+	public nonisolated static func onKey(_ budgetId: String) -> String { "ai.bridge.\(budgetId).on" }
 	static func choicesKey(_ budgetId: String) -> String { "ai.bridge.\(budgetId).choices" }
 
 	private static func asOf(_ date: Date) -> String {
