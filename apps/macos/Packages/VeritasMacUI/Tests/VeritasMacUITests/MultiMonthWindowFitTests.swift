@@ -77,11 +77,9 @@ struct MultiMonthFirstOpenTests {
 		try #require(settled >= 10, "the page settles")
 		#expect(screen.fittingMonthCount == months)
 		#expect(screen.monthCount == months, "the toolbar says \(BudgetMonthsWords.count(screen.monthCount))")
-		withKnownIssue("the first read starts with one month and the width arrives while it runs, so nothing reads the fitting months") {
-			#expect(screen.sheets.count == months, "the page shows \(screen.sheets.count) of the \(months) months that fit")
-		}
+		#expect(screen.sheets.count == months, "the page shows \(screen.sheets.count) of the \(months) months that fit")
 		await screen.load()
-		#expect(screen.sheets.count == months, "any later read shows them, so only the first open is wrong")
+		#expect(screen.sheets.count == months, "a later read shows the same months")
 	}
 }
 

@@ -96,9 +96,6 @@ struct BudgetScreen: View {
 			ToolbarItem(placement: .navigation) {
 				MonthStepper(screen: screen, isEditing: screen.editing != nil)
 			}
-			ToolbarItem(placement: .navigation) {
-				MonthCountMenu(screen: screen, isEditing: screen.editing != nil)
-			}
 			ToolbarItem(placement: .primaryAction) {
 				Button {
 					workspace.perform(.addTransaction)
@@ -320,18 +317,26 @@ struct MonthStepper: View {
 				next: { Task { await screen.nextMonth() } }
 			)
 			.help("Previous or next month (⌘← ⌘→)")
-			Button(MonthMarker.todayTitle) { Task { await screen.goToThisMonth() } }
-				.buttonStyle(.accentLink)
-				.font(.text(.body, weight: .semibold))
-				.disabled(isEditing || !screen.isAwayFromThisMonth())
-				.opacity(screen.isAwayFromThisMonth() && !isEditing ? 1 : 0)
-				.allowsHitTesting(screen.isAwayFromThisMonth() && !isEditing)
-				.accessibilityHidden(!screen.isAwayFromThisMonth())
-				.accessibilityLabel("Go to this month")
-				.accessibilityIdentifier("budget.today")
-				.help("Go to this month")
-				.motion(.instant, value: screen.isAwayFromThisMonth())
+			// With several months, Today is rarely needed, so it takes no room until it shows.
+			if screen.sheets.count < 2 || screen.isAwayFromThisMonth() {
+				today
+			}
+			MonthCountMenu(screen: screen, isEditing: isEditing)
 		}
+	}
+
+	private var today: some View {
+		Button(MonthMarker.todayTitle) { Task { await screen.goToThisMonth() } }
+			.buttonStyle(.accentLink)
+			.font(.text(.body, weight: .semibold))
+			.disabled(isEditing || !screen.isAwayFromThisMonth())
+			.opacity(screen.isAwayFromThisMonth() && !isEditing ? 1 : 0)
+			.allowsHitTesting(screen.isAwayFromThisMonth() && !isEditing)
+			.accessibilityHidden(!screen.isAwayFromThisMonth())
+			.accessibilityLabel("Go to this month")
+			.accessibilityIdentifier("budget.today")
+			.help("Go to this month")
+			.motion(.instant, value: screen.isAwayFromThisMonth())
 	}
 }
 

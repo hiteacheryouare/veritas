@@ -3,14 +3,18 @@ import VeritasCore
 import VeritasDesign
 import VeritasKit
 
-/// design/layouts.md, multi-month budget. The column widths are the
-/// `size-budget-envelope-column` and `size-budget-month-column` tokens.
+/// design/layouts.md, multi-month budget.
 enum MonthsLayout {
-	static let nameColumn: CGFloat = 220
-	static let monthColumn: CGFloat = 240
+	static let nameColumn = Size.budgetEnvelopeColumn
+	static let monthColumn = Size.budgetMonthColumn
 	static let row: CGFloat = 32
 	static let bar: CGFloat = 3
 	static let header: CGFloat = 64
+
+	/// Budgeted, Spent and Available split a month 30/30/40: Available also carries its state icon.
+	static func shares(showsSpent: Bool) -> [CGFloat] {
+		showsSpent ? [3, 3, 4] : [3, 4]
+	}
 
 	/// How many months fit a page this wide, inside its gutters.
 	static func fitting(pageWidth: CGFloat) -> Int {
@@ -28,13 +32,66 @@ struct MonthsGrid<Name: View, Cell: View>: View {
 	var body: some View {
 		HStack(spacing: 0) {
 			name
-				.frame(width: MonthsLayout.nameColumn - Spacing.s4, alignment: .leading)
+				.frame(width: MonthsLayout.nameColumn - Spacing.s4 - Spacing.s2, alignment: .leading)
 				.padding(.leading, Spacing.s4)
-			ForEach(months, id: \.self) { month in
+				.padding(.trailing, Spacing.s2)
+			// Keyed by place, so stepping the range changes each column's figures instead of sliding columns.
+			ForEach(Array(months.enumerated()), id: \.offset) { _, month in
 				Divider()
 				cell(month)
 					.frame(minWidth: 0, maxWidth: .infinity)
 			}
+		}
+	}
+}
+
+/// A month's figures at fixed shares of its width, each against its share's
+/// trailing edge, so every row's digits line up at their full size. A figure
+/// wider than its share keeps every digit: the figures left of it in that
+/// row move left to make room.
+struct MonthFigures: Layout {
+	let shares: [CGFloat]
+	var spacing: CGFloat = Spacing.s2
+
+	func widths(_ total: CGFloat, count: Int) -> [CGFloat] {
+		let shares = count == self.shares.count ? self.shares : Array(repeating: 1, count: count)
+		let room = max(total - spacing * CGFloat(max(count - 1, 0)), 0)
+		let sum = shares.reduce(0, +)
+		return shares.map { room * $0 / sum }
+	}
+
+	/// Each figure's trailing edge and the width it's offered, given how wide
+	/// each wants to be. Edges sit on the shares; a wide figure moves the
+	/// figures beside it only as far as it needs, left first.
+	func columns(_ total: CGFloat, ideals: [CGFloat]) -> [(end: CGFloat, width: CGFloat)] {
+		let shares = widths(total, count: ideals.count)
+		var ends = shares.indices.map { shares[...$0].reduce(0, +) + spacing * CGFloat($0) }
+		for index in ends.indices.dropLast().reversed() {
+			ends[index] = min(ends[index], ends[index + 1] - ideals[index + 1] - spacing)
+		}
+		var columns: [(end: CGFloat, width: CGFloat)] = []
+		var start: CGFloat = 0
+		for index in ends.indices {
+			let end = min(max(ends[index], start + ideals[index]), total)
+			columns.append((end, max(end - start, 0)))
+			start = end + spacing
+		}
+		return columns
+	}
+
+	func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+		let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+		guard let width = proposal.width else {
+			return CGSize(width: ideal.map(\.width).reduce(0, +) + spacing * CGFloat(max(subviews.count - 1, 0)), height: ideal.map(\.height).max() ?? 0)
+		}
+		let heights = zip(subviews, columns(width, ideals: ideal.map(\.width))).map { $0.sizeThatFits(ProposedViewSize(width: $1.width, height: nil)).height }
+		return CGSize(width: width, height: heights.max() ?? 0)
+	}
+
+	func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+		let ideals = subviews.map { $0.sizeThatFits(.unspecified).width }
+		for (subview, column) in zip(subviews, columns(bounds.width, ideals: ideals)) {
+			subview.place(at: CGPoint(x: bounds.minX + column.end, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(width: column.width, height: nil))
 		}
 	}
 }
@@ -56,10 +113,11 @@ struct MonthsHeader: View {
 		}
 		.frame(height: MonthsLayout.header)
 		.background(.surfaceWindow)
+		.overlay(alignment: .bottom) { Divider() }
 	}
 }
 
-private struct MonthHead: View {
+struct MonthHead: View {
 	let sheet: BudgetMonth
 	let screen: BudgetScreenModel
 	let showsSpent: Bool
@@ -70,12 +128,10 @@ private struct MonthHead: View {
 	private var isFocused: Bool { screen.month == sheet.month }
 	private var name: String { BudgetMonthsWords.monthName(sheet.month) }
 
-	private var state: ToBudgetState {
-		sheet.toBudget < 0 ? .overbudgeted : sheet.toBudget == 0 ? .zero : .positive
-	}
+	private var state: ToBudgetState { sheet.toBudgetState }
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s1) {
+		VStack(alignment: .leading, spacing: 0) {
 			Text(name)
 				.font(.text(.heading, weight: .semibold))
 				.foregroundStyle(isCurrent ? Color.accent : Color.textPrimary)
@@ -85,13 +141,13 @@ private struct MonthHead: View {
 			if !screen.isTracking {
 				toBudget
 			}
-			Spacer(minLength: 0)
-			HStack(spacing: Spacing.s2) {
-				Text("Budgeted").frame(maxWidth: .infinity, alignment: .trailing)
+			Spacer(minLength: Spacing.s1)
+			MonthFigures(shares: MonthsLayout.shares(showsSpent: showsSpent)) {
+				Text("Budgeted")
 				if showsSpent {
-					Text("Spent").frame(maxWidth: .infinity, alignment: .trailing)
+					Text("Spent")
 				}
-				Text("Available").frame(maxWidth: .infinity, alignment: .trailing)
+				Text("Available")
 			}
 			.font(.text(.caption))
 			.foregroundStyle(.textTertiary)
@@ -101,6 +157,9 @@ private struct MonthHead: View {
 		.padding(.horizontal, Spacing.s2)
 		.padding(.vertical, Spacing.s1)
 		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+		.background(isFocused ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
+		.accessibilityElement(children: .contain)
+		.accessibilityAddTraits(isFocused ? .isSelected : [])
 	}
 
 	private var toBudget: some View {
@@ -119,7 +178,6 @@ private struct MonthHead: View {
 				AvailableLabel(amount: sheet.toBudget, tone: sheet.toBudgetTone.design, format: screen.format, showsWord: false)
 			}
 			.lineLimit(1)
-			.minimumScaleFactor(0.8)
 			.contentShape(.rect)
 		}
 		.buttonStyle(.plain)

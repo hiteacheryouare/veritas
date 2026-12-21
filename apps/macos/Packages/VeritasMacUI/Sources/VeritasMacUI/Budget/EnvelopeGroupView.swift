@@ -107,22 +107,21 @@ struct EnvelopeGroupView: View {
 			MonthsGrid(months: months) {
 				title
 			} cell: { month in
-				HStack(spacing: Spacing.s2) {
+				MonthFigures(shares: MonthsLayout.shares(showsSpent: showsSpent)) {
 					if let figures = screen.group(group.id, in: month) {
 						if figures.isIncome {
-							Spacer(minLength: 0)
+							Color.clear.frame(width: 0, height: 0)
+							if showsSpent { Color.clear.frame(width: 0, height: 0) }
 						} else {
-							figure(figures.budgeted).frame(maxWidth: .infinity, alignment: .trailing)
+							figure(figures.budgeted)
 							if showsSpent {
-								figure(-figures.spent).frame(maxWidth: .infinity, alignment: .trailing)
+								figure(-figures.spent)
 							}
 						}
 						figure(figures.isIncome ? figures.spent : figures.available)
-							.frame(maxWidth: .infinity, alignment: .trailing)
 					}
 				}
 				.lineLimit(1)
-				.minimumScaleFactor(0.8)
 				.padding(.horizontal, Spacing.s2)
 			}
 		} else {

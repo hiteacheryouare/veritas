@@ -7,7 +7,7 @@ import VeritasKit
 /// field; an overspent envelope's available opens Cover overspending. With
 /// several months on screen, each month is a cell of its own.
 struct EnvelopeRowView: View {
-	/// The focused month's figures, which the menu acts on.
+	/// The focused month's figures. Each month's cell reads its own.
 	let envelope: EnvelopeRow
 	let isIncome: Bool
 	let screen: BudgetScreenModel
@@ -52,7 +52,9 @@ struct EnvelopeRowView: View {
 				.motion(.fast, value: isSelected)
 				.contentShape(.rect)
 				.onTapGesture { screen.selection = envelope.id }
-				.contextMenu { menu }
+				.contextMenu {
+					if isMultiMonth { envelopeMenu } else { menu(in: nil) }
+				}
 		)
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(isMultiMonth ? envelope.name : Self.spoken(envelope, isIncome: isIncome, format: screen.format))
@@ -116,24 +118,21 @@ struct EnvelopeRowView: View {
 		let row = screen.envelope(envelope.id, in: month)
 		let cellField = screen.editingMonth == month ? field : nil
 		let isCellSelected = isSelected && screen.month == month
-		return HStack(spacing: Spacing.s2) {
+		return MonthFigures(shares: MonthsLayout.shares(showsSpent: showsSpent)) {
 			if let row {
 				if isIncome {
-					Spacer(minLength: 0)
+					Color.clear.frame(width: 0, height: 0)
+					if showsSpent { Color.clear.frame(width: 0, height: 0) }
 				} else {
 					budgetedButton(row.budgeted, month: month, field: cellField)
-						.frame(maxWidth: .infinity, alignment: .trailing)
 					if showsSpent {
 						spentFigure(row.spent)
-							.frame(maxWidth: .infinity, alignment: .trailing)
 					}
 				}
 				availableFigure(row, month: month)
-					.frame(maxWidth: .infinity, alignment: .trailing)
 			}
 		}
 		.lineLimit(1)
-		.minimumScaleFactor(0.8)
 		.padding(.horizontal, Spacing.s2)
 		.frame(maxHeight: .infinity)
 		.background(isCellSelected || cellField != nil ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
@@ -149,6 +148,7 @@ struct EnvelopeRowView: View {
 			screen.focus(month)
 			screen.selection = envelope.id
 		}
+		.contextMenu { menu(in: month) }
 		.accessibilityElement(children: .contain)
 		.accessibilityLabel(row.map { "\(BudgetMonthsWords.monthName(month)), \(Self.spoken($0, isIncome: isIncome, format: screen.format))" } ?? "")
 		.accessibilityAddTraits(isCellSelected ? .isSelected : [])
@@ -223,7 +223,7 @@ struct EnvelopeRowView: View {
 			if month == nil {
 				amountField(field).frame(width: 110, height: 26)
 			} else {
-				amountField(field).frame(maxWidth: .infinity).frame(height: 24)
+				amountField(field).frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity).frame(height: dense ? 22 : 24)
 			}
 		} else {
 			Button {
@@ -313,24 +313,36 @@ struct EnvelopeRowView: View {
 		}
 	}
 
-	@ViewBuilder private var menu: some View {
+	/// The menu for one month's cell, acting on that month. `nil` is the one month on screen.
+	@ViewBuilder private func menu(in month: Month?) -> some View {
+		let row = month.flatMap { screen.envelope(envelope.id, in: $0) } ?? envelope
 		if !isIncome {
-			Button("Edit Budgeted Amount") { screen.beginEditing(envelope.id) }
+			Button("Edit Budgeted Amount") { screen.beginEditing(envelope.id, in: month) }
 				.disabled(screen.isReadOnly)
 			if !screen.isTracking {
-				if envelope.tone == .overspent {
+				if row.tone == .overspent {
 					Button("Cover Overspending…") {
-						if isMultiMonth { coveringMonth = screen.month } else { isCovering = true }
+						if let month {
+							screen.focus(month)
+							coveringMonth = month
+						} else {
+							isCovering = true
+						}
 					}
 					.disabled(screen.isReadOnly)
 				}
-				Toggle("Roll Over Overspending", isOn: Binding(get: { envelope.carryover }, set: { value in
-					Task { await screen.setCarryover(envelope.id, value) }
+				Toggle("Roll Over Overspending", isOn: Binding(get: { row.carryover }, set: { value in
+					Task { await screen.setCarryover(envelope.id, value, in: month) }
 				}))
 				.disabled(screen.isReadOnly)
 			}
 			Divider()
 		}
+		envelopeMenu
+	}
+
+	/// What the envelope's menu offers in every month.
+	@ViewBuilder private var envelopeMenu: some View {
 		// A read-only budget refuses every one of these, so none is offered.
 		Group {
 			Button(envelope.note == nil ? "Add Note…" : "Edit Note…") { isEditingNote = true }

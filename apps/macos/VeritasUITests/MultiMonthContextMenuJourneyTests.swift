@@ -18,7 +18,6 @@ final class MultiMonthContextMenuJourneyTests: XCTestCase {
 		let december = app.buttons["envelope.groceries.2026-12.budgeted"]
 		let novemberBefore = november.label
 
-		XCTExpectFailure("The row's context menu acts on the focused month, not the right-clicked column")
 		decemberCell.rightClick()
 		app.menuItems["Edit Budgeted Amount"].click()
 		let field = app.textFields["amountField"]

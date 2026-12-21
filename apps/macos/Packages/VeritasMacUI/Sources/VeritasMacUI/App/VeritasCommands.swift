@@ -145,6 +145,7 @@ struct VeritasCommands: Commands {
 				Divider()
 				ForEach(1...BudgetMonthCount.most, id: \.self) { count in
 					Toggle(BudgetMonthsWords.count(count), isOn: monthCount(count))
+						.disabled(count > (model?.fittingMonthCount ?? 1))
 				}
 			}
 			.disabled(model?.canToggleDense != true || pageCovered)
