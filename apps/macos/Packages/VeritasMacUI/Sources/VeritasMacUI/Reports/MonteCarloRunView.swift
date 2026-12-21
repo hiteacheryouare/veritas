@@ -142,7 +142,7 @@ private struct RunDrillIn: View {
 					.font(.text(.body, weight: .semibold))
 				Spacer()
 				let all = Set(words.years.map(\.year))
-				Button(expanded == all && !all.isEmpty ? "Collapse all years" : "Expand all years") {
+				Button(expanded == all && !all.isEmpty ? "Collapse All Years" : "Expand All Years") {
 					if expanded == all {
 						expanded = []
 						working = []
@@ -248,7 +248,7 @@ private struct YearRow: View {
 			}
 			.buttonStyle(.icon)
 			.frame(width: Column.chevron)
-			.accessibilityLabel(isExpanded ? "Hide this year's breakdown" : "Show this year's breakdown")
+			.accessibilityLabel(isExpanded ? "Hide This Year's Breakdown" : "Show This Year's Breakdown")
 			Text(CardWords.number(words.age(year)))
 				.font(.figures(.body))
 				.frame(width: Column.age, alignment: .leading)
@@ -296,7 +296,7 @@ private struct YearBreakdown: View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			Text(words.story(year).joined(separator: " "))
 				.fixedSize(horizontal: false, vertical: true)
-			Button(showsWorking ? "Hide the working" : "Show the working", action: toggleWorking)
+			Button(showsWorking ? "Hide the Working" : "Show the Working", action: toggleWorking)
 				.buttonStyle(.accentLink)
 			if showsWorking {
 				VStack(alignment: .leading, spacing: Spacing.s1) {

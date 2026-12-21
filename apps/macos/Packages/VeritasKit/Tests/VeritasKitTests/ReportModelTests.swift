@@ -588,7 +588,7 @@ struct DashboardEditingTests {
 		model.draft?.settings.name = "Dining"
 		model.draft?.conditions = [RuleCondition(field: .category, op: .is, value: .id(id: "dining"))]
 		#expect(await model.save())
-		#expect(session.edits == ["report Dining [\"Category is\"]"])
+		#expect(session.edits == ["report Dining [\"Envelope is\"]"])
 		#expect(model.choice == .custom(id: "r2"))
 	}
 }

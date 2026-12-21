@@ -502,7 +502,7 @@ struct CustomReportEditor: View {
 						rowDivider
 						toggleRow("Show off-budget accounts", $draft.settings.showOffBudget)
 						rowDivider
-						toggleRow("Show hidden categories", $draft.settings.showHidden)
+						toggleRow("Show hidden envelopes", $draft.settings.showHidden)
 						rowDivider
 						toggleRow("Show uncategorized", $draft.settings.showUncategorized)
 						rowDivider
@@ -529,7 +529,7 @@ struct CustomReportEditor: View {
 						.buttonStyle(.secondary)
 						.keyboardShortcut(.cancelAction)
 					Spacer()
-					Button(model.isCreating ? "Create report" : "Save report") { Task { await model.save() } }
+					Button(model.isCreating ? "Create Report" : "Save Report") { Task { await model.save() } }
 						.buttonStyle(.primary)
 						.keyboardShortcut(.defaultAction)
 						.disabled(draft.settings.name.trimmingCharacters(in: .whitespaces).isEmpty)

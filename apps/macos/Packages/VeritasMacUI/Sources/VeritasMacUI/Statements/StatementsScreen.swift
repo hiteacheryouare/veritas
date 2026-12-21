@@ -75,16 +75,16 @@ struct StatementsScreen: View {
 			}
 			ToolbarItem(placement: .primaryAction) {
 				Menu {
-					Button("\(model.kind.documentTitle)…") {
+					Button(model.kind.exportTitle) {
 						guard let document = model.document else { return }
 						Task { await StatementExport.run(document, period: model.periodFileName, year: model.statementYear, format: model.format, workspace: workspace) }
 					}
 					.accessibilityIdentifier("statements.export.current")
-					Button("All four statements…") {
+					Button("All Four Statements…") {
 						Task { await StatementExport.runSet(model, workspace: workspace) }
 					}
 					.accessibilityIdentifier("statements.export.all")
-					Button("Statement packet…") {
+					Button("Statement Packet…") {
 						packet = StatementPacketModel(workspace: workspace, year: model.packetYear, first: model.setFirstDay, last: model.effectiveEnd, periodTitle: model.setPeriodTitle)
 					}
 					.accessibilityIdentifier("statements.export.packet")

@@ -8,18 +8,18 @@ import VeritasCore
 public struct TaxDocument: Hashable, Sendable {
 	public static let title = "Tax summary"
 	/// TAX-5's PDF footer.
-	public static let footer = "Organized from your own categories and tags. Not tax advice."
+	public static let footer = "Organized from your own envelopes and tags. It isn't tax advice."
 	public static let limitsTitle = "Known limits"
 	public static let conflictsTitle = "Needs a decision"
 	/// Under Needs a decision: these rows show the amount as recorded, where
 	/// a bucket's rows show what was counted (TAX-4).
-	public static let conflictsNote = "Not counted. Amounts as recorded."
+	public static let conflictsNote = "These aren't counted, and amounts are as recorded."
 	/// TAX-8, in the order the spec lists them.
 	public static let limits = [
-		"Totals are only what was recorded. A paycheck that isn't split into gross pay and withholding counts as the deposit.",
-		"Interest earned inside an off-budget account counts only if it's recorded in an on-budget income category.",
-		"A refund counts where it's recorded. To net a refund against a tagged purchase, give the refund the same tag.",
-		"A merged category's rows count under the bucket of the category it was merged into, in every year.",
+		"Totals include only what was recorded, so a paycheck that isn't split into gross pay and withholding counts as the deposit.",
+		"Interest earned inside an off-budget account counts only if it's recorded in an on-budget income envelope.",
+		"A refund counts where it's recorded, so to net one against a tagged purchase, give the refund the same tag.",
+		"A merged envelope's rows count under the bucket of the envelope it was merged into, in every year.",
 		"A bucket is a label you chose. Whether an amount affects a tax return is for your tax software or accountant."
 	]
 

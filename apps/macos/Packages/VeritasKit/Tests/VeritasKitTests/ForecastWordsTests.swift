@@ -56,7 +56,7 @@ struct ForecastWordsTests {
 	}
 
 	@Test func somethingNoLongerInTheBudgetSaysSo() {
-		#expect(words.sentence(.oneTime(date: "2027-03-10", accountId: "gone", categoryId: "gone", amount: -100)) == "Missing category: \u{2212}$1.00 on March 10, 2027, Missing account")
+		#expect(words.sentence(.oneTime(date: "2027-03-10", accountId: "gone", categoryId: "gone", amount: -100)) == "Missing envelope: \u{2212}$1.00 on March 10, 2027, Missing account")
 		#expect(words.sentence(.goalContribution(goalId: "gone", amount: 100, startMonth: june, endMonth: nil)) == "Missing goal: +$1.00 a month from June 2027")
 	}
 
@@ -94,7 +94,7 @@ struct ForecastWordsTests {
 		]
 		#expect(ForecastWords.method(.noHistory) == assumptions, "no range, so nothing about one")
 		for band in [ForecastBandMethod.residuals, .range] {
-			#expect(ForecastWords.method(band).contains { $0.hasPrefix("It covers category baselines only") })
+			#expect(ForecastWords.method(band).contains { $0.hasPrefix("It covers envelope baselines only") })
 			#expect(Array(ForecastWords.method(band).suffix(2)) == assumptions)
 		}
 	}
@@ -135,7 +135,7 @@ struct ScenarioDraftTests {
 		draft.accountID = "checking"
 		#expect(try draft.change(magnitude: 100) == .oneTime(date: today, accountId: "checking", categoryId: nil, amount: -100), "money out by default")
 		draft.kind = .categoryPercent
-		#expect(throws: ScenarioDraft.Problem(message: "Choose a category.")) { try draft.change(magnitude: 0) }
+		#expect(throws: ScenarioDraft.Problem(message: "Choose an envelope.")) { try draft.change(magnitude: 0) }
 		draft.categoryID = "groceries"
 		#expect(throws: ScenarioDraft.Problem(message: "Enter a percent, such as 10 or 2.5.")) { try draft.change(magnitude: 0) }
 		draft.kind = .goalContribution

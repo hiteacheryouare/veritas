@@ -26,7 +26,7 @@ struct ForecastScreen: View {
 				if let forecast = model.forecast {
 					VStack(alignment: .leading, spacing: Spacing.s4) {
 						ForecastHero(model: model, forecast: forecast)
-						Explainer("The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band is an 80% range, from how much your income and spending varied in past months. Bills and loan payments with fixed amounts add no uncertainty.")
+						Explainer("The line is where your net worth heads if your income, bills and spending carry on as they have. The shaded band is an 80% range, based on how far past forecasts missed. Bills and loan payments with fixed amounts add no uncertainty.")
 						NetWorthForecastChart(model: model, forecast: forecast)
 							.padding(Spacing.s4)
 							.cardSurface()
@@ -135,7 +135,7 @@ private struct MethodInfo: View {
 				.foregroundStyle(.textTertiary)
 		}
 		.buttonStyle(.icon)
-		.accessibilityLabel("How the range is made")
+		.accessibilityLabel("How the Range Is Made")
 		.accessibilityIdentifier("forecast.method")
 		.popover(isPresented: $isShown, arrowEdge: .bottom) {
 			VStack(alignment: .leading, spacing: Spacing.s2) {
@@ -161,7 +161,7 @@ private struct CompareSection: View {
 				WhatsThis("What-if", "A what-if changes one thing, like a purchase or a raise, and shows what it does to the line.")
 				Spacer()
 				Button(action: addWhatIf) {
-					Label("Add what-if", systemImage: "plus")
+					Label("Add What-If", systemImage: "plus")
 				}
 				.buttonStyle(.secondary)
 				.disabled(model.isReadOnly)
@@ -238,8 +238,8 @@ private struct CompareRow: View {
 				Button { model.setCompared(id, false) } label: { Image(systemName: "xmark") }
 					.buttonStyle(.icon)
 					.controlSize(.small)
-					.help("Remove from the compare")
-					.accessibilityLabel("Remove from the compare")
+					.help("Remove from the comparison")
+					.accessibilityLabel("Remove from Comparison")
 					.accessibilityIdentifier("forecast.compare.remove.\(id)")
 			}
 		}
@@ -372,7 +372,7 @@ private struct SuggestionsSection: View {
 						.foregroundStyle(.textSecondary)
 						.accessibilityIdentifier("forecast.suggestions.applied")
 				}
-				Button("Apply suggestions") {
+				Button("Apply Suggested Budget") {
 					Task {
 						if await model.applySuggestions() {
 							justApplied = true
@@ -497,7 +497,7 @@ private struct ForecastLists: View {
 				}
 				.padding(.top, Spacing.s2)
 			} label: {
-				SectionTitle("Category baselines")
+				SectionTitle("Envelope baselines")
 			}
 			.accessibilityIdentifier("forecast.baselines")
 		}

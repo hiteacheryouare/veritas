@@ -4,7 +4,7 @@ import VeritasCore
 /// anything out.
 public enum ReportWords {
 	public static let uncategorized = "Uncategorized (needs review)"
-	public static let unreviewedNote = "No category. Positive means money left, negative means money came in. Not in Net cash flow."
+	public static let unreviewedNote = "These rows have no envelope. Positive means money left and negative means money came in. They aren't in Net cash flow."
 	public static let unallocatedCaption = "Income not yet spent, saved or paid toward debt"
 	public static let unallocatedAction = "Show income and outflow totals"
 	public static let shortfallCaption = "Money drawn from earlier balances"

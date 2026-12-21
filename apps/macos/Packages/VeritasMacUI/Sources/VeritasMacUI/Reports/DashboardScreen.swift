@@ -1622,7 +1622,7 @@ private struct InfoButton: View {
 				.foregroundStyle(.textTertiary)
 		}
 		.buttonStyle(.icon)
-		.accessibilityLabel("About this card")
+		.accessibilityLabel("About This Card")
 		.popover(isPresented: $isShown, arrowEdge: .bottom) {
 			Text(caption)
 				.fixedSize(horizontal: false, vertical: true)
