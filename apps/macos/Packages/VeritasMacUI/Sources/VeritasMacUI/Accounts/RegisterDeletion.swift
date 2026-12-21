@@ -27,8 +27,9 @@ private struct RegisterDeletion: ViewModifier {
 			Button("Delete", role: .destructive) {
 				let ids = rows.map(\.id)
 				Task {
-					await register.delete(ids)
-					toasts?.offerUndo(ids.count == 1 ? "Deleted the transaction" : "Deleted \(ids.count) transactions", in: workspace)
+					if await register.delete(ids) {
+						toasts?.offerUndo(ids.count == 1 ? "Deleted the transaction" : "Deleted \(ids.count) transactions", in: workspace)
+					}
 				}
 			}
 		}

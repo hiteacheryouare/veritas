@@ -240,10 +240,8 @@ struct TakeoverJourneyTests {
 			let offered = toasts.current?.message
 			await toasts.undoCurrent()
 			let groceries = try await groceriesBudgeted(workspace)
-			withKnownIssue("RegisterDeletion and EnvelopeRowView offer the toast without checking that the delete happened") {
-				#expect(offered == nil, "no toast for a delete that didn't happen, but it says: \(offered ?? "")")
-				#expect(groceries == 33_300, "the toast's Undo took back the budget edit the person made before")
-			}
+			#expect(offered == nil, "no toast for a delete that didn't happen, but it says: \(offered ?? "")")
+			#expect(groceries == 33_300, "the toast's Undo took back the budget edit the person made before")
 		}
 	}
 

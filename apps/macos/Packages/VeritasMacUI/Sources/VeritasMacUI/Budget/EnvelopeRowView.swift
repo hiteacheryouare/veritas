@@ -95,8 +95,9 @@ struct EnvelopeRowView: View {
 		.takeoverConfirm("Delete \(envelope.name)?", isPresented: Binding(get: { removal == .delete }, set: { if !$0 { removal = nil } }), message: "It has no transactions or budget.") {
 			Button("Delete", role: .destructive) {
 				Task {
-					await screen.delete(envelope.id)
-					toasts?.offerUndo("Deleted \(envelope.name)", in: workspace)
+					if await screen.delete(envelope.id) {
+						toasts?.offerUndo("Deleted \(envelope.name)", in: workspace)
+					}
 				}
 			}
 		}
@@ -104,8 +105,9 @@ struct EnvelopeRowView: View {
 			Button("Delete and Move History…", role: .destructive) { isMovingHistory = true }
 			Button("Archive") {
 				Task {
-					await screen.archive(envelope.id)
-					toasts?.offerUndo("Archived \(envelope.name)", in: workspace)
+					if await screen.archive(envelope.id) {
+						toasts?.offerUndo("Archived \(envelope.name)", in: workspace)
+					}
 				}
 			}
 		}
