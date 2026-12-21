@@ -323,13 +323,29 @@ public actor DocumentSaver {
 		let to = from.deletingLastPathComponent().appending(path: "\(name).\(DocumentNames.fileExtension)")
 		guard from.path(percentEncoded: false) != to.path(percentEncoded: false) else { return from }
 		try files.move(from, to: to)
-		binding.documentPath = to.path(percentEncoded: false)
-		if let fresh = try? files.bookmark(for: to) { binding.bookmark = fresh }
-		try? persist()
-		hold(to)
-		try await copy.renamed(to: name)
+		point(at: to)
+		do {
+			try await copy.renamed(to: name)
+		} catch {
+			// The budget keeps its old name, so the file goes back to it. If
+			// it can't, the rename stands and the name follows at the next settle.
+			guard (try? files.move(to, to: from)) != nil else {
+				renamedFrom = from
+				onRename?()
+				return to
+			}
+			point(at: from)
+			throw DocumentError.io(DocumentWords.renameNotWritten(DocumentNames.name(of: from)))
+		}
 		onRename?()
 		return to
+	}
+
+	private func point(at url: URL) {
+		binding.documentPath = url.path(percentEncoded: false)
+		if let fresh = try? files.bookmark(for: url) { binding.bookmark = fresh }
+		try? persist()
+		hold(url)
 	}
 
 	public func save() async -> SaveOutcome {

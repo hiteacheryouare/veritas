@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import VeritasCore
 import VeritasDesign
 import VeritasKit
@@ -36,6 +36,25 @@ enum LaunchEnvironment {
 	private static var stubUsesSharedBridge: Bool {
 		UserDefaults.standard.bool(forKey: "VeritasStubSharedBridge")
 	}
+
+	/// The stub's folder in the real shared folder goes when the app quits,
+	/// and any left by a run that crashed goes at launch.
+	@MainActor static func prepareStubBridge() {
+		#if DEBUG
+		guard StubLaunch.current != nil, stubUsesSharedBridge, !hasStubBridgeCleanup,
+			let folder = BridgeModel.sharedRoot?.appending(path: StubProposals.budgetId, directoryHint: .isDirectory)
+		else { return }
+		hasStubBridgeCleanup = true
+		try? FileManager.default.removeItem(at: folder)
+		NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
+			try? FileManager.default.removeItem(at: folder)
+		}
+		#endif
+	}
+
+	#if DEBUG
+	@MainActor private static var hasStubBridgeCleanup = false
+	#endif
 
 	/// The folder AI apps read budgets from. UI tests get a scratch one, so
 	/// they never touch the shared folder.

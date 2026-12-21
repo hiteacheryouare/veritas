@@ -96,6 +96,10 @@ public enum DocumentWords {
 		"There's already a file named \"\(name).veritas\" in this folder. Choose another name."
 	}
 
+	public static func renameNotWritten(_ name: String) -> String {
+		"We couldn't rename \(name). Its file keeps the old name, and nothing in the budget changed."
+	}
+
 	public static func renameFolderMessage(_ name: String) -> String {
 		"To rename \(name), Veritas needs to use the folder it's in. Choose that folder and click Allow."
 	}

@@ -596,7 +596,7 @@ public final class WorkspaceModel {
 	public func renameBudget(to name: String) async -> Bool {
 		isRenamingBudget = false
 		guard canRenameBudget, let session, let old = overview?.document else { return false }
-		guard name.trimmingCharacters(in: .whitespacesAndNewlines) != overview?.name else { return true }
+		guard DocumentNames.renameTarget(name) != overview?.name else { return true }
 		let renamed: URL
 		do {
 			renamed = try await library.renameBudget(session, to: name)
