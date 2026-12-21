@@ -213,7 +213,7 @@ struct ComponentEnforcementTests {
 	/// with the ink, so glass that doesn't set its own tint draws as an ink capsule. Lines
 	/// where `.buttonStyle(.glass…)` isn't followed by a `.tint(` on the next line.
 	static func untintedGlass(in source: String) -> [Int] {
-		let lines = source.components(separatedBy: .newlines)
+		let lines = source.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
 		return lines.indices.filter { index in
 			guard let code = code(Substring(lines[index])), code.contains(".buttonStyle(.glass") else { return false }
 			let next = lines.index(after: index) < lines.endIndex ? lines[index + 1] : ""
@@ -239,6 +239,8 @@ struct ComponentEnforcementTests {
 		#expect(Self.untintedGlass(in: "Button(configuration)\n\t.buttonStyle(.glass)\n\t.foregroundStyle(.textPrimary)") == [2])
 		#expect(Self.untintedGlass(in: "Button(configuration)\n\t.buttonStyle(.glass)\n\t.tint(nil)").isEmpty)
 		#expect(Self.untintedGlass(in: "\t.buttonStyle(.glassProminent)\n\t.tint(Color.accentFill)").isEmpty)
+		#expect(Self.untintedGlass(in: "Button(configuration)\r\n\t.buttonStyle(.glass)\r\n\t.tint(nil)").isEmpty, "a CRLF checkout reads the same")
+		#expect(Self.untintedGlass(in: "Button(configuration)\r\n\t.buttonStyle(.glass)\r\n\t.foregroundStyle(.textPrimary)") == [2])
 	}
 
 	@Test func theScanCatchesAHardCodedMetric() {
