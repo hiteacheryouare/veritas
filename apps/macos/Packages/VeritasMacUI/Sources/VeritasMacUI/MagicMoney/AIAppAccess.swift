@@ -21,7 +21,7 @@ struct AIAppAccessToggle: View {
 							if isOn { Task { await bridge.turnOn() } } else { isConfirmingOff = true }
 						}
 					))
-					.toggleStyle(.switch)
+					.toggleStyle(.switch).veritasToggle()
 					.labelsHidden()
 					.disabled(!bridge.canTurnOn)
 					.accessibilityIdentifier("settings.bridge")
@@ -39,11 +39,9 @@ struct AIAppAccessToggle: View {
 					.accessibilityIdentifier("settings.bridge.problem")
 			}
 		}
-		.confirmationDialog("Turn off access for AI apps?", isPresented: $isConfirmingOff) {
+		.takeoverConfirm("Turn off access for AI apps?", isPresented: $isConfirmingOff, message: "AI apps set up with this budget will stop finding it.") {
 			Button("Turn Off", role: .destructive) { Task { await bridge.turnOff() } }
 				.accessibilityIdentifier("settings.bridge.confirmOff")
-		} message: {
-			Text("AI apps set up with this budget will stop finding it.")
 		}
 	}
 }

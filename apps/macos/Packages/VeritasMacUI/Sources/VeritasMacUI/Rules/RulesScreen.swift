@@ -177,7 +177,7 @@ private struct RuleRow: View {
 		Button("Apply to Existing…") { Task { await model.preview(.saved(ruleId: rule.id)) } }
 			.disabled(model.isReadOnly)
 		Divider()
-		Button("Delete", role: .destructive) { confirmsDelete = true }
+		Button("Delete…", role: .destructive) { confirmsDelete = true }
 			.disabled(model.isReadOnly)
 	}
 
