@@ -121,13 +121,98 @@ final class TakeoverJourneyTests: XCTestCase {
 		XCTAssertEqual((label.value as? String) ?? label.label, before, "the page behind the dialog stayed on its month")
 	}
 
+	/// With no dialog up, ⌘→ and ⌘← still step the month, including right after a dialog closes.
+	@MainActor
+	func testCommandArrowsStepTheMonthWithNoDialogAndAgainOnceOneCloses() {
+		let app = openBudget()
+		let label = app.staticTexts["budget.monthLabel"]
+		XCTAssertTrue(label.waitForExistence(timeout: 5))
+		let start = (label.value as? String) ?? label.label
+		app.screen("budget").click()
+
+		app.typeKey(.rightArrow, modifierFlags: .command)
+		XCTAssertTrue(waitUntil { ((label.value as? String) ?? label.label) != start }, "⌘→ steps to the next month")
+		let next = (label.value as? String) ?? label.label
+
+		app.buttons["budget.moveBudget"].click()
+		let sheet = element(app, "sheet.moveBudget")
+		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+		app.screen("budget").click()
+
+		app.typeKey(.leftArrow, modifierFlags: .command)
+		XCTAssertTrue(waitUntil { ((label.value as? String) ?? label.label) == start }, "⌘← works again once the dialog is gone, from \(next)")
+	}
+
+	// MARK: Suggestions and the undo toast
+
+	@MainActor
+	func testApprovingASuggestionOffersUndoThatTakesBackOnlyThatApproval() {
+		let app = openSuggestionsWithAReply()
+		let before = undoTitle(app)
+		app.buttons["suggestion.approve.c1"].click()
+		XCTAssertTrue(app.staticTexts["suggestion.state.c1"].waitForExistence(timeout: 5))
+
+		let undo = app.buttons["toast.undo"]
+		XCTAssertTrue(undo.waitForExistence(timeout: 5), "approving offers Undo")
+		XCTAssertTrue(app.staticTexts["Approved the suggestion"].exists)
+		XCTAssertEqual(undoTitle(app), "Undo Approve Change")
+		undo.click()
+
+		XCTAssertTrue(undo.waitForNonExistence(timeout: 5), "the toast goes")
+		XCTAssertEqual(undoTitle(app), before, "only the approval was taken back")
+		app.menuBars.menuBarItems["Edit"].click()
+		XCTAssertTrue(app.menuBars.menuItems["Redo Approve Change"].isEnabled)
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
+	@MainActor
+	func testCommandZAfterApprovingASuggestionUndoesOnceAndRetiresTheToast() {
+		let app = openSuggestionsWithAReply()
+		let before = undoTitle(app)
+		app.buttons["suggestion.approve.c1"].click()
+		XCTAssertTrue(app.buttons["toast.undo"].waitForExistence(timeout: 5))
+
+		app.typeKey("z", modifierFlags: .command)
+
+		XCTAssertTrue(app.buttons["toast.undo"].waitForNonExistence(timeout: 5), "the toast can't undo a second time")
+		XCTAssertEqual(undoTitle(app), before)
+	}
+
+	// MARK: Turning off AI access
+
+	@MainActor
+	func testTurningOffAIAccessAsksInATakeoverThatEscLeavesOnAndReturnTurnsOff() {
+		let app = XCUIApplication.veritas(stub: "open")
+		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
+		app.menuBars.menuBarItems["Magic Money"].click()
+		app.menuItems["Connect an AI App…"].click()
+		let toggle = app.checkBoxes["settings.bridge"]
+		XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+		toggle.click()
+		let snippet = element(app, "settings.bridge.snippet")
+		XCTAssertTrue(snippet.waitForExistence(timeout: 5))
+
+		toggle.click()
+		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5), "turning off asks in a takeover")
+		app.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(app.takeoverConfirm.waitForNonExistence(timeout: 5))
+		XCTAssertTrue(snippet.exists, "Esc leaves access on")
+
+		toggle.click()
+		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5))
+		app.typeKey(.return, modifierFlags: [])
+		XCTAssertTrue(snippet.waitForNonExistence(timeout: 5), "Return turns it off")
+	}
+
 	// MARK: Destructive confirms
 
 	@MainActor
 	func testDeletingARuleAsksFirstAndEscKeepsIt() {
 		let app = openRules()
 		let rule = element(app, "rule.amazon")
-		openRuleMenu(app, item: "Delete")
+		openRuleMenu(app, item: "Delete…")
 		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5), "the delete asks first")
 		XCTAssertTrue(rule.exists, "nothing is deleted while the question shows")
 		app.typeKey(.escape, modifierFlags: [])
@@ -139,7 +224,7 @@ final class TakeoverJourneyTests: XCTestCase {
 	func testDeletingARuleWithReturnThenUndoingFromTheToastBringsItBack() {
 		let app = openRules()
 		let rule = element(app, "rule.amazon")
-		openRuleMenu(app, item: "Delete")
+		openRuleMenu(app, item: "Delete…")
 		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5))
 		app.typeKey(.return, modifierFlags: [])
 		XCTAssertTrue(rule.waitForNonExistence(timeout: 5), "Return confirms the delete")
@@ -154,7 +239,7 @@ final class TakeoverJourneyTests: XCTestCase {
 	func testCommandZWhileTheToastShowsUndoesOnceAndRetiresTheToast() {
 		let app = openRules()
 		let rule = element(app, "rule.amazon")
-		openRuleMenu(app, item: "Delete")
+		openRuleMenu(app, item: "Delete…")
 		XCTAssertTrue(app.takeoverConfirm.waitForExistence(timeout: 5))
 		app.takeoverConfirm.buttons["rule.amazon.confirmDelete"].click()
 		XCTAssertTrue(rule.waitForNonExistence(timeout: 5))
@@ -245,6 +330,33 @@ final class TakeoverJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("settings").waitForExistence(timeout: 5))
 		app.buttons["settings.group.appearance"].click()
 		return app
+	}
+
+	@MainActor
+	private func openSuggestionsWithAReply() -> XCUIApplication {
+		NSPasteboard.general.clearContents()
+		NSPasteboard.general.setString("proposal", forType: .string)
+		let app = openBudget()
+		app.menuBars.menuBarItems["Magic Money"].click()
+		app.menuItems["Paste an AI Reply…"].click()
+		XCTAssertTrue(app.buttons["suggestion.approve.c1"].waitForExistence(timeout: 5))
+		return app
+	}
+
+	/// The Edit menu's first item, which names the step ⌘Z would take back.
+	@MainActor
+	private func undoTitle(_ app: XCUIApplication) -> String {
+		app.menuBars.menuBarItems["Edit"].click()
+		let item = app.menuBars.menuItems.matching(NSPredicate(format: "title BEGINSWITH %@", "Undo")).firstMatch
+		let title = item.waitForExistence(timeout: 5) ? item.title : ""
+		app.typeKey(.escape, modifierFlags: [])
+		return title
+	}
+
+	private func waitUntil(_ timeout: TimeInterval = 5, _ condition: () -> Bool) -> Bool {
+		let end = Date().addingTimeInterval(timeout)
+		while !condition(), Date() < end { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+		return condition()
 	}
 
 	/// A click on the blurred page, near the window's bottom-left corner, well clear of any dialog card.

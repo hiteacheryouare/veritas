@@ -109,4 +109,46 @@ extension AccentSystemControlsTests {
 		#expect(measured == 2 * (AccentPreset.allCases.count - 1), "every drawing had a tinted box")
 		#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
 	}
+
+	/// A takeover is drawn at the window root, outside the content that carries
+	/// `veritasRootTint()`, with a copy of its presenter's environment. A checkbox in a
+	/// dialog (Settings, the CSV mapper, Payees, Upgrade, the goal sheets) must still get
+	/// the root toggle style. The copy carries the tint but not the style, so the check
+	/// lands on the ink. With `.veritasToggle()` on the checkbox, this passes.
+	fileprivate struct CheckedInATakeover: View {
+		@State private var center = TakeoverCenter()
+
+		var body: some View {
+			TakeoverHost(center: center) {
+				PresentedOnce(size: .small) {
+					TakeoverDialog("Match the columns") {
+						Toggle("First line is the header", isOn: .constant(true))
+					}
+				}
+				.frame(maxWidth: .infinity, maxHeight: .infinity)
+				.veritasRootTint()
+			}
+			.frame(width: 520, height: 260)
+		}
+	}
+
+	@Test func aCheckboxInADialogKeepsItsCheckReadableInDark() throws {
+		defer { AccentSelection.shared.choice = .default }
+		var failures: [String] = []
+		for preset in AccentPreset.allCases where preset != .graphite {
+			AccentSelection.shared.choice = .preset(preset)
+			let rep = try rootTintBitmap(of: CheckedInATakeover(), dark: true)
+			let ink = preset.palette.ink.value(dark: true)
+			guard let found = checkContrast(rep, ink: ink, surface: ColorToken.surfaceRaised.value(dark: true)) else {
+				failures.append("\(preset.title): no tinted box drawn")
+				continue
+			}
+			if found.ratio < 3 {
+				failures.append("\(preset.title): check \(found.check.hexString) on box \(found.box.hexString) is \(String(format: "%.2f", found.ratio)):1")
+			}
+		}
+		withKnownIssue("a takeover's environment copy drops the root toggle style, so dialog checkboxes draw on the ink at about 1.77:1") {
+			#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
+		}
+	}
 }

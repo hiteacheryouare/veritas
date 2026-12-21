@@ -394,17 +394,6 @@ struct TakeoverJourneyTests {
 	}
 }
 
-/// A dialog that opens as soon as the window shows, and stays closed once closed.
-private struct PresentedOnce<Content: View>: View {
-	let size: TakeoverSize
-	@ViewBuilder let content: () -> Content
-	@State private var isPresented = true
-
-	var body: some View {
-		Color.clear.takeover(isPresented: $isPresented, size: size, content: content)
-	}
-}
-
 @MainActor @Observable
 private final class Deleting {
 	var rows: [RegisterRow]
