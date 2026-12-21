@@ -82,13 +82,13 @@ private struct KindButton: View {
 		case .primary:
 			Button(configuration)
 				.buttonStyle(.glassProminent)
-				.tint(Color.accentFill)
+				.tint(Color.accentGlassFill)
 				.foregroundStyle(.textOnAccent)
 				.fontWeight(.semibold)
 		case .destructiveProminent:
 			Button(configuration)
 				.buttonStyle(.glassProminent)
-				.tint(Color.tone(.danger, .fill))
+				.tint(Color.dangerGlassFill)
 				.foregroundStyle(Color.tone(.danger, .onFill))
 				.fontWeight(.semibold)
 		case .secondary:

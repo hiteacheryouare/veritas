@@ -44,6 +44,81 @@ struct ComponentEnforcementTests {
 		line.trimmingCharacters(in: .whitespaces).hasPrefix("//") ? nil : line
 	}
 
+	/// The source with CRLF made LF and every comment blanked to spaces, so line numbers
+	/// still match the file and nothing commented out counts.
+	static func normalised(_ source: String) -> String {
+		let scalars = Array(source.replacingOccurrences(of: "\r\n", with: "\n").unicodeScalars)
+		enum Mode { case code, line, block(depth: Int), string(hashes: Int, multiline: Bool) }
+		var mode = Mode.code
+		var output = String.UnicodeScalarView()
+		var index = 0
+		func next(_ offset: Int = 1) -> Unicode.Scalar? { index + offset < scalars.count ? scalars[index + offset] : nil }
+		func blank(_ count: Int) {
+			for scalar in scalars[index..<min(index + count, scalars.count)] { output.append(scalar == "\n" ? "\n" : " ") }
+			index += count
+		}
+		func keep(_ count: Int) {
+			output.append(contentsOf: scalars[index..<min(index + count, scalars.count)])
+			index += count
+		}
+		func closes(hashes: Int, multiline: Bool) -> Int? {
+			let quotes = multiline ? 3 : 1
+			let end = index + quotes + hashes
+			guard end <= scalars.count else { return nil }
+			let matches = scalars[index..<index + quotes].allSatisfy { $0 == "\"" } && scalars[index + quotes..<end].allSatisfy { $0 == "#" }
+			return matches ? quotes + hashes : nil
+		}
+		while index < scalars.count {
+			let scalar = scalars[index]
+			switch mode {
+			case .code:
+				if scalar == "/", next() == "/" {
+					mode = .line
+					blank(2)
+				} else if scalar == "/", next() == "*" {
+					mode = .block(depth: 1)
+					blank(2)
+				} else if scalar == "\"" || scalar == "#" {
+					var hashes = 0
+					while index + hashes < scalars.count, scalars[index + hashes] == "#" { hashes += 1 }
+					guard index + hashes < scalars.count, scalars[index + hashes] == "\"" else {
+						keep(max(hashes, 1))
+						continue
+					}
+					let multiline = next(hashes + 1) == "\"" && next(hashes + 2) == "\""
+					mode = .string(hashes: hashes, multiline: multiline)
+					keep(hashes + (multiline ? 3 : 1))
+				} else {
+					keep(1)
+				}
+			case .line:
+				if scalar == "\n" { mode = .code }
+				blank(1)
+			case .block(let depth):
+				if scalar == "/", next() == "*" {
+					mode = .block(depth: depth + 1)
+					blank(2)
+				} else if scalar == "*", next() == "/" {
+					mode = depth == 1 ? .code : .block(depth: depth - 1)
+					blank(2)
+				} else {
+					blank(1)
+				}
+			case .string(let hashes, let multiline):
+				if scalar == "\\", hashes == 0 {
+					keep(2)
+				} else if let length = closes(hashes: hashes, multiline: multiline) {
+					mode = .code
+					keep(length)
+				} else {
+					if scalar == "\n", !multiline { mode = .code }
+					keep(1)
+				}
+			}
+		}
+		return String(output)
+	}
+
 	static func violations(in line: Substring) -> [String] {
 		guard let code = code(line) else { return [] }
 		return forbidden.filter { code.contains($0.pattern) }.map(\.name)
@@ -62,9 +137,9 @@ struct ComponentEnforcementTests {
 			let swift = files.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
 			try #require(!swift.isEmpty, "\(folder) has no Swift files")
 			for file in swift where exempt.isDisjoint(with: file.pathComponents) {
-				let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: .newlines)
+				let lines = normalised(try String(contentsOf: file, encoding: .utf8)).split(separator: "\n", omittingEmptySubsequences: false)
 				for (index, line) in lines.enumerated() {
-					found += check(Substring(line)).map { "\(file.lastPathComponent):\(index + 1) uses \($0)" }
+					found += check(line).map { "\(file.lastPathComponent):\(index + 1) uses \($0)" }
 				}
 			}
 		}
@@ -106,6 +181,7 @@ struct ComponentEnforcementTests {
 	/// Each `.takeoverConfirm` whose actions hold more than one button that is neither
 	/// `role: .cancel` nor `.confirmSecondary()`, as the line it starts on.
 	static func confirmsWithSeveralPrimaries(in source: String) -> [Int] {
+		let source = normalised(source)
 		let text = Array(source)
 		var found: [Int] = []
 		var searchFrom = source.startIndex
@@ -128,14 +204,17 @@ struct ComponentEnforcementTests {
 			guard open < index else { continue }
 			let actions = String(text[open..<index])
 			let buttons = actions.ranges(of: /\bButton\s*[({]/)
+			let loops = actions.ranges(of: /\bForEach\s*\(/)
 			var primaries = 0
 			for (position, button) in buttons.enumerated() {
 				let end = position + 1 < buttons.count ? buttons[position + 1].lowerBound : actions.endIndex
 				let chunk = actions[button.lowerBound..<end]
 				guard !chunk.contains("role: .cancel"), !chunk.contains(".confirmSecondary()") else { continue }
-				let before = String(actions[..<button.lowerBound])
-				let loop = before.components(separatedBy: "ForEach(").dropFirst().last
-				let inLoop = loop.map { $0.filter { $0 == "{" }.count > $0.filter { $0 == "}" }.count } ?? false
+				let inLoop = loops.contains { loop in
+					guard loop.upperBound <= button.lowerBound else { return false }
+					let between = actions[loop.upperBound..<button.lowerBound]
+					return between.filter { $0 == "{" }.count > between.filter { $0 == "}" }.count
+				}
 				primaries += inLoop ? 2 : 1
 			}
 			if primaries > 1 {
@@ -207,17 +286,52 @@ struct ComponentEnforcementTests {
 		"""
 		#expect(Self.confirmsWithSeveralPrimaries(in: labelForm) == [1], "Button { } label: { } counts too")
 		#expect(Self.confirmsWithSeveralPrimaries(in: labelFormMarked).isEmpty)
+		let afterAnInnerLoop = """
+		.takeoverConfirm("Merge?", isPresented: $x) {
+			ForEach(groups) { group in
+				ForEach(group.payees) { payee in
+					Button("Keep \\(payee.name)") { merge(payee) }
+						.confirmSecondary()
+				}
+				Button("Keep \\(group.name)") { merge(group) }
+			}
+		}
+		"""
+		let spacedLoop = """
+		.takeoverConfirm("Merge?", isPresented: $x) {
+			ForEach (payees) { payee in
+				Button("Keep \\(payee.name)") { merge(payee) }
+			}
+		}
+		"""
+		let commentedOut = """
+		.takeoverConfirm("Open?", isPresented: $x) {
+			Button("Open Anyway") { open() }
+			// Button("Open Read-Only") { read() }
+			/* Button("Open Copy") { copy() } */
+		}
+		"""
+		let crlf = "\r\n\r\n.takeoverConfirm(\"Open?\", isPresented: $x) {\r\n\tButton(\"A\") {}\r\n\tButton(\"B\") {}\r\n}\r\n"
+		#expect(Self.confirmsWithSeveralPrimaries(in: afterAnInnerLoop) == [1], "a button after a closed inner loop is still in the outer one")
+		#expect(Self.confirmsWithSeveralPrimaries(in: spacedLoop) == [1], "ForEach (")
+		#expect(Self.confirmsWithSeveralPrimaries(in: commentedOut).isEmpty, "commented-out buttons don't count")
+		#expect(Self.confirmsWithSeveralPrimaries(in: crlf) == [3], "a CRLF checkout counts lines once")
 	}
 
 	/// Glass in a key window fills with the environment's tint, and the window root tints
 	/// with the ink, so glass that doesn't set its own tint draws as an ink capsule. Lines
-	/// where `.buttonStyle(.glass…)` isn't followed by a `.tint(` on the next line.
+	/// where `.buttonStyle(.glass…)` sits in a modifier chain with no `.tint(`.
 	static func untintedGlass(in source: String) -> [Int] {
-		let lines = source.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+		let lines = normalised(source).split(separator: "\n", omittingEmptySubsequences: false)
+		let continues = { (line: Substring) in line.trimmingCharacters(in: .whitespaces).hasPrefix(".") }
+		let blank = { (line: Substring) in line.allSatisfy(\.isWhitespace) }
 		return lines.indices.filter { index in
-			guard let code = code(Substring(lines[index])), code.contains(".buttonStyle(.glass") else { return false }
-			let next = lines.index(after: index) < lines.endIndex ? lines[index + 1] : ""
-			return !code.contains(".tint(") && !next.contains(".tint(")
+			guard lines[index].contains(/\.buttonStyle\(\s*\.glass(?:Prominent)?\s*\)/) else { return false }
+			var first = index
+			while continues(lines[first]), let previous = lines[..<first].lastIndex(where: { !blank($0) }) { first = previous }
+			var last = index
+			while let following = lines[(last + 1)...].firstIndex(where: { !blank($0) }), continues(lines[following]) { last = following }
+			return !lines[first...last].contains { $0.contains(".tint(") }
 		}.map { $0 + 1 }
 	}
 
@@ -239,6 +353,27 @@ struct ComponentEnforcementTests {
 		#expect(Self.untintedGlass(in: "Button(configuration)\n\t.buttonStyle(.glass)\n\t.foregroundStyle(.textPrimary)") == [2])
 		#expect(Self.untintedGlass(in: "Button(configuration)\n\t.buttonStyle(.glass)\n\t.tint(nil)").isEmpty)
 		#expect(Self.untintedGlass(in: "\t.buttonStyle(.glassProminent)\n\t.tint(Color.accentFill)").isEmpty)
+		#expect(Self.untintedGlass(in: "Button(configuration)\r\n\t.buttonStyle(.glass)\r\n\t.tint(nil)\r\n").isEmpty, "a CRLF checkout")
+		#expect(Self.untintedGlass(in: "Button(configuration)\r\n\t.buttonStyle(.glass)\r\n\t.bold()\r\n") == [2], "a CRLF checkout")
+		#expect(Self.untintedGlass(in: "Button(configuration)\n\t.buttonStyle( .glass )\n\t.bold()") == [2], "spaced parentheses")
+		#expect(Self.untintedGlass(in: "Button(configuration)\n\t.buttonStyle(.glass)\n\t.fontWeight(.medium)\n\n\t.tint(nil)").isEmpty, "a tint further down the chain")
+		#expect(Self.untintedGlass(in: "Button(configuration)\n\t.tint(nil)\n\t.buttonStyle(.glass)").isEmpty, "a tint above the style")
+		#expect(Self.untintedGlass(in: "Button(configuration)\n\t// .tint(nil)\n\t.buttonStyle(.glass)") == [3], "a commented-out tint")
+		#expect(Self.untintedGlass(in: "Button(configuration)\n\t.buttonStyle(.glass) // .tint(nil)") == [2], "a tint in a trailing comment")
+		#expect(Self.untintedGlass(in: "Button(configuration)\n\t// .buttonStyle(.glass)\n\t.bold()").isEmpty, "commented-out glass")
+		#expect(Self.untintedGlass(in: "Button(configuration)\n\t/* .buttonStyle(.glass) */\n\t.bold()").isEmpty, "glass in a block comment")
+		#expect(Self.untintedGlass(in: "Text(\"// not a comment\")\nButton(configuration)\n\t.buttonStyle(.glass)") == [3], "a string with slashes")
+		#expect(Self.untintedGlass(in: "Button(a)\n\t.buttonStyle(.glass)\n\t.tint(nil)\nButton(b)\n\t.buttonStyle(.glass)") == [5], "the next button's tint isn't this one's")
+	}
+
+	@Test func normalisingKeepsLinesAndStrings() {
+		#expect(Self.normalised("a\r\nb // c\r\n/* d\r\ne */ f") == "a\nb     \n    \n     f")
+		#expect(Self.normalised("let s = \"a // b\"") == "let s = \"a // b\"")
+		#expect(Self.normalised("let s = \"\\\"// b\" // c") == "let s = \"\\\"// b\"     ")
+		#expect(Self.normalised("let s = #\"a \\\" // b\"#") == "let s = #\"a \\\" // b\"#")
+		#expect(Self.normalised("let s = \"\"\"\n// b\n\"\"\" // c") == "let s = \"\"\"\n// b\n\"\"\"     ")
+		#expect(Self.normalised("/* a /* b */ c */d") == "                 d")
+		#expect(Self.normalised("#if DEBUG // x") == "#if DEBUG     ")
 	}
 
 	@Test func theScanCatchesAHardCodedMetric() {

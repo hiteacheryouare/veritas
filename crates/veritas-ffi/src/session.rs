@@ -330,6 +330,20 @@ impl<B: Backend> Core<B> {
 		})
 	}
 
+	pub(crate) fn budget_months(
+		&self,
+		first: Month,
+		count: u32,
+		today: &str,
+	) -> Result<Vec<BudgetMonth>, FfiError> {
+		self.call(|session| {
+			let today = crate::budget::civil_date(today)?;
+			session.with_sheet(today, |data, sheet| {
+				crate::budget::budget_months(data, sheet, first, count)
+			})
+		})
+	}
+
 	pub(crate) fn export_actual_zip(
 		&self,
 		to: &str,
@@ -724,6 +738,18 @@ impl Session {
 
 	pub fn budget_month(&self, month: Month, today: String) -> Result<BudgetMonth, FfiError> {
 		self.core.budget_month(month, &today)
+	}
+
+	/// v67. The multi-month Budget screen: `count` months from `first` in one read,
+	/// oldest first. The window moves back so its last month is one Actual has
+	/// created, and it holds at most as many months as the budget has.
+	pub fn budget_months(
+		&self,
+		first: Month,
+		count: u32,
+		today: String,
+	) -> Result<Vec<BudgetMonth>, FfiError> {
+		self.core.budget_months(first, count, &today)
 	}
 
 	/// The budget's name and its accounts in the sidebar groups, balances as
@@ -1718,6 +1744,57 @@ pub(crate) mod tests {
 			core.budget_month(far, &today).unwrap().month,
 			sheet.last_month
 		);
+	}
+
+	#[test]
+	fn the_budget_months_are_each_months_screen_side_by_side_across_a_new_year() {
+		let (_scratch, core) = imported("budget-months");
+		let (_, today) = this_month();
+		core.refresh_budget_range(&today).unwrap();
+		let ym = |text: &str| -> Month { veritas_domain::YearMonth::parse(text).unwrap().into() };
+		let window = core.budget_months(ym("2026-11"), 3, &today).unwrap();
+		assert_eq!(
+			window.iter().map(|sheet| sheet.month).collect::<Vec<_>>(),
+			[ym("2026-11"), ym("2026-12"), ym("2027-01")]
+		);
+		for sheet in &window {
+			assert_eq!(*sheet, core.budget_month(sheet.month, &today).unwrap());
+		}
+	}
+
+	#[test]
+	fn the_budget_months_stay_inside_the_months_actual_has_created() {
+		// DynamicBudgetTable.tsx: the last column never passes the bounds' end
+		let (_scratch, core) = imported("budget-months-bounds");
+		let (month, today) = this_month();
+		core.refresh_budget_range(&today).unwrap();
+		let sheet = core.budget_month(month, &today).unwrap();
+		let shown = |first: Month, count: u32| -> Vec<Month> {
+			core.budget_months(first, count, &today)
+				.unwrap()
+				.into_iter()
+				.map(|sheet| sheet.month)
+				.collect()
+		};
+		let far = Month {
+			year: 2999,
+			month: 1,
+		};
+		let late = shown(far, 6);
+		assert_eq!(late.len(), 6);
+		assert_eq!(*late.last().unwrap(), sheet.last_month);
+		let early = shown(
+			Month {
+				year: 1990,
+				month: 1,
+			},
+			2,
+		);
+		assert_eq!(early[0], sheet.first_month);
+		assert_eq!(shown(month, 0), [month], "a window always holds a month");
+		let every = shown(sheet.first_month, u32::MAX);
+		assert_eq!(every.first(), Some(&sheet.first_month));
+		assert_eq!(every.last(), Some(&sheet.last_month));
 	}
 
 	#[test]

@@ -206,7 +206,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			reloadNeeded = await !link.autosave.holdsUnsavedWork()
 		}
 		return BudgetOverview(
-			name: overview.budgetName,
+			name: await link?.saver.unwrittenName ?? overview.budgetName,
 			document: document ?? URL(filePath: state.directory, directoryHint: .isDirectory),
 			readOnly: state.readOnly,
 			documentNotice: link?.notice.value,
@@ -506,6 +506,12 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth {
 		let session = session
 		return try await gated { try session.budgetMonth(month: month, today: today) }
+	}
+
+	func budgetMonths(from first: Month, count: Int, today: String) async throws -> [BudgetMonth] {
+		let session = session
+		let count = UInt32(clamping: count)
+		return try await gated { try session.budgetMonths(first: first, count: count, today: today) }
 	}
 
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {

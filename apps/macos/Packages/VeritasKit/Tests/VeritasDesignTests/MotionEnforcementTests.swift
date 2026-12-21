@@ -69,7 +69,7 @@ struct MotionEnforcementTests {
 		var found: [String] = []
 		for folder in Self.sources {
 			for file in try Self.swiftFiles(in: folder) {
-				let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+				let lines = ComponentEnforcementTests.normalised(try String(contentsOf: file, encoding: .utf8)).split(separator: "\n", omittingEmptySubsequences: false)
 				for (index, line) in lines.enumerated() {
 					found += Self.violations(in: line).map { "\(file.lastPathComponent):\(index + 1) uses \($0)" }
 				}

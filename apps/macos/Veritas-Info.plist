@@ -10,7 +10,7 @@
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
-			<string>Owner</string>
+			<string>$(VERITAS_DOCUMENT_HANDLER_RANK)</string>
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>app.veritas.budget</string>

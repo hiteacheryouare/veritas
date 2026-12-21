@@ -37,22 +37,31 @@ enum LaunchEnvironment {
 		UserDefaults.standard.bool(forKey: "VeritasStubSharedBridge")
 	}
 
-	/// The stub's folder in the real shared folder goes when the app quits,
-	/// and any left by a run that crashed goes at launch.
+	/// The stub's folder in the real shared folder goes when the app quits.
+	/// A UI test that kills the app skips that, so every stub launch clears
+	/// what an earlier run left, whether or not it shares the folder itself.
 	@MainActor static func prepareStubBridge() {
 		#if DEBUG
-		guard StubLaunch.current != nil, stubUsesSharedBridge, !hasStubBridgeCleanup,
-			let folder = BridgeModel.sharedRoot?.appending(path: StubProposals.budgetId, directoryHint: .isDirectory)
-		else { return }
+		guard !hasStubBridgeCleanup else { return }
 		hasStubBridgeCleanup = true
-		try? FileManager.default.removeItem(at: folder)
+		let root = BridgeModel.sharedRoot
+		guard removeLeftoverStubBridge(isStub: StubLaunch.current != nil, root: root), stubUsesSharedBridge else { return }
 		NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: nil) { _ in
-			try? FileManager.default.removeItem(at: folder)
+			_ = removeLeftoverStubBridge(isStub: true, root: root)
 		}
 		#endif
 	}
 
 	#if DEBUG
+	/// True for a stub launch, which is the only kind that touches the stub's folder.
+	static func removeLeftoverStubBridge(isStub: Bool, root: URL?) -> Bool {
+		guard isStub else { return false }
+		if let folder = root?.appending(path: StubProposals.budgetId, directoryHint: .isDirectory) {
+			try? FileManager.default.removeItem(at: folder)
+		}
+		return true
+	}
+
 	@MainActor private static var hasStubBridgeCleanup = false
 	#endif
 
@@ -92,6 +101,11 @@ enum LaunchEnvironment {
 		let arguments = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
 		for (key, value) in arguments where AppPreferences.keyPrefixes.contains(where: key.hasPrefix) {
 			defaults.set(value, forKey: key)
+		}
+		// UI tests were written against one month on screen. A journey through
+		// several passes `-budget.monthCount` itself, 0 for Auto.
+		if arguments[BudgetMonthCount.key] == nil {
+			BudgetMonthCount.choose(1, defaults: defaults)
 		}
 		AppPreferences.store = defaults
 		#endif
