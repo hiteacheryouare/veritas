@@ -190,8 +190,8 @@ public extension View {
 
 	/// A confirmation or an alert as a takeover confirm (design/components.md). Replaces
 	/// `.alert` and `.confirmationDialog`. `actions` are the confirming buttons: a
-	/// `role: .destructive` button draws as `destructiveProminent`, any other as `primary`
-	/// unless it sets its own style. The last action takes Return. Cancel comes first and is added for you; pass
+	/// `role: .destructive` button draws as `destructiveProminent`, any other as `primary`;
+	/// mark the others `.confirmSecondary()` so the confirm keeps one. The last action takes Return. Cancel comes first and is added for you; pass
 	/// `cancelTitle: nil` for an alert whose only way out is one of `actions`.
 	/// `cancelTakesReturn` is for an irreversible destructive confirm.
 	func takeoverConfirm<Actions: View>(
@@ -356,7 +356,8 @@ private struct TakeoverLayer: View {
 
 	/// The dialog is drawn at the window root, so it gets the environment of the view that
 	/// presented it, except the window's color scheme: a brand surface that forces dark
-	/// mustn't turn the dialog's text light on a light card.
+	/// mustn't turn the dialog's text light on a light card. The card sets the root tint
+	/// and toggle style inside that copy, so a dialog has them whoever presented it.
 	private var environment: EnvironmentValues {
 		var values = entry.environment
 		let close = entry.close
@@ -369,6 +370,7 @@ private struct TakeoverLayer: View {
 
 	private var card: some View {
 		entry.content()
+			.veritasRootTint()
 			.environment(\.self, environment)
 			.onPreferenceChange(UnsavedEditsKey.self) { center.setHasUnsavedEdits($0, for: entry.id) }
 			.onPreferenceChange(CloseActionKey.self) { center.setCloseAction($0, for: entry.id) }

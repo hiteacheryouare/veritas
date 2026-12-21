@@ -113,8 +113,8 @@ extension AccentSystemControlsTests {
 	/// A takeover is drawn at the window root, outside the content that carries
 	/// `veritasRootTint()`, with a copy of its presenter's environment. A checkbox in a
 	/// dialog (Settings, the CSV mapper, Payees, Upgrade, the goal sheets) must still get
-	/// the root toggle style. The copy carries the tint but not the style, so the check
-	/// lands on the ink. With `.veritasToggle()` on the checkbox, this passes.
+	/// the root toggle style. The copy carries the tint but not the style, so the takeover
+	/// card sets the style itself.
 	fileprivate struct CheckedInATakeover: View {
 		@State private var center = TakeoverCenter()
 
@@ -147,8 +147,6 @@ extension AccentSystemControlsTests {
 				failures.append("\(preset.title): check \(found.check.hexString) on box \(found.box.hexString) is \(String(format: "%.2f", found.ratio)):1")
 			}
 		}
-		withKnownIssue("a takeover's environment copy drops the root toggle style, so dialog checkboxes draw on the ink at about 1.77:1") {
-			#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
-		}
+		#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
 	}
 }

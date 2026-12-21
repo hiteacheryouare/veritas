@@ -48,6 +48,7 @@ struct WorkspaceWindow: View {
 		}
 		.environment(toasts)
 		.environment(\.experienceLevel, experience)
+		.veritasRootTint()
 			.onChange(of: dense) { _, dense in
 				if model.isDense != dense { model.setDense(dense) }
 			}
@@ -88,7 +89,6 @@ struct WorkspaceWindow: View {
 		}
 		.frame(minWidth: 900, minHeight: 560)
 		.background(.surfaceWindow)
-		.veritasRootTint()
 		.environment(\.identities, model.identities)
 		.environment(\.tagDirectory, model.tagDirectory)
 		.environment(\.setTagColor, tagColorSetter)
