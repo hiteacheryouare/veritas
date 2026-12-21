@@ -100,7 +100,7 @@ struct BudgetScreen: View {
 				Button {
 					workspace.perform(.addTransaction)
 				} label: {
-					Label("Add transaction", systemImage: "plus")
+					Label("Add Transaction", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
 				.buttonStyle(.primary)
@@ -114,7 +114,7 @@ struct BudgetScreen: View {
 					Button {
 						isMovingBudget = true
 					} label: {
-						Label("Move budget", systemImage: "arrow.left.arrow.right")
+						Label("Move Budget", systemImage: "arrow.left.arrow.right")
 					}
 					.labelStyle(.titleAndIcon)
 					.disabled(screen.sheet == nil || screen.isReadOnly)

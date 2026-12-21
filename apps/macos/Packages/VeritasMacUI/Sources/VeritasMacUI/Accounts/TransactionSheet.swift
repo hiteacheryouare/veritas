@@ -228,7 +228,7 @@ private struct SplitLineRow: View {
 				.frame(width: 110)
 			Button(action: remove) { Image(systemName: "minus.circle") }
 				.buttonStyle(.icon)
-				.accessibilityLabel("Remove line")
+				.accessibilityLabel("Remove Line")
 		}
 		.padding(.horizontal, Spacing.s4)
 		.frame(minHeight: Size.row)

@@ -330,12 +330,12 @@ struct BillEditor: View {
 
 	private var scheduleRows: some View {
 		GroupedRows {
-			LabeledRow("Schedule") {
+			LabeledRow("How often") {
 				HStack(spacing: Spacing.s3) {
 					Text(BillWords.schedule(editing.draft.date))
 						.foregroundStyle(.textSecondary)
 						.lineLimit(1)
-					Picker("Schedule", selection: $editing.repeats) {
+					Picker("How often", selection: $editing.repeats) {
 						Text("Once").tag(false)
 						Text("Repeats").tag(true)
 					}
@@ -383,7 +383,7 @@ struct BillEditor: View {
 				Button {
 					editing.rule?.patterns.append(.day(day: Int8(rule.start.suffix(2)) ?? 1))
 				} label: {
-					Label("Add a day", systemImage: "plus")
+					Label("Add a Day", systemImage: "plus")
 				}
 				.buttonStyle(.secondary)
 				.controlSize(.small)

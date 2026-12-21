@@ -61,7 +61,7 @@ struct AccountsScreen: View {
 					Button {
 						updatingAll = UpdateAllValuesModel(workspace: workspace)
 					} label: {
-						Label("Update all values…", systemImage: "pencil.and.list.clipboard")
+						Label("Update All Values…", systemImage: "pencil.and.list.clipboard")
 					}
 					.labelStyle(.titleAndIcon)
 					.buttonStyle(.secondary)
@@ -78,7 +78,7 @@ struct AccountsScreen: View {
 				Button {
 					isCreating = true
 				} label: {
-					Label("New account", systemImage: "plus")
+					Label("New Account", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
 				.buttonStyle(.primary)

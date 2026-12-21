@@ -106,7 +106,7 @@ struct CombinedRegisterScreen: View {
 					.accessibilityIdentifier("register.moveMoney")
 				}
 				Button(action: add) {
-					Label("Add transaction", systemImage: "plus")
+					Label("Add Transaction", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
 				.buttonStyle(.primary)

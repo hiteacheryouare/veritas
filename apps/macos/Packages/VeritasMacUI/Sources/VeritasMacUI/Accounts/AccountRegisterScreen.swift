@@ -81,7 +81,7 @@ struct AccountRegisterScreen: View {
 					Button {
 						valueEditor = values.editor()
 					} label: {
-						Label("Update value…", systemImage: "pencil.and.list.clipboard")
+						Label("Update Value…", systemImage: "pencil.and.list.clipboard")
 					}
 					.labelStyle(.titleAndIcon)
 					.buttonStyle(.secondary)
@@ -107,7 +107,7 @@ struct AccountRegisterScreen: View {
 				Button {
 					editing = TransactionEditorModel(workspace: workspace, accountID: accountID)
 				} label: {
-					Label("Add transaction", systemImage: "plus")
+					Label("Add Transaction", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
 				.buttonStyle(.primary)

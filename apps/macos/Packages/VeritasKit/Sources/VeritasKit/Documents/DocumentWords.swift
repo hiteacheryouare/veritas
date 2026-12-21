@@ -100,10 +100,10 @@ public enum DocumentWords {
 		"We couldn't rename \(name), so its file keeps the old name."
 	}
 
-	public static let renameUnfinishedTitle = "Couldn't finish the rename"
+	public static let renameUnfinishedTitle = "Couldn't finish renaming the budget"
 
 	public static func renameFileOnly(_ name: String) -> String {
-		"The file is now named \(name), but we couldn't write the new name inside the budget. We'll try again the next time we save it."
+		"The file is now named \(name), but the budget inside it still has its old name. We'll try again the next time we save."
 	}
 
 	public static func renameFolderMessage(_ name: String) -> String {

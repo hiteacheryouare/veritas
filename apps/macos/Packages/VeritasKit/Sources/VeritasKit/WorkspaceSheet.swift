@@ -11,7 +11,7 @@ public enum WorkspaceSheet: String, Identifiable, Sendable {
 		case .addTransaction: "Add transaction"
 		case .moveMoney: "Move money"
 		case .manageTags: "Tags"
-		case .integrityReport: "Integrity report"
+		case .integrityReport: "Budget check"
 		}
 	}
 }

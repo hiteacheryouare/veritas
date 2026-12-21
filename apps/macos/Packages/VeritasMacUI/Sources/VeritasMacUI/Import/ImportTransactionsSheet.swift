@@ -129,7 +129,7 @@ private struct GroupView: View {
 	private var title: String {
 		switch group.kind {
 		case .new: "New"
-		case .matched: "Look like transactions you entered"
+		case .matched: "These look like transactions you entered"
 		case .heldBack: "Not selected"
 		}
 	}

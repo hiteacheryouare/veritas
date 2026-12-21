@@ -50,7 +50,7 @@ struct CustomReportsScreen: View {
 				Button {
 					Task { await model.startNew() }
 				} label: {
-					Label("New report", systemImage: "plus")
+					Label("New Report", systemImage: "plus")
 				}
 				.labelStyle(.titleAndIcon)
 				.disabled(model.isEditing)
@@ -170,7 +170,7 @@ struct CustomReportEditButton: View {
 		Button {
 			Task { await model.edit() }
 		} label: {
-			Label("Edit report", systemImage: "slider.horizontal.3")
+			Label("Edit Report", systemImage: "slider.horizontal.3")
 		}
 		.labelStyle(.titleAndIcon)
 		.disabled(model.isEditing || model.isReadOnly || model.view?.settings == nil)
