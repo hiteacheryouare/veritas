@@ -78,8 +78,7 @@ struct BridgeSharedFolderJourneyTests {
 		#expect(!model.isOn)
 		let problem = try #require(model.problem)
 		#expect(problem != BridgeModel.sharedElsewhereProblem)
-		withKnownIssue("a Cocoa error reaches the person as its debug description") {
-			#expect(!problem.contains("Error Domain="), "\(problem)")
-		}
+		#expect(!problem.contains("Error Domain="), "\(problem)")
+		#expect(problem == BridgeModel.occupiedProblem)
 	}
 }

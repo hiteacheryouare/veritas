@@ -176,11 +176,9 @@ struct BudgetRenameJourneyTests {
 		let model = try await window(on: "Household", recents: recents)
 		let renamed = await model.renameBudget(to: "Our money.veritas")
 		let onDisk = try names(in: documents)
-		withKnownIssue("a typed \".veritas\" becomes part of the name: \"Our money.veritas.veritas\"") {
-			#expect(renamed)
-			#expect(onDisk == ["Our money.veritas"])
-			#expect(model.overview?.name == "Our money")
-		}
+		#expect(renamed)
+		#expect(onDisk == ["Our money.veritas"])
+		#expect(model.overview?.name == "Our money")
 		await model.closeBudget()
 	}
 
@@ -206,10 +204,10 @@ struct BudgetRenameJourneyTests {
 		let alert = try #require(model.alert, "the person is told the rename failed")
 		let onDisk = try names(in: documents)
 		let shownName = model.overview?.name
-		withKnownIssue("the file is renamed but the window, the recent list and the alert all say it wasn't") {
-			#expect(onDisk == ["\(shownName ?? "?").veritas"], "the window calls it \(shownName ?? "nothing") while the folder holds \(onDisk); alert: \(alert.title) \(alert.message ?? "")")
-			#expect(recents.entries.allSatisfy { exists($0.document) }, "recents: \(recents.entries.map(\.document.lastPathComponent))")
-		}
+		#expect(onDisk == ["\(shownName ?? "?").veritas"], "the window calls it \(shownName ?? "nothing") while the folder holds \(onDisk); alert: \(alert.title) \(alert.message ?? "")")
+		#expect(onDisk == ["Household.veritas"], "the file goes back to the name the budget kept")
+		#expect(recents.entries.allSatisfy { exists($0.document) }, "recents: \(recents.entries.map(\.document.lastPathComponent))")
+		#expect(alert.message == DocumentWords.renameNotWritten("Household"), "no raw path or system error reaches the person")
 
 		await model.closeBudget()
 		let file = try #require(try names(in: documents).first.map { documents.appending(path: $0) })
@@ -258,15 +256,14 @@ struct BudgetRenameJourneyTests {
 		#expect(overview.conflict == nil, "the renamed file is this budget, not a copy of it")
 		#expect(overview.documentNotice == nil, "no sync-service rename notice for the person's own rename")
 
-		withKnownIssue("until the next heartbeat the lease stays on the old name, so another Mac opening the renamed file sees no lease") {
-			#expect(FileManager.default.fileExists(atPath: Lease.url(for: renamed).path(percentEncoded: false)))
-		}
+		#expect(FileManager.default.fileExists(atPath: Lease.url(for: renamed).path(percentEncoded: false)), "another Mac opening the renamed file finds the lease straight away")
+		#expect(!FileManager.default.fileExists(atPath: Lease.url(for: household).path(percentEncoded: false)), "and none is left on the old name")
 		leaseClock.advance(by: Lease.heartbeatInterval + 1)
 		try await #require(core.document?.watch).idle()
 		for _ in 0..<100 where !FileManager.default.fileExists(atPath: Lease.url(for: renamed).path(percentEncoded: false)) {
 			try await Task.sleep(for: .milliseconds(20))
 		}
-		#expect(FileManager.default.fileExists(atPath: Lease.url(for: renamed).path(percentEncoded: false)), "the lease follows by the next heartbeat")
+		#expect(FileManager.default.fileExists(atPath: Lease.url(for: renamed).path(percentEncoded: false)), "the heartbeat keeps it on the new name")
 		#expect(!FileManager.default.fileExists(atPath: Lease.url(for: household).path(percentEncoded: false)), "and the old name's lease goes")
 		await session.close()
 	}

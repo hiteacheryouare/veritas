@@ -81,7 +81,7 @@ public struct CoreBudgetLibrary: BudgetLibrary {
 		guard let core = session as? CoreBudgetSession, let link = core.document else {
 			throw DocumentError.io("This budget has no file to rename.")
 		}
-		let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+		let name = DocumentNames.renameTarget(typed)
 		let here = await link.saver.locate()
 		let folder = grants.resolve(here.deletingLastPathComponent(), files: files)
 		let accessing = folder.map(files.startAccessing) ?? false

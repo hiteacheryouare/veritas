@@ -394,7 +394,7 @@ From 20 flat File items to grouped menus. Every action keeps a menu item; shortc
 - AutoFill, Emoji & Symbols (system)
 
 **View**
-- Dense ⌥⌘D (moved off ⌘D, which is Duplicate on the Mac; Ryan, 2026-12-20)
+- Dense ⇧⌘D (moved off ⌘D, which is Duplicate on the Mac, and then off ⌥⌘D, which macOS uses to hide the Dock; Ryan, 2026-12-21)
 - Show Hidden Envelopes ⇧⌘H
 - Months ▸ Auto, 1 Month, 2 Months, 3 Months, 4 Months, 5 Months, 6 Months
 - ---

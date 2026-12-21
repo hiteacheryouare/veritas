@@ -27,7 +27,7 @@ use veritas_ffi::{
 const TODAY: &str = "2026-11-13";
 const AS_OF: &str = "2026-11-13T14:02:11Z";
 const HELPER: &str = env!("CARGO_BIN_EXE_veritas-mcp");
-const SHARED: &str = "Library/Application Support/Veritas";
+const SHARED: &str = "Library/Application Support/Veritas Bridge";
 
 struct Unpark(Thread);
 
@@ -72,7 +72,7 @@ impl Drop for Scratch {
 }
 
 /// The app's side: the budget open, sharing on, the read model written into
-/// `<home>/Library/Application Support/Veritas/bridge/<id>`.
+/// `<home>/Library/Application Support/Veritas Bridge/bridge/<id>`.
 fn app_sharing(scratch: &Scratch) -> (Arc<Session>, String, PathBuf) {
 	let zip =
 		Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/synthetic/all-features.zip");
@@ -215,12 +215,27 @@ fn the_pasted_snippet_finds_the_budget_with_no_root_given() {
 
 #[test]
 fn a_read_model_left_in_the_old_app_group_is_not_read() {
-	let scratch = Scratch::new("old-group");
+	a_read_model_left_in_an_old_folder_is_not_read(
+		"old-group",
+		"Library/Group Containers/app.veritas",
+	);
+}
+
+/// Before the bridge had a folder of its own, the grant covered all of
+/// `Application Support/Veritas`.
+#[test]
+fn a_read_model_left_in_the_old_shared_folder_is_not_read() {
+	a_read_model_left_in_an_old_folder_is_not_read(
+		"old-shared",
+		"Library/Application Support/Veritas",
+	);
+}
+
+fn a_read_model_left_in_an_old_folder_is_not_read(name: &str, folder: &str) {
+	let scratch = Scratch::new(name);
 	let (session, id, home) = app_sharing(&scratch);
 	std::fs::remove_dir_all(home.join(SHARED)).unwrap();
-	let old = home
-		.join("Library/Group Containers/app.veritas/bridge")
-		.join(&id);
+	let old = home.join(folder).join("bridge").join(&id);
 	std::fs::create_dir_all(&old).unwrap();
 	session
 		.write_bridge_view(

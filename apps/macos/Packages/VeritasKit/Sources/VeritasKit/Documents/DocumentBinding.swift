@@ -319,10 +319,19 @@ public enum DocumentNames {
 		return "\(name.isEmpty ? "Budget" : String(name)).\(fileExtension)"
 	}
 
+	/// The budget name a typed rename means: trimmed, and without a
+	/// `.veritas` the person typed themselves.
+	public static func renameTarget(_ typed: String) -> String {
+		let trimmed = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+		let suffix = ".\(fileExtension)"
+		guard trimmed.lowercased().hasSuffix(suffix) else { return trimmed }
+		return String(trimmed.dropLast(suffix.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+	}
+
 	/// What's wrong with a name the person typed for a rename, `nil` when it
 	/// can be a file name as it is. Leading and trailing spaces don't count.
 	public static func renameProblem(_ typed: String) -> String? {
-		let name = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+		let name = renameTarget(typed)
 		if name.isEmpty { return DocumentWords.renameNameMissing }
 		if name.contains(where: { "/:\\".contains($0) || $0.isNewline }) { return DocumentWords.renameSlash }
 		if name.hasPrefix(".") { return DocumentWords.renamePeriod }

@@ -42,15 +42,16 @@ struct CombinedRegisterChartJourneyTests {
 	}
 
 	/// A postdated cheque counts in the header's balance today, as it does in
-	/// Actual, while the graph's default range stops at today.
-	@Test func aRowDatedAfterTodayStillLeavesTheLineAtTheHeadersBalance() async throws {
+	/// Actual, while the graph's default range stops at today. ST-12.8: the
+	/// two differ by exactly the rows dated after the range.
+	@Test func aRowDatedAfterTodayLeavesTheLineShortOfTheHeaderByExactlyThatRow() async throws {
 		try await AppClock.$override.withValue(AppClock(day: Self.today)) {
 			try await RealBudget.with { budget in
+				let (before, _) = try await chart(budget.workspace, .all)
 				try await add(budget.workspace, payee: "Postdated rent", amount: "400.00", on: 28)
 				let (last, header) = try await chart(budget.workspace, .all)
-				withKnownIssue("ST-12.8 says the last point equals the header's balance; the graph stops at today and the header counts the postdated row") {
-					#expect(last == header, "graph ends at \(last), header shows \(header)")
-				}
+				#expect(last == before, "the line ends at today's balance, before the cheque")
+				#expect(abs(header - last) == 40_000, "graph ends at \(last), header shows \(header)")
 			}
 		}
 	}

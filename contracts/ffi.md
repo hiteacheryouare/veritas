@@ -1,9 +1,14 @@
-# FFI surface (contract v66)
+# FFI surface (contract v67)
 
 `veritas-ffi` is the only crate the apps link. It exports with UniFFI proc macros, and `cargo xtask bindings` generates the Swift module `VeritasCore`, with its C module `VeritasCoreFFI`, into `apps/macos/Packages/VeritasKit`. Swift never sees SQL, Actual column names or business rules (PLAN §6.1, Appendix C).
 
 ## Changelog
 
+<!-- v67 begin (round 2 chunk B: Magic Money, ws/magic-money). Built on v66. -->
+- **v67:** Additive.
+  - `registerBalanceHistory(scope:from:to:) throws -> BalanceHistory` charts a combined register (ST-12.8).
+  - `holdBridgePresence(folder:)` reports a lock another holder has as `ReadOnly(openElsewhere)` instead of `Io`.
+<!-- v67 end -->
 <!-- v66 begin (D85 Phase B follow-ups: documents, backups, ws/docs-backups-followups). Built on v65. -->
 - **v66:** Follow-ups to D85 Phase B (docs/adr/D85-native-store.md, part 2c). Additive: every new record field has a default.
   - `BackupInfo.folder: String?` (default `nil`) is the budget's backup folder the run used, when it found or made one, whether or not a file landed. A folder the run made and then wrote nothing into (both writes failed) holds only the marker, so the run removes it and `folder` is `nil`; otherwise a run beside other marked folders that keeps failing would leave a new empty folder every day.
@@ -203,7 +208,7 @@ return try await withTaskCancellationHandler {
 | `caveat_intent(question)` | `caveatIntent(question:) -> Bool` | v41, AI-11.7. Whether the question asks how the figures are worked out or what is left out. |
 | `ai_snapshot_defaults()` | `aiSnapshotDefaults() -> AiSnapshotOptions` | v44, D87. The options a fresh snapshot on Magic Money › Connect starts from: notes hidden, payees shown, exact amounts, 3 months of transactions. |
 | `proposal_instructions()` | `proposalInstructions() -> String` | v62, D87. The text of docs/ai/veritas-proposal.md, what an AI reads to write a Veritas Proposal. |
-| `hold_bridge_presence(folder)` | `holdBridgePresence(folder:) throws -> BridgePresence` | v62, D87. Turns the bridge on: makes `folder` and holds an exclusive lock on `<folder>/app.lock` while the object lives. Another holder is `Io`. The helper reads a free lock as "Veritas is closed". Take it before `writeBridgeView`, which refuses a missing folder. |
+| `hold_bridge_presence(folder)` | `holdBridgePresence(folder:) throws -> BridgePresence` | v62, D87. Turns the bridge on: makes `folder` and holds an exclusive lock on `<folder>/app.lock` while the object lives. Another holder is `ReadOnly(openElsewhere)` (v67); anything else that stops it is `Io`. The helper reads a free lock as "Veritas is closed". Take it before `writeBridgeView`, which refuses a missing folder. |
 | `bridge_access(folder, limit)` | `bridgeAccess(folder:limit:) throws -> [BridgeAccessEntry]` | v62. The helper's access log, newest first: `at`, `tool`, `rows`. |
 | `remove_bridge_folder(folder)` | `removeBridgeFolder(folder:) throws` | v62. Turns the bridge off: deletes `folder` only when it is `.../bridge/<budget id>`. Finish or cancel writes and ingests first. |
 | `remove_bridge_view(folder)` | `removeBridgeView(folder:) throws` | v65. Deletes only `<folder>/ai-view.sqlite`, when `folder` is `.../bridge/<budget id>`. A window that turns read-only calls it while it still holds the presence lock. |
@@ -247,6 +252,7 @@ One open working copy: a folder in the app's container holding the budget's nati
 | `registerTotals(scope:filter:) throws -> RegisterTotals` | v47, ST-12. `RegisterTotals { balance, cleared, uncleared, filtered }` for the register's header: Balance, Cleared and Uncleared over the whole scope, plus `filtered` ("Filtered balance") while a filter is active. `.onBudget` and `.offBudget` cover open accounts only; `.all` covers every account that isn't deleted. |
 | `registerRow(transactionId:) throws -> RegisterRow` | v5. One row, to refresh it. |
 | `balanceHistory(accountId:from:to:) throws -> BalanceHistory` | v9. The register's chart. `points` (`[BalancePoint { date, balance }]`, oldest first) are end-of-day balances over live rows, split parents left out as in `accounts()`: one for each day with activity in `from...to` (inclusive, `YYYY-MM-DD`), plus `from` and `to` themselves. `change` is `(last − first) / |first|` as a fraction (0.03 is 3%), or `nil` when the first balance is 0. `from` after `to` is `Invalid`. |
+| `registerBalanceHistory(scope:from:to:) throws -> BalanceHistory` | v67, ST-12.8. The chart for any `RegisterScope`: the summed end-of-day balance of every account the register lists, over the rows `registerTotals` sums (same scope, live rows, split parents left out), so liabilities net against assets. Points are as in `balanceHistory`: each day with activity in `from...to` plus `from` and `to`, and rows before `from` go into the first point. The last point is the balance at the end of `to`; it equals `registerTotals(...).balance` when no live row is dated after `to`. `change` is always `nil` for a combined scope, because the sum can cross zero. `.account(id)` returns exactly `balanceHistory(accountId:from:to:)`. |
 | `tags() throws -> [TagSummary]` | v9. Every tag: the ones in Actual's `tags` table (with their `color` and `hidden`) and the ones only written in notes (`color` `nil`, `hidden` false). `TagSummary { name, color, hidden, count }`, `count` being the live rows (split lines included) whose notes carry the tag; most used first, then by name. |
 | `suggest_tags(text, cursor) throws -> Option<TagCompletion>` | v40. `suggestTags(text:cursor:)`: the autocomplete for the word the cursor (a UTF-16 offset) ends, or `nil` unless that word starts with `#`. A bare `#` lists every visible tag, most used first, then by name. |
 | `payees() throws -> [PayeeDetail]` | v5 (R-ACC-5). Every live payee by name: `id`, `name` (an account's name for a transfer payee), `transferAccountId`, `favorite`, `learnCategories`, `transactions`. |

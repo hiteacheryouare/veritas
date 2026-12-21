@@ -151,7 +151,7 @@ struct StubLibrary: BudgetLibrary {
 		if let problem = DocumentNames.renameProblem(name) { throw DocumentError.refused(problem) }
 		guard let stub = session as? StubSession else { throw FfiError.Invalid(message: "Not the stub's budget.") }
 		if stub.readOnly != nil { throw DocumentError.refused(DocumentWords.renameReadOnly) }
-		return stub.rename(to: name.trimmingCharacters(in: .whitespacesAndNewlines))
+		return stub.rename(to: DocumentNames.renameTarget(name))
 	}
 
 	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution {

@@ -260,7 +260,7 @@ struct BridgeModelTests {
 
 	@Test func theSharedFolderIsInTheRealHomeNotTheSandboxContainer() throws {
 		let root = try #require(BridgeModel.sharedRoot).path(percentEncoded: false)
-		#expect(root.hasSuffix("/Library/Application Support/Veritas/bridge/"))
+		#expect(root.hasSuffix("/Library/Application Support/Veritas Bridge/bridge/"))
 		#expect(!root.contains("/Library/Containers/"))
 	}
 

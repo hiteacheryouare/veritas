@@ -16,7 +16,7 @@ How D87 section 3 is built. The decision and the threat model are in [D87](../ad
 ## Folder layout
 
 ```
-~/Library/Application Support/Veritas/bridge/<budget id>/
+~/Library/Application Support/Veritas Bridge/bridge/<budget id>/
   ai-view.sqlite     the read model, replaced whole by rename
   app.lock           held by the app while the budget is open
   access.log         one line per tool call: time, tool, rows
@@ -30,9 +30,9 @@ The helper finds the shared folder from `HOME`, stripping a sandbox container su
 
 ## The shared folder
 
-Both entitlements files grant `~/Library/Application Support/Veritas/` with `com.apple.security.temporary-exception.files.home-relative-path.read-write`, and nothing else outside each sandbox. The app finds the real home with `getpwuid`, because inside the sandbox `HOME` and `homeDirectoryForCurrentUser` point at the app's own container.
+Both entitlements files grant `~/Library/Application Support/Veritas Bridge/` with `com.apple.security.temporary-exception.files.home-relative-path.read-write`, and nothing else outside each sandbox. The folder belongs to the bridge alone, so the grant can't reach working copies or anything else Veritas keeps. The inner `bridge/` folder stays because the core deletes only a path shaped `…/bridge/<budget id>`. Debug and Release builds share the folder, and each budget's presence lock keeps one window writing. The app finds the real home with `getpwuid`, because inside the sandbox `HOME` and `homeDirectoryForCurrentUser` point at the app's own container.
 
-It used to be the App Group `app.veritas`. macOS 15 and later let an app into a group container only when it ships through the App Store or TestFlight, its group id starts with its Team ID, or a provisioning profile authorizes the group ([Accessing app group containers](https://developer.apple.com/documentation/xcode/accessing-app-group-containers), [forum thread 721701](https://developer.apple.com/forums/thread/721701)). An ad-hoc build has none of those, and on macOS 27 containermanagerd refused it outright instead of asking ("Group containers identifiers should be prefixed by requestor's team ID to allow access on this platform"), so holding the presence lock failed with EPERM.
+It used to be the App Group `app.veritas`, and briefly all of `~/Library/Application Support/Veritas/`. Neither is read any more. macOS 15 and later let an app into a group container only when it ships through the App Store or TestFlight, its group id starts with its Team ID, or a provisioning profile authorizes the group ([Accessing app group containers](https://developer.apple.com/documentation/xcode/accessing-app-group-containers), [forum thread 721701](https://developer.apple.com/forums/thread/721701)). An ad-hoc build has none of those, and on macOS 27 containermanagerd refused it outright instead of asking ("Group containers identifiers should be prefixed by requestor's team ID to allow access on this platform"), so holding the presence lock failed with EPERM.
 
 The temporary exception needs no Team ID or profile ([App Sandbox temporary exception entitlements](https://developer.apple.com/library/mac/documentation/Miscellaneous/Reference/EntitlementKeyReference/Chapters/AppSandboxTemporaryExceptionEntitlements.html)). App Review rejects it, which doesn't matter while Veritas ships outside the Mac App Store. When a Team ID exists, a `<TEAMID>.app.veritas` group is the cleaner home again. Change these together, which `crates/veritas-mcp/tests/entitlements.rs` keeps in step:
 

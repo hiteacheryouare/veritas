@@ -2689,7 +2689,7 @@ fn moving_an_account_off_budget_confirms_first_and_one_undo_takes_it_back() {
 
 #[test]
 fn a_combined_register_charts_the_summed_balance_its_header_shows() {
-	// Fred's ruling (ST-9.8): each combined register sums the signed
+	// Fred's ruling (ST-12.8): each combined register sums the signed
 	// balances of the rows its totals sum, a transfer between two accounts
 	// in scope nets to zero, and there's no percentage change.
 	let scratch = Scratch::new("combined-history");
