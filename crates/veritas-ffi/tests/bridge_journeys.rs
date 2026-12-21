@@ -497,7 +497,11 @@ fn every_kind_of_set_aside_file_tells_the_ai_a_fixed_plain_reason() {
 			.unwrap(),
 			"This suggestion doesn't follow the format proposal_format describes.",
 		),
-		("empty", none.into_bytes(), "This suggestion has no changes."),
+		(
+			"empty",
+			none.into_bytes(),
+			"This suggestion has no changes.",
+		),
 		(
 			"too-many",
 			too_many.into_bytes(),
@@ -540,7 +544,10 @@ fn every_kind_of_set_aside_file_tells_the_ai_a_fixed_plain_reason() {
 	for (name, _, expected) in files.iter().filter(|(name, _, _)| *name != "first") {
 		assert_eq!(reason(name), *expected, "{name}");
 	}
-	assert_eq!(reason("again"), "This suggestion is already waiting in Veritas.");
+	assert_eq!(
+		reason("again"),
+		"This suggestion is already waiting in Veritas."
+	);
 	drop(reader);
 
 	std::fs::write(

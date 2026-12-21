@@ -246,7 +246,10 @@ fn a_pasted_chat_answer_lands_in_the_inbox_and_undo_takes_it_out() {
 	let again = session
 		.import_proposal(text, ProposalSource::File)
 		.unwrap_err();
-	assert_eq!(message(again), "This suggestion is already waiting in Veritas.");
+	assert_eq!(
+		message(again),
+		"This suggestion is already waiting in Veritas."
+	);
 
 	session.undo().unwrap();
 	assert!(session.proposals().unwrap().is_empty());

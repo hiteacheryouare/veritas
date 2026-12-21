@@ -66,16 +66,21 @@ impl SetAside {
 				format!("This JSON isn't a Veritas suggestion: its format isn't \"{FORMAT}\".")
 			}
 			SetAside::NewerVersion => "This suggestion was made for a newer Veritas.".to_owned(),
-			SetAside::UnknownVersion => "This suggestion's version isn't one Veritas knows.".to_owned(),
+			SetAside::UnknownVersion => {
+				"This suggestion's version isn't one Veritas knows.".to_owned()
+			}
 			SetAside::Malformed => {
-				"This suggestion doesn't follow the format proposal_format describes."
-					.to_owned()
+				"This suggestion doesn't follow the format proposal_format describes.".to_owned()
 			}
 			SetAside::NoChanges => "This suggestion has no changes.".to_owned(),
 			SetAside::TooManyChanges => {
-				format!("This suggestion has more than {MAX_CHANGES} changes, the most Veritas reads.")
+				format!(
+					"This suggestion has more than {MAX_CHANGES} changes, the most Veritas reads."
+				)
 			}
-			SetAside::DuplicateChangeId => "Two changes in this suggestion have the same id.".to_owned(),
+			SetAside::DuplicateChangeId => {
+				"Two changes in this suggestion have the same id.".to_owned()
+			}
 			SetAside::OtherBudget => "This suggestion was made for a different budget.".to_owned(),
 			SetAside::AlreadyInInbox => "This suggestion is already waiting in Veritas.".to_owned(),
 			SetAside::TooManyWaiting => format!(

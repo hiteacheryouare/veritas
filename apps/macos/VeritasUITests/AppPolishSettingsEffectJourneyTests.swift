@@ -57,7 +57,7 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 	}
 
 	/// New to budgeting turns explainers on everywhere, including the sheets
-	/// the window itself presents: Share with an AI, Move money and the
+	/// the window itself presents: the Connect page, Move money and the
 	/// withholding sheet.
 	///
 	/// Product bug, left failing: `WorkspaceWindow` sets `.environment(\.experienceLevel, …)`

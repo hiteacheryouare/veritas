@@ -49,6 +49,15 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		}
 	}
 
+	public var isAboutTheBudgetFile: Bool {
+		switch self {
+		case .newBudget, .openBudget, .importActual, .importYnab, .importBankFile, .importAppCsv, .csvMappings,
+			.renameBudget, .watchFolder, .checkBudget, .upgrade, .closeBudget:
+			true
+		default: false
+		}
+	}
+
 	/// The sheet the command opens, when it opens one rather than going somewhere.
 	public var sheet: WorkspaceSheet? {
 		switch self {
@@ -81,6 +90,8 @@ public struct PaletteIndex: Sendable {
 		let commands = PaletteCommand.allCases.map {
 			PaletteItem(title: $0.title, detail: $0 == .addTransaction ? "⌘N" : nil, target: .perform($0))
 		}
+		let everyday = commands.filter { if case .perform(let command) = $0.target { !command.isAboutTheBudgetFile } else { false } }
+		let budgetFile = commands.filter { !everyday.contains($0) }
 		let screens = Screen.allCases.filter { $0 != .insights }.map {
 			PaletteItem(title: $0.title, detail: nil, target: .go(.screen($0)))
 		}
@@ -90,7 +101,7 @@ public struct PaletteIndex: Sendable {
 		let accountItems = accounts.map {
 			PaletteItem(title: $0.name, detail: format.amount($0.balance), target: .go(.account(id: $0.id)))
 		}
-		items = commands + screens + registers + accountItems
+		items = everyday + screens + registers + accountItems + budgetFile
 	}
 
 	/// Title prefix first, then the start of any word, then anywhere in the title.

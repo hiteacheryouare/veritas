@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import VeritasCore
 
-/// Settings › AI › Other AI apps (D87 phase 3): whether AI apps on this Mac may
+/// Magic Money › Connect (D87 phase 3): whether AI apps on this Mac may
 /// read the open budget, what they are shown, and the folder the helper reads.
 /// The core writes everything in the folder; this model decides when.
 @MainActor
