@@ -116,7 +116,7 @@ public extension View {
 	/// A confirmation or an alert as a takeover confirm (design/components.md). Replaces
 	/// `.alert` and `.confirmationDialog`. `actions` are the confirming buttons: a
 	/// `role: .destructive` button draws as `destructiveProminent`, any other as `primary`
-	/// unless it sets its own style. Cancel comes first and is added for you; pass
+	/// unless it sets its own style. The last action takes Return. Cancel comes first and is added for you; pass
 	/// `cancelTitle: nil` for an alert whose only way out is one of `actions`.
 	/// `cancelTakesReturn` is for an irreversible destructive confirm.
 	func takeoverConfirm<Actions: View>(
@@ -288,6 +288,7 @@ private struct TakeoverLayer: View {
 			.focusSection()
 			.accessibilityAddTraits(.isModal)
 			.accessibilityElement(children: .contain)
+			.accessibilityIdentifier("takeover")
 	}
 }
 
@@ -391,9 +392,9 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 
 	private var footerRow: some View {
 		HStack(spacing: Spacing.s3) {
-			Spacer(minLength: 0)
 			footer
 		}
+		.frame(maxWidth: .infinity, alignment: .trailing)
 		.controlSize(.large)
 		.padding(.horizontal, Spacing.s5)
 		.frame(height: Self.footerHeight)
@@ -441,8 +442,16 @@ struct TakeoverConfirm<Actions: View>: View {
 				if let cancelTitle {
 					cancelButton(cancelTitle)
 				}
-				actions()
-					.buttonStyle(ConfirmActionStyle())
+				Group(subviews: actions()) { subviews in
+					ForEach(subviews) { action in
+						if !cancelTakesReturn, action.id == subviews.last?.id {
+							action.keyboardShortcut(.defaultAction)
+						} else {
+							action
+						}
+					}
+				}
+				.buttonStyle(ConfirmActionStyle())
 			}
 			.controlSize(.large)
 			.padding(.top, Spacing.s3)
@@ -457,6 +466,7 @@ struct TakeoverConfirm<Actions: View>: View {
 					.accessibilityHidden(true)
 			}
 		}
+		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("takeover.confirm")
 	}
 

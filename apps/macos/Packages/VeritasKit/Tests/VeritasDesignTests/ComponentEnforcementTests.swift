@@ -12,7 +12,7 @@ struct ComponentEnforcementTests {
 			(/\.formStyle\(\s*\.grouped\s*\)/, "a stock grouped form; use GroupedRows or a Card"),
 			(/\.textFieldStyle\(\s*\.(?:roundedBorder|squareBorder)\s*\)/, "a stock bordered field; use .veritasField()"),
 			(/\.sheet\(\s*(?:isPresented|item)\s*:/, "a system sheet; use .takeover"),
-			(/\.alert\(/, "a system alert; use .takeoverConfirm"),
+			(/\.alert\(\s*(?:$|"|isPresented|item|[^)]*isPresented\s*:)/, "a system alert; use .takeoverConfirm"),
 			(/\.confirmationDialog\(/, "a system confirmation dialog; use .takeoverConfirm"),
 			(/@Environment\(\\\.dismiss\)/, "\\.dismiss, which can't close a takeover; use \\.dismissTakeover"),
 			(/:\s*(?:Primitive)?ButtonStyle\s*\{/, "a ButtonStyle outside VeritasDesign"),
@@ -95,7 +95,7 @@ struct ComponentEnforcementTests {
 		}
 		let allowed = [
 			".buttonStyle(.primary)", ".buttonStyle(.secondary)", ".buttonStyle(.plain)", ".buttonStyle(.accentLink)", ".textFieldStyle(.plain)",
-			"// .buttonStyle(.bordered)", ".takeover(isPresented: $x, size: .small) {", "@Environment(\\.dismissTakeover) private var dismiss",
+			"// .buttonStyle(.bordered)", ".takeover(isPresented: $x, size: .small) {", "@Environment(\\.dismissTakeover) private var dismiss", "self = .alert(ErrorAlert(title: message))", "case .alert(let content):",
 			".toggleStyle(.switch).veritasToggle()", ".segmentedChoice()"
 		]
 		for allowed in allowed {
