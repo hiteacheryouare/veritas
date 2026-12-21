@@ -41,6 +41,50 @@ struct MultiMonthWindowFitTests {
 	}
 }
 
+/// The Budget page opened the way the window opens it: the model is created
+/// with no months, then the view's first layout reports the width while its
+/// first read is under way. The months that fit must be the months shown.
+@MainActor
+@Suite(.serialized)
+struct MultiMonthFirstOpenTests {
+	private final class FixedSizeWindow: NSWindow {
+		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+	}
+
+	@Test(arguments: [(748.0, 2), (1028.0, 3), (1428.0, 4), (1708.0, 6)])
+	func theFirstOpenShowsEveryMonthThatFits(page: Double, months: Int) async throws {
+		_ = NSApplication.shared
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		workspace.chooseMonthCount(nil)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		let screen = BudgetScreenModel(workspace: workspace, month: StubBudget.month)
+		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: page, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+		window.isReleasedWhenClosed = false
+		window.alphaValue = 0
+		window.ignoresMouseEvents = true
+		defer { window.close() }
+		window.contentViewController = NSHostingController(rootView: BudgetScreen(workspace: workspace, screen: screen))
+		window.setContentSize(NSSize(width: page, height: 700))
+		window.orderFront(nil)
+		var settled = 0
+		var last = -1
+		for _ in 0..<150 where settled < 10 {
+			try await Task.sleep(for: .milliseconds(20))
+			window.layoutIfNeeded()
+			settled = !screen.sheets.isEmpty && screen.sheets.count == last ? settled + 1 : 0
+			last = screen.sheets.count
+		}
+		try #require(settled >= 10, "the page settles")
+		#expect(screen.fittingMonthCount == months)
+		#expect(screen.monthCount == months, "the toolbar says \(BudgetMonthsWords.count(screen.monthCount))")
+		withKnownIssue("the first read starts with one month and the width arrives while it runs, so nothing reads the fitting months") {
+			#expect(screen.sheets.count == months, "the page shows \(screen.sheets.count) of the \(months) months that fit")
+		}
+		await screen.load()
+		#expect(screen.sheets.count == months, "any later read shows them, so only the first open is wrong")
+	}
+}
+
 @MainActor
 enum MonthsWindowProbe {
 	private final class FixedSizeWindow: NSWindow {
