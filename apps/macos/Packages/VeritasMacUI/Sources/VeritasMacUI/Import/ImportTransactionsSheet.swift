@@ -7,27 +7,23 @@ import VeritasKit
 /// reviewed before anything is written.
 struct ImportTransactionsSheet: View {
 	@Bindable var model: ImportTransactionsModel
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			VStack(alignment: .leading, spacing: Spacing.s1) {
-				Text(ImportWords.title).font(.text(.title, weight: .semibold))
+		TakeoverDialog(ImportWords.title) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 				Text(ImportWords.intoAccount(file: model.fileName, account: model.accountName))
 					.foregroundStyle(.textSecondary)
+				content
+				Toggle(ImportWords.markCleared, isOn: $model.markCleared)
+					.toggleStyle(.checkbox).veritasToggle()
+					.accessibilityIdentifier("import.cleared")
 			}
-			ScrollView {
-				VStack(alignment: .leading, spacing: Spacing.s4) {
-					content
-				}
-				.frame(maxWidth: .infinity, alignment: .leading)
-			}
-			.frame(height: 380)
+		} footer: {
 			footer
 		}
-		.padding(Spacing.s5)
-		.frame(width: 620)
 		.task { await model.load() }
+		.tracksUnsavedEdits([model.picked, model.markCleared, model.confirmedCurrency, model.statement, model.dateOrder], isReady: model.preview != nil)
 		.containerIdentifier("sheet.import")
 	}
 
@@ -42,6 +38,7 @@ struct ImportTransactionsSheet: View {
 				VStack(alignment: .leading, spacing: Spacing.s2) {
 					Text(ImportWords.currencyMismatch(file: mismatch.file, budget: mismatch.budget))
 					Toggle(ImportWords.currencyConfirm, isOn: $model.confirmedCurrency)
+						.toggleStyle(.checkbox).veritasToggle()
 						.accessibilityIdentifier("import.currency")
 				}
 			}
@@ -74,7 +71,7 @@ struct ImportTransactionsSheet: View {
 				Text(balanceLine(balance)).font(.text(.caption)).foregroundStyle(.textSecondary)
 			}
 		} else if model.isLoading {
-			ProgressView().frame(maxWidth: .infinity)
+			ScreenState(kind: .loading).frame(height: 240)
 		}
 	}
 
@@ -106,28 +103,22 @@ struct ImportTransactionsSheet: View {
 		return balance.asOf.map { "The file's balance is \(amount) on \($0)." } ?? "The file's balance is \(amount)."
 	}
 
-	private var footer: some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Toggle(ImportWords.markCleared, isOn: $model.markCleared)
-				.accessibilityIdentifier("import.cleared")
-			HStack {
-				Text(ImportWords.summary(adding: model.addCount, linking: model.linkCount, matchedLeftOut: model.matchedLeftOutCount))
-					.foregroundStyle(.textSecondary)
-					.accessibilityIdentifier("import.summary")
-				Spacer()
-				Button("Cancel") { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("import.cancel")
-				Button(ImportWords.importButton(adding: model.addCount, linking: model.linkCount)) {
-					Task { if await model.apply() { dismiss() } }
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canApply)
-				.accessibilityIdentifier("import.apply")
-			}
+	@ViewBuilder private var footer: some View {
+		Text(ImportWords.summary(adding: model.addCount, linking: model.linkCount, matchedLeftOut: model.matchedLeftOutCount))
+			.foregroundStyle(.textSecondary)
+			.lineLimit(2)
+			.accessibilityIdentifier("import.summary")
+		Spacer()
+		Button("Cancel") { dismiss() }
+			.buttonStyle(.secondary)
+			.accessibilityIdentifier("import.cancel")
+		Button(ImportWords.importButton(adding: model.addCount, linking: model.linkCount)) {
+			Task { if await model.apply() { dismiss() } }
 		}
+		.buttonStyle(.primary)
+		.keyboardShortcut(.defaultAction)
+		.disabled(!model.canApply)
+		.accessibilityIdentifier("import.apply")
 	}
 }
 
@@ -176,7 +167,7 @@ private struct RowView: View {
 					Toggle(isOn: Binding(get: { model.action(for: row) == .add }, set: { _ in model.toggle(row) })) {
 						Text(summary)
 					}
-					.toggleStyle(.checkbox)
+					.toggleStyle(.checkbox).veritasToggle()
 					.accessibilityLabel(spoken)
 				} else {
 					Text(summary)

@@ -9,7 +9,7 @@ struct MoveMoneySheet: View {
 	@State private var model: MoveMoneyModel
 	@State private var isConfirmingPurpose = false
 	@State private var showsMore = false
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.identities) private var identities
 
 	init(model: MoveMoneyModel) {
@@ -21,10 +21,38 @@ struct MoveMoneySheet: View {
 	}
 
 	var body: some View {
+		TakeoverDialog("Move money") {
+			content
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button(model.isNew ? "Move money" : "Save") {
+				if model.asksPurpose, model.purpose.confirmation != nil {
+					isConfirmingPurpose = true
+				} else {
+					Task { if await model.save() { dismiss() } }
+				}
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.disabled(!model.canSave)
+			.accessibilityIdentifier("moveMoney.save")
+		}
+		.purposeConfirmation(model.purpose.confirmation, isPresented: $isConfirmingPurpose) {
+			Task { if await model.save() { dismiss() } }
+		}
+		.task { await model.load() }
+		.task(id: model.previewKey) { await model.refreshPreview() }
+		.tracksUnsavedEdits([
+			model.fromID, model.toID, model.amount.text, model.date, model.notes, model.interest.text, model.escrow.text,
+			model.fees.text, model.interestCategoryID, model.principalCategoryID, model.escrowCategoryID, model.feesCategoryID,
+		])
+		.containerIdentifier("sheet.moveMoney")
+	}
+
+	private var content: some View {
 		@Bindable var model = model
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Move money")
-				.font(.text(.title, weight: .semibold))
+		return VStack(alignment: .leading, spacing: Spacing.s4) {
 			HStack(alignment: .top, spacing: Spacing.s3) {
 				end("From", selection: $model.fromID, balance: model.preview?.from, id: "moveMoney.from")
 				Text("→")
@@ -41,9 +69,7 @@ struct MoveMoneySheet: View {
 						.accessibilityIdentifier("moveMoney.amount")
 				}
 				if let problem = model.amount.problem {
-					Text(problem)
-						.font(.text(.caption))
-						.foregroundStyle(Color.moneyOverspent)
+					ProblemNote(text: problem)
 						.padding(.horizontal, Spacing.s4)
 						.padding(.bottom, Spacing.s2)
 				}
@@ -69,34 +95,9 @@ struct MoveMoneySheet: View {
 				TransferPurposeSection(purpose: model.purpose)
 			}
 			if let problem = model.problem, model.amount.problem == nil {
-				Text(problem).foregroundStyle(Color.moneyOverspent)
-			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button(model.isNew ? "Move money" : "Save") {
-					if model.asksPurpose, model.purpose.confirmation != nil {
-						isConfirmingPurpose = true
-					} else {
-						Task { if await model.save() { dismiss() } }
-					}
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canSave)
-				.accessibilityIdentifier("moveMoney.save")
+				ProblemNote(text: problem)
 			}
 		}
-		.padding(Spacing.s5)
-		.frame(width: 600)
-		.purposeConfirmation(model.purpose.confirmation, isPresented: $isConfirmingPurpose) {
-			Task { if await model.save() { dismiss() } }
-		}
-		.task { await model.load() }
-		.task(id: model.previewKey) { await model.refreshPreview() }
-		.containerIdentifier("sheet.moveMoney")
 	}
 
 	private func end(_ title: String, selection: Binding<String>, balance: BalanceAfter?, id: String) -> some View {
@@ -115,7 +116,7 @@ struct MoveMoneySheet: View {
 			.labelsHidden()
 			.accessibilityIdentifier(id)
 			if let balance {
-				Grid(alignment: .leading, horizontalSpacing: Spacing.s3, verticalSpacing: 2) {
+				Grid(alignment: .leading, horizontalSpacing: Spacing.s3, verticalSpacing: Spacing.s0) {
 					GridRow {
 						Text("Now")
 						Text(model.format.currency(balance.now)).font(.figures(.body))
@@ -202,8 +203,7 @@ private struct LoanSplit: View {
 			if let loan = model.loan {
 				switch loan.problem {
 				case .paymentTooSmall(let shortBy)?:
-					Text(MoveMoneySheet.shortText(shortBy, format: model.format))
-						.foregroundStyle(Color.moneyOverspent)
+					ProblemNote(text: MoveMoneySheet.shortText(shortBy, format: model.format))
 						.accessibilityIdentifier("moveMoney.loanProblem")
 				case .paysOff(let credit)?:
 					Text("This pays off the loan and leaves a credit of \(model.format.currency(credit)).")
@@ -339,11 +339,8 @@ extension View {
 	/// CLS-4.1: a hidden or archived envelope is shown again, or a new
 	/// envelope's hidden group is, only once the user agrees. Cancel writes nothing.
 	func purposeConfirmation(_ confirmation: TransferPurposeModel.Confirmation?, isPresented: Binding<Bool>, confirm: @escaping () -> Void) -> some View {
-		confirmationDialog(confirmation?.title ?? "", isPresented: isPresented, titleVisibility: .visible) {
+		takeoverConfirm(confirmation?.title ?? "", isPresented: isPresented, message: confirmation?.message) {
 			Button(confirmation?.action ?? "OK", action: confirm)
-			Button("Cancel", role: .cancel) {}
-		} message: {
-			if let message = confirmation?.message { Text(message) }
 		}
 	}
 }

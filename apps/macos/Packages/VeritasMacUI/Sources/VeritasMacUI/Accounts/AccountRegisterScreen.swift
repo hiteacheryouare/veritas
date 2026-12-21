@@ -18,6 +18,7 @@ extension FocusedValues {
 /// balance over time, filters, and every transaction.
 struct AccountRegisterScreen: View {
 	@Bindable var workspace: WorkspaceModel
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	let accountID: String
 	@State private var register: RegisterModel
 	@State private var accounts: AccountsModel
@@ -135,7 +136,7 @@ struct AccountRegisterScreen: View {
 					editNote: { if !register.isReadOnly { isEditingNote = true } }
 				) { isChoosingPicture = true }
 				.popover(isPresented: $isEditingNote, arrowEdge: .bottom) {
-					NotePrompt(text: account?.note ?? "") { text in await accounts.setNote(accountID, text) }
+					NotePrompt(text: account?.note ?? "", onClose: { isEditingNote = false }) { text in await accounts.setNote(accountID, text) }
 				}
 				// The summary's line is held from the first frame, so the table doesn't drop when the account loads.
 				Group {
@@ -202,15 +203,15 @@ struct AccountRegisterScreen: View {
 			RegisterActions(makeTransfer: register.canMakeTransfer ? { Task { await register.makeTransfer() } } : nil)
 		)
 		.toolbar { toolbar }
-		.sheet(isPresented: $isChoosingPicture) {
+		.takeover(isPresented: $isChoosingPicture, size: .medium) {
 			AccountIdentitySheet(model: AccountIdentityPickerModel(workspace: workspace, accountID: accountID), name: account?.name ?? "")
 		}
-		.sheet(item: $editing, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
-		.sheet(item: $moving) { MoveMoneySheet(model: $0) }
-		.sheet(item: $valueEditor) { editor in
+		.takeover(item: $editing, size: .medium, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
+		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
+		.takeover(item: $valueEditor, size: .medium) { editor in
 			UpdateValueSheet(model: editor, delete: editor.editing.map { value in { valueEditor = nil; askToDelete(value) } })
 		}
-		.sheet(isPresented: $isShowingValueHistory) {
+		.takeover(isPresented: $isShowingValueHistory, size: .medium) {
 			ValueHistorySheet(model: values) { value in
 				isShowingValueHistory = false
 				valueEditor = values.editor(value)
@@ -219,9 +220,11 @@ struct AccountRegisterScreen: View {
 			}
 		}
 		.confirmsValueDeletion($deletingValue, format: register.format) { value in
-			Task { await values.delete(value) }
+			Task {
+				if await values.delete(value) { toasts?.offerUndo("Deleted the value", in: workspace) }
+			}
 		}
-		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register)
+		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) {
 			await register.load()
 			await accounts.load()
@@ -511,7 +514,7 @@ struct BalanceGraph: View {
 					.allowsHitTesting(false)
 				}
 				.padding(.trailing, 140)
-				VStack(alignment: .trailing, spacing: 2) {
+				VStack(alignment: .trailing, spacing: Spacing.s0) {
 					if let change = history.change {
 						Text(Self.change(change))
 							.font(.figures(.heading, weight: .semibold))
@@ -537,7 +540,7 @@ struct BalanceGraph: View {
 	}
 
 	private func callout(_ point: BalancePoint) -> some View {
-		VStack(alignment: .leading, spacing: 2) {
+		VStack(alignment: .leading, spacing: Spacing.s0) {
 			Text(RegisterRow.full(point.date))
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)

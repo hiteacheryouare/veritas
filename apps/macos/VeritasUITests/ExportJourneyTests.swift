@@ -51,7 +51,7 @@ final class ExportJourneyTests: XCTestCase {
 
 	@MainActor
 	private func reviewDialog(in app: XCUIApplication) -> XCUIElement {
-		let dialog = app.dialogs.firstMatch
+		let dialog = app.takeover
 		XCTAssertTrue(dialog.waitForExistence(timeout: 10), "the review opens before the save panel")
 		return dialog
 	}

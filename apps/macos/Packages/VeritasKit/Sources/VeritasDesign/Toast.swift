@@ -1,0 +1,96 @@
+import SwiftUI
+
+/// The undo toast (design/system.md §5, Toasts): after a delete, an archive or
+/// approving Suggestions, a glass toast at the bottom of the content says what
+/// happened and offers Undo. One at a time; a new one replaces the old. It is
+/// the only toast Veritas has.
+@MainActor @Observable
+public final class ToastCenter {
+	public struct Toast: Identifiable {
+		public let id = UUID()
+		public let message: String
+		public let tag: Int?
+		let undo: () async -> Void
+	}
+
+	public private(set) var current: Toast?
+	var isHovered = false {
+		didSet { if !isHovered { schedule() } }
+	}
+	private var expiry: Task<Void, Never>?
+
+	public init() {}
+
+	/// Shows "Deleted 3 transactions · Undo". `undo` runs from the button or ⌘Z while it shows.
+	/// `tag` names the change the toast can take back, so `clear(unlessTagged:)` can retire it once another change lands.
+	public func show(_ message: String, tag: Int? = nil, undo: @escaping () async -> Void) {
+		current = Toast(message: message, tag: tag, undo: undo)
+		AccessibilityNotification.Announcement(message).post()
+		schedule()
+	}
+
+	public func undoCurrent() async {
+		guard let toast = current else { return }
+		current = nil
+		await toast.undo()
+	}
+
+	public func clear(unlessTagged tag: Int) {
+		if current?.tag != tag { clear() }
+	}
+
+	public func clear() {
+		current = nil
+		expiry?.cancel()
+	}
+
+	private func schedule() {
+		expiry?.cancel()
+		guard let id = current?.id else { return }
+		expiry = Task { [weak self] in
+			try? await Task.sleep(for: .seconds(Motion.Duration.toast))
+			guard let self, !Task.isCancelled, !self.isHovered, self.current?.id == id else { return }
+			self.current = nil
+		}
+	}
+}
+
+/// Mounted once over the content area: the toast sits in the bottom safe area and pushes nothing.
+public struct ToastOverlay: View {
+	let center: ToastCenter
+
+	public init(center: ToastCenter) {
+		self.center = center
+	}
+
+	public var body: some View {
+		ZStack {
+			if let toast = center.current {
+				HStack(spacing: Spacing.s3) {
+					Text(toast.message)
+						.font(.text(.body))
+						.foregroundStyle(.textPrimary)
+						.lineLimit(1)
+					Button("Undo") {
+						Task { await center.undoCurrent() }
+					}
+					.buttonStyle(.ghost)
+					.controlSize(.small)
+					.accessibilityIdentifier("toast.undo")
+				}
+				.padding(.leading, Spacing.s4)
+				.padding(.trailing, Spacing.s2)
+				.frame(minHeight: Size.controlLarge)
+				.glassEffect(.regular, in: .capsule)
+				.onHover { center.isHovered = $0 }
+				.accessibilityElement(children: .contain)
+				.accessibilityIdentifier("toast")
+				.id(toast.id)
+				.motionTransition(.rise)
+			}
+		}
+		.padding(.bottom, Spacing.s5)
+		.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+		.motion(.sheet, value: center.current?.id)
+	}
+}

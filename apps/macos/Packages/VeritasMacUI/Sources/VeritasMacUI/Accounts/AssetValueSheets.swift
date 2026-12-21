@@ -12,13 +12,38 @@ struct UpdateValueSheet: View {
 	/// Present when editing a saved value, so it can be deleted from here.
 	let delete: (() -> Void)?
 	@State private var showsDetail = false
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
+		TakeoverDialog(model.title) {
+			content
+		} footer: {
+			if let delete {
+				Button("Delete Value…", role: .destructive) { delete() }
+					.buttonStyle(.destructive)
+					.accessibilityIdentifier("updateValue.delete")
+			} else {
+				Button("From Statement…") { Task { await chooseStatement() } }
+					.buttonStyle(.secondary)
+					.help("Read the value from an OFX or QFX investment statement")
+					.accessibilityIdentifier("updateValue.fromStatement")
+			}
+			Spacer()
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Save") { save() }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("updateValue.save")
+		}
+		.onChange(of: model.amount.text) { model.amountChanged() }
+		.task { await model.refreshPreview() }
+		.tracksUnsavedEdits([model.date, model.amount.text, model.note])
+		.containerIdentifier("sheet.updateValue")
+	}
+
+	private var content: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text(model.title)
-				.font(.text(.title, weight: .semibold))
-				.accessibilityIdentifier("updateValue.title")
 			GroupedRows {
 				LabeledRow("Date") {
 					DatePicker("Date", selection: $model.date, in: ...model.latestDate, displayedComponents: .date)
@@ -59,32 +84,7 @@ struct UpdateValueSheet: View {
 			if let problem = model.problem {
 				ProblemNote(text: problem).accessibilityIdentifier("updateValue.problem")
 			}
-			HStack {
-				if let delete {
-					Button("Delete Value…", role: .destructive) { delete() }
-						.buttonStyle(.destructive)
-						.accessibilityIdentifier("updateValue.delete")
-				} else {
-					Button("From Statement…") { Task { await chooseStatement() } }
-						.buttonStyle(.secondary)
-						.help("Read the value from an OFX or QFX investment statement")
-						.accessibilityIdentifier("updateValue.fromStatement")
-				}
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Save") { save() }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.accessibilityIdentifier("updateValue.save")
-			}
 		}
-		.padding(Spacing.s5)
-		.frame(width: 480)
-		.onChange(of: model.amount.text) { model.amountChanged() }
-		.task { await model.refreshPreview() }
-		.containerIdentifier("sheet.updateValue")
 	}
 
 	private func save() {
@@ -153,21 +153,20 @@ struct ValueHistorySheet: View {
 	let model: AssetValuesModel
 	let edit: (AssetValue) -> Void
 	let delete: (AssetValue) -> Void
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Value history").font(.text(.title, weight: .semibold))
-			GroupedRows {
-				LabeledRow("Update every") {
-					CadencePicker(model: model)
+		TakeoverDialog("Value history") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				GroupedRows {
+					LabeledRow("Update every") {
+						CadencePicker(model: model)
+					}
 				}
-			}
-			if model.values.isEmpty {
-				Text("No values yet.")
-					.foregroundStyle(.textSecondary)
-			} else {
-				ScrollView {
+				if model.values.isEmpty {
+					Text("No values yet.")
+						.foregroundStyle(.textSecondary)
+				} else {
 					GroupedRows {
 						ForEach(Array(model.values.reversed().enumerated()), id: \.element.id) { index, value in
 							if index > 0 { Divider().padding(.leading, Spacing.s4) }
@@ -180,20 +179,15 @@ struct ValueHistorySheet: View {
 						}
 					}
 				}
-				.frame(maxHeight: 360)
+				if let problem = model.problem {
+					ProblemNote(text: problem)
+				}
 			}
-			if let problem = model.problem {
-				ProblemNote(text: problem)
-			}
-			HStack {
-				Spacer()
-				Button("Done") { dismiss() }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-			}
+		} footer: {
+			Button("Done") { dismiss() }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
 		}
-		.padding(Spacing.s5)
-		.frame(width: 520)
 		.containerIdentifier("sheet.valueHistory")
 	}
 }
@@ -203,7 +197,7 @@ private struct ValueHistoryRow: View {
 	let format: MoneyFormat
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 2) {
+		VStack(alignment: .leading, spacing: Spacing.s0) {
 			HStack(spacing: Spacing.s3) {
 				Text(RegisterRow.full(value.date))
 					.frame(width: 110, alignment: .leading)
@@ -261,11 +255,7 @@ struct ValueBadge: View {
 	var body: some View {
 		Text(text)
 			.font(.text(.caption, weight: .medium))
-			.foregroundStyle(.textSecondary)
-			.padding(.horizontal, Spacing.s2)
-			.padding(.vertical, 2)
-			.background(Color.surfaceRaised, in: .capsule)
-			.overlay { Capsule().strokeBorder(Color.edgeControl) }
+			.foregroundStyle(Color.tone(.warning, .ink))
 			.accessibilityIdentifier("value.badge")
 	}
 }
@@ -273,34 +263,31 @@ struct ValueBadge: View {
 /// "Update values": every account past its update date in one sheet (VAL-12.4).
 struct UpdateAllValuesSheet: View {
 	let model: UpdateAllValuesModel
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Update values").font(.text(.title, weight: .semibold))
-			GroupedRows {
-				ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
-					if index > 0 { Divider().padding(.leading, Spacing.s4) }
-					UpdateAllValuesRow(row: row, last: model.lastLine(row))
+		TakeoverDialog("Update values") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				GroupedRows {
+					ForEach(Array(model.rows.enumerated()), id: \.element.id) { index, row in
+						if index > 0 { Divider().padding(.leading, Spacing.s4) }
+						UpdateAllValuesRow(row: row, last: model.lastLine(row))
+					}
+				}
+				if let problem = model.problem {
+					ProblemNote(text: problem).accessibilityIdentifier("updateValues.problem")
 				}
 			}
-			if let problem = model.problem {
-				ProblemNote(text: problem).accessibilityIdentifier("updateValues.problem")
-			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Save") { Task { if await model.save() { dismiss() } } }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.accessibilityIdentifier("updateValues.save")
-			}
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Save") { Task { if await model.save() { dismiss() } } }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("updateValues.save")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 560)
 		.task { if !model.hasLoaded { await model.load() } }
+		.tracksUnsavedEdits(model.rows.map { [$0.field.text, $0.skipped] as [AnyHashable] }, isReady: model.hasLoaded)
 		.containerIdentifier("sheet.updateValues")
 	}
 }
@@ -311,7 +298,7 @@ private struct UpdateAllValuesRow: View {
 
 	var body: some View {
 		HStack(spacing: Spacing.s3) {
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				Text(row.status.accountName).font(.text(.body, weight: .medium))
 				if let last {
 					Text(last)
@@ -325,7 +312,7 @@ private struct UpdateAllValuesRow: View {
 				.disabled(row.skipped)
 				.accessibilityLabel("Value today")
 			Toggle("Skip", isOn: $row.skipped)
-				.toggleStyle(.checkbox)
+				.toggleStyle(.checkbox).veritasToggle()
 				.accessibilityIdentifier("updateValues.skip.\(row.status.accountId)")
 		}
 		.padding(.horizontal, Spacing.s4)
@@ -338,18 +325,15 @@ private struct UpdateAllValuesRow: View {
 extension View {
 	/// VAL-3.4: Delete asks first, with the opening-value prompt or the VAL-2.7 line.
 	func confirmsValueDeletion(_ pending: Binding<(value: AssetValue, words: AssetValueDelete)?>, format: MoneyFormat, delete: @escaping (AssetValue) -> Void) -> some View {
-		confirmationDialog(
-			pending.wrappedValue.map { "Delete the value on \(RegisterRow.full($0.value.date))?" } ?? "",
-			isPresented: Binding(get: { pending.wrappedValue != nil }, set: { if !$0 { pending.wrappedValue = nil } }),
-			presenting: pending.wrappedValue
+		takeoverConfirm(
+			item: Binding(get: { pending.wrappedValue }, set: { pending.wrappedValue = $0 }),
+			title: { "Delete the value on \(RegisterRow.full($0.value.date))?" },
+			message: { found in
+				let words = [found.words.prompt, found.words.effect].compactMap(\.self)
+				return words.isEmpty ? nil : words.joined(separator: " ")
+			}
 		) { found in
 			Button("Delete Value", role: .destructive) { delete(found.value) }
-			Button("Cancel", role: .cancel) {}
-		} message: { found in
-			let words = [found.words.prompt, found.words.effect].compactMap(\.self)
-			if !words.isEmpty {
-				Text(words.joined(separator: " "))
-			}
 		}
 	}
 }

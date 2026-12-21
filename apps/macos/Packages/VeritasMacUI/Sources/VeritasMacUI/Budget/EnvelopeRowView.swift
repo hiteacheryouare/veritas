@@ -11,6 +11,7 @@ struct EnvelopeRowView: View {
 	let envelope: EnvelopeRow
 	let isIncome: Bool
 	let screen: BudgetScreenModel
+	let workspace: WorkspaceModel
 	let dense: Bool
 	let groupID: String
 	var months: [Month] = []
@@ -27,6 +28,7 @@ struct EnvelopeRowView: View {
 	@State private var snaps = 0
 	@State private var goalEditor: TurnIntoGoalModel?
 	@Environment(\.identities) private var identities
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
 
 	private var isSelected: Bool { screen.selection == envelope.id }
@@ -169,31 +171,38 @@ struct EnvelopeRowView: View {
 	private func presentations(_ content: some View) -> some View {
 		content
 			.popover(isPresented: $isEditingNote, arrowEdge: .trailing) {
-				NotePopover(screen: screen, envelope: envelope)
+				NotePopover(screen: screen, envelope: envelope, close: { isEditingNote = false })
 			}
 			.popover(isPresented: $isRenaming, arrowEdge: .bottom) {
-				NamePrompt(title: "Rename envelope", action: "Rename", name: envelope.name) { name in
+				NamePrompt(title: "Rename envelope", action: "Rename", name: envelope.name, close: { isRenaming = false }) { name in
 					await screen.renameEnvelope(envelope.id, to: name)
 				}
 			}
-			.confirmationDialog("Delete \(envelope.name)?", isPresented: Binding(get: { removal == .delete }, set: { if !$0 { removal = nil } })) {
-				Button("Delete", role: .destructive) { Task { await screen.delete(envelope.id) } }
-			} message: {
-				Text("It has no transactions or budget.")
+			.takeoverConfirm("Delete \(envelope.name)?", isPresented: Binding(get: { removal == .delete }, set: { if !$0 { removal = nil } }), message: "It has no transactions or budget.") {
+				Button("Delete", role: .destructive) {
+					Task {
+						if await screen.delete(envelope.id) {
+							toasts?.offerUndo("Deleted \(envelope.name)", in: workspace)
+						}
+					}
+				}
 			}
-			.alert(archiveTitle, isPresented: Binding(get: { isArchive }, set: { if !$0 { removal = nil } })) {
-				Button("Archive") { Task { await screen.archive(envelope.id) } }
-					.keyboardShortcut(.defaultAction)
+			.takeoverConfirm(archiveTitle, isPresented: Binding(get: { isArchive }, set: { if !$0 { removal = nil } }), message: archiveMessage) {
 				Button("Delete and Move History…", role: .destructive) { isMovingHistory = true }
-				Button("Cancel", role: .cancel) {}
-			} message: {
-				Text(archiveMessage)
+					.confirmSecondary()
+				Button("Archive") {
+					Task {
+						if await screen.archive(envelope.id) {
+							toasts?.offerUndo("Archived \(envelope.name)", in: workspace)
+						}
+					}
+				}
 			}
-			.sheet(isPresented: $isChoosingEmoji) {
+			.takeover(isPresented: $isChoosingEmoji, size: .small) {
 				CategoryEmojiSheet(model: screen.emojiEditor(for: envelope.id), name: envelope.name)
 			}
-			.sheet(item: $goalEditor) { TurnIntoGoalSheet(model: $0, name: envelope.name) }
-			.sheet(isPresented: $isMovingHistory) {
+			.takeover(item: $goalEditor, size: .medium) { TurnIntoGoalSheet(model: $0, name: envelope.name) }
+			.takeover(isPresented: $isMovingHistory, size: .medium) {
 				if case .archive(let transactions, let months, let taxBucket) = archivedHistory {
 					DeleteMovingHistorySheet(screen: screen, envelope: envelope, transactions: transactions, budgetedMonths: months, taxBucket: taxBucket)
 				}
@@ -231,7 +240,7 @@ struct EnvelopeRowView: View {
 	@ViewBuilder private func budgetedButton(_ amount: Int64, month: Month?, field: AmountFieldModel?) -> some View {
 		if let field {
 			if month == nil {
-				amountField(field).frame(width: 110, height: 26)
+				amountField(field).frame(width: 110, height: Size.control)
 			} else {
 				amountField(field).frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity).frame(height: dense ? 22 : 24)
 			}
@@ -294,7 +303,7 @@ struct EnvelopeRowView: View {
 			.disabled(screen.isReadOnly)
 			.help("Cover overspending")
 			.popover(isPresented: Binding(get: { coveringMonth == month }, set: { if !$0 { coveringMonth = nil } }), arrowEdge: .bottom) {
-				CoverPopover(screen: screen, envelope: row)
+				CoverPopover(screen: screen, envelope: row, close: { coveringMonth = nil })
 			}
 			.accessibilityIdentifier("envelope.\(envelope.id).\(month.firstDay.prefix(7)).cover")
 		} else {
@@ -315,7 +324,7 @@ struct EnvelopeRowView: View {
 			.disabled(screen.isReadOnly)
 			.help("Cover overspending")
 			.popover(isPresented: $isCovering, arrowEdge: .bottom) {
-				CoverPopover(screen: screen, envelope: envelope)
+				CoverPopover(screen: screen, envelope: envelope, close: { isCovering = false })
 			}
 			.accessibilityIdentifier("envelope.\(envelope.id).cover")
 		} else {
@@ -435,7 +444,7 @@ private struct EditPreview: View {
 				ProblemNote(text: problem)
 					.lineLimit(2)
 			} else if let preview = field.preview {
-				HStack(spacing: 4) {
+				HStack(spacing: Spacing.s1) {
 					Text("Return sets")
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)

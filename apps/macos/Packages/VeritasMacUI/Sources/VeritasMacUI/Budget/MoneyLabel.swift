@@ -26,11 +26,11 @@ struct AvailableLabel: View {
 	var showsWord = true
 
 	var body: some View {
-		HStack(spacing: 4) {
+		HStack(spacing: Spacing.s1) {
 			if let symbol = tone.symbol {
 				Image(systemName: symbol)
 					.imageScale(.small)
-					.font(.system(size: 10, weight: .semibold))
+					.font(.text(.caption, weight: .semibold))
 					.opacity(0.8)
 					.accessibilityHidden(true)
 			}

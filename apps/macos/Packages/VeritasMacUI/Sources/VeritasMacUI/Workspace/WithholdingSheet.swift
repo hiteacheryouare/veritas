@@ -9,41 +9,38 @@ struct WithholdingSheet: View {
 	let model: WithholdingModel
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s5) {
-			Text(model.title)
-				.font(.text(.title, weight: .semibold))
-				.fixedSize(horizontal: false, vertical: true)
-				.accessibilityIdentifier("withholding.title")
-			Explainer("Taxes and deductions came out of this paycheck. Assign moves budget from To Budget into their envelopes, up to what To Budget has.")
-			ViewThatFits(in: .vertical) {
-				rows
-				ScrollView { rows }
-			}
-			.frame(maxHeight: 320)
-			Text(model.toBudgetAfter)
-				.font(.text(.body))
-				.accessibilityIdentifier("withholding.toBudgetAfter")
-			if let notice = model.notice {
-				Text(notice)
-					.font(.text(.caption))
-					.foregroundStyle(.textSecondary)
+		TakeoverDialog("Assign withholding", onClose: { model.decline() }) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				Text(model.title)
+					.font(.text(.heading, weight: .semibold))
 					.fixedSize(horizontal: false, vertical: true)
-					.accessibilityIdentifier("withholding.notice")
+					.accessibilityIdentifier("withholding.title")
+				Explainer("Taxes and deductions came out of this paycheck. Assign moves budget from To Budget into their envelopes, up to what To Budget has.")
+				ViewThatFits(in: .vertical) {
+					rows
+					ScrollView { rows }
+				}
+				.frame(maxHeight: 320)
+				Text(model.toBudgetAfter)
+					.font(.text(.body))
+					.accessibilityIdentifier("withholding.toBudgetAfter")
+				if let notice = model.notice {
+					Text(notice)
+						.font(.text(.caption))
+						.foregroundStyle(.textSecondary)
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityIdentifier("withholding.notice")
+				}
 			}
-			HStack {
-				Spacer()
-				Button("Not now", role: .cancel) { model.decline() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("withholding.notNow")
-				Button("Assign") { Task { await model.assign() } }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.accessibilityIdentifier("withholding.assign")
-			}
+		} footer: {
+			Button("Not now", role: .cancel) { model.decline() }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("withholding.notNow")
+			Button("Assign") { Task { await model.assign() } }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("withholding.assign")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 480)
 		.containerIdentifier("sheet.withholding")
 	}
 

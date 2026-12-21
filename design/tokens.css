@@ -26,12 +26,9 @@
 	--color-text-tertiary: #5f5f68;
 	--color-text-paper: #23232a;
 
-	--color-accent: #23169c;
-	--color-accent-fill: #23169c;
-	--color-accent-soft: rgba(35, 22, 156, 0.1);
 	--color-surface-selected: rgba(20, 22, 30, 0.08);
+	--color-surface-scrim-opaque: rgba(0, 0, 0, 0.65);
 	--color-focus-ring: #23169c;
-	--color-text-on-accent: #f5f5f7;
 	--color-brand-secondary: #00688b;
 	--color-brand-secondary-fill: #007ea7;
 	--color-brand: #23169c;
@@ -43,9 +40,70 @@
 	--color-text-on-to-budget-done: #ffffff;
 	--color-shadow: rgba(0, 0, 0, 0.18);
 	--color-shadow-soft: rgba(0, 0, 0, 0.06);
-	--color-danger: #c30225;
 
 	--color-track: rgba(20, 22, 30, 0.08);
+
+	/* Tones: nine slots each (system.md §2). The accent block is the default, Amethyst. */
+	--color-accent-fill: #23169c;
+	--color-accent-on-fill: #f5f5f7;
+	--color-accent-ink: #23169c;
+	--color-accent-ink-strong: #23169c;
+	--color-accent-wash: #dad8eb;
+	--color-accent-wash-strong: #d8d6ea;
+	--color-accent-edge: #a09bd2;
+	--color-accent-ring: #23169c;
+	--color-accent-mark: #23169c;
+	--color-accent-soft: rgba(35, 22, 156, 0.1);
+
+	--color-info-fill: #007ea7;
+	--color-info-on-fill: #ffffff;
+	--color-info-ink: #00688b;
+	--color-info-ink-strong: #004a65;
+	--color-info-wash: #d6e5ed;
+	--color-info-wash-strong: #cfe1ea;
+	--color-info-edge: #92c4d6;
+	--color-info-ring: #00688b;
+	--color-info-mark: #007ea7;
+
+	--color-success-fill: #56e39f;
+	--color-success-on-fill: #16161c;
+	--color-success-ink: #036f46;
+	--color-success-ink-strong: #004f30;
+	--color-success-wash: #e0f1ec;
+	--color-success-wash-strong: #d7f0e6;
+	--color-success-edge: #b4edd3;
+	--color-success-ring: #036f46;
+	--color-success-mark: #036f46;
+
+	--color-warning-fill: #f5b700;
+	--color-warning-on-fill: #16161c;
+	--color-warning-ink: #7c5b02;
+	--color-warning-ink-strong: #5a4100;
+	--color-warning-wash: #f3ecd8;
+	--color-warning-wash-strong: #f3e8ca;
+	--color-warning-edge: #f4db94;
+	--color-warning-ring: #7c5b02;
+	--color-warning-mark: #7c5b02;
+
+	--color-danger-fill: #db162f;
+	--color-danger-on-fill: #f5f5f7;
+	--color-danger-ink: #c30225;
+	--color-danger-ink-strong: #900018;
+	--color-danger-wash: #f0d8de;
+	--color-danger-wash-strong: #f0d6dc;
+	--color-danger-edge: #e99ba6;
+	--color-danger-ring: #c30225;
+	--color-danger-mark: #db162f;
+
+	--color-neutral-fill: #6e6e78;
+	--color-neutral-on-fill: #f5f5f7;
+	--color-neutral-ink: #5d5d66;
+	--color-neutral-ink-strong: #44444d;
+	--color-neutral-wash: #e3e3e7;
+	--color-neutral-wash-strong: #dbdbdf;
+	--color-neutral-edge: #bebec4;
+	--color-neutral-ring: #5d5d66;
+	--color-neutral-mark: #6e6e78;
 
 	--color-money-available: #036f46;
 	--color-money-available-fill: #56e39f;
@@ -73,7 +131,8 @@
 	--color-chart-series-6: #9dbd37;
 
 	--shadow-window: 0 30px 80px rgba(20, 30, 50, 0.28), 0 4px 14px rgba(20, 30, 50, 0.14);
-	--shadow-sheet: 0 24px 60px rgba(20, 30, 50, 0.28), 0 0 0 1px rgba(20, 22, 30, 0.08);
+	--shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(20, 22, 30, 0.07);
+	--shadow-card: 0 2px 6px rgba(0, 0, 0, 0.06);
 	--shadow-popover: 0 8px 24px rgba(20, 30, 50, 0.16), 0 0 0 1px rgba(20, 22, 30, 0.08);
 	--shadow-control: 0 1px 3px rgba(20, 22, 30, 0.06);
 }
@@ -105,12 +164,9 @@
 	--color-text-tertiary: #afafb7;
 	--color-text-paper: #23232a;
 
-	--color-accent: #98acff;
-	--color-accent-fill: #3b2fc0;
-	--color-accent-soft: rgba(152, 172, 255, 0.14);
 	--color-surface-selected: rgba(240, 240, 250, 0.12);
+	--color-surface-scrim-opaque: rgba(0, 0, 0, 0.8);
 	--color-focus-ring: #98acff;
-	--color-text-on-accent: #f5f5f7;
 	--color-brand-secondary: #59bbe6;
 	--color-brand-secondary-fill: #007ea7;
 	--color-brand: #23169c;
@@ -122,9 +178,70 @@
 	--color-text-on-to-budget-done: #ffffff;
 	--color-shadow: rgba(0, 0, 0, 0.4);
 	--color-shadow-soft: rgba(0, 0, 0, 0.28);
-	--color-danger: #ff908a;
 
 	--color-track: rgba(240, 240, 250, 0.09);
+
+	/* Tones: nine slots each (system.md §2). The accent block is the default, Amethyst. */
+	--color-accent-fill: #3b2fc0;
+	--color-accent-on-fill: #f5f5f7;
+	--color-accent-ink: #98acff;
+	--color-accent-ink-strong: #d2dcff;
+	--color-accent-wash: #323545;
+	--color-accent-wash-strong: #393d53;
+	--color-accent-edge: #4f577a;
+	--color-accent-ring: #98acff;
+	--color-accent-mark: #98acff;
+	--color-accent-soft: rgba(152, 172, 255, 0.14);
+
+	--color-info-fill: #007ea7;
+	--color-info-on-fill: #ffffff;
+	--color-info-ink: #59bbe6;
+	--color-info-ink-strong: #ade4ff;
+	--color-info-wash: #273741;
+	--color-info-wash-strong: #2b414d;
+	--color-info-edge: #365d70;
+	--color-info-ring: #59bbe6;
+	--color-info-mark: #59bbe6;
+
+	--color-success-fill: #56e39f;
+	--color-success-on-fill: #16161c;
+	--color-success-ink: #56e39f;
+	--color-success-ink-strong: #6bf5b0;
+	--color-success-wash: #273e36;
+	--color-success-wash-strong: #2a493d;
+	--color-success-edge: #346d54;
+	--color-success-ring: #56e39f;
+	--color-success-mark: #56e39f;
+
+	--color-warning-fill: #f5b700;
+	--color-warning-on-fill: #16161c;
+	--color-warning-ink: #f5b700;
+	--color-warning-ink-strong: #ffd88b;
+	--color-warning-wash: #40361d;
+	--color-warning-wash-strong: #4d401b;
+	--color-warning-edge: #745b14;
+	--color-warning-ring: #f5b700;
+	--color-warning-mark: #f5b700;
+
+	--color-danger-fill: #db162f;
+	--color-danger-on-fill: #f5f5f7;
+	--color-danger-ink: #ff908a;
+	--color-danger-ink-strong: #ffd2ce;
+	--color-danger-wash: #423033;
+	--color-danger-wash-strong: #503739;
+	--color-danger-edge: #784c4c;
+	--color-danger-ring: #ff908a;
+	--color-danger-mark: #ff908a;
+
+	--color-neutral-fill: #6e6e78;
+	--color-neutral-on-fill: #f5f5f7;
+	--color-neutral-ink: #b0b0b9;
+	--color-neutral-ink-strong: #dbdbe5;
+	--color-neutral-wash: #35353a;
+	--color-neutral-wash-strong: #3e3e43;
+	--color-neutral-edge: #58585e;
+	--color-neutral-ring: #b0b0b9;
+	--color-neutral-mark: #b0b0b9;
 
 	--color-money-available: #56e39f;
 	--color-money-available-fill: #56e39f;
@@ -152,7 +269,8 @@
 	--color-chart-series-6: #8ead20;
 
 	--shadow-window: 0 30px 80px rgba(0, 0, 10, 0.55), 0 4px 14px rgba(0, 0, 10, 0.35);
-	--shadow-sheet: 0 24px 60px rgba(0, 0, 10, 0.6), 0 0 0 1px rgba(240, 240, 250, 0.1);
+	--shadow-dialog: 0 12px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(240, 240, 250, 0.06);
+	--shadow-card: 0 2px 6px rgba(0, 0, 0, 0.28);
 	--shadow-popover: 0 8px 24px rgba(0, 0, 10, 0.5), 0 0 0 1px rgba(240, 240, 250, 0.1);
 	--shadow-control: 0 1px 3px rgba(0, 0, 10, 0.3);
 }
@@ -169,8 +287,10 @@
 	--text-body: 13px;
 	--text-heading: 15px;
 	--text-title: 20px;
+	--text-headline: 28px;
 	--text-display: 40px;
 	--text-showcase: 64px;
+	--text-hero: 96px;
 
 	--line-tight: 1.15;
 	--line-body: 1.45;
@@ -180,6 +300,7 @@
 	--weight-semibold: 600;
 	--weight-bold: 700;
 
+	--space-0: 2px;
 	--space-1: 4px;
 	--space-2: 8px;
 	--space-3: 12px;
@@ -187,24 +308,37 @@
 	--space-5: 24px;
 	--space-6: 32px;
 	--space-7: 48px;
+	--space-8: 64px;
 
 	--size-row: 40px;
 	--size-row-dense: 24px;
-	--size-control: 32px;
-	--size-control-small: 26px;
+	--size-control-small: 24px;
+	--size-control: 28px;
+	--size-control-large: 36px;
 	--size-control-xl: 44px;
 	--size-sidebar: 252px;
-	--size-inspector: 340px;
-	--size-conversation: 680px;
 	--size-bar: 6px;
 	--size-ring: 52px;
 	--size-ring-large: 96px;
+	--size-symbol: 20px;
+	--size-dialog-confirm: 400px;
+	--size-dialog-small: 440px;
+	--size-dialog-medium: 560px;
+	--size-dialog-large: 800px;
+	--size-dialog-large-height: 540px;
+	--size-palette: 640px;
+	--size-inspector: 340px;
+	--size-conversation: 680px;
+	--size-onboarding-pane: 520px;
 	--size-budget-envelope-column: 220px;
 	--size-budget-month-column: 240px;
+	--size-budget-month-row: 32px;
+	--size-budget-month-header: 64px;
+	--size-budget-month-bar: 3px;
 
 	--radius-window: 24px;
 	--radius-panel: 18px;
-	--radius-sheet: 20px;
+	--radius-dialog: 20px;
 	--radius-section: 12px;
 	--radius-control: 8px;
 	--radius-field: 6px;
@@ -224,6 +358,10 @@
 	--duration-launch-draw-on: 1800ms;
 	--duration-highlight: 1400ms;
 	--duration-confetti: 1500ms;
+	--duration-fireworks: 2400ms;
+	--period-snowfall: 9000ms;
+	--delay-loading-line: 1200ms;
+	--period-loading-line: 3500ms;
 	--spring-settle: 320ms;
 	--spring-morph: 400ms;
 	--spring-push: 320ms;
@@ -251,5 +389,8 @@
 		--spring-push: 150ms;
 		--spring-turn: 150ms;
 		--spring-press: 0ms;
+		--duration-confetti: 0ms;
+		--duration-fireworks: 0ms;
+		--period-snowfall: 0ms;
 	}
 }

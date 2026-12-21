@@ -87,9 +87,9 @@ struct IncomeStep: View {
 			Text(OnboardingWords.Income.cadence)
 				.font(.text(.heading, weight: .semibold))
 				.padding(.top, Spacing.s4)
-			WrappingRows {
+			LazyVGrid(columns: answerColumns, alignment: .leading, spacing: Spacing.s2) {
 				ForEach(DepositCadence.allCases, id: \.self) { cadence in
-					AnswerChip(title: cadence.title, isSelected: flow.cadence == cadence, identifier: "onboarding.cadence.\(String(describing: cadence))") {
+					AnswerTile(cadence.title, isSelected: flow.cadence == cadence, identifier: "onboarding.cadence.\(String(describing: cadence))") {
 						flow.cadence = cadence
 					}
 				}
@@ -175,7 +175,7 @@ private struct AccountDraftRow: View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
 			HStack(spacing: Spacing.s3) {
 				Toggle("Use \(account.name)", isOn: $account.isOn)
-					.toggleStyle(.checkbox)
+					.toggleStyle(.checkbox).veritasToggle()
 					.labelsHidden()
 					.accessibilityIdentifier("onboarding.account.use")
 				TextField("Name", text: $account.name)
@@ -188,7 +188,7 @@ private struct AccountDraftRow: View {
 					.frame(width: 150)
 					.overlay {
 						if account.problem != nil {
-							RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.moneyOverspent)
+							RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.danger)
 						}
 					}
 					.accessibilityIdentifier("onboarding.account.balance")
@@ -223,9 +223,9 @@ struct EnvelopesStep: View {
 					Text(group.name)
 						.font(.text(.body, weight: .semibold))
 						.foregroundStyle(.textSecondary)
-					WrappingRows {
+					LazyVGrid(columns: answerColumns, alignment: .leading, spacing: Spacing.s2) {
 						ForEach(group.envelopes) { envelope in
-							AnswerChip(title: envelope.name, isSelected: envelope.isPicked, identifier: "onboarding.envelope.\(envelope.name)") {
+							AnswerTile(envelope.name, isSelected: envelope.isPicked, identifier: "onboarding.envelope.\(envelope.name)") {
 								flow.picks.toggle(envelope.id)
 							}
 						}

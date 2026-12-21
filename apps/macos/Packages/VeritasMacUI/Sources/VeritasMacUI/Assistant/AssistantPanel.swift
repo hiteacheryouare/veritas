@@ -257,7 +257,7 @@ private struct ComposerButton: View {
 	var body: some View {
 		Button(action: action) {
 			Image(systemName: systemImage)
-				.font(.system(size: 11, weight: .bold))
+				.font(.text(.caption, weight: .bold))
 				.foregroundStyle(isEnabled ? Color.textOnAccent : Color.textTertiary)
 				.frame(width: 24, height: 24)
 				.background(isEnabled ? Color.accentFill : Color.surfaceHover, in: Circle())
@@ -404,7 +404,7 @@ struct TypingDots: View {
 	}
 
 	private func dots(at time: TimeInterval?) -> some View {
-		HStack(spacing: 4) {
+		HStack(spacing: Spacing.s1) {
 			ForEach(0..<Self.count, id: \.self) { index in
 				Circle()
 					.fill(Color.textSecondary)

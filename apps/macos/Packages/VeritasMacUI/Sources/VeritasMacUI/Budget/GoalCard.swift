@@ -13,7 +13,7 @@ struct GoalCard: View {
 	var body: some View {
 		HStack(spacing: Spacing.s3) {
 			GoalRing(goal: goal, tone: words.tone, size: Size.ring, lineWidth: 5)
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				HStack(spacing: Spacing.s1) {
 					if let icon = GoalIcon(goal.icon) {
 						GoalIconView(icon: icon, size: 13)
@@ -52,7 +52,7 @@ struct GoalProgress: View {
 	let format: MoneyFormat
 
 	var body: some View {
-		HStack(spacing: 4) {
+		HStack(spacing: Spacing.s1) {
 			Text(format.wholeCurrency(goal.progressAmount)).font(.figures(.body, weight: .semibold))
 			Text("of")
 			Text(format.wholeCurrency(goal.target)).font(.figures(.body, weight: .semibold))

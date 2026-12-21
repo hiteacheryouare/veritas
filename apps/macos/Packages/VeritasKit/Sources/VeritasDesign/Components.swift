@@ -8,14 +8,13 @@ public struct CardSurface: ViewModifier {
 	let fill: Color
 	let radius: CGFloat
 	@Environment(\.colorSchemeContrast) private var contrast
-	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
 	public func body(content: Content) -> some View {
 		let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
 		content
 			.background {
 				shape.fill(fill)
-					.shadow(color: reduceTransparency ? .clear : Color.shadowSoft, radius: 6, y: 2)
+					.shadow(.card)
 			}
 			.overlay { shape.strokeBorder(contrast == .increased ? Color.textTertiary : Color.edgeGrouped) }
 	}
@@ -81,7 +80,7 @@ public struct SectionHeader<Accessory: View>: View {
 
 	public var body: some View {
 		HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				Text(title)
 					.font(.text(.heading, weight: .semibold))
 					.foregroundStyle(.textPrimary)
@@ -154,7 +153,7 @@ public extension View {
 		pickerStyle(.segmented)
 			.labelsHidden()
 			.fixedSize()
-			.tint(.accentFill)
+			.tint(Color.accentFill)
 	}
 }
 
@@ -162,37 +161,46 @@ public extension View {
 
 /// What a screen shows when it has nothing yet: a symbol in a soft accent
 /// circle, a short title, a line saying what fills it, and up to two actions.
+/// `titles` is a pool: one is picked per visit, and the message and actions never change.
 public struct EmptyState<Actions: View>: View {
 	let symbol: String
-	let title: String
-	let emoji: String?
+	let titles: [String]
 	let message: String?
+	let isFullWindow: Bool
 	let actions: Actions
+	@State private var pick = 0
 	@State private var hasAppeared = false
+
+	public init(titles: [String], symbol: String, message: String? = nil, fullWindow: Bool = false, @ViewBuilder actions: () -> Actions) {
+		self.titles = titles.isEmpty ? [""] : titles
+		self.symbol = symbol
+		self.message = message
+		isFullWindow = fullWindow
+		self.actions = actions()
+		_pick = State(initialValue: Int.random(in: 0..<max(titles.count, 1)))
+	}
 
 	/// `emoji` is drawn after the title and never spoken (design/interaction.md, Emoji).
 	public init(_ title: String, emoji: String? = nil, symbol: String, message: String? = nil, @ViewBuilder actions: () -> Actions) {
-		self.title = title
-		self.emoji = emoji
-		self.symbol = symbol
-		self.message = message
-		self.actions = actions()
+		self.init(titles: [emoji.map { "\(title) \($0)" } ?? title], symbol: symbol, message: message, actions: actions)
 	}
+
+	private var title: String { titles[min(pick, titles.count - 1)] }
 
 	public var body: some View {
 		VStack(spacing: Spacing.s3) {
 			Image(systemName: symbol)
-				.font(.system(size: 26, weight: .medium))
+				.font(.text(isFullWindow ? .headline : .title, weight: .medium))
 				.foregroundStyle(.accent)
-				.frame(width: 64, height: 64)
+				.frame(width: Spacing.s8, height: Spacing.s8)
 				.background(Color.accentSoft, in: .circle)
 				.scaleEffect(hasAppeared ? 1 : 0.85)
 				.accessibilityHidden(true)
-			Text(emoji.map { "\(title) \($0)" } ?? title)
-				.font(.text(.heading, weight: .semibold))
+			Text(title)
+				.font(.text(isFullWindow ? .headline : .heading, weight: .semibold))
 				.foregroundStyle(.textPrimary)
 				.multilineTextAlignment(.center)
-				.accessibilityLabel(title)
+				.accessibilityLabel(EmojiText.spoken(title))
 			if let message {
 				Text(message)
 					.font(.text(.body))
@@ -202,6 +210,7 @@ public struct EmptyState<Actions: View>: View {
 					.fixedSize(horizontal: false, vertical: true)
 			}
 			HStack(spacing: Spacing.s2) { actions }
+				.controlSize(.large)
 				.padding(.top, Spacing.s1)
 		}
 		.padding(Spacing.s6)
@@ -216,6 +225,55 @@ public struct EmptyState<Actions: View>: View {
 public extension EmptyState where Actions == EmptyView {
 	init(_ title: String, symbol: String, message: String? = nil) {
 		self.init(title, symbol: symbol, message: message) { EmptyView() }
+	}
+
+	init(titles: [String], symbol: String, message: String? = nil, fullWindow: Bool = false) {
+		self.init(titles: titles, symbol: symbol, message: message, fullWindow: fullWindow) { EmptyView() }
+	}
+}
+
+/// Emoji are drawn, never spoken.
+public enum EmojiText {
+	public static func spoken(_ text: String) -> String {
+		String(text.filter { character in
+			!character.unicodeScalars.contains { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0x238c) }
+		}).trimmingCharacters(in: .whitespaces)
+	}
+}
+
+// MARK: Loading line
+
+/// The line under a spinner once loading runs long: it fades in after
+/// `delay-loading-line` and changes every `period-loading-line`. With Reduce
+/// Motion the line swaps at once. It pauses while the window is inactive.
+public struct LoadingLine: View {
+	let pool: [String]
+	@State private var line: String?
+	@Environment(\.controlActiveState) private var activeState
+
+	public init(pool: [String]) {
+		self.pool = pool
+	}
+
+	public var body: some View {
+		Text(line ?? " ")
+			.font(.text(.caption))
+			.foregroundStyle(.textSecondary)
+			.id(line)
+			.motionTransition(.fade)
+			.shown(line != nil)
+			.accessibilityHidden(true)
+			.task(id: activeState == .inactive) {
+				guard activeState != .inactive, !pool.isEmpty else { return }
+				if line == nil {
+					try? await Task.sleep(for: .seconds(Motion.Duration.loadingLineDelay))
+				}
+				while !Task.isCancelled {
+					guard !Task.isCancelled else { return }
+					Motion.perform(.fast) { line = pool.filter { $0 != line }.randomElement() ?? pool[0] }
+					try? await Task.sleep(for: .seconds(Motion.Duration.loadingLinePeriod))
+				}
+			}
 	}
 }
 
@@ -272,7 +330,7 @@ public struct MoreOptions<Content: View>: View {
 			} label: {
 				HStack(spacing: Spacing.s1) {
 					Image(systemName: "chevron.right")
-						.font(.system(size: 10, weight: .semibold))
+						.imageScale(.small)
 						.rotationEffect(.degrees(isExpanded ? 90 : 0))
 						.accessibilityHidden(true)
 					Text(title)

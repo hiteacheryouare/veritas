@@ -63,15 +63,13 @@ struct SuggestionsPage: View {
 				}
 			}
 		}
-		.confirmationDialog(
-			MagicMoneyWords.removeQuestion,
-			isPresented: Binding(get: { model.removalRequest != nil }, set: { if !$0 { model.removalRequest = nil } }),
-			presenting: model.removalRequest
+		.takeoverConfirm(
+			item: $model.removalRequest,
+			title: { _ in MagicMoneyWords.removeQuestion },
+			message: { $0.title }
 		) { _ in
 			Button(MagicMoneyWords.remove, role: .destructive) { Task { await model.confirmRemoval() } }
 				.accessibilityIdentifier("suggestions.remove.confirm")
-		} message: { request in
-			Text(request.title)
 		}
 		.task(id: workspace.changeCount) {
 			await model.load()
@@ -110,7 +108,7 @@ struct SuggestionsPage: View {
 						.font(.text(.title, weight: .semibold))
 						.accessibilityAddTraits(.isHeader)
 					ForEach(detail.cards, id: \.changeId) { card in
-						ProposalCardView(model: model, card: card)
+						ProposalCardView(model: model, workspace: workspace, card: card)
 					}
 				}
 			}
@@ -152,6 +150,8 @@ private struct ProposalRow: View {
 
 private struct ProposalCardView: View {
 	let model: ProposalsModel
+	let workspace: WorkspaceModel
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	let card: ProposalCard
 
 	private var format: MoneyFormat { model.format }
@@ -268,12 +268,16 @@ private struct ProposalCardView: View {
 				.accessibilityIdentifier("suggestion.state.\(card.changeId)")
 		} else {
 			HStack {
-				Button(model.approveTitle(card)) { Task { await model.approve(card) } }
-					.buttonStyle(.primary)
+				Button(model.approveTitle(card)) {
+					Task {
+						if await model.approve(card) { toasts?.offerUndo("Approved the suggestion", in: workspace) }
+					}
+				}
+					.buttonStyle(.secondary)
 					.disabled(!model.canApprove(card))
 					.accessibilityIdentifier("suggestion.approve.\(card.changeId)")
 				Button(MagicMoneyWords.decline) { Task { await model.reject(card) } }
-					.buttonStyle(.secondary)
+					.buttonStyle(.ghost)
 					.accessibilityIdentifier("suggestion.decline.\(card.changeId)")
 			}
 		}

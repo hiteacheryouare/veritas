@@ -108,6 +108,7 @@ struct BudgetScreen: View {
 				.help("Add transaction (⌘N)")
 				.accessibilityIdentifier("budget.addTransaction")
 			}
+			.sharedBackgroundVisibility(.hidden)
 			ToolbarItem(placement: .primaryAction) {
 				if !screen.isTracking {
 					Button {
@@ -121,7 +122,7 @@ struct BudgetScreen: View {
 				}
 			}
 		}
-		.sheet(isPresented: $isMovingBudget, onDismiss: { movesFromToBudget = false }) {
+		.takeover(isPresented: $isMovingBudget, size: .medium, onDismiss: { movesFromToBudget = false }) {
 			MoveBudgetSheet(screen: screen, from: movesFromToBudget ? nil : screen.selection)
 		}
 		.task { await screen.open() }
@@ -166,7 +167,7 @@ struct BudgetScreen: View {
 			Section {
 				VStack(spacing: 0) {
 					ForEach(screen.groups, id: \.id) { group in
-						EnvelopeGroupView(group: group, screen: screen, dense: workspace.isDense, months: screen.months)
+						EnvelopeGroupView(group: group, screen: screen, workspace: workspace, dense: workspace.isDense, months: screen.months)
 					}
 				}
 				.cardSurface()
@@ -200,7 +201,7 @@ struct BudgetScreen: View {
 		.disabled(screen.isReadOnly)
 		.padding(.top, Spacing.s3)
 		.popover(isPresented: $isAddingGroup, arrowEdge: .bottom) {
-			NamePrompt(title: "New group", action: "Add group") { name in
+			NamePrompt(title: "New group", action: "Add group", close: { isAddingGroup = false }) { name in
 				await screen.createGroup(named: name)
 			}
 		}
@@ -276,7 +277,7 @@ struct BudgetScreen: View {
 
 	private func groups(_ sheet: BudgetMonth) -> some View {
 		ForEach(screen.groups, id: \.id) { group in
-			EnvelopeGroupView(group: group, screen: screen, dense: workspace.isDense)
+			EnvelopeGroupView(group: group, screen: screen, workspace: workspace, dense: workspace.isDense)
 		}
 	}
 
@@ -422,15 +423,7 @@ struct OldScaleNotice: View {
 	let dismiss: () async -> Void
 
 	var body: some View {
-		HStack(alignment: .firstTextBaseline, spacing: Spacing.s4) {
-			Text(text)
-				.font(.text(.caption))
-				.foregroundStyle(.textSecondary)
-				.fixedSize(horizontal: false, vertical: true)
-				.accessibilityIdentifier("oldScaleNotice")
-			Spacer(minLength: 0)
-			Button("Dismiss") { Task { await dismiss() } }
-				.accessibilityIdentifier("oldScaleNotice.dismiss")
-		}
+		Notice(.info, text, action: .init("Dismiss", identifier: "oldScaleNotice.dismiss") { Task { await dismiss() } })
+			.accessibilityIdentifier("oldScaleNotice")
 	}
 }

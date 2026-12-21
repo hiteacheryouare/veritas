@@ -25,7 +25,7 @@ struct HelloStep: View {
 					.foregroundStyle(.textOnBrandSecondary)
 				HStack(spacing: Spacing.s3) {
 					Button(OnboardingWords.Hello.start, action: advance)
-						.buttonStyle(SplashButtonStyle())
+						.buttonStyle(.secondary)
 						.keyboardShortcut(.defaultAction)
 						.accessibilityIdentifier("onboarding.continue")
 					Text(OnboardingWords.Hello.returnHint)
@@ -147,7 +147,7 @@ struct BankFileStep: View {
 				HStack(spacing: Spacing.s3) {
 					Text(OnboardingWords.BankFile.account)
 						.font(.text(.body))
-						.foregroundStyle(.textSecondary)
+						.foregroundStyle(.textOnBrandSecondary)
 					Picker(OnboardingWords.BankFile.account, selection: Binding(
 						get: { flow.bankFileTarget?.id ?? "" },
 						set: { flow.bankFileAccountID = $0 }

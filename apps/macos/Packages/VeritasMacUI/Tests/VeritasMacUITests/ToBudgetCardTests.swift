@@ -33,7 +33,7 @@ struct ToBudgetCardTests {
 		#expect(actions.assign.block == nil, "the stub has an overspent envelope")
 		#expect(actions.assign.fills.map(\.name).contains("Dining out"))
 		#expect(actions.fundGoals.block == .noGoalNeedsFunding)
-		try render(ToBudgetActionsPopover(screen: screen, moveToCategory: {}), named: "popover")
+		try render(ToBudgetActionsPopover(screen: screen, close: {}, moveToCategory: {}), named: "popover")
 		try render(
 			ToBudgetCard(sheet: try #require(screen.sheet), dense: false, screen: screen, moveToCategory: {}).frame(width: 900),
 			named: "card"
@@ -76,9 +76,9 @@ struct ToBudgetCardTests {
 		let (_, screen) = await openBudget()
 		let sheet = try #require(screen.sheet)
 		defer { AccentSelection.shared.choice = .default }
-		for choice in AccentChoice.allCases {
+		for choice in AccentChoice.samples {
 			AccentSelection.shared.choice = choice
-			try render(ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {}).frame(width: 900), named: "card-accent-\(choice.rawValue)")
+			try render(ToBudgetCard(sheet: sheet, dense: false, screen: screen, moveToCategory: {}).frame(width: 900), named: "card-accent-\(choice.id)")
 		}
 	}
 

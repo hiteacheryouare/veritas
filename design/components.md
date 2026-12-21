@@ -10,21 +10,21 @@ The rules behind these are in `system.md`. Veritas uses Apple's controls and sty
 |---|---|---|---|
 | `.primary` | `.glassProminent`, `.tint(accent.fill)` | Prominent glass in the accent, `accent.on-fill` label, semibold | The one action a view or dialog is for: Save, Add transaction, Import. One per view |
 | `.secondary` | `.glass` | Clear glass, `text-primary` label, medium | Every other button with a background: Cancel, Choose…, Back up now |
-| `.plain` | Veritas | `accent.ink` label, no fill; `accent.soft` on hover, `accent.wash-strong` pressed | Actions among content: Show all, Clear, a row's Paid. Replaces `.ghost` |
+| `.ghost` | Veritas | `accent.ink` label, no fill; `accent.soft` on hover, `accent.wash-strong` pressed | Actions among content: Show all, Clear, a row's Paid. Not `.plain`, which SwiftUI owns |
 | `.destructive` | `.glass` | Clear glass, `danger.ink` label | Delete, Discard, Remove, where a confirm follows |
 | `.destructiveProminent` | `.glassProminent`, `.tint(danger.fill)` | Prominent glass in red, `danger.on-fill` label | Only the confirming button of a danger confirm |
 | `.icon` | Toolbar: system glass. Content: Veritas | Symbol only; in content `text-secondary`, `surface-hover` on hover, `radius-field` | Row and header buttons: ⓘ, ×, + |
 | `.accentLink` | Veritas | `accent.ink`, no padding, 70% pressed | Inline links inside a sentence |
 
 - Glass kinds keep the system's border shape and press response. Veritas never draws a gradient, highlight, inner glow or shadow on a button.
-- Custom kinds (`.plain`, content `.icon`, `.accentLink`) spring to 97% on press (`press`) and tint on hover (`instant`).
-- No glass button inside a repeated row. Rows use `.plain` and `.icon`.
+- Custom kinds (`.ghost`, content `.icon`, `.accentLink`) spring to 97% on press (`press`) and tint on hover (`instant`).
+- No glass button inside a repeated row. Rows use `.ghost` and `.icon`.
 - Toolbars: items are the system's glass. The screen's primary action takes `.primary` and stands alone (`.sharedBackgroundVisibility(.hidden)`); related items group between `ToolbarSpacer(.fixed)`.
 - Disabled: system dimming on glass, 45% on custom kinds.
 
 Accessibility:
 - **Reduce Motion:** no press scale on custom kinds.
-- **Increase Contrast:** `.plain`, `.destructive` and `.accentLink` labels use `ink-strong`; custom kinds gain a 1 pt border in their ink; glass gets the system border.
+- **Increase Contrast:** `.ghost`, `.destructive` and `.accentLink` labels use `ink-strong`; custom kinds gain a 1 pt border in their ink; glass gets the system border.
 - **Reduce Transparency:** glass goes opaque on its own.
 - `ContrastTests` holds every label on its own background, hovered and pressed, for every accent.
 
@@ -75,6 +75,8 @@ Menus and context menus are the system's. Alerts and confirmations are not: they
 ## Takeover dialogs
 
 `.takeover(isPresented:, size: .small) { TakeoverDialog("Move money") { body } footer: { buttons } }` and `.takeoverConfirm(...)` for confirmations. Mounted once on the window (as Settings is today), so the blur covers the sidebar and page together. Replaces every `.sheet`, `.alert` and `.confirmationDialog` that Veritas draws.
+
+A confirm's actions take their look from their role: Cancel is secondary, a destructive action is prominent red, and anything else is primary. The last action takes Return. A confirm has one primary, so mark any other action `.confirmSecondary()` (Open Anyway beside Open Read-Only). `ComponentEnforcementTests` fails a confirm with two.
 
 | Size | Width | Height |
 |---|---|---|
@@ -127,7 +129,7 @@ The system keeps open and save panels, the quit-time prompt and permission promp
 
 ## Accent picker
 
-Settings › Appearance. Sixteen swatches in two rows of eight, 28 circles, `space-3` apart, each showing its fill; the selected one has a 2 pt `accent.ring` 2 pt outside. The preset's name under the grid in body. The Custom swatch opens the system `ColorPicker` (no opacity) and shows the derived fill and ink as a real `.primary` button, a `.plain` button and a link, in light and dark side by side. Hovering a swatch previews the window in it.
+Settings › Appearance. Sixteen swatches in two rows of eight, 28 circles, `space-3` apart, each showing its fill; the selected one has a 2 pt `accent.ring` 2 pt outside. The preset's name under the grid in body. The Custom swatch opens the system `ColorPicker` (no opacity) and shows the derived fill and ink as a real `.primary` button, a `.ghost` button and a link, in light and dark side by side. Hovering a swatch previews the window in it.
 
 ## More menus
 

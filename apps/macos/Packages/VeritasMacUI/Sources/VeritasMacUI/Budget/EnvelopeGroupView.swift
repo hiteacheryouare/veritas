@@ -7,6 +7,7 @@ import VeritasKit
 struct EnvelopeGroupView: View {
 	let group: EnvelopeGroup
 	let screen: BudgetScreenModel
+	let workspace: WorkspaceModel
 	let dense: Bool
 	/// Several months side by side, or none for the single-month screen.
 	var months: [Month] = []
@@ -26,15 +27,15 @@ struct EnvelopeGroupView: View {
 			.onTapGesture { toggle(all: NSEvent.modifierFlags.contains(.option)) }
 			.contextMenu { groupMenu }
 			.popover(isPresented: $isAdding, arrowEdge: .bottom) {
-				NamePrompt(title: "New envelope in \(group.name)", action: "Add envelope") { name in
+				NamePrompt(title: "New envelope in \(group.name)", action: "Add envelope", close: { isAdding = false }) { name in
 					await screen.createEnvelope(in: group.id, named: name)
 				}
 			}
 			.popover(isPresented: $isEditingNote, arrowEdge: .bottom) {
-				GroupNotePopover(screen: screen, group: group)
+				GroupNotePopover(screen: screen, group: group, close: { isEditingNote = false })
 			}
 			.popover(isPresented: $isRenaming, arrowEdge: .bottom) {
-				NamePrompt(title: "Rename group", action: "Rename", name: group.name) { name in
+				NamePrompt(title: "Rename group", action: "Rename", name: group.name, close: { isRenaming = false }) { name in
 					await screen.renameGroup(group.id, to: name)
 				}
 			}
@@ -77,7 +78,8 @@ struct EnvelopeGroupView: View {
 	private var title: some View {
 		HStack(spacing: Spacing.s2) {
 			Image(systemName: "chevron.down")
-				.font(.system(size: 9, weight: .semibold))
+				.imageScale(.small)
+				.font(.text(.caption, weight: .semibold))
 				.foregroundStyle(.textTertiary)
 				.rotationEffect(.degrees(isCollapsed ? -90 : 0))
 				.motion(.fast, value: isCollapsed)
@@ -159,7 +161,7 @@ struct EnvelopeGroupView: View {
 	@ViewBuilder private var rows: some View {
 		ForEach(group.envelopes, id: \.id) { envelope in
 			if isLedger { Divider() }
-			EnvelopeRowView(envelope: envelope, isIncome: group.isIncome, screen: screen, dense: dense, groupID: group.id, months: months)
+			EnvelopeRowView(envelope: envelope, isIncome: group.isIncome, screen: screen, workspace: workspace, dense: dense, groupID: group.id, months: months)
 			if !isLedger, envelope.id != group.envelopes.last?.id {
 				Divider().padding(.leading, Spacing.s4)
 			}

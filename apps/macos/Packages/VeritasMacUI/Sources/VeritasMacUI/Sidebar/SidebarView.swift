@@ -112,7 +112,7 @@ struct SidebarView: View {
 			}
 		}
 		.listStyle(.sidebar)
-		.sheet(item: $typing) { AccountTypeSheet(model: $0) }
+		.takeover(item: $typing, size: .medium) { AccountTypeSheet(model: $0) }
 		.background(NoSystemHighlight())
 		.task(id: PinnedKey(pins: model.pins, changeCount: model.changeCount, cardTitles: model.cardTitlesRevision, directory: model.overview?.document)) {
 			let items = await model.pinnedItems()

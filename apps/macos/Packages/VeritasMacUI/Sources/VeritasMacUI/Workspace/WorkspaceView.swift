@@ -5,10 +5,10 @@ import VeritasKit
 struct WorkspaceView: View {
 	@Bindable var model: WorkspaceModel
 	let tour: GuidedTour
-	@State private var paletteChoice: PaletteItem?
+	@Environment(TakeoverCenter.self) private var takeovers: TakeoverCenter?
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	@State private var conversation = AskConversation()
 	@Environment(AssistantSettings.self) private var assistant: AssistantSettings?
-	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
 	var body: some View {
 		NavigationSplitView {
@@ -20,9 +20,9 @@ struct WorkspaceView: View {
 		.disabled(model.isPageCovered)
 		.toolbar(model.wrappedStoryYear == nil ? .automatic : .hidden, for: .windowToolbar)
 		.environment(\.focusRequest, model.focusRequest)
-		.onChange(of: model.isSettingsShown) { _, shown in
+		.onChange(of: takeovers?.isActive) { _, active in
 			// The page is enabled again a turn later; ask for focus then.
-			if !shown { Task { @MainActor in model.focusRequest += 1 } }
+			if active == false { Task { @MainActor in model.focusRequest += 1 } }
 		}
 		.accessibilityHidden(model.isPageCovered)
 		.overlay {
@@ -32,20 +32,35 @@ struct WorkspaceView: View {
 					.motionTransition(.fade)
 			}
 		}
-		.blur(radius: model.isSettingsShown && !reduceTransparency ? Blur.scrim : 0)
-		.motion(.overlay, value: model.isSettingsShown)
+		.overlay(alignment: .top) { palette }
 		.onChange(of: model.overview?.document) {
 			model.isSettingsShown = false
+			model.isPaletteShown = false
 			model.closeWrappedStory()
 		}
-		.overlay {
-			SettingsPopup(model: model, isShown: model.isSettingsShown)
+		.takeover(isPresented: $model.isSettingsShown, size: .large) {
+			SettingsPopup(model: model)
 		}
-		.sheet(isPresented: $model.isPaletteShown, onDismiss: activatePaletteChoice) {
-			CommandPaletteView(index: model.paletteIndex, format: model.format) { item in
-				paletteChoice = item
-				model.isPaletteShown = false
+	}
+
+	@ViewBuilder private var palette: some View {
+		if model.isPaletteShown {
+			GeometryReader { proxy in
+				ZStack(alignment: .top) {
+					Color.clear
+						.contentShape(.rect)
+						.onTapGesture { model.isPaletteShown = false }
+					CommandPaletteView(index: model.paletteIndex, format: model.format) { item in
+						model.isPaletteShown = false
+						model.activate(item)
+					} close: {
+						model.isPaletteShown = false
+					}
+					.padding(.top, proxy.size.height * 0.2)
+				}
+				.frame(maxWidth: .infinity)
 			}
+			.motionTransition(.dialog)
 		}
 	}
 
@@ -55,6 +70,7 @@ struct WorkspaceView: View {
 				.id(pageID)
 				.motionTransition(pageTransition)
 				.onAppear { if !loadsOnArrival { Signposts.pageReady() } }
+				.contentMargins(.bottom, toasts?.current == nil ? 0 : Size.controlLarge + 2 * Spacing.s5, for: .scrollContent)
 		}
 		.motion(.pageIn, value: pageID)
 			.tourOverlay(tour, isOnStepScreen: model.destination == tour.destination)
@@ -65,7 +81,14 @@ struct WorkspaceView: View {
 			}
 			.safeAreaInset(edge: .top, spacing: 0) {
 				bannerStack
-					.motion(.settle, value: banners)
+			}
+			.overlay {
+				if let toasts {
+					ToastOverlay(center: toasts)
+				}
+			}
+			.onChange(of: model.stepCount) { _, step in
+				toasts?.clear(unlessTagged: step)
 			}
 			.navigationTitle(model.title(of: model.destination))
 			.environment(\.identities, model.identities)
@@ -109,86 +132,62 @@ struct WorkspaceView: View {
 
 	@ViewBuilder private var bannerStack: some View {
 		VStack(spacing: 0) {
-			if let notice = model.readOnlyNotice {
-				ReadOnlyBanner(notice: notice) { action in
+			NoticeStack(notices)
+		}
+	}
+
+	/// Every notice that applies now, each toned by what it means (design/system.md §5, Notices).
+	private var notices: [NoticeItem] {
+		var items: [NoticeItem] = []
+		if let notice = model.readOnlyNotice {
+			let action = notice.action.map { action in
+				Notice.Action(action.title) {
 					switch action {
 					case .showIntegrityReport: model.showIntegrityReport()
 					}
 				}
-				.motionTransition(.reveal)
 			}
-			if let notice = model.overview?.documentNotice {
-				documentBanner(notice)
-					.accessibilityIdentifier("documentBanner")
-					.motionTransition(.reveal)
-			}
-			if let problem = model.settings?.backup.lastProblem {
-				NoticeBanner(symbol: "exclamationmark.triangle", message: BackupWords.lastBackupFailed(problem), actionTitle: BackupWords.showSettings) {
-					model.go(to: .screen(.settings))
-				}
-				.accessibilityIdentifier("backupBanner")
-				.motionTransition(.reveal)
-			} else if let note = model.settings?.backup.lastNote {
-				NoticeBanner(symbol: "exclamationmark.triangle", message: note, actionTitle: BackupWords.showSettings) {
-					model.go(to: .screen(.settings))
-				}
-				.accessibilityIdentifier("backupBanner")
-				.motionTransition(.reveal)
-			}
-			if model.settings?.needsBackupFolder == true {
-				NoticeBanner(symbol: "externaldrive.badge.exclamationmark", message: BackupWords.folderBanner, actionTitle: BackupWords.folderBannerAction, actionIdentifier: "backupFolderBannerAction") {
-					chooseBackupFolder()
-				}
-				.accessibilityIdentifier("backupFolderBanner")
-				.motionTransition(.reveal)
-			}
-			if model.settings?.folderIsUnavailable == true {
-				NoticeBanner(symbol: "externaldrive.badge.xmark", message: BackupWords.folderUnavailable, actionTitle: BackupWords.folderBannerAction, actionIdentifier: "backupFolderUnavailableAction") {
-					chooseBackupFolder()
-				}
-				.accessibilityIdentifier("backupFolderUnavailableBanner")
-				.motionTransition(.reveal)
-			}
-			if let problem = model.overview?.scheduleProblem {
-				NoticeBanner(symbol: "calendar.badge.exclamationmark", message: "Bills didn't post today. \(problem)", actionTitle: "Show bills") {
-					model.go(to: .screen(.bills))
-				}
-				.accessibilityIdentifier("scheduleBanner")
-				.motionTransition(.reveal)
-			}
-			if let overview = model.overview, let problem = overview.snapshotProblem {
-				NoticeBanner(symbol: "clock.badge.exclamationmark", message: SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), actionTitle: "Show settings") {
-					model.go(to: .screen(.settings))
-				}
-				.accessibilityIdentifier("snapshotBanner")
-				.motionTransition(.reveal)
-			}
-			setupBanner
-			if let reminder = model.billReminder {
-				NoticeBanner(symbol: "calendar.badge.clock", message: reminder, actionTitle: "Show bills", actionIdentifier: "billReminder.show", action: {
-					model.go(to: .screen(.bills))
-					model.dismissBillReminder()
-				}, dismiss: { model.dismissBillReminder() })
-				.accessibilityIdentifier("billReminder")
-				.motionTransition(.reveal)
-			}
-			if let result = model.withholdingResult {
-				NoticeBanner(symbol: "checkmark.circle", message: result, actionTitle: "Undo", actionIdentifier: "withholdingUndo", action: { Task { await model.undoWithholding() } }, dismiss: { model.dismissWithholdingResult() })
-					.accessibilityIdentifier("withholdingResult")
-					.motionTransition(.reveal)
-			}
+			items.append(NoticeItem(id: "readOnlyBanner", kind: .warning, message: notice.message, action: action))
 		}
-	}
-
-	@ViewBuilder private func documentBanner(_ notice: DocumentNotice) -> some View {
-		let symbol = notice.stopsSaving ? "exclamationmark.octagon" : "exclamationmark.triangle"
-		if case .missing = notice {
-			NoticeBanner(symbol: symbol, message: notice.message, actionTitle: DocumentWords.saveElsewhere, actionIdentifier: "saveElsewhere") {
-				Task { await model.saveElsewhere() }
+		if let notice = model.overview?.documentNotice {
+			let action: Notice.Action? = if case .missing = notice {
+				Notice.Action(DocumentWords.saveElsewhere, identifier: "saveElsewhere") { Task { await model.saveElsewhere() } }
+			} else {
+				nil
 			}
-		} else {
-			NoticeBanner(symbol: symbol, message: notice.message)
+			items.append(NoticeItem(id: "documentBanner", kind: notice.stopsSaving ? .error : .warning, message: notice.message, action: action))
 		}
+		let showSettings = Notice.Action(BackupWords.showSettings) { model.go(to: .screen(.settings)) }
+		if let problem = model.settings?.backup.lastProblem {
+			items.append(NoticeItem(id: "backupBanner", kind: .error, message: BackupWords.lastBackupFailed(problem), action: showSettings))
+		} else if let note = model.settings?.backup.lastNote {
+			items.append(NoticeItem(id: "backupBanner", kind: .warning, message: note, action: showSettings))
+		}
+		if model.settings?.needsBackupFolder == true {
+			items.append(NoticeItem(id: "backupFolderBanner", kind: .warning, message: BackupWords.folderBanner, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderBannerAction", run: chooseBackupFolder)))
+		}
+		if model.settings?.folderIsUnavailable == true {
+			items.append(NoticeItem(id: "backupFolderUnavailableBanner", kind: .error, message: BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder)))
+		}
+		if let problem = model.overview?.scheduleProblem {
+			items.append(NoticeItem(id: "scheduleBanner", kind: .warning, message: "Bills didn't post today. \(problem)", action: Notice.Action("Show bills") { model.go(to: .screen(.bills)) }))
+		}
+		if let overview = model.overview, let problem = overview.snapshotProblem {
+			items.append(NoticeItem(id: "snapshotBanner", kind: .warning, message: SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), action: Notice.Action("Show settings") { model.go(to: .screen(.settings)) }))
+		}
+		if isSetupBannerShown {
+			items.append(NoticeItem(id: "setupBanner", kind: .action, message: OnboardingWords.Nudge.line, action: Notice.Action(OnboardingWords.Nudge.action) { Task { await model.startFinishingSetup() } }))
+		}
+		if let reminder = model.billReminder {
+			items.append(NoticeItem(id: "billReminder", kind: .info, message: reminder, action: Notice.Action("Show bills", identifier: "billReminder.show") {
+				model.go(to: .screen(.bills))
+				model.dismissBillReminder()
+			}, dismiss: { model.dismissBillReminder() }))
+		}
+		if let result = model.withholdingResult {
+			items.append(NoticeItem(id: "withholdingResult", kind: .success, message: result, action: Notice.Action("Undo", identifier: "withholdingUndo") { Task { await model.undoWithholding() } }, dismiss: { model.dismissWithholdingResult() }))
+		}
+		return items
 	}
 
 	private func chooseBackupFolder() {
@@ -196,21 +195,6 @@ struct WorkspaceView: View {
 			guard let folder = await BackupFolderPicker.choose() else { return }
 			await model.settings?.chooseFolderFromBanner(folder)
 		}
-	}
-
-	@ViewBuilder private var setupBanner: some View {
-		if model.isSetupPending, model.destination == .screen(.budget) {
-			NoticeBanner(symbol: "tray.and.arrow.down", message: OnboardingWords.Nudge.line, actionTitle: OnboardingWords.Nudge.action) {
-				Task { await model.startFinishingSetup() }
-			}
-			.accessibilityIdentifier("setupBanner")
-			.motionTransition(.reveal)
-		}
-	}
-
-	/// Which banners show, so the page below settles when one comes or goes.
-	private var banners: [Bool] {
-		[model.readOnly != nil, model.settings?.backup.lastProblem != nil, model.settings?.backup.lastNote != nil, model.settings?.needsBackupFolder == true, model.settings?.folderIsUnavailable == true, model.overview?.scheduleProblem != nil, model.overview?.snapshotProblem != nil, isSetupBannerShown, model.withholdingResult != nil]
 	}
 
 	/// The screen for the current destination.
@@ -263,14 +247,6 @@ struct WorkspaceView: View {
 		} else {
 			ScreenView(destination: model.destination, title: model.title(of: model.destination))
 		}
-	}
-
-	/// Runs after the palette has gone, so a command that opens a sheet
-	/// doesn't race the palette's own sheet off the window.
-	private func activatePaletteChoice() {
-		guard let item = paletteChoice else { return }
-		paletteChoice = nil
-		model.activate(item)
 	}
 }
 

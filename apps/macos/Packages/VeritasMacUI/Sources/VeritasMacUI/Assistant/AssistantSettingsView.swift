@@ -14,7 +14,7 @@ struct AssistantSettingsView: View {
 			GroupedRows {
 				LabeledRow(Self.toggleTitle) {
 					Toggle(Self.toggleTitle, isOn: $settings.isOn)
-						.toggleStyle(.switch)
+						.toggleStyle(.switch).veritasToggle()
 						.labelsHidden()
 						.disabled(!settings.canTurnOn)
 						.accessibilityIdentifier("settings.assistant")

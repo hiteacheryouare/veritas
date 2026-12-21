@@ -677,3 +677,7 @@ public extension BudgetSession {
 		throw FfiError.Invalid(message: "This session takes no proposals.")
 	}
 }
+
+extension ValueBelowZero: Identifiable {
+	public var id: String { "\(accountId) \(date) \(message)" }
+}

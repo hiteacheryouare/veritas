@@ -28,12 +28,12 @@ struct UpcomingRow: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			HStack(spacing: Spacing.s4) {
-				VStack(alignment: .leading, spacing: 1) {
+				VStack(alignment: .leading, spacing: Spacing.s0) {
 					Text(BillWords.day(item.date))
 						.font(.figures(.body, weight: .semibold))
 					Text(BillWords.status(item.status, isIncome: item.isIncome))
 						.font(.text(.caption))
-						.foregroundStyle(item.status == .missed ? AnyShapeStyle(.moneyOverspent) : AnyShapeStyle(.textSecondary))
+						.foregroundStyle(item.status == .missed ? AnyShapeStyle(.danger) : AnyShapeStyle(.textSecondary))
 				}
 				.frame(width: 76, alignment: .leading)
 				Text(name)
@@ -55,7 +55,7 @@ struct UpcomingRow: View {
 					.frame(width: 190, alignment: .trailing)
 					HStack(spacing: Spacing.s2) {
 						Button(BillWords.paid(isIncome: item.isIncome), action: openPay)
-							.buttonStyle(.secondary)
+							.buttonStyle(.ghost)
 							.controlSize(.small)
 							.accessibilityIdentifier("upcoming.\(item.billId).paid")
 						actions
@@ -80,9 +80,8 @@ struct UpcomingRow: View {
 		.accessibilityLabel("\(name), \(BillWords.day(item.date)), \(BillWords.status(item.status, isIncome: item.isIncome))")
 		.accessibilityAddTraits(isSelected ? .isSelected : [])
 		.accessibilityIdentifier("upcoming.\(item.billId)")
-		.confirmationDialog(BillWords.postTodayConfirm(item.date, isIncome: item.isIncome), isPresented: $confirmsPostToday, titleVisibility: .visible) {
+		.takeoverConfirm(BillWords.postTodayConfirm(item.date, isIncome: item.isIncome), isPresented: $confirmsPostToday) {
 			Button("Post today") { postToday() }
-			Button("Cancel", role: .cancel) {}
 		}
 	}
 

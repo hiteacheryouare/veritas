@@ -80,7 +80,7 @@ struct ToBudgetCard: View {
 			.buttonStyle(.plain)
 			.onHover { isHovering = $0 }
 			.popover(isPresented: $isShowingActions, arrowEdge: .bottom) {
-				ToBudgetActionsPopover(screen: screen, moveToCategory: {
+				ToBudgetActionsPopover(screen: screen, close: { isShowingActions = false }, moveToCategory: {
 					isShowingActions = false
 					moveToCategory()
 				})
@@ -132,7 +132,7 @@ struct ToBudgetCard: View {
 		VStack(alignment: .leading, spacing: dense ? Spacing.s1 : Spacing.s2) {
 			Text(ToBudgetWords.label(state))
 				.font(.text(dense ? .body : .heading, weight: .semibold))
-				.foregroundStyle(ink.opacity(0.85))
+				.foregroundStyle(ink)
 			HStack(spacing: Spacing.s2) {
 				Image(systemName: tone.symbol ?? "tray.and.arrow.down")
 					.font(.system(size: dense ? 18 : 30, weight: .semibold))
@@ -201,7 +201,7 @@ struct ToBudgetResultLine: View {
 				screen.dismissQuickResult()
 			} label: {
 				Image(systemName: "xmark")
-					.font(.system(size: 10, weight: .semibold))
+					.imageScale(.small)
 			}
 			.buttonStyle(.icon)
 			.help("Dismiss")
@@ -214,9 +214,9 @@ struct ToBudgetResultLine: View {
 /// can't (TB-1.3). Opening it writes nothing.
 struct ToBudgetActionsPopover: View {
 	let screen: BudgetScreenModel
+	let close: () -> Void
 	let moveToCategory: () -> Void
 	@State private var isHolding = false
-	@Environment(\.dismiss) private var dismiss
 
 	var body: some View {
 		// The two cross-fade in place and the size is never animated, as with
@@ -224,9 +224,9 @@ struct ToBudgetActionsPopover: View {
 		ZStack(alignment: .topLeading) {
 			Group {
 				if let action = screen.confirming, let actions = screen.toBudgetActions {
-					ToBudgetConfirm(screen: screen, action: action, plan: action == .assign ? actions.assign : actions.fundGoals)
+					ToBudgetConfirm(screen: screen, action: action, plan: action == .assign ? actions.assign : actions.fundGoals, close: close)
 				} else if isHolding, let actions = screen.toBudgetActions {
-					HoldPopover(screen: screen, toBudget: actions.hold.defaultAmount)
+					HoldPopover(screen: screen, toBudget: actions.hold.defaultAmount, close: close)
 				} else {
 					rows
 				}
@@ -250,7 +250,7 @@ struct ToBudgetActionsPopover: View {
 					isEnabled: actions.assign.block == nil && !readOnly,
 					id: "toBudget.assign"
 				) {
-					if !actions.assign.requiresConfirm { dismiss() }
+					if !actions.assign.requiresConfirm { close() }
 					Task { await screen.startQuickAction(.assign) }
 				}
 				ToBudgetActionRow(
@@ -262,7 +262,7 @@ struct ToBudgetActionsPopover: View {
 					isEnabled: actions.fundGoals.block == nil && !readOnly,
 					id: "toBudget.fundGoals"
 				) {
-					if !actions.fundGoals.requiresConfirm { dismiss() }
+					if !actions.fundGoals.requiresConfirm { close() }
 					Task { await screen.startQuickAction(.fundGoals) }
 				}
 				if actions.hold.offered {
@@ -292,7 +292,7 @@ struct ToBudgetActionsPopover: View {
 						isEnabled: !readOnly,
 						id: "toBudget.reset"
 					) {
-						dismiss()
+						close()
 						Task { await screen.resetHold() }
 					}
 				}
@@ -322,13 +322,13 @@ private struct ToBudgetConfirm: View {
 	let screen: BudgetScreenModel
 	let action: BudgetScreenModel.QuickAction
 	let plan: ToBudgetPlanView
-	@Environment(\.dismiss) private var dismiss
+	let close: () -> Void
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			Text(action == .assign ? "Assign to underfunded" : "Fund goals' monthly")
 				.font(.text(.heading, weight: .semibold))
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				ForEach(Array(plan.fills.enumerated()), id: \.offset) { _, fill in
 					HStack {
 						Text(fill.name)
@@ -353,7 +353,7 @@ private struct ToBudgetConfirm: View {
 					.buttonStyle(.secondary)
 					.accessibilityIdentifier("toBudget.confirm.back")
 				Button(action == .assign ? "Assign" : "Fund goals") {
-					dismiss()
+					close()
 					Task { await screen.confirmQuickAction() }
 				}
 				.buttonStyle(.primary)
@@ -384,7 +384,7 @@ private struct ToBudgetActionRow: View {
 		VStack(alignment: .leading, spacing: Spacing.s1) {
 			HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 				Button(action: action) {
-					VStack(alignment: .leading, spacing: 2) {
+					VStack(alignment: .leading, spacing: Spacing.s0) {
 						Text(title)
 							.font(.text(.body, weight: .semibold))
 							.foregroundStyle(isEnabled ? .textPrimary : .textTertiary)
@@ -409,7 +409,7 @@ private struct ToBudgetActionRow: View {
 						showsList.toggle()
 					} label: {
 						Image(systemName: showsList ? "chevron.up" : "chevron.down")
-							.font(.system(size: 10, weight: .semibold))
+							.imageScale(.small)
 					}
 					.buttonStyle(.icon)
 					.help(showsList ? "Hide the list" : "Show the list")
@@ -417,7 +417,7 @@ private struct ToBudgetActionRow: View {
 				}
 			}
 			if showsList {
-				VStack(alignment: .leading, spacing: 2) {
+				VStack(alignment: .leading, spacing: Spacing.s0) {
 					ForEach(Array(fills.enumerated()), id: \.offset) { _, fill in
 						HStack(alignment: .firstTextBaseline) {
 							VStack(alignment: .leading, spacing: 0) {

@@ -106,7 +106,7 @@ final class FocusingTextField: NSTextField {
 	/// The system's focus ring can't take the accent, so the field draws its own.
 	func refreshBorder() {
 		layer?.borderWidth = hasProblem ? 1.5 : (isFocused ? 2 : 0)
-		layer?.borderColor = (hasProblem ? ColorToken.moneyOverspent.nsColor : ColorToken.focusRing.nsColor).cgColor
+		layer?.borderColor = (hasProblem ? ColorToken.danger.nsColor : ColorToken.focusRing.nsColor).cgColor
 	}
 
 	override func becomeFirstResponder() -> Bool {

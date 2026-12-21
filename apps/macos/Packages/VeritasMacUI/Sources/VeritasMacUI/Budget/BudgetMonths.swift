@@ -7,9 +7,9 @@ import VeritasKit
 enum MonthsLayout {
 	static let nameColumn = Size.budgetEnvelopeColumn
 	static let monthColumn = Size.budgetMonthColumn
-	static let row: CGFloat = 32
-	static let bar: CGFloat = 3
-	static let header: CGFloat = 64
+	static let row = Size.budgetMonthRow
+	static let bar = Size.budgetMonthBar
+	static let header = Size.budgetMonthHeader
 
 	/// Budgeted, Spent and Available split a month 30/30/40: Available also carries its state icon.
 	static func shares(showsSpent: Bool) -> [CGFloat] {
@@ -185,7 +185,7 @@ struct MonthHead: View {
 		}
 		.buttonStyle(.plain)
 		.popover(isPresented: $isShowingActions, arrowEdge: .bottom) {
-			ToBudgetActionsPopover(screen: screen, moveToCategory: {
+			ToBudgetActionsPopover(screen: screen, close: { isShowingActions = false }, moveToCategory: {
 				isShowingActions = false
 				moveToCategory()
 			})

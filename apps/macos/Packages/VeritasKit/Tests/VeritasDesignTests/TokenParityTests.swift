@@ -11,22 +11,27 @@ struct TokenParityTests {
 		"color-desktop-1", "color-desktop-2",
 		"font-text", "font-display", "font-figures", "font-mono", "font-paper",
 		"weight-regular", "weight-medium", "weight-semibold", "weight-bold",
-		"shadow-window", "shadow-sheet", "shadow-popover", "shadow-control"
+		"shadow-window", "shadow-popover", "shadow-control"
 	]
 
 	static let metrics: [String: CGFloat] = [
-		"space-1": Spacing.s1, "space-2": Spacing.s2, "space-3": Spacing.s3, "space-4": Spacing.s4,
-		"space-5": Spacing.s5, "space-6": Spacing.s6, "space-7": Spacing.s7,
+		"space-0": Spacing.s0, "space-1": Spacing.s1, "space-2": Spacing.s2, "space-3": Spacing.s3, "space-4": Spacing.s4,
+		"space-5": Spacing.s5, "space-6": Spacing.s6, "space-7": Spacing.s7, "space-8": Spacing.s8,
 		"size-row": Size.row, "size-row-dense": Size.rowDense, "size-control": Size.control,
-		"size-control-small": Size.controlSmall, "size-control-xl": Size.controlXL, "size-sidebar": Size.sidebar, "size-inspector": Size.inspector, "size-conversation": Size.conversation, "size-bar": Size.bar,
-		"size-ring": Size.ring, "size-ring-large": Size.ringLarge,
+		"size-control-small": Size.controlSmall, "size-control-large": Size.controlLarge, "size-control-xl": Size.controlXL,
+		"size-sidebar": Size.sidebar, "size-bar": Size.bar,
+		"size-ring": Size.ring, "size-ring-large": Size.ringLarge, "size-symbol": Size.symbol,
+		"size-dialog-confirm": Size.dialogConfirm, "size-dialog-small": Size.dialogSmall, "size-dialog-medium": Size.dialogMedium,
+		"size-dialog-large": Size.dialogLarge, "size-dialog-large-height": Size.dialogLargeHeight, "size-palette": Size.palette,
+		"size-inspector": Size.inspector, "size-conversation": Size.conversation, "size-onboarding-pane": Size.onboardingPane,
 		"size-budget-envelope-column": Size.budgetEnvelopeColumn, "size-budget-month-column": Size.budgetMonthColumn,
-		"radius-window": Radius.window, "radius-panel": Radius.panel, "radius-sheet": Radius.sheet,
+		"size-budget-month-row": Size.budgetMonthRow, "size-budget-month-header": Size.budgetMonthHeader, "size-budget-month-bar": Size.budgetMonthBar,
+		"radius-window": Radius.window, "radius-panel": Radius.panel, "radius-dialog": Radius.dialog,
 		"radius-section": Radius.section, "radius-control": Radius.control, "radius-field": Radius.field,
 		"radius-bar": Radius.bar, "blur-scrim": Blur.scrim,
 		"text-caption": TextSize.caption.rawValue, "text-body": TextSize.body.rawValue,
-		"text-heading": TextSize.heading.rawValue, "text-title": TextSize.title.rawValue,
-		"text-display": TextSize.display.rawValue, "text-showcase": TextSize.showcase.rawValue
+		"text-heading": TextSize.heading.rawValue, "text-title": TextSize.title.rawValue, "text-headline": TextSize.headline.rawValue,
+		"text-display": TextSize.display.rawValue, "text-showcase": TextSize.showcase.rawValue, "text-hero": TextSize.hero.rawValue
 	]
 
 	/// Each motion token and the motion whose duration it mirrors, normally and with Reduce Motion.
@@ -37,7 +42,8 @@ struct TokenParityTests {
 	]
 
 	static let otherMirrored: Set<String> = Set(motions.keys).union([
-		"delay-page", "duration-stage", "duration-highlight", "duration-confetti", "easing-standard", "easing-exit", "easing-overlay", "line-tight", "line-body"
+		"delay-page", "duration-stage", "duration-highlight", "duration-confetti", "easing-standard", "easing-exit", "easing-overlay", "line-tight", "line-body",
+		"duration-fireworks", "period-snowfall", "delay-loading-line", "period-loading-line", "shadow-card", "shadow-dialog"
 	])
 
 	let css: String
@@ -96,9 +102,27 @@ struct TokenParityTests {
 		#expect(value("duration-story") == milliseconds(Motion.Duration.story))
 		#expect(value("duration-highlight") == milliseconds(Motion.Duration.highlight))
 		#expect(value("duration-confetti") == milliseconds(Motion.Duration.confetti))
+		#expect(value("duration-fireworks") == milliseconds(Motion.Duration.fireworks))
+		#expect(value("period-snowfall") == milliseconds(Motion.Duration.snowfall))
+		#expect(value("delay-loading-line") == milliseconds(Motion.Duration.loadingLineDelay))
+		#expect(value("period-loading-line") == milliseconds(Motion.Duration.loadingLinePeriod))
 		#expect(value("easing-standard") == bezier(.standard))
 		#expect(value("easing-exit") == bezier(.exit))
 		#expect(value("easing-overlay") == bezier(.overlay))
+	}
+
+	@Test func shadowsMatch() throws {
+		let light = try block(from: ":root,", to: "[data-theme=\"dark\"]")
+		let dark = try block(from: "[data-theme=\"dark\"]", to: ":root {")
+		for (name, shadow) in [("card", Shadow.card), ("dialog", Shadow.dialog)] {
+			for (text, expected) in [(light, shadow.color.light), (dark, shadow.color.dark)] {
+				let declared = try #require(value("shadow-\(name)", in: text))
+				let match = try #require(declared.firstMatch(of: /0 (\d+)px (\d+)px (rgba\([^)]*\))/))
+				#expect(CGFloat(Int(match.1) ?? -1) == shadow.y, "--shadow-\(name) offset")
+				#expect(CGFloat(Int(match.2) ?? -1) == shadow.radius, "--shadow-\(name) blur")
+				#expect(rgba(String(match.3)) == expected, "--shadow-\(name) color")
+			}
+		}
 	}
 
 	private func milliseconds(_ seconds: Double) -> String {
@@ -170,7 +194,7 @@ struct AccentAssetParityTests {
 			}
 			byAppearance[isDark ? "dark" : "light"] = RGBA(channel("red") << 16 | channel("green") << 8 | channel("blue"))
 		}
-		#expect(byAppearance["light"] == ColorToken.accent.light)
-		#expect(byAppearance["dark"] == ColorToken.accent.dark)
+		#expect(byAppearance["light"] == AccentPalette.amethyst.ink.light)
+		#expect(byAppearance["dark"] == AccentPalette.amethyst.ink.dark)
 	}
 }

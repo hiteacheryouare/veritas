@@ -32,7 +32,7 @@ struct BillList: View {
 				SectionTitle(title)
 			}
 			if bills.isEmpty {
-				EmptyState("No bills yet", emoji: "🧾", symbol: "calendar", message: "Rent, subscriptions, a paycheck: add what repeats and it shows here with its next due date.") {
+				EmptyState(titles: DelightWords.Empty.billsTitles, symbol: "calendar", message: DelightWords.Empty.billsMessage) {
 					Button("New bill") { model.startNew() }
 						.buttonStyle(.primary)
 						.controlSize(.large)
@@ -137,7 +137,7 @@ private struct BillRow: View {
 							.lineLimit(1)
 					} else {
 						Button("Resume") { Task { await model.resume(bill.id) } }
-							.buttonStyle(.secondary)
+							.buttonStyle(.ghost)
 							.controlSize(.small)
 							.disabled(model.isReadOnly)
 							.accessibilityIdentifier("bill.\(bill.id).resume")
@@ -224,9 +224,10 @@ struct EndedBills: View {
 			Button {
 				Motion.perform(.fast) { isExpanded.toggle() }
 			} label: {
-				HStack(spacing: 5) {
+				HStack(spacing: Spacing.s1) {
 					Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-						.font(.system(size: 10, weight: .semibold))
+						.imageScale(.small)
+						.font(.text(.caption, weight: .semibold))
 						.foregroundStyle(.textTertiary)
 						.frame(width: 12)
 					SectionTitle("Ended")

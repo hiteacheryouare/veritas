@@ -93,8 +93,9 @@ public final class ProposalsModel {
 		await load()
 	}
 
-	public func approve(_ card: ProposalCard) async {
-		guard let proposalId = selectedID else { return }
+	@discardableResult
+	public func approve(_ card: ProposalCard) async -> Bool {
+		guard let proposalId = selectedID else { return false }
 		problem = nil
 		let applyAnyway = confirming.contains(card.changeId)
 		let picks = picks
@@ -108,8 +109,10 @@ public final class ProposalsModel {
 				)
 			}
 		)
+		var applied = false
 		switch answer {
 		case .applied:
+			applied = true
 			confirming.remove(card.changeId)
 			changedNotices[card.changeId] = nil
 		case .changed(let fresh, let message):
@@ -123,6 +126,7 @@ public final class ProposalsModel {
 			break
 		}
 		await load()
+		return applied
 	}
 
 	public func reject(_ card: ProposalCard) async {

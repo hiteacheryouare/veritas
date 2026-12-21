@@ -17,7 +17,7 @@ struct VeritasCommands: Commands {
 
 	/// ⌘← and ⌘→ step the month wherever focus is in the window, except in a
 	/// text field, where they move the caret to the line's ends as usual, and
-	/// in a sheet, which is about something else.
+	/// under a dialog, which is about something else.
 	private func step(back: Bool) {
 		let window = NSApp.keyWindow
 		// A field that just closed can leave its detached editor as first
@@ -26,7 +26,7 @@ struct VeritasCommands: Commands {
 			if back { editor.moveToLeftEndOfLine(nil) } else { editor.moveToRightEndOfLine(nil) }
 			return
 		}
-		guard window?.sheetParent == nil else { return }
+		guard window?.sheetParent == nil, !pageCovered else { return }
 		if back { budgetMonths?.previous() } else { budgetMonths?.next() }
 	}
 
@@ -46,7 +46,7 @@ struct VeritasCommands: Commands {
 		CommandGroup(replacing: .appSettings) {
 			Button("Settings…") { model?.go(to: .screen(.settings)) }
 				.keyboardShortcut(",")
-				.disabled(!isOpen || isOnboarding)
+				.disabled(!isOpen || isOnboarding || model?.isTakeoverShown == true)
 		}
 		CommandGroup(replacing: .newItem) {
 			Button("New Budget…") { model?.startNewBudget() }
@@ -142,10 +142,10 @@ struct VeritasCommands: Commands {
 		CommandGroup(replacing: .undoRedo) {
 			Button(fieldUndo.undoTitle ?? model?.undoMenuTitle ?? UndoMenuTitle.undo(nil)) { undo(redo: false) }
 				.keyboardShortcut("z")
-				.disabled((fieldUndo.undoTitle == nil && (model?.canUndo != true || isOnboarding)) || storyOpen)
+				.disabled((fieldUndo.undoTitle == nil && (model?.canUndo != true || isOnboarding || model?.isTakeoverShown == true)) || storyOpen)
 			Button(fieldUndo.redoTitle ?? model?.redoMenuTitle ?? UndoMenuTitle.redo(nil)) { undo(redo: true) }
 				.keyboardShortcut("z", modifiers: [.command, .shift])
-				.disabled((fieldUndo.redoTitle == nil && (model?.canRedo != true || isOnboarding)) || storyOpen)
+				.disabled((fieldUndo.redoTitle == nil && (model?.canRedo != true || isOnboarding || model?.isTakeoverShown == true)) || storyOpen)
 		}
 		CommandGroup(after: .pasteboard) {
 			Divider()
@@ -212,12 +212,12 @@ struct VeritasCommands: Commands {
 		}
 		CommandGroup(after: .help) {
 			Button("Replay the Budgeting Lesson") { model?.replayLesson() }
-				.disabled(model == nil || isOnboarding || model?.phase == .working)
+				.disabled(model == nil || isOnboarding || model?.phase == .working || model?.isTakeoverShown == true)
 			Button("Show the Tour Again") {
 				guard let model, let tour else { return }
 				Task { tour.replay(await model.tourBudget()) }
 			}
-			.disabled(!isOpen || tour == nil || storyOpen || isOnboarding)
+			.disabled(!isOpen || tour == nil || storyOpen || isOnboarding || model?.isTakeoverShown == true)
 			if let article = LearnArticle.zeroSumBudgeting {
 				Link(LearnArticle.linkTitle, destination: article)
 			}
@@ -225,13 +225,13 @@ struct VeritasCommands: Commands {
 		CommandMenu("Budget") {
 			Menu("Goal") {
 				Button("Close Goal…") { goalActions?.close?() }
-					.disabled(goalActions?.close == nil)
+					.disabled(goalActions?.close == nil || pageCovered)
 				Button("Change Target…") { goalActions?.changeTarget?() }
-					.disabled(goalActions?.changeTarget == nil)
+					.disabled(goalActions?.changeTarget == nil || pageCovered)
 				Button("Change Icon…") { goalActions?.changeIcon?() }
-					.disabled(goalActions?.changeIcon == nil)
+					.disabled(goalActions?.changeIcon == nil || pageCovered)
 				Button("Reopen Goal") { goalActions?.reopen?() }
-					.disabled(goalActions?.reopen == nil)
+					.disabled(goalActions?.reopen == nil || pageCovered)
 			}
 			Divider()
 			Button("Check Budget for Problems…") { model?.showIntegrityReport() }
@@ -266,7 +266,7 @@ struct VeritasCommands: Commands {
 				.disabled(!isOpen || pageCovered)
 			Divider()
 			Button(MagicMoneyWords.settingsMenu) { model?.showSettings(target: "assistant.toggle") }
-				.disabled(!isOpen || isOnboarding)
+				.disabled(!isOpen || isOnboarding || model?.isTakeoverShown == true)
 		}
 	}
 

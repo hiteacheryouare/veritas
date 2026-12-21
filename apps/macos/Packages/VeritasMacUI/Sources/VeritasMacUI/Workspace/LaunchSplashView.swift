@@ -10,7 +10,7 @@ import VeritasKit
 struct LaunchSplashView: View {
 	/// The lockup the logo lands on, in global coordinates.
 	enum Landing: Equatable {
-		/// On the brand gradient, so the backdrop stays.
+		/// On the empty state's brand surface; the gradient fades into it.
 		case emptyState(CGRect)
 		/// In the sidebar, in the accent color, as the budget fades in.
 		case sidebar(CGRect)
@@ -145,12 +145,6 @@ struct LaunchSplashView: View {
 		return max(min(byWidth, byHeight), 1)
 	}
 
-	/// The empty state sits on the same gradient, so landing there keeps it;
-	/// everything else fades it out around the logo.
-	static func keepsBackdrop(_ landing: Landing?, moves: Bool) -> Bool {
-		if case .emptyState = landing, moves { true } else { false }
-	}
-
 	/// The cap height of a lockup that fills the landing.
 	static func landingCapHeight(_ target: CGRect?) -> CGFloat? {
 		guard let target, target.width > 0 else { return nil }
@@ -210,7 +204,7 @@ struct LaunchSplashView: View {
 			white: (1 - recolors) * (1 - smallCoin),
 			accent: recolors * (1 - smallCoin),
 			smallCoin: smallCoin,
-			backdrop: keepsBackdrop(landing, moves: moves) ? 1 : 1 - handoff,
+			backdrop: 1 - handoff,
 			opacity: lands ? 1 : 1 - handoff
 		)
 	}

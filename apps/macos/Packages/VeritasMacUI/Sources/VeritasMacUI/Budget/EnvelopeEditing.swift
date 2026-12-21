@@ -8,12 +8,13 @@ struct NamePrompt: View {
 	let title: String
 	let action: String
 	let commit: (String) async -> Bool
+	let close: () -> Void
 	@State private var name: String
-	@Environment(\.dismiss) private var dismiss
 
-	init(title: String, action: String, name: String = "", commit: @escaping (String) async -> Bool) {
+	init(title: String, action: String, name: String = "", close: @escaping () -> Void, commit: @escaping (String) async -> Bool) {
 		self.title = title
 		self.action = action
+		self.close = close
 		self.commit = commit
 		_name = State(initialValue: name)
 	}
@@ -29,7 +30,7 @@ struct NamePrompt: View {
 				.accessibilityIdentifier("namePrompt.name")
 			HStack {
 				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
+				Button("Cancel", role: .cancel, action: close)
 					.buttonStyle(.secondary)
 					.keyboardShortcut(.cancelAction)
 				Button(action, action: save)
@@ -47,7 +48,7 @@ struct NamePrompt: View {
 		let trimmed = name.trimmingCharacters(in: .whitespaces)
 		guard !trimmed.isEmpty else { return }
 		Task {
-			if await commit(trimmed) { dismiss() }
+			if await commit(trimmed) { close() }
 		}
 	}
 }
@@ -63,12 +64,11 @@ struct DeleteMovingHistorySheet: View {
 	@State private var destination: String?
 	@State private var destinationBucket: (id: String, bucket: String?)?
 	@State private var understood = false
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Delete \(envelope.name) and move its history?")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Delete \(envelope.name) and move its history?") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 			Text("Its \(Self.count(transactions, "transaction")) and its budget in \(Self.count(budgetedMonths, "month")) move to the envelope you choose.")
 				.fixedSize(horizontal: false, vertical: true)
 			GroupedRows {
@@ -85,31 +85,27 @@ struct DeleteMovingHistorySheet: View {
 				}
 			}
 			if let warning = taxWarning {
-				Label(warning, systemImage: "exclamationmark.triangle")
-					.foregroundStyle(.textSecondary)
-					.fixedSize(horizontal: false, vertical: true)
+				Notice(.warning, warning)
 					.accessibilityIdentifier("deleteMoving.taxWarning")
 			}
 			Toggle("Delete \(envelope.name) for good", isOn: $understood)
-				.toggleStyle(.checkbox)
+				.toggleStyle(.checkbox).veritasToggle()
 				.accessibilityIdentifier("deleteMoving.understood")
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Delete and move history", role: .destructive) {
-					guard let destination else { return }
-					Task {
-						if await screen.delete(envelope.id, movingHistoryTo: destination) { dismiss() }
-					}
-				}
-				.disabled(destination == nil || !understood)
-				.accessibilityIdentifier("deleteMoving.delete")
 			}
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Delete and move history", role: .destructive) {
+				guard let destination else { return }
+				Task {
+					if await screen.delete(envelope.id, movingHistoryTo: destination) { dismiss() }
+				}
+			}
+			.buttonStyle(.destructiveProminent)
+			.disabled(destination == nil || !understood)
+			.accessibilityIdentifier("deleteMoving.delete")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 500)
+		.tracksUnsavedEdits([destination, understood])
 		.containerIdentifier("sheet.deleteMoving")
 		.task(id: destination) {
 			guard let destination else { return }

@@ -128,7 +128,7 @@ private struct ChoiceRow: View {
 					Toggle(isOn: Binding(get: { model.action(for: row) == .add }, set: { on in model.choose(on ? .add : .skip, for: row) })) {
 						Text(summary)
 					}
-					.toggleStyle(.checkbox)
+					.toggleStyle(.checkbox).veritasToggle()
 				}
 				Spacer(minLength: Spacing.s3)
 				Text(row.date).foregroundStyle(.textSecondary)

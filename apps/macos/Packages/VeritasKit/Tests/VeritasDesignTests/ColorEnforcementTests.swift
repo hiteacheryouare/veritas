@@ -43,9 +43,9 @@ struct ColorEnforcementTests {
 			let swift = files.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
 			try #require(!swift.isEmpty, "\(folder) has no Swift files")
 			for file in swift where Self.exempt.isDisjoint(with: file.pathComponents) {
-				let lines = try String(contentsOf: file, encoding: .utf8).components(separatedBy: .newlines)
+				let lines = ComponentEnforcementTests.normalised(try String(contentsOf: file, encoding: .utf8)).split(separator: "\n", omittingEmptySubsequences: false)
 				for (index, line) in lines.enumerated() {
-					found += Self.violations(in: Substring(line)).map { "\(file.lastPathComponent):\(index + 1) uses \($0)" }
+					found += Self.violations(in: line).map { "\(file.lastPathComponent):\(index + 1) uses \($0)" }
 				}
 			}
 		}

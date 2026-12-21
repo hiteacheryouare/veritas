@@ -647,11 +647,13 @@ public final class BudgetScreenModel {
 		await run(.setCategoryHidden(categoryId: id, hidden: hidden))
 	}
 
-	public func archive(_ id: String) async {
+	@discardableResult
+	public func archive(_ id: String) async -> Bool {
 		await run(.archiveCategory(categoryId: id))
 	}
 
-	public func delete(_ id: String) async {
+	@discardableResult
+	public func delete(_ id: String) async -> Bool {
 		await run(.deleteCategory(categoryId: id))
 	}
 

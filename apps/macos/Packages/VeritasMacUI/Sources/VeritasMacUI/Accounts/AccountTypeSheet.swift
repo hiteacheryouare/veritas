@@ -7,12 +7,24 @@ import VeritasKit
 /// applies at once and is one undo step.
 struct AccountTypeSheet: View {
 	@Bindable var model: AccountTypeModel
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
+		TakeoverDialog(model.info?.name ?? "Account type") {
+			content
+		} footer: {
+			Button("Done") { dismiss() }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("accountType.done")
+		}
+		.task { await model.load() }
+		.containerIdentifier("sheet.accountType")
+	}
+
+	private var content: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			if let info = model.info {
-				Text(info.name).font(.text(.title, weight: .semibold))
 				Text(info.headline)
 					.font(.text(.body, weight: .semibold))
 					.accessibilityIdentifier("accountType.headline")
@@ -38,38 +50,24 @@ struct AccountTypeSheet: View {
 					ProblemNote(text: problem)
 				}
 			} else {
-				ProgressView().frame(maxWidth: .infinity)
-			}
-			HStack {
-				Spacer()
-				Button("Done") { dismiss() }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.accessibilityIdentifier("accountType.done")
+				ScreenState(kind: .loading).frame(height: 240)
 			}
 		}
-		.padding(Spacing.s5)
-		.frame(width: 480)
-		.task { await model.load() }
-		.containerIdentifier("sheet.accountType")
 	}
 
 	/// ST-11.4: the labels on this account's side of the budget, grouped under
 	/// their type, each with its sentence (ST-11.10.1).
 	private func labels(_ info: AccountTypeInfo) -> some View {
-		ScrollView {
-			VStack(alignment: .leading, spacing: Spacing.s3) {
-				ForEach(info.choiceGroups) { group in
-					Text(group.title).font(.text(.caption, weight: .semibold)).foregroundStyle(.textSecondary)
-					ForEach(group.choices, id: \.code) { choice in
-						LabelRow(choice: choice, isSelected: choice.code == info.label, isDisabled: model.isReadOnly) {
-							Task { await model.choose(choice) }
-						}
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			ForEach(info.choiceGroups) { group in
+				Text(group.title).font(.text(.caption, weight: .semibold)).foregroundStyle(.textSecondary)
+				ForEach(group.choices, id: \.code) { choice in
+					LabelRow(choice: choice, isSelected: choice.code == info.label, isDisabled: model.isReadOnly) {
+						Task { await model.choose(choice) }
 					}
 				}
 			}
 		}
-		.frame(maxHeight: 280)
 		.accessibilityIdentifier("accountType.picker")
 	}
 
@@ -99,7 +97,7 @@ private struct LabelRow: View {
 			HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
 				Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
 					.foregroundStyle(isSelected ? Color.textPrimary : Color.textSecondary)
-				VStack(alignment: .leading, spacing: 2) {
+				VStack(alignment: .leading, spacing: Spacing.s0) {
 					Text(choice.title).font(.text(.body, weight: .semibold))
 					Text(choice.sentence)
 						.font(.text(.caption))

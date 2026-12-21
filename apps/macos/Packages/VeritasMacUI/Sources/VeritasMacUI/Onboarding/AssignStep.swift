@@ -13,9 +13,7 @@ struct AssignStep: View {
 		if let assign = flow.assign {
 			AssignContent(assign: assign, flow: flow, celebrates: celebrates, advance: advance)
 		} else {
-			ProgressView()
-				.controlSize(.small)
-				.frame(maxWidth: .infinity, maxHeight: .infinity)
+			ScreenState(kind: .loading)
 		}
 	}
 }

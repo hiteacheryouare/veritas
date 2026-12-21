@@ -36,7 +36,7 @@ struct StatementsScreen: View {
 			.containerRelativeFrame(.horizontal) { width, _ in max(width, PaperMetrics.width + 2 * Spacing.s5) }
 		}
 		.background(.surfaceWindow)
-		.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
+		.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 		.focusable()
 		.focusEffectDisabled()
 		.focused($hasKeyFocus)
@@ -60,7 +60,7 @@ struct StatementsScreen: View {
 					.buttonStyle(.plain)
 					.accessibilityIdentifier("statements.period")
 					.popover(isPresented: $isChoosingPeriod, arrowEdge: .bottom) {
-						PeriodChooser(model: model)
+						PeriodChooser(model: model) { isChoosingPeriod = false }
 					}
 				}
 			}
@@ -96,7 +96,7 @@ struct StatementsScreen: View {
 				.accessibilityIdentifier("statements.export")
 			}
 		}
-		.sheet(isPresented: Binding(get: { packet != nil }, set: { if !$0 { packet = nil } })) {
+		.takeover(isPresented: Binding(get: { packet != nil }, set: { if !$0 { packet = nil } }), size: .large) {
 			if let packet {
 				StatementPacketSheet(model: packet) {
 					self.packet = nil
@@ -115,10 +115,11 @@ private struct PeriodChooser: View {
 	let model: StatementsModel
 	@State private var date: Date
 	@State private var isCustom: Bool
-	@Environment(\.dismiss) private var dismiss
+	let close: () -> Void
 
-	init(model: StatementsModel) {
+	init(model: StatementsModel, close: @escaping () -> Void) {
 		self.model = model
+		self.close = close
 		_date = State(initialValue: Self.date(model.asOf) ?? AppClock.shared.now)
 		_isCustom = State(initialValue: model.span == .custom)
 	}
@@ -141,7 +142,7 @@ private struct PeriodChooser: View {
 						isCustom = true
 					} else {
 						Task { await model.choose(span) }
-						dismiss()
+						close()
 					}
 				}
 				.padding([.top, .horizontal], Spacing.s4)

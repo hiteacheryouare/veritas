@@ -150,10 +150,10 @@ private struct BucketRow: View {
 	var body: some View {
 		let name = TaxBuckets.name(total.bucket)
 		Button(action: toggle) {
-			VStack(alignment: .trailing, spacing: 2) {
-				HStack(spacing: 5) {
+			VStack(alignment: .trailing, spacing: Spacing.s0) {
+				HStack(spacing: Spacing.s1) {
 					Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-						.font(.system(size: 10, weight: .semibold))
+						.font(.text(.caption, weight: .semibold))
 						.foregroundStyle(.textTertiary)
 						.frame(width: 12)
 					Text(name)

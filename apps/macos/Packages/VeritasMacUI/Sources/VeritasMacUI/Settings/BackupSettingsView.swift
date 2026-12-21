@@ -35,14 +35,11 @@ struct BackupSettingsView: View {
 		.frame(maxWidth: 640, alignment: .leading)
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.task { await settings.load() }
-		.alert(
-			restoring.map { "Restore the budget to \(When.text($0.takenAt))?" } ?? "",
-			isPresented: Binding(get: { restoring != nil }, set: { if !$0 { restoring = nil } }),
-			presenting: restoring
+		.takeoverConfirm(
+			item: $restoring,
+			title: { "Restore the budget to \(When.text($0.takenAt))?" }
 		) { snapshot in
 			Button("Restore") { Task { await settings.restoreSnapshot(id: snapshot.id) } }
-				.keyboardShortcut(.defaultAction)
-			Button("Cancel", role: .cancel) {}
 		}
 	}
 

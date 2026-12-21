@@ -37,7 +37,7 @@ private struct ChartTooltip<Content: View>: View {
 	@ViewBuilder let content: Content
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 2) { content }
+		VStack(alignment: .leading, spacing: Spacing.s0) { content }
 			.font(.text(.caption))
 			.padding(Spacing.s2)
 			.frame(maxWidth: 260, alignment: .leading)
@@ -56,7 +56,7 @@ private struct TooltipRow: View {
 	var body: some View {
 		HStack(spacing: Spacing.s1) {
 			if let color {
-				RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 10, height: 10)
+				RoundedRectangle(cornerRadius: Radius.bar).fill(color).frame(width: 10, height: 10)
 			}
 			Text(label).fontWeight(bold ? .semibold : .regular)
 			Spacer(minLength: Spacing.s3)
@@ -91,7 +91,7 @@ private struct LegendGroup: View {
 		@ViewBuilder private var items: some View {
 			ForEach(entries.indices, id: \.self) { index in
 				HStack(spacing: Spacing.s1) {
-					RoundedRectangle(cornerRadius: 2).fill(entries[index].color).frame(width: 12, height: 12)
+					RoundedRectangle(cornerRadius: Radius.bar).fill(entries[index].color).frame(width: 12, height: 12)
 					Text(entries[index].label).font(.text(.caption))
 				}
 			}

@@ -50,8 +50,12 @@ struct MotionEnforcementTests {
 		return Substring(line.replacing(schedule, with: "TimelineView()"))
 	}
 
+	/// Text every forbidden pattern contains, checked first because a regex per line is slow.
+	static let hints = ["Animat", "animat", "Transaction", "transaction", "Transition", "transition", "spring", "Spring", ".bouncy", ".snappy", ".smooth", ".timingCurve", ".ease", ".linear"]
+
 	static func violations(in line: Substring) -> [String] {
 		let code = scanned(line)
+		guard hints.contains(where: { code.contains($0) }) else { return [] }
 		return forbidden.filter { code.contains($0.pattern) }.map(\.name)
 	}
 
@@ -69,7 +73,7 @@ struct MotionEnforcementTests {
 		var found: [String] = []
 		for folder in Self.sources {
 			for file in try Self.swiftFiles(in: folder) {
-				let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+				let lines = ComponentEnforcementTests.normalised(try String(contentsOf: file, encoding: .utf8)).split(separator: "\n", omittingEmptySubsequences: false)
 				for (index, line) in lines.enumerated() {
 					found += Self.violations(in: line).map { "\(file.lastPathComponent):\(index + 1) uses \($0)" }
 				}

@@ -171,9 +171,9 @@ The full API is in `components.md`. Every component reads tokens only and suppor
 
 | Kind | macOS | Look | Use |
 |---|---|---|---|
-| `primary` | `.glassProminent` + `.tint(accent.fill)` | Prominent glass in the accent, `on-fill` label | The one action a view or dialog is for. One per view |
+| `primary` | `.glassProminent` + `.tint(accent.fill-glass)` | Prominent glass in the accent, `on-fill` label | The one action a view or dialog is for. One per view |
 | `secondary` | `.glass` | Clear glass, `text-primary` label | Every other button with a background |
-| `plain` | Veritas `.plain` | `accent.ink` label, `accent.soft` on hover, no glass | Actions among content: Show all, Clear, a row's Paid |
+| `ghost` | Veritas `.ghost` | `accent.ink` label, `accent.soft` on hover, no glass | Actions among content: Show all, Clear, a row's Paid |
 | `destructive` | `.glass`, label `danger.ink` | Clear glass, red label | Delete or Discard that opens a confirm |
 | `destructiveProminent` | `.glassProminent` + `.tint(danger.fill)` | Prominent glass in red | Only the confirming button of a danger confirm |
 | `icon` | Toolbar: system glass. Content: Veritas `.icon` | Symbol only. In content: `text-secondary`, `surface-hover` on hover | ⓘ, ×, + |
@@ -282,6 +282,7 @@ Contrast tests (`ContrastTests`, both appearances):
 - Every `ink` and every text token: 4.5:1 on window, grouped, raised, field and sidebar, each plain, hovered, selected, and tinted with `accent.soft`.
 - Every `ink-strong`: 7:1 on the same set.
 - `on-fill` on `fill` for every tone and every accent: 4.5:1.
+- `on-fill` on a prominent button's glass: 4.5:1. `.glassProminent` lifts its tint by about 20/255 on every sRGB channel (measured on macOS 27), so the primary and destructive prominent buttons tint with `fill-glass`: the fill, darkened along its hue only as far as the lifted glass needs.
 - `text-primary`, `text-secondary` and the tone's `ink` on its own `wash` and `wash-strong`: 4.5:1.
 - Every `ring` and `mark`: 3:1 where it is drawn.
 - Every accent preset, and 10,000 random custom colors run through the derivation, pass all of the above.
@@ -411,7 +412,7 @@ Tokens and component names stay. Each platform maps them to its native piece.
 | Floating layer | Liquid Glass | Mica on the window, Acrylic on flyouts | Solid `headerbar` and sidebar colors; no blur |
 | `primary` | `.glassProminent` + fill tint | `AccentButtonStyle` | `.suggested-action` |
 | `secondary` | `.glass` | Default `Button` | Default button |
-| `plain` | Veritas `.plain` | `Button` with subtle fill brushes | `.flat` |
+| `ghost` | Veritas `.ghost` | `Button` with subtle fill brushes | `.flat` |
 | `destructive` / `destructiveProminent` | `.glass` red label / prominent red | Custom style on `SystemFillColorCritical` | `.destructive-action` |
 | Takeover dialog | Veritas overlay with blur | `ContentDialog` (its smoke layer is the scrim) | `AdwDialog` |
 | Popover | `.popover` | `Flyout` | `GtkPopover` |

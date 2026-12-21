@@ -107,7 +107,7 @@ struct StatementPaper: View {
 		.frame(width: PaperMetrics.width)
 		.foregroundStyle(ink)
 		.background {
-			RoundedRectangle(cornerRadius: 4)
+			RoundedRectangle(cornerRadius: Radius.bar)
 				.fill(.surfacePaper)
 				.shadow(color: .shadow, radius: 14, y: 6)
 		}
@@ -171,7 +171,7 @@ struct StatementPaper: View {
 	}
 
 	private var doubleRule: some View {
-		VStack(spacing: 1.5) {
+		VStack(spacing: Spacing.s0) {
 			Rectangle().frame(height: 0.75)
 			Rectangle().frame(height: 0.75)
 		}

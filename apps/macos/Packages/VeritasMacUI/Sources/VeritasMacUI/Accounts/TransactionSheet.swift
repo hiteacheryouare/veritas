@@ -11,7 +11,7 @@ struct TransactionSheet: View {
 	@State private var isConfirmingPurpose = false
 	@State private var showsMore = false
 	@FocusState private var payeeFocused: Bool
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.identities) private var identities
 
 	init(model: TransactionEditorModel) {
@@ -24,10 +24,47 @@ struct TransactionSheet: View {
 	}
 
 	var body: some View {
+		TakeoverDialog(model.isNew ? "Add transaction" : "Edit transaction") {
+			content
+		} footer: {
+			if !model.choseTransfer {
+				Button(model.isSplit ? "Add split line" : "Split") { model.addSplitLine() }
+					.buttonStyle(.secondary)
+					.accessibilityIdentifier("transaction.split")
+				Spacer()
+			}
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button(model.isNew ? "Add" : "Save") {
+				if model.transferAsks, model.choseTransfer, model.transferPurpose.confirmation != nil {
+					isConfirmingPurpose = true
+				} else {
+					Task { if await model.save() { dismiss() } }
+				}
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.accessibilityIdentifier("transaction.save")
+		}
+		.task {
+			await model.load()
+			if model.isNew { payeeFocused = true }
+			if model.isLocked { showsMore = true }
+		}
+		.task(id: model.transferKey) { await model.refreshTransfer() }
+		.tracksUnsavedEdits([
+			model.payeeText, model.amount.text, model.isDeposit, model.categoryID, model.date, model.notes, model.cleared,
+			model.splits.map { [$0.amount.text, $0.categoryID, $0.notes] as [AnyHashable] },
+		])
+		.purposeConfirmation(model.transferPurpose.confirmation, isPresented: $isConfirmingPurpose) {
+			Task { if await model.save() { dismiss() } }
+		}
+		.containerIdentifier("sheet.transaction")
+	}
+
+	private var content: some View {
 		@Bindable var model = model
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text(model.isNew ? "Add transaction" : "Edit transaction")
-				.font(.text(.title, weight: .semibold))
+		return VStack(alignment: .leading, spacing: Spacing.s4) {
 			GroupedRows {
 				LabeledRow("Payee") {
 					TextField("Payee", text: Binding(get: { model.payeeText }, set: model.typePayee))
@@ -69,9 +106,7 @@ struct TransactionSheet: View {
 						.frame(width: 120)
 				}
 				if let problem = model.amount.problem {
-					Text(problem)
-						.font(.text(.caption))
-						.foregroundStyle(Color.moneyOverspent)
+					ProblemNote(text: problem)
 						.padding(.horizontal, Spacing.s4)
 						.padding(.bottom, Spacing.s2)
 				}
@@ -116,7 +151,7 @@ struct TransactionSheet: View {
 						} else {
 							Toggle("Cleared", isOn: $model.cleared)
 								.labelsHidden()
-								.toggleStyle(.switch)
+								.toggleStyle(.switch).veritasToggle()
 								.accessibilityIdentifier("transaction.cleared")
 						}
 					}
@@ -129,42 +164,9 @@ struct TransactionSheet: View {
 				TransferPurposeSection(purpose: model.transferPurpose)
 			}
 			if let problem = model.problem, model.amount.problem == nil {
-				Text(problem).foregroundStyle(Color.moneyOverspent)
-			}
-			HStack {
-				if !model.choseTransfer {
-					Button(model.isSplit ? "Add split line" : "Split") { model.addSplitLine() }
-						.buttonStyle(.secondary)
-						.accessibilityIdentifier("transaction.split")
-				}
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button(model.isNew ? "Add" : "Save") {
-					if model.transferAsks, model.choseTransfer, model.transferPurpose.confirmation != nil {
-						isConfirmingPurpose = true
-					} else {
-						Task { if await model.save() { dismiss() } }
-					}
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.accessibilityIdentifier("transaction.save")
+				ProblemNote(text: problem)
 			}
 		}
-		.padding(Spacing.s5)
-		.frame(width: 560)
-		.task {
-			await model.load()
-			if model.isNew { payeeFocused = true }
-			if model.isLocked { showsMore = true }
-		}
-		.task(id: model.transferKey) { await model.refreshTransfer() }
-		.purposeConfirmation(model.transferPurpose.confirmation, isPresented: $isConfirmingPurpose) {
-			Task { if await model.save() { dismiss() } }
-		}
-		.containerIdentifier("sheet.transaction")
 	}
 }
 

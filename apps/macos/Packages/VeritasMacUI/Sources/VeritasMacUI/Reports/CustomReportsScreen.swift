@@ -30,7 +30,7 @@ struct CustomReportsScreen: View {
 		.background(.surfaceWindow)
 		.navigationTitle(title)
 		.toolbar { toolbar }
-		.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
+		.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }
 		.containerIdentifier("screen.customReports")
 	}
@@ -65,7 +65,7 @@ private struct ReportList: View {
 
 	var body: some View {
 		ScrollView {
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				heading("Standard")
 				ForEach(StandardReport.allCases, id: \.self) { kind in
 					row(kind.title, .standard(kind), id: "reports.standard.\(kind.rawValue)")
@@ -79,7 +79,7 @@ private struct ReportList: View {
 				}
 				if model.hasHiddenReports {
 					Toggle("Show hidden reports", isOn: $model.showsHiddenReports)
-						.toggleStyle(.checkbox)
+						.toggleStyle(.checkbox).veritasToggle()
 						.font(.text(.caption))
 						.padding(.horizontal, Spacing.s3)
 						.padding(.top, Spacing.s2)
@@ -300,7 +300,7 @@ struct CustomReportChart: View {
 				Chart(series) { group in
 					BarMark(x: .value("Group", group.name), y: .value("Amount", format.chartValue(group.total)))
 						.foregroundStyle(by: .value("Group", group.id))
-						.clipShape(.rect(cornerRadius: 3))
+						.clipShape(.rect(cornerRadius: Radius.bar))
 				}
 			}
 		} else {

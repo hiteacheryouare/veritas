@@ -28,9 +28,11 @@ struct SettingsSheetScreenshotTests {
 	@Test func everySectionIsDrawnOverTheBlurredPage() async throws {
 		let (workspace, screen) = await openBudget()
 		for group in SettingsGroup.allCases where group != .assistant {
-			let view = ZStack {
-				BudgetScreen(workspace: workspace, screen: screen).blur(radius: Blur.scrim)
-				SettingsPopup(model: workspace, group: group)
+			let view = TakeoverHost(center: TakeoverCenter()) {
+				BudgetScreen(workspace: workspace, screen: screen)
+					.takeover(isPresented: .constant(true), size: .large) {
+						SettingsPopup(model: workspace, group: group)
+					}
 			}
 			.frame(width: 1000, height: 700)
 			try render(view, named: "settings-\(group.rawValue)")
