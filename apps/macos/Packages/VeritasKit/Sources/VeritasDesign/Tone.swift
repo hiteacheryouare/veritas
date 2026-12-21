@@ -98,7 +98,7 @@ public extension ToneSlots {
 		ink: ColorToken(light: RGBA(0x00688b), dark: RGBA(0x59bbe6)),
 		inkStrong: ColorToken(light: RGBA(0x004a65), dark: RGBA(0xade4ff)),
 		wash: ColorToken(light: RGBA(0xd6e5ed), dark: RGBA(0x273741)),
-		washStrong: ColorToken(light: RGBA(0xc7dee8), dark: RGBA(0x2b414d)),
+		washStrong: ColorToken(light: RGBA(0xcfe1ea), dark: RGBA(0x2b414d)),
 		edge: ColorToken(light: RGBA(0x92c4d6), dark: RGBA(0x365d70)),
 		ring: ColorToken(light: RGBA(0x00688b), dark: RGBA(0x59bbe6)),
 		mark: ColorToken(light: RGBA(0x007ea7), dark: RGBA(0x59bbe6))
@@ -134,7 +134,7 @@ public extension ToneSlots {
 		ink: ColorToken(light: RGBA(0xc30225), dark: RGBA(0xff908a)),
 		inkStrong: ColorToken(light: RGBA(0x900018), dark: RGBA(0xffd2ce)),
 		wash: ColorToken(light: RGBA(0xf0d8de), dark: RGBA(0x423033)),
-		washStrong: ColorToken(light: RGBA(0xefcbd2), dark: RGBA(0x503739)),
+		washStrong: ColorToken(light: RGBA(0xf0d6dc), dark: RGBA(0x503739)),
 		edge: ColorToken(light: RGBA(0xe99ba6), dark: RGBA(0x784c4c)),
 		ring: ColorToken(light: RGBA(0xc30225), dark: RGBA(0xff908a)),
 		mark: ColorToken(light: RGBA(0xdb162f), dark: RGBA(0xff908a))

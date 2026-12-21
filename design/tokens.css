@@ -49,7 +49,7 @@
 	--color-accent-ink: #23169c;
 	--color-accent-ink-strong: #23169c;
 	--color-accent-wash: #dad8eb;
-	--color-accent-wash-strong: #cecbe6;
+	--color-accent-wash-strong: #d8d6ea;
 	--color-accent-edge: #a09bd2;
 	--color-accent-ring: #23169c;
 	--color-accent-mark: #23169c;
@@ -60,7 +60,7 @@
 	--color-info-ink: #00688b;
 	--color-info-ink-strong: #004a65;
 	--color-info-wash: #d6e5ed;
-	--color-info-wash-strong: #c7dee8;
+	--color-info-wash-strong: #cfe1ea;
 	--color-info-edge: #92c4d6;
 	--color-info-ring: #00688b;
 	--color-info-mark: #007ea7;
@@ -90,7 +90,7 @@
 	--color-danger-ink: #c30225;
 	--color-danger-ink-strong: #900018;
 	--color-danger-wash: #f0d8de;
-	--color-danger-wash-strong: #efcbd2;
+	--color-danger-wash-strong: #f0d6dc;
 	--color-danger-edge: #e99ba6;
 	--color-danger-ring: #c30225;
 	--color-danger-mark: #db162f;
@@ -320,6 +320,7 @@
 	--size-bar: 6px;
 	--size-ring: 52px;
 	--size-ring-large: 96px;
+	--size-symbol: 20px;
 	--size-dialog-confirm: 400px;
 	--size-dialog-small: 440px;
 	--size-dialog-medium: 560px;

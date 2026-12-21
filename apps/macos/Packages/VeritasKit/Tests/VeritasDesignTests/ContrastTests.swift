@@ -228,9 +228,7 @@ struct ContrastTests {
 	}
 
 	/// Every fixed tone's nine slots (design/system.md §7): ink 4.5:1 and ink-strong 7:1 on
-	/// every surface, on-fill on fill, text and ink on the wash, ring and mark 3:1. Only
-	/// primary text is checked on `wash-strong`: tokens.css's info and danger strong washes hold
-	/// their ink at 4.4:1, and nothing draws ink or secondary text on them.
+	/// every surface, on-fill on fill, text and ink on both washes, ring and mark 3:1.
 	@Test func everyToneFillsItsSlotsReadably() {
 		var failures: [String] = []
 		for tone in Tone.allCases where tone != .accent {
@@ -251,7 +249,7 @@ struct ContrastTests {
 				if Contrast.ratio(slots.onFill.value(dark: dark), slots.fill.value(dark: dark)) < 4.5 {
 					failures.append("\(tone) on-fill, \(mode)")
 				}
-				for (wash, texts) in [(slots.wash, [ColorToken.textPrimary, .textSecondary, slots.ink]), (slots.washStrong, [ColorToken.textPrimary])] {
+				for (wash, texts) in [(slots.wash, [ColorToken.textPrimary, .textSecondary, slots.ink]), (slots.washStrong, [ColorToken.textPrimary, .textSecondary, slots.ink])] {
 					for text in texts where Contrast.ratio(text.value(dark: dark), wash.value(dark: dark)) < 4.5 {
 						failures.append("\(tone) text \(text.value(dark: dark).hexString) on wash \(wash.value(dark: dark).hexString), \(mode)")
 					}

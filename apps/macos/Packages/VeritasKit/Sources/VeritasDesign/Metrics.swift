@@ -24,6 +24,7 @@ public enum Size {
 	public static let bar: CGFloat = 6
 	public static let ring: CGFloat = 52
 	public static let ringLarge: CGFloat = 96
+	public static let symbol: CGFloat = 20
 	public static let dialogConfirm: CGFloat = 400
 	public static let dialogSmall: CGFloat = 440
 	public static let dialogMedium: CGFloat = 560

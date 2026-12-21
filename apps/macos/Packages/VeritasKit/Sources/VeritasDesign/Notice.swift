@@ -64,6 +64,7 @@ public struct Notice: View {
 		HStack(spacing: Spacing.s2) {
 			Image(systemName: kind.symbol)
 				.foregroundStyle(Color.tone(kind.tone, contrast == .increased ? .inkStrong : .ink))
+				.frame(width: Size.symbol)
 				.accessibilityHidden(true)
 			Text(message)
 				.foregroundStyle(.textPrimary)
@@ -139,7 +140,7 @@ public struct NoticeStack: View {
 
 	public var body: some View {
 		let shown = Self.shown(items)
-		VStack(spacing: Spacing.s2) {
+		VStack(spacing: Spacing.s3) {
 			ForEach(shown) { item in
 				Notice(item.kind, item.message, action: item.action, dismiss: item.dismiss)
 					.accessibilityIdentifier(item.id)
@@ -147,7 +148,7 @@ public struct NoticeStack: View {
 			}
 		}
 		.padding(.horizontal, shown.isEmpty ? 0 : Spacing.s5)
-		.padding(.top, shown.isEmpty ? 0 : Spacing.s3)
+		.padding(.vertical, shown.isEmpty ? 0 : Spacing.s3)
 		.motion(.settle, value: shown.map(\.id))
 	}
 }

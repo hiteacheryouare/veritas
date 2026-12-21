@@ -20,7 +20,7 @@ struct TokenParityTests {
 		"size-row": Size.row, "size-row-dense": Size.rowDense, "size-control": Size.control,
 		"size-control-small": Size.controlSmall, "size-control-large": Size.controlLarge, "size-control-xl": Size.controlXL,
 		"size-sidebar": Size.sidebar, "size-bar": Size.bar,
-		"size-ring": Size.ring, "size-ring-large": Size.ringLarge,
+		"size-ring": Size.ring, "size-ring-large": Size.ringLarge, "size-symbol": Size.symbol,
 		"size-dialog-confirm": Size.dialogConfirm, "size-dialog-small": Size.dialogSmall, "size-dialog-medium": Size.dialogMedium,
 		"size-dialog-large": Size.dialogLarge, "size-dialog-large-height": Size.dialogLargeHeight, "size-palette": Size.palette,
 		"size-inspector": Size.inspector, "size-conversation": Size.conversation, "size-onboarding-pane": Size.onboardingPane,
