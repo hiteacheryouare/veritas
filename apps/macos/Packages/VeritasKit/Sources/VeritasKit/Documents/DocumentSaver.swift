@@ -60,8 +60,10 @@ public actor DocumentSaver {
 	private var problem: DocumentNotice?
 	/// A rename by a sync service, said until the window closes.
 	private var renamedNotice: DocumentNotice?
-	/// Where the file was before a rename `settleRename` hasn't handled yet.
+	/// Where the file was before a sync service's rename `settleRename` hasn't handled yet.
 	private var renamedFrom: URL?
+	/// The core couldn't take the file's new name yet: each settle tries again.
+	private var nameUnwritten = false
 	/// Runs once a rename is settled, so the folder is looked at again.
 	private var onRename: (@Sendable () -> Void)?
 	public var notice: DocumentNotice? { problem ?? renamedNotice }
@@ -108,6 +110,13 @@ public actor DocumentSaver {
 	}
 
 	public var documentURL: URL { binding.documentURL }
+
+	/// Read together, so a rename can't land between the two.
+	public var leaseTarget: (document: URL, budgetID: String) { (binding.documentURL, binding.budgetID) }
+
+	/// The file's name while the core still has the old one, which is what
+	/// the budget is called once the core takes it.
+	public var unwrittenName: String? { nameUnwritten ? binding.name : nil }
 
 	/// Where the bookmark says the document is now. A stale bookmark, or one
 	/// that followed a rename, is made again at once.
@@ -288,10 +297,13 @@ public actor DocumentSaver {
 	/// file was renamed since the last call.
 	@discardableResult
 	public func settleRename() async -> Bool {
-		guard let from = renamedFrom else { return false }
+		let from = renamedFrom
 		renamedFrom = nil
+		if from != nil || nameUnwritten {
+			nameUnwritten = (try? await copy.renamed(to: binding.name)) == nil
+		}
+		guard let from else { return false }
 		let to = binding.documentURL
-		try? await copy.renamed(to: DocumentNames.name(of: to))
 		if let service = SyncService.name(of: to, ubiquitous: files.isUbiquitous(to)) {
 			renamedNotice = .renamed(old: from.lastPathComponent, new: to.lastPathComponent, service: service)
 		}
@@ -330,11 +342,12 @@ public actor DocumentSaver {
 			// The budget keeps its old name, so the file goes back to it. If
 			// it can't, the rename stands and the name follows at the next settle.
 			guard (try? files.move(to, to: from)) != nil else {
-				renamedFrom = from
+				nameUnwritten = true
 				onRename?()
-				return to
+				throw DocumentError.renamedFileOnly(name: name, document: to)
 			}
 			point(at: from)
+			onRename?()
 			throw DocumentError.io(DocumentWords.renameNotWritten(DocumentNames.name(of: from)))
 		}
 		onRename?()

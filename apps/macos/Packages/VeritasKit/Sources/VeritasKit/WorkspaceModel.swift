@@ -214,6 +214,10 @@ public final class WorkspaceModel {
 	public var isAssistantShown = false
 	/// Settings, Budget screen, Dense rows, and ⌘D. An app preference, so it lasts across launches.
 	public private(set) var isDense: Bool
+	/// View › Months and the Budget toolbar's month count, for every budget. `nil` is Auto.
+	public private(set) var chosenMonthCount: Int?
+	/// How many months the Budget page fits right now, so both month count menus offer the same ones.
+	public var fittingMonthCount = 1
 	/// Settings, Budget screen, Show hidden envelopes. Kept across launches like Dense rows.
 	public var showsHiddenEnvelopes: Bool {
 		didSet { preferences.set(showsHiddenEnvelopes, forKey: BudgetPreferences.showsHiddenKey) }
@@ -284,6 +288,7 @@ public final class WorkspaceModel {
 	) {
 		self.preferences = preferences
 		isDense = BudgetPreferences.bool(BudgetPreferences.denseKey, defaults: preferences, default: false)
+		chosenMonthCount = BudgetMonthCount.chosen(defaults: preferences)
 		showsHiddenEnvelopes = BudgetPreferences.bool(BudgetPreferences.showsHiddenKey, defaults: preferences, default: false)
 		self.library = library
 		self.panels = panels ?? ScratchPanels()
@@ -597,14 +602,15 @@ public final class WorkspaceModel {
 		guard canRenameBudget, let session, let old = overview?.document else { return false }
 		guard DocumentNames.renameTarget(name) != overview?.name else { return true }
 		let renamed: URL
+		let unfinished: DocumentError?
 		do {
-			renamed = try await library.renameBudget(session, to: name)
+			(renamed, unfinished) = try await renameFile(of: session, to: name)
 		} catch DocumentError.folderNeeded(let current) {
 			guard let picked = await panels.folderToRename(current, startingAt: old.deletingLastPathComponent()) else { return false }
 			do {
 				try await library.grantFolder(picked, for: old)
 				readFolderWatchState()
-				renamed = try await library.renameBudget(session, to: name)
+				(renamed, unfinished) = try await renameFile(of: session, to: name)
 			} catch {
 				present(error)
 				return false
@@ -617,7 +623,18 @@ public final class WorkspaceModel {
 		recents.moved(from: old, to: renamed, name: DocumentNames.name(of: renamed))
 		held = renamed
 		await refresh()
+		if let unfinished { present(unfinished) }
 		return true
+	}
+
+	/// A file that took the new name when the budget inside couldn't is still renamed.
+	private func renameFile(of session: any BudgetSession, to name: String) async throws -> (URL, unfinished: DocumentError?) {
+		do {
+			return (try await library.renameBudget(session, to: name), nil)
+		} catch let error as DocumentError {
+			guard case .renamedFileOnly(_, let document) = error else { throw error }
+			return (document, error)
+		}
 	}
 
 	public func declineFolder(_ question: FolderQuestion) {
@@ -1101,6 +1118,16 @@ public final class WorkspaceModel {
 		guard let session else { return nil }
 		do {
 			return try await session.budgetMonth(month, today: Self.today())
+		} catch {
+			present(error, isRefresh: true)
+			return nil
+		}
+	}
+
+	public func budgetMonths(from first: Month, count: Int) async -> [BudgetMonth]? {
+		guard let session else { return nil }
+		do {
+			return try await session.budgetMonths(from: first, count: count, today: Self.today())
 		} catch {
 			present(error, isRefresh: true)
 			return nil
@@ -1921,6 +1948,11 @@ public final class WorkspaceModel {
 	public func setDense(_ dense: Bool) {
 		isDense = dense
 		preferences.set(dense, forKey: BudgetPreferences.denseKey)
+	}
+
+	public func chooseMonthCount(_ count: Int?) {
+		BudgetMonthCount.choose(count, defaults: preferences)
+		chosenMonthCount = BudgetMonthCount.chosen(defaults: preferences)
 	}
 
 	/// `copying` is the file being opened: one that turns out to be a copy

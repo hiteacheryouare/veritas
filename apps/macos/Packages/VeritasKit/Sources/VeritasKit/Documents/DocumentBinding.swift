@@ -354,6 +354,9 @@ public enum DocumentError: Error, Equatable, Sendable {
 	case folderMismatch(name: String)
 	/// Renaming `name` needs the sandbox's access to its folder first.
 	case folderNeeded(name: String)
+	/// The file took the new name at `document` but the budget inside
+	/// couldn't yet, and the file couldn't go back.
+	case renamedFileOnly(name: String, document: URL)
 
 	public var message: String {
 		switch self {
@@ -362,6 +365,7 @@ public enum DocumentError: Error, Equatable, Sendable {
 		case .leasedElsewhere(let device, let since): DocumentWords.leasePrompt(device: device, since: since)
 		case .folderMismatch(let name): DocumentWords.folderMismatch(name)
 		case .folderNeeded(let name): DocumentWords.renameFolderMessage(name)
+		case .renamedFileOnly(let name, _): DocumentWords.renameFileOnly(name)
 		}
 	}
 }

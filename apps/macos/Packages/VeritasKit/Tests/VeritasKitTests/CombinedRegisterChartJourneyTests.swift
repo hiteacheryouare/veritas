@@ -51,7 +51,7 @@ struct CombinedRegisterChartJourneyTests {
 				try await add(budget.workspace, payee: "Postdated rent", amount: "400.00", on: 28)
 				let (last, header) = try await chart(budget.workspace, .all)
 				#expect(last == before, "the line ends at today's balance, before the cheque")
-				#expect(abs(header - last) == 40_000, "graph ends at \(last), header shows \(header)")
+				#expect(header - last == -40_000, "the 400.00 cheque is an outflow, so the header is that much lower: graph ends at \(last), header shows \(header)")
 			}
 		}
 	}

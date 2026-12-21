@@ -22,6 +22,8 @@ struct AvailableLabel: View {
 	let tone: VeritasDesign.MoneyTone
 	let format: MoneyFormat
 	var word: String?
+	/// Off in a multi-month cell, where the icon carries the state.
+	var showsWord = true
 
 	var body: some View {
 		HStack(spacing: Spacing.s1) {
@@ -35,10 +37,12 @@ struct AvailableLabel: View {
 			Text(format.amount(amount))
 				.font(.figures(.body, weight: .semibold))
 				.rowFigureChange(amount)
-			Text(word ?? tone.word ?? "")
-				.font(.text(.caption))
-				.opacity(0.85)
-				.frame(width: 26, alignment: .leading)
+			if showsWord {
+				Text(word ?? tone.word ?? "")
+					.font(.text(.caption))
+					.opacity(0.85)
+					.frame(width: 26, alignment: .leading)
+			}
 		}
 		.foregroundStyle(Color(tone.text))
 		.accessibilityElement(children: .combine)
@@ -81,6 +85,7 @@ struct DrainBar: View {
 	let tone: VeritasDesign.MoneyTone
 	/// Counts up each time the envelope stops being overspent (`BarSnap`), and the bar glows once.
 	var snaps = 0
+	var height = Size.bar
 	@State private var isGlowing = false
 	@Environment(\.shownMonth) private var shownMonth
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -109,7 +114,7 @@ struct DrainBar: View {
 				}
 			}
 		}
-		.frame(height: Size.bar)
+		.frame(height: height)
 		.clipShape(.rect(cornerRadius: Radius.bar))
 		.motion(.fast, value: fill)
 		.still(whenChanging: shownMonth)

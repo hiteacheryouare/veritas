@@ -30,6 +30,11 @@ struct VeritasCommands: Commands {
 		if back { budgetMonths?.previous() } else { budgetMonths?.next() }
 	}
 
+	/// View › Months: the Budget screen shows what fits of the chosen count.
+	private func monthCount(_ count: Int?) -> Binding<Bool> {
+		Binding(get: { model?.chosenMonthCount == count }, set: { _ in model?.chooseMonthCount(count) })
+	}
+
 	private var pageCovered: Bool { model?.isPageCovered == true }
 	private var isOnboarding: Bool { model?.isOnboardingActive == true }
 	private var storyOpen: Bool { model?.wrappedStoryYear != nil }
@@ -155,6 +160,16 @@ struct VeritasCommands: Commands {
 			Toggle("Show Hidden Envelopes", isOn: Binding(get: { model?.showsHiddenEnvelopes ?? false }, set: { model?.showsHiddenEnvelopes = $0 }))
 				.keyboardShortcut("h", modifiers: [.command, .shift])
 				.disabled(model?.canToggleDense != true || storyOpen)
+
+			Menu("Months") {
+				Toggle(BudgetMonthsWords.auto, isOn: monthCount(nil))
+				Divider()
+				ForEach(1...BudgetMonthCount.most, id: \.self) { count in
+					Toggle(BudgetMonthsWords.count(count), isOn: monthCount(count))
+						.disabled(count > (model?.fittingMonthCount ?? 1))
+				}
+			}
+			.disabled(model?.canToggleDense != true || pageCovered)
 			Divider()
 			Menu("Sidebar") {
 				ForEach(sidebarLayout.order, id: \.self) { screen in

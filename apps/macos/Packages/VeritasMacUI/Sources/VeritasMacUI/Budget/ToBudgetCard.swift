@@ -184,7 +184,7 @@ struct CheckPop: View {
 }
 
 /// "Assigned $412.00 to 3 envelopes" with Undo (TB-2.4).
-private struct ToBudgetResultLine: View {
+struct ToBudgetResultLine: View {
 	let text: String
 	let screen: BudgetScreenModel
 

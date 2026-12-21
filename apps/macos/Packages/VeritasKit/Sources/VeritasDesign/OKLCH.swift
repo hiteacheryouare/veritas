@@ -73,6 +73,11 @@ public extension RGBA {
 		Contrast.over(with(alpha: amount), ground)
 	}
 
+	/// Every channel raised by `amount`, the way a glass capsule lifts its tint, rounded to a hex value.
+	func lifted(by amount: Double) -> RGBA {
+		RGBA([red, green, blue].map { UInt32((min($0 + amount, 1) * 255).rounded()) }.reduce(0) { $0 << 8 | $1 }, alpha: alpha)
+	}
+
 	var hex: UInt32 {
 		[red, green, blue].map { UInt32(($0 * 255).rounded()) }.reduce(0) { $0 << 8 | $1 }
 	}

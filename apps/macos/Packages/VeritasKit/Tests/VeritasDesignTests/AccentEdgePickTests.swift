@@ -25,7 +25,7 @@ struct AccentEdgePickTests {
 	}
 
 	/// What a prominent button draws: on an active window, the accent's on-fill
-	/// label over its fill; on an inactive one the glass drops the tint and the
+	/// label over its fill and over its glass; on an inactive one the glass drops the tint and the
 	/// label is ordinary primary text over the surface it floats on.
 	static func failures(_ palette: AccentPalette, named name: String) -> [String] {
 		var failures: [String] = []
@@ -46,9 +46,12 @@ struct AccentEdgePickTests {
 					}
 					if active {
 						let fill = palette.fill.value(dark: dark, increasedContrast: increased)
+						let glass = palette.glassFill.value(dark: dark, increasedContrast: increased).lifted(by: AccentDerivation.glassLift)
 						let label = ColorToken.textOnAccent.value(dark: dark, increasedContrast: increased)
 						let ratio = Contrast.ratio(label, fill)
 						if ratio < 4.5 { failures.append("\(name): text on fill, \(state): \(ratio)") }
+						let onGlass = Contrast.ratio(label, glass)
+						if onGlass < 4.5 { failures.append("\(name): text on the glass primary, \(state): \(onGlass)") }
 					}
 				}
 			}

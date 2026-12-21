@@ -486,7 +486,7 @@ private struct OffBudgetFlipSheet: View {
 struct PayeesSheet: View {
 	@State var model: PayeesModel
 	@State private var renaming: PayeeDetail?
-	@State private var merging = false
+	@State var merging = false
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {

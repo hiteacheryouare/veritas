@@ -55,8 +55,9 @@ final class MenusAndRenameJourneyTests: XCTestCase {
 		menuItem(app, "File", "Rename Budget…").click()
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
 		field.typeKey("a", modifierFlags: .command)
-		field.typeText("Lake house\r")
+		field.typeText("Lake house.veritas\r")
 		XCTAssertTrue(waitUntil { app.text(of: switcher).contains("Lake house") }, app.text(of: switcher))
+		XCTAssertFalse(app.text(of: switcher).contains(".veritas"), "a typed extension isn't part of the name: \(app.text(of: switcher))")
 
 		app.menuBars.menuBarItems["File"].click()
 		let openRecent = app.menuBars.menuItems["Open Recent"]
