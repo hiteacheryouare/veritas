@@ -427,7 +427,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func writeBridgeView(folder: URL, options: AiSnapshotOptions, today: String, asOf: String) async throws
 	/// Takes in the proposals other AI apps left in the inbox folder; refused files move to `refused`.
 	func ingestBridgeInbox(inbox: URL, refused: URL) async throws -> BridgeIngest
-	/// One undo step, "Import Proposal".
+	/// One undo step, "Add Suggestion".
 	func importProposal(text: String, source: ProposalSource) async throws -> ProposalImported
 	/// Newest first.
 	func proposals() async throws -> [ProposalSummary]
@@ -435,9 +435,9 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func proposal(id: String, today: String, picks: [ProposalPick]) async throws -> ProposalDetail
 	/// One undo step, "Approve Change", unless the card changed or needs the person's word first.
 	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval
-	/// One undo step, "Reject Change".
+	/// One undo step, "Decline Change".
 	func rejectProposalChange(proposalId: String, changeId: String) async throws
-	/// One undo step, "Remove Proposal".
+	/// One undo step, "Remove Suggestion".
 	func removeProposal(id: String) async throws
 }
 

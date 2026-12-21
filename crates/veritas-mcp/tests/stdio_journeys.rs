@@ -604,7 +604,7 @@ fn hostile_and_misdirected_proposals_are_refused_before_the_inbox() {
 				{ "id": "g1", "op": "goal.create", "name": "Trip", "target": "1.00", "reason": "r" }
 			])) })
 		),
-		"This proposal was made for a different budget."
+		"This suggestion was made for a different budget."
 	);
 	let big = "x".repeat(300 * 1024);
 	let refused = helper.refusal(
@@ -657,7 +657,7 @@ fn hostile_and_misdirected_proposals_are_refused_before_the_inbox() {
 				{ "id": "g1", "op": "goal.create", "name": "One more", "target": "1.00", "reason": "r" }
 			])) })
 		),
-		"20 proposals from other AI apps are already waiting. Ask the person to review or remove some in Veritas first."
+		"20 suggestions from other AI apps are already waiting. Ask the person to review or remove some in Veritas first."
 	);
 	assert_eq!(files(), 20);
 }
@@ -698,7 +698,7 @@ fn the_helper_refuses_to_start_without_a_bridge() {
 	assert!(!ok);
 	assert_eq!(
 		stderr.trim(),
-		"The bridge for budget not-a-budget-here is off. Turn it on in Veritas › Settings › AI › Other AI apps."
+		"The bridge for budget not-a-budget-here is off. Turn it on in Veritas › Magic Money › Connect."
 	);
 	let (ok, stderr) = run(&["--budget", "../etc", "--root", &root]);
 	assert!(!ok);

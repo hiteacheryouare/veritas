@@ -1,6 +1,6 @@
 import XCTest
 
-/// All accounts, On budget and Off budget against the stub, and Make Transfer across two accounts.
+/// All accounts, On budget and Off budget against the stub, and Mark as Move Money across two accounts.
 final class CombinedRegistersJourneyTests: XCTestCase {
 	override func setUp() {
 		continueAfterFailure = false
@@ -27,7 +27,7 @@ final class CombinedRegistersJourneyTests: XCTestCase {
 		XCTAssertTrue(makeTransferBecomes(true, in: app), "two legs in different accounts that cancel")
 
 		app.menuBars.menuBarItems["Transactions"].click()
-		app.menuBars.menuBarItems["Transactions"].menus.menuItems["Make Transfer"].click()
+		app.menuBars.menuBarItems["Transactions"].menus.menuItems["Mark as Move Money"].click()
 		XCTAssertTrue(
 			rows(app, account: "Checking", payee: "→ To Brokerage").firstMatch.waitForExistence(timeout: 5),
 			"the withdrawal now names Brokerage"
@@ -36,7 +36,7 @@ final class CombinedRegistersJourneyTests: XCTestCase {
 			rows(app, account: "Brokerage", payee: "← From Checking").firstMatch.waitForExistence(timeout: 5),
 			"the deposit now names Checking"
 		)
-		XCTAssertEqual(rows(app, payee: "Cash move").count, 0, "Make Transfer rewrites the payees")
+		XCTAssertEqual(rows(app, payee: "Cash move").count, 0, "Mark as Move Money rewrites the payees")
 		XCTAssertTrue(makeTransferBecomes(false, in: app), "a linked pair isn't offered again")
 		attachScreenshot(of: app, named: "all-accounts-linked")
 	}
@@ -67,7 +67,7 @@ final class CombinedRegistersJourneyTests: XCTestCase {
 	private func makeTransferIsEnabled(in app: XCUIApplication) -> Bool {
 		let transactions = app.menuBars.menuBarItems["Transactions"]
 		transactions.click()
-		let item = transactions.menus.menuItems["Make Transfer"]
+		let item = transactions.menus.menuItems["Mark as Move Money"]
 		let enabled = item.waitForExistence(timeout: 2) && item.isEnabled
 		app.typeKey(.escape, modifierFlags: [])
 		return enabled

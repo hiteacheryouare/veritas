@@ -97,8 +97,14 @@ public final class WorkspaceModel {
 	public var pendingDeletion: BudgetDeletion?
 	/// Shared by every window, so each one's menus list the same budgets.
 	public let recents: RecentBudgets
-	/// Changes in proposals still waiting for a decision, for the sidebar's count.
+	/// Suggested changes still waiting for a decision, for Magic Money's count.
 	public private(set) var pendingProposalChanges = 0
+	/// The part of Magic Money its page shows.
+	public var magicMoneyTab = MagicMoneyTab.ask
+	/// A menu or ⌘K asked Suggestions to read the clipboard, and it hasn't yet.
+	public var isReplyPastePending = false
+	/// The Settings row a menu item asked Settings to open on.
+	public var settingsTarget: String?
 	/// The read-only banner. It also says so when the budget is shared with AI apps.
 	public var readOnlyNotice: ReadOnlyNotice? {
 		guard let notice = readOnly?.notice else { return nil }
@@ -191,7 +197,16 @@ public final class WorkspaceModel {
 	public var isOnboardingActive: Bool { onboarding != nil || lessonReplay != nil }
 	/// Counts up when the page behind a closed popup should take keyboard focus back.
 	public var focusRequest = 0
+	/// ⌘F asked the page's search field for focus, and it hasn't taken it yet.
 	public var isFindShown = false
+
+	/// Only a register has a list to search, so ⌘F works there and nowhere else.
+	public var offersFind: Bool {
+		switch destination {
+		case .account, .combined: true
+		default: false
+		}
+	}
 	public var isAssistantShown = false
 	/// Settings, Budget screen, Dense rows, and ⌘D. An app preference, so it lasts across launches.
 	public private(set) var isDense: Bool
@@ -1756,6 +1771,8 @@ public final class WorkspaceModel {
 
 	/// A bill another screen asked the Bills screen to open, such as a bill's rule on the Rules page.
 	public var pendingBillID: String?
+	/// ⌘K's New bill, waiting for the Bills screen to open its editor.
+	public var pendingNewBill = false
 
 	/// How the current page was reached, which picks its transition: a page
 	/// opened from a row on another page pushes in, anything else fades through.
@@ -1805,7 +1822,62 @@ public final class WorkspaceModel {
 
 	public func perform(_ command: PaletteCommand) {
 		guard !isPageCovered else { return }
-		sheet = command.sheet
+		switch command {
+		case .newBill:
+			pendingNewBill = readOnly == nil
+			go(to: .screen(.bills))
+		case .askMoNee:
+			isAssistantShown = true
+		case .connectAIApp, .copySnapshot:
+			openMagicMoney(.connect)
+		case .reviewSuggestions:
+			openMagicMoney(.suggestions)
+		case .pasteAIReply:
+			pasteAIReply()
+		case .newBudget:
+			startNewBudget()
+		case .openBudget:
+			showOpenPicker()
+		case .importActual:
+			isImportPanelShown = true
+		case .importYnab:
+			if canImportYnab { isYnabPickerShown = true }
+		case .importBankFile:
+			if importTargetAccount != nil { isTransactionFilePickerShown = true }
+		case .importAppCsv:
+			if canImportAppCsv { isAppCsvPickerShown = true }
+		case .csvMappings:
+			if readOnly == nil { showCsvMappings() }
+		case .renameBudget:
+			startRenamingBudget()
+		case .watchFolder:
+			if canWatchFolder { askToWatchFolder() }
+		case .checkBudget:
+			showIntegrityReport()
+		case .upgrade:
+			if readOnly == nil { showUpgrade() }
+		case .closeBudget:
+			Task { await closeBudget() }
+		default:
+			sheet = command.sheet
+		}
+	}
+
+	public func openMagicMoney(_ tab: MagicMoneyTab) {
+		magicMoneyTab = tab
+		go(to: .screen(.magicMoney))
+	}
+
+	/// Opens Suggestions and has it read what an AI app's reply left on the clipboard.
+	public func pasteAIReply() {
+		guard readOnly == nil else { return }
+		openMagicMoney(.suggestions)
+		isReplyPastePending = true
+	}
+
+	public func showSettings(target: String) {
+		settingsTarget = target
+		go(to: .screen(.settings))
 	}
 
 	public func activate(_ item: PaletteItem) {

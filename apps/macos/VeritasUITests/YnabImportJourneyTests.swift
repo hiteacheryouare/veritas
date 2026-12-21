@@ -16,8 +16,7 @@ final class YnabImportJourneyTests: XCTestCase {
 	func testTheFileMenuOffersTheYnabEntry() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.menuBars.menuBarItems["File"].click()
-		XCTAssertTrue(app.menuItems["Import from YNAB…"].isEnabled)
+		XCTAssertTrue(app.fileMenuItem("Import", "From YNAB…").isEnabled)
 		app.typeKey(.escape, modifierFlags: [])
 	}
 
@@ -126,8 +125,7 @@ final class YnabImportJourneyTests: XCTestCase {
 	private func openYnabSheet(choosingCurrency: Bool = true) -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.menuBars.menuBarItems["File"].click()
-		app.menuItems["Import from YNAB…"].click()
+		app.fileMenuItem("Import", "From YNAB…").click()
 		XCTAssertTrue(element(app, "sheet.ynabImport").waitForExistence(timeout: 5))
 		if choosingCurrency { chooseUSD(app) }
 		return app

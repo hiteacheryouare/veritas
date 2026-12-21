@@ -86,6 +86,7 @@ public enum DocumentWords {
 	public static let watchFolderMenu = "Watch Folder for Copies…"
 
 	public static let renameMenu = "Rename…"
+	public static let renameBudgetMenu = "Rename Budget…"
 	public static let renameNameMissing = "Give the budget a name."
 	public static let renameSlash = "A budget name can't contain a slash or a colon."
 	public static let renamePeriod = "A budget name can't start with a period."

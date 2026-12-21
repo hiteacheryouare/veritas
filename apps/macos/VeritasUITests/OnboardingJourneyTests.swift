@@ -229,7 +229,7 @@ final class OnboardingJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.menuBars.menuBarItems["Help"].click()
-		app.menuItems["Replay the budgeting lesson"].click()
+		app.menuItems["Replay the Budgeting Lesson"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["onboarding.lesson.toBudget"].waitForExistence(timeout: 5))
 		attachScreenshot(of: app, named: "lesson-replay")
 		app.buttons["onboarding.close"].click()
@@ -242,7 +242,7 @@ final class OnboardingJourneyTests: XCTestCase {
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertFalse(app.groups["tour.card"].exists)
 		app.menuBars.menuBarItems["Help"].click()
-		app.menuItems["Show the tour again"].click()
+		app.menuItems["Show the Tour Again"].click()
 		XCTAssertTrue(app.groups["tour.card"].waitForExistence(timeout: 10))
 	}
 

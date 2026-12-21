@@ -5,7 +5,23 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 	case moveMoney
 	case newBill
 	case manageTags
-	case shareWithAI
+	case askMoNee
+	case connectAIApp
+	case copySnapshot
+	case pasteAIReply
+	case reviewSuggestions
+	case newBudget
+	case openBudget
+	case importActual
+	case importYnab
+	case importBankFile
+	case importAppCsv
+	case csvMappings
+	case renameBudget
+	case watchFolder
+	case checkBudget
+	case upgrade
+	case closeBudget
 
 	public var title: String {
 		switch self {
@@ -13,17 +29,33 @@ public enum PaletteCommand: String, CaseIterable, Sendable {
 		case .moveMoney: "Move money"
 		case .newBill: "New bill"
 		case .manageTags: "Manage tags"
-		case .shareWithAI: "Share with an AI"
+		case .askMoNee: "Ask Mo Nee"
+		case .connectAIApp: "Connect an AI app"
+		case .copySnapshot: "Copy snapshot for AI"
+		case .pasteAIReply: "Paste an AI reply"
+		case .reviewSuggestions: "Review suggestions"
+		case .newBudget: "New budget"
+		case .openBudget: "Open budget"
+		case .importActual: "Import from Actual"
+		case .importYnab: "Import from YNAB"
+		case .importBankFile: "Import a bank file"
+		case .importAppCsv: "Import a CSV from another app"
+		case .csvMappings: "Saved CSV mappings"
+		case .renameBudget: "Rename budget"
+		case .watchFolder: "Watch folder for copies"
+		case .checkBudget: "Check budget for problems"
+		case .upgrade: "Upgrade to Veritas features"
+		case .closeBudget: "Close budget"
 		}
 	}
 
-	public var sheet: WorkspaceSheet {
+	/// The sheet the command opens, when it opens one rather than going somewhere.
+	public var sheet: WorkspaceSheet? {
 		switch self {
 		case .addTransaction: .addTransaction
 		case .moveMoney: .moveMoney
-		case .newBill: .newBill
 		case .manageTags: .manageTags
-		case .shareWithAI: .shareWithAI
+		default: nil
 		}
 	}
 }

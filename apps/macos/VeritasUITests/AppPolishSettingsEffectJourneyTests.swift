@@ -65,7 +65,7 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 	/// those sheets read the default level, Some experience, and never show
 	/// an explainer.
 	@MainActor
-	func testANewcomerSeesTheExplainerInShareWithAI() {
+	func testANewcomerSeesTheExplainerOnTheSnapshot() {
 		let app = XCUIApplication.veritas(stub: "open", ["-experienceLevel", "new"])
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		XCTAssertTrue(app.descendants(matching: .any)["explainer"].firstMatch.waitForExistence(timeout: 5), "the Budget screen explains itself")
@@ -73,10 +73,10 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 		app.typeKey("k", modifierFlags: .command)
 		let field = app.textFields["palette.field"]
 		XCTAssertTrue(field.waitForExistence(timeout: 5))
-		field.typeText("share with\r")
-		let preview = app.descendants(matching: .any)["shareWithAI.preview"]
-		XCTAssertTrue(preview.waitForExistence(timeout: 5))
-		let explainer = app.sheets.descendants(matching: .any)["explainer"].firstMatch
-		XCTAssertTrue(explainer.waitForExistence(timeout: 5), "Share with an AI says nothing is sent from here")
+		field.typeText("copy snapshot\r")
+		let snapshot = app.descendants(matching: .any)["magicMoney.snapshot"].firstMatch
+		XCTAssertTrue(snapshot.waitForExistence(timeout: 5))
+		let explainer = snapshot.descendants(matching: .any)["explainer"].firstMatch
+		XCTAssertTrue(explainer.waitForExistence(timeout: 5), "the snapshot says nothing is sent from here")
 	}
 }

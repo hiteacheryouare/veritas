@@ -6,7 +6,7 @@ import VeritasKit
 @testable import VeritasMacUI
 
 /// A page's toolbar fits a 1280 by 800 window with the sidebar and Ask
-/// showing, so nothing, New report, Pin and Export PDF included, goes into
+/// showing, Magic Money's button included, so nothing, New report, Pin and Export PDF included, goes into
 /// the » menu. It's checked at 1200: an offscreen window lays its toolbar out
 /// a little roomier than one on screen, where Sankey's Pin went at 1280 and
 /// here didn't.
@@ -71,7 +71,7 @@ enum ToolbarProbe {
 			try await Task.sleep(for: .milliseconds(20))
 			window.layoutIfNeeded()
 			let labels = toolbar.items.map(\.label)
-			settled = labels.contains("Ask") && labels == last ? settled + 1 : 0
+			settled = labels.contains(MagicMoneyWords.title) && labels == last ? settled + 1 : 0
 			last = labels
 		}
 		try #require(settled >= 8, "the toolbar settles: \(toolbar.items.map(\.label))")

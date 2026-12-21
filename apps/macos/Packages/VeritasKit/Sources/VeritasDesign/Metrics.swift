@@ -15,7 +15,10 @@ public enum Size {
 	public static let rowDense: CGFloat = 24
 	public static let control: CGFloat = 32
 	public static let controlSmall: CGFloat = 26
+	public static let controlXL: CGFloat = 44
 	public static let sidebar: CGFloat = 252
+	public static let inspector: CGFloat = 340
+	public static let conversation: CGFloat = 680
 	public static let bar: CGFloat = 6
 	public static let ring: CGFloat = 52
 	public static let ringLarge: CGFloat = 96

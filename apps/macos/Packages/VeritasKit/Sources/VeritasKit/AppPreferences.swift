@@ -154,7 +154,7 @@ public struct SidebarLayout: Equatable, Sendable {
 		visible.contains(startScreen) ? startScreen : (visible.first ?? .budget)
 	}
 
-	/// ⌘1 to ⌘6 follow the sidebar's order; a hidden section has no shortcut.
+	/// ⌘1 to ⌘7 follow the sidebar's order; a hidden section has no shortcut.
 	public func shortcutNumber(of screen: Screen) -> Int? {
 		visible.firstIndex(of: screen).map { $0 + 1 }
 	}
@@ -180,6 +180,37 @@ public struct SidebarLayout: Equatable, Sendable {
 	public mutating func move(_ screen: Screen, by offset: Int) {
 		guard canMove(screen, by: offset), let index = order.firstIndex(of: screen) else { return }
 		order.swapAt(index, index + offset)
+	}
+
+	/// Whether the section can move up or down among the ones the sidebar shows.
+	public func canMoveVisible(_ screen: Screen, by offset: Int) -> Bool {
+		guard let index = visible.firstIndex(of: screen) else { return false }
+		return visible.indices.contains(index + offset)
+	}
+
+	/// Moves past the next shown section, so a hidden one in between never
+	/// makes a click look like it did nothing.
+	public mutating func moveVisible(_ screen: Screen, by offset: Int) {
+		guard canMoveVisible(screen, by: offset), let index = visible.firstIndex(of: screen) else { return }
+		let neighbor = visible[index + offset]
+		if offset < 0 {
+			place(screen, before: neighbor)
+		} else {
+			let after = visible.indices.contains(index + offset + 1) ? visible[index + offset + 1] : nil
+			place(screen, before: after)
+		}
+	}
+
+	/// Puts a section just before another, or last when `target` is nil, as a drag in the sidebar drops it.
+	public mutating func place(_ screen: Screen, before target: Screen?) {
+		guard screen != target, order.contains(screen) else { return }
+		order.removeAll { $0 == screen }
+		let index = target.flatMap { order.firstIndex(of: $0) } ?? order.endIndex
+		order.insert(screen, at: index)
+	}
+
+	public mutating func resetOrder() {
+		order = Screen.sections
 	}
 
 	private static func normalized(_ order: [Screen]) -> [Screen] {

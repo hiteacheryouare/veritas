@@ -51,7 +51,7 @@ pub fn shared_root(home_env: &str) -> PathBuf {
 
 pub fn off_message(budget_id: &str) -> String {
 	format!(
-		"The bridge for budget {budget_id} is off. Turn it on in Veritas › Settings › AI › Other AI apps."
+		"The bridge for budget {budget_id} is off. Turn it on in Veritas › Magic Money › Connect."
 	)
 }
 

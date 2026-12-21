@@ -22,9 +22,8 @@ final class CsvImportJourneyTests: XCTestCase {
 	func testTheFileMenuOffersTheCsvEntries() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.menuBars.menuBarItems["File"].click()
-		XCTAssertTrue(app.menuItems["Import from Another App…"].isEnabled)
-		XCTAssertTrue(app.menuItems["CSV Mappings…"].isEnabled)
+		XCTAssertTrue(app.fileMenuItem("Import", "CSV From Another App…").isEnabled)
+		XCTAssertTrue(app.menuItems["Saved CSV Mappings…"].isEnabled)
 		app.typeKey(.escape, modifierFlags: [])
 	}
 
@@ -42,8 +41,7 @@ final class CsvImportJourneyTests: XCTestCase {
 	func testAYnabRegisterOffersTheYnabImportInstead() {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubYnabRegister", "YES"])
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.menuBars.menuBarItems["File"].click()
-		app.menuItems["Import from Another App…"].click()
+		app.fileMenuItem("Import", "CSV From Another App…").click()
 		XCTAssertTrue(element(app, "sheet.csvImport").waitForExistence(timeout: 5))
 		XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "This is a YNAB register", "This is a YNAB register")).firstMatch.waitForExistence(timeout: 5))
 		let instead = app.buttons["csv.importFromYnab"]
@@ -173,8 +171,7 @@ final class CsvImportJourneyTests: XCTestCase {
 	private func openCsvSheet() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.menuBars.menuBarItems["File"].click()
-		app.menuItems["Import from Another App…"].click()
+		app.fileMenuItem("Import", "CSV From Another App…").click()
 		XCTAssertTrue(element(app, "sheet.csvImport").waitForExistence(timeout: 5))
 		return app
 	}

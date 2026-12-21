@@ -60,31 +60,31 @@ impl Refusal {
 	pub fn message(&self) -> String {
 		match self {
 			Refusal::TooLarge => format!(
-				"This proposal is larger than {} KB, the most Veritas reads.",
+				"This reply is larger than {} KB, the most Veritas reads.",
 				MAX_BYTES / 1024
 			),
 			Refusal::NoProposal => {
-				"No Veritas proposal was found. Paste the AI's whole answer, or the JSON block in it."
+				"We couldn't find a suggestion in it. Paste the AI's whole answer, or the JSON block in it."
 					.to_owned()
 			}
 			Refusal::SeveralProposals(count) => {
-				format!("The text holds {count} proposals. Add them one at a time.")
+				format!("The text holds {count} sets of suggestions. Paste them one at a time.")
 			}
-			Refusal::NotJson(reason) => format!("The proposal isn't valid JSON: {reason}."),
+			Refusal::NotJson(reason) => format!("The suggestion isn't valid JSON: {reason}."),
 			Refusal::NotAProposal => {
-				format!("This JSON isn't a Veritas proposal: its format isn't \"{FORMAT}\".")
+				format!("This JSON isn't a Veritas suggestion: its format isn't \"{FORMAT}\".")
 			}
-			Refusal::NewerVersion(_) => "This proposal was made for a newer Veritas.".to_owned(),
+			Refusal::NewerVersion(_) => "This suggestion was made for a newer Veritas.".to_owned(),
 			Refusal::UnknownVersion => {
-				"This proposal's version isn't one Veritas knows.".to_owned()
+				"This suggestion's version isn't one Veritas knows.".to_owned()
 			}
-			Refusal::Malformed(reason) => format!("This proposal can't be read: {reason}"),
-			Refusal::NoChanges => "This proposal has no changes.".to_owned(),
+			Refusal::Malformed(reason) => format!("This suggestion can't be read: {reason}"),
+			Refusal::NoChanges => "This suggestion has no changes.".to_owned(),
 			Refusal::TooManyChanges(count) => format!(
-				"This proposal has {count} changes. Veritas reads at most {MAX_CHANGES}."
+				"This suggestion has {count} changes. Veritas reads at most {MAX_CHANGES}."
 			),
 			Refusal::DuplicateChangeId(id) => {
-				format!("Two changes in this proposal have the id \"{id}\".")
+				format!("Two changes in this suggestion have the id \"{id}\".")
 			}
 		}
 	}

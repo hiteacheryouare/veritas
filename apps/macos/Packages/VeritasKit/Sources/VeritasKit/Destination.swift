@@ -7,7 +7,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 	case bills
 	case rules
 	case goals
-	case proposals
+	case magicMoney
 	case reports
 	case netProfit
 	case sankey
@@ -20,7 +20,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 	case tax
 	case settings
 
-	public static let sections: [Screen] = [.budget, .accounts, .bills, .goals, .reports, .insights]
+	public static let sections: [Screen] = [.budget, .accounts, .bills, .goals, .reports, .insights, .magicMoney]
 
 	public var title: String {
 		switch self {
@@ -29,7 +29,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 		case .bills: "Bills"
 		case .rules: "Rules"
 		case .goals: "Goals"
-		case .proposals: "Proposals"
+		case .magicMoney: "Magic Money"
 		case .reports: "Reports"
 		case .netProfit: "Net Profit"
 		case .sankey: "Sankey"
@@ -67,7 +67,7 @@ public enum Screen: String, CaseIterable, Codable, Sendable {
 		}
 	}
 
-	/// ⌘1 to ⌘6.
+	/// ⌘1 to ⌘7.
 	public var shortcutNumber: Int? {
 		Screen.sections.firstIndex(of: self).map { $0 + 1 }
 	}

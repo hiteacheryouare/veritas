@@ -580,7 +580,7 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func importProposal(text: String, source: ProposalSource) async throws -> ProposalImported {
 		let imported = try proposalStore.importText(text, source: source)
-		recordStep("Import Proposal")
+		recordStep("Add Suggestion")
 		return imported
 	}
 
@@ -600,12 +600,12 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 
 	func rejectProposalChange(proposalId: String, changeId: String) async throws {
 		proposalStore.decide(proposalId: proposalId, changeId: changeId, .rejected)
-		recordStep("Reject Change")
+		recordStep("Decline Change")
 	}
 
 	func removeProposal(id: String) async throws {
 		proposalStore.remove(id)
-		recordStep("Remove Proposal")
+		recordStep("Remove Suggestion")
 	}
 
 	private func recordStep(_ name: String) {

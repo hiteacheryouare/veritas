@@ -5,7 +5,8 @@ import VeritasDesign
 import VeritasKit
 
 /// The sections in the order Settings gives them, Accounts with their balances,
-/// then Proposals, with Settings kept at the bottom.
+/// with Settings kept at the bottom. A section row drags to a new place, and
+/// the order it lands in is the one Settings › Sidebar shows.
 ///
 /// A native sidebar list, so arrows, type-select, Home and End, Page keys,
 /// scrolling to the selection, one Tab stop and VoiceOver's rows are the
@@ -24,7 +25,21 @@ struct SidebarView: View {
 	@AppStorage(SidebarLayout.orderKey, store: AppPreferences.store) private var order = ""
 	@AppStorage(SidebarLayout.hiddenKey, store: AppPreferences.store) private var hidden = ""
 
-	private var entries: [SidebarEntry] { SidebarLayout(order: order, hidden: hidden, startScreen: "").entries }
+	private var layout: SidebarLayout { SidebarLayout(order: order, hidden: hidden, startScreen: "") }
+
+	/// One item per row, so a drag's offsets name rows. Only section rows move.
+	private var lines: [SidebarLine] {
+		layout.entries.flatMap { entry -> [SidebarLine] in
+			switch entry {
+			case .section(let screen): [.section(screen)]
+			case .combinedRegisters: CombinedRegister.allCases.map(SidebarLine.combined)
+			case .accountGroups:
+				(model.overview?.accountGroups ?? []).flatMap { group in
+					[SidebarLine.group(group)] + group.accounts.map(SidebarLine.account)
+				}
+			}
+		}
+	}
 
 	/// The pinned row that holds the highlight: the one clicked, while the page
 	/// is still its own. A page reached any other way is marked in its own row.
@@ -62,24 +77,36 @@ struct SidebarView: View {
 
 	var body: some View {
 		List(selection: selection) {
-			ForEach(entries, id: \.self) { entry in
-				switch entry {
+			ForEach(lines) { line in
+				switch line {
 				case .section(let screen):
-					SectionRow(screen: screen, current: listCurrent)
-				case .combinedRegisters:
-					ForEach(CombinedRegister.allCases, id: \.self) { register in
-						CombinedRegisterRow(register: register, isCurrent: listCurrent == .combined(register))
-							.tag(SidebarRow.destination(.combined(register)))
-					}
-				case .accountGroups:
-					ForEach(model.overview?.accountGroups ?? []) { group in
-						SidebarGroupRows(group: group, format: model.format, identities: model.identities, current: listCurrent, model: model) { id in
-							typing = AccountTypeModel(workspace: model, accountID: id)
+					SectionRow(screen: screen, current: listCurrent, badge: screen == .magicMoney ? model.pendingProposalChanges : 0, layout: layout, arrange: arrange)
+				case .combined(let register):
+					CombinedRegisterRow(register: register, isCurrent: listCurrent == .combined(register))
+						.tag(SidebarRow.destination(.combined(register)))
+						.moveDisabled(true)
+				case .group(let group):
+					SidebarGroupHeader(name: group.name)
+						.moveDisabled(true)
+				case .account(let account):
+					AccountRow(account: account, format: model.format, shown: model.identities.shown(forAccount: account.id, name: account.name), isCurrent: listCurrent == .account(id: account.id))
+						.tag(SidebarRow.destination(.account(id: account.id)))
+						.contextMenu {
+							Button("Account Type…") { typing = AccountTypeModel(workspace: model, accountID: account.id) }
+							PinMenuButton(model: model, pin: .account(id: account.id))
 						}
-					}
+						.moveDisabled(true)
 				}
 			}
-			SectionRow(screen: .proposals, current: listCurrent, badge: model.pendingProposalChanges)
+			.onMove { source, destination in
+				let lines = lines
+				guard let from = source.first, case .section(let screen) = lines[from] else { return }
+				let target = lines[destination...].lazy.compactMap { line -> Screen? in
+					if case .section(let next) = line, next != screen { return next }
+					return nil
+				}.first
+				arrange { $0.place(screen, before: target) }
+			}
 			if !pinned.isEmpty {
 				PinnedRows(items: pinned, selected: activePin, model: model)
 			}
@@ -105,6 +132,30 @@ struct SidebarView: View {
 			}
 			.padding(.top, Spacing.s2)
 			.background(.bar)
+		}
+	}
+
+	/// Changes the section order or what's hidden, in the preference Settings › Sidebar writes too.
+	private func arrange(_ change: (inout SidebarLayout) -> Void) {
+		var stored = SidebarLayout.stored()
+		change(&stored)
+		Motion.perform(.settle) { stored.save() }
+	}
+}
+
+/// One row of the sidebar's main list.
+private enum SidebarLine: Hashable, Identifiable {
+	case section(Screen)
+	case combined(CombinedRegister)
+	case group(SidebarGroup)
+	case account(SidebarAccount)
+
+	var id: String {
+		switch self {
+		case .section(let screen): "section.\(screen.rawValue)"
+		case .combined(let register): "combined.\(register.rawValue)"
+		case .group(let group): "group.\(group.id)"
+		case .account(let account): "account.\(account.id)"
 		}
 	}
 }
@@ -203,6 +254,8 @@ private struct SectionRow: View {
 	let screen: Screen
 	let current: Destination?
 	var badge = 0
+	let layout: SidebarLayout
+	let arrange: ((inout SidebarLayout) -> Void) -> Void
 
 	/// The row marks its own screen and the pages that belong to it, such as
 	/// Net Profit under Reports. An account is marked in the account list.
@@ -219,6 +272,17 @@ private struct SectionRow: View {
 			.modifier(CurrentRowFill(isCurrent: isCurrent))
 			.badge(badge)
 			.tag(SidebarRow.destination(.screen(screen)))
+			.contextMenu {
+				Button("Move Up") { arrange { $0.moveVisible(screen, by: -1) } }
+					.disabled(!layout.canMoveVisible(screen, by: -1))
+				Button("Move Down") { arrange { $0.moveVisible(screen, by: 1) } }
+					.disabled(!layout.canMoveVisible(screen, by: 1))
+				Divider()
+				Button("Hide From Sidebar") { arrange { $0.setHidden(screen, true) } }
+					.disabled(layout.visible.count <= 1)
+			}
+			.accessibilityAction(named: "Move up") { arrange { $0.moveVisible(screen, by: -1) } }
+			.accessibilityAction(named: "Move down") { arrange { $0.moveVisible(screen, by: 1) } }
 			.accessibilityIdentifier("sidebar.\(screen.rawValue)")
 	}
 }
@@ -348,30 +412,17 @@ struct PinMenuButton: View {
 	}
 }
 
-private struct SidebarGroupRows: View {
-	let group: SidebarGroup
-	let format: MoneyFormat
-	let identities: IdentityDirectory
-	let current: Destination?
-	let model: WorkspaceModel
-	let showType: (String) -> Void
+private struct SidebarGroupHeader: View {
+	let name: String
 
 	var body: some View {
-		Text(group.name)
+		Text(name)
 			.font(.text(.caption, weight: .semibold))
 			.foregroundStyle(.textTertiary)
 			.padding(.leading, 26)
 			.padding(.top, Spacing.s1)
 			.selectionDisabled()
 			.accessibilityAddTraits(.isHeader)
-		ForEach(group.accounts) { account in
-			AccountRow(account: account, format: format, shown: identities.shown(forAccount: account.id, name: account.name), isCurrent: current == .account(id: account.id))
-				.tag(SidebarRow.destination(.account(id: account.id)))
-				.contextMenu {
-					Button("Account Type…") { showType(account.id) }
-					PinMenuButton(model: model, pin: .account(id: account.id))
-				}
-		}
 	}
 }
 
