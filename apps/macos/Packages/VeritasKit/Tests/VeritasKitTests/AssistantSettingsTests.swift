@@ -31,6 +31,7 @@ struct AssistantSettingsTests {
 		(AssistantAvailability.Reason.deviceNotEligible, "This Mac doesn't support Apple Intelligence."),
 		(.appleIntelligenceNotEnabled, "Apple Intelligence is off. Turn it on in System Settings."),
 		(.modelNotReady, "The Apple Intelligence model hasn't finished downloading."),
+		(.pluginDidNotLoad, "This copy of Veritas couldn't start Apple Intelligence because part of the app didn't load. Reinstall Veritas to put it back."),
 		(.unknown, "Apple Intelligence isn't available on this Mac.")
 	])
 	func withoutTheModelItReadsOffCantTurnOnAndSaysWhy(reason: AssistantAvailability.Reason, explanation: String) {
