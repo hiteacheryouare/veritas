@@ -33,7 +33,7 @@ struct WrappedStoryView: View {
 				.ignoresSafeArea()
 				.backgroundExtensionEffect()
 			if model.isOnWall {
-				WrappedWall(model: model, open: { turn(to: $0) })
+				WrappedWall(moments: model.moments, year: model.year, open: { turn(to: $0) })
 					.motionTransition(.turnForward)
 			} else if let moment = model.moment {
 				GeometryReader { proxy in
@@ -132,10 +132,10 @@ struct WrappedStoryView: View {
 					controlButton(model.hidesAmounts ? "eye.slash" : "eye", label: model.hidesAmounts ? "Show amounts" : "Hide amounts", id: "wrapped.hideAmounts") {
 						model.hidesAmounts.toggle()
 					}
-					controlButton("square.and.arrow.up", label: "Share this card", id: "wrapped.share") {
+					controlButton("square.and.arrow.up", label: model.isOnWall ? "Share the year" : "Share this card", id: "wrapped.share") {
 						shareCard = model.shareCard()
 					}
-					.disabled(model.moment == nil || model.isOnWall)
+					.disabled(model.moment == nil && !model.isOnWall)
 					controlButton("doc.richtext", label: "Save as PDF", id: "wrapped.pdf") {
 						isChoosingPDF = true
 					}

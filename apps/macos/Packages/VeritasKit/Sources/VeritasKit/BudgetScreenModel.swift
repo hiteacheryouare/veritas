@@ -72,7 +72,7 @@ public final class BudgetScreenModel {
 	/// The month the open field writes to.
 	public private(set) var editingMonth: Month?
 
-	@ObservationIgnored let workspace: WorkspaceModel
+	@ObservationIgnored public let workspace: WorkspaceModel
 
 	/// MIG-1.5: the upgrade gave this category its debt or savings kind, so
 	/// its menu offers Revert.

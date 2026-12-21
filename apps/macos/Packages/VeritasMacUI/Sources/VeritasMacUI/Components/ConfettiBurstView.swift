@@ -7,6 +7,7 @@ import VeritasDesign
 struct ConfettiBurstView: View {
 	let trigger: Int
 	var originY: CGFloat = 150
+	var count = ConfettiBurst.count
 	@State private var burst: ConfettiBurst?
 	@State private var start: Date?
 	@Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -40,7 +41,7 @@ struct ConfettiBurstView: View {
 		.accessibilityHidden(true)
 		.onChange(of: trigger) {
 			guard !reduceMotion else { return }
-			burst = ConfettiBurst(seed: UInt64.random(in: .min ... .max))
+			burst = ConfettiBurst(seed: UInt64.random(in: .min ... .max), count: count)
 			start = .now
 		}
 		.task(id: start) {

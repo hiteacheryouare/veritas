@@ -82,4 +82,30 @@ struct WrappedShareCardTests {
 			#expect(try #require(model.shareCard()).hasAmounts)
 		}
 	}
+
+	@Test func theWallSharesAsOnePictureWithAmountsAndNamesOff() async throws {
+		try await RealBudget.with { budget in
+			let model = try await model(budget)
+			let report = try #require(model.report)
+			model.showWall()
+			let card = try #require(model.shareCard())
+			#expect(card.isWall)
+			#expect(card.kind == nil)
+			#expect(card.title == "Share the year")
+			#expect(!card.showsAmounts && !card.showsNames)
+			#expect(card.wallMoments.map(\.kind) == model.moments.map(\.kind).filter { $0 != .opening })
+			let text = card.wallMoments.flatMap(\.text)
+			for line in text {
+				#expect(WrappedStoryTests.moneyFigures(in: line, format: model.format).isEmpty, "\(line)")
+			}
+			for name in report.topPayees.map(\.name) + report.reachedGoals.map(\.name) where !name.isEmpty {
+				#expect(!text.contains { $0.contains(name) }, "\(name)")
+			}
+			#expect(card.hasAmounts && card.hasNames)
+			#expect(card.fileName == "Wrapped 2026 the whole year.png")
+			card.showsAmounts = true
+			#expect(card.fileName == "Wrapped 2026 the whole year with amounts.png")
+			#expect(card.wallMoments.flatMap(\.text).contains { !WrappedStoryTests.moneyFigures(in: $0, format: model.format).isEmpty })
+		}
+	}
 }

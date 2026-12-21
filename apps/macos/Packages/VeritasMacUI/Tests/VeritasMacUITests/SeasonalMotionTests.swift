@@ -53,4 +53,16 @@ struct SeasonalMotionTests {
 		#expect(Fireworks.sparks(at: 0.5, around: center, reduceMotion: true).isEmpty)
 		#expect(Fireworks.sparks(at: 2.5, around: center, reduceMotion: false).isEmpty)
 	}
+
+	@Test func januarysSparkleTwinklesOnceAndDrawsNothingUnderReduceMotion() {
+		let title = CGSize(width: 160, height: 28)
+		#expect(!Sparkle.marks(at: 0.4, in: title, reduceMotion: false).isEmpty)
+		#expect(Sparkle.marks(at: 0.4, in: title, reduceMotion: true).isEmpty)
+		#expect(Sparkle.marks(at: Sparkle.duration, in: title, reduceMotion: false).isEmpty)
+		for time in stride(from: 0.0, to: Sparkle.duration, by: 0.05) {
+			for mark in Sparkle.marks(at: time, in: title, reduceMotion: false) {
+				#expect(CGRect(origin: .zero, size: title).contains(mark.point), "a spark stays over the title")
+			}
+		}
+	}
 }

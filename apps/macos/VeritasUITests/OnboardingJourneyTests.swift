@@ -382,6 +382,10 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		paycheck.typeKey("a", modifierFlags: .command)
 		paycheck.typeText("2,400.50")
 		app.buttons["onboarding.cadence.everyTwoWeeks"].click()
+		XCTAssertFalse(app.datePickers["onboarding.payday"].exists, "no date until the person says they know it")
+		app.switches["onboarding.payday.picks"].click()
+		XCTAssertTrue(app.datePickers["onboarding.payday"].waitForExistence(timeout: 5))
+		XCTAssertTrue(app.descendants(matching: .any)["onboarding.payday.readBack"].waitForExistence(timeout: 5), "today is a payday the core accepts")
 		attachScreenshot(of: app, named: "paycheck-1-income")
 		next.click()
 		XCTAssertTrue(app.buttons["onboarding.retirement"].waitForExistence(timeout: 5))
@@ -403,7 +407,8 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		attachScreenshot(of: app, named: "paycheck-3-bills")
 	}
 
-	/// Back and ⌘[ return a step, and the hello screen never speaks as "I".
+	/// Back and ⌘[ return a step, the progress line moves with each answer,
+	/// and the hello screen never speaks as "I".
 	@MainActor
 	func testTheConversationGoesBackAndNeverSaysI() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES"])
@@ -412,10 +417,13 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		for text in app.staticTexts.allElementsBoundByIndex.map(\.label) {
 			XCTAssertNil(text.range(of: #"\bI('m|'ll)?\b"#, options: .regularExpression), text)
 		}
+		let progress = app.descendants(matching: .any)["onboarding.progress"]
+		let start = progress.value as? String
 		app.typeKey(.return, modifierFlags: [])
 		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5))
 		app.typeKey(.return, modifierFlags: [])
 		XCTAssertTrue(app.buttons["onboarding.experience.new"].waitForExistence(timeout: 5))
+		XCTAssertNotEqual(progress.value as? String, start, "the progress line moved")
 		app.buttons["onboarding.back"].click()
 		XCTAssertTrue(app.buttons["onboarding.source.fresh"].waitForExistence(timeout: 5), "Back returns a step")
 		app.typeKey("[", modifierFlags: .command)

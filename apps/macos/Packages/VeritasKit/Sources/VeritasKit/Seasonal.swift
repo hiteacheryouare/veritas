@@ -1,4 +1,5 @@
 import Foundation
+import VeritasCore
 
 /// The seasonal layers in design/system.md §9. They decorate the sidebar header
 /// and Wrapped on real dates in the person's time zone, and never touch a
@@ -129,12 +130,20 @@ public struct SeasonalState: Equatable, Sendable {
 	public let layers: Set<SeasonalLayer>
 	/// The budget's age on its birthday, for the switcher's subtitle.
 	public let budgetAge: UInt32?
+	/// While the New Year layer is on, the year that is starting: its January's title sparkles.
+	public let newYear: Int?
 
 	public static let none = SeasonalState(layers: [], budgetAge: nil)
 
-	public init(layers: Set<SeasonalLayer>, budgetAge: UInt32?) {
+	public init(layers: Set<SeasonalLayer>, budgetAge: UInt32?, newYear: Int? = nil) {
 		self.layers = layers
 		self.budgetAge = budgetAge
+		self.newYear = layers.contains(.newYear) ? newYear : nil
+	}
+
+	/// Whether a budget month is the January that is starting.
+	public func sparkles(year: Int32, month: UInt32) -> Bool {
+		newYear == Int(year) && month == 1
 	}
 
 	/// The real clock, unless a launch argument or "Pretend it's" moves it.
@@ -153,7 +162,9 @@ public struct SeasonalState: Equatable, Sendable {
 		let age = pretend == .budgetBirthday ? max(budgetAge ?? 1, 1) : budgetAge
 		let layers = SeasonalCalendar.layers(at: date, calendar: calendar, budgetAge: age)
 			.filter { SeasonalSettings.isOn($0, in: defaults, region: region) }
-		return SeasonalState(layers: layers, budgetAge: layers.contains(.budgetBirthday) ? age : nil)
+		let parts = calendar.dateComponents([.year, .month], from: date)
+		let newYear = parts.year.map { $0 + (parts.month == 12 ? 1 : 0) }
+		return SeasonalState(layers: layers, budgetAge: layers.contains(.budgetBirthday) ? age : nil, newYear: newYear)
 	}
 }
 
@@ -171,4 +182,26 @@ public enum SeasonalWords {
 public enum Celebrations {
 	public static let monthCoveredKey = "celebrate.monthCovered"
 	public static let monthCoveredTitle = "Glow when an overspent envelope is covered"
+	public static let goalReachedKey = "celebrate.goalReached"
+	public static let goalReachedTitle = "Celebrate when a goal is reached"
+
+	/// The small burst from a goal's ring (design/motion.md, Goal reached).
+	public static let goalReachedPieces = 40
+
+	/// CEL-3: only the change from active into reached, never a card that opens already reached.
+	public static func goalReached(from old: GoalState, to new: GoalState) -> Bool {
+		old == .active && new == .reached
+	}
+
+	/// CEL-3: the person's own actions that can reach a goal. Undo, redo,
+	/// imports, sync, reconciling, deleting and the daily run never celebrate.
+	public static func mayReachGoal(after command: Command) -> Bool {
+		switch command {
+		case .setBudget, .moveBudget, .coverOverspending, .assignToUnderfunded, .fundGoalsMonthly,
+			.addTransaction, .editTransaction, .saveTransactionWithEnvelope, .duplicateTransaction, .makeTransfer, .payBill, .postBillNow, .recordLoanPayment:
+			true
+		default:
+			false
+		}
+	}
 }

@@ -37,7 +37,7 @@ struct GoalsScreen: View {
 				}
 				LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Spacing.s4, alignment: .top), count: Self.columns), spacing: Spacing.s4) {
 					ForEach(goals.open) { goal in
-						LargeGoalCard(goal: goal, format: goals.format, isSelected: goals.selection == goal.id) { closing = goal }
+						LargeGoalCard(goal: goal, format: goals.format, isSelected: goals.selection == goal.id, isOwnEdit: { workspace.isRightAfterOwnEdit }) { closing = goal }
 							.onTapGesture { select(goal) }
 							.contextMenu { menu(for: goal) }
 					}
@@ -211,13 +211,14 @@ private struct LargeGoalCard: View {
 	let goal: GoalSummary
 	let format: MoneyFormat
 	let isSelected: Bool
+	let isOwnEdit: () -> Bool
 	let close: () -> Void
 
 	private var words: GoalWords { GoalWords(goal, format: format) }
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
-			GoalRing(goal: goal, tone: words.tone, size: Size.ringLarge, lineWidth: 9, showsPercent: true)
+			GoalRing(goal: goal, tone: words.tone, size: Size.ringLarge, lineWidth: 9, showsPercent: true, isOwnEdit: isOwnEdit)
 				.padding(.bottom, Spacing.s3)
 			HStack(spacing: Spacing.s2) {
 				if let icon = GoalIcon(goal.icon) {

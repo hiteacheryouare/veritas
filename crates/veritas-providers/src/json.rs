@@ -681,6 +681,23 @@ fn pairs_get<K: Wire + Ord + Clone, V: Wire>(
 	Ok(map)
 }
 
+/// An export's settings without the ids Veritas no longer reads.
+fn without_retired(settings: &Value) -> Value {
+	match settings.as_array() {
+		Some(rows) => Value::Array(
+			rows.iter()
+				.filter(|row| {
+					!row.get("key")
+						.and_then(Value::as_str)
+						.is_some_and(|key| SettingKey::RETIRED.contains(&key))
+				})
+				.cloned()
+				.collect(),
+		),
+		None => settings.clone(),
+	}
+}
+
 /// Every field of `BudgetData`, written out so a new one can't be left out of
 /// the export without this function failing to compile.
 fn budget_put(data: &BudgetData) -> Put {
@@ -909,7 +926,12 @@ fn budget_get(value: &Value, path: &str) -> Get<BudgetData> {
 			&here("loan_payment_parts"),
 		)?,
 		tax_tags: pairs_get(at("tax_tags")?, "tag", "bucket", &here("tax_tags"))?,
-		settings: pairs_get(at("settings")?, "key", "value", &here("settings"))?,
+		settings: pairs_get(
+			&without_retired(at("settings")?),
+			"key",
+			"value",
+			&here("settings"),
+		)?,
 		schedule_json_paths: keyed_get(
 			at("schedule_json_paths")?,
 			"schedule",

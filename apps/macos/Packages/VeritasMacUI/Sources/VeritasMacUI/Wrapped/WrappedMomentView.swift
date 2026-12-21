@@ -12,6 +12,8 @@ enum WrappedStyle {
 enum WrappedCanvas {
 	/// A share card and a PDF page: 4:5, saved at 2x as 1080 by 1350.
 	static let card = CGSize(width: 540, height: 675)
+	/// The whole wall as one picture: 16:10, saved at 2x as 2560 by 1600.
+	static let wall = CGSize(width: 1280, height: 800)
 }
 
 /// The story's 12-column grid (design/layouts.md §3): margins 64, gutters 24.

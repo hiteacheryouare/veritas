@@ -284,6 +284,7 @@ struct NudgesSettingsView: View {
 	@FocusedValue(\.tour) private var tour
 	@AppStorage(ToBudgetCelebration.storageKey) private var celebrates = true
 	@AppStorage(Celebrations.monthCoveredKey, store: AppPreferences.store) private var glowsWhenCovered = true
+	@AppStorage(Celebrations.goalReachedKey, store: AppPreferences.store) private var celebratesGoals = true
 	@AppStorage(NudgePreferences.billRemindersKey, store: AppPreferences.store) private var remindsAboutBills = true
 	@AppStorage(NudgePreferences.billReminderDaysKey, store: AppPreferences.store) private var billReminderDays = 3
 	@AppStorage(ExperienceLevel.storageKey, store: AppPreferences.store) private var experience = ExperienceLevel.default
@@ -310,6 +311,15 @@ struct NudgesSettingsView: View {
 						.accessibilityIdentifier("settings.monthCovered")
 				}
 				.settingsTarget("nudges.monthCovered")
+				Divider().padding(.leading, Spacing.s4)
+				LabeledRow(Celebrations.goalReachedTitle) {
+					Toggle(Celebrations.goalReachedTitle, isOn: $celebratesGoals)
+						.toggleStyle(.switch).veritasToggle()
+						.labelsHidden()
+						.help("A goal's ring closes, a check grows in and a small burst rises when it reaches its target. With Reduce Motion on, the check simply appears.")
+						.accessibilityIdentifier("settings.goalReached")
+				}
+				.settingsTarget("nudges.goalReached")
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Remind me about bills") {
 					HStack(spacing: Spacing.s2) {

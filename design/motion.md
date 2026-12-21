@@ -386,7 +386,7 @@ Screens never write a duration, a curve or a spring. They name a preset.
 | `push` | spring 0.32 s | 150 ms fade |
 | `turn` | spring 0.48 s | 150 ms fade |
 
-`MotionTransition` pairs an insertion and a removal, each a motion plus an optional offset and fade: `page`, `push`, `pop`, `reveal`, `rise`, `fade`, `turnForward` and `turnBack`. With Reduce Motion on, every offset is dropped and both sides fade.
+`MotionTransition` pairs an insertion and a removal, each a motion plus an optional offset, growth and fade: `page`, `push`, `pop`, `reveal`, `rise`, `fade`, `turnForward`, `turnBack` and `grow` (Goal reached's check, from 60%). With Reduce Motion on, every offset and growth is dropped and both sides fade.
 
 `Motion.progress(at:)` samples a curve, for tests and frame strips.
 

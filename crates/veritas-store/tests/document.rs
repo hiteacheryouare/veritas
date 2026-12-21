@@ -119,6 +119,24 @@ fn a_saved_document_is_one_complete_file_that_loads_back() {
 }
 
 #[test]
+fn a_document_with_the_retired_typical_deposit_row_still_opens() {
+	let scratch = Scratch::new("retired-setting");
+	let data = every_map();
+	let copy = working_copy(&scratch, &data);
+	let temp = scratch.join("Household.veritas");
+	write_document(&copy, &temp, "Ryan's MacBook").unwrap();
+	Connection::open(&temp)
+		.unwrap()
+		.execute(
+			"INSERT INTO settings (key, value) VALUES ('paycheck.typical_deposit', '{}')",
+			[],
+		)
+		.unwrap();
+	let reload = loaded(&temp, &scratch.join("second-wc"));
+	assert_same(&reload.data, &data, "the retired row is skipped");
+}
+
+#[test]
 fn reading_the_header_creates_nothing_beside_the_document() {
 	let scratch = Scratch::new("header-ro");
 	let copy = working_copy(&scratch, &every_map());

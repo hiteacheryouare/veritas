@@ -119,7 +119,8 @@ public final class WrappedModel {
 	}
 
 	public func shareCard() -> WrappedShareCard? {
-		moment.map { WrappedShareCard(model: self, kind: $0.kind) }
+		if isOnWall { return story == nil ? nil : WrappedShareCard(model: self, subject: .wall) }
+		return moment.map { WrappedShareCard(model: self, subject: .moment($0.kind)) }
 	}
 
 	/// The story as the PDF writes it: amounts and names each as chosen.
@@ -146,48 +147,72 @@ public final class WrappedPDFChoice {
 	public init() {}
 }
 
-/// The card for one moment. Dollar amounts and names stay off it until each
-/// is turned on, whatever the story on screen shows.
+/// The card for one moment, or one picture of the whole wall. Dollar amounts
+/// and names stay off it until each is turned on, whatever the story on screen shows.
 @MainActor
 @Observable
 public final class WrappedShareCard: Identifiable {
-	public let kind: WrappedMoment.Kind
+	public enum Subject: Equatable, Sendable {
+		case moment(WrappedMoment.Kind)
+		case wall
+	}
+
+	public let subject: Subject
 	public var showsAmounts = false
 	public var showsNames = false
 
 	@ObservationIgnored private let model: WrappedModel
 
-	init(model: WrappedModel, kind: WrappedMoment.Kind) {
+	init(model: WrappedModel, subject: Subject) {
 		self.model = model
-		self.kind = kind
+		self.subject = subject
 	}
+
+	public var kind: WrappedMoment.Kind? {
+		if case let .moment(kind) = subject { kind } else { nil }
+	}
+
+	public var isWall: Bool { subject == .wall }
+
+	public var year: Int32 { model.year }
 
 	public var story: WrappedStory? {
 		model.story(redacted: !showsAmounts, hidesNames: !showsNames)
 	}
 
-	public var moment: WrappedMoment? { story?.moment(kind) }
+	public var moment: WrappedMoment? { kind.flatMap { story?.moment($0) } }
+
+	/// The wall's tiles: every moment after the opening.
+	public var wallMoments: [WrappedMoment] { Self.wall(story) }
 
 	public var credit: String { story?.credit ?? "" }
 
+	public var title: String { isWall ? "Share the year" : "Share this card" }
+
 	/// A moment with no names to show has nothing for the Names switch to do.
 	public var hasNames: Bool {
-		switch kind {
-		case .opening, .payee, .goals: true
-		default: false
-		}
+		let kinds: [WrappedMoment.Kind] = isWall ? wallMoments.map(\.kind) : kind.map { [$0] } ?? []
+		return kinds.contains { [.opening, .payee, .goals].contains($0) }
 	}
 
 	public var hasAmounts: Bool {
-		guard let shown = model.story(redacted: false, hidesNames: !showsNames)?.moment(kind),
-			let hidden = model.story(redacted: true, hidesNames: !showsNames)?.moment(kind)
+		guard let shown = model.story(redacted: false, hidesNames: !showsNames),
+			let hidden = model.story(redacted: true, hidesNames: !showsNames)
 		else { return false }
-		return shown.text != hidden.text
+		return text(in: shown) != text(in: hidden)
 	}
 
-	/// "Wrapped 2026 in and out.png", "Wrapped 2026 in and out with amounts.png".
+	/// "Wrapped 2026 in and out.png", "Wrapped 2026 the whole year with amounts.png".
 	public var fileName: String {
-		let name = moment?.title.lowercased() ?? "card"
+		let name = isWall ? "the whole year" : moment?.title.lowercased() ?? "card"
 		return "Wrapped \(model.year) \(name)\(showsAmounts ? " with amounts" : "").png"
+	}
+
+	private func text(in story: WrappedStory) -> [String] {
+		isWall ? Self.wall(story).flatMap(\.text) : kind.flatMap { story.moment($0) }?.text ?? []
+	}
+
+	private static func wall(_ story: WrappedStory?) -> [WrappedMoment] {
+		story?.moments.filter { $0.kind != .opening } ?? []
 	}
 }

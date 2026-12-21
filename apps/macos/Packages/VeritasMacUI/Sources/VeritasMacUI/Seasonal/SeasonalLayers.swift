@@ -99,6 +99,31 @@ enum Fireworks {
 	}
 }
 
+/// The New Year's one-time sparkle on January's title: a few drawn sparks
+/// that grow and fade in turn, placed by fractions of the title's frame.
+enum Sparkle {
+	struct Mark {
+		let point: CGPoint
+		let size: CGFloat
+		let opacity: Double
+	}
+
+	static let spots: [(x: Double, y: Double, delay: Double)] = [(0.08, 0.2, 0), (0.92, 0.25, 0.15), (0.3, 0.85, 0.3), (0.72, 0.8, 0.45), (0.5, 0.1, 0.6)]
+	static let twinkle = 0.8
+	static let size: CGFloat = 9
+	static var duration: Double { (spots.map(\.delay).max() ?? 0) + twinkle }
+
+	static func marks(at time: TimeInterval, in frame: CGSize, reduceMotion: Bool) -> [Mark] {
+		guard !reduceMotion, time >= 0, time < duration else { return [] }
+		return spots.compactMap { spot in
+			let progress = (time - spot.delay) / twinkle
+			guard progress > 0, progress < 1 else { return nil }
+			let swell = sin(progress * .pi)
+			return Mark(point: CGPoint(x: frame.width * spot.x, y: frame.height * spot.y), size: size * swell, opacity: swell)
+		}
+	}
+}
+
 /// Pauses the seasonal loops after a minute with no input, and wakes them on the next.
 @MainActor @Observable
 final class InputIdle {
@@ -226,6 +251,49 @@ struct SnowField: View {
 		.allowsHitTesting(false)
 		.accessibilityHidden(true)
 		.onAppear { InputIdle.shared.start() }
+	}
+}
+
+/// Plays the sparkle over January's title the first time it shows while the
+/// New Year layer is on, once a day.
+struct NewYearSparkle: View {
+	let isOn: Bool
+	var isStill: Bool?
+	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+	@AppStorage("seasonal.januarySparkled", store: AppPreferences.store) private var sparkled = ""
+	@State private var start: Date?
+
+	private var reduceMotion: Bool { isStill ?? systemReduceMotion }
+
+	var body: some View {
+		ZStack {
+			if let start {
+				TimelineView(.animation(minimumInterval: 1.0 / 30)) { timeline in
+					let time = timeline.date.timeIntervalSince(start) / Motion.timeScale
+					Canvas { context, size in
+						for mark in Sparkle.marks(at: time, in: size, reduceMotion: reduceMotion) {
+							var piece = context
+							piece.opacity = mark.opacity
+							let rect = CGRect(x: mark.point.x - mark.size / 2, y: mark.point.y - mark.size / 2, width: mark.size, height: mark.size)
+							piece.fill(SparkShape().path(in: rect), with: .color(.brandSecondary))
+						}
+					}
+				}
+			}
+		}
+		.allowsHitTesting(false)
+		.accessibilityHidden(true)
+		.onChange(of: isOn, initial: true) { _, isOn in
+			let today = CivilDate.text(Date())
+			guard isOn, !reduceMotion, sparkled != today else { return }
+			sparkled = today
+			start = .now
+		}
+		.task(id: start) {
+			guard start != nil else { return }
+			try? await Task.sleep(for: .seconds(Sparkle.duration * Motion.timeScale))
+			start = nil
+		}
 	}
 }
 

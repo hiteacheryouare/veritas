@@ -7,12 +7,13 @@ import VeritasKit
 struct GoalCard: View {
 	let goal: GoalSummary
 	let format: MoneyFormat
+	var isOwnEdit: () -> Bool = { false }
 
 	private var words: GoalWords { GoalWords(goal, format: format) }
 
 	var body: some View {
 		HStack(spacing: Spacing.s3) {
-			GoalRing(goal: goal, tone: words.tone, size: Size.ring, lineWidth: 5)
+			GoalRing(goal: goal, tone: words.tone, size: Size.ring, lineWidth: 5, isOwnEdit: isOwnEdit)
 			VStack(alignment: .leading, spacing: Spacing.s0) {
 				HStack(spacing: Spacing.s1) {
 					if let icon = GoalIcon(goal.icon) {
@@ -61,16 +62,26 @@ struct GoalProgress: View {
 	}
 }
 
+/// A goal's progress ring. On the change into reached it closes with `settle`,
+/// the check grows in and one small burst rises from it (design/motion.md),
+/// once, and never under Reduce Motion, where the check simply appears.
 struct GoalRing: View {
 	let goal: GoalSummary
 	let tone: VeritasDesign.MoneyTone
 	let size: CGFloat
 	let lineWidth: CGFloat
 	var showsPercent = false
+	/// Whether the change that just arrived was the person's own edit (CEL-3).
+	var isOwnEdit: () -> Bool = { false }
+	@AppStorage(Celebrations.goalReachedKey, store: AppPreferences.store) private var celebrates = true
+	@Environment(\.accessibilityReduceMotion) private var reduceMotion
+	@State private var bursts = 0
 
 	private var fraction: Double {
 		Double(goal.progressPercent) / 100
 	}
+
+	private var isReached: Bool { goal.state == .reached }
 
 	var body: some View {
 		ZStack {
@@ -79,14 +90,28 @@ struct GoalRing: View {
 				.trim(from: 0, to: fraction)
 				.stroke(Color(tone == .neutral ? ColorToken.moneyNeutral : tone.fill), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
 				.rotationEffect(.degrees(-90))
-			if showsPercent {
+				.motion(isReached && celebrates ? .settle : .fast, value: fraction)
+			if isReached {
+				Image(systemName: "checkmark")
+					.font(.text(showsPercent ? .title : .body, weight: .bold))
+					.foregroundStyle(Color(tone.text))
+					.motionTransition(celebrates ? .grow : .fade)
+			} else if showsPercent {
 				Text("\(goal.progressPercent)%")
 					.font(.figures(.title, weight: .bold))
 			}
 		}
 		.frame(width: size, height: size)
 		.padding(lineWidth / 2)
-		.motion(.fast, value: fraction)
+		.overlay {
+			ConfettiBurstView(trigger: bursts, originY: size * 2, count: Celebrations.goalReachedPieces)
+				.frame(width: size * 4, height: size * 4)
+		}
+		.motion(.sheet, value: isReached)
+		.onChange(of: goal.state) { old, new in
+			guard celebrates, !reduceMotion, isOwnEdit(), Celebrations.goalReached(from: old, to: new) else { return }
+			bursts += 1
+		}
 		.accessibilityHidden(true)
 	}
 }

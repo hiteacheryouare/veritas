@@ -121,6 +121,14 @@ public final class WorkspaceModel {
 	/// stack: a command, a write, an undo or a redo. Changes announced from
 	/// elsewhere don't move it, so it tells whether a step is still the latest.
 	public private(set) var stepCount = 0
+	/// The step and change counts right after the person's own edit that can
+	/// reach a goal (CEL-3). Undo and redo move the step, and sync or another
+	/// window moves the change, so either one ends it.
+	@ObservationIgnored private var ownEdit: (step: Int, change: Int)?
+
+	public var isRightAfterOwnEdit: Bool {
+		ownEdit.map { $0.step == stepCount && $0.change == changeCount } ?? false
+	}
 	public var destination = Destination.start
 	public var sheet: WorkspaceSheet?
 	public private(set) var folderWatchState = FolderWatchState.unavailable
@@ -1372,6 +1380,7 @@ public final class WorkspaceModel {
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
+			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
 			await askAboutValuesBelowZero(after: command)
 			return true
@@ -1486,6 +1495,7 @@ public final class WorkspaceModel {
 			try await session.perform(command)
 			showOwnCommit(since: before)
 			stepCount += 1
+			ownEdit = Celebrations.mayReachGoal(after: command) ? (stepCount, changeCount) : nil
 			await refresh()
 			await askAboutValuesBelowZero(after: command)
 			return true

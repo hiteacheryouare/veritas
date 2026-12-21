@@ -73,8 +73,14 @@ public final class OnboardingFlow: Identifiable {
 	public var source = Source.fresh
 	public var experience = Experience.new
 	public var paycheckText = ""
-	public var cadence = DepositCadence.everyTwoWeeks
+	public var cadence = DepositCadence.everyTwoWeeks { didSet { checkPayday() } }
 	public private(set) var paycheckProblem: String?
+	/// Off until the person says they know the next payday, so no date reads as an answer they didn't give.
+	public var picksNextPayday = false { didSet { checkPayday() } }
+	public var nextPayday = AppClock.shared.now { didSet { checkPayday() } }
+	/// What the core makes of the picked payday (docs/finance/bills.md BL-5 rules 16 and 17).
+	public private(set) var payday: PaycheckDates?
+	public private(set) var paydayProblem: String?
 	/// The paycheck bill the core made from the answer (docs/finance/bills.md BL-5), once the budget exists.
 	public private(set) var paycheckBill: BillSummary?
 	public private(set) var found: ImportSummary?
@@ -389,7 +395,27 @@ public final class OnboardingFlow: Identifiable {
 
 	// MARK: Setup
 
+	/// Asks the core about the picked payday as it changes, so a refusal shows at the question.
+	private func checkPayday() {
+		payday = nil
+		paydayProblem = nil
+		guard let picked = pickedPayday else { return }
+		do {
+			payday = try paycheckDates(cadence: cadence, nextPayday: picked, today: WorkspaceModel.today())
+		} catch FfiError.Invalid(let reason) {
+			paydayProblem = reason
+		} catch {
+			paydayProblem = OnboardingWords.Income.cannotCheckPayday
+		}
+	}
+
+	/// The picked payday as the core takes it, when there's one to send.
+	private var pickedPayday: String? {
+		picksNextPayday && cadence != .varies ? CivilDate.text(nextPayday) : nil
+	}
+
 	private func checkPaycheck() async -> Bool {
+		guard paydayProblem == nil || paycheckText.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
 		paycheckProblem = nil
 		let text = paycheckText.trimmingCharacters(in: .whitespaces)
 		guard !text.isEmpty else { return true }
@@ -413,7 +439,7 @@ public final class OnboardingFlow: Identifiable {
 	}
 
 	/// The net amount that lands in the account per paycheck, in minor units, when one was given.
-	private func typicalDepositAmount() async -> Int64? {
+	private func paycheckAmount() async -> Int64? {
 		let text = paycheckText.trimmingCharacters(in: .whitespaces)
 		guard !text.isEmpty, let amount = try? await library.evaluateAmount(text, style: setup.numberStyle), amount > 0 else { return nil }
 		return amount
@@ -438,7 +464,7 @@ public final class OnboardingFlow: Identifiable {
 		isWorking = true
 		defer { isWorking = false }
 		guard let budget = await setup.budget() else { return }
-		let amount = await typicalDepositAmount()
+		let amount = await paycheckAmount()
 		let before = workspace.overview?.document
 		let finish: @MainActor () async -> Void = { [weak self] in await self?.finishCreating(since: before, depositing: amount) }
 		await workspace.createBudget(budget, then: finish)
@@ -454,7 +480,7 @@ public final class OnboardingFlow: Identifiable {
 		hasBudget = true
 		depositAccountID = await depositAccount()
 		if let amount {
-			_ = await workspace.perform(.createPaycheckBill(amount: amount, cadence: cadence, accountId: depositAccountID))
+			_ = await workspace.perform(.createPaycheckBill(amount: amount, cadence: cadence, accountId: depositAccountID, nextPayday: pickedPayday))
 			paycheckBill = await workspace.report { try await $0.bills(today: WorkspaceModel.today()) }?
 				.first { $0.isIncome && $0.name == OnboardingWords.paycheckBillName }
 		}

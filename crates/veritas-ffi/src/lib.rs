@@ -9,6 +9,7 @@ mod bills;
 mod blocking;
 mod bridge;
 mod budget;
+mod budget_age;
 mod commands;
 mod csv_imports;
 mod custom_reports;
@@ -23,6 +24,7 @@ mod money;
 mod monte_carlo;
 mod names;
 mod off_budget_flip;
+mod paycheck_bill;
 mod period_guard;
 mod periods;
 mod proposals;
@@ -37,7 +39,6 @@ mod tax_setup;
 #[cfg(test)]
 mod test_support;
 mod to_budget;
-mod typical_deposit;
 mod undo;
 mod valuations;
 mod withholding;
@@ -148,6 +149,7 @@ pub use monte_carlo::{
 pub use off_budget_flip::{
 	FlipOutcome, FlipReport, OffBudgetFlipChange, OffBudgetFlipEffect, OffBudgetFlipPreview,
 };
+pub use paycheck_bill::{DepositCadence, PaycheckDates, paycheck_dates};
 pub use proposals::{
 	BridgeIngest, ProposalApproval, ProposalCard, ProposalCardStatus, ProposalChangeState,
 	ProposalChoice, ProposalDetail, ProposalFigure, ProposalImported, ProposalPick,
@@ -180,7 +182,6 @@ pub use to_budget::{
 	HoldPreview, ToBudgetActions, ToBudgetBlock, ToBudgetFill, ToBudgetFillReason, ToBudgetHold,
 	ToBudgetPlanView, ToBudgetSkip, ToBudgetSkipReason, ToBudgetState,
 };
-pub use typical_deposit::{DepositCadence, TypicalDeposit, TypicalDepositInput};
 pub use valuations::{
 	AccountValue, AssetStatementValue, AssetValue, AssetValueDelete, AssetValueNotes,
 	AssetValuePreview, AssetValueStatus, ValueBelowZero, ValueCadence, ValueSource,

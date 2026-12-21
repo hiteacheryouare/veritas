@@ -103,6 +103,46 @@ public enum OnboardingWords {
 		public static let notOneAmount = "Enter one amount more than zero."
 
 		public static func cannotRead(_ text: String) -> String { "Can't read \(text) as an amount." }
+
+		public static let nextPayday = "When's the next payday?"
+		public static let nextPaydayLine = "The day the money reaches your account. Skip it and we start the bill from a guess you can change in Bills."
+		public static let picksNextPayday = "Pick the date"
+		public static let cannotCheckPayday = "Can't check that date. Pick another one."
+
+		/// BL-5 rule 17: the shown date, why it moved for a weekend, and the days it repeats on.
+		public static func payday(_ dates: PaycheckDates, cadence: DepositCadence) -> String {
+			let style = Date.FormatStyle.dateTime.weekday(.wide).month(.wide).day()
+			let picked = CivilDate.date(dates.start)
+			let shown = CivilDate.date(dates.shown)
+			let due = shown.map { $0.formatted(style) } ?? dates.shown
+			let first = if dates.start != dates.shown, let picked {
+				"\(picked.formatted(.dateTime.weekday(.wide))) is a weekend day, so the bill is due the Friday before, \(due)."
+			} else {
+				"The bill is first due \(due)."
+			}
+			let then = switch cadence {
+			case .weekly: "Then every week."
+			case .everyTwoWeeks: "Then every two weeks."
+			default: "Then on \(days(dates.days)) of each month."
+			}
+			return "\(first) \(then)"
+		}
+
+		/// "the 5th and the 20th", "the 15th and the last day".
+		public static func days(_ days: [Int8]) -> String {
+			days.map { $0 == -1 ? "the last day" : "the \(ordinal(Int($0)))" }.joined(separator: " and ")
+		}
+
+		static func ordinal(_ day: Int) -> String {
+			let suffix = switch (day % 10, day % 100) {
+			case (_, 11...13): "th"
+			case (1, _): "st"
+			case (2, _): "nd"
+			case (3, _): "rd"
+			default: "th"
+			}
+			return "\(day)\(suffix)"
+		}
 	}
 
 	public enum PaycheckSavings {

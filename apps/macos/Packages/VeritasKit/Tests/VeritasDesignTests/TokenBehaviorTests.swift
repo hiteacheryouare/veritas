@@ -63,6 +63,7 @@ struct TokenBehaviorTests {
 			let reduced = transition.resolved(reduceMotion: true)
 			for side in [reduced.insertion, reduced.removal] {
 				#expect(side.offset == .zero, "\(transition.name)")
+				#expect(side.scale == 1, "\(transition.name)")
 				#expect(side.fades, "\(transition.name)")
 			}
 			#expect(transition.resolved(reduceMotion: false) == transition)

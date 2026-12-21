@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VeritasCore
 @testable import VeritasKit
 
 /// The seasonal layers' dates (design/system.md §9): real dates in the
@@ -129,5 +130,38 @@ struct SeasonalTests {
 			#expect(WorkspaceModel.today() == "2026-07-04")
 			#expect(CivilDate.month(AppClock.shared.now) == CivilDate.month(CivilDate.date("2026-07-04")!))
 		}
+	}
+
+	@Test func theJanuaryThatIsStartingIsTheOneThatSparkles() {
+		let eve = SeasonalState.resolve(now: at("2026-12-31T20:00"), calendar: calendar("America/New_York"), budgetAge: nil, defaults: InMemoryDefaults(), argument: nil, region: "US")
+		#expect(eve.newYear == 2027)
+		#expect(eve.sparkles(year: 2027, month: 1))
+		#expect(!eve.sparkles(year: 2026, month: 1))
+		#expect(!eve.sparkles(year: 2027, month: 2))
+		let day = SeasonalState.resolve(now: at("2027-01-01T10:00"), calendar: calendar("America/New_York"), budgetAge: nil, defaults: InMemoryDefaults(), argument: nil, region: "US")
+		#expect(day.sparkles(year: 2027, month: 1))
+		let december = SeasonalState.resolve(now: at("2026-12-10T10:00"), calendar: calendar("America/New_York"), budgetAge: nil, defaults: InMemoryDefaults(), argument: nil, region: "US")
+		#expect(december.newYear == nil, "snow alone never sparkles")
+		let off = InMemoryDefaults()
+		off.set(false, forKey: SeasonalLayer.newYear.storageKey)
+		#expect(SeasonalState.resolve(now: at("2026-12-31T20:00"), calendar: calendar("America/New_York"), budgetAge: nil, defaults: off, argument: nil, region: "US").newYear == nil)
+	}
+
+	/// CEL-3 (docs/finance/celebrations.md): only the change from active into
+	/// reached, and only right after the person's own edit.
+	@Test func aGoalCelebratesOnlyOnTheChangeIntoReached() {
+		#expect(Celebrations.goalReached(from: .active, to: .reached))
+		for (old, new) in [(GoalState.reached, GoalState.reached), (.closed, .reached), (.active, .reachedSpent), (.reachedSpent, .reached), (.reached, .active)] {
+			#expect(!Celebrations.goalReached(from: old, to: new), "\(old) to \(new)")
+		}
+	}
+
+	@Test func onlyTheEditsThatCanReachAGoalCount() {
+		let month = Month(year: 2026, month: 12)
+		#expect(Celebrations.mayReachGoal(after: .setBudget(month: month, categoryId: "c", amount: 1)))
+		#expect(Celebrations.mayReachGoal(after: .moveBudget(month: month, amount: 1, fromCategoryId: nil, toCategoryId: "c")))
+		#expect(!Celebrations.mayReachGoal(after: .deleteTransaction(transactionId: "t")))
+		#expect(!Celebrations.mayReachGoal(after: .reopenGoal(goalId: "g")))
+		#expect(!Celebrations.mayReachGoal(after: .retargetGoal(goalId: "g", target: 1, targetDate: nil)))
 	}
 }

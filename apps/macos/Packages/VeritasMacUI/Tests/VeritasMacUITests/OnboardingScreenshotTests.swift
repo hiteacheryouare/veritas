@@ -29,10 +29,16 @@ struct OnboardingScreenshotTests {
 		return flow
 	}
 
-	private func shot(_ step: OnboardingFlow.Step, named name: String, source: OnboardingFlow.Source = .fresh, prepare: (OnboardingFlow) -> Void = { _ in }) async throws {
+	private func shot(
+		_ step: OnboardingFlow.Step,
+		named name: String,
+		source: OnboardingFlow.Source = .fresh,
+		sizes: [CGSize] = [CGSize(width: 1280, height: 800), CGSize(width: 900, height: 560)],
+		prepare: (OnboardingFlow) -> Void = { _ in }
+	) async throws {
 		let flow = try await flow(at: step, source: source)
 		prepare(flow)
-		for size in [CGSize(width: 1280, height: 800), CGSize(width: 900, height: 560)] {
+		for size in sizes {
 			try render(OnboardingView(flow: flow, chooseZip: {}).frame(width: size.width, height: size.height), named: "\(name)-\(Int(size.width))")
 		}
 	}
@@ -65,6 +71,24 @@ struct OnboardingScreenshotTests {
 		try await shot(.income, named: "12-income-typed") { flow in
 			flow.paycheckText = "2,400.50"
 			flow.cadence = .everyTwoWeeks
+		}
+	}
+
+	@Test func incomeWithThePayday() async throws {
+		try await AppClock.$override.withValue(AppClock(day: "2026-12-21")) {
+			let wholeQuestion = [CGSize(width: 1280, height: 1000), CGSize(width: 900, height: 1100)]
+			try await shot(.income, named: "12b-income-payday", sizes: wholeQuestion) { flow in
+				flow.paycheckText = "2,400.50"
+				flow.cadence = .twiceMonthly
+				flow.picksNextPayday = true
+				flow.nextPayday = CivilDate.date("2027-01-05") ?? flow.nextPayday
+			}
+			try await shot(.income, named: "12c-income-payday-refused", sizes: wholeQuestion) { flow in
+				flow.paycheckText = "2,400.50"
+				flow.cadence = .weekly
+				flow.picksNextPayday = true
+				flow.nextPayday = CivilDate.date("2026-12-20") ?? flow.nextPayday
+			}
 		}
 	}
 

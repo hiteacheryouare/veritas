@@ -2,20 +2,28 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// The card for the moment being looked at, with amounts and names off until
-/// turned on. Saving writes the card as it shows here.
+/// The card for the moment being looked at, or the whole wall, with amounts
+/// and names off until turned on. Saving writes the picture as it shows here.
 struct WrappedShareSheet: View {
 	let card: WrappedShareCard
 	let workspace: WorkspaceModel
 	@Environment(\.dismissTakeover) private var dismiss
 
 	private static let preview: CGFloat = 0.6
+	private static let wallPreview: CGFloat = 0.3
 
 	var body: some View {
 		@Bindable var card = card
-		TakeoverDialog("Share this card") {
+		TakeoverDialog(card.title) {
 			VStack(spacing: Spacing.s4) {
-			if let moment = card.moment {
+			if card.isWall {
+				WrappedExport.wall(card.wallMoments, year: card.year, credit: card.credit)
+					.scaleEffect(Self.wallPreview)
+					.frame(width: WrappedCanvas.wall.width * Self.wallPreview, height: WrappedCanvas.wall.height * Self.wallPreview)
+					.clipShape(RoundedRectangle(cornerRadius: 14))
+					.shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+					.accessibilityIdentifier("wrapped.share.wall")
+			} else if let moment = card.moment {
 				WrappedMomentView(moment: moment, style: .card(credit: card.credit))
 					.frame(width: WrappedCanvas.card.width, height: WrappedCanvas.card.height)
 					.scaleEffect(Self.preview)

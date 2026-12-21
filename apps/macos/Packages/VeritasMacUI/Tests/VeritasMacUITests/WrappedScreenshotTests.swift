@@ -157,6 +157,27 @@ struct WrappedScreenshotTests {
 		}
 	}
 
+	/// The whole wall as one picture, drawn on the Mac: 2560 by 1600, amounts
+	/// and names off until turned on, through the same sheet as a card.
+	@Test func theWallSharesAsOneLocalPicture() async throws {
+		let (workspace, model) = await model()
+		model.showWall()
+		let card = try #require(model.shareCard())
+		#expect(card.isWall)
+		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
+		for shows in [false, true] {
+			card.showsAmounts = shows
+			card.showsNames = shows
+			let png = try #require(WrappedExport.png(card))
+			let image = try #require(NSBitmapImageRep(data: png))
+			#expect(image.pixelsWide == 2560 && image.pixelsHigh == 1600)
+			try png.write(to: Self.output.appending(path: "wall\(shows ? "" : "-hidden").png"))
+		}
+		card.showsAmounts = false
+		card.showsNames = false
+		try render(WrappedShareSheet(card: card, workspace: workspace), named: "share-wall-sheet", size: CGSize(width: 640, height: 560))
+	}
+
 	@Test func theWallTitleAndCreditNeverGroupTheYear() {
 		#expect(WrappedWords.wallTitle(2026) == "2026, all of it.")
 		#expect(WrappedWords.credit(budget: "Household", year: 2026) == "Household · 2026")

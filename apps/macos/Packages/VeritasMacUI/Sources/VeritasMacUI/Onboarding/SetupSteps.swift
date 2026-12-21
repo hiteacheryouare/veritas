@@ -103,12 +103,70 @@ struct IncomeStep: View {
 						.motionTransition(.fade)
 				}
 			}
+			if flow.cadence != .varies {
+				NextPaydayQuestion(flow: flow)
+					.motionTransition(.fade)
+			}
 		} actions: {
 			Button(OnboardingWords.Chrome.continue, action: advance)
 				.primaryAction()
 				.accessibilityIdentifier("onboarding.continue")
 		}
 		.onAppear { isAmountFocused = true }
+	}
+}
+
+/// BL-5 rule 17: optional, and off until turned on, so no date reads as an
+/// answer. The core checks the date as it changes and the line under it reads
+/// back when the bill is first due, or why the date won't do.
+private struct NextPaydayQuestion: View {
+	@Bindable var flow: OnboardingFlow
+
+	private var answer: String? {
+		guard flow.picksNextPayday else { return nil }
+		return flow.paydayProblem ?? flow.payday.map { OnboardingWords.Income.payday($0, cadence: flow.cadence) }
+	}
+
+	var body: some View {
+		ScrollViewReader { proxy in
+			question
+				.id(Self.end)
+				.onChange(of: answer) { _, answer in
+					guard answer != nil else { return }
+					Motion.perform(.sheet) { proxy.scrollTo(Self.end, anchor: .bottom) }
+				}
+		}
+	}
+
+	private static let end = "onboarding.payday.question"
+
+	private var question: some View {
+		VStack(alignment: .leading, spacing: Spacing.s3) {
+			VStack(alignment: .leading, spacing: Spacing.s1) {
+				Text(OnboardingWords.Income.nextPayday)
+					.font(.text(.heading, weight: .semibold))
+				SaysLine(OnboardingWords.Income.nextPaydayLine)
+			}
+			HStack(spacing: Spacing.s3) {
+				Toggle(OnboardingWords.Income.picksNextPayday, isOn: $flow.picksNextPayday)
+					.toggleStyle(.switch).veritasToggle()
+					.accessibilityIdentifier("onboarding.payday.picks")
+				if flow.picksNextPayday {
+					DatePicker(OnboardingWords.Income.nextPayday, selection: $flow.nextPayday, displayedComponents: .date)
+						.veritasDatePicker()
+						.labelsHidden()
+						.fixedSize()
+						.accessibilityIdentifier("onboarding.payday")
+				}
+			}
+			if let problem = flow.paydayProblem {
+				ProblemNote(text: problem)
+					.accessibilityIdentifier("onboarding.payday.problem")
+			} else if let payday = flow.payday {
+				SaysLine(OnboardingWords.Income.payday(payday, cadence: flow.cadence))
+					.accessibilityIdentifier("onboarding.payday.readBack")
+			}
+		}
 	}
 }
 

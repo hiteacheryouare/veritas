@@ -1,6 +1,8 @@
 # Celebrations (CEL)
 
-Two celebrations in design/system.md section 9 depend on money facts. The core decides them and hands the shell a flag. The shell only draws. Neither celebration ever shows a figure.
+Three celebrations in design/system.md section 9 depend on money facts. The core decides them (CEL-1 and CEL-2 hand the shell a signal, CEL-3 hands it a state the shell compares). The shell only draws. No celebration ever shows a figure.
+
+Scope this round (Ryan, 2026-12-21): CEL-2 (budget birthday) and CEL-3 (goal reached) are built. CEL-1 (debt paid off) is **not**: its `paidOff` signal and `AccountSummary.paidOffOn` are a core and contract change and wait for their own PR.
 
 ## CEL-1 Debt paid off (Fred, 2026-12-21)
 
@@ -32,7 +34,7 @@ Two celebrations in design/system.md section 9 depend on money facts. The core d
 
 ### Product question for Ryan
 
-1. **Cards that were carried.** Recommendation: do not celebrate cards in this chunk. If wanted later, the rule that fits is owed above 0 at two consecutive statement closes (statements.md), then paid to 0. It needs a statement history the core already has, but it is a new rule, so it waits for your answer.
+1. **Cards that were carried.** **Decided no (Ryan, 2026-12-21): no card celebrations.** Rule 1 stands. If wanted later, the rule that fits is owed above 0 at two consecutive statement closes (statements.md), then paid to 0, and it would be a new rule.
 
 ## CEL-2 Budget birthday (Fred, 2026-12-21)
 
@@ -62,4 +64,38 @@ Two celebrations in design/system.md section 9 depend on money facts. The core d
 
 ### Product question for Ryan
 
-1. **Imported history.** A person who imports five years of history sees "Five years old today" on a day their Veritas budget is days old. Recommendation: accept it. It is true to the money, Wrapped counts the same history, and the alternative needs a creation date Actual's file does not hold. If you want Veritas's own age, the first-run date would have to be stored as a new Veritas-only setting, which is a new setting for you to approve.
+1. **Imported history.** **Decided: accepted as recommended (Ryan, 2026-12-21).** A person who imports five years of history sees "Five years old today" on a day their Veritas budget is days old. Recommendation: accept it. It is true to the money, Wrapped counts the same history, and the alternative needs a creation date Actual's file does not hold. If you want Veritas's own age, the first-run date would have to be stored as a new Veritas-only setting, which is a new setting for you to approve.
+
+## CEL-3 Goal reached (Fred, 2026-12-21)
+
+The shell plays this from a state the core already returns, `GoalSummary.state` (`active`, `reached`, `reachedSpent`, `closed`; debt.md DEBT-8.2). No new core signal and no stored flag. The shell-observed transition is acceptable **only with the exclusions below**. Without them it would play on undo, import and reopen.
+
+### Definitions
+
+- **Reached.** `state` is `reached`: stored status `reached` and `available >= target` (DEBT-8.2, forecasting.md "Spent goals"). `reachedSpent` is not reached here.
+- **Observed transition.** The shell holds, in memory only, the last `state` it read for each goal it has shown. An observed transition is `active` then `reached` for the same goal id, between two consecutive reads.
+- **Own action.** A command the person issued on screen that changes budget or money: a budget edit, Move budget, a transaction added or edited, Move money, marking a bill Paid, or a transaction added in the register.
+
+### Rules
+
+1. **One event.** The celebration plays only for an observed transition `active` to `reached` that follows an own action, on a goal card that is on screen when the state changes. It plays once for that transition.
+2. **What never plays.** A goal read for the first time (opening the screen, opening the budget, a new goal created already at its target, a goal that appears after an import): there is no earlier state, so no transition. Also never for:
+   - `closed` to `reached` (Reopen, DEBT-8.2), or `closed` to anything.
+   - `active` to `reachedSpent` directly, or `reachedSpent` to `reached`. Only a goal that holds its target is celebrated.
+   - A change that follows undo, redo, import, sync, migration, reconciliation, delete, or a daily-run auto-post. After these the shell records the new state as the baseline and plays nothing.
+   - A goal not visible. Its card is not drawn, so the event is not played later when the screen opens (the "reopening a screen already in that state" rule of design/system.md section 9).
+3. **Re-target is a new event.** A re-target returns a reached goal to `active` (DEBT-8.2, D71). Reaching the new target afterwards is a new transition and plays again, because the person set a new target and reached it. Wrapped still counts the goal once (`reached_month` is kept).
+4. **Nothing is stored.** If the app closes before the burst plays, it does not replay on the next open. The card simply reads "Reached".
+5. **Under Reduce Motion** the card still changes state and shows the check, and the burst and ring animation are skipped (design/system.md section 9).
+6. **No figure.** The celebration carries no amount.
+7. **Why the shell may do this.** The money verdict, `available >= target` and the one-way status, is the core's (DEBT-8.2: the status is set in the same SQLite transaction as the change). The shell compares two values the core gave it and decides nothing about money. It does not compare `available` to the target itself.
+
+### Worked examples (cents)
+
+1. Goal target 150000, available 140000, active. The person assigns 10000 in the budget: the state becomes `reached`, the shell sees `active` then `reached` after an own action: plays.
+2. The person undoes that assignment: state `active`, no play. Redo: `reached`, no play (after redo the new state is only the baseline).
+3. An import adds a row that lifts available from 120000 to 150000 and the goal flips to `reached`: no play.
+4. The person buys at 148000: `reached` to `reachedSpent`, no play. A refill is not a celebration.
+5. A closed goal is reopened and comes back `reached`: no play.
+6. The goal is reached while the Budget screen is not open: nothing plays when the screen opens. The card reads "Reached".
+7. Re-target from 150000 to 200000 (state `active`), then available reaches 200000 by the person's own budget edit: plays.

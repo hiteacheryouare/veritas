@@ -265,7 +265,67 @@ struct OnboardingFlowTests {
 		flow.paycheckText = "2,000"
 		flow.cadence = .weekly
 		await walk(flow, to: .envelopes)
-		#expect(library.session.commands.contains(.createPaycheckBill(amount: 200_000, cadence: .weekly, accountId: "checking")))
+		#expect(library.session.commands.contains(.createPaycheckBill(amount: 200_000, cadence: .weekly, accountId: "checking", nextPayday: nil)))
+	}
+
+	// MARK: The next payday (docs/finance/bills.md BL-5 rules 16 and 17)
+
+	@Test func aPickedPaydayReadsBackFromTheCoreAndRidesInTheBill() async throws {
+		try await AppClock.$override.withValue(AppClock(day: "2026-12-21")) {
+			let flow = try await startFlow()
+			await walk(flow, to: .income)
+			flow.paycheckText = "600"
+			flow.cadence = .weekly
+			#expect(flow.payday == nil, "nothing is picked until the person says they know it")
+			flow.picksNextPayday = true
+			flow.nextPayday = try #require(CivilDate.date("2026-12-26"))
+			let payday = try #require(flow.payday)
+			#expect(payday.start == "2026-12-26")
+			#expect(payday.shown == "2026-12-25")
+			let line = OnboardingWords.Income.payday(payday, cadence: flow.cadence)
+			#expect(line == "Saturday is a weekend day, so the bill is due the Friday before, Friday, December 25. Then every week.")
+			await walk(flow, to: .envelopes)
+			#expect(library.session.commands.contains(.createPaycheckBill(amount: 60_000, cadence: .weekly, accountId: "checking", nextPayday: "2026-12-26")))
+		}
+	}
+
+	@Test func aPaydayBeforeTodayStopsAtTheQuestionWithTheCoresReason() async throws {
+		try await AppClock.$override.withValue(AppClock(day: "2026-12-21")) {
+			let flow = try await startFlow()
+			await walk(flow, to: .income)
+			flow.paycheckText = "600"
+			flow.picksNextPayday = true
+			flow.nextPayday = try #require(CivilDate.date("2026-12-20"))
+			#expect(flow.paydayProblem == "December 20, 2026 is before today. Pick the next payday, today or later.")
+			await flow.advance()
+			#expect(flow.step == .income)
+			flow.nextPayday = try #require(CivilDate.date("2026-12-22"))
+			#expect(flow.paydayProblem == nil)
+			await flow.advance()
+			#expect(flow.step == .paycheckSavings)
+		}
+	}
+
+	@Test func twiceMonthlyReadsBackBothDaysAndVariesTakesNoDate() async throws {
+		try await AppClock.$override.withValue(AppClock(day: "2026-12-21")) {
+			let flow = try await startFlow()
+			await walk(flow, to: .income)
+			flow.cadence = .twiceMonthly
+			flow.picksNextPayday = true
+			flow.nextPayday = try #require(CivilDate.date("2027-01-05"))
+			let payday = try #require(flow.payday)
+			#expect(OnboardingWords.Income.payday(payday, cadence: .twiceMonthly) == "The bill is first due Tuesday, January 5. Then on the 5th and the 20th of each month.")
+			flow.cadence = .varies
+			#expect(flow.payday == nil)
+			#expect(flow.paydayProblem == nil)
+		}
+	}
+
+	@Test func theDayWordsNameTheLastDay() {
+		#expect(OnboardingWords.Income.days([15, -1]) == "the 15th and the last day")
+		#expect(OnboardingWords.Income.days([1, 21]) == "the 1st and the 21st")
+		#expect(OnboardingWords.Income.days([2, 23]) == "the 2nd and the 23rd")
+		#expect(OnboardingWords.Income.days([12]) == "the 12th")
 	}
 
 	@Test func aBlankPaycheckWritesNothing() async throws {
@@ -992,7 +1052,7 @@ struct OnboardingFlowTests {
 		await walk(flow, to: .income)
 		flow.paycheckText = "2,000"
 		await walk(flow, to: .envelopes)
-		#expect(library.session.commands.contains(.createPaycheckBill(amount: 200_000, cadence: flow.cadence, accountId: "joint-b")))
+		#expect(library.session.commands.contains(.createPaycheckBill(amount: 200_000, cadence: flow.cadence, accountId: "joint-b", nextPayday: nil)))
 	}
 
 	// MARK: Bank file guards
