@@ -26,7 +26,7 @@ DerivedData/
 .claude/agent-memory/
 
 # The pinned Actual checkout. `cargo xtask reference` recreates it.
-reference/
+/reference/
 
 # Ryan's real budget. Never commit, upload or quote it.
 fixtures/private/
