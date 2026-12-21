@@ -169,6 +169,38 @@ struct ComponentEnforcementTests {
 		#expect(Self.confirmsWithSeveralPrimaries(in: one).isEmpty)
 	}
 
+	/// Glass in a key window fills with the environment's tint, and the window root tints
+	/// with the ink, so glass that doesn't set its own tint draws as an ink capsule. Lines
+	/// where `.buttonStyle(.glass…)` isn't followed by a `.tint(` on the next line.
+	static func untintedGlass(in source: String) -> [Int] {
+		let lines = source.components(separatedBy: .newlines)
+		return lines.indices.filter { index in
+			guard let code = code(Substring(lines[index])), code.contains(".buttonStyle(.glass") else { return false }
+			let next = lines.index(after: index) < lines.endIndex ? lines[index + 1] : ""
+			return !code.contains(".tint(") && !next.contains(".tint(")
+		}.map { $0 + 1 }
+	}
+
+	@Test func everyGlassButtonSetsItsOwnTint() throws {
+		let folders = Self.sources + ["VeritasKit/Sources/VeritasDesign"]
+		var found: [String] = []
+		for folder in folders {
+			let root = Self.packages.appending(path: folder).standardizedFileURL
+			let files = try #require(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+			for file in files.compactMap({ $0 as? URL }) where file.pathExtension == "swift" {
+				let source = try String(contentsOf: file, encoding: .utf8)
+				found += Self.untintedGlass(in: source).map { "\(file.lastPathComponent):\($0)" }
+			}
+		}
+		#expect(found.isEmpty, "set .tint(nil) or the fill the kind needs: \(found.joined(separator: ", "))")
+	}
+
+	@Test func theScanCatchesGlassThatTakesTheWindowsInk() {
+		#expect(Self.untintedGlass(in: "Button(configuration)\n\t.buttonStyle(.glass)\n\t.foregroundStyle(.textPrimary)") == [2])
+		#expect(Self.untintedGlass(in: "Button(configuration)\n\t.buttonStyle(.glass)\n\t.tint(nil)").isEmpty)
+		#expect(Self.untintedGlass(in: "\t.buttonStyle(.glassProminent)\n\t.tint(Color.accentFill)").isEmpty)
+	}
+
 	@Test func theScanCatchesAHardCodedMetric() {
 		for dodge in [".font(.system(size: 12, weight: .semibold))", "RoundedRectangle(cornerRadius: 14)", "VStack(spacing: 2) {", "HStack(alignment: .top, spacing: 6)"] {
 			#expect(!Self.metricViolations(in: Substring(dodge)).isEmpty, "\(dodge)")

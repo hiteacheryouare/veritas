@@ -61,6 +61,7 @@ private struct KindButton: View {
 	let configuration: PrimitiveButtonStyleConfiguration
 	@Environment(\.rendersOffscreen) private var rendersOffscreen
 	@Environment(\.appearsActive) private var appearsActive
+	@Environment(\.isEnabled) private var isEnabled
 
 	private var isProminent: Bool { kind == .primary || kind == .destructiveProminent }
 
@@ -68,7 +69,7 @@ private struct KindButton: View {
 		if rendersOffscreen, kind != .ghost, kind != .icon {
 			Button(configuration)
 				.buttonStyle(FlatStandIn(kind: kind))
-		} else if isProminent, !appearsActive {
+		} else if isProminent, !appearsActive || !isEnabled {
 			Button(configuration)
 				.buttonStyle(InactiveProminent(kind: kind))
 		} else {
@@ -93,11 +94,13 @@ private struct KindButton: View {
 		case .secondary:
 			Button(configuration)
 				.buttonStyle(.glass)
+				.tint(nil)
 				.foregroundStyle(.textPrimary)
 				.fontWeight(.medium)
 		case .destructive:
 			Button(configuration)
 				.buttonStyle(.glass)
+				.tint(nil)
 				.foregroundStyle(.danger)
 				.fontWeight(.medium)
 		case .ghost, .icon:
@@ -125,8 +128,9 @@ private struct FlatStandIn: ButtonStyle {
 	}
 }
 
-/// An inactive window drains the prominent glass to grey and dims its label, so the
-/// prominent kinds draw solid there and stay the button that stands out.
+/// An inactive window, or a disabled button, drains the prominent glass and leaves its
+/// label on near-white, so the prominent kinds draw solid there and stay visible. Sized
+/// to the glass button it stands in for, so nothing moves when the window changes focus.
 private struct InactiveProminent: ButtonStyle {
 	let kind: VeritasButtonStyle.Kind
 	@Environment(\.controlSize) private var controlSize
@@ -136,18 +140,18 @@ private struct InactiveProminent: ButtonStyle {
 		configuration.label
 			.fontWeight(.semibold)
 			.foregroundStyle(kind == .destructiveProminent ? Color.danger : .textPrimary)
-			.padding(.horizontal, Spacing.s3)
-			.frame(minHeight: height)
+			.padding(.horizontal, glass.padding)
+			.frame(minHeight: glass.height)
 			.background(Color.surfaceSelected, in: .capsule)
 			.opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
 	}
 
-	private var height: CGFloat {
+	private var glass: (height: CGFloat, padding: CGFloat) {
 		switch controlSize {
-		case .mini, .small: Size.controlSmall
-		case .large: Size.controlLarge
-		case .extraLarge: Size.controlXL
-		default: Size.control
+		case .mini, .small: (20, 10)
+		case .large: (28, 14)
+		case .extraLarge: (36, 18)
+		default: (24, 12)
 		}
 	}
 }
