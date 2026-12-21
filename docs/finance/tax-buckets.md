@@ -143,3 +143,37 @@ How the user assigns buckets. Nothing here changes which rows count (TAX-3) or h
 - **Direction.** A bucket whose direction is opposite the category's kind is allowed, with a plain note shown when it is set, never a refusal. Example: `charitable` (outflow) on an income category reads "Charitable giving counts money out. This category is income, so its rows count as negative." Tax features organize what the user chose and never judge it.
 - **Savings and debt categories.** Every bucket is allowed on a `savings` or `debt_principal` category, because TAX-3.1 makes those rows eligible (an HSA contribution is a `savings` row, T-15). Refuse no combination except an unknown id.
 - **Setup view.** The setup lists every category with its bucket and every tag mapping, so the user can see what each total comes from.
+
+## TAX-10 App copy for assigning buckets
+
+Strings the app shows where a person assigns a bucket to an envelope. They follow `.agents/VOICE.md` and TAX-1 to TAX-9. None says that anything is deductible, taxable or owed. In the app a TAX-1 "category" is an "envelope".
+
+**Menus and pickers.** The submenu is titled "Tax Bucket". Its items are the TAX-2 labels in TAX-2 order, then "None". "None" clears the envelope's bucket and writes no bucket (TAX-9). It is checked when the envelope has no bucket. A bucket id that is not in TAX-2 (TAX-3.6) is shown as "Unknown bucket", checks nothing, and can be replaced. Every bucket is offered for every kind of envelope (TAX-9). Archived and hidden envelopes that carry a bucket stay in the choose-envelopes dialog, shown as archived or hidden, because their history still counts (TAX-3.7, TAX-6).
+
+**One-line descriptions** (picker help and the dialog):
+
+| Bucket | Description |
+|---|---|
+| W-2 income | Wages and salary from an employer. |
+| Interest income | Interest a bank or lender pays you. |
+| Business income | Money your business or freelance work brought in. |
+| Business expenses | Money spent running your business or freelance work. |
+| Charitable giving | Gifts to charities and causes. |
+| Medical | Doctor, dentist, pharmacy and other health care costs. |
+| Education | Tuition, books and other school costs. |
+| HSA contributions | Money you put into a health savings account. |
+| Retirement contributions withheld | Retirement savings taken out of your paycheck. |
+| Taxes withheld from pay | Income tax and payroll tax taken out of your paycheck. |
+| None | Not counted in the tax summary. |
+
+**Tag pickers.** A tag has three states (TAX-1, TAX-9). The picker offers "Not mapped" (the tag is ignored), then the ten TAX-2 labels, then "Leave out" (the tag maps to `none` and excludes the row, TAX-3.3.1). "None" is used only on envelopes, where it means no bucket. A stored meaning Veritas does not know shows as "Unknown bucket", checks nothing, and can be replaced (TAX-3.6). Each tag shows how many transactions carry it, "1 transaction" or "{n} transactions". A mapped tag that no note uses any more stays listed with "0 transactions", so the mapping can be seen and removed. Tags are case-sensitive (TAX-1, TAX-9).
+
+**Dialog.** Button on the Tax screen: "Choose Envelopes and Tags…". Dialog title: "Tax buckets for envelopes and tags". One Save writes the envelope and tag changes as one undo step.
+
+- Section "Envelopes", intro: "Pick a bucket for each envelope. It counts every year, and a tag in a transaction's note overrides it." (Every year, because the bucket sits on the envelope, TAX-1, TAX-3.7. There is no envelope editor, so this intro is where the line lives, and the checked item in the envelope's "Tax Bucket" submenu is the other place the bucket shows.)
+- Note under the envelopes: "A bucket counts everything in the envelope. If one envelope mixes both, like doctor bills and gym fees in Health, leave it without a bucket and tag the transactions that belong, or give the others their own envelope." (TAX-3.2, TAX-3.3.5)
+- Section "Tags", intro: "A tag in a transaction's note, like #medical, counts the transaction in the bucket you pick. Leave out removes it from every total, and a transaction tagged for two buckets isn't counted until you keep one." (TAX-3.3.1, 3.3.2, 3.3.5)
+
+**Opposite direction** (shown when set, never a refusal, TAX-9): "{Bucket} counts money {in|out}. This envelope is {kind}, so its transactions count as negative." {Bucket} is the TAX-2 label. Inflow buckets say "in", outflow buckets say "out". {kind} is "income", "spending", "savings" or "debt paydown". Example: "Charitable giving counts money out. This envelope is income, so its transactions count as negative."
+
+**Tax screen empty state.** Title "Nothing in a tax bucket in {year}", message "Put an envelope or a tag in a bucket and its transactions total here." It is true because both mappings feed the totals once set (TAX-3.3).

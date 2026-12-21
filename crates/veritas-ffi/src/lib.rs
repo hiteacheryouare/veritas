@@ -175,7 +175,9 @@ pub use rules::{
 };
 pub use session::{ChangeListener, Session};
 pub use statements::{IncomeStatement, StatementEntity, StatementGroup};
-pub use tax_setup::{TaxCategoryBucket, TaxSetup, TaxTagMapping, TaxTagMeaning};
+pub use tax_setup::{
+	TaxBucketChange, TaxCategoryBucket, TaxSetup, TaxTagChange, TaxTagMapping, TaxTagMeaning,
+};
 pub use to_budget::{
 	HoldPreview, ToBudgetActions, ToBudgetBlock, ToBudgetFill, ToBudgetFillReason, ToBudgetHold,
 	ToBudgetPlanView, ToBudgetSkip, ToBudgetSkipReason, ToBudgetState,

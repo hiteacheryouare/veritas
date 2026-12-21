@@ -119,6 +119,33 @@ pub fn set_category_tax_bucket(
 	})])
 }
 
+/// Categories' buckets and tags' meanings as one change, each written as
+/// `set_category_tax_bucket` or `set_tax_tag` writes it. Every category
+/// must be live and every tag valid, or nothing is written. An entry that
+/// keeps what is stored writes nothing, so a batch that changes nothing is
+/// no change at all. A category or tag named twice takes its last entry.
+pub fn set_tax_buckets(
+	data: &BudgetData,
+	categories: &[(CategoryId, Option<Bucket>)],
+	tags: &[(String, Option<TagMeaning>)],
+) -> Result<Vec<Row>, CoreError> {
+	let mut rows = Vec::new();
+	for (category, bucket) in categories {
+		let planned = set_category_tax_bucket(data, category, *bucket)?;
+		let stored = data
+			.category_meta
+			.get(category)
+			.and_then(|meta| meta.tax_bucket.as_deref());
+		if stored != bucket.map(Bucket::id) {
+			rows.extend(planned);
+		}
+	}
+	for (tag, meaning) in tags {
+		rows.extend(set_tax_tag(data, tag, *meaning)?);
+	}
+	Ok(rows)
+}
+
 /// The tag as Actual's `extractTagsFromText` would read it (TAX-1): one
 /// leading `#` the user typed is dropped, and what's left must be a whole
 /// tag, so it can't be blank or hold whitespace or another `#`.

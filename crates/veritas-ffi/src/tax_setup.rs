@@ -39,6 +39,21 @@ pub struct TaxTagMapping {
 	pub meaning: Option<TaxTagMeaning>,
 }
 
+/// One category's bucket in a `setTaxBuckets` batch, `nil` to clear it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TaxBucketChange {
+	pub category_id: String,
+	pub bucket: Option<TaxBucket>,
+}
+
+/// One tag's meaning in a `setTaxBuckets` batch, `nil` to unmap it. The tag
+/// is read as `setTaxTag` reads it.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct TaxTagChange {
+	pub tag: String,
+	pub meaning: Option<TaxTagMeaning>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TaxSetup {
 	/// Every live category that has a bucket.

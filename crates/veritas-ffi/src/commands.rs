@@ -629,6 +629,17 @@ pub enum Command {
 		category_id: String,
 		bucket: Option<crate::reports::TaxBucket>,
 	},
+	/// v68. Categories' buckets and tags' meanings as one undo step, "Change
+	/// Tax Buckets", each written as `SetCategoryTaxBucket` or `SetTaxTag`
+	/// writes it. An unknown or deleted category is `NotFound` and a tag
+	/// `SetTaxTag` refuses is `Invalid`; either way nothing is written.
+	/// Entries that keep what is stored write nothing, and a batch of only
+	/// those is no change and no undo step. A category or tag named twice
+	/// takes its last entry.
+	SetTaxBuckets {
+		categories: Vec<crate::tax_setup::TaxBucketChange>,
+		tags: Vec<crate::tax_setup::TaxTagChange>,
+	},
 	/// v16. What a tag means on the tax summary, or `nil` to unmap it. One
 	/// leading `#` is dropped; a blank tag, or one with whitespace or another
 	/// `#` in it, is `Invalid` (TAX-1). Case-sensitive. The `taxTag` entity.
@@ -1721,6 +1732,17 @@ impl Command {
 				&category(category_id),
 				bucket.map(Into::into),
 			),
+			Command::SetTaxBuckets { categories, tags } => {
+				let categories: Vec<_> = categories
+					.iter()
+					.map(|change| (category(&change.category_id), change.bucket.map(Into::into)))
+					.collect();
+				let tags: Vec<_> = tags
+					.iter()
+					.map(|change| (change.tag.clone(), change.meaning.map(Into::into)))
+					.collect();
+				veritas_session::tax::set_tax_buckets(data, &categories, &tags)
+			}
 			Command::SetTaxTag { tag, meaning } => {
 				veritas_session::tax::set_tax_tag(data, tag, meaning.map(Into::into))
 			}

@@ -27,8 +27,8 @@ use std::thread::Thread;
 use serde_json::{Value, json};
 use veritas_ffi::{
 	CancelToken, Command, DepositCadence, EntityKind, FfiError, Month, NumberStyle, Session,
-	TaxBucket, TaxSummary, TaxTagMeaning, TransactionDraft, TypicalDeposit, TypicalDepositInput,
-	WrappedFact, WrappedReport,
+	TaxBucket, TaxBucketChange, TaxSummary, TaxTagChange, TaxTagMeaning, TransactionDraft,
+	TypicalDeposit, TypicalDepositInput, WrappedFact, WrappedReport,
 };
 
 const TODAY: &str = "2026-11-13";
@@ -1682,6 +1682,217 @@ fn tax_setup_drives_the_tax_summary_and_survives_undo_a_reopen_and_actual() {
 			("notax".to_owned(), "none".to_owned()),
 			("school".to_owned(), "education".to_owned()),
 		]
+	);
+}
+
+fn buckets(session: &Session) -> Vec<(String, TaxBucket)> {
+	let mut set: Vec<(String, TaxBucket)> = session
+		.tax_setup()
+		.unwrap()
+		.categories
+		.into_iter()
+		.filter_map(|line| Some((line.category_id, line.bucket?)))
+		.collect();
+	set.sort_by(|a, b| a.0.cmp(&b.0));
+	set
+}
+
+fn tag_meanings(session: &Session) -> Vec<(String, Option<TaxTagMeaning>)> {
+	session
+		.tax_setup()
+		.unwrap()
+		.tags
+		.into_iter()
+		.map(|mapping| (mapping.tag, mapping.meaning))
+		.collect()
+}
+
+fn changes(
+	categories: &[(&str, Option<TaxBucket>)],
+	tags: &[(&str, Option<TaxTagMeaning>)],
+) -> Command {
+	Command::SetTaxBuckets {
+		categories: categories
+			.iter()
+			.map(|(category, bucket)| TaxBucketChange {
+				category_id: (*category).to_owned(),
+				bucket: *bucket,
+			})
+			.collect(),
+		tags: tags
+			.iter()
+			.map(|(tag, meaning)| TaxTagChange {
+				tag: (*tag).to_owned(),
+				meaning: *meaning,
+			})
+			.collect(),
+	}
+}
+
+#[test]
+fn a_batch_of_tax_buckets_and_tags_is_one_change_that_undoes_whole_and_reaches_the_summary() {
+	let scratch = Scratch::new("tax-batch");
+	let session = import(&scratch);
+	let medical = Some(TaxTagMeaning::Bucket {
+		bucket: TaxBucket::Medical,
+	});
+	perform(
+		&session,
+		Command::SetCategoryTaxBucket {
+			category_id: GROCERIES.to_owned(),
+			bucket: Some(TaxBucket::Medical),
+		},
+	);
+	perform(
+		&session,
+		Command::SetTaxTag {
+			tag: "notax".to_owned(),
+			meaning: Some(TaxTagMeaning::Exclude),
+		},
+	);
+	for (amount, category, notes) in [
+		(-10000, HOUSEHOLD, ""),
+		(-5000, HOUSEHOLD, ""),
+		(2000, HOUSEHOLD, ""),
+		(-3000, GROCERIES, ""),
+		(-1500, HOUSEHOLD, "pharmacy #rx"),
+	] {
+		perform(
+			&session,
+			entry(CHECKING, "2027-01-10", amount, category, notes),
+		);
+	}
+	let before = (buckets(&session), tag_meanings(&session));
+	let summary_before = tax_summary(&session);
+	let undo_before = session.state().unwrap().undo_name;
+
+	let unknown = "00000000-0000-0000-0000-000000000000";
+	assert!(matches!(
+		session.perform(changes(
+			&[
+				(HOUSEHOLD, Some(TaxBucket::Charitable)),
+				(unknown, Some(TaxBucket::Medical))
+			],
+			&[("rx", medical)]
+		)),
+		Err(FfiError::NotFound { .. })
+	));
+	assert!(matches!(
+		session.perform(changes(
+			&[(HOUSEHOLD, Some(TaxBucket::Charitable))],
+			&[("rx", medical), ("rx refill", medical)]
+		)),
+		Err(FfiError::Invalid { .. })
+	));
+	assert_eq!(
+		(buckets(&session), tag_meanings(&session)),
+		before,
+		"a refused entry leaves everything as it was"
+	);
+	assert_eq!(session.state().unwrap().undo_name, undo_before);
+
+	let same = session
+		.perform(changes(
+			&[
+				(GROCERIES, Some(TaxBucket::Medical)),
+				(HOUSEHOLD, None),
+				(INCOME, None),
+			],
+			&[("notax", Some(TaxTagMeaning::Exclude)), ("#rx", None)],
+		))
+		.unwrap();
+	assert!(
+		same.entities.is_empty(),
+		"keeping everything is no change: {same:?}"
+	);
+	assert_eq!(
+		session.state().unwrap().undo_name,
+		undo_before,
+		"and no undo step"
+	);
+
+	perform(
+		&session,
+		changes(
+			&[
+				(HOUSEHOLD, Some(TaxBucket::Charitable)),
+				(GROCERIES, None),
+				(INCOME, Some(TaxBucket::W2Income)),
+			],
+			&[("#rx", medical), ("notax", None)],
+		),
+	);
+	let mut expected = vec![
+		(HOUSEHOLD.to_owned(), TaxBucket::Charitable),
+		(INCOME.to_owned(), TaxBucket::W2Income),
+	];
+	expected.sort_by(|a, b| a.0.cmp(&b.0));
+	let after = (buckets(&session), tag_meanings(&session));
+	assert_eq!(after, (expected, vec![("rx".to_owned(), medical)]));
+	assert_eq!(
+		session.state().unwrap().undo_name.as_deref(),
+		Some("Change Tax Buckets")
+	);
+	let summary = tax_summary(&session);
+	assert_eq!(
+		total(&summary, TaxBucket::Charitable),
+		Some((13000, 3, false)),
+		"T-1, and the #rx row left it"
+	);
+	assert_eq!(
+		total(&summary, TaxBucket::Medical),
+		Some((1500, 1, false)),
+		"the tag beats Household's bucket (TAX-3.3.5)"
+	);
+
+	session.undo().unwrap();
+	assert_eq!(
+		(buckets(&session), tag_meanings(&session)),
+		before,
+		"one undo restores every bucket and tag"
+	);
+	assert_eq!(tax_summary(&session), summary_before);
+	session.redo().unwrap();
+	assert_eq!(
+		(buckets(&session), tag_meanings(&session)),
+		after,
+		"one redo sets them all again"
+	);
+	assert_eq!(tax_summary(&session), summary);
+
+	let session = reopen(&scratch, session);
+	assert_eq!((buckets(&session), tag_meanings(&session)), after);
+
+	let Some(oracle) = oracle() else {
+		return;
+	};
+	let zip = scratch.join("tax-batch.zip");
+	export(&session, &zip);
+	let dump = node(&oracle, &["dump", &zip]);
+	let mut stored: Vec<(String, String)> = dump["tables"]["veritas_category_meta"]["rows"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.filter_map(|row| {
+			Some((
+				row["category_id"].as_str()?.to_owned(),
+				row["tax_bucket"].as_str()?.to_owned(),
+			))
+		})
+		.collect();
+	stored.sort();
+	let mut written = vec![
+		(HOUSEHOLD.to_owned(), "charitable".to_owned()),
+		(INCOME.to_owned(), "w2_income".to_owned()),
+	];
+	written.sort();
+	assert_eq!(
+		stored, written,
+		"Actual reads the buckets back as the single command writes them"
+	);
+	assert_eq!(
+		veritas_rows(&dump, "veritas_tax_tag", "tag"),
+		[("rx".to_owned(), "medical".to_owned())]
 	);
 }
 
