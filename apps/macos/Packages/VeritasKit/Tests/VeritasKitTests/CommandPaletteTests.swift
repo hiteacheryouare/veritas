@@ -13,17 +13,17 @@ struct CommandPaletteTests {
 
 	@Test func anEmptyQueryListsCommandsThenScreensThenAccountsThenTheBudgetFile() throws {
 		let titles = index.results(for: "  ").map(\.title)
-		#expect(titles.prefix(3) == ["Add transaction", "Move money", "New bill"])
+		#expect(titles.prefix(3) == ["Add Transaction", "Move Money", "New Bill"])
 		#expect(titles.contains("Net Profit"))
 		let carLoan = try #require(titles.firstIndex(of: "Car loan"))
-		#expect(titles[carLoan + 1] == "New budget")
-		#expect(titles.last == "Close budget")
+		#expect(titles[carLoan + 1] == "New Budget")
+		#expect(titles.last == "Close Budget")
 	}
 
 	@Test func aTitlePrefixRanksAboveAWordPrefixAboveAMatchInside() {
 		#expect(index.results(for: "s").map(\.title).prefix(3) == ["Sankey", "Statements", "Settings"])
-		#expect(index.results(for: "lo").map(\.title) == ["Car loan", "Close budget"])
-		#expect(index.results(for: "ank").map(\.title) == ["Sankey", "Import a bank file"])
+		#expect(index.results(for: "lo").map(\.title) == ["Car loan", "Close Budget"])
+		#expect(index.results(for: "ank").map(\.title) == ["Sankey", "Import a Bank File"])
 	}
 
 	@Test func matchingIgnoresCaseAndAccents() {

@@ -145,7 +145,7 @@ final class AccountsJourneyTests: XCTestCase {
 	func testMovingMoneyOutOfTheBudgetAsksWhatItsFor() {
 		// R-XFER-1, R-XFER-4
 		let app = openChecking()
-		chooseFromMore(app, "register.more", item: "Move money")
+		chooseFromMore(app, "register.more", item: "Move Money")
 		let sheet = app.descendants(matching: .any)["sheet.moveMoney"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		sheet.popUpButtons["moveMoney.to"].click()
@@ -173,7 +173,7 @@ final class AccountsJourneyTests: XCTestCase {
 	func testPayingTheLoanSplitsPrincipalAndInterest() {
 		// R-DEBT-2, DEBT-3: filled from the last payment.
 		let app = openChecking()
-		chooseFromMore(app, "register.more", item: "Move money")
+		chooseFromMore(app, "register.more", item: "Move Money")
 		let sheet = app.descendants(matching: .any)["sheet.moveMoney"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		sheet.popUpButtons["moveMoney.to"].click()

@@ -29,7 +29,7 @@ struct UpgradeScreenshotTests {
 		model.step = .overview
 		let overview = try DrawnText.texts(in: UpgradeSheet(model: model, format: workspace.format), size: CGSize(width: 560, height: 320))
 		#expect(overview.contains("1 envelope that looks like a goal"))
-		#expect(overview.contains("1 category marked as debt or savings"))
+		#expect(overview.contains("1 envelope marked as debt or savings"))
 		#expect(!overview.contains("Nothing changes until you confirm."), "Ryan: no reassurance lines")
 		try render(UpgradeSheet(model: model, format: workspace.format), named: "overview")
 		model.step = .accounts

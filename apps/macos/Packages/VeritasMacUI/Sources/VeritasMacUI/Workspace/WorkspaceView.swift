@@ -170,10 +170,10 @@ struct WorkspaceView: View {
 			items.append(NoticeItem(id: "backupFolderUnavailableBanner", kind: .error, message: BackupWords.folderUnavailable, action: Notice.Action(BackupWords.folderBannerAction, identifier: "backupFolderUnavailableAction", run: chooseBackupFolder)))
 		}
 		if let problem = model.overview?.scheduleProblem {
-			items.append(NoticeItem(id: "scheduleBanner", kind: .warning, message: "Bills didn't post today. \(problem)", action: Notice.Action("Show bills") { model.go(to: .screen(.bills)) }))
+			items.append(NoticeItem(id: "scheduleBanner", kind: .warning, message: "Bills didn't post today. \(problem)", action: Notice.Action("Show Bills") { model.go(to: .screen(.bills)) }))
 		}
 		if let overview = model.overview, let problem = overview.snapshotProblem {
-			items.append(NoticeItem(id: "snapshotBanner", kind: .warning, message: SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), action: Notice.Action("Show settings") { model.go(to: .screen(.settings)) }))
+			items.append(NoticeItem(id: "snapshotBanner", kind: .warning, message: SnapshotWords.banner(problem: problem, fromImport: overview.snapshotProblemIsImport), action: Notice.Action("Show Settings") { model.go(to: .screen(.settings)) }))
 		}
 		if isSetupBannerShown {
 			items.append(NoticeItem(id: "setupBanner", kind: .action, message: OnboardingWords.Nudge.line, action: Notice.Action(OnboardingWords.Nudge.action) { Task { await model.startFinishingSetup() } }))

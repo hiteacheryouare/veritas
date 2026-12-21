@@ -99,7 +99,7 @@ struct AccountRegisterScreen: View {
 					Button {
 						workspace.perform(.moveMoney)
 					} label: {
-						Label("Move money", systemImage: "arrow.left.arrow.right")
+						Label("Move Money", systemImage: "arrow.left.arrow.right")
 					}
 					.disabled(register.isReadOnly)
 					.accessibilityIdentifier("register.moveMoney")
@@ -183,7 +183,7 @@ struct AccountRegisterScreen: View {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
 					EmptyState("A fresh register", emoji: "📭", symbol: "tray", message: "Transactions you add or import show here, with a running balance.") {
-						Button("Add transaction") { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }
+						Button("Add Transaction") { editing = TransactionEditorModel(workspace: workspace, accountID: accountID) }
 							.buttonStyle(.primary)
 							.disabled(register.isReadOnly)
 							.accessibilityIdentifier("register.empty.action")
@@ -420,7 +420,7 @@ struct RegisterNoMatch: View {
 
 	var body: some View {
 		EmptyState("No transactions match", symbol: "line.3.horizontal.decrease.circle") {
-			Button("Clear filters") {
+			Button("Clear Filters") {
 				search = ""
 				Task { await register.clearFilters() }
 			}

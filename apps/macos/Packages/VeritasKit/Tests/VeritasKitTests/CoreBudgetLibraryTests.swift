@@ -287,7 +287,7 @@ struct CoreBudgetLibraryTests {
 		await #expect(throws: DocumentError.copyOf(name: "Household")) {
 			_ = try await library.open(document: copy)
 		}
-		#expect(DocumentError.copyOf(name: "Household").message == "This is a copy of Household. It becomes a separate budget.")
+		#expect(DocumentError.copyOf(name: "Household").message == "This is a copy of Household, so it opens as a separate budget.")
 		let separate = try await library.openCopy(document: copy)
 		await separate.close()
 		let copied = try header(of: copy)
@@ -310,7 +310,7 @@ struct CoreBudgetLibraryTests {
 		let outcome = await here.saveDocument()
 		#expect(outcome == .stopped(.changedOnDisk(name: "Household")))
 		#expect(try await here.overview().documentNotice == .changedOnDisk(name: "Household"))
-		#expect(DocumentNotice.changedOnDisk(name: "Household").message == "Household.veritas changed on disk, so Veritas stopped saving to it.")
+		#expect(DocumentNotice.changedOnDisk(name: "Household").message == "Household.veritas changed on disk, so we stopped saving to it.")
 		await here.close()
 		#expect(try Data(contentsOf: file) == theirs, "the other Mac's save is still there, byte for byte")
 
@@ -425,7 +425,7 @@ struct CoreBudgetLibraryTests {
 			_ = try await library.open(document: file)
 		} throws: { error in
 			guard case DocumentError.refused(let message) = error else { return false }
-			return message.hasPrefix("Veritas can't open Household because ")
+			return message.hasPrefix("We can't open Household because ")
 		}
 		#expect(bindings.isEmpty)
 	}
@@ -554,7 +554,7 @@ struct CoreBudgetLibraryTests {
 		defer { try? FileManager.default.removeItem(at: scratch) }
 		let file = document("Small")
 		let zip = smallZip.path(percentEncoded: false)
-		await #expect(throws: DocumentError.refused("Veritas can't save Small because the imported budget failed its integrity check. Nothing was saved.")) {
+		await #expect(throws: DocumentError.refused("We can't save Small because the imported budget failed its integrity check.")) {
 			_ = try await library.makeNew(at: file) { folder in
 				let imported = try await Session.importActualZip(zip: zip, intoDirectory: folder, cancel: CancelToken())
 				try imported.close()
@@ -706,7 +706,7 @@ struct CoreBudgetLibraryTests {
 		let overview = try await opened.overview()
 		#expect(overview.document == original, "the bookmarked file's budget, not a second one")
 		#expect(overview.documentNotice == .diverged(copy: "Household 2", name: "Household"))
-		#expect(overview.documentNotice?.message == "Household 2.veritas has changes saved on another Mac, so Veritas stopped saving to Household.veritas.")
+		#expect(overview.documentNotice?.message == "Household 2.veritas has changes saved on another Mac, so we stopped saving to Household.veritas.")
 		#expect(!overview.accounts.map(\.name).contains("From the other Mac"))
 		_ = try await opened.createAccount(NewAccount(name: "From this Mac", kind: .checking, startingBalance: 0), loan: nil)
 		await opened.close()

@@ -95,7 +95,7 @@ struct DeleteMovingHistorySheet: View {
 		} footer: {
 			Button("Cancel", role: .cancel) { dismiss() }
 				.buttonStyle(.secondary)
-			Button("Delete and move history", role: .destructive) {
+			Button("Delete and Move History", role: .destructive) {
 				guard let destination else { return }
 				Task {
 					if await screen.delete(envelope.id, movingHistoryTo: destination) { dismiss() }

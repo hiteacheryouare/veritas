@@ -6,7 +6,7 @@ public struct ReadOnlyNotice: Hashable, Sendable {
 
 		public var title: String {
 			switch self {
-			case .showIntegrityReport: "Show report"
+			case .showIntegrityReport: "Show Report"
 			}
 		}
 	}
@@ -21,7 +21,7 @@ public extension ReadOnlyKind {
 		case .newerActualVersion:
 			ReadOnlyNotice(message: "A newer version of Actual saved this budget, so it's read-only. Update Veritas to edit it.", action: nil)
 		case .trackingBudget:
-			ReadOnlyNotice(message: "This is a tracking budget, so it's read-only. Veritas edits envelope budgets only.", action: nil)
+			ReadOnlyNotice(message: "This is a tracking budget, and Veritas edits envelope budgets only, so it's read-only here.", action: nil)
 		case .openElsewhere:
 			ReadOnlyNotice(message: "This budget is open in another window, so it's read-only here. Close it there to edit it.", action: nil)
 		case .openOnAnotherMac:

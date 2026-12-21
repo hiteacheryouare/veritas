@@ -63,10 +63,10 @@ struct ShellScreenshotTests {
 
 	@Test func noticeOfEachTone() throws {
 		let stack = VStack(spacing: 0) {
-			Notice(.error, "We couldn't back up Household.", action: .init("Show settings") {})
+			Notice(.error, "We couldn't back up Household.", action: .init("Show Settings") {})
 			Notice(.warning, "This budget is open in another window, so it's read-only here.")
 			Notice(.action, "3 suggestions are waiting for you.", action: .init("Review") {})
-			Notice(.info, "Car loan was due Nov 12, and 2 other bills are due by Nov 18.", action: .init("Show bills") {}, dismiss: {})
+			Notice(.info, "Car loan was due Nov 12, and 2 other bills are due by Nov 18.", action: .init("Show Bills") {}, dismiss: {})
 			Notice(.success, "Household is backed up.", dismiss: {})
 		}
 		try render(stack.frame(width: 760).environment(\.rendersOffscreen, true), named: "notice-tones")
@@ -98,7 +98,7 @@ struct ShellScreenshotTests {
 struct SettingsSectionTests {
 	@Test func onlyTheGroupsThatWorkAreShown() {
 		// D69: Tags comes back when it works. Magic Money shows when the app provides its setting.
-		#expect(SettingsGroup.allCases.map(\.title) == ["Appearance", "Sidebar", "Budget screen", "Dates & numbers", "Celebrations & nudges", "Backups", "Storage", "Import & Export", "Magic Money"])
+		#expect(SettingsGroup.allCases.map(\.title) == ["Appearance", "Sidebar", "Budget screen", "Dates & numbers", "Celebrations & nudges", "Backups", "Storage", "Import & export", "Magic Money"])
 	}
 }
 

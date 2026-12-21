@@ -41,7 +41,7 @@ struct BudgetScreen: View {
 								}, celebrate: {
 									if celebratesZero { celebrations += 1 }
 								})
-								Explainer("To Budget is money no envelope holds yet. Give it to envelopes until the card reads All assigned. If it's negative, you've given out more than you have.")
+								Explainer("To Budget is money no envelope holds yet. Give it to your envelopes until the card reads All assigned, and if it goes negative, you've given out more than you have.")
 							}
 							if !workspace.isDense, !screen.goals.isEmpty {
 								HStack(spacing: Spacing.s4) {
@@ -75,7 +75,7 @@ struct BudgetScreen: View {
 					.disabled(screen.isReadOnly)
 					.padding(.top, Spacing.s3)
 					.popover(isPresented: $isAddingGroup, arrowEdge: .bottom) {
-						NamePrompt(title: "New group", action: "Add group", close: { isAddingGroup = false }) { name in
+						NamePrompt(title: "New group", action: "Add Group", close: { isAddingGroup = false }) { name in
 							await screen.createGroup(named: name)
 						}
 					}
@@ -227,7 +227,7 @@ struct MonthStepper: View {
 		HStack(spacing: Spacing.s2) {
 			ArrowStepper(
 				title,
-				previousTitle: "Previous month", nextTitle: "Next month",
+				previousTitle: "Previous Month", nextTitle: "Next Month",
 				previousID: "budget.previousMonth", nextID: "budget.nextMonth",
 				canGoBack: screen.canGoBack && !isEditing, canGoForward: screen.canGoForward && !isEditing, labelID: "budget.monthLabel", widest: BudgetScreen.widestMonth,
 				marker: isCurrent ? MonthMarker.spoken(title, isCurrent: true) : nil,
@@ -242,7 +242,7 @@ struct MonthStepper: View {
 				.opacity(screen.isAwayFromThisMonth() && !isEditing ? 1 : 0)
 				.allowsHitTesting(screen.isAwayFromThisMonth() && !isEditing)
 				.accessibilityHidden(!screen.isAwayFromThisMonth())
-				.accessibilityLabel("Go to this month")
+				.accessibilityLabel("Go to This Month")
 				.accessibilityIdentifier("budget.today")
 				.help("Go to this month")
 				.motion(.instant, value: screen.isAwayFromThisMonth())

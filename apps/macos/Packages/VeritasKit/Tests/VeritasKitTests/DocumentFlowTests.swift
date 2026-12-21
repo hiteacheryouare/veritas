@@ -262,7 +262,7 @@ struct DocumentNamesTests {
 
 	@Test func theWordsArePlain() {
 		#expect(DocumentWords.notDownloaded("Household") == "Household hasn't finished downloading.")
-		#expect(DocumentNotice.inTrash(name: "Household").message == "Household.veritas is in the Trash, so Veritas stopped saving to it.")
+		#expect(DocumentNotice.inTrash(name: "Household").message == "Household.veritas is in the Trash, so we stopped saving to it.")
 		#expect(DocumentNotice.saveFailed(name: "Household", problem: "The disk is full.").stopsSaving == false)
 		#expect(ErrorPresentation(DocumentError.refused("Veritas can't open Notes because it's a database, but not one Veritas made.")) == .alert(ErrorAlert(title: "Can't open this budget", message: "Veritas can't open Notes because it's a database, but not one Veritas made.")))
 	}

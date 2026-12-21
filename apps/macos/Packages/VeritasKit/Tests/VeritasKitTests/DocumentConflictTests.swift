@@ -1092,7 +1092,7 @@ struct DocumentConflictTests {
 		let session = try await library.open(document: file)
 		let overview = try await session.overview()
 		#expect(overview.documentNotice == .cloudConflict(name: "Household"))
-		#expect(overview.documentNotice?.message == "iCloud kept another version of Household.veritas, so Veritas stopped saving to it.")
+		#expect(overview.documentNotice?.message == "iCloud kept another version of Household.veritas, so we stopped saving to it.")
 		#expect(overview.conflict?.other.device == "Other Mac")
 		try await add("From this Mac", to: session)
 		#expect(await saved(session) == .stopped(.cloudConflict(name: "Household")))
@@ -2376,7 +2376,7 @@ struct DocumentConflictTests {
 		for (target, bytes) in [(setAside, setAsideBytes), (older, olderBytes)] {
 			panels.savesElsewhereAt = target
 			await model.saveElsewhere()
-			#expect(model.alert?.message == "\(target.lastPathComponent) holds a version of Household, so Veritas won't save over it. Choose another name.")
+			#expect(model.alert?.message == "\(target.lastPathComponent) holds a version of Household, so we won't save over it. Choose another name.")
 			#expect(try Data(contentsOf: target) == bytes, "\(target.lastPathComponent) is untouched")
 			#expect(model.overview?.documentNotice == .missing(name: "Household"))
 			model.alert = nil
@@ -2402,7 +2402,7 @@ struct DocumentConflictTests {
 		try halfSynced.write(to: there)
 		panels.savesElsewhereAt = there
 		await model.saveElsewhere()
-		#expect(model.alert?.message == "Veritas can't read Household, synced.veritas. It may be a version of Household that hasn't finished syncing, so Veritas won't save over it. Choose another name.")
+		#expect(model.alert?.message == "We can't read Household, synced.veritas, and it may be a version of Household that hasn't finished syncing, so we won't save over it. Choose another name.")
 		#expect(try Data(contentsOf: there) == halfSynced)
 		#expect(model.overview?.documentNotice == .missing(name: "Household"))
 		model.alert = nil
@@ -2414,7 +2414,7 @@ struct DocumentConflictTests {
 			try halfSynced.write(to: arriving)
 		}
 		await model.saveElsewhere()
-		#expect(model.alert?.message == "Veritas can't read Household, arriving.veritas. It may be a version of Household that hasn't finished syncing, so Veritas won't save over it. Choose another name.")
+		#expect(model.alert?.message == "We can't read Household, arriving.veritas, and it may be a version of Household that hasn't finished syncing, so we won't save over it. Choose another name.")
 		#expect(try Data(contentsOf: arriving) == halfSynced)
 		#expect(model.overview?.documentNotice == .missing(name: "Household"))
 		model.alert = nil
@@ -2440,7 +2440,7 @@ struct DocumentConflictTests {
 			try setAsideBytes.write(to: empty)
 		}
 		await model.saveElsewhere()
-		#expect(model.alert?.message == "Household, moved.veritas holds a version of Household, so Veritas won't save over it. Choose another name.")
+		#expect(model.alert?.message == "Household, moved.veritas holds a version of Household, so we won't save over it. Choose another name.")
 		#expect(try Data(contentsOf: empty) == setAsideBytes, "the version that arrived is untouched")
 		#expect(model.overview?.documentNotice == .missing(name: "Household"), "the budget stays where it was")
 		model.alert = nil
@@ -2456,7 +2456,7 @@ struct DocumentConflictTests {
 			try listsBytes.write(to: groceries)
 		}
 		await model.saveElsewhere()
-		#expect(model.alert?.message == "Groceries.veritas changed while Veritas was saving, so it wasn't saved over. Choose Save As again.")
+		#expect(model.alert?.message == "Groceries.veritas changed while we were saving, so we didn't save over it. Choose Save As again.")
 		#expect(try Data(contentsOf: groceries) == listsBytes)
 		#expect(model.overview?.documentNotice == .missing(name: "Household"))
 		model.alert = nil

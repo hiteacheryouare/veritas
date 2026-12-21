@@ -75,7 +75,7 @@ struct CombinedRegisterScreen: View {
 					ScreenState(kind: .loading)
 				} else if isEmpty {
 					EmptyState("Nothing here yet", emoji: "📭", symbol: "tray.full", message: "Transactions from these accounts show here together, newest first.") {
-						Button("Add transaction", action: add)
+						Button("Add Transaction", action: add)
 							.buttonStyle(.primary)
 							.disabled(register.isReadOnly)
 							.accessibilityIdentifier("register.empty.action")
@@ -100,7 +100,7 @@ struct CombinedRegisterScreen: View {
 					Button {
 						workspace.perform(.moveMoney)
 					} label: {
-						Label("Move money", systemImage: "arrow.left.arrow.right")
+						Label("Move Money", systemImage: "arrow.left.arrow.right")
 					}
 					.disabled(register.isReadOnly)
 					.accessibilityIdentifier("register.moveMoney")

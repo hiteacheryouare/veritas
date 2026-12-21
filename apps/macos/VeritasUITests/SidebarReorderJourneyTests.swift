@@ -55,7 +55,7 @@ final class SidebarReorderJourneyTests: XCTestCase {
 		XCTAssertTrue(eventually { isAbove(bills, accounts) }, "Move Up steps over Accounts")
 
 		bills.rightClick()
-		app.menuItems["Hide From Sidebar"].click()
+		app.menuItems["Hide from Sidebar"].click()
 		XCTAssertTrue(bills.waitForNonExistence(timeout: 5))
 
 		app.menuBars.menuBarItems["View"].click()

@@ -3,25 +3,25 @@ import Foundation
 /// What the window says about a budget's `.veritas` file.
 public enum DocumentWords {
 	public static func copyPrompt(_ name: String) -> String {
-		"This is a copy of \(name). It becomes a separate budget."
+		"This is a copy of \(name), so it opens as a separate budget."
 	}
 
 	public static let copyAccept = "Open as a Separate Budget"
 
 	public static func changedOnDisk(_ name: String) -> String {
-		"\(name).veritas changed on disk, so Veritas stopped saving to it."
+		"\(name).veritas changed on disk, so we stopped saving to it."
 	}
 
 	public static func diverged(_ copy: String, name: String) -> String {
-		"\(copy).veritas has changes saved on another Mac, so Veritas stopped saving to \(name).veritas."
+		"\(copy).veritas has changes saved on another Mac, so we stopped saving to \(name).veritas."
 	}
 
 	public static func cloudConflict(_ name: String) -> String {
-		"iCloud kept another version of \(name).veritas, so Veritas stopped saving to it."
+		"iCloud kept another version of \(name).veritas, so we stopped saving to it."
 	}
 
 	public static func damagedImport(_ name: String) -> String {
-		"Veritas can't save \(name) because the imported budget failed its integrity check. Nothing was saved."
+		"We can't save \(name) because the imported budget failed its integrity check."
 	}
 
 	public static func notTrashed(_ name: String) -> String {
@@ -29,7 +29,7 @@ public enum DocumentWords {
 	}
 
 	public static func inTrash(_ name: String) -> String {
-		"\(name).veritas is in the Trash, so Veritas stopped saving to it."
+		"\(name).veritas is in the Trash, so we stopped saving to it."
 	}
 
 	public static func openInTrash(_ name: String) -> String {
@@ -41,35 +41,35 @@ public enum DocumentWords {
 	}
 
 	public static func refused(_ name: String, reason: String) -> String {
-		"Veritas can't open \(name) because \(reason)."
+		"We can't open \(name) because \(reason)."
 	}
 
 	public static func missing(_ name: String) -> String {
-		"Veritas can't find \(name).veritas. It may have been moved or deleted."
+		"We can't find \(name).veritas. It may have been moved or deleted."
 	}
 
 	public static func missingWhileOpen(_ name: String) -> String {
-		"\(name).veritas and its folder are gone, so Veritas can't save it there."
+		"\(name).veritas and its folder are gone, so we can't save it there."
 	}
 
 	public static let saveElsewhere = "Save As…"
 
 	public static func saveFailed(_ name: String, problem: String) -> String {
-		"Veritas couldn't save \(name). \(problem)"
+		"We couldn't save \(name). \(problem)"
 	}
 
 	public static let stillOpen = "This budget is open in a window. Close it first."
 
 	public static func saveAsOverAVersion(_ file: String, name: String) -> String {
-		"\(file) holds a version of \(name), so Veritas won't save over it. Choose another name."
+		"\(file) holds a version of \(name), so we won't save over it. Choose another name."
 	}
 
 	public static func saveAsOverUnreadable(_ file: String, name: String) -> String {
-		"Veritas can't read \(file). It may be a version of \(name) that hasn't finished syncing, so Veritas won't save over it. Choose another name."
+		"We can't read \(file), and it may be a version of \(name) that hasn't finished syncing, so we won't save over it. Choose another name."
 	}
 
 	public static func saveAsChanged(_ file: String) -> String {
-		"\(file) changed while Veritas was saving, so it wasn't saved over. Choose Save As again."
+		"\(file) changed while we were saving, so we didn't save over it. Choose Save As again."
 	}
 
 	public static let backupWhileOpenElsewhere = "Another Mac has this budget open. Back it up from that Mac."
@@ -97,11 +97,11 @@ public enum DocumentWords {
 	}
 
 	public static func renameNotWritten(_ name: String) -> String {
-		"We couldn't rename \(name). Its file keeps the old name, and nothing in the budget changed."
+		"We couldn't rename \(name), so its file keeps the old name."
 	}
 
 	public static func renameFolderMessage(_ name: String) -> String {
-		"To rename \(name), Veritas needs to use the folder it's in. Choose that folder and click Allow."
+		"To rename \(name), we need access to the folder it's in. Choose that folder and click Allow."
 	}
 
 	public static func folderMismatch(_ name: String) -> String {
@@ -160,7 +160,7 @@ public enum DocumentWords {
 	}
 
 	public static func notTrashedAfterChoice(_ file: String, setAside: String) -> String {
-		"Veritas saved the other version as \(setAside), but couldn't move \(file) to the Trash. Move it there yourself."
+		"We saved the other version as \(setAside) but couldn't move \(file) to the Trash, so move it there yourself."
 	}
 
 	/// A time today, else the day and time.
