@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 import VeritasCore
+import VeritasDesign
 import VeritasKit
 @testable import VeritasMacUI
 
@@ -58,6 +59,17 @@ struct ShellScreenshotTests {
 		recents.opened(name: "Side business", document: URL(filePath: "/budgets/Side business.veritas"))
 		recents.opened(name: "Household", document: URL(filePath: "/budgets/Household.veritas"))
 		try render(OpenBudgetSheet(recents: recents, open: { _ in }, openOther: {}, delete: { _ in }), named: "open-budget")
+	}
+
+	@Test func noticeOfEachTone() throws {
+		let stack = VStack(spacing: 0) {
+			Notice(.error, "We couldn't back up Household.", action: .init("Show settings") {})
+			Notice(.warning, "This budget is open in another window, so it's read-only here.")
+			Notice(.action, "3 suggestions are waiting for you.", action: .init("Review") {})
+			Notice(.info, "Car loan was due Nov 12, and 2 other bills are due by Nov 18.", action: .init("Show bills") {}, dismiss: {})
+			Notice(.success, "Household is backed up.", dismiss: {})
+		}
+		try render(stack.frame(width: 760).environment(\.rendersOffscreen, true), named: "notice-tones")
 	}
 
 	private func openStub() async -> WorkspaceModel {
