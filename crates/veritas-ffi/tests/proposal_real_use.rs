@@ -677,7 +677,7 @@ fn a_hundred_changes_open_and_a_hundred_and_first_is_refused() {
 				)
 				.unwrap_err()
 		),
-		"This proposal has 101 changes. Veritas reads at most 100."
+		"This suggestion has 101 changes. Veritas reads at most 100."
 	);
 	let full: Vec<Value> = (0..100).map(change).collect();
 	let id = import_text(&session, proposal(&session, Value::Array(full)));
@@ -926,13 +926,13 @@ fn hand_written_files_in_the_inbox_land_in_refused_and_never_show_as_proposals()
 		std::fs::read_to_string(refused.join("other-budget.json.reason"))
 			.unwrap()
 			.trim(),
-		"This proposal was made for a different budget."
+		"This suggestion was made for a different budget."
 	);
 	assert_eq!(
 		std::fs::read_to_string(refused.join("newer.json.reason"))
 			.unwrap()
 			.trim(),
-		"This proposal was made for a newer Veritas."
+		"This suggestion was made for a newer Veritas."
 	);
 }
 

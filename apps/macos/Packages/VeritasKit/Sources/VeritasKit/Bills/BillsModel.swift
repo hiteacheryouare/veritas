@@ -207,6 +207,7 @@ public final class BillsModel {
 			workspace.pendingBillID = nil
 			if let bill = bill(pending) { await edit(bill) }
 		}
+		startNewIfAsked()
 	}
 
 	public func bill(_ id: String) -> BillSummary? {
@@ -238,6 +239,13 @@ public final class BillsModel {
 		let account = bill.accountName ?? names.account(bill.accountId) ?? "No account"
 		guard let other = names.category(bill.categoryId) ?? bill.payeeName ?? names.payee(bill.payeeId) else { return account }
 		return bill.isIncome ? "\(other) → \(account)" : "\(account) → \(other)"
+	}
+
+	/// Opens a new bill's editor when ⌘K's New bill brought the person here.
+	public func startNewIfAsked() {
+		guard workspace.pendingNewBill else { return }
+		workspace.pendingNewBill = false
+		if !isReadOnly, editing == nil { startNew() }
 	}
 
 	public func startNew(isIncome: Bool = false) {

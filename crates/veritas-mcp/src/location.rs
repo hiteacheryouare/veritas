@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 
 use veritas_bridge::view::{self, Reader};
 
-/// The App Group the app and the helper share. Without a Team ID macOS asks
-/// the person before either can use it (D87 Decision 2). With one, this
-/// becomes `<TEAMID>.app.veritas` here and in both entitlements files.
-pub const GROUP_ID: &str = "app.veritas";
+/// The folder in the person's home that the app and the helper share. Both
+/// entitlements files grant it as a sandbox exception, because an App Group
+/// needs a Team ID that ad-hoc builds don't have (docs/ai/bridge.md).
+pub const SHARED_FOLDER: &str = "Library/Application Support/Veritas";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Args {
@@ -45,16 +45,13 @@ fn home(home: &str) -> PathBuf {
 	}
 }
 
-pub fn group_root(home_env: &str) -> PathBuf {
-	home(home_env)
-		.join("Library")
-		.join("Group Containers")
-		.join(GROUP_ID)
+pub fn shared_root(home_env: &str) -> PathBuf {
+	home(home_env).join(SHARED_FOLDER)
 }
 
 pub fn off_message(budget_id: &str) -> String {
 	format!(
-		"The bridge for budget {budget_id} is off. Turn it on in Veritas › Settings › AI › Other AI apps."
+		"The bridge for budget {budget_id} is off. Turn it on in Veritas › Magic Money › Connect."
 	)
 }
 
@@ -63,7 +60,7 @@ pub fn off_message(budget_id: &str) -> String {
 pub fn folder(args: &Args) -> Result<PathBuf, String> {
 	let root = match &args.root {
 		Some(root) => root.clone(),
-		None => group_root(&std::env::var("HOME").unwrap_or_default()),
+		None => shared_root(&std::env::var("HOME").unwrap_or_default()),
 	};
 	let folder = root.join("bridge").join(&args.budget_id);
 	check(&folder, &args.budget_id)?;
@@ -103,11 +100,11 @@ mod tests {
 	}
 
 	#[test]
-	fn the_group_folder_is_found_from_inside_and_outside_the_sandbox() {
-		let expected = PathBuf::from("/Users/you/Library/Group Containers/app.veritas");
-		assert_eq!(group_root("/Users/you"), expected);
+	fn the_shared_folder_is_found_from_inside_and_outside_the_sandbox() {
+		let expected = PathBuf::from("/Users/you/Library/Application Support/Veritas");
+		assert_eq!(shared_root("/Users/you"), expected);
 		assert_eq!(
-			group_root("/Users/you/Library/Containers/app.veritas.Veritas.mcp/Data"),
+			shared_root("/Users/you/Library/Containers/app.veritas.Veritas.mcp/Data"),
 			expected
 		);
 	}

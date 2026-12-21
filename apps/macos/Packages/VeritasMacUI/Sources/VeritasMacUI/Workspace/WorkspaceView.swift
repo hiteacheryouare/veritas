@@ -6,10 +6,9 @@ struct WorkspaceView: View {
 	@Bindable var model: WorkspaceModel
 	let tour: GuidedTour
 	@State private var paletteChoice: PaletteItem?
+	@State private var conversation = AskConversation()
 	@Environment(AssistantSettings.self) private var assistant: AssistantSettings?
 	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
-	private var offersAssistant: Bool { assistant?.offersPanel ?? false }
 
 	var body: some View {
 		NavigationSplitView {
@@ -71,13 +70,11 @@ struct WorkspaceView: View {
 			.navigationTitle(model.title(of: model.destination))
 			.environment(\.identities, model.identities)
 			.environment(\.tagDirectory, model.tagDirectory)
-			.toolbar { WorkspaceToolbar(model: model, offersAssistant: offersAssistant) }
-			.inspector(isPresented: Binding(get: { offersAssistant && model.isAssistantShown }, set: { model.isAssistantShown = $0 })) {
-				if let assistant {
-					AssistantInspector(workspace: model, settings: assistant)
-						.id(model.overview?.document)
-						.inspectorColumnWidth(min: 260, ideal: 320, max: 480)
-				}
+			.toolbar { WorkspaceToolbar(model: model) }
+			.inspector(isPresented: $model.isAssistantShown) {
+				AskView(workspace: model, conversation: conversation)
+					.id(model.overview?.document)
+					.inspectorColumnWidth(min: 260, ideal: Size.inspector, max: 480)
 			}
 			.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
 				assistant?.refresh()
@@ -180,7 +177,6 @@ struct WorkspaceView: View {
 					.accessibilityIdentifier("withholdingResult")
 					.motionTransition(.reveal)
 			}
-			FindBar(isShown: $model.isFindShown)
 		}
 	}
 
@@ -235,8 +231,8 @@ struct WorkspaceView: View {
 			TaxScreen(workspace: model)
 		} else if model.destination == .screen(.wrapped) {
 			WrappedScreen(workspace: model)
-		} else if model.destination == .screen(.proposals) {
-			ProposalsScreen(workspace: model)
+		} else if model.destination == .screen(.magicMoney) {
+			MagicMoneyScreen(workspace: model, conversation: conversation)
 		} else if model.destination == .screen(.goals) {
 			GoalsScreen(workspace: model)
 		} else if case .goal(let id) = model.destination {

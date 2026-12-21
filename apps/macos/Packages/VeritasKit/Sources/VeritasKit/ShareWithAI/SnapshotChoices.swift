@@ -1,7 +1,7 @@
 import Foundation
 import VeritasCore
 
-/// The redaction choices of a snapshot, shared by the Share with an AI sheet and the bridge's settings.
+/// The redaction choices of a snapshot, shared by the snapshot and the AI app connection on Magic Money › Connect.
 public struct SnapshotChoices: Codable, Equatable, Sendable {
 	public var hidePayees: Bool
 	public var hideNotes: Bool

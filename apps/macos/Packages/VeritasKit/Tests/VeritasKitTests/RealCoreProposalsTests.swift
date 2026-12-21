@@ -104,7 +104,7 @@ struct RealCoreProposalsTests {
 			#expect(model.detail?.cards.first?.state == .rejected)
 			#expect(budget.workspace.pendingProposalChanges == 0)
 			#expect(try await budgeted(budget) == was)
-			#expect(budget.workspace.overview?.undoName == "Reject Change")
+			#expect(budget.workspace.overview?.undoName == "Decline Change")
 
 			await budget.workspace.undo()
 			await model.load()
@@ -142,7 +142,7 @@ struct RealCoreProposalsTests {
 
 			let other = (try await budget.proposalText()).replacingOccurrences(of: "\"budgetId\": \"", with: "\"budgetId\": \"not-")
 			await model.importText(other, source: .paste)
-			#expect(model.problem == "This proposal was made for a different budget.")
+			#expect(model.problem == "This suggestion was made for a different budget.")
 			#expect(model.summaries.isEmpty)
 		}
 	}

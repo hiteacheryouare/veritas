@@ -20,6 +20,17 @@ extension XCUIApplication {
 		descendants(matching: .any)["sidebar.\(id)"]
 	}
 
+	/// An item in one of the File menu's submenus, such as Import › From YNAB…, with the menus open to it.
+	func fileMenuItem(_ submenu: String, _ item: String) -> XCUIElement {
+		menuBars.menuBarItems["File"].click()
+		let parent = menuBars.menuItems[submenu]
+		XCTAssertTrue(parent.waitForExistence(timeout: 5), submenu)
+		parent.hover()
+		let choice = parent.menuItems[item]
+		XCTAssertTrue(choice.waitForExistence(timeout: 5), item)
+		return choice
+	}
+
 	/// Walks New Budget's conversation, which opens on the experience question,
 	/// with the quickest answers, to the Budget screen.
 	/// `account` renames the first account row; the rest of the answers are the defaults.

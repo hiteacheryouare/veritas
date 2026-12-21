@@ -24,8 +24,8 @@ struct AppPreferencesTests {
 		layout.startScreen = .accounts
 		layout.save(to: defaults)
 		let read = SidebarLayout.stored(in: defaults)
-		#expect(read.order == [.budget, .goals, .accounts, .bills, .reports, .insights])
-		#expect(read.visible == [.budget, .goals, .accounts, .bills, .reports])
+		#expect(read.order == [.budget, .goals, .accounts, .bills, .reports, .insights, .magicMoney])
+		#expect(read.visible == [.budget, .goals, .accounts, .bills, .reports, .magicMoney])
 		#expect(read.startScreen == .accounts)
 	}
 
@@ -33,12 +33,12 @@ struct AppPreferencesTests {
 		var layout = SidebarLayout()
 		for screen in Screen.sections { layout.setHidden(screen, true) }
 		#expect(layout.visible.count == 1)
-		#expect(layout.visible == [.insights], "every section but the last went")
+		#expect(layout.visible == [.magicMoney], "every section but the last went")
 	}
 
-	@Test func storedTextWithUnknownOrMissingSectionsStillListsAllSix() {
+	@Test func storedTextWithUnknownOrMissingSectionsStillListsEverySection() {
 		let layout = SidebarLayout(order: "bills,nonsense,bills,budget", hidden: "rules,goals", startScreen: "settings")
-		#expect(layout.order == [.bills, .budget, .accounts, .goals, .reports, .insights])
+		#expect(layout.order == [.bills, .budget, .accounts, .goals, .reports, .insights, .magicMoney])
 		#expect(layout.hidden == [.goals], "a page that isn't a section can't be hidden")
 		#expect(layout.startScreen == .budget, "Settings can't be a start screen")
 	}
@@ -47,7 +47,7 @@ struct AppPreferencesTests {
 		var layout = SidebarLayout()
 		#expect(!layout.canMove(.budget, by: -1))
 		layout.move(.budget, by: -1)
-		layout.move(.insights, by: 1)
+		layout.move(.magicMoney, by: 1)
 		#expect(layout.order == Screen.sections)
 	}
 

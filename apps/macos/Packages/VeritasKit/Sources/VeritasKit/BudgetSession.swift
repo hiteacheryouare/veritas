@@ -295,6 +295,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64
 	/// End-of-day balances for the register's chart, and the change over the range.
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory
+	/// A combined register's chart: the summed balance of every account in `scope` (ST-12.8).
+	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory
 	/// VAL-6.2: the account's stated values, oldest first.
 	func assetValues(_ accountID: String) async throws -> [AssetValue]
 	/// VAL-12: whether the account takes a value, its cadence and its badge.
@@ -425,7 +427,7 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func writeBridgeView(folder: URL, options: AiSnapshotOptions, today: String, asOf: String) async throws
 	/// Takes in the proposals other AI apps left in the inbox folder; refused files move to `refused`.
 	func ingestBridgeInbox(inbox: URL, refused: URL) async throws -> BridgeIngest
-	/// One undo step, "Import Proposal".
+	/// One undo step, "Add Suggestion".
 	func importProposal(text: String, source: ProposalSource) async throws -> ProposalImported
 	/// Newest first.
 	func proposals() async throws -> [ProposalSummary]
@@ -433,9 +435,9 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func proposal(id: String, today: String, picks: [ProposalPick]) async throws -> ProposalDetail
 	/// One undo step, "Approve Change", unless the card changed or needs the person's word first.
 	func approveProposalChange(proposalId: String, changeId: String, picks: [ProposalPick], fingerprint: String, applyAnyway: Bool, today: String) async throws -> ProposalApproval
-	/// One undo step, "Reject Change".
+	/// One undo step, "Decline Change".
 	func rejectProposalChange(proposalId: String, changeId: String) async throws
-	/// One undo step, "Remove Proposal".
+	/// One undo step, "Remove Suggestion".
 	func removeProposal(id: String) async throws
 }
 
@@ -469,6 +471,10 @@ public protocol BudgetLibrary: Sendable {
 	/// Throws `DocumentError.folderMismatch` when `folder` doesn't hold `document`.
 	func grantFolder(_ folder: URL, for document: URL) async throws
 	func declineFolder(for document: URL)
+	/// Renames the budget's file in its folder, and the budget with it.
+	/// Throws `DocumentError.folderNeeded` when the sandbox needs the folder
+	/// granted first, and `.refused` for a name that can't be used or is taken.
+	func renameBudget(_ session: any BudgetSession, to name: String) async throws -> URL
 	/// The person kept one version of a conflict. The other is written to
 	/// `setAsideAt`, or to the next free set-aside name in the folder when
 	/// `nil`, as a separate budget. Keeping this Mac's returns `session`,
@@ -539,6 +545,10 @@ public extension BudgetLibrary {
 
 	func declineFolder(for document: URL) {}
 
+	func renameBudget(_ session: any BudgetSession, to name: String) async throws -> URL {
+		throw FfiError.Invalid(message: "This library can't rename budgets.")
+	}
+
 	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution {
 		throw FfiError.Invalid(message: "This library has no conflicts to resolve.")
 	}
@@ -552,6 +562,11 @@ public extension BudgetLibrary {
 
 public extension BudgetSession {
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
+
+	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
+		guard case .account(let accountID) = scope else { throw FfiError.Invalid(message: "This session can't chart a combined register.") }
+		return try await balanceHistory(accountID, from: from, to: to)
+	}
 
 	func startWatchingFolder() async {}
 

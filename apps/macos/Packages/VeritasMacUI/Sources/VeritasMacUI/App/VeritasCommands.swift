@@ -44,14 +44,11 @@ struct VeritasCommands: Commands {
 				.disabled(!isOpen || isOnboarding)
 		}
 		CommandGroup(replacing: .newItem) {
-			Button("Add Transaction…") { model?.perform(.addTransaction) }
-				.keyboardShortcut("n")
-				.disabled(!isOpen || pageCovered)
+			Button("New Budget…") { model?.startNewBudget() }
+				.keyboardShortcut("n", modifiers: [.command, .shift])
+				.disabled(model == nil || model?.phase == .working || pageCovered)
 			Button("New Window") { openWindow(id: WorkspaceWindow.id) }
 				.keyboardShortcut("n", modifiers: [.command, .option])
-			Divider()
-			Button("New Budget…") { model?.startNewBudget() }
-				.disabled(model == nil || model?.phase == .working || pageCovered)
 			Button("Open Budget…") { model?.showOpenPicker() }
 				.keyboardShortcut("o")
 				.disabled(model == nil || model?.phase == .working || pageCovered)
@@ -63,48 +60,71 @@ struct VeritasCommands: Commands {
 				}
 			}
 			.disabled(model == nil || model?.phase == .working || pageCovered || model?.recents.entries.isEmpty != false)
-			Button("Import from Actual…") { model?.isImportPanelShown = true }
-				.disabled(model == nil || model?.phase == .working || pageCovered)
-			Button(YnabWords.menuTitle) { model?.isYnabPickerShown = true }
-				.disabled(model == nil || model?.canImportYnab != true || pageCovered)
-			Button("Import Transactions…") { model?.isTransactionFilePickerShown = true }
-				.disabled(model?.importTargetAccount == nil || pageCovered)
-			Button("Import from Another App…") { model?.isAppCsvPickerShown = true }
-				.disabled(model?.canImportAppCsv != true || pageCovered)
-			Button("CSV Mappings…") { model?.showCsvMappings() }
-				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
-			Button("Export to Actual…") {
-				guard let model else { return }
-				Task { await ExportPanel.run(for: model) }
+			Divider()
+			Menu("Import") {
+				Button("From Actual…") { model?.isImportPanelShown = true }
+					.disabled(model == nil || model?.phase == .working || pageCovered)
+				Button("From YNAB…") { model?.isYnabPickerShown = true }
+					.disabled(model == nil || model?.canImportYnab != true || pageCovered)
+				Divider()
+				Button(Self.bankFile) { model?.isTransactionFilePickerShown = true }
+					.disabled(model?.importTargetAccount == nil || pageCovered)
+				Button("CSV From Another App…") { model?.isAppCsvPickerShown = true }
+					.disabled(model?.canImportAppCsv != true || pageCovered)
+				Divider()
+				Button("Saved CSV Mappings…") { model?.showCsvMappings() }
+					.disabled(!isOpen || model?.readOnly != nil || pageCovered)
 			}
-			.disabled(!isOpen || model?.canExport != true || pageCovered)
-			Button("Export as JSON…") {
-				guard let model else { return }
-				Task { await ExportPanel.saveJSON(for: model) }
-			}
-			.disabled(!isOpen || pageCovered)
-			Button("Export as CSV…") {
-				guard let model else { return }
-				Task { await ExportPanel.saveCSV(for: model) }
-			}
-			.disabled(!isOpen || pageCovered)
-			Button("Export as YNAB CSV…") {
-				guard let model else { return }
-				Task { await ExportPanel.saveYNAB(for: model) }
-			}
-			.disabled(!isOpen || pageCovered)
-			Button("Export as OFX…") {
-				guard let model else { return }
-				Task { await ExportPanel.saveOFX(for: model) }
-			}
-			.disabled(!isOpen || pageCovered)
-			Button("Share with an AI…") { model?.perform(.shareWithAI) }
+			Menu("Export") {
+				Button("To Actual…") {
+					guard let model else { return }
+					Task { await ExportPanel.run(for: model) }
+				}
+				.disabled(!isOpen || model?.canExport != true || pageCovered)
+				Divider()
+				Button("JSON…") {
+					guard let model else { return }
+					Task { await ExportPanel.saveJSON(for: model) }
+				}
 				.disabled(!isOpen || pageCovered)
-			Button("Upgrade to Veritas Features…") { model?.showUpgrade() }
-				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
+				Button("CSV…") {
+					guard let model else { return }
+					Task { await ExportPanel.saveCSV(for: model) }
+				}
+				.disabled(!isOpen || pageCovered)
+				Button("YNAB CSV…") {
+					guard let model else { return }
+					Task { await ExportPanel.saveYNAB(for: model) }
+				}
+				.disabled(!isOpen || pageCovered)
+				Button("OFX…") {
+					guard let model else { return }
+					Task { await ExportPanel.saveOFX(for: model) }
+				}
+				.disabled(!isOpen || pageCovered)
+			}
 			Button(DocumentWords.watchFolderMenu) { model?.askToWatchFolder() }
 				.disabled(model?.canWatchFolder != true || pageCovered)
 				.accessibilityIdentifier("menu.watchFolder")
+			Divider()
+			Button("Back Up Now") {
+				guard let settings = model?.settings else { return }
+				Task {
+					guard let problem = await settings.backUpNow() else { return }
+					AccessibilityNotification.Announcement(problem).post()
+				}
+			}
+			.disabled(!isOpen || model?.settings?.folderState.url == nil || model?.settings?.isBackingUp == true || pageCovered)
+			Button("Restore From Snapshot…") { model?.showSettings(target: "snapshots.list") }
+				.disabled(!isOpen || pageCovered)
+			Divider()
+			Button(DocumentWords.renameBudgetMenu) { model?.startRenamingBudget() }
+				.disabled(model?.canRenameBudget != true || pageCovered)
+			Button("Show Budget in Finder") { revealBudget() }
+				.disabled(!isOpen || model?.overview?.document == nil)
+			Divider()
+		}
+		CommandGroup(after: .saveItem) {
 			Button("Close Budget") {
 				guard let model else { return }
 				Task { await model.closeBudget() }
@@ -126,25 +146,43 @@ struct VeritasCommands: Commands {
 			Divider()
 			Button("Find") { model?.isFindShown = true }
 				.keyboardShortcut("f")
-				.disabled(!isOpen || pageCovered)
+				.disabled(!isOpen || pageCovered || model?.offersFind != true)
 		}
 		CommandGroup(before: .toolbar) {
 			Toggle("Dense", isOn: Binding(get: { model?.isDense ?? false }, set: { _ in model?.toggleDense() }))
-				.keyboardShortcut("d")
+				.keyboardShortcut("d", modifiers: [.command, .option])
 				.disabled(model?.canToggleDense != true || pageCovered)
 			Toggle("Show Hidden Envelopes", isOn: Binding(get: { model?.showsHiddenEnvelopes ?? false }, set: { model?.showsHiddenEnvelopes = $0 }))
+				.keyboardShortcut("h", modifiers: [.command, .shift])
 				.disabled(model?.canToggleDense != true || storyOpen)
+			Divider()
+			Menu("Sidebar") {
+				ForEach(sidebarLayout.order, id: \.self) { screen in
+					Toggle(screen.title, isOn: Binding(
+						get: { !sidebarLayout.isHidden(screen) },
+						set: { shown in arrangeSidebar { $0.setHidden(screen, !shown) } }
+					))
+					.disabled(!sidebarLayout.isHidden(screen) && sidebarLayout.visible.count <= 1)
+				}
+				Divider()
+				Button("Move Section Up") { moveCurrentSection(by: -1) }
+					.keyboardShortcut(.upArrow, modifiers: [.command, .option])
+					.disabled(!canMoveCurrentSection(by: -1))
+				Button("Move Section Down") { moveCurrentSection(by: 1) }
+					.keyboardShortcut(.downArrow, modifiers: [.command, .option])
+					.disabled(!canMoveCurrentSection(by: 1))
+				Divider()
+				Button("Reset Sidebar Order") { arrangeSidebar { $0.resetOrder() } }
+					.disabled(sidebarLayout.order == Screen.sections)
+			}
 			Divider()
 		}
 		CommandMenu("Go") {
-			let layout = SidebarLayout(order: sidebarOrder, hidden: sidebarHidden, startScreen: "")
-			ForEach(layout.order, id: \.self) { screen in
+			ForEach(sidebarLayout.order, id: \.self) { screen in
 				Button(screen.title) { model?.go(to: .screen(screen)) }
-					.keyboardShortcut(layout.shortcutNumber(of: screen).map { KeyboardShortcut(KeyEquivalent(Character(String($0)))) })
+					.keyboardShortcut(sidebarLayout.shortcutNumber(of: screen).map { KeyboardShortcut(KeyEquivalent(Character(String($0)))) })
 					.disabled(!isOpen || pageCovered)
 			}
-			Button(Screen.proposals.title) { model?.go(to: .screen(.proposals)) }
-				.disabled(!isOpen || pageCovered)
 			Divider()
 			Button("Previous Month") { step(back: true) }
 				.keyboardShortcut(.leftArrow, modifiers: .command)
@@ -158,9 +196,9 @@ struct VeritasCommands: Commands {
 				.disabled(!isOpen || pageCovered)
 		}
 		CommandGroup(after: .help) {
-			Button("Replay the budgeting lesson") { model?.replayLesson() }
+			Button("Replay the Budgeting Lesson") { model?.replayLesson() }
 				.disabled(model == nil || isOnboarding || model?.phase == .working)
-			Button("Show the tour again") {
+			Button("Show the Tour Again") {
 				guard let model, let tour else { return }
 				Task { tour.replay(await model.tourBudget()) }
 			}
@@ -169,20 +207,90 @@ struct VeritasCommands: Commands {
 				Link(LearnArticle.linkTitle, destination: article)
 			}
 		}
+		CommandMenu("Budget") {
+			Menu("Goal") {
+				Button("Close Goal…") { goalActions?.close?() }
+					.disabled(goalActions?.close == nil)
+				Button("Change Target…") { goalActions?.changeTarget?() }
+					.disabled(goalActions?.changeTarget == nil)
+				Button("Change Icon…") { goalActions?.changeIcon?() }
+					.disabled(goalActions?.changeIcon == nil)
+				Button("Reopen Goal") { goalActions?.reopen?() }
+					.disabled(goalActions?.reopen == nil)
+			}
+			Divider()
+			Button("Check Budget for Problems…") { model?.showIntegrityReport() }
+				.disabled(!isOpen || pageCovered)
+			Button("Upgrade to Veritas Features…") { model?.showUpgrade() }
+				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
+		}
 		CommandMenu("Transactions") {
-			Button("Make Transfer") { registerActions?.makeTransfer?() }
+			Button("Add Transaction…") { model?.perform(.addTransaction) }
+				.keyboardShortcut("n")
+				.disabled(!isOpen || pageCovered)
+			Button("Move Money…") { model?.perform(.moveMoney) }
+				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
+			Button(Self.markAsMoveMoney) { registerActions?.makeTransfer?() }
 				.disabled(registerActions?.makeTransfer == nil || pageCovered)
+			Divider()
+			Button(Self.bankFileShort) { model?.isTransactionFilePickerShown = true }
+				.disabled(model?.importTargetAccount == nil || pageCovered)
 		}
-		CommandMenu("Goal") {
-			Button("Close Goal…") { goalActions?.close?() }
-				.disabled(goalActions?.close == nil)
-			Button("Change Target…") { goalActions?.changeTarget?() }
-				.disabled(goalActions?.changeTarget == nil)
-			Button("Change Icon…") { goalActions?.changeIcon?() }
-				.disabled(goalActions?.changeIcon == nil)
-			Button("Reopen Goal") { goalActions?.reopen?() }
-				.disabled(goalActions?.reopen == nil)
+		CommandMenu(MagicMoneyWords.title) {
+			Button(MagicMoneyWords.askMenu) { model?.isAssistantShown.toggle() }
+				.keyboardShortcut("a", modifiers: [.command, .shift])
+				.disabled(!isOpen || pageCovered)
+			Button(MagicMoneyWords.connectMenu) { model?.openMagicMoney(.connect) }
+				.disabled(!isOpen || pageCovered)
+			Button(MagicMoneyWords.copySnapshotMenu) { model?.openMagicMoney(.connect) }
+				.disabled(!isOpen || pageCovered)
+			Button(MagicMoneyWords.pasteReplyMenu) { model?.pasteAIReply() }
+				.disabled(!isOpen || model?.readOnly != nil || pageCovered)
+			Divider()
+			Button(MagicMoneyWords.reviewMenu(model?.pendingProposalChanges ?? 0)) { model?.openMagicMoney(.suggestions) }
+				.disabled(!isOpen || pageCovered)
+			Divider()
+			Button(MagicMoneyWords.settingsMenu) { model?.showSettings(target: "assistant.toggle") }
+				.disabled(!isOpen || isOnboarding)
 		}
+	}
+
+	private static let bankFile = "Bank File (OFX, QFX, QIF)…"
+	private static let bankFileShort = "Import Bank File…"
+	static let markAsMoveMoney = "Mark as Move Money"
+
+	private var sidebarLayout: SidebarLayout {
+		SidebarLayout(order: sidebarOrder, hidden: sidebarHidden, startScreen: "")
+	}
+
+	private func arrangeSidebar(_ change: (inout SidebarLayout) -> Void) {
+		var stored = SidebarLayout.stored()
+		change(&stored)
+		stored.save()
+	}
+
+	/// The section whose row marks the page on screen, which ⌥⌘↑ and ⌥⌘↓ move.
+	private var currentSection: Screen? {
+		guard isOpen, let model, !model.isSettingsShown else { return nil }
+		return model.destination.section
+	}
+
+	private func canMoveCurrentSection(by offset: Int) -> Bool {
+		guard let currentSection, !pageCovered else { return false }
+		return sidebarLayout.canMoveVisible(currentSection, by: offset)
+	}
+
+	private func moveCurrentSection(by offset: Int) {
+		guard let currentSection else { return }
+		arrangeSidebar { $0.moveVisible(currentSection, by: offset) }
+	}
+
+	private func revealBudget() {
+		guard let document = model?.overview?.document else { return }
+		#if DEBUG
+		if StubLaunch.current != nil { return }
+		#endif
+		NSWorkspace.shared.activateFileViewerSelecting([document])
 	}
 
 	/// While a text field is editing, ⌘Z belongs to its own text undo.

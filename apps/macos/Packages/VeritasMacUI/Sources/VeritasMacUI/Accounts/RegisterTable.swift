@@ -273,7 +273,7 @@ struct RegisterTable: NSViewRepresentable {
 			add("Duplicate", enabled: editable && rows.count == 1) { [weak self] in Task { await self?.model.duplicate(row.id) } }
 			menu.addItem(.separator())
 			if rows.count == 2, model.canMakeTransfer {
-				add("Make Transfer", enabled: editable) { [weak self] in Task { await self?.model.makeTransfer() } }
+				add(VeritasCommands.markAsMoveMoney, enabled: editable) { [weak self] in Task { await self?.model.makeTransfer() } }
 				menu.addItem(.separator())
 			}
 			let cleared = rows.allSatisfy(\.cleared)

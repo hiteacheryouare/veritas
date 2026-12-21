@@ -106,6 +106,47 @@ final class BudgetSwitcherJourneyTests: XCTestCase {
 		XCTAssertTrue(waitUntil { self.text(of: switcher).contains("Side business") }, "the open budget is untouched")
 	}
 
+	/// Ryan: "right-clicking the budget tab in the sidebar and there being a
+	/// rename field there." The file is renamed in its folder, and Open
+	/// Recent lists it under the new name.
+	@MainActor
+	func testRightClickingTheBudgetNameRenamesItInPlace() {
+		let app = XCUIApplication()
+		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-VeritasRealCore", "YES"]
+		app.launch()
+		XCTAssertTrue(app.buttons["newBudget"].waitForExistence(timeout: 10))
+		app.buttons["newBudget"].click()
+		createBudget(named: "Household", account: "Everyday", in: app)
+		let switcher = app.descendants(matching: .any)["budgetSwitcher"]
+		XCTAssertTrue(waitUntil { self.text(of: switcher).contains("Household") }, text(of: switcher))
+
+		switcher.rightClick()
+		let rename = app.menuItems["budgetSwitcher.rename"]
+		XCTAssertTrue(rename.waitForExistence(timeout: 5), "the right-click menu offers Rename…")
+		rename.click()
+		let field = app.textFields["budgetSwitcher.nameField"]
+		XCTAssertTrue(field.waitForExistence(timeout: 5), "the name turns into a field")
+		attachScreenshot(of: app, named: "budget-rename-field")
+		field.typeKey("a", modifierFlags: .command)
+		field.typeText("Our money\r")
+		XCTAssertTrue(waitUntil { self.text(of: switcher).contains("Our money") }, text(of: switcher))
+		XCTAssertFalse(app.descendants(matching: .any)["readOnlyBanner"].exists)
+
+		switcher.click()
+		XCTAssertTrue(switcher.menuItems["budgetSwitcher.rename"].exists, "the switcher's own menu offers it too")
+		switcher.menuItems["budgetSwitcher.rename"].click()
+		XCTAssertTrue(field.waitForExistence(timeout: 5))
+		field.typeKey(.escape, modifierFlags: [])
+		XCTAssertTrue(waitUntil { self.text(of: switcher).contains("Our money") }, "Escape keeps the name: \(self.text(of: switcher))")
+
+		let file = app.menuBars.menuBarItems["File"]
+		file.click()
+		let openRecent = file.menuItems["Open Recent"]
+		openRecent.hover()
+		XCTAssertFalse(recentBudget("Household", in: openRecent).exists, "the old name isn't left behind as another budget")
+		app.typeKey(.escape, modifierFlags: [])
+	}
+
 	@MainActor
 	/// Every budget in a run is saved to one folder, so only the first is asked about it.
 	private func createBudget(named name: String, account: String, in app: XCUIApplication, first: Bool = true) {

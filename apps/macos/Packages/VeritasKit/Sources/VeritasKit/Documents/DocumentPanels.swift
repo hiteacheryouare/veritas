@@ -14,6 +14,14 @@ public protocol DocumentPanels: AnyObject {
 	func folderToWatch(startingAt folder: URL) async -> URL?
 	/// Where an open budget goes now that its file and folder are gone.
 	func saveElsewhere(suggesting fileName: String) async -> URL?
+	/// The folder that holds `name`, so it can be renamed: an open panel already on `folder`.
+	func folderToRename(_ name: String, startingAt folder: URL) async -> URL?
+}
+
+public extension DocumentPanels {
+	func folderToRename(_ name: String, startingAt folder: URL) async -> URL? {
+		await folderToWatch(startingAt: folder)
+	}
 }
 
 /// Answers without asking: new budgets go into `folder`, under the suggested

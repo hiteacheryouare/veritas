@@ -263,7 +263,7 @@ fn date(text: &Option<String>) -> Result<Option<veritas_domain::CivilDate>, Core
 	text.as_deref().map(civil_date).transpose()
 }
 
-fn core_scope(scope: &RegisterScope) -> Scope {
+pub(crate) fn core_scope(scope: &RegisterScope) -> Scope {
 	match scope {
 		RegisterScope::Account { account_id } => {
 			Scope::Account(AccountId::new(account_id.as_str()))
