@@ -70,6 +70,7 @@ struct WorkspaceView: View {
 				.id(pageID)
 				.motionTransition(pageTransition)
 				.onAppear { if !loadsOnArrival { Signposts.pageReady() } }
+				.contentMargins(.bottom, toasts?.current == nil ? 0 : Size.controlLarge + 2 * Spacing.s5, for: .scrollContent)
 		}
 		.motion(.pageIn, value: pageID)
 			.tourOverlay(tour, isOnStepScreen: model.destination == tour.destination)

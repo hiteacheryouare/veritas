@@ -19,7 +19,7 @@ struct AccentPicker: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
+		VStack(alignment: .leading, spacing: 0) {
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				ForEach(Self.rows.indices, id: \.self) { index in
 					HStack(spacing: Spacing.s3) {
@@ -28,6 +28,7 @@ struct AccentPicker: View {
 						}
 						if index == Self.rows.count - 1 {
 							customSwatch
+								.padding(.leading, Spacing.s5 - Spacing.s3)
 						}
 					}
 				}
@@ -37,8 +38,10 @@ struct AccentPicker: View {
 				.font(.text(.body))
 				.foregroundStyle(.textPrimary)
 				.accessibilityIdentifier("settings.accent.name")
+				.padding(.top, Spacing.s2)
 			if case .custom(let pick) = selection.choice {
 				CustomAccentPreview(pick: pick)
+					.padding(.top, Spacing.s3)
 			}
 		}
 		.accessibilityElement(children: .contain)
