@@ -2,19 +2,47 @@ import Foundation
 import Observation
 import VeritasCore
 
-/// The Budget screen: one month of envelopes, the edit in progress, and the
-/// budget actions (R-BUD-1, R-BUD-3, R-BUD-4).
+/// The Budget screen: one month of envelopes or several side by side, the
+/// edit in progress, and the budget actions (R-BUD-1, R-BUD-3, R-BUD-4).
 @MainActor
 @Observable
 public final class BudgetScreenModel {
+	/// The focused month: where the keyboard, the toolbar and the To Budget
+	/// actions work. With one month on screen, it's that month.
 	public private(set) var month: Month
-	public private(set) var sheet: BudgetMonth? {
-		didSet { shownMemo = nil }
+	/// The months on screen, oldest first.
+	public private(set) var sheets: [BudgetMonth] = [] {
+		didSet {
+			shownMemo = nil
+			cellsMemo = nil
+		}
 	}
-	/// The To Budget card's popover for the month (TB-10.1).
-	public private(set) var toBudgetActions: ToBudgetActions?
+
+	/// The focused month's sheet.
+	public var sheet: BudgetMonth? {
+		sheets.first { $0.month == month } ?? sheets.first
+	}
+
+	public var months: [Month] { sheets.map(\.month) }
+
+	/// The months that fit the window right now, which the month count picker offers.
+	public private(set) var fittingMonthCount = 1
+	/// The months on screen once the next read lands.
+	public private(set) var monthCount = 1
+	/// The window's first month as asked of the core, which may move it back.
+	@ObservationIgnored private var windowStart: Month
+
+	/// The To Budget popover's read is for one month: the focused one (TB-10.1).
+	private var actions: (month: Month, read: ToBudgetActions?)?
+	public var toBudgetActions: ToBudgetActions? {
+		actions?.month == month ? actions?.read : nil
+	}
+
 	/// The popover's read failed; it offers Try Again rather than an alert.
-	public private(set) var toBudgetActionsFailed = false
+	public var toBudgetActionsFailed: Bool {
+		guard let actions, actions.month == month else { return false }
+		return actions.read == nil
+	}
 	/// What the last quick action did, shown under To Budget with Undo
 	/// (TB-2.4), only while that action is still the latest step, so its Undo
 	/// can't undo a later edit instead. Cleared when the month changes.
@@ -37,6 +65,8 @@ public final class BudgetScreenModel {
 	public var selection: String?
 	public private(set) var editing: AmountFieldModel?
 	public private(set) var editingID: String?
+	/// The month the open field writes to.
+	public private(set) var editingMonth: Month?
 
 	@ObservationIgnored let workspace: WorkspaceModel
 
@@ -66,22 +96,93 @@ public final class BudgetScreenModel {
 
 	public init(workspace: WorkspaceModel, month: Month? = nil) {
 		self.workspace = workspace
-		self.month = month ?? BudgetPreferences.openingMonth(current: Self.currentMonth())
+		let month = month ?? BudgetPreferences.openingMonth(current: Self.currentMonth())
+		self.month = month
+		self.windowStart = month
 	}
 
 	public static func currentMonth(_ now: Date = AppClock.shared.now, calendar: Calendar = .current) -> Month {
 		CivilDate.month(now, calendar: calendar)
 	}
 
+	/// With several months on screen, Today shows only when none of them is this month.
 	public func isAwayFromThisMonth(now: Date = AppClock.shared.now, calendar: Calendar = .current) -> Bool {
-		!MonthMarker.isCurrent(month, now: now, calendar: calendar)
+		let shown = sheets.count > 1 ? months : [month]
+		return !shown.contains { MonthMarker.isCurrent($0, now: now, calendar: calendar) }
 	}
 
 	public func goToThisMonth() async {
 		quickStep = nil
 		cancelConfirmation()
 		month = Self.currentMonth()
+		windowStart = month.adding(months: -BudgetMonthCount.focusIndex(count: monthCount))
 		await load()
+	}
+
+	/// The window's width changed: as many months as fit, up to the chosen count.
+	public func fit(_ count: Int) async {
+		if setFittingMonthCount(count) { await load() }
+	}
+
+	/// `fit` for a layout pass, which can't wait: `true` when the months on screen need reading again.
+	@discardableResult
+	public func setFittingMonthCount(_ count: Int) -> Bool {
+		fittingMonthCount = min(max(count, 1), BudgetMonthCount.most)
+		return applyMonthCount()
+	}
+
+	/// The month count menu's choice, `nil` for Auto.
+	public var chosenMonthCount: Int? { workspace.chosenMonthCount }
+
+	/// The month count menu: remembered for every budget.
+	public func chooseMonthCount(_ count: Int?) async {
+		workspace.chooseMonthCount(count)
+		if applyMonthCount() { await load() }
+	}
+
+	/// Shows the count the window fits and the person chose, `true` when the
+	/// months on screen need reading again. A new count keeps the focused
+	/// month in view, placed where Today puts this month.
+	@discardableResult
+	public func applyMonthCount() -> Bool {
+		let count = BudgetMonthCount.shown(fitting: fittingMonthCount, chosen: workspace.chosenMonthCount)
+		guard count != monthCount else { return false }
+		monthCount = count
+		windowStart = month.adding(months: -BudgetMonthCount.focusIndex(count: count))
+		return !sheets.isEmpty
+	}
+
+	/// Moves the focus to another month on screen, as a click in its column does.
+	public func focus(_ target: Month) {
+		guard target != month, months.contains(target) else { return }
+		quickStep = nil
+		cancelConfirmation()
+		month = target
+		BudgetPreferences.rememberViewed(target)
+	}
+
+	/// ← and →: the neighbouring month on screen. Past either end the window
+	/// steps a month, as ⌘← and ⌘→ do.
+	public func moveFocus(by step: Int) async {
+		guard let index = months.firstIndex(of: month) else { return }
+		let target = index + step
+		if months.indices.contains(target) {
+			focus(months[target])
+			await readFocusedActions()
+		} else if step < 0 {
+			await previousMonth()
+		} else {
+			await nextMonth()
+		}
+	}
+
+	/// Reads the To Budget actions for the focused month unless they're already here.
+	public func readFocusedActions() async {
+		let focused = month
+		guard actions?.month != focused, sheet?.month == focused else { return }
+		let read = await workspace.toBudgetActions(focused)
+		guard month == focused else { return }
+		actions = (focused, read)
 	}
 
 	public var format: MoneyFormat { workspace.format }
@@ -102,6 +203,7 @@ public final class BudgetScreenModel {
 	/// Every row asks for its envelope and group as it draws, so they're
 	/// worked out once per sheet rather than once per row.
 	private struct Shown {
+		let month: Month
 		let showsHidden: Bool
 		let groups: [EnvelopeGroup]
 		let envelopes: [String: EnvelopeRow]
@@ -112,8 +214,8 @@ public final class BudgetScreenModel {
 
 	private var shown: Shown {
 		let showsHidden = workspace.showsHiddenEnvelopes
-		guard let sheet else { return Shown(showsHidden: showsHidden, groups: [], envelopes: [:], groupIndex: [:]) }
-		if let shownMemo, shownMemo.showsHidden == showsHidden { return shownMemo }
+		guard let sheet else { return Shown(month: month, showsHidden: showsHidden, groups: [], envelopes: [:], groupIndex: [:]) }
+		if let shownMemo, shownMemo.showsHidden == showsHidden, shownMemo.month == sheet.month { return shownMemo }
 		let groups = showsHidden ? sheet.groups : sheet.groups.compactMap { group in
 			guard !group.hidden else { return nil }
 			var visible = group
@@ -128,9 +230,38 @@ public final class BudgetScreenModel {
 				groupIndex[envelope.id] = index
 			}
 		}
-		let made = Shown(showsHidden: showsHidden, groups: groups, envelopes: envelopes, groupIndex: groupIndex)
+		let made = Shown(month: sheet.month, showsHidden: showsHidden, groups: groups, envelopes: envelopes, groupIndex: groupIndex)
 		shownMemo = made
 		return made
+	}
+
+	/// Each month's envelopes and group figures by id, for the columns of a multi-month window.
+	private struct Cells {
+		let envelopes: [Month: [String: EnvelopeRow]]
+		let groups: [Month: [String: EnvelopeGroup]]
+	}
+
+	@ObservationIgnored private var cellsMemo: Cells?
+
+	private var cells: Cells {
+		if let cellsMemo { return cellsMemo }
+		var envelopes: [Month: [String: EnvelopeRow]] = [:]
+		var groups: [Month: [String: EnvelopeGroup]] = [:]
+		for sheet in sheets {
+			groups[sheet.month] = Dictionary(sheet.groups.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+			envelopes[sheet.month] = Dictionary(sheet.groups.flatMap(\.envelopes).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+		}
+		let made = Cells(envelopes: envelopes, groups: groups)
+		cellsMemo = made
+		return made
+	}
+
+	public func envelope(_ id: String, in month: Month) -> EnvelopeRow? {
+		cells.envelopes[month]?[id]
+	}
+
+	public func group(_ id: String, in month: Month) -> EnvelopeGroup? {
+		cells.groups[month]?[id]
 	}
 
 	public var hasHiddenEnvelopes: Bool {
@@ -177,13 +308,13 @@ public final class BudgetScreenModel {
 	}
 
 	public var canGoBack: Bool {
-		guard let sheet else { return false }
-		return sheet.month != sheet.firstMonth
+		guard let first = sheets.first else { return false }
+		return first.month != first.firstMonth
 	}
 
 	public var canGoForward: Bool {
-		guard let sheet else { return false }
-		return sheet.month != sheet.lastMonth
+		guard let last = sheets.last else { return false }
+		return last.month != last.lastMonth
 	}
 
 	/// An edit reloads the sheet more than once, and ⌘→ can start the next
@@ -197,23 +328,27 @@ public final class BudgetScreenModel {
 		await load()
 	}
 
+	/// One read for every month on screen. The focus stays on its month when
+	/// that month is still on screen, and moves to the nearest end otherwise.
 	public func load() async {
 		loadGeneration += 1
 		let generation = loadGeneration
-		guard let loaded = await workspace.budgetMonth(month) else { return }
+		guard let loaded = await workspace.budgetMonths(from: windowStart, count: monthCount),
+		      let first = loaded.first, let last = loaded.last else { return }
+		let focused = min(max(month, first.month), last.month)
 		let openGoals = await workspace.goals().filter(\.isOpen)
-		let actions = await workspace.toBudgetActions(loaded.month)
+		let read = await workspace.toBudgetActions(focused)
 		guard generation == loadGeneration else { return }
-		if sheet != loaded { sheet = loaded }
+		if sheets != loaded { sheets = loaded }
 		Signposts.pageReady()
-		toBudgetActions = actions
-		toBudgetActionsFailed = actions == nil
-		month = loaded.month
-		BudgetPreferences.rememberViewed(loaded.month)
+		windowStart = first.month
+		month = focused
+		actions = (focused, read)
+		BudgetPreferences.rememberViewed(focused)
 		goals = openGoals
 		if workspace.foldsGroupsOnNextLoad {
 			workspace.foldsGroupsOnNextLoad = false
-			workspace.setCollapsedGroups(Set(loaded.groups.map(\.id)))
+			workspace.setCollapsedGroups(Set(first.groups.map(\.id)))
 		}
 		if let selection, !envelopeIDs.contains(selection) {
 			self.selection = nil
@@ -224,26 +359,29 @@ public final class BudgetScreenModel {
 	/// An undo or redo can change the cell under an open field. An untouched
 	/// field shows the new value, and the field closes if its envelope is gone.
 	private func refreshEditing() {
-		guard let id = editingID, let editing else { return }
-		guard let envelope = envelope(id) else { return cancelEditing() }
+		guard let id = editingID, let editing, let editingMonth else { return }
+		guard let envelope = envelope(id, in: editingMonth) else { return cancelEditing() }
 		if editing.isUntouched, envelope.budgeted != editing.original {
 			self.editing = AmountFieldModel(amount: envelope.budgeted, style: workspace.numberStyle, reader: reader)
 		}
 	}
 
+	/// ⌘← and ⌘→ move every month on screen, and the focus with them.
 	public func previousMonth() async {
 		guard canGoBack else { return }
-		quickStep = nil
-		cancelConfirmation()
-		month = Self.shift(month, by: -1)
-		await load()
+		await step(by: -1)
 	}
 
 	public func nextMonth() async {
 		guard canGoForward else { return }
+		await step(by: 1)
+	}
+
+	private func step(by months: Int) async {
 		quickStep = nil
 		cancelConfirmation()
-		month = Self.shift(month, by: 1)
+		month = month.adding(months: months)
+		windowStart = windowStart.adding(months: months)
 		await load()
 	}
 
@@ -265,30 +403,36 @@ public final class BudgetScreenModel {
 	}
 
 
-	public func beginEditing(_ id: String) {
-		guard !isReadOnly, let envelope = envelope(id), group(of: id)?.isIncome == false else { return }
+	/// Opens the Budgeted field for the envelope in `month`, the focused month
+	/// when it's `nil`. Editing another month on screen moves the focus there.
+	public func beginEditing(_ id: String, in month: Month? = nil) {
+		let target = month ?? self.month
+		guard !isReadOnly, let envelope = envelope(id, in: target), group(of: id)?.isIncome == false else { return }
+		focus(target)
 		selection = id
 		editingID = id
+		editingMonth = target
 		editing = AmountFieldModel(amount: envelope.budgeted, style: workspace.numberStyle, reader: reader)
 	}
 
 	public func cancelEditing() {
 		editing = nil
 		editingID = nil
+		editingMonth = nil
 	}
 
 	/// Saves the edit; on success moves to the next (or previous) envelope's
-	/// field, as Return and Shift-Return do in Actual's budget.
+	/// field in the same month, as Return and Shift-Return do in Actual's budget.
 	public func commitEditing(thenMove step: Int = 0) async {
-		guard let editing, let id = editingID else { return }
+		guard let editing, let id = editingID, let target = editingMonth else { return }
 		guard let amount = await editing.commit() else { return }
-		if amount != envelope(id)?.budgeted {
-			guard await workspace.perform(.setBudget(month: month, categoryId: id, amount: amount)) else { return }
+		if amount != envelope(id, in: target)?.budgeted {
+			guard await workspace.perform(.setBudget(month: target, categoryId: id, amount: amount)) else { return }
 			await load()
 		}
 		cancelEditing()
 		guard step != 0, let next = neighbour(of: id, step: step, skippingIncome: true) else { return }
-		beginEditing(next)
+		beginEditing(next, in: target)
 	}
 
 
@@ -341,9 +485,10 @@ public final class BudgetScreenModel {
 
 	/// Reads the popover's actions again after a failure.
 	public func reloadToBudgetActions() async {
-		let actions = await workspace.toBudgetActions(month)
-		toBudgetActions = actions
-		toBudgetActionsFailed = actions == nil
+		let focused = month
+		let read = await workspace.toBudgetActions(focused)
+		guard month == focused else { return }
+		actions = (focused, read)
 	}
 
 	/// TB-3: one command, one undo step. The result line says what it wrote.
@@ -550,8 +695,4 @@ public final class BudgetScreenModel {
 		groups.filter { !$0.isIncome }.flatMap(\.envelopes)
 	}
 
-	nonisolated static func shift(_ month: Month, by step: Int) -> Month {
-		let index = Int(month.year) * 12 + Int(month.month) - 1 + step
-		return Month(year: Int32(index / 12), month: UInt32(index % 12 + 1))
-	}
 }
