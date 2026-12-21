@@ -128,9 +128,7 @@ struct TakeoverFormEditsTests {
 			window.center.closeFromOutside(try #require(window.center.entries.last))
 
 			let closed = await window.until(2) { window.center.entries.isEmpty }
-			withKnownIssue("an untouched New bill reports unsaved edits as soon as it opens, so the click is refused") {
-				#expect(closed, "nothing was typed, so the click closes it")
-			}
+			#expect(closed, "nothing was typed, so the click closes it")
 		}
 	}
 

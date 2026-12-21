@@ -173,7 +173,7 @@ struct BillEditor: View {
 	private var who: some View {
 		GroupedRows {
 			LabeledRow("Name") {
-				TextField("Name", text: Binding(get: { editing.draft.name ?? "" }, set: { editing.draft.name = $0 }))
+				TextField("Name", text: Binding(get: { editing.draft.name ?? "" }, set: { if !($0.isEmpty && editing.draft.name == nil) { editing.draft.name = $0 } }))
 					.veritasField()
 					.labelsHidden()
 					.frame(width: 260)
