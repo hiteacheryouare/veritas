@@ -98,3 +98,72 @@ A rule sets the amount with `=amount/3` and its notes change from "a" to "b". It
 3. **Repeat start: up to 2099-12-31, with no lower bound.** A loan that started in 1992 is entered as it started, as long as it falls due from 1995 on (rule 1). Message: "This bill starts on 2100-01-01. A bill must start on or before 2099-12-31."
 4. **The same bounds as rule dates.** Literal dates in a rule's conditions and in "set date", on a rule or in a bill's extra settings, keep to 1995-01-01 through 2099-12-31.
 5. **Stored bills are left as they are.** The bounds apply when a bill is created or edited. The bill editor shows a stored date outside the bounds as stored, never moved into range, and saving names it in the message.
+
+## BL-5 The onboarding paycheck bill (Fred, 2026-12-21; Ryan: "Use it")
+
+Onboarding asks what a typical paycheck deposits and how often. The answer creates one recurring expected income bill (an Actual schedule) in the new budget. Veritas's own `paycheck.typical_deposit` setting is retired (rule 12). The core builds the bill; the shell only passes the answer.
+
+### Definitions
+
+- **The answer.** A deposit amount in minor units, above 0, and a cadence: `weekly`, `every_two_weeks`, `twice_monthly`, `monthly` or `varies`. The amount is **net take-home, the deposit the bank shows**, never gross.
+- **Today.** The calendar date in the person's time zone when the budget is created.
+- **Deposit account.** The first on-budget checking account the person kept on the Accounts step, in the order shown there. None if they kept no on-budget checking account.
+- **Wages.** The starter income category named "Wages" (starter-categories.md SC-3 row 31, kind `income`).
+
+### Rules
+
+1. **When a bill is made.** Only when the amount is above 0, the cadence is not `varies`, and there is a deposit account (rules 2, 4 and 9). Otherwise nothing is created and nothing is stored. A bill is never made without an account, because a schedule with no account never posts (`reference/actual/packages/loot-core/src/server/schedules/app.ts:605-607`) and would sit in Upcoming with no way to be paid.
+2. **Amount: About, positive.** `BillAmount::About { amount }` with the amount as typed, positive (income, R-BILL-5). It is About because a net deposit moves with overtime, benefits and tax changes, and an exact bill would stop matching the real deposit by one cent. About matches within 7.5% (`shared/schedules.ts` `isapprox`), and the forecast then uses the median of the deposits linked to the bill, falling back to the stated amount (FC-2). The forecast marks it estimated, and no screen calls it exact.
+3. **Cadence to recurrence.** All with `end: Never` and `weekend: FridayBefore` (payroll pays the business day before a weekend), and `start` per rule 5:
+
+   | Cadence | Frequency and pattern |
+   |---|---|
+   | `weekly` | `Weekly`, interval 1 |
+   | `every_two_weeks` | `Weekly`, interval 2 |
+   | `twice_monthly` | `Monthly`, interval 1, patterns day 15 and day -1 (last day of the month) |
+   | `monthly` | `Monthly`, interval 1, pattern day -1 (last day of the month) |
+   | `varies` | no bill (rule 4) |
+
+   The twice-monthly days are the 15th and the last day because that is the common semi-monthly payroll. It is not the 1st and 15th. Both are a guess until the person sets their own dates (product question 1).
+4. **"It varies" makes no bill.** A bill states a date, and a made-up date would put a made-up paycheck into the forecast. A varying income is learned from the deposits the person records (FC-1). Nothing is stored for it, and its amount, if typed, is not used.
+5. **First date.** We do not ask for a payday, so the first date is a stated guess that cannot start in trouble.
+   - `weekly`: `start` is Today plus 7 days. `every_two_weeks`: Today plus 14 days. If that falls on a Saturday or Sunday, it moves forward to the Monday.
+   - `twice_monthly` and `monthly`: `start` is Today plus 1 day. Actual stores the first date on or after `start` that fits the pattern.
+   - So the stored next date is never before Today: the bill is **never Missed** at creation (`getStatus`, `shared/schedules.ts:52`, mirrored by `status` in `crates/veritas-rules/src/schedule.rs`). A weekend move can land it on Today in one edge case, as when Today is a Friday and the 15th is the Saturday after, and then it reads Due, never Missed. Nothing posts either way (rule 7).
+   - A guessed weekday or week can put the forecast's paychecks in the wrong month for a two-week cadence (26 or 27 payments in a year, and 2 or 3 in a month). The forecast says so through its range (FC-4), and the bill's date is editable like any bill's. The BL-4 bounds always hold here.
+6. **Envelope: Wages.** The bill's category is Wages. The category matters: Actual's To Budget counts income-category rows only, so a posted paycheck in no category would not become money to assign. If the budget has no category named Wages (deleted or renamed before this step), use the first live `income`-kind category, never "Starting Balances", and if there is none, no bill. The core looks the category up. The shell passes no id.
+7. **`auto_post` is false.** The bill waits in Upcoming for Paid. An auto-post would put a paycheck in the register that the person has not received, and that inflates To Budget with money that is not in the bank. Income is never posted on a guess.
+8. **To Budget.** A bill that has not posted does not touch To Budget. Actual's `to-budget` is computed from `available-funds`, which is built from posted income-category transactions and budget cells (`server/budget/envelope.ts:114-122` and `:193-200`). No schedule is read. The bill changes To Budget only when the person marks it Paid, and then by the amount of the row posted, the About amount as stated.
+   - **What onboarding may show.** A plain line such as "Paycheck: about $2,400.00 every two weeks" with the next date, marked as expected. The figure is the person's own, read back from the bill.
+   - **What it may not show.** It must not be added to To Budget, shown next to it as a total, or described as "To Budget fills with your paycheck". The $2,400 on layouts.md's lesson row is the lesson's sample, not the person's answer. In the real budget, To Budget at the Assign step is Actual's number from posted rows. After the Accounts step that is the sum of the starting balances (CLS-12) and nothing from the bill.
+9. **Blank, zero, negative or a range.**
+   - **Blank:** no bill, nothing stored. The question stays optional.
+   - **Zero or negative, or text that is not a number:** refused with "Enter one amount more than zero." The core's evaluator runs the text first.
+   - **A range:** onboarding takes **one figure**. "2000-2400" is arithmetic to the evaluator and gives -400, which is refused by the rule above. Do not read it as a range. "about 2,200" is not a number and is refused. A person with a range types a typical figure now and sets Between later in the bill's editor, because an About amount already admits it varies.
+10. **Payee and name.** The bill's name is "Paycheck" (final wording from the content writer). It has **no payee**: onboarding does not create a "Paycheck" payee, because a made-up payee would sit in the payee list, in imports and in rules forever, and an employer is the right payee once the person knows what their bank calls it. Actual refuses two schedules with the same name (`server/schedules/app.ts:295-301` and `:367-370`).
+11. **Create once.** Creation is one command inside the budget's creation, not a later step. If a bill named "Paycheck" already exists (a budget replayed, imported or restored), nothing is created and the existing bill is left alone. Back never goes behind budget creation, so the person cannot make a second one.
+12. **The setting is retired.** Veritas stops writing `paycheck.typical_deposit`. The bill is the one record, so editing the bill in Bills cannot disagree with a second copy. Nothing reads the setting (to-budget.md TB-12.8), and pre-alpha has no upgrade path for Veritas's own settings, so the writer, reader and `Command.setTypicalDeposit` can be deleted. If they are kept for a release, the core must write only the bill.
+13. **Forecast.** The bill is an income schedule that feeds Wages (FC-2 and FC-1), so Wages gets no history baseline and takes the bill's occurrences instead. A row the person types by hand instead of using Paid is not linked and is counted twice (FC-2, double counting). Say so wherever the bill is shown.
+14. **What a Paid row is.** Paid posts one row of the About amount, net, in Wages, uncleared, to the deposit account. It carries no withholding children. It is **not** the gross-with-splits paycheck of CLS-10, so it carries `w2_income` at the net figure and the withholding categories get nothing. It is right for cash and To Budget (money that arrived is money to assign) and it understates wages and taxes withheld for tax reports. This is a known limit and product question 2.
+15. **Logic lives in the core.** One core function takes the answer and the account list and returns the `BillDraft` (or none). It does the cadence mapping, the dates, the category lookup and the amount check, and every number on screen is read back from the bill. The shell passes the typed text, the cadence id and Today.
+
+### Worked examples (amounts in cents; Today = Monday 2026-12-21 unless said)
+
+1. **Every two weeks, 240000, kept checking "Main".** About 240000, `Weekly`, interval 2, start 2027-01-04 (Monday, Today plus 14), FridayBefore, Wages, no payee, `auto_post` false, name "Paycheck". To Budget is unchanged by it.
+2. **Weekly, 60000.** Start 2026-12-28 (Today plus 7, a Monday). Next date 2026-12-28.
+3. **Every two weeks, Today = Friday 2026-12-18.** Today plus 14 is Friday 2027-01-01, a weekday, so it stays. With Today = Saturday 2026-12-19, plus 14 is Saturday 2027-01-02, moved forward to Monday 2027-01-04.
+4. **Twice a month, 120000.** Patterns 15 and last day, start 2026-12-22. Next date 2026-12-31 (Thursday). Then Friday 2027-01-15, then 2027-01-31, a Sunday, which FridayBefore moves to Friday 2027-01-29. A year has 24 paychecks.
+5. **Monthly, 500000.** Pattern last day, start 2026-12-22. Next date 2026-12-31. January's last day is Sunday 2027-01-31, so it falls due Friday 2027-01-29.
+6. **It varies, 240000 typed.** No bill, no setting. Same with a blank amount.
+7. **No kept on-budget checking account.** Nothing is created, even with an amount.
+8. **Blank amount, any cadence.** Nothing is created.
+9. **"2000-2400".** The evaluator returns -40000 (200000 minus 240000). Refused with "Enter one amount more than zero." Typed "2400-200" gives 220000 and is accepted as arithmetic, which is the evaluator's behavior, not a range.
+10. **Exact cents.** Typed `2,400.50` becomes 240050. The bill stores 240050 and the screen shows $2,400.50, with no rounding on the way in or out.
+11. **To Budget with the bill.** The person keeps Main with a 150000 starting balance. To Budget is 150000 before and after the bill is created. After Paid posts 240000 in Wages, To Budget is 390000.
+12. **Category fallback.** Wages deleted, "Side Gig" is the first live income-kind category: the bill uses it. No live income-kind category: no bill.
+13. **Replay.** A bill named "Paycheck" already exists: a second creation does nothing and returns no error.
+
+### Product questions for Ryan
+
+1. **Ask for the next payday?** Recommendation: yes, one optional date field under the cadence. It replaces the guess in rule 5, fixes the week for a two-week cadence, and sets the day for monthly. Without it we are guessing, and the forecast's range carries the doubt.
+2. **Should Paid on this bill open the gross-with-splits paycheck flow?** Recommendation: yes, later. The bill carries the net deposit and CLS-10 wants gross wages with withholding. Until then rule 14 stands and tax views must not present that wages figure as gross. This is a screen change, not a money rule, and nothing here blocks onboarding.
