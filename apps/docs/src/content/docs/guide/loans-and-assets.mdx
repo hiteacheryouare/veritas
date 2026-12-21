@@ -1,0 +1,75 @@
+---
+title: Loans and assets
+description: Keep a mortgage, car loan or student loan up to date with its interest rate and payments, and record what a house, car or investment account is worth.
+section: guide
+group: accounts
+order: 5
+updated: 2026-12-20
+faq:
+  - q: Why doesn't my loan balance match my lender's?
+    a: Veritas lowers a loan's balance by the principal you pay and records interest when you pay it. Lenders add interest daily, so between payments the lender's figure is a little higher. After each payment the two should be close again.
+  - q: Does a change in my house's value count as income?
+    a: No. A new value is recorded as a change in value, which counts in net worth but never as income or spending, and never touches your envelopes.
+  - q: Can I import a value from my brokerage?
+    a: Yes. In Update value, choose From Statement… and pick an OFX or QFX investment statement. Veritas reads its ending market value and date.
+  - q: Will Actual Budget show my values?
+    a: Yes. Each value update is exported as an ordinary transaction with the note "Veritas value update", so the account's balance in Actual matches.
+related:
+  - guide/accounts
+  - guide/move-money
+  - guide/forecast
+  - guide/statements-and-tax
+---
+
+Most budgets have a few accounts you don't spend from: a mortgage, a car loan, a 401(k), the house itself. They're off budget, so they stay out of your envelopes, but they still matter. Loans tell you how much you owe and when you'll be done, and assets tell you what you own. Together they make up your net worth.
+
+This article covers the two extra things Veritas keeps for these accounts: loan details, and values for things whose worth changes on its own.
+
+## Loan details
+
+When you add an account with a loan kind (Student loan, Mortgage, Auto loan, Personal loan or Other loan), the New account sheet has a few optional extra fields. For an existing loan, right-click it on the Accounts screen and choose **Loan Details…**.
+
+- **Interest rate** is the yearly rate, as a percentage.
+- **Payment** is what you pay each time.
+- **Payment day** is the day of the month it's due, or None.
+- **Lender** and **Note** are for your own reference.
+
+All of them are optional, and Veritas never guesses them. They're used in two places. When you pay the loan with [Move money](../move-money/#pay-a-loan), a rate lets Veritas suggest how much of the payment is interest. And the [Forecast](../forecast/) uses the rate and payment to project the balance month by month until it's paid off.
+
+<Screenshot name="loan-details" alt="The Loan Details sheet for a car loan with an interest rate, a monthly payment, a payment day and a lender." />
+
+## Paying a loan
+
+Every payment is a Move money from a budget account to the loan, split into principal and interest, and escrow and fees for a mortgage. Principal lowers what you owe. Interest, escrow and fees are what the loan costs you, and they're counted as expenses. Principal is counted as **Debt paydown**, its own line in your reports, because paying down a loan isn't spending.
+
+Veritas records interest when you pay it. It doesn't add interest to the loan between payments, so a loan's balance moves only by principal. Your lender adds interest every day, which is why its figure is usually a little higher than Veritas's just before a payment.
+
+<Tip>
+If a loan was set up in Actual Budget or another app, its past payments may not have a principal and interest split. They'll show as Expenses rather than Debt paydown until you set their envelope to your Loan Principal envelope. The loan's Account Type… sheet lists what moved into it over the last 12 months by kind, which makes it easy to check.
+</Tip>
+
+## Track what an asset is worth
+
+A house, a car or an investment account changes in value without any transaction. You didn't spend anything when the market moved, but the account is worth something different. **Update value** records that.
+
+Open the account's register and press **Update value…** in the toolbar, or right-click the account on the Accounts screen. Type the value and the date it's for, which starts at today. The sheet shows what the update does before you save: the balance before it, the new value, and the change in value, separated from any money you moved in or out since the last update. If there's already a value on that date, the sheet says the new one replaces it.
+
+For a brokerage or retirement account, choose **From Statement…** and pick an OFX or QFX investment statement from your provider. Veritas reads the ending market value and its date from the file.
+
+The change is recorded as a change in value. It counts in net worth and on the balance sheet, but never as income or spending, and it doesn't touch any envelope. In the register it appears as a **Value update** row.
+
+Values only go on off-budget accounts of the investment or asset kinds. A budget account takes its balance from transactions, so Veritas points you to Reconcile instead.
+
+<Screenshot name="update-value" alt="The Update value sheet for a house, with the date, the new value, and lines for the balance before, money moved in or out, and the change in value." />
+
+### Value history and reminders
+
+Each valued account's register has a row under the balance with **Update every** and **Value History…**. The history lists every value you've entered, newest first, and you can edit or delete any of them.
+
+Update every sets how often you'd like to enter a new value: Off, Monthly, Quarterly or Yearly. An account you add in Veritas starts with a sensible choice for its kind: Brokerage monthly, Retirement quarterly, and House, Vehicle and Other asset yearly. When an account is due, it shows "Last updated" and the date on the Accounts screen, and an **Update all values…** button appears in the toolbar to do them all in one sheet. A field you leave blank is skipped. Being due never changes a number.
+
+Charts draw the balance as a step on the day of each value and flat in between. Veritas never draws a line between two values, because nobody said what the account was worth on the days in between.
+
+## Closing a loan or selling an asset
+
+When a loan is paid off, its balance is zero and you can close it from its menu. When you sell a house or a car, close the account and Veritas asks for its value on the closing date. If you've recorded the sale as money moving into another account, the asset is gone, so type 0. Either way, the account keeps its history and stays in past reports.

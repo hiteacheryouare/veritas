@@ -1,0 +1,75 @@
+---
+title: Rules
+description: Let Veritas fill in payees, envelopes and notes on new transactions, clean up the names your bank uses, and apply a rule to transactions you already have.
+section: guide
+group: plan
+order: 3
+updated: 2026-12-20
+faq:
+  - q: When do rules run?
+    a: On new transactions, whether you import them or type them in. They fill in only fields that are still empty, and they never run when you edit a transaction you already have. To change old transactions, use Apply to Existing.
+  - q: Will a rule overwrite something I typed?
+    a: No. On a new transaction a rule only fills fields you left empty. Apply to Existing is the one place a rule changes fields that already have a value, and it shows you each transaction first.
+  - q: Do my Actual Budget rules work in Veritas?
+    a: Yes. Veritas runs Actual's rules the way Actual does, in the same order. A few rules use features Veritas doesn't run, like templates, and those are marked so you know Actual runs them instead.
+related:
+  - guide/import-bank-file
+  - guide/transactions
+  - guide/bills
+  - guide/working-with-actual
+---
+
+Bank files are full of names like "SQ *CORNER CAFE 0423" and "AMZN Mktp US*2K4". After the third time you change one by hand, it's time for a rule. A rule says: when a transaction looks like this, fill in that. It can rename the payee, pick the envelope, add a note, or split the amount, and it does it every time a matching transaction arrives.
+
+## Where rules live
+
+Rules are a page of the **Bills** section in the sidebar. Choose Bills, then **Rules**. Each rule reads as a sentence with its conditions and its actions, for example:
+
+> When imported payee contains "AMZN" → set payee to Amazon, set category to Shopping
+
+## Make a rule
+
+Press **New rule**. The editor has two halves.
+
+**When** holds the conditions. Each condition picks a field, a test and a value: imported payee contains "AMZN", amount is between 10.00 and 20.00, account is Visa. The fields are the ones on a transaction, including the imported payee (the name exactly as the bank file had it), notes, date and cleared. Notes can also be tested for tags. The **Match** control at the top decides whether every condition has to be true or any one of them is enough.
+
+**Then** holds the actions. Most rules set a field: set payee to Amazon, set category to Groceries, set notes to "Reimbursable". You can also prepend or append to notes, link the transaction to a bill, or split it. A split action divides the amount across envelopes by a fixed amount, a percent of what's left, or an equal share of what's left. Press **Add a split** for each part.
+
+Press Save, and the rule runs on every new transaction from then on.
+
+<Screenshot name="rule-editor" alt="The rule editor with a condition, imported payee contains AMZN, and two actions, set payee to Amazon and set category to Shopping." />
+
+## When rules run
+
+Rules run on new transactions, both when you import a bank file and when you add one yourself. On a new transaction they only fill fields that are still empty, so a rule never overrides an envelope you picked by hand.
+
+They don't run when you edit a transaction that's already in your register. That's deliberate. A rule that suddenly rewrote old transactions every time you touched one would be hard to trust.
+
+### Order
+
+When more than one rule matches, they run one after another, and a later rule sees what an earlier one filled in. Each rule has a **Stage**: Before, Default or After. Every Before rule runs first, then every Default rule, then every After rule. Within a stage, rules with fewer and broader conditions run before more specific ones, so the specific rule gets the last word.
+
+Most rules belong in Default. Use Before for a rule that cleans up a payee name so other rules can match the clean name, and After for a rule that should win over everything else.
+
+## Apply a rule to transactions you already have
+
+Right-click a rule and choose **Apply to Existing…**. Veritas finds every transaction the rule matches and lists them with what would change, each with a checkbox. Uncheck any you want to leave alone, then press **Apply to** with the count. If nothing matches, the sheet says "No transactions match this rule."
+
+Unlike a rule running on new transactions, this does change fields that already have a value, which is why it shows you each one first. It's also one step on Edit › Undo.
+
+Reconciled transactions are marked in the list. Changing an amount on one would change a balance you've already matched to a statement, so think twice before checking them.
+
+<Screenshot name="rule-apply" alt="The Apply to existing sheet listing matching transactions, each with a checkbox and the change it would make, and an Apply to 14 button." />
+
+## Rules from Actual Budget
+
+If you came from Actual, your rules came with you and run the same way. A few of Actual's features go further than Veritas's editor:
+
+- A rule that uses a template or a formula to build a value is shown as text, and it's marked **Veritas doesn't run this rule**. Actual still runs it when you open the budget there.
+- A rule with a part the editor can't show says "Has settings Veritas can't edit," with the reasons, and "Kept in the export." You can still delete it or apply it, and its settings go back to Actual exactly as they came.
+
+Bills are stored with a rule of their own, too. Those rules appear in the list with an **Open bill** button, because the bill editor is where you change them.
+
+<Tip>
+A rule that sets the category on transactions from a payee does the same job as a payee's Learns envelope setting, but more strictly. If a payee keeps landing in the wrong envelope despite a rule, check whether the rule's conditions are matching the imported payee or the payee, since a bank file's name and the name you see can differ.
+</Tip>

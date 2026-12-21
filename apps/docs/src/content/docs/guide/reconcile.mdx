@@ -1,0 +1,61 @@
+---
+title: Reconcile an account
+description: Match a register to your bank statement, find what's missing when the numbers don't agree, and lock the transactions you've checked.
+section: guide
+group: accounts
+order: 4
+updated: 2026-12-20
+faq:
+  - q: How often should I reconcile?
+    a: Once a month, when a statement arrives, is enough for most people. Reconciling more often makes each one shorter, because there are fewer transactions to check.
+  - q: What if I can't find the difference?
+    a: Press Add Adjustment. Veritas adds one cleared transaction for the exact difference, dated today, so the register matches and you can finish. Give it an envelope if the difference was real spending.
+  - q: Can I reconcile an investment or a house?
+    a: Accounts with a value history take their balance from Update Value instead. Reconcile still counts what's cleared, but it doesn't offer an adjustment. Fix a difference with a new value.
+related:
+  - guide/transactions
+  - guide/accounts
+  - guide/loans-and-assets
+  - guide/import-bank-file
+---
+
+Reconciling means checking that your register agrees with your bank. Once a month, or whenever a statement arrives, you compare the two, find anything you missed or typed wrong, and lock what you've checked so it can't change by accident. It's the habit that keeps your budget's numbers honest, because a missing transaction in the register is money your envelopes don't know about.
+
+## Before you start
+
+Have your statement, or your bank's app, open at the ending balance for the period you're checking. Add any transactions you know are missing first. Reconciling goes faster when the register is already close.
+
+## Reconcile step by step
+
+1. Open the account's register, press the More button in the toolbar and choose **Reconcile**. A bar appears above the register.
+2. Type the statement's ending balance into **Statement balance** and press <kbd>Return</kbd> or **Check**.
+3. The bar shows two figures. **Cleared** is the total of every cleared and reconciled transaction in the register. **Difference** is how far that is from the statement.
+4. Go down the register and compare it with the statement. Click the status glyph on each transaction that appears on the statement to mark it cleared. The Difference updates as you go.
+5. When the Difference reaches zero it turns green, and **Finish** becomes available. Press it.
+
+Finishing locks every cleared transaction in the account as reconciled, and their glyph changes to a lock. Locked transactions can still be opened, but changing one takes an extra step, **Unlock Reconciled**, so you won't edit last month's statement by accident.
+
+<Screenshot name="reconcile" alt="A register with the Reconcile bar showing a statement balance, Cleared, and a Difference of zero, with Finish ready to press." wide />
+
+## When the difference isn't zero
+
+If you've checked off everything on the statement and the Difference is still there, the usual causes are:
+
+- **A transaction you didn't record.** Look for a fee, interest, or a small purchase on the statement that isn't in the register. Add it and mark it cleared.
+- **A typo in an amount.** A difference of exactly 9 times some number (like 18.00 or 0.90) often means two digits were swapped, such as 42.15 typed as 24.15.
+- **Something marked cleared that isn't on the statement.** A check you wrote that hasn't been cashed yet should stay uncleared.
+- **A duplicate.** Importing the same bank file twice, or typing something you also imported, leaves two copies.
+
+If you can't find it and want to move on, press **Add Adjustment**. Veritas adds one cleared transaction for exactly the difference, dated today, with the note "Reconciliation balance adjustment". It has no envelope, so open it and give it one if the money was really spent.
+
+Press **Cancel** at any time to close the bar. The transactions you marked cleared stay cleared, and nothing is locked.
+
+<Tip>
+Reconcile matches Actual Budget's behavior. Cleared and reconciled are the same two flags Actual uses, so an account you've reconciled in Veritas shows the same locks in Actual, and the other way around.
+</Tip>
+
+## Accounts that can't be reconciled
+
+The combined registers, All accounts, On budget and Off budget, have no Reconcile, because a statement belongs to one account.
+
+Accounts with a value history, like a house or a retirement account you update with [Update Value](../loans-and-assets/#track-what-an-asset-is-worth), take their balance from the values you enter. Reconcile still adds up what's cleared there, but it doesn't offer an adjustment. If the balance is off, enter a new value instead.

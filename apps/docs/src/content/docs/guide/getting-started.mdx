@@ -1,0 +1,150 @@
+---
+title: Set up your first budget
+description: What happens the first time you open Veritas, every step of setup in order, and what each answer changes in your new budget.
+section: guide
+group: start
+order: 1
+updated: 2026-12-20
+faq:
+  - q: Can I go back and change an answer during setup?
+    a: Until Veritas creates the budget file, Back takes you to any earlier step. Once you press Continue on the accounts step the budget exists, so the steps before it are locked and you change those things on the Budget and Accounts screens instead.
+  - q: What if I close the window halfway through?
+    a: If Veritas hadn't made the budget yet, nothing is kept. If it had, the budget opens as it is and the Budget screen offers to finish placing your money in envelopes.
+  - q: Do I need to enter my paycheck?
+    a: No. The take-home pay field can stay empty. Veritas keeps your answer with the budget as your typical deposit, and it doesn't add any money to To Budget.
+  - q: Where is my budget saved?
+    a: In the file you name when setup asks where to save it, which starts in your Documents folder. It ends in .veritas, and you can move or back it up like any other document.
+related:
+  - guide/the-window
+  - guide/budget-a-month
+  - guide/import-from-actual
+  - guide/backups
+  - learn/zero-sum-budgeting
+---
+
+The first time you open Veritas, it skips the empty window and goes straight into a short setup that fills the whole window. It asks where your money is coming from, builds a budget from your answers, and finishes with you placing this month's money into envelopes. Most people are done in about five minutes, and you can leave at any point.
+
+This article follows that setup one screen at a time, so you know what each question is for before you answer it.
+
+## Before you start
+
+Veritas runs on a Mac with macOS 27 or later. It isn't available to download yet; the [download page](../../download/) has the details and what you'll need.
+
+It helps to have two things nearby: today's balance for each account you want to track, and, if you're moving from another app, its export file. Veritas never connects to a bank, so it can't look balances up for you. Your banking app or last statement is the place to read them from.
+
+## The first question: where is your budget coming from?
+
+After a hello screen, which you can get past with Start or by pressing <kbd>Return</kbd>, Veritas asks whether you're coming from another app. You get four choices:
+
+- **Actual Budget**, using the .zip from Export data in Actual's settings.
+- **YNAB**, using the export of your plan.
+- **Bank file**, a QIF or OFX file you downloaded from your bank.
+- **Starting fresh**, with nothing to bring in.
+
+Pick one and press Continue. Actual and YNAB take a short path because your accounts, envelopes and history come with you, while a bank file and starting fresh take the longer path below, where you build the budget yourself.
+
+<Screenshot name="onboarding-source" alt="The setup question about where your budget is coming from, with tiles for Actual Budget, YNAB, a bank file and starting fresh." />
+
+### Coming from Actual or YNAB
+
+You'll see a drop area. Drag the file onto it or press Choose a file… and pick it. For YNAB, that's either the .zip YNAB gives you or the two CSV files inside it, and a review sheet opens so you can check account types and categories before anything is created. Veritas asks where to save the new budget, imports it, and then shows what it found: the number of accounts, envelopes and bills.
+
+If the counts look right, press That looks right. If you picked the wrong file, Choose a different file throws away what was just imported and lets you try again. After the backup folder question, covered below, your budget opens on the Budget screen.
+
+The [Actual](../import-from-actual/) and [YNAB](../import-from-ynab/) articles explain what each import keeps, what it leaves behind and what to do when a file won't open.
+
+## Have you budgeted this way before?
+
+On the longer path, Veritas next asks how familiar envelope budgeting is to you. There are three answers: you know how it works, a little, or it's new to you.
+
+Your answer does two things. It decides whether you see the one-minute lesson next (anyone who says they know how it works skips it), and it sets how much help the app shows from then on. If it's new to you, screens carry short explanations under their main parts plus "What's this?" buttons. A little experience gets just the "What's this?" buttons next to terms you might not know. Experienced gets a clean screen, though tooltips still explain each control. You can change this later in Settings, under Celebrations & nudges.
+
+## The lesson: a paycheck and five envelopes
+
+The lesson hands you a pretend paycheck of $2,400 and five envelopes: Rent needs $1,200, Groceries $400, a Student loan payment $280, a Fun Fund $150, and Vacation takes whatever's left. Drag the paycheck onto each envelope to fill it, or click an envelope if dragging is awkward. To Budget at the top counts down as you go, and the last envelope, Vacation, waits until the others are full.
+
+When To Budget reaches zero, that's the whole method. Every time money comes in, you place it in envelopes until To Budget is zero again. Savings and loan payments get envelopes too, and when you spend, the money comes out of the envelope you choose. If you spend more than an envelope holds, the difference comes out of next month's To Budget.
+
+None of the lesson's money touches your real budget. Skip the lesson ends it early, and you can replay it any time from Help › Replay the budgeting lesson. If you'd like the longer version, with examples you can play with, read [the budget that adds up to zero](../../learn/zero-sum-budgeting/).
+
+<Screenshot name="onboarding-lesson" alt="The budgeting lesson: a $2,400 paycheck above five envelopes, with Rent and Groceries already filled and To Budget counting down." />
+
+## Name the budget and pick a currency
+
+Give the budget a name. It starts as My Budget, and most people use something like Household or their family name. The name becomes the file name too.
+
+The currency defaults to the one your Mac uses. Picking a currency also picks the number format it usually goes with, such as 1,234.56 or 1.234,56. Veritas never converts between currencies, so choose the one your accounts are actually in.
+
+## Your take-home pay
+
+Next, Veritas asks how much lands in your account from a typical paycheck: the deposit your bank shows, after taxes and other deductions. Then pick how often it arrives: weekly, every two weeks, twice a month, monthly, or it varies.
+
+This answer is optional. Veritas saves it with the budget as your typical deposit, and it adds no money to To Budget: real money arrives when you enter or import the deposit itself. If your pay changes a lot, leave it empty.
+
+The field accepts arithmetic, so if two jobs pay into the same account you can type `1450 + 380`.
+
+## Do you contribute to a 401(k) or an HSA?
+
+If money goes from your paycheck into a 401(k) or a health savings account, tick the matching box. Veritas then creates an off-budget account for each one you tick, so those contributions have somewhere to go and count as saving rather than spending. If neither applies, leave both unticked and press Continue.
+
+## Which accounts do you use?
+
+Veritas starts you with four rows: Checking and Savings switched on, and Credit card and Cash switched off. Switch on the ones you have, rename them to match your bank ("Chase Checking", "Joint Savings"), and type today's balance into each. For a credit card or loan, type what you owe in the Amount owed field. Add another account gives you a new row, where you choose its kind from the list:
+
+- **Cash and credit:** Checking, Savings, Cash, Credit card and Line of credit. These are on budget, which means the money in them is money you budget with.
+- **Investments and assets:** Brokerage, Retirement, House, Vehicle and Other asset.
+- **Loans:** Student loan, Mortgage, Auto loan, Personal loan and Other loan.
+
+Investment, asset and loan accounts are off budget. Veritas tracks their balances for your net worth, but they don't feed To Budget. Balances accept arithmetic, and an empty balance means zero.
+
+<Screenshot name="onboarding-accounts" alt="The accounts step with Checking and Savings switched on and balances typed in, Credit card and Cash switched off, and Add another account below." />
+
+When you press Continue here, Veritas asks where to save the budget file. The save panel starts in your Documents folder with the budget's name filled in. Once you save, the budget exists, and the steps before this one can't be walked back through.
+
+### Adding a loan
+
+If you add a loan account, Veritas also picks the Loan Principal and Interest and Fees envelopes for you on the next screen, and Mortgage Escrow too if one of the loans is a mortgage. A loan payment splits into those parts, so the principal you pay down counts as debt paydown, not spending. [Loans, assets and their values](../loans-and-assets/) explains how.
+
+## Pick your envelopes
+
+Every new budget comes with a starter set of 35 envelopes in nine groups: Housing, Utilities, Food, Transportation, Health, Personal and Family, Paycheck Deductions, Savings and Debt, and Income. This screen shows the spending ones with fourteen already picked: Rent, Electricity and Gas, Water and Trash, Internet and Phone, Groceries, Dining Out, Fuel and Transit, Health Insurance, Car Insurance, Medical, Entertainment, Gifts, Miscellaneous and Savings.
+
+Click any envelope to add it or take it away. The ones you leave unpicked are hidden, not deleted, so you can bring any of them back later from the Budget screen. To add one of your own, type its name under Add your own. It lands in the Personal and Family group, next to Miscellaneous, and starts picked.
+
+<Screenshot name="onboarding-envelopes" alt="The envelope picker, with the usual envelopes picked in each group and an Add your own field at the bottom." />
+
+The Paycheck Deductions group is left alone here. It's there for anyone who records paychecks before taxes, with each deduction on its own line.
+
+## Bring in your bank file
+
+If you started with Bank file, the next screen asks which account the file belongs to (it suggests the checking account your paycheck lands in) and lets you choose an OFX, QFX or QIF file. Veritas shows you every row in a review before adding anything, the same review as File › Import Transactions…, which [importing a bank file](../import-bank-file/) covers in full.
+
+This step takes statement files only. A CSV needs its columns matched first, so import it after setup from File › Import Transactions….
+
+## Where should backups go?
+
+The first time you open or save a budget each day, Veritas copies it to a backup folder you choose. Choose folder… opens a panel that suggests a folder called Veritas Backups in your Documents folder, and you can pick anywhere else, including a folder that a cloud drive syncs.
+
+The folder is for this Mac, not for one budget, so you only see this question if you haven't chosen one before. Skip for now is fine, but until you choose a folder a banner at the top of the window reads "Backups are off until you choose a folder." [Backups and snapshots](../backups/) explains what goes in the folder and how long it's kept.
+
+## Place this month's money
+
+The last screen is the lesson again, with your own money. To Budget shows what's in your on-budget accounts, and every envelope you picked has a field. Type an amount, press <kbd>Tab</kbd> or <kbd>Return</kbd> to move to the next, and watch To Budget go down. Amounts accept arithmetic here too.
+
+Two shortcuts help. Put the rest in Savings moves whatever is left into your first savings envelope (or Miscellaneous, if you have no savings envelope), and if you overshoot, To Budget turns negative and Veritas tells you to lower an envelope until it's back to zero.
+
+When To Budget reads zero, press Open my budget. If you'd rather do this on the real Budget screen, choose I'll do this later. The budget opens anyway, and a note on the Budget screen offers to pick up where you left off.
+
+<Screenshot name="onboarding-assign" alt="The last setup step: To Budget at zero above a list of envelopes with amounts typed in, and the Open my budget button." />
+
+<Tip title="The catch">
+  <p>To Budget only counts money in on-budget accounts. If most of your money sits in an account you set up as an investment or asset, it won't show up here, and that's on purpose: it isn't money you plan to spend this month.</p>
+</Tip>
+
+## The tour
+
+When the budget opens for the first time, a three-step tour points at the parts of the Budget screen people ask about most: To Budget, the month switcher, and the More menu where Move budget lives. Next walks through it, and Skip ends it. Help › Show the tour again brings it back.
+
+## Starting another budget later
+
+File › New Budget… runs the same setup again for a second budget, minus the backup question if you already have a folder. You can also start from the window Veritas shows when no budget is open, which offers a new budget, every kind of import, and opening a Veritas budget file you already have.

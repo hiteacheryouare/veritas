@@ -1,0 +1,106 @@
+---
+title: Budget a month
+description: How to read the Budget screen, put this month's money into envelopes from the keyboard, and let Veritas fill what's short.
+section: guide
+group: budget
+order: 1
+updated: 2026-12-20
+faq:
+  - q: Why didn't my paycheck change what my envelopes show?
+    a: Income goes to To Budget, not to an envelope. Your envelopes only change when you budget money into them, so after a paycheck arrives, the next step is to give that money out from To Budget.
+  - q: Does spending lower To Budget?
+    a: No. A purchase lowers the envelope it's in. To Budget only changes when money comes in, when you budget it out, or when last month ended with an envelope overspent.
+  - q: How far ahead can I budget?
+    a: At least 12 months past this one. If you budget further out, Veritas keeps three months beyond your latest budgeted month open, up to 60 months ahead, which is the same range Actual Budget uses.
+  - q: Can I type a formula into an amount?
+    a: Yes. Amounts accept +, -, *, / and ^ with parentheses, so 1200/12 sets 100.00. The field shows what Return will set before you press it.
+related:
+  - guide/move-budget
+  - guide/envelopes-and-groups
+  - guide/goals
+  - guide/keyboard-shortcuts
+  - learn/zero-sum-budgeting
+---
+
+You've been paid, or a new month has started, and the money is sitting in your account without a plan. Budgeting a month means deciding what that money is for before you spend it. In Veritas you do that on the Budget screen, one envelope at a time, until To Budget reads All assigned.
+
+This article covers reading the screen, typing amounts, and the shortcuts that fill envelopes for you. Moving budget between envelopes and covering overspending have [their own article](../move-budget/).
+
+## To Budget is money without a job
+
+The card at the top of the Budget screen shows **To Budget**: money that has come in and hasn't been put in an envelope yet. When it's above zero you have money to give out. When it reaches zero the card says **All assigned**. When you've budgeted more than you have, the label changes to **Overbudgeted** and the figure turns red.
+
+Beside the figure, the card lists what it's made of:
+
+- **Available funds** is this month's income plus anything left in To Budget from last month. Point at it to see the two parts.
+- **Overspent in** last month appears only when an envelope ended last month below zero. That amount comes out of this month's To Budget.
+- **Budgeted** is the total you've put into envelopes this month, hidden envelopes included.
+- **Held for next month** appears only when you've held money back.
+
+Under those, a bar shows where the month's money went, with one stretch for each group of envelopes and a hatched stretch for whatever is still in To Budget. The legend under the bar names each stretch with its exact amount.
+
+Spending is not part of To Budget. When you buy groceries, the Groceries envelope goes down and To Budget stays where it was, because that money already had a job.
+
+<Screenshot name="budget" alt="The Budget screen with To Budget at the top, the allocation bar, and envelope groups below with Budgeted, Spent and Available columns." wide />
+
+## Reading an envelope
+
+Each envelope is a row with three figures:
+
+- **Budgeted** is what you put in this month.
+- **Spent** is what came out this month. A refund makes it smaller.
+- **Available** is what's in the envelope now. It counts what you budgeted this month, minus what you spent, plus anything left from earlier months.
+
+The thin bar under each row drains as you spend. Available is drawn in one of four ways. A normal amount means there's money left. When 20 percent or less of the envelope's money for the month is left, the amount is drawn as running low. At exactly zero the row reads as empty. Below zero it's overspent, drawn in red, and the amount becomes a button that opens Cover overspending.
+
+Envelopes in the income group work differently. They show what you received this month and have no budget of their own, because their money goes to To Budget.
+
+## Putting money in an envelope
+
+Click an envelope's Budgeted amount, type, and press <kbd>Return</kbd>. With a row selected you can stay on the keyboard: <kbd>↑</kbd> and <kbd>↓</kbd> move between envelopes, <kbd>⌥</kbd><kbd>↑</kbd> and <kbd>⌥</kbd><kbd>↓</kbd> jump to the next or previous group, and <kbd>Return</kbd> or simply typing a number starts editing the selected row.
+
+While you're editing:
+
+- <kbd>Return</kbd> or <kbd>Tab</kbd> saves and moves to the next envelope's amount.
+- <kbd>Shift</kbd>-<kbd>Return</kbd> or <kbd>Shift</kbd>-<kbd>Tab</kbd> saves and moves to the one before.
+- <kbd>Esc</kbd> puts the old amount back.
+
+This makes a whole month quick to fill. Select the first envelope, then type an amount and press <kbd>Return</kbd> for each one down the list.
+
+<Screenshot name="budget-editing" alt="An envelope's Budgeted amount being edited, with the preview Return sets 452.00 under the field." />
+
+### Arithmetic in amounts
+
+Amount fields work like Actual Budget's. You can type an expression with <kbd>+</kbd>, <kbd>-</kbd>, <kbd>*</kbd>, <kbd>/</kbd>, <kbd>^</kbd> and parentheses, and the field shows the result under it as you type, as in "Return sets 452.00". Separators and currency symbols are fine, so `$1,200/12` sets 100.00.
+
+The field selects the whole amount when you start editing, so typing a number replaces it. Start with an operator to change it instead: on an envelope holding 400.00, typing `+52` sets 452.00 and `-25` sets 375.00. This also works without opening the field first: select the row and type `+52`. It's the fastest way to top up an envelope after a bigger bill than you planned.
+
+If an expression can't be read, the field says so under it and nothing is saved until you fix it or press <kbd>Esc</kbd>.
+
+## Let Veritas fill it
+
+Click To Budget to see what it can do for you. The popover lists each action with a one-line summary of what it would do, such as "3 envelopes, $300.00", and the actions only add budget. None of them takes money from an envelope or touches a transaction.
+
+**Assign to underfunded** goes down your envelopes in the order they appear on the Budget screen. It first covers any envelope that is overspent, then tops up envelopes that have a monthly target saved in Actual Budget's automations. Hidden envelopes are left out, and the popover says how many. It stops when To Budget runs out, so an envelope near the bottom may get only part of what it needs. In that case it shows, for example, "$100.00 of $137.50".
+
+**Fund goals' monthly** budgets each active goal's suggested amount for this month. It works for the current month only, so on any other month it's turned off with "Goals are funded for the current month only." Goals with no target date are skipped, and the popover says so. The [goals article](../goals/) explains where each suggestion comes from.
+
+Both actions show their list before you commit. Press Assign or Fund goals, and a line at the top of the screen confirms what happened, as in "Assigned $412.00 to 3 envelopes", with an Undo button. One Undo puts every envelope back the way it was.
+
+<Screenshot name="to-budget-popover" alt="The To Budget popover listing Assign to underfunded, Fund goals' monthly, Hold for next month and Move to a category, each with a summary line." />
+
+## Moving between months
+
+The month stepper in the toolbar shows the month you're looking at. Use its arrows, or press <kbd>⌘</kbd><kbd>←</kbd> and <kbd>⌘</kbd><kbd>→</kbd>. While you're typing in a field those keys move the cursor instead. When you're away from this month, a button appears next to the stepper to come back to it.
+
+You can look back to three months before your oldest transaction and ahead at least 12 months. Budgeting further ahead keeps three months past your latest budgeted month open, up to 60 months out. Budgeting a future month is a normal thing to do. If next month's rent is already sitting in your account, you can put it in Rent for next month now.
+
+Each envelope's Available carries forward. Money left at the end of a month stays in the envelope and shows up in next month's Available, so an envelope you budget 50.00 a month for and never touch holds 600.00 by the end of the year. Overspending works differently, and the [next article](../move-budget/#when-an-envelope-ends-the-month-overspent) explains what happens to it.
+
+<Tip>
+To Budget can go above zero after you've already given everything out. Any income that arrives later in the month, a refund categorized as income, or money from an off-budget account moving onto the budget all land in To Budget. When the card shows money again, give it a job the same way.
+</Tip>
+
+## Dense rows
+
+If your budget has a lot of envelopes, choose View › Dense or press <kbd>⌘</kbd><kbd>D</kbd>. Rows get shorter, and the To Budget card keeps its figures but drops the allocation bar. Press it again to go back.

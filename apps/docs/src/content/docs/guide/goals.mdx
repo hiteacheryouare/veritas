@@ -1,0 +1,80 @@
+---
+title: Goals
+description: Save toward a target with a date, see whether you're on pace, and close a goal when you've bought the thing, so its story stays in your history.
+section: guide
+group: plan
+order: 2
+updated: 2026-12-20
+faq:
+  - q: What's the difference between a goal and an envelope?
+    a: A goal is an envelope with a target, a date if you want one, and a lifecycle. It holds money and spends like any envelope, and Veritas adds progress, a monthly suggestion, an estimate of when you'll get there, and an archive once you close it.
+  - q: Does spending from a goal undo it?
+    a: No. Once a goal reaches its target it stays Reached. Buying the thing it was for turns the card to Reached → Spent, which is the point of saving for it.
+  - q: What happens to money left in a goal when I close it?
+    a: You choose. It can go back to To Budget or into another envelope, and the goal's envelope ends at zero and is hidden. No transaction changes.
+  - q: Will Actual Budget see my goals?
+    a: Actual sees each goal as an envelope with its target saved as a "#goal" line in the note, which Actual's goal templates understand. Target dates, status and the archive are kept only in Veritas.
+related:
+  - guide/budget-a-month
+  - guide/envelopes-and-groups
+  - guide/forecast
+  - guide/wrapped
+---
+
+A trip next summer, a new laptop, a down payment, a cushion for emergencies. These take months of putting a little aside, and an ordinary envelope can hold the money but can't tell you whether you're on pace. A **goal** can. It's an envelope with a target, an optional date, and a life of its own: it fills up, gets reached, gets spent, and then closes into an archive where you can still see what it was for.
+
+## Make a goal
+
+There are two ways to start one.
+
+To start fresh, go to **Goals** in the sidebar and press **New goal**. Give it a name, a **Target** amount and, if there's a deadline, a **Target date**. You can also pick an icon, an emoji or a symbol with a color, so it's easy to spot. Press Create goal, and the goal appears as a new envelope in a group called Goals, added after your other groups if you don't have one yet.
+
+To turn an envelope you already have into a goal, right-click it on the Budget screen and choose **Turn into Goal…**. The sheet shows what the envelope holds now and asks for a target and date. Nothing moves and no transaction changes. The envelope just gains a target.
+
+Once it exists, a goal is budgeted like any envelope: type an amount into its Budgeted column each month, or use Fund goals' monthly from the To Budget card.
+
+<Screenshot name="goals" alt="The Goals screen with goal cards, each showing a ring of progress, the amount saved of the target, and a pace line such as On track for March." wide />
+
+## Reading a goal card
+
+Each goal shows a ring that fills as the envelope grows, the amount saved "of" the target, and, for an active goal with a date, a line about its pace:
+
+- **On track for March** means that at the pace you've been saving, you'll get there by the target month.
+- **Behind, needs $210.00 a month** means your recent pace won't make it, and gives the monthly amount that would.
+- **Budget $210.00 a month** with **No ETA yet** means the goal is new and there's no full month of saving to judge by yet.
+- **Nothing is being added** means you haven't budgeted anything to it recently. This is the one that's worth a look.
+- A goal with no date reads **No target date** and has no pace line.
+
+The pace comes from what you've budgeted to the goal over the last three complete months, using the middle figure so one big or small month doesn't throw it off. Spending from the goal doesn't slow the pace. The monthly figure is the rest of the target divided by the months left, counting this one, rounded up to the cent so the last month needs a little less rather than more.
+
+The Budget screen shows cards for your first two open goals under To Budget, so you see them while you budget. Dense mode hides them.
+
+## Fund goals' monthly
+
+Click To Budget and choose **Fund goals' monthly** to budget every active goal's monthly figure in one step. It works on the current month, skips goals without a target date, and stops when To Budget runs out. The popover lists each goal and amount before you press Fund goals, and one Undo reverses it. The [Budget a month article](../budget-a-month/#let-veritas-fill-it) covers the popover.
+
+## Reached, then spent
+
+When a goal's envelope holds its target, it becomes **Reached** and the card shows a 🎯. It stays reached when you spend from it. Buy the laptop and the card reads **Reached → Spent**, with no nagging to fill it back up. If you spend more than the target, it says so with "overspent".
+
+If you decide the goal should be bigger, choose **Change Target…** and set a new amount or date. The goal goes back to active with a new suggestion, and Veritas remembers when it was first reached, so [Wrapped](../wrapped/) counts it once.
+
+## Close a goal
+
+When you're done, right-click the goal or open the Goal menu in the menu bar and choose **Close Goal…**. The sheet shows what's left in the envelope and asks where it should go.
+
+- If money is left, choose where to **Move it to**: To Budget or another envelope.
+- If the goal is overspent, choose where to **Cover it from**. The sheet warns you if that would leave the other envelope, or To Budget, over.
+- If you'd budgeted to the goal in later months, a checkbox offers to **Also move those** to the same place.
+
+Press Close goal. The leftover moves, the goal's envelope ends the month at exactly zero and is hidden, and the card moves to the **Archive** section of the Goals screen, labeled "Closed" with the month and how much was spent. Every transaction stays where it was, so the goal's spending still shows in reports, the Sankey and Wrapped under its own name.
+
+To use the goal again, choose **Reopen Goal** from its menu in the archive. It comes back with whatever it holds, usually nothing, and picks up its suggestion and pace again.
+
+<Tip>
+Closing a goal never edits or moves a transaction. It only moves budget, as a Move budget would. If you later add a transaction to a closed goal's envelope, it spends from that hidden envelope like any other. Reopen the goal, or move budget to cover it.
+</Tip>
+
+## Turn a goal back into an envelope
+
+If a goal should just be an envelope after all, choose **Turn into Envelope…**. Pick the group it should go to, and choose whether its "#goal" line stays in the note, so Actual Budget's templates keep the target, or is removed. Its money and history stay where they are.

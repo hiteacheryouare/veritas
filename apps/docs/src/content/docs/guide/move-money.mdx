@@ -1,0 +1,78 @@
+---
+title: Move money between accounts
+description: Record transfers between your own accounts, pay a credit card, split a loan payment into principal and interest, and say what money leaving the budget is for.
+section: guide
+group: accounts
+order: 3
+updated: 2026-12-20
+faq:
+  - q: Does paying my credit card count as spending?
+    a: No. With the card on budget, the spending happened when you swiped, and it came out of an envelope then. The payment only moves money from checking to the card.
+  - q: Why does Veritas ask what a transfer is for?
+    a: When money leaves your budget for an off-budget account, like a loan or a brokerage account, your envelopes need to know which one paid for it. The answer files the payment under an envelope, so it counts in your budget and in your reports.
+  - q: Can I change the date of a transfer?
+    a: Yes. Edit either side and both change together, including the date.
+related:
+  - guide/accounts
+  - guide/loans-and-assets
+  - guide/move-budget
+  - guide/transactions
+---
+
+You paid the credit card, moved 400 into savings, or made the monthly car payment. None of those is spending in the usual sense. The money is still yours, just in a different account. Veritas records each of them as one transfer with two sides, and calls it **Move money**.
+
+Move money is different from [Move budget](../move-budget/), which shifts budget between envelopes and never touches an account.
+
+## Open Move money
+
+There are three ways in:
+
+- Press <kbd>⌘</kbd><kbd>K</kbd> and choose **Move money**.
+- In any register, press the More button in the toolbar and choose **Move money**.
+- In the Add transaction sheet, pick another account as the payee. It's listed as "Move money to or from Savings".
+
+The sheet has **From** and **To** at the top, each with the account's balance **Now** and **After** the move, so you can see the result before you save. Under them are **Amount** and **Date**, and More options holds a notes field.
+
+Press Move money and the transfer shows in both registers, as "→ To Savings" in the account the money left and "← From Checking" in the one it reached.
+
+<Screenshot name="move-money" alt="The Move money sheet moving 400.00 from Checking to Savings, with each account's balance now and after." />
+
+## Between two budget accounts
+
+Checking to savings, savings to checking, and checking to a credit card are all moves between two on-budget accounts. No envelope is involved, To Budget doesn't change, and nothing is counted as income or spending. The money was budgeted already and still is.
+
+A credit card payment works this way when the card is on budget. Each purchase came out of an envelope when you made it, so paying the card is only moving cash from checking to the card to settle the balance.
+
+## Leaving the budget
+
+When money moves from an on-budget account to an off-budget one, it leaves your budget, and an envelope has to account for it. Veritas asks **What is this money for?** with three answers:
+
+- **Loan or debt payment** files it under your Loan Principal envelope. Veritas picks this for you when the account you're paying is a loan.
+- **Saving or investing** files it under your Savings envelope, for a deposit into a brokerage or retirement account.
+- **Something else** lets you choose any envelope.
+
+If you don't have a Loan Principal or Savings envelope yet, Veritas offers to make one, and if you have a hidden or archived one it offers to bring that back instead of making a second.
+
+Money moving the other way, from an off-budget account into a budget account, arrives in To Budget like a paycheck does.
+
+## Pay a loan
+
+When To is a loan account, the sheet asks **How much is principal, and how much is interest?** Principal is the part that lowers what you owe, and interest is what the lender charges for the month.
+
+Type the interest. Veritas works out the principal as what's left, so the two always add up to the payment to the cent. If you've set the loan's interest rate in its loan details, the sheet suggests a figure, as in "About $142.18 is probably interest at 6.50% a year." Your lender's statement has the real number, and it's the one to type.
+
+For a mortgage, press **Add Escrow or Fees** to split out those parts too. Each part has its own envelope menu next to it. Principal goes to your Loan Principal envelope, and you choose where interest, escrow and fees go. A budget set up in Veritas with a loan already has Interest and Fees, and Mortgage Escrow for a mortgage.
+
+Veritas fills the parts and their envelopes from your last payment to the same loan, so a payment that's the same every month takes a few seconds. If a payment is smaller than its interest, escrow and fees together, the sheet tells you by how much before you can save. If it would pay off more than you owe, it says how much credit it would leave.
+
+In the register, a loan payment is a split in checking: one line is the transfer to the loan, and the others are the interest, escrow and fees. Deleting it deletes the whole payment.
+
+<Screenshot name="loan-payment" alt="The Move money sheet paying a car loan, with interest typed, principal worked out and the loan's balance after the payment." />
+
+<Tip>
+On the Net Profit screen, interest, escrow and fees count as expenses, and principal counts as Debt paydown, which is its own line rather than spending. That only works when the loan account is off budget. A loan you've kept on budget is treated like a credit card, so payments to it are moves between budget accounts and don't show as Debt paydown.
+</Tip>
+
+## Edit or delete a transfer
+
+Open either side of a transfer from its register to change it. The amount, accounts and date stay in step on both sides. Delete either side and both go.

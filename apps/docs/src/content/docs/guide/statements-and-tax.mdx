@@ -1,0 +1,82 @@
+---
+title: Statements and the tax summary
+description: Produce a household balance sheet, income, equity and cash flow statements, bundle them as a PDF packet, and total the year's tax-related money.
+section: guide
+group: reports
+order: 3
+updated: 2026-12-20
+faq:
+  - q: Are these real financial statements?
+    a: They follow the same structure a business uses, adapted for a household. The balance sheet shows what you own and owe on a date, and the income statement shows a period's revenue and expenses. They're built from your own records, so they're as complete as your records are. They aren't audited or prepared by an accountant.
+  - q: Does the tax summary tell me what to deduct?
+    a: No. It adds up what you've put in each tax bucket. Whether an amount affects your return is for your tax software or your accountant to decide.
+  - q: Why is a transaction listed under Needs a decision?
+    a: It has tags for two different tax buckets, so Veritas can't tell which one it belongs to and doesn't count it in either. Remove one of the tags and it moves to the right total.
+related:
+  - guide/reports
+  - guide/loans-and-assets
+  - guide/transactions
+  - guide/export
+---
+
+Sometimes you need your finances on paper: for a mortgage application, a meeting with a financial planner, or just to see a whole year in one document. Veritas builds four standard statements from your records, and a tax summary that adds up the year's income and spending by tax category. All of them export as PDFs, and the tax summary also exports as CSV for your tax software.
+
+Both screens are in the **Insights** section of the sidebar, as **Statements** and **Tax**.
+
+## The four statements
+
+Choose a statement at the top of the Statements screen:
+
+- **Balance sheet**: everything you own (assets) and everything you owe (liabilities) on a date, and the difference, your net worth. Pick the date with **As of**.
+- **Income statement**: a period's revenue and expenses, and the net income between them. It uses the same figures as the Net Profit report.
+- **Statement of owner's equity**: how your net worth got from the start of a period to the end. It starts at opening equity, adds net income, and lists the things that change net worth without being income or spending, like changes in asset value and starting balances, ending at closing equity.
+- **Cash flow statement**: how your budget accounts' balance changed over the period. It starts from Net Profit, subtracts Debt paydown and savings contributions, and arrives at Net cash flow, the same figure the Net Profit report shows.
+
+Statements that cover a period use **Month**, **Quarter**, **Year** or **Custom**, and quarters and years follow your fiscal year setting. Every figure ties out: the equity statement's closing equity equals the balance sheet's net worth on the same date, and the cash flow statement's change equals the change in your budget accounts.
+
+<Screenshot name="statements" alt="The Statements screen showing a balance sheet with assets, liabilities and net worth as of a date." wide />
+
+## Export a statement or a packet
+
+Press **Export** in the toolbar. You can save the statement you're looking at as a PDF, save **All four statements…** in one PDF, or make a **Statement packet…**.
+
+A packet is a longer document for the year: a cover, an optional preface, the four statements, and any pages you add. Pages can be dashboard cards, like a net worth chart or a Sankey of where the income went, each with its own title and notes. Drag pages to reorder them, right-click to remove one, or press Reset order. Press Export PDF when it reads the way you want.
+
+The PDFs are laid out as printable pages, ready to send or print.
+
+<Screenshot name="tax-pdf" alt="Pages of the tax summary PDF: a cover, the summary page and the back page." wide />
+
+## The tax summary
+
+The **Tax** screen adds up a calendar year of income and spending in tax buckets:
+
+- W-2 income, Interest income and Business income
+- Business expenses, Charitable giving, Medical and Education
+- HSA contributions, Retirement contributions withheld and Taxes withheld from pay
+
+Choose the year at the top. Each bucket shows its total and how many transactions went into it. Click a bucket to see each transaction, with its date, payee, account, envelope and amount, and a mark if it got there through a tag.
+
+### How a transaction lands in a bucket
+
+There are two ways, and the more specific one wins:
+
+1. **A tag on the transaction.** A tag such as `#medical` that's mapped to a bucket puts the transaction in it, whatever its envelope. A pharmacy purchase in Groceries tagged `#medical` counts as Medical.
+2. **Its envelope's bucket.** Otherwise the transaction counts in its envelope's bucket, if the envelope has one.
+
+A transaction with tags for two different buckets isn't counted in either. It's listed under **Needs a decision** until you remove one of the tags. Split transactions are counted line by line, by each line's own envelope and notes.
+
+Budgets you set up in Veritas start with buckets on the matching starter envelopes: Wages is W-2 income, Medical is Medical, Charity is Charitable giving, the paycheck deduction envelopes are Taxes withheld from pay, Retirement contributions withheld and HSA contributions, and so on.
+
+Veritas doesn't have a screen yet for choosing an envelope's bucket or mapping a tag to one. Envelopes you add yourself, and budgets imported from Actual Budget or YNAB, start without buckets.
+
+<Tip>
+The summary counts only what you recorded, the way you recorded it. A paycheck entered as a single deposit counts its take-home pay as W-2 income, not the gross. A refund counts in its own envelope's bucket, so tag a medical refund `#medical` if you want it to lower the Medical total. When refunds outweigh what was counted, the bucket says "Refunds or reversals exceed what was counted."
+</Tip>
+
+### Export for taxes
+
+Press **Export** on the Tax screen for:
+
+- **PDF…**, a printable summary with a page per bucket listing its transactions.
+- **Summary CSV…**, one row per bucket with its total.
+- **Detail CSV…**, one row per transaction with its bucket, for your tax software or your accountant.

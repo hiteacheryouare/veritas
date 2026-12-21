@@ -1,0 +1,105 @@
+---
+title: Find your way around the window
+description: The sidebar, the budget menu, pinned items, the toolbar and the keys that move you between screens, so you always know where something lives.
+section: guide
+group: start
+order: 2
+updated: 2026-12-20
+faq:
+  - q: Can I have two budgets open at once?
+    a: Yes. File › New Window (Option-Command-N) opens a second window, and each window can show a different budget. One budget can't be edited in two windows at the same time.
+  - q: I hid a section from the sidebar. How do I get to it?
+    a: Hidden sections stay in the Go menu and in Go to Anything (Command-K), so they're one search away. Settings shows them again.
+  - q: Why can't I edit anything?
+    a: The budget opened read-only. A banner at the top of the window says why, for example that the file came from a newer version of Actual or that it's open on another Mac. The troubleshooting article lists each reason and what to do.
+related:
+  - guide/keyboard-shortcuts
+  - guide/budget-a-month
+  - guide/accounts
+  - guide/settings
+---
+
+Veritas is one window with a sidebar on the left and whatever you picked in it on the right. Everything you do happens in that window: the screens, the sheets that slide down over it to add a bill or move money, and the reports. Once you know what lives in the sidebar, you can reach any part of the app in a click or two, or without touching the mouse at all.
+
+<Screenshot name="window" wide alt="The Veritas window with the sidebar listing Budget, Accounts with its account groups and balances, Bills, Goals, Reports and Insights, and the Budget screen on the right." />
+
+## The sidebar
+
+The sidebar lists six sections, in this order unless you change it:
+
+- **Budget**, this month's envelopes and To Budget.
+- **Accounts**, followed by three combined registers (All accounts, On budget and Off budget) and then every open account, grouped under Cash, Credit, Investments & Other assets, and Loans, each with its current balance.
+- **Bills**, the payments and paychecks you expect. Rules live here too, on a second page.
+- **Goals**, your savings goals as cards, plus the archive of goals you've closed.
+- **Reports**, the dashboard of cards, with Net Profit, the Sankey and custom reports one click away.
+- **Insights**, where Forecast, What-ifs, Wrapped, Statements and Tax live.
+
+The first six sections answer to <kbd>⌘1</kbd> through <kbd>⌘6</kbd>, in the order they appear in the sidebar. If you hide one in Settings, the numbers close up around it, so <kbd>⌘1</kbd> always means whatever is at the top.
+
+Right-click an account in the sidebar to change its type or pin it.
+
+## The budget menu
+
+The budget's name sits at the top of the sidebar, and clicking it opens a menu for everything about budgets as files: New Budget…, Open… for a `.veritas` file, and an Import submenu with From Actual…, From YNAB…, Bank File… and CSV From Another App…. The same commands are in the File menu, along with Open Recent, Close Budget and the exports.
+
+Each budget is its own file ending in `.veritas`. Opening a different one replaces what's in the window, and File › Open Recent remembers the last few.
+
+## Pinned items
+
+Anything you check often can be pinned to the sidebar, where it appears under a Pinned heading below the six sections. You can pin:
+
+- an account, by right-clicking it in the sidebar and choosing Pin to Sidebar;
+- a report or a dashboard card, from the pin button when it's open full size, or by right-clicking the card on the dashboard;
+- a goal, from its card on the Goals screen.
+
+The Pinned heading only appears once something is pinned. Right-click a pinned item to unpin it or move it up and down the list.
+
+## Pages inside a section
+
+Two sections hold more than one screen. When you're in Bills, a switcher in the toolbar flips between Bills and Rules. In Insights, the same switcher moves between Forecast, What-ifs, Wrapped, Statements and Tax. Reports works a little differently: the dashboard is the section's home, and Net Profit, the Sankey and custom reports open from it, each with a way back.
+
+## The toolbar
+
+The toolbar changes with the screen, but a few things are always in the same place. Every toolbar has a Go to Anything button, and each screen's main actions sit beside it.
+
+On the Budget screen, the month and its arrows are on the left, with a Today link that appears when you're looking at another month. On the right are Add transaction, Move budget, and a More menu with two view options:
+
+- **Dense rows** squeezes the envelope list into a tighter, Actual-style table. View › Dense, or <kbd>⌘D</kbd>, does the same.
+- **Show hidden envelopes** brings back envelopes you've hidden, so you can edit or unhide them.
+
+If the window is too narrow for everything, the extra items move into a » menu at the end of the toolbar.
+
+## Getting anywhere with the keyboard
+
+<kbd>⌘K</kbd> opens Go to Anything, a search box that knows every screen, every account and a handful of actions: Add transaction, Move money, New bill and Manage tags. Type a few letters and press <kbd>Return</kbd>. Matches that start with what you typed come first, then matches at the start of any word, then matches anywhere in the name, so "che" finds Checking and "sav" finds both Savings and Joint Savings, but "chk" finds nothing because the letters have to appear together.
+
+Accounts show their balance beside their name in the results, which makes <kbd>⌘K</kbd> a quick way to check a balance without leaving the screen you're on.
+
+A few other keys work everywhere:
+
+- <kbd>⌘N</kbd> opens Add transaction from any screen.
+- <kbd>⌘←</kbd> and <kbd>⌘→</kbd> step the budget back and forward a month. Inside a text field they move the cursor instead, as they do in any Mac app.
+- <kbd>⌘,</kbd> opens Settings.
+- <kbd>⌘Z</kbd> and <kbd>⇧⌘Z</kbd> undo and redo.
+
+The [keyboard shortcuts](../keyboard-shortcuts/) article lists every one.
+
+## Undo names what it will undo
+
+Every change you make is one step you can undo, and the Edit menu names it: Undo Move Budget, Undo Import from YNAB, Undo Add Transaction. There's no limit on how far back you can go while the budget is open. While you're typing in a field, <kbd>⌘Z</kbd> undoes your typing first, like any text field.
+
+## Sheets and confirmations
+
+When something needs your attention, such as adding a bill, moving money or confirming a delete, it opens as a card over a blurred window. The rest of the window waits until you finish or cancel. <kbd>Esc</kbd> cancels, and <kbd>Return</kbd> presses the highlighted button. Small pickers, like the one for choosing an envelope, open as popovers next to what you clicked instead.
+
+## Banners
+
+A banner across the top of the window tells you about something that affects the whole budget: backups being off until you choose a folder, a bill that's due, a budget that opened read-only, or a budget file that changed on disk. Each banner says what happened and, where there's something to do, has a button for it.
+
+## More than one window
+
+File › New Window (<kbd>⌥⌘N</kbd>) opens another window. Each window keeps its own place, so you can keep a register open in one while you budget in the other. One budget can only be edited in one window at a time, so if you open the same budget twice, the second window opens it read-only.
+
+## Help when you want it
+
+Depending on how you answered "Have you budgeted this way before?" during setup, screens show short explanations under their main parts, small ⓘ buttons next to terms you might not know, or neither. Every control still has a tooltip if you rest the pointer on it. Settings changes the level whenever you like, and the Help menu can replay the budgeting lesson or the Budget screen tour.
