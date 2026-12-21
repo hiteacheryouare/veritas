@@ -468,6 +468,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 		budget.month(month)
 	}
 
+	func budgetMonths(from first: Month, count: Int, today: String) async throws -> [BudgetMonth] {
+		budget.months(from: first, count: count)
+	}
+
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		budget.toBudgetActions(month)
 	}

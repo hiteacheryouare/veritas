@@ -4,20 +4,25 @@ import VeritasDesign
 import VeritasKit
 
 /// One envelope. Clicking Budgeted, Return, or typing a digit opens the amount
-/// field; an overspent envelope's available opens Cover overspending.
+/// field; an overspent envelope's available opens Cover overspending. With
+/// several months on screen, each month is a cell of its own.
 struct EnvelopeRowView: View {
+	/// The focused month's figures, which the menu acts on.
 	let envelope: EnvelopeRow
 	let isIncome: Bool
 	let screen: BudgetScreenModel
 	let dense: Bool
 	let groupID: String
+	var months: [Month] = []
 	@State private var isCovering = false
+	@State private var coveringMonth: Month?
 	@State private var isEditingNote = false
 	@State private var isRenaming = false
 	@State private var removal: BudgetScreenModel.Removal?
 	@State private var isMovingHistory = false
 	@State private var isChoosingEmoji = false
-	@State private var isHoveringBudgeted = false
+	/// The Budgeted figure under the pointer: its month, or the row's own with one month on screen.
+	@State private var hoveredBudget: String?
 	@State private var snaps = 0
 	@State private var goalEditor: TurnIntoGoalModel?
 	@Environment(\.identities) private var identities
@@ -25,6 +30,9 @@ struct EnvelopeRowView: View {
 
 	private var isSelected: Bool { screen.selection == envelope.id }
 	private var field: AmountFieldModel? { screen.editingID == envelope.id ? screen.editing : nil }
+	private var isMultiMonth: Bool { months.count > 1 }
+	@Environment(\.showsDrainBar) private var showsBar
+	@Environment(\.showsSpentColumn) private var showsSpent
 
 	/// The name's identifier carries the emoji, so a UI test can find it while
 	/// VoiceOver reads only the name.
@@ -33,20 +41,56 @@ struct EnvelopeRowView: View {
 	}
 
 	var body: some View {
-		EnvelopeGrid(dense: dense) {
+		presentations(
+			grid
+				.frame(height: dense ? Size.rowDense : isMultiMonth ? MonthsLayout.row : Size.row)
+				.opacity(envelope.hidden ? 0.5 : 1)
+				.onChange(of: screen.barReading(envelope.id)) { old, new in
+					if let old, let new, BarSnap.plays(from: old, to: new) { snaps += 1 }
+				}
+				.background(!isMultiMonth && (isSelected || field != nil) ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
+				.motion(.fast, value: isSelected)
+				.contentShape(.rect)
+				.onTapGesture { screen.selection = envelope.id }
+				.contextMenu { menu }
+		)
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel(isMultiMonth ? envelope.name : Self.spoken(envelope, isIncome: isIncome, format: screen.format))
+		.accessibilityAddTraits(isSelected ? .isSelected : [])
+		.containerIdentifier("envelope.\(envelope.id)")
+	}
+
+	private var name: some View {
+		HStack(spacing: Spacing.s2) {
 			HStack(spacing: Spacing.s2) {
-				HStack(spacing: Spacing.s2) {
-					CategoryEmojiMark(emoji: identities.emoji(forCategory: envelope.id))
-					Text(envelope.name)
-						.lineLimit(1)
-				}
-				.accessibilityElement(children: .ignore)
-				.accessibilityLabel(envelope.name)
-				.accessibilityIdentifier(Self.titleIdentifier(envelope.id, emoji: identities.emoji(forCategory: envelope.id)))
-				if let note = envelope.note {
-					NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
-				}
+				CategoryEmojiMark(emoji: identities.emoji(forCategory: envelope.id))
+				Text(envelope.name)
+					.lineLimit(1)
 			}
+			.accessibilityElement(children: .ignore)
+			.accessibilityLabel(envelope.name)
+			.accessibilityIdentifier(Self.titleIdentifier(envelope.id, emoji: identities.emoji(forCategory: envelope.id)))
+			if let note = envelope.note {
+				NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
+			}
+		}
+	}
+
+	@ViewBuilder private var grid: some View {
+		if isMultiMonth {
+			MonthsGrid(months: months) {
+				name
+			} cell: { month in
+				monthCell(month)
+			}
+		} else {
+			singleGrid
+		}
+	}
+
+	private var singleGrid: some View {
+		EnvelopeGrid(dense: dense) {
+			name
 		} bar: {
 			if let field {
 				EditPreview(field: field, format: screen.format)
@@ -65,83 +109,130 @@ struct EnvelopeRowView: View {
 		} available: {
 			available
 		}
-		.frame(height: dense ? Size.rowDense : Size.row)
-		.opacity(envelope.hidden ? 0.5 : 1)
-		.onChange(of: screen.barReading(envelope.id)) { old, new in
-			if let old, let new, BarSnap.plays(from: old, to: new) { snaps += 1 }
+	}
+
+	/// One month's Budgeted, Spent and Available, the drain bar under them.
+	private func monthCell(_ month: Month) -> some View {
+		let row = screen.envelope(envelope.id, in: month)
+		let cellField = screen.editingMonth == month ? field : nil
+		let isCellSelected = isSelected && screen.month == month
+		return HStack(spacing: Spacing.s2) {
+			if let row {
+				if isIncome {
+					Spacer(minLength: 0)
+				} else {
+					budgetedButton(row.budgeted, month: month, field: cellField)
+						.frame(maxWidth: .infinity, alignment: .trailing)
+					if showsSpent {
+						spentFigure(row.spent)
+							.frame(maxWidth: .infinity, alignment: .trailing)
+					}
+				}
+				availableFigure(row, month: month)
+					.frame(maxWidth: .infinity, alignment: .trailing)
+			}
 		}
-		.background(isSelected || field != nil ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
-		.motion(.fast, value: isSelected)
+		.lineLimit(1)
+		.minimumScaleFactor(0.8)
+		.padding(.horizontal, Spacing.s2)
+		.frame(maxHeight: .infinity)
+		.background(isCellSelected || cellField != nil ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
+		.overlay(alignment: .bottom) {
+			if let row, !isIncome, !dense, showsBar {
+				DrainBar(fill: row.fill, tone: row.tone.design, height: MonthsLayout.bar)
+					.padding(.horizontal, Spacing.s2)
+			}
+		}
+		.environment(\.shownMonth, month)
 		.contentShape(.rect)
-		.onTapGesture { screen.selection = envelope.id }
-		.contextMenu { menu }
-		.popover(isPresented: $isEditingNote, arrowEdge: .trailing) {
-			NotePopover(screen: screen, envelope: envelope)
-		}
-		.popover(isPresented: $isRenaming, arrowEdge: .bottom) {
-			NamePrompt(title: "Rename envelope", action: "Rename", name: envelope.name) { name in
-				await screen.renameEnvelope(envelope.id, to: name)
-			}
-		}
-		.confirmationDialog("Delete \(envelope.name)?", isPresented: Binding(get: { removal == .delete }, set: { if !$0 { removal = nil } })) {
-			Button("Delete", role: .destructive) { Task { await screen.delete(envelope.id) } }
-		} message: {
-			Text("It has no transactions or budget.")
-		}
-		.alert(archiveTitle, isPresented: Binding(get: { isArchive }, set: { if !$0 { removal = nil } })) {
-			Button("Archive") { Task { await screen.archive(envelope.id) } }
-				.keyboardShortcut(.defaultAction)
-			Button("Delete and Move History…", role: .destructive) { isMovingHistory = true }
-			Button("Cancel", role: .cancel) {}
-		} message: {
-			Text(archiveMessage)
-		}
-		.sheet(isPresented: $isChoosingEmoji) {
-			CategoryEmojiSheet(model: screen.emojiEditor(for: envelope.id), name: envelope.name)
-		}
-		.sheet(item: $goalEditor) { TurnIntoGoalSheet(model: $0, name: envelope.name) }
-		.sheet(isPresented: $isMovingHistory) {
-			if case .archive(let transactions, let months, let taxBucket) = archivedHistory {
-				DeleteMovingHistorySheet(screen: screen, envelope: envelope, transactions: transactions, budgetedMonths: months, taxBucket: taxBucket)
-			}
-		}
-		.draggable(BudgetDrag.envelope(envelope.id)) {
-			Text(envelope.name).padding(Spacing.s2)
-		}
-		.dropDestination(for: String.self) { items, _ in
-			guard let item = items.first.flatMap(BudgetDrag.parse), !item.isGroup else { return false }
-			Task { await screen.moveEnvelope(item.id, to: groupID, before: envelope.id) }
-			return true
+		.onTapGesture {
+			screen.focus(month)
+			screen.selection = envelope.id
 		}
 		.accessibilityElement(children: .contain)
-		.accessibilityLabel(Self.spoken(envelope, isIncome: isIncome, format: screen.format))
-		.accessibilityAddTraits(isSelected ? .isSelected : [])
-		.containerIdentifier("envelope.\(envelope.id)")
+		.accessibilityLabel(row.map { "\(BudgetMonthsWords.monthName(month)), \(Self.spoken($0, isIncome: isIncome, format: screen.format))" } ?? "")
+		.accessibilityAddTraits(isCellSelected ? .isSelected : [])
+		.accessibilityIdentifier("envelope.\(envelope.id).\(month.firstDay.prefix(7))")
+	}
+
+	/// The row's popovers, dialogs and sheets, whichever grid it draws.
+	private func presentations(_ content: some View) -> some View {
+		content
+			.popover(isPresented: $isEditingNote, arrowEdge: .trailing) {
+				NotePopover(screen: screen, envelope: envelope)
+			}
+			.popover(isPresented: $isRenaming, arrowEdge: .bottom) {
+				NamePrompt(title: "Rename envelope", action: "Rename", name: envelope.name) { name in
+					await screen.renameEnvelope(envelope.id, to: name)
+				}
+			}
+			.confirmationDialog("Delete \(envelope.name)?", isPresented: Binding(get: { removal == .delete }, set: { if !$0 { removal = nil } })) {
+				Button("Delete", role: .destructive) { Task { await screen.delete(envelope.id) } }
+			} message: {
+				Text("It has no transactions or budget.")
+			}
+			.alert(archiveTitle, isPresented: Binding(get: { isArchive }, set: { if !$0 { removal = nil } })) {
+				Button("Archive") { Task { await screen.archive(envelope.id) } }
+					.keyboardShortcut(.defaultAction)
+				Button("Delete and Move History…", role: .destructive) { isMovingHistory = true }
+				Button("Cancel", role: .cancel) {}
+			} message: {
+				Text(archiveMessage)
+			}
+			.sheet(isPresented: $isChoosingEmoji) {
+				CategoryEmojiSheet(model: screen.emojiEditor(for: envelope.id), name: envelope.name)
+			}
+			.sheet(item: $goalEditor) { TurnIntoGoalSheet(model: $0, name: envelope.name) }
+			.sheet(isPresented: $isMovingHistory) {
+				if case .archive(let transactions, let months, let taxBucket) = archivedHistory {
+					DeleteMovingHistorySheet(screen: screen, envelope: envelope, transactions: transactions, budgetedMonths: months, taxBucket: taxBucket)
+				}
+			}
+			.draggable(BudgetDrag.envelope(envelope.id)) {
+				Text(envelope.name).padding(Spacing.s2)
+			}
+			.dropDestination(for: String.self) { items, _ in
+				guard let item = items.first.flatMap(BudgetDrag.parse), !item.isGroup else { return false }
+				Task { await screen.moveEnvelope(item.id, to: groupID, before: envelope.id) }
+				return true
+			}
 	}
 
 	@ViewBuilder private var budgeted: some View {
-		if let field {
-			VStack(alignment: .trailing, spacing: 2) {
-				AmountTextField(field: field) { exit in
-					switch exit {
-					case .next: Task { await screen.commitEditing(thenMove: 1) }
-					case .previous: Task { await screen.commitEditing(thenMove: -1) }
-					case .done: Task { await screen.commitEditing() }
-					case .cancel: screen.cancelEditing()
-					}
-				}
-				.frame(width: 110, height: 26)
-			}
-		} else if isIncome {
+		if isIncome, field == nil {
 			Color.clear
 		} else {
+			budgetedButton(envelope.budgeted, month: nil, field: field)
+		}
+	}
+
+	private func amountField(_ field: AmountFieldModel) -> some View {
+		AmountTextField(field: field) { exit in
+			switch exit {
+			case .next: Task { await screen.commitEditing(thenMove: 1) }
+			case .previous: Task { await screen.commitEditing(thenMove: -1) }
+			case .done: Task { await screen.commitEditing() }
+			case .cancel: screen.cancelEditing()
+			}
+		}
+	}
+
+	/// The Budgeted figure, a button that opens the field. `month` is `nil` with one month on screen.
+	@ViewBuilder private func budgetedButton(_ amount: Int64, month: Month?, field: AmountFieldModel?) -> some View {
+		if let field {
+			if month == nil {
+				amountField(field).frame(width: 110, height: 26)
+			} else {
+				amountField(field).frame(maxWidth: .infinity).frame(height: 24)
+			}
+		} else {
 			Button {
-				screen.beginEditing(envelope.id)
+				screen.beginEditing(envelope.id, in: month)
 			} label: {
-				Text(screen.format.amount(envelope.budgeted))
+				Text(screen.format.amount(amount))
 					.font(.figures(.body))
-					.rowFigureChange(envelope.budgeted)
-					.foregroundStyle(envelope.budgeted == 0 ? Color(ColorToken.moneyNeutral) : Color.textPrimary)
+					.rowFigureChange(amount)
+					.foregroundStyle(amount == 0 ? Color(ColorToken.moneyNeutral) : Color.textPrimary)
 					.frame(maxWidth: .infinity, alignment: .trailing)
 					.background {
 						RoundedRectangle(cornerRadius: Radius.field)
@@ -149,16 +240,55 @@ struct EnvelopeRowView: View {
 							.overlay { RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.edgeControl) }
 							.padding(.horizontal, -6)
 							.padding(.vertical, -3)
-							.opacity(isHoveringBudgeted && !screen.isReadOnly ? 1 : 0)
+							.opacity(hoveredBudget == Self.budgetKey(month) && !screen.isReadOnly ? 1 : 0)
 					}
 					.contentShape(.rect)
 			}
 			.buttonStyle(.plain)
 			.disabled(screen.isReadOnly)
-			.trackingHover { isHoveringBudgeted = $0 }
-			.motion(.instant, value: isHoveringBudgeted)
-			.accessibilityLabel("Budgeted \(screen.format.amount(envelope.budgeted))")
-			.accessibilityIdentifier("envelope.\(envelope.id).budgeted")
+			.trackingHover { hovering in
+				if hovering {
+					hoveredBudget = Self.budgetKey(month)
+				} else if hoveredBudget == Self.budgetKey(month) {
+					hoveredBudget = nil
+				}
+			}
+			.motion(.instant, value: hoveredBudget)
+			.accessibilityLabel("Budgeted \(screen.format.amount(amount))")
+			.accessibilityIdentifier("envelope.\(envelope.id)\(month.map { ".\($0.firstDay.prefix(7))" } ?? "").budgeted")
+		}
+	}
+
+	private static func budgetKey(_ month: Month?) -> String {
+		month?.firstDay ?? ""
+	}
+
+	private func spentFigure(_ spent: Int64) -> some View {
+		Text(screen.format.amount(-spent))
+			.font(.figures(.body))
+			.rowFigureChange(spent)
+			.foregroundStyle(spent == 0 ? Color(ColorToken.moneyNeutral) : Color.textPrimary)
+	}
+
+	@ViewBuilder private func availableFigure(_ row: EnvelopeRow, month: Month) -> some View {
+		if isIncome {
+			AvailableLabel(amount: row.spent, tone: .income, format: screen.format, showsWord: false)
+		} else if row.tone == .overspent, !screen.isTracking {
+			Button {
+				screen.focus(month)
+				coveringMonth = month
+			} label: {
+				AvailableLabel(amount: row.available, tone: .overspent, format: screen.format, showsWord: false)
+			}
+			.buttonStyle(.plain)
+			.disabled(screen.isReadOnly)
+			.help("Cover overspending")
+			.popover(isPresented: Binding(get: { coveringMonth == month }, set: { if !$0 { coveringMonth = nil } }), arrowEdge: .bottom) {
+				CoverPopover(screen: screen, envelope: row)
+			}
+			.accessibilityIdentifier("envelope.\(envelope.id).\(month.firstDay.prefix(7)).cover")
+		} else {
+			AvailableLabel(amount: row.available, tone: row.tone.design, format: screen.format, showsWord: false)
 		}
 	}
 
@@ -189,8 +319,10 @@ struct EnvelopeRowView: View {
 				.disabled(screen.isReadOnly)
 			if !screen.isTracking {
 				if envelope.tone == .overspent {
-					Button("Cover Overspending…") { isCovering = true }
-						.disabled(screen.isReadOnly)
+					Button("Cover Overspending…") {
+						if isMultiMonth { coveringMonth = screen.month } else { isCovering = true }
+					}
+					.disabled(screen.isReadOnly)
 				}
 				Toggle("Roll Over Overspending", isOn: Binding(get: { envelope.carryover }, set: { value in
 					Task { await screen.setCarryover(envelope.id, value) }

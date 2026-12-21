@@ -65,6 +65,11 @@ enum LaunchEnvironment {
 		for (key, value) in arguments where AppPreferences.keyPrefixes.contains(where: key.hasPrefix) {
 			defaults.set(value, forKey: key)
 		}
+		// UI tests were written against one month on screen. A journey through
+		// several passes `-budget.monthCount` itself, 0 for Auto.
+		if arguments[BudgetMonthCount.key] == nil {
+			BudgetMonthCount.choose(1, defaults: defaults)
+		}
 		AppPreferences.store = defaults
 		#endif
 	}
