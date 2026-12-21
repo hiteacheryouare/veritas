@@ -21,6 +21,7 @@ struct EnvelopeRowView: View {
 	@State private var isChoosingEmoji = false
 	@State private var isHoveringBudgeted = false
 	@State private var snaps = 0
+	@AppStorage(Celebrations.monthCoveredKey, store: AppPreferences.store) private var glowsWhenCovered = true
 	@State private var goalEditor: TurnIntoGoalModel?
 	@Environment(\.identities) private var identities
 	@Environment(ToastCenter.self) private var toasts: ToastCenter?
@@ -76,7 +77,7 @@ struct EnvelopeRowView: View {
 		.frame(height: dense ? Size.rowDense : Size.row)
 		.opacity(envelope.hidden ? 0.5 : 1)
 		.onChange(of: screen.barReading(envelope.id)) { old, new in
-			if let old, let new, BarSnap.plays(from: old, to: new) { snaps += 1 }
+			if glowsWhenCovered, let old, let new, BarSnap.plays(from: old, to: new) { snaps += 1 }
 		}
 		.background(isSelected || field != nil ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
 		.motion(.fast, value: isSelected)

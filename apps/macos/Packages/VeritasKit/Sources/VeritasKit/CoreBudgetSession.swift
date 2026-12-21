@@ -834,6 +834,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.bills(today: today) }
 	}
 
+	func budgetAge(today: String) async throws -> UInt32? {
+		let session = session
+		return try await gated { try session.budgetAge(today: today) }
+	}
+
 	func bill(_ id: String, today: String) async throws -> BillDetail {
 		let session = session
 		return try await gated { try session.bill(billId: id, today: today) }

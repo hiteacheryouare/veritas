@@ -1,0 +1,133 @@
+import Foundation
+import Testing
+@testable import VeritasKit
+
+/// The seasonal layers' dates (design/system.md §9): real dates in the
+/// person's time zone, and a pretend date that never reaches the budget.
+struct SeasonalTests {
+	private func calendar(_ zone: String) -> Calendar {
+		var calendar = Calendar(identifier: .gregorian)
+		calendar.timeZone = TimeZone(identifier: zone)!
+		return calendar
+	}
+
+	private func at(_ text: String, _ zone: String = "America/New_York") -> Date {
+		let parts = text.split(whereSeparator: { "-T:".contains($0) }).map { Int($0)! }
+		return calendar(zone).date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: parts[3], minute: parts[4]))!
+	}
+
+	private func layers(_ text: String, _ zone: String = "America/New_York", age: UInt32? = nil) -> Set<SeasonalLayer> {
+		SeasonalCalendar.layers(at: at(text, zone), calendar: calendar(zone), budgetAge: age)
+	}
+
+	@Test func snowFallsAllOfDecemberAndNoOtherMonth() {
+		#expect(layers("2026-11-30T23:59") == [])
+		#expect(layers("2026-12-01T00:00").contains(.snow))
+		#expect(layers("2026-12-31T12:00").contains(.snow))
+		#expect(!layers("2027-01-01T12:00").contains(.snow))
+	}
+
+	@Test func theNewYearRunsFromSixOnNewYearsEveToTheEndOfNewYearsDay() {
+		#expect(!layers("2026-12-31T17:59").contains(.newYear))
+		#expect(layers("2026-12-31T18:00").contains(.newYear))
+		#expect(layers("2027-01-01T23:59").contains(.newYear))
+		#expect(!layers("2027-01-02T00:00").contains(.newYear))
+	}
+
+	@Test func leavesFallMondayToSundayOfUSThanksgivingWeek() {
+		#expect(SeasonalCalendar.thanksgiving(year: 2026, calendar: calendar("America/New_York")) == 26)
+		#expect(SeasonalCalendar.thanksgiving(year: 2027, calendar: calendar("America/New_York")) == 25)
+		#expect(!layers("2026-11-22T12:00").contains(.autumnLeaves))
+		#expect(layers("2026-11-23T00:00").contains(.autumnLeaves))
+		#expect(layers("2026-11-29T23:59").contains(.autumnLeaves))
+		#expect(!layers("2026-11-30T00:00").contains(.autumnLeaves))
+	}
+
+	@Test func halloweenIsOneDay() {
+		#expect(!layers("2026-10-30T23:59").contains(.halloween))
+		#expect(layers("2026-10-31T00:00") == [.halloween])
+		#expect(!layers("2026-11-01T00:00").contains(.halloween))
+	}
+
+	@Test func theBirthdayIsWhateverTheCoreSays() {
+		#expect(layers("2026-06-12T12:00", age: 1) == [.budgetBirthday])
+		#expect(layers("2026-06-12T12:00", age: nil) == [])
+		#expect(layers("2026-06-12T12:00", age: 0) == [])
+	}
+
+	@Test func theSameMomentReadsInThePersonsOwnTimeZone() {
+		let moment = at("2026-12-01T03:00", "UTC")
+		#expect(!SeasonalCalendar.layers(at: moment, calendar: calendar("America/New_York"), budgetAge: nil).contains(.snow))
+		#expect(SeasonalCalendar.layers(at: moment, calendar: calendar("Europe/London"), budgetAge: nil).contains(.snow))
+		let eve = at("2026-12-31T20:00", "UTC")
+		#expect(SeasonalCalendar.layers(at: eve, calendar: calendar("Europe/London"), budgetAge: nil).contains(.newYear))
+		#expect(!SeasonalCalendar.layers(at: eve, calendar: calendar("America/Los_Angeles"), budgetAge: nil).contains(.newYear))
+	}
+
+	@Test func snowStartsOffInTheSouthernHemisphereAndASwitchWins() {
+		let defaults = InMemoryDefaults()
+		#expect(!SeasonalSettings.isOn(.snow, in: defaults, region: "AU"))
+		#expect(!SeasonalSettings.isOn(.snow, in: defaults, region: "ar"))
+		#expect(SeasonalSettings.isOn(.snow, in: defaults, region: "US"))
+		#expect(SeasonalSettings.isOn(.halloween, in: defaults, region: "AU"))
+		defaults.set(true, forKey: SeasonalLayer.snow.storageKey)
+		#expect(SeasonalSettings.isOn(.snow, in: defaults, region: "AU"))
+	}
+
+	@Test func theMasterSwitchTurnsEveryLayerOff() {
+		let defaults = InMemoryDefaults()
+		defaults.set(false, forKey: SeasonalSettings.enabledKey)
+		let state = SeasonalState.resolve(now: at("2026-12-31T20:00"), calendar: calendar("America/New_York"), budgetAge: 1, defaults: defaults, argument: nil, region: "US")
+		#expect(state == .none)
+	}
+
+	@Test func oneLayerSwitchedOffLeavesTheOthers() {
+		let defaults = InMemoryDefaults()
+		defaults.set(false, forKey: SeasonalLayer.snow.storageKey)
+		let state = SeasonalState.resolve(now: at("2026-12-31T20:00"), calendar: calendar("America/New_York"), budgetAge: nil, defaults: defaults, argument: nil, region: "US")
+		#expect(state.layers == [.newYear])
+	}
+
+	@Test(arguments: [
+		(PretendDay.december, SeasonalLayer.snow),
+		(.newYearsEve, .newYear),
+		(.newYearsDay, .newYear),
+		(.thanksgivingWeek, .autumnLeaves),
+		(.halloween, .halloween),
+		(.budgetBirthday, .budgetBirthday)
+	])
+	func pretendShowsItsLayerOnAnyDay(pretend: PretendDay, layer: SeasonalLayer) {
+		let defaults = InMemoryDefaults()
+		defaults.set(pretend.rawValue, forKey: PretendDay.storageKey)
+		let state = SeasonalState.resolve(now: at("2026-07-04T12:00"), calendar: calendar("America/New_York"), budgetAge: nil, defaults: defaults, argument: nil, region: "US")
+		#expect(state.layers.contains(layer))
+	}
+
+	@Test func aPretendBirthdaySaysOneYearOld() {
+		let defaults = InMemoryDefaults()
+		defaults.set(PretendDay.budgetBirthday.rawValue, forKey: PretendDay.storageKey)
+		let state = SeasonalState.resolve(now: at("2026-07-04T12:00"), calendar: calendar("America/New_York"), budgetAge: nil, defaults: defaults, argument: nil, region: "US")
+		#expect(state.budgetAge == 1)
+		#expect(SeasonalWords.birthday(1) == "One year old today")
+		#expect(SeasonalWords.birthday(3) == "3 years old today")
+	}
+
+	@Test func theLaunchArgumentWinsOverTheSetting() {
+		let defaults = InMemoryDefaults()
+		defaults.set(PretendDay.halloween.rawValue, forKey: PretendDay.storageKey)
+		let state = SeasonalState.resolve(now: at("2026-07-04T12:00"), calendar: calendar("America/New_York"), budgetAge: nil, defaults: defaults, argument: "2026-12-24", region: "US")
+		#expect(state.layers == [.snow])
+	}
+
+	/// "Pretend it's" and -VeritasPretendDate move the layers' clock only.
+	@Test func pretendingNeverMovesTheBudgetsToday() {
+		let defaults = InMemoryDefaults()
+		defaults.set(PretendDay.newYearsDay.rawValue, forKey: PretendDay.storageKey)
+		AppClock.$override.withValue(AppClock(day: "2026-07-04")) {
+			let state = SeasonalState.resolve(budgetAge: nil, defaults: defaults, argument: "2026-12-24", region: "US")
+			#expect(state.layers.contains(.snow))
+			#expect(WorkspaceModel.today() == "2026-07-04")
+			#expect(CivilDate.month(AppClock.shared.now) == CivilDate.month(CivilDate.date("2026-07-04")!))
+		}
+	}
+}
