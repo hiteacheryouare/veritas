@@ -247,6 +247,49 @@ struct MultiMonthRealUseTests {
 		}
 	}
 
+	/// A cell's menu rolls over in its own month without moving the focus; the
+	/// row's More menu and Move budget act on the focused month, which stays
+	/// put when the count changes.
+	@Test func rollingOverAndMovingBudgetAcrossColumnsMatchSingleMonthsFromDisk() async throws {
+		try await onDecember15 { budget in
+			let screen = await screen(budget, on: F.december, fitting: 6)
+			#expect(screen.months == [F.october, F.november, F.december, Self.january, Self.february, Self.march])
+			screen.beginEditing(F.groceries, in: F.october)
+			screen.editing?.type("0")
+			await screen.commitEditing()
+			screen.focus(F.december)
+			let october = try screen.sheets[0].row(F.groceries)
+			try #require(october.available < 0, "October's groceries are overspent: \(october.available)")
+			try #require(!october.carryover)
+			let septemberFlag = try await budget.monthFromDisk(F.september).row(F.groceries).carryover
+
+			await screen.setCarryover(F.groceries, true, in: F.october)
+			#expect(screen.month == F.december, "the October cell's menu leaves December focused")
+			for sheet in screen.sheets {
+				#expect(try sheet.row(F.groceries).carryover, "\(sheet.month) rolls over from October on")
+			}
+			#expect(try await budget.monthFromDisk(F.september).row(F.groceries).carryover == septemberFlag, "September keeps its own flag")
+			let november = try screen.sheets[1].row(F.groceries)
+			let rolled = try screen.sheets[0].row(F.groceries).available
+			#expect(november.available == rolled + november.budgeted + november.spent, "November starts from October's overspending")
+			try await expectColumnsMatchDisk(screen, budget, "after rolling over in October")
+
+			screen.focus(F.october)
+			let toBudget = screen.sheets.map(\.toBudget)
+			#expect(await screen.moveBudget(amount: 1_000, from: F.household, to: F.groceries))
+			#expect(try screen.sheets[0].row(F.groceries).available == rolled + 1_000, "Move budget wrote to October, the focused month")
+			#expect(screen.sheets[0].toBudget == toBudget[0], "moving budget isn't income")
+			try await expectColumnsMatchDisk(screen, budget, "after moving budget in October")
+
+			await screen.chooseMonthCount(2)
+			#expect(screen.months.contains(F.october) && screen.month == F.october, "a new count keeps October in view and focused: \(screen.months)")
+			await screen.setCarryover(F.groceries, false)
+			#expect(try await budget.monthFromDisk(F.october).row(F.groceries).carryover == false, "the More menu's rollover acts on October")
+			#expect(try await budget.monthFromDisk(Self.march).row(F.groceries).carryover == false, "and on every month after it")
+			try await expectColumnsMatchDisk(screen, budget, "after turning rollover off from the More menu")
+		}
+	}
+
 	@Test func theChosenCountIsReadBackTheWayLaunchArgumentsAndRelaunchesWriteIt() async throws {
 		let suite = "veritas-cowboy-month-count-\(UUID().uuidString)"
 		let defaults = try #require(UserDefaults(suiteName: suite))

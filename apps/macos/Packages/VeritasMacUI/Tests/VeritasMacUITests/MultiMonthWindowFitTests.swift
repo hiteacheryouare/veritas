@@ -30,13 +30,22 @@ struct MultiMonthWindowFitTests {
 		}
 	}
 
+	/// ToolbarFitTests checks 1200; the default window is 1280. Both have the
+	/// Magic Money wand and, with Auto, several months on the page.
+	@Test(arguments: [1200.0, 1280.0])
+	func theBudgetToolbarFitsWithTheWand(width: Double) async throws {
+		let toolbar = try await ToolbarProbe.toolbar(on: .screen(.budget), width: width)
+		#expect(toolbar.hidden.isEmpty, "in the » menu at \(width): \(toolbar.hidden)")
+		#expect(toolbar.labels.contains(MagicMoneyWords.title))
+	}
+
 	/// Pre-existing on dev at 8d066512, measured with the same probe: the
 	/// single-month Budget page needs 927 points, so the minimum window grows
 	/// (Bills needs 989). Recorded so a fix shows up here.
 	@Test func theBudgetPageFitsTheMinimumWindow() async throws {
 		let shown = try await MonthsWindowProbe.monthCount(width: 900, height: 560)
 		withKnownIssue("the Budget page widens a 900 window to 927") {
-			#expect(shown.width == 900)
+			#expect(shown.width == 900, "the window settled at \(shown.width)")
 		}
 	}
 }

@@ -472,6 +472,181 @@ fn an_edit_in_the_third_column_reaches_every_later_column_and_undo_puts_them_bac
 	);
 }
 
+fn carryover(sheet: &BudgetMonth, id: &str) -> bool {
+	row(sheet, id).carryover
+}
+
+/// Each step must leave every column equal to its single-month read and to
+/// what Actual computes, so this checks both after every one.
+fn expect_window(
+	session: &Session,
+	scratch: &Scratch,
+	first: Month,
+	label: &str,
+) -> Vec<BudgetMonth> {
+	let shown = window(session, first, 6);
+	expect_singles(session, &shown);
+	if let Some(oracle) = oracle() {
+		let actual = actual_months(&oracle, session, scratch, label);
+		assert_eq!(
+			expect_actual(&shown, &actual),
+			6,
+			"{label}: Actual has all six months"
+		);
+	}
+	shown
+}
+
+#[test]
+fn move_budget_rollover_and_cover_in_december_reach_every_later_column_as_actual_computes() {
+	let scratch = Scratch::new("cross");
+	let session = import(&scratch, "all-features");
+	overspent_december(&session);
+	let first = ym(2026, 11);
+	let december = ym(2026, 12);
+	let january = ym(2027, 1);
+	let before = expect_window(&session, &scratch, first, "before");
+	assert_eq!(
+		before
+			.iter()
+			.map(|sheet| key(sheet.month))
+			.collect::<Vec<_>>(),
+		[
+			"2026-11", "2026-12", "2027-01", "2027-02", "2027-03", "2027-04"
+		]
+	);
+	let groceries_december = row(&before[1], GROCERIES).available;
+	assert!(
+		groceries_december < 0,
+		"December's groceries start overspent"
+	);
+	assert!(!carryover(&before[1], GROCERIES));
+
+	perform(
+		&session,
+		Command::MoveBudget {
+			month: december,
+			amount: 10_000,
+			from_category_id: Some(HOUSEHOLD.to_owned()),
+			to_category_id: Some(GROCERIES.to_owned()),
+		},
+	);
+	let moved = expect_window(&session, &scratch, first, "moved");
+	assert_eq!(moved[0], before[0], "November doesn't change");
+	assert_eq!(
+		row(&moved[1], GROCERIES).available,
+		groceries_december + 10_000
+	);
+	assert_eq!(
+		row(&moved[1], HOUSEHOLD).available,
+		row(&before[1], HOUSEHOLD).available - 10_000
+	);
+	assert_eq!(
+		moved[1].to_budget, before[1].to_budget,
+		"moving budget isn't income"
+	);
+	assert_eq!(moved[1].budgeted, before[1].budgeted);
+
+	perform(
+		&session,
+		Command::SetCarryover {
+			month: december,
+			category_id: GROCERIES.to_owned(),
+			carryover: true,
+		},
+	);
+	let rolled = expect_window(&session, &scratch, first, "rolled");
+	assert!(
+		!carryover(&rolled[0], GROCERIES),
+		"November keeps its own flag"
+	);
+	for sheet in &rolled[1..] {
+		assert!(
+			carryover(sheet, GROCERIES),
+			"{}: rolling over from December holds in every later month",
+			key(sheet.month)
+		);
+	}
+	let groceries_rolled = row(&rolled[1], GROCERIES).available;
+	assert_eq!(
+		row(&rolled[2], GROCERIES).available,
+		groceries_rolled + row(&rolled[2], GROCERIES).budgeted + row(&rolled[2], GROCERIES).spent,
+		"January's groceries start from December's overspending"
+	);
+	assert_eq!(
+		rolled[2].overspent_last_month,
+		moved[2].overspent_last_month - groceries_rolled,
+		"and it no longer comes out of January's To Budget"
+	);
+
+	perform(
+		&session,
+		Command::SetCarryover {
+			month: january,
+			category_id: DINING_OUT.to_owned(),
+			carryover: false,
+		},
+	);
+	let stopped = expect_window(&session, &scratch, first, "stopped");
+	assert!(
+		carryover(&stopped[1], DINING_OUT),
+		"turning rollover off in January leaves December rolling into it"
+	);
+	assert_eq!(
+		row(&stopped[2], DINING_OUT).available,
+		row(&rolled[2], DINING_OUT).available
+	);
+	for sheet in &stopped[2..] {
+		assert!(
+			!carryover(sheet, DINING_OUT),
+			"{}: off from January on",
+			key(sheet.month)
+		);
+	}
+
+	perform(
+		&session,
+		Command::CoverOverspending {
+			month: december,
+			category_id: GROCERIES.to_owned(),
+			from_category_id: None,
+			amount: None,
+		},
+	);
+	let covered = expect_window(&session, &scratch, first, "covered");
+	assert_eq!(
+		row(&covered[1], GROCERIES).available,
+		0,
+		"December's groceries are covered"
+	);
+	assert_eq!(
+		covered[1].to_budget,
+		stopped[1].to_budget + groceries_rolled
+	);
+	assert_eq!(
+		row(&covered[2], GROCERIES).available,
+		row(&stopped[2], GROCERIES).available - groceries_rolled,
+		"January no longer starts in the hole"
+	);
+
+	for _ in 0..4 {
+		session.undo().unwrap();
+	}
+	assert_eq!(
+		window(&session, first, 6),
+		before,
+		"four undos restore every column"
+	);
+	for _ in 0..4 {
+		session.redo().unwrap();
+	}
+	assert_eq!(
+		window(&session, first, 6),
+		covered,
+		"four redos bring every step back"
+	);
+}
+
 #[test]
 fn every_window_is_the_run_of_single_months_it_covers() {
 	let scratch = Scratch::new("sweep");
