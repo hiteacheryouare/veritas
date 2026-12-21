@@ -112,7 +112,7 @@ final class WrappedJourneyTests: XCTestCase {
 		XCTAssertTrue(waitUntil { card.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '$84,210.00' OR value CONTAINS '$84,210.00'")).firstMatch.exists })
 		attachScreenshot(of: app, named: "wrapped-share-shown")
 		app.buttons["wrapped.share.save"].click()
-		let panel = app.sheets.element(boundBy: 1)
+		let panel = app.sheets.firstMatch
 		XCTAssertTrue(panel.waitForExistence(timeout: 10), "the save panel")
 		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026 in and out with amounts.png")
 		panel.buttons["Cancel"].click()
@@ -129,7 +129,7 @@ final class WrappedJourneyTests: XCTestCase {
 		XCTAssertEqual(app.switches["wrapped.pdf.names"].value as? Int, 1, "names start on")
 		attachScreenshot(of: app, named: "wrapped-pdf-choice")
 		app.buttons["wrapped.pdf.save"].click()
-		let panel = app.sheets.element(boundBy: 1)
+		let panel = app.sheets.firstMatch
 		XCTAssertTrue(panel.waitForExistence(timeout: 10), "the save panel opens over the choice")
 		XCTAssertEqual(panel.textFields["saveAsNameTextField"].value as? String, "Wrapped 2026.pdf")
 		panel.buttons["Cancel"].click()

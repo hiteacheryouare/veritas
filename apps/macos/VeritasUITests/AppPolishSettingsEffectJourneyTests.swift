@@ -76,7 +76,7 @@ final class AppPolishSettingsEffectJourneyTests: XCTestCase {
 		field.typeText("share with\r")
 		let preview = app.descendants(matching: .any)["shareWithAI.preview"]
 		XCTAssertTrue(preview.waitForExistence(timeout: 5))
-		let explainer = app.sheets.descendants(matching: .any)["explainer"].firstMatch
+		let explainer = app.takeover.descendants(matching: .any)["explainer"].firstMatch
 		XCTAssertTrue(explainer.waitForExistence(timeout: 5), "Share with an AI says nothing is sent from here")
 	}
 }
