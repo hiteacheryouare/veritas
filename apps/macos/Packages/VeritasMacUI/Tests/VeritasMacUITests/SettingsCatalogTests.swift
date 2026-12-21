@@ -25,7 +25,7 @@ struct SettingsCatalogTests {
 
 	@Test func aGroupNameOpensTheGroup() {
 		let results = SettingsCatalog.search("import export", groups: SettingsGroup.allCases)
-		#expect(results.first == SettingsResult(group: .importExport, title: "Import & Export", target: nil))
+		#expect(results.first == SettingsResult(group: .importExport, title: "Import & export", target: nil))
 	}
 
 	@Test func wordsMatchAtTheirStartSoAIDoesNotFindDaily() {

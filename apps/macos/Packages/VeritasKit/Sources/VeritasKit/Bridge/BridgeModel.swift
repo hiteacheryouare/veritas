@@ -96,7 +96,7 @@ public final class BridgeModel {
 
 	/// Why the toggle is unavailable, or `nil` when it isn't.
 	public var unavailableReason: String? {
-		if budgetId == nil { return "Save this budget first. AI apps find it by its saved id." }
+		if budgetId == nil { return "Save this budget first, so AI apps can find it." }
 		if root == nil { return "This copy of Veritas can't share a folder with AI apps." }
 		return nil
 	}
@@ -370,10 +370,10 @@ public final class BridgeModel {
 		defaults.set(data, forKey: Self.choicesKey(budgetId))
 	}
 
-	static let readOnlyProblem = "AI apps can't use this budget while it is read-only."
+	static let readOnlyProblem = "AI apps can't use this budget while it's read-only."
 	static let sharedElsewhereProblem = "Another Veritas window is sharing this budget with AI apps."
 	static let blockedProblem = "AI apps can't reach this budget right now because macOS blocked the shared folder."
-	static let occupiedProblem = "AI apps can't reach this budget because a file is where its folder goes, in Application Support › Veritas Bridge › bridge. Move that file, then turn sharing on again."
+	static let occupiedProblem = "AI apps can't reach this budget because a file is where its folder goes, in Application Support › Veritas Bridge › bridge. Move that file, then turn access back on."
 	static let unreachableProblem = "AI apps can't reach this budget right now because we couldn't set up its folder in Application Support › Veritas Bridge."
 
 	public nonisolated static func onKey(_ budgetId: String) -> String { "ai.bridge.\(budgetId).on" }

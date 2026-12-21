@@ -13,7 +13,7 @@ struct BackupSettingsView: View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			backups
 			HStack {
-				Button("Back up now", action: backUpNow)
+				Button("Back Up Now", action: backUpNow)
 					.disabled(settings.folderState.url == nil || settings.isBackingUp)
 					.accessibilityIdentifier("settings.backUpNow")
 				if settings.isBackingUp {
@@ -55,7 +55,7 @@ struct BackupSettingsView: View {
 					Button("Choose…", action: chooseOwnFolder)
 						.accessibilityIdentifier("settings.chooseBackupFolder")
 					if settings.hasOwnFolder {
-						Button("Use default") { Task { await settings.chooseBackupFolder(nil) } }
+						Button("Use Default") { Task { await settings.chooseBackupFolder(nil) } }
 							.accessibilityIdentifier("settings.useDefaultBackupFolder")
 					}
 				}

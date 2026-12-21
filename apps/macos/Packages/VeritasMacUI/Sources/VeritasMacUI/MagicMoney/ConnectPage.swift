@@ -52,7 +52,7 @@ struct ConnectPage: View {
 	private var snapshotCard: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			heading(MagicMoneyWords.snapshotTitle, line: MagicMoneyWords.snapshotLine)
-			Explainer("This is plain text you paste into an AI yourself. Nothing is sent from here.")
+			Explainer("The snapshot is plain text, and it holds only what you choose below.")
 			SnapshotChoicesForm(choices: $snapshot.choices, names: snapshot.names, identifierPrefix: "shareWithAI")
 			if let problem = snapshot.problem {
 				ProblemNote(text: problem)

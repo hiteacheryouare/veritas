@@ -108,7 +108,7 @@ struct BridgeReadOnlyTransitionTests {
 		#expect(presenceIsFree(folder), "then the lock is released for another window")
 		#expect(!viewExists(folder), "and AI apps have no view to read")
 		#expect(model.isOn)
-		#expect(model.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(model.problem == "AI apps can't use this budget while it's read-only.")
 	}
 
 	@Test func anIngestInFlightFinishesBeforeTheLockIsReleased() async throws {
@@ -199,7 +199,7 @@ struct BridgeReadOnlyTransitionTests {
 		await model.takeInInbox()
 		#expect(told == [.openElsewhere])
 		#expect(!model.isEngaged)
-		#expect(model.problem == "AI apps can't use this budget while it is read-only.")
+		#expect(model.problem == "AI apps can't use this budget while it's read-only.")
 		#expect(presenceIsFree(folder))
 		#expect(!viewExists(folder))
 

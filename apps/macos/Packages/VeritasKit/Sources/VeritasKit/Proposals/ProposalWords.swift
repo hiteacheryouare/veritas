@@ -73,7 +73,7 @@ public enum ProposalWords {
 	}
 
 	public static func closest(_ names: [String]) -> String {
-		"Closest: " + names.joined(separator: ", ")
+		"Closest matches: " + names.joined(separator: ", ")
 	}
 
 	public static func received(_ summary: ProposalSummary) -> String? {
