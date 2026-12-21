@@ -60,6 +60,8 @@ private struct KindButton: View {
 	let kind: VeritasButtonStyle.Kind
 	let configuration: PrimitiveButtonStyleConfiguration
 	@Environment(\.rendersOffscreen) private var rendersOffscreen
+	/// An inactive window drops the prominent glass tint, so its label goes back to ordinary ink.
+	@Environment(\.appearsActive) private var appearsActive
 
 	var body: some View {
 		if !rendersOffscreen || kind == .ghost || kind == .icon {
@@ -76,13 +78,13 @@ private struct KindButton: View {
 			Button(configuration)
 				.buttonStyle(.glassProminent)
 				.tint(Color.accentFill)
-				.foregroundStyle(.textOnAccent)
+				.foregroundStyle(appearsActive ? Color.textOnAccent : .textPrimary)
 				.fontWeight(.semibold)
 		case .destructiveProminent:
 			Button(configuration)
 				.buttonStyle(.glassProminent)
 				.tint(Color.tone(.danger, .fill))
-				.foregroundStyle(Color.tone(.danger, .onFill))
+				.foregroundStyle(appearsActive ? Color.tone(.danger, .onFill) : .danger)
 				.fontWeight(.semibold)
 		case .secondary:
 			Button(configuration)
