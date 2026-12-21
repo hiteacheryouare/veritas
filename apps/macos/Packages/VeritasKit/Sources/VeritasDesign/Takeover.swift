@@ -364,8 +364,12 @@ private struct TakeoverLayer: View {
 		values.colorScheme = colorScheme
 		values.dismissTakeover = TakeoverDismissAction { close() }
 		values.isEnabled = isTop
-		values.takeoverMaxHeight = maxHeight
+		values.takeoverMaxHeight = height ?? maxHeight
 		return values
+	}
+
+	private var height: CGFloat? {
+		entry.size == .large ? min(Size.dialogLargeHeight, maxHeight) : nil
 	}
 
 	private var card: some View {
@@ -375,7 +379,7 @@ private struct TakeoverLayer: View {
 			.onPreferenceChange(UnsavedEditsKey.self) { center.setHasUnsavedEdits($0, for: entry.id) }
 			.onPreferenceChange(CloseActionKey.self) { center.setCloseAction($0, for: entry.id) }
 			.frame(width: entry.size.width)
-			.frame(height: entry.size == .large ? min(Size.dialogLargeHeight, maxHeight) : nil)
+			.frame(height: height)
 			.fixedSize(horizontal: false, vertical: entry.size != .large)
 			.background(.surfaceRaised, in: .rect(cornerRadius: Radius.dialog))
 			.clipShape(.rect(cornerRadius: Radius.dialog))
