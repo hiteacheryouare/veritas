@@ -126,7 +126,7 @@ struct ImportDialogKeyTests {
 			try #require(await window.until { model.canCreate })
 			await window.press(.return)
 
-			#expect(await window.until(20) { workspace.phase == .open && workspace.ynabImport == nil }, "Return creates the budget: \(String(describing: model.problem))")
+			#expect(await window.until { workspace.phase == .open && workspace.ynabImport == nil }, "Return creates the budget: \(String(describing: model.problem))")
 			#expect(window.center.entries.isEmpty)
 			let accounts = try #require(await workspace.report { try await $0.accounts() }).accounts.map(\.name)
 			#expect(Set(accounts) == ["Checking", "Savings"], "\(accounts)")

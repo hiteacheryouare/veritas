@@ -52,7 +52,7 @@ struct TakeoverFormEditsTests {
 
 			window.center.closeFromOutside(try #require(window.center.entries.last))
 
-			#expect(await window.until(2) { window.center.entries.isEmpty }, "nothing was typed, so the click closes it")
+			#expect(await window.until { window.center.entries.isEmpty }, "nothing was typed, so the click closes it")
 		}
 	}
 
@@ -85,7 +85,7 @@ struct TakeoverFormEditsTests {
 
 			window.center.closeFromOutside(try #require(window.center.entries.last))
 
-			#expect(await window.until(2) { window.center.entries.isEmpty })
+			#expect(await window.until { window.center.entries.isEmpty })
 		}
 	}
 
@@ -127,7 +127,7 @@ struct TakeoverFormEditsTests {
 
 			window.center.closeFromOutside(try #require(window.center.entries.last))
 
-			let closed = await window.until(2) { window.center.entries.isEmpty }
+			let closed = await window.until { window.center.entries.isEmpty }
 			#expect(closed, "nothing was typed, so the click closes it")
 		}
 	}
@@ -145,7 +145,7 @@ struct TakeoverFormEditsTests {
 
 			window.center.closeFromOutside(try #require(window.center.entries.last))
 
-			#expect(await window.until(2) { window.center.entries.isEmpty })
+			#expect(await window.until { window.center.entries.isEmpty })
 		}
 	}
 
@@ -188,7 +188,7 @@ struct TakeoverFormEditsTests {
 
 			window.center.closeFromOutside(try #require(window.center.entries.last))
 
-			#expect(await window.until(2) { window.center.entries.isEmpty })
+			#expect(await window.until { window.center.entries.isEmpty })
 		}
 	}
 
