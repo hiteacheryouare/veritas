@@ -1,9 +1,14 @@
-# FFI surface (contract v67)
+# FFI surface (contract v68)
 
 `veritas-ffi` is the only crate the apps link. It exports with UniFFI proc macros, and `cargo xtask bindings` generates the Swift module `VeritasCore`, with its C module `VeritasCoreFFI`, into `apps/macos/Packages/VeritasKit`. Swift never sees SQL, Actual column names or business rules (PLAN §6.1, Appendix C).
 
 ## Changelog
 
+<!-- v68 begin (round 2: onboarding, Wrapped and delight, ws/onboarding-wrapped-delight). Built on v67. -->
+- **v68:** Additive.
+  - `Command.createPaycheckBill(amount:cadence:accountId:)` makes onboarding's paycheck answer one expected income bill, "Paycheck", About `amount` in Wages, no payee, waiting for Paid (docs/finance/bills.md BL-5). It writes nothing when the cadence is `varies`, the account isn't a live open on-budget one, there's no income envelope, or a "Paycheck" bill exists. An amount of 0 or less is `Invalid`, "Enter one amount more than zero." Undo names it Add bill. Onboarding no longer sends `setTypicalDeposit`.
+  - `budgetAge(today:) throws -> UInt32?` is `n` when `today` is the budget's `n`th birthday, counted from its first transaction that isn't a starting balance (docs/finance/celebrations.md CEL-2), else `nil`.
+<!-- v68 end -->
 <!-- v67 begin (round 2 chunk B: Magic Money, ws/magic-money). Built on v66. -->
 - **v67:** Additive.
   - `registerBalanceHistory(scope:from:to:) throws -> BalanceHistory` charts a combined register (ST-12.8).

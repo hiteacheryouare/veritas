@@ -134,7 +134,7 @@ impl Command {
 			Command::SetPayeeLearnCategories { learn: true, .. } => UndoName::LearnEnvelope,
 			Command::SetPayeeLearnCategories { learn: false, .. } => UndoName::StopLearningEnvelope,
 
-			Command::CreateBill { .. } => UndoName::AddBill,
+			Command::CreateBill { .. } | Command::CreatePaycheckBill { .. } => UndoName::AddBill,
 			Command::EditBill { .. } => UndoName::EditBill,
 			Command::PauseBill { .. } => UndoName::PauseBill,
 			Command::EndBill { .. } => UndoName::EndBill,

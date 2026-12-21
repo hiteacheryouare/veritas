@@ -622,6 +622,16 @@ pub enum Command {
 	SetTypicalDeposit {
 		deposit: Option<crate::typical_deposit::TypicalDepositInput>,
 	},
+	/// v68. Onboarding's paycheck answer as one expected income bill
+	/// (docs/finance/bills.md BL-5): "Paycheck", About `amount` in Wages,
+	/// waiting for Paid. Writes nothing when the cadence varies, the account
+	/// isn't a live open on-budget one, or a "Paycheck" bill exists. An amount
+	/// of 0 or less is `Invalid`, "Enter one amount more than zero."
+	CreatePaycheckBill {
+		amount: i64,
+		cadence: crate::typical_deposit::DepositCadence,
+		account_id: Option<String>,
+	},
 	/// v16. A category's TAX-2 bucket, or `nil` to clear it. Every bucket is
 	/// allowed on every kind of category (`TaxCategoryBucket.oppositeDirection`
 	/// says when its rows count as negative). The `categoryMeta` entity.
@@ -825,6 +835,7 @@ impl veritas_session::Command for Command {
 				| Command::SaveTransactionWithEnvelope { .. }
 				| Command::AddReconcileAdjustment { .. }
 				| Command::CreateBill { .. }
+				| Command::CreatePaycheckBill { .. }
 				| Command::EditBill { .. }
 				| Command::ResumeBill { .. }
 				| Command::PayBill { .. }
@@ -1103,6 +1114,28 @@ impl veritas_session::Command for Command {
 				let rows =
 					bills::create_bill(data, &id, &crate::bills::bill(bill)?, sheet.today())?;
 				crate::bills::with_extras(data, &id, rows, bill)
+			}
+			Command::CreatePaycheckBill {
+				amount,
+				cadence,
+				account_id,
+			} => {
+				let account = account_id.as_deref().map(AccountId::new);
+				match veritas_session::paycheck_bill::paycheck_bill(
+					data,
+					money(*amount),
+					(*cadence).into(),
+					account.as_ref(),
+					sheet.today(),
+				)? {
+					Some(bill) => bills::create_bill(
+						data,
+						&ScheduleId::new(veritas_actual::new_id().as_str()),
+						&bill,
+						sheet.today(),
+					),
+					None => Ok(Vec::new()),
+				}
 			}
 			Command::EditBill { bill_id, bill } => {
 				let id = ScheduleId::new(bill_id.as_str());
