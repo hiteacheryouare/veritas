@@ -21,7 +21,7 @@ struct Explainer: View {
 		if level.showsExplainers {
 			HStack(alignment: .firstTextBaseline, spacing: Spacing.s2) {
 				Image(systemName: "lightbulb")
-					.font(.system(size: 11, weight: .medium))
+					.font(.text(.caption, weight: .medium))
 					.foregroundStyle(.accent)
 					.accessibilityHidden(true)
 				Text(text)
@@ -54,7 +54,7 @@ struct WhatsThis: View {
 				isShown.toggle()
 			} label: {
 				Image(systemName: "info.circle")
-					.font(.system(size: 12, weight: .medium))
+					.font(.text(.caption, weight: .medium))
 			}
 			.buttonStyle(.icon)
 			.controlSize(.small)

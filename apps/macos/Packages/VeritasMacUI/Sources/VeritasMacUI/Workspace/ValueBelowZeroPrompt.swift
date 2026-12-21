@@ -1,4 +1,5 @@
 import SwiftUI
+import VeritasDesign
 import VeritasKit
 
 extension View {
@@ -13,18 +14,19 @@ private struct ValueBelowZeroPrompt: ViewModifier {
 
 	func body(content: Content) -> some View {
 		content
-			.alert(
+			.takeoverConfirm(
 				model.valuesBelowZero.first?.message ?? "",
 				isPresented: Binding(get: { model.valuesBelowZero.first != nil && model.alert == nil }, set: { if !$0 { model.dismissValueBelowZero() } }),
-				presenting: model.valuesBelowZero.first
-			) { prompt in
-				Button("Update value…") { Task { await model.updateValue(after: prompt) } }
-					.keyboardShortcut(.defaultAction)
-					.accessibilityIdentifier("valueBelowZero.update")
+				cancelTitle: nil
+			) {
 				Button("Continue", role: .cancel) {}
 					.accessibilityIdentifier("valueBelowZero.continue")
+				Button("Update value…") {
+					if let prompt = model.valuesBelowZero.first { Task { await model.updateValue(after: prompt) } }
+				}
+				.accessibilityIdentifier("valueBelowZero.update")
 			}
-			.sheet(item: $model.belowZeroEditor) { editor in
+			.takeover(item: $model.belowZeroEditor, size: .small) { editor in
 				UpdateValueSheet(model: editor, delete: nil)
 			}
 	}

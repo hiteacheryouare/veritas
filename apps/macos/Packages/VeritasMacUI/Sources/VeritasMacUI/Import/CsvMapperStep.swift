@@ -85,7 +85,7 @@ struct CsvMapperStep: View {
 				ForEach(Array(mapper.columns.enumerated()), id: \.offset) { index, header in
 					if index > 0 { Divider().padding(.leading, Spacing.s4) }
 					HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
-						VStack(alignment: .leading, spacing: 2) {
+						VStack(alignment: .leading, spacing: Spacing.s0) {
 							Text(CsvWords.columnLabel(index, header: header, hasHeader: mapping.hasHeader)).font(.text(.body, weight: .medium))
 							Text(samples(mapper, index)).font(.text(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
 						}
@@ -213,7 +213,7 @@ struct CsvMapperStep: View {
 			Text(CsvWords.moneyTotals(moneyIn: mapper.moneyIn, moneyOut: mapper.moneyOut, format: model.format))
 				.font(.text(.caption)).foregroundStyle(.textSecondary)
 			if mapper.unreadable > 0 {
-				VStack(alignment: .leading, spacing: 2) {
+				VStack(alignment: .leading, spacing: Spacing.s0) {
 					Text(CsvWords.unreadableRows(mapper.unreadable)).font(.text(.caption))
 					ForEach(mapper.refusalSamples, id: \.number) { refusal in
 						Text(CsvWords.refusal(number: refusal.number, reason: refusal.reason))

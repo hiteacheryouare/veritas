@@ -13,7 +13,7 @@ struct ReportAmount: View {
 	var size: TextSize = .body
 
 	var body: some View {
-		HStack(spacing: 4) {
+		HStack(spacing: Spacing.s1) {
 			if tone == .overspent {
 				Image(systemName: "exclamationmark.triangle")
 					.font(.system(size: size == .body ? 10 : size.rawValue * 0.6, weight: .semibold))
@@ -168,7 +168,6 @@ struct MonthRangePicker: View {
 	let apply: (Month, Month) -> Void
 	@State private var first: Month
 	@State private var last: Month
-	@Environment(\.dismiss) private var dismiss
 
 	init(period: ReportPeriod, thisMonth: Month, apply: @escaping (Month, Month) -> Void) {
 		self.period = period
@@ -200,7 +199,6 @@ struct MonthRangePicker: View {
 				Spacer()
 				Button("Show range") {
 					apply(first, last)
-					dismiss()
 				}
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
@@ -218,59 +216,56 @@ struct DrilldownSheet: View {
 	static let tableHeight: CGFloat = 260
 
 	let model: DrilldownModel
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s3) {
-			Text(model.title)
-				.font(.text(.title, weight: .semibold))
-			if let caption = model.caption {
-				Text(caption)
-					.foregroundStyle(.textSecondary)
-			}
-			Group {
-				if let rows = model.transactions {
-					if rows.isEmpty {
-						EmptyState("No transactions", symbol: "tray", message: "Nothing was recorded for this number in this range.") {}
-							.frame(maxWidth: .infinity, minHeight: Self.tableHeight)
-					} else {
-						Table(rows) {
-							TableColumn("Date") { Text(Self.date($0.date)).monospacedDigit() }
-								.width(min: 80, ideal: 90)
-							TableColumn("Payee") { DrilldownPayee(payee: PayeeText($0)) }
-							TableColumn("Category") { Text($0.category ?? "") }
-							TableColumn("Account") { Text($0.accountName) }
-								.width(min: 80, ideal: 100)
-							TableColumn("Amount") { row in
-								Text(model.format.amount(row.amount))
-									.font(.figures(.body))
-									.frame(maxWidth: .infinity, alignment: .trailing)
-							}
-							.width(min: 90, ideal: 110)
-						}
-						.frame(minHeight: Self.tableHeight)
-						.accessibilityIdentifier("drilldown.table")
-					}
-				} else {
-					ScreenState(kind: .loading)
-						.frame(minHeight: Self.tableHeight)
-				}
-			}
-			.motion(.fast, value: model.transactions == nil)
-			HStack {
-				if let rows = model.transactions, !rows.isEmpty {
-					Text(rows.count == 1 ? "1 transaction" : "\(rows.count.formatted()) transactions")
+		TakeoverDialog(model.title, scrolls: false) {
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				if let caption = model.caption {
+					Text(caption)
 						.foregroundStyle(.textSecondary)
-						.accessibilityIdentifier("drilldown.count")
 				}
-				Spacer()
-				Button("Done") { dismiss() }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
+				Group {
+					if let rows = model.transactions {
+						if rows.isEmpty {
+							EmptyState("No transactions", symbol: "tray", message: "Nothing was recorded for this number in this range.") {}
+								.frame(maxWidth: .infinity, minHeight: Self.tableHeight)
+						} else {
+							Table(rows) {
+								TableColumn("Date") { Text(Self.date($0.date)).monospacedDigit() }
+									.width(min: 80, ideal: 90)
+								TableColumn("Payee") { DrilldownPayee(payee: PayeeText($0)) }
+								TableColumn("Category") { Text($0.category ?? "") }
+								TableColumn("Account") { Text($0.accountName) }
+									.width(min: 80, ideal: 100)
+								TableColumn("Amount") { row in
+									Text(model.format.amount(row.amount))
+										.font(.figures(.body))
+										.frame(maxWidth: .infinity, alignment: .trailing)
+								}
+								.width(min: 90, ideal: 110)
+							}
+							.frame(minHeight: Self.tableHeight)
+							.accessibilityIdentifier("drilldown.table")
+						}
+					} else {
+						ScreenState(kind: .loading)
+							.frame(minHeight: Self.tableHeight)
+					}
+				}
+				.motion(.fast, value: model.transactions == nil)
 			}
+		} footer: {
+			if let rows = model.transactions, !rows.isEmpty {
+				Text(rows.count == 1 ? "1 transaction" : "\(rows.count.formatted()) transactions")
+					.foregroundStyle(.textSecondary)
+					.accessibilityIdentifier("drilldown.count")
+			}
+			Spacer()
+			Button("Done") { dismiss() }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
 		}
-		.padding(Spacing.s5)
-		.frame(width: 680)
 		.task { await model.load() }
 		.containerIdentifier("sheet.drilldown")
 	}

@@ -29,7 +29,7 @@ private struct PacketChartPageView: View {
 
 	var body: some View {
 		VStack(spacing: 0) {
-			VStack(spacing: 4) {
+			VStack(spacing: Spacing.s1) {
 				Text(title)
 					.font(StatementPaper.font(PaperMetrics.titleSize, .semibold))
 					.lineLimit(2)

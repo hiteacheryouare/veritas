@@ -73,13 +73,14 @@ struct NetProfitScreen: View {
 				}
 				.popover(isPresented: $isChoosingRange, arrowEdge: .bottom) {
 					MonthRangePicker(period: model.period, thisMonth: model.thisMonth) { first, last in
+						isChoosingRange = false
 						Task { await model.setCustom(first: first, last: last) }
 					}
 				}
 			}
 			ToolbarItem(placement: .primaryAction) { ReportPinButton(workspace: workspace, report: .netProfit) }
 		}
-		.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
+		.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 		.task(id: workspace.changeCount) { await model.load() }
 		.onFiscalYearChange { await model.fiscalYearChanged() }
 		.containerIdentifier("screen.netProfit")
@@ -162,7 +163,7 @@ private struct NetProfitChart: View {
 				)
 				.position(by: .value("Series", bar.series))
 				.foregroundStyle(bar.series == "Income" ? Color.chartMark(.moneyIncomeFill) : Color.chartExpense)
-				.clipShape(.rect(cornerRadius: 4))
+				.clipShape(.rect(cornerRadius: Radius.bar))
 			}
 			.chartLegend(.hidden)
 			.chartYAxis {
@@ -179,7 +180,7 @@ private struct NetProfitChart: View {
 				AxisMarks { value in
 					AxisValueLabel {
 						if let month = value.as(String.self) {
-							VStack(spacing: 2) {
+							VStack(spacing: Spacing.s0) {
 								Text(month).foregroundStyle(.textSecondary)
 								if let column = months.first(where: { model.heading($0) == month }) {
 									Text(Self.net(column.netProfit.total, format: model.format))
@@ -197,8 +198,8 @@ private struct NetProfitChart: View {
 	}
 
 	private func legend(_ title: String, _ color: Color) -> some View {
-		HStack(spacing: 6) {
-			RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 12, height: 10)
+		HStack(spacing: Spacing.s2) {
+			RoundedRectangle(cornerRadius: Radius.bar).fill(color).frame(width: 12, height: 10)
 			Text(title)
 		}
 	}
@@ -253,10 +254,10 @@ private struct NetProfitTable: View {
 	}
 
 	@ViewBuilder private func title(_ row: NetProfitRow) -> some View {
-		let label = HStack(spacing: 5) {
+		let label = HStack(spacing: Spacing.s1) {
 			if row.canExpand {
 				Image(systemName: model.expanded.contains(row.line) ? "chevron.down" : "chevron.right")
-					.font(.system(size: 10, weight: .semibold))
+					.font(.text(.caption, weight: .semibold))
 					.foregroundStyle(.textTertiary)
 					.frame(width: 12)
 			}
@@ -300,7 +301,7 @@ private struct CellButton: View {
 		Button {
 			if cell.count > 0 { action() }
 		} label: {
-			HStack(spacing: 4) {
+			HStack(spacing: Spacing.s1) {
 				ReportAmount(amount: cell.amount, tone: cell.tone, format: format, weight: isTotal ? .bold : (isRange ? .semibold : .medium))
 					.underline(isHovered && cell.count > 0, color: .accent)
 				if isHovered, cell.count > 0 {

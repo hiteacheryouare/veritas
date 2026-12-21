@@ -52,7 +52,7 @@ struct ForecastContributorsPanel: View {
 	}
 
 	private func figure(_ label: String, _ amount: Int64) -> some View {
-		VStack(alignment: .leading, spacing: 4) {
+		VStack(alignment: .leading, spacing: Spacing.s1) {
 			Text(label)
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
@@ -97,7 +97,7 @@ private struct ContributorTable: View {
 				}
 				ForEach(rows, id: \.scheduleId) { row in
 					GridRow(alignment: .firstTextBaseline) {
-						VStack(alignment: .leading, spacing: 2) {
+						VStack(alignment: .leading, spacing: Spacing.s0) {
 							Button(CardWords.scheduleName(row.name)) { openBill(row.scheduleId) }
 								.buttonStyle(.accentLink)
 								.font(.text(.body, weight: .medium))

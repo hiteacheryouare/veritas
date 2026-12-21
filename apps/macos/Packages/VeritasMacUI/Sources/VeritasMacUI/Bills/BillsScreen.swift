@@ -80,7 +80,7 @@ struct BillsScreen: View {
 				.accessibilityIdentifier("bills.new")
 			}
 		}
-		.sheet(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } })) {
+		.takeover(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } }), size: .medium) {
 			if let editing = model.editing {
 				BillEditor(model: model, editing: editing)
 			}
@@ -146,7 +146,7 @@ struct BillAmountLabel: View {
 
 	var body: some View {
 		let words = BillWords.amount(amount, format: format)
-		HStack(spacing: 3) {
+		HStack(spacing: Spacing.s1) {
 			if isIncome, let symbol = MoneyTone.income.symbol {
 				Image(systemName: symbol)
 					.imageScale(.small)

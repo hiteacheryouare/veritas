@@ -66,7 +66,7 @@ struct SettingsPopup: View {
 	private var sidebar: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
 			searchField
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				ForEach(groups) { entry in
 					SettingsSidebarRow(group: entry, isSelected: entry == group && !isSearching) { show(entry) }
 				}
@@ -230,7 +230,7 @@ private struct SettingsSidebarRow: View {
 		Button(action: action) {
 			HStack(spacing: Spacing.s3) {
 				Image(systemName: group.symbol)
-					.font(.system(size: 13, weight: .medium))
+					.font(.text(.body, weight: .medium))
 					.frame(width: 20)
 					.accessibilityHidden(true)
 				Text(group.title)
@@ -262,12 +262,12 @@ private struct SettingsResultRow: View {
 		Button(action: action) {
 			HStack(spacing: Spacing.s3) {
 				Image(systemName: group.symbol)
-					.font(.system(size: 15, weight: .medium))
+					.font(.text(.heading, weight: .medium))
 					.foregroundStyle(.textSecondary)
 					.frame(width: 36, height: 36)
 					.background(.surfaceControl, in: .rect(cornerRadius: Radius.control))
 					.accessibilityHidden(true)
-				VStack(alignment: .leading, spacing: 2) {
+				VStack(alignment: .leading, spacing: Spacing.s0) {
 					Text(title).font(.text(.body, weight: .semibold))
 					Text(detail)
 						.font(.text(.caption))

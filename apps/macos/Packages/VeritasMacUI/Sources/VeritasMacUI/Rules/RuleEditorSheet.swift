@@ -18,49 +18,36 @@ struct RuleEditorSheet: View {
 	private var today: String { WorkspaceModel.today() }
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			HStack {
-				Text(editing.isNew ? "New rule" : "Edit rule")
-					.font(.text(.title, weight: .semibold))
-			}
-			ScrollView {
-				VStack(alignment: .leading, spacing: Spacing.s4) {
-					conditions
-					actions
-					ForEach(editing.splitLines, id: \.self) { line in
-						splitLine(line)
-					}
-					MoreOptions(identifier: "ruleEditor.more", isExpanded: $showsMore) {
-						advanced
-					}
+		TakeoverDialog(editing.isNew ? "New rule" : "Edit rule") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				conditions
+				actions
+				ForEach(editing.splitLines, id: \.self) { line in
+					splitLine(line)
 				}
-				.padding(.bottom, Spacing.s1)
+				MoreOptions(identifier: "ruleEditor.more", isExpanded: $showsMore) {
+					advanced
+				}
+				if let problem = editing.problem {
+					ProblemNote(text: problem)
+						.accessibilityIdentifier("ruleEditor.problem")
+				}
 			}
-			.frame(maxHeight: 520)
-			.fixedSize(horizontal: false, vertical: true)
-			if let problem = editing.problem {
-				ProblemNote(text: problem)
-					.accessibilityIdentifier("ruleEditor.problem")
-			}
-			HStack {
-				Button("Apply to existing…", action: preview)
-					.buttonStyle(.secondary)
-					.disabled(model.isPreviewing)
-					.accessibilityIdentifier("ruleEditor.applyToExisting")
-				Spacer()
-				Button("Cancel", role: .cancel) { model.cancelEditing() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("ruleEditor.cancel")
-				Button("Save", action: save)
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.accessibilityIdentifier("ruleEditor.save")
-			}
+		} footer: {
+			Button("Apply to existing…", action: preview)
+				.buttonStyle(.secondary)
+				.disabled(model.isPreviewing)
+				.accessibilityIdentifier("ruleEditor.applyToExisting")
+			Spacer()
+			Button("Cancel", role: .cancel) { model.cancelEditing() }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("ruleEditor.cancel")
+			Button("Save", action: save)
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("ruleEditor.save")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 680)
-		.sheet(isPresented: Binding(get: { model.applying != nil }, set: { if !$0 { model.applying = nil } })) {
+		.takeover(isPresented: Binding(get: { model.applying != nil }, set: { if !$0 { model.applying = nil } }), size: .large) {
 			RuleApplySheet(model: model)
 		}
 		.containerIdentifier("sheet.ruleEditor")
@@ -528,7 +515,7 @@ private struct FlowTokens<Adder: View>: View {
 				Button {
 					remove(item.id)
 				} label: {
-					HStack(spacing: 2) {
+					HStack(spacing: Spacing.s0) {
 						Text(item.name).lineLimit(1)
 						Image(systemName: "xmark").imageScale(.small).foregroundStyle(.textSecondary)
 					}

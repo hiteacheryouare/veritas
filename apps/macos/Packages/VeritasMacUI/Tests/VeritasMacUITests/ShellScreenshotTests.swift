@@ -135,7 +135,7 @@ struct BudgetScreenshotTests {
 		let (_, screen) = await openBudget()
 		await screen.load()
 		let dining = try #require(screen.envelope("dining"))
-		try render(CoverPopover(screen: screen, envelope: dining), named: "cover-overspending")
+		try render(CoverPopover(screen: screen, envelope: dining, close: {}), named: "cover-overspending")
 	}
 
 	@Test func goals() async throws {

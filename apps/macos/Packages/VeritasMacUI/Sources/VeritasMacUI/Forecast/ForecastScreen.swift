@@ -66,7 +66,7 @@ struct ForecastScreen: View {
 				.accessibilityIdentifier("forecast.horizon")
 			}
 		}
-		.sheet(isPresented: $isAddingWhatIf) {
+		.takeover(isPresented: $isAddingWhatIf, size: .medium) {
 			NewWhatIfSheet(model: whatIfs)
 		}
 		.task(id: ReloadKey(changeCount: workspace.changeCount, compared: workspace.comparedScenarios)) {
@@ -214,7 +214,7 @@ private struct CompareRow: View {
 			// Only the row's text combines, so Remove stays a button of its own.
 			HStack(spacing: Spacing.s3) {
 				SeriesSwatch(series: series)
-				VStack(alignment: .leading, spacing: 2) {
+				VStack(alignment: .leading, spacing: Spacing.s0) {
 					Text(name).font(.text(.body, weight: .medium))
 					if let inThePast {
 						Text(inThePast).font(.text(.caption)).foregroundStyle(.textSecondary)
@@ -271,7 +271,7 @@ private struct AccountsSection: View {
 						Text("Today")
 						Text(ReportPeriod.monthYear(point.month))
 						ForEach(whatIfs, id: \.series) { whatIf in
-							HStack(spacing: 6) {
+							HStack(spacing: Spacing.s2) {
 								SeriesSwatch(series: whatIf.series)
 								Text(whatIf.name).lineLimit(1)
 							}
@@ -454,7 +454,7 @@ private struct ForecastLists: View {
 				ListSection(title: "Loans", id: "forecast.loans") {
 					ForEach(Array(forecast.loans.enumerated()), id: \.element.accountId) { index, loan in
 						if index > 0 { Divider().overlay(Color.separator) }
-						VStack(alignment: .leading, spacing: 2) {
+						VStack(alignment: .leading, spacing: Spacing.s0) {
 							Text(loan.name).font(.text(.body, weight: .medium))
 							ForEach(loan.notes, id: \.self) { note in
 								Text(note).font(.text(.caption)).foregroundStyle(.textSecondary)
@@ -529,7 +529,7 @@ private struct FlowRow: View {
 				.font(.figures(.body, weight: .regular))
 				.foregroundStyle(.textSecondary)
 				.frame(width: 96, alignment: .leading)
-			VStack(alignment: .leading, spacing: 2) {
+			VStack(alignment: .leading, spacing: Spacing.s0) {
 				Text(flow.name).lineLimit(1)
 				Text(route).font(.text(.caption)).foregroundStyle(.textSecondary).lineLimit(1)
 			}

@@ -37,71 +37,60 @@ struct BillEditor: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			HStack(alignment: .firstTextBaseline, spacing: Spacing.s3) {
-				Text(title)
-					.font(.text(.title, weight: .semibold))
+		TakeoverDialog(title) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 				if editing.fixedParts {
 					Text(BillWords.customParts)
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 						.padding(.horizontal, Spacing.s2)
-						.padding(.vertical, 2)
+						.padding(.vertical, Spacing.s0)
 						.background(RoundedRectangle(cornerRadius: Radius.field).strokeBorder(Color.edgeControl))
 						.accessibilityIdentifier("billEditor.customRule")
 				}
-			}
-			ScrollView {
-				VStack(alignment: .leading, spacing: Spacing.s4) {
-					who
-					money
-					schedule
-					if editing.extras != nil {
-						extras
-					}
-					if let next = editing.detail?.nextDates, !next.isEmpty {
-						GroupedRows {
-							LabeledRow("Next") {
-								Text(next.map(BillWords.day).joined(separator: ", "))
-									.font(.figures(.body))
-									.foregroundStyle(.textSecondary)
-									.accessibilityIdentifier("billEditor.nextDates")
-							}
+				who
+				money
+				schedule
+				if editing.extras != nil {
+					extras
+				}
+				if let next = editing.detail?.nextDates, !next.isEmpty {
+					GroupedRows {
+						LabeledRow("Next") {
+							Text(next.map(BillWords.day).joined(separator: ", "))
+								.font(.figures(.body))
+								.foregroundStyle(.textSecondary)
+								.accessibilityIdentifier("billEditor.nextDates")
 						}
 					}
 				}
-			}
-			.scrollBounceBehavior(.basedOnSize)
-			if let problem = model.editing?.problem ?? low.problem ?? high.problem {
-				ProblemNote(text: problem)
-					.accessibilityIdentifier("billEditor.problem")
-			}
-			HStack {
-				if let id = editing.id, model.hasUpgrade(id), !model.isReadOnly {
-					Button("Revert Upgrade") {
-						Task {
-							await model.revertUpgrade(id)
-							model.cancelEditing()
-						}
-					}
-					.buttonStyle(.secondary)
-					.help("Puts back the name and icon this bill had in Veritas before the upgrade.")
-					.accessibilityIdentifier("billEditor.revertUpgrade")
+				if let problem = model.editing?.problem ?? low.problem ?? high.problem {
+					ProblemNote(text: problem)
+						.accessibilityIdentifier("billEditor.problem")
 				}
+			}
+		} footer: {
+			if let id = editing.id, model.hasUpgrade(id), !model.isReadOnly {
+				Button("Revert Upgrade") {
+					Task {
+						await model.revertUpgrade(id)
+						model.cancelEditing()
+					}
+				}
+				.buttonStyle(.secondary)
+				.help("Puts back the name and icon this bill had in Veritas before the upgrade.")
+				.accessibilityIdentifier("billEditor.revertUpgrade")
 				Spacer()
-				Button("Cancel", role: .cancel) { model.cancelEditing() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("billEditor.cancel")
-				Button(editing.isNew ? "Create" : "Save", action: save)
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.disabled(model.isReadOnly)
-					.accessibilityIdentifier("billEditor.save")
 			}
+			Button("Cancel", role: .cancel) { model.cancelEditing() }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("billEditor.cancel")
+			Button(editing.isNew ? "Create" : "Save", action: save)
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.disabled(model.isReadOnly)
+				.accessibilityIdentifier("billEditor.save")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 580, height: 760)
 		.task(id: "\(amountKind)|\(low.text)|\(high.text)") { await trackTypedAmount() }
 		.defaultFocus($isNameFocused, editing.isNew)
 		.containerIdentifier("sheet.billEditor")
@@ -480,7 +469,7 @@ struct BillEditor: View {
 	}
 
 	private func countField(_ value: Binding<UInt32>, identifier: String) -> some View {
-		HStack(spacing: 2) {
+		HStack(spacing: Spacing.s0) {
 			TextField("Count", value: value, format: .number)
 				.veritasField()
 				.multilineTextAlignment(.trailing)

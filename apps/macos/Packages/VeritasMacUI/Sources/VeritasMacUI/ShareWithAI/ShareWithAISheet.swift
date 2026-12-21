@@ -7,7 +7,7 @@ import VeritasKit
 
 struct ShareWithAISheet: View {
 	@State private var model: ShareWithAIModel
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	init(workspace: WorkspaceModel, pasteboard: any TextPasteboard = SystemPasteboard()) {
 		_model = State(initialValue: ShareWithAIModel(workspace: workspace, pasteboard: pasteboard))

@@ -59,15 +59,13 @@ struct ProposalsScreen: View {
 					.accessibilityIdentifier("proposals.remove")
 			}
 		}
-		.confirmationDialog(
-			"Remove this proposal?",
-			isPresented: Binding(get: { model.removalRequest != nil }, set: { if !$0 { model.removalRequest = nil } }),
-			presenting: model.removalRequest
+		.takeoverConfirm(
+			item: $model.removalRequest,
+			title: { _ in "Remove this proposal?" },
+			message: { $0.title }
 		) { _ in
 			Button("Remove Proposal", role: .destructive) { Task { await model.confirmRemoval() } }
 				.accessibilityIdentifier("proposals.remove.confirm")
-		} message: { request in
-			Text(request.title)
 		}
 		.task(id: workspace.changeCount) {
 			await model.load()

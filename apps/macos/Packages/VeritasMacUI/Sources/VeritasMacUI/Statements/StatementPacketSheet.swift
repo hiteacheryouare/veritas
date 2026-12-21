@@ -8,10 +8,10 @@ import VeritasKit
 struct StatementPacketSheet: View {
 	@Bindable var model: StatementPacketModel
 	let export: () -> Void
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(spacing: 0) {
+		TakeoverDialog("Statement packet", scrolls: false) {
 			HStack(spacing: 0) {
 				pageList
 					.frame(width: 280)
@@ -19,10 +19,16 @@ struct StatementPacketSheet: View {
 				editor
 					.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
 			}
-			Divider()
-			footer
+			.padding(-Spacing.s5)
+		} footer: {
+			Button("Done") { dismiss() }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("statements.packet.done")
+			Button("Export PDF…") { export() }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("statements.packet.export")
 		}
-		.frame(width: 780, height: 540)
 		.task { await model.loadChoices() }
 		.containerIdentifier("statements.packet")
 	}
@@ -179,20 +185,5 @@ struct StatementPacketSheet: View {
 
 	private func note(_ kind: StatementKind) -> Binding<String> {
 		Binding(get: { model.packet.note(kind) }, set: { model.packet.setNote($0, for: kind) })
-	}
-
-	private var footer: some View {
-		HStack {
-			Spacer()
-			Button("Done") { dismiss() }
-				.buttonStyle(.secondary)
-				.keyboardShortcut(.cancelAction)
-				.accessibilityIdentifier("statements.packet.done")
-			Button("Export PDF…") { export() }
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.accessibilityIdentifier("statements.packet.export")
-		}
-		.padding(Spacing.s3)
 	}
 }

@@ -134,50 +134,44 @@ struct WorkspaceWindow: View {
 			model.isYnabPickerShown = false
 			reviewYnab(stub)
 		}
-		.sheet(item: $model.sheet, onDismiss: { model.presentWithholdingOffer() }) { sheet in
-			if sheet == .integrityReport {
-				IntegrityReportSheet(report: model.integrityReport) { await model.dismissOldScaleNotice() }
-			} else if sheet == .addTransaction {
-				TransactionSheet(workspace: model, accountID: model.accountOnScreen)
-			} else if sheet == .moveMoney {
-				MoveMoneySheet(workspace: model, fromID: model.currentAccountID)
-			} else if sheet == .shareWithAI {
-				ShareWithAISheet(workspace: model)
-			} else if sheet == .manageTags {
-				TagManagerSheet(workspace: model)
-			} else {
-				PlaceholderSheet(sheet: sheet)
-			}
+		.takeover(item: sheetBinding(.small), size: .small, onDismiss: { model.presentWithholdingOffer() }) { sheet in
+			sheetContent(sheet)
 		}
-		.sheet(item: $model.withholding) { withholding in
+		.takeover(item: sheetBinding(.medium), size: .medium, onDismiss: { model.presentWithholdingOffer() }) { sheet in
+			sheetContent(sheet)
+		}
+		.takeover(item: sheetBinding(.large), size: .large, onDismiss: { model.presentWithholdingOffer() }) { sheet in
+			sheetContent(sheet)
+		}
+		.takeover(item: $model.withholding, size: .medium) { withholding in
 			WithholdingSheet(model: withholding)
 		}
-		.sheet(item: $model.transactionImport) { transactionImport in
+		.takeover(item: $model.transactionImport, size: .large) { transactionImport in
 			ImportTransactionsSheet(model: transactionImport)
 		}
-		.sheet(item: $model.csvImport, onDismiss: { model.csvSheetDismissed() }) { csvImport in
+		.takeover(item: $model.csvImport, size: .large, onDismiss: { model.csvSheetDismissed() }) { csvImport in
 			CsvImportSheet(model: csvImport)
 		}
-		.sheet(item: $model.ynabImport) { ynabImport in
+		.takeover(item: $model.ynabImport, size: .large) { ynabImport in
 			YnabImportSheet(model: ynabImport)
 		}
-		.sheet(item: $model.ynabPairs) { ynabPairs in
+		.takeover(item: $model.ynabPairs, size: .large) { ynabPairs in
 			YnabPairsSheet(model: ynabPairs)
 		}
-		.sheet(item: $model.csvMappings) { csvMappings in
+		.takeover(item: $model.csvMappings, size: .medium) { csvMappings in
 			CsvMappingsSheet(model: csvMappings)
 		}
-		.sheet(item: $model.upgrade) { upgrade in
+		.takeover(item: $model.upgrade, size: .medium) { upgrade in
 			UpgradeSheet(model: upgrade, format: model.format)
 		}
-		.sheet(item: Binding(get: { model.reverting?.question }, set: { question in
+		.takeover(item: Binding(get: { model.reverting?.question }, set: { question in
 			if question == nil { model.reverting = nil }
-		})) { question in
+		}), size: .small) { question in
 			if let reverting = model.reverting {
 				UpgradeQuestionSheet(model: reverting, question: question, format: model.format)
 			}
 		}
-		.sheet(isPresented: $model.isOpenPickerShown) {
+		.takeover(isPresented: $model.isOpenPickerShown, size: .medium) {
 			OpenBudgetSheet(recents: model.recents) { budget in
 				Task { await model.openListedBudget(budget) }
 			} openOther: {
@@ -188,11 +182,9 @@ struct WorkspaceWindow: View {
 			.confirmsBudgetDeletion(model)
 		}
 		.asksAboutDocuments(model)
-		.confirmationDialog(
-			model.pendingCopy?.message ?? "",
-			isPresented: Binding(get: { model.pendingCopy != nil }, set: { if !$0 { model.pendingCopy = nil } }),
-			titleVisibility: .visible,
-			presenting: model.pendingCopy
+		.takeoverConfirm(
+			item: Binding(get: { model.pendingCopy }, set: { if $0 == nil { model.pendingCopy = nil } }),
+			title: \.message
 		) { copy in
 			Button(DocumentWords.copyAccept) {
 				Task { await model.openAsCopy(copy) }
@@ -264,6 +256,30 @@ struct WorkspaceWindow: View {
 		}
 		.onDisappear {
 			Task { await model.closeWindow() }
+		}
+	}
+
+	private func sheetBinding(_ size: TakeoverSize) -> Binding<WorkspaceSheet?> {
+		Binding(
+			get: { model.sheet.flatMap { $0.takeoverSize == size ? $0 : nil } },
+			set: { if $0 == nil, model.sheet?.takeoverSize == size { model.sheet = nil } }
+		)
+	}
+
+	@ViewBuilder private func sheetContent(_ sheet: WorkspaceSheet) -> some View {
+		switch sheet {
+		case .integrityReport:
+			IntegrityReportSheet(report: model.integrityReport) { await model.dismissOldScaleNotice() }
+		case .addTransaction:
+			TransactionSheet(workspace: model, accountID: model.accountOnScreen)
+		case .moveMoney:
+			MoveMoneySheet(workspace: model, fromID: model.currentAccountID)
+		case .shareWithAI:
+			ShareWithAISheet(workspace: model)
+		case .manageTags:
+			TagManagerSheet(workspace: model)
+		case .newBill:
+			PlaceholderSheet(sheet: sheet)
 		}
 	}
 
@@ -355,6 +371,16 @@ struct WorkspaceWindow: View {
 			await flow.importActualZip(zip)
 		} else {
 			await model.importActualZip(zip)
+		}
+	}
+}
+
+private extension WorkspaceSheet {
+	var takeoverSize: TakeoverSize {
+		switch self {
+		case .manageTags, .newBill: .small
+		case .integrityReport, .addTransaction, .moveMoney: .medium
+		case .shareWithAI: .large
 		}
 	}
 }

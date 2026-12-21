@@ -281,7 +281,7 @@ struct EventSheet: View {
 	let editing: EventEditing
 	@State private var form: EventForm
 	@State private var problem: String?
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	init(model: WhatIfsModel, editing: EventEditing) {
 		self.model = model
@@ -291,30 +291,25 @@ struct EventSheet: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text(editing.event == nil ? "Add event to \(editing.scenario.name)" : "Edit event")
-				.font(.text(.title, weight: .semibold))
-			if editing.event?.inThePast == true {
-				Text("This event is in the past. Move it to today or later, or remove it.")
-					.foregroundStyle(.textSecondary)
+		TakeoverDialog(editing.event == nil ? "Add event to \(editing.scenario.name)" : "Edit event") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				if editing.event?.inThePast == true {
+					Text("This event is in the past. Move it to today or later, or remove it.")
+						.foregroundStyle(.textSecondary)
+				}
+				EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount) { dismiss() }
+				if let problem {
+					ProblemNote(text: problem).accessibilityIdentifier("whatIf.problem")
+				}
 			}
-			EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount) { dismiss() }
-			if let problem {
-				ProblemNote(text: problem).accessibilityIdentifier("whatIf.problem")
-			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button(editing.event == nil ? "Add event" : "Save", action: save)
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.accessibilityIdentifier("whatIf.save")
-			}
+		} footer: {
+			Button("Cancel") { dismiss() }
+				.buttonStyle(.secondary)
+			Button(editing.event == nil ? "Add event" : "Save", action: save)
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("whatIf.save")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 520)
 		.containerIdentifier("sheet.whatIfEvent")
 	}
 
@@ -345,7 +340,7 @@ struct NewWhatIfSheet: View {
 	@State private var newWhatIf: NewWhatIf
 	@State private var form: EventForm
 	@FocusState private var isNameFocused: Bool
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	init(model: WhatIfsModel) {
 		self.model = model
@@ -354,37 +349,32 @@ struct NewWhatIfSheet: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("New what-if")
-				.font(.text(.title, weight: .semibold))
-			GroupedRows {
-				LabeledRow("Name") {
-					TextField("Name", text: $newWhatIf.name)
-						.veritasField()
-						.labelsHidden()
-						.frame(width: 260)
-						.focused($isNameFocused)
-						.accessibilityIdentifier("whatIf.name")
+		TakeoverDialog("New what-if") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				GroupedRows {
+					LabeledRow("Name") {
+						TextField("Name", text: $newWhatIf.name)
+							.veritasField()
+							.labelsHidden()
+							.frame(width: 260)
+							.focused($isNameFocused)
+							.accessibilityIdentifier("whatIf.name")
+					}
+				}
+				EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount) { dismiss() }
+				if let problem = newWhatIf.problem {
+					ProblemNote(text: problem).accessibilityIdentifier("whatIf.problem")
 				}
 			}
-			EventFields(model: model, draft: $form.draft, registerAmount: form.registerAmount, budgetAmount: form.budgetAmount) { dismiss() }
-			if let problem = newWhatIf.problem {
-				ProblemNote(text: problem).accessibilityIdentifier("whatIf.problem")
-			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Add what-if", action: save)
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.disabled(newWhatIf.trimmedName.isEmpty)
-					.accessibilityIdentifier("whatIf.create")
-			}
+		} footer: {
+			Button("Cancel") { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Add what-if", action: save)
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.disabled(newWhatIf.trimmedName.isEmpty)
+				.accessibilityIdentifier("whatIf.create")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 520)
 		.defaultFocus($isNameFocused, true)
 		.task { if model.names == .empty { await model.load() } }
 		.containerIdentifier("sheet.newWhatIf")
@@ -408,7 +398,7 @@ struct RenameWhatIfSheet: View {
 	let scenario: ScenarioSummary
 	@State private var name: String
 	@State private var problem: String?
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	init(model: WhatIfsModel, scenario: ScenarioSummary) {
 		self.model = model
@@ -417,34 +407,29 @@ struct RenameWhatIfSheet: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Rename \(scenario.name)")
-				.font(.text(.title, weight: .semibold))
-			TextField("Name", text: $name)
-				.veritasField()
-				.accessibilityIdentifier("whatIf.rename.name")
-			if let problem {
-				ProblemNote(text: problem)
-			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Rename") {
-					Task {
-						problem = nil
-						if await model.rename(scenario.id, to: name.trimmingCharacters(in: .whitespaces), inline: { problem = $0 }) { dismiss() }
-					}
+		TakeoverDialog("Rename \(scenario.name)") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				TextField("Name", text: $name)
+					.veritasField()
+					.accessibilityIdentifier("whatIf.rename.name")
+				if let problem {
+					ProblemNote(text: problem)
 				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-				.accessibilityIdentifier("whatIf.rename.save")
 			}
+		} footer: {
+			Button("Cancel") { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Rename") {
+				Task {
+					problem = nil
+					if await model.rename(scenario.id, to: name.trimmingCharacters(in: .whitespaces), inline: { problem = $0 }) { dismiss() }
+				}
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+			.accessibilityIdentifier("whatIf.rename.save")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 400)
 		.containerIdentifier("sheet.renameWhatIf")
 	}
 }

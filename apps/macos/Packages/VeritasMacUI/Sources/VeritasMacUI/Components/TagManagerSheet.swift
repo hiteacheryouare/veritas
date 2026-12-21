@@ -5,37 +5,28 @@ import VeritasKit
 
 struct TagManagerSheet: View {
 	let workspace: WorkspaceModel
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 	@State private var choosing: String?
 
 	private var tags: [TagSummary] { workspace.tagDirectory.tags }
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Tags")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Tags") {
 			if tags.isEmpty {
 				EmptyState("No tags yet", symbol: "number", message: "Type # and a word in a note to tag it. Tags show here.")
 			} else {
-				ScrollView {
-					VStack(spacing: 0) {
-						ForEach(tags, id: \.name) { tag in
-							row(tag)
-							Divider()
-						}
+				VStack(spacing: 0) {
+					ForEach(tags, id: \.name) { tag in
+						row(tag)
+						Divider()
 					}
 				}
-				.frame(height: min(CGFloat(tags.count) * 44, 320))
 			}
-			HStack {
-				Spacer()
-				Button("Done") { dismiss() }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-			}
+		} footer: {
+			Button("Done") { dismiss() }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
 		}
-		.padding(Spacing.s5)
-		.frame(width: 440)
 		.containerIdentifier("sheet.manageTags")
 	}
 

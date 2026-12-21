@@ -44,7 +44,7 @@ struct GoalIconSheet: View {
 	@State private var emoji: String
 	@State private var problem: String?
 	@FocusState private var isEmojiFocused: Bool
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	init(goals: GoalsScreenModel, goal: GoalSummary) {
 		self.goals = goals
@@ -65,9 +65,8 @@ struct GoalIconSheet: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Icon for \(goal.name)")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Icon for \(goal.name)") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 			LazyVGrid(columns: Array(repeating: GridItem(.fixed(40), spacing: Spacing.s2), count: 8), spacing: Spacing.s2) {
 				ForEach(GoalIcon.drawableSymbols, id: \.self) { name in
 					SymbolTile(name: name, isSelected: emoji.isEmpty && symbol == name) {
@@ -104,20 +103,16 @@ struct GoalIconSheet: View {
 				ProblemNote(text: problem)
 					.accessibilityIdentifier("goalIcon.problem")
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Save icon", action: save)
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.disabled(goals.isReadOnly)
-					.accessibilityIdentifier("goalIcon.save")
 			}
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Save icon", action: save)
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.disabled(goals.isReadOnly)
+				.accessibilityIdentifier("goalIcon.save")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 440)
 		.containerIdentifier("sheet.goalIcon")
 	}
 
@@ -142,7 +137,7 @@ private struct SymbolTile: View {
 	private var button: some View {
 		Button(action: action) {
 			Image(systemName: name)
-				.font(.system(size: 17))
+				.font(.text(.heading))
 				.frame(width: 40, height: 36)
 				.background(isSelected ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear), in: .rect(cornerRadius: Radius.control))
 				.overlay {

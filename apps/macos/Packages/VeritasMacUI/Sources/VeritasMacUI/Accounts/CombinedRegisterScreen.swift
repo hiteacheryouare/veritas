@@ -111,9 +111,9 @@ struct CombinedRegisterScreen: View {
 				.accessibilityIdentifier("register.add")
 			}
 		}
-		.sheet(item: $editing, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
-		.sheet(item: $moving) { MoveMoneySheet(model: $0) }
-		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register)
+		.takeover(item: $editing, size: .medium, onDismiss: { workspace.presentWithholdingOffer() }) { TransactionSheet(model: $0) }
+		.takeover(item: $moving, size: .medium) { MoveMoneySheet(model: $0) }
+		.confirmsDeletion(of: $deleting, payments: deletingPayments, in: register, workspace: workspace)
 		.task(id: workspace.changeCount) { await register.load() }
 		.containerIdentifier("screen.register")
 		.accessibilityLabel(kind.title)

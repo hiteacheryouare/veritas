@@ -65,7 +65,7 @@ struct GoalsScreen: View {
 			if !goals.hasLoaded {
 				ScreenState(kind: .loading)
 			} else if goals.open.isEmpty, goals.archive.isEmpty {
-				EmptyState("No goals yet", emoji: "🎯", symbol: "target", message: "A goal is money you set aside toward a target, like a trip or a new laptop. Its ring fills as you save.") {
+				EmptyState(titles: DelightWords.Empty.goalsTitles, symbol: "target", message: DelightWords.Empty.goalsMessage) {
 					Button("New goal") { isCreating = true }
 						.buttonStyle(.primary)
 						.controlSize(.large)
@@ -103,12 +103,13 @@ struct GoalsScreen: View {
 				.disabled(goals.isReadOnly)
 				.accessibilityIdentifier("goals.new")
 			}
+			.sharedBackgroundVisibility(.hidden)
 		}
-		.sheet(isPresented: $isCreating) { NewGoalSheet(goals: goals) }
-		.sheet(item: $closing) { goal in CloseGoalSheet(goals: goals, goal: goal) }
-		.sheet(item: $retargeting) { goal in RetargetGoalSheet(goals: goals, goal: goal) }
-		.sheet(item: $choosingIcon) { goal in GoalIconSheet(goals: goals, goal: goal) }
-		.sheet(item: Binding(get: { envelopeEditor?.model }, set: { if $0 == nil { envelopeEditor = nil } })) { model in
+		.takeover(isPresented: $isCreating, size: .medium) { NewGoalSheet(goals: goals) }
+		.takeover(item: $closing, size: .medium) { goal in CloseGoalSheet(goals: goals, goal: goal) }
+		.takeover(item: $retargeting, size: .small) { goal in RetargetGoalSheet(goals: goals, goal: goal) }
+		.takeover(item: $choosingIcon, size: .small) { goal in GoalIconSheet(goals: goals, goal: goal) }
+		.takeover(item: Binding(get: { envelopeEditor?.model }, set: { if $0 == nil { envelopeEditor = nil } }), size: .small) { model in
 			TurnIntoEnvelopeSheet(model: model, name: envelopeEditor?.goal.name ?? "")
 		}
 		.task(id: workspace.changeCount) {
@@ -246,7 +247,7 @@ private struct LargeGoalCard: View {
 				Button(action: close) {
 					Label("Close goal", systemImage: "archivebox")
 				}
-				.buttonStyle(.secondary)
+				.buttonStyle(.ghost)
 				.controlSize(.small)
 				.padding(.top, Spacing.s3)
 				.accessibilityIdentifier("goal.\(goal.id).close")

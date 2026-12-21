@@ -8,7 +8,7 @@ struct GoToAnythingButton: View {
 
 	var body: some View {
 		Button(action: action) {
-			HStack(spacing: 4) {
+			HStack(spacing: Spacing.s1) {
 				Image(systemName: "magnifyingglass")
 				Text("⌘K")
 					.font(.text(.caption))

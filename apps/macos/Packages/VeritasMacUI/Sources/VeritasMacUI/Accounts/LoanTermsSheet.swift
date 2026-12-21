@@ -60,28 +60,24 @@ struct LoanTermsSheet: View {
 	let name: String
 	let terms: LoanTermsModel
 	let save: () async -> Bool
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text(name).font(.text(.title, weight: .semibold))
-			LoanTermsRows(terms: terms)
-			if let problem = terms.problem {
-				Text(problem).foregroundStyle(Color.moneyOverspent)
+		TakeoverDialog(name) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				LoanTermsRows(terms: terms)
+				if let problem = terms.problem {
+					ProblemNote(text: problem)
+				}
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Save") { Task { if await save() { dismiss() } } }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.accessibilityIdentifier("loan.save")
-			}
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Save") { Task { if await save() { dismiss() } } }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("loan.save")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 460)
 		.containerIdentifier("sheet.loanTerms")
 	}
 }

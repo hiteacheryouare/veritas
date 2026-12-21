@@ -10,12 +10,10 @@ struct UpgradeSheet: View {
 	@Bindable var model: UpgradeModel
 	let format: MoneyFormat
 	@State private var showsMore = false
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s5) {
-			Text("Upgrade to Veritas features")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Upgrade to Veritas features") {
 			switch model.step {
 			case .offer: offer
 			case .overview: overview
@@ -23,15 +21,64 @@ struct UpgradeSheet: View {
 			case .review: review
 			case .confirm: confirm
 			}
+		} footer: {
+			footer
 		}
-		.padding(Spacing.s5)
-		.frame(width: 560)
-		.frame(minHeight: 260, alignment: .top)
 		.task { await model.load() }
-		.sheet(item: $model.question) { question in
+		.takeover(item: $model.question, size: .small) { question in
 			UpgradeQuestionSheet(model: model, question: question, format: format)
 		}
 		.containerIdentifier("sheet.upgrade")
+	}
+
+	@ViewBuilder private var footer: some View {
+		switch model.step {
+		case .offer:
+			Button("Not Now", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+				.accessibilityIdentifier("upgrade.notNow")
+			Button("Show Me") { model.step = .overview }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.accessibilityIdentifier("upgrade.showMe")
+		case .overview:
+			Button(model.hasNothing ? "Close" : "Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			if !model.hasNothing {
+				Button("Continue") { model.step = model.hasAccountsStep ? .accounts : .review }
+					.buttonStyle(.primary)
+					.keyboardShortcut(.defaultAction)
+					.accessibilityIdentifier("upgrade.review")
+			}
+		case .accounts:
+			Button("Back") { model.step = .overview }
+				.buttonStyle(.secondary)
+			Button("Continue") { continueFromAccounts() }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.disabled(model.counts.isEmpty && model.pendingLabels.isEmpty)
+				.accessibilityIdentifier("upgrade.accountsContinue")
+		case .review:
+			Button("Back") { model.step = model.hasAccountsStep ? .accounts : .overview }
+				.buttonStyle(.secondary)
+			Button("Continue") { Task { await model.continueToConfirm() } }
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.disabled(model.ticked.isEmpty && model.pendingLabels.isEmpty)
+				.accessibilityIdentifier("upgrade.continue")
+		case .confirm:
+			Button("Back") { model.step = model.counts.isEmpty ? .accounts : .review }
+				.buttonStyle(.secondary)
+			Button("Apply") {
+				Task {
+					if await model.apply() { dismiss() }
+				}
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.disabled(!model.canApply)
+			.accessibilityIdentifier("upgrade.apply")
+		}
 	}
 
 	// MIG-1.1
@@ -40,17 +87,6 @@ struct UpgradeSheet: View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			Text(UpgradeWords.offer)
 				.fixedSize(horizontal: false, vertical: true)
-			HStack {
-				Spacer()
-				Button("Not Now", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-					.accessibilityIdentifier("upgrade.notNow")
-				Button("Show Me") { model.step = .overview }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.accessibilityIdentifier("upgrade.showMe")
-			}
 		}
 	}
 
@@ -59,7 +95,7 @@ struct UpgradeSheet: View {
 	private var overview: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			if model.suggestions == nil {
-				ProgressView().frame(maxWidth: .infinity)
+				ScreenState(kind: .loading)
 			} else if model.hasNothing {
 				Text(UpgradeModel.nothingToUpgrade)
 					.foregroundStyle(.textSecondary)
@@ -75,24 +111,12 @@ struct UpgradeSheet: View {
 			if model.hasDismissed {
 				MoreOptions(identifier: "upgrade.more", isExpanded: $showsMore) {
 					Toggle("Show dismissed", isOn: $model.showsDismissed)
-						.toggleStyle(.checkbox)
+						.toggleStyle(.checkbox).veritasToggle()
 						.accessibilityIdentifier("upgrade.showDismissed")
 				}
 			}
 			if !model.applied.isEmpty {
 				applied
-			}
-			HStack {
-				Spacer()
-				Button(model.hasNothing ? "Close" : "Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				if !model.hasNothing {
-					Button("Continue") { model.step = model.hasAccountsStep ? .accounts : .review }
-						.buttonStyle(.primary)
-						.keyboardShortcut(.defaultAction)
-						.accessibilityIdentifier("upgrade.review")
-				}
 			}
 		}
 	}
@@ -126,23 +150,10 @@ struct UpgradeSheet: View {
 
 	private var accounts: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
-			ScrollView {
-				VStack(alignment: .leading, spacing: Spacing.s3) {
-					ForEach(model.accountRows, id: \.detected.accountId) { row in
-						UpgradeAccountRow(model: model, row: row, format: format)
-					}
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				ForEach(model.accountRows, id: \.detected.accountId) { row in
+					UpgradeAccountRow(model: model, row: row, format: format)
 				}
-			}
-			.frame(maxHeight: 420)
-			HStack {
-				Spacer()
-				Button("Back") { model.step = .overview }
-					.buttonStyle(.secondary)
-				Button("Continue") { continueFromAccounts() }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.disabled(model.counts.isEmpty && model.pendingLabels.isEmpty)
-					.accessibilityIdentifier("upgrade.accountsContinue")
 			}
 		}
 	}
@@ -166,30 +177,17 @@ struct UpgradeSheet: View {
 					.fixedSize(horizontal: false, vertical: true)
 					.accessibilityIdentifier("oldScaleNotice")
 			}
-			ScrollView {
-				VStack(alignment: .leading, spacing: Spacing.s3) {
-					ForEach(model.visible, id: \.key) { suggestion in
-						UpgradeRow(model: model, suggestion: suggestion, format: format)
-					}
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				ForEach(model.visible, id: \.key) { suggestion in
+					UpgradeRow(model: model, suggestion: suggestion, format: format)
 				}
 			}
-			.frame(maxHeight: 420)
 			if let problem = model.problem {
 				ProblemNote(text: problem)
 			}
-			HStack {
-				Button("Select Suggested") { model.selectSuggested() }
-					.buttonStyle(.ghost)
-					.accessibilityIdentifier("upgrade.selectSuggested")
-				Spacer()
-				Button("Back") { model.step = model.hasAccountsStep ? .accounts : .overview }
-					.buttonStyle(.secondary)
-				Button("Continue") { Task { await model.continueToConfirm() } }
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.disabled(model.ticked.isEmpty && model.pendingLabels.isEmpty)
-					.accessibilityIdentifier("upgrade.continue")
-			}
+			Button("Select Suggested") { model.selectSuggested() }
+				.buttonStyle(.ghost)
+				.accessibilityIdentifier("upgrade.selectSuggested")
 		}
 	}
 
@@ -197,66 +195,49 @@ struct UpgradeSheet: View {
 
 	private var confirm: some View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
-			ScrollView {
-				VStack(alignment: .leading, spacing: Spacing.s4) {
-					ForEach(model.accountChangeLines, id: \.self) { line in
-						Text(line)
-							.fixedSize(horizontal: false, vertical: true)
-							.accessibilityIdentifier("upgrade.confirm.accountType")
-					}
-					ForEach(model.confirming, id: \.key) { suggestion in
-						VStack(alignment: .leading, spacing: Spacing.s1) {
-							Text(suggestion.subjectName)
-								.font(.text(.body, weight: .semibold))
-							ForEach(suggestion.confirmLines, id: \.self) { line in
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				ForEach(model.accountChangeLines, id: \.self) { line in
+					Text(line)
+						.fixedSize(horizontal: false, vertical: true)
+						.accessibilityIdentifier("upgrade.confirm.accountType")
+				}
+				ForEach(model.confirming, id: \.key) { suggestion in
+					VStack(alignment: .leading, spacing: Spacing.s1) {
+						Text(suggestion.subjectName)
+							.font(.text(.body, weight: .semibold))
+						ForEach(suggestion.confirmLines, id: \.self) { line in
+							Text(line).fixedSize(horizontal: false, vertical: true)
+						}
+						if let preview = suggestion.goalPreview {
+							ForEach(UpgradeWords.goalLines(preview, format: format), id: \.self) { line in
 								Text(line).fixedSize(horizontal: false, vertical: true)
 							}
-							if let preview = suggestion.goalPreview {
-								ForEach(UpgradeWords.goalLines(preview, format: format), id: \.self) { line in
-									Text(line).fixedSize(horizontal: false, vertical: true)
-								}
-							}
-							if let change = suggestion.kindChange {
-								Text(UpgradeWords.kindChange(change, format: format, reverting: false))
-									.fixedSize(horizontal: false, vertical: true)
-							}
-							ForEach(suggestion.effects, id: \.report) { effect in
-								Text(UpgradeWords.effect(effect, format: format))
-									.foregroundStyle(.textSecondary)
-							}
-							if model.writesNoteInActual.contains(suggestion.key) {
-								Text("Exports also carry this target, as a #goal note and as each month's goal.")
-									.foregroundStyle(.textSecondary)
-							}
 						}
-						.accessibilityElement(children: .combine)
-						.accessibilityIdentifier("upgrade.confirm.\(suggestion.key)")
+						if let change = suggestion.kindChange {
+							Text(UpgradeWords.kindChange(change, format: format, reverting: false))
+								.fixedSize(horizontal: false, vertical: true)
+						}
+						ForEach(suggestion.effects, id: \.report) { effect in
+							Text(UpgradeWords.effect(effect, format: format))
+								.foregroundStyle(.textSecondary)
+						}
+						if model.writesNoteInActual.contains(suggestion.key) {
+							Text("Exports also carry this target, as a #goal note and as each month's goal.")
+								.foregroundStyle(.textSecondary)
+						}
 					}
+					.accessibilityElement(children: .combine)
+					.accessibilityIdentifier("upgrade.confirm.\(suggestion.key)")
 				}
-				.frame(maxWidth: .infinity, alignment: .leading)
 			}
-			.frame(maxHeight: 360)
+			.frame(maxWidth: .infinity, alignment: .leading)
 			if model.needsGoalsGroupConsent {
 				Toggle("Show the Goals group again", isOn: $model.consentShowGoalsGroup)
-					.toggleStyle(.checkbox)
+					.toggleStyle(.checkbox).veritasToggle()
 					.accessibilityIdentifier("upgrade.showGoalsGroup")
 			}
 			if let problem = model.problem {
 				ProblemNote(text: problem)
-			}
-			HStack {
-				Spacer()
-				Button("Back") { model.step = model.counts.isEmpty ? .accounts : .review }
-					.buttonStyle(.secondary)
-				Button("Apply") {
-					Task {
-						if await model.apply() { dismiss() }
-					}
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canApply)
-				.accessibilityIdentifier("upgrade.apply")
 			}
 		}
 	}
@@ -302,14 +283,14 @@ private struct UpgradeRow: View {
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s2) {
 			Toggle(isOn: Binding(get: { isTicked }, set: { _ in model.toggle(suggestion) })) {
-				VStack(alignment: .leading, spacing: 2) {
+				VStack(alignment: .leading, spacing: Spacing.s0) {
 					Text(suggestion.subjectName).font(.text(.body, weight: .semibold))
 					Text(UpgradeSheet.conversionName(suggestion.conversion))
 						.font(.text(.caption))
 						.foregroundStyle(.textSecondary)
 				}
 			}
-			.toggleStyle(.checkbox)
+			.toggleStyle(.checkbox).veritasToggle()
 			.disabled(!model.isTickable(suggestion) && !isTicked)
 			.accessibilityIdentifier("upgrade.tick.\(suggestion.key)")
 			VStack(alignment: .leading, spacing: Spacing.s1) {
@@ -353,7 +334,7 @@ private struct UpgradeRow: View {
 							if on { model.writesNoteInActual.insert(suggestion.key) } else { model.writesNoteInActual.remove(suggestion.key) }
 						}
 					))
-					.toggleStyle(.checkbox)
+					.toggleStyle(.checkbox).veritasToggle()
 					.padding(.leading, Spacing.s5)
 					.accessibilityIdentifier("upgrade.noteInActual.\(suggestion.key)")
 				}
@@ -415,61 +396,62 @@ struct UpgradeQuestionSheet: View {
 	let format: MoneyFormat
 	@State private var groups: [EnvelopeGroup] = []
 	@State private var group: String?
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			switch question {
-			case .kind(let key, let change, let effects, let replaces):
-				Text("Revert this category's kind?")
-					.font(.text(.title, weight: .semibold))
-				if let replaces {
-					Text("You set it to \(UpgradeWords.kindName(replaces)) since. Reverting replaces that.")
-				}
-				Text(UpgradeWords.kindChange(change, format: format, reverting: true))
-					.fixedSize(horizontal: false, vertical: true)
-				ForEach(effects, id: \.report) { effect in
-					Text(UpgradeWords.effect(effect, format: format)).foregroundStyle(.textSecondary)
-				}
-				HStack {
-					Spacer()
-					Button("Cancel", role: .cancel) { model.question = nil }
-						.buttonStyle(.secondary)
-						.keyboardShortcut(.cancelAction)
-					Button("Revert") { Task { await model.revert(key, confirmed: true) } }
-						.buttonStyle(.primary)
-						.keyboardShortcut(.defaultAction)
-						.accessibilityIdentifier("upgrade.confirmRevert")
-				}
-			case .group(let key, let message):
-				Text(message).fixedSize(horizontal: false, vertical: true)
-				Picker("Group", selection: $group) {
-					Text("Choose a group").tag(String?.none)
-					ForEach(groups, id: \.id) { group in
-						Text(group.name).tag(String?.some(group.id))
+		TakeoverDialog(title) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				switch question {
+				case .kind(_, let change, let effects, let replaces):
+					if let replaces {
+						Text("You set it to \(UpgradeWords.kindName(replaces)) since. Reverting replaces that.")
 					}
-				}
-				.accessibilityIdentifier("upgrade.chooseGroup")
-				HStack {
-					Spacer()
-					Button("Cancel", role: .cancel) { model.question = nil }
-						.buttonStyle(.secondary)
-						.keyboardShortcut(.cancelAction)
-					Button("Move It There") {
-						guard let group else { return }
-						Task { await model.revert(key, groupID: group) }
+					Text(UpgradeWords.kindChange(change, format: format, reverting: true))
+						.fixedSize(horizontal: false, vertical: true)
+					ForEach(effects, id: \.report) { effect in
+						Text(UpgradeWords.effect(effect, format: format)).foregroundStyle(.textSecondary)
 					}
-					.buttonStyle(.primary)
-					.disabled(group == nil)
+				case .group(_, let message):
+					Text(message).fixedSize(horizontal: false, vertical: true)
+					Picker("Group", selection: $group) {
+						Text("Choose a group").tag(String?.none)
+						ForEach(groups, id: \.id) { group in
+							Text(group.name).tag(String?.some(group.id))
+						}
+					}
+					.accessibilityIdentifier("upgrade.chooseGroup")
 				}
 			}
+		} footer: {
+			Button("Cancel", role: .cancel) { model.question = nil }
+				.buttonStyle(.secondary)
+			switch question {
+			case .kind(let key, _, _, _):
+				Button("Revert") { Task { await model.revert(key, confirmed: true) } }
+					.buttonStyle(.primary)
+					.keyboardShortcut(.defaultAction)
+					.accessibilityIdentifier("upgrade.confirmRevert")
+			case .group(let key, _):
+				Button("Move It There") {
+					guard let group else { return }
+					Task { await model.revert(key, groupID: group) }
+				}
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.disabled(group == nil)
+			}
 		}
-		.padding(Spacing.s5)
-		.frame(width: 460)
 		.task {
 			if case .group = question {
 				groups = await model.liveGroups()
 			}
+		}
+	}
+
+	private var title: String {
+		switch question {
+		case .kind: "Revert this category's kind?"
+		case .group: "Move it to a group"
 		}
 	}
 }

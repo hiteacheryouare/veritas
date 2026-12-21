@@ -30,7 +30,7 @@ struct RulesScreen: View {
 							SectionTitle(RuleWords.stage(stage))
 							GroupedRows {
 								ForEach(rules, id: \.id) { rule in
-									RuleRow(model: model, rule: rule)
+									RuleRow(model: model, workspace: workspace, rule: rule)
 									if rule.id != rules.last?.id {
 										Divider().padding(.leading, Spacing.s4)
 									}
@@ -71,11 +71,12 @@ struct RulesScreen: View {
 				.disabled(model.isReadOnly)
 				.accessibilityIdentifier("rules.new")
 			}
+			.sharedBackgroundVisibility(.hidden)
 		}
-		.sheet(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } })) {
+		.takeover(isPresented: Binding(get: { model.editing != nil }, set: { if !$0 { model.cancelEditing() } }), size: .large) {
 			RuleEditorSheet(model: model)
 		}
-		.sheet(isPresented: Binding(get: { model.applying != nil && model.editing == nil }, set: { if !$0 { model.applying = nil } })) {
+		.takeover(isPresented: Binding(get: { model.applying != nil && model.editing == nil }, set: { if !$0 { model.applying = nil } }), size: .large) {
 			RuleApplySheet(model: model)
 		}
 		.task(id: workspace.changeCount) { await model.load() }
@@ -85,8 +86,11 @@ struct RulesScreen: View {
 
 private struct RuleRow: View {
 	let model: RulesModel
+	let workspace: WorkspaceModel
 	let rule: RuleSentence
 	@State private var showsReasons = false
+	@State private var confirmsDelete = false
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 
 	private var schedule: BillDate? {
 		if case .bill(let scheduleId) = rule.access { return model.schedules[scheduleId] }
@@ -122,6 +126,16 @@ private struct RuleRow: View {
 			if case .editable = rule.access { editableMenu }
 		}
 		.accessibilityElement(children: .contain)
+		.takeoverConfirm("Delete this rule?", isPresented: $confirmsDelete, message: "New transactions stop matching it, and the ones it already changed stay as they are.") {
+			Button("Delete", role: .destructive) {
+				Task {
+					if await model.delete(rule.id) {
+						toasts?.offerUndo("Deleted the rule", in: workspace)
+					}
+				}
+			}
+			.accessibilityIdentifier("rule.\(rule.id).confirmDelete")
+		}
 		.accessibilityIdentifier("rule.\(rule.id)")
 	}
 
@@ -163,7 +177,7 @@ private struct RuleRow: View {
 		Button("Apply to Existing…") { Task { await model.preview(.saved(ruleId: rule.id)) } }
 			.disabled(model.isReadOnly)
 		Divider()
-		Button("Delete", role: .destructive) { Task { await model.delete(rule.id) } }
+		Button("Delete", role: .destructive) { confirmsDelete = true }
 			.disabled(model.isReadOnly)
 	}
 
@@ -185,7 +199,7 @@ struct RuleSentenceText: View {
 	var schedule: BillDate?
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: 2) {
+		VStack(alignment: .leading, spacing: Spacing.s0) {
 			ForEach(Array(rule.conditions.enumerated()), id: \.offset) { index, condition in
 				Text("\(lead(index)) \(RuleWords.condition(condition, names: names, format: format, schedule: schedule))")
 					.foregroundStyle(.textPrimary)

@@ -16,7 +16,7 @@ struct NewGoalSheet: View {
 	@State private var usesColor = false
 	@State private var showsMore = false
 	@FocusState private var isNameFocused: Bool
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	static let icons = Array(GoalIcon.drawableSymbols.prefix(8))
 
@@ -26,9 +26,8 @@ struct NewGoalSheet: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s5) {
-			Text("New goal")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("New goal") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 			GroupedRows {
 				LabeledRow("Name") {
 					TextField("Name", text: $name)
@@ -43,7 +42,7 @@ struct NewGoalSheet: View {
 					AmountTextField(field: target, takesFocus: false) { exit in
 						if exit == .cancel { dismiss() }
 					}
-					.frame(width: 140, height: 26)
+					.frame(width: 140, height: Size.control)
 				}
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Target date") {
@@ -82,20 +81,16 @@ struct NewGoalSheet: View {
 			if let problem = target.problem {
 				ProblemNote(text: problem)
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Create goal", action: create)
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
-					.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-					.accessibilityIdentifier("newGoal.create")
 			}
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Create goal", action: create)
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
+				.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+				.accessibilityIdentifier("newGoal.create")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 500)
 		.defaultFocus($isNameFocused, true)
 		.containerIdentifier("sheet.newGoal")
 	}
@@ -127,7 +122,7 @@ struct CloseGoalSheet: View {
 	@State private var destination: String?
 	@State private var preview: GoalClosePreview?
 	@State private var alsoMoveLater = false
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	init(goals: GoalsScreenModel, goal: GoalSummary, destinations: GoalsScreenModel.CloseDestinations? = nil, preview: GoalClosePreview? = nil) {
 		self.goals = goals
@@ -141,9 +136,8 @@ struct CloseGoalSheet: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Close \(goal.name)?")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Close \(goal.name)?") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 			VStack(alignment: .leading, spacing: Spacing.s3) {
 				if let preview {
 					Label {
@@ -181,33 +175,29 @@ struct CloseGoalSheet: View {
 			.background(.surfaceHover, in: .rect(cornerRadius: Radius.section))
 			if let later = preview?.laterBudget, !later.isEmpty {
 				Toggle(isOn: $alsoMoveLater) {
-					VStack(alignment: .leading, spacing: 2) {
+					VStack(alignment: .leading, spacing: Spacing.s0) {
 						Text("Also move those to \(destinationName)")
 						Text(later.map { "\(GoalWords.monthYear($0.month)) \(goals.format.amount($0.amount))" }.joined(separator: ", "))
 							.font(.text(.caption))
 							.foregroundStyle(.textSecondary)
 					}
 				}
-				.toggleStyle(.checkbox)
+				.toggleStyle(.checkbox).veritasToggle()
 				.accessibilityIdentifier("closeGoal.alsoMoveLater")
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Close goal") {
-					Task {
-						if await goals.close(goal, releaseTo: destination, alsoMoveLater: alsoMoveLater) { dismiss() }
-					}
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.accessibilityIdentifier("closeGoal.close")
 			}
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Close goal") {
+				Task {
+					if await goals.close(goal, releaseTo: destination, alsoMoveLater: alsoMoveLater) { dismiss() }
+				}
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.accessibilityIdentifier("closeGoal.close")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 520)
 		.task {
 			destinations = await goals.destinations()
 		}
@@ -229,7 +219,7 @@ struct RetargetGoalSheet: View {
 	@State private var target: AmountFieldModel
 	@State private var hasDate: Bool
 	@State private var date: Date
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	init(goals: GoalsScreenModel, goal: GoalSummary) {
 		self.goals = goals
@@ -240,15 +230,14 @@ struct RetargetGoalSheet: View {
 	}
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s5) {
-			Text("Change target for \(goal.name)")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Change target for \(goal.name)") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 			GroupedRows {
 				LabeledRow("Target") {
 					AmountTextField(field: target) { exit in
 						if exit == .cancel { dismiss() } else { save() }
 					}
-					.frame(width: 140, height: 26)
+					.frame(width: 140, height: Size.control)
 				}
 				Divider().padding(.leading, Spacing.s4)
 				LabeledRow("Target date") {
@@ -264,18 +253,14 @@ struct RetargetGoalSheet: View {
 			if let problem = target.problem {
 				ProblemNote(text: problem)
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Save target", action: save)
-					.buttonStyle(.primary)
-					.keyboardShortcut(.defaultAction)
 			}
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Save target", action: save)
+				.buttonStyle(.primary)
+				.keyboardShortcut(.defaultAction)
 		}
-		.padding(Spacing.s5)
-		.frame(width: 460)
 		.containerIdentifier("sheet.retargetGoal")
 	}
 

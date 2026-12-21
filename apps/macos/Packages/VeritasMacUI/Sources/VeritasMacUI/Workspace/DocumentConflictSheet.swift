@@ -24,8 +24,6 @@ struct DocumentConflictSheet: View {
 			}
 		}
 		.padding(Spacing.s5)
-		.frame(width: 560)
-		.interactiveDismissDisabled()
 		.containerIdentifier("conflictSheet")
 	}
 
@@ -65,43 +63,39 @@ extension View {
 	/// whether to open a budget another Mac has open, and whether to watch
 	/// its folder.
 	func asksAboutDocuments(_ model: WorkspaceModel) -> some View {
-		sheet(item: Binding(get: { model.conflict }, set: { _ in })) { conflict in
+		@Bindable var model = model
+		return takeover(item: Binding(get: { model.conflict }, set: { _ in }), size: .medium) { conflict in
 			DocumentConflictSheet(conflict: conflict, isResolving: model.isResolvingConflict) { side in
 				Task { await model.keep(side) }
 			}
 		}
-		.confirmationDialog(
-			model.pendingLease?.message ?? "",
-			isPresented: Binding(get: { model.pendingLease != nil }, set: { if !$0 { model.pendingLease = nil } }),
-			titleVisibility: .visible,
-			presenting: model.pendingLease
+		.takeoverConfirm(
+			item: $model.pendingLease,
+			title: \.message
 		) { lease in
-			Button(DocumentWords.openReadOnly) {
-				Task { await model.openLeased(lease, mode: .readOnly) }
-			}
-			.keyboardShortcut(.defaultAction)
-			.accessibilityIdentifier("lease.readOnly")
 			Button(DocumentWords.openAnyway) {
 				Task { await model.openLeased(lease, mode: .anyway) }
 			}
+			.buttonStyle(.secondary)
 			.accessibilityIdentifier("lease.anyway")
+			Button(DocumentWords.openReadOnly) {
+				Task { await model.openLeased(lease, mode: .readOnly) }
+			}
+			.accessibilityIdentifier("lease.readOnly")
 		}
-		.alert(
-			model.folderQuestion?.title ?? "",
-			isPresented: Binding(get: { model.folderQuestion != nil }, set: { if !$0 { model.folderQuestion = nil } }),
-			presenting: model.folderQuestion
+		.takeoverConfirm(
+			item: $model.folderQuestion,
+			title: \.title,
+			message: \.message,
+			cancelTitle: nil
 		) { question in
 			Button(DocumentWords.folderDecline) { model.declineFolder(question) }
+				.buttonStyle(.secondary)
 				.accessibilityIdentifier("folderGrant.deny")
 			Button(DocumentWords.folderAllow) {
 				Task { await model.allowFolder(question) }
 			}
-			.keyboardShortcut(.defaultAction)
 			.accessibilityIdentifier("folderGrant.allow")
-		} message: { question in
-			if let message = question.message {
-				Text(message)
-			}
 		}
 	}
 }

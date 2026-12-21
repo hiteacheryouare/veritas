@@ -7,33 +7,24 @@ import VeritasKit
 struct IntegrityReportSheet: View {
 	let report: IntegrityReport?
 	var dismissOldScale: (() async -> Void)?
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Integrity report")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Integrity report") {
 			content
-			HStack {
-				Spacer()
-				Button("Close", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-			}
+		} footer: {
+			Button("Close") { dismiss() }
+				.buttonStyle(.secondary)
+				.keyboardShortcut(.defaultAction)
 		}
-		.padding(Spacing.s5)
-		.frame(width: 540)
 		.containerIdentifier("sheet.integrityReport")
 	}
 
 	@ViewBuilder private var content: some View {
 		switch report {
 		case .budget(nil), nil:
-			HStack(spacing: Spacing.s2) {
-				ProgressView().controlSize(.small)
-				Text("The check is still running.")
-			}
-			.foregroundStyle(.textSecondary)
+			ScreenState(kind: .loading)
+				.frame(minHeight: 120)
 		case .budget(let findings?):
 			if findings.isEmpty {
 				Moment("No problems found", emoji: "✅")
@@ -61,7 +52,7 @@ private struct FindingRows: View {
 			GroupedRows {
 				ForEach(Array(findings.enumerated()), id: \.offset) { index, finding in
 					HStack {
-						VStack(alignment: .leading, spacing: 2) {
+						VStack(alignment: .leading, spacing: Spacing.s0) {
 							Text(finding.check.title)
 							Text(finding.detail ?? "In \(finding.table)")
 								.font(.text(.caption))

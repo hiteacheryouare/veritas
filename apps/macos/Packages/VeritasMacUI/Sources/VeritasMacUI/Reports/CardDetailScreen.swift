@@ -152,7 +152,7 @@ private struct CustomReportFocus: View {
 			.toolbar {
 				ToolbarItem(placement: .primaryAction) { CustomReportEditButton(model: model) }
 			}
-			.sheet(item: $drilldown) { DrilldownSheet(model: $0) }
+			.takeover(item: $drilldown, size: .large) { DrilldownSheet(model: $0) }
 			.task(id: workspace.changeCount) { await model.load() }
 	}
 }

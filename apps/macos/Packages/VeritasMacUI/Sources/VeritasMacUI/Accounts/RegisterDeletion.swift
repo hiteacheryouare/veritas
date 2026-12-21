@@ -1,25 +1,46 @@
 import SwiftUI
 import VeritasCore
+import VeritasDesign
 import VeritasKit
 
 extension View {
 	/// The confirmation before rows leave a register. A transfer's other side
 	/// goes too, and so does the whole payment a loan's side belongs to.
-	func confirmsDeletion(of rows: Binding<[RegisterRow]>, payments: [RegisterRow], in register: RegisterModel) -> some View {
-		confirmationDialog(
-			rows.wrappedValue.count == 1 ? "Delete this transaction?" : "Delete \(rows.wrappedValue.count) transactions?",
-			isPresented: Binding(get: { !rows.wrappedValue.isEmpty }, set: { if !$0 { rows.wrappedValue = [] } })
+	func confirmsDeletion(of rows: Binding<[RegisterRow]>, payments: [RegisterRow], in register: RegisterModel, workspace: WorkspaceModel) -> some View {
+		modifier(RegisterDeletion(rows: rows, payments: payments, register: register, workspace: workspace))
+	}
+}
+
+private struct RegisterDeletion: ViewModifier {
+	@Binding var rows: [RegisterRow]
+	let payments: [RegisterRow]
+	let register: RegisterModel
+	let workspace: WorkspaceModel
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
+
+	func body(content: Content) -> some View {
+		content.takeoverConfirm(
+			rows.count == 1 ? "Delete this transaction?" : "Delete \(rows.count) transactions?",
+			isPresented: Binding(get: { !rows.isEmpty }, set: { if !$0 { rows = [] } }),
+			message: message
 		) {
 			Button("Delete", role: .destructive) {
-				let ids = rows.wrappedValue.map(\.id)
-				Task { await register.delete(ids) }
+				let ids = rows.map(\.id)
+				Task {
+					await register.delete(ids)
+					toasts?.offerUndo(ids.count == 1 ? "Deleted the transaction" : "Deleted \(ids.count) transactions", in: workspace)
+				}
 			}
-		} message: {
-			if !payments.isEmpty {
-				Text("The whole payment goes too. \(payments.map(register.describe).joined(separator: ". ")).")
-			} else if rows.wrappedValue.contains(where: \.isTransfer) {
-				Text("A transfer's other side goes too.")
-			}
+		}
+	}
+
+	private var message: String? {
+		if !payments.isEmpty {
+			"The whole payment goes too. \(payments.map(register.describe).joined(separator: ". "))."
+		} else if rows.contains(where: \.isTransfer) {
+			"A transfer's other side goes too."
+		} else {
+			nil
 		}
 	}
 }

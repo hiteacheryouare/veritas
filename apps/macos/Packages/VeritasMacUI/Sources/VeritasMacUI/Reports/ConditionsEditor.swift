@@ -320,7 +320,7 @@ private struct FlowTokens<Adder: View>: View {
 				Button {
 					remove(item.id)
 				} label: {
-					HStack(spacing: 2) {
+					HStack(spacing: Spacing.s0) {
 						Text(item.name).lineLimit(1)
 						Image(systemName: "xmark").imageScale(.small).foregroundStyle(.textSecondary)
 					}

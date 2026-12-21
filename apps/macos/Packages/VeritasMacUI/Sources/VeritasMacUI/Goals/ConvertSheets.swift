@@ -8,12 +8,10 @@ import VeritasKit
 struct TurnIntoGoalSheet: View {
 	@Bindable var model: TurnIntoGoalModel
 	let name: String
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Turn \(name) into a Goal")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Turn \(name) into a Goal") {
 			if let offer = model.offer {
 				if let refusal = offer.refusal {
 					Text(refusal).fixedSize(horizontal: false, vertical: true)
@@ -21,24 +19,20 @@ struct TurnIntoGoalSheet: View {
 					form(offer)
 				}
 			} else {
-				ProgressView().frame(maxWidth: .infinity)
+				ScreenState(kind: .loading)
+					.frame(height: 120)
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Turn into Goal") {
-					Task { if await model.create() { dismiss() } }
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canCreate)
-				.accessibilityIdentifier("turnIntoGoal.create")
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Turn into Goal") {
+				Task { if await model.create() { dismiss() } }
 			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.disabled(!model.canCreate)
+			.accessibilityIdentifier("turnIntoGoal.create")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 500)
 		.task { await model.load() }
 		.containerIdentifier("sheet.turnIntoGoal")
 	}
@@ -48,7 +42,7 @@ struct TurnIntoGoalSheet: View {
 			GroupedRows {
 				LabeledRow("Target") {
 					AmountTextField(field: model.target, takesFocus: true) { _ in }
-						.frame(width: 140, height: 26)
+						.frame(width: 140, height: Size.control)
 						.accessibilityIdentifier("turnIntoGoal.target")
 				}
 				Divider().padding(.leading, Spacing.s4)
@@ -93,12 +87,12 @@ struct TurnIntoGoalSheet: View {
 			}
 			if offer.hiddenGoalsGroup != nil {
 				Toggle("Show the Goals group again", isOn: $model.consentShowGoalsGroup)
-					.toggleStyle(.checkbox)
+					.toggleStyle(.checkbox).veritasToggle()
 					.accessibilityIdentifier("turnIntoGoal.showGoalsGroup")
 			}
 			if !offer.targetInActual {
 				Toggle("Keep this target in exports", isOn: $model.writesNoteInActual)
-					.toggleStyle(.checkbox)
+					.toggleStyle(.checkbox).veritasToggle()
 					.accessibilityIdentifier("turnIntoGoal.noteInActual")
 			}
 		}
@@ -109,12 +103,11 @@ struct TurnIntoGoalSheet: View {
 struct TurnIntoEnvelopeSheet: View {
 	@Bindable var model: TurnIntoEnvelopeModel
 	let name: String
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			Text("Turn \(name) into an Envelope")
-				.font(.text(.title, weight: .semibold))
+		TakeoverDialog("Turn \(name) into an Envelope") {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
 			if let offer = model.offer {
 				if let refusal = offer.refusal {
 					Text(refusal).fixedSize(horizontal: false, vertical: true)
@@ -122,7 +115,8 @@ struct TurnIntoEnvelopeSheet: View {
 					lines(offer)
 				}
 			} else {
-				ProgressView().frame(maxWidth: .infinity)
+				ScreenState(kind: .loading)
+					.frame(height: 120)
 			}
 			if let message = model.chooseGroupMessage {
 				Text(message).fixedSize(horizontal: false, vertical: true)
@@ -135,22 +129,18 @@ struct TurnIntoEnvelopeSheet: View {
 			if let problem = model.problem {
 				ProblemNote(text: problem)
 			}
-			HStack {
-				Spacer()
-				Button("Cancel", role: .cancel) { dismiss() }
-					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
-				Button("Turn into Envelope") {
-					Task { if await model.confirm() { dismiss() } }
-				}
-				.buttonStyle(.primary)
-				.keyboardShortcut(.defaultAction)
-				.disabled(!model.canConfirm)
-				.accessibilityIdentifier("turnIntoEnvelope.confirm")
 			}
+		} footer: {
+			Button("Cancel", role: .cancel) { dismiss() }
+				.buttonStyle(.secondary)
+			Button("Turn into Envelope") {
+				Task { if await model.confirm() { dismiss() } }
+			}
+			.buttonStyle(.primary)
+			.keyboardShortcut(.defaultAction)
+			.disabled(!model.canConfirm)
+			.accessibilityIdentifier("turnIntoEnvelope.confirm")
 		}
-		.padding(Spacing.s5)
-		.frame(width: 460)
 		.task { await model.load() }
 		.containerIdentifier("sheet.turnIntoEnvelope")
 	}

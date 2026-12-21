@@ -8,22 +8,17 @@ import VeritasKit
 /// steps, the review and the transfer pairs. Nothing is written until Import.
 struct CsvImportSheet: View {
 	@Bindable var model: CsvImportModel
-	@Environment(\.dismiss) private var dismiss
+	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
-		VStack(alignment: .leading, spacing: Spacing.s4) {
-			header
-			ScrollView {
-				VStack(alignment: .leading, spacing: Spacing.s4) {
-					content
-				}
-				.frame(maxWidth: .infinity, alignment: .leading)
+		TakeoverDialog(title) {
+			VStack(alignment: .leading, spacing: Spacing.s4) {
+				subtitle
+				content
 			}
-			.frame(height: 440)
+		} footer: {
 			footer
 		}
-		.padding(Spacing.s5)
-		.frame(width: 720)
 		.task { await model.load() }
 		.onChange(of: model.isFinished) { _, finished in
 			if finished { dismiss() }
@@ -41,15 +36,11 @@ struct CsvImportSheet: View {
 		}
 	}
 
-	private var header: some View {
-		VStack(alignment: .leading, spacing: Spacing.s1) {
-			Text(title).font(.text(.title, weight: .semibold))
-				.accessibilityIdentifier("csv.title")
-			if let account = model.targetAccountName {
-				Text(CsvWords.intoAccount(file: model.fileName, account: account)).foregroundStyle(.textSecondary)
-			} else {
-				Text(model.fileName).foregroundStyle(.textSecondary)
-			}
+	@ViewBuilder private var subtitle: some View {
+		if let account = model.targetAccountName {
+			Text(CsvWords.intoAccount(file: model.fileName, account: account)).foregroundStyle(.textSecondary)
+		} else {
+			Text(model.fileName).foregroundStyle(.textSecondary)
 		}
 	}
 
@@ -65,12 +56,12 @@ struct CsvImportSheet: View {
 		case .pairs: CsvPairsStep(model: model)
 		}
 		if model.isLoading && model.preview == nil && model.mapper == nil {
-			ProgressView().frame(maxWidth: .infinity)
+			ScreenState(kind: .loading).frame(height: 240)
 		}
 	}
 
-	private var footer: some View {
-		HStack {
+	@ViewBuilder private var footer: some View {
+		Group {
 			if model.step == .review {
 				Text(CsvWords.summary(added: model.added, linked: model.linked))
 					.foregroundStyle(.textSecondary)
@@ -81,7 +72,6 @@ struct CsvImportSheet: View {
 			case .mapper:
 				Button(CsvWords.cancelButton) { dismiss() }
 					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("csv.cancel")
 				Button(CsvWords.continueButton) { Task { await model.continueFromMapper() } }
 					.buttonStyle(.primary)
@@ -91,7 +81,6 @@ struct CsvImportSheet: View {
 			case .accounts, .categories:
 				Button(CsvWords.cancelButton) { dismiss() }
 					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("csv.cancel")
 				Button(CsvWords.backButton) { model.back() }
 					.buttonStyle(.secondary)
@@ -107,7 +96,6 @@ struct CsvImportSheet: View {
 					.accessibilityIdentifier("csv.back")
 				Button(CsvWords.cancelButton) { dismiss() }
 					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("csv.cancel")
 				Button(CsvWords.importButton(adding: model.added)) { Task { await model.apply() } }
 					.buttonStyle(.primary)
@@ -117,7 +105,6 @@ struct CsvImportSheet: View {
 			case .pairs:
 				Button(CsvWords.leaveAsTheyAre) { model.finish() }
 					.buttonStyle(.secondary)
-					.keyboardShortcut(.cancelAction)
 					.accessibilityIdentifier("csv.pairs.leave")
 				Button(CsvWords.makeSelected) { Task { await model.makeSelectedTransfers() } }
 					.buttonStyle(.primary)
