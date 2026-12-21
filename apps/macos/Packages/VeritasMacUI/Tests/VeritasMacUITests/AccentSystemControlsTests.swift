@@ -44,19 +44,27 @@ struct AccentSystemControlsTests {
 		}
 	}
 
+	/// One window per appearance for the whole run: every window put on screen keeps
+	/// an AppKit animation thread for the life of the process, and enough of them
+	/// starve the thread pool the rest of the suite awaits on.
+	private static let windows: [Bool: NSWindow] = Dictionary(uniqueKeysWithValues: [false, true].map { dark in
+		let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 120), styleMask: [.borderless], backing: .buffered, defer: false)
+		window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+		window.orderFrontRegardless()
+		return (dark, window)
+	})
+
 	private func bitmap(of view: some View, dark: Bool) throws -> NSBitmapImageRep {
+		let window = try #require(Self.windows[dark])
 		let host = NSHostingView(rootView: view.background(.surfaceWindow).environment(\.controlActiveState, .key))
 		host.frame.size = host.fittingSize
-		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-		window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+		window.setContentSize(host.frame.size)
 		window.contentView = host
-		window.orderFrontRegardless()
 		window.makeKey()
 		host.layoutSubtreeIfNeeded()
 		RunLoop.main.run(until: .now.addingTimeInterval(0.4))
 		let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
 		host.cacheDisplay(in: host.bounds, to: rep)
-		window.orderOut(nil)
 		return rep
 	}
 
