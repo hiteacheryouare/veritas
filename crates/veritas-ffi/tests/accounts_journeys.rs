@@ -2778,3 +2778,87 @@ fn a_combined_register_charts_the_summed_balance_its_header_shows() {
 			.is_err()
 	);
 }
+
+#[test]
+fn a_closed_account_keeps_every_combined_graph_ending_at_its_header() {
+	let scratch = Scratch::new("combined-history-closed");
+	let session = import(&scratch, &small_zip(), "budget");
+	pin_today(&session);
+	let checking = new_account(&session, "Joint checking", NewAccountKind::Checking, 0);
+	let old = new_account(&session, "Old savings", NewAccountKind::Savings, 0);
+	let card = new_account(&session, "Visa", NewAccountKind::CreditCard, 0);
+	let (from, to) = ("2026-11-11", "2099-12-31");
+	let history = |scope: RegisterScope| {
+		session
+			.register_balance_history(scope, from.to_owned(), to.to_owned())
+			.unwrap()
+	};
+	let scopes = [
+		RegisterScope::OnBudget,
+		RegisterScope::OffBudget,
+		RegisterScope::All,
+	];
+	let before = scopes.clone().map(|scope| history(scope).points[0].balance);
+
+	add(&session, entry("saved", &old, "2026-11-12", 50_000));
+	add(&session, entry("swipe", &card, "2026-11-13", -20_000));
+	perform(
+		&session,
+		Command::CloseAccount {
+			account_id: old.clone(),
+			transfer_to_account_id: Some(checking.clone()),
+			category_id: None,
+		},
+	);
+	assert!(account(&session, &old).closed);
+
+	for (n, scope) in scopes.into_iter().enumerate() {
+		let chart = history(scope.clone());
+		let header = session
+			.register_totals(scope.clone(), RegisterFilter::default())
+			.unwrap()
+			.balance;
+		assert_eq!(
+			chart.points.last().unwrap().balance,
+			header,
+			"{scope:?}: the last point is the header's balance after the close"
+		);
+		let day = |date: &str| {
+			chart
+				.points
+				.iter()
+				.rev()
+				.find(|p| p.date.as_str() <= date)
+				.unwrap()
+				.balance - before[n]
+		};
+		match scope {
+			RegisterScope::All => {
+				assert_eq!(
+					day("2026-11-12"),
+					50_000,
+					"the closed account's history stays in All"
+				);
+				assert_eq!(
+					day("2026-11-13"),
+					30_000,
+					"the card nets against the savings"
+				);
+				assert_eq!(
+					day(to),
+					30_000,
+					"closing moves money between two accounts in All"
+				);
+			}
+			RegisterScope::OnBudget => {
+				assert_eq!(
+					day("2026-11-13"),
+					-20_000,
+					"a closed account leaves On budget, history and all"
+				);
+				assert_eq!(day(to), 30_000);
+			}
+			_ => assert_eq!(day(to), 0, "{scope:?}"),
+		}
+	}
+}
