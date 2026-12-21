@@ -32,3 +32,14 @@ public enum BudgetMonthsWords {
 		month.date(calendar: calendar)?.formatted(Date.FormatStyle(calendar: calendar).month(.wide)) ?? ""
 	}
 }
+
+public extension BudgetMonth {
+	/// The core's reading of To Budget as shown, from the tone it gave the figure.
+	var toBudgetState: ToBudgetState {
+		switch toBudgetTone {
+		case .overspent: .overbudgeted
+		case .neutral: .zero
+		default: .positive
+		}
+	}
+}

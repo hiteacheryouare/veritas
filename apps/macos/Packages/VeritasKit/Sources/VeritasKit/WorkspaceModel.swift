@@ -197,6 +197,8 @@ public final class WorkspaceModel {
 	public private(set) var isDense: Bool
 	/// View › Months and the Budget toolbar's month count, for every budget. `nil` is Auto.
 	public private(set) var chosenMonthCount: Int?
+	/// How many months the Budget page fits right now, so both month count menus offer the same ones.
+	public var fittingMonthCount = 1
 	/// Settings, Budget screen, Show hidden envelopes. Kept across launches like Dense rows.
 	public var showsHiddenEnvelopes: Bool {
 		didSet { preferences.set(showsHiddenEnvelopes, forKey: BudgetPreferences.showsHiddenKey) }

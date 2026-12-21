@@ -25,8 +25,8 @@ public final class BudgetScreenModel {
 
 	public var months: [Month] { sheets.map(\.month) }
 
-	/// The months that fit the window right now, which the month count picker offers.
-	public private(set) var fittingMonthCount = 1
+	/// The months that fit the window right now, which the month count menus offer.
+	public var fittingMonthCount: Int { workspace.fittingMonthCount }
 	/// The months on screen once the next read lands.
 	public private(set) var monthCount = 1
 	/// The window's first month as asked of the core, which may move it back.
@@ -127,7 +127,7 @@ public final class BudgetScreenModel {
 	/// `fit` for a layout pass, which can't wait: `true` when the months on screen need reading again.
 	@discardableResult
 	public func setFittingMonthCount(_ count: Int) -> Bool {
-		fittingMonthCount = min(max(count, 1), BudgetMonthCount.most)
+		workspace.fittingMonthCount = min(max(count, 1), BudgetMonthCount.most)
 		return applyMonthCount()
 	}
 
@@ -141,15 +141,18 @@ public final class BudgetScreenModel {
 	}
 
 	/// Shows the count the window fits and the person chose, `true` when the
-	/// months on screen need reading again. A new count keeps the focused
-	/// month in view, placed where Today puts this month.
+	/// months on screen need reading again. A read under way asked for the
+	/// old count, so it's read again; only the latest read lands. Before the
+	/// first read there's nothing to read again.
+	/// A new count keeps the focused month in view, placed where Today puts
+	/// this month.
 	@discardableResult
 	public func applyMonthCount() -> Bool {
 		let count = BudgetMonthCount.shown(fitting: fittingMonthCount, chosen: workspace.chosenMonthCount)
 		guard count != monthCount else { return false }
 		monthCount = count
 		windowStart = month.adding(months: -BudgetMonthCount.focusIndex(count: count))
-		return !sheets.isEmpty
+		return loadGeneration > 0
 	}
 
 	/// Moves the focus to another month on screen, as a click in its column does.
@@ -580,8 +583,9 @@ public final class BudgetScreenModel {
 		if await workspace.perform(.resetHold(month: month)) { await load() }
 	}
 
-	public func setCarryover(_ id: String, _ carryover: Bool) async {
-		if await workspace.perform(.setCarryover(month: month, categoryId: id, carryover: carryover)) { await load() }
+	/// Rolls overspending over from `month`, the focused month when it's `nil`.
+	public func setCarryover(_ id: String, _ carryover: Bool, in month: Month? = nil) async {
+		if await workspace.perform(.setCarryover(month: month ?? self.month, categoryId: id, carryover: carryover)) { await load() }
 	}
 
 	public func setNote(_ id: String, _ text: String) async {

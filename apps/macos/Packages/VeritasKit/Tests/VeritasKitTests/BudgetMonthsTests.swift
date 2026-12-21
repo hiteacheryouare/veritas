@@ -127,6 +127,26 @@ struct BudgetMonthsTests {
 		#expect(screen.editingMonth == Self.september, "Return moves down the same month")
 	}
 
+	@Test func rollingOverInAColumnThatIsntFocusedWritesThatColumnsMonth() async {
+		let screen = await screen(on: Self.october, fitting: 3)
+		await screen.setCarryover("groceries", true, in: Self.september)
+		#expect(session.commands == [.setCarryover(month: Self.september, categoryId: "groceries", carryover: true)])
+		#expect(screen.month == Self.october, "the menu leaves the focus where it was")
+	}
+
+	@Test func aWidthThatArrivesDuringTheFirstReadIsReadAgain() async {
+		let workspace = await workspace()
+		let screen = BudgetScreenModel(workspace: workspace, month: Self.november)
+		session.slowMonth = Self.november
+		let opening = Task { await screen.open() }
+		try? await Task.sleep(for: .milliseconds(50))
+		#expect(screen.setFittingMonthCount(3), "the first read asked for one month")
+		await screen.load()
+		await opening.value
+		#expect(screen.months == [Self.september, Self.october, Self.november])
+		#expect(workspace.fittingMonthCount == 3, "View › Months offers what the page fits")
+	}
+
 	@Test func eachMonthsFiguresAreItsOwn() async throws {
 		let screen = await screen(on: Self.october, fitting: 3)
 		for month in screen.months {
