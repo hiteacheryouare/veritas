@@ -108,7 +108,7 @@ struct SuggestionsPage: View {
 						.font(.text(.title, weight: .semibold))
 						.accessibilityAddTraits(.isHeader)
 					ForEach(detail.cards, id: \.changeId) { card in
-						ProposalCardView(model: model, card: card)
+						ProposalCardView(model: model, workspace: workspace, card: card)
 					}
 				}
 			}
@@ -150,6 +150,8 @@ private struct ProposalRow: View {
 
 private struct ProposalCardView: View {
 	let model: ProposalsModel
+	let workspace: WorkspaceModel
+	@Environment(ToastCenter.self) private var toasts: ToastCenter?
 	let card: ProposalCard
 
 	private var format: MoneyFormat { model.format }
@@ -266,7 +268,11 @@ private struct ProposalCardView: View {
 				.accessibilityIdentifier("suggestion.state.\(card.changeId)")
 		} else {
 			HStack {
-				Button(model.approveTitle(card)) { Task { await model.approve(card) } }
+				Button(model.approveTitle(card)) {
+					Task {
+						if await model.approve(card) { toasts?.offerUndo("Approved the suggestion", in: workspace) }
+					}
+				}
 					.buttonStyle(.primary)
 					.disabled(!model.canApprove(card))
 					.accessibilityIdentifier("suggestion.approve.\(card.changeId)")
