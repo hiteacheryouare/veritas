@@ -72,7 +72,7 @@ struct RealCoreBillsScreenTests {
 			let due = try #require(model.tray.first { $0.billId == salary.id })
 			#expect(due.isIncome)
 			#expect(BillWords.paid(isIncome: due.isIncome) == "Received")
-			#expect(BillWords.markPaid(isIncome: due.isIncome) == "Mark received")
+			#expect(BillWords.markPaid(isIncome: due.isIncome) == "Mark Received")
 			#expect(due.scheduledAmount == 250_000, "the form opens on the middle of the range")
 			#expect(await model.pay(due, magnitude: 251_234, date: today), "\(String(describing: model.actionProblem?.message))")
 			let rows = try await posted(budget, salary.id)

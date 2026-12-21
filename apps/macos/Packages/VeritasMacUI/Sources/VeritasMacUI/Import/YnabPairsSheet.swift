@@ -53,7 +53,7 @@ struct YnabPairsSheet: View {
 				.accessibilityIdentifier("ynab.pair.\(index)")
 				Spacer(minLength: Spacing.s3)
 				Text(CsvWords.pairDates(pair)).foregroundStyle(.textSecondary)
-				Button("Make transfer") { Task { await model.makeOne(pair) } }
+				Button("Mark as Move Money") { Task { await model.makeOne(pair) } }
 					.buttonStyle(.ghost)
 					.accessibilityIdentifier("ynab.pair.\(index).make")
 			}

@@ -302,7 +302,7 @@ struct BillEditor: View {
 		VStack(alignment: .leading, spacing: Spacing.s4) {
 			scheduleRows
 			if let rule = editing.rule {
-				MoreOptions("More schedule options", identifier: "billEditor.more", isExpanded: $showsMore) {
+				MoreOptions("More Date Options", identifier: "billEditor.more", isExpanded: $showsMore) {
 					GroupedRows {
 						if rule.frequency == .monthly {
 							patterns(rule)

@@ -22,7 +22,7 @@ final class CsvImportJourneyTests: XCTestCase {
 	func testTheFileMenuOffersTheCsvEntries() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		XCTAssertTrue(app.fileMenuItem("Import", "CSV From Another App…").isEnabled)
+		XCTAssertTrue(app.fileMenuItem("Import", "CSV from Another App…").isEnabled)
 		XCTAssertTrue(app.menuItems["Saved CSV Mappings…"].isEnabled)
 		app.typeKey(.escape, modifierFlags: [])
 	}
@@ -41,7 +41,7 @@ final class CsvImportJourneyTests: XCTestCase {
 	func testAYnabRegisterOffersTheYnabImportInstead() {
 		let app = XCUIApplication.veritas(stub: "open", ["-VeritasStubYnabRegister", "YES"])
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.fileMenuItem("Import", "CSV From Another App…").click()
+		app.fileMenuItem("Import", "CSV from Another App…").click()
 		XCTAssertTrue(element(app, "sheet.csvImport").waitForExistence(timeout: 5))
 		XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "This is a YNAB register", "This is a YNAB register")).firstMatch.waitForExistence(timeout: 5))
 		let instead = app.buttons["csv.importFromYnab"]
@@ -129,7 +129,7 @@ final class CsvImportJourneyTests: XCTestCase {
 		app.buttons["csv.apply"].click()
 
 		XCTAssertTrue(element(app, "csv.pair.0").waitForExistence(timeout: 5))
-		XCTAssertEqual(text(of: element(app, "csv.pairs.found")), "1 possible transfer pair found. Nothing is linked until you choose.")
+		XCTAssertEqual(text(of: element(app, "csv.pairs.found")), "We found 1 pair that looks like money moved between accounts.")
 		XCTAssertFalse(app.buttons["csv.pairs.make"].isEnabled, "nothing is ticked for the user")
 		attachScreenshot(of: app, named: "csv-pairs")
 		app.buttons["csv.pair.0.make"].click()
@@ -171,7 +171,7 @@ final class CsvImportJourneyTests: XCTestCase {
 	private func openCsvSheet() -> XCUIApplication {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.fileMenuItem("Import", "CSV From Another App…").click()
+		app.fileMenuItem("Import", "CSV from Another App…").click()
 		XCTAssertTrue(element(app, "sheet.csvImport").waitForExistence(timeout: 5))
 		return app
 	}

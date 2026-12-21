@@ -34,7 +34,7 @@ struct RuleEditorSheet: View {
 				}
 			}
 		} footer: {
-			Button("Apply to existing…", action: preview)
+			Button("Apply to Existing…", action: preview)
 				.buttonStyle(.secondary)
 				.disabled(model.isPreviewing)
 				.accessibilityIdentifier("ruleEditor.applyToExisting")
@@ -136,11 +136,11 @@ struct RuleEditorSheet: View {
 				}
 			}
 			Divider().padding(.leading, Spacing.s4)
-			LabeledRow("Split across categories") {
+			LabeledRow("Split across envelopes") {
 				Button {
 					change { $0.addSplitLine() }
 				} label: {
-					Label("Add a split", systemImage: "plus")
+					Label("Add a Split", systemImage: "plus")
 				}
 				.buttonStyle(.secondary)
 				.controlSize(.small)
@@ -159,7 +159,7 @@ struct RuleEditorSheet: View {
 				Text("Split \(line)")
 					.font(.text(.heading, weight: .semibold))
 				Spacer()
-				Button("Remove split \(line)") { change { $0.removeSplitLine(line) } }
+				Button("Remove Split \(line)") { change { $0.removeSplitLine(line) } }
 					.buttonStyle(.accentLink)
 					.accessibilityIdentifier("ruleEditor.split.\(line).remove")
 			}
@@ -394,7 +394,7 @@ private struct ActualRunsField: View {
 				.veritasField()
 				.labelsHidden()
 				.lineLimit(1...4)
-			Text("Veritas does not run this. Actual does.")
+			Text("Only Actual runs this.")
 				.font(.text(.caption))
 				.foregroundStyle(.textSecondary)
 		}

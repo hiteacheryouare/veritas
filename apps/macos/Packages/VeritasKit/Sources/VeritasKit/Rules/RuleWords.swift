@@ -12,8 +12,8 @@ public enum RuleWords {
 		case .payee: "payee"
 		case .payeeName: "payee (name)"
 		case .account: "account"
-		case .category: "category"
-		case .categoryGroup: "category group"
+		case .category: "envelope"
+		case .categoryGroup: "envelope group"
 		case .notes: "notes"
 		case .amount: "amount"
 		case .amountInflow: "amount (inflow)"
@@ -39,7 +39,7 @@ public enum RuleWords {
 		case .notOneOf: return "not one of"
 		case .hasTags: return "has all tags"
 		case .hasAnyTag: return "has any tag"
-		case .isApprox: return "is approx"
+		case .isApprox: return "is about"
 		case .isBetween: return "is between"
 		case .gt: return isDate ? "is after" : "is greater than"
 		case .gte: return isDate ? "is after or equals" : "is greater than or equals"
@@ -56,7 +56,7 @@ public enum RuleWords {
 		case .set: "set"
 		case .prependNotes: "prepend to notes"
 		case .appendNotes: "append to notes"
-		case .linkSchedule: "link schedule"
+		case .linkSchedule: "link bill"
 		case .deleteTransaction: "delete transaction"
 		case .setSplitAmount: "allocate"
 		}
@@ -124,7 +124,7 @@ public enum RuleWords {
 		case .date: "Date"
 		case .amount: "Amount"
 		case .payee: "Payee"
-		case .category: "Category"
+		case .category: "Envelope"
 		case .notes: "Notes"
 		case .importedPayee: "Imported payee"
 		case .cleared: "Cleared"
@@ -134,13 +134,13 @@ public enum RuleWords {
 		}
 	}
 
-	/// One side of an apply preview's change. An empty payee or category
-	/// reads "No payee" or "No category", so a line reads "No category → Household".
+	/// One side of an apply preview's change. An empty payee or envelope
+	/// reads "No payee" or "No envelope", so a line reads "No envelope → Household".
 	public static func change(_ value: RuleValue, on changed: RuleChangedField, names: BudgetNames, format: MoneyFormat) -> String {
 		if isEmpty(value) {
 			switch changed {
 			case .payee: return "No payee"
-			case .category: return "No category"
+			case .category: return "No envelope"
 			case .notes: return "No notes"
 			case .importedPayee: return "No imported payee"
 			case .schedule: return "No bill"

@@ -51,7 +51,7 @@ private struct CategoryLineView: View {
 			}
 			Text(CsvWords.moneyTotals(moneyIn: line.moneyIn, moneyOut: line.moneyOut, format: model.format))
 				.font(.text(.caption)).foregroundStyle(.textSecondary)
-			Picker("Category for \(line.text)", selection: Binding(
+			Picker("Envelope for \(line.text)", selection: Binding(
 				get: { draft.pick }, set: { model.setCategory(line.text, pick: $0) }
 			)) {
 				Text(CsvWords.leaveUncategorized).tag(CsvImportModel.CategoryPick.uncategorized)

@@ -6,25 +6,25 @@ import VeritasCore
 public enum CsvWords {
 	public static let importedGroup = "Imported"
 	public static let title = "Import a CSV file"
-	public static let unreadable = "Veritas couldn't read this file."
+	public static let unreadable = "We couldn't read this file."
 	public static let mappingNotSavedTitle = "The mapping wasn't saved"
-	public static let mappingNotSaved = "The transactions were imported. Save the mapping again from the next import."
+	public static let mappingNotSaved = "Your transactions were imported. Leave Remember this mapping on next time, and we'll try saving it again."
 
 	public static let columnsHeading = "Columns"
 	public static let noRole = "Not imported"
 	public static let firstLineIsHeader = "First line is a header"
-	public static let reverseSigns = "Reverse the signs of this file"
-	public static let tagExcluded = "Tag rows marked excluded #excluded"
+	public static let reverseSigns = "Reverse the signs"
+	public static let tagExcluded = "Tag excluded rows #excluded"
 	public static let nothingReadable = "No row can be read with these settings."
 	public static let previewHeading = "The first rows as they will be imported"
-	public static let startFromSaved = "Start from a saved mapping"
+	public static let startFromSaved = "Start from a Saved Mapping"
 	public static let useSavedHeading = "Saved mappings that fit"
 	public static let continueButton = "Continue"
 	public static let backButton = "Back"
 	public static let cancelButton = "Cancel"
-	public static let delimiterQuestion = "Veritas can't tell what separates the columns."
+	public static let delimiterQuestion = "We can't tell what separates the columns."
 	public static let dateFormatQuestion = "How are the dates written?"
-	public static let dateAmbiguous = "These dates can be read more than one way. Choose one."
+	public static let dateAmbiguous = "These dates can be read more than one way, so choose the order they're written in."
 	public static let dateNoneFit = "These dates don't fit any of the three orders."
 	public static let decimalMark = "Decimal mark"
 	public static let tagSeparator = "Tags are separated by"
@@ -36,49 +36,49 @@ public enum CsvWords {
 	public static let notImported = "Not imported"
 	public static let useExisting = "Use an existing account"
 	public static let createAccount = "Create new account…"
-	public static let acceptExactAccounts = "Accept exact matches"
+	public static let acceptExactAccounts = "Accept Exact Matches"
 	public static let accountName = "Name"
 	public static let accountType = "Type"
 	public static let chooseType = "Choose a type"
 	public static let chooseAccount = "Choose an account"
 
 	public static let categoriesHeading = "Categories in this file"
-	public static let leaveUncategorized = "Leave uncategorized"
-	public static let useExistingCategory = "Use an existing category"
-	public static let createCategory = "Create new category…"
-	public static let acceptExactCategories = "Accept exact matches"
-	public static let createRemaining = "Create all remaining in a new group named \(importedGroup)"
+	public static let leaveUncategorized = "Leave without an envelope"
+	public static let useExistingCategory = "Use an existing envelope"
+	public static let createCategory = "Create new envelope…"
+	public static let acceptExactCategories = "Accept Exact Matches"
+	public static let createRemaining = "Create the Rest in a Group Named \(importedGroup)"
 	public static let categoryName = "Name"
 	public static let categoryGroup = "Group"
 	public static let chooseGroup = "Choose a group"
 	public static let newGroup = "New group…"
 	public static let newGroupName = "Group name"
-	public static let chooseCategory = "Choose a category"
+	public static let chooseCategory = "Choose an envelope"
 
 	public static let reviewHeading = "Review"
-	public static let needsChoiceHeading = "Look like transactions you entered"
+	public static let needsChoiceHeading = "These look like transactions you entered"
 	public static let heldBackHeading = "Not selected"
 	public static let remember = "Remember this mapping"
 	public static let saveAsNew = "Save as new"
 	public static let mappingNameLabel = "Name"
 
-	public static let pairsHeading = "These look like transfers"
-	public static let pairsIntro = "Ticked pairs are linked."
-	public static let makeSelected = "Make transfers"
-	public static let leaveAsTheyAre = "Leave as they are"
+	public static let pairsHeading = "These look like money moved between accounts"
+	public static let pairsIntro = "Each pair you check becomes one move between two accounts."
+	public static let makeSelected = "Mark as Move Money"
+	public static let leaveAsTheyAre = "Leave as They Are"
 
 	public static let mappingsTitle = "CSV mappings"
-	public static let noMappings = "No mappings are saved yet. One is saved when you import a CSV and leave Remember this mapping on."
+	public static let noMappings = "No saved mappings yet. When you import a CSV with Remember this mapping on, we save its mapping here."
 	public static let rename = "Rename"
 	public static let delete = "Delete"
 	public static let done = "Done"
-	public static let mappingsNotLoaded = "The saved mappings couldn't be loaded."
+	public static let mappingsNotLoaded = "We couldn't load the saved mappings."
 	public static let discardQuestion = "Discard the saved mappings?"
-	public static let discardDetail = "Every saved mapping is removed, including any in the value Veritas can't read. This can't be undone."
-	public static let mappingNotSavedUnreadable = "The saved mappings can't be read. Discard them in File › CSV Mappings…, then save this mapping again."
-	public static let mappingNotChanged = "The mapping couldn't be changed."
-	public static let mappingsUnreadable = "The saved mappings can't be read, so none are offered."
-	public static let discardUnreadable = "Discard them"
+	public static let discardDetail = "This removes every saved mapping, including the ones we can't read, and it can't be undone."
+	public static let mappingNotSavedUnreadable = "We can't read the saved mappings. Discard them in File › Import › Saved CSV Mappings…, then save this mapping again."
+	public static let mappingNotChanged = "We couldn't change the mapping."
+	public static let mappingsUnreadable = "We can't read the saved mappings, so none are offered."
+	public static let discardUnreadable = "Discard Mappings"
 	public static let mappingsReadOnly = "This budget is read-only, so its mappings can't be changed."
 
 	public static let fileExtensions = ["csv", "tsv", "txt"]
@@ -103,7 +103,7 @@ public enum CsvWords {
 	public static func defaultMappingName(fileName: String, source: CsvImportModel.Source) -> String {
 		if case .app(let expected?) = source { return presetTitle(expected) }
 		let base = URL(filePath: fileName).deletingPathExtension().lastPathComponent
-		return base.isEmpty ? "My bank" : base
+		return base.isEmpty ? "Bank" : base
 	}
 
 	public static func isOpeningBalanceName(_ name: String) -> Bool {
@@ -124,9 +124,9 @@ public enum CsvWords {
 	public static func proposal(_ proposal: CsvProposal) -> String? {
 		switch proposal {
 		case .none: nil
-		case .saved(_, let name): "Using your saved mapping \(name). Check it, then continue."
-		case .preset(let preset): "Using the \(presetTitle(preset)) layout. Check it, then continue."
-		case .generic: "These columns were matched by their exact header names. Check them, then continue."
+		case .saved(_, let name): "We filled these in from your saved mapping \(name), so check them before you continue."
+		case .preset(let preset): "We filled these in from the \(presetTitle(preset)) layout, so check them before you continue."
+		case .generic: "We matched these columns by their header names, so check them before you continue."
 		}
 	}
 
@@ -143,7 +143,7 @@ public enum CsvWords {
 		case .payee: "Payee"
 		case .originalPayee: "Bank's description"
 		case .memo: "Notes"
-		case .category: "Category"
+		case .category: "Envelope"
 		case .balance: "Balance"
 		case .tags: "Tags"
 		case .account: "Account"
@@ -154,7 +154,7 @@ public enum CsvWords {
 		case .recurring: "Recurring"
 		case .kind: "Type"
 		case .accountMask: "Account number"
-		case .parentCategory: "Parent category"
+		case .parentCategory: "Envelope group"
 		case .owner: "Owner"
 		case .accountValue: "Account value"
 		case .positionValue: "Position value"
@@ -222,11 +222,11 @@ public enum CsvWords {
 	public static func notice(_ notice: CsvNotice) -> String {
 		switch notice {
 		case .allOneSign:
-			"Every amount in this file is positive (or negative). If the amounts are shown as money spent, turn on Reverse the signs."
+			"Every amount in this file has the same sign. If spending shows up as positive, turn on Reverse the signs."
 		case .balanceSuggestsReversed:
 			"The balance column suggests the signs of the amounts are reversed."
 		case .ynabRegister:
-			"This is a YNAB register. Import from YNAB keeps starting balances, transfers and splits."
+			"This is a YNAB register, and importing it with File › Import › From YNAB… keeps its starting balances, splits and money moved between accounts."
 		}
 	}
 
@@ -272,8 +272,8 @@ public enum CsvWords {
 	/// CL12, after the import.
 	public static func possiblePairs(_ count: Int) -> String {
 		count == 1
-			? "1 possible transfer pair found. Nothing is linked until you choose."
-			: "\(count) possible transfer pairs found. Nothing is linked until you choose."
+			? "We found 1 pair that looks like money moved between accounts."
+			: "We found \(count) pairs that look like money moved between accounts."
 	}
 
 	public static func balanceOffered(_ balance: ImportLedgerBalance, format: MoneyFormat) -> String {
@@ -306,15 +306,15 @@ public enum CsvWords {
 	public static func leftOffIfOffBudget(_ categorized: UInt32) -> String? {
 		guard categorized > 0 else { return nil }
 		return categorized == 1
-			? "1 row has a category. An off-budget type leaves it off."
-			: "\(categorized) rows have a category. An off-budget type leaves them off."
+			? "1 row has a category, which an off-budget account can't keep."
+			: "\(categorized) rows have categories, which an off-budget account can't keep."
 	}
 
 	public static func importButton(adding: Int) -> String {
 		switch adding {
 		case 0: "Import"
-		case 1: "Import 1 transaction"
-		default: "Import \(adding) transactions"
+		case 1: "Import 1 Transaction"
+		default: "Import \(adding) Transactions"
 		}
 	}
 

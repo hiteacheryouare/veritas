@@ -8,7 +8,7 @@ public enum YnabWords {
 	public static let pickerMessage = "Choose the register and the plan from YNAB's export, or the zip that holds both."
 	public static let sheetTitle = "Import from YNAB"
 	public static let defaultName = "YNAB budget"
-	public static let unreadable = "These files can't be read as a YNAB export."
+	public static let unreadable = "We can't read these files as a YNAB export."
 
 	public static let basicsHeading = "Name the new budget"
 	public static let accountsHeading = "What kind of account is each one?"
@@ -22,8 +22,8 @@ public enum YnabWords {
 	public static let refusedHeading = "Rows that can't be read"
 	public static let numberFormatLabel = "Number format"
 
-	public static let accountsIntro = "YNAB's file doesn't say what an account is. Choose a type for each one."
-	public static let acceptSuggested = "Accept suggested"
+	public static let accountsIntro = "YNAB's file doesn't say what kind of account each one is, so choose a type for each."
+	public static let acceptSuggested = "Accept Suggested"
 	public static let chooseType = "Choose a type"
 	public static let looksOffBudget = "Looks like an off-budget account."
 	public static let paymentPayee = "Its transfers are paid to a Payment payee."
@@ -31,17 +31,17 @@ public enum YnabWords {
 	public static let incomeQuestion = "Which category holds your income?"
 	public static let incomeNone = "None of these is income"
 	public static let chooseIncome = "Choose a category"
-	public static let incomeNote = "A category you don't pick stays a spending category. Money into it reduces spending."
+	public static let incomeNote = "Any category you don't pick stays a spending envelope, so money coming into it reduces spending."
 	public static let incomeGroupLabel = "Income group"
 	public static let incomeCategoryLabel = "Income category"
 
 	public static let paymentHeading = "Card payment categories"
-	public static let paymentIntro = "Veritas has no envelope for a card payment. A card purchase reduces its own category, and a payment is a transfer."
+	public static let paymentIntro = "Veritas doesn't use an envelope for card payments. A card purchase comes out of its own envelope, and paying the card moves money between accounts."
 	public static let paymentLeaveOut = "Leave out"
 	public static let paymentGroupText = "In the Credit Card Payments group."
 
 	public static let hideHeading = "No assigned money and no rows"
-	public static let hideIntro = "Tick the categories to hide. Nothing is ticked for you."
+	public static let hideIntro = "Check the categories you want to hide."
 	public static let hide = "Hide"
 
 	public static let namesHeading = "Names that clash"
@@ -57,12 +57,12 @@ public enum YnabWords {
 	public static let cancelButton = "Cancel"
 	public static let backButton = "Back"
 	public static let continueButton = "Continue"
-	public static let createButton = "Create budget"
+	public static let createButton = "Create Budget"
 
-	public static let pairsHeading = "These look like transfers"
-	public static let pairsIntro = "Ticked pairs are linked. Nothing is ticked for you."
-	public static let makeSelected = "Make transfers"
-	public static let leaveAsTheyAre = "Leave as they are"
+	public static let pairsHeading = "These look like money moved between accounts"
+	public static let pairsIntro = "Each pair you check becomes one move between two accounts."
+	public static let makeSelected = "Mark as Move Money"
+	public static let leaveAsTheyAre = "Leave as They Are"
 
 	public static func count(_ n: UInt32, _ plural: String, _ singular: String) -> String {
 		n == 1 ? "1 \(singular)" : "\(n) \(plural)"
@@ -90,7 +90,7 @@ public enum YnabWords {
 		switch blocker {
 		case .dateOrder, .accountTypes, .income: nil
 		case .decimalMark(let message): message
-		case .nothingReadable: "No row of the register file could be read."
+		case .nothingReadable: "We couldn't read any row of the register file."
 		case .currency(_, _, let message): message
 		case .names(let problems): problems.joined(separator: " ")
 		}
@@ -99,7 +99,7 @@ public enum YnabWords {
 	public static func refusalLine(_ refusal: CsvRefusal) -> String { "Row \(refusal.number): \(refusal.reason)" }
 
 	public static func moreRefused(shown: Int, total: UInt32) -> String? {
-		total > UInt32(shown) ? "\(total) in all. The first \(shown) are shown." : nil
+		total > UInt32(shown) ? "Showing the first \(shown) of \(total)." : nil
 	}
 
 	public static func source(_ source: YnabSource) -> String { "\(source.group) › \(source.category)" }
@@ -142,6 +142,6 @@ public enum YnabWords {
 	}
 
 	public static func moreFindings(shown: Int, total: UInt32) -> String? {
-		total > UInt32(shown) ? "\(total) in all. The first \(shown) are shown." : nil
+		total > UInt32(shown) ? "Showing the first \(shown) of \(total)." : nil
 	}
 }
