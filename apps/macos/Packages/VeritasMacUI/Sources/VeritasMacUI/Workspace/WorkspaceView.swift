@@ -87,6 +87,9 @@ struct WorkspaceView: View {
 					ToastOverlay(center: toasts)
 				}
 			}
+			.onChange(of: model.stepCount) { _, step in
+				toasts?.clear(unlessTagged: step)
+			}
 			.navigationTitle(model.title(of: model.destination))
 			.environment(\.identities, model.identities)
 			.environment(\.tagDirectory, model.tagDirectory)

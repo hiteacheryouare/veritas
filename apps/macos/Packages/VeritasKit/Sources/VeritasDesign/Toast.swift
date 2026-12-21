@@ -9,6 +9,7 @@ public final class ToastCenter {
 	public struct Toast: Identifiable {
 		public let id = UUID()
 		public let message: String
+		public let tag: Int?
 		let undo: () async -> Void
 	}
 
@@ -21,8 +22,9 @@ public final class ToastCenter {
 	public init() {}
 
 	/// Shows "Deleted 3 transactions · Undo". `undo` runs from the button or ⌘Z while it shows.
-	public func show(_ message: String, undo: @escaping () async -> Void) {
-		current = Toast(message: message, undo: undo)
+	/// `tag` names the change the toast can take back, so `clear(unlessTagged:)` can retire it once another change lands.
+	public func show(_ message: String, tag: Int? = nil, undo: @escaping () async -> Void) {
+		current = Toast(message: message, tag: tag, undo: undo)
 		AccessibilityNotification.Announcement(message).post()
 		schedule()
 	}
@@ -31,6 +33,10 @@ public final class ToastCenter {
 		guard let toast = current else { return }
 		current = nil
 		await toast.undo()
+	}
+
+	public func clear(unlessTagged tag: Int) {
+		if current?.tag != tag { clear() }
 	}
 
 	public func clear() {

@@ -32,6 +32,7 @@ public final class TakeoverCenter {
 		let content: () -> AnyView
 		let close: () -> Void
 		let onDismiss: (() -> Void)?
+		let environment: EnvironmentValues
 	}
 
 	public private(set) var entries: [Entry] = []
@@ -60,6 +61,7 @@ public final class TakeoverCenter {
 	}
 
 	/// A dialog opened from a dialog replaces it; a confirm stacks over its dialog.
+	/// A covered dialog stays mounted, so a dialog it opened keeps its presenter.
 	func isShown(_ entry: Entry) -> Bool {
 		guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return false }
 		let later = entries[(index + 1)...]
@@ -156,6 +158,7 @@ private struct TakeoverPresentation<Snapshot, Body: View>: ViewModifier {
 	let snapshot: () -> Snapshot?
 	@ViewBuilder let build: (Snapshot) -> Body
 	@Environment(TakeoverCenter.self) private var center: TakeoverCenter?
+	@Environment(\.self) private var environment
 	@State private var id = UUID()
 
 	func body(content: Content) -> some View {
@@ -165,7 +168,7 @@ private struct TakeoverPresentation<Snapshot, Body: View>: ViewModifier {
 				if shown, let captured = snapshot() {
 					let binding = $isPresented
 					let build = build
-					center.present(.init(id: id, size: size, content: { AnyView(build(captured)) }, close: { binding.wrappedValue = false }, onDismiss: onDismiss))
+					center.present(.init(id: id, size: size, content: { AnyView(build(captured)) }, close: { binding.wrappedValue = false }, onDismiss: onDismiss, environment: environment))
 				} else {
 					center.remove(id)
 				}
@@ -180,6 +183,7 @@ private struct TakeoverItemPresentation<Item: Identifiable, Body: View>: ViewMod
 	let onDismiss: (() -> Void)?
 	let build: (Item) -> Body
 	@Environment(TakeoverCenter.self) private var center: TakeoverCenter?
+	@Environment(\.self) private var environment
 	@State private var id = UUID()
 
 	func body(content: Content) -> some View {
@@ -196,7 +200,7 @@ private struct TakeoverItemPresentation<Item: Identifiable, Body: View>: ViewMod
 				}
 				let binding = $item
 				let build = build
-				center.present(.init(id: id, size: size, content: { AnyView(build(binding.wrappedValue ?? current)) }, close: { binding.wrappedValue = nil }, onDismiss: onDismiss))
+				center.present(.init(id: id, size: size, content: { AnyView(build(binding.wrappedValue ?? current)) }, close: { binding.wrappedValue = nil }, onDismiss: onDismiss, environment: environment))
 			}
 			.onDisappear { center?.remove(id) }
 	}
@@ -225,10 +229,12 @@ public struct TakeoverHost<Content: View>: View {
 					.blur(radius: center.isActive && !reduceTransparency ? Blur.scrim : 0)
 					.motion(.overlay, value: center.isActive)
 				ForEach(center.entries) { entry in
-					if center.isShown(entry) {
-						TakeoverLayer(entry: entry, isFirst: entry.id == center.entries.first?.id)
-							.zIndex(Double(center.entries.firstIndex { $0.id == entry.id } ?? 0) + 1)
-					}
+					let isShown = center.isShown(entry)
+					TakeoverLayer(entry: entry, isTop: entry.id == center.entries.last?.id)
+						.opacity(isShown ? 1 : 0)
+						.allowsHitTesting(isShown)
+						.accessibilityHidden(!isShown)
+						.zIndex(Double(center.entries.firstIndex { $0.id == entry.id } ?? 0) + 1)
 				}
 			}
 			.environment(\.takeoverMaxHeight, proxy.size.height - 2 * Spacing.s5)
@@ -240,7 +246,7 @@ public struct TakeoverHost<Content: View>: View {
 
 private struct TakeoverLayer: View {
 	let entry: TakeoverCenter.Entry
-	let isFirst: Bool
+	let isTop: Bool
 	@State private var hasUnsavedEdits = false
 	@Environment(\.takeoverMaxHeight) private var maxHeight
 	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -258,11 +264,19 @@ private struct TakeoverLayer: View {
 		}
 	}
 
-	private var card: some View {
+	/// The dialog is drawn at the window root, so it gets the environment of the view that presented it.
+	private var environment: EnvironmentValues {
+		var values = entry.environment
 		let close = entry.close
-		return entry.content()
-			.environment(\.dismissTakeover, TakeoverDismissAction { close() })
-			.environment(\.isEnabled, true)
+		values.dismissTakeover = TakeoverDismissAction { close() }
+		values.isEnabled = isTop
+		values.takeoverMaxHeight = maxHeight
+		return values
+	}
+
+	private var card: some View {
+		entry.content()
+			.environment(\.self, environment)
 			.onPreferenceChange(UnsavedEditsKey.self) { hasUnsavedEdits = $0 }
 			.frame(width: entry.size.width)
 			.frame(height: entry.size == .large ? min(Size.dialogLargeHeight, maxHeight) : nil)
