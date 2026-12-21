@@ -31,6 +31,10 @@ public final class BudgetScreenModel {
 	public private(set) var monthCount = 1
 	/// The window's first month as asked of the core, which may move it back.
 	@ObservationIgnored private var windowStart: Month
+	/// With several months on screen, where ⌘←, ⌘→ and Today move the focus
+	/// once their months land, so the focus never names a month that isn't
+	/// on screen yet.
+	@ObservationIgnored private var pendingMonth: Month?
 
 	/// The To Budget popover's read is for one month: the focused one (TB-10.1).
 	private var actions: (month: Month, read: ToBudgetActions?)?
@@ -114,8 +118,9 @@ public final class BudgetScreenModel {
 	public func goToThisMonth() async {
 		quickStep = nil
 		cancelConfirmation()
-		month = Self.currentMonth()
-		windowStart = month.adding(months: -BudgetMonthCount.focusIndex(count: monthCount))
+		let current = Self.currentMonth()
+		if sheets.count > 1 { pendingMonth = current } else { month = current }
+		windowStart = current.adding(months: -BudgetMonthCount.focusIndex(count: monthCount))
 		await load()
 	}
 
@@ -151,12 +156,13 @@ public final class BudgetScreenModel {
 		let count = BudgetMonthCount.shown(fitting: fittingMonthCount, chosen: workspace.chosenMonthCount)
 		guard count != monthCount else { return false }
 		monthCount = count
-		windowStart = month.adding(months: -BudgetMonthCount.focusIndex(count: count))
+		windowStart = (pendingMonth ?? month).adding(months: -BudgetMonthCount.focusIndex(count: count))
 		return loadGeneration > 0
 	}
 
 	/// Moves the focus to another month on screen, as a click in its column does.
 	public func focus(_ target: Month) {
+		pendingMonth = nil
 		guard target != month, months.contains(target) else { return }
 		quickStep = nil
 		cancelConfirmation()
@@ -338,16 +344,19 @@ public final class BudgetScreenModel {
 		let generation = loadGeneration
 		guard let loaded = await workspace.budgetMonths(from: windowStart, count: monthCount),
 		      let first = loaded.first, let last = loaded.last else { return }
-		let focused = min(max(month, first.month), last.month)
+		let onScreen = { (month: Month) in min(max(month, first.month), last.month) }
+		let focused = onScreen(pendingMonth ?? month)
 		let openGoals = await workspace.goals().filter(\.isOpen)
 		let read = await workspace.toBudgetActions(focused)
 		guard generation == loadGeneration else { return }
 		if sheets != loaded { sheets = loaded }
 		Signposts.pageReady()
 		windowStart = first.month
-		month = focused
-		actions = (focused, read)
-		BudgetPreferences.rememberViewed(focused)
+		// A click in another column during the reads keeps its focus.
+		month = onScreen(pendingMonth ?? month)
+		pendingMonth = nil
+		if month == focused { actions = (focused, read) }
+		BudgetPreferences.rememberViewed(month)
 		goals = openGoals
 		if workspace.foldsGroupsOnNextLoad {
 			workspace.foldsGroupsOnNextLoad = false
@@ -383,7 +392,11 @@ public final class BudgetScreenModel {
 	private func step(by months: Int) async {
 		quickStep = nil
 		cancelConfirmation()
-		month = month.adding(months: months)
+		if sheets.count > 1 {
+			pendingMonth = (pendingMonth ?? month).adding(months: months)
+		} else {
+			month = month.adding(months: months)
+		}
 		windowStart = windowStart.adding(months: months)
 		await load()
 	}

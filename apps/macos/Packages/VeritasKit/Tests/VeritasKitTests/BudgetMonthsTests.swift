@@ -139,12 +139,38 @@ struct BudgetMonthsTests {
 		let screen = BudgetScreenModel(workspace: workspace, month: Self.november)
 		session.slowMonth = Self.november
 		let opening = Task { await screen.open() }
-		try? await Task.sleep(for: .milliseconds(50))
+		await eventually(every: .milliseconds(1)) { session.reads.contains("month") }
 		#expect(screen.setFittingMonthCount(3), "the first read asked for one month")
 		await screen.load()
 		await opening.value
 		#expect(screen.months == [Self.september, Self.october, Self.november])
 		#expect(workspace.fittingMonthCount == 3, "View › Months offers what the page fits")
+	}
+
+	@Test func aClickInAnotherColumnDuringAReadKeepsItsFocus() async {
+		let screen = await screen(on: Self.october, fitting: 3)
+		#expect(screen.months == [Self.september, Self.october, Self.november])
+		session.slowMonth = Self.november
+		let reads = session.reads.count
+		let reload = Task { await screen.load() }
+		await eventually(every: .milliseconds(1)) { session.reads.count > reads }
+		screen.focus(Self.september)
+		await reload.value
+		#expect(screen.month == Self.september, "the read that lands doesn't put the focus back")
+	}
+
+	@Test func steppingPastTheEdgeColumnKeepsTheFocusOnScreenUntilTheMonthsLand() async {
+		let screen = await screen(on: Self.october, fitting: 3)
+		screen.focus(Self.september)
+		session.slowMonth = Self.august
+		let reads = session.reads.count
+		let move = Task { await screen.previousMonth() }
+		await eventually(every: .milliseconds(1)) { session.reads.count > reads }
+		#expect(screen.months == [Self.september, Self.october, Self.november], "the read hasn't landed yet")
+		#expect(screen.months.contains(screen.month), "the focus stays on a month that's on screen")
+		await move.value
+		#expect(screen.months == [Self.august, Self.september, Self.october])
+		#expect(screen.month == Self.august)
 	}
 
 	@Test func eachMonthsFiguresAreItsOwn() async throws {
