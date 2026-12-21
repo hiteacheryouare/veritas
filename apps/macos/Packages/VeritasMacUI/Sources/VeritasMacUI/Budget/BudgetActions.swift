@@ -50,6 +50,7 @@ struct MoveBudgetSheet: View {
 				.disabled(sameEnvelope != nil)
 				.accessibilityIdentifier("moveBudget.move")
 		}
+		.tracksUnsavedEdits([from, to, field.text])
 		.containerIdentifier("sheet.moveBudget")
 	}
 

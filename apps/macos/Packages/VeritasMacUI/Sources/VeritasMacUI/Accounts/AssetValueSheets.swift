@@ -38,6 +38,7 @@ struct UpdateValueSheet: View {
 		}
 		.onChange(of: model.amount.text) { model.amountChanged() }
 		.task { await model.refreshPreview() }
+		.tracksUnsavedEdits([model.date, model.amount.text, model.note])
 		.containerIdentifier("sheet.updateValue")
 	}
 
@@ -286,6 +287,7 @@ struct UpdateAllValuesSheet: View {
 				.accessibilityIdentifier("updateValues.save")
 		}
 		.task { if !model.hasLoaded { await model.load() } }
+		.tracksUnsavedEdits(model.rows.map { [$0.field.text, $0.skipped] as [AnyHashable] }, isReady: model.hasLoaded)
 		.containerIdentifier("sheet.updateValues")
 	}
 }

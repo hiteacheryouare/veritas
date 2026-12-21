@@ -28,7 +28,16 @@ struct CommandPaletteView: View {
 		.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))
 		.clipShape(.rect(cornerRadius: Radius.dialog))
 		.defaultFocus($isFieldFocused, true)
-		.onAppear { highlighted = results.first?.id }
+		.onAppear {
+			isFieldFocused = true
+			highlighted = results.first?.id
+		}
+		.background {
+			Button("Close", action: close)
+				.keyboardShortcut(.cancelAction)
+				.opacity(0)
+				.accessibilityHidden(true)
+		}
 		.onChange(of: query) { highlighted = results.first?.id }
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("palette")

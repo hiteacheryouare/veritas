@@ -92,6 +92,8 @@ struct NewGoalSheet: View {
 				.accessibilityIdentifier("newGoal.create")
 		}
 		.defaultFocus($isNameFocused, true)
+		.onAppear { isNameFocused = true }
+		.tracksUnsavedEdits([name, target.text, hasDate, date, icon, usesColor, usesColor ? Self.hex(color) : nil])
 		.containerIdentifier("sheet.newGoal")
 	}
 
@@ -208,6 +210,7 @@ struct CloseGoalSheet: View {
 			guard !Task.isCancelled else { return }
 			preview = latest
 		}
+		.tracksUnsavedEdits([destination, alsoMoveLater], isReady: destinations != nil)
 		.containerIdentifier("sheet.closeGoal")
 	}
 }
@@ -261,6 +264,7 @@ struct RetargetGoalSheet: View {
 				.buttonStyle(.primary)
 				.keyboardShortcut(.defaultAction)
 		}
+		.tracksUnsavedEdits([target.text, hasDate, date])
 		.containerIdentifier("sheet.retargetGoal")
 	}
 

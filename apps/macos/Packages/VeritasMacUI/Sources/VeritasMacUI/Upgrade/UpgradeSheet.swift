@@ -28,7 +28,15 @@ struct UpgradeSheet: View {
 		.takeover(item: $model.question, size: .small) { question in
 			UpgradeQuestionSheet(model: model, question: question, format: format)
 		}
+		.tracksUnsavedEdits(unsavedDraft, isReady: model.suggestions != nil)
 		.containerIdentifier("sheet.upgrade")
+	}
+
+	private var unsavedDraft: [AnyHashable] {
+		[
+			model.ticked, model.consentShowGoalsGroup, model.writesNoteInActual, model.kinds, model.displayNames, model.icons,
+			model.pendingLabels, model.targets.mapValues(\.text),
+		]
 	}
 
 	@ViewBuilder private var footer: some View {
@@ -446,6 +454,7 @@ struct UpgradeQuestionSheet: View {
 				groups = await model.liveGroups()
 			}
 		}
+		.tracksUnsavedEdits([group])
 	}
 
 	private var title: String {

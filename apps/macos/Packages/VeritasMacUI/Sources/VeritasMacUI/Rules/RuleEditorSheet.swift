@@ -50,6 +50,7 @@ struct RuleEditorSheet: View {
 		.takeover(isPresented: Binding(get: { model.applying != nil }, set: { if !$0 { model.applying = nil } }), size: .large) {
 			RuleApplySheet(model: model)
 		}
+		.tracksUnsavedEdits([editing.draft])
 		.containerIdentifier("sheet.ruleEditor")
 	}
 

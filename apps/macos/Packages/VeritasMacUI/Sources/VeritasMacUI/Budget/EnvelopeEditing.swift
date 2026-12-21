@@ -105,6 +105,7 @@ struct DeleteMovingHistorySheet: View {
 			.disabled(destination == nil || !understood)
 			.accessibilityIdentifier("deleteMoving.delete")
 		}
+		.tracksUnsavedEdits([destination, understood])
 		.containerIdentifier("sheet.deleteMoving")
 		.task(id: destination) {
 			guard let destination else { return }

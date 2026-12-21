@@ -11,6 +11,7 @@ struct AccountIdentitySheet: View {
 	@State var model: AccountIdentityPickerModel
 	let name: String
 	@State private var isChoosingImage = false
+	@FocusState private var isEmojiFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
 
 	private var shown: AccountIdentityShown {
@@ -47,6 +48,8 @@ struct AccountIdentitySheet: View {
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("identity.close")
 		}
+		.onAppear { isEmojiFocused = true }
+		.tracksUnsavedEdits([model.emojiText])
 		.containerIdentifier("sheet.accountIdentity")
 		.fileImporter(isPresented: $isChoosingImage, allowedContentTypes: [.image]) { result in
 			guard case .success(let file) = result else { return }
@@ -75,6 +78,7 @@ struct AccountIdentitySheet: View {
 				TextField("Emoji", text: $model.emojiText)
 					.veritasField()
 					.frame(width: 120)
+					.focused($isEmojiFocused)
 					.onSubmit(applyEmoji)
 					.accessibilityIdentifier("identity.emoji.field")
 				Button("Use emoji", action: applyEmoji)
@@ -180,6 +184,7 @@ private struct LogoChoice: View {
 struct CategoryEmojiSheet: View {
 	@State var model: CategoryEmojiModel
 	let name: String
+	@FocusState private var isEmojiFocused: Bool
 	@Environment(\.dismissTakeover) private var dismiss
 
 	var body: some View {
@@ -192,6 +197,7 @@ struct CategoryEmojiSheet: View {
 					TextField("Emoji", text: $model.emojiText)
 						.veritasField()
 						.frame(width: 120)
+						.focused($isEmojiFocused)
 						.onSubmit(apply)
 						.accessibilityIdentifier("categoryEmoji.field")
 					Button("Use emoji", action: apply)
@@ -219,6 +225,8 @@ struct CategoryEmojiSheet: View {
 				.buttonStyle(.secondary)
 				.accessibilityIdentifier("categoryEmoji.close")
 		}
+		.onAppear { isEmojiFocused = true }
+		.tracksUnsavedEdits([model.emojiText])
 		.containerIdentifier("sheet.categoryEmoji")
 	}
 

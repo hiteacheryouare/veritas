@@ -93,7 +93,15 @@ struct BillEditor: View {
 		}
 		.task(id: "\(amountKind)|\(low.text)|\(high.text)") { await trackTypedAmount() }
 		.defaultFocus($isNameFocused, editing.isNew)
+		.onAppear { if editing.isNew { isNameFocused = true } }
+		.tracksUnsavedEdits(unsavedDraft)
 		.containerIdentifier("sheet.billEditor")
+	}
+
+	private var unsavedDraft: [AnyHashable] {
+		var draft = editing.draft
+		draft.amount = BillAmount(kind: amountKind, low: 0, high: 0)
+		return [draft, editing.isIncome, editing.extras?.draft, amountKind, low.text, high.text]
 	}
 
 	// MARK: Extra settings

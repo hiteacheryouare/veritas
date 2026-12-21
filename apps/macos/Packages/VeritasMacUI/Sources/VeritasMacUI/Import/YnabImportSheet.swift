@@ -19,7 +19,15 @@ struct YnabImportSheet: View {
 			footer
 		}
 		.task { await model.load() }
+		.tracksUnsavedEdits(unsavedDraft, isReady: !model.currencies.isEmpty)
 		.containerIdentifier("sheet.ynabImport")
+	}
+
+	private var unsavedDraft: [AnyHashable] {
+		[
+			model.name, model.currencyCode, model.numberStyle, model.dateOrder, model.confirmCurrency, model.accountKinds, model.income,
+			model.paymentChoices, model.hidden, model.incomeGroupName, model.incomeCategoryName,
+		]
 	}
 
 	private var title: String {
@@ -81,6 +89,7 @@ struct YnabImportSheet: View {
 private struct YnabBasicsStep: View {
 	@Bindable var model: YnabImportModel
 	@State private var showsMore = false
+	@FocusState private var isNameFocused: Bool
 
 	private var asksNumberFormat: Bool {
 		model.blockers.contains { if case .decimalMark = $0 { true } else { false } }
@@ -94,6 +103,7 @@ private struct YnabBasicsStep: View {
 						.veritasField()
 						.labelsHidden()
 						.frame(width: 260)
+						.focused($isNameFocused)
 						.accessibilityIdentifier("ynab.name")
 				}
 				Divider().padding(.leading, Spacing.s4)
@@ -132,6 +142,7 @@ private struct YnabBasicsStep: View {
 				YnabRefusedRows(model: model)
 			}
 		}
+		.onAppear { isNameFocused = true }
 	}
 
 	@ViewBuilder private func blockerView(_ blocker: YnabBlocker) -> some View {

@@ -37,6 +37,7 @@ public final class TakeoverCenter {
 
 	public private(set) var entries: [Entry] = []
 	@ObservationIgnored private var closeActions: [UUID: () -> Void] = [:]
+	@ObservationIgnored private var withUnsavedEdits: Set<UUID> = []
 
 	public init() {}
 
@@ -54,6 +55,7 @@ public final class TakeoverCenter {
 		guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
 		let entry = entries.remove(at: index)
 		closeActions[id] = nil
+		withUnsavedEdits.remove(id)
 		entry.onDismiss?()
 	}
 
@@ -68,6 +70,15 @@ public final class TakeoverCenter {
 
 	func setCloseAction(_ action: TakeoverCloseAction?, for id: UUID) {
 		closeActions[id] = action?.run
+	}
+
+	/// A click outside the card: a form holding edits stays open, anything else closes as its × would.
+	func closeFromOutside(_ entry: Entry) {
+		if !withUnsavedEdits.contains(entry.id) { requestClose(entry) }
+	}
+
+	func setHasUnsavedEdits(_ hasEdits: Bool, for id: UUID) {
+		if hasEdits { withUnsavedEdits.insert(id) } else { withUnsavedEdits.remove(id) }
 	}
 
 	/// A dialog opened from a dialog replaces it; a confirm stacks over its dialog.
@@ -320,7 +331,6 @@ private struct TakeoverLayer: View {
 	let entry: TakeoverCenter.Entry
 	let center: TakeoverCenter
 	let isTop: Bool
-	@State private var hasUnsavedEdits = false
 	@Environment(\.takeoverMaxHeight) private var maxHeight
 	@Environment(\.colorScheme) private var colorScheme
 	@Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -330,7 +340,7 @@ private struct TakeoverLayer: View {
 			Rectangle()
 				.fill(reduceTransparency ? Color.surfaceScrimOpaque : Color.surfaceScrim)
 				.contentShape(.rect)
-				.onTapGesture { if !hasUnsavedEdits { center.requestClose(entry) } }
+				.onTapGesture { center.closeFromOutside(entry) }
 				.motionTransition(.scrim)
 				.accessibilityHidden(true)
 			card
@@ -354,7 +364,7 @@ private struct TakeoverLayer: View {
 	private var card: some View {
 		entry.content()
 			.environment(\.self, environment)
-			.onPreferenceChange(UnsavedEditsKey.self) { hasUnsavedEdits = $0 }
+			.onPreferenceChange(UnsavedEditsKey.self) { center.setHasUnsavedEdits($0, for: entry.id) }
 			.onPreferenceChange(CloseActionKey.self) { center.setCloseAction($0, for: entry.id) }
 			.frame(width: entry.size.width)
 			.frame(height: entry.size == .large ? min(Size.dialogLargeHeight, maxHeight) : nil)

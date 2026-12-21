@@ -39,6 +39,7 @@ struct YnabPairsSheet: View {
 		.onChange(of: model.isFinished) { _, finished in
 			if finished { dismiss() }
 		}
+		.tracksUnsavedEdits([model.selected])
 		.containerIdentifier("sheet.ynabPairs")
 	}
 

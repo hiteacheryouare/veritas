@@ -23,7 +23,16 @@ struct CsvImportSheet: View {
 		.onChange(of: model.isFinished) { _, finished in
 			if finished { dismiss() }
 		}
+		.tracksUnsavedEdits(unsavedDraft, isReady: model.mapping != nil)
 		.containerIdentifier("sheet.csvImport")
+	}
+
+	private var unsavedDraft: [AnyHashable] {
+		[
+			model.mapping, model.accountDrafts.map { [$0.pick, $0.name, $0.kind] as [AnyHashable] },
+			model.categoryDrafts.map { [$0.key, $0.value.pick, $0.value.name, $0.value.group, $0.value.newGroupName] as [AnyHashable] }.sorted { "\($0)" < "\($1)" },
+			model.picked, model.selectedPairs, model.tagExcluded, model.markCleared, model.remember, model.mappingName, model.saveChoice,
+		]
 	}
 
 	private var title: String {

@@ -34,6 +34,7 @@ struct TurnIntoGoalSheet: View {
 			.accessibilityIdentifier("turnIntoGoal.create")
 		}
 		.task { await model.load() }
+		.tracksUnsavedEdits([model.target.text, model.hasDate, model.date, model.consentShowGoalsGroup, model.writesNoteInActual], isReady: model.offer != nil)
 		.containerIdentifier("sheet.turnIntoGoal")
 	}
 
@@ -142,6 +143,7 @@ struct TurnIntoEnvelopeSheet: View {
 			.accessibilityIdentifier("turnIntoEnvelope.confirm")
 		}
 		.task { await model.load() }
+		.tracksUnsavedEdits([model.groupID], isReady: model.offer != nil)
 		.containerIdentifier("sheet.turnIntoEnvelope")
 	}
 

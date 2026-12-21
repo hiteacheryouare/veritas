@@ -58,6 +58,36 @@ struct TakeoverJourneyTests {
 		}
 	}
 
+	@Test func aClickOutsideAddTransactionAfterTypingKeepsItOpen() async throws {
+		try await withBudget { workspace in
+			workspace.sheet = .addTransaction
+			let window = presentWorkspaceSheet(workspace)
+			defer { window.close() }
+			try await window.waitForTextFocus()
+			try await window.type("Kept Payee")
+			_ = await window.until(0.5) { false }
+
+			window.center.closeFromOutside(try #require(window.center.entries.last))
+
+			#expect(await !window.until(1) { workspace.sheet == nil }, "what was typed is still there")
+			await window.press(.escape)
+			#expect(await window.until { workspace.sheet == nil }, "Esc still closes it")
+		}
+	}
+
+	@Test func aClickOutsideAnUntouchedAddTransactionClosesIt() async throws {
+		try await withBudget { workspace in
+			workspace.sheet = .addTransaction
+			let window = presentWorkspaceSheet(workspace)
+			defer { window.close() }
+			try await window.waitForTextFocus()
+
+			window.center.closeFromOutside(try #require(window.center.entries.last))
+
+			#expect(await window.until { workspace.sheet == nil })
+		}
+	}
+
 	// MARK: Move money
 
 	@Test func escClosesMoveMoneyWithoutMovingAnything() async throws {

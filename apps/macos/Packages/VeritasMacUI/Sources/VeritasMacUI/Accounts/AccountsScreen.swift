@@ -89,7 +89,7 @@ struct AccountsScreen: View {
 		.takeover(isPresented: $isCreating, size: .small) { NewAccountSheet(model: model) }
 		.takeover(isPresented: $isManagingPayees, size: .large) { PayeesSheet(model: PayeesModel(workspace: workspace)) }
 		.takeover(item: $closing, size: .small) { account in
-			CloseAccountSheet(model: model, account: account, values: AssetValuesModel(workspace: workspace, accountID: account.id))
+			CloseAccountSheet(model: model, account: account, workspace: workspace)
 		}
 		.takeover(item: $valueEditor, size: .medium) { UpdateValueSheet(model: $0, delete: nil) }
 		.takeover(item: $updatingAll, size: .medium) { UpdateAllValuesSheet(model: $0) }
@@ -285,6 +285,7 @@ private struct NewAccountSheet: View {
 	@State private var kind = NewAccountKind.checking
 	@State private var balance = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader())
 	@State private var loan: LoanTermsModel?
+	@FocusState private var isNameFocused: Bool
 
 	private var isLoan: Bool { model.canSetLoanTerms && kind.isLoan }
 	@Environment(\.dismissTakeover) private var dismiss
@@ -298,6 +299,7 @@ private struct NewAccountSheet: View {
 							.labelsHidden()
 							.textFieldStyle(.plain)
 							.multilineTextAlignment(.trailing)
+							.focused($isNameFocused)
 							.frame(width: 220)
 							.accessibilityIdentifier("newAccount.name")
 					}
@@ -342,6 +344,8 @@ private struct NewAccountSheet: View {
 			.accessibilityIdentifier("newAccount.add")
 		}
 		.task { loan = model.loanTermsEditor() }
+		.onAppear { isNameFocused = true }
+		.tracksUnsavedEdits([name, kind, balance.text, loan?.rateText, loan?.payment.text, loan?.paymentDay, loan?.lender])
 		.containerIdentifier("sheet.newAccount")
 	}
 }
@@ -351,7 +355,7 @@ private struct NewAccountSheet: View {
 private struct CloseAccountSheet: View {
 	let model: AccountsModel
 	let account: AccountDetail
-	let values: AssetValuesModel
+	@State private var values: AssetValuesModel
 	@State private var destination: String?
 	@State private var closingDate = CivilDate.date(WorkspaceModel.today()) ?? AppClock.shared.now
 	@State private var closingValue = AmountFieldModel(amount: 0, style: .commaDot, reader: CoreAmountReader())
@@ -363,6 +367,12 @@ private struct CloseAccountSheet: View {
 	@State private var envelopes: [EnvelopeGroup] = []
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.identities) private var identities
+
+	init(model: AccountsModel, account: AccountDetail, workspace: WorkspaceModel) {
+		self.model = model
+		self.account = account
+		_values = State(initialValue: AssetValuesModel(workspace: workspace, accountID: account.id))
+	}
 
 	var body: some View {
 		TakeoverDialog("Close \(account.name)?") {
@@ -391,6 +401,7 @@ private struct CloseAccountSheet: View {
 			await values.load()
 			envelopes = await model.envelopes()
 		}
+		.tracksUnsavedEdits([destination, category, closingDate, closingValue.text])
 		.containerIdentifier("sheet.closeAccount")
 	}
 

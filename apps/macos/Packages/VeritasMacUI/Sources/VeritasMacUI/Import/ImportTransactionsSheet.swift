@@ -23,6 +23,7 @@ struct ImportTransactionsSheet: View {
 			footer
 		}
 		.task { await model.load() }
+		.tracksUnsavedEdits([model.picked, model.markCleared, model.confirmedCurrency, model.statement, model.dateOrder], isReady: model.preview != nil)
 		.containerIdentifier("sheet.import")
 	}
 

@@ -5,7 +5,9 @@ import VeritasKit
 /// A loan's terms (R-DEBT-1), each optional.
 struct LoanTermsRows: View {
 	@Bindable var terms: LoanTermsModel
+	var takesFocus = false
 	@State private var showsMore = false
+	@FocusState private var isRateFocused: Bool
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -17,6 +19,7 @@ struct LoanTermsRows: View {
 							.multilineTextAlignment(.trailing)
 							.textFieldStyle(.plain)
 							.font(.figures(.body))
+							.focused($isRateFocused)
 							.frame(width: 80)
 							.accessibilityIdentifier("loan.rate")
 						Text("%").foregroundStyle(.textSecondary)
@@ -52,6 +55,7 @@ struct LoanTermsRows: View {
 				}
 			}
 		}
+		.onAppear { if takesFocus { isRateFocused = true } }
 		.containerIdentifier("loan.terms")
 	}
 }
@@ -65,7 +69,7 @@ struct LoanTermsSheet: View {
 	var body: some View {
 		TakeoverDialog(name) {
 			VStack(alignment: .leading, spacing: Spacing.s4) {
-				LoanTermsRows(terms: terms)
+				LoanTermsRows(terms: terms, takesFocus: true)
 				if let problem = terms.problem {
 					ProblemNote(text: problem)
 				}
@@ -78,6 +82,7 @@ struct LoanTermsSheet: View {
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("loan.save")
 		}
+		.tracksUnsavedEdits([terms.rateText, terms.payment.text, terms.paymentDay, terms.lender])
 		.containerIdentifier("sheet.loanTerms")
 	}
 }

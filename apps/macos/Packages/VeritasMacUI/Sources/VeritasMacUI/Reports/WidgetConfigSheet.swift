@@ -173,6 +173,7 @@ struct WidgetConfigSheet: View {
 			.keyboardShortcut(.defaultAction)
 			.accessibilityIdentifier("widgetConfig.save")
 		}
+		.tracksUnsavedEdits(config)
 		.containerIdentifier("sheet.widgetConfig")
 	}
 

@@ -45,6 +45,7 @@ struct RuleApplySheet: View {
 			.disabled(count == 0 || model.isReadOnly)
 			.accessibilityIdentifier("applyRule.apply")
 		}
+		.tracksUnsavedEdits([applying?.selected], isReady: applying != nil)
 		.containerIdentifier("sheet.applyRule")
 	}
 }

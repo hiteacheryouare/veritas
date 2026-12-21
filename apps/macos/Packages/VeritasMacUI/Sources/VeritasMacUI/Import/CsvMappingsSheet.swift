@@ -107,6 +107,7 @@ struct CsvMappingsSheet: View {
 			}
 			.padding(Spacing.s4)
 			.cardSurface()
+			.tracksUnsavedEdits([model.draftName, draft.dateFormat, draft.decimalMark, draft.tagSeparator, draft.reverseSigns])
 		}
 	}
 }

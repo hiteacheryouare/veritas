@@ -52,6 +52,10 @@ struct TransactionSheet: View {
 			if model.isLocked { showsMore = true }
 		}
 		.task(id: model.transferKey) { await model.refreshTransfer() }
+		.tracksUnsavedEdits([
+			model.payeeText, model.amount.text, model.isDeposit, model.categoryID, model.date, model.notes, model.cleared,
+			model.splits.map { [$0.amount.text, $0.categoryID, $0.notes] as [AnyHashable] },
+		])
 		.purposeConfirmation(model.transferPurpose.confirmation, isPresented: $isConfirmingPurpose) {
 			Task { if await model.save() { dismiss() } }
 		}

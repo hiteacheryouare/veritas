@@ -43,6 +43,10 @@ struct MoveMoneySheet: View {
 		}
 		.task { await model.load() }
 		.task(id: model.previewKey) { await model.refreshPreview() }
+		.tracksUnsavedEdits([
+			model.fromID, model.toID, model.amount.text, model.date, model.notes, model.interest.text, model.escrow.text,
+			model.fees.text, model.interestCategoryID, model.principalCategoryID, model.escrowCategoryID, model.feesCategoryID,
+		])
 		.containerIdentifier("sheet.moveMoney")
 	}
 

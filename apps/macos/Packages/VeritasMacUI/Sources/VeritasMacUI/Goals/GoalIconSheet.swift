@@ -113,6 +113,7 @@ struct GoalIconSheet: View {
 				.disabled(goals.isReadOnly)
 				.accessibilityIdentifier("goalIcon.save")
 		}
+		.tracksUnsavedEdits([symbol, emoji])
 		.containerIdentifier("sheet.goalIcon")
 	}
 

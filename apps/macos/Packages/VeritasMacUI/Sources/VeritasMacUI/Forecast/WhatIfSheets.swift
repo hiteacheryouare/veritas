@@ -310,6 +310,7 @@ struct EventSheet: View {
 				.keyboardShortcut(.defaultAction)
 				.accessibilityIdentifier("whatIf.save")
 		}
+		.tracksUnsavedEdits([form.draft, form.registerAmount.text, form.budgetAmount.text])
 		.containerIdentifier("sheet.whatIfEvent")
 	}
 
@@ -376,7 +377,9 @@ struct NewWhatIfSheet: View {
 				.accessibilityIdentifier("whatIf.create")
 		}
 		.defaultFocus($isNameFocused, true)
+		.onAppear { isNameFocused = true }
 		.task { if model.names == .empty { await model.load() } }
+		.tracksUnsavedEdits([newWhatIf.name, form.draft, form.registerAmount.text, form.budgetAmount.text])
 		.containerIdentifier("sheet.newWhatIf")
 	}
 
@@ -430,6 +433,7 @@ struct RenameWhatIfSheet: View {
 			.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
 			.accessibilityIdentifier("whatIf.rename.save")
 		}
+		.tracksUnsavedEdits([name])
 		.containerIdentifier("sheet.renameWhatIf")
 	}
 }
