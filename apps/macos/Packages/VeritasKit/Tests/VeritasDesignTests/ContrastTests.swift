@@ -259,6 +259,34 @@ struct ContrastTests {
 		#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
 	}
 
+	/// A prominent button's label on its glass: `.glassProminent` lifts its tint by `glassLift` on
+	/// every channel, so the label is measured on the lifted glass fill, for every preset, the
+	/// custom samples and the edge picks, and for the destructive prominent button.
+	@Test func everyProminentLabelReadsOnItsGlass() {
+		let customs = AccentChoice.samples.filter { if case .custom = $0 { true } else { false } }.map { ("custom \($0.id)", $0.palette) }
+		let buttons = (AccentEdgePickTests.palettes + customs).map { ("\($0.0) primary", $0.1.glassFill, ColorToken.textOnAccent) }
+			+ [("destructive prominent", ColorToken.dangerGlassFill, ColorToken.tone(.danger, .onFill))]
+		#expect(buttons.count == AccentPreset.allCases.count + AccentEdgePickTests.picks.count + 2 + 1)
+		var failures: [String] = []
+		for (name, glass, label) in buttons {
+			for dark in [false, true] {
+				let lit = glass.value(dark: dark).lifted(by: AccentDerivation.glassLift)
+				let ratio = Contrast.ratio(label.value(dark: dark), lit)
+				if ratio < 4.5 { failures.append("\(name), \(dark ? "dark" : "light"): \(lit.hexString) at \(ratio)") }
+			}
+		}
+		#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
+	}
+
+	/// Dark Marigold's primary measured 3.9:1 on screen at its flat fill; the glass model has to see that.
+	@Test func theGlassCheckCatchesAFillThatOnlyPassesFlat() {
+		let marigold = AccentPreset.marigold.palette
+		#expect(Contrast.ratio(AccentPalette.onFill.dark, marigold.fill.dark) >= 4.5)
+		#expect(Contrast.ratio(AccentPalette.onFill.dark, marigold.fill.dark.lifted(by: AccentDerivation.glassLift)) < 4.5)
+		#expect(marigold.glassFill.dark != marigold.fill.dark)
+		#expect(AccentPalette.amethyst.glassFill == AccentPalette.amethyst.fill, "a fill that already reads under glass stays as it is")
+	}
+
 	@Test func theCheckCatchesAPairBelowItsThreshold() {
 		let mint = Pair(name: "good fill as text", foreground: ColorToken.moneyAvailableFill.light, background: ColorToken.surfaceGrouped.light, use: .text)
 		#expect(mint.ratio < Use.text.rawValue)

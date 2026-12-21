@@ -119,6 +119,8 @@ public enum AccentChoice: Hashable, Sendable {
 /// Every accent slot in both appearances. Text on `fill` is always #f5f5f7.
 public struct AccentPalette: Hashable, Sendable {
 	public let fill: ColorToken
+	/// The tint for a `.glassProminent` primary: `fill`, darkened where the glass would lift it under 4.65:1.
+	public let glassFill: ColorToken
 	public let ink: ColorToken
 	public let inkStrong: ColorToken
 	public let wash: ColorToken
@@ -130,6 +132,7 @@ public struct AccentPalette: Hashable, Sendable {
 
 	public init(fill: ColorToken, ink: ColorToken, inkStrong: ColorToken, wash: ColorToken, washStrong: ColorToken, edge: ColorToken, soft: ColorToken) {
 		self.fill = fill
+		glassFill = fill.underGlass
 		self.ink = ColorToken(light: ink.light, dark: ink.dark, increasedContrast: inkStrong)
 		self.inkStrong = inkStrong
 		self.wash = wash
@@ -177,6 +180,13 @@ public struct AccentPalette: Hashable, Sendable {
 	}
 }
 
+public extension ColorToken {
+	/// This fill as a `.glassProminent` tint, so its on-fill label still reads once the glass lifts it.
+	var underGlass: ColorToken {
+		ColorToken(light: AccentDerivation.underGlass(light), dark: AccentDerivation.underGlass(dark))
+	}
+}
+
 /// Turns one picked color into a full accent (design/system.md §8). Every
 /// slot keeps the pick's OKLCH hue; lightness moves only as far as contrast needs.
 public enum AccentDerivation {
@@ -217,6 +227,21 @@ public enum AccentDerivation {
 			fill: ColorToken(light: fillLight.rgba, dark: fillDark.rgba),
 			ink: ColorToken(light: inkLight.rgba, dark: inkDark.rgba)
 		)
+	}
+
+	/// What a `.glassProminent` capsule adds to each sRGB channel of its tint: 17 to 20 on
+	/// most presets on macOS 27, measured in both appearances.
+	public static let glassLift = 20.0 / 255
+
+	/// `fill` darkened along its own hue until `onFill` reaches the target on it once glass lifts it.
+	public static func underGlass(_ fill: RGBA, onFill: RGBA = AccentPalette.onFill.light) -> RGBA {
+		var color = OKLCH(fill)
+		var result = fill
+		while Contrast.ratio(onFill, result.lifted(by: glassLift)) < target, color.lightness > 0 {
+			color.lightness -= step
+			result = color.rgba
+		}
+		return result
 	}
 
 	/// `base` mixed into the window at `amount`, or less where a very dark or very light

@@ -22,6 +22,8 @@ public extension ColorToken {
 	/// The accent as text, a symbol or a link: `accent-ink`, the app's root tint.
 	static var accent: ColorToken { AccentSelection.shared.palette.ink }
 	static var accentFill: ColorToken { AccentSelection.shared.palette.fill }
+	static var accentGlassFill: ColorToken { AccentSelection.shared.palette.glassFill }
+	static let dangerGlassFill = ColorToken.tone(.danger, .fill).underGlass
 	static var accentSoft: ColorToken { AccentSelection.shared.palette.soft }
 	static let surfaceSelected = ColorToken(light: RGBA(0x14161e, alpha: 0.08), dark: RGBA(0xf0f0fa, alpha: 0.12))
 	static let surfaceScrimOpaque = ColorToken(light: RGBA(0x000000, alpha: 0.65), dark: RGBA(0x000000, alpha: 0.8))
@@ -88,6 +90,8 @@ public extension ShapeStyle where Self == Color {
 	static var textPaper: Color { Color(ColorToken.textPaper) }
 	static var accent: Color { Color(ColorToken.accent) }
 	static var accentFill: Color { Color(ColorToken.accentFill) }
+	static var accentGlassFill: Color { Color(ColorToken.accentGlassFill) }
+	static var dangerGlassFill: Color { Color(ColorToken.dangerGlassFill) }
 	static var accentSoft: Color { Color(ColorToken.accentSoft) }
 	static var surfaceSelected: Color { Color(ColorToken.surfaceSelected) }
 	static var surfaceScrimOpaque: Color { Color(ColorToken.surfaceScrimOpaque) }
