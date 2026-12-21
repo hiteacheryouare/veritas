@@ -27,7 +27,7 @@ The run is **done** when Phase 3's shadow run passes and Ryan has been asked for
 | **Coverage cowboys** | Test-writer pool | For each PR: write or verify tests that prove the claimed behavior in realistic use (journeys, differential tests against the oracle, crash and fuzz harnesses). They own WS-QA in Phase 3 | Write tests that only check mocks or framework behavior |
 | **Fred** | Finance specialist | Owns the finance specs (below) and gives **required sign-off** on any PR touching money semantics. Advisory on everything else; any agent may consult him | Override Actual parity: where Actual's math is the spec, Fred advises on presentation, not on changing results |
 
-**Merge bar for every PR into `main`:**
+**Merge bar for every PR into `dev`** (`mega` is the release branch; only `dev` merges into it):
 
 1. CI is green, including the oracle differential tests.
 2. A code reviewer approved it.
@@ -463,7 +463,7 @@ veritas/
 
 # 8. Implementation steps: phases & workstreams
 
-Each workstream runs on its own branch (`ws/<id>`), in its own git worktree, and lands via PR to `main`. Workstreams inside a phase run in parallel. **Gates** are where the fleet stops for Ryan.
+Each workstream runs on its own branch (`ws/<id>`), in its own git worktree, and lands via PR to `dev`. Workstreams inside a phase run in parallel. **Gates** are where the fleet stops for Ryan.
 
 ## Phase 0: Foundations & truth-finding (serial, 1 Architect agent)
 
