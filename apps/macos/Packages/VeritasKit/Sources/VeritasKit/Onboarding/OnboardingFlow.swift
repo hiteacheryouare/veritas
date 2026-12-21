@@ -75,6 +75,8 @@ public final class OnboardingFlow: Identifiable {
 	public var paycheckText = ""
 	public var cadence = DepositCadence.everyTwoWeeks
 	public private(set) var paycheckProblem: String?
+	/// The paycheck bill the core made from the answer (docs/finance/bills.md BL-5), once the budget exists.
+	public private(set) var paycheckBill: BillSummary?
 	public private(set) var found: ImportSummary?
 	/// The line the ready screen says about the month that was imported.
 	public private(set) var readyLine: String?
@@ -109,6 +111,7 @@ public final class OnboardingFlow: Identifiable {
 	@ObservationIgnored private var previousDocument: URL?
 	@ObservationIgnored private var depositAccountID: String?
 	private var didImport = false
+	private var pickedSheet: BudgetMonth?
 	@ObservationIgnored private var isAdvancing = false
 	/// The person answered the experience question. It's kept once the flow finishes.
 	@ObservationIgnored private var choseExperience = false
@@ -128,6 +131,20 @@ public final class OnboardingFlow: Identifiable {
 		} else {
 			previousDocument = open
 		}
+	}
+
+	/// How the open budget writes money, for the preview.
+	public var format: MoneyFormat { workspace.format }
+
+	/// The accounts of the budget this flow made, as the sidebar groups them.
+	public var createdAccountGroups: [SidebarGroup]? {
+		ownsOpenBudget ? workspace.overview?.accountGroups : nil
+	}
+
+	/// The first month of the budget this flow made, as the core last read it.
+	public var previewSheet: BudgetMonth? {
+		guard ownsOpenBudget else { return nil }
+		return assign?.sheet ?? pickedSheet
 	}
 
 	/// Whether the budget that is open is the one this flow made or imported.
@@ -377,12 +394,22 @@ public final class OnboardingFlow: Identifiable {
 		let text = paycheckText.trimmingCharacters(in: .whitespaces)
 		guard !text.isEmpty else { return true }
 		do {
-			_ = try await library.evaluateAmount(text, style: setup.numberStyle)
+			guard try await library.evaluateAmount(text, style: setup.numberStyle) > 0 else {
+				paycheckProblem = OnboardingWords.Income.notOneAmount
+				return false
+			}
 			return true
 		} catch {
-			paycheckProblem = "Can't read \(text) as an amount."
+			paycheckProblem = OnboardingWords.Income.cannotRead(text)
 			return false
 		}
+	}
+
+	/// What the core reads a typed amount as, for the preview. `nil` when it can't read it.
+	public func evaluate(_ text: String) async -> Int64? {
+		let text = text.trimmingCharacters(in: .whitespaces)
+		guard !text.isEmpty else { return nil }
+		return try? await library.evaluateAmount(text, style: setup.numberStyle)
 	}
 
 	/// The net amount that lands in the account per paycheck, in minor units, when one was given.
@@ -427,7 +454,9 @@ public final class OnboardingFlow: Identifiable {
 		hasBudget = true
 		depositAccountID = await depositAccount()
 		if let amount {
-			_ = await workspace.perform(.setTypicalDeposit(deposit: TypicalDepositInput(amount: amount, cadence: cadence, accountId: depositAccountID)))
+			_ = await workspace.perform(.createPaycheckBill(amount: amount, cadence: cadence, accountId: depositAccountID))
+			paycheckBill = await workspace.report { try await $0.bills(today: WorkspaceModel.today()) }?
+				.first { $0.isIncome && $0.name == OnboardingWords.paycheckBillName }
 		}
 		await loadPicks()
 		moveOn()
@@ -435,6 +464,7 @@ public final class OnboardingFlow: Identifiable {
 
 	private func loadPicks() async {
 		guard let sheet = await workspace.budgetMonth(BudgetScreenModel.currentMonth()) else { return }
+		pickedSheet = sheet
 		picks.load(from: sheet, keepingChoices: true, alsoPicking: loanEnvelopes)
 	}
 

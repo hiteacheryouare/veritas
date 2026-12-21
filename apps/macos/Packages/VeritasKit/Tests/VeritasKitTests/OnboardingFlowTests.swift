@@ -250,19 +250,28 @@ struct OnboardingFlowTests {
 		#expect(flow.paycheckProblem == nil)
 	}
 
-	@Test func theTypicalDepositIsWrittenToTheBudgetThroughTheCoreOnceItExists() async throws {
+	@Test func aPaycheckOfZeroAsksForOneAmountMoreThanZero() async throws {
+		let flow = try await startFlow()
+		await walk(flow, to: .income)
+		flow.paycheckText = "0"
+		await flow.advance()
+		#expect(flow.step == .income)
+		#expect(flow.paycheckProblem == "Enter one amount more than zero.")
+	}
+
+	@Test func thePaycheckBecomesAnIncomeBillThroughTheCoreOnceTheBudgetExists() async throws {
 		let flow = try await startFlow()
 		await walk(flow, to: .income)
 		flow.paycheckText = "2,000"
 		flow.cadence = .weekly
 		await walk(flow, to: .envelopes)
-		#expect(library.session.commands.contains(.setTypicalDeposit(deposit: TypicalDepositInput(amount: 200_000, cadence: .weekly, accountId: "checking"))))
+		#expect(library.session.commands.contains(.createPaycheckBill(amount: 200_000, cadence: .weekly, accountId: "checking")))
 	}
 
 	@Test func aBlankPaycheckWritesNothing() async throws {
 		let flow = try await startFlow()
 		await walk(flow, to: .envelopes)
-		let wrote = library.session.commands.contains { if case .setTypicalDeposit = $0 { true } else { false } }
+		let wrote = library.session.commands.contains { if case .createPaycheckBill = $0 { true } else { false } }
 		#expect(!wrote)
 	}
 
@@ -983,7 +992,7 @@ struct OnboardingFlowTests {
 		await walk(flow, to: .income)
 		flow.paycheckText = "2,000"
 		await walk(flow, to: .envelopes)
-		#expect(library.session.commands.contains(.setTypicalDeposit(deposit: TypicalDepositInput(amount: 200_000, cadence: flow.cadence, accountId: "joint-b"))))
+		#expect(library.session.commands.contains(.createPaycheckBill(amount: 200_000, cadence: flow.cadence, accountId: "joint-b")))
 	}
 
 	// MARK: Bank file guards

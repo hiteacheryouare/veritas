@@ -22,7 +22,7 @@ struct OnboardingViewTests {
 	func continueStaysInAShortWindow(at step: OnboardingFlow.Step) async throws {
 		let flow = try await flow(at: step)
 		let texts = try DrawnText.texts(in: OnboardingView(flow: flow, chooseZip: {}), size: CGSize(width: 1280, height: 420))
-		#expect(texts.contains(OnboardingWords.Chrome.continue), "\(step): \(texts)")
+		#expect(texts.contains { $0.split(separator: " ").contains(Substring(OnboardingWords.Chrome.continue)) }, "\(step): \(texts)")
 	}
 
 	private func flow(at step: OnboardingFlow.Step) async throws -> OnboardingFlow {

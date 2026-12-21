@@ -162,7 +162,7 @@ struct OnboardingCopyTests {
 	}
 
 	@Test func laterIncomeLineNamesToBudget() {
-		#expect(OnboardingWords.Assign.nextPaycheck == "Income you add later lands in To Budget. Place it the same way.")
+		#expect(OnboardingWords.Assign.nextPaycheck == "Income you add later lands in To Budget, and you place it the same way.")
 	}
 
 	@Test func theTwoLessonAnswersPromiseTheSameLesson() {

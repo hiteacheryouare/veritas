@@ -2,8 +2,10 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// The conversation that sets a budget up. It fills the window: Veritas asks
-/// one thing per screen, every screen has its answer filled in, and Return continues.
+/// The conversation that sets a budget up (design/layouts.md §2). It fills the
+/// window: the question on the left, and on the right a live preview of the
+/// budget the answers are building. Below 1100 wide the preview hides and the
+/// question centers.
 struct OnboardingView: View {
 	@Bindable var flow: OnboardingFlow
 	let chooseZip: () -> Void
@@ -11,18 +13,47 @@ struct OnboardingView: View {
 	var isCovered = false
 	/// Where the hello screen's lockup draws, for the launch logo to land on.
 	var lockupMoved: (CGRect) -> Void = { _ in }
-	@State private var isGoingBack = false
-	@Environment(\.colorScheme) private var colorScheme
-
-	private var onBrand: Bool { flow.step == .hello }
 
 	var body: some View {
+		GeometryReader { proxy in
+			let isWide = proxy.size.width >= OnboardingLayout.twoPaneMinimum
+			HStack(spacing: 0) {
+				questionPane(isWide: isWide)
+					.frame(width: isWide ? Size.onboardingPane : nil)
+					.frame(maxWidth: isWide ? nil : OnboardingLayout.narrowColumn)
+					.frame(maxWidth: isWide ? nil : .infinity)
+				if isWide {
+					OnboardingPreviewPane(flow: flow, isCovered: isCovered, lockupMoved: lockupMoved)
+						.frame(maxWidth: .infinity, maxHeight: .infinity)
+				}
+			}
+			.environment(\.onboardingLockupInQuestion, !isWide)
+		}
+		.background(Color.surfaceWindow.ignoresSafeArea())
+		.overlay(alignment: .topTrailing) { closeButton }
+		.environment(\.onboardingBack, OnboardingBack(isEnabled: flow.canGoBack) {
+			Task { await flow.goBack() }
+		})
+		.navigationTitle("Veritas")
+		.toolbar(removing: .title)
+		.toolbar(.hidden, for: .windowToolbar)
+		.frame(maxWidth: .infinity, maxHeight: .infinity)
+		.containerIdentifier("onboarding.\(String(describing: flow.step))")
+		.onChange(of: flow.step) { _, step in
+			AccessibilityNotification.Announcement(Self.spokenTitle(step, source: flow.source)).post()
+		}
+	}
+
+	private func questionPane(isWide: Bool) -> some View {
 		VStack(spacing: 0) {
-			topBar
+			ProgressLine(value: flow.progress)
+				.padding(.horizontal, Spacing.s7)
+				.padding(.top, Spacing.s7)
+				.opacity(flow.step == .hello ? 0 : 1)
 			ZStack {
-				stage
+				stage(isWide: isWide)
 					.id(flow.step)
-					.motionTransition(isGoingBack ? .pop : .push)
+					.motionTransition(.fade)
 			}
 			.frame(maxWidth: .infinity, maxHeight: .infinity)
 			if let problem = flow.problem {
@@ -32,27 +63,24 @@ struct OnboardingView: View {
 					.accessibilityIdentifier("onboarding.problem")
 			}
 		}
-		.background {
-			ZStack {
-				Color.surfaceWindow
-				if onBrand {
-					Color.brand
-						.motionTransition(.fade)
-				}
-			}
-			.ignoresSafeArea()
-		}
-		.environment(\.colorScheme, onBrand ? .dark : colorScheme)
-		.navigationTitle("Veritas")
-		.toolbar(removing: .title)
-		.frame(maxWidth: .infinity, maxHeight: .infinity)
-		.containerIdentifier("onboarding.\(String(describing: flow.step))")
-		.onChange(of: flow.step) { _, step in
-			AccessibilityNotification.Announcement(Self.spokenTitle(step, source: flow.source)).post()
-		}
+		.background(Color.surfaceWindow)
 	}
 
-	private static func spokenTitle(_ step: OnboardingFlow.Step, source: OnboardingFlow.Source) -> String {
+	private var closeButton: some View {
+		Button(action: flow.close) {
+			Image(systemName: "xmark")
+		}
+		.buttonStyle(.secondary)
+		.controlSize(.regular)
+		.keyboardShortcut(.cancelAction)
+		.disabled(flow.isBusy)
+		.help(OnboardingWords.Chrome.close)
+		.accessibilityLabel(OnboardingWords.Chrome.close)
+		.accessibilityIdentifier("onboarding.close")
+		.padding(Spacing.s4)
+	}
+
+	static func spokenTitle(_ step: OnboardingFlow.Step, source: OnboardingFlow.Source) -> String {
 		switch step {
 		case .hello: OnboardingWords.Hello.title
 		case .source: OnboardingWords.Source.title
@@ -71,37 +99,7 @@ struct OnboardingView: View {
 		}
 	}
 
-	private var topBar: some View {
-		HStack(spacing: Spacing.s4) {
-			Button {
-				isGoingBack = true
-				Task { await flow.goBack() }
-			} label: {
-				Label("Back", systemImage: "chevron.left")
-			}
-			.buttonStyle(.plain)
-			.foregroundStyle(onBrand ? Color.textOnBrand : Color.textSecondary)
-			.opacity(flow.canGoBack ? 1 : 0)
-			.disabled(!flow.canGoBack)
-			.accessibilityHidden(!flow.canGoBack)
-			.accessibilityIdentifier("onboarding.back")
-			ProgressLine(value: flow.progress, onBrand: onBrand)
-				.frame(maxWidth: 360)
-				.frame(maxWidth: .infinity)
-			Button(OnboardingWords.Chrome.close, action: flow.close)
-				.buttonStyle(.plain)
-				.foregroundStyle(onBrand ? Color.textOnBrand : Color.textSecondary)
-				.keyboardShortcut(.cancelAction)
-				.disabled(flow.isBusy)
-				.accessibilityIdentifier("onboarding.close")
-		}
-		.font(.text(.body))
-		.padding(.horizontal, Spacing.s5)
-		.padding(.top, Spacing.s4)
-		.padding(.bottom, Spacing.s2)
-	}
-
-	@ViewBuilder private var stage: some View {
+	@ViewBuilder private func stage(isWide: Bool) -> some View {
 		switch flow.step {
 		case .hello: HelloStep(flow: flow, advance: advance, isCovered: isCovered, lockupMoved: lockupMoved)
 		case .source: SourceStep(flow: flow, advance: advance)
@@ -109,7 +107,7 @@ struct OnboardingView: View {
 		case .backups: BackupsStep(flow: flow, advance: advance)
 		case .ready: ReadyStep(flow: flow, advance: advance)
 		case .experience: ExperienceStep(flow: flow, advance: advance)
-		case .lesson: LessonStep(flow: flow, advance: advance)
+		case .lesson: LessonStep(flow: flow, advance: advance, showsBoard: !isWide)
 		case .basics: BasicsStep(flow: flow, advance: advance)
 		case .income: IncomeStep(flow: flow, advance: advance)
 		case .paycheckSavings: PaycheckSavingsStep(flow: flow, advance: advance)
@@ -121,28 +119,31 @@ struct OnboardingView: View {
 	}
 
 	private func advance() {
-		isGoingBack = false
 		let shown = flow.step
 		Task { await flow.advance(from: shown) }
 	}
 }
 
-/// The thin line that shows how far along the conversation is.
+extension EnvironmentValues {
+	/// The preview is hidden, so the hello step draws the lockup itself.
+	@Entry var onboardingLockupInQuestion = false
+}
+
+/// How far along the conversation is: 3 tall, the question pane's width.
 private struct ProgressLine: View {
 	let value: Double
-	let onBrand: Bool
 
 	var body: some View {
 		GeometryReader { proxy in
 			ZStack(alignment: .leading) {
-				Capsule().fill(onBrand ? Color.textOnBrand.opacity(0.2) : Color.surfaceControl)
+				Capsule().fill(Color.track)
 				Capsule()
-					.fill(onBrand ? Color.textOnBrand : Color.accentFill)
-					.frame(width: max(proxy.size.width * value, 4))
-					.motion(.sheet, value: value)
+					.fill(Color.accentFill)
+					.frame(width: max(proxy.size.width * value, Size.bar))
+					.motion(.settle, value: value)
 			}
 		}
-		.frame(height: 4)
+		.frame(height: 3)
 		.accessibilityElement(children: .ignore)
 		.accessibilityLabel("Progress")
 		.accessibilityValue("\(Int(value * 100)) percent")
