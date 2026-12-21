@@ -69,7 +69,7 @@ struct WrappedScreen: View {
 				.font(WrappedType.detail(17))
 				.foregroundStyle(theme.ink.opacity(0.9))
 			HStack(spacing: Spacing.s2) {
-				Button("Watch \(year) Wrapped") { workspace.openWrappedStory(year: year) }
+				Button(WrappedWords.watch(year)) { workspace.openWrappedStory(year: year) }
 					.controlSize(.large)
 					.buttonStyle(WrappedActionStyle(theme: theme, isProminent: true))
 					.accessibilityIdentifier("wrapped.watch.\(year)")
