@@ -156,6 +156,8 @@
     font-variant-numeric: tabular-nums;
   }
 
+  table + p, .table-wrap + p { margin-top: 1.5em; }
+
   th, td { padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--doc-rule); text-align: left; }
   thead th { font-weight: 700; }
   td.num, th.num { text-align: right; }
