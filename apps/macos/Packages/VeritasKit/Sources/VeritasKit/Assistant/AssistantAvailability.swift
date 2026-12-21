@@ -9,6 +9,7 @@ public enum AssistantAvailability: Hashable, Sendable {
 		case deviceNotEligible
 		case appleIntelligenceNotEnabled
 		case modelNotReady
+		case pluginDidNotLoad
 		case unknown
 	}
 
@@ -21,6 +22,7 @@ public enum AssistantAvailability: Hashable, Sendable {
 		case .deviceNotEligible: "This Mac doesn't support Apple Intelligence."
 		case .appleIntelligenceNotEnabled: "Apple Intelligence is off. Turn it on in System Settings."
 		case .modelNotReady: "The Apple Intelligence model hasn't finished downloading."
+		case .pluginDidNotLoad: "This copy of Veritas couldn't start Apple Intelligence because part of the app didn't load. Reinstall Veritas to put it back."
 		case .unknown: "Apple Intelligence isn't available on this Mac."
 		}
 	}

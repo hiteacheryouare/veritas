@@ -27,8 +27,8 @@ struct DestinationTests {
 	}
 
 	@Test func commandDigitsFollowTheSidebarOrder() {
-		#expect(Screen.sections.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6])
-		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Goals", "Reports", "Insights"])
+		#expect(Screen.sections.map(\.shortcutNumber) == [1, 2, 3, 4, 5, 6, 7])
+		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Goals", "Reports", "Insights", "Magic Money"])
 		#expect(Screen.settings.shortcutNumber == nil)
 		#expect(Screen.netProfit.shortcutNumber == nil)
 	}
@@ -72,7 +72,7 @@ struct DestinationTests {
 	}
 
 	@Test func theSidebarIsAShortFixedList() {
-		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Goals", "Reports", "Insights"])
+		#expect(Screen.sections.map(\.title) == ["Budget", "Accounts", "Bills", "Goals", "Reports", "Insights", "Magic Money"])
 		#expect(Screen.bills.siblings == [.bills, .rules])
 		#expect(Screen.rules.siblings == [.bills, .rules])
 		#expect(Screen.tax.siblings == Screen.insights.pages)

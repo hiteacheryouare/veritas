@@ -144,7 +144,20 @@ private struct PaletteRow: View {
 		case .perform(.moveMoney): "arrow.left.arrow.right"
 		case .perform(.newBill): "calendar.badge.plus"
 		case .perform(.manageTags): "tag"
-		case .perform(.shareWithAI): "square.and.arrow.up"
+		case .perform(.askMoNee): "text.bubble"
+		case .perform(.connectAIApp): "app.connected.to.app.below.fill"
+		case .perform(.copySnapshot): "doc.on.doc"
+		case .perform(.pasteAIReply): "doc.on.clipboard"
+		case .perform(.reviewSuggestions): "tray"
+		case .perform(.newBudget): "plus.rectangle.on.folder"
+		case .perform(.openBudget): "folder"
+		case .perform(.importActual), .perform(.importYnab), .perform(.importBankFile), .perform(.importAppCsv): "square.and.arrow.down"
+		case .perform(.csvMappings): "tablecells"
+		case .perform(.renameBudget): "pencil"
+		case .perform(.watchFolder): "eye"
+		case .perform(.checkBudget): "checkmark.shield"
+		case .perform(.upgrade): "sparkles"
+		case .perform(.closeBudget): "xmark.circle"
 		}
 	}
 }

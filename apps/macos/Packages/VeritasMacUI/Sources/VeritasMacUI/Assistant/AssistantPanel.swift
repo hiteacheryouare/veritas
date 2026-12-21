@@ -2,10 +2,18 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// The conversation about this budget, in the window's inspector: questions
-/// on the right, answers on the left, the field pinned under them.
+/// The conversation about this budget: questions on the right, answers on the
+/// left. In the window's inspector the field is pinned under them; as Magic
+/// Money's Ask page they sit in one centered column with the field floating below.
 struct AssistantPanel: View {
+	enum Layout { case inspector, page }
+
 	@Bindable var model: AssistantPanelModel
+	var layout = Layout.inspector
+	/// Suggestions waiting, shown over the inspector's field with a way to them.
+	var waiting = 0
+	var openMagicMoney: (() -> Void)?
+	var review: (() -> Void)?
 	@FocusState private var isFieldFocused: Bool
 	@State private var position = ScrollPosition(edge: .bottom)
 
@@ -25,16 +33,37 @@ struct AssistantPanel: View {
 
 	var body: some View {
 		GeometryReader { geometry in
-			VStack(spacing: 0) {
-				header
-				Divider()
-				if model.exchanges.isEmpty {
-					AssistantEmptyState(model: model)
-				} else {
-					conversation(width: Self.contentWidth(panel: geometry.size.width))
+			switch layout {
+			case .inspector:
+				VStack(spacing: 0) {
+					header
+					Divider()
+					if model.exchanges.isEmpty {
+						AssistantEmptyState(model: model)
+					} else {
+						conversation(width: Self.contentWidth(panel: geometry.size.width))
+					}
+					waitingLine
+					Divider()
+					composer
 				}
-				Divider()
-				composer
+			case .page:
+				ZStack(alignment: .bottom) {
+					Group {
+						if model.exchanges.isEmpty {
+							AssistantEmptyState(model: model)
+								.frame(maxWidth: Size.conversation)
+						} else {
+							conversation(width: min(Size.conversation, Self.contentWidth(panel: geometry.size.width)), centered: true)
+						}
+					}
+					.frame(maxWidth: .infinity, maxHeight: .infinity)
+					.safeAreaPadding(.bottom, Size.controlXL + Spacing.s5)
+					floatingComposer
+						.frame(maxWidth: Size.conversation)
+						.padding(.horizontal, Spacing.s5)
+						.padding(.bottom, Spacing.s5)
+				}
 			}
 		}
 		.background(.surfaceWindow)
@@ -51,6 +80,12 @@ struct AssistantPanel: View {
 		HStack {
 			AssistantTitle()
 			Spacer()
+			if let openMagicMoney {
+				Button(MagicMoneyWords.open, action: openMagicMoney)
+					.buttonStyle(.ghost)
+					.controlSize(.small)
+					.accessibilityIdentifier("assistant.openMagicMoney")
+			}
 			Button {
 				model.clear()
 				isFieldFocused = true
@@ -70,7 +105,24 @@ struct AssistantPanel: View {
 
 	/// The newest answer stays in view as it grows, but only for a reader
 	/// already at the bottom, and without animating each update.
-	private func conversation(width: CGFloat) -> some View {
+	@ViewBuilder private var waitingLine: some View {
+		if waiting > 0, let review {
+			HStack {
+				Text(MagicMoneyWords.toReview(waiting))
+					.foregroundStyle(.textSecondary)
+				Spacer()
+				Button(MagicMoneyWords.review, action: review)
+					.buttonStyle(.ghost)
+					.controlSize(.small)
+					.accessibilityIdentifier("assistant.reviewSuggestions")
+			}
+			.font(.text(.caption))
+			.padding(.horizontal, Spacing.s3)
+			.padding(.vertical, Spacing.s1)
+		}
+	}
+
+	private func conversation(width: CGFloat, centered: Bool = false) -> some View {
 		ScrollView {
 			VStack(spacing: Spacing.s3) {
 				ForEach(model.exchanges) { exchange in
@@ -83,7 +135,7 @@ struct AssistantPanel: View {
 			}
 			.frame(width: width)
 			.padding(Spacing.s3)
-			.frame(maxWidth: .infinity, alignment: .leading)
+			.frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
 		}
 		.scrollPosition($position)
 		.defaultScrollAnchor(.bottom)
@@ -95,6 +147,34 @@ struct AssistantPanel: View {
 		}
 		.onChange(of: model.exchanges.count) {
 			position.scrollTo(edge: .bottom)
+		}
+	}
+
+	/// Ask's field on the page: one line of glass over the conversation.
+	private var floatingComposer: some View {
+		HStack(spacing: Spacing.s2) {
+			TextField(MagicMoneyWords.askField, text: $model.draft, axis: .vertical)
+				.textFieldStyle(.plain)
+				.lineLimit(1...5)
+				.focused($isFieldFocused)
+				.onSubmit(model.ask)
+				.accessibilityIdentifier("assistant.question")
+			sendButton
+		}
+		.font(.text(.body))
+		.padding(.horizontal, Spacing.s4)
+		.padding(.vertical, Spacing.s2)
+		.frame(minHeight: Size.controlXL)
+		.glassEffect(.regular, in: .rect(cornerRadius: Radius.section))
+	}
+
+	@ViewBuilder private var sendButton: some View {
+		if model.isAnswering {
+			ComposerButton(title: "Stop Answer", systemImage: "stop.fill", isEnabled: true, action: model.stop)
+				.accessibilityIdentifier("assistant.stop")
+		} else {
+			ComposerButton(title: "Send", systemImage: "arrow.up", isEnabled: model.canAsk, action: model.ask)
+				.accessibilityIdentifier("assistant.send")
 		}
 	}
 

@@ -130,17 +130,26 @@ struct AccountsScreen: View {
 						heading("Cleared")
 						heading("Uncleared")
 						heading("Balance")
+						Color.clear.frame(width: Spacing.s4 + Size.controlSmall)
 					}
-					.padding(.horizontal, Spacing.s4)
+					.padding(.leading, Spacing.s4)
+					.padding(.trailing, Spacing.s2)
 					.frame(height: 26)
 					ForEach(accounts) { account in
 						Divider().padding(.leading, Spacing.s4)
-						AccountRow(
-							account: account, format: model.format, shown: workspace.identities.shown(forAccount: account.id, name: account.name),
-							badge: valued.badge(account.id),
-							editNote: { if !model.isReadOnly { noting = account } }
-						) {
-							workspace.go(to: .account(id: account.id), arrival: .drill)
+						HStack(spacing: 0) {
+							AccountRow(
+								account: account, format: model.format, shown: workspace.identities.shown(forAccount: account.id, name: account.name),
+								badge: valued.badge(account.id),
+								editNote: { if !model.isReadOnly { noting = account } }
+							) {
+								workspace.go(to: .account(id: account.id), arrival: .drill)
+							}
+							MoreMenu("More for \(account.name)", identifier: "account.\(account.id).more") { menu(account) }
+								.labelStyle(.iconOnly)
+								.fixedSize()
+								.frame(width: Size.controlSmall)
+								.padding(.trailing, Spacing.s2)
 						}
 						.contextMenu { menu(account) }
 					}

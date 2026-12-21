@@ -274,12 +274,8 @@ struct WorkspaceWindow: View {
 			TransactionSheet(workspace: model, accountID: model.accountOnScreen)
 		case .moveMoney:
 			MoveMoneySheet(workspace: model, fromID: model.currentAccountID)
-		case .shareWithAI:
-			ShareWithAISheet(workspace: model)
 		case .manageTags:
 			TagManagerSheet(workspace: model)
-		case .newBill:
-			PlaceholderSheet(sheet: sheet)
 		}
 	}
 
@@ -378,9 +374,8 @@ struct WorkspaceWindow: View {
 private extension WorkspaceSheet {
 	var takeoverSize: TakeoverSize {
 		switch self {
-		case .manageTags, .newBill: .small
+		case .manageTags: .small
 		case .integrityReport, .addTransaction, .moveMoney: .medium
-		case .shareWithAI: .large
 		}
 	}
 }

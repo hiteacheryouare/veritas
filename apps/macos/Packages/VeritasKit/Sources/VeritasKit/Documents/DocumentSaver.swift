@@ -299,6 +299,39 @@ public actor DocumentSaver {
 		return true
 	}
 
+	/// The person renamed the budget: the file moves to `name` in its folder
+	/// between saves, and the budget goes by the new name. A sync service's
+	/// rename is `settleRename`'s.
+	public func rename(to name: String) async throws -> URL {
+		let previous = latest
+		let renaming = Task { () -> Result<URL, any Error> in
+			_ = await previous?.value
+			do {
+				return .success(try await renameAlone(to: name))
+			} catch {
+				return .failure(error)
+			}
+		}
+		// Saves asked for meanwhile wait for the move; only their order matters.
+		latest = Task { _ = await renaming.value; return .failed("") }
+		return try await renaming.value.get()
+	}
+
+	private func renameAlone(to name: String) async throws -> URL {
+		let from = locate()
+		await settleRename()
+		let to = from.deletingLastPathComponent().appending(path: "\(name).\(DocumentNames.fileExtension)")
+		guard from.path(percentEncoded: false) != to.path(percentEncoded: false) else { return from }
+		try files.move(from, to: to)
+		binding.documentPath = to.path(percentEncoded: false)
+		if let fresh = try? files.bookmark(for: to) { binding.bookmark = fresh }
+		try? persist()
+		hold(to)
+		try await copy.renamed(to: name)
+		onRename?()
+		return to
+	}
+
 	public func save() async -> SaveOutcome {
 		let previous = latest
 		let next = Task { _ = await previous?.value; return await saveAlone() }

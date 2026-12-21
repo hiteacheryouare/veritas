@@ -13,6 +13,7 @@ struct EnvelopeRowView: View {
 	let dense: Bool
 	let groupID: String
 	@State private var isCovering = false
+	@State private var isHovered = false
 	@State private var isEditingNote = false
 	@State private var isRenaming = false
 	@State private var removal: BudgetScreenModel.Removal?
@@ -48,6 +49,11 @@ struct EnvelopeRowView: View {
 				if let note = envelope.note {
 					NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
 				}
+				Spacer(minLength: 0)
+				MoreMenu("More for \(envelope.name)", identifier: "envelope.\(envelope.id).more") { menu }
+					.labelStyle(.iconOnly)
+					.fixedSize()
+					.opacity(isHovered || isSelected ? 1 : 0)
 			}
 		} bar: {
 			if let field {
@@ -75,6 +81,7 @@ struct EnvelopeRowView: View {
 		.background(isSelected || field != nil ? AnyShapeStyle(.accentSoft) : AnyShapeStyle(.clear))
 		.motion(.fast, value: isSelected)
 		.contentShape(.rect)
+		.onHover { isHovered = $0 }
 		.onTapGesture { screen.selection = envelope.id }
 		.contextMenu { menu }
 		.popover(isPresented: $isEditingNote, arrowEdge: .trailing) {

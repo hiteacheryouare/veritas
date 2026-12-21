@@ -12,6 +12,7 @@ struct EnvelopeGroupView: View {
 	@State private var isAdding = false
 	@State private var isRenaming = false
 	@State private var isEditingNote = false
+	@State private var isHovered = false
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
@@ -29,6 +30,11 @@ struct EnvelopeGroupView: View {
 					if let note = group.note {
 						NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
 					}
+					Spacer(minLength: 0)
+					MoreMenu("More for \(group.name)", identifier: "group.\(group.id).more") { groupMenu }
+						.labelStyle(.iconOnly)
+						.fixedSize()
+						.opacity(isHovered ? 1 : 0)
 				}
 			} bar: {
 				Color.clear
@@ -43,21 +49,9 @@ struct EnvelopeGroupView: View {
 			.opacity(group.hidden ? 0.5 : 1)
 			.background(dense ? AnyShapeStyle(.surfaceHover) : AnyShapeStyle(.clear))
 			.contentShape(.rect)
+			.onHover { isHovered = $0 }
 			.onTapGesture { toggle(all: NSEvent.modifierFlags.contains(.option)) }
-			.contextMenu {
-				Button(isCollapsed ? "Expand Group" : "Collapse Group") { toggle(all: false) }
-				Button(isCollapsed ? "Expand All Groups" : "Collapse All Groups") { toggle(all: true) }
-				Divider()
-				Group {
-					if !group.isIncome {
-						Button("New Envelope…") { isAdding = true }
-					}
-					Button(group.note == nil ? "Add Note…" : "Edit Note…") { isEditingNote = true }
-					Button("Rename Group…") { isRenaming = true }
-					Button(group.hidden ? "Show Group" : "Hide Group") { Task { await screen.setGroupHidden(group.id, !group.hidden) } }
-				}
-				.disabled(screen.isReadOnly)
-			}
+			.contextMenu { groupMenu }
 			.popover(isPresented: $isAdding, arrowEdge: .bottom) {
 				NamePrompt(title: "New envelope in \(group.name)", action: "Add envelope", close: { isAdding = false }) { name in
 					await screen.createEnvelope(in: group.id, named: name)
@@ -102,6 +96,21 @@ struct EnvelopeGroupView: View {
 	}
 
 	private var isCollapsed: Bool { screen.isCollapsed(group.id) }
+
+	@ViewBuilder private var groupMenu: some View {
+		Button(isCollapsed ? "Expand Group" : "Collapse Group") { toggle(all: false) }
+		Button(isCollapsed ? "Expand All Groups" : "Collapse All Groups") { toggle(all: true) }
+		Divider()
+		Group {
+			if !group.isIncome {
+				Button("New Envelope…") { isAdding = true }
+			}
+			Button(group.note == nil ? "Add Note…" : "Edit Note…") { isEditingNote = true }
+			Button("Rename Group…") { isRenaming = true }
+			Button(group.hidden ? "Show Group" : "Hide Group") { Task { await screen.setGroupHidden(group.id, !group.hidden) } }
+		}
+		.disabled(screen.isReadOnly)
+	}
 
 	private func toggle(all: Bool) {
 		Task { await screen.toggleGroup(group.id, all: all) }

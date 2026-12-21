@@ -10,8 +10,8 @@ final class ImportJourneyTests: XCTestCase {
 	func testTheImportMenuItemNeedsAnAccount() {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
-		app.menuBars.menuBarItems["File"].click()
-		XCTAssertFalse(app.menuItems["Import Transactions…"].isEnabled, "no account is selected on the budget screen")
+		app.menuBars.menuBarItems["Transactions"].click()
+		XCTAssertFalse(app.menuItems["Import Bank File…"].isEnabled, "no account is selected on the budget screen")
 		app.typeKey(.escape, modifierFlags: [])
 	}
 
@@ -62,8 +62,8 @@ final class ImportJourneyTests: XCTestCase {
 		XCTAssertTrue(app.buttons["envelope.groceries.budgeted"].waitForExistence(timeout: 10))
 		app.sidebar("account.checking").click()
 		XCTAssertTrue(app.screen("register").waitForExistence(timeout: 5))
-		app.menuBars.menuBarItems["File"].click()
-		app.menuItems["Import Transactions…"].click()
+		app.menuBars.menuBarItems["Transactions"].click()
+		app.menuItems["Import Bank File…"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["sheet.import"].waitForExistence(timeout: 5))
 		return app
 	}

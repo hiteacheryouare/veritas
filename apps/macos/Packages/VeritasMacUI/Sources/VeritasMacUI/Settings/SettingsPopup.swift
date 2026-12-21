@@ -59,7 +59,11 @@ struct SettingsPopup: View {
 		.focusEffectDisabled()
 		.focused($isCardFocused)
 		.defaultFocus($isSearchFocused, true)
-		.onAppear { isSearchFocused = true }
+		.onAppear {
+			isSearchFocused = true
+			openRequestedTarget()
+		}
+		.onChange(of: model.settingsTarget) { openRequestedTarget() }
 		.containerIdentifier("screen.settings")
 	}
 
@@ -217,6 +221,14 @@ struct SettingsPopup: View {
 
 	private func close() {
 		model.isSettingsShown = false
+	}
+
+	/// A menu item such as Magic Money › AI Settings… opens Settings on its row.
+	private func openRequestedTarget() {
+		guard isShown, let target = model.settingsTarget else { return }
+		model.settingsTarget = nil
+		guard let entry = SettingsCatalog.entries().first(where: { $0.target == target }) else { return }
+		show(entry.group, target: target)
 	}
 }
 

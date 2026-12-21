@@ -2,8 +2,6 @@ import Foundation
 import VeritasCore
 
 public enum ProposalWords {
-	public static let emptyState = "Paste a proposal from an AI app, or open one from a file."
-
 	public static func source(_ source: ProposalSource) -> String {
 		switch source {
 		case .paste: "Pasted"
@@ -28,7 +26,7 @@ public enum ProposalWords {
 		switch state {
 		case .pending: nil
 		case .approved: "Approved"
-		case .rejected: "Rejected"
+		case .rejected: "Declined"
 		}
 	}
 

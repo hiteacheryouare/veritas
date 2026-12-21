@@ -89,8 +89,8 @@ final class ValuationJourneyTests: XCTestCase {
 	func testAStatementImportShowsItsCashLegsAndValueAndSavesBoth() {
 		// VAL-10.5: the stub's statement has two cash legs and a value on Oct 31.
 		let app = openBrokerage()
-		app.menuBars.menuBarItems["File"].click()
-		app.menuItems["Import Transactions…"].click()
+		app.menuBars.menuBarItems["Transactions"].click()
+		app.menuItems["Import Bank File…"].click()
 		let sheet = app.descendants(matching: .any)["sheet.import"]
 		XCTAssertTrue(sheet.waitForExistence(timeout: 5))
 		XCTAssertTrue(sheet.staticTexts["Value on Oct 31, 2026"].waitForExistence(timeout: 5))

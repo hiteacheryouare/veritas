@@ -242,7 +242,7 @@ impl Session {
 	/// v62. Reads a proposal from pasted text or an opened file: the whole
 	/// text, or the one fenced JSON block in it. A proposal for another
 	/// budget, or one that isn't valid, is refused with a message for the
-	/// person. One undo step, "Import Proposal".
+	/// person. One undo step, "Add Suggestion".
 	pub fn import_proposal(
 		&self,
 		text: String,
@@ -305,7 +305,7 @@ impl Session {
 		})
 	}
 
-	/// v62. Marks one change rejected. One undo step, "Reject Change".
+	/// v62. Marks one change rejected. One undo step, "Decline Change".
 	pub fn reject_proposal_change(
 		&self,
 		proposal_id: String,
@@ -317,7 +317,7 @@ impl Session {
 	}
 
 	/// v62. Takes a proposal and its decisions out of the inbox. What was
-	/// applied stays applied. One undo step, "Remove Proposal".
+	/// applied stays applied. One undo step, "Remove Suggestion".
 	pub fn remove_proposal(&self, proposal_id: String) -> Result<Change, FfiError> {
 		self.core
 			.call(|session| commands::remove(session, &pid(&proposal_id)))

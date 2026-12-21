@@ -2,7 +2,7 @@ import XCTest
 
 /// The coach marks after onboarding (D79): To Budget, the month stepper and
 /// Move budget, all on the Budget screen. Skip or Done ends them for good.
-/// Help › Show the tour again replays them.
+/// Help › Show the Tour Again replays them.
 final class TourJourneyTests: XCTestCase {
 	override func setUp() {
 		continueAfterFailure = false
@@ -46,7 +46,7 @@ final class TourJourneyTests: XCTestCase {
 		XCTAssertTrue(card.waitForDisappearance(), "Done ends the tour")
 
 		app.menuBars.menuBarItems["Help"].click()
-		app.menuItems["Show the tour again"].click()
+		app.menuItems["Show the Tour Again"].click()
 		XCTAssertTrue(waitForPosition("1 of 3", in: app), "Show the tour again replays it from the start")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 5))
 		card.typeKey(.escape, modifierFlags: [])

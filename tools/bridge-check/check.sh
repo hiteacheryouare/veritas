@@ -4,9 +4,8 @@
 # and speak MCP to it in both protocol eras over a stub budget. Touches no AI
 # app's config and no budget of the owner's. Removes the stub afterwards.
 #
-# The stub lives in the helper's own container, passed with --root: macOS
-# lets only the app (after the person allows it once) write into the App
-# Group container, so a script can't put a read model there.
+# The stub lives in the helper's own container, passed with --root, so the
+# check never writes into the real shared folder in Application Support.
 #
 #   tools/bridge-check/check.sh [--skip-build]
 

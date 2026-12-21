@@ -149,7 +149,7 @@ impl Unchecked {
 			Unchecked::OtherBudget => SetAside::OtherBudget.message(),
 			Unchecked::AlreadyInInbox => SetAside::AlreadyInInbox.message(),
 			Unchecked::TooManyWaiting => format!(
-				"{MAX_PENDING_FROM_BRIDGE} proposals from other AI apps are already waiting. Review or remove some first."
+				"{MAX_PENDING_FROM_BRIDGE} suggestions from other AI apps are already waiting. Review or remove some first."
 			),
 		}
 	}
@@ -215,7 +215,7 @@ pub(super) fn import<B: Backend>(
 		ProposalSource::File => Source::File,
 		ProposalSource::OtherApp => {
 			return Err(CoreError::Invalid(
-				"Proposals from other AI apps come in through their folder.".to_owned(),
+				"Suggestions from other AI apps come in through their folder.".to_owned(),
 			));
 		}
 	};
