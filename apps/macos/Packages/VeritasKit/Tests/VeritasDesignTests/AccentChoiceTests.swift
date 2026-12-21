@@ -30,6 +30,7 @@ enum AccentMatrix {
 			check("text-secondary on wash, \(mode)", ColorToken.textSecondary.value(dark: dark), wash, 4.5)
 			check("ink on wash, \(mode)", ink, wash, 4.5)
 			check("text-primary on wash-strong, \(mode)", ColorToken.textPrimary.value(dark: dark), washStrong, 4.5)
+			check("text-secondary on wash-strong, \(mode)", ColorToken.textSecondary.value(dark: dark), washStrong, 4.5)
 			check("ink on wash-strong (a pressed .ghost button), \(mode)", ink, washStrong, 4.5)
 			for (surfaceName, token) in ContrastSurfaces.opaque {
 				let field = token.value(dark: dark)

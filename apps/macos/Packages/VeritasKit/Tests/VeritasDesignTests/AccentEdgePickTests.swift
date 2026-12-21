@@ -63,20 +63,12 @@ struct AccentEdgePickTests {
 		#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
 	}
 
-	/// design/system.md §7 holds ink-strong to 7:1. `strengthened` measures the strong ink against
-	/// its own soft tint, while a selected row is tinted with the regular ink's, so a pure blue
-	/// stops at 6.92:1 on the selected window row in light mode. Still well above AA.
+	/// design/system.md §7 holds ink-strong to 7:1, measured on a selected row tinted with the regular ink's soft.
 	@Test(arguments: picks.map(\.0))
 	func edgePicksPassTheWholeDesignMatrix(_ name: String) throws {
 		let pick = try #require(Self.picks.first { $0.0 == name }?.1)
 		let failures = AccentMatrix.failures(AccentDerivation.palette(for: pick), named: name)
-		if pick == RGBA(0x0000ff) {
-			withKnownIssue("ink-strong 6.92:1 on the selected window row for #0000ff") {
-				#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
-			}
-		} else {
-			#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
-		}
+		#expect(failures.isEmpty, "\(failures.joined(separator: "\n"))")
 	}
 
 	@Test func increaseContrastNeverWeakensTheInk() {

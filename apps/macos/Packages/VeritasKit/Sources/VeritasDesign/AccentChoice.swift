@@ -167,7 +167,7 @@ public struct AccentPalette: Hashable, Sendable {
 		ink: ColorToken(light: RGBA(0x23169c), dark: RGBA(0x98acff)),
 		inkStrong: ColorToken(light: RGBA(0x23169c), dark: RGBA(0xd2dcff)),
 		wash: ColorToken(light: RGBA(0xdad8eb), dark: RGBA(0x323545)),
-		washStrong: ColorToken(light: RGBA(0xcecbe6), dark: RGBA(0x393d53)),
+		washStrong: ColorToken(light: RGBA(0xd8d6ea), dark: RGBA(0x393d53)),
 		edge: ColorToken(light: RGBA(0xa09bd2), dark: RGBA(0x4f577a)),
 		soft: ColorToken(light: RGBA(0x23169c, alpha: 0.1), dark: RGBA(0x98acff, alpha: 0.14))
 	)
@@ -233,19 +233,22 @@ public enum AccentDerivation {
 	}
 
 	/// `ink` moved further the same way until it reaches 7:1 on every surface.
+	/// A selected row is tinted with the regular ink's soft, not the strong ink's, so that's the tint it's measured on.
 	static func strengthened(_ ink: RGBA, dark: Bool) -> RGBA {
+		let selection = ink.with(alpha: dark ? softDark : softLight)
 		var color = OKLCH(ink)
 		var result = ink
-		while worst(result, dark: dark) < strongTarget, color.lightness > 0, color.lightness < 1 {
+		while worst(result, dark: dark, selection: selection) < strongTarget, color.lightness > 0, color.lightness < 1 {
 			color.lightness += dark ? step : -step
 			result = color.rgba
 		}
 		return result
 	}
 
-	/// The lowest contrast `ink` reaches on the surfaces it is drawn on, with its own soft tint for selected rows.
-	public static func worst(_ ink: RGBA, dark: Bool) -> Double {
-		let soft = ink.with(alpha: dark ? softDark : softLight)
+	/// The lowest contrast `ink` reaches on the surfaces it is drawn on, with its own soft tint for selected rows
+	/// unless `selection` gives the tint.
+	public static func worst(_ ink: RGBA, dark: Bool, selection: RGBA? = nil) -> Double {
+		let soft = selection ?? ink.with(alpha: dark ? softDark : softLight)
 		return ContrastSurfaces.all(dark: dark, soft: soft).map { Contrast.ratio(ink, $0.color) }.min() ?? 0
 	}
 
