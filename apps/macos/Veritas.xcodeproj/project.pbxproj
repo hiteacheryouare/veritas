@@ -404,6 +404,7 @@
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.veritas.Veritas.debug;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				VERITAS_DOCUMENT_HANDLER_RANK = Alternate;
 			};
 			name = Debug;
 		};
@@ -430,6 +431,7 @@
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = app.veritas.Veritas;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				VERITAS_DOCUMENT_HANDLER_RANK = Owner;
 			};
 			name = Release;
 		};
