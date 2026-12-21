@@ -85,6 +85,20 @@ public enum DocumentWords {
 	public static let folderDecline = "Don't Allow"
 	public static let watchFolderMenu = "Watch Folder for Copies…"
 
+	public static let renameMenu = "Rename…"
+	public static let renameNameMissing = "Give the budget a name."
+	public static let renameSlash = "A budget name can't contain a slash or a colon."
+	public static let renamePeriod = "A budget name can't start with a period."
+	public static let renameReadOnly = "This budget is read-only in this window, so it can't be renamed."
+
+	public static func renameTaken(_ name: String) -> String {
+		"There's already a file named \"\(name).veritas\" in this folder. Choose another name."
+	}
+
+	public static func renameFolderMessage(_ name: String) -> String {
+		"To rename \(name), Veritas needs to use the folder it's in. Choose that folder and click Allow."
+	}
+
 	public static func folderMismatch(_ name: String) -> String {
 		"That folder doesn't contain \(name)."
 	}

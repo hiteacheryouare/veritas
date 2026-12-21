@@ -469,6 +469,10 @@ public protocol BudgetLibrary: Sendable {
 	/// Throws `DocumentError.folderMismatch` when `folder` doesn't hold `document`.
 	func grantFolder(_ folder: URL, for document: URL) async throws
 	func declineFolder(for document: URL)
+	/// Renames the budget's file in its folder, and the budget with it.
+	/// Throws `DocumentError.folderNeeded` when the sandbox needs the folder
+	/// granted first, and `.refused` for a name that can't be used or is taken.
+	func renameBudget(_ session: any BudgetSession, to name: String) async throws -> URL
 	/// The person kept one version of a conflict. The other is written to
 	/// `setAsideAt`, or to the next free set-aside name in the folder when
 	/// `nil`, as a separate budget. Keeping this Mac's returns `session`,
@@ -538,6 +542,10 @@ public extension BudgetLibrary {
 	func grantFolder(_ folder: URL, for document: URL) async throws {}
 
 	func declineFolder(for document: URL) {}
+
+	func renameBudget(_ session: any BudgetSession, to name: String) async throws -> URL {
+		throw FfiError.Invalid(message: "This library can't rename budgets.")
+	}
 
 	func resolveConflict(in session: any BudgetSession, keeping side: ConflictSide, setAsideAt: URL?) async throws -> ConflictResolution {
 		throw FfiError.Invalid(message: "This library has no conflicts to resolve.")

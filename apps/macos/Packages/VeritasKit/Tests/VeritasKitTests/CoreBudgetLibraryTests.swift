@@ -1003,6 +1003,7 @@ final class FaultyFiles: DocumentFiles, @unchecked Sendable {
 	}
 	func uncoordinatedHeader(at url: URL) throws -> DocumentCheck { try system.uncoordinatedHeader(at: url) }
 	func remove(_ url: URL) { system.remove(url) }
+	func move(_ url: URL, to destination: URL) throws { try system.move(url, to: destination) }
 
 	func replace(_ url: URL, with temp: URL, check: (_ writable: URL, _ exists: Bool) throws -> Void) throws {
 		try fault(beforeSwap)

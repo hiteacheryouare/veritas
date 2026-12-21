@@ -557,6 +557,50 @@ public final class WorkspaceModel {
 		await refresh()
 	}
 
+	/// Rename… on the budget's name at the top of the sidebar.
+	public var canRenameBudget: Bool {
+		phase == .open && readOnly == nil && overview != nil && session != nil
+	}
+
+	/// The sidebar shows a field on the budget's name while this is set.
+	public var isRenamingBudget = false
+
+	public func startRenamingBudget() {
+		guard canRenameBudget else { return }
+		isRenamingBudget = true
+	}
+
+	/// Renames the file in its folder and the budget with it. Without the
+	/// folder's grant the sandbox can't, so the folder is asked for once.
+	@discardableResult
+	public func renameBudget(to name: String) async -> Bool {
+		isRenamingBudget = false
+		guard canRenameBudget, let session, let old = overview?.document else { return false }
+		guard name.trimmingCharacters(in: .whitespacesAndNewlines) != overview?.name else { return true }
+		let renamed: URL
+		do {
+			renamed = try await library.renameBudget(session, to: name)
+		} catch DocumentError.folderNeeded(let current) {
+			guard let picked = await panels.folderToRename(current, startingAt: old.deletingLastPathComponent()) else { return false }
+			do {
+				try await library.grantFolder(picked, for: old)
+				readFolderWatchState()
+				renamed = try await library.renameBudget(session, to: name)
+			} catch {
+				present(error)
+				return false
+			}
+			await session.startWatchingFolder()
+		} catch {
+			present(error)
+			return false
+		}
+		recents.moved(from: old, to: renamed, name: DocumentNames.name(of: renamed))
+		held = renamed
+		await refresh()
+		return true
+	}
+
 	public func declineFolder(_ question: FolderQuestion) {
 		folderQuestion = nil
 		library.declineFolder(for: question.document)
