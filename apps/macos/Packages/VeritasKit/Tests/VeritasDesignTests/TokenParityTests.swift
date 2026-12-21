@@ -20,6 +20,7 @@ struct TokenParityTests {
 		"size-row": Size.row, "size-row-dense": Size.rowDense, "size-control": Size.control,
 		"size-control-small": Size.controlSmall, "size-sidebar": Size.sidebar, "size-bar": Size.bar,
 		"size-ring": Size.ring, "size-ring-large": Size.ringLarge,
+		"size-budget-envelope-column": Size.budgetEnvelopeColumn, "size-budget-month-column": Size.budgetMonthColumn,
 		"radius-window": Radius.window, "radius-panel": Radius.panel, "radius-sheet": Radius.sheet,
 		"radius-section": Radius.section, "radius-control": Radius.control, "radius-field": Radius.field,
 		"radius-bar": Radius.bar, "blur-scrim": Blur.scrim,
