@@ -62,7 +62,7 @@ struct BillAndRuleWordsTests {
 	}
 
 	@Test func anEmptyPayeeOrCategoryReadsByName() {
-		#expect(RuleWords.change(.id(id: nil), on: .category, names: names, format: format) == "No envelope")
+		#expect(RuleWords.change(.id(id: nil), on: .category, names: names, format: format) == "Uncategorized")
 		#expect(RuleWords.change(.id(id: nil), on: .payee, names: names, format: format) == "No payee")
 		#expect(RuleWords.change(.nothing, on: .notes, names: names, format: format) == "No notes")
 		#expect(RuleWords.change(.text(text: ""), on: .notes, names: names, format: format) == "No notes")

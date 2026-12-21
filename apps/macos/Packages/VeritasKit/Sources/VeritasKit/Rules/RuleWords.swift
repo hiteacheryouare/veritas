@@ -135,12 +135,12 @@ public enum RuleWords {
 	}
 
 	/// One side of an apply preview's change. An empty payee or envelope
-	/// reads "No payee" or "No envelope", so a line reads "No envelope → Household".
+	/// reads "No payee" or "Uncategorized", so a line reads "Uncategorized → Household".
 	public static func change(_ value: RuleValue, on changed: RuleChangedField, names: BudgetNames, format: MoneyFormat) -> String {
 		if isEmpty(value) {
 			switch changed {
 			case .payee: return "No payee"
-			case .category: return "No envelope"
+			case .category: return EnvelopeWords.uncategorized
 			case .notes: return "No notes"
 			case .importedPayee: return "No imported payee"
 			case .schedule: return "No bill"

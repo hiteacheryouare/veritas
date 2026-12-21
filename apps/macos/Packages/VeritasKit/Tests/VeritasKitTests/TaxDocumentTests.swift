@@ -35,7 +35,7 @@ struct TaxDocumentTests {
 		#expect(charitable.rows.map(\.note) == ["Returned"])
 		#expect(charitable.rows.map(\.date) == ["Feb 3"])
 		#expect(document.buckets[1].note == nil)
-		#expect(document.buckets[1].rows.map(\.category) == [ReportWords.uncategorized])
+		#expect(document.buckets[1].rows.map(\.category) == [EnvelopeWords.uncategorized])
 		#expect(document.conflicts.map(\.note) == ["Tags name Medical and Education"])
 		#expect(document.conflicts.map(\.amount) == ["\u{2212}25.00"], "a conflict shows its own amount")
 	}

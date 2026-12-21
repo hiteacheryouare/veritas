@@ -196,7 +196,7 @@ private struct TaxDetailLine: View {
 				.font(.figures(.body, weight: .regular))
 				.foregroundStyle(.textSecondary)
 				.frame(width: 56, alignment: .leading)
-			Text(row.category ?? ReportWords.uncategorized)
+			Text(row.category ?? EnvelopeWords.uncategorized)
 				.foregroundStyle(.textSecondary)
 				.lineLimit(1)
 			if row.fromTag {

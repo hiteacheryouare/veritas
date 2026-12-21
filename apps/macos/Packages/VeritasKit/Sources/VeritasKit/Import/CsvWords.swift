@@ -43,7 +43,7 @@ public enum CsvWords {
 	public static let chooseAccount = "Choose an account"
 
 	public static let categoriesHeading = "Categories in this file"
-	public static let leaveUncategorized = "Leave without an envelope"
+	public static let leaveUncategorized = "Leave uncategorized"
 	public static let useExistingCategory = "Use an existing envelope"
 	public static let createCategory = "Create new envelope…"
 	public static let acceptExactCategories = "Accept Exact Matches"

@@ -177,7 +177,7 @@ struct EnvelopeMenu: View {
 
 	var body: some View {
 		Picker("Envelope", selection: $selection) {
-			Text("No envelope").tag(String?.none)
+			Text(EnvelopeWords.uncategorized).tag(String?.none)
 			ForEach(groups, id: \.id) { group in
 				Section(group.name) {
 					ForEach(group.envelopes.filter { !$0.hidden }, id: \.id) { Text($0.name).tag(String?.some($0.id)) }

@@ -103,9 +103,9 @@ public struct TaxDocument: Hashable, Sendable {
 
 public extension TaxBuckets {
 	/// The row's category as ST-10.3 labels it: "Old Gym (hidden)",
-	/// "(deleted) Old Gym", or "Uncategorized (needs review)" with none.
+	/// "(deleted) Old Gym", or "Uncategorized" with none.
 	static func category(_ row: TaxDetailRow) -> String {
-		guard let name = row.category else { return ReportWords.uncategorized }
+		guard let name = row.category else { return EnvelopeWords.uncategorized }
 		guard let labels = row.categoryLabels else { return name }
 		return ReportWords.category(name, labels: labels)
 	}
