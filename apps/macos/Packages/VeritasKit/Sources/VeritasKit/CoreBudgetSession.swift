@@ -508,6 +508,12 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.budgetMonth(month: month, today: today) }
 	}
 
+	func budgetMonths(from first: Month, count: Int, today: String) async throws -> [BudgetMonth] {
+		let session = session
+		let count = UInt32(clamping: count)
+		return try await gated { try session.budgetMonths(first: first, count: count, today: today) }
+	}
+
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions {
 		let session = session
 		return try await gated { try session.toBudgetActions(month: month, today: today) }

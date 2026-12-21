@@ -113,6 +113,22 @@ fn budget_screen(session: &Session) {
 		.unwrap();
 }
 
+/// The Budget screen showing six months, the most a wide window fits
+/// (`BudgetScreenModel.open` with six months).
+fn budget_screen_six_months(session: &Session) {
+	session.refresh_budget_range(TODAY.to_owned()).unwrap();
+	let first = Month {
+		year: THIS_MONTH.year,
+		month: THIS_MONTH.month - 2,
+	};
+	let months = session.budget_months(first, 6, TODAY.to_owned()).unwrap();
+	assert_eq!(months.len(), 6);
+	session.goals(TODAY.to_owned()).unwrap();
+	session
+		.to_budget_actions(THIS_MONTH, TODAY.to_owned())
+		.unwrap();
+}
+
 /// The names Bills, Rules and the reports load (`BudgetNames.load`).
 fn names(session: &Session) {
 	session.payees().unwrap();
@@ -224,6 +240,11 @@ fn opening_perf_100k_and_switching_screens_stay_within_their_budgets() {
 		.clone();
 
 	check("Budget", best(|| budget_screen(&session)), SCREEN);
+	check(
+		"Budget, six months",
+		best(|| budget_screen_six_months(&session)),
+		SCREEN,
+	);
 	check(
 		"Accounts",
 		best(|| {

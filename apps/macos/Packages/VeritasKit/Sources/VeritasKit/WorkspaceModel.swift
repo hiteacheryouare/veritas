@@ -210,6 +210,10 @@ public final class WorkspaceModel {
 	public var isAssistantShown = false
 	/// Settings, Budget screen, Dense rows, and ⌘D. An app preference, so it lasts across launches.
 	public private(set) var isDense: Bool
+	/// View › Months and the Budget toolbar's month count, for every budget. `nil` is Auto.
+	public private(set) var chosenMonthCount: Int?
+	/// How many months the Budget page fits right now, so both month count menus offer the same ones.
+	public var fittingMonthCount = 1
 	/// Settings, Budget screen, Show hidden envelopes. Kept across launches like Dense rows.
 	public var showsHiddenEnvelopes: Bool {
 		didSet { preferences.set(showsHiddenEnvelopes, forKey: BudgetPreferences.showsHiddenKey) }
@@ -280,6 +284,7 @@ public final class WorkspaceModel {
 	) {
 		self.preferences = preferences
 		isDense = BudgetPreferences.bool(BudgetPreferences.denseKey, defaults: preferences, default: false)
+		chosenMonthCount = BudgetMonthCount.chosen(defaults: preferences)
 		showsHiddenEnvelopes = BudgetPreferences.bool(BudgetPreferences.showsHiddenKey, defaults: preferences, default: false)
 		self.library = library
 		self.panels = panels ?? ScratchPanels()
@@ -1115,6 +1120,16 @@ public final class WorkspaceModel {
 		}
 	}
 
+	public func budgetMonths(from first: Month, count: Int) async -> [BudgetMonth]? {
+		guard let session else { return nil }
+		do {
+			return try await session.budgetMonths(from: first, count: count, today: Self.today())
+		} catch {
+			present(error, isRefresh: true)
+			return nil
+		}
+	}
+
 	/// The popover is secondary to the Budget screen, whose own read reports
 	/// any problem, so a failure here only leaves the popover without actions.
 	public func toBudgetActions(_ month: Month) async -> ToBudgetActions? {
@@ -1929,6 +1944,11 @@ public final class WorkspaceModel {
 	public func setDense(_ dense: Bool) {
 		isDense = dense
 		preferences.set(dense, forKey: BudgetPreferences.denseKey)
+	}
+
+	public func chooseMonthCount(_ count: Int?) {
+		BudgetMonthCount.choose(count, defaults: preferences)
+		chosenMonthCount = BudgetMonthCount.chosen(defaults: preferences)
 	}
 
 	/// `copying` is the file being opened: one that turns out to be a copy

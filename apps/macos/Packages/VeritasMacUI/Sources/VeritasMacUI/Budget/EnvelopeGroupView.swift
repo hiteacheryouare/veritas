@@ -8,6 +8,8 @@ struct EnvelopeGroupView: View {
 	let group: EnvelopeGroup
 	let screen: BudgetScreenModel
 	let dense: Bool
+	/// Several months side by side, or none for the single-month screen.
+	var months: [Month] = []
 	@State private var isAdding = false
 	@State private var isRenaming = false
 	@State private var isEditingNote = false
@@ -15,37 +17,10 @@ struct EnvelopeGroupView: View {
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: 0) {
-			EnvelopeGrid(dense: dense) {
-				HStack(spacing: Spacing.s2) {
-					Image(systemName: "chevron.down")
-						.font(.system(size: 9, weight: .semibold))
-						.foregroundStyle(.textTertiary)
-						.rotationEffect(.degrees(isCollapsed ? -90 : 0))
-						.motion(.fast, value: isCollapsed)
-						.frame(width: 10)
-					Text(group.name)
-						.font(.text(.body, weight: .semibold))
-					if let note = group.note {
-						NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
-					}
-					Spacer(minLength: 0)
-					MoreMenu("More for \(group.name)", identifier: "group.\(group.id).more") { groupMenu }
-						.labelStyle(.iconOnly)
-						.fixedSize()
-						.opacity(isHovered ? 1 : 0)
-				}
-			} bar: {
-				Color.clear
-			} budgeted: {
-				if !group.isIncome { figure(group.budgeted) }
-			} spent: {
-				if !group.isIncome { figure(-group.spent) }
-			} available: {
-				figure(group.isIncome ? group.spent : group.available)
-			}
-			.frame(height: dense ? Size.rowDense : 30)
+			head
+			.frame(height: dense ? Size.rowDense : isLedger ? MonthsLayout.row : 30)
 			.opacity(group.hidden ? 0.5 : 1)
-			.background(dense ? AnyShapeStyle(.surfaceHover) : AnyShapeStyle(.clear))
+			.background(isLedger ? AnyShapeStyle(.surfaceHover) : AnyShapeStyle(.clear))
 			.contentShape(.rect)
 			.onHover { isHovered = $0 }
 			.onTapGesture { toggle(all: NSEvent.modifierFlags.contains(.option)) }
@@ -83,17 +58,83 @@ struct EnvelopeGroupView: View {
 			.accessibilityAction { toggle(all: false) }
 			.accessibilityIdentifier("group.\(group.id)")
 			if !isCollapsed {
-				if dense {
+				if isLedger {
 					rows
 				} else {
 					GroupedRows { rows }
 				}
 			}
 		}
-		.padding(.bottom, dense ? 0 : Spacing.s5)
+		.padding(.bottom, isLedger ? 0 : Spacing.s5)
 	}
 
 	private var isCollapsed: Bool { screen.isCollapsed(group.id) }
+	private var isMultiMonth: Bool { months.count > 1 }
+	/// Dense and multi-month draw one table, with group heads as bands inside it.
+	private var isLedger: Bool { dense || isMultiMonth }
+	@Environment(\.showsSpentColumn) private var showsSpent
+
+	private var title: some View {
+		HStack(spacing: Spacing.s2) {
+			Image(systemName: "chevron.down")
+				.font(.system(size: 9, weight: .semibold))
+				.foregroundStyle(.textTertiary)
+				.rotationEffect(.degrees(isCollapsed ? -90 : 0))
+				.motion(.fast, value: isCollapsed)
+				.frame(width: 10)
+			Text(group.name)
+				.font(.text(.body, weight: .semibold))
+				.lineLimit(1)
+			if let note = group.note {
+				NoteIndicator(note: note) { if !screen.isReadOnly { isEditingNote = true } }
+			}
+			Spacer(minLength: 0)
+			// The multi-month name column is too narrow to keep room for it while it's hidden.
+			if !isMultiMonth || isHovered {
+				MoreMenu("More for \(group.name)", identifier: "group.\(group.id).more") { groupMenu }
+					.labelStyle(.iconOnly)
+					.fixedSize()
+					.opacity(isHovered ? 1 : 0)
+			}
+		}
+	}
+
+	@ViewBuilder private var head: some View {
+		if isMultiMonth {
+			MonthsGrid(months: months) {
+				title
+			} cell: { month in
+				MonthFigures(shares: MonthsLayout.shares(showsSpent: showsSpent)) {
+					if let figures = screen.group(group.id, in: month) {
+						if figures.isIncome {
+							Color.clear.frame(width: 0, height: 0)
+							if showsSpent { Color.clear.frame(width: 0, height: 0) }
+						} else {
+							figure(figures.budgeted)
+							if showsSpent {
+								figure(-figures.spent)
+							}
+						}
+						figure(figures.isIncome ? figures.spent : figures.available)
+					}
+				}
+				.lineLimit(1)
+				.padding(.horizontal, Spacing.s2)
+			}
+		} else {
+			EnvelopeGrid(dense: dense) {
+				title
+			} bar: {
+				Color.clear
+			} budgeted: {
+				if !group.isIncome { figure(group.budgeted) }
+			} spent: {
+				if !group.isIncome { figure(-group.spent) }
+			} available: {
+				figure(group.isIncome ? group.spent : group.available)
+			}
+		}
+	}
 
 	@ViewBuilder private var groupMenu: some View {
 		Button(isCollapsed ? "Expand Group" : "Collapse Group") { toggle(all: false) }
@@ -117,9 +158,9 @@ struct EnvelopeGroupView: View {
 	/// Dense is one ledger, as in the mockup: group heads are bands inside it.
 	@ViewBuilder private var rows: some View {
 		ForEach(group.envelopes, id: \.id) { envelope in
-			if dense { Divider() }
-			EnvelopeRowView(envelope: envelope, isIncome: group.isIncome, screen: screen, dense: dense, groupID: group.id)
-			if !dense, envelope.id != group.envelopes.last?.id {
+			if isLedger { Divider() }
+			EnvelopeRowView(envelope: envelope, isIncome: group.isIncome, screen: screen, dense: dense, groupID: group.id, months: months)
+			if !isLedger, envelope.id != group.envelopes.last?.id {
 				Divider().padding(.leading, Spacing.s4)
 			}
 		}

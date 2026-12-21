@@ -6,20 +6,21 @@ enum BudgetKeys {
 	enum Action: Equatable {
 		case moveSelection(Int)
 		case moveToGroup(Int)
+		/// ← and →: the neighbouring month, with several months on screen.
+		case moveMonth(Int)
 	}
 
 	static let chordKeys: EventModifiers = [.command, .option, .shift, .control]
 
 	static func action(for key: KeyEquivalent, modifiers: EventModifiers) -> Action? {
-		let step: Int
-		switch key {
-		case .upArrow: step = -1
-		case .downArrow: step = 1
-		default: return nil
-		}
-		switch modifiers.intersection(chordKeys) {
-		case []: return .moveSelection(step)
-		case .option: return .moveToGroup(step)
+		let chord = modifiers.intersection(chordKeys)
+		switch (key, chord) {
+		case (.leftArrow, []): return .moveMonth(-1)
+		case (.rightArrow, []): return .moveMonth(1)
+		case (.upArrow, []): return .moveSelection(-1)
+		case (.downArrow, []): return .moveSelection(1)
+		case (.upArrow, .option): return .moveToGroup(-1)
+		case (.downArrow, .option): return .moveToGroup(1)
 		default: return nil
 		}
 	}
