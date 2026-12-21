@@ -88,24 +88,6 @@ final class TakeoverWindow {
 		await settle()
 	}
 
-	/// A click at a point measured from the window's top-left corner.
-	func click(at point: CGPoint) async {
-		let location = CGPoint(x: point.x, y: host.bounds.height - point.y)
-		for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-			let event = NSEvent.mouseEvent(
-				with: type, location: location, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-				windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0
-			)!
-			window.sendEvent(event)
-		}
-		await settle()
-	}
-
-	/// The corner of the scrim, well clear of any dialog card.
-	func clickOutsideTheDialog() async {
-		await click(at: CGPoint(x: 12, y: host.bounds.height - 12))
-	}
-
 	/// Types into whatever text view is editing, as the field editor receives keys.
 	func type(_ text: String) async throws {
 		let editor = try #require(window.firstResponder as? NSTextView, "a text field is focused: \(String(describing: window.firstResponder))")
