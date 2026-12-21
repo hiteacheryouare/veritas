@@ -403,10 +403,9 @@ final class RealCoreNewBudgetTests: XCTestCase {
 		attachScreenshot(of: app, named: "paycheck-3-bills")
 	}
 
-	/// Every answer moves the progress line, Back returns a step, and the
-	/// hello screen speaks as "we" and never as "I".
+	/// Back and ⌘[ return a step, and the hello screen never speaks as "I".
 	@MainActor
-	func testTheConversationHasBackAndAProgressLineAndNeverSaysI() {
+	func testTheConversationGoesBackAndNeverSaysI() {
 		let app = XCUIApplication.veritas(stub: "empty", ["-VeritasOnboarding", "YES"])
 		XCTAssertTrue(app.buttons["onboarding.continue"].waitForExistence(timeout: 10))
 		XCTAssertTrue(app.staticTexts["Let's set up your budget."].exists)
