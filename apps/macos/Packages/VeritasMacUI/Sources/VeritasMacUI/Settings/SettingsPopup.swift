@@ -83,9 +83,9 @@ struct SettingsPopup: View {
 			}
 		}
 		.frame(width: 800, height: 540)
-		.background(.surfaceRaised, in: .rect(cornerRadius: Radius.sheet))
-		.clipShape(.rect(cornerRadius: Radius.sheet))
-		.overlay { RoundedRectangle(cornerRadius: Radius.sheet).strokeBorder(Color.edgeGrouped) }
+		.background(.surfaceRaised, in: .rect(cornerRadius: Radius.dialog))
+		.clipShape(.rect(cornerRadius: Radius.dialog))
+		.overlay { RoundedRectangle(cornerRadius: Radius.dialog).strokeBorder(Color.edgeGrouped) }
 		.shadow(color: .shadow, radius: 32, y: 12)
 		.environment(\.settingsHighlight, highlight)
 		.focusable()
@@ -336,16 +336,18 @@ private struct AppearanceSettingsView: View {
 						Text(setting.title).tag(setting)
 					}
 				}
-				.pickerStyle(.segmented)
-				.labelsHidden()
-				.fixedSize()
+				.segmentedChoice()
 				.accessibilityIdentifier("settings.appearance")
 			}
 			.settingsTarget("appearance.mode")
 			Divider().padding(.leading, Spacing.s4)
-			LabeledRow("Accent") {
+			VStack(alignment: .leading, spacing: Spacing.s3) {
+				Text("Accent")
+					.font(.text(.body))
 				AccentPicker()
 			}
+			.padding(Spacing.s4)
+			.frame(maxWidth: .infinity, alignment: .leading)
 			.settingsTarget("appearance.accent")
 		}
 		.padding(Spacing.s5)

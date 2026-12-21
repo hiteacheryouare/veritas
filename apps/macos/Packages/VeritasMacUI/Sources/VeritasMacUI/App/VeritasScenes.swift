@@ -25,7 +25,7 @@ public struct VeritasScenes: Scene {
 		}
 		Window("About Veritas", id: AboutView.windowID) {
 			AboutView()
-				.tint(Color.accentFill)
+				.tint(Color.accent)
 		}
 		.windowResizability(.contentSize)
 		.windowStyle(.hiddenTitleBar)

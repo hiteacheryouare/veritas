@@ -85,15 +85,15 @@ struct AccentSystemControlsTests {
 	@Test func checkboxAndDefaultButtonTakeTheChosenAccent() throws {
 		try FileManager.default.createDirectory(at: Self.output, withIntermediateDirectories: true)
 		defer { AccentSelection.shared.choice = .default }
-		for choice in AccentChoice.allCases {
+		for choice in AccentChoice.samples {
 			AccentSelection.shared.choice = choice
 			for dark in [false, true] {
 				let everyControl = try bitmap(of: Controls(), dark: dark)
-				try #require(everyControl.representation(using: .png, properties: [:])).write(to: Self.output.appending(path: "controls-\(choice.rawValue)-\(dark ? "dark" : "light").png"))
+				try #require(everyControl.representation(using: .png, properties: [:])).write(to: Self.output.appending(path: "controls-\(choice.id)-\(dark ? "dark" : "light").png"))
 				let checked = try bitmap(of: Prominent(), dark: dark)
 				let fill = dark ? choice.fill.dark : choice.fill.light
 				let strongest = strongestHue(checked)
-				if choice == .graphite {
+				if choice == .preset(.graphite) {
 					#expect(strongest.saturation < 0.25, "graphite stays neutral, \(dark ? "dark" : "light")")
 				} else {
 					let gap = abs(strongest.hue - hue(of: fill))
@@ -106,7 +106,7 @@ struct AccentSystemControlsTests {
 	@Test func textSelectionAndTheCaretUseTheAccent() {
 		defer { AccentSelection.shared.choice = .default }
 		let editor = NSTextView()
-		for choice in AccentChoice.allCases {
+		for choice in AccentChoice.samples {
 			AccentSelection.shared.choice = choice
 			AccentTint.style(editor)
 			#expect(Self.rgb(editor.insertionPointColor) == Self.rgb(ColorToken.accent.nsColor))
@@ -124,7 +124,7 @@ struct AccentSystemControlsTests {
 		field.frame = NSRect(x: 10, y: 10, width: 100, height: 26)
 		#expect(field.focusRingType == .none || field.focusRingType == .default)
 		window.makeFirstResponder(field)
-		for choice in AccentChoice.allCases {
+		for choice in AccentChoice.samples {
 			AccentSelection.shared.choice = choice
 			field.refreshBorder()
 			let border = try #require(field.layer?.borderColor)
@@ -136,7 +136,7 @@ struct AccentSystemControlsTests {
 
 	@Test func aSelectedRegisterRowIsTheAccentsSoftTint() {
 		defer { AccentSelection.shared.choice = .default }
-		AccentSelection.shared.choice = .pine
+		AccentSelection.shared.choice = .preset(.pine)
 		#expect(Self.rgb(AccentRowView.selectionColor) == Self.rgb(ColorToken.accentSoft.nsColor))
 		#expect(AccentRowView().interiorBackgroundStyle == .normal, "the row's text keeps its colors")
 	}

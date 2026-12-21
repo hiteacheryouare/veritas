@@ -61,9 +61,9 @@ struct ImportStep: View {
 		}
 		.frame(maxWidth: 520, minHeight: 140)
 		.padding(Spacing.s5)
-		.background(isTargeted ? Color.accentSoft : Color.surfaceGrouped, in: .rect(cornerRadius: Radius.sheet))
+		.background(isTargeted ? Color.accentSoft : Color.surfaceGrouped, in: .rect(cornerRadius: Radius.dialog))
 		.overlay {
-			RoundedRectangle(cornerRadius: Radius.sheet)
+			RoundedRectangle(cornerRadius: Radius.dialog)
 				.strokeBorder(isTargeted ? Color.accent : Color.edgeControl, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
 		}
 		.motion(.fast, value: isTargeted)

@@ -5,8 +5,10 @@ public enum TextSize: CGFloat, CaseIterable, Sendable {
 	case body = 13
 	case heading = 15
 	case title = 20
+	case headline = 28
 	case display = 40
 	case showcase = 64
+	case hero = 96
 }
 
 public enum LineHeight {
