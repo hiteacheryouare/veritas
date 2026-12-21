@@ -17,7 +17,7 @@ struct VeritasCommands: Commands {
 
 	/// ⌘← and ⌘→ step the month wherever focus is in the window, except in a
 	/// text field, where they move the caret to the line's ends as usual, and
-	/// in a sheet, which is about something else.
+	/// under a dialog, which is about something else.
 	private func step(back: Bool) {
 		let window = NSApp.keyWindow
 		// A field that just closed can leave its detached editor as first
@@ -26,7 +26,7 @@ struct VeritasCommands: Commands {
 			if back { editor.moveToLeftEndOfLine(nil) } else { editor.moveToRightEndOfLine(nil) }
 			return
 		}
-		guard window?.sheetParent == nil else { return }
+		guard window?.sheetParent == nil, !pageCovered else { return }
 		if back { budgetMonths?.previous() } else { budgetMonths?.next() }
 	}
 
@@ -41,7 +41,7 @@ struct VeritasCommands: Commands {
 		CommandGroup(replacing: .appSettings) {
 			Button("Settings…") { model?.go(to: .screen(.settings)) }
 				.keyboardShortcut(",")
-				.disabled(!isOpen || isOnboarding)
+				.disabled(!isOpen || isOnboarding || model?.isTakeoverShown == true)
 		}
 		CommandGroup(replacing: .newItem) {
 			Button("New Budget…") { model?.startNewBudget() }
@@ -137,10 +137,10 @@ struct VeritasCommands: Commands {
 		CommandGroup(replacing: .undoRedo) {
 			Button(fieldUndo.undoTitle ?? model?.undoMenuTitle ?? UndoMenuTitle.undo(nil)) { undo(redo: false) }
 				.keyboardShortcut("z")
-				.disabled((fieldUndo.undoTitle == nil && (model?.canUndo != true || isOnboarding)) || storyOpen)
+				.disabled((fieldUndo.undoTitle == nil && (model?.canUndo != true || isOnboarding || model?.isTakeoverShown == true)) || storyOpen)
 			Button(fieldUndo.redoTitle ?? model?.redoMenuTitle ?? UndoMenuTitle.redo(nil)) { undo(redo: true) }
 				.keyboardShortcut("z", modifiers: [.command, .shift])
-				.disabled((fieldUndo.redoTitle == nil && (model?.canRedo != true || isOnboarding)) || storyOpen)
+				.disabled((fieldUndo.redoTitle == nil && (model?.canRedo != true || isOnboarding || model?.isTakeoverShown == true)) || storyOpen)
 		}
 		CommandGroup(after: .pasteboard) {
 			Divider()

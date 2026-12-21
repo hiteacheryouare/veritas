@@ -43,6 +43,9 @@ struct WorkspaceWindow: View {
 		TakeoverHost(center: takeovers) {
 			window
 		}
+		.onChange(of: takeovers.isActive, initial: true) { _, active in
+			model.isTakeoverShown = active
+		}
 		.environment(toasts)
 		.environment(\.experienceLevel, experience)
 			.onChange(of: dense) { _, dense in
@@ -85,7 +88,7 @@ struct WorkspaceWindow: View {
 		}
 		.frame(minWidth: 900, minHeight: 560)
 		.background(.surfaceWindow)
-		.tint(Color.accent)
+		.veritasRootTint()
 		.environment(\.identities, model.identities)
 		.environment(\.tagDirectory, model.tagDirectory)
 		.environment(\.setTagColor, tagColorSetter)

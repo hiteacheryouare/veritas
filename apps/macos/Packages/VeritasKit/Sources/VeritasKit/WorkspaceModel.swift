@@ -191,8 +191,11 @@ public final class WorkspaceModel {
 	/// The year whose Wrapped story fills the window, if one is open.
 	public private(set) var wrappedStoryYear: Int32?
 
-	/// A popup, a story, the onboarding or the lesson replay covers the page, so nothing should reach it.
-	public var isPageCovered: Bool { isSettingsShown || wrappedStoryYear != nil || isOnboardingActive }
+	/// A dialog is up in this window (the window's takeover center mirrors it here), so menu commands mustn't reach the page under it.
+	public var isTakeoverShown = false
+
+	/// A dialog, a story, the onboarding or the lesson replay covers the page, so nothing should reach it.
+	public var isPageCovered: Bool { isSettingsShown || isTakeoverShown || wrappedStoryYear != nil || isOnboardingActive }
 
 	/// The conversation or the lesson replay owns the window, so the budget behind it is not the person's to change.
 	public var isOnboardingActive: Bool { onboarding != nil || lessonReplay != nil }
