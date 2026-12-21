@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import Testing
 import VeritasDesign
+import VeritasKit
 @testable import VeritasMacUI
 
 /// A window that hosts a view inside a real `TakeoverHost` and takes keys and
@@ -127,6 +128,13 @@ final class TakeoverWindow {
 		try await type(text)
 	}
 
+	/// Focuses the first text field that isn't an amount field, such as a name or a rule's text.
+	func focusFirstPlainField() async throws {
+		let field = try #require(Self.textField(in: host) { !($0 is FocusingTextField) }, "a plain text field")
+		#expect(window.makeFirstResponder(field))
+		await settle()
+	}
+
 	func scrollViews() -> [NSScrollView] {
 		Self.views(in: host, of: NSScrollView.self)
 	}
@@ -152,4 +160,33 @@ final class TakeoverWindow {
 final class KeyWindow: NSWindow {
 	override var isKeyWindow: Bool { true }
 	override var canBecomeKey: Bool { true }
+}
+
+/// A dialog that opens as soon as the window shows, and stays closed once closed.
+struct PresentedOnce<Content: View>: View {
+	let size: TakeoverSize
+	@ViewBuilder let content: () -> Content
+	@State private var isPresented = true
+
+	var body: some View {
+		Color.clear.takeover(isPresented: $isPresented, size: size, content: content)
+	}
+}
+
+/// A workspace on a fresh import of fixtures/synthetic/all-features, closed and deleted afterwards.
+@MainActor
+func withAllFeaturesBudget(_ body: (WorkspaceModel) async throws -> Void) async throws {
+	let budgets = URL.temporaryDirectory.appending(path: "veritas-takeover-\(UUID().uuidString)", directoryHint: .isDirectory)
+	defer { try? FileManager.default.removeItem(at: budgets) }
+	let (library, panels) = RealBudgets.library(in: budgets)
+	let workspace = WorkspaceModel(library: library, localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), panels: panels)
+	await workspace.importActualZip(RealBudgets.fixture("all-features"))
+	do {
+		try #require(workspace.phase == .open)
+		try await body(workspace)
+	} catch {
+		await workspace.closeBudget()
+		throw error
+	}
+	await workspace.closeBudget()
 }
