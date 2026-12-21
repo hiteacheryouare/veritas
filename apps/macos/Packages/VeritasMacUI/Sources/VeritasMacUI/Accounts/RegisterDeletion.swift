@@ -24,7 +24,7 @@ private struct RegisterDeletion: ViewModifier {
 			isPresented: Binding(get: { !rows.isEmpty }, set: { if !$0 { rows = [] } }),
 			message: message
 		) {
-			Button("Delete", role: .destructive) {
+			Button(rows.count == 1 ? "Delete Transaction" : "Delete \(rows.count) Transactions", role: .destructive) {
 				let ids = rows.map(\.id)
 				Task {
 					if await register.delete(ids) {
