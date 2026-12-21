@@ -426,7 +426,8 @@ struct BalanceGraph: View {
 	let history: BalanceHistory?
 	let format: MoneyFormat
 	/// The core's placement (ST-9.1). A liability sits below zero by nature, so
-	/// below zero it is drawn in neutral ink, not the overspent red.
+	/// below zero it is drawn in neutral ink, not the overspent red. So is a
+	/// combined register, which nets assets and liabilities (ST-12.8).
 	var isLiability = false
 	/// VAL-6.2: the days a value was stated get a marker.
 	var marked: Set<String> = []

@@ -471,6 +471,15 @@ final class StubAccounts: @unchecked Sendable {
 		}
 	}
 
+	/// A combined register's chart from the same rows its totals sum (ST-12.8).
+	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) -> BalanceHistory {
+		let unfiltered = RegisterFilter(search: nil, status: nil, from: nil, to: nil, categoryId: nil, payeeId: nil, uncategorized: false)
+		let rows = register(scope, filter: unfiltered, sort: RegisterSort(key: .date, ascending: false), offset: 0, limit: 1_000_000).rows
+		func balance(_ day: String) -> Int64 { rows.filter { $0.date <= day }.reduce(0) { $0 + $1.amount } }
+		let days = Set(rows.map(\.date).filter { $0 >= from && $0 <= to } + [from, to]).sorted()
+		return BalanceHistory(points: days.map { BalancePoint(date: $0, balance: balance($0)) }, change: nil)
+	}
+
 	/// The register mockup's tags, with invented counts.
 	func tagSummaries() -> [TagSummary] {
 		lock.withLock { tagState.map { TagSummary(name: $0.name, color: $0.color, hidden: $0.hidden, count: $0.count) } }

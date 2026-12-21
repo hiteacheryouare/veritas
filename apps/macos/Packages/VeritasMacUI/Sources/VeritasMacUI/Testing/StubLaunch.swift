@@ -723,6 +723,10 @@ final class StubSession: BudgetSession, @unchecked Sendable {
 	func registerTotals(_ scope: RegisterScope, filter: RegisterFilter) async throws -> RegisterTotals {
 		accountStore.registerTotals(scope, filter: filter)
 	}
+	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
+		guard case .account(let accountID) = scope else { return accountStore.registerBalanceHistory(scope, from: from, to: to) }
+		return accountStore.balanceHistory(accountID, from: from, to: to)
+	}
 	func canMakeTransfer(_ ids: [String]) async throws -> Bool { accountStore.canMakeTransfer(ids) }
 	/// The Accounts stub's payees, then the Bills stub's own; one they share, such as `to-carloan`, is listed once.
 	func payees() async throws -> [PayeeDetail] {

@@ -50,12 +50,16 @@ final class CombinedRegistersJourneyTests: XCTestCase {
 		let checking = rows(app, account: "Checking", payee: "Cash move")
 		let brokerage = rows(app, account: "Brokerage", payee: "Cash move")
 		XCTAssertTrue(waitUntil { checking.count == 1 && brokerage.count == 1 }, "All accounts lists both accounts' rows")
+		let graph = app.descendants(matching: .any)["register.graph"]
+		XCTAssertTrue(graph.waitForExistence(timeout: 5), "All accounts charts its balance (ST-12.8)")
 
 		app.sidebar("combined.onBudget").click()
 		XCTAssertTrue(waitUntil { checking.count == 1 && brokerage.count == 0 }, "On budget keeps Checking's row and drops Brokerage's")
+		XCTAssertTrue(graph.waitForExistence(timeout: 5), "On budget charts its balance")
 
 		app.sidebar("combined.offBudget").click()
 		XCTAssertTrue(waitUntil { checking.count == 0 && brokerage.count == 1 }, "Off budget brings Brokerage's row back and drops Checking's")
+		XCTAssertTrue(graph.waitForExistence(timeout: 5), "Off budget charts its balance")
 		attachScreenshot(of: app, named: "off-budget-register")
 	}
 

@@ -295,6 +295,8 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func evaluateRate(_ text: String, style: NumberStyle) async throws -> Int64
 	/// End-of-day balances for the register's chart, and the change over the range.
 	func balanceHistory(_ accountID: String, from: String, to: String) async throws -> BalanceHistory
+	/// A combined register's chart: the summed balance of every account in `scope` (ST-12.8).
+	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory
 	/// VAL-6.2: the account's stated values, oldest first.
 	func assetValues(_ accountID: String) async throws -> [AssetValue]
 	/// VAL-12: whether the account takes a value, its cadence and its badge.
@@ -560,6 +562,11 @@ public extension BudgetLibrary {
 
 public extension BudgetSession {
 	func observeNotices(_ noticed: @escaping @Sendable () -> Void) async {}
+
+	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
+		guard case .account(let accountID) = scope else { throw FfiError.Invalid(message: "This session can't chart a combined register.") }
+		return try await balanceHistory(accountID, from: from, to: to)
+	}
 
 	func startWatchingFolder() async {}
 

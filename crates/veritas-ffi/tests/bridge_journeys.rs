@@ -21,9 +21,8 @@ use serde_json::{Value, json};
 use veritas_bridge::view::{Filter, Reader};
 use veritas_ffi::{
 	AiSnapshotAmounts, AiSnapshotOptions, CancelToken, FfiError, Month, ReadOnlyKind, Session,
-	ai_snapshot_defaults,
-	bridge_access, bridge_config_snippet, hold_bridge_presence, remove_bridge_folder,
-	remove_bridge_view,
+	ai_snapshot_defaults, bridge_access, bridge_config_snippet, hold_bridge_presence,
+	remove_bridge_folder, remove_bridge_view,
 };
 
 const TODAY: &str = "2026-11-13";

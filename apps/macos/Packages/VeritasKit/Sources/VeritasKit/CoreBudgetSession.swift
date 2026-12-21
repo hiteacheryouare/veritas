@@ -718,6 +718,11 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 		return try await gated { try session.balanceHistory(accountId: accountID, from: from, to: to) }
 	}
 
+	func registerBalanceHistory(_ scope: RegisterScope, from: String, to: String) async throws -> BalanceHistory {
+		let session = session
+		return try await gated { try session.registerBalanceHistory(scope: scope, from: from, to: to) }
+	}
+
 	func assetValues(_ accountID: String) async throws -> [AssetValue] {
 		let session = session
 		return try await gated { try session.assetValues(accountId: accountID) }

@@ -55,6 +55,10 @@ struct CombinedRegisterScreen: View {
 					}
 				}
 				.motion(.fast, value: register.totals == nil)
+				if !isEmpty {
+					BalanceGraph(history: register.history, format: register.format, isLiability: true)
+						.frame(height: 120)
+				}
 				RegisterFilters(register: register, search: $search)
 			}
 			.padding(.horizontal, Spacing.s5)
