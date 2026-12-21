@@ -1,0 +1,24 @@
+---
+import SiteFooter from "../components/site/SiteFooter.astro";
+import SiteHeader from "../components/site/SiteHeader.astro";
+import "../styles/docs.scss";
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  current?: "download" | "privacy";
+}
+
+const { title, description, current } = Astro.props;
+---
+
+<Base title={title} description={description} bodyClass="docs page">
+  <slot name="head" slot="head" />
+  <a class="skip" href="#content">Skip to content</a>
+  <SiteHeader current={current} />
+  <main id="content" class="page-main" tabindex="-1">
+    <slot />
+  </main>
+  <SiteFooter />
+</Base>

@@ -1,0 +1,68 @@
+---
+import AppShot from "./AppShot.astro";
+---
+
+<section class="year band deep" aria-labelledby="year-title">
+  <div class="wrap">
+    <div class="year-grid">
+      <div class="copy">
+        <h2 id="year-title">Read the year back.</h2>
+        <p class="band-lede">In December, Wrapped plays your year as a story, one card at a time: what came in, where it went, your biggest month and the goals you reached. Amounts and names start hidden on anything you share.</p>
+        <dl class="facts">
+          <dt>Statements</dt>
+          <dd>A balance sheet, income statement, owner's equity and cash flow for your household, saved as a PDF.</dd>
+          <dt>Tax summary</dt>
+          <dd>The year's tax-related envelopes and tagged transactions, totaled for your accountant as a PDF and CSV.</dd>
+          <dt>Forecast</dt>
+          <dd>Your balances projected months ahead from your bills and your usual spending, with what-ifs you can compare and throw away.</dd>
+        </dl>
+      </div>
+      <AppShot
+        name="wrapped-story"
+        appearance="dark"
+        class="story"
+        sizes="(min-width: 64rem) 34rem, 100vw"
+        alt="A Wrapped card: March was your biggest month for spending, $8,120.00, 56% more than your typical month, over a bar chart of the year."
+      />
+    </div>
+    <AppShot
+      name="tax-pdf"
+      class="pdf"
+      alt="Three pages of a tax summary PDF: an indigo cover, a page of totals by tax bucket with the transactions under each, and a back page."
+    />
+  </div>
+</section>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .year-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    gap: 2.5rem 4.5rem;
+    align-items: center;
+
+    @include below(900px) { grid-template-columns: 1fr; }
+  }
+
+  .facts {
+    margin-top: 2rem;
+
+    dt { font-weight: 700; margin-top: 1.1rem; }
+    dt:first-child { margin-top: 0; }
+    dd { margin: 0.2rem 0 0; color: var(--on-indigo-soft); max-width: 44ch; }
+  }
+
+  .year :global(.story) {
+    max-width: 30rem;
+    justify-self: center;
+    border-radius: 20px;
+    background: #1e1e22;
+  }
+
+  .year :global(.pdf) {
+    max-width: 62rem;
+    margin: clamp(3.5rem, 7vw, 5rem) auto 0;
+    background: #6b6b73;
+  }
+</style>

@@ -1,7 +1,21 @@
 export const sections = {
-  learn: { title: "Learn", description: "Articles on budgeting and personal finance, written for anyone.", inTopNav: true },
-  guide: { title: "Guide", description: "How to use Veritas.", inTopNav: false },
+  guide: { title: "Guide", description: "How to use Veritas, from the first launch to the year-end report." },
+  learn: { title: "Learn", description: "Articles on budgeting and personal finance, written for anyone." },
 } as const;
 
 export type SectionId = keyof typeof sections;
 export const sectionIds = Object.keys(sections) as [SectionId, ...SectionId[]];
+
+export const guideGroups = {
+  start: "Start here",
+  budget: "Budget",
+  accounts: "Accounts",
+  plan: "Bills, goals and rules",
+  reports: "Reports and insights",
+  data: "Bring data in and out",
+  keep: "Settings and safety",
+  help: "Help",
+} as const;
+
+export type GuideGroup = keyof typeof guideGroups;
+export const guideGroupIds = Object.keys(guideGroups) as [GuideGroup, ...GuideGroup[]];

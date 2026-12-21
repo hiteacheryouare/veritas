@@ -11,20 +11,24 @@ const data = {
 };
 ---
 
-<section class="flow" aria-labelledby="flow-title">
-  <div class="wrap">
+<section class="flow band" aria-labelledby="flow-title">
+  <div class="wrap flow-head">
     <h2 id="flow-title">Where did {spending.month}'s money go?</h2>
+    <p class="band-lede">The Sankey report draws any month, quarter or year as one picture. Debt paydown and savings get their own streams, so paying down a loan never looks like spending.</p>
   </div>
   <Sankey id="flow-sankey" label={`${spending.month}'s income and where it went`} data={data} />
 </section>
 
 <style lang="scss">
-  .flow {
-    padding-top: clamp(5rem, 10vw, 8rem);
+  .flow-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1rem 4rem;
+    align-items: end;
+    margin-bottom: clamp(2rem, 4vw, 3rem);
 
-    h2 {
-      font-size: clamp(2rem, 4.2vw, 3.5rem);
-      margin-bottom: clamp(2rem, 4vw, 3rem);
-    }
+    @media (max-width: 900px) { grid-template-columns: 1fr; }
+
+    .band-lede { color: var(--on-indigo-soft); }
   }
 </style>

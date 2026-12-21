@@ -1,0 +1,164 @@
+---
+import { bills, goals } from "../../data/sample.ts";
+import { dollars, money } from "../../lib/format.ts";
+---
+
+<section class="plan band paper" aria-labelledby="plan-title">
+  <div class="wrap">
+    <h2 id="plan-title">Plan for what's coming.</h2>
+    <div class="columns">
+      <div class="column">
+        <h3>Bills arrive on their day.</h3>
+        <p>A bill is a payment you expect, like rent on the 1st or the electric bill around the 15th. An exact amount can post itself on the day. One that changes every month waits in Upcoming until you confirm what it came to.</p>
+        <figure class="window bills" aria-label="The Bills screen">
+          <div class="window-bar" aria-hidden="true"><span></span><span></span><span></span><b>Bills</b></div>
+          <div class="pane">
+            <p class="pane-title">Upcoming</p>
+            <ul class="upcoming">
+              {bills.upcoming.map((b) => (
+                <li>
+                  <span class="when">{b.date}</span>
+                  <span class="what">{b.name}<span>{b.route}</span></span>
+                  <span class="amount">{b.about && <span class="about">about </span>}{money(b.amount)}</span>
+                  <span class="paid" aria-hidden="true">Paid</span>
+                </li>
+              ))}
+            </ul>
+            <p class="pane-title">All bills</p>
+            <table>
+              <thead><tr><th scope="col">Bill</th><th scope="col" class="num">Amount</th><th scope="col">When</th><th scope="col" class="posting">Posting</th></tr></thead>
+              <tbody>
+                {bills.all.map((b) => (
+                  <tr>
+                    <th scope="row">{b.name}</th>
+                    <td class="num">{b.about && <span class="about">about </span>}{money(b.amount)}</td>
+                    <td class="soft">{b.when}</td>
+                    <td class="soft posting">{b.posting}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </figure>
+      </div>
+      <div class="column">
+        <h3>Goals keep count for you.</h3>
+        <p>A goal is an envelope with a target and, if you like, a date. Veritas works out what to set aside each month and tells you whether you're on pace. When you close one, it stays in your reports and in the goal archive.</p>
+        <ul class="goals" aria-label="Two goals">
+          {goals.map((g) => {
+            const pct = Math.min(100, (g.saved / g.target) * 100);
+            return (
+              <li class="goal">
+                <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+                  <circle class="track" cx="60" cy="60" r="50" />
+                  <circle class="fill" cx="60" cy="60" r="50" pathLength="100" style={`--v: ${pct.toFixed(1)}`} />
+                </svg>
+                <div>
+                  <p class="goal-name">{g.name}</p>
+                  <p class="goal-figures">{dollars(g.saved, 0)} of {dollars(g.target, 0)}</p>
+                  <p class="goal-status">{g.status}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style lang="scss">
+  @use "../../styles/mixins" as *;
+
+  .columns {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 3rem 4.5rem;
+    margin-top: clamp(2rem, 4vw, 3rem);
+
+    @include below(980px) { grid-template-columns: 1fr; }
+  }
+
+  .column {
+    h3 { font-size: clamp(1.35rem, 2vw, 1.65rem); margin-bottom: 0.6rem; }
+    > p { color: var(--ink-soft); max-width: 44ch; margin-bottom: 1.75rem; }
+  }
+
+  .bills { box-shadow: 0 1px 2px rgb(20 20 40 / 0.06), 0 40px 80px -50px var(--shadow-soft); }
+
+  .pane { padding: 1rem 1.1rem 1.25rem; background: var(--canvas); font-size: 0.95rem; font-variant-numeric: tabular-nums; }
+
+  .pane-title { font-weight: 700; margin: 0 0 0.5rem 0.25rem; }
+  .pane-title + table, .upcoming + .pane-title { margin-top: 1.25rem; }
+
+  .upcoming, table { background: var(--surface); border-radius: 10px; }
+
+  .upcoming {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    li {
+      display: grid;
+      grid-template-columns: 4rem 1fr auto auto;
+      gap: 1rem;
+      align-items: center;
+      padding: 0.7rem 0.9rem;
+    }
+
+    li + li { border-top: 1px solid var(--hairline); }
+  }
+
+  .when { font-weight: 600; }
+  .what { font-weight: 600; span { display: block; font-weight: 400; font-size: 0.85rem; color: var(--ink-soft); } }
+  .amount { font-weight: 600; text-align: right; }
+  .about { font-weight: 400; color: var(--ink-soft); }
+
+  .paid {
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    background: var(--hairline);
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 0.6rem 0.9rem; text-align: left; border-top: 1px solid var(--hairline); white-space: nowrap; }
+  thead th { border-top: 0; font-size: 0.8rem; font-weight: 500; color: var(--ink-soft); }
+  tbody th { font-weight: 600; }
+  .num { text-align: right; }
+  .soft { color: var(--ink-soft); }
+
+  @include below(520px) {
+    .posting { display: none; }
+    .upcoming li { grid-template-columns: 3.25rem 1fr auto; }
+    .paid { display: none; }
+  }
+
+  .goals { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+
+  .goal {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    padding: 1rem 1.2rem;
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: 0 1px 2px rgb(20 20 40 / 0.06), 0 24px 48px -36px var(--shadow-soft);
+  }
+
+  .ring {
+    flex: none;
+    width: 3.5rem;
+    height: 3.5rem;
+    transform: rotate(-90deg);
+
+    circle { fill: none; stroke-width: 12; }
+    .track { stroke: var(--hairline); }
+    .fill { stroke: var(--mint); stroke-linecap: round; stroke-dasharray: var(--v) 100; }
+  }
+
+  .goal-name { font-weight: 700; }
+  .goal-figures { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .goal-status { font-size: 0.9rem; color: var(--good-text); }
+</style>

@@ -28,9 +28,3 @@ export function onFrame(frame: Frame) {
 export const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 export const ease = (t: number) => 1 - (1 - t) ** 3;
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-
-export function trackProgress(track: Element) {
-  const rect = track.getBoundingClientRect();
-  const span = rect.height - innerHeight;
-  return span > 0 ? clamp(-rect.top / span) : 1;
-}

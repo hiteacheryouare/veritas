@@ -56,19 +56,6 @@
 }
 
 .docs {
-  .skip {
-    position: absolute;
-    left: 1rem;
-    top: -4rem;
-    z-index: 20;
-    padding: 0.5rem 0.9rem;
-    background: var(--doc-surface);
-    color: var(--doc-ink);
-    border-radius: 6px;
-
-    &:focus { top: 0.5rem; }
-  }
-
   .docs-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -175,6 +162,43 @@
 
   hr { border: 0; border-top: 1px solid var(--doc-rule); margin-block: 3rem; }
 
+  kbd {
+    display: inline-block;
+    min-width: 1.6em;
+    padding: 0.05em 0.4em;
+    border: 1px solid var(--doc-rule);
+    border-bottom-width: 2px;
+    border-radius: 5px;
+    background: var(--doc-surface);
+    font: inherit;
+    font-size: 0.85em;
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  code {
+    font-size: 0.88em;
+    padding: 0.1em 0.3em;
+    border-radius: 4px;
+    background: var(--doc-tint);
+  }
+
+  dl { margin-block: 0; }
+  dt { font-weight: 700; }
+  dd { margin: 0.25rem 0 0; }
+  dd + dt { margin-top: 1rem; }
+
+  .table-wrap { overflow-x: auto; }
+
+}
+
+.page-main {
+  width: min(100% - 2rem, 72rem);
+  margin-inline: auto;
+  padding-block: clamp(2.5rem, 6vw, 4.5rem) 5rem;
+  outline: none;
 }
 
 .article-head {
@@ -217,7 +241,7 @@
     font-size: 11pt;
   }
 
-  .docs-header, .docs-nav, .docs-toc, .skip, .prev-next { display: none !important; }
+  .site-header, .site-footer, .docs-nav, .docs-toc, .skip, .prev-next { display: none !important; }
 
   .docs .docs-grid { display: block; width: auto; padding: 0; }
 

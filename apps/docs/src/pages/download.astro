@@ -1,0 +1,37 @@
+---
+import { withBase } from "../lib/url.ts";
+import Page from "../layouts/Page.astro";
+---
+
+<Page title="Download | Veritas" description="Veritas isn't available to download yet. Here's what it will need and how to get ready." current="download">
+  <div class="page-grid">
+    <header class="article-head">
+      <h1>Veritas isn't out yet.</h1>
+      <p class="dek">We're getting the first public release ready. When it's out, this page will have the download. Until then, here's what you'll need and how to get your books ready to move.</p>
+    </header>
+
+    <div class="prose">
+      <h2 id="requirements">What you'll need</h2>
+      <dl>
+        <dt>A Mac with macOS 27 or later</dt>
+        <dd>Veritas needs macOS 27, so it won't open on earlier versions.</dd>
+        <dt>No account and no internet connection</dt>
+        <dd>There's nothing to sign up for. Veritas works with its network access switched off entirely, so it never connects to your bank. You enter transactions yourself or import the files your bank lets you download.</dd>
+        <dt>Your budget, if you have one</dt>
+        <dd>Veritas opens the .zip from Actual Budget's Export data and the plan export from YNAB, and it imports OFX, QFX, QIF and CSV files from banks and from Mint, Monarch and Copilot. You can also start a new budget from nothing.</dd>
+      </dl>
+
+      <h2 id="get-ready">Getting ready to move</h2>
+      <p>If you budget in Actual Budget today, there's nothing to change. Keep going as you are, and when Veritas is out, export your budget from Actual's settings and open that .zip in Veritas. Actual can open the file Veritas writes back, so you can always return.</p>
+      <p>If you use YNAB, its plan export brings over your accounts, transactions and what you assigned each month. Targets and category notes don't come across, so it's worth writing down any you rely on.</p>
+      <p>The <a href={withBase("/guide/getting-started/")}>setup guide</a> walks through the first launch step by step, and the <a href={withBase("/guide/")}>rest of the guide</a> covers every screen.</p>
+
+      <h2 id="source">The source code</h2>
+      <p>Veritas is developed in the open. The code, including the Mac app and the engine that does the budget math, is on <a href="https://github.com/hiteacheryouare/veritas">GitHub</a>.</p>
+    </div>
+  </div>
+</Page>
+
+<style>
+  .page-grid { max-width: 46rem; }
+</style>
