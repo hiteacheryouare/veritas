@@ -42,7 +42,34 @@ public struct VeritasButtonStyle: PrimitiveButtonStyle {
 		self.kind = kind
 	}
 
-	@ViewBuilder public func makeBody(configuration: Configuration) -> some View {
+	public func makeBody(configuration: Configuration) -> some View {
+		KindButton(kind: kind, configuration: configuration)
+	}
+
+	static let pressedScale: CGFloat = 0.97
+}
+
+public extension EnvironmentValues {
+	/// False where a view is drawn off screen with `ImageRenderer`, which draws
+	/// nothing at all once glass is in the tree; the glass kinds then draw a flat stand-in.
+	@Entry var drawsGlass = true
+}
+
+private struct KindButton: View {
+	let kind: VeritasButtonStyle.Kind
+	let configuration: PrimitiveButtonStyleConfiguration
+	@Environment(\.drawsGlass) private var drawsGlass
+
+	var body: some View {
+		if drawsGlass || kind == .ghost || kind == .icon {
+			glass
+		} else {
+			Button(configuration)
+				.buttonStyle(FlatStandIn(kind: kind))
+		}
+	}
+
+	@ViewBuilder private var glass: some View {
 		switch kind {
 		case .primary:
 			Button(configuration)
@@ -71,8 +98,24 @@ public struct VeritasButtonStyle: PrimitiveButtonStyle {
 				.buttonStyle(ContentButtonStyle(kind: kind))
 		}
 	}
+}
 
-	static let pressedScale: CGFloat = 0.97
+private struct FlatStandIn: ButtonStyle {
+	let kind: VeritasButtonStyle.Kind
+
+	func makeBody(configuration: Configuration) -> some View {
+		let (fill, label): (Color, Color) = switch kind {
+		case .primary: (.accentFill, .textOnAccent)
+		case .destructiveProminent: (.tone(.danger, .fill), .tone(.danger, .onFill))
+		case .destructive: (.surfaceControl, .danger)
+		default: (.surfaceControl, .textPrimary)
+		}
+		configuration.label
+			.foregroundStyle(label)
+			.padding(.horizontal, Spacing.s3)
+			.frame(minHeight: Size.control)
+			.background(fill, in: .capsule)
+	}
 }
 
 public extension PrimitiveButtonStyle where Self == VeritasButtonStyle {

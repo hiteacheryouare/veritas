@@ -373,7 +373,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 
 	private var scrollingBody: some View {
 		let chrome = Self.titleHeight + (Footer.self == EmptyView.self ? 0 : Self.footerHeight)
-		let available = max(maxHeight - chrome, 0)
+		let available: CGFloat? = maxHeight.isFinite ? max(maxHeight - chrome, 0) : nil
 		return ScrollView {
 			content
 				.padding(Spacing.s5)
@@ -387,7 +387,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 		} action: { _, overflowing in
 			isOverflowing = overflowing
 		}
-		.frame(height: bodyHeight.map { min($0, available) } ?? available)
+		.frame(height: bodyHeight.map { height in available.map { min(height, $0) } ?? height } ?? available)
 	}
 
 	private var footerRow: some View {
