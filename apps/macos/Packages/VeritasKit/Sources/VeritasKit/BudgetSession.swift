@@ -207,6 +207,10 @@ public protocol BudgetSession: AnyObject, Sendable {
 	func refreshBudgetRange(today: String) async throws
 	/// The Budget screen for `month`. `today` is the local civil date, `YYYY-MM-DD`.
 	func budgetMonth(_ month: Month, today: String) async throws -> BudgetMonth
+	/// The multi-month Budget screen: `count` months from `first`, oldest
+	/// first, in one read. The core moves the window back so its last month
+	/// is one Actual has created.
+	func budgetMonths(from first: Month, count: Int, today: String) async throws -> [BudgetMonth]
 	/// The To Budget card's popover for `month` (docs/finance/to-budget.md
 	/// TB-10.1): each quick action's plan or why it can't act. Writes nothing.
 	func toBudgetActions(_ month: Month, today: String) async throws -> ToBudgetActions

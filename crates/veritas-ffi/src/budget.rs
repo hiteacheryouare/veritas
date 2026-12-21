@@ -342,6 +342,35 @@ pub(crate) fn budget_month(
 	})
 }
 
+/// The Budget screen's months side by side, oldest first: `count` months from
+/// `first`, moved back so the last is still a month Actual has created
+/// (DynamicBudgetTable.tsx `latestStartMonth`), and never more months than
+/// there are.
+pub(crate) fn budget_months(
+	data: &BudgetData,
+	sheet: &EnvelopeSheet,
+	first: Month,
+	count: u32,
+) -> Result<Vec<BudgetMonth>, CoreError> {
+	let months = sheet.months();
+	if months.is_empty() {
+		return Err(CoreError::Invalid(
+			"This budget has no months yet.".to_owned(),
+		));
+	}
+	let count = usize::try_from(count)
+		.unwrap_or(usize::MAX)
+		.clamp(1, months.len());
+	let first = year_month(first)?;
+	let start = months
+		.partition_point(|month| *month < first)
+		.min(months.len() - count);
+	months[start..start + count]
+		.iter()
+		.map(|&month| budget_month(data, sheet, month.into()))
+		.collect()
+}
+
 /// design/tokens.md, drain bars: what's left of carried-in plus budgeted.
 /// Spending is negative, so carried in + budgeted is available − spent.
 /// Overspent and zero read from `shown`, the balance as displayed.
