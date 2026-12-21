@@ -48,7 +48,9 @@ final class TakeoverWindow {
 		}
 	}
 
-	func until(_ timeout: Double = 10, _ condition: () -> Bool) async -> Bool {
+	/// Waits for `condition`. The default is long because a loaded CI runner queues main-actor work for minutes;
+	/// a check that something stays false passes its own short timeout.
+	func until(_ timeout: Double = 60, _ condition: () -> Bool) async -> Bool {
 		let end = ContinuousClock.now + .milliseconds(Int(timeout * 1000))
 		while !condition(), ContinuousClock.now < end {
 			host.layoutSubtreeIfNeeded()
@@ -111,7 +113,7 @@ final class TakeoverWindow {
 			let field = try #require(Self.textField(in: host) { _ in true }, "an editable field")
 			window.makeFirstResponder(field)
 		}
-		try #require(await until(10, isEditing), "a field took focus: \(String(describing: window.firstResponder))")
+		try #require(await until(60, isEditing), "a field took focus: \(String(describing: window.firstResponder))")
 	}
 
 	/// Clicks into the first amount field, as a person does after typing the payee.

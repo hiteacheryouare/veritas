@@ -171,7 +171,7 @@ extension AccentSystemControlsTests {
 	}
 
 	@Test(arguments: Kind.allCases)
-	func everyCheckboxIsDrawnOnTheFillWithAReadableCheckInEveryAccentAndPlace(_ kind: Kind) throws {
+	func everyCheckboxIsDrawnOnTheFillWithAReadableCheckInEveryAccentAndPlace(_ kind: Kind) async throws {
 		defer { AccentSelection.shared.choice = .default }
 		var failures: [String] = []
 		var measured = 0
@@ -182,6 +182,7 @@ extension AccentSystemControlsTests {
 					let size = CGSize(width: 520, height: 260)
 					let on = try snapshot(host(Placed(kind: kind, place: place, isOn: true), dark: dark, size: size))
 					let off = try snapshot(host(Placed(kind: kind, place: place, isOn: false), dark: dark, size: size))
+					await Task.yield()
 					let label = "\(preset.title), \(dark ? "dark" : "light"), \(place.rawValue)"
 					guard let found = markContrast(on: on, off: off) else {
 						failures.append("\(label): no box drawn")

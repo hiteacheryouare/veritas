@@ -119,13 +119,17 @@ struct ComponentEnforcementTests {
 		return String(output)
 	}
 
+	/// Text every forbidden pattern contains, checked first because a regex per line is slow.
+	static let hints = ["Style", ".sheet", ".alert", ".confirmationDialog", "dismiss"]
+	static let metricHints = ["size:", "cornerRadius:", "spacing:"]
+
 	static func violations(in line: Substring) -> [String] {
-		guard let code = code(line) else { return [] }
+		guard let code = code(line), hints.contains(where: { code.contains($0) }) else { return [] }
 		return forbidden.filter { code.contains($0.pattern) }.map(\.name)
 	}
 
 	static func metricViolations(in line: Substring) -> [String] {
-		guard let code = code(line) else { return [] }
+		guard let code = code(line), metricHints.contains(where: { code.contains($0) }) else { return [] }
 		return metrics.filter { code.contains($0.pattern) }.map(\.name)
 	}
 
@@ -326,7 +330,7 @@ struct ComponentEnforcementTests {
 		let continues = { (line: Substring) in line.trimmingCharacters(in: .whitespaces).hasPrefix(".") }
 		let blank = { (line: Substring) in line.allSatisfy(\.isWhitespace) }
 		return lines.indices.filter { index in
-			guard lines[index].contains(/\.buttonStyle\(\s*\.glass(?:Prominent)?\s*\)/) else { return false }
+			guard lines[index].contains(".buttonStyle("), lines[index].contains(/\.buttonStyle\(\s*\.glass(?:Prominent)?\s*\)/) else { return false }
 			var first = index
 			while continues(lines[first]), let previous = lines[..<first].lastIndex(where: { !blank($0) }) { first = previous }
 			var last = index
