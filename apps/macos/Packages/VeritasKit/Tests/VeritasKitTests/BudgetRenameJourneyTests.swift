@@ -342,22 +342,19 @@ struct BudgetRenameJourneyTests {
 			guard destination.lastPathComponent == "Household.veritas" else { return }
 			try? synced.write(to: destination)
 		}
-		let workingCopy = try RealBudget.workingCopy(of: household, in: faulty)
-		let metadata = try #require(FileManager.default.enumerator(at: workingCopy, includingPropertiesForKeys: nil)?
-			.compactMap { $0 as? URL }
-			.first { $0.lastPathComponent == "metadata.json" })
-		let locked = metadata.deletingLastPathComponent()
-		try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked.path(percentEncoded: false))
-		_ = await model.renameBudget(to: "Our money")
-		try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path(percentEncoded: false))
+		let locked = try lockMetadata(of: household, in: faulty)
+		#expect(await model.renameBudget(to: "Our money"), "the file has the new name")
+		try unlock(locked)
 		files.beforeMove = nil
 
 		#expect(try names(in: documents) == ["Household.veritas", "Our money.veritas"], "the sync service's copy is left alone")
 		let overview = try #require(model.overview)
 		let bound = DocumentNames.name(of: overview.document)
-		withKnownIssue("the rename stands on disk but the core kept the old name, and no folder event comes to settle it") {
-			#expect(overview.name == bound, "the window says \(overview.name) for \(overview.document.lastPathComponent)")
-		}
+		#expect(bound == "Our money")
+		#expect(overview.name == bound, "the window says \(overview.name) for \(overview.document.lastPathComponent)")
+		let alert = try #require(model.alert, "the person is told the rename didn't finish")
+		#expect(alert.title == DocumentWords.renameUnfinishedTitle)
+		#expect(alert.message == DocumentWords.renameFileOnly("Our money"))
 		let entry = try #require(recents.entries.first { RecentBudgets.key($0.document) == RecentBudgets.key(overview.document) }, "the window's file is in the recent list")
 		#expect(exists(entry.document))
 		#expect(entry.name == overview.name, "recents: \(entry.name ?? "nil"), window: \(overview.name)")
@@ -371,6 +368,87 @@ struct BudgetRenameJourneyTests {
 		let theirs = try await faulty.open(document: household, mode: .readOnly)
 		#expect(!(try await theirs.overview().accounts.map(\.name).contains("Rainy day")), "and not written into the sync service's copy")
 		await theirs.close()
+	}
+
+	/// The same two faults in Dropbox. The person renamed the file, so no
+	/// notice says Dropbox did, and the budget takes the name at the next save.
+	@Test func whenTheFileCantGoBackInDropboxTheNameFollowsAtTheNextSaveWithNoSyncNotice() async throws {
+		defer { cleanUp() }
+		let dropbox = scratch.appending(path: "Dropbox", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(at: dropbox, withIntermediateDirectories: true)
+		let recents = RecentBudgets(defaults: defaults)
+		let files = FaultyFiles()
+		let faulty = CoreBudgetLibrary(workingCopies: scratch.appending(path: "Faulty/WorkingCopies", directoryHint: .isDirectory), files: files, device: "Test Mac")
+		let household = dropbox.appending(path: "Household.veritas")
+		await (try await faulty.createBudget(Self.budget("Household"), saveAs: household)).close()
+		let model = try await window(on: household, in: faulty, recents: recents)
+		let synced = try Data(contentsOf: household)
+		files.beforeMove = { _, destination in
+			guard destination.lastPathComponent == "Household.veritas" else { return }
+			try? synced.write(to: destination)
+		}
+		let locked = try lockMetadata(of: household, in: faulty)
+		#expect(await model.renameBudget(to: "Our money"))
+		try unlock(locked)
+		files.beforeMove = nil
+		#expect(model.alert?.message == DocumentWords.renameFileOnly("Our money"))
+		model.alert = nil
+
+		let session = try #require(model.session as? CoreBudgetSession)
+		_ = try await session.createAccount(NewAccount(name: "Rainy day", kind: .checking, startingBalance: 5_000), loan: nil)
+		_ = await session.saveDocument()
+		await model.refresh()
+		let overview = try #require(model.overview)
+		#expect(overview.name == "Our money")
+		#expect(overview.documentNotice == nil, "the person's own rename isn't put down to Dropbox: \(overview.documentNotice?.message ?? "")")
+		#expect(await session.document?.saver.unwrittenName == nil, "the core took the new name once it could")
+		#expect(model.alert == nil)
+		await model.closeBudget()
+	}
+
+	/// A folder event while the core writes the new name moves the lease to
+	/// it. When the core can't and the file goes back, the lease goes back too.
+	@Test func whenARenameIsUndoneTheLeaseGoesBackBesideTheFile() async throws {
+		defer { cleanUp() }
+		let setUp = try await watched(["Household"])
+		let household = setUp.document("Household")
+		let renamed = setUp.document("Our money")
+		let session = try await setUp.library.open(document: household)
+		#expect(try setUp.leaseFiles() == [".Household.veritas.lease"])
+		let watching = setUp.watching
+		setUp.files.beforeMove = { _, destination in
+			guard destination.lastPathComponent == "Our money.veritas" else { return }
+			watching.send(.moved(from: household, to: renamed))
+		}
+		let locked = try lockMetadata(of: household, in: setUp.library)
+		await #expect(throws: DocumentError.io(DocumentWords.renameNotWritten("Household"))) {
+			try await setUp.library.renameBudget(session, to: "Our money")
+		}
+		try unlock(locked)
+		setUp.files.beforeMove = nil
+		try await #require((session as? CoreBudgetSession)?.document?.watch).idle()
+
+		try await eventually { (try? setUp.leaseFiles()) == [".Household.veritas.lease"] }
+		#expect(try names(in: documents) == ["Household.veritas"])
+		#expect(try setUp.leaseFiles() == [".Household.veritas.lease"], "another Mac opening Household.veritas finds the lease beside it")
+		#expect(try setUp.lease(at: household).device == "Test Mac")
+		await session.close()
+		#expect(try setUp.leaseFiles().isEmpty)
+	}
+
+	/// The folder holding the working copy's metadata, made read-only so the core can't write the budget's name.
+	private func lockMetadata(of document: URL, in library: CoreBudgetLibrary) throws -> URL {
+		let workingCopy = try RealBudget.workingCopy(of: document, in: library)
+		let metadata = try #require(FileManager.default.enumerator(at: workingCopy, includingPropertiesForKeys: nil)?
+			.compactMap { $0 as? URL }
+			.first { $0.lastPathComponent == "metadata.json" })
+		let locked = metadata.deletingLastPathComponent()
+		try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked.path(percentEncoded: false))
+		return locked
+	}
+
+	private func unlock(_ folder: URL) throws {
+		try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path(percentEncoded: false))
 	}
 
 	@Test func aRenameThatOnlyChangesCaseOrTheExtensionKeepsOneFileAndEveryNameInStep() async throws {

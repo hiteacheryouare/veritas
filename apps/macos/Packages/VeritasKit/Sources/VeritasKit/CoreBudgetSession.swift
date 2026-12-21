@@ -206,7 +206,7 @@ final class CoreBudgetSession: BudgetSession, DocumentWorkingCopy {
 			reloadNeeded = await !link.autosave.holdsUnsavedWork()
 		}
 		return BudgetOverview(
-			name: overview.budgetName,
+			name: await link?.saver.unwrittenName ?? overview.budgetName,
 			document: document ?? URL(filePath: state.directory, directoryHint: .isDirectory),
 			readOnly: state.readOnly,
 			documentNotice: link?.notice.value,
