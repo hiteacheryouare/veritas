@@ -15,7 +15,7 @@ import VeritasKit
 struct ToolbarFitTests {
 	nonisolated static let pages: [Destination] = [
 		.screen(.customReports), .screen(.sankey), .screen(.netProfit), .report(.standard(StandardReport.allCases[0])),
-		.screen(.statements), .screen(.insights), .screen(.forecast)
+		.screen(.statements), .screen(.insights), .screen(.forecast), .screen(.budget)
 	]
 
 	@Test(arguments: pages)
@@ -75,7 +75,8 @@ enum ToolbarProbe {
 			last = labels
 		}
 		try #require(settled >= 8, "the toolbar settles: \(toolbar.items.map(\.label))")
-		try #require(window.frame.width == width, "the window is \(window.frame.width) wide")
+		let widths = toolbar.items.map { "\($0.label.isEmpty ? $0.itemIdentifier.rawValue : $0.label) \(Int($0.view?.fittingSize.width ?? 0))" }
+		try #require(window.frame.width == width, "the window is \(window.frame.width) wide, its content needs \(window.contentView?.fittingSize.width ?? 0), its toolbar items \(widths)")
 		let items = toolbar.items.filter { $0.view != nil }
 		let visible = Set((toolbar.visibleItems ?? []).map(\.itemIdentifier))
 		let name = { (item: NSToolbarItem) in item.label.isEmpty ? item.itemIdentifier.rawValue : item.label }

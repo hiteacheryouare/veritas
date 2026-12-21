@@ -22,6 +22,9 @@ public enum Size {
 	public static let bar: CGFloat = 6
 	public static let ring: CGFloat = 52
 	public static let ringLarge: CGFloat = 96
+	/// The multi-month budget's pinned envelope column, and the narrowest a month column gets.
+	public static let budgetEnvelopeColumn: CGFloat = 220
+	public static let budgetMonthColumn: CGFloat = 240
 }
 
 /// How far the page behind an overlay blurs.

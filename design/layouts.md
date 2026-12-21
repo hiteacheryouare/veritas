@@ -298,9 +298,9 @@ As many months as fit, side by side, like Actual. Toolbar: the month stepper, th
 
 ```
 ┌─ sidebar ─┬───────────────────────────── page 1028 ─────────────────────────────┐
-│           │ ‹ Oct to Dec 2026 ›   [ 3 Months ▾ ]            [ + Add Transaction ]│
+│           │ ‹ Oct to Dec 2026 ›                             [ + Add Transaction ]│
 │           ├───────────────┬──────────────────┬──────────────────┬───────────────┤
-│           │               │ October          │ November         │ December      │ sticky,
+│           │ 3 Months ▾    │ October          │ November         │ December      │ sticky,
 │           │               │ To Budget  0.00 ✓│ To Budget 12.00  │ To Budget 412 │ hard edge
 │           │               │ Budg Spent Avail │ Budg Spent Avail │ Budg Spent Av │ 64
 │           ├───────────────┼──────────────────┼──────────────────┼───────────────┤
@@ -315,11 +315,11 @@ As many months as fit, side by side, like Actual. Toolbar: the month stepper, th
 ```
 
 - Envelope column 220, pinned. Month columns 240 minimum, sharing the rest evenly. Page gutters 24.
-- Auto shows as many months as fit, up to 3. A chosen number stays fixed. A count that doesn't fit at the current width is disabled in the menu, with help "Make the window wider to show 5 months".
-- At 1280: 3 months. At 1680: Auto still 3, and 4 fits if chosen. Six months need a 1960-wide window.
-- One month (the default below 760 of page width) keeps today's single-month layout with the To Budget hero card and drain bars.
-- Month header, 64, sticky with `.scrollEdgeEffectStyle(.hard, for: .top)`: month name in `text-heading` semibold (the current month in `accent.ink`), To Budget for that month in its money color with its state icon, and the three column heads in caption.
-- Each month cell: Budgeted (editable), Spent, Available in `Font.figures` body, Available in its money color with the state icon. The drain bar runs the full cell width under the row, 3 tall.
+- The month count menu sits in the corner over the envelope names, and in View › Months. One month chosen in a window wide enough for more shows it above the table. Auto shows as many months as fit, up to 6. A chosen number stays fixed. A count that doesn't fit at the current width is disabled in the menu, with help "Make the window wider to show 5 months".
+- At 1280: 3 months. At 1680: 4. Six months need a 1960-wide window.
+- One month (below 748 of page width, where two don't fit) keeps today's single-month layout with the To Budget hero card and drain bars.
+- Month header, 64, sticky, with a hairline under it: month name in `text-heading` semibold (the current month in `accent.ink`), To Budget for that month in its money color with its state icon, and the three column heads in caption. The focused month, where the keyboard and the toolbar act, has an `accent.soft` header.
+- Each month cell: Budgeted (editable), Spent, Available in `Font.figures` body, Available in its money color with the state icon. The three split the cell 30/30/40 and never shrink. The drain bar runs under the row, inset like the figures, 3 tall.
 - Keys: ←/→ move the selected cell between months, ↑/↓ between envelopes, Return or a digit edits Budgeted. ⌘←/⌘→ shift the whole range one month. Figures cross-fade; columns never slide.
 - Dense applies to every month: rows 24.
 
