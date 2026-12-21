@@ -6,7 +6,7 @@ import VeritasKit
 /// so "Watch \(year) Wrapped" read "Watch 2,026 Wrapped". This reads every
 /// view for a year handed straight to a localized title.
 struct YearTextTests {
-	static let titled = /(?:Text|Button|Label|Toggle|Section|Menu|MoreMenu|Link|SectionTitle|Picker|\.help|\.navigationTitle|\.accessibilityLabel|\.accessibilityValue|\.accessibilityHint|LocalizedStringKey)\("[^"]*\\\((?:[A-Za-z_]+\.)*[A-Za-z_]*[Yy]ear\)/
+	static var titled: Regex<Substring> { /(?:Text|Button|Label|Toggle|Section|Menu|MoreMenu|Link|SectionTitle|Picker|\.help|\.navigationTitle|\.accessibilityLabel|\.accessibilityValue|\.accessibilityHint|LocalizedStringKey)\("[^"]*\\\((?:[A-Za-z_]+\.)*[A-Za-z_]*[Yy]ear\)/ }
 
 	static let sources = URL(filePath: #filePath)
 		.deletingLastPathComponent()
