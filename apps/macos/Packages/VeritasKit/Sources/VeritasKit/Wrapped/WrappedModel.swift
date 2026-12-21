@@ -11,7 +11,9 @@ public final class WrappedModel {
 	public let year: Int32
 	public private(set) var report: WrappedReport?
 	public private(set) var index = 0
-	/// Set when the story is advanced past its last moment.
+	/// After the last moment every moment comes back as a tile on one screen.
+	public private(set) var isOnWall = false
+	/// Set when the story is advanced past the wall.
 	public private(set) var isFinished = false
 	/// Hide amounts in the story itself, for a screen someone else can see.
 	public var hidesAmounts = false
@@ -70,25 +72,42 @@ public final class WrappedModel {
 		return moments.indices.contains(index) ? moments[index] : nil
 	}
 
-	public var canGoBack: Bool { index > 0 }
+	public var canGoBack: Bool { isOnWall || index > 0 }
 	public var canGoForward: Bool { index < moments.count - 1 }
 
 	public func previous() {
-		if canGoBack { index -= 1 }
+		if isOnWall {
+			isOnWall = false
+		} else if index > 0 {
+			index -= 1
+		}
 	}
 
-	/// The next moment, or the end of the story from the last one.
+	/// The next moment, the wall after the last one, and the end of the story after the wall.
 	public func advance() {
-		if canGoForward { index += 1 } else if !moments.isEmpty { isFinished = true }
+		if isOnWall {
+			isFinished = true
+		} else if canGoForward {
+			index += 1
+		} else if !moments.isEmpty {
+			isOnWall = true
+		}
 	}
 
 	public func show(_ index: Int) {
-		if moments.indices.contains(index) { self.index = index }
+		guard moments.indices.contains(index) else { return }
+		self.index = index
+		isOnWall = false
+	}
+
+	public func showWall() {
+		if !moments.isEmpty { isOnWall = true }
 	}
 
 	/// What VoiceOver says when a moment comes up: its place, then its headline.
 	public var announcement: String? {
-		moment.map { moment in
+		if isOnWall { return WrappedWords.wallTitle(year) }
+		return moment.map { moment in
 			let headline = [moment.figure, moment.line].compactMap(\.self).joined(separator: " ")
 			return "Moment \(index + 1) of \(moments.count). \(headline)"
 		}

@@ -152,16 +152,7 @@ struct SeasonalHeaderLayer: View {
 		let running = SeasonalMotion.isRunning(reduceMotion: reduceMotion, isWindowActive: activeState != .inactive, isIdle: InputIdle.shared.isIdle)
 		ZStack {
 			if state.layers.contains(.snow) {
-				TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running)) { timeline in
-					Canvas { context, size in
-						let time = timeline.date.timeIntervalSinceReferenceDate / Motion.timeScale
-						for flake in Snow.flakes(at: time, in: size, reduceMotion: reduceMotion) {
-							var piece = context
-							piece.opacity = flake.opacity
-							piece.fill(Path(ellipseIn: CGRect(x: flake.point.x, y: flake.point.y, width: flake.size, height: flake.size)), with: .color(.textTertiary))
-						}
-					}
-				}
+				SnowField(color: .textTertiary, isStill: isStill)
 			}
 			if state.layers.contains(.autumnLeaves) {
 				let hasFallen = leavesFell == today
@@ -203,6 +194,33 @@ struct SeasonalHeaderLayer: View {
 						birthdayShown = today
 						burst += 1
 					}
+			}
+		}
+		.allowsHitTesting(false)
+		.accessibilityHidden(true)
+		.onAppear { InputIdle.shared.start() }
+	}
+}
+
+/// Falling snow that fills its frame: behind the sidebar header, and behind
+/// Wrapped's figure in December.
+struct SnowField: View {
+	let color: Color
+	var isStill: Bool?
+	@Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+	@Environment(\.controlActiveState) private var activeState
+
+	var body: some View {
+		let reduceMotion = isStill ?? systemReduceMotion
+		let running = SeasonalMotion.isRunning(reduceMotion: reduceMotion, isWindowActive: activeState != .inactive, isIdle: InputIdle.shared.isIdle)
+		TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !running)) { timeline in
+			Canvas { context, size in
+				let time = timeline.date.timeIntervalSinceReferenceDate / Motion.timeScale
+				for flake in Snow.flakes(at: time, in: size, reduceMotion: reduceMotion) {
+					var piece = context
+					piece.opacity = flake.opacity
+					piece.fill(Path(ellipseIn: CGRect(x: flake.point.x, y: flake.point.y, width: flake.size, height: flake.size)), with: .color(color))
+				}
 			}
 		}
 		.allowsHitTesting(false)

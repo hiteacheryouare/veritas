@@ -139,13 +139,39 @@ struct WrappedScreenshotTests {
 		}
 	}
 
+	/// The full-bleed story (design/layouts.md §3) at the two window sizes:
+	/// every moment, then the wall.
+	@Test func theStoryFillsTheWindowAtBothSizes() async throws {
+		let (workspace, model) = await model()
+		for size in [CGSize(width: 1280, height: 800), CGSize(width: 900, height: 560)] {
+			for index in model.moments.indices {
+				model.show(index)
+				try render(WrappedStoryView(workspace: workspace, model: model), named: "full-\(index + 1)-\(model.moments[index].kind.rawValue)-\(Int(size.width))", size: size, settle: 0.8)
+			}
+			model.showWall()
+			#expect(model.isOnWall)
+			try render(WrappedStoryView(workspace: workspace, model: model), named: "full-wall-\(Int(size.width))", size: size, settle: 0.8)
+			model.hidesAmounts = true
+			try render(WrappedStoryView(workspace: workspace, model: model), named: "full-wall-hidden-\(Int(size.width))", size: size, settle: 0.8)
+			model.hidesAmounts = false
+		}
+	}
+
+	@Test func theWallTitleAndCreditNeverGroupTheYear() {
+		#expect(WrappedWords.wallTitle(2026) == "2026, all of it.")
+		#expect(WrappedWords.credit(budget: "Household", year: 2026) == "Household · 2026")
+		#expect(WrappedWords.watch(2026) == "Watch 2026 Wrapped")
+	}
+
 	@Test func theArchivePage() async throws {
 		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat())
 		await workspace.reopen(document: StubLaunch.budgetDocument)
 		for (name, today) in [("archive-december", "2026-12-05"), ("archive-november", "2026-11-15")] {
 			let archive = WrappedArchiveModel(workspace: workspace, today: today)
 			await archive.load()
-			try render(WrappedScreen(workspace: workspace, archive: archive), named: name, size: CGSize(width: 1000, height: 700))
+			for size in [CGSize(width: 1280, height: 800), CGSize(width: 900, height: 560)] {
+				try render(WrappedScreen(workspace: workspace, archive: archive), named: "\(name)-\(Int(size.width))", size: size)
+			}
 		}
 	}
 

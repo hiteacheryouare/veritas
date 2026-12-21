@@ -24,29 +24,26 @@ struct WrappedScreen: View {
 					.containerIdentifier("wrapped.empty")
 			} else {
 				ScrollView {
-					VStack(alignment: .leading, spacing: Spacing.s5) {
+					VStack(alignment: .leading, spacing: Spacing.s6) {
 						if let year = archive.currentYear {
 							current(year)
 						}
 						if !archive.archived.isEmpty {
-							VStack(alignment: .leading, spacing: Spacing.s2) {
+							VStack(alignment: .leading, spacing: Spacing.s3) {
 								Text("Past years")
 									.font(.text(.heading, weight: .semibold))
 									.foregroundStyle(.textPrimary)
 									.accessibilityAddTraits(.isHeader)
-								VStack(spacing: 0) {
+								LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.pastTile.width, maximum: Self.pastTile.width), spacing: Spacing.s5, alignment: .leading)], alignment: .leading, spacing: Spacing.s5) {
 									ForEach(archive.archived, id: \.self) { year in
-										row(year)
-										if year != archive.archived.last { Divider() }
+										pastYear(year)
 									}
 								}
-								.cardSurface()
 							}
 						}
 					}
-					.frame(maxWidth: 560, alignment: .leading)
 					.padding(Spacing.s6)
-					.frame(maxWidth: .infinity)
+					.frame(maxWidth: .infinity, alignment: .leading)
 				}
 			}
 		}
@@ -59,54 +56,75 @@ struct WrappedScreen: View {
 		.containerIdentifier("screen.wrapped")
 	}
 
+	static let bandHeight: CGFloat = 240
+	static let pastTile = CGSize(width: 220, height: 160)
+
 	private func current(_ year: Int32) -> some View {
 		let theme = WrappedTheme.of(.opening)
-		return VStack(alignment: .leading, spacing: Spacing.s3) {
-			Text(String(year))
-				.font(WrappedType.figure(72))
-				.foregroundStyle(theme.ink)
-			Text("Through \(WrappedWords.day(archive.season.today)).")
-				.font(WrappedType.detail(17))
-				.foregroundStyle(theme.ink.opacity(0.9))
-			HStack(spacing: Spacing.s2) {
-				Button(WrappedWords.watch(year)) { workspace.openWrappedStory(year: year) }
-					.controlSize(.large)
-					.buttonStyle(.primary)
-					.accessibilityIdentifier("wrapped.watch.\(year)")
-				pdfButton(year)
-					.controlSize(.large)
-					.buttonStyle(.secondary)
+		return HStack(alignment: .center, spacing: Spacing.s5) {
+			VStack(alignment: .leading, spacing: Spacing.s2) {
+				Text(String(year))
+					.font(WrappedType.figure(TextSize.hero.rawValue))
+					.tracking(-TextSize.hero.rawValue * 0.03)
+					.lineLimit(1)
+					.minimumScaleFactor(0.5)
+				Text("Through \(WrappedWords.day(archive.season.today)).")
+					.font(WrappedType.line(TextSize.title.rawValue))
+					.foregroundStyle(theme.ink.opacity(0.9))
 			}
-			.padding(.top, Spacing.s2)
+			.foregroundStyle(theme.ink)
+			Spacer(minLength: Spacing.s5)
+			HStack(spacing: Spacing.s3) {
+				pdfButton(year)
+					.buttonStyle(.secondary)
+					.controlSize(.extraLarge)
+				Button(WrappedWords.watch(year)) { workspace.openWrappedStory(year: year) }
+					.buttonStyle(.primary)
+					.controlSize(.extraLarge)
+					.accessibilityIdentifier("wrapped.watch.\(year)")
+			}
 		}
-		.padding(Spacing.s5)
-		.frame(maxWidth: .infinity, alignment: .leading)
+		.padding(.horizontal, Spacing.s7)
+		.frame(maxWidth: .infinity, minHeight: Self.bandHeight, alignment: .leading)
 		.background(RoundedRectangle(cornerRadius: Radius.section).fill(theme.background))
+		.environment(\.colorScheme, .dark)
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("wrapped.current")
 	}
 
-	private func row(_ year: Int32) -> some View {
-		HStack {
-			Text(String(year))
-				.font(.text(.body, weight: .semibold))
-				.foregroundStyle(.textPrimary)
-			Spacer()
-			Button("Watch") { workspace.openWrappedStory(year: year) }
-				.buttonStyle(.secondary)
-				.accessibilityIdentifier("wrapped.watch.\(year)")
+	private func pastYear(_ year: Int32) -> some View {
+		let theme = WrappedTheme.of(.ledger)
+		return Button { workspace.openWrappedStory(year: year) } label: {
+			VStack(alignment: .leading, spacing: Spacing.s1) {
+				Text(String(year))
+					.font(.system(size: TextSize.display.rawValue, weight: .semibold, design: .rounded))
+				Text(WrappedWords.watch(year))
+					.font(.text(.body, weight: .medium))
+					.foregroundStyle(theme.ink.opacity(0.9))
+			}
+			.foregroundStyle(theme.ink)
+			.padding(Spacing.s4)
+			.frame(width: Self.pastTile.width, height: Self.pastTile.height, alignment: .bottomLeading)
+			.background(theme.background, in: .rect(cornerRadius: Radius.section))
+			.contentShape(.rect(cornerRadius: Radius.section))
+		}
+		.buttonStyle(.plain)
+		.accessibilityLabel(WrappedWords.watch(year))
+		.accessibilityIdentifier("wrapped.watch.\(year)")
+		.overlay(alignment: .topTrailing) {
 			MoreMenu("More for \(String(year))", identifier: "wrapped.more.\(year)") {
 				pdfButton(year)
 			}
+			.foregroundStyle(theme.ink)
+			.padding(Spacing.s2)
+			.environment(\.colorScheme, .dark)
 		}
-		.padding(.horizontal, Spacing.s4)
-		.padding(.vertical, Spacing.s3)
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("wrapped.year.\(year)")
 	}
 
 	private func pdfButton(_ year: Int32) -> some View {
-		Button("Save as PDF…") { pdfYear = PDFYear(id: year) }
+		Button(WrappedWords.saveAsPDF) { pdfYear = PDFYear(id: year) }
 			.accessibilityIdentifier("wrapped.pdf.\(year)")
 	}
 

@@ -14,6 +14,32 @@ enum WrappedCanvas {
 	static let card = CGSize(width: 540, height: 675)
 }
 
+/// The story's 12-column grid (design/layouts.md §3): margins 64, gutters 24.
+/// The figure takes columns 1 to 7 and the chart 8 to 12.
+struct WrappedGrid {
+	static let margin = Spacing.s8
+	static let gutter = Spacing.s5
+	static let columns = 12
+	/// Below this the figure and the chart stack instead.
+	static let landscapeMinimum: CGFloat = 760
+	static let chartHeight: CGFloat = 420
+
+	let width: CGFloat
+
+	var column: CGFloat {
+		(width - Self.margin * 2 - Self.gutter * CGFloat(Self.columns - 1)) / CGFloat(Self.columns)
+	}
+
+	func span(_ count: Int) -> CGFloat {
+		column * CGFloat(count) + Self.gutter * CGFloat(count - 1)
+	}
+}
+
+extension EnvironmentValues {
+	/// December: snow falls behind the story's figure block.
+	@Entry var wrappedSnow = false
+}
+
 /// One moment: its figure, the words after it, a detail line and a chart.
 /// It draws only the story's own text, so the screen, the card and the PDF
 /// say the same thing.
@@ -57,7 +83,84 @@ struct WrappedMomentView: View {
 		}
 	}
 
+	@Environment(\.wrappedSnow) private var snows
+
+	/// A name reads at display size; an amount, count or year at hero size.
+	private var figureIsName: Bool { moment.figure.contains(where: \.isLetter) && moment.figure != WrappedWords.notApplicable }
+
 	var body: some View {
+		GeometryReader { proxy in
+			if case .story = style, proxy.size.width >= WrappedGrid.landscapeMinimum {
+				landscape(proxy.size)
+			} else {
+				portrait(proxy.size)
+			}
+		}
+		.environment(\.colorScheme, .dark)
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel(moment.title)
+		.accessibilityIdentifier("wrapped.moment.\(moment.kind.rawValue)")
+	}
+
+	private func landscape(_ size: CGSize) -> some View {
+		let grid = WrappedGrid(width: size.width)
+		return ZStack(alignment: .topLeading) {
+			theme.background
+			HStack(alignment: .center, spacing: WrappedGrid.gutter) {
+				VStack(alignment: .leading, spacing: 0) {
+					VStack(alignment: .leading, spacing: Spacing.s4) {
+						Text(moment.figure)
+							.font(figureIsName ? .system(size: TextSize.display.rawValue, weight: .semibold) : WrappedType.figure(TextSize.hero.rawValue))
+							.tracking(figureIsName ? 0 : -TextSize.hero.rawValue * 0.03)
+							.lineLimit(figureIsName ? 2 : 1)
+							.minimumScaleFactor(0.4)
+							.fixedSize(horizontal: false, vertical: true)
+							.accessibilityIdentifier("wrapped.figure")
+						if let line = moment.line {
+							Text(line)
+								.font(WrappedType.line(TextSize.headline.rawValue))
+								.fixedSize(horizontal: false, vertical: true)
+								.accessibilityIdentifier("wrapped.line")
+						}
+					}
+					.foregroundStyle(theme.ink)
+					.accessibilityElement(children: .combine)
+					.accessibilityAddTraits(.isHeader)
+					.accessibilityIdentifier("wrapped.headline")
+					if let detail = moment.detail {
+						Text(detail)
+							.font(WrappedType.detail(TextSize.body.rawValue))
+							.foregroundStyle(theme.ink.opacity(0.9))
+							.fixedSize(horizontal: false, vertical: true)
+							.padding(.top, Spacing.s5)
+							.accessibilityIdentifier("wrapped.detail")
+					}
+				}
+				.frame(width: grid.span(7), alignment: .leading)
+				.frame(maxHeight: .infinity)
+				.background {
+					if snows {
+						SnowField(color: theme.ink.opacity(0.55))
+							.padding(.vertical, -Spacing.s8)
+					}
+				}
+				if let chart = moment.chart {
+					WrappedChartView(chart: chart, spoken: moment.spoken, theme: theme)
+						.frame(width: grid.span(5))
+						.frame(maxHeight: fillsHeight ? WrappedGrid.chartHeight : nil)
+						.frame(maxHeight: WrappedGrid.chartHeight)
+				} else {
+					Spacer(minLength: 0)
+				}
+			}
+			.padding(.horizontal, WrappedGrid.margin)
+			.padding(.top, Spacing.s8 + Spacing.s5)
+			.padding(.bottom, Spacing.s8 + Spacing.s6)
+			.frame(width: size.width, height: size.height)
+		}
+	}
+
+	private func portrait(_ size: CGSize) -> some View {
 		GeometryReader { proxy in
 			let sizes = Sizes(style, proxy.size)
 			ZStack(alignment: .topLeading) {
@@ -119,9 +222,5 @@ struct WrappedMomentView: View {
 				.frame(maxWidth: .infinity, alignment: .leading)
 			}
 		}
-		.environment(\.colorScheme, .dark)
-		.accessibilityElement(children: .contain)
-		.accessibilityLabel(moment.title)
-		.accessibilityIdentifier("wrapped.moment.\(moment.kind.rawValue)")
 	}
 }
