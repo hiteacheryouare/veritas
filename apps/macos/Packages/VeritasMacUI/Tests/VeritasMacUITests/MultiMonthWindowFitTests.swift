@@ -1,0 +1,84 @@
+import AppKit
+import SwiftUI
+import Testing
+import VeritasCore
+import VeritasKit
+@testable import VeritasMacUI
+
+/// design/layouts.md §5: with Auto chosen, the Budget page shows as many
+/// months as fit its own width. The whole window is laid out offscreen,
+/// sidebar and toolbar included, and the count is read from the toolbar's
+/// month count menu, which names how many months the page is showing.
+@MainActor
+@Suite(.serialized)
+struct MultiMonthWindowFitTests {
+	@Test(arguments: [
+		(747.0, 1), (748.0, 2), (987.0, 2), (988.0, 3), (1227.0, 3), (1228.0, 4),
+		(1467.0, 4), (1468.0, 5), (1707.0, 5), (1708.0, 6), (4000.0, 6), (0.0, 1)
+	])
+	func aPageFitsAMonthForEvery240PointsPastTheNamesAndGutters(page: Double, months: Int) {
+		#expect(MonthsLayout.fitting(pageWidth: page) == months)
+	}
+
+	/// The minimum window, the default window, and the widths layouts.md names.
+	@Test(arguments: [(900.0, 560.0, "1 Month"), (1280.0, 800.0, "3 Months"), (1680.0, 800.0, "4 Months"), (1959.0, 900.0, "5 Months"), (1960.0, 900.0, "6 Months")])
+	func autoShowsWhatTheWindowFits(width: Double, height: Double, months: String) async throws {
+		let shown = try await MonthsWindowProbe.monthCount(width: width, height: height)
+		#expect(shown.label == months)
+		if width > 900 {
+			#expect(Double(shown.width) == width, "the page fits the window it was given: \(shown.width)")
+		}
+	}
+
+	/// Pre-existing on dev at 8d066512, measured with the same probe: the
+	/// single-month Budget page needs 927 points, so the minimum window grows
+	/// (Bills needs 989). Recorded so a fix shows up here.
+	@Test func theBudgetPageFitsTheMinimumWindow() async throws {
+		let shown = try await MonthsWindowProbe.monthCount(width: 900, height: 560)
+		withKnownIssue("the Budget page widens a 900 window to 927") {
+			#expect(shown.width == 900)
+		}
+	}
+}
+
+@MainActor
+enum MonthsWindowProbe {
+	private final class FixedSizeWindow: NSWindow {
+		override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
+	}
+
+	private static let counts = Set((1...BudgetMonthCount.most).map(BudgetMonthsWords.count))
+
+	/// The month count menu's label once the Budget page has settled at this
+	/// window size, and how wide the window settled.
+	static func monthCount(width: CGFloat, height: CGFloat) async throws -> (label: String, width: CGFloat) {
+		_ = NSApplication.shared
+		let workspace = WorkspaceModel(library: StubLibrary(readOnly: nil, importError: nil), localSettings: InMemoryBudgetSettings(), format: MoneyFormat(), preferences: InMemoryDefaults())
+		workspace.chooseMonthCount(nil)
+		await workspace.reopen(document: StubLaunch.budgetDocument)
+		workspace.go(to: .screen(.budget))
+		let suite = "veritas-cowboy-months-fit-\(UUID().uuidString)"
+		let defaults = try #require(UserDefaults(suiteName: suite))
+		defer { defaults.removePersistentDomain(forName: suite) }
+		let window = FixedSizeWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+		window.isReleasedWhenClosed = false
+		window.alphaValue = 0
+		window.ignoresMouseEvents = true
+		defer { window.close() }
+		window.contentViewController = NSHostingController(rootView: WorkspaceView(model: workspace, tour: GuidedTour(defaults: defaults)))
+		window.setContentSize(NSSize(width: width, height: height))
+		window.orderFront(nil)
+		let toolbar = try #require(window.toolbar)
+		var last: String?
+		var settled = 0
+		for _ in 0..<200 where settled < 8 {
+			try await Task.sleep(for: .milliseconds(20))
+			window.layoutIfNeeded()
+			let label = toolbar.items.map(\.label).first(where: counts.contains)
+			settled = label != nil && label == last ? settled + 1 : 0
+			last = label
+		}
+		try #require(settled >= 8, "the month count menu settles: \(String(describing: last))")
+		return (try #require(last), window.frame.width)
+	}
+}
