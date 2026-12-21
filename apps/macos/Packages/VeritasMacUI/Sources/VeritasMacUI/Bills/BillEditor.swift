@@ -214,8 +214,8 @@ struct BillEditor: View {
 				.accessibilityIdentifier("billEditor.account")
 			}
 			divider
-			LabeledRow("Category") {
-				Picker("Category", selection: $editing.draft.categoryId) {
+			LabeledRow("Envelope") {
+				Picker("Envelope", selection: $editing.draft.categoryId) {
 					Text("None").tag(String?.none)
 					ForEach(model.names.categoryGroups, id: \.id) { group in
 						Section(group.name) {

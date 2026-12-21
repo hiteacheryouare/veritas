@@ -270,7 +270,7 @@ private struct ProposalCardView: View {
 			HStack {
 				Button(model.approveTitle(card)) {
 					Task {
-						if await model.approve(card) { toasts?.offerUndo("Approved the suggestion", in: workspace) }
+						if await model.approve(card) { toasts?.offerUndo(ProposalWords.approved(card.op), in: workspace) }
 					}
 				}
 					.buttonStyle(.secondary)

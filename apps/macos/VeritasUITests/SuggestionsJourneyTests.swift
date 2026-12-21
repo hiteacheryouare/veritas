@@ -71,7 +71,7 @@ final class SuggestionsJourneyTests: XCTestCase {
 		let app = XCUIApplication.veritas(stub: "open")
 		XCTAssertTrue(app.screen("budget").waitForExistence(timeout: 10))
 		app.menuBars.menuBarItems["Magic Money"].click()
-		app.menuItems["Connect an AI App…"].click()
+		app.menuItems["Connect an AI App"].click()
 		XCTAssertTrue(app.descendants(matching: .any)["magicMoney.connect"].firstMatch.waitForExistence(timeout: 5))
 
 		let toggle = app.checkBoxes["settings.bridge"]

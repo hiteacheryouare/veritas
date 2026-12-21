@@ -113,11 +113,11 @@ public enum DocumentWords {
 	}
 
 	public static func leaseQuestion(device: String) -> String {
-		"Open the budget that's open on \(device)?"
+		"Open this budget while it's open on \(device)?"
 	}
 
 	public static func leaseDetail(since: Date, now: Date = Date()) -> String {
-		"It's been open there since \(moment(since, now: now)), and editing it here can leave two versions to choose between."
+		"It's been open there since \(moment(since, now: now)), and if you edit it in both places, you'll have two versions to choose between."
 	}
 
 	public static let openReadOnly = "Open Read-Only"
@@ -128,14 +128,14 @@ public enum DocumentWords {
 	}
 
 	public static func conflictTitle(_ name: String) -> String {
-		"Choose which version of \(name) to keep"
+		"Which version of \(name) do you want to keep?"
 	}
 
 	public static func conflictDetail(setAside: String) -> String {
 		"The version you don't keep is saved as \(setAside)."
 	}
 
-	public static let conflictDetailAsking = "Veritas asks where to save the version you don't keep."
+	public static let conflictDetailAsking = "We'll ask where to save the version you don't keep."
 
 	public static let keepThisOne = "Keep This One"
 	public static let thisMac = "This Mac"
