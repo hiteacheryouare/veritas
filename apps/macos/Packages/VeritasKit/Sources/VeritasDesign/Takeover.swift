@@ -36,6 +36,7 @@ public final class TakeoverCenter {
 	}
 
 	public private(set) var entries: [Entry] = []
+	@ObservationIgnored private var closeActions: [UUID: () -> Void] = [:]
 
 	public init() {}
 
@@ -52,12 +53,21 @@ public final class TakeoverCenter {
 	func remove(_ id: UUID) {
 		guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
 		let entry = entries.remove(at: index)
+		closeActions[id] = nil
 		entry.onDismiss?()
 	}
 
-	/// Closes the top dialog, as Esc does.
+	/// Closes the top dialog the way its × does, so a dialog whose close does more still does it.
 	public func closeTop() {
-		entries.last?.close()
+		if let top = entries.last { requestClose(top) }
+	}
+
+	func requestClose(_ entry: Entry) {
+		if let action = closeActions[entry.id] { action() } else { entry.close() }
+	}
+
+	func setCloseAction(_ action: TakeoverCloseAction?, for id: UUID) {
+		closeActions[id] = action?.run
 	}
 
 	/// A dialog opened from a dialog replaces it; a confirm stacks over its dialog.
@@ -90,6 +100,54 @@ private struct UnsavedEditsKey: PreferenceKey {
 	static let defaultValue = false
 	static func reduce(value: inout Bool, nextValue: () -> Bool) {
 		value = value || nextValue()
+	}
+}
+
+/// What a dialog runs when it's closed from outside, when that's more than a plain close.
+struct TakeoverCloseAction: Equatable {
+	let id: UUID
+	let run: () -> Void
+
+	static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+}
+
+private struct CloseActionKey: PreferenceKey {
+	static var defaultValue: TakeoverCloseAction? { nil }
+	static func reduce(value: inout TakeoverCloseAction?, nextValue: () -> TakeoverCloseAction?) {
+		value = value ?? nextValue()
+	}
+}
+
+extension View {
+	func takeoverCloseAction(_ action: TakeoverCloseAction?) -> some View {
+		preference(key: CloseActionKey.self, value: action)
+	}
+}
+
+/// The window-wide values a dialog has to follow while it's up. The dialog draws
+/// with its presenter's environment, so the presenter hands over a fresh copy
+/// whenever one of these changes.
+private struct WindowTraits: Equatable {
+	let colorScheme: ColorScheme
+	let appearsActive: Bool
+	let controlActiveState: ControlActiveState
+	let reduceMotion: Bool
+	let reduceTransparency: Bool
+	let differentiateWithoutColor: Bool
+	let contrast: ColorSchemeContrast
+	let displayScale: CGFloat
+	let accent: AccentChoice
+
+	@MainActor init(_ environment: EnvironmentValues) {
+		colorScheme = environment.colorScheme
+		appearsActive = environment.appearsActive
+		controlActiveState = environment.controlActiveState
+		reduceMotion = environment.accessibilityReduceMotion
+		reduceTransparency = environment.accessibilityReduceTransparency
+		differentiateWithoutColor = environment.accessibilityDifferentiateWithoutColor
+		contrast = environment.colorSchemeContrast
+		displayScale = environment.displayScale
+		accent = AccentSelection.shared.choice
 	}
 }
 
@@ -164,16 +222,23 @@ private struct TakeoverPresentation<Snapshot, Body: View>: ViewModifier {
 	func body(content: Content) -> some View {
 		content
 			.onChange(of: isPresented, initial: true) { _, shown in
-				guard let center else { return }
-				if shown, let captured = snapshot() {
-					let binding = $isPresented
-					let build = build
-					center.present(.init(id: id, size: size, content: { AnyView(build(captured)) }, close: { binding.wrappedValue = false }, onDismiss: onDismiss, environment: environment))
-				} else {
-					center.remove(id)
-				}
+				if shown { present() } else { center?.remove(id) }
+			}
+			.onChange(of: WindowTraits(environment)) {
+				if isPresented { present() }
 			}
 			.onDisappear { center?.remove(id) }
+	}
+
+	private func present() {
+		guard let center else { return }
+		guard let captured = snapshot() else {
+			center.remove(id)
+			return
+		}
+		let binding = $isPresented
+		let build = build
+		center.present(.init(id: id, size: size, content: { AnyView(build(captured)) }, close: { binding.wrappedValue = false }, onDismiss: onDismiss, environment: environment))
 	}
 }
 
@@ -189,20 +254,27 @@ private struct TakeoverItemPresentation<Item: Identifiable, Body: View>: ViewMod
 	func body(content: Content) -> some View {
 		content
 			.onChange(of: item?.id, initial: true) { old, new in
-				guard let center else { return }
 				if old != nil, old != new {
-					center.remove(id)
+					center?.remove(id)
 					id = UUID()
 				}
-				guard let current = item else {
-					center.remove(id)
-					return
-				}
-				let binding = $item
-				let build = build
-				center.present(.init(id: id, size: size, content: { AnyView(build(binding.wrappedValue ?? current)) }, close: { binding.wrappedValue = nil }, onDismiss: onDismiss, environment: environment))
+				present()
+			}
+			.onChange(of: WindowTraits(environment)) {
+				if item != nil { present() }
 			}
 			.onDisappear { center?.remove(id) }
+	}
+
+	private func present() {
+		guard let center else { return }
+		guard let current = item else {
+			center.remove(id)
+			return
+		}
+		let binding = $item
+		let build = build
+		center.present(.init(id: id, size: size, content: { AnyView(build(binding.wrappedValue ?? current)) }, close: { binding.wrappedValue = nil }, onDismiss: onDismiss, environment: environment))
 	}
 }
 
@@ -230,7 +302,7 @@ public struct TakeoverHost<Content: View>: View {
 				.motion(.overlay, value: center.isActive)
 			ForEach(center.entries) { entry in
 				let isShown = center.isShown(entry)
-				TakeoverLayer(entry: entry, isTop: entry.id == center.entries.last?.id)
+				TakeoverLayer(entry: entry, center: center, isTop: entry.id == center.entries.last?.id)
 					.opacity(isShown ? 1 : 0)
 					.allowsHitTesting(isShown)
 					.accessibilityHidden(!isShown)
@@ -246,6 +318,7 @@ public struct TakeoverHost<Content: View>: View {
 
 private struct TakeoverLayer: View {
 	let entry: TakeoverCenter.Entry
+	let center: TakeoverCenter
 	let isTop: Bool
 	@State private var hasUnsavedEdits = false
 	@Environment(\.takeoverMaxHeight) private var maxHeight
@@ -257,7 +330,7 @@ private struct TakeoverLayer: View {
 			Rectangle()
 				.fill(reduceTransparency ? Color.surfaceScrimOpaque : Color.surfaceScrim)
 				.contentShape(.rect)
-				.onTapGesture { if !hasUnsavedEdits { entry.close() } }
+				.onTapGesture { if !hasUnsavedEdits { center.requestClose(entry) } }
 				.motionTransition(.scrim)
 				.accessibilityHidden(true)
 			card
@@ -282,6 +355,7 @@ private struct TakeoverLayer: View {
 		entry.content()
 			.environment(\.self, environment)
 			.onPreferenceChange(UnsavedEditsKey.self) { hasUnsavedEdits = $0 }
+			.onPreferenceChange(CloseActionKey.self) { center.setCloseAction($0, for: entry.id) }
 			.frame(width: entry.size.width)
 			.frame(height: entry.size == .large ? min(Size.dialogLargeHeight, maxHeight) : nil)
 			.fixedSize(horizontal: false, vertical: entry.size != .large)
@@ -321,6 +395,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	@Environment(\.rendersOffscreen) private var rendersOffscreen
 	@State private var bodyHeight: CGFloat?
 	@State private var isOverflowing = false
+	@State private var closeID = UUID()
 
 	static var titleHeight: CGFloat { 56 }
 	static var footerHeight: CGFloat { 64 }
@@ -349,6 +424,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 				footerRow
 			}
 		}
+		.takeoverCloseAction(onClose.map { TakeoverCloseAction(id: closeID, run: $0) })
 	}
 
 	private var titleRow: some View {
@@ -428,6 +504,7 @@ struct TakeoverConfirm<Actions: View>: View {
 	let onCancel: (() -> Void)?
 	@ViewBuilder let actions: () -> Actions
 	@Environment(\.dismissTakeover) private var dismiss
+	@State private var closeID = UUID()
 
 	var body: some View {
 		VStack(alignment: .leading, spacing: Spacing.s3) {
@@ -473,6 +550,7 @@ struct TakeoverConfirm<Actions: View>: View {
 		}
 		.accessibilityElement(children: .contain)
 		.accessibilityIdentifier("takeover.confirm")
+		.takeoverCloseAction(onCancel == nil ? nil : TakeoverCloseAction(id: closeID) { cancel() })
 	}
 
 	@ViewBuilder private func cancelButton(_ title: String) -> some View {
