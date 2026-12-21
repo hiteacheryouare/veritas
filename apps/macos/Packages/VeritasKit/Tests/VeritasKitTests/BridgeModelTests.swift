@@ -244,6 +244,26 @@ struct BridgeModelTests {
 		#expect(defaults.bool(forKey: BridgeModel.onKey("budget-1")))
 	}
 
+	@Test func aFolderMacOSWontLetUsWriteSaysSoInsteadOfBlamingAnotherWindow() async throws {
+		let parent = root.deletingLastPathComponent()
+		try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+		try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: parent.path(percentEncoded: false))
+		defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: parent.path(percentEncoded: false)) }
+		let model = model()
+		await model.start()
+		await model.turnOn()
+		#expect(!model.isOn)
+		#expect(!defaults.bool(forKey: BridgeModel.onKey("budget-1")))
+		#expect(model.problem == "AI apps can't reach this budget right now because macOS blocked the shared folder.")
+		#expect(session.writes.isEmpty)
+	}
+
+	@Test func theSharedFolderIsInTheRealHomeNotTheSandboxContainer() throws {
+		let root = try #require(BridgeModel.sharedRoot).path(percentEncoded: false)
+		#expect(root.hasSuffix("/Library/Application Support/Veritas/bridge/"))
+		#expect(!root.contains("/Library/Containers/"))
+	}
+
 	@Test func turningOnWhileAnotherWindowSharesChangesNothing() async throws {
 		let other = try holdBridgePresence(folder: folder.path(percentEncoded: false))
 		defer { _ = other }

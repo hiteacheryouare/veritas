@@ -8,11 +8,17 @@ import VeritasCore
 @MainActor
 @Observable
 public final class BridgeModel {
-	public nonisolated static let appGroup = "app.veritas"
+	public nonisolated static let sharedFolder = "Library/Application Support/Veritas"
 	public nonisolated static let helperName = "veritas-mcp"
 
-	public nonisolated static var appGroupRoot: URL? {
-		FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?.appending(path: "bridge", directoryHint: .isDirectory)
+	/// `sharedFolder` in the person's real home, which both sandboxes reach
+	/// through their entitlements. `homeDirectoryForCurrentUser` would be the
+	/// app's own container.
+	public nonisolated static var sharedRoot: URL? {
+		guard let home = getpwuid(getuid())?.pointee.pw_dir else { return nil }
+		return URL(filePath: String(cString: home), directoryHint: .isDirectory)
+			.appending(path: sharedFolder, directoryHint: .isDirectory)
+			.appending(path: "bridge", directoryHint: .isDirectory)
 	}
 
 	public private(set) var budgetId: String?
@@ -132,11 +138,12 @@ public final class BridgeModel {
 		guard let budgetId, let folder, isOn else { return }
 		let path = folder.path(percentEncoded: false)
 		if presence == nil {
-			guard let held = try? holdBridgePresence(folder: path) else {
-				problem = Self.sharedElsewhereProblem
+			do {
+				presence = try hold(folder)
+			} catch {
+				problem = Self.presenceProblem(error)
 				return
 			}
-			presence = held
 		}
 		isOn = false
 		defaults.set(false, forKey: Self.onKey(budgetId))
@@ -296,9 +303,9 @@ public final class BridgeModel {
 		}
 		if presence == nil {
 			do {
-				presence = try holdBridgePresence(folder: folder.path(percentEncoded: false))
+				presence = try hold(folder)
 			} catch {
-				problem = Self.sharedElsewhereProblem
+				problem = Self.presenceProblem(error)
 				return
 			}
 		}
@@ -322,6 +329,19 @@ public final class BridgeModel {
 				guard !Task.isCancelled else { return }
 				await takeInInbox()
 			}
+		}
+	}
+
+	private func hold(_ folder: URL) throws -> BridgePresence {
+		try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+		return try holdBridgePresence(folder: folder.path(percentEncoded: false))
+	}
+
+	static func presenceProblem(_ error: any Error) -> String {
+		switch error {
+		case FfiError.ReadOnly(.openElsewhere): sharedElsewhereProblem
+		case let error as CocoaError where error.code == .fileWriteNoPermission: blockedProblem
+		default: ErrorPresentation.coreMessage(error)
 		}
 	}
 
@@ -350,6 +370,7 @@ public final class BridgeModel {
 
 	static let readOnlyProblem = "AI apps can't use this budget while it is read-only."
 	static let sharedElsewhereProblem = "Another Veritas window is sharing this budget with AI apps."
+	static let blockedProblem = "AI apps can't reach this budget right now because macOS blocked the shared folder."
 
 	static func onKey(_ budgetId: String) -> String { "ai.bridge.\(budgetId).on" }
 	static func choicesKey(_ budgetId: String) -> String { "ai.bridge.\(budgetId).choices" }

@@ -20,7 +20,8 @@ use std::thread::Thread;
 use serde_json::{Value, json};
 use veritas_bridge::view::{Filter, Reader};
 use veritas_ffi::{
-	AiSnapshotAmounts, AiSnapshotOptions, CancelToken, Month, Session, ai_snapshot_defaults,
+	AiSnapshotAmounts, AiSnapshotOptions, CancelToken, FfiError, Month, ReadOnlyKind, Session,
+	ai_snapshot_defaults,
 	bridge_access, bridge_config_snippet, hold_bridge_presence, remove_bridge_folder,
 	remove_bridge_view,
 };
@@ -250,8 +251,13 @@ fn presence_access_log_snippet_and_turning_off() {
 	let folder = scratch.0.join("bridge").join(&id);
 	let held = hold_bridge_presence(folder.display().to_string()).unwrap();
 	assert!(
-		hold_bridge_presence(folder.display().to_string()).is_err(),
-		"one window holds a budget's bridge"
+		matches!(
+			hold_bridge_presence(folder.display().to_string()),
+			Err(FfiError::ReadOnly {
+				reason: ReadOnlyKind::OpenElsewhere
+			})
+		),
+		"one window holds a budget's bridge, and the next one hears that it's held"
 	);
 	let lock = std::fs::File::open(folder.join(veritas_bridge::view::PRESENCE)).unwrap();
 	assert!(
@@ -646,4 +652,16 @@ fn an_ingest_that_stops_partway_reports_the_files_it_took() {
 			.is_err()
 	);
 	assert!(inbox.join("b-broken.json").exists());
+}
+
+#[test]
+fn a_folder_the_sandbox_refuses_is_a_file_error_not_another_window() {
+	use std::os::unix::fs::PermissionsExt;
+	let scratch = Scratch::new("refused-folder");
+	let locked = scratch.0.join("locked");
+	std::fs::create_dir_all(&locked).unwrap();
+	std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+	let held = hold_bridge_presence(locked.join("budget").display().to_string());
+	std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+	assert!(matches!(held.err(), Some(FfiError::Io { .. })));
 }

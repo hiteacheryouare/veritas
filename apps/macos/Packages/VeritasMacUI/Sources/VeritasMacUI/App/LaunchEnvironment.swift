@@ -32,14 +32,14 @@ enum LaunchEnvironment {
 	}
 
 	/// The folder AI apps read budgets from. UI tests get a scratch one, so
-	/// they never touch the App Group.
+	/// they never touch the shared folder.
 	static var bridgeRoot: URL? {
 		#if DEBUG
 		if StubLaunch.current != nil || RealCoreLaunch.isOn {
 			return RealCoreLaunch.bridgeDirectory
 		}
 		#endif
-		return BridgeModel.appGroupRoot
+		return BridgeModel.sharedRoot
 	}
 
 	static var bridgeDefaults: UserDefaults {

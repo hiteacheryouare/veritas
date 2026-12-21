@@ -259,7 +259,7 @@ public final class WorkspaceModel {
 		hints: FirstTimeHints? = nil,
 		offersBankFile: Bool = false,
 		panels: (any DocumentPanels)? = nil,
-		bridgeRoot: URL? = BridgeModel.appGroupRoot,
+		bridgeRoot: URL? = BridgeModel.sharedRoot,
 		bridgeDefaults: UserDefaults = .standard,
 		preferences: UserDefaults = AppPreferences.store
 	) {
