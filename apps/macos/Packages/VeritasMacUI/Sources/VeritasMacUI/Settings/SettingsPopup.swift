@@ -225,7 +225,7 @@ struct SettingsPopup: View {
 
 	/// A menu item such as Magic Money › AI Settings… opens Settings on its row.
 	private func openRequestedTarget() {
-		guard isShown, let target = model.settingsTarget else { return }
+		guard model.isSettingsShown, let target = model.settingsTarget else { return }
 		model.settingsTarget = nil
 		guard let entry = SettingsCatalog.entries().first(where: { $0.target == target }) else { return }
 		show(entry.group, target: target)
