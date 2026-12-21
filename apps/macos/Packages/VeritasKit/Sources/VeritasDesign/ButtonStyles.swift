@@ -50,18 +50,19 @@ public struct VeritasButtonStyle: PrimitiveButtonStyle {
 }
 
 public extension EnvironmentValues {
-	/// False where a view is drawn off screen with `ImageRenderer`, which draws
-	/// nothing at all once glass is in the tree; the glass kinds then draw a flat stand-in.
-	@Entry var drawsGlass = true
+	/// True where a view is drawn off screen with `ImageRenderer`, which draws nothing
+	/// at all once glass is in the tree and leaves scroll views blank. Glass kinds then
+	/// draw a flat stand-in and dialog bodies lay out without scrolling.
+	@Entry var rendersOffscreen = false
 }
 
 private struct KindButton: View {
 	let kind: VeritasButtonStyle.Kind
 	let configuration: PrimitiveButtonStyleConfiguration
-	@Environment(\.drawsGlass) private var drawsGlass
+	@Environment(\.rendersOffscreen) private var rendersOffscreen
 
 	var body: some View {
-		if drawsGlass || kind == .ghost || kind == .icon {
+		if !rendersOffscreen || kind == .ghost || kind == .icon {
 			glass
 		} else {
 			Button(configuration)

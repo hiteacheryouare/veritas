@@ -9,7 +9,7 @@ enum DrawnText {
 	/// Each run of text as drawn, in reading order. Runs on one baseline
 	/// that touch are joined, so "DIV_BY_ZERO" stays one string.
 	static func texts(in view: some View, size: CGSize) throws -> [String] {
-		let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height).environment(\.colorScheme, .light).environment(\.drawsGlass, false))
+		let renderer = ImageRenderer(content: view.frame(width: size.width, height: size.height).environment(\.colorScheme, .light).environment(\.rendersOffscreen, true))
 		let data = NSMutableData()
 		renderer.render { size, draw in
 			var box = CGRect(origin: .zero, size: size)

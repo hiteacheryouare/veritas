@@ -314,6 +314,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	let footer: Footer
 	@Environment(\.dismissTakeover) private var dismiss
 	@Environment(\.takeoverMaxHeight) private var maxHeight
+	@Environment(\.rendersOffscreen) private var rendersOffscreen
 	@State private var bodyHeight: CGFloat?
 	@State private var isOverflowing = false
 
@@ -333,7 +334,7 @@ public struct TakeoverDialog<Content: View, Footer: View>: View {
 	public var body: some View {
 		VStack(spacing: 0) {
 			titleRow
-			if scrolls {
+			if scrolls && !rendersOffscreen {
 				scrollingBody
 			} else {
 				content
