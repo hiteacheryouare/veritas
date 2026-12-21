@@ -105,7 +105,7 @@ final class ShellJourneyTests: XCTestCase {
 		let more = app.menuButtons["toolbar.more"]
 		XCTAssertTrue(more.exists)
 		let before = denseValue(in: app)
-		app.typeKey("d", modifierFlags: [.command, .option])
+		app.typeKey("d", modifierFlags: [.command, .shift])
 		XCTAssertNotEqual(denseValue(in: app), before, "the shortcut flips the toggle the More menu shows")
 
 		app.typeKey("3", modifierFlags: .command)

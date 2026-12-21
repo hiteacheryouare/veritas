@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-const SHARED: &str = "/Library/Application Support/Veritas/";
+const SHARED: &str = "/Library/Application Support/Veritas Bridge/";
 const SHARED_KEY: &str =
 	"com.apple.security.temporary-exception.files.home-relative-path.read-write";
 const NO_LIBRARY_VALIDATION: &str = "com.apple.security.cs.disable-library-validation";

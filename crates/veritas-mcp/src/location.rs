@@ -8,7 +8,7 @@ use veritas_bridge::view::{self, Reader};
 /// The folder in the person's home that the app and the helper share. Both
 /// entitlements files grant it as a sandbox exception, because an App Group
 /// needs a Team ID that ad-hoc builds don't have (docs/ai/bridge.md).
-pub const SHARED_FOLDER: &str = "Library/Application Support/Veritas";
+pub const SHARED_FOLDER: &str = "Library/Application Support/Veritas Bridge";
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Args {
@@ -101,7 +101,7 @@ mod tests {
 
 	#[test]
 	fn the_shared_folder_is_found_from_inside_and_outside_the_sandbox() {
-		let expected = PathBuf::from("/Users/you/Library/Application Support/Veritas");
+		let expected = PathBuf::from("/Users/you/Library/Application Support/Veritas Bridge");
 		assert_eq!(shared_root("/Users/you"), expected);
 		assert_eq!(
 			shared_root("/Users/you/Library/Containers/app.veritas.Veritas.mcp/Data"),

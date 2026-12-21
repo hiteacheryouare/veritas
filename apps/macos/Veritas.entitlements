@@ -10,7 +10,7 @@
 	<true/>
 	<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
 	<array>
-		<string>/Library/Application Support/Veritas/</string>
+		<string>/Library/Application Support/Veritas Bridge/</string>
 	</array>
 	<key>com.apple.security.cs.disable-library-validation</key>
 	<true/>
