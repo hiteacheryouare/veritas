@@ -20,6 +20,8 @@ struct WorkspaceWindow: View {
 		bridgeDefaults: LaunchEnvironment.bridgeDefaults
 	)
 	@State private var tour = GuidedTour(defaults: LaunchEnvironment.tourDefaults)
+	@State private var takeovers = TakeoverCenter()
+	@State private var toasts = ToastCenter()
 	@State private var splash = LaunchEnvironment.launchSplash()
 	@State private var emptyLockup: CGRect?
 	@State private var sidebarLockup: CGRect?
@@ -38,8 +40,11 @@ struct WorkspaceWindow: View {
 
 	/// Set outside every sheet and popover the window presents, so they get it too.
 	var body: some View {
-		window
-			.environment(\.experienceLevel, experience)
+		TakeoverHost(center: takeovers) {
+			window
+		}
+		.environment(toasts)
+		.environment(\.experienceLevel, experience)
 			.onChange(of: dense) { _, dense in
 				if model.isDense != dense { model.setDense(dense) }
 			}

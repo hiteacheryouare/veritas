@@ -1,0 +1,153 @@
+import SwiftUI
+
+/// The colored strip at the top of a page (design/system.md §5, Notices). Its
+/// tone says what kind of news it is; the wash, symbol and edge follow the tone.
+public struct Notice: View {
+	public enum Kind: Int, Comparable, Sendable, CaseIterable {
+		case error
+		case warning
+		case action
+		case info
+		case success
+
+		public var tone: Tone {
+			switch self {
+			case .error: .danger
+			case .warning: .warning
+			case .action: .accent
+			case .info: .info
+			case .success: .success
+			}
+		}
+
+		public var symbol: String {
+			switch self {
+			case .error: "xmark.octagon.fill"
+			case .warning: "exclamationmark.triangle.fill"
+			case .action: "arrow.forward.circle.fill"
+			case .info: "info.circle.fill"
+			case .success: "checkmark.circle.fill"
+			}
+		}
+
+		/// Higher-stakes notices sort first in a `NoticeStack`.
+		public static func < (lhs: Kind, rhs: Kind) -> Bool { lhs.rawValue < rhs.rawValue }
+	}
+
+	public struct Action {
+		let title: String
+		let identifier: String?
+		let run: () -> Void
+
+		public init(_ title: String, identifier: String? = nil, run: @escaping () -> Void) {
+			self.title = title
+			self.identifier = identifier
+			self.run = run
+		}
+	}
+
+	let kind: Kind
+	let message: String
+	let action: Action?
+	let dismiss: (() -> Void)?
+	@Environment(\.colorSchemeContrast) private var contrast
+
+	public init(_ kind: Kind, _ message: String, action: Action? = nil, dismiss: (() -> Void)? = nil) {
+		self.kind = kind
+		self.message = message
+		self.action = action
+		self.dismiss = dismiss
+	}
+
+	public var body: some View {
+		let shape = RoundedRectangle(cornerRadius: Radius.section, style: .continuous)
+		HStack(spacing: Spacing.s2) {
+			Image(systemName: kind.symbol)
+				.foregroundStyle(Color.tone(kind.tone, contrast == .increased ? .inkStrong : .ink))
+				.accessibilityHidden(true)
+			Text(message)
+				.foregroundStyle(.textPrimary)
+				.lineLimit(2)
+				.fixedSize(horizontal: false, vertical: true)
+				.frame(maxWidth: .infinity, alignment: .leading)
+			if let action {
+				Button(action.title, action: action.run)
+					.buttonStyle(.secondary)
+					.controlSize(.small)
+					.accessibilityIdentifier(action.identifier ?? "")
+			}
+			if let dismiss {
+				Button(action: dismiss) {
+					Image(systemName: "xmark")
+						.imageScale(.small)
+				}
+				.buttonStyle(.icon)
+				.controlSize(.small)
+				.help("Dismiss")
+				.accessibilityLabel("Dismiss")
+			}
+		}
+		.font(.text(.body))
+		.padding(.horizontal, Spacing.s3)
+		.padding(.vertical, Spacing.s2)
+		.frame(minHeight: Size.controlLarge)
+		.background(Color.tone(kind.tone, .wash), in: shape)
+		.overlay {
+			if contrast == .increased {
+				shape.strokeBorder(Color.tone(kind.tone, .ink))
+			}
+		}
+		.accessibilityElement(children: .contain)
+		.accessibilityLabel(message)
+		.onAppear {
+			AccessibilityNotification.Announcement(message).post()
+		}
+	}
+}
+
+/// What one notice in a `NoticeStack` says, so the stack can pick the two that matter most.
+public struct NoticeItem: Identifiable {
+	public let id: String
+	let kind: Notice.Kind
+	let message: String
+	let action: Notice.Action?
+	let dismiss: (() -> Void)?
+
+	/// `id` is also the notice's accessibility identifier.
+	public init(id: String, kind: Notice.Kind, message: String, action: Notice.Action? = nil, dismiss: (() -> Void)? = nil) {
+		self.id = id
+		self.kind = kind
+		self.message = message
+		self.action = action
+		self.dismiss = dismiss
+	}
+}
+
+/// At most two notices under the toolbar, highest tone first: danger, warning,
+/// action, info, success. A third waits until one goes.
+public struct NoticeStack: View {
+	let items: [NoticeItem]
+	public static let limit = 2
+
+	public init(_ items: [NoticeItem]) {
+		self.items = items
+	}
+
+	public static func shown(_ items: [NoticeItem]) -> [NoticeItem] {
+		Array(items.enumerated().sorted { ($0.element.kind, $0.offset) < ($1.element.kind, $1.offset) }.map(\.element).prefix(limit))
+	}
+
+	public var body: some View {
+		let shown = Self.shown(items)
+		VStack(spacing: Spacing.s2) {
+			ForEach(shown) { item in
+				Notice(item.kind, item.message, action: item.action, dismiss: item.dismiss)
+					.accessibilityIdentifier(item.id)
+					.motionTransition(.reveal)
+			}
+		}
+		.padding(.horizontal, shown.isEmpty ? 0 : Spacing.s5)
+		.padding(.top, shown.isEmpty ? 0 : Spacing.s3)
+		.motion(.settle, value: shown.map(\.id))
+	}
+}

@@ -2,13 +2,13 @@ import SwiftUI
 import VeritasDesign
 import VeritasKit
 
-/// ⌘K. Type to narrow, ↑ and ↓ to pick, Return to go, Esc to close.
-/// It's a sheet, so it opens as its own key window with the field focused.
+/// ⌘K. Type to narrow, ↑ and ↓ to pick, Return to go, Esc to close. A glass
+/// shell floating over the window with no scrim: it is navigation, so it floats.
 struct CommandPaletteView: View {
 	let index: PaletteIndex
 	let format: MoneyFormat
 	let choose: (PaletteItem) -> Void
-	@Environment(\.dismiss) private var dismiss
+	let close: () -> Void
 	@State private var query = ""
 	@State private var highlighted: PaletteItem.ID?
 	@FocusState private var isFieldFocused: Bool
@@ -22,8 +22,11 @@ struct CommandPaletteView: View {
 			field
 			Divider()
 			PaletteResults(results: results, format: format, highlighted: $highlighted, activate: choose)
+				.background(.surfaceRaised)
 		}
-		.frame(width: 560)
+		.frame(width: Size.palette)
+		.glassEffect(.regular, in: .rect(cornerRadius: Radius.dialog))
+		.clipShape(.rect(cornerRadius: Radius.dialog))
 		.defaultFocus($isFieldFocused, true)
 		.onAppear { highlighted = results.first?.id }
 		.onChange(of: query) { highlighted = results.first?.id }
@@ -44,7 +47,7 @@ struct CommandPaletteView: View {
 				.onKeyPress(.downArrow) { move(by: 1) }
 				.onKeyPress(.upArrow) { move(by: -1) }
 				.onKeyPress(.escape) {
-					dismiss()
+					close()
 					return .handled
 				}
 				.accessibilityIdentifier("palette.field")
