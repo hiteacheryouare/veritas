@@ -9,6 +9,7 @@ public struct VeritasScenes: Scene {
 	public init() {
 		MainActor.assumeIsolated {
 			LaunchEnvironment.preparePreferences()
+			LaunchEnvironment.prepareStubBridge()
 			AccentTint.install()
 		}
 	}

@@ -8,7 +8,7 @@ import VeritasCore
 @MainActor
 @Observable
 public final class BridgeModel {
-	public nonisolated static let sharedFolder = "Library/Application Support/Veritas"
+	public nonisolated static let sharedFolder = "Library/Application Support/Veritas Bridge"
 	public nonisolated static let helperName = "veritas-mcp"
 
 	/// `sharedFolder` in the person's real home, which both sandboxes reach
@@ -341,7 +341,9 @@ public final class BridgeModel {
 		switch error {
 		case FfiError.ReadOnly(.openElsewhere): sharedElsewhereProblem
 		case let error as CocoaError where error.code == .fileWriteNoPermission: blockedProblem
-		default: ErrorPresentation.coreMessage(error)
+		case let error as CocoaError where error.code == .fileWriteFileExists: occupiedProblem
+		case is FfiError: ErrorPresentation.coreMessage(error)
+		default: unreachableProblem
 		}
 	}
 
@@ -371,6 +373,8 @@ public final class BridgeModel {
 	static let readOnlyProblem = "AI apps can't use this budget while it is read-only."
 	static let sharedElsewhereProblem = "Another Veritas window is sharing this budget with AI apps."
 	static let blockedProblem = "AI apps can't reach this budget right now because macOS blocked the shared folder."
+	static let occupiedProblem = "AI apps can't reach this budget because a file is where its folder goes, in Application Support › Veritas Bridge › bridge. Move that file, then turn sharing on again."
+	static let unreachableProblem = "AI apps can't reach this budget right now because we couldn't set up its folder in Application Support › Veritas Bridge."
 
 	public nonisolated static func onKey(_ budgetId: String) -> String { "ai.bridge.\(budgetId).on" }
 	static func choicesKey(_ budgetId: String) -> String { "ai.bridge.\(budgetId).choices" }

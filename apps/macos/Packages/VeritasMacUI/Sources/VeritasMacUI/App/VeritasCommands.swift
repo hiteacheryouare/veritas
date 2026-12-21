@@ -150,7 +150,7 @@ struct VeritasCommands: Commands {
 		}
 		CommandGroup(before: .toolbar) {
 			Toggle("Dense", isOn: Binding(get: { model?.isDense ?? false }, set: { _ in model?.toggleDense() }))
-				.keyboardShortcut("d", modifiers: [.command, .option])
+				.keyboardShortcut("d", modifiers: [.command, .shift])
 				.disabled(model?.canToggleDense != true || pageCovered)
 			Toggle("Show Hidden Envelopes", isOn: Binding(get: { model?.showsHiddenEnvelopes ?? false }, set: { model?.showsHiddenEnvelopes = $0 }))
 				.keyboardShortcut("h", modifiers: [.command, .shift])

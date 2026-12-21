@@ -65,7 +65,7 @@ actor DocumentWatch {
 		presenter = watching.watch(folder) { [weak self] event in self?.receive(event) }
 		await saver.whenRenamed { [weak self] in
 			guard let self else { return }
-			Task { await self.scan() }
+			Task { await self.followRename() }
 		}
 		await scan()
 	}
@@ -99,6 +99,7 @@ actor DocumentWatch {
 	private func handle(_ event: FolderEvent) async {
 		guard folder != nil else { return }
 		let here = await saver.locate()
+		await moveLease(to: here)
 		if await saver.settleRename() {
 			found(.renamed)
 			return
@@ -155,6 +156,18 @@ actor DocumentWatch {
 			await saver.keep(.cloudConflict)
 			found(.conflict)
 		}
+	}
+
+	private func followRename() async {
+		guard folder != nil else { return }
+		await moveLease(to: await saver.locate())
+		await scan()
+	}
+
+	/// Another Mac looks for the lease beside the file, so it moves with a rename.
+	private func moveLease(to document: URL) async {
+		guard let leaseURL, !DocumentOpening.sameFile(leaseURL, Lease.url(for: document)) else { return }
+		writeLease(at: document, budgetID: await saver.binding.budgetID)
 	}
 
 	private func beat() async {

@@ -1,5 +1,5 @@
 //! The bridge's read model (D87 section 3): `ai-view.sqlite` in
-//! `<group container>/bridge/<budget id>/`, written by the app and read by
+//! `<shared folder>/bridge/<budget id>/`, written by the app and read by
 //! the helper. Each version is a new rollback-journal file, fsynced, then
 //! renamed over the old one and never touched again, so the helper opens it
 //! `immutable=1` and needs nothing beside it.
