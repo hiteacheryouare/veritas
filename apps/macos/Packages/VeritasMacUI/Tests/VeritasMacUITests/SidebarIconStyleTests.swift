@@ -1,5 +1,8 @@
-import Foundation
+import AppKit
+import SwiftUI
 import Testing
+import VeritasDesign
+@testable import VeritasMacUI
 
 /// Grievance 10: in a `.sidebar` list, a Label's icon left to the list's
 /// automatic tint follows the window's key state and flickers while Mission
@@ -43,5 +46,33 @@ struct SidebarIconStyleTests {
 	@Test func theScanCatchesAnIconLeftToTheListTint() {
 		#expect(Self.unstyledLabels(in: "Label(\"Budget\", systemImage: \"tray\")\n\t.tag(1)") == [0])
 		#expect(Self.unstyledLabels(in: "Label(\"Budget\", systemImage: \"tray\")\n\t.labelStyle(SidebarIconLabelStyle())").isEmpty)
+	}
+
+	/// design/system.md, Sidebar rows: the symbol is text-secondary whatever the accent,
+	/// so a vivid accent leaves no colored pixel in the row.
+	@MainActor @Test func theSymbolIsGreyWhateverTheAccent() throws {
+		defer { AccentSelection.shared.choice = .default }
+		AccentSelection.shared.choice = .preset(.bubblegum)
+		let row = Label("Budget", systemImage: "tray.full.fill")
+			.labelStyle(SidebarIconLabelStyle())
+			.font(.system(.title))
+			.padding(8)
+			.background(Color.white)
+			.environment(\.colorScheme, .light)
+		let host = NSHostingView(rootView: row)
+		host.frame.size = host.fittingSize
+		let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+		window.contentView = host
+		host.layoutSubtreeIfNeeded()
+		let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+		host.cacheDisplay(in: host.bounds, to: bitmap)
+		var saturation: CGFloat = 0
+		for y in 0..<bitmap.pixelsHigh {
+			for x in 0..<bitmap.pixelsWide {
+				guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), color.brightnessComponent < 0.95 else { continue }
+				saturation = max(saturation, color.saturationComponent)
+			}
+		}
+		#expect(saturation < 0.12, "the symbol takes no accent: saturation \(saturation)")
 	}
 }

@@ -303,16 +303,16 @@ private struct SectionRow: View {
 	}
 }
 
-/// A sidebar row's icon in the accent's ink, drawn by the row itself. The
-/// list's automatic sidebar tint follows the window's key state, and while
-/// Mission Control scales the window it resolved to nothing on alternate
-/// frames, so the icons flickered (grievance 10).
+/// A sidebar row's icon in `text-secondary`, drawn by the row itself
+/// (design/system.md, Sidebar rows). The list's automatic sidebar tint follows
+/// the window's key state, and while Mission Control scales the window it
+/// resolved to nothing on alternate frames, so the icons flickered (grievance 10).
 struct SidebarIconLabelStyle: LabelStyle {
 	func makeBody(configuration: Configuration) -> some View {
 		HStack(spacing: Spacing.s2) {
 			configuration.icon
 				.symbolRenderingMode(.monochrome)
-				.foregroundStyle(Color.accent)
+				.foregroundStyle(Color.textSecondary)
 				.frame(width: 18)
 				.accessibilityHidden(true)
 			configuration.title
