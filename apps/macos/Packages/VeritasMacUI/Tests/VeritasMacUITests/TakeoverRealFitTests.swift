@@ -204,6 +204,21 @@ struct TakeoverRealFitTests {
 		}
 	}
 
+	// MARK: Tax buckets
+
+	@Test(arguments: sizes)
+	func theTaxBucketsDialogFitsItsCard(window size: CGSize) async throws {
+		try await withAllFeaturesBudget { workspace in
+			let model = TaxSetupModel(workspace: workspace)
+			let frame = Frame()
+			let window = TakeoverWindow(size: size) { Presented(frame: frame, size: .medium) { TaxSetupSheet(model: model) } }
+			defer { window.close() }
+			try #require(await window.until(60) { model.isLoaded && window.center.isActive && frame.rect.height > 0 })
+			await window.settle(0.6)
+			#expect(Self.misfit("tax buckets", frame, .medium, in: size) == nil, "\(Self.misfit("tax buckets", frame, .medium, in: size) ?? "")")
+		}
+	}
+
 	// MARK: Settings
 
 	@Test(arguments: sizes)
